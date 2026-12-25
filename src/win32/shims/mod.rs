@@ -1,16 +1,18 @@
 //! Compatibility shims: API behaviours of an older Windows that some
 //! programs need and Windows 98 no longer has. The built-in Windows behaves
 //! as Windows 98 does for every program but those a game fix names
-//! (`game_fixes::Kind::Win32Shims`) and, with the `win32_shims` setting,
+//! (`game_fixes::Kind::Shims`) and, with the `windows_shims` setting,
 //! every program a run starts: each of them gets a set of [`Shim`]s when it
 //! starts, which lives on its process, or for a Win16 program on its task
 //! (`win16::Task16::shims`), so other programs keep Windows 98's behaviour.
 //! The 16-bit programs share one process, whose shims are the setting's: of
 //! a game fix's shims, only those checked on the task change what a Win16
 //! program finds: [`Shim::Win31Version`], [`Shim::Win31Ticks`],
-//! [`Shim::Win31FileDialog`], and [`Shim::Win31Vmm`], which a task starting
-//! with it gives the whole Win16 process until it ends, as it is the
-//! machine's on Windows 3.1.
+//! [`Shim::Win31FileDialog`], [`Shim::Win31DibCosts`],
+//! [`Shim::Win31ResourceCosts`], [`Shim::FastWindowTimers`], which is
+//! checked on a Win32 process too, and [`Shim::Win31Vmm`], which a task
+//! starting with it gives the whole Win16 process until it ends, as it is
+//! the machine's on Windows 3.1.
 //!
 //! A shim is checked at the functions whose behaviour it changes, where
 //! a comment points back here. The sets of the systems the shims come
@@ -22,7 +24,9 @@
 //!
 //! To add a shim: a variant of [`Shim`] with the next bit, its check in
 //! the function it changes, a test that runs a program with and without
-//! it (`tests/win32/win32_shims_tests.rs`), and the system's set.
+//! it (`tests/win32/win32_shims_tests.rs`), the system's set, and its row
+//! in `docs/compatibility-shims.md`, which agents read before they write a
+//! fix (`tests::the_catalogue_lists_every_shim` checks it).
 
 pub mod win31;
 pub mod win32s;
@@ -39,9 +43,10 @@ pub enum Shim {
     /// GlobalFlags gives every block a lock count of 0, as Win32s's did
     /// ([`win32s`]); GlobalLock and GlobalUnlock still count.
     GlobalFlagsWithoutLockCount = 0,
-    /// TOOLHELP's SystemHeapInfo gives GDI's heap, where each bitmap's
-    /// object leads to its device BITMAP, which BitBlt then draws from,
-    /// as Windows 3.1's did ([`win31`]).
+    /// TOOLHELP's SystemHeapInfo gives a Win32 process a GDI heap of its
+    /// own, where each bitmap's object leads to its device BITMAP, which
+    /// BitBlt then draws from ([`win31`]). Without the shim, a program finds
+    /// 16-bit programs' bitmaps in GDI's data segment in the same way.
     Win31GdiHeap = 1,
     /// UTLinearToSelectorOffset gives an address in a region of the
     /// program's memory a selector of the region's own tiled ones, as
@@ -69,6 +74,28 @@ pub enum Shim {
     /// lower case ([`win31`]). Windows 98 shows the name as the program
     /// gave it, and leaves lpstrFile in upper case after Cancel.
     Win31FileDialog = 6,
+    /// SetDIBits, CreateDIBitmap, SetDIBitsToDevice and StretchDIBits
+    /// of a Win16 task, into the display's format, take Windows for
+    /// Workgroups 3.11's time with S3's Trio64 driver, where each colour
+    /// of the DIB's table is matched to the DC's palette on every call on
+    /// a desktop of 256 colours ([`win31`], `win31::dib_costs`).
+    Win31DibCosts = 7,
+    /// KERNEL's FindResource, SizeofResource, LoadResource and
+    /// LockResource of a Win16 task take Windows for Workgroups 3.11's
+    /// time; LoadResource of a non-discardable resource of 8,100 bytes or
+    /// more is charged some 7 ms on a 486 for reading it again, as the
+    /// probe's loop took ([`win31`], `win16::resource`).
+    Win31ResourceCosts = 8,
+    /// A window timer comes when its own period has passed since the
+    /// program took its last message, 10 ms at the least, as in rust-dos
+    /// 1.11, not at Windows 98's ticks, 55 ms apart
+    /// (`user32::message::timer_due`). WM_MOUSEHOVER, the caret and
+    /// animation controls with ACS_TIMER go by it too. No older Windows
+    /// had it, so it is in no set. The setting `window_timers=fast`, the
+    /// default, does the same for every program
+    /// (`win32::has_fast_window_timers`). A Win16 task with
+    /// [`Shim::Win31Ticks`] keeps Windows 3.1's.
+    FastWindowTimers = 9,
 }
 
 impl Shim {
@@ -81,6 +108,9 @@ impl Shim {
         Shim::Win31Vmm,
         Shim::Win31Ticks,
         Shim::Win31FileDialog,
+        Shim::Win31DibCosts,
+        Shim::Win31ResourceCosts,
+        Shim::FastWindowTimers,
     ];
 
     /// What the shim does, in a few words, for the log.
@@ -97,6 +127,9 @@ impl Shim {
                 "Windows 3.1's GetTickCount, in steps of 54.925 ms, timeGetTime 4390 ms ahead"
             }
             Shim::Win31FileDialog => "Windows 3.1's file dialog, the name in lower case",
+            Shim::Win31DibCosts => "Windows 3.1's time for SetDIBits and its family",
+            Shim::Win31ResourceCosts => "Windows 3.1's time for KERNEL's resource functions",
+            Shim::FastWindowTimers => "window timers at their own periods, from 10 ms",
         }
     }
 
@@ -106,8 +139,20 @@ impl Shim {
     pub fn is_task_only(self) -> bool {
         matches!(
             self,
-            Shim::Win31Version | Shim::Win31Vmm | Shim::Win31Ticks | Shim::Win31FileDialog
+            Shim::Win31Version
+                | Shim::Win31Vmm
+                | Shim::Win31Ticks
+                | Shim::Win31FileDialog
+                | Shim::Win31DibCosts
+                | Shim::Win31ResourceCosts
         )
+    }
+
+    /// Whether a Win16 task finds the shim when a game fix gives it to its
+    /// program: those checked on a task alone, and `FastWindowTimers`,
+    /// which is checked on the thread that a timer belongs to.
+    pub fn is_for_tasks(self) -> bool {
+        self.is_task_only() || self == Shim::FastWindowTimers
     }
 
     const fn bit(self) -> u32 {
@@ -160,14 +205,14 @@ impl Shims {
 
 crate::state_fields!(Shims { bits });
 
-/// The sets the `win32_shims` setting names, by their names.
+/// The sets the `windows_shims` setting names, by their names.
 pub const SETS: &[(&str, Shims)] = &[
     ("none", Shims::NONE),
     ("win31", win31::WIN31),
     ("win32s", win32s::WIN32S),
 ];
 
-/// The set called `name` (any case), for the `win32_shims` setting.
+/// The set called `name` (any case), for the `windows_shims` setting.
 pub fn by_name(name: &str) -> Option<Shims> {
     let name = name.trim();
     SETS.iter()
@@ -209,6 +254,72 @@ mod tests {
         }
         assert!(win32s::WIN32S.has(Shim::GlobalFlagsWithoutLockCount));
         assert!(!win31::WIN31.has(Shim::GlobalFlagsWithoutLockCount));
+    }
+
+    /// `docs/compatibility-shims.md` is where agents look for a shim before
+    /// they write a fix, so a shim missing from its table, or a row whose
+    /// place of check, sets or game fixes are out of date, fails here.
+    #[test]
+    fn the_catalogue_lists_every_shim() {
+        let doc = include_str!("../../../docs/compatibility-shims.md");
+        // The first table: its header, the separator line, then its rows.
+        let mut lines = doc.lines().skip_while(|l| !l.starts_with("| Shim |"));
+        assert!(lines.next().is_some(), "the table's header");
+        assert!(lines.next().is_some(), "the table's separator line");
+        let rows: Vec<Vec<&str>> = lines
+            .take_while(|l| l.trim_start().starts_with('|'))
+            .map(|l| {
+                l.trim()
+                    .trim_matches('|')
+                    .split(" | ")
+                    .map(str::trim)
+                    .collect()
+            })
+            .collect();
+        assert_eq!(rows.len(), Shim::ALL.len(), "one row for each shim");
+        for &shim in Shim::ALL {
+            let name = format!("`{shim:?}`");
+            let row = rows
+                .iter()
+                .find(|r| r[0] == name)
+                .unwrap_or_else(|| panic!("no row for {name}"));
+            // The last three cells: a description may hold " | ".
+            let n = row.len();
+            assert!(n >= 5, "the row of {name} has five cells");
+            let checked = if shim.is_task_only() {
+                "`task`"
+            } else if shim.is_for_tasks() {
+                "`process`, `task`"
+            } else {
+                "`process`"
+            };
+            assert_eq!(row[n - 3], checked, "where {name} is checked");
+            let sets: Vec<String> = SETS
+                .iter()
+                .filter(|&&(_, set)| set.has(shim))
+                .map(|&(set_name, _)| format!("`{set_name}`"))
+                .collect();
+            let sets = if sets.is_empty() {
+                "none".to_string()
+            } else {
+                sets.join(", ")
+            };
+            assert_eq!(row[n - 2], sets, "sets of {name}");
+            let fixes: Vec<String> = crate::game_fixes::FIXES
+                .iter()
+                .filter(|f| match f.kind {
+                    crate::game_fixes::Kind::Shims { shims, .. } => shims.has(shim),
+                    _ => false,
+                })
+                .map(|f| format!("`{}`", f.name))
+                .collect();
+            let fixes = if fixes.is_empty() {
+                "none".to_string()
+            } else {
+                fixes.join(", ")
+            };
+            assert_eq!(row[n - 1], fixes, "game fixes of {name}");
+        }
     }
 
     #[test]

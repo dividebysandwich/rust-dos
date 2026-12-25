@@ -44,14 +44,14 @@ pub struct Hardware {
     pub win32: crate::config::Win32Mode,
 }
 
-/// The built-in Windows' `mode` (the `win32` setting).
+/// The built-in Windows' `mode` (the `builtin_windows` setting).
 fn set_win32(cpu: &mut Cpu, mode: crate::config::Win32Mode) {
     cpu.bus.win32.enabled = mode.runs_programs();
     cpu.bus.win32.on_demand = mode == crate::config::Win32Mode::Auto;
 }
 
 /// The built-in Windows' depth for the programs that start later, from
-/// the `win32_depth` setting: only a change of the setting itself
+/// the `windows_color_depth` setting: only a change of the setting itself
 /// replaces the depth, which Display Properties may have picked
 /// (`sysparams::set_desktop_depth`), not the other settings'. A change
 /// ends that pick (`Win32::depth_picked`).
@@ -63,12 +63,12 @@ pub fn apply_win32_depth(cpu: &mut Cpu, new: &Settings, old: &Settings) {
 }
 
 /// Display Properties picked the desktop's depth
-/// (`Bus::win32_depth_changed`): the frontend's `win32_depth` setting
-/// takes it, so the settings window shows it and saves it if asked to,
-/// and the pick lasts (`Win32::depth_picked`). A pick of the depth
-/// `auto` or the setting itself gives already, such as True Color to
-/// undo a program's ChangeDisplaySettings with `auto`, leaves the
-/// setting as it is. True if the setting changed.
+/// (`Bus::win32_depth_changed`): the frontend's `windows_color_depth`
+/// setting takes it, so the settings window shows it and saves it if asked
+/// to, and the pick lasts (`Win32::depth_picked`). A pick of the depth
+/// `auto` or the setting itself gives already, such as True Color to undo a
+/// program's ChangeDisplaySettings with `auto`, leaves the setting as it
+/// is. True if the setting changed.
 pub fn take_depth_pick(cpu: &mut Cpu, settings: &mut Settings) -> bool {
     if !std::mem::take(&mut cpu.bus.win32_depth_changed) {
         return false;
@@ -89,8 +89,9 @@ pub fn take_depth_pick(cpu: &mut Cpu, settings: &mut Settings) -> bool {
 /// almanac program ends, or the libretro core options change), `new`,
 /// or those a game's profile is laid over as it starts: Display
 /// Properties' pick stays in them, so only a depth line of the
-/// profile's own replaces it. Not for the settings window's changes,
-/// where the player sets the depth. The pick, if it was put in.
+/// profile's own replaces it. Not for the settings window's changes or
+/// a change of the libretro core's Windows color depth option, where
+/// the player sets the depth. The pick, if it was put in.
 pub fn keep_depth_pick(cpu: &Cpu, new: &mut Settings, old: &Settings) -> Option<DesktopDepth> {
     if !cpu.bus.win32.depth_picked {
         return None;
@@ -99,10 +100,10 @@ pub fn keep_depth_pick(cpu: &Cpu, new: &mut Settings, old: &Settings) -> Option<
     Some(old.win32_depth)
 }
 
-/// A game has started from `prepared`, its profile laid over `base`
-/// with Display Properties' pick in it if `kept` (`keep_depth_pick`): a
-/// `win32_depth` line of the profile's own (`own_depth`) set the depth
-/// again, which ends the pick, the same depth included. The settings
+/// A game has started from `prepared`, its profile laid over `base` with
+/// Display Properties' pick in it if `kept` (`keep_depth_pick`): a
+/// `windows_color_depth` line of the profile's own (`own_depth`) set the
+/// depth again, which ends the pick, the same depth included. The settings
 /// the window saves the profile from, with the base's depth where the
 /// profile took the pick, so that saving writes the pick into it.
 pub fn profile_started(
@@ -198,6 +199,7 @@ pub fn apply_running(cpu: &mut Cpu, new: &Settings, old: &Settings) {
     cpu.bus.observe.enabled = new.idle_skip;
     cpu.bus.idle_hint = new.idle_hint;
     cpu.bus.game_fixes = new.game_fixes;
+    cpu.bus.game_fixes_only = new.game_fixes_only.clone();
     cpu.bus.game_fixes_off = new.game_fixes_off.clone();
     // Programs look for the host as they start. The built-in Windows is
     // the machine's (`Hardware::apply`), which waits for the program
@@ -210,6 +212,7 @@ pub fn apply_running(cpu: &mut Cpu, new: &Settings, old: &Settings) {
     cpu.bus.win32.desktop = new.win32_desktop();
     cpu.bus.win32.locale = new.win32_locale;
     cpu.bus.win32.shims = new.win32_shims;
+    cpu.bus.win32.window_timers = new.window_timers;
     cpu.bus.win32.outlines.set(&new.win32_fonts);
     cpu.bus.win32.indeo3_dither = new.win32_indeo3_dither;
     if new.win32_trace != old.win32_trace {
@@ -219,6 +222,7 @@ pub fn apply_running(cpu: &mut Cpu, new: &Settings, old: &Settings) {
     // Glide's DOS overlay, once downloaded.
     crate::voodoo::overlay::provide(&mut cpu.bus);
     cpu.bus.set_voodoo_texture_sampling(new.voodoo.texture_sampling);
+    cpu.bus.glide.file = new.voodoo.glide_file;
     cpu.bus.set_powervr_filter(new.powervr_filter);
     cpu.bus.set_toadforce_gamma(new.toadforce_gamma);
     cpu.bus.ide_hard_disks = new.ide_hard_disks;
@@ -263,6 +267,7 @@ pub fn configure(cpu: &mut Cpu, settings: &Settings, host_layout: &'static crate
     cpu.bus.observe.enabled = settings.idle_skip;
     cpu.bus.idle_hint = settings.idle_hint;
     cpu.bus.game_fixes = settings.game_fixes;
+    cpu.bus.game_fixes_only = settings.game_fixes_only.clone();
     cpu.bus.game_fixes_off = settings.game_fixes_off.clone();
     cpu.bus.toadforce_memory = settings.toadforce_memory << 20;
     cpu.bus.toadforce_identity = settings.toadforce_identity;
@@ -271,6 +276,7 @@ pub fn configure(cpu: &mut Cpu, settings: &Settings, host_layout: &'static crate
     cpu.bus.set_toadforce_gamma(settings.toadforce_gamma);
     cpu.bus.configure_voodoo(settings.voodoo_board());
     cpu.bus.set_voodoo_texture_sampling(settings.voodoo.texture_sampling);
+    cpu.bus.glide.file = settings.voodoo.glide_file;
     cpu.bus.set_fps_cap(settings.fps_cap);
     cpu.set_env_rules(settings.environment());
     crate::voodoo::overlay::provide(&mut cpu.bus);
@@ -293,6 +299,7 @@ pub fn configure(cpu: &mut Cpu, settings: &Settings, host_layout: &'static crate
     cpu.bus.win32.desktop = settings.win32_desktop();
     cpu.bus.win32.locale = settings.win32_locale;
     cpu.bus.win32.shims = settings.win32_shims;
+    cpu.bus.win32.window_timers = settings.window_timers;
     cpu.bus.win32.outlines.set(&settings.win32_fonts);
     cpu.bus.win32.indeo3_dither = settings.win32_indeo3_dither;
     crate::win32::trace::set_level(cpu, settings.win32_trace);
@@ -436,6 +443,7 @@ impl Hardware {
             cpu.bus.configure_voodoo(voodoo);
         }
         cpu.bus.set_voodoo_texture_sampling(settings.voodoo.texture_sampling);
+        cpu.bus.glide.file = settings.voodoo.glide_file;
         cpu.bus.set_fps_cap(settings.fps_cap);
         // A ToadForce made again above starts without the screen's gamma.
         cpu.bus.set_toadforce_gamma(settings.toadforce_gamma);
@@ -692,7 +700,7 @@ mod tests {
             let mut settings = base.clone();
             let mut cpu = picked_8(&mut settings);
             let own =
-                format!("[game]\nname=Game\n[emulator]\nwin32_depth={line}\n[autoexec]\nGAME\n");
+                format!("[game]\nname=Game\n[emulator]\nwindows_color_depth={line}\n[autoexec]\nGAME\n");
             let (game, saved) = start(&mut cpu, &settings, &own);
             assert_eq!(saved.win32_depth, game.win32_depth, "{line}");
             assert!(!cpu.bus.win32.depth_picked, "{line}");
@@ -761,8 +769,9 @@ mod tests {
 
     /// A game launched at the prompt of a machine with less memory, as
     /// one from the Games page or dropped on the program is: the machine
-    /// takes the profile's memsize, and DOS's memory stays as it was
-    /// (#2910, The Fallen on 16 MB failed to start).
+    /// takes the profile's memsize, and DOS's memory stays as it was but
+    /// for the size it records (#2910, The Fallen on 16 MB failed to
+    /// start).
     #[test]
     fn a_game_profile_brings_its_memory() {
         let mut cpu = at_prompt(16);
@@ -771,7 +780,10 @@ mod tests {
         let base = Settings::default();
         let dir = std::path::Path::new(".");
         let prepared = crate::games::prepare("ds9", &base, text, dir, None).unwrap();
-        let low: Vec<u8> = cpu.bus.ram()[..0x10_0000].to_vec();
+        let mut low: Vec<u8> = cpu.bus.ram()[..0x10_0000].to_vec();
+        // The List of Lists has the new size of the extended memory.
+        let size = crate::dos_data::address(crate::dos_data::SYSVARS) + 0x45;
+        low[size..size + 2].fill(0xFF);
         cpu.bus.write_8(0xF0_0000, 0x5A);
         assert_eq!(resize_memory(&mut cpu, &prepared.settings.memory()), None);
         assert_eq!(cpu.bus.ram().len(), 512 << 20);

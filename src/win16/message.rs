@@ -115,6 +115,28 @@ const CB_SELECTSTRING: u32 = 0x014D;
 const CB_GETDROPPEDCONTROLRECT: u32 = 0x0152;
 const CB_FINDSTRINGEXACT: u32 = 0x0158;
 
+/// The controls' messages that take an item's index in wParam, which a
+/// Win16 program passes as 16 bits: FFFFh is -1, as for those above.
+/// NFL Football for Windows clears one list's selection with
+/// LB_SETCURSEL FFFFh.
+const LB_DELETESTRING: u32 = 0x0182;
+const LB_SETCURSEL: u32 = 0x0186;
+const LB_GETSEL: u32 = 0x0187;
+const LB_GETTEXTLEN: u32 = 0x018A;
+const LB_SETTOPINDEX: u32 = 0x0197;
+const LB_GETITEMDATA: u32 = 0x0199;
+const LB_SETITEMDATA: u32 = 0x019A;
+const LB_SETCARETINDEX: u32 = 0x019E;
+const CB_DELETESTRING: u32 = 0x0144;
+const CB_GETLBTEXTLEN: u32 = 0x0149;
+const CB_SETCURSEL: u32 = 0x014E;
+const CB_GETITEMDATA: u32 = 0x0150;
+const CB_SETITEMDATA: u32 = 0x0151;
+const CB_SETITEMHEIGHT: u32 = 0x0153;
+const CB_GETITEMHEIGHT: u32 = 0x0154;
+/// LB_SETSEL takes the index in lParam's low word, FFFFh for every item.
+const LB_SETSEL: u32 = 0x0185;
+
 /// What is written back when a call returns, and how what it returned
 /// is converted: `Fix` values in `data` after the message's number.
 const FIX_NONE: u32 = 0;
@@ -758,6 +780,7 @@ fn to32(
         }
         WM_SETICON => {
             data.push(FIX_NONE);
+            super::shapes::changed(cpu, lp as u16);
             (msg, wp, icon32(lp as u16))
         }
         SBM_SETRANGE if msg16 != msg => {
@@ -772,8 +795,9 @@ fn to32(
             (msg, sx(lo(lp)), sx(hi(lp)))
         }
         EM_SETSEL if msg16 != msg => {
-            // Win32's EM_SETSEL scrolls the caret into view whatever
-            // wParam is, so Windows 3.1's "don't scroll" isn't kept.
+            // The edit control scrolls the caret into view for a 16-bit
+            // program whatever wParam is, so Windows 3.1's "don't scroll"
+            // isn't kept.
             let pos = |v: u32| if v == 0xFFFF { u32::MAX } else { v };
             data.push(FIX_NONE);
             (msg, pos(lo(lp)), pos(hi(lp)))
@@ -785,6 +809,7 @@ fn to32(
         }
         STM_SETICON => {
             data.push(FIX_NONE);
+            super::shapes::changed(cpu, wp as u16);
             (msg, icon32(wp as u16), lp)
         }
         MCI_OPEN if is_mciwnd(cpu, hwnd, target) => {
@@ -815,6 +840,10 @@ fn to32(
             data.push(FIX_NONE);
             (msg, wp, flat(cpu, lp))
         }
+        LB_SETSEL => {
+            data.push(FIX_NONE);
+            (msg, wp & 0xFFFF, sx(lo(lp)))
+        }
         _ => {
             data.push(FIX_NONE);
             (msg, sx_wparam(msg, wp), lp)
@@ -827,7 +856,10 @@ fn sx_wparam(msg: u32, wp: u32) -> u32 {
     match msg {
         LB_GETTEXT | LB_INSERTSTRING | LB_FINDSTRING | LB_FINDSTRINGEXACT | LB_SELECTSTRING
         | CB_GETLBTEXT | CB_INSERTSTRING | CB_FINDSTRING | CB_FINDSTRINGEXACT | CB_SELECTSTRING
-        | LB_GETITEMRECT | SBM_SETPOS => sx(wp),
+        | LB_GETITEMRECT | SBM_SETPOS | LB_DELETESTRING | LB_SETCURSEL | LB_GETSEL
+        | LB_GETTEXTLEN | LB_SETTOPINDEX | LB_GETITEMDATA | LB_SETITEMDATA | LB_SETCARETINDEX
+        | CB_DELETESTRING | CB_GETLBTEXTLEN | CB_SETCURSEL | CB_GETITEMDATA | CB_SETITEMDATA
+        | CB_SETITEMHEIGHT | CB_GETITEMHEIGHT => sx(wp),
         _ => wp & 0xFFFF,
     }
 }
@@ -1733,11 +1765,30 @@ pub fn send32_fn(cpu: &mut Cpu, name: &str, args: &[u32]) {
 /// PostMessage and PostAppMessage: USER32's with the message translated
 /// (its structures can't be copied, as it returns at once).
 pub fn post_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let ((msg, wp, lp), top) = posted32(cpu, args);
+    let target = user32(cpu, "PostMessageA");
+    let ctx = Context::of(cpu);
+    thunk::enter32_at(
+        cpu,
+        ctx,
+        top,
+        target,
+        &[args[0], msg, wp, lp],
+        thunk::POST_PLAIN,
+        Vec::new(),
+    );
+    None
+}
+
+/// The message `args` (window, message, wParam, lParam) that 16-bit code
+/// posts, as 32-bit code posts it, and the top of the 32-bit stack below
+/// what it points to.
+pub(super) fn posted32(cpu: &mut Cpu, args: &[u32]) -> ((u32, u32, u32), u32) {
     let mut data = Vec::new();
     let mut stack = Stack32 {
         top: thunk::scratch32(cpu, 0x400),
     };
-    let (msg, wp, lp) = if args[1] == WM_MDIGETACTIVE && is_mdiclient(cpu, args[0]) {
+    let message = if args[1] == WM_MDIGETACTIVE && is_mdiclient(cpu, args[0]) {
         // PostMessage returns immediately, so do not queue a temporary scratch
         // pointer for lpfMaximized (fixtures/probe-win16-mdi).
         (WM_MDIGETACTIVE, 0, 0)
@@ -1752,18 +1803,7 @@ pub fn post_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             cpu, args[0], args[1], args[2], args[3], 0, &mut stack, &mut data,
         )
     };
-    let target = user32(cpu, "PostMessageA");
-    let ctx = Context::of(cpu);
-    thunk::enter32_at(
-        cpu,
-        ctx,
-        stack.top,
-        target,
-        &[args[0], msg, wp, lp],
-        thunk::POST_PLAIN,
-        Vec::new(),
-    );
-    None
+    (message, stack.top)
 }
 
 /// The CREATESTRUCT at `lp` as a CREATESTRUCT16 on `stack`, with its

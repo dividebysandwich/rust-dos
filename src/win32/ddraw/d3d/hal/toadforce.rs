@@ -29,14 +29,17 @@
 //! The pipeline keeps the draws the card can't take (`can_transform`):
 //! blended and tweened vertices, clip status and extents the program
 //! reads back, a depth range outside 0 to 1, lights and values the
-//! card's commands lack, and screen vertices, which need no transform.
-//! Execute buffers and ProcessVertices are the pipeline's too. For
-//! those the pipeline has transformed, lit, clipped and culled the
-//! vertices, so the card gets screen vertices with the sets of texture
-//! coordinates the pipeline works out, one for each of the card's four
-//! stages up to the last with a texture (`Card::layout`). `Raster`
-//! collects them into `DRAW` commands and hands the card all of a
-//! batch's at once, which the card draws on its threads.
+//! card's commands lack, vertex fog by a w that isn't so many times z
+//! (Direct3D 5's, with the camera in the projection matrix), vertex fog
+//! of a Direct3D 6 device before its first world or view matrix, and
+//! screen vertices, which need no transform. Execute buffers and
+//! ProcessVertices are the pipeline's too. For those the pipeline has
+//! transformed, lit, clipped and culled the vertices, so the card gets
+//! screen vertices with the sets of texture coordinates the pipeline
+//! works out, one for each of the card's four stages up to the last with
+//! a texture (`Card::layout`). `Raster` collects them into `DRAW`
+//! commands and hands the card all of a batch's at once, which the card
+//! draws on its threads.
 //!
 //! A texture surface in video memory whose format and size the card
 //! takes is sampled where it is: `DEFINE_TEXTURE` names the surface's
@@ -63,8 +66,8 @@ use super::super::device::{
     TSS_ALPHAOP, TSS_COLOROP,
 };
 use super::super::pipeline::{
-    self, Blend, Layout, Matrix, Rasterizer, SHADE_FLAT, ScreenVertex, Setup,
-    Vertex, ViewMap,
+    self, Blend, FogBy, Layout, Matrix, Rasterizer, SHADE_FLAT, ScreenVertex, Setup, Vertex,
+    ViewMap,
 };
 use super::{Description, Fill};
 use crate::cpu::Cpu;
@@ -352,9 +355,9 @@ pub struct Kept {
     /// Whether the card transforms the vertices.
     lit: bool,
     /// What a bind takes from the pipeline's setup for screen vertices:
-    /// the viewport, and the projection's last column (`RS_FOG_BY_W`).
+    /// the viewport, and what table fog goes by (`RS_FOG_BY_W`).
     view_map: ViewMap,
-    by_w: [f32; 4],
+    by_w: bool,
     /// The whole setup, for vertices the card transforms, and
     /// OpenGL's part of their state.
     setup: Option<Box<Setup>>,
@@ -374,13 +377,6 @@ pub struct Kept {
 /// tests are, so that every draw of every test checks that no input of
 /// a bind changes without its stamp.
 const CHECK_KEPT: bool = cfg!(debug_assertions);
-
-/// The projection's last column, which says whether w is the distance
-/// from the eye.
-fn by_w(setup: &Setup) -> [f32; 4] {
-    let p = &setup.projection;
-    [p[3], p[7], p[11], p[15]]
-}
 
 /// What `stamp` gives for the surface `id` now, 0 for none.
 fn stamp_of(st: &super::super::super::State, id: u32) -> u32 {
@@ -403,7 +399,7 @@ fn kept(cpu: &mut Cpu, d: &Device, setup: &Setup, lit: bool, gl: Option<&Gl>) ->
         && k.pid == pid
         && k.lit == lit
         && k.view_map == setup.view_map
-        && k.by_w == by_w(setup)
+        && k.by_w == d.fog_by_w(&setup.projection)
         && (!lit || k.setup.as_deref() == Some(setup))
         && k.gl.as_deref() == gl
         && k
@@ -1077,7 +1073,10 @@ fn render_value(
         RS_AMBIENTMATERIALSOURCE => source(2),
         RS_EMISSIVEMATERIALSOURCE => source(3),
         RS_FOGVERTEXMODE => setup.fog.map_or(0, |f| f.mode),
-        RS_RANGEFOGENABLE => setup.fog.is_some_and(|f| f.range) as u32,
+        RS_RANGEFOGENABLE => setup.fog.is_some_and(|f| f.by == FogBy::Range) as u32,
+        // The setup has the range in z of a device that fogs by w.
+        RS_FOGSTART if lit => setup.fog.map_or(d.state(def.id), |f| f.start.to_bits()),
+        RS_FOGEND if lit => setup.fog.map_or(d.state(def.id), |f| f.end.to_bits()),
         RS_CLIPPLANEENABLE => (1 << setup.planes.len().min(CLIP_PLANES)) - 1,
         // As many weights as the card's vertices have (`card_layout`).
         RS_VERTEXBLEND => blended(setup).map_or(0, |matrices| matrices.len() as u32 - 1),
@@ -1104,12 +1103,7 @@ fn render_value(
         RS_COLORWRITEENABLE => 0xF,
         RS_BLENDOP if d.version != 8 => 1,
         RS_PIXEL_CENTRE => d.opengl as u32,
-        // Table fog goes by w when the projection gives a w that is
-        // the distance from the eye, as Direct3D decides it.
-        RS_FOG_BY_W => {
-            let p = &setup.projection;
-            ([p[3], p[7], p[11], p[15]] != [0.0, 0.0, 0.0, 1.0]) as u32
-        }
+        RS_FOG_BY_W => d.fog_by_w(&setup.projection) as u32,
         // Points come out of the pipeline as the card's own, a pixel
         // each.
         RS_POINTSIZE | RS_POINTSIZE_MIN | RS_POINTSIZE_MAX => def.reset,
@@ -1555,7 +1549,7 @@ fn bind_as(
         pid,
         lit: asked_lit,
         view_map: setup.view_map,
-        by_w: by_w(setup),
+        by_w: d.fog_by_w(&setup.projection),
         setup: asked_lit.then(|| Box::new(setup.clone())),
         gl: gl.map(|gl| Box::new(gl.clone())),
         copies,
@@ -1579,30 +1573,6 @@ fn texture_of(cpu: &mut Cpu, d: &Device, stage: usize) -> Option<u32> {
     Some(id)
 }
 
-/// The surface `id` and the mipmap levels after it that halve each time,
-/// as the card's levels do.
-fn chain(cpu: &mut Cpu, id: u32) -> Vec<u32> {
-    let mut levels = vec![id];
-    let Some((mut w, mut h)) = state(cpu).surface(id).map(|s| (s.width, s.height)) else {
-        return levels;
-    };
-    let mut at = id;
-    while (w > 1 || h > 1)
-        && let Some(next) = super::super::texture::next_level(cpu, at)
-    {
-        (w, h) = ((w / 2).max(1), (h / 2).max(1));
-        let fits = state(cpu)
-            .surface(next)
-            .is_some_and(|l| (l.width, l.height) == (w, h));
-        if !fits {
-            break;
-        }
-        levels.push(next);
-        at = next;
-    }
-    levels
-}
-
 /// The faces of the texture `id`: itself, or the six of a cube map,
 /// +x first. None for a cube map made without one of them, which the
 /// card has no texture for.
@@ -1622,7 +1592,7 @@ fn faces(cpu: &mut Cpu, id: u32) -> Option<Vec<u32>> {
 fn images_of(cpu: &mut Cpu, id: u32) -> Option<Vec<Vec<u32>>> {
     let chains: Vec<Vec<u32>> = faces(cpu, id)?
         .into_iter()
-        .map(|face| chain(cpu, face))
+        .map(|face| super::super::texture::halving_levels(cpu, face))
         .collect();
     let levels = chains.iter().map(Vec::len).min()?;
     Some(
@@ -1960,13 +1930,15 @@ fn cached(cpu: &mut Cpu, id: u32, key: bool) -> Option<Texture> {
 }
 
 /// What changes when the pixels of the texture `s` do, in any of the
-/// levels and faces made with it: a copy is of all of them.
+/// levels and faces made with it or attached to it: a copy is of all of
+/// them.
 fn stamp(st: &super::super::super::State, s: &surface::Surface) -> u32 {
+    let attached = super::super::texture::attached_stamp(st, s);
     if s.children.is_empty() {
-        return s.uniqueness;
+        return s.uniqueness ^ attached;
     }
     let subs = s.children.iter().filter_map(|&id| st.surface(id));
-    hash(std::iter::once(s.uniqueness).chain(subs.map(|sub| sub.uniqueness)))
+    hash(std::iter::once(s.uniqueness).chain(subs.map(|sub| sub.uniqueness))) ^ attached
 }
 
 /// Drop the copies `gone` picks, and give their blocks back.
@@ -2392,9 +2364,25 @@ fn can_transform(d: &Device, setup: &Setup, layout: &Layout) -> bool {
                 def.is_some_and(|def| def.kind.takes(d.stage(stage, id)))
             })
     });
+    // The card can't fog by the w of a device of Direct3D 3 or 5 where it
+    // isn't so many times z, nor by the 0 that a Direct3D 6 device takes
+    // for z before its first matrix (`FogBy::Zero`). The draws of such a
+    // device that have no fog stay with the pipeline too: the OpenGL
+    // renderer gives a surface the same depths twice only where both draws
+    // go the same way (#1132), and a decal or a second pass is often drawn
+    // without fog.
+    let own_fog = match d.version {
+        0..=2 => pipeline::w_of_depth(&setup.projection).is_none(),
+        3..=6 => !*d.view_set,
+        _ => false,
+    } && d.state(states::RS_FOGVERTEXMODE) != 0
+        && d.state(states::RS_FOGTABLEMODE) == 0;
     let modes = (1..=3).contains(&setup.cull)
         && (1..=3).contains(&setup.fill)
-        && setup.fog.is_none_or(|f| f.mode <= 3)
+        && !own_fog
+        && setup
+            .fog
+            .is_none_or(|f| f.mode <= 3 && matches!(f.by, FogBy::Depth | FogBy::Range))
         && setup
             .lighting
             .as_ref()
@@ -2874,6 +2862,35 @@ mod tests {
         copies.of(surface).iter().map(|&place| copies.list[place].start).collect()
     }
 
+    /// A device of Direct3D 5 whose fog goes by a w with the camera in it
+    /// leaves the pipeline all its draws, the ones without fog too, so that
+    /// a second pass over a surface meets the depths of the first (#1132).
+    /// So does one of Direct3D 6 before its first world or view matrix. The
+    /// setups here have no fog.
+    #[test]
+    fn a_device_whose_fog_the_card_lacks_has_all_its_draws_in_the_pipeline() {
+        let layout = Layout::of(pipeline::FVF_LVERTEX).unwrap();
+        let set = |version: u32, mode: u32, camera: f32, view_set: bool| {
+            let mut d = Device::new(version, 0, 0, 0, 2);
+            *d.view_set = view_set;
+            d.set_state(states::RS_FOGVERTEXMODE, mode);
+            let mut setup = Setup::default();
+            (setup.projection[11], setup.projection[15]) = (0.5, camera);
+            can_transform(&d, &setup, &layout)
+        };
+        let takes = |version, mode, camera| set(version, mode, camera, true);
+        let linear = pipeline::FOG_LINEAR;
+        assert!(!set(3, linear, 0.0, false));
+        assert!(set(3, pipeline::FOG_NONE, 0.0, false));
+        assert!(set(7, linear, 0.0, false));
+        assert!(takes(2, linear, 0.0));
+        assert!(!takes(2, linear, -50.0));
+        assert!(takes(2, pipeline::FOG_NONE, -50.0));
+        // Direct3D 6 and 7 fog by z.
+        assert!(takes(3, linear, -50.0));
+        assert!(takes(7, linear, -50.0));
+    }
+
     #[test]
     fn a_keyed_palette_has_the_keyed_copy_s_entries_and_the_key_s_index() {
         let mut pal = [0x8012_3456; 256];
@@ -2894,6 +2911,49 @@ mod tests {
         // A key above 0xFF keys nothing, and the card keys nothing.
         let (keyed, key) = keyed_palette(pal, Some((0x105, 0x105))).unwrap();
         assert_eq!((keyed[5], keyed[7], key), (0x8012_3456, 1, None));
+    }
+
+    /// A copy has the levels that AddAttachedSurface put under its
+    /// texture, as long as each halves and has the format of the top,
+    /// and is out of date when one of them changes or goes.
+    #[test]
+    fn a_copy_has_the_levels_attached_to_its_texture() {
+        use crate::win32::ddraw::d3d::texture::halving_levels;
+        use crate::win32::ddraw::{Object, add_object};
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let ids: Vec<u32> = (0..3)
+            .map(|level| {
+                let s = surface::Surface {
+                    caps: [surface::DDSCAPS_TEXTURE | surface::DDSCAPS_MIPMAP, 0, 0, 0],
+                    width: 4 >> level,
+                    height: 4 >> level,
+                    format: surface::rgb_format(16),
+                    mipmaps: 3 - level,
+                    ..surface::Surface::default()
+                };
+                let object = Object {
+                    surface: Some(s),
+                    ..Object::default()
+                };
+                add_object(&mut cpu, object)
+            })
+            .collect();
+        for (above, level) in [(ids[0], ids[1]), (ids[1], ids[2])] {
+            crate::win32::ddraw::links::add(state(&mut cpu), above, level, 8, false);
+        }
+        assert_eq!(halving_levels(&mut cpu, ids[0]), ids);
+        let before = stamp_of(state(&mut cpu), ids[0]);
+        assert_eq!(stamp_of(state(&mut cpu), ids[0]), before);
+        surface::changed(&mut cpu, ids[2]);
+        let after = stamp_of(state(&mut cpu), ids[0]);
+        assert_ne!(after, before);
+        state(&mut cpu).surface_mut(ids[2]).unwrap().format = surface::rgb_format(32);
+        assert_eq!(halving_levels(&mut cpu, ids[0]), ids[..2]);
+        let top = state(&mut cpu).surface_mut(ids[0]).unwrap();
+        top.attached.clear();
+        top.mipmaps = 1;
+        assert_ne!(stamp_of(state(&mut cpu), ids[0]), after);
+        assert_eq!(halving_levels(&mut cpu, ids[0]), ids[..1]);
     }
 
     /// A copy of the texture of `surface` as a converted copy has it.
@@ -2970,7 +3030,7 @@ mod tests {
             pid: 0,
             lit: false,
             view_map: ViewMap::default(),
-            by_w: [0.0; 4],
+            by_w: false,
             setup: None,
             gl: None,
             copies,

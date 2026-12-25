@@ -24,10 +24,13 @@ use skrifa::{FontRef, GlyphId, MetadataProvider, instance::LocationRef, instance
 
 /// The fonts of a collection read at most.
 const MOST_FONTS: u32 = 16;
-/// The widest a glyph is drawn, in pixels: a row is a u64.
-const MOST_WIDTH: i32 = 64;
 /// The largest size drawn, in pixels to the em.
-const MOST_PPEM: i32 = 255;
+pub(super) const MOST_PPEM: i32 = 255;
+/// The widest a glyph is drawn, in pixels. The built-in fonts go to
+/// 1024 pixels to the em (`truetype::size`), and a width asked for
+/// stretches them across to about three times that, as a printer's page
+/// asks for.
+const MOST_WIDTH: i32 = 4096;
 
 /// A TrueType font of a file: the file's bytes, which a save state
 /// keeps, the font's index in them, and what GDI reads of it.
@@ -98,11 +101,13 @@ pub struct Metrics {
     pub max: i32,
 }
 
-/// A glyph drawn: its rows from the cell's top, the leftmost pixel in bit
-/// 0 at `offset` from the pen, and how far it moves on. `clipped` is a
-/// glyph wider than `MOST_WIDTH`, which lost its right part.
+/// A glyph drawn: its rows from the cell's top, `stride` words each, the
+/// leftmost pixel in bit 0 of a row's first word at `offset` from the
+/// pen, and how far it moves on. `clipped` is a glyph wider than
+/// `MOST_WIDTH`, which lost its right part.
 pub struct Drawn {
     pub rows: Vec<u64>,
+    pub stride: usize,
     pub advance: i32,
     pub offset: i32,
     pub clipped: bool,
@@ -111,6 +116,24 @@ pub struct Drawn {
 /// `v` font units at `ppem` pixels to the em, rounded.
 fn scale(v: i32, ppem: i32, upem: i32) -> i32 {
     (v * ppem + upem / 2).div_euclid(upem)
+}
+
+/// Where the table directory of the font `index` of the collection `data`
+/// starts. None if the file isn't a collection.
+pub fn collection_font(data: &[u8], index: u32) -> Option<usize> {
+    if !data.starts_with(b"ttcf") {
+        return None;
+    }
+    let at = 12 + 4 * index as usize;
+    let start = data.get(at..at + 4)?;
+    Some(u32::from_be_bytes(start.try_into().ok()?) as usize)
+}
+
+/// The bytes of the table `tag` of the font `index` in the file `data`.
+pub fn table(data: &[u8], index: u32, tag: [u8; 4]) -> Option<&[u8]> {
+    let font = FontRef::from_index(data, index).ok()?;
+    let table = font.table_data(Tag::new(&tag))?;
+    Some(table.as_bytes())
 }
 
 impl Ttf {
@@ -298,14 +321,40 @@ impl Ttf {
         self.draw_chars(m, (0..=255u8).map(chars).collect())
     }
 
+    /// `draw` for a size narrower across than upward, whose glyphs keep
+    /// their stems: they are hinted at the size upward and then narrowed,
+    /// and a stem that falls between two columns lights the one that it
+    /// covers more of. `cells` are the advances that the bytes get, without
+    /// a bold font's column. Each glyph is in the middle of its own.
+    pub fn draw_condensed(
+        &self,
+        m: &Metrics,
+        chars: impl Fn(u8) -> Option<u32>,
+        cells: impl Fn(u8) -> i32,
+    ) -> Vec<Drawn> {
+        let cells: Vec<i32> = (0..=255u8).map(cells).collect();
+        self.draw_with(m, (0..=255u8).map(chars).collect(), Some(&cells))
+    }
+
     /// The glyphs of the characters `chars` (None for one the font draws
     /// with its missing glyph) at the size `m`.
     pub fn draw_chars(&self, m: &Metrics, chars: Vec<Option<u32>>) -> Vec<Drawn> {
+        self.draw_with(m, chars, None)
+    }
+
+    fn draw_with(
+        &self,
+        m: &Metrics,
+        chars: Vec<Option<u32>>,
+        cells: Option<&[i32]>,
+    ) -> Vec<Drawn> {
+        let condensed = cells.is_some();
         let Ok(font) = FontRef::from_index(&self.data, self.index) else {
             return chars
                 .iter()
                 .map(|_| Drawn {
                     rows: Vec::new(),
+                    stride: 1,
                     advance: 0,
                     offset: 0,
                     clipped: false,
@@ -316,7 +365,7 @@ impl Ttf {
         let size = Size::new(ppem as f32);
         let outlines = font.outline_glyphs();
         let charmap = font.charmap();
-        let hinting = (x_ppem == ppem && outlines.prefer_interpreter())
+        let hinting = ((x_ppem == ppem || condensed) && outlines.prefer_interpreter())
             .then(|| {
                 let options = HintingOptions {
                     engine: Engine::Interpreter,
@@ -332,7 +381,8 @@ impl Ttf {
         let stretch = x_ppem as f32 / ppem as f32;
         chars
             .into_iter()
-            .map(|c| {
+            .enumerate()
+            .map(|(i, c)| {
                 let id = c
                     .and_then(|c| charmap.map(c))
                     .unwrap_or(GlyphId::NOTDEF);
@@ -350,19 +400,52 @@ impl Ttf {
                     .or_else(|| {
                         adjusted
                             .and_then(|a| a.advance_width)
+                            .map(|w| if condensed { w * stretch } else { w })
                             .map(|w| w.round() as i32)
                     })
                     .unwrap_or_else(|| {
                         (metrics.advance_width(id).unwrap_or(0.0) * stretch).round() as i32
                     });
-                let (rows, offset, clipped) = pen.fill(stretch, m.ascent, m.height);
-                let rows = if bold {
-                    rows.into_iter().map(|r| r | r << 1).collect()
-                } else {
-                    rows
-                };
+                let cell = cells.map(|c| c[i]);
+                let thin = cell.filter(|_| x_ppem != ppem).map(|width| Cell {
+                    width,
+                    advance: adjusted
+                        .and_then(|a| a.advance_width)
+                        .map_or(advance as f32, |w| w * stretch),
+                    // "_" and the overline that Shift-JIS has for "~".
+                    joins: matches!(c, Some(0x5F | 0xAF | 0x203E)),
+                });
+                let within = thin.is_some();
+                // "_" is lower in the Latin fonts than the cell of the
+                // Japanese faces goes: it takes the cell's last row then.
+                let mut ascent = m.ascent;
+                if cell.is_some() && c == Some(0x5F) {
+                    let low = (ascent as f32 - pen.lowest()).ceil() as i32;
+                    ascent -= (low - m.height).max(0);
+                }
+                let (mut rows, stride, mut offset, clipped) =
+                    pen.fill(stretch, ascent, m.height, thin);
+                if let Some(cell) = cell
+                    && !within
+                {
+                    offset += (cell - advance).div_euclid(2);
+                }
+                let advance = cell.unwrap_or(advance);
+                if bold {
+                    // Each lit pixel lights the one right of it too, the
+                    // last column of a word the first of the next.
+                    for row in rows.chunks_mut(stride) {
+                        let mut carry = 0;
+                        for w in row {
+                            let next = *w >> 63;
+                            *w |= *w << 1 | carry;
+                            carry = next;
+                        }
+                    }
+                }
                 Drawn {
                     rows,
+                    stride,
                     advance: advance + bold as i32,
                     offset,
                     clipped,
@@ -506,6 +589,59 @@ impl Segment {
             Segment::Cubic(p) => p,
         }
     }
+
+    /// The segment as straight lines, eight for a curve.
+    fn lines(&self) -> Vec<[(f32, f32); 2]> {
+        let points = self.points();
+        let steps = if points.len() == 2 { 1 } else { 8 };
+        // De Casteljau's way to the point `i` steps along.
+        let at = |i: i32| {
+            let part = i as f32 / steps as f32;
+            let mut p = points.to_vec();
+            while p.len() > 1 {
+                p = (p.windows(2))
+                    .map(|w| {
+                        let mix = |a: f32, b: f32| a + (b - a) * part;
+                        (mix(w[0].0, w[1].0), mix(w[0].1, w[1].1))
+                    })
+                    .collect();
+            }
+            p[0]
+        };
+        (0..steps).map(|i| [at(i), at(i + 1)]).collect()
+    }
+}
+
+/// Where the line across the pixels at `y` is inside the outline `lines`,
+/// each part from left to right, with their points put in place by `place`.
+fn spans(
+    lines: &[[(f32, f32); 2]],
+    y: f32,
+    place: impl Fn((f32, f32)) -> (f32, f32),
+) -> Vec<(f32, f32)> {
+    let mut crossings: Vec<(f32, i32)> = lines
+        .iter()
+        .filter_map(|&[a, b]| {
+            let (a, b) = (place(a), place(b));
+            if (a.1 <= y) == (b.1 <= y) {
+                return None;
+            }
+            let x = a.0 + (b.0 - a.0) * (y - a.1) / (b.1 - a.1);
+            Some((x, if a.1 <= y { 1 } else { -1 }))
+        })
+        .collect();
+    crossings.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let (mut parts, mut winding, mut from) = (Vec::new(), 0, 0.0);
+    for (x, way) in crossings {
+        if winding == 0 {
+            from = x;
+        }
+        winding += way;
+        if winding == 0 {
+            parts.push((from, x));
+        }
+    }
+    parts
 }
 
 impl OutlinePen for Path {
@@ -539,15 +675,47 @@ impl OutlinePen for Path {
     }
 }
 
+/// Where `Path::fill` puts a narrowed glyph: a cell `width` columns wide,
+/// for a glyph whose own advance is `advance`. One that `joins` the next in
+/// a line takes the whole cell.
+struct Cell {
+    width: i32,
+    advance: f32,
+    joins: bool,
+}
+
 impl Path {
+    /// The lowest point of the outline, up from the baseline; 0 for an
+    /// empty one.
+    fn lowest(&self) -> f32 {
+        let points = self.segments.iter().flat_map(|s| s.points());
+        points.map(|p| p.1).reduce(f32::min).unwrap_or(0.0)
+    }
+
     /// The outline filled one bit a pixel, stretched across by
     /// `stretch`, in a cell `height` rows high whose baseline is `ascent`
     /// rows down: each row's lit pixels from the column `offset` (the
-    /// return's second), lit where the outline covers at least half of
-    /// the pixel. A glyph wider than `MOST_WIDTH` loses its right part,
-    /// which the return's third tells.
-    fn fill(&self, stretch: f32, ascent: i32, height: i32) -> (Vec<u64>, i32, bool) {
-        let mut rows = vec![0u64; height.max(0) as usize];
+    /// return's third), lit where the outline covers at least half of
+    /// the pixel. A row is the return's second number of words, with a
+    /// column to spare right of the glyph for a bold font's smear. A
+    /// glyph wider than `MOST_WIDTH` loses its right part, which the
+    /// return's fourth tells.
+    ///
+    /// With `thin`, the glyph is put in the middle of that cell and leaves
+    /// its last column free, unless it joins the next one. Its left and
+    /// right edges are on whole columns, where a "0" with one of them
+    /// between two columns looked like a "D".
+    /// A part of it that crosses the middle of a row without lighting a
+    /// pixel there lights the one at its middle, and a stem half in each of
+    /// two columns doesn't light both.
+    fn fill(
+        &self,
+        stretch: f32,
+        ascent: i32,
+        height: i32,
+        thin: Option<Cell>,
+    ) -> (Vec<u64>, usize, i32, bool) {
+        let height = height.max(0) as usize;
         let all = self.segments.iter().flat_map(|s| s.points());
         let (mut x0, mut x1, mut y0, mut y1) = (f32::MAX, f32::MIN, f32::MAX, f32::MIN);
         for &(x, y) in all {
@@ -555,17 +723,37 @@ impl Path {
             (x0, x1, y0, y1) = (x0.min(x), x1.max(x), y0.min(y), y1.max(y));
         }
         if self.segments.is_empty() || x1 <= x0 || y1 <= y0 {
-            return (rows, 0, false);
+            return (vec![0; height], 1, 0, false);
         }
+        // Where a point comes across: from its place in the outline.
+        let (from, wide) = (x0, x1 - x0);
+        if let Some(cell) = &thin {
+            let room = (cell.width - 1).max(1) as f32;
+            let columns = wide.round().clamp(1.0, room);
+            let middle = (cell.width as f32 - cell.advance) / 2.0;
+            let edge = (x0 + middle).round().clamp(0.0, room - columns);
+            (x0, x1) = if cell.joins {
+                (0.0, cell.width.max(1) as f32)
+            } else {
+                (edge, edge + columns)
+            };
+        }
+        let (edge, columns) = (x0, x1 - x0);
+        let across = |x: f32| match thin {
+            Some(_) => edge + (x * stretch - from) * columns / wide,
+            None => x * stretch,
+        };
+        let least = if thin.is_some() { 0.56 } else { 0.5 };
         let (left, top) = (x0.floor(), y0.floor());
         let full = (x1.ceil() - left) as i32;
+        let stride = (full.min(MOST_WIDTH) as usize + 1).div_ceil(64);
+        let mut rows = vec![0u64; height * stride];
         // The rasterizer keeps its rows in one buffer and sums coverage
         // across it, so a part of a line right of its last column lands
         // in the next row and fills that row where the glyph has a gap.
-        // It is as wide as the whole glyph, and the bitmap keeps the
-        // first `MOST_WIDTH` columns of it.
-        let width = full.clamp(1, 4 * MOST_PPEM) as usize;
-        let depth = ((y1.ceil() - top) as i32).clamp(1, 4 * height.max(1)) as usize;
+        // It is as wide as the whole glyph, up to `MOST_WIDTH` columns.
+        let width = full.clamp(1, MOST_WIDTH) as usize;
+        let depth = ((y1.ceil() - top) as i32).clamp(1, 4 * height.max(1) as i32) as usize;
         // The rasterizer drops the part of a line in its first row that
         // starts left of its first column, and puts it in the row above's
         // last column in the other rows. A point on the glyph's left edge
@@ -575,7 +763,7 @@ impl Path {
         // Sorry!'s questions (#2262). A column to the left of the glyph's
         // keeps such a part in the rasterizer, in its own row.
         let at = |(x, y): (f32, f32)| -> Point {
-            point(x * stretch - left + 1.0, ascent as f32 - y - top)
+            point(across(x) - left + 1.0, ascent as f32 - y - top)
         };
         let mut r = Rasterizer::new(width + 1, depth);
         for s in &self.segments {
@@ -588,15 +776,32 @@ impl Path {
         let top = top as i32;
         r.for_each_pixel_2d(|x, y, coverage| {
             let row = top + y as i32;
-            if coverage >= 0.5
+            if coverage >= least
                 && let Some(x) = x.checked_sub(1)
                 && x < MOST_WIDTH as u32
-                && let Some(bits) = usize::try_from(row).ok().and_then(|i| rows.get_mut(i))
+                && let Ok(row) = usize::try_from(row)
+                && row < height
             {
-                *bits |= 1 << x;
+                let x = x as usize;
+                rows[row * stride + x / 64] |= 1 << (x % 64);
             }
         });
-        (rows, left as i32, full > MOST_WIDTH)
+        if thin.is_some() {
+            let place = |(x, y): (f32, f32)| (across(x) - left, ascent as f32 - y);
+            let lines: Vec<_> = self.segments.iter().flat_map(|s| s.lines()).collect();
+            for (y, row) in rows.chunks_mut(stride).enumerate() {
+                for (from, to) in spans(&lines, y as f32 + 0.5, place) {
+                    let lit = |x: i32| row[x as usize / 64] >> (x % 64) & 1 != 0;
+                    let last = 64 * stride as i32 - 1;
+                    let (first, end) = (from.floor() as i32, to.floor() as i32);
+                    if !(first.clamp(0, last)..=end.clamp(0, last)).any(lit) {
+                        let x = (((from + to) / 2.0).floor() as i32).clamp(0, last);
+                        row[x as usize / 64] |= 1 << (x % 64);
+                    }
+                }
+            }
+        }
+        (rows, stride, left as i32, full > MOST_WIDTH)
     }
 }
 
@@ -784,6 +989,26 @@ pub(super) mod tests {
         sample(family, symbol)
     }
 
+    /// A thin slanted line, as the digit 2 has in Courier New, lights a
+    /// pixel in each row it goes through. In The Tower's fields it had
+    /// gaps, since it covers no pixel by half.
+    #[test]
+    fn a_thin_slanted_line_has_no_gaps() {
+        let mut path = Path::default();
+        path.move_to(0.0, 0.0);
+        path.line_to(7.0, 10.0);
+        path.line_to(7.5, 10.0);
+        path.line_to(0.5, 0.0);
+        path.close();
+        let cell = Cell { width: 7, advance: 6.0, joins: false };
+        let (thin, stride, ..) = path.fill(0.8, 10, 10, Some(cell));
+        assert_eq!(stride, 1);
+        let lit: Vec<u32> = thin.iter().map(|r| r.count_ones()).collect();
+        assert_eq!(lit, [1; 10]);
+        let (plain, ..) = path.fill(0.8, 10, 10, None);
+        assert!(plain.contains(&0));
+    }
+
     /// Liberation Sans's `kern` table gives pairs of the bytes, scaled to
     /// the size and rounded, halves away from 0, and Liberation Mono's
     /// none, as it has no table. A glyph that two bytes draw has its
@@ -945,7 +1170,8 @@ pub(super) mod tests {
             p.quad_to(c[0].0, c[0].1, c[1].0, c[1].1);
         }
         p.close();
-        let (rows, offset, _) = p.fill(1.0, 14, 18);
+        let (rows, stride, offset, _) = p.fill(1.0, 14, 18, None);
+        assert_eq!(stride, 1);
         let drawn: Vec<String> = rows[4..14]
             .iter()
             .map(|r| {
@@ -964,10 +1190,12 @@ pub(super) mod tests {
     }
 
     #[test]
-    fn a_glyph_wider_than_a_row_loses_only_its_right_part() {
-        // Two bars 10 pixels wide, 70 apart: the right one is past the
-        // bitmap's 64 columns, and its coverage stays out of the rows
-        // below instead of filling the gap after the left one.
+    fn a_glyph_wider_than_a_word_keeps_its_right_part() {
+        // Two bars 10 pixels wide, 70 apart: the right one is past a
+        // word's 64 columns, so a row takes two words, and the right bar
+        // is drawn in the second at columns 70 to 79. A row of one word
+        // lost it, as Earthworm Jim 3D's text at 192 pixels to the em lost
+        // the right part of each letter.
         let mut p = Path::default();
         for x in [0.0, 70.0] {
             p.move_to(x, 0.0);
@@ -976,9 +1204,34 @@ pub(super) mod tests {
             p.line_to(x, 10.0);
             p.close();
         }
-        let (rows, offset, _) = p.fill(1.0, 12, 14);
-        assert_eq!(offset, 0);
-        assert!(rows[..2].iter().chain(&rows[12..]).all(|&r| r == 0));
-        assert!(rows[2..12].iter().all(|&r| r == 0x3FF), "{rows:x?}");
+        let (rows, stride, offset, clipped) = p.fill(1.0, 12, 14, None);
+        assert_eq!((stride, offset, clipped), (2, 0, false));
+        let row = |r: usize| &rows[r * stride..][..stride];
+        assert!((0..2).chain(12..14).all(|r| row(r) == [0, 0]));
+        assert!((2..12).all(|r| row(r) == [0x3FF, 0x3FF << 6]), "{rows:x?}");
+    }
+
+    /// The built-in fonts are drawn up to 1024 pixels to the em, and
+    /// wider across: a bar 1500 pixels wide, as a glyph that size is,
+    /// is lit along all its rows, and none of it lands in the rows
+    /// below.
+    #[test]
+    fn a_glyph_wider_than_1020_columns_keeps_its_rows() {
+        let mut p = Path::default();
+        p.move_to(0.0, 0.0);
+        p.line_to(1500.0, 0.0);
+        p.line_to(1500.0, 10.0);
+        p.line_to(0.0, 10.0);
+        p.close();
+        let (rows, stride, offset, clipped) = p.fill(1.0, 12, 14, None);
+        assert_eq!((offset, clipped), (0, false));
+        let lit: Vec<u32> = rows
+            .chunks(stride)
+            .map(|row| row.iter().map(|w| w.count_ones()).sum())
+            .collect();
+        let bar: Vec<u32> = (0..14)
+            .map(|r| if (2..12).contains(&r) { 1500 } else { 0 })
+            .collect();
+        assert_eq!(lit, bar);
     }
 }

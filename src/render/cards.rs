@@ -11,12 +11,12 @@
 //! - The 3dfx card (`voodoo::gl`): the card records its drawing, which
 //!   the renderer draws at `voodoo_scale` times its size. A Banshee's or
 //!   Voodoo3's picture is its desktop, overlay and cursor, which the
-//!   renderer composes as the card's video processor does. Outside a
-//!   deterministic run the card does its 2D operations with the
-//!   renderer too, and with `voodoo_readback=gpu` reads of its buffers
-//!   get the renderer's pictures of them (`voodoo::gpu`), on desktop
-//!   OpenGL: OpenGL ES 3 can't read the card's buffers back in their
-//!   formats, so there the card keeps its 2D operations and reads.
+//!   renderer composes as the card's video processor does. The card does
+//!   its 2D operations with the renderer too, and with
+//!   `voodoo_readback=gpu` reads of its buffers get the renderer's
+//!   pictures of them (`voodoo::gpu`), on desktop OpenGL: OpenGL ES 3
+//!   can't read the card's buffers back in their formats, so there the
+//!   card keeps its 2D operations and reads.
 //! - The ToadForce (`toadforce::gl`): the renderer draws the card's
 //!   triangles, and the picture can be shown from its own copy of the
 //!   surface on the screen.
@@ -119,23 +119,22 @@ impl CardsGl {
         voodoo.as_ref().map(|v| (v.scale(), v.samples(), v.anisotropy()))
     }
 
-    /// Where `renderer` asks for OpenGL in a run that is `deterministic`
-    /// or not (`voodoo_on_gl`), draw what the 3dfx card recorded with
-    /// OpenGL. Otherwise, or where OpenGL can't draw it, the card stops
-    /// recording and its own rasteriser draws; the log says why once.
-    /// The renderer's setup is marked in `dir` (None marks none). Called
-    /// every frame, before the frame's picture is made.
+    /// Where `renderer` asks for OpenGL (`voodoo_on_gl`), draw what the
+    /// 3dfx card recorded with OpenGL. Otherwise, or where OpenGL can't
+    /// draw it, the card stops recording and its own rasteriser draws;
+    /// the log says why once. The renderer's setup is marked in `dir`
+    /// (None marks none). Called every frame, before the frame's picture
+    /// is made.
     pub fn run_voodoo(
         &mut self,
         bus: &mut Bus,
         renderer: Renderer,
         settings: &VoodooSettings,
-        deterministic: bool,
         dir: Option<&Path>,
     ) -> VoodooRun {
         // A frame went by since the renderer was set up.
         self.voodoo_guard = None;
-        let want = voodoo_on_gl(renderer, deterministic);
+        let want = voodoo_on_gl(renderer);
         let Some(card) = bus.voodoo.as_mut() else {
             self.drop_voodoo();
             return VoodooRun::default();
@@ -186,11 +185,11 @@ impl CardsGl {
         if let Some(problem) = problem {
             return self.voodoo_fails(bus, renderer, problem);
         }
-        let gpu_link = !deterministic && self.gpu_link_here();
+        let gpu_link = self.gpu_link_here();
         // Without the 2D operations' program, or on OpenGL ES, a Banshee
         // does them in software, which the log says the first time it
         // draws.
-        if !deterministic && recording.scanout.is_some() && !self.gpu_2d_said {
+        if recording.scanout.is_some() && !self.gpu_2d_said {
             let problem = if gpu_link {
                 let voodoo = self.voodoo.borrow();
                 voodoo.as_ref().and_then(|v| v.gpu_2d_problem()).map(str::to_string)
@@ -243,18 +242,18 @@ impl CardsGl {
     }
 
     /// Have OpenGL draw a ToadForce's triangles where `renderer` asks
-    /// for it and the run doesn't ask for `software` (`toadforce_on_gl`),
-    /// or the card's own rasteriser otherwise. Called every frame: a new
-    /// machine's card, or one whose link is to a context that is gone,
-    /// gets the renderer, and a changed setting takes effect. The
-    /// renderer's setup is marked in `dir` (None marks none). True if the
-    /// card's picture now comes from card memory again, which the
-    /// frontend draws all of then.
+    /// for it (`toadforce_on_gl`), or the card's own rasteriser
+    /// otherwise. Called every frame: a new machine's card, or one whose
+    /// link is to a context that is gone, gets the renderer, and a
+    /// changed setting takes effect, `scale` (`toadforce_scale`)
+    /// included. The renderer's setup is marked in
+    /// `dir` (None marks none). True if the card's picture now comes from
+    /// card memory again, which the frontend draws all of then.
     pub fn run_toadforce(
         &mut self,
         bus: &mut Bus,
         renderer: Renderer,
-        software: bool,
+        scale: u32,
         dir: Option<&Path>,
     ) -> bool {
         // A frame went by since the renderer was set up, whatever the
@@ -263,12 +262,19 @@ impl CardsGl {
         if !bus.toadforce() {
             return false;
         }
-        let problem = if toadforce_on_gl(renderer, software) {
+        let problem = if toadforce_on_gl(renderer) {
             for note in self.toadforce.notes() {
                 bus.log_string(&note);
             }
-            if bus.toadforce_hosted() && self.toadforce.linked() {
+            let hosted = bus.toadforce_hosted() && self.toadforce.linked();
+            if hosted && self.toadforce.scale().0 == scale {
                 return false;
+            }
+            if hosted {
+                // Another scale: the renderer starts over from what card
+                // memory then holds.
+                bus.toadforce_set_host(None);
+                bus.vga.mark_dirty_full();
             }
             if self.toadforce.unmade() {
                 let force = renderer == Renderer::OpenGl;
@@ -284,7 +290,7 @@ impl CardsGl {
                     bus.flush_log();
                 }
             }
-            let linked = self.toadforce.link(&self.gl, self.glsl).map_err(str::to_string);
+            let linked = self.toadforce.link(&self.gl, self.glsl, scale).map_err(str::to_string);
             for note in self.toadforce.notes() {
                 bus.log_string(&note);
             }
@@ -293,7 +299,7 @@ impl CardsGl {
                     bus.toadforce_set_host(Some(link));
                     bus.log_string("[TOADFORCE] OpenGL draws the card's triangles");
                     bus.flush_log();
-                    return false;
+                    return hosted;
                 }
                 Err(problem) => {
                     self.toadforce_guard = None;
@@ -350,9 +356,9 @@ impl CardsGl {
     ) -> Option<(glow::Texture, (u32, u32), u32)> {
         if let Some(picture) = toadforce {
             let ramp = picture.ramp.as_ref();
-            let (texture, size) =
+            let shown =
                 self.toadforce.composite(&picture.surface, ramp, screen, base, over)?;
-            return Some((texture, size, 1));
+            return Some(shown);
         }
         let mut voodoo = self.voodoo.borrow_mut();
         let voodoo = voodoo.as_mut()?;

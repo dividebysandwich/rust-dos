@@ -1,7 +1,7 @@
 //! Writing settings, drives and `[autoexec]` back into configuration text and files.
 
 use super::settings::entries;
-use super::{Section, Settings, TEMPLATE, parse};
+use super::{Config, Section, Settings, TEMPLATE, parse};
 use crate::mount::{MountSpec, mount_spec_value, parse_drive_name};
 use std::fs;
 use std::path::Path;
@@ -120,6 +120,18 @@ fn with_key(line: &str, key: &str) -> String {
     format!("{}{}{}{}", &line[..indent], key, &line[eq - gap..eq], &line[eq..])
 }
 
+/// `value` without line breaks, for a line of a configuration file. A
+/// shortcut's arguments, and on Linux and macOS a file's name, can hold
+/// some, and what follows one would be read as another line.
+pub fn on_its_line(value: &str) -> String {
+    value.replace(['\r', '\n'], " ")
+}
+
+/// The value of a `[drives]` line for `spec`.
+fn drive_value(spec: &MountSpec, home: Option<&Path>) -> String {
+    on_its_line(&mount_spec_value(spec, home))
+}
+
 /// `line` (`key=value`) with a new value, keeping the key as written and
 /// the spacing around the '='.
 fn with_value(line: &str, value: &str) -> String {
@@ -161,6 +173,7 @@ fn has_replaced(lines: &[String], section: Section, key: &str) -> bool {
 /// count as its own, and only the last line that sets any of them stays:
 /// an old line left after the new one would set its card again.
 fn set_key(lines: &mut Vec<String>, section: Section, key: &str, value: Option<&str>) {
+    let value = value.map(on_its_line);
     let layout = classify(lines);
     let setting = Line::Setting(key.to_string());
     let existing: Vec<usize> = (0..lines.len())
@@ -169,7 +182,7 @@ fn set_key(lines: &mut Vec<String>, section: Section, key: &str, value: Option<&
                 && (layout[i].1 == setting || is_replaced(section, key, &layout[i].1))
         })
         .collect();
-    match (existing.last(), value) {
+    match (existing.last(), value.as_deref()) {
         (Some(&i), Some(value)) => {
             lines[i] = with_value(&with_key(&lines[i], key), value);
             for &old in existing.iter().rev() {
@@ -191,6 +204,53 @@ fn set_key(lines: &mut Vec<String>, section: Section, key: &str, value: Option<&
     }
 }
 
+/// `text` read for its settings alone. Reading a drive's line looks for its
+/// folder or image, and one on another computer is left alone here: a
+/// profile can have a drive that nobody has allowed yet.
+fn parse_settings(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
+    let _off = crate::hostfs::keep_off_shares(&[]);
+    parse(text, base_dir, home)
+}
+
+/// Write a `shader=xbrz` line, if it is what sets the upscaler, as the two
+/// settings it stands for, so that either can change without the other.
+fn split_xbrz_shader(lines: &mut Vec<String>) {
+    let config = parse_settings(&lines.join("\n"), Path::new("."), None);
+    if let Some(upscaler) = config.shader_upscaler {
+        set_key(lines, Section::Emulator, "shader", Some("none"));
+        set_key(lines, Section::Emulator, "upscaler", Some(upscaler.name()));
+    }
+}
+
+/// The configuration `text` of a package, with `almanac=off` in place of an
+/// `almanac_auto=false`: the package's maker wants no lookup, where a
+/// player's file has that line from any save (`Config::almanac_auto`).
+pub(crate) fn keep_package_almanac(text: &str) -> String {
+    let config = parse_settings(text, Path::new("."), None);
+    if config.almanac_auto != Some(false) || config.almanac.is_some() {
+        return text.to_string();
+    }
+    edit_text(text, &[], None, |lines| {
+        set_key(lines, Section::Emulator, "almanac", Some("off"));
+    })
+}
+
+/// Take out `almanac_auto`, which `almanac` replaces: `true` becomes
+/// `almanac=apply`, and `false` doesn't count (`Config::almanac_auto`).
+fn replace_almanac_auto(lines: &mut Vec<String>) {
+    let config = parse_settings(&lines.join("\n"), Path::new("."), None);
+    if config.almanac_auto == Some(true) && config.almanac.is_none() {
+        set_key(lines, Section::Emulator, "almanac", Some("apply"));
+    }
+    let layout = classify(lines);
+    let old = |(section, line): &(Section, Line)| {
+        *section == Section::Emulator
+            && matches!(line, Line::Setting(key) if key == "almanac_auto")
+    };
+    let mut keep = layout.iter().map(|line| !old(line));
+    lines.retain(|_| keep.next().unwrap_or(true));
+}
+
 /// Set the `[drives]` line of `drive` to `spec`: the last line for the
 /// drive gets the new value, or a line is added after the other drives.
 /// With None, the drive's lines are removed.
@@ -206,14 +266,14 @@ fn set_drive(lines: &mut Vec<String>, drive: u8, spec: Option<&MountSpec>, home:
         })
         .collect();
     match (existing.last(), spec) {
-        (Some(&i), Some(spec)) => lines[i] = with_value(&lines[i], &mount_spec_value(spec, home)),
+        (Some(&i), Some(spec)) => lines[i] = with_value(&lines[i], &drive_value(spec, home)),
         (Some(_), None) => {
             for &i in existing.iter().rev() {
                 lines.remove(i);
             }
         }
         (None, Some(spec)) => {
-            let line = format!("{}={}", crate::disk::drive_key(drive), mount_spec_value(spec, home));
+            let line = format!("{}={}", crate::disk::drive_key(drive), drive_value(spec, home));
             let at = match layout.iter().rposition(is_drive) {
                 Some(last) => last + 1,
                 None => insertion_point(lines, Section::Drives, None),
@@ -228,6 +288,76 @@ fn set_drive(lines: &mut Vec<String>, drive: u8, spec: Option<&MountSpec>, home:
 pub(super) fn has_key(lines: &[String], section: Section, key: &str) -> bool {
     let setting = Line::Setting(key.to_string());
     classify(lines).into_iter().any(|(s, line)| s == section && line == setting)
+}
+
+/// A setting as a configuration file names it: its section and its key.
+pub type SettingKey = (&'static str, &'static str);
+
+/// The settings that a line of the file `text` sets, under their current
+/// names.
+pub fn set_keys(text: &str) -> Vec<SettingKey> {
+    let text = text.strip_prefix('\u{FEFF}').unwrap_or(text);
+    let mut lines: Vec<String> = text.lines().map(str::to_string).collect();
+    split_xbrz_shader(&mut lines);
+    replace_almanac_auto(&mut lines);
+    let layout = classify(&lines);
+    let sets = |section: Section, key: &str| {
+        layout.iter().any(|(s, line)| {
+            *s == section
+                && (matches!(line, Line::Setting(name) if name == key)
+                    || is_replaced(section, key, line))
+        })
+    };
+    entries(&Settings::default(), None)
+        .into_iter()
+        .filter(|&(section, key, _)| sets(section, key))
+        .map(|(section, key, _)| (section.name(), key))
+        .collect()
+}
+
+/// The settings that `a` and `b` would write differently.
+pub fn changed_keys(a: &Settings, b: &Settings, home: Option<&Path>) -> Vec<SettingKey> {
+    entries(a, home)
+        .into_iter()
+        .zip(entries(b, home))
+        .filter(|((_, _, a), (_, _, b))| a != b)
+        .map(|((section, key, _), _)| (section.name(), key))
+        .collect()
+}
+
+/// `settings` with the settings `keys` as `base` has them.
+pub fn with_keys_of(
+    settings: &Settings,
+    base: &Settings,
+    keys: &[SettingKey],
+    home: Option<&Path>,
+) -> Settings {
+    let mut text = String::new();
+    for ((section, key, own), (_, _, theirs)) in
+        entries(settings, home).into_iter().zip(entries(base, home))
+    {
+        let value = if keys.contains(&(section.name(), key)) { theirs } else { own };
+        // A setting without a value has no line, as in a file.
+        if let Some(value) = value {
+            text.push_str(&format!("[{}]\n{}={}\n", section.name(), key, value));
+        }
+    }
+    let mut new = Settings::from_config(&parse(&text, Path::new(""), home));
+    // Not among `entries`.
+    new.serial.phonebook = settings.serial.phonebook.clone();
+    // Reading a file leaves out an Ultrasound or an AdLib Gold on another
+    // card's ports (`SoundConfig::check`). `settings` can have one, which
+    // the settings window only warns of.
+    let sound = |key| {
+        if keys.contains(&(Section::Sound.name(), key)) {
+            &base.sound
+        } else {
+            &settings.sound
+        }
+    };
+    new.sound.gus.enabled = sound("gus").gus.enabled;
+    new.sound.adlibgold_installed = sound("adlibgold").adlibgold_installed;
+    new
 }
 
 /// A change to `[drives]`: the drive's new mount, or None for no drive.
@@ -249,6 +379,8 @@ fn edit_text(
     let final_newline = text.is_empty() || text.ends_with('\n');
     let mut lines: Vec<String> = text.lines().map(str::to_string).collect();
 
+    split_xbrz_shader(&mut lines);
+    replace_almanac_auto(&mut lines);
     write(&mut lines);
     for (drive, spec) in drives {
         set_drive(&mut lines, *drive, spec.as_ref(), home);
@@ -298,6 +430,9 @@ pub fn with_entries(
         .collect();
     let mut new = Settings::from_config(&config);
     new.renderer = entries_alone.renderer_over(settings.renderer);
+    // `update_text` writes no `[phonebook]`: the settings' numbers go
+    // after the entries' own, as the first line of a number is dialed.
+    new.serial.phonebook.extend_from_slice(&settings.serial.phonebook);
     // Entries that ask for two renderers together aren't taken, and the
     // renderer stays as it was.
     if let Some(error) = entries_alone.renderer_conflict(|_| "the setting".to_string()) {
@@ -317,11 +452,35 @@ pub fn update_text(
     drives: &[DriveChange],
     home: Option<&Path>,
 ) -> String {
+    update(original, baseline, settings, &[], drives, home)
+}
+
+/// `update_text` for a game profile, which leaves the settings `inherit`
+/// to the configuration it is laid over: the lines that set them are
+/// commented out.
+pub fn update_profile(
+    original: &str,
+    baseline: &Settings,
+    settings: &Settings,
+    inherit: &[SettingKey],
+    home: Option<&Path>,
+) -> String {
+    update(original, baseline, settings, inherit, &[], home)
+}
+
+fn update(
+    original: &str,
+    baseline: &Settings,
+    settings: &Settings,
+    inherit: &[SettingKey],
+    drives: &[DriveChange],
+    home: Option<&Path>,
+) -> String {
     // What the file's own lines stand for, for the settings whose old
     // lines it has: a game profile's are a layer over the configuration,
     // and `settings` has the value the layers give together.
     let file = || {
-        let own = Settings::from_config(&parse(original, Path::new("."), home));
+        let own = Settings::from_config(&parse_settings(original, Path::new("."), home));
         entries(&own, home)
     };
     edit_text(original, drives, home, |lines| {
@@ -330,10 +489,14 @@ pub fn update_text(
         for (i, ((section, key, mut value), (_, _, old))) in
             entries(settings, home).into_iter().zip(before).enumerate()
         {
+            if inherit.contains(&(section.name(), key)) {
+                set_key(lines, section, key, None);
+                continue;
+            }
             // A desktop size set back to the version's is `auto` in a game
             // profile, which then stands over a size the configuration file
             // has; leaving the line out would let that size through.
-            if key == "win32_desktop" && value.is_none() && old.is_some() {
+            if key == "windows_resolution" && value.is_none() && old.is_some() {
                 value = Some("auto".to_string());
             }
             if value != old {
@@ -364,7 +527,7 @@ pub fn complete_text(
     drives: &[DriveChange],
     home: Option<&Path>,
 ) -> String {
-    let file = Settings::from_config(&parse(original, base_dir, home));
+    let file = Settings::from_config(&parse_settings(original, base_dir, home));
     edit_text(original, drives, home, |lines| {
         let before = entries(baseline, home).into_iter().zip(entries(&file, home));
         for ((section, key, value), ((_, _, old), (_, _, in_file))) in entries(settings, home).into_iter().zip(before) {
@@ -379,12 +542,14 @@ pub fn complete_text(
 
 /// What `save` writes of the settings.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Saving {
+pub enum Saving<'a> {
     /// Every setting (`complete_text`): the configuration file.
     All,
-    /// What changed (`update_text`): a game profile, which has only the
-    /// game's own settings.
+    /// What changed (`update_text`).
     Changes,
+    /// What changed, in a game profile, which has only the game's own
+    /// settings: these are left to the configuration (`update_profile`).
+    Profile(&'a [SettingKey]),
 }
 
 /// Save the settings, as `saving` says, and the drive changes into the
@@ -406,6 +571,7 @@ pub fn save(
             complete_text(&original, base_dir, baseline, settings, drives, home)
         }
         Saving::Changes => update_text(&original, baseline, settings, drives, home),
+        Saving::Profile(inherit) => update(&original, baseline, settings, inherit, drives, home),
     };
     let text = super::output_text(path.parent().unwrap_or(Path::new(".")), text);
     replace_file(path, &encoding.encode(&text))
@@ -481,6 +647,128 @@ pub fn save_autoexec(path: &Path, autoexec: &[String]) -> Result<(), String> {
     replace_file(path, &encoding.encode(&with_autoexec(&original, autoexec)))
 }
 
+/// The key of a `[gamepad]` line, in lower case, as `parse` reads it: None
+/// for a comment, a blank line or a line without `=`, which `parse` skips
+/// or warns about. A line with nothing before its `=` has the empty key,
+/// as `parse` has it: the editor saves that key with the others, and
+/// without its line here, each save would add another.
+fn gamepad_key(line: &str) -> Option<String> {
+    let line = line.trim();
+    if line.starts_with(['#', ';']) {
+        return None;
+    }
+    Some(line.split_once('=')?.0.trim().to_ascii_lowercase())
+}
+
+/// `original` with `entries` (keys in lower case, each once) as the lines
+/// of its `[gamepad]` sections, and everything else as it is. A key's line
+/// that `parse` reads last gets the new value after its `=`, and keeps
+/// what is before it; one already with that value isn't touched. The
+/// lines of keys not in `entries` go, and the new keys go after the last
+/// section's last line, or in a new section at the end. Comments, blank
+/// lines and lines that name no key stay.
+pub fn with_gamepad(original: &str, entries: &[(String, String)]) -> String {
+    // As `edit_text` keeps them, but for the rest of the file, which this
+    // leaves alone.
+    let (bom, text) = match original.strip_prefix('\u{FEFF}') {
+        Some(rest) => ("\u{FEFF}", rest),
+        None => ("", original),
+    };
+    let newline = if text.contains("\r\n") { "\r\n" } else { "\n" };
+    let final_newline = text.is_empty() || text.ends_with('\n');
+    let mut lines: Vec<String> = text.lines().map(str::to_string).collect();
+    replace_gamepad(&mut lines, entries);
+    let mut out = format!("{}{}", bom, lines.join(newline));
+    if final_newline && !lines.is_empty() {
+        out.push_str(newline);
+    }
+    out
+}
+
+/// `with_gamepad` on the file's lines.
+fn replace_gamepad(lines: &mut Vec<String>, entries: &[(String, String)]) {
+    let layout = classify(lines);
+    let keys: Vec<Option<String>> = lines
+        .iter()
+        .zip(&layout)
+        .map(|(line, (section, kind))| {
+            let other = *section == Section::Gamepad && *kind == Line::Other;
+            other.then(|| gamepad_key(line)).flatten()
+        })
+        .collect();
+    // The line of each key that `parse` reads last, which counts.
+    let last = |key: &str| keys.iter().rposition(|k| k.as_deref() == Some(key));
+    let mut out = Vec::with_capacity(lines.len());
+    for (i, line) in lines.iter().enumerate() {
+        let Some(key) = &keys[i] else {
+            out.push(line.clone());
+            continue;
+        };
+        let Some((_, value)) = entries.iter().find(|(k, _)| k == key) else { continue };
+        if last(key) != Some(i) {
+            // An earlier line of the key, which the last one overrides.
+            out.push(line.clone());
+            continue;
+        }
+        let (before, after) = line.split_once('=').unwrap_or((line, ""));
+        if after.trim() == value.trim() {
+            out.push(line.clone());
+        } else {
+            let gap = &after[..after.len() - after.trim_start().len()];
+            out.push(format!("{}={}{}", before, gap, value.trim()));
+        }
+    }
+    let new: Vec<String> = entries
+        .iter()
+        .filter(|(key, _)| last(key).is_none())
+        .map(|(key, value)| format!("{}={}", key, value.trim()))
+        .collect();
+    *lines = out;
+    if new.is_empty() {
+        return;
+    }
+    let layout = classify(lines);
+    match section_end(lines, &layout, Section::Gamepad) {
+        Some(end) => {
+            lines.splice(end..end, new);
+        }
+        // A new section goes before [autoexec], as `insertion_point` puts
+        // one: a profile's commands come last, and a line added at the
+        // end of the file stays one of them.
+        None => match layout.iter().position(|(_, l)| *l == Line::Header(Section::Autoexec)) {
+            Some(autoexec) => {
+                let mut section = vec![format!("[{}]", Section::Gamepad.name())];
+                section.extend(new);
+                section.push(String::new());
+                lines.splice(autoexec..autoexec, section);
+            }
+            None => {
+                if lines.last().is_some_and(|l| !l.trim().is_empty()) {
+                    lines.push(String::new());
+                }
+                lines.push(format!("[{}]", Section::Gamepad.name()));
+                lines.extend(new);
+            }
+        },
+    }
+}
+
+/// Make `entries` the `[gamepad]` lines of the game profile at `path`
+/// (see `with_gamepad`), which has to be there.
+pub fn save_gamepad(path: &Path, entries: &[(String, String)]) -> Result<(), String> {
+    let bytes = crate::hostfs::read(path)
+        .map_err(|e| format!("cannot read {}: {}", path.display(), e))?;
+    let (original, encoding) = match String::from_utf8(bytes) {
+        Ok(text) => (text, Encoding::Utf8),
+        Err(e) => (crate::dosstr::decode_cp437(e.as_bytes()), Encoding::Cp437),
+    };
+    let text = with_gamepad(&original, entries);
+    if text == original {
+        return Ok(());
+    }
+    replace_file(path, &encoding.encode(&text))
+}
+
 /// How a configuration file is written: UTF-8, or code page 437, as
 /// DOSBox's often are (`dosstr::decode_cp437`).
 #[derive(Clone, Copy)]
@@ -516,8 +804,11 @@ fn read_or_template(path: &Path) -> Result<(String, Encoding), String> {
 
 /// Replace the file at `path` with `text` in one step, so a failed write
 /// leaves the old one. Where the frontend keeps the files (`hostfs`), it
-/// is written as it is.
+/// is written as it is. A setting under an old name is written under its
+/// current one (`with_current_names`).
 pub fn replace_file(path: &Path, text: &[u8]) -> Result<(), String> {
+    let renamed = super::with_current_names(text);
+    let text = renamed.as_deref().unwrap_or(text);
     if crate::hostfs::is_foreign(path) {
         return crate::hostfs::write(path, text).map_err(|e| format!("cannot write {}: {}", path.display(), e));
     }

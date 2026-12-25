@@ -11,9 +11,11 @@ use crate::win32::task::{self, Next, Task};
 use crate::win32::{ConsoleLaunch, create_process_from, dosvm, launcher, process};
 
 const ERROR_FILE_NOT_FOUND: u32 = 2;
+const ERROR_BAD_PATHNAME: u32 = 161;
 const ERROR_NOT_ENOUGH_MEMORY: u32 = 8;
 const ERROR_BAD_EXE_FORMAT: u32 = 193;
 const ERROR_NOACCESS: u32 = 998;
+const ERROR_DLL_NOT_FOUND: u32 = 1157;
 
 const CREATE_SUSPENDED: u32 = 4;
 const DETACHED_PROCESS: u32 = 8;
@@ -69,7 +71,8 @@ impl ProgramInLine<'_> {
     /// The C runtime skips an unquoted program name up to its first blank
     /// to find WinMain's command line, and would take the rest of the
     /// path for arguments. That line is built anew, so blanks before the
-    /// name go; any other line is given as it is.
+    /// name go; any other line is given as it is. CreateProcessA has
+    /// already dropped the blanks before the name (`spawn_in`).
     pub fn command_line(&self, line: &str) -> String {
         if self.quoted || !self.name.contains([' ', '\t']) {
             return line.to_string();
@@ -83,6 +86,8 @@ impl ProgramInLine<'_> {
 /// the line up to each space or tab in turn, the shortest first, until
 /// one is a program (`find_program`). "C:\Program Files\Game\Game.exe -x"
 /// tries C:\Program, C:\Program Files\Game\Game.exe and stops there.
+/// Blanks before the name are skipped; CreateProcessA has a rule of its
+/// own for a line that has them (`program_after_blanks`).
 pub(super) fn program_in_line<'a>(cpu: &mut Cpu, line: &'a str) -> Option<ProgramInLine<'a>> {
     let line = line.trim_start();
     if let Some(rest) = line.strip_prefix('"') {
@@ -110,6 +115,31 @@ pub(super) fn program_in_line<'a>(cpu: &mut Cpu, line: &'a str) -> Option<Progra
     })
 }
 
+/// The program of a command line that began with blanks, which `line`
+/// no longer has. Windows 98 SE drops them, so the program doesn't see
+/// them in GetCommandLineA, and then takes the name only up to the next
+/// blank: with a blank in front, C:\PRB\A B\CHILD.EXE starts C:\PRB\A.EXE
+/// or nothing. It finds no name in quotes there, such as
+/// "C:\PRB\CHILD.EXE". CreateProcessA, WinExec and ShellExecuteExA of a
+/// file with a registered command do the same, and the first two start a
+/// batch file so too (fixtures/probe-command-line). LEGO
+/// Creator: Knights' Kingdom's setup starts DirectX Media's package with
+/// " dxmedia -NQ -id:legocreator", whose parser takes the text up to the
+/// first blank as its own name.
+fn program_after_blanks<'a>(cpu: &mut Cpu, line: &'a str) -> Option<ProgramInLine<'a>> {
+    let (name, args) = line.split_at(line.find([' ', '\t']).unwrap_or(line.len()));
+    if name.is_empty() || name.contains('"') {
+        return None;
+    }
+    let path = find_program(cpu, name)?;
+    Some(ProgramInLine {
+        path,
+        name,
+        args,
+        quoted: false,
+    })
+}
+
 /// The DOS path of the program `name`, with ".EXE" added if it has no
 /// extension: there if it starts with a drive, a backslash, ".\" or
 /// "..\", else where SearchPathA looks (the running program's directory,
@@ -125,6 +155,47 @@ fn find_program(cpu: &mut Cpu, name: &str) -> Option<String> {
     };
     let found = super::path::search(cpu, None, &name)?;
     Some(cpu.program_path(&super::path::dos_path(&found)))
+}
+
+/// The DOS path of the program `name` that CreateProcessA's
+/// lpApplicationName gives, or the error. Windows 98 SE completes the
+/// name from the current directory alone and adds no extension: a program
+/// of that name in the running program's directory, in the Windows
+/// directories or on PATH isn't found, and nor is NAME for NAME.EXE, or
+/// "C:NAME.EXE" without a path after the drive. A directory gives error 5
+/// and a file without an extension 1157 (fixtures/probe-application-name).
+/// The setup of Sydney 2000 is SETUP.EXE in the CD's root, which goes to
+/// DISK1 and starts the "setup.exe" there.
+fn program_given(cpu: &mut Cpu, name: &str) -> Result<String, u32> {
+    const ERROR_ACCESS_DENIED: u32 = 5;
+    let after_drive = name.as_bytes().get(1..).and_then(|n| n.strip_prefix(b":"));
+    if name.is_empty() || after_drive.is_some_and(|n| !n.starts_with(b"\\") && !n.starts_with(b"/"))
+    {
+        return Err(ERROR_FILE_NOT_FOUND);
+    }
+    let full = super::path::full_path(cpu, name);
+    let path = super::path::dos_path(&full);
+    if !cpu.bus.disk.is_file(&path) {
+        return Err(if crate::win32::kernel32::is_directory(cpu, &full) {
+            ERROR_ACCESS_DENIED
+        } else {
+            ERROR_FILE_NOT_FOUND
+        });
+    }
+    if !has_extension(&path) {
+        return Err(ERROR_DLL_NOT_FOUND);
+    }
+    Ok(cpu.program_path(&path))
+}
+
+/// Whether the file at the DOS path `path` has an extension. CreateProcessA
+/// starts none without one: PLAIN as the program and "PLAIN." in the
+/// command line both give error 1157 for a program that is there
+/// (fixtures/probe-application-name).
+fn has_extension(path: &str) -> bool {
+    let file = path.rsplit('\\').next().unwrap_or(path);
+    file.split_once('.')
+        .is_some_and(|(_, extension)| !extension.is_empty())
 }
 
 /// The environment block at `at`: "NAME=value" strings, each ended by a
@@ -233,9 +304,10 @@ pub(super) fn create_process_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// process's, all its handles if `inherit`, and `startup`: a STARTUPINFOA
 /// and after it the C runtime's block that lpReserved2 points to, if
 /// there is one. The handles of the process and its main thread, and
-/// their ids; or the error. A DOS program starts once the service that
-/// called this has returned, and the caller goes on when it has ended
-/// (dosvm.rs).
+/// their ids; or the error. A Win32 program that starts a DOS program
+/// goes on, and the DOS program starts later. A Win16 task's starts once
+/// the service that called this has returned, and the task goes on when
+/// it has ended (dosvm.rs).
 pub(crate) fn spawn(
     cpu: &mut Cpu,
     app: Option<&str>,
@@ -270,18 +342,62 @@ fn spawn_in(
     {
         return Err(ERROR_DIRECTORY);
     }
+    let given = match app {
+        Some(app) => Some((program_given(cpu, app)?, app)),
+        None => None,
+    };
+    let line_decides = given.as_ref().is_some_and(|(path, _)| {
+        let com = path.ends_with(".COM");
+        path.ends_with(".BAT")
+            || com
+                && cpu
+                    .peek_program_file(path)
+                    .is_some_and(|file| dosvm::is_program(path, &file))
+    });
     // The program, its command line and the arguments in that.
-    let (path, line, arguments, launch_name) = match (app, line) {
+    let (path, line, arguments, launch_name) = match (given, line) {
+        // With a batch file or a DOS .COM, what the line names runs: BAT.BAT
+        // with "ONLY.BAT a" runs ONLY.BAT. "BAT a", "argv0 a" and a line
+        // that begins with a blank give error 2
+        // (fixtures/probe-application-name, lines.c).
+        (Some(_), Some(line)) if line_decides => {
+            let found = if line.starts_with([' ', '\t']) {
+                None
+            } else {
+                program_in_line(cpu, line)
+            };
+            let found = found.ok_or(ERROR_FILE_NOT_FOUND)?;
+            let command_line = found.command_line(line);
+            (found.path, command_line, found.args, found.name)
+        }
         // Given the program, Windows passes the line on as it is.
-        (Some(app), line) => {
-            let path = find_program(cpu, app).ok_or(ERROR_FILE_NOT_FOUND)?;
+        (Some((path, app)), line) => {
             let arguments = line.map_or("", arguments_in);
-            let line = line.map_or_else(|| path.clone(), str::to_string);
+            let line = match line {
+                Some(line) => line.to_string(),
+                // Without a line, the program gets its path, in quotes
+                // if it has a blank (fixtures/probe-command-line).
+                None if path.contains([' ', '\t']) => format!("\"{path}\""),
+                None => path.clone(),
+            };
             (path, line, arguments, app)
         }
         (None, Some(line)) => {
-            let found = program_in_line(cpu, line).ok_or(ERROR_FILE_NOT_FOUND)?;
-            let command_line = found.command_line(line);
+            let name_on = line.trim_start_matches([' ', '\t']);
+            if name_on.is_empty() {
+                // A line of blanks only (fixtures/probe-command-line).
+                return Err(ERROR_BAD_PATHNAME);
+            }
+            let found = if name_on.len() == line.len() {
+                program_in_line(cpu, line)
+            } else {
+                program_after_blanks(cpu, name_on)
+            };
+            let found = found.ok_or(ERROR_FILE_NOT_FOUND)?;
+            if !has_extension(&found.path) {
+                return Err(ERROR_DLL_NOT_FOUND);
+            }
+            let command_line = found.command_line(name_on);
             (found.path, command_line, found.args, found.name)
         }
         (None, None) => return Err(ERROR_INVALID_PARAMETER),
@@ -297,8 +413,8 @@ fn spawn_in(
     };
     cpu.charge_program_read(&path, read as u32);
     if dosvm::is_program(&path, &file) {
-        // A DOS program runs in a DOS machine (dosvm.rs), once the
-        // caller's call has returned.
+        // A DOS program runs in a DOS machine (dosvm.rs): a Win16 task's
+        // once the caller's call has returned, a Win32 program's later.
         let spawned = dosvm::spawn(cpu, &path, arguments, &environment, directory)?;
         cpu.almanac.last_program = Some(path);
         return Ok(handles(cpu, spawned.process, spawned.thread));
@@ -469,6 +585,20 @@ fn spawn_windows(
     }
     let parent = process(cpu).id;
     set_parent(cpu, created.process.1, parent);
+    let pid = created.process.1;
+    let mut processes = cpu.bus.win32.processes.iter();
+    let child = processes.find(|p| p.id == pid);
+    let (shows, gui) = child.map_or((false, false), |p| {
+        (
+            crate::win32::shows_console(&cpu.bus.win32, p),
+            p.console.0.is_none(),
+        )
+    });
+    if shows {
+        crate::win32::console_attached(cpu);
+    } else if gui {
+        crate::win32::show_desktop_for(cpu, pid);
+    }
     cpu.bus.win32.user.input.launched.push(created.process.1);
     Ok(handles(cpu, created.process, created.thread))
 }
@@ -544,6 +674,7 @@ fn spawn_win16(
     // program may then bring to the foreground, as it started the task.
     let win16 = cpu.bus.win32.win16.pid;
     set_parent(cpu, win16, parent);
+    crate::win32::show_desktop_for(cpu, win16);
     Ok(handles(cpu, spawned.process, spawned.thread))
 }
 
@@ -605,6 +736,7 @@ fn exec_result(cpu: &mut Cpu, spawned: Result<[u32; 4], u32>) -> Option<u32> {
             Some(33)
         }
         Err(ERROR_FILE_NOT_FOUND | ERROR_INVALID_PARAMETER) => Some(ERROR_FILE_NOT_FOUND),
+        Err(ERROR_BAD_PATHNAME) => Some(0),
         // WinExec's 0: the system is out of memory or resources.
         Err(ERROR_NOT_ENOUGH_MEMORY) => Some(0),
         Err(_) => Some(ERROR_BAD_FORMAT),

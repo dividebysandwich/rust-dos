@@ -16,6 +16,7 @@
 //! procedure is another task needs nothing more.
 
 use super::call::{self, Call};
+use super::thread::Thread;
 use crate::cpu::Cpu;
 
 /// What comes after a step.
@@ -167,6 +168,17 @@ pub static TASKS: &[Step] = &[
     super::dmusic::stream_step,
     super::advpack::step,
     super::shell32::desk::step,
+    super::shdocvw::step,
+    super::setupapi::step,
+    super::setupapi::cabinet_step,
+    super::mfc42::step,
+    super::d3drm::viewport::destroy,
+    super::d3drm::visual::destroy,
+    super::ctl3d32::step,
+    super::winmm::mci::string::execute_step,
+    super::d3drm::builder::textures,
+    super::vfw::driver::step,
+    super::glide::window::step,
 ];
 
 /// The `TASKS` places of the tasks other DLLs than USER32 start.
@@ -203,6 +215,17 @@ pub const RICHED32_STREAM: u16 = 50;
 pub const DMUSIC_STREAM: u16 = 51;
 pub const ADVPACK: u16 = 52;
 pub const DESK: u16 = 53;
+pub const SHDOCVW: u16 = 54;
+pub const SETUPAPI: u16 = 55;
+pub const SETUPAPI_CABINET: u16 = 56;
+pub const MFC42: u16 = 57;
+pub const VIEWPORT_DESTROY: u16 = 58;
+pub const RETAINED_DESTROY: u16 = 59;
+pub const CTL3D32: u16 = 60;
+pub const MCI_EXECUTE: u16 = 61;
+pub const RETAINED_TEXTURES: u16 = 62;
+pub const VFW: u16 = 63;
+pub const GLIDE_MODE: u16 = 64;
 
 /// Start the task `kind` with the variables `vars` and, if `scratch` is
 /// more than 0, that many bytes of scratch space: for a function's
@@ -234,6 +257,16 @@ pub fn start(cpu: &mut Cpu, kind: u16, vars: Vec<u32>, scratch: u32) -> Option<u
         }
         None => None,
     }
+}
+
+/// Bring in the stack that `start` takes for `scratch` bytes and for a call
+/// with `args` arguments below them. A function that changes something
+/// before it starts its task does this first, and looks for a fault: it
+/// runs again once the stack has grown.
+pub fn reach(cpu: &mut Cpu, scratch: u32, args: usize) {
+    let size = scratch + 3 + call::frame_size(args);
+    let at = cpu.esp().wrapping_sub(size);
+    cpu.bus.guest_probe(at, size as usize, true);
 }
 
 /// Run the task's steps from the one it is at, until it calls into the
@@ -295,6 +328,59 @@ fn run(cpu: &mut Cpu, mut task: Task, resume: (u32, u32), mut value: u32) -> Opt
     }
 }
 
+/// The current task when its immediate callback calls back into
+/// the system. Used for validation failure in DoDataExchange.
+pub fn callback_task(cpu: &Cpu, kind: u16) -> Option<Task> {
+    let call = super::running(cpu)?.current_thread()?.calls.last()?;
+    (call.then == call::TASK && *call.data.first()? as u16 == kind)
+        .then(|| Task::decode(&call.data, call.resume))
+}
+
+/// Scratch space of the innermost matching call on this thread.
+/// A nested callback can inspect the message that dispatched it.
+pub fn current_scratch(cpu: &Cpu, kind: u16, test: impl Fn(u16, &[u32]) -> bool) -> Option<u32> {
+    find_scratch(cpu, kind, |step, vars, scratch| {
+        test(step, vars).then_some(scratch)
+    })
+}
+
+/// What `test` gives for the innermost callback of this thread that it
+/// accepts, by its step, variables and scratch memory.
+pub fn find_scratch(
+    cpu: &Cpu,
+    kind: u16,
+    test: impl Fn(u16, &[u32], u32) -> Option<u32>,
+) -> Option<u32> {
+    let thread = super::running(cpu)?.current_thread()?;
+    thread.calls.iter().rev().find_map(|call| {
+        let data = &call.data;
+        if call.then != call::TASK || data.len() < 2 || data[0] as u16 != kind {
+            return None;
+        }
+        test((data[0] >> 16) as u16, &data[2..], data[1])
+    })
+}
+
+/// The innermost matching callback on this thread, as in current_scratch.
+pub fn current_vars(cpu: &Cpu, kind: u16, test: impl Fn(&[u32]) -> bool) -> Option<Vec<u32>> {
+    let thread = super::running(cpu)?.current_thread()?;
+    thread_steps(thread, kind)
+        .filter(|(_, vars)| test(vars))
+        .last()
+        .map(|(_, vars)| vars.to_vec())
+}
+
+/// The kind of the innermost task on this thread, of any kind, that
+/// `test` holds for, given its kind and its variables.
+pub(crate) fn innermost(cpu: &Cpu, test: impl Fn(u16, &[u32]) -> bool) -> Option<u16> {
+    let thread = super::running(cpu)?.current_thread()?;
+    thread.calls.iter().rev().find_map(|c| {
+        let kind = *c.data.first()? as u16;
+        let vars = c.data.get(2..).unwrap_or_default();
+        (c.then == call::TASK && test(kind, vars)).then_some(kind)
+    })
+}
+
 /// Whether a thread of the running process is in a task `kind` whose
 /// variables `test` holds for: one whose call into the program hasn't
 /// returned. A task whose thread ended, or which the program left by an
@@ -330,7 +416,24 @@ fn running_steps(cpu: &Cpu, kind: u16) -> impl Iterator<Item = (u16, &[u32])> {
         .into_iter()
         .flat_map(|p| &p.threads)
         .filter(|t| t.exit_code.is_none())
-        .flat_map(|t| &t.calls)
+        .flat_map(move |thread| thread_steps(thread, kind))
+}
+
+/// Whether the calling thread has a running task of this kind.
+pub(crate) fn any_running_on_current_thread(
+    cpu: &Cpu,
+    kind: u16,
+    test: impl Fn(&[u32]) -> bool,
+) -> bool {
+    super::running(cpu)
+        .and_then(|process| process.current_thread())
+        .is_some_and(|thread| thread_steps(thread, kind).any(|(_, vars)| test(vars)))
+}
+
+fn thread_steps(thread: &Thread, kind: u16) -> impl Iterator<Item = (u16, &[u32])> {
+    thread
+        .calls
+        .iter()
         .filter(|c| c.then == call::TASK)
         .filter(move |c| c.data.first().is_some_and(|&head| head as u16 == kind))
         .map(|c| {
@@ -347,6 +450,16 @@ pub fn returned(cpu: &mut Cpu, value: u32, call: Call) {
     let task = Task::decode(&call.data, call.resume);
     if let Some(v) = run(cpu, task, call.resume, value) {
         call::finish(cpu, call.resume, v);
+    }
+}
+
+/// Goes on with `task` at its step, once the program's function that it
+/// called has been left without a return, as an exception does. The calls
+/// inside that function are gone already (`call::unwound_to`).
+pub fn go_on(cpu: &mut Cpu, task: Task, value: u32) {
+    let resume = task.resume;
+    if let Some(v) = run(cpu, task, resume, value) {
+        call::finish(cpu, resume, v);
     }
 }
 

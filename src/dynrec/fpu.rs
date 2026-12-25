@@ -7,7 +7,7 @@
 //! (no coprocessor, an empty register) to the handler. Double stores,
 //! word and dword integer conversions and compares also leave a register
 //! whose 80 bits hold more than its double to the handler
-//! (`FBailPrecise`); a single store rounds those 80 bits through the
+//! (`FBailPrecise`, `FCom`); a single store rounds those 80 bits through the
 //! handlers' code and goes on (`Uop::FToSingle`), as games that round
 //! down store singles all the time. Compares leave a NaN and a format the
 //! FPU doesn't take to the handler too, which sets IE for them. FILD of a
@@ -40,7 +40,7 @@ fn fast_addsub_st(u: &mut Vec<Uop>, dst: u8, a: u8, b: u8, sub: bool) {
     u.push(Uop::FGet { x: X0, i: a });
     u.push(Uop::FGet { x: X1, i: b });
     u.push(Uop::FAdd { a: X0, b: X1, sub });
-    u.push(Uop::FSet { i: dst, x: X0, canon: true });
+    u.push(Uop::FSet { i: dst, x: X0 });
 }
 
 /// ST(0) and the value in X0 as `kind` says, on the doubles (fast mode's
@@ -53,7 +53,7 @@ fn fast_addsub_value(u: &mut Vec<Uop>, kind: u32) {
         _ => (X0, X1, true),
     };
     u.push(Uop::FAdd { a, b, sub });
-    u.push(Uop::FSet { i: 0, x: a, canon: true });
+    u.push(Uop::FSet { i: 0, x: a });
 }
 
 /// The operations of FPU instruction `instr`, or false if its handler
@@ -165,7 +165,7 @@ pub fn translate(instr: &Instruction, fast: bool, u: &mut Vec<Uop>) -> bool {
             }
             u.push(Uop::FGet { x: X1, i: 0 });
             u.push(Uop::FMul { a: X1, b: X0 });
-            u.push(Uop::FSet { i: 0, x: X1, canon: true });
+            u.push(Uop::FSet { i: 0, x: X1 });
         }
         Fdiv_m64fp | Fdivr_m64fp => {
             let reversed = instr.code() == Fdivr_m64fp;
@@ -199,8 +199,7 @@ pub fn translate(instr: &Instruction, fast: bool, u: &mut Vec<Uop>) -> bool {
                 return false;
             }
             u.push(Uop::FGet { x: X1, i: 0 });
-            precise(u, 1, Precise::Compare(X1, X0));
-            u.push(Uop::FCom { a: X1, b: X0 });
+            u.push(Uop::FCom { a: X1, b: X0, regs: 1 });
             if instr.code() == Fcomp_m64fp {
                 u.push(Uop::FPop { n: 1 });
             }
@@ -212,7 +211,7 @@ pub fn translate(instr: &Instruction, fast: bool, u: &mut Vec<Uop>) -> bool {
             }
             u.push(Uop::FGet { x: X1, i: 0 });
             u.push(Uop::FMul { a: X1, b: X0 });
-            u.push(Uop::FSet { i: 0, x: X1, canon: true });
+            u.push(Uop::FSet { i: 0, x: X1 });
         }
         Fidiv_m16int | Fidiv_m32int | Fidivr_m16int | Fidivr_m32int => {
             let reversed = matches!(instr.code(), Fidivr_m16int | Fidivr_m32int);
@@ -257,6 +256,17 @@ pub fn translate(instr: &Instruction, fast: bool, u: &mut Vec<Uop>) -> bool {
         Fyl2x => {
             guard(u, 0b11);
             u.push(Uop::FYl2x);
+        }
+        // The handlers take the registers' values themselves: F2XM1 and
+        // FPATAN their doubles, FSCALE all 80 bits and its special values.
+        F2xm1 | Fscale | Fpatan => {
+            let (op, valid) = match instr.code() {
+                F2xm1 => (FHandlerOp::F2xm1, 1),
+                Fscale => (FHandlerOp::Fscale, 0b11),
+                _ => (FHandlerOp::Fpatan, 0b11),
+            };
+            guard(u, valid);
+            u.push(Uop::FHandler { op });
         }
         // The handlers push the constants' 80 bits, which hold more than
         // their doubles.
@@ -357,14 +367,16 @@ pub fn translate(instr: &Instruction, fast: bool, u: &mut Vec<Uop>) -> bool {
             if mem(instr, T1, 8, true, u).is_none() {
                 return false;
             }
-            u.push(Uop::BailUnlessRam { t: T1 });
+            // A card's memory too: programs copy pictures into surfaces
+            // with FILD and FISTP of qwords (MageSlayer).
+            u.push(Uop::BailAcrossPages { t: T1 });
             u.push(Uop::FGet { x: X0, i: 0 });
             // (From the 80 bits where they hold more than the double.)
             u.push(Uop::FToInt64 { lo: T0, hi: T2, x: X0 });
             u.push(Uop::FPop { n: 1 });
             // As the handler writes it: the low dword, then the high one.
             u.push(Uop::Store { m: T1, src: T0, size: 4 });
-            u.push(Uop::AddConst { t: T1, v: 4, size: 4 });
+            u.push(Uop::AddConst { t: T1, v: 4, size: 8 });
             u.push(Uop::Store { m: T1, src: T2, size: 4 });
         }
         // FWAIT: #NM where CR0's MP and TS are set, which the guard leaves
@@ -400,7 +412,7 @@ pub fn translate(instr: &Instruction, fast: bool, u: &mut Vec<Uop>) -> bool {
             }
             u.push(Uop::FGet { x: X1, i: 0 });
             u.push(Uop::FMul { a: X1, b: X0 });
-            u.push(Uop::FSet { i: 0, x: X1, canon: true });
+            u.push(Uop::FSet { i: 0, x: X1 });
         }
         Fmul_st0_sti | Fmul_sti_st0 | Fmulp_sti_st0 => {
             let pop = instr.code() == Fmulp_sti_st0;
@@ -411,7 +423,7 @@ pub fn translate(instr: &Instruction, fast: bool, u: &mut Vec<Uop>) -> bool {
             u.push(Uop::FGet { x: X0, i: dst });
             u.push(Uop::FGet { x: X1, i: src });
             u.push(Uop::FMul { a: X0, b: X1 });
-            u.push(Uop::FSet { i: dst, x: X0, canon: true });
+            u.push(Uop::FSet { i: dst, x: X0 });
             if pop {
                 u.push(Uop::FPop { n: 1 });
             }
@@ -495,23 +507,21 @@ pub fn translate(instr: &Instruction, fast: bool, u: &mut Vec<Uop>) -> bool {
                 return false;
             }
             u.push(Uop::FGet { x: X1, i: 0 });
-            precise(u, 1, Precise::Compare(X1, X0));
-            u.push(Uop::FCom { a: X1, b: X0 });
+            u.push(Uop::FCom { a: X1, b: X0, regs: 1 });
             if instr.code() == Fcomp_m32fp {
                 u.push(Uop::FPop { n: 1 });
             }
         }
         // A word or dword is a double, as a single is: where ST(0) holds
         // more than its double, the doubles compare as the handler's 80
-        // bits do unless they are equal or unordered (`Precise::Compare`).
+        // bits do unless they are equal or unordered (`Uop::FCom`).
         Ficom_m16int | Ficom_m32int | Ficomp_m16int | Ficomp_m32int => {
             guard(u, 1);
             if !int(u) {
                 return false;
             }
             u.push(Uop::FGet { x: X1, i: 0 });
-            precise(u, 1, Precise::Compare(X1, X0));
-            u.push(Uop::FCom { a: X1, b: X0 });
+            u.push(Uop::FCom { a: X1, b: X0, regs: 1 });
             if matches!(instr.code(), Ficomp_m16int | Ficomp_m32int) {
                 u.push(Uop::FPop { n: 1 });
             }
@@ -522,8 +532,7 @@ pub fn translate(instr: &Instruction, fast: bool, u: &mut Vec<Uop>) -> bool {
             guard(u, 1 << lhs | 1 << rhs);
             u.push(Uop::FGet { x: X0, i: lhs as u8 });
             u.push(Uop::FGet { x: X1, i: rhs as u8 });
-            precise(u, 1 << lhs | 1 << rhs, Precise::Compare(X0, X1));
-            u.push(Uop::FCom { a: X0, b: X1 });
+            u.push(Uop::FCom { a: X0, b: X1, regs: 1 << lhs | 1 << rhs });
             if pops > 0 {
                 u.push(Uop::FPop { n: pops });
             }

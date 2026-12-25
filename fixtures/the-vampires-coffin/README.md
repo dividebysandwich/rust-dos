@@ -25,7 +25,7 @@ starts the projector from the disc directly.
   ends it.
 - **Setups:** `max` is `cd_speed=max`, the default, where a CD read
   takes no time. `2x` is `cd_speed=2x` (#3725). Both set
-  `win32_depth=8`, the game's 256 colours. 50000 cycles, from
+  `windows_color_depth=8`, the game's 256 colours. 50000 cycles, from
   1993-11-08 12:00:00.
 - **What it reaches:** with `2x`, the reads of the projector, its DLLs
   (`[W16] Loaded` lines from D:) and its movies take the drive's time.

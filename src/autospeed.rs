@@ -578,6 +578,32 @@ const IDLES: f64 = 0.5;
 /// share of a measurement keeps it busy (the timer and disk interrupts
 /// still halt it a little).
 const BUSY: f64 = 0.05;
+/// The share of a measurement's counts charged for the work of Windows'
+/// code that the emulator stands in for (`Bus::stall_charged`), at or
+/// above which a measurement without frames says nothing of the program:
+/// its time went by in the charges, with few instructions run. Deadlock
+/// II's 33 bitmaps at start take over a second at the starting 3000, a
+/// window all charged, which looked like a program keeping an idling
+/// system busy and went to all the host has before any measurement of
+/// the host was taken: 2,000,000. Chosen: half, as a window with more of
+/// its time in instructions is the program's.
+const CHARGED: f64 = 0.5;
+/// The share of a measurement's emulated time that the program lost in
+/// batches slowed down for their sound (`SoundGuard`), above which the
+/// measurement decides nothing. Those batches ran at less than the speed
+/// it is taken to be of, and kept up with the clock by that: the program's
+/// frames are fewer, it halts less and misses retraces, all of which ask
+/// for more speed, and no lag says that the host can't run even this one.
+/// Chosen: more than the 6 % that a host loses whose frames take
+/// `timer::MAX_BUSY_SHARE` of its time, as it goes on at
+/// `soundguard::SHARE` of what it runs. It keeps up with the speed, and
+/// its measurements are right to that much. One that the host fell behind
+/// in besides (`KEPT_UP`) counts: its lag says what a slowed batch hides.
+/// And two in a row never decide nothing: a game that stalls the host
+/// again and again has them all along, and would keep whatever speed it
+/// has. A load has up to four in a row (GLQuake), and mostly none or one
+/// (Grom, MechCommander).
+const SLOWED: f64 = 0.1;
 /// Bytes a second written to video memory and moved on drives above which
 /// a program without frames is at work; a real-mode program's on drives
 /// only. Wolf moves 52 KB a second while it loads.
@@ -1526,6 +1552,10 @@ struct Mark {
     spread: f64,
     output: u64,
     io: u64,
+    /// `Bus::charged`.
+    charged: u64,
+    /// The emulated time lost to slowed batches (`Held::time`).
+    slowed_ns: u64,
     /// The emulated time dropped behind the wall clock, and the emulated
     /// time that was at. A measurement that isn't settled leaves these for
     /// the next, whose pace covers both.
@@ -1564,6 +1594,8 @@ impl Mark {
             spread: a.spread,
             output: a.video_bytes + a.io_bytes,
             io: a.io_bytes,
+            charged: bus.charged,
+            slowed_ns: bus.audio_feed.held.time.as_nanos() as u64,
         }
     }
 
@@ -2049,6 +2081,9 @@ pub struct AutoSpeed {
     /// Where the measurements that didn't settle began, which the one that
     /// settles counts its windows from (`windows`).
     unsettled_from: Option<u64>,
+    /// The last measurement decided nothing for its slowed batches
+    /// (`SLOWED`).
+    left_out: bool,
     step: Step,
     /// What steps down keep to. A heavier scene while holding (`DROPPED`)
     /// and a new search clear it. Only measurements the host kept up in set
@@ -2105,6 +2140,9 @@ pub struct AutoSpeed {
     /// The windows the measurement being decided spans (`WINDOW_NS`),
     /// at least one.
     windows: u32,
+    /// The share of the measurement's counts that were charged
+    /// (`CHARGED`).
+    charged: f64,
     /// Limits set after none was, trials that ended a limit whole, and
     /// trials that failed, for `/api/stats`.
     limits: u64,
@@ -2298,6 +2336,7 @@ impl AutoSpeed {
             settle_until: 0,
             unsettled: None,
             unsettled_from: None,
+            left_out: false,
             step: Step::Start,
             held: None,
             backoffs: 0,
@@ -2316,6 +2355,7 @@ impl AutoSpeed {
             calm: 0,
             kept_at: None,
             windows: 1,
+            charged: 0.0,
             limits: 0,
             limit_lifts: 0,
             limit_fails: 0,
@@ -2546,6 +2586,7 @@ impl AutoSpeed {
         self.mark = None;
         self.settle_until = 0;
         self.unsettled = None;
+        self.left_out = false;
         self.restart_search();
         self.working = None;
         self.flat_out = false;
@@ -2910,6 +2951,28 @@ impl AutoSpeed {
         if !behind && waits && early.is_none() {
             return cut;
         }
+        // Slowed batches ran much of it (`SLOWED`): the next measurement
+        // starts here, and a step up stays watched until one is in.
+        let slowed = now.slowed_ns.saturating_sub(mark.slowed_ns);
+        let kept_up = ns as f64 >= (ns + dropped) as f64 * KEPT_UP;
+        let slowed_much = slowed as f64 > ns as f64 * SLOWED;
+        self.left_out = slowed_much && kept_up && !self.left_out;
+        if self.left_out {
+            // Still a load for the measurement after it: the host's
+            // estimate is low from it (see `have` in `search`).
+            self.loaded = now.since(&mark).1 >= LOADS;
+            if trace() {
+                eprintln!(
+                    "[auto] no measurement: {:.1}ms of {:.1}ms lost in slowed batches",
+                    slowed as f64 / 1e6,
+                    ns as f64 / 1e6
+                );
+            }
+            self.mark = Some(now);
+            self.unsettled_from = None;
+            self.frames.start();
+            return cut;
+        }
         self.mark = Some(now);
         // Frames counted from here are the next measurement's, unless this
         // one isn't settled: then both go together.
@@ -2959,6 +3022,8 @@ impl AutoSpeed {
         let from = self.unsettled_from.take().unwrap_or(mark.ns);
         let spans = now.ns.saturating_sub(from) as f64 / WINDOW_NS as f64;
         self.windows = (spans.round() as u32).max(1);
+        let counts = now.icount.saturating_sub(mark.icount).max(1);
+        self.charged = now.charged.saturating_sub(mark.charged) as f64 / counts as f64;
         let paced = now.ns.saturating_sub(mark.lost_at);
         let lost = now.lost_ns.saturating_sub(mark.lost_ns);
         // Only well under what the host has (`STALLED`): Omikron's dialogue,
@@ -3303,6 +3368,14 @@ impl AutoSpeed {
             self.base
         };
         least.max(self.even_at.map_or(0, |even| even.min(host_max)))
+    }
+
+    /// The least speed for a protected-mode program whose frames the host
+    /// can't run in time (`SoundGuard`): a 486's whatever the CPU model,
+    /// whose own least (`set_protected_least`) can be more than the host
+    /// runs in a load.
+    pub(crate) fn least_held(&self) -> u32 {
+        self.base.max(PROTECTED_LEAST)
     }
 
     /// The speed to go on at from `current`, after a measurement there.
@@ -3696,6 +3769,10 @@ impl AutoSpeed {
             } else if !protected && !self.runs_386() {
                 base
             } else if m.halted >= IDLES {
+                clamp(judged)
+            } else if self.charged >= CHARGED {
+                // Mostly charged: Windows' own work for the program, not
+                // the program at work (`CHARGED`).
                 clamp(judged)
             } else if self.busy_os && self.idles && !self.dpmi_client && m.halted < BUSY {
                 self.flat_out = true;
@@ -6466,6 +6543,68 @@ mod tests {
         assert!(next.is_some_and(|s| s < 400_000), "{next:?}");
     }
 
+    /// Of measurements with batches slowed down for their sound, every
+    /// second one counts, and any that the host fell behind in.
+    #[test]
+    fn slowed_batches_leave_out_no_two_measurements_in_a_row() {
+        let mut cpu = crate::cpu::Cpu::new(std::path::PathBuf::from("."));
+        let bus = &mut cpu.bus;
+        bus.set_cycles_per_ms(100_000);
+        let mut auto = AutoSpeed::new(3000, None);
+        let mut lost = 0;
+        assert_eq!(auto.update(bus, true, 100_000, lost), None);
+        // Half a second with 30 frames, `slowed` ms of it lost in slowed
+        // batches and `behind` ms dropped for lag.
+        let mut counts = |auto: &mut AutoSpeed, slowed, behind: u64| {
+            // Held, so that no measurement changes the speed.
+            auto.step = Step::Hold {
+                fps: 60.0,
+                left: HOLD_WINDOWS,
+                more: true,
+                recent: 60.0,
+                seen: 0,
+                dipped: 0,
+            };
+            auto.windows = 0;
+            bus.clock.icount += 100_000 * 501;
+            bus.activity.swapped(30);
+            bus.audio_feed.held.time += std::time::Duration::from_millis(slowed);
+            lost += behind * 1_000_000;
+            auto.update(bus, true, 100_000, lost);
+            // What a measurement that counts sets.
+            auto.windows > 0
+        };
+        let slowed: Vec<bool> = (0..4).map(|_| counts(&mut auto, 100, 0)).collect();
+        assert_eq!(slowed, [false, true, false, true]);
+        assert!(counts(&mut auto, 100, 60), "the host fell behind");
+        // A program that starts, or a state that loads, starts over.
+        assert!(!counts(&mut auto, 100, 0));
+        assert!(auto.left_out);
+        auto.start_over();
+        assert!(!auto.left_out);
+    }
+
+    /// A load whose measurement is left out for its slowed batches still
+    /// was one: GLQuake after it, at the speed the host keeps up with,
+    /// isn't cut to the estimate the load left behind (#1530).
+    #[test]
+    fn a_load_left_out_for_its_slowed_batches_was_a_load() {
+        let mut cpu = crate::cpu::Cpu::new(std::path::PathBuf::from("."));
+        let bus = &mut cpu.bus;
+        bus.set_cycles_per_ms(161_000);
+        let mut auto = AutoSpeed::new(3000, None);
+        assert_eq!(auto.update(bus, true, 45_000, 0), None);
+        bus.clock.icount += 161_000 * 501;
+        bus.activity.io_bytes += 1 << 20;
+        bus.audio_feed.held.time += std::time::Duration::from_millis(100);
+        assert_eq!(auto.update(bus, true, 45_000, 0), None);
+        assert!(auto.left_out);
+        bus.clock.icount += 161_000 * 501;
+        bus.activity.swapped(30);
+        let next = auto.update(bus, true, 45_000, 0);
+        assert!(next.is_none_or(|speed| speed >= 161_000), "{next:?}");
+    }
+
     #[test]
     fn a_host_far_behind_right_after_a_change_judges_its_own_frames() {
         // The first measurement after a change of speed has no frame rate
@@ -6634,6 +6773,50 @@ mod tests {
         let mut dos = AutoSpeed::new(3000, None);
         dos.decide(3000, &measure(0.95), false, HOST);
         assert_eq!(dos.decide(100_000, &measure(0.0), true, HOST), 80_000);
+    }
+
+    #[test]
+    fn a_window_charged_for_windows_work_is_not_a_busy_program() {
+        use crate::timer::MAX_CYCLES;
+        // Deadlock II at the starting 3000 under the built-in Windows: its
+        // bitmaps' charges fill the first window, with no frames and few
+        // instructions run. Busy-looking, it went to all the host has
+        // while the host wasn't measured yet: 2,000,000.
+        let measure = Measurement {
+            refresh: 60.0,
+            ..STILL
+        };
+        let new = |charged| {
+            let mut auto = AutoSpeed::new(3000, None);
+            auto.set_protected_least(crate::cpu::CpuModel::PentiumII.auto_least());
+            auto.set_idles(true);
+            auto.charged = charged;
+            auto
+        };
+        let mut charged = new(1.0);
+        let least = charged.least(true, MAX_CYCLES);
+        assert_eq!(charged.decide(3000, &measure, true, MAX_CYCLES), least);
+        assert!(!charged.flat_out());
+        // Without charges, the same window is a program keeping an idling
+        // system busy, as before.
+        let mut busy = new(0.0);
+        assert_eq!(busy.decide(3000, &measure, true, MAX_CYCLES), MAX_CYCLES);
+        assert!(busy.flat_out());
+    }
+
+    #[test]
+    fn charges_leave_a_measurement_with_frames_as_it_was() {
+        // Frames say what the program needs, charged or not.
+        let measure = game(0.0005, 60.0);
+        let mut plain = AutoSpeed::new(3000, None);
+        let mut charged = AutoSpeed::new(3000, None);
+        let (mut a, mut b) = (20_000, 20_000);
+        for _ in 0..8 {
+            charged.charged = 0.8;
+            a = plain.decide(a, &measure(a), true, HOST);
+            b = charged.decide(b, &measure(b), true, HOST);
+            assert_eq!(a, b);
+        }
     }
 
     #[test]
@@ -7252,6 +7435,30 @@ mod tests {
             }
             (cut, next)
         }
+    }
+
+    #[test]
+    fn a_start_spent_in_charges_does_not_go_to_all_the_host_has() {
+        use crate::timer::MAX_CYCLES;
+        // Frames of nothing but charges at the starting 3000, under a
+        // system seen idling, before any measurement of the host
+        // (`host_max` at `MAX_CYCLES`).
+        let mut cpu = crate::cpu::Cpu::new(std::path::PathBuf::from("."));
+        let bus = &mut cpu.bus;
+        let mut auto = AutoSpeed::new(3000, None);
+        auto.set_protected_least(crate::cpu::CpuModel::PentiumII.auto_least());
+        auto.set_idles(true);
+        bus.set_cycles_per_ms(3000);
+        let mut speeds = Vec::new();
+        for _ in 0..120 {
+            bus.stall_charged(16_666_667);
+            if let Some(speed) = auto.update(bus, true, MAX_CYCLES, 0) {
+                speeds.push(speed);
+                bus.set_cycles_per_ms(speed);
+            }
+        }
+        assert!(!speeds.is_empty());
+        assert!(speeds.iter().all(|&s| s < MAX_CYCLES), "{speeds:?}");
     }
 
     #[test]

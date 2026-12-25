@@ -3,6 +3,7 @@
 //! plain structs that don't change as the machine runs on and don't
 //! depend on how the built-in Windows keeps them.
 
+use super::ddraw::system_lock;
 use super::object::{Kind, Objects};
 use super::{Context, ESP, Process, Win32, stubs};
 use crate::cpu::{Cpu, Seg};
@@ -10,7 +11,7 @@ use crate::cpu::{Cpu, Seg};
 /// The built-in Windows as it is.
 #[derive(Clone, Debug, Default)]
 pub struct Snapshot {
-    /// Whether PE programs run (the `win32` setting).
+    /// Whether PE programs run (the `builtin_windows` setting).
     pub enabled: bool,
     /// Whether a Win32 program runs.
     pub active: bool,
@@ -139,6 +140,9 @@ pub struct WaitInfo {
     pub timeout_ms: Option<u64>,
     /// The critical section it waits to enter, or 0.
     pub section: u32,
+    /// The thread that holds the system's lock it waits for
+    /// (`ddraw::system_lock`).
+    pub system_lock: Option<u32>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -259,7 +263,14 @@ fn process_info(
                     .collect(),
                 all: w.all,
                 timeout_ms: w.deadline.map(|d| d.saturating_sub(now).div_ceil(1000)),
-                section: w.section,
+                section: match w.section {
+                    system_lock::SECTION => 0,
+                    section => section,
+                },
+                system_lock: match w.section {
+                    system_lock::SECTION => system_lock::holder(win32),
+                    _ => None,
+                },
             });
             ThreadInfo {
                 id: thread.id,

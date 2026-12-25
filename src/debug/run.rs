@@ -61,6 +61,7 @@ pub(super) fn underruns_json(cpu: &Cpu) -> Value {
             })
         })
         .collect();
+    let look_wait = cpu.bus.audio_feed.looks.longest_wait();
     json!({
         "audio_driver": audio_driver(cpu),
         "events": host.underrun_events(),
@@ -69,6 +70,16 @@ pub(super) fn underruns_json(cpu: &Cpu) -> Value {
         // after a slow frame, and how much they dropped.
         "drops": host.drops().0,
         "dropped_ms": queue_ms(host.drops().1 as usize),
+        // The batches `soundguard` slowed down for their sound to come in
+        // time, and the emulated time the program lost to it.
+        "held_batches": cpu.bus.audio_feed.held.batches,
+        "held_ms": cpu.bus.audio_feed.held.time.as_millis() as u64,
+        // The longest a look at the sound inside a frame waited after it
+        // was due (`soundwatch`), and how late the helper thread asked for
+        // one at most.
+        "look_wait_ms": look_wait.time.as_secs_f64() * 1000.0,
+        "look_wait_emulated_ns": look_wait.emulated_ns,
+        "look_late_ms": cpu.bus.audio_feed.looks.helper_late().as_secs_f64() * 1000.0,
         // What the queue keeps on top of its target since the host ran it
         // dry (`audio::Feed`); each record's `target_ms` includes it.
         "queue_growth_ms": queue_ms(cpu.bus.audio_feed.extra_frames()),
@@ -591,16 +602,20 @@ impl DebugHub {
             },
             // The recompiler's counts since start: blocks translated and
             // their instructions (native: into host code; the others call
-            // their interpreter handlers), blocks translated now, their
-            // host code and the links between them, flushes of all of it,
-            // blocks entered from the execution loop and the instructions
-            // the translated code ran, and blocks that stopped at once for
+            // their interpreter handlers), the instructions decoded for
+            // them and the block starts looked at for where they stop
+            // (`Engine::stop_for`), blocks translated now, their host code
+            // and the links between them, flushes of all of it, blocks
+            // entered from the execution loop and the instructions the
+            // translated code ran, and blocks that stopped at once for
             // the timer deadline, or because their code had changed
             // (stale) or changed under them (smc).
             "dynrec": {
                 "blocks": d.blocks,
                 "instructions": d.instructions,
                 "native": d.native,
+                "decoded": d.decoded,
+                "scanned": d.scanned,
                 "live_blocks": d.live_blocks,
                 "code_bytes": d.code_bytes,
                 "links": d.links,
@@ -787,8 +802,17 @@ impl DebugHub {
 
     /// Whether `capture_frame` wants to see the composited frame this frame.
     pub fn wants_frame(&self) -> bool {
-        !self.frame_waiters.is_empty()
-            || self.shared.as_ref().is_some_and(|s| s.screen_subscribers.load(Ordering::Relaxed) > 0)
+        !self.frame_waiters.is_empty() || self.wants_stream()
+    }
+
+    fn wants_stream(&self) -> bool {
+        self.shared.as_ref().is_some_and(|s| s.screen_subscribers.load(Ordering::Relaxed) > 0)
+    }
+
+    /// Whether it wants the frame itself, and not only the window's
+    /// picture of it (`shader=true`), which can come from the GPU's copy.
+    pub fn wants_plain_frame(&self) -> bool {
+        self.frame_waiters.iter().any(|(shader, _, _)| !shader) || self.wants_stream()
     }
 
     pub fn wants_shader_frame(&self) -> bool {

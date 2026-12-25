@@ -163,9 +163,6 @@ to hook WaitForInputIdle, and then need the child program to be a DDE
 server the shell talks to; the built-in DDEML reaches only the
 built-in Program Manager server.
 
-`dragdrop.c` doesn't call `test_DoDragDrop`: the built-in OLE32 has no
-DoDragDrop yet (#1510).
-
 `avifil32/api.c` doesn't call `test_AVISaveOptions`: it makes editable
 streams with CreateEditableStream, which the built-in AVIFIL32 doesn't
 have yet (#3973).
@@ -262,7 +259,7 @@ without `runtime.c`. They are built with two more options:
 `crt2.o` uses CMOVcc, so these programs run on a Pentium Pro; the
 others on a 486.
 
-All of them run as Windows 98 SE (`win32_version = 98se`), so the
+All of them run as Windows 98 SE (`windows_version = 98se`), so the
 tests find the functions Windows 98 adds (SendInput, TrackMouseEvent,
 GetAncestor, the monitors, GetLongPathNameA); under Windows 95 they
 skip what needs them.
@@ -339,8 +336,17 @@ The results that aren't clean, and why:
 - msvcrt `file.c:1339`: `_pipe` fails with EMFILE, as KERNEL32 has no
   anonymous pipes yet.
 - gdi32 `bitmap.c:2527`, a StretchBlt with both rectangles given
-  backwards, and `2755`, a StretchDIBits that shrinks, give other
-  pixels than Windows did. Wine marks both `todo_wine`.
+  backwards, gives other pixels than Windows did. Wine marks it
+  `todo_wine`.
+- gdi32 `pen.c`: its 213 failures are checks of Windows NT's pens. On
+  Windows 98 SE every pen is a `LOGPEN` (`fixtures/probe-enh-metafile`,
+  "Handles"): `GetObjectType` gives `OBJ_PEN` for an `ExtCreatePen`
+  pen, `GetObject` gives its 16 bytes into a larger buffer, an
+  `EXTLOGPEN`'s too, a cosmetic pen is 0 wide, `ExtCreatePen` refuses
+  `PS_USERSTYLE`, `PS_ALTERNATE` and brushes that aren't solid without
+  an error, `CreatePenIndirect` keeps `lopnWidth.y`, and a `PS_NULL`
+  pen is a new one. The skips at `98`, `485` and `534` are the test's
+  own for Windows 9x.
 - msimg32 `bitmap.c:460`: a 32-bit DIB pattern brush draws its
   color without the alpha byte, which the test wants kept. Windows 98
   SE skipped this check, as its desktop had 256 colors.
@@ -416,16 +422,12 @@ The results that aren't clean, and why:
   as there are no pixel shaders, and `volume.c:146` as there are no
   volume textures. `texture.c:116`: a cube texture in the scratch pool
   should be made without D3DPTEXTURECAPS_CUBEMAP, and none are.
-- d3d8 `device.c:1612`, `1749` and `1764`: the focus is USER32's one
-  for all threads, where Windows keeps one for each thread's input,
-  so a window another thread activates takes it from the test's
-  thread. `1629`: a full-screen device's focus window doesn't get
-  WM_SETFOCUS, as DirectDraw's exclusive mode doesn't set the focus.
-  The test then does not end: the thread that made the dummy window
-  destroys it, USER32 activates the test's window with a message sent
-  to the main thread, and that thread is waiting for the other to
-  end. Its summary is missing for that reason; its checks before
-  the end are in the results.
+- d3d8 `device.c:1625` skips: the test makes a full-screen device with
+  an A8R8G8B8 back buffer, which rust-dos's Voodoo3 refuses, as
+  Windows 98 SE's D3D8.DLL on a Voodoo3 has no 32-bit mode and refuses
+  a full-screen X8R8G8B8 device (`fixtures/probe-d3d8-rt-texture`; an
+  A8R8G8B8 one wasn't asked). The test's later checks of the focus and
+  the window messages don't run.
 - d3d8 `visual.c`: as with ddraw's, the 3D engine draws 16-bit color.
   `888` and `896` blend to 0xBD4100 where the test wants 0xBF4000
   within 1, and `1411` to `1415` want colors within 1 of 0x002B7F and

@@ -132,6 +132,7 @@ fn run_as(
     text.extend(&console.stderr);
     let text = String::from_utf8_lossy(&text).into_owned();
     assert!(ended, "the program didn't end: {:?}", text);
+    crate::assert_ended_by_itself(&cpu);
     // The Win16 process the thunk's calls ran in ended with the program.
     assert!(!cpu.bus.win32.active());
     (cpu.errorlevel, text)
@@ -689,7 +690,7 @@ fn win32s_program() -> (&'static str, usize) {
     FIXES
         .iter()
         .find_map(|fix| match fix.kind {
-            Kind::Win32Shims { program, size, .. } if fix.name == "lunicus-win32s" => {
+            Kind::Shims { program, size, .. } if fix.name == "lunicus-win32s" => {
                 Some((program, size))
             }
             _ => None,

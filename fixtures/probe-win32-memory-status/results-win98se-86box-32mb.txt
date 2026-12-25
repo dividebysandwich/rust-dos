@@ -1,0 +1,19 @@
+version C0000A04
+start: C: has 1816384 KB free of 2043936 KB
+start: load 52, phys 9324 of 32220 KB, page file 1832180 of 1845056 KB, virtual 2090624 of 2093056 KB
+16 MB committed: load 77, phys 9268 of 32220 KB, page file 1815780 of 1845056 KB, virtual 2074240 of 2093056 KB
+64 MB committed: load 100, phys 8792 of 32220 KB, page file 1765724 of 1845056 KB, virtual 2025088 of 2093056 KB
+256 MB committed: load 100, phys 7852 of 32220 KB, page file 1569244 of 1845056 KB, virtual 1828480 of 2093056 KB
+512 MB committed: load 100, phys 6548 of 32220 KB, page file 1306656 of 1845056 KB, virtual 1566336 of 2093056 KB
+768 MB committed: load 100, phys 4836 of 32220 KB, page file 1043932 of 1845056 KB, virtual 1304192 of 2093056 KB
+1024 MB committed: load 100, phys 3532 of 32220 KB, page file 781388 of 1845056 KB, virtual 1042048 of 2093056 KB
+1280 MB committed: load 100, phys 2608 of 32220 KB, page file 518976 of 1845024 KB, virtual 779904 of 2093056 KB
+1536 MB committed: load 100, phys 0 of 32220 KB, page file 253924 of 1844896 KB, virtual 517760 of 2093056 KB
+1792 MB committed: load 100, phys 4092 of 32220 KB, page file 1332 of 1844672 KB, virtual 255616 of 2093056 KB
+committed 1792 MB, then error 8
+all committed: load 100, phys 7276 of 32220 KB, page file 4420 of 1844576 KB, virtual 255616 of 2093056 KB
+all committed: C: has 864 KB free of 2043936 KB
+24 MB touched: load 100, phys 0 of 32220 KB, page file 5328 of 1844480 KB, virtual 255616 of 2093056 KB
+24 MB touched: C: has 768 KB free of 2043936 KB
+all released: load 55, phys 12768 of 32220 KB, page file 1841044 of 1844480 KB, virtual 2090624 of 2093056 KB
+done

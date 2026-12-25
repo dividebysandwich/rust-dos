@@ -47,32 +47,50 @@ pub(super) mod display;
 pub mod enumerate;
 mod gamma;
 mod gpu_blt;
+pub mod links;
 pub(super) mod inspect;
-mod palette;
+pub(in crate::win32) mod palette;
 pub mod stamp;
 pub mod toadforce;
 pub mod picture;
 pub(super) mod surface;
+pub mod system_lock;
 pub mod voodoo;
 
 use super::com::{self, E_INVALIDARG, E_NOINTERFACE, Guid, IID_IUNKNOWN, S_OK};
 use super::stubs::{Api, Conv, Dll, Var, Vtable};
 use stamp::Stamped;
 use crate::cpu::Cpu;
+use crate::savestate::Since;
 
-pub use display::owns_display;
+pub use display::{after_dos_program, owns_display};
+pub(crate) use surface::video_memory_to_change;
 pub use directdraw::activate_step;
+
+/// Whether the DirectDraw object `id` gave the screen up as its window
+/// lost the activation, and hasn't had it back
+/// (`directdraw::DirectDraw::deactivated`).
+pub fn deactivated(cpu: &mut Cpu, id: u32) -> bool {
+    directdraw::ddraw(cpu, id).is_some_and(|d| *d.deactivated)
+}
 
 pub static DLL: Dll = Dll {
     name: "DDRAW.DLL",
     base: 0xBFA0_0000,
     apis: APIS,
-    vars: &[Var {
-        name: "IsLostCache",
-        ordinal: 0,
-        size: surface::IS_LOST_SLOTS * 4,
-    }],
-    init: None,
+    vars: &[
+        Var {
+            name: "IsLostCache",
+            ordinal: 0,
+            size: surface::IS_LOST_SLOTS * 4,
+        },
+        Var {
+            name: "Direct3DDevices",
+            ordinal: 0,
+            size: d3d::direct3d::KEPT_SIZE,
+        },
+    ],
+    init: Some(d3d::direct3d::init),
     term: None,
     vtables: VTABLES,
     resources: None,
@@ -256,7 +274,7 @@ static APIS: &[Api] = &[
         enumerate::enum_attached_surfaces,
     ),
     method("Surface_EnumOverlayZOrders", 4, surface::not_overlay),
-    method("Surface_Flip", 3, surface::flip),
+    method("Surface_Flip", 3, surface::flip_call),
     method(
         "Surface_GetAttachedSurface",
         3,
@@ -266,7 +284,7 @@ static APIS: &[Api] = &[
     method("Surface_GetCaps", 2, surface::get_caps),
     method("Surface_GetClipper", 2, surface::get_clipper),
     method("Surface_GetColorKey", 3, surface::get_color_key),
-    method("Surface_GetDC", 2, surface::get_dc),
+    method("Surface_GetDC", 2, surface::get_dc_call),
     method("Surface_GetFlipStatus", 2, surface::get_flip_status),
     method("Surface_GetOverlayPosition", 3, surface::not_overlay),
     method("Surface_GetPalette", 2, surface::get_palette),
@@ -283,7 +301,7 @@ static APIS: &[Api] = &[
         conv: Conv::CodeVars(surface::IS_LOST, surface::IS_LOST_FIXUPS),
         handler: surface::is_lost,
     },
-    method("Surface_Lock", 5, surface::lock),
+    method("Surface_Lock", 5, surface::lock_call),
     method("Surface_ReleaseDC", 2, surface::release_dc),
     method("Surface_Restore", 1, surface::restore),
     method("Surface_SetClipper", 2, surface::set_clipper),
@@ -812,6 +830,10 @@ static VTABLES: &[Vtable] = &[
 /// window of exclusive mode gave up the screen to another program's
 /// (`DirectDraw::deactivated`). An older state's objects have kept it.
 pub const DEACTIVATED_SAVED: u16 = 145;
+/// The W32 section's version that saves the mode a DirectDraw object set
+/// (`DirectDraw::own_mode`). A program loaded from an older state while
+/// its window is away comes back in the desktop's mode.
+pub const OWN_MODE_SAVED: u16 = 240;
 
 /// The vtables' places.
 pub const V_DD1: usize = 0;
@@ -896,6 +918,7 @@ pub const DDERR_OUTOFVIDEOMEMORY: u32 = dderr(380);
 pub const DDERR_SURFACEALREADYATTACHED: u32 = dderr(410);
 pub const DDERR_SURFACEBUSY: u32 = dderr(430);
 pub const DDERR_SURFACELOST: u32 = dderr(450);
+pub const DDERR_SURFACENOTATTACHED: u32 = dderr(460);
 pub const DDERR_UNSUPPORTED: u32 = com::E_NOTIMPL;
 pub const DDERR_VERTICALBLANKINPROGRESS: u32 = dderr(537);
 pub const DDERR_INVALIDDIRECTDRAWGUID: u32 = dderr(561);
@@ -1058,7 +1081,43 @@ pub struct Iface {
     pub refs: u32,
     /// The interface whose count this one adds to and takes from, if
     /// another's: IDirect3D's is its IDirectDraw's (`d3d::shares`).
+    /// Surface1 also uses RM_TARGET for a count reporting offset.
     pub counted: u32,
+}
+
+impl Iface {
+    // This saved word otherwise holds zero or a guest interface
+    // address. No COM header can start at the last byte of memory.
+    const RM_TARGET: u32 = u32::MAX;
+
+    fn rm_target(&self) -> bool {
+        self.vtable == V_SURFACE1 as u32 && self.counted == Self::RM_TARGET
+    }
+
+    fn forward(&self) -> Option<u32> {
+        (self.counted != 0 && self.counted != self.address && !self.rm_target())
+            .then_some(self.counted)
+    }
+
+    fn reported_refs(&self) -> u32 {
+        self.refs.wrapping_sub(u32::from(self.rm_target()))
+    }
+}
+
+/// A Retained Mode wrapper on a Device3 Surface4 target keeps a
+/// strong Surface1 reference. When this is its first reference,
+/// Windows reports one less until the last real reference goes.
+/// See fixtures/probe-d3drm-device (draw4).
+pub(super) fn retain_rm_target(cpu: &mut Cpu, address: u32) {
+    if let Some((V_SURFACE1, id)) = this(cpu, address)
+        && let Some(object) = state(cpu).object_mut(id)
+        && let Some(i) = object.ifaces.iter_mut().find(|i| i.address == address)
+        && i.refs == 0
+        && i.counted == 0
+    {
+        i.counted = Iface::RM_TARGET;
+    }
+    add_ref(cpu, address);
 }
 
 /// A DirectDraw object, a surface, a palette or a clipper: what is the
@@ -1069,7 +1128,8 @@ pub struct Object {
     pub pid: u32,
     pub ifaces: Vec<Iface>,
     /// The DirectDraw object it was made by, or 0, and the interface of
-    /// it the program made it through (GetDDInterface's).
+    /// it the program made it through (GetDDInterface's). A device
+    /// made through Surface1 records that interface as its creator.
     pub owner: u32,
     pub creator: u32,
     /// Whether it holds a reference on `creator`: what IDirectDraw4 and
@@ -1115,6 +1175,9 @@ pub struct State {
     /// before the object that put DirectDraw's there went: (process,
     /// window, the procedure DirectDraw's passes the messages on to).
     pub chained: Vec<(u32, u32, u32)>,
+    /// The surfaces the system's lock is held for, the first taken first
+    /// (`system_lock.rs`).
+    system_lock: Since<{ system_lock::SYSTEM_LOCK_SAVED }, Vec<system_lock::Hold>>,
     /// The reasons texture Load left a level as it was that are logged
     /// so far, one bit each (`d3d::texture::Unloaded`).
     pub load_logged: u32,
@@ -1218,13 +1281,23 @@ pub fn add_object(cpu: &mut Cpu, mut object: Object) -> u32 {
 /// The interface `vtable` of the object `id`, made if it has none yet:
 /// its address, or 0 when the heap is full.
 pub fn iface(cpu: &mut Cpu, id: u32, vtable: usize) -> u32 {
+    iface_from(cpu, id, vtable, None)
+}
+
+fn iface_from(cpu: &mut Cpu, id: u32, vtable: usize, from: Option<usize>) -> u32 {
     let Some(object) = state(cpu).object(id) else {
         return 0;
     };
     if let Some(i) = object.ifaces.iter().find(|i| i.vtable == vtable as u32) {
         return i.address;
     }
-    let counted = match d3d::shares(cpu, id, vtable) {
+    // DirectDraw holds a reference of each surface under the root of a
+    // complex one, on the interface of the version that made it, and a
+    // program's Release can take that one too
+    // (`fixtures/probe-ddraw-attach-mipmap/`, ddmip6.c).
+    let made_with = |s: &surface::Surface| s.root != 0 && surface::vtable_of(s.version) == vtable;
+    let refs = object.surface.as_ref().is_some_and(made_with) as u32;
+    let counted = match d3d::shares(cpu, id, vtable, from) {
         Some(v) if v != vtable => iface(cpu, id, v),
         _ => 0,
     };
@@ -1235,7 +1308,7 @@ pub fn iface(cpu: &mut Cpu, id: u32, vtable: usize) -> u32 {
         object.ifaces.push(Iface {
             vtable: vtable as u32,
             address,
-            refs: 0,
+            refs,
             counted,
         });
     }
@@ -1246,6 +1319,10 @@ pub fn iface(cpu: &mut Cpu, id: u32, vtable: usize) -> u32 {
 /// with a reference: DD_OK, or the error.
 pub fn give(cpu: &mut Cpu, id: u32, vtable: usize, out: u32) -> u32 {
     let address = iface(cpu, id, vtable);
+    give_address(cpu, address, out)
+}
+
+fn give_address(cpu: &mut Cpu, address: u32, out: u32) -> u32 {
     if address == 0 {
         return com::E_OUTOFMEMORY;
     }
@@ -1272,13 +1349,16 @@ pub fn add_ref(cpu: &mut Cpu, address: u32) -> u32 {
         return 0;
     };
     match object.ifaces.iter_mut().find(|i| i.address == address) {
-        Some(i) if i.counted != 0 && i.counted != address => {
-            let counted = i.counted;
-            add_ref(cpu, counted)
-        }
         Some(i) => {
+            if let Some(counted) = i.forward() {
+                return add_ref(cpu, counted);
+            }
             i.refs += 1;
-            i.refs
+            if i.vtable == V_DEVICE1 as u32 && object.creator != 0 {
+                let target = object.creator;
+                return add_ref(cpu, target);
+            }
+            i.reported_refs()
         }
         None => 0,
     }
@@ -1296,16 +1376,113 @@ pub fn release(cpu: &mut Cpu, address: u32) -> u32 {
     let Some(i) = object.ifaces.iter_mut().find(|i| i.address == address) else {
         return 0;
     };
-    if i.counted != 0 && i.counted != address {
-        let counted = i.counted;
+    if let Some(counted) = i.forward() {
         return release(cpu, counted);
     }
     i.refs = i.refs.saturating_sub(1);
-    let refs = i.refs;
+    let refs = i.reported_refs();
+    if i.refs == 0 && i.rm_target() {
+        i.counted = 0;
+    }
+    // Where the program released DirectDraw's own reference of a part of
+    // a complex surface, Windows 98 SE says 0 and has it again (`iface`).
+    if let Some(s) = &object.surface
+        && s.root != 0
+        && i.refs == 0
+    {
+        if surface::vtable_of(s.version) == i.vtable as usize {
+            i.refs = 1;
+        }
+        // A Surface4 backbuffer's Surface1 view still reports the
+        // Retained Mode offset on final release (special_target).
+        return refs;
+    }
+    // Count the device separately so we can dispose of its private
+    // state while the caller still owns the surface. The count the
+    // caller sees is the surface's, including on the last Release.
+    let target = (i.vtable == V_DEVICE1 as u32 && object.creator != 0).then_some(object.creator);
     if object.refs() == 0 {
         unreferenced(cpu, id);
     }
-    refs
+    target.map_or(refs, |surface| release(cpu, surface))
+}
+
+/// The two texture interfaces can count on different surface
+/// versions even on one render target. Ordinary textures keep the
+/// existing Surface1 choice.
+#[test]
+fn retained_surface1_offset_only_reaches_a_texture_sharing_that_view() {
+    let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+    let mut target = surface::Surface::default();
+    target.caps[0] = surface::DDSCAPS_TEXTURE | surface::DDSCAPS_3DDEVICE;
+    let id = add_object(
+        &mut cpu,
+        Object {
+            surface: Some(target),
+            ..Default::default()
+        },
+    );
+    for texture in [V_TEXTURE1, V_TEXTURE2] {
+        for from in [V_SURFACE1, V_SURFACE4] {
+            assert_eq!(d3d::shares(&mut cpu, id, texture, Some(from)), Some(from));
+        }
+    }
+    state(&mut cpu).surface_mut(id).unwrap().caps[0] = surface::DDSCAPS_TEXTURE;
+    assert_eq!(
+        d3d::shares(&mut cpu, id, V_TEXTURE2, Some(V_SURFACE4)),
+        Some(V_SURFACE1)
+    );
+}
+
+/// The first Surface1 reference held only by Retained Mode is real
+/// even while AddRef and Release report one less. After it and the
+/// caller's reference are gone, a new cycle counts normally again.
+#[test]
+fn retained_surface1_offset_ends_with_the_last_true_reference() {
+    let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+    cpu.bus.win32.processes.push(Default::default());
+    let id = add_object(&mut cpu, Object::default());
+    let (one, four) = (0x1000, 0x2000);
+    for (vtable, address) in [(V_SURFACE1, one), (V_SURFACE4, four)] {
+        let table = super::stubs::vtable_address(dll_index(), vtable);
+        cpu.bus.guest_write_32(address, table);
+        cpu.bus.guest_write_32(address + 4, id);
+        state(&mut cpu).object_mut(id).unwrap().ifaces.push(Iface {
+            vtable: vtable as u32,
+            address,
+            ..Default::default()
+        });
+    }
+    assert_eq!(add_ref(&mut cpu, four), 1);
+    assert_eq!(add_ref(&mut cpu, one), 1);
+    retain_rm_target(&mut cpu, one);
+    assert_eq!(release(&mut cpu, one), 1);
+    assert_eq!(release(&mut cpu, one), 0);
+
+    retain_rm_target(&mut cpu, one);
+    assert_eq!(add_ref(&mut cpu, one), 1);
+    assert_eq!(release(&mut cpu, one), 0);
+    assert_eq!(state(&mut cpu).object(id).unwrap().refs(), 2);
+    assert_eq!(release(&mut cpu, one), u32::MAX);
+    assert_eq!(add_ref(&mut cpu, one), 1);
+    assert_eq!(release(&mut cpu, one), 0);
+
+    state(&mut cpu).object_mut(id).unwrap().surface = Some(surface::Surface {
+        version: 4,
+        root: 42,
+        ..Default::default()
+    });
+    retain_rm_target(&mut cpu, one);
+    assert_eq!(release(&mut cpu, one), u32::MAX);
+    assert_eq!(add_ref(&mut cpu, one), 1);
+    assert_eq!(release(&mut cpu, one), 0);
+    state(&mut cpu).object_mut(id).unwrap().surface = None;
+
+    retain_rm_target(&mut cpu, one);
+    assert_eq!(release(&mut cpu, four), 0);
+    assert_eq!(state(&mut cpu).object(id).unwrap().refs(), 1);
+    assert_eq!(release(&mut cpu, one), u32::MAX);
+    assert!(state(&mut cpu).object(id).is_none());
 }
 
 /// The object `id` has no references left: it goes, unless something
@@ -1448,7 +1625,10 @@ fn query_interface(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             com::write_out(cpu, out, this_);
             Some(S_OK)
         }
-        Some(v) => Some(give(cpu, id, v, out)),
+        Some(v) => {
+            let address = iface_from(cpu, id, v, Some(vtable));
+            Some(give_address(cpu, address, out))
+        }
         None => {
             com::write_out(cpu, out, 0);
             Some(E_NOINTERFACE)
@@ -1498,5 +1678,6 @@ crate::state_fields!(State {
     uniqueness,
     hal,
     hal_toadforce,
-    chained
+    chained,
+    system_lock
 } skip { hal_software, load_logged });

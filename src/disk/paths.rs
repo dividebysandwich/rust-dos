@@ -199,7 +199,10 @@ impl DiskController {
             let (entries, found) = self
                 .find_host_where(&full_path, find)
                 .unwrap_or_else(|_| (Rc::from([]), None));
-            if found.is_none() && Self::host_alias_hidden(&full_path, part, &entries) {
+            if found.is_none()
+                && (self.is_hidden_link(&full_path, part)
+                    || Self::host_alias_hidden(&full_path, part, &entries))
+            {
                 return None;
             }
             dirs_matched = matched;
@@ -491,7 +494,7 @@ impl DiskController {
     }
 
     /// A file on a drive held in memory.
-    fn virtual_file(&self, filename: &str) -> Option<&Node> {
+    pub(super) fn virtual_file(&self, filename: &str) -> Option<&Node> {
         let (_, drive, path) = self.locate_in_memory(filename)?;
         drive.tree()?.file(&path)
     }
@@ -501,6 +504,7 @@ impl DiskController {
     pub fn virtual_file_bytes(&self, filename: &str) -> Option<&[u8]> {
         match self.virtual_file(filename)? {
             Node::Bytes(bytes) => Some(bytes),
+            Node::Fetched(file) => file.fetched(),
             Node::Extent(_) => None,
         }
     }
@@ -629,7 +633,7 @@ impl DiskController {
     /// that don't exist all the time.
     pub(super) fn read_host_entries(&self, dir: &Path) -> std::io::Result<Vec<(String, String)>> {
         use std::io::ErrorKind::{NotADirectory, NotFound};
-        let names = Self::host_names(dir).inspect_err(|e| {
+        let names = self.host_names(dir).inspect_err(|e| {
             if !matches!(e.kind(), NotFound | NotADirectory) {
                 self.note_listing(format!(
                     "[DISK] Warning: the host folder {} can't be listed: {}",
@@ -643,15 +647,37 @@ impl DiskController {
     }
 
     /// The names of the entries the host folder `dir` has now, without the
-    /// host's own files (`host_private`), sorted as they are numbered.
-    pub(super) fn host_names(dir: &Path) -> std::io::Result<Vec<String>> {
+    /// host's own files (`host_private`) and the links that lead out of
+    /// what the machine was given, sorted as they are numbered.
+    pub(super) fn host_names(&self, dir: &Path) -> std::io::Result<Vec<String>> {
         let mut names: Vec<String> = hostfs::read_dir(dir)?
             .into_iter()
+            .filter(|entry| !entry.is_link || !self.guard.link_leaves(&entry.path))
             .map(|entry| entry.file_name().to_string_lossy().into_owned())
             .filter(|name| !host_private(name))
             .collect();
         names.sort_by_key(|name| name.to_ascii_uppercase());
         Ok(names)
+    }
+
+    /// Whether `part` in the folder `dir`, which no entry matches, is a
+    /// link that isn't followed (`HostGuard::link_leaves`), by its name or
+    /// by the short name that the host has for it.
+    fn is_hidden_link(&self, dir: &Path, part: &str) -> bool {
+        if !self.guard.hides_links() {
+            return false;
+        }
+        let path = dir.join(part);
+        // A new file can have a `~` in its name too, and the host matches
+        // other letters by rules of its own.
+        let there = || std::fs::symlink_metadata(&path).is_ok_and(|m| m.file_type().is_symlink());
+        let other_name = part.contains('~') || !part.is_ascii();
+        let hidden = self.guard.is_hidden_link(&path)
+            || (other_name && there() && self.guard.link_leaves(&path));
+        if hidden {
+            self.guard.link_asked_for(&path);
+        }
+        hidden
     }
 
     /// Keep `line`, a warning about a host folder a call couldn't list or
@@ -668,7 +694,9 @@ impl DiskController {
 
     /// The warnings `note_listing` kept since this was last called.
     pub fn take_listing_notes(&self) -> Vec<String> {
-        self.listing_notes.take()
+        let mut notes = self.listing_notes.take();
+        notes.extend(self.guard.take_notes());
+        notes
     }
 
     /// The entries of the host folder `dir`, and the one named `name`

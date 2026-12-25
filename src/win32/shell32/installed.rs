@@ -402,13 +402,13 @@ pub enum Request {
     /// the groups a setup added, which the frontend also remembers.
     Show(Vec<String>),
     /// Only remember the install that added the groups, with
-    /// `win32_setup_list` off, so the list has it in later runs too.
+    /// `open_games_after_setup` off, so the list has it in later runs too.
     Remember(Vec<String>),
 }
 
 /// What the Games page's list asks for now: WIN's list, or the groups
 /// setups added once the setup has ended at the prompt and no batch file
-/// runs, shown or, with `setup_list` off (`win32_setup_list`), only
+/// runs, shown or, with `setup_list` off (`open_games_after_setup`), only
 /// remembered. None while the window is open (`window_open`), keeping
 /// the groups for when it closes.
 pub fn take_request(cpu: &mut Cpu, setup_list: bool, window_open: bool) -> Option<Request> {
@@ -500,7 +500,7 @@ pub fn list_host(
     place: &str,
 ) -> Vec<InstalledGroup> {
     let mut groups = Vec::new();
-    let Some(tree) = Tree::new(c) else {
+    let Some(tree) = Tree::new(c, drives) else {
         return groups;
     };
     let registry = tree.read(crate::win32::registry::FILE.trim_start_matches("C:\\"));
@@ -525,6 +525,59 @@ pub fn list_host(
     groups
 }
 
+/// Windows' own programs that show a document: a setup's shortcut to one
+/// with a file to open is a Read Me or a help, not the game.
+const VIEWERS: [&str; 8] = [
+    "NOTEPAD.EXE",
+    "WRITE.EXE",
+    "WORDPAD.EXE",
+    "WINHELP.EXE",
+    "WINHLP32.EXE",
+    "MPLAYER.EXE",
+    "PBRUSH.EXE",
+    "MSPAINT.EXE",
+];
+
+/// The programs among `items` that may be a game a setup installed: no
+/// document, nor one in Windows' own viewer, and the setup's own
+/// shortcuts (to set it up again or take it away) after the rest.
+pub fn game_programs(items: impl Iterator<Item = InstalledItem>) -> Vec<InstalledItem> {
+    let viewer = |i: &InstalledItem| {
+        let program = i.path.rsplit('\\').next().unwrap_or("");
+        !i.arguments.trim().is_empty() && VIEWERS.iter().any(|v| program.eq_ignore_ascii_case(v))
+    };
+    let mut items: Vec<InstalledItem> = items.filter(|i| i.program && !viewer(i)).collect();
+    items.sort_by_key(|i| is_setup(&i.title));
+    items
+}
+
+/// Whether a program's title or file name says it sets a game up or takes
+/// it away.
+fn is_setup(name: &str) -> bool {
+    let name = name.to_ascii_lowercase();
+    ["setup", "install", "uninst", "remove"].iter().any(|w| name.contains(w))
+}
+
+/// The programs on the drive C: `c`, a host folder that isn't mounted,
+/// one of which may be the game an installer put there: those the Start
+/// Menu's shortcuts start, else, as after a DOS installer, the program
+/// files outside the Windows folder, the largest first and those that
+/// set up or take away last.
+pub fn programs_on(cpu: &mut Cpu, c: &crate::mount::MountSpec) -> Vec<InstalledItem> {
+    let groups = list_host(cpu, c, &[], "");
+    let items = game_programs(groups.into_iter().flat_map(|g| g.items));
+    if items.iter().any(|i| !is_setup(&i.title)) {
+        return items;
+    }
+    let mut found = Vec::new();
+    if let Some(tree) = Tree::new(c, &[]) {
+        tree.programs("", 0, &mut found);
+    }
+    found.sort_by_key(|(size, item)| (is_setup(&item.title), std::cmp::Reverse(*size)));
+    let more = found.into_iter().map(|(_, item)| item);
+    more.chain(items).collect()
+}
+
 /// A drive's files on the host, as DOS sees them when it is mounted: its
 /// folder with the changes in its `-overlay` folder over it, a file or
 /// folder deleted there hidden (overlay.rs), read without writing.
@@ -532,15 +585,16 @@ struct Tree(crate::overlay::Overlay);
 
 impl Tree {
     /// The files of `spec`, a folder; None for an image.
-    fn new(spec: &crate::mount::MountSpec) -> Option<Tree> {
+    fn new(spec: &crate::mount::MountSpec, drives: &[crate::mount::MountSpec]) -> Option<Tree> {
         if !spec.path.is_dir() {
             return None;
         }
         // An overlay folder that isn't there has no changes, and isn't
         // made by reading.
         let upper = spec.opts.overlay.clone().filter(|o| o.is_dir());
-        let lower = crate::overlay::Folder(spec.path.clone());
-        crate::overlay::Overlay::new(Box::new(lower), upper)
+        let guard = crate::host_guard::HostGuard::of(drives.iter().chain([spec]));
+        let lower = crate::overlay::Folder::new(spec.path.clone(), guard.clone());
+        crate::overlay::Overlay::guarded(Box::new(lower), upper, guard)
             .ok()
             .map(Tree)
     }
@@ -576,6 +630,53 @@ impl Tree {
             .into_iter()
             .map(|e| (e.name.to_string_lossy().into_owned(), e.is_dir))
             .collect()
+    }
+
+    /// The program files in the folder `path`, as the tree spells it, and
+    /// the folders in it, each with its size.
+    fn programs(&self, path: &str, depth: usize, found: &mut Vec<(u64, InstalledItem)>) {
+        use crate::hostfs::Backend;
+        // Windows' folder, and what the built-in Windows makes in Program
+        // Files. A game's own folders can have these names.
+        let system: &[&str] = match path.to_ascii_lowercase().as_str() {
+            "" => &["windows"],
+            "program files" => &["accessories", "common files", "internet explorer"],
+            _ => &[],
+        };
+        let mut entries = self.0.read_dir(Path::new(path)).unwrap_or_default();
+        entries.sort_by(|a, b| a.name.cmp(&b.name));
+        for entry in entries {
+            let name = entry.name.to_string_lossy().into_owned();
+            let full = match path {
+                "" => name.clone(),
+                _ => format!("{}/{}", path, name),
+            };
+            if entry.is_dir {
+                if depth < 4 && !system.iter().any(|s| s.eq_ignore_ascii_case(&name)) {
+                    self.programs(&full, depth + 1, found);
+                }
+                continue;
+            }
+            let dos = format!("C:\\{}", full.replace('/', "\\"));
+            let runs = matches!(extension(&name).as_str(), "EXE" | "COM" | "BAT")
+                // The prompt finds a file by its name in code page 437.
+                && dos.is_ascii()
+                && crate::launch::dos_path(&dos).is_ok();
+            if !runs {
+                continue;
+            }
+            let size = entry.len.or_else(|| {
+                let file = self.0.metadata(Path::new(&full)).ok()?;
+                Some(file.len)
+            });
+            let item = InstalledItem {
+                title: name,
+                path: dos,
+                program: true,
+                ..Default::default()
+            };
+            found.push((size.unwrap_or(0), item));
+        }
     }
 
     /// The bytes of the file `rest`.
@@ -714,7 +815,7 @@ impl Host<'_> {
             return self.c.read(rest);
         }
         let spec = self.drives.iter().find(|d| d.drive == drive)?;
-        if let Some(tree) = Tree::new(spec) {
+        if let Some(tree) = Tree::new(spec, self.drives) {
             return tree.read(rest);
         }
         let same = cpu
@@ -736,6 +837,45 @@ impl Host<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// After a DOS installer, C: has no shortcuts: its program files are
+    /// offered, the largest first, the setup last, Windows' own not at
+    /// all, those in the folder its changes went to included.
+    #[test]
+    fn a_dos_install_offers_its_programs() {
+        let dir = std::path::absolute(crate::test_dir::path("installed-programs-on")).unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+        let file = |name: &str, size: usize| {
+            let path = dir.join(name);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, vec![0; size]).unwrap();
+        };
+        file("c/WINDOWS/NOTEPAD.EXE", 90);
+        file("c/GAME/SETUP.EXE", 80);
+        file("c/GAME/README.TXT", 70);
+        file("c/GAME/WINDOWS/WINGAME.EXE", 30);
+        file("c/GAME/F\u{dc}R.EXE", 60);
+        file("c/GAME/DOS4GW.EXE", 20);
+        file("saves/GAME/GAME.EXE", 50);
+        let mut c = crate::mount::MountSpec {
+            drive: 2,
+            path: dir.join("c"),
+            opts: Default::default(),
+        };
+        c.opts.overlay = Some(dir.join("saves"));
+        let mut cpu = Cpu::new(dir.clone());
+        let paths: Vec<String> =
+            programs_on(&mut cpu, &c).into_iter().map(|i| i.launch().game).collect();
+        assert_eq!(
+            paths,
+            [
+                "C:\\GAME\\GAME.EXE",
+                "C:\\GAME\\WINDOWS\\WINGAME.EXE",
+                "C:\\GAME\\DOS4GW.EXE",
+                "C:\\GAME\\SETUP.EXE"
+            ]
+        );
+    }
 
     fn item(path: &str, directory: &str, arguments: &str) -> InstalledItem {
         InstalledItem {
@@ -809,6 +949,37 @@ mod tests {
         assert_eq!(strs(&found), want);
         let found = target(link("C:\\WINDOWS\\GAME.PIF", "", ""), |_| None);
         assert!(!found.3);
+    }
+
+    /// The list shows what a link on C: leads to when the game mounts that
+    /// folder too, as the machine will, and nothing of another folder.
+    #[test]
+    fn a_link_shows_what_the_games_drives_have() {
+        let dir = crate::test_dir::path("installed-links");
+        let _ = std::fs::remove_dir_all(&dir);
+        for folder in ["c", "data"] {
+            std::fs::create_dir_all(dir.join(folder)).unwrap();
+        }
+        std::fs::write(dir.join("data/A.TXT"), "a").unwrap();
+        if !crate::hostfs::tests::link_folder(&dir.join("data"), &dir.join("c/DATA")) {
+            return;
+        }
+        let spec = |drive, folder| crate::mount::MountSpec {
+            drive,
+            path: dir.join(folder),
+            opts: Default::default(),
+        };
+        let c = spec(2, "c");
+        let shown = |drives: &[_]| Tree::new(&c, drives).unwrap().find("DATA\\A.TXT").is_some();
+        assert!(!shown(&[]));
+        assert!(shown(&[spec(3, "data")]));
+        // Nor are its programs offered to start a game that was installed.
+        for file in ["c/GAME.EXE", "data/OTHER.EXE"] {
+            std::fs::write(dir.join(file), "MZ").unwrap();
+        }
+        let mut cpu = Cpu::new(dir.join("c"));
+        let found = programs_on(&mut cpu, &c).into_iter().map(|i| i.path);
+        assert_eq!(found.collect::<Vec<_>>(), ["C:\\GAME.EXE"]);
     }
 
     /// A program at a path a `[launch]` can't take (no drive, or a name

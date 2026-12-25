@@ -1,0 +1,264 @@
+version=070a5f03 desktop bits=8
+colors: rle8 into mono  returned=1 entry0=000000 entry1=ffffff
+ dc7020:1 c1cd36:1 454961:0 259861:0 a739a2:0 39ef11:1 981204:0 7eecb0:1 29cdaf:1 7dd4d5:1 ad7d2c:0 bf47f6:0 44980e:0 db1598:0 24fc3d:1 3053f0:0
+ 7ad5ea:1 bee58f:1 5c4eee:0 409692:1 1bb523:0 73806e:0 027efd:0 2d434b:0 3a4164:0 b1638f:0 6daba4:1 65cd09:1 64fff3:1 d641d5:0 ac8cce:1 aa3ffa:0
+ 0e554a:0 f1b04e:1 5bb208:1 f84d17:0 d1b069:1 84a599:1 388b38:0 262961:0 5864e8:0 05a50d:0 782a10:0 4d16e9:0 1451ce:0 28b795:1 dac73f:1 eabd91:1
+ b54a24:0 dd1b5c:0 77076c:0 c54293:0 583447:0 1abc2c:1 5ffce3:1 9015c4:0 7ff000:1 596596:0 e4ea0c:1 4f8797:0 c4f955:1 e0b6d1:1 b3ce9f:1 7923e3:0
+ 4bcc1c:1 c3d462:1 a79f98:1 e2b965:1 fb0a54:0 a9e17f:1 5c51ea:0 563a03:0 6c5e32:0 503133:0 859df5:1 0446d5:0 9e1ffc:0 d03941:0 fd82b9:1 a085e4:1
+ 6eb499:1 a247c9:0 9e89c7:1 46b8af:1 c8bbe3:1 5ff3ac:1 d4cbfb:1 1f8d71:0 9ce7c3:1 4956af:0 efb3ea:1 c63623:0 91acfa:1 8aff60:1 3c831b:0 67b842:1
+ 7b9cbe:1 3da1bb:1 d298f7:1 ab0351:0 8c8f0c:0 308c8b:0 2c6c81:0 56c51d:1 4c84b7:0 66e191:1 7a5ec6:0 adfdc3:1 494a42:0 5d8466:0 b63312:0 985171:0
+ 8edd72:1 14d020:1 785be6:0 8b20ee:0 d490a1:1 cb0cb5:0 89f4ab:1 2355da:0 79eed3:1 879f22:1 388f26:0 9200b4:0 34608a:0 5c054b:0 6fb3aa:1 bca6a0:1
+ 858e58:1 6980a0:0 842510:0 1d53e5:0 ed8638:1 a18e84:1 cfe466:1 707337:0 e19e9d:1 4f1d6d:0 00f668:1 0f65b9:0 7e1946:0 567fca:0 2de4b2:1 1bcac0:1
+ fc8ad7:1 3c1ea7:0 ac05b2:0 5ba158:1 e3fb27:1 e4ef10:1 a57e5e:1 e41487:0 ffcd59:1 1da739:0 6604a9:0 7d0f53:0 145dac:0 deaf5a:1 7467b5:0 bf9483:1
+ 516a12:0 4ed85b:1 65cec8:1 fed028:1 843882:0 85cd33:1 6fc100:1 eaecda:1 12730d:0 134c10:0 bfebc5:1 f3a4c1:1 a4d5b2:1 441335:0 8a9c02:1 70985a:1
+ a086f0:1 209aa6:0 e41012:0 7f65f5:0 5e451f:0 348585:0 52717a:0 aa7100:0 164b7d:0 12d73a:1 209c5a:0 4d8906:0 9aea0a:1 99e654:1 73a5a4:1 b92c75:0
+ c8f714:1 f41132:0 1d1b0a:0 17a422:0 bced91:1 623360:0 330cb8:0 0dd88c:1 c8cc2f:1 bbd6c1:1 5fc7c5:1 21e3e2:1 23c52c:1 ad2771:0 f46369:1 e164c6:1
+ 6397e5:1 caab67:1 c602ee:0 be92ce:1 acb62f:1 42b5dc:1 b7d567:1 bc16ce:0 a43168:0 6e966e:1 0fde22:1 ca97d7:1 2d504b:0 139103:0 9477de:1 f114fd:0
+ d1fe86:1 63956d:1 5495bb:1 2ff5db:1 fbec0d:1 c2a8d2:1 42ccf5:1 20dfd7:1 ea712b:1 4e23c9:0 88114f:0 614b25:0 64325d:0 1ba344:0 95414f:0 b3d48c:1
+ 2d86de:0 40ba30:1 fb652f:1 e252ea:1 359600:0 9668dc:1 fbb28e:1 63aa78:1 944640:0 3a4c1c:0 dc52e8:1 be62cd:1 36d617:1 d6992c:1 fee4cb:1 b0f6a3:1
+colors: rle8 into section1 black and white returned=1 entry0=000000 entry1=ffffff
+ dc7020:1 c1cd36:1 454961:0 259861:0 a739a2:0 39ef11:1 981204:0 7eecb0:1 29cdaf:1 7dd4d5:1 ad7d2c:0 bf47f6:0 44980e:0 db1598:0 24fc3d:1 3053f0:0
+ 7ad5ea:1 bee58f:1 5c4eee:0 409692:1 1bb523:0 73806e:0 027efd:0 2d434b:0 3a4164:0 b1638f:0 6daba4:1 65cd09:1 64fff3:1 d641d5:0 ac8cce:1 aa3ffa:0
+ 0e554a:0 f1b04e:1 5bb208:1 f84d17:0 d1b069:1 84a599:1 388b38:0 262961:0 5864e8:0 05a50d:0 782a10:0 4d16e9:0 1451ce:0 28b795:1 dac73f:1 eabd91:1
+ b54a24:0 dd1b5c:0 77076c:0 c54293:0 583447:0 1abc2c:1 5ffce3:1 9015c4:0 7ff000:1 596596:0 e4ea0c:1 4f8797:0 c4f955:1 e0b6d1:1 b3ce9f:1 7923e3:0
+ 4bcc1c:1 c3d462:1 a79f98:1 e2b965:1 fb0a54:0 a9e17f:1 5c51ea:0 563a03:0 6c5e32:0 503133:0 859df5:1 0446d5:0 9e1ffc:0 d03941:0 fd82b9:1 a085e4:1
+ 6eb499:1 a247c9:0 9e89c7:1 46b8af:1 c8bbe3:1 5ff3ac:1 d4cbfb:1 1f8d71:0 9ce7c3:1 4956af:0 efb3ea:1 c63623:0 91acfa:1 8aff60:1 3c831b:0 67b842:1
+ 7b9cbe:1 3da1bb:1 d298f7:1 ab0351:0 8c8f0c:0 308c8b:0 2c6c81:0 56c51d:1 4c84b7:0 66e191:1 7a5ec6:0 adfdc3:1 494a42:0 5d8466:0 b63312:0 985171:0
+ 8edd72:1 14d020:1 785be6:0 8b20ee:0 d490a1:1 cb0cb5:0 89f4ab:1 2355da:0 79eed3:1 879f22:1 388f26:0 9200b4:0 34608a:0 5c054b:0 6fb3aa:1 bca6a0:1
+ 858e58:1 6980a0:0 842510:0 1d53e5:0 ed8638:1 a18e84:1 cfe466:1 707337:0 e19e9d:1 4f1d6d:0 00f668:1 0f65b9:0 7e1946:0 567fca:0 2de4b2:1 1bcac0:1
+ fc8ad7:1 3c1ea7:0 ac05b2:0 5ba158:1 e3fb27:1 e4ef10:1 a57e5e:1 e41487:0 ffcd59:1 1da739:0 6604a9:0 7d0f53:0 145dac:0 deaf5a:1 7467b5:0 bf9483:1
+ 516a12:0 4ed85b:1 65cec8:1 fed028:1 843882:0 85cd33:1 6fc100:1 eaecda:1 12730d:0 134c10:0 bfebc5:1 f3a4c1:1 a4d5b2:1 441335:0 8a9c02:1 70985a:1
+ a086f0:1 209aa6:0 e41012:0 7f65f5:0 5e451f:0 348585:0 52717a:0 aa7100:0 164b7d:0 12d73a:1 209c5a:0 4d8906:0 9aea0a:1 99e654:1 73a5a4:1 b92c75:0
+ c8f714:1 f41132:0 1d1b0a:0 17a422:0 bced91:1 623360:0 330cb8:0 0dd88c:1 c8cc2f:1 bbd6c1:1 5fc7c5:1 21e3e2:1 23c52c:1 ad2771:0 f46369:1 e164c6:1
+ 6397e5:1 caab67:1 c602ee:0 be92ce:1 acb62f:1 42b5dc:1 b7d567:1 bc16ce:0 a43168:0 6e966e:1 0fde22:1 ca97d7:1 2d504b:0 139103:0 9477de:1 f114fd:0
+ d1fe86:1 63956d:1 5495bb:1 2ff5db:1 fbec0d:1 c2a8d2:1 42ccf5:1 20dfd7:1 ea712b:1 4e23c9:0 88114f:0 614b25:0 64325d:0 1ba344:0 95414f:0 b3d48c:1
+ 2d86de:0 40ba30:1 fb652f:1 e252ea:1 359600:0 9668dc:1 fbb28e:1 63aa78:1 944640:0 3a4c1c:0 dc52e8:1 be62cd:1 36d617:1 d6992c:1 fee4cb:1 b0f6a3:1
+colors: rle8 into section1 random returned=1 entry0=8423b6 entry1=6b3e9d
+ dc7020:1 c1cd36:1 454961:0 259861:0 a739a2:0 39ef11:1 981204:0 7eecb0:1 29cdaf:1 7dd4d5:1 ad7d2c:0 bf47f6:0 44980e:0 db1598:0 24fc3d:1 3053f0:0
+ 7ad5ea:1 bee58f:1 5c4eee:0 409692:1 1bb523:0 73806e:0 027efd:0 2d434b:0 3a4164:0 b1638f:0 6daba4:1 65cd09:1 64fff3:1 d641d5:0 ac8cce:1 aa3ffa:0
+ 0e554a:0 f1b04e:1 5bb208:1 f84d17:0 d1b069:1 84a599:1 388b38:0 262961:0 5864e8:0 05a50d:0 782a10:0 4d16e9:0 1451ce:0 28b795:1 dac73f:1 eabd91:1
+ b54a24:0 dd1b5c:0 77076c:0 c54293:0 583447:0 1abc2c:1 5ffce3:1 9015c4:0 7ff000:1 596596:0 e4ea0c:1 4f8797:0 c4f955:1 e0b6d1:1 b3ce9f:1 7923e3:0
+ 4bcc1c:1 c3d462:1 a79f98:1 e2b965:1 fb0a54:0 a9e17f:1 5c51ea:0 563a03:0 6c5e32:0 503133:0 859df5:1 0446d5:0 9e1ffc:0 d03941:0 fd82b9:1 a085e4:1
+ 6eb499:1 a247c9:0 9e89c7:1 46b8af:1 c8bbe3:1 5ff3ac:1 d4cbfb:1 1f8d71:0 9ce7c3:1 4956af:0 efb3ea:1 c63623:0 91acfa:1 8aff60:1 3c831b:0 67b842:1
+ 7b9cbe:1 3da1bb:1 d298f7:1 ab0351:0 8c8f0c:0 308c8b:0 2c6c81:0 56c51d:1 4c84b7:0 66e191:1 7a5ec6:0 adfdc3:1 494a42:0 5d8466:0 b63312:0 985171:0
+ 8edd72:1 14d020:1 785be6:0 8b20ee:0 d490a1:1 cb0cb5:0 89f4ab:1 2355da:0 79eed3:1 879f22:1 388f26:0 9200b4:0 34608a:0 5c054b:0 6fb3aa:1 bca6a0:1
+ 858e58:1 6980a0:0 842510:0 1d53e5:0 ed8638:1 a18e84:1 cfe466:1 707337:0 e19e9d:1 4f1d6d:0 00f668:1 0f65b9:0 7e1946:0 567fca:0 2de4b2:1 1bcac0:1
+ fc8ad7:1 3c1ea7:0 ac05b2:0 5ba158:1 e3fb27:1 e4ef10:1 a57e5e:1 e41487:0 ffcd59:1 1da739:0 6604a9:0 7d0f53:0 145dac:0 deaf5a:1 7467b5:0 bf9483:1
+ 516a12:0 4ed85b:1 65cec8:1 fed028:1 843882:0 85cd33:1 6fc100:1 eaecda:1 12730d:0 134c10:0 bfebc5:1 f3a4c1:1 a4d5b2:1 441335:0 8a9c02:1 70985a:1
+ a086f0:1 209aa6:0 e41012:0 7f65f5:0 5e451f:0 348585:0 52717a:0 aa7100:0 164b7d:0 12d73a:1 209c5a:0 4d8906:0 9aea0a:1 99e654:1 73a5a4:1 b92c75:0
+ c8f714:1 f41132:0 1d1b0a:0 17a422:0 bced91:1 623360:0 330cb8:0 0dd88c:1 c8cc2f:1 bbd6c1:1 5fc7c5:1 21e3e2:1 23c52c:1 ad2771:0 f46369:1 e164c6:1
+ 6397e5:1 caab67:1 c602ee:0 be92ce:1 acb62f:1 42b5dc:1 b7d567:1 bc16ce:0 a43168:0 6e966e:1 0fde22:1 ca97d7:1 2d504b:0 139103:0 9477de:1 f114fd:0
+ d1fe86:1 63956d:1 5495bb:1 2ff5db:1 fbec0d:1 c2a8d2:1 42ccf5:1 20dfd7:1 ea712b:1 4e23c9:0 88114f:0 614b25:0 64325d:0 1ba344:0 95414f:0 b3d48c:1
+ 2d86de:0 40ba30:1 fb652f:1 e252ea:1 359600:0 9668dc:1 fbb28e:1 63aa78:1 944640:0 3a4c1c:0 dc52e8:1 be62cd:1 36d617:1 d6992c:1 fee4cb:1 b0f6a3:1
+colors: rle8 into section1 white and black returned=1 entry0=ffffff entry1=000000
+ dc7020:0 c1cd36:0 454961:1 259861:1 a739a2:1 39ef11:0 981204:1 7eecb0:0 29cdaf:0 7dd4d5:0 ad7d2c:1 bf47f6:1 44980e:1 db1598:1 24fc3d:0 3053f0:1
+ 7ad5ea:0 bee58f:0 5c4eee:1 409692:0 1bb523:1 73806e:1 027efd:1 2d434b:1 3a4164:1 b1638f:1 6daba4:0 65cd09:0 64fff3:0 d641d5:1 ac8cce:0 aa3ffa:1
+ 0e554a:1 f1b04e:0 5bb208:0 f84d17:1 d1b069:0 84a599:0 388b38:1 262961:1 5864e8:1 05a50d:1 782a10:1 4d16e9:1 1451ce:1 28b795:0 dac73f:0 eabd91:0
+ b54a24:1 dd1b5c:1 77076c:1 c54293:1 583447:1 1abc2c:0 5ffce3:0 9015c4:1 7ff000:0 596596:1 e4ea0c:0 4f8797:1 c4f955:0 e0b6d1:0 b3ce9f:0 7923e3:1
+ 4bcc1c:0 c3d462:0 a79f98:0 e2b965:0 fb0a54:1 a9e17f:0 5c51ea:1 563a03:1 6c5e32:1 503133:1 859df5:0 0446d5:1 9e1ffc:1 d03941:1 fd82b9:0 a085e4:0
+ 6eb499:0 a247c9:1 9e89c7:0 46b8af:0 c8bbe3:0 5ff3ac:0 d4cbfb:0 1f8d71:1 9ce7c3:0 4956af:1 efb3ea:0 c63623:1 91acfa:0 8aff60:0 3c831b:1 67b842:0
+ 7b9cbe:0 3da1bb:0 d298f7:0 ab0351:1 8c8f0c:1 308c8b:1 2c6c81:1 56c51d:0 4c84b7:1 66e191:0 7a5ec6:1 adfdc3:0 494a42:1 5d8466:1 b63312:1 985171:1
+ 8edd72:0 14d020:0 785be6:1 8b20ee:1 d490a1:0 cb0cb5:1 89f4ab:0 2355da:1 79eed3:0 879f22:0 388f26:1 9200b4:1 34608a:1 5c054b:1 6fb3aa:0 bca6a0:0
+ 858e58:0 6980a0:1 842510:1 1d53e5:1 ed8638:0 a18e84:0 cfe466:0 707337:1 e19e9d:0 4f1d6d:1 00f668:0 0f65b9:1 7e1946:1 567fca:1 2de4b2:0 1bcac0:0
+ fc8ad7:0 3c1ea7:1 ac05b2:1 5ba158:0 e3fb27:0 e4ef10:0 a57e5e:0 e41487:1 ffcd59:0 1da739:1 6604a9:1 7d0f53:1 145dac:1 deaf5a:0 7467b5:1 bf9483:0
+ 516a12:1 4ed85b:0 65cec8:0 fed028:0 843882:1 85cd33:0 6fc100:0 eaecda:0 12730d:1 134c10:1 bfebc5:0 f3a4c1:0 a4d5b2:0 441335:1 8a9c02:0 70985a:0
+ a086f0:0 209aa6:1 e41012:1 7f65f5:1 5e451f:1 348585:1 52717a:1 aa7100:1 164b7d:1 12d73a:0 209c5a:1 4d8906:1 9aea0a:0 99e654:0 73a5a4:0 b92c75:1
+ c8f714:0 f41132:1 1d1b0a:1 17a422:1 bced91:0 623360:1 330cb8:1 0dd88c:0 c8cc2f:0 bbd6c1:0 5fc7c5:0 21e3e2:0 23c52c:0 ad2771:1 f46369:0 e164c6:0
+ 6397e5:0 caab67:0 c602ee:1 be92ce:0 acb62f:0 42b5dc:0 b7d567:0 bc16ce:1 a43168:1 6e966e:0 0fde22:0 ca97d7:0 2d504b:1 139103:1 9477de:0 f114fd:1
+ d1fe86:0 63956d:0 5495bb:0 2ff5db:0 fbec0d:0 c2a8d2:0 42ccf5:0 20dfd7:0 ea712b:0 4e23c9:1 88114f:1 614b25:1 64325d:1 1ba344:1 95414f:1 b3d48c:0
+ 2d86de:1 40ba30:0 fb652f:0 e252ea:0 359600:1 9668dc:0 fbb28e:0 63aa78:0 944640:1 3a4c1c:1 dc52e8:0 be62cd:0 36d617:0 d6992c:0 fee4cb:0 b0f6a3:0
+colors: rle4 into mono  returned=1 entry0=000000 entry1=ffffff
+ a2139d:0 c86f12:0 7b275b:0 427094:0 083725:0 ad8058:1 5df34a:1 f1e248:1 2f1732:0 29c93f:1 e7abd0:1 9de737:1 243e4f:0 059ae4:0 205987:0 a5a780:1
+colors: rle4 into section1 black and white returned=1 entry0=000000 entry1=ffffff
+ a2139d:0 c86f12:0 7b275b:0 427094:0 083725:0 ad8058:1 5df34a:1 f1e248:1 2f1732:0 29c93f:1 e7abd0:1 9de737:1 243e4f:0 059ae4:0 205987:0 a5a780:1
+colors: rle4 into section1 random returned=1 entry0=8423b6 entry1=6b3e9d
+ a2139d:0 c86f12:0 7b275b:0 427094:0 083725:0 ad8058:1 5df34a:1 f1e248:1 2f1732:0 29c93f:1 e7abd0:1 9de737:1 243e4f:0 059ae4:0 205987:0 a5a780:1
+colors: rle4 into section1 white and black returned=1 entry0=ffffff entry1=000000
+ a2139d:1 c86f12:1 7b275b:1 427094:1 083725:1 ad8058:0 5df34a:0 f1e248:0 2f1732:1 29c93f:0 e7abd0:0 9de737:0 243e4f:1 059ae4:1 205987:1 a5a780:0
+colors: rgb8 into mono  returned=1 entry0=000000 entry1=ffffff
+ 68b61b:1 ce10ef:0 b00555:0 5e48c8:0 6836a7:0 22129e:0 22d491:1 64d9e1:1 3561b5:0 d5bfaa:1 20d974:1 7b8778:1 04e491:1 2f1e31:0 1cb7d0:1 1afc11:1
+ 9faf72:1 556a02:0 6e3bff:0 918566:1 7a7ab0:1 74625d:0 cac782:1 10c710:1 8706b5:0 a05e7c:0 756e4b:0 6936e7:0 c923b5:0 7925d1:0 35ddd9:1 944028:0
+ a9741c:0 917f0d:0 0c0007:0 f64c5b:0 0af4c9:1 8f8be3:1 a460a3:0 6065f1:0 1d37ff:0 13d190:1 884ec1:0 d8b5b0:1 f57017:1 571618:0 17c0cd:1 1ab2ce:1
+ d936f5:0 9af351:1 38fd61:1 dc1ade:0 5c0540:0 3c23a0:0 ccfadb:1 d49f6e:1 2d864f:0 a89e85:1 e782ad:1 7a616c:0 ae8de4:1 f469d8:1 be1872:0 8d1f4c:0
+ 46e69b:1 492acf:0 5e9cc4:1 562cea:0 76ce20:1 047ec6:0 20aece:1 ad232f:0 ac4222:0 980abd:0 dfd5a3:1 bf5975:0 dafa0a:1 3951a0:0 e65e4c:0 8d14aa:0
+ c4336b:0 384b49:0 ab04a3:0 338036:0 1c3037:0 2fb146:1 3d54e1:0 ed5c9d:1 4f7eb5:0 dc1959:0 7dcef8:1 d978e3:1 1cf935:1 cdc5c3:1 0ecaa1:1 7cdeb2:1
+ e89181:1 c0393f:0 0d2033:0 06d13c:1 d4cb12:1 c691d0:1 808539:0 547ae1:0 8a0906:0 2d903a:0 8eb6c1:1 b95b8f:0 da8ad3:1 1a7750:0 725775:0 7b8aec:1
+ 082fba:0 f89bf3:1 30986b:0 1e9e35:0 e202fd:0 94b4d5:1 049bbb:0 6367e4:0 9376d0:1 03f500:1 9e98d4:1 0f6013:0 396e10:0 4adf1a:1 0fbc8e:1 6be5a3:1
+ 38feb5:1 bbd465:1 81d5fe:1 8e231a:0 4bf407:1 206e87:0 a9af0c:1 5cd250:1 5f1492:0 998c0e:1 fc3bc5:0 4ca4c8:1 1e26d9:0 4530b1:0 a37470:0 ec7bde:1
+ 4db0cd:1 a20b56:0 2e0062:0 255da4:0 d582fb:1 b4d4d7:1 0a9891:0 3f278c:0 a2f687:1 e75b83:1 b328e9:0 a203c6:0 2ff3dc:1 b46065:0 a9b661:1 619a66:1
+ dcb61f:1 052347:0 2303cb:0 76094c:0 054f67:0 58bb75:1 85f16e:1 cd94c3:1 d2ecae:1 a52641:0 91aa55:1 021be6:0 cfd785:1 002449:0 5f7c65:0 e94fc5:1
+ 3a4089:0 fdc37a:1 0e8530:0 d1a44b:1 1fba98:1 d6b8d2:1 36138a:0 8705dd:0 2487c3:0 4e73e8:0 23c8df:1 1c49c1:0 249301:0 52f12d:1 c37f42:1 666744:0
+ 7d40a8:0 644eef:0 5af144:1 476b9a:0 28e69b:1 b72121:0 fb1689:0 af2783:0 8d1743:0 1987db:0 b64c1b:0 62a9b2:1 13a63e:0 94fba2:1 91387c:0 796fec:1
+ 7966d9:0 d2eb67:1 376f7d:0 a95cf2:1 e6b23d:1 440a50:0 71d3d0:1 45681e:0 c1af6b:1 016539:0 57be5e:1 0419cf:0 4153e8:0 6e38f9:0 45e058:1 82b485:1
+ c32438:0 a17d64:1 8fe80f:1 8832cb:0 dec00b:1 854813:0 f4e484:1 0af4d8:1 361f38:0 bdd5e4:1 d368bd:1 f435f3:0 139a6d:0 495c42:0 1e70dc:0 a44399:0
+ b0aaa2:1 e9ab25:1 1105f0:0 346c60:0 547051:0 4471d8:0 a2a189:1 80b899:1 21f867:1 c75a7d:0 b6530e:0 e25bb6:1 ae3cf9:0 4ede50:1 18a1cd:1 bee871:1
+colors: rgb8 into section1 black and white returned=1 entry0=000000 entry1=ffffff
+ 68b61b:0 ce10ef:1 b00555:0 5e48c8:0 6836a7:0 22129e:0 22d491:1 64d9e1:1 3561b5:0 d5bfaa:1 20d974:0 7b8778:0 04e491:0 2f1e31:0 1cb7d0:1 1afc11:0
+ 9faf72:1 556a02:0 6e3bff:1 918566:0 7a7ab0:1 74625d:0 cac782:1 10c710:0 8706b5:0 a05e7c:0 756e4b:0 6936e7:1 c923b5:1 7925d1:0 35ddd9:1 944028:0
+ a9741c:0 917f0d:0 0c0007:0 f64c5b:1 0af4c9:1 8f8be3:1 a460a3:1 6065f1:1 1d37ff:0 13d190:0 884ec1:1 d8b5b0:1 f57017:0 571618:0 17c0cd:1 1ab2ce:1
+ d936f5:1 9af351:1 38fd61:1 dc1ade:1 5c0540:0 3c23a0:0 ccfadb:1 d49f6e:1 2d864f:0 a89e85:1 e782ad:1 7a616c:0 ae8de4:1 f469d8:1 be1872:0 8d1f4c:0
+ 46e69b:1 492acf:0 5e9cc4:1 562cea:0 76ce20:0 047ec6:0 20aece:1 ad232f:0 ac4222:0 980abd:0 dfd5a3:1 bf5975:1 dafa0a:1 3951a0:0 e65e4c:1 8d14aa:0
+ c4336b:0 384b49:0 ab04a3:0 338036:0 1c3037:0 2fb146:0 3d54e1:0 ed5c9d:1 4f7eb5:1 dc1959:0 7dcef8:1 d978e3:1 1cf935:0 cdc5c3:1 0ecaa1:0 7cdeb2:1
+ e89181:1 c0393f:0 0d2033:0 06d13c:0 d4cb12:1 c691d0:1 808539:0 547ae1:1 8a0906:0 2d903a:0 8eb6c1:1 b95b8f:1 da8ad3:1 1a7750:0 725775:0 7b8aec:1
+ 082fba:0 f89bf3:1 30986b:0 1e9e35:0 e202fd:1 94b4d5:1 049bbb:0 6367e4:1 9376d0:1 03f500:0 9e98d4:1 0f6013:0 396e10:0 4adf1a:0 0fbc8e:0 6be5a3:1
+ 38feb5:1 bbd465:1 81d5fe:1 8e231a:0 4bf407:0 206e87:0 a9af0c:0 5cd250:0 5f1492:0 998c0e:0 fc3bc5:1 4ca4c8:1 1e26d9:0 4530b1:0 a37470:1 ec7bde:1
+ 4db0cd:1 a20b56:0 2e0062:0 255da4:0 d582fb:1 b4d4d7:1 0a9891:0 3f278c:0 a2f687:1 e75b83:1 b328e9:1 a203c6:0 2ff3dc:1 b46065:0 a9b661:1 619a66:0
+ dcb61f:1 052347:0 2303cb:0 76094c:0 054f67:0 58bb75:1 85f16e:1 cd94c3:1 d2ecae:1 a52641:0 91aa55:1 021be6:0 cfd785:1 002449:0 5f7c65:0 e94fc5:1
+ 3a4089:0 fdc37a:1 0e8530:0 d1a44b:1 1fba98:0 d6b8d2:1 36138a:0 8705dd:0 2487c3:0 4e73e8:1 23c8df:1 1c49c1:0 249301:0 52f12d:0 c37f42:1 666744:0
+ 7d40a8:0 644eef:1 5af144:1 476b9a:0 28e69b:1 b72121:0 fb1689:1 af2783:0 8d1743:0 1987db:0 b64c1b:0 62a9b2:1 13a63e:0 94fba2:1 91387c:0 796fec:1
+ 7966d9:1 d2eb67:1 376f7d:0 a95cf2:1 e6b23d:1 440a50:0 71d3d0:1 45681e:0 c1af6b:1 016539:0 57be5e:0 0419cf:0 4153e8:0 6e38f9:1 45e058:0 82b485:1
+ c32438:0 a17d64:1 8fe80f:1 8832cb:1 dec00b:1 854813:0 f4e484:1 0af4d8:1 361f38:0 bdd5e4:1 d368bd:1 f435f3:1 139a6d:0 495c42:0 1e70dc:0 a44399:1
+ b0aaa2:1 e9ab25:1 1105f0:0 346c60:0 547051:0 4471d8:1 a2a189:1 80b899:1 21f867:1 c75a7d:1 b6530e:0 e25bb6:1 ae3cf9:1 4ede50:0 18a1cd:1 bee871:1
+colors: rgb8 into section1 random returned=1 entry0=8423b6 entry1=6b3e9d
+ 68b61b:1 ce10ef:0 b00555:0 5e48c8:1 6836a7:1 22129e:1 22d491:1 64d9e1:1 3561b5:1 d5bfaa:1 20d974:1 7b8778:1 04e491:1 2f1e31:1 1cb7d0:1 1afc11:1
+ 9faf72:1 556a02:1 6e3bff:0 918566:1 7a7ab0:1 74625d:1 cac782:1 10c710:1 8706b5:0 a05e7c:1 756e4b:1 6936e7:0 c923b5:0 7925d1:0 35ddd9:1 944028:1
+ a9741c:1 917f0d:1 0c0007:1 f64c5b:0 0af4c9:1 8f8be3:1 a460a3:1 6065f1:1 1d37ff:1 13d190:1 884ec1:0 d8b5b0:1 f57017:1 571618:1 17c0cd:1 1ab2ce:1
+ d936f5:0 9af351:1 38fd61:1 dc1ade:0 5c0540:1 3c23a0:1 ccfadb:1 d49f6e:1 2d864f:1 a89e85:1 e782ad:0 7a616c:1 ae8de4:0 f469d8:0 be1872:0 8d1f4c:1
+ 46e69b:1 492acf:1 5e9cc4:1 562cea:0 76ce20:1 047ec6:1 20aece:1 ad232f:1 ac4222:1 980abd:0 dfd5a3:1 bf5975:1 dafa0a:1 3951a0:1 e65e4c:1 8d14aa:0
+ c4336b:0 384b49:1 ab04a3:0 338036:1 1c3037:1 2fb146:1 3d54e1:1 ed5c9d:0 4f7eb5:1 dc1959:0 7dcef8:1 d978e3:0 1cf935:1 cdc5c3:1 0ecaa1:1 7cdeb2:1
+ e89181:1 c0393f:1 0d2033:1 06d13c:1 d4cb12:1 c691d0:0 808539:1 547ae1:1 8a0906:1 2d903a:1 8eb6c1:1 b95b8f:1 da8ad3:0 1a7750:1 725775:1 7b8aec:1
+ 082fba:1 f89bf3:0 30986b:1 1e9e35:1 e202fd:0 94b4d5:1 049bbb:1 6367e4:1 9376d0:1 03f500:1 9e98d4:1 0f6013:1 396e10:1 4adf1a:1 0fbc8e:1 6be5a3:1
+ 38feb5:1 bbd465:1 81d5fe:1 8e231a:1 4bf407:1 206e87:1 a9af0c:1 5cd250:1 5f1492:1 998c0e:1 fc3bc5:0 4ca4c8:1 1e26d9:1 4530b1:1 a37470:1 ec7bde:0
+ 4db0cd:1 a20b56:1 2e0062:1 255da4:1 d582fb:0 b4d4d7:1 0a9891:1 3f278c:1 a2f687:1 e75b83:0 b328e9:0 a203c6:0 2ff3dc:1 b46065:1 a9b661:1 619a66:1
+ dcb61f:1 052347:1 2303cb:1 76094c:1 054f67:1 58bb75:1 85f16e:1 cd94c3:0 d2ecae:1 a52641:1 91aa55:1 021be6:1 cfd785:1 002449:1 5f7c65:1 e94fc5:0
+ 3a4089:1 fdc37a:1 0e8530:1 d1a44b:1 1fba98:1 d6b8d2:1 36138a:1 8705dd:0 2487c3:1 4e73e8:1 23c8df:1 1c49c1:1 249301:1 52f12d:1 c37f42:1 666744:1
+ 7d40a8:1 644eef:0 5af144:1 476b9a:1 28e69b:1 b72121:1 fb1689:0 af2783:0 8d1743:1 1987db:1 b64c1b:1 62a9b2:1 13a63e:1 94fba2:1 91387c:1 796fec:0
+ 7966d9:1 d2eb67:1 376f7d:1 a95cf2:0 e6b23d:1 440a50:1 71d3d0:1 45681e:1 c1af6b:1 016539:1 57be5e:1 0419cf:1 4153e8:1 6e38f9:0 45e058:1 82b485:1
+ c32438:1 a17d64:1 8fe80f:1 8832cb:0 dec00b:1 854813:1 f4e484:1 0af4d8:1 361f38:1 bdd5e4:1 d368bd:0 f435f3:0 139a6d:1 495c42:1 1e70dc:1 a44399:0
+ b0aaa2:1 e9ab25:1 1105f0:0 346c60:1 547051:1 4471d8:1 a2a189:1 80b899:1 21f867:1 c75a7d:1 b6530e:1 e25bb6:0 ae3cf9:0 4ede50:1 18a1cd:1 bee871:1
+colors: rgb8 into section1 white and black returned=1 entry0=ffffff entry1=000000
+ 68b61b:1 ce10ef:0 b00555:1 5e48c8:1 6836a7:1 22129e:1 22d491:0 64d9e1:0 3561b5:1 d5bfaa:0 20d974:1 7b8778:1 04e491:1 2f1e31:1 1cb7d0:0 1afc11:1
+ 9faf72:0 556a02:1 6e3bff:0 918566:1 7a7ab0:0 74625d:1 cac782:0 10c710:1 8706b5:1 a05e7c:1 756e4b:1 6936e7:0 c923b5:0 7925d1:1 35ddd9:0 944028:1
+ a9741c:1 917f0d:1 0c0007:1 f64c5b:0 0af4c9:0 8f8be3:0 a460a3:0 6065f1:0 1d37ff:1 13d190:1 884ec1:0 d8b5b0:0 f57017:1 571618:1 17c0cd:0 1ab2ce:0
+ d936f5:0 9af351:0 38fd61:0 dc1ade:0 5c0540:1 3c23a0:1 ccfadb:0 d49f6e:0 2d864f:1 a89e85:0 e782ad:0 7a616c:1 ae8de4:0 f469d8:0 be1872:1 8d1f4c:1
+ 46e69b:0 492acf:1 5e9cc4:0 562cea:1 76ce20:1 047ec6:1 20aece:0 ad232f:1 ac4222:1 980abd:1 dfd5a3:0 bf5975:0 dafa0a:0 3951a0:1 e65e4c:0 8d14aa:1
+ c4336b:1 384b49:1 ab04a3:1 338036:1 1c3037:1 2fb146:1 3d54e1:1 ed5c9d:0 4f7eb5:0 dc1959:1 7dcef8:0 d978e3:0 1cf935:1 cdc5c3:0 0ecaa1:1 7cdeb2:0
+ e89181:0 c0393f:1 0d2033:1 06d13c:1 d4cb12:0 c691d0:0 808539:1 547ae1:0 8a0906:1 2d903a:1 8eb6c1:0 b95b8f:0 da8ad3:0 1a7750:1 725775:1 7b8aec:0
+ 082fba:1 f89bf3:0 30986b:1 1e9e35:1 e202fd:0 94b4d5:0 049bbb:1 6367e4:0 9376d0:0 03f500:1 9e98d4:0 0f6013:1 396e10:1 4adf1a:1 0fbc8e:1 6be5a3:0
+ 38feb5:0 bbd465:0 81d5fe:0 8e231a:1 4bf407:1 206e87:1 a9af0c:1 5cd250:1 5f1492:1 998c0e:1 fc3bc5:0 4ca4c8:0 1e26d9:1 4530b1:1 a37470:0 ec7bde:0
+ 4db0cd:0 a20b56:1 2e0062:1 255da4:1 d582fb:0 b4d4d7:0 0a9891:1 3f278c:1 a2f687:0 e75b83:0 b328e9:0 a203c6:1 2ff3dc:0 b46065:1 a9b661:0 619a66:1
+ dcb61f:0 052347:1 2303cb:1 76094c:1 054f67:1 58bb75:0 85f16e:0 cd94c3:0 d2ecae:0 a52641:1 91aa55:0 021be6:1 cfd785:0 002449:1 5f7c65:1 e94fc5:0
+ 3a4089:1 fdc37a:0 0e8530:1 d1a44b:0 1fba98:1 d6b8d2:0 36138a:1 8705dd:1 2487c3:1 4e73e8:0 23c8df:0 1c49c1:1 249301:1 52f12d:1 c37f42:0 666744:1
+ 7d40a8:1 644eef:0 5af144:0 476b9a:1 28e69b:0 b72121:1 fb1689:0 af2783:1 8d1743:1 1987db:1 b64c1b:1 62a9b2:0 13a63e:1 94fba2:0 91387c:1 796fec:0
+ 7966d9:0 d2eb67:0 376f7d:1 a95cf2:0 e6b23d:0 440a50:1 71d3d0:0 45681e:1 c1af6b:0 016539:1 57be5e:1 0419cf:1 4153e8:1 6e38f9:0 45e058:1 82b485:0
+ c32438:1 a17d64:0 8fe80f:0 8832cb:0 dec00b:0 854813:1 f4e484:0 0af4d8:0 361f38:1 bdd5e4:0 d368bd:0 f435f3:0 139a6d:1 495c42:1 1e70dc:1 a44399:0
+ b0aaa2:0 e9ab25:0 1105f0:1 346c60:1 547051:1 4471d8:0 a2a189:0 80b899:0 21f867:0 c75a7d:0 b6530e:1 e25bb6:0 ae3cf9:0 4ede50:1 18a1cd:0 bee871:0
+colors: rgb4 into mono  returned=1 entry0=000000 entry1=ffffff
+ 2f5899:0 d5b1cb:1 e5e34f:1 7a1ffb:0 c93429:0 96a3e5:1 e7b5d7:1 d7d079:1 3caa37:1 81b414:1 5a0718:0 5927ba:0 e589d2:1 59a37d:1 181419:0 8f50a2:0
+colors: rgb4 into section1 black and white returned=1 entry0=000000 entry1=ffffff
+ 2f5899:0 d5b1cb:1 e5e34f:1 7a1ffb:1 c93429:0 96a3e5:1 e7b5d7:1 d7d079:1 3caa37:0 81b414:0 5a0718:0 5927ba:0 e589d2:1 59a37d:0 181419:0 8f50a2:1
+colors: rgb4 into section1 random returned=1 entry0=8423b6 entry1=6b3e9d
+ 2f5899:1 d5b1cb:1 e5e34f:1 7a1ffb:0 c93429:1 96a3e5:1 e7b5d7:0 d7d079:1 3caa37:1 81b414:1 5a0718:1 5927ba:1 e589d2:0 59a37d:1 181419:1 8f50a2:1
+colors: rgb4 into section1 white and black returned=1 entry0=ffffff entry1=000000
+ 2f5899:1 d5b1cb:0 e5e34f:0 7a1ffb:0 c93429:1 96a3e5:0 e7b5d7:0 d7d079:0 3caa37:1 81b414:1 5a0718:1 5927ba:1 e589d2:0 59a37d:1 181419:1 8f50a2:0
+colors: rgb1 into mono  returned=1 entry0=000000 entry1=ffffff
+ f5fb17:1 db52a8:0
+colors: rgb1 into section1 black and white returned=1 entry0=000000 entry1=ffffff
+ f5fb17:1 db52a8:1
+colors: rgb1 into section1 random returned=1 entry0=8423b6 entry1=6b3e9d
+ f5fb17:1 db52a8:0
+colors: rgb1 into section1 white and black returned=1 entry0=ffffff entry1=000000
+ f5fb17:0 db52a8:0
+sizes: CreateDIBitmap 8x32767: made=1 8x32767
+sizes: CreateDIBitmap 8x-32767: made=1 8x32767
+sizes: CreateDIBitmap 32767x8: made=1 32767x8
+sizes: CreateDIBSection 8x32767: made=1 8x32767
+sizes: CreateDIBSection 32767x8: made=1 32767x8
+sizes: CreateDIBitmap 8x32768: made=0 0x0
+sizes: CreateDIBitmap 8x-32768: made=0 0x0
+sizes: CreateDIBitmap 32768x8: made=0 0x0
+sizes: CreateDIBSection 8x32768: made=1 8x-32768
+sizes: CreateDIBSection 32768x8: made=1 -32768x8
+sizes: CreateDIBitmap 8x65535: made=0 0x0
+sizes: CreateDIBitmap 8x-65535: made=0 0x0
+sizes: CreateDIBitmap 65535x8: made=0 0x0
+sizes: CreateDIBSection 8x65535: made=1 8x-1
+sizes: CreateDIBSection 65535x8: made=1 -1x8
+sizes: CreateDIBitmap 8x65536: made=0 0x0
+sizes: CreateDIBitmap 8x-65536: made=1 1x1
+sizes: CreateDIBitmap 65536x8: made=0 0x0
+sizes: CreateDIBSection 8x65536: made=0 0x0
+sizes: CreateDIBSection 65536x8: made=0 0x0
+sizes: CreateDIBitmap 8x65537: made=0 0x0
+sizes: CreateDIBitmap 8x-65537: made=1 8x1
+sizes: CreateDIBitmap 65537x8: made=0 0x0
+sizes: CreateDIBSection 8x65537: made=0 0x0
+sizes: CreateDIBSection 65537x8: made=0 0x0
+sizes: CreateDIBitmap 8x65576: made=0 0x0
+sizes: CreateDIBitmap 8x-65576: made=1 8x40
+sizes: CreateDIBitmap 65576x8: made=0 0x0
+sizes: CreateDIBSection 8x65576: made=0 0x0
+sizes: CreateDIBSection 65576x8: made=0 0x0
+sizes: CreateBitmap 8x0x8000: made=0 0x0
+sizes: CreateCompatibleBitmap 8x0x8000: made=0 0x0
+sizes: CreateBitmap of 1 bits: SetDIBits=40 selects=1
+sizes: CreateBitmap of 8 bits: SetDIBits=40 selects=1
+sizes: CreateBitmap of 16 bits: SetDIBits=0 selects=0
+sizes: CreateBitmap of 24 bits: SetDIBits=0 selects=0
+marks: rle8 into section1: returned=1 compat before=8 after=1
+marks: rle8 into section1, 0 lines: returned=0 compat before=8 after=8
+marks: rle8 into section1, start past: returned=0 compat before=8 after=8
+marks: rle8 into section1, narrower: returned=0 compat before=8 after=8
+marks: rle8 into section1, 0x8000 lines: returned=0 compat before=8 after=8
+marks: rle8 into mono: returned=1 compat before=8 after=8
+marks: rle8 into section4: returned=40 compat before=8 after=8
+marks: rle8 into section8: returned=40 compat before=8 after=8
+marks: rle4 into section1: returned=1 compat before=8 after=1
+marks: rle4 into section1, 0 lines: returned=0 compat before=8 after=8
+marks: rle4 into section1, start past: returned=0 compat before=8 after=8
+marks: rle4 into section1, narrower: returned=0 compat before=8 after=8
+marks: rle4 into section1, 0x8000 lines: returned=0 compat before=8 after=8
+marks: rle4 into mono: returned=1 compat before=8 after=8
+marks: rle4 into section4: returned=40 compat before=8 after=8
+marks: rle4 into section8: returned=40 compat before=8 after=8
+marks: rgb8 into section1: returned=40 compat before=8 after=8
+marks: rgb24 into section1: returned=40 compat before=8 after=8
+marks: GetDC(a): dc=77e compat=8
+marks: GetDC(a), marked: dc=77e compat=1
+marks: a second GetDC(a) beside it: dc=77a compat=8
+marks: released, GetDC(a): dc=77a compat=8
+marks: GetDC(b): dc=782 compat=8
+marks: GetWindowDC(a): dc=776 compat=8
+marks: GetDC(NULL): dc=772 compat=8
+marks: BeginPaint(b): dc=782 compat=8
+marks: released, GetDC(a): dc=77a compat=8
+marks: GetDC(b): dc=782 compat=8
+marks: GetWindowDC(a): dc=776 compat=8
+marks: GetDC(NULL): dc=772 compat=8
+marks: BeginPaint(b): dc=782 compat=8
+marks: released, GetDC(a): dc=77a compat=8
+marks: GetDC(b): dc=782 compat=8
+marks: GetWindowDC(a): dc=776 compat=8
+marks: GetDC(NULL): dc=772 compat=8
+marks: BeginPaint(b): dc=782 compat=8
+marks: BeginPaint(a), marked: dc=77a compat=1
+marks: ended, GetDC(b): dc=782 compat=8
+marks: GetDC(own): dc=c12 compat=8
+marks: marked, GetDC(own): dc=c12 compat=1
+marks: GetDC(NULL), marked: dc=772 compat=1
+marks: GetDC(NULL) after an upload through it: dc=772 compat=1
+marks: GetDC(NULL) after an upload through it: dc=772 compat=1
+marks: GetDC(NULL) after an upload through it: dc=772 compat=1
+marks: GetDC(NULL) after an upload through it: dc=772 compat=1
+marks: GetDC(NULL) after an upload through it: dc=772 compat=1
+marks: GetDC(NULL) after an upload through it: dc=772 compat=1
+marks: GetDC(NULL) after an upload through it: dc=772 compat=1
+marks: GetDC(NULL) after an upload through it: dc=772 compat=1
+marks: GetDC(NULL) after an upload through it: dc=772 compat=1
+marks: GetDC(NULL) after an upload through it: dc=772 compat=1
+marks: GetDC(NULL) after an upload through it: dc=772 compat=1
+marks: GetDC(NULL) after an upload through it: dc=772 compat=1
+marks: GetDC(NULL) after an upload through it: dc=772 compat=1
+marks: GetDC(NULL) after an upload through it: dc=772 compat=1
+marks: GetDC(NULL) after an upload through it: dc=772 compat=1
+marks: GetDC(NULL) after an upload through it: dc=772 compat=1
+marks: GetDC(NULL) after an upload through it: dc=772 compat=1
+marks: GetDC(NULL) after an upload through it: dc=772 compat=1
+marks: GetDC(NULL) after an upload through it: dc=772 compat=1
+marks: GetDC(NULL) after an upload through it: dc=772 compat=1
+marks: GetDC(NULL) after an upload through it: dc=772 compat=1
+marks: GetDC(NULL) after an upload through it: dc=772 compat=1
+marks: GetDC(NULL) after an upload through it: dc=772 compat=1
+marks: GetDC(NULL) after an upload through it: dc=772 compat=1
+few: rle8 into mono lines=0 returned=0 compat=8 rows:........................................
+few: rle8 into mono lines=1 returned=1 compat=8 rows:........................................

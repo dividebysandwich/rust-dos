@@ -1,4 +1,4 @@
-//! `game_fixes`: the code fixes are applied when a program resets the
+//! `game_fixes`: the memory fixes are applied when a program resets the
 //! DSP, the patched Sound Blaster drivers mix around the centre line, and
 //! Jukebox Adventure's music player gets past effect Bxx, and Lands of
 //! Lore 2's launchers, patched as they load, start the game with 32 MB
@@ -7,13 +7,15 @@
 //! FM music driver, patched as it looks for the chip, writes the OPL's
 //! registers without reading its status in between, and Rebel Assault
 //! II's launcher, patched as DOS reads it, sets its Gravis UltraSound's
-//! mixer instead of rewriting the timer's count. The fixes that skip a
-//! program at EXEC are tested in exec_tests.rs.
+//! mixer instead of rewriting the timer's count, and Pajama Sam's data
+//! file, patched as DOS reads it, hides one more sock in a new game. The
+//! fixes that skip a program at EXEC are tested in exec_tests.rs.
 
 use crate::pmrig;
 use rust_dos::cpu::Cpu;
+use rust_dos::exec::{NoHook, run_batch};
 use rust_dos::game_fixes::{CodePatch, Kind, by_name};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// The driver's code segment in these tests.
 const CS: u16 = 0x2000;
@@ -70,14 +72,15 @@ const LAYOUTS: [Layout; 2] = [
 /// The code of the fix called `name`.
 fn code(name: &str) -> &'static CodePatch {
     match by_name(name).unwrap().kind {
-        Kind::Code(code) => code,
+        Kind::MemoryAtSoundReset(code) => code,
         Kind::SkipAtExec { .. }
-        | Kind::AtLoad { .. }
-        | Kind::Read { .. }
-        | Kind::Win32 { .. }
-        | Kind::Win32Decrypted { .. }
-        | Kind::Win32Shims { .. } => {
-            panic!("{name} isn't a code fix")
+        | Kind::DosProgramAtLoad { .. }
+        | Kind::FileAtRead { .. }
+        | Kind::Win32ProgramAtLoad { .. }
+        | Kind::Win32ProgramAfterDecrypt { .. }
+        | Kind::Shims { .. }
+        | Kind::Win16ProgramAtLoad { .. } => {
+            panic!("{name} isn't a memory fix")
         }
     }
 }
@@ -128,6 +131,57 @@ fn reset_dsp(cpu: &mut Cpu) {
 
 fn read(cpu: &mut Cpu, addr: usize, len: usize) -> Vec<u8> {
     (0..len).map(|i| cpu.bus.read_8(addr + i)).collect()
+}
+
+/// A fix that applies is named once in `game_fixes_applied`, which an
+/// almanac report sends: a second DSP reset patches nothing new, and a
+/// fix turned off with `game_fixes_off` is never named.
+#[test]
+fn applied_fixes_are_named_once_for_the_almanac() {
+    let mut cpu = machine(&LAYOUTS[0]);
+    assert!(cpu.bus.game_fixes_applied.is_empty());
+    reset_dsp(&mut cpu);
+    reset_dsp(&mut cpu);
+    assert_eq!(cpu.bus.game_fixes_applied, ["prehistorik2-sb-mix"]);
+
+    let mut cpu = machine(&LAYOUTS[0]);
+    cpu.bus.game_fixes_off = vec!["prehistorik2-sb-mix".to_string()];
+    reset_dsp(&mut cpu);
+    assert!(cpu.bus.game_fixes_applied.is_empty());
+}
+
+/// The fixes a report names go with a save state, whose memory holds
+/// their patches, which the fixes don't find again: a load puts back the
+/// state's, in this machine or another, and a state of a build that
+/// didn't keep them (no `GFIX` section) has none.
+#[test]
+fn applied_fixes_go_with_a_save_state() {
+    use rust_dos::savestate::machine::{load, save};
+    let name = ["prehistorik2-sb-mix"];
+    let mut cpu = machine(&LAYOUTS[0]);
+    let unpatched = save(&cpu);
+    reset_dsp(&mut cpu);
+    let patched = save(&cpu);
+    load(&mut cpu, &unpatched).unwrap();
+    assert!(cpu.bus.game_fixes_applied.is_empty());
+    load(&mut cpu, &patched).unwrap();
+    assert_eq!(cpu.bus.game_fixes_applied, name);
+    reset_dsp(&mut cpu);
+    assert_eq!(
+        cpu.bus.game_fixes_applied, name,
+        "the code is patched already"
+    );
+    let mut other = Cpu::new(PathBuf::from("."));
+    load(&mut other, &patched).unwrap();
+    assert_eq!(other.bus.game_fixes_applied, name);
+
+    // The section: its tag, version, length and the names.
+    let at = patched.windows(4).rposition(|w| w == b"GFIX").unwrap();
+    let len = u32::from_le_bytes(patched[at + 6..at + 10].try_into().unwrap());
+    let mut older = patched.clone();
+    older.drain(at..at + 10 + len as usize);
+    load(&mut cpu, &older).unwrap();
+    assert!(cpu.bus.game_fixes_applied.is_empty());
 }
 
 #[test]
@@ -340,7 +394,7 @@ const LAUNCHERS: [Launcher; 2] = [
 
 /// The code `lol2-virtual-size` patches the launcher with.
 fn lol2_code(launcher: &Launcher) -> &'static CodePatch {
-    let Kind::AtLoad { programs, .. } = by_name("lol2-virtual-size").unwrap().kind else {
+    let Kind::DosProgramAtLoad { programs, .. } = by_name("lol2-virtual-size").unwrap().kind else {
         panic!("lol2-virtual-size patches the launchers as they load");
     };
     programs
@@ -502,7 +556,8 @@ fn a_launcher_without_lolg_dat_beside_it_isnt_patched() {
 
 /// The code `whales-voyage-vesa-intro` patches INTRO.EXE with.
 fn whales_voyage_code() -> &'static CodePatch {
-    let Kind::AtLoad { programs, .. } = by_name("whales-voyage-vesa-intro").unwrap().kind else {
+    let Kind::DosProgramAtLoad { programs, .. } = by_name("whales-voyage-vesa-intro").unwrap().kind
+    else {
         panic!("whales-voyage-vesa-intro patches INTRO.EXE as it loads");
     };
     programs[0].1
@@ -692,7 +747,7 @@ fn jungle_jacks_fm_driver_isnt_patched_through_the_second_bank_or_with_the_fixes
 
 /// The code `rebel2-gus-port` patches RA2.EXE with as DOS reads it.
 fn rebel2_code() -> (&'static str, usize, &'static CodePatch) {
-    let Kind::Read {
+    let Kind::FileAtRead {
         program,
         size,
         code,
@@ -733,11 +788,12 @@ fn rebel2_launcher() -> Vec<u8> {
 }
 
 /// Where the reading program puts what it reads, in its segment.
-const RA2_BUFFER: u16 = 0x1000;
+const READ_BUFFER: u16 = 0x1000;
 
 /// A program that opens LAUNCH\RA2.EXE, reads `RA2_PART` of it in two
-/// reads, the first ending inside the first call's patch, and halts.
-fn rebel2_reader() -> Vec<u8> {
+/// reads, the first ending inside the first call's patch, and halts, or
+/// with `exit` ends.
+fn rebel2_reader(exit: bool) -> Vec<u8> {
     use iced_x86::code_asm::*;
     let name = 0x0F00u16;
     let first = (RA2_CALLS.0 + 3 - RA2_PART.0) as u32;
@@ -753,13 +809,18 @@ fn rebel2_reader() -> Vec<u8> {
         a.int(0x21)?;
         a.mov(ah, 0x3F)?;
         a.mov(cx, first)?;
-        a.mov(dx, RA2_BUFFER as u32)?;
+        a.mov(dx, READ_BUFFER as u32)?;
         a.int(0x21)?;
         a.mov(ah, 0x3F)?;
         a.mov(cx, rest)?;
-        a.mov(dx, RA2_BUFFER as u32 + first)?;
+        a.mov(dx, READ_BUFFER as u32 + first)?;
         a.int(0x21)?;
-        a.hlt()
+        if exit {
+            a.mov(ax, 0x4C00)?;
+            a.int(0x21)
+        } else {
+            a.hlt()
+        }
     });
     code.resize((name - 0x100) as usize, 0);
     code.extend(b"LAUNCH\\RA2.EXE\0");
@@ -773,7 +834,7 @@ fn read_rebel2_launcher(name: &str, file: &[u8], setup: impl Fn(&mut Cpu)) -> Ve
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("LAUNCH")).unwrap();
     std::fs::write(dir.join("LAUNCH").join("RA2.EXE"), file).unwrap();
-    std::fs::write(dir.join("READ.COM"), rebel2_reader()).unwrap();
+    std::fs::write(dir.join("READ.COM"), rebel2_reader(false)).unwrap();
     let mut cpu = Cpu::new(dir);
     setup(&mut cpu);
     assert!(cpu.load_executable("READ.COM", None));
@@ -783,7 +844,7 @@ fn read_rebel2_launcher(name: &str, file: &[u8], setup: impl Fn(&mut Cpu)) -> Ve
         steps += 1;
         assert!(steps < 10_000, "stuck at {:04X}:{:04X}", cpu.cs(), cpu.ip());
     }
-    let at = ((cpu.cs() as usize) << 4) + RA2_BUFFER as usize;
+    let at = ((cpu.cs() as usize) << 4) + READ_BUFFER as usize;
     read(&mut cpu, at, RA2_PART.1 - RA2_PART.0)
 }
 
@@ -832,6 +893,35 @@ fn rebel_assault_2s_launcher_sets_its_gus_mixer_without_touching_the_timer() {
     assert_eq!(run_rebel2_calls(&part), 0x0F89);
 }
 
+/// A report names the fixes that applied since the prompt started the
+/// program it is about (`almanac::Shell::last_program`): those of a game
+/// played before go. A file that DOS has read before, which
+/// `Bus::read_fixes` knows to be the game's, reads patched without the
+/// check, and its fix is named again.
+#[test]
+fn applied_fixes_start_afresh_with_each_program_the_prompt_starts() {
+    let dir = PathBuf::from("target/test_game_fixes/rebel2_prompt");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("LAUNCH")).unwrap();
+    std::fs::write(dir.join("LAUNCH").join("RA2.EXE"), rebel2_launcher()).unwrap();
+    std::fs::write(dir.join("READ.COM"), rebel2_reader(true)).unwrap();
+    let mut cpu = Cpu::new(dir);
+    cpu.load_shell();
+    cpu.bus.game_fix_applied("prehistorik2-sb-mix");
+    for run in 0..2 {
+        rust_dos::exec::run_command_line(&mut cpu, "READ");
+        let mut batches = 0;
+        while !cpu.shell_idle() {
+            let end = cpu.bus.clock.icount + 10_000;
+            cpu.bus.start_batch(end);
+            run_batch(&mut cpu, &mut NoHook, false);
+            batches += 1;
+            assert!(batches < 1000, "run {run}: READ doesn't end");
+        }
+        assert_eq!(cpu.bus.game_fixes_applied, ["rebel2-gus-port"], "run {run}");
+    }
+}
+
 #[test]
 fn rebel_assault_2s_launcher_rewrites_the_timer_without_the_fix() {
     let file = rebel2_launcher();
@@ -861,4 +951,419 @@ fn rebel_assault_2s_launcher_rewrites_the_timer_without_the_fix() {
     // The helpers read the timer's count and write it back with bits
     // changed: channel 0 gets a count made of what it held.
     assert_ne!(run_rebel2_calls(unpatched), 0x0F89);
+}
+
+/// The code `ishar3-disk-speed-div-zero` patches START.EXE with as DOS
+/// reads it.
+fn ishar3_code() -> (&'static str, usize, &'static CodePatch) {
+    let Kind::FileAtRead {
+        program,
+        size,
+        code,
+    } = by_name("ishar3-disk-speed-div-zero").unwrap().kind
+    else {
+        panic!("ishar3-disk-speed-div-zero patches START.EXE as DOS reads it");
+    };
+    (program, size, code)
+}
+
+/// The part of START.EXE read and executed by the Ishar 3 tests.
+const ISHAR3_PART: (usize, usize) = (0x7980, 0x79D0);
+/// Offset of the benchmark tail (`mov ecx,ds:[0FF62h]`..`jmp short +0Ah`)
+/// executed by the Ishar 3 tests inside START.EXE.
+const ISHAR3_PATCH_AT: usize = 0x798E;
+
+/// Synthetic START.EXE of Ishar 3's exact size with the fix's checks and
+/// original patch bytes at their offsets.
+fn ishar3_exe() -> Vec<u8> {
+    let (_, size, code) = ishar3_code();
+    let mut file = vec![0u8; size];
+    for b in code
+        .checks
+        .iter()
+        .chain(code.patches.iter().map(|(old, _)| old))
+    {
+        file[b.at..b.at + b.bytes.len()].copy_from_slice(b.bytes);
+    }
+    file
+}
+
+/// A program that opens START.EXE, reads `ISHAR3_PART` in two reads that
+/// split inside the modified bytes (`0x799A..0x79BC`), and halts.
+fn ishar3_reader() -> Vec<u8> {
+    use iced_x86::code_asm::*;
+    let name = 0x0F00u16;
+    let first = (0x79A2 - ISHAR3_PART.0) as u32;
+    let rest = (ISHAR3_PART.1 - ISHAR3_PART.0) as u32 - first;
+    let mut code = pmrig::asm16(0x100, |a| {
+        a.mov(ax, 0x3D00)?;
+        a.mov(dx, name as u32)?;
+        a.int(0x21)?;
+        a.mov(bx, ax)?;
+        a.mov(ax, 0x4200)?;
+        a.mov(cx, (ISHAR3_PART.0 >> 16) as u32)?;
+        a.mov(dx, (ISHAR3_PART.0 & 0xFFFF) as u32)?;
+        a.int(0x21)?;
+        a.mov(ah, 0x3F)?;
+        a.mov(cx, first)?;
+        a.mov(dx, READ_BUFFER as u32)?;
+        a.int(0x21)?;
+        a.mov(ah, 0x3F)?;
+        a.mov(cx, rest)?;
+        a.mov(dx, READ_BUFFER as u32 + first)?;
+        a.int(0x21)?;
+        a.hlt()
+    });
+    code.resize((name - 0x100) as usize, 0);
+    code.extend(b"START.EXE\0");
+    code
+}
+
+/// Run `ishar3_reader` beside a synthetic `START.EXE` (`file`) and return
+/// the bytes read from `ISHAR3_PART`.
+fn read_ishar3_exe(name: &str, file: &[u8], setup: impl Fn(&mut Cpu)) -> Vec<u8> {
+    let dir = PathBuf::from("target/test_game_fixes").join(name);
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("START.EXE"), file).unwrap();
+    std::fs::write(dir.join("READ.COM"), ishar3_reader()).unwrap();
+    let mut cpu = Cpu::new(dir);
+    setup(&mut cpu);
+    assert!(cpu.load_executable("READ.COM", None));
+    let mut steps = 0;
+    while cpu.bus.read_8(cpu.get_physical_addr(cpu.cs(), cpu.ip())) != 0xF4 {
+        cpu.step();
+        steps += 1;
+        assert!(steps < 10_000, "stuck at {:04X}:{:04X}", cpu.cs(), cpu.ip());
+    }
+    let at = ((cpu.cs() as usize) << 4) + READ_BUFFER as usize;
+    read(&mut cpu, at, ISHAR3_PART.1 - ISHAR3_PART.0)
+}
+
+/// Execute the Ishar 3 benchmark tail (`part`, starting at `ISHAR3_PATCH_AT`)
+/// in protected mode with `start_tick`, `end_tick`, `hz` and open file
+/// handle `bx = 5`. Returns `(fault_vector, speed, close_ax, close_bx)`.
+fn run_ishar3_bench(part: &[u8], start_tick: u32, end_tick: u32, hz: u16) -> (u32, u32, u16, u16) {
+    use iced_x86::code_asm::*;
+    const LOADED: u32 = 0x30000;
+    const DS_BASE: u32 = 0x100000;
+    let ds_sel = pmrig::FREE;
+    let mut rig = pmrig::Rig::new();
+    rig.set_gdt(
+        ds_sel,
+        pmrig::seg_desc(DS_BASE, 0xFFFFF, pmrig::DATA_R0, pmrig::G32),
+    );
+    let routine = &part[ISHAR3_PATCH_AT - ISHAR3_PART.0..];
+    rig.load(LOADED, routine);
+    // Landing at 002B:0000319Fh (0x79C6) halts after the close call.
+    rig.load(LOADED + (0x79C6 - ISHAR3_PATCH_AT) as u32, &[0xF4]);
+    rig.record(0x00);
+    // Record AX and BX on INT 21h close call, then return to the jmp.
+    rig.handler(0x21, 0, |a| {
+        a.push(eax)?;
+        a.push(ds)?;
+        a.mov(cx, ax)?;
+        a.mov(ax, pmrig::DATA32 as u32)?;
+        a.mov(ds, ax)?;
+        a.mov(dword_ptr(pmrig::RESULT), 0x21u32)?;
+        a.mov(word_ptr(pmrig::RESULT + 4), cx)?;
+        a.mov(word_ptr(pmrig::RESULT + 6), bx)?;
+        a.pop(ds)?;
+        a.pop(eax)?;
+        a.iretd()
+    });
+    rig.write32(DS_BASE + 0x0FF62, end_tick);
+    rig.write32(DS_BASE + 0x12D68, start_tick);
+    rig.write16(DS_BASE + 0x15C16, hz);
+    rig.write16(DS_BASE + 0x0FE5E, 5);
+    rig.write32(DS_BASE + 0x129BC, 0);
+    rig.write32(pmrig::RESULT, 0xFFFF);
+    rig.run(|a| {
+        a.mov(ax, ds_sel as u32)?;
+        a.mov(ds, ax)?;
+        a.mov(bx, 5u32)?;
+        a.mov(eax, LOADED)?;
+        a.jmp(eax)
+    });
+    let vec = rig.read32(pmrig::RESULT);
+    let speed = rig.read32(DS_BASE + 0x129BC);
+    let close_ax = rig.cpu.bus.read_16((pmrig::RESULT + 4) as usize);
+    let close_bx = rig.cpu.bus.read_16((pmrig::RESULT + 6) as usize);
+    (vec, speed, close_ax, close_bx)
+}
+
+#[test]
+fn ishar3_disk_speed_benchmark_clamps_zero_ticks_and_closes_handle() {
+    let (_, _, code) = ishar3_code();
+    let file = ishar3_exe();
+    let part = read_ishar3_exe("ishar3", &file, |_| {});
+    for (old, new) in code.patches {
+        let at = old.at - ISHAR3_PART.0;
+        assert_eq!(&part[at..at + new.len()], *new);
+    }
+    // Zero elapsed ticks: no #DE, reports 150,000 * 60 = 9,000,000 bytes/s,
+    // and closes handle 5 via INT 21h/3Eh.
+    let (vec, speed, close_ax, close_bx) = run_ishar3_bench(&part, 3, 3, 60);
+    assert_eq!(vec, 0x21);
+    assert_eq!(speed, 9_000_000);
+    assert_eq!(close_ax >> 8, 0x3E);
+    assert_eq!(close_bx, 5);
+    // Non-zero elapsed ticks keep the original division result.
+    let (vec, speed, close_ax, close_bx) = run_ishar3_bench(&part, 3, 6, 60);
+    assert_eq!(vec, 0x21);
+    assert_eq!(speed, 3_000_000);
+    assert_eq!(close_ax >> 8, 0x3E);
+    assert_eq!(close_bx, 5);
+}
+
+#[test]
+fn ishar3_disk_speed_benchmark_divides_by_zero_without_the_fix() {
+    let file = ishar3_exe();
+    let unpatched = &file[ISHAR3_PART.0..ISHAR3_PART.1];
+    for (name, setup) in [
+        (
+            "ishar3_fixes_off",
+            (|cpu: &mut Cpu| cpu.bus.game_fixes = false) as fn(&mut Cpu),
+        ),
+        ("ishar3_fix_left_out", |cpu: &mut Cpu| {
+            cpu.bus.game_fixes_off = vec!["ishar3-disk-speed-div-zero".to_string()];
+        }),
+    ] {
+        assert_eq!(read_ishar3_exe(name, &file, setup), unpatched, "{name}");
+    }
+    let mut longer = file.clone();
+    longer.push(0);
+    assert_eq!(read_ishar3_exe("ishar3_other", &longer, |_| {}), unpatched);
+    // Unpatched code faults with #DE (vector 0) when elapsed ticks is 0.
+    let (vec, _, _, _) = run_ishar3_bench(unpatched, 3, 3, 60);
+    assert_eq!(vec, 0x00);
+}
+
+/// The code `inventor-labs-bulb-buttons` patches EDISON.DIR with as DOS
+/// reads it.
+fn inventor_labs_code() -> (&'static str, usize, &'static CodePatch) {
+    let Kind::FileAtRead {
+        program,
+        size,
+        code,
+    } = by_name("inventor-labs-bulb-buttons").unwrap().kind
+    else {
+        panic!("inventor-labs-bulb-buttons patches EDISON.DIR as DOS reads it");
+    };
+    (program, size, code)
+}
+
+/// The first two statements of the handler that closes InventorLabs'
+/// light bulb experiment.
+const INVENTOR_LABS_PART: (usize, usize) = (0x2DF60, 0x2DF71);
+
+/// What a program reads through DOS of the file `file_name` from `from` to
+/// `to`, in two reads, the first of `first` bytes. `write` makes the file
+/// at the path it is given.
+fn read_in_two(
+    name: &str,
+    file_name: &str,
+    (from, to): (usize, usize),
+    first: u32,
+    write: impl Fn(&Path),
+    setup: impl Fn(&mut Cpu),
+) -> Vec<u8> {
+    use iced_x86::code_asm::*;
+    let path = 0x0F00u32;
+    let rest = (to - from) as u32 - first;
+    let mut reader = pmrig::asm16(0x100, |a| {
+        a.mov(ax, 0x3D00)?;
+        a.mov(dx, path)?;
+        a.int(0x21)?;
+        a.mov(bx, ax)?;
+        a.mov(ax, 0x4200)?;
+        a.mov(cx, (from >> 16) as u32)?;
+        a.mov(dx, (from & 0xFFFF) as u32)?;
+        a.int(0x21)?;
+        a.mov(ah, 0x3F)?;
+        a.mov(cx, first)?;
+        a.mov(dx, READ_BUFFER as u32)?;
+        a.int(0x21)?;
+        a.mov(ah, 0x3F)?;
+        a.mov(cx, rest)?;
+        a.mov(dx, READ_BUFFER as u32 + first)?;
+        a.int(0x21)?;
+        a.hlt()
+    });
+    reader.resize(path as usize - 0x100, 0);
+    reader.extend(file_name.as_bytes());
+    reader.push(0);
+    let dir = PathBuf::from("target/test_game_fixes").join(name);
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    write(&dir.join(file_name));
+    std::fs::write(dir.join("READ.COM"), reader).unwrap();
+    let mut cpu = Cpu::new(dir);
+    setup(&mut cpu);
+    assert!(cpu.load_executable("READ.COM", None));
+    let mut steps = 0;
+    while cpu.bus.read_8(cpu.get_physical_addr(cpu.cs(), cpu.ip())) != 0xF4 {
+        cpu.step();
+        steps += 1;
+        assert!(steps < 10_000, "stuck at {:04X}:{:04X}", cpu.cs(), cpu.ip());
+    }
+    let at = ((cpu.cs() as usize) << 4) + READ_BUFFER as usize;
+    read(&mut cpu, at, to - from)
+}
+
+/// What a program reads of a synthetic EDISON.DIR, in two reads that cut
+/// the patch in half.
+fn read_inventor_labs(name: &str, file: &[u8], setup: impl Fn(&mut Cpu)) -> Vec<u8> {
+    let write = |path: &Path| std::fs::write(path, file).unwrap();
+    read_in_two(name, "EDISON.DIR", INVENTOR_LABS_PART, 4, write, setup)
+}
+
+/// Runs the Lingo of `part`: what it stores in the global
+/// gActiveFunctionObj, and the properties it sets of sprite pQTsprite,
+/// with their values.
+fn run_inventor_labs(part: &[u8]) -> (Option<i32>, Vec<(i32, i32)>) {
+    // pQTsprite's value, unlike the numbers in the script.
+    const SPRITE: i32 = 12345;
+    let (mut at, mut stack) = (0, Vec::new());
+    let (mut global, mut set) = (None, Vec::new());
+    while at != part.len() {
+        let op = part[at];
+        let (operand, len) = match op {
+            0x00..=0x3F => (0, 1),
+            0x40..=0x7F => (part[at + 1] as usize, 2),
+            _ => (u16::from_be_bytes([part[at + 1], part[at + 2]]) as usize, 3),
+        };
+        at += len;
+        match (op, operand) {
+            (0x03, _) => stack.push(0),
+            (0x09, _) => {
+                let v = stack.pop().unwrap();
+                stack.push(-v);
+            }
+            (0x41 | 0x81, v) => stack.push(v as i32),
+            (0x4A, 0xE9) => stack.push(SPRITE),
+            // Set a sprite's property: its number, the value, the sprite.
+            (0x5D, 0x06) => {
+                let (property, value) = (stack.pop().unwrap(), stack.pop().unwrap());
+                assert_eq!(stack.pop(), Some(SPRITE));
+                set.push((property, value));
+            }
+            (0x8F, 0x03FA) => global = stack.pop(),
+            // A jump, by its distance from its own start.
+            (0x93, by) => at += by - len,
+            _ => panic!("{op:02X} {operand:X} before {at:X}"),
+        }
+    }
+    assert!(stack.is_empty());
+    (global, set)
+}
+
+/// InventorLabs' light bulb experiment is forgotten as it closes. On the
+/// CD's bytes it stays in gActiveFunctionObj, and the next button closes
+/// it again in another movie, where setting its film's rate (property 15)
+/// stops the game's scripts with an error.
+#[test]
+fn inventor_labs_light_bulb_is_forgotten_as_it_closes() {
+    let (_, size, code) = inventor_labs_code();
+    let mut file = vec![0u8; size];
+    let pieces = code.checks.iter();
+    for b in pieces.chain(code.patches.iter().map(|(old, _)| old)) {
+        file[b.at..b.at + b.bytes.len()].copy_from_slice(b.bytes);
+    }
+    let shipped = &file[INVENTOR_LABS_PART.0..INVENTOR_LABS_PART.1];
+    // The film's rate, and its place off the stage (locV, property 14).
+    assert_eq!(
+        run_inventor_labs(shipped),
+        (None, vec![(15, 0), (14, -1000)])
+    );
+
+    let patched = read_inventor_labs("inventor_labs", &file, |_| {});
+    assert_eq!(run_inventor_labs(&patched), (Some(0), vec![(14, -1000)]));
+
+    let off = |cpu: &mut Cpu| {
+        cpu.bus.game_fixes_off = vec!["inventor-labs-bulb-buttons".to_string()];
+    };
+    assert_eq!(read_inventor_labs("inventor_labs_off", &file, off), shipped);
+}
+
+/// The part of Pajama Sam's PAJAMA.HE1 where a new game hides the socks,
+/// from object 406's first entry to its second.
+const PAJAMA_SAM_PART: (usize, usize) = (0x737A82B, 0x737A921);
+
+/// What a program reads of that part, in two reads that cut the patch in
+/// half, of a synthetic PAJAMA.HE1 that is `longer` bytes longer than the
+/// CD's.
+fn read_pajama_sam(name: &str, longer: u64, setup: impl Fn(&mut Cpu)) -> Vec<u8> {
+    use std::io::{Seek, SeekFrom, Write};
+    let Kind::FileAtRead {
+        program,
+        size,
+        code,
+    } = by_name("pajama-sam-branch-sock").unwrap().kind
+    else {
+        panic!("pajama-sam-branch-sock patches PAJAMA.HE1 as DOS reads it");
+    };
+    assert_eq!((program, size), ("PAJAMA.HE1", 124_416_431));
+    let (from, to) = PAJAMA_SAM_PART;
+    let write = |path: &Path| {
+        let mut file = std::fs::File::create(path).unwrap();
+        file.set_len(size as u64 + longer).unwrap();
+        let pieces = code.checks.iter();
+        for b in pieces.chain(code.patches.iter().map(|(old, _)| old)) {
+            file.seek(SeekFrom::Start(b.at as u64)).unwrap();
+            file.write_all(b.bytes).unwrap();
+        }
+    };
+    let first = (to - from) as u32 - 6;
+    let part = read_in_two(name, program, PAJAMA_SAM_PART, first, write, setup);
+    let _ = std::fs::remove_dir_all(PathBuf::from("target/test_game_fixes").join(name));
+    part
+}
+
+/// The objects that the statements at `at` in `part` make unclickable, up
+/// to `end`: push object, push 160, push 1, setClass, XORed with 0x69.
+fn hidden_objects(part: &[u8], at: std::ops::Range<usize>) -> Vec<u16> {
+    let start = PAJAMA_SAM_PART.0;
+    let code: Vec<u8> = part[at.start - start..at.end - start]
+        .iter()
+        .map(|b| b ^ 0x69)
+        .collect();
+    let (mut at, mut objects) = (0, Vec::new());
+    while at < code.len() {
+        let (object, len) = match code[at] {
+            0 => (code[at + 1] as u16, 2),
+            1 => (u16::from_le_bytes([code[at + 1], code[at + 2]]), 3),
+            op => panic!("not a push: {op:#x}"),
+        };
+        assert_eq!(code[at + len..at + len + 5], [0, 160, 0, 1, 0x6E]);
+        objects.push(object);
+        at += len + 5;
+    }
+    objects
+}
+
+/// Pajama Sam's new game hides the sock on the forest path's branch,
+/// object 228, too. On the CD's bytes its list has object 406 twice in
+/// place of it, so the branch can be clicked with no sock there.
+#[test]
+fn pajama_sams_new_game_hides_the_sock_on_the_branch() {
+    let lists = |part: &[u8]| {
+        [
+            hidden_objects(part, 0x737A82B..0x737A833),
+            hidden_objects(part, 0x737A872..0x737A881),
+            hidden_objects(part, 0x737A919..0x737A921),
+        ]
+        .concat()
+    };
+    let shipped = [406, 227, 632, 406];
+    let patched = read_pajama_sam("pajama_sam", 0, |_| {});
+    assert_eq!(lists(&patched), [406, 227, 632, 228]);
+
+    let off = |cpu: &mut Cpu| {
+        cpu.bus.game_fixes_off = vec!["pajama-sam-branch-sock".to_string()];
+    };
+    assert_eq!(lists(&read_pajama_sam("pajama_sam_off", 0, off)), shipped);
+    // Another version of the file.
+    let other = read_pajama_sam("pajama_sam_other", 1, |_| {});
+    assert_eq!(lists(&other), shipped);
 }

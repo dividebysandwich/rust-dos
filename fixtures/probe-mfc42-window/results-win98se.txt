@@ -1,0 +1,100 @@
+instance offset=108
+command offset=116
+show offset=120
+window proc=1
+window=1 msg=129 attached=1 token=1 parent=1
+window=1 msg=1 attached=1 token=1 parent=1
+window=2 msg=129 attached=1 token=1 parent=1
+window=2 msg=1 attached=1 token=1 parent=1
+create=1 valid=1 balanced=1
+rect=11,12,71,52 id=107 reply=93
+default=5
+nested center=90,60
+default center=90,60
+window=2 detached=1
+create=1 valid=1 balanced=1
+rect=20,30,260,190 id=0 reply=93
+default=5
+window=2 msg=129 attached=1 token=1 parent=1
+window=2 msg=1 attached=1 token=1 parent=1
+window=2 detached=1
+create=0 valid=0 balanced=1
+failed empty=1 child absent=1
+dc=1 same=1 draw=1 attr=1 null=1
+class tempdc=1 tempgdi=0 client=0 paint=0 dc=0
+size=16 schema=65535 factory=1
+created=1 same=1 empty=1
+transparent=1
+before lookup draw=0 attr=0
+temporary detached=1 same=1 draw=1 attr=1
+class tempdc=0 tempgdi=1 client=0 paint=0 dc=0
+size=8 schema=65535 factory=1
+created=1 same=1 empty=1
+class tempdc=0 tempgdi=0 client=0 paint=0 dc=1
+size=16 schema=65535 factory=1
+created=1 same=1 empty=1
+transparent=1
+split old=2 draw=1 attr=1
+split old=1 draw=1 attr=1
+permanent=1 temporary=1 same=1 null=1
+screen center=1 work center=0
+factory=1 calls=1
+no factory=1
+subclass=1 attached=1 lookup=1 reply=93
+show was=0 now=1
+paint=0 self=1 dc=1 equal=1 permanent=1
+window offset=16
+class tempdc=0 tempgdi=0 client=1 paint=0 dc=0
+size=20 schema=65535 factory=0
+transparent=1
+released=1
+paint=1 self=1 dc=1 equal=1 permanent=1
+window offset=16
+hdc offset=20
+class tempdc=0 tempgdi=0 client=0 paint=1 dc=0
+size=84 schema=65535 factory=0
+transparent=1
+released=1
+painted=1 invalid=0
+child was=0 now=1
+child was=1 now=0
+unsubclass=1 detached=1 old=1
+window=2 msg=129 attached=1 token=1 parent=1
+window=2 msg=1 attached=1 token=1 parent=1
+create=1 valid=1 balanced=1
+rect=11,12,71,52 id=107 reply=93
+default=5
+window=2 detached=1
+window=2 msg=129 attached=1 token=0 parent=1
+window=2 msg=1 attached=1 token=0 parent=1
+create child=1 id=121 parent=1 balanced=1
+initial style=0
+style msg=124 old=0 new=32
+style msg=125 old=0 new=32
+style=1 changed=1 repeat=0
+style msg=124 old=32 new=0
+style msg=125 old=32 new=0
+position flags=37
+removed=1 final=0
+window=2 detached=1
+destroy=1 detached=1 valid=0
+framed=0 client=1
+framed=1 client=1
+peer=2 left=70 top=50
+peer=3 left=0 top=0
+window=2 detached=1
+default popup work center=1
+idle=0 all same=1,1,1 permanent=1
+idle=1 all same=0,0,0 permanent=1
+null dc=0
+duplicate dc=1 lookup second=1
+dc both=1,1
+old detached=1 first=0 second=1 mapped=0
+dc lookup=1 first=0 second=0
+null gdi=0
+duplicate gdi=1 lookup second=1
+gdi both=1,1
+old deleted=1 first=0 second=1
+gdi lookup=1 first=0 second=0
+window=1 detached=1
+done

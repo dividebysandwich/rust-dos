@@ -12,23 +12,38 @@ mod autoexec;
 mod browser;
 mod cheats;
 mod dialog;
+mod badge;
+mod disc_game;
+pub use disc_game::{DiscAnswer, DiscGame, DiscJob, DiscRequest};
+use disc_game::{DiscRow, DiscView};
+mod almanac_box;
+pub use almanac_box::{AlmanacAnswer, AlmanacQuestion};
+mod installer_game;
+use installer_game::{InstallerField, InstallerView};
 mod draw;
 pub use draw::{zoom, zoomed};
 mod drives;
 mod games;
 mod glide;
+mod glide_box;
 mod help;
+pub mod hotkey_help;
 mod host;
 mod hotkeys_page;
 mod image;
 mod installed;
 mod input;
+mod insert_disc;
 mod item;
+mod known_good;
 mod launch;
 mod manual;
+mod origin;
 pub mod osd;
 pub mod osk;
+mod outside_box;
 pub mod pad;
+mod pad_editor;
 mod perf;
 mod render;
 mod rooms;
@@ -58,9 +73,9 @@ pub use host::Host;
 use item::{Input, Item};
 use values::cycle;
 
-use crate::games::GameEntry;
+use crate::games::{GameEntry, ProfileLayer};
 
-use crate::config::Settings;
+use crate::config::{PauseInSettings, SettingKey, Settings};
 use crate::disk::{DriveInfo, DriveKind};
 use crate::mixer::{CHANNELS, Channel};
 use crate::mount::contract_home;
@@ -82,6 +97,11 @@ pub enum UiKey {
     Esc,
     Tab,
     BackTab,
+    /// The page before or after, from any field of a page: Ctrl+Left and
+    /// Right, Ctrl+Page Up and Down. Dialogs take Tab and Shift+Tab as
+    /// their next and previous field and leave these alone.
+    PrevPage,
+    NextPage,
     Backspace,
     Delete,
     Insert,
@@ -93,6 +113,9 @@ pub enum UiKey {
     Help,
     /// Save and exit the BIOS setup (F10).
     F10,
+    /// Run the program behind the Mixer or Stats page, or pause it: a
+    /// gamepad's Space there (Start, or the RetroPad's Y).
+    RunGame,
     Char(char),
 }
 
@@ -201,23 +224,101 @@ impl Page {
                 VrResolution, VrFoveation, VrRefresh, VrGraphics,
             ],
             Page::Display => &[
-                Scale, Fullscreen, Aspect, Vrr, UiScale, FpsCap, Filter, Shader, CrtCurvature,
-                CrtGlow, Monochrome, MonitorEffects, Composite, CompositeEra,
+                Scale, Fullscreen, Aspect, Vrr, UiScale, FpsCap, Filter, Upscaler, Shader,
+                CrtCurvature, CrtGlow, Monochrome, MonitorEffects, Composite, CompositeEra,
             ],
+            // From what players change most to what they rarely touch.
             Page::Emulator => &[
-                Cycles, AutoFps, AutoBusyOs, Core, Fpu, Cpu, Post, Machine, Renderer, Voodoo, VoodooMemory, VoodooScale, VoodooScaleShader, VoodooMsaa,
+                // Speed and rewind, changed while playing.
+                Cycles,
+                AutoFps,
+                AutoBusyOs,
+                Rewind,
+                RewindMemory,
+                RewindInterval,
+                // The controls.
+                MouseSensitivity,
+                MouseAutocapture,
+                PadMode,
+                PadMouse,
+                PadButtons,
+                Joystick,
+                Deadzone,
+                KeyboardLayout,
+                // Settings known to work, for a game that doesn't.
+                AlmanacFetch,
+                AlmanacReport,
+                GameFixes,
+                // The machine a game needs: video and 3D cards, processor,
+                // memory and the built-in Windows.
+                Machine,
+                Renderer,
+                Voodoo,
+                VoodooMemory,
+                VoodooScale,
+                // Above the row it shows from 2x up, so that the rows a
+                // key or a click goes to stay where they are.
+                ToadForceScale,
+                VoodooScaleShader,
+                VoodooMsaa,
                 VoodooDither,
-                VoodooAnisotropy, VoodooTextureSampling, VoodooGamma, VoodooOverlay, PowerVr, PowerVrFilter,
-                VeriteRisc, VeriteMhz, VeriteRom, VeriteIrq, ToadForceMemory, ToadForceGamma,
+                VoodooAnisotropy,
+                VoodooTextureSampling,
+                VoodooGamma,
+                VoodooGlideFile,
+                VoodooOverlay,
+                PowerVr,
+                PowerVrFilter,
+                VeriteRisc,
+                VeriteMhz,
+                VeriteRom,
+                VeriteIrq,
+                ToadForceMemory,
+                ToadForceGamma,
                 ToadForceIdentity,
-                Memsize, Ems, Umb, DosHigh, Dpmi, Win32, Win32Version, Win32Desktop, Win32Depth,
+                Cpu,
+                Core,
+                Fpu,
+                Memsize,
+                Win32,
+                Win32Version,
+                Win32Locale,
+                Win32Desktop,
+                Win32Depth,
                 Win32SetupList,
-                DosVersion, AnsiSys, IdeHardDisks, BootCdrom, FloppyController, HardDiskSpeed,
-                FloppyDiskSpeed, CdSpeed, Joystick,
-                Deadzone, PadMode, PadMouse, MouseSensitivity, MouseAutocapture, MouseCaptureMessages, MouseMenuHold, PadMenuHold, PadKeyboardHold, PauseInSettings, KeyboardLayout, Rewind, RewindMemory, CaptureDir, RecordUi, RecordShader, Autoexec,
-                ShellSuggestions, ShellColors, SaveShellHistory, GameFixes,
-                PortableMode, VersionCheck, AlmanacAuto,
-                AlmanacFetch, AlmanacReport,
+                // Recording.
+                CaptureDir,
+                RecordUi,
+                RecordShader,
+                // DOS's setup, then the drives.
+                Autoexec,
+                Ems,
+                Umb,
+                DosHigh,
+                Dpmi,
+                DosVersion,
+                AnsiSys,
+                CdSpeed,
+                HardDiskSpeed,
+                FloppyDiskSpeed,
+                IdeHardDisks,
+                BootCdrom,
+                FloppyController,
+                // How the window and the shell behave, set once.
+                PauseInSettings,
+                MouseMenuHold,
+                PadMenuHold,
+                PadKeyboardHold,
+                MouseCaptureMessages,
+                KnownGoodNotice,
+                ShellSuggestions,
+                ShellColors,
+                SaveShellHistory,
+                Post,
+                PortableMode,
+                // What goes online as rust-dos or a game starts.
+                VersionCheck,
+                Almanac,
             ],
             Page::Sound => &[
                 SbType, SbPorts, Cms, Awe32Rom, Awe32Download, Awe32Ram, Opl, Gus, GusPorts, GusDrive, UltraDir, Midi,
@@ -311,12 +412,20 @@ pub(super) enum Pick {
     ImportGame,
     /// Where a new disk image goes.
     ImagePath,
+    /// The disc to put in a drive (insert_disc.rs).
+    Disc,
     /// The archive a game came in, for RetroAchievements.
     AchievementsArchive,
     /// A document or picture, one of a game's manuals.
     Manual,
     /// The folder a mounted drive's changes go to.
     OverlayPath,
+    /// The folder with a game's disc images, to make its profile from.
+    DiscFolder,
+    /// A game's installer, to make its profile from, and the folder it
+    /// installs into.
+    InstallerFile,
+    InstallFolder,
 }
 
 struct Status {
@@ -360,6 +469,8 @@ enum Target {
     BrowserDrive(usize),
     /// A line of the `[autoexec]` editor.
     EditorLine(usize),
+    /// A row of the gamepad mapping's editor, or of its list of actions.
+    PadRow(usize),
     /// A row of the room browser, a control of its prompt, and a button of
     /// the room this instance hosts.
     RoomRow(usize),
@@ -372,6 +483,10 @@ enum Target {
     PhoneRow(usize),
     /// A line of the almanac's list.
     AlmanacRow(usize),
+    /// A line of the profile made from a game's disc images.
+    DiscRow(DiscRow),
+    /// A control of the profile made from an installer file.
+    InstallerField(InstallerField),
     /// A value of the popup list, and the rest of it.
     PopupRow(usize),
     Popup,
@@ -418,6 +533,17 @@ pub struct ConfigUi {
     /// The question before a board's Glide DOS overlay is downloaded,
     /// and the download going on.
     confirm_glide: Option<&'static crate::voodoo::overlay::Overlay>,
+    /// The question about a game's own overlay (glide_box.rs).
+    glide_box: Option<glide_box::GlideBox>,
+    /// The question about a game's drives (outside_box.rs).
+    outside_box: Option<outside_box::OutsideBox>,
+    /// The question about the almanac's settings (almanac_box.rs).
+    almanac_box: Option<almanac_box::AlmanacBox>,
+    /// The known-good settings' revision and how the configuration in
+    /// use compares with them (`Host::known_good`), and the question
+    /// before they are restored.
+    known_good: Option<(String, crate::known_good::Check)>,
+    confirm_known_good: bool,
     glide_download: Option<std::sync::mpsc::Receiver<Result<PathBuf, String>>>,
     /// The selected setting's value being typed, or picked from a list.
     edit: Option<TextField>,
@@ -441,6 +567,10 @@ pub struct ConfigUi {
     games: Vec<GameEntry>,
     active_game: Option<String>,
     config_sources: Option<String>,
+    /// Where the settings of the game playing come from, and those of them
+    /// that the next save leaves to the configuration again (origin.rs).
+    profile_layer: Option<ProfileLayer>,
+    inherit: Vec<SettingKey>,
     game_dialog: Option<GameDialog>,
     confirm_delete: Option<usize>,
     confirm_reset: bool,
@@ -452,6 +582,8 @@ pub struct ConfigUi {
     manual: Option<manual::ManualView>,
     /// The ways to start a game being launched (launch.rs).
     chooser: Option<launch::Chooser>,
+    /// The disc to put in a drive, picked over the program (Ctrl+F4).
+    insert_disc: Option<insert_disc::InsertDisc>,
     /// A game launch awaiting confirmation to close the running program.
     confirm_launch: Option<launch::PendingLaunch>,
     /// Where the manuals were left, for opening them there again.
@@ -476,6 +608,13 @@ pub struct ConfigUi {
     /// Whether the performance overlay shows over the picture while the
     /// window is closed.
     overlay: bool,
+    /// Space on the Mixer or Stats page turned the program's running
+    /// there the other way from `pause_in_settings`'s, until the page
+    /// changes or the window closes.
+    run_toggled: bool,
+    /// The States page's save or load, waiting for its "please wait" to
+    /// show.
+    state_job: Option<states::StateJob>,
     /// Whether the sound overlay shows (Ctrl+Shift+A), and what it shows
     /// (`set_sound_view`).
     sound_overlay: bool,
@@ -493,10 +632,17 @@ pub struct ConfigUi {
     /// `installed` was read since the window opened (`read_installed`).
     installed_read: bool,
     installed_open: Vec<String>,
+    /// The pages whose rare rows show under their "More settings" row,
+    /// kept until the program quits.
+    unfolded: Vec<Page>,
     suggest: Option<installed::Suggest>,
     icons: Vec<((usize, usize), Vec<u8>)>,
     /// The `[autoexec]` commands being edited.
     autoexec: Option<AutoexecEditor>,
+    /// A game's gamepad mapping being edited (pad_editor.rs).
+    pad_editor: Option<pad_editor::PadEditor>,
+    /// The key being handled is one the pad pressed (`pad_key`).
+    from_pad: bool,
     /// The LAN's rooms being browsed.
     rooms: Option<RoomBrowser>,
     /// The VR scenes to choose from, rust-dos.com's list of them once
@@ -510,6 +656,13 @@ pub struct ConfigUi {
     /// The almanac's games and their settings, to fetch from or report to
     /// (almanac.rs).
     almanac: Option<AlmanacView>,
+    /// A game's profile being made from its disc images (disc_game.rs).
+    disc_game: Option<DiscView>,
+    /// One being made from an installer file (installer_game.rs).
+    installer_game: Option<InstallerView>,
+    /// Whether the host makes both (`Host::makes_disc_games`): the Games
+    /// page has a row for each.
+    disc_games: bool,
     /// The sound visualizer while it shows (sound_viz.rs).
     sound_viz: Option<sound_viz::SoundViz>,
     /// The front end's hotkeys, which the window's texts name: the
@@ -587,12 +740,15 @@ impl ConfigUi {
             games: Vec::new(),
             active_game: None,
             config_sources: None,
+            profile_layer: None,
+            inherit: Vec::new(),
             game_dialog: None,
             confirm_delete: None,
             confirm_reset: false,
             notice: None,
             manual: None,
             chooser: None,
+            insert_disc: None,
             confirm_launch: None,
             manual_places: manual::Places::default(),
             pixel_scale: (1.0, 1.0),
@@ -614,15 +770,21 @@ impl ConfigUi {
             installed: Vec::new(),
             installed_read: false,
             installed_open: Vec::new(),
+            unfolded: Vec::new(),
             suggest: None,
             icons: Vec::new(),
             autoexec: None,
+            pad_editor: None,
+            from_pad: false,
             rooms: None,
             scenes: None,
             scene_catalog: scenes::Catalog::default(),
             phonebook: None,
             phone_catalog: phonebook::Catalog::default(),
             almanac: None,
+            disc_game: None,
+            installer_game: None,
+            disc_games: false,
             sound_viz: None,
             hotkeys: crate::hotkeys::HotkeySettings::default().table(),
             hotkeys_page: hotkeys_page::HotkeysPage::default(),
@@ -633,7 +795,14 @@ impl ConfigUi {
             confirm_sc55: None,
             sc55_download: None,
             confirm_glide: None,
+            glide_box: None,
+            outside_box: None,
+            almanac_box: None,
+            known_good: None,
+            confirm_known_good: false,
             glide_download: None,
+            run_toggled: false,
+            state_job: None,
         }
     }
 
@@ -641,17 +810,70 @@ impl ConfigUi {
         self.open
     }
 
-    /// Whether the machine waits while the window is open: it does,
-    /// except on the Mixer page, where it plays on to be heard, and the
-    /// Stats page, which shows it running, unless a manual is open over
-    /// them; never with `pause_in_settings` off.
+    /// Whether the machine waits while the window is open: on every
+    /// page with `pause_in_settings=all` (or `true`), and with
+    /// `not_mixer_stats` but for the Mixer and Stats pages, where it
+    /// plays on to be heard and measured. Space there runs or stops it
+    /// (`runs_on_page`). A manual or a launch's question over the page
+    /// pauses it all the same; nothing does with `false`.
     pub fn pauses_machine(&self) -> bool {
-        self.open && self.settings.pause_in_settings && (self.manual.is_some() || self.chooser.is_some() || self.confirm_launch.is_some() || !matches!(self.page, Page::Mixer | Page::Stats))
+        let over = self.manual.is_some()
+            || self.chooser.is_some()
+            || self.insert_disc.is_some()
+            || self.confirm_launch.is_some()
+            || self.outside_box.is_some();
+        // The program waits for the box's answer whatever the setting.
+        if self.open && (self.glide_box.is_some() || self.almanac_box.is_some()) {
+            return true;
+        }
+        self.open
+            && self.settings.pause_in_settings != PauseInSettings::Never
+            && (over || !self.runs_on_page())
+    }
+
+    /// Whether the page is one that Space runs the program behind (Mixer
+    /// and Stats), as `pause_in_settings` allows.
+    fn page_can_run(&self) -> bool {
+        matches!(self.page, Page::Mixer | Page::Stats)
+            && self.settings.pause_in_settings != PauseInSettings::Never
+    }
+
+    /// Whether the program runs behind the Mixer or Stats page: there by
+    /// default with `pause_in_settings=not_mixer_stats`, and the other way after
+    /// Space.
+    pub(super) fn runs_on_page(&self) -> bool {
+        self.page_can_run()
+            && (self.settings.pause_in_settings == PauseInSettings::NotMixerOrStats)
+                != self.run_toggled
+    }
+
+    /// Whether the Mixer page plays the sources' last seconds over again
+    /// (`Mixer::preview`): while it pauses the program, with nothing over
+    /// it, so that a volume being set is heard.
+    pub fn previews_mixer(&self) -> bool {
+        self.open
+            && self.page == Page::Mixer
+            && self.pauses_machine()
+            && self.manual.is_none()
+            && self.chooser.is_none()
+            && self.insert_disc.is_none()
+            && self.confirm_launch.is_none()
+            && self.glide_box.is_none()
+            && self.outside_box.is_none()
+            && self.almanac_box.is_none()
     }
 
     /// What the window keeps up to date while it is open, for the frontend
     /// to call every frame: the room browser and the Achievements page.
     pub fn poll(&mut self, host: &mut dyn Host) {
+        let open = self.open;
+        self.poll_state_job(host);
+        // A load closed the window: the rest waits for the next frame, as
+        // a download done now would apply the settings from before the
+        // load over the machine's.
+        if open && !self.open {
+            return;
+        }
         self.poll_rooms(host);
         self.poll_achievements(host);
         self.poll_awe32_download(host);
@@ -660,6 +882,7 @@ impl ConfigUi {
         self.poll_scenes(host);
         self.poll_phonebook();
         self.poll_almanac();
+        self.poll_disc_game(host);
     }
 
     /// Download the AWE32's ROM on a thread of its own, into rust-dos's
@@ -782,18 +1005,23 @@ impl ConfigUi {
         self.browser = None;
         self.game_dialog = None;
         self.autoexec = None;
+        self.pad_editor = None;
         self.rooms = None;
         self.scenes = None;
         self.phonebook = None;
         self.almanac = None;
+        self.disc_game = None;
+        self.installer_game = None;
         self.help = None;
         self.put_away_manual();
         self.manual = None;
         self.chooser = None;
+        self.insert_disc = None;
         self.confirm_launch = None;
         self.confirm_delete = None;
         self.confirm_sc55 = None;
         self.confirm_glide = None;
+        self.confirm_known_good = false;
         self.cheats.edit = None;
         self.achievements.edit = None;
         self.hotkeys_page.cancel();
@@ -814,6 +1042,8 @@ impl ConfigUi {
 
     pub fn close(&mut self) {
         self.open = false;
+        self.run_toggled = false;
+        self.state_job = None;
         self.hotkeys_page.cancel();
         self.setup = None;
         self.layout = None;
@@ -821,7 +1051,11 @@ impl ConfigUi {
         self.put_away_manual();
         self.manual = None;
         self.chooser = None;
+        self.insert_disc = None;
         self.confirm_launch = None;
+        self.glide_box = None;
+        self.outside_box = None;
+        self.almanac_box = None;
         self.suggest = None;
         self.layer = None;
     }
@@ -833,6 +1067,7 @@ impl ConfigUi {
 
     fn confirm_launch_request(&mut self, id: &str, variant: Option<String>, tool: bool, variant_selected: bool) {
         self.chooser = None;
+        self.insert_disc = None;
         self.status = None;
         self.confirm_launch = Some(launch::PendingLaunch { id: id.to_string(), variant, tool, variant_selected });
     }
@@ -890,10 +1125,44 @@ impl ConfigUi {
     }
 
     /// The page's settings that the frontend has and that mean something
-    /// as the settings are.
+    /// as the settings are: the common ones, then the "More settings"
+    /// row with the rare ones under it while the page has them unfolded.
     fn items(&self) -> Vec<Item> {
         let shown = |item: &Item| item.available(self.frontend) && item.shown(&self.settings);
-        self.page.items().iter().copied().filter(shown).collect()
+        let (rare, mut items): (Vec<Item>, Vec<Item>) =
+            self.page.items().iter().copied().filter(shown).partition(|item| item.rare());
+        if !rare.is_empty() {
+            items.push(Item::MoreSettings);
+            if self.unfolded.contains(&self.page) {
+                items.extend(rare);
+            }
+        }
+        items
+    }
+
+    /// The rare rows of the page, shown or not, and those of them whose
+    /// settings differ from the defaults.
+    fn folded_rows(&self) -> (usize, usize) {
+        let shown = |item: &&Item| {
+            item.rare() && item.available(self.frontend) && item.shown(&self.settings)
+        };
+        let rows: Vec<Item> = self.page.items().iter().filter(shown).copied().collect();
+        let default = Settings::default();
+        let changed = crate::config::changed_keys(&self.settings, &default, self.home.as_deref());
+        let differs = |item: &Item| item.keys().iter().any(|key| changed.contains(key));
+        (rows.len(), rows.iter().filter(|item| differs(item)).count())
+    }
+
+    /// Show the page's rare rows under its "More settings" row, or fold
+    /// them away, the cursor staying on that row.
+    fn set_unfolded(&mut self, unfolded: bool) {
+        self.unfolded.retain(|&page| page != self.page);
+        if unfolded {
+            self.unfolded.push(self.page);
+        }
+        if let Some(row) = self.items().iter().position(|&i| i == Item::MoreSettings) {
+            self.row = row;
+        }
     }
 
     fn item(&self) -> Option<Item> {
@@ -916,11 +1185,20 @@ fn hints_width(hints: &[(&str, &str, UiKey)], gap: usize) -> usize {
     words + gap * hints.len().saturating_sub(1)
 }
 
+/// The keys of the hint that changes the page.
+const PAGE_KEYS: &str = "Tab/Shift+Tab";
+
 /// Drops hints, rightmost first, until they fit in `width` columns at the
 /// narrow gap, keeping the first one and the ones every page shares (Tab,
 /// F2, F1 and above all Esc), so a crowded page still shows how to leave.
+/// The page's hint gives up its Shift+Tab first, before any hint goes.
 fn fit_hints(hints: &mut Vec<(&str, &str, UiKey)>, width: usize) {
     use UiKey::*;
+    if hints_width(hints, 1) > width
+        && let Some(hint) = hints.iter_mut().find(|h| h.0 == PAGE_KEYS)
+    {
+        hint.0 = "Tab";
+    }
     while hints_width(hints, 1) > width {
         let Some(at) = (1..hints.len()).rev().find(|&i| !matches!(hints[i].2, Esc | Help | Tab | Save)) else {
             break;

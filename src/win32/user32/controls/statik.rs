@@ -7,6 +7,9 @@
 //! using the brush. An etched frame sends it while it erases its
 //! background instead of when it paints. An etched line is its static
 //! edge, with an empty client area, and sends it when it paints.
+//!
+//! Wine's static.c is under the LGPL 2.1 or later: Copyright David W.
+//! Metcalfe, 1993.
 
 use super::button::{
     self, HOW_DC, HOW_PAINT, K_NOTIFY, P_HDC, P_HOW, P_HWND, P_OWN, P_RESULT, P_THEN,
@@ -571,7 +574,10 @@ fn paint_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 SS_ICON => paint_icon(cpu, hdc, r, brush, style, s.image),
                 SS_BITMAP => paint_bitmap(cpu, hdc, r, brush, style, s.image),
                 SS_ENHMETAFILE => {
+                    // "The metafile is scaled to fit the static control's
+                    // client area" (Platform SDK, Static Control Styles).
                     paint::fill(cpu, hdc, r, brush);
+                    gdi32::emf::draw(cpu, hdc, s.image, r);
                 }
                 SS_BLACKRECT..=SS_WHITEFRAME => paint_rect(cpu, hdc, r, style),
                 _ => paint_text(cpu, hwnd, hdc, r, brush, style),

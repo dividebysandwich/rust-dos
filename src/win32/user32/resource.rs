@@ -146,6 +146,15 @@ pub fn icon(cpu: &mut Cpu, handle: u32) -> Option<Icon> {
     user(cpu).icons.get((i / STEP) as usize)?.clone()
 }
 
+/// The hot spot of the icon or cursor `handle` changed in the memory a
+/// 16-bit program has of it.
+pub(crate) fn set_hotspot(cpu: &mut Cpu, handle: u32, hotspot: (i32, i32)) {
+    let i = (handle.wrapping_sub(ICON_BASE) / STEP) as usize;
+    if let Some(Some(ic)) = user(cpu).icons.get_mut(i) {
+        ic.hotspot = hotspot;
+    }
+}
+
 /// A new icon or cursor takes the first free slot, but never the slot of
 /// the cursor that is set. A program can destroy that cursor
 /// (DestroyCursor, SetSystemCursor) while its handle stays the one set,
@@ -179,7 +188,8 @@ fn keep(cpu: &mut Cpu, handle: u32) {
 }
 
 /// An icon or cursor of `w` by `h` from its pixels: None is transparent,
-/// a color is drawn. `mono` makes a monochrome one.
+/// a color is drawn, a COLORREF or one of `Surface::marked_color`. `mono`
+/// makes a monochrome one.
 fn icon_of(
     cpu: &mut Cpu,
     w: i32,
@@ -213,7 +223,7 @@ fn icon_of(
         for y in 0..h {
             for x in 0..w {
                 if let Some(rgb) = pixel(x, y) {
-                    let v = c.value_of(rgb);
+                    let v = c.value_of_marked(rgb);
                     c.put(x, y, v);
                 }
             }
@@ -553,6 +563,7 @@ pub fn set_system_cursor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     } else {
         let i = ((handle - ICON_BASE) / STEP) as usize;
         user(cpu).icons[i] = None;
+        crate::win16::shapes::destroyed(cpu, handle);
         ic
     };
     for b in new.bitmaps() {
@@ -658,7 +669,7 @@ fn from_bits(cpu: &mut Cpu, at: u32, size: u32, is_icon: bool) -> Option<Icon> {
             .is_some_and(|&c| c & 0xFF_FFFF == 0xFF_FFFF);
     let pixel = |x: i32, y: i32| {
         let transparent = and.as_ref().is_some_and(|a| a.get(x, y) != 0);
-        let c = xor.color_of(xor.get(x, y));
+        let c = xor.marked_color(xor.get(x, y));
         if transparent && c & 0xFF_FFFF == 0 {
             None
         } else {
@@ -686,6 +697,18 @@ fn from_bits(cpu: &mut Cpu, at: u32, size: u32, is_icon: bool) -> Option<Icon> {
 /// The id of the entry of the icon or cursor directory at `dir` that
 /// best fits `cx` by `cy` (0: the default size) on the screen.
 fn best_entry(cpu: &mut Cpu, dir: u32, is_icon: bool, cx: i32, cy: i32, flags: u32) -> Option<u32> {
+    let want_bpp = if flags & LR_MONOCHROME != 0 { 1 } else { 32 };
+    best_entry_of(cpu, dir, is_icon, (cx, cy), want_bpp)
+}
+
+/// `best_entry`, with the most bits a pixel that the image should have.
+fn best_entry_of(
+    cpu: &mut Cpu,
+    dir: u32,
+    is_icon: bool,
+    (cx, cy): (i32, i32),
+    want_bpp: i32,
+) -> Option<u32> {
     let head = read_words(cpu, dir, 2);
     // GRPICONDIR: reserved and type, then the count in the low half of
     // the second word.
@@ -702,7 +725,6 @@ fn best_entry(cpu: &mut Cpu, dir: u32, is_icon: bool, cx: i32, cy: i32, flags: u
     } else {
         (cx, cy)
     };
-    let want_bpp = if flags & LR_MONOCHROME != 0 { 1 } else { 32 };
     let mut best: Option<(i32, i32, u32)> = None;
     for i in 0..count {
         let e = dir + 6 + 14 * i;
@@ -868,6 +890,59 @@ fn load_from_module_said(
     ic.module = module;
     ic.name = key;
     Some((add_icon(cpu, ic), Loaded::Other))
+}
+
+/// The bits of the image of `size` by `size` in the group that `icon` came
+/// from, and how many bytes they are: the one with the most colours up to
+/// `bpp` bits. None if the group has no such size, or the icon came from no
+/// group.
+fn image_of(cpu: &mut Cpu, icon: &Icon, size: i32, bpp: i32) -> Option<(u32, u32)> {
+    if icon.module == 0 || icon.cursor || icon.name.is_empty() {
+        return None;
+    }
+    let group = RT_GROUP_ICON as u16;
+    let (dir, _) = kernel32::resource_of_type(cpu, icon.module, group, &icon.name).ok()?;
+    let id = best_entry_of(cpu, dir, true, (size, size), bpp)?;
+    let (bits, len) = kernel32::resource_data(cpu, icon.module, RT_ICON, id)?.ok()?;
+    let info = bitmap::read_info(cpu, bits, 0, 0)?;
+    ((info.width, info.abs_height()) == (size, 2 * size)).then_some((bits, len))
+}
+
+/// The 16 by 16 icon of the group that `icon` came from, if the group has
+/// that size. Windows 95 and 98 SE show it in the caption of a window whose
+/// class or WM_SETICON gave the big one alone. On a 256-colour desktop 98 SE
+/// takes the 16-colour image of two (fixtures/probe-class-icon). The process
+/// loads it once for each depth, as a shared icon under a name of its own.
+pub fn small_of(cpu: &mut Cpu, icon: &Icon) -> Option<u32> {
+    let depth = gdi32::dc::device_depth(cpu);
+    let key = format!("{}\u{1}16@{depth}", icon.name);
+    let pid = current_pid(cpu);
+    let made = user(cpu).icons.iter().position(|i| {
+        i.as_ref()
+            .is_some_and(|i| i.pid == pid && i.module == icon.module && i.name == key)
+    });
+    if let Some(i) = made {
+        return Some(ICON_BASE + STEP * i as u32);
+    }
+    let (bits, len) = image_of(cpu, icon, 16, if depth == 8 { 4 } else { 32 })?;
+    let mut small = from_bits(cpu, bits, len, true)?;
+    small.shared = true;
+    small.module = icon.module;
+    small.name = key;
+    Some(add_icon(cpu, small))
+}
+
+/// The 32 by 32 image that `icon` was loaded from, in its own colours: the
+/// icon's bitmap has the display's.
+pub fn original_colors(cpu: &mut Cpu, icon: &Icon) -> Option<Surface> {
+    let (at, _) = image_of(cpu, icon, 32, 32)?;
+    let mut info = bitmap::read_info(cpu, at, 0, 0)?;
+    info.height /= 2;
+    let table = match info.bpp {
+        1..=8 => info.table_len * if info.core { 3 } else { 4 },
+        _ => 0,
+    };
+    bitmap::read_dib(cpu, &info, at + info.header_size + table, 0, 32)
 }
 
 /// A resource name as a shared icon keeps it to be found by: "#123" for
@@ -1134,6 +1209,7 @@ fn stretched(cpu: &mut Cpu, h: u32, size: (i32, i32)) -> u32 {
         new = bitmap::create_compatible_bitmap(cpu, &args).unwrap_or(0);
         if new != 0 {
             gdi32::dc::select_object(cpu, &[dst, new]);
+            stretched_dc(cpu, dst);
             let (w, ht, bw, bh) = (w as u32, ht as u32, bw as u32, bh as u32);
             let a = [dst, 0, 0, w, ht, src, 0, 0, bw, bh, 0x00CC_0020];
             gdi32::draw::stretch_blt(cpu, &a);
@@ -1146,6 +1222,16 @@ fn stretched(cpu: &mut Cpu, h: u32, size: (i32, i32)) -> u32 {
     }
     gdi32::delete_object(cpu, &[h]);
     new
+}
+
+/// Set the memory DC `dc` that a copy of another size is drawn into to
+/// drop rows and columns (COLORONCOLOR): in a new DC's BLACKONWHITE a
+/// shrink merges pixels, and a smaller copy would come out darker.
+/// Windows 98 SE's CopyImage of an icon averages them instead
+/// (fixtures/probe-enh-metafile, "CopyImage 32 to 16"), a stretch GDI
+/// here doesn't have yet (#4574).
+fn stretched_dc(cpu: &mut Cpu, dc: u32) {
+    gdi32::dc::set_stretch_blt_mode(cpu, &[dc, gdi32::dc::COLORONCOLOR]);
 }
 
 /// A bitmap from the DIB header and color table at `at`, which `info`
@@ -1180,8 +1266,24 @@ fn bitmap_from_parts(
         }
         return Some(h);
     }
+    // The desktop window, whose DC it is, as GetDC(NULL) makes it: with
+    // no DC CreateDIBitmap makes nothing.
+    super::init(cpu);
     let screen = super::paint::window_dc(cpu, super::DESKTOP, 0, None);
+    // USER makes it on a DC of its own: LoadBitmap's bitmap has the
+    // display's depth after SetDIBits of RLE codes into a 1-bit section
+    // left the screen's DC making 1-bit bitmaps (`Dc::one_bit`), though
+    // CreateDIBitmap on that DC makes a 1-bit one
+    // (fixtures/probe-gdi-upload/edge.c).
+    let marked = gdi32::gdi(cpu)
+        .dc_mut(screen)
+        .map(|dc| std::mem::replace(&mut *dc.one_bit, false));
     let h = bitmap::create_di_bitmap(cpu, &[screen, at, 4, bits, at, 0]);
+    if let Some(marked) = marked
+        && let Some(dc) = gdi32::gdi(cpu).dc_mut(screen)
+    {
+        *dc.one_bit = marked;
+    }
     super::paint::release_dc(cpu, &[0, screen]);
     h
 }
@@ -1492,6 +1594,7 @@ pub fn copy_bitmap(cpu: &mut Cpu, handle: u32) -> u32 {
             return 0;
         };
         copy.dc = 0;
+        *copy.fresh = Vec::new();
         if let Some(rows) = rows {
             copy.bits = rows.data;
         }
@@ -1507,7 +1610,7 @@ pub fn copy_bitmap(cpu: &mut Cpu, handle: u32) -> u32 {
     };
     for y in 0..b.height {
         for x in 0..b.width {
-            let v = dst.value_of(src.color_of(src.get(x, y)));
+            let v = dst.value_from(&src, src.get(x, y));
             dst.put(x, y, v);
         }
     }
@@ -1620,7 +1723,23 @@ pub fn destroy_icon(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(TRUE)
 }
 
+/// A 16-bit program frees the memory of the icon or cursor `handle`, which
+/// destroys a shared one too.
+pub(crate) fn free_memory(cpu: &mut Cpu, handle: u32) {
+    if let Some(ic) = icon(cpu, handle) {
+        free_icon(cpu, handle, &ic);
+    }
+}
+
+/// Makes the icon or cursor `handle` one that LoadIcon or LoadCursor gave.
+#[cfg(test)]
+pub(crate) fn share(cpu: &mut Cpu, handle: u32) {
+    let i = ((handle - ICON_BASE) / STEP) as usize;
+    user(cpu).icons[i].as_mut().unwrap().shared = true;
+}
+
 fn free_icon(cpu: &mut Cpu, handle: u32, ic: &Icon) {
+    crate::win16::shapes::destroyed(cpu, handle);
     for b in ic.bitmaps() {
         gdi32::delete_object_now(cpu, b);
     }
@@ -1699,6 +1818,7 @@ pub fn copy_image(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                 let dst = gdi32::dc::create_compatible_dc(cpu, &[0])?;
                 gdi32::dc::select_object(cpu, &[src, image]);
                 gdi32::dc::select_object(cpu, &[dst, new]);
+                stretched_dc(cpu, dst);
                 let a = [
                     dst,
                     0,
@@ -1911,6 +2031,12 @@ const TASK_RESOURCE: u16 = 18;
 
 /// TranslateAcceleratorA(hwnd, table, msg): whether a key of the message
 /// is in the table, which sends the window its WM_COMMAND.
+///
+/// A key for the help viewer's windows is none of the program's: the
+/// viewer is another process on Windows, whose messages never come to the
+/// program's loop. Here they do, and Alt+F4 in the help would close the
+/// program where its table has that key (#5262). A window of the program's
+/// own that the viewer owns is still the program's.
 pub fn translate_accelerator(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (hwnd, handle, at) = (args[0], args[1], args[2]);
     let Some(table) = accel_table(cpu, handle) else {
@@ -1931,7 +2057,11 @@ pub fn translate_accelerator(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         WM_CHAR | WM_SYSCHAR => false,
         _ => return Some(0),
     };
-    let input = &user(cpu).input;
+    let state = user(cpu);
+    if super::winhelp::is_viewer_frame(state, state.top_level(m[0])) {
+        return Some(0);
+    }
+    let input = &state.input;
     let down = |vk: usize| input.keys.get(vk).is_some_and(|&k| k & 0x80 != 0);
     let (shift, ctrl, alt) = (down(0x10), down(0x11), down(0x12));
     let found = table.iter().find(|a| {
@@ -1986,6 +2116,7 @@ pub fn process_ended(cpu: &mut Cpu, pid: u32) {
         if let Some(slot) = user(cpu).icons.get_mut(i) {
             *slot = None;
         }
+        crate::win16::shapes::destroyed(cpu, handle);
         let _ = ic;
     }
 }
@@ -2016,6 +2147,97 @@ crate::state_fields!(Accel { virt, key, cmd });
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// LoadBitmap's bitmap has the display's depth though SetDIBits of
+    /// RLE codes into a 1-bit section left the screen's DC making 1-bit
+    /// bitmaps, and the DC keeps doing so, as on Windows 98 SE
+    /// (fixtures/probe-gdi-upload/edge.c).
+    #[test]
+    fn load_bitmap_keeps_the_displays_depth_on_a_marked_dc() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        cpu.bus.win32.desktop_depth = crate::config::DesktopDepth::TrueColor32;
+        super::super::paint::ensure_desktop(&mut cpu);
+        let screen = super::super::paint::window_dc(&mut cpu, super::super::DESKTOP, 0, None);
+        *gdi32::gdi(&mut cpu).dc_mut(screen).unwrap().one_bit = true;
+        super::super::paint::release_dc(&mut cpu, &[0, screen]);
+        // A packed 8x8 DIB of 8 bits a pixel, two colors.
+        let at = 0x1_0000;
+        let header = [40u32, 8, 8, 1 | 8 << 16, 0, 64, 0, 0, 2, 0];
+        for (i, &w) in header.iter().enumerate() {
+            cpu.bus.guest_write_32(at + 4 * i as u32, w);
+        }
+        cpu.bus.guest_write_32(at + 40, 0);
+        cpu.bus.guest_write_32(at + 44, 0xFF_FFFF);
+        cpu.bus.guest_write_bytes(at + 48, &[1; 64]);
+        let made = bitmap_from_dib(&mut cpu, at, at + 48 + 64, None, 0, (0, 0)).unwrap();
+        assert_eq!(gdi32::gdi(&mut cpu).bitmap(made).unwrap().bpp, 32);
+        let again = super::super::paint::window_dc(&mut cpu, super::super::DESKTOP, 0, None);
+        assert_eq!(again, screen);
+        assert!(
+            *gdi32::gdi(&mut cpu).dc(again).unwrap().one_bit,
+            "the DC stays marked"
+        );
+    }
+
+    /// At 16 bits a pixel the pixels of an icon's image go as SetDIBits
+    /// takes the same bits: a color table's colors a shade darker, those of
+    /// 24 and 32 bits cut off, and 5:5:5 ones as they are
+    /// (fixtures/probe-dib-to-16bit). Taken as COLORREFs, the deeper ones
+    /// would be a shade darker too.
+    #[test]
+    fn an_icons_image_takes_its_bits_rule_at_16_bits() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        cpu.bus.win32.desktop_depth = crate::config::DesktopDepth::HighColor;
+        super::super::paint::ensure_desktop(&mut cpu);
+        let at = 0x1_0000;
+        // 0x66EA is 5:5:5: red 25, green 23, blue 10.
+        for (bpp, want) in [(8u32, 0x2B3C), (16, 0xCDCA), (24, 0x333D), (32, 0x333D)] {
+            let entries = u32::from(bpp == 8);
+            let header = [40u32, 8, 16, 1 | bpp << 16, 0, 0, 0, 0, entries, 0];
+            for (i, &w) in header.iter().enumerate() {
+                cpu.bus.guest_write_32(at + 4 * i as u32, w);
+            }
+            // The image, then the mask, which leaves every pixel opaque.
+            let color = 0x30_66EAu32.to_le_bytes();
+            let mut bits = Vec::new();
+            if bpp == 8 {
+                // The table's one entry, which every pixel has.
+                bits.extend(color);
+                bits.extend([0; 64]);
+            } else {
+                bits.extend(color[..bpp as usize / 8].repeat(64));
+            }
+            bits.extend([0; 32]);
+            cpu.bus.guest_write_bytes(at + 40, &bits);
+            let icon = from_bits(&mut cpu, at, 40 + bits.len() as u32, true).unwrap();
+            let image = Surface::load_all(&mut cpu, Target::Bitmap(icon.color)).unwrap();
+            assert_eq!(image.bpp, 16);
+            assert_eq!(image.get(3, 4), want, "{bpp} bits");
+        }
+    }
+
+    /// LoadBitmap as a program's first call to USER still has the
+    /// screen's DC to make its bitmap on: CreateDIBitmap makes nothing
+    /// without a DC.
+    #[test]
+    fn load_bitmap_before_any_other_user_call() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let at = 0x1_0000;
+        let header = [40u32, 8, 8, 1 | 8 << 16, 0, 64, 0, 0, 2, 0];
+        for (i, &w) in header.iter().enumerate() {
+            cpu.bus.guest_write_32(at + 4 * i as u32, w);
+        }
+        cpu.bus.guest_write_32(at + 40, 0);
+        cpu.bus.guest_write_32(at + 44, 0xFF_FFFF);
+        cpu.bus.guest_write_bytes(at + 48, &[1; 64]);
+        let made = bitmap_from_dib(&mut cpu, at, at + 48 + 64, None, 0, (0, 0)).unwrap();
+        assert_ne!(made, 0);
+        let depth = gdi32::dc::device_depth(&cpu);
+        assert_eq!(
+            u32::from(gdi32::gdi(&mut cpu).bitmap(made).unwrap().bpp),
+            depth
+        );
+    }
 
     /// The count of a directory's entries is its third word: entries
     /// after it aren't looked at, though they'd fit better.

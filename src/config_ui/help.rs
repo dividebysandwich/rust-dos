@@ -254,11 +254,19 @@ pub struct HelpView {
     /// The lines the text took and how many showed, in the last frame.
     pub lines: usize,
     pub visible: usize,
+    /// The window's own keys after the topic: on a page's help, where
+    /// they change the page (`window-keys`).
+    pub window_keys: bool,
 }
 
 impl HelpView {
     pub fn new(topic: Topic) -> Self {
-        Self { topic, text: None, scroll: 0, lines: 0, visible: 0 }
+        Self { topic, text: None, scroll: 0, lines: 0, visible: 0, window_keys: false }
+    }
+
+    /// The help on a page's `topic`, with the window's keys after it.
+    pub fn on_page(topic: Topic) -> Self {
+        Self { window_keys: true, ..Self::new(topic) }
     }
 
     /// Help made of `body`, under `title`, rather than a topic's.
@@ -270,8 +278,15 @@ impl HelpView {
         self.text.as_ref().map_or(self.topic.title, |(t, _)| t)
     }
 
-    pub fn body(&self) -> &str {
-        self.text.as_ref().map_or(self.topic.body, |(_, b)| b)
+    pub fn body(&self) -> std::borrow::Cow<'_, str> {
+        match (&self.text, topic("window-keys")) {
+            (Some((_, body)), _) => body.as_str().into(),
+            (None, Some(keys)) if self.window_keys => {
+                let (body, title) = (self.topic.body.trim_end(), keys.title);
+                format!("{body}\n\n## {title}\n\n{}", keys.body.trim_start()).into()
+            }
+            (None, _) => self.topic.body.into(),
+        }
     }
 
     /// The furthest it scrolls.
@@ -315,6 +330,7 @@ impl Item {
             Vfx1Steer => "vfx1-steer",
             Vfx1StereoBios => "vfx1-stereo-bios",
             Filter => "filter",
+            Upscaler => "upscaler",
             Shader => "shader",
             CrtCurvature => "crt-curvature",
             CrtGlow => "crt-glow",
@@ -340,6 +356,7 @@ impl Item {
             VoodooDither => "voodoo-dither",
             VoodooAnisotropy => "voodoo-anisotropy",
             VoodooGamma => "voodoo-gamma",
+            VoodooGlideFile => "voodoo-glide-file",
             VoodooOverlay => "voodoo-overlay",
             PowerVr => "powervr",
             PowerVrFilter => "powervr-filter",
@@ -348,6 +365,7 @@ impl Item {
             VeriteRom => "verite-rom",
             VeriteIrq => "verite-irq",
             ToadForceMemory => "toadforce-memory",
+            ToadForceScale => "toadforce-scale",
             ToadForceGamma => "toadforce-gamma",
             ToadForceIdentity => "toadforce-identity",
             Memsize => "memsize",
@@ -355,11 +373,12 @@ impl Item {
             Umb => "umb",
             DosHigh => "dos-high",
             Dpmi => "dpmi",
-            Win32 => "win32",
-            Win32Version => "win32-version",
-            Win32Desktop => "win32-desktop",
-            Win32Depth => "win32-depth",
-            Win32SetupList => "win32-setup-list",
+            Win32 => "builtin-windows",
+            Win32Version => "windows-version",
+            Win32Locale => "windows-locale",
+            Win32Desktop => "windows-resolution",
+            Win32Depth => "windows-color-depth",
+            Win32SetupList => "open-games-after-setup",
             DosVersion => "dos-version",
             AnsiSys => "ansi-sys",
             IdeHardDisks => "ide-hard-disks",
@@ -379,11 +398,13 @@ impl Item {
             SaveShellHistory => "save-shell-history",
             PortableMode => "portable-mode",
             VersionCheck => "version-check",
-            AlmanacAuto => "almanac-auto",
+            Almanac => "almanac-setting",
             GameFixes => "game-fixes",
+            KnownGoodNotice => "known-good-notice",
             AlmanacFetch | AlmanacReport => "almanac",
             Rewind => "rewind",
             RewindMemory => "rewind-memory",
+            RewindInterval => "rewind-interval",
             SbType => "sb-type",
             SbPorts | SbBase | SbIrq | SbDma | SbHdma => "sb-ports",
             Awe32Rom | Awe32Download => "awe32-rom",
@@ -414,6 +435,7 @@ impl Item {
             Deadzone => "deadzone",
             PadMode => "pad-mode",
             PadMouse => "pad-mouse",
+            PadButtons => "pad-buttons",
             SpeakerFilter => "speaker-filter",
             SbFilter => "sb-filter",
             SbCoupling => "sb-coupling",
@@ -453,6 +475,7 @@ impl Item {
             PrinterDpi => "printer-dpi",
             PrinterMultipage => "printer-multipage",
             PrinterTimeout => "printer-timeout",
+            MoreSettings => "more-settings",
         }
     }
 }
@@ -478,7 +501,7 @@ impl Pick {
     /// The help topic on what the file browser picks.
     pub(super) fn help(self) -> &'static str {
         match self {
-            Pick::MountPath => "mount",
+            Pick::MountPath | Pick::Disc => "mount",
             Pick::SoundFont => "soundfont",
             Pick::VrScene => "vr-scene",
             Pick::Mt32Roms => "mt32-roms",
@@ -486,6 +509,8 @@ impl Pick {
             Pick::VeriteRom => "verite-rom",
             Pick::Sc55Roms => "sc55-roms",
             Pick::ImportGame => "import",
+            Pick::DiscFolder => "disc-game",
+            Pick::InstallerFile | Pick::InstallFolder => "installer-game",
             Pick::ImagePath => "new-image",
             Pick::AchievementsArchive => "achievements-archive",
             Pick::Manual => "manuals",
@@ -578,5 +603,17 @@ mod tests {
         let lines = layout("- abcdefghijklmnop qrs", 10);
         let texts: Vec<String> = lines.iter().map(text).collect();
         assert_eq!(texts, ["\u{2022} abcdefgh", "  ijklmnop", "  qrs"]);
+    }
+
+    /// The window's keys after a page's help stand apart from the page's
+    /// text, as a heading in a topic of its own does: a blank line above
+    /// their heading, which the text it ends doesn't run into.
+    #[test]
+    fn the_window_s_keys_follow_a_page_s_help_after_a_blank_line() {
+        let view = HelpView::on_page(topic("drives").unwrap());
+        let texts: Vec<String> = layout(&view.body(), 70).iter().map(text).collect();
+        let title = topic("window-keys").unwrap().title;
+        let at = texts.iter().position(|t| t == title).unwrap();
+        assert!(at > 0 && texts[at - 1].is_empty(), "{texts:?}");
     }
 }

@@ -3,8 +3,8 @@
 //! screen's size follows.
 //!
 //! The screen is as large as the display mode: the desktop's, its own size
-//! (`win32_desktop`, by default 800x600 under Windows 95, 98 and 98 SE)
-//! unless ChangeDisplaySettings set another, or the one DirectDraw set
+//! (`windows_resolution`, by default 800x600 under Windows 95, 98 and 98
+//! SE) unless ChangeDisplaySettings set another, or the one DirectDraw set
 //! while it has the display. GetSystemMetrics, the desktop window, the
 //! monitor, the cursor's range and the rest take their size from
 //! `screen_size`. A change of the mode (`set_display_mode`, DirectDraw's
@@ -23,11 +23,10 @@ pub const WM_DISPLAYCHANGE: u32 = 0x007E;
 pub const DISP_CHANGE_SUCCESSFUL: u32 = 0;
 pub const DISP_CHANGE_BADMODE: u32 = -2i32 as u32;
 
-/// The display's mode: width, height and bits a pixel. While DirectDraw
-/// has set a mode it is that one; else the desktop's, which
-/// ChangeDisplaySettings may have changed (`set_display_mode`). A mode
-/// Glide set on a Banshee or Voodoo3 isn't, as Windows doesn't know of
-/// it.
+/// The display's mode: width, height and bits a pixel. While DirectDraw,
+/// or Glide on a Banshee or Voodoo3, has set a mode it is that one; else
+/// the desktop's, which ChangeDisplaySettings may have changed
+/// (`set_display_mode`).
 pub fn display_mode(cpu: &Cpu) -> (u32, u32, u32) {
     crate::win32::ddraw::display::screen_mode(cpu).unwrap_or_else(|| {
         let d = screen::desktop(cpu);
@@ -107,10 +106,10 @@ pub fn set_display_mode(cpu: &mut Cpu, mode: Option<(u32, u32, u32)>) -> u32 {
 
 /// Make `depth` the desktop's depth, as Display Properties does when the
 /// user picks other colors: for the programs that run now, and as the
-/// `win32_depth` setting for those that start later in this run, which
-/// the frontend takes over (`Bus::win32_depth_changed`): the settings
-/// window shows it, and saves it if asked to. The windows are told and
-/// the desktop is set and painted again, as by `set_display_mode`.
+/// `windows_color_depth` setting for those that start later in this run,
+/// which the frontend takes over (`Bus::win32_depth_changed`): the settings
+/// window shows it, and saves it if asked to. The windows are told and the
+/// desktop is set and painted again, as by `set_display_mode`.
 pub fn set_desktop_depth(cpu: &mut Cpu, depth: crate::config::DesktopDepth) {
     let old = display_mode(cpu);
     let before = screen::desktop(cpu);
@@ -205,6 +204,8 @@ pub fn screen_metric(cpu: &Cpu, index: u32) -> i32 {
         60 => h + 12,
         61 => w + 8,
         62 => h + 8,
+        // SM_DBCSENABLED (fixtures/probe-winnls).
+        42 => crate::win32::nls::ansi(cpu).dbcs().is_some() as i32,
         _ => metric(index),
     }
 }
@@ -378,7 +379,8 @@ pub fn gray_brush(cpu: &mut Cpu) -> u32 {
     brush
 }
 
-/// SetSysColors(count, indices, colors).
+/// SetSysColors(count, indices, colors): the whole system's colors, which
+/// stay when the program ends (fixtures/probe-win16-sys-colors).
 pub fn set_sys_colors(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     super::init(cpu);
     let count = args[0] as usize;
@@ -387,33 +389,46 @@ pub fn set_sys_colors(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if cpu.bus.guest_faulted() {
         return None;
     }
-    for (&i, &c) in indices.iter().zip(&colors) {
+    change_sys_colors(cpu, &indices, &colors);
+    super::message::sys_colors_changed(cpu)
+}
+
+/// The system colors `indices` become `colors`, their brushes too, and the
+/// desktop is drawn again.
+pub(crate) fn change_sys_colors(cpu: &mut Cpu, indices: &[u32], colors: &[u32]) {
+    super::init(cpu);
+    for (&i, &c) in indices.iter().zip(colors) {
+        let c = gdi32::in_default_palette(c);
         let i = i as usize;
         let state = user(cpu);
         if i >= state.colors.len() {
             continue;
         }
-        state.colors[i] = c & 0xFF_FFFF;
+        state.colors[i] = c;
         let handle = state.color_brushes[i];
         if let Some(gdi32::Object {
             kind: Kind::Brush { brush },
             ..
         }) = gdi32::gdi(cpu).get_mut(handle)
         {
-            brush.color = c & 0xFF_FFFF;
+            brush.color = c;
         }
     }
     if user(cpu).desktop {
         super::paint::redraw_screen(cpu);
     }
-    Some(TRUE)
 }
 
 /// The LOGFONTA of the screen's 8-point MS Sans Serif, bold or not, in
-/// the system locale's character set.
+/// the system locale's character set. A Japanese Windows 98 SE has 9-point
+/// MS UI Gothic, never bold, for its captions, menus, messages and icons
+/// (fixtures/probe-japanese-faces).
 pub fn sans_serif(cpu: &Cpu, bold: bool) -> Vec<u8> {
     let weight = if bold { 700 } else { 400 };
     let charset = crate::win32::nls::current(cpu).charset;
+    if charset == crate::win32::nls::SHIFTJIS_CHARSET {
+        return gdi32::font::logfont(-12, 0, 400, charset, 0, "MS UI Gothic");
+    }
     gdi32::font::logfont(-11, 0, weight, charset, 0x22, "MS Sans Serif")
 }
 
@@ -1080,9 +1095,9 @@ mod tests {
         assert_eq!(display_mode(&cpu), (640, 480, 16));
     }
 
-    /// Display Properties' depth goes to the frontend's `win32_depth`
-    /// setting; a program's ChangeDisplaySettings, its own while it
-    /// runs, doesn't.
+    /// Display Properties' depth goes to the frontend's
+    /// `windows_color_depth` setting; a program's ChangeDisplaySettings,
+    /// its own while it runs, doesn't.
     #[test]
     fn display_properties_depth_is_the_setting() {
         use crate::config::DesktopDepth;
@@ -1136,5 +1151,27 @@ mod tests {
         assert_eq!(brush(&mut cpu, COLORS.len() as u32), 0);
         user(&mut cpu).colors[COLOR_BTNHIGHLIGHT as usize] = 0xE0E0E0;
         assert_eq!(control(&mut cpu), solid);
+    }
+
+    /// SetSysColors changes the brush of a color with it, keeps the color of
+    /// the default palette that a palette's COLORREF names, and ignores an
+    /// index past the last color, as on Windows 98 SE
+    /// (fixtures/probe-win16-sys-colors).
+    #[test]
+    fn set_sys_colors_changes_the_brushes_too() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        init_colors(&mut cpu);
+        for (color, kept) in [
+            (0x03_0201, 0x03_0201),
+            (0x0100_0003, 0x00_8080),
+            (0x0100_00C8, 0),
+            (0x0203_0201, 0),
+            (0x020A_0AFA, 0x00_00FF),
+        ] {
+            change_sys_colors(&mut cpu, &[60, 15], &[0x01_0101, color]);
+            assert_eq!(user(&mut cpu).color(15), kept, "{color:08X}");
+            let face = brush(&mut cpu, 15);
+            assert_eq!(brush_of(&mut cpu, face).color, kept, "{color:08X}");
+        }
     }
 }

@@ -1494,9 +1494,11 @@ fn every_device_ends_alike_wherever_the_host_folders_are() {
     let frames = || Frames::new(16, 25, 0x5EED);
     let a = run("place", frames(), Leak::None, Extra::None);
     let b = run("place-in-a-folder-with-a-longer-name", frames(), Leak::None, Extra::None);
-    // The paths are in DOS's drives (`DOS.disk`), and the section's
-    // header has its length.
-    let paths = |d: &String| d.starts_with("DOS (") || d.starts_with("DOS.disk (");
+    // The paths are in DOS's drives (`DOS.disk`) and in what each drive's
+    // mount gave the machine (`OWNS`, savestate/owners.rs), whose code is
+    // over them, and the headers of both sections have their lengths.
+    let held = ["DOS (", "DOS.disk (", "OWNS ("];
+    let paths = |d: &String| held.iter().any(|part| d.starts_with(part));
     for (x, y) in a.iter().zip(&b) {
         let differ: Vec<String> = differences(x, y).into_iter().filter(|d| !paths(d)).collect();
         assert!(differ.is_empty(), "at {} ms the runs differ in: {}", x.ms, differ.join(", "));
@@ -1582,7 +1584,7 @@ const ABSENT_SECTIONS: &[(&str, &str)] = &[
     ("IDE", "the IDE channels are a booted system's"),
     ("FDC", "the floppy disk controller is a booted system's"),
     ("SHRD", "shared disks are a booted system's"),
-    ("SBHS", "the SB 2.0's and SB Pro's high-speed mode: the machine's AWE32 has none"),
+    ("SBHS", "a high-speed command's transfer (90h, 91h, 98h, 99h), which the program doesn't start"),
     ("PNP", "the ISA Plug and Play card is a ViBRA16C: the machine's card is an AWE32"),
     ("CMS", "the CMS chips are a Game Blaster's or an SB 2.0's: the machine's card is an AWE32"),
     ("VFX1", "the VFX1 headset is a VR headset's: its tracking is the host's, as the VR pads are"),
@@ -1591,6 +1593,9 @@ const ABSENT_SECTIONS: &[(&str, &str)] = &[
     ("LOCK", "file region locks (INT 21h AH=5Ch), which the run's program never takes"),
     ("LABL", "labels SetVolumeLabelA gave drives: the run starts no Win32 program"),
     ("ALIA", "host folders' aliases other than those made afresh: the run makes no long names"),
+    ("ODSC", "the discs of open files that aren't in their drives: the run changes no disc"),
+    ("JOIN", "the discs that joined a drive's own: the run changes no disc"),
+    ("DIMG", "the disk images written to are a booted system's"),
 ];
 
 /// Parts of the save state that the run doesn't change, and why.
@@ -1628,6 +1633,7 @@ const STILL: &[(&str, &str)] = &[
     ("RC", "RC waiting to come back after a command line it ran, which the run doesn't start"),
     ("ANSI", "the console's ANSI.SYS state: the run's program writes no escape sequences"),
     ("KEYQ", "queued keys INT 09h hasn't taken yet, none left at the stops"),
+    ("GFIX", "the game fixes that applied: no fix is for the run's program"),
 ];
 
 /// The `Bus` fields saved as a section of their own (or in one with the
@@ -1657,6 +1663,7 @@ const SECTION_FIELDS: &[(&str, &str)] = &[
     ("vfx1", "VFX1"),
     ("win32", "W32"),
     ("frame_cap", "PACE"),
+    ("game_fixes_applied", "GFIX"),
     ("video_cost", "VBUS"),
 ];
 

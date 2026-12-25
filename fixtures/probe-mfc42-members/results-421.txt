@@ -1,0 +1,136 @@
+C:\MFC42.DLL
+== styles
+  7c index=-16 old=40000000 new=44000000
+  7d index=-16 old=40000000 new=44000000
+modify 0 4000000 0=1 last=4242 style=44000000
+  7c index=-16 old=44000000 new=44010000
+  7d index=-16 old=44000000 new=44010000
+modify 0 10000 0=1 last=4242 style=44010000
+modify 0 10000 0=0 last=4242 style=44010000
+  7c index=-16 old=44010000 new=44020000
+  7d index=-16 old=44010000 new=44020000
+modify 10000 20000 0=1 last=4242 style=44020000
+modify 20000 20000 0=0 last=4242 style=44020000
+  7c index=-16 old=44020000 new=44000000
+  7d index=-16 old=44020000 new=44000000
+  position flags=37
+modify 20000 0 20=1 last=4242 style=44000000
+modify 20000 0 20=0 last=4242 style=44000000
+enabled=1 last=4242
+disabled=0 last=4242
+== texts
+text 40=12 [Caption text] last=4242
+  USER32 40=12 [Caption text]
+text 8=7 [Caption] last=4242
+  USER32 8=7 [Caption]
+text 1=0 [] last=4242
+  USER32 1=0 []
+text 0=0 [] last=4242
+  USER32 0=0 []
+  STATIC 5=4 [Capt]
+  STATIC 0=0 []
+  STATIC -1=12 [Caption text]
+  STATIC 65536=0 []
+  STATIC 65541=4 [Capt]
+  WM_GETTEXT size=5 buffer=1 first=0
+  own class 5=4 [Capt]
+  WM_GETTEXT size=0 buffer=1 first=0
+  own class 0=0 []
+  WM_GETTEXT size=65535 buffer=1 first=0
+  own class -1=12 [Caption text]
+  WM_GETTEXT size=0 buffer=1 first=0
+  own class 65536=0 []
+  WM_GETTEXT size=5 buffer=1 first=0
+  own class 65541=4 [Capt]
+  destroyed 5=0 []
+  destroyed 0=0 [untouched]
+  destroyed -1=0 []
+  destroyed 65536=0 [untouched]
+  destroyed 65541=0 []
+  sent 0 0=0 [untouched]
+  WM_GETTEXT size=0 buffer=1 first=117
+  sent 1 0=0 [untouched]
+  sent 0 5=4 [Capt]
+  WM_GETTEXT size=5 buffer=1 first=117
+  sent 1 5=4 [Capt]
+  WM_GETTEXT size=5 buffer=1 first=0
+  own answer 5=1 [Xntouched]
+  WM_GETTEXT size=1 buffer=1 first=0
+  own answer 1=1 [Xntouched]
+  WM_GETTEXT size=0 buffer=1 first=0
+  own answer 0=1 [Xntouched]
+  WM_GETTEXT size=5 buffer=1 first=0
+  own answer 5=0 [Xntouched]
+  WM_GETTEXT size=1 buffer=1 first=0
+  own answer 1=0 [Xntouched]
+  WM_GETTEXT size=0 buffer=1 first=0
+  own answer 0=0 [Xntouched]
+InternalGetWindowText=1
+  5=0 [untouched] last=120
+  1=0 [untouched] last=120
+  0=0 [untouched] last=120
+  -1=0 [untouched] last=120
+  65536=0 [untouched] last=120
+  65541=0 [untouched] last=120
+other process=1
+  5=4 [Othe]
+  1=0 []
+  0=0 []
+  -1=13 [Other process]
+  65536=0 []
+  65541=4 [Othe]
+item 0 [first] length=5 last=4242
+item 1 [] length=0 last=4242
+item 2 [third entry] length=11 last=4242
+== pens
+pen this=1 last=0
+style=0 width=1 color=0
+deleted this=1 gone=1
+pen this=1 last=0
+style=2 width=0 color=112233
+deleted this=1 gone=1
+pen this=1 last=0
+style=5 width=3 color=445566
+deleted this=1 gone=1
+== selections
+slots stock=1 font=1
+slots back=1 text=1
+  old=1 last=0
+  draw=1 attr=1
+  old=1 last=0
+  draw=1 attr=1
+  old=1 last=0
+  draw=1 attr=1
+missing stock=0 last=0
+  old=1 last=0
+  draw=1 attr=1
+null brush=0 last=0
+  old=1 last=0
+  draw=1 attr=1
+  old=1 last=0
+  draw=1 attr=1
+null pen=0 last=0
+back=ffffff last=4242 draw=10203 attr=10203
+text=0 last=4242 draw=40506 attr=40506
+no attr stock=1 last=0
+  draw=1 attr=0
+== destructors
+616 subclass=1
+alive=0 field=0 last=0
+empty field=0 last=4242
+656 subclass=1
+alive=0 field=0 last=0
+empty field=0 last=4242
+793 subclass=1
+alive=0 field=0 last=0
+empty field=0 last=4242
+795 subclass=1
+alive=0 field=0 last=0
+empty field=0 last=4242
+609 subclass=1
+alive=0 field=0 last=0
+empty field=0 last=4242
+692 subclass=1
+alive=0 field=0 last=0
+empty field=0 last=4242
+done

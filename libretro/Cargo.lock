@@ -677,14 +677,13 @@ dependencies = [
 
 [[package]]
 name = "getrandom"
-version = "0.3.4"
+version = "0.4.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "899def5c37c4fd7b2664648c28120ecec138e4d395b459e5ca34f9cce2dd77fd"
+checksum = "5f75376cdd048a779756122d303fbc591883b726d51683b0d6f681990d188f3f"
 dependencies = [
  "cfg-if",
  "libc",
  "r-efi",
- "wasip2",
 ]
 
 [[package]]
@@ -913,6 +912,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "if-addrs"
+version = "0.16.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "66e27d2dfde140aa27f47efd755d684f7149e8144084b1ccca0c09870b1fca05"
+dependencies = [
+ "libc",
+ "windows-sys",
+]
+
+[[package]]
 name = "image"
 version = "0.25.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -983,6 +992,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "bbd2bcb4c963f2ddae06a2efc7e9f3591312473c50c6685e1f298068316e66fe"
 
 [[package]]
+name = "lewton"
+version = "0.10.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "777b48df9aaab155475a83a7df3070395ea1ac6902f5cd062b8f2b028075c030"
+dependencies = [
+ "byteorder",
+ "ogg",
+ "tinyvec",
+]
+
+[[package]]
 name = "libbz2-rs-sys"
 version = "0.2.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -990,9 +1010,9 @@ checksum = "34b357333733e8260735ba5894eb928c02ecc69c78715f01a8019e7fa7f2db4c"
 
 [[package]]
 name = "libc"
-version = "0.2.189"
+version = "0.2.192"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3eaf3ede3fee6db1a4c2ee091bf8a8b4dccdc6d17f656fb07896ee72867612f2"
+checksum = "8cccbe505377e09edd634cc071be482879f2a2c6e8503a71693da34dba924308"
 
 [[package]]
 name = "libloading"
@@ -1002,6 +1022,15 @@ checksum = "754ca22de805bb5744484a5b151a9e1a8e837d5dc232c2d7d8c2e3492edc8b60"
 dependencies = [
  "cfg-if",
  "windows-link",
+]
+
+[[package]]
+name = "libmimalloc-sys"
+version = "0.1.49"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6a45a52f43e1c16f667ccfe4dd8c85b7f7c204fd5e3bf46c5b0db9a5c3c0b8e9"
+dependencies = [
+ "cc",
 ]
 
 [[package]]
@@ -1038,6 +1067,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f1c46f3fcd2e888afdb01a07efc071cb21300e07c68d32c3e8b01b5c8cb1fcaa"
 
 [[package]]
+name = "lzma-rust2"
+version = "0.27.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "20067898f0c218545f6e00c366a15d9e266ef4214de13dd68923f4d57a62ce9f"
+
+[[package]]
 name = "managed"
 version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1066,6 +1101,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d1219ed1b7f229ee7104d281dd01d6802fe28bb6e95d292942c4daacdeb798c0"
 dependencies = [
  "libc",
+]
+
+[[package]]
+name = "mimalloc"
+version = "0.1.52"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2d4139bb28d14ad1facf21d5eb8825051b326e172d216b39f6d31df53cc97862"
+dependencies = [
+ "libmimalloc-sys",
 ]
 
 [[package]]
@@ -1155,6 +1199,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "ogg"
+version = "0.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6951b4e8bf21c8193da321bcce9c9dd2e13c858fe078bf9054a288b419ae5d6e"
+dependencies = [
+ "byteorder",
+]
+
+[[package]]
 name = "once_cell"
 version = "1.21.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1207,6 +1260,33 @@ checksum = "3f9004fa786827c64dec526454e5f9de6f9a6426b9e239124fed494ab4816776"
 dependencies = [
  "oxideav-core",
 ]
+
+[[package]]
+name = "oxisynth"
+version = "0.1.0"
+dependencies = [
+ "bitflags 2.13.2",
+ "lewton",
+ "log",
+ "oxisynth-chorus",
+ "oxisynth-reverb",
+ "soundfont",
+]
+
+[[package]]
+name = "oxisynth-chorus"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "755d6ea336fc37043b00a1b54198e24cb4537c509435c7aca2d837d36185703b"
+dependencies = [
+ "log",
+]
+
+[[package]]
+name = "oxisynth-reverb"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bdbb2d72d399b03dc7546c1087fabcdba68402f987bea903fe284c946fcca7aa"
 
 [[package]]
 name = "peniko"
@@ -1355,9 +1435,9 @@ dependencies = [
 
 [[package]]
 name = "r-efi"
-version = "5.3.0"
+version = "7.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "69cdb34c158ceb288df11e18b4bd39de994f6657d83847bdffdbd7f346754b0f"
+checksum = "985ede7b27e96936c369ba18787c9178af0ef38d130792fc88e936242a7071c4"
 
 [[package]]
 name = "read-fonts"
@@ -1399,7 +1479,7 @@ checksum = "cab834c73d247e67f4fae452806d17d3c7501756d98c8808d7c9c7aa7d18f973"
 
 [[package]]
 name = "rust-dos"
-version = "1.10.2"
+version = "1.11.0"
 dependencies = [
  "ab_glyph_rasterizer",
  "base64",
@@ -1419,11 +1499,12 @@ dependencies = [
  "hayro",
  "hmac",
  "iced-x86",
+ "if-addrs",
  "jpeg-decoder",
  "libc",
- "libloading",
  "md-5",
  "memchr",
+ "miniz_oxide 0.9.1",
  "oxideav-core",
  "oxideav-indeo",
  "oxideav-mp2",
@@ -1453,6 +1534,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sevenz-rust2",
+ "sha1",
  "sha2",
  "skrifa 0.46.2",
  "smoltcp",
@@ -1466,7 +1548,7 @@ dependencies = [
 
 [[package]]
 name = "rust-dos-adlibgold"
-version = "1.10.2"
+version = "1.11.0"
 dependencies = [
  "rust-dos-audio-core",
  "rust-dos-dma",
@@ -1475,21 +1557,21 @@ dependencies = [
 
 [[package]]
 name = "rust-dos-audio-core"
-version = "1.10.2"
+version = "1.11.0"
 dependencies = [
  "rust-dos-savestate",
 ]
 
 [[package]]
 name = "rust-dos-dma"
-version = "1.10.2"
+version = "1.11.0"
 dependencies = [
  "rust-dos-savestate",
 ]
 
 [[package]]
 name = "rust-dos-gameblaster"
-version = "1.10.2"
+version = "1.11.0"
 dependencies = [
  "rust-dos-audio-core",
  "rust-dos-savestate",
@@ -1497,7 +1579,7 @@ dependencies = [
 
 [[package]]
 name = "rust-dos-gus"
-version = "1.10.2"
+version = "1.11.0"
 dependencies = [
  "rust-dos-audio-core",
  "rust-dos-dma",
@@ -1508,18 +1590,18 @@ dependencies = [
 
 [[package]]
 name = "rust-dos-hostdirs"
-version = "1.10.2"
+version = "1.11.0"
 dependencies = [
  "dirs",
 ]
 
 [[package]]
 name = "rust-dos-inno"
-version = "1.10.2"
+version = "1.11.0"
 dependencies = [
  "crc32fast",
  "flate2",
- "lzma-rust2 0.23.0",
+ "lzma-rust2 0.27.0",
  "md-5",
  "sha1",
  "sha2",
@@ -1527,7 +1609,7 @@ dependencies = [
 
 [[package]]
 name = "rust-dos-installshield"
-version = "1.10.2"
+version = "1.11.0"
 dependencies = [
  "flate2",
  "md-5",
@@ -1535,16 +1617,17 @@ dependencies = [
 
 [[package]]
 name = "rust-dos-libretro"
-version = "1.10.2"
+version = "1.11.0"
 dependencies = [
  "glow",
+ "mimalloc",
  "rust-dos",
  "zip",
 ]
 
 [[package]]
 name = "rust-dos-lpt-dac"
-version = "1.10.2"
+version = "1.11.0"
 dependencies = [
  "rust-dos-audio-core",
  "rust-dos-savestate",
@@ -1552,19 +1635,19 @@ dependencies = [
 
 [[package]]
 name = "rust-dos-mpu401"
-version = "1.10.2"
+version = "1.11.0"
 dependencies = [
+ "oxisynth",
  "rust-dos-audio-core",
  "rust-dos-gus",
  "rust-dos-mt32",
  "rust-dos-savestate",
  "rust-dos-sc55",
- "rustysynth",
 ]
 
 [[package]]
 name = "rust-dos-mt32"
-version = "1.10.2"
+version = "1.11.0"
 dependencies = [
  "libloading",
  "rust-dos-hostdirs",
@@ -1572,11 +1655,11 @@ dependencies = [
 
 [[package]]
 name = "rust-dos-ne"
-version = "1.10.2"
+version = "1.11.0"
 
 [[package]]
 name = "rust-dos-opl"
-version = "1.10.2"
+version = "1.11.0"
 dependencies = [
  "nuked-opl3",
  "rust-dos-audio-core",
@@ -1585,11 +1668,11 @@ dependencies = [
 
 [[package]]
 name = "rust-dos-pe"
-version = "1.10.2"
+version = "1.11.0"
 
 [[package]]
 name = "rust-dos-rc"
-version = "1.10.2"
+version = "1.11.0"
 dependencies = [
  "rust-dos-savestate",
  "rust-dos-zip",
@@ -1597,7 +1680,7 @@ dependencies = [
 
 [[package]]
 name = "rust-dos-runlock"
-version = "1.10.2"
+version = "1.11.0"
 dependencies = [
  "libc",
  "rust-dos-hostdirs",
@@ -1608,11 +1691,11 @@ dependencies = [
 
 [[package]]
 name = "rust-dos-savestate"
-version = "1.10.2"
+version = "1.11.0"
 
 [[package]]
 name = "rust-dos-sc55"
-version = "1.10.2"
+version = "1.11.0"
 dependencies = [
  "dirs",
  "rust-dos-hostdirs",
@@ -1622,7 +1705,7 @@ dependencies = [
 
 [[package]]
 name = "rust-dos-soundblaster"
-version = "1.10.2"
+version = "1.11.0"
 dependencies = [
  "rust-dos-audio-core",
  "rust-dos-dma",
@@ -1635,7 +1718,7 @@ dependencies = [
 
 [[package]]
 name = "rust-dos-tandy"
-version = "1.10.2"
+version = "1.11.0"
 dependencies = [
  "rust-dos-audio-core",
  "rust-dos-savestate",
@@ -1643,7 +1726,7 @@ dependencies = [
 
 [[package]]
 name = "rust-dos-zip"
-version = "1.10.2"
+version = "1.11.0"
 dependencies = [
  "flate2",
  "zip",
@@ -1669,12 +1752,6 @@ name = "rustversion"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
-
-[[package]]
-name = "rustysynth"
-version = "1.3.6"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e3ca93af923df5fc03beddbf464242620fd24daa9e10f9ecd56eb9571eb7ba38"
 
 [[package]]
 name = "semver"
@@ -1853,6 +1930,10 @@ dependencies = [
  "libc",
  "windows-sys",
 ]
+
+[[package]]
+name = "soundfont"
+version = "0.1.0"
 
 [[package]]
 name = "stable_deref_trait"
@@ -2049,6 +2130,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "tinyvec"
+version = "1.13.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fd3ca314f692efd6c868f8408f53fe444634a845f96c028b97d35f6a1f79f0ee"
+
+[[package]]
 name = "tokio"
 version = "1.53.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2209,15 +2296,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ccf3ec651a847eb01de73ccad15eb7d99f80485de043efb2f370cd654f4ea44b"
 
 [[package]]
-name = "wasip2"
-version = "1.0.4+wasi-0.2.12"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b67efb37e106e55ce722a510d6b5f9c17f083e5fc79afc2badeb12cc313d9487"
-dependencies = [
- "wit-bindgen",
-]
-
-[[package]]
 name = "wasm-bindgen"
 version = "0.2.129"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2371,12 +2449,6 @@ dependencies = [
  "cfg-if",
  "windows-sys",
 ]
-
-[[package]]
-name = "wit-bindgen"
-version = "0.57.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1ebf944e87a7c253233ad6766e082e3cd714b5d03812acc24c318f549614536e"
 
 [[package]]
 name = "xmlparser"

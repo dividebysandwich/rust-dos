@@ -526,7 +526,19 @@ static APIS: &[Api] = &[
     stdcall("VarR8FromCy", 82, 3, variant::var_r8_from_cy),
     stdcall("VarR8FromDec", 220, 2, decimal::var_r8_from_dec),
     stdcall("VarI1FromI2", 245, 2, variant::var_i1_from_i2),
+    stdcall("OleCreatePropertyFrame", 417, 11, ole_create_property_frame),
 ];
+
+/// OleCreatePropertyFrame(...): a stand-in for the dialog with an
+/// object's property pages. There is none here, so it shows nothing and
+/// gives E_OUTOFMEMORY, an error that its documentation lists. Windows
+/// Media Player 6.4's control calls it for its Options.
+/// OLEPRO32 has the function too.
+pub(super) fn ole_create_property_frame(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    let function = "OleCreatePropertyFrame";
+    super::log_stand_in(cpu, "OLEAUT32.DLL", function, "shows no dialog and fails");
+    Some(crate::win32::com::E_OUTOFMEMORY)
+}
 
 /// The classes whose objects CoCreateInstance and OleLoadFromStream
 /// make: OLE's standard picture and font. Windows 98 SE registers both
@@ -879,7 +891,7 @@ crate::state_fields!(State {
 });
 
 /// The address of OLEAUT32's function `name`, for a task to call.
-fn address_of(name: &str) -> u32 {
+pub(crate) fn address_of(name: &str) -> u32 {
     let index = APIS
         .iter()
         .position(|a| a.name == name)

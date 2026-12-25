@@ -4,9 +4,12 @@
 //! buffers; and the hardware cursor on top.
 //!
 //! From 86Box's vid_voodoo_banshee.c (`banshee_render_16bpp_tiled`,
-//! `banshee_overlay_draw`, `banshee_hwcursor_draw`; Sarah Walker, GPLv2)
-//! and section 8 of 3dfx's Voodoo3 specification. The picture is drawn
-//! whole when the display asks, not a line at a time as 86Box does.
+//! `banshee_overlay_draw`, `banshee_hwcursor_draw`) and section 8 of 3dfx's
+//! Voodoo3 specification. The picture is drawn whole when the display asks,
+//! not a line at a time as 86Box does.
+//!
+//! 86Box's vid_voodoo_banshee.c (86Box is under the GPL 2.0 or later):
+//! Copyright 2008-2020 Sarah Walker.
 
 use super::super::mem::Vram;
 use super::super::mirror::{BufferKey, Cursor, LayoutKey, Overlay, Scanout, Surface};
@@ -831,10 +834,11 @@ impl Voodoo {
         // The 3D engine draws into its buffers without marking the pages
         // it changes: memory shown that shares pages with them goes again
         // whenever the picture may have changed, after the drawing queued.
-        // The rows of the 3D buffers read back for it turn hot, as for a
-        // program's read: the scanout reads them again every frame the
-        // picture changes, which costs a read back from the GPU each
-        // time, while the software rasterizer leaves them in the memory.
+        // The rows of the 3D buffers read back for it count as a wait, as
+        // for a program's read (`gpu_wait`): the scanout reads them again
+        // every frame the picture changes, which costs a read back from
+        // the GPU each time, while the software rasterizer leaves them in
+        // the memory.
         // `gpu_takes` refuses the GPU while the software picture is
         // wanted for the same reason.
         let shared: Vec<(u32, u32)> = spans

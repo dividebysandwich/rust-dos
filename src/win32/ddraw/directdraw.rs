@@ -48,6 +48,11 @@ pub struct DirectDraw {
     /// minimized again. Restore fails with DDERR_WRONGMODE meanwhile, and
     /// the primary surface's palette stays out of the DAC.
     pub deactivated: Since<{ super::DEACTIVATED_SAVED }, bool>,
+    /// The mode its SetDisplayMode set, until RestoreDisplayMode or
+    /// `display::leave_exclusive` gives it back; (0, 0, 0) for none.
+    /// It is kept while the window is away, and set again when the window
+    /// comes back (`WINDOW_REACTIVATE`).
+    pub own_mode: Since<{ super::OWN_MODE_SAVED }, (u32, u32, u32)>,
 }
 
 pub const DDSCL_FULLSCREEN: u32 = 0x1;
@@ -688,12 +693,20 @@ fn device_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         }
         FOCUS_ACTIVE if t.var(DEVICE_TURNS) < 2 => {
             // The probe's focus window was the foreground one; what
-            // Windows does when it isn't hasn't been probed (#4216).
+            // Windows does when it isn't, or when the device window is
+            // another thread's, hasn't been probed (#4216). Another
+            // thread's device window shares its owner's input queue, and
+            // each turn would wait for the focus window's thread.
             let device = t.var(DEVICE_HWND);
             let focus = ddraw(cpu, id).map_or(0, |d| d.focus);
             let user = &cpu.bus.win32.user;
             let top = user.top_level(focus);
-            if focus == 0 || !user.is_window(device) || user.foreground_window() != top {
+            let thread = |hwnd| user.window(hwnd).map(|w| w.tid);
+            if focus == 0
+                || !user.is_window(device)
+                || user.foreground_window() != top
+                || thread(device) != thread(top)
+            {
                 return Next::Done(DD_OK);
             }
             Next::call(
@@ -725,6 +738,9 @@ const APP_PROC: usize = 3;
 const APP_MSG: usize = 4;
 const APP_WP: usize = 6;
 const APP_LP: usize = 7;
+/// The wParam and lParam of the WM_DISPLAYCHANGE that `WINDOW_REACTIVATE`
+/// has to send; 0 for none.
+const APP_NOTICE: usize = 8;
 
 /// DirectDraw's procedure took WM_ACTIVATEAPP for the window of
 /// exclusive mode; the task returns what the program's procedure does.
@@ -742,10 +758,11 @@ const APP_LP: usize = 7;
 /// DirectDraw makes the window cover the screen (SetWindowPos with
 /// SWP_NOZORDER and SWP_NOACTIVATE) and topmost (HWND_TOPMOST,
 /// SWP_NOMOVE, SWP_NOSIZE, SWP_NOACTIVATE), and then the program's
-/// procedure gets WM_ACTIVATEAPP. The mode stays the desktop's: the
-/// program sets its own again, and its surfaces restore in whichever
-/// mode it is. `fixtures/probe-ddraw-deactivate` found all of this on
-/// Windows 98 SE (#3220).
+/// procedure gets WM_ACTIVATEAPP. In between the program's mode is set
+/// again, and the windows get WM_DISPLAYCHANGE once the window covers the
+/// screen. Its surfaces stay lost until it restores them.
+/// `fixtures/probe-ddraw-deactivate` found this on Windows 98 SE with an
+/// S3 Trio64, a ViRGE and three setups of a Voodoo3 (#3220, #4204).
 ///
 /// In exclusive mode in the desktop's mode, which the object didn't set,
 /// GDI gets the screen and its palette back, and every window is painted
@@ -754,7 +771,8 @@ const APP_LP: usize = 7;
 /// DAC on `WINDOW_REACTIVATE`, as SetCooperativeLevel puts it there.
 /// With DDSCL_NOWINDOWCHANGES the window stays where it is: the flag
 /// keeps DirectDraw from minimizing or restoring the window on
-/// activation (DirectX 7's SetCooperativeLevel).
+/// activation (DirectX 7's SetCooperativeLevel). The mode changes and
+/// WM_DISPLAYCHANGE are the same (`probe-ddraw-deactivate`).
 ///
 /// With a device window that DirectDraw made, the window here is the
 /// focus window (`activation_window`). Losing the activation, the focus
@@ -762,6 +780,22 @@ const APP_LP: usize = 7;
 /// desktop's size; once the focus window is restored and active again,
 /// the device window is shown, and the focus window keeps the place the
 /// program gave it (`fixtures/probe-ddraw-device-window`).
+///
+/// A full-screen Direct3D 8 device's focus window is minimized too when a
+/// DOS program takes the activation, though the device sets its level
+/// with DDSCL_NOWINDOWCHANGES, and is left where it is on its return:
+/// Windows 98 SE with DirectX 8.0a does that
+/// (fixtures/probe-dos-child-suspended, `dosscr.c`). Another window's
+/// activation, which no probe has shown, leaves it where it is, as the
+/// built-in Windows has no taskbar to restore it from. There the program's
+/// procedure gets no WM_SIZE and no WM_KILLFOCUS, though the window is
+/// minimized; here ShowWindow sends the one and the deactivation the
+/// other.
+///
+/// After a DOS program, Windows 98 SE's DirectDraw set the program's
+/// mode again as its window was restored, at 640x480x16 on an S3 card
+/// and on a Voodoo3 (`dosscr.c`), and so does `WINDOW_REACTIVATE` here
+/// (`display::own_mode_again`), whatever the card.
 fn app_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     use user32::window::{
         HWND_TOPMOST, SW_HIDE, SW_SHOWNA, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
@@ -770,6 +804,10 @@ fn app_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     let hwnd = t.var(1);
     let id = t.var(APP_ID);
     let moves = ddraw(cpu, id).is_some_and(|d| d.level & DDSCL_NOWINDOWCHANGES == 0);
+    let queue = cpu.bus.win32.user.window_queue(hwnd);
+    let minimizes = moves
+        || crate::win32::dosvm::deactivated_by_dos(&cpu.bus.win32, queue)
+            && crate::win32::d3d8::device::full_screen_on(cpu, id);
     let deliver = |cpu: &Cpu, t: &Task, next: u16| {
         let args = [
             t.var(APP_PROC),
@@ -785,18 +823,37 @@ fn app_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             if let Some(d) = ddraw(cpu, id) {
                 *d.deactivated = true;
             }
-            let window = if moves { "minimized" } else { "kept" };
+            let window = if minimizes { "minimized" } else { "kept" };
             cpu.bus.log_string(&format!(
                 "[DDRAW] Window {hwnd:08X} of exclusive mode lost the activation: \
                  the desktop's mode back, the window {window}"
             ));
-            if state(cpu).display.mode_owner == id {
-                display::restore(cpu);
-            } else {
-                crate::win32::gdi32::palette::show_system_palette(cpu);
-                user32::paint::redraw_screen(cpu);
+            // The windows get the WM_DISPLAYCHANGE of the desktop's mode
+            // before this one is minimized and gets WM_ACTIVATEAPP, as in
+            // `probe-ddraw-deactivate`'s and `dosscr.c`'s logs.
+            let (_, notice) = user32::sysparams::holding_notice(cpu, |cpu| {
+                if state(cpu).display.mode_owner == id {
+                    display::restore(cpu);
+                } else {
+                    crate::win32::gdi32::palette::show_system_palette(cpu);
+                    user32::paint::redraw_screen(cpu);
+                }
+            });
+            if let Some((wparam, lparam)) = notice {
+                let message = [
+                    user32::message::HWND_BROADCAST,
+                    user32::sysparams::WM_DISPLAYCHANGE,
+                    wparam,
+                    lparam,
+                ];
+                let notify = user32::address_of(cpu, "SendNotifyMessageA");
+                return Next::call(notify, &message, 6);
             }
-            if !moves || !cpu.bus.win32.user.is_window(hwnd) {
+            t.step = 6;
+            app_step(cpu, t, value)
+        }
+        (6, WINDOW_DEACTIVATE) => {
+            if !minimizes || !cpu.bus.win32.user.is_window(hwnd) {
                 return deliver(cpu, t, 2);
             }
             Next::call(
@@ -827,28 +884,64 @@ fn app_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             cpu.bus.log_string(&format!(
                 "[DDRAW] Window {hwnd:08X} of exclusive mode is active again"
             ));
+            crate::win32::dosvm::window_back(&mut cpu.bus.win32, queue);
+            // The windows get WM_DISPLAYCHANGE once the window covers the
+            // screen, before it gets WM_ACTIVATEAPP, as in
+            // `probe-ddraw-deactivate`'s logs.
+            let (_, notice) =
+                user32::sysparams::holding_notice(cpu, |cpu| display::own_mode_again(cpu, id));
+            if let Some((wparam, lparam)) = notice {
+                t.set(APP_NOTICE, wparam);
+                t.set(APP_NOTICE + 1, lparam);
+            }
+            t.step = 10;
+            app_step(cpu, t, value)
+        }
+        (10, WINDOW_REACTIVATE) => {
             show_primary_palette(cpu, id);
             if !moves {
-                return deliver(cpu, t, 3);
+                t.step = 2;
+                return app_step(cpu, t, value);
             }
             // With a device window that DirectDraw made, the focus window
             // stays where the program put it, and the device window,
-            // hidden as the activation left, is shown again.
-            if let Some(device) = made_device_window(cpu, id) {
-                let args = [device, SW_SHOWNA];
-                return Next::call(user32::address_of(cpu, "ShowWindow"), &args, 2);
-            }
+            // hidden as the activation left, covers the screen and is
+            // shown again.
+            let (window, next) = match made_device_window(cpu, id) {
+                Some(device) => (device, 8),
+                None => (hwnd, 1),
+            };
             let (w, h) = user32::sysparams::screen_size(cpu);
             let flags = SWP_NOZORDER | SWP_NOACTIVATE;
-            let args = [hwnd, 0, 0, 0, w as u32, h as u32, flags];
-            Next::call(user32::address_of(cpu, "SetWindowPos"), &args, 1)
+            let args = [window, 0, 0, 0, w as u32, h as u32, flags];
+            Next::call(user32::address_of(cpu, "SetWindowPos"), &args, next)
         }
+        (8, WINDOW_REACTIVATE) => match made_device_window(cpu, id) {
+            Some(device) => {
+                let args = [device, SW_SHOWNA];
+                Next::call(user32::address_of(cpu, "ShowWindow"), &args, 2)
+            }
+            None => {
+                t.step = 2;
+                app_step(cpu, t, value)
+            }
+        },
         (1, WINDOW_REACTIVATE) => {
             let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
             let args = [hwnd, HWND_TOPMOST, 0, 0, 0, 0, flags];
             Next::call(user32::address_of(cpu, "SetWindowPos"), &args, 2)
         }
-        (2, WINDOW_REACTIVATE) => deliver(cpu, t, 3),
+        (2, WINDOW_REACTIVATE) if t.var(APP_NOTICE) != 0 => {
+            let message = [
+                user32::message::HWND_BROADCAST,
+                user32::sysparams::WM_DISPLAYCHANGE,
+                t.var(APP_NOTICE),
+                t.var(APP_NOTICE + 1),
+            ];
+            let notify = user32::address_of(cpu, "SendNotifyMessageA");
+            Next::call(notify, &message, 9)
+        }
+        (2 | 9, WINDOW_REACTIVATE) => deliver(cpu, t, 3),
         _ => Next::Done(value),
     }
 }
@@ -1188,6 +1281,9 @@ fn set_mode_telling(cpu: &mut Cpu, args: &[u32], how: ModeNotice) -> Option<u32>
     for other in state(cpu).ids(|o| o.ddraw.is_some()) {
         if let Some(d) = ddraw(cpu, other) {
             d.mode_changed = other != id;
+            if other == id {
+                *d.own_mode = (w, h, bpp);
+            }
         }
     }
     cover_screen(cpu, id, notice)
@@ -1318,6 +1414,11 @@ fn restore_mode_telling(cpu: &mut Cpu, args: &[u32], how: ModeNotice) -> Option<
     // With no mode of DirectDraw's to give back, the window stays as it
     // is.
     let changed = display::owns_display(cpu);
+    // While its window is away the object still gets its mode back then
+    // (`probe-ddraw-deactivate`).
+    if let Some(d) = ddraw(cpu, id).filter(|d| !*d.deactivated) {
+        *d.own_mode = (0, 0, 0);
+    }
     let (_, notice) = changing_mode(cpu, how, display::restore);
     if !changed {
         return Some(DD_OK);
@@ -1728,7 +1829,7 @@ const DDWAITVB_BLOCKEND: u32 = 4;
 
 /// WaitForVerticalBlank(this, flags, event): the thread waits for the
 /// next vertical retrace to begin, or for the next frame's picture to
-/// begin after it.
+/// begin after it, and holds the system's lock meanwhile.
 pub fn wait_for_vertical_blank(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, flags, _] = args[..] else {
         return Some(DDERR_INVALIDPARAMS);
@@ -1741,7 +1842,13 @@ pub fn wait_for_vertical_blank(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         DDWAITVB_BLOCKBEGINEVENT => return Some(DDERR_UNSUPPORTED),
         _ => return Some(DDERR_INVALIDPARAMS),
     };
-    wait_until(cpu, until, DD_OK)
+    super::system_lock::hold_in_wait(cpu);
+    let result = wait_until(cpu, until, DD_OK);
+    if result.is_some() {
+        let tid = user32::current_tid(cpu);
+        super::system_lock::wait_ended(&mut cpu.bus.win32, tid);
+    }
+    result
 }
 
 /// Make the thread wait until the clock's `until` nanoseconds, the
@@ -1772,5 +1879,6 @@ crate::state_fields!(DirectDraw {
     card,
     proc,
     level_v1,
-    deactivated
+    deactivated,
+    own_mode
 });

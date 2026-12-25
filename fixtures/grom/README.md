@@ -24,9 +24,9 @@ plan that this folder had before used such an image.
 
 ## tutorial: from power-on to the first level's tutorial
 
-`tutorial.plan.json` with `toadforce.conf` (ToadForce, drawn in software
-in the deterministic run, Pentium II, 128 MB, the built-in Windows 98
-SE). The autoexec starts `RUN\BIN\LAUNCH.EXE`, which starts `GROM.EXE`.
+`tutorial.plan.json` with `toadforce.conf` (ToadForce, drawn in software,
+Pentium II, 128 MB, the built-in Windows 98 SE). The autoexec starts
+`RUN\BIN\LAUNCH.EXE`, which starts `GROM.EXE`.
 
     python fixtures/run.py fixtures/grom/tutorial.plan.json --setup toadforce
       --exe EXE --work DIR --name NAME --arg game=C_FOLDER --arg disc=MDS
@@ -68,3 +68,19 @@ Results of 0954f501b, #3851's branch (`compare.py --table`):
 | level+100000 | 16,765,946,735 | `685b970661b0d79976ef53fd394c728c` |
 | level+103000 | 17,063,624,789 | `b9bf87ddb3ad0f5f451b8678f639ad07` |
 | level+108000 | 17,559,731,681 | `00464956dd45ce22579120d8ed857821` |
+
+## film: the film after two flips in one frame
+
+`film.plan.json` is the start of the scene above at 90000 cycles, with
+the click on New game 2 s after `menu`, where main lost the film before
+#5080. The game shows its film in the first of its two buffers. It flips
+twice for each loading screen, and once more before the film if it counts
+an odd number of flips by then. It counts a flip that DirectDraw refused
+as made. Here the menu makes an odd number, and main refused three flips
+of the 638: the second of each loading screen, and the last one before
+the film. The second buffer stayed on the screen, and `film` was black.
+With no flip refused it shows the opening text.
+
+Whether the menu makes an odd number depends on the speed and on the
+moment of the click. With an even one, as at the 100000 of
+`tutorial.plan.json`, two flips were refused, which cancelled out.

@@ -11,6 +11,7 @@
 
 use crate::args::{Args, MakeConfigArgs};
 use rust_dos::almanac;
+use rust_dos::config_ui::{DiscAnswer, DiscGame, DiscJob, DiscRequest};
 use rust_dos::launch::{self, Launch};
 use rust_dos::make_config::{self, Game, Profile, Setting, Split, Start};
 use std::path::{Path, PathBuf};
@@ -19,11 +20,13 @@ use std::path::{Path, PathBuf};
 pub(crate) fn make_config(args: &Args, make: MakeConfigArgs) -> i32 {
     let result = match make.all {
         true => run_all(args, &make),
-        false => one(args, &make, &make.dir, !make.offline).map(|outcome| {
-            if let Some(note) = outcome.note() {
-                eprintln!("rust-dos make-config: {}", note);
-            }
-        }),
+        false => one_printed(args.config.as_deref(), &make, &make.dir, !make.offline).map(
+            |outcome| {
+                if let Some(note) = outcome.note() {
+                    eprintln!("rust-dos make-config: {}", note);
+                }
+            },
+        ),
     };
     match result {
         Ok(()) => 0,
@@ -40,7 +43,7 @@ fn absolute(path: &Path) -> Result<PathBuf, String> {
 
 /// How a game's configuration starts it.
 #[derive(Clone, Debug, PartialEq, Eq)]
-enum Outcome {
+pub(crate) enum Outcome {
     /// From a `[launch]` section.
     Launch,
     /// With the commands it had, which start the game a way of its own.
@@ -53,7 +56,7 @@ enum Outcome {
 
 impl Outcome {
     /// What the user should know of it, None when the game starts.
-    fn note(&self) -> Option<String> {
+    pub(crate) fn note(&self) -> Option<String> {
         match self {
             Outcome::Launch => None,
             Outcome::OwnStart => Some(
@@ -73,6 +76,132 @@ impl Outcome {
     }
 }
 
+/// Something `one` found that the user should know, which the command
+/// prints on stderr and the settings window shows in its own words.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Note {
+    /// The first disc couldn't be read for its installer.
+    Unreadable { disc: PathBuf, error: String },
+    /// The almanac's only game for the name searched, whose name is
+    /// another: it may be another game.
+    OtherName { slug: String, searched: String },
+    /// The almanac doesn't have the game.
+    NotInAlmanac { name: String },
+    /// A configuration's commands start the game a way of their own, and
+    /// --game-program's [launch] takes their place.
+    OwnCommands { source: PathBuf },
+    LaunchProblem(String),
+}
+
+impl Note {
+    /// The line the command prints.
+    pub(crate) fn text(&self) -> String {
+        match self {
+            Note::Unreadable { disc, error } => format!("{}: {}", disc.display(), error),
+            Note::OtherName { slug, searched } => {
+                format!("{} has {} for {}: --slug picks another", almanac::SITE, slug, searched)
+            }
+            Note::NotInAlmanac { name } => format!(
+                "{} doesn't have {}: the profile's own settings are used",
+                almanac::SITE,
+                name
+            ),
+            Note::LaunchProblem(problem) => format!(
+                "{}'s launch for the game isn't used: {}",
+                almanac::SITE,
+                problem
+            ),
+            Note::OwnCommands { source } => format!(
+                "{}'s commands start the game in a way of their own: \
+                 --game-program's [launch] takes their place",
+                source.display()
+            ),
+        }
+    }
+}
+
+/// What `one` made of a game's folder, nothing written yet.
+pub(crate) struct Made {
+    /// The game's name, as the almanac or the folder gives it.
+    pub(crate) name: String,
+    /// Its disc images, for D:.
+    pub(crate) discs: Vec<PathBuf>,
+    /// The programs on the first disc that may be its installer, as DOS
+    /// paths (`make_config::disc_installers`), and the one taken.
+    pub(crate) installers: Vec<String>,
+    pub(crate) installer: Option<String>,
+    /// The almanac's game whose settings the files have, by its slug.
+    pub(crate) slug: Option<String>,
+    pub(crate) files: Vec<make_config::File>,
+    /// The folder that is C:, which has to be there.
+    pub(crate) c_folder: Option<PathBuf>,
+    pub(crate) outcome: Outcome,
+}
+
+/// Why `one` made nothing.
+#[derive(Debug)]
+pub(crate) enum MakeError {
+    /// The almanac has several games for the name: the message, and the
+    /// games to pick one from (`--slug`).
+    Several(String, Vec<almanac::GameSummary>),
+    Lookup(String),
+    Failed(String),
+}
+
+impl From<String> for MakeError {
+    fn from(e: String) -> Self {
+        MakeError::Failed(e)
+    }
+}
+
+impl From<&str> for MakeError {
+    fn from(e: &str) -> Self {
+        MakeError::Failed(e.to_string())
+    }
+}
+
+impl std::fmt::Display for MakeError {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        match self {
+            MakeError::Several(message, _) | MakeError::Lookup(message) => {
+                write!(f, "{} (--offline asks the almanac nothing)", message)
+            }
+            MakeError::Failed(message) => f.write_str(message),
+        }
+    }
+}
+
+/// `one`, with its notes on stderr, and its files printed (`--dry-run`)
+/// or written, as the command does them.
+fn one_printed(
+    config: Option<&Path>,
+    make: &MakeConfigArgs,
+    dir: &Path,
+    ask: bool,
+) -> Result<Outcome, String> {
+    let mut notes = Vec::new();
+    let result = one(config, make, dir, ask, &mut notes);
+    for note in notes {
+        eprintln!("rust-dos make-config: {}", note.text());
+    }
+    let made = result.map_err(|e| e.to_string())?;
+    if make.dry_run {
+        if !make.all {
+            for file in &made.files {
+                println!("=== {}", file.path.display());
+                println!("{}", file.text);
+            }
+        }
+        return Ok(made.outcome);
+    }
+    make_config::write(&made.files, made.c_folder.as_deref(), make.force, |path| {
+        if !make.all {
+            println!("{}", path.display());
+        }
+    })?;
+    Ok(made.outcome)
+}
+
 /// Every game in the collection's `!` folder `make.dir`, each as `one`
 /// makes it, without the almanac, whose settings the collection's own
 /// replace: what became of each, and the counts. An error when a game's
@@ -85,7 +214,7 @@ fn run_all(args: &Args, make: &MakeConfigArgs) -> Result<(), String> {
     let (mut launch, mut own, mut partial, mut failed) = (0, 0, 0, 0);
     for dir in &games {
         let name = dir.file_name().unwrap_or_default().to_string_lossy().to_string();
-        match one(args, make, dir, false) {
+        match one_printed(args.config.as_deref(), make, dir, false) {
             Ok(Outcome::Launch) => launch += 1,
             Ok(outcome) => {
                 if outcome == Outcome::OwnStart {
@@ -117,11 +246,19 @@ fn run_all(args: &Args, make: &MakeConfigArgs) -> Result<(), String> {
 }
 
 /// Make the configuration of the game in `dir`, asking the almanac if
-/// `ask`.
-fn one(args: &Args, make: &MakeConfigArgs, dir: &Path, ask: bool) -> Result<Outcome, String> {
+/// `ask`, without writing it. `config` is the configuration file given
+/// on the command line, whose folder the rust-dos profile goes in when
+/// `make.config_dir` doesn't say.
+pub(crate) fn one(
+    config: Option<&Path>,
+    make: &MakeConfigArgs,
+    dir: &Path,
+    ask: bool,
+    notes: &mut Vec<Note>,
+) -> Result<Made, MakeError> {
     let dir = absolute(dir)?;
     if !dir.is_dir() {
-        return Err(format!("{} isn't a folder", dir.display()));
+        return Err(format!("{} isn't a folder", dir.display()).into());
     }
     // A DOSBox game in the eXo layout: its dosbox.conf, imported.
     let dosbox = match make.profile == Profile::Exo && make_config::is_exo_dosbox(&dir) {
@@ -135,7 +272,8 @@ fn one(args: &Args, make: &MakeConfigArgs, dir: &Path, ask: bool) -> Result<Outc
             "{} is a DOSBox game, whose dosbox.conf mounts its drives: --disc and \
              --installed don't apply to it",
             dir.display()
-        ));
+        )
+        .into());
     }
     let folder = dir.file_name().unwrap_or_default().to_string_lossy().to_string();
     let (folder_name, folder_year) = match &dosbox {
@@ -150,40 +288,25 @@ fn one(args: &Args, make: &MakeConfigArgs, dir: &Path, ask: bool) -> Result<Outc
     if dosbox.is_none() {
         game.discs = match make.discs.is_empty() {
             true => make_config::discs_in(&dir),
-            false => make.discs.iter().map(|d| absolute(d)).collect::<Result<_, _>>()?,
+            false => make.discs.iter().map(|d| absolute(d)).collect::<Result<_, String>>()?,
         };
     }
     game.installed = make.installed.as_deref().map(absolute).transpose()?;
 
-    // The installer: given, else found on the first disc, with whether
-    // it is a Windows program. A given one on the disc is read there too,
-    // so a Windows setup gets the Windows settings as a found one does.
-    let mut platform = "dos".to_string();
-    let installer = match (&make.installer, game.discs.first()) {
-        (Some(value), disc) => {
-            let path = launch::dos_path(value)?;
-            if let Some(disc) = disc {
-                match make_config::disc_program_platform(disc, 'D', &path) {
-                    Ok(Some(found)) => platform = found,
-                    Ok(None) => {}
-                    Err(e) => eprintln!("rust-dos make-config: {}: {}", disc.display(), e),
-                }
-            }
-            Some(path)
-        }
-        (None, Some(disc)) => match make_config::disc_installer(disc, 'D') {
-            Ok(Some((path, found))) => {
-                platform = found;
-                Some(path)
-            }
-            Ok(None) => None,
-            Err(e) => {
-                eprintln!("rust-dos make-config: {}: {}", disc.display(), e);
-                None
+    // Keep the disc's candidates for the chooser. Choose among them
+    // after reading the almanac and any earlier profile.
+    let found = match game.discs.first() {
+        Some(disc) => match make_config::disc_installers(disc, 'D') {
+            Ok(found) => found,
+            Err(error) => {
+                notes.push(Note::Unreadable { disc: disc.clone(), error });
+                Vec::new()
             }
         },
-        (None, None) => None,
+        None => Vec::new(),
     };
+    let explicit = make.installer.as_deref().map(launch::dos_path).transpose()?;
+    let mut slug = None;
     // The folder the game runs in, given: an empty one is the program's
     // own, and takes the place of one the lines or a [launch] there give.
     let game_folder = match make.game_folder.as_deref().map(str::trim) {
@@ -204,13 +327,12 @@ fn one(args: &Args, make: &MakeConfigArgs, dir: &Path, ask: bool) -> Result<Outc
                 let searched = make.slug.is_none() && make.program.is_none();
                 let other = make_config::name_key(&info.name) != make_config::name_key(&game.name);
                 if searched && other {
-                    eprintln!(
-                        "rust-dos make-config: {} has {} for {}: --slug picks another",
-                        almanac::SITE,
-                        info.slug,
-                        game.name
-                    );
+                    notes.push(Note::OtherName {
+                        slug: info.slug.clone(),
+                        searched: game.name.clone(),
+                    });
                 }
+                slug = Some(info.slug.clone());
                 if make.name.is_none() && dosbox.is_none() {
                     game.name = info.name.clone();
                 }
@@ -220,16 +342,24 @@ fn one(args: &Args, make: &MakeConfigArgs, dir: &Path, ask: bool) -> Result<Outc
                 // which the profile would pin
                 // (`almanac::without_old_desktop`). Reports always send
                 // the version; without one, the profile's base settings
-                // give it.
+                // give it, for Windows if the almanac's settings turn the
+                // built-in Windows on (the platform itself is settled
+                // later, from the installer picked).
+                let usable = recommendation.usable();
+                let windows = usable.iter().any(|s| {
+                    rust_dos::config::renamed(&s.section, &s.key)
+                        .eq_ignore_ascii_case("builtin_windows")
+                        && s.value.eq_ignore_ascii_case("true")
+                });
                 let version = make
                     .profile
-                    .base_settings(&platform)
+                    .base_settings(if windows { "win32" } else { "dos" })
                     .into_iter()
                     .rev()
-                    .find(|s| s.key == "win32_version")
+                    .find(|s| s.key == "windows_version")
                     .and_then(|s| rust_dos::config::WindowsVersion::parse(&s.value))
                     .unwrap_or_default();
-                over = almanac::without_old_desktop(recommendation.usable(), version)
+                over = almanac::without_old_desktop(usable, version)
                     .into_iter()
                     .map(|s| Setting::new(&s.section, &s.key, &s.value))
                     .collect();
@@ -254,39 +384,16 @@ fn one(args: &Args, make: &MakeConfigArgs, dir: &Path, ask: bool) -> Result<Outc
                     }
                 }
             }
-            Ok(None) => eprintln!(
-                "rust-dos make-config: {} doesn't have {}: the profile's own settings are used",
-                almanac::SITE,
-                game.name
-            ),
-            Err(e) => return Err(format!("{} (--offline asks the almanac nothing)", e)),
+            Ok(None) => notes.push(Note::NotInAlmanac { name: game.name.clone() }),
+            Err(MakeError::Failed(e)) => return Err(MakeError::Lookup(e)),
+            Err(e) => return Err(e),
         }
     }
-    // The almanac's installer, over the one found on the disc: a disc's
-    // AUTORUN.INF often opens a menu program rather than the setup. The
-    // settings start from its platform, which can be another than the
-    // menu program's.
-    let installer = match (&make.installer, stored.as_ref().and_then(|l| l.installer.clone())) {
-        (None, Some(theirs)) => {
-            if installer.as_ref() != Some(&theirs)
-                && let Some(disc) = game.discs.first()
-            {
-                match make_config::disc_program_platform(disc, 'D', &theirs) {
-                    Ok(Some(found)) => platform = found,
-                    Ok(None) => {}
-                    Err(e) => eprintln!("rust-dos make-config: {}: {}", disc.display(), e),
-                }
-            }
-            Some(theirs)
-        }
-        _ => installer,
-    };
+    // The almanac answers a rust-dos before 1.11.0 with the old names.
     let windows = over.iter().any(|s| {
-        s.key.eq_ignore_ascii_case("win32") && s.value.eq_ignore_ascii_case("true")
+        rust_dos::config::renamed(&s.section, &s.key).eq_ignore_ascii_case("builtin_windows")
+            && s.value.eq_ignore_ascii_case("true")
     });
-    if windows {
-        platform = "win32".to_string();
-    }
     // The folder that is C:, which the installer writes into, and which
     // has to be there. A DOSBox game's drives are the ones its dosbox.conf
     // mounts.
@@ -299,7 +406,7 @@ fn one(args: &Args, make: &MakeConfigArgs, dir: &Path, ask: bool) -> Result<Outc
     let rust_dos_path = match make.profile {
         Profile::RustDos => {
             let layout = rust_dos::hostdirs::portable();
-            let config_dir = match (&make.config_dir, layout, &args.config) {
+            let config_dir = match (&make.config_dir, layout, config) {
                 (Some(dir), _, _) => absolute(dir)?,
                 (None, Some(layout), _) => layout.data.clone(),
                 (None, None, Some(config)) => {
@@ -327,9 +434,10 @@ fn one(args: &Args, make: &MakeConfigArgs, dir: &Path, ask: bool) -> Result<Outc
         (None, Profile::RustDos) => rust_dos_path.clone(),
     };
     let mut from_existing = None;
-    // The lines of an earlier run that only run the installer, with the
-    // lines before them (make_config::installer_only).
-    let mut earlier = None;
+    // What the [launch] that --game-program replaces has of the installer
+    // and the patches.
+    let mut replaced = None;
+    let mut earlier_installer = None;
     // Commands to split into setup lines and a [launch], with the file
     // they come from.
     let mut commands = None;
@@ -344,7 +452,6 @@ fn one(args: &Args, make: &MakeConfigArgs, dir: &Path, ask: bool) -> Result<Outc
         over = make_config::layer(over, &make_config::settings_of(&text));
         game.game_extra = make_config::game_settings_of(&text);
         let lines = rust_dos::config::autoexec_lines(&text);
-        earlier = make_config::installer_only(&text);
         let base_dir = path.parent().unwrap_or(Path::new(""));
         let parsed = rust_dos::config::parse(&text, base_dir, None);
         // A [launch] with a mistake reads as none: its [autoexec] lines
@@ -355,53 +462,69 @@ fn one(args: &Args, make: &MakeConfigArgs, dir: &Path, ask: bool) -> Result<Outc
                 "{}: its [launch] can't be read ({}): fix it, or give --game-program",
                 path.display(),
                 parsed.errors.join("; ")
-            ));
+            )
+            .into());
+        }
+        // --game-program keeps the patches, also those of a [launch] with a
+        // mistake, such as one that lacks its game=.
+        if has_launch && make.game_program.is_some() {
+            let had = make_config::launch_setup(&text).map_err(|e| {
+                format!("{}: its [launch] can't be read ({}): fix that line", path.display(), e)
+            })?;
+            replaced = Some(had);
         }
         match (parsed.launch, &make.game_program) {
             // A [launch] there already, as make-config writes it: it, after
             // the [autoexec] lines as they are.
             (Some(launch), None) => from_existing = Some(Ok(Split { setup: lines, launch })),
             (Some(_), Some(_)) => game.setup = lines,
-            (None, _) => commands = Some((path, lines)),
-        }
-    }
-    // The installer that an earlier run's lines name, when they only run
-    // it: kept, unless --installer or the almanac gives another.
-    let mut earlier_installer = None;
-    if let Some((source, lines)) = commands.filter(|(_, lines)| !lines.is_empty()) {
-        // Lines that only run the installer, as make-config writes them
-        // while the game's program isn't known: the lines before them
-        // stay, and a [launch] from --game-program or the almanac takes
-        // their place, or, with neither, the installer's lines again.
-        // Read as commands, they would make a [launch] that starts the
-        // installer as the game, which a later launch couldn't replace.
-        if let Some((setup, installer)) = earlier {
-            game.setup = setup;
-            earlier_installer = Some(installer);
-        } else {
-            match (make_config::split_autoexec(&lines), &make.game_program) {
-                (Ok(Some(split)), None) => from_existing = Some(Ok(split)),
-                (Ok(None), None) => from_existing = Some(Err(lines)),
-                (Err(e), None) => {
-                    return Err(format!("{}: {} (--game-program says which)", source.display(), e));
+            (None, _) => {
+                // Do not turn the old installer into the game's program.
+                // Keep any commands that set the machine up before it.
+                if let Some((setup, installer)) = make_config::installer_only(&text) {
+                    game.setup = setup;
+                    earlier_installer = Some(installer);
+                } else {
+                    commands = Some((path, lines));
                 }
-                // --game-program says what starts the game: the lines before
-                // the commands that started it stay.
-                (Ok(Some(split)), Some(_)) => game.setup = split.setup,
-                (Err(mismatch), Some(_)) => game.setup = mismatch.setup,
-                (Ok(None), Some(_)) => eprintln!(
-                    "rust-dos make-config: {}'s commands start the game in a way of their own: \
-                     --game-program's [launch] takes their place",
-                    source.display()
-                ),
             }
         }
     }
-    let theirs = stored.as_ref().is_some_and(|l| l.installer.is_some());
-    let installer = match (&make.installer, earlier_installer) {
-        (None, Some(earlier)) if !theirs => Some(earlier),
-        _ => installer,
-    };
+    if let Some((source, lines)) = commands.filter(|(_, lines)| !lines.is_empty()) {
+        match (make_config::split_autoexec(&lines), &make.game_program) {
+            (Ok(Some(split)), None) => from_existing = Some(Ok(split)),
+            (Ok(None), None) => from_existing = Some(Err(lines)),
+            (Err(e), None) => {
+                return Err(format!("{}: {} (--game-program says which)", source.display(), e).into());
+            }
+            // --game-program says what starts the game: the lines before
+            // the commands that started it stay.
+            (Ok(Some(split)), Some(_)) => game.setup = split.setup,
+            (Err(mismatch), Some(_)) => game.setup = mismatch.setup,
+            (Ok(None), Some(_)) => notes.push(Note::OwnCommands { source }),
+        }
+    }
+    let recommended = stored.as_ref().and_then(|launch| launch.installer.as_deref());
+    let (installer, installers) =
+        select_installer(explicit, recommended, earlier_installer, &found);
+    // A disc menu and its setup can be for different systems. Use the
+    // platform of the chosen installer, even for an earlier profile.
+    let mut platform = "dos".to_string();
+    if windows {
+        platform = "win32".to_string();
+    } else if let Some(path) = &installer {
+        if let Some((_, kind)) = found.iter().find(|(p, _)| p == path) {
+            platform.clone_from(kind);
+        } else if let Some(disc) = game.discs.first()
+            && !notes.iter().any(|n| matches!(n, Note::Unreadable { .. }))
+        {
+            match make_config::disc_program_platform(disc, 'D', path) {
+                Ok(Some(kind)) => platform = kind,
+                Ok(None) => {}
+                Err(error) => notes.push(Note::Unreadable { disc: disc.clone(), error }),
+            }
+        }
+    }
     game.settings = make_config::layer(make.profile.base_settings(&platform), &over);
 
     // Whether the game closes Rust-DOS when it ends, where nothing says:
@@ -420,8 +543,10 @@ fn one(args: &Args, make: &MakeConfigArgs, dir: &Path, ask: bool) -> Result<Outc
             if let Some(args) = &make.game_args {
                 launch.args = Some(args.clone()).filter(|a| !a.is_empty());
             }
-            if make.installer.is_some() {
+            if make.installer.is_some() && launch.installer != installer {
+                // The arguments were the other installer's.
                 launch.installer = installer;
+                launch.installer_args = None;
             }
             if let Some(folder) = game_folder {
                 launch.folder = folder;
@@ -439,13 +564,22 @@ fn one(args: &Args, make: &MakeConfigArgs, dir: &Path, ask: bool) -> Result<Outc
             (Start::Autoexec(lines), Outcome::OwnStart)
         }
         (None, Some(program), installer) => {
-            let launch = Launch {
+            let mut launch = Launch {
                 game: launch::dos_path(program)?,
                 folder: game_folder.flatten(),
                 installer,
                 args: make.game_args.clone().filter(|a| !a.is_empty()),
                 exit: make.exit.unwrap_or(exits),
+                ..Launch::default()
             };
+            if let Some(had) = &replaced {
+                launch.keep_setup(had);
+            }
+            // A program without its extension can't take an installer or
+            // patches, and rust-dos doesn't start with such a [launch].
+            if let Some(problem) = make_config::launch_problem(&launch) {
+                return Err(problem.into());
+            }
             (Start::Launch(launch), Outcome::Launch)
         }
         // The almanac's [launch], with the installer chosen above, where
@@ -464,6 +598,7 @@ fn one(args: &Args, make: &MakeConfigArgs, dir: &Path, ask: bool) -> Result<Outc
                 installer,
                 args: make.game_args.clone().filter(|a| !a.is_empty()),
                 exit: make.exit.unwrap_or(exits),
+                ..Launch::default()
             };
             match make_config::launch_problem(&launch) {
                 None => {
@@ -472,11 +607,7 @@ fn one(args: &Args, make: &MakeConfigArgs, dir: &Path, ask: bool) -> Result<Outc
                     (Start::Launch(launch), Outcome::Launch)
                 }
                 Some(problem) => {
-                    eprintln!(
-                        "rust-dos make-config: {}'s launch for the game isn't used: {}",
-                        almanac::SITE,
-                        problem
-                    );
+                    notes.push(Note::LaunchProblem(problem));
                     match launch.installer {
                         Some(i) => (Start::Installer(i.clone()), Outcome::InstallerOnly(i)),
                         None => (Start::Prompt, Outcome::Prompt),
@@ -488,6 +619,11 @@ fn one(args: &Args, make: &MakeConfigArgs, dir: &Path, ask: bool) -> Result<Outc
             (Start::Installer(installer.clone()), Outcome::InstallerOnly(installer))
         }
         (None, None, None) => (Start::Prompt, Outcome::Prompt),
+    };
+    let installer_taken = match &start {
+        Start::Launch(launch) => launch.installer.clone(),
+        Start::Installer(path) => Some(path.clone()),
+        Start::Autoexec(_) | Start::Prompt => None,
     };
     game.start = start;
 
@@ -501,34 +637,38 @@ fn one(args: &Args, make: &MakeConfigArgs, dir: &Path, ask: bool) -> Result<Outc
         (Profile::Package, _, _) => vec![make_config::package_file(&game, &dir)],
     };
 
-    if make.dry_run {
-        if !make.all {
-            for file in &files {
-                println!("=== {}", file.path.display());
-                println!("{}", file.text);
-            }
-        }
-        return Ok(outcome);
+    Ok(Made {
+        name: game.name,
+        discs: game.discs,
+        installers,
+        installer: installer_taken,
+        slug,
+        files,
+        c_folder,
+        outcome,
+    })
+}
+
+/// Keep the almanac's installer in the chooser even if it is in a
+/// subfolder the disc scan missed. The player can then switch back to
+/// it after selecting another program.
+fn select_installer(
+    explicit: Option<String>,
+    recommended: Option<&str>,
+    earlier: Option<String>,
+    found: &[(String, String)],
+) -> (Option<String>, Vec<String>) {
+    let mut choices: Vec<String> = found.iter().map(|(path, _)| path.clone()).collect();
+    if let Some(path) = recommended
+        && !choices.iter().any(|p| p.eq_ignore_ascii_case(path))
+    {
+        choices.push(path.to_string());
     }
-    for file in &files {
-        if file.path.exists() && !make.force {
-            return Err(format!("{} is there already: --force replaces it", file.path.display()));
-        }
-    }
-    if let Some(folder) = &c_folder {
-        std::fs::create_dir_all(folder).map_err(|e| format!("{}: {}", folder.display(), e))?;
-    }
-    for file in &files {
-        if let Some(parent) = file.path.parent() {
-            std::fs::create_dir_all(parent).map_err(|e| format!("{}: {}", parent.display(), e))?;
-        }
-        std::fs::write(&file.path, &file.text)
-            .map_err(|e| format!("{}: {}", file.path.display(), e))?;
-        if !make.all {
-            println!("{}", file.path.display());
-        }
-    }
-    Ok(outcome)
+    let selected = explicit
+        .or_else(|| recommended.map(str::to_string))
+        .or(earlier)
+        .or_else(|| choices.first().cloned());
+    (selected, choices)
 }
 
 /// The almanac's game and its recommended settings: the one `--slug`
@@ -537,7 +677,7 @@ fn one(args: &Args, make: &MakeConfigArgs, dir: &Path, ask: bool) -> Result<Outc
 fn ask_almanac(
     make: &MakeConfigArgs,
     game: &Game,
-) -> Result<Option<(almanac::GameInfo, almanac::Recommendation)>, String> {
+) -> Result<Option<(almanac::GameInfo, almanac::Recommendation)>, MakeError> {
     let (slug, version) = match (&make.slug, &make.program) {
         (Some(slug), _) => (slug.clone(), None),
         (None, Some(program)) => {
@@ -555,11 +695,163 @@ fn ask_almanac(
             if found.is_empty() {
                 return Ok(None);
             }
-            let picked = almanac::pick(&found, &game.name, game.year)?;
+            let picked = almanac::pick(&found, &game.name, game.year)
+                .map_err(|e| MakeError::Several(e, found.clone()))?;
             (picked.slug.clone(), None)
         }
     };
     let info = almanac::game(&slug)?;
     let recommendation = almanac::recommendation(&slug, version)?;
     Ok(Some((info, recommendation)))
+}
+
+/// The settings window's *Install a game from its CD images*
+/// (`Host::disc_game`): `one` for the rust-dos profile, in the games
+/// folder of `library`, with what the window asks in place of the
+/// command's options, as the work to run on a thread of its own.
+pub(crate) fn disc_job(library: PathBuf, request: DiscRequest) -> DiscJob {
+    Box::new(move || {
+        // An existing profile belongs to the Games list. Find it by
+        // its C: before asking the almanac or reading the disc.
+        if let Some(installed) = Profile::RustDos.c_folder(&request.dir, None)
+            && let Some(path) = make_config::existing_profile(&installed, &library)
+            && let Some(id) = path.file_stem().and_then(|s| s.to_str())
+        {
+            return DiscAnswer::Existing(id.to_string());
+        }
+        let discs = make_config::discs_in(&request.dir);
+        if discs.is_empty() {
+            return DiscAnswer::Failed(format!("{} has no disc images", request.dir.display()));
+        }
+        let make = MakeConfigArgs {
+            profile: Profile::RustDos,
+            dir: request.dir.clone(),
+            name: None,
+            year: None,
+            slug: request.slug.clone(),
+            program: None,
+            offline: request.offline,
+            discs,
+            installed: None,
+            game_program: None,
+            game_folder: None,
+            installer: request.installer.clone(),
+            game_args: None,
+            exit: None,
+            config_dir: Some(library),
+            force: false,
+            all: false,
+            dry_run: true,
+        };
+        let mut notes = Vec::new();
+        match one(None, &make, &request.dir, !request.offline, &mut notes) {
+            Ok(made) if made.outcome == Outcome::Prompt => DiscAnswer::Failed(
+                notes
+                    .iter()
+                    .find(|n| matches!(n, Note::Unreadable { .. }))
+                    .map(Note::text)
+                    .unwrap_or_else(|| "No installer found on the first disc".into()),
+            ),
+            Ok(made) => DiscAnswer::Made(disc_game(made, &notes)),
+            Err(MakeError::Lookup(e)) => DiscAnswer::LookupFailed(e),
+            Err(MakeError::Several(_, games)) => DiscAnswer::Several(games),
+            Err(MakeError::Failed(e)) => DiscAnswer::Failed(e),
+        }
+    })
+}
+
+/// What the window shows of `made`, its notes in the window's words.
+fn disc_game(made: Made, found: &[Note]) -> DiscGame {
+    let mut notes: Vec<String> = found
+        .iter()
+        .map(|note| match note {
+            Note::Unreadable { disc, error } => {
+                format!("{} can't be read for its installer: {}", disc.display(), error)
+            }
+            Note::OtherName { searched, .. } => format!(
+                "The almanac has no game named {}, but has {}, whose settings the profile \
+                 gets: if it is another game, Cancel",
+                searched, made.name
+            ),
+            Note::NotInAlmanac { name } => format!(
+                "The almanac doesn't have {}: the profile gets Rust-DOS's own settings",
+                name
+            ),
+            Note::OwnCommands { .. } | Note::LaunchProblem(_) => note.text(),
+        })
+        .collect();
+    match &made.outcome {
+        Outcome::InstallerOnly(installer) => notes.push(format!(
+            "The game's program isn't known yet: the profile runs {}, and once that has \
+             ended, Rust-DOS asks which program starts the game",
+            installer
+        )),
+        Outcome::Prompt => unreachable!("a game profile needs a start"),
+        Outcome::OwnStart => notes.extend(made.outcome.note()),
+        Outcome::Launch => {}
+    }
+    DiscGame {
+        name: made.name,
+        discs: made.discs,
+        installers: if made.outcome == Outcome::OwnStart {
+            Vec::new()
+        } else {
+            made.installers
+        },
+        installer: made.installer,
+        slug: made.slug,
+        files: made.files,
+        c_folder: made.c_folder,
+        notes,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_almanac_setup_overrides_the_old_menu_but_not_the_players_choice() {
+        let menu = r"D:\AUTO.EXE";
+        let setup = r"D:\WIN\SETUP.EXE";
+        let found = vec![(menu.to_string(), "dos".to_string())];
+        let (chosen, choices) = select_installer(None, Some(setup), Some(menu.into()), &found);
+        assert_eq!(chosen.as_deref(), Some(setup));
+        assert_eq!(choices, [menu, setup]);
+        let (chosen, choices) = select_installer(Some(menu.into()), Some(setup), None, &found);
+        assert_eq!(chosen.as_deref(), Some(menu));
+        assert_eq!(choices, [menu, setup]);
+    }
+
+    #[test]
+    fn disc_job_finds_the_existing_profile_by_drive_before_lookup() {
+        let dir = crate::test_dir::path("existing-disc-game");
+        let library = dir.join("config");
+        let games = library.join("games");
+        std::fs::create_dir_all(&games).unwrap();
+        let profile = games.join("different-name.conf");
+        let text = format!("[drives]\nC=\"{}\"\n", dir.join("installed").display());
+        std::fs::write(&profile, &text).unwrap();
+        let request = DiscRequest {
+            dir,
+            ..Default::default()
+        };
+        assert_eq!(disc_job(library, request)(), DiscAnswer::Existing("different-name".into()));
+        assert_eq!(std::fs::read_to_string(profile).unwrap(), text);
+    }
+
+    #[test]
+    fn disc_job_rejects_empty_folders_and_unreadable_images_without_a_start() {
+        let dir = crate::test_dir::path("empty-disc-folder");
+        std::fs::create_dir_all(&dir).unwrap();
+        let request = DiscRequest {
+            dir: dir.clone(),
+            offline: true,
+            ..Default::default()
+        };
+        let preview = || disc_job(dir.join("config"), request.clone())();
+        assert!(matches!(preview(), DiscAnswer::Failed(e) if e.contains("no disc images")));
+        std::fs::write(dir.join("broken.iso"), b"").unwrap();
+        assert!(matches!(preview(), DiscAnswer::Failed(e) if e.contains("broken.iso")));
+    }
 }

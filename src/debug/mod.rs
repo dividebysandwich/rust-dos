@@ -29,7 +29,7 @@ mod status;
 mod wait;
 
 use std::collections::{HashSet, VecDeque};
-use std::net::SocketAddr;
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc;
@@ -419,7 +419,7 @@ pub enum Cmd {
     /// The module of a booted Windows 9x process (the current one when
     /// `process` is None) that holds a linear address.
     Win9xResolve { addr: String, process: Option<String> },
-    /// Set the level of the log's trace of its calls (`win32_trace`).
+    /// Set the level of the log's trace of its calls (`windows_call_log`).
     Win32Trace(rust_dos::config::Win32Trace),
     /// DirectDraw's display mode and surfaces.
     Win32Ddraw,
@@ -444,6 +444,10 @@ pub enum Cmd {
     /// with these inputs held (`padmap::INPUTS` bits); `None` unplugs it.
     /// The front end carries it out (`next_host_pad_request`).
     HostPad { held: Option<u32> },
+    /// The host's keyboard holding these keys, by SDL's scan code names,
+    /// with the others let go: key events the front end takes as the
+    /// window's own (`next_host_keys_request`), hotkeys included.
+    HostKeys { held: Vec<String> },
     Drives,
     Mount {
         drive: String,
@@ -585,6 +589,16 @@ pub struct HostPadRequest {
     reply: oneshot::Sender<Answer>,
 }
 
+/// Keys for the host's keyboard to hold (`/api/host/keys`), which the
+/// front end carries out (`DebugHub::next_host_keys_request`) and answers
+/// (`DebugHub::host_keys_done`).
+pub struct HostKeysRequest {
+    /// The keys, by SDL's scan code names; the others are let go.
+    pub held: Vec<String>,
+    ctx: Ctx,
+    reply: oneshot::Sender<Answer>,
+}
+
 /// Why the emulator turned off, for the `shutdown` entry.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum ShutdownReason {
@@ -671,6 +685,10 @@ pub enum InputEvent {
     Swap {
         drive: Option<String>,
     },
+    /// What a player's Ctrl+F4 does: the next disc of a list or a set, or
+    /// the small window that asks for one. The front end does it, at its
+    /// next look: not at an input point.
+    NextDisc,
     /// Wait until an instruction at linear address `lin` (CS base plus
     /// EIP) is about to run, with `code`'s bytes there if given.
     WaitAddress {
@@ -763,6 +781,8 @@ pub(crate) enum LowInput {
     /// The next image in every drive with a list of images, or in this
     /// drive's alone (`InputEvent::Swap`).
     Swap { drive: Option<u8> },
+    /// The front end's Ctrl+F4 (`InputEvent::NextDisc`).
+    NextDisc,
     Wait(Duration),
     /// A wait for an event in the machine (`wait::Until`).
     Until(Box<wait::Until>),
@@ -788,7 +808,9 @@ const DEFAULT_SETTLE_MS: u64 = 50;
 
 /// Remote input for the settings window while it is open.
 pub enum UiInput {
-    Key(UiKey),
+    /// A key: what it is in the window, if anything, and the PC key, for
+    /// the gamepad mapping's editor taking keys (`capturing_pad_keys`).
+    Key { window: Option<UiKey>, scan: u8, extended: bool },
     /// A left click at a screenshot (frame) pixel.
     Click(i32, i32),
 }
@@ -1013,8 +1035,12 @@ pub struct DebugHub {
     ui_pointer: (i32, i32),
     /// Ctrl+F12 came in: open or close the settings window.
     hotkey: bool,
+    /// `next_disc` came in: do what Ctrl+F4 does.
+    next_disc: bool,
     /// Changes to the virtual host gamepad, for the front end.
     host_pad_requests: Vec<HostPadRequest>,
+    /// Keys for the host's keyboard to hold, for the front end.
+    host_keys_requests: Vec<HostKeysRequest>,
     /// Ctrl+Shift+S came in: show or hide the sound visualizer.
     sound_viz_key: bool,
     /// reboot_shell closed the program: the front end releases its part.
@@ -1154,7 +1180,9 @@ impl DebugHub {
             ui_pointer: (0, 0),
             hotkey: false,
             host_pad_requests: Vec::new(),
+            host_keys_requests: Vec::new(),
             sound_viz_key: false,
+            next_disc: false,
             closed_program: false,
             state_requests: Vec::new(),
             speed_requests: Vec::new(),
@@ -1215,6 +1243,13 @@ impl DebugHub {
             }
         }));
 
+        // Listening on every address, it is opened at this computer's own.
+        let open = match addr.ip() {
+            IpAddr::V4(ip) if ip.is_unspecified() => Ipv4Addr::LOCALHOST.into(),
+            IpAddr::V6(ip) if ip.is_unspecified() => Ipv6Addr::LOCALHOST.into(),
+            ip => ip,
+        };
+        let addr = SocketAddr::new(open, addr.port());
         println!("[DEBUG] Debug server listening on http://{}/", addr);
         let mut hub = Self::new(Some(rx), Some(shared), trace_capacity);
         hub.addr = Some(addr);

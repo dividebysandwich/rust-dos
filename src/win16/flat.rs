@@ -214,7 +214,7 @@ pub struct Back {
 }
 
 /// Run `f` with the process `pid`'s memory and the bus.
-fn with_memory<T>(
+pub(super) fn with_memory<T>(
     cpu: &mut Cpu,
     pid: u32,
     f: impl FnOnce(&mut crate::win32::memory::Memory, &mut crate::bus::Bus) -> T,
@@ -338,7 +338,7 @@ fn unalias(cpu: &mut Cpu, i: usize) {
         for page in 0..a.pages {
             let at = a.window + page * PAGE;
             if let Some(e) = m.take_entry(bus, at).filter(|e| e & PRESENT != 0) {
-                mapped.push((page, e & !(PAGE - 1)));
+                mapped.push((page, e));
             }
         }
         m.unreserve(a.window);
@@ -347,18 +347,45 @@ fn unalias(cpu: &mut Cpu, i: usize) {
     .unwrap_or_default();
     let first = a.address & !(PAGE - 1);
     with_memory(cpu, a.source, |m, bus| {
-        for (page, frame) in mapped {
+        for (page, entry) in mapped {
             let lin = first.wrapping_add(page * PAGE);
             let now = m.entry(bus, lin);
-            if now.is_some_and(|e| e & PRESENT != 0 && e & !(PAGE - 1) == frame) {
+            if now.is_some_and(|e| e & PRESENT != 0 && (e ^ entry) & !(PAGE - 1) == 0) {
                 crate::win32::memory::unpin(bus, m.cr3, lin);
             }
+            pass_dirty(m, bus, lin, entry);
         }
     });
     cpu.tlb.flush();
     if selector != 0 {
         free_selector(cpu, selector);
     }
+}
+
+/// A window's entry for the page at `lin` of the process `m` goes: if
+/// 16-bit code wrote the page through it, which set the dirty bit of that
+/// entry only, the page's own entry gets it, also one that the process
+/// has since made read-only or PAGE_NOACCESS.
+fn pass_dirty(m: &crate::win32::memory::Memory, bus: &mut crate::bus::Bus, lin: u32, entry: u32) {
+    use crate::win32::memory::DIRTY;
+    if entry & PRESENT != 0 && entry & DIRTY != 0 {
+        m.note_written(bus, lin, entry & !(PAGE - 1));
+    }
+}
+
+/// Where the windows (`alias`) that cover the page at `lin` of the
+/// process `pid` map it: the process whose page tables have the window,
+/// and the address there. 16-bit code can write there, without the page's
+/// own entry saying so.
+pub fn windows_of(
+    win16: &super::State,
+    pid: u32,
+    lin: u32,
+) -> impl Iterator<Item = (u32, u32)> + '_ {
+    win16.aliases.iter().filter_map(move |a| {
+        let offset = lin.wrapping_sub(a.address & !(PAGE - 1));
+        (a.source == pid && offset / PAGE < a.pages).then(|| (a.owner, a.window + offset))
+    })
 }
 
 /// The `pages` pages from `first` of the process `source`, which an
@@ -450,14 +477,16 @@ fn window_of(cpu: &Cpu, sel: u16) -> Option<usize> {
 }
 
 /// Whether the selector still has the address recorded by the alias.
-/// A descriptor can be rebased while its old MapLS record remains.
+/// A descriptor can be rebased while its old MapLS record remains. One
+/// that isn't present counts too: AllocSelector(0)'s gets its base and
+/// limit before its access rights. A freed one is 0, no alias's address.
 fn in_use(cpu: &Cpu, a: &Alias) -> bool {
     let at = if a.pages == 0 {
         a.address
     } else {
         a.window + (a.address & (PAGE - 1))
     };
-    super::selector_base(cpu, a.selector).is_some_and(|(base, _, _)| base == at)
+    super::win16_ref(cpu).is_some_and(|p| ldt::base_of(ldt::read(cpu, p.system, a.selector)) == at)
 }
 
 /// The base 16-bit code set for the Win16 selector `sel`, if the
@@ -636,7 +665,8 @@ pub(super) fn refresh(cpu: &mut Cpu, source: u32, sels: &[u16]) {
     // now, or None for a page the source no longer has. A decommitted
     // page lost its pin with its physical page, so a page the window maps
     // anew, or one committed again at the same physical page, is pinned
-    // again; a page the window still maps keeps the pin it has.
+    // again; a page the window still maps keeps the pin it has. The dirty
+    // bit of an entry that changes goes to the page's own (`pass_dirty`).
     let changes: Vec<(u32, Option<u32>)> = with_memory(cpu, source, |m, bus| {
         let mut changes = Vec::new();
         for (a, window) in aliases.iter().zip(&windows) {
@@ -651,10 +681,12 @@ pub(super) fn refresh(cpu: &mut Cpu, source: u32, sels: &[u16]) {
                         pin(bus, m.cr3, lin);
                     }
                     if (e ^ old) & WRITABLE != 0 {
+                        pass_dirty(m, bus, lin, old);
                         changes.push((at, Some(e)));
                     }
                     continue;
                 }
+                pass_dirty(m, bus, lin, old);
                 pin(bus, m.cr3, lin);
                 match m.entry(bus, lin).filter(|e| e & PRESENT != 0) {
                     Some(e) => changes.push((at, Some(e))),
@@ -2620,6 +2652,14 @@ pub fn process_ending(cpu: &mut Cpu, pid: u32) {
     }
 }
 
+/// Whether every task that runs in the Win16 process is a Win32
+/// process's client: no Windows 3.1 program runs.
+pub fn only_clients(win32: &crate::win32::Win32) -> bool {
+    let win16 = &win32.win16;
+    let mut tasks = win16.tasks.iter().filter(|t| t.exit_code.is_none());
+    tasks.all(|t| win16.clients.iter().any(|c| c.tid == t.tid))
+}
+
 /// The Win16 process's place among the processes if it has nothing left
 /// to run: no task, its last one a Win32 process's client that ended
 /// with that process. Its place and the exit code it ends with, its
@@ -2680,7 +2720,7 @@ crate::state_fields!(Back {
 });
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use crate::win16::global;
     use crate::win32::Process;
@@ -2689,7 +2729,8 @@ mod tests {
     };
     use crate::win32::system::{LDT_ENTRIES, LDT_OFFSET};
 
-    fn alias_machine() -> Box<Cpu> {
+    /// Two processes with LDTs, the first Win16's own.
+    pub(in crate::win16) fn alias_machine() -> Box<Cpu> {
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
         init_test_pool(&mut cpu.bus);
         for id in [1, 2] {
@@ -2789,6 +2830,39 @@ mod tests {
                 shared + 0x10
             );
         }
+    }
+
+    /// AllocSelector(0)'s selector gets its base and limit before it is
+    /// present. In a client's task GetSelectorBase gives the base set, and
+    /// the new limit makes the window again.
+    #[test]
+    fn a_selector_that_isnt_present_yet_keeps_its_window() {
+        use crate::win16::dpmi;
+
+        let mut cpu = alias_machine();
+        cpu.bus.win32.win16.clients.push(Client {
+            pid: 2,
+            ..Client::default()
+        });
+        let buffer = with_memory(&mut cpu, 2, |m, bus| {
+            let at = m.reserve(None, 2 * PAGE, PRIVATE, SHARED).unwrap();
+            for i in 0..2 {
+                m.commit_page(bus, at + i * PAGE, PAGE_READWRITE).unwrap();
+                m.write(bus, at + i * PAGE, &[0xA5]).unwrap();
+            }
+            at
+        })
+        .unwrap();
+        let sel = dpmi::alloc_run(&mut cpu, 0);
+        assert_ne!(sel, 0);
+        assert!(dpmi::set_base(&mut cpu, sel, buffer));
+        assert_eq!(dpmi::base(&cpu, sel), buffer);
+        assert!(dpmi::set_limit(&mut cpu, sel, 2 * PAGE - 1));
+        assert_eq!(dpmi::base(&cpu, sel), buffer);
+        let system = cpu.bus.win32.processes[0].system;
+        let window = ldt::base_of(ldt::read(&cpu, system, sel));
+        assert_ne!(window, buffer);
+        assert_eq!(read(&mut cpu, 1, window + PAGE, 1), Some(vec![0xA5]));
     }
 
     /// Rewriting the Win16 selector releases the old Win32 descriptor

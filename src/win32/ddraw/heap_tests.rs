@@ -12,6 +12,8 @@ use rust_dos_pe::{self as pe, Builder};
 
 const BASE: u32 = 0x40_0000;
 const PLAIN: u32 = DDSCAPS_OFFSCREENPLAIN | DDSCAPS_SYSTEMMEMORY;
+/// How far into the range its block has to itself a surface's pixels are.
+const RANGE: u32 = 0x2008;
 /// VirtualFree's type for a whole region.
 const MEM_RELEASE: u32 = 0x8000;
 
@@ -111,16 +113,16 @@ fn a_plain_surface_is_a_heap_block_that_goes_back_whole() {
     for (width, height) in SIZES {
         let id = plain(&mut cpu, dd, width, height, 16);
         let (bits, size) = pixels(&mut cpu, id);
-        assert_eq!(bits & 0xFFFF, 8);
+        assert_eq!(bits & 0xFFFF, RANGE);
         assert_eq!(block_size(&mut cpu, bits - 8), Some(size + 8));
-        assert!(region_len(&mut cpu, bits - 8).is_some());
+        assert!(region_len(&mut cpu, bits - RANGE).is_some());
         assert!(
             cpu.bus.guest_probe(bits, size as usize, true),
             "{width}x{height}"
         );
         super::super::destroy(&mut cpu, id);
         assert_eq!(block_size(&mut cpu, bits - 8), None);
-        assert_eq!(region_len(&mut cpu, bits - 8), None);
+        assert_eq!(region_len(&mut cpu, bits - RANGE), None);
         assert!(!cpu.bus.guest_probe(bits, 1, false), "{width}x{height}");
         // The read failed at the released surface's first byte. Taking
         // the fault it left lets the next surface's memory be reached.
@@ -130,42 +132,56 @@ fn a_plain_surface_is_a_heap_block_that_goes_back_whole() {
     let (bits, size) = pixels(&mut cpu, id);
     assert_eq!(size, 614_400);
     assert_eq!(block_size(&mut cpu, bits - 8), Some(614_408));
-    loses_no_more_than_with_its_own_pages("plain", |cpu, dd, caps| {
+    loses_no_more_than_with_its_own_pages("plain", |cpu, dd, heap| {
         for (width, height) in SIZES {
-            let id = created(cpu, dd, caps, width, height, 16);
+            let id = created(cpu, dd, heap, width, height, 16);
             super::super::destroy(cpu, id);
         }
     });
 }
 
-/// A surface of `caps` a program asks CreateSurface for.
-fn created(cpu: &mut Cpu, dd: u32, caps: u32, width: u32, height: u32, bits: u32) -> u32 {
-    let desc = desc(caps, width, height, bits);
-    make_for(cpu, dd, 1, DDSCL_NORMAL, &desc, true).unwrap()[0]
+/// Give the desktop `bits` a pixel: a surface in system memory that is
+/// neither plain nor a texture takes the desktop's format alone, as on
+/// Windows 98 SE.
+fn desktop_of(cpu: &mut Cpu, bits: u32) {
+    use crate::config::DesktopDepth;
+    cpu.bus.win32.desktop_depth = match bits {
+        8 => DesktopDepth::Palette,
+        16 => DesktopDepth::HighColor,
+        _ => DesktopDepth::TrueColor32,
+    };
+}
+
+/// A plain system memory surface: with `heap`, one a program asks
+/// CreateSurface for, and without, one with pages of its own.
+fn created(cpu: &mut Cpu, dd: u32, heap: bool, width: u32, height: u32, bits: u32) -> u32 {
+    desktop_of(cpu, bits);
+    let desc = desc(PLAIN, width, height, bits);
+    make_for(cpu, dd, 1, DDSCL_NORMAL, &desc, heap).unwrap()[0]
 }
 
 /// `steps` done twice on a machine that has done nothing else, with
-/// surfaces of `caps`: what its memory held before, after the first time
-/// and after the second.
-fn cost(test: &str, caps: u32, steps: &dyn Fn(&mut Cpu, u32, u32)) -> [Held; 3] {
+/// surfaces in the heap or not: what its memory held before, after the
+/// first time and after the second.
+fn cost(test: &str, heap: bool, steps: &dyn Fn(&mut Cpu, u32, bool)) -> [Held; 3] {
     let (mut cpu, dd) = machine(test);
     let before = held(&mut cpu);
-    steps(&mut cpu, dd, caps);
+    steps(&mut cpu, dd, heap);
     let once = held(&mut cpu);
-    steps(&mut cpu, dd, caps);
+    steps(&mut cpu, dd, heap);
     [before, once, held(&mut cpu)]
 }
 
-/// `steps`, which make surfaces of the caps they are given and release
-/// them, lose no more pages with the surfaces' pixels in the heap than
-/// with pages of their own (caps of DDSCAPS_SYSTEMMEMORY alone): the
-/// regions are back, the pages not given back are as many in both once
-/// the page tables added are taken off (the heap's surfaces can span
-/// more addresses), and doing the steps again loses no page and adds no
-/// page table. Each kind has a machine of its own.
-fn loses_no_more_than_with_its_own_pages(test: &str, steps: impl Fn(&mut Cpu, u32, u32)) {
-    let kinds = [("heap", PLAIN), ("pages", DDSCAPS_SYSTEMMEMORY)];
-    let costs = kinds.map(|(kind, caps)| cost(&format!("{test}-cost-{kind}"), caps, &steps));
+/// `steps`, which make surfaces (`created`) in the heap or not, as they are
+/// told, and release them, lose no more pages with the surfaces' pixels in
+/// the heap than with pages of their own: the regions are back, the pages
+/// not given back are as many in both once the page tables added are taken
+/// off (the heap's surfaces can span more addresses), and doing the steps
+/// again loses no page and adds no page table. Each kind has a machine of
+/// its own.
+fn loses_no_more_than_with_its_own_pages(test: &str, steps: impl Fn(&mut Cpu, u32, bool)) {
+    let kinds = [("heap", true), ("pages", false)];
+    let costs = kinds.map(|(kind, heap)| cost(&format!("{test}-cost-{kind}"), heap, &steps));
     for ((kind, _), cost) in kinds.iter().zip(&costs) {
         for (i, held) in cost.iter().enumerate() {
             eprintln!("{test} {kind} {i}: {held:?}");
@@ -210,6 +226,102 @@ fn the_bytes_after_a_surface_can_be_read() {
     }
 }
 
+/// A program can write the row in front of a surface's pixels, as it
+/// mostly can on Windows 98 SE, where the surface's block is among the
+/// heap's others (fixtures/probe-ddraw-surface-range). Metal Gear Solid's
+/// software renderer does for a line that comes in at the top of the
+/// picture.
+#[test]
+fn the_row_in_front_of_a_surface_can_be_written() {
+    let (mut cpu, dd) = machine("front");
+    for (width, height, bits) in [(320, 240, 16), (16, 16, 8), (2048, 4, 32)] {
+        let id = plain(&mut cpu, dd, width, height, bits);
+        let pitch = width * bits / 8;
+        let (at, size) = pixels(&mut cpu, id);
+        assert!(cpu.bus.guest_probe(at - pitch, pitch as usize, true));
+        let row = vec![0x5A; pitch as usize];
+        cpu.bus.guest_write_bytes(at - pitch, &row);
+        let mut picture = vec![0xFF; size as usize];
+        cpu.bus.guest_read_bytes(at, &mut picture);
+        assert!(picture.iter().all(|&b| b == 0), "{width}x{height}");
+        super::super::destroy(&mut cpu, id);
+        assert_eq!(region_len(&mut cpu, at - RANGE), None);
+    }
+}
+
+/// Every surface in system memory that a program makes is in a block of
+/// the process heap, each level of a mipmap too, as on Windows 98 SE
+/// (fixtures/probe-ddraw-surface-range), and the row after its last one
+/// can be read, also where the pixels end with a page and a row is as
+/// long as one. M.I.A.: Missing in Action reads that row of a 64x64
+/// texture while it loads a mission, and ended with a page fault when
+/// textures had pages of their own.
+#[test]
+fn a_programs_system_memory_surfaces_are_heap_blocks() {
+    const MIPMAP: u32 = DDSCAPS_TEXTURE | DDSCAPS_MIPMAP | DDSCAPS_COMPLEX;
+    let (mut cpu, dd) = machine("kinds");
+    let dxt1 = Format {
+        flags: DDPF_FOURCC,
+        fourcc: u32::from_le_bytes(*b"DXT1"),
+        ..Default::default()
+    };
+    let z16 = Format {
+        flags: DDPF_ZBUFFER,
+        bits: 16,
+        g: 0xFFFF,
+        ..Default::default()
+    };
+    let rgb = rgb_format(16);
+    let kinds = [
+        ("a texture", DDSCAPS_TEXTURE, 0, rgb, 64),
+        ("a large texture", DDSCAPS_TEXTURE, 0, rgb_format(32), 1024),
+        ("a mipmap", MIPMAP, 4, rgb, 64),
+        ("a compressed texture", DDSCAPS_TEXTURE, 0, dxt1, 64),
+        ("a Z buffer", DDSCAPS_ZBUFFER, 0, z16, 320),
+        (
+            "a render target",
+            DDSCAPS_OFFSCREENPLAIN | DDSCAPS_3DDEVICE,
+            0,
+            rgb,
+            320,
+        ),
+        ("system memory alone", 0, 0, rgb, 64),
+    ];
+    for (what, caps, levels, format, side) in kinds {
+        desktop_of(&mut cpu, 16);
+        let mut desc = desc(caps | DDSCAPS_SYSTEMMEMORY, side, side, 16);
+        desc.format = format;
+        if levels > 0 {
+            desc.flags |= DDSD_MIPMAPCOUNT;
+            desc.mipmaps = levels;
+        }
+        let ids = make_for(&mut cpu, dd, 4, DDSCL_NORMAL, &desc, true).unwrap();
+        assert_eq!(ids.len() as u32, levels.max(1), "{what}");
+        let mut blocks = Vec::new();
+        for &id in &ids {
+            let (bits, size) = pixels(&mut cpu, id);
+            assert_eq!(block_size(&mut cpu, bits - 8), Some(size + 8), "{what}");
+            // A compressed surface's pitch is the size of all its blocks,
+            // so its row is one of blocks.
+            let s = state(&mut cpu).surface(id).unwrap();
+            let row = match dxt_format(&s.format) {
+                Some(dxt) => dxt.row_bytes(s.width),
+                None => s.pitch as usize,
+            };
+            assert!(
+                cpu.bus.guest_probe(bits + size, row, false),
+                "{what}: the row after the last"
+            );
+            blocks.push(bits);
+        }
+        super::super::destroy(&mut cpu, ids[0]);
+        for bits in blocks {
+            assert_eq!(block_size(&mut cpu, bits - 8), None, "{what}");
+            assert_eq!(region_len(&mut cpu, bits - RANGE), None, "{what}");
+        }
+    }
+}
+
 /// Other surfaces in system memory have pages of their own, as the
 /// surfaces of an older state do, and those are freed as pages.
 #[test]
@@ -232,26 +344,13 @@ fn other_surfaces_have_pages_of_their_own() {
     let same = desc(PLAIN, 640, 480, 16);
     let id = make(&mut cpu, dd, 1, DDSCL_NORMAL, &same).unwrap()[0];
     check(&mut cpu, id, "make");
-    for (caps, what) in [
-        (DDSCAPS_SYSTEMMEMORY, "system memory alone"),
-        (DDSCAPS_SYSTEMMEMORY | DDSCAPS_TEXTURE, "a texture"),
-    ] {
-        let other = desc(caps, 64, 64, 16);
-        let id = make_for(&mut cpu, dd, 1, DDSCL_NORMAL, &other, true).unwrap()[0];
-        check(&mut cpu, id, what);
-    }
+    let texture = desc(DDSCAPS_SYSTEMMEMORY | DDSCAPS_TEXTURE, 64, 64, 16);
+    let id = make(&mut cpu, dd, 1, DDSCL_NORMAL, &texture).unwrap()[0];
+    check(&mut cpu, id, "make, a texture");
     // The 3dfx device's.
     super::super::directdraw::ddraw(&mut cpu, dd).unwrap().card = true;
     let id = plain(&mut cpu, dd, 64, 48, 16);
     check(&mut cpu, id, "the 3dfx device's");
-    // Compressed pixels, and caps beyond the first word's.
-    let mut fourcc = rgb_format(16);
-    fourcc.flags = DDPF_FOURCC;
-    assert!(plain_system(&same, &rgb_format(16)));
-    assert!(!plain_system(&same, &fourcc));
-    let mut more = same.clone();
-    more.caps[1] = 1;
-    assert!(!plain_system(&more, &rgb_format(16)));
 }
 
 /// A duplicate keeps the block until the last surface goes.
@@ -272,10 +371,10 @@ fn a_duplicate_keeps_the_block_until_the_last_surface_goes() {
     assert!(cpu.bus.guest_probe(bits, size as usize, true));
     super::super::destroy(&mut cpu, copy);
     assert_eq!(block_size(&mut cpu, bits - 8), None);
-    assert_eq!(region_len(&mut cpu, bits - 8), None);
+    assert_eq!(region_len(&mut cpu, bits - RANGE), None);
     crate::win32::kernel32::free_pages(&mut cpu, out);
-    loses_no_more_than_with_its_own_pages("duplicate", |cpu, dd, caps| {
-        let id = created(cpu, dd, caps, 64, 48, 16);
+    loses_no_more_than_with_its_own_pages("duplicate", |cpu, dd, heap| {
+        let id = created(cpu, dd, heap, 64, 48, 16);
         let out = crate::win32::kernel32::alloc_pages(cpu, 4).unwrap();
         let this = super::super::iface(cpu, dd, super::super::vtable_for_version(1));
         let src = super::super::iface(cpu, id, vtable_of(1));
@@ -356,11 +455,11 @@ fn virtual_free_takes_a_surfaces_block_with_its_region() {
     let first = plain(&mut cpu, dd, 64, 48, 16);
     let (bits, size) = pixels(&mut cpu, first);
     let block = bits - 8;
-    let args = [block, 0, MEM_RELEASE];
+    let args = [bits - RANGE, 0, MEM_RELEASE];
     let freed = call_builtin(&mut cpu, "KERNEL32.DLL", "VirtualFree", &args);
     assert_eq!(freed, Some(1));
     assert_eq!(block_size(&mut cpu, block), None);
-    assert_eq!(region_len(&mut cpu, block), None);
+    assert_eq!(region_len(&mut cpu, bits - RANGE), None);
     // Without the block gone, the heap refuses the region and
     // CreateSurface fails for want of memory.
     let second = plain(&mut cpu, dd, 64, 48, 16);
@@ -368,11 +467,11 @@ fn virtual_free_takes_a_surfaces_block_with_its_region() {
     assert_eq!(block_size(&mut cpu, block), Some(size + 8));
     super::super::destroy(&mut cpu, first);
     assert_eq!(block_size(&mut cpu, block), Some(size + 8));
-    assert!(region_len(&mut cpu, block).is_some());
+    assert!(region_len(&mut cpu, bits - RANGE).is_some());
     assert!(cpu.bus.guest_probe(bits, size as usize, true));
     super::super::destroy(&mut cpu, second);
     assert_eq!(block_size(&mut cpu, block), None);
-    assert_eq!(region_len(&mut cpu, block), None);
+    assert_eq!(region_len(&mut cpu, bits - RANGE), None);
 }
 
 /// A surface whose region the program has released frees nothing else
@@ -385,7 +484,7 @@ fn a_surface_whose_region_is_gone_frees_nothing_else() {
     let (other_bits, other_size) = pixels(&mut cpu, other);
     let (bits, _) = pixels(&mut cpu, gone);
     let regions = room(&mut cpu).0;
-    let args = [bits - 8, 0, MEM_RELEASE];
+    let args = [bits - RANGE, 0, MEM_RELEASE];
     let freed = call_builtin(&mut cpu, "KERNEL32.DLL", "VirtualFree", &args);
     assert_eq!(freed, Some(1));
     assert_eq!(room(&mut cpu).0, regions - 1);
@@ -393,7 +492,7 @@ fn a_surface_whose_region_is_gone_frees_nothing_else() {
     assert_eq!(room(&mut cpu).0, regions - 1);
     assert_eq!(block_size(&mut cpu, bits - 8), None);
     assert_eq!(block_size(&mut cpu, other_bits - 8), Some(other_size + 8));
-    assert!(region_len(&mut cpu, other_bits - 8).is_some());
+    assert!(region_len(&mut cpu, other_bits - RANGE).is_some());
     assert!(cpu.bus.guest_probe(other_bits, other_size as usize, true));
 }
 
@@ -413,9 +512,9 @@ fn a_saved_state_keeps_the_block() {
     assert!(!freed);
     super::super::destroy(&mut cpu, id);
     assert_eq!(block_size(&mut cpu, bits - 8), None);
-    assert_eq!(region_len(&mut cpu, bits - 8), None);
-    loses_no_more_than_with_its_own_pages("saved", |cpu, dd, caps| {
-        let id = created(cpu, dd, caps, 64, 48, 16);
+    assert_eq!(region_len(&mut cpu, bits - RANGE), None);
+    loses_no_more_than_with_its_own_pages("saved", |cpu, dd, heap| {
+        let id = created(cpu, dd, heap, 64, 48, 16);
         let data = crate::savestate::machine::save(cpu);
         super::super::destroy(cpu, id);
         crate::savestate::machine::load(cpu, &data).unwrap();
@@ -424,21 +523,21 @@ fn a_saved_state_keeps_the_block() {
     });
 }
 
-/// What many small surfaces reserve. One whose size is a multiple of
-/// 64 KB reserves a page more than its pixels alone would, for the
-/// block's 8 bytes and the bytes after it. Since regions start at
-/// multiples of 64 KB, the next one is 64 KB further on.
+/// What many small surfaces reserve. One whose size is a multiple of 64 KB
+/// reserves three pages more than its pixels alone would, for the bytes in
+/// front of the block, its 8 bytes and the bytes after it. Since regions
+/// start at multiples of 64 KB, the next one is 64 KB further on.
 #[test]
 fn small_surfaces_reserve_a_region_each() {
     let (mut cpu, dd) = machine("small");
     let before = room(&mut cpu);
     let mut made = Vec::new();
-    for (width, height, len) in [(256, 256, 69_632), (64, 64, 8_192)] {
+    for (width, height, len) in [(256, 256, 77_824), (64, 64, 16_384)] {
         for _ in 0..100 {
             let id = plain(&mut cpu, dd, width, height, 8);
             let (bits, size) = pixels(&mut cpu, id);
             assert_eq!(size, width * height);
-            assert_eq!(region_len(&mut cpu, bits - 8), Some(len));
+            assert_eq!(region_len(&mut cpu, bits - RANGE), Some(len));
             made.push(id);
         }
     }
@@ -447,11 +546,11 @@ fn small_surfaces_reserve_a_region_each() {
         super::super::destroy(&mut cpu, id);
     }
     assert_eq!(room(&mut cpu).0, before.0);
-    loses_no_more_than_with_its_own_pages("small", |cpu, dd, caps| {
+    loses_no_more_than_with_its_own_pages("small", |cpu, dd, heap| {
         let mut made = Vec::new();
         for (width, height) in [(256, 256), (64, 64)] {
             for _ in 0..100 {
-                made.push(created(cpu, dd, caps, width, height, 8));
+                made.push(created(cpu, dd, heap, width, height, 8));
             }
         }
         for id in made {
@@ -502,9 +601,10 @@ fn held(cpu: &mut Cpu) -> Held {
     }
 }
 
-/// Three rounds of surfaces of `caps` and `sizes` made by CreateSurface
-/// itself, through an IDirectDraw interface, and released through their
-/// own interfaces, on a machine of its own: what the memory held before
+/// Three rounds of plain surfaces of `sizes` made by CreateSurface
+/// itself, through an IDirectDraw interface, or without `heap` by
+/// `created`, with pages of their own, and released through their own
+/// interfaces, on a machine of its own: what the memory held before
 /// the first round, and with the surfaces and after their release in
 /// each round, where the first surface's pixels were in each round,
 /// what went wrong, and how many 4 MB stretches with no page table
@@ -512,7 +612,7 @@ fn held(cpu: &mut Cpu) -> Held {
 /// here stops the test.
 fn created_rounds(
     test: &str,
-    caps: u32,
+    heap: bool,
     sizes: &[(u32, u32, u32)],
 ) -> (Vec<Held>, Vec<u32>, Vec<String>, u32) {
     let (mut cpu, dd) = machine(test);
@@ -536,7 +636,15 @@ fn created_rounds(
     for round in 1..=3 {
         let mut made = Vec::new();
         for &(width, height, bits) in sizes {
-            desc(caps, width, height, bits).write(&mut cpu, at, 108);
+            if !heap {
+                let id = created(&mut cpu, dd, false, width, height, bits);
+                let iface = super::super::iface(&mut cpu, id, vtable_of(1));
+                super::super::add_ref(&mut cpu, iface);
+                made.push(iface);
+                continue;
+            }
+            desktop_of(&mut cpu, bits);
+            desc(PLAIN, width, height, bits).write(&mut cpu, at, 108);
             let hr = create_surface(&mut cpu, &[this, at, at + 112, 0]);
             if hr != Some(DD_OK) {
                 wrong.push(format!("round {round}: CreateSurface gave {hr:X?}"));
@@ -548,17 +656,18 @@ fn created_rounds(
         first.push(id.map_or(0, |(_, id)| pixels(&mut cpu, id).0));
         if round == 1 {
             // The stretches this round's addresses are in: each
-            // interface's block, and each surface's committed bytes (a
-            // heap block's 8 bytes before the pixels and 16 after).
+            // interface's block, and each surface's committed bytes (with
+            // a heap block, `RANGE` bytes before the pixels and 16 after).
             for &iface in &made {
                 stretches.insert(iface >> 22);
                 let Some((_, id)) = super::super::this(&mut cpu, iface) else {
                     continue;
                 };
                 let (bits, size) = pixels(&mut cpu, id);
-                let (start, len) = match caps {
-                    PLAIN => (bits - 8, size + 8 + 16),
-                    _ => (bits, size),
+                let (start, len) = if heap {
+                    (bits - RANGE, size + RANGE + 16)
+                } else {
+                    (bits, size)
                 };
                 stretches.extend(start >> 22..=(start + len - 1) >> 22);
             }
@@ -579,14 +688,14 @@ fn created_rounds(
     (seen, first, wrong, new)
 }
 
-/// Surfaces with their pixels in the heap lose no more pages than the
-/// same sizes with pages of their own (caps of DDSCAPS_SYSTEMMEMORY
-/// alone), both made by CreateSurface itself through an interface and
-/// released through their own. Its counts start after the machine has
-/// an IDirectDraw interface and a heap block. In the first round the
-/// pages not given back are as many in both once the page tables added
-/// are taken off, those tables are the new 4 MB stretches the round's
-/// addresses used, and rounds 2 and 3 lose no page and add no table.
+/// Surfaces with their pixels in the heap, made by CreateSurface itself
+/// through an interface, lose no more pages than the same sizes with
+/// pages of their own, both released through their own interfaces. Its
+/// counts start after the machine has an IDirectDraw interface and a heap
+/// block. In the first round the pages not given back are as many in both
+/// once the page tables added are taken off, those tables are the new 4 MB
+/// stretches the round's addresses used, and rounds 2 and 3 lose no page
+/// and add no table.
 #[test]
 fn heap_surfaces_lose_no_more_pages_than_surfaces_with_their_own() {
     let one = [(640, 480, 16)];
@@ -594,14 +703,14 @@ fn heap_surfaces_lose_no_more_pages_than_surfaces_with_their_own() {
         .chain(std::iter::repeat_n((64, 64, 8), 100))
         .collect();
     let cases = [
-        ("diag-heap-one", PLAIN, &one[..]),
-        ("diag-pages-one", DDSCAPS_SYSTEMMEMORY, &one[..]),
-        ("diag-heap-small", PLAIN, &small[..]),
-        ("diag-pages-small", DDSCAPS_SYSTEMMEMORY, &small[..]),
+        ("diag-heap-one", true, &one[..]),
+        ("diag-pages-one", false, &one[..]),
+        ("diag-heap-small", true, &small[..]),
+        ("diag-pages-small", false, &small[..]),
     ];
     let results: Vec<_> = cases
         .iter()
-        .map(|&(test, caps, sizes)| created_rounds(test, caps, sizes))
+        .map(|&(test, heap, sizes)| created_rounds(test, heap, sizes))
         .collect();
     for ((test, _, _), (seen, first, wrong, new)) in cases.iter().zip(&results) {
         for (i, held) in seen.iter().enumerate() {
@@ -613,10 +722,10 @@ fn heap_surfaces_lose_no_more_pages_than_surfaces_with_their_own() {
     }
     // Everything is printed. Now the checks.
     let mut other = Vec::new();
-    for ((test, caps, _), (seen, first, wrong, new)) in cases.iter().zip(&results) {
+    for ((test, heap, _), (seen, first, wrong, new)) in cases.iter().zip(&results) {
         assert!(wrong.is_empty(), "{test}: {wrong:?}");
         assert_eq!(seen.len(), 7, "{test}");
-        let low = if *caps == PLAIN { 8 } else { 0 };
+        let low = if *heap { RANGE } else { 0 };
         assert!(first.iter().all(|at| at & 0xFFFF == low), "{test}");
         // The regions are back after every round.
         for round in 1..=3 {

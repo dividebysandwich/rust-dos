@@ -39,7 +39,10 @@ another install can give other results.
   needed the Enter at 108 s.
 - **Setup:** `voodoo3.conf`, the built-in Windows 98 SE, a Voodoo3 drawn
   in software (checked at every stop), `pentium_ii`, 128 MB. 60000
-  cycles, from 1999-11-01 12:00:00.
+  cycles, from 1999-11-01 12:00:00. `toadforce.conf` (`--setup
+  toadforce`) is the same with a ToadForce in its place, drawn in
+  software (checked at every stop). There the game sets its world, view
+  and projection matrices through `IDirect3DDevice7`.
 - **What it reaches:** the Bink films, the menus at 640x480 and the race
   at 800x600 on the Voodoo3, with rain. `video.voodoo.triangles` counts
   372,336 triangles by 120 s and 4,164,632 by 150 s.
@@ -96,13 +99,11 @@ Build: main at dbd336288. One run, from power-on.
   renderer is checked, and the Voodoo's counters saved, at every stop.
 - **What it reaches:** Direct3D 7 on the Voodoo3: the menus' 3D
   backgrounds and car, the loading screen and the race at 800x600.
-- **Limits:** with `--deterministic`, OpenGL draws what the card
-  records (`video.voodoo.opengl` is true at every stop), but the card
-  has no link to the GPU: it reads its buffers from its own memory,
-  which its own rasteriser draws, and the pictures come from that
-  memory. So the GPU's read-back counters in the answers
-  (`gpu_read_backs`, `gpu_partial_reads`, `gpu_read_rows`) stay 0
-  here: they need a live run at the same settings. The films' Esc and
+- **Limits:** the host's GPU draws, so the pictures and the read-back
+  counters in the answers (`gpu_read_backs`, `gpu_partial_reads`,
+  `gpu_read_rows`) compare only between runs on one host. Builds before
+  #4948 kept the card's memory and the pictures with its own rasteriser
+  in this run, with these counters 0. The films' Esc and
   the legal screen's Esc are at fixed times: a film takes Esc whenever
   it plays, and the legal screen shows right after the third film ends,
   so they land in the same place unless a build is several seconds

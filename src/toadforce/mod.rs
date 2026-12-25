@@ -316,6 +316,14 @@ impl ToadForce {
     pub fn set_host(&mut self, host: Option<Box<dyn gpu::Host>>, memory: &mut [u8]) {
         self.gpu.settle(memory, None, gpu::Cause::Other);
         self.gpu.set_host(host, self.memory);
+        self.tell_screen();
+    }
+
+    /// Tell the host renderer the size of the picture the card shows
+    /// (`gpu::Host::screen`).
+    fn tell_screen(&mut self) {
+        let shown = self.display.shown();
+        self.gpu.screen(shown.map(|s| (s.width, s.height)));
     }
 
     /// Whether the host renderer has pixels card memory hasn't, which
@@ -383,11 +391,18 @@ impl ToadForce {
         self.gpu.settled(memory)
     }
 
+    /// The same into `copy`, which holds `memory`'s bytes: changed only
+    /// where the host has newer pixels.
+    pub fn settle_into(&self, memory: &[u8], copy: &mut [u8]) {
+        self.gpu.settle_into(memory, copy);
+    }
+
     /// Card memory was replaced, by a loaded state: the host renderer
     /// drops what it has. A recording ends, as the state the card
     /// jumped to isn't in it and a replay would go on from the old one.
     pub fn forget(&mut self) {
         self.gpu.forget();
+        self.tell_screen();
         self.record_end();
         // What the drivers gave back while the state's queue was filled
         // isn't known: all of card memory may be in use by it.
@@ -690,7 +705,12 @@ impl ToadForce {
             | regs::PALETTE..regs::PALETTE_END
             | regs::GAMMA..regs::GAMMA_END => {
                 match self.display.write(offset, value, self.memory, live) {
-                    Ok(change) => fx.display = fx.display.max(change),
+                    Ok(change) => {
+                        if change == Change::Mode {
+                            self.tell_screen();
+                        }
+                        fx.display = fx.display.max(change);
+                    }
                     Err(error) => self.latch(error, regs::AT_REGISTER),
                 }
             }
@@ -712,6 +732,7 @@ impl ToadForce {
         self.error = 0;
         self.error_at = 0;
         self.display.reset(live);
+        self.tell_screen();
         fx.display = Change::Mode;
     }
 

@@ -1,0 +1,518 @@
+C:\WINDOWS\SYSTEM\MFC42.DLL
+== fields
+field 1=1
+field 5=1
+field 7=ffff
+field 10=1
+field 11=ffff
+field 12=ffff
+field 24=140
+field 25=f0
+field 27=ffff
+field 29=ffff
+field 30=7
+field 31=ffff
+field 35=ffff
+field 36=ffff
+field 37=ffff
+field 47=200
+string 31=PRB
+string 35=PRB
+string 36=C:\PRB.HLP
+string 37=PRB.INI
+== slots
+5289 is slot 24
+5307 is slot 25
+4698 is slot 26
+4079 is slot 27
+2725 is slot 28
+5302 is slot 29
+5300 is slot 30
+3346 is slot 31
+2396 is slot 32
+5199 is slot 33
+1089 is slot 34
+3922 is slot 35
+5731 is slot 36
+2512 is slot 37
+2554 is slot 38
+4486 is slot 39
+6375 is slot 40
+== idle messages
+200 at 5,5
+IsIdleMessage=1 last=4242
+  field 24: 140 -> 5
+  field 25: f0 -> 5
+  field 26: 0 -> 200
+200 at 5,5
+IsIdleMessage=0 last=4242
+200 at 6,5
+IsIdleMessage=1 last=4242
+  field 24: 5 -> 6
+a0 at 6,5
+IsIdleMessage=1 last=4242
+  field 26: 200 -> a0
+a0 at 6,5
+IsIdleMessage=0 last=4242
+200 at 6,5
+IsIdleMessage=1 last=4242
+  field 26: a0 -> 200
+f at 0,0
+IsIdleMessage=0 last=4242
+118 at 0,0
+IsIdleMessage=0 last=4242
+113 at 0,0
+IsIdleMessage=1 last=4242
+100 at 0,0
+IsIdleMessage=1 last=4242
+400 at 0,0
+IsIdleMessage=1 last=4242
+0 at 0,0
+IsIdleMessage=1 last=4242
+== filter
+code ffffffff takes 0
+code 0 takes 0
+code 1 takes 0
+code 2 takes 0
+code 5 takes 0
+code 6 takes 0
+code 8 takes 0
+code 1000 takes 0
+code 8001 takes 0
+null message=0 last=4242
+pass 0
+  message 100
+    control gets 100
+  IsDialogMessage=1
+  CallMsgFilter=0
+  message 104
+    control gets 104
+  IsDialogMessage=1
+  CallMsgFilter=0
+  message 102
+    control gets d
+  IsDialogMessage=1
+  CallMsgFilter=0
+  message 200
+    control gets 200
+  IsDialogMessage=1
+  CallMsgFilter=0
+  message 201
+    control gets 201
+    control gets 7
+    control gets f3
+  IsDialogMessage=1
+  CallMsgFilter=0
+  message f
+    control gets f
+  IsDialogMessage=1
+  CallMsgFilter=0
+  message 407
+    control gets f7
+  IsDialogMessage=1
+  CallMsgFilter=0
+  message a0
+    control gets a0
+  IsDialogMessage=1
+  CallMsgFilter=0
+  message 113
+    control gets 113
+  IsDialogMessage=1
+  CallMsgFilter=0
+  message 36a
+    control gets 36a
+  IsDialogMessage=1
+  CallMsgFilter=0
+  message 202
+    control gets 202
+    control gets f3
+    control gets 215
+  IsDialogMessage=1
+  CallMsgFilter=0
+  message 0
+    control gets 0
+  IsDialogMessage=1
+  CallMsgFilter=0
+pass 1
+  message 100
+    filter code=0 msg=100 stock=0
+    control gets 100
+  IsDialogMessage=1
+    filter code=5 msg=100 stock=0
+  CallMsgFilter=0
+  message 104
+    filter code=0 msg=104 stock=0
+    control gets 104
+  IsDialogMessage=1
+    filter code=5 msg=104 stock=0
+  CallMsgFilter=0
+  message 102
+    filter code=0 msg=102 stock=0
+    control gets d
+  IsDialogMessage=1
+    filter code=5 msg=102 stock=0
+  CallMsgFilter=0
+  message 200
+    filter code=0 msg=200 stock=0
+    control gets 200
+  IsDialogMessage=1
+    filter code=5 msg=200 stock=0
+  CallMsgFilter=0
+  message 201
+    filter code=0 msg=201 stock=0
+    control gets f4
+    control gets 201
+    control gets f3
+  IsDialogMessage=1
+    filter code=5 msg=201 stock=0
+  CallMsgFilter=0
+  message f
+    filter code=0 msg=f stock=0
+    control gets f
+  IsDialogMessage=1
+    filter code=5 msg=f stock=0
+  CallMsgFilter=0
+  message 407
+    filter code=0 msg=f7 stock=0
+    control gets f7
+  IsDialogMessage=1
+    filter code=5 msg=f7 stock=0
+  CallMsgFilter=0
+  message a0
+    filter code=0 msg=a0 stock=0
+    control gets a0
+  IsDialogMessage=1
+    filter code=5 msg=a0 stock=0
+  CallMsgFilter=0
+  message 113
+    filter code=0 msg=113 stock=0
+    control gets 113
+  IsDialogMessage=1
+    filter code=5 msg=113 stock=0
+  CallMsgFilter=0
+  message 36a
+    filter code=0 msg=36a stock=0
+    control gets 36a
+  IsDialogMessage=1
+    filter code=5 msg=36a stock=0
+  CallMsgFilter=0
+  message 202
+    filter code=0 msg=202 stock=0
+    control gets 202
+    control gets f3
+    control gets 215
+  IsDialogMessage=1
+    filter code=5 msg=202 stock=0
+  CallMsgFilter=0
+  message 0
+    filter code=0 msg=0 stock=0
+    control gets 0
+  IsDialogMessage=1
+    filter code=5 msg=0 stock=0
+  CallMsgFilter=0
+windows 0 code 0
+filter=0 last=0
+filter=0 last=0
+filter=0 last=0
+filter=0 last=0
+filter=0 last=0
+filter=0 last=0
+repeat=0 last=0
+windows 0 code 2
+filter=0 last=0
+filter=0 last=0
+filter=0 last=0
+filter=0 last=0
+filter=0 last=0
+filter=0 last=0
+repeat=0 last=0
+windows 0 code 1
+filter=0 last=4242
+filter=0 last=4242
+filter=0 last=4242
+filter=0 last=4242
+filter=0 last=4242
+filter=0 last=4242
+repeat=0 last=4242
+windows 0 code 8001
+filter=0 last=4242
+filter=0 last=4242
+filter=0 last=4242
+filter=0 last=4242
+filter=0 last=4242
+filter=0 last=4242
+repeat=0 last=4242
+windows 1 code 0
+filter=0 last=0
+filter=0 last=0
+filter=0 last=0
+filter=0 last=0
+filter=0 last=0
+filter=0 last=0
+repeat=0 last=0
+windows 1 code 2
+filter=0 last=0
+filter=0 last=0
+filter=0 last=0
+filter=0 last=0
+filter=0 last=0
+filter=0 last=0
+repeat=0 last=0
+windows 1 code 1
+filter=0 last=4242
+filter=0 last=4242
+filter=0 last=4242
+filter=0 last=4242
+filter=0 last=4242
+filter=0 last=4242
+repeat=0 last=4242
+windows 1 code 8001
+filter=0 last=4242
+filter=0 last=4242
+filter=0 last=4242
+filter=0 last=4242
+filter=0 last=4242
+filter=0 last=4242
+repeat=0 last=4242
+windows 2 code 0
+    PreTranslateMessage 100
+filter=0 last=0
+    PreTranslateMessage 100
+filter=0 last=0
+    PreTranslateMessage 101
+filter=0 last=0
+    PreTranslateMessage 102
+filter=0 last=0
+    PreTranslateMessage 104
+filter=0 last=0
+filter=0 last=0
+    PreTranslateMessage 100
+repeat=0 last=0
+windows 2 code 2
+filter=0 last=0
+filter=0 last=0
+filter=0 last=0
+filter=0 last=0
+filter=0 last=0
+filter=0 last=0
+repeat=0 last=0
+windows 2 code 1
+filter=0 last=4242
+filter=0 last=4242
+filter=0 last=4242
+filter=0 last=4242
+filter=0 last=4242
+filter=0 last=4242
+repeat=0 last=4242
+windows 2 code 8001
+filter=0 last=4242
+filter=0 last=4242
+filter=0 last=4242
+filter=0 last=4242
+filter=0 last=4242
+filter=0 last=4242
+repeat=0 last=4242
+windows 3 code 0
+    PreTranslateMessage 100
+filter=0 last=0
+    PreTranslateMessage 100
+filter=0 last=0
+    PreTranslateMessage 101
+filter=0 last=0
+    PreTranslateMessage 102
+filter=0 last=0
+    PreTranslateMessage 104
+filter=0 last=0
+filter=0 last=0
+    PreTranslateMessage 100
+repeat=0 last=0
+windows 3 code 2
+filter=0 last=0
+filter=0 last=0
+filter=0 last=0
+filter=0 last=0
+filter=0 last=0
+filter=0 last=0
+repeat=0 last=0
+windows 3 code 1
+filter=0 last=4242
+filter=0 last=4242
+filter=0 last=4242
+filter=0 last=4242
+filter=0 last=4242
+filter=0 last=4242
+repeat=0 last=4242
+windows 3 code 8001
+filter=0 last=4242
+filter=0 last=4242
+filter=0 last=4242
+filter=0 last=4242
+filter=0 last=4242
+filter=0 last=4242
+repeat=0 last=4242
+    PreTranslateMessage 100
+translated=1 last=0
+frame's dialog=0 last=0
+frame's menu=0 last=0
+disabled=0 last=0
+== main window
+same=1 fields 0 1 1
+main=0 active=0: 1
+main=1 active=0: 1
+main=0 active=1: 2
+main=1 active=1: 2
+== wait cursor
+DoWaitCursor=0 last=4242
+  0: none
+DoWaitCursor=0 last=4242
+  -1: none
+DoWaitCursor=0 last=4242
+  field 41: 0 -> 1
+  1: wait
+DoWaitCursor=0 last=4242
+  0: wait
+DoWaitCursor=0 last=4242
+  field 41: 1 -> 2
+  1: wait
+DoWaitCursor=0 last=4242
+  0: wait
+DoWaitCursor=0 last=4242
+  field 41: 2 -> 1
+  -1: wait
+DoWaitCursor=0 last=4242
+  field 41: 1 -> 0
+  -1: none
+DoWaitCursor=0 last=4242
+  field 41: 0 -> 1
+  1: wait
+DoWaitCursor=0 last=4242
+  field 41: 1 -> 0
+  -1: none
+DoWaitCursor=0 last=4242
+  -1: none
+DoWaitCursor=0 last=4242
+  0: none
+DoWaitCursor=0 last=4242
+  field 41: 0 -> 1
+  1: wait
+DoWaitCursor=0 last=4242
+  field 41: 1 -> 0
+  -1: none
+  DoWaitCursor 1
+Begin=0 last=4242
+  wait
+  DoWaitCursor 1
+Begin=0 last=4242
+  wait
+  DoWaitCursor -1
+End=0 last=4242
+  wait
+  DoWaitCursor -1
+End=0 last=4242
+  none
+  DoWaitCursor -1
+End=0 last=4242
+  none
+== help
+capture=0
+  DoWaitCursor 1
+    top gets WM_CANCELMODE
+    top gets WM_CANCELMODE
+  DoWaitCursor -1
+window's WinHelp=0 last=4242
+capture=0
+capture=1
+  DoWaitCursor 1
+    top gets WM_CANCELMODE
+    top gets WM_CANCELMODE
+    child gets WM_CANCELMODE
+  DoWaitCursor -1
+window's WinHelp=0 last=4242
+capture=0
+capture=0
+  DoWaitCursor 1
+    top gets WM_CANCELMODE
+    top gets WM_CANCELMODE
+  DoWaitCursor -1
+window's WinHelp=0 last=4242
+  DoWaitCursor 1
+    child gets WM_CANCELMODE
+    top gets WM_CANCELMODE
+  DoWaitCursor -1
+child's WinHelp=0 last=4242
+  DoWaitCursor 1
+    top gets WM_CANCELMODE
+    top gets WM_CANCELMODE
+  DoWaitCursor -1
+application's WinHelp=0 last=4242
+capture=0
+child with an object=1
+    top gets WM_CANCELMODE
+    child gets WM_CANCELMODE
+    top gets WM_CANCELMODE
+    child gets WM_CANCELMODE
+the child's own
+    child gets WM_CANCELMODE
+    top gets WM_CANCELMODE
+    child gets WM_CANCELMODE
+== documents
+AddToRecentFileList=0 last=4242
+SaveAllModified=1 last=4242
+OnDDECommand=0 last=4242
+== exceptions
+slot 6 is ReportError=1
+ProcessWndProcException=-1 last=4242
+  1 update=1
+ProcessWndProcException=0 last=4242
+  f update=0
+  ReportError type=10 id=f109
+ProcessWndProcException=1 last=4242
+  111 update=1
+  ReportError type=10 id=f108
+ProcessWndProcException=1 last=4242
+  111 update=1
+  ReportError type=10 id=f108
+ProcessWndProcException=0 last=4242
+  400 update=1
+== main window's override
+  GetMainWnd
+    top gets WM_CANCELMODE
+    top gets WM_CANCELMODE
+== message loop
+  IsIdleMessage 36a=1
+  IsIdleMessage 36a=1
+  OnIdle 0
+  OnIdle 1
+  IsIdleMessage 113=1
+  IsIdleMessage 8001=1
+  IsIdleMessage f=0
+  OnIdle 0
+  OnIdle 1
+  IsIdleMessage 113=1
+  IsIdleMessage 8002=1
+  IsIdleMessage 118=0
+  OnIdle 0
+  OnIdle 1
+  IsIdleMessage 113=1
+  IsIdleMessage 8003=1
+== exit code
+AfxWinMain=7 m_msgCur 12 7
+ExitInstance=42
+own message: 42
+m_msgCur: 9
+== delete
+field 10=1
+field 11=-2
+field 12=1
+field 13=0
+auto delete=0
+Delete=0 last=4242
+auto delete=1
+  deleted flags=1
+Delete=0 last=4242
+== an object of unclear memory
+constructed: m_msgCur 0 77
+InitInstance: m_msgCur 0 77
+AfxWinMain=77
+WinHelp(HELP_CONTEXT)=1
+done

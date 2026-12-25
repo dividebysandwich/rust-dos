@@ -24,13 +24,13 @@ regression fixtures. Use built-in DOS for DOS games.
 
 Read `docs/builtin-windows.md` and "Windows games" in `CONFIGURATION.md`
 before setup. For the headless `--config` launch below and for fixture
-replay, set `win32=true` explicitly under `[emulator]`. If you launch a
-game profile, use `windows=builtin` under `[game]` and check for a
-`win32=false` override. The profile setting takes effect only when the
-profile is launched. Use the hardware settings in "Windows games"
-and the game's documented `win32_version`, or start with `98se` if
-none is documented. The version controls the available Windows APIs
-and requires no Windows installation or boot disk image.
+replay, set `builtin_windows=true` explicitly under `[emulator]`. If you
+launch a game profile, use `windows=builtin` under `[game]` and check for a
+`builtin_windows=false` override. The profile setting takes effect only when
+the profile is launched. Use the hardware settings in "Windows games" and
+the game's documented `windows_version`, or start with `98se` if none is
+documented. The version controls the available Windows APIs and requires no
+Windows installation or boot disk image.
 
 Never boot a separate Windows installation to install the game, recover
 files or registry entries, play, or validate a fix. If the installer,
@@ -46,6 +46,55 @@ A Windows install can only serve as a separate real-system reference
 when `docs/real-behaviour.md` calls for one. Record the built-in Windows
 settings with the findings and give this rule to any subagent that
 installs, runs or validates the game.
+
+### A 3D game that both cards can run: compare them
+
+This is for a Windows game with Direct3D or OpenGL drawing that runs on
+both `svga_voodoo3` and `svga_toadforce`. It leaves out DOS games, games
+without 3D acceleration, games whose only 3D is Glide (the ToadForce has
+none), and games that need what one card lacks.
+
+Choose the card for the game's package and its almanac entry from what
+both show, in the same demanding scene (a fight, not a menu). Reach the
+scene on each card by itself: loading a state brings back the card it
+was saved with.
+
+1. Draw both cards with the host's OpenGL: start with `--hidden` and
+   without `SDL_VIDEO_DRIVER=dummy`, which has no OpenGL, and check
+   `renderer` under `video` in `/api/status`. Set `cpu=pentium_iii` and
+   `memsize=128` on both, since the defaults depend on the card and a
+   ToadForce writes its frame buffer more slowly with an older `cpu`.
+   Use the same resolution and detail, and on each card the interface of
+   the game that works best there (on the ToadForce, Direct3D before
+   OpenGL). Choose the card in the game's options again after a switch.
+   `voodoo_scale` is 2 by default and the ToadForce draws at the game's
+   resolution, so say which scale the Voodoo3 ran at.
+2. Compare the pictures first. A card with a fault that a player sees
+   loses to one without, and the fault is a finding. Compare again once
+   it is fixed. If both have one, the card with the lesser fault wins.
+3. Then turn on what only the ToadForce has, such as bump mapping,
+   32-bit colour, cube maps or textures over 256 pixels a side. Check in
+   the pictures, or in a separate run with `--trace-3d`, that the game
+   uses it. If it improves the picture, the ToadForce wins, unless the
+   game drops under 30 fps there (or under its own limit, if that is
+   lower) and doesn't on the Voodoo3.
+4. Otherwise compare `fps`, `emulated_speed` and `cpu_use` in the
+   `frame` object of `/api/stats`, and `frame_times` for stutter, at
+   equal settings with `cycles=auto`. `auto` slows the emulated
+   processor on a host that can't keep up, so a slow card shows in `fps`
+   more than in `emulated_speed`. One run on each card is enough when
+   the difference is large. Take more only for a close call that
+   matters.
+5. With no clear difference, take the Voodoo3 for a game from before
+   2000 and the ToadForce for one from 2000 on.
+
+The speeds in steps 3 and 4 are timing measurements: take them in new
+runs that hold the run lock exclusive (`docs/run-lock.md`). While the
+machine is busy, use the card that steps 2 and 3 point to, else the
+Voodoo3, and report that the speeds weren't compared.
+
+Report the card, why it was chosen, and both cards' figures if they were
+taken.
 
 ## Arguments
 
@@ -251,7 +300,9 @@ Windows behavior, use real Windows or 86Box as specified in
 "Real systems booted in rust-dos" allows that: the same glitch there
 doesn't show that a real PC has it. If the real system does the same,
 it isn't a finding, unless the game needs an emulator workaround for a
-known game bug under `AGENTS.md`'s "Game fixes" rules.
+known game bug under `AGENTS.md`'s "Game fixes" rules. For a game made
+for Windows 3.1 or Win32s, look first for a shim that already gives the
+behaviour it needs (`docs/compatibility-shims.md`).
 
 | Kind | What to look for |
 |---|---|
@@ -287,7 +338,9 @@ The moment you see one, before playing on:
    ```
 
    The hottest emulator zones and guest places are the bottleneck; see
-   `docs/profiling.md`.
+   `docs/profiling.md`. Profile a 3D game with OpenGL on the host's GPU
+   unless asked otherwise ("OpenGL first" there), in a session started
+   with `--hidden --mute` and without `SDL_VIDEO_DRIVER=dummy`.
 4. **Write it down** in `$W/findings.md`: a number, a short title, the
    kind, what you did, what happened, what should have happened, how often,
    the files you captured, and the suspected cause if you have one.
@@ -492,9 +545,9 @@ paragraphs after this list say. For each one:
      for timing. Otherwise follow "Timing runs" there for the timings
      the change needs. Give the verdict and pairs for any timing.
      `AGENTS.md`'s "Checks in proportion to the change" says which
-     comparisons each change needs. Its "Comparing what two builds
-     draw" also covers paths that can't run deterministically, such
-     as the Voodoo cards' OpenGL drawing.
+     comparisons each change needs. For what the 3D cards draw with
+     OpenGL, "OpenGL in a deterministic run" in
+     `docs/comparing-builds.md` says what to set and compare.
    - Play a few minutes around the place, to see the fix broke nothing
      nearby.
    - Where the game's run is evidence and no test shows the same, commit
@@ -646,6 +699,7 @@ Finish with a short report to the user:
   (or, with `--no-issues`, the rows themselves and where the fixture
   is), or why it went into none;
 - the speed figures from `stats.jsonl`: the slowest scenes and their
-  `emulated_speed`, `fps` and `cpu_use`;
+  `speed`, `fps` and `cpu_use`;
+- for a 3D game that both cards can run, the card chosen and why;
 - where `$W` is, with the save states and screenshots, since they aren't
   in the issues.

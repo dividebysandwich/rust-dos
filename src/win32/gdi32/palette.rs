@@ -4,8 +4,8 @@
 //! PALETTEINDEX colors and DIB_PAL_COLORS tables are: realizing one
 //! changes nothing on the screen.
 //!
-//! On a desktop of 256 colours (`win32_depth=8`), and in an 8-bit mode
-//! DirectDraw set, the screen's pixels are indices into the system
+//! On a desktop of 256 colours (`windows_color_depth=8`), and in an 8-bit
+//! mode DirectDraw set, the screen's pixels are indices into the system
 //! palette, which the DAC holds, as with a palette display driver of
 //! Windows 3.1 and 95. Its 20 static colors are at its ends (2 with
 //! SYSPAL_NOSTATIC), and realizing a logical palette maps each of its
@@ -65,7 +65,8 @@
 //! bitmap drawn through a palette keeps meaning the same entries of it.
 //! Windows 95 OSR2.5 does all this (#2038's probes), apart from
 //! SetPaletteEntries followed by a realization in the foreground, which
-//! kept the entries (#2041); SetSystemPaletteUse wasn't probed.
+//! kept the entries (#2041); of SetSystemPaletteUse only the entries
+//! that colors draw with were probed (`DeviceMap::solid`).
 //!
 //! RealizePalette returns how many entries' mappings changed, or for a
 //! palette that kept its mapping how many of its entries now show
@@ -369,18 +370,48 @@ impl DeviceMap {
         self
     }
 
-    /// PALETTEINDEX(`i`): the logical palette's entry, wrapping around
-    /// its end.
+    /// The index `i` of a DIB_PAL_COLORS table: the logical palette's
+    /// entry, or its first one past its end
+    /// (fixtures/probe-dib-explicit-palette).
     pub fn index(&self, i: usize) -> u32 {
+        let entry = self.map.get(i).or(self.map.first());
+        entry.map_or(0, |&e| e as u32)
+    }
+
+    /// PALETTEINDEX(`i`) as drawn: on the screen with the palette in the
+    /// background (`on_screen`), where its entry shows another color, the
+    /// nearest of the colors shown. Windows 95 OSR2.5 and 98 SE draw so
+    /// in a window with PALETTEINDEX and PALETTERGB brushes and pens when
+    /// a palette in front has taken every free entry, and SetPixel there
+    /// puts the entry (fixtures/probe-enh-metafile, EMF16.EXE, "four
+    /// colours in the background"). A PC_EXPLICIT entry draws the
+    /// system palette's entry it names: its `logical` color is that
+    /// index, not a color to look for. That is main's behaviour, which
+    /// no probe or document here shows for 98 SE (#4792). An index past
+    /// the palette's end draws its first entry
+    /// (fixtures/probe-mono-mask-palette, "a palette of 16 entries").
+    pub fn index_drawn(&self, i: usize) -> u32 {
         match self.map.len() {
             0 => 0,
-            n => self.map[i % n] as u32,
+            n => {
+                let k = if i < n { i } else { 0 };
+                if self.explicit.get(k) == Some(&true) {
+                    return self.map[k] as u32;
+                }
+                self.through_screen(self.logical[k], self.map[k], self.logical[k])
+            }
         }
     }
 
-    /// An RGB color, as pens, brushes and text draw it: the nearest
-    /// static color.
+    /// An RGB color, as pens, brushes and text draw it: the entry of the
+    /// nearest of the 20 static colors. With SYSPAL_NOSTATIC it is the
+    /// same entry, whatever color the program's palette put there
+    /// (fixtures/probe-mono-mask-palette: magenta is 253).
     pub fn solid(&self, color: u32) -> u32 {
+        if self.statics.len() < 20 {
+            let entry = super::surface::nearest(static_colors(), color);
+            return if entry < 10 { entry } else { entry + 236 };
+        }
         nearest_of(&self.statics, color) as u32
     }
 
@@ -398,12 +429,13 @@ impl DeviceMap {
         Some(dither_levels(color).iter().map(|&l| self.solid(rgb(l))).collect())
     }
 
-    /// PALETTERGB: the logical palette's nearest entry.
+    /// PALETTERGB: the logical palette's nearest entry, as drawn
+    /// (`index_drawn`; "PALETTERGB brushes").
     pub fn palette_rgb(&self, color: u32) -> u32 {
         if self.logical.is_empty() {
             return self.solid(color);
         }
-        self.index(super::surface::nearest(&self.logical, color) as usize)
+        self.index_drawn(super::surface::nearest(&self.logical, color) as usize)
     }
 
     /// A DIB's or bitmap's color `color` in a blit: the nearest of the
@@ -526,6 +558,14 @@ impl DeviceMap {
 /// order: all but its entries 8, 9, 10 and 11 (the four colors of the
 /// 20 static ones that aren't VGA colors).
 const VGA_OF_DEFAULT: [usize; 16] = [0, 1, 2, 3, 4, 5, 6, 7, 12, 13, 14, 15, 16, 17, 18, 19];
+
+/// The color a PC_EXPLICIT entry that names `n` has where no hardware
+/// palette holds it, on surfaces of more than 8 bits a pixel and in the
+/// tables of DIB sections on such a desktop: the 16 VGA colors, over and
+/// over (fixtures/probe-dib-explicit-palette).
+pub fn explicit_color(n: u32) -> u32 {
+    super::static_colors()[VGA_OF_DEFAULT[n as usize & 15]]
+}
 
 /// The ordered dither's thresholds, 0 to 63, rows from the top.
 const BAYER: [[u8; 8]; 8] = [
@@ -660,9 +700,53 @@ pub fn create_palette(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(add(cpu, Kind::Palette { palette }))
 }
 
-/// CreateHalftonePalette(hdc).
-pub fn create_halftone_palette(cpu: &mut Cpu, _args: &[u32]) -> Option<u32> {
-    Some(add(cpu, palette_of(&halftone_colors())))
+/// CreateHalftonePalette(hdc): a palette of the halftone colors for no DC
+/// and for a DC of a palette device. For a DC of another device it is the
+/// default palette, the stock one of 20 colors, and for a handle that
+/// isn't a DC there is none, with the last error as it was (Windows 98 SE
+/// at 8, 16 and 24 bits a pixel, fixtures/probe-win16-wing-palette).
+pub fn create_halftone_palette(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    super::init(cpu);
+    if args[0] != 0 {
+        if gdi(cpu).dc(args[0]).is_none() {
+            return Some(0);
+        }
+        if !palette_device(cpu) {
+            return Some(gdi(cpu).stock(DEFAULT_PALETTE));
+        }
+    }
+    Some(add_halftone(cpu, &HALFTONE, 10..246))
+}
+
+/// The colors of WinG's halftone palette, as COLORREFs: GDI's but for
+/// eight, where GDI has colors for the system's own pictures and WinG has
+/// ones beside the dark static colors and the light grey (Windows 98 SE,
+/// fixtures/probe-win16-wing-palette).
+pub fn wing_halftone_colors() -> [u32; 256] {
+    let mut colors = HALFTONE;
+    colors[22..29].copy_from_slice(&[
+        0x818181, 0x000081, 0x008100, 0x008181, 0x810000, 0x810081, 0x818100,
+    ]);
+    colors[233] = 0xC1C1C1;
+    colors
+}
+
+/// A new palette of the halftone colors `colors`. The entries `flagged` are
+/// PC_NOCOLLAPSE, as Windows 98 SE has them in both GDI's and WinG's at 8
+/// bits a pixel, where realizing either keeps each entry at its index
+/// (fixtures/probe-win16-wing-palette). The flag puts a color in an unused
+/// entry of the system palette and doesn't match it to one there (Windows
+/// GDI documentation, PALETTEENTRY, peFlags), so the indices stay right
+/// also when a palette in front holds the same colors at other ones.
+pub fn add_halftone(cpu: &mut Cpu, colors: &[u32; 256], flagged: std::ops::Range<usize>) -> u32 {
+    super::init(cpu);
+    let mut kind = palette_of(colors);
+    if let Kind::Palette { palette } = &mut kind {
+        for entry in &mut palette.entries[flagged] {
+            entry[3] = PC_NOCOLLAPSE;
+        }
+    }
+    add(cpu, kind)
 }
 
 /// A palette of the colors `colors` (as COLORREFs), with no flags.
@@ -1037,6 +1121,8 @@ fn realize_handle(cpu: &mut Cpu, hpal: u32) -> (u32, bool) {
     };
     // Which entries this realization gave one of the palette's colors.
     let mut assigned = [false; 256];
+    // Whether a palette that maps from scratch took one for its own.
+    let mut took = false;
     // The color this realization gives each entry, shown or not.
     let mut given: Vec<u32> = system.iter().map(|&e| rgb(e)).collect();
     // The entries that take an entry of their own, in order.
@@ -1111,6 +1197,7 @@ fn realize_handle(cpu: &mut Cpu, hpal: u32) -> (u32, bool) {
         if uses[i] != USE_STATIC {
             assigned[i] = true;
             if primary || uses[i] == USE_FREE {
+                took = true;
                 uses[i] = USE_SHARED;
                 owners[i] = hpal;
             }
@@ -1155,6 +1242,7 @@ fn realize_handle(cpu: &mut Cpu, hpal: u32) -> (u32, bool) {
         // A palette in the background puts its color only in a free
         // entry; in the others it shows the color they hold.
         if primary || uses[i] == USE_FREE {
+            took = true;
             uses[i] = how;
             owners[i] = hpal;
             system[i] = [e[0], e[1], e[2], 0];
@@ -1192,14 +1280,15 @@ fn realize_handle(cpu: &mut Cpu, hpal: u32) -> (u32, bool) {
             .filter(|&(i, m)| palette.mapping.get(i) != Some(m))
             .count() as u32
     };
-    // In a mode DirectDraw set, its palette may have put other colors in
-    // the DAC: all of the system palette goes there.
-    let differs = |i: &usize| system[*i] != before[*i];
-    let shown = if crate::win32::ddraw::owns_display(cpu) {
-        Some((0, 255))
-    } else {
-        (0..256).find(differs).zip((0..256).rev().find(differs))
-    };
+    // Windows 98 SE, with an S3 ViRGE's driver, puts the whole system
+    // palette in the DAC, over the colors a DirectDraw palette put
+    // there, when a color of it changes, and when a palette that maps
+    // from scratch takes entries of it, even with the colors they had.
+    // A realization that does neither, such as one that only shares
+    // entries or static colors, leaves the DAC alone, in exclusive mode
+    // or not (fixtures/probe-ddraw-exclusive-palette).
+    let recolored = system.iter().zip(&before).any(|(&new, &old)| rgb(new) != rgb(old));
+    let shown = recolored || took;
     let state = gdi(cpu);
     state.system_use = uses;
     state.system_owner = owners;
@@ -1212,8 +1301,8 @@ fn realize_handle(cpu: &mut Cpu, hpal: u32) -> (u32, bool) {
         palette.mapping = mapping;
         palette.nearest.0 = nearest;
     }
-    if let Some((first, last)) = shown {
-        show_system_entries(cpu, first, last);
+    if shown {
+        show_system_palette(cpu);
     }
     (changed, primary)
 }
@@ -1242,12 +1331,14 @@ pub fn realize_palette(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// RealizePalette for the system's own drawing, which runs outside any
 /// call of the program's (as MCIAVI's drawing runs in a thread of its
-/// own): the top-level windows get WM_PALETTECHANGED in their queues.
+/// own) or can't call into it (an enhanced metafile's REALIZEPALETTE
+/// record, emf.rs): the top-level windows get WM_PALETTECHANGED in their
+/// queues. The printer leaves the system palette as it is.
 pub fn realize_posted(cpu: &mut Cpu, hdc: u32) {
     let Some(hwnd) = gdi(cpu).dc(hdc).map(|d| d.window()) else {
         return;
     };
-    if !palette_device(cpu) {
+    if !palette_device(cpu) || super::print::is_printer_dc(cpu, hdc) {
         return;
     }
     let (changed, primary) = realize(cpu, hdc);
@@ -1257,14 +1348,41 @@ pub fn realize_posted(cpu: &mut Cpu, hdc: u32) {
     }
 }
 
-/// GetSystemPaletteEntries(hdc, start, count, entries).
+/// Whether the display has a system palette, as RC_PALETTE of
+/// GetDeviceCaps says (`dc::device_depth`). It has one also while a raw VGA
+/// mode has the screen, where GDI draws nowhere and `palette_device` is
+/// false; no probe has checked that.
+fn has_system_palette(cpu: &Cpu) -> bool {
+    dc::device_depth(cpu) == 8
+}
+
+/// GetSystemPaletteEntries(hdc, start, count, entries): how many entries
+/// it copied, or with no `entries` how many the palette selected in the DC
+/// has: 20 for the stock one.
+///
+/// A desktop without a palette has the halftone palette's colors here,
+/// with PC_NOCOLLAPSE on those that aren't static
+/// (fixtures/probe-system-palette-entries).
 pub fn get_system_palette_entries(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    const PC_NOCOLLAPSE: u8 = 4;
     let (start, count, out) = (args[1] as usize, args[2] as usize, args[3]);
     init(cpu);
-    let system = gdi(cpu).system_palette.clone();
+    let Some(palette) = gdi(cpu).dc(args[0]).map(|d| d.attrs.palette) else {
+        return Some(0);
+    };
     if out == 0 {
-        return Some(system.len() as u32);
+        let entries = gdi(cpu).palette(palette).map_or(20, |p| p.entries.len());
+        return Some(entries as u32);
     }
+    let system = if has_system_palette(cpu) {
+        gdi(cpu).system_palette.clone()
+    } else {
+        let mut colors: Vec<[u8; 4]> = HALFTONE.iter().map(|&c| entry_of(c)).collect();
+        for e in &mut colors[10..246] {
+            e[3] = PC_NOCOLLAPSE;
+        }
+        colors
+    };
     if start >= system.len() {
         return Some(0);
     }
@@ -1274,30 +1392,35 @@ pub fn get_system_palette_entries(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(words.len() as u32)
 }
 
-/// GetSystemPaletteUse(hdc).
-pub fn get_system_palette_use(cpu: &mut Cpu, _args: &[u32]) -> Option<u32> {
+/// GetSystemPaletteUse(hdc): SYSPAL_ERROR on a desktop without a palette
+/// and for no DC, as on Windows 98 SE
+/// (fixtures/probe-system-palette-entries).
+pub fn get_system_palette_use(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     init(cpu);
-    if !palette_device(cpu) {
-        return Some(SYSPAL_STATIC);
+    if gdi(cpu).dc(args[0]).is_none() || !has_system_palette(cpu) {
+        return Some(SYSPAL_ERROR);
     }
     Some(gdi(cpu).static_use)
 }
 
-/// SetSystemPaletteUse(hdc, use): the use it had. A screen without a
-/// palette keeps its static colors. On a palette device, SYSPAL_NOSTATIC
-/// leaves black and white the only static colors, and SYSPAL_STATIC
-/// puts the 20 back.
+/// SetSystemPaletteUse(hdc, use): the use it had, also for a value that
+/// it doesn't know, which changes nothing here. SYSPAL_ERROR on a screen without
+/// a palette, which keeps its static colors, and for no DC, as on Windows
+/// 98 SE (fixtures/probe-system-palette-entries). On a palette device,
+/// SYSPAL_NOSTATIC leaves black and white the only static colors, and
+/// SYSPAL_STATIC puts the 20 back.
 pub fn set_system_palette_use(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     init(cpu);
-    if !palette_device(cpu) {
-        return Some(SYSPAL_STATIC);
-    }
-    let new = args[1];
-    if new != SYSPAL_STATIC && new != SYSPAL_NOSTATIC {
+    if gdi(cpu).dc(args[0]).is_none() || !has_system_palette(cpu) {
         return Some(SYSPAL_ERROR);
     }
+    let new = args[1];
+    let known = palette_device(cpu) && matches!(new, SYSPAL_STATIC | SYSPAL_NOSTATIC);
     let state = gdi(cpu);
     let old = state.static_use;
+    if !known {
+        return Some(old);
+    }
     if old == new {
         return Some(old);
     }
@@ -1362,6 +1485,34 @@ mod tests {
         assert_eq!(c[10..14], [0x040404, 0x080808, 0x0C0C0C, 0x111111]);
         assert_eq!(c[22], 0x807CFF);
         assert_eq!(c[29], 0x000033);
+        // WinG's has the same places for the cube.
+        let wing = wing_halftone_colors();
+        let other: Vec<usize> = (0..256).filter(|&i| wing[i] != c[i]).collect();
+        assert_eq!(other, [22, 23, 24, 25, 26, 27, 28, 233]);
+        assert_eq!(wing[23], 0x000081);
+    }
+
+    /// A halftone palette realized in the background takes the entries of
+    /// the system palette with its own indices, also where the palette in
+    /// front holds its colors at others. Without PC_NOCOLLAPSE it would
+    /// share those entries, and its indices would be mixed up. That is what
+    /// the flag is documented to do; the probe didn't try this case.
+    #[test]
+    fn a_halftone_palette_is_an_identity_palette() {
+        for colors in [HALFTONE, wing_halftone_colors()] {
+            let (mut cpu, hdc) = palette_machine();
+            let cpu = &mut cpu;
+            let mut front = colors[10..246].to_vec();
+            front.reverse();
+            let taken = realize_colors(cpu, hdc, &front, true);
+            assert_eq!(taken, (10..246).collect::<Vec<u8>>());
+            let hpal = add_halftone(cpu, &colors, 10..246);
+            select(cpu, hdc, hpal);
+            let (_, primary) = realize(cpu, hdc);
+            assert!(!primary);
+            let mapping = gdi(cpu).palette(hpal).unwrap().mapping.clone();
+            assert_eq!(mapping, (0..=255).collect::<Vec<u8>>());
+        }
     }
 
     /// The map of the palette `colors`, realized on a
@@ -1514,6 +1665,171 @@ mod tests {
         let front = realize_colors(cpu, hdc, &b, true);
         assert_eq!(front, back);
         assert_eq!(system_colors(cpu)[10], b_color(0));
+    }
+
+    /// On the screen, PALETTEINDEX of a palette in the background whose
+    /// entry shows another palette's color draws the nearest color
+    /// shown, and one that shows its own color that entry: with A
+    /// holding every free entry, B's F0F0F0 draws the static FFFBF0 at
+    /// 246, and its red, a static color, entry 249 (EMF16.EXE, "four
+    /// colours in the background").
+    #[test]
+    fn palette_index_in_the_background_draws_the_nearest_color_shown() {
+        let (mut cpu, hdc) = palette_machine();
+        let cpu = &mut cpu;
+        realize_colors(cpu, hdc, &colors(a_color, 0..236), true);
+        let hpal = add(cpu, palette_of(&[0xF0_F0F0, 0x00_00FF]));
+        select(cpu, hdc, hpal);
+        realize(cpu, hdc);
+        let map = DeviceMap::new(cpu, hpal);
+        assert_eq!(map.index_drawn(0), map.index(0), "before on_screen");
+        let map = map.on_screen(cpu);
+        assert_eq!(system_colors(cpu)[246], 0xF0_FBFF);
+        assert_eq!(map.index_drawn(0), 246);
+        assert_eq!(system_colors(cpu)[249], 0x00_00FF);
+        assert_eq!(map.index_drawn(1), 249);
+    }
+
+    /// PALETTEINDEX of a PC_EXPLICIT entry of a palette in the
+    /// background draws the system palette's entry it names, as it does
+    /// in the foreground, not the color nearest RGB(index, 0, 0).
+    #[test]
+    fn palette_index_of_an_explicit_entry_in_the_background_draws_its_entry() {
+        let (mut cpu, hdc) = palette_machine();
+        let cpu = &mut cpu;
+        realize_colors(cpu, hdc, &colors(a_color, 0..236), true);
+        let explicit = entry_of(100 | (PC_EXPLICIT as u32) << 24);
+        let palette = Palette {
+            entries: vec![entry_of(0xF0_F0F0), explicit],
+            mapping: Vec::new(),
+            ..Palette::default()
+        };
+        let hpal = add(cpu, Kind::Palette { palette });
+        select(cpu, hdc, hpal);
+        realize(cpu, hdc);
+        let map = DeviceMap::new(cpu, hpal).on_screen(cpu);
+        assert_eq!(system_colors(cpu)[100], a_color(90));
+        assert_eq!(map.index_drawn(1), 100);
+    }
+
+    /// A blit from an 8-bit bitmap to a monochrome one sets the pixels
+    /// whose value SetPixel stores for the source DC's background color,
+    /// where the palette has a color twice too: Hell Cab makes its
+    /// pictures' masks with PALETTEINDEX(255), a white its palette has at
+    /// two entries. The values are Windows 98 SE's and 3.11's
+    /// (fixtures/probe-mono-mask-palette), but for PALETTEINDEX(255) here,
+    /// whose entry RealizePalette shares with 20 there (#5057).
+    #[test]
+    fn a_mask_blit_matches_the_entry_the_background_color_draws_with() {
+        use crate::win32::gdi32::{bitmap, draw};
+        let (mut cpu, src) = palette_machine();
+        let cpu = &mut cpu;
+        // The probe's palette: the static colors at the ends, and white,
+        // black and a color of its own twice between them.
+        let system = system_colors(cpu);
+        let entries = (0..256).map(|i| match i {
+            20 => entry_of(0xFF_FFFF | (PC_NOCOLLAPSE as u32) << 24),
+            30 => entry_of((PC_NOCOLLAPSE as u32) << 24),
+            40 | 41 => entry_of(0x4D_C80A | (PC_NOCOLLAPSE as u32) << 24),
+            10..246 => entry_of(a_color(i as u32 - 10) | (PC_NOCOLLAPSE as u32) << 24),
+            _ => entry_of(system[i]),
+        });
+        let palette = Palette {
+            entries: entries.collect(),
+            mapping: Vec::new(),
+            ..Palette::default()
+        };
+        let hpal = add(cpu, Kind::Palette { palette });
+        gdi(cpu).primary_palette = hpal;
+        select(cpu, src, hpal);
+        realize(cpu, src);
+
+        let dst = dc::create_compatible_dc(cpu, &[0]).unwrap();
+        let mono = bitmap::create_bitmap(cpu, &[256, 1, 1, 1, 0]).unwrap();
+        dc::select_object(cpu, &[dst, mono]);
+        // A bitmap of 8 bits a pixel, its values 0 to 255.
+        let color = bitmap::create_bitmap(cpu, &[256, 1, 1, 8, 0]).unwrap();
+        dc::select_object(cpu, &[src, color]);
+        let fill = |cpu: &mut Cpu| {
+            let row: Vec<u8> = (0..=255).collect();
+            match gdi(cpu).get_mut(color).map(|o| &mut o.kind) {
+                Some(Kind::Bitmap { bitmap }) => bitmap.bits[..256].copy_from_slice(&row),
+                _ => panic!("no bitmap"),
+            }
+        };
+        fill(cpu);
+        let matches = |cpu: &mut Cpu, bk: u32| {
+            dc::set_bk_color(cpu, &[src, bk]);
+            draw::bit_blt(cpu, &[dst, 0, 0, 256, 1, src, 0, 0, 0x00CC_0020]);
+            (0..256)
+                .filter(|&x| draw::get_pixel(cpu, &[dst, x, 0]) == Some(0xFF_FFFF))
+                .collect::<Vec<u32>>()
+        };
+        for (bk, value) in [
+            (0x0100_0014, 20),
+            (0x0100_001E, 30),
+            (0x0100_0028, 40),
+            (0x0100_0029, 41),
+            (0xFF_FFFF, 255),
+            (0, 0),
+            (0xFF, 249),
+            (0x4D_C80A, 6),
+            (0x02FF_FFFF, 20),
+            (0x024D_C80A, 40),
+        ] {
+            assert_eq!(matches(cpu, bk), [value], "background {bk:08X}");
+        }
+        // An index past the end of a short palette is its first entry.
+        let short = Palette {
+            entries: (0..16).map(|i| entry_of(a_color(200 + i))).collect(),
+            mapping: (10..26).collect(),
+            ..Palette::default()
+        };
+        let short = add(cpu, Kind::Palette { palette: short });
+        select(cpu, src, short);
+        for (index, value) in [(0, 10), (3, 13), (15, 25), (16, 10), (19, 10), (200, 10)] {
+            assert_eq!(matches(cpu, 0x0100_0000 | index), [value], "index {index}");
+        }
+        select(cpu, src, hpal);
+        // WHITENESS, BLACKNESS and their ROP2s store the last and the
+        // first entry, which the masks for white and black match.
+        for (rop, bk) in [(0x00FF_0062, 0xFF_FFFF), (0x42, 0)] {
+            draw::pat_blt(cpu, &[src, 7, 0, 1, 1, rop]);
+            let set = matches(cpu, bk);
+            assert!(set.contains(&7), "{rop:08X}: {set:?}");
+        }
+        fill(cpu);
+        // With only black and white kept by the system, a color draws with
+        // the entry it has in the system's 20.
+        gdi(cpu).system_use = static_uses(SYSPAL_NOSTATIC);
+        for (bk, value) in [
+            (0xFF_FFFF, 255),
+            (0, 0),
+            (0xFF, 249),
+            (0x4D_C80A, 6),
+            (0xFF_00FF, 253),
+            (0xC0_C0C0, 7),
+            (0x024D_C80A, 40),
+        ] {
+            assert_eq!(matches(cpu, bk), [value], "SYSPAL_NOSTATIC, background {bk:08X}");
+        }
+        // GetNearestColor still gives the static color, whatever color the
+        // entry has.
+        gdi(cpu).system_palette[253] = entry_of(0x63_02FD);
+        for (color, near) in [
+            (0xFF_00FF, 0xFF_00FF),
+            (0x4D_C80A, 0x80_8000),
+            (0x024D_C80A, 0x4D_C80A),
+        ] {
+            assert_eq!(dc::get_nearest_color(cpu, &[src, color]), Some(near));
+        }
+        gdi(cpu).system_use = static_uses(SYSPAL_STATIC);
+        // The default palette has 20 entries.
+        let default = gdi(cpu).stock(DEFAULT_PALETTE);
+        select(cpu, src, default);
+        for bk in [0x0100_0014, 0x0100_001E, 0x0100_00FF] {
+            assert_eq!(matches(cpu, bk), [0], "background {bk:08X}");
+        }
     }
 
     /// An entry of a color the system palette has takes that entry, in
@@ -1872,5 +2188,69 @@ mod tests {
         // (64, 64, 64): h = 32 of 64, so half the pixels are 0x80 grey.
         let lit = dither_levels(0x40_4040).iter().filter(|&&l| l == [1, 1, 1]).count();
         assert_eq!(lit, 32);
+    }
+
+    /// The 256 entries on a desktop of 16 bits are the halftone
+    /// palette's, the 236 that aren't static with PC_NOCOLLAPSE, as
+    /// Windows 98 SE gives them (fixtures/probe-system-palette-entries).
+    /// With no buffer the count is 20, at 8 bits too, and with no DC
+    /// everything is 0.
+    #[test]
+    fn a_desktop_without_a_palette_has_256_system_colors() {
+        use crate::config::DesktopDepth;
+        const OUT: u32 = 0x0010_0000;
+        for depth in [DesktopDepth::HighColor, DesktopDepth::Palette] {
+            let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+            cpu.bus.win32.desktop_depth = depth;
+            crate::win32::user32::paint::ensure_desktop(&mut cpu);
+            let screen = crate::win32::user32::paint::get_dc(&mut cpu, &[0]).unwrap();
+            let mut get = |args: [u32; 4]| get_system_palette_entries(&mut cpu, &args);
+            assert_eq!(get([screen, 0, 256, 0]), Some(20));
+            assert_eq!(get([0, 0, 256, 0]), Some(0));
+            assert_eq!(get([0, 0, 256, OUT]), Some(0));
+            assert_eq!(get([screen, 250, 20, OUT]), Some(6));
+            assert_eq!(get([screen, 256, 1, OUT]), Some(0));
+            assert_eq!(get([screen, 0, 256, OUT]), Some(256));
+            let uses = [screen, 0].map(|dc| get_system_palette_use(&mut cpu, &[dc]));
+            if depth == DesktopDepth::Palette {
+                assert_eq!(uses, [Some(SYSPAL_STATIC), Some(SYSPAL_ERROR)]);
+                continue;
+            }
+            assert_eq!(uses, [Some(SYSPAL_ERROR); 2]);
+            for (i, &color) in HALFTONE.iter().enumerate() {
+                let flags = if (10..246).contains(&i) { 4 } else { 0 };
+                let entry = cpu.bus.guest_read_32(OUT + 4 * i as u32);
+                assert_eq!(entry, color | flags << 24, "entry {i}");
+            }
+        }
+    }
+
+    /// A desktop of 256 colours keeps its system palette while DISPDIB's
+    /// VGA mode shows, as RC_PALETTE of GetDeviceCaps says.
+    #[test]
+    fn a_256_colour_desktop_keeps_its_system_palette_behind_a_vga_mode() {
+        const OUT: u32 = 0x0010_0000;
+        let (mut cpu, hdc) = palette_machine();
+        gdi(&mut cpu).system_palette[10] = entry_of(0x12_3456);
+        let display = &mut cpu.bus.win32.ddraw.display;
+        display.mode = (320, 200, 8);
+        display.mode_owner = crate::win32::ddraw::display::DISPDIB;
+        assert!(!palette_device(&cpu));
+        let entries = get_system_palette_entries(&mut cpu, &[hdc, 10, 1, OUT]);
+        assert_eq!(entries, Some(1));
+        assert_eq!(cpu.bus.guest_read_32(OUT), 0x12_3456);
+        let uses = get_system_palette_use(&mut cpu, &[hdc]);
+        assert_eq!(uses, Some(SYSPAL_STATIC));
+    }
+
+    /// Without a buffer the call gives the size of the DC's palette.
+    #[test]
+    fn without_a_buffer_it_counts_the_dcs_palette() {
+        let (mut cpu, hdc) = palette_machine();
+        let ask = |cpu: &mut Cpu| get_system_palette_entries(cpu, &[hdc, 5, 3, 0]);
+        assert_eq!(ask(&mut cpu), Some(20));
+        let palette = reserved_palette(&mut cpu, 0..236);
+        select_palette(&mut cpu, &[hdc, palette, 0]);
+        assert_eq!(ask(&mut cpu), Some(236));
     }
 }

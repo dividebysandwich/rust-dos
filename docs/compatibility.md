@@ -10,28 +10,26 @@ ways:
   settings from Almanac* lists the games it has for the program started
   last, or for a name you type, and Enter puts the settings of the one
   you pick in place.
-* With `almanac_auto=true` in
-  [`[emulator]`](../CONFIGURATION.md#emulator), a program started from
-  the prompt waits a moment while Rust-DOS asks, and starts with the
-  settings the almanac recommends; yours come back when it ends. A game
-  that has a [game profile](../CONFIGURATION.md#game-profiles) and is
-  started from it runs with the profile's settings, and Rust-DOS doesn't
-  ask the almanac for it.
+* As a game starts, from the prompt or from its [game
+  profile](../CONFIGURATION.md#game-profiles), Rust-DOS looks it up, and
+  asks whether to use the almanac's settings if they differ from yours.
+  [`almanac=off`](../CONFIGURATION.md#emulator) turns that off, and
+  `almanac=apply` gives programs from the prompt the settings without a
+  question.
 
 To tell it how a game runs for you, see [Sharing your
 settings](#sharing-your-settings).
 
 Rust-DOS finds a game in the almanac by the name, size and checksums of the
 program file started last: at its prompt, or on the built-in Windows from
-Explorer, a game's launcher or its autorun. `almanac_auto` takes the
-settings of a game only when the checksums match, and asks only for programs
-started at the prompt. Of the settings, the almanac carries the machine's
-only: the graphics card, processor, speed, memory, DPMI, the DOS and Windows
-versions, the Windows desktop's colour depth (`win32_depth`), size
-(`win32_desktop`) and system locale (`win32_locale`), the 3D cards and what
-draws them (OpenGL or software), the sound cards, the joystick and the
-disks' speeds. A version can also keep how the game starts: the game's
-program and its installer, which
+Explorer, a game's launcher or its autorun. As a game starts, it takes the
+settings of a game only when the checksums match. Of the settings, the
+almanac carries the machine's only: the graphics card, processor, speed,
+memory, DPMI, the DOS and Windows versions, the Windows desktop's colour
+depth (`windows_color_depth`), size (`windows_resolution`) and system locale
+(`windows_locale`), the 3D cards and what draws them (OpenGL or software),
+the sound cards, the joystick and the disks' speeds. A version can also keep
+how the game starts: the game's program and its installer, which
 [`make-config`](../CONFIGURATION.md#making-a-games-configuration) writes
 into a profile's [`[launch]`](../CONFIGURATION.md#launch), and *Fetch
 settings from Almanac* into the profile of the game playing when it doesn't
@@ -41,10 +39,10 @@ A version a report adds is filed under its program's platform: DOS, Windows
 3.1 (an NE file) or Windows 95/98 (a PE file). An installer (`SETUP.EXE`,
 `INSTALL.EXE`) leaves the platform open, as a Windows 95 game often comes
 with a Windows 3.1 setup. For a Windows version the almanac recommends
-`win32=true` even before anyone has reported on it, so with `almanac_auto` a
-Windows game started at the prompt runs on the built-in Windows rather than
-as its DOS stub, which only says it needs Windows. A report that sets
-`win32` itself wins.
+`builtin_windows=true` even before anyone has reported on it, so with
+`almanac=apply` a Windows game started at the prompt runs on the built-in
+Windows rather than as its DOS stub, which only says it needs Windows. A
+report that sets `builtin_windows` itself wins.
 
 Reporting a game as new by a name the almanac has already sends the report
 to that game, with a version for the program if the game hasn't one with its
@@ -53,15 +51,19 @@ the game picked: what players wrote, red reports' too, newest first.
 
 ## Sharing your settings
 
-A report sends the machine's settings all at once, so you never copy them
-line by line. There are three ways:
+A report sends the machine settings that somebody chose for the game: you,
+in its profile or in your configuration, or the almanac. What nobody chose
+is left out, so the game follows Rust-DOS's defaults, also when a new
+version has better ones. A value you chose is sent even if it is the
+default. If the game needs a value that you never set, pick it in the
+settings window before you report. There are three ways:
 
 * **In Rust-DOS**, while the game runs: press **Ctrl+F12** and choose
   *Report settings to Almanac* on the Emulator page. Pick how the game ran
   with the arrow keys, add notes if you like, and press **Enter** on the
   game. It sends the settings as they are now, so report before you quit a
-  game started from its profile or with `almanac_auto`: once it ends, your
-  own settings are back.
+  game started from its profile or with the almanac's settings: once it
+  ends, your own settings are back.
 * **On the website**, from a configuration file: find the game on
   [almanac.rust-dos.com](https://almanac.rust-dos.com), choose *Report how
   it runs*, and give the form the game's `.conf` file or paste all of its
@@ -84,7 +86,7 @@ line by line. There are three ways:
   almanac](../CONFIGURATION.md#reporting-a-game-to-the-almanac) has all its
   options.
 
-A report carries the machine's settings, your rating and notes, and the
+A report carries the chosen settings, your rating and notes, and the
 game's name, year and publisher. The first and last ways also send
 Rust-DOS's version, whether the program is a DOS or a Windows one, and its
 file name, size and checksums, by which Rust-DOS recognises the game for
@@ -107,7 +109,8 @@ What the almanac can't carry:
   after it. The paths under `~/game-files` are examples: put your own. A
   game started from its profile runs with the profile's settings, so these
   profiles carry them too;
-* settings outside its list, such as `win32_dlls` and `win32_trace`;
+* settings outside its list, such as `windows_dll_folder` and
+  `windows_call_log`;
 * limits that are known;
 * games on a Windows 95 or 98 disk image. There the game is started by
   the Windows inside the image, not at Rust-DOS's prompt, so Rust-DOS
@@ -444,8 +447,11 @@ that names the game, its settings and what happened.
   options (`Acceleration_Toggle=On` in `OPTIONS.INI`). It loads 3dfx's
   `GLIDE2X.OVL`, which the settings window's Emulator page downloads
   onto Z: for the card picked. On a Voodoo2 (`voodoo_model=voodoo2`) it
-  takes the Voodoo2's overlay: a Voodoo Graphics `GLIDE2X.OVL` beside
-  the game finds no card, and the game stops with a page fault.
+  takes the Voodoo2's overlay: with a Voodoo Graphics `GLIDE2X.OVL`
+  beside the game, rust-dos asks which one the game gets
+  ([`voodoo_glide_file`](../CONFIGURATION.md#emulator)). Pick the
+  Voodoo2's: the other finds no card, and the game stops with a page
+  fault.
 * **King's Quest, Ultima and other early CGA games**: their composite
   colours need `machine=cga`; `composite` and `composite_era` keep their
   defaults, `auto` and `old`
@@ -631,18 +637,18 @@ that names the game, its settings and what happened.
 ## Windows games on the built-in Windows
 
 [Windows games](../CONFIGURATION.md#windows-games) and
-[when a game doesn't run](../CONFIGURATION.md#when-a-game-doesnt-run)
-cover the settings most games need: `cpu=pentium_ii` for an invalid
-opcode, `win32_version=98se` when a message names the version, more
-`memsize` when it runs out. `win32_depth` and `win32_desktop` are in
+[when a game doesn't run](../CONFIGURATION.md#when-a-game-doesnt-run) cover
+the settings most games need: `cpu=pentium_ii` for an invalid opcode,
+`windows_version=98se` when a message names the version, more `memsize` when
+it runs out. `windows_color_depth` and `windows_resolution` are in
 [`[emulator]`](../CONFIGURATION.md#emulator).
 
 These games draw a 640x480 screen, which the 800x600 desktop shows inside a
-black border; `win32_desktop=640x480` makes them fill the screen: Autobahn
-Raser II, Civilization II: Test of Time, CyberStorm 2: Corporate Wars, Great
-Adventures by Fisher-Price: Pirate Ship, The Magic School Bus Explores the
-Human Body, the Ocean and the Solar System, Schoolhouse Rock! America Rock,
-and Smart Steps 1st to 4th Grade.
+black border; `windows_resolution=640x480` makes them fill the screen:
+Autobahn Raser II, Civilization II: Test of Time, CyberStorm 2: Corporate
+Wars, Great Adventures by Fisher-Price: Pirate Ship, The Magic School Bus
+Explores the Human Body, the Ocean and the Solar System, Schoolhouse Rock!
+America Rock, and Smart Steps 1st to 4th Grade.
 
 * **Adrenix** (the European CD, version 1.04): the CD image on D:, and
   an empty folder as C:. The first start runs the CD's InstallShield
@@ -664,7 +670,7 @@ and Smart Steps 1st to 4th Grade.
   machine=svga_voodoo3
   cpu=pentium_ii
   memsize=64
-  win32_version=98se
+  windows_version=98se
 
   [drives]
   C=~/game-files/adrenix/installed
@@ -691,7 +697,7 @@ and Smart Steps 1st to 4th Grade.
   [emulator]
   machine=svga_voodoo3
   cpu=pentium_ii
-  win32_version=98se
+  windows_version=98se
 
   [drives]
   C=~/game-files/age-of-empires-gold/installed
@@ -719,7 +725,7 @@ and Smart Steps 1st to 4th Grade.
   windows=builtin
 
   [emulator]
-  win32_version=98se
+  windows_version=98se
   machine=svga_voodoo3
   cpu=pentium_ii
   memsize=128
@@ -756,7 +762,7 @@ and Smart Steps 1st to 4th Grade.
 
   [emulator]
   machine=svga_toadforce
-  win32_version=98se
+  windows_version=98se
 
   [drives]
   C=~/game-files/beasts-and-bumpkins/installed
@@ -784,7 +790,7 @@ and Smart Steps 1st to 4th Grade.
   machine=svga_voodoo3
   cpu=pentium_ii
   memsize=128
-  win32_version=98se
+  windows_version=98se
 
   [drives]
   C=~/game-files/beetle-crazy-cup/installed
@@ -816,7 +822,7 @@ and Smart Steps 1st to 4th Grade.
   machine=svga_voodoo3
   cpu=pentium_ii
   memsize=64
-  win32_version=98se
+  windows_version=98se
 
   [drives]
   C=~/game-files/biosys/installed
@@ -844,7 +850,7 @@ and Smart Steps 1st to 4th Grade.
   [emulator]
   cpu=pentium
   memsize=32
-  win32_version=98se
+  windows_version=98se
 
   [drives]
   C=~/game-files/civilization-2/installed
@@ -870,7 +876,7 @@ and Smart Steps 1st to 4th Grade.
   windows=builtin
 
   [emulator]
-  win32_version=98se
+  windows_version=98se
   machine=svga_voodoo3
   cpu=pentium_ii
   memsize=64
@@ -902,7 +908,7 @@ and Smart Steps 1st to 4th Grade.
   machine=svga_voodoo3
   cpu=pentium_ii
   memsize=64
-  win32_version=98se
+  windows_version=98se
 
   [drives]
   C=~/game-files/cyberstorm-2/installed
@@ -935,7 +941,7 @@ and Smart Steps 1st to 4th Grade.
   [emulator]
   machine=svga_voodoo3
   cpu=pentium_ii
-  win32_version=98se
+  windows_version=98se
 
   [drives]
   C=~/game-files/cyberswine/installed
@@ -964,7 +970,7 @@ and Smart Steps 1st to 4th Grade.
   machine=svga_voodoo3
   cpu=pentium_ii
   memsize=64
-  win32_version=98se
+  windows_version=98se
 
   [drives]
   C=~/game-files/deadlock-2/installed
@@ -992,7 +998,7 @@ and Smart Steps 1st to 4th Grade.
   machine=svga_voodoo3
   cpu=pentium_ii
   memsize=128
-  win32_version=98se
+  windows_version=98se
 
   [drives]
   C=~/game-files/delta-force/installed
@@ -1023,7 +1029,7 @@ and Smart Steps 1st to 4th Grade.
   machine=svga_voodoo3
   cpu=pentium_ii
   memsize=128
-  win32_version=98se
+  windows_version=98se
 
   [drives]
   C=~/game-files/demolition-racer/installed
@@ -1052,7 +1058,7 @@ and Smart Steps 1st to 4th Grade.
   machine=svga_voodoo3
   cpu=pentium_ii
   memsize=64
-  win32_version=98se
+  windows_version=98se
 
   [drives]
   C=~/game-files/diablo/installed
@@ -1082,7 +1088,7 @@ and Smart Steps 1st to 4th Grade.
   machine=svga_voodoo3
   cpu=pentium_ii
   memsize=128
-  win32_version=98se
+  windows_version=98se
 
   [drives]
   C=~/game-files/drakan/installed
@@ -1113,7 +1119,7 @@ and Smart Steps 1st to 4th Grade.
   windows=builtin
 
   [emulator]
-  win32_version=98se
+  windows_version=98se
   voodoo=true
   cpu=pentium
   memsize=32
@@ -1137,7 +1143,7 @@ and Smart Steps 1st to 4th Grade.
   installs it with its InstallShield 5 setup and runs it. For a CD
   copied to a folder, give the drive the label `EI` ([the CD's drive
   letter and label](../CONFIGURATION.md#the-cds-drive-letter-and-label)).
-* **Evil Islands: Curse of the Lost Soul** (GOG): `win32=true`,
+* **Evil Islands: Curse of the Lost Soul** (GOG): `builtin_windows=true`,
   `machine=svga_toadforce` ([ToadForce](../CONFIGURATION.md#toadforce))
   and a processor with MMX, `cpu=pentium_mmx` or later; on the default
   486 it stops with "MMX required in this version". GOG's installer
@@ -1148,15 +1154,14 @@ and Smart Steps 1st to 4th Grade.
   videos don't play. The game needs no registry keys: it starts at
   800x600 in 16 bits without them, and its Options set the rest. On the
   ToadForce it plays the first island, and saves and loads.
-* **Fields of Fire: War Along the Mohawk**: `win32_desktop=800x600`, the
-  default, for the setup as well as the game, which checks the desktop's
+* **Fields of Fire: War Along the Mohawk**: `windows_resolution=800x600`,
+  the default, for the setup as well as the game, which checks the desktop's
   size; the profile's line keeps it over a `640x480` the configuration file
   may have. The disc image goes on D:, and C: is an empty folder before the
   first start. The disc's `SETUP.EXE` (InstallShield) runs on the built-in
   Windows: pick the Complete install into its default folder, which `game=`
   below names, and untick the readme and DirectX 5 at the end
-  ([running the setup on first
-  start](../CONFIGURATION.md#running-the-setup-on-first-start)).
+  ([running the setup on first start](../CONFIGURATION.md#running-the-setup-on-first-start)).
 
   ```ini
   [game]
@@ -1167,8 +1172,8 @@ and Smart Steps 1st to 4th Grade.
   machine=svga_voodoo3
   cpu=pentium_ii
   memsize=64
-  win32_version=98se
-  win32_desktop=800x600
+  windows_version=98se
+  windows_resolution=800x600
 
   [drives]
   C=~/game-files/fields-of-fire/installed
@@ -1179,21 +1184,22 @@ and Smart Steps 1st to 4th Grade.
   installer=D:\SETUP.EXE
   ```
 
-* **Future Cop: L.A.P.D.**: `win32_depth=16` and `win32_desktop=800x600`.
-  The menu draws in a window, in the desktop's format, and its picture
-  loader takes only 16 bits a pixel: on a deeper desktop, such as the 32
-  bits of the [ToadForce](../CONFIGURATION.md#toadforce)'s, the game closes
-  after the intro. The menu's window is 640x480, which with its frame
-  doesn't fit a 640x480 desktop. The disc image goes on D:, and C:
-  is an empty folder before the first start. Pick Install on the disc's menu
-  and keep the Typical install into its default folder, which `game=` below
-  names, then pick Quit on the disc's menu: the profile goes on and starts
-  the game. The installer's 3D Setup picks the software renderer for a card
-  it doesn't know. For Direct3D, add the lines `C:`,
+* **Future Cop: L.A.P.D.**: `windows_color_depth=16` and
+  `windows_resolution=800x600`. The menu draws in a window, in the desktop's
+  format, and its picture loader takes only 16 bits a pixel: on a deeper
+  desktop, such as the 32 bits of the
+  [ToadForce](../CONFIGURATION.md#toadforce)'s, the game closes after the
+  intro. The menu's window is 640x480, which with its frame doesn't fit a
+  640x480 desktop. The disc image goes on D:, and C: is an empty folder
+  before the first start. Pick Install on the disc's menu and keep the
+  Typical install into its default folder, which `game=` below names, then
+  pick Quit on the disc's menu: the profile goes on and starts the game. The
+  installer's 3D Setup picks the software renderer for a card it doesn't
+  know. For Direct3D, add the lines `C:`,
   `CD "\Program Files\Electronic Arts\Future Cop"` and `SETUP\3DSETUP.EXE`
-  to the profile's `[autoexec]` for one start, pick "Direct3D Device 1"
-  and accept the warning ([running the setup on first
-  start](../CONFIGURATION.md#running-the-setup-on-first-start)).
+  to the profile's `[autoexec]` for one start, pick "Direct3D Device 1" and
+  accept the warning
+  ([running the setup on first start](../CONFIGURATION.md#running-the-setup-on-first-start)).
 
   ```ini
   [game]
@@ -1204,9 +1210,9 @@ and Smart Steps 1st to 4th Grade.
   machine=svga_toadforce
   cpu=pentium_ii
   memsize=128
-  win32_version=98se
-  win32_depth=16
-  win32_desktop=800x600
+  windows_version=98se
+  windows_color_depth=16
+  windows_resolution=800x600
 
   [drives]
   C=~/game-files/future-cop/installed
@@ -1238,7 +1244,7 @@ and Smart Steps 1st to 4th Grade.
   [emulator]
   machine=svga_s3
   cpu=pentium_ii
-  win32_version=98se
+  windows_version=98se
 
   [drives]
   C=~/game-files/galapagos/installed
@@ -1249,7 +1255,7 @@ and Smart Steps 1st to 4th Grade.
   installer=D:\SETUP.EXE
   ```
 
-* **GeoSafari Animals**: `win32_depth=8`. The CD image on D: and an
+* **GeoSafari Animals**: `windows_color_depth=8`. The CD image on D: and an
   empty folder as C:. The first start runs the CD's `SETUP.EXE`: press
   Enter to keep the folder it suggests, `G_Safari`. It then installs
   QuickTime 2.1.1, which plays the game's films, and Acrobat Reader 3.0,
@@ -1270,8 +1276,8 @@ and Smart Steps 1st to 4th Grade.
   [emulator]
   machine=svga_voodoo3
   cpu=pentium_ii
-  win32_version=98se
-  win32_depth=8
+  windows_version=98se
+  windows_color_depth=8
 
   [printer]
   output=pdf
@@ -1304,7 +1310,7 @@ and Smart Steps 1st to 4th Grade.
   cpu=pentium_ii
   memsize=128
   cycles=max
-  win32_version=98se
+  windows_version=98se
 
   [drives]
   C=~/game-files/glover/installed
@@ -1315,7 +1321,7 @@ and Smart Steps 1st to 4th Grade.
   installer=D:\SETUP.EXE
   ```
 
-* **Grom**: `win32=true` and `machine=svga_toadforce`
+* **Grom**: `builtin_windows=true` and `machine=svga_toadforce`
   ([ToadForce](../CONFIGURATION.md#toadforce)). It stops at start with
   an assertion (`screen.Init`) when Direct3D lists no 32-bit texture
   format. A Voodoo3 (`svga_voodoo3`) lists none, as the real card
@@ -1345,7 +1351,7 @@ and Smart Steps 1st to 4th Grade.
   machine=svga_voodoo3
   cpu=pentium_ii
   memsize=64
-  win32_version=98se
+  windows_version=98se
 
   [drives]
   C=~/game-files/hardcore-4x4/installed
@@ -1354,6 +1360,33 @@ and Smart Steps 1st to 4th Grade.
   [launch]
   game=C:\Program Files\Gremlin Interactive\Hardcore 4x4\4x4.exe
   installer=D:\SETUP.EXE
+  ```
+
+* **Impossible Creatures** (GOG release, 1.1 patch 3 hotfix): copy
+  the installed game's folder to
+  `C:\Program Files\Microsoft Games\Impossible Creatures`, where the
+  profile below starts it ([copying an installed
+  game](../CONFIGURATION.md#copying-an-installed-game)). It starts
+  without its registry keys. It draws with Direct3D 8, and its own list
+  of cards (`Drivers\spdx8_config.txt`) turns 32-bit colour off on a
+  Voodoo3, so give it a [ToadForce](../CONFIGURATION.md#toadforce):
+
+  ```ini
+  [game]
+  name=Impossible Creatures
+  windows=builtin
+
+  [emulator]
+  machine=svga_toadforce
+  cpu=pentium_iii
+  memsize=256
+  windows_version=98se
+
+  [drives]
+  C=~/game-files/impossible-creatures/installed
+
+  [launch]
+  game=C:\Program Files\Microsoft Games\Impossible Creatures\IC.exe
   ```
 
 * **Interstate '76** (Activision's two CDs): both images on D:, disc 1
@@ -1378,7 +1411,7 @@ and Smart Steps 1st to 4th Grade.
   machine=svga_s3
   cpu=pentium_ii
   memsize=64
-  win32_version=98se
+  windows_version=98se
 
   [drives]
   C=~/game-files/interstate-76/installed
@@ -1389,7 +1422,7 @@ and Smart Steps 1st to 4th Grade.
   installer=D:\SETUP.EXE
   ```
 
-* **Iron Helix**: `win32_depth=8` (256 colours).
+* **Iron Helix**: `windows_color_depth=8` (256 colours).
 * **Jane's AH-64D Longbow Gold** (Origin's three CDs): install the
   official 1.04F patch, `LBG104E.EXE`, before playing. Version 1.03F,
   the one on the discs, can stop with a black screen when a film
@@ -1410,7 +1443,7 @@ and Smart Steps 1st to 4th Grade.
   machine=svga_s3
   cpu=pentium
   memsize=32
-  win32_version=98se
+  windows_version=98se
 
   [drives]
   C=~/game-files/longbow-gold/installed
@@ -1442,7 +1475,7 @@ and Smart Steps 1st to 4th Grade.
   cpu=pentium_ii
   memsize=128
   cycles=max
-  win32_version=98se
+  windows_version=98se
 
   [drives]
   C=~/game-files/war-of-the-worlds/installed
@@ -1471,7 +1504,7 @@ and Smart Steps 1st to 4th Grade.
   machine=svga_voodoo3
   cpu=pentium_ii
   memsize=128
-  win32_version=98se
+  windows_version=98se
 
   [drives]
   C=~/game-files/leadfoot/installed
@@ -1500,7 +1533,7 @@ and Smart Steps 1st to 4th Grade.
   [emulator]
   machine=svga_voodoo3
   cpu=pentium_ii
-  win32_version=98se
+  windows_version=98se
 
   [drives]
   C=~/game-files/mageslayer/installed
@@ -1512,7 +1545,7 @@ and Smart Steps 1st to 4th Grade.
   ```
 
 * **The Magic School Bus Explores the Solar System** (Microsoft Home,
-  Windows 3.1 CD): `win32_depth=8`. The CD image on D: and an empty
+  Windows 3.1 CD): `windows_color_depth=8`. The CD image on D: and an empty
   folder as C:. The first start runs the CD's `SETUP.EXE`, which
   installs to `C:\MSKIDS\MSBSOLAR`; later starts run `MSBSOLAR.EXE`
   there
@@ -1526,8 +1559,8 @@ and Smart Steps 1st to 4th Grade.
 
   [emulator]
   cpu=pentium_ii
-  win32_version=98se
-  win32_depth=8
+  windows_version=98se
+  windows_color_depth=8
 
   [drives]
   C=~/game-files/magic-school-bus-solar-system/installed
@@ -1560,7 +1593,7 @@ and Smart Steps 1st to 4th Grade.
   machine=svga_voodoo3
   cpu=pentium_ii
   memsize=128
-  win32_version=98se
+  windows_version=98se
 
   [drives]
   C=~/game-files/mechcommander/installed
@@ -1586,7 +1619,7 @@ and Smart Steps 1st to 4th Grade.
   windows=builtin
 
   [emulator]
-  win32_version=98se
+  windows_version=98se
   machine=svga_voodoo3
   cpu=pentium_ii
   memsize=64
@@ -1619,7 +1652,7 @@ and Smart Steps 1st to 4th Grade.
   [emulator]
   machine=svga_voodoo3
   cpu=pentium_ii
-  win32_version=98se
+  windows_version=98se
 
   [drives]
   C=~/game-files/monopoly/installed
@@ -1630,14 +1663,14 @@ and Smart Steps 1st to 4th Grade.
   installer=D:\SETUP.EXE
   ```
 
-* **Moto Racer**: `win32_depth=16`; it checks the desktop's depth before
-  it sets its own mode. For its 3D races, `machine=svga_voodoo3`. Start
-  the GOG release's `game.EXE` without the `-FrameRateMax60` parameter
+* **Moto Racer**: `windows_color_depth=16`; it checks the desktop's depth
+  before it sets its own mode. For its 3D races, `machine=svga_voodoo3`.
+  Start the GOG release's `game.EXE` without the `-FrameRateMax60` parameter
   that GOG's `motoracer.ini` adds: the game stops at "Unknown parameter"
-  with it. *Play Link* races between instances in a [LAN
-  room](../CONFIGURATION.md#directplay-games-on-the-built-in-windows)
-  over the IPX connection, the only one the game takes; it lists the
-  TCP/IP one but ignores it, on Windows too.
+  with it. *Play Link* races between instances in a
+  [LAN room](../CONFIGURATION.md#directplay-games-on-the-built-in-windows)
+  over the IPX connection, the only one the game takes; it lists the TCP/IP
+  one but ignores it, on Windows too.
 * **Myth: The Fallen Lords**: `machine=svga_toadforce`
   ([ToadForce](../CONFIGURATION.md#toadforce)). The CD image on D: and
   an empty folder as C:. The first start runs the CD's `SETUP.EXE`:
@@ -1662,7 +1695,7 @@ and Smart Steps 1st to 4th Grade.
   renderer=opengl
   cpu=pentium_ii
   memsize=128
-  win32_version=98se
+  windows_version=98se
 
   [drives]
   C=~/game-files/myth-the-fallen-lords/installed
@@ -1701,7 +1734,7 @@ and Smart Steps 1st to 4th Grade.
   cpu=pentium_ii
   memsize=128
   cycles=max
-  win32_version=98se
+  windows_version=98se
 
   [drives]
   C=~/game-files/myth-2/installed
@@ -1743,7 +1776,7 @@ and Smart Steps 1st to 4th Grade.
   toadforce_renderer=opengl
   cpu=pentium_ii
   memsize=128
-  win32_version=98se
+  windows_version=98se
 
   [drives]
   C=~/game-files/myth-3/installed
@@ -1776,7 +1809,7 @@ and Smart Steps 1st to 4th Grade.
   cpu=pentium_ii
   memsize=256
   cycles=max
-  win32_version=98se
+  windows_version=98se
 
   [drives]
   C=~/game-files/nocturne/installed
@@ -1788,15 +1821,15 @@ and Smart Steps 1st to 4th Grade.
   ```
 
 * **Omikron: The Nomad Soul** on an S3 with a Voodoo2 (`machine=svga_s3`,
-  `voodoo=true`, `voodoo_model=voodoo2`): `win32_depth=16`. The game sets
-  640x480 in 16 bits on the Voodoo2 and plays its movies through
+  `voodoo=true`, `voodoo_model=voodoo2`): `windows_color_depth=16`. The game
+  sets 640x480 in 16 bits on the Voodoo2 and plays its movies through
   DirectShow, which takes its picture format from the S3's desktop. That
-  desktop stays at 32 bits, the S3's default, and the movies show as
-  stripes and colour noise. Windows 98 SE with an S3 Trio64 and a
-  Voodoo2 also reports the display at 32 bits while the Voodoo2's mode is
-  set. On `svga_voodoo3` and `svga_toadforce` the game sets its 16-bit
-  mode on the display card itself, which DirectShow then reads, so the
-  movies play without the setting.
+  desktop stays at 32 bits, the S3's default, and the movies show as stripes
+  and colour noise. Windows 98 SE with an S3 Trio64 and a Voodoo2 also
+  reports the display at 32 bits while the Voodoo2's mode is set. On
+  `svga_voodoo3` and `svga_toadforce` the game sets its 16-bit mode on the
+  display card itself, which DirectShow then reads, so the movies play
+  without the setting.
 * **Outlaw Racers** (Sold Out Software's CD of 1999): the CD image on
   D:, and an empty folder as C:. The first start runs the CD's
   installer, `D:\DATA\SOLDSET.EXE`, into the folder it offers
@@ -1816,7 +1849,7 @@ and Smart Steps 1st to 4th Grade.
   machine=svga_voodoo3
   cpu=pentium_ii
   memsize=128
-  win32_version=98se
+  windows_version=98se
 
   [drives]
   C=~/game-files/outlaw-racers/installed
@@ -1851,7 +1884,7 @@ and Smart Steps 1st to 4th Grade.
   cpu=pentium_ii
   memsize=128
   cycles=max
-  win32_version=98se
+  windows_version=98se
 
   [drives]
   C=~/game-files/phoenix/installed
@@ -1881,7 +1914,7 @@ and Smart Steps 1st to 4th Grade.
   windows=builtin
 
   [emulator]
-  win32_version=98se
+  windows_version=98se
   machine=svga_voodoo3
   cpu=pentium_ii
   memsize=128
@@ -1940,7 +1973,7 @@ and Smart Steps 1st to 4th Grade.
   machine=svga_voodoo3
   cpu=pentium_ii
   memsize=128
-  win32_version=98se
+  windows_version=98se
 
   [drives]
   C=~/game-files/rage-rally/installed
@@ -1972,7 +2005,7 @@ and Smart Steps 1st to 4th Grade.
   machine=svga_s3
   cpu=pentium_ii
   memsize=128
-  win32_version=98se
+  windows_version=98se
 
   [drives]
   C=~/game-files/rent-a-hero/installed
@@ -2004,7 +2037,7 @@ and Smart Steps 1st to 4th Grade.
   machine=svga_toadforce
   cpu=pentium_ii
   memsize=64
-  win32_version=98se
+  windows_version=98se
 
   [drives]
   C=~/game-files/sanity/installed
@@ -2033,7 +2066,7 @@ and Smart Steps 1st to 4th Grade.
   [emulator]
   machine=svga_voodoo3
   cpu=pentium_ii
-  win32_version=98se
+  windows_version=98se
 
   [drives]
   C=~/game-files/shipwreckers/installed
@@ -2099,7 +2132,7 @@ and Smart Steps 1st to 4th Grade.
   machine=svga_voodoo3
   cpu=pentium_ii
   memsize=64
-  win32_version=98se
+  windows_version=98se
 
   [drives]
   C=~/game-files/sorry/installed
@@ -2140,8 +2173,8 @@ and Smart Steps 1st to 4th Grade.
   voodoo_scale=2
   voodoo_msaa=2
   fps_cap=auto
-  win32_version=98se
-  win32_desktop=1024x768
+  windows_version=98se
+  windows_resolution=1024x768
 
   [drives]
   C=~/game-files/ds9-the-fallen/installed
@@ -2168,7 +2201,7 @@ and Smart Steps 1st to 4th Grade.
   machine=svga_voodoo3
   cpu=pentium_ii
   memsize=64
-  win32_version=98se
+  windows_version=98se
 
   [drives]
   C=~/game-files/stratosphere/installed
@@ -2201,7 +2234,7 @@ and Smart Steps 1st to 4th Grade.
   cpu=pentium_ii
   memsize=128
   cycles=max
-  win32_version=98se
+  windows_version=98se
 
   [drives]
   C=~/game-files/sub-culture/installed
@@ -2240,7 +2273,7 @@ and Smart Steps 1st to 4th Grade.
   voodoo_renderer=opengl
   cpu=pentium_ii
   memsize=64
-  win32_version=98se
+  windows_version=98se
 
   [drives]
   C=~/game-files/test-drive-4/installed
@@ -2252,7 +2285,7 @@ and Smart Steps 1st to 4th Grade.
   ```
 
 * **Timon & Pumbaa's Jungle Games** (a Windows 3.1 game):
-  `win32_depth=8`. The CD image on D: and an empty folder as C:. The
+  `windows_color_depth=8`. The CD image on D: and an empty folder as C:. The
   first start runs the CD's `SETUP.EXE`: pick Full, then Quick, which
   installs to `C:\DISNEY\JUNGLE`, and answer its MIDI test. The setup
   also puts the game's Hyena font in `C:\WINDOWS\SYSTEM`
@@ -2266,8 +2299,8 @@ and Smart Steps 1st to 4th Grade.
 
   [emulator]
   cpu=pentium_ii
-  win32_version=98se
-  win32_depth=8
+  windows_version=98se
+  windows_color_depth=8
 
   [drives]
   C=~/game-files/timon-and-pumbaa/installed
@@ -2301,7 +2334,7 @@ and Smart Steps 1st to 4th Grade.
   cpu=pentium_ii
   memsize=128
   cycles=max
-  win32_version=98se
+  windows_version=98se
 
   [drives]
   C=~/game-files/tone-rebellion/installed
@@ -2335,7 +2368,7 @@ and Smart Steps 1st to 4th Grade.
   toadforce_renderer=opengl
   cpu=pentium_ii
   memsize=128
-  win32_version=98se
+  windows_version=98se
 
   [drives]
   C=~/game-files/tribal-rage/installed
@@ -2346,7 +2379,7 @@ and Smart Steps 1st to 4th Grade.
   installer=D:\SETUP.EXE
   ```
 
-* **Wages of War**: `win32_depth=8`; it says it must run with 256
+* **Wages of War**: `windows_color_depth=8`; it says it must run with 256
   colours and stops on the default desktop, which has more. Its setup
   (InstallShield 3's 32-bit engine) runs, and its archives also unpack
   ([installer archives](#installer-archives)).
@@ -2366,8 +2399,8 @@ and Smart Steps 1st to 4th Grade.
   machine=svga_voodoo3
   cpu=pentium_ii
   memsize=128
-  win32_version=98se
-  win32_depth=8
+  windows_version=98se
+  windows_color_depth=8
 
   [drives]
   C=~/game-files/wages-of-war/installed
@@ -2396,7 +2429,7 @@ and Smart Steps 1st to 4th Grade.
   machine=svga_voodoo3
   cpu=pentium_ii
   memsize=128
-  win32_version=98se
+  windows_version=98se
 
   [drives]
   C=~/game-files/wargames/installed
@@ -2418,7 +2451,7 @@ and Smart Steps 1st to 4th Grade.
   there only with a 3dfx card: `voodoo=true`, or
   `machine=svga_voodoo3` or `svga_banshee`
   ([the system folder](builtin-windows.md#the-system-folder)).
-* **Zanzarah: The Hidden Portal**: `win32=true` and
+* **Zanzarah: The Hidden Portal**: `builtin_windows=true` and
   `machine=svga_toadforce` ([ToadForce](../CONFIGURATION.md#toadforce)).
   It reads its DDS textures only when Direct3D lists a compressed (DXT)
   texture format. Without one it reads BMP files, and its BMP reader
@@ -2445,7 +2478,7 @@ and Smart Steps 1st to 4th Grade.
 
   [emulator]
   machine=svga_toadforce
-  win32_version=98se
+  windows_version=98se
 
   [drives]
   C=~/game-files/zax/installed
@@ -2465,7 +2498,7 @@ and Smart Steps 1st to 4th Grade.
 ### Games in other languages
 
 A game translated for a Windows of another language may need that
-Windows' locale, `win32_locale` in
+Windows' locale, `windows_locale` in
 [`[emulator]`](../CONFIGURATION.md#emulator). The built-in Windows is a
 US English one unless the setting says otherwise.
 
@@ -2517,7 +2550,7 @@ have no locale yet. Run those on a
 that language.
 
 The almanac carries the setting, so a game with a report gets its
-locale with `almanac_auto`.
+locale as a game starts.
 
 ### Installer archives
 

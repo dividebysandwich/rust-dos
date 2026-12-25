@@ -11,6 +11,7 @@
 //! names, up to 64 characters, for Windows 95 and later.
 
 use super::DATA_SECTOR;
+use crate::host_guard::HostGuard;
 use crate::diskimage::MemoryImage;
 use crate::hostfs;
 use chrono::{DateTime, Datelike, Local, Offset, Timelike};
@@ -80,7 +81,7 @@ enum Tree {
 }
 
 /// Make the disc for the folder `root`, labelled `label`.
-pub fn build(root: &Path, label: &str) -> Result<FolderImage, String> {
+pub fn build(root: &Path, label: &str, guard: &HostGuard) -> Result<FolderImage, String> {
     let meta = hostfs::metadata(root).map_err(|e| format!("{}: {}", root.display(), e))?;
     if !meta.is_dir {
         return Err(format!("{} is not a folder", root.display()));
@@ -100,7 +101,7 @@ pub fn build(root: &Path, label: &str) -> Result<FolderImage, String> {
     if let Ok(canonical) = hostfs::canonicalize(root) {
         seen.insert(canonical);
     }
-    read_folder(&mut dirs, 0, root, 0, &mut seen, &mut skipped);
+    read_folder(&mut dirs, 0, root, 0, guard, &mut seen, &mut skipped);
 
     // Each tree's directories in path table order: by level, then by
     // parent, then by name, which is breadth first with sorted children.
@@ -182,13 +183,28 @@ pub fn build(root: &Path, label: &str) -> Result<FolderImage, String> {
 }
 
 /// Add the contents of the host folder `path` to directory `d`.
-fn read_folder(dirs: &mut Vec<Dir>, d: usize, path: &Path, depth: usize, seen: &mut HashSet<PathBuf>, skipped: &mut Vec<String>) {
+fn read_folder(
+    dirs: &mut Vec<Dir>,
+    d: usize,
+    path: &Path,
+    depth: usize,
+    guard: &HostGuard,
+    seen: &mut HashSet<PathBuf>,
+    skipped: &mut Vec<String>,
+) {
     let Ok(entries) = hostfs::read_dir(path) else {
         skipped.push(format!("{}: can't be read", path.display()));
         return;
     };
     let mut entries: Vec<(String, PathBuf, hostfs::Meta)> = entries
         .into_iter()
+        .filter(|e| {
+            let leaves = e.is_link && guard.link_leaves(&e.path);
+            if leaves {
+                skipped.push(format!("{}: a link out of the drive's folder", e.path.display()));
+            }
+            !leaves
+        })
         .filter_map(|e| {
             let name = e.name.to_string_lossy().into_owned();
             // Follows symbolic links.
@@ -234,7 +250,7 @@ fn read_folder(dirs: &mut Vec<Dir>, d: usize, path: &Path, depth: usize, seen: &
         }
     }
     for (child, path) in subdirs {
-        read_folder(dirs, child, &path, depth + 1, seen, skipped);
+        read_folder(dirs, child, &path, depth + 1, guard, seen, skipped);
     }
 }
 
@@ -591,7 +607,7 @@ mod tests {
     use std::fs;
 
     fn scratch(name: &str) -> PathBuf {
-        let dir = PathBuf::from("target/test_cdfolder").join(name);
+        let dir = crate::test_dir::path("cdfolder").join(name);
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir
@@ -619,7 +635,7 @@ mod tests {
         fs::write(deep.join("bottom.bin"), vec![3u8; 3 * 2048 + 1]).unwrap();
         fs::create_dir_all(root.join("Empty Folder")).unwrap();
 
-        let disc = build(&root, "My Stuff").unwrap();
+        let disc = build(&root, "My Stuff", &HostGuard::default()).unwrap();
         assert!(disc.skipped.is_empty(), "{:?}", disc.skipped);
         let image = CdImage::from_folder(disc, &root).unwrap();
         let volume = iso9660::read_volume(&image).unwrap();
@@ -662,7 +678,8 @@ mod tests {
         fs::write(root.join("a.txt"), b"1").unwrap();
         let at = chrono::NaiveDate::from_ymd_opt(1995, 4, 11).unwrap().and_hms_opt(12, 34, 56).unwrap();
         crate::hosttime::fix(Some(at));
-        let image = CdImage::from_folder(build(&root, "x").unwrap(), &root).unwrap();
+        let image =
+            CdImage::from_folder(build(&root, "x", &HostGuard::default()).unwrap(), &root).unwrap();
         crate::hosttime::fix(None);
         let mut pvd = [0u8; DATA_SECTOR];
         image.read_data(PVD, &mut pvd).unwrap();
@@ -683,7 +700,9 @@ mod tests {
         let long = format!("{}.document", "x".repeat(80));
         fs::write(root.join(&long), b"3").unwrap();
         fs::create_dir(root.join("Saved Games")).unwrap();
-        let image = CdImage::from_folder(build(&root, "Stuff").unwrap(), &root).unwrap();
+        let image =
+            CdImage::from_folder(build(&root, "Stuff", &HostGuard::default()).unwrap(), &root)
+                .unwrap();
         let names = joliet_listing(&image);
         assert!(names.contains(&"Übersicht der Dateien.txt".to_string()), "{:?}", names);
         assert!(names.contains(&"a_b.txt".to_string()), "{:?}", names);
@@ -704,7 +723,8 @@ mod tests {
         fs::write(root.join(".256"), b"1").unwrap();
         fs::write(root.join(".DS_Store"), b"2").unwrap();
         fs::write(root.join("._a.txt"), b"3").unwrap();
-        let image = CdImage::from_folder(build(&root, "x").unwrap(), &root).unwrap();
+        let image =
+            CdImage::from_folder(build(&root, "x", &HostGuard::default()).unwrap(), &root).unwrap();
         assert_eq!(joliet_listing(&image), [".256"]);
     }
 
@@ -713,7 +733,8 @@ mod tests {
         let root = scratch("shrink");
         fs::write(root.join("a.bin"), vec![1u8; 4096]).unwrap();
         fs::write(root.join("b.bin"), vec![2u8; 100]).unwrap();
-        let image = CdImage::from_folder(build(&root, "x").unwrap(), &root).unwrap();
+        let image =
+            CdImage::from_folder(build(&root, "x", &HostGuard::default()).unwrap(), &root).unwrap();
         fs::write(root.join("a.bin"), vec![9u8; 10]).unwrap();
         let volume = iso9660::read_volume(&image).unwrap();
         let a = file_contents(&image, &volume.files, "A.BIN");

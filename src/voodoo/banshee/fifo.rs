@@ -5,12 +5,15 @@
 //! subroutine calls. Glide 3 and 3dfx's Direct3D driver send their work
 //! this way.
 //!
-//! From 86Box's banshee_cmd_write, banshee_write_linear_l (the ring's
-//! write pointers and holes) and the CMDFIFO part of vid_voodoo_fifo.c
-//! (Sarah Walker, PCem; GPLv2), and chapters 12 and 14 of 3dfx's Voodoo3
-//! specification. As with the Voodoo2's (`super::super::cmdfifo`), a
-//! packet runs as soon as its last word is written, so the read pointer
-//! the host polls for room follows its writes.
+//! From 86Box's banshee_cmd_write, banshee_write_linear_l (the ring's write
+//! pointers and holes) and the CMDFIFO part of vid_voodoo_fifo.c (Sarah
+//! Walker, PCem), and chapters 12 and 14 of 3dfx's Voodoo3 specification.
+//! As with the Voodoo2's (`super::super::cmdfifo`), a packet runs as soon
+//! as its last word is written, so the read pointer the host polls for room
+//! follows its writes.
+//!
+//! 86Box's vid_voodoo_banshee.c and vid_voodoo_fifo.c (86Box is under the
+//! GPL 2.0 or later): Copyright 2008-2020 Sarah Walker.
 
 use super::super::{Effect, Now, Voodoo};
 use super::Agp;

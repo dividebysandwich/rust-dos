@@ -80,10 +80,10 @@ impl Rect {
 
     pub fn offset(&self, dx: i32, dy: i32) -> Rect {
         Rect::new(
-            self.left + dx,
-            self.top + dy,
-            self.right + dx,
-            self.bottom + dy,
+            self.left.saturating_add(dx),
+            self.top.saturating_add(dy),
+            self.right.saturating_add(dx),
+            self.bottom.saturating_add(dy),
         )
     }
 
@@ -220,9 +220,52 @@ impl Region {
         self.rects.iter().any(|x| !x.intersect(r).is_empty())
     }
 
+    /// Moved by (`dx`, `dy`). Coordinates stop at i32's ends, so a
+    /// rectangle pushed past them shrinks, and goes if nothing is left.
     pub fn offset(&mut self, dx: i32, dy: i32) {
         for r in &mut self.rects {
             *r = r.offset(dx, dy);
+        }
+        self.rects.retain(|r| !r.is_empty());
+    }
+
+    /// Moved by (`dx`, `dy`) as Windows 98 SE's regions of 16-bit
+    /// coordinates move: the offsets cut to 16 bits and each coordinate
+    /// wrapping past 16 bits' ends (fixtures/probe-enh-metafile,
+    /// "OffsetRgn by"). A rectangle that wraps inside out goes, where
+    /// Windows 98 SE keeps a simple region whose box runs from 32757 to
+    /// -32759 ("OffsetRgn of -10,0-10,10 by 32767"), a difference #4509
+    /// leaves to #4623. One with a coordinate past 16 bits, which Windows
+    /// 98 SE's regions can't hold and the emulator's region calls take,
+    /// moves by the offset cut to 16 bits as `offset` moves it, so that
+    /// even an offset of 0 doesn't wrap it inside out.
+    pub fn offset_16(&mut self, dx: i32, dy: i32) {
+        let (dx, dy) = (dx as i16 as i32, dy as i16 as i32);
+        let wrap = |c: i32, d: i32| c.wrapping_add(d) as i16 as i32;
+        let fits = |r: &Rect| {
+            [r.left, r.top, r.right, r.bottom]
+                .iter()
+                .all(|&c| i16::try_from(c).is_ok())
+        };
+        for r in &mut self.rects {
+            if !fits(r) {
+                *r = r.offset(dx, dy);
+                continue;
+            }
+            let (left, right) = (wrap(r.left, dx), wrap(r.right, dx));
+            let (top, bottom) = (wrap(r.top, dy), wrap(r.bottom, dy));
+            *r = if left <= right && top <= bottom {
+                Rect::new(left, top, right, bottom)
+            } else {
+                Rect::new(0, 0, 0, 0)
+            };
+        }
+        self.rects.retain(|r| !r.is_empty());
+        // The rectangles that wrapped come before the others now, and may
+        // share rows with those past 16 bits: the sweep puts them in
+        // bands again.
+        if !self.rects.is_sorted_by_key(|r| (r.top, r.left)) {
+            *self = self.combine(&Region::from_rect(self.bounds()), Op::And);
         }
     }
 
@@ -343,6 +386,100 @@ impl Region {
 
     pub fn diff_rect(&self, r: &Rect) -> Region {
         self.diff(&Region::from_rect(*r))
+    }
+
+    /// The region's outlines: closed figures of the corners where its
+    /// edges turn, each going round with the region on its right, which
+    /// on a screen, whose rows go down, is clockwise round a part and the
+    /// other way round a hole. A polygon fill of them, alternate or
+    /// winding, covers the region's pixels. Each starts at its top left
+    /// corner, and parts that touch at a corner alone go round apart.
+    pub fn outlines(&self) -> Vec<Vec<(i32, i32)>> {
+        // The bands, as `combine` sweeps them: rows and their spans.
+        let mut ys: Vec<i32> = self.rects.iter().flat_map(|r| [r.top, r.bottom]).collect();
+        ys.sort_unstable();
+        ys.dedup();
+        let rects = by_top(&self.rects);
+        let (mut next, mut live) = (0, Vec::new());
+        type Band = (i32, i32, Vec<(i32, i32)>);
+        let mut bands: Vec<Band> = Vec::new();
+        for band in ys.windows(2) {
+            enter(&rects, &mut next, &mut live, band[0]);
+            let mut spans = Vec::new();
+            spans_of(&live, &mut spans);
+            match bands.last_mut() {
+                _ if spans.is_empty() => {}
+                Some(b) if b.1 == band[0] && b.2 == spans => b.1 = band[1],
+                _ => bands.push((band[0], band[1], spans)),
+            }
+        }
+        // The edges, from and to: down the right of each span and up its
+        // left; east along a band's top where the band above doesn't
+        // cover it, and west along its bottom where the one below
+        // doesn't.
+        let mut edges: Vec<((i32, i32), (i32, i32))> = Vec::new();
+        let (none, mut part) = (Vec::new(), Vec::new());
+        for (k, (top, bottom, spans)) in bands.iter().enumerate() {
+            let (top, bottom) = (*top, *bottom);
+            for &(left, right) in spans {
+                edges.push(((right, top), (right, bottom)));
+                edges.push(((left, bottom), (left, top)));
+            }
+            let above = k.checked_sub(1).map(|j| &bands[j]);
+            let above = above.filter(|b| b.1 == top).map_or(&none, |b| &b.2);
+            combine_spans(spans, above, Op::Diff, &mut part);
+            edges.extend(part.iter().map(|&(l, r)| ((l, top), (r, top))));
+            let below = bands.get(k + 1).filter(|b| b.0 == bottom);
+            combine_spans(spans, below.map_or(&none, |b| &b.2), Op::Diff, &mut part);
+            edges.extend(part.iter().map(|&(l, r)| ((r, bottom), (l, bottom))));
+        }
+        // Each corner has as many edges in as out. A figure follows them
+        // from the top left corner still free back to it, turning right
+        // where it can, which keeps it round its own part where two
+        // touch at a corner.
+        // Compared, not subtracted: a span can run from one end of i32
+        // to the other.
+        let way = |a: (i32, i32), b: (i32, i32)| (b.0.cmp(&a.0) as i32, b.1.cmp(&a.1) as i32);
+        let start = |i: usize| (edges[i].0.1, edges[i].0.0);
+        let mut order: Vec<usize> = (0..edges.len()).collect();
+        order.sort_by_key(|&i| start(i));
+        let mut used = vec![false; edges.len()];
+        let mut figures = Vec::new();
+        for &first in &order {
+            if used[first] {
+                continue;
+            }
+            let mut points = Vec::new();
+            let mut e = first;
+            loop {
+                used[e] = true;
+                let (a, b) = edges[e];
+                points.push(a);
+                if b == edges[first].0 {
+                    break;
+                }
+                let (dx, dy) = way(a, b);
+                let from = order.partition_point(|&i| start(i) < (b.1, b.0));
+                let mut turn = None;
+                for &i in order[from..].iter().take_while(|&&i| edges[i].0 == b) {
+                    if !used[i] && (turn.is_none() || way(b, edges[i].1) == (-dy, dx)) {
+                        turn = Some(i);
+                    }
+                }
+                match turn {
+                    Some(i) => e = i,
+                    None => break,
+                }
+            }
+            // The corners alone: not the points where bands meet along a
+            // straight edge.
+            let n = points.len();
+            let corner = |i: usize| {
+                way(points[(i + n - 1) % n], points[i]) != way(points[i], points[(i + 1) % n])
+            };
+            figures.push((0..n).filter(|&i| corner(i)).map(|i| points[i]).collect());
+        }
+        figures
     }
 }
 
@@ -575,6 +712,53 @@ mod tests {
         assert_eq!(
             x.rects,
             vec![Rect::new(0, 0, 5, 20), Rect::new(10, 0, 15, 20)]
+        );
+    }
+
+    /// The outlines of a square with a hole, and of a square touching it
+    /// at a corner alone: each round its own part, the hole the other way
+    /// round, and a fill of them, either way, the region again.
+    #[test]
+    fn a_regions_outlines_go_round_its_parts_and_holes() {
+        let r = Region::from_rect(Rect::new(0, 0, 10, 10))
+            .diff_rect(&Rect::new(3, 3, 7, 7))
+            .or_rect(&Rect::new(10, 10, 13, 13));
+        let outlines = r.outlines();
+        assert_eq!(
+            outlines,
+            vec![
+                vec![(0, 0), (10, 0), (10, 10), (0, 10)],
+                vec![(3, 3), (3, 7), (7, 7), (7, 3)],
+                vec![(10, 10), (13, 10), (13, 13), (10, 13)],
+            ]
+        );
+        for winding in [false, true] {
+            let spans = crate::win32::gdi32::draw::polygon_spans(&outlines, winding);
+            assert_eq!(Region::from_spans(&spans).rects, r.rects, "{winding}");
+        }
+        assert_eq!(Region::new().outlines(), Vec::<Vec<(i32, i32)>>::new());
+    }
+
+    /// A rectangle past 16 bits, which CreateRectRgn takes, moves as a
+    /// 32-bit one: wrapped, 40000 went inside out and the region empty,
+    /// for an offset of 0 too. One that wraps goes before the others, in
+    /// order.
+    #[test]
+    fn a_region_moved_in_16_bits_keeps_what_doesnt_fit_and_its_order() {
+        for (dx, right) in [(0, 40000), (10, 40010), (0x7FFF_0000, 40000)] {
+            let mut r = Region::from_rect(Rect::new(0, 0, 40000, 10));
+            r.offset_16(dx, 0);
+            assert_eq!(r.rects, vec![Rect::new(dx as i16 as i32, 0, right, 10)]);
+        }
+        let mut r =
+            Region::from_rect(Rect::new(0, 0, 10, 10)).or_rect(&Rect::new(0, 30000, 10, 30010));
+        r.offset_16(0, 5000);
+        assert_eq!(
+            r.rects,
+            vec![
+                Rect::new(0, -30536, 10, -30526),
+                Rect::new(0, 5000, 10, 5010)
+            ]
         );
     }
 }

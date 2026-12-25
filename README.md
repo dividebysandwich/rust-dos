@@ -32,8 +32,9 @@ may not run yet.
 
 Download Rust-DOS for Windows, macOS, Linux, the browser, or RetroArch
 on a desktop or on Android, from the
-[releases page](https://github.com/dividebysandwich/rust-dos/releases); its
-notes say which file to take. Then pick what you want to do:
+[latest release](https://github.com/dividebysandwich/rust-dos/releases/latest);
+the end of its notes says which file to take. Then pick what you want to
+do:
 
 | I want to... | Go to |
 |---|---|
@@ -43,9 +44,11 @@ notes say which file to take. Then pick what you want to do:
 | Play a DOS game from its CD or floppy images | [Tutorial: CD image](TUTORIALS.md#a-dos-game-on-a-cd-image), [floppy images](TUTORIALS.md#a-dos-game-on-floppy-images) |
 | Play a DOS game's 3dfx version | [Tutorial: a 3dfx card](TUTORIALS.md#a-dos-game-with-a-3dfx-card) |
 | Install and play a Windows 95 or 98 game from its CD | [Tutorial: installed from a CD image](TUTORIALS.md#a-windows-95-or-98-game-installed-from-its-cd-image) |
+| Install a game from an installer file I downloaded, with no CD | [Tutorial: a game whose installer is a file](TUTORIALS.md#a-game-whose-installer-is-a-file) |
 | Play a Windows game I already have installed (GOG, or copied from a PC) | [Tutorial: a Windows game installed on your PC](TUTORIALS.md#a-windows-game-installed-on-your-pc) |
 | Play a demanding Windows 3D game made for a GeForce-class card | [Tutorial: the ToadForce](TUTORIALS.md#a-demanding-windows-3d-game-toadforce) |
 | Run a game in a real Windows 98 | [Tutorial: a Windows 98 image](TUTORIALS.md#a-windows-game-on-a-windows-98-image-with-its-cd-image), then [docs/win9x-howto.md](docs/win9x-howto.md) |
+| Find out why a game profile looks almost empty, or doesn't start its game | [Tutorial: a profile that looks almost empty](TUTORIALS.md#a-profile-looks-almost-empty-or-doesnt-start-the-game) |
 | Find out what a particular game needs | [almanac.rust-dos.com](https://almanac.rust-dos.com), then [docs/compatibility.md](docs/compatibility.md) |
 | Share the settings a game runs well with | [When a game runs well](#when-a-game-runs-well) below |
 | Look up a setting, a command or a key | [Documentation](#documentation) below |
@@ -75,6 +78,49 @@ Its settings, game profiles, saves, log and downloaded ROMs are kept in
 them. To keep all of that in one folder instead, use the `.tar.gz` as a
 portable install, described below.
 
+On a distribution with musl instead of glibc, such as Alpine or
+postmarketOS, the AppImage, the `.deb` and the other tarballs don't start.
+Take the `-musl.tar.gz` there, or the Flatpak below. The tarball has its
+own SDL3 and needs ALSA and GCC's runtime library from the distribution
+(`apk add alsa-lib libgcc`), of which `rust-dos-relay` needs only the
+second. A VR headset also needs the OpenXR loader (`apk add openxr`).
+
+### The Linux Flatpak
+
+The `.flatpak` (`x86_64` for PCs, `aarch64` for ARM machines) puts
+Rust-DOS in the application menu on any distribution with Flatpak. Open
+the file in Discover or GNOME Software, or install it in a terminal:
+
+```sh
+flatpak install --user rust-dos-*-x86_64.flatpak
+flatpak run io.github.dividebysandwich.rust-dos -d ~/game-files/doom/installed
+```
+
+The first install downloads the runtime it needs from
+[Flathub](https://flathub.org). Use `flatpak run
+io.github.dividebysandwich.rust-dos` wherever a command in this README
+starts with `rust-dos`. To update, install a newer release's file the
+same way.
+
+It reads and writes your games where they are, on SD cards and other
+drives too, but keeps its settings, game profiles, saves, log and ROMs in
+`~/.var/app/io.github.dividebysandwich.rust-dos/config/rust-dos/`. To go
+on with another package's, copy the contents of `~/.config/rust-dos/`
+there. It has munt's library for the MT-32.
+
+A few of the system's folders look empty or missing inside the sandbox:
+
+* `/tmp`, `/var` and the other Flatpaks' folders in `~/.var/app`, such as
+  the games of Steam's Flatpak. Keep games elsewhere, or let Rust-DOS
+  into a folder once with `flatpak override --user --filesystem=FOLDER
+  io.github.dividebysandwich.rust-dos`.
+* `/usr`, where distributions put SoundFonts. Rust-DOS sees it as
+  `/run/host/usr`, so a setting such as `soundfont` needs that path.
+
+Two things need another package: VR headsets, as the sandbox hides the
+system's OpenXR runtime, and printing straight to a printer, as it has no
+`lp` command (printouts saved as files work).
+
 ### Android and RetroArch
 
 On Android, Rust-DOS runs as a libretro core in
@@ -86,7 +132,7 @@ same core runs in RetroArch on Windows, macOS and Linux. It starts games
 from folders, zips, CD and floppy images and game profiles, and its settings
 are RetroArch's core options. With RetroArch's `gl` or `glcore` video driver
 (`gl` is OpenGL ES 3 on Android), it draws the 3dfx card with OpenGL, unless
-the core option *3dfx renderer* is set to Software.
+the core option *3D renderer* is set to Software.
 [libretro/README.md](libretro/README.md) has the details: which content it
 takes, its options, the keyboard and gamepad, and save states.
 
@@ -138,7 +184,7 @@ installer archives.
 | Alt+Enter | Fullscreen, and back |
 | Ctrl+F10 | Capture the mouse for the game, and let it go |
 | Ctrl+F1, Ctrl+F2 | Save the machine to a save state, and load it |
-| Ctrl+F4 | The next disc or floppy, in a drive mounted from a list of images |
+| Ctrl+F4 | The next disc or floppy: of a list or a set of images, or one you pick |
 | Ctrl+F11, Ctrl+Shift+F11 | Slow the machine down, and speed it up |
 | Ctrl+F5 | A screenshot |
 
@@ -235,16 +281,15 @@ fixes](CONFIGURATION.md#game-fixes).
   for DOS extenders, upper memory (`LOADHIGH`), a mouse driver, keyboard
   layouts, and a [DOS prompt](REFERENCE.md#the-dos-prompt) with batch
   files and a `COMMAND.COM` programs can shell out to
-* **Windows built in:** Windows 95 and 98 games, and Windows 3.1
-  programs, without a Windows image (`win32=true`, or `windows=builtin`
-  in a [game profile](CONFIGURATION.md#windows-games)), the recommended
-  way to run them. Rust-DOS has its own KERNEL32, USER32 and GDI32,
-  DirectX 3 to 6 (with Direct3D and Glide on an emulated 3dfx card), and
-  WinMM's wave audio, MIDI and CD audio. It runs InstallShield and Wise
-  setups. A program that calls a function it doesn't have stops with a
-  message naming it; a game that needs a real Windows driver or such a
-  function runs on a Windows image instead
-  ([docs/builtin-windows.md](docs/builtin-windows.md))
+* **Windows built in:** Windows 95 and 98 games, and Windows 3.1 programs,
+  without a Windows image (`builtin_windows=true`, or `windows=builtin` in a
+  [game profile](CONFIGURATION.md#windows-games)), the recommended way to
+  run them. Rust-DOS has its own KERNEL32, USER32 and GDI32, DirectX 3 to 6
+  (with Direct3D and Glide on an emulated 3dfx card), and WinMM's wave
+  audio, MIDI and CD audio. It runs InstallShield and Wise setups. A program
+  that calls a function it doesn't have stops with a message naming it; a
+  game that needs a real Windows driver or such a function runs on a Windows
+  image instead ([docs/builtin-windows.md](docs/builtin-windows.md))
 * **Graphics:** text, CGA with composite artifact colours, EGA, VGA with
   Mode X, VESA VBE 2.0 up to 1024x768, a Tseng ET4000 with HiColor, an S3
   Trio64 with its 2D accelerator, an [S3
@@ -283,8 +328,9 @@ fixes](CONFIGURATION.md#game-fixes).
   [at every start](CONFIGURATION.md#booting-at-startup); your folders
   [reach the booted system](CONFIGURATION.md#host-folders-in-a-booted-system)
   as hard disks whose changes come back, or as CDs
-* **Display:** CRT shaders (scanlines, aperture grille, curved shadow mask)
-  and monochrome monitors (white, amber, green)
+* **Display:** CRT shaders (scanlines, aperture grille, curved shadow
+  mask), pixel art upscalers (xBRZ, 2xSaI) that go with any of them, and
+  monochrome monitors (white, amber, green)
 * **Settings window** (Ctrl+F12) that changes most settings without a
   restart, the display adapter included, and saves them to the configuration
   file
@@ -376,3 +422,5 @@ Rust-DOS is licensed under the GNU General Public License, version 2 or later
 (see [LICENSE](LICENSE)). Code it takes from other projects and the crates it
 is built with keep their own licences, whose notices are in
 [THIRD-PARTY-NOTICES](THIRD-PARTY-NOTICES); every release package carries it.
+The programs we build include Apache-2.0 libraries, so as a whole they are
+distributed under GPL version 3 or later.

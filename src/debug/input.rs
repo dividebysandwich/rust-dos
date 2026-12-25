@@ -7,7 +7,7 @@ use serde_json::json;
 use super::journal::{Kind, OpState};
 use super::keys::{self, PcKey};
 use super::{
-    Coords, DEFAULT_HOLD_MS, DEFAULT_SETTLE_MS, DebugHub, HostPadRequest, InputEvent, KeyAction,
+    Coords, DEFAULT_HOLD_MS, DEFAULT_SETTLE_MS, DebugHub, HostKeysRequest, HostPadRequest, InputEvent, KeyAction,
     LowInput, MouseAction, Reply, UiInput,
 };
 use crate::config_ui::UiKey;
@@ -159,6 +159,7 @@ pub(super) fn expand_input(ev: &InputEvent, layout: &Layout, out: &mut Vec<LowIn
             };
             out.push(LowInput::Swap { drive });
         }
+        InputEvent::NextDisc => out.push(LowInput::NextDisc),
         InputEvent::WaitAddress { .. }
         | InputEvent::WaitText { .. }
         | InputEvent::WaitMode { .. }
@@ -374,6 +375,7 @@ impl DebugHub {
                     let cause = self.queued_request();
                     self.append(cpu, Kind::ImagesSwapped, cause, fields);
                 }
+                LowInput::NextDisc => self.next_disc = true,
                 LowInput::End { req } => {
                     self.append_then(cpu, Kind::InputDelivered, Some(req), json!({}), |j, seq| {
                         j.end_op(req, OpState::Done, Some(seq));
@@ -402,7 +404,8 @@ impl DebugHub {
         } else if key.scan == S_SCAN && ctrl && shift && !self.divert {
             self.sound_viz_key = true;
         } else if self.divert {
-            self.ui_input.extend(ui_key(key, ascii, self.remote_mods).map(UiInput::Key));
+            let window = ui_key(key, ascii, self.remote_mods);
+            self.ui_input.push(UiInput::Key { window, scan: key.scan, extended: key.extended });
         } else {
             keyboard::apply_key(&mut cpu.bus, key, ascii, true);
             if !self.remote_held.iter().any(|k| same_key(k, &key)) {
@@ -472,9 +475,30 @@ impl DebugHub {
         self.answer(&request.ctx, request.reply, reply);
     }
 
+    /// The next keys for the host's keyboard to hold (`/api/host/keys`),
+    /// for the front end to carry out and answer with `host_keys_done`.
+    pub fn next_host_keys_request(&mut self) -> Option<HostKeysRequest> {
+        (!self.host_keys_requests.is_empty()).then(|| self.host_keys_requests.remove(0))
+    }
+
+    /// The front end took `request`'s keys, or `result` says why it
+    /// couldn't.
+    pub fn host_keys_done(&mut self, request: HostKeysRequest, result: Result<(), String>) {
+        let reply = match result {
+            Ok(()) => Reply::Json(json!({"ok": true, "held": request.held})),
+            Err(e) => Reply::Error(400, e),
+        };
+        self.answer(&request.ctx, request.reply, reply);
+    }
+
     /// Whether a remote Ctrl+F12 came in since the last call.
     pub fn take_hotkey(&mut self) -> bool {
         std::mem::take(&mut self.hotkey)
+    }
+
+    /// Whether a remote player asked for the next disc since the last call.
+    pub fn take_next_disc(&mut self) -> bool {
+        std::mem::take(&mut self.next_disc)
     }
 
     /// Whether a remote Ctrl+Shift+S came in since the last call.
@@ -502,6 +526,8 @@ fn ui_key(key: PcKey, ascii: u8, mods: u8) -> Option<UiKey> {
     let ctrl = mods & keys::MOD_CTRL != 0;
     Some(match key.scan {
         _ if key.modifier != 0 => return None,
+        0x4B | 0x49 if ctrl => PrevPage,
+        0x4D | 0x51 if ctrl => NextPage,
         0x48 => Up,
         0x50 => Down,
         0x4B => Left,

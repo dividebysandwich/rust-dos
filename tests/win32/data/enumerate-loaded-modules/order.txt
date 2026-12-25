@@ -1,0 +1,30 @@
+result 1 count 6 last 0
+PRB.EXE entry 12345
+IMAGEHLP.DLL entry 12345
+USER32.DLL entry 12345
+GDI32.DLL entry 12345
+ADVAPI32.DLL entry 12345
+KERNEL32.DLL entry 12345
+version 1 code 1 data 1 same 0
+released 1
+version present 0
+result 1 count 9 last 0
+WININET.DLL entry 12345
+SHLWAPI.DLL entry 54321
+VERSION.DLL entry 54321
+PRB.EXE entry 54321
+IMAGEHLP.DLL entry 54321
+USER32.DLL entry 54321
+GDI32.DLL entry 54321
+ADVAPI32.DLL entry 54321
+KERNEL32.DLL entry 54321
+result 1 count 8 last 0
+WININET.DLL entry 12345
+SHLWAPI.DLL entry 12345
+PRB.EXE entry 12345
+IMAGEHLP.DLL entry 12345
+USER32.DLL entry 12345
+GDI32.DLL entry 12345
+ADVAPI32.DLL entry 12345
+KERNEL32.DLL entry 12345
+done

@@ -181,8 +181,8 @@ pub(crate) struct Args {
 
     /// With --deterministic, run as fast as the host can rather than at
     /// real time: each host frame runs one input tick (10 ms) of emulated
-    /// time and doesn't wait for the next. The run is the same; the sound
-    /// is muted
+    /// time, or a sixtieth of a second while OpenGL draws a 3D card, and
+    /// doesn't wait for the next. The run is the same; the sound is muted
     #[arg(long, requires = "deterministic")]
     pub(crate) unpaced: bool,
 
@@ -220,6 +220,11 @@ pub(crate) struct Args {
     /// configuration files, or one of them)
     #[arg(long, value_name = "PATH")]
     pub(crate) import: Option<std::path::PathBuf>,
+
+    /// Let the game of --import use the drives of its configuration that
+    /// are outside its own folder, which are left out otherwise
+    #[arg(long, requires = "import")]
+    pub(crate) allow_outside_drives: bool,
 
     /// Relay LAN rooms for other rust-dos instances on this UDP port,
     /// without starting the emulator
@@ -309,11 +314,34 @@ pub(crate) enum Command {
     /// has for the game, where a way of keeping games wants it
     /// (exo-layout, rust-dos or package)
     MakeConfig(MakeConfigArgs),
+    /// Record a configuration's settings as the ones a game was validated
+    /// with, in the metadata file beside it (`config_hash` and
+    /// `[known_good]`); with --check, compare the configuration with
+    /// them, and with --restore, put them back
+    KnownGood(KnownGoodArgs),
     /// Hold the machine-wide run lock around a command, or list who holds
     /// it: `lock shared|exclusive -- CMD`, `lock status`, as rust-dos-lock
     /// does (`lock --help`)
     #[command(disable_help_flag = true)]
     Lock(LockArgs),
+}
+
+#[derive(clap::Args, Debug)]
+pub(crate) struct KnownGoodArgs {
+    /// The configuration file, such as a game's rust-dos.conf or its
+    /// profile; the metadata is the .meta file beside it
+    pub(crate) config: std::path::PathBuf,
+
+    /// Compare the configuration with its known-good settings and list
+    /// the differences, writing nothing. Exits with 0 when it has them,
+    /// 1 when it doesn't, and 2 when there are none to compare with or
+    /// they were edited
+    #[arg(long, conflicts_with = "restore")]
+    pub(crate) check: bool,
+
+    /// Put the known-good settings back into the configuration file
+    #[arg(long)]
+    pub(crate) restore: bool,
 }
 
 #[derive(clap::Args, Debug)]
@@ -539,7 +567,8 @@ pub(crate) struct RunArgs {
     #[arg(long, default_value_t = 100_000)]
     pub(crate) cycles: u32,
 
-    /// The machine's memory in MB [default: 16, the 486's]
+    /// The machine's memory in MB [default: 16, the 486's, or 64 with
+    /// --builtin-windows]
     #[arg(long, value_parser = clap::value_parser!(u32).range(1..=256))]
     pub(crate) mem: Option<u32>,
 
@@ -549,9 +578,10 @@ pub(crate) struct RunArgs {
     pub(crate) screen: bool,
 
     /// Have the built-in Windows on from the start (the config file's
-    /// win32=true); without it, it starts for the first Windows program
-    /// (win32=auto)
-    #[arg(long)]
+    /// builtin_windows=true); without it, it starts for the first Windows
+    /// program (builtin_windows=auto)
+    // `--win32` is its name from before 1.11.0, kept hidden.
+    #[arg(long = "builtin-windows", alias = "win32")]
     pub(crate) win32: bool,
 
     /// The command line, as typed at the DOS prompt

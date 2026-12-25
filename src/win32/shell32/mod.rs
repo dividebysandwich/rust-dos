@@ -6,6 +6,7 @@
 
 pub(crate) mod browse;
 pub(crate) mod desk;
+pub mod clips;
 mod exec;
 mod extract;
 pub mod installed;
@@ -33,7 +34,7 @@ pub static DLL: Dll = Dll {
     init: None,
     term: None,
     vtables: VTABLES,
-    resources: None,
+    resources: Some(clips::shell32),
 };
 
 const fn stdcall(
@@ -388,6 +389,12 @@ fn as_shell<R>(cpu: &mut Cpu, work: impl FnOnce(&mut Cpu) -> R) -> R {
 /// folder that isn't on disk or isn't known (folders.rs).
 pub fn special_folder_path(cpu: &mut Cpu, csidl: u32) -> Option<String> {
     folders::path(cpu, csidl)
+}
+
+/// The path of the special folder `csidl` as `special_folder_path` gives
+/// it, without making anything (folders.rs).
+pub fn found_folder_path(cpu: &Cpu, csidl: u32) -> Option<String> {
+    folders::found_path(cpu, csidl)
 }
 
 /// Make the directory `path` and those it is in, where they aren't

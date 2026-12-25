@@ -13,12 +13,13 @@ use super::device::{
     RS_COLORVERTEX, RS_CULLMODE, RS_DIFFUSEMATERIALSOURCE, RS_EMISSIVEMATERIALSOURCE, RS_FILLMODE,
     RS_FOGDENSITY, RS_FOGENABLE, RS_FOGEND, RS_FOGSTART, RS_FOGTABLEMODE, RS_FOGVERTEXMODE,
     RS_LIGHTING, RS_LOCALVIEWER, RS_NORMALIZENORMALS, RS_SHADEMODE, RS_SPECULARENABLE,
-    RS_SPECULARMATERIALSOURCE, TSS_TEXCOORDINDEX, TSS_TEXTURETRANSFORMFLAGS, device_of, get,
-    version,
+    RS_SPECULARMATERIALSOURCE, RS_TEXTUREPERSPECTIVE, TSS_TEXCOORDINDEX, TSS_TEXTURETRANSFORMFLAGS,
+    device_of, get, version,
 };
 use super::hal::Source;
 use super::pipeline::{
-    self, Blend, Fog, Layout, Light, Lighting, Material, Prim, Processed, Setup, Vertex, ViewMap,
+    self, Blend, Fog, FogBy, Layout, Light, Lighting, Material, Prim, Processed, Setup, Vertex,
+    ViewMap,
 };
 use super::vertexbuffer::Clipped;
 use super::{
@@ -33,6 +34,11 @@ use std::borrow::Cow;
 pub const D3DDP_DONOTCLIP: u32 = 0x4;
 pub const D3DDP_DONOTUPDATEEXTENTS: u32 = 0x8;
 pub const D3DDP_DONOTLIGHT: u32 = 0x10;
+/// The color model of the Ramp device (`Device::model`).
+const D3DCOLOR_MONO: u32 = 1;
+/// D3DLIGHTSTATE_MATERIAL: the handle of the material Direct3D 3 to 6
+/// light with, 0 for none.
+const LIGHTSTATE_MATERIAL: usize = 1;
 
 /// The FVF code of a vertex type: IDirect3DDevice2's D3DVERTEXTYPE, or
 /// an FVF code from IDirect3DDevice3 on.
@@ -205,14 +211,114 @@ pub fn setup_in(
                 cpu, pass, version, layout.fvf, render, stages, &textures, lights,
             );
         }
-        setup_of(cpu, d, version, layout, flags, viewport)
+        setup_of(cpu, d, pass, version, layout, flags, viewport)
     })
+}
+
+/// Whether a draw of a device of `version` lights its vertices, with
+/// D3DRENDERSTATE_LIGHTING on or off (`lighting`, which Direct3D 7 and 8
+/// go by) and the material handle of D3DLIGHTSTATE_MATERIAL (before
+/// Direct3D 7). Direct3D 3 to 6 light a vertex with a normal, unless
+/// the draw says D3DDP_DONOTLIGHT, and only while the material state
+/// names a material: with 0, a new device's, the vertex keeps its own
+/// diffuse and specular colours, or is white without them. That holds
+/// for DrawPrimitive, DrawIndexedPrimitive, Begin and Vertex, and
+/// DrawPrimitiveVB (fixtures/probe-d3d-null-material, Windows 98 SE's
+/// DirectX 6.1 on its RGB device). Earthworm Jim 3D draws its rooms
+/// with no material. `IDirect3DDevice3` also goes by LIGHTING, as it
+/// did: DirectX 6.1, which has no such state, can't show what a later
+/// runtime does with it. The probe didn't draw on the Ramp device
+/// (`ramp`), which keeps the rule it had: a vertex with a normal is
+/// lit, and Direct3D 6 ignores DONOTLIGHT.
+fn lights(
+    version: u32,
+    layout: &Layout,
+    flags: u32,
+    lighting: bool,
+    material: u32,
+    ramp: bool,
+) -> bool {
+    let asked = flags & D3DDP_DONOTLIGHT == 0 || ramp && version == 3;
+    let old = layout.normal.is_some() && asked && (material != 0 || ramp);
+    !layout.rhw
+        && match version {
+            7 | 8 => lighting,
+            3 => lighting && old,
+            _ => old,
+        }
+}
+
+/// What vertex fog goes by in a draw of the device `d` through an
+/// interface of `version`, with RANGEFOGENABLE as `range` says.
+///
+/// On Windows 98 SE with DirectX 6.1 and 7.0
+/// (fixtures/probe-d3d-vertex-fog), a device made through IDirect3D or
+/// IDirect3D2 fogs by w what its execute buffers draw, and a HAL one what
+/// IDirect3DDevice2 draws too. Neither looks at RANGEFOGENABLE. The rest
+/// goes by z after the world and view matrices: IDirect3DDevice2 of the
+/// software devices, and all interfaces of a device made through IDirect3D3
+/// or IDirect3D7, and before Direct3D 7 that z counts as 0 until the
+/// program sets a world or view matrix, and the distance of RANGEFOGENABLE
+/// too. TEXTUREPERSPECTIVE and whether the vertices are clipped change
+/// nothing. The probe's HAL is a Voodoo3's, and every other card's does the
+/// same here. Direct3D 8 and OpenGL, which come here as version 8, weren't
+/// in the probe, and nor was a Ramp device's fog.
+fn fog_by(d: &Device, version: u32, range: bool) -> FogBy {
+    if d.version <= 2 && (version == 1 || version == 2 && d.model == 0) {
+        FogBy::W
+    } else if d.version < 7 && !*d.view_set {
+        FogBy::Zero
+    } else if range {
+        FogBy::Range
+    } else if version >= 8 {
+        FogBy::Depth
+    } else {
+        FogBy::SignedDepth
+    }
+}
+
+/// `fog` as a card that transforms vertices itself works it out, which
+/// goes by the size of a vertex's z in camera space, or by its distance
+/// from the eye with RANGEFOGENABLE (`docs/toadforce-spec.md`). Fog by w
+/// is fog by z with another start and end where the `projection` makes w
+/// so many times z. By any other w, such as one with the camera in it, it
+/// stays `FogBy::W`, which the card doesn't have, and nor does it have
+/// `FogBy::Zero`.
+///
+/// This card fogs a vertex behind the eye as it does one in front. On
+/// Windows linear fog leaves such a vertex without fog on the devices the
+/// probe ran, by z and by w: a surface that runs past the eye is lighter
+/// near it there. No probe covers a card that transforms vertices.
+fn on_card(fog: Fog, projection: &pipeline::Matrix) -> Fog {
+    match fog.by {
+        FogBy::Depth | FogBy::Range | FogBy::Zero => fog,
+        FogBy::SignedDepth => Fog {
+            by: FogBy::Depth,
+            ..fog
+        },
+        FogBy::W => {
+            let Some(w) = pipeline::w_of_depth(projection) else {
+                return fog;
+            };
+            let (start, end) = (fog.start / w, fog.end / w);
+            if !(start.is_finite() && end.is_finite()) {
+                return fog;
+            }
+            Fog {
+                by: FogBy::Depth,
+                start,
+                end,
+                ..fog
+            }
+        }
+    }
 }
 
 /// The pipeline's setup for the device `d`, as `setup_in` says.
 fn setup_of(
     cpu: &mut Cpu,
     d: &Device,
+    pass: Pass,
     version: u32,
     layout: &Layout,
     flags: u32,
@@ -230,12 +336,9 @@ fn setup_of(
             }
         }
     }
-    let lit = !layout.rhw
-        && match version {
-            7 | 8 => s(RS_LIGHTING) != 0,
-            3 => s(RS_LIGHTING) != 0 && layout.normal.is_some(),
-            _ => layout.normal.is_some() && flags & D3DDP_DONOTLIGHT == 0,
-        };
+    let handle = d.light_states[LIGHTSTATE_MATERIAL];
+    let ramp = d.model == D3DCOLOR_MONO;
+    let lit = lights(version, layout, flags, s(RS_LIGHTING) != 0, handle, ramp);
     let lighting = if lit {
         let (lights, material) = if version >= 7 {
             let lights = d
@@ -247,7 +350,7 @@ fn setup_of(
             (lights, material(&d.material))
         } else {
             let lights = super::light::lights_of(cpu, viewport);
-            let m = super::material::of_handle(cpu, d, d.light_states[1]).unwrap_or_default();
+            let m = super::material::of_handle(cpu, d, handle).unwrap_or_default();
             (lights, m)
         };
         let a = pipeline::rgba(s(RS_AMBIENT));
@@ -268,16 +371,40 @@ fn setup_of(
     } else {
         None
     };
+    // Vertex fog's range: light states before Direct3D 7.
+    let range = |light: usize, render: u32| {
+        if d.version < 7 {
+            f32::from_bits(d.light_states[light])
+        } else {
+            d.state_f(render)
+        }
+    };
+    // Execute buffers and ProcessVertices never go to the card.
+    let card = pass == Pass::Draw && super::hal::transforms(kind);
     let fog = (!layout.rhw
         && s(RS_FOGENABLE) != 0
         && s(RS_FOGVERTEXMODE) != pipeline::FOG_NONE
         && s(RS_FOGTABLEMODE) == pipeline::FOG_NONE)
-        .then(|| Fog {
-            mode: s(RS_FOGVERTEXMODE),
-            start: d.state_f(RS_FOGSTART),
-            end: d.state_f(RS_FOGEND),
-            density: d.state_f(RS_FOGDENSITY),
-            range: s(48) != 0,
+        .then(|| fog_by(d, version, s(48) != 0))
+        .map(|by| Fog {
+            // Before Direct3D 7 the exponential modes fog as the linear
+            // one does, from the start to the end (`fog_by`'s probe).
+            mode: if version < 7 {
+                pipeline::FOG_LINEAR
+            } else {
+                s(RS_FOGVERTEXMODE)
+            },
+            start: range(5, RS_FOGSTART),
+            end: range(6, RS_FOGEND),
+            density: range(7, RS_FOGDENSITY),
+            by,
+        })
+        .map(|fog| {
+            if card {
+                on_card(fog, &d.transforms[3])
+            } else {
+                fog
+            }
         });
     Setup {
         world: d.transforms[1],
@@ -290,6 +417,26 @@ fn setup_of(
         clip: s(RS_CLIPPING) != 0 && flags & D3DDP_DONOTCLIP == 0,
         guard_band,
         tl_depth_cut: !super::hal::transforms(kind),
+        // Both host renderers consume the same Voodoo vertices.
+        // Leave the guard band alone for draws without a texture.
+        affine: if d.version < 7
+            && !d.opengl
+            && s(RS_TEXTUREPERSPECTIVE) == 0
+            && super::hal::is_voodoo3(cpu, kind)
+            && s(RS_FILLMODE) == 3 // D3DFILL_SOLID
+            && layout.textures == 1
+            && layout.tex[0].1 == 2
+            && d.stage(0, TSS_TEXCOORDINDEX) == 0
+            && super::hal::voodoo::affine_texture(d)
+        {
+            match version {
+                1 => Some(pipeline::Affine::Buffered),
+                3 => Some(pipeline::Affine::Viewport),
+                _ => None,
+            }
+        } else {
+            None
+        },
         local_viewer: s(RS_LOCALVIEWER) != 0,
         cull: s(RS_CULLMODE),
         fill: s(RS_FILLMODE),
@@ -399,6 +546,20 @@ impl Range<'_> {
         }
     }
 
+    /// The extents of all of them, transformed vertices.
+    fn transformed_extents(&self) -> Option<[f32; 4]> {
+        match self {
+            Range::Read(v) => pipeline::transformed_extents(v.iter().map(|v| {
+                let [x, y, z, _] = v.position;
+                [x, y, z]
+            })),
+            Range::Bytes(b, layout) => pipeline::transformed_extents(
+                b.chunks_exact(layout.size.max(1) as usize)
+                    .map(Layout::position),
+            ),
+        }
+    }
+
     /// All of them.
     fn all(&self) -> Cow<'_, [Vertex]> {
         match self {
@@ -477,6 +638,13 @@ fn clip_codes(
         // vertices about 6,500 times a second: decoding each unused
         // vertex whole cost a fifth of its draws' time.
         if u.rhw {
+            // The used ones count too, so all of the range is read
+            // straight through, without asking of each whether it is
+            // used. Only a vertex drawn from what ProcessVertices kept
+            // (`at_clip_coordinates`) isn't where the range has it.
+            if want_extents && verts.iter().all(|v| v.tl) {
+                return u.vertices.transformed_extents().map(|e| (0, 0, Some(e)));
+            }
             let positions = unused.map(|k| u.vertices.position(k));
             return pipeline::transformed_clip_of(positions, want_extents);
         }
@@ -491,6 +659,25 @@ fn clip_codes(
         extents = pipeline::merge_extents(extents, e);
     }
     (codes.unwrap_or((0, 0)), extents)
+}
+
+/// What `ClipStatusBench` measures (`win32::clip_status_bench`): the
+/// clip codes and extents of a draw that uses the vertices `kept` of the
+/// transformed ones in `bytes`.
+pub(in crate::win32) fn sparse_clip_codes(
+    setup: &Setup,
+    bytes: &[u8],
+    layout: &Layout,
+    kept: &[Processed],
+    used: &[bool],
+) -> ((u32, u32), Option<[f32; 4]>) {
+    let unused = Unused {
+        vertices: Range::Bytes(bytes, layout),
+        rhw: layout.rhw,
+        used,
+        count: used.len() - kept.len(),
+    };
+    clip_codes(setup, kept, Some(unused), true)
 }
 
 /// Draw `kind` primitives of `vertices` (in the order `order`, or as
@@ -542,7 +729,7 @@ pub fn draw_blended(
     let prims = primitives(kind, order, vertices.len())?;
     let clip = (setup.clip && !clipped.is_empty()).then_some(Clip::D3d8(clipped));
     let range = Range::Read(vertices);
-    draw_set_up(cpu, id, &setup, layout, range, clip, &prims, flags);
+    draw_set_up(cpu, id, &mut setup, layout, range, clip, &prims, flags);
     Ok(())
 }
 
@@ -555,6 +742,7 @@ pub fn draw_blended(
 /// nothing to work out for a triangle that needs no cutting. The
 /// others, and every draw of vertices to transform, are read and drawn
 /// by `draw`'s path.
+#[allow(clippy::too_many_arguments)]
 fn draw_from(
     cpu: &mut Cpu,
     id: u32,
@@ -563,6 +751,7 @@ fn draw_from(
     kind: u32,
     from: &Source,
     flags: u32,
+    buffered: bool,
 ) -> Result<(), u32> {
     vertices_there(cpu, from.at, layout, from.count)?;
     if let Some((at, count)) = from.indices {
@@ -580,9 +769,12 @@ fn draw_from(
         return draw(cpu, id, version, layout, kind, &vertices, order, flags);
     }
     check_kind(kind)?;
-    let Some(setup) = setup(cpu, Pass::Draw, id, version, layout, flags) else {
+    let Some(mut setup) = setup(cpu, Pass::Draw, id, version, layout, flags) else {
         return Err(DDERR_INVALIDPARAMS);
     };
+    if buffered && setup.affine.is_some() {
+        setup.affine = Some(pipeline::Affine::Buffered);
+    }
     let drawn = {
         let _profile = crate::profile::zone(crate::profile::Zone::D3dDraw);
         super::device::lend(cpu, id, |cpu, d| {
@@ -606,7 +798,7 @@ fn draw_from(
     let order = from.indices.map(|(at, count)| indices_at(cpu, at, count));
     let range = Range::Bytes(&bytes, layout);
     let prims = primitives(kind, order.as_deref(), range.len())?;
-    draw_set_up(cpu, id, &setup, layout, range, None, &prims, flags);
+    draw_set_up(cpu, id, &mut setup, layout, range, None, &prims, flags);
     Ok(())
 }
 
@@ -759,8 +951,11 @@ fn draw_clipped(
     if blend.is_some() {
         setup.blend = blend;
     }
+    if clip.is_some() && setup.affine.is_some() {
+        setup.affine = Some(pipeline::Affine::Buffered);
+    }
     let vertices = Range::Read(vertices);
-    draw_set_up(cpu, id, &setup, layout, vertices, clip.map(Clip::D3d7), prims, flags);
+    draw_set_up(cpu, id, &mut setup, layout, vertices, clip.map(Clip::D3d7), prims, flags);
     Ok(())
 }
 
@@ -776,13 +971,14 @@ enum Clip<'a> {
 fn draw_set_up(
     cpu: &mut Cpu,
     id: u32,
-    setup: &Setup,
+    setup: &mut Setup,
     layout: &Layout,
     range: Range,
     clip: Option<Clip<'_>>,
     prims: &[Prim],
     flags: u32,
 ) {
+    setup.restrict_affine(prims);
     if !matches!(clip, Some(Clip::D3d7(_)))
         && let Some(sparse) = Sparse::of(prims, range.len())
     {
@@ -972,7 +1168,7 @@ pub fn draw_primitive(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         indices: None,
     };
     let version = version(vtable);
-    hr!(draw_from(cpu, id, version, &layout, kind, &from, flags));
+    hr!(draw_from(cpu, id, version, &layout, kind, &from, flags, false));
     Some(D3D_OK)
 }
 
@@ -993,7 +1189,7 @@ pub fn draw_indexed_primitive(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         indices: Some((indices, icount)),
     };
     let version = version(vtable);
-    hr!(draw_from(cpu, id, version, &layout, kind, &from, flags));
+    hr!(draw_from(cpu, id, version, &layout, kind, &from, flags, false));
     Some(D3D_OK)
 }
 
@@ -1138,7 +1334,7 @@ fn draw_buffer(
             .is_some_and(|kept| kept.iter().any(Option::is_some));
     if !kept {
         let from = Source { at, count, indices };
-        return draw_from(cpu, id, version, &layout, kind, &from, flags);
+        return draw_from(cpu, id, version, &layout, kind, &from, flags, true);
     }
     // The transformed vertices, clipped at their clip coordinates
     // where ProcessVertices kept them.
@@ -1430,6 +1626,113 @@ mod tests {
         assert_eq!(wrap(6, &[(RS_WRAP0, 3), (RS_WRAP0, 0)]), [0; 8]);
     }
 
+    /// What vertex fog goes by, as Windows 98 SE has it for each device
+    /// and interface (fixtures/probe-d3d-vertex-fog).
+    #[test]
+    fn vertex_fog_goes_by_w_for_execute_buffers_and_direct3d_5s_hal() {
+        let by = |made: u32, model: u32, version: u32, range: bool| {
+            let mut d = Device::new(made, 0, 0, 0, 2);
+            d.model = model;
+            *d.view_set = true;
+            fog_by(&d, version, range)
+        };
+        let (hal, rgb) = (0, 2);
+        for (made, model, version) in [(1, hal, 1), (2, hal, 2), (2, hal, 1), (2, rgb, 1)] {
+            for range in [false, true] {
+                assert_eq!(
+                    by(made, model, version, range),
+                    FogBy::W,
+                    "{made} {version}"
+                );
+            }
+        }
+        for (made, model, version) in [
+            (2, rgb, 2),
+            (3, hal, 1),
+            (3, rgb, 1),
+            (3, hal, 2),
+            (3, hal, 3),
+            (3, rgb, 3),
+            (7, hal, 7),
+        ] {
+            assert_eq!(by(made, model, version, false), FogBy::SignedDepth);
+            assert_eq!(by(made, model, version, true), FogBy::Range);
+        }
+        // Direct3D 8 and OpenGL.
+        assert_eq!(by(8, hal, 8, false), FogBy::Depth);
+    }
+
+    /// A new Direct3D 6 device takes 0 for every vertex's z until its world
+    /// or view matrix is set. Its fog starts and ends at 0, whatever the
+    /// render states of table fog's range say. Direct3D 5's HAL, which fogs
+    /// by w, doesn't wait, and nor does Direct3D 7, whose range is in the
+    /// render states (fixtures/probe-d3d-vertex-fog).
+    #[test]
+    fn vertex_fog_waits_for_a_matrix_and_has_its_own_range() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let layout = Layout::of(pipeline::FVF_LVERTEX).unwrap();
+        let mut fog = |version: u32, set: bool| {
+            let mut d = Device::new(version, 0, 0, 0, 2);
+            d.set_state(RS_FOGENABLE, 1);
+            d.set_state(RS_FOGVERTEXMODE, pipeline::FOG_EXP);
+            d.set_state(RS_FOGSTART, 100f32.to_bits());
+            *d.view_set = set;
+            let setup = setup_of(&mut cpu, &d, Pass::Draw, version, &layout, 0, 0);
+            setup.fog.map(|f| (f.by, f.start, f.end))
+        };
+        assert_eq!(fog(3, false), Some((FogBy::Zero, 0.0, 0.0)));
+        assert_eq!(fog(3, true), Some((FogBy::SignedDepth, 0.0, 0.0)));
+        assert_eq!(fog(2, false), Some((FogBy::W, 0.0, 0.0)));
+        assert_eq!(fog(7, false), Some((FogBy::SignedDepth, 100.0, 1.0)));
+    }
+
+    /// A ToadForce fogs the draws it transforms by the size of z. Fog by w
+    /// is that with another range where w is so many times z, and stays
+    /// fog by w with the camera in the projection. Execute buffers and
+    /// ProcessVertices never go to the card, and fog as they do with every
+    /// other card.
+    #[test]
+    fn a_toadforce_fogs_by_the_size_of_z_only_what_it_draws_itself() {
+        use crate::video::adapter::{Adapter, VideoSetup};
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let setup = VideoSetup {
+            adapter: Adapter::ToadForce,
+            ..Default::default()
+        };
+        crate::video::bios::install(&mut cpu.bus, setup);
+        let layout = Layout::of(pipeline::FVF_LVERTEX).unwrap();
+        // The projection's w is `z` times the depth, and `camera`.
+        let mut fog = |pass: Pass, version: u32, [z, camera]: [f32; 2]| {
+            let mut d = Device::new(version, 0, 0, 0, 2);
+            d.set_state(RS_FOGENABLE, 1);
+            d.set_state(RS_FOGVERTEXMODE, pipeline::FOG_LINEAR);
+            if version < 7 {
+                d.light_states[5] = 100f32.to_bits();
+                d.light_states[6] = 200f32.to_bits();
+            } else {
+                d.set_state(RS_FOGSTART, 100f32.to_bits());
+                d.set_state(RS_FOGEND, 200f32.to_bits());
+            }
+            (d.transforms[3][11], d.transforms[3][15]) = (z, camera);
+            *d.view_set = true;
+            let setup = setup_of(&mut cpu, &d, pass, version, &layout, 0, 0);
+            let f = setup.fog.unwrap();
+            (f.by, f.start, f.end)
+        };
+        let (draw, process) = (Pass::Draw, Pass::Process);
+        assert_eq!(fog(draw, 2, [1.0, 0.0]), (FogBy::Depth, 100.0, 200.0));
+        assert_eq!(fog(draw, 2, [0.5, 0.0]), (FogBy::Depth, 200.0, 400.0));
+        assert_eq!(fog(draw, 2, [-0.5, 0.0]), (FogBy::Depth, 200.0, 400.0));
+        assert_eq!(fog(draw, 2, [1.0, -50.0]), (FogBy::W, 100.0, 200.0));
+        assert_eq!(fog(draw, 2, [0.0, 1.0]), (FogBy::W, 100.0, 200.0));
+        assert_eq!(fog(draw, 7, [0.5, 0.0]), (FogBy::Depth, 100.0, 200.0));
+        assert_eq!(fog(process, 1, [1.0, 0.0]), (FogBy::W, 100.0, 200.0));
+        assert_eq!(
+            fog(process, 7, [1.0, 0.0]),
+            (FogBy::SignedDepth, 100.0, 200.0)
+        );
+    }
+
     /// Direct3D 7 has no highlight for a power of 0.001 or less;
     /// Direct3D 8 and the versions before 7 have it.
     #[test]
@@ -1474,6 +1777,31 @@ mod tests {
         fn point(&mut self, v: &pipeline::ScreenVertex) {
             self.0.push(*v);
         }
+    }
+
+    /// Before Direct3D 7 a vertex with a normal is lit only while the
+    /// material state names a material, and never in a draw with
+    /// D3DDP_DONOTLIGHT, which Direct3D 6 honours too.
+    #[test]
+    fn old_devices_light_only_with_a_material_and_without_donotlight() {
+        let normal = Layout::of(0x2 | 0x10 | 0x40).unwrap();
+        let plain = Layout::of(0x2 | 0x40).unwrap();
+        for v in [1, 2, 3] {
+            let lit = |layout, flags, material| lights(v, layout, flags, true, material, false);
+            assert!(!lit(&normal, 0, 0), "v{v} no material");
+            assert!(lit(&normal, 0, 7), "v{v} a material");
+            assert!(!lit(&normal, D3DDP_DONOTLIGHT, 7), "v{v} D3DDP_DONOTLIGHT");
+            assert!(!lit(&plain, 0, 7), "v{v} no normal");
+        }
+        assert!(!lights(3, &normal, 0, false, 7, false), "LIGHTING off");
+        // Direct3D 7 goes by LIGHTING alone.
+        assert!(lights(7, &normal, 0, true, 0, false));
+        assert!(lights(7, &plain, D3DDP_DONOTLIGHT, true, 0, false));
+        // The Ramp device, which the probe didn't draw on, lights as it
+        // did.
+        assert!(lights(2, &normal, 0, true, 0, true));
+        assert!(!lights(2, &normal, D3DDP_DONOTLIGHT, true, 0, true));
+        assert!(lights(3, &normal, D3DDP_DONOTLIGHT, true, 0, true));
     }
 
     #[test]
@@ -1593,6 +1921,61 @@ mod tests {
         a_sparse_draw_draws_as_the_whole_range(&layout, range);
     }
 
+    /// Transformed vertices of which 0 and 1 are used: 1 isn't finite,
+    /// nor is 3, which isn't used.
+    fn transformed_range() -> (Layout, Vec<u8>) {
+        let layout = Layout::of(pipeline::FVF_TLVERTEX).unwrap();
+        let points = [
+            [900.0, 20.0, 0.5, 1.0],
+            [f32::NAN, 400.0, 0.5, 1.0],
+            [-5.0, 30.0, 0.5, 1.0],
+            [5000.0, 30.0, f32::INFINITY, 1.0],
+            [60.0, -2.0, 0.25, 0.5],
+            [30.0, 10.0, 0.25, 0.5],
+        ];
+        let bytes = points
+            .iter()
+            .flat_map(|p| p.iter().flat_map(|f| f.to_le_bytes()).chain([0; 16]))
+            .collect();
+        (layout, bytes)
+    }
+
+    #[test]
+    fn a_draws_extents_leave_out_vertices_that_are_not_finite() {
+        let (layout, bytes) = transformed_range();
+        let setup = Setup::default();
+        let all = pipeline::process(&setup, &Range::Bytes(&bytes, &layout).all(), &layout);
+        let used = [true, true, false, false, false, false];
+        let got = sparse_clip_codes(&setup, &bytes, &layout, &all[..2], &used);
+        assert_eq!(got, ((0, 0), pipeline::extents(&setup, &all)));
+        assert_eq!(got.1, Some([-5.0, 900.0, -2.0, 30.0]));
+    }
+
+    /// A vertex drawn from what ProcessVertices kept of it counts from
+    /// there, not from where the range has it.
+    #[test]
+    fn a_clipped_vertex_does_not_count_where_its_buffer_has_it() {
+        let (layout, bytes) = transformed_range();
+        let setup = Setup {
+            view_map: ViewMap::dx7(0, 0, 100, 100, 0.0, 1.0),
+            ..Setup::default()
+        };
+        let all = pipeline::process(&setup, &Range::Bytes(&bytes, &layout).all(), &layout);
+        // Left of the view volume, and in the middle of its height.
+        let clip = [-1.5, 0.0, 0.5, 1.0];
+        let kept = [pipeline::at_clip_coordinates(&setup, &all[0], clip, [0.0; 6])];
+        assert_ne!(kept[0].code, 0);
+        let used = [true, false, false, false, false, false];
+        let ((intersection, union), extents) =
+            sparse_clip_codes(&setup, &bytes, &layout, &kept, &used);
+        assert_eq!((intersection, union), (0, kept[0].code));
+        let rest = pipeline::extents(&setup, &all[1..]);
+        assert_eq!(rest, Some([-5.0, 60.0, -2.0, 30.0]));
+        let clipped = pipeline::extents(&setup, &kept);
+        assert_eq!(extents, pipeline::merge_extents(clipped, rest));
+        assert!(extents.unwrap()[1] < 900.0);
+    }
+
     /// The extents of transformed vertices, read from their x, y and z
     /// alone, are those `pipeline::extents` gives the vertices `process`
     /// makes of them whole: one with a coordinate that isn't finite is
@@ -1625,6 +2008,16 @@ mod tests {
             Some((0, 0, pipeline::extents(&setup, &processed)))
         );
         assert_eq!(of(0..4, true), Some((0, 0, Some([10.0, 60.0, -2.0, 20.0]))));
+        assert_eq!(range.transformed_extents(), Some([10.0, 60.0, -2.0, 20.0]));
+        assert_eq!(
+            Range::Read(&range.all()).transformed_extents(),
+            Some([10.0, 60.0, -2.0, 20.0])
+        );
+        assert_eq!(
+            Range::Bytes(&bytes[32..96], &layout).transformed_extents(),
+            None
+        );
+        assert_eq!(Range::Bytes(&[], &layout).transformed_extents(), None);
         assert_eq!(of(1..2, true), Some((0, 0, None)));
         assert_eq!(of(0..4, false), Some((0, 0, None)));
         assert_eq!(of(0..0, true), None);

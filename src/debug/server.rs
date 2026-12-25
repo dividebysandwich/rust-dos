@@ -7,8 +7,11 @@
 //! in JSON object bodies), may carry the client's `X-Request-Id` (echoed,
 //! and copied into the journal entries it causes) and `If-State-Seq`
 //! (carried out only if the machine is still stopped in that state).
+//!
+//! A browser sends requests here for any web page that asks it to, so each
+//! one is checked for the page it comes from first (`own_requests`).
 
-use std::net::SocketAddr;
+use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, mpsc};
 use std::time::Duration;
@@ -17,6 +20,7 @@ use axum::Router;
 use axum::body::Bytes;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{Path, Query, State};
+use axum::http::uri::Authority;
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Redirect, Response};
@@ -103,6 +107,7 @@ fn router(state: AppState) -> Router {
         .route("/api/input", axum::routing::delete(input_clear))
         .route("/api/input/{kind}", post(input_post))
         .route("/api/host/pad", post(host_pad_post).delete(host_pad_delete))
+        .route("/api/host/keys", post(host_keys_post))
         .route("/api/drive", get(drives))
         .route("/api/drive/swap", post(swap_images))
         .route("/api/drive/sync", post(sync_shared))
@@ -159,8 +164,82 @@ fn router(state: AppState) -> Router {
         .route("/api/heat", get(heat_get))
         .route("/ws/audio", get(ws_audio))
         .route("/ws/input", get(ws_input))
+        .layer(middleware::from_fn(own_requests))
         .layer(middleware::from_fn_with_state(state.clone(), request_ids))
         .with_state(state)
+}
+
+// ---------------------------------------------------------------------------
+// Requests of web pages
+// ---------------------------------------------------------------------------
+
+/// Whether a `Host` value, with or without a port, is `localhost` or an IP
+/// address. A web site can point a name of its own at this computer, and
+/// the browser then takes its page for the server's own. `0.0.0.0`, `[::]`
+/// and IPv4 addresses written as IPv6 lead here too on some systems, but
+/// browsers don't take them for this computer and leave out
+/// `Sec-Fetch-Site`, so they aren't taken.
+fn is_local_host(host: &str) -> bool {
+    let Ok(authority) = host.parse::<Authority>() else { return false };
+    let name = authority.host();
+    let v4 = |n: &str| n.parse::<Ipv4Addr>().is_ok_and(|ip| !ip.is_unspecified());
+    let v6 = |n: &str| {
+        n.parse::<Ipv6Addr>().is_ok_and(|ip| !ip.is_unspecified() && ip.to_ipv4_mapped().is_none())
+    };
+    let bracketed = name.strip_prefix('[').and_then(|n| n.strip_suffix(']'));
+    !host.contains('@')
+        && (name.eq_ignore_ascii_case("localhost") || v4(name) || bracketed.is_some_and(v6))
+}
+
+/// Why a request isn't carried out: it doesn't name this server by address,
+/// or a browser sent it for a page of another origin. Scripts send neither
+/// `Origin` nor `Sec-Fetch-Site`; the debugger page sends its own.
+fn foreign(headers: &HeaderMap) -> Result<(), ApiError> {
+    let refuse = |why: String| Err(ApiError::new(StatusCode::FORBIDDEN, why));
+    let host = headers.get(header::HOST).and_then(|host| host.to_str().ok());
+    let Some(host) = host.filter(|host| is_local_host(host)) else {
+        return refuse(
+            "Host: open the debug server by IP address or as localhost, \
+             such as http://127.0.0.1:8086/"
+                .into(),
+        );
+    };
+    let own = format!("http://{host}");
+    let same = |v: &HeaderValue| v.as_bytes().eq_ignore_ascii_case(own.as_bytes());
+    if !headers.get_all(header::ORIGIN).iter().all(same) {
+        return refuse(format!("Origin: only pages of {own} can use this server"));
+    }
+    let site = headers.get_all("sec-fetch-site");
+    if !site.iter().all(|v| v == "same-origin" || v == "none") {
+        return refuse("Sec-Fetch-Site: a page of another site asked for this".into());
+    }
+    Ok(())
+}
+
+/// Refuse the requests and sockets that a browser opens for other web
+/// pages, before anything reads them. The server has no password, and it
+/// reads and writes the user's files.
+///
+/// At an address of the network, a browser sends no `Sec-Fetch-Site`, and
+/// a link, a frame or a picture has no `Origin` either, so such a GET looks
+/// like a script's. The headers on every answer keep it out of the other
+/// page: it can't be framed there, where clicks meant for that page would
+/// reach the debugger, or shown as a picture.
+async fn own_requests(request: axum::extract::Request, next: Next) -> Response {
+    let mut response = match foreign(request.headers()) {
+        Ok(()) => next.run(request).await,
+        Err(e) => e.into_response(),
+    };
+    let headers = response.headers_mut();
+    for (name, value) in [
+        (header::X_FRAME_OPTIONS, "DENY"),
+        (header::CONTENT_SECURITY_POLICY, "frame-ancestors 'none'"),
+        (header::HeaderName::from_static("cross-origin-resource-policy"), "same-origin"),
+        (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+    ] {
+        headers.insert(name, HeaderValue::from_static(value));
+    }
+    response
 }
 
 // ---------------------------------------------------------------------------
@@ -1285,6 +1364,22 @@ async fn host_pad_delete(State(s): State<AppState>) -> ApiResult {
     s.call_json(Cmd::HostPad { held: None }, DEFAULT_TIMEOUT).await
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct HostKeysBody {
+    /// The keys held, by SDL's scan code names; the others are let go.
+    held: Vec<String>,
+}
+
+/// Hold these keys of the host's keyboard, and let go of the others held
+/// through here: the window takes them as a player's, the emulator's
+/// hotkeys (Alt+F11's rewind) included.
+async fn host_keys_post(State(s): State<AppState>, body: Bytes) -> ApiResult {
+    let body: HostKeysBody =
+        serde_json::from_slice(&body).map_err(|e| bad(format!("bad body: {e}")))?;
+    s.call_json(Cmd::HostKeys { held: body.held }, DEFAULT_TIMEOUT).await
+}
+
 async fn input_clear(State(s): State<AppState>) -> ApiResult {
     s.call_json(Cmd::InputClear, DEFAULT_TIMEOUT).await
 }
@@ -2091,7 +2186,7 @@ async fn win32(State(s): State<AppState>) -> ApiResult {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Win32Body {
-    /// The `win32_trace` level: `all`, `collapsed` or `off`.
+    /// The `windows_call_log` level: `all`, `collapsed` or `off`.
     trace: String,
 }
 
@@ -2903,6 +2998,9 @@ INPUT  (append ?wait=false to return immediately instead of after delivery)
                          {"type":"swap","drive":"D"}: the next image in that drive's
                          list (every drive's without "drive"), as /api/drive/swap,
                          at its place in the batch
+                         {"type":"next_disc"}: Ctrl+F4 as a player presses it,
+                         which finds the other discs of a set or opens a
+                         window to pick one (not in deterministic mode)
                          Waits for the machine, each with "timeout_ms" (60000) and "label":
                          {"type":"wait_address","lin":"0001A2B0","code":"55 8B EC"}
                          {"type":"wait_text","text":"Press any key","row":24}
@@ -2914,6 +3012,8 @@ INPUT  (append ?wait=false to return immediately instead of after delivery)
   POST /api/host/pad     {"held":["select","start"]}  plug in an SDL virtual gamepad on
                          the host and hold these inputs ([gamepad] names), the rest let go
   DELETE /api/host/pad   unplug it; docs/llm-debugging.md ("A host gamepad")
+  POST /api/host/keys    {"held":["Left Alt","F11"]}  the host's keyboard holds these keys
+                         (SDL scan code names), the rest let go; hotkeys too
 
 EXECUTION CONTROL
   resume, step, step_over, run, reboot and reboot_shell start an operation
@@ -3074,13 +3174,13 @@ BUILT-IN WINDOWS
                              threads (state, wait objects and timeout, CS:EIP, ESP,
                              TIB, last error, priority, suspend count) and its handles
                              (object kind, state, name, reference count); "trace",
-                             the win32_trace level; "page_file", its size and counts
+                             the windows_call_log level; "page_file", its size and counts
   GET  /api/win32/page_file[?limit=1000]
                              the pages of the running address space that are in the
                              page file, as ranges {"addr","pages","zeros"}; "zeros":
                              pages of zeros with no contents kept there
                              (features has "page_file" when this is there)
-  POST /api/win32 {"trace":"all"}   set the win32_trace level (all, collapsed or off)
+  POST /api/win32 {"trace":"all"}   set the windows_call_log level (all, collapsed or off)
                              until the emulator stops; the reply is GET's
   GET  /api/win32/ddraw      DirectDraw's display mode and surfaces: interfaces (the
                              addresses the log shows), size, pixel format, caps,
@@ -3145,8 +3245,8 @@ SAVE STATES
                    drives. Breakpoints and watchpoints stay. The speed
                    stays this machine's (--cycles, or the last
                    /api/speed), except with --deterministic. A booted
-                   system's disk copy goes into the image this machine
-                   has in the drive, not the one the state names.
+                   system's disk goes only into the file that the saving
+                   run wrote to (else the load fails).
                    "differences" lists the hardware settings, memory
                    size, drives, folders, images, files and deterministic
                    start time that differed from this machine's, if any.
@@ -3240,7 +3340,7 @@ mod tests {
         let mut stream = std::net::TcpStream::connect(addr).unwrap();
         // A server that never answers fails the test instead of hanging it.
         stream.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
-        let request = format!("GET {path} HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n");
+        let request = format!("GET {path} HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n\r\n");
         stream.write_all(request.as_bytes()).unwrap();
         let mut response = String::new();
         stream.read_to_string(&mut response).unwrap();

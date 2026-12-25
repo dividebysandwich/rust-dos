@@ -3,6 +3,10 @@
 //! its scan conversion into scanlines), and the fastfill that clears a
 //! rectangle. From DOSBox-X's `triangle`, `triangle_create_work_item`,
 //! `poly_render_triangle` and `fastfill` (voodoo_emu.cpp).
+//!
+//! The code this comes from is MAME's 3dfx Voodoo emulation: Copyright
+//! Aaron Giles, under the BSD 3-clause licence, whose text is in
+//! voodoo/mod.rs.
 
 use super::raster::{RasterState, TmuParams, TmuRaster, TriParams};
 use super::backlog;
@@ -254,7 +258,7 @@ impl Voodoo {
             // Stippling in rotate mode goes on from pixel to pixel across
             // the triangle, and pixels right of the rows land in the next
             // row, which another worker draws: drawn here, whole.
-            self.flush();
+            self.flush_drawn_here();
             self.gpu_draws_here(&job);
             let mut stipple = self.reg[STIPPLE];
             let mut stats = self.stats;
@@ -363,7 +367,7 @@ impl Voodoo {
         let job = Job::Fastfill { st, dither, x0: sx, x1: ex, y0: sy, y1: ey };
         if spills {
             // Into the next rows' memory, which other workers draw.
-            self.flush();
+            self.flush_drawn_here();
             self.gpu_draws_here(&job);
             let mut stats = self.stats;
             job.run_all(&mut 0, &mut stats);

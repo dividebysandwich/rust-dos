@@ -15,7 +15,7 @@ with a dialog that picks the graphics driver and then runs the game, of
   with an overlay.
 - `--arg disc=FILE` is an `.iso` of the CD, which is D:.
 
-Both scenes use `voodoo3.conf`: the built-in Windows 98 SE, a Voodoo3
+Both race scenes use `voodoo3.conf`: the built-in Windows 98 SE, a Voodoo3
 drawn in software (checked at every stop), `pentium_ii`, 128 MB, 150000
 cycles, from 2001-06-01 12:00:00. They differ in the driver they pick in
 that dialog, and have the same input after it.
@@ -149,3 +149,45 @@ Build: main at dbd336288. One run, from power-on.
 | 149650 | 149650000003 | 12413874977 | `c0947ef70ab4f9b31b0b8ed5de8a922e` | `6230a23371e02e3b8e8b0d814aae9356` | 19200 |
 | 150000 | 150000000003 | 12459916995 | `6a6a46693f30a67917fa2ffab99a1a6b` | `f5da8b43c6d6abd542b76fce1a508c3b` | 25856 |
 | 156650 | 156650000003 | 13287604661 | `76789fd4077e713d1accb6f44e8a5d72` | `da4791d0ac9d3bf849d8f1c568694a49` | 32768 |
+
+## Scene: setup
+
+    python fixtures/run.py fixtures/leadfoot/setup.plan.json \
+        --setup setup --exe RUST-DOS --work WORK --name NAME \
+        --arg empty=DIR --arg disc=FILE
+
+- **What it runs:** the CD's own setup, InstallShield 6, by keyboard
+  alone. `D:\SETUP.EXE` is typed at 4 s, and Enter at 20 s to 50 s goes
+  through the language, the welcome page, the license, the destination,
+  the setup type, the program folder and the question about DirectX. The
+  files are copied until about 80 s. At 85 s `n` says no to GameSpy
+  Arcade, and Enter at 95 s ends the setup, which opens its readme.
+- `--arg empty=DIR` is an empty folder: C:, with an overlay.
+- **Setup:** `setup.conf`: the built-in Windows 98 SE, a Voodoo3 drawn in
+  software, `pentium_iii`, 128 MB, 150000 cycles, from 2000-12-01
+  12:00:00. `setup.files.json` has the disc's XXH3-128.
+- **What it reaches:** a wizard page is a window that a second thread
+  shows, owned by the setup's main window, while another window of the
+  main thread is in front. Before #5053 the license page opened with a
+  grey title bar, and Enter did nothing from there on.
+- **Limits:** the input is at fixed times, with no waits.
+
+### Results
+
+Build: #5053, on main 407b0836c. One run, from power-on.
+
+| Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers |
+|---|---|---|---|---|
+| 4000 | 4000000010 | 4944 | none | `750d5e26bb9741127c10e2b6f9af4680` |
+| 20000 | 20000000010 | 47528 | `c7ee3fc06394f46e9c51e6669e0405a5` | `0fb9cfaa7090059ec7a93ac63a6c15c5` |
+| 25000 | 25000000010 | 186869668 | `586bee7a1899463bc751e0daae53d2b8` | `0fb9cfaa7090059ec7a93ac63a6c15c5` |
+| 30000 | 30000000010 | 190866113 | `a75a0f785cdc2ef35d160c4fc030cbdb` | `0fb9cfaa7090059ec7a93ac63a6c15c5` |
+| 35000 | 35000000010 | 192735575 | `b2a7f25e8845de25c1a23ef8428ea999` | `0fb9cfaa7090059ec7a93ac63a6c15c5` |
+| 40000 | 40000000010 | 195224990 | `7c0a82b90dbc990ca3c8cd0b35dac114` | `0fb9cfaa7090059ec7a93ac63a6c15c5` |
+| 45000 | 45000000010 | 197851919 | `d91ba2171f272d40a27532b78be66819` | `0fb9cfaa7090059ec7a93ac63a6c15c5` |
+| 50000 | 50000000010 | 199308475 | `e16d5b1e49b43fe070ba97a54f3cad1a` | `0fb9cfaa7090059ec7a93ac63a6c15c5` |
+| 60000 | 60000000003 | 1695644711 | `cfd55c6fdfc3a845feaf39f1fc1f0aa5` | `0fb9cfaa7090059ec7a93ac63a6c15c5` |
+| 85000 | 85000000010 | 4266364846 | `2a43d435fa72b99cce1571e1e0fbc8c5` | `0fb9cfaa7090059ec7a93ac63a6c15c5` |
+| 90000 | 90000000010 | 4268671451 | `eed1b56bdcae2e5c424badef02d1ec95` | `0fb9cfaa7090059ec7a93ac63a6c15c5` |
+| 95000 | 95000000010 | 4268682998 | `eed1b56bdcae2e5c424badef02d1ec95` | `0fb9cfaa7090059ec7a93ac63a6c15c5` |
+| 100000 | 100000000010 | 4269056984 | `c2f8e49dd21e60ad7e23d7c0f23ef30e` | `0fb9cfaa7090059ec7a93ac63a6c15c5` |

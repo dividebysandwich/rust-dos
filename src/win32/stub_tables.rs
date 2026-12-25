@@ -399,10 +399,11 @@ pub(crate) fn attached(bus: &Bus, process: &mut Process, dll: usize) {
 /// state just loaded has from before an entry of `INSERTED`, or from
 /// before functions were appended to their tables: each stub of such an
 /// image traps with the id its function has now, and the image gets stubs
-/// for the functions it lacks after its code. DSOUND, OLE32, DMUSIC and
-/// SHELL32 keep their legacy vtables before the appended code. An image
-/// whose stubs are where no table had them fails the load, where it would
-/// call other functions than its program was bound to.
+/// for the functions it lacks after its code. The DLLs that
+/// `stubs::legacy_layouts` lists keep their legacy vtables before the
+/// appended code. An image whose stubs are where no table had them fails
+/// the load, where it would call other functions than its program was
+/// bound to.
 pub(crate) fn mend(bus: &mut Bus, w32_version: Option<u16>) -> Result<()> {
     bus.win32.older_images.clear();
     for i in 0..bus.win32.processes.len() {
@@ -412,6 +413,56 @@ pub(crate) fn mend(bus: &mut Bus, w32_version: Option<u16>) -> Result<()> {
         mended?;
     }
     crate::win16::builtin::mend_order(bus)
+}
+
+/// Add the sections it lacks to a mapped D3DRM image of three or four:
+/// the viewports' and the mesh builders'. Earlier versions have different
+/// .text and .data sizes. Preserve their section records, exports, hooks
+/// and live variables.
+fn mend_d3drm(
+    bus: &mut Bus,
+    process: &mut Process,
+    image: &rust_dos_pe::Image,
+    size: u32,
+) -> Option<()> {
+    let base = image.headers.image_base;
+    let memory = &mut process.memory;
+    let bytes = loader::peek(bus, memory, base, 0x1000)?;
+    let old = rust_dos_pe::Headers::parse(&bytes).ok()?;
+    let pe = image.u32_at(0x3c).ok()?;
+    let opt = pe + 24;
+    let optional = image.u16_at(pe + 20).ok()?;
+    let table = opt + u32::from(optional);
+    let has = match size {
+        stubs::RM_TEXT2 => 3,
+        stubs::RM_TEXT3 => 4,
+        _ => return None,
+    };
+    let sections = image.headers.sections.get(has..)?;
+    let extra = table as usize + has * 40;
+    let records = extra..extra + sections.len() * 40;
+    if old.size_of_image != size
+        || old.image_base != base
+        || old.sections.len() != has
+        || bytes[0x3c..0x40] != image.data[0x3c..0x40]
+        || bytes[pe as usize + 20..pe as usize + 22] != optional.to_le_bytes()
+        || old.sections.iter().zip(&image.headers.sections).any(|(a, b)| {
+            a.name != b.name || a.rva != b.rva || a.mapped_size() > 0x1000
+        })
+        || bytes.get(records.clone())?.iter().any(|&b| b != 0)
+    {
+        return None;
+    }
+    let more = sections.iter().map(|s| s.raw_size).sum();
+    let code_size = loader::peek_32(bus, memory, base + opt + 4)?.checked_add(more)?;
+    loader::extend_d3drm(bus, memory, &mut process.stub_pages, base, &image.data)?;
+    memory.write(bus, base + extra as u32, &image.data[records])?;
+    let count = image.headers.sections.len() as u16;
+    memory.write(bus, base + pe + 6, &count.to_le_bytes())?;
+    memory.write_32(bus, base + opt + 4, code_size)?;
+    memory.write_32(bus, base + opt + 56, image.headers.size_of_image)?;
+    process.modules.iter_mut().find(|m| m.base == base)?.size = image.headers.size_of_image;
+    Some(())
 }
 
 fn mend_process(bus: &mut Bus, process: &mut Process, w32_version: Option<u16>) -> Result<()> {
@@ -424,6 +475,14 @@ fn mend_process(bus: &mut Bus, process: &mut Process, w32_version: Option<u16>) 
         let Some(size) = module.map(|m| m.size) else {
             continue;
         };
+        if dll.name == "D3DRM.DLL" && size <= stubs::RM_TEXT3 {
+            let image = stubs::image(d, bus.win32.os);
+            mend_d3drm(bus, process, &image, size)
+                .ok_or_else(|| StateError::Invalid("cannot extend D3DRM image".into()))?;
+        }
+        if dll.name == "MFC42.DLL" {
+            mend_mfc42_callbacks(bus, process, d)?;
+        }
         if dll.name == "DSOUND.DLL" {
             let since = super::dsound::DIRECTSOUND8_SAVED;
             mend_appended_code(bus, process, d, w32_version, since)?;
@@ -436,8 +495,21 @@ fn mend_process(bus: &mut Bus, process: &mut Process, w32_version: Option<u16>) 
             let since = super::shell32::SHORTCUT_SAVED;
             mend_appended_code(bus, process, d, w32_version, since)?;
         }
-        if dll.name == "OLE32.DLL" {
-            mend_ole32_exports(bus, process, d);
+        if matches!(
+            dll.name,
+            "OLE32.DLL"
+                | "D3DRM.DLL"
+                | "AVIFIL32.DLL"
+                | "DPNET.DLL"
+                | "DINPUT.DLL"
+                | "DPLAYX.DLL"
+                | "RPCRT4.DLL"
+                | "QUARTZ.DLL"
+                | "RICHED32.DLL"
+                | "RICHED20.DLL"
+                | "OLEAUT32.DLL"
+        ) {
+            mend_extra_tables(bus, process, d);
         }
         if !mended(Of::Dll(dll.name)) {
             continue;
@@ -542,31 +614,91 @@ fn mend_appended_code(
     Ok(())
 }
 
-/// Give a saved OLE32 image with the same vtable layout its new stubs,
-/// and the vtables after them. Leave an earlier code layout alone. A
-/// later load of a mended image has the same section size, so leave a
-/// stub's bytes if already set. The code is written a stub's length at
-/// a time, the last piece shorter where a vtable's length isn't a
-/// multiple of it (IOleAdviseHolder's nine methods take 36 bytes).
-fn mend_ole32_exports(bus: &mut Bus, process: &mut Process, d: usize) {
+/// Constructors in an older MFC42 image can install callbacks
+/// added after that image was built. The DLL has only ordinary
+/// stubs in .text and no trailing vtables. Fill the unused slots
+/// in that page without touching hooks or adding exports to the
+/// old image (which also lacks the new data objects).
+fn mend_mfc42_callbacks(bus: &mut Bus, process: &mut Process, d: usize) -> Result<()> {
     let dll = stubs::DLLS[d];
-    let (at, code) = stubs::appended_code(d).expect("OLE32's appended stubs");
+    let invalid = || StateError::Invalid("no room for MFC42 callbacks".into());
+    let (free, end) = free_space(bus, &process.memory, dll.base).ok_or_else(invalid)?;
+    for (i, api) in dll.apis.iter().enumerate() {
+        let at = stubs::stub_address(d, i);
+        if at < free {
+            continue;
+        }
+        if at + stubs::STUB > end {
+            return Err(invalid());
+        }
+        let code = stubs::stub(stubs::id(d, i), api.args, api.conv);
+        let bytes = loader::peek(bus, &process.memory, at, code.len()).ok_or_else(invalid)?;
+        if bytes.iter().all(|&b| b == 0) {
+            process.memory.write(bus, at, &code).ok_or_else(invalid)?;
+        }
+    }
+    Ok(())
+}
+
+/// Give a saved OLE32, D3DRM, AVIFIL32, DPNET, DINPUT, DPLAYX, RPCRT4,
+/// QUARTZ, RICHED32, RICHED20 or OLEAUT32 image its appended stubs, and
+/// the vtables after them. Leave an earlier code layout alone. A later load
+/// of a mended image has the same section size, so leave a stub's bytes
+/// if already set. The code is written a stub's length at a time, the
+/// last piece shorter where a vtable's length isn't a multiple of it
+/// (IOleAdviseHolder's nine methods take 36 bytes).
+fn mend_extra_tables(bus: &mut Bus, process: &mut Process, d: usize) {
+    let dll = stubs::DLLS[d];
     let Some((free, end)) = free_space(bus, &process.memory, dll.base) else {
         return;
     };
-    if free != at || at + code.len() as u32 > end {
-        return;
-    }
-    for (i, stub) in code.chunks(stubs::STUB as usize).enumerate() {
-        let at = at + i as u32 * stubs::STUB;
-        let Some(bytes) = loader::peek(bus, &process.memory, at, stub.len()) else {
-            return;
-        };
-        if bytes.iter().all(|&b| b == 0) && process.memory.write(bus, at, stub).is_none() {
-            return;
+    if dll.name == "D3DRM.DLL" {
+        // Viewport images already have a fourth section. Only fill
+        // its unused suffix at a known layout boundary. No exports
+        // were added there, so leave the export lookup alone.
+        if let Some((tail, limit)) = viewport_tail(bus, process, dll.base) {
+            fill_extra_tables(bus, process, d, tail, limit);
         }
     }
-    remember_appended_exports(process, d);
+    if fill_extra_tables(bus, process, d, free, end) {
+        remember_appended_exports(process, d);
+    }
+}
+
+fn viewport_tail(bus: &Bus, process: &Process, base: u32) -> Option<(u32, u32)> {
+    let bytes = loader::peek(bus, &process.memory, base, 0x1000)?;
+    let headers = rust_dos_pe::Headers::parse(&bytes).ok()?;
+    let section = headers.sections.get(3)?;
+    if section.name != ".text2"
+        || section.rva != stubs::RM_TEXT2
+        || section.mapped_size() > 0x1000
+        || section.writable()
+        || section.characteristics & rust_dos_pe::SCN_EXECUTE == 0
+    {
+        return None;
+    }
+    let at = base + stubs::RM_TEXT2;
+    let used = section.mapped_size().next_multiple_of(stubs::STUB);
+    (used != 0 && used < 0x1000).then_some((at + used, at + 0x1000))
+}
+
+fn fill_extra_tables(bus: &mut Bus, process: &mut Process, d: usize, free: u32, end: u32) -> bool {
+    let Some(code) = stubs::appended_at(d, free) else {
+        return false;
+    };
+    if free + code.len() as u32 > end {
+        return false;
+    }
+    for (i, stub) in code.chunks(stubs::STUB as usize).enumerate() {
+        let at = free + i as u32 * stubs::STUB;
+        let Some(bytes) = loader::peek(bus, &process.memory, at, stub.len()) else {
+            return false;
+        };
+        if bytes.iter().all(|&b| b == 0) && process.memory.write(bus, at, stub).is_none() {
+            return false;
+        }
+    }
+    true
 }
 
 /// A mended image still has its original export table. Look up the
@@ -677,6 +809,284 @@ mod tests {
     use super::*;
     use crate::win16::builtin::MODULES;
     use std::path::PathBuf;
+
+    #[test]
+    fn old_mfc42_image_gets_new_dialog_callback_stubs_without_moving_hooks() {
+        // Original table through CDataExchange_Fail.
+        let d = stubs::find_dll("MFC42.DLL").unwrap();
+        let first = 0x1000 + 29 * stubs::STUB as usize;
+        let end = 0x1000 + stubs::DLLS[d].apis.len() * stubs::STUB as usize;
+        check_appended_image(d, first, end, false);
+    }
+
+    /// A program's vtable from an older state holds the stub that reports
+    /// a missing function. SelDisp.exe's list box has #4401 there, which
+    /// a color message now calls.
+    #[test]
+    fn a_function_added_since_the_state_runs_instead_of_ending_the_program() {
+        let d = stubs::find_dll("MFC42.DLL").unwrap();
+        let first = 0x1000 + 29 * stubs::STUB as usize;
+        let end = 0x1000 + stubs::DLLS[d].apis.len() * stubs::STUB as usize;
+        let (mut cpu, mut process) = check_appended_image(d, first, end, false);
+        process.missing.push(("MFC42.DLL".into(), "#4401".into()));
+        cpu.bus.win32.processes.push(process);
+        cpu.bus.win32.running = cpu.bus.win32.processes.len() - 1;
+        let apis = stubs::DLLS[d].apis;
+        let i = apis.iter().position(|a| a.ordinal == 4401).unwrap();
+        cpu.set_eip(0x1234);
+        super::super::missing(&mut cpu, 0);
+        assert_eq!(cpu.eip(), stubs::stub_address(d, i));
+    }
+
+    #[test]
+    fn d3drm_only_version_three_pops_the_surface_flags_word() {
+        use super::super::version::WindowsVersion;
+
+        let d = stubs::find_dll("D3DRM.DLL").unwrap();
+        let base = stubs::DLLS[d].base;
+        let image = stubs::image(d, WindowsVersion::Win98Se);
+        // See fixtures/probe-d3drm-identity/surf.c for slot 15.
+        for (i, bytes) in [20, 20, 24].into_iter().enumerate() {
+            let at = (stubs::vtable_address(d, i) - base) as usize + 15 * 4;
+            let address = u32::from_le_bytes(image.data[at..at + 4].try_into().unwrap());
+            let ret = (address - base) as usize + 5;
+            assert_eq!(image.data[ret..ret + 3], [0xc2, bytes, 0]);
+        }
+    }
+
+    #[test]
+    fn old_d3drm_layouts_keep_their_addresses_and_gain_device_tables() {
+        let d = stubs::find_dll("D3DRM.DLL").unwrap();
+        let base = stubs::DLLS[d].base;
+        let original = base + 0x1000 + 56 * stubs::STUB;
+        assert_eq!(stubs::vtable_address(d, 0), original);
+        let first = (original - base) as usize + 35 * 4;
+        let second = 0x1000 + 56 * 8 + 144 + 8 * 8;
+        assert_eq!(stubs::vtable_address(d, 1) - base, second);
+        assert_eq!(stubs::vtable_address(d, 2) - base, second + 36 * 4);
+        let frames = (stubs::vtable_address(d, 7) - base) as usize + 3 * 4;
+        let end = (stubs::vtable_address(d, 13) - base) as usize + 3 * 4;
+        assert_eq!(end, 0x1000 + 3788);
+        assert_eq!(stubs::stub_address(d, 215), base + 0x4000);
+        assert_eq!(stubs::var_address(d, 4), base + 0x2020);
+        let current = stubs::image(d, super::super::version::WindowsVersion::Win98Se);
+        let sections = &current.headers.sections;
+        assert_eq!(sections[1].rva, 0x2000);
+        assert!(sections[1].writable());
+        assert_eq!(sections[1].characteristics & rust_dos_pe::SCN_EXECUTE, 0);
+        assert_eq!(sections[2].rva, 0x3000);
+        assert_eq!(sections[3].rva, 0x4000);
+        assert!(!sections[3].writable());
+        assert_ne!(sections[3].characteristics & rust_dos_pe::SCN_EXECUTE, 0);
+        assert_eq!(&current.data[0x2020..0x2024], &[0; 4]);
+        check_appended_image(d, end, end, false);
+        check_appended_image(d, frames, end, false);
+        check_appended_image(d, second as usize + 77 * 4, end, false);
+        check_appended_image(d, first, end, false);
+        // The image of 1.11.0, which has no mesh builders.
+        assert_eq!(stubs::stub_address(d, 385), base + 0x5000);
+        assert_eq!(sections[3].mapped_size(), 2904);
+        check_appended_image(d, end, end, true);
+    }
+
+    #[test]
+    fn mapped_viewport_page_gains_light_tables_without_replacing_hooks() {
+        use super::super::memory::{PAGE_EXECUTE_READ, protection};
+
+        let d = stubs::find_dll("D3DRM.DLL").unwrap();
+        let base = stubs::DLLS[d].base;
+        let (mut cpu, mut process) = check_appended_image(d, 0x1000 + 3788, 0x1000 + 3788, false);
+        let image = stubs::image(d, cpu.bus.win32.os);
+        let pe = image.u32_at(0x3c).unwrap();
+        let table = pe + 24 + u32::from(image.u16_at(pe + 20).unwrap());
+        let page = base + 0x4000;
+        // The previous page held 42 methods and four tables of 39, 41,
+        // 12 and 3 pointers. The next stub starts at the aligned end.
+        let old = 42 * 8 + (39 + 41 + 12 + 3) * 4;
+        let tail = page + 720;
+        assert_eq!(stubs::vtable_address(d, 14), page + 42 * 8);
+        assert_eq!(stubs::stub_address(d, 257), tail);
+        let expected = loader::peek(&cpu.bus, &process.memory, tail, 4096 - 720).unwrap();
+        let memory = &process.memory;
+        memory
+            .write_32(&mut cpu.bus, base + table + 3 * 40 + 8, old)
+            .unwrap();
+        memory.write(&mut cpu.bus, tail, &[0; 4096 - 720]).unwrap();
+        memory.write(&mut cpu.bus, page, &[0xcc]).unwrap();
+        let before = loader::peek(&cpu.bus, memory, page, 720).unwrap();
+        for _ in 0..2 {
+            mend_process(&mut cpu.bus, &mut process, None).unwrap();
+            let memory = &process.memory;
+            assert_eq!(loader::peek(&cpu.bus, memory, page, 720).unwrap(), before);
+            assert_eq!(loader::peek(&cpu.bus, memory, tail, 4096 - 720).unwrap(), expected);
+            let entry = memory.entry(&cpu.bus, page).unwrap();
+            assert_eq!(protection(entry), Some(PAGE_EXECUTE_READ));
+            let light = stubs::vtable_address(d, 18);
+            assert_eq!(loader::peek_32(&cpu.bus, memory, light), Some(tail));
+        }
+    }
+
+    #[test]
+    fn restored_avifil32_keeps_its_interfaces_and_binds_the_wide_open() {
+        let d = stubs::find_dll("AVIFIL32.DLL").unwrap();
+        let base = stubs::DLLS[d].base;
+        // IAVIFile, IAVIStream and IGetFrame in the image before AVIFileOpenW.
+        for (i, offset) in [0x1268, 0x1290, 0x12c8].into_iter().enumerate() {
+            assert_eq!(stubs::vtable_address(d, i), base + offset);
+            assert_eq!(stubs::vtable_at(d, base + offset), Some(i));
+        }
+        let (mut cpu, mut process) = check_appended_image(d, 0x12e4, 0x12f0, false);
+        for wanted in [
+            loader::Wanted::Name("AVIFileOpenW".to_owned()),
+            loader::Wanted::Ordinal(18),
+        ] {
+            assert_eq!(
+                loader::find_export(&mut cpu.bus, &mut process, base, &wanted),
+                Some(base + 0x12e8)
+            );
+        }
+    }
+
+    /// Mend an image whose code ends at `first`, and look at what it has
+    /// then. `viewports` gives D3DRM's the section that they are in.
+    fn check_appended_image(
+        d: usize,
+        first: usize,
+        end: usize,
+        viewports: bool,
+    ) -> (Box<Cpu>, Process) {
+        use super::super::memory::{Memory, Pool, SHARED, SYSTEM, USER};
+        use super::super::version::WindowsVersion;
+        use rust_dos_pe::{Builder, Image as PeImage, SCN_CODE, SCN_EXECUTE, SCN_READ};
+
+        let name = stubs::DLLS[d].name;
+        let base = stubs::DLLS[d].base;
+        let version = WindowsVersion::Win98Se;
+        let current = stubs::image(d, version);
+        let mut original_code = current.data[0x1000..first].to_vec();
+        original_code[0] = 0xcc;
+        let mut old = Builder::dll(base, name);
+        assert_eq!(
+            old.section(".text", &original_code, SCN_CODE | SCN_EXECUTE | SCN_READ),
+            0x1000,
+        );
+        if name == "D3DRM.DLL" {
+            use rust_dos_pe::{SCN_INITIALIZED_DATA, SCN_WRITE};
+            old.section(".data", &[0x35; 32], SCN_INITIALIZED_DATA | SCN_WRITE | SCN_READ);
+            old.export(Some("Direct3DRMCreate"), 1, 0x1000);
+            if viewports {
+                old.finish_exports();
+                let section = &current.headers.sections[3];
+                let code = &current.data[0x4000..0x4000 + section.mapped_size() as usize];
+                let flags = SCN_CODE | SCN_EXECUTE | SCN_READ;
+                assert_eq!(old.section(".text2", code, flags), 0x4000);
+            }
+        }
+        let old = PeImage::load(&old.build()).unwrap();
+        let mut cpu = Cpu::new(PathBuf::from("."));
+        cpu.bus.win32.pool = Pool::take(&mut cpu.bus, 0x40_0000);
+        cpu.bus.win32.os = version;
+        let mut process = Process {
+            memory: Memory::new(&mut cpu.bus).unwrap(),
+            ..Default::default()
+        };
+        let size = old.headers.size_of_image;
+        process
+            .memory
+            .reserve_image(Some(base), size, SHARED, SYSTEM)
+            .unwrap();
+        process.memory.commit(&mut cpu.bus, base, size, USER).unwrap();
+        process.memory.write(&mut cpu.bus, base, &old.data).unwrap();
+
+        if name == "D3DRM.DLL" {
+            use super::super::memory::{PAGE_EXECUTE_READ, PAGE_READWRITE};
+            let memory = &mut process.memory;
+            assert!(memory.set_protection(&mut cpu.bus, base + 0x2000, PAGE_READWRITE));
+            if viewports {
+                let page = base + 0x4000;
+                assert!(memory.set_protection(&mut cpu.bus, page, PAGE_EXECUTE_READ));
+                process.stub_pages.push(memory.translate(&cpu.bus, page).unwrap() >> 12);
+            }
+        }
+        process.modules.push(super::super::Module {
+            name: name.into(),
+            base,
+            size,
+            flags: loader::BUILTIN,
+            ..Default::default()
+        });
+        let at = base + first as u32;
+        let missing = loader::peek(&cpu.bus, &process.memory, at, end - first).unwrap();
+        assert!(missing.iter().all(|&b| b == 0));
+        for _ in 0..2 {
+            mend_process(&mut cpu.bus, &mut process, None).unwrap();
+            let start = base + 0x1000;
+            let bytes = loader::peek(&cpu.bus, &process.memory, start, original_code.len());
+            assert_eq!(bytes.unwrap(), original_code);
+            let suffix = loader::peek(&cpu.bus, &process.memory, at, end - first).unwrap();
+            assert_eq!(suffix, &current.data[first..end]);
+            if name == "D3DRM.DLL" {
+                use super::super::memory::{PAGE_EXECUTE_READ, PAGE_READONLY, PAGE_READWRITE};
+                use super::super::memory::protection;
+
+                let bytes = loader::peek(&cpu.bus, &process.memory, base, 0x4000).unwrap();
+                let header = rust_dos_pe::Headers::parse(&bytes).unwrap();
+                assert_eq!(header.size_of_image, 0x6000);
+                assert_eq!(process.modules[0].size, header.size_of_image);
+                assert_eq!(header.sections.len(), 5);
+                let had = old.headers.sections.len();
+                assert_eq!(&header.sections[..had], old.headers.sections.as_slice());
+                assert_eq!(&header.sections[had..], &current.headers.sections[had..]);
+                assert_eq!(&bytes[0x2000..], &old.data[0x2000..0x4000]);
+                let access = |at| protection(process.memory.entry(&cpu.bus, base + at).unwrap());
+                assert_eq!(access(0x1000), Some(PAGE_READONLY));
+                assert_eq!(access(0x2000), Some(PAGE_READWRITE));
+                assert_eq!(access(0x3000), Some(PAGE_READONLY));
+
+                assert_eq!(process.stub_pages.len(), 2);
+                for at in [0x4000, 0x5000] {
+                    assert_eq!(access(at), Some(PAGE_EXECUTE_READ));
+                    let page = loader::peek(&cpu.bus, &process.memory, base + at, 4096);
+                    let at = at as usize;
+                    assert_eq!(page.unwrap(), &current.data[at..at + 0x1000]);
+                }
+            }
+        }
+        (cpu, process)
+    }
+
+    /// A DDRAW that a program freed is still mapped in an older state,
+    /// without its last page and with its exports where the second page of
+    /// variables is now. Loading it again gives the whole image.
+    #[test]
+    fn a_freed_older_image_grows_when_it_is_loaded_again() {
+        use super::super::memory::{Memory, PAGE_READONLY, PAGE_READWRITE, Pool, protection};
+
+        let d = stubs::find_dll("DDRAW.DLL").unwrap();
+        let base = stubs::DLLS[d].base;
+        let mut cpu = Cpu::new(PathBuf::from("."));
+        cpu.bus.win32.pool = Pool::take(&mut cpu.bus, 0x40_0000);
+        let mut memory = Memory::new(&mut cpu.bus).unwrap();
+        let mut process = Process::default();
+        loader::map_builtin(&mut cpu.bus, &mut memory, &mut process, d).unwrap();
+        let size = process.modules[0].size;
+        let variables = stubs::var_address(d, 1);
+        let last = base + size - 0x1000;
+        assert!(last > variables);
+        process.modules.clear();
+        memory.take_entry(&mut cpu.bus, last).unwrap();
+        process.stub_pages.pop();
+        assert!(memory.set_protection(&mut cpu.bus, variables, PAGE_READONLY));
+
+        loader::map_builtin(&mut cpu.bus, &mut memory, &mut process, d).unwrap();
+        let access = |at| protection(memory.entry(&cpu.bus, at).unwrap());
+        assert_eq!(access(variables), Some(PAGE_READWRITE));
+        assert_eq!(access(last), Some(PAGE_READONLY));
+        let image = stubs::image(d, cpu.bus.win32.os);
+        let bytes = loader::peek(&cpu.bus, &memory, base, image.data.len()).unwrap();
+        assert!(bytes == image.data, "the image isn't whole");
+        assert_eq!(process.stub_pages.len(), (size / 0x1000) as usize);
+    }
 
     #[test]
     fn old_dsound_vtables_and_hooks_stay_in_place_and_ordinal_11_can_be_bound() {
@@ -981,7 +1391,7 @@ mod tests {
         process.memory.commit(&mut cpu.bus, base, size, USER).unwrap();
         process.memory.write(&mut cpu.bus, base, &old.data).unwrap();
 
-        mend_ole32_exports(&mut cpu.bus, &mut process, d);
+        mend_extra_tables(&mut cpu.bus, &mut process, d);
         assert_eq!(
             loader::peek(&cpu.bus, &process.memory, base + 0x1000, original_code.len()).unwrap(),
             original_code
@@ -1010,12 +1420,169 @@ mod tests {
             .write(&mut cpu.bus, base + 0x1740, &[0xcc])
             .unwrap();
         process.older_images.clear();
-        mend_ole32_exports(&mut cpu.bus, &mut process, d);
+        mend_extra_tables(&mut cpu.bus, &mut process, d);
         assert_eq!(loader::peek(&cpu.bus, &process.memory, base + 0x1740, 1).unwrap(), [0xcc]);
         assert_eq!(
             loader::find_export(&mut cpu.bus, &mut process, base, &create),
             Some(base + 0x1740)
         );
+    }
+
+    /// A state saved before DPNET had the NAT helpers' functions keeps its
+    /// image's code, vtables included, and gets the NAT helpers' stubs and
+    /// vtable after it, where the helpers' files call them.
+    #[test]
+    fn restored_dpnet_gets_the_nat_helper_functions_after_its_vtables() {
+        use super::super::memory::{Memory, Pool, SHARED, SYSTEM, USER};
+        use super::super::version::WindowsVersion;
+        use rust_dos_pe::{Builder, Image as PeImage, SCN_CODE, SCN_EXECUTE, SCN_READ};
+
+        let d = stubs::find_dll("DPNET.DLL").unwrap();
+        let base = stubs::DLLS[d].base;
+        let version = WindowsVersion::Win98Se;
+        let current = stubs::image(d, version);
+        // Main's 120 stubs and the server's vtable's last method.
+        let original_code = &current.data[0x1000..0x15BC];
+        let mut old = Builder::dll(base, "DPNET.DLL");
+        old.section(".text", original_code, SCN_CODE | SCN_EXECUTE | SCN_READ);
+        let old = PeImage::load(&old.build()).unwrap();
+
+        let mut cpu = Cpu::new(PathBuf::from("."));
+        cpu.bus.win32.pool = Pool::take(&mut cpu.bus, 0x40_0000);
+        cpu.bus.win32.os = version;
+        let mut process = Process {
+            memory: Memory::new(&mut cpu.bus).unwrap(),
+            ..Default::default()
+        };
+        let size = old.headers.size_of_image;
+        process
+            .memory
+            .reserve_image(Some(base), size, SHARED, SYSTEM)
+            .unwrap();
+        process.memory.commit(&mut cpu.bus, base, size, USER).unwrap();
+        process.memory.write(&mut cpu.bus, base, &old.data).unwrap();
+
+        mend_extra_tables(&mut cpu.bus, &mut process, d);
+        assert_eq!(
+            loader::peek(&cpu.bus, &process.memory, base + 0x1000, original_code.len()).unwrap(),
+            original_code
+        );
+        let (at, appended) = stubs::appended_code(d).unwrap();
+        assert_eq!(at, base + 0x15C0);
+        assert_eq!(
+            loader::peek(&cpu.bus, &process.memory, at, appended.len()).unwrap(),
+            &current.data[0x15C0..0x15C0 + appended.len()]
+        );
+        // NatHelpCreate's stub, which the helpers' files call, is there.
+        let api = stubs::DLLS[d]
+            .apis
+            .iter()
+            .position(|a| a.name == "NatHelpCreate")
+            .unwrap();
+        let at = stubs::stub_address(d, api);
+        assert_eq!(
+            loader::peek(&cpu.bus, &process.memory, at, stubs::STUB as usize).unwrap(),
+            stubs::stub(stubs::id(d, api), 3, stubs::Conv::Stdcall)
+        );
+    }
+
+    /// A process restored from a state saved before DINPUT and DPLAYX had
+    /// DllRegisterServer, before RPCRT4 had UuidEqual, before OLE32 had
+    /// CreateBindCtx, before OLEAUT32 had OleCreatePropertyFrame, or before
+    /// QUARTZ had IEnumFilters and IOverlay, keeps its images' code, vtables
+    /// included, and gets the functions added since after it. It finds
+    /// those exported through GetProcAddress, as DirectX 9's setup asks for
+    /// the registration functions from a process that may have mapped the
+    /// DLL before the save. QUARTZ's are methods, which aren't exported.
+    #[test]
+    fn restored_dlls_get_the_functions_added_since() {
+        use super::super::memory::{Memory, Pool, SHARED, SYSTEM, USER};
+        use super::super::version::WindowsVersion;
+        use rust_dos_pe::{Builder, Image as PeImage, SCN_CODE, SCN_EXECUTE, SCN_READ};
+
+        let register: &[&str] = &["DllRegisterServer", "DllUnregisterServer"];
+        let uuid_equal: &[&str] = &["UuidEqual"];
+        let ole: &[&str] = &["CreateBindCtx", "OleLockRunning", "CreateDataCache"];
+        let property_frame: &[&str] = &["OleCreatePropertyFrame"];
+        let methods: &[&str] = &[];
+        for (name, added) in [
+            ("DINPUT.DLL", register),
+            ("DPLAYX.DLL", register),
+            ("RPCRT4.DLL", uuid_equal),
+            ("OLE32.DLL", ole),
+            ("OLEAUT32.DLL", property_frame),
+            ("QUARTZ.DLL", methods),
+        ] {
+            let d = stubs::find_dll(name).unwrap();
+            let base = stubs::DLLS[d].base;
+            let version = WindowsVersion::Win98Se;
+            let current = stubs::image(d, version);
+            // The stubs and vtables a state saved before the added
+            // functions has: OLE32 has an older layout too, whose image
+            // the test above restores.
+            let apis = stubs::DLLS[d].apis;
+            let at = match added.first() {
+                Some(name) => {
+                    let first = apis.iter().position(|a| a.name == *name).unwrap();
+                    stubs::stub_address(d, first)
+                }
+                None => stubs::appended_code(d).unwrap().0,
+            };
+            let appended = stubs::appended_at(d, at).unwrap();
+            let original_code = &current.data[0x1000..(at - base) as usize];
+            let mut old = Builder::dll(base, name);
+            old.section(".text", original_code, SCN_CODE | SCN_EXECUTE | SCN_READ);
+            let old = PeImage::load(&old.build()).unwrap();
+
+            let mut cpu = Cpu::new(PathBuf::from("."));
+            cpu.bus.win32.pool = Pool::take(&mut cpu.bus, 0x40_0000);
+            cpu.bus.win32.os = version;
+            let mut process = Process {
+                memory: Memory::new(&mut cpu.bus).unwrap(),
+                ..Default::default()
+            };
+            let size = old.headers.size_of_image;
+            process
+                .memory
+                .reserve_image(Some(base), size, SHARED, SYSTEM)
+                .unwrap();
+            process.memory.commit(&mut cpu.bus, base, size, USER).unwrap();
+            process.memory.write(&mut cpu.bus, base, &old.data).unwrap();
+            process.modules.push(super::super::Module {
+                name: name.into(),
+                base,
+                size,
+                flags: loader::BUILTIN,
+                ..Default::default()
+            });
+
+            mend_process(&mut cpu.bus, &mut process, None).unwrap();
+            assert_eq!(
+                loader::peek(&cpu.bus, &process.memory, base + 0x1000, original_code.len())
+                    .unwrap(),
+                original_code,
+                "{name}"
+            );
+            let offset = (at - base) as usize;
+            assert_eq!(
+                loader::peek(&cpu.bus, &process.memory, at, appended.len()).unwrap(),
+                &current.data[offset..offset + appended.len()],
+                "{name}"
+            );
+            for &function in added {
+                let api = stubs::DLLS[d]
+                    .apis
+                    .iter()
+                    .position(|a| a.name == function)
+                    .unwrap();
+                let wanted = loader::Wanted::Name(function.to_owned());
+                assert_eq!(
+                    loader::find_export(&mut cpu.bus, &mut process, base, &wanted),
+                    Some(stubs::stub_address(d, api)),
+                    "{name} {function}"
+                );
+            }
+        }
     }
 
     /// A table: what it is the table of ("DLL GDI32.DLL" or "MODULE

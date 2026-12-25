@@ -28,7 +28,7 @@ use super::gfx::{
     self, COLOR_BTNFACE, COLOR_BTNTEXT, COLOR_HIGHLIGHT, COLOR_HIGHLIGHTTEXT, COLOR_SCROLLBAR,
 };
 use super::script::{self, Arg, Ctx, Op, Script};
-use super::{DRAW, TAB, imagelist, state};
+use super::{DRAW, TAB, imagelist, propsheet, state};
 use crate::cpu::Cpu;
 use crate::win32::gdi32::Rect;
 use crate::win32::user32::message::{
@@ -1971,12 +1971,16 @@ pub fn proc_(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             if t.tooltip != 0 {
                 s.ops.extend(relay_ops(cpu, hwnd, t.tooltip, msg, wp, lp));
             }
-            if t.style & TCS_FOCUSNEVER == 0 {
-                s.user(cpu, "SetFocus", &[hwnd]);
-            }
             let (x, y) = user32::point_of(lp);
             let client = super::client(cpu, hwnd);
             let item = hit_test(&t, client, x, y);
+            // A property sheet's tabs leave the focus to the page that the
+            // click shows (`propsheet::page_focus`).
+            let parent = user32::user(cpu).window(hwnd).map_or(0, |w| w.parent);
+            let turns = item != -1 && t.selected != item && propsheet::is_sheet(cpu, parent);
+            if t.style & TCS_FOCUSNEVER == 0 && !turns {
+                s.user(cpu, "SetFocus", &[hwnd]);
+            }
             if item != -1 && t.selected != item {
                 let buttons = t.style & TCS_BUTTONS != 0;
                 if buttons && t.style & TCS_MULTISELECT != 0 && wp & MK_CONTROL != 0 {

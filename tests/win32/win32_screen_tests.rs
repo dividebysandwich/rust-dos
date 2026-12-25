@@ -102,10 +102,17 @@ fn program(
 /// A Voodoo3 machine with the built-in Windows on and `program` loaded
 /// from the shell as T.EXE.
 fn machine(test: &str, program: Vec<u8>) -> Box<Cpu> {
+    machine_with(test, &[("T.EXE", program)])
+}
+
+/// `machine` with the files `files` on C:, T.EXE among them.
+fn machine_with(test: &str, files: &[(&str, Vec<u8>)]) -> Box<Cpu> {
     let base = PathBuf::from("target/test_win32_screen").join(test);
     let _ = fs::remove_dir_all(&base);
     fs::create_dir_all(&base).unwrap();
-    fs::write(base.join("T.EXE"), program).unwrap();
+    for (name, file) in files {
+        fs::write(base.join(name), file).unwrap();
+    }
     let mut cpu = Cpu::new(base);
     bios::install(
         &mut cpu.bus,
@@ -493,14 +500,15 @@ fn the_desktop_is_16_bits_in_the_cards_memory() {
     assert_eq!(r[1], 0, "DirectDrawCreate");
     assert_eq!(r[3], 16, "GetDeviceCaps(BITSPIXEL)");
     assert_eq!(r[4], 0x0000_00FF, "SetPixel");
-    // The screen has the color in 5-6-5, which reads back widened.
-    assert_eq!(r[6], 0x0010_3452, "GetPixel");
+    // The screen has the color in 5-6-5, half a step taken off first, and
+    // GetPixel gives the step after it (fixtures/probe-dib-to-16bit).
+    assert_eq!(r[6], 0x0010_3458, "GetPixel");
     assert_eq!(r[7], 0, "GetDisplayMode");
     // The card's mode: 640x480, 5-6-5, 1280 bytes a row, from 0.
     assert_eq!(card_mode(&cpu), (640, 480, 1, 1280));
     assert_eq!(card_reg(&cpu, VID_DESKTOP_START_ADDR), 0);
     assert_eq!(card_word(&cpu, 200 * 1280 + 300 * 2), 0xF800);
-    assert_eq!(card_word(&cpu, 200 * 1280 + 301 * 2), 0x51A2);
+    assert_eq!(card_word(&cpu, 200 * 1280 + 301 * 2), 0x5181);
     assert_eq!(shown(&mut cpu, 300, 200), [0xFF, 0, 0]);
     // DirectDraw's mode is the desktop's: 16 bits, 5-6-5.
     let mode = |o: u32| peek(&cpu, data + MODE + o);
@@ -516,12 +524,19 @@ fn the_desktop_is_16_bits_in_the_cards_memory() {
 /// chain, a pixel written to the back buffer through Lock and a flip
 /// that shows it (step 2); then the mode given back (step 3).
 fn fullscreen_program() -> (Vec<u8>, u32) {
+    flipping_program(0, 0)
+}
+
+/// `fullscreen_program` that makes `more` flips one after the other
+/// after step 2, each waiting for the last to show, and stops at step 3
+/// after them. The chain has `caps` as well.
+fn flipping_program(more: u32, caps: u32) -> (Vec<u8>, u32) {
     let mut d = data();
     desc(
         &mut d,
         DESC,
         DDSD_CAPS | DDSD_BACKBUFFERCOUNT,
-        DDSCAPS_PRIMARYSURFACE | DDSCAPS_FLIP | DDSCAPS_COMPLEX,
+        DDSCAPS_PRIMARYSURFACE | DDSCAPS_FLIP | DDSCAPS_COMPLEX | caps,
         0,
         0,
         1,
@@ -578,6 +593,12 @@ fn fullscreen_program() -> (Vec<u8>, u32) {
         c.com(a, l, BACK, S_UNLOCK, &[Arg::I(0)])?;
         c.com(a, l, FRONT, S_FLIP, &[Arg::I(0), Arg::I(1)])?;
         wait(a, l, 2)?;
+        for _ in 0..more {
+            c.com(a, l, FRONT, S_FLIP, &[Arg::I(0), Arg::I(1)])?;
+        }
+        if more > 0 {
+            wait(a, l, 3)?;
+        }
         c.com(a, l, DD, DD_RESTORE_DISPLAY_MODE, &[])?;
         c.com(
             a,
@@ -671,6 +692,69 @@ fn a_flip_on_the_card_counts_as_a_frame() {
     assert_eq!(cpu.bus.frames_drawn - before, 1);
 }
 
+/// A flip made as the retrace has begun shows from the picture's first
+/// line, a millisecond later. The next flip of a 16-bit 3D chain waits only
+/// for that, on the Voodoo3, and of any chain on the ToadForce: two frames
+/// in one refresh, which counted as one.
+#[test]
+fn two_flips_before_one_retrace_count_as_two_frames() {
+    let (program, data) = flipping_program(2, DDSCAPS_3DDEVICE);
+    assert_eq!(
+        frames_of_two_flips(machine("two_flips", program), data),
+        (2, true)
+    );
+    let (program, data) = flipping_program(2, 0);
+    let cpu = vesa_machine("two_flips_toadforce", Adapter::ToadForce, program);
+    assert_eq!(frames_of_two_flips(cpu, data), (2, true));
+}
+
+/// On an S3 a second flip waits until the last is a frame old
+/// (`fixtures/probe-flip-pending`), so that one made as a retrace has begun
+/// shows as well. On the Voodoo3 one of a chain without DDSCAPS_3DDEVICE
+/// waits for the retrace after it (`fixtures/probe-flip-chains`).
+#[test]
+fn a_flip_waits_a_frame_for_one_made_in_the_retrace() {
+    let (program, data) = flipping_program(2, 0);
+    let cpu = vesa_machine("two_flips_s3", Adapter::S3, program.clone());
+    assert_eq!(frames_of_two_flips(cpu, data), (2, false));
+    let cpu = machine("two_flips_2d", program);
+    assert_eq!(frames_of_two_flips(cpu, data), (2, false));
+}
+
+/// The frames counted for the last two flips of `flipping_program(2, _)`,
+/// the first made as a retrace begins, and whether the second was made
+/// before the next one.
+fn frames_of_two_flips(mut cpu: Box<Cpu>, data: u32) -> (u64, bool) {
+    run_until(&mut cpu, data, 1);
+    go_on(&mut cpu, data);
+    run_until(&mut cpu, data, 2);
+    frames_over_retraces(&mut cpu);
+    // On to the start of a retrace.
+    let next_retrace_ns = |cpu: &Cpu| {
+        let timing = cpu.bus.vga.peek_timing();
+        timing.next_retrace(cpu.bus.clock.now_ns())
+    };
+    let at = next_retrace_ns(&cpu);
+    while cpu.bus.clock.now_ns() < at {
+        cpu.bus.clock.icount += cpu.bus.clock.cycles_per_ms() as u64 / 20;
+        cpu.bus.sync_display();
+    }
+    let next = next_retrace_ns(&cpu);
+    let before = cpu.bus.frames_drawn;
+    go_on(&mut cpu, data);
+    // In short batches, for the display to see the retrace in between, as
+    // it does in play (`Pacer::retrace_batch_end`).
+    while peek(&cpu, data + DONE) < 3 {
+        assert!(cpu.bus.clock.now_ns() < next + (next - at), "the flips");
+        cpu.bus.start_batch(cpu.bus.clock.icount + 200);
+        run_batch(&mut cpu, &mut NoHook, false);
+        cpu.bus.sync_display();
+    }
+    let one_refresh = cpu.bus.clock.now_ns() < next;
+    frames_over_retraces(&mut cpu);
+    (cpu.bus.frames_drawn - before, one_refresh)
+}
+
 /// On the desktop, through GDI: a pixel drawn red (step 1), the same
 /// pixel blue (step 2), and blue again (step 3).
 fn gdi_frames_program() -> (Vec<u8>, u32) {
@@ -744,6 +828,541 @@ fn the_status_names_the_cards_desktop_not_the_vgas_mode() {
         (shown.device, shown.name.as_str(), shown.bpp),
         ("banshee", "Banshee 640x480x16", Some(16))
     );
+}
+
+/// A program for `subsystem` that makes no window: it sleeps `ms`, sets
+/// DONE to 1 and spins, as a game does while it builds its data before
+/// its first window.
+fn windowless_program(subsystem: u16, ms: u32) -> (Vec<u8>, u32) {
+    let kernel32: (&str, &[&str]) = ("KERNEL32.DLL", &["Sleep"]);
+    let (mut image, data) = program(&[kernel32], &data(), |a, l| {
+        let mut c = Calls { next: 0 };
+        c.api(a, l, 0, &[Arg::I(ms)])?;
+        finish(a, l, 1)
+    });
+    // The optional header's Subsystem, after the PE signature that
+    // e_lfanew points to (4 bytes) and the file header (20 bytes):
+    // `Builder::exe` makes a console program.
+    let pe_offset = u32::from_le_bytes(image[0x3C..0x40].try_into().unwrap()) as usize;
+    let at = pe_offset + 24 + 68;
+    assert_eq!(image[at..at + 2], pe::SUBSYSTEM_CONSOLE.to_le_bytes());
+    image[at..at + 2].copy_from_slice(&subsystem.to_le_bytes());
+    (image, data)
+}
+
+/// The desktop is on the screen while a program for the GUI subsystem
+/// runs, before it has made a window, as on Windows 98 (#4117:
+/// Etherlords II builds its maps for a minute before its first window,
+/// and the DOS prompt stayed on the screen). A console program keeps the
+/// prompt, and so does a GUI one in its first second: a tool that ends
+/// by then, such as REGEDIT /s, would clear the prompt's text for
+/// nothing.
+#[test]
+fn a_gui_program_without_a_window_has_the_desktop_on_the_screen() {
+    let text = ("vga", "Text80x25Color");
+    for (subsystem, ms, shown) in [
+        (pe::SUBSYSTEM_GUI, 1500, ("banshee", "Banshee 640x480x16")),
+        (pe::SUBSYSTEM_GUI, 500, text),
+        (pe::SUBSYSTEM_CONSOLE, 1500, text),
+    ] {
+        let (program, data) = windowless_program(subsystem, ms);
+        let mut cpu = machine(&format!("windowless_{subsystem}_{ms}"), program);
+        run_until(&mut cpu, data, 1);
+        let scanout = cpu.bus.scanout();
+        let has = (scanout.device, scanout.name.as_str());
+        assert_eq!(has, shown, "{subsystem}, {ms} ms");
+    }
+}
+
+/// What a program without a window does, one after another
+/// (`steps_program`).
+enum Step {
+    /// Sleep for so many milliseconds.
+    Sleep(u32),
+    /// Start the program of this name with CreateProcess, and wait until
+    /// it has ended.
+    Run(&'static str),
+    /// `Run`, with SW_HIDE for its window.
+    RunHidden(&'static str),
+    AllocConsole,
+    FreeConsole,
+    /// Write TOOL_TEXT to the standard output.
+    Print,
+    /// Show a window.
+    Window,
+    /// Show a window and set a full-screen DirectDraw mode for it.
+    FullScreen,
+    /// Make a DirectDraw surface in video memory, without a window.
+    Surface,
+    /// Load a 16-bit DLL through the flat thunks' LoadLibrary16, which
+    /// gives the program a task in the Win16 process.
+    LoadLibrary16,
+    /// Run an invalid instruction, for which the program is ended.
+    Fail,
+}
+
+/// What a tool prints (`Step::Print`).
+const TOOL_TEXT: &str = "TOOL RAN";
+
+/// A program for `subsystem` that does `steps` and ends.
+fn steps_program(subsystem: u16, steps: &[Step]) -> Vec<u8> {
+    // The name at CLASS, a STARTUPINFOA at LOCKED, and the
+    // PROCESS_INFORMATION at SEEN.
+    let mut d = data();
+    // A second one, at MODE, has STARTF_USESHOWWINDOW and SW_HIDE.
+    put32(&mut d, LOCKED, 68);
+    put32(&mut d, MODE, 68);
+    put32(&mut d, MODE + 0x2C, 1);
+    let flags = DDSD_CAPS | DDSD_WIDTH | DDSD_HEIGHT;
+    let caps = DDSCAPS_OFFSCREENPLAIN | DDSCAPS_VIDEOMEMORY;
+    desc(&mut d, DESC, flags, caps, 64, 64, 0);
+    let at = |i: usize| CLASS + 16 * i as u32;
+    for (i, step) in steps.iter().enumerate() {
+        let text = match step {
+            Step::Run(name) | Step::RunHidden(name) => name,
+            Step::Print => TOOL_TEXT,
+            Step::Window | Step::FullScreen => "STATIC",
+            Step::LoadLibrary16 => "KEYBOARD",
+            _ => continue,
+        };
+        put(&mut d, at(i), format!("{text}\0").as_bytes());
+    }
+    let kernel32: (&str, &[&str]) = (
+        "KERNEL32.DLL",
+        &[
+            "Sleep",
+            "CreateProcessA",
+            "WaitForSingleObject",
+            "AllocConsole",
+            "FreeConsole",
+            "ExitProcess",
+            "GetStdHandle",
+            "WriteFile",
+            "#35",
+        ],
+    );
+    // Only for the steps that need them, as USER32 changes how Windows
+    // treats a program.
+    let mut dlls = vec![kernel32];
+    let needs = |s: &Step| matches!(s, Step::Window | Step::FullScreen | Step::Surface);
+    if steps.iter().any(needs) {
+        dlls.extend([("USER32.DLL", &["CreateWindowExA"][..]), DDRAW]);
+    }
+    let (mut image, _) = program(&dlls, &d, |a, l| {
+        for (i, step) in steps.iter().enumerate() {
+            let mut c = Calls { next: 0 };
+            match step {
+                Step::Sleep(ms) => c.api(a, l, 0, &[Arg::I(*ms)])?,
+                Step::Run(_) | Step::RunHidden(_) => {
+                    let hidden = matches!(step, Step::RunHidden(_));
+                    let mut args = [Arg::I(0); 10];
+                    args[1] = Arg::At(at(i));
+                    args[8] = Arg::At(if hidden { MODE } else { LOCKED });
+                    args[9] = Arg::At(SEEN);
+                    c.api(a, l, 1, &args)?;
+                    c.api(a, l, 2, &[Arg::Val(SEEN), Arg::I(u32::MAX)])?;
+                }
+                Step::AllocConsole => c.api(a, l, 3, &[])?,
+                Step::FreeConsole => c.api(a, l, 4, &[])?,
+                Step::Print => {
+                    c.api(a, l, 6, &[Arg::I(-11i32 as u32)])?;
+                    a.mov(dword_ptr(l.at(HWND)), eax)?;
+                    let len = Arg::I(TOOL_TEXT.len() as u32);
+                    let written = Arg::At(TARGET);
+                    let args = [Arg::Val(HWND), Arg::At(at(i)), len, written, Arg::I(0)];
+                    c.api(a, l, 7, &args)?;
+                }
+                Step::LoadLibrary16 => c.api(a, l, 8, &[Arg::At(at(i))])?,
+                Step::Window | Step::FullScreen => {
+                    let mut args = [Arg::I(0); 12];
+                    args[1] = Arg::At(at(i));
+                    args[3] = Arg::I(WS_POPUP | WS_VISIBLE);
+                    (args[6], args[7], args[10]) = (Arg::I(64), Arg::I(64), Arg::I(BASE));
+                    c.api(a, l, 9, &args)?;
+                    if matches!(step, Step::FullScreen) {
+                        a.mov(dword_ptr(l.at(HWND)), eax)?;
+                        c.api(a, l, 10, &[Arg::I(0), Arg::At(DD), Arg::I(0)])?;
+                        let level = Arg::I(DDSCL_EXCLUSIVE | DDSCL_FULLSCREEN);
+                        c.com(a, l, DD, DD_SET_COOPERATIVE_LEVEL, &[Arg::Val(HWND), level])?;
+                        let mode = [Arg::I(640), Arg::I(480), Arg::I(16)];
+                        c.com(a, l, DD, DD_SET_DISPLAY_MODE, &mode)?;
+                    }
+                }
+                Step::Surface => {
+                    c.api(a, l, 10, &[Arg::I(0), Arg::At(DD), Arg::I(0)])?;
+                    let level = [Arg::I(0), Arg::I(DDSCL_NORMAL)];
+                    c.com(a, l, DD, DD_SET_COOPERATIVE_LEVEL, &level)?;
+                    let create = [Arg::At(DESC), Arg::At(BACK), Arg::I(0)];
+                    c.com(a, l, DD, DD_CREATE_SURFACE, &create)?;
+                }
+                Step::Fail => a.ud2()?,
+            }
+        }
+        Calls { next: 0 }.api(a, l, 5, &[Arg::I(0)])
+    });
+    let pe_offset = u32::from_le_bytes(image[0x3C..0x40].try_into().unwrap()) as usize;
+    let at = pe_offset + 24 + 68;
+    image[at..at + 2].copy_from_slice(&subsystem.to_le_bytes());
+    image
+}
+
+/// Which device showed the screen, one after another, while T.EXE ran to
+/// its end.
+fn screens(cpu: &mut Cpu) -> Vec<&'static str> {
+    let mut seen = vec![cpu.bus.scanout().device];
+    for _ in 0..8000 {
+        cpu.bus.start_batch(cpu.bus.clock.icount + 20_000);
+        run_batch(cpu, &mut NoHook, false);
+        if !cpu.bus.win32.active() && cpu.programs.processes_ended > 0 {
+            return seen;
+        }
+        let device = cpu.bus.scanout().device;
+        if seen.last() != Some(&device) {
+            seen.push(device);
+        }
+    }
+    panic!("T.EXE didn't end: {:?}", printed(cpu));
+}
+
+/// The desktop's second counts from each GUI program's own start. It
+/// waits while a console or a DOS program has the DOS screen, and starts
+/// again when that has gone, so the text a tool leaves is still there if
+/// the program that ran it ends at once. Without windows, the desktop
+/// stays only for a GUI program that no console was opened after, or for
+/// a surface in video memory, and it leaves for a failing program's
+/// message, also when that has a task in the Win16 process. If windows or
+/// a full-screen mode come on the screen later, or are there already, the
+/// message is there again once the session has ended.
+#[test]
+fn the_desktop_waits_for_consoles_and_dos_programs() {
+    use Step::*;
+    const CONSOLE: u16 = pe::SUBSYSTEM_CONSOLE;
+    const GUI: u16 = pe::SUBSYSTEM_GUI;
+    // Prints TOOL_TEXT and waits for 27 timer ticks, 1.5 s:
+    //     mov ah,9 / mov dx,text / int 21h
+    //     mov ax,40h / mov es,ax / mov bx,es:[6Ch]
+    // L:  mov ax,es:[6Ch] / sub ax,bx / cmp ax,27 / jb L / int 20h
+    let mut dos = vec![
+        0xB4, 0x09, 0xBA, 0x1E, 0x01, 0xCD, 0x21, 0xB8, 0x40, 0x00, 0x8E, 0xC0, 0x26, 0x8B, 0x1E,
+        0x6C, 0x00, 0x26, 0xA1, 0x6C, 0x00, 0x29, 0xD8, 0x83, 0xF8, 0x1B, 0x72, 0xF5, 0xCD, 0x20,
+    ];
+    dos.extend(format!("{TOOL_TEXT}$").bytes());
+    let installer = [Run("WINDOW.EXE"), Sleep(1500)];
+    let files = [
+        ("SHORT.EXE", steps_program(GUI, &[Sleep(600)])),
+        ("LONG.EXE", steps_program(GUI, &[Sleep(1500)])),
+        ("FAIL.EXE", steps_program(GUI, &[Fail])),
+        ("WINDOW.EXE", steps_program(GUI, &[Window, Sleep(300)])),
+        (
+            "HELPER.EXE",
+            steps_program(GUI, &[AllocConsole, Sleep(500), FreeConsole]),
+        ),
+        ("PARENT.EXE", steps_program(CONSOLE, &[Run("TOOL.EXE")])),
+        ("TOOL.EXE", steps_program(CONSOLE, &[Sleep(300)])),
+        ("SLOW.EXE", steps_program(CONSOLE, &[Print, Sleep(1500)])),
+        ("INSTALL.EXE", steps_program(CONSOLE, &installer)),
+        ("DOS.COM", dos),
+    ];
+    // What the program is, the screens it shows, and text that is on the
+    // screen when it has ended.
+    type Case<'a> = (&'a str, u16, &'a [Step], &'a [&'a str], &'a str);
+    let (text, desktop) = ("vga", "banshee");
+    let cases: [Case; 24] = [
+        (
+            "long_child",
+            CONSOLE,
+            &[Run("LONG.EXE"), Sleep(100)],
+            &[text, desktop, text],
+            "",
+        ),
+        (
+            "short_children",
+            CONSOLE,
+            &[Run("SHORT.EXE"), Run("SHORT.EXE")],
+            &[text],
+            "",
+        ),
+        ("short_gui_parent", GUI, &[Sleep(500)], &[text], ""),
+        (
+            "own_console",
+            GUI,
+            &[AllocConsole, Sleep(1500), FreeConsole, Sleep(1200)],
+            &[text, desktop],
+            "",
+        ),
+        (
+            "own_console_then_end",
+            GUI,
+            &[AllocConsole, Print, Sleep(1500), FreeConsole, Sleep(100)],
+            &[text],
+            TOOL_TEXT,
+        ),
+        (
+            "dos_child",
+            GUI,
+            &[Run("DOS.COM"), Sleep(1200)],
+            &[text, desktop],
+            "",
+        ),
+        (
+            "dos_child_then_end",
+            GUI,
+            &[Run("DOS.COM"), Sleep(100)],
+            &[text],
+            TOOL_TEXT,
+        ),
+        (
+            "console_child",
+            GUI,
+            &[Run("SLOW.EXE"), Sleep(1200)],
+            &[text, desktop],
+            "",
+        ),
+        (
+            "console_child_then_end",
+            GUI,
+            &[Run("SLOW.EXE"), Sleep(100)],
+            &[text],
+            TOOL_TEXT,
+        ),
+        (
+            "late_console_child",
+            GUI,
+            &[Sleep(1200), Run("TOOL.EXE"), Sleep(1200)],
+            &[text, desktop, text, desktop],
+            "",
+        ),
+        (
+            "hidden_console_child",
+            GUI,
+            &[Sleep(1200), RunHidden("TOOL.EXE"), Sleep(100)],
+            &[text, desktop],
+            "",
+        ),
+        (
+            "hidden_installer",
+            GUI,
+            &[Sleep(1200), RunHidden("INSTALL.EXE"), Sleep(100)],
+            &[text, desktop],
+            "",
+        ),
+        (
+            "hidden_console_at_start",
+            GUI,
+            &[RunHidden("SLOW.EXE"), Sleep(100)],
+            &[text, desktop],
+            "",
+        ),
+        (
+            "hidden_helper_with_own_console",
+            GUI,
+            &[Sleep(1200), RunHidden("HELPER.EXE"), Sleep(100)],
+            &[text, desktop],
+            "",
+        ),
+        (
+            "hidden_console_shared",
+            GUI,
+            &[Sleep(1200), RunHidden("PARENT.EXE"), Sleep(100)],
+            &[text, desktop],
+            "",
+        ),
+        (
+            "console_with_win16_task",
+            CONSOLE,
+            &[LoadLibrary16, Run("DOS.COM"), Sleep(1200)],
+            &[text],
+            TOOL_TEXT,
+        ),
+        (
+            "window_over_own_console",
+            GUI,
+            &[AllocConsole, Run("WINDOW.EXE"), Sleep(1500)],
+            &[text, desktop, text],
+            "",
+        ),
+        (
+            "window_over_childs_console",
+            GUI,
+            &[Run("INSTALL.EXE"), Sleep(100)],
+            &[text, desktop, text],
+            "",
+        ),
+        (
+            "surface",
+            CONSOLE,
+            &[Surface, Run("TOOL.EXE"), Run("WINDOW.EXE"), Sleep(100)],
+            &[text, desktop],
+            "",
+        ),
+        (
+            "failing_child",
+            GUI,
+            &[Sleep(1200), Run("FAIL.EXE"), Sleep(100)],
+            &[text, desktop],
+            "FAIL.EXE ended",
+        ),
+        (
+            "failing_child_before_the_desktop",
+            GUI,
+            &[Run("FAIL.EXE"), Sleep(1200)],
+            &[text, desktop],
+            "FAIL.EXE ended",
+        ),
+        (
+            "failing_with_window",
+            GUI,
+            &[Window, Sleep(100), Fail],
+            &[text, desktop],
+            "T.EXE ended",
+        ),
+        (
+            "failing_full_screen",
+            GUI,
+            &[FullScreen, Sleep(100), Fail],
+            &[text, desktop],
+            "T.EXE ended",
+        ),
+        (
+            "failing_with_win16_task",
+            GUI,
+            &[LoadLibrary16, Sleep(1200), Fail],
+            &[text, desktop],
+            "T.EXE ended",
+        ),
+    ];
+    let mut wrong = Vec::new();
+    for (name, subsystem, steps, expected, left) in cases {
+        let mut files = files.to_vec();
+        files.push(("T.EXE", steps_program(subsystem, steps)));
+        let mut cpu = machine_with(&format!("desktop_{name}"), &files);
+        let seen = screens(&mut cpu);
+        if seen != expected {
+            wrong.push(format!("{name}: {seen:?}, {:?}", printed(&cpu)));
+        }
+        let shown: String = (0..80 * 25)
+            .map(|i| cpu.bus.read_8(0xB8000 + 2 * i) as char)
+            .collect();
+        if !shown.contains(left) {
+            wrong.push(format!("{name}: no {left:?} in {:?}", shown.trim()));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// A program whose second thread makes a visible window and ends, which
+/// takes the window with it, while the main thread goes on: it sleeps,
+/// and ends at step 1.
+fn thread_window_program() -> (Vec<u8>, u32) {
+    let kernel32: (&str, &[&str]) = ("KERNEL32.DLL", &["CreateThread", "Sleep"]);
+    let user32: (&str, &[&str]) = ("USER32.DLL", &["CreateWindowExA"]);
+    let (create_thread, sleep, create_window) = (0, 1, 2);
+    let (mut image, data) = program(&[kernel32, user32], &data(), |a, l| {
+        let mut c = Calls { next: 0 };
+        // The call leaves the address of the thread's code, which follows
+        // it, on the stack.
+        let mut past = a.create_label();
+        a.call(past)?;
+        c.api(
+            a,
+            l,
+            create_window,
+            &[
+                Arg::I(0),
+                Arg::At(CLASS),
+                Arg::At(CLASS),
+                Arg::I(WS_POPUP | WS_VISIBLE),
+                Arg::I(0),
+                Arg::I(0),
+                Arg::I(64),
+                Arg::I(64),
+                Arg::I(0),
+                Arg::I(0),
+                Arg::I(BASE),
+                Arg::I(0),
+            ],
+        )?;
+        a.mov(dword_ptr(l.at(HWND)), eax)?;
+        a.xor(eax, eax)?;
+        a.ret_1(4)?;
+        a.set_label(&mut past)?;
+        a.pop(eax)?;
+        a.mov(dword_ptr(l.at(SEEN)), eax)?;
+        c.api(
+            a,
+            l,
+            create_thread,
+            &[
+                Arg::I(0),
+                Arg::I(0),
+                Arg::Val(SEEN),
+                Arg::I(0),
+                Arg::I(0),
+                Arg::I(0),
+            ],
+        )?;
+        // The thread made its window; it ends meanwhile.
+        let mut made = a.create_label();
+        a.set_label(&mut made)?;
+        a.cmp(dword_ptr(l.at(HWND)), 0)?;
+        a.je(made)?;
+        c.api(a, l, sleep, &[Arg::I(500)])?;
+        finish(a, l, 1)
+    });
+    let pe_offset = u32::from_le_bytes(image[0x3C..0x40].try_into().unwrap()) as usize;
+    let at = pe_offset + 24 + 68;
+    image[at..at + 2].copy_from_slice(&pe::SUBSYSTEM_GUI.to_le_bytes());
+    (image, data)
+}
+
+/// The desktop stays on the screen while a GUI program runs after its
+/// last window went with the thread that made it, as Windows' desktop is
+/// there whatever windows there are.
+#[test]
+fn the_desktop_stays_while_a_gui_program_runs_without_windows() {
+    let (program, data) = thread_window_program();
+    let mut cpu = machine("thread_window", program);
+    run_until(&mut cpu, data, 1);
+    assert_ne!(peek(&cpu, data + HWND), 0, "CreateWindowExA");
+    let scanout = cpu.bus.scanout();
+    assert_eq!(scanout.device, "banshee", "{}", scanout.name);
+}
+
+/// A GUI program that the built-in Windows ends before it has a window,
+/// here for an invalid instruction, leaves its message on the text
+/// screen, also once the desktop has come up for it: the desktop's end
+/// would clear it.
+#[test]
+fn a_gui_program_that_fails_without_a_window_leaves_its_message() {
+    for ms in [0, 1500] {
+        let kernel32: (&str, &[&str]) = ("KERNEL32.DLL", &["Sleep"]);
+        let (mut image, _) = program(&[kernel32], &data(), |a, l| {
+            let mut c = Calls { next: 0 };
+            c.api(a, l, 0, &[Arg::I(ms)])?;
+            a.ud2()
+        });
+        let pe_offset = u32::from_le_bytes(image[0x3C..0x40].try_into().unwrap()) as usize;
+        let at = pe_offset + 24 + 68;
+        image[at..at + 2].copy_from_slice(&pe::SUBSYSTEM_GUI.to_le_bytes());
+        let mut cpu = machine(&format!("fails_without_window_{ms}"), image);
+        let mut desktop = false;
+        for _ in 0..4000 {
+            cpu.bus.start_batch(cpu.bus.clock.icount + 100_000);
+            run_batch(&mut cpu, &mut NoHook, false);
+            desktop |= cpu.bus.scanout().device == "banshee";
+            if cpu.programs.processes_ended > 0 {
+                break;
+            }
+        }
+        assert!(cpu.programs.processes_ended > 0, "{:?}", printed(&cpu));
+        assert_eq!(desktop, ms > 1000, "{ms} ms");
+        let scanout = cpu.bus.scanout();
+        assert_eq!(scanout.device, "vga", "{}", scanout.name);
+        let screen: String = (0..80 * 25)
+            .map(|i| cpu.bus.read_8(0xB8000 + 2 * i) as char)
+            .collect();
+        assert!(screen.contains("T.EXE ended"), "{screen}");
+    }
 }
 
 /// Other modes: 320x200 at 8 bits with a palette, then 800x600 at 32.
@@ -2151,8 +2770,8 @@ fn the_desktop_is_packed_24_bits_on_a_virge() {
     assert_eq!(mode(0x48 + 12), 24);
 }
 
-/// With win32_depth=16 the desktop on an S3 Trio is High Color, 5-6-5,
-/// as a program that asks for 16 bits, such as Moto Racer, needs.
+/// With windows_color_depth=16 the desktop on an S3 Trio is High Color,
+/// 5-6-5, as a program that asks for 16 bits, such as Moto Racer, needs.
 #[test]
 fn a_high_color_desktop_on_an_s3_has_16_bits() {
     let (program, data) = desktop_program();
@@ -2162,10 +2781,10 @@ fn a_high_color_desktop_on_an_s3_has_16_bits() {
     let r = results(&cpu, data, 8);
     assert_eq!(r[1], 0, "DirectDrawCreate");
     assert_eq!(r[3], 16, "GetDeviceCaps(BITSPIXEL)");
-    assert_eq!(r[6], 0x0010_3452, "GetPixel, 5-6-5 widened");
+    assert_eq!(r[6], 0x0010_3458, "GetPixel, 5-6-5");
     assert_eq!(r[7], 0, "GetDisplayMode");
     let at = 200 * 1280 + 301 * 2;
-    assert_eq!(cpu.bus.vbe.vram[at..at + 2], [0xA2, 0x51]);
+    assert_eq!(cpu.bus.vbe.vram[at..at + 2], [0x81, 0x51]);
     assert_eq!(shown(&mut cpu, 300, 200), [0xFF, 0, 0]);
     let mode = |o: u32| peek(&cpu, data + MODE + o);
     assert_eq!((mode(0x0C), mode(0x08), mode(0x10)), (640, 480, 1280));
@@ -3401,8 +4020,8 @@ fn palette_program() -> (Vec<u8>, u32) {
     })
 }
 
-/// With win32_depth=8 the desktop is 640x480 at 8 bits a pixel, its DAC
-/// the system palette: a logical palette's entries take free system
+/// With windows_color_depth=8 the desktop is 640x480 at 8 bits a pixel, its
+/// DAC the system palette: a logical palette's entries take free system
 /// entries (or match a static color), pixels are their indices, and
 /// AnimatePalette changes the DAC.
 #[test]
@@ -4020,6 +4639,21 @@ fn with_cursors(cpu: &Cpu, at: &[(usize, usize)]) -> Vec<[u8; 3]> {
         .collect()
 }
 
+/// The pixels of the screen that drawing the cursors marks as drawn over
+/// the picture, and those that Windows' cursor set, by their index. The
+/// frame has marks of an earlier cursor, which go.
+fn cursor_marks(cpu: &Cpu) -> (Vec<usize>, Vec<usize>) {
+    let (width, height) = video::frame_size(&cpu.bus);
+    let mut frame = Frame::new(width, height);
+    frame.track_overlays(true);
+    frame.cursor_pixels = vec![7];
+    video::overlay::draw_cursors(&mut frame, &cpu.bus, false);
+    let mask = frame.overlay_mask().unwrap();
+    let marked = (0..mask.len()).filter(|&at| mask[at] != 0).collect();
+    let set = frame.cursor_pixels.iter().map(|&at| at as usize).collect();
+    (marked, set)
+}
+
 /// The built-in Windows draws the cursor SetCursor set where the mouse
 /// is, on a desktop of 256 colours: the arrow's tip at the cursor's place
 /// is black and its inside white. ShowCursor(FALSE) takes it away.
@@ -4042,11 +4676,22 @@ fn the_cursor_shows(test: &str, board: Option<Board>) {
     assert_eq!(shown[1], [0xFF, 0xFF, 0xFF], "the arrow's inside");
     let background = shown[2];
     assert_ne!(background, [0xFF, 0xFF, 0xFF], "the background isn't white");
+    // The black pixels count as drawn over the picture like the white
+    // ones: a card's compositor and the upscalers go by that.
+    let (marked, set) = cursor_marks(&cpu);
+    let width = video::frame_size(&cpu.bus).0 as usize;
+    for (x, y) in [(100, 100), (101, 102)] {
+        assert!(marked.contains(&(y * width + x)), "({x}, {y}) is marked");
+        assert!(set.contains(&(y * width + x)), "({x}, {y}) is noted");
+    }
+    assert_eq!(marked, set, "the arrow inverts nothing");
+    assert!(!marked.contains(&(150 * width + 150)), "nothing beside it");
     go_on(&mut cpu, data);
     run_until(&mut cpu, data, 2);
     assert_eq!(results(&cpu, data, 5)[4], u32::MAX, "ShowCursor(FALSE)");
     let hidden = with_cursors(&cpu, &points);
     assert_eq!(hidden[1], background, "no cursor over the window");
+    assert_eq!(cursor_marks(&cpu), (Vec::new(), Vec::new()), "nothing marked");
 }
 
 #[test]
@@ -4679,6 +5324,246 @@ const SET_POS_PEEK_MESSAGE: usize = 2;
 const SWP_NOZORDER: u32 = 0x0004;
 const SWP_NOACTIVATE: u32 = 0x0010;
 const PM_NOREMOVE: u32 = 0;
+
+/// A popup created at the signed boundary gets an empty client area:
+/// DefWindowProc sees its wrapped far edges in WM_NCCALCSIZE, just
+/// as GetWindowRect does (fixtures/probe-window-position/calc.c).
+#[test]
+fn creation_uses_signed_screen_edges_to_calculate_the_client() {
+    const APIS: (&str, &[&str]) = ("USER32.DLL", &["CreateWindowExA", "GetClientRect"]);
+    let mut d = data();
+    put(&mut d, CLASS, b"Static\0");
+    let (program, data) = program(&[APIS], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        let i = Arg::I;
+        for (x, y, result, rect) in [
+            (10, 20, 0, 0),
+            (32767, 32767, 8, 16),
+            (32767, 20, 16, 32),
+            (10, 32767, 24, 48),
+        ] {
+            c.api(
+                a,
+                l,
+                CREATE_WINDOW,
+                &[
+                    i(0),
+                    Arg::At(CLASS),
+                    i(0),
+                    i(WS_POPUP),
+                    i(x),
+                    i(y),
+                    i(200),
+                    i(100),
+                    i(0),
+                    i(0),
+                    i(BASE),
+                    i(0),
+                ],
+            )?;
+            c.api(a, l, 1, &[Arg::Val(RESULTS + result), Arg::At(SEEN + rect)])?;
+        }
+        // A child of the first popup, whose origin is (10, 20).
+        c.api(
+            a,
+            l,
+            CREATE_WINDOW,
+            &[
+                i(0),
+                Arg::At(CLASS),
+                i(0),
+                i(0x4000_0000),
+                i(32767),
+                i(32767),
+                i(200),
+                i(100),
+                Arg::Val(RESULTS),
+                i(0),
+                i(BASE),
+                i(0),
+            ],
+        )?;
+        finish(a, l, 1)
+    });
+    let mut cpu = machine_98("signed_calc", program);
+    run_until(&mut cpu, data, 1);
+    assert!(results(&cpu, data, 8).iter().all(|&ok| ok != 0));
+    let size = |at: u32| (seen(&cpu, data, at + 2), seen(&cpu, data, at + 3));
+    assert_eq!(size(0), (200, 100));
+    assert_eq!(size(4), (0, 0));
+    assert_eq!(size(8), (0, 100));
+    assert_eq!(size(12), (200, 0));
+
+    // Checking only the signed API results would miss a displacement
+    // of exactly 65536 pixels in the stored coordinates.
+    let child = results(&cpu, data, 9)[8];
+    assert_ne!(child, 0);
+    let state = rust_dos::win32::user32::user(&mut cpu);
+    let client = state.window(child).unwrap().client;
+    assert_eq!((client.left, client.top), (32767, 32767));
+    assert_eq!((client.width(), client.height()), (200, 100));
+    assert_eq!(state.client_origin(child), (32777, 32787));
+}
+
+/// Silent Thunder passes the low word of -5 when centering its menu.
+/// Windows 98 SE uses signed words for both coordinates, including
+/// later moves (fixtures/probe-window-position).
+#[test]
+fn window_positions_dont_put_silent_thunder_65531_pixels_to_the_right() {
+    const APIS: (&str, &[&str]) = (
+        "USER32.DLL",
+        &[
+            "CreateWindowExA",
+            "GetWindowRect",
+            "SetWindowPos",
+            "MoveWindow",
+        ],
+    );
+    let mut d = data();
+    put(&mut d, CLASS, b"Static\0");
+    let (program, data) = program(&[APIS], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        let hwnd = Arg::Val(RESULTS);
+        let i = Arg::I;
+        c.api(
+            a,
+            l,
+            CREATE_WINDOW,
+            &[
+                i(0),
+                Arg::At(CLASS),
+                Arg::At(CLASS),
+                i(0x00ce_0000),
+                i(65531),
+                i((-21i32) as u32),
+                i(648),
+                i(506),
+                i(0),
+                i(0),
+                i(BASE),
+                i(0),
+            ],
+        )?;
+        c.api(a, l, 1, &[hwnd, Arg::At(SEEN)])?;
+        let flags = SWP_NOZORDER | SWP_NOACTIVATE;
+        for (x, y, extra, offset) in [(75, 47, 0, 16), (65531, 65515, 2, 32), (25, 65515, 0, 48)] {
+            c.api(
+                a,
+                l,
+                2,
+                &[hwnd, i(0), i(x), i(y), i(648), i(506), i(flags | extra)],
+            )?;
+            c.api(a, l, 1, &[hwnd, Arg::At(SEEN + offset)])?;
+        }
+        c.api(a, l, 3, &[hwnd, i(65540), i(65545), i(648), i(506), i(0)])?;
+        c.api(a, l, 1, &[hwnd, Arg::At(SEEN + 64)])?;
+        c.api(a, l, 3, &[hwnd, i(32767), i(32767), i(200), i(100), i(0)])?;
+        c.api(a, l, 1, &[hwnd, Arg::At(SEEN + 80)])?;
+        finish(a, l, 1)
+    });
+    let mut cpu = machine_98("window_positions", program);
+    run_until(&mut cpu, data, 1);
+    let r = results(&cpu, data, 12);
+    assert_ne!(r[0], 0);
+    assert!(r[1..].iter().all(|&ok| ok != 0));
+    let pos = |at| (seen(&cpu, data, at) as i32, seen(&cpu, data, at + 1) as i32);
+    assert_eq!(pos(0), (-5, -21), "creation");
+    assert_eq!(pos(4), (75, 47), "ordinary move");
+    assert_eq!(pos(8), (75, 47), "SWP_NOMOVE");
+    assert_eq!(pos(12), (25, -21), "SetWindowPos");
+    assert_eq!(pos(16), (4, 9), "MoveWindow");
+    assert_eq!(pos(20), (32767, 32767), "edge position");
+    assert_eq!(pos(22), (-32569, -32669), "signed right and bottom");
+}
+
+/// In Windows 98 SE a child's default x is still visible to both
+/// creation messages. Its rectangle starts at the parent's origin.
+#[test]
+fn child_default_position_keeps_the_creation_sentinel() {
+    const APIS: (&str, &[&str]) = (
+        "USER32.DLL",
+        &[
+            "CreateWindowExA",
+            "RegisterClassA",
+            "DefWindowProcA",
+            "GetWindowRect",
+        ],
+    );
+    let mut d = data();
+    put(&mut d, CLASS + 16, b"ChildPlace\0");
+    put32(&mut d, DESC + 16, BASE);
+    let (program, data) = program(&[APIS], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        let i = Arg::I;
+        c.api(
+            a,
+            l,
+            CREATE_WINDOW,
+            &[
+                i(0),
+                Arg::At(CLASS),
+                i(0),
+                i(WS_POPUP),
+                i(40),
+                i(50),
+                i(400),
+                i(300),
+                i(0),
+                i(0),
+                i(BASE),
+                i(0),
+            ],
+        )?;
+        // The return address of this call is the window procedure.
+        let mut register = a.create_label();
+        a.call(register)?;
+        for (msg, at) in [(0x81, SEEN), (1, SEEN + 8)] {
+            let mut next = a.create_label();
+            a.cmp(dword_ptr(esp + 8), msg)?;
+            a.jne(next)?;
+            a.mov(edx, dword_ptr(esp + 16))?;
+            a.mov(eax, dword_ptr(edx + 28))?;
+            a.mov(dword_ptr(l.at(at)), eax)?;
+            a.mov(eax, dword_ptr(edx + 24))?;
+            a.mov(dword_ptr(l.at(at + 4)), eax)?;
+            a.set_label(&mut next)?;
+        }
+        a.jmp(l.import(2))?;
+        a.set_label(&mut register)?;
+        a.pop(eax)?;
+        a.mov(dword_ptr(l.at(DESC + 4)), eax)?;
+        a.mov(dword_ptr(l.at(DESC + 36)), l.at(CLASS + 16) as u32)?;
+        c.api(a, l, 1, &[Arg::At(DESC)])?;
+        c.api(
+            a,
+            l,
+            CREATE_WINDOW,
+            &[
+                i(0),
+                Arg::At(CLASS + 16),
+                i(0),
+                i(0x4000_0000),
+                i(0x8000),
+                i(47),
+                i(648),
+                i(506),
+                Arg::Val(RESULTS),
+                i(0),
+                i(BASE),
+                i(0),
+            ],
+        )?;
+        c.api(a, l, 3, &[Arg::Val(RESULTS + 8), Arg::At(SEEN + 16)])?;
+        finish(a, l, 1)
+    });
+    let mut cpu = machine_98("child_default_position", program);
+    run_until(&mut cpu, data, 1);
+    assert!(results(&cpu, data, 4).iter().all(|&ok| ok != 0));
+    let pos = |at| (seen(&cpu, data, at), seen(&cpu, data, at + 1));
+    assert_eq!(pos(0), (0x8000_0000, 0), "WM_NCCREATE");
+    assert_eq!(pos(2), (0x8000_0000, 0), "WM_CREATE");
+    assert_eq!(pos(4), (40, 50), "GetWindowRect");
+}
 
 /// SetWindowPos gives the window under the cursor a WM_MOUSEMOVE when the
 /// window's place changes, and none when it keeps its place. A program

@@ -214,6 +214,8 @@ impl TestHost {
 }
 
 impl Host for TestHost {
+    fn screen(&mut self, _size: Option<(u32, u32)>) {}
+
     fn name(&self) -> &str {
         "test"
     }
@@ -540,7 +542,7 @@ impl Host for TestHost {
         true
     }
 
-    fn shows(&mut self, surface: &Surface, pages: &Pages) -> bool {
+    fn shows(&mut self, surface: &Surface, _memory: &[u8], pages: &Pages) -> bool {
         let found = self
             .copies
             .iter_mut()
@@ -1218,6 +1220,76 @@ fn a_surface_written_in_parts_of_pixels_is_read_back_around_them() {
     assert_eq!(rig.memory[at..at + 3], [0, 0xAB, 0xCD]);
     assert_eq!(rig.px(41, 41), 0x00_00FF);
     assert_eq!(rig.px(5, 34), 0xFF_0000);
+}
+
+#[test]
+fn a_surface_read_and_written_in_parts_of_pixels_isnt_read_back_again() {
+    let (mut rig, log) = hosted(takes_all);
+    triangles(&mut rig);
+    let colour = rig.colour();
+    // The program reads a pixel and writes two of its bytes, and one of
+    // a pixel a row and some columns on: the host's pixels fetched
+    // for the read fill the rest of the rectangle between them.
+    let (at, next) = (colour.at(4, 34), colour.at(9, 35));
+    let (red, other) = (peek(&rig, at), peek(&rig, next));
+    assert_eq!(log.borrow().read_backs, 1);
+    poke(&mut rig, at + 1, &[0xAB, 0xCD]);
+    poke(&mut rig, next, &[0x77]);
+    let uploads = log.borrow().uploads;
+    assert_eq!(rig.draw(4, &corner(40.0, 40.0, 8.0, 0.0, 0xFF00_00FF)), 0);
+    assert_eq!((log.borrow().writes, log.borrow().read_backs), (1, 1));
+    assert_eq!(log.borrow().uploads, uploads);
+    let host = rig.card.describe(Rig::live());
+    assert_eq!(host["host"]["read_backs_for"]["program"], 0);
+    // The draw changed the host's copy, so the next write with parts of
+    // pixels and no read before it has the surface read back.
+    poke(&mut rig, at, &[0x55]);
+    assert_eq!(rig.draw(4, &corner(40.0, 40.0, 4.0, 0.0, 0xFF00_FF00)), 0);
+    assert_eq!((log.borrow().writes, log.borrow().read_backs), (1, 2));
+    rig.card.settle(&mut rig.memory, None);
+    let pixel = |at: usize| u32::from_le_bytes(rig.memory[at..at + 4].try_into().unwrap());
+    assert_eq!(pixel(at), red & 0xFF00_0000 | 0x00CD_AB55);
+    assert_eq!(pixel(next), other & 0xFFFF_FF00 | 0x77);
+    assert_eq!(rig.px(41, 41), 0x00_FF00);
+    // Between the two, and beside them, the pixels are the first draws'.
+    assert_eq!((rig.px(6, 34), rig.px(5, 35)), (0xFF_0000, 0xFF_0000));
+}
+
+#[test]
+fn fetched_pixels_stay_until_the_host_draws_there() {
+    let (mut rig, log) = hosted(takes_all);
+    triangles(&mut rig);
+    let colour = rig.colour();
+    let (at, next) = (colour.at(4, 34), colour.at(9, 35));
+    let second = peek(&rig, next);
+    assert_eq!(log.borrow().read_backs, 1);
+    // A frame shown sends what was written to the host, whole pixels or
+    // parts of them, and a program that goes on with the frame reads
+    // both what it wrote and the rest without another fetch.
+    for (byte, len) in [(0x11, 4), (0x22, 1)] {
+        poke(&mut rig, at, &[byte; 4][..len]);
+        rig.card.host_shows(&colour, &mut rig.memory);
+        assert_eq!(peek(&rig, next), second);
+        let now = if len == 4 { 0x1111_1111 } else { 0x1111_1122 };
+        assert_eq!(peek(&rig, at), now);
+    }
+    assert_eq!((log.borrow().writes, log.borrow().read_backs), (2, 1));
+    // A copy of it elsewhere leaves them, as does the read-back of
+    // another surface.
+    poke(&mut rig, at, &[0x33]);
+    let (to, all) = (texture_surface(), rect(0, 0, 32, 32));
+    let copied = rig.run(|w| command::encode::blt(w, &to, &all, &colour, &all, None));
+    assert_eq!(copied, 0);
+    assert_eq!((log.borrow().writes, log.borrow().read_backs), (3, 1));
+    let settled = Some(crate::toadforce::gpu::range(&to));
+    rig.card.settle(&mut rig.memory, settled);
+    assert_eq!(log.borrow().read_backs, 2);
+    assert_eq!((peek(&rig, at), peek(&rig, next)), (0x1111_1133, second));
+    assert_eq!(log.borrow().read_backs, 2);
+    // After a draw they are fetched again.
+    assert_eq!(rig.draw(4, &corner(40.0, 40.0, 8.0, 0.0, 0xFF00_00FF)), 0);
+    peek(&rig, next);
+    assert_eq!(log.borrow().read_backs, 3);
 }
 
 /// The bytes of rows `first` to before `end` of the rig's target, the

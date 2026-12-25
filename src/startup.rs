@@ -128,22 +128,6 @@ pub(crate) fn deterministic_speed(speed: CpuSpeed, from_args: Option<CpuSpeed>) 
     }
 }
 
-/// The drive to boot from at startup: the disk image mounted with -boot,
-/// unless `skip` (--no-boot, or a game launched).
-pub(crate) fn startup_boot(cpu: &mut Cpu, skip: bool) -> Option<u8> {
-    let drive = cpu.bus.disk.boot_drive()?;
-    if skip {
-        cpu.bus.log_string(&format!("[BOOT] Not booting from drive {} at startup", disk::drive_name(drive)));
-        return None;
-    }
-    if cpu.bus.disk.bios_image(drive).is_none() {
-        config_warning(cpu, &format!("drive {} can't boot: it isn't a disk image", disk::drive_name(drive)));
-        return None;
-    }
-    cpu.bus.log_string(&format!("[BOOT] Booting from drive {} at startup", disk::drive_name(drive)));
-    Some(drive)
-}
-
 /// Build the CPU with drive C: from `-d`, the config file or the working
 /// directory (in that order), then mount the config's other drives. Opens
 /// the log file.
@@ -172,6 +156,13 @@ pub(crate) fn create_cpu(
     }
     cpu.shell_history.set_home(rust_dos::cmdline::default_history_file());
     rust_dos::cmdline::configure(&mut cpu, &config.shell);
+    // The configuration of the folder that rust-dos is started in.
+    let kept = config.kept_to.as_ref();
+    let off = kept.map(|dir| {
+        let c = drive_c.spec.iter().cloned();
+        let drives: Vec<_> = config.drives.iter().cloned().chain(c).collect();
+        rust_dos::games::off_other_shares(&drives, std::slice::from_ref(dir))
+    });
     if let Some(spec) = &drive_c.spec {
         // Remount C: to apply the config's drive type, label and -ro, or
         // with its disk image. One that can't be is the start's error, as
@@ -182,6 +173,7 @@ pub(crate) fn create_cpu(
             .map_err(|e| format!("Drive C: can't be set up from {}: {}", spec.path.display(), e))?;
     }
     mount_other_drives(&mut cpu, config)?;
+    drop(off);
     // The log has it too, but a write that doesn't reach the image should
     // be told where the user sees it.
     for drive in 0..disk::DRIVE_SLOTS {
@@ -563,20 +555,38 @@ pub(crate) fn prepare_game(
 }
 
 /// The game to launch at startup (`--game`, or the one `--import` made a
-/// profile of): its entry, its text and its folder, and the memory of the
-/// machine, which is the game's.
+/// profile of): its entry, its text and its folder, the memory of the
+/// machine, which is the game's, and instead of the game its id if the
+/// window has to ask about its drives first.
 pub(crate) fn game_to_launch(
     args: &Args,
     config: &config::Config,
     settings: &Settings,
-) -> Result<(Option<Launch>, config::Memory), String> {
+) -> Result<(Option<Launch>, config::Memory, Option<String>), String> {
     let imported = match &args.import {
         Some(source) => {
             let dir = games_dir(config.source.as_deref()).ok_or("--import needs a configuration file, beside which the games folder is")?;
             let (id, name, warnings) = games::import(&dir, source, rust_dos::hostdirs::home_dir().as_deref())?;
-            println!("Imported {} as the game profile {}", name, dir.join(format!("{}.conf", id)).display());
-            for warning in warnings {
-                println!("  {}", warning);
+            // What came with the game goes to the terminal, where an escape
+            // sequence in it could hide the drives told of next.
+            let shown = rust_dos::outside_drives::shown;
+            println!(
+                "Imported {} as the game profile {}",
+                shown(&name),
+                dir.join(format!("{}.conf", id)).display()
+            );
+            let asked = outside_drives_of(&dir, &id)?;
+            // Those that the command line allows aren't left out.
+            let allowed = asked.as_ref().filter(|_| args.allow_outside_drives);
+            let is_allowed = |warning: &str| {
+                let mut drives = allowed.iter().flat_map(|asked| &asked.drives);
+                drives.any(|drive| drive.is_told_by(warning))
+            };
+            for warning in warnings.iter().filter(|warning| !is_allowed(warning)) {
+                println!("  {}", shown(warning));
+            }
+            if let Some(asked) = asked {
+                drives_of_import(args, &dir, &asked)?;
             }
             Some(id)
         }
@@ -588,6 +598,9 @@ pub(crate) fn game_to_launch(
     };
     let memory = match &startup_game {
         Some((entry, text, dir)) => {
+            if !args.hidden && must_ask(&entry.id, text, dir, args.import.is_some()) {
+                return Ok((None, settings.memory(), Some(entry.id.clone())));
+            }
             let prepared = prepare_game(args, &entry.id, settings, text, dir)?;
             // A missing folder or image stops the start here, before the
             // window opens, naming the line to change.
@@ -597,7 +610,67 @@ pub(crate) fn game_to_launch(
         }
         None => settings.memory(),
     };
-    Ok((startup_game, memory))
+    Ok((startup_game, memory, None))
+}
+
+/// Whether the player is asked about the game's drives outside its folder
+/// before it starts: as it is `new`, or as it can't start without them.
+fn must_ask(id: &str, text: &str, dir: &std::path::Path, new: bool) -> bool {
+    let home = rust_dos::hostdirs::home_dir();
+    let asked = rust_dos::outside_drives::find(id, text, dir, home.as_deref());
+    asked.is_some_and(|asked| new || asked.needed().is_some())
+}
+
+/// Write the profile `text` in `dir` with the drives of `asked` allowed.
+pub(crate) fn allow_drives(
+    text: &str,
+    dir: &std::path::Path,
+    asked: &rust_dos::outside_drives::OutsideDrives,
+) -> Result<(), String> {
+    let home = rust_dos::hostdirs::home_dir();
+    let text = rust_dos::outside_drives::allow(text, dir, home.as_deref(), asked);
+    config::replace_file(&dir.join(format!("{}.conf", asked.id)), text.as_bytes())
+}
+
+/// Tell of the drives of the game just imported that are outside its
+/// folder, and allow them if the command line does.
+fn drives_of_import(
+    args: &Args,
+    dir: &std::path::Path,
+    asked: &rust_dos::outside_drives::OutsideDrives,
+) -> Result<(), String> {
+    if !args.allow_outside_drives {
+        tell_left_out(asked);
+        return Ok(());
+    }
+    println!("  These drives outside the game's folder are allowed:");
+    asked.lines().for_each(|line| println!("    {line}"));
+    allow_drives(&profile_text(dir, &asked.id)?, dir, asked)
+}
+
+fn profile_text(dir: &std::path::Path, id: &str) -> Result<String, String> {
+    let file = dir.join(format!("{}.conf", id));
+    std::fs::read_to_string(&file).map_err(|e| format!("{}: {}", file.display(), e))
+}
+
+/// The drives left out of the profile `id` in `dir`.
+fn outside_drives_of(
+    dir: &std::path::Path,
+    id: &str,
+) -> Result<Option<rust_dos::outside_drives::OutsideDrives>, String> {
+    let home = rust_dos::hostdirs::home_dir();
+    let text = profile_text(dir, id)?;
+    Ok(rust_dos::outside_drives::find(id, &text, dir, home.as_deref()))
+}
+
+/// Tell the terminal which drives of a game stay left out, where no window
+/// can ask about them.
+pub(crate) fn tell_left_out(asked: &rust_dos::outside_drives::OutsideDrives) {
+    println!(
+        "  These drives outside the game's folder are left out \
+         (--import with --allow-outside-drives allows them):"
+    );
+    asked.lines().for_each(|line| println!("    {line}"));
 }
 
 /// The command line's options over the configuration's settings.
@@ -673,14 +746,19 @@ pub(crate) fn start_dos(
             config_warning(cpu, &format!("{}: {}", file.display(), warning));
         }
     }
-    let mut commands = vec![StartupItem::Lines(config.autoexec.clone())];
+    let lines = config.autoexec.clone();
+    let mut commands = vec![match config.kept_to.is_some() {
+        true => StartupItem::Lines(lines),
+        false => StartupItem::HostLines(lines),
+    }];
     // A disk image that boots at startup boots after the [autoexec] lines,
     // which may mount more for it, in place of AUTOEXEC.BAT: the system on
     // the disk has its own.
-    commands.push(match startup_boot(cpu, args.no_boot || startup_game.is_some()) {
-        Some(drive) => StartupItem::Lines(vec![format!("BOOT -l {}", disk::drive_key(drive))]),
-        None => StartupItem::BatchFile("C:\\AUTOEXEC.BAT".to_string()),
-    });
+    let (item, warning) = rust_dos::boot::after_autoexec(cpu, args.no_boot || startup_game.is_some());
+    if let Some(warning) = warning {
+        config_warning(cpu, &warning);
+    }
+    commands.push(item);
     // A newer version under the box: the answer if it comes in a moment,
     // else what the last check found.
     let update = update_check.as_mut().and_then(|check| {
@@ -688,7 +766,9 @@ pub(crate) fn start_dos(
         check.banner()
     });
     let update = update.as_deref().map(rust_dos::version_check::console_line);
-    let settings_key = config.hotkeys.table().key_text(rust_dos::hotkeys::Action::SettingsWindow);
+    let hotkeys = config.hotkeys.table();
+    let settings_key = hotkeys.key_text(rust_dos::hotkeys::Action::SettingsWindow);
+    let help_key = hotkeys.key_text(rust_dos::hotkeys::Action::HotkeyHelp);
     let mut notes = banner_notes(config, args.no_config);
     if let Some((entry, _, dir)) = startup_game {
         let profile = dir.join(format!("{}.conf", entry.id));
@@ -703,6 +783,8 @@ pub(crate) fn start_dos(
         update,
         commands,
         settings_key,
+        refused: Vec::new(),
+        help_key,
     };
     cpu.start_dos();
 }
@@ -1133,7 +1215,7 @@ mod tests {
         let mut cpu = crate::cpu::Cpu::new(c.to_path_buf());
         cpu.bus.set_cycles_per_ms(1000);
         cpu.post_mode = post;
-        let commands = vec![StartupItem::Lines(lines.to_vec())];
+        let commands = vec![StartupItem::HostLines(lines.to_vec())];
         cpu.startup = Startup { commands, ..Default::default() };
         cpu.start_dos();
         for _ in 0..20_000 {

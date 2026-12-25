@@ -15,7 +15,8 @@
 //! So does a directory shown on its own, with system files or none,
 //! C:\WINDOWS\FONTS, which every Windows has and setups copy their
 //! fonts into. A directory of the drive with a long name can have system
-//! files too, as C:\Program Files\Accessories has WordPad.
+//! files too, as C:\Program Files\Accessories has WordPad and
+//! C:\Program Files\Internet Explorer has Internet Explorer.
 
 use super::*;
 use std::collections::{BTreeMap, BTreeSet};
@@ -32,10 +33,10 @@ pub(super) struct SystemFiles {
     /// (`show_system_dir`), named as in `dirs`: taking their files away
     /// leaves them shown.
     own_dirs: BTreeSet<String>,
-    /// The long name in capitals of a directory of `dirs` that has one,
-    /// with the DOS name it has there (`set_long_system_files`):
+    /// The long names in capitals of the directories of `dirs` that have
+    /// one, with the DOS names they have there (`set_long_system_files`):
     /// "C:\PROGRAM FILES\ACCESSORIES" and "C:\PROGRA~1\ACCESS~1".
-    long_dir: Option<(String, String)>,
+    long_dirs: BTreeMap<String, String>,
     /// Programs that DOS's EXEC and the shell find by their full paths in
     /// capitals while no directory shows them (`set_exec_programs`).
     exec_programs: BTreeMap<String, Bytes>,
@@ -53,20 +54,19 @@ impl SystemFiles {
     }
 
     /// `path`, fully qualified in capitals, in the DOS names `dirs` has:
-    /// each folder that it gives by the long name of `long_dir` by its DOS
-    /// name, so "C:\PROGRAM FILES\ACCESS~1\A.TXT" is
+    /// each folder that it gives by the long name of one of `long_dirs` by
+    /// its DOS name, so "C:\PROGRAM FILES\ACCESS~1\A.TXT" is
     /// "C:\PROGRA~1\ACCESS~1\A.TXT".
     fn in_dos_names(&self, path: String) -> String {
-        let Some((long, short)) = &self.long_dir else {
-            return path;
-        };
-        let mut names: Vec<&str> = path.split('\\').collect();
-        let known = long.split('\\').zip(short.split('\\'));
-        for (name, (long, short)) in names.iter_mut().zip(known) {
-            if *name == long {
-                *name = short;
-            } else if *name != short {
-                break;
+        let mut names: Vec<String> = path.split('\\').map(str::to_string).collect();
+        for (long, short) in &self.long_dirs {
+            let known = long.split('\\').zip(short.split('\\'));
+            for (name, (long, short)) in names.iter_mut().zip(known) {
+                if name == long {
+                    *name = short.to_string();
+                } else if name != short {
+                    break;
+                }
             }
         }
         names.join("\\")
@@ -133,11 +133,12 @@ impl DiskController {
     /// `set_system_files` for a directory of the drive whose path `dir`
     /// has long names, "C:\Program Files\Accessories": its files show by
     /// those names and by the DOS names the drive gives them. Where the
-    /// drive doesn't have the directory, none show. There is one such
-    /// directory at a time, and this takes the files of the one before
-    /// away.
+    /// drive doesn't have the directory, none show. This takes away the
+    /// files that the directory of that long name showed before, at the
+    /// DOS names it had then.
     pub fn set_long_system_files(&mut self, dir: &str, files: Vec<(String, Bytes)>) {
-        if let Some((_, before)) = self.system_files.long_dir.take() {
+        let long = dir.to_ascii_uppercase();
+        if let Some(before) = self.system_files.long_dirs.remove(&long) {
             self.set_system_files(&before, Vec::new());
         }
         if files.is_empty() {
@@ -147,7 +148,7 @@ impl DiskController {
             return;
         };
         self.set_system_files(&short, files);
-        self.system_files.long_dir = Some((dir.to_ascii_uppercase(), short));
+        self.system_files.long_dirs.insert(long, short);
     }
 
     /// The path in capitals of the directory `dir`, fully qualified and

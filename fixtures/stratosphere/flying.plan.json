@@ -33,6 +33,25 @@
      "mode"
     ]
    }
+  },
+  "toadforce": {
+   "window": "none",
+   "toadforce_gl": false,
+   "audio_peak": true,
+   "renderer": [
+    "video.toadforce.renderer",
+    "software"
+   ],
+   "answers": {
+    "/api/status": [
+     "video.name",
+     "activity.flips",
+     "program"
+    ],
+    "/api/win32/ddraw": [
+     "mode"
+    ]
+   }
   }
  },
  "stops": [
@@ -64,7 +83,7 @@
     },
     {
      "type": "wait_frame",
-     "hash": "f4338622f2f4ceed40e12f0b",
+     "hash": "66d92665c7ff56ffc94e22de",
      "label": "menu",
      "timeout_ms": 30000
     }

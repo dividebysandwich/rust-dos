@@ -227,8 +227,11 @@ fn argify(
     (out, found_file)
 }
 
-/// The file `name` as SearchPathA finds it in `directory` and then the
-/// usual places, ".exe" added if it has no extension.
+/// The file `name` in `directory`, or the current one if it is empty, and
+/// then in the system and Windows directories and on PATH, ".exe" added if
+/// it has no extension. The running program's directory isn't looked in:
+/// a "setup.exe" that goes to another folder and opens "setup.exe" gets
+/// the one there (fixtures/probe-application-name, on Windows 98 SE).
 fn search(cpu: &mut Cpu, directory: &str, name: &str) -> Option<String> {
     let file = name.rsplit(['\\', '/']).next().unwrap_or(name);
     let candidates = if file.contains('.') {
@@ -237,10 +240,7 @@ fn search(cpu: &mut Cpu, directory: &str, name: &str) -> Option<String> {
         vec![name.to_string(), format!("{}.exe", name)]
     };
     for candidate in candidates {
-        let dirs = (!directory.is_empty()).then_some(directory);
-        let found = files::search(cpu, dirs, &candidate)
-            .or_else(|| dirs.and_then(|_| files::search(cpu, None, &candidate)));
-        if let Some(found) = found {
+        if let Some(found) = files::search_from(cpu, directory, &candidate) {
             // The file system drops dots at the end of a name.
             let file = found.rsplit(['\\', '/']).next().unwrap_or(&found);
             if file.trim_end_matches('.').is_empty() {
@@ -305,9 +305,18 @@ fn find_command(
 /// and its directories on every drive are as they were afterwards.
 fn run(cpu: &mut Cpu, line: &str, directory: &str, show: u32) -> Result<u32, u32> {
     let before = Directories::now(cpu);
-    let moved = !directory.is_empty()
-        && is_directory(cpu, directory)
-        && files::change_directory(cpu, directory).is_ok();
+    // With a directory that isn't there the program starts in the root of
+    // its drive, and with a drive that isn't there not at all
+    // (fixtures/probe-application-name, lines.c).
+    let mut directory = directory.to_string();
+    if !directory.is_empty() && !is_directory(cpu, &directory) {
+        directory = files::full_path(cpu, &directory);
+        directory.truncate(3);
+        if !is_directory(cpu, &directory) {
+            return Err(SE_ERR_ACCESSDENIED);
+        }
+    }
+    let moved = !directory.is_empty() && files::change_directory(cpu, &directory).is_ok();
     cpu.bus
         .log_string(&format!("[W32] ShellExecute runs {}", line));
     let started = files::run(cpu, line, show);
@@ -404,10 +413,15 @@ fn execute(cpu: &mut Cpu, mut request: Request) -> (u32, Option<u32>) {
         .as_deref()
         .is_none_or(|v| v.eq_ignore_ascii_case("open"));
     if is_program(&path) && opens {
-        let line = match request.parameters.as_str() {
-            "" => format!("\"{}\"", path),
-            p => format!("\"{}\" {}", path, p),
-        };
+        // A Windows program gets the blank without parameters too, and a
+        // DOS program an empty command tail (fixtures/probe-application-name,
+        // on Windows 98 SE).
+        let dos = request.parameters.is_empty()
+            && cpu
+                .peek_program_file(&path)
+                .is_some_and(|file| crate::win32::dosvm::is_program(&path, &file));
+        let blank = if dos { "" } else { " " };
+        let line = format!("\"{}\"{}{}", path, blank, request.parameters);
         return finish(cpu, &line, &request);
     }
     if extension(&path).is_some_and(|e| e.eq_ignore_ascii_case("lnk"))

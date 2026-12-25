@@ -32,6 +32,7 @@ pub mod video_bus;
 
 pub use verite::bios as verite_bios;
 pub use mach64::bios as mach64_bios;
+pub use drives::NextDisc;
 
 pub trait Device {
     /// Return the set of I/O ports this device owns.
@@ -47,7 +48,8 @@ pub trait Device {
 }
 
 /// RAM of a machine made without a size (`Bus::new`), and of one whose
-/// configuration doesn't set `memsize` with a CPU up to a Pentium
+/// configuration doesn't set `memsize` with a CPU up to a Pentium, no
+/// ToadForce and the built-in Windows not on from the start
 /// (`config::default_memsize` has the rule).
 pub const DEFAULT_MEMORY_MB: usize = 16;
 
@@ -233,6 +235,14 @@ pub struct Bus {
     /// more speed runs through (`Pacer::end_cpu_frame`). Only differences
     /// between two points count, so a save state leaves it out.
     pub yielded: u64,
+    /// Of `Clock::stalled`, the counts charged for time a period PC's own
+    /// code took that the emulator stands in for (`stall_charged`). The
+    /// host's speed counts them neither as instructions it ran nor as
+    /// waits, and the halted share counts them as run
+    /// (`Pacer::end_cpu_frame`). Only differences between two points
+    /// count, so a save state leaves it out. On the bus, as the clock
+    /// keeps to two cache lines (`cpu::layout`).
+    pub charged: u64,
     /// What the user should hear of the host folders shared with a booted
     /// system (`shared_disk`): copies back and failures, for the screen.
     pub disk_notices: Vec<String>,
@@ -268,10 +278,11 @@ pub struct Bus {
     pub mixer_changed: bool,
     /// Display Properties picked the built-in Windows' desktop depth
     /// (`sysparams::set_desktop_depth`), which the frontend takes over
-    /// into its `win32_depth` setting.
+    /// into its `windows_color_depth` setting.
     pub win32_depth_changed: bool,
     /// The frames the program drew: the retraces after which the picture
-    /// had changed, or while it flips pages, the flips (see `sync_display`).
+    /// had changed, or while it flips pages, the flips that showed
+    /// (`count_frame`).
     pub frames_drawn: u64,
     /// Retraces counted, and the one of the last page flip.
     retraces: u64,
@@ -350,8 +361,8 @@ pub struct Bus {
     /// The state of DOS last written to the SDA (`dos_data::ProcessState`),
     /// so that a DOS call can tell what a program changed there itself.
     /// None while the SDA holds nothing a program wrote: before the first
-    /// DOS call, after the DOS data segment is written afresh (the shell
-    /// clears it when it starts a program) and after a state is loaded.
+    /// DOS call, once the shell is back or the DOS data segment is written
+    /// afresh, and after a state is loaded.
     pub sda_written: Option<crate::dos_data::ProcessState>,
     /// The log file `log_string` writes to, if the emulator opened one.
     pub log_file: Option<crate::log::LogFile>,
@@ -398,10 +409,12 @@ pub struct Bus {
     /// present goes through, the 3dfx card's sharing it.
     pub frame_cap: crate::frame_cap::Shared,
     /// What to tell the user on the screen, a title over details, for the
-    /// frontend to show.
+    /// frontend to show (`sound::take_notices`).
     pub notices: Vec<(String, String)>,
-    /// The program last told it lacks Glide's DOS overlay (`overlay`).
-    pub glide_hint: Option<u16>,
+    /// What a DOS program's Glide overlay was found to be (`overlay`).
+    pub glide: crate::voodoo::overlay::Glide,
+    /// The files that programs couldn't make or write (`file_trouble`).
+    pub file_trouble: crate::file_trouble::FileTrouble,
     /// A booted system's IDE channels, primary and secondary, with its
     /// hard disks and CD-ROM drive.
     pub ide: [Option<crate::ide::Channel>; 2],
@@ -427,8 +440,18 @@ pub struct Bus {
     /// The `game_fixes` setting: apply the fixes `game_fixes` knows to the
     /// games they recognise, but for those `game_fixes_off` names.
     pub game_fixes: bool,
+    /// The only fixes a `game_fixes` list allows, or None for all.
+    pub game_fixes_only: Option<Vec<String>>,
     pub game_fixes_off: Vec<String>,
-    /// The fix of `game_fixes::Kind::Read` for each file DOS has read
+    /// The names of the game fixes that have applied since the prompt last
+    /// started a program (`exec::load_program`), the one a report to the
+    /// almanac is about, in the order they first did
+    /// (`Bus::game_fix_applied`), which the report names
+    /// (`almanac::report`). A save state keeps them, as its memory holds
+    /// their patches: a load puts back the state's, and a state saved
+    /// before states kept them has none.
+    pub game_fixes_applied: Vec<&'static str>,
+    /// The fix of `game_fixes::Kind::FileAtRead` for each file DOS has read
     /// that could have one (`game_fixes::read_candidate`), by the file's
     /// key (`DiskController::handle_key`) and size: None when its bytes
     /// aren't the game's. A cache of what the file holds, so save states
@@ -459,8 +482,14 @@ pub struct Bus {
     pub net: crate::net::Net,
     /// The serial ports.
     pub serial: crate::serial::Serial,
-    /// The drive with the built-in Ultrasound software, if any.
+    /// The drive with the Ultrasound software (`ultrasnd::drive`), if any.
     ultrasnd_drive: Option<u8>,
+    /// Whether ULTRADIR would be on such a drive, and there is no software
+    /// to put on one.
+    pub ultrasnd_missing: bool,
+    /// The program (its PSP) last told that it lacks the Ultrasound's
+    /// patches (`ultrasnd::looked_for`).
+    pub ultrasnd_lacked: Option<u16>,
     /// The CD drive playing audio tracks, for MSCDEX.
     pub cdaudio: crate::cdrom::audio::CdPlayer,
     /// The time disk access takes, and the drives' noises.
@@ -476,6 +505,12 @@ pub struct Bus {
     /// The drives read or written since the front end last looked (bit n
     /// for drive n), for its activity lights.
     pub drives_active: u32,
+    /// The drives another disk went into since the front end last looked
+    /// (bit n for drive n), for its message.
+    pub disks_in: u32,
+    /// The CD-ROM or floppy drive that was read or changed last, whose
+    /// disc the front end offers to change.
+    pub last_disc_drive: Option<u8>,
     /// What MSCDEX keeps between calls.
     pub mscdex: crate::interrupts::mscdex::MscdexState,
     /// Mixed output (44.1 kHz stereo, interleaved) rendered up to
@@ -1919,6 +1954,22 @@ impl Bus {
         self.refresh_irq();
     }
 
+    /// Go on with the batch that `start_batch` started at `speed`. It ends
+    /// at the emulated time it was to end at, and so does a stop before the
+    /// next timer event that a wait asked for (`Clock::deadline`).
+    pub fn slow_batch(&mut self, speed: u32) {
+        let clock = &self.clock;
+        let ticks = |count: u64| (count != u64::MAX).then(|| clock.ticks_at(count));
+        let (end, stop) = (ticks(clock.batch_end()), ticks(clock.deadline));
+        self.set_cycles_per_ms(speed);
+        let count = |clock: &crate::timer::Clock, ticks: Option<u64>| {
+            ticks.map_or(u64::MAX, |ticks| clock.icount_at(ticks))
+        };
+        self.clock.set_batch_end(count(&self.clock, end));
+        self.clock.schedule(self.next_event());
+        self.clock.deadline = self.clock.deadline.min(count(&self.clock, stop));
+    }
+
     /// Recompute when the next timer event is due, after a device's own
     /// time for one changed outside `service_timers` (the built-in
     /// Windows's multimedia timers and sound device).
@@ -1949,6 +2000,17 @@ impl Bus {
         let Some(speed) = self.activity.work_return.take() else {
             return;
         };
+        // A batch slowed down for the sound (`SoundGuard`) goes back to this
+        // speed after it.
+        if let Some(from) = &mut self.audio_feed.held.from
+            && speed < *from
+        {
+            *from = speed;
+            if speed >= self.clock.cycles_per_ms() {
+                self.activity.work_cuts += 1;
+                return;
+            }
+        }
         if speed >= self.clock.cycles_per_ms() {
             return;
         }
@@ -2224,6 +2286,7 @@ impl Bus {
                 sb.out.clear();
             }
             self.audio_out.extend(std::iter::repeat_n(0, 2 * frames));
+            self.mixer.skip_history(frames);
             self.trim_audio();
             // The speaker held its level through the frames.
             self.speaker_high = 0.0;
@@ -2640,7 +2703,7 @@ impl Bus {
                 // ends.
                 if offset == 0x6 && value & 1 != 0 {
                     if self.game_fixes {
-                        self.apply_code_fixes();
+                        self.apply_memory_fixes();
                     }
                     self.end_work_boost();
                 }
@@ -2697,17 +2760,17 @@ impl Bus {
     fn opl_data(&mut self, bank: Option<usize>, value: u8) {
         // An FM driver looks for the chip before it plays: it masks and
         // stops both timers (60h to register 4), then resets their flags
-        // (80h). The code fixes look for such drivers then, as the DSP's
-        // reset does for the Sound Blaster's (`game_fixes`). A program
-        // that runs a timer resets the flags with it running, which
-        // doesn't search again.
+        // (80h). The memory fixes (`game_fixes::Kind::MemoryAtSoundReset`)
+        // look for such drivers then, as the DSP's reset does for the Sound
+        // Blaster's. A program that runs a timer resets the flags with it
+        // running, which doesn't search again.
         if self.game_fixes
             && bank.unwrap_or(0) == 0
             && self.opl.address() == 4
             && value == 0x80
             && self.opl.timers_idle()
         {
-            self.apply_code_fixes();
+            self.apply_memory_fixes();
         }
         self.audio_catch_up();
         let now = self.clock.now_micros();
@@ -2886,6 +2949,24 @@ impl Bus {
         let before = self.clock.stalled;
         self.clock.stall_to(ticks);
         self.yielded += self.clock.stalled - before;
+    }
+
+    /// `Clock::stall` for `ns` nanoseconds that a period PC's own code
+    /// took and the emulator stands in for at almost no cost, such as
+    /// Windows 98's conversion of a DIB into a bitmap (`gdi32::upload`).
+    /// Auto's estimate of the host's speed leaves these counts out
+    /// (`charged`). Counted as `Clock::stall_offloaded` counts, they would
+    /// be instructions the host ran in no time, and a program that loads
+    /// its pictures as it starts would make the host look two or three
+    /// times as fast as it is: Deadlock II's loads as it starts took
+    /// `Auto` from about 180,000 to 545,000 to 611,000 cycles/ms. As plain
+    /// `Clock::stall` counts, they would be a device holding the
+    /// processor (`waited`), which made `Auto` start at its top speed and
+    /// then scatter.
+    pub fn stall_charged(&mut self, ns: u64) {
+        let before = self.clock.stalled;
+        self.clock.stall(ns);
+        self.charged += self.clock.stalled - before;
     }
 
     /// Start or stop the clock's periodic interrupt and the look for its
@@ -3767,10 +3848,18 @@ impl Bus {
         self.clock.past_blanking(end, &refresh)
     }
 
+    /// `latch_display`, for a screen that is drawn from card memory next,
+    /// from the start latched: what a ToadForce's host renderer drew of
+    /// the picture is read back into it.
+    pub fn sync_display(&mut self) {
+        self.latch_display();
+        self.toadforce_show();
+    }
+
     /// Latch the display Start Address if emulated time has passed the
     /// start of a vertical retrace since it was last latched, as the CRTC
     /// does at every retrace.
-    pub fn sync_display(&mut self) {
+    pub(crate) fn latch_display(&mut self) {
         // The 3dfx card's picture changed, or it took or gave back the
         // monitor: draw the screen anew.
         if let Some(v) = &mut self.voodoo
@@ -3814,10 +3903,6 @@ impl Bus {
             }
             self.count_frame();
         }
-        // The screen is drawn from card memory next, from the start
-        // latched above: what a ToadForce's host renderer drew of the
-        // picture is read back into it.
-        self.toadforce_show();
     }
 
     /// After a switch between text and graphics made through the attribute
@@ -3899,7 +3984,11 @@ impl Bus {
     /// that flips pages draws the next frame out of sight, so while it
     /// flips (a flip within the last second or so) only the flips count.
     /// The 3dfx card only ever flips. A frame the built-in Windows'
-    /// DirectDraw showed counts once, however many blits made it.
+    /// DirectDraw showed counts once, however many blits made it. On a
+    /// Banshee, a Voodoo3 and a ToadForce, whose display goes over to
+    /// another surface at once, each of its flips counts. The other cards
+    /// go over at the retrace, so of two flips before it only the last
+    /// one shows.
     ///
     /// GDI's drawing that changed the picture counts as a frame too. On
     /// the VGA and the VESA modes it marks the rows it changed, as the
@@ -3913,6 +4002,7 @@ impl Bus {
         let flipped = std::mem::take(&mut self.vga.flipped);
         let drawn = std::mem::take(&mut self.vga.drawn);
         let presented = std::mem::take(&mut self.vga.presented);
+        let page_flips = u64::from(std::mem::take(&mut self.vga.page_flips));
         let gdi = std::mem::take(&mut self.vga.gdi_changed);
         // While the 3dfx card shows, its buffer swaps are the frames, or
         // on a Banshee or Voodoo3, what DirectDraw shows in its memory.
@@ -3925,8 +4015,8 @@ impl Bus {
                 let presenting = self
                     .last_present
                     .is_some_and(|at| self.retraces - at < 70);
-                let shown = presented || (gdi && !presenting);
-                self.frames_drawn += swapped.max(u64::from(shown));
+                let shown = u64::from(presented || (gdi && !presenting));
+                self.frames_drawn += swapped.max(shown).max(page_flips);
                 self.activity.swapped(swapped);
                 return;
             }
@@ -3936,7 +4026,9 @@ impl Bus {
         }
         let flipping = self.last_flip.is_some_and(|at| self.retraces - at < 70);
         if flipped || presented || (drawn && !flipping) {
-            self.frames_drawn += 1;
+            let toadforce = self.toadforce.as_deref();
+            let at_once = toadforce.is_some_and(|card| card.display.shown().is_some());
+            self.frames_drawn += if at_once { page_flips.max(1) } else { 1 };
         }
     }
 

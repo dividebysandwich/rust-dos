@@ -421,6 +421,9 @@ const DEV2_ADD_VIEWPORT: u32 = 6;
 const DEV2_BEGIN_SCENE: u32 = 10;
 const DEV2_END_SCENE: u32 = 11;
 const DEV2_SET_CURRENT_VIEWPORT: u32 = 13;
+const DEV2_SET_RENDER_STATE: u32 = 23;
+const DEV2_SET_LIGHT_STATE: u32 = 25;
+const DEV2_SET_TRANSFORM: u32 = 26;
 const DEV2_DRAW_PRIMITIVE: u32 = 29;
 const DEV7_BEGIN_SCENE: u32 = 5;
 const DEV7_END_SCENE: u32 = 6;
@@ -450,6 +453,9 @@ const D3DFVF_XYZ: u32 = 0x2;
 const D3DFVF_XYZRHW: u32 = 0x4;
 const D3DFVF_NORMAL: u32 = 0x10;
 const D3DFVF_DIFFUSE: u32 = 0x40;
+const D3DFVF_SPECULAR: u32 = 0x80;
+/// D3DFVF_LVERTEX: XYZ, a reserved word, DIFFUSE, SPECULAR and TEX1.
+const LVERTEX_FVF: u32 = 0x1E2;
 const D3DVOP_TRANSFORM: u32 = 0x1;
 const D3DVOP_LIGHT: u32 = 0x400;
 const D3DPT_POINTLIST: u32 = 1;
@@ -549,6 +555,68 @@ fn start_in(
     let mode = [Arg::I(640), Arg::I(480), Arg::I(bpp), Arg::I(0), Arg::I(0)];
     let args = if ex { &mode[..] } else { &mode[..3] };
     c.com(a, l, DD, DD_SET_DISPLAY_MODE, args)
+}
+
+// The Trio64 run in fixtures/probe-d3d-surface-device shows
+// E_NOINTERFACE rather than E_OUTOFMEMORY on the primary adapter.
+#[test]
+fn a_surface_on_an_adapter_without_a_hal_clears_the_failed_query() {
+    let mut d = data();
+    target_desc(&mut d, DESC, 108, 64, 64);
+    put32(&mut d, DEVICE1, 1);
+    let (exe, data) = program(&[USER32, DDRAW], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        start(a, l, &mut c, false, false)?;
+        let args = [Arg::At(DESC), Arg::At(TARGET), Arg::I(0)];
+        c.com(a, l, DD, DD_CREATE_SURFACE, &args)?;
+        let args = [Arg::At(IID_HAL), Arg::At(DEVICE1)];
+        c.com(a, l, TARGET, QUERY_INTERFACE, &args)?;
+        finish(a, l)
+    });
+    // The Voodoo2 is an add-on. DirectDrawCreate here asks for
+    // the primary display, which has no HAL.
+    let mut cpu = machine_with("surface_no_hal", Some(Board::Voodoo2), exe);
+    run_until_done(&mut cpu, data);
+    assert_eq!(&results(&cpu, data, 6)[4..], &[0, 0x8000_4002]);
+    assert_eq!(peek(&cpu, data + DEVICE1), 0);
+}
+
+// On Windows 98 SE the HAL device queried on Surface1 shares its
+// count and cannot be upgraded to Device2 (#4465). See
+// fixtures/probe-d3d-surface-device.
+#[test]
+fn a_surface_device_counts_on_the_surface_and_refuses_device2() {
+    const IID_DEVICE2: u32 = 0x190;
+    let mut d = data();
+    put32(&mut d, DEVICE, 1);
+    guid(
+        &mut d,
+        IID_DEVICE2,
+        0x9328_1501,
+        0x8CF8,
+        0x11D0,
+        [0x89, 0xAB, 0x00, 0xA0, 0xC9, 0x05, 0x41, 0x29],
+    );
+    target_desc(&mut d, DESC, 108, 64, 64);
+    let (exe, data) = program(&[USER32, DDRAW], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        start(a, l, &mut c, false, false)?;
+        let args = [Arg::At(DESC), Arg::At(TARGET), Arg::I(0)];
+        c.com(a, l, DD, DD_CREATE_SURFACE, &args)?;
+        let args = [Arg::At(IID_HAL), Arg::At(DEVICE1)];
+        c.com(a, l, TARGET, QUERY_INTERFACE, &args)?;
+        let args = [Arg::At(IID_DEVICE2), Arg::At(DEVICE)];
+        c.com(a, l, DEVICE1, QUERY_INTERFACE, &args)?;
+        c.com(a, l, DEVICE1, 1, &[])?;
+        c.com(a, l, TARGET, 2, &[])?;
+        c.com(a, l, DEVICE1, 2, &[])?;
+        c.com(a, l, DEVICE1, 2, &[])?;
+        finish(a, l)
+    });
+    let mut cpu = machine("surface_device", exe);
+    run_until_done(&mut cpu, data);
+    assert_eq!(&results(&cpu, data, 11)[4..], &[0, 0, 0x8007_0057, 3, 2, 1, 0]);
+    assert_eq!(peek(&cpu, data + DEVICE), 0);
 }
 
 /// Direct3D 7: a device on a 64x64 surface, three vertices with normals
@@ -1232,6 +1300,9 @@ const DEV3_BEGIN_SCENE: u32 = 9;
 const DEV3_END_SCENE: u32 = 10;
 const DEV3_SET_CURRENT_VIEWPORT: u32 = 12;
 const DEV3_SET_RENDER_STATE: u32 = 22;
+const DEV3_SET_LIGHT_STATE: u32 = 24;
+const DEV3_SET_TRANSFORM: u32 = 25;
+const DEV3_MULTIPLY_TRANSFORM: u32 = 27;
 const DEV3_DRAW_PRIMITIVE: u32 = 28;
 const VP3_CLEAR: u32 = 12;
 const VP3_CLEAR2: u32 = 20;
@@ -1244,6 +1315,7 @@ const DEV7_SET_TEXTURE_STAGE_STATE: u32 = 37;
 const DDCKEY_SRCBLT: u32 = 8;
 const TSS_COLOROP: u32 = 1;
 const TSS_ALPHAOP: u32 = 4;
+const TOP_DISABLE: u32 = 1;
 const TOP_SELECTARG2: u32 = 3;
 const TOP_SELECTARG1: u32 = 2;
 const TOP_ADD: u32 = 7;
@@ -1336,9 +1408,10 @@ enum Step {
     Draw(Vec<Tl>),
     /// DrawPrimitive of another D3DPT_ type, such as a point or line list.
     Prims(u32, Vec<Tl>),
-    /// A method of the device (Direct3D 7) with numbers for arguments
-    /// and, after them, a pointer to words if there are any:
-    /// SetTransform, SetLight, SetMaterial, LightEnable.
+    /// A method of the device, by its place in the interface that the
+    /// scene draws through, with numbers for arguments and, after them,
+    /// a pointer to words if there are any: SetTransform, SetLight,
+    /// SetMaterial, LightEnable.
     Call(u32, Vec<u32>, Vec<u32>),
     /// DrawPrimitive of a triangle list of vertices that aren't
     /// transformed, laid out as the FVF: the words of all of them, and
@@ -1381,6 +1454,9 @@ const SCENE_READS: std::ops::Range<u32> = BUFFER + 4..DONE;
 /// Which Direct3D draws a scene.
 #[derive(Clone, Copy, PartialEq)]
 enum Api {
+    /// Direct3D 5: IDirect3DDevice2, cleared through its viewport to
+    /// black, whatever the scene's color.
+    D3D5,
     /// Direct3D 6: IDirect3DDevice3, cleared through its viewport.
     D3D6,
     /// Direct3D 7: IDirect3DDevice7.
@@ -1390,6 +1466,13 @@ enum Api {
     D3D7Tnl,
     /// Direct3D 7 on the RGB device, which draws on the processor.
     D3D7Rgb,
+}
+
+impl Api {
+    /// Whether it is Direct3D 7, with DirectDraw 7's surfaces.
+    fn seven(self) -> bool {
+        !matches!(self, Api::D3D5 | Api::D3D6)
+    }
 }
 
 struct Scene {
@@ -1458,7 +1541,7 @@ fn scene_program_with(
     if scene.api == Api::D3D7Rgb {
         rgb_guid(&mut d, IID_HAL);
     }
-    let size = if scene.api != Api::D3D6 { 124 } else { 108 };
+    let size = if scene.api.seven() { 124 } else { 108 };
     let (zw, zh) = if let Some(board) = scene.card {
         let d1 = if board == Board::Voodoo2 {
             (0x472B_EA00, 0x40DF, 0x11D1)
@@ -1485,7 +1568,7 @@ fn scene_program_with(
     put32(&mut d, LOCK_DESC, size);
     put32(&mut d, TEX_LOCK_DESC, 124);
     // D3DVIEWPORT7: all of the surface, depths 0 to 1; or D3DVIEWPORT2.
-    if scene.api != Api::D3D6 {
+    if scene.api.seven() {
         put32(&mut d, VIEW + 8, 64);
         put32(&mut d, VIEW + 12, 64);
         put_f32s(&mut d, VIEW + 16, &[0.0, 1.0]);
@@ -1558,7 +1641,7 @@ fn scene_program_with(
             step,
             Step::Stage(..) | Step::Key(_) | Step::ReadState { .. }
         ) {
-            assert!(scene.api != Api::D3D6, "a Direct3D 7 step");
+            assert!(scene.api.seven(), "a Direct3D 7 step");
         }
         if let Step::ReadState { output, .. } = step {
             let word = *output..*output + 4;
@@ -1635,12 +1718,17 @@ fn scene_program_with(
         }
     }
     assert!(at <= RESULTS, "too many vertices");
-    let ex = scene.api != Api::D3D6;
+    let ex = scene.api.seven();
+    let five = scene.api == Api::D3D5;
     program(&[USER32, DDRAW], &d, |a, l| {
         let mut c = Calls { next: 0 };
         let add_on = scene.card.is_some_and(|b| b != Board::Voodoo3);
         start_in(a, l, &mut c, ex, add_on, bpp)?;
-        let iid = if ex { IID_D3D7 } else { IID_D3D3 };
+        let iid = match scene.api {
+            Api::D3D5 => IID_D3D2,
+            Api::D3D6 => IID_D3D3,
+            _ => IID_D3D7,
+        };
         c.com(a, l, DD, QUERY_INTERFACE, &[Arg::At(iid), Arg::At(D3D)])?;
         c.com(
             a,
@@ -1730,6 +1818,19 @@ fn scene_program_with(
             )?;
             c.com(a, l, DEVICE, DEV7_BEGIN_SCENE, &[])?;
             (DEV7_SET_RENDER_STATE, DEV7_DRAW_PRIMITIVE)
+        } else if five {
+            let args = [Arg::At(IID_HAL), Arg::Val(TARGET), Arg::At(DEVICE)];
+            c.com(a, l, D3D, D3D2_CREATE_DEVICE, &args)?;
+            let args = [Arg::At(VIEWPORT), Arg::I(0)];
+            c.com(a, l, D3D, D3D2_CREATE_VIEWPORT, &args)?;
+            c.com(a, l, DEVICE, DEV2_ADD_VIEWPORT, &[Arg::Val(VIEWPORT)])?;
+            c.com(a, l, VIEWPORT, VP2_SET_VIEWPORT2, &[Arg::At(VIEW)])?;
+            let args = [Arg::Val(VIEWPORT)];
+            c.com(a, l, DEVICE, DEV2_SET_CURRENT_VIEWPORT, &args)?;
+            let args = [Arg::I(1), Arg::At(RECT), Arg::I(D3DCLEAR_TARGET)];
+            c.com(a, l, VIEWPORT, VP3_CLEAR, &args)?;
+            c.com(a, l, DEVICE, DEV2_BEGIN_SCENE, &[])?;
+            (DEV2_SET_RENDER_STATE, DEV2_DRAW_PRIMITIVE)
         } else {
             c.com(
                 a,
@@ -1937,7 +2038,11 @@ fn scene_program_with(
                 }
             }
         }
-        let end = if ex { DEV7_END_SCENE } else { DEV3_END_SCENE };
+        let end = match scene.api {
+            Api::D3D5 => DEV2_END_SCENE,
+            Api::D3D6 => DEV3_END_SCENE,
+            _ => DEV7_END_SCENE,
+        };
         c.com(a, l, DEVICE, end, &[])?;
         read_target(a, l, &mut c, bpp)?;
         finish(a, l)
@@ -2058,6 +2163,16 @@ struct SceneRun {
 /// that drew it with `toadforce`, once every call but its Clear and
 /// ViewportClear steps succeeded.
 fn run_scene_on(test: &str, scene: &Scene, toadforce: bool) -> SceneRun {
+    let run = run_scene_anyhow(test, scene, toadforce);
+    if toadforce {
+        drew_on_the_card(&run.cpu, scene);
+    }
+    run
+}
+
+/// The same, whether the ToadForce or the pipeline transformed the
+/// vertices.
+fn run_scene_anyhow(test: &str, scene: &Scene, toadforce: bool) -> SceneRun {
     let mut checked = Vec::new();
     let (exe, data) = scene_program_with(scene, 16, false, &mut checked);
     let mut cpu = if toadforce {
@@ -2066,9 +2181,6 @@ fn run_scene_on(test: &str, scene: &Scene, toadforce: bool) -> SceneRun {
         machine_with(test, scene.card, exe)
     };
     run_until_done(&mut cpu, data);
-    if toadforce {
-        drew_on_the_card(&cpu, scene);
-    }
     let n = peek(&cpu, data + CALLS);
     let r = results(&cpu, data, n);
     let mut others = (1..n).filter(|i| !checked.contains(i));
@@ -2522,6 +2634,152 @@ fn blending_by_the_current_alpha_on_stage_0_blends_by_the_diffuse_alpha() {
         assert_rgb(&p, 16, 32, [255, 64, 64], 8);
         assert_rgb(&p, 48, 32, [191, 0, 64], 8);
     }
+}
+
+/// Stage 0 off, with a texture bound and ALPHAOP still naming it, draws
+/// the diffuse color and alpha alone, as Croc 2's plain triangles have
+/// it (#4706). A blue texture with alpha 1 on a red quad with alpha
+/// 0x80, over black: half red, where the texture would show as blue or
+/// its alpha as full red.
+fn check_stage_0_off(name: &str, api: Api, toadforce: bool) {
+    for op in [TOP_DISABLE, TOP_SELECTARG1, TOP_MODULATE] {
+        let scene = Scene {
+            api,
+            card: None,
+            clear: 0,
+            zbuffer: None,
+            texture: Some([0xF00F; 64]),
+            texture_alpha: true,
+            texture_system: false,
+            steps: vec![
+                Step::State(RS_ALPHABLENDENABLE, 1),
+                Step::State(RS_SRCBLEND, 5),
+                Step::State(RS_DESTBLEND, 6),
+                Step::Stage(TSS_COLOROP, TOP_DISABLE),
+                Step::Stage(TSS_ALPHAOP, op),
+                Step::Draw(quad(0.0, 0.0, 64.0, 64.0, 0.5, 0x80FF_0000)),
+            ],
+        };
+        let p = if toadforce {
+            draw_scene_toadforce(name, &scene)
+        } else {
+            draw_scene(name, &scene)
+        };
+        assert_rgb(&p, 32, 32, [128, 0, 0], 8);
+    }
+}
+
+/// ALPHAOP DISABLE under a COLOROP that is on leaves the diffuse alpha:
+/// a white texture with alpha 0x88 over black, selected, blends by the
+/// quad's 0x40 (fixtures/probe-d3d-stage-disable).
+fn check_alphaop_off(name: &str, api: Api, toadforce: bool) {
+    let scene = Scene {
+        api,
+        card: None,
+        clear: 0,
+        zbuffer: None,
+        texture: Some([0x8FFF; 64]),
+        texture_alpha: true,
+        texture_system: false,
+        steps: vec![
+            Step::State(RS_ALPHABLENDENABLE, 1),
+            Step::State(RS_SRCBLEND, 5),
+            Step::State(RS_DESTBLEND, 6),
+            Step::Stage(TSS_COLOROP, TOP_SELECTARG1),
+            Step::Stage(TSS_ALPHAOP, TOP_DISABLE),
+            Step::Draw(quad(0.0, 0.0, 64.0, 64.0, 0.5, 0x40FF_0000)),
+        ],
+    };
+    let p = if toadforce {
+        draw_scene_toadforce(name, &scene)
+    } else {
+        draw_scene(name, &scene)
+    };
+    assert_rgb(&p, 32, 32, [64; 3], 8);
+}
+
+/// The alpha of two textures, as 3dfx's drivers for the Voodoo3 draw it
+/// (fixtures/probe-d3d-stage-disable, "two stages"): a stage 1 that is off
+/// leaves the diffuse alpha, and so does an operation on the diffuse alpha
+/// and the texture's, in this order. A stage 0 that is off leaves what
+/// stage 1 makes of the textures' alphas, and the diffuse alpha comes in
+/// only where stage 1 names it. The texture is white with alpha 0x88, on
+/// both stages, and the quad's alpha 0xC0.
+#[test]
+fn alphaops_off_with_two_textures_voodoo3() {
+    const DIFFUSE: u32 = 0;
+    const CURRENT: u32 = 1;
+    const TEXTURE: u32 = 2;
+    for (first, second, [argument_1, argument_2], alpha) in [
+        (TOP_DISABLE, TOP_DISABLE, [TEXTURE, CURRENT], 0xC0),
+        (TOP_SELECTARG1, TOP_DISABLE, [TEXTURE, CURRENT], 0xC0),
+        (TOP_DISABLE, TOP_SELECTARG1, [TEXTURE, CURRENT], 0x88),
+        (TOP_DISABLE, TOP_SELECTARG2, [TEXTURE, CURRENT], 0x88),
+        (TOP_DISABLE, TOP_MODULATE, [TEXTURE, CURRENT], 0x48),
+        (TOP_SELECTARG1, TOP_MODULATE, [TEXTURE, CURRENT], 0x48),
+        (TOP_DISABLE, TOP_SELECTARG2, [TEXTURE, DIFFUSE], 0xC0),
+        (TOP_SELECTARG1, TOP_SELECTARG2, [TEXTURE, DIFFUSE], 0xC0),
+        (TOP_DISABLE, TOP_MODULATE, [TEXTURE, DIFFUSE], 0x66),
+        (TOP_SELECTARG1, TOP_MODULATE, [TEXTURE, DIFFUSE], 0x66),
+        (TOP_SELECTARG2, TOP_SELECTARG2, [DIFFUSE, TEXTURE], 0xC0),
+        (TOP_SELECTARG1, TOP_MODULATE, [DIFFUSE, TEXTURE], 0xC0),
+    ] {
+        let stage_1 = |s, v| Step::Call(DEV7_SET_TEXTURE_STAGE_STATE, vec![1, s, v], vec![]);
+        let scene = Scene {
+            api: Api::D3D7,
+            card: None,
+            clear: 0,
+            zbuffer: None,
+            texture: Some([0x8FFF; 64]),
+            texture_alpha: true,
+            texture_system: false,
+            steps: vec![
+                Step::State(RS_ALPHABLENDENABLE, 1),
+                Step::State(RS_SRCBLEND, 5),
+                Step::State(RS_DESTBLEND, 6),
+                Step::Texture(1),
+                Step::Stage(TSS_COLOROP, TOP_SELECTARG1),
+                Step::Stage(TSS_ALPHAOP, first),
+                stage_1(TSS_COLOROP, TOP_MODULATE),
+                stage_1(TSS_ALPHAOP, second),
+                stage_1(TSS_ALPHAARG1, argument_1),
+                stage_1(TSS_ALPHAARG2, argument_2),
+                Step::Draw(quad(0.0, 0.0, 64.0, 64.0, 0.5, 0xC0FF_0000)),
+            ],
+        };
+        let p = draw_scene("two_alphaops_off_voodoo3", &scene);
+        assert_rgb(&p, 32, 32, [alpha; 3], 8);
+    }
+}
+
+#[test]
+fn an_alphaop_off_leaves_the_diffuse_alpha_voodoo3() {
+    check_alphaop_off("alphaop_off_voodoo3", Api::D3D7, false);
+}
+
+#[test]
+fn an_alphaop_off_leaves_the_diffuse_alpha_toadforce() {
+    check_alphaop_off("alphaop_off_toadforce", Api::D3D7, true);
+}
+
+#[test]
+fn an_alphaop_off_leaves_the_diffuse_alpha_rgb() {
+    check_alphaop_off("alphaop_off_rgb", Api::D3D7Rgb, false);
+}
+
+#[test]
+fn stage_0_off_draws_no_texture_voodoo3() {
+    check_stage_0_off("stage_0_off_voodoo3", Api::D3D7, false);
+}
+
+#[test]
+fn stage_0_off_draws_no_texture_toadforce() {
+    check_stage_0_off("stage_0_off_toadforce", Api::D3D7, true);
+}
+
+#[test]
+fn stage_0_off_draws_no_texture_rgb() {
+    check_stage_0_off("stage_0_off_rgb", Api::D3D7Rgb, false);
 }
 
 /// The steps that blend a scene by its alpha over the target, and give
@@ -3588,6 +3846,58 @@ fn flip_status_on_a_voodoo2_follows_the_swap() {
     assert_eq!(peek(&cpu, data + POLLS), 16, "calls of GetFlipStatus");
 }
 
+/// With an S3, whose Direct3D devices are software, a flip and then a scene
+/// and a Clear on the back buffer: each waits until the display has left
+/// that buffer, as with S3's drivers (`fixtures/probe-flip-pending`). Drawn
+/// at once, the frame would build up in full view. A Clear of the depth
+/// buffer alone, which this one doesn't have, doesn't wait.
+#[test]
+fn a_scene_and_a_clear_wait_for_the_flip_on_an_s3() {
+    let mut d = data();
+    let d4 = [0xA3, 0x1A, 0x00, 0xAA, 0x00, 0xB9, 0x33, 0x56];
+    guid(&mut d, IID_HAL, RGB, 0x2673, 0x11CF, d4);
+    put32(&mut d, DESC, 124);
+    put32(&mut d, DESC + 0x04, DDSD_CAPS | DDSD_BACKBUFFERCOUNT);
+    put32(&mut d, DESC + 0x14, 1);
+    let caps = DDSCAPS_PRIMARYSURFACE | DDSCAPS_FLIP | DDSCAPS_COMPLEX | DDSCAPS_3DDEVICE;
+    put32(&mut d, DESC + 0x68, caps);
+    put32(&mut d, BACK_CAPS, DDSCAPS_BACKBUFFER);
+    let clear = [0, 0, D3DCLEAR_TARGET, 0, 0, 0].map(Arg::I);
+    let clear_depth = [0, 0, D3DCLEAR_ZBUFFER, 0, 0, 0].map(Arg::I);
+    let (exe, data) = program(&[USER32, DDRAW], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        start(a, l, &mut c, true, false)?;
+        let args = [Arg::At(IID_D3D7), Arg::At(D3D)];
+        c.com(a, l, DD, QUERY_INTERFACE, &args)?;
+        let args = [Arg::At(DESC), Arg::At(FRONT), Arg::I(0)];
+        c.com(a, l, DD, DD_CREATE_SURFACE, &args)?;
+        let args = [Arg::At(BACK_CAPS), Arg::At(TARGET)];
+        c.com(a, l, FRONT, SURF_GET_ATTACHED_SURFACE, &args)?;
+        let args = [Arg::At(IID_HAL), Arg::Val(TARGET), Arg::At(DEVICE)];
+        c.com(a, l, D3D, D3D7_CREATE_DEVICE, &args)?;
+        let status = [Arg::I(DDGFS_ISFLIPDONE)];
+        c.com(a, l, FRONT, SURF_FLIP, &[Arg::I(0), Arg::I(0)])?;
+        c.com(a, l, FRONT, SURF_GET_FLIP_STATUS, &status)?;
+        c.com(a, l, DEVICE, DEV7_BEGIN_SCENE, &[])?;
+        c.com(a, l, FRONT, SURF_GET_FLIP_STATUS, &status)?;
+        c.com(a, l, DEVICE, DEV7_END_SCENE, &[])?;
+        c.com(a, l, FRONT, SURF_FLIP, &[Arg::I(0), Arg::I(0)])?;
+        c.com(a, l, DEVICE, DEV7_CLEAR, &clear_depth)?;
+        c.com(a, l, FRONT, SURF_GET_FLIP_STATUS, &status)?;
+        c.com(a, l, DEVICE, DEV7_CLEAR, &clear)?;
+        c.com(a, l, FRONT, SURF_GET_FLIP_STATUS, &status)?;
+        finish(a, l)
+    });
+    let mut cpu = machine_without_3d("flip_and_scene", exe, Adapter::S3);
+    run_until_done(&mut cpu, data);
+    let got = results(&cpu, data, 18);
+    let pending = DDERR_WASSTILLDRAWING;
+    assert_eq!(got[1..9], [0; 8]);
+    assert_eq!(got[9..13], [pending, 0, 0, 0], "a scene");
+    let clears = [0, D3DERR_ZBUFFER_NOTPRESENT, pending, 0, 0];
+    assert_eq!(got[13..], clears, "two Clears");
+}
+
 const SURF_GET_DC: u32 = 17;
 const SURF_RELEASE_DC: u32 = 26;
 /// Where the GDI program keeps the primary surface's DC.
@@ -4296,6 +4606,124 @@ fn direct3d_5s_enum_texture_formats_lists_only_rgb_and_palettized_formats() {
     assert_eq!(peek(&cpu, data + SEEN_COUNT), 7);
 }
 
+/// Where a list of devices that `list_devices` makes puts the pointers of
+/// each one's GUID and name.
+const DEVICE_LIST: u32 = 0x700;
+const DEVICES_LISTED: usize = 3;
+
+/// List IDirect3D2's devices from the DirectDraw object at DD, and keep
+/// the pointers that the callback gets.
+fn list_devices(a: &mut CodeAssembler, l: &Layout, c: &mut Calls) -> Result<(), IcedError> {
+    const D3D2_ENUM_DEVICES: u32 = 3;
+    // The callback: GUID, description, name, two D3DDEVICEDESC, context.
+    let mut after = a.create_label();
+    a.call(after)?;
+    a.mov(ecx, dword_ptr(l.at(SEEN_COUNT)))?;
+    a.mov(eax, dword_ptr(esp + 4))?;
+    a.mov(dword_ptr(ecx * 8 + l.at(DEVICE_LIST)), eax)?;
+    a.mov(eax, dword_ptr(esp + 12))?;
+    a.mov(dword_ptr(ecx * 8 + l.at(DEVICE_LIST + 4)), eax)?;
+    a.inc(dword_ptr(l.at(SEEN_COUNT)))?;
+    a.mov(eax, 1)?;
+    a.ret_1(24)?;
+    a.set_label(&mut after)?;
+    a.pop(dword_ptr(l.at(ENUM_OK)))?;
+    let args = [Arg::At(IID_D3D2), Arg::At(D3D)];
+    c.com(a, l, DD, QUERY_INTERFACE, &args)?;
+    let args = [Arg::Val(ENUM_OK), Arg::I(0)];
+    c.com(a, l, D3D, D3D2_ENUM_DEVICES, &args)
+}
+
+/// Copy the first four bytes of what each kept pointer points at now.
+fn look_at_devices(a: &mut CodeAssembler, l: &Layout, to: u32) -> Result<(), IcedError> {
+    for i in 0..2 * DEVICES_LISTED as u32 {
+        a.mov(eax, dword_ptr(l.at(DEVICE_LIST + 4 * i)))?;
+        a.mov(eax, dword_ptr(eax))?;
+        a.mov(dword_ptr(l.at(to + 4 * i)), eax)?;
+    }
+    Ok(())
+}
+
+fn assert_devices_kept(cpu: &Cpu, at: u32) {
+    let kept: Vec<u32> = (0..2 * DEVICES_LISTED as u32)
+        .map(|i| peek(cpu, at + 4 * i))
+        .collect();
+    let name = |text: &[u8; 4]| u32::from_le_bytes(*text);
+    let [ramp, rgb, hal] = [name(b"Ramp"), name(b"RGB "), name(b"Dire")];
+    let expected = [0xf208_6b20, ramp, 0xa466_5c60, rgb, 0x84e6_3de0, hal];
+    assert_eq!(kept, expected, "{kept:X?}");
+}
+
+// Windows 98 SE, fixtures/probe-d3d-enum-pointers: each device's GUID and
+// name have a place of their own that outlasts the list. Super Taxi Driver
+// keeps the GUIDs' pointers and makes its device from one of them later.
+#[test]
+fn the_guids_that_enum_devices_gives_stay_where_they_are() {
+    const KEPT: u32 = DEVICE_LIST + 0x20;
+    let (exe, data) = program(&[USER32, DDRAW], &data(), |a, l| {
+        let mut c = Calls { next: 0 };
+        start(a, l, &mut c, false, false)?;
+        list_devices(a, l, &mut c)?;
+        look_at_devices(a, l, KEPT)?;
+        a.mov(dword_ptr(l.at(CALLS)), c.next)?;
+        finish(a, l)
+    });
+    let mut cpu = machine("enum_devices_pointers", exe);
+    run_until_done(&mut cpu, data);
+    let n = peek(&cpu, data + CALLS);
+    let r = results(&cpu, data, n);
+    assert!(r[1..].iter().all(|&hr| hr == 0), "results: {r:X?}");
+    assert_eq!(peek(&cpu, data + SEEN_COUNT), DEVICES_LISTED as u32);
+    assert_devices_kept(&cpu, data + KEPT);
+}
+
+// The same probe: they are there after DDRAW is freed, and after it is
+// loaded again.
+#[test]
+fn the_guids_that_enum_devices_gives_outlast_ddraw() {
+    const KERNEL32: (&str, &[&str]) = (
+        "KERNEL32.DLL",
+        &["LoadLibraryA", "GetProcAddress", "FreeLibrary"],
+    );
+    const RELEASE: u32 = 2;
+    const DLL: u32 = 0x7c0;
+    const CREATE: u32 = 0x7d0;
+    const MODULE: u32 = 0x7f0;
+    const KEPT: u32 = DEVICE_LIST + 0x20;
+    let mut data = data();
+    put(&mut data, DLL, b"DDRAW.DLL\0");
+    put(&mut data, CREATE, b"DirectDrawCreate\0");
+    let (exe, data) = program(&[KERNEL32], &data, |a, l| {
+        let mut c = Calls { next: 0 };
+        c.api(a, l, 0, &[Arg::At(DLL)])?;
+        a.mov(dword_ptr(l.at(MODULE)), eax)?;
+        c.api(a, l, 1, &[Arg::Val(MODULE), Arg::At(CREATE)])?;
+        a.push(0)?;
+        a.push(l.at(DD) as u32 as i32)?;
+        a.push(0)?;
+        a.call(eax)?;
+        list_devices(a, l, &mut c)?;
+        c.com(a, l, D3D, RELEASE, &[])?;
+        c.com(a, l, DD, RELEASE, &[])?;
+        c.api(a, l, 2, &[Arg::Val(MODULE)])?;
+        look_at_devices(a, l, KEPT)?;
+        c.api(a, l, 0, &[Arg::At(DLL)])?;
+        look_at_devices(a, l, KEPT + 0x20)?;
+        a.mov(dword_ptr(l.at(CALLS)), c.next)?;
+        finish(a, l)
+    });
+    let mut cpu = machine("enum_devices_reload", exe);
+    run_until_done(&mut cpu, data);
+    let r = results(&cpu, data, peek(&cpu, data + CALLS));
+    // The list's two calls succeed, the last Release leaves no reference,
+    // and DDRAW is freed and there again.
+    assert_eq!(r[2..4], [0, 0], "{r:X?}");
+    assert_eq!(r[5..], [0, 1, r[0]], "{r:X?}");
+    assert_eq!(peek(&cpu, data + SEEN_COUNT), DEVICES_LISTED as u32);
+    assert_devices_kept(&cpu, data + KEPT);
+    assert_devices_kept(&cpu, data + KEPT + 0x20);
+}
+
 // The same scenes on a ToadForce, whose HAL sends them to the card as
 // level 1 commands. The card's pixels are defined
 // (`docs/toadforce-spec.md`), so these are exact.
@@ -4415,6 +4843,254 @@ fn a_toadforce_tests_depth_blends_and_fogs() {
     assert_rgb(&p, 16, 16, [0, 255, 0], 0);
     assert_rgb(&p, 48, 16, [255, 255, 255], 0);
     assert_rgb(&p, 32, 48, [128, 255, 128], 12);
+}
+
+/// What vertex fog goes by: white quads at 100, 210 and 300 from the
+/// camera, and at 300 without fog, in black fog. Vulture (Hell-Copter)
+/// has its camera in the projection matrix and draws through
+/// IDirect3DDevice2, whose HAL device fogs by the projected w, so the
+/// nearest quad stays white there (#5040). IDirect3DDevice3 and
+/// IDirect3DDevice7 fog by z after the world and view matrices, and leave
+/// a z below 0 without fog. Before a world or view matrix is set
+/// (`unset`), IDirect3DDevice3 takes 0 for z. Before Direct3D 7 an
+/// exponential fog is a linear one. The colours are those of Windows 98 SE on a Voodoo3
+/// (`fixtures/probe-d3d-vertex-fog/`). A ToadForce, which no probe
+/// covers, has them too, but for a z below 0 where fog goes by z.
+#[test]
+fn vertex_fog_goes_by_w_or_by_the_eyes_z_with_the_interface() {
+    const LINEAR: u32 = 3;
+    const EXP: u32 = 1;
+    // z' = (z - 1) * 1000 / 999 and w' = z, for a camera at `at` along z.
+    // `back` looks the other way, so the quads are at z below 0.
+    let projection = |at: f32, back: bool| {
+        let z = if back { -1.0f32 } else { 1.0 };
+        let mut m = [0f32; 16];
+        (m[0], m[5]) = (1.0, 1.0);
+        (m[10], m[11]) = (z * 1000.0 / 999.0, z);
+        (m[14], m[15]) = (-1000.0 / 999.0 - at * 1000.0 / 999.0, -at);
+        m
+    };
+    let quad = |column: usize, z: f32, d: f32, lvertex: bool| {
+        let (x0, x1) = (column as f32 / 2.0 - 1.0, column as f32 / 2.0 - 0.5);
+        let corner = |x: f32, y: f32| {
+            let mut v = [x * d, y * d, z].map(f32::to_bits).to_vec();
+            if lvertex {
+                // D3DLVERTEX: a reserved word, and texture coordinates.
+                v.extend([0, 0xFFFF_FFFF, 0xFF00_0000, 0, 0]);
+            } else {
+                v.extend([0xFFFF_FFFF, 0xFF00_0000]);
+            }
+            v
+        };
+        [
+            (x0, 1.0),
+            (x1, 1.0),
+            (x0, -1.0),
+            (x0, -1.0),
+            (x1, 1.0),
+            (x1, -1.0),
+        ]
+        .map(|(x, y)| corner(x, y))
+        .concat()
+    };
+    let cases = [
+        ("vfog5", Api::D3D5, LINEAR, 50.0, false, [255, 128, 0]),
+        ("vfog6", Api::D3D6, LINEAR, 50.0, false, [255, 0, 0]),
+        ("vfog7", Api::D3D7, LINEAR, 50.0, false, [255, 0, 0]),
+        ("vfog5_back", Api::D3D5, LINEAR, 0.0, true, [255, 128, 0]),
+        ("vfog6_back", Api::D3D6, LINEAR, 0.0, true, [255, 255, 255]),
+        ("vfog7_back", Api::D3D7, LINEAR, 0.0, true, [255, 255, 255]),
+        ("vfog5_exp", Api::D3D5, EXP, 0.0, false, [255, 162, 85]),
+        ("vfog6_exp", Api::D3D6, EXP, 0.0, false, [255, 162, 85]),
+        ("vfog7_exp", Api::D3D7, EXP, 0.0, false, [171, 110, 77]),
+        // Factors above 1, of which the lowest byte is left.
+        ("vfog7_exp_back", Api::D3D7, EXP, 0.0, true, [124, 79, 79]),
+        // No world or view matrix, and fog from -100 to 100.
+        ("vfog6_unset", Api::D3D6, LINEAR, 50.0, false, [128; 3]),
+    ];
+    for (test, api, mode, at, back, want) in cases {
+        let unset = test == "vfog6_unset";
+        let (start, end) = if mode == EXP {
+            (100.0f32, 400.0f32)
+        } else if unset {
+            (-100.0, 100.0)
+        } else {
+            (175.0, 245.0)
+        };
+        let numbers = [mode, start.to_bits(), end.to_bits(), 0.004f32.to_bits()];
+        // The states: FOGMODE to FOGDENSITY as light states before
+        // Direct3D 7, and as render states there.
+        let (transform, fog, vertex) = match api {
+            Api::D3D5 => (DEV2_SET_TRANSFORM, (DEV2_SET_LIGHT_STATE, [4, 5, 6, 7]), 2),
+            Api::D3D6 => (
+                DEV3_SET_TRANSFORM,
+                (DEV3_SET_LIGHT_STATE, [4, 5, 6, 7]),
+                LVERTEX_FVF,
+            ),
+            _ => (
+                DEV7_SET_TRANSFORM,
+                (DEV7_SET_RENDER_STATE, [140, 36, 37, 38]),
+                D3DFVF_XYZ | D3DFVF_DIFFUSE | D3DFVF_SPECULAR,
+            ),
+        };
+        let identity = std::array::from_fn::<f32, 16, _>(|i| (i % 5 == 0) as u32 as f32);
+        let mut steps = vec![
+            Step::State(RS_CULLMODE, 1),
+            Step::State(RS_FOGENABLE, 1),
+            Step::State(RS_FOGCOLOR, 0),
+            Step::Call(transform, vec![3], bits(&projection(at, back))),
+        ];
+        if !unset {
+            for matrix in [TS_WORLD, TS_VIEW] {
+                steps.push(Step::Call(transform, vec![matrix], bits(&identity)));
+            }
+        }
+        if api.seven() {
+            steps.push(Step::State(RS_LIGHTING, 0));
+        }
+        for (state, number) in fog.1.into_iter().zip(numbers) {
+            steps.push(Step::Call(fog.0, vec![state, number], vec![]));
+        }
+        for (column, d) in [100.0, 210.0, 300.0, 300.0].into_iter().enumerate() {
+            if column == 3 {
+                steps.push(Step::State(RS_FOGENABLE, 0));
+            }
+            let z = if back { -d } else { at + d };
+            let words = quad(column, z, d, !api.seven());
+            steps.push(Step::World(vertex, words, 6));
+        }
+        let scene = Scene {
+            api,
+            ..toadforce_scene(steps)
+        };
+        let check = |p: &[u16], on: &str| {
+            for (column, want) in want.into_iter().chain([255]).enumerate() {
+                let got = rgb(p, 16 * column + 8, 32);
+                assert!(
+                    near(got, [want; 3], 12),
+                    "{test} on {on}, quad {column}: {got:?}"
+                );
+            }
+        };
+        check(&draw_scene(test, &scene), "a Voodoo3");
+        // The ToadForce goes by the size of z where Windows' z has a sign.
+        if api == Api::D3D5 || !back {
+            let run = run_scene_anyhow(&format!("{test}_toadforce"), &scene, true);
+            check(&run.pixels, "a ToadForce");
+            // With the camera in the projection the pipeline transforms
+            // all of a Direct3D 5 device's draws, the one without fog too,
+            // and so it does before a Direct3D 6 device's first matrix.
+            let kept = (api == Api::D3D5 && at != 0.0) || unset;
+            let counts = run.cpu.bus.toadforce.as_ref().unwrap().counts();
+            assert_eq!(counts.rejected, 0, "{test}");
+            assert_eq!(counts.transformed, if kept { 0 } else { 4 }, "{test}");
+        }
+    }
+}
+
+/// Table fog, linear from 0 to 1000, on two quads at depth 0.5 whose
+/// vertices have a w of 1 and of 500: by w it leaves the first white and
+/// fogs the second half green, by depth it leaves both white. Before
+/// Direct3D 7, a device goes by w until a program sets the projection,
+/// and then the matrix says: an identity means depth. From Direct3D 7 on
+/// the first matrix, an identity, counts already. Microsoft's reference
+/// rasterizer does this on Windows 98 SE
+/// (`fixtures/probe-d3d-table-fog/`). Panzer Commander sets no
+/// projection and draws its fog through IDirect3DDevice2 (#4403).
+/// MultiplyTransform doesn't set one, or change the one that fog goes by.
+#[test]
+fn a_toadforce_fogs_by_w_until_a_projection_is_set() {
+    let at_w = |x: f32, w: f32| {
+        quad(x, 0.0, x + 32.0, 64.0, 0.5, WHITE)
+            .into_iter()
+            .map(|v| Tl { rhw: 1.0 / w, ..v })
+            .collect()
+    };
+    let set = |method: u32, transform: u32, w: [f32; 4]| {
+        let mut m = [0f32; 16];
+        (m[0], m[5], m[10]) = (1.0, 1.0, 1.0);
+        for i in 0..4 {
+            m[4 * i + 3] = w[i];
+        }
+        Step::Call(method, vec![transform], m.map(f32::to_bits).to_vec())
+    };
+    // The projection, multiplied by the matrix.
+    let (world, projection, multiplied) = (1, 3, 103);
+    let (affine, perspective) = ([0.0, 0.0, 0.0, 1.0], [0.0, 0.0, 1.0, 0.0]);
+    let cases = [
+        ("fog6_none", Api::D3D6, vec![], true),
+        ("fog6_world", Api::D3D6, vec![(world, affine)], true),
+        (
+            "fog6_identity",
+            Api::D3D6,
+            vec![(projection, affine)],
+            false,
+        ),
+        (
+            "fog6_perspective",
+            Api::D3D6,
+            vec![(projection, perspective)],
+            true,
+        ),
+        // A matrix set after the first one counts too.
+        (
+            "fog6_identity_then_perspective",
+            Api::D3D6,
+            vec![(projection, affine), (projection, perspective)],
+            true,
+        ),
+        (
+            "fog6_multiplied",
+            Api::D3D6,
+            vec![(multiplied, affine)],
+            true,
+        ),
+        (
+            "fog6_identity_then_multiplied",
+            Api::D3D6,
+            vec![(projection, affine), (multiplied, perspective)],
+            false,
+        ),
+        ("fog7_none", Api::D3D7, vec![], false),
+        (
+            "fog7_perspective",
+            Api::D3D7,
+            vec![(projection, perspective)],
+            true,
+        ),
+    ];
+    for (test, api, transforms, by_w) in cases {
+        let method = match api {
+            Api::D3D6 => DEV3_SET_TRANSFORM,
+            _ => DEV7_SET_TRANSFORM,
+        };
+        let mut steps: Vec<Step> = transforms
+            .into_iter()
+            .map(|(t, w)| match t == multiplied {
+                true => set(DEV3_MULTIPLY_TRANSFORM, projection, w),
+                false => set(method, t, w),
+            })
+            .collect();
+        steps.extend([
+            Step::State(RS_FOGENABLE, 1),
+            Step::State(RS_FOGCOLOR, 0x00_FF00),
+            Step::State(RS_FOGTABLEMODE, 3),
+            Step::State(RS_FOGSTART, 0f32.to_bits()),
+            Step::State(RS_FOGEND, 1000f32.to_bits()),
+            Step::Draw(at_w(0.0, 1.0)),
+            Step::Draw(at_w(32.0, 500.0)),
+        ]);
+        let scene = Scene {
+            api,
+            ..toadforce_scene(steps)
+        };
+        let p = draw_scene_toadforce(test, &scene);
+        let far = if by_w { 128 } else { 255 };
+        for (x, want, tolerance) in [(16, [255, 255, 255], 0), (48, [far, 255, far], 12)] {
+            let got = rgb(&p, x, 32);
+            assert!(near(got, want, tolerance), "{test}: ({x}, 32) is {got:?}");
+        }
+    }
 }
 
 /// The render target's pixels after `scene` on a ToadForce, with the
@@ -4697,6 +5373,34 @@ fn a_toadforce_lights_vertices_with_the_devices_lights_and_material() {
     assert_eq!(p[5 * 64 + 5], 0xFF_8040);
     assert_eq!(p[5 * 64 + 40], 0xCC_6633);
     assert_eq!(p[40 * 64 + 40], 0);
+}
+
+/// Direct3D 6 lights a vertex that has a normal only while
+/// D3DLIGHTSTATE_MATERIAL names a material. A new device has none: its
+/// vertices keep their diffuse colour, and one without a colour is
+/// white, as on Windows 98 SE's DirectX 6.1
+/// (fixtures/probe-d3d-null-material). Lit with an empty material, they
+/// were black, and Earthworm Jim 3D's rooms with them.
+#[test]
+fn direct3d6_lights_nothing_without_a_material() {
+    let fvf = D3DFVF_XYZ | D3DFVF_NORMAL;
+    let normal = Some([0.0, 0.0, -1.0]);
+    let top_left = [[-1.0, 1.0, 0.5], [0.0, 1.0, 0.5], [-1.0, 0.0, 0.5]];
+    let top_right = [[0.0, 1.0, 0.5], [1.0, 1.0, 0.5], [0.0, 0.0, 0.5]];
+    let green = world_triangle(top_left, normal, Some(GREEN));
+    let scene = Scene {
+        api: Api::D3D6,
+        clear: BLUE,
+        ..toadforce_scene(vec![
+            Step::State(RS_CULLMODE, 1),
+            Step::World(fvf | D3DFVF_DIFFUSE, green, 3),
+            Step::World(fvf, world_triangle(top_right, normal, None), 3),
+        ])
+    };
+    let p = draw_scene("d3d6_no_material", &scene);
+    assert_eq!(p[5 * 64 + 5], 0x07E0, "a vertex's own colour");
+    assert_eq!(p[5 * 64 + 40], 0xFFFF, "white without one");
+    assert_eq!(p[40 * 64 + 40], 0x001F, "the clear's blue");
 }
 
 /// A spot light behind a camera that looks the other way round, at a
@@ -5620,12 +6324,17 @@ const SEEN_TRI_SHADE: u32 = 0xC4;
 
 /// A machine with a Super VGA and no 3D card, the built-in Windows on
 /// and `program` loaded from the shell as T.EXE.
-fn machine_without_3d(test: &str, program: Vec<u8>) -> Box<Cpu> {
+fn machine_without_3d(test: &str, program: Vec<u8>, adapter: Adapter) -> Box<Cpu> {
     let base = PathBuf::from("target/test_win32_d3d").join(test);
     let _ = fs::remove_dir_all(&base);
     fs::create_dir_all(&base).unwrap();
     fs::write(base.join("T.EXE"), program).unwrap();
     let mut cpu = Cpu::new(base);
+    let setup = VideoSetup {
+        adapter,
+        ..Default::default()
+    };
+    rust_dos::video::bios::install(&mut cpu.bus, setup);
     cpu.bus.win32.enabled = true;
     cpu.host_console = Some(HostConsole::default());
     cpu.load_shell();
@@ -5722,7 +6431,9 @@ fn direct3d_5_lists_the_ramp_and_rgb_devices_before_the_hal() {
     assert!(r[1..].iter().all(|&hr| hr == 0), "results: {r:X?}");
 
     // Without a 3D card, the software devices alone.
-    let (cpu, data) = ramp_device_program("ramp_device_svga", machine_without_3d);
+    let (cpu, data) = ramp_device_program("ramp_device_svga", |test, program| {
+        machine_without_3d(test, program, Adapter::Svga)
+    });
     assert_eq!(seen_devices(&cpu, data), [[RAMP, 0, 1], [RGB, 0, 2]]);
     let r = results(&cpu, data, peek(&cpu, data + CALLS));
     assert!(r[1..].iter().all(|&hr| hr == 0), "results: {r:X?}");
@@ -5939,7 +6650,7 @@ fn a_draw_grows_the_extents_whatever_the_flags_of_the_clip_status() {
 fn the_rgb_device_draws_without_a_3d_card() {
     let scene = rgb_scene(vec![Step::Draw(quad(0.0, 0.0, 32.0, 64.0, 0.5, RED))]);
     let (exe, data) = scene_program(&scene);
-    let mut cpu = machine_without_3d("rgb_without_3d", exe);
+    let mut cpu = machine_without_3d("rgb_without_3d", exe, Adapter::Svga);
     run_until_done(&mut cpu, data);
     let n = peek(&cpu, data + CALLS);
     let r = results(&cpu, data, n);
@@ -5991,4 +6702,2223 @@ fn the_rgb_device_biases_depth() {
     let p = draw_rgb_scene("rgb_zbias", scene, 0);
     assert_rgb(&p, 16, 30, [255, 0, 0], 0);
     assert_rgb(&p, 48, 30, [0, 255, 0], 0);
+}
+
+const ROOT2: u32 = 0x44;
+const WRAPPER: u32 = 0x48;
+const VIEW1: u32 = 0x50;
+const IID_VIEW1: u32 = 0x1a0;
+
+fn retained_program(
+    calls: impl FnOnce(&mut CodeAssembler, &Layout, &mut Calls) -> Result<(), IcedError>,
+) -> (Vec<u8>, u32) {
+    const ROOT: u32 = 0x40;
+    const IID_ROOT2: u32 = 0x190;
+    let mut d = data();
+    guid(
+        &mut d,
+        IID_ROOT2,
+        0x4516_ecc8,
+        0x8f20,
+        0x11d0,
+        [0x9b, 0x6d, 0, 0, 0xc0, 0x78, 0x1b, 0xc3],
+    );
+    guid(
+        &mut d,
+        IID_VIEW1,
+        0xe9e1_9280,
+        0x6e05,
+        0x11cf,
+        [0xac, 0x4a, 0, 0, 0xc0, 0x38, 0x25, 0xa1],
+    );
+    rgb_guid(&mut d, CARD_GUID);
+    target_desc(&mut d, DESC, 108, 160, 80);
+    let caps = DDSCAPS_OFFSCREENPLAIN | DDSCAPS_3DDEVICE | DDSCAPS_SYSTEMMEMORY;
+    put32(&mut d, DESC + 0x68, caps);
+    let imports = [USER32, DDRAW, ("D3DRM.DLL", &["Direct3DRMCreate"][..])];
+    program(&imports, &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        start(a, l, &mut c, false, false)?;
+        c.api(a, l, 3, &[Arg::At(ROOT)])?;
+        let args = [Arg::At(IID_ROOT2), Arg::At(ROOT2)];
+        c.com(a, l, ROOT, QUERY_INTERFACE, &args)?;
+        let args = [Arg::At(IID_D3D2), Arg::At(D3D)];
+        c.com(a, l, DD, QUERY_INTERFACE, &args)?;
+        let args = [Arg::At(DESC), Arg::At(TARGET), Arg::I(0)];
+        c.com(a, l, DD, DD_CREATE_SURFACE, &args)?;
+        let args = [Arg::At(CARD_GUID), Arg::Val(TARGET), Arg::At(DEVICE)];
+        c.com(a, l, D3D, D3D2_CREATE_DEVICE, &args)?;
+        let args = [Arg::Val(D3D), Arg::Val(DEVICE), Arg::At(WRAPPER)];
+        c.com(a, l, ROOT2, 16, &args)?;
+        calls(a, l, &mut c)?;
+        finish(a, l)
+    })
+}
+
+// Windows 98 SE, fixtures/probe-d3drm-device. The wrapper keeps the
+// immediate device alive after the caller releases its own reference.
+#[test]
+fn retained_device_keeps_the_immediate_device_and_reports_target_size() {
+    const RETURNED: u32 = 0x4c;
+    let (exe, base) = retained_program(|a, l, c| {
+        c.com(a, l, DEVICE, 2, &[])?;
+        c.com(a, l, WRAPPER, 27, &[])?;
+        c.com(a, l, WRAPPER, 26, &[])?;
+        c.com(a, l, WRAPPER, 38, &[Arg::At(RETURNED)])?;
+        c.com(a, l, WRAPPER, 2, &[])?;
+        c.com(a, l, RETURNED, 2, &[])?;
+        Ok(())
+    });
+    let mut cpu = machine("retained_device", exe);
+    run_until_done(&mut cpu, base);
+    let r = results(&cpu, base, 16);
+    assert_eq!(&r[1..10], &[0; 9], "{r:X?}");
+    assert_eq!(&r[10..], &[2, 160, 80, 0, 0, 0]);
+    assert_eq!(peek(&cpu, base + DEVICE), peek(&cpu, base + RETURNED));
+}
+
+// Windows 98 SE, fixtures/probe-d3drm-quality. A second view sees
+// the same settings, even after the first view is released.
+#[test]
+fn retained_quality_survives_a_restore_and_a_failed_shade_change() {
+    use rust_dos::exec::{ExecHook, StopReason};
+    use rust_dos::savestate::machine as snapshot;
+
+    const MARKER: u32 = 0x514c_5459;
+    struct BeforeRead;
+    impl ExecHook for BeforeRead {
+        fn before_exec(&mut self, cpu: &Cpu, _: usize, _: &[u8]) -> bool {
+            cpu.edi() == MARKER
+        }
+    }
+
+    let (exe, base) = retained_program(|a, l, c| {
+        let args = [Arg::At(IID_VIEW1), Arg::At(VIEW1)];
+        c.com(a, l, WRAPPER, QUERY_INTERFACE, &args)?;
+        for getter in [24, 25, 30, 32] {
+            c.com(a, l, VIEW1, getter, &[])?;
+        }
+        for (setter, value) in [(21, 0x89), (20, 64), (19, 2), (22, 1)] {
+            c.com(a, l, WRAPPER, setter, &[Arg::I(value)])?;
+        }
+        c.com(a, l, WRAPPER, 2, &[])?;
+        a.mov(edi, MARKER)?;
+        a.xor(edi, edi)?;
+        c.com(a, l, VIEW1, 20, &[Arg::I(63)])?;
+        for getter in [24, 25, 30, 32] {
+            c.com(a, l, VIEW1, getter, &[])?;
+        }
+        c.com(a, l, VIEW1, 22, &[Arg::I(6)])?;
+        c.com(a, l, VIEW1, 32, &[])?;
+        c.com(a, l, VIEW1, 2, &[])
+    });
+    let mut cpu = machine("retained_quality", exe);
+    let mut restored = false;
+    for _ in 0..400 {
+        cpu.bus.start_batch(cpu.bus.clock.icount + 100_000);
+        if matches!(run_batch(&mut cpu, &mut BeforeRead, true), StopReason::Paused) {
+            let bytes = snapshot::save(&cpu);
+            snapshot::load(&mut cpu, &bytes).unwrap();
+            restored = true;
+            break;
+        }
+    }
+    assert!(restored, "the setter sequence did not finish");
+    run_until_done(&mut cpu, base);
+    let r = results(&cpu, base, 28);
+    assert_eq!(&r[1..11], &[0; 10], "{r:X?}");
+    assert_eq!(&r[11..15], &[1, 32, 0x88, 0]);
+    assert_eq!(&r[15..20], &[0, 0, 0, 0, 1]);
+    assert_eq!(&r[20..25], &[0x8876_0316, 2, 64, 0x89, 1]);
+    assert_eq!(&r[25..], &[0x8876_0316, 6, 0]);
+}
+
+// fixtures/probe-d3drm-viewport: Windows 98 SE keeps the camera
+// alive, yet returns a null device after its final release.
+#[test]
+fn retained_viewport_owns_camera_but_not_device() {
+    const CAMERA: u32 = 0x54;
+    const PORT: u32 = 0x58;
+    const RETURNED: u32 = 0x5c;
+    let (exe, base) = retained_program(|a, l, c| {
+        c.com(a, l, ROOT2, 4, &[Arg::I(0), Arg::At(CAMERA)])?;
+        let args = [
+            Arg::Val(WRAPPER),
+            Arg::Val(CAMERA),
+            Arg::I(4),
+            Arg::I(8),
+            Arg::I(80),
+            Arg::I(40),
+            Arg::At(PORT),
+        ];
+        c.com(a, l, ROOT2, 20, &args)?;
+        c.com(a, l, CAMERA, 2, &[])?;
+        for slot in [30, 31, 32, 33] {
+            c.com(a, l, PORT, slot, &[])?;
+        }
+        c.com(a, l, PORT, 25, &[Arg::At(RETURNED)])?;
+        c.com(a, l, RETURNED, 2, &[])?;
+        c.com(a, l, WRAPPER, 2, &[])?;
+        c.com(a, l, PORT, 26, &[Arg::At(RETURNED)])?;
+        c.com(a, l, PORT, 7, &[])?;
+        c.com(a, l, PORT, 6, &[Arg::I(0xfedc_ba98)])?;
+        c.com(a, l, PORT, 7, &[])?;
+        c.com(a, l, PORT, 2, &[])
+    });
+    let mut cpu = machine("retained_viewport", exe);
+    run_until_done(&mut cpu, base);
+    let r = results(&cpu, base, 25);
+    assert_eq!(&r[1..12], &[0; 11], "{r:X?}");
+    assert_eq!(&r[12..21], &[1, 4, 8, 80, 40, 0, 1, 0, 0]);
+    assert_eq!(&r[21..], &[0, 0, 0xfedc_ba98, 0]);
+    assert_eq!(peek(&cpu, base + RETURNED), 0);
+}
+
+// A program that releases a child once too often frees it while its
+// parent still has it. What Windows does then wasn't probed: these check
+// that rust-dos goes on and touches nothing else.
+#[test]
+fn a_retained_child_released_too_often_leaves_its_parent() {
+    // The first root interface, whose references the frames hold.
+    const ROOT: u32 = 0x40;
+    const PARENT: u32 = 0x54;
+    const CHILD: u32 = 0x58;
+    const OTHER: u32 = 0x5c;
+    const MATRIX: u32 = 0x710;
+    const FLAT: u32 = 0x750;
+    const READ: u32 = 0xa00;
+    let matrix = [2f32, 0., 0., 0., 0., 3., 0., 0., 0., 0., 4., 0., 5., 6., 7., 1.];
+    let flat = [1f32, 0., 0., 0., 0., 1., 0., 0., 0., 0., 0., 0., 0., 0., 0., 1.];
+    let (exe, base) = retained_program(|a, l, c| {
+        for (i, value) in matrix.iter().chain(&flat).enumerate() {
+            a.mov(dword_ptr(l.at(MATRIX + 4 * i as u32)), value.to_bits())?;
+        }
+        // 0 to 2: what the root counts while there is one frame.
+        c.com(a, l, ROOT2, 4, &[Arg::I(0), Arg::At(OTHER)])?;
+        c.com(a, l, ROOT, 1, &[])?;
+        c.com(a, l, OTHER, 2, &[])?;
+        // 3 to 8: the matrix gives the parent and the child memory for
+        // theirs. The other frame has none yet, and lies behind them.
+        c.com(a, l, ROOT2, 4, &[Arg::I(0), Arg::At(PARENT)])?;
+        c.com(a, l, ROOT2, 4, &[Arg::Val(PARENT), Arg::At(CHILD)])?;
+        c.com(a, l, ROOT2, 4, &[Arg::I(0), Arg::At(OTHER)])?;
+        c.com(a, l, PARENT, 14, &[Arg::I(0), Arg::At(FLAT)])?;
+        c.com(a, l, CHILD, 2, &[])?;
+        c.com(a, l, CHILD, 2, &[])?;
+        // 9 to 13: the other frame's matrix takes the place of the
+        // child's, and stays as it is when the parent goes.
+        c.com(a, l, OTHER, 14, &[Arg::I(0), Arg::At(MATRIX)])?;
+        c.com(a, l, PARENT, 2, &[])?;
+        c.com(a, l, ROOT, 1, &[])?;
+        c.com(a, l, OTHER, 29, &[Arg::At(READ)])?;
+        c.com(a, l, OTHER, 2, &[])
+    });
+    let mut cpu = machine("retained_overrelease", exe);
+    run_until_done(&mut cpu, base);
+    let r = &results(&cpu, base, 24)[10..];
+    let read: [u32; 16] = std::array::from_fn(|i| peek(&cpu, base + READ + 4 * i as u32));
+    assert_eq!(read.map(f32::from_bits), matrix, "{r:X?}");
+    assert_eq!(r[2..11], [0, 0, 0, 0, 0, 1, 0, 0, 0], "{r:X?}");
+    assert_eq!(r[11], r[1] + 1, "{r:X?}");
+    assert_eq!(r[12..], [0, 0], "{r:X?}");
+}
+
+#[test]
+fn a_light_and_a_visual_released_too_often_leave_the_others() {
+    // The first root interface, whose references frames and lights hold.
+    const ROOT: u32 = 0x40;
+    const A: u32 = 0x54;
+    const B: u32 = 0x58;
+    const VISUAL: u32 = 0x5c;
+    const LIGHTS: [u32; 2] = [0x60, 0x64];
+    const LIST: u32 = 0x68;
+    let (exe, base) = retained_program(|a, l, c| {
+        c.com(a, l, ROOT, 1, &[])?;
+        for frame in [A, B, VISUAL] {
+            c.com(a, l, ROOT2, 4, &[Arg::I(0), Arg::At(frame)])?;
+        }
+        for (light, frame) in LIGHTS.into_iter().zip([A, B]) {
+            c.com(a, l, ROOT2, 11, &[Arg::I(0), Arg::I(0), Arg::At(light)])?;
+            c.com(a, l, frame, 12, &[Arg::Val(light)])?;
+        }
+        c.com(a, l, A, 18, &[Arg::Val(VISUAL)])?;
+        // The newest light and the visual, twice each.
+        for object in [LIGHTS[1], VISUAL] {
+            c.com(a, l, object, 2, &[])?;
+            c.com(a, l, object, 2, &[])?;
+        }
+        // The older light is still on its frame, and the visual isn't.
+        c.com(a, l, A, 21, &[Arg::At(LIST)])?;
+        c.com(a, l, LIST, 3, &[])?;
+        c.com(a, l, LIST, 2, &[])?;
+        c.com(a, l, A, 32, &[Arg::At(LIST)])?;
+        c.com(a, l, LIST, 3, &[])?;
+        c.com(a, l, LIST, 2, &[])?;
+        for object in [LIGHTS[0], A, B] {
+            c.com(a, l, object, 2, &[])?;
+        }
+        c.com(a, l, ROOT, 1, &[])
+    });
+    let mut cpu = machine("retained_gone_light", exe);
+    run_until_done(&mut cpu, base);
+    let r = &results(&cpu, base, 33)[10..];
+    assert_eq!(r[1..9], [0; 8], "{r:X?}");
+    assert_eq!(r[9..13], [1, 0, 1, 0], "{r:X?}");
+    assert_eq!(r[13..19], [0, 1, 0, 0, 0, 0], "{r:X?}");
+    assert_eq!(r[19..22], [1, 0, 0], "{r:X?}");
+    assert_eq!(r[22], r[0] + 1, "{r:X?}");
+}
+
+#[test]
+fn a_new_retained_child_can_take_the_place_of_one_released_too_often() {
+    const PARENT: u32 = 0x54;
+    const FIRST: u32 = 0x58;
+    const CHILD: u32 = 0x5c;
+    const REUSED: u32 = 0x60;
+    let (exe, base) = retained_program(|a, l, c| {
+        c.com(a, l, ROOT2, 4, &[Arg::I(0), Arg::At(PARENT)])?;
+        c.com(a, l, ROOT2, 4, &[Arg::Val(PARENT), Arg::At(FIRST)])?;
+        c.com(a, l, ROOT2, 4, &[Arg::Val(PARENT), Arg::At(CHILD)])?;
+        c.com(a, l, CHILD, 2, &[])?;
+        c.com(a, l, CHILD, 2, &[])?;
+        // It gets the same memory, so a link left to that would make the
+        // parent's list go round.
+        c.com(a, l, ROOT2, 4, &[Arg::Val(PARENT), Arg::At(REUSED)])?;
+        c.com(a, l, PARENT, 2, &[])?;
+        // Both children outlive the parent, with the program's reference.
+        c.com(a, l, FIRST, 2, &[])?;
+        c.com(a, l, REUSED, 2, &[])
+    });
+    let mut cpu = machine("retained_reuse", exe);
+    run_until_done(&mut cpu, base);
+    assert_eq!(peek(&cpu, base + CHILD), peek(&cpu, base + REUSED));
+    let r = &results(&cpu, base, 19)[10..];
+    assert_eq!(r, [0, 0, 0, 1, 0, 0, 0, 0, 0], "{r:X?}");
+}
+
+// Windows 98 SE, edges-win98se.txt in fixtures/probe-d3drm-frames.
+// Every expected matrix is that log's. The child's local matrix after
+// its parent went is Windows' own rounding, and a collapsed parent
+// leaves the child flat.
+#[test]
+fn retained_frames_combine_and_outlive_transforms_like_windows() {
+    const A: u32 = 0x54;
+    const B: u32 = 0x58;
+    const WORLD: u32 = 0x5c;
+    const C: u32 = 0x60;
+    const D: u32 = 0x64;
+    const E: u32 = 0x68;
+    const F: u32 = 0x6c;
+    const IID_FRAME3: u32 = 0x700;
+    const MATRICES: u32 = 0x710;
+    const READS: u32 = 0xa00;
+    const BAD_VALUE: u32 = 0x8876_0316;
+    const E_INVALIDARG: u32 = 0x8007_0057;
+    const CREATE_FRAME: u32 = 4;
+    const ADD: u32 = 14;
+    const GET: u32 = 29;
+
+    fn affine(rows: [[f32; 3]; 4]) -> [u32; 16] {
+        std::array::from_fn(|i| match i % 4 {
+            3 => f32::from(u8::from(i == 15)).to_bits(),
+            c => rows[i / 4][c].to_bits(),
+        })
+    }
+    let diagonal = |x, y, z, at| affine([[x, 0., 0.], [0., y, 0.], [0., 0., z], at]);
+    let mut project = diagonal(1., 1., 1., [3., -4., 5.]);
+    project[3] = 1f32.to_bits();
+    let mut signed = diagonal(1., 1., 1., [0.; 3]);
+    signed[11] = (-0f32).to_bits();
+    let matrices = [
+        diagonal(2., 3., 4., [3., -4., 5.]),
+        diagonal(2., 3., 4., [0.; 3]),
+        diagonal(1., 1., 1., [3., -4., 5.]),
+        affine([[0., 1., 0.], [-1., 0., 0.], [0., 0., 1.], [1., 2., -3.]]),
+        affine([[0.866_025_4, 0.5, 0.], [-0.5, 0.866_025_4, 0.], [0., 0., 1.], [7., -2., 1.]]),
+        diagonal(1., 1., 0., [0.; 3]),
+        project,
+        signed,
+    ];
+    let matrix = |i: u32| Arg::At(MATRICES + 64 * i);
+    let [scale_move, scale, shift, turn, tilt, flat, project, signed] =
+        [0, 1, 2, 3, 4, 5, 6, 7].map(|i| move || matrix(i));
+
+    let (exe, base) = retained_program(|a, l, c| {
+        let frame3 = [0xff6b_7f70u32, 0x11d1_a40e, 0x0000_f991, 0x668e_75f8];
+        for (i, word) in frame3.iter().chain(matrices.iter().flatten()).enumerate() {
+            a.mov(dword_ptr(l.at(IID_FRAME3 + 4 * i as u32)), *word)?;
+        }
+        // 0 to 6: BEFORE and AFTER on a child act on its local matrix.
+        c.com(a, l, ROOT2, CREATE_FRAME, &[Arg::I(0), Arg::At(A)])?;
+        c.com(a, l, ROOT2, CREATE_FRAME, &[Arg::Val(A), Arg::At(B)])?;
+        c.com(a, l, A, ADD, &[Arg::I(0), scale_move()])?;
+        c.com(a, l, B, ADD, &[Arg::I(0), turn()])?;
+        c.com(a, l, B, ADD, &[Arg::I(1), scale()])?;
+        c.com(a, l, B, ADD, &[Arg::I(2), shift()])?;
+        let args = [Arg::At(IID_FRAME3), Arg::At(WORLD)];
+        c.com(a, l, B, QUERY_INTERFACE, &args)?;
+        // 7 to 11: calls that change nothing, then both reads.
+        c.com(a, l, B, ADD, &[Arg::I(u32::MAX), scale()])?;
+        c.com(a, l, B, ADD, &[Arg::I(0), project()])?;
+        c.com(a, l, B, GET, &[Arg::I(0)])?;
+        c.com(a, l, B, GET, &[Arg::At(READS)])?;
+        c.com(a, l, WORLD, GET, &[Arg::I(0), Arg::At(READS + 64)])?;
+        // 12 to 18: a child outlives an ordinary parent.
+        c.com(a, l, ROOT2, CREATE_FRAME, &[Arg::I(0), Arg::At(C)])?;
+        c.com(a, l, ROOT2, CREATE_FRAME, &[Arg::Val(C), Arg::At(D)])?;
+        c.com(a, l, D, ADD, &[Arg::I(0), tilt()])?;
+        c.com(a, l, C, ADD, &[Arg::I(0), tilt()])?;
+        c.com(a, l, C, ADD, &[Arg::I(1), scale()])?;
+        c.com(a, l, C, 2, &[])?;
+        c.com(a, l, D, GET, &[Arg::At(READS + 128)])?;
+        // 19 to 24: and one that has collapsed.
+        c.com(a, l, ROOT2, CREATE_FRAME, &[Arg::I(0), Arg::At(E)])?;
+        c.com(a, l, ROOT2, CREATE_FRAME, &[Arg::Val(E), Arg::At(F)])?;
+        c.com(a, l, F, ADD, &[Arg::I(0), tilt()])?;
+        c.com(a, l, E, ADD, &[Arg::I(0), flat()])?;
+        c.com(a, l, E, 2, &[])?;
+        c.com(a, l, F, GET, &[Arg::At(READS + 192)])?;
+        // 25: Frame3 wants an output, unlike Frame above.
+        c.com(a, l, WORLD, GET, &[Arg::I(0), Arg::I(0)])?;
+        // 26 to 28: a combine value of 3 moves D, which outlived
+        // its parent, to its local matrix (outlived-win98se.txt).
+        c.com(a, l, D, ADD, &[Arg::I(3), scale()])?;
+        c.com(a, l, D, QUERY_INTERFACE, &[Arg::At(IID_FRAME3), Arg::At(WORLD)])?;
+        c.com(a, l, WORLD, GET, &[Arg::I(0), Arg::At(READS + 256)])?;
+        // 29 to 30: a negative zero in the last column.
+        c.com(a, l, D, ADD, &[Arg::I(0), signed()])?;
+        c.com(a, l, D, GET, &[Arg::At(READS + 320)])
+    });
+    let mut cpu = machine("retained_transforms", exe);
+    run_until_done(&mut cpu, base);
+    let r = results(&cpu, base, 41);
+    let mut expected = [0; 31];
+    expected[8] = BAD_VALUE;
+    expected[25] = E_INVALIDARG;
+    assert_eq!(&r[10..], &expected, "{r:X?}");
+    let read = |i: u32| -> [u32; 16] {
+        std::array::from_fn(|k| peek(&cpu, base + READS + 64 * i + 4 * k as u32))
+    };
+    let turned = |x, y, z, at| affine([[0., x, 0.], [y, 0., 0.], [0., 0., z], at]);
+    assert_eq!(read(0).map(f32::from_bits), turned(2., -3., 4., [4., -2., 2.]).map(f32::from_bits));
+    assert_eq!(
+        read(1).map(f32::from_bits),
+        turned(6., -6., 16., [11., -10., 13.]).map(f32::from_bits)
+    );
+    #[rustfmt::skip]
+    assert_eq!(read(2), [
+        0x3f5d_b3d8, 0x3f00_0000, 0, 0,
+        0xbeff_ffff, 0x3f5d_b3d8, 0, 0,
+        0, 0, 0x3f80_0000, 0,
+        0x40e0_0000, 0xc000_0001, 0x3f80_0000, 0x3f80_0000,
+    ]);
+    assert_eq!(read(4), read(2));
+    assert_eq!(read(5), diagonal(1., 1., 1., [0.; 3]));
+    let flattened =
+        affine([[0.866_025_4, 0.5, 0.], [-0.5, 0.866_025_4, 0.], [0.; 3], [7., -2., 0.]]);
+    assert_eq!(read(3).map(f32::from_bits), flattened.map(f32::from_bits));
+}
+
+// Windows 98 SE, scene-win98se.txt in fixtures/probe-d3drm-scene: a
+// child stays where it is when it changes parents, the lists keep the
+// order in which things were added, and a frame's color and background
+// are its own.
+#[test]
+fn retained_frames_list_what_they_hold_like_windows() {
+    const A: u32 = 0x54;
+    const B: u32 = 0x58;
+    const C: u32 = 0x5c;
+    const LIST: u32 = 0x60;
+    const ITEM: u32 = 0x64;
+    const LIGHT1: u32 = 0x6c;
+    const LIGHT2: u32 = 0x70;
+    const MATRICES: u32 = 0x710;
+    const READ: u32 = 0xa00;
+    const NOT_FOUND: u32 = 0x8876_0311;
+    const BAD_OBJECT: u32 = 0x8876_030d;
+    const BAD_TYPE: u32 = 0x8876_030e;
+    const BAD_VALUE: u32 = 0x8876_0316;
+    let placed = |s: f32, [x, y, z]: [f32; 3]| {
+        [s, 0., 0., 0., 0., s, 0., 0., 0., 0., s, 0., x, y, z, 1.].map(f32::to_bits)
+    };
+    let matrices = [placed(2., [10., 20., 30.]), placed(1., [1., 2., 3.])];
+    let (exe, base) = retained_program(|a, l, c| {
+        for (i, word) in matrices.iter().flatten().enumerate() {
+            a.mov(dword_ptr(l.at(MATRICES + 4 * i as u32)), *word)?;
+        }
+        for frame in [A, B, C] {
+            c.com(a, l, ROOT2, 4, &[Arg::I(0), Arg::At(frame)])?;
+        }
+        c.com(a, l, A, 14, &[Arg::I(0), Arg::At(MATRICES)])?;
+        c.com(a, l, B, 14, &[Arg::I(0), Arg::At(MATRICES + 64)])?;
+        // 5 to 10: B, C, then B again, which goes last.
+        for child in [B, C, B] {
+            c.com(a, l, A, 11, &[Arg::Val(child)])?;
+        }
+        c.com(a, l, B, 29, &[Arg::At(READ)])?;
+        c.com(a, l, A, 19, &[Arg::At(LIST)])?;
+        c.com(a, l, LIST, 3, &[])?;
+        // 11 to 17: the elements, one past the end, the array's release.
+        for (i, at) in [ITEM, ITEM + 4].into_iter().enumerate() {
+            c.com(a, l, LIST, 4, &[Arg::I(i as u32), Arg::At(at)])?;
+            c.com(a, l, at, 2, &[])?;
+        }
+        c.com(a, l, LIST, 4, &[Arg::I(2), Arg::At(READ + 64)])?;
+        c.com(a, l, LIST, 2, &[])?;
+        // 17 to 20: what can't be added or deleted.
+        c.com(a, l, A, 11, &[Arg::I(0)])?;
+        c.com(a, l, C, 38, &[Arg::Val(B)])?;
+        c.com(a, l, A, 38, &[Arg::Val(B)])?;
+        c.com(a, l, A, 38, &[Arg::Val(B)])?;
+        c.com(a, l, B, 29, &[Arg::At(READ + 128)])?;
+        // 22 to 30: colors and modes.
+        c.com(a, l, A, 20, &[])?;
+        c.com(a, l, A, 42, &[])?;
+        let rgb = [1f32, 0., 0.5].map(|v| Arg::I(v.to_bits()));
+        c.com(a, l, A, 57, &rgb)?;
+        c.com(a, l, A, 49, &rgb)?;
+        c.com(a, l, A, 20, &[])?;
+        c.com(a, l, A, 42, &[])?;
+        c.com(a, l, C, 42, &[])?;
+        c.com(a, l, A, 59, &[Arg::I(u32::MAX)])?;
+        c.com(a, l, A, 22, &[])?;
+        // 31 on: two lights, the first added again, then deleted.
+        for light in [LIGHT1, LIGHT2] {
+            c.com(a, l, ROOT2, 11, &[Arg::I(0), Arg::I(0), Arg::At(light)])?;
+            c.com(a, l, A, 12, &[Arg::Val(light)])?;
+        }
+        c.com(a, l, A, 12, &[Arg::Val(LIGHT1)])?;
+        c.com(a, l, A, 21, &[Arg::At(LIST)])?;
+        c.com(a, l, LIST, 4, &[Arg::I(1), Arg::At(READ + 68)])?;
+        c.com(a, l, LIST, 2, &[])?;
+        c.com(a, l, A, 39, &[Arg::Val(LIGHT1)])?;
+        c.com(a, l, A, 39, &[Arg::Val(LIGHT1)])?;
+        // A light in place of a frame, and a matrix that isn't there.
+        c.com(a, l, A, 11, &[Arg::Val(LIGHT1)])?;
+        c.com(a, l, A, 14, &[Arg::I(0), Arg::I(16)])
+    });
+    let mut cpu = machine("retained_scene", exe);
+    run_until_done(&mut cpu, base);
+    let r = &results(&cpu, base, 53)[10..];
+    assert_eq!(r[..11], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2], "{r:X?}");
+    // C with its own, A's and the array's reference left, then B.
+    assert_eq!(r[11..17], [0, 3, 0, 3, BAD_VALUE, 0], "{r:X?}");
+    assert_eq!(r[17..22], [BAD_OBJECT, NOT_FOUND, 0, NOT_FOUND, 0], "{r:X?}");
+    let (white, black, pink) = (0xffff_ffff, 0xff00_0000, 0xffff_007f);
+    assert_eq!(r[22..31], [white, black, 0, 0, pink, pink, black, 0, u32::MAX], "{r:X?}");
+    assert_eq!(r[31..41], [0, 0, 0, 0, 0, 0, 0, 0, 0, NOT_FOUND], "{r:X?}");
+    assert_eq!(r[41..], [BAD_TYPE, BAD_VALUE], "{r:X?}");
+    let at = |offset| peek(&cpu, base + offset);
+    // Root2 gave their second interfaces, and the list the first
+    // (more-win98se.txt).
+    assert_eq!([at(ITEM) + 8, at(ITEM + 4) + 8, at(READ + 64)], [at(C), at(B), 0]);
+    assert_eq!(at(READ + 68), at(LIGHT1));
+    // B's matrix under A, and the same after it left A.
+    for read in [READ, READ + 128] {
+        let local: [u32; 16] = std::array::from_fn(|i| at(read + 4 * i as u32));
+        assert_eq!(local.map(f32::from_bits), placed(0.5, [-4.5, -9., -13.5]).map(f32::from_bits));
+    }
+}
+
+// Windows 98 SE, more-win98se.txt in fixtures/probe-d3drm-scene. The
+// depth of a point 10 ahead of the origin tells where the viewport sees
+// its camera.
+#[test]
+fn retained_viewport_sees_a_moved_camera_when_windows_does() {
+    const SCENE: u32 = 0x54;
+    const CAMERA: u32 = 0x58;
+    const CHILD: u32 = 0x5c;
+    const PORT: u32 = 0x60;
+    const POINT: u32 = 0x700;
+    const MATRIX: u32 = 0x710;
+    const SEEN: u32 = 0xa00;
+    const SKIP: u32 = 0xc00;
+    let mut count = 0;
+    let (exe, base) = retained_program(|a, l, c| {
+        a.mov(dword_ptr(l.at(POINT + 8)), 10f32.to_bits())?;
+        for i in 0..4 {
+            a.mov(dword_ptr(l.at(MATRIX + 20 * i)), 1f32.to_bits())?;
+        }
+        let make = |a: &mut CodeAssembler, c: &mut Calls, parent: Arg, out: u32| {
+            c.com(a, l, ROOT2, 4, &[parent, Arg::At(out)])
+        };
+        let place = |a: &mut CodeAssembler, c: &mut Calls, frame: u32, z: f32| {
+            a.mov(dword_ptr(l.at(MATRIX + 56)), z.to_bits())?;
+            c.com(a, l, frame, 14, &[Arg::I(0), Arg::At(MATRIX)])
+        };
+        let port = |a: &mut CodeAssembler, c: &mut Calls| {
+            let mut args = vec![Arg::Val(WRAPPER), Arg::Val(CAMERA)];
+            args.extend([0, 0, 160, 80].map(Arg::I));
+            args.push(Arg::At(PORT));
+            c.com(a, l, ROOT2, 20, &args)
+        };
+        let mut seen = SEEN;
+        let mut look = |a: &mut CodeAssembler, c: &mut Calls| {
+            seen += 16;
+            c.com(a, l, PORT, 20, &[Arg::At(seen - 16), Arg::At(POINT)])
+        };
+        // Made under a moved frame, then its matrix read.
+        make(a, c, Arg::I(0), SCENE)?;
+        place(a, c, SCENE, -20.)?;
+        make(a, c, Arg::Val(SCENE), CAMERA)?;
+        port(a, c)?;
+        look(a, c)?;
+        c.com(a, l, CAMERA, 29, &[Arg::At(SKIP)])?;
+        look(a, c)?;
+        // Its parent moved twice.
+        make(a, c, Arg::I(0), SCENE)?;
+        make(a, c, Arg::Val(SCENE), CAMERA)?;
+        port(a, c)?;
+        for z in [-20., -30.] {
+            place(a, c, SCENE, z)?;
+            look(a, c)?;
+        }
+        // A move of its own is seen when it gets a child or leaves its
+        // parent, also as that goes, but not when the parent moves or it
+        // gets a visual.
+        for change in 0..5 {
+            make(a, c, Arg::I(0), SCENE)?;
+            make(a, c, Arg::Val(SCENE), CAMERA)?;
+            make(a, c, Arg::I(0), CHILD)?;
+            place(a, c, SCENE, 1.)?;
+            place(a, c, CAMERA, -5.)?;
+            c.com(a, l, CAMERA, 29, &[Arg::At(SKIP)])?;
+            port(a, c)?;
+            place(a, c, CAMERA, -9.)?;
+            match change {
+                0 => c.com(a, l, CAMERA, 11, &[Arg::Val(CHILD)])?,
+                1 => c.com(a, l, SCENE, 38, &[Arg::Val(CAMERA)])?,
+                2 => place(a, c, SCENE, 2.)?,
+                3 => c.com(a, l, SCENE, 2, &[])?,
+                _ => c.com(a, l, CAMERA, 18, &[Arg::Val(CHILD)])?,
+            }
+            look(a, c)?;
+        }
+        count = c.next;
+        Ok(())
+    });
+    let mut cpu = machine("retained_camera", exe);
+    run_until_done(&mut cpu, base);
+    let r = &results(&cpu, base, count)[10..];
+    assert!(r.iter().all(|&r| r == 0), "{r:X?}");
+    let seen: [f32; 9] =
+        std::array::from_fn(|i| f32::from_bits(peek(&cpu, base + SEEN + 16 * i as u32 + 12)));
+    assert_eq!(seen, [10., 30., 10., 30., 18., 18., 14., 18., 14.]);
+}
+
+/// shade-win98se.txt in fixtures/probe-d3drm-render, "quality 2, red" to
+/// "second, quality 0 again": a surface keeps its palette until the texture
+/// quality starts or stops to want mipmaps.
+#[test]
+fn a_retained_texture_takes_up_a_palette_when_windows_does() {
+    const SCENE: u32 = 0x54;
+    const PORT: u32 = 0x58;
+    const MESH: u32 = 0x5c;
+    const LIGHT: u32 = 0x60;
+    const FIRST: u32 = 0x64;
+    const ID: u32 = 0x68;
+    const SECOND: u32 = 0x6c;
+    const SIZE: u32 = 0x70;
+    const NAME: u32 = 0x74;
+    const FACES: u32 = 0x700;
+    const VERTICES: u32 = 0x718;
+    const IMAGE: u32 = 0x7b0;
+    const COLORS: u32 = 0x800;
+    const SEEN: u32 = 0xa00;
+    let [red_entry, green_entry, blue_entry, yellow_entry] = [0xff, 0xff00, 0xff_0000, 0xffff];
+    let mut words = vec![0u32, 1, 2, 0, 2, 3];
+    for (x, y) in [(-1f32, 1f32), (1., 1.), (1., -1.), (-1., -1.)] {
+        words.extend([x, y, 10., 0., 0., -1., 0., 0.].map(f32::to_bits));
+        words.push(0);
+    }
+    let mut count = 0;
+    let (exe, base) = retained_program(|a, l, c| {
+        for (i, word) in words.iter().enumerate() {
+            a.mov(dword_ptr(l.at(FACES + 4 * i as u32)), *word)?;
+        }
+        // 2 by 2 pixels of 8 bits, all 0, and one color.
+        for (i, word) in [2, 2, 1, 1, 8, 0, 4].into_iter().enumerate() {
+            a.mov(dword_ptr(l.at(IMAGE + 4 * i as u32)), word)?;
+        }
+        a.lea(eax, dword_ptr(l.at(COLORS + 16)))?;
+        a.mov(dword_ptr(l.at(IMAGE + 28)), eax)?;
+        a.mov(dword_ptr(l.at(IMAGE + 52)), 1)?;
+        a.lea(eax, dword_ptr(l.at(COLORS)))?;
+        a.mov(dword_ptr(l.at(IMAGE + 56)), eax)?;
+        a.mov(dword_ptr(l.at(LOCK_DESC)), 108)?;
+        c.com(a, l, ROOT2, 4, &[Arg::I(0), Arg::At(SCENE)])?;
+        let mut args = vec![Arg::Val(WRAPPER), Arg::Val(SCENE)];
+        args.extend([0, 0, 160, 80].map(Arg::I));
+        args.push(Arg::At(PORT));
+        c.com(a, l, ROOT2, 20, &args)?;
+        c.com(a, l, ROOT2, 5, &[Arg::At(MESH)])?;
+        let args = [Arg::I(4), Arg::I(2), Arg::I(3), Arg::At(FACES), Arg::At(ID)];
+        c.com(a, l, MESH, 14, &args)?;
+        let args = [Arg::I(0), Arg::I(0), Arg::I(4), Arg::At(VERTICES)];
+        c.com(a, l, MESH, 15, &args)?;
+        c.com(a, l, SCENE, 18, &[Arg::Val(MESH)])?;
+        let one = Arg::I(1f32.to_bits());
+        c.com(a, l, ROOT2, 12, &[Arg::I(0), one, one, one, Arg::At(LIGHT)])?;
+        c.com(a, l, SCENE, 12, &[Arg::Val(LIGHT)])?;
+        for texture in [FIRST, SECOND] {
+            c.com(a, l, ROOT2, 10, &[Arg::At(IMAGE), Arg::At(texture)])?;
+        }
+        // An object without a name: the size and the first letter.
+        a.mov(dword_ptr(l.at(SIZE)), 4)?;
+        a.mov(dword_ptr(l.at(NAME)), 0x7878_7878)?;
+        c.com(a, l, MESH, 9, &[Arg::At(SIZE), Arg::At(NAME)])?;
+
+        // The texture, its quality, the palette's color, and whether
+        // Changed is called for the pixels and the palette.
+        let steps = [
+            (FIRST, 2, red_entry, None),
+            (FIRST, 2, green_entry, None),
+            (FIRST, 2, green_entry, Some([0, 1])),
+            (FIRST, 2, blue_entry, Some([1, 1])),
+            (FIRST, 0, yellow_entry, None),
+            (FIRST, 0, yellow_entry, Some([1, 1])),
+            (FIRST, 2, yellow_entry, None),
+            (FIRST, 0, yellow_entry, None),
+            (SECOND, 0, red_entry, None),
+            (SECOND, 2, green_entry, None),
+            (SECOND, 0, green_entry, None),
+        ];
+        for (i, (texture, quality, color, changed)) in steps.into_iter().enumerate() {
+            a.mov(dword_ptr(l.at(COLORS)), color)?;
+            c.com(a, l, MESH, 21, &[Arg::I(0), Arg::Val(texture)])?;
+            c.com(a, l, WRAPPER, 22, &[Arg::I(quality)])?;
+            if let Some(what) = changed {
+                c.com(a, l, texture, 14, &what.map(Arg::I))?;
+            }
+            c.com(a, l, PORT, 12, &[])?;
+            c.com(a, l, PORT, 13, &[Arg::Val(SCENE)])?;
+            let args = [Arg::I(0), Arg::At(LOCK_DESC), Arg::I(1), Arg::I(0)];
+            c.com(a, l, TARGET, SURF_LOCK, &args)?;
+            a.mov(ecx, dword_ptr(l.at(LOCK_DESC + 0x24)))?;
+            a.mov(edx, dword_ptr(l.at(LOCK_DESC + 0x10)))?;
+            a.imul_3(edx, edx, 40)?;
+            a.add(ecx, edx)?;
+            a.movzx(eax, word_ptr(ecx + 160))?;
+            a.mov(dword_ptr(l.at(SEEN + 4 * i as u32)), eax)?;
+            c.com(a, l, TARGET, SURF_UNLOCK, &[Arg::I(0)])?;
+        }
+        count = c.next;
+        Ok(())
+    });
+    let mut cpu = machine("retained_palette", exe);
+    run_until_done(&mut cpu, base);
+    let r = &results(&cpu, base, count)[10..];
+    assert!(r.iter().all(|&r| r == 0), "{r:X?}");
+    assert_eq!(peek(&cpu, base + SIZE), 0);
+    assert_eq!(peek(&cpu, base + NAME), 0x7878_7800);
+    let seen: Vec<u32> = (0..11).map(|i| peek(&cpu, base + SEEN + 4 * i)).collect();
+    let [red, green, blue, yellow] = [0xf800, 0x07e0, 0x001f, 0xffe0];
+    let expected = [
+        red, red, red, red, blue, blue, yellow, yellow, yellow, green, green,
+    ];
+    assert_eq!(seen, expected, "{seen:X?}");
+}
+
+/// shade-win98se.txt in fixtures/probe-d3drm-render, "tilted": without the
+/// mapping flag for perspective, the Voodoo3 draws a group's texture
+/// straight across the triangles that are left after the cut at the
+/// viewport's edges. A draw without that cut or with the correction gives
+/// other quarters of the texture at these points.
+#[test]
+fn a_retained_group_without_perspective_is_cut_at_the_viewport() {
+    const SCENE: u32 = 0x54;
+    const PORT: u32 = 0x58;
+    const MESH: u32 = 0x5c;
+    const LIGHT: u32 = 0x60;
+    const TEXTURE: u32 = 0x64;
+    const ID: u32 = 0x68;
+    const FACES: u32 = 0x700;
+    const VERTICES: u32 = 0x718;
+    const IMAGE: u32 = 0x7b0;
+    const COLORS: u32 = 0x800;
+    const PIXELS: u32 = 0x820;
+    const SEEN: u32 = 0xa00;
+    // The probe's square of 12 by 12, turned by 60 degrees and 12 away.
+    let mut words = vec![0u32, 1, 2, 0, 2, 3];
+    for (right, down) in [(0f32, 0f32), (1., 0.), (1., 1.), (0., 1.)] {
+        let side = 12.0 * right - 6.0;
+        let place = [0.5 * side, 6.0 - 12.0 * down, 12.0 - 0.866_025_4 * side];
+        words.extend(place.map(f32::to_bits));
+        words.extend([0., 0., -1., right, down].map(f32::to_bits));
+        words.push(0);
+    }
+    let mut count = 0;
+    let (exe, base) = retained_program(|a, l, c| {
+        for (i, word) in words.iter().enumerate() {
+            a.mov(dword_ptr(l.at(FACES + 4 * i as u32)), *word)?;
+        }
+        // The quarters are red, green, blue and white.
+        for (i, word) in [2, 2, 1, 1, 8, 0, 4].into_iter().enumerate() {
+            a.mov(dword_ptr(l.at(IMAGE + 4 * i as u32)), word)?;
+        }
+        a.mov(dword_ptr(l.at(PIXELS)), 0x0201)?;
+        a.mov(dword_ptr(l.at(PIXELS + 4)), 0x0403)?;
+        a.lea(eax, dword_ptr(l.at(PIXELS)))?;
+        a.mov(dword_ptr(l.at(IMAGE + 28)), eax)?;
+        a.mov(dword_ptr(l.at(IMAGE + 52)), 5)?;
+        a.lea(eax, dword_ptr(l.at(COLORS)))?;
+        a.mov(dword_ptr(l.at(IMAGE + 56)), eax)?;
+        let colors = [0u32, 0xff, 0xff00, 0xff_0000, 0xff_ffff];
+        for (i, color) in colors.into_iter().enumerate() {
+            a.mov(dword_ptr(l.at(COLORS + 4 * i as u32)), color)?;
+        }
+        a.mov(dword_ptr(l.at(LOCK_DESC)), 108)?;
+        // The card's device on a target of the size of the probe's.
+        a.mov(dword_ptr(l.at(DESC + 8)), 480)?;
+        a.mov(dword_ptr(l.at(DESC + 12)), 640)?;
+        let caps = DDSCAPS_OFFSCREENPLAIN | DDSCAPS_3DDEVICE | DDSCAPS_VIDEOMEMORY;
+        a.mov(dword_ptr(l.at(DESC + 0x68)), caps)?;
+        let args = [Arg::At(DESC), Arg::At(TARGET), Arg::I(0)];
+        c.com(a, l, DD, DD_CREATE_SURFACE, &args)?;
+        let args = [Arg::At(IID_HAL), Arg::Val(TARGET), Arg::At(DEVICE)];
+        c.com(a, l, D3D, D3D2_CREATE_DEVICE, &args)?;
+        let args = [Arg::Val(D3D), Arg::Val(DEVICE), Arg::At(WRAPPER)];
+        c.com(a, l, ROOT2, 16, &args)?;
+        c.com(a, l, ROOT2, 4, &[Arg::I(0), Arg::At(SCENE)])?;
+        let mut args = vec![Arg::Val(WRAPPER), Arg::Val(SCENE)];
+        args.extend([0, 0, 640, 480].map(Arg::I));
+        args.push(Arg::At(PORT));
+        c.com(a, l, ROOT2, 20, &args)?;
+        c.com(a, l, ROOT2, 5, &[Arg::At(MESH)])?;
+        let args = [Arg::I(4), Arg::I(2), Arg::I(3), Arg::At(FACES), Arg::At(ID)];
+        c.com(a, l, MESH, 14, &args)?;
+        let args = [Arg::I(0), Arg::I(0), Arg::I(4), Arg::At(VERTICES)];
+        c.com(a, l, MESH, 15, &args)?;
+        c.com(a, l, SCENE, 18, &[Arg::Val(MESH)])?;
+        let one = Arg::I(1f32.to_bits());
+        c.com(a, l, ROOT2, 12, &[Arg::I(0), one, one, one, Arg::At(LIGHT)])?;
+        c.com(a, l, SCENE, 12, &[Arg::Val(LIGHT)])?;
+        c.com(a, l, ROOT2, 10, &[Arg::At(IMAGE), Arg::At(TEXTURE)])?;
+        c.com(a, l, MESH, 21, &[Arg::I(0), Arg::Val(TEXTURE)])?;
+        for (i, mapping) in [0, 4].into_iter().enumerate() {
+            c.com(a, l, MESH, 18, &[Arg::I(0), Arg::I(mapping)])?;
+            c.com(a, l, PORT, 12, &[])?;
+            c.com(a, l, PORT, 13, &[Arg::Val(SCENE)])?;
+            let args = [Arg::I(0), Arg::At(LOCK_DESC), Arg::I(1), Arg::I(0)];
+            c.com(a, l, TARGET, SURF_LOCK, &args)?;
+            for (k, y) in [170, 310].into_iter().enumerate() {
+                a.mov(ecx, dword_ptr(l.at(LOCK_DESC + 0x24)))?;
+                a.mov(edx, dword_ptr(l.at(LOCK_DESC + 0x10)))?;
+                a.imul_3(edx, edx, y)?;
+                a.add(ecx, edx)?;
+                a.movzx(eax, word_ptr(ecx + 2 * 390))?;
+                a.mov(dword_ptr(l.at(SEEN + (8 * i + 4 * k) as u32)), eax)?;
+            }
+            c.com(a, l, TARGET, SURF_UNLOCK, &[Arg::I(0)])?;
+        }
+        count = c.next;
+        Ok(())
+    });
+    let mut cpu = machine("retained_flat_mapping", exe);
+    run_until_done(&mut cpu, base);
+    let r = &results(&cpu, base, count)[10..];
+    assert!(r.iter().all(|&r| r == 0), "{r:X?}");
+    let card = cpu.bus.voodoo_status().expect("a Voodoo3");
+    assert_ne!(card["triangles"].as_u64(), Some(0));
+    let seen: Vec<u32> = (0..4).map(|i| peek(&cpu, base + SEEN + 4 * i)).collect();
+    assert_eq!(seen, [0xf800, 0x07e0, 0x07e0, 0xffff], "{seen:X?}");
+}
+
+/// surf-win98se.txt in fixtures/probe-d3drm-surfaces: a texture made from a
+/// surface holds it, shows its new pixels after Changed, and outlives the
+/// program's own reference.
+#[test]
+fn a_retained_texture_shows_the_surface_it_was_made_from() {
+    const SCENE: u32 = 0x54;
+    const PORT: u32 = 0x58;
+    const MESH: u32 = 0x5c;
+    const LIGHT: u32 = 0x60;
+    const TEXTURE: u32 = 0x64;
+    const ID: u32 = 0x68;
+    const GIVEN: u32 = 0x6c;
+    const PALETTE: u32 = 0x70;
+    const NONE: u32 = 0x74;
+    const FACES: u32 = 0x700;
+    const VERTICES: u32 = 0x718;
+    const DESC8: u32 = 0x7b0;
+    const SEEN: u32 = 0xa00;
+    const COLORS: u32 = 0xb00;
+    const BAD_VALUE: u32 = 0x8876_0316;
+    let mut words = vec![0u32, 1, 2, 0, 2, 3];
+    for (x, y) in [(-1f32, 1f32), (1., 1.), (1., -1.), (-1., -1.)] {
+        words.extend([x, y, 10., 0., 0., -1., 0., 0.].map(f32::to_bits));
+        words.push(0);
+    }
+    let mut count = 0;
+    let (exe, base) = retained_program(|a, l, c| {
+        for (i, word) in words.iter().enumerate() {
+            a.mov(dword_ptr(l.at(FACES + 4 * i as u32)), *word)?;
+        }
+        // 2 by 2 pixels of 8 bits, a texture in system memory.
+        let caps = DDSCAPS_TEXTURE | DDSCAPS_SYSTEMMEMORY;
+        let desc = [(0, 108), (4, 0x1007), (8, 2), (12, 2), (72, 32), (76, 0x60), (84, 8)];
+        for (at, value) in desc.into_iter().chain([(104, caps)]) {
+            a.mov(dword_ptr(l.at(DESC8 + at)), value)?;
+        }
+        for (i, color) in [0u32, 0xff, 0xff00].into_iter().enumerate() {
+            a.mov(dword_ptr(l.at(COLORS + 4 * i as u32)), color)?;
+        }
+        a.mov(dword_ptr(l.at(LOCK_DESC)), 108)?;
+        c.com(a, l, ROOT2, 4, &[Arg::I(0), Arg::At(SCENE)])?;
+        let mut args = vec![Arg::Val(WRAPPER), Arg::Val(SCENE)];
+        args.extend([0, 0, 160, 80].map(Arg::I));
+        args.push(Arg::At(PORT));
+        c.com(a, l, ROOT2, 20, &args)?;
+        c.com(a, l, ROOT2, 5, &[Arg::At(MESH)])?;
+        let args = [Arg::I(4), Arg::I(2), Arg::I(3), Arg::At(FACES), Arg::At(ID)];
+        c.com(a, l, MESH, 14, &args)?;
+        let args = [Arg::I(0), Arg::I(0), Arg::I(4), Arg::At(VERTICES)];
+        c.com(a, l, MESH, 15, &args)?;
+        c.com(a, l, SCENE, 18, &[Arg::Val(MESH)])?;
+        let one = Arg::I(1f32.to_bits());
+        c.com(a, l, ROOT2, 12, &[Arg::I(0), one, one, one, Arg::At(LIGHT)])?;
+        c.com(a, l, SCENE, 12, &[Arg::Val(LIGHT)])?;
+        let args = [Arg::At(DESC8), Arg::At(GIVEN), Arg::I(0)];
+        c.com(a, l, DD, DD_CREATE_SURFACE, &args)?;
+        let args = [Arg::I(0x44), Arg::At(COLORS), Arg::At(PALETTE), Arg::I(0)];
+        c.com(a, l, DD, 5, &args)?;
+
+        // Every pixel of the surface gets the color `index`.
+        let fill = |a: &mut CodeAssembler, c: &mut Calls, index: u32| {
+            let args = [Arg::I(0), Arg::At(LOCK_DESC), Arg::I(1), Arg::I(0)];
+            c.com(a, l, GIVEN, SURF_LOCK, &args)?;
+            a.mov(ecx, dword_ptr(l.at(LOCK_DESC + 0x24)))?;
+            a.mov(edx, dword_ptr(l.at(LOCK_DESC + 0x10)))?;
+            a.mov(word_ptr(ecx), 0x101 * index)?;
+            a.mov(word_ptr(ecx + edx), 0x101 * index)?;
+            c.com(a, l, GIVEN, SURF_UNLOCK, &[Arg::I(0)])
+        };
+        let mut seen = SEEN;
+        let mut look = |a: &mut CodeAssembler, c: &mut Calls| {
+            c.com(a, l, PORT, 12, &[])?;
+            c.com(a, l, PORT, 13, &[Arg::Val(SCENE)])?;
+            let args = [Arg::I(0), Arg::At(LOCK_DESC), Arg::I(1), Arg::I(0)];
+            c.com(a, l, TARGET, SURF_LOCK, &args)?;
+            a.mov(ecx, dword_ptr(l.at(LOCK_DESC + 0x24)))?;
+            a.mov(edx, dword_ptr(l.at(LOCK_DESC + 0x10)))?;
+            a.imul_3(edx, edx, 40)?;
+            a.add(ecx, edx)?;
+            a.movzx(eax, word_ptr(ecx + 160))?;
+            a.mov(dword_ptr(l.at(seen)), eax)?;
+            seen += 4;
+            c.com(a, l, TARGET, SURF_UNLOCK, &[Arg::I(0)])
+        };
+        fill(a, c, 1)?;
+        // Without a surface, and without a palette.
+        c.com(a, l, ROOT2, 18, &[Arg::I(0), Arg::At(NONE)])?;
+        c.com(a, l, ROOT2, 18, &[Arg::Val(GIVEN), Arg::At(NONE)])?;
+        c.com(a, l, GIVEN, 31, &[Arg::Val(PALETTE)])?;
+        c.com(a, l, ROOT2, 18, &[Arg::Val(GIVEN), Arg::At(TEXTURE)])?;
+        c.com(a, l, MESH, 21, &[Arg::I(0), Arg::Val(TEXTURE)])?;
+        look(a, c)?;
+        fill(a, c, 2)?;
+        look(a, c)?;
+        c.com(a, l, TEXTURE, 14, &[Arg::I(1), Arg::I(0)])?;
+        look(a, c)?;
+        // The program gives its reference up. The texture keeps one, until
+        // it goes with the mesh's.
+        c.com(a, l, GIVEN, 1, &[])?;
+        c.com(a, l, GIVEN, 2, &[])?;
+        c.com(a, l, GIVEN, 2, &[])?;
+        look(a, c)?;
+        c.com(a, l, TEXTURE, 2, &[])?;
+        count = c.next;
+        Ok(())
+    });
+    let mut cpu = machine("retained_given_surface", exe);
+    run_until_done(&mut cpu, base);
+    let r = &results(&cpu, base, count)[10..];
+    // The calls whose results count, among those that succeed with 0.
+    let other: Vec<u32> = r.iter().copied().filter(|&r| r != 0).collect();
+    assert_eq!(other, [BAD_VALUE, BAD_VALUE, 5, 4, 3, 1], "{r:X?}");
+    let seen: Vec<u32> = (0..4).map(|i| peek(&cpu, base + SEEN + 4 * i)).collect();
+    assert_eq!(seen, [0xf800, 0xf800, 0x07e0, 0x07e0], "{seen:X?}");
+}
+
+/// The values are those of fixtures/probe-d3drm-meshes: a mesh keeps
+/// its vertices, its copy has its own, both hold their texture, and the
+/// functions for its end are called last to first.
+#[test]
+fn retained_meshes_keep_their_groups_and_textures_like_windows() {
+    const MESH: u32 = 0x54;
+    const COPY: u32 = 0x58;
+    const TEXTURE: u32 = 0x5c;
+    const HELD: u32 = 0x60;
+    const FRAME: u32 = 0x64;
+    const ID: u32 = 0x68;
+    const CALLBACK: u32 = 0x6c;
+    const CALLED: u32 = 0x70;
+    const ORDER: u32 = 0x74;
+    const IID_MESH: u32 = 0x700;
+    const FACES: u32 = 0x710;
+    const VERTICES: u32 = 0x730;
+    const IMAGE: u32 = 0x7c0;
+    const READ: u32 = 0xa00;
+    const BAD_VALUE: u32 = 0x8876_0316;
+    let mut words = vec![0xa3a8_0d01u32, 0x11cf_6e12, 0x0000_4aac, 0xa125_38c0];
+    words.extend([0, 1, 2, 0, 2, 3, 0, 0]);
+    for i in 0..4u8 {
+        let [x, u] = [f32::from(i), f32::from(i) / 4.];
+        words.extend([x, x * x - 2., 5. - x, 0., 0., -2., u, 1. - u].map(f32::to_bits));
+        words.push(0x1020_3040 + u32::from(i));
+    }
+    let (exe, base) = retained_program(|a, l, c| {
+        for (i, word) in words.iter().enumerate() {
+            a.mov(dword_ptr(l.at(IID_MESH + 4 * i as u32)), *word)?;
+        }
+        // An 8 by 8 image with 8 bits a pixel and 256 colors.
+        for (i, word) in [8, 8, 1, 1, 8, 0, 8].into_iter().enumerate() {
+            a.mov(dword_ptr(l.at(IMAGE + 4 * i as u32)), word)?;
+        }
+        a.lea(eax, dword_ptr(l.at(IMAGE)))?;
+        a.mov(dword_ptr(l.at(IMAGE + 28)), eax)?;
+        a.mov(dword_ptr(l.at(IMAGE + 52)), 256)?;
+        a.mov(dword_ptr(l.at(IMAGE + 56)), eax)?;
+        // callback(object, argument) notes its argument.
+        let mut over = a.create_label();
+        // The call leaves the callback's address on the stack.
+        a.call(over)?;
+        a.mov(ecx, dword_ptr(l.at(CALLED)))?;
+        a.mov(eax, dword_ptr(esp + 8))?;
+        a.mov(dword_ptr(ecx * 4 + l.at(ORDER)), eax)?;
+        a.inc(dword_ptr(l.at(CALLED)))?;
+        a.ret()?;
+        a.set_label(&mut over)?;
+        a.pop(dword_ptr(l.at(CALLBACK)))?;
+
+        // 0 to 4: a quad, a group without vertices, and a range past the
+        // end.
+        c.com(a, l, ROOT2, 5, &[Arg::At(MESH)])?;
+        let group = |n| [Arg::I(n), Arg::I(2), Arg::I(3), Arg::At(FACES), Arg::At(ID)];
+        c.com(a, l, MESH, 14, &group(4))?;
+        c.com(a, l, MESH, 14, &group(0))?;
+        let range = |first| [Arg::I(0), Arg::I(first), Arg::I(4), Arg::At(VERTICES)];
+        c.com(a, l, MESH, 15, &range(0))?;
+        c.com(a, l, MESH, 15, &range(2))?;
+        // 5 to 11: a texture, a value and three functions, less one.
+        c.com(a, l, ROOT2, 10, &[Arg::At(IMAGE), Arg::At(TEXTURE)])?;
+        c.com(a, l, MESH, 21, &[Arg::I(0), Arg::Val(TEXTURE)])?;
+        c.com(a, l, MESH, 6, &[Arg::I(0x1234)])?;
+        for key in [1, 2, 3] {
+            c.com(a, l, MESH, 4, &[Arg::Val(CALLBACK), Arg::I(key)])?;
+        }
+        c.com(a, l, MESH, 5, &[Arg::Val(CALLBACK), Arg::I(2)])?;
+        // 12 to 15: the copy keeps its size.
+        c.com(a, l, MESH, 3, &[Arg::I(0), Arg::At(IID_MESH), Arg::At(COPY)])?;
+        c.com(a, l, MESH, 11, &[2f32, 3., 4.].map(|v| Arg::I(v.to_bits())))?;
+        c.com(a, l, MESH, 13, &[Arg::At(READ)])?;
+        c.com(a, l, COPY, 13, &[Arg::At(READ + 24)])?;
+        // 16 to 21: who holds the texture.
+        c.com(a, l, TEXTURE, 1, &[])?;
+        c.com(a, l, TEXTURE, 2, &[])?;
+        c.com(a, l, MESH, 29, &[Arg::I(0), Arg::At(HELD)])?;
+        c.com(a, l, HELD, 2, &[])?;
+        c.com(a, l, MESH, 2, &[])?;
+        c.com(a, l, TEXTURE, 2, &[])?;
+        // 22 to 26: a frame that draws the copy keeps it.
+        c.com(a, l, COPY, 24, &[Arg::I(0), Arg::I(1), Arg::I(1), Arg::At(READ + 48)])?;
+        c.com(a, l, ROOT2, 4, &[Arg::I(0), Arg::At(FRAME)])?;
+        c.com(a, l, FRAME, 18, &[Arg::Val(COPY)])?;
+        c.com(a, l, COPY, 2, &[])?;
+        c.com(a, l, FRAME, 2, &[])
+    });
+    let mut cpu = machine("retained_meshes", exe);
+    run_until_done(&mut cpu, base);
+    let r = &results(&cpu, base, 37)[10..];
+    assert_eq!(r[..5], [0, 0, BAD_VALUE, 0, BAD_VALUE], "{r:X?}");
+    assert_eq!(r[5..16], [0; 11], "{r:X?}");
+    assert_eq!(r[16..22], [4, 3, 0, 3, 0, 1], "{r:X?}");
+    assert_eq!(r[22..], [0, 0, 0, 1, 0], "{r:X?}");
+    let at = |offset| peek(&cpu, base + offset);
+    assert_eq!([at(CALLED), at(ORDER), at(ORDER + 4)], [2, 3, 1]);
+    let corners: [f32; 12] = std::array::from_fn(|i| f32::from_bits(at(READ + 4 * i as u32)));
+    assert_eq!(corners, [0., -6., 8., 6., 21., 20., 0., -2., 2., 3., 7., 5.]);
+    let vertex: [u32; 9] = std::array::from_fn(|i| at(READ + 48 + 4 * i as u32));
+    assert_eq!(vertex, words[21..30]);
+}
+
+// Windows 98 SE, render-win98se.txt in fixtures/probe-d3drm-render. Each
+// step's pixel in the middle of the square and one outside it are the
+// log's. The target here starts black, and Render clears nothing.
+#[test]
+fn retained_viewport_draws_lit_meshes_like_windows() {
+    const SCENE: u32 = 0x54;
+    const PORT: u32 = 0x58;
+    const MESH: u32 = 0x5c;
+    const LIGHT: u32 = 0x60;
+    const TURNED: u32 = 0x64;
+    const ID: u32 = 0x68;
+    const FACES: u32 = 0x700;
+    const VERTICES: u32 = 0x718;
+    const MATRIX: u32 = 0x7b0;
+    const SEEN: u32 = 0xa00;
+    let mut words = vec![0u32, 1, 2, 0, 2, 3];
+    for (x, y) in [(-1f32, 1f32), (1., 1.), (1., -1.), (-1., -1.)] {
+        words.extend([x, y, 10., 0., 0., -1., 0., 0.].map(f32::to_bits));
+        words.push(0);
+    }
+    // Turned about Y by 60 degrees.
+    let [c, s] = [0.5f32, 0.866_025_4];
+    let turn = [c, 0., -s, 0., 0., 1., 0., 0., s, 0., c, 0., 0., 0., 0., 1.];
+    let rgb = |r: f32, g: f32, b: f32| [r, g, b].map(|v| Arg::I(v.to_bits()));
+    let mut count = 0;
+    let (exe, base) = retained_program(|a, l, c| {
+        let at = [FACES, VERTICES].into_iter().zip([&words[..6], &words[6..]]);
+        for (at, words) in at {
+            for (i, word) in words.iter().enumerate() {
+                a.mov(dword_ptr(l.at(at + 4 * i as u32)), *word)?;
+            }
+        }
+        for (i, value) in turn.iter().enumerate() {
+            a.mov(dword_ptr(l.at(MATRIX + 4 * i as u32)), value.to_bits())?;
+        }
+        a.mov(dword_ptr(l.at(LOCK_DESC)), 108)?;
+        // 0 to 7: a white square ahead of the camera.
+        c.com(a, l, ROOT2, 4, &[Arg::I(0), Arg::At(SCENE)])?;
+        let mut args = vec![Arg::Val(WRAPPER), Arg::Val(SCENE)];
+        args.extend([0, 0, 160, 80].map(Arg::I));
+        args.push(Arg::At(PORT));
+        c.com(a, l, ROOT2, 20, &args)?;
+        c.com(a, l, ROOT2, 5, &[Arg::At(MESH)])?;
+        let args = [Arg::I(4), Arg::I(2), Arg::I(3), Arg::At(FACES), Arg::At(ID)];
+        c.com(a, l, MESH, 14, &args)?;
+        let args = [Arg::I(0), Arg::I(0), Arg::I(4), Arg::At(VERTICES)];
+        c.com(a, l, MESH, 15, &args)?;
+        let paint = |r, g, b| [vec![Arg::I(0)], rgb(r, g, b).to_vec()].concat();
+        c.com(a, l, MESH, 17, &paint(1., 1., 1.))?;
+        c.com(a, l, SCENE, 18, &[Arg::Val(MESH)])?;
+        c.com(a, l, SCENE, 49, &rgb(0.25, 0.5, 0.75))?;
+
+        let mut seen = SEEN;
+        let mut look = |a: &mut CodeAssembler, c: &mut Calls| {
+            let args = [Arg::I(0), Arg::At(LOCK_DESC), Arg::I(1), Arg::I(0)];
+            c.com(a, l, TARGET, SURF_LOCK, &args)?;
+            a.mov(ecx, dword_ptr(l.at(LOCK_DESC + 0x24)))?;
+            a.mov(edx, dword_ptr(l.at(LOCK_DESC + 0x10)))?;
+            a.imul_3(edx, edx, 40)?;
+            a.add(ecx, edx)?;
+            for x in [80, 4] {
+                a.movzx(eax, word_ptr(ecx + 2 * x))?;
+                a.mov(dword_ptr(l.at(seen)), eax)?;
+                seen += 4;
+            }
+            c.com(a, l, TARGET, SURF_UNLOCK, &[Arg::I(0)])
+        };
+        let draw = |a: &mut CodeAssembler, c: &mut Calls| {
+            c.com(a, l, PORT, 12, &[])?;
+            c.com(a, l, PORT, 13, &[Arg::Val(SCENE)])
+        };
+        // No light. Clear fills the target with the scene's background.
+        draw(a, c)?;
+        look(a, c)?;
+        c.com(a, l, PORT, 12, &[])?;
+        look(a, c)?;
+        c.com(a, l, SCENE, 49, &rgb(0., 0., 0.))?;
+        c.com(a, l, PORT, 13, &[Arg::Val(SCENE)])?;
+        // Half of an ambient light on white, then on a color.
+        let half = [vec![Arg::I(0)], rgb(0.5, 0.5, 0.5).to_vec(), vec![Arg::At(LIGHT)]].concat();
+        c.com(a, l, ROOT2, 12, &half)?;
+        c.com(a, l, SCENE, 12, &[Arg::Val(LIGHT)])?;
+        draw(a, c)?;
+        look(a, c)?;
+        c.com(a, l, MESH, 17, &paint(1., 0.5, 0.25))?;
+        draw(a, c)?;
+        look(a, c)?;
+        // SetColorRGB.
+        let color = [0.75f32, 0.5, 0.25].map(|v| Arg::I(v.to_bits()));
+        c.com(a, l, LIGHT, 13, &color)?;
+        c.com(a, l, MESH, 17, &paint(1., 1., 1.))?;
+        draw(a, c)?;
+        look(a, c)?;
+        // A parallel point light at the place of the mesh's frame.
+        c.com(a, l, SCENE, 39, &[Arg::Val(LIGHT)])?;
+        let args = [vec![Arg::I(4)], rgb(1., 1., 1.).to_vec(), vec![Arg::At(LIGHT)]].concat();
+        c.com(a, l, ROOT2, 12, &args)?;
+        c.com(a, l, SCENE, 12, &[Arg::Val(LIGHT)])?;
+        draw(a, c)?;
+        look(a, c)?;
+        // A directional light 60 degrees off, on white.
+        c.com(a, l, SCENE, 39, &[Arg::Val(LIGHT)])?;
+        let args = [vec![Arg::I(3)], rgb(1., 1., 1.).to_vec(), vec![Arg::At(LIGHT)]].concat();
+        c.com(a, l, ROOT2, 12, &args)?;
+        c.com(a, l, ROOT2, 4, &[Arg::Val(SCENE), Arg::At(TURNED)])?;
+        c.com(a, l, TURNED, 14, &[Arg::I(0), Arg::At(MATRIX)])?;
+        c.com(a, l, TURNED, 12, &[Arg::Val(LIGHT)])?;
+        draw(a, c)?;
+        look(a, c)?;
+        // The rectangles that ForceUpdate takes and refuses.
+        for [x1, y1, x2, y2] in [[0, 0, 100, 50], [100, 50, 0, 0], [0, 0, 1000, 1000]] {
+            c.com(a, l, PORT, 23, &[x1, y1, x2, y2].map(Arg::I))?;
+        }
+        count = c.next;
+        Ok(())
+    });
+    let mut cpu = machine("retained_render", exe);
+    run_until_done(&mut cpu, base);
+    let r = &results(&cpu, base, count)[10..];
+    let (forced, calls) = r.split_last_chunk::<3>().map(|(a, b)| (b, a)).unwrap();
+    assert!(calls.iter().all(|&r| r == 0), "{r:X?}");
+    assert_eq!(forced, &[0, 0x8876_0316, 0x8876_0316]);
+    let seen: Vec<u32> = (0..14).map(|i| peek(&cpu, base + SEEN + 4 * i)).collect();
+    // The software device rounds a color to 565 where the Voodoo3 of the
+    // logs cuts it: 3bf7 and c408 there are 43f7 and bc08 here.
+    let expected = [
+        0, 0x43f7, 0x43f7, 0x43f7, 0x8410, 0, 0x8204, 0, 0xbc08, 0, 0, 0, 0x8410, 0,
+    ];
+    assert_eq!(seen, expected, "{seen:X?}");
+}
+
+// Windows 98 SE, camera-win98se.txt and scene-win98se.txt in
+// fixtures/probe-d3drm-scene. A viewport sees its camera where the frame
+// was before its last change, until something works the frame's place
+// out again.
+#[test]
+fn retained_viewport_projects_points_like_windows() {
+    const CAMERA: u32 = 0x54;
+    const PORT: u32 = 0x58;
+    const POINT: u32 = 0x700;
+    const PIXEL: u32 = 0x70c;
+    const MATRIX: u32 = 0x71c;
+    const READ: u32 = 0xa00;
+    let shift = [1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1., 0., 0., 0., -5., 1.];
+    let words = [1f32, 2., 10., 100., 50., 0.5, 2.].into_iter().chain(shift);
+    let (exe, base) = retained_program(|a, l, c| {
+        for (i, word) in words.enumerate() {
+            a.mov(dword_ptr(l.at(POINT + 4 * i as u32)), word.to_bits())?;
+        }
+        c.com(a, l, ROOT2, 4, &[Arg::I(0), Arg::At(CAMERA)])?;
+        let args = [
+            Arg::Val(WRAPPER),
+            Arg::Val(CAMERA),
+            Arg::I(0),
+            Arg::I(0),
+            Arg::I(160),
+            Arg::I(80),
+            Arg::At(PORT),
+        ];
+        c.com(a, l, ROOT2, 20, &args)?;
+        let mut read = READ;
+        let mut both = |a: &mut CodeAssembler, c: &mut Calls| {
+            c.com(a, l, PORT, 20, &[Arg::At(read), Arg::At(POINT)])?;
+            c.com(a, l, PORT, 21, &[Arg::At(read + 16), Arg::At(PIXEL)])?;
+            read += 32;
+            Ok::<_, IcedError>(())
+        };
+        both(a, c)?;
+        // The projections: orthographic, then the right-handed two.
+        for projection in [1, 2, 3, 0] {
+            c.com(a, l, PORT, 19, &[Arg::I(projection)])?;
+            both(a, c)?;
+        }
+        c.com(a, l, CAMERA, 14, &[Arg::I(0), Arg::At(MATRIX)])?;
+        both(a, c)?;
+        c.com(a, l, CAMERA, 29, &[Arg::At(READ + 0x200)])?;
+        both(a, c)?;
+        c.com(a, l, PORT, 18, &[Arg::I(0)])?;
+        // There is no type 4.
+        c.com(a, l, PORT, 19, &[Arg::I(4)])?;
+        both(a, c)
+    });
+    let mut cpu = machine("retained_projection", exe);
+    run_until_done(&mut cpu, base);
+    let r = &results(&cpu, base, 36)[10..];
+    assert_eq!(r.iter().filter(|&&r| r != 0).collect::<Vec<_>>(), [&0x8876_030d], "{r:X?}");
+    let read = |i: u32| -> [f32; 7] {
+        std::array::from_fn(|k| f32::from_bits(peek(&cpu, base + READ + 32 * i + 4 * k as u32)))
+    };
+    // The log's projections, on this target: 160 by 80, front 1, back
+    // 100, field 0.5.
+    let z = 100. * 9. / 99.;
+    let far = 100. / (100. - 0.25 * 99.);
+    let near = 1. + 0.25 * 99.;
+    let [x, y] = [(50. - 80.) / 160., (40. - 25.) / 160.];
+    let left = [960., 80., z, 10., x * far, y * far, far];
+    let expected = [
+        left,
+        [240., -280., 1. / 11., 1., x, y, near],
+        [640., 80., z, 10., -x * far, y * far, far],
+        [-80., -280., 1. / 11., 1., -x, y, near],
+        left,
+        left,
+        [1360., 280., 100. * 14. / 99., 15., x * far, y * far, far - 5.],
+    ];
+    for (i, want) in expected.iter().enumerate() {
+        for (got, want) in read(i as u32).iter().zip(want) {
+            assert!((got - want).abs() <= 1e-5 * want.abs().max(1.), "{i}: {:?}", read(i as u32));
+        }
+    }
+    // Without a projection, the way back only divides by w and adds the
+    // camera's place.
+    let odd = read(7);
+    assert!(odd[..3].iter().all(|v| v.is_nan()), "{odd:?}");
+    assert_eq!(odd[3..], [1., 50., 25., -4.75]);
+}
+
+/// Where `retained_scene` puts its objects: the scene, the viewport, a mesh
+/// that is a square 10 away, and a frame 5 behind the camera for lights.
+const RM_SCENE: u32 = 0x54;
+const RM_PORT: u32 = 0x58;
+const RM_MESH: u32 = 0x5c;
+const RM_LAMP: u32 = 0x60;
+const RM_VERTICES: u32 = 0x718;
+
+/// The scene of fixtures/probe-d3drm-objects' shine.c, for the wrapper's
+/// target of 160 by 80.
+fn retained_scene(a: &mut CodeAssembler, l: &Layout, c: &mut Calls) -> Result<(), IcedError> {
+    const ID: u32 = 0x64;
+    const FACES: u32 = 0x700;
+    const PLACE: u32 = 0x7b0;
+    let mut words = vec![0u32, 1, 2, 0, 2, 3];
+    for (x, y) in [(-1f32, 1f32), (1., 1.), (1., -1.), (-1., -1.)] {
+        words.extend([x, y, 10., 0., 0., -1., 0., 0.].map(f32::to_bits));
+        words.push(0);
+    }
+    for (i, word) in words.iter().enumerate() {
+        a.mov(dword_ptr(l.at(FACES + 4 * i as u32)), *word)?;
+    }
+    for (i, value) in [(0, 1f32), (5, 1.), (10, 1.), (15, 1.), (14, -5.)] {
+        a.mov(dword_ptr(l.at(PLACE + 4 * i)), value.to_bits())?;
+    }
+    a.mov(dword_ptr(l.at(LOCK_DESC)), 108)?;
+    c.com(a, l, ROOT2, 4, &[Arg::I(0), Arg::At(RM_SCENE)])?;
+    c.com(a, l, ROOT2, 4, &[Arg::Val(RM_SCENE), Arg::At(RM_LAMP)])?;
+    c.com(a, l, RM_LAMP, 14, &[Arg::I(0), Arg::At(PLACE)])?;
+    let mut args = vec![Arg::Val(WRAPPER), Arg::Val(RM_SCENE)];
+    args.extend([0, 0, 160, 80].map(Arg::I));
+    args.push(Arg::At(RM_PORT));
+    c.com(a, l, ROOT2, 20, &args)?;
+    c.com(a, l, ROOT2, 5, &[Arg::At(RM_MESH)])?;
+    let args = [Arg::I(4), Arg::I(2), Arg::I(3), Arg::At(FACES), Arg::At(ID)];
+    c.com(a, l, RM_MESH, 14, &args)?;
+    let args = [Arg::I(0), Arg::I(0), Arg::I(4), Arg::At(RM_VERTICES)];
+    c.com(a, l, RM_MESH, 15, &args)?;
+    c.com(a, l, RM_SCENE, 18, &[Arg::Val(RM_MESH)])
+}
+
+/// Draw the scene and keep the middle pixel at `seen`.
+fn retained_look(
+    a: &mut CodeAssembler,
+    l: &Layout,
+    c: &mut Calls,
+    seen: u32,
+) -> Result<(), IcedError> {
+    retained_part(a, l, c, RM_SCENE, seen)
+}
+
+/// The same with only a part of the scene.
+fn retained_part(
+    a: &mut CodeAssembler,
+    l: &Layout,
+    c: &mut Calls,
+    top: u32,
+    seen: u32,
+) -> Result<(), IcedError> {
+    c.com(a, l, RM_PORT, 12, &[])?;
+    c.com(a, l, RM_PORT, 13, &[Arg::Val(top)])?;
+    let args = [Arg::I(0), Arg::At(LOCK_DESC), Arg::I(1), Arg::I(0)];
+    c.com(a, l, TARGET, SURF_LOCK, &args)?;
+    a.mov(ecx, dword_ptr(l.at(LOCK_DESC + 0x24)))?;
+    a.mov(edx, dword_ptr(l.at(LOCK_DESC + 0x10)))?;
+    a.imul_3(edx, edx, 40)?;
+    a.add(ecx, edx)?;
+    a.movzx(eax, word_ptr(ecx + 160))?;
+    a.mov(dword_ptr(l.at(seen)), eax)?;
+    c.com(a, l, TARGET, SURF_UNLOCK, &[Arg::I(0)])
+}
+
+/// Add a white light of a D3DRMLIGHTTYPE to the frame for lights.
+fn retained_lamp(
+    a: &mut CodeAssembler,
+    l: &Layout,
+    c: &mut Calls,
+    kind: u32,
+) -> Result<(), IcedError> {
+    const LIGHT: u32 = 0x68;
+    let one = Arg::I(1f32.to_bits());
+    let args = [Arg::I(kind), one, one, one, Arg::At(LIGHT)];
+    c.com(a, l, ROOT2, 12, &args)?;
+    c.com(a, l, RM_LAMP, 12, &[Arg::Val(LIGHT)])
+}
+
+// Windows 98 SE, fixtures/probe-d3drm-objects/shine-win98se.txt, "diffuse
+// alone": ten point lights turn a group of a tenth of white nearly white.
+// They don't stop at the group's own color, as ambient ones do.
+// The sum is 249 of 255, which the Voodoo3 cuts to ffdf and the software
+// device here makes f7de. Lights that stopped at the group's own color
+// would give 18c3.
+#[test]
+fn retained_lights_together_pass_the_groups_color() {
+    const SEEN: u32 = 0xa00;
+    let mut count = 0;
+    let (exe, base) = retained_program(|a, l, c| {
+        retained_scene(a, l, c)?;
+        c.com(a, l, RM_MESH, 16, &[Arg::I(0), Arg::I(0xff19_1919)])?;
+        for _ in 0..10 {
+            retained_lamp(a, l, c, 1)?;
+        }
+        retained_look(a, l, c, SEEN)?;
+        count = c.next;
+        Ok(())
+    });
+    let mut cpu = machine("retained_lights", exe);
+    run_until_done(&mut cpu, base);
+    let r = &results(&cpu, base, count)[10..];
+    assert!(r.iter().all(|&r| r == 0), "{r:X?}");
+    assert_eq!(peek(&cpu, base + SEEN), 0xf7de);
+}
+
+// Windows 98 SE, fixtures/probe-d3drm-objects. A black group shows a
+// material's highlight alone: white under a directional light, and a 15th
+// of it under a point light 15 away, and half of that with a constant
+// attenuation of 2. The mesh holds the material.
+#[test]
+fn a_retained_material_gives_a_group_a_highlight() {
+    const MATERIAL: u32 = 0x6c;
+    const SAME: u32 = 0x70;
+    const SEEN: u32 = 0xa00;
+    let mut count = 0;
+    let (exe, base) = retained_program(|a, l, c| {
+        retained_scene(a, l, c)?;
+        c.com(a, l, RM_MESH, 16, &[Arg::I(0), Arg::I(0xff00_0000)])?;
+        let power = Arg::I(10f32.to_bits());
+        c.com(a, l, ROOT2, 13, &[power, Arg::At(MATERIAL)])?;
+        c.com(a, l, RM_MESH, 20, &[Arg::I(0), Arg::Val(MATERIAL)])?;
+        c.com(a, l, RM_MESH, 28, &[Arg::I(0), Arg::At(SAME)])?;
+        retained_look(a, l, c, SEEN)?;
+        retained_lamp(a, l, c, 1)?;
+        retained_look(a, l, c, SEEN + 4)?;
+        // SetConstantAttenuation of the point light.
+        c.com(a, l, 0x68, 17, &[Arg::I(2f32.to_bits())])?;
+        retained_look(a, l, c, SEEN + 20)?;
+        retained_lamp(a, l, c, 3)?;
+        retained_look(a, l, c, SEEN + 8)?;
+        // The program's two references. The mesh keeps its own.
+        c.com(a, l, MATERIAL, 2, &[])?;
+        c.com(a, l, MATERIAL, 2, &[])?;
+        retained_look(a, l, c, SEEN + 12)?;
+        c.com(a, l, RM_MESH, 20, &[Arg::I(0), Arg::I(0)])?;
+        retained_look(a, l, c, SEEN + 16)?;
+        count = c.next;
+        Ok(())
+    });
+    let mut cpu = machine("retained_material", exe);
+    run_until_done(&mut cpu, base);
+    let r = &results(&cpu, base, count)[10..];
+    let other: Vec<u32> = r.iter().copied().filter(|&r| r != 0).collect();
+    assert_eq!(other, [2, 1], "{r:X?}");
+    assert_eq!(peek(&cpu, base + SAME), peek(&cpu, base + MATERIAL));
+    let seen: Vec<u32> = (0..6).map(|i| peek(&cpu, base + SEEN + 4 * i)).collect();
+    assert_eq!(seen, [0, 0x1082, 0xffff, 0xffff, 0, 0x0841], "{seen:X?}");
+}
+
+// A group that is out of the view isn't lit or sent. On Windows 98 SE it
+// leaves the device's states too, unless the box around its mesh is in the
+// view (fixtures/probe-d3drm-builder, keeps-win98se.txt, "outside", and
+// flags-win98se.txt, "both sides"). The device counts its vertices, and with
+// clipping off, a group past the far plane is drawn.
+#[test]
+fn a_retained_group_out_of_the_view_changes_no_states() {
+    const MATERIAL: u32 = 0x6c;
+    const SEEN: u32 = 0xa00;
+    const STATES: u32 = 0xa10;
+    const COUNTS: u32 = 0xa40;
+    const DEV2_GET_RENDER_STATE: u32 = 22;
+    const DEV2_SET_RENDER_STATE: u32 = 23;
+    const WRAPU: u32 = 5;
+    const SPECULARENABLE: u32 = 29;
+    const CLIPPING: u32 = 136;
+    const FACES: u32 = 0x700;
+    const ID: u32 = 0xa80;
+    const LAST: u32 = 0xa90;
+    let mut count = 0;
+    let (exe, base) = retained_program(|a, l, c| {
+        // A group's square at `z`, with sides of twice `half`.
+        let move_to = |a: &mut CodeAssembler, c: &mut Calls, id: u32, z: f32, half: f32| {
+            for (i, (x, y)) in [(-1., 1.), (1., 1.), (1., -1.), (-1., -1.)].iter().enumerate() {
+                for (k, v) in [x * half, y * half, z].into_iter().enumerate() {
+                    let at = RM_VERTICES + 36 * i as u32 + 4 * k as u32;
+                    a.mov(dword_ptr(l.at(at)), v.to_bits())?;
+                }
+            }
+            let args = [Arg::I(id), Arg::I(0), Arg::I(4), Arg::At(RM_VERTICES)];
+            c.com(a, l, RM_MESH, 15, &args)
+        };
+        let read = |a: &mut CodeAssembler, c: &mut Calls, to: u32| {
+            for (i, state) in [WRAPU, SPECULARENABLE].into_iter().enumerate() {
+                let args = [Arg::I(state), Arg::At(to + 4 * i as u32)];
+                c.com(a, l, DEVICE, DEV2_GET_RENDER_STATE, &args)?;
+            }
+            Ok::<(), IcedError>(())
+        };
+        retained_scene(a, l, c)?;
+        retained_lamp(a, l, c, 0)?;
+        retained_look(a, l, c, SEEN)?;
+        // Behind the camera, with a material and wrapping.
+        c.com(a, l, ROOT2, 13, &[Arg::I(10f32.to_bits()), Arg::At(MATERIAL)])?;
+        c.com(a, l, RM_MESH, 20, &[Arg::I(0), Arg::Val(MATERIAL)])?;
+        c.com(a, l, RM_MESH, 18, &[Arg::I(0), Arg::I(1)])?;
+        move_to(a, c, 0, -10.0, 1.0)?;
+        for at in [COUNTS, COUNTS + 24] {
+            a.mov(dword_ptr(l.at(at)), 24)?;
+        }
+        c.com(a, l, DEVICE, DEV2_GET_STATS, &[Arg::At(COUNTS)])?;
+        retained_look(a, l, c, SEEN + 4)?;
+        c.com(a, l, DEVICE, DEV2_GET_STATS, &[Arg::At(COUNTS + 24)])?;
+        read(a, c, STATES)?;
+        // Past the far plane, which is at 100, then without clipping.
+        move_to(a, c, 0, 200.0, 32.0)?;
+        retained_look(a, l, c, SEEN + 8)?;
+        let args = [Arg::I(CLIPPING), Arg::I(0)];
+        c.com(a, l, DEVICE, DEV2_SET_RENDER_STATE, &args)?;
+        retained_look(a, l, c, SEEN + 12)?;
+        // With a plain group in the view beside it.
+        let args = [Arg::I(CLIPPING), Arg::I(1)];
+        c.com(a, l, DEVICE, DEV2_SET_RENDER_STATE, &args)?;
+        let args = [Arg::I(4), Arg::I(2), Arg::I(3), Arg::At(FACES), Arg::At(ID)];
+        c.com(a, l, RM_MESH, 14, &args)?;
+        move_to(a, c, 1, -10.0, 1.0)?;
+        c.com(a, l, RM_MESH, 20, &[Arg::I(1), Arg::Val(MATERIAL)])?;
+        c.com(a, l, RM_MESH, 18, &[Arg::I(1), Arg::I(1)])?;
+        c.com(a, l, RM_MESH, 20, &[Arg::I(0), Arg::I(0)])?;
+        c.com(a, l, RM_MESH, 18, &[Arg::I(0), Arg::I(0)])?;
+        move_to(a, c, 0, 10.0, 1.0)?;
+        retained_look(a, l, c, LAST + 4)?;
+        read(a, c, STATES + 8)?;
+        // One group behind the camera and one past the far plane: the box
+        // around the mesh is in the view, so both set their states.
+        move_to(a, c, 0, 200.0, 32.0)?;
+        for state in [WRAPU, SPECULARENABLE] {
+            let args = [Arg::I(state), Arg::I(0)];
+            c.com(a, l, DEVICE, DEV2_SET_RENDER_STATE, &args)?;
+        }
+        retained_look(a, l, c, LAST)?;
+        read(a, c, STATES + 16)?;
+        count = c.next;
+        Ok(())
+    });
+    let mut cpu = machine("retained_out_of_view", exe);
+    run_until_done(&mut cpu, base);
+    let r = &results(&cpu, base, count)[10..];
+    assert!(r.iter().all(|&r| r == 0), "{r:X?}");
+    let states = [0, 4, 8, 12, 16, 20].map(|i| peek(&cpu, base + STATES + i));
+    assert_eq!(states, [0, 0, 1, 1, 1, 1], "wrapping and highlights");
+    let counted = |at: u32| peek(&cpu, base + COUNTS + at);
+    assert_eq!(counted(24 + 20) - counted(20), 4, "vertices");
+    assert_eq!(counted(24 + 4) - counted(4), 0, "triangles");
+    let seen: Vec<u32> = (0..4).map(|i| peek(&cpu, base + SEEN + 4 * i)).collect();
+    assert_eq!(seen[1..3], [0, 0], "{seen:X?}");
+    assert_ne!(seen[0], 0);
+    assert_ne!(seen[3], 0, "without clipping");
+    assert_ne!(peek(&cpu, base + LAST + 4), 0, "the plain group");
+}
+
+// Windows 98 SE, keeps-win98se.txt in fixtures/probe-d3drm-builder, "steps"
+// and "calls". A group that was drawn with a material still adds highlights
+// once that is gone, whatever the program set, until it gets another quality.
+#[test]
+fn retained_highlights_stay_on_whatever_the_program_sets() {
+    const MATERIAL: u32 = 0x6c;
+    const SEEN: u32 = 0xa00;
+    const STATES: u32 = 0xa10;
+    const DEV2_GET_RENDER_STATE: u32 = 22;
+    const DEV2_SET_RENDER_STATE: u32 = 23;
+    const SPECULARENABLE: u32 = 29;
+    let mut count = 0;
+    let (exe, base) = retained_program(|a, l, c| {
+        retained_scene(a, l, c)?;
+        retained_lamp(a, l, c, 0)?;
+        c.com(a, l, ROOT2, 13, &[Arg::I(10f32.to_bits()), Arg::At(MATERIAL)])?;
+        c.com(a, l, RM_MESH, 20, &[Arg::I(0), Arg::Val(MATERIAL)])?;
+        retained_look(a, l, c, SEEN)?;
+        c.com(a, l, RM_MESH, 20, &[Arg::I(0), Arg::I(0)])?;
+        // The group's quality, and what the program sets before it is drawn.
+        for (i, (quality, state)) in [(0x89, 0), (0x80, 1), (0x89, 1)].into_iter().enumerate() {
+            c.com(a, l, RM_MESH, 19, &[Arg::I(0), Arg::I(quality)])?;
+            let args = [Arg::I(SPECULARENABLE), Arg::I(state)];
+            c.com(a, l, DEVICE, DEV2_SET_RENDER_STATE, &args)?;
+            retained_look(a, l, c, SEEN)?;
+            let args = [Arg::I(SPECULARENABLE), Arg::At(STATES + 4 * i as u32)];
+            c.com(a, l, DEVICE, DEV2_GET_RENDER_STATE, &args)?;
+        }
+        count = c.next;
+        Ok(())
+    });
+    let mut cpu = machine("retained_highlights", exe);
+    run_until_done(&mut cpu, base);
+    let r = &results(&cpu, base, count)[10..];
+    assert!(r.iter().all(|&r| r == 0), "{r:X?}");
+    let states = [0, 4, 8].map(|i| peek(&cpu, base + STATES + i));
+    assert_eq!(states, [1, 0, 0]);
+}
+
+// Windows 98 SE, modes-win98se.txt in fixtures/probe-d3drm-builder. A group
+// with an alpha of less than 1 is drawn with the factors that the device has.
+// Render mode 1 sets them, and going back to 0 leaves them, so that the group
+// still shows what is behind it. The program can set them too.
+#[test]
+fn a_retained_group_blends_by_the_factors_that_are_left() {
+    const SEEN: u32 = 0xa00;
+    const STATES: u32 = 0xa20;
+    const DEV2_GET_RENDER_STATE: u32 = 22;
+    const DEV2_SET_RENDER_STATE: u32 = 23;
+    let mut count = 0;
+    let (exe, base) = retained_program(|a, l, c| {
+        retained_scene(a, l, c)?;
+        retained_lamp(a, l, c, 0)?;
+        c.com(a, l, RM_MESH, 16, &[Arg::I(0), Arg::I(0x80ff_0000)])?;
+        for (i, mode) in [0, 1, 0, 0, 2].into_iter().enumerate() {
+            if i == 3 {
+                // SRCBLEND and DESTBLEND: one and zero.
+                for (state, factor) in [(19, 2), (20, 1)] {
+                    let args = [Arg::I(state), Arg::I(factor)];
+                    c.com(a, l, DEVICE, DEV2_SET_RENDER_STATE, &args)?;
+                }
+            }
+            c.com(a, l, WRAPPER, 36, &[Arg::I(mode)])?;
+            retained_look(a, l, c, SEEN + 4 * i as u32)?;
+        }
+        c.com(a, l, DEVICE, DEV2_GET_RENDER_STATE, &[Arg::I(27), Arg::At(STATES)])?;
+        // A solid group turns the blending off.
+        c.com(a, l, RM_MESH, 16, &[Arg::I(0), Arg::I(0xffff_0000)])?;
+        retained_look(a, l, c, SEEN + 20)?;
+        c.com(a, l, DEVICE, DEV2_GET_RENDER_STATE, &[Arg::I(27), Arg::At(STATES + 4)])?;
+        count = c.next;
+        Ok(())
+    });
+    let mut cpu = machine("retained_factors", exe);
+    run_until_done(&mut cpu, base);
+    let r = &results(&cpu, base, count)[10..];
+    assert!(r.iter().all(|&r| r == 0), "{r:X?}");
+    let seen: Vec<u32> = (0..6).map(|i| peek(&cpu, base + SEEN + 4 * i)).collect();
+    let (solid, half) = (seen[0], seen[1]);
+    assert!(half != 0 && half < solid, "{seen:X?}");
+    assert_eq!(seen, [solid, half, half, solid, solid, solid], "{seen:X?}");
+    assert_eq!([0, 4].map(|i| peek(&cpu, base + STATES + i)), [1, 0]);
+}
+
+// Windows 98 SE, fixtures/probe-d3drm-objects/objects-win98se.txt,
+// "textured, no material": a texel of the palette color (128, 64, 0) under
+// four fifths of white, which is 102, 51 and 0. The Voodoo3 cuts that to
+// 6180, the software device here rounds it to 61a0. A texture of 16 bits
+// would give 69a0 on both.
+#[test]
+fn a_retained_texture_keeps_the_colors_of_its_palette() {
+    const TEXTURE: u32 = 0x6c;
+    const LIGHT: u32 = 0x70;
+    const IMAGE: u32 = 0x900;
+    const COLORS: u32 = 0x940;
+    const PIXELS: u32 = 0x950;
+    const SEEN: u32 = 0xa00;
+    let mut count = 0;
+    let (exe, base) = retained_program(|a, l, c| {
+        retained_scene(a, l, c)?;
+        for (i, word) in [2, 2, 1, 1, 8, 0, 4].into_iter().enumerate() {
+            a.mov(dword_ptr(l.at(IMAGE + 4 * i as u32)), word)?;
+        }
+        a.mov(dword_ptr(l.at(PIXELS)), 0x0101)?;
+        a.mov(dword_ptr(l.at(PIXELS + 4)), 0x0101)?;
+        a.lea(eax, dword_ptr(l.at(PIXELS)))?;
+        a.mov(dword_ptr(l.at(IMAGE + 28)), eax)?;
+        a.mov(dword_ptr(l.at(IMAGE + 52)), 2)?;
+        a.lea(eax, dword_ptr(l.at(COLORS)))?;
+        a.mov(dword_ptr(l.at(IMAGE + 56)), eax)?;
+        a.mov(dword_ptr(l.at(COLORS + 4)), 0x4080)?;
+        let light = Arg::I(0.8f32.to_bits());
+        let args = [Arg::I(0), light, light, light, Arg::At(LIGHT)];
+        c.com(a, l, ROOT2, 12, &args)?;
+        c.com(a, l, RM_LAMP, 12, &[Arg::Val(LIGHT)])?;
+        c.com(a, l, ROOT2, 10, &[Arg::At(IMAGE), Arg::At(TEXTURE)])?;
+        c.com(a, l, RM_MESH, 21, &[Arg::I(0), Arg::Val(TEXTURE)])?;
+        retained_look(a, l, c, SEEN)?;
+        count = c.next;
+        Ok(())
+    });
+    let mut cpu = machine("retained_texture_colors", exe);
+    run_until_done(&mut cpu, base);
+    let r = &results(&cpu, base, count)[10..];
+    assert!(r.iter().all(|&r| r == 0), "{r:X?}");
+    assert_eq!(peek(&cpu, base + SEEN), 0x61a0);
+}
+
+/// Hits of one depth: Windows goes through a frame's children before the
+/// frame beside it, and through a frame's visuals in the order they were
+/// added, frames and meshes alike. It lists the last one first
+/// (fixtures/probe-d3drm-places, "deep and its parent's sibling" and "a
+/// shown frame, the frame's own and a child").
+#[test]
+fn a_retained_pick_takes_a_frames_children_before_the_next_frame() {
+    const ONE: u32 = 0x64;
+    const TWO: u32 = 0x68;
+    const DEEP: u32 = 0x6c;
+    const OTHER: u32 = 0x70;
+    const PICKED: u32 = 0x74;
+    const FOUND: u32 = 0x78;
+    const SHOWN: u32 = 0x80;
+    const MIXED: u32 = 0x84;
+    const IID_RM_MESH: u32 = 0xa80;
+    let mut count = 0;
+    let (exe, base) = retained_program(|a, l, c| {
+        retained_scene(a, l, c)?;
+        c.com(a, l, RM_SCENE, 41, &[Arg::Val(RM_MESH)])?;
+        for (at, under) in [(ONE, RM_SCENE), (TWO, RM_SCENE), (DEEP, ONE)] {
+            c.com(a, l, ROOT2, 4, &[Arg::Val(under), Arg::At(at)])?;
+        }
+        let iid = [0xa3a8_0d01u32, 0x11cf_6e12, 0x0000_4aac, 0xa125_38c0];
+        for (i, word) in (0..).zip(iid) {
+            a.mov(dword_ptr(l.at(IID_RM_MESH + 4 * i)), word)?;
+        }
+        let args = [Arg::I(0), Arg::At(IID_RM_MESH), Arg::At(OTHER)];
+        c.com(a, l, RM_MESH, 3, &args)?;
+        c.com(a, l, DEEP, 18, &[Arg::Val(RM_MESH)])?;
+        c.com(a, l, TWO, 18, &[Arg::Val(OTHER)])?;
+        c.com(a, l, RM_PORT, 28, &[Arg::I(76), Arg::I(44), Arg::At(PICKED)])?;
+        for i in 0..2 {
+            let args = [Arg::I(i), Arg::At(FOUND + 4 * i), Arg::I(0), Arg::I(0)];
+            c.com(a, l, PICKED, 4, &args)?;
+        }
+        // A frame among the visuals, and then a mesh.
+        c.com(a, l, DEEP, 41, &[Arg::Val(RM_MESH)])?;
+        c.com(a, l, TWO, 41, &[Arg::Val(OTHER)])?;
+        c.com(a, l, ROOT2, 4, &[Arg::I(0), Arg::At(SHOWN)])?;
+        c.com(a, l, SHOWN, 18, &[Arg::Val(OTHER)])?;
+        c.com(a, l, RM_SCENE, 18, &[Arg::Val(SHOWN)])?;
+        c.com(a, l, RM_SCENE, 18, &[Arg::Val(RM_MESH)])?;
+        c.com(a, l, RM_PORT, 28, &[Arg::I(76), Arg::I(44), Arg::At(PICKED)])?;
+        for i in 0..2 {
+            let args = [Arg::I(i), Arg::At(MIXED + 4 * i), Arg::I(0), Arg::I(0)];
+            c.com(a, l, PICKED, 4, &args)?;
+        }
+        count = c.next;
+        Ok(())
+    });
+    let mut cpu = machine("retained_pick_order", exe);
+    run_until_done(&mut cpu, base);
+    let r = &results(&cpu, base, count)[10..];
+    assert!(r.iter().all(|&r| r == 0), "{r:X?}");
+    let at = |i: u32| peek(&cpu, base + i);
+    assert_eq!([at(FOUND), at(FOUND + 4)], [at(OTHER), at(RM_MESH)]);
+    assert_eq!([at(MIXED), at(MIXED + 4)], [at(RM_MESH), at(OTHER)]);
+}
+
+// Windows 98 SE, fixtures/probe-d3drm-objects. Pick finds the nearest
+// first, with the frames from the scene down, before anything was drawn.
+// The device and the viewport are found through their lists.
+#[test]
+fn a_retained_pick_and_the_lists_find_what_is_there() {
+    const NEAR: u32 = 0x64;
+    const ARM: u32 = 0x88;
+    const PICKED: u32 = 0x68;
+    const FOUND: u32 = 0x6c;
+    const FRAMES: u32 = 0x70;
+    const LAST: u32 = 0x74;
+    const LIST: u32 = 0x78;
+    const ITEM: u32 = 0x7c;
+    const NONE: u32 = 0x84;
+    const SECOND: u32 = 0x8c;
+    const WHERE: u32 = 0x900;
+    const PLACE: u32 = 0xa00;
+    const IID_RM_MESH: u32 = 0xa80;
+    const BAD_VALUE: u32 = 0x8876_0316;
+    let mut count = 0;
+    let (exe, base) = retained_program(|a, l, c| {
+        retained_scene(a, l, c)?;
+        for (i, value) in [(0, 1f32), (5, 1.), (10, 1.), (15, 1.), (14, -2.)] {
+            a.mov(dword_ptr(l.at(PLACE + 4 * i)), value.to_bits())?;
+        }
+        c.com(a, l, ROOT2, 4, &[Arg::Val(RM_SCENE), Arg::At(ARM)])?;
+        c.com(a, l, ARM, 14, &[Arg::I(0), Arg::At(PLACE)])?;
+        a.mov(dword_ptr(l.at(IID_RM_MESH)), 0xa3a8_0d01u32)?;
+        a.mov(dword_ptr(l.at(IID_RM_MESH + 4)), 0x11cf_6e12)?;
+        a.mov(dword_ptr(l.at(IID_RM_MESH + 8)), 0x0000_4aac)?;
+        a.mov(dword_ptr(l.at(IID_RM_MESH + 12)), 0xa125_38c0u32)?;
+        // The same square 2 nearer.
+        let iid = Arg::At(IID_RM_MESH);
+        c.com(a, l, RM_MESH, 3, &[Arg::I(0), iid, Arg::At(NEAR)])?;
+        c.com(a, l, ARM, 18, &[Arg::Val(NEAR)])?;
+        // Left of the middle and below it, in the second face.
+        c.com(a, l, RM_PORT, 28, &[Arg::I(76), Arg::I(44), Arg::At(PICKED)])?;
+        c.com(a, l, PICKED, 3, &[])?;
+        let args = [Arg::I(0), Arg::At(FOUND), Arg::At(FRAMES), Arg::At(WHERE)];
+        c.com(a, l, PICKED, 4, &args)?;
+        c.com(a, l, FRAMES, 3, &[])?;
+        c.com(a, l, FRAMES, 4, &[Arg::I(1), Arg::At(LAST)])?;
+        let args = [Arg::I(1), Arg::I(0), Arg::I(0), Arg::At(WHERE + 20)];
+        c.com(a, l, PICKED, 4, &args)?;
+        let args = [Arg::I(2), Arg::I(0), Arg::I(0), Arg::I(0)];
+        c.com(a, l, PICKED, 4, &args)?;
+        c.com(a, l, PICKED, 2, &[])?;
+        c.com(a, l, FOUND, 2, &[])?;
+        c.com(a, l, RM_PORT, 28, &[Arg::I(2), Arg::I(2), Arg::At(PICKED)])?;
+        c.com(a, l, PICKED, 3, &[])?;
+        // The lists hold a reference of what is in them.
+        c.com(a, l, ROOT2, 30, &[Arg::At(LIST)])?;
+        c.com(a, l, LIST, 3, &[])?;
+        c.com(a, l, LIST, 4, &[Arg::I(0), Arg::At(ITEM)])?;
+        c.com(a, l, ITEM, 2, &[])?;
+        c.com(a, l, LIST, 2, &[])?;
+        // Two viewports go with the list.
+        let mut args = vec![Arg::Val(WRAPPER), Arg::Val(RM_SCENE)];
+        args.extend([0, 0, 80, 40].map(Arg::I));
+        args.push(Arg::At(SECOND));
+        c.com(a, l, ROOT2, 20, &args)?;
+        c.com(a, l, WRAPPER, 23, &[Arg::At(LIST)])?;
+        c.com(a, l, RM_PORT, 2, &[])?;
+        c.com(a, l, SECOND, 2, &[])?;
+        c.com(a, l, LIST, 4, &[Arg::I(2), Arg::At(NONE)])?;
+        c.com(a, l, LIST, 2, &[])?;
+        c.com(a, l, WRAPPER, 23, &[Arg::At(LIST)])?;
+        c.com(a, l, LIST, 3, &[])?;
+        c.com(a, l, WRAPPER, 17, &[Arg::I(2)])?;
+        c.com(a, l, WRAPPER, 18, &[])?;
+        count = c.next;
+        Ok(())
+    });
+    let mut cpu = machine("retained_pick", exe);
+    run_until_done(&mut cpu, base);
+    let r = &results(&cpu, base, count)[10..];
+    let other: Vec<u32> = r.iter().copied().filter(|&r| r != 0).collect();
+    let expected = [2, 2, BAD_VALUE, 2, 1, 2, 1, 1, BAD_VALUE, 2];
+    assert_eq!(other, expected, "{r:X?}");
+    let at = |i: u32| peek(&cpu, base + i);
+    assert_eq!(at(FOUND), at(NEAR));
+    // An array gives a frame's first interface, CreateFrame its second.
+    assert_eq!(at(LAST) + 8, at(ARM));
+    let place = |i: u32| f32::from_bits(at(WHERE + i));
+    assert_eq!([at(WHERE), at(WHERE + 4)], [1, 0]);
+    assert_eq!([place(8), place(12)], [76.0, 44.0]);
+    // The depths that Windows gives for 8 and 10.
+    assert!((place(16) - 0.883_835).abs() < 1e-6, "{}", place(16));
+    assert!((place(36) - 0.909_088).abs() < 1e-6, "{}", place(36));
+}
+
+// Windows 98 SE, places-win98se.txt in fixtures/probe-d3drm-places: a frame
+// under one that is turned, stretched and moved gets its place and turn in
+// the spaces of other frames and of its own, and moves by its velocity and
+// rotation.
+#[test]
+fn retained_frames_go_where_other_frames_say_like_windows() {
+    const A: u32 = 0x54;
+    const B: u32 = 0x58;
+    const C: u32 = 0x60;
+    const WORLD: u32 = 0x5c;
+    const IID_FRAME3: u32 = 0x700;
+    const TURNED: u32 = 0x710;
+    const NONE: u32 = 0x750;
+    const QUATERNION: u32 = 0x790;
+    const READS: u32 = 0xa00;
+    let turned = [
+        0., 2., 0., 0., -2., 0., 0., 0., 0., 0., 2., 0., 1., 2., 3., 1.,
+    ];
+    let none: [f32; 16] = std::array::from_fn(|i| if i % 5 == 0 { 1. } else { 0. });
+    let quaternion = [0.866_025_4, 0., 0.5, 0.];
+    let real = |v: f32| Arg::I(v.to_bits());
+    let along = |v: [f32; 6]| v.map(real);
+    let mut count = 0;
+    let (exe, base) = retained_program(|a, l, c| {
+        let frame3 = [0xff6b_7f70u32, 0x11d1_a40e, 0x0000_f991, 0x668e_75f8];
+        let floats = turned.iter().chain(&none).chain(&quaternion);
+        let words = frame3.into_iter().chain(floats.map(|v| v.to_bits()));
+        for (i, word) in words.enumerate() {
+            a.mov(dword_ptr(l.at(IID_FRAME3 + 4 * i as u32)), word)?;
+        }
+        c.com(a, l, ROOT2, 4, &[Arg::I(0), Arg::At(A)])?;
+        c.com(a, l, ROOT2, 4, &[Arg::Val(A), Arg::At(B)])?;
+        c.com(a, l, ROOT2, 4, &[Arg::I(0), Arg::At(C)])?;
+        c.com(a, l, A, 14, &[Arg::I(0), Arg::At(TURNED)])?;
+        let args = [Arg::At(IID_FRAME3), Arg::At(WORLD)];
+        c.com(a, l, B, QUERY_INTERFACE, &args)?;
+        let mut reads = 0;
+        let mut read = |a: &mut CodeAssembler, c: &mut Calls| {
+            reads += 64;
+            c.com(a, l, WORLD, 29, &[Arg::I(0), Arg::At(READS + reads - 64)])
+        };
+        let [x, y, z] = [4., 5., 6.].map(real);
+        c.com(a, l, B, 61, &[Arg::Val(A), x, y, z])?;
+        read(a, c)?;
+        for reference in [A, B] {
+            let mut args = vec![Arg::Val(reference)];
+            args.extend(along([1., 0., 0., 0., 1., 0.]));
+            c.com(a, l, B, 60, &args)?;
+            read(a, c)?;
+        }
+        c.com(a, l, B, 81, &[Arg::Val(A), Arg::At(QUATERNION)])?;
+        read(a, c)?;
+        let [x, y, z] = [-3., 1., 10.].map(real);
+        c.com(a, l, C, 61, &[Arg::I(0), x, y, z])?;
+        c.com(a, l, B, 36, &[Arg::Val(C), Arg::I(0), Arg::I(0)])?;
+        read(a, c)?;
+        // Straight above, where the axis that would be up is in line.
+        let [x, y, z] = [-9., 15., 15.].map(real);
+        c.com(a, l, C, 61, &[Arg::I(0), x, y, z])?;
+        c.com(a, l, B, 36, &[Arg::Val(C), Arg::I(0), Arg::I(0)])?;
+        read(a, c)?;
+        c.com(a, l, B, 14, &[Arg::I(0), Arg::At(NONE)])?;
+        let [x, y, z, angle] = [0., 3., 0., 0.25].map(real);
+        c.com(a, l, B, 62, &[Arg::Val(A), x, y, z, angle])?;
+        let [x, y, z] = [1., 2., 3.].map(real);
+        c.com(a, l, B, 66, &[Arg::Val(A), x, y, z, Arg::I(0)])?;
+        c.com(a, l, B, 37, &[real(1.)])?;
+        read(a, c)?;
+        count = c.next;
+        Ok(())
+    });
+    let mut cpu = machine("retained_places", exe);
+    run_until_done(&mut cpu, base);
+    let r = &results(&cpu, base, count)[10..];
+    assert!(r.iter().all(|&r| r == 0), "{r:X?}");
+    let there = [-9., 10., 15.];
+    #[rustfmt::skip]
+    let expected = [
+        ("position", [[0., 2., 0.], [-2., 0., 0.], [0., 0., 2.], there]),
+        ("orientation", [[0., 0., -2.], [-2., 0., 0.], [0., 2., 0.], there]),
+        ("orientation by itself", [[-2., 0., 0.], [0., 0., 2.], [0., 2., 0.], there]),
+        ("quaternion", [[0., 1., 1.7321], [-2., 0., 0.], [0., -1.7321, 1.], there]),
+        ("look at", [
+            [-0.64018, 0., -0.76822], [0.58021, 0.65542, -0.48351],
+            [0.50351, -0.75526, -0.41959], there,
+        ]),
+        ("look up", [[0., 0., -1.], [-1., 0., 0.], [0., 1., 0.], there]),
+        ("move", [
+            [0., 1.9378, -0.49481], [-2., 0., 0.], [0., 0.49481, 1.9378], [-3., 4., 9.],
+        ]),
+    ];
+    for (i, (what, rows)) in expected.iter().enumerate() {
+        let read = |k: usize| peek(&cpu, base + READS + 64 * i as u32 + 4 * k as u32);
+        let got: [f32; 16] = std::array::from_fn(|k| f32::from_bits(read(k)));
+        let near = |k: usize| k % 4 == 3 || (got[k] - rows[k / 4][k % 4]).abs() < 1e-3;
+        assert!((0..16).all(near), "{what}: {got:?}");
+    }
+}
+
+// Windows 98 SE, fixtures/probe-d3drm-places. The scene's fog goes
+// linearly from its start to its end along the camera's axis: a square 10
+// away is half the fog's color from 5 to 15, all of it once it has moved
+// 5 on, and has none of it while the fog is off or a part's own.
+#[test]
+fn the_retained_scenes_fog_covers_a_mesh_by_its_distance() {
+    const PART: u32 = 0x6c;
+    const SEEN: u32 = 0xa00;
+    let mut count = 0;
+    let real = |v: f32| Arg::I(v.to_bits());
+    let (exe, base) = retained_program(|a, l, c| {
+        retained_scene(a, l, c)?;
+        retained_lamp(a, l, c, 0)?;
+        c.com(a, l, RM_MESH, 16, &[Arg::I(0), Arg::I(0xffff_0000)])?;
+        c.com(a, l, RM_SCENE, 41, &[Arg::Val(RM_MESH)])?;
+        c.com(a, l, ROOT2, 4, &[Arg::Val(RM_SCENE), Arg::At(PART)])?;
+        c.com(a, l, PART, 18, &[Arg::Val(RM_MESH)])?;
+        for frame in [PART, RM_SCENE] {
+            c.com(a, l, frame, 53, &[Arg::I(0xff00_ff00)])?;
+            c.com(a, l, frame, 55, &[real(5.0), real(15.0), real(1.0)])?;
+        }
+        c.com(a, l, PART, 52, &[Arg::I(1)])?;
+        retained_look(a, l, c, SEEN)?;
+        c.com(a, l, RM_SCENE, 52, &[Arg::I(1)])?;
+        retained_look(a, l, c, SEEN + 4)?;
+        let args = [Arg::I(0), real(0.0), real(0.0), real(2.5), Arg::I(0)];
+        c.com(a, l, PART, 66, &args)?;
+        c.com(a, l, RM_SCENE, 37, &[real(2.0)])?;
+        retained_look(a, l, c, SEEN + 8)?;
+        let args = [Arg::Val(RM_SCENE), real(0.0), real(0.0), real(-5.0)];
+        c.com(a, l, PART, 61, &args)?;
+        retained_look(a, l, c, SEEN + 12)?;
+        count = c.next;
+        Ok(())
+    });
+    let mut cpu = machine("retained_fog", exe);
+    run_until_done(&mut cpu, base);
+    let r = &results(&cpu, base, count)[10..];
+    assert!(r.iter().all(|&r| r == 0), "{r:X?}");
+    let seen: Vec<u32> = (0..4).map(|i| peek(&cpu, base + SEEN + 4 * i)).collect();
+    let whole = [seen[0], seen[2], seen[3]];
+    assert_eq!(whole, [0xf800, 0x07e0, 0xf800], "{seen:X?}");
+    let (red, green) = (seen[1] >> 11, seen[1] >> 5 & 0x3f);
+    let half = (14..=17).contains(&red) && (30..=33).contains(&green);
+    assert!(half, "{seen:X?}");
+}
+
+// Windows 98 SE, corners-win98se.txt in fixtures/probe-d3drm-places: a
+// frame is turned beside another that is turned and stretched itself, and
+// a velocity counts the motion and the turns of the frames above. The
+// reference can't be the target of LookAt.
+#[test]
+fn retained_motion_goes_by_that_of_other_frames_like_windows() {
+    const TOP: u32 = 0x54;
+    const A: u32 = 0x58;
+    const B: u32 = 0x5c;
+    const C: u32 = 0x60;
+    const PLACES: u32 = 0x700;
+    const READS: u32 = 0xa00;
+    #[rustfmt::skip]
+    let places = [
+        [0.6, 0., -0.8, 0., 0., 1., 0., 0., 0.8, 0., 0.6, 0., 5., 1., 2., 1.],
+        [0., 2., 0., 0., -2., 0., 0., 0., 0., 0., 2., 0., 1., 2., 3., 1.],
+        [
+            0.781_642, 0.550_117, -0.293_959, 0., -0.482_928, 0.832_027, 0.272_957, 0.,
+            0.394_737, -0.071_394, 0.916_022, 0., 4., 5., 6., 1f32,
+        ],
+        [0., 3., 0., 0., -3., 0., 0., 0., 0., 0., 3., 0., -2., 4., 1., 1.],
+    ];
+    let real = |v: f32| Arg::I(v.to_bits());
+    let mut count = 0;
+    let (exe, base) = retained_program(|a, l, c| {
+        for (i, v) in places.iter().flatten().enumerate() {
+            a.mov(dword_ptr(l.at(PLACES + 4 * i as u32)), v.to_bits())?;
+        }
+        c.com(a, l, ROOT2, 4, &[Arg::I(0), Arg::At(TOP)])?;
+        for (above, frame) in [(TOP, A), (A, B), (TOP, C)] {
+            c.com(a, l, ROOT2, 4, &[Arg::Val(above), Arg::At(frame)])?;
+        }
+        for (i, frame) in [TOP, A, B, C].into_iter().enumerate() {
+            let args = [Arg::I(0), Arg::At(PLACES + 64 * i as u32)];
+            c.com(a, l, frame, 14, &args)?;
+        }
+        let args = [Arg::Val(C), Arg::At(READS), Arg::At(READS + 12)];
+        c.com(a, l, B, 31, &args)?;
+        let mut args = vec![Arg::Val(C)];
+        args.extend([1., 2., 3., 0., 1., 0.].map(real));
+        c.com(a, l, B, 60, &args)?;
+        let args = [Arg::I(0), Arg::At(READS + 24), Arg::At(READS + 36)];
+        c.com(a, l, B, 31, &args)?;
+        c.com(a, l, B, 14, &[Arg::I(0), Arg::At(PLACES + 128)])?;
+        let mut turn = |a: &mut CodeAssembler, frame, by_it, v: [f32; 4]| {
+            let mut args = vec![by_it];
+            args.extend(v.map(real));
+            c.com(a, l, frame, 62, &args)
+        };
+        turn(a, TOP, Arg::I(0), [0., 1., 0., 0.3])?;
+        turn(a, A, Arg::Val(TOP), [1., 0., 0., 0.5])?;
+        let [zero, one, two, three] = [0., 1., 2., 3.].map(real);
+        c.com(a, l, A, 66, &[Arg::Val(TOP), one, one, zero, Arg::I(0)])?;
+        c.com(a, l, B, 66, &[Arg::I(0), one, two, three, Arg::I(1)])?;
+        c.com(a, l, B, 30, &[Arg::Val(A), Arg::At(READS + 48), Arg::I(0)])?;
+        c.com(a, l, B, 30, &[Arg::I(0), Arg::At(READS + 60), Arg::I(0)])?;
+        c.com(a, l, B, 30, &[Arg::I(0), Arg::At(READS + 72), Arg::I(1)])?;
+        c.com(a, l, B, 37, &[one])?;
+        c.com(a, l, B, 24, &[Arg::I(0), Arg::At(READS + 84)])?;
+        c.com(a, l, B, 36, &[Arg::Val(C), Arg::Val(C), Arg::I(0)])?;
+        count = c.next;
+        Ok(())
+    });
+    let mut cpu = machine("retained_motion", exe);
+    run_until_done(&mut cpu, base);
+    let r = &results(&cpu, base, count)[10..];
+    let (last, before) = r.split_last().expect("results");
+    assert!(before.iter().all(|&r| r == 0), "{r:X?}");
+    assert_eq!(*last, 0x8876_0316);
+    let expected = [
+        ("direction beside c", [0.2407, -0.1495, 0.9590]),
+        ("up beside c", [-0.5652, 0.7816, 0.2637]),
+        ("direction as set", [0.9193, 0.3207, 0.2281]),
+        ("up as set", [-0.3554, 0.4276, 0.8312]),
+        ("velocity beside a", [0.5, 4.85, -1.05]),
+        ("velocity", [-6.9, 2., 5.7]),
+        ("velocity with rotation", [1., 2., 3.]),
+        ("place after the move", [4.1, 12., 24.7]),
+    ];
+    for (i, (what, expected)) in expected.iter().enumerate() {
+        let read = |k: usize| peek(&cpu, base + READS + (12 * i + 4 * k) as u32);
+        let got: [f32; 3] = std::array::from_fn(|k| f32::from_bits(read(k)));
+        let near = |k: usize| (got[k] - expected[k]).abs() < 1e-3;
+        assert!((0..3).all(near), "{what}: {got:?}");
+    }
+}
+
+// Windows 98 SE, rest-win98se.txt and corners-win98se.txt in
+// fixtures/probe-d3drm-places. Without a depth buffer the frame drawn last
+// is on top: the frames under another go by their depth if its sort mode
+// says so, each with all that is under it. A part of a scene that is drawn
+// alone has its own depth mode and fog.
+#[test]
+fn retained_frames_are_drawn_in_the_order_of_their_sort_mode() {
+    const PART: u32 = 0x6c;
+    const NEAR: u32 = 0x70;
+    const DEEP: u32 = 0x74;
+    const FAR: u32 = 0x78;
+    const DEPTH: u32 = 0x7c;
+    const DEPTH_DESC: u32 = 0x900;
+    const SEEN: u32 = 0xa00;
+    const RED: u32 = 0xf800;
+    const GREEN: u32 = 0x07e0;
+    let mut count = 0;
+    let real = |v: f32| Arg::I(v.to_bits());
+    let (exe, base) = retained_program(|a, l, c| {
+        retained_scene(a, l, c)?;
+        retained_lamp(a, l, c, 0)?;
+        let desc = [
+            (0x00, 108),
+            (0x04, 0x1007),
+            (0x08, 80),
+            (0x0c, 160),
+            (0x48, 32),
+            (0x4c, DDPF_ZBUFFER),
+            (0x54, 16),
+            (0x5c, 0xffff),
+            (0x68, DDSCAPS_ZBUFFER | DDSCAPS_SYSTEMMEMORY),
+        ];
+        for (at, value) in desc {
+            a.mov(dword_ptr(l.at(DEPTH_DESC + at)), value)?;
+        }
+        let args = [Arg::At(DEPTH_DESC), Arg::At(DEPTH), Arg::I(0)];
+        c.com(a, l, DD, DD_CREATE_SURFACE, &args)?;
+        c.com(a, l, TARGET, SURF_ADD_ATTACHED_SURFACE, &[Arg::Val(DEPTH)])?;
+        c.com(a, l, RM_SCENE, 41, &[Arg::Val(RM_MESH)])?;
+        for (above, frame) in [(RM_SCENE, PART), (PART, NEAR), (NEAR, DEEP), (PART, FAR)] {
+            c.com(a, l, ROOT2, 4, &[Arg::Val(above), Arg::At(frame)])?;
+        }
+        for (frame, color) in [(DEEP, 0xffff_0000), (FAR, 0xff00_ff00)] {
+            c.com(a, l, frame, 18, &[Arg::Val(RM_MESH)])?;
+            c.com(a, l, frame, 56, &[Arg::I(color)])?;
+            c.com(a, l, frame, 59, &[Arg::I(2)])?;
+        }
+        let args = [Arg::Val(PART), real(0.), real(0.), real(10.)];
+        c.com(a, l, FAR, 61, &args)?;
+        c.com(a, l, RM_SCENE, 67, &[Arg::I(2)])?;
+        retained_look(a, l, c, SEEN)?;
+        c.com(a, l, PART, 63, &[Arg::I(3)])?;
+        retained_look(a, l, c, SEEN + 4)?;
+        c.com(a, l, PART, 63, &[Arg::I(0)])?;
+        retained_part(a, l, c, PART, SEEN + 8)?;
+        // The near one goes to the end of the list.
+        c.com(a, l, PART, 11, &[Arg::Val(NEAR)])?;
+        retained_look(a, l, c, SEEN + 12)?;
+        c.com(a, l, RM_SCENE, 63, &[Arg::I(2)])?;
+        retained_look(a, l, c, SEEN + 16)?;
+        c.com(a, l, RM_SCENE, 63, &[Arg::I(1)])?;
+        c.com(a, l, PART, 53, &[Arg::I(0xff00_00ff)])?;
+        c.com(a, l, PART, 55, &[real(1.), real(2.), real(1.)])?;
+        c.com(a, l, PART, 52, &[Arg::I(1)])?;
+        retained_look(a, l, c, SEEN + 20)?;
+        retained_part(a, l, c, PART, SEEN + 24)?;
+        // The far one among the visuals of the part comes before the near
+        // one, which is under it.
+        c.com(a, l, PART, 38, &[Arg::Val(FAR)])?;
+        c.com(a, l, PART, 18, &[Arg::Val(FAR)])?;
+        retained_look(a, l, c, SEEN + 28)?;
+        count = c.next;
+        Ok(())
+    });
+    let mut cpu = machine("retained_order", exe);
+    run_until_done(&mut cpu, base);
+    let r = &results(&cpu, base, count)[10..];
+    assert!(r.iter().all(|&r| r == 0), "{r:X?}");
+    let seen: Vec<u32> = (0..8).map(|i| peek(&cpu, base + SEEN + 4 * i)).collect();
+    let expected = [GREEN, RED, RED, RED, GREEN, RED, 0x001f, RED];
+    assert_eq!(seen, expected, "{seen:X?}");
+}
+
+// Windows 98 SE, fixtures/probe-d3drm-builder. A builder takes the points,
+// faces and material of an X file in memory, a second file goes behind
+// them, and a file that is cut off changes nothing. Its mesh is drawn in
+// the material's color, and so is the builder itself, with the light off
+// too. The mesh's vertices have that color then, whatever the group's is.
+// Pick finds the builder under its first interface.
+#[test]
+fn a_retained_builder_loads_a_file_and_is_drawn_as_its_mesh() {
+    const BAD_FILE: u32 = 0x8876_0314;
+    const BUILDER: u32 = 0x6c;
+    const MESH: u32 = 0x70;
+    const FILE: u32 = 0x74;
+    const PICKED: u32 = 0x7c;
+    const FOUND: u32 = 0x88;
+    const TEXT: u32 = 0xb00;
+    const SEEN: u32 = 0xa00;
+    let mut text = b"xof 0302txt 0032
+Mesh { 4; -1.0;1.0;10.0;, 1.0;1.0;10.0;, 1.0;-1.0;10.0;, -1.0;-1.0;10.0;;
+1; 4;0,1,2,3;;
+MeshMaterialList { 1; 1; 0;;
+Material { 0.0;0.0;1.0;1.0;; 0.0; 0.0;0.0;0.0;; 0.0;0.0;0.0;; } } }
+"
+    .to_vec();
+    let size = text.len() as u32;
+    text.resize(text.len().next_multiple_of(4), b' ');
+    let mut count = 0;
+    let (exe, base) = retained_program(|a, l, c| {
+        for (i, word) in text.chunks(4).enumerate() {
+            let word = u32::from_le_bytes(word.try_into().unwrap());
+            a.mov(dword_ptr(l.at(TEXT + 4 * i as u32)), word)?;
+        }
+        a.mov(dword_ptr(l.at(FILE)), l.at(TEXT) as u32)?;
+        retained_scene(a, l, c)?;
+        retained_lamp(a, l, c, 0)?;
+        c.com(a, l, RM_SCENE, 41, &[Arg::Val(RM_MESH)])?;
+        c.com(a, l, ROOT2, 6, &[Arg::At(BUILDER)])?;
+        for size in [size, size, size / 2] {
+            a.mov(dword_ptr(l.at(FILE + 4)), size)?;
+            let none = Arg::I(0);
+            let args = [Arg::At(FILE), none, Arg::I(2), none, none];
+            c.com(a, l, BUILDER, 11, &args)?;
+        }
+        c.com(a, l, BUILDER, 46, &[])?;
+        c.com(a, l, BUILDER, 45, &[])?;
+        c.com(a, l, BUILDER, 48, &[Arg::At(MESH)])?;
+        c.com(a, l, RM_SCENE, 18, &[Arg::Val(MESH)])?;
+        retained_look(a, l, c, SEEN)?;
+        c.com(a, l, RM_SCENE, 41, &[Arg::Val(MESH)])?;
+        retained_look(a, l, c, SEEN + 4)?;
+        c.com(a, l, RM_SCENE, 18, &[Arg::Val(BUILDER)])?;
+        c.com(a, l, RM_PORT, 28, &[Arg::I(76), Arg::I(44), Arg::At(PICKED)])?;
+        let args = [Arg::I(0), Arg::At(FOUND), Arg::I(0), Arg::I(0)];
+        c.com(a, l, PICKED, 4, &args)?;
+        retained_look(a, l, c, SEEN + 8)?;
+        c.com(a, l, BUILDER, 30, &[Arg::I(0x80)])?;
+        retained_look(a, l, c, SEEN + 12)?;
+        c.com(a, l, RM_SCENE, 41, &[Arg::Val(BUILDER)])?;
+        // The mesh has a group from each file. They were lit at first, which
+        // leaves them the bits of the normals' y and z as their two colors:
+        // 0, and 0xbf800000 for -1. The second one is added since the groups
+        // have a material, with their light off too. A new mesh shows its
+        // vertices' own color.
+        c.com(a, l, MESH, 19, &[Arg::I(u32::MAX), Arg::I(0x80)])?;
+        c.com(a, l, RM_SCENE, 18, &[Arg::Val(MESH)])?;
+        retained_look(a, l, c, SEEN + 16)?;
+        // That ends with a new color once the material is gone.
+        c.com(a, l, MESH, 20, &[Arg::I(u32::MAX), Arg::I(0)])?;
+        c.com(a, l, MESH, 16, &[Arg::I(u32::MAX), Arg::I(0xff00_ff00)])?;
+        retained_look(a, l, c, SEEN + 24)?;
+        c.com(a, l, RM_SCENE, 41, &[Arg::Val(MESH)])?;
+        c.com(a, l, BUILDER, 48, &[Arg::At(MESH)])?;
+        c.com(a, l, MESH, 16, &[Arg::I(u32::MAX), Arg::I(0xffff_0000)])?;
+        c.com(a, l, RM_SCENE, 18, &[Arg::Val(MESH)])?;
+        retained_look(a, l, c, SEEN + 20)?;
+        // The group's alpha says that it is blended, and the vertices' how
+        // much, all of it here (odd-win98se.txt, "alphas").
+        c.com(a, l, WRAPPER, 36, &[Arg::I(1)])?;
+        c.com(a, l, MESH, 16, &[Arg::I(u32::MAX), Arg::I(0x40ff_0000)])?;
+        retained_look(a, l, c, SEEN + 28)?;
+        // A frame's color takes the place of the vertices'.
+        c.com(a, l, RM_SCENE, 56, &[Arg::I(0xff00_ff00)])?;
+        c.com(a, l, RM_SCENE, 59, &[Arg::I(2)])?;
+        retained_look(a, l, c, SEEN + 32)?;
+        // It also makes the vertices of a mesh that was lit start anew, so
+        // that they show their own color afterwards ("alike" there).
+        c.com(a, l, RM_SCENE, 41, &[Arg::Val(MESH)])?;
+        c.com(a, l, BUILDER, 30, &[Arg::I(0x89)])?;
+        c.com(a, l, BUILDER, 48, &[Arg::At(MESH)])?;
+        c.com(a, l, RM_SCENE, 18, &[Arg::Val(MESH)])?;
+        for (mode, quality) in [(0, 0x89), (2, 0x89), (0, 0x80)] {
+            c.com(a, l, RM_SCENE, 59, &[Arg::I(mode)])?;
+            c.com(a, l, MESH, 19, &[Arg::I(u32::MAX), Arg::I(quality)])?;
+            retained_look(a, l, c, SEEN + 36)?;
+        }
+        count = c.next;
+        Ok(())
+    });
+    let mut cpu = machine("retained_builder", exe);
+    run_until_done(&mut cpu, base);
+    let r = &results(&cpu, base, count)[10..];
+    let other: Vec<u32> = r.iter().copied().filter(|&r| r != 0).collect();
+    assert_eq!(other, [BAD_FILE, 8, 2], "{r:X?}");
+    let seen: Vec<u32> = (0..10).map(|i| peek(&cpu, base + SEEN + 4 * i)).collect();
+    let blue = 0x001f;
+    let expected = [blue, 0, blue, blue, 0x8000, blue, 0, blue, 0x07e0, blue];
+    assert_eq!(seen, expected, "{seen:X?}");
+    let [found, made] = [FOUND, BUILDER].map(|at| peek(&cpu, base + at));
+    // CreateMeshBuilder of the second root gives the second interface.
+    assert_eq!(found + 8, made);
 }

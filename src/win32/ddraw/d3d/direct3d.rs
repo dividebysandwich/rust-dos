@@ -13,8 +13,12 @@ use super::hal::{self, Kind, Offer, software};
 use super::{
     D3D_OK, D3dObject, IID_HAL, IID_RAMP, IID_RGB, IID_TNLHAL, caps, is_device_guid, probe,
 };
+use crate::bus::Bus;
 use crate::cpu::Cpu;
+use crate::win32::Process;
 use crate::win32::com::{self, CLASS_E_NOAGGREGATION, Guid};
+use crate::win32::kernel32::virtual_memory;
+use crate::win32::stubs;
 use crate::win32::task::{self, Next, Task};
 use crate::win32::trace3d;
 
@@ -47,7 +51,7 @@ pub fn initialize(_: &mut Cpu, _: &[u32]) -> Option<u32> {
 }
 
 fn callable(cpu: &mut Cpu, callback: u32) -> bool {
-    callback != 0 && crate::win32::kernel32::virtual_memory::allows(cpu, callback, 1, false)
+    callback != 0 && virtual_memory::allows(cpu, callback, 1, false)
 }
 
 /// The kinds of lists (the task's variable 0).
@@ -111,6 +115,16 @@ impl Listed {
         }
     }
 
+    /// Its description and its name.
+    fn called(self) -> (&'static [u8], &'static [u8]) {
+        match self {
+            Listed::Ramp => (caps::RAMP_DESCRIPTION, caps::RAMP_NAME),
+            Listed::Rgb => (caps::RGB_DESCRIPTION, caps::RGB_NAME),
+            Listed::Hal => (caps::DESCRIPTION, caps::NAME),
+            Listed::TnlHal => (caps::TNL_DESCRIPTION, caps::TNL_NAME),
+        }
+    }
+
     /// What it offers, with the card `card`.
     fn offer(self, card: Option<Offer>) -> Option<Offer> {
         match self {
@@ -154,6 +168,51 @@ const STRINGS: u32 = 16;
 const NAME: u32 = 96;
 const HAL_DESC: u32 = 128;
 const HEL_DESC: u32 = 384;
+
+/// DDRAW's variable with what the devices that `enum_devices` lists are
+/// called, one after another: each one's GUID, description and name, as
+/// the scratch space has them.
+///
+/// They are constants of D3DIM.DLL on Windows 98 SE, so a program can keep
+/// the pointers that its callback got (fixtures/probe-d3d-enum-pointers).
+/// Super Taxi Driver keeps those of the GUIDs and reads the one it chose
+/// once the list has ended. `init` fills them, so they are there again when
+/// the program frees DDRAW and loads it once more.
+const KEPT_VAR: usize = 1;
+const KEPT: u32 = HAL_DESC;
+/// Room for the three devices, and for the MMX one that Windows lists too
+/// (the probe): a variable can't grow later without moving what follows.
+pub const KEPT_SIZE: u32 = 4 * KEPT;
+
+/// The devices that have a place in `KEPT_VAR`, in its order.
+const KEPT_DEVICES: [Listed; 3] = [Listed::Ramp, Listed::Rgb, Listed::Hal];
+
+/// DDRAW's `init`: fill `KEPT_VAR`.
+pub fn init(bus: &mut Bus, process: &mut Process) -> Option<()> {
+    let mut at = stubs::var_address(crate::win32::ddraw::dll_index(), KEPT_VAR);
+    for device in KEPT_DEVICES {
+        let (description, name) = device.called();
+        process.memory.write(bus, at, &device.guid().0)?;
+        process.memory.write(bus, at + STRINGS, description)?;
+        process.memory.write(bus, at + NAME, name)?;
+        at += KEPT;
+    }
+    Some(())
+}
+
+/// Where `device` has its place in `KEPT_VAR`. None in a process whose
+/// DDRAW is from a state saved before the variable was there: what is at
+/// its place then, if anything, isn't the device's GUID.
+fn kept_at(cpu: &mut Cpu, device: Listed) -> Option<u32> {
+    let index = KEPT_DEVICES.iter().position(|&d| d == device)?;
+    let dll = crate::win32::ddraw::dll_index();
+    let at = stubs::var_address(dll, KEPT_VAR) + KEPT * index as u32;
+    // This records no fault, which would stay with the program.
+    if !virtual_memory::allows(cpu, at, KEPT, false) {
+        return None;
+    }
+    (Guid::read(cpu, at)? == device.guid()).then_some(at)
+}
 
 fn start(
     cpu: &mut Cpu,
@@ -309,20 +368,24 @@ fn items(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             else {
                 return Next::Done(D3D_OK);
             };
-            let (description, name) = match device {
-                Listed::Ramp => (caps::RAMP_DESCRIPTION, caps::RAMP_NAME),
-                Listed::Rgb => (caps::RGB_DESCRIPTION, caps::RGB_NAME),
-                Listed::Hal => (caps::DESCRIPTION, caps::NAME),
-                Listed::TnlHal => (caps::TNL_DESCRIPTION, caps::TNL_NAME),
+            // The probe has no IDirect3D7, whose strings go to the scratch
+            // space.
+            let kept = match t.var(KIND) {
+                DEVICES => kept_at(cpu, device),
+                _ => None,
             };
-            cpu.bus.guest_write_bytes(s + STRINGS, description);
-            cpu.bus.guest_write_bytes(s + NAME, name);
+            let kept = kept.unwrap_or_else(|| {
+                let (description, name) = device.called();
+                device.guid().write(cpu, s);
+                cpu.bus.guest_write_bytes(s + STRINGS, description);
+                cpu.bus.guest_write_bytes(s + NAME, name);
+                s
+            });
             if t.var(KIND) == DEVICES7 {
                 let tnl = device == Listed::TnlHal;
                 caps::write_desc7(cpu, s + HAL_DESC, offer, tnl);
                 return Next::call(callback, &[s + STRINGS, s + NAME, s + HAL_DESC, context], 1);
             }
-            device.guid().write(cpu, s);
             let size = t.var(PARAM);
             match device.model() {
                 0 => {
@@ -335,9 +398,9 @@ fn items(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 }
             }
             let args = [
-                s,
-                s + STRINGS,
-                s + NAME,
+                kept,
+                kept + STRINGS,
+                kept + NAME,
                 s + HAL_DESC,
                 s + HEL_DESC,
                 context,
@@ -562,9 +625,19 @@ pub fn create_device(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// 3 and 5's IDirect3DDevice, on the surface as its render target, given
 /// at `out`.
 pub fn surface_device(cpu: &mut Cpu, id: u32, vtable: usize, iid: &Guid, out: u32) -> u32 {
+    // The calling interface matters even when both views are on
+    // the same surface. See fixtures/probe-d3d-surface-device.
+    if vtable == super::super::V_SURFACE4 && (*iid == IID_HAL || *iid == IID_RGB) {
+        return DDERR_INVALIDPARAMS;
+    }
     let dd = state(cpu).object(id).map_or(0, |o| o.owner);
     let card = super::hal::card(cpu, dd).map(|o| o.kind);
     let Some(device) = device_of_guid(card, iid, 1) else {
+        // The Trio64 has no HAL. Surface1 reports E_NOINTERFACE,
+        // while Surface4 rejects the request before this lookup.
+        if vtable == super::super::V_SURFACE1 && *iid == IID_HAL {
+            return com::E_NOINTERFACE;
+        }
         return com::E_OUTOFMEMORY;
     };
     let target = super::super::iface(cpu, id, vtable);

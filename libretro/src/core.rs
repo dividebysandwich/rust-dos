@@ -170,7 +170,9 @@ impl Core {
         initial_image: Option<(usize, PathBuf)>,
     ) -> Result<Box<Core>, String> {
         let fallback = content.as_deref().and_then(Path::parent).map_or_else(|| PathBuf::from("."), Path::to_path_buf);
-        let system = directory(cb, RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY).unwrap_or_else(|| fallback.clone());
+        let system = directory(cb, RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY);
+        let own_folder = system.is_some();
+        let system = system.unwrap_or_else(|| fallback.clone());
         let save = directory(cb, RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY).unwrap_or_else(|| system.clone());
         let dirs = Dirs::new(system, save);
         // The AWE32's ROM, as frontends keep BIOS files.
@@ -180,11 +182,27 @@ impl Core {
         // folder of either.
         rust_dos::sc55::rom::add_search_dir(dirs.sys.clone());
         rust_dos::sc55::rom::add_search_dir(dirs.system.clone());
+        // The user's own Ultrasound software, in an ultrasnd folder.
+        rust_dos::ultrasnd::add_search_dir(dirs.sys.clone());
+        rust_dos::ultrasnd::add_search_dir(dirs.system.clone());
         if let Err(e) = fs::create_dir_all(dirs.drive_c()) {
             cb.log(RETRO_LOG_WARN, &format!("{}: {}", dirs.drive_c().display(), e));
         }
         let base = Base::load(&dirs);
         content::add_os_dirs(&dirs.system);
+        // Without a system folder, the file is in the content's folder, so
+        // it can be the game's. Some frontends give that folder themselves.
+        let real = |path: &Path| fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+        // Every folder is in a drive's root, so that says nothing.
+        let games = content.is_some().then(|| real(&fallback)).filter(|games| games.parent().is_some());
+        let beside_game = games.is_some_and(|games| real(&base.file).starts_with(games));
+        if own_folder && beside_game {
+            cb.log(RETRO_LOG_INFO, &format!("{}: in the game's folder, so its hostaccess, phonebook, print_command, open_with and mt32lib aren't used", base.file.display()));
+        }
+        let own_file = (own_folder && !beside_game).then_some(base.file.as_path());
+        let own_base = own_file.is_some();
+        rust_dos::config::set_host_code(own_file, content::home().as_deref());
+        rust_dos::own_files::protect(std::slice::from_ref(&base.file), &[dirs.games()], &[]);
         let plan = content::plan(content.as_deref(), &dirs, options.boot(), options.boot_os())?;
         let (settings, mut warnings) = content::settings(&base, &options, plan.overlay.as_ref())?;
         let home = content::home();
@@ -199,12 +217,17 @@ impl Core {
         };
 
         let mut cpu = Cpu::with_memory(plan.c_root.clone(), memory.mb);
+        // No window to ask in (`glide_box`).
+        cpu.bus.glide.tell = rust_dos::voodoo::overlay::Tell::Notice;
         let log = *cb;
         cpu.bus.log_hook = Some(Box::new(move |line: &str| {
             let level = if line.contains("Warning") { RETRO_LOG_WARN } else { RETRO_LOG_DEBUG };
             log.log(level, line);
         }));
         memory.tell(&mut cpu.bus);
+        // The sources' last seconds, which the settings window's Mixer
+        // page plays over again while the game waits.
+        cpu.bus.mixer.keep_history(true);
         // Printouts go in the core's folder in the save directory.
         cpu.bus.printer_dir = Some(dirs.data.join("printouts"));
         warnings.extend(hardware::configure(&mut cpu, &settings, Layout::us()));
@@ -215,7 +238,7 @@ impl Core {
         // rust-dos.conf's drives, those of the configuration beside the
         // content, then the content's own.
         let content_c = plan.c_root != dirs.drive_c() || plan.mounts.iter().any(|s| s.drive == DRIVE_C);
-        let mut mounts: Vec<(MountSpec, bool)> = base
+        let mounts: Vec<(MountSpec, bool)> = base
             .config()
             .drives
             .into_iter()
@@ -225,13 +248,14 @@ impl Core {
                 (s, replace)
             })
             .collect();
-        if let Some(overlay) = &plan.overlay {
-            mounts.extend(content::overlay_drives(overlay).into_iter().map(|s| (s, true)));
-        }
-        mounts.extend(plan.mounts.iter().cloned().map(|s| (s, true)));
+        let own = plan.overlay.iter().flat_map(content::overlay_drives);
+        let own: Vec<MountSpec> = own.chain(plan.mounts.iter().cloned()).collect();
+        let theirs = mounts.len();
+        let mounts = mounts.into_iter().chain(own.iter().cloned().map(|s| (s, true)));
         // A drive that can't be set up stops the start, as the program's
         // does: a game would otherwise run without its CD and end at once.
-        for (spec, replace) in mounts {
+        for (at, (spec, replace)) in mounts.enumerate() {
+            let _off = (at >= theirs).then(|| rust_dos::games::off_other_shares(&own, &[]));
             if let Err(e) = cpu.bus.mount_drive(spec.drive, &spec.path, spec.opts.clone(), replace) {
                 let key = rust_dos::disk::drive_key(spec.drive);
                 let path = spec.path.display();
@@ -248,6 +272,7 @@ impl Core {
         cpu.bus.set_cycles_per_ms(settings.cycles.initial_cycles());
 
         let saved_drives = host::mounted_drives(&cpu);
+        options::machine_changed(&settings, &options);
         let blank = Frame::new(video::SCREEN_WIDTH, video::SCREEN_HEIGHT);
         let mut core = Box::new(Core {
             ui: ConfigUi::for_frontend(LIBRETRO),
@@ -259,6 +284,7 @@ impl Core {
                 cpu,
                 dirs,
                 base,
+                own_base,
                 options,
                 overlay: plan.overlay.clone(),
                 profile: plan.profile.clone(),
@@ -267,6 +293,8 @@ impl Core {
                 confirm_launch: None,
                 saved_drives,
                 notices: Vec::new(),
+                memory_hint: None,
+                file_hint: None,
                 program_closed: false,
             },
             content,
@@ -329,18 +357,47 @@ impl Core {
         notes.extend(rust_dos::boot::drive_c_note(&m.cpu.bus.disk));
         // A reboot runs the commands again, the game a profile starts not.
         let mut commands = vec![
-            StartupItem::Lines(m.base.config().autoexec.clone()),
+            match m.own_base {
+                true => StartupItem::HostLines(m.base.config().autoexec.clone()),
+                false => StartupItem::Lines(m.base.config().autoexec.clone()),
+            },
             StartupItem::BatchFile("C:\\AUTOEXEC.BAT".to_string()),
         ];
         if plan.profile.is_none() {
-            commands.push(StartupItem::Lines(plan.commands.clone()));
+            let mut lines = plan.commands.clone();
+            if let Some(name) = &plan.program {
+                let disk = &m.cpu.bus.disk;
+                let drive = rust_dos::disk::DRIVE_C;
+                lines.extend(rust_dos::launch::program_commands(disk, drive, name));
+            }
+            commands.push(StartupItem::Lines(lines));
         }
-        m.cpu.startup = Startup { notes, update: None, commands, ..Default::default() };
+        m.cpu.startup = Startup {
+            notes,
+            update: None,
+            commands,
+            settings_key: Some("Ctrl+F12 or L3+R3".to_string()),
+            ..Default::default()
+        };
         m.cpu.start_dos();
+        if let Some(overlay) = &plan.overlay {
+            m.show_metadata(&overlay.file, m.settings.known_good_notice);
+        }
         if let Some(profile) = &plan.profile {
             // One with launch configurations offers them first.
             if rust_dos::games::launch_choices(&profile.dir, &profile.text).is_some() {
                 m.choose = Some(profile.id.clone());
+                // The frontend can load a state of the game before that.
+                let home = content::home();
+                let (base, dir) = (&m.settings, &profile.dir);
+                let id = &profile.id;
+                let prepared =
+                    rust_dos::games::prepare(id, base, &profile.text, dir, home.as_deref());
+                if let Ok(mut prepared) = prepared {
+                    rust_dos::games::set_saves_overlays(&mut prepared, id, &m.dirs.saves());
+                    m.cpu.bus.disk.guard.give_drives(&prepared.drives);
+                    m.cpu.bus.disk.guard.give_drives(&prepared.boots);
+                }
             } else if let Err(e) = m.start_game(&profile.id, &profile.text, &profile.dir) {
                 m.warn(&e);
                 m.notices.push(e);
@@ -399,13 +456,18 @@ impl Core {
 
         self.after_batch(cb);
 
-        // The sound of the frame; silence while the machine waits, for the
-        // frontend to go on at its pace.
+        // The sound of the frame; while the machine waits, silence for the
+        // frontend to go on at its pace, or on the settings window's Mixer
+        // page the sources' last seconds played over again.
         let m = &mut self.m;
+        m.cpu.bus.mixer.set_play_preview(self.ui.previews_mixer());
         let mut samples = audio::pump_audio(&mut m.cpu.bus, waiting);
+        let frames = (rust_dos::opl::RATE as f64 / FPS) as usize;
         if waiting || fast {
-            samples = vec![0; (rust_dos::opl::RATE as f64 / FPS) as usize * 2];
-        } else if m.cpu.bus.mixer.muted {
+            let preview = if waiting { m.cpu.bus.mixer.preview(frames) } else { None };
+            samples = preview.unwrap_or_else(|| vec![0; frames * 2]);
+        }
+        if m.cpu.bus.mixer.muted {
             samples.fill(0);
         }
         let audio_start = Instant::now();
@@ -420,10 +482,33 @@ impl Core {
         let m = &mut self.m;
         self.memmap.refresh(&mut m.cpu.bus, cb.env);
         m.notices.extend(m.cpu.bus.printer_notices());
+        // What the machine was kept from on this computer.
+        for (refused, shown) in m.cpu.bus.net.take_refused() {
+            m.cpu.bus.log_string(&format!("[NET] {refused}"));
+            m.notices.extend(shown.then_some(refused));
+        }
         // The machine's notices, such as the built-in Windows starting on
         // demand, as the program's OSD shows them.
-        let machine = std::mem::take(&mut m.cpu.bus.notices);
+        let machine = rust_dos::sound::take_notices(&mut m.cpu, &m.settings.sound);
         m.notices.extend(machine.into_iter().map(|(title, detail)| format!("{title}: {detail}")));
+        // A program lacks memory: once for each time the hint shows.
+        // Or it uses more than there is, which is told once a session.
+        let hint = rust_dos::win32::memory_hint::shown(&m.cpu);
+        let paging = rust_dos::win32::memory_hint::take_paging(&mut m.cpu);
+        if let Some(hint) = hint.filter(|_| m.memory_hint.is_none()).or(paging) {
+            let (problem, answer) = (hint.problem(), hint.answer());
+            let place = m.memory_place(hint.next.is_none());
+            m.notices.push(format!("{problem}. {answer} in {place}, then restart the game"));
+        }
+        m.memory_hint = hint;
+        // And while its error box is open after it couldn't write a file,
+        // or once it has ended.
+        let file = rust_dos::file_trouble::shown(&m.cpu).map(str::to_string);
+        let news = file.clone().filter(|_| m.file_hint != file);
+        m.file_hint = file;
+        for hint in [news, m.cpu.bus.file_trouble.ended.take()].into_iter().flatten() {
+            m.notices.push(hint.replace('\n', ". "));
+        }
         m.cpu.bus.disk.close_idle_files();
         for notice in m.notices.drain(..) {
             cb.message(&notice);
@@ -599,7 +684,8 @@ impl Core {
         // something drawn over it mixes with it.
         let toadforce_renderer = self.m.settings.toadforce_renderer();
         let dir = Some(self.m.dirs.data.as_path());
-        crate::gl::with_screen(|s| s.cards.run_toadforce(bus, toadforce_renderer, false, dir));
+        let scale = self.m.settings.toadforce_scale;
+        crate::gl::with_screen(|s| s.cards.run_toadforce(bus, toadforce_renderer, scale, dir));
         let toadforce_memory = self.ui.is_open()
             || self.ui.overlay_shown()
             || self.wheel_view.is_some()
@@ -614,7 +700,7 @@ impl Core {
         let renderer = self.m.settings.voodoo_renderer();
         let dir = Some(self.m.dirs.data.as_path());
         let voodoo_gl = crate::gl::with_screen(|s| {
-            s.cards.run_voodoo(bus, renderer, &voodoo_settings, false, dir)
+            s.cards.run_voodoo(bus, renderer, &voodoo_settings, dir)
         })
         .is_some_and(|run| run.shown);
         if !voodoo_gl
@@ -704,9 +790,15 @@ impl Core {
     }
 
     /// The frontend draws with OpenGL for the core (`gl.rs`): the largest
-    /// picture is the 3dfx card's at the OpenGL scale.
+    /// picture is the 3D card's at its OpenGL scale. A ToadForce can have
+    /// a 3dfx card beside it, and either's picture may be the larger. A
+    /// larger mode's comes with a new size (`set_geometry`).
     pub fn hardware_rendering(&mut self) {
-        let scale = self.m.settings.voodoo.scale.max(1);
+        let settings = &self.m.settings;
+        let mut scale = settings.voodoo.scale;
+        if settings.machine.is_toadforce() {
+            scale = scale.max(settings.toadforce_scale);
+        }
         self.max_size = (MAX_SIZE.0.max(800 * scale), MAX_SIZE.1.max(600 * scale));
     }
 
@@ -757,7 +849,7 @@ impl Core {
         self.m.pacer.rebase(&mut self.m.cpu.bus, Instant::now());
         self.m.cpu.bus.vga.mark_dirty_full();
         self.memmap.forget();
-        self.release_input();
+        self.match_held_keys();
     }
 
     // ------------------------------------------------------------------
@@ -816,6 +908,18 @@ impl Core {
 
     /// A key went down or up on the frontend's keyboard.
     pub fn key(&mut self, e: KeyEvent) {
+        // The gamepad mapping's editor takes the PC's keys a button
+        // presses as they are pressed, Enter and Esc ending it, before
+        // the core's own keys: Ctrl+F4 is a key a button can press, not
+        // a disk swap, as in the program.
+        if self.ui.capturing_pad_keys() {
+            if e.down
+                && let Some((scan, extended)) = keys::pc_scan(e.keycode)
+            {
+                self.ui.pad_key_pressed(scan, extended);
+            }
+            return;
+        }
         let ctrl = e.modifiers & RETROKMOD_CTRL != 0;
         let shift = e.modifiers & RETROKMOD_SHIFT != 0;
         if e.down && ctrl && e.keycode == key::F12 {
@@ -879,6 +983,30 @@ impl Core {
             }
         }
         self.m.cpu.bus.joystick.set_pad(0, None);
+    }
+
+    /// After a state was loaded (RetroArch's rewind loads one each frame):
+    /// the machine holds the keys it was saved with, whose key-ups the
+    /// frontend may never send, as a key let go while rewinding came up
+    /// for an older machine. So it holds what the frontend's keyboard
+    /// holds: the keys the frontend doesn't hold go up, those it holds
+    /// stay down or go down again. The buttons go up as in
+    /// `release_input`; the pads' mappings press what the pads still
+    /// hold at the next frame. No PC has an equivalent: this is the
+    /// core's choice, so that a player who let go of a direction while
+    /// rewinding stops, and one who still holds it goes on.
+    fn match_held_keys(&mut self) {
+        let held: Vec<(u32, (u8, bool))> = self.held.drain().collect();
+        self.release_input();
+        let keys: Vec<(u8, bool)> = held.iter().map(|&(_, key)| key).collect();
+        let bus = &mut self.m.cpu.bus;
+        keyboard::release_all_but(bus, &keys);
+        // A key the machine holds already stays down without a second
+        // make code (`keyboard::key_event`).
+        for (keycode, (scan, extended)) in held {
+            keyboard::key_event(bus, scan, extended, true, None);
+            self.held.insert(keycode, (scan, extended));
+        }
     }
 
     /// Let go of every key and button, so no game is left with Ctrl or a
@@ -969,11 +1097,14 @@ impl Core {
                 self.toggle_settings();
                 continue;
             }
+            // The gamepad mapping's editor, finding a button's row, has the
+            // first pad's presses: they move nothing else in the window.
+            let found = port == 0 && self.ui.pad_inputs(pad_snapshot(buttons, axes).inputs());
             if self.ui.is_open() {
                 // Select is half of the hold that opens the on-screen
                 // keyboard: the other buttons do nothing in the window
                 // while it is down.
-                if port == 0 && buttons & (1 << RETRO_DEVICE_ID_JOYPAD_SELECT) == 0 {
+                if port == 0 && !found && buttons & (1 << RETRO_DEVICE_ID_JOYPAD_SELECT) == 0 {
                     self.pad_ui(pressed);
                 }
                 if device == DEVICE_GAMEPORT {
@@ -1056,7 +1187,9 @@ impl Core {
                     keyboard::key_event(&mut self.m.cpu.bus, scan, extended, down, None);
                 }
                 osk::Out::Ui(key) => {
-                    self.ui.key(key, &mut self.m);
+                    // The pad plays the keyboard: its keys are the pad's
+                    // (`ConfigUi::pad_key`).
+                    self.ui.pad_key(key, &mut self.m);
                     self.finish_program_close();
                 }
             }
@@ -1077,10 +1210,13 @@ impl Core {
             (RETRO_DEVICE_ID_JOYPAD_L, UiKey::BackTab),
             (RETRO_DEVICE_ID_JOYPAD_R, UiKey::Tab),
             (RETRO_DEVICE_ID_JOYPAD_X, UiKey::Save),
+            // Space on the Mixer and Stats pages: runs the game behind
+            // them, or pauses it.
+            (RETRO_DEVICE_ID_JOYPAD_Y, UiKey::RunGame),
         ];
         for (id, key) in map {
             if pressed & (1 << id) != 0 && self.ui.is_open() {
-                self.ui.key(key, &mut self.m);
+                self.ui.pad_key(key, &mut self.m);
             }
         }
     }
@@ -1195,6 +1331,7 @@ impl Core {
         if let Some(drive) = self.disk.drive {
             return self.m.cpu.bus.disk.add_image(drive, path);
         }
+        let _opening = rust_dos::beside::Opening::as_around();
         let kind = rust_dos::diskimage::detect(path, DriveKind::HardDisk)?;
         let (drive, kind) = match kind {
             rust_dos::diskimage::ImageKind::Floppy => (0, DriveKind::Floppy),

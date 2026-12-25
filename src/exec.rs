@@ -8,6 +8,7 @@
 
 use iced_x86::{Decoder, DecoderOptions, Instruction};
 
+use crate::host_guard::Actor;
 use crate::bus::{Bus, GEN_SHIFT};
 use crate::command::{CommandDispatcher, split_command, unquote};
 use crate::cpu::{ATTR_DB, CR0_PG, Cpu, CpuFlags, CpuState, Fault, IntSource, SHELL_SEGMENT, Seg};
@@ -243,6 +244,12 @@ fn run<const HOT: bool, const DYN: bool, const PROF: bool>(cpu: &mut Cpu, fetch:
                 crate::win32::timer(cpu);
                 flush_stale_tlb(cpu);
             }
+        }
+
+        // A batch that takes the host long hands over its sound so far.
+        if cpu.bus.audio_feed.looks.wanted() {
+            crate::soundwatch::look(cpu);
+            continue;
         }
 
         if deliver_interrupts(cpu) {
@@ -545,7 +552,7 @@ fn shell_services(cpu: &mut Cpu) -> Shell {
     // the next and feed it through the same path as a typed command. The
     // line is echoed at a synthesized prompt, MS-DOS style, unless ECHO is
     // off or it begins with '@'. Ctrl+C ends the batch files.
-    let mut from_batch = false;
+    let mut from_batch = None;
     if cpu.pending_command.is_none() && cpu.batch.is_active() && cpu.shell_wait.is_none() && cpu.at_shell_prompt() {
         if take_ctrl_c(cpu) {
             cpu.batch.clear();
@@ -553,7 +560,7 @@ fn shell_services(cpu: &mut Cpu) -> Shell {
         } else if let Some(line) = cpu.batch.next_line(&cpu.environment) {
             crate::shell::echo_batch_line(cpu, &line);
             cpu.pending_command = Some(line.text);
-            from_batch = true;
+            from_batch = Some(line.by);
             cpu.bus.clock.stall(BATCH_LINE_NS);
         }
     }
@@ -570,10 +577,13 @@ fn shell_services(cpu: &mut Cpu) -> Shell {
         }
         // A batch file a batch line starts takes the place of the one
         // running.
-        cpu.batch.dispatching = from_batch;
+        cpu.batch.dispatching = from_batch.is_some();
+        // Once a program has run, what is typed can be its.
+        let typed = if cpu.guest_ran { Actor::Guest } else { Actor::Host };
+        cpu.actor = from_batch.unwrap_or(typed);
         run_command_line(cpu, &cmd);
         cpu.batch.dispatching = false;
-        if from_batch {
+        if from_batch.is_some() {
             cpu.batch.settle();
         }
         // A program loaded from a slow disk starts once it's read.
@@ -630,8 +640,12 @@ pub fn run_command_line(cpu: &mut Cpu, cmd: &str) {
     if stages.len() > 1 {
         return start_pipe(cpu, &stages);
     }
-    let (cmd, redirect) = take_redirections(cmd);
+    let (typed, redirect) = split_redirections(cmd);
+    let cmd = typed.trim_end().to_string();
     let (command, args) = split_command(&cmd);
+    // What a program gets for its command tail has the blanks at the end
+    // of the line too.
+    let tail = &typed[cmd.len() - args.len()..];
     if names_nothing(cpu, command, args) {
         return;
     }
@@ -651,7 +665,16 @@ pub fn run_command_line(cpu: &mut Cpu, cmd: &str) {
     if let Some(path) = &redirect.input {
         cpu.stdin_redirect = redirected_input(cpu, path);
     }
-    let builtin = CommandDispatcher::new().dispatch(cpu, command, args);
+    // What the command mounts, and what lies beside that, is opened for the
+    // player or for what the machine was given (beside.rs).
+    let _opening = match cpu.actor {
+        Actor::Host => crate::beside::Opening::as_player(),
+        Actor::Guest => crate::beside::Opening::of_given(&cpu.bus.disk.guard),
+    };
+    // A built-in that runs another command line hands on all of it.
+    let given = if crate::command::runs_a_line(command) { tail } else { args };
+    let builtin = CommandDispatcher::new().dispatch(cpu, command, given);
+    cpu.bus.log_listing_notes();
     if builtin
         && redirect.input.is_some()
         && let Some(input) = cpu.stdin_redirect.clone()
@@ -669,7 +692,7 @@ pub fn run_command_line(cpu: &mut Cpu, cmd: &str) {
         return;
     }
 
-    // With `almanac_auto`, the program waits for its settings first.
+    // With `almanac`, the program waits for its settings first.
     let plain = redirect.input.is_none() && redirect.output.is_none();
     if plain && crate::almanac::ask_first(cpu, &cmd, command) {
         return;
@@ -683,7 +706,7 @@ pub fn run_command_line(cpu: &mut Cpu, cmd: &str) {
     if let Some((path, append)) = &redirect.output {
         create_output(&mut cpu.bus, path, *append);
     }
-    match start(cpu, command, args.trim(), false, false) {
+    match start(cpu, command, tail, false, false) {
         None => bad_command(cpu),
         Some(Started::Program) => redirect_program(cpu, &redirect),
         Some(Started::Batch) => {}
@@ -724,17 +747,18 @@ fn start_pipe(cpu: &mut Cpu, stages: &[String]) {
         return crate::video::print_string(cpu, "Intermediate file error during pipe\r\n");
     };
     // The pipe's redirections go after the command's own, and take their
-    // place.
+    // place. No blank comes before them, as a program's command tail would
+    // have it.
     let lines = (1..stages.len())
         .map(|i| match files.get(i) {
-            Some(output) => format!("{} <{} >{}", stages[i].trim_end(), files[i - 1], output),
-            None => format!("{} <{}", stages[i].trim_end(), files[i - 1]),
+            Some(output) => format!("{}<{}>{}", stages[i], files[i - 1], output),
+            None => format!("{}<{}", stages[i], files[i - 1]),
         })
         .collect();
     // Before the first command runs: a batch file or FOR it starts goes on
     // top, and the pipe on after it.
-    cpu.batch.push_pipe(lines, files.clone());
-    run_command_line(cpu, &format!("{} >{}", stages[0].trim_end(), files[0]));
+    cpu.batch.push_pipe(lines, files.clone(), cpu.actor);
+    run_command_line(cpu, &format!("{}>{}", stages[0], files[0]));
 }
 
 /// `count` new, empty files for a pipe, PIPEn.$$$: in the directory TEMP
@@ -794,6 +818,12 @@ pub struct Redirections {
 /// A command line without its redirections (`>file`, `>>file`, `<file`),
 /// and them. What comes after a '|' is left out (see `split_pipes`).
 pub fn take_redirections(line: &str) -> (String, Redirections) {
+    let (rest, redirect) = split_redirections(line);
+    (rest.trim_end().to_string(), redirect)
+}
+
+/// `take_redirections`, with the blanks at the end of the line.
+fn split_redirections(line: &str) -> (String, Redirections) {
     let mut redirect = Redirections::default();
     let mut rest = String::new();
     let mut chars = line.chars().peekable();
@@ -821,7 +851,7 @@ pub fn take_redirections(line: &str) -> (String, Redirections) {
             _ => rest.push(c),
         }
     }
-    (rest.trim_end().to_string(), redirect)
+    (rest, redirect)
 }
 
 /// Where a built-in command's redirected output goes: into the file
@@ -925,9 +955,30 @@ pub fn call(cpu: &mut Cpu, line: &str) {
     if CommandDispatcher::new().dispatch(cpu, command, args) {
         return;
     }
-    if start(cpu, command, args.trim(), false, true).is_none() {
+    if start(cpu, command, args, false, true).is_none() {
         bad_command(cpu);
     }
+}
+
+/// `call` for a built-in that has to know whether the program or batch
+/// file `command` started, with `args` as they follow the name on a line.
+/// It runs no built-in and doesn't ask the almanac. False if there is no
+/// such program, or it can't be loaded.
+pub(crate) fn call_program(cpu: &mut Cpu, command: &str, args: &str) -> bool {
+    start(cpu, command, args, false, true).is_some()
+}
+
+/// The command tail a program gets for `args`, what follows its name on
+/// the command line: all of it as it was typed, blanks too, as COMMAND.COM
+/// of Windows 98 SE gives it (fixtures/probe-dos-command-line). Arguments
+/// that came without what set them off from the name get a blank.
+pub fn command_tail(args: &str) -> Vec<u8> {
+    let mut tail = crate::dosstr::to_bytes(args);
+    if tail.first().is_some_and(|c| !b" \t/=,;".contains(c)) {
+        tail.insert(0, b' ');
+    }
+    tail.truncate(126);
+    tail
 }
 
 /// Whether the command line that `split_command` split into `command`
@@ -958,16 +1009,23 @@ pub fn bad_command(cpu: &mut Cpu) {
     }
 }
 
-/// `run_program`, and with `call` a batch file on top of the one running.
+/// `run_program`, with `args` as they follow the name on the line, and
+/// with `call` a batch file on top of the one running.
 fn start(cpu: &mut Cpu, command: &str, args: &str, high: bool, call: bool) -> Option<Started> {
     cpu.bus.disk.look_again();
     let path = find_program(cpu, command)?;
     if path.to_ascii_uppercase().ends_with(".BAT") {
-        return cpu.start_batch_file(&path, command, args, call).then_some(Started::Batch);
+        return cpu
+            .start_batch_file(&path, command, args.trim(), call)
+            .then_some(Started::Batch);
     }
-    if let Some(dispatch) = cpu.secondary.as_mut() {
-        // A secondary COMMAND.COM runs it with EXEC.
-        dispatch.exec = Some((path, args.to_string()));
+    if cpu.secondary.is_some() {
+        // A secondary COMMAND.COM runs it with EXEC, by its full path in
+        // 8.3 names (fixtures/probe-dos-command-line).
+        let short = crate::win32::short_path(cpu, &cpu.program_path(&path));
+        if let Some(dispatch) = cpu.secondary.as_mut() {
+            dispatch.exec = Some((short, args.to_string()));
+        }
         return Some(Started::Program);
     }
     crate::shell::plant_transient(cpu);
@@ -1039,13 +1097,21 @@ pub fn find_program(cpu: &Cpu, command: &str) -> Option<String> {
     })
 }
 
-/// Load a program from the shell with its command line arguments.
+/// Load a program from the shell with its command line arguments. It is
+/// the program a report to the almanac is about (`last_program`), so the
+/// game fixes the report names (`Bus::game_fixes_applied`) start afresh
+/// with it, before its file loads: those of the programs before it were
+/// for them. A program that doesn't load leaves them as they were.
 fn load_program(cpu: &mut Cpu, filename: &str, args: &str, high: bool) -> bool {
+    let fixes_before = std::mem::take(&mut cpu.bus.game_fixes_applied);
     let loaded = if high { cpu.load_executable_high(filename) } else { cpu.load_executable(filename, None) };
     if !loaded {
+        cpu.bus.game_fixes_applied = fixes_before;
         return false;
     }
-    cpu.almanac.last_program = Some(filename.to_string());
+    // Its full path, as the current folder is another one later.
+    let path = cpu.bus.disk.qualify_path(filename);
+    cpu.almanac.last_program = Some(path.unwrap_or_else(|| filename.to_string()));
     cpu.set_command_tail(cpu.current_psp, args);
     let ax = crate::interrupts::fcb::set_psp_fcbs(&mut cpu.bus, cpu.current_psp, &crate::dosstr::to_bytes(args));
     cpu.set_ax(ax);
@@ -1897,8 +1963,9 @@ fn win32_trap(cpu: &mut Cpu, phys_ip: usize, id: u32) -> bool {
     cpu.bus.guest_paging = None;
     // The thread waits while the CD drive reads what the call read.
     crate::win32::thread::hold_for_cd(cpu, caller);
-    // A DOS program the service started runs now, and the caller goes on
-    // after it once it ends (win32/dosvm.rs).
+    // A DOS program a Win16 task's service started runs now, and the task
+    // goes on after it ends; a Win32 program's starts later
+    // (win32/dosvm.rs).
     crate::win32::dosvm::start_pending(cpu);
     if reads_clock {
         crate::idle::clock_read(cpu, trap.0, trap.1);

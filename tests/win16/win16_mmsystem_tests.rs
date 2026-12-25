@@ -17,6 +17,7 @@ const WAVE_OUT_RESET: u16 = 411;
 const WAVE_OUT_GET_POSITION: u16 = 412;
 const WAVE_OUT_GET_DEV_CAPS: u16 = 402;
 const WAVE_OUT_GET_ID: u16 = 420;
+const WAVE_OUT_SET_VOLUME: u16 = 416;
 const WAVE_OUT_GET_PITCH: u16 = 413;
 const WAVE_OUT_SET_PITCH: u16 = 414;
 const WAVE_OUT_GET_PLAYBACK_RATE: u16 = 417;
@@ -240,20 +241,23 @@ fn a_wave_position_gets_windows_3_1s_eight_bytes_and_no_more() {
 
 #[test]
 fn wave_out_get_id_writes_a_16_bit_uint() {
-    // waveOutGetID of an open device, as Battle Beast calls it: 0 in the
-    // word, the word after it left alone. A handle that isn't one gets
+    // waveOutGetID of a device opened as the mapper: FFFFh in the word, the
+    // low word of what WINMM's gives (fixtures/probe-winmm-device-id) and
+    // WAVE_MAPPER of a 16-bit program, the word after it left alone
+    // (Battle Beast calls it). A handle that isn't one gets
     // MMSYSERR_INVALHANDLE and nothing written, and so does midiOutGetID
     // with a handle that isn't a MIDI device's.
     let mut code = Code::new();
     open_wave(&mut code, |code| _ = code.push(0), 0, 7);
     mark(&mut code);
+    set(&mut code, TIME + 2, 0x5555);
     push_word(&mut code, HANDLE);
     code.emit(&[0x1E])
         .push(TIME)
         .call("MMSYSTEM", WAVE_OUT_GET_ID);
     expect_ax(&mut code, 0, 2);
-    expect(&mut code, TIME, 0, true, 3);
-    expect(&mut code, TIME + 2, 0xFFFF, true, 4);
+    expect(&mut code, TIME, 0xFFFF, true, 3);
+    expect(&mut code, TIME + 2, 0x5555, true, 4);
     set(&mut code, TIME, 0xEEEE);
     code.push(0x1234)
         .emit(&[0x1E])
@@ -394,10 +398,13 @@ fn null_call(code: &mut Code, ordinal: u16, first: u16, size: Option<u16>, error
 }
 
 #[test]
-fn a_null_pointer_is_refused_after_the_handle_or_device() {
-    // A null pointer is MMSYSERR_INVALPARAM (11) for a good handle or
-    // device, and the handle's MMSYSERR_INVALHANDLE (5) or the device's
-    // MMSYSERR_BADDEVICEID (2) for a bad one; nothing is written at
+fn a_null_pointer_or_a_bad_device_gives_the_error_of_windows() {
+    // As on Windows 98 SE (results16-win98se-86box.txt in
+    // fixtures/probe-winmm-device-id): a null pointer for the caps or the
+    // volume is MMSYSERR_INVALPARAM (11), whatever the device. The function
+    // that gives a handle's id looks at the handle first: 5
+    // (MMSYSERR_INVALHANDLE) for a bad one. A device that isn't there is
+    // MMSYSERR_BADDEVICEID (2), a closed handle too. Nothing is written at
     // linear 0.
     let mut code = Code::new();
     open_wave(&mut code, |code| _ = code.push(0), 0, 2);
@@ -406,15 +413,26 @@ fn a_null_pointer_is_refused_after_the_handle_or_device() {
     expect_ax(&mut code, 11, 3);
     null_call(&mut code, WAVE_OUT_GET_ID, 0x1234, None, 5, 4);
     null_call(&mut code, WAVE_OUT_GET_DEV_CAPS, 0, Some(52), 11, 5);
-    null_call(&mut code, WAVE_OUT_GET_DEV_CAPS, 0x1234, Some(52), 2, 6);
+    null_call(&mut code, WAVE_OUT_GET_DEV_CAPS, 0x1234, Some(52), 11, 6);
     null_call(&mut code, AUX_GET_DEV_CAPS, 0, Some(44), 11, 7);
-    null_call(&mut code, AUX_GET_DEV_CAPS, 0xFFFF, Some(44), 2, 8);
+    null_call(&mut code, AUX_GET_DEV_CAPS, 0xFFFF, Some(44), 11, 8);
     null_call(&mut code, AUX_GET_VOLUME, 0, None, 11, 9);
-    null_call(&mut code, AUX_GET_VOLUME, 0xFFFF, None, 2, 10);
+    null_call(&mut code, AUX_GET_VOLUME, 0xFFFF, None, 11, 10);
     push_word(&mut code, HANDLE);
-    code.call("MMSYSTEM", WAVE_OUT_CLOSE)
-        .emit(&[0xB0, 0x01])
-        .exit_al();
+    code.call("MMSYSTEM", WAVE_OUT_CLOSE);
+    // The handle that was closed, and an id without a device.
+    push_word(&mut code, HANDLE);
+    code.push(0x8000).push(0x8000);
+    code.call("MMSYSTEM", WAVE_OUT_SET_VOLUME);
+    expect_ax(&mut code, 2, 11);
+    code.push(0x1234).push(0x8000).push(0x8000);
+    code.call("MMSYSTEM", WAVE_OUT_SET_VOLUME);
+    expect_ax(&mut code, 2, 12);
+    // FFFFh is the mapper.
+    code.push(0xFFFF).push(0x8000).push(0x8000);
+    code.call("MMSYSTEM", WAVE_OUT_SET_VOLUME);
+    expect_ax(&mut code, 0, 13);
+    code.emit(&[0xB0, 0x01]).exit_al();
     let (exit, log) = run("null_pointers", program(&code, CODE));
     assert_eq!(exit, 1, "{log}");
 }
@@ -2386,4 +2404,98 @@ fn a_programs_own_io_procedure_reads_its_files() {
     }
     let (exit, log) = run("mmio_io_proc16", program(&code, CODE));
     assert_eq!(exit, 0, "check {exit} failed\n{log}");
+}
+
+/// The numbers of MCI drivers' command tables, for each load and free the
+/// lowest that is free, and what DriverCallback leaves in AX and DX and
+/// gives a function: as Windows 98 SE has them
+/// (fixtures/probe-win16-mcitable). QuickTime for Windows' driver, which
+/// Critical Path plays its movies with, ended the program without them.
+#[test]
+fn an_mci_driver_loads_command_tables_and_calls_its_program_back() {
+    const DRIVER_CALLBACK: u16 = 31;
+    const MCI_LOAD_COMMAND_RESOURCE: u16 = 705;
+    const MCI_FREE_COMMAND_RESOURCE: u16 = 713;
+    const RT_RCDATA: u16 = 10;
+    const DCB_FUNCTION: u16 = 3;
+
+    // mciLoadCommandResource(instance, name, 0).
+    let load = |code: &mut Code, name: u16, table: u16, fail: u8| {
+        code.emit(&[0x57]) // push di: instance
+            .push(0)
+            .push(name)
+            .push(0)
+            .call("MMSYSTEM", MCI_LOAD_COMMAND_RESOURCE);
+        expect_ax(code, table, fail);
+    };
+    let free = |code: &mut Code, table: u16, freed: u16, fail: u8| {
+        code.push(table).call("MMSYSTEM", MCI_FREE_COMMAND_RESOURCE);
+        expect_ax(code, freed, fail);
+    };
+    let mut code = Code::new();
+    load(&mut code, 1, 1, 1);
+    load(&mut code, 1, 2, 2);
+    load(&mut code, 2, 3, 3);
+    load(&mut code, 3, 0xFFFF, 4); // no such resource
+    free(&mut code, 2, 1, 5);
+    free(&mut code, 2, 1, 6);
+    load(&mut code, 1, 2, 7);
+    free(&mut code, 0, 0, 8);
+    free(&mut code, 4, 0, 9);
+
+    // A function, and then none, with 7777h in AX and 8888h in DX.
+    let mut function = 0;
+    for kind in [DCB_FUNCTION, 0] {
+        if kind == DCB_FUNCTION {
+            function = code.here() + 2;
+            code.push_far(0);
+        } else {
+            code.push(0).push(0);
+        }
+        code.push(kind)
+            .push(0x1234)
+            .push(0x405)
+            .push(0x1111)
+            .push(0x2222)
+            .push(0x3333)
+            .push(0x4444)
+            .push(0x5555)
+            .push(0x6666)
+            .emit(&[0xB8, 0x77, 0x77]) // mov ax,7777h
+            .emit(&[0xBA, 0x88, 0x88]) // mov dx,8888h
+            .call("MMSYSTEM", DRIVER_CALLBACK)
+            .emit(&[0x89, 0x16, lo(TIME), hi(TIME)]); // mov [TIME],dx
+        expect_ax(&mut code, 0x7777, 10);
+        expect(&mut code, TIME, 0x8888, true, 11);
+    }
+    // What the function had: the device, the message and three longs.
+    let words = [
+        0x6666, 0x5555, 0x4444, 0x3333, 0x2222, 0x1111, 0x405, 0x1234,
+    ];
+    for (i, word) in words.into_iter().enumerate() {
+        let i = i as u16;
+        expect(&mut code, HEADER + 2 * i, word, true, 12 + i as u8);
+    }
+    code.emit(&[0xB0, 0x2A]).exit_al();
+
+    let called = code.here();
+    code.patch(function, called);
+    code.emit(&[0x55, 0x8B, 0xEC]); // push bp; mov bp,sp
+    for i in 0..8u8 {
+        code.emit(&[0x8B, 0x46, 6 + 2 * i]); // mov ax,[bp+6+2*i]
+        code.emit(&[0xA3, lo(HEADER) + 2 * i, hi(HEADER)]); // mov [HEADER+2*i],ax
+    }
+    code.emit(&[0x33, 0xC0, 0x33, 0xD2]); // xor ax,ax; xor dx,dx
+    code.emit(&[0x5D, 0xCA, 0x10, 0x00]); // pop bp; retf 16
+
+    let exe = win16::program_with_resources(
+        &code,
+        CODE,
+        &[
+            (ne::ResId::Int(RT_RCDATA), ne::ResId::Int(1), b"one"),
+            (ne::ResId::Int(RT_RCDATA), ne::ResId::Int(2), b"two"),
+        ],
+    );
+    let (exit, log) = run("mci_command_tables", exe);
+    assert_eq!(exit, 0x2A, "{log}");
 }

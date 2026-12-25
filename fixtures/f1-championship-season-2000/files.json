@@ -1,0 +1,17 @@
+{
+  "args": {
+    "game": {
+      "Program Files/EA SPORTS/F1 Championship Season 2000/F1CS2000.exe": "a707b4ede5c01f6ca0e17aa32e145cde",
+      "Program Files/EA SPORTS/F1 Championship Season 2000/F1CS2000.ICD": "824394a3345d914ac6b462e083c4d8f6",
+      "Program Files/EA SPORTS/F1 Championship Season 2000/F1Config.exe": "310f7fa634776a1a63f8c7cf8e2a11c0",
+      "Program Files/EA SPORTS/F1 Championship Season 2000/Config.ini": "67518c805a974ccccdcc2cad3b44089b",
+      "Program Files/EA SPORTS/F1 Championship Season 2000/QMixer.dll": "7066a4d7ad87d555d15d5c331c534a21",
+      "Program Files/EA SPORTS/F1 Championship Season 2000/TbAudioR.dll": "71dcc95fe9d36a25ab21aeb67b3f064c",
+      "Program Files/EA SPORTS/F1 Championship Season 2000/eax.dll": "20f538acd8fe7b6c211ab88d092ef585"
+    },
+    "disc": {
+      ".": "46fad5841055c964eb687813821595d1",
+      "EA-F1ChampionshipSeason2000-Eng.B6I": "812da1c30fad215192363c0a4c4f3abf"
+    }
+  }
+}

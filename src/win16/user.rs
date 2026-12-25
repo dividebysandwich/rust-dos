@@ -4,13 +4,15 @@
 //! or messages differ between Windows 3.1 and Win32 are converted here
 //! (message.rs has the messages).
 
-use super::builtin::{Api16, Def, cdecl, rust, win32};
+use super::builtin::{Api16, Def, cdecl, register, rust, win32};
 use super::handles::{accel32, icon16, icon32, instance16, instance32, menu32};
 use super::thunk::{self, KIND_DLGPROC, KIND_PLAIN, KIND_WNDPROC};
-use super::{comm, hook, kernel, message};
+use super::{comm, hook, kernel, message, shapes};
 use crate::cpu::{Cpu, Seg};
 use crate::dpmi::Context;
+use crate::win32::gdi32::Rect;
 use crate::win32::user32::DESKTOP;
+use crate::win32::user32::message::{HWND_BROADCAST, WM_SYSCOLORCHANGE};
 use crate::win32::user32::text::{ansi_case, ansi_case_text};
 
 pub static MODULE: Def = Def {
@@ -275,7 +277,7 @@ static APIS: &[Api16] = &[
     rust("TranslateAccelerator", 178, "wwp", translate_accelerator),
     rust("GetSystemMetrics", 179, "s", get_system_metrics),
     win32("GetSysColor", 180, "w", U, "GetSysColor", b'w'),
-    rust("SetSysColors", 181, "wpp", zero),
+    rust("SetSysColors", 181, "wpp", set_sys_colors),
     win32("GetCaretPos", 183, "P", U, "GetCaretPos", b'b'),
     rust("GrayString", 185, "wwSlsssss", gray_string),
     win32("SwapMouseButton", 186, "w", U, "SwapMouseButton", b'b'),
@@ -454,12 +456,12 @@ static APIS: &[Api16] = &[
     rust("AnsiNext", 472, "S", ansi_next),
     rust("AnsiPrev", 473, "SS", ansi_prev),
     win32("EnableScrollBar", 482, "www", U, "EnableScrollBar", b'b'),
-    rust("SystemParametersInfo", 483, "wwpw", system_parameters_info),
+    rust("SystemParametersInfo", 483, "wwlw", system_parameters_info),
     rust("WNetGetConnection", 512, "ppp", wnet_error),
     win32("GetDCEx", 359, "wwl", U, "GetDCEx", b'w'),
     win32("DrawIconEx", 394, "wssisswww", U, "DrawIconEx", b'b'),
-    win32("CopyIcon", 368, "ni", U, "CopyIcon", b'i'),
-    win32("CopyCursor", 369, "ni", U, "CopyIcon", b'i'),
+    rust("CopyIcon", 368, "ww", copy_icon),
+    rust("CopyCursor", 369, "ww", copy_icon),
     win32("GetInputState", 335, "", U, "GetInputState", b'b'),
     win32("GetQueueStatus", 334, "w", U, "GetQueueStatus", b'w'),
     rust("SetCommState", 201, "p", comm::set_comm_state),
@@ -486,7 +488,213 @@ static APIS: &[Api16] = &[
     // outside the call that handles it, it stays nonzero until the task
     // ends.
     win32("InSendMessage", 192, "", U, "InSendMessage", b'b'),
+    rust("GetSystemDebugState", 231, "", get_system_debug_state),
+    rust("SubtractRect", 373, "RRR", subtract_rect),
+    rust("LoadMenuIndirect", 220, "p", load_menu_indirect),
+    win32(
+        "GetOpenClipboardWindow",
+        248,
+        "",
+        U,
+        "GetOpenClipboardWindow",
+        b'w',
+    ),
+    win32("GetMessageExtraInfo", 288, "", U, "GetMessageExtraInfo", b'w'),
+    rust("GetClipCursor", 309, "l", get_clip_cursor),
+    rust("ScrollWindowEx", 319, "wssRRwpw", scroll_window_ex),
+    rust("EnableHardwareInput", 331, "w", enable_hardware_input),
+    rust("GetPriorityClipboardFormat", 402, "ps", get_priority_clipboard_format),
+    rust("DlgDirSelectEx", 422, "wpww", dlg_dir_select_ex),
+    rust("DlgDirSelectComboBoxEx", 423, "wpww", dlg_dir_select_combo_box_ex),
+    register("keybd_event", 289, keybd_event),
+    register("mouse_event", 299, mouse_event),
 ];
+
+/// CopyIcon(instance, icon) and CopyCursor: USER32's takes no instance.
+pub(super) fn copy_icon(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let h = args[1] as u16;
+    shapes::changed(cpu, h);
+    let copy = crate::win32::user32::resource::copy_icon(cpu, &[icon32(h)])?;
+    Some(icon16(copy) as u32)
+}
+
+/// keybd_event, which the keyboard's driver calls: AL the virtual key,
+/// AH 80h when it goes up, BL the scan code, BH 1 for an extended key,
+/// DI:SI what GetMessageExtraInfo gives for its message. The registers
+/// stay as they are.
+fn keybd_event(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    use crate::win32::user32::input;
+    let (ax, bx) = (cpu.ax() as u32, cpu.bx() as u32);
+    let flags = bx >> 8 & 1 | (ax >> 15) << 1;
+    let extra = extra_info(cpu);
+    input::keybd_event(cpu, &[ax & 0xFF, bx & 0xFF, flags, extra])?;
+    None
+}
+
+/// The event's extra information, DI:SI.
+fn extra_info(cpu: &Cpu) -> u32 {
+    (cpu.di() as u32) << 16 | cpu.si() as u32
+}
+
+/// mouse_event, which the mouse's driver calls: AX the flags, as Win32's
+/// mouse_event has them, BX and CX the motion, or with bit 15 of the
+/// flags the place, from 0 to 65535, DI:SI as for keybd_event. The
+/// registers stay as they are; Windows 98 SE leaves 0 in DX
+/// (fixtures/probe-win16-user-31).
+fn mouse_event(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    use crate::win32::user32::input;
+    let (flags, x, y) = (cpu.ax(), cpu.bx(), cpu.cx());
+    let wide = |v: u16| {
+        if flags & 0x8000 != 0 {
+            v as u32
+        } else {
+            v as i16 as u32
+        }
+    };
+    let extra = extra_info(cpu);
+    input::mouse_event(cpu, &[flags as u32, wide(x), wide(y), 0, extra])?;
+    None
+}
+
+/// LoadMenuIndirect(template): the menu of a 16-bit template, whose
+/// strings are in the ANSI code page. A null one ends the program.
+fn load_menu_indirect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if args[0] == 0 {
+        return null_pointer(cpu);
+    }
+    let bytes = super::peek_upto(cpu, args[0], 0x8000);
+    let converted = super::resource::menu32(crate::win32::nls::ansi(cpu), &bytes);
+    let top = on_stack32(cpu, &converted);
+    let ctx = Context::of(cpu);
+    let at = (top + 3) & !3;
+    let data = vec![b'm' as u32];
+    thunk::enter32_at(
+        cpu,
+        ctx,
+        top,
+        api(cpu, "LoadMenuIndirectA"),
+        &[at],
+        thunk::POST_AUTO,
+        data,
+    );
+    None
+}
+
+/// USER takes a null pointer at its word here: the program ends with a
+/// general protection fault, as on Windows 98 SE
+/// (fixtures/probe-win16-user-31).
+fn null_pointer(cpu: &mut Cpu) -> Option<u32> {
+    let ctx = Context::of(cpu);
+    super::task::fault(cpu, 13, Some(0), ctx);
+    None
+}
+
+/// GetClipCursor(rect), a 16-bit one. A null one ends the program, and
+/// one with a selector that isn't there gives 0
+/// (fixtures/probe-win16-user-31).
+fn get_clip_cursor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if args[0] == 0 {
+        return null_pointer(cpu);
+    }
+    let rect = super::linear(cpu, args[0]);
+    if rect == 0 {
+        return Some(0);
+    }
+    let s = thunk::scratch32(cpu, 16);
+    go_at(cpu, s, "GetClipCursor", &[s], vec![P_RECT, s, rect])
+}
+
+/// ScrollWindowEx(hwnd, dx, dy, scroll, clip, region, update, flags):
+/// `update`, unless it is null, gets the 16-bit rectangle uncovered.
+fn scroll_window_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let s = thunk::scratch32(cpu, 48);
+    let mut args32 = args.to_vec();
+    // The update rectangle too: what a call that fails leaves goes back.
+    for (i, at) in [(3, s), (4, s + 16), (6, s + 32)] {
+        if args[i] != 0 {
+            let r = read_rect(cpu, args[i]);
+            for (k, v) in [r.left, r.top, r.right, r.bottom].into_iter().enumerate() {
+                cpu.bus.guest_write_32(at + 4 * k as u32, v as u32);
+            }
+            args32[i] = at;
+        }
+    }
+    // A page that isn't there: the call runs again, so it can't have
+    // gone on to USER32 yet.
+    if cpu.bus.guest_faulted() {
+        return None;
+    }
+    let data = if args[6] != 0 {
+        vec![P_RECT, s + 32, args[6]]
+    } else {
+        Vec::new()
+    };
+    go_at(cpu, s, "ScrollWindowEx", &args32, data)
+}
+
+fn enable_hardware_input(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    use crate::win32::user32::input;
+    Some(input::enable_hardware_input(cpu, args[0] as u16) as u32)
+}
+
+/// GetPriorityClipboardFormat(formats, count).
+fn get_priority_clipboard_format(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let mut formats = Vec::new();
+    for i in 0..(args[1] as i32).max(0) as u32 {
+        formats.push(cpu.bus.guest_read_16(args[0] + 2 * i));
+        if cpu.bus.guest_faulted() {
+            return None;
+        }
+    }
+    Some(crate::win32::user32::input::priority_clipboard_format(cpu, &formats) as u32)
+}
+
+/// SubtractRect(dest, a, b), as USER32's (`rect::subtract`), but `a` is
+/// copied to the destination before `b` is read: with `b` as the
+/// destination nothing is left (fixtures/probe-win16-subtractrect).
+fn subtract_rect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    use crate::win32::user32::rect::subtract;
+    let a = read_rect(cpu, args[1]);
+    write_rect(cpu, args[0], &a);
+    if a.right <= a.left || a.bottom <= a.top {
+        return Some(0);
+    }
+    let b = read_rect(cpu, args[2]);
+    let left = subtract(a, &b);
+    write_rect(cpu, args[0], &left.unwrap_or_default());
+    Some(left.is_some() as u32)
+}
+
+/// The 16-bit RECT at the linear address `at`.
+fn read_rect(cpu: &mut Cpu, at: u32) -> Rect {
+    let mut word = |i: u32| cpu.bus.guest_read_16(at + 2 * i) as i16 as i32;
+    Rect::new(word(0), word(1), word(2), word(3))
+}
+
+fn write_rect(cpu: &mut Cpu, at: u32, r: &Rect) {
+    for (i, v) in [r.left, r.top, r.right, r.bottom].into_iter().enumerate() {
+        cpu.bus.guest_write_16(at + 2 * i as u32, v as u16);
+    }
+}
+
+/// Win98 SE reports the caller's menu loop and the shared input queue's
+/// active dialog, as seen in fixtures/probe-win16-system-debug-state.
+fn get_system_debug_state(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    use crate::win32::user32::{dialog, input, menu, window::DESTROYING};
+
+    let mut state = 0;
+    if menu::tracking_on_current_thread(cpu) {
+        state |= 0x01; // SDS_MENU
+    }
+    let user = &cpu.bus.win32.user;
+    let active = input::active(cpu);
+    if dialog::is_dialog(user, active)
+        && user.window(active).is_some_and(|window| window.flags & DESTROYING == 0)
+    {
+        state |= 0x08; // SDS_DIALOG
+    }
+    Some(state)
+}
 
 fn zero(_: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(0)
@@ -553,6 +761,22 @@ fn timer_resolution(_: &mut Cpu, _: &[u32]) -> Option<u32> {
 fn wnet_error(_: &mut Cpu, _: &[u32]) -> Option<u32> {
     // WN_NOT_SUPPORTED.
     Some(1)
+}
+
+/// SetSysColors(count, indices, colors): 16-bit indices and COLORREFs.
+fn set_sys_colors(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let count = args[0] as u16 as u32;
+    let indices: Vec<u32> = (0..count)
+        .map(|i| super::read_16(cpu, args[1] + 2 * i) as u32)
+        .collect();
+    let colors: Vec<u32> = (0..count)
+        .map(|i| super::read_32(cpu, args[2] + 4 * i))
+        .collect();
+    crate::win32::user32::sysparams::change_sys_colors(cpu, &indices, &colors);
+    let message = [HWND_BROADCAST, WM_SYSCOLORCHANGE, 0, 0];
+    let result = vec![b'b' as u32];
+    thunk::call32(cpu, api(cpu, "SendNotifyMessageA"), &message, thunk::POST_AUTO, result);
+    None
 }
 
 fn free_system_resources(_: &mut Cpu, _: &[u32]) -> Option<u32> {
@@ -751,7 +975,9 @@ pub fn post(cpu: &mut Cpu, value: u32, data: &[u32], ctx: &mut Context) -> Optio
                 super::write_16(cpu, d(2) + 2 * i, v as u16);
             }
         }
-        P_RECT => {
+        // A null pointer, or one with a selector that isn't there, is 0
+        // here (`super::linear`), where the interrupt vectors are.
+        P_RECT if d(2) != 0 => {
             for i in 0..4 {
                 let v = super::read_32(cpu, d(1) + 4 * i);
                 super::write_16(cpu, d(2) + 2 * i, v as u16);
@@ -842,6 +1068,10 @@ fn register_class(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             super::linear(cpu, p)
         }
     };
+    for at in [12, 14] {
+        let h = r16(cpu, wc16 + at) as u16;
+        shapes::changed(cpu, h);
+    }
     let fields = [
         r16(cpu, wc16),
         proc,
@@ -1157,7 +1387,10 @@ fn set_class_word(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return go(cpu, "SetClassWord", &[hwnd, index, value]);
     }
     let (value, data) = match index {
-        GCW_HICON | GCW_HCURSOR => (icon32(value as u16), vec![P_ICON]),
+        GCW_HICON | GCW_HCURSOR => {
+            shapes::changed(cpu, value as u16);
+            (icon32(value as u16), vec![P_ICON])
+        }
         GCW_HMODULE => (instance32(cpu, value as u16), vec![P_INSTANCE]),
         _ => (value, Vec::new()),
     };
@@ -1446,14 +1679,20 @@ fn set_window_placement(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 const SPI_GETWORKAREA: u32 = 48;
 
 fn system_parameters_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let param = super::linear(cpu, args[2]);
+    if args[0] == SPI_GETWORKAREA && args[2] != 0 && param == 0 {
+        // A selector that isn't there. A null pointer gives 1 and nothing
+        // else (fixtures/probe-win16-user-31).
+        return Some(0);
+    }
     let s = thunk::scratch32(cpu, 64);
     let data = if args[0] == SPI_GETWORKAREA {
-        vec![P_RECT, s, args[2]]
+        vec![P_RECT, s, param]
     } else {
-        vec![P_WORDS, s, args[2], (args[2] != 0) as u32]
+        vec![P_WORDS, s, param, (param != 0) as u32]
     };
-    if args[2] != 0
-        && let Some(bytes) = super::peek(cpu, args[2], 2)
+    if param != 0
+        && let Some(bytes) = super::peek(cpu, param, 2)
     {
         let v = u16::from_le_bytes([bytes[0], bytes[1]]) as u32;
         cpu.bus.guest_write_32(s, v);
@@ -1498,9 +1737,15 @@ fn create_dialog(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 fn template32(cpu: &mut Cpu, at: u32, max: u32) -> u32 {
     let bytes = super::peek_upto(cpu, at, max as usize);
     let converted = super::resource::dialog32(crate::win32::nls::ansi(cpu), &bytes);
+    on_stack32(cpu, &converted)
+}
+
+/// `converted` in scratch space on the 32-bit stack, at a multiple of 4:
+/// the stack's top for the call it is made for.
+fn on_stack32(cpu: &mut Cpu, converted: &[u8]) -> u32 {
     let to = thunk::scratch32(cpu, converted.len() as u32 + 4);
     let at = (to + 3) & !3;
-    for (i, b) in converted.into_iter().enumerate() {
+    for (i, &b) in converted.iter().enumerate() {
         cpu.bus.guest_write_8(at + i as u32, b);
     }
     to
@@ -1508,9 +1753,11 @@ fn template32(cpu: &mut Cpu, at: u32, max: u32) -> u32 {
 
 fn dialog_box_indirect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let instance = args[0] as u16;
-    let block = super::global::handle_to_sel(args[1] as u16);
+    let handle = args[1] as u16;
+    super::resource::materialize(cpu, handle);
+    let block = super::global::handle_to_sel(handle);
     let at = super::lin(cpu, block, 0);
-    let size = super::global::size(cpu, args[1] as u16).clamp(1, 0x8000);
+    let size = super::global::size(cpu, handle).clamp(1, 0x8000);
     let proc = proc32_of(cpu, args[3], KIND_DLGPROC, instance);
     let instance32 = instance32(cpu, instance);
     let template = template32(cpu, at, size);
@@ -1647,6 +1894,40 @@ fn dlg_dir_select_combo_box(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         "DlgDirSelectComboBoxExA",
         &[args[0], args[1], 128, args[2]],
     )
+}
+
+// A null buffer, or one with a selector that isn't there, gives 0, also
+// with a folder selected (fixtures/probe-win16-user-31).
+
+fn dlg_dir_select_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if args[1] == 0 {
+        return Some(0);
+    }
+    no_selection(cpu, args, false)?;
+    go(cpu, "DlgDirSelectExA", args)
+}
+
+fn dlg_dir_select_combo_box_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if args[1] == 0 {
+        return Some(0);
+    }
+    no_selection(cpu, args, true)?;
+    go(cpu, "DlgDirSelectComboBoxExA", args)
+}
+
+/// What DlgDirSelectEx and DlgDirSelectComboBoxEx leave in the buffer
+/// with nothing selected, which DlgDirSelect leaves alone: an empty
+/// string. Windows 98 SE does so for a combo box, also when there is no
+/// such control. For a list box it copies what a buffer of its own holds,
+/// which can be anything, and the program ends when there is none
+/// (fixtures/probe-win16-user-31); here nothing is written then. None when
+/// the buffer's page isn't there: the call runs again, so it can't go on
+/// to USER32 yet.
+fn no_selection(cpu: &mut Cpu, args: &[u32], combo: bool) -> Option<()> {
+    if args[2] != 0 && (combo || dlg_item(cpu, args[0], args[3]) != 0) {
+        cpu.bus.guest_write_8(args[1], 0);
+    }
+    (!cpu.bus.guest_faulted()).then_some(())
 }
 
 /// The child of `dialog` whose id is `id`.
@@ -2358,5 +2639,47 @@ mod tests {
             crate::win32::user32::sysparams::get_system_metrics(&mut cpu, &[16]),
             "SM_CXFULLSCREEN"
         );
+    }
+
+    /// SubtractRect gives what Windows 98 SE's USER and USER32 do for each
+    /// case of fixtures/probe-win16-subtractrect: an empty first rectangle
+    /// was cleared once, and USER had no such function, so Space Empires
+    /// II ended at its first window.
+    #[test]
+    fn subtract_rect_does_what_windows_98_does() {
+        const LOG: &str =
+            include_str!("../../fixtures/probe-win16-subtractrect/results-win98se.txt");
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let mut calls = 0;
+        for line in LOG.lines().filter(|l| l.contains(" -> ")) {
+            let (name, numbers) = line.split_once(": ").unwrap();
+            let numbers = numbers.replace(" less ", ",").replace(" -> ret=", ",");
+            let n: Vec<i32> =
+                numbers.split([',', ' ']).map(|v| v.parse().unwrap()).collect();
+            let out = match name.split_once(", into the ").map(|x| x.1) {
+                Some("first") => 1,
+                Some("second") => 2,
+                _ => 0,
+            };
+            let at = [0x5000u32, 0x5010, 0x5020];
+            let args = [at[out], at[1], at[2]];
+            let a = Rect::new(n[0], n[1], n[2], n[3]);
+            let b = Rect::new(n[4], n[5], n[6], n[7]);
+            let (ret, r) = if name.starts_with("16-bit") {
+                write_rect(&mut cpu, at[1], &a);
+                write_rect(&mut cpu, at[2], &b);
+                let ret = subtract_rect(&mut cpu, &args);
+                (ret, read_rect(&mut cpu, args[0]))
+            } else {
+                a.write(&mut cpu, at[1]);
+                b.write(&mut cpu, at[2]);
+                let ret = crate::win32::user32::rect::subtract_rect(&mut cpu, &args);
+                (ret, Rect::read(&mut cpu, args[0]))
+            };
+            assert_eq!(ret, Some(n[8] as u32), "the result of {line}");
+            assert_eq!(r, Rect::new(n[9], n[10], n[11], n[12]), "the rectangle of {line}");
+            calls += 1;
+        }
+        assert_eq!(calls, 138);
     }
 }

@@ -181,6 +181,9 @@ pub struct CdImage {
     lead: Option<Lead>,
     /// Companion Track 0 pregap file attached beside a CUE sheet, if any.
     lead_file: Option<PathBuf>,
+    /// The image reads a Track 0 pregap file beside it, named as its CUE
+    /// sheet (`attach_lead_file`), whether or not one is there.
+    takes_lead_file: bool,
     /// The disc's first pregap can't be read (`-pregap unreadable`): the
     /// sectors of it that the image doesn't keep fail as sectors a drive
     /// can't read, where they otherwise read as a pressed disc's zeros.
@@ -338,12 +341,22 @@ impl CdImage {
         }
         let raw = matches!(track.mode, TrackMode::Mode1_2352 | TrackMode::Mode2_2352);
         let (own, _) = self.stored_subchannel();
+        let pregap = if self.lead.is_some() {
+            protection::Pregap::Kept
+        } else if self.takes_lead_file {
+            let stem = self.path.file_stem().unwrap_or_default().to_string_lossy();
+            let [name, _] = lead_file_names(&stem);
+            protection::Pregap::Beside(name)
+        } else {
+            protection::Pregap::Lacking
+        };
         let image = protection::Image {
             shown: crate::mount::display_host_path(&self.path),
             raw,
             tracks: self.tracks.len(),
             subchannel: own > 0 || self.sub_file.is_some(),
             dpm: self.dpm.is_some(),
+            pregap,
             chd: self.is_chd(),
         };
         // The root and two levels below it hold the marks' files; a disc
@@ -418,6 +431,7 @@ impl CdImage {
         let mut next = 0u32;
         for cue_file in &sheet.files {
             let file_path = find_file(dir, &cue_file.name)?;
+            crate::beside::read(&file_path)?;
             let backing = Backing::open(&file_path, cue_file.format)?;
             let file = image.files.len();
             // Sector of the disc where this file's sector 0 is, moved on by
@@ -503,6 +517,7 @@ impl CdImage {
         let mut files = Vec::new();
         for block in &disc.blocks {
             let found = find_file(dir, &block.file)?;
+            crate::beside::read(&found)?;
             let file = match paths.iter().position(|p| *p == found) {
                 Some(file) => file,
                 None => {
@@ -611,6 +626,7 @@ impl CdImage {
             return Err(error("it has no tracks".into()));
         }
         image.dpm = bwa_file(path)
+            .filter(|p| crate::beside::read(p).is_ok())
             .and_then(|p| hostfs::read(p).ok())
             .and_then(|d| b6t::parse_bwa(&d))
             .or(disc.dpm);
@@ -640,6 +656,7 @@ impl CdImage {
         for session in &disc.sessions {
             for (i, t) in session.tracks.iter().enumerate() {
                 let found = mds_data_file(path, &t.file)?;
+                crate::beside::read(&found)?;
                 let file = match paths.iter().position(|p| *p == found) {
                     Some(file) => file,
                     None => {
@@ -737,10 +754,13 @@ impl CdImage {
         if track.number != 1 || track.start != 0 || track.mode.is_audio() {
             return;
         }
+        self.takes_lead_file = true;
         let stride = track.mode.sector_size();
         let shown = crate::mount::display_host_path;
         for path in lead_file_paths(&self.path, files) {
-            let backing = match Backing::open(&path, FileFormat::Binary) {
+            let opened = crate::beside::read(&path)
+                .and_then(|()| Backing::open(&path, FileFormat::Binary));
+            let backing = match opened {
                 Ok(b) => b,
                 Err(e) => {
                     self.notes.push(format!(
@@ -920,6 +940,7 @@ impl CdImage {
             notes: Vec::new(),
             lead: None,
             lead_file: None,
+            takes_lead_file: false,
             pregap_unreadable: Cell::new(false),
         }
     }
@@ -1613,11 +1634,13 @@ fn sub_file_paths<'a>(path: &Path, files: impl Iterator<Item = &'a str>) -> Vec<
 /// `SubFile::open` takes as the subchannel of the disc of `tracks`.
 fn sub_file(named: &[PathBuf], tracks: &[Track]) -> SubLookup {
     let mut refused = Vec::new();
-    let found = named.iter().find_map(|path| {
-        SubFile::open(path, tracks)
+    let mut open = |path: &PathBuf| {
+        crate::beside::read(path)
+            .and_then(|()| SubFile::open(path, tracks))
             .map_err(|why| refused.push((path.clone(), why)))
             .ok()
-    });
+    };
+    let found = named.iter().find_map(|path| crate::beside::if_taken(|| open(path)));
     SubLookup { found, refused }
 }
 
@@ -2167,6 +2190,22 @@ fn sheet(path: &Path) -> Option<Result<CueSheet, String>> {
     (named || sheet.is_ok()).then_some(sheet)
 }
 
+/// Whether `CdImage::open` reads the file at `path` as a CUE sheet or a
+/// CloneCD descriptor (`sheet`), whose tracks are in other files: by its
+/// extension, or by the contents of a small file of any other name.
+pub fn is_sheet(path: &Path) -> bool {
+    sheet(path).is_some()
+}
+
+/// The names of the companion Track 0 pregap file beside a CUE sheet
+/// whose name is `stem` and an extension: redumper's first.
+fn lead_file_names(stem: &str) -> [String; 2] {
+    [
+        format!("{} (Track 0).bin", stem),
+        format!("{} (Track 00).bin", stem),
+    ]
+}
+
 /// Companion Track 0 pregap files beside a CUE sheet at `path` (`<stem>
 /// (Track 0).bin` and `<stem> (Track 00).bin`), skipping any name already
 /// listed among the sheet's track `files`.
@@ -2178,10 +2217,7 @@ fn lead_file_paths<'a>(path: &Path, files: impl Iterator<Item = &'a str>) -> Vec
         .filter_map(|name| name.rsplit(['\\', '/']).next())
         .map(|s| s.to_owned())
         .collect();
-    let candidates = [
-        format!("{} (Track 0).bin", stem),
-        format!("{} (Track 00).bin", stem),
-    ];
+    let candidates = lead_file_names(&stem);
     let dir = dir_of(path);
     let mut listing: Option<Vec<PathBuf>> = None;
     let mut found: Vec<PathBuf> = Vec::new();
@@ -2221,8 +2257,11 @@ fn lead_file_paths<'a>(path: &Path, files: impl Iterator<Item = &'a str>) -> Vec
 /// the DPM file beside it; the companion Track 0 pregap file beside a
 /// CUE sheet, if read; and the subchannel file beside it, or beside a
 /// bare image at `path`, that the image reads. None if `path` isn't an
-/// image that `CdImage::open` reads.
+/// image that `CdImage::open` reads. Without an `Opening` (beside.rs) it
+/// looks for the player: who calls it for the machine has to have one
+/// `of_given` around it.
 pub fn track_files(path: &Path) -> Vec<PathBuf> {
+    let _opening = crate::beside::Opening::as_around();
     if is_b6t(path) {
         return b6t_files(path).into_iter().filter_map(Result::ok).collect();
     }
@@ -2302,7 +2341,13 @@ pub fn lacks_a_track_file(path: &Path) -> bool {
 /// made on Windows rarely match the case).
 fn find_file(dir: &Path, name: &str) -> Result<PathBuf, String> {
     let parts: Vec<&str> = name.split(['\\', '/']).filter(|p| !p.is_empty()).collect();
-    let file = parts.last().copied().unwrap_or(name);
+    // On Windows `D:name` is a path on D:, which joined to the folder would
+    // replace it. Elsewhere a name can have a `:` in it.
+    let file = parts.last().copied().unwrap_or("");
+    let file = match cfg!(windows) {
+        true => file.rsplit(':').next().unwrap_or(""),
+        false => file,
+    };
     // An absolute path is whoever made the sheet's: only its file name
     // counts. So does a path that climbs out of the sheet's folder with `..`.
     let relative = !name.starts_with(['\\', '/']) && !name.contains(':') && !parts.contains(&"..");
@@ -2365,6 +2410,58 @@ fn windows_track_list(tracks: impl Iterator<Item = (bool, u32)>) -> Option<(usiz
     None
 }
 
+/// A small ISO 9660 disc in 2048-byte sectors, with `pvd` for its
+/// primary volume descriptor and `files` in its root, each a name and
+/// its data, from sector 19 on. For tests here and elsewhere.
+#[cfg(test)]
+pub(crate) fn iso_with_root_files(pvd: [u8; DATA_SECTOR], files: &[(&[u8], &[u8])]) -> Vec<u8> {
+    fn record(id: &[u8], lba: u32, size: u32, dir: bool) -> Vec<u8> {
+        let mut r = vec![0u8; 33];
+        r[2..6].copy_from_slice(&lba.to_le_bytes());
+        r[6..10].copy_from_slice(&lba.to_be_bytes());
+        r[10..14].copy_from_slice(&size.to_le_bytes());
+        r[14..18].copy_from_slice(&size.to_be_bytes());
+        r[25] = if dir { 2 } else { 0 };
+        r[28] = 1;
+        r[31] = 1;
+        r[32] = id.len() as u8;
+        r.extend_from_slice(id);
+        if r.len() % 2 == 1 {
+            r.push(0);
+        }
+        r[0] = r.len() as u8;
+        r
+    }
+    let data_sectors: u32 = files
+        .iter()
+        .map(|(_, data)| (data.len().max(1)).div_ceil(DATA_SECTOR) as u32)
+        .sum();
+    let sectors = 19 + data_sectors.max(1);
+    let mut disc = vec![0u8; sectors as usize * DATA_SECTOR];
+    let mut pvd = pvd;
+    let root = record(&[0], 18, DATA_SECTOR as u32, true);
+    pvd[156..156 + root.len()].copy_from_slice(&root);
+    pvd[80..84].copy_from_slice(&sectors.to_le_bytes());
+    pvd[84..88].copy_from_slice(&sectors.to_be_bytes());
+    pvd[128..130].copy_from_slice(&2048u16.to_le_bytes());
+    pvd[130..132].copy_from_slice(&2048u16.to_be_bytes());
+    disc[16 * DATA_SECTOR..17 * DATA_SECTOR].copy_from_slice(&pvd);
+    disc[17 * DATA_SECTOR..17 * DATA_SECTOR + 6].copy_from_slice(b"\xFFCD001");
+    let mut dir = record(&[0], 18, DATA_SECTOR as u32, true);
+    dir.extend(record(&[1], 18, DATA_SECTOR as u32, true));
+    let mut lba = 19u32;
+    for (name, data) in files {
+        let mut id = name.to_vec();
+        id.extend_from_slice(b";1");
+        dir.extend(record(&id, lba, data.len() as u32, false));
+        let at = lba as usize * DATA_SECTOR;
+        disc[at..at + data.len()].copy_from_slice(data);
+        lba += (data.len().max(1)).div_ceil(DATA_SECTOR) as u32;
+    }
+    disc[18 * DATA_SECTOR..18 * DATA_SECTOR + dir.len()].copy_from_slice(&dir);
+    disc
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2392,7 +2489,7 @@ mod tests {
     }
 
     fn scratch(name: &str) -> PathBuf {
-        let dir = PathBuf::from("target/test_cdimage").join(name);
+        let dir = crate::test_dir::path("cdimage").join(name);
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir
@@ -2487,6 +2584,22 @@ mod tests {
         assert_eq!((t.pregap_start, t.start, t.end), (0, 150, 162));
         image.read_data(150, &mut data).unwrap();
         assert!(data.iter().all(|&b| b == 9));
+    }
+
+    /// Outside Windows a track's file can have a `:` in its name, which is
+    /// no drive's there.
+    #[cfg(unix)]
+    #[test]
+    fn a_track_file_can_have_a_colon_in_its_name() {
+        let dir = scratch("colon");
+        fs::write(dir.join("Game: Two.bin"), crate::cdrom::mode1_sector(0, 1)).unwrap();
+        fs::write(
+            dir.join("game.cue"),
+            "FILE \"Game: Two.bin\" BINARY\n TRACK 01 MODE1/2352\n  INDEX 01 00:00:00\n",
+        )
+        .unwrap();
+        assert!(!lacks_a_track_file(&dir.join("game.cue")));
+        assert!(CdImage::open(&dir.join("game.cue")).is_ok());
     }
 
     #[test]
@@ -2620,6 +2733,21 @@ mod tests {
         assert_eq!(image.sector_type(lba(1)), Some(5), "Mode 2 Form 2");
         image.read_raw(lba(1), &mut raw).unwrap();
         assert_eq!(raw, form2);
+    }
+
+    /// The files of a disc in a drive are found with the machine there: a
+    /// state's list of them, and an archive's in the browser.
+    #[test]
+    fn track_files_are_found_beside_a_machine() {
+        let dir = scratch("track_files_machine");
+        let lead = dir.join("game (Track 0).bin");
+        fs::write(&lead, crate::cdrom::mode1_sector(u32::MAX, 0x42)).unwrap();
+        fs::write(dir.join("game.bin"), crate::cdrom::mode1_sector(0, 1)).unwrap();
+        let cue = dir.join("game.cue");
+        let sheet = "FILE \"game.bin\" BINARY\n TRACK 01 MODE1/2352\n  INDEX 01 00:00:00\n";
+        fs::write(&cue, sheet).unwrap();
+        crate::beside::machine_starts();
+        assert_eq!(track_files(&cue).len(), 2);
     }
 
     #[test]
@@ -3111,57 +3239,6 @@ mod tests {
         iso_with_root_files(pvd, &[(name, &[0; 20])])
     }
 
-    /// A small ISO 9660 disc in 2048-byte sectors, with `pvd` for its
-    /// primary volume descriptor and `files` in its root, each a name and
-    /// its data, from sector 19 on.
-    fn iso_with_root_files(pvd: [u8; DATA_SECTOR], files: &[(&[u8], &[u8])]) -> Vec<u8> {
-        fn record(id: &[u8], lba: u32, size: u32, dir: bool) -> Vec<u8> {
-            let mut r = vec![0u8; 33];
-            r[2..6].copy_from_slice(&lba.to_le_bytes());
-            r[6..10].copy_from_slice(&lba.to_be_bytes());
-            r[10..14].copy_from_slice(&size.to_le_bytes());
-            r[14..18].copy_from_slice(&size.to_be_bytes());
-            r[25] = if dir { 2 } else { 0 };
-            r[28] = 1;
-            r[31] = 1;
-            r[32] = id.len() as u8;
-            r.extend_from_slice(id);
-            if r.len() % 2 == 1 {
-                r.push(0);
-            }
-            r[0] = r.len() as u8;
-            r
-        }
-        let data_sectors: u32 = files
-            .iter()
-            .map(|(_, data)| (data.len().max(1)).div_ceil(DATA_SECTOR) as u32)
-            .sum();
-        let sectors = 19 + data_sectors.max(1);
-        let mut disc = vec![0u8; sectors as usize * DATA_SECTOR];
-        let mut pvd = pvd;
-        let root = record(&[0], 18, DATA_SECTOR as u32, true);
-        pvd[156..156 + root.len()].copy_from_slice(&root);
-        pvd[80..84].copy_from_slice(&sectors.to_le_bytes());
-        pvd[84..88].copy_from_slice(&sectors.to_be_bytes());
-        pvd[128..130].copy_from_slice(&2048u16.to_le_bytes());
-        pvd[130..132].copy_from_slice(&2048u16.to_be_bytes());
-        disc[16 * DATA_SECTOR..17 * DATA_SECTOR].copy_from_slice(&pvd);
-        disc[17 * DATA_SECTOR..17 * DATA_SECTOR + 6].copy_from_slice(b"\xFFCD001");
-        let mut dir = record(&[0], 18, DATA_SECTOR as u32, true);
-        dir.extend(record(&[1], 18, DATA_SECTOR as u32, true));
-        let mut lba = 19u32;
-        for (name, data) in files {
-            let mut id = name.to_vec();
-            id.extend_from_slice(b";1");
-            dir.extend(record(&id, lba, data.len() as u32, false));
-            let at = lba as usize * DATA_SECTOR;
-            disc[at..at + data.len()].copy_from_slice(data);
-            lba += (data.len().max(1)).div_ceil(DATA_SECTOR) as u32;
-        }
-        disc[18 * DATA_SECTOR..18 * DATA_SECTOR + dir.len()].copy_from_slice(&dir);
-        disc
-    }
-
     /// `iso` as a BIN of whole Mode 1 sectors, with its CUE sheet, in `dir`.
     fn write_bin(dir: &Path, iso: &[u8]) -> PathBuf {
         let mut bin = Vec::new();
@@ -3213,7 +3290,18 @@ mod tests {
         let dir = scratch("safedisc_rip");
         let mastered = crate::cdrom::protection::safedisc::mastered_pvd();
         let rip = iso_with_root_file(mastered, b"00000001.TMP");
-        assert_eq!(safedisc_notes(&write_bin(&dir, &rip)), "");
+        // Without the first track's pregap, which SafeDisc 2.80 checks,
+        // the note names the Track 0 file by the CUE sheet's name.
+        let cue = write_bin(&dir, &rip);
+        let notes = safedisc_notes(&cue);
+        assert!(
+            notes.contains("pregap") && notes.contains("as `disc (Track 0).bin`"),
+            "{}",
+            notes
+        );
+        // With redumper's 72 sectors of it beside the sheet, nothing.
+        fs::write(dir.join("disc (Track 0).bin"), vec![0u8; 72 * RAW_SECTOR]).unwrap();
+        assert_eq!(safedisc_notes(&cue), "");
         // A disc without SafeDisc's files, even with an empty field.
         let plain = crate::cdrom::protection::safedisc::pvd_with(&[]);
         fs::write(dir.join("plain.iso"), iso_with_root_file(plain, b"SETUP.EXE")).unwrap();
@@ -3614,7 +3702,8 @@ mod tests {
         fs::write(dir.join("lower/game.bin"), data_sectors(0, 5, 4)).unwrap();
         fs::write(dir.join("lower/game.cue"), "FILE \"game.bin\" BINARY\n TRACK 01 MODE1/2352\n  INDEX 01 00:00:00\n")
             .unwrap();
-        let overlay = Overlay::new(Box::new(Folder(dir.join("lower"))), Some(dir.join("upper"))).unwrap();
+        let lower = Box::new(Folder::new(dir.join("lower"), Default::default()));
+        let overlay = Overlay::new(lower, Some(dir.join("upper"))).unwrap();
         let layer = hostfs::add_layer(std::sync::Arc::new(overlay));
         let image = CdImage::open(&layer.root().join("game.cue")).unwrap();
         assert_eq!(image.leadout(), 5);

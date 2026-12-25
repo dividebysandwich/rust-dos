@@ -1,0 +1,36 @@
+WinFlags=2C29 Version=70A5F03
+[start]
+MemManInfo=1 dwSize=42
+LargestFreeBlock=32432128 MaxPagesAvailable=7918 MaxPagesLockable=1831
+TotalLinearSpace=465215 TotalUnlockedPages=1879 FreePages=0
+TotalPages=3959 FreeLinearSpace=7918 SwapFilePages=3959 PageSize=4096
+GetFreeSpace=16216064 GlobalCompact0=16216064
+DPMI0500 32432128 7918 1831 465215 1879 0 3959 7918 461256 4294967295 4294967295 4294967295
+DPMI0604 cf=0 bx=0 cx=4096
+GlobalAlloc 4 MB=3286
+[4 MB taken]
+MemManInfo=1 dwSize=42
+LargestFreeBlock=32432128 MaxPagesAvailable=7918 MaxPagesLockable=1831
+TotalLinearSpace=465215 TotalUnlockedPages=1879 FreePages=0
+TotalPages=3959 FreeLinearSpace=7918 SwapFilePages=3959 PageSize=4096
+GetFreeSpace=16216064 GlobalCompact0=16216064
+DPMI0500 32432128 7918 1831 465215 1879 0 3959 7918 461256 4294967295 4294967295 4294967295
+DPMI0604 cf=0 bx=0 cx=4096
+[freed]
+MemManInfo=1 dwSize=42
+LargestFreeBlock=32432128 MaxPagesAvailable=7918 MaxPagesLockable=1831
+TotalLinearSpace=465215 TotalUnlockedPages=1879 FreePages=0
+TotalPages=3959 FreeLinearSpace=7918 SwapFilePages=3959 PageSize=4096
+GetFreeSpace=16216064 GlobalCompact0=16216064
+DPMI0500 32432128 7918 1831 465215 1879 0 3959 7918 461256 4294967295 4294967295 4294967295
+DPMI0604 cf=0 bx=0 cx=4096
+GlobalAlloc F77000=ok size=F77000
+GlobalAlloc FF0000=ok size=FF0000
+GlobalAlloc FF0001=0 size=0
+GlobalAlloc FEFFE0=ok size=FF0000
+GlobalAlloc FEFFE1=ok size=FF0000
+GlobalAlloc FEFFFF=ok size=FF0000
+GlobalReAlloc FF0000=0 size=0
+GlobalReAlloc FF0001=0 size=0
+GlobalReAlloc FEFFE1=0 size=0
+done

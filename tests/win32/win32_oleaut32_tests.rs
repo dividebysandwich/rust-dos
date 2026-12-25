@@ -91,6 +91,7 @@ fn run(test: &str, core: CoreMode, program: &[u8]) -> (u8, String) {
     for _ in 0..20_000 {
         cpu.bus.start_batch(cpu.bus.clock.icount + 100_000);
         if run_batch(&mut cpu, &mut NoHook, false) == StopReason::ShellReloaded {
+            crate::assert_ended_by_itself(&cpu);
             return (cpu.errorlevel, printed(&cpu));
         }
     }
@@ -737,6 +738,764 @@ fn ole_load_picture_fails_rle8_codes_of_no_size() {
     });
     for core in CORES {
         let (code, text) = run("rle8_no_size", core, &code);
+        assert_eq!(code, 0, "{core:?}: check {code} failed: {text}");
+    }
+}
+
+/// CreateBindCtx's IBindCtx as Windows 98 SE has it
+/// (fixtures/probe-bind-context): a new context's options and how the
+/// sizes of a caller's limit what is copied, parameters under names
+/// whose case counts, and a reference held for each parameter and bound
+/// object until it is replaced, revoked or the context goes. The objects
+/// are contexts too, whose AddRef gives their references.
+#[test]
+fn a_bind_context_keeps_options_parameters_and_bound_objects() {
+    const E_FAIL: i32 = 0x8000_4005_u32 as i32;
+    const E_INVALIDARG: i32 = 0x8007_0057_u32 as i32;
+    const E_NOTIMPL: i32 = 0x8000_4001_u32 as i32;
+    const MK_E_NOTBOUND: i32 = 0x8004_01E9_u32 as i32;
+    const ADD_REF: i32 = 1;
+    const RELEASE: i32 = 2;
+    const REGISTER_BOUND: i32 = 3;
+    const REVOKE_BOUND: i32 = 4;
+    const RELEASE_BOUND: i32 = 5;
+    const SET_OPTIONS: i32 = 6;
+    const GET_OPTIONS: i32 = 7;
+    const REGISTER_PARAM: i32 = 9;
+    const GET_PARAM: i32 = 10;
+    const ENUM_PARAM: i32 = 11;
+    const REVOKE_PARAM: i32 = 12;
+    // 0x00: the context, 0x04 and 0x08: the objects, 0x0C: a result,
+    // 0x10 and 0x20: names, 0x40: options.
+    let mut data = vec![0u8; 0x80];
+    put(&mut data, 0x10, &wide("One"));
+    put(&mut data, 0x20, &wide("one"));
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.dll", &["ExitProcess"]),
+        ("OLE32.dll", &["CreateBindCtx"]),
+    ];
+    let code = program(imports, &data, |a, l| {
+        let (context, first, second, out) = (l.var(0), l.var(4), l.var(8), l.var(0xC));
+        let (one, lower, options) = (l.at(0x10), l.at(0x20), l.at(0x40));
+        a.xor(ebx, ebx)?;
+        let mut n = 0;
+        let mut check = |a: &mut CodeAssembler, at: Option<AsmMemoryOperand>, v: i32| {
+            n += 1;
+            match at {
+                Some(at) => expect_var(a, at, v, n),
+                None => expect_eax(a, v, n),
+            }
+        };
+        // The method `index` of the context with an object, after `args`.
+        let with = |a: &mut CodeAssembler, index: i32, object: i32, args: &[i32]| {
+            a.push(dword_ptr(object as u64))?;
+            method(a, context, index, args)
+        };
+        call(a, l.import(1), &[1, l.at(0)])?;
+        check(a, None, E_INVALIDARG)?;
+        call(a, l.import(1), &[0, 0])?;
+        check(a, None, E_INVALIDARG)?;
+        for at in [0, 4, 8] {
+            call(a, l.import(1), &[0, l.at(at)])?;
+            check(a, None, 0)?;
+        }
+
+        // 32 bytes at most, and as many as both sides have.
+        a.mov(l.var(0x40), 36)?;
+        a.mov(l.var(0x60), -1)?;
+        method(a, context, GET_OPTIONS, &[options])?;
+        check(a, None, 0)?;
+        for (i, v) in [32, 0, 2, 0, 0, 0x15, 0x409, 0, -1].into_iter().enumerate() {
+            check(a, Some(l.var(0x40 + 4 * i as u32)), v)?;
+        }
+        a.mov(l.var(0x40), 16)?;
+        a.mov(l.var(0x44), 7)?;
+        method(a, context, SET_OPTIONS, &[options])?;
+        check(a, None, 0)?;
+        a.mov(l.var(0x40), 32)?;
+        a.mov(l.var(0x44), -1)?;
+        a.mov(l.var(0x50), -1)?;
+        method(a, context, GET_OPTIONS, &[options])?;
+        check(a, Some(l.var(0x40)), 16)?;
+        check(a, Some(l.var(0x44)), 7)?;
+        check(a, Some(l.var(0x50)), -1)?;
+        a.mov(l.var(0x40), 64)?;
+        method(a, context, SET_OPTIONS, &[options])?;
+        check(a, None, E_INVALIDARG)?;
+
+        // A parameter, one that takes its place, and another case.
+        a.mov(out, -1)?;
+        method(a, context, GET_PARAM, &[one, l.at(0xC)])?;
+        check(a, None, E_FAIL)?;
+        check(a, Some(out), 0)?;
+        with(a, REGISTER_PARAM, l.at(4), &[one])?;
+        check(a, None, 0)?;
+        method(a, context, GET_PARAM, &[lower, l.at(0xC)])?;
+        check(a, None, E_FAIL)?;
+        method(a, context, GET_PARAM, &[one, l.at(0xC)])?;
+        check(a, None, 0)?;
+        a.mov(eax, out)?;
+        a.sub(eax, first)?;
+        check(a, None, 0)?;
+        // The test's own, the parameter's and GetObjectParam's.
+        method(a, first, RELEASE, &[])?;
+        check(a, None, 2)?;
+        with(a, REGISTER_PARAM, l.at(8), &[one])?;
+        check(a, None, 0)?;
+        method(a, first, ADD_REF, &[])?;
+        check(a, None, 2)?;
+        method(a, context, ENUM_PARAM, &[l.at(0xC)])?;
+        check(a, None, E_NOTIMPL)?;
+        method(a, context, REVOKE_PARAM, &[lower])?;
+        check(a, None, E_FAIL)?;
+        method(a, context, REVOKE_PARAM, &[one])?;
+        check(a, None, 0)?;
+        method(a, second, ADD_REF, &[])?;
+        check(a, None, 2)?;
+
+        // Bound objects, twice the same.
+        with(a, REGISTER_BOUND, l.at(4), &[])?;
+        with(a, REGISTER_BOUND, l.at(4), &[])?;
+        check(a, None, 0)?;
+        with(a, REVOKE_BOUND, l.at(4), &[])?;
+        check(a, None, 0)?;
+        with(a, REVOKE_BOUND, l.at(8), &[])?;
+        check(a, None, MK_E_NOTBOUND)?;
+        method(a, first, ADD_REF, &[])?;
+        check(a, None, 4)?;
+        method(a, context, RELEASE_BOUND, &[])?;
+        check(a, None, 0)?;
+        method(a, first, RELEASE, &[])?;
+        check(a, None, 2)?;
+
+        // The last release lets go of both kinds.
+        with(a, REGISTER_BOUND, l.at(4), &[])?;
+        with(a, REGISTER_PARAM, l.at(8), &[one])?;
+        method(a, context, RELEASE, &[])?;
+        check(a, None, 0)?;
+        method(a, first, RELEASE, &[])?;
+        check(a, None, 1)?;
+        method(a, second, RELEASE, &[])?;
+        check(a, None, 1)?;
+        exit(a, l.import(0))
+    });
+    for core in CORES {
+        let (code, text) = run("bind_context", core, &code);
+        assert_eq!(code, 0, "{core:?}: check {code} failed: {text}");
+    }
+}
+
+/// OleLockRunning, OleIsRunning and OleSetContainedObject call the
+/// object's IRunnableObject and give its answer. Without that interface
+/// they do nothing, and the object counts as running
+/// (fixtures/probe-bind-context). Windows Media Player 6.4's control calls
+/// OleLockRunning as LEGO Creator: Knights' Kingdom shows its opening
+/// film. The program's object answers with the method's place and its
+/// arguments.
+#[test]
+fn the_ole_helpers_call_an_objects_irunnableobject() {
+    const E_INVALIDARG: i32 = 0x8007_0057_u32 as i32;
+    // 0x00: a bind context, 0x04: the object, with its vtable's address,
+    // 0x10: the vtable, 0x40: the references released.
+    let data = vec![0u8; 0x80];
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.dll", &["ExitProcess"]),
+        (
+            "OLE32.dll",
+            &[
+                "CreateBindCtx",
+                "OleLockRunning",
+                "OleIsRunning",
+                "OleSetContainedObject",
+            ],
+        ),
+    ];
+    let code = program(imports, &data, |a, l| {
+        // Each CALL pushes the address of the method that follows it.
+        for slot in [0, 2, 5, 6, 7] {
+            let mut after = a.create_label();
+            a.call(after)?;
+            match slot {
+                // QueryInterface gives the object itself.
+                0 => {
+                    a.mov(ecx, dword_ptr(esp + 12))?;
+                    a.mov(edx, dword_ptr(esp + 4))?;
+                    a.mov(dword_ptr(ecx), edx)?;
+                    a.xor(eax, eax)?;
+                    a.ret_1(12)?;
+                }
+                // Release.
+                2 => {
+                    a.inc(l.var(0x40))?;
+                    a.xor(eax, eax)?;
+                    a.ret_1(4)?;
+                }
+                // IsRunning.
+                5 => {
+                    a.mov(eax, 0x500)?;
+                    a.ret_1(4)?;
+                }
+                // LockRunning.
+                6 => {
+                    a.mov(eax, dword_ptr(esp + 8))?;
+                    a.shl(eax, 4)?;
+                    a.add(eax, dword_ptr(esp + 12))?;
+                    a.add(eax, 0x600)?;
+                    a.ret_1(12)?;
+                }
+                // SetContainedObject.
+                _ => {
+                    a.mov(eax, dword_ptr(esp + 8))?;
+                    a.add(eax, 0x700)?;
+                    a.ret_1(8)?;
+                }
+            }
+            a.set_label(&mut after)?;
+            a.pop(l.var(0x10 + 4 * slot))?;
+        }
+        a.mov(l.var(4), l.at(0x10))?;
+        a.xor(ebx, ebx)?;
+        let mut n = 0;
+        let mut check = |a: &mut CodeAssembler, v: i32| {
+            n += 1;
+            expect_eax(a, v, n)
+        };
+        let object = l.at(4);
+        call(a, l.import(2), &[object, 5, 7])?;
+        check(a, 0x657)?;
+        call(a, l.import(3), &[object])?;
+        check(a, 0x500)?;
+        call(a, l.import(4), &[object, 1])?;
+        check(a, 0x701)?;
+        a.mov(eax, l.var(0x40))?;
+        check(a, 3)?;
+
+        // No object, and one without the interface.
+        call(a, l.import(2), &[0, 1, 0])?;
+        check(a, E_INVALIDARG)?;
+        call(a, l.import(3), &[0])?;
+        check(a, 0)?;
+        call(a, l.import(4), &[0, 1])?;
+        check(a, E_INVALIDARG)?;
+        call(a, l.import(1), &[0, l.at(0)])?;
+        for (import, args, want) in [(2, vec![1, 0], 0), (3, vec![], 1), (4, vec![1], 0)] {
+            for &arg in args.iter().rev() {
+                a.push(arg)?;
+            }
+            a.push(l.var(0))?;
+            a.call(l.import(import))?;
+            check(a, want)?;
+        }
+        exit(a, l.import(0))
+    });
+    for core in CORES {
+        let (code, text) = run("runnable_object", core, &code);
+        assert_eq!(code, 0, "{core:?}: check {code} failed: {text}");
+    }
+}
+
+/// CreateDataAdviseHolder as Windows 98 SE has it
+/// (fixtures/probe-ole-data): cookies that count up while a freed slot is
+/// used again, a reference for each sink until Unadvise or the holder's
+/// last Release, and an enumerator that gives each sink with a reference
+/// of its own. The sinks are bind contexts, whose AddRef gives their
+/// references; nothing is sent to them.
+#[test]
+fn a_data_advise_holder_keeps_sinks_and_enumerates_them() {
+    const DV_E_FORMATETC: i32 = 0x8004_0068_u32 as i32;
+    const E_INVALIDARG: i32 = 0x8007_0057_u32 as i32;
+    const OLE_E_NOCONNECTION: i32 = 0x8004_0004_u32 as i32;
+    const ADD_REF: i32 = 1;
+    const RELEASE: i32 = 2;
+    const ADVISE: i32 = 3;
+    const UNADVISE: i32 = 4;
+    const ENUM: i32 = 5;
+    const SEND: i32 = 6;
+    const NEXT: i32 = 3;
+    const SKIP: i32 = 4;
+    const RESET: i32 = 5;
+    // 0x00: the holder, 0x04 and 0x08: the sinks, 0x0C: a cookie, 0x10:
+    // the enumerator, 0x14: a count, 0x20: a FORMATETC (CF_TEXT, no
+    // device, DVASPECT_CONTENT, all of it, TYMED_HGLOBAL), 0x40 and 0x60:
+    // STATDATAs.
+    let mut data = vec![0u8; 0x80];
+    for (i, v) in [1u32, 0, 1, u32::MAX, 1].into_iter().enumerate() {
+        put(&mut data, 0x20 + 4 * i, &v.to_le_bytes());
+    }
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.dll", &["ExitProcess"]),
+        ("OLE32.dll", &["CreateDataAdviseHolder", "CreateBindCtx"]),
+    ];
+    let code = program(imports, &data, |a, l| {
+        let (holder, first, second, cookie) = (l.var(0), l.var(4), l.var(8), l.var(0xC));
+        let (enumerator, count) = (l.var(0x10), l.var(0x14));
+        a.xor(ebx, ebx)?;
+        let mut n = 0;
+        let mut check = |a: &mut CodeAssembler, at: Option<AsmMemoryOperand>, v: i32| {
+            n += 1;
+            match at {
+                Some(at) => expect_var(a, at, v, n),
+                None => expect_eax(a, v, n),
+            }
+        };
+        // Advise(NULL, format, flags, the sink at `sink`, &cookie).
+        let advise = |a: &mut CodeAssembler, format: i32, flags: i32, sink: u32| {
+            a.push(l.at(0xC))?;
+            a.push(l.var(sink))?;
+            method(a, holder, ADVISE, &[0, format, flags])
+        };
+        call(a, l.import(1), &[0])?;
+        check(a, None, E_INVALIDARG)?;
+        call(a, l.import(1), &[l.at(0)])?;
+        check(a, None, 0)?;
+        for at in [4, 8] {
+            call(a, l.import(2), &[0, l.at(at)])?;
+            check(a, None, 0)?;
+        }
+        method(a, holder, UNADVISE, &[1])?;
+        check(a, None, OLE_E_NOCONNECTION)?;
+        method(a, holder, UNADVISE, &[0])?;
+        check(a, None, 0)?;
+        advise(a, 0, 0, 4)?;
+        check(a, None, DV_E_FORMATETC)?;
+        advise(a, l.at(0x20), 0, 0x14)?;
+        check(a, None, E_INVALIDARG)?;
+        method(a, holder, SEND, &[0, 0, 0])?;
+        check(a, None, E_INVALIDARG)?;
+
+        advise(a, l.at(0x20), 0, 4)?;
+        check(a, None, 0)?;
+        check(a, Some(cookie), 1)?;
+        advise(a, l.at(0x20), 1, 8)?;
+        check(a, Some(cookie), 2)?;
+        method(a, first, ADD_REF, &[])?;
+        check(a, None, 3)?;
+        method(a, holder, UNADVISE, &[1])?;
+        check(a, None, 0)?;
+        method(a, holder, UNADVISE, &[1])?;
+        check(a, None, OLE_E_NOCONNECTION)?;
+        method(a, first, RELEASE, &[])?;
+        check(a, None, 1)?;
+        // The freed slot, which comes first, with a new cookie.
+        advise(a, l.at(0x20), 4, 4)?;
+        check(a, Some(cookie), 3)?;
+
+        method(a, holder, ENUM, &[l.at(0x10)])?;
+        check(a, None, 0)?;
+        method(a, enumerator, NEXT, &[2, l.at(0x40), l.at(0x14)])?;
+        check(a, None, 0)?;
+        check(a, Some(count), 2)?;
+        for (at, v) in [
+            (0x40, 1),
+            (0x48, 1),
+            (0x4C, -1),
+            (0x50, 1),
+            (0x54, 4),
+            (0x5C, 3),
+        ] {
+            check(a, Some(l.var(at)), v)?;
+        }
+        for (at, v) in [(0x74, 1), (0x7C, 2)] {
+            check(a, Some(l.var(at)), v)?;
+        }
+        a.mov(eax, l.var(0x58))?;
+        a.sub(eax, first)?;
+        check(a, None, 0)?;
+        // The test's own, the holder's and Next's.
+        method(a, first, RELEASE, &[])?;
+        check(a, None, 2)?;
+        method(a, second, RELEASE, &[])?;
+        check(a, None, 2)?;
+        method(a, enumerator, NEXT, &[1, l.at(0x40), l.at(0x14)])?;
+        check(a, None, 1)?;
+        check(a, Some(count), 0)?;
+        method(a, enumerator, RESET, &[])?;
+        method(a, enumerator, SKIP, &[1])?;
+        check(a, None, 0)?;
+        method(a, enumerator, SKIP, &[9])?;
+        check(a, None, 1)?;
+        method(a, enumerator, RELEASE, &[])?;
+        check(a, None, 0)?;
+        method(a, holder, RELEASE, &[])?;
+        check(a, None, 0)?;
+        method(a, first, RELEASE, &[])?;
+        check(a, None, 0)?;
+        method(a, second, RELEASE, &[])?;
+        check(a, None, 0)?;
+        a.push(ebx)?;
+        a.call(l.import(0))
+    });
+    for core in CORES {
+        let (code, text) = run("data_advise_holder", core, &code);
+        assert_eq!(code, 0, "{core:?}: check {code} failed: {text}");
+    }
+}
+
+/// Advise with ADVF_PRIMEFIRST and SendOnDataChange get the data from the
+/// data object and call the sink with it, and a change sent with
+/// ADVF_DATAONSTOP isn't for a sink advised without it, as on Windows 98
+/// SE (fixtures/probe-ole-data). A sink that the data object's GetData
+/// takes out of the holder isn't called after: the holder has released
+/// it, so it may be gone.
+#[test]
+fn a_data_advise_holder_sends_a_change_to_the_sinks_it_has() {
+    const RELEASE: i32 = 2;
+    const ADVISE: i32 = 3;
+    const UNADVISE: i32 = 4;
+    const SEND: i32 = 6;
+    const NO_DATA: i32 = 1;
+    const PRIME_FIRST: i32 = 2;
+    const DATA_ON_STOP: i32 = 0x40;
+    // 0x00: the holder, 0x04: the data object and 0x08: the sink, each its
+    // vtable's address, 0x0C: a cookie, 0x10 and 0x20: the two vtables,
+    // 0x30: the calls of GetData, 0x34: those of OnDataChange, 0x38: the
+    // type of the last medium it got, 0x3C: the sink's references, 0x40:
+    // the cookie that GetData unadvises, 0x50: a FORMATETC (CF_TEXT, no
+    // device, DVASPECT_CONTENT, all of it, TYMED_HGLOBAL).
+    let mut data = vec![0u8; 0x80];
+    for (i, v) in [1u32, 0, 1, u32::MAX, 1].into_iter().enumerate() {
+        put(&mut data, 0x50 + 4 * i, &v.to_le_bytes());
+    }
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.dll", &["ExitProcess"]),
+        ("OLE32.dll", &["CreateDataAdviseHolder"]),
+    ];
+    let code = program(imports, &data, |a, l| {
+        let holder = l.var(0);
+        // Each CALL pushes the address of the method that follows it. The
+        // holder calls no others with one sink.
+        for slot in [0x1C, 0x24, 0x28, 0x2C] {
+            let mut after = a.create_label();
+            a.call(after)?;
+            match slot {
+                // GetData gives a medium of TYMED_HGLOBAL with no handle,
+                // and unadvises the cookie at 0x40, which does nothing
+                // while that is 0.
+                0x1C => {
+                    a.mov(ecx, dword_ptr(esp + 12))?;
+                    a.mov(dword_ptr(ecx), 1)?;
+                    a.inc(l.var(0x30))?;
+                    a.push(l.var(0x40))?;
+                    method(a, holder, UNADVISE, &[])?;
+                    a.xor(eax, eax)?;
+                    a.ret_1(12)?;
+                }
+                // The sink's AddRef.
+                0x24 => {
+                    a.inc(l.var(0x3C))?;
+                    a.mov(eax, l.var(0x3C))?;
+                    a.ret_1(4)?;
+                }
+                // Release.
+                0x28 => {
+                    a.dec(l.var(0x3C))?;
+                    a.mov(eax, l.var(0x3C))?;
+                    a.ret_1(4)?;
+                }
+                // OnDataChange.
+                _ => {
+                    a.mov(ecx, dword_ptr(esp + 12))?;
+                    a.mov(ecx, dword_ptr(ecx))?;
+                    a.mov(l.var(0x38), ecx)?;
+                    a.inc(l.var(0x34))?;
+                    a.ret_1(12)?;
+                }
+            }
+            a.set_label(&mut after)?;
+            a.pop(l.var(slot))?;
+        }
+        a.mov(l.var(4), l.at(0x10))?;
+        a.mov(l.var(8), l.at(0x20))?;
+        a.xor(ebx, ebx)?;
+        let mut n = 0;
+        let mut check = |a: &mut CodeAssembler, at: Option<AsmMemoryOperand>, v: i32| {
+            n += 1;
+            match at {
+                Some(at) => expect_var(a, at, v, n),
+                None => expect_eax(a, v, n),
+            }
+        };
+        call(a, l.import(1), &[l.at(0)])?;
+        check(a, None, 0)?;
+        method(
+            a,
+            holder,
+            ADVISE,
+            &[l.at(4), l.at(0x50), PRIME_FIRST, l.at(8), l.at(0xC)],
+        )?;
+        check(a, None, 0)?;
+        for (at, v) in [(0xC, 1), (0x30, 1), (0x34, 1), (0x38, 1), (0x3C, 1)] {
+            check(a, Some(l.var(at)), v)?;
+        }
+        for flags in [0, DATA_ON_STOP] {
+            method(a, holder, SEND, &[l.at(4), 0, flags])?;
+            check(a, None, 0)?;
+        }
+        for (at, v) in [(0x30, 2), (0x34, 2)] {
+            check(a, Some(l.var(at)), v)?;
+        }
+
+        // Two sinks with the same FORMATETC share the data of one GetData.
+        // One with ADVF_NODATA and ADVF_DATAONSTOP is called without the
+        // data, and with it for a change sent with the latter.
+        let advise = [l.at(4), l.at(0x50), 0, l.at(8), l.at(0xC)];
+        method(a, holder, ADVISE, &advise)?;
+        method(a, holder, SEND, &[l.at(4), 0, 0])?;
+        for (at, v) in [(0xC, 2), (0x30, 3), (0x34, 4)] {
+            check(a, Some(l.var(at)), v)?;
+        }
+        method(a, holder, UNADVISE, &[2])?;
+        let advise = [l.at(4), l.at(0x50), NO_DATA | DATA_ON_STOP, l.at(8), l.at(0xC)];
+        method(a, holder, ADVISE, &advise)?;
+        method(a, holder, SEND, &[l.at(4), 0, 0])?;
+        for (at, v) in [(0x30, 4), (0x34, 6), (0x38, 0)] {
+            check(a, Some(l.var(at)), v)?;
+        }
+        method(a, holder, SEND, &[l.at(4), 0, DATA_ON_STOP])?;
+        for (at, v) in [(0x30, 5), (0x34, 7), (0x38, 1)] {
+            check(a, Some(l.var(at)), v)?;
+        }
+        method(a, holder, UNADVISE, &[3])?;
+
+        // GetData unadvises the sink, which then gets no call.
+        a.mov(l.var(0x40), 1)?;
+        method(a, holder, SEND, &[l.at(4), 0, 0])?;
+        check(a, None, 0)?;
+        for (at, v) in [(0x30, 6), (0x34, 7), (0x3C, 0)] {
+            check(a, Some(l.var(at)), v)?;
+        }
+        method(a, holder, RELEASE, &[])?;
+        check(a, None, 0)?;
+        exit(a, l.import(0))
+    });
+    for core in CORES {
+        let (code, text) = run("data_advise_send", core, &code);
+        assert_eq!(code, 0, "{core:?}: check {code} failed: {text}");
+    }
+}
+
+/// OleRegGetUserType and OleRegEnumVerbs read a class's names and verbs
+/// from the registry as Windows 98 SE does (fixtures/probe-ole-data): the
+/// class's own name where the form asked for has none, and the verbs in
+/// the order of their numbers. The registry's text is in the ANSI code
+/// page, where 99h is the trademark sign.
+#[test]
+fn a_classs_user_types_and_verbs_come_from_the_registry() {
+    const CLASSES: i32 = 0x8000_0000_u32 as i32;
+    const NOT_REGISTERED: i32 = 0x8004_0154_u32 as i32;
+    const NO_NAME: i32 = 0x8004_0153_u32 as i32;
+    const NO_VERBS: i32 = 0x8004_0180_u32 as i32;
+    const RELEASE: i32 = 2;
+    const NEXT: i32 = 3;
+    const KEYS: [(&str, &[u8]); 5] = [
+        ("", b"Full name"),
+        ("\\AuxUserType\\3", b"\x99 Application"),
+        ("\\Verb\\1", b"&\x99 Open,0,2"),
+        ("\\Verb\\-3", b"Hide,1"),
+        ("\\Verb\\0\\Under", b"a verb without a value"),
+    ];
+    // 0x00: a result, 0x04: a count, 0x10: the class, 0x20: OLEVERBs, and
+    // from 0x80 the keys and their values.
+    let mut data = vec![0u8; 0x400];
+    let class = [
+        0xB1, 0xE4, 0x1D, 0x5A, 0x2C, 0x7D, 0x7E, 0x4B, 0x91, 0x33, 0, 1, 2, 3, 4, 5,
+    ];
+    put(&mut data, 0x10, &class);
+    for (i, (key, value)) in KEYS.iter().enumerate() {
+        let key = format!("CLSID\\{{5A1DE4B1-7D2C-4B7E-9133-000102030405}}{key}\0");
+        put(&mut data, 0x80 + 0x80 * i, key.as_bytes());
+        put(&mut data, 0xE0 + 0x80 * i, value);
+    }
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.dll", &["ExitProcess"]),
+        ("OLE32.dll", &["OleRegGetUserType", "OleRegEnumVerbs"]),
+        ("ADVAPI32.dll", &["RegSetValueA"]),
+    ];
+    let code = program(imports, &data, |a, l| {
+        let (out, count) = (l.var(0), l.var(4));
+        a.xor(ebx, ebx)?;
+        let mut n = 0;
+        let mut check = |a: &mut CodeAssembler, at: Option<AsmMemoryOperand>, v: i32| {
+            n += 1;
+            match at {
+                Some(at) => expect_var(a, at, v, n),
+                None => expect_eax(a, v, n),
+            }
+        };
+        let set = |a: &mut CodeAssembler, i: usize| {
+            let at = 0x80 + 0x80 * i as u32;
+            let size = KEYS[i].1.len() as i32;
+            call(
+                a,
+                l.import(3),
+                &[CLASSES, l.at(at), 1, l.at(at + 0x60), size],
+            )
+        };
+        // The first two units of the string at `out`.
+        let units = |a: &mut CodeAssembler, at: AsmMemoryOperand| {
+            a.mov(eax, at)?;
+            a.mov(eax, dword_ptr(eax))
+        };
+        let two = |text: &str| {
+            let units: Vec<i32> = text.encode_utf16().map(i32::from).collect();
+            units[0] | units[1] << 16
+        };
+        call(a, l.import(1), &[l.at(0x10), 1, l.at(0)])?;
+        check(a, None, NOT_REGISTERED)?;
+        call(a, l.import(2), &[l.at(0x10), l.at(0)])?;
+        check(a, None, NOT_REGISTERED)?;
+        set(a, 1)?;
+        check(a, None, 0)?;
+        call(a, l.import(1), &[l.at(0x10), 1, l.at(0)])?;
+        check(a, None, NO_NAME)?;
+        check(a, Some(out), 0)?;
+        call(a, l.import(1), &[l.at(0x10), 2, l.at(0)])?;
+        check(a, None, 0)?;
+        set(a, 0)?;
+        for (form, text) in [(1, "Fu"), (2, "Fu"), (3, "\u{2122} "), (0, "Fu")] {
+            call(a, l.import(1), &[l.at(0x10), form, l.at(0)])?;
+            check(a, None, 0)?;
+            units(a, out)?;
+            check(a, None, two(text))?;
+        }
+        call(a, l.import(2), &[l.at(0x10), l.at(0)])?;
+        check(a, None, NO_VERBS)?;
+        check(a, Some(out), 0)?;
+        set(a, 2)?;
+        set(a, 3)?;
+        set(a, 4)?;
+        call(a, l.import(2), &[l.at(0x10), l.at(0)])?;
+        check(a, None, 0)?;
+        method(a, out, NEXT, &[4, l.at(0x20), l.at(4)])?;
+        check(a, None, 1)?;
+        check(a, Some(count), 3)?;
+        for (at, v) in [
+            (0x20, -3),
+            (0x28, 1),
+            (0x2C, 2),
+            (0x30, 0),
+            (0x38, 0),
+            (0x3C, 2),
+            (0x40, 1),
+            (0x48, 0),
+            (0x4C, 2),
+        ] {
+            check(a, Some(l.var(at)), v)?;
+        }
+        units(a, l.var(0x24))?;
+        check(a, None, two("Hi"))?;
+        units(a, l.var(0x44))?;
+        check(a, None, two("&\u{2122}"))?;
+        // A new enumerator has two references on Windows 98 SE.
+        method(a, out, RELEASE, &[])?;
+        check(a, None, 1)?;
+        a.push(ebx)?;
+        a.call(l.import(0))
+    });
+    for core in CORES {
+        let (code, text) = run("ole_reg_verbs", core, &code);
+        assert_eq!(code, 0, "{core:?}: check {code} failed: {text}");
+    }
+}
+
+/// WriteFmtUserTypeStg names an object's type and clipboard format in a
+/// storage, and ReadFmtUserTypeStg gives them back; a storage without
+/// them fails as Windows 98 SE's does (fixtures/probe-ole-data).
+/// OleDuplicateData copies global memory, as a moveable block unless its
+/// flags say otherwise.
+#[test]
+fn a_storage_keeps_a_user_type_and_global_data_is_duplicated() {
+    const NOT_FOUND: i32 = 0x8003_0002_u32 as i32;
+    // STGM_CREATE, READWRITE, SHARE_EXCLUSIVE and DELETEONRELEASE.
+    const MODE: i32 = 0x0400_1012;
+    // 0x00: the storage, 0x04: a format, 0x08: a name, 0x0C: a block,
+    // 0x10: the name to write, 0x40: a registered format's name.
+    let mut data = vec![0u8; 0x80];
+    put(&mut data, 0x10, &wide("A user type"));
+    put(&mut data, 0x40, b"OleData Test Format");
+    let imports: &[(&str, &[&str])] = &[
+        (
+            "KERNEL32.dll",
+            &["ExitProcess", "GlobalAlloc", "GlobalLock"],
+        ),
+        (
+            "OLE32.dll",
+            &[
+                "StgCreateDocfile",
+                "WriteFmtUserTypeStg",
+                "ReadFmtUserTypeStg",
+                "OleDuplicateData",
+            ],
+        ),
+        ("USER32.dll", &["RegisterClipboardFormatA"]),
+    ];
+    let code = program(imports, &data, |a, l| {
+        let (storage, format, name, block) = (l.var(0), l.var(4), l.var(8), l.var(0xC));
+        a.xor(ebx, ebx)?;
+        let mut n = 0;
+        let mut check = |a: &mut CodeAssembler, at: Option<AsmMemoryOperand>, v: i32| {
+            n += 1;
+            match at {
+                Some(at) => expect_var(a, at, v, n),
+                None => expect_eax(a, v, n),
+            }
+        };
+        let read = |a: &mut CodeAssembler| {
+            a.push(l.at(8))?;
+            a.push(l.at(4))?;
+            a.push(storage)?;
+            a.call(l.import(5))
+        };
+        call(a, l.import(3), &[0, MODE, 0, l.at(0)])?;
+        check(a, None, 0)?;
+        a.mov(format, 0x7777)?;
+        a.mov(name, -1)?;
+        read(a)?;
+        check(a, None, NOT_FOUND)?;
+        check(a, Some(format), 0)?;
+        check(a, Some(name), 0)?;
+        call(a, l.import(7), &[l.at(0x40)])?;
+        a.mov(esi, eax)?;
+        a.push(l.at(0x10))?;
+        a.push(esi)?;
+        a.push(storage)?;
+        a.call(l.import(4))?;
+        check(a, None, 0)?;
+        read(a)?;
+        check(a, None, 0)?;
+        a.mov(eax, format)?;
+        a.sub(eax, esi)?;
+        check(a, None, 0)?;
+        a.mov(eax, name)?;
+        a.mov(eax, dword_ptr(eax + 14))?;
+        check(a, None, i32::from(b'y') << 16 | i32::from(b't'))?;
+
+        // A fixed block's handle is its address.
+        call(a, l.import(1), &[0, 8])?;
+        a.mov(block, eax)?;
+        a.mov(dword_ptr(eax), 0x1234_5678)?;
+        for (flags, fixed) in [(0, 0), (0x40, 1)] {
+            a.push(flags)?;
+            a.push(1)?;
+            a.push(block)?;
+            a.call(l.import(6))?;
+            a.mov(esi, eax)?;
+            a.push(esi)?;
+            a.call(l.import(2))?;
+            a.cmp(eax, esi)?;
+            a.sete(al)?;
+            a.movzx(eax, al)?;
+            check(a, None, fixed)?;
+        }
+        a.mov(eax, dword_ptr(esi))?;
+        check(a, None, 0x1234_5678)?;
+        call(a, l.import(6), &[0, 1, 0])?;
+        check(a, None, 0)?;
+        a.push(ebx)?;
+        a.call(l.import(0))
+    });
+    for core in CORES {
+        let (code, text) = run("ole_user_type", core, &code);
         assert_eq!(code, 0, "{core:?}: check {code} failed: {text}");
     }
 }

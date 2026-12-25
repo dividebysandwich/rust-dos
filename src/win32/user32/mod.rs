@@ -20,6 +20,7 @@ pub mod dispdib;
 pub mod dlgdir;
 pub(crate) mod group;
 pub mod hook;
+pub mod ime;
 pub mod input;
 mod marshal;
 pub mod menu;
@@ -141,7 +142,10 @@ pub struct State {
     pub colors: Vec<u32>,
     pub color_brushes: Vec<u32>,
     /// Whether the desktop is on the screen: the display mode for it is
-    /// set when the first window shows or a program draws on the screen.
+    /// set when the first window shows, a program draws on the screen, a
+    /// DirectDraw surface takes video memory (`ddraw::display`'s
+    /// `ensure_mode`) or a program for the GUI subsystem has run for a
+    /// second (`win32::show_desktop_for`).
     pub desktop: bool,
     /// The last id given to a message sent to another thread.
     pub last_sent: u32,
@@ -186,6 +190,8 @@ pub struct State {
     /// played, 0 for none: the hook is asked for the next one once that
     /// thread took it (`message::journal_due`).
     pub journal_to: crate::savestate::Since<{ message::JOURNAL_SAVED }, u32>,
+    /// The threads that turned the input method off (ime.rs).
+    pub ime_disabled: crate::savestate::Since<{ ime::IME_SAVED }, Vec<u32>>,
 }
 
 impl State {
@@ -541,6 +547,7 @@ pub fn process_ended(cpu: &mut Cpu, pid: u32, tids: &[u32]) {
     // which setting a hook doesn't need.
     hook::process_ended(cpu, pid);
     user(cpu).input.launched.retain(|&id| id != pid);
+    user(cpu).input.boxed.retain(|&(id, _)| id != pid);
     if user(cpu).windows.is_empty() {
         user(cpu).input.forget_win16_queue(pid);
         return;
@@ -617,11 +624,15 @@ fn forget_windows(cpu: &mut Cpu, gone: impl Fn(&Window) -> bool, tids: &[u32]) -
     // One with the VGA gives the screen back first.
     dispdib::windows_going(cpu, &gone);
     let shown = paint::windows_gone(cpu, &gone);
-    // The cache DCs they had lose them, as in DestroyWindow.
+    // The cache DCs they had lose them, and COMCTL32 what it kept of
+    // them, as in DestroyWindow.
     for &hwnd in &gone {
         crate::win32::gdi32::dc::window_gone(cpu, hwnd);
+        crate::win32::comctl32::window_gone(cpu, hwnd);
     }
     let state = user(cpu);
+    input::part_window(state, &gone);
+    state.forget_fronts(|h| gone.contains(&h));
     for &hwnd in &gone {
         window::unlink(state, hwnd);
     }
@@ -645,9 +656,9 @@ fn forget_windows(cpu: &mut Cpu, gone: impl Fn(&Window) -> bool, tids: &[u32]) -
         }
     }
     state.saved_bits.retain(|s| !gone.contains(&s.hwnd));
-    state
-        .timers
-        .retain(|t| !tids.contains(&t.tid) && !gone.contains(&t.hwnd));
+    message::free_timers(&mut state.timers, |t| {
+        tids.contains(&t.tid) || gone.contains(&t.hwnd)
+    });
     // These threads' queues go, and the senders that wait for them get
     // their replies. The thread of a Win16 task that ends by itself ends
     // after this, unless it is the last task. The other threads, and the
@@ -670,6 +681,7 @@ fn forget_windows(cpu: &mut Cpu, gone: impl Fn(&Window) -> bool, tids: &[u32]) -
         }
     }
     input.queues.retain(|a| !tids.contains(&a.queue));
+    input.closed_front.retain(|q| !tids.contains(q));
     if tids.contains(&input.foreground) {
         input.foreground = 0;
     }
@@ -677,7 +689,7 @@ fn forget_windows(cpu: &mut Cpu, gone: impl Fn(&Window) -> bool, tids: &[u32]) -
         input.capture = 0;
     }
     if !alive(state.caret.hwnd) {
-        state.caret = input::Caret::default();
+        state.caret.go();
     }
     if state.clipboard.owner != 0 && !alive(state.clipboard.owner) {
         state.clipboard.owner = 0;
@@ -691,11 +703,19 @@ fn forget_windows(cpu: &mut Cpu, gone: impl Fn(&Window) -> bool, tids: &[u32]) -
 }
 
 /// Windows went and left `shown` of the screen to paint: the desktop
-/// leaves when none are left, and when some are, what is under them
-/// paints there, as when DestroyWindow hides a window. Hidden windows
-/// going change nothing on the screen: a Win16 task that destroyed its
-/// window before it ended leaves the other windows as they are.
+/// leaves when none are left, no program for the GUI subsystem keeps it
+/// (`win32::gui_keeps_desktop`) and no surface is in video memory, and
+/// otherwise what is under them paints there, as when DestroyWindow
+/// hides a window. A GUI program has the desktop as long as it runs,
+/// windows or none, unless a program with a console was started after it
+/// (`win32::show_desktop_for`). Windows makes its desktop
+/// as it starts, and it is there under whatever windows there are ("About
+/// Windows", "Desktop Window", in Microsoft's Win32 documentation). Hidden
+/// windows going change nothing on the screen: a Win16 task that destroyed
+/// its window before it ended leaves the other windows as they are.
 fn redraw_after(cpu: &mut Cpu, shown: &Region) {
+    let kept = crate::win32::gui_keeps_desktop(cpu, 0)
+        || crate::win32::ddraw::display::holds_surfaces(cpu, 0);
     let state = user(cpu);
     // System windows (pid == 0: Progman with its desktop view children,
     // and Message for HWND_MESSAGE) stay until the session ends; ignore
@@ -706,7 +726,7 @@ fn redraw_after(cpu: &mut Cpu, shown: &Region) {
         .skip(1)
         .all(|w| w.as_ref().is_none_or(|w| w.pid == 0));
     if state.desktop {
-        if empty {
+        if empty && !kept {
             paint::leave_desktop(cpu);
         } else {
             paint::expose(cpu, shown);
@@ -839,7 +859,7 @@ static APIS: &[Api] = &[
     stdcall("GetPropW", 308, 2, not_implemented),
     stdcall("SetPropW", 548, 3, not_implemented),
     stdcall("RemovePropW", 491, 2, not_implemented),
-    stdcall("InternalGetWindowText", 368, 3, window::get_window_text),
+    stdcall("InternalGetWindowText", 368, 3, not_implemented),
     // Messages.
     stdcall("SendMessageA", 503, 4, message::send_message),
     stdcall("PostMessageA", 463, 4, message::post_message),
@@ -854,7 +874,7 @@ static APIS: &[Api] = &[
     stdcall("GetInputState", 263, 0, message::get_input_state),
     stdcall("GetMessagePos", 293, 0, message::get_message_pos),
     stdcall("GetMessageTime", 294, 0, message::get_message_time),
-    stdcall("GetMessageExtraInfo", 292, 0, nothing),
+    stdcall("GetMessageExtraInfo", 292, 0, message::get_message_extra_info),
     stdcall("SetMessageExtraInfo", 542, 1, nothing),
     stdcall("InSendMessage", 359, 0, message::in_send_message),
     stdcall("ReplyMessage", 492, 1, message::reply_message),
@@ -962,7 +982,7 @@ static APIS: &[Api] = &[
     stdcall("SetCaretPos", 514, 2, input::set_caret_pos),
     stdcall("GetCaretPos", 225, 1, input::get_caret_pos),
     stdcall("GetCaretBlinkTime", 224, 0, input::get_caret_blink_time),
-    stdcall("SetCaretBlinkTime", 513, 1, succeed),
+    stdcall("SetCaretBlinkTime", 513, 1, input::set_caret_blink_time),
     stdcall("EnableMenuItem", 179, 3, menu::enable_menu_item),
     stdcall("ActivateKeyboardLayout", 1, 2, input::get_keyboard_layout),
     stdcall("LoadKeyboardLayoutA", 409, 2, input::get_keyboard_layout),
@@ -1432,7 +1452,7 @@ static APIS: &[Api] = &[
     stdcall("CallMsgFilter", 19, 2, hook::call_msg_filter),
     stdcall("CallHooks", 0, 4, hook::call_hooks),
     stdcall("DefSysCommand", 0, 3, defwnd::def_sys_command),
-    stdcall("ActivateOtherWindow", 0, 1, input::activate_other_window),
+    stdcall("ActivateOtherWindow", 0, 2, input::activate_other_window),
     stdcall("IsHungAppWindow", 653, 1, nothing),
     stdcall("GetAltTabInfo", 220, 5, not_implemented),
     stdcall("GetComboBoxInfo", 243, 2, not_implemented),
@@ -1552,6 +1572,12 @@ static APIS: &[Api] = &[
     stdcall("WriteMain", 0, 0, notepad::write_main),
     // Input: AttachThreadInput (input.rs).
     stdcall("AttachThreadInput", 10, 3, input::attach_thread_input),
+    // Dialogs: a message box's DWL_DLGPROC procedure (dialog.rs).
+    stdcall("MessageBoxDlgProc", 0, 4, dialog::message_box_proc),
+    // The input method of East Asian Windows (ime.rs).
+    stdcall("WINNLSEnableIME", 630, 2, ime::enable_ime),
+    stdcall("WINNLSGetEnableStatus", 631, 1, ime::get_enable_status),
+    stdcall("WINNLSGetIMEHotkey", 632, 1, ime::get_ime_hotkey),
 ];
 
 crate::state_fields!(State {
@@ -1581,7 +1607,8 @@ crate::state_fields!(State {
     cascade,
     hook_modules,
     journal_wait,
-    journal_to
+    journal_to,
+    ime_disabled
 } skip {
     help,
     palette_exit,

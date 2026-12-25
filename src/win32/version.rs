@@ -1,6 +1,6 @@
 //! The version of Windows the built-in Windows is: Windows 95 (the
 //! default), Windows 98 or Windows 98 Second Edition, by the
-//! `win32_version` setting.
+//! `windows_version` setting.
 //!
 //! The setting is read when the first program starts (`start`), and the
 //! processes see that version until the last of them ends, so a change
@@ -14,15 +14,15 @@
 //! GetProcAddress doesn't find them under 95 and a program that imports
 //! one doesn't load, as on Windows 95.
 //!
-//! The desktop's depth, the `win32_depth` setting, is read at the same
-//! time and kept the same way: the adapter's own, 8 bits a pixel with a
-//! system palette (`palette_desktop`), 16 bits a pixel, or True Color
-//! of 24 or 32 bits a pixel (`screen::desktop_bpp`). So is its size,
-//! the `win32_desktop` setting (`own_size`). Display Properties changes
-//! the depth halfway, for the running programs and as the setting for
-//! those that start later (`sysparams::set_desktop_depth`), and
-//! ChangeDisplaySettings for the running programs until the one that
-//! asked ends (`screen::set_desktop_mode_for`).
+//! The desktop's depth, the `windows_color_depth` setting, is read at the
+//! same time and kept the same way: the adapter's own, 8 bits a pixel with
+//! a system palette (`palette_desktop`), 16 bits a pixel, or True Color of
+//! 24 or 32 bits a pixel (`screen::desktop_bpp`). So is its size, the
+//! `windows_resolution` setting (`own_size`). Display Properties changes
+//! the depth halfway, for the running programs and as the setting for those
+//! that start later (`sysparams::set_desktop_depth`), and
+//! ChangeDisplaySettings for the running programs until the one that asked
+//! ends (`screen::set_desktop_mode_for`).
 
 use crate::cpu::Cpu;
 
@@ -42,10 +42,10 @@ pub fn current(cpu: &Cpu) -> WindowsVersion {
 /// The version the next program sees: the setting while no program
 /// runs, else the version the running ones see.
 pub fn shown(win32: &super::Win32) -> WindowsVersion {
-    if win32.processes.is_empty() {
-        win32.version
-    } else {
+    if win32.active() {
         win32.os
+    } else {
+        win32.version
     }
 }
 
@@ -97,8 +97,10 @@ impl crate::savestate::State for OwnSize {
 pub const OWN_DEPTH_SAVED: u16 = 149;
 
 /// A W32 section of `version` was loaded: one older than
-/// `OWN_DEPTH_SAVED` has no own depth, which is the depth it has.
+/// `OWN_DEPTH_SAVED` has no own depth, which is the depth it has. What
+/// programs wrote to DR0 to DR3 is in no state, and is 0 after each load.
 pub fn loaded(win32: &mut super::Win32, version: u16) {
+    win32.written_dr = Default::default();
     if version < OWN_DEPTH_SAVED {
         *win32.own_depth = win32.desktop_depth;
     }
@@ -108,6 +110,7 @@ pub fn loaded(win32: &mut super::Win32, version: u16) {
     if version < super::kernel32::console::TITLE_SAVED {
         super::kernel32::console::restore_titles(win32);
     }
+    super::ddraw::links::mend(win32, version);
 }
 
 /// The first program starts: the settings become the version the
@@ -121,8 +124,8 @@ pub fn start(win32: &mut super::Win32) {
     }
 }
 
-/// The desktop's own size, in pixels: the `win32_desktop` setting's when
-/// the first running program started.
+/// The desktop's own size, in pixels: the `windows_resolution` setting's
+/// when the first running program started.
 pub fn own_size(win32: &super::Win32) -> (u32, u32) {
     win32.own_size.0.size()
 }
@@ -140,7 +143,8 @@ pub fn display_registry_values(win32: &super::Win32) -> String {
     )
 }
 
-/// Whether the desktop has 256 colours from a palette (`win32_depth=8`).
+/// Whether the desktop has 256 colours from a palette
+/// (`windows_color_depth=8`).
 pub fn palette_desktop(cpu: &Cpu) -> bool {
     cpu.bus.win32.desktop_depth == crate::config::DesktopDepth::Palette
 }
@@ -307,7 +311,7 @@ pub fn registry_values(version: WindowsVersion) -> String {
 /// The functions of the built-in DLLs that Windows 98 has and Windows
 /// 95 doesn't, by DLL. Microsoft's documentation of each names Windows
 /// 98 as the first of the 9x line to have it, or Windows 95 OSR2.5's
-/// KERNEL32 doesn't export it and Windows 98 SE's does
+/// KERNEL32 or ADVAPI32 doesn't export it and Windows 98 SE's does
 /// (IsProcessorFeaturePresent, SetThreadExecutionState).
 pub static ONLY_98: &[(&str, &[&str])] = &[
     (
@@ -349,6 +353,10 @@ pub static ONLY_98: &[(&str, &[&str])] = &[
             "SetThreadExecutionState",
             // Windows 98's shared stubs that Windows 95 OSR2.5's KERNEL32
             // (4.00.1111) doesn't export.
+            "ConvertThreadToFiber",
+            "CreateFiber",
+            "DeleteFiber",
+            "SwitchToFiber",
             "CopyFileExA",
             "CopyFileExW",
             "CreateWaitableTimerW",
@@ -375,6 +383,78 @@ pub static ONLY_98: &[(&str, &[&str])] = &[
             "VirtualAllocEx",
             "VirtualFreeEx",
             "WriteFileGather",
+        ],
+    ),
+    (
+        "ADVAPI32.DLL",
+        // Shared stubs too, which Windows 95 OSR2.5's ADVAPI32 doesn't
+        // export (fixtures/probe-advapi32-stubs).
+        &[
+            "BuildExplicitAccessWithNameA",
+            "BuildExplicitAccessWithNameW",
+            "BuildImpersonateExplicitAccessWithNameA",
+            "BuildImpersonateExplicitAccessWithNameW",
+            "BuildImpersonateTrusteeA",
+            "BuildImpersonateTrusteeW",
+            "BuildSecurityDescriptorA",
+            "BuildSecurityDescriptorW",
+            "BuildTrusteeWithNameA",
+            "BuildTrusteeWithNameW",
+            "BuildTrusteeWithSidA",
+            "BuildTrusteeWithSidW",
+            "CancelOverlappedAccess",
+            "ConvertAccessToSecurityDescriptorA",
+            "ConvertAccessToSecurityDescriptorW",
+            "ConvertSecurityDescriptorToAccessA",
+            "ConvertSecurityDescriptorToAccessNamedA",
+            "ConvertSecurityDescriptorToAccessNamedW",
+            "ConvertSecurityDescriptorToAccessW",
+            "DuplicateTokenEx",
+            "GetAccessPermissionsForObjectA",
+            "GetAccessPermissionsForObjectW",
+            "GetAuditedPermissionsFromAclA",
+            "GetAuditedPermissionsFromAclW",
+            "GetCurrentHwProfileA",
+            "GetCurrentHwProfileW",
+            "GetEffectiveRightsFromAclA",
+            "GetEffectiveRightsFromAclW",
+            "GetExplicitEntriesFromAclA",
+            "GetExplicitEntriesFromAclW",
+            "GetMultipleTrusteeA",
+            "GetMultipleTrusteeOperationA",
+            "GetMultipleTrusteeOperationW",
+            "GetMultipleTrusteeW",
+            "GetNamedSecurityInfoA",
+            "GetNamedSecurityInfoExA",
+            "GetNamedSecurityInfoExW",
+            "GetNamedSecurityInfoW",
+            "GetOverlappedAccessResults",
+            "GetSecurityInfo",
+            "GetSecurityInfoExA",
+            "GetSecurityInfoExW",
+            "GetTrusteeNameA",
+            "GetTrusteeNameW",
+            "GetTrusteeTypeA",
+            "GetTrusteeTypeW",
+            "LookupSecurityDescriptorPartsA",
+            "LookupSecurityDescriptorPartsW",
+            "ObjectDeleteAuditAlarmA",
+            "ObjectDeleteAuditAlarmW",
+            "SetEntriesInAccessListA",
+            "SetEntriesInAccessListW",
+            "SetEntriesInAclA",
+            "SetEntriesInAclW",
+            "SetEntriesInAuditListA",
+            "SetEntriesInAuditListW",
+            "SetNamedSecurityInfoA",
+            "SetNamedSecurityInfoExA",
+            "SetNamedSecurityInfoExW",
+            "SetNamedSecurityInfoW",
+            "SetSecurityInfo",
+            "SetSecurityInfoExA",
+            "SetSecurityInfoExW",
+            "TrusteeAccessToObjectA",
+            "TrusteeAccessToObjectW",
         ],
     ),
 ];
@@ -459,10 +539,12 @@ mod tests {
         use crate::config::DesktopDepth;
         let mut win32 = super::super::Win32 {
             desktop_depth: DesktopDepth::HighColor,
+            written_dr: [1; 4],
             ..Default::default()
         };
         loaded(&mut win32, OWN_DEPTH_SAVED - 1);
         assert_eq!(*win32.own_depth, DesktopDepth::HighColor);
+        assert_eq!(win32.written_dr, [0; 4]);
         win32.desktop_depth = DesktopDepth::Palette;
         loaded(&mut win32, OWN_DEPTH_SAVED);
         assert_eq!(*win32.own_depth, DesktopDepth::HighColor);

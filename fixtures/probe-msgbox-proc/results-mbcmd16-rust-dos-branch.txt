@@ -1,0 +1,10 @@
+colors: proc=1 ret0=0000 window0=1 visible0=1 ret1=0000 window1=1 visible1=1 ret2=0000 window2=1 visible2=1 ret3=0000 window3=1 visible3=1 enddialog42 result=42
+okcancel-idok: proc=1 ret0=0001 window0=1 visible0=0 result=1
+okcancel-idok-click: proc=1 ret0=0001 window0=1 visible0=0 result=1
+okcancel-idcancel: proc=1 ret0=0001 window0=1 visible0=0 result=2
+okcancel-idno: proc=1 ret0=0001 window0=1 visible0=0 result=7
+okcancel-id1234: proc=1 ret0=0000 window0=1 visible0=1 enddialog42 result=42
+ok-idcancel: proc=1 ret0=0001 window0=1 visible0=0 result=1
+yesno-idcancel: proc=1 ret0=0000 window0=1 visible0=1 enddialog42 result=42
+yesno-idyes: proc=1 ret0=0001 window0=1 visible0=0 result=6
+done

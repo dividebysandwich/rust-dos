@@ -33,6 +33,7 @@ use super::state;
 use crate::cpu::Cpu;
 use crate::fixed_vec::FixedVec;
 use crate::voodoo::banshee::{self as b, render3d};
+use crate::voodoo::float_triangle::{FloatTriangle, MAX_WRITES};
 use crate::voodoo::regs::*;
 use crate::win32::ddraw::display;
 use crate::win32::memory::{MEM_MAPPED, PAGE, PAGE_READWRITE, SHARED, SYSTEM, USER, WRITABLE};
@@ -122,13 +123,21 @@ pub fn write_f(cpu: &mut Cpu, chips: u32, reg: usize, value: f32) {
     write(cpu, chips, reg, value.to_bits());
 }
 
-/// Float registers written one after another, `(chips, reg, value)` each
-/// as `write_f` writes it, in one call into the bus
-/// (`Bus::voodoo_write_run`): a triangle's parameters and its command.
-pub fn write_f_run<const N: usize>(cpu: &mut Cpu, writes: &FixedVec<(u32, usize, f32), N>) {
+/// Draw a triangle: handed to a Banshee or Voodoo3 whole, or where that
+/// could be told from its register writes (`voodoo::float_triangle`),
+/// written.
+pub fn triangle(cpu: &mut Cpu, t: &FloatTriangle) {
+    if !cpu.bus.voodoo_float_triangle(t) {
+        write_triangle(cpu, t);
+    }
+}
+
+/// A triangle's register writes, each as `write_f` makes it, in one call
+/// into the bus (`Bus::voodoo_write_run`).
+pub(super) fn write_triangle(cpu: &mut Cpu, t: &FloatTriangle) {
     let banshee = banshee(cpu);
-    let mut run = FixedVec::<(u32, u32), N>::new((0, 0));
-    for &(chips, reg, value) in writes.iter() {
+    let mut run = FixedVec::<(u32, u32), MAX_WRITES>::new((0, 0));
+    for (reg, chips, value) in t.writes() {
         run.push((offset_on(banshee, chips, reg), value.to_bits()));
     }
     cpu.bus.voodoo_write_run(&run);
@@ -834,6 +843,15 @@ fn reopen_banshee(cpu: &mut Cpu) -> bool {
     }
     show_banshee(cpu, mode.pitch);
     true
+}
+
+/// A DOS program that had the screen ended while Glide has the display
+/// of a Banshee or Voodoo3: the mode is set and the overlay shows the
+/// front buffer again. With no room for that, the display is given back.
+pub fn display_again(cpu: &mut Cpu) {
+    if state(cpu).screen.open {
+        reopen_banshee(cpu);
+    }
 }
 
 /// Point the overlay at the front buffer of the open display, over the

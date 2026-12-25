@@ -6,7 +6,7 @@
 //! and at the display while the program is still there.
 
 use iced_x86::code_asm::*;
-use rust_dos::config::DesktopSize;
+use rust_dos::config::{DesktopSize, WindowsVersion};
 use rust_dos::cpu::{Cpu, HostConsole};
 use rust_dos::exec::{NoHook, run_batch};
 use rust_dos_pe::{self as pe, Builder, Imp};
@@ -284,6 +284,7 @@ const DD_WAIT_FOR_VERTICAL_BLANK: u32 = 22;
 const S_QUERY_INTERFACE: u32 = 0;
 const S_ADD_ATTACHED_SURFACE: u32 = 3;
 const S_BLT: u32 = 5;
+const S_DELETE_ATTACHED_SURFACE: u32 = 8;
 const S_FLIP: u32 = 11;
 const S_GET_ATTACHED_SURFACE: u32 = 12;
 const S_GET_CAPS: u32 = 14;
@@ -317,6 +318,7 @@ const DDSCL_EXCLUSIVE: u32 = 0x10;
 const DDBLT_COLORFILL: u32 = 0x400;
 const DDBLT_KEYSRC: u32 = 0x8000;
 const DDBLT_WAIT: u32 = 0x100_0000;
+const DDWAITVB_BLOCKBEGIN: u32 = 1;
 const DDWAITVB_BLOCKEND: u32 = 0x4;
 const DDCKEY_SRCBLT: u32 = 0x8;
 const DDPCAPS_8BIT: u32 = 0x4;
@@ -394,10 +396,49 @@ fn start(
     )
 }
 
+/// The color depth of the mode that `start_flip_chain` sets.
+const CHAIN_BITS: u32 = 0x8B0;
+
+/// The flip chains that the Voodoo3's driver tells apart, by the mode's
+/// color depth and whether they are made with DDSCAPS_3DDEVICE.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Chain {
+    Plain8,
+    Plain16,
+    Device8,
+    Device16,
+    /// 8 bits, in system memory: a flip copies the back buffer to the
+    /// screen.
+    Copied,
+}
+
+impl Chain {
+    /// The chains whose flips it doesn't queue.
+    const UNQUEUED: [Chain; 3] = [Chain::Plain8, Chain::Plain16, Chain::Device8];
+}
+
+/// `flip_chain_data`, for a chain of the kind `chain`.
+fn chain_data(chain: Chain) -> Vec<u8> {
+    let mut d = flip_chain_data();
+    if matches!(chain, Chain::Plain16 | Chain::Device16) {
+        put32(&mut d, CHAIN_BITS, 16);
+    }
+    if matches!(chain, Chain::Device8 | Chain::Device16) {
+        let caps = DDSCAPS_PRIMARYSURFACE | DDSCAPS_FLIP | DDSCAPS_COMPLEX;
+        put32(&mut d, DESC + 0x68, caps | DDSCAPS_3DDEVICE);
+    }
+    if chain == Chain::Copied {
+        let caps = DDSCAPS_PRIMARYSURFACE | DDSCAPS_FLIP | DDSCAPS_COMPLEX;
+        put32(&mut d, DESC + 0x68, caps | DDSCAPS_SYSTEMMEMORY);
+    }
+    d
+}
+
 /// The data of a program that makes a flip chain: its description at
 /// DESC.
 fn flip_chain_data() -> Vec<u8> {
     let mut d = data();
+    put32(&mut d, CHAIN_BITS, 8);
     desc(
         &mut d,
         DESC,
@@ -410,8 +451,9 @@ fn flip_chain_data() -> Vec<u8> {
     d
 }
 
-/// A window, a DirectDraw object, a 320x200 8-bit mode and the flip
-/// chain of flip_chain_data, its front buffer at FRONT.
+/// A window, a DirectDraw object, a 320x200 mode, at 8 bits unless
+/// `chain_data` says 16, and the flip chain of the data, its front buffer
+/// at FRONT.
 fn start_flip_chain(a: &mut CodeAssembler, l: &Layout, c: &mut Calls) -> Result<(), IcedError> {
     start(a, l, c, (0, 0, 320, 200))?;
     c.com(
@@ -426,7 +468,7 @@ fn start_flip_chain(a: &mut CodeAssembler, l: &Layout, c: &mut Calls) -> Result<
         l,
         DD,
         DD_SET_DISPLAY_MODE,
-        &[Arg::I(320), Arg::I(200), Arg::I(8)],
+        &[Arg::I(320), Arg::I(200), Arg::Val(CHAIN_BITS)],
     )?;
     c.com(
         a,
@@ -860,6 +902,845 @@ fn surface7_flip_waits_for_the_last_flip_unless_told_not_to() {
     }
 }
 
+/// The display cards of the flip queue's tests: a plain SVGA, for those
+/// that refuse the second flip and hold nothing, the two S3s, and those
+/// that queue flips.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum FlipCard {
+    Svga,
+    S3,
+    Virge,
+    Voodoo3,
+    ToadForce,
+}
+
+fn machine_with_card(test: &str, program: Vec<u8>, card: FlipCard) -> Box<Cpu> {
+    use rust_dos::video::adapter::{Adapter, VideoSetup};
+    machine_made(&format!("{test}_{card:?}"), program, |base| {
+        let mut cpu = Cpu::new(base);
+        let adapter = match card {
+            FlipCard::Svga => return cpu,
+            FlipCard::S3 => Adapter::S3,
+            FlipCard::Virge => Adapter::S3Virge,
+            FlipCard::Voodoo3 => Adapter::Voodoo3,
+            FlipCard::ToadForce => Adapter::ToadForce,
+        };
+        let setup = VideoSetup {
+            adapter,
+            mono_monitor: false,
+        };
+        rust_dos::video::bios::install(&mut cpu.bus, setup);
+        if card == FlipCard::Voodoo3 {
+            cpu.bus
+                .configure_voodoo(Some(rust_dos::voodoo::Board::Voodoo3));
+        }
+        cpu
+    })
+}
+
+/// The calls of `flip_queue_program` that flip.
+const QUEUED: usize = 5;
+
+/// From a frame's start, five calls of Flip that don't wait, then
+/// GetFlipStatus, Lock of the back buffer that doesn't wait, and one that
+/// does. All through the first IDirectDrawSurface, where a flag of 0
+/// doesn't wait. POLLS counts the calls that have returned.
+fn flip_queue_program(chain: Chain) -> (Vec<u8>, u32) {
+    let mut d = chain_data(chain);
+    put32(&mut d, CAPS, DDSCAPS_BACKBUFFER);
+    put32(&mut d, LOCKED, 108);
+    program(&[USER32, DDRAW], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        start_flip_chain(a, l, &mut c)?;
+        let get_back = [Arg::At(CAPS), Arg::At(BACK)];
+        c.com(a, l, FRONT, S_GET_ATTACHED_SURFACE, &get_back)?;
+        let frame = [Arg::I(DDWAITVB_BLOCKEND), Arg::I(0)];
+        c.com(a, l, DD, DD_WAIT_FOR_VERTICAL_BLANK, &frame)?;
+        a.inc(dword_ptr(l.at(POLLS)))?;
+        for _ in 0..QUEUED {
+            c.com(a, l, FRONT, S_FLIP, &[Arg::I(0), Arg::I(0)])?;
+            a.inc(dword_ptr(l.at(POLLS)))?;
+        }
+        c.com(a, l, FRONT, S_GET_FLIP_STATUS, &[Arg::I(DDGFS_ISFLIPDONE)])?;
+        a.inc(dword_ptr(l.at(POLLS)))?;
+        for flags in [0, 1] {
+            let lock = [Arg::I(0), Arg::At(LOCKED), Arg::I(flags), Arg::I(0)];
+            c.com(a, l, BACK, S_LOCK, &lock)?;
+            a.inc(dword_ptr(l.at(POLLS)))?;
+        }
+        finish(a, l)
+    })
+}
+
+/// Run the program until `calls` of the calls it counts have returned, and
+/// add when each did, by the clock's nanoseconds, to `times`.
+fn run_flip_queue(cpu: &mut Cpu, data: u32, calls: usize, times: &mut Vec<u64>) {
+    for _ in 0..400_000 {
+        cpu.bus.start_batch(cpu.bus.clock.icount + 200);
+        run_batch(cpu, &mut NoHook, false);
+        if cpu.cr0 & 0x8000_0001 != 0x8000_0001 {
+            continue;
+        }
+        let returned = peek(cpu, data + POLLS) as usize;
+        times.resize(returned.max(times.len()), cpu.bus.clock.now_ns());
+        if returned >= calls {
+            return;
+        }
+    }
+    panic!("{} of {calls} calls returned", times.len());
+}
+
+/// `times` in frames since the first call returned, rounded down with a
+/// quarter of a frame to spare for the calls themselves.
+fn in_frames(cpu: &mut Cpu, times: &[u64]) -> Vec<u64> {
+    let frame = cpu.bus.vga.timing().frame_ns();
+    let since = |&t: &u64| (t - times[0] + frame / 4) / frame;
+    times[1..].iter().map(since).collect()
+}
+
+/// The Voodoo3's driver refuses no flip of a 16-bit chain made with
+/// DDSCAPS_3DDEVICE, whatever its flags, and GetFlipStatus says they are
+/// done, while Lock of the back buffer is refused, or waits until the last
+/// has shown (`fixtures/probe-flip-pending`). It takes three flips ahead.
+/// Here each waits until the one before it has shown, so that the screen
+/// shows every picture.
+#[test]
+fn a_card_that_flips_always_wait_refuses_none() {
+    for card in [FlipCard::Voodoo3, FlipCard::ToadForce] {
+        let (program, data) = flip_queue_program(Chain::Device16);
+        let mut cpu = machine_with_card("flip_queue", program, card);
+        let mut times = Vec::new();
+        run_flip_queue(&mut cpu, data, 9, &mut times);
+        let got = results(&mut cpu, data, 15)[7..].to_vec();
+        let refused = DDERR_WASSTILLDRAWING;
+        assert_eq!(got, [0, 0, 0, 0, 0, 0, refused, 0], "{card:?}");
+        let frames = in_frames(&mut cpu, &times);
+        assert_eq!(frames, [0, 1, 2, 3, 4, 4, 4, 5], "{card:?}");
+    }
+}
+
+/// Of any other chain it refuses the second flip until the first has
+/// shown, as the ViRGE's driver does, and GetFlipStatus says that one is
+/// still to show (`fixtures/probe-flip-chains`). The ToadForce refuses none
+/// there either.
+#[test]
+fn a_voodoo3_queues_the_flips_of_16_bit_3d_chains_alone() {
+    let refused = DDERR_WASSTILLDRAWING;
+    for chain in Chain::UNQUEUED {
+        let (program, data) = flip_queue_program(chain);
+        for card in [FlipCard::Voodoo3, FlipCard::ToadForce] {
+            let test = format!("flip_queue_{chain:?}");
+            let mut cpu = machine_with_card(&test, program.clone(), card);
+            let mut times = Vec::new();
+            run_flip_queue(&mut cpu, data, 9, &mut times);
+            let got = results(&mut cpu, data, 15)[7..].to_vec();
+            let frames = in_frames(&mut cpu, &times);
+            if card == FlipCard::ToadForce {
+                assert_eq!(got, [0, 0, 0, 0, 0, 0, refused, 0], "{chain:?}");
+                assert_eq!(frames, [0, 1, 2, 3, 4, 4, 4, 5], "{chain:?}");
+                continue;
+            }
+            let r = refused;
+            assert_eq!(got, [0, r, r, r, r, r, r, 0], "{chain:?}");
+            assert_eq!(frames, [0, 0, 0, 0, 0, 0, 0, 1], "{chain:?}");
+        }
+    }
+}
+
+/// A flip of a chain in system memory copies the back buffer to the
+/// screen, and is done on the Voodoo3 when it returns: the next flip isn't
+/// refused (`fixtures/probe-flip-chains`). Here it still waits until the
+/// display has shown the copy.
+#[test]
+fn a_flip_that_copies_leaves_nothing_to_show_on_the_voodoo3() {
+    let (program, data) = flip_queue_program(Chain::Copied);
+    let mut cpu = machine_with_card("flip_queue_system", program, FlipCard::Voodoo3);
+    let mut times = Vec::new();
+    run_flip_queue(&mut cpu, data, 9, &mut times);
+    let got = results(&mut cpu, data, 15)[7..].to_vec();
+    assert_eq!(got, [0, 0, 0, 0, 0, 0, 0, DDERR_SURFACEBUSY]);
+    assert_eq!(in_frames(&mut cpu, &times), [0, 1, 2, 3, 4, 4, 4, 4]);
+}
+
+/// A flip that waited for the last one goes ahead once the display has
+/// taken its picture of the frame, which it does just after the frame's
+/// start (`Pacer::retrace_batch_end`), so no picture is missed.
+#[test]
+fn a_flip_that_waited_leaves_the_display_time_to_take_the_picture() {
+    use rust_dos::timer::PICTURE_TAKEN_NS;
+    let (program, data) = flip_queue_program(Chain::Device16);
+    let mut cpu = machine_with_card("flip_and_picture", program, FlipCard::Voodoo3);
+    run_flip_queue(&mut cpu, data, 2, &mut Vec::new());
+    let frame = cpu.bus.vga.timing().frame_ns();
+    let end = cpu.bus.clock.now_ns() + 2 * QUEUED as u64 * frame;
+    for calls in 3..=QUEUED as u32 + 1 {
+        while peek(&cpu, data + POLLS) < calls {
+            assert!(cpu.bus.clock.now_ns() < end, "call {calls} didn't return");
+            cpu.bus.start_batch(cpu.bus.clock.icount + 1);
+            run_batch(&mut cpu, &mut NoHook, false);
+        }
+        let past = cpu.bus.clock.now_ns() % frame;
+        assert!(past >= PICTURE_TAKEN_NS, "call {calls}: {past} ns");
+        assert!(past < frame / 4, "call {calls}: {past} ns");
+    }
+}
+
+/// After WaitForVerticalBlank(DDWAITVB_BLOCKEND) a flip made before that
+/// retrace has shown on a Voodoo3 and a ToadForce, with no call after it
+/// refused or held, though the display has yet to take its picture
+/// (`display::picture_pending`). The Voodoo3's driver lets go of the
+/// surfaces when the retrace has begun or up to 0.5 ms later. The ViRGE's
+/// still refuses them then, until a frame after the flip was made, and so
+/// do the S3s here, also if the program asked for the flip before the wait
+/// (`fixtures/probe-flip-pending`).
+#[test]
+fn a_flip_has_shown_when_the_wait_for_its_frame_ends() {
+    use FlipCard::{S3, Svga, ToadForce, Virge, Voodoo3};
+    let (held, busy) = (DDERR_WASSTILLDRAWING, DDERR_NOTLOCKED);
+    for until in [DDWAITVB_BLOCKEND, DDWAITVB_BLOCKBEGIN] {
+        for chain in [Chain::Plain8, Chain::Device16] {
+            shown_after(until, ToadForce, chain, [0; 7]);
+        }
+        shown_after(until, Voodoo3, Chain::Device16, [0; 7]);
+        shown_after(until, Voodoo3, Chain::Plain8, [0, held, 0, 0, 0, 0, 0]);
+        shown_after(until, S3, Chain::Plain8, [0, held, 0, held, held, busy, held]);
+        shown_after(until, Virge, Chain::Plain8, [0, held, 0, held, held, busy, held]);
+    }
+    shown_after(DDWAITVB_BLOCKEND, Svga, Chain::Plain8, [0, held, 0, 0, 0, 0, 0]);
+}
+
+fn shown_after(until: u32, card: FlipCard, chain: Chain, answers: [u32; 7]) {
+    let mut d = chain_data(chain);
+    put32(&mut d, CAPS, DDSCAPS_BACKBUFFER);
+    put32(&mut d, LOCKED, 108);
+    let (program, data) = program(&[USER32, DDRAW], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        start_flip_chain(a, l, &mut c)?;
+        let get_back = [Arg::At(CAPS), Arg::At(BACK)];
+        c.com(a, l, FRONT, S_GET_ATTACHED_SURFACE, &get_back)?;
+        c.com(a, l, FRONT, S_FLIP, &[Arg::I(0), Arg::I(0)])?;
+        c.com(a, l, FRONT, S_GET_FLIP_STATUS, &[Arg::I(DDGFS_ISFLIPDONE)])?;
+        let wait = [Arg::I(until), Arg::I(0)];
+        c.com(a, l, DD, DD_WAIT_FOR_VERTICAL_BLANK, &wait)?;
+        c.com(a, l, FRONT, S_GET_FLIP_STATUS, &[Arg::I(DDGFS_ISFLIPDONE)])?;
+        let lock = [Arg::I(0), Arg::At(LOCKED), Arg::I(0), Arg::I(0)];
+        c.com(a, l, BACK, S_LOCK, &lock)?;
+        c.com(a, l, BACK, S_UNLOCK, &[Arg::I(0)])?;
+        c.com(a, l, FRONT, S_FLIP, &[Arg::I(0), Arg::I(0)])?;
+        finish(a, l)
+    });
+    let mut cpu = machine_with_card("flip_and_frame", program, card);
+    run_until_done(&mut cpu, data);
+    let got = results(&mut cpu, data, 13);
+    assert_eq!(got[6..], answers, "{card:?}, {chain:?}, waited for {until}");
+}
+
+/// On the Voodoo3 a flip made as a retrace begins is still to show until
+/// the next one, 13.3 ms later at 75 Hz. A Lock refused for it leaves 0 as
+/// the surface's address (`fixtures/probe-flip-pending`). The ToadForce,
+/// whose card wasn't probed, waits only until this retrace ends.
+#[test]
+fn a_flip_made_in_the_retrace_holds_lock_for_a_frame_on_the_voodoo3() {
+    const DDLOCK_WAIT: u32 = 1;
+    const ADDRESS: u32 = LOCKED + 0x24;
+    let mut d = flip_chain_data();
+    put32(&mut d, CAPS, DDSCAPS_BACKBUFFER);
+    put32(&mut d, LOCKED, 108);
+    put32(&mut d, ADDRESS, 0xA5A5_A5A5);
+    let (program, data) = program(&[USER32, DDRAW], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        start_flip_chain(a, l, &mut c)?;
+        let get_back = [Arg::At(CAPS), Arg::At(BACK)];
+        c.com(a, l, FRONT, S_GET_ATTACHED_SURFACE, &get_back)?;
+        let wait = [Arg::I(DDWAITVB_BLOCKBEGIN), Arg::I(0)];
+        c.com(a, l, DD, DD_WAIT_FOR_VERTICAL_BLANK, &wait)?;
+        c.com(a, l, FRONT, S_FLIP, &[Arg::I(0), Arg::I(0)])?;
+        for flags in [0, DDLOCK_WAIT] {
+            let lock = [Arg::I(0), Arg::At(LOCKED), Arg::I(flags), Arg::I(0)];
+            c.com(a, l, BACK, S_LOCK, &lock)?;
+            a.inc(dword_ptr(l.at(POLLS)))?;
+        }
+        finish(a, l)
+    });
+    // How long Lock waits, in hundredths of a frame.
+    for (card, wait) in [(FlipCard::Voodoo3, 90..=100), (FlipCard::ToadForce, 1..=10)] {
+        let mut cpu = machine_with_card("flip_in_retrace", program.clone(), card);
+        let mut times = Vec::new();
+        for calls in 1..=2 {
+            run_flip_queue(&mut cpu, data, calls, &mut times);
+            let refused = peek(&cpu, data + ADDRESS) == 0;
+            assert_eq!(refused, calls == 1, "{card:?}: Lock {calls}");
+        }
+        let got = results(&mut cpu, data, 10);
+        assert_eq!(got[6..], [0, 0, DDERR_WASSTILLDRAWING, 0], "{card:?}");
+        let frame = cpu.bus.vga.timing().frame_ns();
+        let held = times[1] - times[0];
+        assert!(wait.contains(&(held * 100 / frame)), "{card:?}: {held} ns");
+    }
+}
+
+/// The ViRGE's driver takes one flip and refuses the next until it has
+/// shown. It holds Lock of the buffer still on the screen as well, here
+/// the back buffer. The plain SVGA doesn't: no such card was probed.
+#[test]
+fn a_card_without_a_queue_refuses_the_second_flip() {
+    let refused = DDERR_WASSTILLDRAWING;
+    let cards = [
+        (FlipCard::S3, [refused, 0], 1),
+        (FlipCard::Svga, [0, DDERR_SURFACEBUSY], 0),
+    ];
+    for (card, locks, last) in cards {
+        let (program, data) = flip_queue_program(Chain::Plain8);
+        let mut cpu = machine_with_card("flip_queue", program, card);
+        let mut times = Vec::new();
+        run_flip_queue(&mut cpu, data, 9, &mut times);
+        let got = results(&mut cpu, data, 15)[7..].to_vec();
+        assert_eq!(got[..6], [0, refused, refused, refused, refused, refused]);
+        assert_eq!(got[6..], locks, "{card:?}");
+        let frames = [0, 0, 0, 0, 0, 0, 0, last];
+        assert_eq!(in_frames(&mut cpu, &times), frames, "{card:?}");
+    }
+}
+
+/// The ViRGE's driver lets a call that waits go on as the next retrace
+/// ends, sooner than a frame after the flip, and so does one made over and
+/// over with work in between (`fixtures/probe-flip-pending`). Here the flip
+/// is made in the middle of a frame.
+#[test]
+fn a_call_that_waits_for_a_flip_goes_on_after_the_retrace_on_the_s3() {
+    lock_after_a_flip_in_mid_frame(true);
+    lock_after_a_flip_in_mid_frame(false);
+}
+
+fn lock_after_a_flip_in_mid_frame(waits: bool) {
+    const SLEEP: usize = 3;
+    let mut d = flip_chain_data();
+    put32(&mut d, CAPS, DDSCAPS_BACKBUFFER);
+    put32(&mut d, LOCKED, 108);
+    let kernel32: (&str, &[&str]) = ("KERNEL32.dll", &["Sleep"]);
+    let (program, data) = program(&[USER32, DDRAW, kernel32], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        start_flip_chain(a, l, &mut c)?;
+        let get_back = [Arg::At(CAPS), Arg::At(BACK)];
+        c.com(a, l, FRONT, S_GET_ATTACHED_SURFACE, &get_back)?;
+        let frame = [Arg::I(DDWAITVB_BLOCKEND), Arg::I(0)];
+        c.com(a, l, DD, DD_WAIT_FOR_VERTICAL_BLANK, &frame)?;
+        a.inc(dword_ptr(l.at(POLLS)))?;
+        a.push(7)?;
+        a.call(l.import(SLEEP))?;
+        c.com(a, l, FRONT, S_FLIP, &[Arg::I(0), Arg::I(0)])?;
+        a.inc(dword_ptr(l.at(POLLS)))?;
+        let lock = [Arg::I(0), Arg::At(LOCKED), Arg::I(waits.into()), Arg::I(0)];
+        let mut again = a.create_label();
+        a.set_label(&mut again)?;
+        a.mov(ecx, 1500)?;
+        let mut busy = a.create_label();
+        a.set_label(&mut busy)?;
+        a.dec(ecx)?;
+        a.jnz(busy)?;
+        // Its last result is the one kept.
+        c.com(a, l, BACK, S_LOCK, &lock)?;
+        a.cmp(eax, DDERR_WASSTILLDRAWING as i32)?;
+        a.je(again)?;
+        a.inc(dword_ptr(l.at(POLLS)))?;
+        finish(a, l)
+    });
+    let mut cpu = machine_with_card("flip_asked", program, FlipCard::S3);
+    let mut times = Vec::new();
+    run_flip_queue(&mut cpu, data, 3, &mut times);
+    assert_eq!(results(&mut cpu, data, 9)[7..], [0; 2]);
+    let frame = cpu.bus.vga.timing().frame_ns();
+    let at = |i: usize| (times[i] - times[0]) * 100 / frame;
+    assert!(
+        (40..80).contains(&at(1)),
+        "the flip after {}% of a frame",
+        at(1)
+    );
+    assert!(
+        (95..105).contains(&at(2)),
+        "Lock ({waits}) after {}% of a frame",
+        at(2)
+    );
+}
+
+/// What the S3 holds of the calls that draw while a flip is still to show,
+/// as the ViRGE's driver does (`fixtures/probe-flip-pending`): those on
+/// the buffer still on the screen, here the back buffer. One that doesn't
+/// wait is refused and one that does waits for the retrace, and so does a
+/// copy from system memory whatever its flags. A copy out of that buffer
+/// and a fill of the front one go ahead, as every call does on the other
+/// cards. GetBltStatus says of that buffer what a blit would. The second
+/// flip has DDFLIP_NOVSYNC, which changes nothing there. FlipToGDISurface
+/// waits for the third and is a flip itself, which holds the back buffer
+/// again.
+#[test]
+fn the_s3_holds_blits_to_the_buffer_still_on_the_screen() {
+    const DDBLTFAST_WAIT: u32 = 0x10;
+    const DD_FLIP_TO_GDI_SURFACE: u32 = 10;
+    const S_GET_BLT_STATUS: u32 = 13;
+    const DDGBS_CANBLT: u32 = 1;
+    const DDGBS_ISBLTDONE: u32 = 2;
+    let mut d = flip_chain_data();
+    put32(&mut d, CAPS, DDSCAPS_BACKBUFFER);
+    put32(&mut d, FX, 100);
+    let surfaces = [
+        (OFFSCREEN, DDSCAPS_VIDEOMEMORY),
+        (SOURCE, DDSCAPS_SYSTEMMEMORY),
+    ];
+    let sized = DDSD_CAPS | DDSD_WIDTH | DDSD_HEIGHT;
+    for (at, (_, memory)) in DESCS.into_iter().zip(surfaces) {
+        desc(
+            &mut d,
+            at,
+            sized,
+            DDSCAPS_OFFSCREENPLAIN | memory,
+            320,
+            200,
+            0,
+        );
+    }
+    let fill = |on, flags| {
+        let flags = Arg::I(DDBLT_COLORFILL | flags);
+        (
+            on,
+            S_BLT,
+            vec![Arg::I(0), Arg::I(0), Arg::I(0), flags, Arg::At(FX)],
+        )
+    };
+    let copy = |from, to, flags| {
+        let args = [
+            Arg::I(0),
+            Arg::I(0),
+            Arg::Val(from),
+            Arg::I(0),
+            Arg::I(flags),
+        ];
+        (to, S_BLT_FAST, args.to_vec())
+    };
+    let flip = |flags| (FRONT, S_FLIP, vec![Arg::I(0), Arg::I(flags)]);
+    let calls = [
+        flip(0),
+        copy(BACK, OFFSCREEN, 0),
+        fill(FRONT, 0),
+        (BACK, S_GET_BLT_STATUS, vec![Arg::I(DDGBS_CANBLT)]),
+        (BACK, S_GET_BLT_STATUS, vec![Arg::I(DDGBS_ISBLTDONE)]),
+        fill(BACK, 0),
+        copy(OFFSCREEN, BACK, 0),
+        fill(BACK, DDBLT_WAIT),
+        flip(DDFLIP_NOVSYNC),
+        copy(OFFSCREEN, BACK, DDBLTFAST_WAIT),
+        flip(0),
+        (DD, DD_FLIP_TO_GDI_SURFACE, vec![]),
+        fill(FRONT, 0),
+        fill(BACK, 0),
+        copy(SOURCE, BACK, 0),
+    ];
+    let (program, data) = program(&[USER32, DDRAW], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        start_flip_chain(a, l, &mut c)?;
+        let get_back = [Arg::At(CAPS), Arg::At(BACK)];
+        c.com(a, l, FRONT, S_GET_ATTACHED_SURFACE, &get_back)?;
+        for (at, (slot, _)) in DESCS.into_iter().zip(surfaces) {
+            let create = [Arg::At(at), Arg::At(slot), Arg::I(0)];
+            c.com(a, l, DD, DD_CREATE_SURFACE, &create)?;
+        }
+        let frame = [Arg::I(DDWAITVB_BLOCKEND), Arg::I(0)];
+        c.com(a, l, DD, DD_WAIT_FOR_VERTICAL_BLANK, &frame)?;
+        for (on, method, args) in &calls {
+            c.com(a, l, *on, *method, args)?;
+            a.inc(dword_ptr(l.at(POLLS)))?;
+        }
+        finish(a, l)
+    });
+    let no = DDERR_WASSTILLDRAWING;
+    let s3 = [0, 0, 0, no, 0, no, no, 0, 0, 0, 0, 0, 0, no, 0];
+    let frames = [0, 0, 0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 3, 4];
+    // The second flip shows at once, and the third is refused for the first.
+    // On the Voodoo3 the second is refused too, as the chain isn't a 3D one
+    // (`fixtures/probe-flip-chains`).
+    let svga = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, no, 0, 0, 0, 0];
+    let voodoo3 = [0, 0, 0, 0, 0, 0, 0, 0, no, 0, no, 0, 0, 0, 0];
+    let cards = [
+        (FlipCard::S3, s3, Some(frames)),
+        (FlipCard::Virge, s3, Some(frames)),
+        (FlipCard::Svga, svga, Some([0; 14])),
+        (FlipCard::Voodoo3, voodoo3, None),
+        (FlipCard::ToadForce, [0; 15], None),
+    ];
+    for (card, answers, frames) in cards {
+        let mut cpu = machine_with_card("flip_and_blits", program.clone(), card);
+        let mut times = Vec::new();
+        run_flip_queue(&mut cpu, data, calls.len(), &mut times);
+        let got = results(&mut cpu, data, 24);
+        assert_eq!(got[6..9], [0; 3], "{card:?}: the surfaces are made");
+        assert_eq!(got[9..], answers, "{card:?}");
+        if let Some(frames) = frames {
+            assert_eq!(in_frames(&mut cpu, &times), frames, "{card:?}");
+        }
+    }
+}
+
+/// The slot of the texture in `beside_the_chain_program`.
+const TEXTURE: u32 = PALETTE;
+
+/// From a frame's start, a flip, then Lock with a flag of 0 of a plain
+/// surface in video memory, of one in system memory and of a texture; a
+/// second flip, and GetDC of the back buffer. POLLS counts the calls.
+fn beside_the_chain_program(chain: Chain) -> (Vec<u8>, u32) {
+    let mut d = chain_data(chain);
+    put32(&mut d, CAPS, DDSCAPS_BACKBUFFER);
+    put32(&mut d, LOCKED, 108);
+    let surfaces = [
+        (OFFSCREEN, DDSCAPS_OFFSCREENPLAIN | DDSCAPS_VIDEOMEMORY),
+        (SOURCE, DDSCAPS_OFFSCREENPLAIN | DDSCAPS_SYSTEMMEMORY),
+        (TEXTURE, DDSCAPS_TEXTURE | DDSCAPS_VIDEOMEMORY),
+    ];
+    for (at, (_, caps)) in DESCS.into_iter().zip(surfaces) {
+        plain_desc(&mut d, at, (64, 64, 16));
+        put32(&mut d, at + 0x68, caps);
+    }
+    program(&[USER32, DDRAW], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        start_flip_chain(a, l, &mut c)?;
+        let get_back = [Arg::At(CAPS), Arg::At(BACK)];
+        c.com(a, l, FRONT, S_GET_ATTACHED_SURFACE, &get_back)?;
+        for (at, (slot, _)) in DESCS.into_iter().zip(surfaces) {
+            let create = [Arg::At(at), Arg::At(slot), Arg::I(0)];
+            c.com(a, l, DD, DD_CREATE_SURFACE, &create)?;
+        }
+        let frame = [Arg::I(DDWAITVB_BLOCKEND), Arg::I(0)];
+        c.com(a, l, DD, DD_WAIT_FOR_VERTICAL_BLANK, &frame)?;
+        a.inc(dword_ptr(l.at(POLLS)))?;
+        let flip = [Arg::I(0), Arg::I(0)];
+        c.com(a, l, FRONT, S_FLIP, &flip)?;
+        a.inc(dword_ptr(l.at(POLLS)))?;
+        for (slot, _) in surfaces {
+            let lock = [Arg::I(0), Arg::At(LOCKED), Arg::I(0), Arg::I(0)];
+            c.com(a, l, slot, S_LOCK, &lock)?;
+            a.inc(dword_ptr(l.at(POLLS)))?;
+        }
+        c.com(a, l, FRONT, S_FLIP, &flip)?;
+        a.inc(dword_ptr(l.at(POLLS)))?;
+        c.com(a, l, BACK, S_GET_DC, &[Arg::At(SURFACE_DC)])?;
+        a.inc(dword_ptr(l.at(POLLS)))?;
+        finish(a, l)
+    })
+}
+
+/// While a flip of a 16-bit 3D chain is still to show, the Voodoo3's driver
+/// holds the surfaces in video memory beside the chain as well: Lock of a
+/// plain one is refused, and of a texture waits, without DDLOCK_WAIT too.
+/// GetDC of the back buffer waits as well (`fixtures/probe-flip-pending`).
+/// Beside other chains it holds the texture alone, and the second flip goes
+/// ahead after that wait (`fixtures/probe-flip-chains`). After a flip that
+/// copied it holds nothing. The ToadForce holds the chain's buffers alone,
+/// and the S3 only the back buffer, which is the one still on the screen.
+/// The plain SVGA holds none (`held_by_flip`).
+#[test]
+fn a_flip_still_to_show_holds_the_surfaces_each_card_does() {
+    let refused = DDERR_WASSTILLDRAWING;
+    let texture = ([0; 6], [0, 0, 0, 1, 1, 2]);
+    let all = ([0, refused, 0, 0, 0, 0], [0, 0, 0, 1, 1, 2]);
+    let none = ([0; 6], [0, 0, 0, 0, 1, 2]);
+    let one = ([0, 0, 0, 0, refused, 0], [0; 6]);
+    let cards = [
+        (FlipCard::Svga, Chain::Plain8, one),
+        (FlipCard::S3, Chain::Plain8, (one.0, [0, 0, 0, 0, 0, 1])),
+        (FlipCard::Voodoo3, Chain::Device16, all),
+        (FlipCard::Voodoo3, Chain::Plain16, texture),
+        (FlipCard::Voodoo3, Chain::Plain8, texture),
+        (FlipCard::Voodoo3, Chain::Copied, ([0; 6], [0, 0, 0, 0, 1, 1])),
+        (FlipCard::ToadForce, Chain::Device16, none),
+        (FlipCard::ToadForce, Chain::Plain8, none),
+    ];
+    for (card, chain, (answers, frames)) in cards {
+        let (program, data) = beside_the_chain_program(chain);
+        let mut cpu = machine_with_card("flip_holds", program, card);
+        let mut times = Vec::new();
+        run_flip_queue(&mut cpu, data, 7, &mut times);
+        let got = results(&mut cpu, data, 16);
+        assert_eq!(got[6..9], [0; 3], "{card:?}: the surfaces are made");
+        assert_eq!(got[10..], answers, "{card:?} {chain:?}");
+        let returned = in_frames(&mut cpu, &times);
+        assert_eq!(returned, frames, "{card:?} {chain:?}");
+    }
+}
+
+/// The texture's description in the programs that make no other surface
+/// beside the chain.
+const TEXTURE_DESC: u32 = DESCS[0];
+
+/// The data of a program that makes a flip chain and a texture in video
+/// memory, which it locks.
+fn chain_and_texture_data(chain: Chain) -> Vec<u8> {
+    let mut d = chain_data(chain);
+    put32(&mut d, LOCKED, 108);
+    plain_desc(&mut d, TEXTURE_DESC, (64, 64, 16));
+    let caps = DDSCAPS_TEXTURE | DDSCAPS_VIDEOMEMORY;
+    put32(&mut d, TEXTURE_DESC + 0x68, caps);
+    d
+}
+
+/// What the second thread of `call_beside_flips_program` calls.
+#[derive(Clone, Copy, Debug)]
+enum Beside {
+    Lock,
+    GetDc,
+    /// Lock and Unlock of the back buffer.
+    LockBack,
+}
+
+/// Where the first thread of `call_beside_flips_program` gathers what its
+/// later flips returned.
+const FLIP_ERRORS: u32 = 0x8A8;
+
+/// Three flips, then a second thread that locks a texture in video memory
+/// or the back buffer, or takes the texture's DC, and counts in WORKER once
+/// it has, while the first goes on flipping without end and counts those
+/// flips in FRAMES.
+fn call_beside_flips_program(call: Beside, chain: Chain) -> (Vec<u8>, u32) {
+    const CREATE_THREAD: usize = 3;
+    let kernel32: (&str, &[&str]) = ("KERNEL32.dll", &["CreateThread"]);
+    let imports = [USER32, DDRAW, kernel32];
+    let mut d = chain_and_texture_data(chain);
+    put32(&mut d, CAPS, DDSCAPS_BACKBUFFER);
+    program(&imports, &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        start_flip_chain(a, l, &mut c)?;
+        let get_back = [Arg::At(CAPS), Arg::At(BACK)];
+        c.com(a, l, FRONT, S_GET_ATTACHED_SURFACE, &get_back)?;
+        let create = [Arg::At(TEXTURE_DESC), Arg::At(TEXTURE), Arg::I(0)];
+        c.com(a, l, DD, DD_CREATE_SURFACE, &create)?;
+        let flip = [Arg::I(0), Arg::I(DDFLIP_WAIT)];
+        for _ in 0..3 {
+            c.com(a, l, FRONT, S_FLIP, &flip)?;
+        }
+        start_worker_after(a, l, CREATE_THREAD, |a| {
+            let lock = [Arg::I(0), Arg::At(LOCKED), Arg::I(1), Arg::I(0)];
+            match call {
+                Beside::Lock => c.com(a, l, TEXTURE, S_LOCK, &lock),
+                Beside::GetDc => c.com(a, l, TEXTURE, S_GET_DC, &[Arg::At(SURFACE_DC)]),
+                Beside::LockBack => {
+                    c.com(a, l, BACK, S_LOCK, &lock)?;
+                    c.com(a, l, BACK, S_UNLOCK, &[Arg::I(0)])
+                }
+            }
+        })?;
+        let mut again = a.create_label();
+        a.set_label(&mut again)?;
+        c.com(a, l, FRONT, S_FLIP, &flip)?;
+        a.or(dword_ptr(l.at(FLIP_ERRORS)), eax)?;
+        a.inc(dword_ptr(l.at(FRAMES)))?;
+        a.jmp(again)
+    })
+}
+
+/// Lock and GetDC return while another thread flips without end, which
+/// always has a flip to show. Its flips don't fail with DDERR_SURFACEBUSY
+/// for a Lock of the back buffer that still waits
+/// (`fixtures/probe-flip-pending`, two threads).
+#[test]
+fn calls_return_while_another_thread_goes_on_flipping() {
+    for call in [Beside::Lock, Beside::GetDc, Beside::LockBack] {
+        for chain in [Chain::Plain8, Chain::Device16] {
+            returns_beside_flips(call, chain);
+        }
+    }
+}
+
+fn returns_beside_flips(call: Beside, chain: Chain) {
+    let (program, data) = call_beside_flips_program(call, chain);
+    let test = format!("{call:?}_beside_flips_{chain:?}");
+    let mut cpu = machine_with_card(&test, program, FlipCard::Voodoo3);
+    for _ in 0..400_000 {
+        cpu.bus.start_batch(cpu.bus.clock.icount + 200);
+        run_batch(&mut cpu, &mut NoHook, false);
+        if cpu.cr0 & 0x8000_0001 != 0x8000_0001 {
+            continue;
+        }
+        let flips = peek(&cpu, data + FRAMES);
+        assert!(flips <= 10, "{call:?} waits after {flips} more flips");
+        if peek(&cpu, data + WORKER) > 0 {
+            // The buffer, the texture, the three flips and the second
+            // thread's call.
+            let got = results(&mut cpu, data, 11);
+            assert_eq!(got[5..], [0; 6]);
+            assert_eq!(peek(&cpu, data + FLIP_ERRORS), 0, "{call:?}");
+            return;
+        }
+    }
+    panic!("{call:?} didn't return");
+}
+
+/// The slots of the chain's two back buffers, as GetAttachedSurface gives
+/// them, in `chain_of_two_program`.
+const BACKS: [u32; 2] = [BACK, OFFSCREEN];
+
+/// From a frame's start, a flip in a chain with two back buffers for each
+/// of `flips`, with those flags, to the second one if it says so, then Lock
+/// with a flag of 0 of the first back buffer, of the second and of the
+/// front buffer. POLLS is 2 once it has flipped, a few thousand
+/// instructions before the first Lock.
+fn chain_of_two_program(flips: &[(bool, u32)], chain: Chain) -> (Vec<u8>, u32) {
+    let mut d = chain_data(chain);
+    put32(&mut d, DESC + 0x14, 2);
+    put32(&mut d, CAPS, DDSCAPS_BACKBUFFER);
+    put32(&mut d, NEXT_CAPS, DDSCAPS_FLIP);
+    put32(&mut d, LOCKED, 108);
+    program(&[USER32, DDRAW], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        start_flip_chain(a, l, &mut c)?;
+        let after = [(FRONT, CAPS, BACKS[0]), (BACKS[0], NEXT_CAPS, BACKS[1])];
+        for (of, caps, to) in after {
+            let get = [Arg::At(caps), Arg::At(to)];
+            c.com(a, l, of, S_GET_ATTACHED_SURFACE, &get)?;
+        }
+        let frame = [Arg::I(DDWAITVB_BLOCKEND), Arg::I(0)];
+        c.com(a, l, DD, DD_WAIT_FOR_VERTICAL_BLANK, &frame)?;
+        for &(named, flags) in flips {
+            let target = if named { Arg::Val(BACKS[1]) } else { Arg::I(0) };
+            c.com(a, l, FRONT, S_FLIP, &[target, Arg::I(flags)])?;
+        }
+        a.mov(dword_ptr(l.at(POLLS)), 2)?;
+        a.mov(ecx, 2_000)?;
+        let mut pause = a.create_label();
+        a.set_label(&mut pause)?;
+        a.dec(ecx)?;
+        a.jnz(pause)?;
+        for slot in [BACKS[0], BACKS[1], FRONT] {
+            let lock = [Arg::I(0), Arg::At(LOCKED), Arg::I(0), Arg::I(0)];
+            c.com(a, l, slot, S_LOCK, &lock)?;
+        }
+        finish(a, l)
+    })
+}
+
+/// With two back buffers, only the one that took the picture still on the
+/// screen is held: the last after a plain flip, and the target of a flip
+/// that names one, as with the ViRGE's driver
+/// (`fixtures/probe-flip-pending`). The ToadForce holds the front buffer as
+/// well, which has the picture still to show, and so does the Voodoo3. That
+/// holds the first back buffer too if it has DDSCAPS_3DDEVICE
+/// (`fixtures/probe-flip-chains`). A machine loaded from a state saved after
+/// the flip holds the same.
+#[test]
+fn a_flip_holds_the_buffer_it_takes_off_the_screen() {
+    use rust_dos::savestate::machine as snapshot;
+    let refused = DDERR_WASSTILLDRAWING;
+    let cases = [
+        (FlipCard::ToadForce, Chain::Plain8, 0),
+        (FlipCard::ToadForce, Chain::Device16, 0),
+        (FlipCard::Voodoo3, Chain::Plain8, 0),
+        (FlipCard::Voodoo3, Chain::Plain16, 0),
+        (FlipCard::Voodoo3, Chain::Device8, refused),
+        (FlipCard::Voodoo3, Chain::Device16, refused),
+    ];
+    let cases = cases.iter().flat_map(|c| [(c, false), (c, true)]);
+    for (&(card, chain, first), named) in cases {
+        let (program, data) = chain_of_two_program(&[(named, 0)], chain);
+        let mut cpu = machine_with_card("chain_of_two", program.clone(), card);
+        run_flip_queue(&mut cpu, data, 2, &mut Vec::new());
+        assert_eq!(
+            peek(&cpu, data + RESULTS + 4 * 10),
+            0,
+            "no Lock has failed yet"
+        );
+        let state = snapshot::save(&cpu);
+        let mut loaded = machine_with_card("chain_of_two_loaded", program, card);
+        snapshot::load(&mut loaded, &state).unwrap();
+        for cpu in [&mut cpu, &mut loaded] {
+            run_until_done(cpu, data);
+            let got = results(cpu, data, 12);
+            let case = format!("{card:?} {chain:?} named {named}");
+            assert_eq!(got[5..9], [0; 4], "{case}");
+            assert_eq!(got[9..], [first, refused, refused], "{case}");
+        }
+    }
+}
+
+/// With a flip still to show, the Voodoo3's driver refuses one with
+/// DDFLIP_NOVSYNC as any other, but for a 16-bit 3D chain. From a refused
+/// flip on, it holds the buffer that was to be shown and lets go of the one
+/// still on the screen (`fixtures/probe-flip-chains`).
+#[test]
+fn a_refused_flip_holds_the_buffer_it_was_to_show_on_the_voodoo3() {
+    let no = DDERR_WASSTILLDRAWING;
+    let cases = [
+        (Chain::Plain8, false, [no, no, 0, no]),
+        (Chain::Plain8, true, [no, 0, no, no]),
+        (Chain::Plain16, false, [no, no, 0, no]),
+        (Chain::Device8, false, [no, no, no, no]),
+        (Chain::Device16, false, [0, no, no, no]),
+    ];
+    for flags in [0, DDFLIP_NOVSYNC] {
+        for (chain, named, answers) in cases {
+            let (program, data) = chain_of_two_program(&[(false, 0), (named, flags)], chain);
+            if chain == Chain::Device16 && flags == 0 {
+                // The second flip waits here, for a queue of one.
+                continue;
+            }
+            let mut cpu = machine_with_card("refused_flip", program, FlipCard::Voodoo3);
+            run_until_done(&mut cpu, data);
+            let got = results(&mut cpu, data, 13);
+            let case = format!("{chain:?} named {named}, flags {flags:X}");
+            assert_eq!(got[5..9], [0; 4], "{case}");
+            assert_eq!(got[9..], answers, "{case}");
+        }
+    }
+}
+
+/// The flips still to show go with the mode they were made in: Lock of a
+/// surface made after a mode change isn't refused for them.
+#[test]
+fn a_mode_change_ends_the_flips_still_to_show() {
+    for card in [FlipCard::Voodoo3, FlipCard::ToadForce] {
+        let mut d = chain_and_texture_data(Chain::Device16);
+        // A plain surface: Lock of a texture would wait instead.
+        let caps = DDSCAPS_OFFSCREENPLAIN | DDSCAPS_VIDEOMEMORY;
+        put32(&mut d, TEXTURE_DESC + 0x68, caps);
+        let (program, data) = program(&[USER32, DDRAW], &d, |a, l| {
+            let mut c = Calls { next: 0 };
+            start_flip_chain(a, l, &mut c)?;
+            let frame = [Arg::I(DDWAITVB_BLOCKEND), Arg::I(0)];
+            c.com(a, l, DD, DD_WAIT_FOR_VERTICAL_BLANK, &frame)?;
+            for _ in 0..3 {
+                c.com(a, l, FRONT, S_FLIP, &[Arg::I(0), Arg::I(0)])?;
+            }
+            let mode = [Arg::I(640), Arg::I(480), Arg::I(16)];
+            c.com(a, l, DD, DD_SET_DISPLAY_MODE, &mode)?;
+            let create = [Arg::At(TEXTURE_DESC), Arg::At(OFFSCREEN), Arg::I(0)];
+            c.com(a, l, DD, DD_CREATE_SURFACE, &create)?;
+            let lock = [Arg::I(0), Arg::At(LOCKED), Arg::I(0), Arg::I(0)];
+            c.com(a, l, OFFSCREEN, S_LOCK, &lock)?;
+            finish(a, l)
+        });
+        let mut cpu = machine_with_card("flips_and_a_mode_change", program, card);
+        run_until_done(&mut cpu, data);
+        assert_eq!(results(&mut cpu, data, 12)[5..], [0; 7], "{card:?}");
+    }
+}
+
+/// A state saved with a flip still to show goes on as the machine did: each
+/// later call returns with the same result at the same emulated time.
+#[test]
+fn queued_flips_survive_a_save_state() {
+    use rust_dos::savestate::machine as snapshot;
+    for card in [FlipCard::Voodoo3, FlipCard::ToadForce] {
+        let (program, data) = flip_queue_program(Chain::Device16);
+        let mut cpu = machine_with_card("flip_queue_state", program.clone(), card);
+        let mut times = Vec::new();
+        run_flip_queue(&mut cpu, data, 4, &mut times);
+        let state = snapshot::save(&cpu);
+        let mut other = machine_with_card("flip_queue_state_loaded", program, card);
+        snapshot::load(&mut other, &state).unwrap();
+        let mut loaded = times.clone();
+        run_flip_queue(&mut cpu, data, 9, &mut times);
+        run_flip_queue(&mut other, data, 9, &mut loaded);
+        assert_eq!(loaded, times, "{card:?}");
+        assert_eq!(results(&mut other, data, 15), results(&mut cpu, data, 15));
+    }
+}
+
 #[test]
 fn flip_status_polled_with_nothing_in_between_waits_for_the_frame() {
     // GetFlipStatus of the back buffer right after a flip: the flip is
@@ -889,6 +1770,7 @@ fn flip_status_polled_with_work_in_between_runs_every_call() {
 }
 
 const DDERR_SURFACEBUSY: u32 = 0x8876_01AE;
+const DDERR_NOTLOCKED: u32 = 0x8876_0248;
 
 #[test]
 fn flip_status_says_a_locked_chain_cant_flip() {
@@ -960,56 +1842,116 @@ fn flip_status_says_a_locked_chain_cant_flip() {
 
 /// Windows 98 SE rounds the rows of a system-memory offscreen surface
 /// up to 8 bytes (fixtures/probe-ddraw-sysmem-pitch): 350 pixels of 16
-/// bits take 704 bytes, 3 of 8 bits take 8. A format of 0 bits leaves
-/// the surface at the desktop's depth.
+/// bits take 704 bytes, 3 of 8 bits take 8.
 #[test]
 fn a_system_memory_surface_has_rows_of_a_multiple_of_8_bytes() {
-    for (width, format) in [(3, 0), (350, 0), (350, 16), (3, 8), (13, 24)] {
-        let mut d = data();
-        let flags = DDSD_CAPS | DDSD_WIDTH | DDSD_HEIGHT;
-        let caps = DDSCAPS_OFFSCREENPLAIN | DDSCAPS_SYSTEMMEMORY;
-        if format == 0 {
-            desc(&mut d, DESC, flags, caps, width, 4, 0);
-        } else {
-            desc(&mut d, DESC, flags | DDSD_PIXELFORMAT, caps, width, 4, 0);
-            let masks = match format {
-                8 => [0; 3],
-                16 => [0xF800, 0x07E0, 0x001F],
-                _ => [0xFF_0000, 0xFF00, 0xFF],
-            };
-            let pf = DESC + 0x48;
-            put32(&mut d, pf, 32);
-            put32(&mut d, pf + 4, if format == 8 { 0x60 } else { 0x40 });
-            put32(&mut d, pf + 12, format);
-            for (i, m) in masks.iter().enumerate() {
-                put32(&mut d, pf + 16 + 4 * i as u32, *m);
-            }
-        }
-        put32(&mut d, LOCKED, 108);
-        let (program, data) = program(&[USER32, DDRAW], &d, |a, l| {
-            let mut c = Calls { next: 0 };
-            start(a, l, &mut c, (0, 0, 320, 200))?;
-            let level = [Arg::Val(HWND), Arg::I(DDSCL_NORMAL)];
-            c.com(a, l, DD, DD_SET_COOPERATIVE_LEVEL, &level)?;
-            let create = [Arg::At(DESC), Arg::At(OFFSCREEN), Arg::I(0)];
-            c.com(a, l, DD, DD_CREATE_SURFACE, &create)?;
-            let lock = [Arg::I(0), Arg::At(LOCKED), Arg::I(1), Arg::I(0)];
-            c.com(a, l, OFFSCREEN, S_LOCK, &lock)?;
-            c.com(a, l, OFFSCREEN, S_UNLOCK, &[Arg::I(0)])?;
-            finish(a, l)
-        });
-        let mut cpu = machine(&format!("sysmem_pitch_{width}_{format}"), program);
-        run_until_done(&mut cpu, data);
-        assert_eq!(results(&mut cpu, data, 5)[1..], [0; 4], "{width} pixels, format {format}");
-        // DDSURFACEDESC: lPitch at 10h, the format's dwRGBBitCount at 54h.
-        let bits = peek(&cpu, data + LOCKED + 0x54);
-        if format != 0 {
-            assert_eq!(bits, format);
-        }
-        let pitch = peek(&cpu, data + LOCKED + 0x10);
-        let row = (width * bits).div_ceil(8);
-        assert_eq!(pitch, row.next_multiple_of(8), "{width} pixels of {bits} bits");
+    check_system_memory_pitches(DDSCAPS_OFFSCREENPLAIN, 8);
+    check_system_memory_pitches(DDSCAPS_TEXTURE, 8);
+    // They also take a format that isn't the screen's.
+    for (width, format) in [(3, 8), (3, 24)] {
+        check_system_memory_pitch(DDSCAPS_OFFSCREENPLAIN, 8, 16, width, format);
+        check_system_memory_pitch(DDSCAPS_TEXTURE, 8, 16, width, format);
     }
+}
+
+/// With DDSCAPS_SYSTEMMEMORY alone the rows are rounded up to 4 bytes
+/// (fixtures/probe-ddraw-text-surface): 350 pixels of 16 bits take 700.
+/// Midtown Madness reads its race's texts from such a surface with rows
+/// of the width times two bytes, so padding slants them.
+#[test]
+fn a_system_memory_surface_without_a_use_has_rows_of_a_multiple_of_4_bytes() {
+    check_system_memory_pitches(0, 4);
+    check_system_memory_pitches(DDSCAPS_3DDEVICE, 4);
+    check_system_memory_pitches(DDSCAPS_OWNDC, 4);
+    check_system_memory_pitches(DDSCAPS_3DDEVICE | DDSCAPS_OWNDC, 4);
+    check_system_memory_pitches(DDSCAPS_BACKBUFFER, 4);
+}
+
+/// Check the rows of system memory surfaces with the caps `kind` added,
+/// in full-screen modes of 8, 16 and 32 bits.
+fn check_system_memory_pitches(kind: u32, align: u32) {
+    for (mode, width, format) in [(8, 3, 0), (16, 58, 0), (16, 350, 0), (16, 350, 16), (32, 3, 0)] {
+        check_system_memory_pitch(kind, align, mode, width, format);
+    }
+}
+
+/// Make a system memory surface with the caps `kind` added in a mode of
+/// `mode` bits, with a pixel format of `format` bits unless that is 0,
+/// and check that Lock gives rows of the width rounded up to `align`
+/// bytes.
+fn check_system_memory_pitch(kind: u32, align: u32, mode: u32, width: u32, format: u32) {
+    let mut d = data();
+    let mut flags = DDSD_CAPS | DDSD_WIDTH | DDSD_HEIGHT;
+    if format != 0 {
+        flags |= DDSD_PIXELFORMAT;
+    }
+    desc(&mut d, DESC, flags, kind | DDSCAPS_SYSTEMMEMORY, width, 4, 0);
+    if format != 0 {
+        let masks = match format {
+            8 => [0; 3],
+            16 => [0xF800, 0x07E0, 0x001F],
+            _ => [0xFF_0000, 0xFF00, 0xFF],
+        };
+        let pf = DESC + 0x48;
+        put32(&mut d, pf, 32);
+        put32(&mut d, pf + 4, if format == 8 { 0x60 } else { 0x40 });
+        put32(&mut d, pf + 12, format);
+        for (i, m) in masks.iter().enumerate() {
+            put32(&mut d, pf + 16 + 4 * i as u32, *m);
+        }
+    }
+    put32(&mut d, LOCKED, 108);
+    let (program, data) = program(&[USER32, DDRAW], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        start(a, l, &mut c, (0, 0, 320, 200))?;
+        let level = [Arg::Val(HWND), Arg::I(DDSCL_EXCLUSIVE | DDSCL_FULLSCREEN)];
+        c.com(a, l, DD, DD_SET_COOPERATIVE_LEVEL, &level)?;
+        let size = [Arg::I(640), Arg::I(480), Arg::I(mode)];
+        c.com(a, l, DD, DD_SET_DISPLAY_MODE, &size)?;
+        let create = [Arg::At(DESC), Arg::At(OFFSCREEN), Arg::I(0)];
+        c.com(a, l, DD, DD_CREATE_SURFACE, &create)?;
+        let lock = [Arg::I(0), Arg::At(LOCKED), Arg::I(1), Arg::I(0)];
+        c.com(a, l, OFFSCREEN, S_LOCK, &lock)?;
+        c.com(a, l, OFFSCREEN, S_UNLOCK, &[Arg::I(0)])?;
+        finish(a, l)
+    });
+    let mut cpu = machine(&format!("sysmem_pitch_{kind}_{mode}_{width}_{format}"), program);
+    run_until_done(&mut cpu, data);
+    let what = format!("caps {kind:X}, mode of {mode} bits, {width} pixels, format {format}");
+    assert_eq!(results(&mut cpu, data, 7)[1..], [0; 6], "{what}");
+    // DDSURFACEDESC: lPitch at 10h, the format's dwRGBBitCount at 54h.
+    let bits = peek(&cpu, data + LOCKED + 0x54);
+    assert_eq!(bits, if format == 0 { mode } else { format }, "{what}");
+    let row = (width * bits).div_ceil(8);
+    let pitch = peek(&cpu, data + LOCKED + 0x10);
+    assert_eq!(pitch, row.next_multiple_of(align), "{what}");
+}
+
+/// GetFlipStatus of a surface that doesn't flip gives DD_OK for both
+/// flags on Windows 98 SE (DDMIP6.EXE in
+/// fixtures/probe-ddraw-attach-mipmap/), where it used to give
+/// DDERR_NOTFLIPPABLE.
+#[test]
+fn get_flip_status_of_a_surface_that_doesnt_flip_succeeds() {
+    let mut d = data();
+    let flags = DDSD_CAPS | DDSD_WIDTH | DDSD_HEIGHT;
+    let caps = DDSCAPS_OFFSCREENPLAIN | DDSCAPS_SYSTEMMEMORY;
+    desc(&mut d, DESC, flags, caps, 8, 4, 0);
+    let (program, data) = program(&[USER32, DDRAW], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        start(a, l, &mut c, (0, 0, 320, 200))?;
+        let level = [Arg::Val(HWND), Arg::I(DDSCL_NORMAL)];
+        c.com(a, l, DD, DD_SET_COOPERATIVE_LEVEL, &level)?;
+        let create = [Arg::At(DESC), Arg::At(OFFSCREEN), Arg::I(0)];
+        c.com(a, l, DD, DD_CREATE_SURFACE, &create)?;
+        for flags in [DDGFS_CANFLIP, DDGFS_ISFLIPDONE] {
+            c.com(a, l, OFFSCREEN, S_GET_FLIP_STATUS, &[Arg::I(flags)])?;
+        }
+        finish(a, l)
+    });
+    let mut cpu = machine("flip_status_not_flipping", program);
+    run_until_done(&mut cpu, data);
+    assert_eq!(results(&mut cpu, data, 5)[1..], [0; 4]);
 }
 
 const DDERR_NODC: u32 = 0x8876_024A;
@@ -1204,8 +2146,9 @@ fn a_32_bit_surfaces_dc_has_a_bi_rgb_section_with_no_bit_fields() {
 /// its flip chain: a pixel written to the back buffer and a flip of the
 /// primary that shows it. The back buffer has `back_caps` besides
 /// DDSCAPS_BACKBUFFER. The two surfaces' caps go to CAPS after the
-/// attach.
-fn attached_back_buffer_program(back_caps: u32) -> (Vec<u8>, u32) {
+/// attach. With `again` the back buffer was detached before and is
+/// attached for the second time.
+fn attached_back_buffer_program(back_caps: u32, again: bool) -> (Vec<u8>, u32) {
     let mut d = data();
     desc(&mut d, DESC, DDSD_CAPS, DDSCAPS_PRIMARYSURFACE, 0, 0, 0);
     let back_desc = DESC + 0x70;
@@ -1251,6 +2194,11 @@ fn attached_back_buffer_program(back_caps: u32) -> (Vec<u8>, u32) {
             &[Arg::At(back_desc), Arg::At(BACK), Arg::I(0)],
         )?;
         c.com(a, l, FRONT, S_ADD_ATTACHED_SURFACE, &[Arg::Val(BACK)])?;
+        if again {
+            let detach = [Arg::I(0), Arg::Val(BACK)];
+            c.com(a, l, FRONT, S_DELETE_ATTACHED_SURFACE, &detach)?;
+            c.com(a, l, FRONT, S_ADD_ATTACHED_SURFACE, &[Arg::Val(BACK)])?;
+        }
         c.com(a, l, FRONT, S_GET_CAPS, &[Arg::At(CAPS)])?;
         c.com(a, l, BACK, S_GET_CAPS, &[Arg::At(CAPS + 4)])?;
         c.com(
@@ -1270,7 +2218,7 @@ fn attached_back_buffer_program(back_caps: u32) -> (Vec<u8>, u32) {
 
 #[test]
 fn a_back_buffer_attached_to_the_primary_surface_flips_with_it() {
-    let (program, data) = attached_back_buffer_program(0);
+    let (program, data) = attached_back_buffer_program(0, false);
     let mut cpu = machine("attached_back_buffer", program);
     run_until_done(&mut cpu, data);
     assert_eq!(results(&mut cpu, data, 12)[1..], [0; 11]);
@@ -1289,15 +2237,30 @@ fn a_back_buffer_attached_to_the_primary_surface_flips_with_it() {
     assert_eq!(cpu.bus.vbe.vram[start..start + 4], [0x11, 0x22, 0x33, 0x44]);
 }
 
+/// A back buffer that is detached stays one, which a primary surface
+/// flips with when it is attached again.
+#[test]
+fn a_detached_back_buffer_flips_when_it_is_attached_again() {
+    let (program, data) = attached_back_buffer_program(0, true);
+    let mut cpu = machine("attached_again", program);
+    run_until_done(&mut cpu, data);
+    assert_eq!(results(&mut cpu, data, 14)[1..], [0; 13]);
+    let start = cpu.bus.vbe.start as usize;
+    assert_eq!(cpu.bus.vbe.vram[start..start + 4], [0x11, 0x22, 0x33, 0x44]);
+}
+
 #[test]
 fn a_back_buffer_in_system_memory_doesnt_flip_with_the_primary_surface() {
-    let (program, data) = attached_back_buffer_program(DDSCAPS_SYSTEMMEMORY);
+    let (program, data) = attached_back_buffer_program(DDSCAPS_SYSTEMMEMORY, false);
     let mut cpu = machine("attached_system_back_buffer", program);
     run_until_done(&mut cpu, data);
-    // The attach works, but the screen can't show system memory, so
-    // the two make no flip chain and the primary doesn't flip.
+    // A surface in system memory doesn't attach to one in video memory,
+    // the primary surface included, on Windows 98 SE
+    // (fixtures/probe-ddraw-attach-mipmap/), so the primary has no back
+    // buffer to flip with.
     const DDERR_NOTFLIPPABLE: u32 = 0x8876_0246;
     let mut expected = [0; 11];
+    expected[5] = DDERR_CANNOTATTACHSURFACE;
     expected[10] = DDERR_NOTFLIPPABLE;
     assert_eq!(results(&mut cpu, data, 12)[1..], expected);
     let front = peek(&cpu, data + CAPS);
@@ -1317,6 +2280,7 @@ const FRONT_LOCKED: u32 = ENTRIES;
 /// `backbuffers` back buffers asked for with DDSCAPS_SYSTEMMEMORY.
 fn system_flip_chain_data(backbuffers: u32) -> Vec<u8> {
     let mut d = data();
+    put32(&mut d, CHAIN_BITS, 8);
     let caps = DDSCAPS_PRIMARYSURFACE | DDSCAPS_FLIP | DDSCAPS_COMPLEX | DDSCAPS_SYSTEMMEMORY;
     desc(
         &mut d,
@@ -1363,7 +2327,8 @@ const SYSTEM_FRAMES: [u32; 3] = [0x4433_2211, 0x8877_6655, 0xCCBB_AA99];
 
 /// Full screen with a flip chain in system memory with one back buffer:
 /// each of SYSTEM_FRAMES drawn in the back buffer and flipped, then the
-/// front buffer locked (described at FRONT_LOCKED) and unlocked.
+/// front buffer locked (described at FRONT_LOCKED) and unlocked. No flag
+/// asks a call to wait.
 fn system_flip_chain_program() -> (Vec<u8>, u32) {
     let d = system_flip_chain_data(1);
     program(&[USER32, DDRAW], &d, |a, l| {
@@ -1378,14 +2343,15 @@ fn system_flip_chain_program() -> (Vec<u8>, u32) {
         )?;
         for value in SYSTEM_FRAMES {
             draw_first_pixels(a, l, &mut c, BACK, value)?;
-            c.com(a, l, FRONT, S_FLIP, &[Arg::I(0), Arg::I(1)])?;
+            c.com(a, l, FRONT, S_FLIP, &[Arg::I(0), Arg::I(0)])?;
         }
+        c.com(a, l, FRONT, S_GET_FLIP_STATUS, &[Arg::I(DDGFS_ISFLIPDONE)])?;
         c.com(
             a,
             l,
             FRONT,
             S_LOCK,
-            &[Arg::I(0), Arg::At(FRONT_LOCKED), Arg::I(1), Arg::I(0)],
+            &[Arg::I(0), Arg::At(FRONT_LOCKED), Arg::I(0), Arg::I(0)],
         )?;
         c.com(a, l, FRONT, S_UNLOCK, &[Arg::I(0)])?;
         finish(a, l)
@@ -1397,16 +2363,17 @@ fn system_flip_chain_program() -> (Vec<u8>, u32) {
 /// memory copies the back buffer's pixels to the screen. Every flip
 /// shows the frame just drawn, the screen stays at the start of video
 /// memory, the back buffer in system memory, and the primary surface's
-/// Lock still gives the screen.
+/// Lock still gives the screen. Each flip is done when it returns, so none
+/// is refused, as with the ViRGE's driver (`fixtures/probe-flip-pending`).
 #[test]
 fn a_flip_chain_in_system_memory_shows_every_frame() {
     let (program, data) = system_flip_chain_program();
-    let mut cpu = machine("system_flip_chain", program);
+    let mut cpu = machine_with_card("system_flip_chain", program, FlipCard::S3);
     run_until_done(&mut cpu, data);
     // The calls after CreateWindowExA's all succeed: 5 to make the chain
-    // and find the back buffer, 3 a frame, and the front buffer's Lock
-    // and Unlock.
-    assert_eq!(results(&mut cpu, data, 17)[1..], [0; 16]);
+    // and find the back buffer, 3 a frame, GetFlipStatus, and the front
+    // buffer's Lock and Unlock.
+    assert_eq!(results(&mut cpu, data, 18)[1..], [0; 17]);
     assert_eq!(cpu.bus.vbe.start, 0);
     let last = SYSTEM_FRAMES[SYSTEM_FRAMES.len() - 1];
     assert_eq!(cpu.bus.vbe.vram[..4], last.to_le_bytes());
@@ -3041,8 +4008,9 @@ fn a_window_minimized_from_maximized_is_restored_maximized() {
 /// SW_SHOWMINIMIZED with no flags and restored with SW_RESTORE;
 /// maximized, minimized and restored with SW_SHOWNOACTIVATE. IsZoomed
 /// after each restore. Then, back at its normal size, maximized by
-/// SetWindowPlacement with another normal rectangle, and restored with
-/// SW_RESTORE: its rectangle.
+/// SetWindowPlacement with another normal rectangle and no flags, and
+/// restored with SW_RESTORE: its rectangle, and GetWindowPlacement before
+/// and after, to MODE and MODE + 0x40.
 fn placement_restore_program() -> (Vec<u8>, u32) {
     const SW_SHOWMINIMIZED: u32 = 2;
     const SW_MAXIMIZE: u32 = 3;
@@ -3054,6 +4022,7 @@ fn placement_restore_program() -> (Vec<u8>, u32) {
     const M_IS_ZOOMED: usize = 2;
     const M_SET_WINDOW_PLACEMENT: usize = 3;
     const M_GET_WINDOW_RECT: usize = 4;
+    const M_GET_WINDOW_PLACEMENT: usize = 5;
     let user32: (&str, &[&str]) = (
         "USER32.DLL",
         &[
@@ -3062,6 +4031,7 @@ fn placement_restore_program() -> (Vec<u8>, u32) {
             "IsZoomed",
             "SetWindowPlacement",
             "GetWindowRect",
+            "GetWindowPlacement",
         ],
     );
     let mut d = screen_data();
@@ -3098,9 +4068,11 @@ fn placement_restore_program() -> (Vec<u8>, u32) {
         c.api(a, l, M_IS_ZOOMED, &hwnd)?;
         c.api(a, l, M_SHOW_WINDOW, &show(SW_RESTORE))?;
         c.api(a, l, M_SET_WINDOW_PLACEMENT, &place(MODE2))?;
+        c.api(a, l, M_GET_WINDOW_PLACEMENT, &place(MODE))?;
         c.api(a, l, M_SHOW_WINDOW, &show(SW_RESTORE))?;
         let rect = [Arg::Val(HWND), Arg::At(RECT)];
         c.api(a, l, M_GET_WINDOW_RECT, &rect)?;
+        c.api(a, l, M_GET_WINDOW_PLACEMENT, &place(MODE + 0x40))?;
         finish(a, l)
     })
 }
@@ -3113,12 +4085,15 @@ fn set_window_placement_says_whether_a_restore_maximizes() {
     // maximized, as SW_RESTORE does (fixtures/probe-restore-maximized).
     // A window that SetWindowPlacement maximizes is restored to the
     // placement's rcNormalPosition, which WINDOWPLACEMENT's
-    // documentation defines as its restored position.
+    // documentation defines as its restored position. GetWindowPlacement
+    // gives WPF_RESTORETOMAXIMIZED while it is maximized, and not after
+    // that, as SetWindowPlacement's flags didn't have it
+    // (fixtures/probe-set-window-placement).
     let (program, data) = placement_restore_program();
     let mut cpu = machine("placement_restore", program);
     run_until_done(&mut cpu, data);
-    let r = results(&mut cpu, data, 16);
-    assert!(r[0] != 0, "{r:?}");
+    let r = results(&mut cpu, data, 18);
+    assert!(r[0] != 0 && r[14] != 0 && r[17] != 0, "{r:?}");
     assert_eq!([r[1], r[5], r[13]], [1, 1, 1], "SetWindowPlacement succeeds");
     assert_eq!(r[3], 1, "WPF_RESTORETOMAXIMIZED: maximized by SW_RESTORE");
     assert_eq!(r[7], 0, "no flags: SW_RESTORE gives the normal size");
@@ -3127,6 +4102,186 @@ fn set_window_placement_says_whether_a_restore_maximizes() {
         .map(|i| peek(&cpu, data + RECT + 4 * i) as i32)
         .collect();
     assert_eq!(rect, [10, 20, 110, 70], "the placement's normal rectangle");
+    // GetWindowPlacement's flags and showCmd.
+    let placement = |at: u32| [4, 8].map(|i| peek(&cpu, data + at + i));
+    assert_eq!(placement(MODE), [2, 3], "maximized");
+    assert_eq!(placement(MODE + 0x40), [0, 1], "restored");
+}
+
+/// `screen_window`'s window, given up to four WINDOWPLACEMENTs (length,
+/// show command and normal rectangle) by SetWindowPlacement, each followed
+/// by GetWindowRect to `PIXELS` on.
+fn placement_moves_program(placements: &[(u32, u32, [u32; 4])]) -> (Vec<u8>, u32) {
+    const M_SET_WINDOW_PLACEMENT: usize = 1;
+    const M_GET_WINDOW_RECT: usize = 2;
+    let user32: (&str, &[&str]) = (
+        "USER32.DLL",
+        &["CreateWindowExA", "SetWindowPlacement", "GetWindowRect"],
+    );
+    assert!(placements.len() <= 4, "SEEN comes after the fourth");
+    let mut d = screen_data();
+    for (n, &(length, cmd, normal)) in (0..).zip(placements) {
+        let words = [length, 0, cmd, !0, !0, !0, !0];
+        for (i, v) in (0..).zip(words.into_iter().chain(normal)) {
+            put32(&mut d, MODE + 0x40 * n + 4 * i, v);
+        }
+    }
+    program(&[user32], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        screen_window(a, l, &mut c, (200, 100))?;
+        for i in 0..placements.len() as u32 {
+            let place = [Arg::Val(HWND), Arg::At(MODE + 0x40 * i)];
+            c.api(a, l, M_SET_WINDOW_PLACEMENT, &place)?;
+            let rect = [Arg::Val(HWND), Arg::At(PIXELS + 16 * i)];
+            c.api(a, l, M_GET_WINDOW_RECT, &rect)?;
+        }
+        finish(a, l)
+    })
+}
+
+#[test]
+fn set_window_placement_moves_the_window_with_any_show_command() {
+    // Windows 98 SE moves the window with SW_SHOWDEFAULT too, brings one
+    // that is wholly off the work area back onto it, and refuses a
+    // structure of another length (fixtures/probe-set-window-placement).
+    // Flight Simulator 2000 places its window with SW_SHOWDEFAULT.
+    const SW_SHOWNORMAL: u32 = 1;
+    const SW_SHOWDEFAULT: u32 = 10;
+    let (program, data) = placement_moves_program(&[
+        (44, SW_SHOWDEFAULT, [10, 20, 110, 70]),
+        (44, SW_SHOWNORMAL, [20000, 20000, 20100, 20050]),
+        (0, SW_SHOWNORMAL, [30, 40, 130, 90]),
+    ]);
+    let mut cpu = machine("placement_moves", program);
+    run_until_done(&mut cpu, data);
+    let r = results(&mut cpu, data, 7);
+    assert!(r[0] != 0, "{r:?}");
+    assert_eq!([r[1], r[3], r[5]], [1, 1, 0], "what it returns");
+    let rect = |n: u32| -> Vec<i32> {
+        (0..4)
+            .map(|i| peek(&cpu, data + PIXELS + 16 * n + 4 * i) as i32)
+            .collect()
+    };
+    assert_eq!(rect(0), [10, 20, 110, 70], "SW_SHOWDEFAULT");
+    let (w, h) = (640, 480);
+    assert_eq!(rect(1), [w - 100, h - 50, w, h], "back on the screen");
+    assert_eq!(rect(2), rect(1), "a refused structure moves nothing");
+}
+
+#[test]
+fn set_window_placement_takes_signed_words_and_only_known_show_commands() {
+    // Windows 98 SE takes each edge of 65531, 65515, 95, 29 by its signed
+    // low word, so the window isn't one to bring back onto the work area.
+    // With the show commands 11 and 12 it only moves a
+    // window (fixtures/probe-set-window-placement); ShowWindow's 11 would
+    // minimize this one.
+    const SW_SHOWNORMAL: u32 = 1;
+    let (program, data) = placement_moves_program(&[
+        (44, SW_SHOWNORMAL, [65531, 65515, 95, 29]),
+        (44, 11, [30, 40, 130, 90]),
+        (44, 12, [50, 60, 150, 110]),
+    ]);
+    let mut cpu = machine_made("placement_signed", program, |base| {
+        let mut cpu = Cpu::new(base);
+        cpu.bus.win32.version = WindowsVersion::Win98Se;
+        cpu
+    });
+    run_until_done(&mut cpu, data);
+    let r = results(&mut cpu, data, 7);
+    assert!(r.iter().all(|&v| v != 0), "{r:?}");
+    let rect = |n: u32| -> Vec<i32> {
+        (0..4)
+            .map(|i| peek(&cpu, data + PIXELS + 16 * n + 4 * i) as i32)
+            .collect()
+    };
+    assert_eq!(rect(0), [-5, -21, 95, 29], "signed words");
+    assert_eq!(rect(1), [30, 40, 130, 90], "show command 11");
+    assert_eq!(rect(2), [50, 60, 150, 110], "show command 12");
+}
+
+/// A child window, minimized by SetWindowPlacement with a ptMinPosition
+/// but without WPF_SETMINPOSITION and then with it, and its top-level
+/// parent, with one below the screen and the flag. Each call is followed
+/// by GetWindowRect to `PIXELS` on, the child restored between its. Last,
+/// GetWindowPlacement of the parent, to MODE2.
+fn minimized_place_program() -> (Vec<u8>, u32) {
+    const SW_SHOWMINIMIZED: u32 = 2;
+    const M_SET_WINDOW_PLACEMENT: usize = 1;
+    const M_GET_WINDOW_RECT: usize = 2;
+    const M_GET_WINDOW_PLACEMENT: usize = 3;
+    const M_SHOW_WINDOW: usize = 4;
+    const SW_SHOWNORMAL: u32 = 1;
+    // The second call's result.
+    const CHILD: u32 = RESULTS + 4;
+    let user32: (&str, &[&str]) = (
+        "USER32.DLL",
+        &[
+            "CreateWindowExA",
+            "SetWindowPlacement",
+            "GetWindowRect",
+            "GetWindowPlacement",
+            "ShowWindow",
+        ],
+    );
+    let mut d = screen_data();
+    let placements = [
+        (MODE, 0, [30, 40], [5, 6, 55, 46]),
+        (MODE + 0x40, 1, [30, 40], [5, 6, 55, 46]),
+        (MODE + 0x80, 1, [0, 600], [0, 0, 400, 300]),
+    ];
+    for (at, flags, [x, y], normal) in placements {
+        let words = [44, flags, SW_SHOWMINIMIZED, x, y, !0, !0];
+        for (i, v) in (0..).zip(words.into_iter().chain(normal)) {
+            put32(&mut d, at + 4 * i, v);
+        }
+    }
+    put32(&mut d, MODE2, 44);
+    program(&[user32], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        screen_window(a, l, &mut c, (400, 300))?;
+        let i = Arg::I;
+        let (class, style) = (Arg::At(CLASS), i(WS_CHILD | WS_VISIBLE));
+        let place = [i(5), i(6), i(50), i(40)];
+        let owner = [Arg::Val(HWND), i(0), i(BASE), i(0)];
+        let child = [&[i(0), class, class, style], &place[..], &owner[..]].concat();
+        c.api(a, l, S_CREATE_WINDOW, &child)?;
+        for (n, hwnd) in [(0, CHILD), (1, CHILD), (2, HWND)] {
+            let place = [Arg::Val(hwnd), Arg::At(MODE + 0x40 * n)];
+            c.api(a, l, M_SET_WINDOW_PLACEMENT, &place)?;
+            let rect = [Arg::Val(hwnd), Arg::At(PIXELS + 16 * n)];
+            c.api(a, l, M_GET_WINDOW_RECT, &rect)?;
+            c.api(a, l, M_SHOW_WINDOW, &[Arg::Val(CHILD), i(SW_SHOWNORMAL)])?;
+        }
+        let placement = [Arg::Val(HWND), Arg::At(MODE2)];
+        c.api(a, l, M_GET_WINDOW_PLACEMENT, &placement)?;
+        finish(a, l)
+    })
+}
+
+#[test]
+fn a_minimum_position_places_a_minimized_child_and_no_top_level_window() {
+    // Windows 98 SE minimizes a window with a taskbar button to its own
+    // place whatever ptMinPosition says, and GetWindowPlacement gives that
+    // place (fixtures/probe-set-window-placement). The built-in Windows
+    // shows the caption there, so a program can't put it below the screen
+    // (#3257). A child goes where its ptMinPosition says, in its parent,
+    // but only with WPF_SETMINPOSITION, else to the bottom of the parent.
+    let (program, data) = minimized_place_program();
+    let mut cpu = machine("minimized_place", program);
+    run_until_done(&mut cpu, data);
+    let r = results(&mut cpu, data, 12);
+    for i in [0, 1, 2, 3, 5, 6, 8, 9, 11] {
+        assert!(r[i] != 0, "{r:?}");
+    }
+    let words = |at: u32, n: u32| -> Vec<i32> {
+        (0..n)
+            .map(|i| peek(&cpu, data + at + 4 * i) as i32)
+            .collect()
+    };
+    assert_eq!(words(PIXELS, 4), [0, 276, 160, 300], "the child");
+    assert_eq!(words(PIXELS + 16, 4), [30, 40, 190, 64], "with the flag");
+    assert_eq!(words(PIXELS + 32, 4), [0, 456, 160, 480], "the parent");
+    assert_eq!(words(MODE2 + 12, 2), [0, 456], "ptMinPosition");
 }
 
 /// `minimized_mode_program` with DirectDraw's mode, as Thrillride sets
@@ -3190,6 +4345,94 @@ fn a_minimized_window_stays_on_the_screen_when_directdraw_gives_the_mode_back() 
     assert_eq!(rect(RECT + 0x10), [0, 456, 160, 480], "released");
 }
 
+/// A game's window in exclusive mode with a primary surface, at 800x600
+/// if it `sets` a mode, minimized and restored: the screen's size at each
+/// step, and whether the surface is lost at the end. With `gives_back` it
+/// calls RestoreDisplayMode while it is minimized.
+fn restored_ddraw_mode_program(sets: bool, gives_back: bool, flags: u32) -> (Vec<u8>, u32) {
+    const S_SHOW_WINDOW: usize = 16;
+    const S_DISPATCH_MESSAGE: usize = 17;
+    const SW_MINIMIZE: u32 = 6;
+    const SW_RESTORE: u32 = 9;
+    let mut d = screen_data();
+    desc(&mut d, DESC, DDSD_CAPS, DDSCAPS_PRIMARYSURFACE, 0, 0, 0);
+    let dlls = [
+        SCREEN_USER32,
+        ("DDRAW.DLL", &["DirectDrawCreate"][..]),
+        ("USER32.DLL", &["ShowWindow", "DispatchMessageA"][..]),
+    ];
+    program(&dlls, &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        screen_window(a, l, &mut c, (640, 480))?;
+        let create = [Arg::I(0), Arg::At(DD), Arg::I(0)];
+        c.api(a, l, S_DIRECT_DRAW_CREATE, &create)?;
+        let level = Arg::I(DDSCL_EXCLUSIVE | DDSCL_FULLSCREEN | flags);
+        c.com(a, l, DD, DD_SET_COOPERATIVE_LEVEL, &[Arg::Val(HWND), level])?;
+        let mode = [Arg::I(800), Arg::I(600), Arg::I(16)];
+        if sets {
+            c.com(a, l, DD, DD_SET_DISPLAY_MODE, &mode)?;
+        } else {
+            c.com(a, l, DD, DD_SET_COOPERATIVE_LEVEL, &[Arg::Val(HWND), level])?;
+        }
+        let primary = [Arg::At(DESC), Arg::At(FRONT), Arg::I(0)];
+        c.com(a, l, DD, DD_CREATE_SURFACE, &primary)?;
+        screen_metrics(a, l, &mut c)?;
+        for show in [SW_MINIMIZE, SW_RESTORE] {
+            c.api(a, l, S_SHOW_WINDOW, &[Arg::Val(HWND), Arg::I(show)])?;
+            // Every message in the queue.
+            let any = Arg::I(0);
+            let peek = [Arg::At(MSG), any, any, any, Arg::I(PM_REMOVE)];
+            let (mut next, mut empty) = (a.create_label(), a.create_label());
+            a.set_label(&mut next)?;
+            c.api(a, l, S_PEEK_MESSAGE, &peek)?;
+            a.test(eax, eax)?;
+            a.jz(empty)?;
+            c.api(a, l, S_DISPATCH_MESSAGE, &[Arg::At(MSG)])?;
+            a.jmp(next)?;
+            a.set_label(&mut empty)?;
+            screen_metrics(a, l, &mut c)?;
+            if show == SW_MINIMIZE && gives_back {
+                c.com(a, l, DD, DD_RESTORE_DISPLAY_MODE, &[])?;
+            } else {
+                c.com(a, l, FRONT, S_IS_LOST, &[])?;
+            }
+        }
+        finish(a, l)
+    })
+}
+
+/// A game's window that is restored has the game's mode again, and its
+/// surface is lost, as on Windows 98 SE with S3's and 3dfx's drivers
+/// (`fixtures/probe-ddraw-deactivate`). On main the desktop's mode stayed,
+/// and Hopkins FBI, which sets its mode only once, drew stripes across the
+/// desktop. RestoreDisplayMode meanwhile doesn't change that. A game in
+/// the desktop's mode keeps its surface.
+#[test]
+fn a_restored_window_has_its_mode_again() {
+    const DDSCL_NOWINDOWCHANGES: u32 = 0x4;
+    const DDERR_SURFACELOST: u32 = 0x8876_01C2;
+    for (card, sets, gives_back, flags) in [
+        (FlipCard::S3, true, false, 0),
+        (FlipCard::Virge, true, false, 0),
+        (FlipCard::Voodoo3, true, false, 0),
+        (FlipCard::Voodoo3, true, false, DDSCL_NOWINDOWCHANGES),
+        (FlipCard::Virge, true, true, 0),
+        (FlipCard::Virge, false, false, 0),
+    ] {
+        let (program, data) = restored_ddraw_mode_program(sets, gives_back, flags);
+        let mut cpu = machine_with_card(&format!("restored_{sets}_{gives_back}_{flags}"), program, card);
+        run_until_done(&mut cpu, data);
+        let r = results(&mut cpu, data, 19);
+        let own = if sets { [800, 600] } else { [640, 480] };
+        assert_eq!(r[1..5], [0; 4], "{card:?}: {r:?}");
+        assert_eq!(r[5..7], own, "{card:?}: the game's");
+        assert_eq!(r[10..12], [640, 480], "{card:?}: minimized");
+        assert_eq!(r[16..18], own, "{card:?}: restored");
+        let lost = if sets { DDERR_SURFACELOST } else { 0 };
+        assert_eq!(r[18], lost, "{card:?}: the surface");
+    }
+}
+
 /// A window on the desktop, the screen's size, the desktop's own mode
 /// (EnumDisplaySettingsA's ENUM_REGISTRY_SETTINGS), then
 /// ChangeDisplaySettingsA to 1024x768 and the screen's size, then the
@@ -3223,7 +4466,7 @@ fn the_desktop_has_the_size_the_setting_gives_it() {
     fs::write(base.join("T.EXE"), program).unwrap();
     let mut cpu = Cpu::new(base);
     cpu.bus.win32.enabled = true;
-    // win32_desktop=800x600, as Display Properties set it on Windows.
+    // windows_resolution=800x600, as Display Properties set it on Windows.
     cpu.bus.win32.desktop = DesktopSize::Svga;
     cpu.host_console = Some(HostConsole::default());
     cpu.load_shell();
@@ -3481,6 +4724,240 @@ fn a_palette_selected_on_a_deep_desktop_realizes_in_the_background_in_an_8_bit_m
     let vram = &cpu.bus.vbe.vram;
     assert_eq!(vram[10 * 640 + 10..10 * 640 + 20], [10; 10]);
     assert_eq!(vram[19 * 640 + 19], 10);
+}
+
+/// A palette's entry.
+fn entry([r, g, b]: [u8; 3], flags: u8) -> [u8; 4] {
+    [r, g, b, flags]
+}
+
+/// Full screen at 640x480x8. With `second`, a palette of G_COLOR
+/// realized in the window's DC, a DirectDraw palette on the primary
+/// surface, and then another palette, whose entries are `second` (red,
+/// green, blue and flags), realized in the foreground in the window's
+/// DC, or with `background` in a memory DC.
+fn palettes_in_mode_program(second: Option<&[[u8; 4]]>, background: bool) -> (Vec<u8>, u32) {
+    const LOGPAL: u32 = 0xA40;
+    let mut d = screen_data();
+    desc(&mut d, DESC, DDSD_CAPS, DDSCAPS_PRIMARYSURFACE, 0, 0, 0);
+    for i in 0..256u32 {
+        put(&mut d, ENTRIES + 4 * i, &[i as u8, 0x40, 255 - i as u8, 0]);
+    }
+    // LOGPALETTEs: version 0x300, and the count.
+    let first = [entry(G_COLOR, PC_NOCOLLAPSE)];
+    for (at, entries) in [(G_LOGPAL, &first[..]), (LOGPAL, second.unwrap_or(&first))] {
+        put32(&mut d, at, (entries.len() as u32) << 16 | 0x300);
+        put(&mut d, at + 4, entries.as_flattened());
+    }
+    let dlls = [
+        GDI_USER32,
+        ("DDRAW.DLL", &["DirectDrawCreate"][..]),
+        DEEP_GDI32,
+    ];
+    program(&dlls, &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        let mut window = vec![Arg::I(0), Arg::At(CLASS), Arg::At(CLASS)];
+        window.extend([WS_POPUP | WS_VISIBLE, 0, 0, 640, 480, 0, 0, BASE, 0].map(Arg::I));
+        c.api(a, l, G_CREATE_WINDOW, &window)?;
+        a.mov(dword_ptr(l.at(HWND)), eax)?;
+        let create = [Arg::I(0), Arg::At(DD), Arg::I(0)];
+        c.api(a, l, G_DIRECT_DRAW_CREATE, &create)?;
+        let level = Arg::I(DDSCL_EXCLUSIVE | DDSCL_FULLSCREEN);
+        c.com(a, l, DD, DD_SET_COOPERATIVE_LEVEL, &[Arg::Val(HWND), level])?;
+        let mode = [Arg::I(640), Arg::I(480), Arg::I(8)];
+        c.com(a, l, DD, DD_SET_DISPLAY_MODE, &mode)?;
+        if second.is_none() {
+            return finish(a, l);
+        }
+        c.api(a, l, G_GET_DC, &[Arg::Val(HWND)])?;
+        a.mov(dword_ptr(l.at(G_HDC)), eax)?;
+        c.api(a, l, D_CREATE_DC, &[Arg::I(0)])?;
+        a.mov(dword_ptr(l.at(D_MEMORY_DC)), eax)?;
+        for (logical, handle) in [(G_LOGPAL, G_HPAL), (LOGPAL, D_HPAL)] {
+            c.api(a, l, G_CREATE_PALETTE, &[Arg::At(logical)])?;
+            a.mov(dword_ptr(l.at(handle)), eax)?;
+        }
+        let select = [Arg::Val(G_HDC), Arg::Val(G_HPAL), Arg::I(0)];
+        c.api(a, l, G_SELECT_PALETTE, &select)?;
+        c.api(a, l, G_REALIZE_PALETTE, &[Arg::Val(G_HDC)])?;
+        let primary = [Arg::At(DESC), Arg::At(FRONT), Arg::I(0)];
+        c.com(a, l, DD, DD_CREATE_SURFACE, &primary)?;
+        let caps = Arg::I(DDPCAPS_8BIT | DDPCAPS_ALLOW256);
+        let palette = [caps, Arg::At(ENTRIES), Arg::At(PALETTE), Arg::I(0)];
+        c.com(a, l, DD, DD_CREATE_PALETTE, &palette)?;
+        c.com(a, l, FRONT, S_SET_PALETTE, &[Arg::Val(PALETTE)])?;
+        let dc = if background { D_MEMORY_DC } else { G_HDC };
+        let select = [Arg::Val(dc), Arg::Val(D_HPAL), Arg::I(background as u32)];
+        c.api(a, l, G_SELECT_PALETTE, &select)?;
+        c.api(a, l, G_REALIZE_PALETTE, &[Arg::Val(dc)])?;
+        finish(a, l)
+    })
+}
+
+/// What Windows 98 SE has in the DAC in DirectDraw's 8-bit mode
+/// (fixtures/probe-ddraw-exclusive-palette, #2120).
+#[test]
+fn the_dac_has_gdis_colors_once_the_system_palette_changes() {
+    const PURPLE: [u8; 3] = [0x80, 0, 0x80];
+    let run = |second: Option<&[[u8; 4]]>, background| {
+        let (program, data) = palettes_in_mode_program(second, background);
+        let mut cpu = machine("palettes_in_mode", program);
+        run_until_done(&mut cpu, data);
+        cpu
+    };
+    // The mode set: the system palette, with its static purple, and not
+    // the VGA's colors.
+    let cpu = run(None, false);
+    let (dac, purple) = dac_entry(&cpu, 5, PURPLE);
+    assert_eq!(dac, purple, "after SetDisplayMode");
+    // A palette in the background that only shares an entry leaves
+    // DirectDraw's colors. It is Montezuma's Return's launcher, which
+    // paints behind the game.
+    let shared = entry(G_COLOR, 0);
+    let cpu = run(Some(&[shared]), true);
+    for i in [5, 10, 100] {
+        let own = [i as u8, 0x40, 255 - i as u8];
+        let (dac, own) = dac_entry(&cpu, i, own);
+        assert_eq!(dac, own, "entry {i} after the background's");
+    }
+    // One that changes a color puts all of the system palette there, and
+    // so does a new one in the foreground of the color there was.
+    for second in [D_COLOR, G_COLOR] {
+        let cpu = run(Some(&[entry(second, PC_NOCOLLAPSE)]), false);
+        let (dac, color) = dac_entry(&cpu, 10, second);
+        assert_eq!(dac, color, "the game's own color");
+        let (dac, purple) = dac_entry(&cpu, 5, PURPLE);
+        assert_eq!(dac, purple, "an entry that kept its color");
+    }
+    // So does one in the background that takes a free entry, even with
+    // the color the entry had: black, as no palette has had it yet.
+    let cpu = run(Some(&[shared, entry([0; 3], PC_NOCOLLAPSE)]), true);
+    for (i, color) in [(5, PURPLE), (10, G_COLOR), (11, [0; 3])] {
+        let (dac, color) = dac_entry(&cpu, i, color);
+        assert_eq!(dac, color, "entry {i} after a free entry was taken");
+    }
+}
+
+/// What a program does to its primary surface that has a palette.
+#[derive(Clone, Copy, Debug)]
+enum Primary {
+    /// Sets another 8-bit mode, so the surface is lost, with its palette
+    /// still set.
+    Lost,
+    /// Sets another 8-bit mode and releases the lost surface.
+    LostAndReleased,
+    /// Sets another 8-bit mode and the first one again, and releases the
+    /// lost surface, whose size is the mode's.
+    BackAndReleased,
+    /// Sets a mode of 16 bits a pixel, and the 8-bit one again.
+    Deep,
+    /// RestoreDisplayMode, to a desktop of more colours, and the 8-bit
+    /// mode again.
+    Restored,
+    /// SetPalette(NULL).
+    Bare,
+    Released,
+}
+
+/// Full screen at 640x480x8 with a DirectDraw palette on the primary
+/// surface, and then what `then` says.
+fn primary_palette_program(then: Primary) -> (Vec<u8>, u32) {
+    let mut d = data();
+    desc(&mut d, DESC, DDSD_CAPS, DDSCAPS_PRIMARYSURFACE, 0, 0, 0);
+    for i in 0..256u32 {
+        put(&mut d, ENTRIES + 4 * i, &[i as u8, 0x40, 255 - i as u8, 0]);
+    }
+    program(&[USER32, DDRAW], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        start(a, l, &mut c, (0, 0, 640, 480))?;
+        let level = Arg::I(DDSCL_EXCLUSIVE | DDSCL_FULLSCREEN);
+        c.com(a, l, DD, DD_SET_COOPERATIVE_LEVEL, &[Arg::Val(HWND), level])?;
+        let mode = [Arg::I(640), Arg::I(480), Arg::I(8)];
+        c.com(a, l, DD, DD_SET_DISPLAY_MODE, &mode)?;
+        let primary = [Arg::At(DESC), Arg::At(FRONT), Arg::I(0)];
+        c.com(a, l, DD, DD_CREATE_SURFACE, &primary)?;
+        let caps = Arg::I(DDPCAPS_8BIT | DDPCAPS_ALLOW256);
+        let palette = [caps, Arg::At(ENTRIES), Arg::At(PALETTE), Arg::I(0)];
+        c.com(a, l, DD, DD_CREATE_PALETTE, &palette)?;
+        c.com(a, l, FRONT, S_SET_PALETTE, &[Arg::Val(PALETTE)])?;
+        let another = [Arg::I(800), Arg::I(600), Arg::I(8)];
+        match then {
+            Primary::Lost => c.com(a, l, DD, DD_SET_DISPLAY_MODE, &another)?,
+            Primary::LostAndReleased => {
+                c.com(a, l, DD, DD_SET_DISPLAY_MODE, &another)?;
+                c.com(a, l, FRONT, S_RELEASE, &[])?;
+            }
+            Primary::BackAndReleased => {
+                c.com(a, l, DD, DD_SET_DISPLAY_MODE, &another)?;
+                c.com(a, l, DD, DD_SET_DISPLAY_MODE, &mode)?;
+                c.com(a, l, FRONT, S_RELEASE, &[])?;
+            }
+            Primary::Deep => {
+                let deep = [Arg::I(640), Arg::I(480), Arg::I(16)];
+                c.com(a, l, DD, DD_SET_DISPLAY_MODE, &deep)?;
+                c.com(a, l, DD, DD_SET_DISPLAY_MODE, &mode)?;
+            }
+            Primary::Restored => {
+                c.com(a, l, DD, DD_RESTORE_DISPLAY_MODE, &[])?;
+                c.com(a, l, DD, DD_SET_DISPLAY_MODE, &mode)?;
+            }
+            Primary::Bare => c.com(a, l, FRONT, S_SET_PALETTE, &[Arg::I(0)])?,
+            Primary::Released => c.com(a, l, FRONT, S_RELEASE, &[])?,
+        }
+        finish(a, l)
+    })
+}
+
+/// The DAC has the palette of the primary surface as long as the surface
+/// has it, and then the system palette's colors, on Windows 98 SE
+/// (fixtures/probe-ddraw-exclusive-palette). Another 8-bit mode leaves
+/// the DAC alone, and so does the release of the surface it lost; one
+/// set from a mode of more colors has the system palette's.
+#[test]
+fn the_dac_has_the_primarys_palette_while_it_has_one() {
+    let own = |i: usize| [i as u8, 0x40, 255 - i as u8];
+    for (then, dac_5, dac_249) in [
+        (Primary::Lost, own(5), own(249)),
+        (Primary::LostAndReleased, own(5), own(249)),
+        (Primary::BackAndReleased, own(5), own(249)),
+        (Primary::Deep, [0x80, 0, 0x80], [0xFF, 0, 0]),
+        (Primary::Restored, [0x80, 0, 0x80], [0xFF, 0, 0]),
+        (Primary::Bare, [0x80, 0, 0x80], [0xFF, 0, 0]),
+        (Primary::Released, [0x80, 0, 0x80], [0xFF, 0, 0]),
+    ] {
+        let (program, data) = primary_palette_program(then);
+        let mut cpu = machine("primary_palette", program);
+        run_until_done(&mut cpu, data);
+        assert_eq!(results(&mut cpu, data, 8)[1..], [0; 7], "{then:?}");
+        for (i, color) in [(5, dac_5), (249, dac_249)] {
+            let (dac, want) = dac_entry(&cpu, i, color);
+            assert_eq!(dac, want, "{then:?}, entry {i}");
+        }
+    }
+}
+
+/// A program without a window sets an 8-bit mode on a desktop of 256
+/// colours that isn't on the screen yet: the DAC gets the system palette,
+/// and doesn't keep the text screen's colours. What Windows does there
+/// hasn't been probed.
+#[test]
+fn the_dac_doesnt_keep_the_text_screens_colors_in_an_8_bit_mode() {
+    let (program, data) = program(&[USER32, DDRAW], &data(), |a, l| {
+        let mut c = Calls { next: 0 };
+        let create = [Arg::I(0), Arg::At(DD), Arg::I(0)];
+        c.api(a, l, DIRECT_DRAW_CREATE, &create)?;
+        let mode = [Arg::I(640), Arg::I(480), Arg::I(8)];
+        c.com(a, l, DD, DD_SET_DISPLAY_MODE, &mode)?;
+        finish(a, l)
+    });
+    let mut cpu = machine("mode_from_text_screen", program);
+    cpu.bus.win32.depth = rust_dos::config::DesktopDepth::Palette;
+    // Marks the text screen's colors.
+    cpu.bus.vga.palette[5 * 3..6 * 3].copy_from_slice(&[1, 2, 3]);
+    run_until_done(&mut cpu, data);
+    assert_eq!(results(&mut cpu, data, 2), [0; 2]);
+    let (dac, purple) = dac_entry(&cpu, 5, [0x80, 0, 0x80]);
+    assert_eq!(dac, purple);
 }
 
 const DD_QUERY_INTERFACE: u32 = 0;
@@ -3796,6 +5273,8 @@ fn a_windowed_identity_palette_keeps_its_indices_when_its_entries_change() {
 const S_RESTORE: u32 = 27;
 const DDSD_MIPMAPCOUNT: u32 = 0x2_0000;
 const DDSCAPS_TEXTURE: u32 = 0x1000;
+const DDSCAPS_3DDEVICE: u32 = 0x2000;
+const DDSCAPS_OWNDC: u32 = 0x4_0000;
 const DDSCAPS_VIDEOMEMORY: u32 = 0x4000;
 const DDSCAPS_MIPMAP: u32 = 0x40_0000;
 const MIPMAP_TOP: u32 = PALETTE;
@@ -5246,9 +6725,9 @@ fn load_pattern(size: u32) -> Vec<u32> {
 /// An A1R5G5B5 texture of `source` by `source` pixels in system memory,
 /// a mipmap of `levels` levels if `levels` is above 1, its top level
 /// filled with `load_pattern`, loaded (IDirect3DTexture2's Load) into
-/// one of `dest` pixels, which is then locked. Load's result is the
-/// 10th.
-fn pattern_load_program(source: u32, levels: u32, dest: (u32, u32)) -> (Vec<u8>, u32) {
+/// one of `dest` pixels and the format `to`, which is then locked.
+/// Load's result is the 10th.
+fn pattern_load_program(source: u32, levels: u32, dest: (u32, u32), to: Rgb) -> (Vec<u8>, u32) {
     let mut d = data();
     d.resize(DXT_DATA_SIZE, 0);
     rgb_desc(&mut d, DESC, A1R5G5B5, source, source);
@@ -5259,7 +6738,7 @@ fn pattern_load_program(source: u32, levels: u32, dest: (u32, u32)) -> (Vec<u8>,
         let caps = DDSCAPS_TEXTURE | DDSCAPS_SYSTEMMEMORY | DDSCAPS_MIPMAP | DDSCAPS_COMPLEX;
         put32(&mut d, DESC + 0x68, caps);
     }
-    rgb_desc(&mut d, DESC3, A1R5G5B5, dest.0, dest.1);
+    rgb_desc(&mut d, DESC3, to, dest.0, dest.1);
     let pixels: Vec<u8> = load_pattern(source)
         .iter()
         .flat_map(|&p| (p as u16).to_le_bytes())
@@ -5282,7 +6761,7 @@ fn pattern_load_program(source: u32, levels: u32, dest: (u32, u32)) -> (Vec<u8>,
 /// The destination's pixels after `pattern_load_program`, and Load's
 /// result.
 fn run_pattern_load(test: &str, source: u32, levels: u32, dest: (u32, u32)) -> (u32, Vec<u32>) {
-    let (program, data) = pattern_load_program(source, levels, dest);
+    let (program, data) = pattern_load_program(source, levels, dest, A1R5G5B5);
     let mut cpu = machine(test, program);
     run_until_done(&mut cpu, data);
     let r = results(&mut cpu, data, 12);
@@ -5344,6 +6823,845 @@ fn load_into_fewer_levels_copies_them_and_fails() {
     assert_eq!(pixels, load_pattern(8));
 }
 
+/// Load fails and copies nothing where the two formats differ in their
+/// alpha bits alone, as on Windows 98 SE
+/// (`fixtures/probe-ddraw-attach-mipmap/`).
+#[test]
+fn load_fails_where_the_alpha_bits_alone_differ() {
+    const E_NOTIMPL: u32 = 0x8000_4001;
+    let (program, data) = pattern_load_program(4, 1, (4, 4), X1R5G5B5);
+    let mut cpu = machine("load_other_alpha", program);
+    run_until_done(&mut cpu, data);
+    assert_eq!(results(&mut cpu, data, 12)[9], E_NOTIMPL);
+    assert_eq!(locked_pixels(&cpu, data, DESC3, (4, 4), 2), [0; 16]);
+}
+
+/// Load of an 8x4 texture of the format `from` in system memory into a
+/// 5-6-5 one of `to` in video memory: the source's bytes as 16-bit words,
+/// and the destination's pixels.
+fn load_into_video(test: &str, from: Rgb, to: (u32, u32)) -> (Vec<u32>, Vec<u32>) {
+    const DDPF_PALETTEINDEXED8: u32 = 0x20;
+    // 8 pixels take as many bytes as one has bits. At 32 bits the four
+    // rows are the 128 bytes that BLOCKS has room for.
+    let pitch = from.0;
+    let source: Vec<u8> = (0..4 * pitch).map(|i| (3 * i) as u8).collect();
+    let mut d = data();
+    d.resize(DXT_DATA_SIZE, 0);
+    rgb_desc(&mut d, DESC, from, 8, 4);
+    if from.0 == 8 {
+        put32(&mut d, DESC + 0x4C, DDPF_RGB | DDPF_PALETTEINDEXED8);
+    }
+    rgb_desc(&mut d, DESC3, R5G6B5, to.0, to.1);
+    put32(&mut d, DESC3 + 0x68, DDSCAPS_TEXTURE | DDSCAPS_VIDEOMEMORY);
+    put(&mut d, BLOCKS, &source);
+    put(&mut d, IID, &IID_IDIRECT3DTEXTURE2);
+    let (program, data) = program(&[USER32, DDRAW], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        // The card's memory is there in a graphics mode alone.
+        mipmap_start(a, l, &mut c)?;
+        for (desc, out) in [(DESC, SOURCE), (DESC3, FRONT)] {
+            let args = [Arg::At(desc), Arg::At(out), Arg::I(0)];
+            c.com(a, l, DD, DD_CREATE_SURFACE, &args)?;
+        }
+        let lock = [Arg::I(0), Arg::At(DESC), Arg::I(1), Arg::I(0)];
+        c.com(a, l, SOURCE, S_LOCK, &lock)?;
+        copy_in(a, l, BLOCKS, DESC, pitch)?;
+        c.com(a, l, SOURCE, S_UNLOCK, &[Arg::I(0)])?;
+        for (surface, texture) in [(SOURCE, TEX_SOURCE), (FRONT, TEX_FRONT)] {
+            let args = [Arg::At(IID), Arg::At(texture)];
+            c.com(a, l, surface, S_QUERY_INTERFACE, &args)?;
+        }
+        c.com(a, l, TEX_FRONT, TEX2_LOAD, &[Arg::Val(TEX_SOURCE)])?;
+        find_pixels(a, l, &mut c, FRONT, DESC3)?;
+        finish(a, l)
+    });
+    let mut cpu = machine(test, program);
+    run_until_done(&mut cpu, data);
+    assert_eq!(results(&mut cpu, data, 13)[1..], [0; 12], "{test}");
+    assert_eq!(
+        peek(&cpu, data + DESC + 0x10),
+        pitch,
+        "{test}: the source's pitch"
+    );
+    let (words, _) = source.as_chunks::<2>();
+    let words = words.iter().map(|&w| u32::from(u16::from_le_bytes(w)));
+    (words.collect(), locked_pixels(&cpu, data, DESC3, to, 2))
+}
+
+/// Load into video memory copies a level of another format too, byte for
+/// byte, each row from the start of the source's: on into the source's
+/// next row where its own is shorter, as 3dfx's driver does on Windows
+/// 98 SE (`fixtures/probe-ddraw-attach-mipmap/`, DDMIP5). Past the
+/// source's last byte, which the 8-bit one has in the middle of the last
+/// row, the destination is 0.
+#[test]
+fn load_into_video_memory_copies_the_bytes_of_another_format() {
+    const P8: Rgb = (8, 0, 0, 0, 0);
+    for (test, from) in [
+        ("load_4444", A4R4G4B4),
+        ("load_p8", P8),
+        ("load_8888", A8R8G8B8),
+    ] {
+        let (source, loaded) = load_into_video(test, from, (8, 4));
+        // The source's row in 16-bit words.
+        let row = from.0 as usize / 2;
+        for (i, pixel) in loaded.into_iter().enumerate() {
+            let (x, y) = (i % 8, i / 8);
+            let expected = source.get(y * row + x).copied().unwrap_or(0);
+            assert_eq!(pixel, expected, "{test}: {x}, {y}");
+        }
+    }
+}
+
+/// A level of another format and another size is stretched into video
+/// memory without conversion where both have as many bits a pixel: each
+/// pixel takes the source's under its middle.
+#[test]
+fn load_into_video_memory_stretches_another_format_of_as_many_bits() {
+    let (source, loaded) = load_into_video("load_stretch_1555", A1R5G5B5, (4, 2));
+    let under = |x: usize, y: usize| source[(2 * y + 1) * 8 + 2 * x + 1];
+    let expected: Vec<u32> = (0..8).map(|i| under(i % 4, i / 4)).collect();
+    assert_eq!(loaded, expected);
+}
+
+// AddAttachedSurface of surfaces made one by one. The expected values
+// are what Windows 98 SE gave, with DirectX 6.1 and with 8.0a:
+// fixtures/probe-ddraw-attach-mipmap/.
+
+const S_GET_SURFACE_DESC: u32 = 22;
+const DDERR_CANNOTATTACHSURFACE: u32 = 0x8876_000A;
+const DDERR_SURFACEALREADYATTACHED: u32 = 0x8876_019A;
+const DDERR_SURFACENOTATTACHED: u32 = 0x8876_01CC;
+
+const SYSTEM_PLAIN: u32 = DDSCAPS_SYSTEMMEMORY | DDSCAPS_OFFSCREENPLAIN;
+const SYSTEM_TEXTURE: u32 = DDSCAPS_SYSTEMMEMORY | DDSCAPS_TEXTURE;
+const SYSTEM_MIPMAP: u32 = SYSTEM_TEXTURE | DDSCAPS_MIPMAP;
+const DDERR_CANNOTDETACHSURFACE: u32 = 0x8876_0014;
+
+/// A surface to make: its caps, width, height and format.
+type Made = (u32, u32, u32, Rgb);
+
+/// AddAttachedSurface of a surface as `b` describes to one as `a` does:
+/// its result, and the caps and the mipmap count that GetSurfaceDesc
+/// gives of `a` and then of `b`.
+fn attach(test: &str, a: Made, b: Made) -> (u32, [u32; 2], [u32; 2]) {
+    let mut d = data();
+    d.resize(DXT_DATA_SIZE, 0);
+    for (at, (caps, w, h, format)) in [(DESC, a), (DESC3, b)] {
+        rgb_desc(&mut d, at, format, w, h);
+        put32(&mut d, at + 0x68, caps);
+    }
+    put32(&mut d, DESC4, 108);
+    put32(&mut d, LOCKED, 108);
+    let (program, data) = program(&[USER32, DDRAW], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        start(a, l, &mut c, (0, 0, 64, 64))?;
+        let level = [Arg::Val(HWND), Arg::I(DDSCL_NORMAL)];
+        c.com(a, l, DD, DD_SET_COOPERATIVE_LEVEL, &level)?;
+        for (desc, out) in [(DESC, FRONT), (DESC3, BACK)] {
+            let args = [Arg::At(desc), Arg::At(out), Arg::I(0)];
+            c.com(a, l, DD, DD_CREATE_SURFACE, &args)?;
+        }
+        c.com(a, l, FRONT, S_GET_SURFACE_DESC, &[Arg::At(DESC4)])?;
+        c.com(a, l, FRONT, S_ADD_ATTACHED_SURFACE, &[Arg::Val(BACK)])?;
+        c.com(a, l, FRONT, S_GET_SURFACE_DESC, &[Arg::At(DESC4)])?;
+        c.com(a, l, BACK, S_GET_SURFACE_DESC, &[Arg::At(LOCKED)])?;
+        finish(a, l)
+    });
+    let mut cpu = machine(test, program);
+    run_until_done(&mut cpu, data);
+    let r = results(&mut cpu, data, 9);
+    assert_eq!([&r[1..6], &r[7..9]].concat(), [0; 7], "{r:X?}");
+    let says = |desc: u32| [0x68, 0x18].map(|field| peek(&cpu, data + desc + field));
+    (r[6], says(DESC4), says(LOCKED))
+}
+
+/// Levels of a mipmap made one by one attach, each under the larger one,
+/// which then counts one level more. Panzer Commander makes its ground's
+/// textures so, and drew the ground black past the first level while
+/// AddAttachedSurface refused every size but the surface's own.
+#[test]
+fn a_smaller_mipmap_attaches_to_a_larger_one() {
+    let mip = |w, h, format| (SYSTEM_MIPMAP, w, h, format);
+    for (a, b) in [
+        (mip(128, 128, R5G6B5), mip(64, 64, R5G6B5)),
+        (mip(128, 128, R5G6B5), mip(32, 32, R5G6B5)),
+        (mip(128, 128, R5G6B5), mip(64, 32, R5G6B5)),
+        (mip(128, 128, R5G6B5), mip(128, 128, R5G6B5)),
+        (mip(8, 1, R5G6B5), mip(4, 1, R5G6B5)),
+        (mip(128, 128, R5G6B5), mip(64, 64, A4R4G4B4)),
+    ] {
+        let (hr, above, level) = attach("attach_mipmap", a, b);
+        assert_eq!(hr, 0, "{a:?} {b:?}");
+        assert_eq!(above, [SYSTEM_MIPMAP, 2], "{a:?} {b:?}");
+        assert_eq!(level, [SYSTEM_MIPMAP, 1], "{a:?} {b:?}");
+    }
+    // A larger one doesn't, nor one larger in one direction only.
+    for (w, h) in [(128, 128), (32, 128), (128, 32)] {
+        let (hr, above, level) = attach("attach_larger", mip(64, 64, R5G6B5), mip(w, h, R5G6B5));
+        assert_eq!(hr, DDERR_CANNOTATTACHSURFACE, "{w}x{h}");
+        assert_eq!([above[1], level[1]], [1, 1], "{w}x{h}");
+    }
+}
+
+/// A call on the surfaces of `attach_calls`, each named by its place in
+/// the list.
+#[derive(Clone, Copy)]
+enum On {
+    /// AddAttachedSurface of the second surface to the first.
+    Attach(u32, u32),
+    /// DeleteAttachedSurface of the second surface from the first.
+    Detach(u32, u32),
+    /// The same two by the second surface's IDirectDrawSurface4, whose
+    /// QueryInterface comes first in the results.
+    AttachBy4(u32, u32),
+    DetachBy4(u32, u32),
+    Flip(u32),
+    /// GetAttachedSurface with no caps to look for.
+    Find(u32),
+    /// Release, after which the surface isn't described any more.
+    Release(u32),
+    /// IDirectDrawSurface4, whose result comes first, and its
+    /// SetSurfaceDesc, with the program's memory 4 pixels wide.
+    Narrow(u32),
+}
+
+/// Make the surfaces `made`, at most four, and call `calls` on them: the
+/// result of each call, and the caps and the mipmap count that
+/// GetSurfaceDesc gives of each surface after them.
+fn attach_calls(test: &str, made: &[Made], calls: &[On]) -> (Vec<u32>, Vec<[u32; 2]>) {
+    const MADE: u32 = 0x900;
+    const SAYS: u32 = 0xB00;
+    const MEMORY: u32 = 0xD00;
+    const NO_CAPS: u32 = 0xD80;
+    let slot = |i: u32| FRONT + 4 * i;
+    let count = made.len() as u32;
+    let released = |i: u32| calls.iter().any(|c| matches!(c, On::Release(s) if *s == i));
+    let left = || (0..count).filter(|&i| !released(i));
+    let mut d = data();
+    d.resize(0xD90, 0);
+    for (i, &(caps, w, h, format)) in (0..).zip(made) {
+        rgb_desc(&mut d, MADE + 0x80 * i, format, w, h);
+        put32(&mut d, MADE + 0x80 * i + 0x68, caps);
+        if caps & DDSCAPS_PRIMARYSURFACE != 0 {
+            put32(&mut d, MADE + 0x80 * i + 0x04, DDSD_CAPS);
+        }
+        if caps & DDSCAPS_FLIP != 0 {
+            let flags = DDSD_CAPS | DDSD_WIDTH | DDSD_HEIGHT | DDSD_PIXELFORMAT;
+            put32(&mut d, MADE + 0x80 * i + 0x04, flags | DDSD_BACKBUFFERCOUNT);
+            put32(&mut d, MADE + 0x80 * i + 0x14, 1);
+        }
+        put32(&mut d, SAYS + 0x80 * i, 108);
+    }
+    put32(&mut d, MEMORY, 124);
+    let flags = DDSD_LPSURFACE | DDSD_WIDTH | DDSD_PITCH;
+    put32(&mut d, MEMORY + 0x04, flags);
+    put32(&mut d, MEMORY + 0x0C, 4);
+    put32(&mut d, MEMORY + 0x10, 8);
+    put(&mut d, IID, &IID_IDIRECTDRAWSURFACE4);
+    let (program, data) = program(&[USER32, DDRAW], &d, |a, l| {
+        a.mov(dword_ptr(l.at(MEMORY + 0x24)), l.at(PIXELS) as u32)?;
+        let mut c = Calls { next: 0 };
+        start(a, l, &mut c, (0, 0, 64, 64))?;
+        let level = [Arg::Val(HWND), Arg::I(DDSCL_NORMAL)];
+        c.com(a, l, DD, DD_SET_COOPERATIVE_LEVEL, &level)?;
+        for i in 0..count {
+            let args = [Arg::At(MADE + 0x80 * i), Arg::At(slot(i)), Arg::I(0)];
+            c.com(a, l, DD, DD_CREATE_SURFACE, &args)?;
+        }
+        for &call in calls {
+            match call {
+                On::Attach(to, other) => {
+                    let args = [Arg::Val(slot(other))];
+                    c.com(a, l, slot(to), S_ADD_ATTACHED_SURFACE, &args)?;
+                }
+                On::Detach(from, other) => {
+                    let args = [Arg::I(0), Arg::Val(slot(other))];
+                    c.com(a, l, slot(from), S_DELETE_ATTACHED_SURFACE, &args)?;
+                }
+                On::AttachBy4(to, other) => {
+                    let query = [Arg::At(IID), Arg::At(QUERIED)];
+                    c.com(a, l, slot(other), S_QUERY_INTERFACE, &query)?;
+                    let args = [Arg::Val(QUERIED)];
+                    c.com(a, l, slot(to), S_ADD_ATTACHED_SURFACE, &args)?;
+                }
+                On::DetachBy4(from, other) => {
+                    let query = [Arg::At(IID), Arg::At(QUERIED)];
+                    c.com(a, l, slot(other), S_QUERY_INTERFACE, &query)?;
+                    let args = [Arg::I(0), Arg::Val(QUERIED)];
+                    c.com(a, l, slot(from), S_DELETE_ATTACHED_SURFACE, &args)?;
+                }
+                On::Flip(front) => {
+                    c.com(a, l, slot(front), S_FLIP, &[Arg::I(0), Arg::I(1)])?;
+                }
+                On::Find(surface) => {
+                    let find = [Arg::At(NO_CAPS), Arg::At(QUERIED)];
+                    c.com(a, l, slot(surface), S_GET_ATTACHED_SURFACE, &find)?;
+                }
+                On::Release(surface) => c.com(a, l, slot(surface), S_RELEASE, &[])?,
+                On::Narrow(surface) => {
+                    let query = [Arg::At(IID), Arg::At(QUERIED)];
+                    c.com(a, l, slot(surface), S_QUERY_INTERFACE, &query)?;
+                    let set = [Arg::At(MEMORY), Arg::I(0)];
+                    c.com(a, l, QUERIED, S4_SET_SURFACE_DESC, &set)?;
+                }
+            }
+        }
+        for i in left() {
+            let args = [Arg::At(SAYS + 0x80 * i)];
+            c.com(a, l, slot(i), S_GET_SURFACE_DESC, &args)?;
+        }
+        finish(a, l)
+    });
+    let mut cpu = machine(test, program);
+    run_until_done(&mut cpu, data);
+    let made_by = 3 + count;
+    let queried = |c: &&On| matches!(c, On::AttachBy4(..) | On::DetachBy4(..) | On::Narrow(_));
+    let called = (calls.len() + calls.iter().filter(queried).count()) as u32;
+    let r = results(&mut cpu, data, made_by + called + left().count() as u32);
+    let (before, r) = r.split_at(made_by as usize);
+    let (called, after) = r.split_at(called as usize);
+    let others = [&before[1..], after].concat();
+    assert!(others.iter().all(|&hr| hr == 0), "{before:X?} {after:X?}");
+    let says = |i: u32| [0x68, 0x18].map(|field| peek(&cpu, data + SAYS + 0x80 * i + field));
+    (called.to_vec(), (0..count).map(says).collect())
+}
+
+/// Each mipmap counts the levels from itself down, however far below it
+/// one is attached or detached. One takes a single level under it.
+#[test]
+fn attached_levels_are_counted_up_to_the_top() {
+    let made = [64, 32, 16, 8].map(|size| (SYSTEM_MIPMAP, size, size, R5G6B5));
+    let levels = [On::Attach(0, 1), On::Attach(1, 2), On::Attach(2, 3)];
+    let (r, says) = attach_calls("attach_levels", &made, &levels);
+    assert_eq!(r, [0; 3]);
+    assert_eq!(says, [4, 3, 2, 1].map(|count| [SYSTEM_MIPMAP, count]));
+    // The second surface isn't under the first one in the first of these
+    // detaches, and isn't any more in the last.
+    let more = [On::Attach(0, 3), On::Attach(3, 0)];
+    let apart = [On::Detach(1, 0), On::Detach(1, 2), On::Detach(1, 2)];
+    let calls = [&levels[..], &more, &apart].concat();
+    let (r, says) = attach_calls("detach_levels", &made, &calls);
+    let refused = DDERR_CANNOTATTACHSURFACE;
+    let not_attached = DDERR_SURFACENOTATTACHED;
+    assert_eq!(
+        r,
+        [0, 0, 0, refused, refused, not_attached, 0, not_attached]
+    );
+    assert_eq!(says, [2, 1, 2, 1].map(|count| [SYSTEM_MIPMAP, count]));
+}
+
+/// Windows knows an attached level by the interface that it was attached
+/// with: by another one of the same level it is refused as any second
+/// level, and can't be detached.
+#[test]
+fn an_attached_level_is_known_by_its_interface() {
+    let made = [
+        (SYSTEM_MIPMAP, 64, 64, R5G6B5),
+        (SYSTEM_MIPMAP, 32, 32, R5G6B5),
+    ];
+    let attached = DDERR_SURFACEALREADYATTACHED;
+    let refused = DDERR_CANNOTATTACHSURFACE;
+    let not_there = DDERR_SURFACENOTATTACHED;
+    let calls = [
+        On::Attach(0, 1),
+        On::AttachBy4(0, 1),
+        On::DetachBy4(0, 1),
+        On::Detach(0, 1),
+        On::AttachBy4(0, 1),
+        On::AttachBy4(0, 1),
+        On::Attach(0, 1),
+        On::Detach(0, 1),
+    ];
+    let (r, _) = attach_calls("attached_interface", &made, &calls);
+    let first = [0, 0, refused, 0, not_there, 0];
+    let fourth = [0, 0, 0, attached, refused, not_there];
+    assert_eq!(r, [&first[..], &fourth].concat());
+}
+
+/// A texture and a plain surface attach whatever their sizes, and two of
+/// one kind only at one size, which makes them a flipping chain. Both
+/// are in system memory or neither.
+#[test]
+fn surfaces_attach_by_their_kind_size_and_memory() {
+    const FRONT_OF_CHAIN: u32 = DDSCAPS_FLIP | DDSCAPS_FRONTBUFFER;
+    const BACK_OF_CHAIN: u32 = DDSCAPS_FLIP | DDSCAPS_BACKBUFFER;
+    let made = |caps, size| (caps, size, size, R5G6B5);
+    for (a, size_a, b, size_b, flips) in [
+        (SYSTEM_PLAIN, 64, SYSTEM_PLAIN, 64, true),
+        (SYSTEM_TEXTURE, 64, SYSTEM_TEXTURE, 64, true),
+        (SYSTEM_MIPMAP, 64, SYSTEM_TEXTURE, 64, true),
+        (SYSTEM_TEXTURE, 64, SYSTEM_MIPMAP, 64, true),
+        (SYSTEM_MIPMAP, 128, SYSTEM_PLAIN, 64, false),
+        (SYSTEM_PLAIN, 64, SYSTEM_MIPMAP, 128, false),
+        (SYSTEM_TEXTURE, 64, SYSTEM_PLAIN, 64, false),
+    ] {
+        let (hr, front, back) = attach("attach_kinds", made(a, size_a), made(b, size_b));
+        let chained = |caps, role| if flips { caps | role } else { caps };
+        assert_eq!(hr, 0, "{a:X} {b:X}");
+        assert_eq!(front[0], chained(a, FRONT_OF_CHAIN), "{a:X} {b:X}");
+        assert_eq!(back[0], chained(b, BACK_OF_CHAIN), "{a:X} {b:X}");
+    }
+    for (a, size_a, b, size_b) in [
+        (SYSTEM_PLAIN, 128, SYSTEM_PLAIN, 64),
+        (SYSTEM_TEXTURE, 128, SYSTEM_TEXTURE, 64),
+        (SYSTEM_MIPMAP, 128, SYSTEM_TEXTURE, 64),
+        (SYSTEM_TEXTURE, 128, SYSTEM_MIPMAP, 64),
+    ] {
+        let (hr, ..) = attach("attach_refused", made(a, size_a), made(b, size_b));
+        assert_eq!(hr, DDERR_CANNOTATTACHSURFACE, "{a:X} {b:X}");
+    }
+}
+
+/// Two plain surfaces of one size flip while one is attached to the
+/// other, and are plain surfaces again after it. Neither takes the
+/// program's memory meanwhile, and each has the other attached, but only
+/// the front one can let go.
+#[test]
+fn attached_surfaces_flip_until_they_are_detached() {
+    const DDERR_NOTFLIPPABLE: u32 = 0x8876_0246;
+    let made = [(SYSTEM_PLAIN, 64, 64, R5G6B5); 2];
+    let calls = [
+        On::Attach(0, 1),
+        On::Flip(0),
+        On::Narrow(1),
+        On::Attach(1, 0),
+        On::Detach(1, 0),
+        On::Detach(0, 1),
+        On::Detach(0, 1),
+        On::Flip(0),
+    ];
+    let (r, says) = attach_calls("attach_flip", &made, &calls);
+    assert_eq!(r[..4], [0, 0, 0, DDERR_INVALIDCAPS]);
+    let refused = [DDERR_SURFACEALREADYATTACHED, DDERR_CANNOTDETACHSURFACE];
+    assert_eq!(r[4..6], refused);
+    assert_eq!(r[6..], [0, DDERR_SURFACENOTATTACHED, DDERR_NOTFLIPPABLE]);
+    assert_eq!([says[0][0], says[1][0]], [SYSTEM_PLAIN; 2]);
+}
+
+/// A complex primary surface flips to itself, and shows what it did.
+#[test]
+fn a_primary_surface_flips_to_itself() {
+    let (program, data) = program(&[USER32, DDRAW], &flip_chain_data(), |a, l| {
+        let mut c = Calls { next: 0 };
+        start_flip_chain(a, l, &mut c)?;
+        c.com(a, l, FRONT, S_FLIP, &[Arg::Val(FRONT), Arg::I(1)])?;
+        finish(a, l)
+    });
+    let mut cpu = machine("flip_to_itself", program);
+    run_until_done(&mut cpu, data);
+    assert_eq!(results(&mut cpu, data, 5)[1..], [0; 4]);
+    assert_eq!(cpu.bus.vbe.start, 0);
+}
+
+/// A primary surface behind a plain one can't let that one go: it is the
+/// last of the two, which has the front one attached. Wine's dsurface.c
+/// checks this call. The probe has it with two plain surfaces and with
+/// two textures.
+#[test]
+fn a_primary_surface_cant_detach_the_one_in_front_of_it() {
+    let plain = DDSCAPS_VIDEOMEMORY | DDSCAPS_OFFSCREENPLAIN;
+    let made = [
+        (plain, 640, 480, R5G6B5),
+        (DDSCAPS_PRIMARYSURFACE, 0, 0, R5G6B5),
+    ];
+    let calls = [On::Attach(0, 1), On::Detach(1, 0), On::Detach(0, 1)];
+    let (r, _) = attach_calls("detach_reversed", &made, &calls);
+    assert_eq!(r, [0, DDERR_CANNOTDETACHSURFACE, 0]);
+    // Two depths, which attach without flipping here.
+    let made = [(SYSTEM_PLAIN, 64, 64, R5G6B5), (SYSTEM_PLAIN, 64, 64, X8R8G8B8)];
+    let (r, _) = attach_calls("detach_reversed", &made, &calls);
+    assert_eq!(r, [0, DDERR_CANNOTDETACHSURFACE, 0]);
+}
+
+/// GetAttachedSurface finds nothing when it isn't told what to look for.
+#[test]
+fn no_attached_surface_matches_no_caps() {
+    let made = [(SYSTEM_PLAIN, 64, 64, R5G6B5); 2];
+    let (r, _) = attach_calls("find_no_caps", &made, &[On::Attach(0, 1), On::Find(0)]);
+    assert_eq!(r, [0, DDERR_NOTFOUND]);
+}
+
+/// A primary surface takes no other one in a window.
+#[test]
+fn nothing_attaches_to_a_primary_surface_in_a_window() {
+    const DDERR_NOEXCLUSIVEMODE: u32 = 0x8876_00E1;
+    let made = [
+        (DDSCAPS_PRIMARYSURFACE, 0, 0, R5G6B5),
+        (SYSTEM_PLAIN, 64, 64, R5G6B5),
+    ];
+    let (r, says) = attach_calls("attach_in_window", &made, &[On::Attach(0, 1)]);
+    assert_eq!(r, [DDERR_NOEXCLUSIVEMODE]);
+    assert_eq!(says[1][0], SYSTEM_PLAIN);
+}
+
+/// The other buffers of a chain of three flip no more once one of them is
+/// gone, and attach again.
+#[test]
+fn a_chain_ends_with_any_of_its_buffers() {
+    const DDERR_NOTFLIPPABLE: u32 = 0x8876_0246;
+    let made = [(SYSTEM_PLAIN, 64, 64, R5G6B5); 3];
+    let line = [On::Attach(0, 1), On::Attach(1, 2)];
+    for (gone, left) in [(1, 2), (2, 1)] {
+        // One reference is the program's, and one the chain's.
+        let ends = [On::Release(gone), On::Release(gone), On::Flip(0)];
+        let calls = [&line[..], &ends[..]].concat();
+        let (r, says) = attach_calls("end_chain", &made, &calls);
+        assert_eq!(r, [0, 0, 1, 0, DDERR_NOTFLIPPABLE], "{gone}");
+        assert_eq!([says[0][0], says[left][0]], [SYSTEM_PLAIN; 2], "{gone}");
+        let more = [On::Attach(0, left as u32), On::Flip(0)];
+        let (r, _) = attach_calls("end_chain", &made, &[&calls[..], &more[..]].concat());
+        assert_eq!(r[5..], [0, 0], "{gone}");
+    }
+}
+
+/// A mipmap flips when each of its levels has a back buffer.
+#[test]
+fn a_mipmap_flips_with_a_back_buffer_at_every_level() {
+    const DDERR_NOTFLIPPABLE: u32 = 0x8876_0246;
+    let made = [
+        (SYSTEM_MIPMAP, 64, 64, R5G6B5),
+        (SYSTEM_MIPMAP, 32, 32, R5G6B5),
+        (SYSTEM_TEXTURE, 64, 64, R5G6B5),
+        (SYSTEM_TEXTURE, 32, 32, R5G6B5),
+    ];
+    let calls = [
+        On::Attach(0, 1),
+        On::Attach(0, 2),
+        On::Flip(0),
+        On::Attach(1, 3),
+        On::Flip(0),
+        On::Flip(1),
+    ];
+    let (r, _) = attach_calls("flip_levels", &made, &calls);
+    assert_eq!(r, [0, 0, DDERR_NOTFLIPPABLE, 0, 0, 0]);
+}
+
+/// A complex mipmap flips with the back buffer it was made with, which
+/// is no level of it. No probe has such a mipmap.
+#[test]
+fn a_complex_mipmap_flips_with_its_own_back_buffer() {
+    let caps = SYSTEM_MIPMAP | DDSCAPS_COMPLEX | DDSCAPS_FLIP;
+    let made = [(caps, 64, 64, R5G6B5)];
+    let (r, _) = attach_calls("flip_complex_mipmap", &made, &[On::Flip(0)]);
+    assert_eq!(r, [0]);
+}
+
+/// A surface attaches to its own depth buffer too, where both are in one
+/// memory, as on Windows 98 SE (`fixtures/probe-ddraw-attach-mipmap/`).
+#[test]
+fn a_surface_attaches_to_its_depth_buffer_too() {
+    let depth = DDSCAPS_SYSTEMMEMORY | DDSCAPS_ZBUFFER;
+    let made = [(SYSTEM_PLAIN, 64, 64, R5G6B5), (depth, 64, 64, R5G6B5)];
+    let calls = [On::Attach(0, 1), On::Attach(1, 0), On::Detach(0, 1)];
+    let (r, _) = attach_calls("attach_to_depth", &made, &calls);
+    assert_eq!(r, [0; 3]);
+}
+
+/// A mipmap with a level under it goes in front of a texture, and Flip
+/// doesn't take it there, since the level has no back buffer. Behind the
+/// texture it flips.
+#[test]
+fn a_mipmap_doesnt_flip_without_a_back_buffer_at_each_level() {
+    const DDERR_NOTFLIPPABLE: u32 = 0x8876_0246;
+    let made = [
+        (SYSTEM_MIPMAP, 64, 64, R5G6B5),
+        (SYSTEM_MIPMAP, 32, 32, R5G6B5),
+        (SYSTEM_TEXTURE, 64, 64, R5G6B5),
+    ];
+    let calls = [
+        On::Attach(0, 1),
+        On::Attach(0, 2),
+        On::Flip(0),
+        On::Detach(0, 2),
+        On::Attach(2, 0),
+        On::Flip(2),
+    ];
+    let (r, says) = attach_calls("attach_mipmap_front", &made, &calls);
+    assert_eq!(r, [0, 0, DDERR_NOTFLIPPABLE, 0, 0, 0]);
+    let chain = DDSCAPS_FLIP | DDSCAPS_BACKBUFFER;
+    assert_eq!(says[0], [SYSTEM_MIPMAP | chain, 2]);
+}
+
+/// A plain surface attached to one of a flipping chain goes into the
+/// chain right after it, and only the first behind the front one is a
+/// DDSCAPS_BACKBUFFER. Detached, it leaves the others flipping. Windows
+/// 98 SE does this (`fixtures/probe-ddraw-attach-mipmap/`).
+#[test]
+fn plain_surfaces_attach_into_longer_chains() {
+    const FRONT_CAPS: u32 = SYSTEM_PLAIN | DDSCAPS_FLIP | DDSCAPS_FRONTBUFFER;
+    const BEHIND: u32 = SYSTEM_PLAIN | DDSCAPS_FLIP;
+    const FIRST: u32 = BEHIND | DDSCAPS_BACKBUFFER;
+    let made = [(SYSTEM_PLAIN, 64, 64, R5G6B5); 4];
+    let caps = |calls: &[On]| {
+        let (r, says) = attach_calls("attach_longer", &made, calls);
+        (r, says.iter().map(|s| s[0]).collect::<Vec<_>>())
+    };
+    let refused = DDERR_CANNOTATTACHSURFACE;
+    let line = [On::Attach(0, 1), On::Attach(1, 2), On::Flip(0)];
+    let (r, says) = caps(&line);
+    assert_eq!(r, [0; 3]);
+    assert_eq!(says, [FRONT_CAPS, FIRST, BEHIND, SYSTEM_PLAIN]);
+    // 1, 4, 3 and 2, then 1 and 3.
+    let one = [On::Attach(0, 1), On::Attach(0, 2), On::Attach(0, 3)];
+    let (r, says) = caps(&one);
+    assert_eq!(r, [0; 3]);
+    assert_eq!(says, [FRONT_CAPS, BEHIND, BEHIND, FIRST]);
+    let apart = [On::Detach(2, 1), On::Detach(0, 3), On::Flip(0)];
+    let (r, says) = caps(&[&one[..], &apart[..]].concat());
+    assert_eq!(r, [0; 6]);
+    assert_eq!(says, [FRONT_CAPS, SYSTEM_PLAIN, FIRST, SYSTEM_PLAIN]);
+    // Only the buffer right behind a surface is attached already.
+    let again = [On::Attach(1, 0), On::Attach(2, 1), On::Attach(2, 0)];
+    let (r, _) = caps(&[&line[..2], &again[..]].concat());
+    assert_eq!(r[2..], [refused, refused, DDERR_SURFACEALREADYATTACHED]);
+    // One that has a back buffer goes behind no other.
+    let (r, _) = caps(&[On::Attach(1, 2), On::Attach(0, 1)]);
+    assert_eq!(r, [0, refused]);
+}
+
+/// A mode change loses both surfaces of an attached pair in video
+/// memory, and Restore brings back one at a time. Flip fails while the
+/// back buffer is still lost: it gave the front buffer the memory that
+/// the back buffer no longer had.
+#[test]
+fn a_flip_with_a_lost_back_buffer_fails() {
+    let mut d = data();
+    let flags = DDSD_CAPS | DDSD_WIDTH | DDSD_HEIGHT;
+    let caps = DDSCAPS_OFFSCREENPLAIN | DDSCAPS_VIDEOMEMORY;
+    desc(&mut d, DESC, flags, caps, 64, 64, 0);
+    let (program, data) = program(&[USER32, DDRAW], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        start(a, l, &mut c, (0, 0, 320, 200))?;
+        let level = Arg::I(DDSCL_EXCLUSIVE | DDSCL_FULLSCREEN);
+        let args = [Arg::Val(HWND), level];
+        c.com(a, l, DD, DD_SET_COOPERATIVE_LEVEL, &args)?;
+        let mode = [Arg::I(320), Arg::I(200), Arg::I(8)];
+        c.com(a, l, DD, DD_SET_DISPLAY_MODE, &mode)?;
+        for out in [FRONT, BACK] {
+            let args = [Arg::At(DESC), Arg::At(out), Arg::I(0)];
+            c.com(a, l, DD, DD_CREATE_SURFACE, &args)?;
+        }
+        c.com(a, l, FRONT, S_ADD_ATTACHED_SURFACE, &[Arg::Val(BACK)])?;
+        let mode = [Arg::I(640), Arg::I(480), Arg::I(8)];
+        c.com(a, l, DD, DD_SET_DISPLAY_MODE, &mode)?;
+        for restored in [FRONT, BACK] {
+            c.com(a, l, restored, S_RESTORE, &[])?;
+            c.com(a, l, FRONT, S_FLIP, &[Arg::I(0), Arg::I(1)])?;
+        }
+        finish(a, l)
+    });
+    let mut cpu = machine("flip_lost_back", program);
+    run_until_done(&mut cpu, data);
+    let r = results(&mut cpu, data, 12);
+    assert_eq!(r[1..8], [0; 7], "{r:X?}");
+    assert_eq!(r[8..], [0, SURFACE_LOST, 0, 0], "{r:X?}");
+}
+
+/// A mipmap made without DDSCAPS_COMPLEX takes no memory of the
+/// program's, with a level under it or under another or alone, and a
+/// level isn't attached twice.
+#[test]
+fn lone_mipmaps_keep_their_memory() {
+    let made = [
+        (SYSTEM_MIPMAP, 64, 64, R5G6B5),
+        (SYSTEM_MIPMAP, 32, 32, R5G6B5),
+    ];
+    let calls = [
+        On::Narrow(0),
+        On::Attach(0, 1),
+        On::Attach(0, 1),
+        On::Narrow(0),
+        On::Narrow(1),
+        On::Detach(0, 1),
+        On::Narrow(1),
+    ];
+    let (r, _) = attach_calls("attached_memory", &made, &calls);
+    let refused = DDERR_INVALIDCAPS;
+    assert_eq!(
+        r,
+        [
+            0,
+            refused,
+            0,
+            DDERR_SURFACEALREADYATTACHED,
+            0,
+            refused,
+            0,
+            refused,
+            0,
+            0,
+            refused
+        ]
+    );
+}
+
+/// Two mipmaps of one size don't attach each to the other, which would
+/// be levels without an end. On Windows 98 SE the second call doesn't
+/// return.
+#[test]
+fn mipmaps_dont_attach_in_a_ring() {
+    let made = [(SYSTEM_MIPMAP, 64, 64, R5G6B5); 2];
+    let ring = [On::Attach(0, 1), On::Attach(1, 0)];
+    let (r, says) = attach_calls("attach_ring", &made, &ring);
+    assert_eq!(r, [0, DDERR_CANNOTATTACHSURFACE]);
+    assert_eq!(says, [2, 1].map(|count| [SYSTEM_MIPMAP, count]));
+}
+
+/// Load copies every level of a mipmap whose levels were made one by one
+/// and attached, as Panzer Commander loads its ground's textures into
+/// the complex mipmaps it draws with.
+#[test]
+fn load_copies_the_levels_attached_to_a_mipmap() {
+    // The levels are 4x4, 2x2 and 1x1, each of a color of its own. The
+    // 4x4 one is SOURCE, made and filled by `dxt_start`.
+    const LEVELS: [(u32, u32); 2] = [(DESC3, SOURCE_LEVELS[0]), (DESC4, SOURCE_LEVELS[1])];
+    const COLORS: [u16; 3] = [0x1111, 0x2222, 0x3333];
+    let mut d = data();
+    d.resize(0xC00, 0);
+    for (at, size) in [(DESC, 4), (DESC3, 2), (DESC4, 1)] {
+        rgb_desc(&mut d, at, R5G6B5, size, size);
+        put32(&mut d, at + 0x68, SYSTEM_MIPMAP);
+    }
+    rgb_desc(&mut d, LOCKED, R5G6B5, 4, 4);
+    let flags = DDSD_CAPS | DDSD_WIDTH | DDSD_HEIGHT | DDSD_PIXELFORMAT | DDSD_MIPMAPCOUNT;
+    put32(&mut d, LOCKED + 0x04, flags);
+    put32(&mut d, LOCKED + 0x18, 3);
+    put32(&mut d, LOCKED + 0x68, SYSTEM_MIPMAP | DDSCAPS_COMPLEX);
+    let pixels: Vec<u8> = [COLORS[0]; 16]
+        .into_iter()
+        .chain([COLORS[1]; 6])
+        .chain([COLORS[2]; 2])
+        .flat_map(u16::to_le_bytes)
+        .collect();
+    put(&mut d, BLOCKS, &pixels);
+    put(&mut d, IID, &IID_IDIRECT3DTEXTURE2);
+    put32(&mut d, LEVEL_CAPS, DDSCAPS_TEXTURE | DDSCAPS_MIPMAP);
+    for desc in LEVEL_DESCS {
+        put32(&mut d, desc, 108);
+    }
+    let (program, data) = program(&[USER32, DDRAW], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        let others = [LEVELS[0], LEVELS[1], (LOCKED, FRONT)];
+        dxt_start(a, l, &mut c, 32, &others)?;
+        // The rows of a level are 8 bytes apart.
+        for ((desc, level), (at, dwords)) in LEVELS.into_iter().zip([(32, 3), (44, 1)]) {
+            let args = [Arg::I(0), Arg::At(desc), Arg::I(1), Arg::I(0)];
+            c.com(a, l, level, S_LOCK, &args)?;
+            copy_in(a, l, BLOCKS + at, desc, dwords)?;
+            c.com(a, l, level, S_UNLOCK, &[Arg::I(0)])?;
+        }
+        for (above, level) in [(SOURCE, LEVELS[0].1), (LEVELS[0].1, LEVELS[1].1)] {
+            c.com(a, l, above, S_ADD_ATTACHED_SURFACE, &[Arg::Val(level)])?;
+        }
+        for (surface, texture) in [(SOURCE, TEX_SOURCE), (FRONT, TEX_FRONT)] {
+            let args = [Arg::At(IID), Arg::At(texture)];
+            c.com(a, l, surface, S_QUERY_INTERFACE, &args)?;
+        }
+        c.com(a, l, TEX_FRONT, TEX2_LOAD, &[Arg::Val(TEX_SOURCE)])?;
+        find_pixels(a, l, &mut c, FRONT, DESC)?;
+        let mut from = FRONT;
+        for (to, desc) in FRONT_LEVELS.into_iter().zip(LEVEL_DESCS) {
+            let args = [Arg::At(LEVEL_CAPS), Arg::At(to)];
+            c.com(a, l, from, S_GET_ATTACHED_SURFACE, &args)?;
+            find_pixels(a, l, &mut c, to, desc)?;
+            from = to;
+        }
+        finish(a, l)
+    });
+    let mut cpu = machine("load_attached_levels", program);
+    run_until_done(&mut cpu, data);
+    let r = results(&mut cpu, data, 26);
+    assert_eq!(r[1..26], [0; 25], "{r:X?}");
+    for ((desc, size), color) in [(DESC, 4), (LEVEL_DESCS[0], 2), (LEVEL_DESCS[1], 1)]
+        .into_iter()
+        .zip(COLORS)
+    {
+        let level = locked_pixels(&cpu, data, desc, (size, size), 2);
+        assert_eq!(level, vec![u32::from(color); (size * size) as usize]);
+    }
+}
+
+/// Load of a palettized mipmap copies the palette of the source's top
+/// level into the destination's, and leaves those of the other levels
+/// out. Panzer Commander sets one palette on every level of its ground's
+/// textures, and one on the destination's top level only: Load failed
+/// with DDERR_NOPALETTEATTACHED at the second level, with the first one
+/// copied.
+#[test]
+fn load_takes_the_palette_of_the_top_level() {
+    const DDPF_PALETTEINDEXED8: u32 = 0x20;
+    const PAL_GET_ENTRIES: u32 = 4;
+    const P8: Rgb = (8, 0, 0, 0, 0);
+    // The destination's palette and its entries, all 0 until Load.
+    const FRONT_PALETTE: u32 = CLIPPER;
+    const FRONT_ENTRIES: u32 = 0xC00;
+    let level = SOURCE_LEVELS[0];
+    let level_of_front = FRONT_LEVELS[1];
+    let mut d = data();
+    d.resize(0x1000, 0);
+    let sizes = [(DESC, 4), (DESC3, 2), (DESC4, 4)];
+    for (at, size) in sizes {
+        rgb_desc(&mut d, at, P8, size, size);
+        put32(&mut d, at + 0x4C, DDPF_RGB | DDPF_PALETTEINDEXED8);
+        put32(&mut d, at + 0x68, SYSTEM_MIPMAP);
+    }
+    let flags = DDSD_CAPS | DDSD_WIDTH | DDSD_HEIGHT | DDSD_PIXELFORMAT | DDSD_MIPMAPCOUNT;
+    put32(&mut d, DESC4 + 0x04, flags);
+    put32(&mut d, DESC4 + 0x18, 2);
+    put32(&mut d, DESC4 + 0x68, SYSTEM_MIPMAP | DDSCAPS_COMPLEX);
+    put(&mut d, BLOCKS, &[0x11; 32]);
+    put(&mut d, BLOCKS + 32, &[0x22; 16]);
+    put(&mut d, IID, &IID_IDIRECT3DTEXTURE2);
+    put32(&mut d, LEVEL_CAPS, DDSCAPS_TEXTURE | DDSCAPS_MIPMAP);
+    put32(&mut d, LEVEL_DESCS[0], 108);
+    let entry = |i: u32| [i as u8, 0x40, 255 - i as u8, 0];
+    for i in 0..256 {
+        put(&mut d, ENTRIES + 4 * i, &entry(i));
+    }
+    let (program, data) = program(&[USER32, DDRAW], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        dxt_start(a, l, &mut c, 32, &[(DESC3, level), (DESC4, FRONT)])?;
+        // The level's two rows are 8 bytes apart.
+        let args = [Arg::I(0), Arg::At(DESC3), Arg::I(1), Arg::I(0)];
+        c.com(a, l, level, S_LOCK, &args)?;
+        copy_in(a, l, BLOCKS + 32, DESC3, 4)?;
+        c.com(a, l, level, S_UNLOCK, &[Arg::I(0)])?;
+        c.com(a, l, SOURCE, S_ADD_ATTACHED_SURFACE, &[Arg::Val(level)])?;
+        for (entries, palette) in [(ENTRIES, PALETTE), (FRONT_ENTRIES, FRONT_PALETTE)] {
+            let caps = Arg::I(DDPCAPS_8BIT | DDPCAPS_ALLOW256);
+            let args = [caps, Arg::At(entries), Arg::At(palette), Arg::I(0)];
+            c.com(a, l, DD, DD_CREATE_PALETTE, &args)?;
+        }
+        for (surface, palette) in [(SOURCE, PALETTE), (level, PALETTE), (FRONT, FRONT_PALETTE)] {
+            c.com(a, l, surface, S_SET_PALETTE, &[Arg::Val(palette)])?;
+        }
+        for (surface, texture) in [(SOURCE, TEX_SOURCE), (FRONT, TEX_FRONT)] {
+            let args = [Arg::At(IID), Arg::At(texture)];
+            c.com(a, l, surface, S_QUERY_INTERFACE, &args)?;
+        }
+        c.com(a, l, TEX_FRONT, TEX2_LOAD, &[Arg::Val(TEX_SOURCE)])?;
+        let args = [Arg::I(0), Arg::I(0), Arg::I(256), Arg::At(FRONT_ENTRIES)];
+        c.com(a, l, FRONT_PALETTE, PAL_GET_ENTRIES, &args)?;
+        let args = [Arg::At(LEVEL_CAPS), Arg::At(level_of_front)];
+        c.com(a, l, FRONT, S_GET_ATTACHED_SURFACE, &args)?;
+        find_pixels(a, l, &mut c, FRONT, DESC)?;
+        find_pixels(a, l, &mut c, level_of_front, LEVEL_DESCS[0])?;
+        finish(a, l)
+    });
+    let mut cpu = machine("load_top_palette", program);
+    run_until_done(&mut cpu, data);
+    let r = results(&mut cpu, data, 25);
+    assert_eq!(r[1..25], [0; 24], "{r:X?}");
+    for i in 0..256 {
+        let copied = peek(&cpu, data + FRONT_ENTRIES + 4 * i);
+        assert_eq!(copied, u32::from_le_bytes(entry(i)), "{i}");
+    }
+    assert_eq!(locked_pixels(&cpu, data, DESC, (4, 4), 1), [0x11; 16]);
+    let second = locked_pixels(&cpu, data, LEVEL_DESCS[0], (2, 2), 1);
+    assert_eq!(second, [0x22; 4]);
+}
+
 // The frame rate cap (`fps_cap`).
 
 /// Where the capped programs count their frames, and their second
@@ -5370,6 +7688,17 @@ enum Present {
 /// A thread that does nothing but count its passes in WORKER, started
 /// with CreateThread (the import `create_thread`).
 fn start_worker(a: &mut CodeAssembler, l: &Layout, create_thread: usize) -> Result<(), IcedError> {
+    start_worker_after(a, l, create_thread, |_| Ok(()))
+}
+
+/// `start_worker`, for a thread that runs the code `first` makes before it
+/// counts.
+fn start_worker_after(
+    a: &mut CodeAssembler,
+    l: &Layout,
+    create_thread: usize,
+    first: impl FnOnce(&mut CodeAssembler) -> Result<(), IcedError>,
+) -> Result<(), IcedError> {
     // CreateThread's last three arguments, then its start address, which
     // the call pushes: the code after it.
     let mut start = a.create_label();
@@ -5377,6 +7706,7 @@ fn start_worker(a: &mut CodeAssembler, l: &Layout, create_thread: usize) -> Resu
     a.push(0)?;
     a.push(0)?;
     a.call(start)?;
+    first(a)?;
     let mut spin = a.create_label();
     a.set_label(&mut spin)?;
     a.inc(dword_ptr(l.at(WORKER)))?;
@@ -5821,6 +8151,57 @@ fn display_bitmaps_take_the_mode_directdraw_set() {
     assert_ne!(r[19], 0, "and still goes into a memory DC");
 }
 
+/// A DOS program has the screen in text mode also when the program in a
+/// DirectDraw mode shows no window, so that no desktop is on the screen.
+/// It ran in the DirectDraw mode then, with its text nowhere to be seen.
+#[test]
+fn a_dos_program_has_the_text_screen_when_no_window_is_shown() {
+    const LINE: u32 = PIXELS;
+    const STARTUP: u32 = PIXELS + 0x10;
+    let mut d = data();
+    put(&mut d, LINE, b"C:\\D.COM\0");
+    put32(&mut d, STARTUP, 68);
+    let kernel32 = ("KERNEL32.DLL", &["CreateProcessA", "Sleep"][..]);
+    let (program, _) = program(&[USER32, DDRAW, kernel32], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        let create = [Arg::I(0), Arg::At(DD), Arg::I(0)];
+        c.api(a, l, DIRECT_DRAW_CREATE, &create)?;
+        let level = [Arg::I(0), Arg::I(DDSCL_NORMAL)];
+        c.com(a, l, DD, DD_SET_COOPERATIVE_LEVEL, &level)?;
+        let mode = [Arg::I(640), Arg::I(480), Arg::I(16)];
+        c.com(a, l, DD, DD_SET_DISPLAY_MODE, &mode)?;
+        let mut child = [Arg::I(0); 10];
+        child[1] = Arg::At(LINE);
+        child[8] = Arg::At(STARTUP);
+        child[9] = Arg::At(ENTRIES);
+        c.api(a, l, DIRECT_DRAW_CREATE_CLIPPER + 1, &child)?;
+        c.api(a, l, DIRECT_DRAW_CREATE_CLIPPER + 2, &[Arg::I(10)])?;
+        finish(a, l)
+    });
+    let mut cpu = machine("dos_child_no_window", program);
+    // It makes the file RUNS and stays there.
+    let mut child = vec![
+        0xB4, 0x3C, // mov ah,3Ch
+        0x31, 0xC9, // xor cx,cx
+        0xBA, 0x0B, 0x01, // mov dx,name
+        0xCD, 0x21, // int 21h
+        0xEB, 0xFE, // jmp $
+    ];
+    child.extend_from_slice(b"RUNS\0");
+    let base = PathBuf::from("target/test_win32_ddraw/dos_child_no_window");
+    fs::write(base.join("D.COM"), child).unwrap();
+    for _ in 0..400 {
+        if base.join("RUNS").exists() {
+            break;
+        }
+        cpu.bus.start_batch(cpu.bus.clock.icount + 100_000);
+        run_batch(&mut cpu, &mut NoHook, false);
+    }
+    assert!(base.join("RUNS").exists(), "{}", printed(&cpu));
+    let text = rust_dos::video::VideoMode::Text80x25Color;
+    assert_eq!(cpu.bus.video_mode, text);
+}
+
 const IID_IDIRECTDRAW4: [u8; 16] = [
     0x9A, 0x50, 0x59, 0x9C, 0xBD, 0x39, 0xD1, 0x11, 0x8C, 0x4A, 0x00, 0xC0, 0x4F, 0xD9, 0x30, 0xC5,
 ];
@@ -5962,8 +8343,8 @@ const TOP4: u32 = CLIPPER;
 
 /// IDirectDrawSurface4's SetSurfaceDesc on the levels of a 4x4 system
 /// memory mipmap of two levels: the second level and the top level
-/// given the program's memory, the second level given a width it
-/// hasn't got, then caps, and the second level locked.
+/// given the program's memory, the second level given another width,
+/// then caps, and the second level locked.
 fn mipmap_user_memory_program() -> (Vec<u8>, u32) {
     let mut d = data();
     mipmap_desc(&mut d, DDSCAPS_SYSTEMMEMORY, 4, 2);
@@ -6013,11 +8394,145 @@ fn mipmap_user_memory_program() -> (Vec<u8>, u32) {
     })
 }
 
+/// SetSurfaceDesc of a system memory surface takes a width and a pitch
+/// only together, and only a pitch that is a multiple of 4. With neither
+/// the rows stay as CreateSurface or an earlier call made them. All as on
+/// Windows 98 SE (fixtures/probe-ddraw-text-surface).
+#[test]
+fn set_surface_desc_takes_a_width_and_a_pitch_only_together() {
+    let cases = [
+        (0, 16, 0, 12),
+        (DDSD_WIDTH, 16, DDERR_INVALIDPARAMS, 12),
+        (DDSD_HEIGHT, 16, 0, 12),
+        (DDSD_PITCH, 16, DDERR_INVALIDPARAMS, 12),
+        (DDSD_WIDTH | DDSD_HEIGHT, 16, DDERR_INVALIDPARAMS, 12),
+        (DDSD_HEIGHT | DDSD_PITCH, 16, DDERR_INVALIDPARAMS, 12),
+        (DDSD_WIDTH | DDSD_PITCH, 16, 0, 16),
+        (DDSD_WIDTH | DDSD_HEIGHT | DDSD_PITCH, 16, 0, 16),
+        (DDSD_WIDTH | DDSD_PITCH, 18, DDERR_INVALIDPARAMS, 12),
+    ];
+    for (flags, given, result, pitch) in cases {
+        let what = format!("flags {flags:X}, pitch {given}");
+        let mut d = data();
+        let made = DDSD_CAPS | DDSD_WIDTH | DDSD_HEIGHT;
+        // 3 pixels of 32 bits take 12 bytes a row.
+        desc(&mut d, DESC, made, DDSCAPS_SYSTEMMEMORY, 3, 2, 0);
+        put32(&mut d, SET_WIDER, 124);
+        put32(&mut d, SET_WIDER + 0x04, DDSD_LPSURFACE | flags);
+        put32(&mut d, SET_WIDER + 0x08, 2);
+        put32(&mut d, SET_WIDER + 0x0C, 3);
+        put32(&mut d, SET_WIDER + 0x10, given);
+        put32(&mut d, LOCKED, 124);
+        put(&mut d, KEY, &IID_IDIRECTDRAWSURFACE4);
+        let (program, data) = program(&[USER32, DDRAW], &d, |a, l| {
+            a.mov(dword_ptr(l.at(SET_WIDER + 0x24)), l.at(PIXELS) as u32)?;
+            let mut c = Calls { next: 0 };
+            start(a, l, &mut c, (0, 0, 64, 64))?;
+            let level = [Arg::Val(HWND), Arg::I(DDSCL_EXCLUSIVE | DDSCL_FULLSCREEN)];
+            c.com(a, l, DD, DD_SET_COOPERATIVE_LEVEL, &level)?;
+            let size = [Arg::I(640), Arg::I(480), Arg::I(32)];
+            c.com(a, l, DD, DD_SET_DISPLAY_MODE, &size)?;
+            let create = [Arg::At(DESC), Arg::At(SOURCE), Arg::I(0)];
+            c.com(a, l, DD, DD_CREATE_SURFACE, &create)?;
+            let query = [Arg::At(KEY), Arg::At(QUERIED)];
+            c.com(a, l, SOURCE, S_QUERY_INTERFACE, &query)?;
+            let set = [Arg::At(SET_WIDER), Arg::I(0)];
+            c.com(a, l, QUERIED, S4_SET_SURFACE_DESC, &set)?;
+            let lock = [Arg::I(0), Arg::At(LOCKED), Arg::I(1), Arg::I(0)];
+            c.com(a, l, QUERIED, S_LOCK, &lock)?;
+            c.com(a, l, QUERIED, S_UNLOCK, &[Arg::I(0)])?;
+            // The memory alone, after the first description.
+            a.mov(dword_ptr(l.at(SET_WIDER + 0x04)), DDSD_LPSURFACE as i32)?;
+            c.com(a, l, QUERIED, S4_SET_SURFACE_DESC, &set)?;
+            a.mov(dword_ptr(l.at(DESC)), 124)?;
+            let lock = [Arg::I(0), Arg::At(DESC), Arg::I(1), Arg::I(0)];
+            c.com(a, l, QUERIED, S_LOCK, &lock)?;
+            c.com(a, l, QUERIED, S_UNLOCK, &[Arg::I(0)])?;
+            finish(a, l)
+        });
+        let mut cpu = machine(&format!("set_surface_desc_{flags:x}_{given}"), program);
+        run_until_done(&mut cpu, data);
+        let r = results(&mut cpu, data, 12);
+        assert_eq!(r[1..], [0, 0, 0, 0, 0, result, 0, 0, 0, 0, 0], "{what}");
+        assert_eq!(peek(&cpu, data + LOCKED + 0x10), pitch, "{what}");
+        // Its pixels are the program's where the call succeeded.
+        let at = peek(&cpu, data + LOCKED + 0x24);
+        assert_eq!(at == data + PIXELS, result == 0, "{what}");
+        assert_eq!(peek(&cpu, data + DESC + 0x10), pitch, "{what}, then memory");
+        assert_eq!(peek(&cpu, data + DESC + 0x24), data + PIXELS, "{what}");
+    }
+}
+
+/// SetSurfaceDesc with another format and no pitch keeps the rows, and a
+/// surface takes only the formats that CreateSurface gives it: Windows 98
+/// SE's in a 16-bit mode (DDGIVE.EXE of fixtures/probe-ddraw-text-surface).
+/// Windows also keeps rows that are too short for the format, which get
+/// their own length here.
+#[test]
+fn set_surface_desc_keeps_the_pitch_for_another_format() {
+    const DDPF_PALETTEINDEXED8: u32 = 0x20;
+    // DDERR_INVALIDPIXELFORMAT.
+    const REFUSED: u32 = 0x8876_0091;
+    let offscreen = DDSCAPS_SYSTEMMEMORY | DDSCAPS_OFFSCREENPLAIN;
+    let wide: (u32, [u32; 3]) = (32, [0xFF_0000, 0xFF00, 0xFF]);
+    let x555 = (16, [0x7C00, 0x03E0, 0x1F]);
+    let cases = [
+        // 10 pixels of 16 bits take 24 bytes a row, or 20 with the memory's
+        // cap alone; of 8 bits they would take 16.
+        (offscreen, (8, [0; 3]), 0, 24),
+        (offscreen, wide, 0, 40),
+        (DDSCAPS_SYSTEMMEMORY, x555, 0, 20),
+        (DDSCAPS_SYSTEMMEMORY, wide, REFUSED, 20),
+        (DDSCAPS_SYSTEMMEMORY, (8, [0; 3]), REFUSED, 20),
+    ];
+    for (caps, (bits, masks), result, pitch) in cases {
+        let what = format!("caps {caps:X}, {bits} bits");
+        let mut d = data();
+        let made = DDSD_CAPS | DDSD_WIDTH | DDSD_HEIGHT;
+        desc(&mut d, DESC, made, caps, 10, 2, 0);
+        put32(&mut d, SET_WIDER, 124);
+        put32(&mut d, SET_WIDER + 0x04, DDSD_LPSURFACE | DDSD_PIXELFORMAT);
+        put32(&mut d, SET_WIDER + 0x48, 32);
+        let palette = if bits == 8 { DDPF_PALETTEINDEXED8 } else { 0 };
+        put32(&mut d, SET_WIDER + 0x4C, DDPF_RGB | palette);
+        put32(&mut d, SET_WIDER + 0x54, bits);
+        for (at, mask) in [0x58, 0x5C, 0x60].into_iter().zip(masks) {
+            put32(&mut d, SET_WIDER + at, mask);
+        }
+        put32(&mut d, LOCKED, 124);
+        put(&mut d, KEY, &IID_IDIRECTDRAWSURFACE4);
+        let (program, data) = program(&[USER32, DDRAW], &d, |a, l| {
+            a.mov(dword_ptr(l.at(SET_WIDER + 0x24)), l.at(PIXELS) as u32)?;
+            let mut c = Calls { next: 0 };
+            start(a, l, &mut c, (0, 0, 64, 64))?;
+            let level = [Arg::Val(HWND), Arg::I(DDSCL_EXCLUSIVE | DDSCL_FULLSCREEN)];
+            c.com(a, l, DD, DD_SET_COOPERATIVE_LEVEL, &level)?;
+            let size = [Arg::I(640), Arg::I(480), Arg::I(16)];
+            c.com(a, l, DD, DD_SET_DISPLAY_MODE, &size)?;
+            let create = [Arg::At(DESC), Arg::At(SOURCE), Arg::I(0)];
+            c.com(a, l, DD, DD_CREATE_SURFACE, &create)?;
+            let query = [Arg::At(KEY), Arg::At(QUERIED)];
+            c.com(a, l, SOURCE, S_QUERY_INTERFACE, &query)?;
+            let set = [Arg::At(SET_WIDER), Arg::I(0)];
+            c.com(a, l, QUERIED, S4_SET_SURFACE_DESC, &set)?;
+            let lock = [Arg::I(0), Arg::At(LOCKED), Arg::I(1), Arg::I(0)];
+            c.com(a, l, QUERIED, S_LOCK, &lock)?;
+            c.com(a, l, QUERIED, S_UNLOCK, &[Arg::I(0)])?;
+            finish(a, l)
+        });
+        let mut cpu = machine(&format!("set_format_{caps:x}_{bits}"), program);
+        run_until_done(&mut cpu, data);
+        let r = results(&mut cpu, data, 9);
+        assert_eq!(r[1..], [0, 0, 0, 0, 0, result, 0, 0], "{what}");
+        assert_eq!(peek(&cpu, data + LOCKED + 0x10), pitch, "{what}");
+    }
+}
+
 /// A level of a system memory mipmap takes the program's memory as it
 /// is, as Demolition Racer has its track's textures' levels take
 /// theirs before it loads them into video memory. A size other than
-/// the level's is turned down, as Wine does, though Windows takes it
-/// (#2207); caps are turned down as on Windows (Wine's
+/// the level's is taken too, as on Windows 98 SE
+/// (fixtures/probe-ddraw-attach-mipmap/); caps are turned down (Wine's
 /// `test_set_surface_desc`).
 #[test]
 fn set_surface_desc_gives_a_mipmap_level_the_programs_memory() {
@@ -6029,13 +8544,48 @@ fn set_surface_desc_gives_a_mipmap_level_the_programs_memory() {
     assert_eq!(r[6], 0, "QueryInterface of the top level");
     assert_eq!(r[7], 0, "the second level's memory");
     assert_eq!(r[8], 0, "the top level's memory");
-    assert_eq!(r[9], DDERR_INVALIDPARAMS, "a width other than the level's");
+    assert_eq!(r[9], 0, "a width other than the level's");
     assert_eq!(r[10], DDERR_INVALIDCAPS, "caps");
     assert_eq!(r[11..13], [0; 2], "Lock and Unlock");
-    // The second level keeps its 2x2 size and has the program's pixels.
+    // The second level has the program's pixels and is 4x2 now.
     assert_eq!(peek(&cpu, data + LOCKED + 0x24), data + PIXELS);
     assert_eq!(peek(&cpu, data + LOCKED + 0x08), 2);
-    assert_eq!(peek(&cpu, data + LOCKED + 0x0C), 2);
+    assert_eq!(peek(&cpu, data + LOCKED + 0x0C), 4);
+}
+
+/// The level of a complex mipmap has DirectDraw's own reference, which the
+/// program can release too. The level stays, and GetAttachedSurface gives
+/// it again: on Windows 98 SE with each version of the interfaces
+/// (fixtures/probe-ddraw-attach-mipmap/, ddmip6.c).
+#[test]
+fn a_complex_surfaces_level_has_directdraws_reference_too() {
+    let mut d = data();
+    mipmap_desc(&mut d, DDSCAPS_SYSTEMMEMORY, 4, 2);
+    let (program, data) = program(&[USER32, DDRAW], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        start(a, l, &mut c, (0, 0, 64, 64))?;
+        let level = [Arg::Val(HWND), Arg::I(DDSCL_NORMAL)];
+        c.com(a, l, DD, DD_SET_COOPERATIVE_LEVEL, &level)?;
+        let create = [Arg::At(FX), Arg::At(SOURCE), Arg::I(0)];
+        c.com(a, l, DD, DD_CREATE_SURFACE, &create)?;
+        let attached = [Arg::At(LEVEL_CAPS), Arg::At(OFFSCREEN)];
+        c.com(a, l, SOURCE, S_GET_ATTACHED_SURFACE, &attached)?;
+        for _ in 0..3 {
+            c.com(a, l, OFFSCREEN, S_RELEASE, &[])?;
+        }
+        c.com(a, l, SOURCE, S_GET_ATTACHED_SURFACE, &attached)?;
+        c.com(a, l, OFFSCREEN, S_RELEASE, &[])?;
+        c.com(a, l, SOURCE, S_RELEASE, &[])?;
+        finish(a, l)
+    });
+    let mut cpu = machine("implicit_reference", program);
+    run_until_done(&mut cpu, data);
+    let r = results(&mut cpu, data, 11);
+    assert_eq!(r[2..5], [0; 3], "SetCooperativeLevel to GetAttachedSurface");
+    assert_eq!(r[5..8], [1, 0, 0], "released three times");
+    assert_eq!(r[8], 0, "GetAttachedSurface again");
+    assert_eq!(r[9], 1, "the reference that it gave");
+    assert_eq!(r[10], 0, "the mipmap's last reference");
 }
 
 /// The DDSURFACEDESC2 that gives the back buffer the program's memory,
@@ -6055,7 +8605,9 @@ fn flip_user_memory_program() -> (Vec<u8>, u32) {
     user_memory_desc(&mut d, FX, 124, flags, caps);
     put32(&mut d, FX + 0x14, 1);
     put32(&mut d, SET_BACK, 124);
-    put32(&mut d, SET_BACK + 0x04, DDSD_LPSURFACE | DDSD_PITCH);
+    let flags = DDSD_LPSURFACE | DDSD_WIDTH | DDSD_PITCH;
+    put32(&mut d, SET_BACK + 0x04, flags);
+    put32(&mut d, SET_BACK + 0x0C, 4);
     put32(&mut d, SET_BACK + 0x10, 64);
     put32(&mut d, CAPS, DDSCAPS_BACKBUFFER);
     put32(&mut d, LOCKED, 124);
@@ -6194,7 +8746,7 @@ fn plain_desc(data: &mut [u8], offset: u32, (w, h, bits): (u32, u32, u32)) {
     }
 }
 
-/// The size tests' machine: 64 MB, with a page file of 128 MB.
+/// The size tests' machine, with 64 MB.
 fn machine_64_mb(test: &str, program: Vec<u8>) -> Box<Cpu> {
     machine_made(test, program, |base| Cpu::with_memory(base, 64))
 }
@@ -6687,4 +9239,466 @@ fn create_device_window_makes_an_owned_topmost_window() {
     assert_ne!(r[22], 0, "the device window made for NULL");
     assert_eq!(r[23], 0, "Release");
     assert_eq!(r[24], 0, "the device window after Release");
+}
+
+/// What a program puts in a video memory surface before its first window
+/// shows is there as it reads it back, and after the window shows, as on
+/// Windows 98 SE, where the desktop has its mode before any program
+/// starts (`fixtures/probe-ddraw-before-window/`). The window's showing
+/// set the mode and cleared video memory, and the S3 gave FFFFFFFFh
+/// before it.
+#[test]
+fn a_surface_filled_before_the_first_window_shows_keeps_its_pixels() {
+    use rust_dos::video::adapter::{Adapter, VideoSetup};
+    use rust_dos::video::bios;
+    const SHOW_WINDOW: usize = 3;
+    const SW_SHOWNORMAL: u32 = 1;
+    for (test, adapter) in [("early_svga", Adapter::Svga), ("early_s3", Adapter::S3)] {
+        let mut d = data();
+        let flags = DDSD_CAPS | DDSD_WIDTH | DDSD_HEIGHT;
+        let caps = DDSCAPS_OFFSCREENPLAIN | DDSCAPS_VIDEOMEMORY;
+        desc(&mut d, DESC, flags, caps, 64, 64, 0);
+        put32(&mut d, LOCKED, 108);
+        let dlls = [USER32, DDRAW, ("USER32.DLL", &["ShowWindow"][..])];
+        let (program, data) = program(&dlls, &d, |a, l| {
+            let mut c = Calls { next: 0 };
+            let mut window = [Arg::I(0); 12];
+            window[1] = Arg::At(CLASS);
+            window[2] = Arg::At(CLASS);
+            window[3] = Arg::I(WS_POPUP);
+            (window[6], window[7], window[10]) = (Arg::I(64), Arg::I(64), Arg::I(BASE));
+            c.api(a, l, CREATE_WINDOW, &window)?;
+            a.mov(dword_ptr(l.at(HWND)), eax)?;
+            let create = [Arg::I(0), Arg::At(DD), Arg::I(0)];
+            c.api(a, l, DIRECT_DRAW_CREATE, &create)?;
+            let level = [Arg::Val(HWND), Arg::I(DDSCL_NORMAL)];
+            c.com(a, l, DD, DD_SET_COOPERATIVE_LEVEL, &level)?;
+            let create = [Arg::At(DESC), Arg::At(OFFSCREEN), Arg::I(0)];
+            c.com(a, l, DD, DD_CREATE_SURFACE, &create)?;
+            let lock = [Arg::I(0), Arg::At(LOCKED), Arg::I(1), Arg::I(0)];
+            c.com(a, l, OFFSCREEN, S_LOCK, &lock)?;
+            a.mov(esi, dword_ptr(l.at(LOCKED + 0x24)))?;
+            a.mov(dword_ptr(esi), 0x1234_5678)?;
+            c.com(a, l, OFFSCREEN, S_UNLOCK, &[Arg::I(0)])?;
+            for at in [PIXELS, PIXELS + 4] {
+                c.com(a, l, OFFSCREEN, S_LOCK, &lock)?;
+                a.mov(esi, dword_ptr(l.at(LOCKED + 0x24)))?;
+                a.mov(eax, dword_ptr(esi))?;
+                a.mov(dword_ptr(l.at(at)), eax)?;
+                c.com(a, l, OFFSCREEN, S_UNLOCK, &[Arg::I(0)])?;
+                let show = [Arg::Val(HWND), Arg::I(SW_SHOWNORMAL)];
+                c.api(a, l, SHOW_WINDOW, &show)?;
+            }
+            finish(a, l)
+        });
+        let mut cpu = machine_made(test, program, |base| {
+            let mut cpu = Cpu::new(base);
+            let setup = VideoSetup {
+                adapter,
+                ..Default::default()
+            };
+            bios::install(&mut cpu.bus, setup);
+            cpu
+        });
+        run_until_done(&mut cpu, data);
+        assert_eq!(results(&mut cpu, data, 8)[1..], [0; 7], "{test}");
+        let pixels = [PIXELS, PIXELS + 4].map(|at| peek(&cpu, data + at));
+        assert_eq!(pixels, [0x1234_5678; 2], "{test}");
+    }
+}
+
+/// What the main thread of `system_lock_program` holds.
+#[derive(Clone, Copy)]
+enum Held {
+    /// The back buffer, locked with these flags.
+    Lock(u32),
+    /// The back buffer's DC.
+    Dc,
+    /// A surface in system memory, locked.
+    SystemMemory,
+    /// The front buffer, locked with DDLOCK_NOSYSLOCK.
+    Front,
+    /// The back and the front buffer, locked. The back buffer's Unlock
+    /// comes before the main thread lets go.
+    Both,
+    /// The back buffer, locked again right after its Unlock.
+    Again,
+}
+
+/// What its second thread calls.
+#[derive(Clone, Copy)]
+enum Second {
+    /// Lock of the front buffer.
+    LockFront,
+    /// A function of USER32 of no arguments.
+    User(&'static str),
+}
+
+const DDLOCK_WAIT: u32 = 0x1;
+const DDLOCK_NOSYSLOCK: u32 = 0x800;
+/// 1 from just before the main thread lets go.
+const LETTING_GO: u32 = LAST;
+/// The second thread's: 1 and LETTING_GO as its call returned.
+const SAW: u32 = FIRST;
+/// The result of the main thread's Lock or GetDC.
+const TAKEN: u32 = 0x894;
+const LOCKED2: u32 = 0x8A0;
+
+/// Full screen with a flip chain: the main thread takes `held`, sleeps
+/// for 60 ms and lets go, and a second thread makes its call 20 ms into
+/// that.
+fn system_lock_program(held: Held, second: Second) -> (Vec<u8>, u32) {
+    let mut d = flip_chain_data();
+    d.resize(0xA00, 0);
+    put32(&mut d, CAPS, DDSCAPS_BACKBUFFER);
+    put32(&mut d, LOCKED, 108);
+    put32(&mut d, LOCKED2, 108);
+    let system = DDSCAPS_OFFSCREENPLAIN | DDSCAPS_SYSTEMMEMORY;
+    let flags = DDSD_CAPS | DDSD_WIDTH | DDSD_HEIGHT;
+    desc(&mut d, FX, flags, system, 16, 16, 0);
+    let call = match second {
+        Second::LockFront => "GetFocus",
+        Second::User(name) => name,
+    };
+    let user32 = ["CreateWindowExA", call];
+    let imports: [(&str, &[&str]); 3] = [
+        ("USER32.DLL", &user32),
+        DDRAW,
+        ("KERNEL32.DLL", &["CreateThread", "Sleep"]),
+    ];
+    const CALL: usize = 1;
+    const CREATE: usize = 2;
+    const CREATE_THREAD: usize = 4;
+    const SLEEP: usize = 5;
+    program(&imports, &d, |a, l| {
+        let mut after_thread = a.create_label();
+        let sleep = |a: &mut CodeAssembler, ms: i32| {
+            a.push(ms)?;
+            a.call(l.import(SLEEP))
+        };
+        let com = |a: &mut CodeAssembler, object, method, args: &[Arg]| {
+            push(a, l, args)?;
+            a.mov(eax, dword_ptr(l.at(object)))?;
+            a.push(eax)?;
+            a.mov(eax, dword_ptr(eax))?;
+            a.call(dword_ptr(eax + 4 * method))
+        };
+        // `start_flip_chain`, with DirectDrawCreate after two imports.
+        let window = [
+            Arg::I(0),
+            Arg::At(CLASS),
+            Arg::At(CLASS),
+            Arg::I(WS_POPUP | WS_VISIBLE),
+            Arg::I(0),
+            Arg::I(0),
+            Arg::I(320),
+            Arg::I(200),
+            Arg::I(0),
+            Arg::I(0),
+            Arg::I(BASE),
+            Arg::I(0),
+        ];
+        push(a, l, &window)?;
+        a.call(l.import(CREATE_WINDOW))?;
+        a.mov(dword_ptr(l.at(HWND)), eax)?;
+        push(a, l, &[Arg::I(0), Arg::At(DD), Arg::I(0)])?;
+        a.call(l.import(CREATE))?;
+        let level = Arg::I(DDSCL_EXCLUSIVE | DDSCL_FULLSCREEN);
+        com(a, DD, DD_SET_COOPERATIVE_LEVEL, &[Arg::Val(HWND), level])?;
+        let mode = [Arg::I(320), Arg::I(200), Arg::I(8)];
+        com(a, DD, DD_SET_DISPLAY_MODE, &mode)?;
+        let made = |desc, at| [Arg::At(desc), Arg::At(at), Arg::I(0)];
+        com(a, DD, DD_CREATE_SURFACE, &made(DESC, FRONT))?;
+        com(a, DD, DD_CREATE_SURFACE, &made(FX, OFFSCREEN))?;
+        let back = [Arg::At(CAPS), Arg::At(BACK)];
+        com(a, FRONT, S_GET_ATTACHED_SURFACE, &back)?;
+
+        // CreateThread(0, 0, thread, 0, 0, &LINE).
+        push(a, l, &[Arg::I(0), Arg::I(0), Arg::At(LINE)])?;
+        // The call pushes the address of the thread's code, after it.
+        a.call(after_thread)?;
+        sleep(a, 20)?;
+        match second {
+            Second::LockFront => {
+                let lock = [Arg::I(0), Arg::At(LOCKED2), Arg::I(DDLOCK_WAIT), Arg::I(0)];
+                com(a, FRONT, S_LOCK, &lock)?;
+            }
+            Second::User(_) => a.call(l.import(CALL))?,
+        }
+        a.mov(eax, dword_ptr(l.at(LETTING_GO)))?;
+        a.inc(eax)?;
+        a.mov(dword_ptr(l.at(SAW)), eax)?;
+        if let Second::LockFront = second {
+            // The main thread's calls would wait for it.
+            com(a, FRONT, S_UNLOCK, &[Arg::I(0)])?;
+        }
+        let mut again = a.create_label();
+        a.set_label(&mut again)?;
+        sleep(a, 1000)?;
+        a.jmp(again)?;
+        a.set_label(&mut after_thread)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.call(l.import(CREATE_THREAD))?;
+
+        let lock = |flags| [Arg::I(0), Arg::At(LOCKED), Arg::I(flags), Arg::I(0)];
+        match held {
+            Held::Lock(flags) => com(a, BACK, S_LOCK, &lock(flags))?,
+            Held::Dc => com(a, BACK, S_GET_DC, &[Arg::At(SURFACE_DC)])?,
+            Held::SystemMemory => com(a, OFFSCREEN, S_LOCK, &lock(DDLOCK_WAIT))?,
+            Held::Front => com(a, FRONT, S_LOCK, &lock(DDLOCK_WAIT | DDLOCK_NOSYSLOCK))?,
+            Held::Again => com(a, BACK, S_LOCK, &lock(DDLOCK_WAIT))?,
+            Held::Both => {
+                com(a, BACK, S_LOCK, &lock(DDLOCK_WAIT))?;
+                com(a, FRONT, S_LOCK, &lock(DDLOCK_WAIT))?;
+            }
+        }
+        a.mov(dword_ptr(l.at(TAKEN)), eax)?;
+        sleep(a, 60)?;
+        if let Held::Both = held {
+            com(a, BACK, S_UNLOCK, &[Arg::I(0)])?;
+            sleep(a, 20)?;
+        }
+        a.mov(dword_ptr(l.at(LETTING_GO)), 1)?;
+        match held {
+            Held::Lock(_) => com(a, BACK, S_UNLOCK, &[Arg::I(0)])?,
+            Held::Dc => com(a, BACK, S_RELEASE_DC, &[Arg::Val(SURFACE_DC)])?,
+            Held::SystemMemory => com(a, OFFSCREEN, S_UNLOCK, &[Arg::I(0)])?,
+            Held::Front | Held::Both => com(a, FRONT, S_UNLOCK, &[Arg::I(0)])?,
+            Held::Again => {
+                com(a, BACK, S_UNLOCK, &[Arg::I(0)])?;
+                com(a, BACK, S_LOCK, &lock(DDLOCK_WAIT))?;
+                a.mov(dword_ptr(l.at(LETTING_GO)), 2)?;
+                sleep(a, 20)?;
+                com(a, BACK, S_UNLOCK, &[Arg::I(0)])?;
+            }
+        }
+        sleep(a, 20)?;
+        finish(a, l)
+    })
+}
+
+/// Whether the second thread's call returned only once the main thread
+/// let go.
+fn second_waits(test: &str, held: Held, second: Second) -> bool {
+    let (program, data) = system_lock_program(held, second);
+    let mut cpu = machine(test, program);
+    run_until_done(&mut cpu, data);
+    assert_eq!(peek(&cpu, data + TAKEN), 0, "{test}");
+    match peek(&cpu, data + SAW) {
+        1 => false,
+        2 => true,
+        n => panic!("{test}: {n}"),
+    }
+}
+
+/// While a surface in video memory is locked, or its DC is out, another
+/// thread's calls that need the system's lock wait, as Windows 98 SE's do
+/// (fixtures/probe-ddraw-system-lock). Ancient Evil's pointer, which a
+/// timer's thread draws on the front buffer, moved the frame's drawing
+/// there.
+#[test]
+fn another_threads_calls_wait_while_a_surface_is_locked() {
+    let locked = Held::Lock(DDLOCK_WAIT);
+    let focus = Second::User("GetFocus");
+    assert!(second_waits("lock_front", locked, Second::LockFront));
+    assert!(second_waits("lock_focus", locked, focus));
+    assert!(second_waits("dc_front", Held::Dc, Second::LockFront));
+    assert!(second_waits("dc_focus", Held::Dc, focus));
+    // DDLOCK_NOSYSLOCK changes nothing for the primary surface.
+    assert!(second_waits("nosyslock_front", Held::Front, focus));
+    // The first of two Unlocks doesn't free the lock.
+    assert!(second_waits("two_focus", Held::Both, focus));
+    // A waiting thread gets in between two holds.
+    assert!(second_waits("again_focus", Held::Again, focus));
+}
+
+/// The call that the main thread of `waits_for_the_display_program` is in,
+/// from 1, or 0. 5 is the loop of WaitForVerticalBlank at its end.
+const IN: u32 = 0x8A8;
+/// How often that loop still waits.
+const LEFT: u32 = 0x8AC;
+
+/// The main thread waits in WaitForVerticalBlank, Flip, Lock and GetDC, the
+/// last three for a flip made at a frame's start, and at last in 20 calls
+/// of WaitForVerticalBlank with nothing between. Another counts its calls of
+/// DirectDraw in WORKER without end.
+fn waits_for_the_display_program() -> (Vec<u8>, u32) {
+    const CREATE_THREAD: usize = 3;
+    let kernel32: (&str, &[&str]) = ("KERNEL32.dll", &["CreateThread"]);
+    let mut d = flip_chain_data();
+    put32(&mut d, CAPS, DDSCAPS_BACKBUFFER);
+    put32(&mut d, LOCKED, 108);
+    program(&[USER32, DDRAW, kernel32], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        start_flip_chain(a, l, &mut c)?;
+        let get_back = [Arg::At(CAPS), Arg::At(BACK)];
+        c.com(a, l, FRONT, S_GET_ATTACHED_SURFACE, &get_back)?;
+        start_worker_after(a, l, CREATE_THREAD, |a| {
+            let mut again = a.create_label();
+            a.set_label(&mut again)?;
+            // These flags are none: it fails at once.
+            c.com(a, l, DD, DD_WAIT_FOR_VERTICAL_BLANK, &[Arg::I(3), Arg::I(0)])?;
+            a.inc(dword_ptr(l.at(WORKER)))?;
+            a.jmp(again)
+        })?;
+        let frame = [Arg::I(DDWAITVB_BLOCKEND), Arg::I(0)];
+        let flip = [Arg::I(0), Arg::I(DDFLIP_WAIT)];
+        let lock = [Arg::I(0), Arg::At(LOCKED), Arg::I(DDLOCK_WAIT), Arg::I(0)];
+        let dc = [Arg::At(SURFACE_DC)];
+        for (i, (object, method, args)) in [
+            (DD, DD_WAIT_FOR_VERTICAL_BLANK, &frame[..]),
+            (FRONT, S_FLIP, &flip[..]),
+            (BACK, S_LOCK, &lock[..]),
+            (BACK, S_GET_DC, &dc[..]),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            c.com(a, l, DD, DD_WAIT_FOR_VERTICAL_BLANK, &frame)?;
+            if i > 0 {
+                c.com(a, l, FRONT, S_FLIP, &flip)?;
+            }
+            a.mov(dword_ptr(l.at(IN)), i as u32 + 1)?;
+            c.com(a, l, object, method, args)?;
+            a.mov(dword_ptr(l.at(IN)), 0)?;
+            match method {
+                S_LOCK => c.com(a, l, BACK, S_UNLOCK, &[Arg::I(0)])?,
+                S_GET_DC => c.com(a, l, BACK, S_RELEASE_DC, &[Arg::Val(SURFACE_DC)])?,
+                _ => {}
+            }
+        }
+        a.mov(dword_ptr(l.at(LEFT)), 20)?;
+        a.mov(dword_ptr(l.at(IN)), 5)?;
+        let mut again = a.create_label();
+        a.set_label(&mut again)?;
+        c.com(a, l, DD, DD_WAIT_FOR_VERTICAL_BLANK, &frame)?;
+        a.dec(dword_ptr(l.at(LEFT)))?;
+        a.jnz(again)?;
+        finish(a, l)
+    })
+}
+
+/// A thread that waits for the display in WaitForVerticalBlank, Flip, Lock
+/// or GetDC holds the system's lock: another's calls of DirectDraw stop
+/// until the wait ends (`flipwait.c` in fixtures/probe-ddraw-system-lock).
+/// It gets one in between two such waits, which is our choice, after what
+/// an Unlock does.
+#[test]
+fn a_wait_for_the_display_holds_the_systems_lock() {
+    let (program, data) = waits_for_the_display_program();
+    let mut cpu = machine_with_card("holds_in_wait", program, FlipCard::Voodoo3);
+    // The longest time without a call of the second thread, in each wait.
+    let mut longest = [0; 6];
+    let mut before_loop = None;
+    let (mut seen, mut since) = ((0, 0), 0);
+    for _ in 0..400_000 {
+        cpu.bus.start_batch(cpu.bus.clock.icount + 200);
+        run_batch(&mut cpu, &mut NoHook, false);
+        if cpu.cr0 & 0x8000_0001 != 0x8000_0001 {
+            continue;
+        }
+        let now = cpu.bus.clock.now_micros();
+        let inside = peek(&cpu, data + IN);
+        let calls = peek(&cpu, data + WORKER);
+        if inside == 5 {
+            before_loop.get_or_insert(calls);
+        }
+        if (inside, calls) != seen {
+            (seen, since) = ((inside, calls), now);
+        }
+        let quiet = &mut longest[inside as usize];
+        *quiet = (*quiet).max(now - since);
+        if peek(&cpu, data + DONE) == 1 {
+            assert!(calls > 0, "the second thread runs");
+            let between = calls - before_loop.expect("the loop ran");
+            assert!(between >= 15, "{between} calls between 20 waits");
+            // The second thread's turn can take the first part of the frame.
+            let frame = longest[1..5].iter().all(|&us| us > 4_000);
+            assert!(frame, "{longest:?} us");
+            return;
+        }
+    }
+    panic!("the main thread didn't get through: {longest:?} us");
+}
+
+/// Whether the second thread of `turns_at_the_systems_lock` has its surface
+/// locked.
+const INSIDE: u32 = 0x8A8;
+/// How often the first thread's call returned in that time.
+const TOGETHER: u32 = 0x8B4;
+
+/// A thread that waited for a call of WaitForVerticalBlank to end, and then
+/// locks a surface, has the system's lock until its Unlock: the first
+/// thread's next call waits that long.
+#[test]
+fn turns_at_the_systems_lock() {
+    const CREATE_THREAD: usize = 3;
+    let kernel32: (&str, &[&str]) = ("KERNEL32.dll", &["CreateThread"]);
+    let mut d = flip_chain_data();
+    put32(&mut d, CAPS, DDSCAPS_BACKBUFFER);
+    put32(&mut d, LOCKED, 108);
+    let (program, data) = program(&[USER32, DDRAW, kernel32], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        start_flip_chain(a, l, &mut c)?;
+        let get_back = [Arg::At(CAPS), Arg::At(BACK)];
+        c.com(a, l, FRONT, S_GET_ATTACHED_SURFACE, &get_back)?;
+        start_worker_after(a, l, CREATE_THREAD, |a| {
+            let lock = [Arg::I(0), Arg::At(LOCKED), Arg::I(DDLOCK_WAIT), Arg::I(0)];
+            let mut again = a.create_label();
+            a.set_label(&mut again)?;
+            c.com(a, l, BACK, S_LOCK, &lock)?;
+            a.mov(dword_ptr(l.at(INSIDE)), 1)?;
+            a.inc(dword_ptr(l.at(WORKER)))?;
+            // Longer than the first thread's turn.
+            a.mov(ecx, 400_000)?;
+            let mut busy = a.create_label();
+            a.set_label(&mut busy)?;
+            a.dec(ecx)?;
+            a.jnz(busy)?;
+            a.mov(dword_ptr(l.at(INSIDE)), 0)?;
+            c.com(a, l, BACK, S_UNLOCK, &[Arg::I(0)])?;
+            a.jmp(again)
+        })?;
+        a.mov(dword_ptr(l.at(LEFT)), 20)?;
+        let mut again = a.create_label();
+        a.set_label(&mut again)?;
+        let frame = [Arg::I(DDWAITVB_BLOCKEND), Arg::I(0)];
+        c.com(a, l, DD, DD_WAIT_FOR_VERTICAL_BLANK, &frame)?;
+        // Twice: these flags are none, and it fails at once.
+        for _ in 0..2 {
+            c.com(a, l, DD, DD_WAIT_FOR_VERTICAL_BLANK, &[Arg::I(3), Arg::I(0)])?;
+            a.mov(eax, dword_ptr(l.at(INSIDE)))?;
+            a.add(dword_ptr(l.at(TOGETHER)), eax)?;
+        }
+        a.dec(dword_ptr(l.at(LEFT)))?;
+        a.jnz(again)?;
+        finish(a, l)
+    });
+    let mut cpu = machine_with_card("lock_turns", program, FlipCard::Voodoo3);
+    for _ in 0..400_000 {
+        cpu.bus.start_batch(cpu.bus.clock.icount + 200);
+        run_batch(&mut cpu, &mut NoHook, false);
+        if cpu.cr0 & 0x8000_0001 == 0x8000_0001 && peek(&cpu, data + DONE) == 1 {
+            let holds = peek(&cpu, data + WORKER);
+            assert!(holds >= 10, "{holds} holds of the second thread");
+            let together = peek(&cpu, data + TOGETHER);
+            // A thread can lose its turn between the call and the look.
+            assert!(together <= 2, "{together} calls returned in a hold");
+            return;
+        }
+    }
+    panic!("the first thread didn't get through");
+}
+
+#[test]
+fn another_threads_calls_go_on_without_the_systems_lock() {
+    let focus = Second::User("GetFocus");
+    let no_lock = Held::Lock(DDLOCK_WAIT | DDLOCK_NOSYSLOCK);
+    assert!(!second_waits("nosyslock_focus", no_lock, focus));
+    assert!(!second_waits("sysmem_focus", Held::SystemMemory, focus));
+    assert!(!second_waits("sysmem_front", Held::SystemMemory, Second::LockFront));
+    // A function that doesn't take it.
+    let time = Second::User("GetMessageTime");
+    assert!(!second_waits("lock_time", Held::Lock(DDLOCK_WAIT), time));
 }

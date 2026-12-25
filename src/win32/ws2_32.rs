@@ -77,6 +77,8 @@ static APIS: &[Api] = &[
     stdcall("WSAAsyncGetHostByName", 103, 5, w::async_gethostbyname),
     stdcall("WSAAsyncGetServByName", 107, 6, w::async_getservbyname),
     stdcall("WSACancelAsyncRequest", 108, 1, w::cancel_async_request),
+    stdcall("WSAEventSelect", 39, 3, w::udp::event_select),
+    stdcall("WSAEnumNetworkEvents", 36, 3, w::udp::enum_network_events),
 ];
 
 /// WSAStartup(version, data): Winsock 1.0 to 2.2, as WS2_32 takes them.

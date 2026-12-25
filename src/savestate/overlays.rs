@@ -18,9 +18,12 @@
 
 use crate::cpu::Cpu;
 use crate::disk::{DRIVE_SLOTS, drive_key};
+use crate::host_guard::HostGuard;
 use crate::savestate::media::{self, FileEntry, Medium};
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
+use web_time::{SystemTime, UNIX_EPOCH};
 
 /// A copy this size or larger gets a note in the log.
 const LARGE: u64 = 64 << 20;
@@ -170,8 +173,9 @@ fn inside(path: &Path, dir: &Path) -> bool {
 /// Copy the folder `from` into `to`, made if it isn't there, with each
 /// file's modification time and read-only attribute. A link to a folder
 /// becomes an empty folder, as `record_of` and a `check_files` record
-/// list one without going into it, so a link back up can't loop. Returns
-/// the bytes copied.
+/// list one without going into it, so a link back up can't loop. A link to
+/// a file is left out: what it leads to is no change of the drive's.
+/// Returns the bytes copied.
 fn copy_tree(from: &Path, to: &Path) -> io::Result<u64> {
     std::fs::create_dir_all(to)?;
     let mut bytes = 0;
@@ -182,7 +186,7 @@ fn copy_tree(from: &Path, to: &Path) -> io::Result<u64> {
             bytes += copy_tree(&source, &target)?;
         } else if source.is_dir() {
             std::fs::create_dir_all(&target)?;
-        } else {
+        } else if !entry.file_type()?.is_symlink() {
             bytes += copy_file(&source, &target)?;
         }
     }
@@ -436,10 +440,16 @@ pub fn plan(
 
 /// The files `walk` would find on the drive whose overlay the state
 /// carries: those of the folder `below` with the copy `side`'s changes.
-pub fn shown_files(below: &Path, side: &Path, state: &Path) -> Option<Vec<FileEntry>> {
-    let overlay = crate::overlay::Overlay::new(
-        Box::new(crate::overlay::Folder(below.to_path_buf())),
+pub fn shown_files(
+    below: &Path,
+    side: &Path,
+    state: &Path,
+    guard: &HostGuard,
+) -> Option<Vec<FileEntry>> {
+    let overlay = crate::overlay::Overlay::guarded(
+        Box::new(crate::overlay::Folder::new(below.to_path_buf(), guard.clone())),
         Some(side.to_path_buf()),
+        guard.clone(),
     );
     // A layer is this thread's alone (hostfs.rs), as a drive's is.
     #[allow(clippy::arc_with_non_send_sync)]
@@ -495,9 +505,19 @@ pub fn undo(placements: &[Placement]) {
 }
 
 /// The folder of this run's overlays put there by loads that named none,
-/// which goes when the emulator ends (`remove_fresh`).
+/// which goes when the emulator ends (`remove_fresh`). Its name has the
+/// time besides the process ID: each run of the Flatpak numbers its own
+/// processes, so two can have the same ID, and they share one temporary
+/// folder, so the one that ends would delete the other's overlays.
 fn fresh_root() -> PathBuf {
-    crate::hostdirs::temp_dir().join(format!("rust-dos-overlays-{}", std::process::id()))
+    static NAME: OnceLock<String> = OnceLock::new();
+    let name = NAME.get_or_init(|| {
+        let time = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |t| t.as_nanos());
+        format!("rust-dos-overlays-{}-{:x}", std::process::id(), time)
+    });
+    crate::hostdirs::temp_dir().join(name)
 }
 
 /// A new folder, not there yet, for the overlay of the drive with the key

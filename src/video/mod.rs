@@ -182,6 +182,12 @@ pub struct Frame {
     pub doubled: bool,
     /// Coverage distinguishes same-colour overlays from untouched pixels.
     overlay: Option<Vec<u8>>,
+    /// The pixels that Windows' cursor set, by their index in the
+    /// picture, in rising order (`draw_cursors`, and `power::apply` where
+    /// an effect moves them). A 3D card's picture that only the GPU has
+    /// isn't in the frame under the cursor, so a cursor's pixel can have
+    /// the colour the frame had there (`render::overlay::band`).
+    pub cursor_pixels: Vec<u32>,
     /// What the rows were drawn from, where the renderer keeps it (see
     /// `DrawnFrom`).
     drawn_from: DrawnFrom,
@@ -209,6 +215,7 @@ impl Clone for Frame {
         } else {
             self.overlay = source.overlay.clone();
         }
+        self.cursor_pixels.clear();
         self.drawn_from = DrawnFrom::default();
     }
 }
@@ -292,6 +299,7 @@ impl Frame {
             rgba,
             doubled: false,
             overlay: None,
+            cursor_pixels: Vec::new(),
             drawn_from: DrawnFrom::default(),
         }
     }
@@ -1661,7 +1669,8 @@ pub fn print_char(bus: &mut Bus, ascii: u8) {
 
 /// The box above the first DOS prompt: the emulator and its version, then
 /// `notes`, (label, value) with the value standing out, then the way to
-/// the settings; and `update` under it, in yellow.
+/// the settings and the key of the list of the hotkeys; and `update`
+/// under it, in yellow.
 pub fn print_banner(cpu: &mut Cpu, notes: &[(String, String)], update: Option<&str>) {
     // Bright cyan, white and yellow on blue, as the rust-dos program has it.
     const FRAME: u8 = 0x1B;
@@ -1693,6 +1702,14 @@ pub fn print_banner(cpu: &mut Cpu, notes: &[(String, String)], update: Option<&s
             (" to open the settings.".to_string(), TEXT),
         ],
     });
+    // The list of the hotkeys' key, where the front end has the list.
+    if let Some(key) = cpu.startup.help_key.clone() {
+        lines.push(vec![
+            ("Press ".to_string(), TEXT),
+            (key, HIGHLIGHT),
+            (" to see the hotkeys.".to_string(), TEXT),
+        ]);
+    }
     lines.push(vec![
         ("Type ".to_string(), TEXT),
         ("RC".to_string(), HIGHLIGHT),

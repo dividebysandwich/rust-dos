@@ -25,7 +25,7 @@ same ones and differ elsewhere.
 
 The scene uses `voodoo3.conf`: the built-in Windows 98 SE, a Voodoo3
 drawn in software (checked at every stop), `pentium_ii`, 128 MB and
-`win32_trace=all`. 200000 cycles, from 1999-12-01 12:00:00. There is no
+`windows_call_log=all`. 200000 cycles, from 1999-12-01 12:00:00. There is no
 CD drive. The game tries twice to open an MCI device (`mciSendCommandA`
 with 0803h, MCI_OPEN), and both calls give 010Ah
 (`MCIERR_CANNOT_LOAD_DRIVER`), so this scene has no CD audio. It asks

@@ -9,8 +9,9 @@
 //! 1995 Alexandre Julliard).
 
 use super::ldt::{self, ACCESS_CODE, ACCESS_DATA};
-use super::{State, win16};
+use super::{State, resource, win16};
 use crate::cpu::Cpu;
+use crate::savestate::Since;
 use rust_dos_ne as ne;
 
 /// GlobalAlloc's flags.
@@ -52,6 +53,9 @@ pub struct Arena {
     /// Whether its memory is the system's (a module's code, a DOS block)
     /// rather than the heap's, so freeing it doesn't give it back.
     pub fixed_memory: bool,
+    /// Which resource this block holds and how many loads still refer
+    /// to it. Ordinary global blocks have no record.
+    pub resource: Since<{ resource::REFS_SAVED }, Option<resource::Block>>,
 }
 
 /// The selector of a handle: a moveable block's handle is its selector
@@ -65,7 +69,7 @@ fn arena(state: &State, handle: u16) -> Option<&Arena> {
     state.arena.get(&ldt::index(sel)).filter(|a| a.size != 0)
 }
 
-fn arena_mut(state: &mut State, handle: u16) -> Option<&mut Arena> {
+pub(super) fn arena_mut(state: &mut State, handle: u16) -> Option<&mut Arena> {
     let sel = handle_to_sel(handle);
     state
         .arena
@@ -114,8 +118,15 @@ pub fn create_block(
     let system = win16(cpu).system;
     let access = if code { ACCESS_CODE } else { ACCESS_DATA };
     if base == 0 {
-        // A discarded block: a selector that isn't present.
-        ldt::write(cpu, system, sel, ldt::segment(0, 0, access & !0x80));
+        // A discarded block: selectors that aren't present.
+        for i in 0..count {
+            ldt::write(
+                cpu,
+                system,
+                sel + i * ldt::AHINCR,
+                ldt::segment(0, 0, access & !0x80),
+            );
+        }
     } else {
         ldt::set_block(cpu, system, sel, base, size, access, false);
     }
@@ -146,6 +157,7 @@ pub fn create_block(
             flags: aflags,
             selectors: count,
             fixed_memory,
+            resource: Default::default(),
         },
     );
     super::thhook::note(cpu, ldt::index(sel));
@@ -227,7 +239,13 @@ pub fn free(cpu: &mut Cpu, handle: u16) -> bool {
     super::local::forget(cpu, sel);
     let state = &mut cpu.bus.win32.win16;
     state.arena.remove(&ldt::index(sel));
+    super::shapes::freed(state, sel);
     state.ldt.free(sel, a.selectors);
+    // A task's end frees the selectors of its WinG bitmaps' bits.
+    state.wing_bitmaps.retain(|b| (b.1 >> 16) as u16 != sel);
+    if let Some(block) = a.resource.0 {
+        resource::rebind(state, block.origin().0, a.handle, None);
+    }
     super::thhook::note(cpu, ldt::index(sel));
     let system = win16(cpu).system;
     for i in 0..a.selectors {
@@ -254,12 +272,15 @@ pub fn realloc(cpu: &mut Cpu, handle: u16, size: u32, flags: u16) -> u16 {
     let big = ldt::is_big(desc);
     let access = if code { ACCESS_CODE } else { ACCESS_DATA };
 
-    // Discard the block.
+    // Discard the block. The lock count decides, whatever page locks there
+    // are: Windows 98 SE discards one whose page lock GlobalUnWire took from
+    // the count ("a page lock with a count of 0" in
+    // fixtures/probe-win16-globalunwire). None of the page locks is left once
+    // the block is made anew ("two page locks kept" there).
     if size == 0 && flags & GMEM_MOVEABLE != 0 && flags & GMEM_MODIFY == 0 {
         if a.flags & GA_MOVEABLE == 0
             || a.flags & GA_DISCARDABLE == 0
             || a.lock > 0
-            || a.page_lock > 0
         {
             return 0;
         }
@@ -273,10 +294,16 @@ pub fn realloc(cpu: &mut Cpu, handle: u16, size: u32, flags: u16) -> u16 {
         }
         if let Some(a) = arena_mut(&mut cpu.bus.win32.win16, handle) {
             a.base = 0;
+            a.page_lock = 0;
         }
         return handle;
     }
-    if size > MAX_ALLOC - 0x20 {
+    let limit = if a.base == 0 && a.resource.is_some() {
+        MAX_ALLOC
+    } else {
+        MAX_ALLOC - 0x20
+    };
+    if size > limit {
         return 0;
     }
     let size = if size == 0 {
@@ -373,32 +400,94 @@ pub fn realloc(cpu: &mut Cpu, handle: u16, size: u32, flags: u16) -> u16 {
         new_sel
     };
     let handle = entry.handle;
+    if handle != a.handle && let Some(block) = entry.resource.0 {
+        resource::rebind(state, block.origin().0, a.handle, Some(handle));
+    }
     state.arena.insert(ldt::index(new_sel), entry);
     super::thhook::note(cpu, ldt::index(sel));
     super::thhook::note(cpu, ldt::index(new_sel));
     handle
 }
 
+/// LockResource cannot replace the handle it was given. If the block
+/// was shrunk before it was discarded, its tiles can only grow in
+/// place. Leave it discarded if there is no room.
+pub(super) fn restore_resource(cpu: &mut Cpu, a: &Arena, size: u32) -> u16 {
+    if size > MAX_ALLOC || a.flags & GA_MOVEABLE == 0 {
+        return 0;
+    }
+    let count = ldt::tiles(size.next_multiple_of(32));
+    let end = handle_to_sel(a.handle) + (a.selectors - 1) * ldt::AHINCR;
+    if count > a.selectors && !cpu.bus.win32.win16.ldt.free_after(end, count - a.selectors) {
+        return 0;
+    }
+    realloc(cpu, a.handle, size, GMEM_MOVEABLE)
+}
+
 /// GlobalLock: the block's selector (with offset 0), or 0 for a block
-/// that is discarded or isn't one.
+/// that is discarded or isn't one. A count of 255 goes to 0, as
+/// GlobalPageLock's does ("discardable at 255" in
+/// fixtures/probe-win16-globalunwire).
 pub fn lock(cpu: &mut Cpu, handle: u16) -> u16 {
     match arena_mut(&mut cpu.bus.win32.win16, handle) {
         Some(a) if a.base != 0 => {
-            a.lock = a.lock.saturating_add(1);
+            a.lock = a.lock.wrapping_add(1);
             handle_to_sel(handle)
         }
         _ => 0,
     }
 }
 
-/// GlobalUnlock: whether the block is still locked.
-pub fn unlock(cpu: &mut Cpu, handle: u16) -> bool {
+/// GlobalFix's and LockSegment's lock, which leaves a count of 255.
+pub fn fix(cpu: &mut Cpu, handle: u16) {
+    if let Some(a) = arena_mut(&mut cpu.bus.win32.win16, handle)
+        && a.base != 0
+    {
+        a.lock = a.lock.saturating_add(1);
+    }
+}
+
+/// Take one from the lock count: the locks left, 0 for no block. A count
+/// of 255 stays, and is none left.
+pub fn unlock(cpu: &mut Cpu, handle: u16) -> u8 {
     match arena_mut(&mut cpu.bus.win32.win16, handle) {
+        Some(a) if a.lock == 0xFF => 0,
         Some(a) => {
             a.lock = a.lock.saturating_sub(1);
-            a.lock > 0
+            a.lock
         }
-        None => false,
+        None => 0,
+    }
+}
+
+/// GlobalPageLock: the block's page locks with this one, which adds to
+/// the lock count too (fixtures/probe-win16-globalunwire). 0 for a block
+/// that is discarded or isn't one, and for a selector that starts none.
+/// 255 page locks are the most a block has: one more gives 0 and adds
+/// nothing.
+pub fn page_lock(cpu: &mut Cpu, handle: u16) -> u8 {
+    match arena_mut(&mut cpu.bus.win32.win16, handle) {
+        Some(a) if a.base != 0 && a.page_lock < 0xFF => {
+            a.page_lock += 1;
+            a.lock = a.lock.wrapping_add(1);
+            a.page_lock
+        }
+        _ => 0,
+    }
+}
+
+/// GlobalPageUnlock: the page locks left. With none it does nothing. With
+/// one that GlobalUnWire took from the lock count before, the count goes
+/// from 0 to 255 ("GLOBALPAGEUNLOCK 0/00FF" in
+/// fixtures/probe-win16-globalunwire). A discarded block's count stays.
+pub fn page_unlock(cpu: &mut Cpu, handle: u16) -> u8 {
+    match arena_mut(&mut cpu.bus.win32.win16, handle) {
+        Some(a) if a.base != 0 && a.page_lock > 0 => {
+            a.page_lock -= 1;
+            a.lock = a.lock.wrapping_sub(1);
+            a.page_lock
+        }
+        _ => 0,
     }
 }
 
@@ -596,6 +685,11 @@ fn kind_of(cpu: &Cpu, a: &Arena) -> (u16, u16) {
     if state.modules.iter().any(|m| m.handle == a.handle) {
         return (GT_MODULE, 0);
     }
+    if let Some(resource) = a.resource.0 {
+        let (module, id) = resource.origin();
+        let kind = state.modules.iter().find(|m| m.handle == module);
+        return (GT_RESOURCE, kind.map_or(0, |m| resource_type(m, id)));
+    }
     let Some(m) = state.modules.iter().find(|m| m.handle == a.owner) else {
         return (GT_UNKNOWN, 0);
     };
@@ -621,9 +715,6 @@ fn kind_of(cpu: &Cpu, a: &Arena) -> (u16, u16) {
     {
         return (GT_DGROUP, i as u16 + 1);
     }
-    if let Some(&(hrsrc, _)) = m.loaded.iter().find(|&&(_, h)| h == a.handle) {
-        return (GT_RESOURCE, resource_type(m, hrsrc));
-    }
     (GT_UNKNOWN, 0)
 }
 
@@ -648,5 +739,6 @@ crate::state_fields!(Arena {
     page_lock,
     flags,
     selectors,
-    fixed_memory
+    fixed_memory,
+    resource
 });

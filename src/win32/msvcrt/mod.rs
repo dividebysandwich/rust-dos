@@ -18,22 +18,25 @@
 //! `CONTS`, run when the program's function returns.
 
 mod apis;
-mod cxx;
-mod format;
+pub(super) mod cxx;
+pub(super) mod format;
 mod io;
 mod iostream;
 mod math;
 mod mbcs;
-mod startup;
+pub(super) mod startup;
 mod stdio;
 mod strftime;
 mod string;
 mod time;
 mod undname;
 
-pub(super) use iostream::is_iostream;
+pub(super) use iostream::{class_of, is_iostream};
+pub(super) use mbcs::{mbschr, mbspbrk};
 pub(super) use startup::split_command_line;
 pub(super) use stdio::vsnprintf;
+pub(super) use strftime::strftime;
+pub(super) use time::{localtime, time};
 
 use super::call::{self, Call};
 use super::heap::Heap;
@@ -124,6 +127,14 @@ const V_NON_RTTI_VTABLE: usize = 54;
 const V_BADIOINFO: usize = 55;
 const V_LC_TIME_C: usize = 56;
 const V_IOSTREAM: usize = 57;
+const V_CTYPE_LOCALE: usize = 58;
+const V_CIN: usize = 59;
+const V_COUT: usize = 60;
+const V_CERR: usize = 61;
+const V_CLOG: usize = 62;
+const V_ISTREAM_WITHASSIGN_VTABLE: usize = 63;
+const V_OSTREAM_WITHASSIGN_VTABLE: usize = 64;
+const V_STANDARD_FILEBUFS: usize = 65;
 
 const fn var(name: &'static str, ordinal: u16, size: u32) -> Var {
     Var {
@@ -211,6 +222,22 @@ static VARS: &[Var] = &[
     // The old iostream classes' tables of virtual base offsets and their
     // vtables (iostream.rs).
     var("iostream", 0, iostream::TABLES_SIZE),
+    // Active LC_CTYPE table pointed to by `_pctype` when not in `"C"`,
+    // leaving `_ctype` unchanged as real Windows 98 SE does.
+    var("ctype_locale", 0, 257 * 2),
+    // The old iostream library's standard streams, which MSVCIRT.DLL
+    // forwards here, and their classes' vtables (iostream.rs): an
+    // istream_withassign is a vbptr, `istream`'s two fields and its
+    // `ios`, an ostream_withassign a vbptr, `ostream`'s field and its
+    // `ios`.
+    var("?cin@@3Vistream_withassign@@A", 818, 0x5C),
+    var("?cout@@3Vostream_withassign@@A", 819, 0x58),
+    var("?cerr@@3Vostream_withassign@@A", 820, 0x58),
+    var("?clog@@3Vostream_withassign@@A", 821, 0x58),
+    var("??_7istream_withassign@@6B@", 822, 4),
+    var("??_7ostream_withassign@@6B@", 823, 4),
+    // The standard streams' four filebufs.
+    var("standard_filebufs", 0, 4 * 0x58),
 ];
 
 /// The places in the `state` variable: the application type, the
@@ -245,6 +272,17 @@ const S_NEW_HANDLER: u32 = 0x40;
 /// LC_CTYPE's locale (0 "C", 1 the system's), which the multibyte and
 /// wide characters convert by, whatever the other categories are.
 const S_CTYPE: u32 = 0x44;
+/// The process's unhandled exception filter before `init` put the
+/// runtime's in its place, which the runtime's calls.
+const S_PREV_FILTER: u32 = 0x48;
+/// Whether the runtime took the process's filter: `TAKEN` (`init`,
+/// `take_filter`), or `LEFT` while it was loaded for CRTDLL.DLL's
+/// forwarders only (`leave_filter`), when the last FreeLibrary leaves the
+/// filter as it is. 0 in a save state of a build before these, where
+/// `term` does what those builds did.
+const S_FILTER_KEPT: u32 = 0x4C;
+const LEFT: u32 = 1;
+const TAKEN: u32 = 2;
 const S_SIGNALS: u32 = 0x80;
 /// The locale's names and `lconv`, and the texts it points to
 /// (`startup.rs`).
@@ -351,12 +389,12 @@ fn kernel32(cpu: &mut Cpu, name: &str, args: &[u32]) -> Option<u32> {
 }
 
 /// The string at `at`, without its 0. None if a page of it isn't there.
-fn cstr(cpu: &mut Cpu, at: u32) -> Option<Vec<u8>> {
+pub(super) fn cstr(cpu: &mut Cpu, at: u32) -> Option<Vec<u8>> {
     cstr_n(cpu, at, usize::MAX)
 }
 
 /// The string at `at`, at most `max` bytes of it.
-fn cstr_n(cpu: &mut Cpu, at: u32, max: usize) -> Option<Vec<u8>> {
+pub(super) fn cstr_n(cpu: &mut Cpu, at: u32, max: usize) -> Option<Vec<u8>> {
     let mut bytes = Vec::new();
     let mut chunk = [0u8; 0x1000];
     let mut lin = at;
@@ -401,7 +439,7 @@ fn wstr_n(cpu: &mut Cpu, at: u32, max: usize) -> Option<Vec<u16>> {
 }
 
 /// `len` bytes at `at`, all of them there before any is read.
-fn bytes(cpu: &mut Cpu, at: u32, len: u32) -> Option<Vec<u8>> {
+pub(super) fn bytes(cpu: &mut Cpu, at: u32, len: u32) -> Option<Vec<u8>> {
     if !cpu.bus.guest_probe(at, len as usize, false) {
         return None;
     }
@@ -458,7 +496,7 @@ fn ret_u64(cpu: &mut Cpu, value: u64) -> Option<u32> {
 
 /// Where the variable arguments of a cdecl function with `fixed`
 /// arguments start: past its return address and those.
-fn varargs(cpu: &Cpu, fixed: u32) -> u32 {
+pub(super) fn varargs(cpu: &Cpu, fixed: u32) -> u32 {
     cpu.esp().wrapping_add(4 + 4 * fixed)
 }
 
@@ -557,7 +595,7 @@ fn set_doserrno(cpu: &mut Cpu, code: u32) {
 fn set_dos_error(cpu: &mut Cpu, code: u32) {
     set_doserrno(cpu, code);
     let errno = match code {
-        2 | 3 | 15 | 18 | 53 | 161 => ENOENT,
+        2 | 3 | 15 | 18 | 53 | 161 | 206 => ENOENT,
         4 => EMFILE,
         5 | 16 | 19 | 32 | 33 | 36 | 65 | 67 | 82 | 108 | 158 => EACCES,
         6 | 130 => EBADF,
@@ -587,11 +625,11 @@ fn with_heap<T>(
 }
 
 /// A block of `size` bytes from the runtime's heap, as malloc gives them.
-fn heap_alloc(cpu: &mut Cpu, size: u32) -> Option<u32> {
+pub(super) fn heap_alloc(cpu: &mut Cpu, size: u32) -> Option<u32> {
     with_heap(cpu, |heap, memory, bus| heap.alloc(memory, bus, size)).flatten()
 }
 
-fn heap_free(cpu: &mut Cpu, at: u32) -> bool {
+pub(super) fn heap_free(cpu: &mut Cpu, at: u32) -> bool {
     with_heap(cpu, |heap, memory, bus| heap.free(memory, bus, at)).unwrap_or(false)
 }
 
@@ -637,6 +675,7 @@ static CONTS: &[call::Then] = &[
     startup::cxx_returned,
     cxx::undname_allocated,
     startup::longjmp_unwound,
+    startup::previous_filter_returned,
 ];
 
 const C_INITTERM: u32 = 0;
@@ -652,6 +691,7 @@ const C_SPAWNED: u32 = 9;
 const C_CXX: u32 = 10;
 const C_UNDNAME: u32 = 11;
 const C_LONGJMP: u32 = 12;
+const C_PREV_FILTER: u32 = 13;
 
 /// Call the program's function at `target` with `args`; when it returns,
 /// `CONTS[cont]` runs with the call, whose data is `data` after the
@@ -692,6 +732,39 @@ const CONTROL: u16 = 0x20;
 const BLANK: u16 = 0x40;
 const HEX: u16 = 0x80;
 const ALPHA: u16 = 0x100;
+const LEADBYTE: u16 = 0x8000;
+
+/// Update `_pctype` (`V_PCTYPE`) and `__mb_cur_max` (`V_MB_CUR_MAX`) to match
+/// the active `LC_CTYPE` code page (`None` for the `"C"` locale).
+///
+/// Confirmed on Windows 98 SE (US and Japanese,
+/// `fixtures/probe-msvcrt-isleadbyte/results-win98se*-86box.txt`):
+/// - `_ctype` stays unchanged (all zero lead-byte bits).
+/// - `*_pctype` switches to a separate table for a non-`"C"` locale and
+///   switches back to `_ctype + 1` (byte offset `+2`) for `"C"`.
+/// - `__mb_cur_max` rises to `2` for a DBCS locale and stays `2` after
+///   switching back to `"C"`.
+fn update_ctype_for_locale(cpu: &mut Cpu, page: Option<super::nls::CodePage>) -> Option<()> {
+    match page {
+        Some(p) => {
+            let ctype: Vec<u8> = std::iter::once(0)
+                .chain((0..=255u8).map(|b| {
+                    let lead = if p.is_lead(b) { LEADBYTE } else { 0 };
+                    ctype_of(b) | lead
+                }))
+                .flat_map(u16::to_le_bytes)
+                .collect();
+            put(cpu, var_at(V_CTYPE_LOCALE), &ctype)?;
+            write32(cpu, var_at(V_PCTYPE), var_at(V_CTYPE_LOCALE) + 2)?;
+            let max_bytes = read32(cpu, var_at(V_MB_CUR_MAX))?.max(p.max_char_size());
+            write32(cpu, var_at(V_MB_CUR_MAX), max_bytes)?;
+        }
+        None => {
+            write32(cpu, var_at(V_PCTYPE), var_at(V_CTYPE) + 2)?;
+        }
+    }
+    Some(())
+}
 
 fn ctype_of(c: u8) -> u16 {
     match c {
@@ -782,14 +855,30 @@ fn error_text(errno: u32) -> &'static str {
 /// standard streams and descriptors, the character tables, the version,
 /// the command line split into arguments and the environment.
 fn init(bus: &mut Bus, process: &mut super::Process) -> Option<()> {
+    // The filter in place, first, so that a failure below, which `term`
+    // follows, leaves it in place. Outside Windows 98 SE, whose runtime
+    // the probes ran on, the record is 0 and the earlier rule holds: the
+    // runtime's filter goes in place only of none.
+    let current = process.exception_filter;
+    let probed = probed(bus);
+    let (previous, kept) = if probed { (current, TAKEN) } else { (0, 0) };
+    process.memory.write_32(bus, state_at(S_PREV_FILTER), previous)?;
+    process.memory.write_32(bus, state_at(S_FILTER_KEPT), kept)?;
     let created = Heap::create(&mut process.memory, bus, PAGE, 0)?;
     let heap = created.base;
     process.heaps.push(created);
-    if process.exception_filter == 0 {
-        process.exception_filter = startup::cxx_unhandled_filter_address();
-    }
     let mut w = Writer { bus, process, heap };
     w.u32(state_at(S_HEAP), heap)?;
+    // MSVCRT.DLL's entry point puts its filter in place of the process's,
+    // whatever was there, and keeps that one, which its filter calls
+    // (fixtures/probe-msvcrt-filter).
+    let own = startup::cxx_unhandled_filter_address();
+    if probed {
+        w.u32(state_at(S_PREV_FILTER), if current == own { 0 } else { current })?;
+        w.process.exception_filter = own;
+    } else if current == 0 {
+        w.process.exception_filter = own;
+    }
     // The standard streams: stdin reads, stdout and stderr write.
     for (i, flag) in [stdio::IOREAD, stdio::IOWRT, stdio::IOWRT]
         .into_iter()
@@ -954,17 +1043,116 @@ fn init(bus: &mut Bus, process: &mut super::Process) -> Option<()> {
 
 /// The last FreeLibrary: the runtime's heap goes, with what it held. The
 /// blocks `init` took and those the program left go with it. Streams
-/// aren't flushed and their files stay open, as on Windows 98. The filter
-/// `init` set goes too, as MSVCRT.DLL's detach restores the one before it.
+/// aren't flushed and their files stay open, as on Windows 98. The
+/// filter there was before `init` goes back in place, whatever filter
+/// is in place now, as Windows 98 SE's MSVCRT.DLL does at its detach
+/// (fixtures/probe-msvcrt-filter, `crtuef2.c`'s steps 2 and 3). A
+/// runtime that never took the filter (`leave_filter`) leaves it. One
+/// from a save state of an earlier build, one outside Windows 98 SE, and
+/// one that replaced no filter clear its own filter alone: no probe shows
+/// what Windows 98 SE's does with a filter the program set after it
+/// loaded when there was none before (#4641).
 fn term(bus: &mut Bus, process: &mut super::Process) {
-    if process.exception_filter == startup::cxx_unhandled_filter_address() {
-        process.exception_filter = 0;
+    let kept = process.memory.read_32(bus, state_at(S_FILTER_KEPT));
+    let previous = process.memory.read_32(bus, state_at(S_PREV_FILTER));
+    let own = startup::cxx_unhandled_filter_address();
+    match (kept, previous) {
+        (Some(TAKEN), Some(previous)) if previous != 0 => {
+            process.exception_filter = previous
+        }
+        (Some(LEFT), _) => {}
+        _ if process.exception_filter == own => process.exception_filter = 0,
+        _ => {}
     }
     let handle = process.memory.read_32(bus, state_at(S_HEAP));
     if let Some(i) = process.heaps.iter().position(|h| Some(h.base) == handle) {
         let mut heap = process.heaps.remove(i);
         heap.destroy(&mut process.memory, bus);
     }
+}
+
+/// Put back the filter `init` replaced, for MSVCRT.DLL that has just
+/// been loaded into `process` (whose memory is `memory`) only to follow
+/// CRTDLL.DLL's forwarders, or as data. On Windows 98 SE CRTDLL.DLL is
+/// a runtime of its own, which doesn't bring MSVCRT.DLL and never
+/// touches the filter, with one set or none (fixtures/probe-msvcrt-filter,
+/// `crtuef2.c`'s step 1 and `crtuef3.c`'s step 5), and a data load runs
+/// no entry point (step 9). Until `take_filter`, the runtime's last
+/// FreeLibrary leaves the filter as it is.
+pub(crate) fn leave_filter(bus: &mut Bus, memory: &Memory, process: &mut super::Process) {
+    if !probed(bus) {
+        return;
+    }
+    let Some(previous) = memory.read_32(bus, state_at(S_PREV_FILTER)) else {
+        return;
+    };
+    if process.exception_filter == startup::cxx_unhandled_filter_address() {
+        process.exception_filter = previous;
+    }
+    memory.write_32(bus, state_at(S_PREV_FILTER), 0);
+    memory.write_32(bus, state_at(S_FILTER_KEPT), LEFT);
+}
+
+/// MSVCRT.DLL, which `leave_filter` kept from the filter, is loaded in
+/// `process` (whose memory is `memory`) for a module that uses it as
+/// MSVCRT.DLL: it takes the filter, as its entry point does on Windows
+/// 98 SE when it loads after CRTDLL.DLL (fixtures/probe-msvcrt-filter,
+/// `crtuef3.c`'s step 6). It takes it too for MSVCRT20.DLL's and
+/// MSVCRT40.DLL's forwarders, since those runtimes take the filter on
+/// Windows 98 SE (steps 7 and 8); what differs there is in #4641.
+pub(crate) fn take_filter(bus: &mut Bus, memory: &Memory, process: &mut super::Process) {
+    if memory.read_32(bus, state_at(S_FILTER_KEPT)) != Some(LEFT) {
+        return;
+    }
+    let own = startup::cxx_unhandled_filter_address();
+    let current = std::mem::replace(&mut process.exception_filter, own);
+    let previous = if current == own { 0 } else { current };
+    memory.write_32(bus, state_at(S_PREV_FILTER), previous);
+    memory.write_32(bus, state_at(S_FILTER_KEPT), TAKEN);
+}
+
+/// The process's filter and MSVCRT.DLL's record of it, before a load
+/// that may change them (`take_filter`) and fail (`restore_filter`).
+pub(crate) struct SavedFilter {
+    filter: u32,
+    previous: Option<u32>,
+    kept: Option<u32>,
+}
+
+/// The filter of `process` (whose memory is `memory`) and MSVCRT.DLL's
+/// record of it, if MSVCRT.DLL is there.
+pub(crate) fn save_filter(bus: &mut Bus, memory: &Memory, process: &super::Process) -> SavedFilter {
+    SavedFilter {
+        filter: process.exception_filter,
+        previous: memory.read_32(bus, state_at(S_PREV_FILTER)),
+        kept: memory.read_32(bus, state_at(S_FILTER_KEPT)),
+    }
+}
+
+/// Put back `saved` in `process`, after a load that failed, which takes
+/// back what it did, as the filter was before it. No probe shows what
+/// Windows 98 SE leaves in place then (#4641).
+pub(crate) fn restore_filter(
+    bus: &mut Bus,
+    memory: &Memory,
+    process: &mut super::Process,
+    saved: &SavedFilter,
+) {
+    process.exception_filter = saved.filter;
+    if let (Some(previous), Some(kept)) = (saved.previous, saved.kept) {
+        memory.write_32(bus, state_at(S_PREV_FILTER), previous);
+        memory.write_32(bus, state_at(S_FILTER_KEPT), kept);
+    }
+}
+
+/// Whether the built-in MSVCRT.DLL follows Windows 98 SE's with the
+/// unhandled exception filter: the probes (fixtures/probe-msvcrt-filter)
+/// ran on it alone.
+fn probed(bus: &Bus) -> bool {
+    matches!(
+        crate::win32::version::shown(&bus.win32),
+        crate::config::WindowsVersion::Win98Se
+    )
 }
 
 /// Writes into a process that isn't the running one, through its own

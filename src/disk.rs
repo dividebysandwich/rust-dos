@@ -32,9 +32,11 @@ mod system_files;
 use closed_files::ClosedFiles;
 use host_alias::HostAliases;
 pub(crate) use host_alias::SavedFolder;
-use host_dir::{DirCount, HostDirCache, SearchKey};
-use identity::FileId;
+pub(crate) use state::{FilesOnDiscs, JoinedDiscs, SavedDisc, SavedImage};
+use host_dir::{DirCount, HostDirCache, HostStats, LargeUse, SearchKey, Size};
+use identity::{FileId, moved_path};
 pub use layout::{DriveKind, Fat32Layout, FatLayout, old_space};
+pub use mount::{Discs, Picked};
 pub use locks::{LOCK_VIOLATION, Lock, TASK_OWNER};
 pub use search::NameFilter;
 
@@ -124,6 +126,7 @@ pub fn archive_hard_disk(path: &Path) -> Option<String> {
     if !hostfs::is_file(path) || !crate::archive::is_archive_name(path) {
         return None;
     }
+    let _opening = crate::beside::Opening::as_around();
     let stack = crate::archive::open_variant(path, None).ok()?;
     let image = archive_image(&stack.files())?;
     let ext = image.rsplit_once('.').map(|(_, x)| x.to_ascii_lowercase()).unwrap_or_default();
@@ -136,14 +139,28 @@ pub fn archive_hard_disk(path: &Path) -> Option<String> {
 }
 
 /// The disk or CD image an archive holds, of its files (paths from its
-/// root), to mount instead of the files: its one CUE sheet, else its one
-/// CloneCD descriptor (whose `.img` would count as a second image), else
-/// its one image. None if there are programs beside it.
+/// root), to mount instead of the files (`image_of`). None if there are
+/// programs beside it.
 fn archive_image(files: &[String]) -> Option<String> {
-    let extension = |f: &str| f.rsplit_once('.').map(|(_, x)| x.to_ascii_lowercase()).unwrap_or_default();
-    if files.iter().any(|f| matches!(extension(f).as_str(), "exe" | "com" | "bat")) {
+    if has_programs(files) {
         return None;
     }
+    image_of(files)
+}
+
+/// Whether some of an archive's files (paths from its root) are
+/// programs: .exe, .com or .bat files.
+pub fn has_programs(files: &[String]) -> bool {
+    let extension = |f: &str| f.rsplit_once('.').map(|(_, x)| x.to_ascii_lowercase()).unwrap_or_default();
+    files.iter().any(|f| matches!(extension(f).as_str(), "exe" | "com" | "bat"))
+}
+
+/// The disk or CD image to mount of an archive's files (paths from its
+/// root): its one CUE sheet, else its one CloneCD descriptor (whose
+/// `.img` would count as a second image), else its one image. None if
+/// it has no image, or several.
+pub fn image_of(files: &[String]) -> Option<String> {
+    let extension = |f: &str| f.rsplit_once('.').map(|(_, x)| x.to_ascii_lowercase()).unwrap_or_default();
     let one = |wanted: &dyn Fn(&str) -> bool| -> Option<String> {
         let found: Vec<&String> = files.iter().filter(|f| wanted(f)).collect();
         match found.as_slice() {
@@ -154,6 +171,84 @@ fn archive_image(files: &[String]) -> Option<String> {
     one(&|f| matches!(extension(f).as_str(), "cue" | "ins" | "inst" | "bdn"))
         .or_else(|| one(&|f| extension(f) == "ccd"))
         .or_else(|| one(&|f| crate::mount::is_image_name(Path::new(f))))
+}
+
+/// The images that the pick of a package's loose disc image
+/// (`loose_image`) takes from among a game's files: those whose extension
+/// only images have. Games keep their data in `.bin`, `.img` and `.dsk`
+/// files too.
+const SURE_IMAGES: &[&str] = &["cue", "bdn", "ccd", "mds", "b5t", "b6t", "iso", "chd", "vhd"];
+
+/// GOG's CUE sheets, which count only beside the `.gog` of their name:
+/// InstallShield's scripts and AdLib's instruments are `.ins` files too.
+const GOG_SHEETS: &[&str] = &["ins", "inst"];
+
+/// The disc image of `images` (paths) to mount (`image_of`). Err with the
+/// images when there are several, so that a warning can name them.
+pub fn pick_image(images: &[String]) -> Result<Option<String>, Vec<String>> {
+    if let Some(picked) = image_of(images) {
+        return Ok(Some(picked));
+    }
+    let several: Vec<String> = images
+        .iter()
+        .filter(|p| crate::mount::is_image_name(Path::new(p)))
+        .cloned()
+        .collect();
+    match several.len() {
+        0 | 1 => Ok(None),
+        _ => Err(several),
+    }
+}
+
+/// A game package's one loose disc image, of its files (`/`-separated
+/// paths from its root), for a package whose configuration names no
+/// drives and whose `automount` folder has none (GAME-PACKAGES.md). The
+/// pick looks only at the files with an extension that game data doesn't
+/// use, and GOG's sheets beside their `.gog`, so that a data file is
+/// never taken for an image. A disc can have several of these files, a
+/// rip's `GAME.CUE` beside its `GAME.CCD`, which share a folder and a
+/// name; two discs, or a disc and a hard disk image, are several images.
+/// A Mac's metadata files (`__MACOSX/`, `._GAME.CUE`) don't count. Err
+/// with the images when there are several.
+pub fn loose_image(files: &[String]) -> Result<Option<String>, Vec<String>> {
+    let has = |path: &str, list: &[&str]| {
+        Path::new(path)
+            .extension()
+            .is_some_and(|e| list.iter().any(|s| e.eq_ignore_ascii_case(s)))
+    };
+    let lower: std::collections::BTreeSet<String> =
+        files.iter().map(|p| p.to_ascii_lowercase()).collect();
+    let gog_beside = |path: &str| {
+        let stem = path.rsplit_once('.').map_or(path, |(stem, _)| stem);
+        lower.contains(&format!("{stem}.gog").to_ascii_lowercase())
+    };
+    let mac = |path: &str| {
+        let name = path.rsplit('/').next().unwrap_or(path);
+        path.split('/').any(|part| part.eq_ignore_ascii_case("__MACOSX")) || host_private(name)
+    };
+    let images: Vec<String> = files
+        .iter()
+        .filter(|p| !mac(p))
+        .filter(|p| has(p, SURE_IMAGES) || (has(p, GOG_SHEETS) && gog_beside(p)))
+        .cloned()
+        .collect();
+    let discs: std::collections::BTreeSet<String> = images
+        .iter()
+        .map(|p| p.rsplit_once('.').map_or(p.as_str(), |(stem, _)| stem).to_ascii_lowercase())
+        .collect();
+    if discs.len() > 1 {
+        return Err(images);
+    }
+    pick_image(&images)
+}
+
+/// The kind of drive that `loose_image`'s pick goes in: a hard disk for a
+/// `.vhd`, a CD-ROM drive for the others.
+pub fn loose_image_kind(image: &str) -> DriveKind {
+    match Path::new(image).extension() {
+        Some(e) if e.eq_ignore_ascii_case("vhd") => DriveKind::HardDisk,
+        _ => DriveKind::CdRom,
+    }
 }
 
 pub fn drive_key(drive: u8) -> String {
@@ -551,11 +646,14 @@ struct Drive {
     /// again. A state keeps it in a section of its own (LABL).
     set_label: Option<String>,
     read_only: bool,
-    /// The mount as it was asked for.
+    /// The mount as it was asked for, which the configuration keeps.
     mount: Option<MountSpec>,
     /// The images of a drive mounted from images, and which one is in.
     images: Vec<PathBuf>,
     image: usize,
+    /// The images that `mount` names, while others that joined them
+    /// (`DiskController::set_images`) are among `images` too.
+    own: Option<Vec<PathBuf>>,
     /// Another disk went in since INT 13h last looked (AH=16h).
     media_changed: bool,
     /// For a host folder mounted as a CD, the disc made from it that a
@@ -567,6 +665,11 @@ struct Drive {
     /// The overlay the drive's files are in: a host directory's with
     /// `-overlay`, or an archive's.
     overlay: Option<Overlaid>,
+    /// The files that its images were opened with (beside.rs).
+    beside: Vec<PathBuf>,
+    /// Whether a batch file, a program or a state from elsewhere mounted
+    /// it: its images open only what the machine was given.
+    by_guest: bool,
 }
 
 impl Drive {
@@ -601,6 +704,56 @@ impl Drive {
     /// directory or archive below; others as they are.
     fn shown(&self, path: PathBuf) -> PathBuf {
         self.overlay.as_ref().and_then(|o| o.shown(&path)).unwrap_or(path)
+    }
+
+    /// `shown` the other way: the path that the drive's images have for
+    /// one as people know it.
+    fn unshown(&self, path: &Path) -> PathBuf {
+        let inner = self.overlay.as_ref().and_then(|o| {
+            let inner = path.strip_prefix(&o.lower).ok()?;
+            Some(o.layer.root().join(inner))
+        });
+        inner.unwrap_or_else(|| path.to_path_buf())
+    }
+
+    /// The images the drive was mounted from, without those that joined
+    /// them.
+    fn own_images(&self) -> &[PathBuf] {
+        self.own.as_deref().unwrap_or(&self.images)
+    }
+
+    /// Whether the drive was mounted from `image` or has it in. One that
+    /// only joined its images leaves for a drive that is mounted from it
+    /// (`DiskController::take_from_others`).
+    fn holds(&self, image: &Path) -> bool {
+        self.own_images().iter().any(|own| own == image)
+            || self.images.get(self.image).is_some_and(|now| now == image)
+    }
+
+    /// The mount that has image `index` in the drive, and the image's
+    /// place in it, as a save state keeps them: the drive's own for an
+    /// image it was mounted from, and a mount of that image alone for one
+    /// that joined. The label a mount names is its own images'.
+    fn mount_of(&self, index: usize) -> (Option<MountSpec>, usize) {
+        let Some((own, image)) = self.own.as_ref().zip(self.images.get(index)) else {
+            return (self.mount.clone(), index);
+        };
+        if let Some(at) = own.iter().position(|i| i == image) {
+            return (self.mount.clone(), at);
+        }
+        let alone = self.mount.clone().map(|mut spec| {
+            spec.path = image.clone();
+            spec.opts.label = None;
+            spec.opts.more_images.clear();
+            spec.opts.variant = None;
+            spec
+        });
+        (alone, 0)
+    }
+
+    /// The options that image `index` is opened with.
+    fn options_of(&self, index: usize) -> MountOptions {
+        self.mount_of(index).0.map(|m| m.opts).unwrap_or_default()
     }
 
     /// The drive's files, if they are held in memory.
@@ -744,8 +897,10 @@ fn empty_created(open: &OpenFile) {
 
 /// What an open handle reads and writes.
 enum OpenData {
-    /// A host file, and its host path when it was opened for writing:
-    /// writes drop the searches of its folder (`HostDirCache::touched`).
+    /// A host file, and its host path when it was opened for writing, by
+    /// which writes tell the searches of its folder that it changed
+    /// (`HostDirCache::touched`). A rename by the guest moves the path
+    /// along (`written_files_moved`).
     Host(HostFile, Option<PathBuf>),
     /// A file held in memory, and the position, which the handles
     /// duplicated from this one share.
@@ -1074,6 +1229,7 @@ impl FileData {
         match node {
             Node::Bytes(data) => Some(FileData::Memory(data.clone())),
             Node::Extent(extent) => Some(FileData::Image(image?.clone(), *extent)),
+            Node::Fetched(file) => file.data().map(FileData::Memory),
         }
     }
 }
@@ -1180,6 +1336,17 @@ pub struct DiskController {
     /// The overlay folders of the drives the state being loaded mounts
     /// with other ones, by drive number (savestate/overlays.rs).
     pub overlays_from_state: Vec<(u8, PathBuf)>,
+    /// What a state being loaded keeps of the images its system writes to
+    /// (`saved_images`).
+    pub(crate) images_from_state: Vec<SavedImage>,
+    /// What the state being loaded says of who gave it what.
+    pub(crate) owners_from_state: Option<crate::savestate::owners::Owners>,
+    /// The drives that have another image than the state being loaded
+    /// names, and the file that its system wrote to (`check_image`).
+    other_images: Vec<(u8, Option<PathBuf>)>,
+    /// While a state loads, the drives it replaced, the latest last
+    /// (`put_drives_back`). None at any other time.
+    replaced: Option<Vec<state::Replaced>>,
     /// The disks made of shared host directories that a state being loaded
     /// has, with their manifests, for once the drives are mounted as it
     /// has them (`restore_shared`).
@@ -1190,6 +1357,12 @@ pub struct DiskController {
     /// Warnings about host folders a call couldn't list, for the bus's log
     /// (`note_listing`).
     listing_notes: RefCell<Vec<String>>,
+    /// What of the host the machine was given.
+    pub guard: crate::host_guard::HostGuard,
+    /// The state being loaded can be anyone's, such as one that a frontend
+    /// keeps or gets over the network: its drives have to lie in what the
+    /// machine was given.
+    pub foreign_state: bool,
     /// The record of the drives' media a state's header has, kept with
     /// the mounts it was made of (savestate/media.rs).
     pub(crate) media: Cell<Option<crate::savestate::media::Kept>>,
@@ -1200,6 +1373,16 @@ pub struct DiskController {
     /// The aliases a state being loaded keeps, for once its drives are
     /// mounted (`load_state`).
     pub(crate) aliases_from_state: Option<Vec<SavedFolder>>,
+    /// The discs of a state's open files that aren't in their drives
+    /// (`saved_discs`), for `load_state` to open the files on.
+    pub(crate) discs_from_state: Option<Vec<SavedDisc>>,
+    /// The discs that joined the drives' own in a state (`saved_joined`),
+    /// for `load_state` to put in.
+    pub(crate) joined_from_state: Vec<JoinedDiscs>,
+    /// The files on discs that were open before a load that failed, for
+    /// the load that goes back: a disc held in memory can't be read again.
+    /// Empty at any other time.
+    pub(crate) held_discs: FilesOnDiscs,
     /// The files shown in directories that the drive doesn't have: the
     /// built-in Windows's DLLs and its NOTEPAD.EXE (system_files.rs).
     system_files: system_files::SystemFiles,
@@ -1221,6 +1404,10 @@ impl DiskController {
     /// first, as the start checks `-d` and `[drives] C=` (startup.rs).
     pub fn new(root_path: PathBuf) -> Self {
         let canonical = hostfs::canonicalize(&root_path).unwrap_or_else(|_| root_path.clone());
+        let guard = crate::host_guard::HostGuard::default();
+        guard.set_anywhere(crate::config::host_code().guest_mounts_anywhere);
+        guard.mounted(DRIVE_C, &canonical, &MountOptions::default(), &[]);
+        crate::beside::machine_starts();
 
         // COMMAND.COM on Z:, which programs run to shell out.
         let mut z_files = MemFs::new();
@@ -1238,9 +1425,12 @@ impl DiskController {
             images: Vec::new(),
             image: 0,
             media_changed: false,
+            own: None,
             boot_cd: None,
             shared: None,
             overlay: None,
+            beside: Vec::new(),
+            by_guest: false,
         });
         drives[DRIVE_Z as usize] = Some(Self::memory_drive(z_files, DEFAULT_LABEL));
 
@@ -1256,13 +1446,22 @@ impl DiskController {
             copies_from: None,
             folders_from_state: Vec::new(),
             overlays_from_state: Vec::new(),
+            images_from_state: Vec::new(),
+            owners_from_state: None,
+            replaced: None,
+            other_images: Vec::new(),
             shared_from_state: None,
             notes: Vec::new(),
             listing_notes: RefCell::default(),
+            guard,
+            foreign_state: false,
             media: Cell::new(None),
             host_dirs: HostDirCache::default(),
             host_aliases: HostAliases::default(),
             aliases_from_state: None,
+            discs_from_state: None,
+            joined_from_state: Vec::new(),
+            held_discs: FilesOnDiscs::default(),
             system_files: Default::default(),
             long_call: false,
             win32_open: false,
@@ -1369,9 +1568,12 @@ impl DiskController {
             images: Vec::new(),
             image: 0,
             media_changed: false,
+            own: None,
             boot_cd: None,
             shared: None,
             overlay: None,
+            beside: Vec::new(),
+            by_guest: false,
         }
     }
 }
@@ -1399,5 +1601,7 @@ pub fn dos_to_system_time(time: u16, date: u16) -> Option<std::time::SystemTime>
     Some(local.into())
 }
 
+#[cfg(test)]
+mod given_tests;
 #[cfg(test)]
 mod tests;

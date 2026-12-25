@@ -28,7 +28,7 @@ const VMM_LINE: &str = concat!(
 /// `chip-esd-win31` matches.
 const ESD_SIZE: usize = 2_422_544;
 
-/// Run `program` as T.EXE with the `win32_shims=win31` setting, with the
+/// Run `program` as T.EXE with the `windows_shims=win31` setting, with the
 /// files `files` beside it.
 fn run_win31(test: &str, program: Vec<u8>, files: Vec<(&'static str, Vec<u8>)>) -> (u8, String) {
     run_with(test, program, |cpu, base| {

@@ -100,7 +100,10 @@ impl Voodoo {
     /// and outside the command FIFOs' rings put them
     /// (`banshee_linear_write` of the dwords they are in, with their
     /// byte enables): after the drawing queued before, with the picture
-    /// marked changed and the recording told of each dword's bytes.
+    /// marked changed and the recording told of each dword's bytes. In
+    /// the 3D buffers, whole pixels behind the GPU go to the recording
+    /// without the rows read back, and hot bytes don't stay hot for a
+    /// write (`gpu_sync_write`).
     pub(crate) fn banshee_linear_store(&mut self, addr: u32, value: u32, len: u32) {
         debug_assert!((1..=4).contains(&len));
         if self.workers_queue() {
@@ -114,7 +117,7 @@ impl Voodoo {
             let n = (4 - (at & 3)).min(left);
             let a = at & mask;
             if !quiet {
-                self.gpu_sync(a & !3, (a & !3) + 4);
+                self.gpu_sync_write(a, a + n, true);
             }
             blit2d::write(&self.fbi.ram, at, n, value, mask);
             self.display_dirty = true;
@@ -138,6 +141,11 @@ impl Voodoo {
         let page = at & !(PAGE - 1);
         let layout = self.mirror.get_mut().as_ref().and_then(|m| m.layout());
         let free = layout.is_none_or(|key| !key.overlaps(page, page + PAGE));
+        // A grant keeps the hot bytes of the page hot, as a read does,
+        // which a write into the 3D buffers doesn't (`gpu_sync_write`).
+        if !free && tracker.hot_in(page, page + PAGE) {
+            return;
+        }
         tracker.grant(at, free);
     }
 

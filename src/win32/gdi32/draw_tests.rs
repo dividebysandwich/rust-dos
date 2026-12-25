@@ -22,9 +22,18 @@ fn machine(depth: DesktopDepth, colors: &[u32]) -> (Box<Cpu>, u32) {
     machine_on(Adapter::Voodoo3, depth, colors)
 }
 
+/// `machine` with a Pentium II, the CPU whose blit times rust-dos
+/// had first (`draw::PENTIUM_II`).
+fn pii_machine(depth: DesktopDepth, colors: &[u32]) -> (Box<Cpu>, u32) {
+    let (mut cpu, screen) = machine(depth, colors);
+    cpu.model = crate::cpu::CpuModel::PentiumII;
+    (cpu, screen)
+}
+
 /// `machine` with the display adapter `adapter`.
 fn machine_on(adapter: Adapter, depth: DesktopDepth, colors: &[u32]) -> (Box<Cpu>, u32) {
     let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+    cpu.bus.win32.processes.push(Default::default());
     cpu.bus.win32.desktop_depth = depth;
     if adapter == Adapter::Voodoo3 {
         cpu.bus
@@ -117,7 +126,9 @@ fn bit_blt(
     let args = [
         dst, x as u32, y as u32, w as u32, h as u32, src, sx as u32, sy as u32, SRCCOPY,
     ];
-    assert_eq!(draw::bit_blt(cpu, &args), Some(TRUE));
+    // Done: from a DIB section to the screen's format, rows
+    // (`draw::blit_answer`), else 1.
+    assert!(draw::bit_blt(cpu, &args).is_some_and(|r| r != 0));
 }
 
 /// The screen's rows as GDI works on them.
@@ -433,6 +444,135 @@ fn a_bitmap_shows_its_values_through_explicit_entries() {
     assert_eq!(screen_pixels(cpu)[..63], entries[..]);
 }
 
+/// SetPixel's value of each of `colors` in a DIB section of `bpp` bits
+/// whose DIB_PAL_COLORS table has zeros, or 0, 1, 2 and so on for
+/// `identity`, and the section's first two colors. `entries` are the
+/// palette selected before the section is made, or after it.
+fn section_values(
+    bpp: u32,
+    identity: bool,
+    entries: &[u32],
+    before: bool,
+    colors: &[u32],
+) -> (Vec<u8>, [u32; 2]) {
+    let (mut cpu, _) = machine(DesktopDepth::HighColor, &screen_colors());
+    let cpu = &mut cpu;
+    crate::win32::memory::init_test_pool(&mut cpu.bus);
+    let hpal = logical_palette(cpu, entries);
+    let mem = dc::create_compatible_dc(cpu, &[0]).unwrap();
+    if before {
+        palette::select_palette(cpu, &[mem, hpal, 0]);
+    }
+    let header = [40, 32, 32u32.wrapping_neg(), 1 | bpp << 16, 0, 0, 0, 0, 0, 0];
+    for (i, w) in header.iter().enumerate() {
+        cpu.bus.guest_write_32(SCRATCH + 4 * i as u32, *w);
+    }
+    for i in 0..1 << bpp {
+        let index = if identity { i as u16 } else { 0 };
+        cpu.bus.guest_write_16(SCRATCH + 40 + 2 * i, index);
+    }
+    let args = [mem, SCRATCH, 1, 0, 0, 0];
+    let section = bitmap::create_dib_section(cpu, &args).unwrap();
+    assert_ne!(section, 0);
+    dc::select_object(cpu, &[mem, section]);
+    if !before {
+        palette::select_palette(cpu, &[mem, hpal, 0]);
+    }
+    let values = colors
+        .iter()
+        .map(|&color| {
+            draw::set_pixel(cpu, &[mem, 0, 0, color]);
+            let s = surface::Surface::load(cpu, surface::Target::Bitmap(section), 0, 1).unwrap();
+            s.data[0] >> (8 - bpp)
+        })
+        .collect();
+    let s = surface::Surface::load(cpu, surface::Target::Bitmap(section), 0, 1).unwrap();
+    (values, [s.colors[0], s.colors[1]])
+}
+
+/// The PALETTEINDEX of a PC_EXPLICIT entry draws the number the entry
+/// names in a DIB section, whatever color the section has there, and an
+/// index past the palette's end is its first entry, as Windows 98 SE
+/// draws them (fixtures/probe-dib-explicit-palette). Brandish 4's text is
+/// PALETTEINDEX(1) in a section whose two colors are both black, and
+/// didn't show.
+#[test]
+fn an_explicit_entry_draws_its_number_in_a_dib_section() {
+    const INDEX: u32 = 0x0100_0000;
+    let explicit = |i: u32| i | (palette::PC_EXPLICIT as u32) << 24;
+    let colors = [INDEX, INDEX + 1, INDEX + 2, INDEX + 3, 0, 1, 0xFF_FFFF];
+    for bpp in [1, 4, 8] {
+        let palette = [explicit(0), explicit(1)];
+        let (values, table) = section_values(bpp, false, &palette, false, &colors);
+        assert_eq!(values, [0, 1, 0, 0, 0, 0, 0], "{bpp} bits, 0 and 1");
+        assert_eq!(table, [0, 0]);
+        let palette = [explicit(1), explicit(0)];
+        let (values, _) = section_values(bpp, false, &palette, false, &colors);
+        assert_eq!(values, [1, 0, 1, 1, 0, 0, 0], "{bpp} bits, 1 and 0");
+    }
+    // Entries without the flag draw the nearest color of the table, and
+    // an explicit entry in the table is the system palette's color.
+    let white_black = [0xFF_FFFF, 0];
+    let (values, table) = section_values(1, true, &white_black, true, &colors[..4]);
+    assert_eq!((values, table), (vec![0, 1, 0, 0], [0xFF_FFFF, 0]));
+    let (_, table) = section_values(1, true, &[explicit(1), explicit(0)], true, &[]);
+    assert_eq!(table, [0x80, 0]);
+    // The 16 VGA colors over and over, and black past the palette's end.
+    let (_, table) = section_values(1, true, &[explicit(100)], true, &[]);
+    assert_eq!(table, [0x80_0000, 0]);
+}
+
+/// On a surface without a color table, the PALETTEINDEX of a PC_EXPLICIT
+/// entry is one of the 16 VGA colors, as on Windows 98 SE.
+#[test]
+fn an_explicit_entry_is_a_vga_color_without_a_color_table() {
+    let (mut cpu, screen) = machine(DesktopDepth::TrueColor32, &screen_colors());
+    let explicit: Vec<u32> = (0..256)
+        .map(|i| i | (palette::PC_EXPLICIT as u32) << 24)
+        .collect();
+    let hpal = logical_palette(&mut cpu, &explicit);
+    palette::select_palette(&mut cpu, &[screen, hpal, 0]);
+    let vga = [(1, 0x80), (10, 0xFF00), (40, 0x80_8080), (100, 0x80_0000), (255, 0xFF_FFFF)];
+    for (index, color) in vga {
+        draw::set_pixel(&mut cpu, &[screen, 0, 0, 0x0100_0000 | index]);
+        assert_eq!(draw::get_pixel(&mut cpu, &[screen, 0, 0]), Some(color), "{index}");
+    }
+}
+
+/// The table of a DIB given to SetDIBits and the like with
+/// DIB_PAL_COLORS: an index past the palette's end is the first entry,
+/// where a section has black, and an explicit entry's VGA color has no
+/// blue on a 16-bit desktop, as on Windows 98 SE.
+#[test]
+fn an_index_past_the_palette_in_a_given_dib_is_its_first_entry() {
+    let (mut cpu, screen) = machine(DesktopDepth::HighColor, &screen_colors());
+    let explicit = |i: u32| i | (palette::PC_EXPLICIT as u32) << 24;
+    let hpal = logical_palette(&mut cpu, &[0x12_3456, explicit(40), explicit(1)]);
+    palette::select_palette(&mut cpu, &[screen, hpal, 0]);
+    for (i, w) in [40, 4, 1, 1 | 8 << 16, 0, 0, 0, 0, 4, 0].iter().enumerate() {
+        cpu.bus.guest_write_32(SCRATCH + 4 * i as u32, *w);
+    }
+    for (i, index) in [1u16, 2, 3, 100].iter().enumerate() {
+        cpu.bus.guest_write_16(SCRATCH + 40 + 2 * i as u32, *index);
+    }
+    let info = bitmap::read_info(&mut cpu, SCRATCH, 1, screen).unwrap();
+    assert_eq!(info.colors, [0x8080, 0x80, 0x12_3456, 0x12_3456]);
+    let map = palette::DeviceMap::new(&mut cpu, hpal);
+    assert_eq!((map.index(3), map.index(100)), (map.index(0), map.index(0)));
+}
+
+/// GetNearestColor in a DIB section with a color table is the table's
+/// nearest color, as on Windows 98 SE.
+#[test]
+fn the_nearest_color_in_a_dib_section_is_one_of_its_table() {
+    let (mut cpu, _) = machine(DesktopDepth::HighColor, &screen_colors());
+    let mem = dib_dc(&mut cpu, BITS, &[0x80, 0xF0_FBFF], false, |_, _| 0);
+    for (color, nearest) in [(0, 0x80), (0xFF_FFFF, 0xF0_FBFF), (0x01_0000, 0x80)] {
+        let given = dc::get_nearest_color(&mut cpu, &[mem, color]);
+        assert_eq!(given, Some(nearest), "{color:06X}");
+    }
+}
+
 /// Blits of every kind a fast path could take or has to leave to the
 /// one that works a pixel at a time: tiles, the whole screen, ones cut
 /// by the screen's and the DIB's edges, through a clip region of several
@@ -470,14 +610,16 @@ fn blit_everything_on(adapter: Adapter, depth: DesktopDepth) -> Box<Cpu> {
     let neg = |v: i32| v as u32;
     let args = [screen, 450, 150, neg(-20), 16, mem, 33, 44, 20, 16, SRCCOPY];
     assert_eq!(draw::stretch_blt(&mut cpu, &args), Some(TRUE));
+    // From a DIB section to the screen, the display driver's rows: the
+    // source's of a stretch, the section's of a copy (`draw::blit_answer`).
     let args = [screen, 500, 200, 50, 30, mem, 1, 2, 25, 40, SRCCOPY];
-    assert_eq!(draw::stretch_blt(&mut cpu, &args), Some(TRUE));
+    assert_eq!(draw::stretch_blt(&mut cpu, &args), Some(40));
     // SRCINVERT and NOTSRCCOPY.
     let mut args = [screen, 10, 300, 48, 48, mem, 77, 99, 0x0066_0046];
-    assert_eq!(draw::bit_blt(&mut cpu, &args), Some(TRUE));
+    assert_eq!(draw::bit_blt(&mut cpu, &args), Some(480));
     args[8] = 0x0033_0008;
     args[1] = 70;
-    assert_eq!(draw::bit_blt(&mut cpu, &args), Some(TRUE));
+    assert_eq!(draw::bit_blt(&mut cpu, &args), Some(480));
     // A clip region with a hole, and the viewport moved.
     dc::exclude_clip_rect(&mut cpu, &[screen, 220, 220, 240, 240]);
     dc::set_viewport_org_ex(&mut cpu, &[screen, 7, 3, 0]);
@@ -512,19 +654,21 @@ fn fnv(data: &[u8]) -> u64 {
 #[test]
 fn blits_to_the_palette_screen_leave_the_same_pixels() {
     let hash = blit_everything(DesktopDepth::Palette);
-    assert_eq!(hash, 0x6214_5df4_5c22_a965, "{hash:#018x}");
+    assert_eq!(hash, 0xa2b8_a76d_ff2f_67ed, "{hash:#018x}");
 }
 
-/// The Voodoo3's own desktop is 16 bits a pixel.
+/// The Voodoo3's own desktop is 16 bits a pixel. SRCINVERT and NOTSRCCOPY
+/// work on those pixels, after the source's color is one of them
+/// (fixtures/probe-dib-to-16bit, `screen16`).
 #[test]
 fn blits_to_the_16_bit_screen_leave_the_same_pixels() {
     let hash = blit_everything(DesktopDepth::Adapter);
-    assert_eq!(hash, 0x1280_930d_72d1_d005, "{hash:#018x}");
+    assert_eq!(hash, 0xf7e8_2dbe_59b5_823d, "{hash:#018x}");
 }
 
-/// The Voodoo3's desktop of `win32_depth=32` holds what an S3 Trio's
-/// own 32-bit desktop does after the same blits, and the card's scanout
-/// shows it as the Trio's does: through its lookup table, bypassed.
+/// The Voodoo3's desktop of `windows_color_depth=32` holds what an S3
+/// Trio's own 32-bit desktop does after the same blits, and the card's
+/// scanout shows it as the Trio's does: through its lookup table, bypassed.
 #[test]
 fn blits_to_the_voodoo3s_32_bit_screen_match_the_trios() {
     use crate::video::{Frame, frame_size, render_screen};
@@ -549,29 +693,45 @@ fn blits_to_the_voodoo3s_32_bit_screen_match_the_trios() {
 }
 
 /// A blit from a 16-bit bitmap to a monochrome one compares each pixel
-/// with the source DC's background color as the bitmap stores it: with
-/// RGB(255, 252, 255) as the background, the white pixels and those that
-/// round to white become 1, as Chaos Overlords' transparent blits need.
+/// with the source DC's background color as the bitmap stores it. The
+/// white of 5:5:5 bits is 0xFFDF in a 5:6:5 bitmap, which RGB(255, 252,
+/// 255) names, as Chaos Overlords' transparent blits need, and the
+/// display's own white isn't (fixtures/probe-dib-to-16bit, `bitmap to 1
+/// bit`).
 #[test]
 fn a_blit_to_monochrome_matches_the_background_color_as_stored() {
     let (mut cpu, screen) = machine(DesktopDepth::Adapter, &game_colors());
     let cpu = &mut cpu;
     let color = dc::create_compatible_dc(cpu, &[screen]).unwrap();
     let pixels = bitmap::create_compatible_bitmap(cpu, &[screen, 4, 1]).unwrap();
-    dc::select_object(cpu, &[color, pixels]);
-    let colors = [0xFF_FFFF, 0x00_00FF, 0xF8_FCF8, 0xF0_F0F0];
-    for (x, rgb) in colors.into_iter().enumerate() {
-        draw::set_pixel(cpu, &[color, x as u32, 0, rgb]);
+    for (i, v) in [40, 4, 1, 1 | 16 << 16, 0, 0, 0, 0, 0, 0]
+        .into_iter()
+        .enumerate()
+    {
+        cpu.bus.guest_write_32(SCRATCH + 4 * i as u32, v);
     }
+    for (x, v) in [0x7FFFu16, 0x001F, 0x7BFF, 0x7FDF].into_iter().enumerate() {
+        cpu.bus.guest_write_16(BITS + 2 * x as u32, v);
+    }
+    bitmap::set_di_bits(cpu, &[screen, pixels, 0, 1, BITS, SCRATCH, 0]);
+    dc::select_object(cpu, &[color, pixels]);
     let mono = dc::create_compatible_dc(cpu, &[screen]).unwrap();
     let mask = bitmap::create_bitmap(cpu, &[4, 1, 1, 1, 0]).unwrap();
     dc::select_object(cpu, &[mono, mask]);
-    dc::set_bk_color(cpu, &[color, 0xFF_FCFF]);
-    bit_blt(cpu, mono, (0, 0, 4, 1), color, 0, 0);
-    let got: Vec<u32> = (0..4)
-        .map(|x| draw::get_pixel(cpu, &[mono, x, 0]).unwrap())
-        .collect();
-    assert_eq!(got, [0xFF_FFFF, 0, 0xFF_FFFF, 0]);
+    let marked = |cpu: &mut Cpu, background| -> Vec<u32> {
+        dc::set_bk_color(cpu, &[color, background]);
+        bit_blt(cpu, mono, (0, 0, 4, 1), color, 0, 0);
+        (0..4)
+            .filter(|x| draw::get_pixel(cpu, &[mono, *x, 0]) == Some(0xFF_FFFF))
+            .collect()
+    };
+    for background in [0xFF_FDFF, 0xFF_FCFF, 0xFF_FBFF] {
+        assert_eq!(marked(cpu, background), [0], "{background:06X}");
+    }
+    assert_eq!(marked(cpu, 0xFF_FFFF), [0u32; 0]);
+    draw::set_pixel(cpu, &[color, 1, 0, 0xFF_FFFF]);
+    assert_eq!(marked(cpu, 0xFF_FFFF), [1]);
+    assert_eq!(marked(cpu, 0xFF_FEFF), [1]);
 }
 
 /// From a bitmap with a color table, the background color is the index
@@ -592,6 +752,57 @@ fn a_blit_to_monochrome_matches_the_background_colors_index() {
         .map(|x| draw::get_pixel(cpu, &[mono, x, 0]).unwrap())
         .collect();
     assert_eq!(got, [0, 0xFF_FFFF, 0, 0]);
+}
+
+/// A background color given as the PALETTEINDEX of a PC_EXPLICIT entry,
+/// or as a DIBINDEX, matches the pixels of the value it draws, whatever
+/// their color is, as on Windows 98 SE.
+#[test]
+fn a_blit_to_monochrome_matches_an_explicit_entrys_number() {
+    let (mut cpu, screen) = machine(DesktopDepth::Adapter, &game_colors());
+    let cpu = &mut cpu;
+    let color = dib_dc(cpu, BITS, &[0; 256], true, |x, _| (x % 4) as u8);
+    let explicit = |i: u32| i | (palette::PC_EXPLICIT as u32) << 24;
+    let hpal = logical_palette(cpu, &[explicit(3), explicit(1)]);
+    palette::select_palette(cpu, &[color, hpal, 0]);
+    let mono = dc::create_compatible_dc(cpu, &[screen]).unwrap();
+    let mask = bitmap::create_bitmap(cpu, &[4, 1, 1, 1, 0]).unwrap();
+    dc::select_object(cpu, &[mono, mask]);
+    for (background, x) in [(0x0100_0000, 3), (0x0100_0001, 1), (0x10FF_0002, 2)] {
+        dc::set_bk_color(cpu, &[color, background]);
+        bit_blt(cpu, mono, (0, 0, 4, 1), color, 0, 0);
+        let marked: Vec<u32> = (0..4)
+            .filter(|&x| draw::get_pixel(cpu, &[mono, x, 0]) == Some(0xFF_FFFF))
+            .collect();
+        assert_eq!(marked, [x], "{background:08X}");
+    }
+}
+
+/// WinGStretchBlt, WING32's and the 16-bit WING.DLL's, drops rows and
+/// columns where StretchBlt in the DC's BLACKONWHITE ANDs them, as it
+/// does from an 8-bit section on a 32-bit desktop, not on one of 8 or 16
+/// bits ("8 to bitmap" in fixtures/probe-stretch-sections): indices 1
+/// (red) and 2 (green) shrunk to one pixel show one of them, not the
+/// white of index 0 that StretchBlt gives, and the DC keeps its mode.
+#[test]
+fn a_wing_shrink_drops_pixels_whatever_the_dcs_mode() {
+    let (mut cpu, screen) = machine(DesktopDepth::TrueColor32, &game_colors());
+    let cpu = &mut cpu;
+    let colors = [0xFF_FFFF, 0xFF_0000, 0x00_FF00];
+    let src = dib_dc(cpu, BITS, &colors, true, |x, _| (x % 2 + 1) as u8);
+    let dst = dc::create_compatible_dc(cpu, &[screen]).unwrap();
+    let pixels = bitmap::create_compatible_bitmap(cpu, &[screen, 2, 1]).unwrap();
+    dc::select_object(cpu, &[dst, pixels]);
+    let args = [dst, 0, 0, 1, 1, src, 0, 0, 4, 1, SRCCOPY];
+    assert_eq!(draw::stretch_blt(cpu, &args), Some(TRUE));
+    assert_eq!(draw::get_pixel(cpu, &[dst, 0, 0]), Some(0xFF_FFFF));
+    let args = [dst, 1, 0, 1, 1, src, 0, 0, 4, 1];
+    assert_eq!(crate::win32::wing_stretch_blt(cpu, &args), Some(TRUE));
+    let got = draw::get_pixel(cpu, &[dst, 1, 0]).unwrap();
+    let either = [0xFF_0000, 0x00_FF00, 0x00_00FF];
+    assert!(either.contains(&got), "{got:06X}");
+    let mode = dc::get_stretch_blt_mode(cpu, &[dst]);
+    assert_eq!(mode, Some(dc::BLACKONWHITE));
 }
 
 /// How long the game's blits take: a 32x32 tile and the whole screen.
@@ -631,7 +842,7 @@ fn emulated_ns(cpu: &mut Cpu, f: impl FnOnce(&mut Cpu)) -> u64 {
 #[test]
 fn blits_take_the_time_a_period_pc_took() {
     let colors = game_colors();
-    let (mut cpu, screen) = machine(DesktopDepth::Palette, &colors);
+    let (mut cpu, screen) = pii_machine(DesktopDepth::Palette, &colors);
     let mem = dib_dc(&mut cpu, BITS, &colors, false, tile_pixel);
     let to_screen = emulated_ns(&mut cpu, |cpu| {
         bit_blt(cpu, screen, (0, 0, 344, 209), mem, 0, 0)
@@ -656,12 +867,635 @@ fn blits_take_the_time_a_period_pc_took() {
     assert!(within.abs_diff(12_500) < 200, "{within} ns");
 }
 
+/// The RLE8 codes the upload probe (fixtures/probe-gdi-upload) times:
+/// `runs` encoded runs a row that cover it, a line end after each row.
+fn probe_rle8(width: u32, height: u32, runs: u32) -> Vec<u8> {
+    let mut codes = Vec::new();
+    for row in 0..height {
+        for part in 0..runs {
+            let n = width / runs + u32::from(part < width % runs);
+            codes.extend_from_slice(&[n as u8, ((row + part * 7) % 256) as u8]);
+        }
+        codes.extend_from_slice(&[0, 0]);
+    }
+    codes.extend_from_slice(&[0, 1]);
+    codes
+}
+
+/// Put a BITMAPINFO of `width` by `height`, `bpp` bits a pixel and
+/// `compression`, with a color table of `colors` (256 if 0), at `info`,
+/// and `bits` at BITS.
+#[allow(clippy::too_many_arguments)]
+fn put_dib(
+    cpu: &mut Cpu,
+    info: u32,
+    width: u32,
+    height: u32,
+    bpp: u32,
+    compression: u32,
+    colors: u32,
+    bits: &[u8],
+) {
+    let header = [
+        40,
+        width,
+        height,
+        1 | (bpp << 16),
+        compression,
+        bits.len() as u32,
+        0,
+        0,
+        colors,
+        0,
+    ];
+    for (i, &word) in header.iter().enumerate() {
+        cpu.bus.guest_write_32(info + 4 * i as u32, word);
+    }
+    for i in 0..256u32 {
+        cpu.bus
+            .guest_write_32(info + 40 + 4 * i, i | (i ^ 0x31) << 8 | (255 - i) << 16);
+    }
+    cpu.bus.guest_write_bytes(BITS, bits);
+}
+
+/// SetDIBits of the DIB at `info` into `bitmap`: its emulated time.
+fn upload_ns(cpu: &mut Cpu, screen: u32, bitmap: u32, info: u32, lines: u32) -> u64 {
+    emulated_ns(cpu, |cpu| {
+        let set = bitmap::set_di_bits(cpu, &[screen, bitmap, 0, lines, BITS, info, 0]);
+        assert_eq!(set, Some(lines));
+    })
+}
+
+/// Uploads take the time Windows 98 SE took for them on the period PC
+/// at the speed it ran the probe's game-like loop: these are the
+/// probe's times, on a Pentium II 350 and a 486DX2-66 at an 8-bit
+/// desktop (fixtures/probe-gdi-upload/results), within the model's
+/// error. The first upload of a color table also takes the time of
+/// building GDI's translation from it.
+#[test]
+fn uploads_take_the_time_windows_took_on_the_period_pc() {
+    use crate::cpu::CpuModel;
+    let (width, height) = (416, 158);
+    // Each model, the instructions a ms it ran the loop at, and the
+    // probe's times of 28 runs a row, 16-pixel literal packets,
+    // half of each row by deltas, and uncompressed 8 and 24 bits.
+    let cases = [
+        (
+            CpuModel::PentiumII,
+            102_494,
+            [642_307, 986_220, 249_500, 576_036, 1_291_237],
+        ),
+        (
+            CpuModel::I486,
+            13_569,
+            [6_921_052, 30_650_000, 1_865_671, 7_859_375, 37_250_000],
+        ),
+    ];
+    for (model, cycles, [encoded, literal, delta, rgb8, rgb24]) in cases {
+        let (mut cpu, screen) = machine(DesktopDepth::Palette, &game_colors());
+        cpu.model = model;
+        cpu.bus.set_cycles_per_ms(cycles);
+        let info = SCRATCH + 0x1000;
+        let bitmap = bitmap::create_compatible_bitmap(&mut cpu, &[screen, width, height]).unwrap();
+        let near = |ns: u64, measured: u64| {
+            assert!(
+                ns.abs_diff(measured) * 100 <= measured * 6,
+                "{model:?}: {ns} ns, measured {measured}"
+            );
+        };
+
+        let codes = probe_rle8(width, height, 28);
+        put_dib(&mut cpu, info, width, height, 8, 1, 0, &codes);
+        let first = upload_ns(&mut cpu, screen, bitmap, info, height);
+        near(upload_ns(&mut cpu, screen, bitmap, info, height), encoded);
+        assert!(first > encoded, "{model:?}: a new table takes longer");
+
+        let mut codes = Vec::new();
+        for row in 0..height {
+            for _ in 0..width / 16 {
+                codes.extend_from_slice(&[0, 16]);
+                codes.extend((0..16).map(|k| ((row + k) % 256) as u8));
+            }
+            codes.extend_from_slice(&[0, 0]);
+        }
+        codes.extend_from_slice(&[0, 1]);
+        put_dib(&mut cpu, info, width, height, 8, 1, 0, &codes);
+        near(upload_ns(&mut cpu, screen, bitmap, info, height), literal);
+
+        let mut codes = Vec::new();
+        for row in 0..height {
+            codes.extend_from_slice(&[
+                (width / 4) as u8,
+                (row % 256) as u8,
+                0,
+                2,
+                (width / 4) as u8,
+                0,
+            ]);
+            codes.extend_from_slice(&[(width / 4) as u8, ((row + 1) % 256) as u8, 0, 0]);
+        }
+        codes.extend_from_slice(&[0, 1]);
+        put_dib(&mut cpu, info, width, height, 8, 1, 0, &codes);
+        near(upload_ns(&mut cpu, screen, bitmap, info, height), delta);
+
+        let raw = vec![7u8; (width * height) as usize];
+        put_dib(&mut cpu, info, width, height, 8, 0, 0, &raw);
+        near(upload_ns(&mut cpu, screen, bitmap, info, height), rgb8);
+        let raw = vec![7u8; (width * 3 * height) as usize];
+        put_dib(&mut cpu, info, width, height, 24, 0, 0, &raw);
+        near(upload_ns(&mut cpu, screen, bitmap, info, height), rgb24);
+    }
+}
+
+/// An upload takes as many instructions' time at any emulated speed at
+/// or above the period CPU's rate: its share of a game's time is the
+/// period PC's. Below the rate it takes the period PC's time.
+#[test]
+fn uploads_take_the_same_instructions_at_any_speed_from_the_period_rate() {
+    let (mut cpu, screen) = machine(DesktopDepth::Palette, &game_colors());
+    cpu.model = crate::cpu::CpuModel::PentiumII;
+    let info = SCRATCH + 0x1000;
+    let bitmap = bitmap::create_compatible_bitmap(&mut cpu, &[screen, 416, 158]).unwrap();
+    put_dib(&mut cpu, info, 416, 158, 8, 1, 0, &probe_rle8(416, 158, 28));
+    upload_ns(&mut cpu, screen, bitmap, info, 158);
+    let mut times = Vec::new();
+    let mut instructions = Vec::new();
+    for cycles in [3_000, 52_800, 102_494, 400_000] {
+        cpu.bus.set_cycles_per_ms(cycles);
+        let ns = upload_ns(&mut cpu, screen, bitmap, info, 158);
+        times.push(ns);
+        instructions.push(ns * u64::from(cycles) / 1_000_000);
+    }
+    // Below the rate, the period PC's time.
+    assert!(times[0].abs_diff(times[2]) <= times[2] / 1000, "{times:?}");
+    assert!(times[1].abs_diff(times[2]) <= times[2] / 1000, "{times:?}");
+    assert!(
+        instructions[2].abs_diff(instructions[3]) <= 2,
+        "{instructions:?}"
+    );
+    assert!(instructions[2].abs_diff(65_800) < 3_300, "{instructions:?}");
+}
+
+/// Only a new color table makes GDI build its translation again: on an
+/// 8-bit desktop that took a Pentium II 350 about 360 us for 256
+/// entries (table_256_changing_1x1 less table_256_1x1).
+#[test]
+fn a_new_color_table_takes_its_translation_time_once() {
+    let (mut cpu, screen) = machine(DesktopDepth::Palette, &game_colors());
+    cpu.model = crate::cpu::CpuModel::PentiumII;
+    cpu.bus.set_cycles_per_ms(102_494);
+    let info = SCRATCH + 0x1000;
+    let bitmap = bitmap::create_compatible_bitmap(&mut cpu, &[screen, 1, 1]).unwrap();
+    put_dib(&mut cpu, info, 1, 1, 8, 1, 0, &[1, 0, 0, 0, 0, 1]);
+    let first = upload_ns(&mut cpu, screen, bitmap, info, 1);
+    let same = upload_ns(&mut cpu, screen, bitmap, info, 1);
+    cpu.bus.guest_write_32(info + 40 + 4 * 200, 0x0012_3456);
+    let changed = upload_ns(&mut cpu, screen, bitmap, info, 1);
+    assert!(same.abs_diff(26_200) < 2_000, "{same} ns");
+    assert!((first - same).abs_diff(362_000) < 30_000, "{first} {same}");
+    assert_eq!(changed, first);
+}
+
+/// Into a DIB section or a monochrome bitmap the conversion took its
+/// own time: on a Pentium II 350, 4.6 ms for 8-bit pixels into an 8-bit
+/// section, 0.76 ms into a monochrome bitmap. CreateDIBitmap(CBM_INIT)
+/// takes that of its upload and more (call_create_init).
+#[test]
+fn uploads_into_other_bitmaps_take_their_own_time() {
+    let (mut cpu, screen) = machine(DesktopDepth::Palette, &game_colors());
+    cpu.model = crate::cpu::CpuModel::PentiumII;
+    cpu.bus.set_cycles_per_ms(102_494);
+    let info = SCRATCH + 0x1000;
+    let raw = vec![7u8; 416 * 158];
+    put_dib(&mut cpu, info, 416, 158, 8, 0, 0, &raw);
+    // A section of the same size and 8 bits, its own bits elsewhere.
+    let bitmap = Bitmap {
+        width: 416,
+        height: 158,
+        bpp: 8,
+        planes: 1,
+        stride: 416,
+        dib: Some(Dib {
+            bits: BITS + 0x4_0000,
+            header: vec![0; 40],
+            colors: game_colors(),
+            masks: [0; 3],
+            top_down: false,
+            compression: 0,
+            section: 0,
+            offset: 0,
+        }),
+        ..Bitmap::default()
+    };
+    let section = add(&mut cpu, Kind::Bitmap { bitmap });
+    upload_ns(&mut cpu, screen, section, info, 158);
+    let ns = upload_ns(&mut cpu, screen, section, info, 158);
+    assert!(ns.abs_diff(4_638_888) < 280_000, "section: {ns} ns");
+    let mono = bitmap::create_bitmap(&mut cpu, &[416, 158, 1, 1, 0]).unwrap();
+    upload_ns(&mut cpu, screen, mono, info, 158);
+    let ns = upload_ns(&mut cpu, screen, mono, info, 158);
+    assert!(ns.abs_diff(756_024) < 45_000, "mono: {ns} ns");
+
+    put_dib(&mut cpu, info, 416, 158, 8, 1, 0, &probe_rle8(416, 158, 28));
+    let ns = emulated_ns(&mut cpu, |cpu| {
+        let made = bitmap::create_di_bitmap(cpu, &[screen, info, 4, BITS, info, 0]);
+        assert_ne!(made, Some(0));
+    });
+    // The probe's 753 us less the 54 us of making the bitmap, which
+    // takes no time here yet (#4347).
+    assert!(ns.abs_diff(753_012 - 53_949) < 42_000, "CBM_INIT: {ns} ns");
+}
+
+/// Into a DIB section of 8 or 4 bits an upload takes the time of looking
+/// the DIB's colors up in the section's table, each up to the one equal
+/// to it, and of nothing like it if the two tables are the same: the
+/// probe's times of 8-bit and 4-bit bits (t-*.txt in
+/// fixtures/probe-gdi-upload/results).
+#[test]
+fn a_dib_sections_color_table_makes_its_uploads_time() {
+    use crate::cpu::CpuModel::{I486, PentiumII};
+    let other = |k: u32| k | (255 - k) << 8 | ((k * 5) & 0xFF) << 16;
+    // put_dib's colors, as COLORREFs.
+    let dib = |k: u32| (255 - k) | (k ^ 0x31) << 8 | k << 16;
+    // The family, the section's depth, what its table is and its size,
+    // the DIB's depth and colors, a 1x1 DIB or a 416x158 one, the ns.
+    let cases = [
+        (I486, 8, "other", 256, 8, 256, false, 106_625_000),
+        (I486, 8, "other", 256, 8, 16, false, 6_815_789),
+        (I486, 8, "same", 256, 8, 256, false, 233_208),
+        (I486, 8, "same", 256, 8, 256, true, 1_157_407),
+        (PentiumII, 8, "other", 256, 8, 256, false, 4_088_709),
+        (PentiumII, 8, "other", 256, 8, 64, false, 1_037_190),
+        (PentiumII, 8, "other", 256, 8, 16, false, 267_094),
+        (PentiumII, 8, "other", 256, 8, 2, false, 44_515),
+        (PentiumII, 8, "other", 16, 8, 256, false, 320_512),
+        (PentiumII, 8, "one off", 256, 8, 256, false, 2_148_305),
+        (PentiumII, 8, "one off", 256, 8, 256, true, 2_702_127),
+        (PentiumII, 8, "same", 256, 8, 16, false, 23_200),
+        (PentiumII, 8, "same", 256, 8, 256, false, 16_150),
+        (PentiumII, 8, "same", 256, 8, 256, true, 177_556),
+        (PentiumII, 8, "same", 16, 8, 16, false, 12_700),
+        (PentiumII, 4, "other", 16, 8, 256, false, 316_455),
+        (PentiumII, 4, "other", 16, 4, 16, true, 326_171),
+        (PentiumII, 4, "same", 16, 4, 16, true, 127_811),
+    ];
+    for (model, bpp, alike, entries, from, used, large, want) in cases {
+        let (mut cpu, screen) = machine(DesktopDepth::Palette, &game_colors());
+        cpu.model = model;
+        let speed = if model == I486 { 13_569 } else { 102_494 };
+        cpu.bus.set_cycles_per_ms(speed);
+        let mut colors: Vec<u32> = (0..entries)
+            .map(|k| {
+                if alike != "other" && k < used {
+                    dib(k)
+                } else {
+                    other(k)
+                }
+            })
+            .collect();
+        if alike == "one off" {
+            colors[entries as usize / 2] ^= 0x4000;
+        }
+        let (w, h) = if large { (416, 158) } else { (1, 1) };
+        let bitmap = Bitmap {
+            width: w as i32,
+            height: h as i32,
+            bpp,
+            planes: 1,
+            stride: (w * u32::from(bpp)).div_ceil(32) * 4,
+            dib: Some(Dib {
+                bits: BITS + 0x4_0000,
+                header: vec![0; 40],
+                colors,
+                masks: [0; 3],
+                top_down: false,
+                compression: 0,
+                section: 0,
+                offset: 0,
+            }),
+            ..Bitmap::default()
+        };
+        let section = add(&mut cpu, Kind::Bitmap { bitmap });
+        let info = SCRATCH + 0x1000;
+        let bits = vec![1u8; ((w * from).div_ceil(32) * 4 * h) as usize];
+        put_dib(&mut cpu, info, w, h, from, 0, used, &bits);
+        let ns = upload_ns(&mut cpu, screen, section, info, h);
+        let name = format!("{model:?}: {used} of {from} bits into {entries} {alike} of {bpp}");
+        assert!(ns.abs_diff(want) < want / 12, "{name}: {ns} ns, not {want}");
+    }
+}
+
+/// The first SetDIBits into a new bitmap takes as long as
+/// CreateDIBitmap(CBM_INIT) of the same bits, and a second one into it
+/// less: on the probe's Pentium II 350, CreateCompatibleBitmap and
+/// SetDIBits took 710 us, as CBM_INIT did (load-pii350-virge-w32-8.txt
+/// in fixtures/probe-gdi-upload/results), where a SetDIBits into a
+/// bitmap set before took about 65 us less.
+#[test]
+fn the_first_set_di_bits_into_a_new_bitmap_takes_cbm_inits_time() {
+    let (mut cpu, screen) = machine(DesktopDepth::Palette, &game_colors());
+    cpu.model = crate::cpu::CpuModel::PentiumII;
+    cpu.bus.set_cycles_per_ms(102_494);
+    let info = SCRATCH + 0x1000;
+    put_dib(&mut cpu, info, 416, 158, 8, 0, 0, &vec![7u8; 416 * 158]);
+    // A first call converts the colors, which takes its own time.
+    let warm = bitmap::create_compatible_bitmap(&mut cpu, &[screen, 416, 158]).unwrap();
+    upload_ns(&mut cpu, screen, warm, info, 158);
+    let init = emulated_ns(&mut cpu, |cpu| {
+        let made = bitmap::create_di_bitmap(cpu, &[screen, info, 4, BITS, info, 0]);
+        assert_ne!(made, Some(0));
+    });
+    let made = bitmap::create_compatible_bitmap(&mut cpu, &[screen, 416, 158]).unwrap();
+    let first = upload_ns(&mut cpu, screen, made, info, 158);
+    let again = upload_ns(&mut cpu, screen, made, info, 158);
+    // Equal but for the clock's rounding.
+    assert!(
+        first.abs_diff(init) < 1_000,
+        "first {first} ns, CBM_INIT {init} ns"
+    );
+    assert!(first > again + 50_000, "first {first} ns, again {again} ns");
+}
+
+/// The first SetDIBits into a monochrome bitmap takes what later ones
+/// do, and one of fewer lines takes their share of the extra, as in
+/// first.c's logs (first-pii350-virge-w32-8.txt in
+/// fixtures/probe-gdi-upload/results: 63 us for 158 lines of 416, 31 for
+/// 79). One of no lines leaves a bitmap as new as it was, a second
+/// into the same half takes none (same_half_twice), and a bitmap drawn
+/// into before takes none (first-486-trio64-w32-8.txt).
+#[test]
+fn the_first_set_di_bits_extra_is_the_displays_formats() {
+    let (mut cpu, screen) = machine(DesktopDepth::Palette, &game_colors());
+    cpu.model = crate::cpu::CpuModel::PentiumII;
+    cpu.bus.set_cycles_per_ms(102_494);
+    let info = SCRATCH + 0x1000;
+    put_dib(&mut cpu, info, 416, 158, 8, 0, 0, &vec![7u8; 416 * 158]);
+    let warm = bitmap::create_compatible_bitmap(&mut cpu, &[screen, 416, 158]).unwrap();
+    upload_ns(&mut cpu, screen, warm, info, 158);
+    let mono = bitmap::create_bitmap(&mut cpu, &[416, 158, 1, 1, 0]).unwrap();
+    let first = upload_ns(&mut cpu, screen, mono, info, 158);
+    let again = upload_ns(&mut cpu, screen, mono, info, 158);
+    assert!(
+        first.abs_diff(again) < 1_000,
+        "first {first} ns, again {again} ns"
+    );
+
+    let made = bitmap::create_compatible_bitmap(&mut cpu, &[screen, 416, 158]).unwrap();
+    let none = emulated_ns(&mut cpu, |cpu| {
+        bitmap::set_di_bits(cpu, &[screen, made, 0, 0, BITS, info, 0]);
+    });
+    assert!(none < 40_000, "no lines: {none} ns");
+    let fresh = |cpu: &mut Cpu, b: u32| {
+        let rows = &gdi(cpu).bitmap(b).unwrap().fresh;
+        rows.iter().filter(|&&f| f).count()
+    };
+    assert_eq!(fresh(&mut cpu, made), 158);
+    // In two halves: each half the extra, then none.
+    let half = |cpu: &mut Cpu, start: u32| {
+        emulated_ns(cpu, |cpu| {
+            bitmap::set_di_bits(cpu, &[screen, made, start, 79, BITS, info, 0]);
+        })
+    };
+    let (low, high, again) = (half(&mut cpu, 0), half(&mut cpu, 79), half(&mut cpu, 0));
+    assert!(
+        (low - again).abs_diff(31_400) < 5_000,
+        "first half {low} ns, again {again} ns"
+    );
+    assert!(
+        (high - again).abs_diff(31_400) < 5_000,
+        "second half {high} ns, again {again} ns"
+    );
+    // The same half twice: the extra once (same_half_twice).
+    let twice = bitmap::create_compatible_bitmap(&mut cpu, &[screen, 416, 158]).unwrap();
+    let half_of = |cpu: &mut Cpu| {
+        emulated_ns(cpu, |cpu| {
+            bitmap::set_di_bits(cpu, &[screen, twice, 0, 79, BITS, info, 0]);
+        })
+    };
+    let (once, second) = (half_of(&mut cpu), half_of(&mut cpu));
+    assert!(
+        (once - second).abs_diff(31_400) < 5_000,
+        "first {once} ns, second {second} ns"
+    );
+    assert!(
+        second.abs_diff(again) < 1_000,
+        "second {second} ns, drawn half {again} ns"
+    );
+    assert_eq!(fresh(&mut cpu, twice), 79);
+
+    let drawn = bitmap::create_compatible_bitmap(&mut cpu, &[screen, 416, 158]).unwrap();
+    let mem = dc::create_compatible_dc(&mut cpu, &[screen]).unwrap();
+    dc::select_object(&mut cpu, &[mem, drawn]);
+    draw::pat_blt(&mut cpu, &[mem, 0, 0, 416, 158, 0x00FF_0062]);
+    let first = upload_ns(&mut cpu, screen, drawn, info, 158);
+    let again = upload_ns(&mut cpu, screen, drawn, info, 158);
+    assert!(
+        first.abs_diff(again) < 1_000,
+        "drawn {first} ns, again {again} ns"
+    );
+}
+
+/// Make the running process the Win16 one: a Win16 program's calls come
+/// from it.
+fn run_as_win16(cpu: &mut Cpu) {
+    cpu.bus.win32.processes.push(Default::default());
+    let at = cpu.bus.win32.processes.len() - 1;
+    cpu.bus.win32.processes[at].id = 0x50;
+    cpu.bus.win32.win16.pid = 0x50;
+    cpu.bus.win32.running = at;
+}
+
+/// A Win16 program's SetDIBits takes less than a Win32 one's, by the
+/// probe's Pentium II 350 at an 8-bit desktop (pii350-virge-w16.txt,
+/// f16-pii350-trio64-8.txt in fixtures/probe-gdi-upload/results): about
+/// 23 us less for 8-bit bits of 416x158, past 64 KB, a call that fails
+/// on the bitmap's size took 2.8 us, not 7.7, and 8-bit bits into a
+/// bitmap of 16 bits, which Windows can't convert into, 3.7 us, not 25.
+#[test]
+fn a_win16_programs_uploads_take_its_own_time() {
+    let (mut cpu, screen) = machine(DesktopDepth::Palette, &game_colors());
+    cpu.model = crate::cpu::CpuModel::PentiumII;
+    cpu.bus.set_cycles_per_ms(102_494);
+    let info = SCRATCH + 0x1000;
+    let bitmap = bitmap::create_compatible_bitmap(&mut cpu, &[screen, 416, 158]).unwrap();
+    let raw = vec![7u8; 416 * 158];
+    put_dib(&mut cpu, info, 416, 158, 8, 0, 0, &raw);
+    upload_ns(&mut cpu, screen, bitmap, info, 158);
+    let win32 = upload_ns(&mut cpu, screen, bitmap, info, 158);
+    let smaller = bitmap::create_compatible_bitmap(&mut cpu, &[screen, 400, 150]).unwrap();
+    put_dib(&mut cpu, info, 416, 158, 8, 1, 0, &probe_rle8(416, 158, 28));
+    let failed = |cpu: &mut Cpu| {
+        emulated_ns(cpu, |cpu| {
+            let set = bitmap::set_di_bits(cpu, &[screen, smaller, 0, 158, BITS, info, 0]);
+            assert_eq!(set, Some(0));
+        })
+    };
+    let failed32 = failed(&mut cpu);
+    assert!(
+        failed32.abs_diff(7_700) < 500,
+        "Win32's failing call: {failed32} ns"
+    );
+
+    run_as_win16(&mut cpu);
+    assert!(
+        failed(&mut cpu).abs_diff(2_800) < 300,
+        "Win16's failing call"
+    );
+    put_dib(&mut cpu, info, 416, 158, 8, 0, 0, &raw);
+    let win16 = upload_ns(&mut cpu, screen, bitmap, info, 158);
+    assert!(
+        (win32 - win16).abs_diff(23_400) < 1_000,
+        "Win32 {win32} ns, Win16 {win16} ns"
+    );
+    let deep = bitmap::create_bitmap(&mut cpu, &[416, 158, 1, 16, 0]).unwrap();
+    let refused = emulated_ns(&mut cpu, |cpu| {
+        let set = bitmap::set_di_bits(cpu, &[screen, deep, 0, 158, BITS, info, 0]);
+        assert_eq!(set, Some(0));
+    });
+    assert!(
+        refused.abs_diff(3_700) < 400,
+        "Win16's refused call: {refused} ns"
+    );
+}
+
+/// A Win16 program's 8-bit bits of 416x158, past 64 KB, took longer into
+/// 24- and 32-bit DIB sections than a Win32 one's on the probe's Pentium
+/// II 350: 1382 against 839 us and 1123 against 578
+/// (y-pii350-virge-w16-8.txt, y-pii350-virge-8.txt).
+#[test]
+fn a_win16_programs_wide_8_bit_bits_into_deep_sections_take_longer() {
+    let cases: [(u16, u64, u64); 2] = [(24, 838_926, 1_381_868), (32, 577_188, 1_122_767)];
+    for (bpp, win32_ns, win16_ns) in cases {
+        let (mut cpu, screen) = machine(DesktopDepth::Palette, &game_colors());
+        cpu.model = crate::cpu::CpuModel::PentiumII;
+        cpu.bus.set_cycles_per_ms(102_494);
+        let bitmap = Bitmap {
+            width: 416,
+            height: 158,
+            bpp,
+            planes: 1,
+            stride: 416 * u32::from(bpp) / 8,
+            dib: Some(Dib {
+                bits: BITS + 0x4_0000,
+                header: vec![0; 40],
+                colors: Vec::new(),
+                masks: [0; 3],
+                top_down: false,
+                compression: 0,
+                section: 0,
+                offset: 0,
+            }),
+            ..Bitmap::default()
+        };
+        let section = add(&mut cpu, Kind::Bitmap { bitmap });
+        let info = SCRATCH + 0x1000;
+        put_dib(&mut cpu, info, 416, 158, 8, 0, 0, &vec![7u8; 416 * 158]);
+        upload_ns(&mut cpu, screen, section, info, 158);
+        let win32 = upload_ns(&mut cpu, screen, section, info, 158);
+        run_as_win16(&mut cpu);
+        let win16 = upload_ns(&mut cpu, screen, section, info, 158);
+        let name = format!("{bpp} bits: Win32 {win32} ns, Win16 {win16} ns");
+        assert!(win32.abs_diff(win32_ns) < win32_ns / 10, "{name}");
+        assert!(win16.abs_diff(win16_ns) < win16_ns / 10, "{name}");
+    }
+}
+
+/// A Win16 program's RLE codes of 416x158 and 28 runs a row into 24- and
+/// 32-bit DIB sections took Win32's time and more on the probe's Pentium
+/// II 350, but for RLE4 into 32 bits, which took less: RLE4 into 24 bits
+/// 1223 against 1133 us, into 32 bits 982 against 1066, RLE8 868
+/// against 822 and 951 against 919 (y-pii350-virge-w16-8.txt,
+/// y-pii350-virge-8.txt).
+#[test]
+fn a_win16_programs_rle_codes_into_deep_sections_take_windows_time() {
+    // RLE4 or RLE8, the section's depth, and Win16's time less Win32's.
+    let cases: [(bool, u16, i64); 4] = [
+        (true, 24, 90_399),
+        (true, 32, -83_330),
+        (false, 24, 45_689),
+        (false, 32, 31_656),
+    ];
+    for (four, bpp, more) in cases {
+        let (mut cpu, screen) = machine(DesktopDepth::Palette, &game_colors());
+        cpu.model = crate::cpu::CpuModel::PentiumII;
+        cpu.bus.set_cycles_per_ms(102_494);
+        let bitmap = Bitmap {
+            width: 416,
+            height: 158,
+            bpp,
+            planes: 1,
+            stride: 416 * u32::from(bpp) / 8,
+            dib: Some(Dib {
+                bits: BITS + 0x4_0000,
+                header: vec![0; 40],
+                colors: Vec::new(),
+                masks: [0; 3],
+                top_down: false,
+                compression: 0,
+                section: 0,
+                offset: 0,
+            }),
+            ..Bitmap::default()
+        };
+        let section = add(&mut cpu, Kind::Bitmap { bitmap });
+        // The probe's codes: 28 runs a row, as model.py's rle8 and rle4.
+        let mut codes = Vec::new();
+        for row in 0..158u32 {
+            for part in 0..28u32 {
+                let n = 416 / 28 + u32::from(part < 416 % 28);
+                let v = if four {
+                    ((row + part) & 15) << 4 | ((row + part + 3) & 15)
+                } else {
+                    (row + part * 7) % 256
+                };
+                codes.extend([n as u8, v as u8]);
+            }
+            codes.extend([0, 0]);
+        }
+        codes.extend([0, 1]);
+        let info = SCRATCH + 0x1000;
+        let (depth, compression, colors) = if four { (4, 2, 16) } else { (8, 1, 256) };
+        put_dib(&mut cpu, info, 416, 158, depth, compression, colors, &codes);
+        upload_ns(&mut cpu, screen, section, info, 158);
+        let win32 = upload_ns(&mut cpu, screen, section, info, 158);
+        run_as_win16(&mut cpu);
+        let win16 = upload_ns(&mut cpu, screen, section, info, 158);
+        let name = format!("rle4={four} {bpp} bits: Win32 {win32} ns, Win16 {win16} ns");
+        let got = win16 as i64 - win32 as i64;
+        assert!(got.abs_diff(more) < 10_000, "{name}");
+    }
+}
+
+/// CreateDIBitmap(CBM_INIT) of a monochrome bitmap, from 1-bit bits of a
+/// black and white table, takes longer than a SetDIBits into one: on the
+/// probe's Pentium II 350 at an 8-bit desktop, 374 us for 416x158
+/// (m-pii350-virge-w32-8.txt), of which making the bitmap took 54 us,
+/// which takes no time here yet (#4347).
+#[test]
+fn cbm_init_of_a_monochrome_bitmap_takes_its_own_time() {
+    let (mut cpu, screen) = machine(DesktopDepth::Palette, &game_colors());
+    cpu.model = crate::cpu::CpuModel::PentiumII;
+    cpu.bus.set_cycles_per_ms(102_494);
+    let info = SCRATCH + 0x1000;
+    let bits: Vec<u8> = (0..52 * 158).map(|i| (i * 7) as u8).collect();
+    put_dib(&mut cpu, info, 416, 158, 1, 0, 2, &bits);
+    cpu.bus.guest_write_32(info + 40, 0);
+    cpu.bus.guest_write_32(info + 44, 0xFF_FFFF);
+    let ns = emulated_ns(&mut cpu, |cpu| {
+        let made = bitmap::create_di_bitmap(cpu, &[screen, info, 4, BITS, info, 0]).unwrap();
+        let b = gdi(cpu).bitmap(made).unwrap();
+        assert_eq!((b.bpp, b.planes), (1, 1));
+    });
+    let want = 374_065 - 54_229;
+    assert!(ns.abs_diff(want) < want / 20, "{ns} ns, {want} wanted");
+}
+
 /// On a desktop of 16 bits a pixel, whose rows GDI works on at 32, a
 /// copy from memory takes the time of the mode's 2 bytes a pixel.
 #[test]
 fn a_blit_to_a_high_color_screen_takes_the_modes_bytes() {
     let colors = game_colors();
-    let (mut cpu, screen) = machine(DesktopDepth::HighColor, &colors);
+    let (mut cpu, screen) = pii_machine(DesktopDepth::HighColor, &colors);
     let mem = dib_dc(&mut cpu, BITS, &colors, false, tile_pixel);
     let to_screen = emulated_ns(&mut cpu, |cpu| {
         bit_blt(cpu, screen, (0, 0, 344, 209), mem, 0, 0)
@@ -678,7 +1512,7 @@ fn a_blit_to_a_high_color_screen_takes_the_modes_bytes() {
 #[test]
 fn a_blit_that_draws_nothing_takes_the_calls_time() {
     let colors = game_colors();
-    let (mut cpu, screen) = machine(DesktopDepth::Palette, &colors);
+    let (mut cpu, screen) = pii_machine(DesktopDepth::Palette, &colors);
     let mem = dib_dc(&mut cpu, BITS, &colors, false, tile_pixel);
     let off = emulated_ns(&mut cpu, |cpu| {
         bit_blt(cpu, screen, (2000, 2000, 344, 209), mem, 0, 0)
@@ -695,7 +1529,7 @@ fn a_blit_that_draws_nothing_takes_the_calls_time() {
 #[test]
 fn a_band_of_scan_lines_takes_the_bands_time() {
     let colors = game_colors();
-    let (mut cpu, screen) = machine(DesktopDepth::Palette, &colors);
+    let (mut cpu, screen) = pii_machine(DesktopDepth::Palette, &colors);
     // A 64x64 bottom-up DIB of 24 bits a pixel.
     let info = SCRATCH + 0x1000;
     let header = [40, 64, 64, 1 | 24 << 16, 0, 0, 0, 0, 0, 0];
@@ -716,7 +1550,7 @@ fn a_band_of_scan_lines_takes_the_bands_time() {
 /// the emulated time it takes.
 fn screen_blit_ns_at(cycles: u32) -> u64 {
     let colors = game_colors();
-    let (mut cpu, screen) = machine(DesktopDepth::Palette, &colors);
+    let (mut cpu, screen) = pii_machine(DesktopDepth::Palette, &colors);
     cpu.bus.clock.set_cycles_per_ms(cycles);
     let mem = dib_dc(&mut cpu, BITS, &colors, false, tile_pixel);
     emulated_ns(&mut cpu, |cpu| {
@@ -760,7 +1594,7 @@ fn a_blit_is_faster_on_a_faster_cpu() {
 fn blits_in_a_while_count_the_same_at_a_fixed_speed() {
     let count = |cycles: u32| {
         let colors = game_colors();
-        let (mut cpu, screen) = machine(DesktopDepth::Palette, &colors);
+        let (mut cpu, screen) = pii_machine(DesktopDepth::Palette, &colors);
         cpu.bus.clock.set_cycles_per_ms(cycles);
         let mem = dib_dc(&mut cpu, BITS, &colors, false, tile_pixel);
         let end = cpu.bus.clock.now_ns() + 100_000_000;
@@ -808,6 +1642,51 @@ fn a_blits_time_is_the_hosts_work() {
     }
 }
 
+/// An upload's time is Windows' own work, which the emulator stands in
+/// for at almost no cost (`Bus::charged`), not the host's
+/// (`Clock::offloaded`): counted as the host's, Deadlock II's picture
+/// loads as it starts took `Auto` to three times its speed.
+#[test]
+fn an_uploads_time_is_charged_not_the_hosts_work() {
+    let (mut cpu, screen) = machine(DesktopDepth::Palette, &game_colors());
+    let (width, height) = (416, 158);
+    let info = SCRATCH + 0x1000;
+    let bitmap = bitmap::create_compatible_bitmap(&mut cpu, &[screen, width, height]).unwrap();
+    put_dib(
+        &mut cpu,
+        info,
+        width,
+        height,
+        8,
+        1,
+        0,
+        &probe_rle8(width, height, 28),
+    );
+    let clock = &cpu.bus.clock;
+    let (stalled, offloaded, charged) = (clock.stalled, clock.offloaded, cpu.bus.charged);
+    upload_ns(&mut cpu, screen, bitmap, info, height);
+    let clock = &cpu.bus.clock;
+    let stalled = clock.stalled - stalled;
+    assert!(stalled > 0);
+    assert_eq!(cpu.bus.charged - charged, stalled);
+    assert_eq!(clock.offloaded, offloaded);
+}
+
+/// Below the period CPU's rate an upload takes the period PC's time, as
+/// a blit does: a Pentium II's 102,494 instructions are its ms, at
+/// auto's starting 3000 as well. Above it, as many instructions' time.
+#[test]
+fn an_upload_takes_no_longer_than_the_period_pc_took() {
+    let (mut cpu, _) = machine(DesktopDepth::Palette, &game_colors());
+    cpu.model = crate::cpu::CpuModel::PentiumII;
+    for (speed, counts) in [(3000, 3000), (200_000, 102_494)] {
+        cpu.bus.set_cycles_per_ms(speed);
+        let before = cpu.bus.clock.icount;
+        super::upload::take(&mut cpu, 102_494.0);
+        assert_eq!(cpu.bus.clock.icount - before, counts, "at {speed}");
+    }
+}
+
 /// Windows 98 SE's msimg32 does a TransparentBlt on DIBs in user mode,
 /// not on the card's blitter, so one within the screen takes a copy's
 /// time from memory. An AlphaBlend of a constant alpha of 0 draws
@@ -816,7 +1695,7 @@ fn a_blits_time_is_the_hosts_work() {
 fn msimg32_blits_take_their_pixels_time_on_the_screen() {
     use crate::win32::msimg32;
     let colors = game_colors();
-    let (mut cpu, screen) = machine(DesktopDepth::Palette, &colors);
+    let (mut cpu, screen) = pii_machine(DesktopDepth::Palette, &colors);
     let within = emulated_ns(&mut cpu, |cpu| {
         let args = [screen, 0, 0, 64, 64, screen, 100, 100, 64, 64, 0x0100_0000];
         assert_eq!(msimg32::transparent_blt(cpu, &args), Some(TRUE));
@@ -832,6 +1711,134 @@ fn msimg32_blits_take_their_pixels_time_on_the_screen() {
         assert_eq!(msimg32::alpha_blend(cpu, &args), Some(TRUE));
     });
     assert!(nothing.abs_diff(12_500) < 200, "{nothing} ns");
+}
+
+/// The emulated time, in ns, of each of a 486's blits of 344x209 that
+/// `a_486s_blits_take_the_time_a_486_took` checks, at `cycles` on an
+/// 8-bit desktop, by a Win16 program or a Win32 one.
+fn blit_times_486(cycles: u32, win16: bool) -> [u64; 14] {
+    let colors = game_colors();
+    let (mut cpu, screen) = machine(DesktopDepth::Palette, &colors);
+    cpu.model = crate::cpu::CpuModel::I486;
+    cpu.bus.clock.set_cycles_per_ms(cycles);
+    let mem = dib_dc(&mut cpu, BITS, &colors, false, tile_pixel);
+    let other = dib_dc(&mut cpu, BITS + 0x5_0000, &colors, false, tile_pixel);
+    let mono = bitmap::create_bitmap(&mut cpu, &[344, 209, 1, 1, 0]).unwrap();
+    let mono_dc = dc::create_compatible_dc(&mut cpu, &[screen]).unwrap();
+    dc::select_object(&mut cpu, &[mono_dc, mono]);
+    if win16 {
+        run_as_win16(&mut cpu);
+    }
+    let blt = |cpu: &mut Cpu, dst: u32, at: u32, src: u32, rop: u32| {
+        let args = [dst, at, at, 344, 209, src, 0, 0, rop];
+        assert!(draw::bit_blt(cpu, &args).is_some_and(|r| r != 0));
+    };
+    let pat = |cpu: &mut Cpu, dst: u32, at: u32| {
+        assert_eq!(
+            draw::pat_blt(cpu, &[dst, at, at, 344, 209, 0x00F0_0021]),
+            Some(TRUE)
+        );
+    };
+    [
+        emulated_ns(&mut cpu, |cpu| blt(cpu, screen, 0, mem, SRCCOPY)),
+        emulated_ns(&mut cpu, |cpu| blt(cpu, other, 0, mem, SRCCOPY)),
+        emulated_ns(&mut cpu, |cpu| blt(cpu, other, 0, screen, SRCCOPY)),
+        emulated_ns(&mut cpu, |cpu| blt(cpu, screen, 0, screen, SRCCOPY)),
+        emulated_ns(&mut cpu, |cpu| blt(cpu, screen, 0, mem, 0x0066_0046)),
+        emulated_ns(&mut cpu, |cpu| blt(cpu, screen, 0, mono_dc, SRCCOPY)),
+        emulated_ns(&mut cpu, |cpu| {
+            let args = [screen, 0, 0, 344, 209, mem, 0, 0, 172, 104, SRCCOPY];
+            // The source's rows, from a DIB section to the screen.
+            assert_eq!(draw::stretch_blt(cpu, &args), Some(104));
+        }),
+        emulated_ns(&mut cpu, |cpu| pat(cpu, screen, 0)),
+        emulated_ns(&mut cpu, |cpu| pat(cpu, other, 0)),
+        emulated_ns(&mut cpu, |cpu| blt(cpu, screen, 2000, mem, SRCCOPY)),
+        emulated_ns(&mut cpu, |cpu| pat(cpu, screen, 2000)),
+        emulated_ns(&mut cpu, |cpu| {
+            let args = [screen, 0, 0, 0, 0, mem, 0, 0, SRCCOPY];
+            assert_eq!(draw::bit_blt(cpu, &args), Some(TRUE));
+        }),
+        // Mirrored at 1:1, and from the screen into a monochrome bitmap.
+        emulated_ns(&mut cpu, |cpu| {
+            let left = (-344i32) as u32;
+            let args = [screen, 0, 0, 344, 209, mem, 343, 0, left, 209, SRCCOPY];
+            assert_eq!(draw::stretch_blt(cpu, &args), Some(TRUE));
+        }),
+        emulated_ns(&mut cpu, |cpu| blt(cpu, mono_dc, 0, screen, SRCCOPY)),
+    ]
+}
+
+/// At a 486DX2-66's speed, a 486's blits take the time Windows 98 SE
+/// took on one with a Trio64 (fixtures/probe-gdi-blit): a copy to the
+/// screen 49.8 us, 42.6 ns a byte and 0.25 us a line, about 2.4 times
+/// the Pentium II's; within memory 43.3 us, 11.5 ns a byte and 0.32 us
+/// a line; from the screen to a bitmap 49.2 us, 321 ns a byte and 0.23
+/// us a line; SRCINVERT to the screen 84.5 us and 416 ns a byte; from a
+/// monochrome bitmap 60.6 us and 34.7 ns a pixel; a stretch to twice
+/// the size 27.2 ns a byte more than a copy at 8 bits a pixel; the
+/// card's copy and fill 31 and 17.6 us; a fill of a bitmap 28.6 us and
+/// 16 ns a byte; a blit the clip hides 20.9 us, a PatBlt 9.2 us, an
+/// empty blit 10.3 us. A Win32 program's took about 6.4 us more. The
+/// model keeps these times on a slower 486 too, charges a mirrored copy
+/// of the same size a copy's time, and a copy from the screen into a
+/// monochrome bitmap the screen's bytes, which no probe measured
+/// (#4712).
+#[test]
+fn a_486s_blits_take_the_time_a_486_took() {
+    let (bytes, lines) = (344 * 209, 209);
+    let win16 = [
+        49_800 + bytes * 42_570 / 1000 + lines * 245,
+        43_300 + bytes * 11_540 / 1000 + lines * 318,
+        49_200 + bytes * 321_150 / 1000 + lines * 227,
+        31_000,
+        84_500 + bytes * 415_600 / 1000,
+        60_600 + bytes * 34_660 / 1000,
+        49_800 + bytes * 42_570 / 1000 + lines * 245 + bytes * 27_200 / 1000,
+        17_600,
+        28_600 + bytes * 16_010 / 1000,
+        20_900,
+        9_200,
+        10_300,
+        49_800 + bytes * 42_570 / 1000 + lines * 245,
+        49_200 + bytes * 321_150 / 1000 + lines * 227,
+    ];
+    for cycles in [3_000, 13_569] {
+        for (program, extra) in [(true, 0), (false, 6_400)] {
+            let got = blit_times_486(cycles, program);
+            for (i, (&ns, &want)) in got.iter().zip(&win16).enumerate() {
+                let want = want + extra;
+                // Time is charged in whole instructions: at 3,000 a ms,
+                // one is 333 ns.
+                let slack = want / 100 + 1_000_000 / u64::from(cycles);
+                assert!(
+                    ns.abs_diff(want) < slack,
+                    "case {i} at {cycles}, win16 {program}: {ns} ns, {want} wanted"
+                );
+            }
+        }
+    }
+}
+
+/// Above a 486DX2-66's speed, the model gives a 486's blit as many
+/// instructions' time as it took there (no faster 486 was measured,
+/// #4712), but no less than the Pentium II's at that speed: at twice the
+/// speed a copy to the screen takes half, and from about 2.4 times on
+/// the Pentium II's, as on main.
+#[test]
+fn a_486s_blit_on_a_faster_cpu_takes_no_less_than_a_pentium_iis() {
+    let on_486 = 49_800 + 6_400 + 344 * 209 * 42_570 / 1000 + 209 * 245;
+    let [ns, ..] = blit_times_486(2 * 13_569, false);
+    let want = on_486 / 2;
+    assert!(ns.abs_diff(want) < want / 100, "{ns} ns, {want} wanted");
+    let pii = 12_500 + 344 * 209 * 18;
+    for cycles in [50_000, 141_500] {
+        let [ns, ..] = blit_times_486(cycles, false);
+        assert!(
+            ns.abs_diff(pii) < pii / 100,
+            "{ns} ns at {cycles}, {pii} wanted"
+        );
+    }
 }
 
 /// A 16-bit (5-6-5) DIB section of `width` by `height` pixels at `bits`,
@@ -879,6 +1886,7 @@ fn a_copy_onto_the_card_through_a_dc_takes_its_turn_behind_the_3d_drawing() {
     use std::sync::{Arc, Condvar, Mutex};
     const SRCINVERT: u32 = 0x0066_0046;
     let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+    cpu.bus.win32.processes.push(Default::default());
     cpu.bus.configure_voodoo(Some(Board::Voodoo3));
     cpu.bus.voodoo = Some(Voodoo::with_workers(Board::Voodoo3, 2));
     crate::win32::screen::linear_memory(&mut cpu);
@@ -1139,7 +2147,7 @@ fn an_rle_dib_leaves_the_pixels_it_skips() {
 fn a_stretched_rle_dib_leaves_the_pixels_it_skips() {
     let (mut cpu, mem, info, bits) = rle_case();
     let args = [mem, 10, 20, 8, 4, 0, 0, 4, 2, bits, info, 0, SRCCOPY];
-    assert_eq!(bitmap::stretch_di_bits(&mut cpu, &args), Some(2));
+    assert_eq!(bitmap::stretch_dib(&mut cpu, &args, false), Some(2));
     let top = vec![5; 8];
     let bottom = vec![9, 9, 9, 9, 5, 5, 9, 9];
     assert_eq!(
@@ -1166,4 +2174,72 @@ fn rle_codes_of_no_size_draw_nothing() {
     const CBM_INIT: u32 = 4;
     let args = [mem, info, CBM_INIT, bits, info, 0];
     assert_eq!(bitmap::create_di_bitmap(&mut cpu, &args), Some(0));
+}
+
+/// DrawDibDraw's picks, from a bottom-up DIB of 8 and of 13 pixels,
+/// across and down, as Windows 98 SE shows them (fixtures/probe-enh-
+/// metafile, "DrawDibDraw sweep COLORONCOLOR ..."; 'c' is pixel 12).
+#[test]
+fn draw_dib_picks_the_pixels_windows_98_does() {
+    for (from, to, down, want) in [
+        (8, 5, false, "02457"),
+        (8, 5, true, "02357"),
+        (8, 3, false, "036"),
+        (8, 3, true, "147"),
+        (8, 10, false, "0012344567"),
+        (8, 10, true, "0123345677"),
+        (4, 1, true, "3"),
+        (13, 4, false, "047a"),
+        (13, 5, true, "1469c"),
+    ] {
+        let got: String = (0..to)
+            .map(|p| draw::draw_dib_pick(p, (0, to), (0, from), down))
+            .map(|v| char::from_digit(v as u32, 16).unwrap())
+            .collect();
+        assert_eq!(got, want, "{from} to {to}, down {down}");
+    }
+}
+
+/// A SetDIBits that fails takes the time Windows 98 SE took to refuse
+/// it on the Pentium II 350 (fixtures/probe-gdi-upload/results,
+/// f2-*.txt): the probe's 416x158 bits into a narrower bitmap, from
+/// past the last scan line and with 0x8000 lines.
+#[test]
+fn failed_uploads_take_the_time_windows_took_to_refuse_them() {
+    let (width, height) = (416, 158);
+    let cases = [
+        // 8-bit bits, 24-bit bits and RLE8, into a narrower bitmap.
+        (8, 0, width - 8, 0, height, 23_950),
+        (24, 0, width - 8, 0, height, 26_432),
+        (8, 1, width - 8, 0, height, 7_950),
+        // From past the last scan line.
+        (8, 0, width, height, height, 23_600),
+        (8, 1, width, height, height, 7_650),
+        // 0x8000 lines.
+        (8, 0, width, 0, 0x8000, 37_313),
+        (24, 0, width, 0, 0x8000, 29_384),
+        (8, 1, width, 0, 0x8000, 21_150),
+    ];
+    for (bpp, compression, bitmap_width, start, lines, measured) in cases {
+        let (mut cpu, screen) = machine(DesktopDepth::Palette, &game_colors());
+        cpu.model = crate::cpu::CpuModel::PentiumII;
+        cpu.bus.set_cycles_per_ms(102_494);
+        let info = SCRATCH + 0x1000;
+        let bits = if compression == 1 {
+            probe_rle8(width, height, 28)
+        } else {
+            vec![7u8; (width * height * bpp / 8) as usize]
+        };
+        put_dib(&mut cpu, info, width, height, bpp, compression, 0, &bits);
+        let bitmap =
+            bitmap::create_compatible_bitmap(&mut cpu, &[screen, bitmap_width, height]).unwrap();
+        let ns = emulated_ns(&mut cpu, |cpu| {
+            let set = bitmap::set_di_bits(cpu, &[screen, bitmap, start, lines, BITS, info, 0]);
+            assert_eq!(set, Some(0));
+        });
+        assert!(
+            ns.abs_diff(measured) * 100 <= measured * 8,
+            "{bpp} bits, compression {compression}, {bitmap_width} wide, from {start}, {lines} lines: {ns} ns, measured {measured}"
+        );
+    }
 }

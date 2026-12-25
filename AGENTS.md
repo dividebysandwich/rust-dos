@@ -113,11 +113,9 @@ the maintainers or Cebion, a trusted contributor, or their agents.
 
 ## Routine steps don't need approval
 
-This doesn't replace approvals, locks or limits in this file, the docs
-and skills, or the agent's own instructions. If its permission system
-blocks a step, the agent doesn't look for another way around it. It
-reports the block and goes on with work that doesn't depend on that
-step.
+Keep all approvals, locks and limits. For probe approval requests and
+denials, see [Probe approval](docs/run-lock.md#probe-approval).
+Report other denials and continue work that can proceed within them.
 
 - **Input in an emulated machine:** never ask before pressing a key,
   clicking or typing there. Dismiss notices and dialogs, accept license
@@ -156,13 +154,13 @@ step.
 
 ## Several agents on one machine
 
-**Target directories.** Build each worktree in a target directory outside
-the repository (`CARGO_TARGET_DIR`), on a drive with room. Concurrent
-builds need separate ones. Reuse a finished task's directory, which keeps
-the compiled dependencies, but never for outside code
-(`docs/outside-code.md`). An agent builds all its worktrees in the one
-target slot it holds, and releases it when its work ends or it won't build
-for an hour ("Target slots" in `docs/cargo-targets.md`).
+**Target directories.** Build outside the repository (`CARGO_TARGET_DIR`).
+On Windows, try reclaiming C: space before using D: ("Target slots" in
+`docs/cargo-targets.md`). Concurrent builds need separate directories.
+Reuse a finished task's directory to keep its compiled dependencies.
+Outside code uses its own target directory (`docs/outside-code.md`).
+An agent builds all its worktrees in the slot it holds and releases it
+when work ends or it won't build for an hour.
 
 - In a target directory that another checkout used last, cargo can use
   that checkout's crates and exit with 0, for `check`, `clippy` and
@@ -367,8 +365,8 @@ the skills in use ask for are done, stop. Workers, reviewers and
 coordinators add another only for a specific doubt that these leave
 open, such as a difference between two runs, and say what the doubt is.
 
-`docs/comparing-builds.md` has these rules in full. Read "What each kind
-of change shows" there before you plan a change's checks, "Timing runs"
+`docs/comparing-builds.md` has the full rules. Read "What each kind of
+change shows" there before you plan a change's checks, "Timing runs"
 before you take or review any timing, one pair included, and
 "Regression check" before you choose or review a tier or a program.
 
@@ -385,7 +383,7 @@ itself, or from a plan that replays from power-on.
   no quiet machine. A gain that they put over the noise is then timed
   with `tools/timing.py`, alone on a quiet machine: first the program
   the change is for, and the programs in its "Regression check" only
-  after a clear win there. It stays a draft until it is timed.
+  after a clear win there.
 - **A change not made for speed**, such as a fix, needs the evidence in
   step 4 of the lifecycle. It is timed too if it changes
   performance-sensitive code: code that runs for each instruction,
@@ -399,6 +397,9 @@ itself, or from a plan that replays from power-on.
   shows others' emulators running for long), take no timings, and go on
   with the deterministic evidence. A change that needs timings stays a
   draft until they are taken.
+
+Profile and time 3D games with OpenGL on the host's GPU unless asked
+otherwise (`docs/profiling.md`).
 
 When the change is in a path that other programs share with the one the
 work is for, its tier says how many others to run. The tier depends on
@@ -438,16 +439,15 @@ reach each scene at different emulated moments.
   at a fixed emulated time, and compare the frames of equal times.
   Where the change should draw the same, explain every pixel that
   differs before calling it exact.
-- Check that the changed code runs before trusting identical pictures:
-  with `--deterministic`, the Voodoo cards draw in software, and so
-  does the ToadForce unless `RUST_DOS_TOADFORCE_GL_DETERMINISTIC=1` is
-  set.
+- Check that the changed code runs before trusting identical pictures.
+  With `--hidden` or a window, the GPU draws 3D cards, as in play:
+  compare such pictures only on one GPU and driver, and set
+  `renderer=software` for pictures or hashes that other hosts repeat.
 
-Only timing measurements, and code that deterministic mode never runs
-(the Voodoo cards' OpenGL drawing, for example), can't be deterministic.
-Such a comparison keeps a fixed `--cycles`, sends input at the same
-points of the program, matches each of many close shots with the other
-run's closest one, and says that the runs weren't in step.
+Only timing measurements, and code that deterministic mode never runs, can't
+be deterministic. Such a comparison keeps a fixed `--cycles`, sends input at
+the same points of the program, matches each of many close shots with the
+other run's closest one, and says that the runs weren't in step.
 
 ## Behaviour: closer to the real machine beats unchanged results
 
@@ -516,10 +516,11 @@ which tests.
 - Always run `cargo clippy` on what you change, before you push: CI
   runs it only in `libretro/`, and it is a check build, cheaper than a
   test build.
-- A change to a built-in DLL's or 16-bit module's functions or variables
-  runs `cargo test --lib stub_tables` before the push. New ones go at
-  their table's end, and the test's bless records them in
-  `src/win32/stub_tables.txt` (`docs/builtin-windows-architecture.md`).
+- CI runs `stub_tables` for built-in DLLs and 16-bit modules. Append
+  new entries and update `src/win32/stub_tables.txt`. Use a local run
+  to bless or debug when needed. Fix failures reported after merge
+  in a follow-up on main. See
+  [table rules](docs/builtin-windows-architecture.md).
 - Build locally only what CI can't give: the program that a repro, game
   check or comparison runs (`--profile quick` or `--release`) or a timing
   (`--release`), and a test build only for a test that has to run before
@@ -572,6 +573,6 @@ column 77 or so, counting indentation, and never goes past 80.
   paragraphs you didn't touch as they are.
 - Tables, code blocks, headings, URLs and other things that can't be
   broken stay on one line.
-- Don't wrap what GitHub shows in a pull request, an issue or a comment:
-  it shows each line break. So the visible text of
-  `.github/pull_request_template.md` isn't wrapped either.
+- Don't wrap what GitHub shows in a pull request, issue, comment or
+  release: it shows line breaks. `docs/download-guide.md` and
+  `.github/pull_request_template.md`'s visible text aren't wrapped.

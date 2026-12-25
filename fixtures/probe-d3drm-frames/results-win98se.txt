@@ -1,0 +1,295 @@
+before first=1
+after first=3
+version=1 root=00000000
+query=0 hr=00000000 original=1 alias=0
+query=1 hr=00000000 original=0 alias=1
+query=2 hr=00000000 original=0 alias=2
+query=3 hr=00000000 original=1 alias=0
+query=4 hr=00000000 original=1 alias=0
+query=5 hr=00000000 original=0 alias=5
+query=6 hr=00000000 original=0 alias=6
+drop=6 count=7
+drop=5 count=6
+drop=4 count=5
+drop=3 count=4
+drop=2 count=3
+drop=1 count=2
+drop=0 count=1
+add view=0 count=2
+balance view=1 count=1
+missing from=0 hr=80040111 unchanged=1
+add view=1 count=2
+balance view=2 count=1
+missing from=1 hr=80040111 unchanged=1
+add view=2 count=2
+balance view=3 count=1
+missing from=2 hr=80040111 unchanged=1
+add view=3 count=2
+balance view=4 count=1
+missing from=3 hr=80040111 unchanged=1
+add view=4 count=2
+balance view=5 count=1
+missing from=4 hr=80040111 unchanged=1
+add view=5 count=2
+balance view=6 count=1
+missing from=5 hr=80040111 unchanged=1
+add view=6 count=2
+balance view=0 count=1
+missing from=6 hr=80040111 unchanged=1
+cross queries=49
+owner add=4
+top v1 parent=00000000 match=1 null=1
+top v1 scene=00000000 match=1 null=0
+top v2 parent=00000000 match=1 null=1
+top v2 scene=00000000 match=1 null=0
+top v3 parent=00000000 match=1 null=1
+top v3 scene=00000000 match=1 null=0
+child=00000000
+child first=4
+child v1 parent=00000000 match=1 null=0
+child v1 scene=00000000 match=1 null=0
+child v2 parent=00000000 match=1 null=0
+child v2 scene=00000000 match=1 null=0
+child v3 parent=00000000 match=1 null=0
+child v3 scene=00000000 match=1 null=0
+leaf=00000000
+leaf first=5
+leaf v1 parent=00000000 match=1 null=0
+leaf v1 scene=00000000 match=1 null=0
+leaf v2 parent=00000000 match=1 null=0
+leaf v2 scene=00000000 match=1 null=0
+leaf v3 parent=00000000 match=1 null=0
+leaf v3 scene=00000000 match=1 null=0
+parent release=0
+orphaned first=4
+orphan v1 parent=00000000 match=1 null=1
+orphan v1 scene=00000000 match=1 null=0
+orphan v2 parent=00000000 match=1 null=1
+orphan v2 scene=00000000 match=1 null=0
+orphan v3 parent=00000000 match=1 null=1
+orphan v3 scene=00000000 match=1 null=0
+under orphan v1 parent=00000000 match=1 null=0
+under orphan v1 scene=00000000 match=1 null=0
+under orphan v2 parent=00000000 match=1 null=0
+under orphan v2 scene=00000000 match=1 null=0
+under orphan v3 parent=00000000 match=1 null=0
+under orphan v3 scene=00000000 match=1 null=0
+child release=0
+detached v1 parent=00000000 match=1 null=1
+detached v1 scene=00000000 match=1 null=0
+detached v2 parent=00000000 match=1 null=1
+detached v2 scene=00000000 match=1 null=0
+detached v3 parent=00000000 match=1 null=1
+detached v3 scene=00000000 match=1 null=0
+leaf release=0
+end first=1
+before first=1
+after first=3
+version=2 root=00000000
+query=0 hr=00000000 original=0 alias=0
+query=1 hr=00000000 original=1 alias=1
+query=2 hr=00000000 original=0 alias=2
+query=3 hr=00000000 original=0 alias=0
+query=4 hr=00000000 original=0 alias=0
+query=5 hr=00000000 original=0 alias=5
+query=6 hr=00000000 original=0 alias=6
+drop=6 count=7
+drop=5 count=6
+drop=4 count=5
+drop=3 count=4
+drop=2 count=3
+drop=1 count=2
+drop=0 count=1
+add view=0 count=2
+balance view=1 count=1
+missing from=0 hr=80040111 unchanged=1
+add view=1 count=2
+balance view=2 count=1
+missing from=1 hr=80040111 unchanged=1
+add view=2 count=2
+balance view=3 count=1
+missing from=2 hr=80040111 unchanged=1
+add view=3 count=2
+balance view=4 count=1
+missing from=3 hr=80040111 unchanged=1
+add view=4 count=2
+balance view=5 count=1
+missing from=4 hr=80040111 unchanged=1
+add view=5 count=2
+balance view=6 count=1
+missing from=5 hr=80040111 unchanged=1
+add view=6 count=2
+balance view=0 count=1
+missing from=6 hr=80040111 unchanged=1
+cross queries=49
+owner add=2
+top v1 parent=00000000 match=1 null=1
+top v1 scene=00000000 match=1 null=0
+top v2 parent=00000000 match=1 null=1
+top v2 scene=00000000 match=1 null=0
+top v3 parent=00000000 match=1 null=1
+top v3 scene=00000000 match=1 null=0
+child=00000000
+child first=4
+child v1 parent=00000000 match=1 null=0
+child v1 scene=00000000 match=1 null=0
+child v2 parent=00000000 match=1 null=0
+child v2 scene=00000000 match=1 null=0
+child v3 parent=00000000 match=1 null=0
+child v3 scene=00000000 match=1 null=0
+leaf=00000000
+leaf first=5
+leaf v1 parent=00000000 match=1 null=0
+leaf v1 scene=00000000 match=1 null=0
+leaf v2 parent=00000000 match=1 null=0
+leaf v2 scene=00000000 match=1 null=0
+leaf v3 parent=00000000 match=1 null=0
+leaf v3 scene=00000000 match=1 null=0
+parent release=0
+orphaned first=4
+orphan v1 parent=00000000 match=1 null=1
+orphan v1 scene=00000000 match=1 null=0
+orphan v2 parent=00000000 match=1 null=1
+orphan v2 scene=00000000 match=1 null=0
+orphan v3 parent=00000000 match=1 null=1
+orphan v3 scene=00000000 match=1 null=0
+under orphan v1 parent=00000000 match=1 null=0
+under orphan v1 scene=00000000 match=1 null=0
+under orphan v2 parent=00000000 match=1 null=0
+under orphan v2 scene=00000000 match=1 null=0
+under orphan v3 parent=00000000 match=1 null=0
+under orphan v3 scene=00000000 match=1 null=0
+child release=0
+detached v1 parent=00000000 match=1 null=1
+detached v1 scene=00000000 match=1 null=0
+detached v2 parent=00000000 match=1 null=1
+detached v2 scene=00000000 match=1 null=0
+detached v3 parent=00000000 match=1 null=1
+detached v3 scene=00000000 match=1 null=0
+leaf release=0
+end first=1
+before first=1
+after first=3
+version=3 root=00000000
+query=0 hr=00000000 original=0 alias=0
+query=1 hr=00000000 original=0 alias=1
+query=2 hr=00000000 original=1 alias=2
+query=3 hr=00000000 original=0 alias=0
+query=4 hr=00000000 original=0 alias=0
+query=5 hr=00000000 original=0 alias=5
+query=6 hr=00000000 original=0 alias=6
+drop=6 count=7
+drop=5 count=6
+drop=4 count=5
+drop=3 count=4
+drop=2 count=3
+drop=1 count=2
+drop=0 count=1
+add view=0 count=2
+balance view=1 count=1
+missing from=0 hr=80040111 unchanged=1
+add view=1 count=2
+balance view=2 count=1
+missing from=1 hr=80040111 unchanged=1
+add view=2 count=2
+balance view=3 count=1
+missing from=2 hr=80040111 unchanged=1
+add view=3 count=2
+balance view=4 count=1
+missing from=3 hr=80040111 unchanged=1
+add view=4 count=2
+balance view=5 count=1
+missing from=4 hr=80040111 unchanged=1
+add view=5 count=2
+balance view=6 count=1
+missing from=5 hr=80040111 unchanged=1
+add view=6 count=2
+balance view=0 count=1
+missing from=6 hr=80040111 unchanged=1
+cross queries=49
+owner add=2
+top v1 parent=00000000 match=1 null=1
+top v1 scene=00000000 match=1 null=0
+top v2 parent=00000000 match=1 null=1
+top v2 scene=00000000 match=1 null=0
+top v3 parent=00000000 match=1 null=1
+top v3 scene=00000000 match=1 null=0
+child=00000000
+child first=4
+child v1 parent=00000000 match=1 null=0
+child v1 scene=00000000 match=1 null=0
+child v2 parent=00000000 match=1 null=0
+child v2 scene=00000000 match=1 null=0
+child v3 parent=00000000 match=1 null=0
+child v3 scene=00000000 match=1 null=0
+leaf=00000000
+leaf first=5
+leaf v1 parent=00000000 match=1 null=0
+leaf v1 scene=00000000 match=1 null=0
+leaf v2 parent=00000000 match=1 null=0
+leaf v2 scene=00000000 match=1 null=0
+leaf v3 parent=00000000 match=1 null=0
+leaf v3 scene=00000000 match=1 null=0
+parent release=0
+orphaned first=4
+orphan v1 parent=00000000 match=1 null=1
+orphan v1 scene=00000000 match=1 null=0
+orphan v2 parent=00000000 match=1 null=1
+orphan v2 scene=00000000 match=1 null=0
+orphan v3 parent=00000000 match=1 null=1
+orphan v3 scene=00000000 match=1 null=0
+under orphan v1 parent=00000000 match=1 null=0
+under orphan v1 scene=00000000 match=1 null=0
+under orphan v2 parent=00000000 match=1 null=0
+under orphan v2 scene=00000000 match=1 null=0
+under orphan v3 parent=00000000 match=1 null=0
+under orphan v3 scene=00000000 match=1 null=0
+child release=0
+detached v1 parent=00000000 match=1 null=1
+detached v1 scene=00000000 match=1 null=0
+detached v2 parent=00000000 match=1 null=1
+detached v2 scene=00000000 match=1 null=0
+detached v3 parent=00000000 match=1 null=1
+detached v3 scene=00000000 match=1 null=0
+leaf release=0
+end first=1
+two roots first=4
+siblings first=6
+child first=1
+sibling first=1
+attached first=6
+release parent=0
+one root first=3
+release other=0
+no frames first=1
+left before first=3
+right before first=1
+left separate first=3
+right separate first=2
+unrelated release=0
+foreign=00000000 unchanged=0 null=0
+left during first=3
+right during first=2
+foreign v1 parent=00000000 match=1 null=0
+foreign v1 scene=00000000 match=1 null=0
+foreign v2 parent=00000000 match=1 null=0
+foreign v2 scene=00000000 match=1 null=0
+foreign v3 parent=00000000 match=1 null=0
+foreign v3 scene=00000000 match=1 null=0
+foreign parent release=0
+left after first=2
+right after first=2
+survivor v1 parent=00000000 match=1 null=1
+survivor v1 scene=00000000 match=1 null=0
+survivor v2 parent=00000000 match=1 null=1
+survivor v2 scene=00000000 match=1 null=0
+survivor v3 parent=00000000 match=1 null=1
+survivor v3 scene=00000000 match=1 null=0
+survivor release=0
+left final first=1
+left restart first=1
+right restart first=3
+restart release=0
+right release=0
+release=0
+done

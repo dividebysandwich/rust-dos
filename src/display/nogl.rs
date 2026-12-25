@@ -4,7 +4,7 @@
 
 use crate::config::Filter;
 use crate::video::Frame;
-use crate::video::shader::{CrtSettings, Shader};
+use crate::video::shader::{CrtSettings, Shader, Upscaler};
 use rust_dos::bus::Bus;
 use rust_dos::config_ui::Layer;
 use rust_dos::render::Renderer;
@@ -57,7 +57,16 @@ impl GlScreen {
         match *self {}
     }
 
-    pub fn select(&mut self, _shader: Shader, _filter: Filter) -> Result<(), String> {
+    pub fn upscaler(&self) -> Upscaler {
+        match *self {}
+    }
+
+    pub fn select(
+        &mut self,
+        _upscaler: Upscaler,
+        _shader: Shader,
+        _filter: Filter,
+    ) -> Result<(), String> {
         match *self {}
     }
 
@@ -112,6 +121,7 @@ impl GlScreen {
         &mut self,
         _frame: &Frame,
         _base: &Frame,
+        _toadforce: Option<&ToadForcePicture>,
         _mono: crate::video::mono::Monochrome,
         _display: (u32, u32),
         _plain: bool,
@@ -130,7 +140,6 @@ impl NoCards {
         _bus: &mut Bus,
         _renderer: Renderer,
         _settings: &VoodooSettings,
-        _deterministic: bool,
         _dir: Option<&std::path::Path>,
     ) -> VoodooRun {
         match *self {}
@@ -140,7 +149,7 @@ impl NoCards {
         &mut self,
         _bus: &mut Bus,
         _renderer: Renderer,
-        _software: bool,
+        _scale: u32,
         _dir: Option<&std::path::Path>,
     ) -> bool {
         match *self {}

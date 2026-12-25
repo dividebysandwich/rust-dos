@@ -88,9 +88,16 @@ impl DiskController {
         }
         let (spc, bps, total) = d.kind.geometry();
         let (spc, bps, total) = (spc as u32, bps as u32, total as u32);
-        // Clusters of `spc` sectors the folder's files take, up to `cap`.
+        // Clusters of `spc` sectors the folder's files take, up to `cap`. A
+        // disc in a folder too large to count is a full one.
+        let (bytes, step) = match d.kind {
+            DriveKind::CdRom => (LARGE_DISC, LARGE_DISC / bps as u64),
+            _ if windows => (LARGE_HARD_DISK, WINDOWS_FREE_DROP),
+            _ => (LARGE_HARD_DISK, HARD_DISK_FREE_DROP),
+        };
+        let large = LargeUse { bytes, step };
         let used = |spc: u32, cap: u64| {
-            let count = |root: &Path| self.used_clusters(root, spc as u64 * bps as u64, cap);
+            let count = |root: &Path| self.used_clusters(root, spc as u64 * bps as u64, cap, large);
             d.host_root().map_or(0, count)
         };
         Ok(match d.kind {
@@ -134,9 +141,12 @@ impl DiskController {
     /// Clusters occupied by the tree under `root` (one per directory plus
     /// each file rounded up), with folders' counts kept between calls
     /// (`HostDirCache::usage`). Stops counting once `cap` is reached so that
-    /// mounting a huge directory as a floppy stays cheap. Symlinks are not
-    /// followed.
-    fn used_clusters(&self, root: &Path, cluster_bytes: u64, cap: u64) -> u64 {
+    /// mounting a huge directory as a floppy stays cheap. Without a cap, a
+    /// tree of more folders or files than `COUNTED_FOLDERS` and
+    /// `COUNTED_FILES` isn't counted again: `large` of it is in use, and
+    /// what the guest changes from then on (`HostDirCache::large_tree`).
+    /// Symlinks are not followed.
+    fn used_clusters(&self, root: &Path, cluster_bytes: u64, cap: u64, large: LargeUse) -> u64 {
         // A file whose handle is kept after the guest closed it
         // (`ClosedFiles`) is still open for writing on the host.
         let kept = self.host_dirs.closed.paths();
@@ -149,17 +159,41 @@ impl DiskController {
             })
             .chain(kept.iter().map(PathBuf::as_path))
             .collect();
+        let large_tree = || {
+            self.host_dirs
+                .large_tree(root, cluster_bytes, large, &writing)
+        };
+        let limited = cap == u64::MAX;
+        if limited && let Some(used) = large_tree() {
+            return used;
+        }
+        let (most_dirs, most_files) = if limited {
+            self.host_dirs.count_limit(root)
+        } else {
+            (u64::MAX, u64::MAX)
+        };
+        let (mut seen_dirs, mut seen_files) = (0, 0);
         let mut used = 0u64;
         let mut pending = vec![root.to_path_buf()];
         while let Some(dir) = pending.pop() {
-            let (clusters, dirs) = self.host_dirs.usage(&dir, cluster_bytes, cap, || {
-                Self::dir_usage(&dir, cluster_bytes, cap, &writing)
+            let left = (most_dirs - seen_dirs, most_files - seen_files);
+            let (clusters, dirs, files) = self.host_dirs.usage(&dir, cluster_bytes, cap, || {
+                Self::dir_usage(&dir, cluster_bytes, cap, left, &writing)
             });
+            seen_dirs += dirs.len() as u64;
+            seen_files += files;
+            if limited && (seen_dirs > most_dirs || seen_files > most_files) {
+                self.host_dirs.found_tree(root, true);
+                return large_tree().unwrap_or(1);
+            }
             used += clusters + dirs.len() as u64;
             if used >= cap {
                 return cap;
             }
             pending.extend(dirs.iter().cloned());
+        }
+        if limited {
+            self.host_dirs.found_tree(root, false);
         }
         used
     }
@@ -171,13 +205,22 @@ impl DiskController {
     /// guest's, or one kept after the guest closed it), are statted: NTFS
     /// may leave what a handle still open wrote out of the size its
     /// listing gives, and the count would then depend on when it was
-    /// taken.
-    fn dir_usage(dir: &Path, cluster_bytes: u64, cap: u64, writing: &[&Path]) -> DirCount {
+    /// taken. It stops at one folder or file more than `left`, the
+    /// numbers of them still counted on the drive: where each file takes
+    /// a stat, one folder of a million files would hold the machine.
+    fn dir_usage(
+        dir: &Path,
+        cluster_bytes: u64,
+        cap: u64,
+        left: (u64, u64),
+        writing: &[&Path],
+    ) -> DirCount {
         let mut clusters = 0u64;
         let mut dirs = Vec::new();
         let mut files = HashMap::new();
         let mut complete = true;
         let mut stats = 0;
+        let mut seen = 0;
         for entry in hostfs::read_dir(dir).unwrap_or_default() {
             if host_private(&entry.name.to_string_lossy()) {
                 continue;
@@ -194,9 +237,11 @@ impl DiskController {
             {
                 let taken = len.div_ceil(cluster_bytes);
                 clusters += taken;
+                seen += 1;
                 files.insert(entry.name, taken);
             }
-            if clusters + dirs.len() as u64 >= cap {
+            let folders = dirs.len() as u64;
+            if clusters + folders >= cap || folders > left.0 || seen > left.1 {
                 complete = false;
                 break;
             }
@@ -204,6 +249,7 @@ impl DiskController {
         DirCount {
             clusters,
             dirs: dirs.into(),
+            seen,
             files: complete.then_some(files),
             stats,
         }
@@ -300,8 +346,13 @@ impl DiskController {
             return Err(self.missing_error(filename));
         }
         self.check_writable(drive)?;
+        if crate::own_files::protects(&path) {
+            return Err(0x05);
+        }
         if let Ok(meta) = hostfs::metadata(&path) {
-            let want_ro = (attr & 0x01) != 0;
+            // Windows makes files in a read-only directory, which a Unix
+            // folder without the write permission doesn't allow.
+            let want_ro = (attr & 0x01) != 0 && !(cfg!(unix) && meta.is_dir);
             if meta.readonly != want_ro {
                 self.host_dirs.touched(&path);
                 // Ignore permission-set errors on systems where it's not supported.
@@ -378,6 +429,10 @@ impl DiskController {
             return Err(0x05);
         }
         let target = parent_path.join(self.entry_name(leaf));
+        if crate::own_files::protects(&target) {
+            return Err(0x05);
+        }
+        self.host_dirs.before_change(&target, || None);
         let created = hostfs::create_dir(&target);
         self.host_dirs.changed();
         self.host_dirs.touched(&target);
@@ -471,11 +526,18 @@ impl DiskController {
         if dos_form.is_empty() {
             return Err(0x05);
         }
+        if crate::own_files::protects(&host_path) {
+            return Err(0x05);
+        }
         self.host_dirs.closed.drop_under(&host_path);
+        self.host_dirs
+            .before_change(&host_path, || Some(Size::Folder));
         let removed = hostfs::remove_dir(&host_path);
+        crate::own_files::forget_folders();
         self.host_dirs.changed();
         self.host_dirs.touched(&host_path);
         if removed.is_ok() {
+            self.host_dirs.removed(&host_path);
             self.host_aliases.removed(&host_path);
             self.host_aliases.touched(&host_path);
         }
@@ -672,8 +734,9 @@ impl DiskController {
             let entry = listed.into_iter().nth(search_index).ok_or(0x12)?;
             return Ok((entry, search_index + 1));
         };
-        let slots = self.host_dirs.search(key, search_index, || {
-            self.list_directory(search_spec, search_attr)
+        let slots = self.host_dirs.search(key, search_index, |stats| {
+            let listed = self.list_drive_directory(search_spec, search_attr, None, Some(stats));
+            self.with_system_entries(search_spec, search_attr, listed)
         })?;
         slots
             .iter()
@@ -821,7 +884,7 @@ impl DiskController {
         search_spec: &str,
         search_attr: u16,
     ) -> Result<Vec<DosDirEntry>, u8> {
-        let listed = self.list_drive_directory(search_spec, search_attr, None);
+        let listed = self.list_drive_directory(search_spec, search_attr, None, None);
         self.with_system_entries(search_spec, search_attr, listed)
     }
 
@@ -905,17 +968,19 @@ impl DiskController {
         search_attr: u16,
         wanted: &NameFilter,
     ) -> Result<Vec<DosDirEntry>, u8> {
-        let listed = self.list_drive_directory(search_spec, search_attr, Some(wanted));
+        let listed = self.list_drive_directory(search_spec, search_attr, Some(wanted), None);
         self.with_system_entries(search_spec, search_attr, listed)
     }
 
     /// The entries of the drive's own matching a search spec, on a host
-    /// drive only those `wanted` takes.
+    /// drive only those `wanted` takes, and as `stats` has them for a
+    /// search that goes on (`HostStats`).
     fn list_drive_directory(
         &self,
         search_spec: &str,
         search_attr: u16,
         wanted: Option<&NameFilter>,
+        mut stats: Option<&mut HostStats>,
     ) -> Result<Vec<DosDirEntry>, u8> {
         let normalized = search_spec.replace('/', "\\");
         let (drive_num, rest) = self.split_drive(&normalized).ok_or(0x03)?;
@@ -991,6 +1056,7 @@ impl DiskController {
                 }
                 let (dos_time, dos_date) = match (node, dir_record) {
                     (Some(Node::Extent(extent)), _) => (extent.time, extent.date),
+                    (Some(Node::Fetched(file)), _) => (file.time, file.date),
                     (None, Some(record)) => (record.time, record.date),
                     _ => (MEMORY_TIME, MEMORY_DATE),
                 };
@@ -1077,56 +1143,82 @@ impl DiskController {
             if !Self::matches_pattern(final_name, pattern) || !keep(original_name, final_name) {
                 continue;
             }
-            // An entry the host won't stat (gone since the folder was
-            // read, or its access denied) isn't listed.
-            let host_path = host_dir.join(original_name);
-            let metadata = match hostfs::metadata(&host_path) {
-                Ok(metadata) => metadata,
-                Err(e) => {
-                    if e.kind() != std::io::ErrorKind::NotFound {
-                        self.note_listing(format!(
-                            "[DISK] Warning: {} in the host folder {} can't be read, \
-                             and isn't listed: {}",
-                            original_name,
-                            crate::mount::display_host_path(&host_dir),
-                            e
-                        ));
-                    }
-                    continue;
-                }
+            let ask =
+                || self.stat_host_entry(&host_dir, original_name, final_name, media_ro, &written);
+            let entry = match stats.as_deref_mut() {
+                Some(stats) => stats.entry(original_name, final_name, ask),
+                None => ask(),
             };
-
-            let is_dir = metadata.is_dir;
-            let is_readonly = media_ro || metadata.readonly;
-            let mut file_attr: u8 = if is_dir { 0x10 } else { 0x20 };
-            if is_readonly {
-                file_attr |= 0x01;
-            }
-
-            if (file_attr as u16 & restricted_bits) & !search_attr != 0 {
+            let Some(entry) = entry else {
+                continue;
+            };
+            if (entry.attr as u16 & restricted_bits) & !search_attr != 0 {
                 continue;
             }
-
-            let modified = written
-                .iter()
-                .filter(|(path, _)| *path == host_path)
-                .map(|&(_, at)| at)
-                .max()
-                .or(metadata.modified);
-            let (dos_time, dos_date) = system_time_to_dos(modified.unwrap_or(std::time::SystemTime::now()));
-
-            valid_entries.push(DosDirEntry {
-                filename: final_name.clone(),
-                size: metadata.len as u32,
-                is_dir,
-                is_readonly,
-                dos_time,
-                dos_date,
-                attr: file_attr,
-            });
+            valid_entries.push(entry);
         }
 
         Ok(valid_entries)
+    }
+
+    /// The entry `name` of the host folder `dir` as the host has it now,
+    /// listed by the DOS name `dos`, on a drive that is read-only
+    /// (`media_ro`) or not, with the times of the files being written
+    /// (`written_times`). None for one the host won't stat (gone since the
+    /// folder was read, or its access denied), which isn't listed.
+    fn stat_host_entry(
+        &self,
+        dir: &Path,
+        name: &str,
+        dos: &str,
+        media_ro: bool,
+        written: &[(PathBuf, std::time::SystemTime)],
+    ) -> Option<DosDirEntry> {
+        let host_path = dir.join(name);
+        let metadata = match hostfs::metadata(&host_path) {
+            Ok(metadata) => metadata,
+            Err(e) => {
+                if e.kind() != std::io::ErrorKind::NotFound {
+                    self.note_listing(format!(
+                        "[DISK] Warning: {} in the host folder {} can't be read, \
+                         and isn't listed: {}",
+                        name,
+                        crate::mount::display_host_path(dir),
+                        e
+                    ));
+                }
+                return None;
+            }
+        };
+
+        let is_dir = metadata.is_dir;
+        let is_readonly = media_ro || metadata.readonly;
+        let mut attr: u8 = if is_dir { 0x10 } else { 0x20 };
+        if is_readonly {
+            attr |= 0x01;
+        }
+
+        let modified = written
+            .iter()
+            .filter(|(path, _)| *path == host_path)
+            .map(|&(_, at)| at)
+            .max()
+            .or(metadata.modified);
+        // The time now, as `hosttime` has it, where the host gives no
+        // time: `SystemTime::now` panics in the browser, where the server
+        // directories' drives are listed here too.
+        let modified = modified.unwrap_or_else(|| crate::hosttime::now().into());
+        let (dos_time, dos_date) = system_time_to_dos(modified);
+
+        Some(DosDirEntry {
+            filename: dos.to_string(),
+            size: metadata.len as u32,
+            is_dir,
+            is_readonly,
+            dos_time,
+            dos_date,
+            attr,
+        })
     }
 }
 
@@ -1180,6 +1272,17 @@ const HARD_DISK_MIN_FREE: u64 = 0x8000;
 /// How many clusters a folder hard disk's free space under DOS drops by
 /// before it goes back up: from 65,517 down to `HARD_DISK_MIN_FREE`.
 const HARD_DISK_FREE_DROP: u64 = HARD_DISK_CLUSTERS as u64 - HARD_DISK_MIN_FREE;
+
+/// The bytes in use on a folder hard disk with too many files to count
+/// (`HostDirCache::large_tree`): little of a step of the free space
+/// (`hard_disk_free`, `windows_hard_disk_free`), so that most of the free
+/// space is there to install into, and enough that deleting files makes it
+/// grow.
+const LARGE_HARD_DISK: u64 = 64 << 20;
+
+/// The bytes on a disc made of a folder with too many files to count: a
+/// full CD-ROM of 74 minutes.
+const LARGE_DISC: u64 = 333_000 * 2048;
 
 /// The sectors in a cluster of a folder hard disk as the built-in Windows
 /// sees it: 4 KB, as FAT32 has on the disks of up to 8 GB of the time.

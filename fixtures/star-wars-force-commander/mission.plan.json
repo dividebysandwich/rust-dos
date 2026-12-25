@@ -1,0 +1,485 @@
+{
+ "cycles": 150000,
+ "start_time": "2000-04-01 12:00:00",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": [
+    "disc1",
+    "disc2"
+   ],
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "voodoo3": {
+   "window": "hidden",
+   "renderer": [
+    "video.voodoo.renderer",
+    "software"
+   ],
+   "answers": {
+    "/api/status": [
+     "program",
+     "video.name",
+     "activity.flips",
+     "video.voodoo.triangles"
+    ]
+   }
+  },
+  "voodoo3-opengl": {
+   "window": "hidden",
+   "renderer": [
+    "video.voodoo.renderer",
+    "opengl"
+   ],
+   "answers": {
+    "/api/status": [
+     "program",
+     "video.name",
+     "activity.flips",
+     "video.voodoo.triangles"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 20000,
+   "shot": "launcher",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 463,
+     "y": 162
+    }
+   ]
+  },
+  {
+   "ms": 45000,
+   "shot": "film",
+   "input": [
+    {
+     "type": "key",
+     "key": "esc",
+     "action": "press",
+     "hold_ms": 150
+    }
+   ]
+  },
+  {
+   "ms": 50000,
+   "shot": "film-2",
+   "input": [
+    {
+     "type": "key",
+     "key": "esc",
+     "action": "press",
+     "hold_ms": 150
+    }
+   ]
+  },
+  {
+   "ms": 60000,
+   "shot": "main-menu",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": -3000,
+     "dy": -3000
+    },
+    {
+     "type": "wait",
+     "ms": 100
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 300,
+     "dy": 188
+    },
+    {
+     "type": "wait",
+     "ms": 500
+    },
+    {
+     "type": "mouse",
+     "action": "down",
+     "button": "left"
+    },
+    {
+     "type": "wait",
+     "ms": 200
+    },
+    {
+     "type": "mouse",
+     "action": "up",
+     "button": "left"
+    }
+   ]
+  },
+  {
+   "ms": 65000,
+   "shot": "disc-2",
+   "input": [
+    {
+     "type": "swap",
+     "drive": "D"
+    }
+   ]
+  },
+  {
+   "ms": 66000,
+   "shot": "swapped",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": -3000,
+     "dy": -3000
+    },
+    {
+     "type": "wait",
+     "ms": 100
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 300,
+     "dy": 188
+    },
+    {
+     "type": "wait",
+     "ms": 500
+    },
+    {
+     "type": "mouse",
+     "action": "down",
+     "button": "left"
+    },
+    {
+     "type": "wait",
+     "ms": 200
+    },
+    {
+     "type": "mouse",
+     "action": "up",
+     "button": "left"
+    }
+   ]
+  },
+  {
+   "ms": 72000,
+   "shot": "player",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": -3000,
+     "dy": -3000
+    },
+    {
+     "type": "wait",
+     "ms": 100
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 562,
+     "dy": 381
+    },
+    {
+     "type": "wait",
+     "ms": 500
+    },
+    {
+     "type": "mouse",
+     "action": "down",
+     "button": "left"
+    },
+    {
+     "type": "wait",
+     "ms": 200
+    },
+    {
+     "type": "mouse",
+     "action": "up",
+     "button": "left"
+    }
+   ]
+  },
+  {
+   "ms": 77000,
+   "shot": "enter-name",
+   "input": [
+    {
+     "type": "key",
+     "key": "p",
+     "action": "press",
+     "hold_ms": 150
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    },
+    {
+     "type": "key",
+     "key": "l",
+     "action": "press",
+     "hold_ms": 150
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    },
+    {
+     "type": "key",
+     "key": "a",
+     "action": "press",
+     "hold_ms": 150
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    },
+    {
+     "type": "key",
+     "key": "y",
+     "action": "press",
+     "hold_ms": 150
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    },
+    {
+     "type": "key",
+     "key": "e",
+     "action": "press",
+     "hold_ms": 150
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    },
+    {
+     "type": "key",
+     "key": "r",
+     "action": "press",
+     "hold_ms": 150
+    }
+   ]
+  },
+  {
+   "ms": 83000,
+   "shot": "name",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": -3000,
+     "dy": -3000
+    },
+    {
+     "type": "wait",
+     "ms": 100
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 719,
+     "dy": 531
+    },
+    {
+     "type": "wait",
+     "ms": 500
+    },
+    {
+     "type": "mouse",
+     "action": "down",
+     "button": "left"
+    },
+    {
+     "type": "wait",
+     "ms": 200
+    },
+    {
+     "type": "mouse",
+     "action": "up",
+     "button": "left"
+    }
+   ]
+  },
+  {
+   "ms": 88000,
+   "shot": "player-list",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": -3000,
+     "dy": -3000
+    },
+    {
+     "type": "wait",
+     "ms": 100
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 719,
+     "dy": 531
+    },
+    {
+     "type": "wait",
+     "ms": 500
+    },
+    {
+     "type": "mouse",
+     "action": "down",
+     "button": "left"
+    },
+    {
+     "type": "wait",
+     "ms": 200
+    },
+    {
+     "type": "mouse",
+     "action": "up",
+     "button": "left"
+    }
+   ]
+  },
+  {
+   "ms": 93000,
+   "shot": "single-player",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": -3000,
+     "dy": -3000
+    },
+    {
+     "type": "wait",
+     "ms": 100
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 300,
+     "dy": 181
+    },
+    {
+     "type": "wait",
+     "ms": 500
+    },
+    {
+     "type": "mouse",
+     "action": "down",
+     "button": "left"
+    },
+    {
+     "type": "wait",
+     "ms": 200
+    },
+    {
+     "type": "mouse",
+     "action": "up",
+     "button": "left"
+    }
+   ]
+  },
+  {
+   "ms": 103000,
+   "shot": "briefing",
+   "input": [
+    {
+     "type": "key",
+     "key": "esc",
+     "action": "press",
+     "hold_ms": 150
+    }
+   ]
+  },
+  {
+   "ms": 113000,
+   "shot": "loading",
+   "input": [
+    {
+     "type": "key",
+     "key": "esc",
+     "action": "press",
+     "hold_ms": 150
+    }
+   ]
+  },
+  {
+   "ms": 133000,
+   "shot": "objectives",
+   "input": [
+    {
+     "type": "key",
+     "key": "esc",
+     "action": "press",
+     "hold_ms": 150
+    }
+   ]
+  },
+  {
+   "ms": 140000,
+   "shot": "mission-140"
+  },
+  {
+   "ms": 150000,
+   "shot": "mission-150"
+  },
+  {
+   "ms": 160000,
+   "shot": "mission-160"
+  },
+  {
+   "ms": 170000,
+   "shot": "mission-170"
+  },
+  {
+   "ms": 180000,
+   "shot": "tutorial",
+   "input": [
+    {
+     "type": "key",
+     "key": "e",
+     "action": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 3000
+    },
+    {
+     "type": "key",
+     "key": "e",
+     "action": "up"
+    }
+   ]
+  },
+  {
+   "ms": 185000,
+   "shot": "forward-185"
+  },
+  {
+   "ms": 190000,
+   "shot": "forward-190"
+  },
+  {
+   "ms": 200000,
+   "shot": "forward-200"
+  }
+ ]
+}

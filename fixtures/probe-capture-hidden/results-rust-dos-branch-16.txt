@@ -1,0 +1,103 @@
+button held,
+nothing
+ down:child | before:child active:frame | after:child active:frame | settled:child move:child up:child | end:child capturechanged:child
+no button,
+nothing
+ | before:child active:frame | after:child active:frame | settled:child move:child | end:child capturechanged:child
+button held,
+ShowWindow(SW_HIDE)
+ down:child | before:child active:frame | after:child active:frame move:child | settled:child move:child up:child | end:child capturechanged:child
+no button,
+ShowWindow(SW_HIDE)
+ | before:child active:frame | after:child active:frame move:child | settled:child move:child | end:child capturechanged:child
+button held,
+the sibling shown over it, ShowWindow(SW_HIDE)
+ down:child | before:child active:frame | after:child active:frame move:child | settled:child move:child up:child | end:child capturechanged:child
+no button,
+the sibling shown over it, ShowWindow(SW_HIDE)
+ | before:child active:frame | after:child active:frame move:child | settled:child move:child | end:child capturechanged:child
+button held,
+SetWindowPos(SWP_HIDEWINDOW)
+ down:child | before:child active:frame | after:child active:frame move:child | settled:child move:child up:child | end:child capturechanged:child
+no button,
+SetWindowPos(SWP_HIDEWINDOW)
+ | before:child active:frame | after:child active:frame move:child | settled:child move:child | end:child capturechanged:child
+button held,
+ShowWindow(SW_HIDE) of its parent
+ down:child | before:child active:frame cancelmode:child capturechanged:child | after:none active:top move:child | settled:none | end:none
+no button,
+ShowWindow(SW_HIDE) of its parent
+ | before:child active:frame cancelmode:child capturechanged:child | after:none active:top move:child | settled:none | end:none
+button held,
+SetWindowPos(SWP_HIDEWINDOW) of its parent
+ down:child | before:child active:frame | after:child active:frame move:child | settled:child move:child up:child | end:child capturechanged:child
+no button,
+SetWindowPos(SWP_HIDEWINDOW) of its parent
+ | before:child active:frame | after:child active:frame move:child | settled:child move:child | end:child capturechanged:child
+button held,
+ShowWindow(SW_MINIMIZE) of its parent
+ down:child | before:child active:frame | after:child active:top move:child | settled:child move:child up:child | end:child capturechanged:child
+no button,
+ShowWindow(SW_MINIMIZE) of its parent
+ | before:child active:frame | after:child active:top move:child | settled:child move:child | end:child capturechanged:child
+button held,
+EnableWindow(FALSE)
+ down:child | before:child active:frame cancelmode:child capturechanged:child | after:none active:frame | settled:none move:frame up:frame | end:none
+no button,
+EnableWindow(FALSE)
+ | before:child active:frame cancelmode:child capturechanged:child | after:none active:frame | settled:none move:frame | end:none
+button held,
+EnableWindow(FALSE) of its parent
+ down:child | before:child active:frame cancelmode:frame | after:child active:frame | settled:child move:child up:child | end:child capturechanged:child
+no button,
+EnableWindow(FALSE) of its parent
+ | before:child active:frame cancelmode:frame | after:child active:frame | settled:child move:child | end:child capturechanged:child
+button held,
+ShowWindow(SW_HIDE) of the sibling
+ down:child | before:child active:frame | after:child active:frame | settled:child move:child up:child | end:child capturechanged:child
+no button,
+ShowWindow(SW_HIDE) of the sibling
+ | before:child active:frame | after:child active:frame | settled:child move:child | end:child capturechanged:child
+button held,
+DestroyWindow
+ down:child | before:child active:frame | after:none active:frame move:frame | settled:none move:frame up:frame | end:none
+no button,
+DestroyWindow
+ | before:child active:frame | after:none active:frame move:frame | settled:none move:frame | end:none
+button held,
+a top-level window, ShowWindow(SW_HIDE)
+ down:top | before:top active:top | after:top active:frame move:top | settled:top move:top up:top | end:top capturechanged:top
+no button,
+a top-level window, ShowWindow(SW_HIDE)
+ | before:top active:frame | after:top active:frame move:top | settled:top move:top | end:top capturechanged:top
+button held,
+a top-level window, SetWindowPos(SWP_HIDEWINDOW)
+ down:top | before:top active:top | after:top active:top move:top | settled:top move:top up:top | end:top capturechanged:top
+no button,
+a top-level window, SetWindowPos(SWP_HIDEWINDOW)
+ | before:top active:frame | after:top active:frame move:top | settled:top move:top | end:top capturechanged:top
+button held,
+a top-level window, ShowWindow(SW_HIDE) of the active one
+ down:top | before:top active:top | after:top active:top | settled:top move:top up:top | end:top capturechanged:top
+no button,
+a top-level window, ShowWindow(SW_HIDE) of the active one
+ | before:top active:frame cancelmode:top capturechanged:top | after:none active:top | settled:none move:top | end:none
+button held,
+a top-level window that is active, ShowWindow(SW_HIDE)
+ down:top | before:top active:top | after:top active:frame move:top | settled:top move:top up:top | end:top capturechanged:top
+no button,
+a top-level window that is active, ShowWindow(SW_HIDE)
+ | before:top active:top | after:top active:frame move:top | settled:top move:top | end:top capturechanged:top
+button held,
+SetActiveWindow of another top-level window
+ down:child | before:child active:frame | after:child active:top | settled:child move:child up:child | end:child capturechanged:child
+no button,
+SetActiveWindow of another top-level window
+ | before:child active:frame | after:child active:top | settled:child move:child | end:child capturechanged:child
+button held,
+ShowWindow(SW_HIDE), then DestroyWindow
+ down:child | before:child active:frame | after:none active:frame move:frame | settled:none move:frame up:frame | end:none
+no button,
+ShowWindow(SW_HIDE), then DestroyWindow
+ | before:child active:frame | after:none active:frame move:frame | settled:none move:frame | end:none
+done

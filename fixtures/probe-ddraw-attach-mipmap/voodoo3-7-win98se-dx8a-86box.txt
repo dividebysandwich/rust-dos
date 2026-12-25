@@ -1,0 +1,557 @@
+DirectDrawCreate 00000000
+SetCooperativeLevel 00000000
+SetDisplayMode 00000000
+target 00000000
+CreateDevice 00000000
+IDirect3DDevice2 of it 00000000
+CreateViewport 00000000
+SetCurrentViewport 00000000
+GetCaps 00000000: raster 001445A1, filters 0303033F, texture 0000008F
+MIPMAPLODBIAS 00000000
+-- SetSurfaceDesc of mipmaps made through IDirectDraw
+  SetSurfaceDesc of one that nothing is attached to: 88760064
+64 <- 32: 00000000
+32 from 64: 00000000
+  SetSurfaceDesc of the top, its level detached: 88760064
+64 <- 32: 00000000
+32 from 64: 00000000
+  SetSurfaceDesc of the level, detached: 88760064
+lone 128 <- complex 64: 00000000
+  SetSurfaceDesc of the lone one above: 88760064
+  SetSurfaceDesc of the complex one's last level: 00000000
+  SetSurfaceDesc of the complex one: 00000000
+lone 128 <- complex 64: 00000000
+the complex one from it: 00000000
+  SetSurfaceDesc of the lone one that was above: 88760064
+complex 64's last level <- lone 16: 00000000
+  SetSurfaceDesc of the lone one below: 88760064
+  SetSurfaceDesc of the complex one's last level: 00000000
+  SetSurfaceDesc of the complex one: 00000000
+-- a complex mipmap's own levels, made through IDirectDraw
+top <- its level: 8876019A
+top <- its level's level: 8876000A
+its level <- top: 8876000A
+its level <- that one's level: 8876019A
+its level's level from the top: 887601CC
+its level from the top: 88760014
+top <- its level: 8876019A
+its level from the top: 88760014
+  levels: 64x64 32x32 16x16, end 887600FF
+-- a complex mipmap, made through IDirectDraw
+version 1's, the level's 1: attach 8876019A, detach 88760014
+version 1's, the level's 3: attach 8876000A, detach 887601CC
+version 1's, the level's 4: attach 8876000A, detach 887601CC
+version 3's, the level's 1: attach 8876019A, detach 88760014
+version 3's, the level's 3: attach 8876000A, detach 887601CC
+version 3's, the level's 4: attach 8876000A, detach 887601CC
+version 4's, the level's 1: attach 8876019A, detach 88760014
+version 4's, the level's 3: attach 8876000A, detach 887601CC
+version 4's, the level's 4: attach 8876000A, detach 887601CC
+-- lone mipmaps, made through IDirectDraw
+linked as 1, 00000000; version 1's, the level's 1: attach 8876019A, detach 00000000
+linked as 3, 00000000; version 1's, the level's 1: attach 8876000A, detach 887601CC
+linked as 4, 00000000; version 1's, the level's 1: attach 8876000A, detach 887601CC
+linked as 1, 00000000; version 1's, the level's 3: attach 8876000A, detach 887601CC
+linked as 3, 00000000; version 1's, the level's 3: attach 8876019A, detach 887601CC
+linked as 4, 00000000; version 1's, the level's 3: attach 8876000A, detach 887601CC
+linked as 1, 00000000; version 1's, the level's 4: attach 8876000A, detach 887601CC
+linked as 3, 00000000; version 1's, the level's 4: attach 8876000A, detach 887601CC
+linked as 4, 00000000; version 1's, the level's 4: attach 8876019A, detach 887601CC
+linked as 1, 00000000; version 3's, the level's 1: attach 8876019A, detach 00000000
+linked as 3, 00000000; version 3's, the level's 1: attach 8876000A, detach 887601CC
+linked as 4, 00000000; version 3's, the level's 1: attach 8876000A, detach 887601CC
+linked as 1, 00000000; version 3's, the level's 3: attach 8876000A, detach 887601CC
+linked as 3, 00000000; version 3's, the level's 3: attach 8876019A, detach 00000000
+linked as 4, 00000000; version 3's, the level's 3: attach 8876000A, detach 887601CC
+linked as 1, 00000000; version 3's, the level's 4: attach 8876000A, detach 887601CC
+linked as 3, 00000000; version 3's, the level's 4: attach 8876000A, detach 887601CC
+linked as 4, 00000000; version 3's, the level's 4: attach 8876019A, detach 00000000
+linked as 1, 00000000; version 4's, the level's 1: attach 8876019A, detach 00000000
+linked as 3, 00000000; version 4's, the level's 1: attach 8876000A, detach 887601CC
+linked as 4, 00000000; version 4's, the level's 1: attach 8876000A, detach 887601CC
+linked as 1, 00000000; version 4's, the level's 3: attach 8876000A, detach 887601CC
+linked as 3, 00000000; version 4's, the level's 3: attach 8876019A, detach 00000000
+linked as 4, 00000000; version 4's, the level's 3: attach 8876000A, detach 887601CC
+linked as 1, 00000000; version 4's, the level's 4: attach 8876000A, detach 887601CC
+linked as 3, 00000000; version 4's, the level's 4: attach 8876000A, detach 887601CC
+linked as 4, 00000000; version 4's, the level's 4: attach 8876019A, detach 00000000
+-- SetSurfaceDesc of mipmaps made through IDirectDraw4
+  SetSurfaceDesc of one that nothing is attached to: 88760064
+64 <- 32: 00000000
+32 from 64: 00000000
+  SetSurfaceDesc of the top, its level detached: 88760064
+64 <- 32: 00000000
+32 from 64: 00000000
+  SetSurfaceDesc of the level, detached: 88760064
+lone 128 <- complex 64: 00000000
+  SetSurfaceDesc of the lone one above: 88760064
+  SetSurfaceDesc of the complex one's last level: 00000000
+  SetSurfaceDesc of the complex one: 00000000
+lone 128 <- complex 64: 00000000
+the complex one from it: 00000000
+  SetSurfaceDesc of the lone one that was above: 88760064
+complex 64's last level <- lone 16: 00000000
+  SetSurfaceDesc of the lone one below: 88760064
+  SetSurfaceDesc of the complex one's last level: 00000000
+  SetSurfaceDesc of the complex one: 00000000
+-- a complex mipmap's own levels, made through IDirectDraw4
+top <- its level: 8876000A
+top <- its level's level: 8876000A
+its level <- top: 8876000A
+its level <- that one's level: 8876000A
+its level's level from the top: 887601CC
+its level from the top: 887601CC
+top <- its level: 8876000A
+its level from the top: 887601CC
+  levels: 64x64 32x32 16x16, end 887600FF
+-- a complex mipmap, made through IDirectDraw4
+version 1's, the level's 1: attach 8876000A, detach 887601CC
+version 1's, the level's 3: attach 8876000A, detach 887601CC
+version 1's, the level's 4: attach 8876019A, detach 88760014
+version 3's, the level's 1: attach 8876000A, detach 887601CC
+version 3's, the level's 3: attach 8876000A, detach 887601CC
+version 3's, the level's 4: attach 8876019A, detach 88760014
+version 4's, the level's 1: attach 8876000A, detach 887601CC
+version 4's, the level's 3: attach 8876000A, detach 887601CC
+version 4's, the level's 4: attach 8876019A, detach 88760014
+-- lone mipmaps, made through IDirectDraw4
+linked as 1, 00000000; version 1's, the level's 1: attach 8876019A, detach 00000000
+linked as 3, 00000000; version 1's, the level's 1: attach 8876000A, detach 887601CC
+linked as 4, 00000000; version 1's, the level's 1: attach 8876000A, detach 887601CC
+linked as 1, 00000000; version 1's, the level's 3: attach 8876000A, detach 887601CC
+linked as 3, 00000000; version 1's, the level's 3: attach 8876019A, detach 887601CC
+linked as 4, 00000000; version 1's, the level's 3: attach 8876000A, detach 887601CC
+linked as 1, 00000000; version 1's, the level's 4: attach 8876000A, detach 887601CC
+linked as 3, 00000000; version 1's, the level's 4: attach 8876000A, detach 887601CC
+linked as 4, 00000000; version 1's, the level's 4: attach 8876019A, detach 887601CC
+linked as 1, 00000000; version 3's, the level's 1: attach 8876019A, detach 00000000
+linked as 3, 00000000; version 3's, the level's 1: attach 8876000A, detach 887601CC
+linked as 4, 00000000; version 3's, the level's 1: attach 8876000A, detach 887601CC
+linked as 1, 00000000; version 3's, the level's 3: attach 8876000A, detach 887601CC
+linked as 3, 00000000; version 3's, the level's 3: attach 8876019A, detach 00000000
+linked as 4, 00000000; version 3's, the level's 3: attach 8876000A, detach 887601CC
+linked as 1, 00000000; version 3's, the level's 4: attach 8876000A, detach 887601CC
+linked as 3, 00000000; version 3's, the level's 4: attach 8876000A, detach 887601CC
+linked as 4, 00000000; version 3's, the level's 4: attach 8876019A, detach 00000000
+linked as 1, 00000000; version 4's, the level's 1: attach 8876019A, detach 00000000
+linked as 3, 00000000; version 4's, the level's 1: attach 8876000A, detach 887601CC
+linked as 4, 00000000; version 4's, the level's 1: attach 8876000A, detach 887601CC
+linked as 1, 00000000; version 4's, the level's 3: attach 8876000A, detach 887601CC
+linked as 3, 00000000; version 4's, the level's 3: attach 8876019A, detach 00000000
+linked as 4, 00000000; version 4's, the level's 3: attach 8876000A, detach 887601CC
+linked as 1, 00000000; version 4's, the level's 4: attach 8876000A, detach 887601CC
+linked as 3, 00000000; version 4's, the level's 4: attach 8876000A, detach 887601CC
+linked as 4, 00000000; version 4's, the level's 4: attach 8876019A, detach 00000000
+-- Load of another size, and of another format too, caps 00000800
+565 64x64 into 565 32x32, caps 00000800 00000000: 00000000
+  the destination: 0C0B0807 1413100F 16151211 ECEBE8E7
+565 32x32 into 565 64x64, caps 00000800 00000000: 00000000
+  the destination: 01000100 03020302 01000100 71707170
+1555 64x64 into 565 32x32, caps 00000800 00000000: 80004001
+  the destination: 00000000 00000000 00000000 00000000
+1555 32x32 into 565 64x64, caps 00000800 00000000: 80004001
+  the destination: 00000000 00000000 00000000 00000000
+555 64x64 into 1555 32x32, caps 00000800 00000000: 80004001
+  the destination: 00000000 00000000 00000000 00000000
+8888 64x64 into 565 32x32, caps 00000800 00000000: 80004001
+  the destination: 00000000 00000000 00000000 00000000
+565 64x64 into 8888 32x32, caps 00000800 00000000: 80004001
+  the destination: 00000000 00000000 00000000 00000000
+888 64x64 into 8888 32x32, caps 00000800 00000000: 80004001
+  the destination: 00000000 00000000 00000000 00000000
+P8 64x64 into 565 32x32, caps 00000800 00000000: 80004001
+  the destination: 00000000 00000000 00000000 00000000
+565 64x64 into P8 32x32, caps 00000800 00000000: 80004001
+  the destination: 00000000 00000000 00000000 00000000
+P8 64x64 into P8 32x32, caps 00000800 00000000: 00000000
+  the destination: 0C0A0806 1412100E 16141210 CCCAC8C6
+-- Load of another size, and of another format too, caps 00004000
+565 64x64 into 565 32x32, caps 00004000 00000000: 80004001
+565 32x32 into 565 64x64, caps 00004000 00000000: 00000000
+  drawn, TEXTUREMIN 1, 00000000: 0000
+  texels 0100 0302 0504 0706 0908 0B0A 0D0C 0F0E 0605 0807 0B0A 100F 1211 1D1C 3231
+1555 64x64 into 565 32x32, caps 00004000 00000000: 80004001
+1555 32x32 into 565 64x64, caps 00004000 00000000: 00000000
+  drawn, TEXTUREMIN 1, 00000000: 0000
+  texels 0100 0302 0504 0706 0908 0B0A 0D0C 0F0E 0605 0807 0B0A 100F 1211 1D1C 3231
+555 64x64 into 1555 32x32, caps 00004000 00000000: 80004001
+8888 64x64 into 565 32x32, caps 00004000 00000000: 80004001
+565 64x64 into 8888 32x32, caps 00004000 00000000: 80004001
+888 64x64 into 8888 32x32, caps 00004000 00000000: 80004001
+P8 64x64 into 565 32x32, caps 00004000 00000000: 80004001
+565 64x64 into P8 32x32, caps 00004000 00000000: 80004001
+P8 64x64 into P8 32x32, caps 00004000 00000000: 80004001
+-- Load into attached levels in video memory, each drawn alone
+565 and 565 32x32 into 565 and 565 32x32
+source: 00000000
+destination: 00000000
+  Load 00000000
+  drawn, TEXTUREMIN 1, 00000000: E1E0
+  texels 0100 0302 0504 0706 0908 0B0A 0D0C 0F0E 0605 0807 0B0A 100F 1211 1D1C 3231
+  drawn, TEXTUREMIN 1, 00000000: B1B0
+  texels 4140 4342 4544 4746 4948 4B4A 4D4C 4F4E 4645 4847 4B4A 504F 5251 5D5C 7271
+565 and 4444 32x32 into 565 and 565 32x32
+source: 00000000
+destination: 00000000
+  Load 00000000
+  drawn, TEXTUREMIN 1, 00000000: E1E0
+  texels 0100 0302 0504 0706 0908 0B0A 0D0C 0F0E 0605 0807 0B0A 100F 1211 1D1C 3231
+  drawn, TEXTUREMIN 1, 00000000: B1B0
+  texels 4140 4342 4544 4746 4948 4B4A 4D4C 4F4E 4645 4847 4B4A 504F 5251 5D5C 7271
+565 and 1555 32x32 into 565 and 565 32x32
+source: 00000000
+destination: 00000000
+  Load 00000000
+  drawn, TEXTUREMIN 1, 00000000: E1E0
+  texels 0100 0302 0504 0706 0908 0B0A 0D0C 0F0E 0605 0807 0B0A 100F 1211 1D1C 3231
+  drawn, TEXTUREMIN 1, 00000000: B1B0
+  texels 4140 4342 4544 4746 4948 4B4A 4D4C 4F4E 4645 4847 4B4A 504F 5251 5D5C 7271
+565 and 8888 32x32 into 565 and 565 32x32
+source: 00000000
+destination: 00000000
+  Load 00000000
+  drawn, TEXTUREMIN 1, 00000000: E1E0
+  texels 0100 0302 0504 0706 0908 0B0A 0D0C 0F0E 0605 0807 0B0A 100F 1211 1D1C 3231
+  drawn, TEXTUREMIN 1, 00000000: B1B0
+  texels 4140 4342 4544 4746 4948 4B4A 4D4C 4F4E 4645 4847 4B4A 504F 5251 5D5C 7271
+565 and 565 32x32 into 565 and 4444 32x32
+source: 00000000
+destination: 00000000
+  Load 00000000
+  drawn, TEXTUREMIN 1, 00000000: E1E0
+  texels 0100 0302 0504 0706 0908 0B0A 0D0C 0F0E 0605 0807 0B0A 100F 1211 1D1C 3231
+  drawn, TEXTUREMIN 1, 00000000: 15C0
+  texels 1220 3224 5228 722C 9A31 BA35 DA39 FA3D 622A 8A2E BA35 023F 22A2 DAB9 23A2
+565 and 565 16x16 into 565 and 565 32x32
+source: 00000000
+destination: 00000000
+  Load 00000000
+  drawn, TEXTUREMIN 1, 00000000: E1E0
+  texels 0100 0302 0504 0706 0908 0B0A 0D0C 0F0E 0605 0807 0B0A 100F 1211 1D1C 3231
+  drawn, TEXTUREMIN 1, 00000000: B1B0
+  texels 4140 4342 4544 4746 4948 4B4A 4D4C 4F4E 4645 4847 4B4A 504F 5251 5D5C 7271
+565 and 565 32x32 into 565 and 565 16x16
+source: 00000000
+destination: 00000000
+  Load 80004001
+  drawn, TEXTUREMIN 1, 00000000: E1E0
+  texels 0100 0302 0504 0706 0908 0B0A 0D0C 0F0E 0605 0807 0B0A 100F 1211 1D1C 3231
+  drawn, TEXTUREMIN 1, 00000000: 6564
+  texels 4140 4342 4544 4746 4948 4B4A 4D4C 4F4E 6160 6362 4645 6665 6867 5352 7E7D
+565 and 565 64x64 into 565 and 565 32x32
+source: 00000000
+destination: 00000000
+  Load 80004001
+  drawn, TEXTUREMIN 1, 00000000: E1E0
+  texels 0100 0302 0504 0706 0908 0B0A 0D0C 0F0E 0605 0807 0B0A 100F 1211 1D1C 3231
+  drawn, TEXTUREMIN 1, 00000000: B1B0
+  texels 4140 4342 4544 4746 4948 4B4A 4D4C 4F4E 4645 4847 4B4A 504F 5251 5D5C 7271
+565 and 4444 16x16 into 565 and 565 32x32
+source: 00000000
+destination: 00000000
+  Load 00000000
+  drawn, TEXTUREMIN 1, 00000000: E1E0
+  texels 0100 0302 0504 0706 0908 0B0A 0D0C 0F0E 0605 0807 0B0A 100F 1211 1D1C 3231
+  drawn, TEXTUREMIN 1, 00000000: B1B0
+  texels 4140 4342 4544 4746 4948 4B4A 4D4C 4F4E 4645 4847 4B4A 504F 5251 5D5C 7271
+-- Load and the source color key
+565 into 565, caps 00000800, keys on levels 1 and 0
+source: 00000000
+destination: 00000000
+  SetColorKey 0 00000000
+  Load 00000000
+  key of the top: 00000000 00000100 00000100
+  key of the level: 887600D7 0000DEAD 0000DEAD
+565 into 565, caps 00000800, keys on levels 2 and 0
+source: 00000000
+destination: 00000000
+  SetColorKey 1 00000000
+  Load 00000000
+  key of the top: 887600D7 0000DEAD 0000DEAD
+  key of the level: 00000000 00000101 00000101
+565 into 565, caps 00000800, keys on levels 3 and 0
+source: 00000000
+destination: 00000000
+  SetColorKey 0 00000000
+  SetColorKey 1 00000000
+  Load 00000000
+  key of the top: 00000000 00000100 00000100
+  key of the level: 00000000 00000101 00000101
+565 into 565, caps 00000800, keys on levels 0 and 3
+source: 00000000
+destination: 00000000
+  SetColorKey 2 00000000
+  SetColorKey 3 00000000
+  Load 00000000
+  key of the top: 00000000 00000102 00000102
+  key of the level: 00000000 00000103 00000103
+565 into 1555, caps 00000800, keys on levels 1 and 0
+source: 00000000
+destination: 00000000
+  SetColorKey 0 00000000
+  Load 80004001
+  key of the top: 887600D7 0000DEAD 0000DEAD
+  key of the level: 887600D7 0000DEAD 0000DEAD
+565 into 565, caps 00004000, keys on levels 1 and 0
+source: 00000000
+destination: 00000000
+  SetColorKey 0 00000000
+  Load 00000000
+  key of the top: 00000000 00000100 00000100
+  key of the level: 887600D7 0000DEAD 0000DEAD
+565 into 565, caps 00004000, keys on levels 2 and 0
+source: 00000000
+destination: 00000000
+  SetColorKey 1 00000000
+  Load 00000000
+  key of the top: 887600D7 0000DEAD 0000DEAD
+  key of the level: 00000000 00000101 00000101
+565 into 565, caps 00004000, keys on levels 3 and 0
+source: 00000000
+destination: 00000000
+  SetColorKey 0 00000000
+  SetColorKey 1 00000000
+  Load 00000000
+  key of the top: 00000000 00000100 00000100
+  key of the level: 00000000 00000101 00000101
+565 into 565, caps 00004000, keys on levels 0 and 3
+source: 00000000
+destination: 00000000
+  SetColorKey 2 00000000
+  SetColorKey 3 00000000
+  Load 00000000
+  key of the top: 00000000 00000102 00000102
+  key of the level: 00000000 00000103 00000103
+565 into 1555, caps 00004000, keys on levels 3 and 0
+source: 00000000
+destination: 00000000
+  SetColorKey 0 00000000
+  SetColorKey 1 00000000
+  Load 00000000
+  key of the top: 00000000 00000100 00000100
+  key of the level: 00000000 00000101 00000101
+-- Load out of video memory
+system into video 00000000
+video into video 00000000
+  drawn, TEXTUREMIN 1, 00000000: E1E0
+  texels 0100 0302 0504 0706 0908 0B0A 0D0C 0F0E 0605 0807 0B0A 100F 1211 1D1C 3231
+video into system 80004001
+  the destination: 00000000 00000000 00000000 00000000
+-- managed textures
+565 64x64 into 565 64x64, caps 00000000 00000010: 00000000
+  the destination: 03020100 07060504 08070605 E3E2E1E0
+565 64x64 into 565 32x32, caps 00000000 00000010: 00000000
+  the destination: 0C0B0807 1413100F 16151211 ECEBE8E7
+555 64x64 into 1555 64x64, caps 00000000 00000010: 80004001
+  the destination: 00000000 00000000 00000000 00000000
+1555 64x64 into 555 64x64, caps 00000000 00000010: 80004001
+  the destination: 00000000 00000000 00000000 00000000
+4444 64x64 into 565 64x64, caps 00000000 00000010: 80004001
+  the destination: 00000000 00000000 00000000 00000000
+1555 64x64 into 565 64x64, caps 00000000 00000010: 80004001
+  the destination: 00000000 00000000 00000000 00000000
+8888 64x64 into 565 64x64, caps 00000000 00000010: 80004001
+  the destination: 00000000 00000000 00000000 00000000
+1555 64x64 into 565 32x32, caps 00000000 00000010: 80004001
+  the destination: 00000000 00000000 00000000 00000000
+P8 64x64 into 565 64x64, caps 00000000 00000010: 80004001
+  the destination: 00000000 00000000 00000000 00000000
+P8 64x64 into P8 64x64, caps 00000000 00000010: 00000000
+  the destination: 03020100 07060504 08070605 C3C2C1C0
+managed <- managed: 00000000
+  1: 64x64 caps 00401800, MIPMAPCOUNT set 2, refs 1
+  2: 32x32 caps 00401800, MIPMAPCOUNT set 1, refs 2
+managed <- managed: 00000000
+system <- managed: 00000000
+  1: 64x64 caps 00401800, MIPMAPCOUNT set 2, refs 1
+  2: 32x32 caps 00401800, MIPMAPCOUNT set 1, refs 2
+system <- managed: 00000000
+managed <- system: 00000000
+  1: 64x64 caps 00401800, MIPMAPCOUNT set 2, refs 1
+  2: 32x32 caps 00401800, MIPMAPCOUNT set 1, refs 2
+managed <- system: 00000000
+video <- managed: 8876000A
+  1: 64x64 caps 10405000, MIPMAPCOUNT set 1, refs 1
+  2: 32x32 caps 00401800, MIPMAPCOUNT set 1, refs 1
+video <- managed: 887601CC
+managed into system 00000000
+  the destination: 03020100 07060504 08070605 E3E2E1E0
+managed into video 00000000
+  drawn, TEXTUREMIN 1, 00000000: E1E0
+  texels 0100 0302 0504 0706 0908 0B0A 0D0C 0F0E 0605 0807 0B0A 100F 1211 1D1C 3231
+the software device 00000000
+-- an execute buffer's TEXTURELOAD, the software device, IDirect3DDevice 00000000
+TEXTURELOAD the software device, 565 into 565, palettes 0 0, caps 00000800:: 00000000
+  destination: 00000000
+  GetHandle 00000000 00000000
+  SetExecuteData 00000000, Execute 00000000
+  the top: 03020100 07060504 08070605 E3E2E1E0
+  the level: 43424140 47464544 48474645 B3B2B1B0
+
+TEXTURELOAD the software device, 555 into 1555, palettes 0 0, caps 00000800:: 00000000
+  destination: 00000000
+  GetHandle 00000000 00000000
+  SetExecuteData 00000000, Execute 80004001
+  the top: 00000000 00000000 00000000 00000000
+  the level: 00000000 00000000 00000000 00000000
+
+TEXTURELOAD the software device, 4444 into 565, palettes 0 0, caps 00000800:: 00000000
+  destination: 00000000
+  GetHandle 00000000 00000000
+  SetExecuteData 00000000, Execute 80004001
+  the top: 00000000 00000000 00000000 00000000
+  the level: 00000000 00000000 00000000 00000000
+
+TEXTURELOAD the software device, 8888 into 565, palettes 0 0, caps 00000800:: 00000000
+  destination: 00000000
+  GetHandle 00000000 00000000
+  SetExecuteData 00000000, Execute 80004001
+  the top: 00000000 00000000 00000000 00000000
+  the level: 00000000 00000000 00000000 00000000
+
+TEXTURELOAD the software device, P8 into P8, palettes 1 1, caps 00000800:: 00000000
+  destination: 00000000
+  GetHandle 00000000 00000000
+  SetExecuteData 00000000, Execute 00000000
+  the top: 03020100 07060504 08070605 C3C2C1C0
+  the level: 43424140 47464544 48474645 A3A2A1A0
+  the destination: 64 C0 red 01, 32 A0 8876023C,
+
+TEXTURELOAD the software device, P8 into P8, palettes 1 0, caps 00000800:: 00000000
+  destination: 00000000
+  GetHandle 00000000 00000000
+  SetExecuteData 00000000, Execute 887602D5
+  the top: 00000000 00000000 00000000 00000000
+  the level: 00000000 00000000 00000000 00000000
+  the destination: 64 00 8876023C, 32 00 8876023C,
+
+TEXTURELOAD the software device, P8 into P8, palettes 0 1, caps 00000800:: 00000000
+  destination: 00000000
+  GetHandle 00000000 00000000
+  SetExecuteData 00000000, Execute 00000000
+  the top: 03020100 07060504 08070605 C3C2C1C0
+  the level: 43424140 47464544 48474645 A3A2A1A0
+  the destination: 64 C0 red 02, 32 A0 8876023C,
+
+a TEXTURELOAD that fails and one that doesn't, one:
+  Execute 80004001
+  the first destination: 00000000 00000000 00000000 00000000
+  the second: 00000000 00000000 00000000 00000000
+a TEXTURELOAD that fails and one that doesn't, two instructions:
+  Execute 80004001
+  the first destination: 00000000 00000000 00000000 00000000
+  the second: 00000000 00000000 00000000 00000000
+-- IDirect3DDevice7's Load, DirectDrawCreateEx 00000000
+the software device 00000000
+565 and 565 32x32 into 565, 2 levels:: 00000000
+  Load 00000000
+  the top: 03020100 07060504 08070605 E3E2E1E0
+  the level: 00000000 00000000 00000000 00000000
+
+565 and 565 16x16 into 565, 2 levels:: 00000000
+  Load 00000000
+  the top: 03020100 07060504 08070605 E3E2E1E0
+  the level: 00000000 00000000 00000000 00000000
+
+565 and 565 32x32 into 565, 1 levels:: 00000000
+  Load 00000000
+  the top: 03020100 07060504 08070605 E3E2E1E0
+
+565 and 565 32x32 into 565, 3 levels:: 00000000
+  Load 80070057
+  the top: 00000000 00000000 00000000 00000000
+  the level: 00000000 00000000 00000000 00000000
+
+565 and 4444 32x32 into 565, 2 levels:: 00000000
+  Load 00000000
+  the top: 03020100 07060504 08070605 E3E2E1E0
+  the level: 00000000 00000000 00000000 00000000
+
+555 and 555 32x32 into 1555, 2 levels:: 00000000
+  Load 80004001
+  the top: 00000000 00000000 00000000 00000000
+  the level: 00000000 00000000 00000000 00000000
+
+P8 and P8 32x32 into 565, 2 levels:: 00000000
+  Load 80004001
+  the top: 00000000 00000000 00000000 00000000
+  the level: 00000000 00000000 00000000 00000000
+
+P8 and P8 32x32 into P8, 2 levels:: 00000000
+  Load 00000000
+  the top: 03020100 07060504 08070605 C3C2C1C0
+  the level: 00000000 00000000 00000000 00000000
+
+-- an execute buffer's TEXTURELOAD, the card, IDirect3DDevice 00000000
+TEXTURELOAD the card, 565 into 565, palettes 0 0, caps 00004000:: 00000000
+  destination: 00000000
+  GetHandle 00000000 00000000
+  SetExecuteData 00000000, Execute 00000000
+  drawn, TEXTUREMIN 1, 00000000: E1E0
+  texels 0100 0302 0504 0706 0908 0B0A 0D0C 0F0E 0605 0807 0B0A 100F 1211 1D1C 3231
+  drawn, TEXTUREMIN 1, 00000000: B1B0
+  texels 4140 4342 4544 4746 4948 4B4A 4D4C 4F4E 4645 4847 4B4A 504F 5251 5D5C 7271
+
+TEXTURELOAD the card, 555 into 1555, palettes 0 0, caps 00004000:: 00000000
+  destination: 00000000
+  GetHandle 00000000 00000000
+  SetExecuteData 00000000, Execute 00000000
+  drawn, TEXTUREMIN 1, 00000000: C3C0
+  texels 0200 0622 0A04 0E26 1208 162A 1A0C 1E2E 0C25 1007 162A 200F 2431 3A1C 6471
+  drawn, TEXTUREMIN 1, 00000000: 6350
+  texels 8280 86A2 8A84 8EA6 9288 96AA 9A8C 9EAE 8CA5 9087 96AA A08F A4B1 BA9C E4F1
+
+TEXTURELOAD the card, 4444 into 565, palettes 0 0, caps 00004000:: 00000000
+  destination: 00000000
+  GetHandle 00000000 00000000
+  SetExecuteData 00000000, Execute 00000000
+  drawn, TEXTUREMIN 1, 00000000: E1E0
+  texels 0100 0302 0504 0706 0908 0B0A 0D0C 0F0E 0605 0807 0B0A 100F 1211 1D1C 3231
+  drawn, TEXTUREMIN 1, 00000000: B1B0
+  texels 4140 4342 4544 4746 4948 4B4A 4D4C 4F4E 4645 4847 4B4A 504F 5251 5D5C 7271
+
+TEXTURELOAD the card, 8888 into 565, palettes 0 0, caps 00004000:: 00000000
+  destination: 00000000
+  GetHandle 00000000 00000000
+  SetExecuteData 00000000, Execute 00000000
+  drawn, TEXTUREMIN 1, 00000000: E1E0
+  texels 0100 0302 0504 0706 0908 0B0A 0D0C 0F0E 0605 0807 0B0A 100F 1211 1D1C 3231
+  drawn, TEXTUREMIN 1, 00000000: B1B0
+  texels 4140 4342 4544 4746 4948 4B4A 4D4C 4F4E 4645 4847 4B4A 504F 5251 5D5C 7271
+
+TEXTURELOAD the card, P8 into P8, palettes 1 1, caps 00004000:: 00000000
+  destination: 00000000
+  GetHandle 00000000 00000000
+  SetExecuteData 00000000, Execute 00000000
+  drawn, TEXTUREMIN 1, 00000000: C618
+  texels 0000 0000 0000 0000 0020 0020 0020 0020 0020 0020 0841 0861 1082 18C3 2945
+  the destination: 0 9E red 01, 0 9E 8876023C,
+
+TEXTURELOAD the card, P8 into P8, palettes 1 0, caps 00004000:: 00000000
+  destination: 00000000
+  GetHandle 00000000 00000000
+  SetExecuteData 00000000, Execute 887602D5
+  the destination: 0 9E 8876023C, 0 9E 8876023C,
+
+TEXTURELOAD the card, P8 into P8, palettes 0 1, caps 00004000:: 00000000
+  destination: 00000000
+  GetHandle 00000000 00000000
+  SetExecuteData 00000000, Execute 00000000
+  drawn, TEXTUREMIN 1, 00000000: 8410
+  texels 0000 0000 0020 0020 0841 0841 0861 0861 0841 0861 10A2 18E3 2104 3186 52AA
+  the destination: 0 9E red 02, 0 9E 8876023C,
+
+-- Load of formats of less than 8 bits a pixel
+- 0
+P4 64x64 into P4 64x64, caps 00000800 00000000: 00000000
+  the destination: 03020100 07060504 08070605 B3B2B1B0
+- 1
+P4 64x64 into P4 32x32, caps 00000800 00000000: 00000000
+  the destination: 03020100 07060504 08070605 5B5A5958
+- 2
+P1 64x64 into P1 64x64, caps 00000800 00000000: 80004001
+  the destination: 00000000 00000000 00000000 00000000
+- 3
+P1 64x64 into P4 64x64, caps 00000800 00000000: 00000000
+  the destination: 03020100 07060504 08070605 ADACABAA
+- 4

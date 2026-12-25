@@ -141,12 +141,15 @@ fn threads(cpu: &Cpu) -> Vec<Vec<u8>> {
         .collect()
 }
 
-/// MODULEENTRY32 after dwSize, for each module of `process`.
+/// MODULEENTRY32 after dwSize, for each module of `process`. A DLL
+/// mapped as data (LOAD_LIBRARY_AS_DATAFILE) isn't one, as on Windows 98
+/// SE (fixtures/probe-system-imports, the `data` step).
 fn modules(process: &Process) -> Vec<Vec<u8>> {
     process
         .modules
         .iter()
         .enumerate()
+        .filter(|(_, m)| m.flags & crate::win32::loader::DATAFILE == 0)
         .map(|(i, m)| {
             let uses = m.refs.max(1);
             let mut bytes = words(&[i as u32 + 1, process.id, uses, uses, m.base, m.size, m.base]);

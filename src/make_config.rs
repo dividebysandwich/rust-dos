@@ -70,9 +70,11 @@ impl Profile {
         let mut out = Vec::new();
         if self == Profile::Exo {
             // As the configurations of collections in this layout have
-            // them: the collection's menu starts the game, so it neither
-            // asks about updates nor takes the screen.
+            // them: the collection's menu starts the game, so it
+            // asks neither about updates nor about settings, and doesn't
+            // take the screen.
             out.push(Setting::new("emulator", "version_check", "never"));
+            out.push(Setting::new("emulator", "almanac", "never"));
             out.push(Setting::new("emulator", "fullscreen", "false"));
         }
         if platform.starts_with("win") {
@@ -82,7 +84,7 @@ impl Profile {
                     .into_iter()
                     .map(|(key, value)| Setting::new("emulator", key, value)),
             );
-            out.push(Setting::new("emulator", "win32", "true"));
+            out.push(Setting::new("emulator", "builtin_windows", "true"));
         }
         out
     }
@@ -103,16 +105,25 @@ impl Setting {
 }
 
 /// `over` set over `base`: a key both have takes `over`'s value, in
-/// `base`'s place.
+/// `base`'s place. A setting under an old name (`config::OLD_NAMES`), as
+/// the almanac gives it to a rust-dos before 1.11.0 and a configuration
+/// made before the rename has it, is the setting of its current name, and
+/// is written under that name: the profile has one line for it, which
+/// sets it whichever layer named it how.
 pub fn layer(base: Vec<Setting>, over: &[Setting]) -> Vec<Setting> {
     let mut out = base;
     for s in over {
+        let key = crate::config::renamed(&s.section, &s.key);
         let same = |t: &Setting| {
-            t.section.eq_ignore_ascii_case(&s.section) && t.key.eq_ignore_ascii_case(&s.key)
+            t.section.eq_ignore_ascii_case(&s.section)
+                && crate::config::renamed(&t.section, &t.key).eq_ignore_ascii_case(key)
         };
         match out.iter_mut().find(|t| same(t)) {
-            Some(t) => t.value = s.value.clone(),
-            None => out.push(s.clone()),
+            Some(t) => {
+                t.key = key.to_string();
+                t.value = s.value.clone();
+            }
+            None => out.push(Setting::new(&s.section, key, &s.value)),
         }
     }
     out
@@ -175,7 +186,7 @@ pub fn name_key(name: &str) -> String {
 /// order is taken: the CUE sheet, as Redump's dumps have it, then the
 /// other descriptors, the CHD, and the ISO, which holds the data track
 /// alone.
-const DISC_EXTENSIONS: [&str; 7] = ["cue", "ccd", "mds", "b6t", "b5t", "chd", "iso"];
+pub const DISC_EXTENSIONS: &[&str] = &["cue", "ccd", "mds", "b6t", "b5t", "chd", "iso"];
 
 /// The disc images in `dir`, by name: a CUE sheet, ISO, CHD or the
 /// descriptor of another format, not the track files a descriptor names,
@@ -191,9 +202,12 @@ pub fn discs_in(dir: &Path) -> Vec<PathBuf> {
     let mut found: Vec<(String, usize, PathBuf)> = entries
         .flatten()
         .map(|e| e.path())
-        .filter(|p| p.is_file())
         .filter_map(|p| {
+            // By name first: only a disc image's file is looked up.
             let rank = rank(&p)?;
+            if crate::host_guard::leads_to_other_share(&p) || !p.is_file() {
+                return None;
+            }
             let stem = p.file_stem()?.to_string_lossy().to_ascii_lowercase();
             Some((stem, rank, p))
         })
@@ -215,6 +229,7 @@ struct DiscFiles {
 
 impl DiscFiles {
     fn open(disc: &Path) -> Result<DiscFiles, String> {
+        let _opening = crate::beside::Opening::as_around();
         let image = CdImage::open(disc)?;
         let volume = iso9660::read_volume(&image)?;
         Ok(DiscFiles { image, volume })
@@ -247,41 +262,59 @@ impl DiscFiles {
 }
 
 /// The installer on a disc, as a DOS path on the drive `letter`: the
-/// program its `AUTORUN.INF` opens, else `SETUP.EXE` or another
-/// installer at its root (`almanac::is_installer`). With the program's
-/// platform (`almanac::platform_of`). The path is in the DOS names that
-/// MSCDEX shows, whatever case or long names `AUTORUN.INF` writes.
+/// first of [`disc_installers`]. With the program's platform
+/// (`almanac::platform_of`).
 pub fn disc_installer(disc: &Path, letter: char) -> Result<Option<(String, String)>, String> {
+    Ok(disc_installers(disc, letter)?.into_iter().next())
+}
+
+/// The programs on a disc that may be its installer, as DOS paths on the
+/// drive `letter`, each with its platform (`almanac::platform_of`): the
+/// program its `AUTORUN.INF` opens, then `SETUP.EXE`, `INSTALL.EXE` and
+/// the other installers at its root (`almanac::is_installer`), each once.
+/// The program `AUTORUN.INF` opens is often a menu that starts the setup
+/// (Enemy Infestation's `AUTO.EXE`), so the others are there to pick
+/// from. The paths are in the DOS names that MSCDEX shows, whatever case
+/// or long names `AUTORUN.INF` writes.
+pub fn disc_installers(disc: &Path, letter: char) -> Result<Vec<(String, String)>, String> {
     let files = DiscFiles::open(disc)?;
-    let mut program = files
+    let autorun = files
         .find("AUTORUN.INF")
         .and_then(|inf| files.read(&inf))
         .and_then(|inf| autorun_open(&String::from_utf8_lossy(&inf)))
         .and_then(|path| files.find(&path));
-    if program.is_none() {
-        let root: Vec<String> = files
-            .volume
-            .files
-            .list("")
-            .into_iter()
-            .filter(|(_, node)| node.is_some())
-            .map(|(name, _)| name.to_string())
-            .collect();
-        let pick = |wanted: &str| root.iter().find(|n| n.eq_ignore_ascii_case(wanted)).cloned();
-        program = pick("SETUP.EXE").or_else(|| pick("INSTALL.EXE")).or_else(|| {
-            root.iter()
-                .find(|n| {
-                    let lower = n.to_ascii_lowercase();
-                    lower.ends_with(".exe") && crate::almanac::is_installer(&lower)
-                })
-                .cloned()
-        });
+    let root: Vec<String> = files
+        .volume
+        .files
+        .list("")
+        .into_iter()
+        .filter(|(_, node)| node.is_some())
+        .map(|(name, _)| name.to_string())
+        .collect();
+    let pick = |wanted: &str| root.iter().find(|n| n.eq_ignore_ascii_case(wanted)).cloned();
+    let others = root.iter().filter(|n| {
+        let lower = n.to_ascii_lowercase();
+        lower.ends_with(".exe") && crate::almanac::is_installer(&lower)
+    });
+    let mut programs: Vec<String> = Vec::new();
+    let candidates = autorun
+        .into_iter()
+        .chain(pick("SETUP.EXE"))
+        .chain(pick("INSTALL.EXE"))
+        .chain(others.cloned());
+    for program in candidates {
+        if !programs.iter().any(|p| p.eq_ignore_ascii_case(&program)) {
+            programs.push(program);
+        }
     }
-    Ok(program.map(|path| {
-        let platform = files.platform(&path);
-        let path = format!("{}:\\{}", letter.to_ascii_uppercase(), path.to_ascii_uppercase());
-        (path, platform)
-    }))
+    Ok(programs
+        .into_iter()
+        .map(|path| {
+            let platform = files.platform(&path);
+            let path = format!("{}:\\{}", letter.to_ascii_uppercase(), path.to_ascii_uppercase());
+            (path, platform)
+        })
+        .collect())
 }
 
 /// The platform (`almanac::platform_of`) of the program `path` names on
@@ -375,6 +408,34 @@ pub struct File {
     pub text: String,
 }
 
+/// Write `files`, and make the folder that is C: (`c_folder`), calling
+/// `each` with each file written. A file that is there already is an
+/// error unless `force`, and then nothing is written.
+pub fn write(
+    files: &[File],
+    c_folder: Option<&Path>,
+    force: bool,
+    mut each: impl FnMut(&Path),
+) -> Result<(), String> {
+    for file in files {
+        if file.path.exists() && !force {
+            return Err(format!("{} is there already: --force replaces it", file.path.display()));
+        }
+    }
+    if let Some(folder) = c_folder {
+        std::fs::create_dir_all(folder).map_err(|e| format!("{}: {}", folder.display(), e))?;
+    }
+    for file in files {
+        if let Some(parent) = file.path.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| format!("{}: {}", parent.display(), e))?;
+        }
+        std::fs::write(&file.path, &file.text)
+            .map_err(|e| format!("{}: {}", file.path.display(), e))?;
+        each(&file.path);
+    }
+    Ok(())
+}
+
 /// The collections of the eXo layout's best-known tree, by their names,
 /// with the `!` folder that holds each one's launchers. A collection of
 /// one of these names is taken as the layout without looking inside it;
@@ -389,6 +450,11 @@ fn exo_collection_launchers(collection: &str) -> Option<&'static str> {
         .iter()
         .find(|(name, _)| name.eq_ignore_ascii_case(collection))
         .map(|&(_, launchers)| launchers)
+}
+
+/// Whether `name` is one of [`EXO_COLLECTIONS`].
+pub(crate) fn is_exo_collection(name: &str) -> bool {
+    exo_collection_launchers(name).is_some()
 }
 
 /// The name of the folder or file `path`.
@@ -522,6 +588,7 @@ pub fn text(game: &Game, game_lines: &[String], drives: &[(String, String)]) -> 
     if !drives.is_empty() {
         out.push_str("[drives]\n");
         for (letter, line) in drives {
+            let line = crate::config::on_its_line(line);
             out.push_str(&format!("{}={}\n", letter, line));
         }
         out.push('\n');
@@ -542,7 +609,7 @@ pub fn text(game: &Game, game_lines: &[String], drives: &[(String, String)]) -> 
                 out.push('\n');
             }
             out.push_str("[autoexec]\n");
-            for line in installer_commands(installer) {
+            for line in installer_commands(&crate::config::on_its_line(installer)) {
                 out.push_str(&line);
                 out.push('\n');
             }
@@ -594,7 +661,9 @@ pub fn installer_only(text: &str) -> Option<(Vec<String>, String)> {
     let [.., drive, cd, program] = written[..] else {
         return None;
     };
-    let unquoted = |s: &str| s.trim().trim_matches('"').to_string();
+    // Undo the batch escaping in Launch::commands before checking
+    // that the reconstructed path produces the same commands.
+    let unquoted = |s: &str| s.trim().trim_matches('"').replace("%%", "%");
     let folder = unquoted(lines[cd].trim().get(3..).filter(|_| first_word(&lines[cd]) == "CD")?);
     let name = lines[program].trim();
     let name = match first_word(name).as_str() {
@@ -603,10 +672,13 @@ pub fn installer_only(text: &str) -> Option<(Vec<String>, String)> {
     };
     let folder = folder.trim_end_matches('\\');
     let path = launch::dos_path(&format!("{}{}\\{}", lines[drive].trim(), folder, name)).ok()?;
+    // Older versions wrote a program named after a built-in (`MORE.EXE`)
+    // without the quotes it needs.
+    let bare = |s: &str| s.trim().replace('"', "");
     let same = installer_commands(&path)
         .iter()
         .zip([drive, cd, program])
-        .all(|(made, i)| made.eq_ignore_ascii_case(lines[i].trim()));
+        .all(|(made, i)| bare(made).eq_ignore_ascii_case(&bare(&lines[i])));
     // Lines before them that start something else are commands of the
     // player's own.
     if !same || !lines[..drive].iter().all(|l| is_setup_line(l)) {
@@ -638,8 +710,8 @@ pub enum LaunchFit {
     /// `[launch]` after it would run into.
     OwnCommands,
     /// The launch, with the installer the profile gives it, wouldn't read
-    /// as a `[launch]` (`launch_problem`): why. The profile stays as it
-    /// is.
+    /// as a `[launch]` (`launch_problem`), or a `patch=` line that it
+    /// would keep doesn't: why. The profile stays as it is.
     Unreadable(String),
 }
 
@@ -654,15 +726,32 @@ const FROM_ALMANAC: &str =
 /// `[autoexec]` has nothing that starts a program, and in place of the
 /// lines that only run the installer (`installer_only`), or of a
 /// `[launch]` that `with_launch` wrote, whose installer it takes when
-/// `launch` has none. Another `[launch]` there already, even one with a
-/// mistake, stays, and so do commands that start the game in a way of
-/// their own.
+/// `launch` has none, and whose patches, which the player may have added,
+/// it keeps. Another `[launch]` there already, even one with a mistake,
+/// stays, and so do commands that start the game in a way of their own.
 pub fn with_launch(text: &str, launch: &Launch) -> LaunchFit {
+    put_launch(text, launch, true)
+}
+
+/// The profile `text`, which only runs the installer (`installer_only`),
+/// with `launch`, the program the player picked after the install, as
+/// `with_launch` puts it there. The section is the player's: no fetch
+/// from the almanac replaces it.
+pub fn finish_install(text: &str, launch: &Launch) -> LaunchFit {
+    put_launch(text, launch, false)
+}
+
+fn put_launch(text: &str, launch: &Launch, from_almanac: bool) -> LaunchFit {
     let mut launch = launch.clone();
     let fetched = without_fetched_launch(text);
     let text = match &fetched {
-        Some((rest, installer)) => {
-            launch.installer = launch.installer.or(installer.clone());
+        Some(rest) => {
+            let had = match launch_setup(text) {
+                Ok(had) => had,
+                Err(problem) => return LaunchFit::Unreadable(problem),
+            };
+            launch.installer = launch.installer.or(had.installer.clone());
+            launch.keep_setup(&had);
             rest.as_str()
         }
         None if text
@@ -708,14 +797,17 @@ pub fn with_launch(text: &str, launch: &Launch) -> LaunchFit {
     }
     let section = launch.to_section();
     let (header, rest) = section.split_once('\n').unwrap_or((&section, ""));
-    out.push_str(&format!("{}\n{}\n{}", header, FROM_ALMANAC, rest));
+    match from_almanac {
+        true => out.push_str(&format!("{}\n{}\n{}", header, FROM_ALMANAC, rest)),
+        false => out.push_str(&section),
+    }
     LaunchFit::Added(out)
 }
 
 /// `text` without the `[launch]` that `with_launch` wrote into it, which
-/// holds `FROM_ALMANAC`, and that section's installer. None when `text`
-/// has no such section, or has another `[launch]` too.
-fn without_fetched_launch(text: &str) -> Option<(String, Option<String>)> {
+/// holds `FROM_ALMANAC`. None when `text` has no such section, or has
+/// another `[launch]` too.
+fn without_fetched_launch(text: &str) -> Option<String> {
     let lines: Vec<&str> = text.lines().collect();
     let is_header = |l: &str| l.trim().starts_with('[') && l.trim().ends_with(']');
     let launches: Vec<usize> = (0..lines.len())
@@ -731,19 +823,26 @@ fn without_fetched_launch(text: &str) -> Option<(String, Option<String>)> {
     if !section.iter().any(|l| l.trim() == FROM_ALMANAC) {
         return None;
     }
-    let installer = section
-        .iter()
-        .filter_map(|l| l.split_once('='))
-        .find(|(key, _)| key.trim().eq_ignore_ascii_case("installer"))
-        .and_then(|(_, value)| launch::dos_path(value).ok());
     let mut kept = lines[..at].to_vec();
     kept.extend(&lines[end..]);
-    Some((kept.join("\n"), installer))
+    Some(kept.join("\n"))
+}
+
+/// What the `[launch]` of `text` has of the installer and the patches, for
+/// the section that takes its place, whatever else is wrong with it. An
+/// error for a `patch=` line that doesn't read (`launch::setup_of`).
+pub fn launch_setup(text: &str) -> Result<Launch, String> {
+    let lines: Vec<(String, String)> = entries(text)
+        .into_iter()
+        .filter(|s| s.section == "launch")
+        .map(|s| (s.key.to_ascii_lowercase(), s.value))
+        .collect();
+    launch::setup_of(&lines)
 }
 
 /// What keeps `launch` from reading back as a `[launch]` section, as
 /// `launch::parse` says it: a program without its extension, given an
-/// installer, whose install test can't find the file. None when it
+/// installer or a patch, whose commands can't find the file. None when it
 /// reads.
 pub fn launch_problem(launch: &Launch) -> Option<String> {
     let lines: Vec<(String, String)> = launch
@@ -877,6 +976,32 @@ fn after_first_word(line: &str) -> &str {
     ""
 }
 
+/// The program that the command `line` starts, as `quoted_words` gives a
+/// word, and its arguments as they are written. The program's name ends
+/// at a `/` after its extension too, as DOS reads `SETUP.EXE/S`.
+fn program_and_args(line: &str) -> (String, &str) {
+    let line = line.trim_start();
+    let upper = line.to_ascii_uppercase();
+    let word = line.len() - line.trim_start_matches(|c: char| !c.is_whitespace()).len();
+    let switch = [".EXE/", ".COM/", ".BAT/"].iter().filter_map(|e| upper.find(e)).min();
+    match switch.map(|at| at + ".EXE".len()).filter(|&at| at < word && !line.starts_with('"')) {
+        Some(at) => (line[..at].to_string(), line[at..].trim()),
+        None => {
+            let name = quoted_words(line).into_iter().next().unwrap_or_default();
+            (name, after_first_word(line))
+        }
+    }
+}
+
+/// Whether the argument `word` looks like a file named from the current
+/// drive or folder: `ANSWERS.INI` or `\SETUP\A.INI`, and no switch or full
+/// path.
+fn names_from_here(word: &str) -> bool {
+    !word.starts_with(['/', '-'])
+        && word.as_bytes().get(1) != Some(&b':')
+        && word.contains(['.', '\\'])
+}
+
 /// Whether `line` only changes the drive or folder, or the screen: the
 /// lines between an install test and the program, or before the test.
 fn positions(line: &str) -> bool {
@@ -986,14 +1111,15 @@ fn walk(folder: &str, path: &str) -> String {
 
 /// `[autoexec]` lines split into the setup and a [`Launch`], when they end
 /// with the collections' pattern: maybe `IF NOT EXIST <program>
-/// <installer>`, the changes of drive and folder to the program (or to
-/// the folder it runs in, `[launch]`'s `folder`), the program (or `CALL`
-/// of a batch file) with its arguments, and maybe `EXIT`. None for lines
-/// that start the game another way: a menu (`GOTO`, `CHOICE`, labels),
-/// `BOOT`, a CD's own menu program run in place of the program the
-/// install test looks for. An error when the program the lines start
-/// isn't the one they test for, on the same drive, which is a mistake in
-/// them.
+/// <installer>` with the installer's arguments, the changes of drive and
+/// folder to the program (or to the folder it runs in, `[launch]`'s
+/// `folder`), the program (or `CALL` of a batch file) with its arguments,
+/// and maybe `EXIT`. None for lines that start the game another way: a
+/// menu (`GOTO`, `CHOICE`, labels), `BOOT`, a CD's own menu program run in
+/// place of the program the install test looks for, or an installer whose
+/// arguments name files of another folder than its own. An error when the
+/// program the lines start isn't the one they test for, on the same drive,
+/// which is a mistake in them.
 pub fn split_autoexec(lines: &[String]) -> Result<Option<Split>, Mismatch> {
     let meaningful: Vec<&String> = lines
         .iter()
@@ -1024,24 +1150,24 @@ pub fn split_autoexec(lines: &[String]) -> Result<Option<Split>, Mismatch> {
         "CALL" => program_line[4..].trim(),
         _ => program_line,
     };
-    let words = quoted_words(program_line);
-    let name = words.first().map_or("", String::as_str);
+    let (name, args) = program_and_args(program_line);
+    let name = name.as_str();
     // A name with a space was in quotes, which make it a program's: `"Set
     // Up.exe"` isn't SET.
     let builtin = |word: &str| {
-        let builtins = [
-            "IF", "SET", "PATH", "MOUNT", "IMGMOUNT", "ECHO", "CLS", "CD", "CHDIR", "LOADFIX",
-            "LH", "LOADHIGH", "EXIT", "CONFIG", "KEYB", "MIXER", "CALL", "GOTO",
-        ];
+        // Those that stand for programs come last (`Z_PROGRAMS`).
         let first = first_word(word);
-        let named = !word.contains(char::is_whitespace) && builtins.contains(&first.as_str());
+        let named = !word.contains(char::is_whitespace)
+            && (crate::command::is_builtin(&first)
+                || matches!(first.as_str(), "LOADFIX" | "CONFIG"));
         named || word.contains('%')
     };
-    if positions(program_line) || builtin(name) {
+    // A name in quotes is a program's.
+    if positions(program_line) || (!program_line.starts_with('"') && builtin(name)) {
         return Ok(None);
     }
     // The arguments as written, so that one in quotes stays one.
-    let args = after_first_word(program_line).to_string();
+    let args = args.to_string();
 
     // Back over the lines that move to the program, then an install test
     // and the lines that move to its installer.
@@ -1067,18 +1193,32 @@ pub fn split_autoexec(lines: &[String]) -> Result<Option<Split>, Mismatch> {
 
     let mut place = Place::new();
     let mut tested = None;
+    // The installer's arguments.
+    let mut given = None;
     for (at, line) in meaningful[..end - 1].iter().enumerate() {
         if Some(at) == test_at {
             let line = line.trim().trim_start_matches('@');
-            let words = quoted_words(line);
-            // `IF NOT EXIST <program> <installer>` and nothing more: the
-            // installer's arguments, or a CALL or GOTO in its place, are
-            // more than `[launch]`'s installer= says.
-            let [_, _, _, path, installer] = words.as_slice() else { return Ok(None) };
-            if builtin(installer) {
+            // `IF NOT EXIST <program> <installer> <arguments>`. A CALL or
+            // GOTO in the installer's place is more than `[launch]`'s
+            // installer= says.
+            let test = after_first_word(after_first_word(after_first_word(line)));
+            let run = after_first_word(test);
+            let Some(path) = quoted_words(test).into_iter().next() else { return Ok(None) };
+            let (installer, installer_args) = program_and_args(run);
+            if installer.is_empty() || (!run.starts_with('"') && builtin(&installer)) {
                 return Ok(None);
             }
-            tested = Some((place.path(path), place.path(installer)));
+            let installer = place.path(&installer);
+            // `[launch]` runs the installer from its own folder, where a
+            // file that its arguments name from another one isn't.
+            let own = installer.rsplit_once('\\').map_or("", |(own, _)| own);
+            if own != place.folder().trim_end_matches('\\')
+                && quoted_words(installer_args).iter().any(|word| names_from_here(word))
+            {
+                return Ok(None);
+            }
+            tested = Some((place.path(&path), installer));
+            given = (!installer_args.is_empty()).then(|| installer_args.to_string());
             continue;
         }
         place.after(line);
@@ -1131,7 +1271,8 @@ pub fn split_autoexec(lines: &[String]) -> Result<Option<Split>, Mismatch> {
         Err(_) => return Ok(None),
     };
     let args = (!args.is_empty()).then_some(args);
-    let launch = Launch { game, folder, installer, args, exit };
+    let launch =
+        Launch { game, folder, installer, installer_args: given, patches: Vec::new(), args, exit };
     Ok(Some(Split { setup, launch }))
 }
 
@@ -1492,12 +1633,28 @@ fn same_folder(a: &Path, b: &Path) -> bool {
 /// replaces it, else `<id>.conf` with an id from the name that no file
 /// there has.
 pub fn rust_dos_path(name: &str, installed: &Path, config_dir: &Path) -> PathBuf {
-    let games = config_dir.join("games");
     let mut taken = Vec::new();
+    find_profile(installed, config_dir, |stem| taken.push(stem)).unwrap_or_else(|| {
+        config_dir.join("games").join(format!("{}.conf", crate::games::slug(name, &taken)))
+    })
+}
+
+/// The profile already using this C: folder. Finding it needs no
+/// game name or almanac lookup.
+pub fn existing_profile(installed: &Path, config_dir: &Path) -> Option<PathBuf> {
+    find_profile(installed, config_dir, |_| {})
+}
+
+fn find_profile(
+    installed: &Path,
+    config_dir: &Path,
+    mut taken: impl FnMut(String),
+) -> Option<PathBuf> {
+    let games = config_dir.join("games");
     if let Ok(entries) = std::fs::read_dir(&games) {
         for path in entries.flatten().map(|e| e.path()) {
             if let Some(stem) = path.file_stem() {
-                taken.push(stem.to_string_lossy().to_string());
+                taken(stem.to_string_lossy().to_string());
             }
             if !path.extension().is_some_and(|e| e.eq_ignore_ascii_case("conf")) {
                 continue;
@@ -1505,11 +1662,11 @@ pub fn rust_dos_path(name: &str, installed: &Path, config_dir: &Path) -> PathBuf
             let Ok(bytes) = std::fs::read(&path) else { continue };
             let config = crate::config::parse(&crate::dosstr::decode_cp437(&bytes), &games, None);
             if config.drive(2).is_some_and(|c| same_folder(&c.path, installed)) {
-                return path;
+                return Some(path);
             }
         }
     }
-    games.join(format!("{}.conf", crate::games::slug(name, &taken)))
+    None
 }
 
 /// The file of the `rust-dos` profile, at `path` (`rust_dos_path`).
@@ -1530,6 +1687,18 @@ pub fn rust_dos_file(game: &Game, game_dir: &Path, path: PathBuf) -> File {
     File { path, text }
 }
 
+/// The text of a profile that installs from a file (installer_game.rs):
+/// C: is `folder`, D: the installer's folder `beside`, whose changes go to
+/// `changes`. C: has no overlay: the player chose where the game goes.
+pub fn installer_file_text(game: &Game, folder: &Path, beside: &Path, changes: &Path) -> String {
+    let path = |p: &Path| crate::mount::quote(&p.display().to_string());
+    let drives = [
+        ("C".to_string(), path(folder)),
+        ("D".to_string(), format!("{} -overlay {}", path(beside), path(changes))),
+    ];
+    text(game, &game_section(game, about(game)), &drives)
+}
+
 /// The file of the `package` profile: `rust-dos.conf` in `game_dir`,
 /// which is C:.
 pub fn package_file(game: &Game, game_dir: &Path) -> File {
@@ -1548,6 +1717,76 @@ pub fn package_file(game: &Game, game_dir: &Path) -> File {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The smallest file `almanac::platform_of` takes for a Windows
+    /// program: an MZ header that points to a PE signature.
+    pub(crate) fn pe_stub() -> Vec<u8> {
+        let mut pe = vec![0u8; 0x44];
+        pe[..2].copy_from_slice(b"MZ");
+        pe[0x3C] = 0x40;
+        pe[0x40..0x44].copy_from_slice(b"PE\0\0");
+        pe
+    }
+
+    /// An ISO in a new folder `name` under the temporary folder, with
+    /// `files` at its root, as `disc.iso`.
+    pub(crate) fn disc_with(name: &str, files: &[(&[u8], &[u8])]) -> PathBuf {
+        let dir = std::env::temp_dir()
+            .join(format!("rust-dos-make-config-{}-{}", name, std::process::id()))
+            .join("Game (1998)");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let pvd = crate::cdrom::protection::safedisc::pvd_with(b"");
+        let iso = crate::cdrom::image::iso_with_root_files(pvd, files);
+        std::fs::write(dir.join("disc.iso"), iso).unwrap();
+        dir
+    }
+
+    #[test]
+    fn a_disc_lists_its_autorun_program_then_its_setups_once_each() {
+        let pe = pe_stub();
+        // The autorun opens a menu, in another case than the disc's name;
+        // SETUP.EXE is the setup itself, a Windows program.
+        let autorun: &[u8] = b"[autorun]\r\nopen=auto.exe /menu\r\nicon=ei.ico\r\n";
+        let dir = disc_with(
+            "installers",
+            &[
+                (b"AUTORUN.INF", autorun),
+                (b"AUTO.EXE", b"MZ menu"),
+                (b"INSTALL.EXE", b"MZ"),
+                (b"README.TXT", b"text"),
+                (b"SETUP.EXE", &pe),
+            ],
+        );
+        let disc = dir.join("disc.iso");
+        assert_eq!(
+            disc_installers(&disc, 'd').unwrap(),
+            [
+                ("D:\\AUTO.EXE".to_string(), "dos".to_string()),
+                ("D:\\SETUP.EXE".to_string(), "win32".to_string()),
+                ("D:\\INSTALL.EXE".to_string(), "dos".to_string()),
+            ]
+        );
+        // make-config's installer is the first of them.
+        assert_eq!(
+            disc_installer(&disc, 'D').unwrap(),
+            Some(("D:\\AUTO.EXE".to_string(), "dos".to_string()))
+        );
+        let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+
+        // An autorun that opens the setup lists it once; a disc without
+        // an autorun lists its setups.
+        let dir = disc_with(
+            "autorun-setup",
+            &[(b"AUTORUN.INF", b"[autorun]\nopen=SETUP.EXE\n"), (b"SETUP.EXE", &pe)],
+        );
+        let found = disc_installers(&dir.join("disc.iso"), 'D').unwrap();
+        assert_eq!(found, [("D:\\SETUP.EXE".to_string(), "win32".to_string())]);
+        let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+        let dir = disc_with("no-setup", &[(b"GAME.EXE", b"MZ")]);
+        assert_eq!(disc_installers(&dir.join("disc.iso"), 'D').unwrap(), []);
+        let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+    }
 
     #[test]
     fn folder_names() {
@@ -1598,6 +1837,33 @@ mod tests {
         assert!(Profile::RustDos.base_settings("dos").is_empty());
     }
 
+    /// The almanac answers a rust-dos before 1.11.0 with the Windows
+    /// settings' old names, and a profile made before then has them too.
+    /// A setting under its old name takes the place of the one under its
+    /// current name, in either layer, so the profile's own value stays
+    /// over the almanac's, and the profile gets one line, under the
+    /// current name.
+    #[test]
+    fn settings_layer_under_old_names() {
+        let almanac = [Setting::new("emulator", "win32_version", "98")];
+        let profile = [Setting::new("emulator", "windows_version", "95")];
+        let over = layer(layer(Vec::new(), &almanac), &profile);
+        let out = layer(Profile::RustDos.base_settings("win32"), &over);
+        let versions: Vec<&Setting> = out.iter().filter(|s| s.key.contains("version")).collect();
+        assert_eq!(
+            versions,
+            [&Setting::new("emulator", "windows_version", "95")]
+        );
+        // In any case, as a file may have it.
+        let base = Profile::RustDos.base_settings("win32");
+        let out = layer(base.clone(), &[Setting::new("Emulator", "WIN32", "false")]);
+        assert_eq!(out.len(), base.len(), "{out:?}");
+        assert!(
+            out.contains(&Setting::new("emulator", "builtin_windows", "false")),
+            "{out:?}"
+        );
+    }
+
     fn monster_truck(dir: &Path) -> Game {
         Game {
             name: "Monster Truck Madness 2".into(),
@@ -1606,10 +1872,9 @@ mod tests {
             settings: Profile::Exo.base_settings("win32"),
             start: Start::Launch(Launch {
                 game: r"C:\PROGRA~1\MICROS~1\MONSTE~1\MONSTER.EXE".into(),
-                folder: None,
                 installer: Some(r"D:\SETUP.EXE".into()),
-                args: None,
                 exit: true,
+                ..Launch::default()
             }),
             ..Game::default()
         }
@@ -1792,9 +2057,13 @@ mod tests {
         game.comments = vec!["Players' notes: fine\n[autoexec]\ndel x".into()];
         game.settings = vec![Setting::new("emulator", "cycles", "auto\n[autoexec]\ndel x")];
         game.publisher = Some("A\nB".into());
-        let text = text(&game, &about(&game), &[]);
+        // A folder or an installer on a disc, by a name that Linux takes.
+        game.start = Start::Installer("D:\\A\ndel x\\SETUP.EXE".into());
+        let drives = [("C".to_string(), "\"/games/A\n[autoexec]\ndel x\"".to_string())];
+        let text = text(&game, &about(&game), &drives);
         let config = crate::config::parse(&text, Path::new("/"), None);
-        assert!(!config.autoexec.iter().any(|l| l.contains("del")), "{text}");
+        assert!(!config.autoexec.iter().any(|l| l.starts_with("del")), "{text}");
+        assert_eq!(config.drives[0].path, Path::new("/games/A [autoexec] del x"));
         assert!(text.contains("publisher=A B\n"), "{text}");
     }
 
@@ -1951,14 +2220,85 @@ mod tests {
 
     #[test]
     fn installer_lines_launch_cannot_say() {
-        // An installer's arguments, a CALL or a GOTO in the install test.
+        // A CALL or a GOTO in the install test, or no installer.
         for test in [
-            "IF NOT EXIST C:\\GAME\\GAME.EXE D:\\SETUP.EXE /S",
+            "IF NOT EXIST C:\\GAME\\GAME.EXE",
             "IF NOT EXIST C:\\GAME\\GAME.EXE CALL D:\\INSTALL.BAT",
             "IF NOT EXIST C:\\GAME\\GAME.EXE GOTO INSTALL",
         ] {
             let lines = autoexec(&format!("C:\n{test}\nC:\ncd GAME\nGAME.EXE\nexit"));
             assert_eq!(split_autoexec(&lines), Ok(None), "{test}");
+        }
+    }
+
+    /// An installer's arguments, as they are written, and make the same
+    /// line again.
+    #[test]
+    fn installer_arguments_become_installer_args() {
+        for (run, installer, args) in [
+            ("D:\\SETUP.EXE /S", "D:\\SETUP.EXE", "/S"),
+            ("D:\\SETUP.EXE/S", "D:\\SETUP.EXE", "/S"),
+            ("\"D:\\Set Up.exe\" -d \"C:\\A  B\" %SND%", "D:\\SET UP.EXE", "-d \"C:\\A  B\" %SND%"),
+        ] {
+            let test = format!("IF NOT EXIST C:\\GAME\\GAME.EXE {run}");
+            let lines = autoexec(&format!("D:\n{test}\nC:\ncd GAME\nGAME.EXE\nexit"));
+            let launch = split_autoexec(&lines).unwrap().expect(run).launch;
+            assert_eq!(launch.installer.as_deref(), Some(installer), "{run}");
+            assert_eq!(launch.installer_args.as_deref(), Some(args), "{run}");
+            assert!(launch.commands()[2].ends_with(&format!(" {args}")), "{:?}", launch.commands());
+        }
+    }
+
+    /// What the player added to a fetched `[launch]`, its patches and the
+    /// installer's arguments, stays through the next fetch. Another
+    /// installer doesn't get the arguments of the one before.
+    #[test]
+    fn a_fetch_keeps_the_patches() {
+        let added = |text: &str, launch: &Launch| match with_launch(text, launch) {
+            LaunchFit::Added(text) => text,
+            other => panic!("{other:?}"),
+        };
+        let own = "installer_args=/S\npatch=D:\\P1.EXE\npatch=D:\\P2.EXE /x\n";
+        let first = added("", &ei(Some(r"D:\SETUP.EXE"))).trim_end().to_string() + "\n" + own;
+        for (installer, args) in [(r"D:\SETUP.EXE", Some("/S")), (r"D:\AUTO.EXE", None)] {
+            let text = added(&first, &ei(Some(installer)));
+            let config = crate::config::parse(&text, Path::new("/"), None);
+            let launch = config.launch.expect("a [launch]");
+            assert_eq!(launch.patches.len(), 2, "{text}");
+            assert_eq!(launch.installer_args.as_deref(), args, "{text}");
+        }
+    }
+
+    /// A `patch=` line with a mistake isn't lost to a fetch: the profile
+    /// stays as it is, and the fetch says what to mend.
+    #[test]
+    fn a_fetch_leaves_a_patch_that_does_not_read() {
+        let LaunchFit::Added(first) = with_launch("", &ei(None)) else {
+            panic!("no launch");
+        };
+        let text = first.trim_end().to_string() + "\npatch=D:\\P1\n";
+        match with_launch(&text, &ei(None)) {
+            LaunchFit::Unreadable(problem) => assert!(problem.contains("D:\\P1"), "{problem}"),
+            other => panic!("{other:?}"),
+        }
+    }
+
+    /// An installer started from another folder than its own reads its
+    /// files there, which `[launch]`, running it from its own, can't say.
+    #[test]
+    fn an_installer_with_files_of_another_folder_stays_in_autoexec() {
+        for (args, stays) in [
+            ("ANSWERS.INI", true),
+            ("/S \\SETUP\\A.INI", true),
+            ("/S -q C:\\GAME SB16", false),
+        ] {
+            let test = format!("IF NOT EXIST C:\\GAME\\GAME.EXE D:\\SETUP.EXE {args}");
+            let split = |at: &str| {
+                let lines = autoexec(&format!("{at}\n{test}\nC:\ncd GAME\nGAME.EXE\nexit"));
+                split_autoexec(&lines).unwrap()
+            };
+            assert_eq!(split("C:").is_none(), stays, "{args}");
+            assert!(split("D:").is_some(), "{args}");
         }
     }
 
@@ -2011,6 +2351,8 @@ mod tests {
             "c:\n:menu\nchoice /c12\nif errorlevel 2 goto two\ngame",
             "imgmount 2 win.img -t hdd\nboot -l c",
             "c:\ncd game\nSET BLASTER=A220",
+            // A built-in after the game isn't the game.
+            "c:\ncd game\ngame.exe\npause\nexit",
         ] {
             assert_eq!(split_autoexec(&autoexec(text)), Ok(None), "{text}");
         }
@@ -2165,6 +2507,9 @@ mod tests {
             (r"D:\INSTALL\SETUP.EXE", "SETUP.EXE"),
             (r"D:\MY SETUP\SETUP.EXE", "SETUP.EXE"),
             (r"D:\INSTALL.BAT", "CALL INSTALL.BAT"),
+            (r"D:\MORE.EXE", "\"MORE.EXE\""),
+            (r"D:\COPY.BAT", "CALL \"COPY.BAT\""),
+            (r"D:\100% FULL\SET%UP.EXE", "SET%%UP.EXE"),
         ] {
             let game = Game {
                 name: "Game".into(),
@@ -2193,6 +2538,10 @@ mod tests {
             );
             assert!(!added.contains("isn't known yet"), "{installer}: {added}");
         }
+        // As a version without those quotes wrote it.
+        let old = NOTED.replace("AUTO.EXE", "MORE.EXE");
+        let (_, installer) = installer_only(&old).expect("an installer");
+        assert_eq!(installer, r"D:\MORE.EXE");
     }
 
     const NOTED: &str = "[game]\nname=Enemy Infestation\noverlay=true\n\n\

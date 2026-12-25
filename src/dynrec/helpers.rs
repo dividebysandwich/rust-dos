@@ -41,10 +41,11 @@ pub const EXIT_WATCHED: u32 = 11;
 /// it.
 pub const EXIT_AFTER: u32 = 12;
 /// The instruction starts in the page's last 15 bytes, and with paging the
-/// TLB doesn't hold the next page, which the interpreter's fetch looks up
-/// (and may walk the page tables for), or one that runs on into that page
-/// finds it mapped elsewhere or its bytes there written to: the
-/// instruction didn't run (see `BlockData::in_tail`, `BlockData::crosses`).
+/// TLB doesn't hold its page or the next one, which the interpreter's
+/// fetch looks up (and may walk the page tables for), or has its page
+/// elsewhere now, or an instruction that runs on into the next page finds
+/// that mapped elsewhere or its bytes there written to: the instruction
+/// didn't run (see `BlockData::in_tail`, `BlockData::crosses`).
 pub const EXIT_NEXT_PAGE: u32 = 13;
 /// Done, EIP set, but the block loaded a segment register that is no
 /// longer flat or plain as the blocks it links to were translated for
@@ -1167,22 +1168,43 @@ fn far_goes_on(cpu: &Cpu, ctx: &mut JitCtx, pm: bool, tr: u16, cpl: u8) -> u32 {
     0
 }
 
+/// `jit_fetch`'s results: to the execution loop, check the guard again, and
+/// take the link.
+pub const FETCH_STOP: u32 = 0;
+pub const FETCH_CHECK: u32 = 1;
+pub const FETCH_GO: u32 = 2;
+
 jit_fn! {
     /// A link to another page whose guard found its page not in the TLB
-    /// (the page tables were loaded again since, as a task switch does):
-    /// look the page of the target, at linear address `lin` and EIP `eip`,
-    /// up as the interpreter's instruction fetch there does (`exec::locate`,
-    /// with paging), which it would do next, as nothing comes before it
-    /// (no timer event yet, no interrupt within translated code). 1 where
-    /// that put it in the TLB, for the guard to check again; 0, with
-    /// nothing changed, where the fetch would fault (its #GP or #PF are for
-    /// the interpreter to raise, the execution loop going on there).
-    fn jit_fetch(cpu: *mut Cpu, ctx: *mut JitCtx, lin: u32, eip: u32) -> u32 {
+    /// (the page tables were loaded again since, as a task switch does, or
+    /// another page took its place), or a return's to the block's own page:
+    /// look the page of link `slot`'s target up as the interpreter's
+    /// instruction fetch there does (`exec::locate`, with paging), which it
+    /// would do next, as nothing comes before it (no timer event yet, no
+    /// interrupt within translated code). FETCH_CHECK where that put it in
+    /// the TLB, for the guard to check again; FETCH_GO where the fetch
+    /// looks nothing up, as it stays in the page the code runs in
+    /// (`exec::CodeWindow`); FETCH_STOP, with nothing changed, where the
+    /// fetch would fault (its #GP or #PF are for the interpreter to raise,
+    /// the execution loop going on there).
+    fn jit_fetch(cpu: *mut Cpu, ctx: *mut JitCtx, data: *const BlockData, slot: u32) -> u32 {
         // SAFETY: as in `jit_fallback`.
-        let (cpu, ctx) = unsafe { (&mut *cpu, &mut *ctx) };
+        let (cpu, ctx, data) = unsafe { (&mut *cpu, &mut *ctx, &*data) };
         ctx.calls.fetch += 1;
-        if cpu.bus.clock.icount >= cpu.bus.clock.deadline || eip > cpu.seg_cache(Seg::CS).limit {
-            return 0;
+        let guard = &data.guards[slot as usize];
+        let cs = cpu.seg_cache(Seg::CS);
+        if cpu.bus.clock.icount >= cpu.bus.clock.deadline || guard.eip > cs.limit {
+            return FETCH_STOP;
+        }
+        // (The guard has checked the CS base.)
+        let lin = cs.base.wrapping_add(guard.eip);
+        // The code window is the block's page, but for its last 15 bytes.
+        // The TLB wasn't flushed and CPL is as it was, or the block would
+        // have ended (`block::ends_block`, `far_goes_on`).
+        let base = if std::ptr::eq(data, ctx.far_block) { ctx.far_base } else { cs.base };
+        let own = base.wrapping_add(data.eip) >> 12;
+        if lin >> 12 == own && lin & 0xFFF <= 0xFF0 {
+            return if guard.phys == data.phys & !0xFFF { FETCH_GO } else { FETCH_STOP };
         }
         let cr2 = cpu.cr2;
         match cpu.lin_to_phys(lin, false, cpu.cpl == 3) {
@@ -1192,11 +1214,11 @@ jit_fn! {
                 if lin & 0xFFF > 0xFF0 {
                     crate::exec::next_page_follows(cpu, lin, phys as usize);
                 }
-                1
+                FETCH_CHECK
             }
             Err(_) => {
                 cpu.cr2 = cr2;
-                0
+                FETCH_STOP
             }
         }
     }
@@ -1431,8 +1453,9 @@ jit_fn! {
     /// low bits the part, which it returns), `Uop::FSqrt` (4),
     /// `Uop::FToSingle` (5, which returns the single), `Uop::FRndint` (6),
     /// `Uop::FAbs` (7), `Uop::FTrig` (8 to 11, `FTrigOp::reg_op`),
-    /// `Uop::FYl2x` (12, `FYL2X_REG_OP`) and `Uop::FLoadConst` (13 to 17,
-    /// `FConst::reg_op`).
+    /// `Uop::FYl2x` (12, `FYL2X_REG_OP`), `Uop::FLoadConst` (13 to 17,
+    /// `FConst::reg_op`) and `Uop::FHandler` (18 to 20,
+    /// `FHandlerOp::reg_op`).
     fn jit_fpu_reg_op(cpu: *mut Cpu, ctx: *mut JitCtx, desc: u32, arg: u32) -> u32 {
         use crate::instructions::fpu::arithmetic;
         let (dst, a, b) = ((desc & 7) as usize, (desc >> 4 & 7) as usize, (desc >> 8 & 7) as usize);
@@ -1489,6 +1512,18 @@ jit_fn! {
                     16 => data::fldlg2(cpu),
                     _ => data::fldln2(cpu),
                 }
+                0
+            }
+            18 => {
+                arithmetic::f2xm1(cpu);
+                0
+            }
+            19 => {
+                arithmetic::fscale(cpu);
+                0
+            }
+            20 => {
+                crate::instructions::fpu::transcendental::fpatan(cpu);
                 0
             }
             _ => {

@@ -8,6 +8,7 @@ gives the replies. tests/program/fixture_runner_tests.rs runs the tools
 with the real emulator. Nothing here is a result of a real run.
 """
 
+import base64
 import contextlib
 import http.client
 import importlib.util
@@ -21,6 +22,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -41,6 +43,7 @@ CONFIG = """# Ours.
 [emulator]
 keyboard_layout=us
 machine=svga_toadforce
+renderer=opengl
 
 [autoexec]
 CLS
@@ -77,7 +80,6 @@ class Tools(unittest.TestCase):
             "setups": {
                 "gl": {
                     "window": "hidden",
-                    "toadforce_gl": True,
                     "renderer": ["video.toadforce.renderer", "OpenGL"],
                     "answers": {"/api/status": ["activity.flips"]},
                 }
@@ -178,6 +180,7 @@ class Run(Tools):
         self.assertIs(result["deterministic"], True)
         self.assertEqual(result["captures"], "samples")
         self.assertEqual(result["other_files"], "files not hashed")
+        self.assertEqual(result["screens_checked"], 0)
         self.assertEqual([s["ns"] for s in result["stops"]], [s * MS for s in (1000, 2000, 3000)])
         self.assertEqual([s["planned_ms"] for s in result["stops"]], [1000, 2000, 3000])
         self.assertEqual([s["icount"] for s in result["stops"]], [10**8, 2 * 10**8, 3 * 10**8])
@@ -186,6 +189,11 @@ class Run(Tools):
         for name in ("manifest.json", "first.png", "last.png", "answers-001.json", "output.txt"):
             self.assertTrue((self.root / "work" / "a" / name).is_file(), name)
         self.assertEqual(sorted(os.listdir(self.root / "work")), ["a"])
+
+    def test_a_run_whose_plan_checks_no_picture_says_so(self):
+        code, text = self.play()
+        self.assertEqual(code, 0, text)
+        self.assertIn("played, nothing checked", text)
 
     def test_the_time_of_the_lock_clear_is_saved(self):
         self.assertEqual(self.complete()["same"]["locks_cleared_ns"], 750)
@@ -230,6 +238,14 @@ class Run(Tools):
         )
         self.plan["click_settle_ms"] = 50
         self.plan["stops"][0]["input"] = [click]
+        self.complete()
+
+    def test_an_answer_can_read_memory_at_a_linear_address(self):
+        # A program's own counters, such as a game's frames, are read
+        # through its address space: "lin:" has a colon, which the
+        # runner refused as a request before.
+        request = "/api/memory?addr=lin:00401000&len=2&format=json"
+        self.plan["setups"]["gl"]["answers"][request] = ["hex"]
         self.complete()
 
     def test_a_plan_can_press_each_lock_an_even_number_of_times(self):
@@ -443,8 +459,8 @@ class Run(Tools):
         self.assertNotIn("SDL_AUDIO_DRIVER", upper)
         self.assertEqual(upper["RUST_DOS_RUN_LOCK_HELD"], "held")
         self.assertEqual(upper["RUST_DOS_RUN_LOCK_DIR"], "lock")
-        self.assertEqual(upper["RUST_DOS_TOADFORCE_GL_DETERMINISTIC"], "1")
         self.assertEqual(upper["RUST_DOS_VOODOO_THREADS"], "0")
+        self.assertEqual(upper["RUST_DOS_TOADFORCE_GL_DETERMINISTIC"], "1")
         added = {"RUST_DOS_VOODOO_THREADS": "0"}
         added["RUST_DOS_TOADFORCE_GL_DETERMINISTIC"] = "1"
         self.assertEqual(result["same"]["environment"], added)
@@ -452,8 +468,26 @@ class Run(Tools):
         manifest = json.loads(manifest.read_text(encoding="utf-8"))
         self.assertEqual(manifest["environment"], added)
 
+    def test_only_a_3d_card_and_opengl_need_a_renderer(self):
+        self.conf = CONFIG.replace("svga_toadforce\nrenderer=opengl", "svga_s3")
+        self.complete("a")
+        self.conf = CONFIG.replace("renderer=opengl\n", "")
+        self.plan["setups"]["gl"]["window"] = "none"
+        self.complete("b")
+
+    def test_the_old_key_for_a_toadforce_on_opengl_does_nothing(self):
+        self.plan["setups"]["gl"]["toadforce_gl"] = False
+        added = self.complete()["same"]["environment"]
+        self.assertEqual(added["RUST_DOS_TOADFORCE_GL_DETERMINISTIC"], "1")
+
+    def test_only_a_toadforce_on_opengl_gets_the_variable_of_older_builds(self):
+        for renderer in (["video.voodoo.renderer", "opengl"], ["video.toadforce.renderer", "x"]):
+            setup = {"window": "hidden", "renderer": renderer}
+            _, added = self.run.environment(setup, "0")
+            self.assertEqual(added, {"RUST_DOS_VOODOO_THREADS": "0"})
+
     def test_a_run_with_no_window(self):
-        self.plan["setups"]["gl"] |= {"window": "none", "toadforce_gl": False}
+        self.plan["setups"]["gl"]["window"] = "none"
         added = self.complete()["same"]["environment"]
         expected = {"RUST_DOS_VOODOO_THREADS": "0", "SDL_VIDEO_DRIVER": "dummy"}
         self.assertEqual(added, expected)
@@ -470,7 +504,6 @@ class Run(Tools):
                 self.assertNotIn(key, {inside.upper() for inside in self.child_env})
                 environment = result["same"]["environment"]
                 self.assertIsNone(environment[key])
-                self.assertEqual(environment["RUST_DOS_TOADFORCE_GL_DETERMINISTIC"], "1")
                 manifest = self.root / "work" / name / "manifest.json"
                 manifest = json.loads(manifest.read_text(encoding="utf-8"))
                 self.assertEqual(manifest["environment"], environment)
@@ -510,9 +543,9 @@ class Run(Tools):
                 "[emulator]",
                 f'capture_dir="{run / "capture"}"',
                 "[sound]",
-                f'mt32roms="{run / "no-roms"}"',
-                f'sc55roms="{run / "no-roms"}"',
-                f'awe32rom="{run / "no-roms"}"',
+                f'mt32roms={run / "no-roms"}',
+                f'sc55roms={run / "no-roms"}',
+                f'awe32rom={run / "no-roms"}',
             ],
         )
 
@@ -1068,7 +1101,11 @@ class Run(Tools):
         self.files["args"]["awe32rom"] = {"AWE32.RAW": rom}
         self.complete()
         text = (self.root / "work" / "a" / "run.conf").read_text("utf-8")
-        self.assertIn(f'awe32rom="{self.root / "roms"}"\n', text)
+        self.assertIn(f"awe32rom={self.root / 'roms'}\n", text)
+
+    def test_a_launch_section_has_the_machine_s_paths(self):
+        launch = "[launch]\ngame=C:\\GAME\\G.EXE\npatch=D:\\P.EXE /S\n"
+        self.run.check_config(CONFIG + launch, "hidden")
 
     def test_a_configuration_that_is_not_portable_is_refused(self):
         for old, new, why in (
@@ -1081,6 +1118,9 @@ class Run(Tools):
             ("keyboard_layout=us\n", "", "keyboard_layout isn't set"),
             ("keyboard_layout=us", "keyboard_layout=us\nkeyboard_layout=Auto", "is auto"),
             ("[emulator]\nkey", "[shell]\nkey", "keyboard_layout isn't set"),
+            ("renderer=opengl\n", "", "whether it draws the 3D card"),
+            ("renderer=opengl", "renderer=auto", "whether it draws the 3D card"),
+            ("svga_toadforce\nrenderer=opengl", "svga_s3\nvoodoo=true", "draws the 3D card"),
             ("CLS\n", "", "doesn't start with CLS"),
             ("CLS\n", "SET A=B\nCLS\n", "doesn't start with CLS"),
             ("GAME.EXE", "@mount d .", "has MOUNT"),
@@ -1443,7 +1483,6 @@ class Run(Tools):
             (lambda plan: plan["drives"]["C"].update(arg="Game"), "arg isn't a name"),
             (lambda plan: plan["drives"]["C"].update(arg="awe32rom"), "is a ROM's"),
             (lambda plan: plan["setups"].update({"GL": {}}), "'GL' isn't a name"),
-            (lambda plan: plan["setups"]["gl"].update(toadforce_gl=1), "isn't a bool"),
             (
                 lambda plan: plan["setups"]["gl"].update(audio_peak=1),
                 "audio_peak isn't a bool",
@@ -1629,6 +1668,7 @@ class Waits(Tools):
         menu |= {"icount": menu_ns // 10, "waited_ms": 100}
         game |= {"icount": game_ns // 10, "waited_ms": 100}
         self.assertEqual(result["waits"], [menu, game])
+        self.assertEqual(result["screens_checked"], 1)
         stop = result["stops"][1]
         self.assertEqual(stop["after"], {"wait": "menu", "ms": 500})
         times = (stop["planned_ms"], stop["target_ms"], stop["ns"])
@@ -1882,6 +1922,397 @@ class Glide(Tools):
         self.assertEqual(folder, pathlib.Path.home() / ".config" / "rust-dos")
 
 
+class StateCache(Tools):
+    """The cache of save states (docs/test-resources.md, "Save states").
+    The fake's state file holds its time and count."""
+
+    def setUp(self):
+        super().setUp()
+        self.cache = self.root / "cache"
+        self.cache.mkdir()
+        sdl = self.root / "SDL3.dll"
+        sdl.write_bytes(b"sdl")
+        patch = mock.patch.object(self.run, "loaded_sdl", return_value=[str(sdl)])
+        patch.start()
+        self.addCleanup(patch.stop)
+        # A cache that the machine names mustn't take these runs' states.
+        environment = mock.patch.dict(os.environ)
+        environment.start()
+        self.addCleanup(environment.stop)
+        os.environ.pop(self.run.CACHE_ENV, None)
+
+    def cached(self, name="a", exe="main", extra=(), at=1, **faults):
+        args = ["--state-at", str(at), "--state-cache", str(self.cache), *extra]
+        code, text = self.play(name, exe, args, **faults)
+        self.assertEqual(code, 0, text)
+        return self.result(name)
+
+    def entries(self):
+        return sorted(p.name for p in self.cache.glob("*/host-*"))
+
+    def test_the_first_run_makes_the_state_and_the_next_starts_from_it(self):
+        made = self.cached("a")
+        self.assertEqual(made["same"]["start"], "power-on")
+        self.assertEqual(
+            made["cache"], {"state_at": 1, "used": False, "made": True, "why": None}
+        )
+        [entry] = self.entries()
+        self.assertTrue(entry.startswith("host-"), entry)
+        used = self.cached("b")
+        self.assertEqual(used["same"]["start"], {"state_at": 1})
+        self.assertEqual(used["cache"]["used"], True)
+        self.assertEqual([s["planned_ms"] for s in used["stops"]], [2000, 3000])
+        # The stops it plays are the power-on run's.
+        plain = [(s["ns"], s["icount"], s.get("shot")) for s in made["stops"][1:]]
+        self.assertEqual([(s["ns"], s["icount"], s.get("shot")) for s in used["stops"]], plain)
+        # The input of the stop of the save is sent after the load.
+        sent = [(i["stop"], i["sent_ns"], i["delivered_ns"]) for i in made["inputs"]]
+        self.assertEqual(
+            [(i["stop"], i["sent_ns"], i["delivered_ns"]) for i in used["inputs"]], sent
+        )
+        self.assertEqual(used["same"]["locks_cleared_ns"], made["same"]["locks_cleared_ns"])
+        self.assertEqual(self.entries(), [entry])
+
+    def test_a_state_at_the_first_stop_is_used(self):
+        extra = ["--state-at", "0", "--state-cache", str(self.cache)]
+        code, text = self.play("a", extra=extra)
+        self.assertEqual(code, 0, text)
+        self.assertTrue(self.result("a")["cache"]["made"], self.result("a")["cache"])
+        code, text = self.play("b", extra=extra)
+        self.assertEqual(code, 0, text)
+        used = self.result("b")
+        self.assertEqual(used["same"]["start"], {"state_at": 0})
+        self.assertEqual([s["planned_ms"] for s in used["stops"]], [1000, 2000, 3000])
+        self.assertEqual(used["stops_before"], [])
+
+    def test_a_check_that_fails_to_run_costs_only_the_state(self):
+        def broken(run_, cache):
+            raise OSError("the check's folder can't be made")
+
+        with mock.patch.object(self.run, "check_state", broken):
+            made = self.cached("a")
+        self.assertEqual(made["status"], "complete")
+        self.assertEqual(made["cache"]["made"], False)
+        self.assertIn("can't be kept", made["cache"]["why"])
+        self.assertEqual(list(self.cache.glob("*/*")), [])
+
+    def test_another_roms_folder_makes_its_own(self):
+        rom = self.run.hash_file(self.root / "game" / "GAME.EXE")
+        self.files["args"]["awe32rom"] = {"GAME.EXE": rom}
+        self.arguments["awe32rom"] = self.root / "game"
+        self.cached("a")
+        # The same files, with the same sizes and times, in another folder.
+        other = self.root / "roms"
+        shutil.copytree(self.root / "game", other)
+        self.arguments["awe32rom"] = other
+        moved = self.cached("b")
+        self.assertEqual(moved["same"]["start"], "power-on")
+        self.assertTrue(moved["cache"]["made"], moved["cache"])
+
+    def test_the_load_names_the_runs_folders_and_has_the_checks_on(self):
+        self.cached("a")
+        bodies = self.root / "bodies.txt"
+        self.cached("b", bodies=str(bodies))
+        [load] = [json.loads(line) for line in bodies.read_text("utf-8").splitlines()]
+        self.assertEqual(load["action"], "load")
+        self.assertIs(load["strict_match"], True)
+        self.assertIs(load["check_files"], True)
+        self.assertEqual(load["folders"], {"C": str(self.root / "game")})
+        run = self.root / "work" / "run"
+        self.assertEqual(load["overlays"], {"C": str(run / "state-overlay-C")})
+
+    def test_the_save_has_the_checks_on(self):
+        bodies = self.root / "bodies.txt"
+        self.cached("a", bodies=str(bodies))
+        save, load = [json.loads(line) for line in bodies.read_text("utf-8").splitlines()]
+        self.assertEqual((save["action"], load["action"]), ("save", "load"))
+        self.assertIs(save["strict_match"], True)
+        self.assertIs(save["check_files"], True)
+        # The check loads it in a fresh emulator, in a folder beside it.
+        self.assertTrue(load["path"].endswith("scene.state"))
+        self.assertIn("tmp-", load["path"])
+
+    def test_a_copied_drive_is_kept_with_the_state_and_copied_again(self):
+        self.plan["drives"]["C"]["how"] = "copy"
+        self.cached("a")
+        [entry] = self.cache.glob("*/host-*")
+        self.assertEqual((entry / "copies" / "C" / "GAME.EXE").read_bytes(), b"game")
+        # Marked, to show which copy the run from the state has.
+        (entry / "copies" / "C" / "SAVED.DAT").write_bytes(b"saved")
+        bodies = self.root / "bodies.txt"
+        self.cached("b", bodies=str(bodies))
+        [load] = [json.loads(line) for line in bodies.read_text("utf-8").splitlines()]
+        # A strict-match load compares the folder it takes with the one
+        # mounted, so it names the run's own copy-C, which the run mounted.
+        copy = self.root / "work" / "run" / "copy-C"
+        self.assertEqual(load["folders"], {"C": str(copy)})
+        self.assertEqual(load["overlays"], {})
+        copied = self.root / "work" / "b" / "copy-C"
+        self.assertEqual((copied / "SAVED.DAT").read_bytes(), b"saved")
+        self.assertEqual((copied / "GAME.EXE").read_bytes(), b"game")
+
+    def test_a_stop_with_a_key_held_down_before_it_is_refused(self):
+        down = {"type": "key", "key": "a", "action": "down"}
+        up = {"type": "key", "key": "a", "action": "up"}
+        self.plan["stops"][0]["input"] = [down]
+        extra = ["--state-at", "1", "--state-cache", str(self.cache)]
+        self.refused("leaves key a held down", extra=extra)
+        button = {"type": "mouse", "action": "down", "button": "right"}
+        self.plan["stops"][0]["input"] = [button]
+        self.refused("leaves mouse right held down", extra=extra)
+        self.plan["stops"][0]["input"] = [down, up]
+        self.assertTrue(self.cached("a")["cache"]["made"])
+
+    def test_a_breakpoints_stop_is_refused_as_the_save(self):
+        spot = {"lin": "00401000", "code": "558B", "limit_ms": 2500, "host_s": 5}
+        self.plan["stops"][1] = {"break": spot}
+        extra = ["--state-at", "1", "--state-cache", str(self.cache)]
+        self.refused("a breakpoint's stop isn't one", extra=extra)
+
+    def test_a_load_that_cleared_something_starts_again_from_power_on(self):
+        self.cached("a")
+        again = self.cached("b", cleared={"held_keys": 1})
+        self.assertEqual(again["same"]["start"], "power-on")
+        self.assertIn("cleared what the run had set: ['held_keys']", again["cache"]["why"])
+
+    def test_a_wait_not_met_by_the_save_makes_no_state(self):
+        # The fake delivers a batch's input only once its waits are met,
+        # so a run can't reach this with its input delivered: save() is
+        # called as play() would call it.
+        wait = [{"type": "wait_text", "text": "x", "label": "late"}]
+        self.plan["stops"][0]["input"] = wait
+        cache = self.run.StateCache(self.cache, self.plan, "gl", 1, {}, {})
+        result = {"inputs": [{"stop": 0, "delivered_ns": 5}], "waits": []}
+        cache.save(None, None, result, {"ns": 1, "icount": 1})
+        self.assertIn("the wait 'late' wasn't met by the save", cache.why)
+        self.assertIsNone(cache.tmp)
+        self.assertEqual(list(self.cache.iterdir()), [])
+
+    def test_the_wrappers_refuse_a_cached_state(self):
+        sound_capture = load("sound_capture")
+        rand_override = load("civilization/rand_override")
+        self.assertEqual(sound_capture.play(["plan", "--state-at", "1"]), 20)
+        self.assertEqual(rand_override.main(["--mode", "original", "--state-at=1"]), 20)
+
+    def test_a_wait_met_before_the_save_is_kept_for_a_stop_after_it(self):
+        self.plan["stops"][0]["input"] = [{"type": "wait_text", "text": "x", "label": "menu"}]
+        self.plan["stops"][2] = {"ms": 2500, "shot": "last"}
+        self.plan["stops"].append({"after": {"wait": "menu", "ms": 1500, "limit_ms": 3000}})
+        made = self.cached("a")
+        self.assertTrue(made["cache"]["made"], made["cache"])
+        used = self.cached("b")
+        self.assertEqual(used["same"]["start"], {"state_at": 1})
+        self.assertEqual(used["waits"], made["waits"])
+        self.assertEqual(used["stops"][-1]["ns"], made["stops"][-1]["ns"])
+
+    def test_two_runs_from_the_state_compare_with_a_stop_after_a_wait_before_it(self):
+        wait = [{"type": "wait_text", "text": "x", "label": "menu"}]
+        key = [{"type": "key", "key": "a"}]
+        self.plan["stops"][0:1] = [
+            {"ms": 500, "input": wait},
+            {"after": {"wait": "menu", "ms": 100, "limit_ms": 1000}, "input": key},
+        ]
+        self.cached("x", at=2)
+        a, b = self.cached("a", at=2), self.cached("b", at=2)
+        self.assertEqual(a["stops_before"], [{}, {"after": {"wait": "menu", "ms": 100}}])
+        self.assertEqual(b["same"]["start"], {"state_at": 2})
+        code, text = self.compared("--repeat")
+        self.assertEqual(code, 0, text)
+        self.assertIn("The inputs' times are the same.", text)
+
+    def test_a_state_at_a_stop_after_a_wait_keeps_what_counts_from_it(self):
+        # The save is at a stop after a wait, and the check plays on to
+        # another one; a run from the state compares with one like it.
+        wait = [{"type": "wait_text", "text": "x", "label": "menu"}]
+        key = [{"type": "key", "key": "a"}]
+        self.plan["stops"] = [
+            {"ms": 500, "input": wait},
+            {"after": {"wait": "menu", "ms": 100, "limit_ms": 1000}, "input": key, "shot": "s"},
+            {"after": {"wait": "menu", "ms": 900, "limit_ms": 2000}, "shot": "t"},
+            {"ms": 3000},
+        ]
+        made = self.cached("x")
+        self.assertTrue(made["cache"]["made"], made["cache"])
+        a, b = self.cached("a"), self.cached("b")
+        self.assertEqual(a["same"]["start"], {"state_at": 1})
+        self.assertEqual(a["stops_before"], [{}])
+        # The first stop has what the run from power-on saved of it.
+        keys = ("ns", "icount", "after", "target_ms")
+        self.assertEqual(
+            [{k: s[k] for k in keys if k in s} for s in a["stops"]],
+            [{k: s[k] for k in keys if k in s} for s in made["stops"][1:]],
+        )
+        self.assertIn("after", a["stops"][0])
+        code, text = self.compared("--repeat")
+        self.assertEqual(code, 0, text)
+
+    def test_the_check_plays_on_to_a_wait_its_own_input_sends(self):
+        late = [{"type": "wait_text", "text": "x", "label": "late"}]
+        self.plan["stops"][1]["input"] = late
+        self.plan["stops"][2] = {"after": {"wait": "late", "ms": 50, "limit_ms": 3000}}
+        self.plan["stops"].append({"ms": 4000})
+        made = self.cached("a", waits={"late": 300})
+        self.assertTrue(made["cache"]["made"], made["cache"])
+        used = self.cached("b", waits={"late": 300})
+        self.assertEqual(used["cache"]["used"], True)
+        self.assertEqual(used["waits"], made["waits"])
+        plain = [(s["ns"], s["icount"]) for s in made["stops"][1:]]
+        self.assertEqual([(s["ns"], s["icount"]) for s in used["stops"]], plain)
+
+    def test_the_check_plays_on_to_a_breakpoint(self):
+        spot = {"lin": "00401000", "code": "558B", "limit_ms": 2500, "host_s": 5}
+        self.plan["stops"][2] = {"break": spot, "shot": "last"}
+        self.plan["stops"].append({"ms": 4000})
+        made = self.cached("a")
+        self.assertTrue(made["cache"]["made"], made["cache"])
+        used = self.cached("b")
+        self.assertEqual(used["cache"]["used"], True)
+        plain = [(s["ns"], s["icount"]) for s in made["stops"][1:]]
+        self.assertEqual([(s["ns"], s["icount"]) for s in used["stops"]], plain)
+
+    def test_each_build_has_its_own(self):
+        self.cached("a", "main")
+        branch = self.cached("b", "branch")
+        self.assertEqual(branch["same"]["start"], "power-on")
+        self.assertTrue(branch["cache"]["made"])
+        self.assertEqual(len(list(self.cache.glob("*/host-*"))), 2)
+
+    def test_another_host_makes_its_own(self):
+        self.cached("a")
+        other = self.cached("b", display="OpenGL 4.6 core, 2.0, Other GPU, Tester")
+        self.assertEqual(other["same"]["start"], "power-on")
+        self.assertTrue(other["cache"]["made"])
+        self.assertEqual(len(self.entries()), 2)
+
+    def test_the_gpu_is_the_host_only_where_opengl_draws(self):
+        # A state of a run that OpenGL drew holds that GPU's pixels.
+        for path, value, drawn in (
+            ("video.toadforce.renderer", "OpenGL", True),
+            ("video.toadforce.renderer", "software", False),
+            ("video.voodoo.renderer", "opengl", True),
+            ("video.voodoo.renderer", "software", False),
+            ("video.voodoo.opengl", True, True),
+            ("video.voodoo.opengl", False, False),
+        ):
+            with self.subTest(path=path, value=value):
+                setup = {"renderer": [path, value]}
+                self.assertIs(self.run.draws_with_opengl(setup), drawn)
+
+    def test_a_changed_input_makes_a_new_state(self):
+        self.cached("a")
+        (self.root / "game" / "OTHER.DAT").write_bytes(b"changed")
+        changed = self.cached("b")
+        self.assertEqual(changed["same"]["start"], "power-on")
+        self.assertEqual(len(list(self.cache.glob("*/host-*"))), 2)
+
+    def test_a_refused_load_starts_again_from_power_on(self):
+        self.cached("a")
+        [entry] = self.cache.glob("*/host-*")
+        before = sorted(p.relative_to(entry) for p in entry.rglob("*"))
+        for fault in ("load_refused", "unchecked"):
+            with self.subTest(fault=fault):
+                name = f"b-{fault.replace('_', '-')}"
+                again = self.cached(name, **{fault: True})
+                self.assertEqual(again["same"]["start"], "power-on")
+                self.assertEqual(again["cache"]["used"], False)
+                self.assertEqual(again["cache"]["made"], False)
+                self.assertIn("load", again["cache"]["why"])
+                self.assertEqual([s["planned_ms"] for s in again["stops"]], [1000, 2000, 3000])
+                after = sorted(p.relative_to(entry) for p in entry.rglob("*"))
+                self.assertEqual(after, before)
+
+    def test_a_state_whose_load_differs_is_not_kept(self):
+        made = self.cached("a", blue_after_load=9)
+        self.assertEqual(made["cache"]["made"], False)
+        self.assertIn("a load of the new state reached", made["cache"]["why"])
+        self.assertEqual(list(self.cache.glob("*/*")), [])
+
+    def test_a_load_at_another_time_is_not_kept(self):
+        made = self.cached("a", load_moves=1)
+        self.assertEqual(made["cache"]["made"], False)
+        self.assertEqual(list(self.cache.glob("*/*")), [])
+
+    def test_a_failed_save_leaves_nothing(self):
+        made = self.cached("a", save_fails=True)
+        self.assertEqual(made["cache"]["made"], False)
+        self.assertIn("the save failed", made["cache"]["why"])
+        self.assertEqual(list(self.cache.glob("*/*")), [])
+
+    def test_a_save_that_answers_504_counts_once_the_journal_has_it(self):
+        made = self.cached("a", save_504=True)
+        self.assertTrue(made["cache"]["made"], made["cache"])
+
+    def test_an_interrupted_run_leaves_nothing_a_later_run_uses(self):
+        extra = ["--state-at", "1", "--state-cache", str(self.cache)]
+        code, text = self.play("a", extra=extra, exit_at=3)
+        self.assertEqual(code, 21, text)
+        self.assertEqual(list(self.cache.glob("*/*")), [])
+        # A tmp-* folder that another run left behind is neither used nor
+        # touched.
+        key = self.cache / "k"
+        (key / "tmp-other").mkdir(parents=True)
+        self.cached("b")
+        self.assertTrue((key / "tmp-other").is_dir())
+
+    def test_a_state_made_meanwhile_by_another_run_is_kept_as_it_is(self):
+        keep = self.run.StateCache.keep
+
+        def raced(cache, check):
+            target = cache.folder / cache.hash / f"host-{cache.host}"
+            target.mkdir()
+            (target / "theirs").write_text("theirs", encoding="utf-8")
+            return keep(cache, check)
+
+        with mock.patch.object(self.run.StateCache, "keep", raced):
+            made = self.cached("a")
+        self.assertEqual(made["cache"]["made"], False)
+        self.assertIn("made by another run first", made["cache"]["why"])
+        [entry] = self.cache.glob("*/host-*")
+        self.assertEqual(os.listdir(entry), ["theirs"])
+        self.assertEqual(list(self.cache.glob("*/tmp-*")), [])
+
+    def test_input_not_delivered_by_the_save_makes_no_state(self):
+        self.plan["stops"][0]["input"] = [{"type": "wait_text", "text": "x", "label": "late"}]
+        made = self.cached("a", waits={"late": 1500})
+        self.assertEqual(made["cache"]["made"], False)
+        self.assertIn("wasn't delivered by the save", made["cache"]["why"])
+
+    def test_the_cache_folder_comes_from_the_environment(self):
+        self.env[self.run.CACHE_ENV] = str(self.cache)
+        code, text = self.play("a", extra=["--state-at", "1"])
+        self.assertEqual(code, 0, text)
+        self.assertTrue(self.result()["cache"]["made"])
+        code, text = self.play("b", extra=["--state-at", "1", "--no-state-cache"])
+        self.assertEqual(code, 0, text)
+        self.assertNotIn("cache", self.result("b"))
+        self.assertEqual(self.result("b")["same"]["start"], "power-on")
+
+    def test_without_a_cache_folder_the_plan_is_played(self):
+        code, text = self.play("a", extra=["--state-at", "1"])
+        self.assertEqual(code, 0, text)
+        self.assertNotIn("cache", self.result())
+
+    def test_a_stop_that_cannot_be_saved_at_is_refused(self):
+        for at in ("2", "3", "-1"):
+            with self.case(at=at):
+                extra = ["--state-at", at, "--state-cache", str(self.root / "cache")]
+                self.refused("isn't the number of a stop", extra=extra)
+
+    def test_a_cache_folder_in_the_work_folder_is_refused(self):
+        inside = self.root / "work" / "cache"
+        inside.mkdir()
+        code, text = self.play("a", extra=["--state-at", "1", "--state-cache", str(inside)])
+        self.assertEqual(code, 20, text)
+        self.assertIn("are in each other", text)
+
+    def test_runs_that_start_differently_are_not_compared(self):
+        self.cached("a")
+        self.cached("b")
+        code, text = self.compared("--repeat")
+        self.assertEqual(code, 21, text)
+        self.assertIn("different start", text)
+
+
 class Compare(Tools):
     recorded = None
 
@@ -2034,10 +2465,6 @@ class Compare(Tools):
         saved = self.result("b")
         for change, why in (
             (lambda same: same["environment"].update(SDL_VIDEO_DRIVER="dummy"), "environment"),
-            (
-                lambda same: same["environment"].pop("RUST_DOS_TOADFORCE_GL_DETERMINISTIC"),
-                "environment",
-            ),
             (lambda same: same.update(plan="other"), "plan"),
             (lambda same: same.update(sdl="other"), "sdl"),
         ):
@@ -2502,12 +2929,237 @@ class SoundCapture(unittest.TestCase):
         self.assertEqual(self.compared(dict(sound, seconds=[]), sound)[0], 20)
 
 
+class ReleasePlans(unittest.TestCase):
+    """release_plans.py, with a program that makes up runs as run.py."""
+
+    # Beside the emulator EXE, EXE.json has the run it makes: its pictures
+    # by name, its loudest samples, why it stops, and the plan's hash.
+    RUNNER = """
+import base64, json, pathlib, sys
+given = dict(zip(sys.argv[2::2], sys.argv[3::2]))
+play = json.loads(pathlib.Path(given["--exe"] + ".json").read_text("utf-8"))
+work = pathlib.Path(given["--work"])
+(work / "run" / "copy-c").mkdir(parents=True)
+if play.get("breaks"):
+    sys.exit("no space left")
+run = work / given["--name"]
+(work / "run").rename(run)
+stops = [{"shot": name} for name in play["shots"]]
+for stop, peak in zip(stops, play.get("peaks", ())):
+    stop["audio_peak"] = peak
+same = {"plan": play.get("plan", "1"), "path": sys.argv[1]}
+result = json.dumps({"stops": stops, "same": same})
+(run / "result.json").write_text(result, encoding="utf-8")
+for name, data in play["shots"].items():
+    (run / name).write_bytes(base64.b64decode(data))
+if play.get("why"):
+    print(play["why"], file=sys.stderr)
+    sys.exit(4)
+print("complete:", run)
+"""
+
+    # Two pixels of one color, and of two.
+    BLACK, GRAY, RED = [0, 0, 0, 255], [9, 9, 9, 255], [7, 0, 0, 255]
+    BLANK = png(2, 1, bytes([0, *BLACK, *BLACK]))
+    DRAWN = png(2, 1, bytes([0, *BLACK, *GRAY]))
+    OTHER = png(2, 1, bytes([0, *RED, *GRAY]))
+
+    def setUp(self):
+        self.tool = load("release_plans")
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = pathlib.Path(temporary.name).resolve()
+        (self.root / "runner.py").write_text(self.RUNNER, encoding="utf-8")
+        self.enterContext(mock.patch.object(self.tool, "RUNNER", self.root / "runner.py"))
+        self.entry = {"plan": "doom/waits", "setup": "svga", "seconds": 1, "covers": "a game"}
+        self.entries, self.args, self.works = [self.entry], {"doom/waits": {}}, 0
+        (self.root / "fixtures" / "doom").mkdir(parents=True)
+        (self.root / "fixtures" / "doom" / "waits.plan.json").write_text("{}", encoding="utf-8")
+
+    def go(self, old, new, *extra):
+        """Run the tool on two builds that make the runs `old` and `new`: a
+        dictionary as EXE.json has, or its pictures."""
+        for name, run in (("old.exe", old), ("new.exe", new)):
+            run = run if "shots" in run else {"shots": run}
+            shots = {key: base64.b64encode(data).decode() for key, data in run["shots"].items()}
+            (self.root / name).write_bytes(name.encode())
+            text = json.dumps({**run, "shots": shots})
+            (self.root / f"{name}.json").write_text(text, encoding="utf-8")
+        (self.root / "plans.json").write_text(json.dumps({"plans": self.entries}), "utf-8")
+        (self.root / "args.json").write_text(json.dumps(self.args), encoding="utf-8")
+        self.works += 1
+        self.work = self.root / f"work{self.works}"
+        given = {"old": "old.exe", "new": "new.exe", "old-fixtures": "fixtures"}
+        given |= {"args": "args.json", "list": "plans.json", "work": self.work.name}
+        args = [text for key, name in given.items() for text in (f"--{key}", str(self.root / name))]
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            code = self.tool.main([*args, *extra])
+        return code, out.getvalue()
+
+    def page(self):
+        return (self.work / "report.html").read_text("utf-8")
+
+    def expect(self, word, why, old, new):
+        code, text = self.go(old, new)
+        self.assertEqual(code, int(word == "FAILED"), text)
+        self.assertIn(f"{word} doom-waits-svga: ", text)
+        self.assertIn(why, text)
+
+    def test_equal_pictures_are_ok(self):
+        self.expect("ok", "no picture differs", {"a.png": self.DRAWN}, {"a.png": self.DRAWN})
+        self.assertEqual(self.page().count("<img "), 0)
+
+    def test_a_difference_is_worth_a_look(self):
+        old = {"a.png": self.DRAWN, "b.png": self.DRAWN}
+        self.expect("LOOK", "1 of 2 pictures differ", old, {**old, "b.png": self.OTHER})
+        self.assertEqual(self.page().count("<img "), 2)
+
+    def test_a_picture_of_one_color_fails_on_the_new_side(self):
+        drawn = {"a.png": self.DRAWN, "b.png": self.DRAWN}
+        blank = {**drawn, "b.png": self.BLANK}
+        self.expect("FAILED", "b.png is of one color on the new side alone", drawn, blank)
+        self.expect("LOOK", "b.png is of one color on the old side alone", blank, drawn)
+        self.expect("ok", "", blank, blank)
+
+    def test_a_run_of_one_color_fails_whatever_the_old_one_shows(self):
+        blank = {"a.png": self.BLANK}
+        self.expect("FAILED", "every picture is of one color", blank, blank)
+        self.entry["compare"] = False
+        self.expect("FAILED", "every picture is of one color", {}, blank)
+
+    def test_lost_sound_fails(self):
+        shots = {"a.png": self.DRAWN, "b.png": self.DRAWN}
+        old, silent = ({"shots": shots, "peaks": peaks} for peaks in ([0, 900], [0, 0]))
+        self.expect("FAILED", "silent up to b.png on the new side alone", old, silent)
+        self.expect("ok", "", silent, silent)
+        self.assertIn("<td>yes", self.page())
+        # Sound that stops midway is lost too, and other loudness isn't.
+        whole, half = ({"shots": shots, "peaks": peaks} for peaks in ([800, 900], [800, 0]))
+        self.expect("FAILED", "silent up to b.png on the new side alone", whole, half)
+        self.expect("ok", "", whole, {"shots": shots, "peaks": [700, 1]})
+        self.expect("ok", "", {"shots": shots}, half)
+        self.assertIn("<td>no", self.page())
+
+    def test_a_new_run_that_stops_fails_and_an_old_one_is_worth_a_look(self):
+        shots = {"a.png": self.DRAWN}
+        stopped = {"shots": shots, "why": "incomplete: a wait timed out"}
+        self.expect("FAILED", "the new build: incomplete: a wait timed out", shots, stopped)
+        # The page has what both runs showed.
+        self.assertEqual(self.page().count("<img "), 2)
+        self.expect("LOOK", "the old build: incomplete: a wait timed out", stopped, shots)
+
+    def test_other_stops_fail_unless_the_plan_changed(self):
+        old, new = {"a.png": self.DRAWN}, {"b.png": self.DRAWN}
+        self.expect("FAILED", "the stops differ", old, new)
+        self.expect("LOOK", "the stops differ", old, {"shots": new, "plan": "2"})
+        # A new stop's picture is on the page beside those that differ.
+        new = {"shots": {"a.png": self.OTHER, "b.png": self.BLANK}, "plan": "2"}
+        self.expect("LOOK", "b.png, which the old run hasn't, is of one color", old, new)
+        self.assertEqual(self.page().count("<img "), 3)
+
+    def test_each_build_plays_its_own_versions_plan(self):
+        shots = {"a.png": self.DRAWN}
+        self.go(shots, shots)
+        for side, fixtures in (("old", self.root / "fixtures"), ("new", HERE)):
+            result = json.loads((self.work / "doom-waits-svga" / side / "result.json").read_text())
+            self.assertEqual(pathlib.Path(result["same"]["path"]), fixtures / "doom/waits.plan.json")
+        (self.root / "fixtures" / "doom" / "waits.plan.json").unlink()
+        self.expect("LOOK", "the old version has no such plan", shots, shots)
+
+    def test_an_error_fails_its_plan_and_leaves_the_report(self):
+        self.entries.append({**self.entry, "plan": "doom/other"})
+        self.args["doom/other"] = {}
+        shots = {"a.png": self.DRAWN}
+        with mock.patch.object(self.tool, "read_entries", lambda options: self.entries):
+            for entry in self.entries:
+                entry["waits"] = 1
+            other = self.root / "fixtures" / "doom" / "other.plan.json"
+            other.write_text("{}", encoding="utf-8")
+            code, text = self.go(shots, {"a.png": self.DRAWN[:40]})
+        self.assertEqual(code, 1, text)
+        self.assertEqual(text.count("FAILED doom-"), 2, text)
+        self.assertIn("2 plans, 2 failed", text)
+        self.assertIn("doom-other-svga", self.page())
+
+    def test_the_copies_of_drives_go(self):
+        shots = {"a.png": self.DRAWN}
+        self.go(shots, shots)
+        self.assertEqual([p for p in self.work.rglob("copy-c")], [])
+        self.expect("FAILED", "no space left", shots, {"shots": shots, "breaks": True})
+        self.assertEqual([p for p in self.work.rglob("copy-c")], [])
+
+    def test_the_report_is_there_after_each_plan(self):
+        self.entries.append({**self.entry, "setup": "other"})
+        for entry in self.entries:
+            entry["waits"] = 1
+        check, seen = self.tool.check_entry, []
+
+        def stopped(entry, options, args):
+            if entry["setup"] == "other":
+                page = options.work / "report.html"
+                text, deadline = "", time.monotonic() + 20
+                while "</table>" not in text and time.monotonic() < deadline:
+                    time.sleep(0.01)
+                    text = page.read_text("utf-8") if page.exists() else ""
+                seen.append(text)
+            return check(entry, options, args)
+
+        shots = {"a.png": self.DRAWN}
+        with mock.patch.object(self.tool, "read_entries", lambda options: self.entries):
+            with mock.patch.object(self.tool, "check_entry", stopped):
+                self.go(shots, shots)
+        self.assertIn("plans still to come: 1", seen[0])
+        self.assertIn("doom-waits-svga", seen[0])
+        self.assertNotIn("still to come", self.page())
+
+    def test_text_that_the_console_cant_show_is_no_error(self):
+        shots = {"a.png": self.DRAWN}
+        console = io.TextIOWrapper(io.BytesIO(), encoding="cp1252")
+        with mock.patch.object(contextlib, "redirect_stdout", lambda _: contextlib.nullcontext()):
+            with mock.patch.object(sys, "stdout", console):
+                code, _ = self.go(shots, {"shots": shots, "why": "refused: D:/\u65e5/x"})
+        console.flush()
+        self.assertEqual(code, 1)
+        self.assertIn(b"FAILED doom-waits-svga", console.buffer.getvalue())
+        self.assertIn("\u65e5", self.page())
+
+    def refused(self, why, *extra):
+        code, text = self.go({}, {}, *extra)
+        self.assertEqual(code, 20, text)
+        self.assertIn(why, text)
+        self.assertFalse(self.work.exists())
+
+    def test_wrong_arguments_are_refused_before_a_plan_plays(self):
+        self.refused("no plan is left", "--core")
+        self.refused("isn't in plans.json", "--only", "doom/none")
+        self.args = {}
+        self.refused("args.json has no paths for doom/waits")
+        self.args = {"doom/waits": {"disc": str(self.root / "gone")}}
+        self.refused("doesn't exist")
+        self.args = {"doom/waits": {}}
+        self.entry["covers"] = ""
+        self.refused("doesn't say what it covers")
+        self.entry["covers"] = "a game"
+        self.entries.append(self.entry)
+        self.refused("in plans.json twice: doom-waits-svga")
+
+    def test_the_same_program_twice_is_refused(self):
+        with mock.patch.object(self.tool, "digest", lambda exe: "1"):
+            self.refused("are the same program")
+
+    def test_the_committed_list_fits_the_plans(self):
+        options = mock.Mock(only=[], core=False, list=HERE / "release-plans.json")
+        for entry in self.tool.read_entries(options):
+            self.assertTrue(entry["covers"], entry["plan"])
+
+
 class Started(unittest.TestCase):
     """Both tools as commands, from another folder."""
 
     def test_each_way_to_start_a_tool(self):
         for flags in ([], ["-E", "-P"]):
-            for tool in ("run.py", "compare.py"):
+            for tool in ("run.py", "compare.py", "release_plans.py"):
                 with self.subTest(flags=flags, tool=tool), tempfile.TemporaryDirectory() as folder:
                     command = [sys.executable, "-B", *flags, str(HERE / tool)]
                     shown = subprocess.run(

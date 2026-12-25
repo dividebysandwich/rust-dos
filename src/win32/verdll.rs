@@ -548,6 +548,13 @@ fn builtin_node(
         | "DXDIAGN" => directx,
         "DMUSIC" | "DMIME" | "DMLOADER" | "DMSTYLE" | "DMBAND" | "DMCOMPOS" => directx,
         "D3DIM" | "D3DIM700" | "DDRAW16" | "DDHELP" => directx,
+        // DirectPlay 8's NAT helpers in DirectX 9.0c are 4.09.00.0901, a
+        // build older than its other files: the files in DirectX.cab of
+        // the October 2006 redistributable, which its setup puts in
+        // Windows 98 SE's system directory
+        // (fixtures/probe-dpnh-win98).
+        "DPNHPAST" | "DPNHUPNP" if directx == [4, 9, 0, 904] => [4, 9, 0, 901],
+        "DPNHPAST" | "DPNHUPNP" => directx,
         // DirectX's file format library is DirectX 6.1's, 4.06.02.0436,
         // up to 9.0c: Windows 98 SE's copy and those in the cabinets of
         // DirectX 8.0a and 9.0c (October 2006) are one build, and the
@@ -566,12 +573,26 @@ fn builtin_node(
         "COMCTL32" => [4, 70, 0, 1146],
         "OLE32" => [2, 10, 35, 35],
         "MSVCRT" => [6, 0, 8168, 0],
+        // Windows 98 SE's MSVCIRT.DLL (forwarders.rs,
+        // fixtures/probe-msvcirt-streams).
+        "MSVCIRT" => [4, 20, 0, 6164],
+        // Windows 98 SE's STREAMCI.DLL, with and without DirectX 9
+        // (streamci.rs, fixtures/probe-streamci-setup).
+        "STREAMCI" => [5, 0, 2020, 1],
         "GLIDE2X" => [2, 46, 0, 0],
         "GLIDE3X" => [3, 3, 0, 667],
         // Windows 98 SE's.
         "MSIMG32" => [5, 0, 1693, 1],
+        // Windows 98 SE's SETUPAPI.DLL (setupapi.rs).
+        "SETUPAPI" => [5, 0, 1671, 1],
+        // And its WINTRUST.DLL (wintrust.rs).
+        "WINTRUST" => [5, 131, 1877, 3],
+        "IPHLPAPI" => [5, 0, 1717, 2],
         // Windows 98 SE's, from Internet Explorer 5.
-        "SHLWAPI" | "WININET" | "SHFOLDER" | "MSXML" => [5, 0, 2614, 3500],
+        "SHLWAPI" | "WININET" | "SHFOLDER" | "MSXML" | "SHDOCVW" | "URLMON" => [5, 0, 2614, 3500],
+        "CTL3D32" => [2, 31, 0, 0],
+        // Its IEXPLORE.EXE (iexplore.rs, fixtures/probe-iexplore-exe).
+        "IEXPLORE" => [5, 0, 2614, 3500],
         "MSACM32" | "DCIMAN32" if windows.is_98() => [4, 3, 0, 1998],
         // Its two ADPCM codecs (msacm32/codec_files.rs), as Windows 98
         // SE has them in its system directory.
@@ -593,6 +614,9 @@ fn builtin_node(
     let text = match version {
         [4, 0, 0, 950] => "4.00.950".to_string(),
         [5, 0, 1693, 1] => "5.00.1693.1".to_string(),
+        [5, 0, 1671, 1] => "5.00.1671.1".to_string(),
+        [5, 0, 1717, 2] => "5.00.1717.2".to_string(),
+        [5, 131, 1877, 3] => "5.131.1877.3".to_string(),
         [5, 0, 1586, 1] => "5.00.1586.1".to_string(),
         [4, 3, 0, 1998] => "4.03.1998".to_string(),
         [4, 10, 0, 1998] => "4.10.1998".to_string(),
@@ -628,8 +652,16 @@ fn builtin_node(
         children: Vec::new(),
     };
     let file = name.to_ascii_uppercase();
+    // US English in code page 1252, or in Unicode (1200) for the files
+    // whose real version resource has it: Windows 98 SE's IEXPLORE.EXE
+    // (fixtures/probe-iexplore-exe) and IPHLPAPI.DLL
+    // (tests/win32/data/getadaptersinfo).
+    let code_page: u16 = match base.to_ascii_uppercase().as_str() {
+        "IEXPLORE" | "IPHLPAPI" => 1200,
+        _ => 1252,
+    };
     let strings = Node {
-        key: b"040904E4".to_vec(),
+        key: format!("0409{code_page:04X}").into_bytes(),
         text: true,
         children: vec![
             string(
@@ -659,7 +691,10 @@ fn builtin_node(
                 text: true,
                 children: vec![Node {
                     key: b"Translation".to_vec(),
-                    value: vec![0x09, 0x04, 0xE4, 0x04],
+                    value: [0x0409u16, code_page]
+                        .iter()
+                        .flat_map(|w| w.to_le_bytes())
+                        .collect(),
                     ..Node::default()
                 }],
                 ..Node::default()
@@ -703,14 +738,20 @@ pub(super) fn acm_codec_version(name: &str, windows: WindowsVersion) -> Vec<u8> 
 /// The version resource of DirectX's 32-bit file `name` (D3DIM.DLL,
 /// DDHELP.EXE) that the system directory shows (directx_files.rs): a
 /// VFT_DLL or, for a program, a VFT_APP of VOS_DOS_WINDOWS32, with the
-/// version of the DirectX the registry gives.
+/// version of the DirectX the registry gives. The NAT helpers, 32-bit
+/// DLLs too, give VOS_DOS_WINDOWS16 as the real ones do
+/// (fixtures/probe-dpnh-win98).
 pub(super) fn directx_file_version(name: &str, windows: WindowsVersion) -> Vec<u8> {
     let (base, kind) = match name.split_once('.') {
         Some((base, ext)) if ext.eq_ignore_ascii_case("EXE") => (base, VFT_APP),
         Some((base, _)) => (base, VFT_DLL),
         None => (name, VFT_DLL),
     };
-    write_unicode(&builtin_node(name, base, windows, VOS_DOS_WINDOWS32, (kind, 0)))
+    let os = match base.to_ascii_uppercase().as_str() {
+        "DPNHPAST" | "DPNHUPNP" => VOS_DOS_WINDOWS16,
+        _ => VOS_DOS_WINDOWS32,
+    };
+    write_unicode(&builtin_node(name, base, windows, os, (kind, 0)))
 }
 
 /// The version resource of the file `name` names: a file on disk, found
@@ -744,7 +785,8 @@ fn file_resource(cpu: &mut Cpu, name: &str) -> Result<Resource, u32> {
             // As LoadLibrary finds it (MSIMG32, SHLWAPI, WININET,
             // SHFOLDER and MSXML from Windows 98 on).
             let file_name = super::loader::module_file_name(file);
-            match super::loader::builtin_for(&cpu.bus, &file_name) {
+            let shown = |&i: &usize| !super::dll_files::has_no_file(super::stubs::DLLS[i].name);
+            match super::loader::builtin_for(&cpu.bus, &file_name).filter(shown) {
                 Some(i) if system && !file.is_empty() => {
                     let windows = super::version::shown(&cpu.bus.win32);
                     Ok(builtin_resource(super::stubs::DLLS[i].name, windows))
@@ -1267,9 +1309,10 @@ fn fixed_info(resource: &Resource) -> Option<(u64, u32, u32)> {
     Some((version, u32_at(v, 36)?, u32_at(v, 40)?))
 }
 
-/// The file version (MS, LS) of the file at the full path `path`, a file
-/// on disk or a built-in DLL the system folder shows; None for a file
-/// without a version resource.
+/// The file version (MS, LS) of the file at the full path `path`, or of
+/// the first file of a bare name in the folders SearchPathA looks in
+/// (`kernel32::search_file`): a file on disk or a built-in DLL the
+/// system folder shows; None for a file without a version resource.
 pub(super) fn file_version(cpu: &mut Cpu, path: &str) -> Option<u64> {
     let resource = file_resource(cpu, path).ok()?;
     fixed_info(&resource).map(|(version, _, _)| version)
@@ -1479,6 +1522,21 @@ mod tests {
         let found = query(b, b"\\StringFileInfo\\040904E4\\InternalName", true).unwrap();
         assert_eq!(found.text.as_deref(), Some(&b"KERNEL32\0"[..]));
         assert!(query(&ansi, b"\\StringFileInfo\\040904E4\\FileVers", false).is_none());
+    }
+
+    #[test]
+    fn iphlpapi_reports_the_98_se_versions_without_zero_padding_the_revision() {
+        let resource = builtin_resource("IPHLPAPI.DLL", WindowsVersion::Win98Se);
+        let node = parse(&resource).unwrap();
+        for offset in [8, 16] {
+            assert_eq!(u32_at(&node.value, offset), Some(5 << 16));
+            assert_eq!(u32_at(&node.value, offset + 4), Some((1717 << 16) | 2));
+        }
+        for field in ["FileVersion", "ProductVersion"] {
+            let key = format!("\\StringFileInfo\\040904B0\\{field}");
+            let value = query(resource.bytes(), key.as_bytes(), true).unwrap();
+            assert_eq!(value.text.unwrap(), b"5.00.1717.2\0");
+        }
     }
 
     #[test]

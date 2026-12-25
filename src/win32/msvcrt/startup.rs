@@ -136,10 +136,109 @@ pub fn getenv(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(find_variable(cpu, &name)?.map_or(0, |(at, _)| at))
 }
 
-/// _putenv("NAME=value"): the variable set, or with no value removed,
-/// in `_environ` and the process's environment. 0, or -1.
+/// Whether `s` ("NAME=value"), a string of `_wenviron`, is the variable
+/// `name`'s, in any case.
+fn is_wide_variable(s: &[u16], name: &[u16]) -> bool {
+    let same = |(a, b): (&u16, &u16)| match (u8::try_from(*a), u8::try_from(*b)) {
+        (Ok(a), Ok(b)) => a.eq_ignore_ascii_case(&b),
+        _ => a == b,
+    };
+    s.get(name.len()) == Some(&u16::from(b'=')) && s.iter().zip(name).all(same)
+}
+
+/// The strings of `_wenviron`, with their addresses.
+fn wide_environment(cpu: &mut Cpu) -> Option<Vec<(u32, Vec<u16>)>> {
+    let environ = read32(cpu, var_at(V_WENVIRON))?;
+    let mut out = Vec::new();
+    for i in 0.. {
+        let at = read32(cpu, environ + 4 * i)?;
+        if at == 0 {
+            break;
+        }
+        out.push((at, wstr(cpu, at)?));
+    }
+    Some(out)
+}
+
+/// _wgetenv(name): the value in `_wenviron`'s string, or NULL, also when
+/// there is no memory for `_wenviron`.
+pub fn wgetenv(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let name = wstr(cpu, args[0])?;
+    if make_wide(cpu).is_none() {
+        return Some(0);
+    }
+    let found = wide_environment(cpu)?
+        .into_iter()
+        .find(|(_, s)| is_wide_variable(s, &name));
+    Some(found.map_or(0, |(at, _)| at + 2 * (name.len() as u32 + 1)))
+}
+
+/// _wputenv(L"NAME=value"): the text as it is in `_wenviron`, which the
+/// first call makes, and in the system's code page in `_environ`. The two
+/// differ in a character that the code page lacks ("_environ, _wenviron"
+/// in Microsoft's C runtime reference). The process's own environment
+/// stays as it was: SetEnvironmentVariableW is a stub on Windows 98 SE
+/// (WMOVE.EXE of fixtures/probe-msvcrt-wide-files).
+pub fn wputenv(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let wide = wstr(cpu, args[0])?;
+    if make_wide(cpu).is_none() {
+        return Some(EOF);
+    }
+    let text = crate::win32::nls::ansi(cpu).encode(&wide);
+    let answer = set_variable(cpu, &text, &wide)?;
+    if answer == 0 {
+        crate::win32::set_last_error(cpu, super::io::ERROR_CALL_NOT_IMPLEMENTED);
+    }
+    Some(answer)
+}
+
+/// _putenv("NAME=value"): in the process's environment too, as
+/// SetEnvironmentVariableA changes it.
 pub fn putenv(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let text = cstr(cpu, args[0])?;
+    let wide = crate::win32::nls::ansi(cpu).decode(&text);
+    let answer = set_variable(cpu, &text, &wide)?;
+    if answer == 0
+        && let Some(eq) = text.iter().position(|&b| b == b'=')
+    {
+        let name = crate::dosstr::from_bytes(&text[..eq]);
+        let value = crate::dosstr::from_bytes(&text[eq + 1..]);
+        let environment = &mut super::super::process(cpu).environment;
+        let prefix = format!("{}=", name.to_ascii_uppercase());
+        environment.retain(|s| !s.to_ascii_uppercase().starts_with(&prefix));
+        if !value.is_empty() {
+            environment.push(format!("{}={}", name, value));
+        }
+    }
+    Some(answer)
+}
+
+/// A new array for `_wenviron` with the variable of `text` ("NAME=value")
+/// set, or with no value removed. The other strings stay where they are.
+/// None when there is no memory for it.
+fn wide_environment_with(cpu: &mut Cpu, text: &[u16]) -> Option<u32> {
+    let eq = text.iter().position(|&c| c == u16::from(b'='))?;
+    let mut strings: Vec<u32> = wide_environment(cpu)?
+        .into_iter()
+        .filter(|(_, s)| !is_wide_variable(s, &text[..eq]))
+        .map(|(at, _)| at)
+        .collect();
+    if eq + 1 < text.len() {
+        let copy = heap_alloc(cpu, 2 * text.len() as u32 + 2)?;
+        put_wstr(cpu, copy, text)?;
+        strings.push(copy);
+    }
+    strings.push(0);
+    let array = heap_alloc(cpu, 4 * strings.len() as u32)?;
+    let words: Vec<u8> = strings.iter().flat_map(|w| w.to_le_bytes()).collect();
+    put(cpu, array, &words)?;
+    Some(array)
+}
+
+/// Set the variable of `text` ("NAME=value"), or with no value remove it,
+/// in `_environ`, and in `_wenviron` once that is made, as `wide` has it.
+/// 0, or -1.
+fn set_variable(cpu: &mut Cpu, text: &[u8], wide: &[u16]) -> Option<u32> {
     let Some(eq) = text.iter().position(|&b| b == b'=') else {
         return Some(EOF);
     };
@@ -162,7 +261,7 @@ pub fn putenv(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         let Some(copy) = heap_alloc(cpu, text.len() as u32 + 1) else {
             return Some(EOF);
         };
-        put_cstr(cpu, copy, &text)?;
+        put_cstr(cpu, copy, text)?;
         strings.push(copy);
     }
     let Some(array) = heap_alloc(cpu, 4 * (strings.len() as u32 + 1)) else {
@@ -171,17 +270,35 @@ pub fn putenv(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     strings.push(0);
     let words: Vec<u8> = strings.iter().flat_map(|w| w.to_le_bytes()).collect();
     put(cpu, array, &words)?;
-    write32(cpu, var_at(V_ENVIRON), array)?;
-    // The process's own, as SetEnvironmentVariable changes it.
-    let name = crate::dosstr::from_bytes(name);
-    let value = crate::dosstr::from_bytes(value);
-    let environment = &mut super::super::process(cpu).environment;
-    let prefix = format!("{}=", name.to_ascii_uppercase());
-    environment.retain(|s| !s.to_ascii_uppercase().starts_with(&prefix));
-    if !value.is_empty() {
-        environment.push(format!("{}={}", name, value));
+    if read32(cpu, var_at(V_WARGV))? != 0 {
+        let Some(wide) = wide_environment_with(cpu, wide) else {
+            return Some(EOF);
+        };
+        write32(cpu, var_at(V_WENVIRON), wide)?;
     }
+    write32(cpu, var_at(V_ENVIRON), array)?;
     Some(0)
+}
+
+/// A copy of `s` in UTF-16, from the system's code page, as
+/// GetCommandLineW and GetEnvironmentStringsW have the text.
+fn wide_copy(cpu: &mut Cpu, s: &[u8]) -> Option<u32> {
+    let w = crate::win32::nls::ansi(cpu).decode(s);
+    let at = heap_alloc(cpu, 2 * w.len() as u32 + 2)?;
+    put_wstr(cpu, at, &w)?;
+    Some(at)
+}
+
+/// The NULL-ended array of strings at `at`, copied with `wide_copy`.
+fn wide_array(cpu: &mut Cpu, at: u32) -> Option<u32> {
+    let strings = string_array(cpu, at)?;
+    let array = heap_alloc(cpu, 4 * (strings.len() as u32 + 1))?;
+    for (i, (_, s)) in strings.iter().enumerate() {
+        let copy = wide_copy(cpu, s)?;
+        write32(cpu, array + 4 * i as u32, copy)?;
+    }
+    write32(cpu, array + 4 * strings.len() as u32, 0)?;
+    Some(array)
 }
 
 /// The wide copies of the arguments, environment, command line and
@@ -190,25 +307,6 @@ fn make_wide(cpu: &mut Cpu) -> Option<()> {
     if read32(cpu, var_at(V_WARGV))? != 0 {
         return Some(());
     }
-    // The system's code page, as GetCommandLineW and
-    // GetEnvironmentStringsW have the text.
-    let acp = crate::win32::nls::ansi(cpu);
-    let wide_copy = |cpu: &mut Cpu, s: &[u8]| -> Option<u32> {
-        let w = acp.decode(s);
-        let at = heap_alloc(cpu, 2 * w.len() as u32 + 2)?;
-        put_wstr(cpu, at, &w)?;
-        Some(at)
-    };
-    let wide_array = |cpu: &mut Cpu, at: u32| -> Option<u32> {
-        let strings = string_array(cpu, at)?;
-        let array = heap_alloc(cpu, 4 * (strings.len() as u32 + 1))?;
-        for (i, (_, s)) in strings.iter().enumerate() {
-            let copy = wide_copy(cpu, s)?;
-            write32(cpu, array + 4 * i as u32, copy)?;
-        }
-        write32(cpu, array + 4 * strings.len() as u32, 0)?;
-        Some(array)
-    };
     let argv = read32(cpu, var_at(V_ARGV))?;
     let wargv = wide_array(cpu, argv)?;
     let environ = read32(cpu, var_at(V_ENVIRON))?;
@@ -1622,10 +1720,14 @@ pub fn cxx_unhandled_filter_address() -> u32 {
     own_handler("__CxxUnhandledExceptionFilter")
 }
 
-/// The filter MSVCRT.DLL sets when it loads: terminate() for a C++
-/// exception nothing took. For another it returns 0, and the process ends
-/// as it does with no filter. (MSVCRT.DLL calls a filter set before it
-/// loaded; here one set before stays in place of this one.)
+/// The filter MSVCRT.DLL sets when it loads, in place of the one there
+/// was: terminate() for a C++ exception nothing took. For any other
+/// exception, a record with the C++ code but not its three parameters
+/// and magic number among them, it calls the filter that was there
+/// before it loaded, if there was one, and returns what that returns,
+/// as Windows 98 SE's does (fixtures/probe-msvcrt-filter, `crtuef2.c`'s
+/// step 4). With none it returns 0, and the process ends as it does with
+/// no filter.
 pub fn cxx_unhandled_filter(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let record = read32(cpu, args[0])?;
     if read32(cpu, record)? == CXX_EXCEPTION
@@ -1634,7 +1736,20 @@ pub fn cxx_unhandled_filter(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     {
         return terminate(cpu, &[]);
     }
+    let previous = read32(cpu, state_at(S_PREV_FILTER))?;
+    if previous != 0 {
+        let resume = call::here(cpu);
+        if call_program(cpu, previous, &[args[0]], C_PREV_FILTER, resume, &[]) {
+            return None;
+        }
+    }
     Some(0)
+}
+
+/// The filter there was before MSVCRT.DLL loaded returned `value`, which
+/// MSVCRT's filter returns.
+pub fn previous_filter_returned(cpu: &mut Cpu, value: u32, call: Call) {
+    call::finish(cpu, call.resume, value);
 }
 
 /// Whether the record at `record` is a `throw;`: a C++ exception with no
@@ -2254,13 +2369,58 @@ fn inherit_block(cpu: &mut Cpu) -> Vec<u8> {
     block
 }
 
-/// Start the program `path` with the arguments `argv`, joined by spaces
+/// The full path of the program `name` for the _spawn and _exec
+/// functions: from the current directory, a name without an extension
+/// with ".COM", ".EXE", ".BAT" and ".CMD" in turn. A batch file then
+/// starts only if argv[0] has its extension (kernel32/process.rs,
+/// `spawn_in`), and a .CMD never does. A drive without a path in front of
+/// the name isn't taken. Those
+/// with a p in their name (`on_path`) look in PATH's directories next for
+/// a name without a path. None of them looks in the running program's
+/// directory or the system's (fixtures/probe-application-name, Windows 98
+/// SE's MSVCRT.DLL). Windows 98 SE's own PATH has the Windows directory
+/// (fixtures/probe-win98-environment) and the built-in DOS's doesn't, so
+/// that comes after PATH's: "_spawnlp" of NOTEPAD.EXE starts it there.
+fn find_program(cpu: &mut Cpu, name: &str, on_path: bool) -> Option<String> {
+    use super::super::kernel32::files;
+    let file = name.rsplit(['\\', '/', ':']).next().unwrap_or(name);
+    let has_path = file.len() != name.len();
+    if name.len() == file.len() + 2 && name.as_bytes()[1] == b':' {
+        return None;
+    }
+    let extensions: &[&str] = if file.contains('.') {
+        &[""]
+    } else {
+        &[".COM", ".EXE", ".BAT", ".CMD"]
+    };
+    let mut directories = vec![files::current_directory(cpu)];
+    if on_path && !has_path {
+        let path = files::expand(cpu, "%PATH%");
+        directories.extend(path.split(';').filter(|d| !d.is_empty()).map(str::to_string));
+        directories.push(super::super::loader::WINDOWS_DIR.to_string());
+    }
+    directories.chunks(1).find_map(|directory| {
+        extensions
+            .iter()
+            .find_map(|e| files::search_in(cpu, directory, &format!("{name}{e}")))
+    })
+}
+
+/// Start the program `path`, looked for on PATH too if `on_path`
+/// (`find_program`), with the arguments `argv`, joined by spaces
 /// as MSVCRT joins them, and the environment `envp` (NULL for the
 /// running one's), as `mode` says: _P_WAIT waits for it and gives its
 /// exit code, _P_NOWAIT gives its process handle, _P_OVERLAY ends this
 /// process; the others start it and give 0. -1, errno set, when it
 /// can't start.
-fn spawn(cpu: &mut Cpu, mode: u32, path: u32, argv: u32, envp: u32) -> Option<u32> {
+fn spawn(
+    cpu: &mut Cpu,
+    mode: u32,
+    path: u32,
+    argv: u32,
+    envp: u32,
+    on_path: bool,
+) -> Option<u32> {
     let path = crate::dosstr::from_bytes(&cstr(cpu, path)?);
     let line = string_list(cpu, argv)?.join(" ");
     let environment = match envp {
@@ -2271,6 +2431,11 @@ fn spawn(cpu: &mut Cpu, mode: u32, path: u32, argv: u32, envp: u32) -> Option<u3
         set_errno(cpu, EINVAL);
         return Some(EOF);
     }
+    let Some(path) = find_program(cpu, &path, on_path) else {
+        set_doserrno(cpu, 2);
+        set_errno(cpu, ENOENT);
+        return Some(EOF);
+    };
     let size = super::super::kernel32::STARTUPINFO_SIZE;
     let mut startup = vec![0u8; size as usize];
     startup[..4].copy_from_slice(&size.to_le_bytes());
@@ -2337,31 +2502,54 @@ pub fn spawned(cpu: &mut Cpu, _: u32, call: Call) {
     call::finish(cpu, call.resume, code);
 }
 
-/// _spawnv(mode, path, argv) and _spawnvp, which looks in PATH too.
+/// _spawnv(mode, path, argv).
 pub fn spawnv(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    spawn(cpu, args[0], args[1], args[2], 0)
+    spawn(cpu, args[0], args[1], args[2], 0, false)
+}
+
+/// _spawnvp(mode, name, argv): _spawnv, which looks in PATH too.
+pub fn spawnvp(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    spawn(cpu, args[0], args[1], args[2], 0, true)
 }
 
 /// _spawnve(mode, path, argv, envp).
 pub fn spawnve(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    spawn(cpu, args[0], args[1], args[2], args[3])
+    spawn(cpu, args[0], args[1], args[2], args[3], false)
 }
 
-/// _spawnl(mode, path, arg0, ..., NULL) and _spawnlp.
+/// _spawnl(mode, path, arg0, ..., NULL).
 pub fn spawnl(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let argv = varargs(cpu, 2);
-    spawn(cpu, args[0], args[1], argv, 0)
+    spawn(cpu, args[0], args[1], argv, 0, false)
 }
 
-/// _execv(path, argv) and _execvp: the program in this one's place.
+/// _spawnlp(mode, name, arg0, ..., NULL): _spawnl, which looks in PATH
+/// too.
+pub fn spawnlp(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let argv = varargs(cpu, 2);
+    spawn(cpu, args[0], args[1], argv, 0, true)
+}
+
+/// _execv(path, argv): the program in this one's place.
 pub fn execv(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    spawn(cpu, P_OVERLAY, args[0], args[1], 0)
+    spawn(cpu, P_OVERLAY, args[0], args[1], 0, false)
 }
 
-/// _execl(path, arg0, ..., NULL) and _execlp.
+/// _execvp(name, argv): _execv, which looks in PATH too.
+pub fn execvp(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    spawn(cpu, P_OVERLAY, args[0], args[1], 0, true)
+}
+
+/// _execl(path, arg0, ..., NULL).
 pub fn execl(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let argv = varargs(cpu, 1);
-    spawn(cpu, P_OVERLAY, args[0], argv, 0)
+    spawn(cpu, P_OVERLAY, args[0], argv, 0, false)
+}
+
+/// _execlp(name, arg0, ..., NULL): _execl, which looks in PATH too.
+pub fn execlp(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let argv = varargs(cpu, 1);
+    spawn(cpu, P_OVERLAY, args[0], argv, 0, true)
 }
 
 // The heap.
@@ -2508,11 +2696,13 @@ pub fn setlocale(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         // and setlocale(LC_NUMERIC, "C").
         if args[0] == LC_ALL || args[0] == LC_CTYPE {
             set_state(cpu, S_CTYPE, locale);
-            let page = match locale {
-                0 => 0,
-                _ => crate::win32::nls::ansi(cpu).number(),
+            let cp = match locale {
+                0 => None,
+                _ => Some(crate::win32::nls::ansi(cpu)),
             };
+            let page = cp.map_or(0, crate::win32::nls::CodePage::number);
             write32(cpu, var_at(V_LC_CODEPAGE), page)?;
+            super::update_ctype_for_locale(cpu, cp)?;
         }
     }
     Some(if state(cpu, S_LOCALE) == 0 {

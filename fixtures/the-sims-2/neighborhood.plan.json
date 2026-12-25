@@ -15,7 +15,6 @@
  "setups": {
   "opengl": {
    "window": "hidden",
-   "toadforce_gl": true,
    "renderer": [
     "video.toadforce.renderer",
     "OpenGL"
@@ -23,7 +22,17 @@
    "answers": {
     "/api/status": [
      "video.toadforce.commands",
-     "video.toadforce.host.counts",
+     "video.toadforce.host.counts.batches",
+     "video.toadforce.host.counts.runs",
+     "video.toadforce.host.counts.transformed_runs",
+     "video.toadforce.host.counts.surface_uploads",
+     "video.toadforce.host.counts.texture_uploads",
+     "video.toadforce.host.counts.texture_images",
+     "video.toadforce.host.counts.texture_converts",
+     "video.toadforce.host.counts.clears",
+     "video.toadforce.host.counts.blits",
+     "video.toadforce.host.counts.writes",
+     "video.toadforce.host.counts.failed_programs",
      "activity.flips"
     ]
    }
