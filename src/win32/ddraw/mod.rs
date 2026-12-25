@@ -78,12 +78,19 @@ pub static DLL: Dll = Dll {
     name: "DDRAW.DLL",
     base: 0xBFA0_0000,
     apis: APIS,
-    vars: &[Var {
-        name: "IsLostCache",
-        ordinal: 0,
-        size: surface::IS_LOST_SLOTS * 4,
-    }],
-    init: None,
+    vars: &[
+        Var {
+            name: "IsLostCache",
+            ordinal: 0,
+            size: surface::IS_LOST_SLOTS * 4,
+        },
+        Var {
+            name: "Direct3DDevices",
+            ordinal: 0,
+            size: d3d::direct3d::KEPT_SIZE,
+        },
+    ],
+    init: Some(d3d::direct3d::init),
     term: None,
     vtables: VTABLES,
     resources: None,
@@ -823,6 +830,10 @@ static VTABLES: &[Vtable] = &[
 /// window of exclusive mode gave up the screen to another program's
 /// (`DirectDraw::deactivated`). An older state's objects have kept it.
 pub const DEACTIVATED_SAVED: u16 = 145;
+/// The W32 section's version that saves the mode a DirectDraw object set
+/// (`DirectDraw::own_mode`). A program loaded from an older state while
+/// its window is away comes back in the desktop's mode.
+pub const OWN_MODE_SAVED: u16 = 240;
 
 /// The vtables' places.
 pub const V_DD1: usize = 0;

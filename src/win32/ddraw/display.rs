@@ -339,13 +339,25 @@ pub fn holds_surfaces(cpu: &Cpu, ending: u32) -> bool {
     })
 }
 
-/// The mode DirectDraw set, which is the screen's (USER32's
+/// The mode DirectDraw or Glide set, which is the screen's (USER32's
 /// `sysparams::display_mode`): width, height and bits a pixel. None
-/// while the display is the desktop's, or Glide's.
+/// while the display is the desktop's.
+///
+/// 3dfx's Glide 2 for a Banshee or Voodoo3 sets its mode through a
+/// DirectDraw object of its own, so Windows' screen takes the size and
+/// windows get WM_DISPLAYCHANGE (fixtures/probe-glide-control-ddraw and
+/// fixtures/probe-glide-screen). A Voodoo Graphics or Voodoo2 shows its
+/// own picture beside the display adapter's, whose mode stays.
 pub fn screen_mode(cpu: &Cpu) -> Option<(u32, u32, u32)> {
     let display = &cpu.bus.win32.ddraw.display;
-    let own = display.mode_owner != GLIDE && !raw_vga_has_display(display.mode_owner);
+    let own = !raw_vga_has_display(display.mode_owner);
     (display.mode.0 != 0 && own).then_some(display.mode)
+}
+
+/// Whether the display's picture is Glide's (`take`), on which nothing
+/// GDI or DirectDraw draws shows.
+pub fn glide_picture(cpu: &Cpu) -> bool {
+    cpu.bus.win32.ddraw.display.mode_owner == GLIDE
 }
 
 /// The modes DirectDraw offers, as width, height and bits a pixel,
@@ -388,10 +400,15 @@ pub fn set_mode(cpu: &mut Cpu, owner: u32, w: u32, h: u32, bpp: u32) -> u32 {
 }
 
 /// Set the mode for `owner`, any the adapter has: the surfaces in video
-/// memory are lost, and the mouse moves over the picture. Unless it is
-/// Glide's, the screen takes the mode's size (`display_changed`).
+/// memory are lost, the screen takes the mode's size (`display_changed`)
+/// and the mouse moves over the picture.
 fn set(cpu: &mut Cpu, owner: u32, w: u32, h: u32, bpp: u32, hz: u32) -> Option<Mode> {
     let old = display_mode(cpu);
+    let from_glide = glide_picture(cpu);
+    // Whether the mode is on the screen, and not the text screen or a
+    // picture that DirectDraw's or the desktop's palette isn't for.
+    let on = screen_mode(cpu).is_some() || !owns_display(cpu) && cpu.bus.win32.user.desktop;
+    let colors = (on && old.2 == 8 && bpp == 8).then(|| screen::colors(cpu));
     // Before the mode set, which clears the new picture's part of video
     // memory. If the adapter has no such mode, the textures stay in
     // system memory, where they work as well.
@@ -404,16 +421,28 @@ fn set(cpu: &mut Cpu, owner: u32, w: u32, h: u32, bpp: u32, hz: u32) -> Option<M
     display.mode_owner = owner;
     *display.vdd_tid = 0;
     *display.dispdib_depth = 0;
+    // From one mode of 256 colours to another, the DAC keeps its colours.
+    // Windows writes those that DirectDraw or GDI put there last again,
+    // so it replaces any that the program wrote through the ports. From a
+    // mode of more colours the DAC gets the system palette, even if the
+    // primary surface has a palette still. So it is on Windows 98 SE with
+    // an S3 ViRGE's driver (fixtures/probe-ddraw-exclusive-palette).
+    if let Some(colors) = colors {
+        screen::set_colors(cpu, 0, &colors);
+    } else if owner != GLIDE {
+        crate::win32::gdi32::palette::show_system_palette(cpu);
+    }
     display_changed(cpu, old);
     // A mode DirectDraw changed has every window to paint again, with
     // its frame and an erase, as Windows 98 SE gives them
     // (tests/win32/data/win98-ddraw-erase-order.c); setting the mode the
-    // screen has gives nothing to paint. Glide's picture isn't GDI's.
-    if owner != GLIDE && display_mode(cpu) != old {
+    // screen has gives nothing to paint. Glide's picture isn't GDI's, so
+    // after it the windows paint again in a mode like Glide's too.
+    if owner != GLIDE && (from_glide || display_mode(cpu) != old) {
         crate::win32::user32::paint::redraw_screen(cpu);
     }
-    // After `display_changed`, which keeps the mouse on the screen as
-    // Windows sees it: a mode Glide set can be larger.
+    // `display_changed` moves the mouse's range only while the desktop
+    // is on the screen.
     let mouse = &mut cpu.bus.mouse;
     (mouse.min_x, mouse.max_x, mouse.min_y, mouse.max_y) = (0, w as i32 - 1, 0, h as i32 - 1);
     Some(mode)
@@ -627,14 +656,19 @@ fn primary_of(cpu: &mut Cpu, id: u32) -> Option<((u32, u32, u32), u32)> {
     Some(((s.width, s.height, s.format.bits), s.palette))
 }
 
-/// The DirectDraw object `id` has the screen again after a DOS program
-/// took it: the mode of its primary surface is set again, with its
-/// palette, as Windows 98 SE's DirectDraw does when the window is
-/// restored (fixtures/probe-dos-child-suspended, `dosscr.c`).
-pub fn primary_mode_again(cpu: &mut Cpu, id: u32) {
-    let Some(((w, h, bpp), palette)) = primary_of(cpu, id) else {
+/// The DirectDraw object `id` has the screen again after a DOS program or
+/// another program's window took it: the mode it set is set again, with
+/// its primary surface's palette, as Windows 98 SE's DirectDraw does when
+/// the window is restored (fixtures/probe-dos-child-suspended,
+/// `dosscr.c`, and fixtures/probe-ddraw-deactivate). Nothing changes for
+/// an object that set none, or that has set one meanwhile.
+pub fn own_mode_again(cpu: &mut Cpu, id: u32) {
+    let mode = super::directdraw::ddraw(cpu, id).map_or((0, 0, 0), |d| *d.own_mode);
+    let (w, h, bpp) = mode;
+    if w == 0 || state(cpu).display.mode_owner == id && display_mode(cpu) == mode {
         return;
-    };
+    }
+    let palette = primary_of(cpu, id).map_or(0, |(_, p)| p);
     if set(cpu, id, w, h, bpp, 60).is_some() && palette != 0 {
         super::palette::show(cpu, palette);
     }
@@ -872,7 +906,14 @@ pub fn leave_exclusive(cpu: &mut Cpu, id: u32, restore_mode: bool) {
         return;
     }
     display.exclusive = 0;
-    if restore_mode && display.mode_owner == id {
+    // A mode that stays on the screen is still the object's, but one that
+    // went with its window isn't set again after exclusive mode.
+    if let Some(d) = super::directdraw::ddraw(cpu, id)
+        && (restore_mode || *d.deactivated)
+    {
+        *d.own_mode = (0, 0, 0);
+    }
+    if restore_mode && state(cpu).display.mode_owner == id {
         restore(cpu);
         return;
     }

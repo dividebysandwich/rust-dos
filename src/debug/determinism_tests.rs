@@ -1494,9 +1494,11 @@ fn every_device_ends_alike_wherever_the_host_folders_are() {
     let frames = || Frames::new(16, 25, 0x5EED);
     let a = run("place", frames(), Leak::None, Extra::None);
     let b = run("place-in-a-folder-with-a-longer-name", frames(), Leak::None, Extra::None);
-    // The paths are in DOS's drives (`DOS.disk`), and the section's
-    // header has its length.
-    let paths = |d: &String| d.starts_with("DOS (") || d.starts_with("DOS.disk (");
+    // The paths are in DOS's drives (`DOS.disk`) and in what each drive's
+    // mount gave the machine (`OWNS`, savestate/owners.rs), whose code is
+    // over them, and the headers of both sections have their lengths.
+    let held = ["DOS (", "DOS.disk (", "OWNS ("];
+    let paths = |d: &String| held.iter().any(|part| d.starts_with(part));
     for (x, y) in a.iter().zip(&b) {
         let differ: Vec<String> = differences(x, y).into_iter().filter(|d| !paths(d)).collect();
         assert!(differ.is_empty(), "at {} ms the runs differ in: {}", x.ms, differ.join(", "));
@@ -1592,6 +1594,7 @@ const ABSENT_SECTIONS: &[(&str, &str)] = &[
     ("LABL", "labels SetVolumeLabelA gave drives: the run starts no Win32 program"),
     ("ALIA", "host folders' aliases other than those made afresh: the run makes no long names"),
     ("ODSC", "the discs of open files that aren't in their drives: the run changes no disc"),
+    ("JOIN", "the discs that joined a drive's own: the run changes no disc"),
     ("DIMG", "the disk images written to are a booted system's"),
 ];
 

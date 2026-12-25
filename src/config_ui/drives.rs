@@ -5,8 +5,8 @@ use super::browser::{Browser, IMAGES, MT32_ROMS, SOUNDFONTS};
 use super::dialog::{self, Event, MountDialog};
 use super::item::Item;
 use super::{ConfigUi, Host, Pick, UiKey, bootable, shareable};
-use crate::disk::{DRIVE_C, DriveInfo, DriveKind, drive_number, numbered_unit};
-use crate::mount::{contract_home, expand_host_path};
+use crate::disk::{DRIVE_C, DriveInfo, DriveKind, Picked, drive_number, numbered_unit};
+use crate::mount::{contract_home, display_host_path, expand_host_path};
 use std::path::Path;
 
 impl ConfigUi {
@@ -143,6 +143,7 @@ impl ConfigUi {
     /// frontend picked): show them as they are now, and what happened.
     pub fn drives_changed(&mut self, host: &dyn Host, message: &str) {
         self.refresh_drives(host, None);
+        self.refresh_insert_disc(host);
         self.info(message);
     }
 
@@ -216,7 +217,20 @@ impl ConfigUi {
                             let shown = contract_home(&path, self.home.as_deref());
                             let boot = if boots { ", booting at startup once saved (F2)" } else { "" };
                             let note = self.booted_note(drive);
-                            format!("{} is mounted as {} {}{}{}", dialog::drive_title(drive), kind, shown, boot, note)
+                            match drive {
+                                // Many look for a setting of its folder.
+                                DRIVE_C => format!(
+                                    "Drive C: is mounted; F2 keeps it for the next start: {kind} {shown}{boot}{note}"
+                                ),
+                                _ => format!(
+                                    "{} is mounted as {} {}{}{}",
+                                    dialog::drive_title(drive),
+                                    kind,
+                                    shown,
+                                    boot,
+                                    note
+                                ),
+                            }
                         }
                         Err(e) => return self.error(e),
                     }
@@ -313,6 +327,10 @@ impl ConfigUi {
             ),
             Pick::AchievementsArchive => ("Pick the zip or .dosz the game came in", String::new(), false, &["zip", "dosz"][..]),
             Pick::Manual => ("Pick a manual: a PDF or a picture", String::new(), false, &["pdf", "png", "jpg", "jpeg", "gif"][..]),
+            Pick::Disc => {
+                let current = self.insert_disc.as_ref().map(|i| display_host_path(i.current()));
+                ("Pick the disc to insert", current.unwrap_or_default(), false, IMAGES)
+            }
             Pick::ImagePath => (
                 "Pick the directory for the new image",
                 self.image_dialog.as_ref().map(|d| d.path.text()).unwrap_or_default(),
@@ -398,6 +416,7 @@ impl ConfigUi {
                         Err(e) => self.error(e.to_string()),
                     },
                     Pick::Manual => self.add_manual(&path, host),
+                    Pick::Disc => self.insert_picked(&path, Picked::Named, host),
                     Pick::AchievementsArchive => match host.identify_game(&path) {
                         Ok(message) => {
                             self.info(message);

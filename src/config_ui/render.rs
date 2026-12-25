@@ -39,6 +39,10 @@ impl ConfigUi {
             self.layer = None;
             return self.draw_outside_box(frame);
         }
+        if self.almanac_box.is_some() {
+            self.layer = None;
+            return self.draw_almanac_box(frame);
+        }
         if self.manual_page_shown() {
             return self.draw_manual_page(frame);
         }
@@ -53,8 +57,11 @@ impl ConfigUi {
 
         // Frame, title, tabs and separators.
         g.line(0, 0xC9, 0xCD, 0xBB, draw::BORDER);
-        let title = " Rust-DOS settings ";
-        g.text((cols - title.len()) / 2, 0, title, draw::BRIGHT);
+        let title = match &self.insert_disc {
+            Some(insert) => insert.title(),
+            None => " Rust-DOS settings ".to_string(),
+        };
+        g.text(cols.saturating_sub(title.len()) / 2, 0, &title, draw::BRIGHT);
         for row in 1..rows - 1 {
             g.char(0, row, 0xBA, draw::BORDER);
             g.char(cols - 1, row, 0xBA, draw::BORDER);
@@ -62,7 +69,12 @@ impl ConfigUi {
         g.line(2, 0xC7, 0xC4, 0xB6, draw::BORDER);
         g.line(rows - 4, 0xC7, 0xC4, 0xB6, draw::BORDER);
         g.line(rows - 1, 0xC8, 0xCD, 0xBC, draw::BORDER);
-        self.draw_tabs(&mut g);
+        // The disc to insert is asked over the program, and not on a page.
+        if self.insert_disc.is_some() {
+            self.draw_disc_now(&mut g, 1);
+        } else {
+            self.draw_tabs(&mut g);
+        }
 
         // The page, or what is open over it.
         let content = 3..rows - 4;
@@ -74,6 +86,8 @@ impl ConfigUi {
             self.draw_chooser(&mut g, content.clone());
         } else if self.browser.is_some() {
             self.draw_browser(&mut g, content.clone());
+        } else if self.insert_disc.is_some() {
+            self.draw_insert_disc(&mut g, content.clone());
         } else if self.manual.is_some() {
             self.draw_manual_list(&mut g, content.clone());
         } else if self.dialog.is_some() {
@@ -136,6 +150,7 @@ impl ConfigUi {
                 let color = if status.error { draw::ERROR } else { draw::GOOD };
                 g.text_to(2, status_row, &fit(&status.text, cols - 4), color, cols - 2);
             }
+            None if self.insert_disc.is_some() => {}
             // The program running behind the page, which the window
             // otherwise pauses: said instead of the file's name.
             None if self.runs_on_page() => {
@@ -874,6 +889,13 @@ impl ConfigUi {
             }
             hints.push(("Esc", "Cancel", Esc));
             hints
+        } else if let Some(insert) = &self.insert_disc {
+            let mut hints = vec![("Enter", "Insert", Enter)];
+            if insert.has_drives() {
+                hints.push(("\u{2190}\u{2192}", "Drive", Right));
+            }
+            hints.push(("Esc", "Cancel", Esc));
+            hints
         } else if self.manual.is_some() {
             vec![("Enter", "Open", Enter), ("Ins", "Add", Insert), ("F1", "Help", Help), ("Esc", "Back", Esc)]
         } else if self.dialog.is_some() {
@@ -895,8 +917,12 @@ impl ConfigUi {
             self.almanac_hints()
         } else if self.disc_game.is_some() {
             self.disc_game_hints()
-        } else if self.installer_game.is_some() {
-            vec![("Tab", "Next", Tab), ("Enter", "Install", Enter), ("Esc", "Cancel", Esc)]
+        } else if let Some(view) = &self.installer_game {
+            vec![
+                ("Tab", "Next", Tab),
+                ("Enter", view.enter_hint(), Enter),
+                ("Esc", "Cancel", Esc),
+            ]
         } else if self.confirm_launch.is_some() {
             vec![("Enter", "Close and start", Enter), ("Esc", "Keep running", Esc)]
         } else if self.confirm_delete.is_some() {

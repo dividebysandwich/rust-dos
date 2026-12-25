@@ -1,0 +1,261 @@
+screen=00000000
+device=00000000
+viewport=00000000
+the first picture, mode 0, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+# whose
+solid, mode 0, states 0 2 1 0: f800 f800 f800 f800 f800 f800 f800 001f 001f
+half red, mode 0, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+ the program's 5 and 6, mode 0, states 1 5 6 1: 800f 800f 800f 800f 800f 800f 800f 001f 001f
+ once more, mode 0, states 1 5 6 1: 800f 800f 800f 800f 800f 800f 800f 001f 001f
+ solid, mode 0, states 0 5 6 0: f800 f800 f800 f800 f800 f800 f800 001f 001f
+ the program's 2 and 1, mode 0, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+ the program's 2 and 2, mode 0, states 1 2 2 1: f81f f81f f81f f81f f81f f81f f81f 001f 001f
+ solid, mode 0, states 0 2 2 0: f800 f800 f800 f800 f800 f800 f800 001f 001f
+ 27 off, mode 0, states 1 2 2 1: f81f f81f f81f f81f f81f f81f f81f 001f 001f
+ back, mode 0, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+# with modes
+mode 1, mode 1, states 1 5 6 1: 800f 800f 800f 800f 800f 800f 800f 001f 001f
+ the program's 2 and 1, mode 1, states 1 5 6 1: 800f 800f 800f 800f 800f 800f 800f 001f 001f
+ solid, mode 1, states 0 5 6 0: f800 f800 f800 f800 f800 f800 f800 001f 001f
+ half red, mode 1, states 1 5 6 1: 800f 800f 800f 800f 800f 800f 800f 001f 001f
+ mode 0, mode 0, states 1 5 6 1: 800f 800f 800f 800f 800f 800f 800f 001f 001f
+ the program's 2 and 1, mode 0, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+ solid, mode 0, states 0 2 1 0: f800 f800 f800 f800 f800 f800 f800 001f 001f
+mode 4 after 2 and 1, mode 4, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+ mode 0, solid, mode 0, states 0 2 1 0: f800 f800 f800 f800 f800 f800 f800 001f 001f
+ half red after 2 and 1, mode 0, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+# alone
+00000001, mode 1, states 1 5 6 1: 800f 800f 800f 800f 800f 800f 800f 001f 001f
+ again, mode 1, states 1 5 6 1: 800f 800f 800f 800f 800f 800f 800f 001f 001f
+ 0 after it, mode 0, states 1 5 6 1: 800f 800f 800f 800f 800f 800f 800f 001f 001f
+ 0 again, mode 0, states 1 5 6 1: 800f 800f 800f 800f 800f 800f 800f 001f 001f
+ then 32, mode 20, states 1 5 6 1: 800f 800f 800f 800f 800f 800f 800f 001f 001f
+new, mode 0, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+00000001, drawn in mode 0 before, mode 1, states 1 5 6 1: 800f 800f 800f 800f 800f 800f 800f 001f 001f
+ again, mode 1, states 1 5 6 1: 800f 800f 800f 800f 800f 800f 800f 001f 001f
+ 0 after it, mode 0, states 1 5 6 1: 800f 800f 800f 800f 800f 800f 800f 001f 001f
+ 0 again, mode 0, states 1 5 6 1: 800f 800f 800f 800f 800f 800f 800f 001f 001f
+ then 32, mode 20, states 1 5 6 1: 800f 800f 800f 800f 800f 800f 800f 001f 001f
+00000002, mode 2, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+ again, mode 2, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+ 0 after it, mode 0, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+ 0 again, mode 0, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+ then 32, mode 20, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+new, mode 0, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+00000002, drawn in mode 0 before, mode 2, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+ again, mode 2, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+ 0 after it, mode 0, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+ 0 again, mode 0, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+ then 32, mode 20, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+00000003, mode 3, states 1 5 6 1: 001f 001f 001f 001f 001f 001f 001f 001f 001f
+ again, mode 3, states 1 5 6 1: 001f 001f 001f 001f 001f 001f 001f 001f 001f
+ 0 after it, mode 0, states 1 5 6 1: 800f 800f 800f 800f 800f 800f 800f 001f 001f
+ 0 again, mode 0, states 1 5 6 1: 800f 800f 800f 800f 800f 800f 800f 001f 001f
+ then 32, mode 20, states 1 5 6 1: 800f 800f 800f 800f 800f 800f 800f 001f 001f
+new, mode 0, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+00000003, drawn in mode 0 before, mode 3, states 1 5 6 1: 001f 001f 001f 001f 001f 001f 001f 001f 001f
+ again, mode 3, states 1 5 6 1: 001f 001f 001f 001f 001f 001f 001f 001f 001f
+ 0 after it, mode 0, states 1 5 6 1: 800f 800f 800f 800f 800f 800f 800f 001f 001f
+ 0 again, mode 0, states 1 5 6 1: 800f 800f 800f 800f 800f 800f 800f 001f 001f
+ then 32, mode 20, states 1 5 6 1: 800f 800f 800f 800f 800f 800f 800f 001f 001f
+00000004, mode 4, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+ again, mode 4, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+ 0 after it, mode 0, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+ 0 again, mode 0, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+ then 32, mode 20, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+new, mode 0, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+00000004, drawn in mode 0 before, mode 4, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+ again, mode 4, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+ 0 after it, mode 0, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+ 0 again, mode 0, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+ then 32, mode 20, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+00000005, mode 5, states 1 5 6 1: 800f 800f 800f 800f 800f 800f 800f 001f 001f
+ again, mode 5, states 1 5 6 1: 800f 800f 800f 800f 800f 800f 800f 001f 001f
+ 0 after it, mode 0, states 1 5 6 1: 800f 800f 800f 800f 800f 800f 800f 001f 001f
+ 0 again, mode 0, states 1 5 6 1: 800f 800f 800f 800f 800f 800f 800f 001f 001f
+ then 32, mode 20, states 1 5 6 1: 800f 800f 800f 800f 800f 800f 800f 001f 001f
+new, mode 0, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+00000005, drawn in mode 0 before, mode 5, states 1 5 6 1: 800f 800f 800f 800f 800f 800f 800f 001f 001f
+ again, mode 5, states 1 5 6 1: 800f 800f 800f 800f 800f 800f 800f 001f 001f
+ 0 after it, mode 0, states 1 5 6 1: 800f 800f 800f 800f 800f 800f 800f 001f 001f
+ 0 again, mode 0, states 1 5 6 1: 800f 800f 800f 800f 800f 800f 800f 001f 001f
+ then 32, mode 20, states 1 5 6 1: 800f 800f 800f 800f 800f 800f 800f 001f 001f
+00000006, mode 6, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+ again, mode 6, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+ 0 after it, mode 0, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+ 0 again, mode 0, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+ then 32, mode 20, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+new, mode 0, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+00000006, drawn in mode 0 before, mode 6, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+ again, mode 6, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+ 0 after it, mode 0, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+ 0 again, mode 0, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+ then 32, mode 20, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+00000008, mode 8, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+ again, mode 8, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+ 0 after it, mode 0, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+ 0 again, mode 0, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+ then 32, mode 20, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+new, mode 0, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+00000008, drawn in mode 0 before, mode 8, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+ again, mode 8, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+ 0 after it, mode 0, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+ 0 again, mode 0, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+ then 32, mode 20, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+00000010, mode 10, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+ again, mode 10, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+ 0 after it, mode 0, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+ 0 again, mode 0, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+ then 32, mode 20, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+new, mode 0, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+00000010, drawn in mode 0 before, mode 10, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+ again, mode 10, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+ 0 after it, mode 0, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+ 0 again, mode 0, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+ then 32, mode 20, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+00000020, mode 20, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+ again, mode 20, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+ 0 after it, mode 0, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+ 0 again, mode 0, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+ then 32, mode 20, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+new, mode 0, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+00000020, drawn in mode 0 before, mode 20, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+ again, mode 20, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+ 0 after it, mode 0, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+ 0 again, mode 0, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+ then 32, mode 20, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+00000021, mode 21, states 1 5 6 1: 800f 800f 800f 800f 800f 800f 800f 001f 001f
+ again, mode 21, states 1 5 6 1: 800f 800f 800f 800f 800f 800f 800f 001f 001f
+ 0 after it, mode 0, states 1 5 6 1: 800f 800f 800f 800f 800f 800f 800f 001f 001f
+ 0 again, mode 0, states 1 5 6 1: 800f 800f 800f 800f 800f 800f 800f 001f 001f
+ then 32, mode 20, states 1 5 6 1: 800f 800f 800f 800f 800f 800f 800f 001f 001f
+new, mode 0, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+00000021, drawn in mode 0 before, mode 21, states 1 5 6 1: 800f 800f 800f 800f 800f 800f 800f 001f 001f
+ again, mode 21, states 1 5 6 1: 800f 800f 800f 800f 800f 800f 800f 001f 001f
+ 0 after it, mode 0, states 1 5 6 1: 800f 800f 800f 800f 800f 800f 800f 001f 001f
+ 0 again, mode 0, states 1 5 6 1: 800f 800f 800f 800f 800f 800f 800f 001f 001f
+ then 32, mode 20, states 1 5 6 1: 800f 800f 800f 800f 800f 800f 800f 001f 001f
+00000040, mode 40, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+ again, mode 40, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+ 0 after it, mode 0, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+ 0 again, mode 0, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+ then 32, mode 20, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+new, mode 0, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+00000040, drawn in mode 0 before, mode 40, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+ again, mode 40, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+ 0 after it, mode 0, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+ 0 again, mode 0, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+ then 32, mode 20, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+80000000, mode 80000000, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+ again, mode 80000000, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+ 0 after it, mode 0, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+ 0 again, mode 0, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+ then 32, mode 20, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+new, mode 0, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+80000000, drawn in mode 0 before, mode 80000000, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+ again, mode 80000000, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+ 0 after it, mode 0, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+ 0 again, mode 0, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+ then 32, mode 20, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+# sorted
+mode 3
+solid, mode 3, states 0 5 6 0: f800 f800 f800 f800 f800 f800 f800 001f 001f
+half red, mode 3, states 0 5 6 0: 001f 001f 001f 001f 001f 001f 001f 001f 001f
+ after Update 780f 780f 780f 780f 780f 780f 780f 001f 001f
+one Render 001f 001f 001f 001f 001f 001f 001f 001f 001f
+ two 001f 001f 001f 001f 001f 001f 001f 001f 001f
+before a solid one 07e0 07e0 07e0 07e0 07e0 07e0 07e0 001f 001f
+two see-through ones 07e0 07e0 07e0 07e0 07e0 07e0 07e0 001f 001f
+ in the other order 07e0 07e0 07e0 07e0 07e0 07e0 07e0 001f 001f
+mode 7
+solid, mode 7, states 0 5 6 0: f800 f800 f800 f800 f800 f800 f800 001f 001f
+half red, mode 7, states 0 5 6 0: 001f 001f 001f 001f 001f 001f 001f 001f 001f
+ after Update 780f 780f 780f 780f 780f 780f 780f 001f 001f
+one Render 001f 001f 001f 001f 001f 001f 001f 001f 001f
+ two 001f 001f 001f 001f 001f 001f 001f 001f 001f
+before a solid one 07e0 07e0 07e0 07e0 07e0 07e0 07e0 001f 001f
+two see-through ones 07e0 07e0 07e0 07e0 07e0 07e0 07e0 001f 001f
+ in the other order 07e0 07e0 07e0 07e0 07e0 07e0 07e0 001f 001f
+mode 23
+solid, mode 23, states 0 5 6 0: f800 f800 f800 f800 f800 f800 f800 001f 001f
+half red, mode 23, states 0 5 6 0: 001f 001f 001f 001f 001f 001f 001f 001f 001f
+ after Update 780f 780f 780f 780f 780f 780f 780f 001f 001f
+one Render 001f 001f 001f 001f 001f 001f 001f 001f 001f
+ two 001f 001f 001f 001f 001f 001f 001f 001f 001f
+before a solid one 07e0 07e0 07e0 07e0 07e0 07e0 07e0 001f 001f
+two see-through ones 07e0 07e0 07e0 07e0 07e0 07e0 07e0 001f 001f
+ in the other order 07e0 07e0 07e0 07e0 07e0 07e0 07e0 001f 001f
+mode 1
+solid, mode 1, states 0 5 6 0: f800 f800 f800 f800 f800 f800 f800 001f 001f
+half red, mode 1, states 1 5 6 1: 800f 800f 800f 800f 800f 800f 800f 001f 001f
+ after Update 800f 800f 800f 800f 800f 800f 800f 001f 001f
+one Render 800f 800f 800f 800f 800f 800f 800f 001f 001f
+ two c007 c007 c007 c007 c007 c007 c007 001f 001f
+before a solid one 800f 800f 800f 800f 800f 800f 800f 001f 001f
+two see-through ones 4017 4017 4017 4017 4017 4017 4017 001f 001f
+ in the other order 03f0 03f0 03f0 03f0 03f0 03f0 03f0 001f 001f
+# not drawn
+1 and 0 before the first picture, mode 0, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+the next device, mode 0, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+ 0 set, mode 0, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+the first device, mode 0, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+# back
+mode 1, mode 1, states 1 5 6 1: 800f 800f 800f 800f 800f 800f 800f 001f 001f
+ 0, mode 0, states 1 5 6 1: 800f 800f 800f 800f 800f 800f 800f 001f 001f
+ the program's 27 off, mode 0, states 1 5 6 1: 800f 800f 800f 800f 800f 800f 800f 001f 001f
+ flat, mode 0, states 1 5 6 1: 800f 800f 800f 800f 800f 800f 800f 001f 001f
+ gouraud, mode 0, states 1 5 6 1: 800f 800f 800f 800f 800f 800f 800f 001f 001f
+ shades, mode 0, states 1 5 6 1: 800f 800f 800f 800f 800f 800f 800f 001f 001f
+ texture quality, mode 0, states 1 5 6 1: 800f 800f 800f 800f 800f 800f 800f 001f 001f
+ buffers, mode 0, states 1 5 6 1: 800f 800f 800f 800f 800f 800f 800f 001f 001f
+ update, mode 0, states 1 5 6 1: 800f 800f 800f 800f 800f 800f 800f 001f 001f
+ a new view, mode 0, states 1 5 6 1: 800f 800f 800f 800f 800f 800f 800f 001f 001f
+a device beside it, mode 0, states 1 5 6 1: 800f 800f 800f 800f 800f 800f 800f 001f 001f
+ this one after that, mode 0, states 1 5 6 1: 800f 800f 800f 800f 800f 800f 800f 001f 001f
+# one mesh
+one mesh, mode 0 800f 800f 800f 800f 800f 800f 800f 001f 001f
+one mesh, mode 1 800f 800f 800f 800f 800f 800f 800f 001f 001f
+one mesh, mode 0 800f 800f 800f 800f 800f 800f 800f 001f 001f
+one mesh, mode 8 800f 800f 800f 800f 800f 800f 800f 001f 001f
+one mesh, mode 0 800f 800f 800f 800f 800f 800f 800f 001f 001f
+the mesh on a new device 800f 800f 800f 800f 800f 800f 800f 001f 001f
+# keyed
+plain, lit, vertices ff, mode 0, states 0 5 6 0: ffff ffff ffff ffff ffff ffff ffff 001f 001f
+plain, lit, vertices 40, mode 0, states 0 5 6 0: ffff ffff ffff ffff ffff ffff ffff 001f 001f
+textured, lit, vertices ff, mode 0, states 1 5 6 1: ffff 0000 ffff 0000 ffff ffff 0000 001f 001f
+textured, lit, vertices 40, mode 0, states 1 5 6 1: ffff 0000 ffff 0000 ffff ffff 0000 001f 001f
+plain, unlit, vertices ff, mode 0, states 0 5 6 0: ffff ffff ffff ffff ffff ffff ffff 001f 001f
+plain, unlit, vertices 40, mode 0, states 0 5 6 0: ffff ffff ffff ffff ffff ffff ffff 001f 001f
+textured, unlit, vertices ff, mode 0, states 1 5 6 1: ffff 0000 ffff 0000 ffff ffff 0000 001f 001f
+textured, unlit, vertices 40, mode 0, states 1 5 6 1: 421f 0017 421f 0017 421f 421f 0017 001f 001f
+plain, lit, vertices ff, mode 1, states 0 5 6 0: ffff ffff ffff ffff ffff ffff ffff 001f 001f
+plain, lit, vertices 40, mode 1, states 0 5 6 0: ffff ffff ffff ffff ffff ffff ffff 001f 001f
+textured, lit, vertices ff, mode 1, states 1 5 6 1: ffff 0000 ffff 0000 ffff ffff 0000 001f 001f
+textured, lit, vertices 40, mode 1, states 1 5 6 1: ffff 0000 ffff 0000 ffff ffff 0000 001f 001f
+plain, unlit, vertices ff, mode 1, states 0 5 6 0: ffff ffff ffff ffff ffff ffff ffff 001f 001f
+plain, unlit, vertices 40, mode 1, states 0 5 6 0: ffff ffff ffff ffff ffff ffff ffff 001f 001f
+textured, unlit, vertices ff, mode 1, states 1 5 6 1: ffff 0000 ffff 0000 ffff ffff 0000 001f 001f
+textured, unlit, vertices 40, mode 1, states 1 5 6 1: 421f 0017 421f 0017 421f 421f 0017 001f 001f
+group, key 0, factors 2 1, mode 0, states 1 2 1 1: ffff 0000 ffff 0000 ffff ffff 0000 001f 001f
+group, key 1, factors 2 1, mode 0, states 1 2 1 1: ffff 0000 ffff 0000 ffff ffff 0000 001f 001f
+group, key 0, factors 5 6, mode 0, states 1 5 6 1: 421f 0017 421f 0017 421f 421f 0017 001f 001f
+group, key 1, factors 5 6, mode 0, states 1 5 6 1: 421f 0017 421f 0017 421f 421f 0017 001f 001f
+group, key 0, factors 2 1, mode 1, states 1 5 6 1: 421f 0017 421f 0017 421f 421f 0017 001f 001f
+group, key 1, factors 2 1, mode 1, states 1 5 6 1: 421f 001f 421f 001f 421f 421f 001f 001f 001f
+group, key 0, factors 5 6, mode 1, states 1 5 6 1: 421f 001f 421f 001f 421f 421f 001f 001f 001f
+group, key 1, factors 5 6, mode 1, states 1 5 6 1: 421f 001f 421f 001f 421f 421f 001f 001f 001f
+decal, key 0, factors 2 1, mode 0, states 0 2 1 0: ffff 0000 ffff 0000 ffff ffff 0000 001f 001f
+decal, key 1, factors 2 1, mode 0, states 1 2 1 1: ffff 001f ffff 001f ffff ffff 001f 001f 001f
+decal, key 0, factors 5 6, mode 0, states 0 5 6 0: ffff 0000 ffff 0000 ffff ffff 0000 001f 001f
+decal, key 1, factors 5 6, mode 0, states 1 5 6 1: ffff 001f ffff 001f ffff ffff 001f 001f 001f
+decal, key 0, factors 2 1, mode 1, states 0 5 6 0: ffff 0000 ffff 0000 ffff ffff 0000 001f 001f
+decal, key 1, factors 2 1, mode 1, states 1 5 6 1: ffff 001f ffff 001f ffff ffff 001f 001f 001f
+decal, key 0, factors 5 6, mode 1, states 0 5 6 0: ffff 0000 ffff 0000 ffff ffff 0000 001f 001f
+decal, key 1, factors 5 6, mode 1, states 1 5 6 1: ffff 001f ffff 001f ffff ffff 001f 001f 001f
+# the first device
+others were made, mode 0, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+8, mode 8, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+ 0, mode 0, states 1 2 1 1: f800 f800 f800 f800 f800 f800 f800 001f 001f
+1, mode 1, states 1 5 6 1: 800f 800f 800f 800f 800f 800f 800f 001f 001f
+ 0, mode 0, states 1 5 6 1: 800f 800f 800f 800f 800f 800f 800f 001f 001f
+done

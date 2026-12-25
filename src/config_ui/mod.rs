@@ -16,6 +16,8 @@ mod badge;
 mod disc_game;
 pub use disc_game::{DiscAnswer, DiscGame, DiscJob, DiscRequest};
 use disc_game::{DiscRow, DiscView};
+mod almanac_box;
+pub use almanac_box::{AlmanacAnswer, AlmanacQuestion};
 mod installer_game;
 use installer_game::{InstallerField, InstallerView};
 mod draw;
@@ -31,6 +33,7 @@ mod hotkeys_page;
 mod image;
 mod installed;
 mod input;
+mod insert_disc;
 mod item;
 mod known_good;
 mod launch;
@@ -244,7 +247,6 @@ impl Page {
                 KeyboardLayout,
                 // Settings known to work, for a game that doesn't.
                 AlmanacFetch,
-                AlmanacAuto,
                 AlmanacReport,
                 GameFixes,
                 // The machine a game needs: video and 3D cards, processor,
@@ -311,7 +313,9 @@ impl Page {
                 SaveShellHistory,
                 Post,
                 PortableMode,
+                // What goes online as rust-dos or a game starts.
                 VersionCheck,
+                Almanac,
             ],
             Page::Sound => &[
                 SbType, SbPorts, Cms, Awe32Rom, Awe32Download, Awe32Ram, Opl, Gus, GusPorts, GusDrive, UltraDir, Midi,
@@ -405,6 +409,8 @@ pub(super) enum Pick {
     ImportGame,
     /// Where a new disk image goes.
     ImagePath,
+    /// The disc to put in a drive (insert_disc.rs).
+    Disc,
     /// The archive a game came in, for RetroAchievements.
     AchievementsArchive,
     /// A document or picture, one of a game's manuals.
@@ -528,6 +534,8 @@ pub struct ConfigUi {
     glide_box: Option<glide_box::GlideBox>,
     /// The question about a game's drives (outside_box.rs).
     outside_box: Option<outside_box::OutsideBox>,
+    /// The question about the almanac's settings (almanac_box.rs).
+    almanac_box: Option<almanac_box::AlmanacBox>,
     /// The known-good settings' revision and how the configuration in
     /// use compares with them (`Host::known_good`), and the question
     /// before they are restored.
@@ -571,6 +579,8 @@ pub struct ConfigUi {
     manual: Option<manual::ManualView>,
     /// The ways to start a game being launched (launch.rs).
     chooser: Option<launch::Chooser>,
+    /// The disc to put in a drive, picked over the program (Ctrl+F4).
+    insert_disc: Option<insert_disc::InsertDisc>,
     /// A game launch awaiting confirmation to close the running program.
     confirm_launch: Option<launch::PendingLaunch>,
     /// Where the manuals were left, for opening them there again.
@@ -735,6 +745,7 @@ impl ConfigUi {
             notice: None,
             manual: None,
             chooser: None,
+            insert_disc: None,
             confirm_launch: None,
             manual_places: manual::Places::default(),
             pixel_scale: (1.0, 1.0),
@@ -783,6 +794,7 @@ impl ConfigUi {
             confirm_glide: None,
             glide_box: None,
             outside_box: None,
+            almanac_box: None,
             known_good: None,
             confirm_known_good: false,
             glide_download: None,
@@ -802,10 +814,13 @@ impl ConfigUi {
     /// (`runs_on_page`). A manual or a launch's question over the page
     /// pauses it all the same; nothing does with `false`.
     pub fn pauses_machine(&self) -> bool {
-        let over = self.manual.is_some() || self.chooser.is_some() || self.confirm_launch.is_some();
-        let over = over || self.outside_box.is_some();
+        let over = self.manual.is_some()
+            || self.chooser.is_some()
+            || self.insert_disc.is_some()
+            || self.confirm_launch.is_some()
+            || self.outside_box.is_some();
         // The program waits for the box's answer whatever the setting.
-        if self.open && self.glide_box.is_some() {
+        if self.open && (self.glide_box.is_some() || self.almanac_box.is_some()) {
             return true;
         }
         self.open
@@ -838,9 +853,11 @@ impl ConfigUi {
             && self.pauses_machine()
             && self.manual.is_none()
             && self.chooser.is_none()
+            && self.insert_disc.is_none()
             && self.confirm_launch.is_none()
             && self.glide_box.is_none()
             && self.outside_box.is_none()
+            && self.almanac_box.is_none()
     }
 
     /// What the window keeps up to date while it is open, for the frontend
@@ -996,6 +1013,7 @@ impl ConfigUi {
         self.put_away_manual();
         self.manual = None;
         self.chooser = None;
+        self.insert_disc = None;
         self.confirm_launch = None;
         self.confirm_delete = None;
         self.confirm_sc55 = None;
@@ -1030,9 +1048,11 @@ impl ConfigUi {
         self.put_away_manual();
         self.manual = None;
         self.chooser = None;
+        self.insert_disc = None;
         self.confirm_launch = None;
         self.glide_box = None;
         self.outside_box = None;
+        self.almanac_box = None;
         self.suggest = None;
         self.layer = None;
     }
@@ -1044,6 +1064,7 @@ impl ConfigUi {
 
     fn confirm_launch_request(&mut self, id: &str, variant: Option<String>, tool: bool, variant_selected: bool) {
         self.chooser = None;
+        self.insert_disc = None;
         self.status = None;
         self.confirm_launch = Some(launch::PendingLaunch { id: id.to_string(), variant, tool, variant_selected });
     }

@@ -373,10 +373,11 @@ fn winmm(cpu: &mut Cpu, name: &str) -> u32 {
     crate::win32::winmm::address_of(cpu, name)
 }
 
-/// Write `text` at `at` in Unicode, cut to `chars` characters with its
-/// zero.
-pub(super) fn put_wide(cpu: &mut Cpu, at: u32, text: &str, chars: usize) {
-    let mut units = crate::win32::kernel32::ansi_to_wide(cpu, text.as_bytes());
+/// Write `text`, one char for each byte of ANSI text (`dosstr`), at `at`
+/// in Unicode, cut to `chars` characters with its zero.
+pub(in crate::win32) fn put_wide(cpu: &mut Cpu, at: u32, text: &str, chars: usize) {
+    let bytes = crate::dosstr::to_bytes(text);
+    let mut units = crate::win32::kernel32::ansi_to_wide(cpu, &bytes);
     units.truncate(chars - 1);
     units.push(0);
     let bytes: Vec<u8> = units.iter().flat_map(|u| u.to_le_bytes()).collect();

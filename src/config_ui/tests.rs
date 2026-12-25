@@ -2,7 +2,7 @@ use super::*;
 use super::draw::Grid;
 use super::item::Applies;
 use crate::config::MidiSynth;
-use crate::disk::{MountOptions, drive_letter};
+use crate::disk::{MountOptions, Picked, drive_letter};
 use crate::games::{GameEntry, NewGame};
 use crate::mount::MountSpec;
 use crate::sb::SbModel;
@@ -32,6 +32,8 @@ struct FakeHost {
     glide_files: Vec<crate::voodoo::overlay::GlideFile>,
     outside: Option<crate::outside_drives::OutsideDrives>,
     allowed: usize,
+    /// The answers to the question about the almanac's settings.
+    almanac_answers: Vec<AlmanacAnswer>,
     /// Whether a game's profile keeps the choice.
     keeps_glide_file: bool,
     drives: Vec<DriveInfo>,
@@ -126,6 +128,8 @@ struct FakeHost {
     /// Saves and loads say "please wait" in a frame first, as the
     /// desktop's do.
     states_take_time: bool,
+    /// The discs put in with the chooser of insert_disc.rs.
+    inserted: Vec<(u8, PathBuf)>,
 }
 
 impl FakeHost {
@@ -138,6 +142,7 @@ impl FakeHost {
             glide_files: Vec::new(),
             outside: None,
             allowed: 0,
+            almanac_answers: Vec::new(),
             keeps_glide_file: false,
             drives: vec![drive_info(&c), z],
             applied: vec![],
@@ -196,6 +201,7 @@ impl FakeHost {
             pad: vec![],
             pad_saves: vec![],
             states_take_time: false,
+            inserted: vec![],
         }
     }
 }
@@ -212,6 +218,16 @@ impl Host for FakeHost {
         assert_eq!(self.outside.take().as_ref(), Some(asked));
         self.allowed += 1;
         Ok(())
+    }
+
+    fn insert_disc(&mut self, drive: u8, path: &Path, picked: Picked) -> Result<String, String> {
+        assert_eq!(picked, Picked::Offered);
+        self.inserted.push((drive, path.to_path_buf()));
+        Ok("D: disc 2 of 2".to_string())
+    }
+
+    fn almanac_answer(&mut self, answer: AlmanacAnswer) {
+        self.almanac_answers.push(answer);
     }
 
     fn glide_answer(&mut self, file: crate::voodoo::overlay::GlideFile) -> Result<bool, String> {
@@ -1090,6 +1106,11 @@ fn drives_mount_and_unmount() {
     // Enter changes it, keeping the path; Mount replaces it.
     keys(&mut ui, &mut host, &[Enter, Enter]);
     assert!(host.mounts.last().unwrap().1);
+
+    // Another folder as C: is kept once it is saved, and the page says so.
+    keys(&mut ui, &mut host, &[Home, Enter, Enter]);
+    assert_eq!(host.mounts.last().unwrap().0.drive, 2);
+    assert!(status(&ui).0.contains("F2 keeps it for the next start"), "{:?}", status(&ui));
 
     // C: and Z: stay.
     keys(&mut ui, &mut host, &[Home, Delete]);
@@ -3676,6 +3697,54 @@ fn the_box_about_another_cards_glide_file_stays_until_one_is_chosen() {
     assert_eq!(host.glide_files.pop(), Some(GlideFile::Game));
 }
 
+/// The question about the almanac's settings: Enter applies them, Esc
+/// leaves them for this time, each line gives its own answer, and the
+/// window closes after it. A small picture shows every answer, whatever the
+/// number of changes.
+#[test]
+fn the_almanacs_settings_are_asked_about() {
+    use crate::almanac_note::Change;
+    let change = |i: usize| Change {
+        key: format!("emulator.key{i}"),
+        from: String::new(),
+        to: "386".to_string(),
+    };
+    let question = |changes: usize| AlmanacQuestion {
+        game: "Commander Keen 4".to_string(),
+        source: "the choice of 4 reports".to_string(),
+        changes: (0..changes).map(change).collect(),
+        profile: false,
+    };
+    let mut host = FakeHost::new();
+    use AlmanacAnswer::{Apply, Never, NotNow, Off};
+    let (up, down, enter) = (UiKey::Up, UiKey::Down, UiKey::Enter);
+    for (pressed, answer) in [
+        (&[enter][..], Apply),
+        (&[UiKey::Esc], NotNow),
+        (&[down, UiKey::Esc], NotNow),
+        (&[down, enter], NotNow),
+        (&[down, down, enter], Never),
+        (&[down, down, down, enter], Off),
+        (&[down, up, enter], Apply),
+    ] {
+        let mut ui = opened(&host);
+        ui.show_almanac_question(question(2));
+        keys(&mut ui, &mut host, pressed);
+        assert_eq!(host.almanac_answers, [answer], "{pressed:?}");
+        assert!(!ui.asks_almanac_settings() && !ui.is_open());
+        host.almanac_answers.clear();
+    }
+    for (width, height, changes) in [(320, 200, 1), (320, 200, 30), (640, 400, 30)] {
+        let mut ui = opened(&host);
+        ui.show_almanac_question(question(changes));
+        ui.draw(&mut Frame::new(width, height));
+        for row in 0..4 {
+            let shows = |hit: &Hit| matches!(hit.target, Target::Row(r) if r == row);
+            assert!(ui.hits.iter().any(shows), "{width}x{height}: answer {row}");
+        }
+    }
+}
+
 /// A game's drives outside its folder: leaving them out is what Enter and
 /// Esc do, and they can be allowed only where the picture shows them all.
 #[test]
@@ -3854,6 +3923,52 @@ fn a_game_with_launch_configurations_is_started_as_chosen() {
     ui.show_launch("game", &host);
     ui.key(UiKey::Esc, &mut host);
     assert!(host.variants.is_empty() && !ui.is_open());
+}
+
+/// The chooser for a drive's disc lists those beside the one in it, waits
+/// with the machine, and closes with the disc picked or none.
+#[test]
+fn a_disc_is_picked_from_those_beside_the_one_in_the_drive() {
+    let base = std::path::absolute("target/test_insert_disc").unwrap();
+    let _ = std::fs::remove_dir_all(&base);
+    std::fs::create_dir_all(&base).unwrap();
+    let discs = ["Game (Play CD).iso", "Game (Tactics CD).iso"].map(|name| base.join(name));
+    for disc in &discs {
+        std::fs::write(disc, b"").unwrap();
+    }
+    let mut host = FakeHost::new();
+    let opts = MountOptions { kind: DriveKind::CdRom, ..MountOptions::default() };
+    let mut info = drive_info(&MountSpec { drive: 3, path: discs[0].clone(), opts });
+    info.images = vec![discs[0].clone()];
+    info.image_index = 0;
+    host.drives.push(info);
+
+    let mut ui = opened(&host);
+    assert!(!ui.show_insert_disc(2, &host), "C: has no disc");
+    assert!(ui.show_insert_disc(3, &host));
+    assert!(ui.pauses_machine());
+    ui.key(UiKey::Enter, &mut host);
+    assert!(!ui.is_open());
+    assert_eq!(ui.take_notice().as_deref(), Some("D: disc 2 of 2"));
+    assert_eq!(host.inserted, [(3, discs[1].clone())]);
+
+    // The last row picks another file, and Esc there goes back.
+    let mut ui = opened(&host);
+    ui.show_insert_disc(3, &host);
+    keys(&mut ui, &mut host, &[UiKey::Down, UiKey::Enter]);
+    assert!(ui.browser.is_some());
+    keys(&mut ui, &mut host, &[UiKey::Esc, UiKey::Esc]);
+    assert!(!ui.is_open());
+    assert_eq!(host.inserted.len(), 1);
+
+    // The question before a launch and the chooser are never open at once:
+    // Enter answers what shows.
+    let mut ui = opened(&host);
+    ui.confirm_game_launch("doom");
+    ui.show_insert_disc(3, &host);
+    assert!(!ui.awaiting_launch_confirmation());
+    ui.confirm_game_launch("doom");
+    assert!(ui.insert_disc.is_none() && ui.awaiting_launch_confirmation());
 }
 
 #[test]
@@ -5831,15 +5946,23 @@ fn an_installer_file_becomes_a_game_that_starts_installing() {
         ui.key(UiKey::Char(c), &mut host);
     }
     let folder = |ui: &ConfigUi| ui.installer_game.as_ref().unwrap().folder.text();
-    assert_eq!(folder(&ui), dir.join("DX-Ball").display().to_string());
-    ui.key(UiKey::Tab, &mut host);
+    let beside = dir.parent().unwrap();
+    let hint = |ui: &ConfigUi| ui.installer_game.as_ref().unwrap().enter_hint();
+    assert_eq!(hint(&ui), "Next");
+    assert_eq!(folder(&ui), beside.join("DX-Ball").display().to_string());
+    // Enter goes on to the folder and to Install, and installs only there.
+    ui.key(UiKey::Enter, &mut host);
     ui.key(UiKey::Char('2'), &mut host);
     ui.key(UiKey::BackTab, &mut host);
     ui.key(UiKey::Char('!'), &mut host);
-    let own = dir.join("DX-Ball2");
+    let own = beside.join("DX-Ball2");
     assert_eq!(folder(&ui), own.display().to_string(), "the player's own folder stays");
     let mut g = Grid::new(80, 25);
     ui.draw_installer_game(&mut g, 3..19);
+    ui.key(UiKey::Enter, &mut host);
+    ui.key(UiKey::Enter, &mut host);
+    assert!(host.installs.is_empty(), "the installer waits for Install");
+    assert_eq!(hint(&ui), "Install");
     ui.key(UiKey::Enter, &mut host);
     assert!(ui.installer_game.is_none());
     assert_eq!(host.installs, [(installer, "DX-Ball!".to_string(), own)]);

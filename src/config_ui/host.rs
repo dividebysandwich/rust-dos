@@ -2,7 +2,7 @@
 
 use super::{BootView, SlotView};
 use crate::config::{SettingKey, Settings};
-use crate::disk::DriveInfo;
+use crate::disk::{DriveInfo, Picked};
 use crate::games::{GameEntry, NewGame, ProfileLayer};
 use crate::mount::MountSpec;
 use std::path::{Path, PathBuf};
@@ -53,6 +53,9 @@ pub trait Host {
     fn glide_answer(&mut self, _file: crate::voodoo::overlay::GlideFile) -> Result<bool, String> {
         Ok(false)
     }
+    /// The player's answer about the almanac's settings for the game that
+    /// waits to start (almanac_box.rs).
+    fn almanac_answer(&mut self, _answer: super::AlmanacAnswer) {}
     /// Put `text` on the host's clipboard.
     fn copy_text(&mut self, _text: &str) -> Result<(), String> {
         Err("there is no clipboard".to_string())
@@ -68,6 +71,17 @@ pub trait Host {
     fn reinsert(&mut self, drive: u8) -> Result<String, String> {
         let _ = drive;
         Err("No system has this drive as a CD".to_string())
+    }
+    /// Put the image at `path` in `drive`, in place of the one in it, which
+    /// stays among the drive's discs. Returns what to tell the user.
+    fn insert_disc(&mut self, drive: u8, path: &Path, picked: Picked) -> Result<String, String> {
+        let _ = (drive, path, picked);
+        Err("Discs can't be changed here".to_string())
+    }
+    /// The folder of the game playing, out of which no discs are offered
+    /// for its drives.
+    fn game_folder(&self) -> Option<PathBuf> {
+        None
     }
     /// Have `drive` boot when Rust-DOS starts, or not; the drives' saving
     /// keeps it.

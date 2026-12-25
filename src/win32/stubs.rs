@@ -149,7 +149,13 @@ pub type Init = fn(&mut crate::bus::Bus, &mut super::Process) -> Option<()>;
 pub type Term = fn(&mut crate::bus::Bus, &mut super::Process);
 
 /// A DLL's `resources`: each one's type, name, language and data.
-pub type Resources = fn() -> Vec<(u16, u16, u16, Vec<u8>)>;
+pub type Resources = fn() -> Vec<(ResourceType, u16, u16, Vec<u8>)>;
+
+/// A resource type: Windows' own have numbers, others may have names.
+pub enum ResourceType {
+    Number(u16),
+    Named(&'static str),
+}
 
 /// The built-in DLLs. Append only (see the module's notes).
 pub static DLLS: &[&Dll] = &[
@@ -360,7 +366,7 @@ pub fn stub_address(dll: usize, api: usize) -> u32 {
 fn legacy_layouts(dll: &Dll) -> &'static [(usize, usize)] {
     match dll.name {
         // Roots, frames and devices, then viewports, lights and arrays in
-        // the second RX page.
+        // the second RX page, and mesh builders in the third.
         "D3DRM.DLL" => &[
             (56, 1),
             (64, 3),
@@ -370,6 +376,7 @@ fn legacy_layouts(dll: &Dll) -> &'static [(usize, usize)] {
             (287, 21),
             (292, 24),
             (361, 32),
+            (385, 39),
         ],
         "DSOUND.DLL" => &[(77, 7)],
         // Through CoFileTimeNow, before the menu descriptor exports.
@@ -407,17 +414,26 @@ fn methods_size(vtables: &[Vtable]) -> u32 {
 }
 
 // D3DRM's original code, variables and exports already have guest
-// pointers into them. Start the next group after all three pages.
+// pointers into them. Start the next group after all three pages. The
+// group for which that page has no room starts the page behind it.
 pub(super) const RM_TEXT2: u32 = 0x4000;
+pub(super) const RM_TEXT3: u32 = 0x5000;
 const RM_FIRST_SIZE: u32 = 3788;
+const RM_SECOND_SIZE: u32 = 2904;
 
 fn group_end(dll: &Dll, apis: usize, first: usize, tables: usize, padding: u32) -> u32 {
     let end = padding + methods_size(&dll.vtables[first..tables]);
-    if dll.name == "D3DRM.DLL" && apis == 215 {
-        debug_assert_eq!(apis as u32 * STUB + end, RM_FIRST_SIZE);
-        RM_TEXT2 - CODE_RVA - apis as u32 * STUB
-    } else {
-        end.next_multiple_of(STUB)
+    let stubs = apis as u32 * STUB;
+    match (dll.name, apis) {
+        ("D3DRM.DLL", 215) => {
+            debug_assert_eq!(stubs + end, RM_FIRST_SIZE);
+            RM_TEXT2 - CODE_RVA - stubs
+        }
+        ("D3DRM.DLL", 385) => {
+            debug_assert_eq!(CODE_RVA + stubs + end, RM_TEXT2 + RM_SECOND_SIZE);
+            RM_TEXT3 - CODE_RVA - stubs
+        }
+        _ => end.next_multiple_of(STUB),
     }
 }
 
@@ -666,10 +682,15 @@ pub(super) fn appended_at(index: usize, free: u32) -> Option<Vec<u8>> {
         return None;
     }
     let (mut code, _) = code_and_entries(index);
-    // A suffix in the first page must stop before the data section.
-    // Older viewport images already have the separate RX page.
-    if dll.name == "D3DRM.DLL" && offset < RM_TEXT2 - CODE_RVA {
-        code.truncate(RM_FIRST_SIZE as usize);
+    // A suffix in the first page must stop before the data section, and
+    // one in the second before the third. Older viewport images already
+    // have the separate RX page.
+    if dll.name == "D3DRM.DLL" {
+        if offset < RM_TEXT2 - CODE_RVA {
+            code.truncate(RM_FIRST_SIZE as usize);
+        } else if offset < RM_TEXT3 - CODE_RVA {
+            code.truncate((RM_TEXT2 - CODE_RVA + RM_SECOND_SIZE) as usize);
+        }
     }
     (offset as usize <= code.len()).then(|| code.split_off(offset as usize))
 }
@@ -759,13 +780,20 @@ fn builder(index: usize, version: super::version::WindowsVersion) -> pe::Builder
     }
     if dll.name == "D3DRM.DLL" {
         b.finish_exports();
-        let second = &code[(RM_TEXT2 - CODE_RVA) as usize..];
-        assert!(second.len() <= 0x1000);
-        let at = b.section(".text2", second, executable);
-        assert_eq!(at, RM_TEXT2);
+        let second = (RM_TEXT2 - CODE_RVA) as usize;
+        let second = &code[second..second + RM_SECOND_SIZE as usize];
+        let third = &code[(RM_TEXT3 - CODE_RVA) as usize..];
+        for (name, code, rva) in [(".text2", second, RM_TEXT2), (".text3", third, RM_TEXT3)] {
+            assert!(code.len() <= 0x1000);
+            let at = b.section(name, code, executable);
+            assert_eq!(at, rva);
+        }
     }
     for (kind, name, language, data) in dll.resources.map(|r| r()).unwrap_or_default() {
-        b.resource(kind, name, language, &data);
+        match kind {
+            ResourceType::Number(kind) => b.resource(kind, name, language, &data),
+            ResourceType::Named(kind) => b.named_resource(kind, name, language, &data),
+        };
     }
     b
 }

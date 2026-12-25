@@ -7,6 +7,8 @@ mounted as **C:**, with the game in it.
   `.iso`) or a floppy or hard disk image as a new drive.
 - **Enter** changes what a drive holds: this is how to put in the next
   CD or floppy when a game asks for it.
+  Give **C:** another folder this way, and **F2** keeps it for the next
+  start.
 - **Del** unmounts a drive.
 - **B** boots from a floppy or hard disk image, as `BOOT` does: for
   Windows 95, 3.1 or a game on its own boot disk.
@@ -25,8 +27,9 @@ goes into its CD-ROM drive as a disc (marked *CD*), at any time; **R**
 puts it in again with what the folder holds now.
 
 Mounts made here last until Rust-DOS quits; **F2** saves them for the
-next start. **Ctrl+F4** puts in the next disk of a drive mounted with
-several images.
+next start. **Ctrl+F4** changes the CD or floppy without this window: to
+the next of a list, and in the rust-dos program also to the next of its
+set (`Game (Disc 1).cue`, `Game (Disc 2).cue`) or to one you pick.
 
 > You can also drop a game's folder, a CD image or a zip file onto the
 > window.
@@ -157,10 +160,13 @@ first: an installer often needs the files beside it.
 
 - **Game's name**: what the Games page lists it as.
 - **Install into**: an empty folder for the game, which becomes its
-  **C:**. It is made if it isn't there. *Browse...* picks another.
+  **C:**. It is made if it isn't there. *Browse...* picks another. Keep
+  it outside the installer's folder, which you may want to delete.
 - **Install** makes the profile and runs the installer. Its folder is
   **D:**, and stays as it is: what an installer writes there goes to the
   game's saves. If it asks for a drive, take **C**.
+- The game can read all of the installer's folder, so give the installer
+  a folder of its own, away from your other downloads.
 
 When the installer has ended, the window lists the programs it
 installed. Pick the one that starts the game: from then on **Enter** on
