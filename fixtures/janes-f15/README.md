@@ -35,14 +35,18 @@ nanoseconds and shows the same question.
 
 The wizard shows a tooltip for its buttons. The wait `install-type` is for
 the second page without one, though the mouse is still on Next after the
-click. Windows 98 SE shows none there either: the click turns the tooltip
-off (MFC sends it TTM_ACTIVATE with FALSE), and with that goes the timer
-that the mouse's move to the button had started.
+click. Windows 98 SE shows none there either. What explains it: at the click
+MFC sends the tooltip TTM_ACTIVATE with FALSE, as rust-dos's log of the
+setup shows, and a tooltip that is turned off has no current tool until the
+mouse moves on one after it is on again (`fixtures/probe-comctl32-subclass`).
 
 `nexttip.c` shows it on this setup. It starts the setup from the CD, moves
 the mouse to Next and clicks after 50 ms, and logs for some seconds when a
 tooltip is shown. Then it moves the mouse by a pixel, away and back, and
-clicks again. The page has "another" first text after each click.
+clicks again. "another page" says that the wizard's page has another first
+text than when it was last looked at. The one before the first click is the
+page that the wizard starts with.
+
 `nexttip-win98se-86box.txt` is its log from Windows 98 SE in 86Box (the
 standard machine of `docs/guest-probes.md`), `nexttip-rust-dos.txt` the one
 from rust-dos at 0dd64c1e0:
@@ -62,3 +66,6 @@ python tools/guest_probe.py --kind windows --image W98SE.img \
     --run 'C:\PRB\NEXTTIP.EXE' --log 'C:\PRB\NEXTTIP.TXT' --done done \
     --out nexttip-win98se-86box.txt
 ```
+
+For rust-dos's log the command has `--no-86box --rust-dos RUST_DOS` and
+`--rust-dos-out nexttip-rust-dos.txt` in place of `--image` and `--out`.
