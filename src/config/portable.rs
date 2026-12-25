@@ -113,11 +113,12 @@ pub(super) fn is_host_path(section: Section, key: &str, value: &str) -> bool {
 /// Whether a program or a batch file may set `key` to `value` while the
 /// machine runs (CONFIG -SET): not the host's files and folders, nor that
 /// what it prints goes to the host's printer, nor that the network card is
-/// on, through which it reaches the host's network. Nor sections that
-/// CONFIG -SET never sets (`import::dosbox::config_set`): only a save
-/// state from elsewhere has a line for the modem or the LAN. The three are
-/// read as the lines of a file (`with_entries`): in any case, with blanks
-/// around them and under old names, which this does as well.
+/// on, through which it reaches the host's network, nor whether games are
+/// looked up in the almanac. Nor sections that CONFIG -SET never sets
+/// (`import::dosbox::config_set`): only a save state from elsewhere has a
+/// line for the modem or the LAN. The three are read as the lines of a file
+/// (`with_entries`): in any case, with blanks around them and under old
+/// names, which this does as well.
 pub fn guest_may_set(section: &str, key: &str, value: &str) -> bool {
     // One entry is one line, whose key ends at the first `=`.
     let is_line = |text: &str| !text.contains(char::is_control);
@@ -136,8 +137,9 @@ pub fn guest_may_set(section: &str, key: &str, value: &str) -> bool {
     let printer = section == Section::Printer
         && key == "output"
         && PrinterOutput::parse(value.trim_matches('"')) == Some(PrinterOutput::Printer);
-    let lock = section == Section::Emulator && key == "run_lock";
-    let path = lock || is_host_path(section, key, value);
+    let players =
+        section == Section::Emulator && matches!(key, "run_lock" | "almanac" | "almanac_auto");
+    let path = players || is_host_path(section, key, value);
     let own = super::own::HOST_CODE_KEYS.contains(&(section.name(), key));
     let card = section == Section::Network
         && key == "ne2000"
@@ -217,6 +219,8 @@ mod tests {
             ("serial", "modemlisten", "5000"),
             ("network", "lanhost", "on"),
             ("network", "lan", "discover"),
+            ("emulator", "almanac", "apply"),
+            ("Emulator", " Almanac_Auto ", "true"),
             ("emulator", "cycles", "3000\n[network]\nne2000=true"),
             ("emulator", "cycles", "3000\r\n[network]\r\nne2000=true"),
             ("emulator", "cycles=3000\n[network]\nne2000", "true"),

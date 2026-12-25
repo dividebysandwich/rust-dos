@@ -88,9 +88,16 @@ impl DiskController {
         }
         let (spc, bps, total) = d.kind.geometry();
         let (spc, bps, total) = (spc as u32, bps as u32, total as u32);
-        // Clusters of `spc` sectors the folder's files take, up to `cap`.
+        // Clusters of `spc` sectors the folder's files take, up to `cap`. A
+        // disc in a folder too large to count is a full one.
+        let (bytes, step) = match d.kind {
+            DriveKind::CdRom => (LARGE_DISC, LARGE_DISC / bps as u64),
+            _ if windows => (LARGE_HARD_DISK, WINDOWS_FREE_DROP),
+            _ => (LARGE_HARD_DISK, HARD_DISK_FREE_DROP),
+        };
+        let large = LargeUse { bytes, step };
         let used = |spc: u32, cap: u64| {
-            let count = |root: &Path| self.used_clusters(root, spc as u64 * bps as u64, cap);
+            let count = |root: &Path| self.used_clusters(root, spc as u64 * bps as u64, cap, large);
             d.host_root().map_or(0, count)
         };
         Ok(match d.kind {
@@ -134,9 +141,12 @@ impl DiskController {
     /// Clusters occupied by the tree under `root` (one per directory plus
     /// each file rounded up), with folders' counts kept between calls
     /// (`HostDirCache::usage`). Stops counting once `cap` is reached so that
-    /// mounting a huge directory as a floppy stays cheap. Symlinks are not
-    /// followed.
-    fn used_clusters(&self, root: &Path, cluster_bytes: u64, cap: u64) -> u64 {
+    /// mounting a huge directory as a floppy stays cheap. Without a cap, a
+    /// tree of more folders or files than `COUNTED_FOLDERS` and
+    /// `COUNTED_FILES` isn't counted again: `large` of it is in use, and
+    /// what the guest changes from then on (`HostDirCache::large_tree`).
+    /// Symlinks are not followed.
+    fn used_clusters(&self, root: &Path, cluster_bytes: u64, cap: u64, large: LargeUse) -> u64 {
         // A file whose handle is kept after the guest closed it
         // (`ClosedFiles`) is still open for writing on the host.
         let kept = self.host_dirs.closed.paths();
@@ -149,17 +159,41 @@ impl DiskController {
             })
             .chain(kept.iter().map(PathBuf::as_path))
             .collect();
+        let large_tree = || {
+            self.host_dirs
+                .large_tree(root, cluster_bytes, large, &writing)
+        };
+        let limited = cap == u64::MAX;
+        if limited && let Some(used) = large_tree() {
+            return used;
+        }
+        let (most_dirs, most_files) = if limited {
+            self.host_dirs.count_limit(root)
+        } else {
+            (u64::MAX, u64::MAX)
+        };
+        let (mut seen_dirs, mut seen_files) = (0, 0);
         let mut used = 0u64;
         let mut pending = vec![root.to_path_buf()];
         while let Some(dir) = pending.pop() {
-            let (clusters, dirs) = self.host_dirs.usage(&dir, cluster_bytes, cap, || {
-                Self::dir_usage(&dir, cluster_bytes, cap, &writing)
+            let left = (most_dirs - seen_dirs, most_files - seen_files);
+            let (clusters, dirs, files) = self.host_dirs.usage(&dir, cluster_bytes, cap, || {
+                Self::dir_usage(&dir, cluster_bytes, cap, left, &writing)
             });
+            seen_dirs += dirs.len() as u64;
+            seen_files += files;
+            if limited && (seen_dirs > most_dirs || seen_files > most_files) {
+                self.host_dirs.found_tree(root, true);
+                return large_tree().unwrap_or(1);
+            }
             used += clusters + dirs.len() as u64;
             if used >= cap {
                 return cap;
             }
             pending.extend(dirs.iter().cloned());
+        }
+        if limited {
+            self.host_dirs.found_tree(root, false);
         }
         used
     }
@@ -171,13 +205,22 @@ impl DiskController {
     /// guest's, or one kept after the guest closed it), are statted: NTFS
     /// may leave what a handle still open wrote out of the size its
     /// listing gives, and the count would then depend on when it was
-    /// taken.
-    fn dir_usage(dir: &Path, cluster_bytes: u64, cap: u64, writing: &[&Path]) -> DirCount {
+    /// taken. It stops at one folder or file more than `left`, the
+    /// numbers of them still counted on the drive: where each file takes
+    /// a stat, one folder of a million files would hold the machine.
+    fn dir_usage(
+        dir: &Path,
+        cluster_bytes: u64,
+        cap: u64,
+        left: (u64, u64),
+        writing: &[&Path],
+    ) -> DirCount {
         let mut clusters = 0u64;
         let mut dirs = Vec::new();
         let mut files = HashMap::new();
         let mut complete = true;
         let mut stats = 0;
+        let mut seen = 0;
         for entry in hostfs::read_dir(dir).unwrap_or_default() {
             if host_private(&entry.name.to_string_lossy()) {
                 continue;
@@ -194,9 +237,11 @@ impl DiskController {
             {
                 let taken = len.div_ceil(cluster_bytes);
                 clusters += taken;
+                seen += 1;
                 files.insert(entry.name, taken);
             }
-            if clusters + dirs.len() as u64 >= cap {
+            let folders = dirs.len() as u64;
+            if clusters + folders >= cap || folders > left.0 || seen > left.1 {
                 complete = false;
                 break;
             }
@@ -204,6 +249,7 @@ impl DiskController {
         DirCount {
             clusters,
             dirs: dirs.into(),
+            seen,
             files: complete.then_some(files),
             stats,
         }
@@ -386,6 +432,7 @@ impl DiskController {
         if crate::own_files::protects(&target) {
             return Err(0x05);
         }
+        self.host_dirs.before_change(&target, || None);
         let created = hostfs::create_dir(&target);
         self.host_dirs.changed();
         self.host_dirs.touched(&target);
@@ -483,11 +530,14 @@ impl DiskController {
             return Err(0x05);
         }
         self.host_dirs.closed.drop_under(&host_path);
+        self.host_dirs
+            .before_change(&host_path, || Some(Size::Folder));
         let removed = hostfs::remove_dir(&host_path);
         crate::own_files::forget_folders();
         self.host_dirs.changed();
         self.host_dirs.touched(&host_path);
         if removed.is_ok() {
+            self.host_dirs.removed(&host_path);
             self.host_aliases.removed(&host_path);
             self.host_aliases.touched(&host_path);
         }
@@ -1222,6 +1272,17 @@ const HARD_DISK_MIN_FREE: u64 = 0x8000;
 /// How many clusters a folder hard disk's free space under DOS drops by
 /// before it goes back up: from 65,517 down to `HARD_DISK_MIN_FREE`.
 const HARD_DISK_FREE_DROP: u64 = HARD_DISK_CLUSTERS as u64 - HARD_DISK_MIN_FREE;
+
+/// The bytes in use on a folder hard disk with too many files to count
+/// (`HostDirCache::large_tree`): little of a step of the free space
+/// (`hard_disk_free`, `windows_hard_disk_free`), so that most of the free
+/// space is there to install into, and enough that deleting files makes it
+/// grow.
+const LARGE_HARD_DISK: u64 = 64 << 20;
+
+/// The bytes on a disc made of a folder with too many files to count: a
+/// full CD-ROM of 74 minutes.
+const LARGE_DISC: u64 = 333_000 * 2048;
 
 /// The sectors in a cluster of a folder hard disk as the built-in Windows
 /// sees it: 4 KB, as FAT32 has on the disks of up to 8 GB of the time.

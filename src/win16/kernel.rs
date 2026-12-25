@@ -136,7 +136,7 @@ static APIS: &[Api16] = &[
     rust("SetSwapAreaSize", 106, "w", set_swap_area_size),
     rust("SetErrorMode", 107, "w", set_error_mode),
     rust("GlobalWire", 111, "w", global_wire),
-    rust("GlobalUnWire", 112, "w", global_unlock),
+    rust("GlobalUnWire", 112, "w", global_unwire),
     value("__AHSHIFT", 113, |_| ldt::AHSHIFT),
     value("__AHINCR", 114, |_| ldt::AHINCR),
     rust("OutputDebugString", 115, "p", output_debug_string),
@@ -235,14 +235,14 @@ static APIS: &[Api16] = &[
     rust("GetSelectorLimit", 188, "w", get_selector_limit),
     rust("SetSelectorLimit", 189, "wl", set_selector_limit),
     value("__E000H", 190, |cpu| task::real_selector(cpu, 0xE000)),
-    rust("GlobalPageLock", 191, "w", one),
-    rust("GlobalPageUnlock", 192, "w", zero),
+    rust("GlobalPageLock", 191, "w", global_page_lock),
+    rust("GlobalPageUnlock", 192, "w", global_page_unlock),
     value("__0040H", 193, |cpu| task::real_selector(cpu, 0x0040)),
     value("__F000H", 194, |cpu| task::real_selector(cpu, 0xF000)),
     value("__C000H", 195, |cpu| task::real_selector(cpu, 0xC000)),
     rust("SelectorAccessRights", 196, "www", selector_access_rights),
     rust("GlobalFix", 197, "w", global_fix),
-    rust("GlobalUnfix", 198, "w", zero),
+    rust("GlobalUnfix", 198, "w", global_unfix),
     rust("SetHandleCount", 199, "w", set_handle_count),
     rust("ValidateFreeSpaces", 200, "", zero),
     rust("DebugBreak", 203, "", zero),
@@ -596,8 +596,9 @@ fn global_free(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     })
 }
 
-/// GlobalLock: the block's first byte. A non-discardable resource is
-/// already fixed for GlobalLock, so its lock count stays as it was.
+/// GlobalLock: the block's first byte. Only a discardable block counts
+/// GlobalLock and GlobalUnlock, where GlobalWire and GlobalFix count for
+/// every block that isn't discarded (fixtures/probe-win16-globalunwire).
 fn global_lock(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let h = shapes::block(cpu, args[0] as u16);
     gdi_heap::reached(cpu, h);
@@ -605,15 +606,51 @@ fn global_lock(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some((sel as u32) << 16)
 }
 
+/// GlobalWire: as GlobalLock's result, but a discarded block gives its
+/// handle for the selector (fixtures/probe-win16-globalunwire).
 fn global_wire(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    gdi_heap::reached(cpu, args[0] as u16);
-    let sel = global::lock(cpu, args[0] as u16);
+    let h = args[0] as u16;
+    gdi_heap::reached(cpu, h);
+    let sel = match discarded(cpu, h) {
+        Some(handle) => handle,
+        None => global::lock(cpu, h),
+    };
     Some((sel as u32) << 16)
 }
 
+/// The handle of the block `h` if it is discarded.
+fn discarded(cpu: &Cpu, h: u16) -> Option<u16> {
+    global::get(cpu, h)
+        .filter(|a| a.base == 0)
+        .map(|a| a.handle)
+}
+
+/// GlobalUnlock: the locks left of a discardable block, and 0 for the rest.
 fn global_unlock(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    shapes::changed(cpu, args[0] as u16);
-    Some(global::unlock(cpu, args[0] as u16) as u32)
+    let h = args[0] as u16;
+    shapes::changed(cpu, h);
+    Some(match counts_locks(cpu, h) {
+        true => global::unlock(cpu, h) as u32,
+        false => 0,
+    })
+}
+
+/// Whether GlobalLock, LockSegment and their opposites count for the block
+/// `h`: it is discardable (fixtures/probe-win16-globalunwire).
+fn counts_locks(cpu: &Cpu, h: u16) -> bool {
+    global::flags(cpu, h) & global::GMEM_DISCARDABLE != 0
+}
+
+/// GlobalUnWire: 0 while the block is still locked, and FFFFh once it
+/// isn't. EcoQuest 2 calls it until it gives that. 0 for no block, and the
+/// handle of a discarded one (fixtures/probe-win16-globalunwire).
+fn global_unwire(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let h = args[0] as u16;
+    if let Some(handle) = discarded(cpu, h) {
+        return Some(handle as u32);
+    }
+    let free = global::get(cpu, h).is_some() && global::unlock(cpu, h) == 0;
+    Some(if free { 0xFFFF } else { 0 })
 }
 
 fn global_size(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -636,7 +673,8 @@ fn global_flags(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(global::flags(cpu, args[0] as u16) as u32)
 }
 
-/// LockSegment(-1) is DS's.
+/// LockSegment(selector): the block's handle, or 0 for no block
+/// (fixtures/probe-win16-globalunwire). -1 is DS's.
 fn lock_segment(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let sel = if args[0] as u16 == 0xFFFF {
         cpu.ds()
@@ -644,8 +682,11 @@ fn lock_segment(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         args[0] as u16
     };
     gdi_heap::reached(cpu, sel);
-    global::lock(cpu, global::handle_of(cpu, sel));
-    Some(sel as u32)
+    let h = global::handle_of(cpu, sel);
+    if counts_locks(cpu, h) {
+        global::fix(cpu, h);
+    }
+    Some(h as u32)
 }
 
 fn unlock_segment(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -654,8 +695,11 @@ fn unlock_segment(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     } else {
         args[0] as u16
     };
-    global::unlock(cpu, global::handle_of(cpu, sel));
-    Some(sel as u32)
+    let h = global::handle_of(cpu, sel);
+    if counts_locks(cpu, h) {
+        global::unlock(cpu, h);
+    }
+    Some(h as u32)
 }
 
 /// What the memory manager says of the machine's memory, in pages, as
@@ -776,10 +820,26 @@ fn global_free_all(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(0)
 }
 
+/// GlobalFix and GlobalUnfix have no result, but leave the block's handle in
+/// AX (fixtures/probe-win16-globalunwire).
 fn global_fix(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     gdi_heap::reached(cpu, args[0] as u16);
-    global::lock(cpu, args[0] as u16);
-    Some(global::handle_to_sel(args[0] as u16) as u32)
+    global::fix(cpu, args[0] as u16);
+    Some(global::handle_of(cpu, args[0] as u16) as u32)
+}
+
+fn global_unfix(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    global::unlock(cpu, args[0] as u16);
+    Some(global::handle_of(cpu, args[0] as u16) as u32)
+}
+
+/// GlobalPageLock(selector): the block's page locks, this one included.
+fn global_page_lock(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    Some(global::page_lock(cpu, args[0] as u16) as u32)
+}
+
+fn global_page_unlock(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    Some(global::page_unlock(cpu, args[0] as u16) as u32)
 }
 
 /// GlobalDosAlloc(bytes): a fixed global block of conventional memory,
@@ -2536,6 +2596,102 @@ fn call_proc_ex32w(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 mod tests {
     use super::*;
     use crate::win32::user32::message::tests::win16_process;
+
+    /// GlobalUnWire gives FFFFh once the block isn't locked, which
+    /// EcoQuest 2 waits for, and GlobalUnfix undoes GlobalFix. GlobalLock
+    /// and GlobalUnlock, as LockSegment and UnlockSegment, count only for a
+    /// discardable block. A page lock is in the count too, until
+    /// GlobalPageUnlock takes it back. As on Windows 98 SE
+    /// (fixtures/probe-win16-globalunwire).
+    #[test]
+    fn a_blocks_locks_count_as_on_windows() {
+        let mut cpu = crate::win16::flat::tests::alias_machine();
+        let cpu = &mut cpu;
+        for discardable in [0, global::GMEM_DISCARDABLE] {
+            let flags = global::GMEM_MOVEABLE | discardable;
+            let block = global::create_block(cpu, flags, 0x1_0000, 1024, 0, false, false);
+            let h = block.unwrap() as u32;
+            let count = |cpu: &mut Cpu| global_flags(cpu, &[h]).unwrap() & 0xFF;
+            global_wire(cpu, &[h]);
+            global_fix(cpu, &[h]);
+            global_lock(cpu, &[h]);
+            let locks = (discardable != 0) as u32;
+            assert_eq!(count(cpu), 2 + locks);
+            assert_eq!(lock_segment(cpu, &[h | 1]), Some(h));
+            assert_eq!(count(cpu), 2 + 2 * locks);
+            unlock_segment(cpu, &[h]);
+            assert_eq!(global_unlock(cpu, &[h]), Some(2 * locks));
+            assert_eq!(count(cpu), 2);
+            global_unfix(cpu, &[h]);
+            assert_eq!(count(cpu), 1);
+            global_wire(cpu, &[h]);
+            assert_eq!(global_unwire(cpu, &[h]), Some(0));
+            assert_eq!(global_unwire(cpu, &[h]), Some(0xFFFF));
+            assert_eq!(global_unwire(cpu, &[h]), Some(0xFFFF));
+            global_wire(cpu, &[h]);
+            assert_eq!(global_page_lock(cpu, &[h]), Some(1));
+            assert_eq!(count(cpu), 2);
+            assert_eq!(global_page_unlock(cpu, &[h]), Some(0));
+            assert_eq!(count(cpu), 1);
+            assert_eq!(global_unwire(cpu, &[h]), Some(0xFFFF));
+            // The locks left.
+            for left in [1, 2, 3] {
+                global_lock(cpu, &[h]);
+                assert_eq!(count(cpu), left * locks);
+            }
+            for left in [2, 1, 0, 0] {
+                assert_eq!(global_unlock(cpu, &[h]), Some(left * locks));
+            }
+            // A page lock that GlobalUnWire took from the count.
+            global_page_lock(cpu, &[h]);
+            assert_eq!(global_unwire(cpu, &[h]), Some(0xFFFF));
+            assert_eq!(global_page_unlock(cpu, &[h]), Some(0));
+            assert_eq!(count(cpu), 0xFF);
+            // 255 is none left, and stays, but for a new lock and a page
+            // unlock.
+            assert_eq!(global_unfix(cpu, &[h]), Some(h));
+            assert_eq!(global_fix(cpu, &[h]), Some(h));
+            lock_segment(cpu, &[h | 1]);
+            assert_eq!(global_unwire(cpu, &[h]), Some(0xFFFF));
+            assert_eq!(global_unlock(cpu, &[h]), Some(0));
+            assert_eq!(count(cpu), 0xFF);
+            global_wire(cpu, &[h]);
+            assert_eq!(count(cpu), 0);
+            // 255 page locks are the most: one more gives 0 and adds
+            // nothing.
+            for locks in 1..=255 {
+                assert_eq!(global_page_lock(cpu, &[h]), Some(locks));
+            }
+            assert_eq!(global_page_lock(cpu, &[h]), Some(0));
+            assert_eq!(count(cpu), 255);
+            for left in (0..255).rev() {
+                assert_eq!(global_page_unlock(cpu, &[h]), Some(left));
+            }
+            assert_eq!(count(cpu), 0);
+            // GlobalDiscard goes by the lock count, not the page locks.
+            let discard = |cpu: &mut Cpu| global::realloc(cpu, h as u16, 0, global::GMEM_MOVEABLE);
+            global_page_lock(cpu, &[h]);
+            assert_eq!(discard(cpu), 0);
+            assert_eq!(global_unwire(cpu, &[h]), Some(0xFFFF));
+            assert_eq!(discard(cpu) as u32, h * locks);
+            if discardable != 0 {
+                assert_eq!(global_page_unlock(cpu, &[h]), Some(0));
+                assert_eq!(count(cpu), 0);
+                // None is left for when GlobalReAlloc makes it anew.
+                let block = global::arena_mut(&mut cpu.bus.win32.win16, h as u16);
+                assert_eq!(block.unwrap().page_lock, 0);
+            }
+        }
+        for h in [0, 0x7FF7] {
+            assert_eq!(global_page_lock(cpu, &[h]), Some(0));
+            assert_eq!(global_page_unlock(cpu, &[h]), Some(0));
+        }
+        let flags = global::GMEM_MOVEABLE | global::GMEM_DISCARDABLE;
+        let h = global::alloc(cpu, flags, 0, 0, false) as u32;
+        assert_eq!(global_wire(cpu, &[h]), Some(h << 16));
+        assert_eq!(global_unwire(cpu, &[h]), Some(h));
+        assert_eq!(global_page_lock(cpu, &[h]), Some(0));
+    }
 
     /// MemManInfo and DPMI 0500h write the fields in MEMMANINFO's order
     /// after its dwSize: dwLargestFreeBlock, dwMaxPagesAvailable,

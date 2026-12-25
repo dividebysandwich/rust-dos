@@ -39,6 +39,10 @@ impl ConfigUi {
             self.layer = None;
             return self.draw_outside_box(frame);
         }
+        if self.almanac_box.is_some() {
+            self.layer = None;
+            return self.draw_almanac_box(frame);
+        }
         if self.manual_page_shown() {
             return self.draw_manual_page(frame);
         }
@@ -895,8 +899,12 @@ impl ConfigUi {
             self.almanac_hints()
         } else if self.disc_game.is_some() {
             self.disc_game_hints()
-        } else if self.installer_game.is_some() {
-            vec![("Tab", "Next", Tab), ("Enter", "Install", Enter), ("Esc", "Cancel", Esc)]
+        } else if let Some(view) = &self.installer_game {
+            vec![
+                ("Tab", "Next", Tab),
+                ("Enter", view.enter_hint(), Enter),
+                ("Esc", "Cancel", Esc),
+            ]
         } else if self.confirm_launch.is_some() {
             vec![("Enter", "Close and start", Enter), ("Esc", "Keep running", Esc)]
         } else if self.confirm_delete.is_some() {
