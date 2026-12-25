@@ -392,6 +392,10 @@ pub struct Setting {
     pub value: String,
 }
 
+/// `Recommendation::describe` for a game that nobody has reported on. Kept
+/// notes have it (`almanac_note::Entry::source`), so its words stay.
+pub const UNREPORTED: &str = "no settings reported yet";
+
 /// Where the settings recommended come from.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
@@ -520,6 +524,13 @@ impl Recommendation {
             .collect()
     }
 
+    /// Whether players have reported on the game: it ran on the default
+    /// machine where they name no other (`machine_of`). For a Windows game
+    /// without reports the almanac still names `builtin_windows`.
+    pub fn reported(&self) -> bool {
+        self.source != Source::None
+    }
+
     /// "blessed by a moderator", "the choice of 4 reports".
     pub fn describe(&self) -> String {
         match &self.source {
@@ -529,7 +540,7 @@ impl Recommendation {
             Source::Blessed { .. } => "blessed by a moderator".to_string(),
             Source::Consensus { reports: 1 } => "from 1 report".to_string(),
             Source::Consensus { reports } => format!("the choice of {} reports", reports),
-            Source::None => "no settings reported yet".to_string(),
+            Source::None => UNREPORTED.to_string(),
         }
     }
 
@@ -561,7 +572,7 @@ impl Candidate {
     pub fn has_settings(&self) -> bool {
         self.recommendation
             .as_ref()
-            .is_some_and(|r| r.source != Source::None || !r.usable().is_empty())
+            .is_some_and(|r| r.reported() || !r.usable().is_empty())
     }
 }
 
@@ -748,8 +759,8 @@ pub fn layer(base: &Settings, settings: &[&Setting], home: Option<&Path>) -> Set
 /// The machine that a game with the almanac's settings runs on: where a
 /// recommendation leaves one of these out, the game ran on the default,
 /// and the one in the player's configuration (`machine=tandy`) can keep it
-/// from running. So the game starts with the default. That is for the
-/// start alone and is never saved.
+/// from running. So the game starts with the default, and the start saves
+/// nothing of that.
 const MACHINE: [SettingKey; 3] =
     [("emulator", "machine"), ("emulator", "cpu"), ("emulator", "memsize")];
 
@@ -786,6 +797,15 @@ pub fn default_machine(settings: &mut Vec<crate::make_config::Setting>) {
             settings.push(crate::make_config::Setting::new(section, key, config::DEFAULT));
         }
     }
+}
+
+/// Whether `setting` is a line that `default_machine` writes: nothing named
+/// the machine then, and whatever does later goes over it.
+pub fn is_default_machine(setting: &crate::make_config::Setting) -> bool {
+    setting.value.eq_ignore_ascii_case(config::DEFAULT)
+        && MACHINE.iter().any(|(section, key)| {
+            setting.section.eq_ignore_ascii_case(section) && setting.key.eq_ignore_ascii_case(key)
+        })
 }
 
 /// What `machine_of` puts under the lines of a game's profile that has
@@ -1966,5 +1986,9 @@ mod tests {
         let none: Recommendation =
             serde_json::from_str(r#"{"source":{"kind":"none"},"settings":[]}"#).unwrap();
         assert_eq!(none.source, Source::None);
+        assert!(!none.reported());
+        assert_eq!(none.describe(), UNREPORTED);
+        let defaults = Recommendation { source: Source::Consensus { reports: 2 }, ..none };
+        assert!(defaults.reported(), "it needs no settings");
     }
 }

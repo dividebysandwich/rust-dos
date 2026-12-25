@@ -435,7 +435,11 @@ impl AutoApply {
         if let Waiting::Game(launch) = &asking.waiting {
             named.extend(rust_dos::config::set_keys(&launch.text));
         }
-        let machine = almanac::machine_of(&with, &named, home.as_deref());
+        let machine = match found.reported() {
+            true => almanac::machine_of(&with, &named, home.as_deref()),
+            // Nobody has played it on the default machine yet.
+            false => with.clone(),
+        };
         let changes = almanac_note::changes(&asking.own, &machine);
         let with = match &asking.waiting {
             Waiting::Program(_) => machine,

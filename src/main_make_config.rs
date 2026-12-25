@@ -317,7 +317,7 @@ pub(crate) fn one(
 
     game.comments.push(format!("Made by rust-dos make-config {}.", env!("CARGO_PKG_VERSION")));
     let mut over: Vec<Setting> = Vec::new();
-    // They are from the almanac.
+    // They are from the almanac, which has reports of the game.
     let mut from_almanac = false;
     // How the almanac says the game starts, a [launch] it has for it.
     let mut stored: Option<Launch> = None;
@@ -344,7 +344,7 @@ pub(crate) fn one(
                 over = usable
                     .map(|s| Setting::new(&s.section, &s.key, &s.value))
                     .collect();
-                from_almanac = true;
+                from_almanac = recommendation.reported();
                 game.comments.push(format!(
                     "Settings from https://{}/games/{}: {}.",
                     almanac::SITE,
@@ -416,6 +416,8 @@ pub(crate) fn one(
         (None, Profile::RustDos) => rust_dos_path.clone(),
     };
     let mut from_existing = None;
+    // Its lines that leave the machine at the default (`default_machine`).
+    let mut unnamed = Vec::new();
     // What the [launch] that --game-program replaces has of the installer
     // and the patches.
     let mut replaced = None;
@@ -431,7 +433,10 @@ pub(crate) fn one(
     if let Some(path) = existing.filter(|p| p.is_file()) {
         let bytes = std::fs::read(&path).map_err(|e| format!("{}: {}", path.display(), e))?;
         let text = rust_dos::dosstr::decode_cp437(&bytes);
-        over = make_config::layer(over, &make_config::settings_of(&text));
+        let own = make_config::settings_of(&text).into_iter();
+        let (defaults, own): (Vec<_>, Vec<_>) = own.partition(almanac::is_default_machine);
+        unnamed = defaults;
+        over = make_config::layer(over, &own);
         game.game_extra = make_config::game_settings_of(&text);
         let lines = rust_dos::config::autoexec_lines(&text);
         let base_dir = path.parent().unwrap_or(Path::new(""));
@@ -507,7 +512,8 @@ pub(crate) fn one(
             }
         }
     }
-    game.settings = make_config::layer(make.profile.base_settings(&platform), &over);
+    let base = make_config::layer(unnamed, &make.profile.base_settings(&platform));
+    game.settings = make_config::layer(base, &over);
     if from_almanac {
         almanac::default_machine(&mut game.settings);
     }

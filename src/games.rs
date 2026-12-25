@@ -2243,7 +2243,9 @@ pub struct ProfileLayer {
     pub saved: Settings,
     /// The settings that lines of its profile set.
     pub own: Vec<config::SettingKey>,
-    /// Those that the profile's `windows=` sets, with or without a line.
+    /// Those that the profile's `windows=` sets, with or without a line,
+    /// and with the almanac's settings the machine (`almanac::machine_of`),
+    /// which never is `base`'s then.
     pub implied: Vec<config::SettingKey>,
     /// Those without a line whose values in `saved` aren't `base`'s all
     /// the same: the profile's `cpu=386` takes 64 MB of a larger
@@ -2442,12 +2444,16 @@ impl ActiveGame {
         let own = config::set_keys(text);
         let mut affected = config::changed_keys(&self.saved, &self.below, None);
         affected.retain(|key| !own.contains(key));
+        let mut implied = if builtin { vec![("emulator", "builtin_windows")] } else { Vec::new() };
+        if crate::almanac_note::Note::is_in(text) {
+            implied.extend(crate::almanac::machine_unnamed(&[]));
+        }
         ProfileLayer {
             run: (self.id.clone(), self.programs_before),
             base: self.below.clone(),
             saved: self.saved.clone(),
             own,
-            implied: if builtin { vec![("emulator", "builtin_windows")] } else { Vec::new() },
+            implied,
             affected,
         }
     }
@@ -3499,8 +3505,8 @@ mod tests {
     /// is written.
     #[test]
     fn a_game_with_the_almanacs_settings_leaves_the_base_s_machine() {
-        let read = |text: &str| Settings::from_config(&config::parse(text, Path::new("/cfg"), None));
-        let base = read("[emulator]\nmachine=tandy\ncpu=386\nmemsize=8\nems=false\n");
+        let own = "[emulator]\nmachine=tandy\ncpu=386\nmemsize=8\nems=false\n";
+        let base = Settings::from_config(&config::parse(own, Path::new("/cfg"), None));
         let start = "\n[autoexec]\nKEEN4\n";
         let note = "[almanac]\nentry=keen-4\nemulator.cycles=3000\n";
         let machine = |profile: &str| {
@@ -3513,6 +3519,9 @@ mod tests {
         let own = "[emulator]\ncycles=3000\n";
         assert_eq!(machine(own), (Tandy, Some(I386), Some(8), false));
         assert_eq!(machine(&format!("{own}{note}")), (Svga, None, None, false));
+        // A Windows game without reports still has a recommendation.
+        let unreported = format!("{own}{note}source={}\n", crate::almanac::UNREPORTED);
+        assert_eq!(machine(&unreported), (Tandy, Some(I386), Some(8), false));
         let tandy = format!("{own}machine=tandy\nmemsize=8\n{note}");
         assert_eq!(machine(&tandy), (Tandy, None, Some(8), false));
     }

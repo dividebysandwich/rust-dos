@@ -2271,7 +2271,14 @@ fn fetched_settings_put_the_default_machine_into_a_games_profile() {
             launch: None,
         }),
     };
-    let fetched = |layer: Option<(Settings, crate::games::ProfileLayer)>| {
+    let needs_nothing = Candidate {
+        recommendation: candidate.recommendation.clone().map(|r| Recommendation {
+            settings: Vec::new(),
+            ..r
+        }),
+        ..candidate.clone()
+    };
+    let fetched = |candidate: &Candidate, layer: Option<(Settings, crate::games::ProfileLayer)>| {
         let mut host = FakeHost::new();
         let mut ui = opened(&host);
         ui.settings = match layer {
@@ -2281,22 +2288,41 @@ fn fetched_settings_put_the_default_machine_into_a_games_profile() {
             }
             None => Settings { machine: Adapter::Tandy, ..Settings::default() },
         };
-        ui.apply_almanac(&candidate, &mut host);
+        ui.apply_almanac(candidate, &mut host);
+        assert_eq!(ui.memory_mb, ui.settings.memory_mb());
         let said = ui.status.as_ref().map(|s| s.text.clone()).unwrap_or_default();
         (ui.settings.machine, host.to_name, said)
     };
-    let base = "[emulator]\nmachine=tandy\n";
+    let base = "[emulator]\nmachine=tandy\nmemsize=8\n";
     let keys = |names: &[&'static str]| -> Vec<crate::config::SettingKey> {
         names.iter().map(|&name| ("emulator", name)).collect()
     };
-    let (machine, named, _) = fetched(Some(layer(base, "[emulator]\nems=false\n")));
+    let (machine, named, _) = fetched(&candidate, Some(layer(base, "[emulator]\nems=false\n")));
     assert_eq!((machine, named), (Adapter::default(), keys(&["machine", "cpu", "memsize"])));
+    // Also where the game needs nothing else, which the window says.
+    let playing = Some(layer(base, "[emulator]\nems=false\n"));
+    let (machine, _, said) = fetched(&needs_nothing, playing);
+    assert_eq!(machine, Adapter::default());
+    assert!(said.contains("the default machine for Keen 4"), "{said}");
     // The profile's own stays.
-    let (machine, named, _) = fetched(Some(layer(base, "[emulator]\nmachine=cga\n")));
+    let (machine, named, _) = fetched(&candidate, Some(layer(base, "[emulator]\nmachine=cga\n")));
     assert_eq!((machine, named), (Adapter::Cga, keys(&["cpu", "memsize"])));
-    let (machine, named, said) = fetched(None);
+    // Nobody has reported on it, so its machine isn't known.
+    let unreported = Candidate {
+        recommendation: candidate.recommendation.clone().map(|r| Recommendation {
+            source: Source::None,
+            ..r
+        }),
+        ..candidate.clone()
+    };
+    let playing = Some(layer(base, "[emulator]\nems=false\n"));
+    let (machine, named, _) = fetched(&unreported, playing);
     assert_eq!((machine, named.len()), (Adapter::Tandy, 0));
-    assert!(said.contains("your own machine=tandy stays"), "{said}");
+    for candidate in [&candidate, &needs_nothing] {
+        let (machine, named, said) = fetched(candidate, None);
+        assert_eq!((machine, named.len()), (Adapter::Tandy, 0));
+        assert!(said.contains("your own machine=tandy stays"), "{said}");
+    }
 }
 
 #[test]
@@ -5476,6 +5502,23 @@ fn r_keeps_the_windows_that_the_profile_asks_for() {
     ui.key(UiKey::Char('r'), &mut host);
     assert!(status(&ui).1, "{:?}", status(&ui));
     assert!(ui.settings == before);
+}
+
+/// A game with the almanac's settings doesn't start with the main
+/// configuration's machine, so R doesn't give it back.
+#[test]
+fn r_keeps_the_machine_of_the_almanacs_settings() {
+    let base = "[emulator]\nmachine=tandy\ncycles=3000\n";
+    let own = "[emulator]\ncycles=10000\n[almanac]\nentry=keen-4\n";
+    let mut host = FakeHost::new();
+    let mut ui = playing(&mut host, base, own);
+    let before = ui.settings.clone();
+    assert_eq!(before.machine, crate::video::adapter::Adapter::default());
+    ui.row = ui.items().iter().position(|&i| i == Item::Machine).unwrap();
+    ui.key(UiKey::Char('r'), &mut host);
+    assert!(status(&ui).1, "{:?}", status(&ui));
+    assert!(ui.settings == before);
+    assert!(ui.can_follow(Item::Cycles), "the others are left to it as before");
 }
 
 /// The row takes Left, Right and Enter for its fields, and dropped R.

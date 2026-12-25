@@ -306,3 +306,14 @@ fn a_profile_names_defaults_that_it_doesnt_name() {
     assert_eq!(over.machine, Settings::default().machine);
     assert_eq!(with_named_defaults(&named, &settings, &keys), named);
 }
+
+/// A profile in code page 437, as DOSBox's often are, stays in it.
+#[test]
+fn a_profile_that_gets_defaults_keeps_its_encoding() {
+    let path = crate::test_dir::path("named-defaults.conf");
+    std::fs::write(&path, b"[game]\nname=Caf\x82\n[autoexec]\nCAF\x82\n").unwrap();
+    super::super::name_defaults(&path, &Settings::default(), &[("emulator", "machine")]).unwrap();
+    let saved = std::fs::read(&path).unwrap();
+    let has = |part: &[u8]| saved.windows(part.len()).any(|bytes| bytes == part);
+    assert!(has(b"machine=default\n") && has(b"name=Caf\x82\n") && has(b"\nCAF\x82\n"));
+}

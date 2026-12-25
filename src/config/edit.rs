@@ -333,6 +333,17 @@ pub fn with_named_defaults(text: &str, settings: &Settings, keys: &[SettingKey])
     })
 }
 
+/// `with_named_defaults` for the profile at `path`, in the encoding it has.
+pub fn name_defaults(
+    path: &Path,
+    settings: &Settings,
+    keys: &[SettingKey],
+) -> Result<(), String> {
+    let (text, encoding) = read_or_template(path)?;
+    let named = with_named_defaults(&text, settings, keys);
+    replace_file(path, &encoding.encode(&named))
+}
+
 /// The settings that `a` and `b` would write differently: also one that
 /// somebody chose and that equals the other's default.
 pub fn changed_keys(a: &Settings, b: &Settings, home: Option<&Path>) -> Vec<SettingKey> {

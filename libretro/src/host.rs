@@ -127,7 +127,9 @@ impl Machine {
         if let Some(game) = &self.game {
             let file = self.profile_file(&game.id);
             let text = fs::read_to_string(&file).unwrap_or_default();
-            if sets(&text, &file) {
+            // With the almanac's settings the core options' memory isn't the
+            // game's (`games::prepare`).
+            if sets(&text, &file) || rust_dos::almanac_note::Note::is_in(&text) {
                 return "the settings window (Ctrl+F12 or L3+R3), save with F2".to_string();
             }
         }

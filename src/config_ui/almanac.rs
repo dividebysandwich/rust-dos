@@ -325,39 +325,49 @@ impl ConfigUi {
             return;
         };
         let usable = recommendation.usable();
+        let before = self.settings.clone();
         self.settings = almanac::layer(&self.settings, &usable, self.home.as_deref());
         // For F2 to save them, also those the program started with.
         let named = almanac::keys_of(&usable);
         host.settings_chosen(&named);
-        // The memory these settings give, so the next change made by hand
-        // doesn't report the recommendation's CPU's default as its own.
-        self.memory_mb = self.settings.memory_mb();
         self.almanac = None;
         // The reports ran on the default machine. A game's profile says so
         // when it is saved, and the player's own configuration, where
         // these settings go without a game, keeps the machine it has.
         let mut machine = named.clone();
-        if let Some(layer) = &self.profile_layer {
+        if let Some(layer) = &self.profile_layer
+            && recommendation.reported()
+        {
             machine.extend(&layer.own);
             self.settings =
                 almanac::machine_of(&self.settings, &machine, self.home.as_deref());
             host.name_in_profile(&almanac::machine_unnamed(&machine));
         }
+        // The memory these settings give, so the next change made by hand
+        // doesn't report the recommendation's CPU's default as its own.
+        self.memory_mb = self.settings.memory_mb();
         let kept = almanac::machine_kept(&self.settings, &machine);
         let kept = match kept.is_empty() {
             true => String::new(),
             false => format!("; your own {} stays", kept.join(", ")),
         };
         let source = recommendation.describe();
-        if usable.is_empty() && launch.is_none() {
-            return self.info(format!("{} needs no settings ({source}){kept}", c.name));
-        }
-        let about = format!("{} settings for {} ({source}){kept}", usable.len(), c.name);
         let saved = match launch.map(|l| host.almanac_save_launch(&l)) {
             Some(Ok(Some(saved))) => format!("; {}", saved),
             Some(Err(problem)) => format!("; its launch wasn't saved: {}", problem),
             _ => String::new(),
         };
+        // The default machine in a game's profile can be a change of its own.
+        let changed =
+            !crate::config::changed_keys(&before, &self.settings, self.home.as_deref()).is_empty();
+        if usable.is_empty() && !changed {
+            return self.info(format!("{} needs no settings ({source}){kept}{saved}", c.name));
+        }
+        let what = match usable.len() {
+            0 => "the default machine".to_string(),
+            n => format!("{n} settings"),
+        };
+        let about = format!("{what} for {} ({source}){kept}", c.name);
         match host.apply(&self.settings) {
             Err(problem) => self.error(problem),
             Ok(Some(note)) => self.info(format!("Applied {}{}. {}", about, saved, note)),

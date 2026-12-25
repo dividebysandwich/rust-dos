@@ -59,9 +59,10 @@ pub use confine::{
 pub(crate) use edit::keep_package_almanac;
 pub use edit::{
     DriveChange, Saving, SettingKey, autoexec_lines, changed_keys, changed_values, complete_text,
-    load_autoexec,
-    on_its_line, replace_file, save, save_autoexec, save_gamepad, set_keys, update_profile,
-    update_text, values_text, with_autoexec, with_entries, with_gamepad, with_keys_of, with_named_defaults,
+    load_autoexec, name_defaults, on_its_line, replace_file, save, save_autoexec, save_gamepad,
+    set_keys, update_profile,
+    update_text, values_text, with_autoexec, with_entries, with_gamepad, with_keys_of,
+    with_named_defaults,
 };
 pub use own::{HostCode, host_access, host_code, host_code_notes, set_host_code};
 pub use parse::{MAX_MEMSIZE, MIN_MEMSIZE, parse, parse_memsize};

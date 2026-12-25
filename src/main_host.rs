@@ -1147,13 +1147,11 @@ impl Host for MainHost<'_, '_> {
             let saving = config::Saving::Profile(inherit);
             config::save(&path, &game.saved, settings, &[], home.as_deref(), saving)?;
             game.saved = settings.clone();
-            let mut keys = std::mem::take(&mut game.to_name);
-            keys.retain(|key| !inherit.contains(key));
-            if !keys.is_empty() {
-                let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-                let text = rust_dos::dosstr::decode_cp437(&bytes);
-                let named = config::with_named_defaults(&text, settings, &keys);
-                config::replace_file(&path, named.as_bytes())?;
+            game.to_name.retain(|key| !inherit.contains(key));
+            if !game.to_name.is_empty() {
+                config::name_defaults(&path, settings, &game.to_name)?;
+                // Only now: a write that fails leaves them to the next save.
+                game.to_name.clear();
             }
             return Ok(());
         }
