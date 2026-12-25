@@ -153,16 +153,22 @@ pub fn revoke_drag_drop(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// DoDragDrop(data, source, allowed effects, effect): a stand-in that
 /// drags nothing. It gives what the documentation of DoDragDrop has for
 /// a drag that the user cancels, DRAGDROP_S_CANCEL with the effect not
-/// set, and calls neither object. Without the data, the source or a place
-/// for the effect it gives E_INVALIDARG and leaves the effect, as Windows
-/// 98 SE does (fixtures/probe-ole-data). Windows Media Player 6.4's
-/// control imports it.
+/// set ("DoDragDrop function", its pdwEffect parameter and return values,
+/// Microsoft's reference of ole2.h), and calls neither object. Without the
+/// data, the source or a place for the effect it gives E_INVALIDARG and
+/// leaves the effect, and without OleInitialize CO_E_NOTINITIALIZED, as
+/// Windows 98 SE does (fixtures/probe-ole-data). Windows Media Player
+/// 6.4's control imports it.
 pub fn do_drag_drop(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[data, source, _, effect] = args else {
         unreachable!()
     };
     if data == 0 || source == 0 || effect == 0 {
         return Some(E_INVALIDARG);
+    }
+    let pid = current_pid(cpu);
+    if !state(cpu).drag_drop.ole_processes.contains(&pid) {
+        return Some(CO_E_NOTINITIALIZED);
     }
     crate::win32::log_stand_in(cpu, "OLE32.DLL", "DoDragDrop", "drags nothing");
     Some(DRAGDROP_S_CANCEL)

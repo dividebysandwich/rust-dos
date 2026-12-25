@@ -43,13 +43,15 @@ typedef struct {
     HRESULT answer;
 } OBJ;
 
+static HRESULT refuses = E_NOINTERFACE;
+
 static HRESULT WINAPI obj_qi(OBJ *o, const IID *iid, void **out)
 {
     int run = same(iid, &iid_runnable);
     put("    %c QueryInterface %08lX", o->name, iid->Data1);
     if (!same(iid, &iid_unknown) && !(run && o->runnable)) {
         *out = NULL;
-        return E_NOINTERFACE;
+        return refuses;
     }
     ++o->refs;
     *out = o;
@@ -145,7 +147,7 @@ static void query(IBindCtx *ctx, const char *what, const IID *iid)
 
 static void bind_ctx(void)
 {
-    static OLECHAR one[] = L"One", lower[] = L"one", two[] = L"Two", empty[] = L"";
+    static OLECHAR one[] = L"One", lower[] = L"one", two[] = L"Two", alpha[] = L"Alpha", empty[] = L"";
     IBindCtx *ctx = (IBindCtx *)0xCCCCCCCC, *second;
     IRunningObjectTable *t1 = NULL, *t2 = NULL;
     IEnumString *e = (IEnumString *)0xCCCCCCCC;
@@ -233,6 +235,30 @@ static void bind_ctx(void)
     put("  RegisterObjectBound C, %d times: %08lX", i, hr);
     put("  ReleaseBoundObjects: %08lX", IBindCtx_ReleaseBoundObjects(ctx));
 
+    put("which of two registrations goes");
+    IBindCtx_RegisterObjectBound(ctx, U(a));
+    IBindCtx_RegisterObjectBound(ctx, U(b));
+    IBindCtx_RegisterObjectBound(ctx, U(a));
+    IBindCtx_RevokeObjectBound(ctx, U(a));
+    put("  then ReleaseBoundObjects");
+    IBindCtx_ReleaseBoundObjects(ctx);
+
+    put("three parameters, registered Two A, One B, Alpha C, and One again");
+    IBindCtx_Release(ctx);
+    CreateBindCtx(0, &ctx);
+    IBindCtx_RegisterObjectParam(ctx, two, U(a));
+    IBindCtx_RegisterObjectParam(ctx, one, U(b));
+    IBindCtx_RegisterObjectParam(ctx, alpha, U(c));
+    IBindCtx_RegisterObjectParam(ctx, one, U(b));
+    put("  Release: %lu", IBindCtx_Release(ctx));
+
+    put("another locale: the thread's was %04lX, the user's %04lX, the system's %04lX",
+        GetThreadLocale(), GetUserDefaultLCID(), GetSystemDefaultLCID());
+    put("  SetThreadLocale 407: %d", SetThreadLocale(0x407));
+    CreateBindCtx(0, &ctx);
+    options(ctx, 32);
+    SetThreadLocale(LOCALE_USER_DEFAULT);
+
     put("the last release");
     IBindCtx_RegisterObjectBound(ctx, U(b));
     IBindCtx_RegisterObjectBound(ctx, U(a));
@@ -250,6 +276,12 @@ static void running(void)
     static const HRESULT answers[] = {S_OK, S_FALSE, E_FAIL};
     int i;
     put("an object without IRunnableObject");
+    put("  OleRun: %08lX", OleRun(U(a)));
+    refuses = E_FAIL;
+    put("  OleRun, QueryInterface gives E_FAIL: %08lX", OleRun(U(a)));
+    put("  OleLockRunning, it too: %08lX", OleLockRunning(U(a), TRUE, FALSE));
+    put("  OleIsRunning, it too: %d", OleIsRunning((IOleObject *)&a));
+    refuses = E_NOINTERFACE;
     put("  OleLockRunning 1 0: %08lX", OleLockRunning(U(a), TRUE, FALSE));
     put("  OleLockRunning 0 1: %08lX", OleLockRunning(U(a), FALSE, TRUE));
     put("  OleIsRunning: %d", OleIsRunning((IOleObject *)&a));
@@ -260,6 +292,7 @@ static void running(void)
         put("an object with IRunnableObject that answers %08lX", a.answer);
         put("  OleLockRunning 1 0: %08lX", OleLockRunning(U(a), TRUE, FALSE));
         put("  OleLockRunning 0 1: %08lX", OleLockRunning(U(a), FALSE, TRUE));
+        put("  OleRun: %08lX", OleRun(U(a)));
         put("  OleLockRunning 5 7: %08lX", OleLockRunning(U(a), 5, 7));
         put("  OleIsRunning: %d", OleIsRunning((IOleObject *)&a));
         put("  OleSetContainedObject 1: %08lX", OleSetContainedObject(U(a), TRUE));
@@ -268,7 +301,7 @@ static void running(void)
 }
 
 /* The null arguments, each in a process of its own, which logs a fault. */
-#define NULLS 11
+#define NULLS 12
 static LONG WINAPI faulted(EXCEPTION_POINTERS *e)
 {
     put("    fault %08lX", e->ExceptionRecord->ExceptionCode);
@@ -332,6 +365,10 @@ static void null_case(int n)
     case 10:
         put("  OleSetContainedObject null");
         put("    %08lX", OleSetContainedObject(NULL, TRUE));
+        break;
+    case 11:
+        put("  OleRun null");
+        put("    %08lX", OleRun(NULL));
         break;
     }
 }

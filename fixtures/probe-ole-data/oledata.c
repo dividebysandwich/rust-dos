@@ -69,7 +69,7 @@ static void hex(const char *what, const BYTE *p, DWORD size)
 }
 
 /* An object that logs its calls: a sink or a data object. */
-typedef struct {
+typedef struct OBJ_ {
     const void *const *vtbl;
     const char *name;
     int refs;
@@ -104,12 +104,20 @@ static void format(const char *who, const char *what, const FORMATETC *f, const 
         f->ptd != NULL, f->dwAspect, f->lindex, f->tymed, more);
 }
 
+/* What a sink does in OnDataChange: it takes `gone` out of `holder`, or
+ * advises `added` there. */
+static IDataAdviseHolder *holder;
+static DWORD gone;
+static struct OBJ_ *added;
+static void in_sink(void);
+
 static void WINAPI sink_change(OBJ *o, FORMATETC *f, STGMEDIUM *m)
 {
     char more[80];
     wsprintfA(more, ", medium %lX handle %d owner %d", m->tymed, m->hGlobal != NULL,
         m->pUnkForRelease != NULL);
     format(o->name, "OnDataChange", f, more);
+    in_sink();
 }
 static void WINAPI sink_other(OBJ *o)
 {
@@ -122,6 +130,9 @@ static const void *const sink_vtbl[] = {obj_qi, obj_addref, obj_release, sink_ch
 static IDataAdviseHolder *leaves;
 static DWORD leaving;
 
+/* Who frees the medium, if not null. */
+static IUnknown *owner;
+
 static HRESULT WINAPI data_get(OBJ *o, FORMATETC *f, STGMEDIUM *m)
 {
     format(o->name, "GetData", f, "");
@@ -131,7 +142,7 @@ static HRESULT WINAPI data_get(OBJ *o, FORMATETC *f, STGMEDIUM *m)
         return o->answer;
     m->tymed = TYMED_HGLOBAL;
     m->hGlobal = GlobalAlloc(GMEM_MOVEABLE, 4);
-    m->pUnkForRelease = NULL;
+    m->pUnkForRelease = owner;
     return S_OK;
 }
 static HRESULT WINAPI data_get_here(OBJ *o, FORMATETC *f, STGMEDIUM *m)
@@ -302,6 +313,168 @@ static void advise_holder(void)
     put("  Advise with no place for the cookie: %08lX", hr);
     list(h);
     put("  Release: %lu", IDataAdviseHolder_Release(h));
+}
+
+static void in_sink(void)
+{
+    IDataAdviseHolder *h = holder;
+    holder = NULL;
+    if (!h)
+        return;
+    if (gone)
+        put("    Unadvise %lu in it: %08lX", gone, IDataAdviseHolder_Unadvise(h, gone));
+    if (added) {
+        FORMATETC f = {CF_TEXT, NULL, DVASPECT_CONTENT, -1, TYMED_HGLOBAL};
+        DWORD cookie = 77;
+        HRESULT hr = IDataAdviseHolder_Advise(
+            h, (IDataObject *)&data, &f, 0, (IAdviseSink *)added, &cookie);
+        put("    Advise %s in it: %08lX, cookie %lu", added->name, hr, cookie);
+    }
+}
+
+static OBJ sink3 = {sink_vtbl, "sink3", 1}, freer = {sink_vtbl, "owner", 1};
+
+static void show_next(IEnumSTATDATA *e, const char *what)
+{
+    STATDATA s;
+    ULONG n = 99;
+    HRESULT hr;
+    clear(&s, sizeof(s));
+    hr = e->lpVtbl->Next(e, 1, &s, &n);
+    put("  %s: %08lX, %lu, cookie %lu, flags %lX", what, hr, n, s.dwConnection, s.advf);
+    if (n == 1 && s.pAdvSink)
+        IUnknown_Release((IUnknown *)s.pAdvSink);
+}
+
+static DWORD advise(IDataAdviseHolder *h, OBJ *o, FORMATETC *f, DWORD flags)
+{
+    DWORD cookie = 77;
+    HRESULT hr = IDataAdviseHolder_Advise(
+        h, (IDataObject *)&data, f, flags, (IAdviseSink *)o, &cookie);
+    put("  Advise %s, flags %lX: %08lX, cookie %lu", o->name, flags, hr, cookie);
+    return cookie;
+}
+
+static void change(IDataAdviseHolder *h, DWORD flags)
+{
+    HRESULT hr = IDataAdviseHolder_SendOnDataChange(h, (IDataObject *)&data, 0, flags);
+    put("  SendOnDataChange, flags %lX: %08lX", flags, hr);
+}
+
+static void more_advises(void)
+{
+    static const DWORD both[] = {ADVF_NODATA | ADVF_DATAONSTOP, ADVF_PRIMEFIRST | ADVF_DATAONSTOP,
+        ADVF_PRIMEFIRST | ADVF_NODATA | ADVF_DATAONSTOP, ADVF_ONLYONCE | ADVF_DATAONSTOP,
+        ADVF_PRIMEFIRST | ADVF_ONLYONCE | ADVF_NODATA,
+        ADVF_NODATA | ADVF_ONLYONCE | ADVF_DATAONSTOP};
+    static const DWORD sent[] = {0, ADVF_DATAONSTOP, ADVF_DATAONSTOP | ADVF_NODATA, ADVF_NODATA};
+    static struct {
+        DWORD size;
+        WORD at[4];
+        char names[24];
+    } device = {36, {12, 12, 12, 0}, "display"};
+    FORMATETC f = {CF_TEXT, NULL, DVASPECT_CONTENT, -1, TYMED_HGLOBAL};
+    IDataAdviseHolder *h = NULL;
+    IEnumSTATDATA *e = NULL, *copy = NULL;
+    STATDATA s;
+    DWORD one, two;
+    int i, k;
+
+    CreateDataAdviseHolder(&h);
+    for (i = 0; i < 6; ++i) {
+        put("- two flags together, %lX", both[i]);
+        one = advise(h, &sink, &f, both[i]);
+        for (k = 0; k < 4; ++k)
+            change(h, sent[k]);
+        put("  Unadvise: %08lX", IDataAdviseHolder_Unadvise(h, one));
+    }
+
+    put("- a medium with an owner");
+    owner = (IUnknown *)&freer;
+    one = advise(h, &sink, &f, 0);
+    change(h, 0);
+    owner = NULL;
+    IDataAdviseHolder_Unadvise(h, one);
+
+    put("- a target device");
+    f.ptd = (DVTARGETDEVICE *)&device;
+    one = advise(h, &sink, &f, 0);
+    f.ptd = NULL;
+    change(h, 0);
+    IDataAdviseHolder_EnumAdvise(h, &e);
+    clear(&s, sizeof(s));
+    e->lpVtbl->Next(e, 1, &s, NULL);
+    put("  the enumerator's: %s, %lu bytes, at %u, \"%s\"",
+        s.formatetc.ptd == (void *)&device ? "the caller's" : s.formatetc.ptd ? "a copy" : "none",
+        s.formatetc.ptd ? s.formatetc.ptd->tdSize : 0,
+        s.formatetc.ptd ? s.formatetc.ptd->tdDriverNameOffset : 0,
+        s.formatetc.ptd ? (char *)s.formatetc.ptd + 12 : "");
+    CoTaskMemFree(s.formatetc.ptd);
+    IUnknown_Release((IUnknown *)s.pAdvSink);
+    e->lpVtbl->Release(e);
+    IDataAdviseHolder_Unadvise(h, one);
+
+    put("- an enumerator while the holder changes");
+    one = advise(h, &sink, &f, 0);
+    two = advise(h, &sink2, &f, ADVF_NODATA);
+    IDataAdviseHolder_EnumAdvise(h, &e);
+    refs(e, "new");
+    refs(h, "the holder");
+    show_next(e, "Next");
+    put("  Clone: %08lX", e->lpVtbl->Clone(e, &copy));
+    if (copy)
+        refs(copy, "the copy");
+    refs(h, "the holder");
+    advise(h, &sink3, &f, 0);
+    IDataAdviseHolder_Unadvise(h, two);
+    show_next(e, "Next, the second gone and a third there");
+    show_next(e, "Next");
+    if (copy) {
+        show_next(copy, "the copy's Next");
+        copy->lpVtbl->Release(copy);
+    }
+    put("  the holder's Release: %lu", IDataAdviseHolder_Release(h));
+    e->lpVtbl->Reset(e);
+    show_next(e, "Next with no holder");
+    put("  the enumerator's Release: %lu", e->lpVtbl->Release(e));
+
+    for (i = 0; i < 4; ++i) {
+        static const char *const what[] = {"takes itself out", "takes the next one out",
+            "advises another", "takes itself out, flags ONLYONCE"};
+        put("- a sink that %s in OnDataChange", what[i]);
+        CreateDataAdviseHolder(&h);
+        one = advise(h, &sink, &f, i == 3 ? ADVF_ONLYONCE : 0);
+        two = advise(h, &sink2, &f, 0);
+        gone = i == 1 ? two : i == 2 ? 0 : one;
+        added = i == 2 ? &sink3 : NULL;
+        holder = h;
+        change(h, 0);
+        change(h, 0);
+        put("  Release: %lu", IDataAdviseHolder_Release(h));
+    }
+    holder = NULL;
+
+    /* Which sinks get the data of one GetData. */
+    for (i = 0; i < 2; ++i) {
+        static OBJ sinks[8] = {{sink_vtbl, "text", 1}, {sink_vtbl, "text again", 1},
+            {sink_vtbl, "text without data", 1}, {sink_vtbl, "text third", 1},
+            {sink_vtbl, "another tymed", 1}, {sink_vtbl, "another aspect", 1},
+            {sink_vtbl, "another format", 1}, {sink_vtbl, "text last", 1}};
+        put("- one GetData for more sinks, it answers %08lX", i ? DV_E_FORMATETC : S_OK);
+        CreateDataAdviseHolder(&h);
+        for (k = 0; k < 8; ++k) {
+            f.cfFormat = k == 6 ? CF_DIB : CF_TEXT;
+            f.dwAspect = k == 5 ? DVASPECT_ICON : DVASPECT_CONTENT;
+            f.tymed = k == 4 ? TYMED_HGLOBAL | TYMED_ISTREAM : TYMED_HGLOBAL;
+            advise(h, &sinks[k], &f, k == 2 ? ADVF_NODATA : 0);
+        }
+        owner = (IUnknown *)&freer;
+        data.answer = i ? DV_E_FORMATETC : S_OK;
+        change(h, 0);
+        data.answer = S_OK;
+        owner = NULL;
+        put("  Release: %lu", IDataAdviseHolder_Release(h));
+    }
 }
 
 /* The class the registry cases use, and what is under it. */
@@ -609,6 +782,223 @@ static void storages(void)
     unset("");
 }
 
+static void key(const char *under)
+{
+    char name[200];
+    HKEY k;
+    wsprintfA(name, "%s%s", base, under);
+    if (!RegCreateKeyA(HKEY_CLASSES_ROOT, name, &k))
+        RegCloseKey(k);
+}
+
+/* Classes and verbs whose keys have no value. */
+static void more_types(void)
+{
+    key("");
+    user_types("a class without a name");
+    set("", "");
+    user_types("a class with an empty name");
+    unset("");
+    set("\\AuxUserType\\2", "Short");
+    user_types("no name but AuxUserType 2");
+    set("", "Full name");
+    key("\\AuxUserType\\3");
+    set("\\AuxUserType\\2", "");
+    user_types("AuxUserType 2 empty and 3 without a value");
+    set("\\Verb\\0", "&Edit,8,3");
+    key("\\Verb\\1");
+    set("\\Verb\\2", "&Last");
+    set("\\Verb\\Name", "Not a number");
+    verbs("one without a value and one that isn't a number");
+    unset("\\Verb\\Name");
+    unset("\\Verb\\2");
+    unset("\\Verb\\1");
+    unset("\\Verb\\0");
+    unset("\\Verb");
+    unset("\\AuxUserType\\3");
+    unset("\\AuxUserType\\2");
+    unset("\\AuxUserType");
+    unset("");
+}
+
+static void more_copies(void)
+{
+    static const UINT dsp[] = {CF_DSPTEXT, CF_DSPBITMAP, CF_DSPMETAFILEPICT, CF_DSPENHMETAFILE,
+        CF_OWNERDISPLAY};
+    static const BYTE bits[10] = {0xA5, 0x80, 0x3C, 0, 0xFF, 0x80, 1, 0, 0x55, 0};
+    struct {
+        BITMAPINFOHEADER h;
+        RGBQUAD colors[2];
+    } info = {{sizeof(BITMAPINFOHEADER), 9, 5, 1, 1}, {{1, 2, 3, 0}, {200, 210, 220, 0}}};
+    BYTE got[20], *at;
+    BITMAP bm;
+    HBITMAP from[2], copy;
+    HGLOBAL g = GlobalAlloc(GMEM_MOVEABLE, 21), block;
+    int i, k, n;
+    put("- OleDuplicateData, more formats");
+    lstrcpyA(GlobalLock(g), "twenty letters here.");
+    GlobalUnlock(g);
+    from[0] = CreateBitmap(9, 5, 1, 1, bits);
+    from[1] = CreateDIBSection(NULL, (BITMAPINFO *)&info, DIB_RGB_COLORS, (void **)&at, NULL, 0);
+    for (i = 0; i < 20; ++i)
+        at[i] = (BYTE)(i * 13);
+    for (i = 0; i < 5; ++i) {
+        block = OleDuplicateData(g, (CLIPFORMAT)dsp[i], 0);
+        put("  global memory as %X: %s, size %lu, same text %d", dsp[i],
+            !block ? "null" : block == g ? "the same" : "a copy", block ? GlobalSize(block) : 0,
+            block && GlobalLock(block) && !lstrcmpA(GlobalLock(block), "twenty letters here."));
+    }
+    for (i = 0; i < 2; ++i)
+        for (k = 0; k < 2; ++k) {
+            copy = OleDuplicateData(from[i], k ? CF_DSPBITMAP : CF_BITMAP, 0);
+            clear(&bm, sizeof(bm));
+            clear(got, sizeof(got));
+            n = GetObjectA(copy, sizeof(bm), &bm);
+            put("  a %s as %X: %s, %d, %ld x %ld, %d planes of %d, %s bits", i ? "DIB section" : "bitmap",
+                k ? CF_DSPBITMAP : CF_BITMAP, !copy ? "null" : copy == from[i] ? "the same" : "other", n,
+                bm.bmWidth, bm.bmHeight, bm.bmPlanes, bm.bmBitsPixel, bm.bmBits ? "with" : "without");
+            n = GetBitmapBits(copy, sizeof(got), got);
+            hex("its bits", got, n);
+            if (n)
+                hex("the source's", got, GetBitmapBits(from[i], sizeof(got), got));
+        }
+}
+
+/* A CompObj stream of the program's own, and what is read from it. */
+static BYTE stream[1200];
+static ULONG length;
+
+static void dword(DWORD d)
+{
+    *(DWORD *)(stream + length) = d;
+    length += 4;
+}
+static void letters(const char *s, ULONG size)
+{
+    ULONG i;
+    for (i = 0; i < size; ++i)
+        stream[length + i] = i + 1 < size ? (*s ? *s++ : 'x') : 0;
+    length += size;
+}
+static void header(void)
+{
+    length = 0;
+    dword(0xFFFE0001);
+    dword(0x0A03);
+    dword(0xFFFFFFFF);
+    dword(0);
+    dword(0);
+    dword(0);
+    dword(0);
+}
+static void read_own(const char *what, ULONG size)
+{
+    static OLECHAR name[] = L"\001CompObj";
+    IStorage *s = storage();
+    IStream *st = NULL;
+    if (!s)
+        return;
+    put("- a stream with %s, %lu bytes", what, size);
+    IStorage_CreateStream(
+        s, name, STGM_CREATE | STGM_WRITE | STGM_SHARE_EXCLUSIVE, 0, 0, &st);
+    IStream_Write(st, stream, size, NULL);
+    IStream_Release(st);
+    read_type(s);
+    IStorage_Release(s);
+}
+
+static void more_streams(void)
+{
+    static const ULONG cut[] = {0, 27, 28, 30, 32, 38, 44, 46, 48, 52};
+    static const ULONG sizes[] = {0x28, 0x29, 0x190, 0x191, 0x200};
+    static WCHAR fits[] = L"Best \x0100\x2122 fit";
+    char what[60];
+    int i;
+    header();
+    dword(12);
+    letters("A user type", 12);
+    dword(0xFFFFFFFF);
+    dword(CF_DIB);
+    dword(0);
+    for (i = 0; i < 10; ++i)
+        read_own("a standard format, cut", cut[i]);
+    read_own("a standard format, whole", length);
+    stream[0] = 0;
+    stream[2] = 0;
+    stream[4] = 9;
+    read_own("another header", length);
+    header();
+    dword(12);
+    letters("A user type", 12);
+    dword(0xFFFFFFFE);
+    dword(0x54455854);
+    dword(0);
+    read_own("a Macintosh format", length);
+    for (i = 0; i < 5; ++i) {
+        header();
+        dword(12);
+        letters("A user type", 12);
+        dword(sizes[i]);
+        letters("OleData Long Format", sizes[i]);
+        dword(0);
+        wsprintfA(what, "a format's name of %lX bytes", sizes[i]);
+        read_own(what, length);
+    }
+    header();
+    dword(sizes[4]);
+    letters("Long name", sizes[4]);
+    dword(0);
+    dword(0);
+    read_own("a user type of 200h bytes", length);
+    header();
+    dword(0);
+    dword(0);
+    dword(0);
+    dword(0x71B239F4);
+    dword(12);
+    length += 12;
+    lstrcpyA((char *)stream + length - 12, "Wide");
+    MultiByteToWideChar(CP_ACP, 0, "Wide!", -1, (WCHAR *)(stream + length - 12), 6);
+    dword(0);
+    dword(0);
+    read_own("a name in its Unicode part alone", length);
+    user_type(0, CF_TEXT, fits, "a name with characters that ANSI only comes near to");
+}
+
+static HRESULT dead_metafile(void)
+{
+    HDC dc = CreateMetaFileA(NULL);
+    HMETAFILE metafile = CloseMetaFile(dc);
+    HGLOBAL g = GlobalAlloc(GMEM_MOVEABLE, sizeof(METAFILEPICT)), copy;
+    METAFILEPICT *p = GlobalLock(g);
+    p->mm = MM_ANISOTROPIC;
+    p->xExt = p->yExt = 100;
+    p->hMF = metafile;
+    GlobalUnlock(g);
+    DeleteMetaFile(metafile);
+    copy = OleDuplicateData(g, CF_METAFILEPICT, 0);
+    p = copy ? GlobalLock(copy) : NULL;
+    put("  %s, metafile %d", copy ? "a copy" : "null", p && p->hMF);
+    return 0;
+}
+
+static HRESULT bad_next(void)
+{
+    IEnumOLEVERB *e = NULL;
+    OLEVERB v[2];
+    ULONG n = 99;
+    HRESULT hr = OleRegEnumVerbs(&ours, &e);
+    put("  made: %08lX", hr);
+    hr = e->lpVtbl->Next(e, 0, v, &n);
+    put("  Next 0: %08lX, %lu", hr, n);
+    n = 99;
+    hr = e->lpVtbl->Next(e, 1, NULL, &n);
+    put("  Next 1, nowhere: %08lX, %lu", hr, n);
+    hr = e->lpVtbl->Next(e, 2, v, NULL);
+    put("  Next 2 with no count: %08lX", hr);
+    return hr;
+}
+
 /* A drop source that cancels the drag. */
 static HRESULT WINAPI source_continue(OBJ *o, BOOL escape, DWORD keys)
 {
@@ -635,7 +1025,7 @@ static HRESULT drag(const char *what, IDataObject *d, IDropSource *s, int place)
 }
 
 /* Cases that may fault: each runs in a process of its own. */
-#define RISKY 14
+#define RISKY 18
 static void risky(int which)
 {
     IDataAdviseHolder *h = NULL;
@@ -643,7 +1033,8 @@ static void risky(int which)
     FORMATETC f = {CF_TEXT, NULL, DVASPECT_CONTENT, -1, TYMED_HGLOBAL};
     DWORD cookie = 77;
     HRESULT hr = 0;
-    OleInitialize(NULL);
+    if (which != 14)
+        OleInitialize(NULL);
     switch (which) {
     case 0:
         put("CreateDataAdviseHolder(null)");
@@ -713,6 +1104,24 @@ static void risky(int which)
         leaving = cookie;
         hr = IDataAdviseHolder_SendOnDataChange(h, (IDataObject *)&data, 0, 0);
         break;
+    case 14:
+        put("without OleInitialize:");
+        put("  %08lX", drag("no data object", NULL, (IDropSource *)&source, 1));
+        hr = drag("the source cancels", (IDataObject *)&data, (IDropSource *)&source, 1);
+        break;
+    case 15:
+        put("OleDuplicateData of a metafile picture whose metafile is gone");
+        hr = dead_metafile();
+        break;
+    case 16:
+        put("Next of no verbs, and with nowhere to put one");
+        set("\\Verb\\1", "&Open,0,2");
+        hr = bad_next();
+        break;
+    case 17:
+        put("OleDuplicateData of a handle that isn't one");
+        hr = (HRESULT)OleDuplicateData((HANDLE)0x12345678, CF_TEXT, 0);
+        break;
     }
     put("  %08lX, cookie %lu", hr, cookie);
     ExitProcess(7);
@@ -740,6 +1149,10 @@ void start(void)
     duplicates();
     storages();
     OleUninitialize();
+    more_advises();
+    more_types();
+    more_copies();
+    more_streams();
     put("- in a process of its own");
     for (i = 0; i < RISKY; ++i) {
         STARTUPINFOA si;

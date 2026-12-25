@@ -44,7 +44,8 @@ const OPTIONS_SIZE: u32 = 32;
 
 /// A new context's BIND_OPTS2: its size, grfFlags, grfMode
 /// (STGM_READWRITE), dwTickCountDeadline, dwTrackFlags, dwClassContext
-/// (CLSCTX_SERVER), locale (US English's) and pServerInfo.
+/// (CLSCTX_SERVER), locale and pServerInfo. The locale is US English's, as
+/// on an English Windows 98; what it is on others wasn't probed.
 const NEW_OPTIONS: [u32; 8] = [OPTIONS_SIZE, 0, 2, 0, 0, 0x15, 0x409, 0];
 
 /// Where a node's object and a parameter's name are.
@@ -172,7 +173,8 @@ pub fn add_ref(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// Release(this): the last reference releases the bound objects, the
 /// newest first, then the parameters in the order they were registered,
-/// and frees the context.
+/// and frees the context. Windows 98 SE releases them in another order
+/// (fixtures/probe-bind-context).
 pub fn release(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let this = args[0];
     if !is_context(cpu, this) {
@@ -214,7 +216,8 @@ pub fn register_object_bound(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     calls::call_list(cpu, S_OK, &calls)
 }
 
-/// RevokeObjectBound(this, object): one registration of the object goes.
+/// RevokeObjectBound(this, object): the newest registration of the object
+/// goes.
 pub fn revoke_object_bound(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[this, object] = args else {
         unreachable!()

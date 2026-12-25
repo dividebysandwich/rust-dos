@@ -10,9 +10,9 @@
 //! device is a copy of the holder's.
 //!
 //! The results, the references and the calls that the objects get are as
-//! Windows 98 SE gives them (`fixtures/probe-ole-data`). A FORMATETC with
-//! a target device, a sink whose IProxyManager answers, and sinks that
-//! change the holder from their methods weren't probed.
+//! Windows 98 SE gives them (`fixtures/probe-ole-data`). A sink whose
+//! IProxyManager answers wasn't probed, and nor were two sinks with a
+//! target device, which each get data of their own here.
 
 use super::{address_of, calls, dll_index, method, task_alloc, task_free, vtable};
 use crate::cpu::Cpu;
@@ -305,7 +305,8 @@ const T_COOKIE: usize = 9;
 
 /// The task's steps: the start, GetData's, OnDataChange's and
 /// ReleaseStgMedium's results, a sink's answer for IProxyManager and the
-/// release of that, the end, and the next sink to send to.
+/// release of that, the end, the next sink to send to, and the next
+/// medium to free.
 const START: u16 = 0;
 const GOT: u16 = 1;
 const NOTIFIED: u16 = 2;
@@ -314,6 +315,13 @@ const LOOK: u16 = 4;
 const ASKED: u16 = 5;
 const END: u16 = 6;
 const NEXT_SINK: u16 = 7;
+const FREE_DATA: u16 = 8;
+
+/// From this variable on: what SendOnDataChange got from the data object,
+/// each a FORMATETC and the STGMEDIUM, empty where GetData failed.
+const GOTTEN: usize = 10;
+const MEDIUM: usize = FORMATETC as usize / 4;
+const ENTRY: usize = MEDIUM + 3;
 
 /// Advise(this, data, format, flags, sink, cookie): keep the sink. With
 /// ADVF_PRIMEFIRST it gets the data now, if the data object has it, and
@@ -344,8 +352,10 @@ pub fn advise(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// SendOnDataChange(this, data, reserved, flags): each sink's
 /// OnDataChange, with the data in its format unless it was advised with
-/// ADVF_NODATA. With ADVF_DATAONSTOP only the sinks advised with that
-/// get it, and without it only the others.
+/// ADVF_NODATA. The data object is asked once for each FORMATETC, and
+/// the data goes when all sinks had it. With ADVF_DATAONSTOP only the
+/// sinks advised with that are called, all with the data. Without it they
+/// aren't, but for those that have ADVF_NODATA too.
 pub fn send_on_data_change(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[this, data, _, flags] = args else {
         unreachable!()
@@ -353,7 +363,7 @@ pub fn send_on_data_change(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if !is_holder(cpu, this) || data == 0 {
         return Some(E_INVALIDARG);
     }
-    let vars = vec![calls::DATA_ADVISE, 0, this, data, 0, 0, 0, 0, flags];
+    let vars = vec![calls::DATA_ADVISE, 0, this, data, 0, 0, 0, 0, flags, 0];
     calls::start(cpu, vars, SCRATCH)
 }
 
@@ -373,29 +383,32 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             }
         }
         START | NEXT_SINK => next_sink(cpu, t),
-        // GetData took the sink out of the holder, which let go of it: it
-        // may be gone, so it isn't called.
-        GOT if !advising && slot_of(cpu, t.var(THIS), t.var(T_COOKIE)).is_none() => {
-            if value & 0x8000_0000 != 0 {
-                next_sink(cpu, t)
-            } else {
-                free_medium(t)
+        GOT => {
+            let failed = value & 0x8000_0000 != 0;
+            if failed {
+                cpu.bus.guest_fill(t.scratch + S_MEDIUM, 12, 0);
             }
-        }
-        GOT if value & 0x8000_0000 != 0 => {
-            cpu.bus.guest_fill(t.scratch + S_MEDIUM, 12, 0);
             // A sink that is being advised isn't told of data that isn't
             // there; one that is kept is told of the change without it.
             if advising {
-                primed(cpu, t)
+                return if failed { primed(cpu, t) } else { notify(cpu, t) };
+            }
+            let entry = 4 * ENTRY as u32;
+            for at in (0..entry).step_by(4) {
+                t.vars.push(cpu.bus.guest_read_32(t.scratch + S_FORMAT + at));
+            }
+            // GetData may have taken the sink out of the holder, which let
+            // go of it: it may be gone, so it isn't called.
+            if slot_of(cpu, t.var(THIS), t.var(T_COOKIE)).is_none() {
+                next_sink(cpu, t)
             } else {
                 notify(cpu, t)
             }
         }
-        GOT => notify(cpu, t),
-        NOTIFIED => free_medium(t),
-        FREED if advising => primed(cpu, t),
-        FREED => sent(cpu, t),
+        NOTIFIED if advising => free_medium(t, FREED),
+        NOTIFIED => sent(cpu, t),
+        FREED => primed(cpu, t),
+        FREE_DATA => free_data(cpu, t),
         LOOK => look(cpu, t),
         ASKED => {
             let proxy = cpu.bus.guest_read_32(t.scratch + S_IFACE);
@@ -414,11 +427,26 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
 }
 
 /// Ask the data object for the data of the scratch memory's FORMATETC,
-/// or go on to the sink without it for ADVF_NODATA.
+/// or go on to the sink without it for ADVF_NODATA, which doesn't count
+/// for a change sent with ADVF_DATAONSTOP.
 fn get_data(cpu: &mut Cpu, t: &mut Task) -> Next {
     cpu.bus.guest_fill(t.scratch + S_MEDIUM, 12, 0);
-    if t.var(T_FLAGS) & ADVF_NODATA != 0 {
+    let advising = t.var(ADVISING) != 0;
+    let stopping = !advising && t.var(SENT) & ADVF_DATAONSTOP != 0;
+    if t.var(T_FLAGS) & ADVF_NODATA != 0 && !stopping {
         return notify(cpu, t);
+    }
+    if !advising {
+        let format: Vec<u32> = (0..MEDIUM as u32)
+            .map(|i| cpu.bus.guest_read_32(t.scratch + S_FORMAT + 4 * i))
+            .collect();
+        let gotten = t.vars.get(GOTTEN..).unwrap_or_default();
+        let mut entries = gotten.chunks_exact(ENTRY);
+        let same = entries.find(|e| e[..MEDIUM] == format[..] && format[1] == 0);
+        if let Some(entry) = same.map(<[u32]>::to_vec) {
+            put_medium(cpu, t, &entry[MEDIUM..]);
+            return notify(cpu, t);
+        }
     }
     let data = t.var(DATA);
     match method(cpu, data, GET_DATA).filter(|&m| m != 0) {
@@ -442,9 +470,28 @@ fn notify(cpu: &mut Cpu, t: &mut Task) -> Next {
 }
 
 /// Free what the data object put in the scratch memory's STGMEDIUM.
-fn free_medium(t: &Task) -> Next {
+fn free_medium(t: &Task, step: u16) -> Next {
     let free = address_of("ReleaseStgMedium");
-    Next::call(free, &[t.scratch + S_MEDIUM], FREED)
+    Next::call(free, &[t.scratch + S_MEDIUM], step)
+}
+
+fn put_medium(cpu: &mut Cpu, t: &Task, medium: &[u32]) {
+    for (i, &field) in medium.iter().enumerate() {
+        cpu.bus
+            .guest_write_32(t.scratch + S_MEDIUM + 4 * i as u32, field);
+    }
+}
+
+/// Every sink had the change: free the data, in the order it came.
+fn free_data(cpu: &mut Cpu, t: &mut Task) -> Next {
+    while t.vars.len() >= GOTTEN + ENTRY {
+        let entry: Vec<u32> = t.vars.drain(GOTTEN..GOTTEN + ENTRY).collect();
+        if entry[MEDIUM..] != [0; 3] {
+            put_medium(cpu, t, &entry[MEDIUM..]);
+            return free_medium(t, FREE_DATA);
+        }
+    }
+    Next::Done(S_OK)
 }
 
 /// Advise has given the sink its first data, or found none.
@@ -510,11 +557,17 @@ fn look(cpu: &mut Cpu, t: &mut Task) -> Next {
 fn next_sink(cpu: &mut Cpu, t: &mut Task) -> Next {
     let this = t.var(THIS);
     if !is_holder(cpu, this) {
-        return Next::Done(S_OK);
+        return free_data(cpu, t);
     }
+    let stopping = t.var(SENT) & ADVF_DATAONSTOP != 0;
     for (i, slot) in slots(cpu, this).enumerate().skip(t.var(INDEX) as usize) {
         let (flags, sink, cookie) = read(cpu, slot);
-        if sink == 0 || (flags ^ t.var(SENT)) & ADVF_DATAONSTOP != 0 {
+        let called = match flags & (ADVF_DATAONSTOP | ADVF_NODATA) {
+            ADVF_DATAONSTOP => stopping,
+            0 | ADVF_NODATA => !stopping,
+            _ => true,
+        };
+        if sink == 0 || !called {
             continue;
         }
         t.set(INDEX, i as u32 + 1);
@@ -526,7 +579,7 @@ fn next_sink(cpu: &mut Cpu, t: &mut Task) -> Next {
         cpu.bus.guest_write_bytes(t.scratch + S_FORMAT, &format);
         return get_data(cpu, t);
     }
-    Next::Done(S_OK)
+    free_data(cpu, t)
 }
 
 /// A sink has had the change: one advised with ADVF_ONLYONCE goes, if its

@@ -1143,6 +1143,7 @@ fn a_data_advise_holder_sends_a_change_to_the_sinks_it_has() {
     const ADVISE: i32 = 3;
     const UNADVISE: i32 = 4;
     const SEND: i32 = 6;
+    const NO_DATA: i32 = 1;
     const PRIME_FIRST: i32 = 2;
     const DATA_ON_STOP: i32 = 0x40;
     // 0x00: the holder, 0x04: the data object and 0x08: the sink, each its
@@ -1234,11 +1235,33 @@ fn a_data_advise_holder_sends_a_change_to_the_sinks_it_has() {
             check(a, Some(l.var(at)), v)?;
         }
 
+        // Two sinks with the same FORMATETC share the data of one GetData.
+        // One with ADVF_NODATA and ADVF_DATAONSTOP is called without the
+        // data, and with it for a change sent with the latter.
+        let advise = [l.at(4), l.at(0x50), 0, l.at(8), l.at(0xC)];
+        method(a, holder, ADVISE, &advise)?;
+        method(a, holder, SEND, &[l.at(4), 0, 0])?;
+        for (at, v) in [(0xC, 2), (0x30, 3), (0x34, 4)] {
+            check(a, Some(l.var(at)), v)?;
+        }
+        method(a, holder, UNADVISE, &[2])?;
+        let advise = [l.at(4), l.at(0x50), NO_DATA | DATA_ON_STOP, l.at(8), l.at(0xC)];
+        method(a, holder, ADVISE, &advise)?;
+        method(a, holder, SEND, &[l.at(4), 0, 0])?;
+        for (at, v) in [(0x30, 4), (0x34, 6), (0x38, 0)] {
+            check(a, Some(l.var(at)), v)?;
+        }
+        method(a, holder, SEND, &[l.at(4), 0, DATA_ON_STOP])?;
+        for (at, v) in [(0x30, 5), (0x34, 7), (0x38, 1)] {
+            check(a, Some(l.var(at)), v)?;
+        }
+        method(a, holder, UNADVISE, &[3])?;
+
         // GetData unadvises the sink, which then gets no call.
         a.mov(l.var(0x40), 1)?;
         method(a, holder, SEND, &[l.at(4), 0, 0])?;
         check(a, None, 0)?;
-        for (at, v) in [(0x30, 3), (0x34, 2), (0x3C, 0)] {
+        for (at, v) in [(0x30, 6), (0x34, 7), (0x3C, 0)] {
             check(a, Some(l.var(at)), v)?;
         }
         method(a, holder, RELEASE, &[])?;
@@ -1260,18 +1283,20 @@ fn a_data_advise_holder_sends_a_change_to_the_sinks_it_has() {
 fn a_classs_user_types_and_verbs_come_from_the_registry() {
     const CLASSES: i32 = 0x8000_0000_u32 as i32;
     const NOT_REGISTERED: i32 = 0x8004_0154_u32 as i32;
+    const NO_NAME: i32 = 0x8004_0153_u32 as i32;
     const NO_VERBS: i32 = 0x8004_0180_u32 as i32;
     const RELEASE: i32 = 2;
     const NEXT: i32 = 3;
-    const KEYS: [(&str, &[u8]); 4] = [
+    const KEYS: [(&str, &[u8]); 5] = [
         ("", b"Full name"),
         ("\\AuxUserType\\3", b"\x99 Application"),
         ("\\Verb\\1", b"&\x99 Open,0,2"),
         ("\\Verb\\-3", b"Hide,1"),
+        ("\\Verb\\0\\Under", b"a verb without a value"),
     ];
     // 0x00: a result, 0x04: a count, 0x10: the class, 0x20: OLEVERBs, and
     // from 0x80 the keys and their values.
-    let mut data = vec![0u8; 0x300];
+    let mut data = vec![0u8; 0x400];
     let class = [
         0xB1, 0xE4, 0x1D, 0x5A, 0x2C, 0x7D, 0x7E, 0x4B, 0x91, 0x33, 0, 1, 2, 3, 4, 5,
     ];
@@ -1319,9 +1344,14 @@ fn a_classs_user_types_and_verbs_come_from_the_registry() {
         check(a, None, NOT_REGISTERED)?;
         call(a, l.import(2), &[l.at(0x10), l.at(0)])?;
         check(a, None, NOT_REGISTERED)?;
-        set(a, 0)?;
-        check(a, None, 0)?;
         set(a, 1)?;
+        check(a, None, 0)?;
+        call(a, l.import(1), &[l.at(0x10), 1, l.at(0)])?;
+        check(a, None, NO_NAME)?;
+        check(a, Some(out), 0)?;
+        call(a, l.import(1), &[l.at(0x10), 2, l.at(0)])?;
+        check(a, None, 0)?;
+        set(a, 0)?;
         for (form, text) in [(1, "Fu"), (2, "Fu"), (3, "\u{2122} "), (0, "Fu")] {
             call(a, l.import(1), &[l.at(0x10), form, l.at(0)])?;
             check(a, None, 0)?;
@@ -1333,24 +1363,28 @@ fn a_classs_user_types_and_verbs_come_from_the_registry() {
         check(a, Some(out), 0)?;
         set(a, 2)?;
         set(a, 3)?;
+        set(a, 4)?;
         call(a, l.import(2), &[l.at(0x10), l.at(0)])?;
         check(a, None, 0)?;
-        method(a, out, NEXT, &[3, l.at(0x20), l.at(4)])?;
+        method(a, out, NEXT, &[4, l.at(0x20), l.at(4)])?;
         check(a, None, 1)?;
-        check(a, Some(count), 2)?;
+        check(a, Some(count), 3)?;
         for (at, v) in [
             (0x20, -3),
             (0x28, 1),
             (0x2C, 2),
-            (0x30, 1),
+            (0x30, 0),
             (0x38, 0),
             (0x3C, 2),
+            (0x40, 1),
+            (0x48, 0),
+            (0x4C, 2),
         ] {
             check(a, Some(l.var(at)), v)?;
         }
         units(a, l.var(0x24))?;
         check(a, None, two("Hi"))?;
-        units(a, l.var(0x34))?;
+        units(a, l.var(0x44))?;
         check(a, None, two("&\u{2122}"))?;
         // A new enumerator has two references on Windows 98 SE.
         method(a, out, RELEASE, &[])?;

@@ -17,11 +17,14 @@ use crate::win32::registry::{self, HKEY_CLASSES_ROOT};
 
 const IID_IENUMOLEVERB: Guid = Guid::new(0x104, 0, 0, [0xC0, 0, 0, 0, 0, 0, 0, 0x46]);
 
+/// OleRegGetUserType's answer for a class without a name.
+const REGDB_E_INVALIDVALUE: u32 = 0x8004_0153;
 const REGDB_E_CLASSNOTREG: u32 = 0x8004_0154;
 const OLEOBJ_E_NOVERBS: u32 = 0x8004_0180;
 
-/// USERCLASSTYPE_SHORT and USERCLASSTYPE_APPNAME, which AuxUserType has
-/// keys for.
+/// USERCLASSTYPE_FULL, and USERCLASSTYPE_SHORT and USERCLASSTYPE_APPNAME,
+/// which AuxUserType has keys for.
+const FULL: u32 = 1;
 const SHORT: u32 = 2;
 const APPNAME: u32 = 3;
 
@@ -79,7 +82,9 @@ fn write_units(cpu: &mut Cpu, at: u32, text: &[u16]) {
 
 /// OleRegGetUserType(clsid, form, out): the class's short name (2) or its
 /// application's (3) from its AuxUserType key, and the class's own name
-/// for any other form and where the key isn't there.
+/// for any other form and where the key has none. A class without a name
+/// of its own gives REGDB_E_INVALIDVALUE for the full name (1), and for
+/// every form if it hasn't the AuxUserType key either, else "".
 pub fn ole_reg_get_user_type(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[clsid, form, out] = args else {
         unreachable!()
@@ -93,13 +98,19 @@ pub fn ole_reg_get_user_type(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     let own = if matches!(form, SHORT | APPNAME) {
         let key = format!("{class}\\AuxUserType\\{form}");
-        registry::string_value(cpu, HKEY_CLASSES_ROOT, &key, "")
+        registry::string_value(cpu, HKEY_CLASSES_ROOT, &key, "").filter(|n| !n.is_empty())
     } else {
         None
     };
     let name = own
         .or_else(|| registry::string_value(cpu, HKEY_CLASSES_ROOT, &class, ""))
         .unwrap_or_default();
+    if name.is_empty() {
+        let aux = format!("{class}\\AuxUserType");
+        if form == FULL || !registry::key_exists(cpu, HKEY_CLASSES_ROOT, &aux) {
+            return Some(REGDB_E_INVALIDVALUE);
+        }
+    }
     let units = wide(cpu, &name);
     let at = wide_block(cpu, &units);
     if at == 0 {
@@ -120,7 +131,8 @@ fn parse(value: &str) -> (&str, u32, u32) {
 }
 
 /// OleRegEnumVerbs(clsid, out): an enumerator of the verbs under the
-/// class's Verb key, in the order of their numbers. A new one has two
+/// class's Verb key, in the order of their numbers, one without a value
+/// having an empty name. A new one has two
 /// references on Windows 98 SE, and its clones one.
 pub fn ole_reg_enum_verbs(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[clsid, out] = args else { unreachable!() };
@@ -138,7 +150,7 @@ pub fn ole_reg_enum_verbs(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     let mut verbs: Vec<(i32, &str)> = found
         .iter()
-        .map(|(number, value)| (strtol(number), value.as_str()))
+        .map(|(number, value)| (strtol(number), value.as_deref().unwrap_or_default()))
         .collect();
     verbs.sort_by_key(|v| v.0);
     // The OLEVERBs, and the names after them.
@@ -226,6 +238,9 @@ pub fn enum_next(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[this, wanted, out, fetched] = args else {
         unreachable!()
     };
+    if fetched != 0 {
+        com::write_out(cpu, fetched, 0);
+    }
     if !is_enumerator(cpu, this) || out == 0 || (wanted != 1 && fetched == 0) {
         return Some(E_INVALIDARG);
     }

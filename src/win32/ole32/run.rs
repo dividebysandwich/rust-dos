@@ -5,8 +5,8 @@
 //! is activated.
 //!
 //! The results and the calls that the object gets are as Windows 98 SE
-//! gives them: `tests/win32/data/win98-ole-run` for OleRun and
-//! `fixtures/probe-bind-context` for the others.
+//! gives them (`fixtures/probe-bind-context`, and for OleRun also
+//! `tests/win32/data/win98-ole-run`).
 
 use super::{calls, method};
 use crate::cpu::Cpu;

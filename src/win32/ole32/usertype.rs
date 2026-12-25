@@ -44,6 +44,9 @@ const UNICODE: u32 = 0x71B2_39F4;
 /// The most of a stream that is read.
 const LONGEST: u32 = 0x1000;
 
+/// ReadFmtUserTypeStg's answer for a format that can't be registered.
+const DV_E_CLIPFORMAT: u32 = 0x8004_006A;
+
 /// The first of the registered clipboard formats.
 const REGISTERED: u32 = 0xC000;
 
@@ -170,9 +173,8 @@ fn parse(data: &[u8]) -> Option<(&[u8], Format<'_>)> {
     let format = match dword(rest)? {
         (0, _) => Format::None,
         // -1 is one of Windows' formats, and -2 one of the Macintosh's,
-        // which is none here.
-        (u32::MAX, rest) => Format::Standard(dword(rest)?.0),
-        (0xFFFF_FFFE, _) => Format::None,
+        // whose lower word Windows gives.
+        (u32::MAX | 0xFFFF_FFFE, rest) => Format::Standard(dword(rest)?.0),
         (size, rest) => Format::Registered(text(rest, size)?.0),
     };
     Some((name, format))
@@ -288,6 +290,13 @@ fn give(cpu: &mut Cpu, t: &Task) -> u32 {
     let Some((name, format)) = parse(&data) else {
         return STG_E_READFAULT;
     };
+    // No clipboard format has a name of more than 255 characters, the most
+    // an atom takes ("RegisterClipboardFormatA function" and "AddAtomA
+    // function", Microsoft's reference of winuser.h and winbase.h). The
+    // probe's names had 40 characters, and 399 or more, which fail.
+    if matches!(format, Format::Registered(name) if name.len() > 255) {
+        return DV_E_CLIPFORMAT;
+    }
     if name_at != 0 && !name.is_empty() {
         let units = kernel32::ansi_to_wide(cpu, name);
         let at = wide_block(cpu, &units);
@@ -348,6 +357,15 @@ mod tests {
         assert_eq!(data.len(), 74);
         assert_eq!(data[44..54], [0xF4, 0x39, 0xB2, 0x71, 14, 0, 0, 0, b'N', 0]);
         assert_eq!(parse(&data), Some((&b""[..], Format::Standard(1))));
+    }
+
+    /// The Macintosh's formats, which a stream marks with -2, are read as
+    /// their number, as on Windows 98 SE.
+    #[test]
+    fn a_macintosh_format_is_its_number() {
+        let mut data = compose(&com::GUID_NULL, b"Name", &[], 1, b"", b"");
+        data[HEADER + 9..HEADER + 17].copy_from_slice(b"\xFE\xFF\xFF\xFFTXET");
+        assert_eq!(parse(&data), Some((&b"Name"[..], Format::Standard(0x5445_5854))));
     }
 
     /// A stream that ends early, or a length past its end, is no name and
