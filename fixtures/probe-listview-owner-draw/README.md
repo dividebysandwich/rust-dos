@@ -36,10 +36,14 @@ hit tests of lists that are owner-drawn or not. Build them with OpenWatcom:
   that the parent leaves there is used, whatever it returns. With 0 the
   program ends as the first item is added.
 - With LVS_EX_FULLROWSELECT the first row starts 2 pixels lower, in every
-  report list. A point above it, up to a row's height less a pixel, counts
-  as the row, also over the header.
-- LVM_HITTEST gives LVHT_ONITEM, all three bits, for an owner-drawn row.
+  report list. The nearest pixels above it count as the row, also over the
+  header.
+- LVM_HITTEST over the first column's text gives LVHT_ONITEM, all three bits,
+  for an owner-drawn row.
 
-rust-dos does the same, with 0 for the item, the width and the data of
-WM_MEASUREITEM, and a height of 1 for 0. #5359 has the differences that
-lists have without LVS_OWNERDRAWFIXED too.
+rust-dos does what the list says, but for the last two points, which are in
+#5359 with the differences that lists have without LVS_OWNERDRAWFIXED too. It
+gives 0 for the item, the width and the data of WM_MEASUREITEM, and keeps the
+font's height if the parent leaves 0. The probe sets no colors in the lists
+whose NM_CUSTOMDRAW it logs, and doesn't log that message's rectangle and
+state. rust-dos gives the list's own colors, and the item's rectangle.

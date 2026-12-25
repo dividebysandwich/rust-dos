@@ -780,8 +780,9 @@ fn owner_draw(cpu: &mut Cpu, c: &mut Ctx, lv: &ListView, item: i32) -> Vec<Op> {
             rc,
             Some((item, 0, state, lparam)),
         );
-        words[12] = gfx::CLR_DEFAULT;
-        words[13] = gfx::CLR_DEFAULT;
+        // The list's own colors, CLR_DEFAULT when none are set.
+        words[12] = lv.paint.saved_text;
+        words[13] = lv.paint.saved_text_bk;
         let mut ops = custom_draw_ops(cpu, &lv, words);
         ops.push(step(T_OWNER_DRAW, &[1]));
         return ops;
@@ -1021,32 +1022,20 @@ mod tests {
         assert_eq!(text, Some(0x12_3456));
     }
 
-    /// With LVS_EX_FULLROWSELECT the rows start 2 pixels down, and the
-    /// pixels above count as the top row's. The focused item has ODS_FOCUS
-    /// also while the list doesn't have the focus.
+    /// The focused item has ODS_FOCUS also while the list doesn't have the
+    /// focus.
     #[test]
-    fn rows_that_select_whole_start_2_pixels_down() {
+    fn an_owner_drawn_item_keeps_ods_focus_without_the_focus() {
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
         let mut lv = owner_drawn(&mut cpu, [0, 1]);
-        lv.ex_style = LVS_EX_FULLROWSELECT;
         lv.items = vec![Item::default(); 2];
-        lv.list = Rect::new(0, 0, 280, 100);
         lv.focused = 1;
         put(&mut cpu, HWND, lv.clone());
-        let mut c = ctx(Vec::new());
-        owner_draw(&mut cpu, &mut c, &lv, 1);
-        let drawn = get(&mut cpu, HWND).unwrap().paint.rc_box;
-        assert_eq!(drawn, Rect::new(0, 16, 200, 30));
-        let state = cpu.bus.guest_read_32(c.scratch + S_AUX + 16);
-        assert_eq!(state & ODS_FOCUS, ODS_FOCUS);
-        for (y, item) in [(0, 0), (2, 0), (15, 0), (16, 1)] {
-            let hit = layout::hit_test(&mut cpu, HWND, &lv, 20, y, false, false);
-            assert_eq!((hit.item, hit.flags), (item, layout::LVHT_ONITEM), "y {y}");
+        for (item, focus) in [(0, 0), (1, ODS_FOCUS)] {
+            let mut c = ctx(Vec::new());
+            owner_draw(&mut cpu, &mut c, &lv, item);
+            let state = cpu.bus.guest_read_32(c.scratch + S_AUX + 16);
+            assert_eq!(state & ODS_FOCUS, focus, "item {item}");
         }
-        // Half a row down in the client area is the top row's, under a
-        // header too.
-        lv.list.top = 17;
-        let hit = layout::hit_test(&mut cpu, HWND, &lv, 20, 6, true, false);
-        assert_eq!((hit.item, hit.sub), (0, 0));
     }
 }

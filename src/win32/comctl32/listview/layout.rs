@@ -106,16 +106,7 @@ pub(super) fn origin(cpu: &mut Cpu, hwnd: u32, lv: &ListView) -> (i32, i32) {
     } else if lv.view == LV_VIEW_DETAILS {
         v *= lv.item_height;
     }
-    (lv.list.left - h, rows_top(lv) - v)
-}
-
-/// Where the rows of the report view start: 2 pixels below the header
-/// with LVS_EX_FULLROWSELECT, as on Windows 98 SE
-/// (fixtures/probe-listview-owner-draw). The top of the list in other
-/// views.
-fn rows_top(lv: &ListView) -> i32 {
-    let full_row = lv.view == LV_VIEW_DETAILS && lv.ex_style & LVS_EX_FULLROWSELECT != 0;
-    lv.list.top + if full_row { 2 } else { 0 }
+    (lv.list.left - h, lv.list.top - v)
 }
 
 /// The rectangle of column `col` in the header.
@@ -888,13 +879,10 @@ pub(super) fn items_in(cpu: &mut Cpu, hwnd: u32, lv: &ListView, frame: Rect) -> 
             }
         }
         LV_VIEW_DETAILS => {
-            // No row is above the top one, also where `rows_top` leaves
-            // room.
-            let top = f.top.max(rows_top(lv) - o.1);
-            if f.left >= w || top >= h * count || f.bottom <= top {
+            if f.left >= w || f.top >= h * count {
                 return out;
             }
-            let lo = (top / h).max(0);
+            let lo = (f.top / h).max(0);
             let hi = ((f.bottom - 1) / h).min(count - 1) + 1;
             out.extend(lo..hi);
         }
@@ -950,17 +938,6 @@ pub(super) fn hit_test(
     let o = origin(cpu, hwnd, lv);
     let report = lv.view == LV_VIEW_DETAILS;
     let list = lv.list;
-    // Up to a row's height less a pixel above the top row counts as that
-    // row, also over the header (fixtures/probe-listview-owner-draw).
-    // LVM_SUBITEMHITTEST isn't probed: Wine's test wants the row from half
-    // its height in the client area on, with LVS_EX_FULLROWSELECT too.
-    let top = rows_top(lv);
-    let above = if subitem { list.top } else { top } - lv.item_height;
-    let y = if report && y >= 0 && y < top && y > above {
-        top
-    } else {
-        y
-    };
     if subitem && report {
         if list.left > x && o.0 < x {
             hit.flags |= LVHT_TOLEFT;
@@ -1047,10 +1024,6 @@ pub(super) fn hit_test(
     }
     if hit.flags & LVHT_ONITEM != 0 {
         hit.flags &= !LVHT_NOWHERE;
-        // An owner-drawn row has no parts.
-        if report && lv.style & LVS_OWNERDRAWFIXED != 0 {
-            hit.flags |= LVHT_ONITEM;
-        }
     }
     let mut found = item;
     let whole_row =
