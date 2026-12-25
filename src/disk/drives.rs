@@ -159,7 +159,7 @@ impl DiskController {
         let label = d.mount.as_ref().and_then(|m| m.opts.label.clone()).unwrap_or_else(|| {
             root.file_name().map_or_else(|| d.label.clone(), |n| n.to_string_lossy().into_owned())
         });
-        let disc = crate::cdrom::folder::build(&root, &label)
+        let disc = crate::cdrom::folder::build(&root, &label, &self.guard)
             .map_err(|e| format!("Drive {}: can't be made a CD: {}", letter, e))?;
         let mut lines = vec![format!(
             "Drive {}: is a CD made from {} ({} MB)",
@@ -207,7 +207,7 @@ impl DiskController {
             let d = self.drives[drive as usize].as_mut().expect("a shareable drive");
             let root = d.host_root().expect("a host directory").to_path_buf();
             let shown = d.shown_root().expect("a host directory").to_path_buf();
-            match crate::shared_disk::SharedDisk::build_named(&root, &shown) {
+            match crate::shared_disk::SharedDisk::build_named(&root, &shown, self.guard.clone()) {
                 Ok((shared, skipped)) => {
                     lines.push(format!("Drive {}: is a hard disk made from {}", drive_letter(drive), shown.display()));
                     lines.extend(skipped.into_iter().map(|s| format!("Drive {}: left off the disk: {}", drive_letter(drive), s)));
@@ -269,7 +269,7 @@ impl DiskController {
             };
             if d.shared.is_none() {
                 let root = d.host_root().expect("a host directory").to_path_buf();
-                d.shared = Some(crate::shared_disk::SharedDisk::empty(&root)?);
+                d.shared = Some(crate::shared_disk::SharedDisk::empty(&root, self.guard.clone())?);
                 // For a load that fails.
                 if let Some(replaced) = &mut self.replaced {
                     replaced.push(super::state::Replaced::Shared(drive));

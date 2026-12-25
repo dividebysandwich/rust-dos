@@ -17,11 +17,13 @@ use std::sync::RwLock;
 
 /// The settings that run code of the host's choice: `print_command` and
 /// `open_with` go to the host's shell, and `mt32lib` is loaded as a
-/// library.
-pub const HOST_CODE_KEYS: [(&str, &str); 3] = [
+/// library. `guest_mounts` lets batch files and programs mount any folder
+/// of the host (host_guard.rs).
+pub const HOST_CODE_KEYS: [(&str, &str); 4] = [
     ("printer", "print_command"),
     ("printer", "open_with"),
     ("sound", "mt32lib"),
+    ("emulator", "guest_mounts"),
 ];
 
 /// What the user's own file, `file`, says.
@@ -34,6 +36,7 @@ pub struct HostCode {
     pub print_command: Option<String>,
     pub open_with: Option<String>,
     pub mt32lib: Option<PathBuf>,
+    pub guest_mounts_anywhere: bool,
     /// `hostaccess` of `[network]`.
     pub host_access: bool,
     /// The numbers of `[phonebook]`, which may call this computer.
@@ -45,6 +48,7 @@ static HOST_CODE: RwLock<HostCode> = RwLock::new(HostCode {
     print_command: None,
     open_with: None,
     mt32lib: None,
+    guest_mounts_anywhere: false,
     host_access: false,
     phonebook: Vec::new(),
 });
@@ -88,6 +92,7 @@ fn read_host_code(file: &Path, home: Option<&Path>) -> HostCode {
         print_command: settings.printer.print_command,
         open_with: settings.printer.open_with,
         mt32lib: settings.sound.mt32lib,
+        guest_mounts_anywhere: config.guest_mounts_anywhere,
         host_access: given_host_access(&text).unwrap_or(false),
         phonebook: settings.serial.phonebook,
     }

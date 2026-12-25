@@ -213,6 +213,8 @@ fn cue_sheets_mount_whatever_their_extension() {
     let tracks = track_files(&dir.join("c/Bloodnet.bdn"));
     assert_eq!(tracks, [dir.join("c/Bloodnet.gog")]);
 
+    // The test itself opens discs here, as the player does.
+    let _opening = rust_dos::beside::Opening::as_player();
     // A sheet of a name nothing knows is found by its contents.
     let sheet = fs::read(dir.join("c/Bloodnet.bdn")).unwrap();
     fs::write(dir.join("c/Bloodnet.sht"), &sheet).unwrap();

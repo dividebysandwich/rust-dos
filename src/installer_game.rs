@@ -342,6 +342,53 @@ mod tests {
         assert!(again.contains("another game's drive C:"), "{again}");
     }
 
+    /// The game writes to its own folder, reads the installer's and keeps
+    /// its changes there in the saves, and has nothing else to mount, while
+    /// it installs and once its program is known.
+    #[test]
+    fn the_game_has_its_folder_and_the_installer_s_to_mount_from() {
+        use crate::host_guard::Access;
+        let dir = dir("own drives");
+        for folder in ["home", "Downloads", "other"] {
+            std::fs::create_dir_all(dir.join(folder)).unwrap();
+        }
+        let installer = dir.join("Downloads/INSTALL.BAT");
+        std::fs::write(&installer, "").unwrap();
+        let library = dir.join("config");
+        let folder = dir.join("Quake");
+        let made = profile(&installer, "Quake", &folder, &library).unwrap();
+        let id = save(&made, &library).unwrap();
+        let text = &made.files[0].text;
+        let launch = crate::launch::Launch {
+            game: "C:\\QUAKE.EXE".to_string(),
+            ..Default::default()
+        };
+        let make_config::LaunchFit::Added(finished) = make_config::finish_install(text, &launch)
+        else {
+            panic!("not added");
+        };
+        let games = library.join("games");
+        for text in [text, &finished] {
+            assert!(crate::outside_drives::find(&id, text, &games, None).is_none());
+            let base = crate::config::Settings::default();
+            let prepared = crate::games::prepare(&id, &base, text, &games, None).unwrap();
+            let mut cpu = crate::cpu::Cpu::new(dir.join("home"));
+            let drives = crate::config::parse(text, &games, None).drives;
+            assert_eq!(prepared.drives, drives);
+            let notes = crate::games::mount_profile_drives(&mut cpu, &drives, None, None);
+            assert_eq!(notes, Vec::<String>::new());
+            let guard = &cpu.bus.disk.guard;
+            assert_eq!(guard.access(&folder), Some(Access::Write));
+            assert_eq!(guard.access(&dir.join("Downloads")), Some(Access::Kept));
+            assert!(guard.check_write(&installer).is_err());
+            assert_eq!(guard.access(&dir.join("other")), None);
+            assert_eq!(guard.access(&dir.join("home")), None);
+            assert!(cpu.bus.disk.write_whole_file("D:\\NEW.TXT", b"new", None).is_ok());
+            assert!(!dir.join("Downloads/NEW.TXT").exists());
+            assert!(library.join("saves/quake/D/NEW.TXT").exists());
+        }
+    }
+
     /// Once the program is known, the profile starts it, and runs the
     /// installer only while it isn't there.
     #[test]
