@@ -35,5 +35,8 @@ number, says so and ends.
 Windows 98 SE leaves the rectangle as it was in all of them and gives 0 in
 AX. DX isn't logged. It draws nothing in any call whose picture the log
 has, which is all but those with nothing in the clip region, with no DC and
-with a brush for the DC. The pattern brush does draw with PatBlt in the same
-DC, so the picture would show a frame.
+with a brush for the DC. The pattern brush does draw with PatBlt in a DC
+set up the same way, so the picture would show a frame.
+
+The branch's log is the same but for that PatBlt: its pattern starts 3 rows
+off Windows'. FastWindowFrame has no part in it.
