@@ -6,8 +6,8 @@ what they do on Windows 98 SE:
 
 - `CreateDataAdviseHolder`: references and interfaces; Advise with each
   of the ADVF_ flags, the calls that the data object and the sink then
-  get, and those of SendOnDataChange with four sets of flags, also when
-  the data object has no data, and with two flags together; more sinks,
+  get, and those of SendOnDataChange with four sets of flags, with none
+  when the data object has no data, and with two flags together; more sinks,
   their cookies and Unadvise, and which of them share the data; a medium
   with an owner; a target device; EnumAdvise and its enumerator, also
   while the holder changes; sinks that change the holder in OnDataChange.
@@ -51,7 +51,8 @@ standard machine of `docs/guest-probes.md`.
 - The enumerator holds the holder and reads its sinks as they are at each
   Next. The FORMATETC's target device is a copy each time.
 - OleRegGetUserType gives the class's own name for every form but 2 and
-  3, and for those when AuxUserType hasn't the key or it is empty. A class
+  3, for which alone the probe made AuxUserType keys, and for those when the
+  key isn't there or is empty. A class
   without a name gives REGDB_E_INVALIDVALUE, but with an AuxUserType key
   that is so for form 1 alone, and the others give an empty string.
 - The verbs come in the order of their numbers. A verb without flags has
@@ -63,7 +64,8 @@ standard machine of `docs/guest-probes.md`.
   metafile of its own, or none if the metafile is gone. The copy of a DIB
   section is a bitmap.
 - A name that the ANSI code page can't hold is in the stream's Unicode
-  part alone, and ReadFmtUserTypeStg gives no name for it.
+  part alone, and ReadFmtUserTypeStg gives no name for it. A character that
+  has one near to it there is written as that one.
 - ReadFmtUserTypeStg gives STG_E_READFAULT for a stream that ends before
   its format, and DV_E_CLIPFORMAT for a format's name of 399 characters or
   more. One of 40 is fine.
@@ -78,16 +80,14 @@ standard machine of `docs/guest-probes.md`.
 `results-rust-dos.txt` is from the built-in Windows with these
 functions. It differs from Windows 98 SE's log in these things:
 
-- With ADVF_NODATA Windows 98 SE's log shows a handle in the medium,
-  whose type is TYMED_NULL. rust-dos has 0 there.
+- With ADVF_NODATA most lines of Windows 98 SE's log show a handle in the
+  medium, whose type is TYMED_NULL. rust-dos has 0 there.
 - The copies of a 21-byte block have a GlobalSize of 24 or 32 on Windows
   98 SE and of 21 in rust-dos, whose GlobalSize doesn't round up (#5071).
 - A DIB section's copy has 0 in the bits past the bitmap's width.
 - For a Verb key that has a subkey without a number, Windows 98 SE gives
-  the last verb twice. rust-dos gives that subkey as verb 0.
-- For a character that isn't in the ANSI code page but has one that comes
-  near to it, WriteFmtUserTypeStg writes that one. rust-dos's conversion
-  doesn't have those, and writes the Unicode part.
+  the last verb twice. rust-dos gives that subkey as verb 0, so the clone's
+  next verb differs too.
 - DoDragDrop drags nothing: with all its arguments it gives
   DRAGDROP_S_CANCEL at once.
 

@@ -34,8 +34,8 @@ const STATFLAG_NONAME: u32 = 1;
 const TO_READ: u32 = 0x10;
 const TO_WRITE: u32 = 0x1011;
 
-/// What the stream starts with: its version and byte order, and the
-/// Windows version Windows 98 SE writes there, before a class id.
+/// What the stream starts with on Windows 98 SE, before a class id
+/// (fixtures/probe-ole-data).
 const START: [u8; 12] = [1, 0, 0xFE, 0xFF, 3, 0x0A, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF];
 const HEADER: usize = START.len() + 16;
 /// What the Unicode part starts with.
@@ -264,11 +264,18 @@ fn contents(cpu: &mut Cpu, t: &Task) -> Vec<u8> {
     } else {
         super::moniker::units_at(cpu, name).unwrap_or_default()
     };
-    let mut name = kernel32::wide_to_ansi(cpu, &units);
+    // The Unicode part is there only for a name with a character that the
+    // code page has nothing near to.
+    let page = crate::win32::nls::ansi(cpu);
+    let mut name = Vec::new();
     let mut wide = Vec::new();
-    if kernel32::ansi_to_wide(cpu, &name) != units {
-        name.clear();
-        wide = units;
+    for &c in &units {
+        let Some(encoded) = page.best_fit_encoded(c) else {
+            name.clear();
+            wide.clone_from(&units);
+            break;
+        };
+        encoded.push_to(&mut name);
     }
     let registered = format
         .checked_sub(REGISTERED)
@@ -290,10 +297,10 @@ fn give(cpu: &mut Cpu, t: &Task) -> u32 {
     let Some((name, format)) = parse(&data) else {
         return STG_E_READFAULT;
     };
-    // No clipboard format has a name of more than 255 characters, the most
-    // an atom takes ("RegisterClipboardFormatA function" and "AddAtomA
-    // function", Microsoft's reference of winuser.h and winbase.h). The
-    // probe's names had 40 characters, and 399 or more, which fail.
+    // A name of 40 characters works on Windows 98 SE and one of 399 fails
+    // (fixtures/probe-ole-data). Where between them the limit is wasn't
+    // probed: 255 is the most that an atom takes ("AddAtomA function",
+    // Microsoft's reference of winbase.h).
     if matches!(format, Format::Registered(name) if name.len() > 255) {
         return DV_E_CLIPFORMAT;
     }

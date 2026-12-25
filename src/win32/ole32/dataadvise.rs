@@ -442,7 +442,10 @@ fn get_data(cpu: &mut Cpu, t: &mut Task) -> Next {
             .collect();
         let gotten = t.vars.get(GOTTEN..).unwrap_or_default();
         let (entries, _) = gotten.as_chunks::<ENTRY>();
-        let same = entries.iter().find(|e| e[..MEDIUM] == format[..] && format[1] == 0);
+        // The clipboard format is a word, with two bytes of padding after it.
+        let same = entries.iter().find(|e| {
+            e[0] as u16 == format[0] as u16 && e[1..MEDIUM] == format[1..] && format[1] == 0
+        });
         if let Some(&entry) = same {
             put_medium(cpu, t, &entry[MEDIUM..]);
             return notify(cpu, t);

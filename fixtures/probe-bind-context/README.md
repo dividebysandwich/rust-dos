@@ -22,8 +22,9 @@ the standard machine of `docs/guest-probes.md`.
   has IUnknown and IBindCtx, and not IMarshal or IPersist.
 - **Options:** a new context has a BIND_OPTS2 of 32 bytes: no flags,
   STGM_READWRITE, no deadline, CLSCTX_SERVER, locale 409 and no server.
-  SetBindOptions copies as many bytes as the caller's cbStruct says, up
-  to 32, over the context's options, cbStruct included. GetBindOptions
+  SetBindOptions copies as many bytes as the caller's cbStruct says over
+  the context's options, cbStruct included. More than 32 gives E_INVALIDARG
+  and changes nothing. GetBindOptions
   copies the smaller of the two sizes and puts it in the caller's
   cbStruct. After 8 bytes are set, only 8 come back. Whether the locale
   is the user's isn't known: this Windows has English alone, and
