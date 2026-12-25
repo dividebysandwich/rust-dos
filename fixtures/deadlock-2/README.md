@@ -92,3 +92,29 @@ same results, with the runner at f4c8e5f1, and the same counts.
 | 181000 | 181000000000 | 16815868838 | `a186e47f77b5414cf11c2a4a9b11f7c1` | `66d38ff3acaee750f58ec1abd99c8cc1` | 3711 |
 | 185000 | 185000000000 | 17206001710 | `cb53c66d4cdca18848ff5fd5cbaee4d0` | `9bf88ef8a3a5a5a7acf86d7cb68876d2` | 30242 |
 | 200000 | 200000000000 | 18589162738 | `ccd01efbba5e14cc4624f09040490df5` | `8254423b7e0576fd94d2639242921188` | 31731 |
+
+## Scene: install-patched
+
+    python fixtures/run.py fixtures/deadlock-2/install-patched.plan.json \
+        --setup launch --exe RUST-DOS --work WORK --name NAME \
+        --arg empty=DIR --arg disc=FILE --arg patches=DIR
+
+- **Folders:** `empty` is an empty folder, the drive C: that the setup
+  installs to, through an overlay. `disc` is the same CUE sheet as
+  above. `patches` holds the publisher's patch to 1.20, `DL2_V120.EXE`,
+  and is E:, read-only.
+- **What it runs:** the `[launch]` section of `launch.conf`: the CD's
+  setup (Optimum, the default folder, no DirectX 5, no registration, no
+  NetAccolade, no Readme), the `patch=` line and the game, up to its
+  main menu.
+- **What it shows:** after the setup's last window comes the patch's,
+  which says that the upgrade was successful, and then the game. A
+  build that doesn't know `patch=` starts the game instead of the patch,
+  and the plan stops at the wait `patch`. The game's program in the
+  overlay has 1,740,800 bytes with the patch and 1,724,416 without it.
+- **Waits:** each window of the setup and the patch is awaited by its
+  picture (`wait_frame`), so a change to how the built-in Windows draws
+  a window or a letter needs new hashes.
+- **What it reaches:** `PATCHONCE` (`src/patch_once.rs`) after a Windows
+  installer, with a Windows program for the patch and a game's folder
+  with spaces in its name.
