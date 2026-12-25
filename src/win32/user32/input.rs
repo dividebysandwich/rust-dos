@@ -1868,6 +1868,15 @@ impl State {
     }
 }
 
+/// A state from before `FRONTS_SAVED` was loaded: a window is active, and
+/// which one was before it isn't known.
+pub fn fronts_after_load(state: &mut State) {
+    let front = state.foreground_window();
+    if front != 0 && state.input.fronts[0] == 0 {
+        *state.input.fronts = [front, GONE];
+    }
+}
+
 /// In `Input::fronts`, a window that went. A new one may have its handle.
 const GONE: u32 = u32::MAX;
 
@@ -3601,9 +3610,9 @@ fn next_owner(state: &State, hwnd: u32, how: u32, usable: impl Fn(u32) -> bool) 
 }
 
 /// The window that was active before `hwnd`, the foreground's active one,
-/// or 0 if it can't be active now. Windows 98 SE activates it, whichever
-/// program it is of, as `hwnd` hides or is destroyed, and not as it is
-/// minimized (fixtures/probe-capture-hidden, `nextwin.c`).
+/// or 0 if it can't be active now. Windows 98 SE activates it as `hwnd`
+/// hides or is destroyed, and not as it is minimized
+/// (fixtures/probe-capture-hidden, `nextwin.c`).
 pub fn before_active(state: &State, hwnd: u32) -> u32 {
     let [last, before] = *state.input.fronts;
     let usable = last == hwnd
@@ -3646,9 +3655,14 @@ pub fn other_window(cpu: &Cpu, hwnd: u32, how: u32) -> u32 {
             && can_activate_minimized(state, h)
             && (foreground || state.window_queue(h) == queue)
     };
+    let mut before = 0;
     if matches!(how, HIDDEN | DESTROYED) {
-        let before = before_active(state, hwnd);
-        if before != 0 {
+        before = before_active(state, hwnd);
+        // Another program's window comes before the owner (`nextwin.c`),
+        // and this program's after it (fixtures/probe-thread-msgbox,
+        // `gone.c`).
+        let pid = |h: u32| state.window(h).map(|w| w.pid);
+        if before != 0 && pid(before) != pid(hwnd) {
             return before;
         }
     }
@@ -3656,8 +3670,13 @@ pub fn other_window(cpu: &Cpu, hwnd: u32, how: u32) -> u32 {
     let tops = state.top_levels();
     if owner != 0 && (foreground || state.window_queue(owner) == queue) {
         owner
+    } else if before != 0 {
+        before
     } else if let Some(&h) = tops.iter().find(|&&h| usable(h)) {
         h
+    } else if how == MINIMIZED {
+        // Neither a tool window nor another minimized one (`nextwin.c`).
+        0
     } else {
         tops.iter().copied().find(|&h| usable_min(h)).unwrap_or(0)
     }
@@ -5651,6 +5670,62 @@ mod tests {
         // MOUSEEVENTF_MOVE, 10 right and 5 down.
         mouse_event(&mut cpu, &[0x0001, 10, 5, 0, 0]);
         assert_eq!(user(&mut cpu).input.cursor, (w / 2 + 10, h / 2 + 5));
+    }
+
+    /// The window that becomes active as another goes, on Windows 98 SE
+    /// (fixtures/probe-capture-hidden, `nextwin.c`, and
+    /// fixtures/probe-thread-msgbox, `gone.c`): another program's that was
+    /// active before, the owner, this program's that was, the next in the
+    /// Z order. A minimize goes by the Z order alone, and passes over tool
+    /// windows and minimized ones.
+    #[test]
+    fn the_window_active_before_follows_the_one_that_goes() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        window::create_desktop(&mut cpu);
+        message::tests::process_with_threads(&mut cpu, &[1]);
+        let mut add = |pid: u32, owner: u32, style: u32, ex_style: u32| {
+            let state = user(&mut cpu);
+            let w = window::Window {
+                style: WS_VISIBLE | style,
+                ex_style,
+                parent: window::DESKTOP,
+                owner,
+                pid,
+                tid: pid,
+                ..Default::default()
+            };
+            let h = state.new_window(w).expect("a window");
+            window::link(state, h, window::HWND_TOP);
+            h
+        };
+        let shell = add(2, 0, 0, 0);
+        let owner = add(1, 0, 0, 0);
+        let peer = add(1, 0, 0, 0);
+        let a = add(1, owner, 0, 0);
+        let alone = add(1, 0, 0, 0);
+        let top = add(1, 0, 0, 0);
+        let mut next = |front: u32, before: u32, how: u32| {
+            let state = user(&mut cpu);
+            let queue = state.window_queue(front);
+            state.input.foreground = queue;
+            state.activation_mut(queue).active = front;
+            *state.input.fronts = [front, before];
+            other_window(&cpu, front, how)
+        };
+        for how in [HIDDEN, DESTROYED] {
+            assert_eq!(next(a, shell, how), shell);
+            assert_eq!(next(a, peer, how), owner);
+            assert_eq!(next(alone, peer, how), peer);
+            assert_eq!(next(alone, 0, how), top);
+        }
+        assert_eq!(next(alone, peer, MINIMIZED), top);
+        let state = user(&mut cpu);
+        for h in [shell, owner, peer, a, top] {
+            state.window_mut(h).unwrap().style |= WS_MINIMIZE;
+        }
+        state.window_mut(top).unwrap().style &= !WS_MINIMIZE;
+        state.window_mut(top).unwrap().ex_style |= WS_EX_TOOLWINDOW;
+        assert_eq!(other_window(&cpu, alone, MINIMIZED), 0);
     }
 
     /// A process whose second thread, 2, has a window `gone` with a key

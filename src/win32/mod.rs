@@ -967,6 +967,7 @@ impl Win32 {
         self.last_words = LastWords::default();
         self.d3d8.after_load();
         self.win16.thhook_table = 0;
+        user32::input::fronts_after_load(&mut self.user);
         for process in &mut self.processes {
             shdocvw::after_load(&mut process.shdocvw.0);
         }

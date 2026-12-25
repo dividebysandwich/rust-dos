@@ -56,10 +56,17 @@ Tools, `build.sh` the Win16 one with Open Watcom.
 From `nextwin.c`:
 
 - As ShowWindow hides A or DestroyWindow destroys it, the window that was
-  active before A becomes active, also when it is another program's. The Z
-  order doesn't matter, nor do B's style and owner. So where the desktop's
-  Progman was active before A, the program is left with no active window,
-  though B is there.
+  active before A becomes active, wherever it is in the Z order. So where the
+  desktop's Progman was active before A, the program is left with no active
+  window, though B is there, and even where B owns A.
+- In the second case, "popup, shown after it", hiding A activates B, which
+  wasn't active before. The window that was, in the case before it, had
+  gone by then. The Z order decides there, I think.
+- In `gone.c` of `fixtures/probe-thread-msgbox` A's owner becomes active and
+  not the window that was active before, which is of the same program there.
+  So rust-dos activates another program's window that was active before, else
+  the owner, else this program's window that was, else the next in the Z
+  order.
 - SetWindowPos(SWP_HIDEWINDOW) leaves A active.
 - A minimize goes by the Z order: B becomes active wherever it is, but not
   a tool window, a popup that A owns, or a disabled or minimized window.
@@ -85,6 +92,9 @@ which starts the program at that moment.
   of the program's windows, though "top" is still there. rust-dos
   activates "top", so the capture stays. (When "top" hides while it is
   active, both activate "frame".)
+- A drop-down combo box that ShowWindow hides with the button held closes
+  its list, with the three notifications: ShowWindow takes the focus from
+  its edit, which Windows seems to leave there.
 - 16-bit windows get WM_CAPTURECHANGED.
 - With no button held, Windows gives the window with the capture nothing
   as the pointer moves outside the program's windows (the parent hidden by
