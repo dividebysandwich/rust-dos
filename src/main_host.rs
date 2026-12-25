@@ -346,7 +346,8 @@ impl MainHost<'_, '_> {
         self.achievements.game_started(hash, &prepared.name);
         let message = format!("Starting {}", prepared.name);
         let (pad, pad_warnings) = rust_dos::padmap::PadMapping::parse(&prepared.pad);
-        let (input, warnings) = ActiveGame::input_steps(prepared.input.as_deref());
+        let (input, warnings) =
+            ActiveGame::game_keys(prepared.input.as_deref(), prepared.game_command.as_deref());
         let warnings: Vec<String> = warnings.into_iter().chain(pad_warnings).collect();
         for warning in warnings {
             config_warning(self.cpu, &format!("games/{}.conf: {}", id, warning));

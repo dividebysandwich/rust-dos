@@ -1,0 +1,353 @@
+CreateBindCtx before OleInitialize: 00000000
+OleInitialize: 00000000
+CreateBindCtx no output: 80070057
+CreateBindCtx reserved 1: 80070057 untouched
+CreateBindCtx: 00000000, refs 1
+  QueryInterface IUnknown: 00000000 itself
+  QueryInterface IBindCtx: 00000000 itself
+  QueryInterface IMarshal: 80004002 null
+  QueryInterface IPersist: 80004002 null
+options
+  GetBindOptions size 16: 00000000
+    00000010 00000000 00000002 00000000  CCCCCCCC CCCCCCCC CCCCCCCC CCCCCCCC  CCCCCCCC CCCCCCCC CCCCCCCC
+  GetBindOptions size 32: 00000000
+    00000020 00000000 00000002 00000000  00000000 00000015 00000409 00000000  CCCCCCCC CCCCCCCC CCCCCCCC
+  GetBindOptions size 36: 00000000
+    00000020 00000000 00000002 00000000  00000000 00000015 00000409 00000000  CCCCCCCC CCCCCCCC CCCCCCCC
+  GetBindOptions size 40: 00000000
+    00000020 00000000 00000002 00000000  00000000 00000015 00000409 00000000  CCCCCCCC CCCCCCCC CCCCCCCC
+  GetBindOptions size 64: 00000000
+    00000020 00000000 00000002 00000000  00000000 00000015 00000409 00000000  CCCCCCCC CCCCCCCC CCCCCCCC
+  GetBindOptions size 8: 00000000
+    00000008 00000000 CCCCCCCC CCCCCCCC  CCCCCCCC CCCCCCCC CCCCCCCC CCCCCCCC  CCCCCCCC CCCCCCCC CCCCCCCC
+  GetBindOptions size 0: 00000000
+    00000000 CCCCCCCC CCCCCCCC CCCCCCCC  CCCCCCCC CCCCCCCC CCCCCCCC CCCCCCCC  CCCCCCCC CCCCCCCC CCCCCCCC
+  GetBindOptions null: 80070057
+  SetBindOptions null: 80070057
+  SetBindOptions size 16: 00000000
+  GetBindOptions size 32: 00000000
+    00000010 11111111 22222222 33333333  CCCCCCCC CCCCCCCC CCCCCCCC CCCCCCCC  CCCCCCCC CCCCCCCC CCCCCCCC
+  SetBindOptions size 32: 00000000
+  GetBindOptions size 32: 00000000
+    00000020 11111111 22222222 33333333  44444444 55555555 66666666 77777777  CCCCCCCC CCCCCCCC CCCCCCCC
+  GetBindOptions size 16: 00000000
+    00000010 11111111 22222222 33333333  CCCCCCCC CCCCCCCC CCCCCCCC CCCCCCCC  CCCCCCCC CCCCCCCC CCCCCCCC
+  SetBindOptions size 8: 00000000
+  GetBindOptions size 32: 00000000
+    00000008 11111111 CCCCCCCC CCCCCCCC  CCCCCCCC CCCCCCCC CCCCCCCC CCCCCCCC  CCCCCCCC CCCCCCCC CCCCCCCC
+  SetBindOptions size 0: 00000000
+  GetBindOptions size 32: 00000000
+    00000008 11111111 CCCCCCCC CCCCCCCC  CCCCCCCC CCCCCCCC CCCCCCCC CCCCCCCC  CCCCCCCC CCCCCCCC CCCCCCCC
+  SetBindOptions size 64: 80070057
+  GetBindOptions size 64: 00000000
+    00000008 11111111 CCCCCCCC CCCCCCCC  CCCCCCCC CCCCCCCC CCCCCCCC CCCCCCCC  CCCCCCCC CCCCCCCC CCCCCCCC
+the running object table
+  GetRunningObjectTable: 00000000, the same
+  no output: 80070057
+parameters
+  GetObjectParam One, none yet: 80004005 null
+  RevokeObjectParam One, none yet: 80004005
+  EnumObjectParam: 80004001 null
+    A AddRef 2
+  Register One A: 00000000
+    B AddRef 2
+  Register Two B: 00000000
+    A AddRef 3
+  GetObjectParam One: 00000000 A
+  GetObjectParam one: 80004005 null
+    B AddRef 3
+  GetObjectParam Two: 00000000 B
+    A Release 2
+    C AddRef 2
+  Register One C: 00000000
+    C AddRef 3
+  GetObjectParam One: 00000000 C
+    B AddRef 4
+  Register one B: 00000000
+    C AddRef 4
+  GetObjectParam One: 00000000 C
+    A AddRef 3
+  Register empty A: 00000000
+    A AddRef 4
+  GetObjectParam empty: 00000000 A
+    B Release 3
+  Revoke one: 00000000
+  Revoke one again: 80004005
+  EnumObjectParam: 80004001
+bound objects
+    A AddRef 5
+  RegisterObjectBound A: 00000000
+    A AddRef 6
+  RegisterObjectBound A again: 00000000
+    B AddRef 4
+  RegisterObjectBound B: 00000000
+    A Release 5
+  RevokeObjectBound A: 00000000
+  RevokeObjectBound C: 800401E9
+    B Release 3
+    A Release 4
+  ReleaseBoundObjects: 00000000
+  ReleaseBoundObjects again: 00000000
+    C AddRef 5
+    C AddRef 6
+    C AddRef 7
+    C AddRef 8
+    C AddRef 9
+    C AddRef 10
+    C AddRef 11
+    C AddRef 12
+    C AddRef 13
+    C AddRef 14
+    C AddRef 15
+    C AddRef 16
+    C AddRef 17
+    C AddRef 18
+    C AddRef 19
+    C AddRef 20
+    C AddRef 21
+    C AddRef 22
+    C AddRef 23
+    C AddRef 24
+    C AddRef 25
+    C AddRef 26
+    C AddRef 27
+    C AddRef 28
+    C AddRef 29
+    C AddRef 30
+    C AddRef 31
+    C AddRef 32
+    C AddRef 33
+    C AddRef 34
+    C AddRef 35
+    C AddRef 36
+    C AddRef 37
+    C AddRef 38
+    C AddRef 39
+    C AddRef 40
+    C AddRef 41
+    C AddRef 42
+    C AddRef 43
+    C AddRef 44
+  RegisterObjectBound C, 40 times: 00000000
+    C Release 43
+    C Release 42
+    C Release 41
+    C Release 40
+    C Release 39
+    C Release 38
+    C Release 37
+    C Release 36
+    C Release 35
+    C Release 34
+    C Release 33
+    C Release 32
+    C Release 31
+    C Release 30
+    C Release 29
+    C Release 28
+    C Release 27
+    C Release 26
+    C Release 25
+    C Release 24
+    C Release 23
+    C Release 22
+    C Release 21
+    C Release 20
+    C Release 19
+    C Release 18
+    C Release 17
+    C Release 16
+    C Release 15
+    C Release 14
+    C Release 13
+    C Release 12
+    C Release 11
+    C Release 10
+    C Release 9
+    C Release 8
+    C Release 7
+    C Release 6
+    C Release 5
+    C Release 4
+  ReleaseBoundObjects: 00000000
+which of two registrations goes
+    A AddRef 5
+    B AddRef 4
+    A AddRef 6
+    A Release 5
+  then ReleaseBoundObjects
+    B Release 3
+    A Release 4
+three parameters, registered Two A, One B, Alpha C, and One again
+    A Release 3
+    C Release 3
+    B Release 2
+    A AddRef 4
+    B AddRef 3
+    C AddRef 4
+    B Release 2
+    B AddRef 3
+    B Release 2
+    A Release 3
+    C Release 3
+  Release: 0
+another locale: the thread's was 0409, the user's 0409, the system's 0409
+  SetThreadLocale 407: 0
+  GetBindOptions size 32: 00000000
+    00000020 00000000 00000002 00000000  00000000 00000015 00000409 00000000  CCCCCCCC CCCCCCCC CCCCCCCC
+the last release
+    B AddRef 3
+    A AddRef 4
+    C AddRef 4
+    B AddRef 4
+  GetObjectParam One of another context: 80004005 null
+    A Release 3
+    B Release 3
+    C Release 3
+    B Release 2
+  Release: 0
+  refs: A 3, B 2, C 3
+an object without IRunnableObject
+    A QueryInterface 00000126
+  OleRun: 00000000
+    A QueryInterface 00000126
+  OleRun, QueryInterface gives E_FAIL: 00000000
+    A QueryInterface 00000126
+  OleLockRunning, it too: 00000000
+    A QueryInterface 00000126
+  OleIsRunning, it too: 1
+    A QueryInterface 00000126
+  OleLockRunning 1 0: 00000000
+    A QueryInterface 00000126
+  OleLockRunning 0 1: 00000000
+    A QueryInterface 00000126
+  OleIsRunning: 1
+    A QueryInterface 00000126
+  OleSetContainedObject 1: 00000000
+an object with IRunnableObject that answers 00000000
+    A QueryInterface 00000126
+    A LockRunning 1 0
+    A Release 3
+  OleLockRunning 1 0: 00000000
+    A QueryInterface 00000126
+    A LockRunning 0 1
+    A Release 3
+  OleLockRunning 0 1: 00000000
+    A QueryInterface 00000126
+    A Run 0
+    A Release 3
+  OleRun: 00000000
+    A QueryInterface 00000126
+    A LockRunning 5 7
+    A Release 3
+  OleLockRunning 5 7: 00000000
+    A QueryInterface 00000126
+    A IsRunning
+    A Release 3
+  OleIsRunning: 0
+    A QueryInterface 00000126
+    A SetContainedObject 1
+    A Release 3
+  OleSetContainedObject 1: 00000000
+    A QueryInterface 00000126
+    A SetContainedObject 0
+    A Release 3
+  OleSetContainedObject 0: 00000000
+an object with IRunnableObject that answers 00000001
+    A QueryInterface 00000126
+    A LockRunning 1 0
+    A Release 3
+  OleLockRunning 1 0: 00000001
+    A QueryInterface 00000126
+    A LockRunning 0 1
+    A Release 3
+  OleLockRunning 0 1: 00000001
+    A QueryInterface 00000126
+    A Run 0
+    A Release 3
+  OleRun: 00000001
+    A QueryInterface 00000126
+    A LockRunning 5 7
+    A Release 3
+  OleLockRunning 5 7: 00000001
+    A QueryInterface 00000126
+    A IsRunning
+    A Release 3
+  OleIsRunning: 1
+    A QueryInterface 00000126
+    A SetContainedObject 1
+    A Release 3
+  OleSetContainedObject 1: 00000001
+    A QueryInterface 00000126
+    A SetContainedObject 0
+    A Release 3
+  OleSetContainedObject 0: 00000001
+an object with IRunnableObject that answers 80004005
+    A QueryInterface 00000126
+    A LockRunning 1 0
+    A Release 3
+  OleLockRunning 1 0: 80004005
+    A QueryInterface 00000126
+    A LockRunning 0 1
+    A Release 3
+  OleLockRunning 0 1: 80004005
+    A QueryInterface 00000126
+    A Run 0
+    A Release 3
+  OleRun: 80004005
+    A QueryInterface 00000126
+    A LockRunning 5 7
+    A Release 3
+  OleLockRunning 5 7: 80004005
+    A QueryInterface 00000126
+    A IsRunning
+    A Release 3
+  OleIsRunning: -2147467259
+    A QueryInterface 00000126
+    A SetContainedObject 1
+    A Release 3
+  OleSetContainedObject 1: 80004005
+    A QueryInterface 00000126
+    A SetContainedObject 0
+    A Release 3
+  OleSetContainedObject 0: 80004005
+null arguments
+    B AddRef 2
+  RegisterObjectParam null key
+    fault C0000005
+    B AddRef 2
+  GetObjectParam null key
+    80004005 null
+    B AddRef 2
+  RevokeObjectParam null key
+    80004005
+    B AddRef 2
+  RegisterObjectParam One, null object
+    80070057
+    B AddRef 3
+  GetObjectParam One: 00000000 B
+    B AddRef 2
+  GetObjectParam no output
+    80070057
+    B AddRef 2
+  RegisterObjectBound null
+    00000000
+    B AddRef 2
+  RevokeObjectBound null
+    80070057
+    B AddRef 2
+  EnumObjectParam no output
+    80070057
+    B AddRef 2
+  OleLockRunning null
+    80070057
+    B AddRef 2
+  OleIsRunning null
+    0
+    B AddRef 2
+  OleSetContainedObject null
+    80070057
+    B AddRef 2
+  OleRun null
+    80070057
+done

@@ -624,12 +624,15 @@ fn forget_windows(cpu: &mut Cpu, gone: impl Fn(&Window) -> bool, tids: &[u32]) -
     // One with the VGA gives the screen back first.
     dispdib::windows_going(cpu, &gone);
     let shown = paint::windows_gone(cpu, &gone);
-    // The cache DCs they had lose them, as in DestroyWindow.
+    // The cache DCs they had lose them, and COMCTL32 what it kept of
+    // them, as in DestroyWindow.
     for &hwnd in &gone {
         crate::win32::gdi32::dc::window_gone(cpu, hwnd);
+        crate::win32::comctl32::window_gone(cpu, hwnd);
     }
     let state = user(cpu);
     input::part_window(state, &gone);
+    state.forget_fronts(|h| gone.contains(&h));
     for &hwnd in &gone {
         window::unlink(state, hwnd);
     }
@@ -678,6 +681,7 @@ fn forget_windows(cpu: &mut Cpu, gone: impl Fn(&Window) -> bool, tids: &[u32]) -
         }
     }
     input.queues.retain(|a| !tids.contains(&a.queue));
+    input.closed_front.retain(|q| !tids.contains(q));
     if tids.contains(&input.foreground) {
         input.foreground = 0;
     }

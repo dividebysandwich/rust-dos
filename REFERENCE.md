@@ -61,6 +61,7 @@ programs, the prompt has these commands:
 | `REMOUNT from to` | move a mounted drive to another letter |
 | `SUBST drive: path` | make a folder a drive of its own (`/D` removes it) |
 | `MAKEIMG` | make a new floppy or hard disk image, as in DOSBox Staging; see [New disk images](CONFIGURATION.md#new-disk-images) |
+| `PATCHONCE game [patch [arguments]]` | run a patch of a game the first time only, as the `patch` lines of `[launch]` do; see [Patches](CONFIGURATION.md#patches) |
 | `BOOT [image ...] [-l drive]` | start a system from a disk image; see [Booting a disk image](CONFIGURATION.md#booting-a-disk-image) |
 | `MIXER` | see [`[mixer]`](CONFIGURATION.md#mixer) |
 | `LAN [HOST\|JOIN\|LIST\|LEAVE\|DISBAND\|STOP]` | join rust-dos instances into a LAN; see [Playing over a LAN](CONFIGURATION.md#playing-over-a-lan) |
