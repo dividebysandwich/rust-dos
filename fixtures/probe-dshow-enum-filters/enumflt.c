@@ -2,12 +2,17 @@
  * the graph's filters, as the Windows Media Player control does:
  * EnumFilters, the filter with IVideoWindow, EnumPins, the pin with
  * IOverlay, and GetWindowHandle, then SetWindowPos with SWP_SHOWWINDOW on
- * that window. It also logs what IEnumFilters' calls return. Plays
+ * that window. It also logs what IEnumFilters' calls return, what the
+ * renderer's interfaces do in later states, and the filters that a program
+ * adds. Plays
  * C:\PRB\TEST.AVI, which mkavi.py writes. Writes C:\PRB\ENUMFLT.TXT.
  * Built without the C runtime (build.cmd). */
 #define COBJMACROS
 #include <windows.h>
 #include <dshow.h>
+
+/* The compiler asks for it where there is a REFTIME. */
+int _fltused;
 
 static HANDLE log;
 static HWND main_window, film, handle;
@@ -158,8 +163,10 @@ static void removed(IBaseFilter *f)
     IBaseFilter_EnumPins(f, &pins);
     if (pins && IEnumPins_Next(pins, 1, &pin, 0) == S_OK)
         IPin_QueryInterface(pin, &IID_IOverlay, (void **)&o);
-    if (basic)
-        put("  its IBasicVideo's get_VideoWidth = %X, %d\r\n", IBasicVideo_get_VideoWidth(basic, &v), v);
+    if (basic) {
+        HRESULT hr = IBasicVideo_get_VideoWidth(basic, &v);
+        put("  its IBasicVideo's get_VideoWidth = %X, %d\r\n", hr, v);
+    }
     put("  RemoveFilter(the first) = %X\r\n", IGraphBuilder_RemoveFilter(graph, f));
     if (own) {
         put("  its get_Visible then = %X\r\n", IVideoWindow_get_Visible(own, &v));
@@ -374,7 +381,8 @@ static void overlay_calls(const char *when, IOverlay *o)
     put("  SetColorKey(CK_RGB) = %X", IOverlay_SetColorKey(o, &key));
     key.KeyType = 0x5555;
     hr = IOverlay_GetColorKey(o, &key);
-    put(", GetColorKey = %X, type %X, %X\r\n", hr, key.KeyType, key.LowColorValue);
+    put(", GetColorKey = %X, type %X, index %X, %X\r\n", hr, key.KeyType, key.PaletteIndex,
+        key.LowColorValue);
     key.KeyType = CK_NOCOLORKEY;
     put("  SetColorKey(CK_NOCOLORKEY) = %X", IOverlay_SetColorKey(o, &key));
     put(", SetColorKey(0) = %X\r\n", IOverlay_SetColorKey(o, 0));
@@ -600,6 +608,238 @@ static void all_overlay_calls(const char *what)
     close();
 }
 
+static void zero_mode(DEVMODEA *m)
+{
+    volatile char *at = (volatile char *)m;
+    int n = sizeof *m;
+    while (n--)
+        *at++ = 0;
+    m->dmSize = sizeof *m;
+}
+
+/* What the graph's renderer has of its window, and how far the film is. */
+static void place(const char *when)
+{
+    IMediaPosition *position = 0;
+    HWND h = 0;
+    IOverlay *o = 0;
+    RECT r = {0, 0, 0, 0}, c = {0, 0, 0, 0};
+    REFTIME at = -1;
+    if (renderer_pin && IPin_QueryInterface(renderer_pin, &IID_IOverlay, (void **)&o) == S_OK) {
+        IOverlay_GetWindowHandle(o, &h);
+        IOverlay_Release(o);
+    }
+    GetWindowRect(h, &r);
+    GetClientRect(h, &c);
+    MapWindowPoints(h, 0, (POINT *)&c, 2);
+    IGraphBuilder_QueryInterface(graph, &IID_IMediaPosition, (void **)&position);
+    if (position) {
+        IMediaPosition_get_CurrentPosition(position, &at);
+        IMediaPosition_Release(position);
+    }
+    put("  %s: the window %d,%d %d,%d, its client area %d,%d %d,%d, style %08X, the film at 0: %d\r\n",
+        when, r.left, r.top, r.right, r.bottom, c.left, c.top, c.right, c.bottom,
+        GetWindowLongA(h, GWL_STYLE), at == 0);
+}
+
+/* A filter of Windows' own that nothing connects. */
+static IBaseFilter *spare(void)
+{
+    static const CLSID converter = {0x1643E180, 0x90F5, 0x11CE,
+        {0x97, 0xD5, 0, 0xAA, 0, 0x55, 0x59, 0x5A}};
+    IBaseFilter *f = 0;
+    HRESULT hr = CoCreateInstance(&converter, 0, CLSCTX_INPROC_SERVER, &IID_IBaseFilter,
+                                  (void **)&f);
+    if (hr != S_OK)
+        put("  no spare filter: %X\r\n", hr);
+    return f;
+}
+
+static void next(IEnumFilters *e, const char *when)
+{
+    IBaseFilter *f = 0;
+    HRESULT hr = IEnumFilters_Next(e, 1, &f, 0);
+    put("  an enumerator from before, %s: Next = %X\r\n", when, hr);
+    if (hr == S_OK)
+        IBaseFilter_Release(f);
+}
+
+/* The program's filters beside the graph's own: their order, their names,
+ * and the enumerators that are there as they join and leave. */
+static void joined(void)
+{
+    BSTR file = SysAllocString(L"C:\\PRB\\TEST.AVI");
+    IBaseFilter *before = spare(), *after = spare(), *again = spare();
+    IEnumFilters *e = 0;
+    put("filters that the program adds\r\n");
+    CoCreateInstance(&CLSID_FilterGraph, 0, CLSCTX_INPROC_SERVER, &IID_IGraphBuilder,
+                     (void **)&graph);
+    IGraphBuilder_QueryInterface(graph, &IID_IMediaControl, (void **)&control);
+    IGraphBuilder_QueryInterface(graph, &IID_IVideoWindow, (void **)&video);
+    renderer = 0;
+    renderer_pin = 0;
+    if (before) {
+        put("  AddFilter before the film = %X\r\n", IGraphBuilder_AddFilter(graph, before, L"Before"));
+        IGraphBuilder_EnumFilters(graph, &e);
+    }
+    put("  RenderFile = %X\r\n", IGraphBuilder_RenderFile(graph, file, 0));
+    if (e) {
+        next(e, "the film rendered");
+        IEnumFilters_Release(e);
+        e = 0;
+    }
+    names("the graph has");
+    if (after) {
+        IGraphBuilder_EnumFilters(graph, &e);
+        put("  AddFilter after it = %X\r\n", IGraphBuilder_AddFilter(graph, after, L"After"));
+        next(e, "one added");
+        names("the graph has");
+        put("  RemoveFilter = %X\r\n", IGraphBuilder_RemoveFilter(graph, after));
+        next(e, "and removed again");
+        IEnumFilters_Release(e);
+        put("  AddFilter of one that is there = %X\r\n",
+            IGraphBuilder_AddFilter(graph, before, L"Again"));
+        put("  AddFilter with the renderer's name = %X\r\n",
+            IGraphBuilder_AddFilter(graph, after, L"Video Renderer"));
+        put("  AddFilter without a name = %X\r\n", IGraphBuilder_AddFilter(graph, again, 0));
+        names("the graph has");
+        IMediaControl_Run(control);
+        pump(300);
+        put("  RemoveFilter of one that nothing connects while the film plays = %X\r\n",
+            IGraphBuilder_RemoveFilter(graph, after));
+        names("the graph has");
+    }
+    IGraphBuilder_FindFilterByName(graph, L"Video Renderer", &renderer);
+    if (renderer) {
+        put("  AddFilter of the graph's renderer = %X\r\n",
+            IGraphBuilder_AddFilter(graph, renderer, L"Mine"));
+        IMediaControl_Stop(control);
+        put("  RemoveFilter = %X", IGraphBuilder_RemoveFilter(graph, renderer));
+        put(", AddFilter again = %X\r\n", IGraphBuilder_AddFilter(graph, renderer, L"Mine"));
+        names("the graph has");
+    }
+    close();
+    if (before)
+        IBaseFilter_Release(before);
+    if (after)
+        IBaseFilter_Release(after);
+    if (again)
+        IBaseFilter_Release(again);
+    SysFreeString(file);
+}
+
+/* The methods of the graph's and the renderer's interfaces. */
+static void every_method(const char *when)
+{
+    IVideoWindow *own = 0;
+    IBasicVideo *basic = 0, *graphs = 0;
+    long v = 9, v2 = 9, mode = 9;
+    HRESULT hr, hr2;
+    int i;
+    IBaseFilter_QueryInterface(renderer, &IID_IVideoWindow, (void **)&own);
+    IBaseFilter_QueryInterface(renderer, &IID_IBasicVideo, (void **)&basic);
+    IGraphBuilder_QueryInterface(graph, &IID_IBasicVideo, (void **)&graphs);
+    for (i = 0; i < 2; i++) {
+        IVideoWindow *of = i ? own : video;
+        IBasicVideo *b = i ? basic : graphs;
+        const char *who = i ? "the filter's" : "the graph's";
+        if (!of || !b) {
+            put("  %s: %s isn't there\r\n", when, who);
+            continue;
+        }
+        put("  %s, %s: get_WindowStyle %X", when, who, IVideoWindow_get_WindowStyle(of, &v));
+        put(", put_Caption %X", IVideoWindow_put_Caption(of, L"film"));
+        put(", put_Visible %X", IVideoWindow_put_Visible(of, OATRUE));
+        put(", put_AutoShow %X", IVideoWindow_put_AutoShow(of, OAFALSE));
+        put(", put_Left %X", IVideoWindow_put_Left(of, 60));
+        put(", put_Owner %X", IVideoWindow_put_Owner(of, 0));
+        hr = IVideoWindow_get_FullScreenMode(of, &mode);
+        put(", get_FullScreenMode %X %d\r\n", hr, mode);
+        hr = IBasicVideo_get_VideoWidth(b, &v);
+        hr2 = IBasicVideo_get_SourceWidth(b, &v2);
+        put("    get_VideoWidth %X %d, get_SourceWidth %X %d", hr, v, hr2, v2);
+        put(", put_DestinationWidth %X", IBasicVideo_put_DestinationWidth(b, 160));
+        put(", SetDefaultDestinationPosition %X\r\n", IBasicVideo_SetDefaultDestinationPosition(b));
+    }
+    if (own)
+        IVideoWindow_Release(own);
+    if (basic)
+        IBasicVideo_Release(basic);
+    if (graphs)
+        IBasicVideo_Release(graphs);
+}
+
+static void later_cases(void)
+{
+    IOverlay *o = 0;
+    IPin *peer = 0;
+    HWND cover;
+    DEVMODEA mode;
+    int bits;
+
+    open("the window before and while the film plays");
+    place("stopped");
+    every_method("stopped");
+    IMediaControl_Run(control);
+    pump(500);
+    place("running");
+    IMediaControl_Pause(control);
+    pump(200);
+    place("paused");
+    put("  RemoveFilter of the renderer while paused = %X\r\n",
+        IGraphBuilder_RemoveFilter(graph, renderer));
+    names("the graph has");
+    close();
+
+    open("the renderer's overlay, a window over a part");
+    IMediaControl_Run(control);
+    pump(300);
+    cover = CreateWindowExA(WS_EX_TOPMOST, "ENUMFLT", "", WS_POPUP | WS_VISIBLE, 0, 0, 100, 200, 0, 0,
+                            0, 0);
+    pump(100);
+    if (IPin_QueryInterface(renderer_pin, &IID_IOverlay, (void **)&o) == S_OK) {
+        overlay_calls("covered in part", o);
+        IOverlay_Release(o);
+    }
+    DestroyWindow(cover);
+    close();
+
+    open("the renderer's methods once its pin is disconnected");
+    if (IPin_ConnectedTo(renderer_pin, &peer) == S_OK) {
+        put("  Disconnect of the pin before it alone = %X\r\n", IGraphBuilder_Disconnect(graph, peer));
+        every_method("the pin before it disconnected");
+        IPin_Release(peer);
+    }
+    put("  Disconnect of its own = %X\r\n", IGraphBuilder_Disconnect(graph, renderer_pin));
+    every_method("both disconnected");
+    if (IPin_QueryInterface(renderer_pin, &IID_IOverlay, (void **)&o) == S_OK) {
+        overlay_calls("disconnected", o);
+        IOverlay_Release(o);
+    }
+    put("  RemoveFilter = %X\r\n", IGraphBuilder_RemoveFilter(graph, renderer));
+    put("  Run without a renderer = %X\r\n", IMediaControl_Run(control));
+    close();
+
+    joined();
+
+    for (bits = 24; bits <= 32; bits += 8) {
+        zero_mode(&mode);
+        mode.dmBitsPerPel = bits;
+        mode.dmPelsWidth = 640;
+        mode.dmPelsHeight = 480;
+        mode.dmFields = DM_BITSPERPEL | DM_PELSWIDTH | DM_PELSHEIGHT;
+        if (ChangeDisplaySettingsA(&mode, CDS_FULLSCREEN) != 0) {
+            put("no display with %d bits per pixel\r\n", bits);
+            continue;
+        }
+        pump(1000);
+        put("a display with %d bits per pixel\r\n", bits);
+        all_overlay_calls("the renderer's IOverlay there");
+        ChangeDisplaySettingsA(0, 0);
+        pump(1000);
+    }
+}
+
 static void more(void)
 {
     DEVMODEA mode;
@@ -629,6 +869,7 @@ static void more(void)
     take_renderer();
     emptied();
     full_screen();
+    later_cases();
 }
 
 void start(void)

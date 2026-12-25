@@ -25,7 +25,7 @@
 use super::filter::{self, Pin, STATE_STOPPED};
 use super::graph::graph;
 use super::{
-    CLSID_VIDEO_RENDERER, E_OUTOFMEMORY, E_POINTER, IID_IENUM_PINS, Kind, S_FALSE, S_OK,
+    CLSID_VIDEO_RENDERER, E_NOTIMPL, E_OUTOFMEMORY, E_POINTER, IID_IENUM_PINS, Kind, S_FALSE, S_OK,
     VFW_E_NO_ADVISE_SET, VFW_E_NO_COLOR_KEY_SET, VFW_E_NO_PALETTE_AVAILABLE, VFW_E_NOT_CONNECTED,
     VFW_E_NOT_FOUND, VFW_E_NOT_OVERLAY_CONNECTION, VFW_E_NOT_STOPPED, put32,
 };
@@ -509,9 +509,9 @@ pub fn pin_query_id(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 // The pin's IOverlay.
 
-// The results are as Windows 98 SE gives them
-// (fixtures/probe-dshow-enum-filters), whose renderer draws its pictures
-// into its window too and has no overlay.
+// Windows 98 SE's renderer draws its pictures into its window too, and has
+// no overlay (fixtures/probe-dshow-enum-filters, whose README lists where
+// the results here differ).
 
 /// A COLORKEY: its type, palette index, and lowest and highest colour.
 const COLORKEY: usize = 16;
@@ -535,7 +535,8 @@ fn write_color_key(cpu: &mut Cpu, at: u32, kind: u32) -> Result<(), u32> {
     Ok(())
 }
 
-/// IOverlay::GetPalette(this, count, entries): the connection has none.
+/// IOverlay::GetPalette(this, count, entries): none, also on a display with
+/// a palette, where Windows 98 SE gives its 256 colours.
 pub fn overlay_get_palette(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     hr!(owner(cpu, args[0]));
     Some(if args[1] == 0 || args[2] == 0 {
@@ -627,6 +628,13 @@ fn overlay_position(cpu: &mut Cpu, this: u32, to: [u32; 2], region: Option<u32>)
         r.write(cpu, at);
     }
     Some(S_OK)
+}
+
+/// IOverlay::Advise(this, sink, interests): not written. Windows 98 SE
+/// tells the sink the position, the clip and the palette before it returns.
+pub fn overlay_advise(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    hr!(owner(cpu, args[0]));
+    Some(if args[1] == 0 { E_POINTER } else { E_NOTIMPL })
 }
 
 /// IOverlay::Unadvise(this): no sink is advised, as Advise isn't there.

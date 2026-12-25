@@ -3835,7 +3835,9 @@ const W_DEST: u32 = 0x3D0;
 /// walks the graph's filters to the one with IVideoWindow, asks its pin's
 /// IOverlay for the window and shows that with SetWindowPos. Without
 /// EnumFilters the film in LEGO Knights' Kingdom was heard and never seen.
-/// Each result is Windows 98 SE's (fixtures/probe-dshow-enum-filters).
+/// The results are Windows 98 SE's (fixtures/probe-dshow-enum-filters), but
+/// for GetPalette's on a display with a palette and the filters that aren't
+/// here.
 #[test]
 fn a_films_window_is_found_through_the_graphs_filters() {
     let mut d = data();
@@ -3957,6 +3959,11 @@ fn a_films_window_is_found_through_the_graphs_filters() {
         method(a, l, fail, 28, (W_FILTERS, ENUM_RESET), &[], S_OK)?;
         let args = [Val(W_FILTER)];
         method(a, l, fail, 29, (GRAPH, GRAPH_REMOVE_FILTER), &args, S_OK)?;
+        // Neither the graph nor the renderer has a film's window then.
+        let none = [(64, W_WINDOW, E_NOINTERFACE), (65, W_OWN, VFW_E_NOT_CONNECTED)];
+        for (step, window, none) in none {
+            method(a, l, fail, step, (window, WINDOW_GET_VISIBLE), &[Ptr(VALUE)], none)?;
+        }
         let args = [Imm(1), Ptr(W_OTHER), Ptr(W_FETCHED)];
         let gone = VFW_E_ENUM_OUT_OF_SYNC;
         method(a, l, fail, 30, (W_FILTERS, ENUM_NEXT), &args, gone)?;

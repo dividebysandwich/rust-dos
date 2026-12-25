@@ -758,7 +758,7 @@ static QUARTZ_APIS: &[Api] = &[
         3,
         renderer::overlay_get_video_position,
     ),
-    method("Overlay_Advise", 3, e_notimpl),
+    method("Overlay_Advise", 3, renderer::overlay_advise),
     method("Overlay_Unadvise", 1, renderer::overlay_unadvise),
 ];
 

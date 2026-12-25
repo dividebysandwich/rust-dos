@@ -1,11 +1,12 @@
 # A film's window, found through its graph's filters
 
 LEGO Knights' Kingdom plays its intro film with the Windows Media Player
-control. The film was heard and never seen. The control turns AutoShow
-off and calls none of IVideoWindow's methods that show the window.
-Instead it asks IFilterGraph::EnumFilters for the graph's filters, takes
-the one with IVideoWindow, asks its pins for IOverlay, and shows the
-window that `IOverlay::GetWindowHandle` gives with SetWindowPos.
+control. The film was heard and never seen. The calls that the control
+makes in rust-dos show why: it turns AutoShow off and calls none of
+IVideoWindow's methods that show the window. Instead it asks
+IFilterGraph::EnumFilters for the graph's filters, takes the one with
+IVideoWindow, asks its pins for IOverlay, and shows the window that
+`IOverlay::GetWindowHandle` gives with SetWindowPos.
 
 `enumflt.c` does the same on `TEST.AVI` (20 pictures of 320x240, written
 by `mkavi.py`) and logs:
@@ -26,7 +27,13 @@ by `mkavi.py`) and logs:
 - RemoveFilter while the film plays, and a graph emptied from its first
   filter on;
 - the full-screen methods of the renderer's own IVideoWindow, and its other
-  methods while the graph covers the screen.
+  methods while the graph covers the screen;
+- the renderer's methods stopped and running, with a window over a part of
+  it, and once the pins of its connection are disconnected;
+- filters that the program adds before and after RenderFile, their order and
+  names, and the enumerators that were there before;
+- the IOverlay once more on displays with 24 and 32 bits per pixel, where
+  there are such modes.
 
 A value of 9 is one that the method hadn't written yet.
 
@@ -42,7 +49,7 @@ A value of 9 is one that the method hadn't written yet.
   window while it is hidden and while it shows, and GetColorKey returns
   VFW_E_NO_COLOR_KEY_SET.
 - Once SetWindowPos shows that window, get_Visible is OATRUE, both on the
-  graph and on the filter, and the film goes on playing in it.
+  graph and on the filter. The film was running then, and runs on.
 - `Next` gives S_FALSE when fewer filters are left than asked for, and
   E_INVALIDARG for more than one without a place for the count. `Skip`
   gives E_INVALIDARG at the end of the list, and S_FALSE past it, which
@@ -55,14 +62,23 @@ A value of 9 is one that the method hadn't written yet.
   the filter before it has left.
 - The renderer has no overlay: SetPalette and SetColorKey give
   VFW_E_NOT_OVERLAY_CONNECTION. GetPalette has the 256 colours of a display
-  with a palette, and VFW_E_NO_PALETTE_AVAILABLE with 16 bits per pixel.
-  GetVideoPosition and GetClipList give the place on the screen, and the
-  second what shows of it: no rectangle for a hidden window.
+  with a palette, and VFW_E_NO_PALETTE_AVAILABLE with 16 and 24 bits per
+  pixel. GetVideoPosition and GetClipList give the place on the screen, and
+  the second what shows of it: no rectangle for a hidden window.
 - Advise takes one sink, and tells it the position, the clip and the
   palette before it returns. A second Advise tells it again and fails with
   VFW_E_ADVISE_ALREADY_SET.
-- RemoveFilter fails with VFW_E_NOT_STOPPED while the film plays, and the
-  filter stays. In a stopped graph every filter can be removed.
+- RemoveFilter fails with VFW_E_NOT_STOPPED while the film plays or is
+  paused, and the filter stays. A filter that nothing connects leaves the
+  graph while the film plays too. In a stopped graph every filter can be
+  removed.
+- A filter that the program adds comes first, before the renderer, and one
+  added before RenderFile after it. An enumerator from before is out of
+  sync after each change, also once the added filter has left again. A
+  taken name gets a number and VFW_S_DUPLICATE_NAME.
+- With the pin before the renderer's disconnected alone, the renderer's
+  methods go on working. In that case the renderer's own pin then failed to
+  disconnect with VFW_E_NOT_STOPPED, in a graph that never ran.
 - The filter's own get_ and put_FullScreenMode give E_NOTIMPL, and its other
   methods work while the graph's full-screen mode is on. The graph's give
   VFW_E_IN_FULLSCREEN_MODE then.
@@ -75,10 +91,18 @@ A value of 9 is one that the method hadn't written yet.
 - The graph has two filters of its own, the renderer and the decoder,
   "MPEG Video Decoder" for every film. The splitter, the file source and
   the audio renderer aren't filters here, and the decoder shows its
-  output pin only.
+  output pin only. It leaves the graph with a renderer of the program's
+  own that it is connected to, and the graph's renderer leaves as such a
+  one is connected.
 - The renderer's pin has no IMemInputPin, and its IOverlay has no Advise
   (E_NOTIMPL). GetPalette gives VFW_E_NO_PALETTE_AVAILABLE on every
   display, as IBasicVideo's palette methods do here.
+- GetVideoPosition gives the same place while the film runs. In Windows
+  the picture is then 3 pixels higher than while it was stopped, unless
+  the program has moved the window.
+- The renderer's pin disconnects also in the case in which Windows says
+  that the graph isn't stopped, and a renderer that the program removed
+  can't be added again (E_INVALIDARG).
 - A renderer that left the graph has no window any more, so
   GetWindowHandle gives VFW_E_NOT_CONNECTED where Windows gives the
   window it keeps.
