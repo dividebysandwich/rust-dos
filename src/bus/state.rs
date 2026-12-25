@@ -38,7 +38,7 @@ const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 248;
+const WIN32_VERSION: u16 = 249;
 /// The W32 versions this rust-dos loads: 136 to 184 and 189 through its
 /// own (138's
 /// have no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of
@@ -179,12 +179,15 @@ const WIN32_VERSION: u16 = 248;
 /// (`dshow::graph::NEWER_SAVED`).
 /// The threads whose window in front closed are missing through 247
 /// (`user32::input::CLOSED_FRONT_SAVED`).
+/// When a window timer's seen message is new again is missing through 248
+/// (`user32::message::TIMER_NEW_AGAIN_SAVED`): with
+/// `window_timers=win98` such a message is new once more after the load.
 /// A state saved before 136 holds the built-in Windows' stubs in RAM
 /// with traps of 16-bit ids (`FE 3E lo hi`), which this one reads as
 /// 24-bit ones (`win32::trap`): the program would call other functions
 /// than its own, so the state doesn't load. States without a Windows
 /// program running have no W32 section and load as they did.
-const WIN32_LOADS: [u16; 107] = [
+const WIN32_LOADS: [u16; 108] = [
     136,
     137,
     138,
@@ -291,6 +294,7 @@ const WIN32_LOADS: [u16; 107] = [
     245,
     246,
     247,
+    248,
     WIN32_VERSION,
 ];
 const NET_VERSION: u16 = 2;
@@ -1777,6 +1781,7 @@ mod tests {
         (246, 0x1E58_BF86_3601_BD2A), // the command tables of 16-bit MCI drivers
         (247, 0x6230_BFB2_AFF8_06F3), // DirectShow's enumerators of a graph's filters
         (248, 0x0D50_1C0F_F4C6_DBAD), // the threads that may come back in front
+        (249, 0xA8FA_8E9A_1395_1740), // when a window timer's seen message is new again
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

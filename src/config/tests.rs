@@ -1844,6 +1844,7 @@ fn changed_settings() -> Settings {
         win32_indeo3_dither: crate::config::Indeo3Dither::Smooth,
         win32_trace: Win32Trace::Off,
         win32_shims: crate::win32::shims::win32s::WIN32S,
+        window_timers: crate::config::WindowTimers::Win98,
         dos_high: false,
         dos_version: DosVersion::new(7, 10),
         ansi_sys: false,
@@ -2402,6 +2403,29 @@ fn the_win32_shims_set_is_read_and_written_back() {
     let config = parse("[emulator]\nwindows_shims=win95\n", Path::new("/cfg"), None);
     assert_eq!(config.warnings.len(), 1);
     assert!(config.warnings[0].contains("win31"), "{:?}", config.warnings);
+}
+
+#[test]
+fn window_timers_are_fast_unless_the_setting_says_win98() {
+    use crate::config::WindowTimers;
+    let read = |text: &str| parse(text, Path::new("/cfg"), None);
+    let none = read("[emulator]\n");
+    assert_eq!(Settings::from_config(&none).window_timers, WindowTimers::Fast);
+    for (value, expected) in [("win98", WindowTimers::Win98), ("Fast", WindowTimers::Fast)] {
+        let config = read(&format!("[emulator]\nwindow_timers={value}\n"));
+        assert!(config.warnings.is_empty(), "{:?}", config.warnings);
+        let settings = Settings::from_config(&config);
+        assert_eq!(settings.window_timers, expected);
+        let written = entries(&settings, None)
+            .into_iter()
+            .find(|(_, key, _)| *key == "window_timers")
+            .and_then(|(_, _, value)| value);
+        assert_eq!(written, Some(value.to_ascii_lowercase()));
+    }
+    let config = read("[emulator]\nwindow_timers=slow\n");
+    assert_eq!(config.warnings.len(), 1);
+    assert!(config.warnings[0].contains("win98 or fast"), "{:?}", config.warnings);
+    assert_eq!(Settings::from_config(&config).window_timers, WindowTimers::Fast);
 }
 
 #[test]

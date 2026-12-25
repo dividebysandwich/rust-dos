@@ -734,6 +734,10 @@ pub struct Win32 {
     /// The shims every program gets as it starts (the `windows_shims`
     /// setting).
     pub shims: shims::Shims,
+    /// When window timers come (the `window_timers` setting), for the
+    /// programs that run too: a state doesn't hold it, and one that is
+    /// loaded goes on with the machine's (`has_fast_window_timers`).
+    pub window_timers: crate::config::WindowTimers,
     /// Where Arial, Times New Roman and Courier New are drawn from (the
     /// `windows_fonts` setting, which `Outlines::set` takes), and the font
     /// files read for it.
@@ -941,6 +945,7 @@ impl Win32 {
             desktop: self.desktop,
             locale: self.locale,
             shims: self.shims,
+            window_timers: self.window_timers,
             outlines: self.outlines.for_next_program(),
             indeo3_dither: self.indeo3_dither,
             dll_files: self.dll_files.take(),
@@ -2313,7 +2318,38 @@ fn shims_at_load(cpu: &mut Cpu, path: &str, file: &[u8], win16: bool) -> shims::
         let set = shims::name_of(all).unwrap_or("?");
         cpu.bus.log_string(&format!("[W32] windows_shims={}: {} gets {}", set, path, names));
     }
+    if cpu.bus.win32.window_timers == crate::config::WindowTimers::Win98 {
+        cpu.bus.log_string(&format!(
+            "[W32] window_timers=win98: {path}'s window timers come at Windows 98's ticks"
+        ));
+    }
     all.union(fixed_shims(cpu, path, file.len(), finder))
+}
+
+impl Win32 {
+    /// How many window timers the programs have, for the tests.
+    #[doc(hidden)]
+    pub fn window_timer_count(&self) -> usize {
+        self.user.timers.len()
+    }
+}
+
+/// Whether the window timers of the thread `tid` come each after its own
+/// period, as in rust-dos 1.11: the setting `window_timers` says so, or its
+/// program has the shim `FastWindowTimers`.
+pub(crate) fn has_fast_window_timers(win32: &Win32, tid: u32) -> bool {
+    win32.window_timers == crate::config::WindowTimers::Fast
+        || thread_has_shim(win32, tid, shims::Shim::FastWindowTimers)
+}
+
+/// Whether the thread `tid` finds the shim `shim`: its process has it, or
+/// it is a Win16 task that has it, as a game fix gives it to one task.
+fn thread_has_shim(win32: &Win32, tid: u32, shim: shims::Shim) -> bool {
+    crate::win16::thread_has_task_shim(win32, tid, shim)
+        || win32
+            .processes
+            .iter()
+            .any(|p| p.shims.has(shim) && p.threads.iter().any(|t| t.id == tid))
 }
 
 /// What a set of shims is given to, which decides the shims of it that
@@ -2337,7 +2373,7 @@ impl ShimFinder {
         match self {
             ShimFinder::Win32 => !shim.is_task_only(),
             ShimFinder::Win16Process => true,
-            ShimFinder::Win16Task => shim.is_task_only(),
+            ShimFinder::Win16Task => shim.is_for_tasks(),
         }
     }
 
@@ -3516,6 +3552,7 @@ crate::state_fields!(Win32 {
     desktop,
     locale,
     shims,
+    window_timers,
     outlines,
     indeo3_dither,
     dll_files,

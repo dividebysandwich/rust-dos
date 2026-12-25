@@ -4,6 +4,7 @@
 //! their code assembled with iced.
 
 use iced_x86::code_asm::*;
+use rust_dos::config::WindowTimers;
 use rust_dos::cpu::{CoreMode, Cpu, HostConsole};
 use rust_dos::exec::{ExecHook, NoHook, StopReason, run_batch};
 use rust_dos::voodoo::Board;
@@ -154,8 +155,18 @@ fn machine(test: &str, program: Vec<u8>) -> Box<Cpu> {
 /// A machine with the built-in Windows on, T.EXE of `files` loaded from
 /// the shell, and what it prints kept.
 fn machine_with(test: &str, files: &[(&str, Vec<u8>)]) -> Box<Cpu> {
+    machine_with_timers(test, files, WindowTimers::default())
+}
+
+/// `machine_with`, with the setting `window_timers` at `timers`.
+fn machine_with_timers(
+    test: &str,
+    files: &[(&str, Vec<u8>)],
+    timers: WindowTimers,
+) -> Box<Cpu> {
     let mut cpu = Cpu::new(scratch(test, files));
     cpu.bus.win32.enabled = true;
+    cpu.bus.win32.window_timers = timers;
     cpu.host_console = Some(HostConsole::default());
     cpu.load_shell();
     assert!(cpu.load_executable("T.EXE", None));
@@ -194,7 +205,12 @@ fn printed(cpu: &Cpu) -> String {
 
 /// Run `program` to its end; its exit code and what it printed.
 fn run(test: &str, program: Vec<u8>) -> (u8, String) {
-    let mut cpu = machine(test, program);
+    run_with_timers(test, program, WindowTimers::default())
+}
+
+/// `run`, with the setting `window_timers` at `timers`.
+fn run_with_timers(test: &str, program: Vec<u8>, timers: WindowTimers) -> (u8, String) {
+    let mut cpu = machine_with_timers(test, &[("T.EXE", program)], timers);
     assert!(
         run_to_exit(&mut cpu, 200),
         "the program didn't end: {:?}",
@@ -3829,8 +3845,8 @@ fn a_peek_message_loop_that_waits_for_a_timer_is_skipped() {
         a.ret()
     });
     let (stats, ms) = peek_lockstep("peek_timer", image);
-    // The two waits come to 100 ms; the passes run to prove the loops
-    // are a small part of them.
+    // The two waits come to 100 ms or more; the passes run to prove the
+    // loops are a small part of them.
     assert!(stats.skipped > 80 * ms, "{stats:?}");
 }
 
@@ -4037,6 +4053,159 @@ fn a_peek_message_loop_finds_the_window_another_thread_makes() {
     let (stats, ms) = peek_lockstep("peek_find_window_made", image);
     // Most of the main thread's 30 ms of sleep is skipped.
     assert!(stats.skipped > 15 * ms, "{stats:?}");
+}
+
+/// A program that times the 20 messages after the first of a timer of 40
+/// ms: its exit code is their time in 10 ms.
+fn times_a_timer() -> Vec<u8> {
+    let names: &[&str] = &["SetTimer", "GetMessageA"];
+    let imports: &[(&str, &[&str])] =
+        &[("USER32.DLL", names), ("KERNEL32.DLL", &["GetTickCount"])];
+    program(BASE, false, imports, &[0; 32], |a, l| {
+        for value in [0, 40, 0, 0] {
+            a.push(value)?;
+        }
+        a.call(l.import(0))?;
+        a.mov(ebx, 21)?;
+        let mut next = a.create_label();
+        let mut later = a.create_label();
+        a.set_label(&mut next)?;
+        for value in [0x113, 0x113, 0] {
+            a.push(value)?;
+        }
+        a.push(l.at(0) as i32)?;
+        a.call(l.import(1))?;
+        a.call(l.import(2))?;
+        a.cmp(ebx, 21)?;
+        a.jne(later)?;
+        a.mov(esi, eax)?;
+        a.set_label(&mut later)?;
+        a.dec(ebx)?;
+        a.jnz(next)?;
+        a.sub(eax, esi)?;
+        a.xor(edx, edx)?;
+        a.mov(ecx, 10)?;
+        a.div(ecx)?;
+        a.ret()
+    })
+}
+
+/// Without a value in `window_timers` a timer of 40 ms gives a message
+/// every 40 ms, as rust-dos 1.11 did, and with `win98` every 55 ms.
+#[test]
+fn window_timers_are_fast_by_default() {
+    let settings = rust_dos::config::Settings::default();
+    assert_eq!(settings.window_timers, WindowTimers::Fast);
+    assert_eq!(rust_dos::win32::Win32::default().window_timers, WindowTimers::Fast);
+    let time = |mut cpu: Box<Cpu>| {
+        // Each wait ends a batch early, so this takes more than `run` has.
+        assert!(run_to_exit(&mut cpu, 2000), "the program didn't end");
+        cpu.errorlevel
+    };
+    let code = time(machine("timer_default", times_a_timer()));
+    assert!((80..=82).contains(&code), "20 messages in {code}0 ms");
+    let files = [("T.EXE", times_a_timer())];
+    let code = time(machine_with_timers("timer_win98", &files, WindowTimers::Win98));
+    assert!((109..=111).contains(&code), "20 messages in {code}0 ms");
+}
+
+/// A state holds no value of `window_timers`: a program in it goes on with
+/// the setting of the machine that loads it, whichever saved it.
+#[test]
+fn a_loaded_state_s_timers_go_by_the_machine_s_setting() {
+    use rust_dos::savestate::machine as snapshot;
+    let both = [WindowTimers::Fast, WindowTimers::Win98];
+    for saved in both {
+        for loaded in both {
+            let test = format!("timer_state_{}_{}", saved.name(), loaded.name());
+            let mut cpu = machine_with_timers(&test, &[("T.EXE", times_a_timer())], saved);
+            // Until the timer is set, before its first message, so that
+            // all the times are the loading machine's.
+            let end = cpu.bus.clock.now_micros() + 5_000_000;
+            while cpu.bus.win32.window_timer_count() == 0 {
+                assert!(cpu.bus.clock.now_micros() < end, "{test}: no timer");
+                cpu.bus.start_batch(cpu.bus.clock.icount + 1_000);
+                run_batch(&mut cpu, &mut NoHook, false);
+            }
+            let state = snapshot::save(&cpu);
+            cpu.bus.win32.window_timers = loaded;
+            snapshot::load(&mut cpu, &state).unwrap();
+            assert_eq!(cpu.bus.win32.window_timers, loaded, "{test}");
+            assert!(run_to_exit(&mut cpu, 2000), "{test}: the program didn't end");
+            let want = match loaded {
+                WindowTimers::Fast => 80..=82,
+                WindowTimers::Win98 => 109..=113,
+            };
+            assert!(want.contains(&cpu.errorlevel), "{test}: {}0 ms", cpu.errorlevel);
+        }
+    }
+}
+
+/// With `window_timers=win98` the messages of a timer of 40 ms come 55 ms
+/// apart, as on Windows 98 SE (fixtures/probe-window-timers), while each
+/// one's handler works for 45 ms. Mayday: Conflict Earth draws in such a
+/// handler and moves its game on only when PeekMessage finds nothing. With
+/// 40 ms from one message to the next, as `fast` has it, it never does.
+#[test]
+fn a_window_timer_leaves_time_for_a_program_whose_handler_works_longer_than_its_period() {
+    let names: &[&str] = &["SetTimer", "PeekMessageA"];
+    let imports: &[(&str, &[&str])] =
+        &[("USER32.DLL", names), ("KERNEL32.DLL", &["GetTickCount"])];
+    // The MSG at 0. EBX counts the messages after the first, ESI is the
+    // first one's time and EBP is 1 once a look found nothing.
+    let image = program(BASE, false, imports, &[0; 32], |a, l| {
+        for value in [0, 40, 0, 0] {
+            a.push(value)?;
+        }
+        a.call(l.import(0))?;
+        a.mov(ebx, -1)?;
+        a.xor(ebp, ebp)?;
+        let mut look = a.create_label();
+        let mut found = a.create_label();
+        let mut work = a.create_label();
+        let mut done = a.create_label();
+        a.set_label(&mut look)?;
+        for value in [1, 0, 0, 0] {
+            a.push(value)?;
+        }
+        a.push(l.at(0) as i32)?;
+        a.call(l.import(1))?;
+        a.test(eax, eax)?;
+        a.jnz(found)?;
+        a.cmp(ebx, 0)?;
+        a.jl(look)?;
+        a.mov(ebp, 1)?;
+        a.jmp(look)?;
+        a.set_label(&mut found)?;
+        a.cmp(dword_ptr(l.at(4)), 0x113)?;
+        a.jne(look)?;
+        a.call(l.import(2))?;
+        a.mov(edi, eax)?;
+        let mut later = a.create_label();
+        a.inc(ebx)?;
+        a.jnz(later)?;
+        a.mov(esi, eax)?;
+        a.set_label(&mut later)?;
+        a.cmp(ebx, 4)?;
+        a.je(done)?;
+        a.set_label(&mut work)?;
+        a.call(l.import(2))?;
+        a.sub(eax, edi)?;
+        a.cmp(eax, 45)?;
+        a.jb(work)?;
+        a.jmp(look)?;
+        // The exit code: the time of four periods, or 0 if every look
+        // found a message.
+        a.set_label(&mut done)?;
+        a.mov(eax, edi)?;
+        a.sub(eax, esi)?;
+        a.imul_2(eax, ebp)?;
+        a.ret()
+    });
+    let (code, _) = run_with_timers("timer_leaves_time", image.clone(), WindowTimers::Win98);
+    assert!((219..=221).contains(&code), "exit code {code}");
+    let (code, _) = run_with_timers("timer_leaves_none", image, WindowTimers::Fast);
+    assert_eq!(code, 0, "every look found a message");
 }
 
 /// A thread sets a timer on a window of the program's main thread, as Age
@@ -4981,6 +5150,207 @@ fn a_timer_set_again_from_another_thread_never_times_out_msg_wait() {
     });
     let (code, _) = run("timer_other_thread_msg_wait", image);
     assert_eq!(code, 0x30);
+}
+
+/// MsgWaitForMultipleObjects with no time-out ends at the thread's window
+/// timer when it is due, at a tick 55 ms from the last, as on Windows 98
+/// SE (fixtures/probe-window-timers, tmtie.c), and not when something else
+/// next wakes the machine. With `window_timers=fast` it waits for that, as
+/// in rust-dos 1.11: here it is the PC's timer interrupt, so a timer of 40
+/// ms gives a message every 55 ms, not every 40.
+#[test]
+fn msg_wait_ends_as_the_thread_s_timer_is_due() {
+    let names: &[&str] =
+        &["SetTimer", "MsgWaitForMultipleObjects", "PeekMessageA", "GetTickCount"];
+    let imports: &[(&str, &[&str])] = &[("USER32.DLL", &names[..3]), ("KERNEL32.DLL", &names[3..])];
+    let image = |time: bool| program(BASE, false, imports, &[0; 32], |a, l| {
+        for value in [0, 40, 0, 0] {
+            a.push(value)?;
+        }
+        a.call(l.import(0))?;
+        a.call(l.import(3))?;
+        a.mov(edi, eax)?;
+        // EBX counts the messages, EDI is the time of SetTimer, and ESI is
+        // the latest message's time after a tick, which are the multiples
+        // of 55 of GetTickCount.
+        a.mov(ebx, 20)?;
+        a.xor(esi, esi)?;
+        let mut again = a.create_label();
+        let mut sooner = a.create_label();
+        a.set_label(&mut again)?;
+        for value in [0xFF, -1, 0, 0, 0] {
+            a.push(value)?;
+        }
+        a.call(l.import(1))?;
+        for value in [1, 0, 0, 0] {
+            a.push(value)?;
+        }
+        a.push(l.at(0) as i32)?;
+        a.call(l.import(2))?;
+        a.test(eax, eax)?;
+        a.jz(again)?;
+        a.cmp(dword_ptr(l.at(4)), 0x113)?;
+        a.jne(again)?;
+        a.call(l.import(3))?;
+        a.mov(ebp, eax)?;
+        a.xor(edx, edx)?;
+        a.mov(ecx, 55)?;
+        a.div(ecx)?;
+        a.cmp(edx, esi)?;
+        a.jbe(sooner)?;
+        a.mov(esi, edx)?;
+        a.set_label(&mut sooner)?;
+        a.dec(ebx)?;
+        a.jnz(again)?;
+        // The exit code: ESI, or the time all messages took, in 10 ms.
+        if time {
+            a.mov(eax, ebp)?;
+            a.sub(eax, edi)?;
+            a.xor(edx, edx)?;
+            a.mov(ecx, 10)?;
+            a.div(ecx)?;
+        } else {
+            a.mov(eax, esi)?;
+        }
+        a.ret()
+    });
+    let run = |test: &str, time, timers| {
+        let mut cpu = machine_with_timers(test, &[("T.EXE", image(time))], timers);
+        // Long batches: the end of one would wake the machine too.
+        let ended = (0..400).any(|_| {
+            cpu.bus.start_batch(cpu.bus.clock.icount + 100_000_000);
+            run_batch(&mut cpu, &mut NoHook, false) == StopReason::ShellReloaded
+        });
+        assert!(ended, "{test}: the program didn't end");
+        cpu.errorlevel
+    };
+    let late = run("msg_wait_timer", false, WindowTimers::Win98);
+    assert!(late <= 1, "a message came {late} ms after its tick");
+    let took = run("msg_wait_timer_fast", true, WindowTimers::Fast);
+    assert!((105..=115).contains(&took), "20 messages took {took}0 ms");
+}
+
+/// A loop that takes one message for each MsgWaitForMultipleObjects gets
+/// its timer of 40 ms at each tick but those at which one of 220 ms, set
+/// later, comes instead: its message, which such a tick leaves waiting, is
+/// new again at the next, as on Windows 98 SE (fixtures/probe-window-timers,
+/// tmseen.c).
+#[test]
+fn a_timer_s_waiting_message_ends_a_message_wait_at_its_next_period() {
+    let names: &[&str] =
+        &["CreateWindowExA", "SetTimer", "MsgWaitForMultipleObjects", "PeekMessageA"];
+    let imports: &[(&str, &[&str])] = &[("USER32.DLL", names)];
+    const MSG: u32 = 0x00;
+    const CLASS: u32 = 0x30;
+    let mut data = vec![0u8; 0x40];
+    data[CLASS as usize..][..7].copy_from_slice(b"STATIC\0");
+    let image = program_for(pe::SUBSYSTEM_GUI, BASE, false, imports, &data, |a, l| {
+        // CreateWindowExA(0, "STATIC", NULL, WS_POPUP, 0, 0, 10, 10, ...).
+        for value in [0, 0, 0, 0, 10, 10, 0, 0, 0x8000_0000u32] {
+            a.push(value as i32)?;
+        }
+        a.push(0)?;
+        a.push(l.at(CLASS) as i32)?;
+        a.push(0)?;
+        a.call(l.import(0))?;
+        a.mov(esi, eax)?;
+        for (id, elapse) in [(1, 40), (2, 220)] {
+            a.push(0)?;
+            a.push(elapse)?;
+            a.push(id)?;
+            a.push(esi)?;
+            a.call(l.import(1))?;
+        }
+        // EBX counts the timers' messages, EDI has a bit for each: whether
+        // it was timer 2's.
+        a.mov(ebx, 8)?;
+        a.xor(edi, edi)?;
+        let mut again = a.create_label();
+        a.set_label(&mut again)?;
+        for value in [0xFF, 700, 0, 0, 0] {
+            a.push(value)?;
+        }
+        a.call(l.import(2))?;
+        for value in [1, 0, 0, 0] {
+            a.push(value)?;
+        }
+        a.push(l.at(MSG) as i32)?;
+        a.call(l.import(3))?;
+        a.test(eax, eax)?;
+        a.jz(again)?;
+        a.cmp(dword_ptr(l.at(MSG + 4)), 0x113)?;
+        a.jne(again)?;
+        a.mov(eax, dword_ptr(l.at(MSG + 8)))?;
+        a.dec(eax)?;
+        a.shl(edi, 1)?;
+        a.or(edi, eax)?;
+        a.dec(ebx)?;
+        a.jnz(again)?;
+        a.mov(eax, edi)?;
+        a.ret()
+    });
+    let (code, _) = run_with_timers("timer_new_again", image, WindowTimers::Win98);
+    // Timer 2's first comes at the fourth or the fifth tick, by where
+    // between two ticks the timers were set, and then at every fourth.
+    assert!([0b0001_0001, 0b0000_1000].contains(&code), "{code:08b}");
+}
+
+/// Of three timers due at one tick, the message of the one set last comes
+/// first, and one that was killed and set has its old place, as on Windows
+/// 98 SE (fixtures/probe-window-timers, tmtie.c and tmagain.c). With
+/// `window_timers=fast` they come in the order of setting, as in rust-dos
+/// 1.11.
+#[test]
+fn of_timers_due_together_the_one_set_last_comes_first() {
+    let names: &[&str] = &["CreateWindowExA", "SetTimer", "GetMessageA", "KillTimer", "Sleep"];
+    let imports: &[(&str, &[&str])] = &[("USER32.DLL", &names[..4]), ("KERNEL32.DLL", &names[4..])];
+    const MSG: u32 = 0x00;
+    const CLASS: u32 = 0x30;
+    const WM_TIMER: i32 = 0x113;
+    let mut data = vec![0u8; 0x40];
+    data[CLASS as usize..][..7].copy_from_slice(b"STATIC\0");
+    let image = program_for(pe::SUBSYSTEM_GUI, BASE, false, imports, &data, |a, l| {
+        // CreateWindowExA(0, "STATIC", NULL, WS_POPUP, 0, 0, 10, 10, ...).
+        for value in [0, 0, 0, 0, 10, 10, 0, 0, 0x8000_0000u32] {
+            a.push(value as i32)?;
+        }
+        a.push(0)?;
+        a.push(l.at(CLASS) as i32)?;
+        a.push(0)?;
+        a.call(l.import(0))?;
+        a.mov(esi, eax)?;
+        for id in [0, 1, 2, 1] {
+            if id == 1 {
+                a.push(id)?;
+                a.push(esi)?;
+                a.call(l.import(3))?;
+            }
+            a.push(0)?;
+            a.push(40)?;
+            a.push(id)?;
+            a.push(esi)?;
+            a.call(l.import(1))?;
+        }
+        // All are due by then.
+        a.push(150)?;
+        a.call(l.import(4))?;
+        a.xor(ebx, ebx)?;
+        for _ in 0..3 {
+            for value in [WM_TIMER, WM_TIMER, 0] {
+                a.push(value)?;
+            }
+            a.push(l.at(MSG) as i32)?;
+            a.call(l.import(2))?;
+            a.shl(ebx, 2)?;
+            a.or(ebx, dword_ptr(l.at(MSG + 8)))?;
+        }
+        a.mov(eax, ebx)?;
+        a.ret()
+    });
+    let (code, _) = run_with_timers("timers_together", image.clone(), WindowTimers::Win98);
+    assert_eq!(code, 0b10_01_00);
+    let (code, _) = run_with_timers("timers_together_fast", image, WindowTimers::Fast);
+    assert_eq!(code, 0b00_10_01);
 }
 
 /// A loop that draws a frame between its PeekMessageAs (PM_NOREMOVE)
