@@ -3893,8 +3893,8 @@ fn at_half_centres(rig: &mut Rig) {
 }
 
 /// A filtered picture of about a texel a pixel that ends between the last
-/// pixels' centres and the target's edges, which a scaled target has
-/// moved to the edges.
+/// pixels' centres and the target's edges, which has strips to the
+/// edges on a scaled target.
 fn short_of_the_edge(rig: &mut Rig) {
     // The one in `X8R8G8B8`, of 8 by 8 texels.
     let t = formats(rig).swap_remove(7);
@@ -4093,6 +4093,38 @@ fn a_quad_of_the_whole_screen_covers_every_host_pixel() {
             let bare = picture.iter().filter(|p| p[..3] != [0x33, 0x55, 0x77]);
             let name = format!("centres {centre} at {scale}, {short} short");
             assert_eq!(bare.count(), 0, "{name}");
+        }
+    }
+}
+
+/// A picture of a texel a pixel whose right and bottom sides are half a
+/// pixel short of the edges, as Direct3D 7 programs draw them: the rest
+/// of the last pixels has their colour, and not that of the texture's
+/// other side, which a wrapped coordinate past the last texel gives.
+#[test]
+#[ignore = "requires a desktop OpenGL context"]
+fn the_end_of_the_last_block_has_the_last_texel() {
+    bench!(bench, "toadforce last texel");
+    for scale in [2, 3, 4] {
+        let mut slot = super::HostSlot::default();
+        let mut rig = wedge(&bench, &mut slot, Format::X8R8G8B8, scale);
+        // Green, and red in the first column and row.
+        let texel = |_, _, x, y| match (x, y) {
+            (0, _) | (_, 0) => 0xFFFF_0000,
+            _ => 0xFF00_FF00,
+        };
+        let t = rig.texels(TEXTURE, Format::X8R8G8B8, SIZE, 1, false, texel);
+        rig.texture(0, 1, &t);
+        filter(&mut rig, 0, 1, 1, 0);
+        rig.draw(&quad(-0.75, -0.75, SIZE as f32, WHITE, 1.0));
+        let (picture, _) = composed(&bench, &mut slot, &mut rig, None);
+        let side = (SIZE * scale) as usize;
+        let block = scale as usize;
+        for y in block..side {
+            for x in block..side {
+                let got = &picture[y * side + x][..3];
+                assert_eq!(got, [0, 255, 0], "{x}, {y} at {scale}");
+            }
         }
     }
 }

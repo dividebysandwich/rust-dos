@@ -68,7 +68,7 @@ use crate::render::readback;
 use crate::video::Frame;
 use crate::video::shader::Glsl;
 use glow::HasContext;
-use scale::{Held, Scaling, pick, reach_the_edge};
+use scale::{Held, Scaling, add_strips, pick};
 use shader::Uniforms;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -575,7 +575,8 @@ fn shift(half_centre: bool, scale: u32) -> f32 {
 
 /// The triangles of a run as the host's vertices, added to `out`:
 /// the card's, with x and y where the host's pixels are, for a target
-/// of `size` card pixels at `scale`. Gives how many vertices there are.
+/// of `size` card pixels at `scale`, which above 1 has more of them
+/// (`add_strips`). Gives how many vertices there are.
 fn vertices(
     shape: &Shape,
     scale: u32,
@@ -585,25 +586,19 @@ fn vertices(
 ) -> usize {
     let shift = shift(shape.half_centre, scale);
     let first = out.len();
+    out.extend_from_slice(gpu::Vertex::bytes(from));
     if scale > 1 {
         for triangle in from.as_chunks::<3>().0 {
-            let mut triangle = *triangle;
-            for vertex in &mut triangle {
-                vertex.place[0] = snap(vertex.place[0]);
-                vertex.place[1] = snap(vertex.place[1]);
-            }
-            reach_the_edge(&mut triangle, shape.half_centre, size);
-            out.extend_from_slice(gpu::Vertex::bytes(&triangle));
+            add_strips(triangle, shape.half_centre, size, out);
         }
-    } else {
-        out.extend_from_slice(gpu::Vertex::bytes(from));
     }
-    for vertex in out[first..].as_chunks_mut::<VERTEX_BYTES>().0 {
+    let all = out[first..].as_chunks_mut::<VERTEX_BYTES>().0;
+    for vertex in &mut *all {
         for number in vertex[..8].as_chunks_mut::<4>().0 {
             *number = (snap(f32::from_ne_bytes(*number)) + shift).to_ne_bytes();
         }
     }
-    from.len()
+    all.len()
 }
 
 /// The bytes of `words`, as a buffer of the host takes them.

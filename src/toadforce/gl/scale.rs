@@ -30,9 +30,10 @@
 //! - **The last column and row.** A program that clips its triangles
 //!   itself may stop short of the edge: Heavy Gear II does at 639.55 of
 //!   640. That is past the last pixel's centre, so the card draws it,
-//!   but not past the last of its block's at 3 and 4. So a vertex
-//!   between the two goes to the edge, with the values its triangle has
-//!   there (`reach_the_edge`): the pixels it covered keep theirs.
+//!   but not past the last of its block's at 3 and 4. A strip from such
+//!   a side to the edge continues the last pixels (`add_strips`). It has
+//!   no centre of the card's in it, so what is read back is the same
+//!   without it.
 
 use super::*;
 
@@ -149,64 +150,84 @@ pub(super) fn pick(half_centre: bool, scale: u32) -> u32 {
     if half_centre { scale / 2 } else { 0 }
 }
 
-/// The x or y `at` of a vertex on a scaled target of `size` pixels that
-/// way ("The last column and row" in the module's comment).
-fn to_the_edge(at: f32, half_centre: bool, size: u32) -> f32 {
-    let edge = size as f32;
-    let centre = if half_centre { edge - 0.5 } else { edge - 1.0 };
-    if at > centre && at < edge { edge } else { at }
-}
-
-/// Moves the vertices of `triangle` that `to_the_edge` moves, on a
-/// target of `size`. A moved one gets the depth, 1 / w, colours and
-/// coordinates of the triangle's planes where it goes, so what the host
-/// interpolates at any other place stays the same. Where the planes give
-/// no such vertex (no area, or no positive 1 / w), it keeps its own.
-pub(super) fn reach_the_edge(triangle: &mut [gpu::Vertex; 3], half_centre: bool, size: [u32; 2]) {
-    let old = *triangle;
-    let [a, b, c] = old.map(|v| [v.place[0] as f64, v.place[1] as f64]);
-    let cross = |p: [f64; 2], q: [f64; 2], r: [f64; 2]| {
-        (q[0] - p[0]) * (r[1] - p[1]) - (r[0] - p[0]) * (q[1] - p[1])
+/// Adds two triangles to `out` for each side of `triangle` that is
+/// between the centres of the last pixels and the right or the bottom
+/// edge of a target of `size`: a strip from the side to the edge ("The
+/// last column and row" in the module's comment).
+///
+/// It has the values that the triangle has at those centres. The ones
+/// at the side can be the texture's end, which wraps to its other side.
+pub(super) fn add_strips(
+    triangle: &[gpu::Vertex; 3],
+    half_centre: bool,
+    size: [u32; 2],
+    out: &mut Vec<u8>,
+) {
+    let edge = size.map(|size| size as f32);
+    let centre = edge.map(|edge| if half_centre { edge - 0.5 } else { edge - 1.0 });
+    let short = |v: &gpu::Vertex, way: usize| {
+        let at = snap(v.place[way]);
+        centre[way] < at && at < edge[way]
     };
-    let area = cross(a, b, c);
-    for vertex in triangle {
-        let x = to_the_edge(vertex.place[0], half_centre, size[0]);
-        let y = to_the_edge(vertex.place[1], half_centre, size[1]);
-        if [x, y] == vertex.place[..2] {
-            continue;
-        }
-        vertex.place[0] = x;
-        vertex.place[1] = y;
-        // How much of each vertex the place has.
-        let at = [x as f64, y as f64];
-        let parts = [cross(at, b, c), cross(a, at, c), cross(a, b, at)].map(|part| part / area);
-        let blend = |of: &dyn Fn(&gpu::Vertex) -> f64| -> f64 {
-            old.iter().zip(parts).map(|(v, part)| of(v) * part).sum()
-        };
-        let q = blend(&|v| v.place[3] as f64);
-        if !(q.is_finite() && q > 0.0) {
-            continue;
-        }
-        // What has perspective goes linearly times 1 / w.
-        let value = |of: &dyn Fn(&gpu::Vertex) -> f64| blend(&|v| of(v) * v.place[3] as f64) / q;
-        let z = blend(&|v| v.place[2] as f64) as f32;
-        // Not out of the depths by this alone.
-        let depths = old.map(|v| v.place[2]);
-        vertex.place[2] = z.clamp(
-            depths.into_iter().fold(0.0, f32::min),
-            depths.into_iter().fold(1.0, f32::max),
-        );
-        vertex.place[3] = q as f32;
-        for i in 0..4 {
-            vertex.diffuse[i] = value(&|v| v.diffuse[i] as f64).round() as u8;
-            vertex.specular[i] = value(&|v| v.specular[i] as f64).round() as u8;
-        }
-        for (slot, tex) in vertex.tex.iter_mut().enumerate() {
-            for (i, number) in tex.iter_mut().enumerate() {
-                *number = value(&|v| v.tex[slot][i] as f64) as f32;
+    for way in [0, 1] {
+        for i in 0..3 {
+            let [a, b, other] = [0, 1, 2].map(|k| &triangle[(i + k) % 3]);
+            // The triangle has to reach the centres from the side.
+            if !short(a, way) || !short(b, way) || other.place[way] > centre[way] {
+                continue;
             }
+            let [near_a, near_b] = [(a, b), (b, a)].map(|(v, end)| {
+                let mut from = *v;
+                // In the corner, back along the side too.
+                let along = 1 - way;
+                if short(v, along) && end.place[along] <= centre[along] {
+                    from = to_the_centre(&from, end, along, centre[along]);
+                }
+                let mut near = to_the_centre(&from, other, way, centre[way]);
+                near.place[..2].copy_from_slice(&v.place[..2]);
+                near
+            });
+            // There the strips of both edges meet.
+            let [far_a, far_b] = [near_a, near_b].map(|v| {
+                let mut far = v;
+                for way in [0, 1] {
+                    if short(&v, way) {
+                        far.place[way] = edge[way];
+                    }
+                }
+                far
+            });
+            let strip = [near_a, near_b, far_b, near_a, far_b, far_a];
+            out.extend_from_slice(gpu::Vertex::bytes(&strip));
         }
     }
+}
+
+/// The point of the line from `a` to `b` whose x (`way` 0) or y (1) is
+/// `centre`, with the values the line has there. `a` itself where a
+/// 1 / w isn't positive.
+fn to_the_centre(a: &gpu::Vertex, b: &gpu::Vertex, way: usize, centre: f32) -> gpu::Vertex {
+    let part = (centre - a.place[way]) / (b.place[way] - a.place[way]);
+    let mix = |a: f32, b: f32| a + (b - a) * part;
+    let mut out = *a;
+    out.place = [0, 1, 2, 3].map(|i| mix(a.place[i], b.place[i]));
+    let q = out.place[3];
+    if !(q.is_finite() && q > 0.0) {
+        return *a;
+    }
+    // What has perspective goes linearly times 1 / w.
+    let value = |of_a: f32, of_b: f32| mix(of_a * a.place[3], of_b * b.place[3]) / q;
+    let colour = |a: u8, b: u8| value(a as f32, b as f32).round() as u8;
+    for i in 0..4 {
+        out.diffuse[i] = colour(a.diffuse[i], b.diffuse[i]);
+        out.specular[i] = colour(a.specular[i], b.specular[i]);
+    }
+    for (slot, tex) in out.tex.iter_mut().enumerate() {
+        for (i, number) in tex.iter_mut().enumerate() {
+            *number = value(a.tex[slot][i], b.tex[slot][i]);
+        }
+    }
+    out
 }
 
 /// Pixel `pick`, across and down, of each block of `scale` by `scale`
@@ -980,53 +1001,58 @@ mod tests {
         assert_eq!(picked_of_blocks(&pixels, 1, 3, 1, 2), [8, 9]);
     }
 
-    #[test]
-    fn a_vertex_past_the_last_centre_goes_to_the_edge() {
-        for (at, whole, half) in [
-            (639.55, 640.0, 640.0),
-            (639.5, 640.0, 639.5),
-            (639.0, 639.0, 639.0),
-            (640.0, 640.0, 640.0),
-            (700.0, 700.0, 700.0),
-            (-0.5, -0.5, -0.5),
-        ] {
-            assert_eq!(to_the_edge(at, false, 640), whole, "{at}");
-            assert_eq!(to_the_edge(at, true, 640), half, "{at}");
-        }
+    /// The strips of a triangle, as their vertices' places and first
+    /// coordinates, which are the x of the place they are the values of.
+    fn strips(corners: [(f32, f32); 3], half_centre: bool) -> Vec<((f32, f32), f32)> {
+        let triangle = corners.map(|(x, y)| {
+            let q = 0.5 + x / 1280.0;
+            gpu::Vertex {
+                place: [x, y, 0.5, q],
+                diffuse: [255; 4],
+                specular: [0; 4],
+                tex: [[x / q; 4]; pipeline::SLOTS],
+            }
+        });
+        let mut out = Vec::new();
+        add_strips(&triangle, half_centre, [640, 480], &mut out);
+        let number = |v: &[u8], at: usize| f32::from_ne_bytes(v[at..at + 4].try_into().unwrap());
+        let vertices = out.chunks_exact(gpu::Vertex::BYTES);
+        vertices
+            .map(|v| ((number(v, 0), number(v, 4)), number(v, 24) * number(v, 12)))
+            .collect()
     }
 
-    /// A picture one texel a pixel, with its right side short of the
-    /// edge and in perspective: the moved vertices carry the planes on.
     #[test]
-    fn a_vertex_that_goes_to_the_edge_keeps_the_triangles_planes() {
-        let vertex = |x: f32, y: f32| {
-            let q = 0.5 + x / 1280.0;
-            let mut tex = [[0.0; 4]; pipeline::SLOTS];
-            tex[0] = [(x + 0.5) / 640.0 / q, (y + 0.5) / 480.0 / q, 0.0, 1.0];
-            gpu::Vertex {
-                place: [x, y, 0.25 + x / 2560.0, q],
-                diffuse: [10, 20, 30, 40],
-                specular: [0, 255, 0, 255],
-                tex,
+    fn a_side_short_of_the_edge_gets_a_strip_to_it() {
+        for half_centre in [false, true] {
+            let centre = if half_centre { 639.5 } else { 639.0 };
+            // The right side of a quad, whose upper end keeps its y.
+            // The lower one is in the corner, where the strip of the
+            // bottom side starts too.
+            let (a, b) = ((639.55, 100.0), (639.55, 479.55));
+            let got = strips([(10.0, 100.0), a, b], half_centre);
+            let (far_a, far_b) = ((640.0, 100.0), (640.0, 480.0));
+            let places: Vec<_> = got.iter().map(|&(place, _)| place).collect();
+            assert_eq!(places, [a, b, far_b, a, far_b, far_a]);
+            for (_, x) in got {
+                assert!((x - centre).abs() < 1e-3, "{x} for {centre}");
             }
-        };
-        let old = [vertex(-0.5, -0.5), vertex(639.5, -0.5), vertex(-0.5, 479.5)];
-        let mut new = old;
-        reach_the_edge(&mut new, false, [640, 480]);
-        for (new, (x, y)) in new.iter().zip([(-0.5, -0.5), (640.0, -0.5), (-0.5, 480.0)]) {
-            let want = vertex(x, y);
-            assert_eq!(new.place[..2], [x, y]);
-            assert_eq!((new.diffuse, new.specular), (want.diffuse, want.specular));
-            let numbers = |v: &gpu::Vertex| [v.place[2], v.place[3], v.tex[0][0], v.tex[0][1]];
-            for (new, want) in numbers(new).into_iter().zip(numbers(&want)) {
-                assert!((new - want).abs() < 1e-5, "{new} for {want}");
+            let got = strips([(10.0, 100.0), b, (10.0, 479.55)], half_centre);
+            let places: Vec<_> = got.iter().map(|&(place, _)| place).collect();
+            let (a, far_a) = ((10.0, 479.55), (10.0, 480.0));
+            assert_eq!(places, [b, a, far_a, b, far_a, far_b]);
+            // One vertex near the edge, a side on the last centre or on
+            // the edge, and triangles that don't reach the centre.
+            for corners in [
+                [(10.0, 100.0), (639.55, 50.0), (600.0, 90.0)],
+                [(10.0, 100.0), (centre, 50.0), (centre, 90.0)],
+                [(10.0, 100.0), (640.0, 50.0), (640.0, 90.0)],
+                [(700.0, 100.0), (639.55, 50.0), (639.55, 90.0)],
+                [(639.6, 100.0), (639.55, 50.0), (639.55, 90.0)],
+            ] {
+                assert_eq!(strips(corners, half_centre), []);
             }
         }
-        // No area: it moves and keeps its values.
-        let mut line = [vertex(10.0, 5.0), vertex(639.5, 5.0), vertex(639.5, 5.0)];
-        reach_the_edge(&mut line, false, [640, 480]);
-        assert_eq!(line[1].place, [640.0, 5.0, old[1].place[2], old[1].place[3]]);
-        assert_eq!(line[1].tex[0], vertex(639.5, 5.0).tex[0]);
     }
 
     /// The host's pixel `i` samples at (i + 1/2) / scale - `shift` of

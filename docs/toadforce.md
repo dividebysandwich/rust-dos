@@ -1171,11 +1171,11 @@ renderer's shaders and OpenGL calls are those it has without the option.
 - **The last column and row:** a program that clips its triangles itself
   can stop past the last pixel's centre but short of the edge (Heavy Gear
   II at 639.55 of 640), where the card draws the pixel but the end of its
-  block would stay bare at 3 and 4. So above 1, a vertex between that
-  centre and the edge is moved to the edge, with the depth, colours and
-  coordinates its triangle has there. Its slanted sides move by less than
-  a pixel with it, which can put a pixel read back from along them on the
-  other side.
+  block would stay bare at 3 and 4. So above 1, a side of a triangle
+  between that centre and the edge gets a strip to the edge, with the
+  depth, colours and coordinates the triangle has at the last centres.
+  No pixel's centre is in the strip, so it changes nothing that is read
+  back.
 - **Texture levels** follow the larger picture, so distant textures have
   more detail. What the program reads back has those levels too.
 - **Pixels from card memory** fill blocks: text and pointers the
