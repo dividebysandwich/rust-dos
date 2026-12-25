@@ -2651,6 +2651,27 @@ mod tests {
             assert_eq!(count(cpu), 0xFF);
             global_wire(cpu, &[h]);
             assert_eq!(count(cpu), 0);
+            // 255 page locks are the most: one more gives 0 and adds
+            // nothing.
+            for locks in 1..=255 {
+                assert_eq!(global_page_lock(cpu, &[h]), Some(locks));
+            }
+            assert_eq!(global_page_lock(cpu, &[h]), Some(0));
+            assert_eq!(count(cpu), 255);
+            for left in (0..255).rev() {
+                assert_eq!(global_page_unlock(cpu, &[h]), Some(left));
+            }
+            assert_eq!(count(cpu), 0);
+            // GlobalDiscard goes by the lock count, not the page locks.
+            let discard = |cpu: &mut Cpu| global::realloc(cpu, h as u16, 0, global::GMEM_MOVEABLE);
+            global_page_lock(cpu, &[h]);
+            assert_eq!(discard(cpu), 0);
+            assert_eq!(global_unwire(cpu, &[h]), Some(0xFFFF));
+            assert_eq!(discard(cpu) as u32, h * locks);
+            if discardable != 0 {
+                assert_eq!(global_page_unlock(cpu, &[h]), Some(0));
+                assert_eq!(count(cpu), 0);
+            }
         }
         for h in [0, 0x7FF7] {
             assert_eq!(global_page_lock(cpu, &[h]), Some(0));

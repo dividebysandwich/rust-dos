@@ -8,7 +8,7 @@
 /* The real type: windows.h leaves out what GlobalUnfix gives. */
 typedef DWORD(WINAPI *CALL)(HGLOBAL);
 
-static char line[600];
+static char line[900];
 
 static void put(LPCSTR text) {
     HFILE out = _lopen(LOG, OF_WRITE);
@@ -277,6 +277,116 @@ static void more(void) {
     put(line);
 }
 
+/* 300 page locks and as many unlocks, with each result and the flags at
+   the counts around 255 and at the ends. */
+static void pages(LPCSTR kind, UINT flags) {
+    static const char *names[2] = {"GLOBALPAGELOCK", "GLOBALPAGEUNLOCK"};
+    HGLOBAL h = GlobalAlloc(flags, 1000);
+    UINT sel = HIWORD(GlobalLock(h));
+    int half, i;
+    GlobalUnlock(h);
+    for (half = 0; half < 2; half++) {
+        wsprintf(line, "%s, 300 times %s:", kind, (LPSTR)names[half]);
+        for (i = 1; i <= 300; i++) {
+            UINT ax = LOWORD(run(names[half], sel));
+            if (i == 1 || i == 44 || i == 45 || i == 46 || i > 252 && i < 259 || i > 298)
+                wsprintf(line + lstrlen(line), " %d. %u/%04X", i, ax, GlobalFlags(h));
+        }
+        put(line);
+    }
+    GlobalFree(h);
+}
+
+/* The eight calls at a count of 255, for the other blocks. */
+static void at_255(LPCSTR kind, UINT flags) {
+    static const char *names[8] = {"GLOBALUNWIRE", "GLOBALUNLOCK", "GLOBALWIRE", "GLOBALLOCK",
+                                   "LOCKSEGMENT", "UNLOCKSEGMENT", "GLOBALPAGELOCK", "GLOBALPAGEUNLOCK"};
+    int i;
+    for (i = 0; i < 8; i++) {
+        HGLOBAL h = GlobalAlloc(flags, 1000);
+        UINT sel = HIWORD(GlobalLock(h));
+        GlobalUnlock(h);
+        run("GLOBALPAGELOCK", sel);
+        run("GLOBALPAGELOCK", sel);
+        run("GLOBALUNWIRE", (UINT)h);
+        run("GLOBALUNWIRE", (UINT)h);
+        run("GLOBALPAGEUNLOCK", sel);
+        wsprintf(line, "%s at 255: %04X", kind, GlobalFlags(h));
+        calls(names[i], i < 4 ? (UINT)h : sel, h, 2);
+        put(line);
+        GlobalFree(h);
+    }
+}
+
+/* The calls with the block's selector where they take its handle. */
+static void by_selector(LPCSTR kind, UINT flags) {
+    static const char *names[6] = {"GLOBALWIRE", "GLOBALUNWIRE", "GLOBALFIX", "GLOBALUNFIX", "GLOBALLOCK", "GLOBALUNLOCK"};
+    HGLOBAL h = GlobalAlloc(flags, 1000);
+    UINT sel = HIWORD(GlobalLock(h));
+    int i;
+    GlobalUnlock(h);
+    wsprintf(line, "%s, by its selector: %04X", kind, GlobalFlags(h));
+    for (i = 0; i < 6; i++) calls(names[i], sel, h, i & 1 ? 2 : 1);
+    put(line);
+    GlobalFree(h);
+}
+
+static void extra(void) {
+    static const char *names[10] = {"GLOBALWIRE", "GLOBALUNWIRE", "GLOBALFIX", "GLOBALUNFIX", "GLOBALLOCK",
+                                    "GLOBALUNLOCK", "GLOBALPAGELOCK", "GLOBALPAGEUNLOCK", "LOCKSEGMENT", "UNLOCKSEGMENT"};
+    HGLOBAL h, block;
+    UINT sel, freed;
+    int i, k;
+    pages("moveable", GMEM_MOVEABLE);
+    pages("discardable", GMEM_MOVEABLE | GMEM_DISCARDABLE);
+    at_255("fixed", GMEM_FIXED);
+    at_255("moveable", GMEM_MOVEABLE);
+    by_selector("fixed", GMEM_FIXED);
+    by_selector("moveable", GMEM_MOVEABLE);
+    by_selector("discardable", GMEM_MOVEABLE | GMEM_DISCARDABLE);
+
+    h = GlobalAlloc(GMEM_MOVEABLE | GMEM_DISCARDABLE, 1000);
+    sel = HIWORD(GlobalLock(h));
+    GlobalUnlock(h);
+    lstrcpy(line, "a page lock with a count of 0");
+    calls("GLOBALPAGELOCK", sel, h, 1);
+    calls("GLOBALUNWIRE", (UINT)h, h, 2);
+    wsprintf(line + lstrlen(line), ", GlobalDiscard %s", (LPSTR)(GlobalDiscard(h) ? "does it" : "doesn't"));
+    wsprintf(line + lstrlen(line), "/%04X", GlobalFlags(h));
+    calls("GLOBALPAGEUNLOCK", sel, h, 1);
+    put(line);
+    GlobalFree(h);
+
+    /* What is no block: 0, a freed one's handle and selector, and numbers
+       that never were one. GlobalWire's AX:DX is a pointer. */
+    h = GlobalAlloc(GMEM_MOVEABLE, 1000);
+    freed = HIWORD(GlobalLock(h));
+    GlobalFree(h);
+    for (i = 0; i < 10; i++) {
+        wsprintf(line, "%s of no block:", (LPSTR)names[i]);
+        for (k = 0; k < 5; k++) {
+            UINT arg = k == 0 ? 0 : k == 1 ? (UINT)h : k == 2 ? freed : k == 3 ? 0x7FF6 : 0x7FF7;
+            DWORD r = run(names[i], arg);
+            wsprintf(line + lstrlen(line), " %s", (LPSTR)(k == 0 ? "0" : k == 1 ? "freed handle" : k == 2 ? "freed selector" : k == 3 ? "7FF6" : "7FF7"));
+            if (LOWORD(r) == arg && arg) lstrcat(line, " AX=the same");
+            else wsprintf(line + lstrlen(line), " AX=%u", LOWORD(r));
+            if (i == 0 || i == 4) wsprintf(line + lstrlen(line), " DX=%u", HIWORD(r));
+        }
+        put(line);
+    }
+
+    block = (HGLOBAL)LOWORD(GlobalHandle(HIWORD((LPSTR)line)));
+    sel = HIWORD((LPSTR)line);
+    wsprintf(line, "the program's data segment: %04X", GlobalFlags(block));
+    calls("GLOBALWIRE", (UINT)block, block, 2);
+    calls("GLOBALUNWIRE", (UINT)block, block, 3);
+    calls("GLOBALFIX", (UINT)block, block, 2);
+    calls("GLOBALUNFIX", (UINT)block, block, 3);
+    calls("GLOBALPAGELOCK", sel, block, 2);
+    calls("GLOBALPAGEUNLOCK", sel, block, 3);
+    put(line);
+}
+
 int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show) {
     HGLOBAL h, sel;
     _lclose(_lcreat(LOG, 0));
@@ -317,6 +427,7 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show) {
     wsprintf(line, "a freed one: LockSegment %04X, UnlockSegment %04X", LockSegment((UINT)h | 1), result(h));
     put(line);
     more();
+    extra();
     put("done");
     return 0;
 }

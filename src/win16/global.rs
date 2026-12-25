@@ -271,12 +271,14 @@ pub fn realloc(cpu: &mut Cpu, handle: u16, size: u32, flags: u16) -> u16 {
     let big = ldt::is_big(desc);
     let access = if code { ACCESS_CODE } else { ACCESS_DATA };
 
-    // Discard the block.
+    // Discard the block. The lock count decides, whatever page locks there
+    // are: Windows 98 SE discards one whose page lock GlobalUnWire took from
+    // the count ("a page lock with a count of 0" in
+    // fixtures/probe-win16-globalunwire).
     if size == 0 && flags & GMEM_MOVEABLE != 0 && flags & GMEM_MODIFY == 0 {
         if a.flags & GA_MOVEABLE == 0
             || a.flags & GA_DISCARDABLE == 0
             || a.lock > 0
-            || a.page_lock > 0
         {
             return 0;
         }
@@ -458,10 +460,12 @@ pub fn unlock(cpu: &mut Cpu, handle: u16) -> u8 {
 /// GlobalPageLock: the block's page locks with this one, which adds to
 /// the lock count too (fixtures/probe-win16-globalunwire). 0 for a block
 /// that is discarded or isn't one, and for a selector that starts none.
+/// 255 page locks are the most a block has: one more gives 0 and adds
+/// nothing.
 pub fn page_lock(cpu: &mut Cpu, handle: u16) -> u8 {
     match arena_mut(&mut cpu.bus.win32.win16, handle) {
-        Some(a) if a.base != 0 => {
-            a.page_lock = a.page_lock.saturating_add(1);
+        Some(a) if a.base != 0 && a.page_lock < 0xFF => {
+            a.page_lock += 1;
             a.lock = a.lock.wrapping_add(1);
             a.page_lock
         }
@@ -472,10 +476,10 @@ pub fn page_lock(cpu: &mut Cpu, handle: u16) -> u8 {
 /// GlobalPageUnlock: the page locks left. With none it does nothing. With
 /// one that GlobalUnWire took from the lock count before, the count goes
 /// from 0 to 255 ("GLOBALPAGEUNLOCK 0/00FF" in
-/// fixtures/probe-win16-globalunwire).
+/// fixtures/probe-win16-globalunwire). A discarded block's count stays.
 pub fn page_unlock(cpu: &mut Cpu, handle: u16) -> u8 {
     match arena_mut(&mut cpu.bus.win32.win16, handle) {
-        Some(a) if a.page_lock > 0 => {
+        Some(a) if a.base != 0 && a.page_lock > 0 => {
             a.page_lock -= 1;
             a.lock = a.lock.wrapping_sub(1);
             a.page_lock

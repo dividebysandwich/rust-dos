@@ -17,7 +17,9 @@ count. The lines after them are a block that is locked with GlobalPageLock
 too, one that was freed, one that was discarded, and what LockSegment and
 UnlockSegment give. Then come three locks and four unlocks with each pair,
 GlobalPageLock and GlobalPageUnlock included, and the cases that the last
-lines name.
+lines name: 300 page locks and as many unlocks, each call at a count of
+255, the calls with the block's selector, with what is no block and with
+the program's own data segment.
 
 `build.sh` builds it with Open Watcom.
 
@@ -45,7 +47,9 @@ lines name.
   that doesn't start one: an alias, or the second 64 KB's.
 - GlobalPageLock adds to the count too, and GlobalPageUnlock takes it back.
   They take the block's handle or its first selector, and give the page
-  locks there are after the call, or 0 for anything else. Without a page lock GlobalPageUnlock does nothing.
+  locks there are after the call, or 0 for anything else. Without a page
+  lock GlobalPageUnlock does nothing. A block has at most 255 page locks:
+  one more GlobalPageLock gives 0 and adds nothing.
 - GlobalUnWire takes a page lock from the count as any other. The
   GlobalPageUnlock after it then takes the count from 0 to 255.
 - At a count of 255 GlobalWire, GlobalLock and GlobalPageLock go on to 0,
@@ -56,12 +60,21 @@ lines name.
 - A discarded block counts no locks. GlobalWire gives its handle for the
   selector, GlobalUnWire, LockSegment and UnlockSegment the handle, and
   GlobalLock, GlobalUnlock and GlobalPageLock 0.
-- GlobalDiscard doesn't discard a block with only a page lock.
+- GlobalDiscard goes by the count: it doesn't discard a block with only a
+  page lock, and does once GlobalUnWire took that lock from the count.
+- GlobalWire, GlobalUnWire, GlobalFix, GlobalUnfix, GlobalLock and
+  GlobalUnlock take the block's selector as well as its handle. All ten
+  functions give 0 for 0, a freed block and what never was one.
+- The program's data segment counts GlobalWire, GlobalFix and
+  GlobalPageLock as any other block.
 - TOOLHELP's wcLock is the count, page locks included, and wcPageLock the
   page locks.
 
 ## What rust-dos does differently
 
 - The handle of a fixed block is its selector on rust-dos, and one less on
-  Windows.
-- GlobalFlags of the program's data segment has the bit 0400h on Windows.
+  Windows. A program gets the handle from the call and passes it back, and
+  both numbers work with every function here.
+- GlobalFlags of the program's data segment has the bit 0400h on Windows,
+  which the GMEM_ flags of `windows.h` don't name. rust-dos gives only the
+  named ones.
