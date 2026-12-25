@@ -4,11 +4,13 @@
 //! drawn next has the change (fixtures/probe-win16-cursor-memory). Sierra's
 //! SCI games make their pointers so: they load one cursor and write each
 //! picture into it (EcoQuest 2). Every global memory call takes the
-//! handle, and gives the same pointer (`curcall.c` there).
+//! handle, and the ones that lock it give the same pointer (`curcall.c`
+//! there).
 //!
 //! USER32 keeps icons in its own tables here. One gets a block when a
 //! program first locks its handle, and what the program wrote there goes
-//! to the icon when the block is unlocked or the icon is used.
+//! to the icon when the block is unlocked or the icon is used. The mouse's
+//! pointer shows it once it is set anew or shown again (`cursor_shown`).
 
 use super::{global, handles};
 use crate::cpu::Cpu;
@@ -204,12 +206,16 @@ pub fn freed(state: &mut super::State, sel: u16) {
     shapes.retain(|s| global::handle_to_sel(s.block) != sel);
 }
 
-/// The 32-bit cursor `handle` is about to show, as a window's class sets
-/// it: `changed`.
-pub fn cursor_set(cpu: &mut Cpu, handle: u32) {
-    if !cpu.bus.win32.win16.shapes.is_empty() {
-        changed(cpu, handles::icon16(handle));
+/// The 32-bit cursor `handle` is about to show: `changed`. Whether it has
+/// a block.
+pub fn cursor_shown(cpu: &mut Cpu, handle: u32) -> bool {
+    let h = handles::icon16(handle);
+    let shapes = &cpu.bus.win32.win16.shapes;
+    let has = h != 0 && shapes.iter().any(|s| s.icon == h);
+    if has {
+        changed(cpu, h);
     }
+    has
 }
 
 /// Before the icon or cursor `h` is used, and as its block is unlocked:
@@ -260,7 +266,7 @@ pub fn changed(cpu: &mut Cpu, h: u16) {
     }
     let word = |i: usize| i16::from_le_bytes([bytes[i], bytes[i + 1]]) as i32;
     let hotspot = (word(0), word(2));
-    resource::redrawn(cpu, handles::icon32(h), hotspot);
+    resource::set_hotspot(cpu, handles::icon32(h), hotspot);
     let shapes = &mut cpu.bus.win32.win16.shapes;
     if let Some(s) = shapes.iter_mut().find(|s| s.icon == h) {
         s.bytes = bytes;
@@ -305,7 +311,16 @@ mod tests {
         cpu.bus.guest_write_bytes(base + 12, &[0, 0, 0xFF, 0xFF]);
         cpu.bus
             .guest_write_bytes(base + 12 + 128, &[0, 0xFF, 0, 0xFF]);
+        // The pointer shows them as ShowCursor shows it again, and not
+        // before (`curshow.c`).
+        let pixel = |cpu: &Cpu| cpu.bus.win32.user.input.cursor_image.pixel(0, 0);
+        let before = pixel(cpu);
+        assert_ne!(before, user32::cursor::PIXEL_SET);
         changed(cpu, h);
+        user32::cursor::set(cpu, cursor);
+        user32::input::show_cursor(cpu, &[0]);
+        assert_eq!(pixel(cpu), before);
+        user32::input::show_cursor(cpu, &[1]);
         let image = &cpu.bus.win32.user.input.cursor_image;
         assert_eq!(image.hotspot, (5, 7));
         let shown = [0, 8, 16, 24].map(|x| image.pixel(x, 0));
@@ -321,7 +336,7 @@ mod tests {
         changed(cpu, h);
         assert_eq!(block(cpu, h), shape);
         assert_eq!(cpu.bus.guest_read_16(base + 4), 16);
-        // What is written shows as a window's class sets the cursor too.
+        // What is written shows as the cursor is set after another too.
         user32::cursor::set(cpu, 0);
         cpu.bus.guest_write_bytes(base + 12, &[0xFF]);
         user32::cursor::set(cpu, cursor);

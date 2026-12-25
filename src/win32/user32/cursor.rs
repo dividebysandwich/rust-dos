@@ -100,10 +100,10 @@ impl CursorImage {
 /// the X server runs Wine's .ANI cursors (render/animcur.c,
 /// AnimCurDisplayCursor), and the picture isn't built again.
 pub fn set(cpu: &mut Cpu, handle: u32) -> u32 {
-    crate::win16::shapes::cursor_set(cpu, handle);
     if user(cpu).input.cursor_handle == handle {
         return handle;
     }
+    crate::win16::shapes::cursor_shown(cpu, handle);
     let image = image_of(cpu, handle).unwrap_or_default();
     let now = cpu.bus.clock.now_micros();
     let input = &mut user(cpu).input;
@@ -112,8 +112,20 @@ pub fn set(cpu: &mut Cpu, handle: u32) -> u32 {
     std::mem::replace(&mut input.cursor_handle, handle)
 }
 
+/// ShowCursor shows the cursor again. Windows 98 SE then draws what a
+/// 16-bit program wrote into its memory, which it does neither at the
+/// unlock nor as the cursor is set again or moves
+/// (fixtures/probe-win16-cursor-memory, `curshow.c`).
+pub fn shown_again(cpu: &mut Cpu) {
+    let handle = user(cpu).input.cursor_handle;
+    if crate::win16::shapes::cursor_shown(cpu, handle) {
+        refresh(cpu);
+    }
+}
+
 /// The current cursor's picture is built again from its bitmaps, which
-/// SetSystemCursor replaced, and its animation goes on running.
+/// SetSystemCursor replaced or `shown_again` found changed, and its
+/// animation goes on running.
 pub fn refresh(cpu: &mut Cpu) {
     let handle = user(cpu).input.cursor_handle;
     let image = image_of(cpu, handle).unwrap_or_default();

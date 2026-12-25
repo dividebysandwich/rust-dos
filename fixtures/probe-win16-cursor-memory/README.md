@@ -16,16 +16,23 @@ and draws a CopyCursor of it.
 `curcall.c` gives the handle to the other global memory calls, and writes
 the hot spot, both masks after the unlock, the width and the height. It
 reads the hot spot back with GetIconInfo and draws a CopyIcon, and loads the
-written cursor from the resources again.
+written cursor from the resources again. Last it calls the ones that change
+or free a block.
 
-`build.sh` builds both with Open Watcom. Run `CURBITS.EXE`, which writes
-`C:\PRB\CURBITS.TXT`, and `CURCALL.EXE`, which writes `C:\PRB\CURCALL.TXT`.
+`curshow.c` writes into the memory of the mouse's pointer, to see when the
+screen shows it. The digit at the end of its name is the case, so copy it to
+`CURSHOW1.EXE` and so on.
+
+`build.sh` builds them with Open Watcom. Run `CURBITS.EXE`, which writes
+`C:\PRB\CURBITS.TXT`, `CURCALL.EXE`, which writes `C:\PRB\CURCALL.TXT`, and
+each `CURSHOW` with `--shot`, for a picture.
 
 ## Where it ran
 
 - **Windows 98 SE** (English) on 86Box 6.0, the standard machine of
-  `tools/guest_probe.py`: `results-win98se-86box.txt` and
-  `results-win98se-86box-curcall.txt`.
+  `tools/guest_probe.py`: `results-win98se-86box.txt`,
+  `results-win98se-86box-curcall.txt` and
+  `results-win98se-86box-curshow.txt`.
 - **rust-dos**: `results-rust-dos-main.txt` before the change, and
   `results-rust-dos-branch.txt` and `results-rust-dos-branch-curcall.txt`
   with it.
@@ -41,9 +48,15 @@ written cursor from the resources again.
 - What is written there shows in the next DrawIcon, locked or not, and is in
   a copy. The hot spot can be written too.
 - LoadCursor of the same resource gives the same handle, with the changes.
-- GlobalWire gives the same pointer too. GlobalUnWire gives -1 each time, and
-  GlobalUnlock 0: neither count goes up. GlobalFix counts, and GlobalUnfix
-  takes it back. GlobalHandle gives the handle and the selector for either.
+- The pointer on the screen shows it once ShowCursor shows the pointer again
+  or SetCursor sets it after another one. Neither GlobalUnlock, SetCursor of
+  the same handle nor a move does it. EcoQuest 2 writes between
+  ShowCursor(FALSE) and ShowCursor(TRUE).
+- GlobalWire gives the same pointer too, and counts, as GlobalFix does.
+  GlobalUnWire and GlobalUnfix take it back. GlobalUnlock gives 0.
+  GlobalHandle gives the handle and the selector for either.
+- GlobalReAlloc gives the same handle, with the picture. FreeResource and
+  GlobalFree of a cursor from CreateCursor give 0, and it is gone.
 - The masks can be written after the unlock.
 - A width or a height written there stays in the header, through an unlock
   and a lock too, and DrawIcon then draws nothing of the picture where the

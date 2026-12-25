@@ -1,0 +1,10 @@
+The pointer on the screen after each case of curshow.c, black as it was made
+or white as written, read off 86Box's picture (tools/guest_probe.py --shot):
+1 written, still locked: black
+2 GlobalUnlock: black
+3 GlobalUnlock, SetCursor of the same handle: black
+4 still locked, SetCursor of the same handle: black
+5 written between ShowCursor(FALSE) and ShowCursor(TRUE): white
+6 GlobalUnlock, ShowCursor(FALSE), ShowCursor(TRUE): white
+7 GlobalUnlock, SetCursor(NULL), SetCursor of the handle: white
+8 GlobalUnlock, SetCursorPos somewhere else: black

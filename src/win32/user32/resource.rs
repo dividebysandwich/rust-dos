@@ -146,16 +146,12 @@ pub fn icon(cpu: &mut Cpu, handle: u32) -> Option<Icon> {
     user(cpu).icons.get((i / STEP) as usize)?.clone()
 }
 
-/// The bits of the icon or cursor `handle` changed, and maybe its hot
-/// spot, in the memory a 16-bit program has of it.
-pub(crate) fn redrawn(cpu: &mut Cpu, handle: u32, hotspot: (i32, i32)) {
+/// The hot spot of the icon or cursor `handle` changed in the memory a
+/// 16-bit program has of it.
+pub(crate) fn set_hotspot(cpu: &mut Cpu, handle: u32, hotspot: (i32, i32)) {
     let i = (handle.wrapping_sub(ICON_BASE) / STEP) as usize;
-    let user = user(cpu);
-    if let Some(Some(ic)) = user.icons.get_mut(i) {
+    if let Some(Some(ic)) = user(cpu).icons.get_mut(i) {
         ic.hotspot = hotspot;
-    }
-    if user.input.cursor_handle == handle {
-        super::cursor::refresh(cpu);
     }
 }
 
