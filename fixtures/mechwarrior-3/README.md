@@ -42,10 +42,10 @@ setups. The built-in Windows 98 SE at 800x600 in 16 bits, `pentium_ii`,
   are 2D ones, the same on both renderers.
 - **What it reaches:** a fight at 640x480 through Direct3D, with eight
   'Mechs. The game locks each finished frame and blends its compass and
-  crosshair into it. On a Voodoo3 with OpenGL, main then draws nearly the
-  whole fight in software too, so that these reads don't wait for the GPU
-  (#4962): from time to time it leaves a few frames to the GPU, 1% of the
-  triangles.
+  crosshair into it. On a Voodoo3 with OpenGL, the GPU alone draws the
+  frames, and gets their triangles in batches while the game builds them, so
+  that these reads wait less (`gpu_batches`, #4962). Builds before that
+  change draw nearly the whole fight in software too.
 - **Limits:** the game acts on the pixels it reads, so where those come from
   OpenGL the instructions can differ from the software setups' and between
   two GPUs, as `voodoo3-opengl`'s do in the fight. The menus' small text
@@ -107,29 +107,30 @@ state cache, gave the same results.
 | `fight-7` | 100388000003 | 12349194689 | `4bf73d2f8c1de91e69fc6fdd416524d3` | 2881 | 2549171 |
 | `fight-8` | 107388000003 | 13370733945 | `599b45603e2f3df1a54c48b9ee91590c` | 3030 | 2851074 |
 
-`voodoo3-opengl`, on a GeForce RTX 4080. Its pictures are the GPU's, so
-no hashes are given:
+`voodoo3-opengl`, on a GeForce RTX 4080, from e8c81cf44, the commit that has
+the graphics card draw whole frames alone (#4962). Its pictures are the
+GPU's, so no hashes are given:
 
-| Stop | Emulated time (ns) | Instructions | Flips | Triangles | Left to the GPU | Read backs |
-|---|---|---|---|---|---|---|
-| `menu` | 6803840710 | 732418833 | 139 | 0 | 0 | 0 |
-| `pilot` | 7580000003 | 755158448 | 185 | 0 | 0 | 0 |
-| `pilot-name` | 8010000003 | 773653370 | 209 | 0 | 0 | 0 |
-| `instant-action` | 8827000003 | 799735029 | 256 | 0 | 0 | 0 |
-| `mechs` | 14744972223 | 884985140 | 610 | 0 | 0 | 0 |
-| `map` | 22451555490 | 1363538557 | 953 | 0 | 0 | 0 |
-| `cockpit` | 34451000003 | 2738310608 | 1352 | 300334 | 4186 | 30 |
-| `quiet` | 38451000003 | 3317665859 | 1467 | 437939 | 4186 | 30 |
-| `walk` | 44451000003 | 4187813050 | 1626 | 684676 | 6877 | 38 |
-| `crest` | 51451000003 | 5203623874 | 1804 | 946502 | 9812 | 46 |
-| `fight-1` | 58451000003 | 6220369940 | 1980 | 1217519 | 12031 | 54 |
-| `fight-2` | 65451000003 | 7238769983 | 2149 | 1511653 | 15517 | 62 |
-| `fight-3` | 72451000003 | 8263215922 | 2284 | 1752403 | 18880 | 70 |
-| `fight-4` | 79451000003 | 9281362766 | 2453 | 2049782 | 22033 | 78 |
-| `fight-5` | 86451000003 | 10299024937 | 2625 | 2341126 | 22033 | 78 |
-| `fight-6` | 93451000003 | 11316740504 | 2796 | 2629421 | 25416 | 86 |
-| `fight-7` | 100451000003 | 12336503158 | 2956 | 2898404 | 28759 | 94 |
-| `fight-8` | 107451000003 | 13360868591 | 3088 | 3089548 | 32961 | 102 |
+| Stop | Emulated time (ns) | Instructions | Flips | Triangles | Left to the GPU | Read backs | Batches |
+|---|---|---|---|---|---|---|---|
+| `menu` | 6803840710 | 732418833 | 139 | 0 | 0 | 0 | 0 |
+| `pilot` | 7580000003 | 755158448 | 185 | 0 | 0 | 0 | 0 |
+| `pilot-name` | 8010000003 | 773653370 | 209 | 0 | 0 | 0 | 0 |
+| `instant-action` | 8827000003 | 799735029 | 256 | 0 | 0 | 0 | 0 |
+| `mechs` | 14744972223 | 884985140 | 610 | 0 | 0 | 0 | 0 |
+| `map` | 22451555490 | 1363538557 | 953 | 0 | 0 | 0 | 0 |
+| `cockpit` | 34451000003 | 2738310638 | 1352 | 300334 | 250092 | 250 | 1183 |
+| `quiet` | 38451000003 | 3317666431 | 1467 | 437939 | 387926 | 381 | 1797 |
+| `walk` | 44451000003 | 4187813158 | 1626 | 684679 | 635096 | 562 | 2952 |
+| `crest` | 51451000003 | 5203623703 | 1804 | 946502 | 897454 | 762 | 4182 |
+| `fight-1` | 58451000003 | 6220375141 | 1980 | 1217524 | 1169004 | 962 | 5438 |
+| `fight-2` | 65451000003 | 7238761059 | 2149 | 1511701 | 1463687 | 1153 | 6790 |
+| `fight-3` | 72451000003 | 8261870069 | 2292 | 1769480 | 1721896 | 1316 | 7991 |
+| `fight-4` | 79451000003 | 9283538025 | 2443 | 2045454 | 1998323 | 1487 | 9304 |
+| `fight-5` | 86451000003 | 10301061420 | 2617 | 2355618 | 2309011 | 1686 | 10735 |
+| `fight-6` | 93451000003 | 11318954141 | 2788 | 2650806 | 2604709 | 1878 | 12095 |
+| `fight-7` | 100451000003 | 12339168479 | 2945 | 2922563 | 2876937 | 2057 | 13351 |
+| `fight-8` | 107451000003 | 13362958248 | 3075 | 3116368 | 3071132 | 2203 | 14231 |
 
 `toadforce-opengl`, on the same card:
 

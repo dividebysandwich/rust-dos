@@ -773,6 +773,11 @@ impl GpuLink for SharedGl {
         }
     }
 
+    fn start(&mut self) {
+        // SAFETY: see `VoodooGl`.
+        unsafe { self.gl.flush() };
+    }
+
     fn read(&mut self, at: u32, out: &mut [u8]) -> bool {
         let renderer = self.renderer.borrow();
         renderer.as_ref().is_some_and(|r| r.read_memory(&self.gl, at, out))
