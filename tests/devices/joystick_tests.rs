@@ -28,6 +28,24 @@ fn poll(bus: &mut Bus) -> ([u32; 4], u8) {
     (counts, first.unwrap() >> 4)
 }
 
+/// Read the port as Grand Theft Auto's K.EXE does: count the reads, and
+/// at each read where axis bits drop, note the count under those bits
+/// taken together. An axis gets a count of its own only if its bit drops
+/// alone.
+fn poll_by_dropped_bits(bus: &mut Bus) -> [Option<u32>; 4] {
+    bus.io_write(0x201, 0);
+    let mut counts = [None; 16];
+    let mut high = bus.io_read(0x201) & 0x0F;
+    for count in 1..1000 {
+        let now = bus.io_read(0x201) & 0x0F;
+        if now != high {
+            counts[usize::from(high - now)] = Some(count);
+            high = now;
+        }
+    }
+    [counts[1], counts[2], counts[4], counts[8]]
+}
+
 /// A game port with `kind` plugged in, without a deadzone, so the sticks
 /// read where they are.
 fn bus_with(kind: JoystickType) -> Bus {
@@ -55,6 +73,32 @@ fn an_unarmed_connected_joystick_is_already_discharged() {
     bus.joystick.set_pad(0, pad([0.0; 4], 0));
 
     assert_eq!(bus.io_read(0x201) & 0x0F, 0x00, "no strobe leaves axes discharged");
+}
+
+#[test]
+fn axes_at_the_same_place_trip_one_at_a_time() {
+    // The four timers of a real card reset independently, and no two are
+    // alike to within a read. Grand Theft Auto's launcher counts on it.
+    for (kind, second) in [(JoystickType::FourAxis, false), (JoystickType::TwoAxis, true)] {
+        for (x, y) in [(0.0, 0.0), (-1.0, -1.0), (1.0, 1.0), (-1.0, 0.0), (0.0, 1.0)] {
+            let mut bus = bus_with(kind);
+            bus.joystick.set_pad(0, pad([x, y, x, y], 0));
+            if second {
+                bus.joystick.set_pad(1, pad([x, y, x, y], 0));
+            }
+            let counts = poll_by_dropped_bits(&mut bus);
+            for (axis, count) in counts.iter().enumerate() {
+                let place = [x, y][axis % 2];
+                let expected = 10 + ((place + 1.0) / 2.0 * 440.0) as u32;
+                let count = count.unwrap_or_else(|| panic!("{x},{y}: axis {axis} never alone"));
+                // Within 1% of the travel of where the stick is.
+                assert!(
+                    (expected..=expected + 4).contains(&count),
+                    "{x},{y}: axis {axis} read {count}, not {expected}"
+                );
+            }
+        }
+    }
 }
 
 fn pad(axes: [f32; 4], buttons: u16) -> Option<PadState> {
