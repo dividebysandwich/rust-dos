@@ -8446,6 +8446,8 @@ fn retained_frames_are_drawn_in_the_order_of_their_sort_mode() {
     const NEAR: u32 = 0x70;
     const DEEP: u32 = 0x74;
     const FAR: u32 = 0x78;
+    const DEPTH: u32 = 0x7c;
+    const DEPTH_DESC: u32 = 0x900;
     const SEEN: u32 = 0xa00;
     const RED: u32 = 0xf800;
     const GREEN: u32 = 0x07e0;
@@ -8454,6 +8456,23 @@ fn retained_frames_are_drawn_in_the_order_of_their_sort_mode() {
     let (exe, base) = retained_program(|a, l, c| {
         retained_scene(a, l, c)?;
         retained_lamp(a, l, c, 0)?;
+        let desc = [
+            (0x00, 108),
+            (0x04, 0x1007),
+            (0x08, 80),
+            (0x0c, 160),
+            (0x48, 32),
+            (0x4c, DDPF_ZBUFFER),
+            (0x54, 16),
+            (0x5c, 0xffff),
+            (0x68, DDSCAPS_ZBUFFER | DDSCAPS_SYSTEMMEMORY),
+        ];
+        for (at, value) in desc {
+            a.mov(dword_ptr(l.at(DEPTH_DESC + at)), value)?;
+        }
+        let args = [Arg::At(DEPTH_DESC), Arg::At(DEPTH), Arg::I(0)];
+        c.com(a, l, DD, DD_CREATE_SURFACE, &args)?;
+        c.com(a, l, TARGET, SURF_ADD_ATTACHED_SURFACE, &[Arg::Val(DEPTH)])?;
         c.com(a, l, RM_SCENE, 41, &[Arg::Val(RM_MESH)])?;
         for (above, frame) in [(RM_SCENE, PART), (PART, NEAR), (NEAR, DEEP), (PART, FAR)] {
             c.com(a, l, ROOT2, 4, &[Arg::Val(above), Arg::At(frame)])?;

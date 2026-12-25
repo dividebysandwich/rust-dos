@@ -801,9 +801,10 @@ const PERSPECTIVE: u32 = 4;
 
 /// A texture among a frame's visuals: a rectangle that faces the camera at
 /// the frame's place, without light. The texel of SetDecalOrigin is at that
-/// place. The size counts in the scene, or in pixels without
-/// SetDecalScale. The log can't tell whether pixels are of that size or of
-/// the image's, and has no decal on a turned frame.
+/// place. SetDecalSize counts in the scene. Without SetDecalScale it doesn't
+/// count, and the image has its own size in pixels: the logs show only that
+/// it is smaller than 140 with a size of 200. They have no decal on a turned
+/// frame.
 ///
 /// False without a surface, when it sets no states.
 fn draw_decal(cpu: &mut Cpu, view: &View, shown: &Shown, texture: &Texture) -> bool {
@@ -816,6 +817,7 @@ fn draw_decal(cpu: &mut Cpu, view: &View, shown: &Shown, texture: &Texture) -> b
     let [mut width, mut height] = texture.decal_size;
     if texture.decal_scale == 0 {
         let w = at[2] * lens[11] + lens[15];
+        [width, height] = texture.size.map(|v| v.max(1) as f32);
         width *= 2.0 * w / (lens[0].abs() * view.area[2] as f32);
         height *= 2.0 * w / (lens[5].abs() * view.area[3] as f32);
     }

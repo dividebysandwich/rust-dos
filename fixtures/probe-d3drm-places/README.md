@@ -61,6 +61,10 @@ frame is.
   that TransformVectors does (below). The frame itself
   as the reference gives 0x88760316, and null outputs raise an access
   violation.
+- SetQuaternion is SetOrientation with the third row of the quaternion's
+  matrix as the direction and the second as the up vector. For one of
+  another length than 1 the matrix has rows of other lengths, and the axes
+  come from those. A quaternion of zeros turns nothing.
 - SetQuaternion turns the other way than AddRotation does by the same axis
   and angle.
 - LookAt turns the frame to the other one, with an up vector by the
@@ -92,9 +96,10 @@ frame is.
   pointers raise an access violation, but for GetSceneFogMethod's
   (0x88760316) and LookAt's target (0x8876030d).
 - Frame and Frame2 do the same as Frame3 with the calls they share.
-- GetVelocity and Move of a frame without motion don't bring a camera's
+- GetVelocity, and Move of a frame without motion, don't bring a camera's
   place up to date, nor do the sort and depth modes. All other calls of
-  this folder do, for the reference and LookAt's target too.
+  this folder do, for the reference and LookAt's target too. GetVelocity
+  does it for a reference other than the parent.
 
 Motion:
 
@@ -144,8 +149,10 @@ Fog:
   program's. With a table mode the driver's table is drawn, by the
   program's own numbers.
 - Textures, groups that show what is behind them, materials and decals are
-  in the fog as other groups are. A decal of its own size on the screen is
-  all fog at every depth.
+  in the fog as other groups are.
+- A decal without SetDecalScale is all fog at every depth. SetDecalSize
+  doesn't count for it: with 200 by 200 it reaches less than 70 pixels from
+  its middle.
 
 Sort and depth modes take any value. Mode 2 of the depth modes neither
 tests nor writes the depth, 0 takes the parent's, and past 2 they test. The
@@ -171,11 +178,11 @@ The range changes nothing. Types past 4 light as a point does.
 ## What rust-dos does differently
 
 With `-DBUILTIN`, which leaves out Tick, `places.exe` gives the same log
-on the built-in Windows but for these:
+on the built-in Windows but for these, and the other programs of this
+folder but for these too:
 
-- LookAt's matrices, and those of a camera that follows one, differ in
-  the last bits of numbers next to 0: Windows has 7.6e-10 where rust-dos
-  has 0.
+- Matrices and vectors differ by rounding, by 2.3e-5 at most in
+  `slants.exe`: Windows has 7.6e-10 where rust-dos has 0.
 - Fog of a quarter and of three quarters is one step of green off (b9e0
   for ba00, 3e00 for 3de0).
 - After a Render, the render states 27 and 41 are 1 and 42 is 0. Windows
@@ -186,3 +193,14 @@ on the built-in Windows but for these:
 always 1 here, and 0 in Windows when a solid group was drawn last after
 others. Windows then leaves 19 and 20 as the last blended group had them,
 which doesn't count while 27 is 0.
+
+In `corners.exe` and `rest.exe`:
+
+- Samples at the edge between two pixels of a texture show the other one,
+  and a lit red is one step darker (ebfd for f3fd).
+- With a fog table of the program's own the two draw the same, within one
+  step, for exponential fog with a density of 0.1 and linear fog from 5 to
+  15. With other numbers the driver's table does what they don't say:
+  exponential fog with a density of 1 is none at all, with 3 it has holes,
+  and from 30 to 60 or with 0.01 there is none. rust-dos draws the fog as
+  Direct3D defines it.

@@ -175,8 +175,10 @@ pub(crate) fn orientation(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(0)
 }
 
-/// SetQuaternion(reference, quaternion). Without one it reports success,
-/// and here the frame stays as it is.
+/// SetQuaternion(reference, quaternion): SetOrientation with the direction
+/// and the up vector of the quaternion's matrix, which differ from its rows
+/// for one of another length than 1. Without a quaternion it reports
+/// success, and here the frame stays as it is.
 pub(crate) fn set_quaternion(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (base, reference) = match frames(cpu, args) {
         Ok(frames) => frames,
@@ -189,8 +191,10 @@ pub(crate) fn set_quaternion(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(BAD_VALUE);
     }
     let m = rotation(read_quaternion(cpu, args[2])?);
-    let rows = [0, 4, 8].map(|i| [m[i], m[i + 1], m[i + 2]]);
-    turn(cpu, base, reference, rows)
+    match axes([m[8], m[9], m[10]], [m[4], m[5], m[6]]) {
+        Some(rows) => turn(cpu, base, reference, rows),
+        None => Some(BAD_VALUE),
+    }
 }
 
 /// LookAt(target, reference, constraint): the frame turns to the target,
@@ -429,16 +433,16 @@ pub(super) fn keep_motion(cpu: &mut Cpu, base: u32, to: u32) -> Option<()> {
 }
 
 /// GetVelocity(reference, velocity, with rotation). It brings the place of
-/// the reference up to date, but not that of the frame.
+/// a reference other than the parent up to date, but not that of the frame.
 pub(crate) fn velocity(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (base, reference) = match asked(cpu, args) {
         Ok(frames) => frames,
         Err(error) => return Some(error),
     };
-    if reference != 0 {
+    let above = parent(cpu, base);
+    if reference != 0 && reference != above {
         transform::refresh(cpu, reference);
     }
-    let above = parent(cpu, base);
     let whole = args[3] != 0;
     let v = if reference == base {
         [0.0; 3]
@@ -603,7 +607,22 @@ mod tests {
         }
     }
 
-    // From the same log: a target at (0, 5, 0.01), and y up. The up axis is
+    // corners-win98se.txt: the quaternion (1, 1, 1, 1), whose matrix has the
+    // rows (4, -3, 0) and (0, 4, -3) for up and the direction.
+    #[test]
+    fn a_long_quaternions_matrix_gives_axes_of_length_one() {
+        let rows = axes([0.0, 4.0, -3.0], [4.0, -3.0, 0.0]).expect("axes");
+        let expected = [
+            [0.4104, 0.5472, 0.7295],
+            [0.9119, -0.2462, -0.3283],
+            [0.0, 0.8, -0.6],
+        ];
+        for (got, expected) in rows.iter().zip(&expected) {
+            assert!((0..3).all(|i| (got[i] - expected[i]).abs() < 1e-3), "{rows:?}");
+        }
+    }
+
+    // From slants-win98se.txt: a target at (0, 5, 0.01), and y up. The up axis is
     // square to the direction, where `axes` is off by 3e-5.
     #[test]
     fn a_look_beside_the_axis_up_stays_square() {

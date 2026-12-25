@@ -123,8 +123,9 @@ the palette counts for a later change of the quality, whether textures
 share a palette by their image or by something wider, the steps of a
 light's color between quarters, whether a larger umbra takes the penumbra
 along, and whether a light ends at its range. For a decal they don't tell
-how large it is without SetDecalScale, whether it turns with its frame or
-with the camera, what light does to it, and which render states it leaves.
+whether it turns with its frame or with the camera, what light does to it,
+and which render states it leaves. How large it is without SetDecalScale is
+narrowed by `rest.c` in `fixtures/probe-d3drm-places`, where fog is too.
 
-rust-dos doesn't have fog, update callbacks and the background image in
-Clear yet.
+rust-dos doesn't have update callbacks and the background image in Clear
+yet.
