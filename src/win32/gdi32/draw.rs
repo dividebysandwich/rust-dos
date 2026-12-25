@@ -51,9 +51,10 @@ enum Load {
     Unread,
 }
 
-/// A function draws within `bounds`, in the DC's device coordinates: a
-/// menu or a dialog over a window's DC hears of it.
-fn drew(cpu: &mut Cpu, hdc: u32, bounds: Rect) {
+/// A function draws within `bounds`, in the DC's device coordinates, whose
+/// origin is at `origin` on the screen: a menu or a dialog over a window's
+/// DC hears of it.
+fn drew(cpu: &mut Cpu, hdc: u32, origin: (i32, i32), bounds: Rect) {
     use crate::win32::user32::paint;
 
     if !paint::keeps_bits(cpu) {
@@ -63,10 +64,7 @@ fn drew(cpu: &mut Cpu, hdc: u32, bounds: Rect) {
         return;
     };
     let (hwnd, flags) = (dc.hwnd, dc.flags);
-    if let Some(place) = dc::place(cpu, hdc) {
-        let at = bounds.offset(place.origin.0, place.origin.1);
-        paint::drew_under(cpu, hwnd, flags, at);
-    }
+    paint::drew_under(cpu, hwnd, flags, bounds.offset(origin.0, origin.1));
 }
 
 impl Canvas {
@@ -103,7 +101,7 @@ impl Canvas {
 
     fn open_area(cpu: &mut Cpu, hdc: u32, bounds: Rect, load: Load) -> Option<Canvas> {
         let place = dc::place(cpu, hdc)?;
-        drew(cpu, hdc, bounds);
+        drew(cpu, hdc, place.origin, bounds);
         Canvas::open_place(cpu, hdc, bounds, load, place)
     }
 
@@ -4164,7 +4162,7 @@ pub fn ext_flood_fill(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     let (ox, oy) = c.origin;
     c.close(cpu);
-    drew(cpu, hdc, filled.offset(-ox, -oy));
+    drew(cpu, hdc, (ox, oy), filled.offset(-ox, -oy));
     Some(TRUE)
 }
 

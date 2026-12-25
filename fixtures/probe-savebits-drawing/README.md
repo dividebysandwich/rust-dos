@@ -55,8 +55,7 @@ The last two show a real menu and say what WM_PAINTs come after it.
 - A text's bounds are wider than the text: 14 pixels at its left and 20 at
   its right for the System font. A line's are its own.
 - A fill partly under the popup counts with its part there,
-  (50,60)-(70,70). In one of three runs the popup's whole place needed
-  painting, as if its pixels hadn't been kept.
+  (50,60)-(70,70).
 - EnableWindow and SetWindowText of a button under it leave the button and
   its parent an update region, so the button paints itself again.
 - A menu is the same: a FillRect under it brings a WM_PAINT for the
