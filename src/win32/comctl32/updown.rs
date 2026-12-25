@@ -798,6 +798,11 @@ pub fn buddy_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         let ours = super::address_of("UpDownBuddyProc");
         return super::left_chain(cpu, args, ours);
     };
+    if b.updown == 0 {
+        // The control left while the program's procedure was over this one.
+        // Once that is gone, so is this one, with this message.
+        unsubclass(cpu, hwnd);
+    }
     let there = state(cpu).updown.contains_key(&b.updown);
     let mut s = Script::new(if there { b.updown } else { hwnd });
     s.alloc(S_SIZE);

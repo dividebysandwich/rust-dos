@@ -353,19 +353,18 @@ fn tool_from_info(t: &Tooltip, hwnd: u32, id: u32) -> i32 {
         .map_or(-1, |i| i as i32)
 }
 
-/// TOOLTIPS_GetToolFromPoint: the tool of `hwnd` at the point, or -1.
+/// TOOLTIPS_GetToolFromPoint: the tool of `hwnd` at the point, or -1. Of
+/// more than one it is the newest, a rectangle or a whole window, as on
+/// Windows 98 SE (fixtures/probe-comctl32-subclass).
 fn tool_from_point(t: &Tooltip, hwnd: u32, x: i32, y: i32) -> i32 {
-    if let Some(i) = t
-        .tools
-        .iter()
-        .position(|tl| tl.flags & TTF_IDISHWND == 0 && tl.hwnd == hwnd && tl.rect.contains(x, y))
-    {
-        return i as i32;
-    }
-    t.tools
-        .iter()
-        .position(|tl| tl.flags & TTF_IDISHWND != 0 && tl.id == hwnd)
-        .map_or(-1, |i| i as i32)
+    let there = |tl: &Tool| {
+        if tl.flags & TTF_IDISHWND == 0 {
+            tl.hwnd == hwnd && tl.rect.contains(x, y)
+        } else {
+            tl.id == hwnd
+        }
+    };
+    t.tools.iter().rposition(there).map_or(-1, |i| i as i32)
 }
 
 /// The text a TTTOOLINFO's lpszText gives: kind, text, resource id.
@@ -1077,6 +1076,11 @@ pub fn subclass_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return super::left_chain(cpu, args, ours);
     };
     let tips = subclassers(cpu, hwnd);
+    if tips.is_empty() {
+        // The last tool went while the program's procedure was over this
+        // one. Once that is gone, so is this one, with this message.
+        unsubclass(cpu, hwnd);
+    }
     let mut s = new_script(tips.first().copied().unwrap_or(hwnd));
     for tip in tips {
         if exists(cpu, tip) {
@@ -1306,14 +1310,18 @@ pub fn proc_(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             if size < V1_SIZE || n == -1 {
                 return Some(0);
             }
-            let tool = t.tools[n as usize].clone();
-            write_tool(cpu, lp, size, &tool, false);
-            if cpu.bus.guest_faulted() {
-                return None;
+            // The answer to a structure of a later COMCTL32's is no. That
+            // of the A message gets its flags and rectangle all the same,
+            // as on Windows 98 SE.
+            let known = size <= V2_SIZE;
+            if known || msg == TTM_GETTOOLINFOA {
+                let tool = t.tools[n as usize].clone();
+                write_tool(cpu, lp, size, &tool, false);
+                if cpu.bus.guest_faulted() {
+                    return None;
+                }
             }
-            // A structure of a later COMCTL32's is filled, and the answer
-            // is no.
-            (msg == TTM_GETTOOLINFOW || size <= V2_SIZE) as u32
+            known as u32
         }
         TTM_HITTESTA | TTM_HITTESTW => {
             if lp == 0 {
@@ -1328,8 +1336,9 @@ pub fn proc_(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                 return Some(0);
             }
             let tool = t.tools[n as usize].clone();
-            // As on Windows 98 SE, not for a text that isn't there yet.
-            if msg == TTM_HITTESTA && matches!(tool.kind, TEXT_RESOURCE | TEXT_CALLBACK) {
+            // Windows 98 SE gives none whose text is a resource or a
+            // callback, with a place for the text or without.
+            if matches!(tool.kind, TEXT_RESOURCE | TEXT_CALLBACK) {
                 return Some(0);
             }
             if w[3] >= V1_SIZE {
@@ -1357,6 +1366,12 @@ pub fn proc_(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             0
         }
         TTM_POP => {
+            // A tip that shows takes its current tool with it, and the
+            // mouse's next message brings it back.
+            if t.current != -1 {
+                t.tool = -1;
+                put(cpu, hwnd, t);
+            }
             let ops = hide_ops(cpu, hwnd, S_HDR);
             s.ops.extend(ops);
             0

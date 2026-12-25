@@ -42,7 +42,8 @@ machine of `docs/guest-probes.md`.
   joins a window below A with a tool comes in below A.
 - It leaves the chain when the last tool or tooltip goes, or a control
   takes another buddy, if its procedure is the window's then. With A over
-  it, it stays below A and passes the messages on.
+  it, it stays below A and passes the messages on, and leaves with the first
+  message after A is gone.
 - It counts the tools with TTF_SUBCLASS that a tooltip has added and
   deleted for a window. Adding a tool twice takes two deletions.
 - Every tooltip with a tool of the window gets the mouse's messages.
@@ -55,38 +56,40 @@ machine of `docs/guest-probes.md`.
 - A over the edit control of a label gets WM_DESTROY and WM_NCDESTROY, also
   when the program refuses the edit or destroys the view.
 - TTM_GETCURRENTTOOL gives the tool that the mouse is on at once, before
-  its tip shows, and also after TTM_POP, a button or the end of the tip's
-  time. TTM_ACTIVATE with FALSE takes it away until the mouse moves on the
-  tool of an active tooltip.
+  its tip shows, and also after a button or the end of the tip's time.
+  TTM_POP takes it away with a tip that shows, which comes back within a
+  second, and not without one. TTM_ACTIVATE with FALSE takes it away until
+  the mouse moves on the tool of an active tooltip.
+- Of two tools in one place the newer one is there for the mouse and for
+  TTM_HITTEST, be it a rectangle or a whole window.
 - The flags given for a tool whose text is a string have 200h set.
-  TTM_HITTEST gives 0 for one whose text is a resource or a callback, and
-  TTM_GETTOOLINFO 0 for a structure of a later COMCTL32's (48 bytes), whose
-  flags it fills.
+  TTM_HITTEST gives 0 for one whose text is a resource or a callback, also
+  with a place for the text and in its W message. TTM_GETTOOLINFO gives 0
+  for a structure of a later COMCTL32's (48 bytes). The A message fills in
+  its flags and rectangle, and the W message nothing.
 - TTM_SETTOOLINFO changes the flags that TTM_GETTOOLINFO gives, and nothing
   in the chain. A tool that loses TTF_SUBCLASS goes on getting the mouse's
   messages, also of a window whose tool was then deleted, which COMCTL32
   doesn't leave. One that gets TTF_SUBCLASS gets none, but its deletion
   counts, so another tool of the window can lose the messages by it.
-  A tip that shows stays when its tool is moved to another window, and
-  TTN_SHOW comes again.
+  A tip that shows gets TTN_SHOW again when its tool is moved to another
+  window, and goes within half a second.
 - Once the program has put W back past A and COMCTL32, COMCTL32 doesn't
   come into the chain again, not even for a new tooltip or up-down control.
 - COMCTL32's procedure that the program puts back after COMCTL32 left the
   chain takes the messages, and W gets none. A new tool or buddy works, and
   the process goes on to its end. The first message there gives the window
-  another procedure, below which W isn't called.
+  another procedure, which has not DefWindowProcA's address, and sets the
+  window's text and answers 0 for WM_SETTEXT as that does.
 
 ## What rust-dos does
 
 `results-rust-dos-main.txt` is from main at 08fe71741: with A over it,
 COMCTL32 takes a second place in the chain, and A and COMCTL32 call each
 other. `results-rust-dos-branch.txt` is from the change that this folder
-came with. It differs from Windows 98 SE's log in what WM_SETTEXT returns
-from a window whose procedure the program put back: 1, where Windows gives 0
-and sets the text all the same. Of two tools in one place the mouse is on
-the older one, on Windows on the newer. The tip whose time is over still
-shows in this Windows log and was hidden in another run: the probe looks
-100 ms after that time.
+came with. It differs from Windows 98 SE's log in what DefWindowProc returns
+for WM_SETTEXT: 1, where Windows gives 0 and sets the text all the same
+(`fixtures/probe-ctl3d` has that too).
 
 ## Running it
 

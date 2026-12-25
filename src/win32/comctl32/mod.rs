@@ -317,7 +317,8 @@ fn leave_chain(cpu: &mut Cpu, target: u32, ours: u32, next: u32) -> bool {
 }
 
 /// A message for `ours` in a window that it has left, since the program
-/// put it back: Windows 98 SE gives the window DefWindowProc in its place.
+/// put it back: Windows 98 SE gives the window another procedure, which
+/// sets the text as DefWindowProc does (fixtures/probe-comctl32-subclass).
 fn left_chain(cpu: &mut Cpu, args: &[u32], ours: u32) -> Option<u32> {
     let next = user32::address_of(cpu, "DefWindowProcA");
     if let Some(w) = user32::user(cpu).window_mut(args[0])
