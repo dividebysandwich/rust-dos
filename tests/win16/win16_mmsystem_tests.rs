@@ -2411,8 +2411,7 @@ fn an_mci_driver_loads_command_tables_and_calls_its_program_back() {
         expect_ax(code, table, fail);
     };
     let free = |code: &mut Code, table: u16, freed: u16, fail: u8| {
-        code.push(table)
-            .call("MMSYSTEM", MCI_FREE_COMMAND_RESOURCE);
+        code.push(table).call("MMSYSTEM", MCI_FREE_COMMAND_RESOURCE);
         expect_ax(code, freed, fail);
     };
     let mut code = Code::new();
@@ -2452,7 +2451,9 @@ fn an_mci_driver_loads_command_tables_and_calls_its_program_back() {
         expect(&mut code, TIME, 0x8888, true, 11);
     }
     // What the function had: the device, the message and three longs.
-    let words = [0x6666, 0x5555, 0x4444, 0x3333, 0x2222, 0x1111, 0x405, 0x1234];
+    let words = [
+        0x6666, 0x5555, 0x4444, 0x3333, 0x2222, 0x1111, 0x405, 0x1234,
+    ];
     for (i, word) in words.into_iter().enumerate() {
         let i = i as u16;
         expect(&mut code, HEADER + 2 * i, word, true, 12 + i as u8);

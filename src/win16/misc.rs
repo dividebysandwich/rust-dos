@@ -409,8 +409,18 @@ pub static MMSYSTEM: Def = Def {
         win32("mciExecute", 712, "p", MM, "mciExecute", b'w'),
         // For QuickTime for Windows' MCI driver, MCIQTW.DRV: Critical Path.
         rust("DriverCallback", 31, "lwwwlll", driver_callback),
-        rust("mciLoadCommandResource", 705, "wrw", mci_load_command_resource),
-        rust("mciFreeCommandResource", 713, "w", mci_free_command_resource),
+        rust(
+            "mciLoadCommandResource",
+            705,
+            "wrw",
+            mci_load_command_resource,
+        ),
+        rust(
+            "mciFreeCommandResource",
+            713,
+            "w",
+            mci_free_command_resource,
+        ),
     ],
     library: true,
 };
