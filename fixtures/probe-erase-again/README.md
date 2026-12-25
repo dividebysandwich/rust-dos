@@ -6,8 +6,8 @@ says so with fErase. What becomes of that erase afterwards?
 LEGO Creator: Knights' Kingdom plays its films with the Windows Media
 Player control, whose window invalidates itself in WM_ERASEBKGND, without
 an erase, and returns 0. rust-dos sent WM_ERASEBKGND again at each
-BeginPaint, so the window painted without end, and the game's timer, which
-ends the wait after the film, never came.
+BeginPaint, so the window painted without end, and the film played at less
+than half its speed.
 
 `erainv.c` has four parts:
 
