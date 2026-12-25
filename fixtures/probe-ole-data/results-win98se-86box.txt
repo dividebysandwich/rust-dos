@@ -238,6 +238,12 @@ OleInitialize: 00000000
   form 4: 80040154, null
 - OleRegEnumVerbs, class not registered
   made: 80040154, null
+- OleRegGetUserType, a name with the ANSI character 99h
+  form 0: 00000000, "Player™"
+  form 1: 00000000, "Player™"
+  form 2: 00000000, "Player™"
+  form 3: 00000000, "Player™"
+  form 4: 00000000, "Player™"
 - OleRegGetUserType, only the class's name
   form 0: 00000000, "Full name"
   form 1: 00000000, "Full name"
@@ -309,6 +315,11 @@ OleInitialize: 00000000
   CF_BITMAP: other, 24, 9 x 5, 1 planes of 1
   CF_PALETTE: other, 2, 1 2 3, 4 5 6
   null: 0
+  CF_METAFILEPICT, flags 0: a copy, flags 0, mm 8, 300 x 400, another metafile, 38 bytes of 38
+  CF_METAFILEPICT, flags 2: a copy, flags 0, mm 8, 300 x 400, another metafile, 38 bytes of 38
+  CF_METAFILEPICT, flags 40: a copy, flags 0, mm 8, 300 x 400, another metafile, 38 bytes of 38
+  CF_METAFILEPICT without a metafile: a copy
+  CF_ENHMETAFILE: a copy, 1
 - an empty storage
   ReadFmtUserTypeStg, format 0000: 80030002, null
   with nowhere to write: 80030002
@@ -329,6 +340,12 @@ OleInitialize: 00000000
   CompObj, 56 bytes: 01 00 FE FF 03 0A 00 00 FF FF FF FF 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 F4 39 B2 71 00 00 00 00 00 00 00 00 00 00 00 00
   Ole: 80030002
   ReadFmtUserTypeStg, format 0000: 00000000, null
+  with nowhere to write: 00000000
+- a storage with no class, a name that isn't in the ANSI code page
+  WriteFmtUserTypeStg: 00000000
+  CompObj, 74 bytes: 01 00 FE FF 03 0A 00 00 FF FF FF FF 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 FF FF FF FF 01 00 00 00 00 00 00 00 F4 39 B2 71 0E 00 00 00 4E 00 61 00 6D 00 65 00 20 00 00 4E 00 00 00 00 00 00 00 00 00 00
+  Ole: 80030002
+  ReadFmtUserTypeStg, format 0001: 00000000, null
   with nowhere to write: 00000000
 - a storage with a class, a registered class with a ProgID
   WriteFmtUserTypeStg: 00000000
@@ -368,5 +385,36 @@ WriteFmtUserTypeStg with no name
   ended with 7
 ReadFmtUserTypeStg(null storage)
   80070057, cookie 77
+  ended with 7
+DoDragDrop, no data object
+  effect 77
+  80070057, cookie 77
+  ended with 7
+DoDragDrop, no source
+  effect 77
+  80070057, cookie 77
+  ended with 7
+DoDragDrop, nowhere for the effect
+  effect 77
+  80070057, cookie 77
+  ended with 7
+DoDragDrop, the source cancels
+    data QueryInterface 00000003
+    data QueryInterface 0000001B
+    data QueryInterface 00000000
+    data AddRef 3
+    data QueryInterface 00000018
+    data QueryInterface 00000019
+    data Release 2
+    data QueryInterface 0000010E
+    data QueryInterface 0000010E
+    data EnumFormatEtc
+  ended with 99
+SendOnDataChange, and GetData takes the sink out
+    sink AddRef 2
+    data GetData cf 0001 target 0 aspect 1 index -1 tymed 1
+    sink Release 1
+    Unadvise in it: 00000000
+  00000000, cookie 1
   ended with 7
 done

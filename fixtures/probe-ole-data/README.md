@@ -10,13 +10,18 @@ what they do on Windows 98 SE:
   the data object has no data; two sinks, their cookies and Unadvise;
   EnumAdvise and its enumerator.
 - `OleRegGetUserType` and `OleRegEnumVerbs`: a class that isn't
-  registered, one with only a name, with AuxUserType keys, with a ProgID,
+  registered, one with only a name (also with a character over 7Fh), with
+  AuxUserType keys, with a ProgID,
   with an empty Verb key and with six verbs, and the verbs' enumerator.
 - `OleDuplicateData`: four formats of global memory with four sets of
-  flags, a bitmap, a palette and no handle.
+  flags, a bitmap, a palette, a metafile picture with and without its
+  metafile, an enhanced metafile and no handle.
 - `WriteFmtUserTypeStg` and `ReadFmtUserTypeStg`: the bytes of the stream
-  that the first writes, for five storages, and what the second reads
-  back.
+  that the first writes, for six storages, one of them with a name that
+  the ANSI code page can't hold, and what the second reads back.
+- `DoDragDrop` without a data object, a source or a place for the effect,
+  and with all of them.
+- A sink that leaves its holder while SendOnDataChange gets the data.
 - Null pointers, each in a process of its own.
 
 ## Results
@@ -40,18 +45,28 @@ standard machine of `docs/guest-probes.md`.
   references, and its clone one.
 - OleDuplicateData's copy is a moveable block, or a fixed one with flags
   40h. The log's `flags 2` is the lock count, since the program locks the
-  copy twice before it asks for them.
+  copy twice before it asks for them. A metafile picture's copy has a
+  metafile of its own.
+- A name that the ANSI code page can't hold is in the stream's Unicode
+  part alone, and ReadFmtUserTypeStg gives no name for it.
+- DoDragDrop gives E_INVALIDARG when an argument is missing, and leaves the
+  effect as it was. With all of them it asks the data object for its
+  formats and waits, for the mouse as it seems: the probe ends that
+  process (exit code 99h).
+- A sink that left while GetData ran isn't called.
 
 ## What rust-dos does
 
 `results-rust-dos.txt` is from the built-in Windows with these
-functions. It differs from Windows 98 SE's log in two things:
+functions. It differs from Windows 98 SE's log in three things:
 
 - With ADVF_NODATA Windows 98 SE's log shows a handle in the medium,
   whose type is TYMED_NULL. It is what the memory held before, and
   rust-dos has 0 there.
 - The copies of a 21-byte block have a GlobalSize of 24 on Windows 98 SE
   and of 21 in rust-dos, whose GlobalSize doesn't round up (#5071).
+- DoDragDrop drags nothing: with all its arguments it gives
+  DRAGDROP_S_CANCEL at once.
 
 ## Running it
 

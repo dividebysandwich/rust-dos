@@ -1,5 +1,5 @@
 /* CreateDataAdviseHolder, OleRegGetUserType, OleRegEnumVerbs,
- * OleDuplicateData, WriteFmtUserTypeStg and ReadFmtUserTypeStg on
+ * OleDuplicateData, WriteFmtUserTypeStg, ReadFmtUserTypeStg and DoDragDrop on
  * Windows 98 SE: results, what they write, and the calls that objects of
  * the program's own get. Each risky case runs in a process of its own,
  * whose exit code shows a fault. Writes C:\PRB\OLEDATA.TXT. */
@@ -118,9 +118,15 @@ static void WINAPI sink_other(OBJ *o)
 static const void *const sink_vtbl[] = {obj_qi, obj_addref, obj_release, sink_change, sink_other,
     sink_other, sink_other, sink_other};
 
+/* A holder whose sink GetData takes out. */
+static IDataAdviseHolder *leaves;
+static DWORD leaving;
+
 static HRESULT WINAPI data_get(OBJ *o, FORMATETC *f, STGMEDIUM *m)
 {
     format(o->name, "GetData", f, "");
+    if (leaves)
+        put("    Unadvise in it: %08lX", IDataAdviseHolder_Unadvise(leaves, leaving));
     if (FAILED(o->answer))
         return o->answer;
     m->tymed = TYMED_HGLOBAL;
@@ -383,6 +389,8 @@ static void registry(void)
 {
     user_types("class not registered");
     verbs("class not registered");
+    set("", "Player\x99");
+    user_types("a name with the ANSI character 99h");
     set("", "Full name");
     user_types("only the class's name");
     verbs("no Verb key");
@@ -414,6 +422,50 @@ static void registry(void)
     unset("\\AuxUserType");
     unset("");
     RegDeleteKeyA(HKEY_CLASSES_ROOT, "OleDataProbe.1");
+}
+
+/* A METAFILEPICT's metafile is a copy too. */
+static void metafiles(void)
+{
+    static const UINT flags[] = {0, GMEM_MOVEABLE, GMEM_FIXED | GMEM_ZEROINIT};
+    HDC dc = CreateMetaFileA(NULL);
+    HMETAFILE metafile, theirs;
+    HENHMETAFILE enhanced, other;
+    HGLOBAL g = GlobalAlloc(GMEM_MOVEABLE, sizeof(METAFILEPICT)), copy;
+    METAFILEPICT *p;
+    int i;
+    Rectangle(dc, 1, 2, 30, 40);
+    metafile = CloseMetaFile(dc);
+    p = GlobalLock(g);
+    p->mm = MM_ANISOTROPIC;
+    p->xExt = 300;
+    p->yExt = 400;
+    p->hMF = metafile;
+    GlobalUnlock(g);
+    for (i = 0; i < 3; ++i) {
+        copy = OleDuplicateData(g, CF_METAFILEPICT, flags[i]);
+        if (!copy) {
+            put("  CF_METAFILEPICT, flags %X: null", flags[i]);
+            continue;
+        }
+        p = GlobalLock(copy);
+        theirs = p->hMF;
+        put("  CF_METAFILEPICT, flags %X: %s, flags %X, mm %ld, %ld x %ld, %s, %u bytes of %u",
+            flags[i], copy == g ? "the same" : "a copy", GlobalFlags(copy) & ~0xFF, p->mm, p->xExt,
+            p->yExt, theirs == metafile ? "the same metafile" : "another metafile",
+            GetMetaFileBitsEx(theirs, 0, NULL), GetMetaFileBitsEx(metafile, 0, NULL));
+    }
+    p = GlobalLock(g);
+    p->hMF = NULL;
+    GlobalUnlock(g);
+    copy = OleDuplicateData(g, CF_METAFILEPICT, 0);
+    put("  CF_METAFILEPICT without a metafile: %s", copy ? "a copy" : "null");
+    dc = CreateEnhMetaFileA(NULL, NULL, NULL, NULL);
+    Rectangle(dc, 1, 2, 30, 40);
+    enhanced = CloseEnhMetaFile(dc);
+    other = OleDuplicateData(enhanced, CF_ENHMETAFILE, 0);
+    put("  CF_ENHMETAFILE: %s, %d", !other ? "null" : other == enhanced ? "the same" : "a copy",
+        GetEnhMetaFileBits(other, 0, NULL) == GetEnhMetaFileBits(enhanced, 0, NULL));
 }
 
 static void duplicates(void)
@@ -459,6 +511,7 @@ static void duplicates(void)
     put("  CF_PALETTE: %s, %d, %d %d %d, %d %d %d", copy == palette ? "the same" : "other", i,
         got[0].peRed, got[0].peGreen, got[0].peBlue, got[1].peRed, got[1].peGreen, got[1].peBlue);
     put("  null: %d", OleDuplicateData(NULL, CF_TEXT, 0) != NULL);
+    metafiles();
 }
 
 static IStorage *storage(void)
@@ -493,7 +546,8 @@ static void read_type(IStorage *s)
     char what[60];
     HRESULT hr = ReadFmtUserTypeStg(s, &cf, &name);
     if (cf >= 0xC000) {
-        char got[40] = "";
+        char got[40];
+        got[0] = 0;
         GetClipboardFormatNameA(cf, got, sizeof(got));
         wsprintfA(what, "ReadFmtUserTypeStg, format \"%s\"", got);
     } else {
@@ -535,6 +589,7 @@ static void storages(void)
     user_type(0, CF_TEXT, L"A user type", "CF_TEXT");
     user_type(1, own, L"A user type", "a registered format");
     user_type(0, 0, L"", "no format and an empty name");
+    user_type(0, CF_TEXT, L"Name \x4E00", "a name that isn't in the ANSI code page");
     set("", "Full name");
     set("\\ProgID", "OleDataProbe.1");
     user_type(1, own, L"A user type", "a registered class with a ProgID");
@@ -542,8 +597,33 @@ static void storages(void)
     unset("");
 }
 
+/* A drop source that cancels the drag. */
+static HRESULT WINAPI source_continue(OBJ *o, BOOL escape, DWORD keys)
+{
+    put("    %s QueryContinueDrag", o->name);
+    return DRAGDROP_S_CANCEL;
+}
+static HRESULT WINAPI source_feedback(OBJ *o, DWORD effect)
+{
+    put("    %s GiveFeedback %lX", o->name, effect);
+    return DRAGDROP_S_USEDEFAULTCURSORS;
+}
+static const void *const source_vtbl[] = {obj_qi, obj_addref, obj_release, source_continue,
+    source_feedback};
+static OBJ source = {source_vtbl, "source", 1, S_OK};
+
+static HRESULT drag(const char *what, IDataObject *d, IDropSource *s, int place)
+{
+    DWORD effect = 77;
+    HRESULT hr;
+    put("DoDragDrop, %s", what);
+    hr = DoDragDrop(d, s, DROPEFFECT_COPY, place ? &effect : NULL);
+    put("  effect %lu", effect);
+    return hr;
+}
+
 /* Cases that may fault: each runs in a process of its own. */
-#define RISKY 9
+#define RISKY 14
 static void risky(int which)
 {
     IDataAdviseHolder *h = NULL;
@@ -601,6 +681,26 @@ static void risky(int which)
         put("ReadFmtUserTypeStg(null storage)");
         hr = ReadFmtUserTypeStg(NULL, NULL, NULL);
         break;
+    case 9:
+        hr = drag("no data object", NULL, (IDropSource *)&source, 1);
+        break;
+    case 10:
+        hr = drag("no source", (IDataObject *)&data, NULL, 1);
+        break;
+    case 11:
+        hr = drag("nowhere for the effect", (IDataObject *)&data, (IDropSource *)&source, 0);
+        break;
+    case 12:
+        hr = drag("the source cancels", (IDataObject *)&data, (IDropSource *)&source, 1);
+        break;
+    case 13:
+        put("SendOnDataChange, and GetData takes the sink out");
+        CreateDataAdviseHolder(&h);
+        IDataAdviseHolder_Advise(h, (IDataObject *)&data, &f, 0, (IAdviseSink *)&sink, &cookie);
+        leaves = h;
+        leaving = cookie;
+        hr = IDataAdviseHolder_SendOnDataChange(h, (IDataObject *)&data, 0, 0);
+        break;
     }
     put("  %08lX, cookie %lu", hr, cookie);
     ExitProcess(7);
@@ -638,7 +738,8 @@ void start(void)
         si.cb = sizeof(si);
         wsprintfA(command, "C:\\PRB\\OLEDATA.EXE =%c", 'a' + i);
         if (CreateProcessA(NULL, command, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi)) {
-            WaitForSingleObject(pi.hProcess, 20000);
+            if (WaitForSingleObject(pi.hProcess, 20000) == WAIT_TIMEOUT)
+                TerminateProcess(pi.hProcess, 0x99);
             GetExitCodeProcess(pi.hProcess, &code);
             put("  ended with %lX", code);
             CloseHandle(pi.hProcess);

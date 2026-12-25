@@ -112,9 +112,9 @@ const METAFILEPICT: u32 = 16;
 /// OleDuplicateData(handle, format, flags): a copy of the data, or 0. A
 /// bitmap, a palette and a metafile are copied as the GDI objects they
 /// are, and any other format as global memory, allocated with `flags`,
-/// or as a moveable block without them. As on Windows 98 SE
-/// (`fixtures/probe-ole-data`), which has no case for the metafiles:
-/// their copies follow the function's documentation.
+/// or as a moveable block without them. A metafile picture whose metafile
+/// can't be copied is copied without one. As on Windows 98 SE
+/// (`fixtures/probe-ole-data`).
 pub fn ole_duplicate_data(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[handle, format, flags] = args else {
         unreachable!()

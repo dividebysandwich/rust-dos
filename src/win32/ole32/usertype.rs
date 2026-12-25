@@ -4,9 +4,9 @@
 //! task that calls its methods and the stream's (calls.rs).
 //!
 //! The stream's bytes and the results are as Windows 98 SE gives them
-//! (`fixtures/probe-ole-data`). Windows also has room in the stream for
-//! names in Unicode that the ANSI code page can't hold; this writes that
-//! part empty and doesn't read it.
+//! (`fixtures/probe-ole-data`). A name that the ANSI code page can't hold
+//! goes into the stream's Unicode part, which ReadFmtUserTypeStg doesn't
+//! read there either: it gives no name then.
 
 use super::persist::{failed, method};
 use super::regverbs::wide_block;
@@ -38,9 +38,8 @@ const TO_WRITE: u32 = 0x1011;
 /// Windows version Windows 98 SE writes there, before a class id.
 const START: [u8; 12] = [1, 0, 0xFE, 0xFF, 3, 0x0A, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF];
 const HEADER: usize = START.len() + 16;
-/// What the Unicode part starts with, and that part with nothing in it.
+/// What the Unicode part starts with.
 const UNICODE: u32 = 0x71B2_39F4;
-const UNICODE_SIZE: usize = 16;
 
 /// The most of a stream that is read.
 const LONGEST: u32 = 0x1000;
@@ -112,8 +111,16 @@ fn string(out: &mut Vec<u8>, text: &[u8]) {
 }
 
 /// The stream's bytes: a standard clipboard format is -1 and its number,
-/// a registered one its name, and none a length of 0.
-fn compose(class: &Guid, name: &[u8], format: u32, registered: &[u8], prog_id: &[u8]) -> Vec<u8> {
+/// a registered one its name, and none a length of 0. `wide` is the name
+/// if the ANSI code page can't hold it, and else empty.
+fn compose(
+    class: &Guid,
+    name: &[u8],
+    wide: &[u16],
+    format: u32,
+    registered: &[u8],
+    prog_id: &[u8],
+) -> Vec<u8> {
     let mut out = START.to_vec();
     out.extend_from_slice(&class.0);
     string(&mut out, name);
@@ -125,7 +132,16 @@ fn compose(class: &Guid, name: &[u8], format: u32, registered: &[u8], prog_id: &
     }
     string(&mut out, prog_id);
     out.extend_from_slice(&UNICODE.to_le_bytes());
-    out.resize(out.len() + UNICODE_SIZE - 4, 0);
+    // The name, with its size in bytes and its 0, and no format and no
+    // ProgID.
+    if wide.is_empty() {
+        out.extend_from_slice(&[0; 4]);
+    } else {
+        out.extend_from_slice(&(2 * wide.len() as u32 + 2).to_le_bytes());
+        out.extend(wide.iter().flat_map(|c| c.to_le_bytes()));
+        out.extend_from_slice(&[0; 2]);
+    }
+    out.extend_from_slice(&[0; 8]);
     out
 }
 
@@ -246,7 +262,12 @@ fn contents(cpu: &mut Cpu, t: &Task) -> Vec<u8> {
     } else {
         super::moniker::units_at(cpu, name).unwrap_or_default()
     };
-    let name = kernel32::wide_to_ansi(cpu, &units);
+    let mut name = kernel32::wide_to_ansi(cpu, &units);
+    let mut wide = Vec::new();
+    if kernel32::ansi_to_wide(cpu, &name) != units {
+        name.clear();
+        wide = units;
+    }
     let registered = format
         .checked_sub(REGISTERED)
         .and_then(|i| user(cpu).registered.get(i as usize).cloned())
@@ -255,7 +276,7 @@ fn contents(cpu: &mut Cpu, t: &Task) -> Vec<u8> {
     let prog_id = registry::string_value(cpu, HKEY_CLASSES_ROOT, &key, "").unwrap_or_default();
     let registered = crate::dosstr::to_bytes(&registered);
     let prog_id = crate::dosstr::to_bytes(&prog_id);
-    compose(&class, &name, format, &registered, &prog_id)
+    compose(&class, &name, &wide, format, &registered, &prog_id)
 }
 
 /// Give ReadFmtUserTypeStg's caller what the stream has.
@@ -312,7 +333,7 @@ mod tests {
             (&null, b"", 1, b"", b"", 60),
         ];
         for (class, name, format, registered, prog_id, size) in cases {
-            let data = compose(class, name, format, registered, prog_id);
+            let data = compose(class, name, &[], format, registered, prog_id);
             assert_eq!(data.len(), size, "format {format}");
             assert_eq!(data[12..28], class.0);
             let format = match format {
@@ -322,6 +343,11 @@ mod tests {
             };
             assert_eq!(parse(&data), Some((name, format)));
         }
+        let wide: Vec<u16> = "Name \u{4E00}".encode_utf16().collect();
+        let data = compose(&null, b"", &wide, 1, b"", b"");
+        assert_eq!(data.len(), 74);
+        assert_eq!(data[44..54], [0xF4, 0x39, 0xB2, 0x71, 14, 0, 0, 0, b'N', 0]);
+        assert_eq!(parse(&data), Some((&b""[..], Format::Standard(1))));
     }
 
     /// A stream that ends early, or a length past its end, is no name and

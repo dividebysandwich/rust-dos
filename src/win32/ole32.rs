@@ -403,9 +403,10 @@ fn ole_is_current_clipboard(_cpu: &mut Cpu, _args: &[u32]) -> Option<u32> {
 }
 
 /// CreateDataCache(outer, clsid, iid, out): a stand-in. There is no data
-/// cache here, so it gives no object and E_OUTOFMEMORY, the error that
-/// its documentation lists.
+/// cache here, so it gives no object and E_OUTOFMEMORY, as when Windows
+/// has no memory for one.
 fn create_data_cache(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    super::log_stand_in(cpu, "OLE32.DLL", "CreateDataCache", "makes no cache and fails");
     com::write_out(cpu, args[3], 0);
     Some(E_OUTOFMEMORY)
 }

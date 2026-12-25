@@ -99,6 +99,18 @@ fn read(cpu: &mut Cpu, slot: u32) -> (u32, u32, u32) {
     )
 }
 
+/// The slot of the sink with the cookie `cookie`, if the holder is there
+/// and still has it.
+fn slot_of(cpu: &mut Cpu, this: u32, cookie: u32) -> Option<u32> {
+    if !is_holder(cpu, this) {
+        return None;
+    }
+    slots(cpu, this).find(|&slot| {
+        let (_, sink, its) = read(cpu, slot);
+        sink != 0 && its == cookie
+    })
+}
+
 /// Copy the FORMATETC at `from` to `to`, with a copy of its target
 /// device; false when there is no memory for that.
 fn copy_format(cpu: &mut Cpu, from: u32, to: u32) -> bool {
@@ -261,11 +273,7 @@ pub fn unadvise(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if cookie == 0 {
         return Some(S_OK);
     }
-    let found = slots(cpu, this).find(|&slot| {
-        let (_, sink, its) = read(cpu, slot);
-        sink != 0 && its == cookie
-    });
-    let Some(slot) = found else {
+    let Some(slot) = slot_of(cpu, this, cookie) else {
         return Some(OLE_E_NOCONNECTION);
     };
     let sink = empty(cpu, slot);
@@ -365,6 +373,15 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             }
         }
         START | NEXT_SINK => next_sink(cpu, t),
+        // GetData took the sink out of the holder, which let go of it: it
+        // may be gone, so it isn't called.
+        GOT if !advising && slot_of(cpu, t.var(THIS), t.var(T_COOKIE)).is_none() => {
+            if value & 0x8000_0000 != 0 {
+                next_sink(cpu, t)
+            } else {
+                free_medium(t)
+            }
+        }
         GOT if value & 0x8000_0000 != 0 => {
             cpu.bus.guest_fill(t.scratch + S_MEDIUM, 12, 0);
             // A sink that is being advised isn't told of data that isn't
@@ -376,10 +393,7 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             }
         }
         GOT => notify(cpu, t),
-        NOTIFIED => {
-            let free = address_of("ReleaseStgMedium");
-            Next::call(free, &[t.scratch + S_MEDIUM], FREED)
-        }
+        NOTIFIED => free_medium(t),
         FREED if advising => primed(cpu, t),
         FREED => sent(cpu, t),
         LOOK => look(cpu, t),
@@ -425,6 +439,12 @@ fn notify(cpu: &mut Cpu, t: &mut Task) -> Next {
         }
         None => Next::Done(E_INVALIDARG),
     }
+}
+
+/// Free what the data object put in the scratch memory's STGMEDIUM.
+fn free_medium(t: &Task) -> Next {
+    let free = address_of("ReleaseStgMedium");
+    Next::call(free, &[t.scratch + S_MEDIUM], FREED)
 }
 
 /// Advise has given the sink its first data, or found none.
@@ -484,9 +504,9 @@ fn look(cpu: &mut Cpu, t: &mut Task) -> Next {
 
 /// SendOnDataChange goes on to the next sink that gets this change.
 ///
-/// A sink's method may change the holder, or release its last reference:
-/// each step reads the slots again, and the calls end once the holder is
-/// gone.
+/// A sink's method, or the data object's, may change the holder, or
+/// release its last reference: each step reads the slots again, and the
+/// calls end once the holder is gone.
 fn next_sink(cpu: &mut Cpu, t: &mut Task) -> Next {
     let this = t.var(THIS);
     if !is_holder(cpu, this) {
@@ -512,14 +532,10 @@ fn next_sink(cpu: &mut Cpu, t: &mut Task) -> Next {
 /// A sink has had the change: one advised with ADVF_ONLYONCE goes, if its
 /// slot still has it.
 fn sent(cpu: &mut Cpu, t: &mut Task) -> Next {
-    let (this, cookie) = (t.var(THIS), t.var(T_COOKIE));
-    if t.var(T_FLAGS) & ADVF_ONLYONCE == 0 || !is_holder(cpu, this) {
+    if t.var(T_FLAGS) & ADVF_ONLYONCE == 0 {
         return next_sink(cpu, t);
     }
-    let found = slots(cpu, this).find(|&slot| {
-        let (_, sink, its) = read(cpu, slot);
-        sink != 0 && its == cookie
-    });
+    let found = slot_of(cpu, t.var(THIS), t.var(T_COOKIE));
     let release = found.and_then(|slot| {
         let sink = empty(cpu, slot);
         release_call(cpu, sink)

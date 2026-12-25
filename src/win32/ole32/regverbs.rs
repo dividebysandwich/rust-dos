@@ -12,6 +12,7 @@ use crate::cpu::Cpu;
 use crate::win32::com::{
     self, E_INVALIDARG, E_NOINTERFACE, E_OUTOFMEMORY, E_POINTER, Guid, IID_IUNKNOWN, S_FALSE, S_OK,
 };
+use crate::win32::kernel32;
 use crate::win32::registry::{self, HKEY_CLASSES_ROOT};
 
 const IID_IENUMOLEVERB: Guid = Guid::new(0x104, 0, 0, [0xC0, 0, 0, 0, 0, 0, 0, 0x46]);
@@ -50,6 +51,12 @@ fn class_key(cpu: &mut Cpu, clsid: u32) -> Result<String, u32> {
     } else {
         Err(REGDB_E_CLASSNOTREG)
     }
+}
+
+/// A string of the registry's in UTF-16. Each of its chars is a byte of
+/// the ANSI code page.
+fn wide(cpu: &Cpu, text: &str) -> Vec<u16> {
+    kernel32::ansi_to_wide(cpu, &crate::dosstr::to_bytes(text))
 }
 
 /// `text` in UTF-16 with its 0, in a block of the task allocator, or 0.
@@ -93,7 +100,7 @@ pub fn ole_reg_get_user_type(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let name = own
         .or_else(|| registry::string_value(cpu, HKEY_CLASSES_ROOT, &class, ""))
         .unwrap_or_default();
-    let units: Vec<u16> = name.encode_utf16().collect();
+    let units = wide(cpu, &name);
     let at = wide_block(cpu, &units);
     if at == 0 {
         return Some(E_OUTOFMEMORY);
@@ -144,7 +151,8 @@ pub fn ole_reg_enum_verbs(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         for field in [verb as u32, offset, flags, attributes] {
             entries.extend_from_slice(&field.to_le_bytes());
         }
-        names.extend(name.encode_utf16().chain([0]));
+        names.extend(wide(cpu, name));
+        names.push(0);
     }
     entries.extend(names.iter().flat_map(|c| c.to_le_bytes()));
     let extra = VERBS - com::HEADER + entries.len() as u32;

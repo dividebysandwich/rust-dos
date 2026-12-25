@@ -533,7 +533,10 @@ static APIS: &[Api] = &[
 /// object's property pages. There is none here, so it shows nothing and
 /// gives E_OUTOFMEMORY, an error that its documentation lists. Windows
 /// Media Player 6.4's control calls it for its Options.
-fn ole_create_property_frame(_: &mut Cpu, _: &[u32]) -> Option<u32> {
+/// OLEPRO32 has the function too.
+pub(super) fn ole_create_property_frame(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    let function = "OleCreatePropertyFrame";
+    super::log_stand_in(cpu, "OLEAUT32.DLL", function, "shows no dialog and fails");
     Some(crate::win32::com::E_OUTOFMEMORY)
 }
 
