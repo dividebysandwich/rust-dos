@@ -1368,7 +1368,7 @@ pub fn get_system_palette_entries(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     const PC_NOCOLLAPSE: u8 = 4;
     let (start, count, out) = (args[1] as usize, args[2] as usize, args[3]);
     init(cpu);
-    let Some(palette) = gdi(cpu).dc(args[0]).map(|d| d.palette) else {
+    let Some(palette) = gdi(cpu).dc(args[0]).map(|d| d.attrs.palette) else {
         return Some(0);
     };
     if out == 0 {
