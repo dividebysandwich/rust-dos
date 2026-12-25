@@ -130,17 +130,25 @@ impl SecondaryShell {
             command: None,
             asked: Asked::Nothing,
         };
+        // A CR ends the tail, also one before a /C and one that the tail's
+        // length counts, as on Windows 98 SE
+        // (fixtures/probe-dos-command-line).
+        let tail = tail.split('\r').next().unwrap_or_default();
         let mut rest = tail.trim_start();
         while !rest.is_empty() {
             if let Some(after) = rest.strip_prefix('/') {
                 match after.chars().next().map(|c| c.to_ascii_uppercase()) {
                     Some('C') | Some('K') => {
                         shell.once = after.starts_with(['C', 'c']);
-                        shell.command = Some(after[1..].trim().to_string());
+                        shell.command = Some(after[1..].trim_start().to_string());
                         break;
                     }
                     _ => {}
                 }
+                // The next switch can follow without a blank: /E:512/C.
+                let end = after.find([' ', '\t', '/']).unwrap_or(after.len());
+                rest = after[end..].trim_start();
+                continue;
             }
             rest = rest.split_once([' ', '\t']).map_or("", |(_, r)| r.trim_start());
         }
@@ -356,16 +364,14 @@ pub fn process_ended(cpu: &mut Cpu, psp: u16) {
 fn set_up_exec(cpu: &mut Cpu, psp: u16, path: &str, args: &str) {
     let base = psp as u32 * 16;
     let bus = &mut cpu.bus;
-    let mut name = crate::dosstr::to_bytes(path);
+    // As INT 21h reads a name (`read_asciiz_string`), or it doesn't find a
+    // disk image's name with a letter beyond ASCII (#5348).
+    let mut name = path.as_bytes().to_vec();
     name.truncate(127);
     name.push(0);
     bus.guest_write_bytes(base + PATH as u32, &name);
-    let args = crate::dosstr::to_bytes(args.trim());
-    let mut tail = Vec::new();
-    if !args.is_empty() {
-        tail.push(b' ');
-        tail.extend(args.iter().take(125));
-    }
+    let args = crate::exec::command_tail(args);
+    let mut tail = args.clone();
     tail.insert(0, tail.len() as u8);
     tail.push(0x0D);
     bus.guest_write_bytes(base + TAIL as u32, &tail);
@@ -393,6 +399,11 @@ mod tests {
 
     #[test]
     fn switches_say_what_it_runs() {
+        let shell = SecondaryShell::new(1, " /C GAME  -a \r");
+        assert_eq!(shell.command.as_deref(), Some("GAME  -a "));
+        assert_eq!(SecondaryShell::new(1, " /E:512 \r/C GAME").command, None);
+        let shell = SecondaryShell::new(1, " /E:512/C GAME");
+        assert_eq!((shell.once, shell.command.as_deref()), (true, Some("GAME")));
         let shell = SecondaryShell::new(1, " /C DIR /W");
         assert_eq!((shell.once, shell.command.as_deref()), (true, Some("DIR /W")));
         let shell = SecondaryShell::new(1, "C:\\ /E:1024 /k game");

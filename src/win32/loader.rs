@@ -552,10 +552,66 @@ fn write_module_record(
     memory.write_32(bus, record + RECORD_PATH_LEN, lengths)
 }
 
-/// The command line of a program DOS started: its path and the PSP's
-/// command tail.
-pub fn dos_command_line(cpu: &mut Cpu, path: &str) -> String {
-    format!("{}{}", path, dos_command_tail(cpu))
+/// The command line of the Win32 program at `path` that DOS started, as
+/// Windows 98 SE gives it (fixtures/probe-dos-command-line): its path in
+/// 8.3 names, however it was typed, and the PSP's command tail, after a
+/// blank if the tail doesn't start with one. The path is in quotes for a
+/// program of the GUI subsystem, and for a console one if it has a
+/// character beyond ASCII, which only a disk image's 8.3 names have. Such
+/// characters stay in DOS's code page, where Windows gives ANSI (#5346).
+///
+/// One that a DOS program starts with EXEC, by the name `exec_name`, gets
+/// that name as it is, and a GUI program the full path of it, in the case
+/// it was given and from the current directory's long name.
+pub fn dos_command_line(cpu: &mut Cpu, path: &str, exec_name: Option<&str>) -> String {
+    use super::kernel32::path::{full_path, short_path};
+    let gui = cpu.peek_program_file(path).is_some_and(|file| {
+        pe::Headers::parse(&file).is_ok_and(|h| h.subsystem == pe::SUBSYSTEM_GUI)
+    });
+    let name = match exec_name {
+        None => short_path(cpu, path),
+        Some(name) if !gui => name.to_string(),
+        Some(name) => {
+            let (drive, rest) = match name.get(1..2) {
+                Some(":") => name.split_at(2),
+                _ => ("", name),
+            };
+            if rest.starts_with(['\\', '/']) {
+                full_path(cpu, name)
+            } else {
+                let current = crate::interrupts::lfn::long_path(cpu, &format!("{drive}."));
+                // The 8.3 one where the program couldn't use the long one
+                // (`dos_module_path`), which no probe has shown on Windows.
+                match crate::dosstr::from_bytes(&crate::dosstr::to_bytes(&current)) == current {
+                    true => full_path(cpu, &format!("{current}\\{rest}")),
+                    false => short_path(cpu, path),
+                }
+            }
+        }
+    };
+    let mut tail = dos_command_tail(cpu);
+    if !tail.starts_with(' ') {
+        tail.insert(0, ' ');
+    }
+    match gui || !name.is_ascii() {
+        true => format!("\"{name}\"{tail}"),
+        false => format!("{name}{tail}"),
+    }
+}
+
+/// The path that GetModuleFileNameA gives a Win32 program that DOS
+/// started as `path`: its long names, in upper case, also when it was
+/// started by its 8.3 ones, as Windows 98 SE gives it
+/// (fixtures/probe-dos-command-line). `path` itself if the drive doesn't
+/// find the file by the bytes that the program gets of that one: a
+/// character beyond U+00FF is a "?" there (`dosstr::to_bytes`).
+pub fn dos_module_path(cpu: &mut Cpu, path: String) -> String {
+    let long = crate::interrupts::lfn::long_path(cpu, &path).to_ascii_uppercase();
+    let given = crate::dosstr::from_bytes(&crate::dosstr::to_bytes(&long));
+    match cpu.bus.disk.is_program_file(&given) {
+        true => given,
+        false => path,
+    }
 }
 
 /// The command tail in the current PSP, as DOS gave it to the program:
@@ -2250,7 +2306,7 @@ pub(super) fn roll_back(
 
 #[cfg(test)]
 mod tests {
-    use super::{builtin_for, directory_of, stubs};
+    use super::{builtin_for, directory_of, pe, stubs};
     use crate::cpu::Cpu;
 
     #[test]
@@ -2285,6 +2341,75 @@ mod tests {
             assert_eq!(super::peek_32(bus, &memory, addr), Some(base + 0x4000));
             process.modules.clear();
         }
+    }
+
+    /// The lines of fixtures/probe-dos-command-line on Windows 98 SE: a
+    /// program started from DOS gets its short path, in quotes only when
+    /// it is a GUI program, so that its C runtime finds the arguments.
+    #[test]
+    fn a_program_dos_starts_gets_its_short_path() {
+        let root = crate::test_dir::path("win32-dos-command-line");
+        let cyrillic = "\u{41f}\u{430}\u{43f}\u{43a}\u{430}";
+        std::fs::create_dir_all(root.join("A B")).unwrap();
+        std::fs::create_dir_all(root.join(cyrillic)).unwrap();
+        for (name, subsystem) in [
+            ("My Tool (1).exe", pe::SUBSYSTEM_GUI),
+            ("A B/CHILD.EXE", pe::SUBSYSTEM_CONSOLE),
+            ("\u{423}\u{441}\u{442}.exe", pe::SUBSYSTEM_GUI),
+            ("Caf\u{e9}.exe", pe::SUBSYSTEM_CONSOLE),
+        ] {
+            let mut image = pe::Builder::exe(0x40_0000);
+            image.subsystem(subsystem);
+            std::fs::write(root.join(name), image.build()).unwrap();
+        }
+        std::fs::copy(root.join("My Tool (1).exe"), root.join(cyrillic).join("GUI.EXE")).unwrap();
+        let mut cpu = Cpu::new(root);
+        cpu.current_psp = 0x1000;
+        for (typed, arguments, line) in [
+            ("My Tool (1).exe", "/x", "\"C:\\MYTOOL~1.EXE\" /x"),
+            ("MYTOOL~1.EXE", "/x", "\"C:\\MYTOOL~1.EXE\" /x"),
+            ("My Tool (1).exe", "", "\"C:\\MYTOOL~1.EXE\" "),
+            ("A B\\CHILD.EXE", "-a \"b c\"", "C:\\AB~1\\CHILD.EXE -a \"b c\""),
+            ("A B\\CHILD.EXE", "", "C:\\AB~1\\CHILD.EXE "),
+        ] {
+            let path = cpu.program_path(typed);
+            cpu.set_command_tail(0x1000, arguments);
+            let given = super::dos_command_line(&mut cpu, &path, None);
+            assert_eq!(given, line, "{typed}");
+        }
+        // Started with EXEC, by the names of the probe's DEXEC lines.
+        for (name, arguments, line) in [
+            ("C:\\MYTOOL~1.EXE", "   -a  b ", "\"C:\\MYTOOL~1.EXE\"   -a  b "),
+            ("mytool~1.exe", "", "\"C:\\mytool~1.exe\" "),
+            (".\\mytool~1.exe", " -a", "\"C:\\mytool~1.exe\" -a"),
+            ("C:/A B/../mytool~1.exe", " -a", "\"C:\\mytool~1.exe\" -a"),
+            ("C:\\AB~1\\CHILD.EXE", " -a", "C:\\AB~1\\CHILD.EXE -a"),
+            ("AB~1\\child.exe", "", "AB~1\\child.exe "),
+            ("Caf\u{e9}.exe", " -a", "\"Caf\u{e9}.exe\" -a"),
+        ] {
+            let path = cpu.program_path(name);
+            cpu.set_command_tail(0x1000, arguments);
+            let given = super::dos_command_line(&mut cpu, &path, Some(name));
+            assert_eq!(given, line, "{name}");
+        }
+        for typed in ["MYTOOL~1.EXE", "my tool (1).exe"] {
+            let path = cpu.program_path(typed);
+            assert_eq!(super::dos_module_path(&mut cpu, path), "C:\\MY TOOL (1).EXE");
+        }
+        // A long name that the program couldn't open: the short one stays.
+        let names = cpu.bus.disk.long_names("C:\\").unwrap();
+        let (_, short) = names.iter().find(|(long, _)| long.starts_with('\u{423}')).unwrap();
+        let path = cpu.program_path(short);
+        assert_eq!(super::dos_module_path(&mut cpu, path.clone()), path);
+        let path = cpu.program_path("AB~1\\CHILD.EXE");
+        assert_eq!(super::dos_module_path(&mut cpu, path), "C:\\A B\\CHILD.EXE");
+        // And so it does for a name that EXEC gets in such a folder.
+        let (_, short) = names.iter().find(|(long, _)| long == cyrillic).unwrap();
+        assert!(cpu.bus.disk.set_current_directory(&format!("C:\\{short}")));
+        let path = cpu.program_path("gui.exe");
+        cpu.set_command_tail(0x1000, " -a");
+        let given = super::dos_command_line(&mut cpu, &path, Some("gui.exe"));
+        assert_eq!(given, format!("\"C:\\{short}\\GUI.EXE\" -a"));
     }
 
     #[test]
