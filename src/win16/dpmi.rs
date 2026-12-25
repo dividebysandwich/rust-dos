@@ -125,7 +125,8 @@ pub fn alloc_run(cpu: &mut Cpu, copy: u16) -> u16 {
 /// FreeSelector: `sel` and the ones after it, one for each 64 KB of its
 /// segment as its limit says now (fixtures/probe-win16-allocselector).
 pub fn free_run(cpu: &mut Cpu, sel: u16) -> bool {
-    let limit = ldt::limit_of(ldt::read(cpu, system(cpu), sel));
+    let system = system(cpu);
+    let limit = ldt::limit_of(ldt::read(cpu, system, sel));
     if !free_selector(cpu, sel) {
         return false;
     }
