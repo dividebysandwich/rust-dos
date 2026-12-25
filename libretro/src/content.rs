@@ -610,6 +610,7 @@ mod tests {
             ("windows_resolution", "1024x768"),
             ("windows_color_depth", "16"),
             ("toadforce_memory", "128"),
+            ("toadforce_scale", "2"),
             ("toadforce_gamma", "1.5"),
             ("toadforce_identity", "toadforce"),
             ("sbbase", "240"),
@@ -630,6 +631,7 @@ mod tests {
         assert_eq!(s.win32_desktop, Some(DesktopSize::Xga));
         assert_eq!(s.win32_depth, DesktopDepth::HighColor);
         assert_eq!(s.toadforce_memory, 128);
+        assert_eq!(s.toadforce_scale, 2);
         assert_eq!(s.toadforce_gamma, Some(1.5));
         assert_eq!(s.toadforce_identity, ToadForceIdentity::Own);
         let sb = &s.sound.sb;

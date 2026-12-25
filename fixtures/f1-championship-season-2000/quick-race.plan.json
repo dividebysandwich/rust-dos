@@ -41,7 +41,7 @@
       "input": [
         {
           "type": "wait_frame",
-          "hash": "723146f8902f57ad5ee80ebd",
+          "hash": "9ce43e5c23568d67de1ea358",
           "label": "config",
           "timeout_ms": 60000
         }
@@ -58,8 +58,8 @@
         {
           "type": "mouse",
           "action": "click",
-          "x": 147,
-          "y": 526,
+          "x": 210,
+          "y": 499,
           "hold_ms": 120
         },
         {

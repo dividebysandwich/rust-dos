@@ -484,6 +484,9 @@ FreeDOS's CPIDOS 3.0a (https://gitlab.com/FreeDOS/base/cpidos),
 copyright Henrique Peron: the code page glyphs of
 src/video/assets/CPIDOS_glyphs.bin.
 
+The browser version's font (web/www/fonts/vga-8x16.woff) is made from the
+8x16 ROM font and those code page glyphs, by tools/gen_web_vga_font.py.
+
 fDisBull's native Inno Setup reader (native_inno.py), copyright TiGa:
 crates/inno is a Rust port, published under GPL-2.0-or-later with the
 rights holder's authorization on December 4, 2026. No CHimpREC code

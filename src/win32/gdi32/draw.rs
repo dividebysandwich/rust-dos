@@ -51,6 +51,22 @@ enum Load {
     Unread,
 }
 
+/// A function draws within `bounds`, in the DC's device coordinates, whose
+/// origin is at `origin` on the screen: a menu or a dialog over a window's
+/// DC hears of it.
+fn drew(cpu: &mut Cpu, hdc: u32, origin: (i32, i32), bounds: Rect) {
+    use crate::win32::user32::paint;
+
+    if !paint::keeps_bits(cpu) {
+        return;
+    }
+    let Some(dc) = gdi(cpu).dc(hdc).filter(|dc| dc.kind == dc::WINDOW) else {
+        return;
+    };
+    let (hwnd, flags) = (dc.hwnd, dc.flags);
+    paint::drew_under(cpu, hwnd, flags, bounds.offset(origin.0, origin.1));
+}
+
 impl Canvas {
     /// Load what the DC `hdc` draws on within `bounds`, a rectangle in
     /// device coordinates. None if it can't draw or nothing of `bounds`
@@ -73,9 +89,30 @@ impl Canvas {
         Canvas::open_area(cpu, hdc, bounds, Load::Unread)
     }
 
-    fn open_area(cpu: &mut Cpu, hdc: u32, bounds: Rect, load: Load) -> Option<Canvas> {
-        let dc = gdi(cpu).dc(hdc)?.clone();
+    /// `open` for a function that only reads the pixels within `bounds`,
+    /// or that finds out from them where it draws, which is no further
+    /// than the DC shows. SetPixel opens it so too: a menu or a dialog
+    /// over the pixel doesn't hear of it on Windows 98 SE
+    /// (fixtures/probe-savebits-drawing).
+    pub fn open_to_read(cpu: &mut Cpu, hdc: u32, bounds: Rect) -> Option<Canvas> {
         let place = dc::place(cpu, hdc)?;
+        Canvas::open_place(cpu, hdc, bounds, Load::Rows, place)
+    }
+
+    fn open_area(cpu: &mut Cpu, hdc: u32, bounds: Rect, load: Load) -> Option<Canvas> {
+        let place = dc::place(cpu, hdc)?;
+        drew(cpu, hdc, place.origin, bounds);
+        Canvas::open_place(cpu, hdc, bounds, load, place)
+    }
+
+    fn open_place(
+        cpu: &mut Cpu,
+        hdc: u32,
+        bounds: Rect,
+        load: Load,
+        place: dc::Place,
+    ) -> Option<Canvas> {
+        let dc = gdi(cpu).dc(hdc)?.clone();
         let (ox, oy) = place.origin;
         let b = bounds.offset(ox, oy);
         let rects: Vec<Rect> = place
@@ -900,7 +937,8 @@ fn draw_figures(
     let pen_width = gdi(cpu)
         .pen(dc.attrs.pen)
         .map_or(1, |p| dc.width_to_device(p.width));
-    let bounds = bounds_of(&all, pen_width.max(1));
+    // Only a wide pen draws beside the points (`paint::drew_under`).
+    let bounds = bounds_of(&all, if pen_width > 1 { pen_width } else { 0 });
     let Some(mut c) = Canvas::open(cpu, hdc, bounds) else {
         return true;
     };
@@ -1145,7 +1183,13 @@ pub(super) fn rectangle_in(cpu: &mut Cpu, hdc: u32, dc: &Dc, r: Rect) -> Option<
     if r.width() < 1 || r.height() < 1 {
         return Some(TRUE);
     }
-    let Some(mut c) = Canvas::open(cpu, hdc, r.inflate(16, 16)) else {
+    // Only a wide pen draws outside the rectangle. The canvas's bounds
+    // also say what is stale under a menu (`paint::drew_under`).
+    let pen_width = gdi(cpu)
+        .pen(dc.attrs.pen)
+        .map_or(1, |p| dc.width_to_device(p.width));
+    let extra = if pen_width > 1 { pen_width.min(16) } else { 0 };
+    let Some(mut c) = Canvas::open(cpu, hdc, r.inflate(extra, extra)) else {
         return Some(TRUE);
     };
     let rop2 = dc.attrs.rop2;
@@ -2200,7 +2244,10 @@ pub struct Source {
     pub origin: (i32, i32),
     /// For an RLE DIB, which of the surface's pixels its codes set, a row
     /// of its width at a time (`bitmap::read_dib_drawn`): the blit leaves
-    /// the destination as it is where they skipped one.
+    /// the destination as it is where they skipped one. The DIB of an
+    /// enhanced metafile's BITBLT or STRETCHBLT record has them all set.
+    /// Windows stretches both as pixels of the target's own kind
+    /// (`shrinks_unmerged`).
     pub drawn: Option<Vec<bool>>,
 }
 
@@ -2440,6 +2487,13 @@ fn scale(p: i32, d0: i32, d1: i32, s0: i32, s1: i32) -> i32 {
 /// pixels, unprobed.
 #[derive(Clone, Copy)]
 struct Picking {
+    /// Pixels of the target's own kind go into a monochrome bitmap, those
+    /// of a BITBLT or STRETCHBLT record. They pick `plain`, but a shrink by
+    /// one pixel one way leaves out the last only where `ends` holds:
+    /// "record STRETCHBLT of 8 to mono" shows 0145 2367 for 4x2 to 2x1 and
+    /// 0 1 2 3 for 5x1 to 4x1 (reach-win98se-86box.txt in
+    /// fixtures/probe-stretch-sections). Other sizes weren't probed.
+    record: bool,
     /// A stretch by one pixel repeats or leaves out the last: from a DIB
     /// to a DIB, or from a bitmap of the screen's format to another, if
     /// it stretches neither way by more than one pixel. Another way
@@ -2447,27 +2501,35 @@ struct Picking {
     /// section to section COLORONCOLOR 4x2 to 2x1: 5 7", "2x2 to 4x1: 2
     /// 2 3 3", "2x4 to 3x2: 2 2 3 6 6 7", against "4x2 to 4x1: 0 1 2 3"
     /// and "2x2 to 3x1: 0 1 1", in results-printer-win98se-86box.txt).
+    /// A DIB given to StretchDIBits picks into a section as into a window
+    /// where its shrinks go unmerged (`shrinks_unmerged`), without the
+    /// exception ("more StretchDIBits 8 to 8" shows 0 2 3 4 for 5x1 to
+    /// 4x1 and 0 1 1 2 3 for 4x1 to 5x1, "more StretchDIBits 16 555 to 8"
+    /// and "more 8 to 8" 0 1 2 3 and 0 1 2 3 3, in
+    /// fixtures/probe-stretch-sections), but with both sides mirrored it
+    /// has it ("call of 8 to 8" in reach-win98se-86box.txt there). An RLE
+    /// DIB, and one of a BITBLT or STRETCHBLT record, has it into every
+    /// target probed, and so into any.
     ends: bool,
     /// Shrinks in BLACKONWHITE or WHITEONBLACK mode merge pixels: all but
-    /// those between a bitmap of the screen's format and another or the
-    /// screen, a display DC or a window, where the BLACKONWHITE lines are
-    /// their COLORONCOLOR lines, on the 8- and 16-bit desktops and the S3
-    /// Trio64's 32-bit one ("pick more bitmap to bitmap BLACKONWHITE 4x2
-    /// to 2x1: 5 7", "merge more 32 bits bitmap to window BLACKONWHITE 4x2
-    /// to 2x1: 5 7" in results-depth-trio64-win98se-86box.txt). On the S3
-    /// ViRGE's 24-bit desktop they merge there too ("4x2 to 2x1: 0145
+    /// some from a DIB or a DIB section (`shrinks_unmerged` has which),
+    /// and those between a bitmap of the screen's format and another or
+    /// the screen, a display DC or a window, where the BLACKONWHITE lines
+    /// are their COLORONCOLOR lines, on the 8- and 16-bit desktops and the
+    /// S3 Trio64's 32-bit one ("pick more bitmap to bitmap BLACKONWHITE
+    /// 4x2 to 2x1: 5 7", "merge more 32 bits bitmap to window BLACKONWHITE
+    /// 4x2 to 2x1: 5 7" in results-depth-trio64-win98se-86box.txt). On the
+    /// S3 ViRGE's 24-bit desktop they merge there too ("4x2 to 2x1: 0145
     /// 2367" in results-depth-win98se-86box.txt). Between the screen,
     /// display DCs and windows they merge on every desktop ("merge more
     /// 32 bits window to window BLACKONWHITE 4x2 to 2x1: 0145 2367" in
     /// results-depth-trio64-win98se-86box.txt, "merge more 24 bits
     /// display to display" in results-depth-win98se-86box.txt).
-    /// The display driver keeps from merging only a plain copy: through
-    /// another ROP but on the 8-bit desktop ("mirror sweep 8 bits bitmap
-    /// BLACKONWHITE SRCAND 4x2 to 2x1 target +x+y source +x+y: 808000
-    /// 808080" in results-depth-win98se-86box.txt), or mirrored one way
-    /// (the target or the source, across or down, but not both), a shrink
-    /// merges between those bitmaps, and between one and the screen, a
-    /// display DC or a window, too
+    /// Only a plain copy goes unmerged: through another ROP, but from 8
+    /// bits to 8 bits ("mirror sweep 8 bits bitmap BLACKONWHITE SRCAND 4x2
+    /// to 2x1 target +x+y source +x+y: 808000 808080" in
+    /// results-depth-win98se-86box.txt), or mirrored one way (the target
+    /// or the source, across or down, but not both), all of these merge
     /// ("merge more 32 bits bitmap to bitmap BLACKONWHITE 4x2 to 2x1
     /// NOTSRCCOPY: 2367 0145", "4x2 to 2x1 SRCINVERT: 2367 0145", "4x1
     /// to 2x1 mirrored: - 23 01", "1x4 to 1x2 mirrored down: - 23 01",
@@ -2687,6 +2749,60 @@ fn drivers(cpu: &Cpu, surface: &Surface, depth: u32) -> bool {
     surface.drivers(depth) && !page
 }
 
+/// Whether a plain shrink from `src` to `dst` merges no pixels in
+/// BLACKONWHITE and WHITEONBLACK (`Picking::merge`), each with whether it
+/// is the display driver's (`drivers`), on a desktop `depth` bits a pixel.
+/// Mostly a shrink merges where its pixels change format on the way, and at
+/// 24 bits ("16 555 to 16 555: 5 7 | 5 7" against "16 565 to 16 555: 5 7 |
+/// 0145 2367" and "24 to 24" in fixtures/probe-stretch-sections). The
+/// driver draws DIBs of the screen's format, sections and the ones given to
+/// a function, as its own pixels ("8 to window", "StretchDIBits 8 to
+/// window"), and 8-bit ones on a 16-bit desktop too. GDI does so into a
+/// 16-bit section, but not from another section ("StretchDIBits 8 to 16
+/// 555" against "8 to 16 555"). The driver's own go into a section with
+/// pixels merged, its format or not ("bitmap to 8"). With both sides
+/// `mirrored`, DIBs go unmerged only into a section of their own format
+/// ("both back" of "more 8 to window" against "more 8 to 8"); the driver's
+/// own go as they do not mirrored ("more bitmap to window").
+/// An RLE DIB goes as pixels of the target's own kind, mirrored or not:
+/// unmerged into every section probed and, but on the 24-bit desktop, into
+/// the driver's ("more StretchDIBits RLE8 to 32", "RLE8 to window"). So
+/// does any DIB of an enhanced metafile's BITBLT or STRETCHBLT record
+/// ("record STRETCHBLT of 24 to 8" in reach-win98se-86box.txt). Sections of
+/// 1, 4 and 24 bits weren't probed.
+fn shrinks_unmerged(
+    src: (&Source, bool),
+    dst: (&Surface, bool),
+    mirrored: bool,
+    depth: u32,
+) -> bool {
+    let ((source, from_driver), (dst, to_driver)) = (src, dst);
+    if source.drawn.is_some() {
+        return if to_driver {
+            depth != 24
+        } else {
+            dst.is_dib_section() && matches!(dst.bpp, 8 | 16 | 32)
+        };
+    }
+    let src = &source.surface;
+    let given = src.target == Target::Memory;
+    let same = src.bpp == dst.bpp && (src.bpp == 8 || src.masks == dst.masks);
+    let same = same && matches!(src.bpp, 8 | 16 | 32);
+    let grows = src.bpp == 8 && dst.bpp == 16 && !mirrored;
+    match (from_driver, to_driver) {
+        (true, true) => {
+            depth != 24 && !(src.target == Target::Screen && dst.target == Target::Screen)
+        }
+        (true, false) => false,
+        (false, true) => {
+            (given || src.is_dib_section()) && depth != 24 && !mirrored && (same || grows)
+        }
+        (false, false) => {
+            dst.is_dib_section() && (same && (given || src.is_dib_section()) || given && grows)
+        }
+    }
+}
+
 /// The source pixels, first and last, that a GDI stretch shows in the
 /// destination's `p` (see `scale` for the rest). One pixel, but where
 /// the stretch shrinks and merges (`Picking`, in BLACKONWHITE and
@@ -2735,7 +2851,7 @@ fn picks(
             // Sizes past 32 bits multiply past 64, as in `picked`.
             let k = ((l as i128 * n as i128 + e as i128) / m as i128) as i64;
             (k, k)
-        } else if m + 1 == n {
+        } else if m + 1 == n && (how.ends || !how.record) {
             (l, l)
         } else {
             let e = if down { (m - 1) / 2 } else { n % m };
@@ -3436,18 +3552,22 @@ pub fn blit_with(
         let pair = |a: &Surface, b: &Surface| {
             gdi_mono(a) && matches!(b.target, Target::Bitmap(_)) && drivers(cpu, b, depth)
         };
+        // Pixels of the target's own kind (`shrinks_unmerged`).
+        let own = src.drawn.is_some();
+        let mirrored = x1 < x0 && sx1 < sx0 || y1 < y0 && sy1 < sy0;
+        // Whether a shrink merges, in the modes that merge.
+        let merges = !shrinks_unmerged((src, !from), (&c.surface, !to), mirrored, depth)
+            || rop3 != 0xCC && !((own || src.surface.bpp == 8) && c.surface.bpp == 8)
+            || (x1 < x0) != (sx1 < sx0)
+            || (y1 < y0) != (sy1 < sy0);
+        let given = src.surface.target == Target::Memory;
+        let alike = (from && !gdi_mono(&src.surface)) == (to && !gdi_mono(&c.surface));
         let picking = Picking {
-            ends: (from && !gdi_mono(&src.surface)) == (to && !gdi_mono(&c.surface))
+            record: own && gdi_mono(&c.surface),
+            ends: (own || alike && (merges || !given || mirrored))
                 && near(x1.wrapping_sub(x0), sx1.wrapping_sub(*sx0))
                 && near(y1.wrapping_sub(y0), sy1.wrapping_sub(*sy0)),
-            merge: combine
-                && (from
-                    || to
-                    || depth == 24
-                    || src.surface.target == Target::Screen && c.surface.target == Target::Screen
-                    || rop3 != 0xCC && depth != 8
-                    || (x1 < x0) != (sx1 < sx0)
-                    || (y1 < y0) != (sy1 < sy0)),
+            merge: combine && merges,
             // Mirrored one way on either axis, monochrome bitmaps pick
             // as others on both ("mono two COLORONCOLOR 9x5 to 7x3 target
             // back across" in results-depth-win98se-86box.txt: rows 1, 2
@@ -3464,7 +3584,10 @@ pub fn blit_with(
             // monochrome bitmap, where the display driver leaves the last
             // pixel, and in narrow copies others, black on some sizes and
             // places ("rule28", "rule29", #4681).
+            // So does what goes as the target's own kind into one
+            // (`record`).
             plain: (src.surface.mono && c.surface.mono
+                || own && gdi_mono(&c.surface)
                 || pair(&src.surface, &c.surface)
                 || pair(&c.surface, &src.surface))
                 && (x1 < x0) == (sx1 < sx0)
@@ -4020,7 +4143,7 @@ pub fn set_pixel(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(super::CLR_INVALID);
     };
     let (x, y) = dc.to_device(args[1] as i32, args[2] as i32);
-    let Some(mut c) = Canvas::open(cpu, hdc, Rect::new(x, y, x + 1, y + 1)) else {
+    let Some(mut c) = Canvas::open_to_read(cpu, hdc, Rect::new(x, y, x + 1, y + 1)) else {
         return Some(super::CLR_INVALID);
     };
     let v = value_for(cpu, &dc, &c.surface, args[3]);
@@ -4048,7 +4171,7 @@ pub fn get_pixel(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(super::CLR_INVALID);
     };
     let (x, y) = dc.to_device(args[1] as i32, args[2] as i32);
-    let Some(c) = Canvas::open(cpu, hdc, Rect::new(x, y, x + 1, y + 1)) else {
+    let Some(c) = Canvas::open_to_read(cpu, hdc, Rect::new(x, y, x + 1, y + 1)) else {
         return Some(super::CLR_INVALID);
     };
     let (sx, sy) = c.at(x, y);
@@ -4077,7 +4200,8 @@ pub fn ext_flood_fill(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     let (x, y) = dc.to_device(args[1] as i32, args[2] as i32);
     let (w, h) = dc::device_size(cpu, &dc);
-    let Some(mut c) = Canvas::open(cpu, hdc, Rect::new(-w, -h, 2 * w, 2 * h)) else {
+    // It draws in what the fill finds, which `drew` tells the saved bits.
+    let Some(mut c) = Canvas::open_to_read(cpu, hdc, Rect::new(-w, -h, 2 * w, 2 * h)) else {
         return Some(FALSE);
     };
     let (sx, sy) = c.at(x, y);
@@ -4108,12 +4232,16 @@ pub fn ext_flood_fill(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         spots.push((px, py));
         stack.extend([(px + 1, py), (px - 1, py), (px, py + 1), (px, py - 1)]);
     }
+    let mut filled = Rect::new(sx, sy, sx + 1, sy + 1);
     for (px, py) in spots {
+        filled = filled.union(&Rect::new(px, py, px + 1, py + 1));
         if let Some(v) = fill.value_at(px, py) {
             c.plot(px, py, v, dc::R2_COPYPEN);
         }
     }
+    let (ox, oy) = c.origin;
     c.close(cpu);
+    drew(cpu, hdc, (ox, oy), filled.offset(-ox, -oy));
     Some(TRUE)
 }
 
@@ -4335,7 +4463,7 @@ fn fill_figures(cpu: &mut Cpu, hdc: u32, figures: &[Vec<(i32, i32)>]) {
         return;
     };
     let all: Vec<(i32, i32)> = figures.iter().flatten().copied().collect();
-    let Some(mut c) = Canvas::open(cpu, hdc, bounds_of(&all, 1)) else {
+    let Some(mut c) = Canvas::open(cpu, hdc, bounds_of(&all, 0)) else {
         return;
     };
     let (ox, oy) = c.origin;

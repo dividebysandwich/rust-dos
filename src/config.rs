@@ -81,7 +81,7 @@ pub(crate) use types::parse_bool;
 pub use types::{
     AspectRatio, DesktopDepth, DesktopSize, DosVersion, Filter, GlApi, Indeo3Dither, MidiSynth,
     Mt32Model, PauseInSettings, Renderer, SoundConfig, Win32Fonts, Win32Locale, Win32Mode,
-    Win32Trace, WindowsVersion,
+    Win32Trace, WindowTimers, WindowsVersion,
 };
 
 /// Emulator settings for a generated built-in Windows game profile.
@@ -306,6 +306,9 @@ pub struct Config {
     pub verite_irq: Option<u8>,
     /// The megabytes of memory a ToadForce has (`toadforce_memory`).
     pub toadforce_memory: Option<u32>,
+    /// How many times the card's resolution OpenGL draws a ToadForce's
+    /// picture at (`toadforce_scale`).
+    pub toadforce_scale: Option<u32>,
     /// The gamma a ToadForce's picture is shown with (`toadforce_gamma`):
     /// Some(None) for off.
     pub toadforce_gamma: Option<Option<f32>>,
@@ -365,6 +368,8 @@ pub struct Config {
     pub win32_trace: Option<Win32Trace>,
     /// The compatibility shims every program gets (`windows_shims`).
     pub win32_shims: Option<crate::win32::shims::Shims>,
+    /// When its window timers come (`window_timers`).
+    pub window_timers: Option<WindowTimers>,
     /// DOS's tables packed low, as DOS=HIGH has them (`dos_high`).
     pub dos_high: Option<bool>,
     /// The DOS version programs are told (`dos_version`).

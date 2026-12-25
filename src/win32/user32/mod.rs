@@ -632,6 +632,7 @@ fn forget_windows(cpu: &mut Cpu, gone: impl Fn(&Window) -> bool, tids: &[u32]) -
     }
     let state = user(cpu);
     input::part_window(state, &gone);
+    state.forget_fronts(|h| gone.contains(&h));
     for &hwnd in &gone {
         window::unlink(state, hwnd);
     }
@@ -655,9 +656,9 @@ fn forget_windows(cpu: &mut Cpu, gone: impl Fn(&Window) -> bool, tids: &[u32]) -
         }
     }
     state.saved_bits.retain(|s| !gone.contains(&s.hwnd));
-    state
-        .timers
-        .retain(|t| !tids.contains(&t.tid) && !gone.contains(&t.hwnd));
+    message::free_timers(&mut state.timers, |t| {
+        tids.contains(&t.tid) || gone.contains(&t.hwnd)
+    });
     // These threads' queues go, and the senders that wait for them get
     // their replies. The thread of a Win16 task that ends by itself ends
     // after this, unless it is the last task. The other threads, and the

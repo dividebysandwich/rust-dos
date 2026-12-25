@@ -3,8 +3,8 @@
 use super::types::parse_bool;
 use super::{
     AspectRatio, Config, DesktopDepth, DesktopSize, DosVersion, Filter, GlApi, Indeo3Dither,
-    RunLockSetting, Section, Win32Fonts, Win32Locale, Win32Mode, Win32Trace, WindowsVersion,
-    parse_mouse_sensitivity,
+    RunLockSetting, Section, Win32Fonts, Win32Locale, Win32Mode, Win32Trace, WindowTimers,
+    WindowsVersion, parse_mouse_sensitivity,
 };
 use crate::cpu::{CoreMode, CpuModel};
 use crate::disk::DRIVE_Z;
@@ -286,6 +286,10 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                                 value
                             )),
                         },
+                        "toadforce_scale" => match value.parse::<u32>() {
+                            Ok(n) if (1..=4).contains(&n) => config.toadforce_scale = Some(n),
+                            _ => warn(format!("invalid toadforce_scale '{}' (1 to 4)", value)),
+                        },
                         "toadforce_gamma" => match value.to_ascii_lowercase().as_str() {
                             "off" => config.toadforce_gamma = Some(None),
                             _ => match value.parse::<f32>() {
@@ -503,6 +507,10 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                                     .collect::<Vec<_>>()
                                     .join(", ")
                             )),
+                        },
+                        "window_timers" => match WindowTimers::parse(value) {
+                            Some(timers) => config.window_timers = Some(timers),
+                            None => warn(format!("invalid {lower} '{value}' (win98 or fast)")),
                         },
                         "windows_color_depth" => match DesktopDepth::parse(value) {
                             Some(depth) => config.win32_depth = Some(depth),

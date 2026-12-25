@@ -61,6 +61,7 @@ programs, the prompt has these commands:
 | `REMOUNT from to` | move a mounted drive to another letter |
 | `SUBST drive: path` | make a folder a drive of its own (`/D` removes it) |
 | `MAKEIMG` | make a new floppy or hard disk image, as in DOSBox Staging; see [New disk images](CONFIGURATION.md#new-disk-images) |
+| `PATCHONCE game [patch [arguments]]` | run a patch of a game the first time only, as the `patch` lines of `[launch]` do; see [Patches](CONFIGURATION.md#patches) |
 | `BOOT [image ...] [-l drive]` | start a system from a disk image; see [Booting a disk image](CONFIGURATION.md#booting-a-disk-image) |
 | `MIXER` | see [`[mixer]`](CONFIGURATION.md#mixer) |
 | `LAN [HOST\|JOIN\|LIST\|LEAVE\|DISBAND\|STOP]` | join rust-dos instances into a LAN; see [Playing over a LAN](CONFIGURATION.md#playing-over-a-lan) |
@@ -325,6 +326,11 @@ server hands it games, and its size limits.
 * Gamepads work as joysticks once a button is pressed on them. On phones
   and tablets, *Touch* shows a D-pad and buttons, a finger moves the mouse
   like a trackpad, and *Keyboard* shows a PC keyboard.
+* Clicking the page's name, *Rust-DOS* in the bar, opens *Theme*: the
+  default look, or Turbo Vision, the look of DOS programs in text mode,
+  for everything around the DOS screen. The browser remembers it.
+  `?theme=tv` picks it from the page address (see
+  [web/README.md](web/README.md#themes)).
 * Clicking the screen while a program uses the mouse captures it; Ctrl+F10
   or Esc releases it. Sound starts with the first key press or click.
 
