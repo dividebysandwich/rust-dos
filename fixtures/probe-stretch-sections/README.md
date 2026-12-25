@@ -33,7 +33,8 @@ also the window, an 8-bit section whose color table runs from white to black
   its driver was installed, with desktops of 8, 16 (5:6:5) and 32 bits:
   `results-trio64-win98se-86box.txt`.
 - **rust-dos**, with the Trio64's desktops: `results-rust-dos-main.txt`
-  before the change and `results-rust-dos-branch.txt` with it.
+  before the change, `results-rust-dos-branch.txt` with it, and
+  `reach-rust-dos-branch.txt` for `reach.c` (below).
 
 ## What Windows 98 SE does
 
@@ -110,6 +111,10 @@ The branch gives the Trio64's results, but for one difference that was
 there before the change (#5337): "8 other" shows "-" where Windows merges.
 WHITENESS and BLACKNESS fill an 8-bit section with the color table's white
 and black, and on Windows probably with the indices 255 and 0.
+
+`reach.c` gives the Trio64's results too, but for the Windows metafile's
+records above, and for a DIB_PAL_COLORS DIB into a monochrome bitmap, which
+stays white here, as it did before the change.
 
 Its 16-bit desktop is 5:6:5, so for the ViRGE's 5:5:5 one "16 555" and "16
 565" change places. The 24-bit desktop wasn't run in rust-dos.
