@@ -1766,7 +1766,7 @@ mod tests {
         (243, 0x65E6_3598_2D28_812B), // its mesh builders, what vertices were made ready for
         (244, 0x686B_B50F_3707_9F07), // the open installed video codecs, the codecs of MCI's films
         (245, 0x0D81_E4FB_2273_9847), // the window Glide made as large as its mode
-        (246, 0x0000_0000_0000_0000), // the command tables of 16-bit MCI drivers
+        (246, 0x1E58_BF86_3601_BD2A), // the command tables of 16-bit MCI drivers
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.
