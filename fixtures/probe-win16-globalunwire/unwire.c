@@ -387,6 +387,70 @@ static void extra(void) {
     put(line);
 }
 
+/* A block's wcLock and wcPageLock, as TOOLHELP has them. */
+static void kept_counts(HGLOBAL h) {
+    ENTRY e;
+    BOOL(WINAPI *entry)(ENTRY FAR *, HGLOBAL);
+    int ok;
+    entry = (void FAR *)GetProcAddress(LoadLibrary("TOOLHELP.DLL"), "GLOBALENTRYHANDLE");
+    e.dwSize = 36;
+    ok = entry(&e, h);
+    wsprintf(line + lstrlen(line), " (TOOLHELP %d: %u, %u)", ok, e.wcLock, e.wcPageLock);
+}
+
+static void discard(HGLOBAL h) {
+    wsprintf(line + lstrlen(line), ", GlobalDiscard %s", (LPSTR)(GlobalDiscard(h) ? "does it" : "doesn't"));
+    wsprintf(line + lstrlen(line), "/%04X", GlobalFlags(h));
+}
+
+/* Page locks that are left on a block as it is discarded, then the block
+   made anew; and which locks keep GlobalDiscard from it. */
+static void kept(void) {
+    static const char *locks[4] = {"GLOBALWIRE", "GLOBALLOCK", "GLOBALFIX", "LOCKSEGMENT"};
+    int unlock, i;
+    for (unlock = 0; unlock < 2; unlock++) {
+        HGLOBAL h = GlobalAlloc(GMEM_MOVEABLE | GMEM_DISCARDABLE, 1000);
+        UINT sel = HIWORD(GlobalLock(h));
+        GlobalUnlock(h);
+        wsprintf(line, "two page locks kept, %d taken while discarded:", unlock);
+        calls("GLOBALPAGELOCK", sel, h, 2);
+        calls("GLOBALUNWIRE", (UINT)h, h, 2);
+        kept_counts(h);
+        discard(h);
+        kept_counts(h);
+        if (unlock) {
+            calls("GLOBALPAGEUNLOCK", sel, h, 1);
+            kept_counts(h);
+        }
+        wsprintf(line + lstrlen(line), ", GlobalReAlloc %s", (LPSTR)(GlobalReAlloc(h, 1000, GMEM_MOVEABLE) ? "does it" : "doesn't"));
+        wsprintf(line + lstrlen(line), "/%04X", GlobalFlags(h));
+        kept_counts(h);
+        sel = HIWORD(GlobalLock(h));
+        GlobalUnlock(h);
+        calls("GLOBALPAGELOCK", sel, h, 1);
+        kept_counts(h);
+        calls("GLOBALPAGEUNLOCK", sel, h, 3);
+        kept_counts(h);
+        put(line);
+    }
+    for (i = 0; i < 4; i++) {
+        HGLOBAL h = GlobalAlloc(GMEM_MOVEABLE | GMEM_DISCARDABLE, 1000);
+        UINT sel = HIWORD(GlobalLock(h));
+        GlobalUnlock(h);
+        lstrcpy(line, "locked once:");
+        calls(locks[i], i < 3 ? (UINT)h : sel, h, 1);
+        discard(h);
+        put(line);
+    }
+    {
+        HGLOBAL h = GlobalAlloc(GMEM_MOVEABLE | GMEM_DISCARDABLE, 1000);
+        for (i = 0; i < 255; i++) run("GLOBALFIX", (UINT)h);
+        wsprintf(line, "discardable, 255 times GlobalFix/%04X", GlobalFlags(h));
+        discard(h);
+        put(line);
+    }
+}
+
 int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show) {
     HGLOBAL h, sel;
     _lclose(_lcreat(LOG, 0));
@@ -428,6 +492,8 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show) {
     put(line);
     more();
     extra();
+    pages("fixed", GMEM_FIXED);
+    kept();
     put("done");
     return 0;
 }

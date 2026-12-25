@@ -19,7 +19,7 @@ UnlockSegment give. Then come three locks and four unlocks with each pair,
 GlobalPageLock and GlobalPageUnlock included, and the cases that the last
 lines name: 300 page locks and as many unlocks, each call at a count of
 255, the calls with the block's selector, with what is no block and with
-the program's own data segment.
+the program's own data segment, and what a discard does with page locks.
 
 `build.sh` builds it with Open Watcom.
 
@@ -52,16 +52,19 @@ the program's own data segment.
   one more GlobalPageLock gives 0 and adds nothing.
 - GlobalUnWire takes a page lock from the count as any other. The
   GlobalPageUnlock after it then takes the count from 0 to 255.
-- At a count of 255 GlobalWire, GlobalLock and GlobalPageLock go on to 0,
-  and a GlobalPageUnlock that has a page lock to take goes to 254. The
-  others leave it, and GlobalUnWire and GlobalUnlock say that no lock is
-  left (FFFFh and 0).
+- At a count of 255 GlobalWire and GlobalPageLock go on to 0, as GlobalLock
+  does for a discardable block, and a GlobalPageUnlock that has a page lock
+  to take goes to 254. The others leave it, and GlobalUnWire and
+  GlobalUnlock say that no lock is left (FFFFh and 0).
 - GlobalFix and GlobalUnfix leave the block's handle in AX.
 - A discarded block counts no locks. GlobalWire gives its handle for the
   selector, GlobalUnWire, LockSegment and UnlockSegment the handle, and
   GlobalLock, GlobalUnlock and GlobalPageLock 0.
 - GlobalDiscard goes by the count: it doesn't discard a block with only a
-  page lock, and does once GlobalUnWire took that lock from the count.
+  page lock, and does once GlobalUnWire took that lock from the count. One
+  GlobalWire, GlobalLock, GlobalFix or LockSegment keeps it from it, and so
+  does a count of 255. The discard ends the page locks: a block that had
+  two and is made anew by GlobalReAlloc has none.
 - GlobalWire, GlobalUnWire, GlobalFix, GlobalUnfix, GlobalLock and
   GlobalUnlock take the block's selector as well as its handle. All ten
   functions give 0 for 0, a freed block and what never was one.

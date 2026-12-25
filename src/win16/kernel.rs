@@ -2671,6 +2671,11 @@ mod tests {
             if discardable != 0 {
                 assert_eq!(global_page_unlock(cpu, &[h]), Some(0));
                 assert_eq!(count(cpu), 0);
+                // Made anew, it has no page lock from before.
+                let moveable = global::GMEM_MOVEABLE;
+                assert_eq!(global::realloc(cpu, h as u16, 1000, moveable) as u32, h);
+                assert_eq!(global_page_unlock(cpu, &[h]), Some(0));
+                assert_eq!(count(cpu), 0);
             }
         }
         for h in [0, 0x7FF7] {
