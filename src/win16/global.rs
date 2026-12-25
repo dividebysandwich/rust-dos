@@ -420,7 +420,8 @@ pub(super) fn restore_resource(cpu: &mut Cpu, a: &Arena, size: u32) -> u16 {
 }
 
 /// GlobalLock: the block's selector (with offset 0), or 0 for a block
-/// that is discarded or isn't one.
+/// that is discarded or isn't one. A count of 255 stays, for `unlock` too
+/// (fixtures/probe-win16-globalunwire).
 pub fn lock(cpu: &mut Cpu, handle: u16) -> u16 {
     match arena_mut(&mut cpu.bus.win32.win16, handle) {
         Some(a) if a.base != 0 => {
@@ -431,34 +432,44 @@ pub fn lock(cpu: &mut Cpu, handle: u16) -> u16 {
     }
 }
 
-/// Take one from the lock count: whether the block is still locked.
-pub fn unlock(cpu: &mut Cpu, handle: u16) -> bool {
+/// Take one from the lock count: the locks left, 0 for no block.
+pub fn unlock(cpu: &mut Cpu, handle: u16) -> u8 {
     match arena_mut(&mut cpu.bus.win32.win16, handle) {
         Some(a) => {
-            a.lock = a.lock.saturating_sub(1);
-            a.lock > 0
+            if a.lock != 0xFF {
+                a.lock = a.lock.saturating_sub(1);
+            }
+            a.lock
         }
-        None => false,
+        None => 0,
     }
 }
 
 /// GlobalPageLock: the block's page locks with this one, which adds to
-/// the lock count too (fixtures/probe-win16-globalunwire). None for a
-/// block that is discarded or isn't one.
-pub fn page_lock(cpu: &mut Cpu, handle: u16) -> Option<u8> {
-    let a = arena_mut(&mut cpu.bus.win32.win16, handle).filter(|a| a.base != 0)?;
-    a.page_lock = a.page_lock.saturating_add(1);
-    a.lock = a.lock.saturating_add(1);
-    Some(a.page_lock)
+/// the lock count too (fixtures/probe-win16-globalunwire). 0 for a block
+/// that is discarded or isn't one, and for a selector that starts none.
+pub fn page_lock(cpu: &mut Cpu, handle: u16) -> u8 {
+    match arena_mut(&mut cpu.bus.win32.win16, handle) {
+        Some(a) if a.base != 0 => {
+            a.page_lock = a.page_lock.saturating_add(1);
+            a.lock = a.lock.saturating_add(1);
+            a.page_lock
+        }
+        _ => 0,
+    }
 }
 
-/// GlobalPageUnlock: the page locks left. It takes back only what
-/// GlobalPageLock counted.
+/// GlobalPageUnlock: the page locks left. With none it does nothing. With
+/// one that GlobalUnWire took from the lock count before, the count goes
+/// from 0 to 255 ("GLOBALPAGEUNLOCK 0/00FF" in
+/// fixtures/probe-win16-globalunwire).
 pub fn page_unlock(cpu: &mut Cpu, handle: u16) -> u8 {
     match arena_mut(&mut cpu.bus.win32.win16, handle) {
         Some(a) if a.page_lock > 0 => {
             a.page_lock -= 1;
-            a.lock = a.lock.saturating_sub(1);
+            if a.lock != 0xFF {
+                a.lock = a.lock.wrapping_sub(1);
+            }
             a.page_lock
         }
         _ => 0,

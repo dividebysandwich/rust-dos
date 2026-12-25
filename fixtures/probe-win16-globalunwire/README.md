@@ -15,7 +15,9 @@ each of the 16 combinations. It writes a line for each to
 and after the slash what GlobalFlags gave then, whose low byte is the lock
 count. The lines after them are a block that is locked with GlobalPageLock
 too, one that was freed, one that was discarded, and what LockSegment and
-UnlockSegment give.
+UnlockSegment give. Then come three locks and four unlocks with each pair,
+GlobalPageLock and GlobalPageUnlock included, and the cases that the last
+lines name.
 
 `build.sh` builds it with Open Watcom.
 
@@ -30,23 +32,35 @@ UnlockSegment give.
 
 - GlobalUnWire gives 0 while the block is still locked and FFFFh once it
   isn't, also when it wasn't locked before. It gives 0 for a freed block.
-- GlobalUnlock gives 1 while a discardable block is still locked, else 0.
-- GlobalWire and GlobalFix count up for every block, GlobalUnWire and
-  GlobalUnfix down.
+- GlobalUnlock gives the locks left of a discardable block, else 0.
+- GlobalWire and GlobalFix count up, GlobalUnWire and GlobalUnfix down, for
+  fixed, moveable and discardable blocks.
 - GlobalLock and GlobalUnlock count only for a discardable block. For the
   others GlobalLock gives the pointer, GlobalUnlock gives 0, and the count
-  stays as it was, whatever GlobalWire or GlobalFix made it.
+  stays as it was, whatever GlobalWire or GlobalFix made it. The program's
+  data segment is one of the others.
 - LockSegment and UnlockSegment count as GlobalLock and GlobalUnlock do,
   only for a discardable block. Both give the block's handle, for its
-  selector and for -1 (DS), and 0 for a freed block.
+  selector and for -1 (DS). They give 0 for a freed block and for a selector
+  that doesn't start one: an alias, or the second 64 KB's.
 - GlobalPageLock adds to the count too, and GlobalPageUnlock takes it back.
-  They give the page locks there are after the call.
+  They give the page locks there are after the call, and 0 for what isn't a
+  block's first selector. Without a page lock GlobalPageUnlock does nothing.
+- GlobalUnWire takes a page lock from the count as any other. The
+  GlobalPageUnlock after it then takes the count from 0 to 255.
+- A count of 255 stays, up and down.
+- A discarded block counts no locks. GlobalWire gives its handle for the
+  selector, GlobalUnWire, LockSegment and UnlockSegment the handle, and
+  GlobalLock, GlobalUnlock and GlobalPageLock 0.
+- GlobalDiscard doesn't discard a block with only a page lock.
+- TOOLHELP's wcLock is the count, page locks included, and wcPageLock the
+  page locks.
 
 ## What rust-dos does differently
 
 - GlobalFix and GlobalUnfix have no result. What they leave in AX differs:
   the same number for all blocks on Windows, the block's selector and 0 on
-  rust-dos. GlobalUnWire of a discarded block leaves that number too, and
-  gives FFFFh on rust-dos.
+  rust-dos.
 - The handle of a fixed block is its selector on rust-dos, and one less on
   Windows.
+- GlobalFlags of the program's data segment has the bit 0400h on Windows.

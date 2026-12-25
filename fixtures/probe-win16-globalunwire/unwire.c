@@ -8,7 +8,7 @@
 /* The real type: windows.h leaves out what GlobalUnfix gives. */
 typedef DWORD(WINAPI *CALL)(HGLOBAL);
 
-static char line[300];
+static char line[600];
 
 static void put(LPCSTR text) {
     HFILE out = _lopen(LOG, OF_WRITE);
@@ -70,6 +70,173 @@ static void one(LPCSTR kind, UINT flags) {
         }
 }
 
+/* A KERNEL call by its name, which has the results windows.h leaves out. */
+static DWORD run(LPCSTR name, UINT arg) {
+    return ((CALL)GetProcAddress(GetModuleHandle("KERNEL"), name))((HGLOBAL)arg);
+}
+
+/* `times` calls of `name` with `arg`: each one's AX and h's flags. */
+static void calls(LPCSTR name, UINT arg, HGLOBAL h, int times) {
+    wsprintf(line + lstrlen(line), ", %s", name);
+    while (times--) {
+        UINT ax = LOWORD(run(name, arg));
+        BOOL handle = ax == (UINT)h || ax == ((UINT)h | 1);
+        if (handle)
+            lstrcat(line, " handle");
+        else
+            wsprintf(line + lstrlen(line), " %u", ax);
+        wsprintf(line + lstrlen(line), "/%04X", GlobalFlags(h));
+    }
+}
+
+/* Three locks and four unlocks of each pair, and page locks of a block
+   with no other lock and with two. */
+static void counts(LPCSTR kind, UINT flags) {
+    static const char *pairs[4][2] = {{"GLOBALLOCK", "GLOBALUNLOCK"},
+                                      {"GLOBALWIRE", "GLOBALUNWIRE"},
+                                      {"LOCKSEGMENT", "UNLOCKSEGMENT"},
+                                      {"GLOBALPAGELOCK", "GLOBALPAGEUNLOCK"}};
+    int i;
+    for (i = 0; i < 5; i++) {
+        HGLOBAL h = GlobalAlloc(flags, 1000);
+        UINT sel = HIWORD(GlobalLock(h)), arg = i < 2 ? (UINT)h : sel;
+        const char **pair = pairs[i < 3 ? i : 3];
+        GlobalUnlock(h);
+        wsprintf(line, "%s", kind);
+        if (i == 4) calls("GLOBALFIX", (UINT)h, h, 0);
+        if (i == 4) run("GLOBALFIX", (UINT)h), run("GLOBALFIX", (UINT)h);
+        calls(pair[0], arg, h, 3);
+        put(line);
+        lstrcpy(line, " ");
+        calls(pair[1], arg, h, 4);
+        put(line);
+        GlobalFree(h);
+    }
+}
+
+/* TOOLHELP's GLOBALENTRY as far as wcPageLock, and room for the rest. */
+typedef struct {
+    DWORD dwSize, dwAddress, dwBlockSize;
+    HGLOBAL hBlock;
+    WORD wcLock, wcPageLock, rest[9];
+} ENTRY;
+
+static void more(void) {
+    BOOL(WINAPI *entry)(ENTRY FAR *, HGLOBAL);
+    ENTRY e;
+    HGLOBAL h;
+    UINT sel, alias, ds = HIWORD((LPSTR)line);
+    int i;
+    counts("fixed", GMEM_FIXED);
+    counts("moveable", GMEM_MOVEABLE);
+    counts("discardable", GMEM_MOVEABLE | GMEM_DISCARDABLE);
+
+    h = (HGLOBAL)LOWORD(GlobalHandle(ds));
+    wsprintf(line, "the program's data segment: %04X", GlobalFlags(h));
+    calls("LOCKSEGMENT", (UINT)-1, h, 2);
+    calls("UNLOCKSEGMENT", (UINT)-1, h, 2);
+    calls("GLOBALLOCK", (UINT)h, h, 2);
+    calls("GLOBALUNLOCK", (UINT)h, h, 2);
+    put(line);
+
+    h = GlobalAlloc(GMEM_MOVEABLE | GMEM_DISCARDABLE, 1000);
+    GlobalDiscard(h);
+    wsprintf(line, "discarded, handle %04X: GlobalWire %08lX", h, run("GLOBALWIRE", (UINT)h));
+    wsprintf(line + lstrlen(line), " GlobalLock %08lX", run("GLOBALLOCK", (UINT)h));
+    wsprintf(line + lstrlen(line), " GlobalFix %08lX", run("GLOBALFIX", (UINT)h));
+    calls("GLOBALUNLOCK", (UINT)h, h, 1);
+    calls("GLOBALUNWIRE", (UINT)h, h, 1);
+    calls("LOCKSEGMENT", (UINT)h, h, 1);
+    calls("UNLOCKSEGMENT", (UINT)h, h, 1);
+    calls("GLOBALPAGELOCK", (UINT)h, h, 1);
+    calls("GLOBALPAGEUNLOCK", (UINT)h, h, 1);
+    put(line);
+
+    h = GlobalAlloc(GMEM_MOVEABLE, 1000);
+    sel = HIWORD(GlobalLock(h));
+    lstrcpy(line, "page locks in the count");
+    calls("GLOBALWIRE", (UINT)h, h, 0);
+    run("GLOBALWIRE", (UINT)h);
+    calls("GLOBALPAGELOCK", sel, h, 1);
+    calls("GLOBALUNWIRE", (UINT)h, h, 3);
+    calls("GLOBALPAGEUNLOCK", sel, h, 2);
+    put(line);
+    GlobalFree(h);
+
+    h = GlobalAlloc(GMEM_MOVEABLE | GMEM_DISCARDABLE, 1000);
+    sel = HIWORD(GlobalLock(h));
+    GlobalUnlock(h);
+    lstrcpy(line, "a page lock alone");
+    calls("GLOBALPAGELOCK", sel, h, 1);
+    wsprintf(line + lstrlen(line), ", GlobalDiscard %s", (LPSTR)(GlobalDiscard(h) ? "does it" : "doesn't"));
+    wsprintf(line + lstrlen(line), "/%04X", GlobalFlags(h));
+    calls("GLOBALPAGEUNLOCK", sel, h, 1);
+    put(line);
+    GlobalFree(h);
+
+    h = GlobalAlloc(GMEM_MOVEABLE, 1000);
+    sel = HIWORD(GlobalLock(h));
+    alias = AllocSelector(sel);
+    lstrcpy(line, "by a second selector of the block");
+    calls("LOCKSEGMENT", alias, h, 1);
+    calls("UNLOCKSEGMENT", alias, h, 1);
+    calls("GLOBALPAGELOCK", alias, h, 1);
+    calls("GLOBALPAGEUNLOCK", alias, h, 1);
+    put(line);
+    FreeSelector(alias);
+    GlobalFree(h);
+
+    h = GlobalAlloc(GMEM_MOVEABLE, 100000L);
+    sel = HIWORD(GlobalLock(h)) + 8;
+    lstrcpy(line, "by the second 64 KB's selector");
+    calls("LOCKSEGMENT", sel, h, 1);
+    calls("UNLOCKSEGMENT", sel, h, 1);
+    calls("GLOBALPAGELOCK", sel, h, 1);
+    calls("GLOBALPAGEUNLOCK", sel, h, 1);
+    put(line);
+    GlobalFree(h);
+
+    lstrcpy(line, "of a freed block");
+    calls("GLOBALPAGELOCK", sel, h, 1);
+    calls("GLOBALPAGEUNLOCK", sel, h, 1);
+    lstrcat(line, ", of 0");
+    calls("GLOBALPAGELOCK", 0, h, 1);
+    calls("GLOBALPAGEUNLOCK", 0, h, 1);
+    put(line);
+
+    h = GlobalAlloc(GMEM_MOVEABLE, 1000);
+    for (i = 0; i < 254; i++) run("GLOBALFIX", (UINT)h);
+    wsprintf(line, "254 GlobalFix/%04X", GlobalFlags(h));
+    for (i = 0; i < 3; i++) {
+        run("GLOBALFIX", (UINT)h);
+        wsprintf(line + lstrlen(line), ", one more/%04X", GlobalFlags(h));
+    }
+    for (i = 0; i < 3; i++) {
+        run("GLOBALUNFIX", (UINT)h);
+        wsprintf(line + lstrlen(line), ", GlobalUnfix/%04X", GlobalFlags(h));
+    }
+    put(line);
+
+    h = GlobalAlloc(GMEM_MOVEABLE | GMEM_DISCARDABLE, 1000);
+    lstrcpy(line, "locked, then made one that isn't discardable");
+    GlobalLock(h);
+    GlobalReAlloc(h, 0, GMEM_MODIFY | GMEM_MOVEABLE);
+    wsprintf(line + lstrlen(line), "/%04X", GlobalFlags(h));
+    calls("GLOBALUNLOCK", (UINT)h, h, 1);
+    put(line);
+
+    h = GlobalAlloc(GMEM_MOVEABLE, 1000);
+    sel = HIWORD(GlobalLock(h));
+    run("GLOBALFIX", (UINT)h);
+    run("GLOBALPAGELOCK", sel);
+    entry = (void FAR *)GetProcAddress(LoadLibrary("TOOLHELP.DLL"), "GLOBALENTRYHANDLE");
+    e.dwSize = 36;
+    i = entry(&e, h);
+    wsprintf(line, "TOOLHELP after GlobalFix and GlobalPageLock: %d wcLock %u wcPageLock %u", i, e.wcLock,
+             e.wcPageLock);
+    put(line);
+}
+
 int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show) {
     HGLOBAL h, sel;
     _lclose(_lcreat(LOG, 0));
@@ -109,6 +276,7 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show) {
     GlobalFree(h);
     wsprintf(line, "a freed one: LockSegment %04X, UnlockSegment %04X", LockSegment((UINT)h | 1), result(h));
     put(line);
+    more();
     put("done");
     return 0;
 }
