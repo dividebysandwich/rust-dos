@@ -1139,7 +1139,7 @@ cap. `/api/status` has the cap in force as `video.fps_cap` (`"auto"`,
 a rate, or null for off), for a script to check before it quotes a
 frame rate, and the debug server's `POST /api/fps_cap` changes it for
 the rest of a run. The almanac may set the cap for a game, as it sets
-the machine's settings (`almanac_auto`), to `auto`, a rate or `off`.
+the machine's settings (`almanac`), to `auto`, a rate or `off`.
 
 ### Pixel art upscalers
 
@@ -2953,6 +2953,66 @@ writes uses the new names. The `rust-dos run` option `--win32` is now
   setting leaves the settings window so it can't be turned back on there,
   and saving the settings keeps the line. See [Shipping Rust-DOS with a
   game](#shipping-rust-dos-with-a-game).
+* `almanac` (*Almanac lookups* on the settings window's Emulator page)
+  looks a game up in almanac.rust-dos.com as it starts, by its program
+  file's name, size and checksums, which is all that is sent. If the
+  almanac has settings for it that differ from yours, Rust-DOS asks whether
+  to use them. For a game with a [game profile](#game-profiles) they go
+  into the profile. A program started from the prompt plays with them, and
+  your own come back once it has ended; the next time it gets them without
+  asking. A moderator's blessed settings win over the ones most reports
+  chose. Only the machine's settings (CPU, memory, sound cards and the
+  like), the [frame rate cap](#frame-rate-cap) and what draws the 3D cards
+  (OpenGL or software) come from it, never drives, commands or paths. The
+  values:
+  * `ask` (the default) asks before the settings are used.
+  * `apply` uses them for programs from the prompt without asking, which
+    counts as your yes if you choose `ask` later. Games with a profile keep
+    theirs.
+  * `off` (the default in a Linux distribution's package) sends nothing.
+    *Turn off Almanac lookups* in the question sets it. *Fetch settings
+    from Almanac* in the settings window still works.
+  * `never` is `off` for a copy shipped with a game, and also takes the
+    setting out of the settings window. See [Shipping Rust-DOS with a
+    game](#shipping-rust-dos-with-a-game).
+
+  The game waits three seconds at most for the answer, and Esc or a click
+  ends the wait: the game isn't looked up again in that run then. Without
+  an answer it starts with your settings, only the log says so, and nothing
+  more is asked in that run. What was answered is kept, so a game is looked
+  up again only when one of the settings that the almanac gave has changed,
+  or a week after the almanac didn't know it. A game with [known-good
+  settings](#known-good-settings) that it still has isn't looked up, nor is
+  a program from the prompt while your configuration file has its own. A
+  game whose profile has no `[launch]` section is looked up from its second
+  start on, by the program it ran last. One whose profile only runs its
+  installer so far isn't looked up. Of a packaged game's ways to start, only
+  the default one is looked up, and none if the package's `rust-dos.conf`
+  has `almanac=off` or the older `almanac_auto=false`.
+
+  Answers are kept in the `[almanac]` section of the game's profile, and for
+  programs from the prompt in the file `almanac-answers` in your
+  configuration folder, with a section for each program's MD5. To be asked
+  again, delete the section.
+
+  Saving the settings while a program plays with the almanac's writes your
+  own, with what you changed since it started. To keep the almanac's, pick
+  the game in *Fetch settings from Almanac*, then save. While the settings
+  window is open, what waits for the almanac starts once it closes.
+  Deterministic mode, `--hidden`, `--input-script`, `--record-input` and the
+  debug server never ask. A game's profile can turn the lookup off for the
+  game, but not on.
+
+  `almanac` replaces `almanac_auto`. `almanac_auto=true` works as
+  `almanac=apply`, and the next save writes it so. `almanac_auto=false` has
+  no effect any more, since the settings window wrote it into every file it
+  saved: to turn the lookup off, set `almanac=off`. Only in a package's own
+  configuration does it still turn the lookup off.
+
+  This and `version_check` are what Rust-DOS itself asks for on the
+  internet as it or a game starts. Besides them, a RetroAchievements login
+  that is kept logs in again, and a [LAN room](#playing-over-a-lan) or a
+  network that your configuration names is joined.
 * `guest_mounts` says what batch files and programs can mount: `inside`
   (the default), only what is in the folders you mounted, or `anywhere`.
   It is read from your own file only. See [What programs can
@@ -2960,21 +3020,6 @@ writes uses the new names. The `rust-dos run` option `--win32` is now
 * `run_lock` is the machine-wide [run lock](#the-run-lock): `on` (the
   default), `off`, or the directory to keep it in, relative to the
   configuration file's directory.
-* `almanac_auto` asks almanac.rust-dos.com for the settings players found
-  best for a program started from the prompt, by its file's name, size and
-  checksums, and starts it with them; your own settings come back once it
-  has ended. Saving the settings meanwhile leaves the almanac's out: it
-  writes your own, with what you changed since the program started, and
-  you have those changes after the program too. To keep the almanac's
-  settings, pick the game in *Fetch settings from Almanac* on the settings
-  window's Emulator page, then save. A moderator's blessed settings win
-  over the ones most reports chose. The program waits ten seconds at most
-  for the answer, and Esc ends the wait; while the settings window is open,
-  the answer waits until it closes. Only the machine's settings (CPU,
-  memory, sound cards and the like), the [frame rate cap](#frame-rate-cap)
-  and what draws the 3D cards (OpenGL or software) come from it, never
-  drives, commands or paths. A game launched from its profile and
-  deterministic mode never ask. `true` or `false` (the default).
 
 ### `[sound]`
 
@@ -3859,13 +3904,15 @@ Write the paths by the long names the setup shows, spaces included: the
 commands put a path with a space in double quotes, as COMMAND.COM in Windows
 95 and 98 reads them. Short names (`PROGRA~1` for `Program Files`, as `DIR`
 at the prompt shows them) are accepted too, alone or mixed with long ones in
-one path, and a path without a space makes its commands without quotes. A
-name that holds `+`, `,`, `;`, `=`, `[` or `]` has to be written as its
-short name. Keep `[autoexec]` for what has to happen before, such as `SET`
-lines or a `MOUNT`, and write the whole of `[autoexec]` yourself for a game
-that starts in another way (from its CD's menu program, or with a batch file
-that picks its options). A Windows setup run from the CD needs no `SET` line
-there: it gets TMP and TEMP naming `C:\WINDOWS\TEMP` ([a profile to start
+one path, and a path without a space makes its commands without quotes,
+unless the program has the name of a built-in command (`EDIT.COM`): the
+quotes then start the program and not the command. A name that holds `+`,
+`,`, `;`, `=`, `[` or `]` has to be written as its short name. Keep
+`[autoexec]` for what has to happen before, such as `SET` lines or a
+`MOUNT`, and write the whole of `[autoexec]` yourself for a game that starts
+in another way (from its CD's menu program, or with a batch file that picks
+its options). A Windows setup run from the CD needs no `SET` line there: it
+gets TMP and TEMP naming `C:\WINDOWS\TEMP` ([a profile to start
 from](#a-profile-to-start-from)). The settings window's Emulator page edits
 only the `[autoexec]` lines; the `[launch]` ones stay as they are in the
 file. A `[launch]` that names no `game`, or a path that isn't a full DOS
@@ -4281,7 +4328,10 @@ The profile has:
 - the installer's folder as D:, with what is written there kept in
   `saves/ID/D` (`-overlay`), so the installer stays as it was. The game
   doesn't start when that folder is gone: remove the `D=` line and
-  `[launch]`'s `installer=` before you delete it;
+  `[launch]`'s `installer=` before you delete it, and check that the
+  `C=` line names a folder outside it. The window offers one beside it
+  where it can: at the top of a drive or in your home folder, for
+  example, it offers one inside;
 - for a Windows installer, a Voodoo3, a Pentium II with 128 MB and the
   built-in Windows 98 SE. A DOS game keeps the settings of your
   configuration.
@@ -4314,7 +4364,7 @@ setup's script does. To find out:
 
 1. List the set's file groups, and each file with the groups that hold
    it, with
-   [`rust-dos unpack --list`](#unpacking-installshield-installers).
+   [`rust-dos unpack --list`](#unpacking-installer-archives).
 2. In an installation of the game, find a few files of each group. The
    folder under the install folder they are in is that group's
    `FOLDER`.
@@ -4970,9 +5020,9 @@ the prompt:
 
 | Type | Behaves like |
 |---|---|
-| `hdd` or `dir` (default) | A fixed disk. BIOS unit 80h and up. A host folder shows DOS a 1 GB disk of 16 KB clusters with 512 MB to 1 GB free, which drops as files are written; the built-in Windows sees more (see [docs/builtin-windows.md](docs/builtin-windows.md)). |
+| `hdd` or `dir` (default) | A fixed disk. BIOS unit 80h and up. A host folder shows DOS a 1 GB disk of 16 KB clusters with 512 MB to 1 GB free, which drops as files are written; the built-in Windows sees more (see [docs/builtin-windows.md](docs/builtin-windows.md)). A folder with more than 400 folders or 20,000 files in it, such as a whole disk of the host, counts as 64 MB in use, and what programs write to it. The folder is judged when a program first asks for the free space, and stays as it was judged while it is mounted. A save state loaded after a restart of rust-dos has it judged again. |
 | `floppy` or `fdd` | A removable 1.44 MB disk whose free space reflects its files. |
-| `cdrom` or `iso` | A read-only drive that programs detect through MSCDEX (INT 2Fh AX=15xxh) and as a remote drive. From a CD image it is a whole disc: raw and cooked sector reads, the volume descriptors, the table of contents, and audio tracks that play through the Sound Blaster mixer's CD volume. From a directory, only its files are available. |
+| `cdrom` or `iso` | A read-only drive that programs detect through MSCDEX (INT 2Fh AX=15xxh) and as a remote drive. From a CD image it is a whole disc: raw and cooked sector reads, the volume descriptors, the table of contents, and audio tracks that play through the Sound Blaster mixer's CD volume. From a directory, only its files are available, and a directory with more than 400 folders or 20,000 files shows as a full disc of 333,000 sectors. |
 
 `-ro` makes any drive read-only.
 
@@ -6843,12 +6893,13 @@ rust-dos make-config exo-layout --all --force "D:\Collection\Win9x\!win9x"
 A store or an installer that ships Rust-DOS with a game, and keeps it at
 the version it tested, sets it up like this:
 
-* Ship one configuration file for the machine, `rust-dos.conf`, next to
-  the executable or passed with `--config FILE`. Put
-  `version_check=never` in its `[emulator]` section: Rust-DOS then never
-  asks rust-dos.com for a newer version or says there is one, and the
-  setting is left out of the settings window. It has to be in this file:
-  a game profile's settings apply only when the game launches, after the
+* Ship one configuration file for the machine, `rust-dos.conf`, next to the
+  executable or passed with `--config FILE`. Put `version_check=never` and
+  `almanac=never` in its `[emulator]` section: Rust-DOS then never asks
+  rust-dos.com for a newer version or says there is one, never looks a
+  game's settings up in almanac.rust-dos.com, and both settings are left
+  out of the settings window. `version_check` has to be in this file: a
+  game profile's settings apply only when the game launches, after the
   check would have started.
 * Put each way of starting the game (the game, its setup program, a
   network game) in a [game profile](#game-profiles) in the `games` folder
@@ -6870,5 +6921,5 @@ limit, so without a connection it goes on as it would with one:
   window, and say there when they fail.
 * RetroAchievements asks the site only for a player who has logged in
   (a saved login logs in again at startup), on its own thread.
-* `almanac_auto` is off by default. When it is on, a program started
-  from the prompt waits up to ten seconds for the almanac's answer.
+* Looking a game up in the almanac (off with `almanac=never`) waits at most
+  three seconds as the game starts, and a failure only goes to the log.

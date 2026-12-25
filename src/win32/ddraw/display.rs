@@ -392,6 +392,10 @@ pub fn set_mode(cpu: &mut Cpu, owner: u32, w: u32, h: u32, bpp: u32) -> u32 {
 /// Glide's, the screen takes the mode's size (`display_changed`).
 fn set(cpu: &mut Cpu, owner: u32, w: u32, h: u32, bpp: u32, hz: u32) -> Option<Mode> {
     let old = display_mode(cpu);
+    // Whether the mode is on the screen, and not the text screen or a
+    // picture that DirectDraw's or the desktop's palette isn't for.
+    let on = screen_mode(cpu).is_some() || !owns_display(cpu) && cpu.bus.win32.user.desktop;
+    let colors = (on && old.2 == 8 && bpp == 8).then(|| screen::colors(cpu));
     // Before the mode set, which clears the new picture's part of video
     // memory. If the adapter has no such mode, the textures stay in
     // system memory, where they work as well.
@@ -404,6 +408,17 @@ fn set(cpu: &mut Cpu, owner: u32, w: u32, h: u32, bpp: u32, hz: u32) -> Option<M
     display.mode_owner = owner;
     *display.vdd_tid = 0;
     *display.dispdib_depth = 0;
+    // From one mode of 256 colours to another, the DAC keeps its colours.
+    // Windows writes those that DirectDraw or GDI put there last again,
+    // so it replaces any that the program wrote through the ports. From a
+    // mode of more colours the DAC gets the system palette, even if the
+    // primary surface has a palette still. So it is on Windows 98 SE with
+    // an S3 ViRGE's driver (fixtures/probe-ddraw-exclusive-palette).
+    if let Some(colors) = colors {
+        screen::set_colors(cpu, 0, &colors);
+    } else if owner != GLIDE {
+        crate::win32::gdi32::palette::show_system_palette(cpu);
+    }
     display_changed(cpu, old);
     // A mode DirectDraw changed has every window to paint again, with
     // its frame and an erase, as Windows 98 SE gives them

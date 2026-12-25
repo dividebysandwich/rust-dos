@@ -165,6 +165,13 @@ pub fn runs_a_line(name: &str) -> bool {
     ["CALL", "IF", "FOR", "LH", "LOADHIGH"].iter().any(|n| name.eq_ignore_ascii_case(n))
 }
 
+/// Whether `name`, without quotes, runs a built-in command whatever files
+/// there are. Those that stand for programs (`Z_PROGRAMS`: CONFIG, WIN)
+/// don't count: a program of the name in the current folder comes first.
+pub fn is_builtin(name: &str) -> bool {
+    builtin(name).is_some()
+}
+
 /// The command name at the start of a command line, and the rest of the
 /// line after it, as COMMAND.COM splits them. The name ends at a space or
 /// tab, or at one of `/ = , ;` (DIR/W, PATH=C:\DOS), which the rest begins
