@@ -2167,6 +2167,9 @@ impl Host for PageHost<'_> {
         self.cpu.bus.win32.version = new.win32_version;
         self.cpu.bus.win32.locale = new.win32_locale;
         self.cpu.bus.win32.desktop = new.win32_desktop();
+        // This one is for the programs that run too, as Mayday's profile
+        // sets it.
+        self.cpu.bus.win32.window_timers = new.window_timers;
         // Programs look for the host as they start. The built-in Windows
         // is the machine's (`Hardware::apply`), which waits for the program
         // running to end.

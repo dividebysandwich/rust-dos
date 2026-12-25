@@ -63,7 +63,8 @@ From `nextwin.c`:
 - If the window active before was destroyed, the Z order decides, also for
   an overlapped A with an owner. As A hides, the topmost window becomes
   active, and as A is destroyed, the next one under it. A disabled one is
-  passed over too.
+  passed over too. That the next one under A follows a disabled one as well
+  is assumed: C, which became active there, was also the topmost.
 - A popup (WS_POPUP) with an owner goes to the owner instead, whether
   Progman or another window of the program was active before ("owner of the
   popup A" and the two cases like it). Every window that goes in `gone.c` of
@@ -99,9 +100,11 @@ which starts the program at that moment.
   active before the program's first window. Where Windows goes back to it
   and leaves the program with no active window, rust-dos activates the
   owner of the window that goes, else the next window in the Z order: "top"
-  as "frame" hides, and B in 40 of the first 132 cases of `nextwin.c` and in
+  as "frame" hides, and B in 40 of the 176 cases of `nextwin.c` and in
   three of its capture cases. The capture ends there as on Windows. In the
   other cases the same window ends up active on both.
+- A minimize puts the window at the bottom of the Z order on Windows and
+  leaves it in place in rust-dos ("minimized while it was active").
 - `nextwin.c` doesn't get its program into the background in rust-dos, where
   there is no taskbar to bring to the front. So the case of the capture of a
   program in the background shows nothing about rust-dos.
