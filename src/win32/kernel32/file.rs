@@ -244,8 +244,9 @@ pub(crate) fn new_file(cpu: &mut Cpu, sft: u16, access: u32, share: u32) -> u32 
 
 /// Whether the file `name` is open with access or sharing that opening it
 /// with `access` and `share` conflicts with: each handle's access must be
-/// what the others share. Windows 95 takes no access as reading. The file
-/// of a program or DLL a process has loaded can't be opened for writing
+/// what the others share. Windows 95 takes no access as reading. Files on
+/// a CD aren't checked (`DiskController::on_cd`). The file of a
+/// program or DLL a process has loaded can't be opened for writing
 /// (`loaded_module`).
 pub(super) fn sharing_violation(cpu: &mut Cpu, name: &str, access: u32, share: u32) -> bool {
     if access & GENERIC_WRITE != 0 && loaded_module(cpu, name) {
@@ -274,7 +275,10 @@ pub(super) fn sharing_violation(cpu: &mut Cpu, name: &str, access: u32, share: u
                 access: theirs,
                 share: their_share,
                 ..
-            } if disk.handle_device(sft).is_none() && disk.handle_key(sft) == Some(key) => {
+            } if disk.handle_device(sft).is_none()
+                && !disk.on_cd(sft)
+                && disk.handle_key(sft) == Some(key) =>
+            {
                 conflicts(reading(theirs), share) || conflicts(access, their_share)
             }
             _ => false,
@@ -855,10 +859,7 @@ pub(super) fn get_file_information_by_handle(cpu: &mut Cpu, args: &[u32]) -> Opt
         set_error(cpu, ERROR_INVALID_FUNCTION);
         return Some(FALSE);
     };
-    let attributes = disk
-        .open_path(open.sft)
-        .and_then(|p| disk.get_file_attribute(&p).ok())
-        .map_or(0x20, |a| a as u32);
+    let attributes = disk.handle_attributes(open.sft).unwrap_or(0x20);
     let serial = disk
         .volume_serial(entry.drive)
         .unwrap_or(crate::interrupts::int21::VOLUME_SERIAL + entry.drive as u32);

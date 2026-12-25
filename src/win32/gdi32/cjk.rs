@@ -88,19 +88,25 @@ pub fn bitmap(c: u16) -> Option<Bitmap> {
 }
 
 /// The glyph `b` scaled to `em` pixels high (and `em` wide for one 16
-/// pixels wide, half that for one of 8), its rows as bit masks with the
-/// leftmost pixel in bit 0. A pixel is set where any of the pixels of
-/// `b` it covers is, so a glyph shrunk below 16 keeps its one-pixel
-/// strokes; enlarged, each pixel of `b` becomes a block.
+/// pixels wide, half that for one of 8), as `scaled_to` scales it.
 pub fn scaled(b: &Bitmap, em: i32) -> (i32, Vec<u64>) {
     let em = em.clamp(1, 64);
     let width = if b.width >= 16 { em } else { (em / 2).max(1) };
+    (width, scaled_to(b, width, em))
+}
+
+/// The glyph `b` scaled to `width` by `em` pixels (1 to 64 each), its rows
+/// as bit masks with the leftmost pixel in bit 0. A pixel is set where any
+/// of the pixels of `b` it covers is, so a glyph shrunk below 16 keeps its
+/// one-pixel strokes; enlarged, each pixel of `b` becomes a block.
+pub fn scaled_to(b: &Bitmap, width: i32, em: i32) -> Vec<u64> {
+    let (width, em) = (width.clamp(1, 64), em.clamp(1, 64));
     // The pixels of `b` from `i` of `n` pixels covers along `len`.
     let span = |i: i32, n: i32, len: i32| {
         let from = i * len / n;
         from..((i + 1) * len / n).max(from + 1)
     };
-    let rows = (0..em)
+    (0..em)
         .map(|y| {
             let src = span(y, em, HEIGHT).fold(0u16, |acc, sy| acc | b.rows[sy as usize]);
             (0..width).fold(0u64, |acc, x| {
@@ -108,8 +114,7 @@ pub fn scaled(b: &Bitmap, em: i32) -> (i32, Vec<u64>) {
                 if hit { acc | 1 << x } else { acc }
             })
         })
-        .collect();
-    (width, rows)
+        .collect()
 }
 
 #[cfg(all(test, feature = "cjk-font"))]

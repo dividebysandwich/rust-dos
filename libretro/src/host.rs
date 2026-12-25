@@ -28,6 +28,9 @@ pub struct Machine {
     pub pacer: Pacer,
     pub dirs: Dirs,
     pub base: Base,
+    /// Whether `base` is the player's own file, and not one that can have
+    /// come with the content.
+    pub own_base: bool,
     pub options: Values,
     pub overlay: Option<Overlay>,
     /// The content's own profile, if it is one or comes with one.
@@ -149,7 +152,7 @@ impl Machine {
         for warning in &prepared.warnings {
             self.warn(&format!("{}.conf: {}", id, warning));
         }
-        games::overlay_drives(&mut prepared, id, &self.dirs.saves())?;
+        let game_saves = games::overlay_drives(&mut prepared, id, &self.dirs.saves())?;
         let settings = content::frontend_settings(prepared.settings);
         if let Err(e) = self.apply(&settings) {
             self.warn(&e);
@@ -163,7 +166,13 @@ impl Machine {
         }
         let programs_before = self.cpu.programs_loaded;
         let replaced = games::drives_before(&self.cpu);
-        let failed = games::mount_profile_drives(&mut self.cpu, &prepared.drives);
+        let drives = &prepared.drives;
+        // A .conf loaded as content came with its game.
+        let content = self.profile.as_ref().is_some_and(|own| own.id == id);
+        let near = prepared.near.clone().or(content.then(Vec::new));
+        let failed =
+            games::mount_profile_drives(&mut self.cpu, drives, game_saves, near.as_deref());
+        self.cpu.bus.disk.guard.give_drives(&prepared.boots);
         if !failed.is_empty() {
             // A drive that can't be set up ends the start: the game would
             // run without it. The rest goes back as it was.
@@ -180,6 +189,7 @@ impl Machine {
                 input: None,
                 pad: None,
                 choose_after: false,
+                installs: false,
                 saves_lock: prepared.saves_lock,
                 lan,
             });
@@ -236,6 +246,7 @@ impl Machine {
             input,
             pad,
             choose_after: false,
+            installs: false,
             saves_lock: prepared.saves_lock,
             lan,
         });
@@ -313,6 +324,7 @@ impl Machine {
                         let dir = file.parent().unwrap_or(Path::new(".")).to_path_buf();
                         self.game.as_mut().unwrap().base = base.clone();
                         let home = content::home();
+                        let text = games::for_settings(&text);
                         games::prepare(&id, &base, &text, &dir, home.as_deref()).map(|prepared| {
                             let settings = content::frontend_settings(prepared.settings);
                             // The options are below the profile: what they
@@ -507,10 +519,13 @@ impl Host for Machine {
 
     fn launch_variant(&mut self, id: &str, variant: Option<&str>, tool: bool) -> Result<String, String> {
         let (text, dir) = self.game_profile(id)?;
-        let text = match variant {
+        let (text, left_out) = match variant {
             Some(variant) => games::variant_profile(&dir, &text, variant)?,
-            None => text,
+            None => (text, Vec::new()),
         };
+        for warning in &left_out {
+            self.warn(&format!("{}.conf: {}", id, warning));
+        }
         let message = self.start_game(id, &text, &dir)?;
         if let Some(game) = self.game.as_mut() {
             game.choose_after = tool;
@@ -660,6 +675,21 @@ impl Host for Machine {
             n => format!("{} is imported; {} settings didn't come across (see the log)", name, n),
         };
         Ok((id, message))
+    }
+
+    fn outside_drives(&self, id: &str) -> Option<rust_dos::outside_drives::OutsideDrives> {
+        let (text, dir) = self.game_profile(id).ok()?;
+        rust_dos::outside_drives::find(id, &text, &dir, content::home().as_deref())
+    }
+
+    fn allow_drives(
+        &mut self,
+        asked: &rust_dos::outside_drives::OutsideDrives,
+    ) -> Result<(), String> {
+        let (text, dir) = self.game_profile(&asked.id)?;
+        let home = content::home();
+        let text = rust_dos::outside_drives::allow(&text, &dir, home.as_deref(), asked);
+        config::replace_file(&self.profile_file(&asked.id), text.as_bytes())
     }
 
     fn current_directory(&self) -> String {

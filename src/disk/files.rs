@@ -160,7 +160,7 @@ impl DiskController {
                 _ => return Err(0x0C),
             }
             let handle = self.free_handle()?;
-            let id = FileId::Named(format!("{}:\\{}", drive_letter(drive), path));
+            let id = FileId::in_memory(drive, d, &path);
             let file = self.opened(data, drive, owner, id, filename, mode);
             self.insert(handle, file);
             return Ok(handle);
@@ -206,7 +206,12 @@ impl DiskController {
         if existing.as_ref().is_some_and(|m| m.is_dir) {
             return Err(0x05);
         }
-        let writable = self.is_writable(drive);
+        // rust-dos's own files are there to read.
+        let protected = (create || mode & 0x03 != 0) && crate::own_files::protects(&path);
+        if create && protected {
+            return Err(0x05);
+        }
+        let writable = self.is_writable(drive) && !protected;
         // The access the host's handle has.
         let (read, write) = match mode & 0x03 {
             0 => (true, false),
@@ -244,6 +249,10 @@ impl DiskController {
         let reused = existing
             .as_ref()
             .and_then(|meta| self.host_dirs.closed.take(&path, read, write, meta));
+        if write && !(missing && !create) {
+            let now = existing.as_ref().map(Size::of);
+            self.host_dirs.before_change(&path, || now);
+        }
         let opened = match reused {
             Some(file) => Ok(file),
             None if missing && !create => Err(std::io::ErrorKind::NotFound.into()),
@@ -487,7 +496,7 @@ impl DiskController {
         // A read-only file isn't replaced, even where the host would let
         // us (root on Unix writes files without write permission).
         let existing = hostfs::metadata(&path).ok();
-        if existing.as_ref().is_some_and(|m| m.readonly) {
+        if existing.as_ref().is_some_and(|m| m.readonly) || crate::own_files::protects(&path) {
             return Err(0x05);
         }
         self.host_dirs.closed.drop_under(&path);
@@ -496,6 +505,8 @@ impl DiskController {
         // (#3206). A file that wasn't there was made then too.
         let now: std::time::SystemTime = crate::hosttime::now().into();
         let when = stamp.map_or(Some(now), |(time, date)| dos_to_system_time(time, date));
+        let was = existing.as_ref().map(Size::of);
+        self.host_dirs.before_change(&path, || was);
         let written = hostfs::File::create(&path).and_then(|mut file| {
             file.write_all(data)?;
             file.flush()?;
@@ -556,10 +567,17 @@ impl DiskController {
             return Err(self.missing_error(filename));
         }
         self.check_writable(drive)?;
+        if crate::own_files::protects(&path) {
+            return Err(0x05);
+        }
         self.host_dirs.closed.drop_under(&path);
+        self.host_dirs.before_change(&path, || Size::at(&path));
         let removed = hostfs::remove_file(&path);
         self.host_dirs.changed();
         self.host_dirs.touched(&path);
+        if removed.is_ok() {
+            self.host_dirs.removed(&path);
+        }
         self.host_aliases.touched(&path);
         removed.map_err(|_| 0x05)
     }
@@ -686,6 +704,9 @@ impl DiskController {
             return Err(0x05);
         }
         let target = parent.join(self.entry_name(leaf));
+        if [&source, &target].iter().any(|path| crate::own_files::protects_name(path)) {
+            return Err(0x05);
+        }
         self.host_dirs.closed.drop_under(&source);
         self.host_dirs.closed.drop_under(&target);
         // A name no entry has may still be one the host knows: a Windows
@@ -704,6 +725,7 @@ impl DiskController {
         if host_short && hostfs::exists(&aside) {
             return Err(0x05);
         }
+        self.host_dirs.before_change(&source, || Size::at(&source));
         let renamed = if host_short {
             hostfs::rename(&source, &aside).and_then(|()| {
                 hostfs::rename(&aside, &target).inspect_err(|_| {
@@ -715,6 +737,7 @@ impl DiskController {
         };
         self.host_dirs.changed();
         if renamed.is_ok() {
+            crate::own_files::forget_folders();
             let from_leaf = from.rsplit(['\\', '/', ':']).next().unwrap_or(from);
             let from_leaf = self.dos_component(from_leaf);
             self.host_dirs.renamed(&source, &target, &from_leaf, leaf);
@@ -723,6 +746,7 @@ impl DiskController {
             if let (FileId::Host(old), FileId::Host(new)) = (source_id, self.file_id(to)) {
                 self.moved_files(Self::host_files_moved(&old, &new));
             }
+            self.written_files_moved(&source, &target);
             // A folder's entries keep their aliases wherever it goes.
             self.host_aliases.moved(&source, &target);
             self.host_aliases.touched(&source);
@@ -743,7 +767,7 @@ impl DiskController {
                 // A fetched file has its own date; the others, made in
                 // memory, the drive's.
                 return Ok(match &open.id {
-                    FileId::Named(name) => match self.virtual_file(name) {
+                    FileId::Named(name) | FileId::Disc(_, name) => match self.virtual_file(name) {
                         Some(Node::Fetched(file)) => (file.time, file.date),
                         _ => (MEMORY_TIME, MEMORY_DATE),
                     },
@@ -854,8 +878,10 @@ impl DiskController {
         self.settle(handle);
         match &self.open_files.get(&handle).ok_or(0x06u8)?.data {
             OpenData::Fat { volume, at, .. } => volume.set_time(*at, time, date),
-            OpenData::Host(f, Some(_)) => {
+            OpenData::Host(f, Some(path)) => {
                 if let Some(t) = dos_to_system_time(time, date) {
+                    // A search's listing has the file's time.
+                    self.host_dirs.touched(path);
                     // A host that refuses keeps the file's own time, as
                     // before.
                     let _ = f.set_modified(t);
@@ -879,10 +905,13 @@ impl DiskController {
         true
     }
 
-    /// How many files programs have open on `drive`. Mounting the drive
-    /// again closes them (`close_drive_files`).
+    /// How many files that programs have open on `drive` close when the
+    /// drive is mounted again (`close_drive_files`).
     pub fn files_open_on(&self, drive: u8) -> usize {
-        self.open_files.iter().filter(|&(&sft, f)| sft >= FIRST_FILE && f.drive == drive).count()
+        self.open_files
+            .iter()
+            .filter(|&(&sft, open)| Self::goes_with_drive(sft, open, drive))
+            .count()
     }
 
     /// A handle (or FCB) that referred to the open file `sft` is closed

@@ -40,7 +40,7 @@ crate::state_fields!(Installed { fourcc, hdrvr, id });
 
 /// The W32 section's version that saves the installed codecs a process
 /// has open (`State::installed`). An older state has none.
-pub const INSTALLED_SAVED: u16 = 231;
+pub const INSTALLED_SAVED: u16 = 244;
 
 /// The handle of the first installed codec. A handle fits 16 bits, as
 /// the built-in codecs' do.

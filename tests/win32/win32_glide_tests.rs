@@ -1236,7 +1236,7 @@ fn gr_lfb_write_region_writes_the_rectangle() {
         assert_eq!(row(2), red, "{test}: row 7");
         // The whole dwords went to the card as runs, two in each 5-6-5
         // row and the three 8-8-8 pixels; the program draws no triangle,
-        // which would be a run too.
+        // which could be a run too.
         let card = cpu.bus.voodoo.as_ref().unwrap();
         let runs = card.describe(Now::default());
         assert_eq!(runs["run_writes"], 2 * 2 + 3u64, "{test}: the run writes");

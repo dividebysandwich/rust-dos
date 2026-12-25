@@ -1,0 +1,11 @@
+a reset answers AA
+DSP version 3.02
+after a reset: 76 gives 8A, 27 gives 0C
+with none: 76 gives 2B, 27 gives A8
+after a reset: 76 gives 8A, 27 gives 0C
+after a reset: A5 gives DD, 5A gives DC
+with none: A5 gives A8, 5A gives A8
+after a mixer reset: 76 gives 88, 27 gives 0A
+after a reset: 76 gives 8A
+after a reset: 76 gives 8A, 27 gives 0C
+done

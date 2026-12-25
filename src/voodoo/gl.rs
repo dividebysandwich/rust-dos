@@ -4008,8 +4008,11 @@ pub(crate) mod tests {
                 renderer.run(&gl, recording.clone());
                 // Something drawn over the picture (a message) goes on top.
                 let base = Frame::new(w as u32, h as u32);
+                // So does a black pixel of Windows' cursor, though `base`,
+                // which doesn't have the card's picture, is black there.
                 let mut screen = base.clone();
                 screen.rgba[..3].copy_from_slice(&[1, 2, 3]);
+                screen.cursor_pixels = vec![(h / 2 * w + w / 2) as u32];
                 let (_, size) = renderer.composite(&gl, &screen, &base, 0..h).unwrap();
                 assert_eq!(size, (w as u32, h as u32));
                 let mut composed = vec![0; w * h * 4];
@@ -4031,6 +4034,7 @@ pub(crate) mod tests {
             let mut reference = vec![0; w * h * 4];
             v.render(&mut reference, w);
             reference[..3].copy_from_slice(&[1, 2, 3]);
+            reference[(h / 2 * w + w / 2) * 4..][..3].fill(0);
             for (limits, composed) in pictures {
                 let bad: Vec<usize> = (0..w * h)
                     .filter(|&i| composed[i * 4..i * 4 + 3] != reference[i * 4..i * 4 + 3])

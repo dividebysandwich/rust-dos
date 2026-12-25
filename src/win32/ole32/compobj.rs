@@ -20,6 +20,12 @@
 //! other works. An object of the multithreaded apartment, or of an
 //! interface with no type library or proxy/stub DLL to copy its calls,
 //! is called directly by any thread of its process.
+//!
+//! Wine's compobj.c is under the LGPL 2.1 or later: Copyright 1995 Martin
+//! von Loewis, Copyright 1998 Justin Bradford, Copyright 1999 Francis
+//! Beaudet, Copyright 1999 Sylvain St-Germain, Copyright 2002 Marcus
+//! Meissner, Copyright 2004 Mike Hearn, Copyright 2005-2006 Robert Shearman
+//! (for CodeWeavers).
 
 use super::{calls, state};
 use crate::cpu::Cpu;
