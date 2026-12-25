@@ -105,6 +105,36 @@ fn axes_at_the_same_place_trip_one_at_a_time() {
     }
 }
 
+#[test]
+fn axes_close_to_each_other_trip_one_at_a_time() {
+    // A stick pushed one way leans a little the other way too, which takes
+    // that axis past the reads where the other stick's axes rest. It still
+    // drops alone, or the game would miss it while the stick is held there.
+    for lean in -10..=10 {
+        let near = lean as f32 / 220.0;
+        for axes in [
+            [near, -1.0, 0.0, 0.0],
+            [1.0, near, 0.0, 0.0],
+            [near, near, 0.0, 0.0],
+            [near, 0.0, 0.0, near],
+            [0.0, near, near, 0.0],
+        ] {
+            let mut bus = bus_with(JoystickType::FourAxis);
+            bus.joystick.set_pad(0, pad(axes, 0));
+            let counts = poll_by_dropped_bits(&mut bus);
+            for (axis, count) in counts.iter().enumerate() {
+                let expected = 10 + ((axes[axis] + 1.0) / 2.0 * 440.0).round() as u32;
+                let count = count.unwrap_or_else(|| panic!("{axes:?}: axis {axis} never alone"));
+                // At most 3 reads for the axis, and 3 for those before it.
+                assert!(
+                    (expected..=expected + 6).contains(&count),
+                    "{axes:?}: axis {axis} read {count}, not {expected}"
+                );
+            }
+        }
+    }
+}
+
 fn pad(axes: [f32; 4], buttons: u16) -> Option<PadState> {
     Some(PadState { axes, buttons })
 }

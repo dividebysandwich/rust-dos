@@ -24,9 +24,12 @@ sound card and the controls are as the setup left them.
   low-colour game. There the figure stands for 2 s, turns left, turns
   right (the stick) and walks (the pad's B, the port's first button).
 - **What it shows:** in the calibration the first stick's dot is in the
-  corner it is pushed to, and in the middle at rest. In the game the
+  corner it is pushed to, and in the middle at rest once the stick has
+  been to both corners. Before that, at the first stop, the launcher has
+  no range yet and draws it in the lower right corner, where the second
+  stick's dot stays, since that stick isn't moved. In the game the
   figure stands still until the stick turns it. A build whose axes all
-  trip at the same read keeps the dot in the middle at all four stops,
+  trip at the same read keeps both dots in the middle at all four stops,
   and its figure turns round by itself.
 - **What it reaches:** the game port's one-shots (`GamePort::read` in
   `src/joystick.rs`), polled by `K.EXE` and `GTA8.EXE` themselves.

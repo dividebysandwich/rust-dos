@@ -9,8 +9,8 @@
 //! calibrate (Carrier Command steers its cursor with the joystick) see the
 //! stick where it is whatever the emulated CPU's speed. It also trips once
 //! that many 2.5 µs have passed in emulated time, as on the real thing, for
-//! games that wait and read the port once. A controller's axes at the same
-//! place trip a read apart (`AXIS_APART`), as no two of a card's timers are
+//! games that wait and read the port once. No two axes of a controller take
+//! the same number of reads (`apart`), as no two of a card's timers are
 //! alike. The buttons are the high four bits, low while pressed.
 
 use crate::mouse::{BUTTON_LEFT, BUTTON_RIGHT, MouseState};
@@ -215,6 +215,25 @@ fn trip(pos: f32) -> u32 {
     TRIP_MIN + ((pos.clamp(-1.0, 1.0) + 1.0) / 2.0 * TRIP_RANGE as f32).round() as u32
 }
 
+/// A controller's `trips` (A x, A y, B x, B y) as the port's timers have
+/// them, no two alike: each `AXIS_APART` later than the one before it, and
+/// later still while an axis before it has that read. Without the second
+/// step, an axis a read or two away from another one would trip with it: a
+/// stick pushed up that leans 1% to the right has its x where joystick B
+/// rests, and the program would miss it for as long as it is held there.
+fn apart(mut trips: [Option<u32>; 4]) -> [Option<u32>; 4] {
+    for axis in 1..trips.len() {
+        let (before, rest) = trips.split_at_mut(axis);
+        if let Some(trip) = &mut rest[0] {
+            *trip += axis as u32 * AXIS_APART;
+            while before.contains(&Some(*trip)) {
+                *trip += 1;
+            }
+        }
+    }
+    trips
+}
+
 /// What the game port answers from, `JoystickType::Auto` resolved.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Layout {
@@ -357,12 +376,13 @@ impl GamePort {
         let elapsed_ns = self.armed_at_ns.map_or(u64::MAX, |armed_at_ns| now_ns.saturating_sub(armed_at_ns));
         let count = self.read_count;
         self.read_count = count.saturating_add(1);
-        let (trips, buttons) = self.state(mouse);
+        let (mut trips, buttons) = self.state(mouse);
         // (The mouse is where the program put its pointer: it stays exact.)
-        let apart = if self.layout() == Layout::Mouse { 0 } else { AXIS_APART };
+        if self.layout() != Layout::Mouse {
+            trips = apart(trips);
+        }
         let mut value = 0xF0 & !(buttons << 4);
         for (bit, trip) in trips.iter().enumerate() {
-            let trip = trip.map(|t| t + bit as u32 * apart);
             if trip.is_some_and(|t| count < t && elapsed_ns < u64::from(t) * TRIP_READ_NS) {
                 value |= 1 << bit;
             }
