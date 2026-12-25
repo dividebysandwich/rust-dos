@@ -251,6 +251,11 @@ pub fn process_ended(cpu: &mut Cpu, pid: u32) {
     }
 }
 
+/// Whether `handle` is an open wave out device's.
+pub fn is_handle(cpu: &mut Cpu, handle: u32) -> bool {
+    out_of(cpu, handle).is_some()
+}
+
 /// The open device `handle`, by its place.
 fn out_of(cpu: &mut Cpu, handle: u32) -> Option<usize> {
     wave(cpu).outs.iter().position(|o| o.handle == handle)

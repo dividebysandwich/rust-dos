@@ -337,9 +337,18 @@ fn no_message(cpu: &Cpu, id: u32) -> u32 {
 
 /// waveInGetDevCapsA(id, caps, size) and midiInGetDevCapsA: there is no input
 /// device. A number that no id can be is a bad handle, as for the output
-/// devices.
+/// devices, but an open output device's handle isn't one: Windows 98 SE
+/// gives 11 for it with no place for the answer
+/// (fixtures/probe-winmm-device-id), and Wine's midi.c expects 2 for an open
+/// MIDI out device's with one.
 fn input_get_dev_caps(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (id, at) = (args[0], args[1]);
+    if midi::is_handle(cpu, id) || wave::is_handle(cpu, id) {
+        return Some(match at {
+            0 => MMSYSERR_INVALPARAM,
+            _ => MMSYSERR_BADDEVICEID,
+        });
+    }
     Some(match device_id(id) {
         Ok(_) if at == 0 => no_message(cpu, id),
         Ok(MAPPER) => MMSYSERR_BADDEVICEID,
@@ -707,7 +716,10 @@ mod tests {
         let handle = cpu.bus.guest_read_32(at);
         let sent = midi::midi_out_message(cpu, &[handle, 0x7FF0, 0, 0]);
         assert_eq!(sent, Some(MMSYSERR_NOTSUPPORTED));
+        assert_eq!(input_get_dev_caps(cpu, &[handle, at, 4]), Some(2));
+        assert_eq!(input_get_dev_caps(cpu, &[handle, 0, 4]), Some(11));
         assert_eq!(midi::midi_out_close(cpu, &[handle]), Some(MMSYSERR_NOERROR));
+        assert_eq!(input_get_dev_caps(cpu, &[handle, at, 4]), Some(5));
         // 11025 Hz, 8 bits, mono; WAVE_MAPPED opens the mapper.
         for (i, word) in [0x1_0001, 11025, 11025, 0x8_0001, 0].iter().enumerate() {
             cpu.bus.guest_write_32(at + 0x40 + 4 * i as u32, *word);
@@ -717,6 +729,7 @@ mod tests {
         let handle = cpu.bus.guest_read_32(at);
         let sent = wave::wave_out_message(cpu, &[handle, 0x7FF0, 0, 0]);
         assert_eq!(sent, Some(MMSYSERR_NOTSUPPORTED));
+        assert_eq!(input_get_dev_caps(cpu, &[handle, 0, 48]), Some(11));
         assert_eq!(wave::wave_out_get_id(cpu, &[handle, at]), Some(0));
         assert_eq!(cpu.bus.guest_read_32(at), MAPPER);
         for id in [0, 0xFFFF, MAPPER, 0x1_0000, 0x1_FFFF] {
