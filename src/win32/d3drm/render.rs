@@ -573,9 +573,12 @@ fn seen(cpu: &mut Cpu, clip: Option<&Matrix>, shown: &[Shown]) -> Vec<Seen> {
                 all.push(Seen::Some);
                 continue;
             }
-            all.extend((0..=more).map(|group| match mesh.groups.get_mut(group) {
-                Some(group) if group.bounds().hidden(clip, place) => Seen::NoGroup,
-                _ => Seen::Some,
+            all.extend((0..=more).map(|group| {
+                let around = mesh.groups.get_mut(group).map(Group::bounds);
+                match around.is_some_and(|around| around.hidden(clip, place)) {
+                    true => Seen::NoGroup,
+                    false => Seen::Some,
+                }
             }));
         }
         all

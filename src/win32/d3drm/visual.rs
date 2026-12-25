@@ -791,6 +791,7 @@ pub(super) fn add_group(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             material: Since(0),
             ready: Since(0),
             shiny: Since(false),
+            around: None,
         });
         mesh.groups.len() as u32 - 1
     })?;
