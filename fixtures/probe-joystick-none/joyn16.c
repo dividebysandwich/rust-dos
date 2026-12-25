@@ -26,7 +26,7 @@ static void changed(const char *name, void *at, unsigned size)
 
 int PASCAL WinMain(HINSTANCE self, HINSTANCE before, LPSTR line, int show)
 {
-    static const UINT ids[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 0xFFFF};
+    static const UINT ids[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 0xFFFE, 0xFFFF};
     UINT count, id, i;
     HWND window = CreateWindow("STATIC", "joyn16", WS_OVERLAPPED, 0, 0, 90, 90,
                                0, 0, self, 0);
@@ -55,8 +55,9 @@ int PASCAL WinMain(HINSTANCE self, HINSTANCE before, LPSTR line, int show)
         changed("JOYINFO", info, sizeof info);
         changed("threshold", threshold, sizeof threshold);
     }
-    for (i = 0; i < 3; i++) {
-        static const UINT some[] = {0, 15, 16};
+    for (i = 0; i < 4; i++) {
+        static const UINT some[] = {0, 15, 16, 0xFFFF};
+        static BYTE room[80];
         UINT c, p, t, k, b;
         id = some[i];
         c = joyGetDevCaps(id, 0, sizeof(JOYCAPS));
@@ -68,6 +69,9 @@ int PASCAL WinMain(HINSTANCE self, HINSTANCE before, LPSTR line, int show)
                 wsprintf(text, "id %u: null joyGetDevCaps %u, joyGetPos %u, joyGetThreshold %u, joySetCapture "
                                "without a window %u, with a bad one %u\r\n",
                          id, c, p, t, k, b));
+        c = joyGetDevCaps(id, (JOYCAPS FAR *)room, 0);
+        p = joyGetDevCaps(id, (JOYCAPS FAR *)room, 4);
+        _lwrite(file, text, wsprintf(text, "  joyGetDevCaps with size 0 %u and 4 %u\r\n", c, p));
     }
     _lwrite(file, "done\r\n", 6);
     _lclose(file);

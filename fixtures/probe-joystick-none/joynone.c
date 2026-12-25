@@ -40,9 +40,9 @@ static void changed(const char *name, void *at, unsigned size)
     unsigned i, n = 0;
     put("  %s:", name);
     for (i = 0; i < size; i++)
-        if (b[i] != 0x5A && n++ < 24)
+        if (b[i] != 0x5A && n++ < 404)
             put(" %u=%02X", i, b[i]);
-    put(n > 24 ? " and %u more\r\n" : "\r\n", n - 24);
+    put(n > 404 ? " and %u more\r\n" : "\r\n", n - 404);
 }
 
 typedef UINT(WINAPI *NumDevs)(void);
@@ -61,11 +61,16 @@ void start(void)
     DevCaps dev_caps;
     Pos pos;
     PosEx pos_ex;
-    static const UINT ids[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 0xFFFF, 0xFFFFFFFF};
+    static const UINT ids[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 0xFFFE, 0xFFFF,
+                               0x10000, 0x1000F, 0x1FFFF, 0xFFFFFFFF};
     UINT id, i;
     JOYCAPSA caps;
     JOYINFO info;
     JOYINFOEX ex;
+    static union {
+        JOYINFOEX ex;
+        char room[104];
+    } big;
     DWORD *words;
     unsigned k;
     GetThreshold get_threshold;
@@ -102,13 +107,16 @@ void start(void)
         changed("JOYINFO", &info, sizeof info);
     }
     /* Other sizes and flags of JOYINFOEX. */
-    for (i = 0; i < 4; i++) {
-        static const DWORD size[] = {sizeof ex, sizeof ex, 40, 0}, flags[] = {0, JOY_RETURNX, JOY_RETURNALL, JOY_RETURNALL};
-        fill(&ex, sizeof ex);
-        ex.dwSize = size[i];
-        ex.dwFlags = flags[i];
-        put("joyGetPosEx with size %u and flags %X: %u\r\n", size[i], flags[i], pos_ex(0, &ex));
-        changed("past the flags", (char *)&ex + 8, sizeof ex - 8);
+    for (i = 0; i < 16; i++) {
+        /* More than the structure is there, for the larger sizes. */
+        static const DWORD size[] = {52, 52, 40, 0, 51, 53, 56, 104, 52, 52, 52, 52, 52, 52, 52, 52},
+                           flags[] = {0, JOY_RETURNX, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x100, 0x200, 0x400, 0x800,
+                                      0x10000, 0x20000, 0x40000, 0xFFFFFFFF};
+        fill(&big, sizeof big);
+        big.ex.dwSize = size[i];
+        big.ex.dwFlags = flags[i];
+        put("joyGetPosEx with size %u and flags %X: %u\r\n", size[i], flags[i], pos_ex(0, &big.ex));
+        changed("past the flags", big.room + 8, sizeof big - 8);
     }
     get_threshold = (GetThreshold)GetProcAddress(winmm, "joyGetThreshold");
     set_threshold = (SetThreshold)GetProcAddress(winmm, "joySetThreshold");
@@ -129,15 +137,16 @@ void start(void)
         put(", joyReleaseCapture %u\r\n", release(id));
     }
     /* Null pointers and a window that isn't there. */
-    for (i = 0; i < 3; i++) {
-        static const UINT some[] = {0, 15, 16};
+    for (i = 0; i < 5; i++) {
+        static const UINT some[] = {0, 15, 16, 0xFFFF, 0xFFFFFFFF};
         id = some[i];
         put("id %u: null joyGetDevCaps %u, joyGetPos %u, joyGetPosEx %u, joyGetThreshold %u", id,
             dev_caps(id, 0, sizeof caps), pos(id, 0), pos_ex(id, 0), get_threshold(id, 0));
         put(", joySetCapture without a window %u", capture(0, id, 100, FALSE));
         put(" and with a bad one %u\r\n", capture((HWND)0x1234, id, 100, FALSE));
         put("  joyGetDevCaps with size 0 %u", dev_caps(id, &caps, 0));
-        put(" and 4 %u\r\n", dev_caps(id, &caps, 4));
+        put(" and 4 %u", dev_caps(id, &caps, 4));
+        put(", null with size 0 %u\r\n", dev_caps(id, 0, 0));
     }
     put("done\r\n");
     CloseHandle(log);

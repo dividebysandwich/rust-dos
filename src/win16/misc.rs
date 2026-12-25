@@ -1596,12 +1596,14 @@ fn joy_caps16(cpu: &mut Cpu, caps: u32, caps16: u32, size: u32) {
 fn joy_get_dev_caps(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let caps = thunk::scratch32(cpu, JOYCAPS31_SIZE);
     let out = if args[1] == 0 { 0 } else { caps };
+    // Without room for any of it the call can succeed.
+    let size = if args[2] == 0 { 0 } else { JOYCAPS31_SIZE };
     go_at(
         cpu,
         caps,
         MM,
         "joyGetDevCapsA",
-        &[args[0], out, JOYCAPS31_SIZE],
+        &[args[0], out, size],
         vec![P_JOY_CAPS, caps, args[1], args[2]],
     )
 }
@@ -2294,7 +2296,7 @@ fn mci_free_command_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// A task ended: its multimedia timers, its captures of a joystick and the
 /// calls queued for it go.
 pub fn task_ended(cpu: &mut Cpu, tid: u32) {
-    joy::task_ended16(cpu);
+    joy::task_ended16(cpu, tid);
     crate::win32::winmm::timer::task_ended16(cpu, tid);
     cpu.bus.win32.win16.mmsystem.calls.retain(|c| c[0] != tid);
 }
