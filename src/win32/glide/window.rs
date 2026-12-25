@@ -56,7 +56,7 @@ pub fn opening(cpu: &mut Cpu, version: u32, args: &[u32]) -> Option<u32> {
         }
     };
     // Glide's window covers its mode already.
-    let covers = display::glide_picture(cpu) && state(cpu).window.0 == window;
+    let covers = display::glide_picture(cpu) && (*state(cpu).window).0 == window;
     if window == 0 || covers || !has_user32(cpu) {
         let vars = opened(cpu, version, args, window);
         return tell(cpu, vars);
