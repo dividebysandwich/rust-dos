@@ -314,10 +314,33 @@ fn a_timer_s_message_has_get_tick_count_s_time_with_the_win31_shims() {
     assert_eq!(late, 0, "{log}");
 }
 
+/// Without the shims a task's timer of 10 ms comes at its period, and with
+/// `window_timers=win98` at Windows 98's ticks, 55 ms apart
+/// (fixtures/probe-win16-ticks, timers.c on Windows 98 SE), give or take
+/// the millisecond in which each message is taken. A task with Windows
+/// 3.1's shims has Windows 3.1's ticks with either.
 #[test]
-fn a_timer_comes_at_its_period_without_the_shims() {
-    let (step, log) = run_code("ticks_timer_98", &timer_period(10), false);
-    assert!((10..=11).contains(&step), "{step}\n{log}");
+fn a_timer_comes_at_its_period_or_windows_98s_ticks_without_the_shims() {
+    use rust_dos::config::WindowTimers;
+    let step = |test: &str, timers, win31: bool| {
+        run_with(test, program(&timer_period(10), CODE), |cpu, _| {
+            cpu.bus.win32.window_timers = timers;
+            if win31 {
+                cpu.bus.win32.shims = shims::win31::WIN31;
+            }
+        })
+    };
+    let (ms, log) = step("ticks_timer_fast", WindowTimers::default(), false);
+    assert!((10..=11).contains(&ms), "{ms}\n{log}");
+    let (ms, log) = step("ticks_timer_98", WindowTimers::Win98, false);
+    assert!((54..=56).contains(&ms), "{ms}\n{log}");
+    for (test, timers) in [
+        ("ticks_timer_fast_win31", WindowTimers::Fast),
+        ("ticks_timer_98_win31", WindowTimers::Win98),
+    ] {
+        let (ms, log) = step(test, timers, true);
+        assert!(is_tick(ms), "{ms}\n{log}");
+    }
 }
 
 /// `step_of(GET_TICK_COUNT)` as the file VAMPIRE.EXE, padded to the game's

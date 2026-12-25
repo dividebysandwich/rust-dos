@@ -354,6 +354,34 @@ impl Indeo3Dither {
     }
 }
 
+/// When the built-in Windows' window timers come (`window_timers`): at
+/// Windows 98 SE's ticks, 55 ms apart, or each after its own period, as in
+/// rust-dos 1.11 (`win32::has_fast_window_timers`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub enum WindowTimers {
+    Win98,
+    #[default]
+    Fast,
+}
+
+impl WindowTimers {
+    /// "win98" or "fast".
+    pub fn parse(s: &str) -> Option<Self> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "win98" => Some(Self::Win98),
+            "fast" => Some(Self::Fast),
+            _ => None,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Win98 => "win98",
+            Self::Fast => "fast",
+        }
+    }
+}
+
 /// Where the built-in Windows reads the outlines of Arial, Times New
 /// Roman and Courier New from (`windows_fonts`). A file that isn't found
 /// there, or can't be read, is drawn from the bundled Liberation font

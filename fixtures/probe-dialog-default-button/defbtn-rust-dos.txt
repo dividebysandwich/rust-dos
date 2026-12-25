@@ -1458,4 +1458,61 @@ two push buttons, the dialog has DS_CONTROL and is modeless
   the dialog gets DM_GETDEFID
   WM_COMMAND 1, 0 from 0
   after the key: focus 6, text 1
+list that WM_INITDIALOG hides and two push buttons
+  WM_INITDIALOG with 5
+  returns 1
+  6 gets WM_GETDLGCODE 00 = 2020
+  6 gets the focus
+  6 gets WM_GETDLGCODE 00 = 2020
+  6 gets WM_GETDLGCODE 00 = 2020
+  7 gets WM_GETDLGCODE 00 = 2020
+  5 gets WM_GETDLGCODE 00 = 0081
+  6 gets BM_SETSTYLE 1, 1
+  open: focus 6, DM_GETDEFID 534B:1, buttons 6:1 7:0
+  6 gets WM_GETDLGCODE with key 0D = 2010
+  6 gets WM_GETDLGCODE 00 = 2010
+  WM_COMMAND 6, 0 from 6
+  after the key: focus 6, text 0
+list that WM_INITDIALOG hides and two push buttons, FALSE
+  WM_INITDIALOG with 5
+  returns 0
+  6 gets WM_GETDLGCODE 00 = 2020
+  6 gets the focus
+  open: focus 6, DM_GETDEFID 534B:1, buttons 6:0 7:0
+  6 gets WM_GETDLGCODE with key 0D = 2020
+  6 gets WM_GETDLGCODE 00 = 2020
+  the dialog gets DM_GETDEFID
+  WM_COMMAND 1, 0 from 0
+  after the key: focus 6, text 0
+list that WM_INITDIALOG hides, push button and default push button
+  WM_INITDIALOG with 5
+  returns 1
+  6 gets WM_GETDLGCODE 00 = 2020
+  6 gets the focus
+  6 gets WM_GETDLGCODE 00 = 2020
+  6 gets WM_GETDLGCODE 00 = 2020
+  7 gets WM_GETDLGCODE 00 = 2010
+  7 gets BM_SETSTYLE 0, 1
+  5 gets WM_GETDLGCODE 00 = 0081
+  6 gets BM_SETSTYLE 1, 1
+  open: focus 6, DM_GETDEFID 534B:7, buttons 6:1 7:0
+  6 gets WM_GETDLGCODE with key 0D = 2010
+  6 gets WM_GETDLGCODE 00 = 2010
+  WM_COMMAND 6, 0 from 6
+  after the key: focus 6, text 0
+push button that WM_INITDIALOG hides and two push buttons
+  WM_INITDIALOG with 5
+  returns 1
+  6 gets WM_GETDLGCODE 00 = 2020
+  6 gets the focus
+  6 gets WM_GETDLGCODE 00 = 2020
+  6 gets WM_GETDLGCODE 00 = 2020
+  7 gets WM_GETDLGCODE 00 = 2020
+  5 gets WM_GETDLGCODE 00 = 2020
+  6 gets BM_SETSTYLE 1, 1
+  open: focus 6, DM_GETDEFID 534B:1, buttons 5:0 6:1 7:0
+  6 gets WM_GETDLGCODE with key 0D = 2010
+  6 gets WM_GETDLGCODE 00 = 2010
+  WM_COMMAND 6, 0 from 6
+  after the key: focus 6, text 1
 done
