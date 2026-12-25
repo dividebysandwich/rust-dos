@@ -36,7 +36,11 @@ fn another(section: Section, key: &str, default: Option<&str>) -> String {
     ];
     let more = ["opengl", "exact", "fast", "new", "sb2", "opl2", "nearest", "ask", "one", "left"];
     let more = more.into_iter().chain(["rain", "mono", "zeros", "real", "us", "de", "gm", "4x", "linear"]);
-    let mut values = VALUES.into_iter().chain(more);
+    // And the words with which the warning about a wrong value says the
+    // right ones: "invalid gl_api 'x' (auto, desktop or es)".
+    let warned = config(&line(section, key, "default-of-nothing")).warnings.join(" ");
+    let words = warned.split(|c: char| !c.is_ascii_alphanumeric() && !"_.-:".contains(c));
+    let mut values = VALUES.into_iter().chain(more).chain(words).filter(|value| !value.is_empty());
     let found = values.find(|value| {
         let config = config(&line(section, key, value));
         let value = raw(&Settings::from_config(&config), section, key);
