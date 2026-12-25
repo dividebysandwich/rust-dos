@@ -379,8 +379,8 @@ const DEPTHS: [u16; 4] = [24, 32, 16, 8];
 /// 256 colours; or 0. As MCIAVI does on Windows 98 SE
 /// (`fixtures/probe-vfw-installed-codec`), it asks the codecs in
 /// ICMODE_FASTDECOMPRESS and, when all refuse, in ICMODE_DECOMPRESS, and
-/// asks the one it finds for its own choice of format first. MCIAVI then
-/// asks for 8, 16, 24 and 32 bits in the window's size, and in the film's
+/// asks the one it finds for its own choice of format first. MCIAVI then,
+/// on the probe's screen, asks for 8, 16, 24 and 32 bits in the window's size, and in the film's
 /// when the codec refuses those. Here the pictures are drawn from 24
 /// bits, so that is asked for first, and 8 bits, in the codec's colours
 /// (ICM_DECOMPRESS_GET_PALETTE), last. The size is always the film's,

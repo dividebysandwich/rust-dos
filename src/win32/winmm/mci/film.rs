@@ -176,7 +176,8 @@ pub(super) fn decode(cpu: &mut Cpu, i: usize, m: &Media, target: u32, now: u64) 
         let n = video.next_frame(film.at, target);
         let (data, key) = video.frame(n);
         if data.is_empty() {
-            // It repeats the frame before.
+            // It repeats the frame before, so the codec isn't asked, which
+            // no probe has checked.
             film.at = Some(n);
             continue;
         }

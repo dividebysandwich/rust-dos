@@ -235,10 +235,11 @@ fn send(cpu: &mut Cpu, handle: u32, step: u32, message: u32, p1: u32, p2: u32, r
         call::finish(cpu, resume, 0);
         return;
     };
-    // DRV_DISABLE and DRV_FREE are the DLL's, not a driver's, and have no
-    // id. DRV_OPEN has 3 on Windows 98 SE, and 4 with another driver open
-    // (fixtures/probe-vfw-installed-codec). The first parameter of OpenDriver's DRV_OPEN is a text, which
-    // Windows 98 SE leaves empty (fixtures/probe-vfw-installed-codec).
+    // As on Windows 98 SE (fixtures/probe-vfw-installed-codec): DRV_DISABLE
+    // and DRV_FREE are the DLL's, not a driver's, and have no id. DRV_OPEN
+    // has 3, and 4 with the DLL open already. How it counts drivers of
+    // several DLLs isn't known: here each open one counts. The first
+    // parameter of OpenDriver's DRV_OPEN is a text, which is empty.
     let (proc, id) = (driver.proc, driver.id);
     let id = match step {
         STEP_DISABLE | STEP_FREE | STEP_REFUSED_DISABLE | STEP_REFUSED_FREE => 0,
