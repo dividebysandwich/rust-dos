@@ -67,8 +67,8 @@ without a frame, clipping, `CS_SAVEBITS` and `CS_PARENTDC`.
 `rgnbegin.c` has a window that gives itself a new region between BeginPaint
 and EndPaint, as the arrow of LEGO Creator: Knights' Kingdom does, and logs
 the messages, the DC's clip box and the picture. It also logs what is to
-paint after a show and other changes. `results-rgnbegin-win98se-86box.txt`
-shows:
+paint after a show and other changes. `results-rgnbegin-rust-dos.txt` is
+rust-dos's log. `results-rgnbegin-win98se-86box.txt` shows:
 
 - A show has all of the window painted, also outside its region, and its
   children, one that the region hides too. So has InvalidateRect. If the
