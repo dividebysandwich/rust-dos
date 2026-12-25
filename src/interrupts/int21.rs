@@ -3,7 +3,7 @@ use std::borrow::Cow;
 use chrono::{Datelike, Timelike};
 use iced_x86::Register;
 
-use super::utils::{pattern_to_fcb, read_asciiz_bytes, read_asciiz_string, read_dta_template};
+use super::utils::{pattern_to_fcb, read_asciiz_string, read_dta_template};
 use crate::audio::play_sdl_beep;
 use crate::cpu::{Cpu, CpuFlags, CpuState};
 use crate::disk::{CharDevice, DriveKind, LOCK_VIOLATION, ends_in_separator, parse_drive_prefix};
@@ -1154,10 +1154,7 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
         0x4B => {
             let mode = cpu.get_al();
             let name_addr = cpu.get_physical_addr(cpu.ds(), cpu.dx());
-            // A name's bytes beyond ASCII stay as they are, so that the disk
-            // finds it (`dosstr`).
-            let filename =
-                crate::dosstr::from_bytes(&read_asciiz_bytes(&mut cpu.bus, name_addr));
+            let filename = read_asciiz_string(&mut cpu.bus, name_addr);
 
             // Helpers that a game fix answers without running them
             // (`game_fixes`: MicroProse's DSWAP.EXE and PLAYER.EXE).
@@ -1309,8 +1306,7 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
                 // qualified path after the environment. Programs find their
                 // own directory with it, and DOS extenders their EXE file.
                 env_block.extend_from_slice(&[0x01, 0x00]);
-                let path = crate::dosstr::to_bytes(&cpu.program_path(&target_filename));
-                env_block.extend_from_slice(&path);
+                env_block.extend_from_slice(cpu.program_path(&target_filename).as_bytes());
                 env_block.push(0);
 
                 // The child's environment gets a memory block of its own,

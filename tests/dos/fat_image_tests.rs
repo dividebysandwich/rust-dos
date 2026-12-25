@@ -175,51 +175,6 @@ fn floppy_images_are_dos_drives() {
     assert_eq!(cpu.bus.read_8(dpb + 0x17), 0xF0);
 }
 
-/// EXEC starts a program whose 8.3 name has a letter beyond ASCII, as on
-/// Windows 98 SE (fixtures/probe-dos-command-line), and the program finds
-/// the name's own bytes after its environment.
-#[test]
-fn exec_starts_a_program_with_a_letter_beyond_ascii_in_its_name() {
-    #[rustfmt::skip]
-    let parent = [
-        0xB4, 0x4A,             // MOV AH,4Ah: shrink to 1000h paragraphs
-        0xBB, 0x00, 0x10,       // MOV BX,1000h
-        0xCD, 0x21,             // INT 21h
-        0xB8, 0x00, 0x4B,       // MOV AX,4B00h
-        0xBB, 0x00, 0x02,       // MOV BX,0200h
-        0xBA, 0x00, 0x03,       // MOV DX,0300h
-        0xCD, 0x21,             // INT 21h
-        0xF4,                   // HLT
-    ];
-    let dir = fatimage::scratch("exec_beyond_ascii");
-    let files: [(&str, &[u8]); 2] = [("PARENT.COM", &parent), ("CAF_.COM", &[0xF4])];
-    let mut bytes = fatimage::image(FLOPPY_1440, None, &[], &files);
-    let at = bytes.windows(11).position(|name| name == b"CAF_    COM").unwrap();
-    bytes[at + 3] = 0x90;
-    let image = fatimage::write(&dir, "disk.img", &bytes);
-    let mut cpu = cpu(&dir);
-    mount(&mut cpu, DRIVE_A, &image);
-
-    assert!(cpu.load_executable("A:\\PARENT.COM", None));
-    let psp = cpu.current_psp;
-    let base = psp as usize * 16;
-    cpu.bus.write_16(base + 0x202, 0x0280);
-    cpu.bus.write_16(base + 0x204, psp);
-    cpu.bus.load_bytes(base + 0x280, &[0x00, 0x0D]);
-    cpu.bus.load_bytes(base + 0x300, b"A:\\CAF\x90.COM\0");
-    for _ in 0..1000 {
-        if cpu.current_psp != psp {
-            break;
-        }
-        cpu.step();
-    }
-    assert_ne!(cpu.current_psp, psp, "EXEC failed, AX={:04X}", cpu.ax());
-    let environment = cpu.bus.read_16(cpu.current_psp as usize * 16 + 0x2C) as usize * 16;
-    let block: Vec<u8> = (0..0x400).map(|i| cpu.bus.read_8(environment + i)).collect();
-    let end = block.windows(4).position(|w| w == [0, 0, 1, 0]).unwrap() + 4;
-    assert!(block[end..].starts_with(b"A:\\CAF\x90.COM\0"), "{:02X?}", &block[end..end + 16]);
-}
-
 /// DOS's FindNext goes on from the directory slot after the file it
 /// found. Windows 98 Setup's DELTEMP empties its folder by deleting each
 /// file FindFirst and FindNext give it; counting the files left instead

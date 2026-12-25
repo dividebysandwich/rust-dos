@@ -40,7 +40,7 @@ name. A redirection is taken out of the line and the blanks around it
 stay. CALL, IF, FOR, LH, a pipe and `COMMAND.COM /C` change nothing.
 COMMAND.COM's own command tail ends at a CR: in the command after /C, and
 before a /C, which it then doesn't see. An LF doesn't end it. A switch
-can follow another without a blank (`/E:512/C`).
+can follow `/E:512` without a blank (`/E:512/C`).
 
 **A Win32 program's command line** is a name and that command tail, with
 a blank before it if it doesn't start with one:
@@ -54,16 +54,19 @@ a blank before it if it doesn't start with one:
   also for `A&B.EXE` and `T(1).EXE`. A console program gets them too if
   the name before its arguments has a character beyond ASCII (`CAFÉ.EXE`,
   `ÉT\CHILD.EXE`, `5°.EXE`). For EXEC that is the name it was given:
-  `child.exe`, started from the folder `ÉT`, gets none.
+  `child.exe`, started from the folder `ÉT`, gets none. Arguments beyond
+  ASCII (`CHILD é É`) bring no quotes.
+- Characters beyond ASCII are in the ANSI code page, in the name and in
+  the arguments. DOS has them in the OEM one.
 
 From COMMAND.COM, a line longer than a command tail reaches a Win32
 program whole.
 
 **The path** after the environment of a DOS program that COMMAND.COM
-starts is the one in 8.3 names.
-GetModuleFileNameA gives a Win32 program the one in long names, in upper
-case, also when it was started by its 8.3 one. A DLL beside it has the
-long folder too, and so has Toolhelp's name for the process.
+starts is the one in 8.3 names. GetModuleFileNameA gives a Win32 program
+the one in long names, also when it was started by its 8.3 one, with the
+letters of ASCII in upper case. A DLL beside it has the long folder too,
+and so has Toolhelp's name for the process.
 
 **A Windows 3.1 program** gets the arguments in WinMain without the
 blanks before them, and with those after them. GetModuleFileName gives it
@@ -87,9 +90,11 @@ the path in 8.3 names, from COMMAND.COM and from EXEC.
   Windows 98 SE gives the same characters, and counts the CR after them.
   A Win32 program gets those 126 too, and not the whole line (#5345).
 - In a host folder, the 8.3 names are ASCII only (`CAF~1.EXE`), so the
-  lines with characters beyond ASCII start nothing there. On a disk image
-  the 8.3 names start the programs. These get the characters as DOS has
-  them, in the OEM code page, where Windows gives the ANSI ones (#5346).
+  lines with such characters in a name start nothing there. On a disk
+  image COMMAND.COM starts `CAFÉ.EXE` and `ÉT\CHILD.EXE`. It doesn't find
+  `Café.exe`, and EXEC finds none of these names (#5348).
+- A Win32 program gets characters beyond ASCII, in its 8.3 path and in its
+  arguments, as DOS has them, in the OEM code page (#5346).
 - A COMMAND.COM without a command doesn't read its lines from a file that
   its input was redirected to (#5347), and waits for a key. `lines.bat`
   leaves out the lines where a build could stop at that: those with
