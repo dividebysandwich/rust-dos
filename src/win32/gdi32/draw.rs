@@ -2449,27 +2449,24 @@ struct Picking {
     /// and "2x2 to 3x1: 0 1 1", in results-printer-win98se-86box.txt).
     ends: bool,
     /// Shrinks in BLACKONWHITE or WHITEONBLACK mode merge pixels: all but
-    /// those from a DIB or a DIB section that change no format
-    /// (`shrinks_unmerged`) and
-    /// those between a bitmap of the screen's format and another or the
-    /// screen, a display DC or a window, where the BLACKONWHITE lines are
-    /// their COLORONCOLOR lines, on the 8- and 16-bit desktops and the S3
-    /// Trio64's 32-bit one ("pick more bitmap to bitmap BLACKONWHITE 4x2
-    /// to 2x1: 5 7", "merge more 32 bits bitmap to window BLACKONWHITE 4x2
-    /// to 2x1: 5 7" in results-depth-trio64-win98se-86box.txt). On the S3
-    /// ViRGE's 24-bit desktop they merge there too ("4x2 to 2x1: 0145
+    /// some from a DIB or a DIB section (`shrinks_unmerged` has which),
+    /// and those between a bitmap of the screen's format and another or
+    /// the screen, a display DC or a window, where the BLACKONWHITE lines
+    /// are their COLORONCOLOR lines, on the 8- and 16-bit desktops and the
+    /// S3 Trio64's 32-bit one ("pick more bitmap to bitmap BLACKONWHITE
+    /// 4x2 to 2x1: 5 7", "merge more 32 bits bitmap to window BLACKONWHITE
+    /// 4x2 to 2x1: 5 7" in results-depth-trio64-win98se-86box.txt). On the
+    /// S3 ViRGE's 24-bit desktop they merge there too ("4x2 to 2x1: 0145
     /// 2367" in results-depth-win98se-86box.txt). Between the screen,
     /// display DCs and windows they merge on every desktop ("merge more
     /// 32 bits window to window BLACKONWHITE 4x2 to 2x1: 0145 2367" in
     /// results-depth-trio64-win98se-86box.txt, "merge more 24 bits
     /// display to display" in results-depth-win98se-86box.txt).
-    /// The display driver keeps from merging only a plain copy: through
-    /// another ROP but on the 8-bit desktop ("mirror sweep 8 bits bitmap
-    /// BLACKONWHITE SRCAND 4x2 to 2x1 target +x+y source +x+y: 808000
-    /// 808080" in results-depth-win98se-86box.txt), or mirrored one way
-    /// (the target or the source, across or down, but not both), a shrink
-    /// merges between those bitmaps, and between one and the screen, a
-    /// display DC or a window, too
+    /// Only a plain copy goes unmerged: through another ROP, but from 8
+    /// bits to 8 bits ("mirror sweep 8 bits bitmap BLACKONWHITE SRCAND 4x2
+    /// to 2x1 target +x+y source +x+y: 808000 808080" in
+    /// results-depth-win98se-86box.txt), or mirrored one way (the target
+    /// or the source, across or down, but not both), all of these merge
     /// ("merge more 32 bits bitmap to bitmap BLACKONWHITE 4x2 to 2x1
     /// NOTSRCCOPY: 2367 0145", "4x2 to 2x1 SRCINVERT: 2367 0145", "4x1
     /// to 2x1 mirrored: - 23 01", "1x4 to 1x2 mirrored down: - 23 01",
@@ -2692,15 +2689,16 @@ fn drivers(cpu: &Cpu, surface: &Surface, depth: u32) -> bool {
 /// Whether a plain shrink from `src` to `dst` merges no pixels in
 /// BLACKONWHITE and WHITEONBLACK (`Picking::merge`), each with whether it
 /// is the display driver's (`drivers`), on a desktop `depth` bits a pixel.
-/// A shrink merges where its pixels change format on the way, and at 24
-/// bits ("16 555 to 16 555: 5 7 | 5 7" against "16 565 to 16 555: 5 7 |
+/// Mostly a shrink merges where its pixels change format on the way, and at
+/// 24 bits ("16 555 to 16 555: 5 7 | 5 7" against "16 565 to 16 555: 5 7 |
 /// 0145 2367" and "24 to 24" in fixtures/probe-stretch-sections). The
-/// driver draws DIBs of the screen's format, sections and the ones given
-/// to a function, as its own pixels ("8 to window", "StretchDIBits 8 to
+/// driver draws DIBs of the screen's format, sections and the ones given to
+/// a function, as its own pixels ("8 to window", "StretchDIBits 8 to
 /// window"), and 8-bit ones on a 16-bit desktop too. GDI does so into a
 /// 16-bit section, but not from another section ("StretchDIBits 8 to 16
 /// 555" against "8 to 16 555"). The driver's own go into a section with
-/// pixels merged ("bitmap to 8").
+/// pixels merged, its format or not ("bitmap to 8"). Only BLACKONWHITE was
+/// probed from DIBs and sections of one format; WHITEONBLACK follows it.
 fn shrinks_unmerged(src: (&Surface, bool), dst: (&Surface, bool), depth: u32) -> bool {
     let ((src, from_driver), (dst, to_driver)) = (src, dst);
     let given = src.target == Target::Memory;

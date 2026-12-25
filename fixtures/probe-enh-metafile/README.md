@@ -183,10 +183,12 @@ committed with LF.
   pixel of the source's size the other way too; s / 2, less 1 across, when
   stretching; and s - d / 2, less 1 down the page, when shrinking. In
   `BLACKONWHITE` a shrink ANDs the source pixels each target pixel
-  leaves out with the one it shows, unless both are bitmaps of the
-  screen's format on the 8- and 16-bit desktops or the S3 Trio64's
-  32-bit one; on the S3 ViRGE's 24-bit desktop those merge too ("pick
-  more bitmap to bitmap BLACKONWHITE 4x2 to 2x1: 0145 2367" in
+  leaves out with the one it shows, but for some from DIBs and DIB
+  sections of 8, 16 and 32 bits (`fixtures/probe-stretch-sections`),
+  and unless both are bitmaps of the screen's format on the 8- and
+  16-bit desktops or the S3 Trio64's 32-bit one; on the S3 ViRGE's
+  24-bit desktop those merge too ("pick more bitmap to bitmap
+  BLACKONWHITE 4x2 to 2x1: 0145 2367" in
   `results-depth-win98se-86box.txt`, ": 5 7" in
   `results-depth-trio64-win98se-86box.txt`). `merge_more` (in the
   same logs) adds `WHITEONBLACK`, which merges by OR where

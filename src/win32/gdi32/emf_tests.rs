@@ -1694,18 +1694,27 @@ fn a_shrink_mirrored_or_not_through_srccopy_merges_between_bitmaps() {
 }
 
 /// A BLACKONWHITE shrink from a DIB or a DIB section merges the pixels it
-/// leaves out only where their format changes: every SRCCOPY and SRCAND
-/// column of the probe on the Trio64's desktops. 3-D Ultra Pinball shrinks
-/// its table from an 8-bit section, and merged indices were streaks of
-/// other colors.
+/// leaves out where Windows 98 SE does, mostly where their format changes
+/// (`draw::shrinks_unmerged`): every SRCCOPY and SRCAND column of the
+/// probe on the Trio64's desktops and the ViRGE's 24-bit one. 3-D Ultra
+/// Pinball shrinks its table from an 8-bit section, and merged indices
+/// were streaks of other colors.
 #[test]
 fn a_shrink_from_a_section_merges_where_the_format_changes() {
-    let log =
+    let trio =
         include_str!("../../../fixtures/probe-stretch-sections/results-trio64-win98se-86box.txt");
+    let virge = include_str!("../../../fixtures/probe-stretch-sections/results-win98se-86box.txt");
     let mut m = Machine::new("stretch-sections-merge");
     let mut lines = 0;
-    for bits in [8, 16, 32] {
-        set_depth(&mut m, bits);
+    for (bits, log) in [(8, trio), (16, trio), (32, trio), (24, virge)] {
+        if bits == 24 {
+            // The ViRGE's True Color is 24 bits.
+            *m.cpu.bus.vga.adapter = crate::video::adapter::Adapter::S3Virge;
+            m.cpu.bus.win32.desktop_depth = crate::config::DesktopDepth::TrueColor24;
+            crate::win32::user32::paint::ensure_desktop(&mut m.cpu);
+        } else {
+            set_depth(&mut m, bits);
+        }
         let part = log.split(&format!("desktop {bits} bits")).nth(1).unwrap();
         for line in part.lines().skip(1) {
             if line.starts_with("desktop") || line == "done" {
@@ -1725,7 +1734,7 @@ fn a_shrink_from_a_section_merges_where_the_format_changes() {
             }
         }
     }
-    assert_eq!(lines, 630);
+    assert_eq!(lines, 742);
 }
 
 /// 4 by 2 pixels of the probe's kind `from` shrunk to 2 by 1 of the kind
@@ -1761,9 +1770,13 @@ fn shrink_from(m: &mut Machine, from: &str, to: &str, given: bool, rop: u32) -> 
     let (from_dc, from_bitmap, pixels) = make(m, from);
     let (white, black) = (0x00FF_0062, 0x42);
     let mut shown = [String::new(), String::new()];
-    for k in 0..8 {
+    // What all white pixels give, which is a gray from 5:5:5 bits.
+    let mut blank = [0; 2];
+    for k in [8, 0, 1, 2, 3, 4, 5, 6, 7] {
         m.call("PatBlt", &[from_dc, 0, 0, 8, 8, white]);
-        m.call("PatBlt", &[from_dc, k % 4, k / 4, 1, 1, black]);
+        if k < 8 {
+            m.call("PatBlt", &[from_dc, k % 4, k / 4, 1, 1, black]);
+        }
         m.call("PatBlt", &[to_dc, 0, 0, 8, 8, white]);
         m.call("SetStretchBltMode", &[to_dc, 1]);
         if given {
@@ -1774,7 +1787,10 @@ fn shrink_from(m: &mut Machine, from: &str, to: &str, given: bool, rop: u32) -> 
             m.call("StretchBlt", &[to_dc, 0, 0, 2, 1, from_dc, 0, 0, 4, 2, rop]);
         }
         for (x, shown) in shown.iter_mut().enumerate() {
-            if m.call("GetPixel", &[to_dc, x as u32, 0]) != 0xFF_FFFF {
+            let color = m.call("GetPixel", &[to_dc, x as u32, 0]);
+            if k == 8 {
+                blank[x] = color;
+            } else if color != blank[x] {
                 *shown += &k.to_string();
             }
         }

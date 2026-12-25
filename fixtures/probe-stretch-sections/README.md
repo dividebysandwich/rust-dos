@@ -39,13 +39,19 @@ In BLACKONWHITE:
   window" on the 5:6:5 one, "16 555 to 16 555". A bitmap of the screen's
   format as the source merges into any section ("bitmap to 8").
 - 8-bit pixels don't merge on a 16-bit desktop either, into a window or a
-  bitmap, nor with StretchDIBits into a 16-bit section ("StretchDIBits 8 to
-  16 555"). From an 8-bit section into a 16-bit one they do ("8 to 16
-  555").
+  bitmap, nor, on any desktop, with StretchDIBits into a 16-bit section
+  ("StretchDIBits 8 to 16 555"). From an 8-bit section into a 16-bit one
+  they do ("8 to 16 555").
+- A bitmap of the screen's format doesn't merge into a window or another
+  such bitmap, but on the 24-bit desktop ("bitmap to window").
 - Everything else merges: other changes of format, and 1, 4 and 24 bits.
 - Through another ROP than SRCCOPY only 8 bits to 8 bits don't merge.
-- A mirrored shrink merges always.
+- With the target running back every shrink merges.
+
+StretchDIBits on a 24-bit desktop, WHITEONBLACK, RLE DIBs and metafiles'
+DIB records weren't probed here. rust-dos draws them by the same rules.
 
 ## What rust-dos does
 
-The branch gives every line of the Trio64's results.
+The branch gives every line of the Trio64's results. The ViRGE's 24-bit
+desktop wasn't run in rust-dos.
