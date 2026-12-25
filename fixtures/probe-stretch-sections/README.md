@@ -15,6 +15,12 @@ the two target pixels depends on: in COLORONCOLOR, then in BLACKONWHITE
 with SRCCOPY, SRCAND, NOTSRCCOPY, and SRCCOPY with the target running back.
 "5 7" merges nothing, "0145 2367" merges all.
 
+The lines that start with "more" have the shrinks that the log's first line
+names: in WHITEONBLACK, with both sides or the source alone running back, up
+instead of back, and of other sizes. Their sources are also the window, an
+8-bit section whose color table runs from white to black ("8 other") and the
+8-bit pixels as RLE8 codes.
+
 `build.cmd` builds it with the Visual Studio 2019 Build Tools. Run
 `shrink.exe`.
 
@@ -22,8 +28,7 @@ with SRCCOPY, SRCAND, NOTSRCCOPY, and SRCCOPY with the target running back.
 
 - **Windows 98 SE** (English) on 86Box 6.0, the standard machine of
   `tools/guest_probe.py`, whose S3 ViRGE has desktops of 8, 16 (5:5:5) and
-  24 bits: `results-win98se-86box.txt`, from the probe before it had
-  StretchDIBits.
+  24 bits: `results-win98se-86box.txt`.
 - The same with an S3 Trio64 (`--set Video.gfxcard=s3_trio64_pci`), once
   its driver was installed, with desktops of 8, 16 (5:6:5) and 32 bits:
   `results-trio64-win98se-86box.txt`.
@@ -46,12 +51,31 @@ In BLACKONWHITE:
   such bitmap, but on the 24-bit desktop ("bitmap to window").
 - Everything else merges: other changes of format, and 1, 4 and 24 bits.
 - Through another ROP than SRCCOPY only 8 bits to 8 bits don't merge.
-- With the target running back every shrink merges.
+- With one side running back, or up, every shrink merges.
+- With both running back, or up, only DIBs and sections into a section of
+  their own format don't: "8 to 8", but not "8 to window" or
+  "StretchDIBits 8 to 16 555".
+- RLE8 pixels merge only with one side running back, and on the 24-bit
+  desktop into a window or a bitmap.
+- WHITEONBLACK merges where BLACKONWHITE does. The other sizes and the other
+  color table change nothing either. What doesn't merge shows the pixels
+  that COLORONCOLOR shows.
 
-StretchDIBits on a 24-bit desktop, WHITEONBLACK, RLE DIBs and metafiles'
-DIB records weren't probed here. rust-dos draws them by the same rules.
+Metafiles' DIB records weren't probed here. rust-dos draws them by the same
+rules.
 
 ## What rust-dos does
 
-The branch gives every line of the Trio64's results. The ViRGE's 24-bit
-desktop wasn't run in rust-dos.
+The branch gives the first lines of the Trio64's results, before the "more"
+ones, and merges in the same cases as both cards in the rest, but for these,
+which are as they were before the change (#5337):
+
+- RLE8 pixels merge as 8-bit ones do.
+- "8 other" shows "-" where Windows merges: WHITENESS and BLACKNESS fill an
+  8-bit section with the color table's white and black, and on Windows
+  probably with the indices 255 and 0.
+- Where nothing merges, "5x1 to 4x1" picks other pixels with StretchDIBits
+  into a section (#4681).
+
+Its 16-bit desktop is 5:6:5, so for the ViRGE's 5:5:5 one "16 555" and "16
+565" change places. The 24-bit desktop wasn't run in rust-dos.

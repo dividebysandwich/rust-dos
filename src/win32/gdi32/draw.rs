@@ -2697,20 +2697,28 @@ fn drivers(cpu: &Cpu, surface: &Surface, depth: u32) -> bool {
 /// window"), and 8-bit ones on a 16-bit desktop too. GDI does so into a
 /// 16-bit section, but not from another section ("StretchDIBits 8 to 16
 /// 555" against "8 to 16 555"). The driver's own go into a section with
-/// pixels merged, its format or not ("bitmap to 8"). Only BLACKONWHITE was
-/// probed from DIBs and sections of one format; WHITEONBLACK follows it.
-fn shrinks_unmerged(src: (&Surface, bool), dst: (&Surface, bool), depth: u32) -> bool {
+/// pixels merged, its format or not ("bitmap to 8"). With both sides
+/// `mirrored`, only DIBs into a section of their own format go unmerged
+/// ("both back" of "more 8 to window" against "more 8 to 8").
+fn shrinks_unmerged(
+    src: (&Surface, bool),
+    dst: (&Surface, bool),
+    mirrored: bool,
+    depth: u32,
+) -> bool {
     let ((src, from_driver), (dst, to_driver)) = (src, dst);
     let given = src.target == Target::Memory;
     let same = src.bpp == dst.bpp && (src.bpp == 8 || src.masks == dst.masks);
     let same = same && matches!(src.bpp, 8 | 16 | 32);
-    let grows = src.bpp == 8 && dst.bpp == 16;
+    let grows = src.bpp == 8 && dst.bpp == 16 && !mirrored;
     match (from_driver, to_driver) {
         (true, true) => {
             depth != 24 && !(src.target == Target::Screen && dst.target == Target::Screen)
         }
         (true, false) => false,
-        (false, true) => (given || src.is_dib_section()) && depth != 24 && (same || grows),
+        (false, true) => {
+            (given || src.is_dib_section()) && depth != 24 && !mirrored && (same || grows)
+        }
         (false, false) => {
             dst.is_dib_section() && (same && (given || src.is_dib_section()) || given && grows)
         }
@@ -3471,7 +3479,12 @@ pub fn blit_with(
                 && near(x1.wrapping_sub(x0), sx1.wrapping_sub(*sx0))
                 && near(y1.wrapping_sub(y0), sy1.wrapping_sub(*sy0)),
             merge: combine
-                && (!shrinks_unmerged((&src.surface, !from), (&c.surface, !to), depth)
+                && (!shrinks_unmerged(
+                    (&src.surface, !from),
+                    (&c.surface, !to),
+                    x1 < x0 && sx1 < sx0 || y1 < y0 && sy1 < sy0,
+                    depth,
+                )
                     || rop3 != 0xCC && !(src.surface.bpp == 8 && c.surface.bpp == 8)
                     || (x1 < x0) != (sx1 < sx0)
                     || (y1 < y0) != (sy1 < sy0)),

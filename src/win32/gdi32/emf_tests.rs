@@ -1696,16 +1696,16 @@ fn a_shrink_mirrored_or_not_through_srccopy_merges_between_bitmaps() {
 /// A BLACKONWHITE shrink from a DIB or a DIB section merges the pixels it
 /// leaves out where Windows 98 SE does, mostly where their format changes
 /// (`draw::shrinks_unmerged`): every SRCCOPY and SRCAND column of the
-/// probe on the Trio64's desktops and the ViRGE's 24-bit one. 3-D Ultra
-/// Pinball shrinks its table from an 8-bit section, and merged indices
-/// were streaks of other colors.
+/// probe on the Trio64's desktops and the ViRGE's 24-bit one, and those
+/// with both sides mirrored. 3-D Ultra Pinball shrinks its table from an
+/// 8-bit section, and merged indices were streaks of other colors.
 #[test]
 fn a_shrink_from_a_section_merges_where_the_format_changes() {
     let trio =
         include_str!("../../../fixtures/probe-stretch-sections/results-trio64-win98se-86box.txt");
     let virge = include_str!("../../../fixtures/probe-stretch-sections/results-win98se-86box.txt");
     let mut m = Machine::new("stretch-sections-merge");
-    let mut lines = 0;
+    let (mut lines, mut both) = (0, 0);
     for (bits, log) in [(8, trio), (16, trio), (32, trio), (24, virge)] {
         if bits == 24 {
             // The ViRGE's True Color is 24 bits.
@@ -1721,26 +1721,50 @@ fn a_shrink_from_a_section_merges_where_the_format_changes() {
                 break;
             }
             let (case, shown) = line.split_once(": ").unwrap();
+            let more = case.strip_prefix("more ");
+            if more.is_some_and(|c| c.contains("other") || c.contains("RLE8")) {
+                continue;
+            }
+            let case = more.unwrap_or(case);
             let given = case.starts_with("StretchDIBits ");
             let (from, to) = case
                 .trim_start_matches("StretchDIBits ")
                 .split_once(" to ")
                 .unwrap();
+            if more.is_some() {
+                let want = shown.split(", ").nth(2).unwrap();
+                let got = shrink_from(&mut m, from, to, given, true, SRCCOPY);
+                assert_eq!(got, want, "{bits} bits, {case}, both mirrored");
+                both += 1;
+                continue;
+            }
             let columns = shown.split_once(" | ").unwrap().1;
             for (want, rop) in columns.split(", ").zip([SRCCOPY, 0x0088_00C6]) {
-                let got = shrink_from(&mut m, from, to, given, rop);
+                let got = shrink_from(&mut m, from, to, given, false, rop);
                 assert_eq!(got, want, "{bits} bits, {case}, rop {rop:X}");
                 lines += 1;
             }
         }
     }
-    assert_eq!(lines, 742);
+    assert_eq!((lines, both), (742, 236));
 }
 
 /// 4 by 2 pixels of the probe's kind `from` shrunk to 2 by 1 of the kind
 /// `to`: which source pixels each target pixel has, as the probe writes
-/// it. `given`: with StretchDIBits.
-fn shrink_from(m: &mut Machine, from: &str, to: &str, given: bool, rop: u32) -> String {
+/// it. `given`: with StretchDIBits. `back`: both run right to left.
+fn shrink_from(
+    m: &mut Machine,
+    from: &str,
+    to: &str,
+    given: bool,
+    back: bool,
+    rop: u32,
+) -> String {
+    let across = |size: u32| match back {
+        true => (size - 1, size.wrapping_neg()),
+        false => (0, size),
+    };
+    let ((tx, tw), (sx, sw)) = (across(2), across(4));
     let screen = display_dc(m);
     let make = |m: &mut Machine, kind: &str| {
         if kind == "window" {
@@ -1781,10 +1805,11 @@ fn shrink_from(m: &mut Machine, from: &str, to: &str, given: bool, rop: u32) -> 
         m.call("SetStretchBltMode", &[to_dc, 1]);
         if given {
             let info = m.at + 0x400;
-            let args = [to_dc, 0, 0, 2, 1, 0, 6, 4, 2, pixels, info, 0, rop];
+            let args = [to_dc, tx, 0, tw, 1, sx, 6, sw, 2, pixels, info, 0, rop];
             m.call("StretchDIBits", &args);
         } else {
-            m.call("StretchBlt", &[to_dc, 0, 0, 2, 1, from_dc, 0, 0, 4, 2, rop]);
+            let args = [to_dc, tx, 0, tw, 1, from_dc, sx, 0, sw, 2, rop];
+            m.call("StretchBlt", &args);
         }
         for (x, shown) in shown.iter_mut().enumerate() {
             let color = m.call("GetPixel", &[to_dc, x as u32, 0]);
