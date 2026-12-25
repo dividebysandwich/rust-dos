@@ -83,6 +83,15 @@ hidden and shown
   the show sends 1
   shown: BeginPaint sends 0, fErase 1, rcPaint 0,0,100,80
   invalidated FALSE: BeginPaint sends 0, fErase 0, rcPaint 0,0,100,80
+hidden, and shown without a redraw
+  invalidated TRUE: BeginPaint sends 1, fErase 1, rcPaint 0,0,100,80
+  hidden: BeginPaint sends 0, fErase 0, rcPaint 0,0,0,0
+  the show sends 0
+  invalidated FALSE: BeginPaint sends 0, fErase 0, rcPaint 0,0,100,80
+a child of a window that hides
+  invalidated TRUE: BeginPaint sends 1, fErase 1, rcPaint 0,0,50,40
+  the show sends 0
+  invalidated FALSE: BeginPaint sends 0, fErase 0, rcPaint 0,0,50,40
 an erase from the show
   invalidated FALSE: BeginPaint sends 0, fErase 0, rcPaint 0,0,100,80
 RDW_ERASENOW

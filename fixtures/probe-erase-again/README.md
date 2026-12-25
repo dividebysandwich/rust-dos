@@ -38,7 +38,7 @@ machine of `docs/guest-probes.md`.
   paints once more, and then its timer comes. With an erase, or between
   BeginPaint and EndPaint, it paints without end, here too.
 
-`results-rust-dos-main.txt` is from main at d8524c239. BeginPaint sent the
+`results-rust-dos-main.txt` is from main at 08fe71741. BeginPaint sent the
 erase again, and validating the window ended it.
 `results-rust-dos.txt` is from the change that this folder came with.
 

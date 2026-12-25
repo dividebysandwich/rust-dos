@@ -1,0 +1,109 @@
+erase gives 0, InvalidateRect of all: in WM_ERASEBKGND no, in WM_PAINT no
+  WM_PAINT 1, WM_ERASEBKGND 1, a timer came
+  first fErase:rcPaint 1:0,0,100,80
+erase gives 0, InvalidateRect of all: in WM_ERASEBKGND FALSE, in WM_PAINT no
+  WM_PAINT 2, WM_ERASEBKGND 1, a timer came
+  first fErase:rcPaint 1:0,0,100,80 1:0,0,100,80
+erase gives 0, InvalidateRect of all: in WM_ERASEBKGND TRUE, in WM_PAINT no
+  WM_PAINT 200 or more, WM_ERASEBKGND 199 or more, a timer didn't come
+  first fErase:rcPaint 1:0,0,100,80 1:0,0,100,80 1:0,0,100,80
+erase gives 0, InvalidateRect of all: in WM_ERASEBKGND no, in WM_PAINT FALSE
+  WM_PAINT 200 or more, WM_ERASEBKGND 1, a timer didn't come
+  first fErase:rcPaint 1:0,0,100,80 1:0,0,100,80 1:0,0,100,80
+erase gives 0, InvalidateRect of all: in WM_ERASEBKGND no, in WM_PAINT TRUE
+  WM_PAINT 200 or more, WM_ERASEBKGND 199 or more, a timer didn't come
+  first fErase:rcPaint 1:0,0,100,80 1:0,0,100,80 1:0,0,100,80
+erase gives 0, InvalidateRect of a part: in WM_ERASEBKGND no, in WM_PAINT no
+  WM_PAINT 1, WM_ERASEBKGND 1, a timer came
+  first fErase:rcPaint 1:0,0,100,80
+erase gives 0, InvalidateRect of a part: in WM_ERASEBKGND FALSE, in WM_PAINT no
+  WM_PAINT 2, WM_ERASEBKGND 1, a timer came
+  first fErase:rcPaint 1:0,0,100,80 1:10,10,40,40
+erase gives 0, InvalidateRect of a part: in WM_ERASEBKGND TRUE, in WM_PAINT no
+  WM_PAINT 200 or more, WM_ERASEBKGND 199 or more, a timer didn't come
+  first fErase:rcPaint 1:0,0,100,80 1:10,10,40,40 1:10,10,40,40
+erase gives 0, InvalidateRect of a part: in WM_ERASEBKGND no, in WM_PAINT FALSE
+  WM_PAINT 200 or more, WM_ERASEBKGND 1, a timer didn't come
+  first fErase:rcPaint 1:0,0,100,80 1:10,10,40,40 1:10,10,40,40
+erase gives 0, InvalidateRect of a part: in WM_ERASEBKGND no, in WM_PAINT TRUE
+  WM_PAINT 200 or more, WM_ERASEBKGND 199 or more, a timer didn't come
+  first fErase:rcPaint 1:0,0,100,80 1:10,10,40,40 1:10,10,40,40
+erase gives 1, InvalidateRect of all: in WM_ERASEBKGND no, in WM_PAINT no
+  WM_PAINT 1, WM_ERASEBKGND 1, a timer came
+  first fErase:rcPaint 0:0,0,100,80
+erase gives 1, InvalidateRect of all: in WM_ERASEBKGND FALSE, in WM_PAINT no
+  WM_PAINT 2, WM_ERASEBKGND 1, a timer came
+  first fErase:rcPaint 0:0,0,100,80 0:0,0,100,80
+erase gives 1, InvalidateRect of all: in WM_ERASEBKGND TRUE, in WM_PAINT no
+  WM_PAINT 200 or more, WM_ERASEBKGND 199 or more, a timer didn't come
+  first fErase:rcPaint 0:0,0,100,80 0:0,0,100,80 0:0,0,100,80
+erase gives 1, InvalidateRect of all: in WM_ERASEBKGND no, in WM_PAINT FALSE
+  WM_PAINT 200 or more, WM_ERASEBKGND 1, a timer didn't come
+  first fErase:rcPaint 0:0,0,100,80 0:0,0,100,80 0:0,0,100,80
+erase gives 1, InvalidateRect of all: in WM_ERASEBKGND no, in WM_PAINT TRUE
+  WM_PAINT 200 or more, WM_ERASEBKGND 199 or more, a timer didn't come
+  first fErase:rcPaint 0:0,0,100,80 0:0,0,100,80 0:0,0,100,80
+erase gives 1, InvalidateRect of a part: in WM_ERASEBKGND no, in WM_PAINT no
+  WM_PAINT 1, WM_ERASEBKGND 1, a timer came
+  first fErase:rcPaint 0:0,0,100,80
+erase gives 1, InvalidateRect of a part: in WM_ERASEBKGND FALSE, in WM_PAINT no
+  WM_PAINT 2, WM_ERASEBKGND 1, a timer came
+  first fErase:rcPaint 0:0,0,100,80 0:10,10,40,40
+erase gives 1, InvalidateRect of a part: in WM_ERASEBKGND TRUE, in WM_PAINT no
+  WM_PAINT 200 or more, WM_ERASEBKGND 199 or more, a timer didn't come
+  first fErase:rcPaint 0:0,0,100,80 0:10,10,40,40 0:10,10,40,40
+erase gives 1, InvalidateRect of a part: in WM_ERASEBKGND no, in WM_PAINT FALSE
+  WM_PAINT 200 or more, WM_ERASEBKGND 1, a timer didn't come
+  first fErase:rcPaint 0:0,0,100,80 0:10,10,40,40 0:10,10,40,40
+erase gives 1, InvalidateRect of a part: in WM_ERASEBKGND no, in WM_PAINT TRUE
+  WM_PAINT 200 or more, WM_ERASEBKGND 199 or more, a timer didn't come
+  first fErase:rcPaint 0:0,0,100,80 0:10,10,40,40 0:10,10,40,40
+again and again
+  invalidated TRUE: BeginPaint sends 1, fErase 1, rcPaint 0,0,100,80
+  invalidated FALSE: BeginPaint sends 0, fErase 1, rcPaint 0,0,100,80
+  invalidated FALSE: BeginPaint sends 0, fErase 1, rcPaint 0,0,100,80
+  nothing to paint: BeginPaint sends 0, fErase 1, rcPaint 0,0,0,0
+  invalidated FALSE: BeginPaint sends 0, fErase 1, rcPaint 0,0,100,80
+then an erase that is done
+  invalidated TRUE: BeginPaint sends 1, fErase 1, rcPaint 0,0,100,80
+  invalidated FALSE, would give 1: BeginPaint sends 0, fErase 1, rcPaint 0,0,100,80
+  invalidated TRUE, gives 1: BeginPaint sends 1, fErase 0, rcPaint 0,0,100,80
+  invalidated FALSE: BeginPaint sends 0, fErase 0, rcPaint 0,0,100,80
+ValidateRect
+  invalidated TRUE: BeginPaint sends 1, fErase 1, rcPaint 0,0,100,80
+  validated, invalidated FALSE: BeginPaint sends 0, fErase 1, rcPaint 0,0,100,80
+ValidateRect of an update region
+  invalidated TRUE: BeginPaint sends 1, fErase 1, rcPaint 0,0,100,80
+  invalidated, validated, invalidated FALSE: BeginPaint sends 0, fErase 1, rcPaint 0,0,100,80
+RDW_VALIDATE | RDW_NOERASE
+  invalidated TRUE: BeginPaint sends 1, fErase 1, rcPaint 0,0,100,80
+  invalidated FALSE: BeginPaint sends 0, fErase 1, rcPaint 0,0,100,80
+hidden and shown
+  invalidated TRUE: BeginPaint sends 1, fErase 1, rcPaint 0,0,100,80
+  the show sends 1
+  shown: BeginPaint sends 0, fErase 1, rcPaint 0,0,100,80
+  invalidated FALSE: BeginPaint sends 0, fErase 1, rcPaint 0,0,100,80
+hidden, and shown without a redraw
+  invalidated TRUE: BeginPaint sends 1, fErase 1, rcPaint 0,0,100,80
+  hidden: BeginPaint sends 0, fErase 1, rcPaint 0,0,0,0
+  the show sends 0
+  invalidated FALSE: BeginPaint sends 0, fErase 1, rcPaint 0,0,100,80
+a child of a window that hides
+  invalidated TRUE: BeginPaint sends 1, fErase 1, rcPaint 0,0,50,40
+  the show sends 0
+  invalidated FALSE: BeginPaint sends 0, fErase 1, rcPaint 0,0,50,40
+an erase from the show
+  invalidated FALSE: BeginPaint sends 0, fErase 1, rcPaint 0,0,100,80
+RDW_ERASENOW
+  RDW_ERASENOW sends 1
+  first: BeginPaint sends 0, fErase 1, rcPaint 0,0,100,80
+  invalidated FALSE: BeginPaint sends 0, fErase 1, rcPaint 0,0,100,80
+RDW_ERASENOW after BeginPaint's
+  invalidated TRUE: BeginPaint sends 1, fErase 1, rcPaint 0,0,100,80
+  RDW_ERASENOW sends 0
+  then: BeginPaint sends 0, fErase 1, rcPaint 0,0,100,80
+GetUpdateRect(TRUE)
+  invalidated TRUE: BeginPaint sends 1, fErase 1, rcPaint 0,0,100,80
+  GetUpdateRect sends 0
+  then: BeginPaint sends 0, fErase 1, rcPaint 0,0,100,80
+done
