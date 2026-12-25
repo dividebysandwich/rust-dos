@@ -632,6 +632,7 @@ fn forget_windows(cpu: &mut Cpu, gone: impl Fn(&Window) -> bool, tids: &[u32]) -
     }
     let state = user(cpu);
     input::part_window(state, &gone);
+    state.forget_fronts(|h| gone.contains(&h));
     for &hwnd in &gone {
         window::unlink(state, hwnd);
     }
