@@ -88,10 +88,12 @@ The logs show the same rules on both cards:
 
 - A STRETCHDIBITS record gives what the call does in every line.
 - A STRETCHBLT or BITBLT record gives what StretchDIBits does with an RLE8
-  DIB, whatever the DIB's format: it is stretched as pixels of the target's
-  own kind. Into a monochrome bitmap 4x2 to 2x1 merges its two rows too,
-  where a monochrome source leaves out the last (`mono more BLACKONWHITE 2
-  to 1 down` in `fixtures/probe-enh-metafile`).
+  DIB, whether it has 8, 16, 24 or 32 bits: it is stretched as pixels of the
+  target's own kind. rust-dos does the same with 1 and 4 bits, with one side
+  running back and at other sizes, which weren't probed. Into a monochrome
+  bitmap 4x2 to 2x1 merges its two rows too, where a monochrome source
+  leaves out the last (`mono more BLACKONWHITE 2 to 1 down` in
+  `fixtures/probe-enh-metafile`).
 - A Windows metafile's records give what the call does, but for two kinds.
   A 16-bit DIB with BI_BITFIELDS shows nothing in any of them. A 32-bit one
   in record 0F43h shows its pixels one place to the left. rust-dos draws

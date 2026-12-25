@@ -2448,7 +2448,7 @@ struct Picking {
     /// one pixel one way leaves out the last only where `ends` holds:
     /// "record STRETCHBLT of 8 to mono" shows 0145 2367 for 4x2 to 2x1 and
     /// 0 1 2 3 for 5x1 to 4x1 (reach-win98se-86box.txt in
-    /// fixtures/probe-stretch-sections).
+    /// fixtures/probe-stretch-sections). Other sizes weren't probed.
     record: bool,
     /// A stretch by one pixel repeats or leaves out the last: from a DIB
     /// to a DIB, or from a bitmap of the screen's format to another, if

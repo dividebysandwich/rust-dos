@@ -2411,8 +2411,10 @@ fn stretch(
             return Some(Err(0));
         };
         let all = || vec![true; src.width as usize * src.height as usize];
-        let drawn = drawn.or_else(|| blit.then(all));
         let (xs, ys, ws, hs) = (xs as i32, ys as i32, ws as i32, hs as i32);
+        // At its own size a blit is a plain copy, whichever its pixels are.
+        let stretched = (x1.wrapping_sub(x0), y1.wrapping_sub(y0)) != (ws, hs);
+        let drawn = drawn.or_else(|| (blit && stretched).then(all));
         // The source's coordinates start at the DIB's bottom, even for a
         // DIB whose rows run top down.
         let top = height.wrapping_sub(ys).wrapping_sub(hs);
