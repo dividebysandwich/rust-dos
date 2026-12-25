@@ -249,9 +249,10 @@ a monochrome monitor needs it. Other pictures, save states and the
 program's own reads of card memory are read back too, as is everything
 the GPU has before the frontend takes its OpenGL context away.
 
-The core options **ToadForce memory**, **ToadForce gamma** and
-**ToadForce identity** (*Advanced*) set `toadforce_memory`,
-`toadforce_gamma` and `toadforce_identity`.
+The core options **ToadForce memory**, **ToadForce OpenGL scale**,
+**ToadForce gamma** and **ToadForce identity** (*Advanced*) set
+`toadforce_memory`, `toadforce_scale`, `toadforce_gamma` and
+`toadforce_identity`.
 
 ## Sound cards
 

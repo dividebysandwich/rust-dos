@@ -180,13 +180,18 @@ committed with LF.
   min((i * s + a) div d, s - 1) of s, where a is 0 at the same size;
   s - 1 for one pixel more and 0 for one less, when the source and the
   target are both DIBs or both bitmaps and the stretch is within one
-  pixel of the source's size the other way too; s / 2, less 1 across, when
-  stretching; and s - d / 2, less 1 down the page, when shrinking. In
-  `BLACKONWHITE` a shrink ANDs the source pixels each target pixel
-  leaves out with the one it shows, unless both are bitmaps of the
-  screen's format on the 8- and 16-bit desktops or the S3 Trio64's
-  32-bit one; on the S3 ViRGE's 24-bit desktop those merge too ("pick
-  more bitmap to bitmap BLACKONWHITE 4x2 to 2x1: 0145 2367" in
+  pixel of the source's size the other way too (but not with
+  `StretchDIBits` between some DIBs of 8, 16 and 32 bits, and with RLE8
+  pixels into any target, `fixtures/probe-stretch-sections`); s / 2,
+  less 1 across, when stretching; and s - d / 2, less 1 down the page,
+  when shrinking. In `BLACKONWHITE` a shrink ANDs the source pixels each
+  target pixel leaves out with the one it shows, but for some from DIBs
+  and DIB sections of 8, 16 and 32 bits
+  (`fixtures/probe-stretch-sections`), and unless both are bitmaps of
+  the screen's format on the 8- and
+  16-bit desktops or the S3 Trio64's 32-bit one; on the S3 ViRGE's
+  24-bit desktop those merge too ("pick more bitmap to bitmap
+  BLACKONWHITE 4x2 to 2x1: 0145 2367" in
   `results-depth-win98se-86box.txt`, ": 5 7" in
   `results-depth-trio64-win98se-86box.txt`). `merge_more` (in the
   same logs) adds `WHITEONBLACK`, which merges by OR where
@@ -424,7 +429,8 @@ committed with LF.
   top-down DIB, into a DIB section of 24 or 8 bits and between bitmaps
   of the 24-bit desktop's format; from a DIB to such a bitmap or back
   no stretch takes the one-pixel rule ("pick more section to
-  bitmap").
+  bitmap"), but one of RLE8 pixels does
+  (`fixtures/probe-stretch-sections`).
 - **`DrawDibDraw`** (`draw_dib_tests`, sources of 4, 5, 8 and 13
   pixels into the DIB section, sizes up to twice theirs) stretches with
   code of its own, in either stretch mode: pixel i from the near end

@@ -58,17 +58,35 @@ impl HostSlot {
     /// pixels are in card memory), made on `gl`, the current context,
     /// the first time. The error says why OpenGL can't draw the card
     /// here.
-    pub fn link(&mut self, gl: &Rc<glow::Context>, glsl: Glsl) -> Result<Box<dyn Host>, &str> {
+    ///
+    /// The renderer draws the screen's picture at `scale` times the
+    /// card's resolution (`toadforce_scale`).
+    pub fn link(
+        &mut self,
+        gl: &Rc<glow::Context>,
+        glsl: Glsl,
+        scale: u32,
+    ) -> Result<Box<dyn Host>, &str> {
         if self.unmade() {
             match ToadForceGl::new(Rc::clone(gl), glsl) {
                 Ok(made) => *self.host.borrow_mut() = Some(made),
                 Err(e) => self.failed = Some(e),
             }
         }
+        if let Some(host) = &mut *self.host.borrow_mut() {
+            host.set_scale(scale);
+        }
         match &self.failed {
             Some(problem) => Err(problem),
             None => Ok(Box::new(HostLink(Rc::clone(&self.host)))),
         }
+    }
+
+    /// The `toadforce_scale` the renderer has, and the scale of the mode
+    /// on the screen: 1 without a renderer.
+    pub fn scale(&self) -> (u32, u32) {
+        let host = self.host.borrow();
+        host.as_ref().map_or((1, 1), ToadForceGl::scale)
     }
 
     /// The picture of `surface` from the renderer's copy, with what
@@ -81,7 +99,7 @@ impl HostSlot {
         screen: &Frame,
         base: &Frame,
         over: std::ops::Range<usize>,
-    ) -> Option<(glow::Texture, (u32, u32))> {
+    ) -> Option<(glow::Texture, (u32, u32), u32)> {
         self.host.borrow_mut().as_mut()?.composite(surface, ramp, screen, base, over)
     }
 }
@@ -176,9 +194,15 @@ impl Host for HostLink {
         }
     }
 
-    fn shows(&mut self, surface: &Surface, pages: &gpu::Pages) -> bool {
+    fn shows(&mut self, surface: &Surface, memory: &[u8], pages: &gpu::Pages) -> bool {
         let mut host = self.0.borrow_mut();
-        host.as_mut().is_some_and(|h| h.shows(surface, pages))
+        host.as_mut().is_some_and(|h| h.shows(surface, memory, pages))
+    }
+
+    fn screen(&mut self, size: Option<(u32, u32)>) {
+        if let Some(host) = &mut *self.0.borrow_mut() {
+            host.screen(size);
+        }
     }
 
     fn forget(&mut self) {
