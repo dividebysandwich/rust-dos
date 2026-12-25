@@ -790,14 +790,15 @@ impl Core {
     }
 
     /// The frontend draws with OpenGL for the core (`gl.rs`): the largest
-    /// picture is the 3D card's at its OpenGL scale. A larger mode's
-    /// comes with a new size (`set_geometry`).
+    /// picture is the 3D card's at its OpenGL scale. A ToadForce can have
+    /// a 3dfx card beside it, and either's picture may be the larger. A
+    /// larger mode's comes with a new size (`set_geometry`).
     pub fn hardware_rendering(&mut self) {
         let settings = &self.m.settings;
-        let scale = match settings.machine.is_toadforce() {
-            true => settings.toadforce_scale,
-            false => settings.voodoo.scale,
-        };
+        let mut scale = settings.voodoo.scale;
+        if settings.machine.is_toadforce() {
+            scale = scale.max(settings.toadforce_scale);
+        }
         self.max_size = (MAX_SIZE.0.max(800 * scale), MAX_SIZE.1.max(600 * scale));
     }
 
