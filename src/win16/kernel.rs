@@ -589,6 +589,7 @@ fn global_realloc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 fn global_free(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let h = args[0] as u16;
+    shapes::freed(cpu, h);
     Some(if h == 0 || global::free(cpu, h) {
         0
     } else {
@@ -609,7 +610,7 @@ fn global_lock(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// GlobalWire: as GlobalLock's result, but a discarded block gives its
 /// handle for the selector (fixtures/probe-win16-globalunwire).
 fn global_wire(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let h = args[0] as u16;
+    let h = shapes::block(cpu, args[0] as u16);
     gdi_heap::reached(cpu, h);
     let sel = match discarded(cpu, h) {
         Some(handle) => handle,
@@ -627,8 +628,7 @@ fn discarded(cpu: &Cpu, h: u16) -> Option<u16> {
 
 /// GlobalUnlock: the locks left of a discardable block, and 0 for the rest.
 fn global_unlock(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let h = args[0] as u16;
-    shapes::changed(cpu, h);
+    let h = shapes::block(cpu, args[0] as u16);
     Some(match counts_locks(cpu, h) {
         true => global::unlock(cpu, h) as u32,
         false => 0,
@@ -645,7 +645,7 @@ fn counts_locks(cpu: &Cpu, h: u16) -> bool {
 /// isn't. EcoQuest 2 calls it until it gives that. 0 for no block, and the
 /// handle of a discarded one (fixtures/probe-win16-globalunwire).
 fn global_unwire(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let h = args[0] as u16;
+    let h = shapes::block(cpu, args[0] as u16);
     if let Some(handle) = discarded(cpu, h) {
         return Some(handle as u32);
     }
@@ -660,8 +660,9 @@ fn global_size(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// GlobalHandle: the handle in AX, the selector in DX.
 fn global_handle(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    gdi_heap::reached(cpu, args[0] as u16);
-    let h = global::handle_of(cpu, args[0] as u16);
+    let h = shapes::block(cpu, args[0] as u16);
+    gdi_heap::reached(cpu, h);
+    let h = global::handle_of(cpu, h);
     Some(if h == 0 {
         0
     } else {
@@ -670,7 +671,8 @@ fn global_handle(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 fn global_flags(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    Some(global::flags(cpu, args[0] as u16) as u32)
+    let h = shapes::block(cpu, args[0] as u16);
+    Some(global::flags(cpu, h) as u32)
 }
 
 /// LockSegment(selector): the block's handle, or 0 for no block
@@ -686,7 +688,7 @@ fn lock_segment(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if counts_locks(cpu, h) {
         global::fix(cpu, h);
     }
-    Some(h as u32)
+    Some(shapes::handle(cpu, h) as u32)
 }
 
 fn unlock_segment(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -699,7 +701,7 @@ fn unlock_segment(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if counts_locks(cpu, h) {
         global::unlock(cpu, h);
     }
-    Some(h as u32)
+    Some(shapes::handle(cpu, h) as u32)
 }
 
 /// What the memory manager says of the machine's memory, in pages, as
@@ -823,23 +825,29 @@ fn global_free_all(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// GlobalFix and GlobalUnfix have no result, but leave the block's handle in
 /// AX (fixtures/probe-win16-globalunwire).
 fn global_fix(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    gdi_heap::reached(cpu, args[0] as u16);
-    global::fix(cpu, args[0] as u16);
-    Some(global::handle_of(cpu, args[0] as u16) as u32)
+    let h = shapes::block(cpu, args[0] as u16);
+    gdi_heap::reached(cpu, h);
+    global::fix(cpu, h);
+    let h = global::handle_of(cpu, h);
+    Some(shapes::handle(cpu, h) as u32)
 }
 
 fn global_unfix(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    global::unlock(cpu, args[0] as u16);
-    Some(global::handle_of(cpu, args[0] as u16) as u32)
+    let h = shapes::block(cpu, args[0] as u16);
+    global::unlock(cpu, h);
+    let h = global::handle_of(cpu, h);
+    Some(shapes::handle(cpu, h) as u32)
 }
 
 /// GlobalPageLock(selector): the block's page locks, this one included.
 fn global_page_lock(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    Some(global::page_lock(cpu, args[0] as u16) as u32)
+    let h = shapes::block(cpu, args[0] as u16);
+    Some(global::page_lock(cpu, h) as u32)
 }
 
 fn global_page_unlock(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    Some(global::page_unlock(cpu, args[0] as u16) as u32)
+    let h = shapes::block(cpu, args[0] as u16);
+    Some(global::page_unlock(cpu, h) as u32)
 }
 
 /// GlobalDosAlloc(bytes): a fixed global block of conventional memory,

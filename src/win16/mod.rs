@@ -42,7 +42,7 @@ mod ole2disp;
 mod olesvr;
 pub(crate) mod resource;
 mod setupx;
-mod shapes;
+pub(crate) mod shapes;
 mod storage;
 pub mod task;
 mod thhook;

@@ -1068,6 +1068,10 @@ fn register_class(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             super::linear(cpu, p)
         }
     };
+    for at in [12, 14] {
+        let h = r16(cpu, wc16 + at) as u16;
+        shapes::changed(cpu, h);
+    }
     let fields = [
         r16(cpu, wc16),
         proc,
@@ -1383,7 +1387,10 @@ fn set_class_word(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return go(cpu, "SetClassWord", &[hwnd, index, value]);
     }
     let (value, data) = match index {
-        GCW_HICON | GCW_HCURSOR => (icon32(value as u16), vec![P_ICON]),
+        GCW_HICON | GCW_HCURSOR => {
+            shapes::changed(cpu, value as u16);
+            (icon32(value as u16), vec![P_ICON])
+        }
         GCW_HMODULE => (instance32(cpu, value as u16), vec![P_INSTANCE]),
         _ => (value, Vec::new()),
     };

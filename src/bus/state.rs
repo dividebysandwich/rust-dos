@@ -1784,7 +1784,7 @@ mod tests {
         (247, 0x6230_BFB2_AFF8_06F3), // DirectShow's enumerators of a graph's filters
         (248, 0x0D50_1C0F_F4C6_DBAD), // the threads that may come back in front
         (249, 0x311B_EAD9_3172_385F), // the window that was active before
-        (250, 0xE3A9_3AEA_1A2D_D7FF), // the memory of Win16's cursors
+        (250, 0x4762_A808_FA02_590C), // the memory of Win16's cursors
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

@@ -100,6 +100,7 @@ impl CursorImage {
 /// the X server runs Wine's .ANI cursors (render/animcur.c,
 /// AnimCurDisplayCursor), and the picture isn't built again.
 pub fn set(cpu: &mut Cpu, handle: u32) -> u32 {
+    crate::win16::shapes::cursor_set(cpu, handle);
     if user(cpu).input.cursor_handle == handle {
         return handle;
     }
