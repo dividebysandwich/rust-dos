@@ -64,12 +64,28 @@ without a frame, clipping, `CS_SAVEBITS` and `CS_PARENTDC`.
   returns. rust-dos sends none of these three and erases with the next
   WM_PAINT.
 
+`rgnbegin.c` has a window that gives itself a new region between BeginPaint
+and EndPaint, as the arrow of LEGO Creator: Knights' Kingdom does, and logs
+the messages, the DC's clip box and the picture.
+`results-rgnbegin-win98se-86box.txt` shows:
+
+- BeginPaint's DC is clipped to what was to paint. Once the window has its
+  new region, the DC is clipped to that region alone, so the window draws
+  all of it, also where nothing was to paint. This is so with a redraw or
+  without, for a child and for a popup.
+- Nothing else tried has that effect: the parent's region, a move, another
+  size, a window over a part of it, a hide and show, or SWP_FRAMECHANGED.
+- A DC from GetDCEx with DCX_INTERSECTRGN keeps the region it was given.
+- GetDCEx with DCX_INTERSECTUPDATE didn't clip to the update region, which
+  no program at hand uses and rust-dos doesn't look at.
+
 The programs are built with OpenWatcom:
 
 ```sh
 wcl386 -bt=nt -l=nt_win -fe=childrgn.exe childrgn.c
 wcl386 -bt=nt -l=nt_win -fe=rgnmove.exe rgnmove.c
 wcl386 -bt=nt -l=nt_win -fe=rgnpaint.exe rgnpaint.c
+wcl386 -bt=nt -l=nt_win -fe=rgnbegin.exe rgnbegin.c
 ```
 
 The results are from Windows 98 SE in 86Box, `childrgn.c`'s with a

@@ -652,6 +652,26 @@ pub fn window_gone(cpu: &mut Cpu, hwnd: u32) {
     }
 }
 
+/// SetWindowRgn gave the window `hwnd` another region: BeginPaint's DCs for
+/// it lose the update region they are clipped to, and draw wherever the
+/// window shows from then on. A region from GetDCEx, which the DC holds by
+/// its handle, stays. Nothing else a program does to a window that paints
+/// has this effect: not its parent's region, a move, a new size, a window
+/// over it, a hide and show or SWP_FRAMECHANGED
+/// (fixtures/probe-window-region, `rgnbegin.c`).
+pub fn window_region_changed(cpu: &mut Cpu, hwnd: u32) {
+    for o in gdi(cpu).objects.iter_mut().flatten() {
+        if let Kind::Dc { dc } = &mut o.kind
+            && dc.kind == WINDOW
+            && dc.hwnd == hwnd
+            && dc.extra_rgn == 0
+        {
+            dc.extra = None;
+            dc.flags &= !(DCX_INTERSECTRGN | DCX_EXCLUDERGN);
+        }
+    }
+}
+
 /// Give the cache DC `hdc` back to the cache if it is still out, and
 /// delete the region it owned.
 pub fn return_to_cache(cpu: &mut Cpu, hdc: u32) {

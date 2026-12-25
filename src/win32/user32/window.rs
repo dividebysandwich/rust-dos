@@ -4906,7 +4906,9 @@ pub fn defer_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
 
 /// SetWindowRgn(hwnd, region, redraw): the window takes the region,
 /// which the program mustn't use any more. With `redraw` what it uncovers
-/// and what it shows now are painted.
+/// and what it shows now are painted. A window that changes its region
+/// between BeginPaint and EndPaint draws on all of the new one: the arrow
+/// of LEGO Creator: Knights' Kingdom does that each time it shows.
 pub fn set_window_rgn(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if get(cpu, args[0]).is_none() {
         return Some(FALSE);
@@ -4922,6 +4924,7 @@ pub fn set_window_rgn(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if let Some(w) = user(cpu).window_mut(args[0]) {
         w.region = region;
     }
+    crate::win32::gdi32::dc::window_region_changed(cpu, args[0]);
     super::paint::tree_changed(cpu);
     if args[2] != 0 && user(cpu).is_visible(args[0]) {
         super::paint::region_changed(cpu, args[0], &old_shown);
