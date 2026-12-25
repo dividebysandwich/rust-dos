@@ -96,7 +96,8 @@ fn words(line: &str, joins: bool) -> Vec<Word> {
 /// configurations have such lines, and `DEL GAME/Q` as a switch would
 /// delete all of GAME's files. A switch is a word of a '/' and one letter,
 /// or of several of those (`/F/Q`). Right after a name, only COPY, with
-/// `joins`, has switches, its own alone: `A.TXT/B`.
+/// `joins`, has switches, its own alone: `A.TXT/B`. A name with a '/' in it
+/// takes them as words of their own, since `GAME/SUB/B` can name a file B.
 fn arguments(line: &str, joins: bool) -> Vec<Argument> {
     let switch = |s: &str| s.len() < 2 || joins && s.eq_ignore_ascii_case("-Y");
     let copys = |s: &str| ["A", "B", "V", "Y", "-Y"].iter().any(|t| s.eq_ignore_ascii_case(t));
@@ -871,7 +872,9 @@ mod tests {
         assert_eq!(copied("A.TXT GAME/Z.TXT"), pair("A.TXT", "GAME/Z.TXT"));
         assert_eq!(copied("C:/GAME/A.TXT X.TXT/Y"), pair("C:/GAME/A.TXT", "X.TXT"));
         assert_eq!(copied("A.TXT GAME/Z"), pair("A.TXT", "GAME/Z"));
-        assert_eq!(copied("A.TXT/B+GAME/B.TXT/A/V X.TXT /Q"), pair("A.TXT+GAME/B.TXT", "X.TXT"));
+        assert_eq!(copied("A.TXT/B+GAME/B.TXT /A/V X.TXT /Q"), pair("A.TXT+GAME/B.TXT", "X.TXT"));
+        assert_eq!(copied("A.TXT GAME/SUB/B"), pair("A.TXT", "GAME/SUB/B"));
+        assert_eq!(copied("GAME/B.TXT/A X.TXT"), pair("GAME/B.TXT/A", "X.TXT"));
         for switch in ["/QUIET", "/GAME/Z.TXT", "/AX", "/", "/?"] {
             let line = format!("A.TXT {switch}");
             assert_eq!(copied(&line), Err(format!("Invalid switch - {switch}")));

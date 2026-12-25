@@ -103,10 +103,11 @@ reasons:
   has always taken such lines, and players' configurations hold them. So
   `DEL GAME/P` names a file P, where the switch would delete all of GAME's
   files. A switch stands on its own: a `/` and one letter. COPY takes its
-  own right after a name too (`A.TXT/B`). COPY and DEL refuse a word of a
-  `/` and more letters (`/QQ`, `/GAME/A.TXT`), which MD, RD, TYPE and REN's
-  first name take for a path from the root. REN refuses a `/` in a new name
-  without quotes, as it does a `\`.
+  own right after a name too (`A.TXT/B`), but a name with a `/` in it takes
+  its switches as words of their own (`GAME/B.TXT /A`). COPY and DEL refuse
+  a word of a `/` and more letters (`/QQ`, `/GAME/A.TXT`), which MD, RD,
+  TYPE and REN's first name take for a path from the root. REN refuses a `/`
+  in a new name without quotes, as it does a `\`.
 - **The file after `>`** keeps its text until a built-in command has run, so
   `SORT <LIST.TXT >LIST.TXT` sorts the list, which Windows 98 SE loses. The
   file is still made before the command if it isn't there.
