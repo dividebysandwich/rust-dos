@@ -3813,8 +3813,8 @@ fn next_owner(state: &State, hwnd: u32, how: u32, usable: impl Fn(u32) -> bool) 
 
 /// The window that was active before `hwnd`, the foreground's active one,
 /// or 0 if it can't be active now. Windows 98 SE activates it as `hwnd`
-/// hides or is destroyed, and not as it is minimized
-/// (fixtures/probe-capture-hidden, `nextwin.c`).
+/// hides or is destroyed, unless `hwnd` is a popup with an owner, and not
+/// as it is minimized (fixtures/probe-capture-hidden, `nextwin.c`).
 pub fn before_active(state: &State, hwnd: u32) -> u32 {
     let [last, before] = *state.input.fronts;
     let usable = last == hwnd
@@ -3824,12 +3824,22 @@ pub fn before_active(state: &State, hwnd: u32) -> u32 {
     if usable { before } else { 0 }
 }
 
-/// Whether `hwnd` is the foreground's active window and no window was
-/// active before it. On Windows the shell's was: `hwnd`'s program then
-/// has no active window once `hwnd` hides or is destroyed. Here there is
-/// no shell, and another window of the program becomes active.
-pub fn first_active(state: &State, hwnd: u32) -> bool {
-    *state.input.fronts == [hwnd, 0] && state.foreground_window() == hwnd
+/// Whether `hwnd` is the foreground's active window, no window was active
+/// before it, and it isn't a popup whose owner becomes active as `hwnd`
+/// goes as `how` says. On Windows the shell's window was active before:
+/// `hwnd`'s program then has no active window once `hwnd` hides or is
+/// destroyed. Here there is no shell, and another window of the program
+/// becomes active.
+pub fn first_active(state: &State, hwnd: u32, how: u32) -> bool {
+    *state.input.fronts == [hwnd, 0]
+        && state.foreground_window() == hwnd
+        && !(is_popup(state, hwnd)
+            && next_owner(state, hwnd, how, |h| can_activate_minimized(state, h)) != 0)
+}
+
+/// Whether `hwnd` has the style WS_POPUP.
+fn is_popup(state: &State, hwnd: u32) -> bool {
+    state.window(hwnd).is_some_and(|w| w.style & WS_POPUP != 0)
 }
 
 /// The window with the capture that gets WM_CANCELMODE as the active
@@ -3844,7 +3854,10 @@ pub fn capture_to_cancel(state: &State, queue: u32, first: bool) -> Option<u32> 
 }
 
 /// The window ActivateOtherWindow activates when `hwnd`, the running
-/// thread's active window, goes, or 0 for none.
+/// thread's active window, goes, or 0 for none. As it hides or is
+/// destroyed, a popup goes to its owner, and an overlapped window to the
+/// one active before it, of any program, even when it has an owner
+/// (fixtures/probe-capture-hidden, `nextwin.c`).
 pub fn other_window(cpu: &Cpu, hwnd: u32, how: u32) -> u32 {
     let queue = current_queue(cpu);
     let state = &cpu.bus.win32.user;
@@ -3857,20 +3870,15 @@ pub fn other_window(cpu: &Cpu, hwnd: u32, how: u32) -> u32 {
             && can_activate_minimized(state, h)
             && (foreground || state.window_queue(h) == queue)
     };
-    let mut before = 0;
-    if matches!(how, HIDDEN | DESTROYED) {
-        before = before_active(state, hwnd);
-        // Another program's window comes before the owner (`nextwin.c`),
-        // and this program's after it (fixtures/probe-thread-msgbox,
-        // `gone.c`).
-        let pid = |h: u32| state.window(h).map(|w| w.pid);
-        if before != 0 && pid(before) != pid(hwnd) {
-            return before;
-        }
-    }
+    let before = if matches!(how, HIDDEN | DESTROYED) {
+        before_active(state, hwnd)
+    } else {
+        0
+    };
     let owner = next_owner(state, hwnd, how, usable_min);
     let tops = state.top_levels();
-    if owner != 0 && (foreground || state.window_queue(owner) == queue) {
+    let reached = foreground || state.window_queue(owner) == queue;
+    if owner != 0 && reached && (before == 0 || is_popup(state, hwnd)) {
         owner
     } else if before != 0 {
         before
@@ -5877,11 +5885,13 @@ mod tests {
     }
 
     /// The window that becomes active as another goes, on Windows 98 SE
-    /// (fixtures/probe-capture-hidden, `nextwin.c`, and
-    /// fixtures/probe-thread-msgbox, `gone.c`): another program's that was
-    /// active before, the owner, this program's that was, the next in the
-    /// Z order. A minimize goes by the Z order alone, and passes over tool
-    /// windows and minimized ones.
+    /// (fixtures/probe-capture-hidden, `nextwin.c`): the owner for a popup,
+    /// and the one active before for an overlapped window, also when it has
+    /// an owner, whichever program's that one is. Then the next in the Z
+    /// order. A minimize goes by the Z order alone, and passes over tool
+    /// windows and minimized ones. A capture is cancelled where Windows
+    /// leaves the program no active window (`first_active`), so not as a
+    /// popup's owner becomes active.
     #[test]
     fn the_window_active_before_follows_the_one_that_goes() {
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
@@ -5906,6 +5916,7 @@ mod tests {
         let owner = add(1, 0, 0, 0);
         let peer = add(1, 0, 0, 0);
         let a = add(1, owner, 0, 0);
+        let popup = add(1, owner, WS_POPUP, 0);
         let alone = add(1, 0, 0, 0);
         let top = add(1, 0, 0, 0);
         let mut next = |front: u32, before: u32, how: u32| {
@@ -5917,14 +5928,24 @@ mod tests {
             other_window(&cpu, front, how)
         };
         for how in [HIDDEN, DESTROYED] {
-            assert_eq!(next(a, shell, how), shell);
-            assert_eq!(next(a, peer, how), owner);
+            for before in [shell, peer] {
+                assert_eq!(next(a, before, how), before);
+                assert_eq!(next(popup, before, how), owner);
+            }
+            assert_eq!(next(popup, 0, how), owner);
             assert_eq!(next(alone, peer, how), peer);
             assert_eq!(next(alone, 0, how), top);
         }
         assert_eq!(next(alone, peer, MINIMIZED), top);
         let state = user(&mut cpu);
-        for h in [shell, owner, peer, a, top] {
+        for (h, first) in [(popup, false), (a, true), (alone, true)] {
+            let queue = state.window_queue(h);
+            state.activation_mut(queue).active = h;
+            *state.input.fronts = [h, 0];
+            assert_eq!(first_active(state, h, HIDDEN), first);
+        }
+        state.activation_mut(1).active = alone;
+        for h in [shell, owner, peer, a, popup, top] {
             state.window_mut(h).unwrap().style |= WS_MINIMIZE;
         }
         state.window_mut(top).unwrap().style &= !WS_MINIMIZE;

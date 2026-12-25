@@ -1801,7 +1801,8 @@ pub fn destroy_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 // the owner of a popup hidden so and destroyed is active.
                 t.step = 9;
                 if user(cpu).is_active(hwnd) {
-                    let first = super::input::first_active(user(cpu), hwnd);
+                    let how = super::input::DESTROYED;
+                    let first = super::input::first_active(user(cpu), hwnd, how);
                     t.set(D_FIRST, first as u32);
                     t.step = 11;
                     // Windows 98 then lets a palette the window kept in
@@ -2321,7 +2322,8 @@ pub fn show_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 // WM_WINDOWPOSCHANGED, as in Wine's WmHideOverlappedSeq.
                 if cmd == SW_HIDE && user(cpu).is_active(hwnd) {
                     t.step = 8;
-                    let first = super::input::first_active(user(cpu), hwnd);
+                    let how = super::input::HIDDEN;
+                    let first = super::input::first_active(user(cpu), hwnd, how);
                     t.set(S_CANCEL, first as u32);
                     let args = [hwnd, super::input::HIDDEN];
                     return Next::call(address_of(cpu, "ActivateOtherWindow"), &args, 8);

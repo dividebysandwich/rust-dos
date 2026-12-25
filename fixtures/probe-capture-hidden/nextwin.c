@@ -89,7 +89,8 @@ typedef struct {
     int place; /* 1 above A, -1 below it, 0 where showing it leaves it */
     int more;
 } CASE;
-enum { ACTIVE_BEFORE = 1, OWNED = 2, DISABLED = 4, MINIMIZED = 8, C_TOO = 16, HIDDEN_B = 32, OWNER = 64 };
+enum { ACTIVE_BEFORE = 1, OWNED = 2, DISABLED = 4, MINIMIZED = 8, C_TOO = 16, HIDDEN_B = 32, OWNER = 64,
+       A_POPUP = 128, C_BEFORE = 256, SHELL_BEFORE = 512 };
 
 #define POPUP (WS_POPUP | WS_BORDER)
 static const CASE cases[] = {
@@ -119,6 +120,14 @@ static const CASE cases[] = {
     {"overlapped above, C overlapped below", WS_OVERLAPPEDWINDOW, 0, 1, C_TOO},
     {"overlapped above and active before, C overlapped below", WS_OVERLAPPEDWINDOW, 0, 1, C_TOO | ACTIVE_BEFORE},
     {"overlapped below, C overlapped below it", WS_OVERLAPPEDWINDOW, 0, -1, C_TOO},
+    /* An owner against the window that was active before. */
+    {"owner of the popup A", WS_OVERLAPPEDWINDOW, 0, 0, OWNER | A_POPUP},
+    {"A's owner, active before the shell", WS_OVERLAPPEDWINDOW, 0, 0, OWNER | ACTIVE_BEFORE | SHELL_BEFORE},
+    {"owner of the popup A, active before the shell", WS_OVERLAPPEDWINDOW, 0, 0, OWNER | A_POPUP | ACTIVE_BEFORE | SHELL_BEFORE},
+    {"A's owner, active before C", WS_OVERLAPPEDWINDOW, 0, 0, OWNER | ACTIVE_BEFORE | C_TOO | C_BEFORE},
+    {"owner of the popup A, active before C", WS_OVERLAPPEDWINDOW, 0, 0, OWNER | A_POPUP | ACTIVE_BEFORE | C_TOO | C_BEFORE},
+    {"active before the shell", WS_OVERLAPPEDWINDOW, 0, 0, ACTIVE_BEFORE | SHELL_BEFORE},
+    {"active before the shell, A a popup", WS_OVERLAPPEDWINDOW, 0, 0, A_POPUP | ACTIVE_BEFORE | SHELL_BEFORE},
 };
 
 #define ONLY_Z (SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE)
@@ -132,12 +141,21 @@ static void next(const CASE *k, int how) {
                                  "ShowWindow(SW_MINIMIZE)"};
     HWND first = a = b = c = NULL;
     if (k->more & OWNER) first = b = window(k->ex, k->style, 160, NULL);
-    a = window(0, WS_OVERLAPPEDWINDOW, 20, b);
+    a = window(0, k->more & A_POPUP ? WS_POPUP | WS_CAPTION : WS_OVERLAPPEDWINDOW, 20, b);
     if (!first && !(k->more & HIDDEN_B)) b = window(k->ex, k->style, 160, k->more & OWNED ? a : NULL);
     if (k->more & C_TOO) c = window(0, WS_OVERLAPPEDWINDOW, 300, NULL);
     if (b && (k->more & ACTIVE_BEFORE)) {
         ShowWindow(b, SW_SHOW);
         SetForegroundWindow(b);
+        settle();
+    }
+    if (k->more & C_BEFORE) {
+        ShowWindow(c, SW_SHOW);
+        SetForegroundWindow(c);
+        settle();
+    }
+    if (k->more & SHELL_BEFORE) {
+        SetForegroundWindow(FindWindow("Progman", NULL));
         settle();
     }
     ShowWindow(a, SW_SHOW);

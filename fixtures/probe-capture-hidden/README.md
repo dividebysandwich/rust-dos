@@ -19,7 +19,7 @@ GetCapture and GetActiveWindow gave before, right after, once the messages
 were taken, and at the end.
 
 `nextwin.c` is a Win32 program about what becomes active as the active
-window A goes: with 26 arrangements of other windows it hides A with
+window A goes: with 33 arrangements of other windows it hides A with
 ShowWindow or SetWindowPos, destroys it or minimizes it. Then it does the
 same with a capture in A's child, in a popup that A owns and in a dialog,
 and hides a combo box, or closes its list, with the mouse's button held. It
@@ -59,14 +59,13 @@ From `nextwin.c`:
   active before A becomes active, wherever it is in the Z order. So where the
   desktop's Progman was active before A, the program is left with no active
   window, though B is there, and even where B owns A.
+- A popup (WS_POPUP) with an owner goes to the owner instead, whether
+  Progman or another window of the program was active before ("owner of the
+  popup A" and the two cases like it). Every window that goes in `gone.c` of
+  `fixtures/probe-thread-msgbox` is such a popup.
 - In the second case, "popup, shown after it", hiding A activates B, which
   wasn't active before. The window that was, in the case before it, had
   gone by then. The Z order decides there, I think.
-- In `gone.c` of `fixtures/probe-thread-msgbox` A's owner becomes active and
-  not the window that was active before, which is of the same program there.
-  So rust-dos activates another program's window that was active before, else
-  the owner, else this program's window that was, else the next in the Z
-  order.
 - SetWindowPos(SWP_HIDEWINDOW) leaves A active.
 - A minimize goes by the Z order: B becomes active wherever it is, but not
   a tool window, a popup that A owns, or a disabled or minimized window.
