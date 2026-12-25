@@ -2443,6 +2443,13 @@ fn scale(p: i32, d0: i32, d1: i32, s0: i32, s1: i32) -> i32 {
 /// pixels, unprobed.
 #[derive(Clone, Copy)]
 struct Picking {
+    /// Pixels of the target's own kind go into a monochrome bitmap, those
+    /// of a BITBLT or STRETCHBLT record. They pick `plain`, but a shrink by
+    /// one pixel one way leaves out the last only where `ends` holds:
+    /// "record STRETCHBLT of 8 to mono" shows 0145 2367 for 4x2 to 2x1 and
+    /// 0 1 2 3 for 5x1 to 4x1 (reach-win98se-86box.txt in
+    /// fixtures/probe-stretch-sections).
+    record: bool,
     /// A stretch by one pixel repeats or leaves out the last: from a DIB
     /// to a DIB, or from a bitmap of the screen's format to another, if
     /// it stretches neither way by more than one pixel. Another way
@@ -2800,7 +2807,7 @@ fn picks(
             // Sizes past 32 bits multiply past 64, as in `picked`.
             let k = ((l as i128 * n as i128 + e as i128) / m as i128) as i64;
             (k, k)
-        } else if m + 1 == n {
+        } else if m + 1 == n && (how.ends || !how.record) {
             (l, l)
         } else {
             let e = if down { (m - 1) / 2 } else { n % m };
@@ -3512,6 +3519,7 @@ pub fn blit_with(
         let given = src.surface.target == Target::Memory;
         let alike = (from && !gdi_mono(&src.surface)) == (to && !gdi_mono(&c.surface));
         let picking = Picking {
+            record: own && gdi_mono(&c.surface),
             ends: (own || alike && (merges || !given || mirrored))
                 && near(x1.wrapping_sub(x0), sx1.wrapping_sub(*sx0))
                 && near(y1.wrapping_sub(y0), sy1.wrapping_sub(*sy0)),
@@ -3532,9 +3540,8 @@ pub fn blit_with(
             // monochrome bitmap, where the display driver leaves the last
             // pixel, and in narrow copies others, black on some sizes and
             // places ("rule28", "rule29", #4681).
-            // So does what goes as the target's own kind into one ("record
-            // STRETCHBLT of 8 to mono" in
-            // fixtures/probe-stretch-sections/reach-win98se-86box.txt).
+            // So does what goes as the target's own kind into one
+            // (`record`).
             plain: (src.surface.mono && c.surface.mono
                 || own && gdi_mono(&c.surface)
                 || pair(&src.surface, &c.surface)
