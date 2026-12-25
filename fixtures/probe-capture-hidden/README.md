@@ -73,10 +73,10 @@ From `nextwin.c`:
   gone by then, so the Z order decides, as after "the C active before
   destroyed".
 - SetWindowPos(SWP_HIDEWINDOW) leaves A active.
-- A minimize goes back to the window active before too, also when C is
-  above it, and also when A is a popup with an owner. If that is the desktop's Progman,
-  a tool window, or a disabled or minimized window, it goes by the Z order,
-  and passes over such windows and a popup that A owns there too.
+- A minimize goes back to the window active before too, also when C is above
+  it, and also when A is a popup with an owner. If that is the desktop's
+  Progman, a tool window, or a disabled or minimized window, it goes by the
+  Z order, and passes over such windows and a popup that A owns there too.
 - A program that is left with no active window gets WM_CANCELMODE for the
   window with the capture. One in the background, which had none before,
   keeps the capture.
