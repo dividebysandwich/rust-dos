@@ -1179,8 +1179,8 @@ renderer's shaders and OpenGL calls are those it has without the option.
 - **The limit** is the host's largest texture and 16 million host pixels
   a surface: 1024x768 gets up to 4 times its size and 1600x1200 up to 2.
   If the host can't make a colour and a depth buffer at the scale asked
-  for, the renderer takes the next lower one. The log says which scale a
-  mode has.
+  for, or another surface later on, the renderer takes the next lower one.
+  The log says which scale a mode has, and when it goes down.
 - **At the card's size** are recordings, plain screenshots, and the
   picture under the settings window, the performance overlay or a
   monochrome monitor's phosphor, as these read card memory. Draws that

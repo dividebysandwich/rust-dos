@@ -366,9 +366,9 @@ impl ToadForceGl {
         }
     }
 
-    /// A texture for a copy of `surface` at `scale`, or at 1 where the
-    /// host has no memory for that, and nothing is scaled in this mode
-    /// from then on: the texture and its scale.
+    /// A texture for a copy of `surface` at `scale`, or at the next lower
+    /// one the host has memory for, which this mode then has from there
+    /// on: the texture and its scale.
     ///
     /// # Safety
     ///
@@ -391,19 +391,28 @@ impl ToadForceGl {
                 gl.tex_image_2d(glow::TEXTURE_2D, 0, internal, w, h, 0, format, kind, none);
             };
             let mut got = scale;
-            if scale > 1 {
+            while got > 1 {
                 // Errors of before aren't this one's.
                 for _ in 0..8 {
                     if gl.get_error() == glow::NO_ERROR {
                         break;
                     }
                 }
+                make(got);
+                if gl.get_error() == glow::NO_ERROR {
+                    break;
+                }
+                got -= 1;
             }
-            make(scale);
-            if scale > 1 && gl.get_error() != glow::NO_ERROR {
-                got = 1;
-                self.scaling.scale = 1;
+            if got == 1 {
                 make(1);
+            }
+            if got < scale {
+                self.scaling.scale = got;
+                self.note(format!(
+                    "[TOADFORCE] toadforce_scale: the GPU has no memory for another surface at \
+                     {scale} times its size, so the picture is drawn at {got} times its size"
+                ));
             }
             for filter in [glow::TEXTURE_MIN_FILTER, glow::TEXTURE_MAG_FILTER] {
                 gl.tex_parameter_i32(glow::TEXTURE_2D, filter, glow::NEAREST as i32);
@@ -470,8 +479,8 @@ impl ToadForceGl {
     }
 
     /// Bring the copies of `colour` and `depth`, which the host has, to
-    /// `scale`, or to 1 where it had no memory for one of them. Gives
-    /// the scale they then have.
+    /// `scale`, or to the next lower one there is memory for both at.
+    /// Gives the scale they then have.
     ///
     /// # Safety
     ///
@@ -482,8 +491,10 @@ impl ToadForceGl {
         depth: Option<&Surface>,
         mut scale: u32,
     ) -> u32 {
-        // The second time round for the first, where the second had none.
-        for _ in 0..2 {
+        // Again after a copy that got less, which the other one then has
+        // to come down to.
+        loop {
+            let asked = scale;
             for surface in std::iter::once(colour).chain(depth) {
                 let mut copies = self.copies.iter();
                 if let Some(at) = copies.position(|c| gpu::within(surface, &c.surface)) {
@@ -491,8 +502,10 @@ impl ToadForceGl {
                     scale = unsafe { self.bring(at, scale) };
                 }
             }
+            if scale == asked {
+                return scale;
+            }
         }
-        scale
     }
 
     /// Copy `size` of the card's pixels from `src` of one texture to
