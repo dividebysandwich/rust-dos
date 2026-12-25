@@ -209,6 +209,15 @@ pub fn apply(frame: &mut Frame, look: &Look) {
     }
     frame.doubled = false;
     let source = frame.rgba.clone();
+    // The pixels of `source` that Windows' cursor set. They move with the
+    // picture, so the frame notes where they go (`Frame::cursor_pixels`).
+    let mut cursor = Vec::new();
+    if !frame.cursor_pixels.is_empty() {
+        cursor.resize(w * h, false);
+        for at in frame.cursor_pixels.drain(..) {
+            cursor[at as usize] = true;
+        }
+    }
     let (cx, cy) = (w as f32 / 2.0, h as f32 / 2.0);
     // At least a line of 1.5 pixels and a dot of 2: the beam's spot.
     let (sx, sy) = (look.scale.0.max(2.0 / w as f32), look.scale.1.max(1.5 / h as f32));
@@ -229,18 +238,24 @@ pub fn apply(frame: &mut Frame, look: &Look) {
             continue;
         }
         let src_row = &source[src_y as usize * w * 4..][..w * 4];
+        let cursor_row = cursor.get(src_y as usize * w..).unwrap_or_default();
         let swing = look.wobble * (look.phase + y as f32 * 0.045).sin();
         let fringe = look.wobble * 0.35;
         for x in 0..w {
             let src_x = (x as f32 + 0.5 - cx) / sx + cx - swing;
             let pixel = &mut row[x * 4..x * 4 + 3];
+            let mut from_cursor = false;
             for (c, shift) in [(0, -fringe), (1, 0.0), (2, fringe)] {
                 let at = src_x + shift;
                 pixel[c] = if (0.0..w as f32).contains(&at) {
+                    from_cursor |= cursor_row.get(at as usize) == Some(&true);
                     (((src_row[at as usize * 4 + c] as u32 * gain) >> 8) + glow).min(255) as u8
                 } else {
                     0
                 };
+            }
+            if from_cursor {
+                frame.cursor_pixels.push((y * w + x) as u32);
             }
         }
     }
@@ -282,6 +297,23 @@ mod tests {
         apply(&mut frame, &look_at(Effect::PowerOff, 0.29));
         assert!(lit(&frame, 32, 20) && !lit(&frame, 2, 20), "a dot in the middle");
         assert!(look_at(Effect::PowerOff, 0.48).brightness <= 0.0);
+    }
+
+    #[test]
+    fn windows_cursor_is_noted_where_an_effect_moves_it() {
+        // A black cursor on a black frame, as over a 3D card's picture
+        // that only the GPU has: only the note tells where it is.
+        let mut frame = Frame::new(64, 40);
+        frame.cursor_pixels = vec![10 * 64 + 20];
+        let look = Look {
+            offset_y: 0.25,
+            ..Look::PLAIN
+        };
+        apply(&mut frame, &look);
+        assert_eq!(frame.cursor_pixels, [20 * 64 + 20]);
+        // A blanked picture has no cursor.
+        apply(&mut frame, &look_at(Effect::Resync, 0.1));
+        assert!(frame.cursor_pixels.is_empty());
     }
 
     #[test]

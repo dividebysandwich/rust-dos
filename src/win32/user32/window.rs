@@ -204,6 +204,10 @@ pub const ALL_CAPTION: u32 = 0x2000;
 /// WPF_SETMINPOSITION, so it is minimized there (`minimize`).
 const MIN_PLACED: u32 = 0x1000;
 
+/// Its thread shares the input queue of its owner's or parent's thread on
+/// its account (`State::join_owner`).
+pub const SHARES_INPUT: u32 = 0x4000;
+
 /// A window.
 #[derive(Clone, Debug, Default)]
 pub struct Window {
@@ -879,6 +883,18 @@ const C_NOTIFY: usize = 3;
 const C_CALC_DX: usize = 4;
 const C_CALC_DY: usize = 5;
 
+/// The parent or owner that a program names for a new window, dialog or
+/// message box. Windows 98 SE takes the handle's low word, so a handle
+/// with nothing there is no owner (fixtures/probe-owner-handle): Ancient
+/// Evil's setup gives MessageBoxA its instance.
+pub(super) fn owner_of(cpu: &Cpu, hwnd: u32) -> u32 {
+    if crate::win32::version::is_98(cpu) {
+        hwnd & 0xFFFF
+    } else {
+        hwnd
+    }
+}
+
 /// CreateWindowExA(ex_style, class, name, style, x, y, width, height,
 /// parent, menu, instance, param).
 pub fn create_window_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -900,6 +916,7 @@ pub fn create_window_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         unreachable!()
     };
     super::init(cpu);
+    let parent = owner_of(cpu, parent);
     let class_name = Name::read(cpu, class)?;
     let pid = current_pid(cpu);
     // Windows 98 SE puts the EXE in both GWL_HINSTANCE and CREATESTRUCT
@@ -1093,6 +1110,7 @@ pub fn create_window_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if let Some(c) = state.classes[class_index as usize].as_mut() {
         c.windows += 1;
     }
+    super::input::join_owner(cpu, hwnd);
     super::controls::init(cpu, hwnd);
     super::paint::tree_changed(cpu);
     let vars = vec![hwnd, style, parent, if signed { SIGNED_POS } else { 0 }];
@@ -1346,6 +1364,7 @@ pub fn create_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 if value as i32 == -1 || !user(cpu).is_window(hwnd) {
                     return Next::call(address_of(cpu, "DestroyWindow"), &[hwnd], 21);
                 }
+                crate::win32::ctl3d32::window_made(cpu, hwnd);
                 let style = t.var(C_STYLE);
                 if style & (WS_CHILD | WS_POPUP) != 0 {
                     let client = user(cpu).window(hwnd).map(|w| w.client).unwrap_or_default();
@@ -1588,6 +1607,7 @@ pub fn free_window(cpu: &mut Cpu, hwnd: u32) {
         let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_HIDEWINDOW;
         super::paint::moved(cpu, hwnd, old, &old_shown, true, false, flags);
     }
+    super::input::part_window(user(cpu), &[hwnd]);
     let state = user(cpu);
     for &child in &w.children {
         if let Some(c) = state.window_mut(child) {
@@ -1711,6 +1731,13 @@ pub fn destroy_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 }
             }
             4 => {
+                // The owner's thread gets its input queue back before the
+                // window hides, so the window after it is activated as
+                // one of another queue. A child window's thread shares
+                // the queue until the window is gone.
+                if t.var(D_CHILD) == 0 {
+                    super::input::part_gone(user(cpu), hwnd);
+                }
                 let state = user(cpu);
                 let Some(w) = state.window(hwnd) else {
                     return Next::Done(TRUE);
@@ -1754,6 +1781,7 @@ pub fn destroy_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                             return Next::call(address_of(cpu, "DestroyWindow"), &[h], 5);
                         }
                         Some((h, _)) => {
+                            super::input::part_owner(state, h);
                             if let Some(w) = state.window_mut(h) {
                                 w.owner = 0;
                             }
@@ -3075,20 +3103,26 @@ pub fn set_pos_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
                 // WM_ERASEBKGND), after its activation and before
                 // WM_WINDOWPOSCHANGED and its WM_PAINT, unless
                 // SWP_DEFERERASE says not to: a program that draws with
-                // GetDC in WM_PAINT keeps what it drew, as on Windows. Its
-                // children wait for their BeginPaint. A child window shown
-                // is erased before the call returns too, and its children
-                // with it (step 8): on Windows 98 SE, ShowWindow of a
-                // child, WM_MDIRESTORE of a hidden MDI child and
-                // CreateWindow of a visible child send them WM_NCPAINT and
-                // WM_ERASEBKGND then (fixtures/probe-setredraw-children).
-                // Visual Basic 3 sends its MDI client WM_SETREDRAW FALSE
-                // after it showed a form, which validates the form before
-                // its WM_PAINT, so the erase is all the form gets (Mordor,
-                // #3901). The parent erases first what it had to erase,
-                // as it gets its WM_ERASEBKGND before the child's on
-                // Windows (case C of the probe): erased later, a parent
-                // without WS_CLIPCHILDREN would paint over the child.
+                // GetDC in WM_PAINT keeps what it drew, as on Windows. A
+                // child window shown has its parent erased then, if it was
+                // invalidated, and after it the child itself if the parent
+                // has WS_CLIPCHILDREN, with the siblings it was shown over:
+                // on Windows 98 SE, ShowWindow of a child of such a parent,
+                // WM_MDIRESTORE of a hidden MDI child and CreateWindow of a
+                // visible child send it WM_NCPAINT and WM_ERASEBKGND before
+                // they return
+                // (fixtures/probe-setredraw-children). Visual Basic 3
+                // sends its MDI client WM_SETREDRAW FALSE after it showed a
+                // form, which validates the form before its WM_PAINT, so
+                // the erase is all the form gets (Mordor, #3901).
+                //
+                // At each level, the children of a window without
+                // WS_CLIPCHILDREN wait for their BeginPaint
+                // (fixtures/probe-shown-child-erase). The Tower II's
+                // settings dialog has none and fills its client area in
+                // WM_PAINT, after it showed its page. The page draws its
+                // controls in WM_ERASEBKGND, which came too early here and
+                // left the page empty.
                 let flags = cpu.bus.guest_read_32(winpos + 24);
                 let child = user(cpu)
                     .window(hwnd)
@@ -3098,22 +3132,24 @@ pub fn set_pos_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
                     && user(cpu).is_visible(hwnd)
                 {
                     if child {
-                        t.step = 8;
                         let parent = user(cpu).parent(hwnd);
+                        let clips = super::paint::clips_children(user(cpu), parent);
                         let pending = user(cpu)
                             .window(parent)
                             .is_some_and(|w| w.paint & super::paint::PAINT_ERASE != 0);
                         if pending && parent != DESKTOP {
-                            let erase = super::paint::RDW_ERASENOW | super::paint::RDW_NOCHILDREN;
+                            let erase =
+                                super::paint::RDW_ERASENOW | super::paint::RDW_CLIPPED_CHILDREN;
                             return Next::call(
                                 address_of(cpu, "RedrawWindow"),
                                 &[parent, 0, 0, erase],
-                                8,
+                                5,
                             );
                         }
+                        t.step = if clips { 8 } else { 5 };
                         continue;
                     }
-                    let erase = super::paint::RDW_ERASENOW | super::paint::RDW_NOCHILDREN;
+                    let erase = super::paint::RDW_ERASENOW | super::paint::RDW_CLIPPED_CHILDREN;
                     return Next::call(address_of(cpu, "RedrawWindow"), &[hwnd, 0, 0, erase], 5);
                 }
                 // A top-level window whose frame changed and which stayed
@@ -3234,11 +3270,11 @@ pub fn set_pos_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
                 t.step = 5;
             }
             8 => {
-                // The child window shown, after its parent (step 7), is
-                // erased with its children.
+                // The child window shown is erased alone, and its children
+                // too if it has WS_CLIPCHILDREN.
                 t.step = 5;
                 if user(cpu).is_visible(hwnd) {
-                    let erase = super::paint::RDW_ERASENOW;
+                    let erase = super::paint::RDW_ERASENOW | super::paint::RDW_CLIPPED_CHILDREN;
                     return Next::call(address_of(cpu, "RedrawWindow"), &[hwnd, 0, 0, erase], 5);
                 }
             }
@@ -3626,12 +3662,13 @@ pub fn set_parent(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     )
 }
 
-fn set_parent_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
+pub(super) fn set_parent_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
     let (hwnd, parent, old, visible) = (t.var(1), t.var(2), t.var(3), t.var(4) != 0);
     match t.step {
         0 if visible => Next::call(address_of(cpu, "ShowWindow"), &[hwnd, SW_HIDE], 1),
         0 | 1 => {
             let state = user(cpu);
+            super::input::part_owner(state, hwnd);
             unlink(state, hwnd);
             if let Some(w) = state.window_mut(hwnd) {
                 w.parent = parent;
@@ -3639,8 +3676,12 @@ fn set_parent_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
                     w.owner = 0;
                 }
             }
+            let child = state.window(hwnd).is_some_and(|w| is_child_style(w.style));
             link(state, hwnd, HWND_TOP);
             super::paint::tree_changed(cpu);
+            if child {
+                super::input::join_owner(cpu, hwnd);
+            }
             // It keeps its position relative to its new parent, at the
             // top of the z-order, and shows again if it showed.
             let flags = SWP_NOSIZE | SWP_NOMOVE | if visible { SWP_SHOWWINDOW } else { 0 };
@@ -3827,7 +3868,11 @@ pub fn set_window_long(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             if w.parent != DESKTOP && w.parent != 0 {
                 return set_parent(cpu, &[hwnd, value]);
             }
-            std::mem::replace(&mut w.owner, value)
+            super::input::part_owner(user(cpu), hwnd);
+            let w = user(cpu).window_mut(hwnd).unwrap();
+            let old = std::mem::replace(&mut w.owner, value);
+            super::input::join_owner(cpu, hwnd);
+            old
         }
         GWL_ID => {
             let w = user(cpu).window_mut(hwnd).unwrap();

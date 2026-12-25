@@ -11,6 +11,10 @@
 //!
 //! The list box and the combo box use `Calls` and the start of the
 //! WM_PAINT task (`paint_head`) as well.
+//!
+//! Wine's edit.c is under the LGPL 2.1 or later: Copyright David W.
+//! Metcalfe, 1994, Copyright William Magro, 1995, 1996, Copyright Frans van
+//! Dorsselaer, 1996, 1997.
 
 use super::super::class::is_class;
 use super::super::defwnd::def_window_proc;
@@ -299,6 +303,9 @@ pub struct Edit {
     pub fore: crate::savestate::Since<FORE_SAVED, u32>,
     /// A rich edit's character formats.
     pub formats: rich::Saved,
+    /// What a rich edit has for MFC's programs: its interface, the
+    /// program's callback, options and where its lines wrap.
+    pub host: rich::SavedHost,
 }
 
 // Calls a message makes after its work.
@@ -336,6 +343,19 @@ impl Calls {
 
     pub fn call(&mut self, cpu: &Cpu, name: &str, args: &[u32]) {
         self.call_with(cpu, name, args, 0, false);
+    }
+
+    /// Call the method at `index` of the vtable of the program's COM
+    /// object `object`, which takes the object alone.
+    pub fn method(&mut self, cpu: &mut Cpu, object: u32, index: u32) {
+        if object == 0 || !cpu.bus.guest_probe(object, 4, false) {
+            return;
+        }
+        let entry = cpu.bus.guest_read_32(object).wrapping_add(4 * index);
+        if cpu.bus.guest_probe(entry, 4, false) {
+            let target = cpu.bus.guest_read_32(entry);
+            self.ops.extend([OP_CALL, target, 1, object]);
+        }
     }
 
     pub fn send(&mut self, cpu: &Cpu, hwnd: u32, msg: u32, wp: u32, lp: u32) {
@@ -560,8 +580,10 @@ pub(super) fn default_brush(cpu: &mut Cpu, hdc: u32, brush: u32, background: u32
 /// the system font). In a font of a double-byte code page a lead byte's
 /// width is that of a whole character, and 256 more entries follow, 1
 /// for each lead byte, which `Edit::extent` steps over a character
-/// with. (A font of a single-byte code page has 256 entries, as a save
-/// state made before them has.)
+/// with. A proportional Japanese font has three more, those of
+/// `font::japanese_of`, which give each character its own width
+/// (`pair_width`). (A font of a single-byte code page has 256 entries, as
+/// a save state made before them has.)
 pub(super) fn measure(cpu: &mut Cpu, font: u32) -> (Vec<i32>, i32, i32) {
     let hdc = dc::create_compatible_dc(cpu, &[0]).unwrap_or(0);
     if hdc == 0 {
@@ -575,7 +597,7 @@ pub(super) fn measure(cpu: &mut Cpu, font: u32) -> (Vec<i32>, i32, i32) {
     dc::select_object(cpu, &[hdc, f]);
     let page = font::page_of(cpu, hdc);
     let mut widths: Vec<i32> = (0..=255u8)
-        .map(|b| font::text_extent(cpu, hdc, &[b]).map_or(0, |s| s.0))
+        .map(|b| font::byte_advance(cpu, hdc, &[b]))
         .collect();
     if let Some(d) = page.dbcs() {
         let mut lead = vec![0; 256];
@@ -583,24 +605,32 @@ pub(super) fn measure(cpu: &mut Cpu, font: u32) -> (Vec<i32>, i32, i32) {
             lead[b as usize] = 1;
             // The width of the first character this lead byte starts.
             if let Some(t) = (0x40..=0xFEu8).find(|&t| d.pair(b, t).is_some()) {
-                widths[b as usize] = font::text_extent(cpu, hdc, &[b, t]).map_or(0, |s| s.0);
+                widths[b as usize] = font::byte_advance(cpu, hdc, &[b, t]);
             }
         }
         widths.extend(lead);
+        widths.extend(font::japanese_of(cpu, hdc).into_iter().flatten());
     }
     let m = font::metrics(cpu, hdc).unwrap_or_default();
     dc::delete_dc(cpu, &[hdc]);
     (widths, m.height.max(1), m.average_width.max(1))
 }
 
-/// Select `font` (0: the system font) on `hdc`.
-pub(super) fn select_font(cpu: &mut Cpu, hdc: u32, font: u32) {
+/// The width of the double-byte character `pair` in the font whose
+/// `measure` gave `widths`, if it isn't that of every character that its
+/// lead byte starts.
+fn pair_width(widths: &[i32], pair: [u8; 2]) -> Option<i32> {
+    font::japanese_width(widths.get(512..)?, pair)
+}
+
+/// Select `font` (0: the system font) on `hdc`: the font it had.
+pub(super) fn select_font(cpu: &mut Cpu, hdc: u32, font: u32) -> u32 {
     let f = if font != 0 {
         font
     } else {
         gdi32::gdi(cpu).stock(gdi32::SYSTEM_FONT)
     };
-    dc::select_object(cpu, &[hdc, f]);
+    dc::select_object(cpu, &[hdc, f]).unwrap_or(0)
 }
 
 /// Draw `text` at (`x`, `y`) on `hdc`, in the highlight's colors when
@@ -822,10 +852,13 @@ impl Edit {
                 at_from = x;
             }
             let b = shown[i];
-            let (width, lead) = match self.step_run(&mut run, i) {
-                Some(f) => (f.width_of(b), f.is_lead(b)),
-                None => (self.width_of(b), self.is_lead(b)),
+            let (mut width, lead, widths) = match self.step_run(&mut run, i) {
+                Some(f) => (f.width_of(b), f.is_lead(b), &f.widths),
+                None => (self.width_of(b), self.is_lead(b), &self.widths),
             };
+            if lead && let Some(&trail) = shown.get(i + 1) {
+                width = pair_width(widths, [b, trail]).unwrap_or(width);
+            }
             if b == b'\t' && ml {
                 x += self.tab(x);
                 i += 1;
@@ -871,8 +904,8 @@ impl Edit {
             return out;
         }
         let t = &self.text;
-        let fw = self.format_width();
-        let wrap = self.style & ES_AUTOHSCROLL == 0;
+        let fw = self.wrap_width();
+        let wrap = self.wraps();
         let mut out = Vec::new();
         let mut pos = 0;
         loop {
@@ -2000,7 +2033,16 @@ pub fn edit_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
         EM_SETSEL => {
             c.set_sel(wp, lp, false);
-            c.scroll_caret(cpu);
+            // Windows 98 SE leaves an edit's view of several lines as it
+            // is, and scrolls one of a single line
+            // (fixtures/probe-edit-scroll). A rich edit scrolls. 16-bit
+            // programs aren't probed: they ask for it with a flag that
+            // `win16::message` drops.
+            let tid = user(cpu).window(hwnd).map_or(0, |w| w.tid);
+            let win16 = crate::win16::is_task(&cpu.bus.win32, tid);
+            if !c.e.ml() || c.e.flags & EF_RICH != 0 || win16 {
+                c.scroll_caret(cpu);
+            }
             1
         }
         EM_GETRECT => {
@@ -2217,11 +2259,13 @@ pub fn edit_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             return Some(make_long(index, line));
         }
         WM_NCDESTROY => {
-            rich::destroyed(cpu, hwnd);
+            let Some(calls) = rich::destroyed(cpu, hwnd) else {
+                return Some(0);
+            };
             if let Some(w) = user(cpu).window_mut(hwnd) {
                 w.control.edit = Edit::default();
             }
-            return Some(0);
+            return run(cpu, EDIT, calls, 0);
         }
         WM_GETDLGCODE => {
             let mut code = DLGC_HASSETSEL | DLGC_WANTCHARS | DLGC_WANTARROWS;
@@ -2684,7 +2728,7 @@ fn h_scroll(cpu: &Cpu, c: &mut Ctx, action: u32, pos: i32) -> u32 {
     let tw = c.e.text_width(&lines);
     let cw = c.e.char_width.max(1);
     let x = c.e.x_offset;
-    if !c.e.ml() || c.e.style & ES_AUTOHSCROLL == 0 && c.e.style & WS_HSCROLL == 0 {
+    if !c.e.ml() || c.e.wraps() && c.e.style & WS_HSCROLL == 0 {
         return 0;
     }
     let dx = match action {
@@ -3148,9 +3192,8 @@ fn edit_brush(cpu: &mut Cpu, hdc: u32, brush: u32, back: u32) -> (u32, bool) {
 /// such a control's style. Windows 98 SE's RICHED32 does that
 /// (`tests/win32/data/win98-richedit-wrap.md`), and Outpost 2's
 /// mission briefings need it (#3228). Rich Edit 2.0 takes WS_HSCROLL as
-/// ES_AUTOHSCROLL, as an edit does (Wine's RICHED20 host does so for
-/// all but its Rich Edit 1.0 emulation), so its control keeps the
-/// edit's style. The scroll bars of either show only while the text
+/// ES_AUTOHSCROLL, as an edit does (fixtures/probe-rich-edit-ole), so its
+/// control keeps the edit's style. The scroll bars of either show only while the text
 /// doesn't fit, unless the control has ES_DISABLENOSCROLL.
 ///
 /// Rich Edit 1.0 shows its selection before it first has the focus, and
@@ -3175,6 +3218,7 @@ pub fn make_rich(cpu: &mut Cpu, hwnd: u32, rich_10: bool) {
                 w.style &= !WS_HSCROLL;
             }
             e.style &= !CHAR_STYLES;
+            e.host.options = asked & rich::ES_SELECTIONBAR;
             if e.limit == BUFLIMIT_INITIAL {
                 e.limit = RICH_LIMIT;
             }
@@ -3339,7 +3383,8 @@ crate::state_fields!(Edit {
     bars,
     back,
     fore,
-    formats
+    formats,
+    host
 });
 
 #[cfg(test)]
@@ -3373,5 +3418,19 @@ mod tests {
         let mut w = shift_jis_edit(&[b'a', 0x82, 0xA0, b'b']);
         w.widths.truncate(256);
         assert_eq!(w.extent(0, 0, 4), 8 + 16 + 8 + 8);
+    }
+
+    /// EM_SETTARGETDEVICE's width can be any number. One that came out
+    /// negative in pixels had the lines go on past the text's end, which
+    /// ended the emulator.
+    #[test]
+    fn lines_hold_all_of_the_text_at_any_page_width() {
+        let mut e = shift_jis_edit(b"ab");
+        e.style = ES_MULTILINE;
+        for twips in [3, i32::MAX as u32, i32::MIN as u32, u32::MAX] {
+            e.host.wrap = twips;
+            let length: usize = e.lines().iter().map(|l| l.length).sum();
+            assert_eq!(length, 2, "{twips:X}");
+        }
     }
 }

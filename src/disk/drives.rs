@@ -159,7 +159,7 @@ impl DiskController {
         let label = d.mount.as_ref().and_then(|m| m.opts.label.clone()).unwrap_or_else(|| {
             root.file_name().map_or_else(|| d.label.clone(), |n| n.to_string_lossy().into_owned())
         });
-        let disc = crate::cdrom::folder::build(&root, &label)
+        let disc = crate::cdrom::folder::build(&root, &label, &self.guard)
             .map_err(|e| format!("Drive {}: can't be made a CD: {}", letter, e))?;
         let mut lines = vec![format!(
             "Drive {}: is a CD made from {} ({} MB)",
@@ -207,7 +207,7 @@ impl DiskController {
             let d = self.drives[drive as usize].as_mut().expect("a shareable drive");
             let root = d.host_root().expect("a host directory").to_path_buf();
             let shown = d.shown_root().expect("a host directory").to_path_buf();
-            match crate::shared_disk::SharedDisk::build_named(&root, &shown) {
+            match crate::shared_disk::SharedDisk::build_named(&root, &shown, self.guard.clone()) {
                 Ok((shared, skipped)) => {
                     lines.push(format!("Drive {}: is a hard disk made from {}", drive_letter(drive), shown.display()));
                     lines.extend(skipped.into_iter().map(|s| format!("Drive {}: left off the disk: {}", drive_letter(drive), s)));
@@ -269,7 +269,11 @@ impl DiskController {
             };
             if d.shared.is_none() {
                 let root = d.host_root().expect("a host directory").to_path_buf();
-                d.shared = Some(crate::shared_disk::SharedDisk::empty(&root)?);
+                d.shared = Some(crate::shared_disk::SharedDisk::empty(&root, self.guard.clone())?);
+                // For a load that fails.
+                if let Some(replaced) = &mut self.replaced {
+                    replaced.push(super::state::Replaced::Shared(drive));
+                }
             }
             d.shared.as_mut().expect("a shared disk").manifest = manifest;
         }
@@ -448,6 +452,69 @@ impl DiskController {
         self.open_files.get(&handle).map(OpenFile::key)
     }
 
+    /// Whether the file open at `sft` is on a CD image that isn't the one
+    /// in its drive now (`close_drive_files`): its path there names
+    /// another file, or none.
+    pub fn disc_out(&self, sft: u16) -> bool {
+        let Some(open) = self.open_files.get(&sft) else {
+            return false;
+        };
+        let FileId::Disc(disc, _) = &open.id else {
+            return false;
+        };
+        let now = self
+            .drive(open.drive)
+            .and_then(|d| Some(d.shown(d.image()?.path().to_path_buf())));
+        now.as_ref() != Some(disc)
+    }
+
+    /// Whether the open file `sft` is on a CD, also one that is out of the
+    /// drive. Windows 98 SE doesn't check the sharing of a CD's files: one
+    /// that is open for its program alone opens again
+    /// (fixtures/probe-cd-change, cdmore.c).
+    pub fn on_cd(&self, sft: u16) -> bool {
+        self.open_files.get(&sft).is_some_and(|open| {
+            matches!(open.id, FileId::Disc(..))
+                || self.drive_kind(open.drive) == Some(DriveKind::CdRom)
+        })
+    }
+
+    /// The attributes of the open file `sft`, as Windows tells them by its
+    /// handle: a file on a CD keeps its own while its disc is out of the
+    /// drive (fixtures/probe-cd-change, cdmore.c).
+    pub fn handle_attributes(&self, sft: u16) -> Option<u32> {
+        let open = self.open_files.get(&sft)?;
+        if self.disc_out(sft) {
+            let hidden = matches!(&open.data, OpenData::Image(_, extent, _) if extent.hidden);
+            return Some(if hidden { 0x03 } else { 0x01 });
+        }
+        self.windows_attributes(&open.path).ok()
+    }
+
+    /// The attributes of the file or folder at the DOS path `path`, as
+    /// Windows tells them (`windows_attributes_on`).
+    pub fn windows_attributes(&self, path: &str) -> Result<u32, u8> {
+        let attributes = u32::from(self.get_file_attribute(path)?);
+        Ok(match self.drive_of(path) {
+            Some(drive) => self.windows_attributes_on(drive, attributes),
+            None => attributes,
+        })
+    }
+
+    /// The DOS attributes `attributes` of a file or folder on `drive`, as
+    /// Windows tells them. On a CD its files don't have the archive
+    /// attribute, and its folders aren't read-only either
+    /// (fixtures/probe-cd-change, cdmore.c).
+    pub fn windows_attributes_on(&self, drive: u8, attributes: u32) -> u32 {
+        if self.drive_kind(drive) != Some(DriveKind::CdRom) {
+            attributes
+        } else if attributes & 0x10 != 0 {
+            attributes & !0x21
+        } else {
+            attributes & !0x20
+        }
+    }
+
     /// Which drive a DOS path is on.
     pub fn drive_of(&self, dos_path: &str) -> Option<u8> {
         self.split_drive(&dos_path.replace('/', "\\")).map(|(drive, _)| drive)
@@ -606,7 +673,7 @@ impl DiskController {
             // A name the host's entries don't have: its full DOS path.
             FileId::Named(name) => name.clone(),
             // Never the id of a file in a host folder.
-            FileId::Fat(..) | FileId::Device => String::new(),
+            FileId::Fat(..) | FileId::Disc(..) | FileId::Device => String::new(),
         };
         (fnv1a(below.as_bytes()) % 330_000) as i64
     }
