@@ -29914,10 +29914,11 @@ fn get_volume_information_names_the_file_system() {
 /// GetVolumeInformationA's file system flags, which Storm's CD check in
 /// Diablo hashes: Windows 98's CDFS gives FS_UNICODE_STORED_ON_DISK (4)
 /// only for a disc with a Joliet tree, so a disc image with only ISO
-/// 9660 names in D: has no flags; a folder mounted as a CD in E:, whose
-/// long names are the host's, and C:, a host folder, keep theirs. Bit 0
-/// of the exit code: D:'s flags are 0; bit 1: its file system is
-/// "CDFS"; bit 2: E:'s flags are 4; bit 3: C:'s are 6.
+/// 9660 names in D: has FS_LFN_APIS (4000h) alone; a folder mounted as a
+/// CD in E:, whose long names are the host's, and C:, a host folder, have
+/// more (fixtures/probe-cd-volume). Bit 0 of the exit code: D:'s flags
+/// are 4000h; bit 1: its file system is "CDFS"; bit 2: E:'s flags are
+/// 4004h; bit 3: C:'s are 4006h.
 #[test]
 fn a_cd_without_joliet_names_has_no_unicode_flag() {
     let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", &["GetVolumeInformationA"])];
@@ -29948,7 +29949,7 @@ fn a_cd_without_joliet_names_has_no_unicode_flag() {
             bit_if_equal(a, bit)
         };
         a.xor(ebx, ebx)?;
-        flags(a, 4, 0, 0)?;
+        flags(a, 4, 0x4000, 0)?;
         // "CDFS" and its NUL.
         a.cmp(dword_ptr(l.at(0x40)), 0x5346_4443)?;
         a.sete(al)?;
@@ -29957,8 +29958,8 @@ fn a_cd_without_joliet_names_has_no_unicode_flag() {
         a.and(al, cl)?;
         a.cmp(al, 1)?;
         bit_if_equal(a, 1)?;
-        flags(a, 8, 4, 2)?;
-        flags(a, 0, 6, 3)?;
+        flags(a, 8, 0x4004, 2)?;
+        flags(a, 0, 0x4006, 3)?;
         a.mov(eax, ebx)?;
         a.ret()
     });
