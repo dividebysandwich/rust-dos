@@ -245,7 +245,7 @@ static APIS: &[Api] = &[
     stdcall("waveOutSetPlaybackRate", 180, 2, wave::wave_out_pitch),
     stdcall("waveInGetNumDevs", 152, 0, wave::wave_in_get_num_devs),
     stdcall("waveInGetDevCapsA", 147, 3, input_get_dev_caps),
-    stdcall("waveInGetDevCapsW", 148, 3, input_get_dev_caps),
+    stdcall("waveInGetDevCapsW", 148, 3, wave::wave_in_bad_device),
     stdcall("waveInOpen", 155, 6, wave::wave_in_bad_device),
     stdcall("waveInClose", 146, 1, wave::wave_in_bad_handle),
     stdcall("waveInPrepareHeader", 156, 3, wave::wave_in_bad_handle),
@@ -335,7 +335,7 @@ fn no_message(cpu: &Cpu, id: u32) -> u32 {
     }
 }
 
-/// waveInGetDevCaps(id, caps, size) and midiInGetDevCaps: there is no input
+/// waveInGetDevCapsA(id, caps, size) and midiInGetDevCapsA: there is no input
 /// device. A number that no id can be is a bad handle, as for the output
 /// devices.
 fn input_get_dev_caps(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -689,6 +689,8 @@ mod tests {
                 assert_eq!(call(cpu, &[id, 0]), Some(nowhere), "{id:X}");
             }
             assert_eq!(input_get_dev_caps(cpu, &[id, 0, 48]), Some(nowhere));
+            let input = if id > 0xFFFF && id != MAPPER { 5 } else { 2 };
+            assert_eq!(input_get_dev_caps(cpu, &[id, at, 48]), Some(input));
             // An aux function needs a place whatever the id.
             assert_eq!(mixer::aux_get_dev_caps(cpu, &[id, 0, 48]), Some(11));
             let calls: [Call; 3] = [

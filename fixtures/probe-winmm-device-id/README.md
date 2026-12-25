@@ -16,7 +16,8 @@ each returned to `C:\PRB\MAPPER.TXT`, with the name or id it gave.
 `mapper16.c` asks MMSYSTEM the same for a 16-bit program, with 0, 1, 1234h,
 FFFFh and the handles of closed and open devices, and writes to
 `C:\PRB\MAPPER16.TXT`. `build.sh` builds it with Open Watcom. It leaves
-midiInGetDevCaps out, from which it didn't come back on Windows 98 SE.
+midiInGetDevCaps out: an earlier version didn't come back from it on
+Windows 98 SE. That run's log isn't kept.
 
 ## Where it ran
 
@@ -56,8 +57,8 @@ midiInGetDevCaps out, from which it didn't come back on Windows 98 SE.
 
 For a 16-bit program MMSYSTEM has rules of its own:
 
-- The caps and volume functions give 11 for a null pointer, whatever the
-  id. Else they give 2 for each id or handle that names no device, a closed
+- The caps and volume functions called here give 11 for a null pointer,
+  whatever the id. Else they give 2 for each id or handle that names no device, a closed
   handle too. FFFFh is the mapper, but not for the aux functions.
 - waveOutGetID and midiOutGetID give 5 for anything but an open device's
   handle, and only then 11 for a null pointer. A device opened as the
@@ -71,7 +72,8 @@ For a 16-bit program MMSYSTEM has rules of its own:
 ## What rust-dos does differently
 
 - It has one MIDI out device and no wave or MIDI input, so id 1 is a bad
-  one for MIDI out and every id for the inputs.
+  one for MIDI out and every id for the inputs, which waveInOpen and
+  midiInOpen give 2 for.
 - Its MIDI out device has a volume. The Sound Blaster's MIDI port, device
   0 on Windows, has none: 8 (MMSYSERR_NOTSUPPORTED). Setting the mapper's
   gives 8 there too by id, but 0 by an open mapper's handle, and rust-dos
@@ -86,9 +88,15 @@ For a 16-bit program MMSYSTEM has rules of its own:
 - midiOutGetID takes a stream's handle, where Windows writes no id.
 - mixerGetID takes FFFFh and ids with a high word for bad ids (2), finds
   the mapper (FFFFFFFFh) on mixer 0, and has the MIDI device on that mixer.
-  Windows gives 6 (MMSYSERR_NODRIVER) for the mapper and 5 for a high word.
-  With no input device, waveInOpen and midiInOpen give 2 for every id.
+  Windows gives 6 (MMSYSERR_NODRIVER) for the wave and MIDI mapper, 2 for
+  an aux one and 5 for a high word. The id each writes with an error
+  differs too (#5336).
 - With no place for the answer, a caps function gives 11 for an open
   device's handle of another kind on Windows, and 5 here.
+- A closed handle isn't given again at once, so in the 16-bit program's
+  log the closed MIDI handle is none, where Windows had the open wave
+  device behind it.
+- A 16-bit midiInGetDevCaps gives 2 for a null pointer too, which isn't
+  probed, and waveInGetDevCapsW gives 2 for everything, unprobed as well.
 - MMSYSTEM has no waveOutMessage and midiOutMessage on rust-dos (9999 in
   the log).

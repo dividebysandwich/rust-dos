@@ -1,7 +1,7 @@
 /* What MMSYSTEM's functions return for a device's id or handle, with a
    place for the answer and without. The Win16 program: README.md says how
-   to run it. midiInGetDevCaps isn't asked: the program doesn't come back
-   from it on the machine without a MIDI in device. */
+   to run it. midiInGetDevCaps isn't asked: the program didn't come back
+   from it on Windows 98 SE. */
 #include <windows.h>
 #include <mmsystem.h>
 

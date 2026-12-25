@@ -608,10 +608,10 @@ const TIME_SMPTE: u32 = 8;
 const MMSYSERR_INVALPARAM: u32 = 11;
 const TIMERR_NOCANDO: u32 = 97;
 
-/// What a function that takes a device's id or handle gives a 16-bit
-/// program for WINMM's `value`: a number that names no device is a bad id,
-/// a closed handle too, where WINMM calls that a bad handle ("closed
-/// wave=2" in fixtures/probe-winmm-device-id/results16-win98se-86box.txt).
+/// What a caps or volume function gives a 16-bit program for WINMM's
+/// `value`: a number that names no device is a bad id, a closed handle too,
+/// where WINMM calls that a bad handle ("closed wave=2" in
+/// fixtures/probe-winmm-device-id/results16-win98se-86box.txt).
 fn device_result(value: u32) -> u32 {
     if value == MMSYSERR_INVALHANDLE {
         MMSYSERR_BADDEVICEID

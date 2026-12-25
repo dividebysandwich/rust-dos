@@ -1033,7 +1033,7 @@ pub fn wave_in_get_num_devs(_: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(0)
 }
 
-/// waveInOpen: no device has the ID.
+/// waveInOpen and waveInGetDevCapsW: no device has the ID.
 pub fn wave_in_bad_device(_: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(MMSYSERR_BADDEVICEID)
 }
