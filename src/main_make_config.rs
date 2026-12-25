@@ -318,7 +318,7 @@ pub(crate) fn one(
     game.comments.push(format!("Made by rust-dos make-config {}.", env!("CARGO_PKG_VERSION")));
     let mut over: Vec<Setting> = Vec::new();
     // They are from the almanac.
-    let mut recommended = false;
+    let mut from_almanac = false;
     // How the almanac says the game starts, a [launch] it has for it.
     let mut stored: Option<Launch> = None;
     if ask {
@@ -344,7 +344,7 @@ pub(crate) fn one(
                 over = usable
                     .map(|s| Setting::new(&s.section, &s.key, &s.value))
                     .collect();
-                recommended = true;
+                from_almanac = true;
                 game.comments.push(format!(
                     "Settings from https://{}/games/{}: {}.",
                     almanac::SITE,
@@ -508,7 +508,7 @@ pub(crate) fn one(
         }
     }
     game.settings = make_config::layer(make.profile.base_settings(&platform), &over);
-    if recommended {
+    if from_almanac {
         almanac::default_machine(&mut game.settings);
     }
 
