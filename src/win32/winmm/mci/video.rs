@@ -81,9 +81,8 @@ pub const MCI_DGV_SETVIDEO_PALHANDLE: u32 = 0x4007;
 pub const MCI_DGV_SETAUDIO_ITEM: u32 = 0x0080_0000;
 
 /// MCI_OPEN's flags of digitalvideo: the window's style and parent, and
-/// "nostatic", which MCIAVI takes. The movie's colors and the static ones
-/// are in the system palette as without it
-/// (fixtures/probe-mciavi-keywords).
+/// "nostatic", which MCIAVI takes. The static colors stay in the system
+/// palette as without it (fixtures/probe-mciavi-keywords).
 pub const MCI_DGV_OPEN_WS: u32 = 0x0001_0000;
 pub const MCI_DGV_OPEN_PARENT: u32 = 0x0002_0000;
 pub const MCI_DGV_OPEN_NOSTATIC: u32 = 0x0004_0000;
@@ -722,8 +721,9 @@ fn open(cpu: &mut Cpu, i: usize, flags: u32, p: &Parms) -> u32 {
         {
             return NEEDS_CALL;
         }
-        // "style child" without a parent makes none. MCIAVI says so with
-        // this error (fixtures/probe-mciavi-keywords).
+        // "style child" without a parent makes none, and MCIAVI says so
+        // with this error (fixtures/probe-mciavi-keywords). Another reason
+        // to have none isn't probed and gives the same.
         return if is_mpeg(cpu, i) {
             MCIERR_NO_WINDOW
         } else {

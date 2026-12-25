@@ -37,17 +37,20 @@ main's is `results-rust-dos-main.txt` (0054ded02) and that of the fix is
   347.
 - The palette is the same with it and without it, in the window and with
   `fullscreen`: GetSystemPaletteUse stays 1 (SYSPAL_STATIC), the 20 static
-  colors stay, and 237 of the file's 256 colors are there while the AVI
-  plays in the foreground.
+  colors stay. 237 of the file's 256 colors are there throughout, but also
+  before the first open, so the log doesn't show the AVI bringing them.
 - `16bit`, `32bit` and `static` give 259, an unrecognized keyword.
-- MPEGVideo takes `nostatic`. waveaudio and sequencer give 259 for it, and
-  for `style` and `parent`.
+- MPEGVideo takes `nostatic`. waveaudio and sequencer give 259 for it and
+  for `style child`, and waveaudio for `parent`, which sequencer wasn't
+  asked.
 - For such a word the device is looked for before anything else is said
   about the command: 263 without one, also for a file whose extension names
-  none, and 259 also if a word after it is wrong too. Only a `new` without
-  an alias comes before that (299).
-- cdaudio gives 266 for every open, as the machine has no CD. rust-dos
-  gives 259 for one with `nostatic`.
+  none, and 259 also if a word after it is wrong too. A `new` without an
+  alias gives 299 before the word's error. Whether 263 comes before 299
+  wasn't asked.
+- cdaudio gives 266 for every open, as the machine has no CD, also with
+  `nostatic` and `style child`. With a CD it wasn't tried: rust-dos takes
+  the words then.
 - MPEGVideo opens with `style child` and no parent. On rust-dos it gives
   346 (#5339).
 - Many other keywords and commands get another answer from Windows than

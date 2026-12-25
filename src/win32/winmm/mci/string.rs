@@ -78,8 +78,8 @@ const OPEN: &[Keyword] = &[
     (&["shareable"], MCI_OPEN_SHAREABLE, Arg::None),
 ];
 
-/// OPEN with digitalvideo's own keywords. Only digitalvideo has them: for
-/// another device they are none (fixtures/probe-mciavi-keywords).
+/// OPEN with digitalvideo's own keywords. waveaudio and sequencer don't
+/// know them (fixtures/probe-mciavi-keywords).
 const OPEN_VIDEO: &[Keyword] = &[
     (&["type"], MCI_OPEN_TYPE, Arg::Str(Field::Type)),
     (&["alias"], MCI_OPEN_ALIAS, Arg::Str(Field::Alias)),
@@ -743,15 +743,31 @@ fn parse(mut rest: &[String], table: &[Keyword], p: &mut Parms) -> Result<u32, u
 }
 
 /// An open of `name` with a keyword that OPEN lacks: `rest` read with the
-/// device's own keywords. The errors come in the order of Windows 98 SE
-/// (fixtures/probe-mciavi-keywords): a "new" without its alias, a device
-/// that isn't found, whatever the reason, then the keyword.
+/// device's own keywords. On Windows 98 SE a "new" without its alias and a
+/// device that isn't found come before the keyword's error
+/// (fixtures/probe-mciavi-keywords). Which of the two is first isn't
+/// probed.
+///
+/// waveaudio and sequencer refuse the keywords. cdaudio takes them:
+/// without a CD drive its error is that there is none.
 fn parse_device_open(name: &str, rest: &[String], p: &mut Parms) -> Result<u32, u32> {
-    let has = |word: &str| rest.iter().position(|w| w.eq_ignore_ascii_case(word));
-    if name.eq_ignore_ascii_case("new") && has("alias").is_none() {
+    // The word after `key`, which isn't itself the value of another.
+    let after = |key: &str| {
+        let mut words = rest.iter();
+        while let Some(word) = words.next() {
+            if word.eq_ignore_ascii_case(key) {
+                return words.next();
+            }
+            if word.eq_ignore_ascii_case("alias") || word.eq_ignore_ascii_case("type") {
+                words.next();
+            }
+        }
+        None
+    };
+    if name.eq_ignore_ascii_case("new") && after("alias").is_none() {
         return Err(MCIERR_NEW_REQUIRES_ALIAS);
     }
-    let kind = match has("type").and_then(|i| rest.get(i + 1)) {
+    let kind = match after("type") {
         Some(given) => type_of_name(given),
         None => match name.split_once('!') {
             Some((given, _)) => type_of_name(given),
@@ -760,8 +776,10 @@ fn parse_device_open(name: &str, rest: &[String], p: &mut Parms) -> Result<u32, 
     };
     match kind {
         None => Err(MCIERR_INVALID_DEVICE_NAME),
-        Some(video::MCI_DEVTYPE_DIGITAL_VIDEO | video::AVI_VIDEO) => parse(rest, OPEN_VIDEO, p),
-        Some(_) => Err(MCIERR_UNRECOGNIZED_KEYWORD),
+        Some(MCI_DEVTYPE_WAVEFORM_AUDIO | MCI_DEVTYPE_SEQUENCER) => {
+            Err(MCIERR_UNRECOGNIZED_KEYWORD)
+        }
+        Some(_) => parse(rest, OPEN_VIDEO, p),
     }
 }
 

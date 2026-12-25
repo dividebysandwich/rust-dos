@@ -1867,12 +1867,13 @@ fn put_commands(test: &str, style: &str, commands: &[(&str, i32, &str)]) {
 }
 
 /// An AVI opens with "nostatic", with its device after "type" and as
-/// "avivideo!FILE", which is how Dark Seed II opens its movies. Other
-/// devices know none of digitalvideo's words, and the errors come in the
-/// order of Windows 98 SE (fixtures/probe-mciavi-keywords).
+/// "avivideo!FILE", which is how Dark Seed II opens its movies. waveaudio
+/// and sequencer know none of digitalvideo's words, cdaudio finds no drive
+/// before it looks at them, and the errors are those of Windows 98 SE
+/// (fixtures/probe-mciavi-keywords). An alias can be a keyword's name.
 #[test]
 fn an_avi_opens_with_nostatic() {
-    const COMMANDS: [(&str, i32); 19] = [
+    const COMMANDS: [(&str, i32); 23] = [
         ("open C:\\CLIP.AVI type avivideo alias v nostatic", 0),
         ("close v", 0),
         ("open avivideo!C:\\CLIP.AVI nostatic alias v", 0),
@@ -1892,6 +1893,10 @@ fn an_avi_opens_with_nostatic() {
         ("open C:\\CLIP.AVI alias w style child", 347),
         ("open C:\\CLIP.AVI alias w nostatic nostatic", 295),
         ("open new type waveaudio alias w nostatic nostatic", 259),
+        ("open cdaudio alias w nostatic", 266),
+        ("open cdaudio alias w style child", 266),
+        ("open C:\\CLIP.AVI alias type nostatic", 0),
+        ("close type", 0),
     ];
     let mut data = vec![0u8; 0x40 * COMMANDS.len()];
     for (i, (command, _)) in COMMANDS.iter().enumerate() {
