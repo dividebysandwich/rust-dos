@@ -302,6 +302,8 @@ fn step(cpu: &mut Cpu, shell: &mut SecondaryShell) -> Result<u8, u8> {
 fn run(cpu: &mut Cpu, shell: &mut SecondaryShell, line: &str, from_batch: bool) {
     cpu.secondary = Some(Dispatch::default());
     cpu.batch.dispatching = from_batch;
+    // A program started this shell, or can have.
+    cpu.actor = crate::host_guard::Actor::Guest;
     crate::exec::run_command_line(cpu, line);
     cpu.batch.dispatching = false;
     if from_batch {

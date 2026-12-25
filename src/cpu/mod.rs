@@ -663,6 +663,11 @@ pub struct Cpu {
     /// How many programs have been loaded, for telling whether a game's
     /// commands started one (`games::ActiveGame::done`).
     pub programs_loaded: u64,
+    /// Whose the last command line is, for what it may do with the host.
+    pub actor: crate::host_guard::Actor,
+    /// A program has run in this machine, or a state was loaded: what is
+    /// typed can be the program's from then on.
+    pub guest_ran: bool,
     /// The programs started and ended, for the debugger.
     pub programs: ProgramEvents,
     /// Set by STI, MOV SS and POP SS: hardware interrupts wait until the
@@ -949,6 +954,8 @@ impl Cpu {
             bios_wait_until: None,
             process_stack: Vec::new(),
             programs_loaded: 0,
+            actor: Default::default(),
+            guest_ran: false,
             programs: ProgramEvents::default(),
             irq_shadow: false,
             interrupts_taken: 0,
@@ -2201,6 +2208,10 @@ impl Cpu {
     /// the box above its first prompt, then the startup's command lines
     /// and batch files.
     pub fn start_dos(&mut self) {
+        // The folder that was C: until the configuration's drives were
+        // mounted isn't the machine's.
+        self.bus.disk.forget_unmounted();
+        self.startup.refused.clear();
         self.load_shell();
         if self.post_mode != crate::post::PostMode::Off {
             // The box comes when the POST ends.
@@ -2212,6 +2223,7 @@ impl Cpu {
         for item in self.startup.commands.clone() {
             match item {
                 crate::boot::StartupItem::Lines(lines) => self.queue_batch_lines(&lines),
+                crate::boot::StartupItem::HostLines(lines) => self.queue_host_lines(&lines),
                 crate::boot::StartupItem::BatchFile(file) => {
                     self.queue_batch_file(&file);
                 }
@@ -2231,15 +2243,31 @@ impl Cpu {
         true
     }
 
+    /// Run the player's own command lines once the batch lines queued
+    /// before them have run: their configuration's [autoexec].
+    pub fn queue_host_lines<I, S>(&mut self, lines: I)
+    where
+        I: IntoIterator<Item = S>,
+        S: AsRef<str>,
+    {
+        self.batch.append_lines(lines, crate::host_guard::Actor::Host);
+    }
+
+    /// A program starts in this machine (`guest_ran`).
+    pub fn guest_runs(&mut self) {
+        crate::savestate::owners::guest_runs();
+        self.guest_ran = true;
+        self.actor = crate::host_guard::Actor::Guest;
+    }
+
     /// Run shell command lines once the batch lines queued before them
-    /// have run, as if they were a batch file: the config's [autoexec], a
-    /// game's commands.
+    /// have run, as if they were a batch file: a game's commands.
     pub fn queue_batch_lines<I, S>(&mut self, lines: I)
     where
         I: IntoIterator<Item = S>,
         S: AsRef<str>,
     {
-        self.batch.append_lines(lines);
+        self.batch.append_lines(lines, crate::host_guard::Actor::Guest);
     }
 
     /// Start the batch file `filename` with the parameters `args`, `name`
@@ -2303,6 +2331,11 @@ impl Cpu {
     }
 
     fn load_program_bytes(&mut self, filename: &str, bytes: &[u8], placement: Placement) -> bool {
+        // Those on Z: are rust-dos's own.
+        let path = self.bus.disk.qualify_path(filename);
+        if !path.is_some_and(|path| path.starts_with("Z:")) {
+            self.guest_runs();
+        }
         self.programs_loaded += 1;
         self.bus.log_string(&format!(
             "[DOS] Loading {} ({} bytes)",

@@ -2396,6 +2396,7 @@ pub(crate) fn create_process_from(
     win16: bool,
     console_launch: ConsoleLaunch<'_>,
 ) -> Result<Created, String> {
+    cpu.guest_runs();
     if cpu.bus.win32.pool.is_none() {
         cpu.bus.win32.pool = memory::Pool::take(&mut cpu.bus, loader::MIN_MEMORY);
         // A new session, which hasn't had its hint about paging.
