@@ -1806,14 +1806,13 @@ mod tests {
             due: 110_000,
             ..Default::default()
         });
+        let mut queue = message::QueueWait::default();
+        queue.mask = message::QS_TIMER;
         let wait = Wait {
             objects: vec![event],
             all: true,
             deadline: Some(2_000_000),
-            queue: Some(message::QueueWait {
-                mask: message::QS_TIMER,
-                ..Default::default()
-            }),
+            queue: Some(queue),
             ..Wait::default()
         };
         cpu.bus.win32.processes.push(super::super::Process {
