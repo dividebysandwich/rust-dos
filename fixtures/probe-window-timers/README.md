@@ -64,6 +64,19 @@ The ticks aren't at multiples of 55 of GetTickCount. In two boots of
 after one. The caret's timer of 500 ms, a system timer, comes every 550 ms
 too (`../probe-caret-blink`).
 
-Windows 95 wasn't tried, nor was a 16-bit program's timer on Windows 98.
-`../probe-win16-ticks/timers.c` is a 16-bit program that sets timers, and
-the only real Windows it has run on is Windows for Workgroups 3.11.
+`results-*-win95-86box.txt` are the logs of `wmtimer.c` and `tmphase.c` on
+Windows 95 (OSR 2.5) on the same machine, the one of `tools/guest_probe.py`
+with a Voodoo3. The rule is the same: 1 to 55 ms give a tick, 56 to 110 give
+two, 250 give five and 1000 give 19. What differs:
+
+- The ticks are 54.9 ms apart, as the PC's timer interrupts are, where
+  Windows 98 SE's are 55.0 apart. rust-dos has 55 for every version, 0.1 %
+  more.
+- GetTickCount moves on in steps of about 14 ms, and the time of SetTimer
+  counts in them: a timer of 40 ms set 26 ms after a tick still comes at the
+  next one, and one set 32 ms after it a tick later.
+- Now and then a message comes a tick late, so the averages of some rows are
+  a few ms higher.
+
+A 16-bit program's timers come at the same ticks on both systems
+(`../probe-win16-ticks`, `timers.c`).
