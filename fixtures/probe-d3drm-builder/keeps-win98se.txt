@@ -1,0 +1,273 @@
+screen=00000000
+device=00000000
+viewport=00000000
+# others
+one without, unlit: 4=0 5=0 6=0 8=3 9=1 17=1 18=1 19=2 20=1 27=0 29=0 41=0
+ then a decal: 4=0 5=0 6=0 8=3 9=1 17=1 18=1 19=2 20=1 27=0 29=0 41=0
+a group with a material: 4=0 5=0 6=0 8=3 9=1 17=1 18=1 19=2 20=1 27=0 29=1 41=0
+ then a decal: 4=0 5=0 6=0 8=3 9=1 17=1 18=1 19=2 20=1 27=0 29=1 41=0
+mode 1 set: 4=0 5=0 6=0 8=3 9=1 17=1 18=1 19=2 20=1 27=0 29=1 41=0
+mode 1, nothing drawn: 4=0 5=0 6=0 8=3 9=1 17=1 18=1 19=5 20=6 27=0 29=1 41=0
+mode 1, one outside: 4=0 5=0 6=0 8=3 9=1 17=1 18=1 19=5 20=6 27=0 29=1 41=0
+mode 1, a plain one: 4=0 5=0 6=0 8=3 9=1 17=1 18=1 19=5 20=6 27=0 29=1 41=0
+# outside
+a plain one: 4=0 5=0 6=0 8=3 9=2 17=1 18=1 19=5 20=6 27=0 29=0 41=0
+ quality 89, outside 0: 4=0 5=0 6=0 8=3 9=2 17=1 18=1 19=5 20=6 27=0 29=0 41=0
+ inside: 4=1 5=1 6=1 8=3 9=2 17=1 18=1 19=5 20=6 27=1 29=1 41=1
+a plain one: 4=0 5=0 6=0 8=3 9=2 17=1 18=1 19=5 20=6 27=0 29=0 41=0
+ quality 89, outside 1: 4=0 5=0 6=0 8=3 9=2 17=1 18=1 19=5 20=6 27=0 29=0 41=0
+ inside: 4=1 5=1 6=1 8=3 9=2 17=1 18=1 19=5 20=6 27=1 29=1 41=1
+a plain one: 4=0 5=0 6=0 8=3 9=2 17=1 18=1 19=5 20=6 27=0 29=0 41=0
+ quality 89, outside 2: 4=0 5=0 6=0 8=3 9=2 17=1 18=1 19=5 20=6 27=0 29=0 41=0
+ inside: 4=1 5=1 6=1 8=3 9=2 17=1 18=1 19=5 20=6 27=1 29=1 41=1
+ quality 89, the last group is outside: 4=1 5=1 6=1 8=3 9=2 17=1 18=1 19=5 20=6 27=1 29=1 41=1
+ quality 89, the first group is outside: 4=0 5=0 6=0 8=3 9=2 17=1 18=1 19=5 20=6 27=0 29=0 41=0
+a plain one: 4=0 5=0 6=0 8=3 9=2 17=1 18=1 19=5 20=6 27=0 29=0 41=0
+ quality 80, outside 0: 4=0 5=0 6=0 8=3 9=2 17=1 18=1 19=5 20=6 27=0 29=0 41=0
+ inside: 4=1 5=1 6=1 8=3 9=1 17=1 18=1 19=5 20=6 27=1 29=1 41=1
+a plain one: 4=0 5=0 6=0 8=3 9=2 17=1 18=1 19=5 20=6 27=0 29=0 41=0
+ quality 80, outside 1: 4=0 5=0 6=0 8=3 9=2 17=1 18=1 19=5 20=6 27=0 29=0 41=0
+ inside: 4=1 5=1 6=1 8=3 9=1 17=1 18=1 19=5 20=6 27=1 29=1 41=1
+a plain one: 4=0 5=0 6=0 8=3 9=2 17=1 18=1 19=5 20=6 27=0 29=0 41=0
+ quality 80, outside 2: 4=0 5=0 6=0 8=3 9=2 17=1 18=1 19=5 20=6 27=0 29=0 41=0
+ inside: 4=1 5=1 6=1 8=3 9=1 17=1 18=1 19=5 20=6 27=1 29=1 41=1
+ quality 80, the last group is outside: 4=1 5=1 6=1 8=3 9=1 17=1 18=1 19=5 20=6 27=1 29=1 41=1
+ quality 80, the first group is outside: 4=0 5=0 6=0 8=3 9=2 17=1 18=1 19=5 20=6 27=0 29=0 41=0
+a plain one: 4=0 5=0 6=0 8=3 9=2 17=1 18=1 19=5 20=6 27=0 29=0 41=0
+ quality 40, outside 0: 4=0 5=0 6=0 8=3 9=2 17=1 18=1 19=5 20=6 27=0 29=0 41=0
+ inside: 4=1 5=1 6=1 8=2 9=1 17=1 18=1 19=5 20=6 27=1 29=1 41=1
+a plain one: 4=0 5=0 6=0 8=3 9=2 17=1 18=1 19=5 20=6 27=0 29=0 41=0
+ quality 40, outside 1: 4=0 5=0 6=0 8=3 9=2 17=1 18=1 19=5 20=6 27=0 29=0 41=0
+ inside: 4=1 5=1 6=1 8=2 9=1 17=1 18=1 19=5 20=6 27=1 29=1 41=1
+a plain one: 4=0 5=0 6=0 8=3 9=2 17=1 18=1 19=5 20=6 27=0 29=0 41=0
+ quality 40, outside 2: 4=0 5=0 6=0 8=3 9=2 17=1 18=1 19=5 20=6 27=0 29=0 41=0
+ inside: 4=1 5=1 6=1 8=2 9=1 17=1 18=1 19=5 20=6 27=1 29=1 41=1
+ quality 40, the last group is outside: 4=1 5=1 6=1 8=2 9=1 17=1 18=1 19=5 20=6 27=1 29=1 41=1
+ quality 40, the first group is outside: 4=0 5=0 6=0 8=3 9=2 17=1 18=1 19=5 20=6 27=0 29=0 41=0
+a plain one: 4=0 5=0 6=0 8=3 9=2 17=1 18=1 19=5 20=6 27=0 29=0 41=0
+ quality 9, outside 0: 4=0 5=0 6=0 8=3 9=2 17=1 18=1 19=5 20=6 27=0 29=0 41=0
+ inside: 4=1 5=1 6=1 8=1 9=2 17=1 18=1 19=5 20=6 27=1 29=1 41=1
+a plain one: 4=0 5=0 6=0 8=3 9=2 17=1 18=1 19=5 20=6 27=0 29=0 41=0
+ quality 9, outside 1: 4=0 5=0 6=0 8=3 9=2 17=1 18=1 19=5 20=6 27=0 29=0 41=0
+ inside: 4=1 5=1 6=1 8=1 9=2 17=1 18=1 19=5 20=6 27=1 29=1 41=1
+a plain one: 4=0 5=0 6=0 8=3 9=2 17=1 18=1 19=5 20=6 27=0 29=0 41=0
+ quality 9, outside 2: 4=0 5=0 6=0 8=3 9=2 17=1 18=1 19=5 20=6 27=0 29=0 41=0
+ inside: 4=1 5=1 6=1 8=1 9=2 17=1 18=1 19=5 20=6 27=1 29=1 41=1
+ quality 9, the last group is outside: 4=1 5=1 6=1 8=1 9=2 17=1 18=1 19=5 20=6 27=1 29=1 41=1
+ quality 9, the first group is outside: 4=0 5=0 6=0 8=3 9=2 17=1 18=1 19=5 20=6 27=0 29=0 41=0
+# readied
+never drawn, then unlit 001f 001f 001f 001f 001f 001f 001f 0000 0000
+drawn, then unlit 0000 0000 0000 0000 0000 0000 0000 0000 0000
+drawn outside, then unlit 001f 001f 001f 001f 001f 001f 001f 0000 0000
+outside beside one inside, then unlit 0000 0000 0000 0000 0000 0000 0000 0000 0000
+# calls
+no call, lit, before the material went: drawn 1, after it 1, then 1
+ again 1
+no call, lit, after the material went: drawn 1, after it 1, then 1
+ again 1
+no call, unlit, before the material went: drawn 1, after it 1, then 1
+ again 1
+no call, unlit, after the material went: drawn 1, after it 1, then 1
+ again 1
+SetGroupColor, lit, before the material went: drawn 1, after it 1, then 0
+ again 0
+SetGroupColor, lit, after the material went: drawn 1, after it 1, then 0
+ again 0
+SetGroupColor, unlit, before the material went: drawn 1, after it 1, then 0
+ again 0
+SetGroupColor, unlit, after the material went: drawn 1, after it 1, then 0
+ again 0
+SetGroupQuality, the same, lit, before the material went: drawn 1, after it 1, then 1
+ again 1
+SetGroupQuality, the same, lit, after the material went: drawn 1, after it 1, then 1
+ again 1
+SetGroupQuality, the same, unlit, before the material went: drawn 1, after it 1, then 1
+ again 1
+SetGroupQuality, the same, unlit, after the material went: drawn 1, after it 1, then 1
+ again 1
+SetGroupQuality there and back, lit, before the material went: drawn 1, after it 1, then 0
+ again 0
+SetGroupQuality there and back, lit, after the material went: drawn 1, after it 1, then 0
+ again 0
+SetGroupQuality there and back, unlit, before the material went: drawn 1, after it 1, then 0
+ again 0
+SetGroupQuality there and back, unlit, after the material went: drawn 1, after it 1, then 0
+ again 0
+SetVertices, lit, before the material went: drawn 1, after it 1, then 0
+ again 0
+SetVertices, lit, after the material went: drawn 1, after it 1, then 0
+ again 0
+SetVertices, unlit, before the material went: drawn 1, after it 1, then 0
+ again 0
+SetVertices, unlit, after the material went: drawn 1, after it 1, then 0
+ again 0
+AddGroup, lit, before the material went: drawn 1, after it 1, then 0
+ again 0
+AddGroup, lit, after the material went: drawn 1, after it 1, then 0
+ again 0
+AddGroup, unlit, before the material went: drawn 1, after it 1, then 0
+ again 0
+AddGroup, unlit, after the material went: drawn 1, after it 1, then 0
+ again 0
+SetGroupMapping, lit, before the material went: drawn 1, after it 1, then 0
+ again 0
+SetGroupMapping, lit, after the material went: drawn 1, after it 1, then 0
+ again 0
+SetGroupMapping, unlit, before the material went: drawn 1, after it 1, then 0
+ again 0
+SetGroupMapping, unlit, after the material went: drawn 1, after it 1, then 0
+ again 0
+SetGroupTexture, lit, before the material went: drawn 1, after it 1, then 1
+ again 1
+SetGroupTexture, lit, after the material went: drawn 1, after it 1, then 1
+ again 1
+SetGroupTexture, unlit, before the material went: drawn 1, after it 1, then 1
+ again 1
+SetGroupTexture, unlit, after the material went: drawn 1, after it 1, then 1
+ again 1
+Translate, lit, before the material went: drawn 1, after it 1, then 0
+ again 0
+Translate, lit, after the material went: drawn 1, after it 1, then 0
+ again 0
+Translate, unlit, before the material went: drawn 1, after it 1, then 0
+ again 0
+Translate, unlit, after the material went: drawn 1, after it 1, then 0
+ again 0
+Scale, lit, before the material went: drawn 1, after it 1, then 0
+ again 0
+Scale, lit, after the material went: drawn 1, after it 1, then 0
+ again 0
+Scale, unlit, before the material went: drawn 1, after it 1, then 0
+ again 0
+Scale, unlit, after the material went: drawn 1, after it 1, then 0
+ again 0
+SetGroupMaterial none twice, lit, before the material went: drawn 1, after it 1, then 1
+ again 1
+SetGroupMaterial none twice, lit, after the material went: drawn 1, after it 1, then 1
+ again 1
+SetGroupMaterial none twice, unlit, before the material went: drawn 1, after it 1, then 1
+ again 1
+SetGroupMaterial none twice, unlit, after the material went: drawn 1, after it 1, then 1
+ again 1
+SetGroupColor, the same, lit, before the material went: drawn 1, after it 1, then 1
+ again 1
+SetGroupColor, the same, lit, after the material went: drawn 1, after it 1, then 1
+ again 1
+SetGroupColor, the same, unlit, before the material went: drawn 1, after it 1, then 1
+ again 1
+SetGroupColor, the same, unlit, after the material went: drawn 1, after it 1, then 1
+ again 1
+taken away and shown again, lit, before the material went: drawn 1, after it 1, then 1
+ again 1
+taken away and shown again, lit, after the material went: drawn 1, after it 1, then 1
+ again 1
+taken away and shown again, unlit, before the material went: drawn 1, after it 1, then 1
+ again 1
+taken away and shown again, unlit, after the material went: drawn 1, after it 1, then 1
+ again 1
+# empty
+0: drawn 1
+ gone 1
+ nothing drawn 1
+ again 1
+ the program's 1, 1
+ the program's 0, 1
+1: drawn 1
+ gone 1
+ nothing drawn 1
+ again 1
+ the program's 1, 1
+ the program's 0, 1
+shown ffff ffff ffff ffff ffff ffff ffff 0000 0000
+2: drawn 1
+ gone 1
+ nothing drawn 1
+ again 1
+ the program's 1, 1
+ the program's 0, 1
+shown 001f 001f 001f 001f 001f 001f 001f 0000 0000
+3: drawn 1
+ gone 1
+ nothing drawn 1
+ again 1
+ the program's 1, 1
+ the program's 0, 1
+4: drawn 1
+ gone 1
+ nothing drawn 1
+ again 1
+ the program's 1, 1
+ the program's 0, 0
+5: drawn 1
+ gone 1
+ nothing drawn 1
+ again 1
+ the program's 1, 1
+ the program's 0, 0
+# steps
+nothing: drawn 1, after it 1, lit without a material 1
+ the program's 0, again 1
+ unlit 0
+a pick: drawn 1, after it 1, lit without a material 1
+ the program's 0, again 1
+ unlit 0
+the projection: drawn 1, after it 1, lit without a material 1
+ the program's 0, again 1
+ unlit 0
+a viewport: drawn 1, after it 1, lit without a material 1
+ the program's 0, again 1
+ unlit 0
+4 buffers: drawn 1, after it 1, lit without a material 1
+ the program's 0, again 1
+ unlit 0
+a second device: drawn 1, after it 1, lit without a material 1
+ the program's 0, again 1
+ unlit 0
+render mode 1 and 0: drawn 1, after it 1, lit without a material 1
+ the program's 0, again 1
+ unlit 0
+a pick in mode 1: drawn 1, after it 1, lit without a material 0
+ the program's 0, again 0
+ unlit 0
+a pick without light: drawn 1, after it 1, lit without a material 0
+ the program's 0, again 0
+ unlit 0
+a pick of points: drawn 1, after it 1, lit without a material 0
+ the program's 0, again 0
+ unlit 0
+a new group and a pick: drawn 1, after it 0, lit without a material 0
+ the program's 0, again 0
+ unlit 0
+the frame moved and back: drawn 1, after it 1, lit without a material 1
+ the program's 0, again 1
+ unlit 0
+the camera moved and back: drawn 1, after it 1, lit without a material 1
+ the program's 0, again 1
+ unlit 0
+a frame among the visuals: drawn 1, after it 1, lit without a material 1
+ the program's 0, again 1
+ unlit 0
+the program's 0: drawn 1, after it 0, lit without a material 1
+ the program's 0, again 1
+ unlit 0
+the second device's Render: drawn 1, after it 1, lit without a material 0
+ the program's 0, again 0
+ unlit 0
+the device's quality: drawn 1, after it 1, lit without a material 1
+ the program's 0, again 1
+ unlit 0
+GetDevices: drawn 1, after it 1, lit without a material 1
+ the program's 0, again 1
+ unlit 0
+out of the view: drawn 1, after it 1, lit without a material 1
+ the program's 0, again 1
+ unlit 0
+ shown nothing, state 0
+nothing shown: drawn 1, after it 0, lit without a material 1
+ the program's 0, again 1
+ unlit 0
+ shown nothing, state 0
+the program's 0, nothing shown: drawn 1, after it 0, lit without a material 1
+ the program's 0, again 1
+ unlit 0
+done
