@@ -94,7 +94,7 @@ pub fn alloc_run(cpu: &mut Cpu, copy: u16) -> u16 {
         _ => ldt::read(cpu, system, copy),
     };
     let base = ldt::base_of(template);
-    // 0 for a source that isn't present, as GetSelectorLimit gives it.
+    // As GetSelectorLimit gives it: 0 for AllocSelector(0)'s.
     let limit = limit(cpu, copy);
     // At most 10000h, which is more than the table holds.
     let Ok(count) = u16::try_from((limit >> 16) + 1) else {
@@ -118,9 +118,10 @@ pub fn alloc_run(cpu: &mut Cpu, copy: u16) -> u16 {
 
 /// FreeSelector: `sel` and the ones after it, one for each 64 KB of its
 /// segment as its limit says now (fixtures/probe-win16-allocselector).
-/// The limit is the one GetSelectorLimit gives, so a selector that isn't
-/// present goes alone. The selectors of real-mode segments stay: the
-/// system made them, and `dos::segment_selector` gives them out again.
+/// The limit is the one GetSelectorLimit gives, so AllocSelector(0)'s goes
+/// alone. The selectors of real-mode segments stay, which is rust-dos's own
+/// choice and not probed: the system made them, and
+/// `dos::segment_selector` gives them out again.
 pub fn free_run(cpu: &mut Cpu, sel: u16) -> bool {
     let count = (limit(cpu, sel) >> 16) + 1;
     if !free_selector(cpu, sel) {
@@ -128,8 +129,8 @@ pub fn free_run(cpu: &mut Cpu, sel: u16) -> bool {
     }
     // AllocSelector gives no run that passes the table's end, so this is
     // one selector whose limit the program raised, to 4 GB for a flat
-    // segment. It goes alone. On Windows 98 SE the probe's program never
-    // went on after freeing one like it.
+    // segment. It goes alone: on Windows 98 SE a program didn't come back
+    // from freeing one like it (the probe's README).
     if u32::from(ldt::index(sel)) + count > crate::win32::system::LDT_ENTRIES {
         return true;
     }
@@ -199,7 +200,21 @@ pub fn limit(cpu: &Cpu, sel: u16) -> u32 {
     if let Some(desc) = crate::win32::system::gdt_segment(cpu, system, sel) {
         return desc.limit();
     }
-    super::selector_base(cpu, sel).map_or(0, |(_, l, _)| l)
+    if let Some((_, limit, _)) = super::selector_base(cpu, sel) {
+        return limit;
+    }
+    // LSL gives a code or data segment's of level 3 whether it is present
+    // or not ("the first with limit 1FFFF and not present" in
+    // fixtures/probe-win16-allocselector).
+    const SEGMENT_OF_LEVEL_3: u64 = 0x70 << 40;
+    match super::win16_ref(cpu) {
+        Some(p) if sel & 4 != 0 => {
+            let desc = ldt::read(cpu, p.system, sel);
+            let there = desc & SEGMENT_OF_LEVEL_3 == SEGMENT_OF_LEVEL_3;
+            if there { ldt::limit_of(desc) } else { 0 }
+        }
+        _ => 0,
+    }
 }
 
 /// Set the limit of `sel`. A selector based at a Win32 process's memory
@@ -325,7 +340,7 @@ fn function(cpu: &mut Cpu, ctx: &mut Context) -> Result<(), u16> {
         0x0003 => set_w(ctx, EAX, ldt::AHINCR),
         0x0006 => {
             // One given out has a base even while it isn't present, as
-            // AllocSelector(0)'s once function 0007h set it.
+            // AllocSelector(0)'s once SetSelectorBase set it.
             if super::selector_base(cpu, bx).is_none() && !owned(cpu, bx) {
                 return Err(BAD_SELECTOR);
             }

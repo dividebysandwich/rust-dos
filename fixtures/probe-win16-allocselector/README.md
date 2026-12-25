@@ -19,8 +19,10 @@ FreeSelector of the first leaves. It also asks:
   whose limit was changed;
 - what AllocSelector(0) gives, and which of AllocSelectorArray's selectors
   FreeSelector of the first one frees;
-- what SelectorAccessRights sets and gives, and what it changes for
-  FreeSelector and for AllocSelector(0)'s selector;
+- what SelectorAccessRights sets and gives, what it leaves in the
+  descriptor (DPMI's function 000Bh), and what it changes for FreeSelector
+  and for AllocSelector(0)'s selector;
+- what AllocSelector gives for a selector marked as not present (000Ch);
 - what is left of a block of 200,000 bytes when FreeSelector frees its
   first or second selector.
 
@@ -45,31 +47,37 @@ main's is `results-rust-dos-main.txt` and the branch's is
   the rest with it and leaves the first. It doesn't look whose they are:
   the first of AllocSelectorArray's four takes the second along once its
   limit is 10000h, and two of them at 20000h.
-- AllocDStoCSAlias and PrestoChangoSelector set one selector, with the
-  source's whole limit.
-- AllocSelector(0) gives a selector whose descriptor is empty: LAR refuses
-  it. SetSelectorBase sets its base, and it stays refused. This probe
+- AllocDStoCSAlias gives one selector with the source's whole limit: a
+  second call gives the selector beside it. PrestoChangoSelector sets the
+  one it is given and leaves the next as it was.
+- AllocSelector(0) gives a selector whose descriptor is no segment's: LAR
+  refuses it. What it holds changes from run to run. SetSelectorBase sets its base, and it stays refused. This probe
   doesn't make it a segment. The loader in
   [probe-win16-self-loading](../probe-win16-self-loading/README.md) does,
   with PrestoChangoSelector, and on Windows 98 SE reads its code from the
   file through it.
 - Of AllocSelectorArray's three, each given a limit of FFFh, FreeSelector
   of the first frees that one alone.
-- SelectorAccessRights sets the low five bits of the access byte (the type
-  and the S bit) and the D and G flags, and gives the same bits. It leaves
+- SelectorAccessRights sets bits 1 to 4 of the access byte (the type and
+  the S bit) and the G, D and AVL flags, and gives the same bits. It leaves
   the present bit and the privilege level as they are: rights of 72h don't
-  take a selector away, and F2h doesn't make AllocSelector(0)'s one.
+  take a selector away, and F2h doesn't make AllocSelector(0)'s one. A
+  present descriptor has its accessed bit set afterwards, whatever the
+  rights say.
+- A selector marked as not present keeps its limit for GetSelectorLimit,
+  and AllocSelector gives a run of such ones for it.
 - DPMI's function 0006h gives the base of AllocSelector(0)'s selector.
 - FreeSelector of a block's first selector takes the whole block's. The
   handle is no block's afterwards: GlobalSize and GlobalFlags give 0. That
   of its second leaves the first, and GlobalSize gives the whole size.
   GlobalFree gives 0 for both.
 
-An earlier version of the probe also freed the first of four selectors
-with a limit of FFFFFFFFh. Its log ends before that call, so the program
-didn't come back from it.
+Earlier versions of the probe also freed the first of four selectors with
+a limit of FFFFFFFFh, and one marked as not present. Their logs, which
+aren't kept, end before those calls: the program didn't come back from
+either.
 
-The branch does the same but for two things. For the empty descriptor
-SelectorAccessRights gave 2 in one run on Windows and 4 in the next, and
-rust-dos gives 0. On rust-dos a block stays one after FreeSelector took
+The branch does the same but for two things. AllocSelector(0)'s descriptor
+is empty on rust-dos, where Windows leaves bits of an earlier one in it, so
+SelectorAccessRights gives 0 for it and not 2 or 4. On rust-dos a block stays one after FreeSelector took
 its first selector, so GlobalSize still gives its size.

@@ -116,6 +116,102 @@ extern DWORD dpmi_base(UINT sel);
     "mov dx, cx" \
     parm [bx] value [dx ax] modify [cx];
 
+/* DPMI's functions 000Bh and 000Ch: a descriptor's 8 bytes, and new ones. */
+extern UINT get_descriptor(UINT sel, BYTE FAR *to);
+#pragma aux get_descriptor = \
+    "mov ax, 0Bh" \
+    "int 31h" \
+    "sbb ax, ax" \
+    parm [bx] [es di] value [ax];
+extern UINT set_descriptor(UINT sel, BYTE FAR *from);
+#pragma aux set_descriptor = \
+    "mov ax, 0Ch" \
+    "int 31h" \
+    "sbb ax, ax" \
+    parm [bx] [es di] value [ax];
+
+/* The access byte and the byte with the flags, as the descriptor has them. */
+static void raw(UINT sel) {
+    BYTE d[8];
+    UINT failed = get_descriptor(sel, d);
+    wsprintf(line + lstrlen(line), failed ? " none" : " %02X %02X", d[5], d[6]);
+}
+
+/* What the evidence pass asked. */
+static void last(ARRAY array, ACCESS access) {
+    static const UINT rights_of[] = {0xF3, 0xF2, 0xF0, 0x70, 0x92, 0x93, 0x40F2, 0x80F2, 0xFA, 0xFB, 0x30F2, 0};
+    BYTE d[8];
+    UINT sel, other;
+    int i;
+    for (i = 0; i < 12; i++) {
+        sel = array(1);
+        SetSelectorLimit(sel, 0xFFF);
+        lstrcpy(line, "a new selector's descriptor");
+        raw(sel);
+        wsprintf(line + lstrlen(line), ", SelectorAccessRights %04X", access(sel, 0, 0));
+        access(sel, 1, rights_of[i]);
+        wsprintf(line + lstrlen(line), "; set to %X:", rights_of[i]);
+        raw(sel);
+        wsprintf(line + lstrlen(line), ", %04X, LAR %02X", access(sel, 0, 0), rights(sel) >> 8);
+        put(line);
+        access(sel, 1, 0xF2);
+        FreeSelector(sel);
+    }
+    /* The same for ones that LAR refuses. */
+    sel = AllocSelector(0);
+    lstrcpy(line, "AllocSelector(0)'s descriptor");
+    raw(sel);
+    access(sel, 1, 0xF2);
+    lstrcat(line, ", set to F2 at once:");
+    raw(sel);
+    SetSelectorBase(sel, 0x12345);
+    lstrcat(line, ", with a base:");
+    raw(sel);
+    SetSelectorLimit(sel, 0x678);
+    lstrcat(line, ", with a limit:");
+    raw(sel);
+    put(line);
+    FreeSelector(sel);
+    /* One selector or a run? */
+    sel = AllocSelector(SELECTOROF((LPSTR)line));
+    SetSelectorBase(sel, origin);
+    SetSelectorLimit(sel, 0x2FFFF);
+    other = AllocDStoCSAlias(sel);
+    wsprintf(line, "AllocDStoCSAlias of limit 2FFFF: the next is %d on", (int)(AllocDStoCSAlias(sel) - other) / 8);
+    put(line);
+    other = array(2);
+    SetSelectorLimit(other, 0xFFF);
+    SetSelectorLimit(other + 8, 0xFFF);
+    lstrcpy(line, "PrestoChangoSelector of it into the first of two:");
+    PrestoChangoSelector(sel, other);
+    raw(other);
+    raw(other + 8);
+    wsprintf(line + lstrlen(line), ", limits %lX %lX", GetSelectorLimit(other), GetSelectorLimit(other + 8));
+    put(line);
+    sel = array(4);
+    for (i = 0; i < 4; i++) {
+        SetSelectorBase(sel + i * 8, origin + 0x120);
+        SetSelectorLimit(sel + i * 8, i ? 0xFFF : 0x1FFFF);
+    }
+    get_descriptor(sel, d);
+    d[5] &= 0x7F;
+    wsprintf(line, "a row of four, the first with limit 1FFFF and not present (000Ch %s):",
+             (LPSTR)(set_descriptor(sel, d) ? "failed" : "worked"));
+    run(sel, 4);
+    wsprintf(line + lstrlen(line), ", GetSelectorLimit %lX", GetSelectorLimit(sel));
+    other = AllocSelector(sel);
+    wsprintf(line + lstrlen(line), ", AllocSelector %s", (LPSTR)(other ? "one" : "0"));
+    if (other) {
+        raw(other);
+        raw(other + 8);
+        i = (int)(AllocSelector(sel) - other) / 8;
+        wsprintf(line + lstrlen(line), ", the next %d on", i);
+    }
+    /* FreeSelector of the first isn't asked: the program didn't come back
+       from it. */
+    put(line);
+}
+
 /* Four selectors of FFFh, the first with `limit` and rights set to `set`,
    freed. */
 static void row(ARRAY array, ACCESS access, DWORD limit, UINT set) {
@@ -286,6 +382,7 @@ int PASCAL WinMain(HINSTANCE me, HINSTANCE before, LPSTR args, int how) {
         put(line);
     }
     if (array) more(array, access);
+    if (array) last(array, access);
     put("done");
     return 0;
 }
