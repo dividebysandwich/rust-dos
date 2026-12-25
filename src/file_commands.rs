@@ -854,7 +854,7 @@ mod tests {
 
     #[test]
     fn a_slash_separates_folders_unless_it_is_a_switch() {
-        let one = |line| one_name(line, &["P", "Q", "F"]);
+        let one = |line: &str| one_name(line, &["P", "Q", "F"]);
         for path in ["C:/GAME/A.TXT", "GAME/A.TXT", "GAME/P", "GAME/Q", "GAME/", "/GAME", "/A/BC"] {
             assert_eq!(one(path).as_deref(), Ok(path));
         }
@@ -864,7 +864,9 @@ mod tests {
         assert_eq!(one("GAME /S"), Err("Invalid switch - /S".to_string()));
         assert_eq!(one("GAME /Q/S"), Err("Invalid switch - /S".to_string()));
 
-        let copied = |line| parse_copy(line).map(|c| (c.sources.join("+"), c.destination.unwrap()));
+        let copied = |line: &str| {
+            parse_copy(line).map(|c| (c.sources.join("+"), c.destination.unwrap()))
+        };
         let pair = |a: &str, b: &str| Ok((a.to_string(), b.to_string()));
         assert_eq!(copied("A.TXT GAME/Z.TXT"), pair("A.TXT", "GAME/Z.TXT"));
         assert_eq!(copied("C:/GAME/A.TXT X.TXT/Y"), pair("C:/GAME/A.TXT", "X.TXT"));
