@@ -11,15 +11,24 @@ icon from CreateIcon, IDC_ARROW and IDI_HAND, and writes the handle's flags
 and size, the first 12 bytes, and the first two rows of both masks. "drawn"
 is what DrawIcon shows of each row on black and on white. For the program's
 own it then writes into the memory, and draws before and after the unlock,
-and draws a CopyCursor of it. `build.sh` builds it with Open Watcom. Run
-`CURBITS.EXE`, which writes `C:\PRB\CURBITS.TXT`.
+and draws a CopyCursor of it.
+
+`curcall.c` gives the handle to the other global memory calls, and writes
+the hot spot, both masks after the unlock, the width and the height. It
+reads the hot spot back with GetIconInfo and draws a CopyIcon, and loads the
+written cursor from the resources again.
+
+`build.sh` builds both with Open Watcom. Run `CURBITS.EXE`, which writes
+`C:\PRB\CURBITS.TXT`, and `CURCALL.EXE`, which writes `C:\PRB\CURCALL.TXT`.
 
 ## Where it ran
 
 - **Windows 98 SE** (English) on 86Box 6.0, the standard machine of
-  `tools/guest_probe.py`: `results-win98se-86box.txt`.
-- **rust-dos**: `results-rust-dos-main.txt` before the change and
-  `results-rust-dos-branch.txt` with it.
+  `tools/guest_probe.py`: `results-win98se-86box.txt` and
+  `results-win98se-86box-curcall.txt`.
+- **rust-dos**: `results-rust-dos-main.txt` before the change, and
+  `results-rust-dos-branch.txt` and `results-rust-dos-branch-curcall.txt`
+  with it.
 
 ## What Windows 98 SE does
 
@@ -32,8 +41,21 @@ and draws a CopyCursor of it. `build.sh` builds it with Open Watcom. Run
 - What is written there shows in the next DrawIcon, locked or not, and is in
   a copy. The hot spot can be written too.
 - LoadCursor of the same resource gives the same handle, with the changes.
+- GlobalWire gives the same pointer too. GlobalUnWire gives -1 each time, and
+  GlobalUnlock 0: neither count goes up. GlobalFix counts, and GlobalUnfix
+  takes it back. GlobalHandle gives the handle and the selector for either.
+- The masks can be written after the unlock.
+- A width or a height written there stays in the header, through an unlock
+  and a lock too, and DrawIcon then draws nothing of the picture where the
+  probe looks.
 
 ## What rust-dos does differently
 
 - IDI_HAND is rust-dos's own picture, and an icon's image is in the
   desktop's format, which was 32 bits in the run and 8 on Windows.
+- The handle isn't the selector with bit 0 clear.
+- A width or a height written there stays in the header as on Windows, but
+  the picture is drawn in the size it was made with.
+- USER has no GetIconInfo (USER.395) for 16-bit programs, so that part of
+  the log is missing. The test `a_cursor_has_the_bits_written_into_its_memory`
+  checks the hot spot.

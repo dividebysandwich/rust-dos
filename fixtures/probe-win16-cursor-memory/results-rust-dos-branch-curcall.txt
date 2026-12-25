@@ -1,0 +1,32 @@
+CreateCursor: the pointer's offset 0000, the handle is the selector no
+  GlobalHandle of the handle: the handle, the selector
+  GlobalHandle of the selector: the handle, the selector
+  GlobalUnlock 0, again 0, flags 0000
+  locked again: the same pointer
+  GlobalWire: the same pointer
+  GlobalUnWire: -1, flags 0000
+  GlobalUnWire: -1, flags 0000
+  GlobalUnWire: -1, flags 0000
+  GlobalUnWire: -1, flags 0000
+  GlobalFix: flags 0001, GlobalUnfix: flags 0000
+  LockResource: the same pointer
+LoadCursor of the program's: the pointer's offset 0000, the handle is the selector no
+  GlobalHandle of the handle: the handle, the selector
+  GlobalHandle of the selector: the handle, the selector
+  GlobalUnlock 0, again 0, flags 0000
+  locked again: the same pointer
+  GlobalWire: the same pointer
+  GlobalUnWire: -1, flags 0000
+  GlobalUnWire: -1, flags 0000
+  GlobalUnWire: -1, flags 0000
+  GlobalUnWire: -1, flags 0000
+  GlobalFix: flags 0001, GlobalUnfix: flags 0000
+  LockResource: the same pointer
+CreateCursor, hot spot 3,7
+  the masks written after the unlock: drawn 00FFFF00/00FF00FF
+  CopyIcon of it: drawn 00FFFF00/00FF00FF
+width 16 written: drawn 00FFFF00/00FF00FF, row 1 00FFFF00/00FF00FF header 030007001000200004000101
+  unlocked and locked: drawn 00FFFF00/00FF00FF header 030007001000200004000101
+height 1 written: drawn 00FFFF00/00FF00FF, row 1 00FFFF00/00FF00FF header 030007002000010004000101
+a loaded cursor written and loaded again: the same handle, drawn 00FFFF00/00FF00FF header 060002002000200004000101
+done
