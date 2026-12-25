@@ -2182,7 +2182,7 @@ fn mci_load_command_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     const RT_RCDATA: u16 = 10;
 
     let name = super::resource::res_id(cpu, args[1]);
-    let kind = super::ne::ResId::Int(RT_RCDATA);
+    let kind = rust_dos_ne::ResId::Int(RT_RCDATA);
     if super::resource::find(cpu, args[0] as u16, &name, &kind) == 0 {
         cpu.bus.log_string(&format!(
             "[W16] mciLoadCommandResource: no table {name:?} in {:04X}",
