@@ -398,7 +398,7 @@ impl Item {
             SaveShellHistory => "save-shell-history",
             PortableMode => "portable-mode",
             VersionCheck => "version-check",
-            AlmanacAuto => "almanac-auto",
+            Almanac => "almanac-setting",
             GameFixes => "game-fixes",
             KnownGoodNotice => "known-good-notice",
             AlmanacFetch | AlmanacReport => "almanac",

@@ -451,7 +451,10 @@ impl Item {
                 use crate::version_check::Setting;
                 s.version_check = if on { Setting::On } else { Setting::Off };
             }),
-            AlmanacAuto => on_off(|s, on| s.almanac_auto = on),
+            Almanac => {
+                use crate::almanac_note::Setting;
+                each(s, [Setting::Ask, Setting::Apply, Setting::Off], |s, v| s.almanac = v)
+            }
             // On or off replaces a `game_fixes` list, which stays among the
             // values while the settings have it.
             GameFixes => {

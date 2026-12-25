@@ -54,6 +54,7 @@ pub use confine::{
     Confined, LEFT_OUT, OUTSIDE, allow_drives, confine, confine_profile, drives_outside,
     is_inside, needed_drive,
 };
+pub(crate) use edit::keep_package_almanac;
 pub use edit::{
     DriveChange, Saving, SettingKey, autoexec_lines, changed_keys, complete_text, load_autoexec,
     on_its_line, replace_file, save, save_autoexec, save_gamepad, set_keys, update_profile,
@@ -407,8 +408,12 @@ pub struct Config {
     pub version_check: Option<crate::version_check::Setting>,
     /// The machine-wide run lock (`run_lock`).
     pub run_lock: Option<RunLockSetting>,
-    /// Programs started from the prompt with the almanac's settings
-    /// (`almanac_auto`, almanac.rs).
+    /// Whether a start looks the game up in the almanac (`almanac`,
+    /// almanac_note.rs).
+    pub almanac: Option<crate::almanac_note::Setting>,
+    /// The setting it replaces, `almanac_auto`: the settings window wrote
+    /// its `false` into every file it saved, so only `true` counts, but in
+    /// a package (`keep_package_almanac`).
     pub almanac_auto: Option<bool>,
     /// Rewind (`rewind`), the memory its states may take in MB
     /// (`rewind_memory`), and the emulated time between its states in
@@ -724,6 +729,9 @@ enum Section {
     Install,
     /// The game's program and installer (launch.rs).
     Launch,
+    /// What a game profile keeps of the almanac's answers
+    /// (almanac_note.rs), which no setting comes from.
+    Almanac,
     Unknown,
 }
 
@@ -749,6 +757,7 @@ impl Section {
             "gamepad" => Section::Gamepad,
             "install" => Section::Install,
             "launch" => Section::Launch,
+            "almanac" => Section::Almanac,
             _ => Section::Unknown,
         }
     }
@@ -774,6 +783,7 @@ impl Section {
             Section::Gamepad => "gamepad",
             Section::Install => "install",
             Section::Launch => "launch",
+            Section::Almanac => "almanac",
             Section::None | Section::Unknown => "",
         }
     }
