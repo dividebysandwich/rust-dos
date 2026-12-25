@@ -207,6 +207,43 @@ static void to_paint(HWND h, const char *whose)
     DeleteObject(region);
 }
 
+static void begin(const char *what, int child, int region, int shown);
+
+static void pending(HWND h, const char *when)
+{
+    RECT r;
+    BOOL some = GetUpdateRect(h, &r, FALSE);
+    wsprintfA(line, "    %s: GetUpdateRect %d %ld,%ld,%ld,%ld\r\n", when, some, r.left, r.top,
+              r.right, r.bottom);
+    put();
+    to_paint(h, "    its");
+}
+
+/* A child that nobody can see as it is shown, and that comes into view
+ * without a redraw. */
+static void unseen_child(int kind)
+{
+    static const char *what[] = { "a child outside its parent", "with a region",
+        "a child that its parent's region hides" };
+    HWND inner;
+    begin(what[kind], 1, kind == 2, 1);
+    logging = 0;
+    inner = CreateWindowExA(0, "RGNBEGIN", "", WS_CHILD, kind == 2 ? 60 : 120, 30, 30, 30, w, 0, 0,
+        0);
+    if (kind == 1)
+        SetWindowRgn(inner, CreateRectRgn(0, 0, 10, 30), FALSE);
+    pending(inner, "before the show");
+    ShowWindow(inner, SW_SHOWNA);
+    pending(inner, "shown");
+    if (kind == 2)
+        SetWindowRgn(w, NULL, FALSE);
+    else
+        SetWindowPos(inner, 0, 20, 30, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOREDRAW);
+    pending(inner, "in view");
+    DestroyWindow(w);
+    pump();
+}
+
 /* child: a child window, which the window behind it then holds. */
 static void begin(const char *what, int child, int region, int shown)
 {
@@ -458,6 +495,8 @@ int WINAPI WinMain(HINSTANCE self, HINSTANCE before, LPSTR args, int show)
             pump();
         }
     }
+    for (child = 0; child < 3; child++)
+        unseen_child(child);
     DestroyWindow(under);
     lstrcpyA(line, "done\r\n");
     put();

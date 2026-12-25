@@ -3692,8 +3692,8 @@ mod tests {
             let all = Rect::new(left, 100, left + 100, 200);
             let hwnd = state.new_window(window(all, 0, DESKTOP)).expect("a window");
             let half = Some(Region::from_rect(Rect::new(0, 0, 50, 100)));
-            let children = [30, 60, -50].map(|x| {
-                let at = Rect::new(x, 30, x + 60, 90);
+            let children = [(30, 60), (60, 30), (-50, 60)].map(|(x, width)| {
+                let at = Rect::new(x, 30, x + width, 90);
                 state.new_window(window(at, WS_CHILD, hwnd)).expect("a window")
             });
             state.window_mut(children[2]).unwrap().region = half.clone();
@@ -3704,7 +3704,7 @@ mod tests {
             if shows {
                 assert_eq!(update(state, hwnd), Rect::new(0, 0, 100, 100));
                 assert_eq!(update(state, children[0]), Rect::new(0, 0, 60, 60));
-                assert_eq!(update(state, children[1]), Rect::new(0, 0, 40, 60));
+                assert_eq!(update(state, children[1]), Rect::new(0, 0, 30, 60));
                 assert!(update(state, children[2]).is_empty());
             } else {
                 for h in [hwnd, children[0], children[1], children[2]] {
