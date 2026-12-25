@@ -157,6 +157,8 @@ static LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp)
     }
     if (msg == WM_APP + 3)
         return realize(w, yellow);
+    if (msg == WM_APP + 4)
+        return realize(w, make((int)wp));
     if (msg == WM_APP + 1) {
         InvalidateRect(w, NULL, FALSE);
         UpdateWindow(w);
@@ -203,6 +205,7 @@ static void away(HWND w, HWND launcher, IDirectDrawSurface *primary)
     show("lost", hr);
     hr = IDirectDrawSurface_Restore(primary);
     show("Restore", hr);
+    show("launcher realizes after back", ask(launcher, WM_APP + 3));
 }
 
 typedef HRESULT (WINAPI *Create)(GUID *, IDirectDraw **, IUnknown *);
@@ -457,6 +460,83 @@ static void gdi_game(void)
     DestroyWindow(w);
 }
 
+/* A palette of the launcher's, new each time, realized behind the game:
+ * it takes the free entries of the system palette. */
+static void behind(HWND launcher, int color, const char *step)
+{
+    DWORD r = 0xFFFFFFFF;
+    SendMessageTimeoutA(launcher, WM_APP + 4, color, 0, SMTO_NORMAL, 5000, &r);
+    show(step, r);
+}
+
+/* Which entries of the system palette are free after mode sets, in a game
+ * with GDI palettes alone. A palette of one entry in the foreground
+ * leaves all the others free. */
+static void free_game(void)
+{
+    HWND launcher = FindWindowA("PalProbe", "launcher");
+    HWND w = CreateWindowExA(0, "PalProbe", "game", WS_POPUP | WS_VISIBLE,
+        0, 0, 320, 200, NULL, NULL, GetModuleHandleA(NULL), NULL);
+    Create create = (Create)GetProcAddress(LoadLibraryA("DDRAW.DLL"), "DirectDrawCreate");
+    IDirectDraw *dd = NULL;
+    HPALETTE blue = make(2), old;
+    HRESULT hr;
+    HDC dc = GetDC(w);
+    pump(500);
+    create(NULL, &dd, NULL);
+    IDirectDraw_SetCooperativeLevel(dd, w, DDSCL_EXCLUSIVE | DDSCL_FULLSCREEN);
+    /* A palette selected on the desktop, and realized in the mode without
+     * another SelectPalette, and then with one. */
+    old = SelectPalette(dc, blue, FALSE);
+    show("selected on the desktop", RealizePalette(dc));
+    hr = IDirectDraw_SetDisplayMode(dd, 320, 200, 8);
+    show("selected before, mode", hr);
+    show("selected before, realized", RealizePalette(dc));
+    behind(launcher, 1, "behind after it");
+    show("selected before, realized again", RealizePalette(dc));
+    SelectPalette(dc, old, FALSE);
+    SelectPalette(dc, blue, FALSE);
+    show("selected again, realized", RealizePalette(dc));
+    SelectPalette(dc, old, FALSE);
+    hr = IDirectDraw_RestoreDisplayMode(dd);
+    show("the desktop's mode", hr);
+    show("one entry before the mode", realize(w, make_one()));
+    hr = IDirectDraw_SetDisplayMode(dd, 320, 200, 8);
+    show("free, mode", hr);
+    behind(launcher, 1, "behind after the mode");
+    show("one entry", realize(w, make_one()));
+    behind(launcher, 3, "behind after one entry");
+    show("game realizes", realize(w, blue));
+    behind(launcher, 1, "behind after the game");
+    show("one entry", realize(w, make_one()));
+    hr = IDirectDraw_SetDisplayMode(dd, 640, 480, 8);
+    show("another 8-bit mode", hr);
+    behind(launcher, 1, "behind after another 8-bit mode");
+    show("game realizes", realize(w, make(2)));
+    show("one entry", realize(w, make_one()));
+    hr = IDirectDraw_SetDisplayMode(dd, 640, 480, 8);
+    show("the same mode", hr);
+    behind(launcher, 3, "behind after the same mode");
+    show("game realizes", realize(w, make(2)));
+    show("one entry", realize(w, make_one()));
+    hr = IDirectDraw_SetDisplayMode(dd, 640, 480, 16);
+    show("16 bits a pixel", hr);
+    hr = IDirectDraw_SetDisplayMode(dd, 640, 480, 8);
+    show("8 bits again", hr);
+    behind(launcher, 1, "behind after 16 bits a pixel");
+    show("game realizes after it", realize(w, make(2)));
+    show("one entry", realize(w, make_one()));
+    hr = IDirectDraw_RestoreDisplayMode(dd);
+    show("RestoreDisplayMode", hr);
+    hr = IDirectDraw_SetDisplayMode(dd, 640, 480, 8);
+    show("8 bits after it", hr);
+    behind(launcher, 1, "behind after RestoreDisplayMode");
+    show("game realizes after it", realize(w, make(3)));
+    IDirectDraw_Release(dd);
+    pump(500);
+    DestroyWindow(w);
+}
+
 static void run(char mode)
 {
     static STARTUPINFOA si;
@@ -487,6 +567,8 @@ static void launch(const char *name)
     pump(500);
     show("launcher between", 0);
     run('h');
+    pump(500);
+    run('n');
     pump(500);
     show("launcher at the end", 0);
     DestroyWindow(w);
@@ -837,6 +919,10 @@ void start(void)
     }
     if (*cmd == ' ' && cmd[1] == 'h') {
         gdi_game();
+        ExitProcess(0);
+    }
+    if (*cmd == ' ' && cmd[1] == 'n') {
+        free_game();
         ExitProcess(0);
     }
     if (*cmd == ' ' && cmd[1] == 'f') {

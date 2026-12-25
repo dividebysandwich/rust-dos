@@ -30,7 +30,16 @@ its last part with GDI palettes alone. The launcher realizes its green
 palette, paints, and realizes the yellow one, and the game realizes the
 blue one in its window, the same one again, and once more on the primary
 surface's DC. It also realizes and animates a palette of one entry, and is
-minimized and comes back.
+minimized and comes back, after which the launcher realizes the yellow
+palette once more.
+
+The fourth ("n") runs on the same desktops, with GDI palettes alone. It
+selects a palette on the desktop, which it realizes in the mode it sets
+next, and asks which entries of the system palette are free after a mode
+set: a palette of one entry in the foreground leaves the others free, and
+the launcher realizes a new palette behind it before and after another
+8-bit mode, the same one, a mode of 16 bits a pixel and
+RestoreDisplayMode.
 
 After each step the log has the call's result, entries 5, 100 and 200 of
 the DAC, read through ports 3C7h and 3C9h, the same entries of the system
@@ -91,6 +100,11 @@ What Windows 98 SE shows:
   exclusive mode too. So do minimizing the game on a desktop of 256 colours
   and leaving exclusive mode. A high-colour desktop has colours of its own
   there.
+- The free entries of the system palette stay free through a mode of
+  another size or depth and through RestoreDisplayMode. A new palette in
+  the background then takes them, which puts the system palette in the DAC.
+- A game's palette has its colours in an 8-bit mode set from a high-colour
+  desktop, also when it was selected on that desktop and not again.
 - When the game comes back from being minimized, the DAC has its DirectDraw
   palette, before it restores the primary surface. A game without one finds
   the system palette there.
@@ -104,20 +118,21 @@ palette that the system palette has at "back" in the game with GDI palettes
 alone, on the desktop of 16 bits a pixel: the launcher's or the game's.
 
 In an 8-bit mode the built-in Windows writes the DAC, and leaves it alone,
-at the same steps up to where a game comes back from being minimized. What
-differs:
+at the same steps. What differs:
 
-- The display is the desktop's mode when the game comes back, and Restore
-  fails with DDERR_WRONGMODE (#4204). So does the SetPalette after it, with
-  DDERR_SURFACELOST, and the DAC keeps the system palette's colours. A game
-  that sets its mode again then has its palette in the DAC.
+- On a high-colour desktop the launcher repaints behind the game as it
+  comes back from being minimized, and realizes its palette. If entries of
+  the system palette are free, it takes them, and the DAC has the system
+  palette at "back" instead of DirectDraw's colours (#5335). On Windows 98
+  SE the covered launcher doesn't repaint.
+- The launcher repaints, and so realizes its palette, at other moments
+  behind the game with a palette of one entry: on Windows 98 SE as another
+  8-bit mode is set, and here after RestoreDisplayMode on a desktop of 256
+  colours.
 - GetSystemPaletteEntries on a high-colour desktop gives other colours,
   and a realization in the background returns 0 (#5303).
 - Setting the mode the display has loses the primary surface (#5306), so
   its release then leaves the DAC alone.
-- An 8-bit mode set after RestoreDisplayMode in exclusive mode on a
-  high-colour desktop puts the palette of the lost primary surface in the
-  DAC, as if the game had come back from being minimized (#5324).
 - Colours that the program wrote into the DAC through its ports stay in
   another 8-bit mode (#5324).
 - SetPalette on the primary surface after DDSCL_NORMAL goes through GDI's
