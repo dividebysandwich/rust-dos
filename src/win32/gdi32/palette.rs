@@ -216,7 +216,10 @@ fn show_system_entries(cpu: &mut Cpu, first: usize, last: usize) {
 /// of an identity palette would take the entry a white between them got
 /// the time before. SetSystemPaletteUse makes it map again, as it does
 /// every palette. The palette that was the primary one stays so, and
-/// nothing tells the windows (no WM_PALETTECHANGED).
+/// nothing tells the windows (no WM_PALETTECHANGED). Where that one was
+/// deleted, this palette takes its place, as the next one realized does:
+/// otherwise a palette realized in the background would take its entries.
+/// No probe has shown that case.
 pub fn realize_entries(cpu: &mut Cpu, hpal: u32, entries: &[[u8; 4]]) -> u32 {
     if !palette_device(cpu) || entries.is_empty() {
         return hpal;
@@ -251,7 +254,9 @@ pub fn realize_entries(cpu: &mut Cpu, hpal: u32, entries: &[[u8; 4]]) -> u32 {
     unrealize(cpu, hpal);
     let primary = std::mem::replace(&mut gdi(cpu).primary_palette, hpal);
     realize_handle(cpu, hpal);
-    gdi(cpu).primary_palette = primary;
+    if primary != DELETED_PALETTE {
+        gdi(cpu).primary_palette = primary;
+    }
     hpal
 }
 
@@ -1761,6 +1766,25 @@ mod tests {
             assert!(!realize(cpu, hdc).1, "deleted first: {deleted_first}");
             assert_eq!(system_colors(cpu)[10..246], colors(a_color, 0..236));
         }
+    }
+
+    /// The palette of a DirectDraw surface in a window takes a deleted
+    /// palette's place, so one realized in the background after it leaves
+    /// its colors.
+    #[test]
+    fn directdraws_palette_takes_the_place_of_a_deleted_one() {
+        let (mut cpu, hdc) = palette_machine();
+        let cpu = &mut cpu;
+        let a = reserved_palette(cpu, colors(a_color, 0..236).into_iter());
+        realize_handle(cpu, hdc, a, true);
+        delete(cpu, hdc, a);
+        let reserved = |c: u32| entry_of(c | (PC_RESERVED as u32) << 24);
+        let entries: Vec<[u8; 4]> = (0..236).map(|i| reserved(b_color(i))).collect();
+        assert_ne!(realize_entries(cpu, 0, &entries), 0);
+        let c = reserved_palette(cpu, colors(a_color, 0..236).into_iter());
+        select(cpu, hdc, c);
+        assert!(!realize(cpu, hdc).1);
+        assert_eq!(system_colors(cpu)[10..246], colors(b_color, 0..236));
     }
 
     /// A palette behind one whose PC_RESERVED entries fill the system
