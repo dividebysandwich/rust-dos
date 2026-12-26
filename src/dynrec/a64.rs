@@ -3114,10 +3114,9 @@ impl Gen<'_> {
                 self.mov32(1, max);
                 dynasm!(self.ops
                     ; .arch aarch64
-                    // TF.
+                    // With TF set, the flags of a count over `max` (C).
                     ; tst w0, 0x100
-                    ; b.ne =>at
-                    ; cmp W(r(t)), w1
+                    ; ccmp W(r(t)), w1, 2, eq
                     ; b.hi =>at
                 );
                 let end = self.end();
