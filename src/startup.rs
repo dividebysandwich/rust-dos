@@ -203,6 +203,8 @@ fn set_up_c(cpu: &mut Cpu, drive_c: &DriveC) -> Result<(), String> {
     }
     if drive_c.empty {
         cpu.bus.shell_unmount(DRIVE_C)?;
+        let why = "C= in [drives] names no folder or image";
+        cpu.bus.log_string(&format!("[CONFIG] Drive C: is empty: {why}"));
     }
     Ok(())
 }
@@ -1197,6 +1199,9 @@ mod tests {
         assert_eq!(disk.drive_kind(DRIVE_C), Some(DriveKind::Virtual));
         assert_eq!(disk.get_current_drive(), DRIVE_Z);
         assert!(disk.drive_info(3).unwrap().root.is_some());
+        // The box above the prompt says so.
+        let (_, note) = rust_dos::boot::drive_c_note(disk).unwrap();
+        assert!(note.starts_with("empty (C= in [drives])"), "{note}");
         let c = drive_c(&args(&["-d", base.to_str().unwrap()]), &config).unwrap();
         assert!(!c.empty && c.root == base);
         std::fs::remove_dir_all(&base).unwrap();

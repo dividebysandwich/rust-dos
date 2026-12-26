@@ -3894,8 +3894,10 @@ disk image](#booting-a-disk-image)).
 * Relative paths are relative to the configuration file, and `~` is your
   home directory. Quote paths that contain spaces.
 * `C=` with nothing after it leaves C: empty, and DOS starts on Z:. The
-  settings window saves that line when C: is empty. In a game profile it
-  does nothing but give a warning.
+  box above the first prompt says so. The settings window saves that line
+  when C: is empty. In 1.11.0 and earlier it gave a warning, and C: was
+  the current folder. In a game profile it does nothing but give a
+  warning.
 * `-d/--dir` overrides C:, with a folder or a disk image. Without
   either, C: is the current working directory. A C: from either that is
   neither a folder nor a file stops Rust-DOS before its window opens,

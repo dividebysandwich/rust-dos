@@ -369,9 +369,15 @@ pub fn after_autoexec(cpu: &mut Cpu, skip: bool) -> (StartupItem, Option<String>
 }
 
 /// The line of the box above the first prompt (`Startup::notes`) that
-/// names what drive C: is on the host: its folder, or its disk image.
+/// names what drive C: is on the host: its folder, or its disk image. An
+/// empty C: is one that the configuration has so, with a line that may
+/// have been left without its path: the note says that, and what fills it.
 /// None for a C: in memory.
 pub fn drive_c_note(disk: &crate::disk::DiskController) -> Option<(String, String)> {
+    if disk.is_free(DRIVE_C) {
+        let empty = "empty (C= in [drives]). Settings > Drives > C: fills it";
+        return Some(("Drive C: ".to_string(), empty.to_string()));
+    }
     let info = disk.drive_info(DRIVE_C)?;
     let path = info.image.or(info.root)?;
     let path = std::path::absolute(&path).unwrap_or(path);

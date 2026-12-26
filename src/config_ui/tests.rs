@@ -1184,6 +1184,10 @@ fn c_moves_to_another_letter_and_gets_another_folder() {
     let dir = std::path::absolute("target/test_config_ui/own-c").unwrap();
     std::fs::create_dir_all(&dir).unwrap();
     let mut host = FakeHost::new();
+    // A folder that is there, by its whole path, as the machine has it.
+    let old = std::path::absolute("src").unwrap();
+    host.drives[0] =
+        drive_info(&MountSpec { drive: 2, path: old, opts: MountOptions::default() });
     let mut ui = opened(&host);
     ui.show_page(Page::Drives);
     use UiKey::*;
