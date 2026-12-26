@@ -209,27 +209,15 @@ impl Voodoo {
     /// off, half as high, as it shows each row of the desktop's buffer
     /// twice. The card has no register for their height.
     pub(crate) fn banshee_mirror_key(&self, old: Option<&LayoutKey>) -> LayoutKey {
-        let fbi = &self.fbi;
-        let height = self.banshee.as_ref().map_or(1, |b| {
-            let cfg = b.reg(VID_PROC_CFG);
-            let rows = b.desktop_size().1;
-            let half = cfg & (VIDPROC_HALF_MODE | VIDPROC_OVERLAY_ENABLE) == VIDPROC_HALF_MODE;
-            if half { rows.div_ceil(2) } else { rows }
-        });
-        let height = height.clamp(1, 2048);
-        let buffer = |at: u32, stride: Stride| {
-            BufferKey::new(at, stride, (stride.pixels() as u32).clamp(1, 2048))
-        };
-        let col = buffer(fbi.rgboffs[0], fbi.stride);
-        let aux = buffer(fbi.auxoffs, fbi.aux_stride);
+        if let Some(old) = old.filter(|old| self.banshee_layout_is(old)) {
+            return *old;
+        }
+        let (height, col, aux) = self.banshee_drawn_buffers();
         let Some(old) = old.filter(|o| (o.height, o.aux) == (height, aux)) else {
             let mut color = [BufferKey::NONE; COLOR_BUFFERS];
             color[0] = col;
             return LayoutKey::new(height, color, aux);
         };
-        if !col.is_some() || old.colors().any(|c| *c == col) {
-            return *old;
-        }
         let apart = |a: &BufferKey, b: &BufferKey| {
             let ((a0, a1), (b0, b1)) = (a.span(height), b.span(height));
             !b.is_some() || a1 <= b0 || b1 <= a0
@@ -250,6 +238,34 @@ impl Voodoo {
         }
         color[n] = col;
         LayoutKey::new(height, color, aux)
+    }
+
+    /// Whether the drawing is in the layout `old`: the same rows and
+    /// auxiliary buffer, and colBufferAddr's buffer among its colour
+    /// buffers, if there is one.
+    pub(crate) fn banshee_layout_is(&self, old: &LayoutKey) -> bool {
+        let (height, col, aux) = self.banshee_drawn_buffers();
+        (old.height, old.aux) == (height, aux)
+            && (!col.is_some() || old.colors().any(|c| *c == col))
+    }
+
+    /// The rows a buffer of the recording has, colBufferAddr's buffer and
+    /// the auxiliary buffer.
+    fn banshee_drawn_buffers(&self) -> (u32, BufferKey, BufferKey) {
+        let fbi = &self.fbi;
+        let height = self.banshee.as_ref().map_or(1, |b| {
+            let cfg = b.reg(VID_PROC_CFG);
+            let rows = b.desktop_size().1;
+            let half = cfg & (VIDPROC_HALF_MODE | VIDPROC_OVERLAY_ENABLE) == VIDPROC_HALF_MODE;
+            if half { rows.div_ceil(2) } else { rows }
+        });
+        let height = height.clamp(1, 2048);
+        let buffer = |at: u32, stride: Stride| {
+            BufferKey::new(at, stride, (stride.pixels() as u32).clamp(1, 2048))
+        };
+        let col = buffer(fbi.rgboffs[0], fbi.stride);
+        let aux = buffer(fbi.auxoffs, fbi.aux_stride);
+        (height, col, aux)
     }
 
     /// The colour buffer of the recording (its word offset) the video
@@ -1865,6 +1881,58 @@ pub(crate) mod tests {
             decoded(&v.take_mirror().unwrap()),
             [(first, red), (second, red)]
         );
+    }
+
+    #[test]
+    fn triangles_go_on_with_the_draw_before_until_something_changes() {
+        use super::super::LINEAR;
+        // Triangles drawn with the same registers are one draw. A texel
+        // written between two of them, which writes no register of the 3D
+        // engine, a pixel written into the buffer, the stipple pattern
+        // and a colour each start another, in the order the program made
+        // them.
+        let mut v = mirrored();
+        reg3d(&mut v, COL_BUFFER_ADDR, 0x10_0000);
+        reg3d(&mut v, COL_BUFFER_STRIDE, 1280);
+        reg3d(&mut v, FBZ_MODE, 1 << 9);
+        reg3d(&mut v, TEX_BASE_ADDR, 0x50_0000);
+        reg3d(&mut v, T_LOD, 20 | 20 << 6);
+        let decal = 10 << 8 | 1 << 12 | 1 << 18 | 1 << 21 | 1 << 27;
+        reg3d(&mut v, TEXTURE_MODE, decal);
+        reg3d(&mut v, FBZ_COLOR_PATH, 1 | 1 << 27);
+        let draw = |v: &mut Voodoo| rectangle(v, (0.0, 0.0, 8.0, 8.0), (0.0, 0.0, 0.0));
+        let write = |v: &mut Voodoo, at: u32| {
+            v.write(LINEAR + at, 0xF800, 0xFFFF, Now::default());
+        };
+        draw(&mut v);
+        v.take_mirror();
+        draw(&mut v);
+        draw(&mut v);
+        let level5 = 2 * (65536 + 16384 + 4096 + 1024 + 256);
+        write(&mut v, 0x50_0000 + level5);
+        draw(&mut v);
+        write(&mut v, 0x10_0000 + 1280 * 40);
+        draw(&mut v);
+        reg3d(&mut v, STIPPLE, 0x1234_5678);
+        draw(&mut v);
+        reg3d(&mut v, COLOR1, 0x00FF_FFFF);
+        draw(&mut v);
+        draw(&mut v);
+        let frame = v.take_mirror().unwrap();
+        let commands: Vec<String> = frame
+            .commands
+            .iter()
+            .filter_map(|c| match c {
+                Command::Draw(d) => Some(format!("draw {}", d.vertices.len() / 3)),
+                Command::Texture(_) => Some("texture".into()),
+                Command::Pixels(_) => Some("pixels".into()),
+                _ => None,
+            })
+            .collect();
+        let expected = [
+            "draw 4", "texture", "texture", "draw 2", "pixels", "draw 2", "draw 2", "draw 4",
+        ];
+        assert_eq!(commands, expected);
     }
 
     #[test]

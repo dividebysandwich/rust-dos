@@ -93,6 +93,12 @@ impl Ranges {
         start < end && self.0.get(i).is_some_and(|r| r.0 < end)
     }
 
+    /// Whether all of bytes `start..end` are in the set.
+    fn holds(&self, start: u32, end: u32) -> bool {
+        let i = self.0.partition_point(|r| r.1 <= start);
+        start < end && self.0.get(i).is_some_and(|r| r.0 <= start && end <= r.1)
+    }
+
     /// Take bytes `start..end` out of the set: the parts of the ranges
     /// within them, first to last.
     pub fn take(&mut self, start: u32, end: u32) -> Vec<(u32, u32)> {
@@ -320,7 +326,18 @@ impl Tracker {
     /// which the card's memory doesn't have until they are read back by
     /// rows of the buffer.
     pub fn drawn_in_buffer(&mut self, start: u32, end: u32) {
-        self.buffers.add(start, end.min(self.size));
+        let last = end.min(self.size);
+        if self.buffers.holds(start, last) {
+            // Rows drawn over again, as most of a frame's triangles do.
+            // Their pages lost what `direct` let them do with the first
+            // drawing, and `grant` gives them nothing while they are here.
+            debug_assert!(
+                self.span(start, last)
+                    .all(|p| self.direct[p] & (DIRECT_READ | DIRECT_WRITE) == 0)
+            );
+            return;
+        }
+        self.buffers.add(start, last);
         self.revoke(start, end);
     }
 
@@ -736,6 +753,27 @@ mod tests {
         p.drawn_in_buffer(0, row);
         p.mark_all();
         assert!(!p.any_in_buffers() && !p.any_gpu());
+    }
+
+    #[test]
+    fn bytes_drawn_over_again_are_behind_until_they_are_read_back() {
+        let mut t = Tracker::new(4 * PAGE as usize);
+        t.take_dirty(0, 4 * PAGE);
+        t.drawn_in_buffer(0x100, 0x1800);
+        let generation = t.direct_generation();
+        t.drawn_in_buffer(0x100, 0x1800);
+        t.drawn_in_buffer(0x200, 0x300);
+        assert_eq!(t.take_buffers(0, 4 * PAGE, false), [(0x100, 0x1800)]);
+        // Read back, the page may be read directly, until the same bytes
+        // are drawn again.
+        t.grant(0, false);
+        assert_eq!(t.direct_at(0), DIRECT_READ);
+        assert_eq!(t.direct_generation(), generation);
+        t.drawn_in_buffer(0x200, 0x300);
+        assert_eq!(t.direct_at(0), 0);
+        // Partly drawn before: the rest is added.
+        t.drawn_in_buffer(0x280, 0x400);
+        assert_eq!(t.take_buffers(0, 4 * PAGE, false), [(0x200, 0x400)]);
     }
 
     #[test]
