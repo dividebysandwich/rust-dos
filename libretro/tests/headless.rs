@@ -17,6 +17,8 @@ use rust_dos_libretro::*;
 struct Frontend {
     system: CString,
     save: CString,
+    /// The folder its file browser starts in, if it has one.
+    roms: Option<CString>,
     /// The core options, and a value handed out, kept alive.
     variables: HashMap<String, CString>,
     options_changed: bool,
@@ -58,6 +60,11 @@ unsafe extern "C" fn environment(cmd: u32, data: *mut c_void) -> bool {
             }
             RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY => {
                 *(data as *mut *const c_char) = with(|fe| fe.save.as_ptr());
+                true
+            }
+            RETRO_ENVIRONMENT_GET_FILE_BROWSER_START_DIRECTORY => {
+                let roms = with(|fe| fe.roms.as_ref().map(|dir| dir.as_ptr()));
+                *(data as *mut *const c_char) = roms.unwrap_or(ptr::null());
                 true
             }
             RETRO_ENVIRONMENT_GET_VARIABLE => {
@@ -665,6 +672,40 @@ fn an_archive_is_a_game_made_once_and_launched() {
         .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
         .collect();
     assert_eq!(games, ["marker-game.conf"], "its profile, and no folder");
+}
+
+/// Paths can start with the frontend's folders by name: in rust-dos.conf,
+/// and in a game's own configuration, whose profile keeps the names for the
+/// same game on another computer.
+#[test]
+fn a_configuration_names_the_frontend_s_folders() {
+    let dir = scratch("frontend-folders");
+    fs::create_dir_all(dir.join("system/rust-dos")).unwrap();
+    fs::create_dir_all(dir.join("roms/tools")).unwrap();
+    fs::write(dir.join("roms/tools/MARKER.COM"), MARKER).unwrap();
+    let base = dir.join("system/rust-dos/rust-dos.conf");
+    fs::write(&base, "[drives]\nE=${RETROARCH_ROMS}/tools\n").unwrap();
+    let game = "[game]\nmanual=${RETROARCH_ROMS}/Manuals/game.pdf|Rules\n\
+                [sound]\nsoundfont=${RETROARCH_SYSTEM}/General.sf2\n\
+                [autoexec]\nE:\nMARKER\n";
+    let files: [(&str, &[u8]); 2] = [("README.TXT", b"x"), ("rust-dos.conf", game.as_bytes())];
+    fs::write(dir.join("Game.zip"), zip(&files)).unwrap();
+    with(|fe| {
+        let roms = dir.join("roms");
+        fe.roms = Some(CString::new(roms.to_string_lossy().as_bytes()).unwrap());
+    });
+    start(&dir, &[]);
+    assert!(load(Some(&dir.join("Game.zip"))));
+    run(180);
+    assert_eq!(map_word(0x320), Some(0xBEEF), "the program in the file browser's folder runs");
+    stop();
+    let profile = fs::read_to_string(dir.join("saves/rust-dos/games/game.conf")).unwrap();
+    for line in [
+        "manual=${RETROARCH_ROMS}/Manuals/game.pdf|Rules",
+        "soundfont=${RETROARCH_SYSTEM}/General.sf2",
+    ] {
+        assert!(profile.lines().any(|l| l == line), "{line}: {profile}");
+    }
 }
 
 /// GAME.conf beside GAME.dosz, which has the archive as C:

@@ -14,6 +14,7 @@ use rust_dos::config_ui::{ConfigUi, Frontend, UiKey};
 use rust_dos::cpu::Cpu;
 use rust_dos::disk::{DRIVE_C, DriveKind, MountOptions};
 use rust_dos::exec::{self, NoHook};
+use rust_dos::frontend_dirs;
 use rust_dos::hardware::{self, Hardware};
 use rust_dos::joystick::{PAD_A, PAD_B, PAD_DOWN, PAD_LEFT, PAD_RIGHT, PAD_UP, PAD_X, PAD_Y, PadState};
 use rust_dos::keyboard;
@@ -174,6 +175,11 @@ impl Core {
     ) -> Result<Box<Core>, String> {
         let fallback = content.as_deref().and_then(Path::parent).map_or_else(|| PathBuf::from("."), Path::to_path_buf);
         let system = directory(cb, RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY);
+        // What paths in the configurations can start with. RetroArch says
+        // nothing of the second while it isn't set in its settings.
+        let roms = directory(cb, RETRO_ENVIRONMENT_GET_FILE_BROWSER_START_DIRECTORY);
+        frontend_dirs::set(frontend_dirs::SYSTEM, system.clone());
+        frontend_dirs::set(frontend_dirs::ROMS, roms);
         let own_folder = system.is_some();
         let system = system.unwrap_or_else(|| fallback.clone());
         let save = directory(cb, RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY).unwrap_or_else(|| system.clone());

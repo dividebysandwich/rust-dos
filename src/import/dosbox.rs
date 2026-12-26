@@ -161,6 +161,8 @@ fn own_settings(imported: &mut Imported, texts: &[&str]) {
                 .filter_map(|w| w.strip_prefix("line 2: "));
             match line.next() {
                 Some(e) if e.starts_with("unknown setting") => false,
+                // The folder can be there when the profile is used.
+                Some(_) if crate::frontend_dirs::holds(&value) => true,
                 Some(e) => {
                     errors = Some(e.to_string());
                     false

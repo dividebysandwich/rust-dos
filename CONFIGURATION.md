@@ -159,12 +159,16 @@ A game's folder or archive can have a configuration of its own. A
 package](GAME-PACKAGES.md) and an imported game can use only what is in
 their own folder or archive: the drives and `-overlay` folders of
 `[drives]`, the images of a `BOOT` line in `[autoexec]`, and settings such
-as `docpath` and `soundfont`. The systems in your `os` folder are allowed by
-name, but not with `-inplace`. One that is a folder or a floppy image has to
-be mounted with `-ro` or `-overlay`, unless the game's changes are kept
-apart (`overlay=true`). `launcher=` in `[game]`, which reads another
-configuration, isn't used. A `.dosz` can go over another `.dosz` beside it;
-for an archive with another ending, Rust-DOS asks.
+as `docpath` and `soundfont`. In the libretro core, its `soundfont`,
+`awe32rom`, `mt32roms`, `sc55roms` and `manual` can also be in [RetroArch's
+folders](libretro/README.md#the-same-configuration-on-windows-and-android),
+written with their names, such as `${RETROARCH_SYSTEM}/General.sf2`. The
+systems in your `os` folder are allowed by name, but not with `-inplace`.
+One that is a folder or a floppy image has to be mounted with `-ro` or
+`-overlay`, unless the game's changes are kept apart (`overlay=true`).
+`launcher=` in `[game]`, which reads another configuration, isn't used. A
+`.dosz` can go over another `.dosz` beside it; for an archive with another
+ending, Rust-DOS asks.
 
 `MOUNT` in its `[autoexec]` or in a batch file of the game follows the
 rules in [What programs can mount](#what-programs-can-mount). The `MOUNT`
@@ -4714,7 +4718,10 @@ manual=~/scans/pool-codewheel.png|Code wheel
 ```
 
 Relative paths are from the `games` folder, and a path can go into a zip
-or 7z archive (`pool.zip/EXTRAS/Rules.pdf`). **Ins** in the list adds a
+or 7z archive (`pool.zip/EXTRAS/Rules.pdf`). In the libretro core it can
+start with one of [RetroArch's
+folders](libretro/README.md#the-same-configuration-on-windows-and-android)
+(`${RETROARCH_ROMS}/Manuals/Pool.pdf`). **Ins** in the list adds a
 file to the profile. A game played from a [package](GAME-PACKAGES.md) has
 the files in the package's `EXTRAS` folder too.
 [GAME-PACKAGES.md](GAME-PACKAGES.md) is a guide to manuals and packages.
