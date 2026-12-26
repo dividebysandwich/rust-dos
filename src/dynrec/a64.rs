@@ -1295,7 +1295,9 @@ impl Code {
         let cold_code = (cold..self.bytes.len()).step_by(4);
         for at in hot_code.chain(cold_code) {
             let word = u32::from_le_bytes(self.bytes[at..at + 4].try_into().unwrap());
-            let Some((shift, bits)) = branch_field(word) else { continue };
+            let Some((shift, bits)) = branch_field(word) else {
+                continue;
+            };
             let mask = (1u32 << bits) - 1;
             let field = word >> shift & mask;
             let rel = ((field << (32 - bits)) as i32 >> (32 - bits)) as isize * 4;
@@ -1307,7 +1309,10 @@ impl Code {
                 _ => continue,
             };
             let reach = 4isize << (bits - 1);
-            assert!((-reach..reach).contains(&rel), "{word:08X} to the block's other part");
+            assert!(
+                (-reach..reach).contains(&rel),
+                "{word:08X} to the block's other part"
+            );
             let word = word & !(mask << shift) | (rel as u32 >> 2 & mask) << shift;
             self.bytes[at..at + 4].copy_from_slice(&word.to_le_bytes());
         }
@@ -1315,7 +1320,11 @@ impl Code {
             *stub += if *stub < cold { 0 } else { delta };
         }
         for (_, site) in &mut self.sites {
-            *site += if (*site as usize) < cold { 0 } else { delta as u32 };
+            *site += if (*site as usize) < cold {
+                0
+            } else {
+                delta as u32
+            };
         }
     }
 }
