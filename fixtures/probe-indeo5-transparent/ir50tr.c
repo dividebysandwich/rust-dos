@@ -5,8 +5,8 @@
  * 200, green 40 and blue 90, or it has none. `inter` depends on the frame
  * before it, changes nothing but the mask, and has the right 24 pixels
  * transparent. Each case (`cases`) opens a decompressor of its own. After
- * them come YUV outputs, and the index in 8 bits for 128 transparency
- * colours, in the codec's own palette and in four it was given. The log is
+ * them come YUV outputs, films of several frames (`film`), and what the
+ * pixels of many transparency colours get in 8 and 16 bits. The log is
  * argv[1], or C:\IR50TR.TXT. README.md says what each line holds. */
 #include <windows.h>
 #include <vfw.h>
@@ -74,6 +74,66 @@ static const BYTE inter[] = {
     244, 228, 209, 147, 71, 79, 30, 61, 121, 244, 228, 209, 147, 71, 79, 30, 61, 121, 244,
     228, 209, 147, 71, 79, 30, 61, 121, 244, 228, 209, 147, 71, 79, 30, 61, 121, 244, 228,
     209, 147, 71, 79, 30, 61, 121, 244, 228, 209, 147, 71, 79, 30, 61, 121, 244, 228, 209, 1
+};
+static const BYTE part[] = {
+    31, 0, 8, 120, 32, 0, 4, 0, 3, 145, 81, 180, 0, 0, 0, 16, 0, 0, 0, 0, 254, 39, 3, 0, 0,
+    222, 123, 239, 189, 247, 222, 123, 239, 189, 247, 49, 92, 6, 137, 97, 141, 18, 67, 129,
+    242, 75, 37, 134, 43, 32, 49, 108, 80, 98, 200, 81, 126, 185, 196, 112, 25, 36, 134, 53,
+    74, 12, 5, 202, 47, 149, 24, 174, 128, 196, 176, 65, 137, 33, 71, 249, 229, 18, 195, 101,
+    144, 24, 214, 40, 49, 20, 40, 191, 84, 98, 184, 2, 18, 195, 6, 37, 134, 28, 229, 151, 75,
+    12, 151, 65, 98, 88, 163, 196, 80, 160, 252, 82, 137, 225, 10, 72, 12, 27, 148, 24, 114,
+    148, 95, 46, 49, 92, 6, 137, 97, 141, 18, 67, 129, 242, 75, 37, 134, 43, 32, 49, 108, 80,
+    98, 200, 81, 126, 185, 196, 112, 25, 36, 134, 53, 74, 12, 5, 202, 47, 149, 24, 174, 128,
+    196, 176, 65, 137, 33, 71, 249, 229, 18, 195, 101, 144, 24, 214, 40, 49, 20, 40, 191, 84,
+    98, 184, 2, 18, 195, 6, 37, 134, 28, 229, 151, 75, 12, 151, 65, 98, 88, 163, 196, 80, 160,
+    252, 82, 137, 225, 10, 72, 12, 27, 148, 24, 114, 148, 95, 46, 0, 0, 254, 155, 0, 0, 0,
+    170, 170, 170, 170, 127, 75, 238, 201, 61, 249, 91, 114, 79, 238, 201, 223, 146, 123, 114,
+    79, 254, 150, 220, 147, 123, 242, 183, 228, 158, 220, 147, 191, 37, 0, 0, 254, 155, 0, 0,
+    0, 170, 170, 170, 170, 247, 228, 158, 252, 45, 185, 39, 247, 228, 111, 201, 61, 185, 39,
+    127, 75, 238, 201, 61, 249, 91, 114, 79, 238, 201, 223, 146, 123, 2, 193, 0, 64, 0, 0, 1,
+    64, 1, 120, 224, 14, 0, 136, 25, 31, 192, 139, 248, 56, 5
+};
+static const BYTE empty[] = {
+    31, 0, 8, 120, 32, 0, 4, 0, 3, 145, 81, 180, 0, 0, 0, 16, 0, 0, 0, 0, 254, 39, 3, 0, 0,
+    222, 123, 239, 189, 247, 222, 123, 239, 189, 247, 49, 92, 6, 137, 97, 141, 18, 67, 129,
+    242, 75, 37, 134, 43, 32, 49, 108, 80, 98, 200, 81, 126, 185, 196, 112, 25, 36, 134, 53,
+    74, 12, 5, 202, 47, 149, 24, 174, 128, 196, 176, 65, 137, 33, 71, 249, 229, 18, 195, 101,
+    144, 24, 214, 40, 49, 20, 40, 191, 84, 98, 184, 2, 18, 195, 6, 37, 134, 28, 229, 151, 75,
+    12, 151, 65, 98, 88, 163, 196, 80, 160, 252, 82, 137, 225, 10, 72, 12, 27, 148, 24, 114,
+    148, 95, 46, 49, 92, 6, 137, 97, 141, 18, 67, 129, 242, 75, 37, 134, 43, 32, 49, 108, 80,
+    98, 200, 81, 126, 185, 196, 112, 25, 36, 134, 53, 74, 12, 5, 202, 47, 149, 24, 174, 128,
+    196, 176, 65, 137, 33, 71, 249, 229, 18, 195, 101, 144, 24, 214, 40, 49, 20, 40, 191, 84,
+    98, 184, 2, 18, 195, 6, 37, 134, 28, 229, 151, 75, 12, 151, 65, 98, 88, 163, 196, 80, 160,
+    252, 82, 137, 225, 10, 72, 12, 27, 148, 24, 114, 148, 95, 46, 0, 0, 254, 155, 0, 0, 0,
+    170, 170, 170, 170, 127, 75, 238, 201, 61, 249, 91, 114, 79, 238, 201, 223, 146, 123, 114,
+    79, 254, 150, 220, 147, 123, 242, 183, 228, 158, 220, 147, 191, 37, 0, 0, 254, 155, 0, 0,
+    0, 170, 170, 170, 170, 247, 228, 158, 252, 45, 185, 39, 247, 228, 111, 201, 61, 185, 39,
+    127, 75, 238, 201, 61, 249, 91, 114, 79, 238, 201, 223, 146, 123, 2, 1, 0, 0, 0, 0, 0, 0,
+    0, 0, 1
+};
+static const BYTE plain[] = {
+    31, 0, 0, 120, 32, 0, 4, 0, 3, 0, 0, 16, 0, 0, 0, 0, 254, 39, 3, 0, 0, 222, 123, 239, 189,
+    247, 222, 123, 239, 189, 247, 49, 92, 6, 137, 97, 141, 18, 67, 129, 242, 75, 37, 134, 43,
+    32, 49, 108, 80, 98, 200, 81, 126, 185, 196, 112, 25, 36, 134, 53, 74, 12, 5, 202, 47,
+    149, 24, 174, 128, 196, 176, 65, 137, 33, 71, 249, 229, 18, 195, 101, 144, 24, 214, 40,
+    49, 20, 40, 191, 84, 98, 184, 2, 18, 195, 6, 37, 134, 28, 229, 151, 75, 12, 151, 65, 98,
+    88, 163, 196, 80, 160, 252, 82, 137, 225, 10, 72, 12, 27, 148, 24, 114, 148, 95, 46, 49,
+    92, 6, 137, 97, 141, 18, 67, 129, 242, 75, 37, 134, 43, 32, 49, 108, 80, 98, 200, 81, 126,
+    185, 196, 112, 25, 36, 134, 53, 74, 12, 5, 202, 47, 149, 24, 174, 128, 196, 176, 65, 137,
+    33, 71, 249, 229, 18, 195, 101, 144, 24, 214, 40, 49, 20, 40, 191, 84, 98, 184, 2, 18,
+    195, 6, 37, 134, 28, 229, 151, 75, 12, 151, 65, 98, 88, 163, 196, 80, 160, 252, 82, 137,
+    225, 10, 72, 12, 27, 148, 24, 114, 148, 95, 46, 0, 0, 254, 155, 0, 0, 0, 170, 170, 170,
+    170, 127, 75, 238, 201, 61, 249, 91, 114, 79, 238, 201, 223, 146, 123, 114, 79, 254, 150,
+    220, 147, 123, 242, 183, 228, 158, 220, 147, 191, 37, 0, 0, 254, 155, 0, 0, 0, 170, 170,
+    170, 170, 247, 228, 158, 252, 45, 185, 39, 247, 228, 111, 201, 61, 185, 39, 127, 75, 238,
+    201, 61, 249, 91, 114, 79, 238, 201, 223, 146, 123, 2
+};
+static const BYTE part_type_2[] = {
+    95, 1, 0, 0, 1, 1, 1, 193, 0, 64, 0, 0, 1, 64, 1, 120, 224, 14, 0, 136, 25, 31, 192, 139,
+    248, 56, 5
+};
+static const BYTE null[] = {
+    159, 5
 };
 
 typedef struct {
@@ -228,50 +288,212 @@ static const char *const palettes[] = {
     "its own palette, given back",
     "its own palette, given back with others at 234 to 245",
     "its own palette, given back with others at 3 and 250",
+    "its own palette, given back with others at 0 to 9 and 234 to 255",
+    "its own palette, given back with another at 100",
 };
+
+/* The DIB for a decode to `bits`, 5:6:5 for 17. */
+static void output_of(int bits)
+{
+    DWORD *masks = (DWORD *)target.c;
+    target = cube;
+    if (bits == 8) return;
+    memset(&target, 0, sizeof target);
+    target.h.biSize = sizeof target.h;
+    target.h.biWidth = W;
+    target.h.biHeight = H;
+    target.h.biPlanes = 1;
+    target.h.biBitCount = (WORD)(bits == 17 ? 16 : bits);
+    target.h.biSizeImage = W * H * (bits / 8);
+    if (bits == 17) {
+        target.h.biCompression = BI_BITFIELDS;
+        masks[0] = 0xF800;
+        masks[1] = 0x07E0;
+        masks[2] = 0x001F;
+    }
+}
+
+static long decode_to(HIC ic, const BYTE *frame, DWORD size, DWORD flags)
+{
+    static BYTE copy[4096];
+    ICDECOMPRESS d;
+    memset(copy, 0, sizeof copy);
+    memcpy(copy, frame, size);
+    source.biSizeImage = size;
+    memset(&d, 0, sizeof d);
+    d.dwFlags = flags;
+    d.lpbiInput = &source;
+    d.lpInput = copy;
+    d.lpbiOutput = &target.h;
+    d.lpOutput = pixels;
+    memset(pixels, 0xEE, sizeof pixels);
+    return (long)ICSendMessage(ic, ICM_DECOMPRESS, (DWORD_PTR)&d, sizeof d);
+}
+
+/* `colour` with the transparency colour `c`, whose 24 bits start 73 bits
+ * into the frame. */
+static long decode_colour(HIC ic, DWORD c)
+{
+    static BYTE copy[sizeof colour];
+    int bit;
+    memcpy(copy, colour, sizeof colour);
+    for (bit = 0; bit < 24; ++bit) {
+        BYTE m = (BYTE)(1 << (73 + bit) % 8), *p = copy + (73 + bit) / 8;
+        *p = (BYTE)(c >> bit & 1 ? *p | m : *p & ~m);
+    }
+    return decode_to(ic, copy, sizeof copy, 0);
+}
 
 static void colours(int given)
 {
-    static BYTE copy[4096];
     static BI8 palette;
     HIC ic = ICOpen(mmioFOURCC('v', 'i', 'd', 'c'), mmioFOURCC('I', 'V', '5', '0'), ICMODE_DECOMPRESS);
-    int i, bit;
-    fprintf(out, "indexes of %s\n", palettes[given]);
+    int i;
     palette = cube;
     if (given > 1) ICSendMessage(ic, ICM_DECOMPRESS_GET_PALETTE, (DWORD_PTR)&source, (DWORD_PTR)&palette);
-    if (given == 3)
+    if (given == 2) {
+        fprintf(out, "GET_PALETTE's colours, as red, green and blue\n");
+        for (i = 0; i < 256; ++i)
+            fprintf(out, " %02x%02x%02x%s", palette.c[i].rgbRed, palette.c[i].rgbGreen, palette.c[i].rgbBlue, i % 16 == 15 ? "\n" : "");
+    }
+    fprintf(out, "indexes of %s\n", palettes[given]);
+    if (given == 3 || given == 5)
         for (i = 0; i < 12; ++i) set_entry(&palette, 234 + i, colour_of(i));
     if (given == 4) {
         set_entry(&palette, 3, colour_of(12));
         set_entry(&palette, 250, colour_of(13));
     }
+    if (given == 5)
+        for (i = 0; i < 20; ++i) set_entry(&palette, i < 10 ? i : 236 + i, colour_of(12 + i));
+    if (given == 6) set_entry(&palette, 100, colour_of(14));
     if (given) ICSendMessage(ic, ICM_DECOMPRESS_SET_PALETTE, (DWORD_PTR)&palette, 0);
     source.biSizeImage = sizeof colour;
-    target = cube;
+    output_of(8);
     for (i = 0; i < 128; ++i) {
         DWORD c = colour_of(i);
-        ICDECOMPRESS d;
         long r;
-        memset(copy, 0, sizeof copy);
-        memcpy(copy, colour, sizeof colour);
-        /* The colour's 24 bits start 73 bits into the frame. */
-        for (bit = 0; bit < 24; ++bit) {
-            BYTE m = (BYTE)(1 << (73 + bit) % 8), *p = copy + (73 + bit) / 8;
-            *p = (BYTE)(c >> bit & 1 ? *p | m : *p & ~m);
-        }
         ICSendMessage(ic, ICM_DECOMPRESS_BEGIN, (DWORD_PTR)&source, (DWORD_PTR)&target);
-        memset(&d, 0, sizeof d);
-        d.lpbiInput = &source;
-        d.lpInput = copy;
-        d.lpbiOutput = &target.h;
-        d.lpOutput = pixels;
-        memset(pixels, 0xEE, sizeof pixels);
-        r = (long)ICSendMessage(ic, ICM_DECOMPRESS, (DWORD_PTR)&d, sizeof d);
+        r = decode_colour(ic, c);
         fprintf(out, "  %02lx%02lx%02lx %02x", c & 255, c >> 8 & 255, c >> 16, pixels[0]);
         if (r || pixels[0] != pixels[W * H - W + 23]) fprintf(out, " (%ld, %02x)", r, pixels[W * H - W + 23]);
         if (i % 8 == 7) fputc('\n', out);
         ICSendMessage(ic, ICM_DECOMPRESS_END, 0, 0);
     }
+    ICClose(ic);
+    fflush(out);
+}
+
+/* The indexes of its own palette for 4096 colours: red 0 to 15 a line pair,
+ * green 0 to 15 and then blue 0 to 15 along it, each times 17. */
+static void grid(void)
+{
+    HIC ic = ICOpen(mmioFOURCC('v', 'i', 'd', 'c'), mmioFOURCC('I', 'V', '5', '0'), ICMODE_DECOMPRESS);
+    int i;
+    output_of(8);
+    source.biSizeImage = sizeof colour;
+    ICSendMessage(ic, ICM_DECOMPRESS_BEGIN, (DWORD_PTR)&source, (DWORD_PTR)&target);
+    fprintf(out, "indexes of a grid\n");
+    for (i = 0; i < 4096; ++i) {
+        decode_colour(ic, (DWORD)(i / 256 * 17) | (DWORD)(i / 16 % 16 * 17) << 8 | (DWORD)(i % 16 * 17) << 16);
+        fprintf(out, "%02x%s", pixels[0], i % 64 == 63 ? "\n" : "");
+    }
+    ICSendMessage(ic, ICM_DECOMPRESS_END, 0, 0);
+    ICClose(ic);
+    fflush(out);
+}
+
+/* 16 bits, 5:5:5 and 5:6:5, for the 128 colours. */
+static void words(int bits)
+{
+    HIC ic = ICOpen(mmioFOURCC('v', 'i', 'd', 'c'), mmioFOURCC('I', 'V', '5', '0'), ICMODE_DECOMPRESS);
+    int i;
+    output_of(bits);
+    source.biSizeImage = sizeof colour;
+    fprintf(out, "words of 5:%d:5\n", bits == 17 ? 6 : 5);
+    fprintf(out, "  QUERY %ld", (long)ICSendMessage(ic, ICM_DECOMPRESS_QUERY, (DWORD_PTR)&source, (DWORD_PTR)&target));
+    fprintf(out, " BEGIN %ld\n", (long)ICSendMessage(ic, ICM_DECOMPRESS_BEGIN, (DWORD_PTR)&source, (DWORD_PTR)&target));
+    for (i = 0; i < 128; ++i) {
+        DWORD c = colour_of(i);
+        long r = decode_colour(ic, c);
+        fprintf(out, "  %02lx%02lx%02lx %04x", c & 255, c >> 8 & 255, c >> 16, *(WORD *)pixels);
+        if (r) fprintf(out, " (%ld)", r);
+        if (i % 8 == 7) fputc('\n', out);
+    }
+    ICSendMessage(ic, ICM_DECOMPRESS_END, 0, 0);
+    ICClose(ic);
+    fflush(out);
+}
+
+/* Whether a pixel is what `colour`'s transparent ones are (C), black (0),
+ * still EEh (E) or another (.). */
+static char kind(int x, int y, int bytes)
+{
+    DWORD v = 0;
+    memcpy(&v, pixels + (y * W + x) * bytes, bytes);
+    if (v == (bytes == 3 ? 0xC8285A : 0xC5)) return 'C';
+    if (v == 0) return '0';
+    return v == (bytes == 3 ? 0xEEEEEE : 0xEE) ? 'E' : '.';
+}
+
+/* The picture as groups of rows, from the bottom, that have the same runs
+ * of kinds, and the value of the first pixel. */
+static void picture(const char *name, long answer, int bytes)
+{
+    int y, x, n, first = 0;
+    char now[W + 1], before[W + 1] = "";
+    DWORD v = 0;
+    memcpy(&v, pixels, bytes);
+    fprintf(out, "  %s: %ld, first pixel %0*lx\n", name, answer, 2 * bytes, v);
+    for (y = 0; y <= H; ++y) {
+        if (y < H) {
+            for (x = 0; x < W; ++x) now[x] = kind(x, y, bytes);
+            now[W] = 0;
+        }
+        if (y && (y == H || strcmp(now, before))) {
+            fprintf(out, "    rows %d to %d:", first, y - 1);
+            for (x = 0; x < W; x += n) {
+                for (n = 1; x + n < W && before[x + n] == before[x]; ++n) {}
+                fprintf(out, " %d%c", n, before[x]);
+            }
+            fputc('\n', out);
+            first = y;
+        }
+        if (y < H) strcpy(before, now);
+    }
+    fflush(out);
+}
+
+/* Frames one after the other between one BEGIN and one END. */
+static void film(int bits)
+{
+#define SHOW(f, flags) picture(#f, decode_to(ic, f, sizeof f, flags), bits / 8)
+    HIC ic = ICOpen(mmioFOURCC('v', 'i', 'd', 'c'), mmioFOURCC('I', 'V', '5', '0'), ICMODE_DECOMPRESS);
+    output_of(bits);
+    source.biSizeImage = sizeof colour;
+    fprintf(out, "film, %d bits\n", bits);
+    ICSendMessage(ic, ICM_DECOMPRESS_BEGIN, (DWORD_PTR)&source, (DWORD_PTR)&target);
+    SHOW(colour, 0);
+    picture("no data, ICDECOMPRESS_NULLFRAME", decode_to(ic, null, 0, ICDECOMPRESS_NULLFRAME), bits / 8);
+    picture("no data", decode_to(ic, null, 0, 0), bits / 8);
+    picture("part, ICDECOMPRESS_NULLFRAME", decode_to(ic, part, sizeof part, ICDECOMPRESS_NULLFRAME), bits / 8);
+    SHOW(null, ICDECOMPRESS_NOTKEYFRAME);
+    SHOW(no_colour, 0);
+    SHOW(plain, 0);
+    SHOW(part, 0);
+    SHOW(empty, 0);
+    SHOW(colour, 0);
+    SHOW(part_type_2, ICDECOMPRESS_NOTKEYFRAME);
+    if (bits == 8) {
+        ICSendMessage(ic, ICM_DECOMPRESS_SET_PALETTE, (DWORD_PTR)&cube, 0);
+        picture("colour after SET_PALETTE of the cube", decode_to(ic, colour, sizeof colour, 0), 1);
+        ICSendMessage(ic, ICM_DECOMPRESS_END, 0, 0);
+        ICSendMessage(ic, ICM_DECOMPRESS_BEGIN, (DWORD_PTR)&source, (DWORD_PTR)&target);
+        picture("colour after the next BEGIN", decode_to(ic, colour, sizeof colour, 0), 1);
+    }
+    ICSendMessage(ic, ICM_DECOMPRESS_END, 0, 0);
+    ICSendMessage(ic, ICM_DECOMPRESS_BEGIN, (DWORD_PTR)&source, (DWORD_PTR)&target);
+    picture("no_colour after the next BEGIN", decode_to(ic, no_colour, sizeof no_colour, 0), bits / 8);
+    ICSendMessage(ic, ICM_DECOMPRESS_END, 0, 0);
     ICClose(ic);
 }
 
@@ -420,7 +642,12 @@ int main(int argc, char **argv)
             yuv(fourcc, formats[i].bits, "no_colour", no_colour, sizeof no_colour);
         }
     }
-    for (i = 0; i < 5; ++i) colours(i);
+    film(24);
+    film(8);
+    words(16);
+    words(17);
+    for (i = 0; i < 7; ++i) colours(i);
+    grid();
     fprintf(out, "done\n");
     fclose(out);
     return 0;

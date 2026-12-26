@@ -151,7 +151,9 @@ enum Decoder {
     /// It keeps its picture when a frame fails to decode, but for a
     /// key frame that changes the picture's size, chroma size or bands:
     /// that one clears it until the next key frame decodes.
-    Indeo5(Box<Iv50Decoder>),
+    /// With the transparency colour (red, green and blue) that its stream
+    /// gave last, or black.
+    Indeo5(Box<Iv50Decoder>, [u8; 3]),
     Indeo4(Box<super::indeo4::Decoder>),
     Cinepak(Box<super::cinepak::Decoder>),
     MsVideo1(Box<MsVideo1>),
@@ -161,7 +163,7 @@ impl Decoder {
     fn new(format: &Format) -> Option<Decoder> {
         Some(match upper(format.compression) {
             IV31 | IV32 => Decoder::Indeo3(Box::default(), Box::default()),
-            IV50 => Decoder::Indeo5(Box::default()),
+            IV50 => Decoder::Indeo5(Box::default(), [0; 3]),
             IV41 => Decoder::Indeo4(Box::new(super::indeo4::Decoder::new())),
             CVID => Decoder::Cinepak(Box::default()),
             MSVC | CRAM => {
@@ -203,7 +205,7 @@ impl std::fmt::Debug for Codec {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(match self.0 {
             Some(Decoder::Indeo3(..)) => "Codec(Indeo 3)",
-            Some(Decoder::Indeo5(_)) => "Codec(Indeo 5)",
+            Some(Decoder::Indeo5(..)) => "Codec(Indeo 5)",
             Some(Decoder::Indeo4(_)) => "Codec(Indeo 4)",
             Some(Decoder::Cinepak(_)) => "Codec(Cinepak)",
             Some(Decoder::MsVideo1(_)) => "Codec(Microsoft Video 1)",
@@ -272,7 +274,13 @@ impl Codec {
                 }
                 d.decode(frame).map(|_| ()).map_err(|e| format!("{e:?}"))
             }
-            Some(Decoder::Indeo5(d)) => d.decode(frame).map(|_| ()).map_err(|e| e.to_string()),
+            Some(Decoder::Indeo5(d, colour)) => {
+                d.decode(frame).map_err(|e| e.to_string())?;
+                if let Some(given) = d.transparency().and_then(|t| t.colour) {
+                    *colour = given;
+                }
+                Ok(())
+            }
             Some(Decoder::Indeo4(d)) => d.decode(frame),
             Some(Decoder::Cinepak(d)) => d.decode(frame, CINEPAK_MAX as usize),
             Some(Decoder::MsVideo1(d)) => msvideo1::Target {
@@ -337,7 +345,7 @@ impl Codec {
     /// picture of another size.
     pub fn indeo_5_indexes(&self, width: u32, height: u32, zoom: u32) -> Option<Vec<u8>> {
         match self.0.as_ref()? {
-            Decoder::Indeo5(d) => {
+            Decoder::Indeo5(d, _) => {
                 let (y, u, v) = (d.y()?, d.u()?, d.v()?);
                 if (y.width, y.height) != (width as usize, height as usize) {
                     return None;
@@ -356,8 +364,10 @@ impl Codec {
     /// The transparency of the last picture of an Indeo 5 decoder, if it
     /// is `width` by `height` and has one: its colour (red, green and blue)
     /// and which pixels are transparent, from the top left row by row.
+    /// A key frame without a colour leaves the one before it, as
+    /// ir50_32.dll does (fixtures/probe-indeo5-transparent).
     pub fn indeo_5_transparency(&self, width: u32, height: u32) -> Option<([u8; 3], Vec<bool>)> {
-        let Decoder::Indeo5(d) = self.0.as_ref()? else {
+        let Decoder::Indeo5(d, colour) = self.0.as_ref()? else {
             return None;
         };
         let t = d.transparency()?;
@@ -365,7 +375,7 @@ impl Codec {
             return None;
         }
         let mask = (0..t.mask.height).flat_map(|y| t.mask.row(y).iter().map(|&o| o == 0));
-        Some((t.colour.unwrap_or_default(), mask.collect()))
+        Some((*colour, mask.collect()))
     }
 
     /// The last picture of an Indeo 4 decoder as ir41.dll gives it in 8
@@ -457,7 +467,7 @@ impl Codec {
                 let planes = [(&p.luma[..], w), (&p.chroma_u, cw), (&p.chroma_v, cw)];
                 yuv_dib(planes, size, 4)
             }
-            Decoder::Indeo5(d) => {
+            Decoder::Indeo5(d, _) => {
                 let (y, u, v) = (d.y()?, d.u()?, d.v()?);
                 if (y.width, y.height) != size {
                     return None;
@@ -763,7 +773,7 @@ mod tests {
         codec.decode(&FRAME).unwrap();
         let dib = codec.picture(16, 16).unwrap();
         let indexes = codec.indeo_5_indexes(16, 16, 1).unwrap();
-        let Some(Decoder::Indeo5(d)) = &codec.0 else {
+        let Some(Decoder::Indeo5(d, _)) = &codec.0 else {
             unreachable!()
         };
         let planes = [d.y().unwrap(), d.u().unwrap(), d.v().unwrap()];

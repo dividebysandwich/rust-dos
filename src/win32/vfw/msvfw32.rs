@@ -514,6 +514,8 @@ pub(super) const ICM_DECOMPRESS_GET_PALETTE: u32 = 0x401E;
 const ICERR_UNSUPPORTED: u32 = -1i32 as u32;
 const ICERR_BADFORMAT: u32 = -2i32 as u32;
 const ICERR_BADPARAM: u32 = -6i32 as u32;
+/// What ir50_32.dll answers for a frame it can't decode.
+const INDEO_5_FAILED: u32 = -100i32 as u32;
 /// BI_BITFIELDS: 16 bits a pixel, with the colours' masks after the
 /// header.
 const BI_BITFIELDS: u32 = 3;
@@ -1321,8 +1323,13 @@ fn decompress_picture(
     // As for DrawDibDraw's frames: a frame's own header has its size,
     // and biSizeImage (or a 24-bit picture's size when that is 0) is
     // only the most it can be, but for a codec that reads to its own
-    // header's length (below). A null frame has none.
+    // header's length (below). A null frame has none. ir50_32.dll goes by
+    // biSizeImage alone: it decodes what a null frame has, and refuses a
+    // frame of no bytes and writes nothing
+    // (fixtures/probe-indeo5-transparent).
     let most = match read_info(cpu, input).map_or(0, |i| i.size_image) {
+        0 if fourcc == IV50 => return INDEO_5_FAILED,
+        size if fourcc == IV50 => size,
         _ if frame.null() => 0,
         0 => codec::dib_size(24, width, height).unwrap_or(0),
         size => size,
@@ -2391,24 +2398,14 @@ mod tests {
             let height = if top_down { side.wrapping_neg() } else { side };
             let hic = open(cpu, IV50);
             if case == CUBE {
-                let mut info = [40, 64, 64, 1 | 8 << 16, 0, 0, 0, 0, 256, 0].to_vec();
-                // RGBQUADs have blue in the low byte.
-                let swap = |c: u32| c.swap_bytes() >> 8;
-                info.extend(super::super::indeo5::tests::probe_cube().into_iter().map(swap));
-                let bytes: Vec<u8> = info.into_iter().flat_map(u32::to_le_bytes).collect();
-                cpu.bus.guest_write_bytes(palette, &bytes);
-                assert_eq!(decompress_set_palette(cpu, hic, IV50, palette), ICERR_OK);
+                give_probe_cube(cpu, hic, palette);
             }
             let windows = probe_rows(&format!("{first}, {case}"));
             for (name, windows) in [first, "inter"].into_iter().zip(windows) {
                 let data = probe_frame(name);
-                let from = [40, 64, 64, 1 | 24 << 16, IV50, data.len() as u32];
-                let to = [40, side, height, 1 | depth << 16, 0, 0];
-                for (at, info) in [(input, from), (output, to)] {
-                    let mut bytes = info.map(u32::to_le_bytes).concat();
-                    bytes.resize(40, 0);
-                    cpu.bus.guest_write_bytes(at, &bytes);
-                }
+                bitmap_info(cpu, input, 64, 24, IV50, data.len() as u32);
+                bitmap_info(cpu, output, side, depth, 0, 0);
+                cpu.bus.guest_write_32(output + 8, height);
                 cpu.bus.guest_write_bytes(frame, &data);
                 let given = Frame {
                     flags: 0,
@@ -2423,12 +2420,8 @@ mod tests {
                 cpu.bus.guest_write_bytes(bits, &vec![0xEE; (side * side * 3) as usize]);
                 let r = decompress_picture(cpu, hic, IV50, input, given, output, bits, at);
                 assert_eq!(r, ICERR_OK);
-                let bytes = depth as usize / 8;
-                let mut row = vec![0; (side as usize * bytes).next_multiple_of(4)];
-                let row_17 = bits + 17 * row.len() as u32;
-                cpu.bus.guest_read_bytes(row_17, &mut row);
-                let value = |p: &[u8]| p.iter().rev().fold(0, |v, &b| v << 8 | u32::from(b));
-                let ours: Vec<u32> = row.chunks(bytes).map(value).take(side as usize).collect();
+                let row_17 = bits + 17 * (side * depth / 8).next_multiple_of(4);
+                let ours = read_pixels(cpu, row_17, side as usize, depth);
                 let (z, left) = (zoom as usize, left as usize);
                 let transparent = match name {
                     "inter" => left + 40 * z..left + 64 * z,
@@ -2446,6 +2439,127 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// The frames of a film between one ICM_DECOMPRESS_BEGIN and END in
+    /// fixtures/probe-indeo5-transparent: masks of a part of the picture
+    /// and of nothing, a key frame without a colour or without
+    /// transparency, frames of no bytes, and a palette given on the way.
+    #[test]
+    fn an_indeo_5_film_with_transparency_goes_on_like_windows() {
+        let results = include_str!(
+            "../../../fixtures/probe-indeo5-transparent/results-win98se-86box.txt"
+        );
+        const NULL: u32 = ICDECOMPRESS_NULLFRAME;
+        const CUBE: &str = "colour after SET_PALETTE of the cube";
+        let frames = [
+            ("colour", "colour", 0),
+            ("no data, ICDECOMPRESS_NULLFRAME", "", NULL),
+            ("no data", "", 0),
+            ("part, ICDECOMPRESS_NULLFRAME", "part", NULL),
+            ("null", "null", 0),
+            ("no_colour", "no_colour", 0),
+            ("plain", "plain", 0),
+            ("part", "part", 0),
+            ("empty", "empty", 0),
+            ("colour", "colour", 0),
+            ("part_type_2", "part_type_2", 0),
+            (CUBE, "colour", 0),
+            ("colour after the next BEGIN", "colour", 0),
+            ("no_colour after the next BEGIN", "no_colour", 0),
+        ];
+        let mut cpu = crate::win32::test_machine::spinning("indeo-5-film");
+        let cpu = &mut *cpu;
+        let memory = crate::win32::kernel32::alloc_pages(cpu, 0x2_0000).unwrap();
+        let [input, output, data, palette, bits] =
+            [0, 0x1000, 0x2000, 0x3000, 0x4000].map(|at| memory + at);
+        for (depth, own, filled) in [(24, 0xC8_285A, 0xEE_EEEE), (8, 0xC5, 0xEE)] {
+            let start = format!("\nfilm, {depth} bits\n");
+            let mut lines = results.split_once(&start).unwrap().1.lines().peekable();
+            let hic = open(cpu, IV50);
+            for (what, name, flags) in frames {
+                if what == CUBE {
+                    if depth == 24 {
+                        continue;
+                    }
+                    give_probe_cube(cpu, hic, palette);
+                }
+                let bytes = if name.is_empty() {
+                    Vec::new()
+                } else {
+                    probe_frame(name)
+                };
+                if depth == 24 && what == "colour after the next BEGIN" {
+                    continue;
+                }
+                bitmap_info(cpu, input, 64, 24, IV50, bytes.len() as u32);
+                bitmap_info(cpu, output, 64, depth, 0, 0);
+                cpu.bus.guest_write_bytes(data, &bytes);
+                cpu.bus.guest_write_bytes(bits, &[0xEE; 64 * 64 * 3]);
+                let frame = Frame { flags, data };
+                let r = decompress_picture(cpu, hic, IV50, input, frame, output, bits, None);
+                let pixels = read_pixels(cpu, bits, 64 * 64, depth);
+                // Its line has the answer and the first pixel, and each
+                // line after it rows and their runs.
+                let line = lines.next().unwrap();
+                let (at, rest) = line.trim().split_once(": ").unwrap();
+                let (answer, first) = rest.split_once(", first pixel ").unwrap();
+                assert_eq!(at, what);
+                let what = format!("{what} in {depth} bits");
+                assert_eq!(r as i32, answer.parse::<i32>().unwrap(), "{what}");
+                // The DLL dithers the picture in 24 bits.
+                if name != "plain" || depth == 8 {
+                    assert_eq!(pixels[0], u32::from_str_radix(first, 16).unwrap(), "{what}");
+                }
+                while let Some(line) = lines.next_if(|l| l.starts_with("    rows ")) {
+                    let (rows, runs) = line.trim()[5..].split_once(": ").unwrap();
+                    let (from, to) = rows.split_once(" to ").unwrap();
+                    let kinds: String = runs
+                        .split(' ')
+                        .map(|run| run.split_at(run.len() - 1))
+                        .map(|(count, kind)| kind.repeat(count.parse().unwrap()))
+                        .collect();
+                    for row in from.parse::<usize>().unwrap()..=to.parse().unwrap() {
+                        let kind = |v: &u32| match *v {
+                            0 => '0',
+                            v if v == own => 'C',
+                            v if v == filled => 'E',
+                            _ => '.',
+                        };
+                        let ours: String = pixels[row * 64..][..64].iter().map(kind).collect();
+                        assert_eq!(ours, kinds, "{what}, row {row}");
+                    }
+                }
+            }
+        }
+    }
+
+    /// Write a BITMAPINFOHEADER of `side` by `side` at `at`.
+    fn bitmap_info(cpu: &mut Cpu, at: u32, side: u32, depth: u32, fourcc: u32, size: u32) {
+        let info = [40, side, side, 1 | depth << 16, fourcc, size, 0, 0, 0, 0];
+        let bytes = info.map(u32::to_le_bytes).concat();
+        cpu.bus.guest_write_bytes(at, &bytes);
+    }
+
+    /// The `n` pixels of `depth` bits at `at`.
+    fn read_pixels(cpu: &mut Cpu, at: u32, n: usize, depth: u32) -> Vec<u32> {
+        let size = depth as usize / 8;
+        let mut bytes = vec![0; n * size];
+        cpu.bus.guest_read_bytes(at, &mut bytes);
+        let value = |p: &[u8]| p.iter().rev().fold(0, |v, &b| v << 8 | u32::from(b));
+        bytes.chunks(size).map(value).collect()
+    }
+
+    /// Give the codec of `hic` the palette of fixtures/probe-indeo5-transparent,
+    /// through the BITMAPINFO at `at`.
+    fn give_probe_cube(cpu: &mut Cpu, hic: u32, at: u32) {
+        let mut info = [40, 64, 64, 1 | 8 << 16, 0, 0, 0, 0, 256, 0].to_vec();
+        // RGBQUADs have blue in the low byte.
+        let swap = |c: u32| c.swap_bytes() >> 8;
+        info.extend(super::super::indeo5::tests::probe_cube().into_iter().map(swap));
+        let bytes: Vec<u8> = info.into_iter().flat_map(u32::to_le_bytes).collect();
+        cpu.bus.guest_write_bytes(at, &bytes);
+        assert_eq!(decompress_set_palette(cpu, hic, IV50, at), ICERR_OK);
     }
 
     /// DrawDib stretches with code of its own, not in the DC's stretch

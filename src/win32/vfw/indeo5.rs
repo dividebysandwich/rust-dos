@@ -62,7 +62,10 @@ pub const FIRST: usize = 10;
 /// those it writes for a picture (`transparent_index` has the others).
 pub const WRITTEN: usize = 224;
 
-/// The codec's colours, as COLORREFs, at `FIRST`.
+/// The codec's colours, as COLORREFs, at `FIRST`. The last 12 aren't the
+/// same on every machine: fixtures/probe-indeo5-transparent had others from
+/// GET_PALETTE, and the rest the same, than fixtures/probe-indeo5-8-bit,
+/// which these are from (#3960).
 pub static COLOURS: [u32; 236] = [
     0x002F00, 0x004200, 0x005500, 0x00670E, 0x137A20, 0x258C33, 0x389F46, 0x4BB258, 0x5DC46B,
     0x70D77D, 0x82EA90, 0x95FCA3, 0xA8FFB5, 0xBAFFC8, 0x092300, 0x1B3500, 0x2E4800, 0x415B0E,
@@ -105,21 +108,20 @@ pub fn palette_8(statics: &[u32; 20]) -> [u32; 256] {
 
 /// The index that transparent pixels of `colour` (red, green and blue)
 /// get in 8 bits: the nearest colour of the palette the program gave
-/// (`given`, COLORREFs), or of the codec's own. In that one the 12 entries
-/// before the last ten don't count: the DLL compares with other colours
-/// there, which it took for 2 of the 128 colours of
-/// fixtures/probe-indeo5-transparent. Its own palette given back is its
-/// own there too, also with other colours at the static entries or at
-/// those 12.
+/// (`given`, COLORREFs), or of the codec's own, all 256 of either. Its own
+/// palette given back is its own there too, also with others at the static
+/// entries and at the 12 colours before the last ten
+/// (fixtures/probe-indeo5-transparent).
 pub fn transparent_index(given: Option<&[u32]>, statics: &[u32; 20], colour: [u8; 3]) -> u8 {
-    if let Some(given) = given {
-        return super::codec::nearest(given, colour);
-    }
-    let mut own = palette_8(statics);
-    // The first of the nearest counts, so a copy of entry 0 never does.
-    let black = own[0];
-    own[FIRST + WRITTEN..246].fill(black);
-    super::codec::nearest(&own, colour)
+    let own;
+    let palette = match given {
+        Some(given) => given,
+        None => {
+            own = palette_8(statics);
+            &own
+        }
+    };
+    super::codec::nearest(palette, colour)
 }
 
 /// The luma thresholds, by row and column of the pixel's place.
@@ -315,43 +317,55 @@ pub(super) mod tests {
         cube
     }
 
-    /// The index of a transparency colour is Windows': all 128 colours
-    /// of fixtures/probe-indeo5-transparent in a palette the program gave,
-    /// and in the codec's own all but the two that the DLL gives one of the
-    /// 12 colours it hides.
+    /// The index of a transparency colour is Windows' in each palette of
+    /// fixtures/probe-indeo5-transparent: the one that the probe gave the
+    /// codec, and the codec's own there, for 128 colours and for a grid of
+    /// 4096. The codec's own had other colours at 234 to 245 in that run
+    /// than `COLOURS`.
     #[test]
     fn transparent_colours_take_the_indexes_of_windows() {
         let results = include_str!(
             "../../../fixtures/probe-indeo5-transparent/results-win98se-86box.txt"
         );
-        let (_, own) = results.split_once("indexes of its own palette\n").unwrap();
-        let (own, given) = own.split_once("indexes of the cube\n").unwrap();
-        let cube = probe_cube();
+        let part = |start: &str| results.split_once(&format!("\n{start}\n")).unwrap().1;
+        let hex = |s: &str| u8::from_str_radix(s, 16).unwrap();
+        let rgb = |s: &str| [0, 2, 4].map(|i| hex(&s[i..i + 2]));
+        let words = part("GET_PALETTE's colours, as red, green and blue").split_whitespace();
+        let own = words.take(256).map(rgb);
+        let own: Vec<u32> = own.map(|[r, g, b]| u32::from_le_bytes([r, g, b, 0])).collect();
         let statics = crate::win32::gdi32::static_colors();
-        let differ = |list: &str, given: Option<&[u32]>| -> Vec<(String, u8)> {
-            let words: Vec<&str> = list.lines().take(16).flat_map(str::split_whitespace).collect();
-            let pairs = words.as_chunks::<2>().0;
-            assert_eq!(pairs.len(), 128);
-            let hex = |s: &str| u8::from_str_radix(s, 16).unwrap();
-            let wrong = pairs.iter().filter_map(|[colour, index]| {
-                let rgb = [0, 2, 4].map(|i| hex(&colour[i..i + 2]));
-                let index = hex(index);
-                (transparent_index(given, statics, rgb) != index)
-                    .then(|| (colour.to_string(), index))
-            });
-            wrong.collect()
+        let ours = palette_8(statics);
+        let differ: Vec<usize> = (0..256).filter(|&i| own[i] != ours[i]).collect();
+        assert_eq!(differ, (234..246).collect::<Vec<_>>());
+        let index = |palette: &[u32], colour| transparent_index(Some(palette), statics, colour);
+        let check = |list: &str, palette: &[u32]| {
+            let words: Vec<&str> = part(list).split_whitespace().take(256).collect();
+            for [colour, windows] in words.as_chunks::<2>().0 {
+                let ours = index(palette, rgb(colour));
+                assert_eq!(ours, hex(windows), "{colour} in {list}");
+            }
         };
-        assert_eq!(differ(given, Some(&cube)), []);
-        let hidden = [("dbb7db".to_string(), 245), ("6f6f93".to_string(), 241)];
-        assert_eq!(differ(own, None), hidden);
-        // The codec's own palette given back, as it is and with others at
-        // 234 to 245 or at two static entries, is its own.
-        let given_back = results.split("indexes of its own palette, given back");
-        let lists: Vec<_> = given_back.skip(1).collect();
-        assert_eq!(lists.len(), 3);
-        for list in lists {
-            let list = list.split_once('\n').unwrap().1;
-            assert_eq!(differ(list, None), hidden);
+        check("indexes of the cube", &probe_cube());
+        let mut changed = own.clone();
+        changed[100] = u32::from_le_bytes([0x03, 0x4B, 0x27, 0]);
+        check("indexes of its own palette, given back with another at 100", &changed);
+        // The codec's own palette given back is its own, whatever stands
+        // at the entries that aren't its 224.
+        for list in [
+            "indexes of its own palette",
+            "indexes of its own palette, given back",
+            "indexes of its own palette, given back with others at 234 to 245",
+            "indexes of its own palette, given back with others at 3 and 250",
+            "indexes of its own palette, given back with others at 0 to 9 and 234 to 255",
+        ] {
+            check(list, &own);
+        }
+        let grid: String = part("indexes of a grid").split_whitespace().take(64).collect();
+        assert_eq!(grid.len(), 2 * 4096);
+        for i in 0..4096 {
+            let colour = [i / 256, i / 16 % 16, i % 16].map(|c| 17 * c as u8);
+            let windows = hex(&grid[2 * i..2 * i + 2]);
+            assert_eq!(index(&own, colour), windows, "{colour:?}");
         }
     }
 
