@@ -2519,7 +2519,7 @@ mod tests {
                 assert_eq!(realize(cpu, hdc), (50, false));
             }
             let (gone, left) = if last { (second, first) } else { (first, second) };
-            super::super::delete_object(cpu, &[gone]);
+            delete(cpu, hdc, gone);
             select(cpu, hdc, front);
             assert_eq!(realize(cpu, hdc), (0, false));
             let third = add(cpu, palette_of(&colors(t_color, 0..60)));
