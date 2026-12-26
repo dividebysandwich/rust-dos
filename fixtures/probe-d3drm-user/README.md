@@ -132,3 +132,9 @@ It does the same, with these differences:
   from the size and the scales.
 - Clear clears the whole viewport.
 - GetDirect3DViewport's viewport has a reference fewer.
+- Of two texels that meet exactly at a pixel, the other one is drawn there
+  (`upright-win98se.txt`, the first, sixth and seventh point of a line).
+- Windows draws the upper right quarter of the first version's 2 by 2
+  picture in red, though the image it gives has green there. rust-dos draws
+  what the image has. The later versions' picture and the larger ones are
+  as in the image on Windows too.
