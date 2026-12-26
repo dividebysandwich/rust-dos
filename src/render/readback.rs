@@ -109,6 +109,12 @@ impl Scratch {
         Some(fbo)
     }
 
+    /// The texture `bind` last attached, for a shader to read. None while
+    /// there is none.
+    pub fn texture(&self) -> Option<glow::Texture> {
+        Some(self.made.as_ref()?.texture)
+    }
+
     /// Give the framebuffer and its texture back to OpenGL.
     ///
     /// # Safety

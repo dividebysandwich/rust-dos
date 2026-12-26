@@ -941,12 +941,10 @@ with them. The settings window has them on its **Display** page.
   handhelds are built for. `desktop` asks for desktop OpenGL only. `es`
   asks for OpenGL ES 3.0 first and then for desktop OpenGL: for a device
   whose desktop OpenGL is slow or broken. The window draws the same
-  picture, shaders and 3D cards with either, with two differences on
-  OpenGL ES: a Voodoo3's or a Banshee's 2D operations and reads stay on
-  the CPU, and the [3D scene](#3d-scene-and-vr) isn't there. Without any
-  OpenGL 3, SDL's renderer draws the window. The `[DISPLAY]` line at
-  startup, and `/api/status`'s `display_gl`, say which API and version
-  the window got.
+  picture, shaders and 3D cards with either, but on OpenGL ES the
+  [3D scene](#3d-scene-and-vr) isn't there. Without any OpenGL 3, SDL's
+  renderer draws the window. The `[DISPLAY]` line at startup, and
+  `/api/status`'s `display_gl`, say which API and version the window got.
 * `upscaler` draws the picture at 2x before the window or a CRT look
   scales it on: `none` (the default), or `xbrz` or `2xsai`, which smooth
   pixel art. See [pixel art upscalers](#pixel-art-upscalers).
@@ -1545,8 +1543,10 @@ reads the card's memory reads back OpenGL's picture, as on the Voodoo2; with
 programs read back what they would on the card. Screenshots and recordings
 show the software picture, which reads everything back. The libretro core
 draws the card with the frontend's OpenGL in the same way. On OpenGL ES 3,
-in the core or in a window whose driver gave ES, the card's 2D operations
-and reads stay on the CPU, as ES can't read its buffers back.
+in the core or in a window whose driver gave ES, rust-dos tries at the start
+whether the driver gives back what was drawn. If it doesn't, the log says
+so, and the CPU draws every 3dfx card's 3D too, beside OpenGL, and does the
+2D operations.
 
 The card is a port of 86Box's Banshee and Voodoo3 emulation
 (`vid_voodoo_banshee.c` and its 2D engine, by Sarah Walker, and the I2C

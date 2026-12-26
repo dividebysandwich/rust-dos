@@ -43,7 +43,9 @@ const BLIT_FRAG: &str = include_str!("gl/blit.frag");
 const COPY_FRAG: &str = include_str!("gl/copy.frag");
 const LOAD_FRAG: &str = include_str!("gl/load.frag");
 
+mod reads;
 mod uniforms;
+use reads::Reads;
 use uniforms::{Banshee, Blit2d, CopyQuad, FillQuad, LoadQuad, Quad, Triangle};
 
 /// Bytes a row of the textures of the card's memory (`CardMemory`) at
@@ -56,12 +58,14 @@ const MEMORY_ROW: u32 = 4096;
 /// program of the 2D operations, as if it didn't compile, and
 /// `RUST_DOS_GL_NO_PER_SAMPLE=1` the program that blends each sample on
 /// its own (`VoodooGl::per_sample`), as if the driver had no
-/// GL_ARB_sample_shading.
+/// GL_ARB_sample_shading. `RUST_DOS_GL_NO_READS=1` leaves out the reads
+/// back on OpenGL ES (`VoodooGl::reads`), as if they failed there.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Limits {
     pub max_texture_size: Option<u32>,
     pub no_blit: bool,
     pub no_per_sample: bool,
+    pub no_reads: bool,
 }
 
 impl Limits {
@@ -72,6 +76,7 @@ impl Limits {
                 .and_then(|v| v.trim().parse().ok()),
             no_blit: std::env::var("RUST_DOS_GL_NO_BLIT").is_ok_and(|v| v != "0"),
             no_per_sample: std::env::var("RUST_DOS_GL_NO_PER_SAMPLE").is_ok_and(|v| v != "0"),
+            no_reads: std::env::var("RUST_DOS_GL_NO_READS").is_ok_and(|v| v != "0"),
         }
     }
 }
@@ -447,8 +452,10 @@ impl CardMemory {
     }
 
     /// Bytes from byte `at` on (which starts a page) into `out`, whole
-    /// pages. False, with `out` as it was, if the texture hasn't them all.
-    fn read(&self, gl: &glow::Context, at: u32, out: &mut [u8]) -> bool {
+    /// pages, on OpenGL ES through the pass of `reads`. False, with `out`
+    /// as it was, if the texture hasn't them all, or the pass nothing to
+    /// draw them into.
+    fn read(&self, gl: &glow::Context, reads: Option<&Reads>, at: u32, out: &mut [u8]) -> bool {
         let w = self.layout.width() as usize;
         let (first, rows) = (at as usize / w, out.len() / w);
         let whole = (at as usize).is_multiple_of(w) && out.len().is_multiple_of(w);
@@ -460,6 +467,14 @@ impl CardMemory {
         // SAFETY: see `VoodooGl`.
         unsafe {
             for (layer, top, bottom, bytes) in parts {
+                if let Some(reads) = reads {
+                    let (from, rows) = ((layer, w as u32), (top, bottom));
+                    if !reads.bytes(gl, self.texture, from, rows, &mut out[bytes]) {
+                        restore(gl);
+                        return false;
+                    }
+                    continue;
+                }
                 gl.bind_framebuffer(glow::READ_FRAMEBUFFER, Some(self.fbos[layer as usize]));
                 gl.read_buffer(glow::COLOR_ATTACHMENT0);
                 let rect = (0, top as i32, w as i32, (bottom - top) as i32);
@@ -745,6 +760,10 @@ pub struct VoodooGl {
     picked: RefCell<Scratch>,
     /// Where `read_buffer` resolves a multisampled depth buffer.
     resolved: RefCell<Scratch>,
+    /// The reads back that need a pass of their own on OpenGL ES. None on
+    /// desktop OpenGL, and where `read_problem` says why there are none.
+    reads: Option<Reads>,
+    read_problem: Option<String>,
     /// The bytes of the last read, kept for the next.
     read_bytes: RefCell<Vec<u8>>,
     /// The pixels drawn over the picture last composed, kept from one
@@ -868,8 +887,17 @@ impl VoodooGl {
             None
         };
         let banshee = BansheeGl::new(gl, glsl, limits);
+        let reads = match glsl {
+            Glsl::Es300 if limits.no_reads => Err("RUST_DOS_GL_NO_READS is set".to_string()),
+            Glsl::Es300 => Reads::new(gl, glsl).map(Some),
+            Glsl::Gl130 | Glsl::Gl150 => Ok(None),
+        };
+        let (reads, read_problem) = match reads {
+            Ok(reads) => (reads, None),
+            Err(e) => (None, Some(e)),
+        };
         // SAFETY: see `VoodooGl`.
-        unsafe {
+        let mut made = unsafe {
             let triangle_samplers = &[("u_tex0", 1), ("u_tex1", 2), ("u_dst", 3)][..];
             let programs = [
                 (triangle.program, triangle_samplers),
@@ -931,7 +959,7 @@ impl VoodooGl {
                 // SAFETY: see `VoodooGl`.
                 (anisotropy as f32).min(gl.get_parameter_f32(MAX_TEXTURE_MAX_ANISOTROPY))
             });
-            Ok(Self {
+            Self {
                 scale: scale.max(1),
                 samples,
                 anisotropy,
@@ -969,10 +997,16 @@ impl VoodooGl {
                 ran_early: false,
                 picked: RefCell::new(Scratch::colour()),
                 resolved: RefCell::new(Scratch::depth()),
+                reads,
+                read_problem,
                 read_bytes: RefCell::new(Vec::new()),
                 over: RefCell::new(Vec::new()),
-            })
+            }
+        };
+        if made.reads.is_some() {
+            made.read_problem = made.check_reads(gl).err();
         }
+        Ok(made)
     }
 
     pub fn scale(&self) -> u32 {
@@ -1042,6 +1076,9 @@ impl VoodooGl {
             gl.delete_buffer(self.vbo);
             self.picked.get_mut().delete(gl);
             self.resolved.get_mut().delete(gl);
+        }
+        if let Some(reads) = &self.reads {
+            reads.delete(gl);
         }
         if let Ok(banshee) = &mut self.banshee {
             banshee.destroy(gl);
@@ -1130,7 +1167,10 @@ impl VoodooGl {
     /// it was, if it hasn't them: it keeps no copy of the memory, or one
     /// too small.
     pub fn read_memory(&self, gl: &glow::Context, at: u32, out: &mut [u8]) -> bool {
-        self.banshee.as_ref().is_ok_and(|b| b.memory.read(gl, at, out))
+        let reads = self.reads.as_ref();
+        self.banshee
+            .as_ref()
+            .is_ok_and(|b| b.memory.read(gl, reads, at, out))
     }
 
     /// Rows `top..bottom` of a buffer's pixels as drawn, at the card's
@@ -1208,10 +1248,35 @@ impl VoodooGl {
                 }
             } else {
                 let band = ((top as usize * scale) as i32, (rows * scale) as i32);
-                if !self.read_depth(gl, target, (sw, sh), band, &mut bytes) {
+                let Some(from) = self.resolve_depth(gl, target, (sw, sh), band) else {
                     restore(gl);
                     return false;
+                };
+                if let Some(reads) = &self.reads {
+                    let depth = match self.depth {
+                        Some(Depth::Texture(depth)) => Some(depth),
+                        _ => self.resolved.borrow().texture(),
+                    };
+                    let size = (w as u32, scale as u32);
+                    let read =
+                        depth.is_some_and(|d| reads.depths(gl, d, size, (top, bottom), &mut bytes));
+                    restore(gl);
+                    if !read {
+                        return false;
+                    }
+                    let packed = bytes.as_chunks::<2>().0.chunks_exact(w.next_multiple_of(2));
+                    for (out, row) in out.chunks_exact_mut(w).zip(packed) {
+                        for (value, &bytes) in out.iter_mut().zip(row) {
+                            *value = u16::from_le_bytes(bytes);
+                        }
+                    }
+                    return true;
                 }
+                bytes.resize(sw as usize * rows * scale * 4, 0);
+                gl.bind_framebuffer(glow::READ_FRAMEBUFFER, Some(from));
+                let rect = (0, band.0, sw, band.1);
+                readback::read_rows(gl, rect, glow::DEPTH_COMPONENT, glow::FLOAT, &mut bytes);
+                gl.bind_framebuffer(glow::FRAMEBUFFER, None);
                 let depth = bytes.as_chunks::<4>().0;
                 let middle = |x: usize, y: usize| {
                     (y * scale + scale / 2) * sw as usize + x * scale + scale / 2
@@ -1227,30 +1292,26 @@ impl VoodooGl {
         true
     }
 
-    /// The depth buffer's values in the band of `height` rows from row
-    /// `y` up of a buffer of size `(w, h)`, as floats in `bytes`: with
-    /// multisampling through the depth scratch, one sample a pixel.
-    /// False if they couldn't be read.
+    /// The framebuffer whose depth buffer has the values of the band of
+    /// `height` rows from row `y` up of a buffer of size `(w, h)`: with
+    /// multisampling the depth scratch, which gets one sample a pixel of
+    /// them. None if there is none to resolve them into.
     ///
     /// # Safety
     /// See `VoodooGl`.
-    unsafe fn read_depth(
+    unsafe fn resolve_depth(
         &self,
         gl: &glow::Context,
         target: &Target,
         (w, h): (i32, i32),
         (y, height): (i32, i32),
-        bytes: &mut Vec<u8>,
-    ) -> bool {
-        bytes.resize(w as usize * height as usize * 4, 0);
+    ) -> Option<glow::Framebuffer> {
         // SAFETY: the caller's.
         unsafe {
-            let from = match target.samples {
+            Some(match target.samples {
                 None => target.fbo,
                 Some((samples, _, _)) => {
-                    let Some(resolved) = self.resolved.borrow_mut().bind(gl, (w, h)) else {
-                        return false;
-                    };
+                    let resolved = self.resolved.borrow_mut().bind(gl, (w, h))?;
                     gl.bind_framebuffer(glow::READ_FRAMEBUFFER, Some(samples));
                     let (top, bottom) = (y, y + height);
                     gl.blit_framebuffer(
@@ -1267,13 +1328,8 @@ impl VoodooGl {
                     );
                     resolved
                 }
-            };
-            gl.bind_framebuffer(glow::READ_FRAMEBUFFER, Some(from));
-            let rect = (0, y, w, height);
-            readback::read_rows(gl, rect, glow::DEPTH_COMPONENT, glow::FLOAT, bytes);
-            gl.bind_framebuffer(glow::FRAMEBUFFER, None);
+            })
         }
-        true
     }
 
     fn run_commands(&mut self, gl: &glow::Context, commands: &[Command]) {
@@ -3064,6 +3120,8 @@ pub(crate) mod tests {
             ("banshee", BANSHEE_FRAG),
             ("blit", BLIT_FRAG),
             ("load", LOAD_FRAG),
+            ("bytes", reads::BYTES_FRAG),
+            ("depths", reads::DEPTHS_FRAG),
         ];
         for glsl in [Glsl::Gl130, Glsl::Gl150, Glsl::Es300] {
             let mut programs = vec![("triangle", TRIANGLE_VERT, TRIANGLE_FRAG)];
@@ -3179,13 +3237,16 @@ pub(crate) mod tests {
     fn read_buffer_gives_back_the_buffers() {
         use super::*;
         use crate::voodoo::mirror::Layout;
-        let t = test_context("Read buffer");
+        let t = test_context_either("Read buffer");
         let gl = t.gl;
-        let (w, h) = (16u32, 12u32);
+        // An odd width, whose last value a pass of `Reads` has alone, and
+        // every value of the buffers.
+        let (w, h) = (257u32, 256u32);
         let colour: Vec<u16> = (0..w * h).map(|i| (i * 40503) as u16).collect();
-        let depth: Vec<u16> = (0..w * h).map(|i| (i * 977 + 3) as u16).collect();
-        for (scale, samples) in [(1, 1), (2, 1), (2, 4)] {
-            let mut renderer = VoodooGl::new(&gl, Glsl::Gl150, scale, samples, 1).unwrap();
+        let depth: Vec<u16> = (0..w * h).map(|i| i as u16).collect();
+        for (scale, samples) in [(1, 1), (2, 1), (3, 1), (1, 4), (2, 4)] {
+            let mut renderer = VoodooGl::new(&gl, t.glsl, scale, samples, 1).unwrap();
+            assert_eq!(renderer.read_problem(), None);
             renderer.run(
                 &gl,
                 Recording {
@@ -3210,17 +3271,154 @@ pub(crate) mod tests {
             let case = format!("scale {scale}, {samples} samples");
             // 3 rows, then 7 and 12 grow the colour scratch, and 3 again
             // reuses it.
-            for (top, bottom) in [(2, 5), (5, 12), (0, h), (2, 5)] {
+            for (top, bottom) in [(2, 5), (5, 12), (0, h), (h - 1, h), (2, 5)] {
                 let rows = (top * w) as usize..(bottom * w) as usize;
                 let mut out = vec![0u16; rows.len()];
                 assert!(renderer.read_buffer(&gl, Some(0), (top, bottom), &mut out), "{case}");
                 let at = format!("{case}, rows {top}..{bottom}");
-                assert_eq!(out, colour[rows.clone()], "colour, {at}");
+                assert!(out == colour[rows.clone()], "colour, {at}");
                 assert!(renderer.read_buffer(&gl, None, (top, bottom), &mut out), "{case}");
-                assert_eq!(out, depth[rows], "depth, {at}");
+                assert!(out == depth[rows], "depth, {at}");
             }
             renderer.destroy(&gl);
         }
+    }
+
+    /// What the renderer has of the card's memory after 2D operations,
+    /// and its buffers after a surface was loaded, read back, are what the
+    /// tests' model of it works out, with the memory in one layer of the
+    /// host's texture and in many.
+    #[test]
+    #[ignore = "requires a desktop OpenGL context"]
+    fn memory_and_2d_operations_read_back_as_the_model_has_them() {
+        use super::*;
+        use crate::voodoo::gpu::Model;
+        use crate::voodoo::mirror::{Layout, Plane};
+        let t = test_context_either("Read memory");
+        let gl = &t.gl;
+        let mut seed = 0x1234_5678u32;
+        let mut noise = move || {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            seed >> 16
+        };
+        let size = 1u32 << 20;
+        let (w, h) = (64u32, 48u32);
+        let plane = |start, stride, bpp, tiled| Plane {
+            start,
+            stride,
+            bpp,
+            tiled,
+        };
+        let blit = |dst: Plane, src: BlitSource, convert: Convert| {
+            let area = [3, 2, 60, 45];
+            Command::Blit(Box::new(Blit {
+                dst,
+                area,
+                rects: vec![[3, 2, 40, 45], [44, 10, 60, 30]],
+                src,
+                convert,
+                mirror: [false, true],
+                src_key: None,
+                dst_key: None,
+            }))
+        };
+        let rect = [1, 1, 58, 44];
+        let memory = |plane| BlitSource::Memory { plane, rect };
+        let commands = [
+            Command::Memory {
+                size,
+                at: 0,
+                bytes: (0..size).map(|_| noise() as u8).collect(),
+            },
+            Command::Resync(Box::new(Snapshot {
+                layout: Layout {
+                    width: w,
+                    height: h,
+                    color: vec![0x7_0000, 0x7_8000],
+                    aux: Some(0x7_C000),
+                },
+                color: (0..2)
+                    .map(|_| (0..w * h).map(|_| noise() as u16).collect())
+                    .collect(),
+                aux: Some((0..w * h).map(|_| noise() as u16).collect()),
+            })),
+            blit(
+                plane(0x1002, 300, 2, false),
+                BlitSource::Fill(0x1234),
+                Convert::None,
+            ),
+            blit(
+                plane(0x8000, 256, 4, false),
+                memory(plane(0x2_0000, 130, 2, false)),
+                Convert::Widen,
+            ),
+            blit(
+                plane(0x4_0000, 0x4000, 2, true),
+                memory(plane(0x8000, 256, 4, false)),
+                Convert::Narrow,
+            ),
+            blit(
+                plane(0xF_0123, 256, 4, false),
+                BlitSource::Buffer {
+                    buffer: 0x7_0000,
+                    rect,
+                },
+                Convert::WidenChanged,
+            ),
+            Command::Load(BufferLoad {
+                to: 0x7_8000,
+                plane: plane(0x8000, 256, 4, false),
+                size: [w, h],
+            }),
+        ];
+        let mut model = Model::default();
+        model.apply(&commands);
+        for (most, scale, samples) in [(None, 1, 1), (Some(256), 2, 1), (None, 2, 4)] {
+            let limits = Limits {
+                max_texture_size: most,
+                ..Limits::default()
+            };
+            let case = format!("textures of {most:?}, scale {scale}, {samples} samples");
+            let made = VoodooGl::with_limits(gl, t.glsl, scale, samples, 1, limits);
+            let mut renderer = made.unwrap();
+            assert_eq!(renderer.read_problem(), None, "{case}");
+            assert_eq!(renderer.gpu_2d_problem(), None, "{case}");
+            renderer.run_early(gl, &commands);
+            // Whole, a page in the middle, and pages across layers.
+            for (at, len) in [(0, size), (0x8000, 0x1000), (0xF000, 0x3000)] {
+                let mut out = vec![0; len as usize];
+                assert!(renderer.read_memory(gl, at, &mut out), "{case}");
+                let expected = &model.memory[at as usize..(at + len) as usize];
+                let differ = out.iter().zip(expected).filter(|(a, b)| a != b).count();
+                assert_eq!(differ, 0, "bytes from {at:X}h, {case}");
+            }
+            for key in [Some(0x7_0000), Some(0x7_8000), None] {
+                let mut out = vec![0; (w * h) as usize];
+                assert!(renderer.read_buffer(gl, key, (0, h), &mut out), "{case}");
+                let expected: Vec<u16> =
+                    (0..w * h).map(|i| model.pixel(key, i % w, i / w)).collect();
+                assert!(out == expected, "buffer {key:X?}, {case}");
+            }
+            // SAFETY: this thread owns the current context.
+            assert_eq!(unsafe { gl.get_error() }, glow::NO_ERROR, "{case}");
+            renderer.destroy(gl);
+        }
+    }
+
+    /// Without its reads on OpenGL ES the renderer says why, and draws as
+    /// before; desktop OpenGL needs none of them.
+    #[test]
+    #[ignore = "requires a desktop OpenGL context"]
+    fn a_renderer_without_reads_says_why() {
+        use super::*;
+        let t = test_context_either("No reads");
+        let limits = Limits {
+            no_reads: true,
+            ..Limits::default()
+        };
+        let renderer = VoodooGl::with_limits(&t.gl, t.glsl, 1, 1, 1, limits).unwrap();
+        assert_eq!(renderer.read_problem().is_some(), t.glsl == Glsl::Es300);
+        renderer.destroy(&t.gl);
     }
 
     /// What is drawn over the picture covers its band of rows, at the
@@ -3944,20 +4142,8 @@ pub(crate) mod tests {
         use crate::voodoo::regs::SWAPBUFFER_CMD;
         use crate::voodoo::{Board, Now, Voodoo};
 
-        let sdl = sdl3::init().unwrap();
-        let video = sdl.video().unwrap();
-        let attrs = video.gl_attr();
-        attrs.set_context_profile(sdl3::video::GLProfile::Core);
-        attrs.set_context_version(3, 3);
-        let window = video
-            .window("Banshee composition", 8, 8)
-            .opengl()
-            .hidden()
-            .build()
-            .unwrap();
-        let _context = window.gl_create_context().unwrap();
-        // SAFETY: this thread owns the current SDL OpenGL context.
-        let gl = unsafe { glow::Context::from_loader_function(|s| proc_address(&video, s)) };
+        let t = test_context_either("Banshee composition");
+        let (gl, glsl) = (&t.gl, t.glsl);
 
         // A 160x100 desktop at 1000h, memory and CLUT of noise. It is
         // narrow, so the picture shows each pixel twice across.
@@ -4136,11 +4322,10 @@ pub(crate) mod tests {
             ];
             let mut pictures = Vec::new();
             for limits in limits {
-                let mut renderer =
-                    VoodooGl::with_limits(&gl, Glsl::Gl150, 1, 1, 1, limits).unwrap();
+                let mut renderer = VoodooGl::with_limits(gl, glsl, 1, 1, 1, limits).unwrap();
                 assert!(renderer.banshee_problem().is_none(), "{name}: {limits:?}");
                 assert_eq!(renderer.gpu_2d_problem().is_some(), limits.no_blit);
-                renderer.run(&gl, recording.clone());
+                renderer.run(gl, recording.clone());
                 // Something drawn over the picture (a message) goes on top.
                 let base = Frame::new(w as u32, h as u32);
                 // So does a black pixel of Windows' cursor, though `base`,
@@ -4148,7 +4333,7 @@ pub(crate) mod tests {
                 let mut screen = base.clone();
                 screen.rgba[..3].copy_from_slice(&[1, 2, 3]);
                 screen.cursor_pixels = vec![(h / 2 * w + w / 2) as u32];
-                let (_, size) = renderer.composite(&gl, &screen, &base, 0..h).unwrap();
+                let (_, size) = renderer.composite(gl, &screen, &base, 0..h).unwrap();
                 assert_eq!(size, (w as u32, h as u32));
                 let mut composed = vec![0; w * h * 4];
                 // SAFETY: the context and framebuffer belong to this thread.
@@ -4161,7 +4346,7 @@ pub(crate) mod tests {
                     gl.read_pixels(0, 0, w as i32, h as i32, format, kind, pixels);
                     assert_eq!(gl.get_error(), glow::NO_ERROR);
                 }
-                renderer.destroy(&gl);
+                renderer.destroy(gl);
                 pictures.push((limits, composed));
             }
             v.set_software_picture(true);
@@ -4365,6 +4550,8 @@ pub(crate) mod tests {
     /// thread, with the window and SDL that keep it.
     pub(crate) struct TestContext {
         pub gl: glow::Context,
+        /// The dialect its shaders are in.
+        glsl: super::Glsl,
         barrier: Option<super::TextureBarrier>,
         _context: sdl3::video::GLContext,
         _window: sdl3::video::Window,
@@ -4390,6 +4577,15 @@ pub(crate) mod tests {
         test_context_of(title, (sdl3::video::GLProfile::GLES, 3, 0))
     }
 
+    /// `test_context`, or with `VOODOO_TEST_GLES` set `test_context_es`,
+    /// for the tests of what the renderer does another way there.
+    fn test_context_either(title: &str) -> TestContext {
+        match std::env::var_os("VOODOO_TEST_GLES") {
+            Some(_) => test_context_es(title),
+            None => test_context(title),
+        }
+    }
+
     fn test_context_of(
         title: &str,
         (profile, major, minor): (sdl3::video::GLProfile, u8, u8),
@@ -4405,8 +4601,13 @@ pub(crate) mod tests {
         let gl = unsafe { glow::Context::from_loader_function(|s| proc_address(&video, s)) };
         // SAFETY: as above.
         let barrier = unsafe { super::TextureBarrier::load(&gl, |s| proc_address(&video, s)) };
+        let glsl = match profile {
+            sdl3::video::GLProfile::GLES => super::Glsl::Es300,
+            _ => super::Glsl::Gl150,
+        };
         TestContext {
             gl,
+            glsl,
             barrier,
             _context: context,
             _window: window,
