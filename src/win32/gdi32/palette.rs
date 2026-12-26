@@ -129,7 +129,7 @@ pub const NEAREST_SAVED: u16 = 105;
 
 /// The W32 section's version that saves which entry of the system palette
 /// each entry of a palette has on the screen (`Palette::screen`).
-pub const SCREEN_SAVED: u16 = 253;
+pub const SCREEN_SAVED: u16 = 254;
 
 /// What an entry of the system palette is.
 pub const USE_FREE: u8 = 0;
@@ -2819,7 +2819,7 @@ mod tests {
     /// An entry that had none left shares the entry of its nearest color,
     /// and the palette realized again in the foreground puts the color of
     /// the entry that took it there, though the sharer comes first, as it
-    /// can in a mapping of a state saved before W32 253.
+    /// can in a mapping of a state saved before W32 254.
     #[test]
     fn a_kept_mapping_gives_a_shared_entry_its_takers_color() {
         let (mut cpu, hdc) = palette_machine();

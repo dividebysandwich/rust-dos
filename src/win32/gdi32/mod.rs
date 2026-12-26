@@ -315,7 +315,7 @@ pub struct Palette {
     /// palette was last realized: `mapping`'s in the foreground, others in
     /// the background (`palette::show_behind`). It stays when the mapping
     /// goes, as RealizePalette counts from it (`last_screen_entry`). Empty
-    /// before the first realization, and in a state saved before W32 253.
+    /// before the first realization, and in a state saved before W32 254.
     pub screen: crate::savestate::Since<{ palette::SCREEN_SAVED }, Vec<u8>>,
     /// Whether `screen` still holds: no realization in the foreground
     /// changed anything, and no other palette became the primary one, since
@@ -341,7 +341,7 @@ impl Palette {
 
     /// The index the entry `k` got on the screen at the last realization,
     /// also once UnrealizeObject or new colors took the mapping. A state
-    /// saved before W32 253 has only the mapping, by which palettes in the
+    /// saved before W32 254 has only the mapping, by which palettes in the
     /// background showed their colors too then.
     pub fn last_screen_entry(&self, k: usize) -> Option<usize> {
         let known = !self.screen.is_empty();
