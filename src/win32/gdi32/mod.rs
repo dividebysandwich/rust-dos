@@ -404,8 +404,8 @@ pub struct State {
     pub system_owner: Vec<u32>,
     /// SetSystemPaletteUse's setting: SYSPAL_STATIC or SYSPAL_NOSTATIC.
     pub static_use: u32,
-    /// The palette realized in the foreground (USER's primary palette),
-    /// and the one realized last.
+    /// The palette realized in the foreground (USER's primary palette)
+    /// or `palette::DELETED_PALETTE`, and the one realized last.
     pub primary_palette: u32,
     pub last_realized: u32,
     /// The handles of the memory DCs DeleteDC deleted, until their place

@@ -35,17 +35,23 @@
 //!   takes an entry of the same color if there is one: a static one,
 //!   one another palette took, or a free one, which keeps the color it
 //!   last had. Another palette's PC_RESERVED entry isn't shared. The
-//!   others take every entry but the static ones and other palettes'
-//!   PC_RESERVED ones, in order, whether free or not, skipping those
-//!   this realization already gave a color, and only a free one gets
-//!   the palette's color: the others show their own until the palette
-//!   is realized in the foreground, where it keeps those entries (see
-//!   below), so a DDB made from it in the background shows its colors
-//!   then. Windows 95 does this (checked on Windows 95 OSR2.5 with a
-//!   Voodoo 3's driver, through the DDBs a 16-bit program made); it
-//!   doesn't map a background palette to the nearest colors. A Win32
-//!   probe that read the system palette saw Windows 95 and 98 SE give
-//!   a background palette the free entries first (#2136).
+//!   others take every entry but the static ones, in order, whether
+//!   free or not, skipping those this realization already gave a color,
+//!   and only a free one gets the palette's color: the others show
+//!   their own until the palette is realized in the foreground, where it
+//!   keeps those entries (see below), so a DDB made from it in the
+//!   background shows its colors then. Windows 95 does this (checked on
+//!   Windows 95 OSR2.5 with a Voodoo 3's driver, through the DDBs a
+//!   16-bit program made), and so does Windows 98 SE, also where another
+//!   palette's PC_RESERVED entries are in the way
+//!   (fixtures/probe-background-palette); neither maps a background
+//!   palette to the nearest colors. What the screen shows of it in the
+//!   background goes by another table there, in which it has the free
+//!   entries first (#2136).
+//! - Once the primary palette is deleted, the next palette realized
+//!   takes its place, whichever window's DC it is in: it is realized in
+//!   the foreground, and the one after it in the background again
+//!   (Windows 98 SE, fixtures/probe-background-palette).
 //! - In the background, the entries the palette took last time that no
 //!   other palette maps to are freed first.
 //! - A PC_RESERVED entry is its palette's alone, and AnimatePalette
@@ -91,6 +97,10 @@ use super::{
 };
 use crate::cpu::Cpu;
 use crate::win32::user32::{read_words, write_words};
+
+/// `Gdi::primary_palette` once the primary palette was deleted: no
+/// palette's handle. The next palette realized becomes the primary one.
+pub const DELETED_PALETTE: u32 = u32::MAX;
 
 pub const PC_RESERVED: u8 = 1;
 pub const PC_EXPLICIT: u8 = 2;
@@ -869,12 +879,12 @@ pub fn resize_palette(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
 }
 
-/// A palette is deleted: it is no longer the primary one or the one
-/// realized last.
+/// A palette is deleted: it is no longer the primary one, whose place
+/// the next one realized takes, or the one realized last.
 pub fn palette_deleted(cpu: &mut Cpu, handle: u32) {
     let state = gdi(cpu);
     if state.primary_palette == handle {
-        state.primary_palette = 0;
+        state.primary_palette = DELETED_PALETTE;
     }
     // Its entries stay taken until the next foreground realization, but
     // no longer as its own.
@@ -1081,6 +1091,9 @@ fn realize_handle(cpu: &mut Cpu, hpal: u32) -> (u32, bool) {
         return (0, false);
     }
     state.last_realized = hpal;
+    if state.primary_palette == DELETED_PALETTE {
+        state.primary_palette = hpal;
+    }
     let primary = hpal == state.primary_palette;
     // How many entries of the other palettes' mappings point at each
     // entry of the system palette.
@@ -1204,17 +1217,10 @@ fn realize_handle(cpu: &mut Cpu, hpal: u32) -> (u32, bool) {
         }
     }
     // The order in which the other entries take entries of the system
-    // palette, from the bottom up: in the foreground all but the static
-    // ones, whichever palette took them; in the background all but the
-    // static ones and other palettes' PC_RESERVED ones, free or not.
+    // palette, from the bottom up: all but the static ones, whichever
+    // palette took them, free or not.
     let open = |i: usize| uses[i] != USE_STATIC && !assigned[i];
-    let order: Vec<usize> = if primary {
-        (0..256).filter(|&i| open(i)).collect()
-    } else {
-        (0..256)
-            .filter(|&i| open(i) && (uses[i] != USE_RESERVED || owners[i] == hpal))
-            .collect()
-    };
+    let order: Vec<usize> = (0..256).filter(|&i| open(i)).collect();
     let mut order = order.into_iter();
     for k in pending {
         let e = palette.entries[k];
@@ -1665,6 +1671,52 @@ mod tests {
         let front = realize_colors(cpu, hdc, &b, true);
         assert_eq!(front, back);
         assert_eq!(system_colors(cpu)[10], b_color(0));
+    }
+
+    /// Once the palette in front is deleted, the next one realized takes
+    /// its place, though nothing selected it in the foreground, and the
+    /// one after that is in the background. Deadlock (1996) makes a new
+    /// palette in its main window behind its dialogs each time, and
+    /// showed their pictures in the 20 static colors (Windows 98 SE,
+    /// fixtures/probe-background-palette).
+    #[test]
+    fn the_next_palette_takes_the_place_of_a_deleted_one_in_front() {
+        let (mut cpu, hdc) = palette_machine();
+        let cpu = &mut cpu;
+        let a = reserved_palette(cpu, colors(a_color, 0..236).into_iter());
+        assert_eq!(realize_handle(cpu, hdc, a, true)[0], 10);
+        let default = gdi(cpu).stock(DEFAULT_PALETTE);
+        select(cpu, hdc, default);
+        super::super::delete_object_now(cpu, a);
+        let b = reserved_palette(cpu, colors(b_color, 0..236).into_iter());
+        select(cpu, hdc, b);
+        assert_eq!(realize(cpu, hdc), (236, true));
+        let map = gdi(cpu).palette(b).unwrap().mapping.clone();
+        assert_eq!(map, (10..246).collect::<Vec<u8>>());
+        assert_eq!(system_colors(cpu)[10..246], colors(b_color, 0..236));
+        let c = reserved_palette(cpu, colors(a_color, 0..236).into_iter());
+        select(cpu, hdc, c);
+        assert!(!realize(cpu, hdc).1);
+        assert_eq!(system_colors(cpu)[10..246], colors(b_color, 0..236));
+    }
+
+    /// A palette behind one whose PC_RESERVED entries fill the system
+    /// palette maps to those entries, not to the static colors: they
+    /// keep the colors of the one in front, and get its own once it is
+    /// in front (Windows 98 SE, fixtures/probe-background-palette).
+    #[test]
+    fn a_palette_behind_reserved_entries_shows_its_colors_in_front() {
+        let (mut cpu, hdc) = palette_machine();
+        let cpu = &mut cpu;
+        let a = reserved_palette(cpu, colors(a_color, 0..236).into_iter());
+        realize_handle(cpu, hdc, a, true);
+        let b = reserved_palette(cpu, colors(b_color, 0..236).into_iter());
+        let back = realize_handle(cpu, hdc, b, false);
+        assert_eq!(back, (10..246).collect::<Vec<u8>>());
+        assert_eq!(system_colors(cpu)[10..246], colors(a_color, 0..236));
+        unrealize(cpu, b);
+        assert_eq!(realize_handle(cpu, hdc, b, true), back);
+        assert_eq!(system_colors(cpu)[10..246], colors(b_color, 0..236));
     }
 
     /// On the screen, PALETTEINDEX of a palette in the background whose
