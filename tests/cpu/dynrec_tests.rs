@@ -1963,6 +1963,230 @@ fn far_calls_into_16_bit_code_that_loads_es_go_on_in_the_blocks_for_them() {
     }
 }
 
+/// Where `segment_load_twins` puts its loop, at offset 0 of a segment in
+/// 16-bit code.
+const LOOP_AT: u32 = CODE + 0x1000;
+
+/// How `segment_load_twins`' loop runs: in a flat 32-bit code segment, in a
+/// 16-bit one, or in real mode with segments of 4 GB ("big real mode").
+#[derive(Clone, Copy, PartialEq)]
+enum LoopIn {
+    Code32,
+    Code16,
+    BigReal,
+}
+
+/// How `segment_load_twins`' function leaves: by a near return, by a jump
+/// through a register, or by a far return to the same code segment.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum LeaveBy {
+    Ret,
+    Jump,
+    FarRet,
+}
+
+/// A loop that loads ES with `outer`, then calls a function that loads it
+/// with `inner` and `outer` in turn, and leaves by `leave`. Where it goes
+/// on, code adds through ES, and so does the code that it jumps to from
+/// there. #GP is recorded.
+///
+/// The function's block is entered with `outer` in ES. So the links it
+/// leaves through are made to blocks for both, at one EIP.
+fn segment_load_twins(how: LoopIn, leave: LeaveBy, outer: u16, inner: u16) -> (Rig, Rig) {
+    const PM16: u32 = 0x8000;
+    // From the loop's start.
+    const FUNC: u32 = 0x100;
+    const ODD: u32 = 0x200;
+    const EVEN: u32 = 0x300;
+    const NEXT: u32 = 0x400;
+    let add = |a: &mut CodeAssembler, at: u64| -> Result<(), IcedError> {
+        // ES: ADD [at], ECX and ES: ADD ESI, [at]
+        a.db(&[0x26])?;
+        a.add(dword_ptr(at), ecx)?;
+        a.db(&[0x26])?;
+        a.add(esi, dword_ptr(at))
+    };
+    twins(|rig| {
+        rig.record(GP);
+        rig.set_gdt(FREE, seg_desc(LOOP_AT, 0xFFFF, CODE_R0, 0));
+        rig.set_gdt(BASED, seg_desc(DATA, 0xFFFF, DATA_R0, 0x4));
+        rig.set_gdt(BIG_BASED, seg_desc(DATA, 0xFFFFF, DATA_R0, G32));
+        rig.set_gdt(SHORT, seg_desc(0, 0xFF, DATA_R0, 0x4));
+        rig.set_gdt(READ_ONLY, seg_desc(0, 0xFFFFF, DATA_R0 & !2, G32));
+        let (far, offset) = match how {
+            LoopIn::Code32 => (CODE32, LOOP_AT),
+            LoopIn::Code16 => (FREE, 0),
+            LoopIn::BigReal => (CODE16, PM16),
+        };
+        rig.load(
+            CODE,
+            &asm32(CODE, |a| {
+                a.xor(ebx, ebx)?;
+                a.xor(esi, esi)?;
+                a.mov(ecx, 400u32)?;
+                a.db(&[0xEA])?;
+                a.dd(&[offset])?;
+                a.dw(&[far])
+            }),
+        );
+        rig.load(
+            PM16,
+            &asm16(PM16, |a| {
+                a.mov(eax, cr0)?;
+                a.and(eax, 0xFFFF_FFFEu32 as i32)?;
+                a.mov(cr0, eax)?;
+                a.db(&[0xEA])?;
+                a.dw(&[0, (LOOP_AT >> 4) as u16])
+            }),
+        );
+        let org = if how == LoopIn::Code32 { LOOP_AT } else { 0 };
+        let mut part = |at: u32, code: &dyn Fn(&mut CodeAssembler) -> Result<(), IcedError>| {
+            let bytes = match how {
+                LoopIn::Code32 => asm32(org + at, code),
+                _ => asm16(org + at, code),
+            };
+            rig.load(LOOP_AT + at, &bytes);
+        };
+        let to = |at: u32| (org + at) as u64;
+        part(0, &|a| {
+            let mut load = a.create_label();
+            a.mov(eax, outer as u32)?;
+            a.mov(es, ax)?;
+            a.mov(edx, inner as u32)?;
+            a.test(bl, 1)?;
+            a.jz(load)?;
+            a.mov(edx, outer as u32)?;
+            a.set_label(&mut load)?;
+            if leave == LeaveBy::FarRet {
+                // CS, above the near call's return address.
+                a.push(cs)?;
+            }
+            a.call(to(FUNC))?;
+            add(a, 0x100)?;
+            // EBX counts from 0: ODD with `inner`, EVEN with `outer`, EVEN
+            // with `inner`, ODD with `outer`. So the jump to EVEN is linked
+            // with `outer` in ES.
+            a.lea(eax, dword_ptr(ebx + 1))?;
+            a.test(al, 2)?;
+            a.jz(to(ODD))?;
+            a.jmp(to(EVEN))
+        });
+        part(FUNC, &|a| {
+            a.mov(es, dx)?;
+            match leave {
+                LeaveBy::Ret => a.ret(),
+                LeaveBy::FarRet => a.retf(),
+                // (Its width is the code's.)
+                LeaveBy::Jump if how == LoopIn::Code32 => {
+                    a.pop(eax)?;
+                    a.jmp(eax)
+                }
+                LeaveBy::Jump => {
+                    a.pop(ax)?;
+                    a.jmp(ax)
+                }
+            }
+        });
+        for at in [ODD, EVEN] {
+            part(at, &|a| {
+                add(a, at as u64)?;
+                a.jmp(to(NEXT))
+            });
+        }
+        part(NEXT, &|a| {
+            a.inc(ebx)?;
+            a.dec(ecx)?;
+            a.jnz(to(0))?;
+            a.hlt()
+        });
+    })
+}
+
+/// Selectors of `segment_load_twins`: a base and 64 KB, a base and 4 GB,
+/// 256 bytes at 0, and 4 GB at 0 that may only be read.
+const BASED: u16 = FREE + 8;
+const BIG_BASED: u16 = FREE + 16;
+const SHORT: u16 = FREE + 24;
+const READ_ONLY: u16 = FREE + 32;
+
+/// Run `segment_load_twins` for each pair of ES before the function and in
+/// it, leaving in each way, and check the machine with `check`. A failure
+/// names every case that went wrong.
+fn segment_loads_agree(how: LoopIn, pairs: &[(u16, u16)], check: impl Fn(&Rig) -> bool) {
+    let mut wrong = Vec::new();
+    for &(outer, inner) in pairs {
+        for leave in [LeaveBy::Ret, LeaveBy::Jump, LeaveBy::FarRet] {
+            let (mut a, mut b) = segment_load_twins(how, leave, outer, inner);
+            let ran = lockstep_with(&mut a.cpu, &mut b.cpu, 2000, 997, true, |_, _| {});
+            let stats = b.cpu.dynrec.stats();
+            // (The returns go on through links, to blocks of both modes.)
+            let linked = !AVAILABLE || stats.runs > 0 && stats.return_misses < 100;
+            let why = match ran {
+                Err(e) => e,
+                Ok(_) if !halted(&a.cpu) || !check(&a) => "the program went wrong".to_string(),
+                Ok(_) if !linked => format!("not through links: {stats:?}"),
+                Ok(_) => continue,
+            };
+            wrong.push(format!("ES {outer:X}, then {inner:X}, {leave:?}: {why}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// Whether code reached by `segment_load_twins`' jumps added behind `DATA`.
+fn added_behind_the_base(rig: &Rig) -> bool {
+    [0x100, 0x200, 0x300]
+        .iter()
+        .all(|at| rig.cpu.bus.read_32(DATA as usize + at) != 0)
+}
+
+#[test]
+fn a_return_after_a_load_of_a_segment_with_a_base_adds_the_base() {
+    // The block for a flat ES leaves the base out.
+    let pairs = [(BASED, DATA32), (BIG_BASED, DATA32)];
+    segment_loads_agree(LoopIn::Code32, &pairs, added_behind_the_base);
+}
+
+#[test]
+fn code_after_a_return_with_a_flat_segment_isnt_taken_for_one_with_a_base() {
+    // The function is entered with a flat ES. The block for an ES with a
+    // base would do for a flat one, but the jumps it leaves by must not be
+    // linked to blocks for a flat ES, which it takes with the base too.
+    let pairs = [(DATA32, BASED), (DATA32, BIG_BASED)];
+    segment_loads_agree(LoopIn::Code32, &pairs, added_behind_the_base);
+}
+
+#[test]
+fn a_return_after_a_load_of_a_short_or_read_only_segment_checks_it() {
+    // The blocks for a flat ES, and for one with a base and 4 GB, leave
+    // out the limit and the rights. The one for a base and 64 KB leaves
+    // out the rights.
+    let pairs = [
+        (SHORT, DATA32),
+        (SHORT, BIG_BASED),
+        (READ_ONLY, DATA32),
+        (READ_ONLY, BASED),
+    ];
+    segment_loads_agree(LoopIn::Code32, &pairs, |rig| rig.recorded().0 == GP as u32);
+}
+
+#[test]
+fn a_return_after_a_segment_load_in_16_bit_code_adds_the_base() {
+    let pairs = [(BASED, DATA32), (DATA32, BASED)];
+    segment_loads_agree(LoopIn::Code16, &pairs, added_behind_the_base);
+}
+
+#[test]
+fn a_return_after_a_segment_load_in_big_real_mode_adds_the_base() {
+    // (ES with 0 is flat there.)
+    const SEGMENT: u16 = (DATA >> 4) as u16;
+    segment_loads_agree(
+        LoopIn::BigReal,
+        &[(SEGMENT, 0), (0, SEGMENT)],
+        added_behind_the_base,
+    );
+}
+
 #[test]
 fn bit_tests_set_cf_and_of_as_the_interpreter_does() {
     // BT, BTS, BTR and BTC of registers and memory, by registers and

@@ -5907,15 +5907,19 @@ impl Gen<'_> {
 
     /// Leave through the return (or indirect call) link to EIP `t`, if
     /// there is one (see `guarded`), else to the execution loop, to be
-    /// linked. RDX is the block. After a far transfer (`far`) the blocks
-    /// may be another mode's, which the context has (`far_goes_on`).
+    /// linked. RDX is the block. With `far`, the blocks may be another
+    /// mode's, which the context has: after a far transfer (`far_goes_on`)
+    /// or a segment load that changed it (`check_flat`).
     fn returned(&mut self, t: T, far: bool) {
         let miss = *self.return_miss.get_or_insert_with(|| self.ops.new_dynamic_label());
         for slot in RETURN_LINK..LINKS {
             let next = self.ops.new_dynamic_label();
             let g = DATA_GUARDS + slot as i32 * GUARD_SIZE;
             dynasm!(self.ops ; .arch x64 ; cmp Rd(r(t)), DWORD [rdx + g + GUARD_EIP] ; jne =>next);
-            if far {
+            // After a segment load too: `check_flat` has links made to blocks
+            // of other modes. (Without `far`, the context's mode is still
+            // the block's.)
+            if far || self.loaded_segs != 0 {
                 dynasm!(self.ops
                     ; .arch x64
                     ; mov ecx, DWORD [r12 + CTX_MODE]
