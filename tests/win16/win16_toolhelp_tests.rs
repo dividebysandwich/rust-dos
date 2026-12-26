@@ -880,3 +880,380 @@ fn notify_register_tells_a_task_end_in_the_ending_task() {
     });
     assert_eq!(status, 0, "check {status} failed:\n{log}");
 }
+
+/// On Windows 98 SE (fixtures/probe-win16-task-psp), blocks reassigned to a
+/// task's PDB with FarSetOwner(h, GetCurrentPDB()) are freed when that
+/// non-last task ends. If they stayed, these children would leave more
+/// blocks than rust-dos's LDT has free entries. Between runs the parent
+/// claims 8 small selectors: the LDT gives out the entry freed last first,
+/// and the next child's task database would get the ended child's PDB's
+/// selector, so that freeing the task's own blocks also freed the blocks.
+#[test]
+fn a_task_s_end_frees_blocks_owned_by_its_pdb() {
+    const YIELD: u16 = 29;
+    const GET_MODULE_HANDLE: u16 = 47;
+    const WIN_EXEC: u16 = 166;
+
+    let mut child = Code::new();
+    child.call("KERNEL", GET_CURRENT_PDB);
+    child.emit(&[0x8B, 0xF8]); // mov di,ax
+    child.emit(&[0xBE, 0xF4, 0x01]); // mov si,500
+    let alloc_loop = child.here();
+    child.push(0).push(0).push(32); // GlobalAlloc(GMEM_FIXED, 32)
+    child.call("KERNEL", GLOBAL_ALLOC);
+    child
+        .emit(&[0x0B, 0xC0, 0x75, 0x06]) // or ax,ax; jne over fail 2
+        .emit(&[0xB0, 2, 0xB4, 0x4C, 0xCD, 0x21]);
+    child.emit(&[0x50, 0x57]); // push ax; push di
+    child.call("KERNEL", FAR_SET_OWNER);
+    child.emit(&[0x4E]); // dec si
+    let back = alloc_loop as i32 - (child.here() as i32 + 2);
+    assert!((-128..=127).contains(&back));
+    child.emit(&[0x75, back as i8 as u8]); // jnz alloc_loop
+    child.emit(&[0xB0, 7]).exit_al();
+    let child = win16::program_named("CHILD", &child, CODE);
+
+    let mut code = Code::new();
+    code.emit(&[0xBE, 0x12, 0x00]); // mov si,18 (18 * 500 = 9000 > 8064)
+    let spawn_loop = code.here();
+    let path_at = code.here() + 2;
+    code.push_far(0).push(1).call("KERNEL", WIN_EXEC);
+    code.emit(&[0x3D, 0x20, 0x00, 0x73, 0x06]) // cmp ax,32; jae over fail 1
+        .emit(&[0xB0, 1, 0xB4, 0x4C, 0xCD, 0x21]);
+    let wait = code.here();
+    let name_at = code.here() + 2;
+    code.push_far(0).call("KERNEL", GET_MODULE_HANDLE).emit(&[
+        0x0B, 0xC0, // or ax,ax
+        0x74, 0x07, // jz over call Yield + jmp wait
+    ]);
+    code.call("KERNEL", YIELD);
+    let back_wait = wait as i32 - (code.here() as i32 + 2);
+    assert!((-128..=127).contains(&back_wait));
+    code.emit(&[0xEB, back_wait as i8 as u8]); // jmp wait
+    // Claim 8 recently freed selectors so the next child's TDB cannot
+    // alias the dead child's PSP selector via LIFO LDT reuse.
+    code.emit(&[0xBF, 0x08, 0x00]); // mov di,8
+    let pad_loop = code.here();
+    code.push(0).push(0).push(32); // GlobalAlloc(GMEM_FIXED, 32)
+    child_pad_check(&mut code);
+    code.emit(&[0x4F]); // dec di
+    let back_pad = pad_loop as i32 - (code.here() as i32 + 2);
+    assert!((-128..=127).contains(&back_pad));
+    code.emit(&[0x75, back_pad as i8 as u8]); // jnz pad_loop
+    code.emit(&[0x4E]); // dec si
+    let back_spawn = spawn_loop as i32 - (code.here() as i32 + 2);
+    assert!((-128..=127).contains(&back_spawn));
+    code.emit(&[0x75, back_spawn as i8 as u8]); // jnz spawn_loop
+    exit_ok(&mut code);
+    let path = code.here();
+    code.emit(b"C:\\CHILD.EXE\0");
+    let name = code.here();
+    code.emit(b"CHILD\0");
+    code.patch(path_at, path);
+    code.patch(name_at, name);
+
+    let (status, log) =
+        win16::run_with("toolhelp_pdb_task_end", program(&code, CODE), |_, base| {
+            std::fs::write(base.join("CHILD.EXE"), child).unwrap();
+        });
+    let child_ok = log
+        .lines()
+        .filter(|l| l.starts_with("[W16] Task") && l.contains("ended with exit code 7"))
+        .count();
+    assert_eq!(status, 0, "check {status} failed:\n{log}");
+    assert_eq!(child_ok, 18, "{log}");
+}
+
+fn child_pad_check(code: &mut Code) {
+    code.call("KERNEL", GLOBAL_ALLOC);
+    code.emit(&[0x0B, 0xC0, 0x75, 0x06]) // or ax,ax; jne over fail 3
+        .emit(&[0xB0, 3, 0xB4, 0x4C, 0xCD, 0x21]);
+}
+
+/// Companion check grounded in fixtures/probe-win16-task-psp (Windows 98
+/// SE): when a non-last child exits without freeing, fixed and moveable
+/// blocks reassigned to the child's PDB are freed. A block reassigned to
+/// the surviving parent's PDB stays allocated and owned by the parent, and
+/// one reassigned to the child's task database (GetCurrentTask) stays
+/// allocated too, without GF_PDB_OWNER.
+#[test]
+fn a_task_s_end_frees_its_pdb_s_blocks_and_keeps_the_others() {
+    const YIELD: u16 = 29;
+    const GET_MODULE_HANDLE: u16 = 47;
+    const WIN_EXEC: u16 = 166;
+
+    const H_FIX: u16 = 0x10;
+    const H_MOV: u16 = 0x12;
+    const H_TO_PAR: u16 = 0x14;
+    const PAR_PDB: u16 = 0x16;
+    const H_TASK: u16 = 0x18;
+    const CHILD_TASK: u16 = 0x1A;
+    const PAR_PATH: u16 = 0x70;
+    const OUT_PATH: u16 = 0x80;
+
+    let write_cstr = |code: &mut Code, at: u16, bytes: &[u8]| {
+        for (i, pair) in bytes.chunks(2).enumerate() {
+            let word = u16::from_le_bytes([pair[0], pair.get(1).copied().unwrap_or(0)]);
+            set(code, at + 2 * i as u16, word);
+        }
+    };
+
+    let mut child = Code::new();
+    // Read parent PDB from C:\PAR.BIN (DS:PAR_PATH).
+    write_cstr(&mut child, PAR_PATH, b"C:\\PAR.BIN\0");
+    child.emit(&[
+        0xBA,
+        lo(PAR_PATH),
+        hi(PAR_PATH),
+        0xB8,
+        0x00,
+        0x3D,
+        0xCD,
+        0x21,
+    ]);
+    child.emit(&[0x73, 0x06, 0xB0, 2, 0xB4, 0x4C, 0xCD, 0x21]);
+    child.emit(&[
+        0x89,
+        0xC3,
+        0xB9,
+        0x02,
+        0x00,
+        0xBA,
+        lo(PAR_PDB),
+        hi(PAR_PDB),
+        0xB4,
+        0x3F,
+        0xCD,
+        0x21,
+    ]);
+    child.emit(&[0x73, 0x06, 0xB0, 3, 0xB4, 0x4C, 0xCD, 0x21]);
+    child.emit(&[0xB4, 0x3E, 0xCD, 0x21]);
+
+    child.call("KERNEL", GET_CURRENT_PDB);
+    child.emit(&[0x8B, 0xF8]); // mov di,ax (child_pdb)
+
+    // h_pdb_fix: GMEM_FIXED, FarSetOwner(..., child_pdb)
+    child
+        .push(0)
+        .push(0)
+        .push(0x100)
+        .call("KERNEL", GLOBAL_ALLOC);
+    child.emit(&[0x0B, 0xC0, 0x75, 0x06, 0xB0, 4, 0xB4, 0x4C, 0xCD, 0x21]);
+    store_ax(&mut child, H_FIX);
+    child.emit(&[0x50, 0x57]).call("KERNEL", FAR_SET_OWNER);
+
+    // h_pdb_mov: GMEM_MOVEABLE, FarSetOwner(..., child_pdb)
+    child
+        .push(GMEM_MOVEABLE)
+        .push(0)
+        .push(0x100)
+        .call("KERNEL", GLOBAL_ALLOC);
+    child.emit(&[0x0B, 0xC0, 0x75, 0x06, 0xB0, 5, 0xB4, 0x4C, 0xCD, 0x21]);
+    store_ax(&mut child, H_MOV);
+    child.emit(&[0x50, 0x57]).call("KERNEL", FAR_SET_OWNER);
+
+    // h_to_par: GMEM_MOVEABLE, FarSetOwner(..., parent_pdb)
+    child
+        .push(GMEM_MOVEABLE)
+        .push(0)
+        .push(0x100)
+        .call("KERNEL", GLOBAL_ALLOC);
+    child.emit(&[0x0B, 0xC0, 0x75, 0x06, 0xB0, 6, 0xB4, 0x4C, 0xCD, 0x21]);
+    store_ax(&mut child, H_TO_PAR);
+    child.emit(&[0x50]);
+    push_word(&mut child, PAR_PDB);
+    child.call("KERNEL", FAR_SET_OWNER);
+
+    // h_task: GMEM_MOVEABLE, FarSetOwner(..., child_task)
+    child
+        .push(GMEM_MOVEABLE)
+        .push(0)
+        .push(0x100)
+        .call("KERNEL", GLOBAL_ALLOC);
+    child.emit(&[0x0B, 0xC0, 0x75, 0x06, 0xB0, 10, 0xB4, 0x4C, 0xCD, 0x21]);
+    store_ax(&mut child, H_TASK);
+    child.call("KERNEL", GET_CURRENT_TASK);
+    store_ax(&mut child, CHILD_TASK);
+    push_word(&mut child, H_TASK);
+    push_word(&mut child, CHILD_TASK);
+    child.call("KERNEL", FAR_SET_OWNER);
+
+    // Write H_FIX to CHILD_TASK (12 bytes) to C:\OUT.BIN (DS:OUT_PATH).
+    write_cstr(&mut child, OUT_PATH, b"C:\\OUT.BIN\0");
+    child.emit(&[
+        0xBA,
+        lo(OUT_PATH),
+        hi(OUT_PATH),
+        0x31,
+        0xC9,
+        0xB4,
+        0x3C,
+        0xCD,
+        0x21,
+    ]);
+    child.emit(&[0x73, 0x06, 0xB0, 8, 0xB4, 0x4C, 0xCD, 0x21]);
+    child.emit(&[
+        0x89,
+        0xC3,
+        0xB9,
+        0x0C,
+        0x00,
+        0xBA,
+        lo(H_FIX),
+        hi(H_FIX),
+        0xB4,
+        0x40,
+        0xCD,
+        0x21,
+    ]);
+    child.emit(&[0x73, 0x06, 0xB0, 9, 0xB4, 0x4C, 0xCD, 0x21]);
+    child.emit(&[0xB4, 0x3E, 0xCD, 0x21]);
+    child.emit(&[0xB0, 7]).exit_al();
+    let child = win16::program_named("CHILD", &child, CODE);
+
+    let mut code = Code::new();
+    code.call("KERNEL", GET_CURRENT_TASK);
+    store_ax(&mut code, TASK);
+    code.call("KERNEL", GET_CURRENT_PDB);
+    store_ax(&mut code, PAR_PDB);
+
+    // Write C:\PAR.BIN (DS:PAR_PATH).
+    write_cstr(&mut code, PAR_PATH, b"C:\\PAR.BIN\0");
+    code.emit(&[
+        0xBA,
+        lo(PAR_PATH),
+        hi(PAR_PATH),
+        0x31,
+        0xC9,
+        0xB4,
+        0x3C,
+        0xCD,
+        0x21,
+    ]);
+    code.emit(&[0x73, 0x06, 0xB0, 1, 0xB4, 0x4C, 0xCD, 0x21]);
+    code.emit(&[
+        0x89,
+        0xC3,
+        0xB9,
+        0x02,
+        0x00,
+        0xBA,
+        lo(PAR_PDB),
+        hi(PAR_PDB),
+        0xB4,
+        0x40,
+        0xCD,
+        0x21,
+    ]);
+    code.emit(&[0x73, 0x06, 0xB0, 2, 0xB4, 0x4C, 0xCD, 0x21]);
+    code.emit(&[0xB4, 0x3E, 0xCD, 0x21]);
+
+    let path_at = code.here() + 2;
+    code.push_far(0).push(1).call("KERNEL", WIN_EXEC);
+    code.emit(&[
+        0x3D, 0x20, 0x00, 0x73, 0x06, 0xB0, 3, 0xB4, 0x4C, 0xCD, 0x21,
+    ]);
+    let wait = code.here();
+    let name_at = code.here() + 2;
+    code.push_far(0)
+        .call("KERNEL", GET_MODULE_HANDLE)
+        .emit(&[0x0B, 0xC0, 0x74, 0x07]);
+    code.call("KERNEL", YIELD);
+    let back_wait = wait as i32 - (code.here() as i32 + 2);
+    assert!((-128..=127).contains(&back_wait));
+    code.emit(&[0xEB, back_wait as i8 as u8]);
+
+    // Read H_FIX to CHILD_TASK from C:\OUT.BIN (DS:OUT_PATH).
+    write_cstr(&mut code, OUT_PATH, b"C:\\OUT.BIN\0");
+    code.emit(&[
+        0xBA,
+        lo(OUT_PATH),
+        hi(OUT_PATH),
+        0xB8,
+        0x00,
+        0x3D,
+        0xCD,
+        0x21,
+    ]);
+    code.emit(&[0x73, 0x06, 0xB0, 4, 0xB4, 0x4C, 0xCD, 0x21]);
+    code.emit(&[
+        0x89,
+        0xC3,
+        0xB9,
+        0x0C,
+        0x00,
+        0xBA,
+        lo(H_FIX),
+        hi(H_FIX),
+        0xB4,
+        0x3F,
+        0xCD,
+        0x21,
+    ]);
+    code.emit(&[0x73, 0x06, 0xB0, 5, 0xB4, 0x4C, 0xCD, 0x21]);
+    expect_ax(&mut code, 12, 5);
+    code.emit(&[0xB4, 0x3E, 0xCD, 0x21]);
+
+    // h_pdb_fix must be freed.
+    push_word(&mut code, H_FIX);
+    code.call("KERNEL", GLOBAL_SIZE);
+    code.emit(&[0x0B, 0xC2]); // or ax,dx
+    or_fail(&mut code, 6);
+    entry_size(&mut code, 36);
+    entry_handle(&mut code, H_FIX);
+    expect_ax(&mut code, 0, 7);
+
+    // h_pdb_mov must be freed.
+    push_word(&mut code, H_MOV);
+    code.call("KERNEL", GLOBAL_SIZE);
+    code.emit(&[0x0B, 0xC2]); // or ax,dx
+    or_fail(&mut code, 8);
+    entry_size(&mut code, 36);
+    entry_handle(&mut code, H_MOV);
+    expect_ax(&mut code, 0, 9);
+
+    // h_to_par must survive and stay owned by parent task (GF_PDB_OWNER).
+    push_word(&mut code, H_TO_PAR);
+    code.call("KERNEL", GLOBAL_SIZE);
+    code.emit(&[0x0B, 0xD2, 0x74, 0x06, 0xB0, 10, 0xB4, 0x4C, 0xCD, 0x21]); // dx == 0
+    expect_ax(&mut code, 0x100, 10);
+    entry_size(&mut code, 36);
+    entry_handle(&mut code, H_TO_PAR);
+    expect_ax(&mut code, 1, 11);
+    expect_byte(&mut code, W_FLAGS + 1, hi(GF_PDB_OWNER), 12);
+    expect_same(&mut code, H_OWNER, TASK, 13);
+
+    // h_task must survive, its owner the ended task without GF_PDB_OWNER.
+    push_word(&mut code, H_TASK);
+    code.call("KERNEL", GLOBAL_SIZE);
+    code.emit(&[0x0B, 0xD2]); // or dx,dx
+    or_fail(&mut code, 14);
+    expect_ax(&mut code, 0x100, 14);
+    entry_size(&mut code, 36);
+    entry_handle(&mut code, H_TASK);
+    expect_ax(&mut code, 1, 15);
+    expect_byte(&mut code, W_FLAGS + 1, 0, 16);
+    expect_same(&mut code, H_OWNER, CHILD_TASK, 17);
+    exit_ok(&mut code);
+
+    let path = code.here();
+    code.emit(b"C:\\CHILD.EXE\0");
+    let name = code.here();
+    code.emit(b"CHILD\0");
+    code.patch(path_at, path);
+    code.patch(name_at, name);
+
+    let (status, log) = win16::run_with(
+        "toolhelp_pdb_owner_matrix",
+        program(&code, CODE),
+        |_, base| {
+            std::fs::write(base.join("CHILD.EXE"), child).unwrap();
+        },
+    );
+    assert_eq!(status, 0, "check {status} failed:\n{log}");
+    assert!(
+        log.lines()
+            .any(|l| l.starts_with("[W16] Task") && l.contains("ended with exit code 7")),
+        "{log}"
+    );
+}

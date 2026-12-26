@@ -45,7 +45,9 @@ impl DiskController {
 
     /// Logical path components of `rest` on `drive`, applying the drive's
     /// current directory for relative paths and folding "." / "..". Each
-    /// component is the name DOS packs it into (`dos_component`).
+    /// component is the name DOS packs it into (`dos_component`). INT 21h's
+    /// long name calls fold "..." and longer ones too (`folds_dots`), two
+    /// folders up and more (fixtures/probe-lfn-paths).
     pub(super) fn logical_components<'a>(
         &self,
         drive: &'a Drive,
@@ -62,6 +64,9 @@ impl DiskController {
                 "" | "." => {}
                 ".." => {
                     components.pop();
+                }
+                dots if self.folds_dots && dots.bytes().all(|b| b == b'.') => {
+                    components.truncate(components.len().saturating_sub(dots.len() - 1));
                 }
                 _ => components.push(part),
             }

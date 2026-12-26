@@ -186,6 +186,8 @@ const WIN32_VERSION: u16 = 253;
 /// (`user32::input::FRONTS_SAVED`).
 /// The memory of the cursors that Win16 programs locked is missing through
 /// 250 (`win16::shapes::SHAPES_SAVED`).
+/// Which blocks have an owner that FarSetOwner gave them is missing
+/// through 251 (`win16::global::OWNER_GIVEN_SAVED`).
 /// Retained Mode's user visuals, the textures it read from files and what a
 /// Render keeps during a call are missing through 252
 /// (`d3drm::scene::USERS_SAVED`).
@@ -1426,6 +1428,9 @@ impl Bus {
         if w32_version.is_some_and(|version| version < crate::win16::resource::REFS_SAVED) {
             crate::win16::resource::restore_legacy(&mut self.win32.win16);
         }
+        if w32_version.is_some_and(|v| v < crate::win16::global::OWNER_GIVEN_SAVED) {
+            crate::win32::mend_wing_blocks(&mut self.win32);
+        }
         crate::win32::user32::input::mend_cursor_count(&mut self.win32);
         crate::win32::user32::controls::button::mend_extra_state(&mut self.win32);
         // Their TIBs from before the TIB had the last error, with the TLS
@@ -1794,7 +1799,8 @@ mod tests {
         (249, 0xA8FA_8E9A_1395_1740), // when a window timer's seen message is new again
         (250, 0xF7C2_B0ED_08EA_9A2E), // the window that was active before
         (251, 0x8E1F_5527_20A8_8031), // the memory of Win16's cursors
-        (253, 0xB2DF_629E_12D9_BC9B), // Retained Mode's user visuals and loaded textures
+        (252, 0xA77B_FE17_478D_034E), // the owners FarSetOwner gave blocks
+        (253, 0x28D3_E761_E789_C4CA), // Retained Mode's user visuals and loaded textures
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

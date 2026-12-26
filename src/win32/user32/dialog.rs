@@ -1744,6 +1744,15 @@ pub(crate) fn pumped_message(cpu: &Cpu, hwnd: u32) -> Option<[u32; 7]> {
     Some(msg)
 }
 
+/// The parameter the dialog `hwnd` is being made with, for its procedure's
+/// messages before WM_INITDIALOG brings it.
+pub(crate) fn creation_param(cpu: &Cpu, hwnd: u32) -> Option<u32> {
+    let vars = task::current_vars(cpu, TASK_DIALOG, |v| {
+        v.first() == Some(&K_CREATE) && v.get(V_HWND) == Some(&hwnd)
+    })?;
+    vars.get(C_PARAM).copied()
+}
+
 /// DIALOG_DoDialogBox: the modal loop, and the task's end.
 fn modal_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     let hwnd = t.var(V_HWND);

@@ -774,11 +774,13 @@ fn free_segments(cpu: &mut Cpu, segments: &[Segment16]) {
     }
 }
 
-/// Set the owner of the block `handle`.
+/// Set the owner of the block `handle`, a module or a task that has it as
+/// one it allocated. `global::give` is FarSetOwner's.
 pub(super) fn set_owner(cpu: &mut Cpu, handle: u16, owner: u16) {
     let sel = global::handle_to_sel(handle);
     if let Some(a) = cpu.bus.win32.win16.arena.get_mut(&ldt::index(sel)) {
         a.owner = owner;
+        *a.owner_given = false;
     }
 }
 
