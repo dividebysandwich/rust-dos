@@ -514,8 +514,6 @@ pub(super) const ICM_DECOMPRESS_GET_PALETTE: u32 = 0x401E;
 const ICERR_UNSUPPORTED: u32 = -1i32 as u32;
 const ICERR_BADFORMAT: u32 = -2i32 as u32;
 const ICERR_BADPARAM: u32 = -6i32 as u32;
-/// What ir50_32.dll answers for a frame it can't decode.
-const INDEO_5_FAILED: u32 = -100i32 as u32;
 /// BI_BITFIELDS: 16 bits a pixel, with the colours' masks after the
 /// header.
 const BI_BITFIELDS: u32 = 3;
@@ -1323,13 +1321,8 @@ fn decompress_picture(
     // As for DrawDibDraw's frames: a frame's own header has its size,
     // and biSizeImage (or a 24-bit picture's size when that is 0) is
     // only the most it can be, but for a codec that reads to its own
-    // header's length (below). A null frame has none. ir50_32.dll goes by
-    // biSizeImage alone: it decodes what a null frame has, and refuses a
-    // frame of no bytes and writes nothing
-    // (fixtures/probe-indeo5-transparent).
+    // header's length (below). A null frame has none.
     let most = match read_info(cpu, input).map_or(0, |i| i.size_image) {
-        0 if fourcc == IV50 => return INDEO_5_FAILED,
-        size if fourcc == IV50 => size,
         _ if frame.null() => 0,
         0 => codec::dib_size(24, width, height).unwrap_or(0),
         size => size,
@@ -2442,29 +2435,27 @@ mod tests {
     /// The frames of a film between one ICM_DECOMPRESS_BEGIN and END in
     /// fixtures/probe-indeo5-transparent: masks of a part of the picture
     /// and of nothing, a key frame without a colour or without
-    /// transparency, frames of no bytes, and a palette given on the way.
+    /// transparency, and a palette given on the way. The three calls with no
+    /// data or with ICDECOMPRESS_NULLFRAME are left out: the DLL answers
+    /// them otherwise (#3960), and they change nothing after them here.
     #[test]
     fn an_indeo_5_film_with_transparency_goes_on_like_windows() {
         let results = include_str!(
             "../../../fixtures/probe-indeo5-transparent/results-win98se-86box.txt"
         );
-        const NULL: u32 = ICDECOMPRESS_NULLFRAME;
         const CUBE: &str = "colour after SET_PALETTE of the cube";
         let frames = [
-            ("colour", "colour", 0),
-            ("no data, ICDECOMPRESS_NULLFRAME", "", NULL),
-            ("no data", "", 0),
-            ("part, ICDECOMPRESS_NULLFRAME", "part", NULL),
-            ("null", "null", 0),
-            ("no_colour", "no_colour", 0),
-            ("plain", "plain", 0),
-            ("part", "part", 0),
-            ("empty", "empty", 0),
-            ("colour", "colour", 0),
-            ("part_type_2", "part_type_2", 0),
-            (CUBE, "colour", 0),
-            ("colour after the next BEGIN", "colour", 0),
-            ("no_colour after the next BEGIN", "no_colour", 0),
+            ("colour", "colour"),
+            ("null", "null"),
+            ("no_colour", "no_colour"),
+            ("plain", "plain"),
+            ("part", "part"),
+            ("empty", "empty"),
+            ("colour", "colour"),
+            ("part_type_2", "part_type_2"),
+            (CUBE, "colour"),
+            ("colour after the next BEGIN", "colour"),
+            ("no_colour after the next BEGIN", "no_colour"),
         ];
         let mut cpu = crate::win32::test_machine::spinning("indeo-5-film");
         let cpu = &mut *cpu;
@@ -2475,18 +2466,14 @@ mod tests {
             let start = format!("\nfilm, {depth} bits\n");
             let mut lines = results.split_once(&start).unwrap().1.lines().peekable();
             let hic = open(cpu, IV50);
-            for (what, name, flags) in frames {
+            for (what, name) in frames {
                 if what == CUBE {
                     if depth == 24 {
                         continue;
                     }
                     give_probe_cube(cpu, hic, palette);
                 }
-                let bytes = if name.is_empty() {
-                    Vec::new()
-                } else {
-                    probe_frame(name)
-                };
+                let bytes = probe_frame(name);
                 if depth == 24 && what == "colour after the next BEGIN" {
                     continue;
                 }
@@ -2494,11 +2481,15 @@ mod tests {
                 bitmap_info(cpu, output, 64, depth, 0, 0);
                 cpu.bus.guest_write_bytes(data, &bytes);
                 cpu.bus.guest_write_bytes(bits, &[0xEE; 64 * 64 * 3]);
-                let frame = Frame { flags, data };
+                let frame = Frame { flags: 0, data };
                 let r = decompress_picture(cpu, hic, IV50, input, frame, output, bits, None);
                 let pixels = read_pixels(cpu, bits, 64 * 64, depth);
                 // Its line has the answer and the first pixel, and each
                 // line after it rows and their runs.
+                let left_out = |l: &&str| l.contains("no data") || l.contains("NULLFRAME");
+                while lines.next_if(left_out).is_some() {
+                    while lines.next_if(|l| l.starts_with("    rows ")).is_some() {}
+                }
                 let line = lines.next().unwrap();
                 let (at, rest) = line.trim().split_once(": ").unwrap();
                 let (answer, first) = rest.split_once(", first pixel ").unwrap();
@@ -2532,6 +2523,32 @@ mod tests {
         }
     }
 
+    /// The codec's own palette given back is its own, whatever stands at
+    /// the entries that aren't its 224, and with another at one of those it
+    /// is given, as in fixtures/probe-indeo5-transparent.
+    #[test]
+    fn indeo_5s_own_palette_given_back_is_its_own() {
+        use super::super::indeo5;
+        let own = indeo5::palette_8(crate::win32::gdi32::static_colors());
+        let mut cpu = crate::win32::test_machine::spinning("indeo-5-own-palette");
+        let cpu = &mut *cpu;
+        let at = crate::win32::kernel32::alloc_pages(cpu, 0x1000).unwrap();
+        let hic = open(cpu, IV50);
+        let mut given = |entries: &[usize]| {
+            let mut palette = own.to_vec();
+            for &i in entries {
+                palette[i] = 0x27_4B03;
+            }
+            give_palette(cpu, hic, at, &palette);
+            let palettes = &crate::win32::process(cpu).vfw.palettes;
+            palettes.get(hic as usize - 1).cloned().flatten()
+        };
+        let others: Vec<usize> = (0..10).chain(234..256).collect();
+        assert_eq!(given(&[]), None);
+        assert_eq!(given(&others), None);
+        assert_eq!(given(&[100]).unwrap()[100], 0x27_4B03);
+    }
+
     /// Write a BITMAPINFOHEADER of `side` by `side` at `at`.
     fn bitmap_info(cpu: &mut Cpu, at: u32, side: u32, depth: u32, fourcc: u32, size: u32) {
         let info = [40, side, side, 1 | depth << 16, fourcc, size, 0, 0, 0, 0];
@@ -2551,10 +2568,16 @@ mod tests {
     /// Give the codec of `hic` the palette of fixtures/probe-indeo5-transparent,
     /// through the BITMAPINFO at `at`.
     fn give_probe_cube(cpu: &mut Cpu, hic: u32, at: u32) {
+        give_palette(cpu, hic, at, &super::super::indeo5::tests::probe_cube());
+    }
+
+    /// Give the codec of `hic` a palette of COLORREFs, through the
+    /// BITMAPINFO at `at`.
+    fn give_palette(cpu: &mut Cpu, hic: u32, at: u32, palette: &[u32]) {
         let mut info = [40, 64, 64, 1 | 8 << 16, 0, 0, 0, 0, 256, 0].to_vec();
         // RGBQUADs have blue in the low byte.
         let swap = |c: u32| c.swap_bytes() >> 8;
-        info.extend(super::super::indeo5::tests::probe_cube().into_iter().map(swap));
+        info.extend(palette.iter().copied().map(swap));
         let bytes: Vec<u8> = info.into_iter().flat_map(u32::to_le_bytes).collect();
         cpu.bus.guest_write_bytes(at, &bytes);
         assert_eq!(decompress_set_palette(cpu, hic, IV50, at), ICERR_OK);

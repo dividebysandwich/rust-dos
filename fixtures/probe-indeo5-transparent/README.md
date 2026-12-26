@@ -81,7 +81,7 @@ What Windows 98 SE's codec does:
 - The codec's own palette given back counts as its own, also with others at
   234 to 245 or at the static entries, 0 to 9 and 246 to 255: the 128 indexes
   are the same, though those others are among the 128 colours. With another
-  at 100 it counts as given.
+  at 100 that one counts.
 - The opaque pixels of these streams in 8 bits aren't those of the dither
   that `fixtures/probe-indeo5-8-bit` found for streams without transparency:
   at rows 0 and 17 of `colour`, bottom-up and top-down, `indeo5.rs`'s model
@@ -89,12 +89,15 @@ What Windows 98 SE's codec does:
 - SET_PALETTE in the middle of a film counts from the next frame on, without
   another BEGIN.
 - GET_PALETTE's colours at 234 to 245 weren't those of
-  `fixtures/probe-indeo5-8-bit` in this run. The other 244 were.
+  `fixtures/probe-indeo5-8-bit` in this run. The other 244 were. rust-dos
+  has the other probe's, so without SET_PALETTE 9 of the 128 colours and 389
+  of the grid's get another index in it than here (#3960).
 - In YUY2, UYVY and YV12 transparent pixels keep the picture's own values,
   the same with and without a transparency colour. It refuses YVU9.
-- A call with no data answers -100 and writes nothing, with
-  ICDECOMPRESS_NULLFRAME and without. With that flag and a frame's data it
-  decodes the frame.
+- ICM_DECOMPRESS with biSizeImage 0 and a buffer of zeros answers -100 and
+  writes nothing, with ICDECOMPRESS_NULLFRAME and without. With that flag and
+  a frame's data it decodes the frame. rust-dos repeats the picture for
+  these calls (#3960).
 - It refuses 32 bits: BEGIN answers -2 and DECOMPRESS -100, as in
   `fixtures/probe-indeo5-8-bit` (#3960).
 

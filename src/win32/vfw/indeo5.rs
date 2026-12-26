@@ -349,8 +349,21 @@ pub(super) mod tests {
         let mut changed = own.clone();
         changed[100] = u32::from_le_bytes([0x03, 0x4B, 0x27, 0]);
         check("indexes of its own palette, given back with another at 100", &changed);
+        // `COLOURS` has other colours at 234 to 245 than that run, so
+        // these get another index here.
+        let words: Vec<&str> = part("indexes of its own palette").split_whitespace().collect();
+        let pairs = words.as_chunks::<2>().0[..128].iter();
+        let differ = pairs.filter(|[c, i]| transparent_index(None, statics, rgb(c)) != hex(i));
+        assert_eq!(
+            differ.map(|p| p[0]).collect::<Vec<_>>(),
+            [
+                "03ff93", "6fdbb7", "dbb7db", "27b7b7", "6f6f93", "4bffb7", "03dbb7", "03ff6f",
+                "dbb7b7"
+            ]
+        );
         // The codec's own palette given back is its own, whatever stands
-        // at the entries that aren't its 224.
+        // at the entries that aren't its 224
+        // (`indeo_5s_own_palette_given_back_is_its_own`).
         for list in [
             "indexes of its own palette",
             "indexes of its own palette, given back",

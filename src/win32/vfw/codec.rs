@@ -152,7 +152,8 @@ enum Decoder {
     /// key frame that changes the picture's size, chroma size or bands:
     /// that one clears it until the next key frame decodes.
     /// With the transparency colour (red, green and blue) that its stream
-    /// gave last, or black.
+    /// gave last, or black. After a restore it is black until a key frame
+    /// has a colour.
     Indeo5(Box<Iv50Decoder>, [u8; 3]),
     Indeo4(Box<super::indeo4::Decoder>),
     Cinepak(Box<super::cinepak::Decoder>),
