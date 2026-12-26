@@ -70,20 +70,18 @@ for a made one. The script stays when another font that has it is chosen.
 The sample's text has letters of the script in it, and nothing is drawn with
 no font, though the hidden control still has the Western text (seen in the
 pictures the logs leave out). CF_SELECTSCRIPT lists only the fonts that have
-the LOGFONT's character set.
-
-CF_SELECTSCRIPT without CF_INITTOLOGFONTSTRUCT means Western, whatever
-the LOGFONT had.
+the LOGFONT's character set. Without CF_INITTOLOGFONTSTRUCT that is Western,
+whatever the LOGFONT had.
 
 **Messages.** WM_CHOOSEFONT_GETLOGFONT fills a LOGFONT.
 WM_CHOOSEFONT_SETFLAGS takes the flags in lParam, though its documentation
 has a pointer to a CHOOSEFONT there, writes them into the program's
 structure and answers with the old ones. Limits, CF_FORCEFONTEXIST and the
 like count from then on, but the list of fonts stays as it was, and no
-control appears. WM_CHOOSEFONT_SETLOGFONT makes the style that of the
-LOGFONT's weight and slant, and leaves the font, the size and the effects;
-in a 16-bit program's dialog it does nothing. DWL_USER is free for the
-program.
+control appears: with CF_EFFECTS set this way the color comes back as
+FFFFFFFFh. WM_CHOOSEFONT_SETLOGFONT makes the style that of the LOGFONT's
+weight and slant, and leaves the font, the size and the effects; in a 16-bit
+program's dialog it does nothing. DWL_USER is free for the program.
 
 **Errors.** A wrong lStructSize gives 1, CF_ENABLEHOOK without a hook Bh, a
 maximum below the minimum 2002h. With no font to list, as without

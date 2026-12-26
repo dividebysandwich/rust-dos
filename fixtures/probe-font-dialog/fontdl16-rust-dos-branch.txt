@@ -841,10 +841,320 @@ MS Sans Serif, 13 high
   step O ""
   returned 1, error 0, flags 20000041, points 100, color 0000FF, type 2401, style "Bold"
   LOGFONT -13 0 0 0 400, 0 0 0, set 0, 1 2 1 34 "MS Sans Serif"
+style by name, no font given
+  dialog "Font": style 94C820C4 at 47,104 size 466x344 client 460x319 focus 3E9
+  font: 10 items, selected -1, text "", item height 13: [Arial] [Courier] [Courier New] [Fixedsys] [MS Sans Serif] [MS Serif] [Small Fonts] [System] [Terminal] [Times New Roman]
+  style: 4 items, selected 2, text "Bold", item height 13: [Regular] [Italic] [Bold] [Bold Italic]
+  size: 16 items, selected 2, text "10", item height 13: [8] [9] [10] [11] [12] [14] [16] [18] [20] [22] [24] [26] [28] [36] [48] [72]
+  color: 0 items, selected -1, text "", item height 13:
+  script: 0 items, selected -1, text "", item height 13:
+  boxes 0 0, focus 3E9 in 470, description "", sample 41 61 42 62 59 79 5A 7A
+  step X ""
+  returned 0, error 0, flags 20000081, points 0, color 0000FF, type 0000, style "Bold"
+  LOGFONT -13 0 0 0 700, 0 0 0, set 0, 0 0 0 0 ""
+one script, Greek
+  dialog "Font": style 94C820C4 at 47,104 size 466x344 client 460x319 focus 3E9
+  font: 3 items, selected 0, text "Arial", item height 13: [Arial] [Courier New] [Times New Roman]
+  style: 4 items, selected 0, text "Regular", item height 13: [Regular] [Italic] [Bold] [Bold Italic]
+  size: 16 items, selected 4, text "12", item height 13: [8] [9] [10] [11] [12] [14] [16] [18] [20] [22] [24] [26] [28] [36] [48] [72]
+  color: 0 items, selected -1, text "", item height 13:
+  script: 1 items, selected 0, text "Greek", item height 13: [Greek]
+  boxes 0 0, focus 3E9 in 470, description "", sample 41 61 42 62 C1 E1 C2 E2
+  step F "Times New Roman"
+  step L ""
+  font: 3 items, selected 2, text "Times New Roman", item height 13: [Arial] [Courier New] [Times New Roman]
+  style: 4 items, selected 0, text "Regular", item height 13: [Regular] [Italic] [Bold] [Bold Italic]
+  size: 16 items, selected 4, text "12", item height 13: [8] [9] [10] [11] [12] [14] [16] [18] [20] [22] [24] [26] [28] [36] [48] [72]
+  color: 0 items, selected -1, text "", item height 13:
+  script: 1 items, selected 0, text "Greek", item height 13: [Greek]
+  boxes 0 0, focus 3E9 in 470, description "", sample 41 61 42 62 C1 E1 C2 E2
+  step O ""
+  returned 1, error 0, flags 20400041, points 120, color 0000FF, type 2404, style "Bold"
+  LOGFONT -16 0 0 0 400, 0 0 0, set 161, 3 2 1 18 "Times New Roman"
+one script, Greek, no font given
+  dialog "Font": style 94C820C4 at 47,104 size 466x344 client 460x319 focus 3E9
+  font: 9 items, selected -1, text "", item height 13: [Arial] [Courier] [Courier New] [Fixedsys] [MS Sans Serif] [MS Serif] [Small Fonts] [System] [Times New Roman]
+  style: 4 items, selected 0, text "Regular", item height 13: [Regular] [Italic] [Bold] [Bold Italic]
+  size: 16 items, selected 2, text "10", item height 13: [8] [9] [10] [11] [12] [14] [16] [18] [20] [22] [24] [26] [28] [36] [48] [72]
+  color: 0 items, selected -1, text "", item height 13:
+  script: 0 items, selected -1, text "", item height 13:
+  boxes 0 0, focus 3E9 in 470, description "", sample 41 61 42 62 59 79 5A 7A
+  step F "Times New Roman"
+  step L ""
+  font: 9 items, selected 8, text "Times New Roman", item height 13: [Arial] [Courier] [Courier New] [Fixedsys] [MS Sans Serif] [MS Serif] [Small Fonts] [System] [Times New Roman]
+  style: 4 items, selected 0, text "Regular", item height 13: [Regular] [Italic] [Bold] [Bold Italic]
+  size: 16 items, selected 2, text "10", item height 13: [8] [9] [10] [11] [12] [14] [16] [18] [20] [22] [24] [26] [28] [36] [48] [72]
+  color: 0 items, selected -1, text "", item height 13:
+  script: 1 items, selected 0, text "Western", item height 13: [Western]
+  boxes 0 0, focus 3E9 in 470, description "", sample 41 61 42 62 59 79 5A 7A
+  step O ""
+  returned 1, error 0, flags 20400001, points 100, color 0000FF, type 2404, style "Bold"
+  LOGFONT -13 0 0 0 400, 0 0 0, set 0, 3 2 1 18 "Times New Roman"
+the largest limit
+  dialog "Font": style 94C820C4 at 47,104 size 466x344 client 460x319 focus 3E9
+  font: 10 items, selected 0, text "Arial", item height 13: [Arial] [Courier] [Courier New] [Fixedsys] [MS Sans Serif] [MS Serif] [Small Fonts] [System] [Terminal] [Times New Roman]
+  style: 4 items, selected 3, text "Bold Italic", item height 13: [Regular] [Italic] [Bold] [Bold Italic]
+  size: 16 items, selected 4, text "12", item height 13: [8] [9] [10] [11] [12] [14] [16] [18] [20] [22] [24] [26] [28] [36] [48] [72]
+  color: 0 items, selected -1, text "", item height 13:
+  script: 6 items, selected 0, text "Western", item height 13: [Western] [Greek] [Turkish] [Baltic] [Central European] [Cyrillic]
+  boxes 0 0, focus 3E9 in 470, description "", sample 41 61 42 62 59 79 5A 7A
+  step z "1639"
+  step O ""
+  returned 1, error 0, flags 20002041, points 16390, color 0000FF, type 2304, style "Bold"
+  LOGFONT -2185 0 0 0 700, 255 0 0, set 0, 3 2 1 34 "Arial"
+LOGFONT set
+  dialog "Font": style 94C820C4 at 47,104 size 466x344 client 460x319 focus 3E9
+  font: 10 items, selected 0, text "Arial", item height 13: [Arial] [Courier] [Courier New] [Fixedsys] [MS Sans Serif] [MS Serif] [Small Fonts] [System] [Terminal] [Times New Roman]
+  style: 4 items, selected 3, text "Bold Italic", item height 13: [Regular] [Italic] [Bold] [Bold Italic]
+  size: 16 items, selected 4, text "12", item height 13: [8] [9] [10] [11] [12] [14] [16] [18] [20] [22] [24] [26] [28] [36] [48] [72]
+  color: 0 items, selected -1, text "", item height 13:
+  script: 6 items, selected 0, text "Western", item height 13: [Western] [Greek] [Turkish] [Baltic] [Central European] [Cyrillic]
+  boxes 0 0, focus 3E9 in 470, description "", sample 41 61 42 62 59 79 5A 7A
+  step W "4"
+  answered 0
+  step L ""
+  font: 10 items, selected 0, text "Arial", item height 13: [Arial] [Courier] [Courier New] [Fixedsys] [MS Sans Serif] [MS Serif] [Small Fonts] [System] [Terminal] [Times New Roman]
+  style: 4 items, selected 3, text "Bold Italic", item height 13: [Regular] [Italic] [Bold] [Bold Italic]
+  size: 16 items, selected 4, text "12", item height 13: [8] [9] [10] [11] [12] [14] [16] [18] [20] [22] [24] [26] [28] [36] [48] [72]
+  color: 0 items, selected -1, text "", item height 13:
+  script: 6 items, selected 0, text "Western", item height 13: [Western] [Greek] [Turkish] [Baltic] [Central European] [Cyrillic]
+  boxes 0 0, focus 3E9 in 470, description "", sample 41 61 42 62 59 79 5A 7A
+  step W "5"
+  answered 0
+  step L ""
+  font: 10 items, selected 0, text "Arial", item height 13: [Arial] [Courier] [Courier New] [Fixedsys] [MS Sans Serif] [MS Serif] [Small Fonts] [System] [Terminal] [Times New Roman]
+  style: 4 items, selected 3, text "Bold Italic", item height 13: [Regular] [Italic] [Bold] [Bold Italic]
+  size: 16 items, selected 4, text "12", item height 13: [8] [9] [10] [11] [12] [14] [16] [18] [20] [22] [24] [26] [28] [36] [48] [72]
+  color: 0 items, selected -1, text "", item height 13:
+  script: 6 items, selected 0, text "Western", item height 13: [Western] [Greek] [Turkish] [Baltic] [Central European] [Cyrillic]
+  boxes 0 0, focus 3E9 in 470, description "", sample 41 61 42 62 59 79 5A 7A
+  step O ""
+  returned 1, error 0, flags 20000041, points 120, color 0000FF, type 2304, style "Bold"
+  LOGFONT -16 0 0 0 700, 255 0 0, set 0, 3 2 1 34 "Arial"
+LOGFONT set, effects
+  dialog "Font": style 94C820C4 at 47,104 size 466x344 client 460x319 focus 3E9
+  font: 10 items, selected 0, text "Arial", item height 13: [Arial] [Courier] [Courier New] [Fixedsys] [MS Sans Serif] [MS Serif] [Small Fonts] [System] [Terminal] [Times New Roman]
+  style: 4 items, selected 3, text "Bold Italic", item height 13: [Regular] [Italic] [Bold] [Bold Italic]
+  size: 16 items, selected 4, text "12", item height 13: [8] [9] [10] [11] [12] [14] [16] [18] [20] [22] [24] [26] [28] [36] [48] [72]
+  color: 16 items, selected 9, text "Red", item height 13: [Black] [Maroon] [Green] [Olive] [Navy] [Purple] [Teal] [Gray] [Silver] [Red] [Lime] [Yellow] [Blue] [Fuchsia] [Aqua] [White]
+  script: 6 items, selected 0, text "Western", item height 13: [Western] [Greek] [Turkish] [Baltic] [Central European] [Cyrillic]
+  boxes 0 0, focus 3E9 in 470, description "", sample 41 61 42 62 59 79 5A 7A
+  step W "2"
+  answered 0
+  step L ""
+  font: 10 items, selected 0, text "Arial", item height 13: [Arial] [Courier] [Courier New] [Fixedsys] [MS Sans Serif] [MS Serif] [Small Fonts] [System] [Terminal] [Times New Roman]
+  style: 4 items, selected 3, text "Bold Italic", item height 13: [Regular] [Italic] [Bold] [Bold Italic]
+  size: 16 items, selected 4, text "12", item height 13: [8] [9] [10] [11] [12] [14] [16] [18] [20] [22] [24] [26] [28] [36] [48] [72]
+  color: 16 items, selected 9, text "Red", item height 13: [Black] [Maroon] [Green] [Olive] [Navy] [Purple] [Teal] [Gray] [Silver] [Red] [Lime] [Yellow] [Blue] [Fuchsia] [Aqua] [White]
+  script: 6 items, selected 0, text "Western", item height 13: [Western] [Greek] [Turkish] [Baltic] [Central European] [Cyrillic]
+  boxes 0 0, focus 3E9 in 470, description "", sample 41 61 42 62 59 79 5A 7A
+  step G ""
+  asked: -16 0 0 0 700, 255 0 0, set 0, 3 2 1 34 "Arial"
+  step O ""
+  returned 1, error 0, flags 20000141, points 120, color 0000FF, type 2304, style "Bold"
+  LOGFONT -16 0 0 0 700, 255 0 0, set 0, 3 2 1 34 "Arial"
+LOGFONT set, an unknown font
+  dialog "Font": style 94C820C4 at 47,104 size 466x344 client 460x319 focus 3E9
+  font: 10 items, selected 0, text "Arial", item height 13: [Arial] [Courier] [Courier New] [Fixedsys] [MS Sans Serif] [MS Serif] [Small Fonts] [System] [Terminal] [Times New Roman]
+  style: 4 items, selected 3, text "Bold Italic", item height 13: [Regular] [Italic] [Bold] [Bold Italic]
+  size: 16 items, selected 4, text "12", item height 13: [8] [9] [10] [11] [12] [14] [16] [18] [20] [22] [24] [26] [28] [36] [48] [72]
+  color: 0 items, selected -1, text "", item height 13:
+  script: 6 items, selected 0, text "Western", item height 13: [Western] [Greek] [Turkish] [Baltic] [Central European] [Cyrillic]
+  boxes 0 0, focus 3E9 in 470, description "", sample 41 61 42 62 59 79 5A 7A
+  step W "3"
+  answered 0
+  step L ""
+  font: 10 items, selected 0, text "Arial", item height 13: [Arial] [Courier] [Courier New] [Fixedsys] [MS Sans Serif] [MS Serif] [Small Fonts] [System] [Terminal] [Times New Roman]
+  style: 4 items, selected 3, text "Bold Italic", item height 13: [Regular] [Italic] [Bold] [Bold Italic]
+  size: 16 items, selected 4, text "12", item height 13: [8] [9] [10] [11] [12] [14] [16] [18] [20] [22] [24] [26] [28] [36] [48] [72]
+  color: 0 items, selected -1, text "", item height 13:
+  script: 6 items, selected 0, text "Western", item height 13: [Western] [Greek] [Turkish] [Baltic] [Central European] [Cyrillic]
+  boxes 0 0, focus 3E9 in 470, description "", sample 41 61 42 62 59 79 5A 7A
+  step O ""
+  returned 1, error 0, flags 20000041, points 120, color 0000FF, type 2304, style "Bold"
+  LOGFONT -16 0 0 0 700, 255 0 0, set 0, 3 2 1 34 "Arial"
+flags set by a pointer
+  dialog "Font": style 94C820C4 at 47,104 size 466x344 client 460x319 focus 3E9
+  font: 10 items, selected 0, text "Arial", item height 13: [Arial] [Courier] [Courier New] [Fixedsys] [MS Sans Serif] [MS Serif] [Small Fonts] [System] [Terminal] [Times New Roman]
+  style: 4 items, selected 3, text "Bold Italic", item height 13: [Regular] [Italic] [Bold] [Bold Italic]
+  size: 16 items, selected 4, text "12", item height 13: [8] [9] [10] [11] [12] [14] [16] [18] [20] [22] [24] [26] [28] [36] [48] [72]
+  color: 0 items, selected -1, text "", item height 13:
+  script: 6 items, selected 0, text "Western", item height 13: [Western] [Greek] [Turkish] [Baltic] [Central European] [Cyrillic]
+  boxes 0 0, focus 3E9 in 470, description "", sample 41 61 42 62 59 79 5A 7A
+  step v "141"
+  answered 20000041, the program's flags are lParam
+  step X ""
+  returned 0, error 0, flags 053721B0, points 0, color 0000FF, type 0000, style "Bold"
+  LOGFONT -16 0 0 0 700, 1 0 0, set 0, 0 0 0 0 "Arial"
+flags set, effects
+  dialog "Font": style 94C820C4 at 47,104 size 466x344 client 460x319 focus 3E9
+  font: 10 items, selected 0, text "Arial", item height 13: [Arial] [Courier] [Courier New] [Fixedsys] [MS Sans Serif] [MS Serif] [Small Fonts] [System] [Terminal] [Times New Roman]
+  style: 4 items, selected 3, text "Bold Italic", item height 13: [Regular] [Italic] [Bold] [Bold Italic]
+  size: 16 items, selected 4, text "12", item height 13: [8] [9] [10] [11] [12] [14] [16] [18] [20] [22] [24] [26] [28] [36] [48] [72]
+  color: 0 items, selected -1, text "", item height 13:
+  script: 6 items, selected 0, text "Western", item height 13: [Western] [Greek] [Turkish] [Baltic] [Central European] [Cyrillic]
+  boxes 0 0, focus 3E9 in 470, description "", sample 41 61 42 62 59 79 5A 7A
+  step V "141"
+  answered 20000041, the program's flags are lParam
+  step D ""
+  Static 440 in 0: style 50020000 at 12,11 size 70x15 "&Font:"
+  ComboBox 470 in 0: style 50010B51 at 12,26 size 172x124 "Arial"
+  ComboLBox 3E8 in 470: style 54209053 at 12,46 size 172x95 ""
+  Edit 3E9 in 470: style 50000380 at 15,29 size 166x15 "Arial"
+  Static 441 in 0: style 50020000 at 193,11 size 77x15 "Font st&yle:"
+  ComboBox 471 in 0: style 50010A01 at 193,26 size 109x124 "Bold Italic"
+  ComboLBox 3E8 in 471: style 54209041 at 193,46 size 109x95 ""
+  Edit 3E9 in 471: style 50000300 at 196,29 size 103x15 "Bold Italic"
+  Static 442 in 0: style 50020000 at 310,11 size 53x15 "&Size:"
+  ComboBox 472 in 0: style 50010B11 at 310,26 size 47x124 "12"
+  ComboLBox 3E8 in 472: style 54209053 at 310,46 size 47x95 ""
+  Edit 3E9 in 472: style 50000300 at 313,29 size 41x15 "12"
+  Button 1 in 0: style 50030001 at 368,26 size 79x23 "OK"
+  Button 2 in 0: style 50030000 at 368,52 size 79x23 "Cancel"
+  Button 402 in 0: style 48030000 at 368,78 size 79x23 hidden disabled "&Apply"
+  Button 40E in 0: style 48030000 at 368,104 size 79x23 hidden disabled "&Help"
+  Button 430 in 0: style 48020007 at 12,158 size 172x117 hidden disabled "Effects"
+  Button 410 in 0: style 48010003 at 23,179 size 86x16 hidden disabled "Stri&keout"
+  Button 411 in 0: style 48000003 at 23,200 size 89x16 hidden disabled "&Underline"
+  Static 443 in 0: style 48020000 at 23,221 size 53x15 hidden disabled "&Color:"
+  ComboBox 473 in 0: style 48010253 at 23,237 size 144x20 hidden disabled ""
+  Button 431 in 0: style 50020007 at 193,158 size 165x70 "Sample"
+  Static 444 in 0: style 40020081 at 207,180 size 135x37 hidden "AaBbYyZz"
+  Static 445 in 0: style 50000080 at 12,286 size 343x33 ""
+  Static 446 in 0: style 50020000 at 193,239 size 53x15 "Sc&ript:"
+  ComboBox 474 in 0: style 50010253 at 193,255 size 165x20 "Western"
+  step L ""
+  font: 10 items, selected 0, text "Arial", item height 13: [Arial] [Courier] [Courier New] [Fixedsys] [MS Sans Serif] [MS Serif] [Small Fonts] [System] [Terminal] [Times New Roman]
+  style: 4 items, selected 3, text "Bold Italic", item height 13: [Regular] [Italic] [Bold] [Bold Italic]
+  size: 16 items, selected 4, text "12", item height 13: [8] [9] [10] [11] [12] [14] [16] [18] [20] [22] [24] [26] [28] [36] [48] [72]
+  color: 0 items, selected -1, text "", item height 13:
+  script: 6 items, selected 0, text "Western", item height 13: [Western] [Greek] [Turkish] [Baltic] [Central European] [Cyrillic]
+  boxes 0 0, focus 3E9 in 470, description "", sample 41 61 42 62 59 79 5A 7A
+  step O ""
+  returned 1, error 0, flags 00000141, points 120, color FFFFFFFF, type 2304, style "Bold"
+  LOGFONT -16 0 0 0 700, 255 0 0, set 0, 3 2 1 34 "Arial"
+flags set, TrueType
+  dialog "Font": style 94C820C4 at 47,104 size 466x344 client 460x319 focus 3E9
+  font: 10 items, selected 0, text "Arial", item height 13: [Arial] [Courier] [Courier New] [Fixedsys] [MS Sans Serif] [MS Serif] [Small Fonts] [System] [Terminal] [Times New Roman]
+  style: 4 items, selected 3, text "Bold Italic", item height 13: [Regular] [Italic] [Bold] [Bold Italic]
+  size: 16 items, selected 4, text "12", item height 13: [8] [9] [10] [11] [12] [14] [16] [18] [20] [22] [24] [26] [28] [36] [48] [72]
+  color: 0 items, selected -1, text "", item height 13:
+  script: 6 items, selected 0, text "Western", item height 13: [Western] [Greek] [Turkish] [Baltic] [Central European] [Cyrillic]
+  boxes 0 0, focus 3E9 in 470, description "", sample 41 61 42 62 59 79 5A 7A
+  step V "40041"
+  answered 20000041, the program's flags are lParam
+  step L ""
+  font: 10 items, selected 0, text "Arial", item height 13: [Arial] [Courier] [Courier New] [Fixedsys] [MS Sans Serif] [MS Serif] [Small Fonts] [System] [Terminal] [Times New Roman]
+  style: 4 items, selected 3, text "Bold Italic", item height 13: [Regular] [Italic] [Bold] [Bold Italic]
+  size: 16 items, selected 4, text "12", item height 13: [8] [9] [10] [11] [12] [14] [16] [18] [20] [22] [24] [26] [28] [36] [48] [72]
+  color: 0 items, selected -1, text "", item height 13:
+  script: 6 items, selected 0, text "Western", item height 13: [Western] [Greek] [Turkish] [Baltic] [Central European] [Cyrillic]
+  boxes 0 0, focus 3E9 in 470, description "", sample 41 61 42 62 59 79 5A 7A
+  step F "Courier New"
+  step L ""
+  font: 10 items, selected 2, text "Courier New", item height 13: [Arial] [Courier] [Courier New] [Fixedsys] [MS Sans Serif] [MS Serif] [Small Fonts] [System] [Terminal] [Times New Roman]
+  style: 4 items, selected 3, text "Bold Italic", item height 13: [Regular] [Italic] [Bold] [Bold Italic]
+  size: 16 items, selected 4, text "12", item height 13: [8] [9] [10] [11] [12] [14] [16] [18] [20] [22] [24] [26] [28] [36] [48] [72]
+  color: 0 items, selected -1, text "", item height 13:
+  script: 6 items, selected 0, text "Western", item height 13: [Western] [Greek] [Turkish] [Baltic] [Central European] [Cyrillic]
+  boxes 0 0, focus 3E9 in 470, description "", sample 41 61 42 62 59 79 5A 7A
+  step F "Courier"
+  step L ""
+  font: 10 items, selected 1, text "Courier", item height 13: [Arial] [Courier] [Courier New] [Fixedsys] [MS Sans Serif] [MS Serif] [Small Fonts] [System] [Terminal] [Times New Roman]
+  style: 4 items, selected 3, text "Bold Italic", item height 13: [Regular] [Italic] [Bold] [Bold Italic]
+  size: 3 items, selected 1, text "12", item height 13: [10] [12] [15]
+  color: 0 items, selected -1, text "", item height 13:
+  script: 1 items, selected 0, text "Western", item height 13: [Western]
+  boxes 0 0, focus 3E9 in 470, description "", sample 41 61 42 62 59 79 5A 7A
+  step O ""
+  returned 1, error 0, flags 00040041, points 120, color 0000FF, type A701, style "Bold"
+  LOGFONT -16 0 0 0 700, 1 0 0, set 0, 1 2 1 49 "Courier"
+flags set, limits
+  dialog "Font": style 94C820C4 at 47,104 size 466x344 client 460x319 focus 3E9
+  font: 10 items, selected 0, text "Arial", item height 13: [Arial] [Courier] [Courier New] [Fixedsys] [MS Sans Serif] [MS Serif] [Small Fonts] [System] [Terminal] [Times New Roman]
+  style: 4 items, selected 3, text "Bold Italic", item height 13: [Regular] [Italic] [Bold] [Bold Italic]
+  size: 16 items, selected 4, text "12", item height 13: [8] [9] [10] [11] [12] [14] [16] [18] [20] [22] [24] [26] [28] [36] [48] [72]
+  color: 0 items, selected -1, text "", item height 13:
+  script: 6 items, selected 0, text "Western", item height 13: [Western] [Greek] [Turkish] [Baltic] [Central European] [Cyrillic]
+  boxes 0 0, focus 3E9 in 470, description "", sample 41 61 42 62 59 79 5A 7A
+  step V "2041"
+  answered 20000041, the program's flags are lParam
+  step L ""
+  font: 10 items, selected 0, text "Arial", item height 13: [Arial] [Courier] [Courier New] [Fixedsys] [MS Sans Serif] [MS Serif] [Small Fonts] [System] [Terminal] [Times New Roman]
+  style: 4 items, selected 3, text "Bold Italic", item height 13: [Regular] [Italic] [Bold] [Bold Italic]
+  size: 16 items, selected 4, text "12", item height 13: [8] [9] [10] [11] [12] [14] [16] [18] [20] [22] [24] [26] [28] [36] [48] [72]
+  color: 0 items, selected -1, text "", item height 13:
+  script: 6 items, selected 0, text "Western", item height 13: [Western] [Greek] [Turkish] [Baltic] [Central European] [Cyrillic]
+  boxes 0 0, focus 3E9 in 470, description "", sample 41 61 42 62 59 79 5A 7A
+  step F "Courier New"
+  step L ""
+  font: 10 items, selected 2, text "Courier New", item height 13: [Arial] [Courier] [Courier New] [Fixedsys] [MS Sans Serif] [MS Serif] [Small Fonts] [System] [Terminal] [Times New Roman]
+  style: 4 items, selected 3, text "Bold Italic", item height 13: [Regular] [Italic] [Bold] [Bold Italic]
+  size: 3 items, selected 2, text "12", item height 13: [10] [11] [12]
+  color: 0 items, selected -1, text "", item height 13:
+  script: 6 items, selected 0, text "Western", item height 13: [Western] [Greek] [Turkish] [Baltic] [Central European] [Cyrillic]
+  boxes 0 0, focus 3E9 in 470, description "", sample 41 61 42 62 59 79 5A 7A
+  step z "14"
+  step O ""
+  box "Font", style 94C80980
+    1 "OK"
+    440 ""
+    FFFF "Size must be between 10 and 12 points."
+  step X ""
+  returned 0, error 0, flags 00002041, points 0, color 0000FF, type 0000, style "Bold"
+  LOGFONT -16 0 0 0 700, 1 0 0, set 0, 0 0 0 0 "Arial"
+flags set, must exist
+  dialog "Font": style 94C820C4 at 47,104 size 466x344 client 460x319 focus 3E9
+  font: 10 items, selected 0, text "Arial", item height 13: [Arial] [Courier] [Courier New] [Fixedsys] [MS Sans Serif] [MS Serif] [Small Fonts] [System] [Terminal] [Times New Roman]
+  style: 4 items, selected 3, text "Bold Italic", item height 13: [Regular] [Italic] [Bold] [Bold Italic]
+  size: 16 items, selected 4, text "12", item height 13: [8] [9] [10] [11] [12] [14] [16] [18] [20] [22] [24] [26] [28] [36] [48] [72]
+  color: 0 items, selected -1, text "", item height 13:
+  script: 6 items, selected 0, text "Western", item height 13: [Western] [Greek] [Turkish] [Baltic] [Central European] [Cyrillic]
+  boxes 0 0, focus 3E9 in 470, description "", sample 41 61 42 62 59 79 5A 7A
+  step V "10041"
+  answered 20000041, the program's flags are lParam
+  step f "Nothing"
+  step O ""
+  box "Font", style 94C80980
+    1 "OK"
+    440 ""
+    FFFF "There is no font with that name.
+Click a font from the list of fonts."
+  step L ""
+  font: 10 items, selected -1, text "Nothing", item height 13: [Arial] [Courier] [Courier New] [Fixedsys] [MS Sans Serif] [MS Serif] [Small Fonts] [System] [Terminal] [Times New Roman]
+  style: 4 items, selected 3, text "Bold Italic", item height 13: [Regular] [Italic] [Bold] [Bold Italic]
+  size: 16 items, selected 4, text "12", item height 13: [8] [9] [10] [11] [12] [14] [16] [18] [20] [22] [24] [26] [28] [36] [48] [72]
+  color: 0 items, selected -1, text "", item height 13:
+  script: 6 items, selected 0, text "Western", item height 13: [Western] [Greek] [Turkish] [Baltic] [Central European] [Cyrillic]
+  boxes 0 0, focus 3E9 in 470, description "", sample 41 61 42 62 59 79 5A 7A
+  step X ""
+  returned 0, error 0, flags 00090041, points 120, color 0000FF, type 0000, style "Bold"
+  LOGFONT -16 0 0 0 700, 255 0 0, set 0, 3 2 1 34 "Arial"
+DWL_USER used
+  dialog "Font": style 94C820C4 at 47,104 size 466x344 client 460x319 focus 3E9
+  font: 10 items, selected 0, text "Arial", item height 13: [Arial] [Courier] [Courier New] [Fixedsys] [MS Sans Serif] [MS Serif] [Small Fonts] [System] [Terminal] [Times New Roman]
+  style: 4 items, selected 3, text "Bold Italic", item height 13: [Regular] [Italic] [Bold] [Bold Italic]
+  size: 16 items, selected 4, text "12", item height 13: [8] [9] [10] [11] [12] [14] [16] [18] [20] [22] [24] [26] [28] [36] [48] [72]
+  color: 0 items, selected -1, text "", item height 13:
+  script: 6 items, selected 0, text "Western", item height 13: [Western] [Greek] [Turkish] [Baltic] [Central European] [Cyrillic]
+  boxes 0 0, focus 3E9 in 470, description "", sample 41 61 42 62 59 79 5A 7A
+  step U ""
+  it was 0
+  step F "Courier New"
+  step L ""
+  font: 10 items, selected 2, text "Courier New", item height 13: [Arial] [Courier] [Courier New] [Fixedsys] [MS Sans Serif] [MS Serif] [Small Fonts] [System] [Terminal] [Times New Roman]
+  style: 4 items, selected 3, text "Bold Italic", item height 13: [Regular] [Italic] [Bold] [Bold Italic]
+  size: 16 items, selected 4, text "12", item height 13: [8] [9] [10] [11] [12] [14] [16] [18] [20] [22] [24] [26] [28] [36] [48] [72]
+  color: 0 items, selected -1, text "", item height 13:
+  script: 6 items, selected 0, text "Western", item height 13: [Western] [Greek] [Turkish] [Baltic] [Central European] [Cyrillic]
+  boxes 0 0, focus 3E9 in 470, description "", sample 41 61 42 62 59 79 5A 7A
+  step O ""
+  returned 1, error 0, flags 20000041, points 120, color 0000FF, type 2304, style "Bold"
+  LOGFONT -16 0 0 0 700, 255 0 0, set 0, 3 2 1 49 "Courier New"
 a wrong size
-  returned 0, error 1, flags 00000001, points 100, color 0000FF, type 2401, style "Bold"
-  LOGFONT -13 0 0 0 400, 0 0 0, set 0, 1 2 1 34 "MS Sans Serif"
+  returned 0, error 1, flags 00000001, points 120, color 0000FF, type 2304, style "Bold"
+  LOGFONT -16 0 0 0 700, 255 0 0, set 0, 3 2 1 49 "Courier New"
 a hook that is none
-  returned 0, error B, flags 00000009, points 100, color 0000FF, type 2401, style "Bold"
-  LOGFONT -13 0 0 0 400, 0 0 0, set 0, 1 2 1 34 "MS Sans Serif"
+  returned 0, error B, flags 00000009, points 120, color 0000FF, type 2304, style "Bold"
+  LOGFONT -16 0 0 0 700, 255 0 0, set 0, 3 2 1 49 "Courier New"
 done
