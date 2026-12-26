@@ -807,8 +807,11 @@ jit_fn! {
         // SAFETY: translated code passes the CPU and context the execution
         // loop entered it with, and its own block, which outlive the call.
         let (cpu, ctx, data) = unsafe { (&mut *cpu, &mut *ctx, &mut *data) };
-        let _profile = crate::profile::zone(crate::profile::Zone::JitFallback);
         let ix = ix as usize;
+        if super::block::win32_trap(&data.instrs[ix]) {
+            return win32_call(cpu, ctx, data, ix);
+        }
+        let _profile = crate::profile::zone(crate::profile::Zone::JitFallback);
         let instr = &data.instrs[ix];
         let handler = data.handlers[ix];
         ctx.calls.fallback[instr.mnemonic() as usize] += 1;
@@ -906,6 +909,83 @@ jit_fn! {
             }
         }
     }
+}
+
+/// Instruction `ix` of a block, a trap into the built-in Windows: run the
+/// function as the interpreter does (`exec::win32_trap`). Returns 0 where
+/// the block goes on with the stub's return, or an exit code as
+/// `jit_fallback` does.
+///
+/// The function may do anything: switch threads, call the program back,
+/// change its memory's pages, take time or end the process. What it did
+/// isn't asked of it. The block goes on only where everything the
+/// execution loop looks at before an instruction, and everything the code
+/// after it was translated for, is as it was (`call_goes_on`). All the
+/// rest of the machine is in the `Cpu`, where the code reads it again.
+/// The block itself stays: the engine drops blocks only between two
+/// entries of translated code, whatever the function writes, and nothing
+/// a function reaches has the engine (`exec::Fetch` holds it).
+fn win32_call(cpu: &mut Cpu, ctx: &mut JitCtx, data: &mut BlockData, ix: usize) -> u32 {
+    ctx.calls.win32 += 1;
+    let phys = data.phys_of(ix);
+    let at = data.offset(ix);
+    let id = crate::win32::trap_id([data.bytes[at + 2], data.bytes[at + 3], data.bytes[at + 4]]);
+    cpu.set_eip(data.eips[ix]);
+    let next = data.eips[ix].wrapping_add(crate::win32::TRAP_LEN);
+    let gens = data.gens_now(&cpu.bus.page_gen);
+    let time = (cpu.bus.clock.deadline, cpu.bus.a20_mask());
+    let (epoch, cs_base) = (cpu.tlb.epoch, cpu.seg_cache(Seg::CS).base);
+    let run = || crate::exec::win32_trap(cpu, phys, id);
+    match catch_unwind(AssertUnwindSafe(run)) {
+        Ok(true) => {}
+        Ok(false) => {
+            // No trap of the running process's: the invalid opcode it is.
+            ctx.fault = Fault::UD;
+            return EXIT_FAULT;
+        }
+        Err(payload) => {
+            ctx.panic = Some(payload);
+            return EXIT_PANIC;
+        }
+    }
+    let same = cpu.eip() == next
+        && cpu.tlb.epoch == epoch
+        && cpu.seg_cache(Seg::CS).base == cs_base
+        && !loop_would_act(cpu, time, (data.count() - ix) as u64)
+        && call_goes_on(cpu, ctx);
+    if !same {
+        // The block ran under the CS it was entered with.
+        (ctx.far_block, ctx.far_base) = (data as *const BlockData, cs_base);
+        ctx.calls.win32_left += 1;
+        return EXIT_AFTER;
+    }
+    // The function may have changed what a card has queued or shows.
+    vga_state(cpu, ctx);
+    card_state(cpu, ctx);
+    if data.gens_now(&cpu.bus.page_gen) != gens {
+        return written(cpu, data, ix);
+    }
+    0
+}
+
+/// Whether, after a call of the built-in Windows, the execution loop would
+/// go on in translated code of the same mode without doing anything first
+/// (`exec::run`), as far as `win32_call` and `loop_would_act` don't look:
+/// no thread's code waits for a swap's turn, no loop is watched, no sound
+/// is due, no single step, breakpoint or interrupt shadow, and the code
+/// and stack sizes, paging, privilege level and flat segments as the
+/// blocks were translated for.
+fn call_goes_on(cpu: &Cpu, ctx: &JitCtx) -> bool {
+    let code32 = (cpu.seg_cache(Seg::CS).attr & crate::cpu::ATTR_DB != 0) as u32;
+    let mode = code32 | (cpu.stack32() as u32) << 2 | super::env_bits(cpu);
+    mode == ctx.mode
+        && !cpu.bus.observe.watching()
+        && !cpu.bus.audio_feed.looks.wanted()
+        && cpu.bus.hold.is_none()
+        && !cpu.irq_shadow
+        && !cpu.get_cpu_flag(crate::cpu::CpuFlags::TF)
+        && !cpu.code_breakpoints()
+        && cpu.dynamic_active()
 }
 
 /// `jit_far_ret`'s result where the instruction's handler runs it.

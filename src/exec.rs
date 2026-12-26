@@ -1264,7 +1264,7 @@ fn dynamic<const HOT: bool, const PROF: bool>(
         || crate::dynrec::TAIL_STARTS && in_tail(cpu, &at, fetch.ram.len()))
         && at.phys_ip >> 12 != crate::mouse::CALLBACK_STUB >> 12
         && !cpu.in_shell_code()
-        && !is_service_trap(fetch.ram, at.phys_ip);
+        && !crate::dynrec::trap_for_interpreter(cpu, at.phys_ip, at.code32);
     if !translatable {
         return execute_at::<false, false, PROF>(cpu, fetch, hook, at);
     }
@@ -1988,7 +1988,7 @@ fn trap_bytes<const N: usize>(
 }
 
 /// The trap of the built-in Windows with id `id` (`service_trap`).
-fn win32_trap(cpu: &mut Cpu, phys_ip: usize, id: u32) -> bool {
+pub(crate) fn win32_trap(cpu: &mut Cpu, phys_ip: usize, id: u32) -> bool {
     if !crate::win32::accepts(cpu, phys_ip, id) {
         return false;
     }

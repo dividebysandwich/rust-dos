@@ -551,6 +551,8 @@ fn dynrec_json(a: &Totals, b: &Totals, c: &rust_dos::profile::Counters, top: usi
                 "lar": d(p.lar, q.lar),
                 "fetch": d(p.fetch, q.fetch),
                 "smc_check": d(p.smc_check, q.smc_check),
+                "win32": d(p.win32, q.win32),
+                "win32_left": d(p.win32_left, q.win32_left),
                 "fpu": d(p.fpu, q.fpu),
             })
         }
