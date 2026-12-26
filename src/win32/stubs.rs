@@ -309,6 +309,14 @@ fn takes_system_lock(id: u32) -> bool {
     has_bit(BITS.get_or_init(|| bits(super::ddraw::system_lock::takes)), id)
 }
 
+/// Whether `call` may do something before the function of the id `id`
+/// besides reading its arguments: draw what a ToadForce has queued, or
+/// wait for the system's lock.
+#[cfg(test)]
+pub(crate) fn comes_first(id: u32) -> bool {
+    settles(id) || takes_system_lock(id)
+}
+
 /// A bit for the id of every built-in DLL's function, on where `pick`
 /// holds for the DLL's name and the function's.
 fn bits(pick: impl Fn(&str, &str) -> bool) -> Vec<u64> {

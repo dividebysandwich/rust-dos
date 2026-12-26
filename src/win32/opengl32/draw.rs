@@ -1526,7 +1526,7 @@ pub(super) fn draw_fragments(
 }
 
 /// Whether a primitive is one there is.
-fn valid_kind(kind: u32) -> bool {
+pub(super) fn valid_kind(kind: u32) -> bool {
     kind <= GL_POLYGON
 }
 
@@ -1543,9 +1543,15 @@ pub fn begin(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     // A glBegin between glBegin and glEnd doesn't get here: the calls
     // are refused there (`lists::refused`).
-    c.begin = Some(args[0]);
-    c.vertices.clear();
+    start(c, args[0]);
     Some(0)
+}
+
+/// Gather the vertices of a primitive of the kind `kind` from here on.
+#[inline]
+pub(super) fn start(c: &mut Context, kind: u32) {
+    c.begin = Some(kind);
+    c.vertices.clear();
 }
 
 /// glEnd().
@@ -1592,9 +1598,14 @@ fn texture_coords(m: &Option<Matrix>, t: [f32; 4]) -> [f32; 4] {
 /// coordinates, between glBegin and glEnd.
 pub fn vertex(cpu: &mut Cpu, position: [f32; 4]) {
     let _profile = crate::profile::zone(crate::profile::Zone::OpenGlVertex);
-    let Some(c) = ctx(cpu) else {
-        return;
-    };
+    if let Some(c) = ctx(cpu) {
+        add_vertex(c, position);
+    }
+}
+
+/// `vertex` in the context `c`.
+#[inline]
+pub(super) fn add_vertex(c: &mut Context, position: [f32; 4]) {
     if c.begin.is_none() {
         return;
     }

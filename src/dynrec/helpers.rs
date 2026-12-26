@@ -931,6 +931,9 @@ fn win32_call(cpu: &mut Cpu, ctx: &mut JitCtx, data: &mut BlockData, ix: usize) 
     let at = data.offset(ix);
     let id = crate::win32::trap_id([data.bytes[at + 2], data.bytes[at + 3], data.bytes[at + 4]]);
     cpu.set_eip(data.eips[ix]);
+    if crate::win32::opengl32::direct::call(cpu, id, phys) {
+        return 0;
+    }
     let next = data.eips[ix].wrapping_add(crate::win32::TRAP_LEN);
     let gens = data.gens_now(&cpu.bus.page_gen);
     let time = (cpu.bus.clock.deadline, cpu.bus.a20_mask());
