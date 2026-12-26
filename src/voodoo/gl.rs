@@ -766,7 +766,7 @@ pub struct VoodooGl {
     /// (`run_early`) since the last frame.
     ran_early: bool,
     /// Where `read_buffer` picks one sample of each block of a scaled
-    /// colour buffer.
+    /// colour buffer, and `copy` keeps the rows it moves within one.
     picked: RefCell<Scratch>,
     /// Where `read_buffer` resolves a multisampled depth buffer.
     resolved: RefCell<Scratch>,
@@ -1030,6 +1030,13 @@ impl VoodooGl {
         if made.reads.is_some() {
             let started = std::time::Instant::now();
             made.read_problem = made.check_reads(gl).err();
+            if made.read_problem.is_some() {
+                // What the driver refused left its errors queued, where the
+                // next check of the context's errors (xBRZ's allocation,
+                // for one) would take them for its own.
+                // SAFETY: see `VoodooGl`.
+                unsafe { readback::drop_errors(gl) };
+            }
             if let Some(reads) = &mut made.reads {
                 reads.tried = started.elapsed();
             }
@@ -1569,10 +1576,13 @@ impl VoodooGl {
     /// block of `scale` by `scale` pixels: every sample of a pixel of the
     /// destination gets the source's pixel as resolved, which is what a
     /// read back of either takes (`read_buffer`). Without samples it is a
-    /// blit between the framebuffers. With them it is a quad drawn from
-    /// the source's texture into the destination's samples, as OpenGL
-    /// blits into a framebuffer of samples only from one with the same
-    /// rectangle.
+    /// blit between the framebuffers, and within one buffer two of them,
+    /// through the colour scratch: OpenGL ES refuses a blit from a buffer
+    /// into itself, also where the rectangles share no pixel (section
+    /// 4.3.3 of its 3.0.6 specification). With samples it is a quad drawn
+    /// from the source's texture into the destination's samples, as
+    /// OpenGL blits into a framebuffer of samples only from one with the
+    /// same rectangle.
     fn copy(&mut self, gl: &glow::Context, copy: &BufferCopy) {
         let [left, right, top, bottom] = copy.rect;
         let [x, y] = copy.src;
@@ -1595,7 +1605,17 @@ impl VoodooGl {
             gl.disable(glow::SCISSOR_TEST);
             gl.color_mask(true, true, true, true);
             if to.samples.is_none() {
-                gl.bind_framebuffer(glow::READ_FRAMEBUFFER, Some(from.fbo));
+                let (source, y) = if copy.from == copy.to {
+                    // The rows whole, as `pick` takes them.
+                    let mut scratch = self.picked.borrow_mut();
+                    match pick(gl, &mut scratch, from.fbo, (sw, y), 1, (sw, h)) {
+                        Some(rows) => (rows, 0),
+                        None => (from.fbo, y),
+                    }
+                } else {
+                    (from.fbo, y)
+                };
+                gl.bind_framebuffer(glow::READ_FRAMEBUFFER, Some(source));
                 gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, Some(to.fbo));
                 let (bits, nearest) = (glow::COLOR_BUFFER_BIT, glow::NEAREST);
                 let (x1, y1, right, bottom) = (x + w, y + h, left + w, top + h);
@@ -2652,14 +2672,9 @@ fn blend_copy_ready(
             eprintln!("[VOODOO] no copy of the buffer to blend with: {e}");
             // A failed allocation leaves its error queued, where the next
             // check of the context's errors (xBRZ's allocation, for one)
-            // would take it for its own. A lost context may keep
-            // reporting, so the reads stop after a few.
+            // would take it for its own.
             // SAFETY: see `VoodooGl`.
-            for _ in 0..8 {
-                if unsafe { gl.get_error() } == glow::NO_ERROR {
-                    break;
-                }
-            }
+            unsafe { readback::drop_errors(gl) };
         }
         *copy = Some((new.ok(), key));
     }
@@ -3146,9 +3161,11 @@ pub(crate) mod tests {
     /// Every 3dfx shader compiles in every dialect a context may take (the
     /// per-sample program in GLSL 1.50 only, the one `VoodooGl` makes it
     /// in), where glslang's validator is installed. OpenGL ES is what
-    /// RetroArch has on Android, and no OpenGL test runs it. CI sets
-    /// `RUST_DOS_REQUIRE_GLSLANG`, so that there a missing validator fails
-    /// the test instead of skipping it.
+    /// RetroArch has on Android, and CI runs no OpenGL test on it: run by
+    /// hand with `VOODOO_TEST_GLES=1`, the tests that take
+    /// `test_context_either` draw on it. CI sets `RUST_DOS_REQUIRE_GLSLANG`,
+    /// so that there a missing validator fails the test instead of skipping
+    /// it.
     #[test]
     fn sources_compile() {
         use super::*;
@@ -3341,9 +3358,10 @@ pub(crate) mod tests {
     }
 
     /// What the renderer has of the card's memory after 2D operations,
-    /// and its buffers after a surface was loaded, read back, are what the
-    /// tests' model of it works out, with the memory in one layer of the
-    /// host's texture and in many.
+    /// and its buffers after a surface was loaded and pixels were copied
+    /// within a buffer and between two, read back, are what the tests'
+    /// model of it works out, with the memory in one layer of the host's
+    /// texture and in many.
     #[test]
     #[ignore = "requires a desktop OpenGL context"]
     fn memory_and_2d_operations_read_back_as_the_model_has_them() {
@@ -3425,6 +3443,18 @@ pub(crate) mod tests {
                 to: 0x7_8000,
                 plane: plane(0x8000, 256, 4, false),
                 size: [w, h],
+            }),
+            Command::Copy(BufferCopy {
+                from: 0x7_0000,
+                to: 0x7_0000,
+                src: [2, 1],
+                rect: [30, 60, 22, 42],
+            }),
+            Command::Copy(BufferCopy {
+                from: 0x7_0000,
+                to: 0x7_8000,
+                src: [25, 20],
+                rect: [10, 45, 3, 28],
             }),
         ];
         let mut model = Model::default();

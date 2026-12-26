@@ -59,9 +59,9 @@ pub struct CardsGl {
     voodoo: Rc<RefCell<Option<VoodooGl>>>,
     /// Why OpenGL can't draw the 3dfx card, once it couldn't.
     voodoo_failed: Option<String>,
-    /// Whether the log said what of a 3dfx card's work stays on the CPU
+    /// What the log said last of a 3dfx card's work that stays on the CPU
     /// beside OpenGL: a Banshee's 2D operations, or all of it.
-    gpu_2d_said: bool,
+    cpu_work_said: Option<String>,
     /// The mark that the 3dfx card's renderer is being set up, kept to
     /// the frame after.
     voodoo_guard: Option<SetupGuard>,
@@ -88,7 +88,7 @@ impl CardsGl {
             texture_barrier,
             voodoo: Rc::new(RefCell::new(None)),
             voodoo_failed: None,
-            gpu_2d_said: false,
+            cpu_work_said: None,
             voodoo_guard: None,
             toadforce: HostSlot::default(),
             toadforce_guard: None,
@@ -195,24 +195,23 @@ impl CardsGl {
                 .map(str::to_string)
         };
         // The log says that, or why a Banshee's 2D operations stay in
-        // software for want of their program, the first time.
-        if !self.gpu_2d_said {
-            let line = match &read_problem {
-                Some(problem) => Some(format!(
-                    "[3DFX] The CPU draws everything too, as OpenGL's pixels can't be read \
-                     back: {problem}"
-                )),
-                None if recording.scanout.is_some() => {
-                    let voodoo = self.voodoo.borrow();
-                    let problem = voodoo.as_ref().and_then(|v| v.gpu_2d_problem());
-                    problem.map(|p| format!("[3DFX] 2D operations stay on the CPU: {p}"))
-                }
-                None => None,
-            };
-            if let Some(line) = line {
-                bus.log_string(&line);
-                self.gpu_2d_said = true;
+        // software for want of their program: once, and again when another
+        // renderer (a new `voodoo_msaa`) has another problem.
+        let line = match &read_problem {
+            Some(problem) => Some(format!(
+                "[3DFX] The CPU draws everything too, as OpenGL's pixels can't be read \
+                 back: {problem}"
+            )),
+            None if recording.scanout.is_some() => {
+                let voodoo = self.voodoo.borrow();
+                let problem = voodoo.as_ref().and_then(|v| v.gpu_2d_problem());
+                problem.map(|p| format!("[3DFX] 2D operations stay on the CPU: {p}"))
             }
+            None => None,
+        };
+        if let Some(line) = line.filter(|line| self.cpu_work_said.as_ref() != Some(line)) {
+            bus.log_string(&line);
+            self.cpu_work_said = Some(line);
         }
         changed |= self.voodoo.borrow_mut().as_mut().is_some_and(|voodoo| {
             voodoo.set_dither(settings.dither);

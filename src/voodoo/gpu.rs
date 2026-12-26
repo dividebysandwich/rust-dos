@@ -285,9 +285,13 @@ pub(crate) struct DrawnToo([Cell<u64>; TOO.len()]);
 /// (`gpu_link_problem` has the reason, if it is one that lasts), reads get
 /// the software rasterizer's pixels (`voodoo_readback=exact`), the
 /// renderer lacks alpha planes a triangle read, the display wants the
-/// picture from the card's memory, the program reads the buffer often
-/// (`gpu_wait`), or the job doesn't stay in the renderer's buffers.
-const TOO: [&str; 6] = ["no_link", "exact", "alpha", "picture", "read", "place"];
+/// picture from the card's memory, the program read the pixel counters
+/// (`Voodoo::deferring`), it reads the buffer often (`gpu_wait`), or the
+/// job may draw outside the renderer's buffers or stipples from pixel to
+/// pixel.
+const TOO: [&str; 7] = [
+    "no_link", "exact", "alpha", "picture", "counters", "read", "place",
+];
 
 impl DrawnToo {
     pub fn describe(&self) -> serde_json::Value {
@@ -322,7 +326,8 @@ impl Voodoo {
     /// Give the card the renderer to do its 2D operations with, or take
     /// it away (the renderer stops): what only the GPU had is read back
     /// first. Taking it away logs how many pages that read back, once
-    /// for each time the renderer goes.
+    /// for each time the renderer goes. Either way the reason there was no
+    /// link goes, until the front end says it again.
     pub fn set_gpu_link(&mut self, link: Option<Box<dyn GpuLink>>) {
         let before = self.gpu.get_mut().read_back;
         self.gpu_sync_all();
@@ -332,6 +337,7 @@ impl Voodoo {
             eprintln!("[3DFX] the OpenGL renderer let go of the card: {pages} pages read back");
         }
         gpu.link = link;
+        gpu.link_problem = None;
     }
 
     /// Why the front end gives the card no link to the renderer while
@@ -355,10 +361,12 @@ impl Voodoo {
             2
         } else if self.banshee.is_some() && self.software_picture {
             3
-        } else if placed && hot {
+        } else if self.counters_read.get() {
             4
-        } else {
+        } else if placed && hot {
             5
+        } else {
+            6
         };
         let count = &self.gpu_too.0[why];
         count.set(count.get() + 1);

@@ -775,7 +775,8 @@ OpenGL renderer does more work than the card it draws for:
   back their frame buffer, a Voodoo3's 2D engine working on the 3D's
   picture, screenshots and save states all do that.
 * A blended triangle in a game that dithers needs a barrier or a copy of the
-  picture before it is drawn ([the 3dfx OpenGL
+  picture before it is drawn, unless an OpenGL ES driver gives the shader
+  the pixel under it ([the 3dfx OpenGL
   renderer](#the-3dfx-opengl-renderer)).
 
 A weak integrated graphics chip, such as an older laptop's, can take longer
@@ -1658,26 +1659,29 @@ blends and dithers the shader does the blend itself, the card's way,
 with the pixels under the triangle. Where the driver has a texture
 barrier (OpenGL 4.5, `GL_ARB_texture_barrier` or
 `GL_NV_texture_barrier`) the shader reads them from the buffer it draws
-into, behind a barrier. Otherwise, and with `voodoo_msaa`, they are
-copied out of the buffer before the triangle is drawn, and the shader
-reads them from the copy. With `voodoo_msaa` the copy keeps every
-sample, and the triangle is drawn once for each sample, which blends
-with what that sample holds, so two blended triangles that share an
-edge each blend with their own samples along it. That needs
-`GL_ARB_sample_shading` and multisample textures with as many samples
-as `voodoo_msaa`; without them each sample blends with its pixel's
-samples averaged, which leaves a dark line along such edges, and
-stderr says `blending pixels, not samples`. Drawing a blended triangle
-once a sample takes more of the GPU's time the more samples there are.
-At `voodoo_scale=1` such a triangle comes out as the software
-rasterizer draws it too. Triangles of one draw that overlap go after a
-barrier or over a copy each, so each blends with what the one before
-drew. The texture units' dithered level of detail (textureMode bit 4)
-follows the setting as well. Frame buffer writes and the Voodoo2's
-blitter show what the card's memory holds, dithered or not, whatever
-the setting. The Voodoo2's and Voodoo3's video output filter, which
-partly smooths the pattern on the card's own output, isn't modelled:
-with the setting on, the pattern shows as the card writes it.
+into, behind a barrier. An OpenGL ES driver with
+`GL_EXT_shader_framebuffer_fetch` or `GL_ARM_shader_framebuffer_fetch`
+gives the shader the pixel under it, with no barrier and no copy.
+Otherwise, and with `voodoo_msaa`, they are copied out of the buffer
+before the triangle is drawn, and the shader reads them from the copy.
+With `voodoo_msaa` the copy keeps every sample, and the triangle is
+drawn once for each sample, which blends with what that sample holds,
+so two blended triangles that share an edge each blend with their own
+samples along it. That needs `GL_ARB_sample_shading` and multisample
+textures with as many samples as `voodoo_msaa`; without them each
+sample blends with its pixel's samples averaged, which leaves a dark
+line along such edges, and stderr says `blending pixels, not samples`.
+Drawing a blended triangle once a sample takes more of the GPU's time
+the more samples there are. At `voodoo_scale=1` such a triangle comes
+out as the software rasterizer draws it too. Triangles of one draw that
+overlap go after a barrier or over a copy each, where the shader needs
+one, so each blends with what the one before drew. The texture units'
+dithered level of detail (textureMode bit 4) follows the setting as
+well. Frame buffer writes and the Voodoo2's blitter show what the card's
+memory holds, dithered or not, whatever the setting. The Voodoo2's and
+Voodoo3's video output filter, which partly smooths the pattern on the
+card's own output, isn't modelled: with the setting on, the pattern
+shows as the card writes it.
 
 The dithering costs a few more instructions a pixel in the shader, and
 nothing on the host's CPU. On an Intel UHD Graphics 770 at the default

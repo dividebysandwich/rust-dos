@@ -1838,6 +1838,7 @@ mod tests {
         assert_eq!(status(&v)["gpu_link_problem"], "no program");
         let log: std::rc::Rc<std::cell::RefCell<Vec<String>>> = std::rc::Rc::default();
         v.set_gpu_link(Some(Box::new(Renderer(std::rc::Rc::clone(&log)))));
+        assert!(status(&v)["gpu_link_problem"].is_null(), "there is a link");
         glide_frames(&mut v, 1);
         let exact = count(&v, "exact");
         assert!(exact > 0);
@@ -1847,6 +1848,23 @@ mod tests {
             (count(&v, "no_link"), count(&v, "exact")),
             (unlinked, exact)
         );
+        // A fill past the end of the buffer's rows is drawn at once.
+        let placed = count(&v, "place");
+        write(&mut v, CLIP_LEFT_RIGHT, 700);
+        write(&mut v, CLIP_LOW_Y_HIGH_Y, 10);
+        write(&mut v, FASTFILL_CMD, 0);
+        assert_eq!(count(&v, "place"), placed + 1);
+        // Once the program read a pixel counter, software draws every job
+        // to count its pixels.
+        v.register_read(crate::voodoo::regs::FBI_PIXELS_OUT as u32, Now::default());
+        glide_frames(&mut v, 1);
+        assert!(count(&v, "counters") > 0);
+        assert_eq!(count(&v, "place"), placed + 1);
+        // The reason there is no link goes with the renderer.
+        v.set_gpu_link(None);
+        v.set_gpu_link_problem(Some("no program".to_string()));
+        v.set_mirror(false);
+        assert!(status(&v)["gpu_link_problem"].is_null(), "no renderer");
     }
 
     #[test]
