@@ -5933,16 +5933,9 @@ impl Gen<'_> {
             self.guarded(slot);
             dynasm!(self.ops ; .arch x64 ; =>next);
         }
-        // A block with a link not made yet has this place linked, also
-        // where the engine's table has it. (Misses make the last link
-        // after the others.)
-        let last = (LINKS as i32 - 1) * 8;
-        dynasm!(self.ops
-            ; .arch x64
-            ; mov rax, QWORD [rdx + DATA_LINKS + last]
-            ; cmp rax, QWORD [rdx + DATA_STUBS + last]
-            ; je =>miss
-        );
+        // Until each of its links has been made, the block has this place
+        // linked, also where the engine's table has it.
+        dynasm!(self.ops ; .arch x64 ; cmp DWORD [rdx + DATA_RETURNS_LINKED], 0 ; je =>miss);
         // The engine's place for the EIP (see `Return`), made in this
         // block's mode, with its guard checked as a link's.
         let g = RETURN_GUARD;

@@ -86,11 +86,11 @@ pub struct Guard {
 pub const RETURN_BITS: u32 = 14;
 
 /// A place a return or indirect call went to, in a table for all blocks
-/// indexed by its EIP's low bits: the x86-64 code of one whose own links
-/// lead elsewhere (a function called from many places in turn) goes there
-/// without the execution loop where its guard holds as a link's would,
-/// in the same mode (`Key::mode`, which no block has where `mode` is
-/// `u32::MAX`).
+/// indexed by its EIP's low bits: the code of one whose own links are all
+/// made and lead elsewhere (a function called from many places in turn)
+/// goes there without the execution loop where its guard holds as a
+/// link's would, in the same mode (`Key::mode`, which no block has where
+/// `mode` is `u32::MAX`).
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct Return {
@@ -126,6 +126,13 @@ pub struct BlockData {
     /// The block's index in the translator's table. (These first fields
     /// share a cache line, which the execution loop reads after a block.)
     pub id: u32,
+    /// 1 once all of the block's return links have led to a block at the
+    /// same time, 0 until then: its code then looks in the engine's table
+    /// (`Return`) for a place none of them leads to, and until then leaves
+    /// to have a link made. It stays 1 when a block they lead to is thrown
+    /// away, so that a function returning into code that is rewritten all
+    /// the time doesn't leave once more for each rewrite.
+    pub returns_linked: u32,
     /// Where the block's last instruction runs on into the next page
     /// (`crosses`): the physical address of that page, how many of its
     /// first bytes the instruction has (after the `len` in its own page,
@@ -605,6 +612,7 @@ impl Decoded {
             guards: [Guard::default(); LINKS],
             sites: Box::new([]),
             id: 0,
+            returns_linked: 0,
             next,
             next_len,
             next_gen: 0,

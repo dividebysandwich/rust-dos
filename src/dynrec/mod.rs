@@ -961,6 +961,9 @@ mod engine {
             if old == Some(to) {
                 return;
             }
+            if source.targets[RETURN_LINK..].iter().all(Option::is_some) {
+                data.returns_linked = 1;
+            }
             if let Some(old) = old {
                 self.drop_backlink(old, from, slot);
             }
