@@ -4564,32 +4564,23 @@ impl Gen<'_> {
 
     /// Leave through the return (or indirect call) link to EIP `t`, if
     /// there is one (see `guarded`), else to the execution loop, to be
-    /// linked. X1 is the block. After a far transfer (`far`) the blocks
-    /// may be another mode's, which the context has (see
-    /// `x64::Gen::returned`).
+    /// linked. X1 is the block. With `far`, the blocks may be another
+    /// mode's, which the context has (see `x64::Gen::returned`).
     fn returned(&mut self, t: T, far: bool) {
         let miss = *self.return_miss.get_or_insert_with(|| self.ops.new_dynamic_label());
         for slot in RETURN_LINK..LINKS {
             let next = self.ops.new_dynamic_label();
             let g_eip = DATA_GUARDS as u32 + slot as u32 * GUARD_SIZE as u32 + GUARD_EIP as u32;
             dynasm!(self.ops ; .arch aarch64 ; ldr w2, [x1, g_eip] ; cmp W(r(t)), w2 ; b.ne =>next);
-            if far {
+            // After a segment load too: `check_flat` has links made to blocks
+            // of other modes. (Without `far`, the context's mode is still
+            // the block's.)
+            if far || self.loaded_segs != 0 {
                 let g_mode = DATA_GUARDS as u32 + slot as u32 * GUARD_SIZE as u32 + GUARD_MODE as u32;
                 dynasm!(self.ops
                     ; .arch aarch64
                     ; ldr w2, [x20, CTX_MODE as u32]
                     ; ldr w3, [x1, g_mode]
-                    ; cmp w2, w3
-                    ; b.ne =>next
-                );
-            } else if self.loaded_segs != 0 {
-                // `check_flat` has links made to blocks of other modes.
-                let g_mode =
-                    DATA_GUARDS as u32 + slot as u32 * GUARD_SIZE as u32 + GUARD_MODE as u32;
-                self.mov32(3, self.env.bits);
-                dynasm!(self.ops
-                    ; .arch aarch64
-                    ; ldr w2, [x1, g_mode]
                     ; cmp w2, w3
                     ; b.ne =>next
                 );

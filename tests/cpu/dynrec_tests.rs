@@ -1976,14 +1976,23 @@ enum LoopIn {
     BigReal,
 }
 
+/// How `segment_load_twins`' function leaves: by a near return, by a jump
+/// through a register, or by a far return to the same code segment.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum LeaveBy {
+    Ret,
+    Jump,
+    FarRet,
+}
+
 /// A loop that loads ES with `outer`, then calls a function that loads it
-/// with `inner` and `outer` in turn, and leaves by a near return, or by a
-/// jump through a register (`jump`). Where it goes on, code adds through
-/// ES, and so does the code that it jumps to from there. #GP is recorded.
+/// with `inner` and `outer` in turn, and leaves by `leave`. Where it goes
+/// on, code adds through ES, and so does the code that it jumps to from
+/// there. #GP is recorded.
 ///
 /// The function's block is entered with `outer` in ES. So the links it
 /// leaves through are made to blocks for both, at one EIP.
-fn segment_load_twins(how: LoopIn, jump: bool, outer: u16, inner: u16) -> (Rig, Rig) {
+fn segment_load_twins(how: LoopIn, leave: LeaveBy, outer: u16, inner: u16) -> (Rig, Rig) {
     const PM16: u32 = 0x8000;
     // From the loop's start.
     const FUNC: u32 = 0x100;
@@ -2048,6 +2057,10 @@ fn segment_load_twins(how: LoopIn, jump: bool, outer: u16, inner: u16) -> (Rig, 
             a.jz(load)?;
             a.mov(edx, outer as u32)?;
             a.set_label(&mut load)?;
+            if leave == LeaveBy::FarRet {
+                // CS, above the near call's return address.
+                a.push(cs)?;
+            }
             a.call(to(FUNC))?;
             add(a, 0x100)?;
             // EBX counts from 0: ODD with `inner`, EVEN with `outer`, EVEN
@@ -2060,17 +2073,18 @@ fn segment_load_twins(how: LoopIn, jump: bool, outer: u16, inner: u16) -> (Rig, 
         });
         part(FUNC, &|a| {
             a.mov(es, dx)?;
-            if jump {
+            match leave {
+                LeaveBy::Ret => a.ret(),
+                LeaveBy::FarRet => a.retf(),
                 // (Its width is the code's.)
-                if how == LoopIn::Code32 {
+                LeaveBy::Jump if how == LoopIn::Code32 => {
                     a.pop(eax)?;
                     a.jmp(eax)
-                } else {
+                }
+                LeaveBy::Jump => {
                     a.pop(ax)?;
                     a.jmp(ax)
                 }
-            } else {
-                a.ret()
             }
         });
         for at in [ODD, EVEN] {
@@ -2096,19 +2110,24 @@ const SHORT: u16 = FREE + 24;
 const READ_ONLY: u16 = FREE + 32;
 
 /// Run `segment_load_twins` for each pair of ES before the function and in
-/// it, with a return and with a jump, and check both machines with `check`.
-/// Where they don't agree, the failure names every such case.
+/// it, leaving in each way, and check the machine with `check`. A failure
+/// names every case that went wrong.
 fn segment_loads_agree(how: LoopIn, pairs: &[(u16, u16)], check: impl Fn(&Rig) -> bool) {
     let mut wrong = Vec::new();
     for &(outer, inner) in pairs {
-        for jump in [false, true] {
-            let (mut a, mut b) = segment_load_twins(how, jump, outer, inner);
+        for leave in [LeaveBy::Ret, LeaveBy::Jump, LeaveBy::FarRet] {
+            let (mut a, mut b) = segment_load_twins(how, leave, outer, inner);
             let ran = lockstep_with(&mut a.cpu, &mut b.cpu, 2000, 997, true, |_, _| {});
-            match ran {
-                Err(e) => wrong.push(format!("ES {outer:X}, then {inner:X}, jump {jump}: {e}")),
-                Ok(_) => assert!(halted(&a.cpu) && check(&a), "ES {outer:X}, then {inner:X}"),
-            }
-            assert!(!AVAILABLE || b.cpu.dynrec.stats().runs > 0);
+            let stats = b.cpu.dynrec.stats();
+            // (The returns go on through links, to blocks of both modes.)
+            let linked = !AVAILABLE || stats.runs > 0 && stats.return_misses < 100;
+            let why = match ran {
+                Err(e) => e,
+                Ok(_) if !halted(&a.cpu) || !check(&a) => "the program went wrong".to_string(),
+                Ok(_) if !linked => format!("not through links: {stats:?}"),
+                Ok(_) => continue,
+            };
+            wrong.push(format!("ES {outer:X}, then {inner:X}, {leave:?}: {why}"));
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
@@ -2116,7 +2135,9 @@ fn segment_loads_agree(how: LoopIn, pairs: &[(u16, u16)], check: impl Fn(&Rig) -
 
 /// Whether code reached by `segment_load_twins`' jumps added behind `DATA`.
 fn added_behind_the_base(rig: &Rig) -> bool {
-    [0x100, 0x200, 0x300].iter().all(|at| rig.cpu.bus.read_32(DATA as usize + at) != 0)
+    [0x100, 0x200, 0x300]
+        .iter()
+        .all(|at| rig.cpu.bus.read_32(DATA as usize + at) != 0)
 }
 
 #[test]
@@ -2138,8 +2159,14 @@ fn code_after_a_return_with_a_flat_segment_isnt_taken_for_one_with_a_base() {
 #[test]
 fn a_return_after_a_load_of_a_short_or_read_only_segment_checks_it() {
     // The blocks for a flat ES, and for one with a base and 4 GB, leave
-    // out the limit and the rights.
-    let pairs = [(SHORT, DATA32), (SHORT, BIG_BASED), (READ_ONLY, DATA32), (READ_ONLY, BASED)];
+    // out the limit and the rights. The one for a base and 64 KB leaves
+    // out the rights.
+    let pairs = [
+        (SHORT, DATA32),
+        (SHORT, BIG_BASED),
+        (READ_ONLY, DATA32),
+        (READ_ONLY, BASED),
+    ];
     segment_loads_agree(LoopIn::Code32, &pairs, |rig| rig.recorded().0 == GP as u32);
 }
 
@@ -2153,7 +2180,11 @@ fn a_return_after_a_segment_load_in_16_bit_code_adds_the_base() {
 fn a_return_after_a_segment_load_in_big_real_mode_adds_the_base() {
     // (ES with 0 is flat there.)
     const SEGMENT: u16 = (DATA >> 4) as u16;
-    segment_loads_agree(LoopIn::BigReal, &[(SEGMENT, 0), (0, SEGMENT)], added_behind_the_base);
+    segment_loads_agree(
+        LoopIn::BigReal,
+        &[(SEGMENT, 0), (0, SEGMENT)],
+        added_behind_the_base,
+    );
 }
 
 #[test]

@@ -664,8 +664,9 @@ stop the block: `jit_fallback` notes which segments are flat after it
 (`JitCtx::flat`), the rest of the block checks the segment's accesses as
 it does a segment's that isn't flat, and its links are taken only where
 the segments are flat as the block's environment has them; elsewhere it
-returns to the execution loop. Code that loads a data segment and puts
-it back within a block or chain (as 16-bit drivers do) goes on in
+goes on through the links a return takes, to the blocks for the segments
+as they are (`check_flat`). Code that loads a data segment and puts it
+back within a block or chain (as 16-bit drivers do) goes on in
 translated code.
 The code generators leave out what the environment makes unnecessary:
 the limit checks and base of flat segments, the TLB lookup with paging
