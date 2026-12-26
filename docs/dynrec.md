@@ -816,14 +816,18 @@ the next timer event.
 - otherwise executable, with the pages made writable for each copy;
 - MAP_JIT and `pthread_jit_write_protect_np` on Apple Silicon.
 
-Blocks are assembled with dynasm-rs into a buffer and copied in, into
-the smallest space a thrown-away block left that they fit, else after
-everything; links are patched in place (`CodeMemory::patch`), which the
-128 MB keeps within an ARM64 B's reach. A block whose bytes changed gives its space back: code that
-is rewritten with new code over and over would otherwise fill the memory.
-When nothing fits, everything is thrown away (with the counts of poked
-bytes) and translation starts over. So it is at the shell prompt
-(`load_shell`), and when the CPU model changes.
+Blocks are assembled with dynasm-rs into a buffer and copied in. On
+x86-64 the memory is one piece, and a block goes into the smallest space a
+thrown-away block left that it fits, else after everything. On ARM64 it
+goes into the first piece with room for both of its parts (above), each
+part into the smallest space left by one of its kind, else next to the
+others of its kind. Links are patched in place (`CodeMemory::patch`),
+which the 128 MB keeps within an ARM64 B's reach. A block whose bytes
+changed gives its space back: code that is rewritten with new code over
+and over would otherwise fill the memory. When nothing fits, everything
+is thrown away (with the counts of poked bytes) and translation starts
+over. So it is at the shell prompt (`load_shell`), and when the CPU model
+changes.
 
 ## Statistics
 

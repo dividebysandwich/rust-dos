@@ -43,7 +43,10 @@ impl Holes {
 
     /// The smallest hole of `len` bytes or more.
     fn find(&self, len: usize) -> Option<(usize, usize)> {
-        self.by_len.range((len, 0)..).next().map(|&(hole, at)| (at, hole))
+        self.by_len
+            .range((len, 0)..)
+            .next()
+            .map(|&(hole, at)| (at, hole))
     }
 
     /// Use `len` bytes of a hole that `find` gave.
@@ -89,7 +92,15 @@ struct Piece {
 impl Piece {
     fn new(start: usize, end: usize) -> Piece {
         let (hot, cold) = (Holes::default(), Holes::default());
-        Piece { start, top: start, low: end, end, hot, cold, free: 0 }
+        Piece {
+            start,
+            top: start,
+            low: end,
+            end,
+            hot,
+            cold,
+            free: 0,
+        }
     }
 
     /// Where `hot` and `cold` bytes go (none for no bytes): each part in
@@ -131,7 +142,11 @@ impl Piece {
     fn remove(&mut self, at: usize, len: usize) {
         self.free += len;
         let hot = at < self.top;
-        let (at, len) = if hot { self.hot.join(at, len) } else { self.cold.join(at, len) };
+        let (at, len) = if hot {
+            self.hot.join(at, len)
+        } else {
+            self.cold.join(at, len)
+        };
         if hot && at + len == self.top {
             self.top = at;
             self.free -= len;
@@ -444,5 +459,32 @@ mod tests {
         mem.clear();
         assert_eq!(mem.used(), 16);
         assert_eq!(place(&mut mem, 16, 0).map(|(hot, _)| hot), Some(16));
+    }
+
+    #[test]
+    fn a_smaller_last_piece_is_filled_and_its_space_given_back() {
+        // Pieces of 256, 256 and 88 bytes. The last one's cold code starts
+        // from a multiple of 16, 8 bytes before its end.
+        let mut mem = CodeMemory::new(600, 256).unwrap();
+        let base = mem.base as usize;
+        let place = |mem: &mut CodeMemory, hot, cold| {
+            let (hot, cold) = mem.place(hot, cold)?;
+            Some((hot as usize - base, cold as usize - base))
+        };
+        assert_eq!(place(&mut mem, 200, 40), Some((0, 208)));
+        assert_eq!(place(&mut mem, 200, 40), Some((256, 464)));
+        assert_eq!(place(&mut mem, 40, 40), None);
+        assert_eq!(place(&mut mem, 16, 40), Some((512, 544)));
+        assert_eq!(mem.used(), 256 + 256 + 64);
+
+        // Each address leads back to its piece, at both ends of it.
+        let at = |at: usize| (base + at) as *const u8;
+        mem.remove(at(512), 16);
+        mem.remove(at(544), 40);
+        assert_eq!(place(&mut mem, 32, 48), Some((512, 544)));
+        mem.remove(at(464), 40);
+        mem.remove(at(256), 200);
+        assert_eq!(place(&mut mem, 240, 16), Some((256, 496)));
+        assert_eq!(mem.used(), 256 + 256 + 80);
     }
 }
