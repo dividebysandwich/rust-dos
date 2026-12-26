@@ -198,15 +198,20 @@ pub const ENV_PLAIN: u32 = 1 << 16;
 /// every offset in its limits (any base).
 #[cfg(dynrec)]
 pub const ENV_BIG: u32 = 1 << 24;
-/// The `ENV_FLAT`, `ENV_PLAIN` and `ENV_BIG` bits.
+/// Every EIP is in CS's limit (4 GB), whatever CS's base and rights are: a
+/// block needs no check of it, nor does a jump.
 #[cfg(dynrec)]
-pub const ENV_FLAT_ALL: u32 = 0x3F << 8 | 0x3F << 16 | 0x3F << 24;
+pub const ENV_CS_4G: u32 = 1 << 14;
+/// The `ENV_FLAT`, `ENV_PLAIN` and `ENV_BIG` bits, and `ENV_CS_4G`.
+#[cfg(dynrec)]
+pub const ENV_FLAT_ALL: u32 = 0x3F << 8 | 0x3F << 16 | 0x3F << 24 | ENV_CS_4G;
 
 /// The `ENV_FLAT`, `ENV_PLAIN` and `ENV_BIG` bits of segment register
-/// `seg`.
+/// `seg`, and CS's `ENV_CS_4G`.
 #[cfg(dynrec)]
 pub const fn seg_env_mask(seg: crate::cpu::Seg) -> u32 {
-    (ENV_FLAT | ENV_PLAIN | ENV_BIG) << seg as u32
+    let own = if matches!(seg, crate::cpu::Seg::CS) { ENV_CS_4G } else { 0 };
+    (ENV_FLAT | ENV_PLAIN | ENV_BIG) << seg as u32 | own
 }
 
 /// The `ENV_*` bits of the CPU now.
@@ -230,15 +235,14 @@ pub fn env_bits(cpu: &Cpu) -> u32 {
     bits
 }
 
-/// The `ENV_FLAT`, `ENV_PLAIN` and `ENV_BIG` bits of the segment registers
-/// now.
+/// The `ENV_FLAT_ALL` bits of the segment registers now.
 #[cfg(dynrec)]
 pub fn flat_bits(cpu: &Cpu) -> u32 {
     crate::cpu::Seg::ALL.iter().fold(0, |bits, &seg| bits | flat_bit(cpu, seg))
 }
 
-/// The `ENV_FLAT`, `ENV_PLAIN` and `ENV_BIG` bits of segment register
-/// `seg` now.
+/// The `ENV_FLAT_ALL` bits of segment register `seg` now
+/// (`seg_env_mask`'s).
 #[cfg(dynrec)]
 #[inline]
 pub fn flat_bit(cpu: &Cpu, seg: crate::cpu::Seg) -> u32 {
@@ -247,7 +251,10 @@ pub fn flat_bit(cpu: &Cpu, seg: crate::cpu::Seg) -> u32 {
     let plain = c.lo == 0 && c.rights & (RIGHT_READ | RIGHT_WRITE) == RIGHT_READ | RIGHT_WRITE;
     let big = plain && c.hi == u32::MAX;
     let flat = big && c.base == 0;
-    ((flat as u32) << 8 | (plain as u32) << 16 | (big as u32) << 24) << seg as u32
+    let bits = ((flat as u32) << 8 | (plain as u32) << 16 | (big as u32) << 24) << seg as u32;
+    // (A code segment is never writable in protected mode, so never plain.)
+    let cs_4g = seg == crate::cpu::Seg::CS && c.limit == u32::MAX;
+    bits | if cs_4g { ENV_CS_4G } else { 0 }
 }
 
 /// What `DynState::run` did.

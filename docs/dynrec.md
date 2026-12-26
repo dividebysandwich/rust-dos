@@ -175,7 +175,8 @@ Each block's prologue checks three things:
 1. **The deadline:** it fits before the next timer event,
    `icount + n <= deadline`.
 2. **The CS limit:** it is at least what the block needs to be fetched
-   through the code window.
+   through the code window. Code for a CS with a 4 GB limit has no check
+   of it (see [Environments](#environments)).
 3. **The code:** its bytes are unchanged. The sum of the code generations
    (`Bus::page_gen`, one per 64-byte chunk, see [Code chunks](#code-chunks))
    of its chunks is the one it was translated with. If the sum differs,
@@ -670,7 +671,10 @@ along with the code and stack sizes:
   for the end of RAM catches;
 - which are plain: expand-up, readable and writable, with any base and
   limit, as a texture's segment is. An access through one checks only
-  the end of the limit (and a wraparound), and adds the base.
+  the end of the limit (and a wraparound), and adds the base;
+- whether CS has a 4 GB limit, as Windows' and most DOS extenders' code
+  has. Neither the block's start nor its jumps, calls and returns then
+  compare an EIP with the limit.
 
 The execution loop finds the block for the environment it runs in, and
 none of it changes within a block or a chain of linked blocks: paging

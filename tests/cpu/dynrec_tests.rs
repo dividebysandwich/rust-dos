@@ -5161,6 +5161,57 @@ fn a_smaller_cs_limit_stops_a_linked_block() {
     assert_eq!((vector, stack[0], stack[1]), (GP as u32, 0, b_at + 1));
 }
 
+#[test]
+fn a_jump_past_a_smaller_cs_limit_faults_after_running_under_a_flat_one() {
+    // Code that leaves for `far` 50 times under a flat code segment, whose
+    // blocks check no limit, then once under a segment that ends before
+    // `far`: #GP(0) on the instruction that leaves.
+    let far = CODE + 0x800;
+    for way in ["jmp", "jnz", "call", "ret", "jmp register", "call register"] {
+        // INC and PUSH are a byte each.
+        let leaves = CODE + 0x40;
+        let at = leaves + 2;
+        let (mut a, mut b) = twins(|rig| {
+            rig.record(GP);
+            rig.set_gdt(FREE, seg_desc(0, far - 1, CODE_R0, 0x4));
+            let head = asm32(CODE, |a| {
+                a.mov(ecx, 50u32)?;
+                a.mov(eax, far)?;
+                a.mov(ebp, esp)?;
+                a.jmp(leaves as u64)
+            });
+            rig.load(CODE, &head);
+            // (INC leaves ZF clear for the JNZ.)
+            let code = asm32(leaves, |a| {
+                a.inc(edx)?;
+                a.push(eax)?;
+                match way {
+                    "jmp" => a.jmp(far as u64),
+                    "jnz" => a.jnz(far as u64),
+                    "call" => a.call(far as u64),
+                    "ret" => a.ret(),
+                    "jmp register" => a.jmp(eax),
+                    _ => a.call(eax),
+                }
+            });
+            rig.load(leaves, &code);
+            let back = asm32(far, |a| {
+                a.mov(esp, ebp)?;
+                a.dec(ecx)?;
+                a.jnz(leaves as u64)?;
+                a.db(&[0xEA])?;
+                a.dd(&[leaves])?;
+                a.dw(&[FREE])
+            });
+            rig.load(far, &back);
+        });
+        run_both(&mut a, &mut b);
+        let (vector, stack) = b.recorded();
+        assert_eq!((vector, stack[0], stack[1]), (GP as u32, 0, at), "{way}");
+        assert_eq!(b.cpu.edx(), 51, "{way}");
+    }
+}
+
 /// A loop that calls a function in another page 50 times, then maps that
 /// page to another function (with INVLPG if `flush`) and calls it 50 times
 /// more. The links from the loop to the function and back are made under

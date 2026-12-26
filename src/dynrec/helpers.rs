@@ -102,7 +102,7 @@ pub struct JitCtx {
     pub code_blocks: *const u8,
     /// The stack's width the running blocks were translated for.
     pub stack32: bool,
-    /// The `ENV_FLAT` and `ENV_PLAIN` bits now: the running blocks were translated for
+    /// The `ENV_FLAT_ALL` bits now: the running blocks were translated for
     /// them, and a segment load in a block changes them (see
     /// `block::loaded_segment`).
     pub flat: u32,

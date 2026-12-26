@@ -1952,6 +1952,12 @@ impl Gen<'_> {
         );
     }
 
+    /// Every EIP is in CS's limit while the block runs: only its last
+    /// instruction can load CS.
+    fn cs_4g(&self) -> bool {
+        self.env.bits & super::ENV_CS_4G != 0
+    }
+
     /// Returns where the sum of the chunks' generations is in the code.
     fn prologue(&mut self, items: &[Option<Vec<Uop>>]) -> Option<usize> {
         let data = self.data;
@@ -1971,13 +1977,15 @@ impl Gen<'_> {
             ; cmp x0, x1
             ; b.hi =>deadline
         );
-        self.field(Access::Ldr32, 0, seg_field(Seg::CS, layout::SEG_LIMIT));
-        self.mov32(1, data.limit_need);
-        dynasm!(self.ops
-            ; .arch aarch64
-            ; cmp w0, w1
-            ; b.lo =>limit
-        );
+        if !self.cs_4g() {
+            self.field(Access::Ldr32, 0, seg_field(Seg::CS, layout::SEG_LIMIT));
+            self.mov32(1, data.limit_need);
+            dynasm!(self.ops
+                ; .arch aarch64
+                ; cmp w0, w1
+                ; b.lo =>limit
+            );
+        }
         self.mov32(2, data.chunk_first * 4);
         dynasm!(self.ops ; .arch aarch64 ; ldr w0, [x22, x2]);
         for _ in data.chunk_first + 1..=data.chunk_last {
@@ -2049,9 +2057,11 @@ impl Gen<'_> {
         dynasm!(self.ops ; .arch aarch64 ; =>deadline ; movz w0, EXIT_DEADLINE);
         self.data_x1();
         self.exit();
-        dynasm!(self.ops ; .arch aarch64 ; =>limit ; movz w0, EXIT_LIMIT);
-        self.data_x1();
-        self.exit();
+        if !self.cs_4g() {
+            dynasm!(self.ops ; .arch aarch64 ; =>limit ; movz w0, EXIT_LIMIT);
+            self.data_x1();
+            self.exit();
+        }
         dynasm!(self.ops
             ; .arch aarch64
             ; =>revalidate
@@ -2794,6 +2804,7 @@ impl Gen<'_> {
                 let at = CTX_SCRATCH as u32 + slot as u32 * 4;
                 dynasm!(self.ops ; .arch aarch64 ; ldr W(r(t)), [x20, at]);
             }
+            Uop::CheckLimit { .. } if self.cs_4g() => {}
             Uop::CheckLimit { src } => {
                 self.value_w0(src);
                 let gp = self.fault_exit(EXIT_GP0);
@@ -4538,10 +4549,12 @@ impl Gen<'_> {
     /// Leave for the target `taken` of a conditional jump through link
     /// `slot`, after `commit`: the target must be within the CS limit.
     fn taken(&mut self, taken: u32, commit: Option<(Gpr, T)>, slot: usize) {
-        let gp = self.fault_exit(EXIT_GP0);
-        self.mov32(0, taken);
-        self.field(Access::Ldr32, 1, seg_field(Seg::CS, layout::SEG_LIMIT));
-        dynasm!(self.ops ; .arch aarch64 ; cmp w0, w1 ; b.hi =>gp);
+        if !self.cs_4g() {
+            let gp = self.fault_exit(EXIT_GP0);
+            self.mov32(0, taken);
+            self.field(Access::Ldr32, 1, seg_field(Seg::CS, layout::SEG_LIMIT));
+            dynasm!(self.ops ; .arch aarch64 ; cmp w0, w1 ; b.hi =>gp);
+        }
         self.commit(commit);
         self.leave(Some(taken), slot, true);
     }
