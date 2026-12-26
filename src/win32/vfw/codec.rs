@@ -4,7 +4,9 @@
 //! `iccvid.dll`, cinepak.rs) and Microsoft Video 1 (MSVC or CRAM,
 //! `msvidc32.dll`, msvideo1.rs). Windows 98 SE installs codecs for all of
 //! them but Indeo 4 (`INSTALLED`). A picture comes out as what
-//! ICDecompress gives for a BI_RGB output of 24 bits: a bottom-up DIB.
+//! ICDecompress gives for a BI_RGB output of 24 bits: a bottom-up DIB. An
+//! Indeo 5 movie with transparency has the stream's transparency colour in
+//! its transparent pixels, for the program to key out.
 //!
 //! A save state doesn't keep a decoder's picture: a copy of a decoder
 //! is empty, as one after a restore is, and its owner starts it again.
@@ -149,7 +151,10 @@ enum Decoder {
     /// It keeps its picture when a frame fails to decode, but for a
     /// key frame that changes the picture's size, chroma size or bands:
     /// that one clears it until the next key frame decodes.
-    Indeo5(Box<Iv50Decoder>),
+    /// With the transparency colour (red, green and blue) that its stream
+    /// gave last, or black. After a restore it is black until a key frame
+    /// has a colour.
+    Indeo5(Box<Iv50Decoder>, [u8; 3]),
     Indeo4(Box<super::indeo4::Decoder>),
     Cinepak(Box<super::cinepak::Decoder>),
     MsVideo1(Box<MsVideo1>),
@@ -159,7 +164,7 @@ impl Decoder {
     fn new(format: &Format) -> Option<Decoder> {
         Some(match upper(format.compression) {
             IV31 | IV32 => Decoder::Indeo3(Box::default(), Box::default()),
-            IV50 => Decoder::Indeo5(Box::default()),
+            IV50 => Decoder::Indeo5(Box::default(), [0; 3]),
             IV41 => Decoder::Indeo4(Box::new(super::indeo4::Decoder::new())),
             CVID => Decoder::Cinepak(Box::default()),
             MSVC | CRAM => {
@@ -201,7 +206,7 @@ impl std::fmt::Debug for Codec {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(match self.0 {
             Some(Decoder::Indeo3(..)) => "Codec(Indeo 3)",
-            Some(Decoder::Indeo5(_)) => "Codec(Indeo 5)",
+            Some(Decoder::Indeo5(..)) => "Codec(Indeo 5)",
             Some(Decoder::Indeo4(_)) => "Codec(Indeo 4)",
             Some(Decoder::Cinepak(_)) => "Codec(Cinepak)",
             Some(Decoder::MsVideo1(_)) => "Codec(Microsoft Video 1)",
@@ -270,7 +275,13 @@ impl Codec {
                 }
                 d.decode(frame).map(|_| ()).map_err(|e| format!("{e:?}"))
             }
-            Some(Decoder::Indeo5(d)) => d.decode(frame).map(|_| ()).map_err(|e| e.to_string()),
+            Some(Decoder::Indeo5(d, colour)) => {
+                d.decode(frame).map_err(|e| e.to_string())?;
+                if let Some(given) = d.transparency().and_then(|t| t.colour) {
+                    *colour = given;
+                }
+                Ok(())
+            }
             Some(Decoder::Indeo4(d)) => d.decode(frame),
             Some(Decoder::Cinepak(d)) => d.decode(frame, CINEPAK_MAX as usize),
             Some(Decoder::MsVideo1(d)) => msvideo1::Target {
@@ -335,7 +346,7 @@ impl Codec {
     /// picture of another size.
     pub fn indeo_5_indexes(&self, width: u32, height: u32, zoom: u32) -> Option<Vec<u8>> {
         match self.0.as_ref()? {
-            Decoder::Indeo5(d) => {
+            Decoder::Indeo5(d, _) => {
                 let (y, u, v) = (d.y()?, d.u()?, d.v()?);
                 if (y.width, y.height) != (width as usize, height as usize) {
                     return None;
@@ -349,6 +360,23 @@ impl Codec {
             }
             _ => None,
         }
+    }
+
+    /// The transparency of the last picture of an Indeo 5 decoder, if it
+    /// is `width` by `height` and has one: its colour (red, green and blue)
+    /// and which pixels are transparent, from the top left row by row.
+    /// A key frame without a colour leaves the one before it, as
+    /// ir50_32.dll does (fixtures/probe-indeo5-transparent).
+    pub fn indeo_5_transparency(&self, width: u32, height: u32) -> Option<([u8; 3], Vec<bool>)> {
+        let Decoder::Indeo5(d, colour) = self.0.as_ref()? else {
+            return None;
+        };
+        let t = d.transparency()?;
+        if (t.mask.width, t.mask.height) != (width as usize, height as usize) {
+            return None;
+        }
+        let mask = (0..t.mask.height).flat_map(|y| t.mask.row(y).iter().map(|&o| o == 0));
+        Some((*colour, mask.collect()))
     }
 
     /// The last picture of an Indeo 4 decoder as ir41.dll gives it in 8
@@ -418,6 +446,17 @@ impl Codec {
     /// The last picture as a bottom-up 24-bit DIB, if it is `width` by
     /// `height`.
     pub fn picture(&self, width: u32, height: u32) -> Option<Vec<u8>> {
+        let mut dib = self.whole_picture(width, height)?;
+        if let Some((colour, mask)) = self.indeo_5_transparency(width, height) {
+            fill_transparent(&mut dib, colour, &mask, width as usize);
+        }
+        Some(dib)
+    }
+
+    /// `picture`, but with an Indeo 5 stream's transparent pixels as the
+    /// picture has them. ir50_32.dll gives them so in its YUV outputs
+    /// (fixtures/probe-indeo5-transparent).
+    pub fn whole_picture(&self, width: u32, height: u32) -> Option<Vec<u8>> {
         let size = (width as usize, height as usize);
         match self.0.as_ref()? {
             Decoder::Indeo3(d, _) => {
@@ -429,7 +468,7 @@ impl Codec {
                 let planes = [(&p.luma[..], w), (&p.chroma_u, cw), (&p.chroma_v, cw)];
                 yuv_dib(planes, size, 4)
             }
-            Decoder::Indeo5(d) => {
+            Decoder::Indeo5(d, _) => {
                 let (y, u, v) = (d.y()?, d.u()?, d.v()?);
                 if (y.width, y.height) != size {
                     return None;
@@ -452,12 +491,7 @@ impl Codec {
                     colour: Some([r, g, b]),
                 }) = &p.transparency
                 {
-                    let stride = dib_stride(p.width as i32, 24);
-                    for (i, _) in mask.iter().enumerate().filter(|(_, t)| **t) {
-                        let (row, column) = (p.height - 1 - i / p.width, i % p.width);
-                        let at = row * stride + 3 * column;
-                        dib[at..at + 3].copy_from_slice(&[*b, *g, *r]);
-                    }
+                    fill_transparent(&mut dib, [*r, *g, *b], mask, p.width);
                 }
                 Some(dib)
             }
@@ -476,9 +510,27 @@ impl Codec {
     }
 }
 
+/// Give the transparent pixels of a bottom-up 24-bit DIB of `width` the
+/// colour of the stream (red, green and blue). `mask` has a flag for each
+/// pixel, from the top left row by row. ir50_32.dll does this for an Indeo
+/// 5 stream, with black if it has no colour
+/// (fixtures/probe-indeo5-transparent), and the program keys the colour
+/// out, as Rent-A-Hero does.
+fn fill_transparent(dib: &mut [u8], [r, g, b]: [u8; 3], mask: &[bool], width: usize) {
+    let stride = dib_stride(width as i32, 24);
+    let rows = mask.chunks(width.max(1));
+    for (row, mask) in dib.chunks_exact_mut(stride).rev().zip(rows) {
+        for (pixel, &transparent) in row.as_chunks_mut::<3>().0.iter_mut().zip(mask) {
+            if transparent {
+                *pixel = [b, g, r];
+            }
+        }
+    }
+}
+
 /// The index of the colour of `palette` (COLORREFs) nearest to
 /// `colour` (red, green and blue), the first of those as near.
-fn nearest(palette: &[u32], [r, g, b]: [u8; 3]) -> u8 {
+pub(super) fn nearest(palette: &[u32], [r, g, b]: [u8; 3]) -> u8 {
     let distance = |c: &u32| {
         let [cr, cg, cb, _] = c.to_le_bytes().map(i32::from);
         let [dr, dg, db] = [cr - i32::from(r), cg - i32::from(g), cb - i32::from(b)];
@@ -722,7 +774,7 @@ mod tests {
         codec.decode(&FRAME).unwrap();
         let dib = codec.picture(16, 16).unwrap();
         let indexes = codec.indeo_5_indexes(16, 16, 1).unwrap();
-        let Some(Decoder::Indeo5(d)) = &codec.0 else {
+        let Some(Decoder::Indeo5(d, _)) = &codec.0 else {
             unreachable!()
         };
         let planes = [d.y().unwrap(), d.u().unwrap(), d.v().unwrap()];
@@ -822,6 +874,44 @@ mod tests {
         let mask = codec.transparent(8, 2).unwrap();
         assert_eq!((0..16).filter(|&i| mask[i]).collect::<Vec<_>>(), [1, 10]);
         assert!(codec.transparent(8, 4).is_none());
+    }
+
+    #[test]
+    fn transparent_pixels_take_the_colour() {
+        // Two rows of 3 pixels: the middle of the top row and the left of
+        // the bottom row are transparent. The rows go bottom-up, padded to
+        // 12 bytes, in blue, green, red.
+        let mask = [false, true, false, true, false, false];
+        let mut dib = [255; 24];
+        fill_transparent(&mut dib, [1, 2, 3], &mask, 3);
+        let mut expected = [255; 24];
+        expected[..3].copy_from_slice(&[3, 2, 1]);
+        expected[15..18].copy_from_slice(&[3, 2, 1]);
+        assert_eq!(dib, expected);
+    }
+
+    /// An intra frame of a 16 by 8 Indeo 5 movie with transparency,
+    /// built bit by bit: one coded macroblock, the colour red 1, green
+    /// 2, blue 3, and a run-coded mask whose first two pixels are
+    /// transparent and the rest opaque.
+    const IV50_TRANSPARENT: [u8; 48] = [
+        31, 0, 8, 120, 4, 0, 1, 0, 3, 3, 4, 6, 0, 0, 0, 16, 0, 0, 0, 0, 0, 30, 191, 84, 126, 169,
+        252, 119, 249, 128, 0, 1, 1, 1, 0, 0, 0, 128, 0, 64, 0, 112, 224, 14, 0, 2, 254, 5,
+    ];
+
+    #[test]
+    fn indeo5_pictures_carry_the_transparency_colour() {
+        let mut codec = Codec::new(&format(IV50, 16, 8));
+        codec.decode(&IV50_TRANSPARENT).unwrap();
+        let dib = codec.picture(16, 8).unwrap();
+        let plain = codec.whole_picture(16, 8).unwrap();
+        // The top row is the DIB's last: its first two pixels take the
+        // colour, and every other pixel is the picture's.
+        let top = 7 * 48;
+        assert_eq!(dib[top..top + 6], [3, 2, 1, 3, 2, 1]);
+        assert_ne!(plain[top..top + 3], [3, 2, 1]);
+        assert_eq!(dib[..top], plain[..top]);
+        assert_eq!(dib[top + 6..], plain[top + 6..]);
     }
 
     /// Prints a hash of every picture of the first video stream of the
