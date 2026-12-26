@@ -4865,9 +4865,9 @@ pub(crate) mod tests {
     }
 
     /// The thread that shows a window for ShowWindowAsync's caller, which
-    /// may take the foreground, may too until that ShowWindow returns,
-    /// whether it used that or not. What it had before stays, and a command
-    /// that activates nothing gives nothing.
+    /// may take the foreground, may too until that ShowWindow returns. What
+    /// it had before stays, and a command that activates nothing gives
+    /// nothing.
     #[test]
     fn a_window_shown_for_another_thread_may_come_in_front_once() {
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));

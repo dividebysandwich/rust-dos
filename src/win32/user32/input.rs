@@ -1782,7 +1782,7 @@ impl Input {
     /// its program nor one whose input it shares (cases `G`, `H`, `J` and
     /// `L` of fixtures/probe-second-window). The Win16 tasks have one queue,
     /// so one task's right would be every task's, and no probe ran one.
-    /// Whether it hadn't been given that already.
+    /// Returns whether this call gave it that.
     fn give_front(&mut self, own: u32) -> bool {
         let new = own != 0 && own != WIN16_QUEUE && !self.closed_front.contains(&own);
         if new {
@@ -2136,6 +2136,7 @@ pub(super) fn show_for_front(cpu: &mut Cpu, cmd: u32) -> bool {
 
 /// The ShowWindow of `show_for_front` returned: what is left of its right
 /// goes, where the window was in view already or refused to be restored.
+/// So does one that a window closed in the middle of it gave the thread.
 pub(super) fn shown_for_front(cpu: &mut Cpu) {
     let own = current_own_queue(cpu);
     user(cpu).input.use_closed_front(own);

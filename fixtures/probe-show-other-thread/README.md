@@ -71,11 +71,13 @@ to 37).
 
 It returns TRUE at once, for a hidden window too, and the window's thread
 does as with its own ShowWindow when it next looks for messages (43 to 51).
-A program in front brings back the minimized window of the one that started
-it so (63). No case has a caller that is behind another program.
 That is also so where the window's thread is the caller, and where it
 sleeps: the window stays as it was until then (50 and 51). A window that
 comes in front is activated first (47).
+
+A program in front brings back the minimized window of the one that started
+it so (63). No case shows a window that isn't in front for a caller that
+isn't either.
 
 ## SetWindowPos
 
