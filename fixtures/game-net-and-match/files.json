@@ -1,0 +1,23 @@
+{
+ "args": {
+  "disc": {
+   ".": "b63f4274788f59a89b721a50187d269d"
+  },
+  "game": {
+   "Bluebyte/GAME, NET & MATCH!/GNM.exe": "31f9131abddccfb37aadff375e301d6e",
+   "Bluebyte/GAME, NET & MATCH!/GNM.Ini": "c07c4f1d48dd71421eceaa0fb9304df4",
+   "Bluebyte/GAME, NET & MATCH!/GNM.cfg": "440a51aaaba19cabf400f911e8588587",
+   "Bluebyte/GAME, NET & MATCH!/ENG3DFX.DLL": "ad41ea625b50e8387b69527c6d40f2e0",
+   "Bluebyte/GAME, NET & MATCH!/ENG3D.DLL": "e0076651e794b952c32933d36c90dab5",
+   "Bluebyte/GAME, NET & MATCH!/ENGWLIB.DLL": "90e80acecb28ff353c349da0c77b0242",
+   "Bluebyte/GAME, NET & MATCH!/3dEngineR.dll": "85e1f1b3f183e35ed701acce9d82b641",
+   "Bluebyte/GAME, NET & MATCH!/BGL3DR.dll": "60cc9d53f337f14a5ee80cbcbbfc85a8",
+   "Bluebyte/GAME, NET & MATCH!/BGLDDR.dll": "01e86b3785ac142c37af51d93ebd8245",
+   "Bluebyte/GAME, NET & MATCH!/BGLWinR.dll": "f2d65bfc99de266907426ab56c9889cf",
+   "Bluebyte/GAME, NET & MATCH!/NewToolsR.dll": "8a0448a08f69c2da494890fc436313b3",
+   "Bluebyte/GAME, NET & MATCH!/MSVCRT.DLL": "abd165a9e5da2257c230b0673c226195",
+   "Bluebyte/GAME, NET & MATCH!/MSVCIRT.DLL": "89daed98bd9a687ea34516effe9ace2e",
+   "REGISTRY.REG": "28a87a8a336d4e4cf2df52852f1e5e38"
+  }
+ }
+}
