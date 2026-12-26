@@ -1260,11 +1260,81 @@ struct Gen<'a> {
 /// far behind each instruction the instruction count is (`BlockData::lag`).
 pub struct Code {
     pub bytes: Vec<u8>,
+    /// Where in `bytes` the code starts that seldom runs: the ways out of
+    /// the prologue, the links' stubs and the slow paths, with the literal
+    /// behind them. It goes into the cold part of a piece of the code
+    /// memory (`place`).
+    pub cold: usize,
     pub stubs: [Option<usize>; LINKS],
     /// The links' jumps, which go to their stubs: the link, and the jump's
     /// offset in the code (see `patch_link`).
     pub sites: Vec<(u8, u32)>,
     pub lag: Box<[u8]>,
+}
+
+/// The size of a piece of the code memory: a block's conditional branches
+/// and literal loads reach 1 MB, from its hot to its cold code.
+pub const PIECE: usize = 1 << 20;
+
+impl Code {
+    /// The bytes of the hot and the cold code.
+    pub fn parts(&self) -> (usize, usize) {
+        (self.cold, self.bytes.len() - self.cold)
+    }
+
+    /// Move the cold code `delta` bytes further from the hot code than it
+    /// is in `bytes`: the branches and literal loads that go from one to the
+    /// other, and what the block notes of places in it.
+    pub fn place(&mut self, delta: usize) {
+        let cold = self.cold;
+        // (The last 8 bytes are the literal.)
+        for at in (0..self.bytes.len() - 8).step_by(4) {
+            let word = u32::from_le_bytes(self.bytes[at..at + 4].try_into().unwrap());
+            let Some((shift, bits)) = branch_field(word) else { continue };
+            let mask = (1u32 << bits) - 1;
+            let field = word >> shift & mask;
+            let rel = ((field << (32 - bits)) as i32 >> (32 - bits)) as isize * 4;
+            let to = at.wrapping_add_signed(rel);
+            debug_assert!(to < self.bytes.len());
+            let rel = match (at < cold, to < cold) {
+                (true, false) => rel + delta as isize,
+                (false, true) => rel - delta as isize,
+                _ => continue,
+            };
+            let reach = 4isize << (bits - 1);
+            assert!((-reach..reach).contains(&rel), "{word:08X} to the block's other part");
+            let word = word & !(mask << shift) | (rel as u32 >> 2 & mask) << shift;
+            self.bytes[at..at + 4].copy_from_slice(&word.to_le_bytes());
+        }
+        for stub in self.stubs.iter_mut().flatten() {
+            *stub += if *stub < cold { 0 } else { delta };
+        }
+        for (_, site) in &mut self.sites {
+            *site += if (*site as usize) < cold { 0 } else { delta as u32 };
+        }
+    }
+}
+
+/// Where an instruction with a target relative to itself has it, in words:
+/// the field's lowest bit and its bits. The blocks have no ADR, and their
+/// TBZ and TBNZ, which reach 32 KB, stay within the hot or the cold code
+/// (a TST and a B.cond go from one to the other).
+fn branch_field(word: u32) -> Option<(u32, u32)> {
+    if word & 0x7C00_0000 == 0x1400_0000 {
+        // B, BL.
+        Some((0, 26))
+    } else if word & 0xFF00_0000 == 0x5400_0000
+        || word & 0x7E00_0000 == 0x3400_0000
+        || word & 0x3B00_0000 == 0x1800_0000
+    {
+        // B.cond; CBZ, CBNZ; LDR of a literal.
+        Some((5, 19))
+    } else if word & 0x7E00_0000 == 0x3600_0000 {
+        // TBZ, TBNZ.
+        Some((5, 14))
+    } else {
+        None
+    }
 }
 
 /// Point the link jump at `site` (`Code::sites`), a B, at `to`: the code
@@ -1475,6 +1545,7 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
     for merge in std::mem::take(&mut g.merges) {
         g.jump_in(merge);
     }
+    let cold = g.ops.offset().0;
     g.epilogue();
     let data_ptr = data as *const BlockData as u64;
     dynasm!(g.ops
@@ -1486,7 +1557,7 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
     let stubs = g.stubs.map(|s| s.map(|l| g.ops.labels().resolve_dynamic(l).expect("stub").0));
     let lag = g.synced.iter().enumerate().map(|(ix, &synced)| (ix as i32 - synced) as u8).collect();
     let sites = std::mem::take(&mut g.sites);
-    Code { bytes: g.ops.finalize().expect("block"), stubs, sites, lag }
+    Code { bytes: g.ops.finalize().expect("block"), cold, stubs, sites, lag }
 }
 
 impl Gen<'_> {
@@ -2914,12 +2985,12 @@ impl Gen<'_> {
                 // As x86-64's: stop after the instruction where SS's B bit
                 // changed.
                 let at = self.stop_after();
-                let db = crate::cpu::ATTR_DB.trailing_zeros();
                 self.field(Access::Ldr16, 0, seg_field(Seg::SS, layout::SEG_ATTR));
+                dynasm!(self.ops ; .arch aarch64 ; tst w0, crate::cpu::ATTR_DB as u32);
                 if stack32 {
-                    dynasm!(self.ops ; .arch aarch64 ; tbz w0, db, =>at);
+                    dynasm!(self.ops ; .arch aarch64 ; b.eq =>at);
                 } else {
-                    dynasm!(self.ops ; .arch aarch64 ; tbnz w0, db, =>at);
+                    dynasm!(self.ops ; .arch aarch64 ; b.ne =>at);
                 }
                 if self.ix + 1 < self.data.count() {
                     dynasm!(self.ops ; .arch aarch64 ; movz w2, 0);
@@ -3037,7 +3108,8 @@ impl Gen<'_> {
                 dynasm!(self.ops
                     ; .arch aarch64
                     // TF.
-                    ; tbnz w0, 8, =>at
+                    ; tst w0, 0x100
+                    ; b.ne =>at
                     ; cmp W(r(t)), w1
                     ; b.hi =>at
                 );

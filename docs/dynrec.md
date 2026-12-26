@@ -587,6 +587,15 @@ planes, or calls into Rust. The routines are there once, on neighbouring
 cache lines, so the blocks take less of the processor's instruction
 cache.
 
+On ARM64, a block's code has two parts: the hot one, from the prologue to
+the links' jumps, and the cold one, with the slow paths, the links' stubs
+and the other ways out that seldom run. The code memory (`codemem.rs`) is
+divided into pieces of 1 MB, which the hot parts fill from the start and
+the cold ones from the end. The hot code of many blocks then shares the
+processor's cache lines and pages, and a conditional branch still reaches
+from one part to the other. `a64::Code::place` adjusts those branches once
+both have their places.
+
 Registers while translated code runs:
 
 | Holds | x86-64 | ARM64 |
@@ -837,9 +846,11 @@ recompiled or interpreted.
 
 For profiling, `RUST_DOS_PERF_MAP=1` writes where each block's code is to
 `/tmp/perf-PID.map`, which Linux `perf report` reads, naming blocks
-`block_PHYS_EIP_COUNT`; with `RUST_DOS_JIT_DUMP=DIR` as well, each block's
-guest bytes and host code go to `DIR/block_PHYS_EIP.guest` and `.host`,
-for `objdump -D -b binary -m i386` (or `i386:x86-64`, `aarch64`).
+`block_PHYS_EIP_COUNT`, and ARM64's cold parts of them
+`cold_PHYS_EIP_COUNT`; with `RUST_DOS_JIT_DUMP=DIR` as well, each block's
+guest bytes and host code go to `DIR/block_PHYS_EIP.guest`, `.host` and
+`.cold`, for `objdump -D -b binary -m i386` (or `i386:x86-64`,
+`aarch64`).
 
 ## Testing
 
