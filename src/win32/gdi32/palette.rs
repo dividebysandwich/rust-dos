@@ -49,8 +49,11 @@
 //!   palette in the background again does nothing until then
 //!   (`Palette::placed`). After that, brushes, text and blits of DDBs go by
 //!   the mapping, and DIBs still by the table (the same probe, "behind
-//!   another now"). New colors take free entries too, and the entries the
-//!   palette had stay taken (the same probe, "new, other colours").
+//!   another now"). Where a third palette was realized behind since, these
+//!   go by that one's entries on Windows 98 SE, which this doesn't model
+//!   ("two behind with the same colours"). New colors take free entries
+//!   too, and the entries the palette had stay taken (the same probe, "new,
+//!   other colours").
 //! - The primary palette is known by its handle. Once it is deleted, the
 //!   next palette made gets that handle and with it the foreground,
 //!   whichever window's DC it is realized in, or a memory DC. One made
@@ -1336,17 +1339,22 @@ fn show_behind(
 
 /// The primary palette is realized with nothing changed: the entries that
 /// deleted palettes left are free again, but for those a palette behind still
-/// shares. Whether there were any: the windows get WM_PALETTECHANGED for them
-/// if the primary palette has a PC_RESERVED entry, whatever the deleted ones
-/// had (Windows 98 SE, fixtures/probe-background-palette, "deleted behind",
-/// "two behind with the same colours" and "gone, behind with flags").
+/// shares, which show its color and aren't only the nearest one or named by
+/// PC_EXPLICIT. Whether there were any: the windows get WM_PALETTECHANGED for
+/// them if the primary palette has a PC_RESERVED entry, whatever the deleted
+/// ones had (Windows 98 SE, fixtures/probe-background-palette, "deleted
+/// behind", "two behind with the same colours" and "gone, behind with
+/// flags").
 fn free_deleted(state: &mut super::State) -> bool {
     let mut kept = [false; 256];
     for o in state.objects.iter().flatten() {
         if let Kind::Palette { palette } = &o.kind
             && *palette.placed
         {
-            palette.screen.iter().for_each(|&i| kept[i as usize] = true);
+            for (&e, &i) in palette.entries.iter().zip(palette.screen.iter()) {
+                let shows = rgb(state.system_palette[i as usize]) == rgb(e);
+                kept[i as usize] |= shows && e[3] & PC_EXPLICIT == 0;
+            }
         }
     }
     state.system_owner.resize(256, 0);
@@ -2504,6 +2512,40 @@ mod tests {
         realize(cpu, hdc);
         assert_eq!(system_colors(cpu)[110..160], colors(b_color, 0..50));
         assert_eq!(system_colors(cpu)[160..220], colors(t_color, 0..60));
+    }
+
+    /// Entries that a palette behind only names with PC_EXPLICIT, or has as the
+    /// nearest color since none was free, aren't kept for it when the palette
+    /// that took them is deleted.
+    #[test]
+    fn only_shared_colors_keep_a_deleted_palettes_entries() {
+        for explicit in [true, false] {
+            let (mut cpu, hdc) = palette_machine();
+            let cpu = &mut cpu;
+            let front = add(cpu, palette_of(&colors(a_color, 0..100)));
+            realize_handle(cpu, hdc, front, true);
+            let gone = add(cpu, palette_of(&colors(b_color, 0..136)));
+            let entries: Vec<[u8; 4]> = if explicit {
+                let explicit = (PC_EXPLICIT as u32) << 24;
+                (0..256).map(|i| entry_of(i | explicit)).collect()
+            } else {
+                (0..100).map(|i| entry_of(a_color(i) + 1)).collect()
+            };
+            let palette = Palette {
+                entries,
+                ..Palette::default()
+            };
+            let other = add(cpu, Kind::Palette { palette });
+            for hpal in [gone, other] {
+                select(cpu, hdc, hpal);
+                realize(cpu, hdc);
+            }
+            super::super::delete_object(cpu, &[gone]);
+            select(cpu, hdc, front);
+            realize(cpu, hdc);
+            let uses = &gdi(cpu).system_use;
+            assert!(uses[110..246].iter().all(|&u| u == USE_FREE), "{explicit}");
+        }
     }
 
     /// A blit from an 8-bit bitmap to a monochrome one sets the pixels

@@ -156,5 +156,8 @@ The built-in Windows has both tables (`src/win32/gdi32/palette.rs`), and
 the unit tests there have the logs' numbers. It differs in this: only the
 next palette gets a deleted palette's handle, not another object, also after
 another 8-bit mode; a palette that was never realized draws with the
-nearest colours; AnimatePalette behind shows at once; and with a palette in
-front, a DIB's colour can take a static colour too.
+nearest colours; AnimatePalette behind shows at once; with a palette in
+front, a DIB's colour can take a static colour too; and brushes, pens, text
+and copies of a DDB drawn with a palette behind keep its own entries when a
+third one was realized behind since. On Windows 98 SE they go by the last
+realized one's entries then ("two behind with the same colours", "second").
