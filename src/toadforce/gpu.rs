@@ -358,6 +358,11 @@ pub struct Clear<'a> {
     /// them, or the depth or the stencil alone of a `D24S8` pixel.
     pub value: u32,
     pub mask: u32,
+    /// The render target's other buffer, if it has one: the draws after
+    /// the clear go into both. A host may clear with both in place, so
+    /// that a GPU that draws in tiles clears them and draws in one pass,
+    /// where it would store and load them again between several.
+    pub beside: Option<Surface>,
 }
 
 impl Clear<'_> {

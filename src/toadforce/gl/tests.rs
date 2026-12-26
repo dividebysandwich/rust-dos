@@ -614,6 +614,7 @@ fn a_run_that_drew_is_flushed_and_one_that_didnt_isnt() {
         rects: std::slice::from_ref(&all),
         value: 0xFF10_2030,
         mask: 0xFFFF_FFFF,
+        beside: None,
     };
     assert_eq!(host.clear(&clear, &memory, &pages), Some(surface));
     assert!(host.read_back_rows(&surface, (0, 32), &mut memory));
@@ -622,6 +623,53 @@ fn a_run_that_drew_is_flushed_and_one_that_didnt_isnt() {
     assert_eq!(host.clear(&clear, &memory, &pages), Some(surface));
     host.submit();
     assert_eq!(host.flushes, 1);
+}
+
+/// A clear of the colours and one of the depth go into one framebuffer
+/// with both, that of the draws after them: a GPU that draws in tiles
+/// would store and load the buffers again between several. The picture
+/// is that of two clears apart.
+#[test]
+#[ignore = "requires a desktop OpenGL context"]
+fn clears_of_a_target_are_in_one_pass() {
+    use crate::toadforce::gpu::{Clear, Host, Pages};
+    bench!(bench, "toadforce clears");
+    let mut host = bench.host();
+    let surface = |offset, format| Surface {
+        offset,
+        pitch: SIZE * 4,
+        width: SIZE,
+        height: SIZE,
+        format,
+    };
+    let colour = surface(0, Format::X8R8G8B8);
+    let depth = surface(SIZE * SIZE * 4, Format::D24X8);
+    let mut memory = vec![0; (SIZE * SIZE * 8) as usize];
+    let pages = Pages::default();
+    let all = rect(0, 0, SIZE, SIZE);
+    let both = |host: &mut super::ToadForceGl, colours: u32, depths: u32| {
+        for (surface, beside, value) in [(colour, depth, colours), (depth, colour, depths)] {
+            let clear = Clear {
+                surface,
+                rects: std::slice::from_ref(&all),
+                value,
+                mask: 0xFFFF_FFFF,
+                beside: Some(beside),
+            };
+            assert_eq!(host.clear(&clear, &memory, &pages), Some(surface));
+        }
+    };
+    // The first makes the copies.
+    both(&mut host, 0xFF10_2030, 0);
+    let before = host.target_changes;
+    both(&mut host, 0xFF40_5060, 0xFFFF_FFFF);
+    both(&mut host, 0xFF70_8090, 0xFFFF_FFFF);
+    assert_eq!(host.target_changes, before + 1);
+    assert!(host.read_back(&colour, &mut memory, None));
+    assert!(host.read_back(&depth, &mut memory, None));
+    let (colours, depths) = memory.as_chunks::<4>().0.split_at((SIZE * SIZE) as usize);
+    assert!(colours.iter().all(|&p| u32::from_le_bytes(p) & 0xFF_FFFF == 0x70_8090));
+    assert!(depths.iter().all(|&p| u32::from_le_bytes(p) >> 8 == 0xFF_FFFF));
 }
 
 #[test]
@@ -3371,6 +3419,7 @@ fn a_depth_fill_passes_over_an_older_copy_of_the_bytes_under_another_format() {
             rects: std::slice::from_ref(&all),
             value: 0xFFFF_FFFF,
             mask: 0xFFFF_FFFF,
+            beside: None,
         };
         assert_eq!(host.clear(&clear, &memory, &pages), Some(surface));
         // Before it, a copy of the same bytes under the colour format

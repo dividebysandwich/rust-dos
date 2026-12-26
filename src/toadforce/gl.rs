@@ -3149,7 +3149,11 @@ impl Host for ToadForceGl {
             (clear.value >> 8, 0xFF_FFFF)
         };
         let writes_depth = depth_format && (d16 || clear.mask & 0xFFFF_FF00 != 0);
-        let writes_stencil = depth_format && !d16 && clear.mask & 0xFF != 0;
+        // The unused byte of a `D24X8` pixel is the host's stencil, which
+        // is cleared with the depth: a GPU that draws in tiles would load
+        // the buffer to keep it.
+        let unused = surface.format == Format::D24X8 && writes_depth;
+        let writes_stencil = depth_format && !d16 && (unused || clear.mask & 0xFF != 0);
         let exact = !writes_depth || depth == 0 || depth == most;
         if depth_format && !exact && !clear.whole() {
             return None;
@@ -3182,8 +3186,28 @@ impl Host for ToadForceGl {
                 self.leave();
                 return Some(written);
             }
+            // The target's other buffer too, if its copy has the same
+            // size, so that the clear is in the pass of the draws.
+            let beside = clear.beside.and_then(|b| {
+                let (size, scale) = (self.copies[at].surface, scale);
+                let same = |c: &&Copy| {
+                    (c.surface.width, c.surface.height) == (size.width, size.height)
+                        && c.scale == scale
+                        && gpu::within(&b, &c.surface)
+                };
+                let texture = self.copies.iter().find(same)?.texture;
+                Some((texture, b.format))
+            });
             let bits = if depth_format {
-                self.attach_depth(texture, surface.format);
+                match beside {
+                    Some((colour, _)) => {
+                        if !self.attach(colour, Some((texture, surface.format))) {
+                            self.leave();
+                            return None;
+                        }
+                    }
+                    None => self.attach_depth(texture, surface.format),
+                }
                 gl.depth_mask(true);
                 gl.stencil_mask(0xFF);
                 if self.caps.es {
@@ -3204,7 +3228,7 @@ impl Host for ToadForceGl {
                 };
                 depth | stencil
             } else {
-                if !self.attach(texture, None) {
+                if !self.attach(texture, beside) {
                     self.leave();
                     return None;
                 }
@@ -3264,6 +3288,7 @@ impl Host for ToadForceGl {
             rects: std::slice::from_ref(rect),
             value,
             mask: 0xFFFF_FFFF,
+            beside: None,
         };
         self.clear(&clear, memory, pages)
     }
