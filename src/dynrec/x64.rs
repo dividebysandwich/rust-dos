@@ -1709,6 +1709,9 @@ pub struct Code {
     /// offset in the code (see `patch_link`).
     pub sites: Vec<(u8, u32)>,
     pub lag: Box<[u8]>,
+    /// Where the code has the sum of its chunks' generations
+    /// (`BlockData::sum_at`).
+    pub sum: Option<usize>,
 }
 
 /// Translate a block: each instruction's operations (`items[ix]`), or a
@@ -1793,7 +1796,7 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
         fpu_doubles: 0,
         osfxsr_checked: false,
     };
-    g.prologue();
+    let sum = g.prologue();
     let mut synced = 0;
     for (ix, item) in items.iter().enumerate() {
         g.ix = ix;
@@ -1949,11 +1952,12 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
     let stubs = g.stubs.map(|s| s.map(|l| g.ops.labels().resolve_dynamic(l).expect("stub").0));
     let lag = g.synced.iter().enumerate().map(|(ix, &synced)| (ix as i32 - synced) as u8).collect();
     let sites = std::mem::take(&mut g.sites);
-    Code { bytes: g.ops.finalize().expect("block"), stubs, sites, lag }
+    Code { bytes: g.ops.finalize().expect("block"), stubs, sites, lag, sum }
 }
 
 impl Gen<'_> {
-    fn prologue(&mut self) {
+    /// Returns where the sum of the chunks' generations is in the code.
+    fn prologue(&mut self) -> Option<usize> {
         let data = self.data;
         let n = data.count() as i32;
         let (deadline, revalidate, body) = (self.deadline, self.revalidate, self.body);
@@ -1977,7 +1981,12 @@ impl Gen<'_> {
             ; ja =>deadline
             ; cmp DWORD [rbx + seg_field(Seg::CS, layout::SEG_LIMIT)], data.limit_need as i32
             ; jb =>limit
-            ; mov rdx, QWORD data_ptr
+        );
+        if !self.env.patch {
+            dynasm!(self.ops ; .arch x64 ; mov rdx, QWORD data_ptr);
+        }
+        dynasm!(self.ops
+            ; .arch x64
             ; mov rcx, QWORD [r12 + CTX_PAGE_GEN]
             ; mov eax, DWORD [rcx + (data.chunk_first * 4) as i32]
         );
@@ -1988,12 +1997,19 @@ impl Gen<'_> {
             let chunk = data.next >> crate::bus::GEN_SHIFT;
             dynasm!(self.ops ; .arch x64 ; add eax, DWORD [rcx + (chunk * 4) as i32]);
         }
+        let sum = if self.env.patch {
+            dynasm!(self.ops ; .arch x64 ; cmp eax, DWORD data.gen_sum as i32);
+            Some(self.ops.offset().0 - 4)
+        } else {
+            dynasm!(self.ops ; .arch x64 ; cmp eax, DWORD [rdx + DATA_GEN_SUM]);
+            None
+        };
         dynasm!(self.ops
             ; .arch x64
-            ; cmp eax, DWORD [rdx + DATA_GEN_SUM]
             ; jne =>revalidate
             ; =>body
         );
+        sum
     }
 
     /// Where the instruction being translated stops the block, with the
@@ -2142,6 +2158,18 @@ impl Gen<'_> {
             ; mov rdx, QWORD data_ptr
             ; jmp QWORD [r12 + CTX_EXIT]
             ; =>revalidate
+        );
+        if self.env.patch {
+            // The sum in the code may be an old one (`SUM_PATCHES`).
+            dynasm!(self.ops
+                ; .arch x64
+                ; mov rdx, QWORD data_ptr
+                ; cmp eax, DWORD [rdx + DATA_GEN_SUM]
+                ; je =>body
+            );
+        }
+        dynasm!(self.ops
+            ; .arch x64
             ; mov rdi, rbx
             ; mov rsi, r12
             ; call QWORD [r12 + CTX_REVALIDATE]

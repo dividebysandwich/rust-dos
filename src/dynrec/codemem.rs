@@ -81,6 +81,13 @@ impl CodeMemory {
         Some(unsafe { self.base.add(at) as *const u8 })
     }
 
+    /// Whether code can be written in place without a system call, even
+    /// while it is on the call stack.
+    #[cfg_attr(target_arch = "aarch64", allow(dead_code))]
+    pub fn patchable(&self) -> bool {
+        !self.toggle && !cfg!(target_arch = "aarch64")
+    }
+
     /// Write `bytes` over code at `at`, which `add` placed (a link's jump).
     pub fn patch(&mut self, at: *const u8, bytes: &[u8]) {
         debug_assert!(at as usize >= self.base as usize && at as usize + bytes.len() <= self.base as usize + self.top);
