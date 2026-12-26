@@ -342,7 +342,7 @@ pub fn bind(cpu: &mut Cpu, d: &Device, setup: &Setup) -> Option<Card> {
         z_func: d.state(RS_ZFUNC),
         z_write: d.state(RS_ZWRITEENABLE) != 0,
         // As the ToadForce's HAL takes it, with OpenGL's offset.
-        z_bias: (d.state(RS_ZBIAS) as i64 + d.depth_bias as i64).clamp(0, 16) as u32,
+        z_bias: (d.state(RS_ZBIAS) as i64 - d.depth_bias as i64).clamp(0, 16) as u32,
         alpha_test: (d.state(RS_ALPHATESTENABLE) != 0).then(|| {
             (
                 d.state(super::super::device::RS_ALPHAFUNC),

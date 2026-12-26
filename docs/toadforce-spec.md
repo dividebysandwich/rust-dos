@@ -117,8 +117,9 @@ ones that differ from what Direct3D was measured or documented to do:
   rasterisers were measured on triangles only.
 - `COLORKEYENABLE` under a linear filter drops by the nearest texel.
   Direct3D has no one rule there ("Render states").
-- `ZBIAS` is in steps of the depth buffer. Direct3D gives the state no scale
-  ("Render states").
+- `ZBIAS` is a step of the depth buffer and a quarter of the triangle's
+  slope for each step of the state. Direct3D 7 leaves the scale to the
+  driver ("Render states").
 - Depth is rounded to the nearest step. Direct3D 7's software rasteriser
   cuts the fraction off.
 
@@ -1573,9 +1574,10 @@ Direct3D 9's reference rasteriser).
 **Depth and stencil.** Depth is kept as 16 bits in a `D16` buffer and 24
 bits in the others, where it is in bits 8 to 31 of a pixel and the stencil
 value in bits 0 to 7. A fragment's depth is z times the largest value,
-rounded to nearest, less `ZBIAS`, and not below 0. (Direct3D 7's software
-rasteriser cuts the fraction off, which puts a z of 0.5 one step nearer than
-half the range; the nearest value is within half a step of z everywhere.)
+rounded to nearest, less what `ZBIAS` takes off a triangle's ("Render
+states"), and not below 0. (Direct3D 7's software rasteriser cuts the
+fraction off, which puts a z of 0.5 one step nearer than half the range; the
+nearest value is within half a step of z everywhere.)
 The depth test compares it with the pixel's by `ZFUNC` and passes always
 with `ZENABLE` 0 or no depth buffer; with the test on, a fragment whose z is
 outside 0 to 1 is dropped before both tests ("Values at a pixel"). The
@@ -1812,12 +1814,19 @@ has the state. 256 to 261 are the card's own.
   the three puts it, and it needs no dither and no alpha test.
 - `SRCBLEND` and `DESTBLEND` take Direct3D's factors 1 to 13, and
   "Blending" says what each is.
-- `ZBIAS` is in steps of the depth buffer: a fragment with a bias of n is n
-  steps nearer. Direct3D gives the state no scale. Its software rasteriser
-  ignores the state (measured, with 16 and with 24 bits of depth), and a GPU
-  measured through its driver moved a fragment about one step of a 16-bit
-  buffer for each step of the state from 2 up; what the cards of the time
-  did isn't known here.
+- `ZBIAS` brings triangles nearer, and leaves lines and points where they
+  are. With a bias of n, a triangle's fragments are nearer by n steps of the
+  depth buffer and n / 4 of the triangle's slope, together rounded to whole
+  steps. The slope is the larger of `abs(dz/dx)` and `abs(dz/dy)`, the
+  changes of its depth from a pixel to the next across and down. That of a
+  triangle the planes cut is the largest piece's, and one with no area has
+  none. A triangle drawn as its edges or its corners (`FILLMODE`) takes its
+  bias with it. This is what a GPU of today does through its driver
+  (`fixtures/probe-d3d7-zbias`), and the rule is the one Direct3D 9
+  documents for the states that replaced this one, which gives them no fixed
+  numbers. Direct3D 7 leaves the scale to the driver, and its software
+  rasteriser ignores the state (measured, with 16 and with 24 bits of
+  depth). What a GeForce4's driver did in its time isn't known here.
 - `WRAP0` to `WRAP7` have bit 0 for a set's first coordinate to bit 3
   for its fourth ("Wrapping").
 - `PIXEL_CENTRE`: 0 puts pixel centres at whole coordinates (Direct3D

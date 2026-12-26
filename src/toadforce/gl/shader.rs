@@ -883,6 +883,11 @@ ivec4 mul(ivec4 a, ivec4 b) {
     float lum = 1.0;
 ",
     );
+    if key.edge {
+        // Before any pixel is left out, which would leave its neighbours
+        // without a change.
+        body.push_str("    float slope = u_slope * max(abs(dFdx(v_z)), abs(dFdy(v_z)));\n");
+    }
     // How the slots' coordinates and 1 / w change over a pixel, taken
     // before a step can drop the fragment: a neighbour's difference is
     // of no use after that.
@@ -1172,8 +1177,12 @@ uniform ivec4 u_tb{stage};"
     if key.edge {
         // As the vertex shader takes the bias off, for a host that
         // clamps.
-        head.push_str("uniform float u_bias;\n");
-        body.push_str("    gl_FragDepth = clamp(v_z - u_bias, 0.0, 1.0);\n");
+        // The part of the slope is what the host's polygon offset takes
+        // for the others (`gl::slope_bias`), which a depth the shader
+        // writes doesn't get. Depth goes linearly over the screen, so its
+        // change is that of the triangle all over it.
+        head.push_str("uniform float u_bias;\nuniform float u_slope;\n");
+        body.push_str("    gl_FragDepth = clamp(v_z - u_bias - slope, 0.0, 1.0);\n");
     }
     body.push_str("}\n");
     head + &body
@@ -1210,6 +1219,9 @@ pub struct Uniforms {
     pub tmat: Option<glow::UniformLocation>,
     /// The depth bias, as a part of the depth buffer's range.
     pub bias: Option<glow::UniformLocation>,
+    /// The part of a triangle's slope that goes off with it, for a
+    /// shader that writes the depth.
+    pub slope: Option<glow::UniformLocation>,
     pub factor: Option<glow::UniformLocation>,
     pub alpha_ref: Option<glow::UniformLocation>,
     /// Whether the colour is rounded to a 5-6-5 target's bits.
@@ -1259,6 +1271,7 @@ impl Locations for Uniforms {
                 tflags: at("u_tflags"),
                 tmat: at("u_tmat"),
                 bias: at("u_bias"),
+                slope: at("u_slope"),
                 factor: at("u_factor"),
                 alpha_ref: at("u_alpha_ref"),
                 pack: at("u_pack"),

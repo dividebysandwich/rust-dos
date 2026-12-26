@@ -629,12 +629,20 @@ struct Piece {
 /// What the shader takes from a depth of `state`, as a part of the
 /// buffer's range: the bias in steps of the depth buffer.
 fn depth_bias(state: &DrawState) -> f32 {
-    let bias = state.values.z_bias;
-    let (bias, steps) = match state.target.depth.map(|d| d.format) {
-        Some(Format::D16) => (bias, 0xFFFF),
-        _ => (bias >> 8, 0xFF_FFFF),
-    };
-    bias as f32 / steps as f32
+    let (bias, most) = state.bias_steps();
+    bias as f32 / most as f32
+}
+
+/// How much of a triangle's slope a run with `state` takes from its depth
+/// besides `depth_bias`, on a target at `scale`: the slope is that of the
+/// card's pixels, and one of the host's has a part of it. 0 for triangles
+/// drawn as their edges or corners, whose vertices have it off already
+/// (`raster::polygon`).
+fn slope_bias(state: &DrawState, scale: u32) -> f32 {
+    match state.shape.fill {
+        1 | 2 => 0.0,
+        _ => state.bias_factor() * scale as f32,
+    }
 }
 
 /// The bytes of `words`, as a buffer of the host takes them.
@@ -2601,11 +2609,18 @@ impl ToadForceGl {
 
     /// The numbers of a run's state, to the program in use. With
     /// `pack` the shader rounds the colour to a 5-6-5 target's bits.
+    /// `block` is the target's scale.
     ///
     /// # Safety
     ///
     /// The context is current, with the program of `u` in use.
-    unsafe fn uniforms(gl: &glow::Context, u: &Uniforms, state: &DrawState, pack: bool) {
+    unsafe fn uniforms(
+        gl: &glow::Context,
+        u: &Uniforms,
+        state: &DrawState,
+        pack: bool,
+        block: u32,
+    ) {
         let v = &state.values;
         let surface = &state.target.colour;
         let rgba = |c: Rgba| [texel::R, texel::G, texel::B, texel::A].map(|ch| c[ch] as i32);
@@ -2615,6 +2630,9 @@ impl ToadForceGl {
             gl.uniform_2_f32(u.scale.as_ref(), scale[0], scale[1]);
             gl.uniform_1_i32(u.pack.as_ref(), pack as i32);
             gl.uniform_1_f32(u.bias.as_ref(), depth_bias(state));
+            if u.slope.is_some() {
+                gl.uniform_1_f32(u.slope.as_ref(), slope_bias(state, block));
+            }
             if u.factor.is_some() {
                 let [r, g, b, a] = rgba(v.factor);
                 gl.uniform_4_i32(u.factor.as_ref(), r, g, b, a);
@@ -2996,6 +3014,8 @@ impl Host for ToadForceGl {
             }
             let mut rest = &slots[..];
             let mut left = &pieces[..];
+            // The part of the slope the host takes off now.
+            let mut offset = 0.0;
             for (number, run) in batch.runs.iter().enumerate() {
                 let mine = left.iter().take_while(|p| p.run == number).count();
                 let (pieces, later) = left.split_at(mine);
@@ -3008,6 +3028,20 @@ impl Host for ToadForceGl {
                 let none = pieces.iter().all(|piece| piece.count == 0);
                 if (none && geometry.is_none()) || !self.fixed(state, scale) {
                     continue;
+                }
+                let slope = slope_bias(state, scale);
+                if slope != offset {
+                    if offset == 0.0 {
+                        gl.enable(glow::POLYGON_OFFSET_FILL);
+                    }
+                    // None of the host's units, which aren't a step of a
+                    // 16-bit buffer on every host: the vertex shader
+                    // takes the steps off.
+                    gl.polygon_offset(-slope, 0.0);
+                    if slope == 0.0 {
+                        gl.disable(glow::POLYGON_OFFSET_FILL);
+                    }
+                    offset = slope;
                 }
                 let ordinary = self.program(state);
                 // The same for the one whose dither has a cell for each
@@ -3071,7 +3105,7 @@ impl Host for ToadForceGl {
                         .any(|step| matches!(step, Step::Write { blend: None, .. }));
                     let pack = plain && colour.format == Format::R5G6B5;
                     let (uniforms, shape) = (&program.uniforms, &state.shape);
-                    Self::uniforms(&gl, uniforms, state, pack);
+                    Self::uniforms(&gl, uniforms, state, pack, scale);
                     match geometry {
                         Some(geometry) => {
                             let indices = piece.indices.clone();
@@ -3080,6 +3114,9 @@ impl Host for ToadForceGl {
                         None => gl.draw_arrays(glow::TRIANGLES, piece.first, piece.count),
                     }
                 }
+            }
+            if offset != 0.0 {
+                gl.disable(glow::POLYGON_OFFSET_FILL);
             }
             if let Some(stood) = &stood {
                 self.put_back(stood);

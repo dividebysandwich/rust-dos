@@ -141,6 +141,10 @@ pub struct Prim {
     /// outside it, and one that the plane's rounding puts a step past
     /// the range's end is inside.
     pub z_outside: bool,
+    /// What is taken from a pixel's depth value (`DrawState::bias`). A
+    /// triangle's is set after the primitive is made; a line and a
+    /// point have none.
+    pub bias: u32,
     /// 1 / w.
     pub q: Plane,
     /// The colours' channels times 1 / w.
@@ -206,6 +210,7 @@ fn planes<const V: usize>(
         oy: (origin.1 - half) as f32,
         z: plane(each(&|v| v.z as f64)),
         z_outside: v.iter().any(|v| v.z < 0.0 || v.z > 1.0),
+        bias: 0,
         q: plane(q),
         diffuse: [0, 1, 2, 3].map(|ch| over_w(&|v| shaded(v).0[ch] as f32)),
         specular: [0, 1, 2, 3].map(|ch| over_w(&|v| shaded(v).1[ch] as f32)),
@@ -232,6 +237,33 @@ impl Prim {
             _ => false,
         };
         (area != 0 && !culled).then_some((p, area))
+    }
+
+    /// How steep the depth of a triangle is, from the corners the planes
+    /// left of it: the change from a pixel to the next, across or down,
+    /// whichever is more. It is that of the largest of the triangles
+    /// the corners make, since rounding the corners to 1/256 of a pixel
+    /// can turn a sliver any way. 0 for one with no area.
+    pub fn slope<V: std::borrow::Borrow<ScreenVertex>>(corners: &[V]) -> f64 {
+        let at = |i: usize| corners[i].borrow();
+        let largest = (1..corners.len() - 1)
+            .filter_map(|i| {
+                let v = [at(0), at(i), at(i + 1)];
+                Self::facing(v, 1).map(|(p, area)| (area.abs(), p, v))
+            })
+            .max_by_key(|t| t.0);
+        let Some((_, p, v)) = largest else {
+            return 0.0;
+        };
+        let side = |i: usize| {
+            let (x, y) = (p[i].0 - p[0].0, p[i].1 - p[0].1);
+            let z = v[i].z as f64 - v[0].z as f64;
+            (x as f64 / 256.0, y as f64 / 256.0, z)
+        };
+        let ((x1, y1, z1), (x2, y2, z2)) = (side(1), side(2));
+        let det = x1 * y2 - x2 * y1;
+        let (dx, dy) = ((z1 * y2 - z2 * y1) / det, (z2 * x1 - z1 * x2) / det);
+        dx.abs().max(dy.abs())
     }
 
     /// The triangle of `v`, drawn as `shape` says inside `clip`, with

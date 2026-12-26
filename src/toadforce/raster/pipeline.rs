@@ -175,7 +175,8 @@ pub struct Values {
     pub fog_start: f32,
     pub fog_end: f32,
     pub fog_density: f32,
-    /// What is taken from a fragment's depth value.
+    /// `ZBIAS`, as steps of the depth value where a pixel has it. How
+    /// far it takes a triangle: `DrawState::bias`.
     pub z_bias: u32,
     pub stencil_ref: u32,
     pub stencil_mask: u32,
@@ -253,6 +254,39 @@ pub struct DrawState {
     /// thread.
     pub serial: bool,
     pub program: HostProgram,
+}
+
+impl DrawState {
+    /// `ZBIAS` in steps of the depth buffer, and how many steps its
+    /// range has.
+    pub fn bias_steps(&self) -> (u32, u32) {
+        match self.target.depth.map(|d| d.format) {
+            Some(Format::D16) => (self.values.z_bias, 0xFFFF),
+            _ => (self.values.z_bias >> 8, 0xFF_FFFF),
+        }
+    }
+
+    /// The part of its slope a triangle goes towards the eye, besides
+    /// `ZBIAS`'s steps: a quarter of it for each.
+    pub fn bias_factor(&self) -> f32 {
+        self.bias_steps().0 as f32 / 4.0
+    }
+
+    /// What a triangle's pixels have taken from their depth values,
+    /// where its depth changes by `slope` of the buffer's range from a
+    /// pixel to the next (`setup::Prim::slope`). In whole steps, and at
+    /// most the range, so a triangle too steep for either comes to the
+    /// front of it. A slope that is no number counts as none.
+    pub fn bias(&self, slope: f64) -> u32 {
+        let (steps, most) = self.bias_steps();
+        let more = (self.bias_factor() as f64 * slope * most as f64).round();
+        let bias = steps.saturating_add(more as u32).min(most);
+        // Where a pixel has its depth, as `z_bias`.
+        match self.target.depth.map(|d| d.format) {
+            Some(Format::D16) => bias,
+            _ => bias << 8,
+        }
+    }
 }
 
 /// Which of its programs a host draws a state with, kept beside the

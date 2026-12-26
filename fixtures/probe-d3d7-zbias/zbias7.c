@@ -1,0 +1,151 @@
+/* How far ZBIAS moves a fragment on a Direct3D 7 HAL device, in each of
+ * its depth formats: the most a flat triangle can be farther than the
+ * depth buffer's value and still pass LESSEQUAL, found by halving. It
+ * draws into an offscreen surface behind a window that is never shown,
+ * and changes no display mode. Results go to the console.
+ *
+ * zbias7 [SLOPEX SLOPEY [KIND]]: slopes in steps of 24 bits a pixel; KIND 0 a
+ * triangle, 1 a line, 2 a point, 3 a triangle's edges, 4 its corners.
+ *
+ * i686-w64-mingw32-gcc zbias7.c -o zbias7.exe -lddraw -ldxguid -luser32
+ */
+#define INITGUID
+#define COBJMACROS
+#define CINTERFACE
+#define DIRECTDRAW_VERSION 0x0700
+#define DIRECT3D_VERSION 0x0700
+#include <windows.h>
+#include <ddraw.h>
+#include <d3d.h>
+#include <math.h>
+#include <stdio.h>
+
+typedef struct { float x, y, z, rhw; DWORD colour; } V;
+static double slope, slopey; /* of both triangles, in depth a pixel */
+static int kind; /* what is drawn with the bias, as the usage has it */
+static IDirectDraw7 *dd;
+static IDirect3D7 *d3d;
+static DDPIXELFORMAT formats[32];
+static int count;
+
+static HRESULT CALLBACK format(DDPIXELFORMAT *f, void *p)
+{
+    (void)p;
+    if (count < 32) formats[count++] = *f;
+    return D3DENUMRET_OK;
+}
+
+static int passes(IDirect3DDevice7 *dev, IDirectDrawSurface7 *target, double base, double z, DWORD bias)
+{
+    V v[3] = {{0, 0, (float)(z - 8 * slope - 8 * slopey), 1, 0xFF00FF00}, {64, 0, (float)(z + 56 * slope - 8 * slopey), 1, 0xFF00FF00}, {0, 64, (float)(z - 8 * slope + 56 * slopey), 1, 0xFF00FF00}};
+    V g[3] = {{0, 0, (float)(base - 8 * slope - 8 * slopey), 1, 0xFFFF0000}, {64, 0, (float)(base + 56 * slope - 8 * slopey), 1, 0xFFFF0000}, {0, 64, (float)(base - 8 * slope + 56 * slopey), 1, 0xFFFF0000}};
+    DDSURFACEDESC2 d;
+    DWORD px;
+    IDirect3DDevice7_Clear(dev, 0, NULL, D3DCLEAR_TARGET | D3DCLEAR_ZBUFFER, 0, 1.0f, 0);
+    IDirect3DDevice7_BeginScene(dev);
+    IDirect3DDevice7_SetRenderState(dev, D3DRENDERSTATE_ZBIAS, 0);
+    IDirect3DDevice7_DrawPrimitive(dev, D3DPT_TRIANGLELIST, D3DFVF_XYZRHW | D3DFVF_DIFFUSE, g, 3, 0);
+    IDirect3DDevice7_SetRenderState(dev, D3DRENDERSTATE_ZBIAS, bias);
+    if (kind == 0)
+        IDirect3DDevice7_DrawPrimitive(dev, D3DPT_TRIANGLELIST, D3DFVF_XYZRHW | D3DFVF_DIFFUSE, v, 3, 0);
+    else {
+        /* A line, or a triangle's edge or corner, through pixel (8, 8), in the plane of the triangle. */
+        V l[3] = {v[0], v[0], v[0]};
+        l[0].x = kind == 2 || kind == 4 ? 8.0f : 0.0f; l[0].y = 8; l[0].z = (float)(z + (l[0].x - 8) * slope);
+        l[1].x = 63; l[1].y = 8; l[1].z = (float)(z + 55 * slope);
+        l[2].x = 20; l[2].y = 60; l[2].z = (float)(z + 12 * slope + 52 * slopey);
+        if (kind >= 3) IDirect3DDevice7_SetRenderState(dev, D3DRENDERSTATE_FILLMODE, kind == 3 ? D3DFILL_WIREFRAME : D3DFILL_POINT);
+        IDirect3DDevice7_DrawPrimitive(dev, kind == 1 ? D3DPT_LINELIST : kind == 2 ? D3DPT_POINTLIST : D3DPT_TRIANGLELIST, D3DFVF_XYZRHW | D3DFVF_DIFFUSE, l, kind == 1 ? 2 : kind == 2 ? 1 : 3, 0);
+        IDirect3DDevice7_SetRenderState(dev, D3DRENDERSTATE_FILLMODE, D3DFILL_SOLID);
+    }
+    IDirect3DDevice7_EndScene(dev);
+    ZeroMemory(&d, sizeof d);
+    d.dwSize = sizeof d;
+    if (FAILED(IDirectDrawSurface7_Lock(target, NULL, &d, DDLOCK_WAIT | DDLOCK_READONLY, NULL))) return -1;
+    px = *(DWORD *)((BYTE *)d.lpSurface + 8 * d.lPitch + 32) & 0xFFFFFF;
+    IDirectDrawSurface7_Unlock(target, NULL);
+    return px == 0x00FF00 ? 1 : px == 0xFF0000 ? 0 : -2;
+}
+
+int main(int argc, char **argv)
+{
+    int only = argc > 1;
+    WNDCLASSA c = {0};
+    HWND w;
+    HRESULT hr;
+    DDDEVICEIDENTIFIER2 id;
+    int i, b;
+    static const DWORD biases[] = {0, 1, 2, 3, 4, 8, 15, 16};
+    static const double bases[] = {0.25, 0.5, 0.75};
+    if (only) slope = atof(argv[1]) / 16777216.0;
+    if (argc > 3) kind = atoi(argv[3]);
+    if (argc > 2) slopey = atof(argv[2]) / 16777216.0;
+    c.lpfnWndProc = DefWindowProcA;
+    c.lpszClassName = "zbias7";
+    RegisterClassA(&c);
+    w = CreateWindowA("zbias7", "zbias7", WS_OVERLAPPEDWINDOW, 0, 0, 64, 64, NULL, NULL, NULL, NULL);
+    hr = DirectDrawCreateEx(NULL, (void **)&dd, &IID_IDirectDraw7, NULL);
+    if (FAILED(hr)) return printf("DirectDrawCreateEx %08lX\n", hr), 1;
+    IDirectDraw7_SetCooperativeLevel(dd, w, DDSCL_NORMAL);
+    IDirectDraw7_GetDeviceIdentifier(dd, &id, 0);
+    printf("%s, %s %u.%u.%u.%u\n", id.szDescription, id.szDriver, HIWORD(id.liDriverVersion.HighPart), LOWORD(id.liDriverVersion.HighPart), HIWORD(id.liDriverVersion.LowPart), LOWORD(id.liDriverVersion.LowPart));
+    hr = IDirectDraw7_QueryInterface(dd, &IID_IDirect3D7, (void **)&d3d);
+    if (FAILED(hr)) return printf("IDirect3D7 %08lX\n", hr), 1;
+    hr = IDirect3D7_EnumZBufferFormats(d3d, &IID_IDirect3DHALDevice, format, NULL);
+    printf("EnumZBufferFormats %08lX, %d formats\n", hr, count);
+    for (i = 0; i < count; i++) {
+        IDirectDrawSurface7 *target = NULL, *depth = NULL;
+        IDirect3DDevice7 *dev = NULL;
+        DDSURFACEDESC2 d;
+        D3DVIEWPORT7 vp = {0, 0, 64, 64, 0, 1};
+        DWORD bits = formats[i].dwZBufferBitDepth;
+        if (only && bits != 16 && !(formats[i].dwFlags & DDPF_STENCILBUFFER)) continue;
+        printf("depth %lu bits, z mask %08lX, stencil %lu\n", bits, formats[i].dwZBitMask, (formats[i].dwFlags & DDPF_STENCILBUFFER) ? formats[i].dwStencilBitDepth : 0);
+        ZeroMemory(&d, sizeof d);
+        d.dwSize = sizeof d;
+        d.dwFlags = DDSD_CAPS | DDSD_WIDTH | DDSD_HEIGHT | DDSD_PIXELFORMAT;
+        d.dwWidth = d.dwHeight = 64;
+        d.ddsCaps.dwCaps = DDSCAPS_OFFSCREENPLAIN | DDSCAPS_3DDEVICE | DDSCAPS_VIDEOMEMORY;
+        d.ddpfPixelFormat.dwSize = sizeof(DDPIXELFORMAT);
+        d.ddpfPixelFormat.dwFlags = DDPF_RGB;
+        d.ddpfPixelFormat.dwRGBBitCount = 32;
+        d.ddpfPixelFormat.dwRBitMask = 0xFF0000;
+        d.ddpfPixelFormat.dwGBitMask = 0xFF00;
+        d.ddpfPixelFormat.dwBBitMask = 0xFF;
+        hr = IDirectDraw7_CreateSurface(dd, &d, &target, NULL);
+        if (SUCCEEDED(hr)) {
+            d.ddsCaps.dwCaps = DDSCAPS_ZBUFFER | DDSCAPS_VIDEOMEMORY;
+            d.ddpfPixelFormat = formats[i];
+            hr = IDirectDraw7_CreateSurface(dd, &d, &depth, NULL);
+        }
+        if (SUCCEEDED(hr)) hr = IDirectDrawSurface7_AddAttachedSurface(target, depth);
+        if (SUCCEEDED(hr)) hr = IDirect3D7_CreateDevice(d3d, &IID_IDirect3DHALDevice, target, &dev);
+        if (FAILED(hr)) { printf("  no device: %08lX\n", hr); continue; }
+        IDirect3DDevice7_SetViewport(dev, &vp);
+        IDirect3DDevice7_SetRenderState(dev, D3DRENDERSTATE_CULLMODE, D3DCULL_NONE);
+        IDirect3DDevice7_SetRenderState(dev, D3DRENDERSTATE_LIGHTING, FALSE);
+        IDirect3DDevice7_SetRenderState(dev, D3DRENDERSTATE_ZENABLE, D3DZB_TRUE);
+        IDirect3DDevice7_SetRenderState(dev, D3DRENDERSTATE_ZFUNC, D3DCMP_LESSEQUAL);
+        IDirect3DDevice7_SetTextureStageState(dev, 0, D3DTSS_COLOROP, D3DTOP_SELECTARG1);
+        IDirect3DDevice7_SetTextureStageState(dev, 0, D3DTSS_COLORARG1, D3DTA_DIFFUSE);
+        for (b = 0; b < (int)(sizeof biases / sizeof *biases); b++) {
+            int k;
+            printf("  ZBIAS %2lu:", biases[b]);
+            for (k = 0; k < 3; k++) {
+                double low = 0, high = 1 << 22; /* steps of 24 bits */
+                int same = passes(dev, target, bases[k], bases[k], biases[b]);
+                int far_ = passes(dev, target, bases[k], bases[k] + high / 16777216.0, biases[b]);
+                if (same != 1 || far_ != 0) { printf("  z %.2f same %d far %d", bases[k], same, far_); continue; }
+                while (high - low > 1) {
+                    double mid = floor((low + high) / 2);
+                    if (passes(dev, target, bases[k], bases[k] + mid / 16777216.0, biases[b]) == 1) low = mid; else high = mid;
+                }
+                printf("  z %.2f passes to %.0f/2^24 (%.3f/2^16)", bases[k], low, low / 256);
+            }
+            printf("\n");
+        }
+        IDirect3DDevice7_Release(dev);
+    }
+    printf("end\n");
+    return 0;
+}

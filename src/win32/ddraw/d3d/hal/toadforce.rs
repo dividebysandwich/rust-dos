@@ -942,6 +942,21 @@ fn in_card(cpu: &mut Cpu, id: u32) -> Option<(u32, u32)> {
     (s.memory == MEM_VIDEO && !s.lost.get()).then_some((s.bits, s.pitch))
 }
 
+/// What `ZBIAS` takes from the depth of a triangle's edges and corners, for
+/// a device that draws into a depth buffer (`Setup::edge_bias`): the steps
+/// of the buffer and the share of the slope that the card takes from a
+/// filled triangle (`DrawState::bias`).
+pub fn edge_bias(cpu: &mut Cpu, d: &Device) -> (f32, f32) {
+    let bias = d.state(states::RS_ZBIAS).min(16) as f32;
+    let depth = super::super::device::depth_buffer(cpu, d)
+        .and_then(|z| depth_format(&state(cpu).surface(z)?.format));
+    match depth {
+        Some(Format::D16) => (bias / 65535.0, bias / 4.0),
+        Some(_) => (bias / 16777215.0, bias / 4.0),
+        None => (0.0, 0.0),
+    }
+}
+
 /// The device's render target as the card takes it, with the depth
 /// buffer if the card takes that too. None when the card can't draw
 /// into the target.
@@ -1093,8 +1108,9 @@ fn render_value(
         RS_ZENABLE => (d.state(RS_ZENABLE) != 0 && depth.is_some()) as u32,
         RS_STENCILENABLE => (d.state(def.id) != 0 && depth == Some(Format::D24S8)) as u32,
         RS_ALPHAREF | RS_STENCILREF => d.state(def.id) & 0xFF,
-        // OpenGL's depth bias is in steps of a 16-bit depth buffer.
-        RS_ZBIAS => (d.state(def.id) as i64 + d.depth_bias as i64).clamp(0, 16) as u32,
+        // OpenGL's depth bias counts away from the eye, and this one
+        // towards it: what OpenGL moves back stays where it is.
+        RS_ZBIAS => (d.state(def.id) as i64 - d.depth_bias as i64).clamp(0, 16) as u32,
         // Direct3D 7 has neither state. A device of version 8 has both:
         // Direct3D 8 sets them, and OpenGL puts its color mask, a
         // channel at a time, and the blend operation it always has

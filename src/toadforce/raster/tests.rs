@@ -356,6 +356,84 @@ fn the_depth_test_keeps_the_nearer_fragment() {
     assert_eq!((rig.px(1, 1), rig.depth(1, 1)), (0x11, 0x3FFD));
 }
 
+/// How many steps nearer a depth bias of `bias` draws the pixel at (8, 8)
+/// in a buffer of `depth`, where the depth changes by `slope` (across and
+/// down, in 1 / 2^24 of the range a pixel). `kind` is a triangle (0), a
+/// line (1), a point (2), and a triangle's edge (3) and corner (4).
+fn nearer_by(depth: Format, bias: u32, slope: (f32, f32), kind: u32) -> i64 {
+    let at = |x: f32, y: f32| {
+        let z = 0.5 + ((x - 8.0) * slope.0 + (y - 8.0) * slope.1) / 16777216.0;
+        vertex_z(x, y, z, 0xFF00_00AA, 0.0, 0.0)
+    };
+    let (primitive, fill, vertices) = match kind {
+        0 => (4, 3, vec![at(0.0, 0.0), at(63.0, 0.0), at(0.0, 63.0)]),
+        1 => (2, 3, vec![at(0.0, 8.0), at(63.0, 8.0)]),
+        2 => (1, 3, vec![at(8.0, 8.0)]),
+        3 => (4, 2, vec![at(0.0, 8.0), at(63.0, 8.0), at(20.0, 60.0)]),
+        _ => (4, 1, vec![at(8.0, 8.0), at(63.0, 8.0), at(20.0, 60.0)]),
+    };
+    let [without, with] = [0, bias].map(|bias| {
+        let mut rig = Rig::new(Format::X8R8G8B8, Some(depth));
+        rig.clear(CLEAR_COLOUR | CLEAR_DEPTH, 0, 1.0, 0);
+        rig.states(&[(RS_ZENABLE, 1), (RS_ZFUNC, 8), (RS_ZWRITEENABLE, 1)]);
+        rig.states(&[(RS_CULLMODE, 1), (RS_FILLMODE, fill), (RS_ZBIAS, bias)]);
+        assert_eq!(rig.draw(primitive, &vertices.concat()), 0);
+        assert_eq!(rig.px(8, 8), 0xAA, "kind {kind}");
+        let value = rig.depth(8, 8);
+        (if depth == Format::D16 {
+            value
+        } else {
+            value >> 8
+        }) as i64
+    });
+    without - with
+}
+
+/// `ZBIAS` as Direct3D 7 has it on a GPU
+/// (`fixtures/probe-d3d7-zbias`): each step of it brings a
+/// triangle nearer by one step of the depth buffer and a quarter of the
+/// triangle's slope, the larger of the depth's changes from a pixel to the
+/// next across and down. The edges and the corners of a triangle that isn't
+/// filled go with it, and lines and points don't move.
+#[test]
+fn a_depth_bias_goes_by_the_triangles_slope() {
+    for (bias, slope, steps) in [
+        (1, (0.0, 0.0), 1),
+        (16, (0.0, 0.0), 16),
+        (1, (64.0, 0.0), 17),
+        (16, (64.0, 0.0), 272),
+        (1, (1024.0, 0.0), 257),
+        (2, (16384.0, 0.0), 8194),
+        (16, (16384.0, 0.0), 65552),
+        (4, (0.0, 4096.0), 4100),
+        (4, (4096.0, 4096.0), 4100),
+        (4, (-4096.0, 2048.0), 4100),
+        (4, (3072.0, 4096.0), 4100),
+        (4, (4096.0, -4096.0), 4100),
+    ] {
+        let got = nearer_by(Format::D24S8, bias, slope, 0);
+        // The planes are of single precision.
+        assert!((got - steps).abs() <= 1, "{bias} {slope:?}: {got}");
+    }
+    // The same slopes, of which a step of 16 bits is 256.
+    for (bias, slope, steps) in [
+        (4, (0.0, 0.0), 4),
+        (1, (1024.0, 0.0), 2),
+        (4, (4096.0, 1024.0), 20),
+        (16, (16384.0, 0.0), 272),
+    ] {
+        assert_eq!(
+            nearer_by(Format::D16, bias, slope, 0),
+            steps,
+            "{bias} {slope:?}"
+        );
+    }
+    for (kind, steps) in [(1, 0), (2, 0), (3, 4100), (4, 4100)] {
+        let got = nearer_by(Format::D24S8, 4, (4096.0, 1024.0), kind);
+        assert!((got - steps).abs() <= 1, "kind {kind}: {got}");
+    }
+}
+
 /// A screen vertex's depth is the program's own, and nothing cuts a
 /// triangle by it. With the depth test on, the pixels whose depth is
 /// outside 0 to 1 aren't drawn (measured on Direct3D 7, 8 and 9 cards:

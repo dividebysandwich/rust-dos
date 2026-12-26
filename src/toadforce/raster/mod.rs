@@ -341,6 +341,10 @@ fn polygon<V: std::borrow::Borrow<ScreenVertex>>(
 ) {
     let (shape, clip) = (&state.shape, state.clip);
     let n = corners.len();
+    let queued = match queue {
+        Queue::Software(prims) => prims.len(),
+        Queue::Host(vertices, _) => vertices.len(),
+    };
     let at = |i: usize| corners[i].borrow();
     let fan = |i: usize| [at(0), at(i), at(i + 1)];
     match shape.fill {
@@ -387,6 +391,26 @@ fn polygon<V: std::borrow::Borrow<ScreenVertex>>(
                 }
             }
         },
+    }
+    if state.values.z_bias == 0 {
+        return;
+    }
+    // The bias is the triangle's own, also for its edges and corners.
+    let slope = Prim::slope(corners);
+    match queue {
+        Queue::Software(prims) => {
+            let bias = state.bias(slope);
+            prims[queued..].iter_mut().for_each(|p| p.bias = bias);
+        }
+        // The host takes the part of the slope from what it fills by
+        // itself, and would take that of a line's squares here.
+        Queue::Host(vertices, _) if matches!(shape.fill, 1 | 2) => {
+            let share = (state.bias_factor() as f64 * slope) as f32;
+            for v in &mut vertices[queued..] {
+                v.place[2] = v.place[2].min((v.place[2] - share).max(0.0));
+            }
+        }
+        Queue::Host(..) => {}
     }
 }
 
@@ -533,7 +557,12 @@ impl Renderer {
         if self.order.iter().any(|&i| i as usize >= count) {
             return Err(Error::BadRange);
         }
-        let state = Lowered::of(l)?;
+        let mut state = Lowered::of(l)?;
+        // `ZBIAS` moves triangles, however they are filled, and no lines
+        // or points.
+        if draw.primitive < 4 && state.values.z_bias != 0 {
+            Arc::make_mut(&mut state).values.z_bias = 0;
+        }
 
         // A vertex in screen space goes to the rasteriser as it is,
         // and the others through transform and lighting first.
