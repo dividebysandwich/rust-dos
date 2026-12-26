@@ -5,9 +5,8 @@
  * GetObject, WinGGetDIBPointer, and DeleteObject on every block/bitmap.
  * Logs normalized symbolic results to C:\PRB\TPSPPRB.TXT and ends with "done".
  *
- * Core claims rely on docs/real-behaviour.md categories 1-5; VERR/LSL/
- * GetSelectorLimit/IsBadReadPtr serve strictly as diagnostic safety guards
- * (86Box remains the primary reference for segment/fault behaviour).
+ * VERR, LSL, GetSelectorLimit and IsBadReadPtr tell whether a selector can
+ * be read before the program reads through it.
  */
 #define STRICT
 #include <windows.h>

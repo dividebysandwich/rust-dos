@@ -1,0 +1,25 @@
+TPSECHD: version=300 wing_loaded=1 selectors_reused=0
+TPSECHD own_fixed: kept=1 gf_pdb=0 owner_same=1
+TPSECHD own_moveable: kept=1 gf_pdb=0 owner_same=1
+TPSECHD parents_task: kept=1 gf_pdb=0 owner_same=1
+TPSECHD plain: made=1 getobj=14 same_sel=1 lines=3 px=11EE gsize=0 ghandle_nz=0
+TPSECHD selected: made=1 getobj=14 same_sel=1 lines=3 px=22DD gsize=0 ghandle_nz=0
+TPSECHD compatible: made=1 getobj=14 same_sel=1 lines=3 px=33CC gsize=0 ghandle_nz=0
+globalfree wing_selector: returned_it=1
+globalfree plain: made=1 getobj=14 same_sel=1 lines=3 px=11EE gsize=0 ghandle_nz=0
+reuse by a pdb: low_bits=7 while it runs: given7=7 given6=7
+reuse by a pdb: after: given7=0 given6=5
+reuse by a module: low_bits=7 while it runs: given7=1 given6=1
+reuse by a module: after: given7=0 given6=5
+TPSEC40: version=400 wing_loaded=1 selectors_reused=0
+TPSEC40 own_fixed: kept=1 gf_pdb=0 owner_same=1
+TPSEC40 own_moveable: kept=1 gf_pdb=0 owner_same=1
+TPSEC40 parents_task: kept=1 gf_pdb=0 owner_same=1
+TPSEC40 plain: made=1 getobj=14 same_sel=1 lines=3 px=11EE gsize=0 ghandle_nz=0
+TPSEC40 selected: made=1 getobj=14 same_sel=1 lines=3 px=22DD gsize=0 ghandle_nz=0
+TPSEC40 compatible: made=1 getobj=14 same_sel=1 lines=3 px=33CC gsize=0 ghandle_nz=0
+freeall(ended task) own_moveable: kept=0 gf_pdb=0 owner_same=0
+freeall(ended task) own_fixed: kept=0 gf_pdb=0 owner_same=0
+freeall(0): returned=1 plain_kept=0 pdb_kept=0 task_kept=1
+freeall(pdb): returned=1 plain_kept=0 pdb_kept=0 task_kept=1
+done

@@ -9,7 +9,7 @@ before h_pdb_mov: found=1 gf_pdb=1 owner=child_task size_nz=1
 before h_task: found=1 gf_pdb=0 owner=child_task size_nz=1
 before h_to_par: found=1 gf_pdb=1 owner=parent_task size_nz=1
 before h_dde: found=1 gf_pdb=0 owner=child_mod size_nz=1
-before chd_wsel: found=1 gf_pdb=0 owner=zero size_nz=1
+before chd_wsel: found=0 gf_pdb=0 owner=zero size_nz=0
 mark: after_h_norm
 after h_norm: nonzero=1 gsize=0 ghandle_nz=0 entry=0 gf_pdb=0 owner=zero esize=0
 mark: after_h_pdb_fix
@@ -26,15 +26,15 @@ after h_dde: nonzero=1 gsize=0 ghandle_nz=0 entry=0 gf_pdb=0 owner=zero esize=0
 after neg_par_norm: nonzero=1 gsize=7168 ghandle_nz=1 entry=1 gf_pdb=1 owner=parent_task esize=7168
 after neg_par_pdb_fix: nonzero=1 gsize=7680 ghandle_nz=1 entry=1 gf_pdb=1 owner=parent_task esize=7680
 neg_par_hbm: getobj=14
-after neg_par_wsel: nonzero=1 gsize=200 ghandle_nz=1 entry=1 gf_pdb=0 owner=zero esize=200
+after neg_par_wsel: nonzero=1 gsize=0 ghandle_nz=0 entry=0 gf_pdb=0 owner=zero esize=0
 neg_par_hbm_nodc: getobj=14
-after neg_par_wsel_nodc: nonzero=1 gsize=200 ghandle_nz=1 entry=1 gf_pdb=0 owner=zero esize=200
+after neg_par_wsel_nodc: nonzero=1 gsize=0 ghandle_nz=0 entry=0 gf_pdb=0 owner=zero esize=0
 pad_alloc: ok_count=16 hit_wsel1=0 hit_wsel2=0
-after chd_wsel: nonzero=1 gsize=200 ghandle_nz=1 entry=1 gf_pdb=0 owner=zero esize=200
+after chd_wsel: nonzero=1 gsize=0 ghandle_nz=0 entry=0 gf_pdb=0 owner=zero esize=0
 chd_hbm: getobj=14 chd_go1_same=1 bm_bits_nz=1 bm_bits_same_sel=1 bm_bits_off=0
 mark: before_chd_dibptr
 chd_dibptr: nonzero=1 same_sel=1 same_as_getobj=1 bi_size=40 w=37 h=5 px=A55A3CC3
-after chd_dibptr_sel: nonzero=1 gsize=200 ghandle_nz=1 entry=1 gf_pdb=0 owner=zero esize=200
+after chd_dibptr_sel: nonzero=1 gsize=0 ghandle_nz=0 entry=0 gf_pdb=0 owner=zero esize=0
 mark: before_chd_delete
 chd_delete: ok=1
 chd_hbm_postdel: getobj=0

@@ -45,7 +45,25 @@ remaining task-exit case mentioned in #5263 (closed by #5261).
   deletes its WinG DC, calls `FreeLibrary(wing)` (usage drops 2 to 1),
   and exits without freeing its blocks or deleting either bitmap.
 
-`build.sh` and `build.cmd` build both programs with Open Watcom 2.0
+- `tpsepar.c` (`TPSEPAR.EXE`): the cases the two above leave out. Built
+  under three names, it is the parent, `TPSECHD.EXE`, the child, which
+  expects Windows 3.0 as Open Watcom's linker marks it, and
+  `TPSEC40.EXE`, the same child, which `mark40.py` marks for Windows 4.0.
+  The parent never loads `WING.DLL`, so the child's end is the end of its
+  last user. Its tests:
+  - what stays after each child: a fixed and a moveable block given to its
+    own task database, a block given to the parent's, a WinG bitmap, one
+    that is still selected in a WinG DC, and a bitmap of
+    `CreateCompatibleBitmap` whose pointer `WinGGetDIBPointer` gave;
+  - `GlobalFree` of a WinG bitmap's selector;
+  - blocks given to a free selector that the PDB or the module of a later
+    task then gets. `given7` has the selector's low bits set in its owner
+    and `given6` has bit 0 clear. The digits add 1 for a block that is
+    there, 2 for `GF_PDB_OWNER` and 4 for the owner asked about;
+  - `GlobalFreeAll` (KERNEL ordinal 26) of an ended task's handle, and in
+    a child of 0 and of its PDB.
+
+`build.sh` and `build.cmd` build the programs with Open Watcom 2.0
 (`2026-10-01-Build`, `wcl -q -bt=windows -l=windows -zW -ml`).
 
 ## Where it ran
@@ -65,10 +83,12 @@ remaining task-exit case mentioned in #5263 (closed by #5261).
       --done done --out results-win98se-86box.txt
   ```
 
+  `TPSEPAR.EXE` ran in the same way with its two children:
+  `results-ends-win98se-86box.txt`.
 - **rust-dos**, on its built-in Windows 98 SE at 256 colours:
-  `results-rust-dos-main.txt` is main without this change, and
-  `results-rust-dos-branch.txt` is with it. These aren't evidence of what
-  Windows does.
+  `results-rust-dos-main.txt` and `results-ends-rust-dos-main.txt` are
+  main without this change, and the `-branch` files are with it. These
+  aren't evidence of what Windows does.
 
 ## What Windows 98 SE does
 
@@ -111,20 +131,39 @@ remaining task-exit case mentioned in #5263 (closed by #5261).
   - Post-`DeleteObject(chd_hbm2)`: `ok=1`, `GetObject` returns `0`
     (diagnostic `sel_check`: `verr=0 lsl_ok=0 lsl_lim=0 gsel_lim=0
     bad_rd=1`; `pad3_alloc_postdel: ok_count=16 hit_wsel2=0`).
+- **A block's owner is the word `FarSetOwner` wrote, or the PDB of the
+  task that allocated it** (`results-ends-win98se-86box.txt`):
+  - `GlobalFreeAll(0)` and `GlobalFreeAll(GetCurrentPDB())` free the
+    caller's plain blocks and those given to its PDB, and keep the one
+    given to its task database.
+  - `GlobalFreeAll` of an ended task's handle frees the blocks that were
+    given to its database.
+  - A block given to a selector goes with the task whose PDB has that
+    selector later, and with a module that has it. TOOLHELP gives that
+    task as the owner while it runs, for `given6` too, and `given6` stays
+    after the end.
+  - `GlobalFreeAll(GetCurrentTask())` isn't in the probe: Windows 98 SE
+    showed a fatal exception in the program that called it.
+- **What a child leaves is the same when its end unloads `WING.DLL`, and
+  for a child marked for Windows 4.0,** with one exception: Windows deletes
+  the 4.0 child's `CreateCompatibleBitmap` bitmap (`TPSEC40 compatible:
+  getobj=0`), and one of the next allocations gets its selector.
+  WinG's own bitmaps stay for both. `GlobalFree` refuses their selector.
 - **Parent negative controls all survived:** `neg_par_norm` (7168 B),
   `neg_par_pdb_fix` (7680 B), `neg_par_hbm` (`getobj=14`),
   `neg_par_hbm_nodc` (`getobj=14`).
 
 ## Where rust-dos differs
 
-1. WinG bitmap selectors: rust-dos keeps them as blocks of the global
-   heap that nothing owns (`gsize=200 entry=1 owner=zero`), so TOOLHELP
-   finds them. Windows 98 SE has them outside it (`gsize=0 entry=0`).
-2. `chd_dibptr_postdel`: Windows 98 SE returns an earlier call's pointer
-   after `DeleteObject(chd_hbm)` (`nonzero=1 bi_size=40`). rust-dos
-   returns 0 (`fixtures/probe-win16-wing-palette`).
-3. `pad3_alloc_postdel`: rust-dos gives the freed selector to one of the
+1. `chd_dibptr_postdel`: Windows 98 SE returns a pointer after
+   `DeleteObject(chd_hbm)` (`nonzero=1 bi_size=40`). rust-dos returns 0,
+   a choice of its own (`fixtures/probe-win16-wing-palette`).
+2. `pad3_alloc_postdel`: rust-dos gives the freed selector to one of the
    next 16 allocations (`hit_wsel2=1`), where Windows 98 SE doesn't.
 
-The probe doesn't cover `GlobalFreeAll(0)`, or a task that ends after
-INT 21h AH=50h switched it to another PDB.
+3. `TPSEC40 compatible`: rust-dos keeps the GDI objects of a 16-bit
+   program marked for Windows 4.0 (#5414).
+
+The probes don't cover a task that ends after INT 21h AH=50h switched it
+to another PDB, or the end of a Win32 process that called 16-bit code
+(#5415).
