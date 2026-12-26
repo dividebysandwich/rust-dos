@@ -1,0 +1,64 @@
+version 05005F03
+setup: par_fso=1 toolhelp=1 wing_parent=1 par_hbm=1 par_wsel=1 wing_use=1/2/1
+child_run: exec_ok=1 chd_done=1 exited=1 polled=1 is_task=0 mod_use=0 chd_fso=1 chd_wing=1
+alias_check: chd_task_eq_par=0 chd_pdb_eq_par=0 chd_task_eq_chd_pdb=0 chd_hbm_nz=1 chd_wsel_nz=1 chd_hbm2_nz=1 chd_wsel2_nz=1
+before h_norm: found=1 gf_pdb=1 owner=child_task size_nz=1
+before h_pdb_fix: found=1 gf_pdb=1 owner=child_task size_nz=1
+before h_pdb_fix2: found=1 gf_pdb=1 owner=child_task size_nz=1
+before h_pdb_mov: found=1 gf_pdb=1 owner=child_task size_nz=1
+before h_task: found=1 gf_pdb=1 owner=child_task size_nz=1
+before h_to_par: found=1 gf_pdb=1 owner=parent_task size_nz=1
+before h_dde: found=1 gf_pdb=0 owner=child_mod size_nz=1
+before chd_wsel: found=1 gf_pdb=1 owner=child_task size_nz=1
+mark: after_h_norm
+after h_norm: nonzero=1 gsize=0 ghandle_nz=0 entry=0 gf_pdb=0 owner=zero esize=0
+mark: after_h_pdb_fix
+after h_pdb_fix: nonzero=1 gsize=4608 ghandle_nz=1 entry=1 gf_pdb=0 owner=child_pdb esize=4608
+mark: after_h_pdb_fix2
+after h_pdb_fix2: nonzero=1 gsize=4864 ghandle_nz=1 entry=1 gf_pdb=0 owner=child_pdb esize=4864
+mark: after_h_pdb_mov
+after h_pdb_mov: nonzero=1 gsize=5120 ghandle_nz=1 entry=1 gf_pdb=0 owner=child_pdb esize=5120
+mark: after_h_to_par
+after h_to_par: nonzero=1 gsize=6144 ghandle_nz=1 entry=1 gf_pdb=1 owner=parent_task esize=6144
+h_to_par_bytes: px=7172
+mark: after_h_dde
+after h_dde: nonzero=1 gsize=0 ghandle_nz=0 entry=0 gf_pdb=0 owner=zero esize=0
+after neg_par_norm: nonzero=1 gsize=7168 ghandle_nz=1 entry=1 gf_pdb=1 owner=parent_task esize=7168
+after neg_par_pdb_fix: nonzero=1 gsize=7680 ghandle_nz=1 entry=1 gf_pdb=1 owner=parent_task esize=7680
+neg_par_hbm: getobj=14
+after neg_par_wsel: nonzero=1 gsize=200 ghandle_nz=1 entry=1 gf_pdb=1 owner=parent_task esize=200
+neg_par_hbm_nodc: getobj=14
+after neg_par_wsel_nodc: nonzero=1 gsize=200 ghandle_nz=1 entry=1 gf_pdb=1 owner=parent_task esize=200
+pad_alloc: ok_count=16 hit_wsel1=0 hit_wsel2=0
+after chd_wsel: nonzero=1 gsize=200 ghandle_nz=1 entry=1 gf_pdb=0 owner=child_pdb esize=200
+chd_hbm: getobj=14 chd_go1_same=1 bm_bits_nz=1 bm_bits_same_sel=1 bm_bits_off=0
+mark: before_chd_dibptr
+chd_dibptr: nonzero=1 same_sel=1 same_as_getobj=1 bi_size=40 w=37 h=5 px=A55A3CC3
+after chd_dibptr_sel: nonzero=1 gsize=200 ghandle_nz=1 entry=1 gf_pdb=0 owner=child_pdb esize=200
+mark: before_chd_delete
+chd_delete: ok=1
+chd_hbm_postdel: getobj=0
+after chd_dibptr_sel_postdel: nonzero=1 gsize=0 ghandle_nz=0 entry=0 gf_pdb=0 owner=zero esize=0
+mark: before_chd_dibptr_postdel
+chd_dibptr_postdel: nonzero=0 bi_size=0
+mark: after_h_task
+after h_task: nonzero=1 gsize=0 ghandle_nz=0 entry=0 gf_pdb=0 owner=zero esize=0
+sel_check ctrl_live_gmem: verr=1 lsl_ok=1 lsl_lim=31 gsel_lim=31 bad_rd=0
+sel_check ctrl_freed_gmem: verr=0 lsl_ok=0 lsl_lim=0 gsel_lim=0 bad_rd=1
+chd_hbm2_prewing: wing_loaded=1 getobj=14 bm_bits_nz=1 bm_bits_same_sel=1 bm_bits_off=0
+sel_check chd_wsel2_prewing: verr=1 lsl_ok=1 lsl_lim=59 gsel_lim=59 bad_rd=0
+chd_hbm2_prewing_read: ok=1 px=DEADBEEF
+mark: cleanup
+wing_unloaded: wing_loaded=0
+pad2_alloc_postwing: ok_count=16 hit_wsel2=0
+chd_hbm2_postwing: wing_loaded=0 getobj=14 bm_bits_nz=1 bm_bits_same_sel=1 bm_bits_off=0
+chd_hbm2_postwing_dibits: lines=3 px=DEADBEEF
+sel_check chd_wsel2_postwing: verr=1 lsl_ok=1 lsl_lim=59 gsel_lim=59 bad_rd=0
+mark: before_chd_hbm2_postwing_read
+chd_hbm2_postwing_read: ok=1 px=DEADBEEF
+mark: after_chd_hbm2_postwing_read
+chd_hbm2_delete: ok=1
+chd_hbm2_postdel: getobj=0
+sel_check chd_wsel2_postdel: verr=0 lsl_ok=0 lsl_lim=0 gsel_lim=0 bad_rd=1
+pad3_alloc_postdel: ok_count=16 hit_wsel2=1
+done

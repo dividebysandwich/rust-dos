@@ -254,8 +254,13 @@ fn replace_almanac_auto(lines: &mut Vec<String>) {
 
 /// Set the `[drives]` line of `drive` to `spec`: the last line for the
 /// drive gets the new value, or a line is added after the other drives.
-/// With None, the drive's lines are removed.
+/// With None, the drive's lines are removed, but C: gets `C=`: without a
+/// line it would be the current folder at the next start, not empty.
 fn set_drive(lines: &mut Vec<String>, drive: u8, spec: Option<&MountSpec>, home: Option<&Path>) {
+    let value = match spec {
+        Some(spec) => Some(drive_value(spec, home)),
+        None => (drive == crate::disk::DRIVE_C).then(String::new),
+    };
     let layout = classify(lines);
     let is_drive = |(s, l): &(Section, Line)| {
         *s == Section::Drives && matches!(l, Line::Setting(k) if parse_drive_name(k).is_some())
@@ -266,15 +271,17 @@ fn set_drive(lines: &mut Vec<String>, drive: u8, spec: Option<&MountSpec>, home:
                 && matches!(&layout[i].1, Line::Setting(k) if parse_drive_name(k) == Some(drive))
         })
         .collect();
-    match (existing.last(), spec) {
-        (Some(&i), Some(spec)) => lines[i] = with_value(&lines[i], &drive_value(spec, home)),
+    match (existing.last(), value) {
+        (Some(&i), Some(value)) => {
+            lines[i] = with_value(&lines[i], &value).trim_end().to_string()
+        }
         (Some(_), None) => {
             for &i in existing.iter().rev() {
                 lines.remove(i);
             }
         }
-        (None, Some(spec)) => {
-            let line = format!("{}={}", crate::disk::drive_key(drive), drive_value(spec, home));
+        (None, Some(value)) => {
+            let line = format!("{}={}", crate::disk::drive_key(drive), value);
             let at = match layout.iter().rposition(is_drive) {
                 Some(last) => last + 1,
                 None => insertion_point(lines, Section::Drives, None),

@@ -4,7 +4,7 @@
 
 use super::path::{
     ERROR_FILE_NOT_FOUND, ERROR_INVALID_NAME, dos_path, drive_of, find_entries, full_path,
-    has_wildcards, is_root, not_found, path_arg, put_string, trim_slash,
+    has_wildcards, is_root, not_found, path_arg, path_of_entries, put_string, trim_slash,
 };
 use super::{
     ERROR_INVALID_DRIVE, ERROR_INVALID_PARAMETER, ERROR_PATH_NOT_FOUND, FALSE, TRUE, set_error,
@@ -92,13 +92,16 @@ pub(super) fn get_file_attributes_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32>
         set_error(cpu, ERROR_INVALID_PARAMETER);
         return Some(FALSE);
     }
-    let Some(path) = path_arg(cpu, name)? else {
-        return Some(FALSE);
-    };
-    if has_wildcards(&path) {
+    // Unlike the other calls, it looks at the path as it was given, and for
+    // a wildcard before a bad character
+    // (tests/win32/data/win98-path-more.txt).
+    if name != 0 && has_wildcards(&string_at(cpu, name)?) {
         set_error(cpu, ERROR_INVALID_NAME);
         return Some(FALSE);
     }
+    let Some(path) = path_arg(cpu, name)? else {
+        return Some(FALSE);
+    };
     let full = full_path(cpu, &path);
     let mut words = [0u32; 9];
     if is_root(&full) {
@@ -168,7 +171,7 @@ pub(super) fn get_long_path_name(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     let name = string_at(cpu, name)?;
     if name.is_empty() {
-        set_error(cpu, ERROR_FILE_NOT_FOUND);
+        set_error(cpu, super::path::ERROR_BAD_PATHNAME);
         return Some(0);
     }
     // There is no network: Windows 98 takes no UNC name here, not even
@@ -177,43 +180,13 @@ pub(super) fn get_long_path_name(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         set_error(cpu, ERROR_BAD_NET_NAME);
         return Some(0);
     }
-    if has_wildcards(&name) {
-        set_error(cpu, ERROR_INVALID_NAME);
-        return Some(0);
-    }
-    let path = dos_path(&name);
-    let full = full_path(cpu, &path);
-    if !cpu.bus.disk.exists(trim_slash(&full)) {
-        let code = not_found(cpu, &full);
-        set_error(cpu, code);
-        return Some(0);
-    }
-    let bytes = path.as_bytes();
-    let prefix_len = match bytes {
-        [d, b':', b'\\', ..] if d.is_ascii_alphabetic() => 3,
-        [d, b':', ..] if d.is_ascii_alphabetic() => 2,
-        [b'\\', ..] => 1,
-        _ => 0,
-    };
-    let (prefix, rest) = path.split_at(prefix_len);
-    let start = if prefix.is_empty() { "." } else { prefix };
-    let mut dir = trim_slash(&full_path(cpu, start)).to_string();
-    let mut out = prefix.to_string();
-    let parts: Vec<&str> = rest.split('\\').collect();
-    for (i, part) in parts.iter().enumerate() {
-        let long = match *part {
-            "" | "." | ".." => part.to_string(),
-            _ => long_name(cpu, &dir, part),
-        };
-        out.push_str(&long);
-        if i + 1 < parts.len() {
-            out.push('\\');
-        }
-        if !part.is_empty() {
-            dir = trim_slash(&full_path(cpu, &format!("{}\\{}", dir, part))).to_string();
+    match path_of_entries(cpu, &name, long_name) {
+        Ok(long) => put_string(cpu, buffer, size, &long),
+        Err(code) => {
+            set_error(cpu, code);
+            Some(0)
         }
     }
-    put_string(cpu, buffer, size, &out)
 }
 
 /// Whether `path` names a directory, from the current one, for the

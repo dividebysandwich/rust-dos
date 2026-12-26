@@ -932,9 +932,9 @@ checksum = "04744f49eae99ab78e0d5c0b603ab218f515ea8cfe5a456d7629ad883a3b6e7d"
 
 [[package]]
 name = "oxideav-core"
-version = "0.1.42"
+version = "0.1.43"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "16003ef2cd554e10f0c451d7a74b4c56b32473d50c174aefb3bdbe4139b9c14d"
+checksum = "ce90bfbe978dfc46d0c98d137b7c4566ac8eaae8c9209585eb53a8aedb0ef53c"
 dependencies = [
  "bytemuck",
  "serde_json",
@@ -943,7 +943,9 @@ dependencies = [
 
 [[package]]
 name = "oxideav-indeo"
-version = "0.0.5"
+version = "0.0.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "50d0511b969cce2d7c2816c79c3db2249b982fc1ae0dfb08dbac0ae07fc46dcd"
 dependencies = [
  "oxideav-core",
 ]
@@ -959,9 +961,9 @@ dependencies = [
 
 [[package]]
 name = "oxideav-mpeg12video"
-version = "0.0.13"
+version = "0.0.14"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3f9004fa786827c64dec526454e5f9de6f9a6426b9e239124fed494ab4816776"
+checksum = "200b1423600b8346ea96c2c2b7ee2a5a04094763dd64e92b943627288af60580"
 dependencies = [
  "oxideav-core",
 ]
@@ -1060,7 +1062,7 @@ dependencies = [
 
 [[package]]
 name = "rust-dos"
-version = "1.11.0"
+version = "1.11.1"
 dependencies = [
  "ab_glyph_rasterizer",
  "base64",
@@ -1126,7 +1128,7 @@ dependencies = [
 
 [[package]]
 name = "rust-dos-adlibgold"
-version = "1.11.0"
+version = "1.11.1"
 dependencies = [
  "rust-dos-audio-core",
  "rust-dos-dma",
@@ -1135,21 +1137,21 @@ dependencies = [
 
 [[package]]
 name = "rust-dos-audio-core"
-version = "1.11.0"
+version = "1.11.1"
 dependencies = [
  "rust-dos-savestate",
 ]
 
 [[package]]
 name = "rust-dos-dma"
-version = "1.11.0"
+version = "1.11.1"
 dependencies = [
  "rust-dos-savestate",
 ]
 
 [[package]]
 name = "rust-dos-gameblaster"
-version = "1.11.0"
+version = "1.11.1"
 dependencies = [
  "rust-dos-audio-core",
  "rust-dos-savestate",
@@ -1157,7 +1159,7 @@ dependencies = [
 
 [[package]]
 name = "rust-dos-gus"
-version = "1.11.0"
+version = "1.11.1"
 dependencies = [
  "rust-dos-audio-core",
  "rust-dos-dma",
@@ -1168,14 +1170,14 @@ dependencies = [
 
 [[package]]
 name = "rust-dos-hostdirs"
-version = "1.11.0"
+version = "1.11.1"
 dependencies = [
  "dirs",
 ]
 
 [[package]]
 name = "rust-dos-inno"
-version = "1.11.0"
+version = "1.11.1"
 dependencies = [
  "crc32fast",
  "flate2",
@@ -1187,7 +1189,7 @@ dependencies = [
 
 [[package]]
 name = "rust-dos-installshield"
-version = "1.11.0"
+version = "1.11.1"
 dependencies = [
  "flate2",
  "md-5",
@@ -1195,7 +1197,7 @@ dependencies = [
 
 [[package]]
 name = "rust-dos-lpt-dac"
-version = "1.11.0"
+version = "1.11.1"
 dependencies = [
  "rust-dos-audio-core",
  "rust-dos-savestate",
@@ -1203,7 +1205,7 @@ dependencies = [
 
 [[package]]
 name = "rust-dos-mpu401"
-version = "1.11.0"
+version = "1.11.1"
 dependencies = [
  "rust-dos-audio-core",
  "rust-dos-gus",
@@ -1214,7 +1216,7 @@ dependencies = [
 
 [[package]]
 name = "rust-dos-mt32"
-version = "1.11.0"
+version = "1.11.1"
 dependencies = [
  "libloading",
  "rust-dos-hostdirs",
@@ -1222,11 +1224,11 @@ dependencies = [
 
 [[package]]
 name = "rust-dos-ne"
-version = "1.11.0"
+version = "1.11.1"
 
 [[package]]
 name = "rust-dos-opl"
-version = "1.11.0"
+version = "1.11.1"
 dependencies = [
  "nuked-opl3",
  "rust-dos-audio-core",
@@ -1235,11 +1237,11 @@ dependencies = [
 
 [[package]]
 name = "rust-dos-pe"
-version = "1.11.0"
+version = "1.11.1"
 
 [[package]]
 name = "rust-dos-rc"
-version = "1.11.0"
+version = "1.11.1"
 dependencies = [
  "rust-dos-savestate",
  "rust-dos-zip",
@@ -1247,7 +1249,7 @@ dependencies = [
 
 [[package]]
 name = "rust-dos-runlock"
-version = "1.11.0"
+version = "1.11.1"
 dependencies = [
  "libc",
  "rust-dos-hostdirs",
@@ -1258,11 +1260,11 @@ dependencies = [
 
 [[package]]
 name = "rust-dos-savestate"
-version = "1.11.0"
+version = "1.11.1"
 
 [[package]]
 name = "rust-dos-sc55"
-version = "1.11.0"
+version = "1.11.1"
 dependencies = [
  "dirs",
  "rust-dos-hostdirs",
@@ -1272,7 +1274,7 @@ dependencies = [
 
 [[package]]
 name = "rust-dos-soundblaster"
-version = "1.11.0"
+version = "1.11.1"
 dependencies = [
  "rust-dos-audio-core",
  "rust-dos-dma",
@@ -1285,7 +1287,7 @@ dependencies = [
 
 [[package]]
 name = "rust-dos-tandy"
-version = "1.11.0"
+version = "1.11.1"
 dependencies = [
  "rust-dos-audio-core",
  "rust-dos-savestate",
@@ -1293,7 +1295,7 @@ dependencies = [
 
 [[package]]
 name = "rust-dos-web"
-version = "1.11.0"
+version = "1.11.1"
 dependencies = [
  "console_error_panic_hook",
  "crc32fast",
@@ -1307,7 +1309,7 @@ dependencies = [
 
 [[package]]
 name = "rust-dos-zip"
-version = "1.11.0"
+version = "1.11.1"
 dependencies = [
  "flate2",
  "zip",

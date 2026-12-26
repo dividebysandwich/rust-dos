@@ -2000,11 +2000,7 @@ America Rock, and Smart Steps 1st to 4th Grade.
   disc 1 first, and an empty folder as C:. The first start runs disc
   1's `SETUP\SETUP.EXE` (InstallShield 5) into its default folder,
   `C:\Program Files\neoSoftware\Rent-A-Hero`. Ctrl+F4 changes the disc
-  when disc 2 is asked for. Some of the game's Indeo 5 movies are black
-  or garbled
-  ([#751](https://github.com/dividebysandwich/rust-dos/issues/751)), and
-  the intro's overlays show as grey and green boxes
-  ([#1151](https://github.com/dividebysandwich/rust-dos/issues/1151))
+  when disc 2 is asked for
   ([running the setup on first
   start](../CONFIGURATION.md#running-the-setup-on-first-start)):
 

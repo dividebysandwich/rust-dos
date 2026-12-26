@@ -47,6 +47,21 @@ and both of its data files.
   the game ends: the rest of the run is the DOS prompt.
 - **Limits:** the player doesn't move in the mission.
 
+## Scene: walk
+
+    python fixtures/run.py fixtures/igi-2-covert-strike/walk.plan.json \
+        --setup toadforce --exe RUST-DOS --work WORK --name NAME \
+        --arg game=DIR --arg disc1=CUE
+
+- **What it runs:** as `mission` to 90 s. The Up arrow goes down at
+  95 s and up at 120 s, so the player walks forward for 25 s. The last
+  stop is at 121 s.
+- **Setup:** as `mission`.
+- **What it reaches:** the first mission outdoors in motion, about 11
+  flips and 200 million instructions an emulated second, 4 in 10 of them
+  x87. The FPU's control word is 0E3Fh there: sums chopped to 53 bits,
+  about 14 million an emulated second.
+
 ## Results
 
 From builds of 0dbd15832 and fc37fc443 (#4790's fix), which gave the
@@ -80,3 +95,29 @@ and the audio peak.
 | 180000 | 180000000000 | 32568422843 | `4823053f20876885e87eb8e9762076a0` | `9754c57e75ad3c0e72b1b6af4eee5e75` | 7557 |
 | 190000 | 190000000000 | 34551852576 | `6521201649a756fb6df53ba11768a117` | `1538b7eb8b9131f62be3d03e2c0eb18e` | 4277 |
 | 200000 | 200000000000 | 36535322027 | `c3d0feac65f823e4ed7b8d09bc03993f` | `5d3aa5a689fc74fa1eb6acb146516848` | 7295 |
+
+### walk
+
+From a build of 30ff6bb17.
+
+| Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers | Audio peak |
+|---|---|---|---|---|---|
+| 10000 | 10000000000 | 1541548769 | `b65160fac7c86b2d7e2fff5daa2d6258` | `dbf7ebd930ea257c151e8ab49da747d5` | 0 |
+| 20000 | 20000000000 | 3506242672 | `b51a10493295171c22c46cedc2200d9a` | `91ad2bacbd9bfb005906aea655deff54` | 0 |
+| 30000 | 30000000000 | 4757407590 | `6431be12a537d5a293c58048c047f3fa` | `f76fc8d2c4617479926afd6172d3ac73` | 0 |
+| 40000 | 40000032630 | 6151511464 | `e2ef70aa72ffb7071933cbb98d6b9136` | `4600f85b071e1b87073bd8e9dc49ec8a` | 7634 |
+| 45000 | 45000000000 | 6719202116 | `1bf34235b876ee2287fe173771dccbb5` | `931d4c0193e41400d58ebabf4b2f9411` | 11307 |
+| 50000 | 50000000000 | 7658479754 | `5ee97d9562ddbbc9239ca3362c8dc95c` | `7f0fad85b94ec2b41d0257f5de763e99` | 8817 |
+| 60000 | 60000000000 | 9602037562 | `fd3ec75f4a6068f71359f34c081f8f61` | `b502dcc38b7c7f0565160eaff76f2578` | 0 |
+| 70000 | 70000000000 | 11495862844 | `923d51f67143365634f389abeb40753e` | `4f8cab2ca96f4645f36279c9e54452eb` | 0 |
+| 80000 | 80000000000 | 12771186207 | `0d000fee9433e5346c48226742ed9c0b` | `4328ad1e8c94cadfe3e853fcf9498915` | 20123 |
+| 80500 | 80500000000 | 12829833228 | `c66c7081347ab86e3947f4d7c807a374` | `8e7b7b175292297e7433cf05e96155f8` | 16472 |
+| 90000 | 90000000000 | 14707839922 | `f43cfa742b34d3b476ddad512a72062d` | `402403e331b0245a6439c4f1d06202cd` | 20286 |
+| 95000 | 95000000000 | 15699519717 | `bb17b72798dfd2dc569ac2b6bd10c365` | `44e7318b7235e2a45c8daf784448e363` | 5361 |
+| 100000 | 100000000000 | 16691275444 | `07dedaa0361cbbb025cae3972a604ef2` | `b8f1dc2137662b74c94ff4bb105dc407` | 10392 |
+| 104000 | 104000000000 | 17484571882 | `94bc000300fd0b9ec3aa2c449717765a` | `72b3fc54fd7bf5ae9bfa6a6ff5ca5efc` | 7764 |
+| 108000 | 108000000000 | 18277838387 | `b786c9c37a09296acfebdf5927a95fcd` | `a3daaf18be6fa20767e3e315c0e3b526` | 7192 |
+| 112000 | 112000000000 | 19070756709 | `b602c7f935308c3dd63c14be3f4f6e34` | `d872939e35ce7cff5ca57f26a81644dc` | 10424 |
+| 116000 | 116000000000 | 19863582209 | `eecdf215275a2574adb73d120d3fc0b0` | `d7345140f8db66c1e1fb2b5f40824a2e` | 6829 |
+| 120000 | 120000000000 | 20656740263 | `49adf21ed1583e2ec874b0aecacaf891` | `54b52cb506fd4f5df773756f65e8725c` | 28060 |
+| 121000 | 121000000000 | 20855065751 | `387a3b2c0d0f8c8702ad4bce3bbc3f5d` | `f619dcc8d0ea65fd0fafabd82389607c` | 32768 |
