@@ -2693,6 +2693,12 @@ impl Voodoo {
         let Some(key) = mirror.layout().copied() else {
             return;
         };
+        // Most of what comes here is textures, which lie outside the
+        // buffers. One or two words, a store of the CPU's, are looked up
+        // as fast as this is found out.
+        if end.saturating_sub(start) > 4 && !key.overlaps(start, end) {
+            return;
+        }
         let ram = &self.fbi.ram;
         let word = |at: usize| if at < ram.len() { ram.get(at) } else { 0 };
         let by_word = |mirror: &mut mirror::Mirror| {
