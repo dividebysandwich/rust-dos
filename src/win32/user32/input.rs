@@ -3802,8 +3802,8 @@ fn restore_minimized_disabled_click(cpu: &mut Cpu, hwnd: u32, time: u32, x: i32,
 /// is in front, a window of the caller's comes in front (`other_window`),
 /// and the window's thread hears that it isn't active any more when it next
 /// looks for messages (fixtures/probe-show-other-thread, 12 and 13). With
-/// no window to take its place none is in front, where Windows has one of
-/// another program (40).
+/// no window to take its place none is in front, where Windows has the
+/// taskbar (40).
 pub fn activate_other_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (hwnd, how) = (args[0], args[1]);
     let queue = current_queue(cpu);
