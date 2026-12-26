@@ -607,7 +607,8 @@ textarea {
   .dpad { width: min(150px, 100vh - 66px); height: min(150px, 100vh - 66px); }
   .bar { gap: 4px; padding-left: 8px; padding-right: 8px; }
   .status { gap: 8px; padding-left: 8px; padding-right: 8px; }
-  .bar button { padding: 5px 8px; }
+  .bar button { padding: 5px 6px; white-space: nowrap; }
+  .actions { gap: 4px; }
   .touch { grid-template: "middle . buttons" auto "dpad . buttons" auto / auto 1fr auto; gap: 8px 0; }
   .pad-middle { flex-direction: row; }
   /* There is no room for them above the keyboard, which has its own Esc. */
