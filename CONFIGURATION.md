@@ -394,11 +394,12 @@ The row counts them and says how many differ from the defaults. Each
 page keeps them shown or folded until Rust-DOS quits.
 
 * **Drives:** mount a host directory, a zip or 7z archive, or a disk or
-  CD image (Ins), change or
-  swap the one a drive shows (Enter; this is how to change discs in the
-  middle of a game), or unmount it (Del). **Browse...** picks directories
-  and images, VHDs among them, from the host. **Create a disk image...**
-  makes a new, empty floppy or hard disk image, as
+  CD image (Ins), change or swap the one a drive shows (Enter; this is
+  how to change discs in the middle of a game), give it another letter
+  (**Drive** in the same dialog; see [Another C:](#another-c)), or
+  unmount it (Del). **Browse...** picks directories and images, VHDs
+  among them, from the host. **Create a disk image...** makes a new,
+  empty floppy or hard disk image, as
   [MAKEIMG](#new-disk-images) does, and mounts it on the drive picked (a
   floppy on A: or B:, where free); a hard disk's **Format** makes it a raw
   image or a dynamic (growing) or fixed VHD. B (or
@@ -732,7 +733,7 @@ How the two renderers compare:
 | Resolution | The card's own, such as 640x480 | 3dfx: `voodoo_scale` times the card's resolution, 2x by default, up to 4x. ToadForce: the resolution the game sets, or `toadforce_scale` times it, up to 4x |
 | What it adds | Nothing: the card's picture as it was | 3dfx: antialiasing (`voodoo_msaa`), sharper textures at an angle (`voodoo_anisotropy`) and smooth colour without the card's dither pattern (`voodoo_dither=false`) |
 | Exactness | Pixel for pixel as the card drew | Within a step or two of a colour channel. What a game reads back from the card differs in small ways, unless `voodoo_readback=exact` |
-| Needs | Nothing | From your graphics driver, for the 3dfx cards OpenGL 3 or OpenGL ES 3.0 (`gl_api`), and for the ToadForce desktop OpenGL 3.2. Without it the CPU draws, and the log says why |
+| Needs | Nothing | From your graphics driver, for the 3dfx cards OpenGL 3 or OpenGL ES 3.0 (`gl_api`), and for the ToadForce desktop OpenGL 3.2 or OpenGL ES 3.0. Without it the CPU draws, and the log says why |
 | Load on your computer | CPU time: the 3dfx cards draw on up to four threads of their own, beside the thread that runs the game | Graphics card time, and waits for it each time something reads the picture back |
 
 Start with the default, which draws with your graphics card where the
@@ -936,13 +937,12 @@ with them. The settings window has them on its **Display** page.
   handhelds are built for. `desktop` asks for desktop OpenGL only. `es`
   asks for OpenGL ES 3.0 first and then for desktop OpenGL: for a device
   whose desktop OpenGL is slow or broken. The window draws the same
-  picture, shaders and 3dfx cards with either, with three differences on
+  picture, shaders and 3D cards with either, with two differences on
   OpenGL ES: a Voodoo3's or a Banshee's 2D operations and reads stay on
-  the CPU, the CPU draws a ToadForce's 3D, and the [3D
-  scene](#3d-scene-and-vr) isn't there. Without any OpenGL 3, SDL's
-  renderer draws the window. The `[DISPLAY]` line at startup, and
-  `/api/status`'s `display_gl`, say which API and version the window
-  got.
+  the CPU, and the [3D scene](#3d-scene-and-vr) isn't there. Without any
+  OpenGL 3, SDL's renderer draws the window. The `[DISPLAY]` line at
+  startup, and `/api/status`'s `display_gl`, say which API and version
+  the window got.
 * `upscaler` draws the picture at 2x before the window or a CRT look
   scales it on: `none` (the default), or `xbrz` or `2xsai`, which smooth
   pixel art. See [pixel art upscalers](#pixel-art-upscalers).
@@ -1724,8 +1724,8 @@ need those, which a Voodoo3 lacks, run on this card
 ([docs/compatibility.md](docs/compatibility.md) names them). OpenGL 1.1
 draws on it too, in a window or full screen, in the desktop's 16 or 32
 bits of color with a 16-bit depth buffer. Your graphics card draws its
-3D through OpenGL where the window has desktop OpenGL 3.2, and the
-processor draws it elsewhere, OpenGL ES included.
+3D through OpenGL where the window has desktop OpenGL 3.2 or OpenGL ES
+3.0, and the processor draws it elsewhere.
 
 What the card doesn't do, and what to choose instead:
 
@@ -3892,6 +3892,11 @@ disk image](#booting-a-disk-image)).
 * PATH is a directory, or a disk or CD image (see [Mounting drives](#mounting-drives)).
 * Relative paths are relative to the configuration file, and `~` is your
   home directory. Quote paths that contain spaces.
+* `C=` with nothing after it leaves C: empty, and DOS starts on Z:. The
+  box above the first prompt says so. The settings window saves that line
+  when C: is empty. In 1.11.0 and earlier it gave a warning, and C: was
+  the current folder. In a game profile it does nothing but give a
+  warning.
 * `-d/--dir` overrides C:, with a folder or a disk image. Without
   either, C: is the current working directory. A C: from either that is
   neither a folder nor a file stops Rust-DOS before its window opens,
@@ -5238,6 +5243,47 @@ directory. `Day Of The Tentacle.BIN` and `Day Of The Tentacle.cue` are
 file. So does the short name DOSBox gives it, `DAYOFT~2.CUE` for the cue
 sheet, where no other entry has that name: DOSBox configurations, and
 programs installed with older versions of rust-dos, may name files that way.
+
+### Another C:
+
+To have a folder of your own as C:, or the whole of your computer's C:\,
+and keep the drive that is C: at the start under another letter:
+
+1. Open the settings window (**Ctrl+F12 > Drives**) and press **Enter**
+   on C:.
+2. Change **Drive** to a free letter, such as D:, and press **Enter**.
+   The old C: is D: now, and C: is empty.
+3. Press **Enter** on the empty C:, choose the folder or type `C:\`, and
+   **Mount**.
+4. Press **F2** to keep both for the next start.
+
+In the configuration file these are two lines:
+
+```ini
+[drives]
+C="C:\"
+D="C:\Games\rust-dos\dos"
+```
+
+If you don't want the old C: at all, press **Del** on it in step 1 and go
+on with step 3, or leave out the `D=` line.
+
+A folder mounted this way is the real one: what a DOS program writes or
+deletes on C: is written or deleted on your disk. With the whole of C:\
+mounted, that includes Windows and your documents. To keep them safe, set
+**Read-only** to yes in the dialog (`-ro` after the path), or give **Write
+to** a folder for the changes (`-overlay DIR`), which leaves the disk as
+it is.
+
+`[autoexec]` in your own `rust-dos.conf` can mount any folder too, with
+`REMOUNT C D` and then `MOUNT C C:\`. Use either those or the lines under
+`[drives]`: **F2** saves the drives there, and from then on the commands
+in `[autoexec]` find both letters taken and only print errors. The file
+`C:\AUTOEXEC.BAT` can mount only what is in the drives that are there
+already: any DOS program can write that file, and could give itself the
+rest of your disk at the next start ([What programs can
+mount](#what-programs-can-mount)). DOS programs can't write to your
+`rust-dos.conf`.
 
 ### CD images
 

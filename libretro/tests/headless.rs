@@ -765,6 +765,40 @@ fn the_disks_of_a_playlist_change_through_disk_control() {
     stop();
 }
 
+/// The frontend's disk control stays with the content's disks when the
+/// player gives their drive another letter. Saved there (F2), they are on
+/// the content's own letter at the next start.
+#[test]
+fn the_disk_control_follows_a_drive_that_moves() {
+    let dir = scratch("disks-move");
+    let preset = rust_dos::makeimg::preset("fd_1440kb");
+    let spec = rust_dos::makeimg::ImageSpec { preset, ..Default::default() };
+    let floppy = rust_dos::makeimg::plan(&spec).unwrap();
+    let [one, two] = ["one.img", "two.img"].map(|name| dir.join(name));
+    for image in [&one, &two] {
+        rust_dos::makeimg::write(image, &floppy, true).unwrap();
+    }
+    fs::write(dir.join("game.m3u"), "one.img\ntwo.img\n").unwrap();
+    let conf = format!("[drives]\nB=\"{}\" \"{}\" floppy\n", one.display(), two.display());
+    fs::create_dir_all(dir.join("system/rust-dos")).unwrap();
+    fs::write(dir.join("system/rust-dos/rust-dos.conf"), conf).unwrap();
+    start(&dir, &[]);
+    assert!(load(Some(&dir.join("game.m3u"))), "B: has the same disks");
+    run(120);
+    let disks = with(|fe| fe.disks).expect("disk control");
+    unsafe {
+        assert_eq!((disks.get_num_images)(), 2);
+        type_text("REMOUNT A B\r");
+        run(60);
+        assert_eq!((disks.get_num_images)(), 2, "on B: now");
+        assert!((disks.set_eject_state)(true));
+        assert!((disks.set_image_index)(1));
+        assert!((disks.set_eject_state)(false));
+        assert_eq!((disks.get_image_index)(), 1);
+    }
+    stop();
+}
+
 #[test]
 fn changed_options_reach_the_machine() {
     let dir = scratch("options");

@@ -3,61 +3,33 @@
 //! can be read after them, and that all of their memory goes back.
 
 use super::*;
-use crate::exec::{NoHook, run_batch};
 use crate::win32::comctl32::call_builtin;
 use crate::win32::ddraw::Object;
 use crate::win32::ddraw::directdraw::{DDSCL_NORMAL, DirectDraw};
+use crate::win32::test_machine::{enter, spinning};
 use crate::win32::with_process;
-use rust_dos_pe::{self as pe, Builder};
 
-const BASE: u32 = 0x40_0000;
 const PLAIN: u32 = DDSCAPS_OFFSCREENPLAIN | DDSCAPS_SYSTEMMEMORY;
 /// How far into the range its block has to itself a surface's pixels are.
 const RANGE: u32 = 0x2008;
 /// VirtualFree's type for a whole region.
 const MEM_RELEASE: u32 = 0x8000;
 
-/// A machine in a Win32 program that only spins, its memory reached as a
-/// call of the program's reaches it, and a DirectDraw object.
+/// `test_machine::spinning`'s machine, and a DirectDraw object.
 fn machine(test: &str) -> (Box<Cpu>, u32) {
-    let mut b = Builder::exe(BASE);
-    b.subsystem(pe::SUBSYSTEM_CONSOLE);
-    let flags = pe::SCN_CODE | pe::SCN_EXECUTE | pe::SCN_READ;
-    let code = b.section(".text", &[0xEB, 0xFE], flags);
-    b.entry(code);
-    let dir = crate::test_dir::path(&format!("ddraw-heap-{test}"));
-    std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("T.EXE"), b.build()).unwrap();
-    let mut cpu = Cpu::new(dir);
-    cpu.bus.win32.enabled = true;
-    cpu.host_console = Some(Default::default());
-    cpu.load_shell();
-    assert!(cpu.load_executable("T.EXE", None));
-    for _ in 0..400 {
-        cpu.bus.start_batch(cpu.bus.clock.icount + 100_000);
-        run_batch(&mut cpu, &mut NoHook, false);
-        if cpu.cr0 & 0x8000_0001 == 0x8000_0001 && cpu.eip() == BASE + code {
-            enter(&mut cpu);
-            let dd = super::super::add_object(
-                &mut cpu,
-                Object {
-                    ddraw: Some(DirectDraw {
-                        initialized: true,
-                        level: DDSCL_NORMAL,
-                        ..Default::default()
-                    }),
-                    ..Default::default()
-                },
-            );
-            return (cpu, dd);
-        }
-    }
-    panic!("the program didn't start, at {:X}", cpu.eip());
-}
-
-/// Reach memory through the program's page tables, as a call does.
-fn enter(cpu: &mut Cpu) {
-    cpu.bus.guest_paging = Some(cpu.guest_paging(true));
+    let mut cpu = spinning(&format!("ddraw-heap-{test}"));
+    let dd = super::super::add_object(
+        &mut cpu,
+        Object {
+            ddraw: Some(DirectDraw {
+                initialized: true,
+                level: DDSCL_NORMAL,
+                ..Default::default()
+            }),
+            ..Default::default()
+        },
+    );
+    (cpu, dd)
 }
 
 /// A surface's description, of `bits` a pixel.

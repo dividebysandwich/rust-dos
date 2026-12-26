@@ -26,6 +26,13 @@ fn drive_info(spec: &MountSpec) -> DriveInfo {
     }
 }
 
+/// C: with nothing on it, as `Bus::shell_unmount` leaves it.
+fn empty_c() -> DriveInfo {
+    let mut c = drive_info(&MountSpec { drive: 2, path: "/".into(), opts: MountOptions::default() });
+    (c.kind, c.root, c.mount, c.label) = (DriveKind::Virtual, None, None, String::new());
+    c
+}
+
 /// Records what the window asks for.
 struct FakeHost {
     /// The Glide overlays chosen (`glide_answer`).
@@ -41,6 +48,9 @@ struct FakeHost {
     /// How many times the machine was reset.
     resets: usize,
     mounts: Vec<(MountSpec, bool)>,
+    /// The drives moved, and why nothing can be mounted.
+    remounts: Vec<(u8, u8)>,
+    mount_error: Option<String>,
     unmounts: Vec<u8>,
     /// The drives booted from.
     booted: Vec<u8>,
@@ -150,6 +160,8 @@ impl FakeHost {
             applied: vec![],
             resets: 0,
             mounts: vec![],
+            remounts: vec![],
+            mount_error: None,
             unmounts: vec![],
             booted: vec![],
             saved: vec![],
@@ -353,6 +365,9 @@ impl Host for FakeHost {
     }
 
     fn mount(&mut self, spec: MountSpec, replace: bool) -> Result<PathBuf, String> {
+        if let Some(e) = &self.mount_error {
+            return Err(e.clone());
+        }
         self.drives.retain(|d| d.drive != spec.drive);
         self.drives.push(drive_info(&spec));
         self.drives.sort_by_key(|d| d.drive);
@@ -362,7 +377,26 @@ impl Host for FakeHost {
 
     fn unmount(&mut self, drive: u8) -> Result<(), String> {
         self.drives.retain(|d| d.drive != drive);
+        if drive == 2 {
+            self.drives.push(empty_c());
+            self.drives.sort_by_key(|d| d.drive);
+        }
         self.unmounts.push(drive);
+        Ok(())
+    }
+
+    fn remount(&mut self, from: u8, to: u8) -> Result<(), String> {
+        let at = self.drives.iter().position(|d| d.drive == from).unwrap();
+        let mut info = self.drives.remove(at);
+        self.drives.retain(|d| d.drive != to);
+        info.drive = to;
+        info.mount.as_mut().unwrap().drive = to;
+        self.drives.push(info);
+        if from == 2 {
+            self.drives.push(empty_c());
+        }
+        self.drives.sort_by_key(|d| d.drive);
+        self.remounts.push((from, to));
         Ok(())
     }
 
@@ -1127,10 +1161,10 @@ fn drives_mount_and_unmount() {
     assert_eq!(host.mounts.last().unwrap().0.drive, 2);
     assert!(status(&ui).0.contains("F2 keeps it for the next start"), "{:?}", status(&ui));
 
-    // C: and Z: stay.
-    keys(&mut ui, &mut host, &[Home, Delete]);
+    // Z: stays.
+    keys(&mut ui, &mut host, &[Home, Down, Down, Delete]);
     assert!(status(&ui).1);
-    keys(&mut ui, &mut host, &[Down, Delete]);
+    keys(&mut ui, &mut host, &[Up, Delete]);
     assert_eq!(host.unmounts, [3]);
     assert_eq!(ui.drives.len(), 2);
 
@@ -1141,6 +1175,130 @@ fn drives_mount_and_unmount() {
     assert!(ui.dialog.is_some());
     ui.key(Esc, &mut host);
     assert!(ui.dialog.is_none());
+}
+
+/// Issue 4285: C: becomes another letter, and is then free for a folder of
+/// the player's own.
+#[test]
+fn c_moves_to_another_letter_and_gets_another_folder() {
+    let dir = std::path::absolute("target/test_config_ui/own-c").unwrap();
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut host = FakeHost::new();
+    // A folder that is there, by its whole path, as the machine has it.
+    let old = std::path::absolute("src").unwrap();
+    host.drives[0] =
+        drive_info(&MountSpec { drive: 2, path: old, opts: MountOptions::default() });
+    let mut ui = opened(&host);
+    ui.show_page(Page::Drives);
+    use UiKey::*;
+    ui.key(Enter, &mut host);
+    ui.dialog.as_mut().unwrap().focus = Field::Drive;
+    keys(&mut ui, &mut host, &[Right, Enter]);
+    assert_eq!(host.remounts, [(2, 3)]);
+    assert!(host.mounts.is_empty(), "it moved as it was");
+    assert!(ui.dialog.is_none());
+    // The empty C: is selected, and the page says what to do with it.
+    assert_eq!((ui.row, ui.drives[0].kind, ui.drives[1].drive), (0, DriveKind::Virtual, 3));
+    let (text, error) = status(&ui);
+    assert!(!error && text.starts_with("C: is now D:. Enter"), "{text}");
+    assert!(text.contains("F2 keeps it") && text.len() <= 72, "{text}");
+
+    let mut g = draw::Grid::new(80, 23);
+    ui.draw_drives(&mut g, 3..19);
+    let row: String = (0..g.cols).map(|c| g.cell(c, 3) as char).collect();
+    assert!(row.contains("Enter picks a folder or image"), "{row}");
+
+    // Enter on it takes the folder, on C: without another key.
+    ui.key(Enter, &mut host);
+    assert_eq!(ui.dialog.as_ref().unwrap().drive, 2);
+    ui.text(&dir.display().to_string(), &mut host);
+    ui.key(Enter, &mut host);
+    let (spec, _) = host.mounts.last().unwrap();
+    assert_eq!((spec.drive, spec.path.as_path()), (2, dir.as_path()));
+    assert!(status(&ui).0.starts_with("Drive C: is mounted; F2 keeps it"), "{:?}", status(&ui));
+}
+
+#[test]
+fn c_is_unmounted_by_del_and_in_its_dialog() {
+    use UiKey::*;
+    for in_dialog in [false, true] {
+        let mut host = FakeHost::new();
+        let mut ui = opened(&host);
+        ui.show_page(Page::Drives);
+        if in_dialog {
+            ui.key(Enter, &mut host);
+            ui.dialog.as_mut().unwrap().focus = Field::Unmount;
+            ui.key(Enter, &mut host);
+        } else {
+            ui.key(Delete, &mut host);
+        }
+        assert_eq!(host.unmounts, [2]);
+        assert!(ui.dialog.is_none() && dialog::is_empty_c(&ui.drives[0]));
+        let (text, error) = status(&ui);
+        assert!(!error && text.starts_with("C: is empty.") && text.len() <= 72, "{text}");
+        // It stays in the list, with nothing more to unmount.
+        ui.key(Delete, &mut host);
+        assert_eq!(host.unmounts, [2]);
+    }
+    // The browser's C: is where the page keeps the files.
+    let mut host = FakeHost::new();
+    let mut ui = ConfigUi::for_frontend(Frontend { window: false, host_files: false, osk: false });
+    ui.open(&Settings::default(), None, &host);
+    ui.show_page(Page::Drives);
+    ui.key(Delete, &mut host);
+    assert!(status(&ui).1 && host.unmounts.is_empty());
+}
+
+/// What the dialog changes besides the letter comes with it, and where that
+/// can't be mounted the drive keeps its letter.
+#[test]
+fn a_drive_that_moves_takes_the_dialogs_other_changes() {
+    use UiKey::*;
+    let mut host = FakeHost::new();
+    let mut ui = opened(&host);
+    ui.show_page(Page::Drives);
+    ui.key(Enter, &mut host);
+    let dialog = ui.dialog.as_mut().unwrap();
+    (dialog.focus, dialog.read_only) = (Field::Drive, true);
+    ui.key(Right, &mut host);
+    host.mount_error = Some("It can't be".to_string());
+    ui.key(Enter, &mut host);
+    assert_eq!(host.remounts, [(2, 3), (3, 2)]);
+    assert_eq!(status(&ui), ("It can't be", true));
+    assert!(ui.dialog.is_some() && ui.drives[0].kind == DriveKind::HardDisk);
+    host.mount_error = None;
+    ui.key(Enter, &mut host);
+    let (spec, replace) = host.mounts.last().unwrap();
+    assert!(spec.drive == 3 && spec.opts.read_only && *replace);
+    assert!(dialog::is_empty_c(&ui.drives[0]));
+}
+
+/// A program that runs may have files open on the drive: the window asks,
+/// as before it closes a program.
+#[test]
+fn a_drive_goes_from_under_a_program_only_once_the_player_agrees() {
+    use UiKey::*;
+    let mut host = FakeHost::new();
+    host.running = true;
+    let mut ui = opened(&host);
+    ui.show_page(Page::Drives);
+    let mut frame = Frame::new(640, 400);
+    keys(&mut ui, &mut host, &[Delete]);
+    assert!(ui.pull.is_some() && host.unmounts.is_empty());
+    ui.draw(&mut frame);
+    ui.key(Esc, &mut host);
+    assert!(ui.pull.is_none() && ui.open && host.unmounts.is_empty());
+
+    ui.key(Enter, &mut host);
+    ui.dialog.as_mut().unwrap().focus = Field::Drive;
+    keys(&mut ui, &mut host, &[Right, Enter]);
+    assert!(ui.pull.is_some() && host.remounts.is_empty());
+    ui.key(Char('n'), &mut host);
+    assert!(ui.dialog.is_some(), "back to the dialog");
+    keys(&mut ui, &mut host, &[Enter, Char('y')]);
+    assert_eq!(host.remounts, [(2, 3)]);
+    keys(&mut ui, &mut host, &[Down, Delete, Enter]);
+    assert_eq!(host.unmounts, [3]);
 }
 
 #[test]
@@ -4117,6 +4275,36 @@ fn a_disc_is_picked_from_those_beside_the_one_in_the_drive() {
     assert!(!ui.awaiting_launch_confirmation());
     ui.confirm_game_launch("doom");
     assert!(ui.insert_disc.is_none() && ui.awaiting_launch_confirmation());
+
+    // Nor is the question about a drive that a program may need.
+    host.running = true;
+    let mut ui = opened(&host);
+    ui.show_page(Page::Drives);
+    ui.key(UiKey::Delete, &mut host);
+    assert!(ui.pull.is_some());
+    ui.show_insert_disc(3, &host);
+    assert!(ui.pull.is_none() && ui.insert_disc.is_some());
+}
+
+/// A game dropped onto the window while it asks about a drive or has a
+/// dialog open: what shows is the question that Enter answers.
+#[test]
+fn a_launch_s_question_shows_over_what_was_open() {
+    let mut host = FakeHost::new();
+    host.running = true;
+    let mut ui = opened(&host);
+    ui.show_page(Page::Drives);
+    ui.key(UiKey::Enter, &mut host);
+    ui.dialog.as_mut().unwrap().focus = Field::Drive;
+    keys(&mut ui, &mut host, &[UiKey::Right, UiKey::Enter]);
+    assert!(ui.pull.is_some());
+    ui.confirm_game_launch("doom");
+    assert!(ui.pull.is_none());
+    ui.draw(&mut Frame::new(640, 400));
+    assert!(!ui.hits.iter().any(|hit| matches!(hit.target, Target::Field(_))));
+    ui.key(UiKey::Enter, &mut host);
+    assert_eq!(host.launched, ["doom"]);
+    assert!(host.remounts.is_empty());
 }
 
 #[test]

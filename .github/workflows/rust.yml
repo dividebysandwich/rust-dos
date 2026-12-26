@@ -377,11 +377,10 @@ jobs:
           "$FIXTURE_PYTHON" tools/truetype_metrics.py --check
 
       # FPU_SUM_ROUNDS: the differential test of the recompiler's x87 sums
-      # (tests/cpu/dynrec_tests.rs) at full size, 2,097,152 operand pairs,
-      # on both code generators. It takes about 10 s here at opt-level 1;
-      # the macOS and Windows jobs, at opt-level 0, run its default of
-      # 65,536. Not on the dynamic step below: the test sets both cores
-      # itself.
+      # (tests/cpu/dynrec_tests.rs) at full size, 4,194,304 operand pairs,
+      # on both code generators, at opt-level 1. The macOS and Windows
+      # jobs, at opt-level 0, run its default of 131,072. Not on the
+      # dynamic step below: the test sets both cores itself.
       - name: Run tests
         if: matrix.full
         env:

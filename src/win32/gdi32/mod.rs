@@ -252,6 +252,13 @@ pub struct Dib {
     pub offset: u32,
 }
 
+impl Bitmap {
+    /// The bytes of all its rows.
+    pub fn row_bytes(&self) -> u32 {
+        self.stride * self.height as u32
+    }
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct Bitmap {
     pub width: i32,
@@ -877,10 +884,10 @@ pub fn delete_object_now(cpu: &mut Cpu, handle: u32) {
         && let Some(o) = gdi(cpu).objects.get_mut(i)
         && o.as_ref().is_some_and(|o| !o.stock)
         && let Some(object) = o.take()
-        && matches!(object.kind, Kind::Bitmap { .. })
+        && let Kind::Bitmap { bitmap } = &object.kind
     {
         crate::win32::shims::win31::gdi_heap::bitmap_freed(cpu, handle);
-        crate::win16::bitmap_freed(cpu, handle);
+        crate::win16::bitmap_freed(cpu, handle, bitmap.row_bytes());
     }
 }
 
@@ -959,9 +966,9 @@ pub fn free(cpu: &mut Cpu, handle: u32) {
     let Some(Some(object)) = gdi(cpu).objects.get_mut(i).map(|o| o.take()) else {
         return;
     };
-    if let Kind::Bitmap { .. } = object.kind {
+    if let Kind::Bitmap { bitmap } = &object.kind {
         crate::win32::shims::win31::gdi_heap::bitmap_freed(cpu, handle);
-        crate::win16::bitmap_freed(cpu, handle);
+        crate::win16::bitmap_freed(cpu, handle, bitmap.row_bytes());
     }
     if let Kind::Palette { .. } = object.kind {
         palette::palette_deleted(cpu, handle);
@@ -1023,15 +1030,19 @@ pub fn process_ended(cpu: &mut Cpu, pid: u32) {
             o.pid == pid && !o.stock && !cache
         });
         if goes {
-            if matches!(o, Some(Object { kind: Kind::Bitmap { .. }, .. })) {
-                bitmaps.push(handle(i));
+            if let Some(Object {
+                kind: Kind::Bitmap { bitmap },
+                ..
+            }) = o
+            {
+                bitmaps.push((handle(i), bitmap.row_bytes()));
             }
             *o = None;
         }
     }
-    for bitmap in bitmaps {
+    for (bitmap, size) in bitmaps {
         crate::win32::shims::win31::gdi_heap::bitmap_freed(cpu, bitmap);
-        crate::win16::bitmap_freed(cpu, bitmap);
+        crate::win16::bitmap_freed(cpu, bitmap, size);
     }
 }
 

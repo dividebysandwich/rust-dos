@@ -24,8 +24,21 @@ pub(crate) struct Program<U> {
 /// read by 255.
 pub(crate) fn preamble(glsl: Glsl) -> String {
     match glsl {
-        Glsl::Es300 => format!("{}precision highp sampler2D;\n", glsl.preamble()),
+        Glsl::Es300 => format!(
+            "{}precision highp sampler2D;\nprecision highp samplerCube;\n",
+            glsl.preamble()
+        ),
         Glsl::Gl130 | Glsl::Gl150 => glsl.preamble().to_string(),
+    }
+}
+
+/// `preamble` with the `#extension` lines of `extensions`, which come
+/// after the version's line and before any other.
+fn preamble_with(glsl: Glsl, extensions: &str) -> String {
+    let preamble = preamble(glsl);
+    match preamble.split_once('\n') {
+        Some((version, rest)) => format!("{version}\n{extensions}{rest}"),
+        None => preamble,
     }
 }
 
@@ -40,6 +53,20 @@ pub(crate) fn compile<U: Locations>(
     fragment: &str,
     attributes: &[(u32, &str)],
 ) -> Result<Program<U>, String> {
+    compile_with(gl, glsl, "", card, vertex, fragment, attributes)
+}
+
+/// `compile` for a vertex shader that needs `extensions`, `#extension`
+/// lines.
+pub(crate) fn compile_with<U: Locations>(
+    gl: &glow::Context,
+    glsl: Glsl,
+    extensions: &str,
+    card: &str,
+    vertex: &str,
+    fragment: &str,
+    attributes: &[(u32, &str)],
+) -> Result<Program<U>, String> {
     // SAFETY: as everywhere in the cards' renderers, `gl`'s context is
     // current on this thread (`VoodooGl`, `toadforce::gl`). The objects
     // made here are this call's own.
@@ -47,12 +74,12 @@ pub(crate) fn compile<U: Locations>(
         let program = gl.create_program()?;
         let mut stages = Vec::new();
         let mut problem = None;
-        for (kind, source) in [
-            (glow::VERTEX_SHADER, vertex),
-            (glow::FRAGMENT_SHADER, fragment),
+        for (kind, extensions, source) in [
+            (glow::VERTEX_SHADER, extensions, vertex),
+            (glow::FRAGMENT_SHADER, "", fragment),
         ] {
             let stage = gl.create_shader(kind)?;
-            gl.shader_source(stage, &format!("{}{}", preamble(glsl), source));
+            gl.shader_source(stage, &(preamble_with(glsl, extensions) + source));
             gl.compile_shader(stage);
             gl.attach_shader(program, stage);
             stages.push(stage);

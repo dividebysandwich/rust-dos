@@ -136,13 +136,17 @@ pub fn free_run(cpu: &mut Cpu, sel: u16) -> bool {
         return true;
     }
     for i in 1..count as u16 {
-        let next = sel + 8 * i;
-        let real = &cpu.bus.win32.win16.real_selectors;
-        if !real.iter().any(|&(_, s)| s | 3 == next | 3) {
-            free_selector(cpu, next);
-        }
+        free_unless_real(cpu, sel + 8 * i);
     }
     true
+}
+
+/// `free_selector`, but for the system's selectors of real-mode segments.
+pub fn free_unless_real(cpu: &mut Cpu, sel: u16) {
+    let real = &cpu.bus.win32.win16.real_selectors;
+    if !real.iter().any(|&(_, s)| s | 3 == sel | 3) {
+        free_selector(cpu, sel);
+    }
 }
 
 /// Function 0001h.

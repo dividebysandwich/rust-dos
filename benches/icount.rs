@@ -54,10 +54,12 @@ mod counted {
 
     // One slice of a loop of x87 products and sums (a 3D program's
     // transform) on the recompiler, under the control words of 24 bits
-    // and of 53 bits, both rounding to nearest.
+    // and of 53 bits, rounding to nearest and chopping.
     #[library_benchmark]
     #[bench::precision_24(guest::running_x87("icount_x87_24", 0x007F))]
     #[bench::precision_53(guest::running_x87("icount_x87_53", 0x027F))]
+    #[bench::precision_24_chop(guest::running_x87("icount_x87_24_chop", 0x0C7F))]
+    #[bench::precision_53_chop(guest::running_x87("icount_x87_53_chop", 0x0E7F))]
     fn x87_slice(mut cpu: Box<Cpu>) -> Box<Cpu> {
         guest::slice(&mut cpu);
         cpu

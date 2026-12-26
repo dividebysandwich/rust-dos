@@ -7,7 +7,7 @@ use super::{
     WindowsVersion, parse_mouse_sensitivity,
 };
 use crate::cpu::{CoreMode, CpuModel};
-use crate::disk::DRIVE_Z;
+use crate::disk::{DRIVE_C, DRIVE_Z};
 use crate::diskio::{DiskSpeed, NoiseMode};
 use crate::joystick::JoystickType;
 use crate::keylayout::LayoutSetting;
@@ -1002,17 +1002,29 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                     warn("drive Z: is reserved".to_string());
                     continue;
                 }
+                let twice = |config: &super::Config, drive| {
+                    config.drive(drive).is_some() || (drive == DRIVE_C && config.empty_c)
+                };
+                if drive == DRIVE_C && value.is_empty() {
+                    if twice(&config, drive) {
+                        warn("drive C: defined twice, using the last one".to_string());
+                        config.drives.retain(|s| s.drive != drive);
+                    }
+                    config.empty_c = true;
+                    continue;
+                }
                 match tokenize(value).and_then(|t| parse_mount_spec(drive, &t, base_dir, home)) {
                     Ok(spec) => {
                         // -fs none makes C: the disk mounted as 2.
                         let drive = spec.drive;
-                        if config.drive(drive).is_some() {
+                        if twice(&config, drive) {
                             warn(format!(
                                 "drive {} defined twice, using the last one",
                                 crate::disk::drive_name(drive)
                             ));
                             config.drives.retain(|s| s.drive != drive);
                         }
+                        config.empty_c &= drive != DRIVE_C;
                         config.drives.push(spec);
                     }
                     Err(e) => warn(format!("drive {}: {}", letter, e)),
