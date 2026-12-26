@@ -971,12 +971,13 @@ fn child_pad_check(code: &mut Code) {
 }
 
 /// Companion check grounded in fixtures/probe-win16-task-psp (Windows 98
-/// SE booted inside rust-dos): when a non-last child exits without
-/// freeing, fixed and moveable blocks reassigned to the child's PDB are
-/// freed, while a block reassigned to the surviving parent's PDB stays
-/// allocated and owned by the parent.
+/// SE): when a non-last child exits without freeing, fixed and moveable
+/// blocks reassigned to the child's PDB are freed. A block reassigned to
+/// the surviving parent's PDB stays allocated and owned by the parent, and
+/// one reassigned to the child's task database (GetCurrentTask) stays
+/// allocated too, without GF_PDB_OWNER.
 #[test]
-fn a_task_s_end_frees_child_pdb_blocks_and_keeps_parent_pdb_blocks() {
+fn a_task_s_end_frees_its_pdb_s_blocks_and_keeps_the_others() {
     const YIELD: u16 = 29;
     const GET_MODULE_HANDLE: u16 = 47;
     const WIN_EXEC: u16 = 166;
@@ -985,6 +986,8 @@ fn a_task_s_end_frees_child_pdb_blocks_and_keeps_parent_pdb_blocks() {
     const H_MOV: u16 = 0x12;
     const H_TO_PAR: u16 = 0x14;
     const PAR_PDB: u16 = 0x16;
+    const H_TASK: u16 = 0x18;
+    const CHILD_TASK: u16 = 0x1A;
     const PAR_PATH: u16 = 0x70;
     const OUT_PATH: u16 = 0x80;
 
@@ -1027,11 +1030,25 @@ fn a_task_s_end_frees_child_pdb_blocks_and_keeps_parent_pdb_blocks() {
     push_word(&mut child, PAR_PDB);
     child.call("KERNEL", FAR_SET_OWNER);
 
-    // Write [H_FIX, H_MOV, H_TO_PAR] (6 bytes) to C:\OUT.BIN (DS:OUT_PATH).
+    // h_task: GMEM_MOVEABLE, FarSetOwner(..., child_task)
+    child
+        .push(GMEM_MOVEABLE)
+        .push(0)
+        .push(0x100)
+        .call("KERNEL", GLOBAL_ALLOC);
+    child.emit(&[0x0B, 0xC0, 0x75, 0x06, 0xB0, 10, 0xB4, 0x4C, 0xCD, 0x21]);
+    store_ax(&mut child, H_TASK);
+    child.call("KERNEL", GET_CURRENT_TASK);
+    store_ax(&mut child, CHILD_TASK);
+    push_word(&mut child, H_TASK);
+    push_word(&mut child, CHILD_TASK);
+    child.call("KERNEL", FAR_SET_OWNER);
+
+    // Write H_FIX to CHILD_TASK (12 bytes) to C:\OUT.BIN (DS:OUT_PATH).
     write_cstr(&mut child, OUT_PATH, b"C:\\OUT.BIN\0");
     child.emit(&[0xBA, lo(OUT_PATH), hi(OUT_PATH), 0x31, 0xC9, 0xB4, 0x3C, 0xCD, 0x21]);
     child.emit(&[0x73, 0x06, 0xB0, 8, 0xB4, 0x4C, 0xCD, 0x21]);
-    child.emit(&[0x89, 0xC3, 0xB9, 0x06, 0x00, 0xBA, lo(H_FIX), hi(H_FIX), 0xB4, 0x40, 0xCD, 0x21]);
+    child.emit(&[0x89, 0xC3, 0xB9, 0x0C, 0x00, 0xBA, lo(H_FIX), hi(H_FIX), 0xB4, 0x40, 0xCD, 0x21]);
     child.emit(&[0x73, 0x06, 0xB0, 9, 0xB4, 0x4C, 0xCD, 0x21]);
     child.emit(&[0xB4, 0x3E, 0xCD, 0x21]);
     child.emit(&[0xB0, 7]).exit_al();
@@ -1062,13 +1079,13 @@ fn a_task_s_end_frees_child_pdb_blocks_and_keeps_parent_pdb_blocks() {
     assert!((-128..=127).contains(&back_wait));
     code.emit(&[0xEB, back_wait as i8 as u8]);
 
-    // Read [H_FIX, H_MOV, H_TO_PAR] from C:\OUT.BIN (DS:OUT_PATH).
+    // Read H_FIX to CHILD_TASK from C:\OUT.BIN (DS:OUT_PATH).
     write_cstr(&mut code, OUT_PATH, b"C:\\OUT.BIN\0");
     code.emit(&[0xBA, lo(OUT_PATH), hi(OUT_PATH), 0xB8, 0x00, 0x3D, 0xCD, 0x21]);
     code.emit(&[0x73, 0x06, 0xB0, 4, 0xB4, 0x4C, 0xCD, 0x21]);
-    code.emit(&[0x89, 0xC3, 0xB9, 0x06, 0x00, 0xBA, lo(H_FIX), hi(H_FIX), 0xB4, 0x3F, 0xCD, 0x21]);
+    code.emit(&[0x89, 0xC3, 0xB9, 0x0C, 0x00, 0xBA, lo(H_FIX), hi(H_FIX), 0xB4, 0x3F, 0xCD, 0x21]);
     code.emit(&[0x73, 0x06, 0xB0, 5, 0xB4, 0x4C, 0xCD, 0x21]);
-    expect_ax(&mut code, 6, 5);
+    expect_ax(&mut code, 12, 5);
     code.emit(&[0xB4, 0x3E, 0xCD, 0x21]);
 
     // h_pdb_fix must be freed.
@@ -1099,6 +1116,18 @@ fn a_task_s_end_frees_child_pdb_blocks_and_keeps_parent_pdb_blocks() {
     expect_ax(&mut code, 1, 11);
     expect_byte(&mut code, W_FLAGS + 1, hi(GF_PDB_OWNER), 12);
     expect_same(&mut code, H_OWNER, TASK, 13);
+
+    // h_task must survive, its owner the ended task without GF_PDB_OWNER.
+    push_word(&mut code, H_TASK);
+    code.call("KERNEL", GLOBAL_SIZE);
+    code.emit(&[0x0B, 0xD2]); // or dx,dx
+    or_fail(&mut code, 14);
+    expect_ax(&mut code, 0x100, 14);
+    entry_size(&mut code, 36);
+    entry_handle(&mut code, H_TASK);
+    expect_ax(&mut code, 1, 15);
+    expect_byte(&mut code, W_FLAGS + 1, 0, 16);
+    expect_same(&mut code, H_OWNER, CHILD_TASK, 17);
     exit_ok(&mut code);
 
     let path = code.here();

@@ -908,8 +908,7 @@ fn new_tdb(cpu: &mut Cpu) -> Option<(u16, u16)> {
 /// the PDB): the files the PDB's handles refer to close, and the task
 /// database's DOS memory is free again (`dos::free_pdb`).
 fn free_tdb(cpu: &mut Cpu, tdb: u16, psp: u16) {
-    global::free_owned(cpu, tdb);
-    global::free_owned(cpu, psp);
+    global::free_task_owned(cpu, tdb, psp);
     global::free(cpu, tdb);
     super::dos::free_pdb(cpu, psp);
     cpu.bus.win32.win16.ldt.free(psp, 1);
@@ -1981,8 +1980,7 @@ pub fn end(cpu: &mut Cpu, code: u16) {
     crate::win32::user32::destroy_thread_windows(cpu, task.tid);
     crate::win32::user32::ddeml::thread_ended(cpu, task.tid);
     super::dos::free_pdb(cpu, task.psp);
-    global::free_owned(cpu, task.handle);
-    global::free_owned(cpu, task.psp);
+    global::free_task_owned(cpu, task.handle, task.psp);
     let shared = cpu
         .bus
         .win32

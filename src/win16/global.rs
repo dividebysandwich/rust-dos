@@ -56,7 +56,17 @@ pub struct Arena {
     /// Which resource this block holds and how many loads still refer
     /// to it. Ordinary global blocks have no record.
     pub resource: Since<{ resource::REFS_SAVED }, Option<resource::Block>>,
+    /// Whether FarSetOwner gave it to a task's database (what
+    /// GetCurrentTask gives) rather than its PDB. `owner` is the task's
+    /// handle for the blocks the task allocates too, which are its PDB's
+    /// on Windows. Such a block isn't GF_PDB_OWNER and stays when the
+    /// task ends (`free_task_owned`).
+    pub database_owned: Since<{ DATABASE_OWNED_SAVED }, bool>,
 }
+
+/// The W32 version that saves `Arena::database_owned`. The bits of WinG's
+/// bitmaps belong to nothing from it on (`mend_wing_owners`).
+pub const DATABASE_OWNED_SAVED: u16 = 252;
 
 /// The selector of a handle: a moveable block's handle is its selector
 /// less one.
@@ -158,6 +168,7 @@ pub fn create_block(
             selectors: count,
             fixed_memory,
             resource: Default::default(),
+            database_owned: Default::default(),
         },
     );
     super::thhook::note(cpu, ldt::index(sel));
@@ -516,7 +527,7 @@ pub fn handle_of(cpu: &Cpu, sel: u16) -> u16 {
     arena(&cpu.bus.win32.win16, sel).map_or(0, |a| a.handle)
 }
 
-/// Free the blocks `owner` owns, as a task's or module's end does.
+/// Free the blocks `owner` owns, as a module's end does.
 pub fn free_owned(cpu: &mut Cpu, owner: u16) {
     if owner == 0 {
         return;
@@ -532,6 +543,46 @@ pub fn free_owned(cpu: &mut Cpu, owner: u16) {
         .collect();
     for h in handles {
         free(cpu, h);
+    }
+}
+
+/// FarSetOwner(handle, owner).
+pub fn give(cpu: &mut Cpu, handle: u16, owner: u16) {
+    let database = super::live_task(&cpu.bus.win32.win16, owner).is_some();
+    if let Some(a) = arena_mut(&mut cpu.bus.win32.win16, handle) {
+        a.owner = owner;
+        *a.database_owned = database;
+    }
+}
+
+/// Free the blocks of the ending task whose database is `tdb` and whose
+/// PDB is `psp`: those it allocated and those FarSetOwner gave its PDB.
+/// One that FarSetOwner gave its database stays allocated, as on Windows
+/// 98 SE (`h_task` in fixtures/probe-win16-task-psp).
+pub fn free_task_owned(cpu: &mut Cpu, tdb: u16, psp: u16) {
+    let handles: Vec<u16> = cpu
+        .bus
+        .win32
+        .win16
+        .arena
+        .values()
+        .filter(|a| a.size != 0 && (a.owner == psp || a.owner == tdb && !*a.database_owned))
+        .map(|a| a.handle)
+        .collect();
+    for h in handles {
+        free(cpu, h);
+    }
+}
+
+/// The bits of WinG's bitmaps had the task's PDB as their owner in the
+/// states saved before version `DATABASE_OWNED_SAVED`. The end of a task
+/// frees what its PDB owns, and these stay until DeleteObject.
+pub(crate) fn mend_wing_owners(state: &mut State) {
+    for i in 0..state.wing_bitmaps.len() {
+        let sel = (state.wing_bitmaps[i].1 >> 16) as u16;
+        if let Some(a) = arena_mut(state, sel) {
+            a.owner = 0;
+        }
     }
 }
 
@@ -667,7 +718,7 @@ fn describe(cpu: &Cpu, a: &Arena) -> HeapItem {
         lock: a.lock as u16,
         page_lock: a.page_lock as u16,
         owner: task.map_or(a.owner, |t| t.handle),
-        pdb_owner: task.is_some(),
+        pdb_owner: task.is_some() && !*a.database_owned,
         flags: a.flags,
         heap_present: state.local_heaps.iter().any(|h| h.sel | 3 == sel | 3),
         kind,
@@ -743,5 +794,6 @@ crate::state_fields!(Arena {
     flags,
     selectors,
     fixed_memory,
-    resource
+    resource,
+    database_owned
 });

@@ -1613,10 +1613,12 @@ fn switch_stack_back(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 
 // Modules.
 
-/// FarSetOwner(block, owner): the block is the owner's, a task's or a
-/// module's, and goes with it.
+/// FarSetOwner(block, owner): the block is the owner's, a PDB's, a task
+/// database's or a module's. It goes with a PDB's task or a module, and
+/// stays when a task ends whose database it was given to
+/// (fixtures/probe-win16-task-psp).
 fn far_set_owner(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    module::set_owner(cpu, args[0] as u16, args[1] as u16);
+    global::give(cpu, args[0] as u16, args[1] as u16);
     Some(0)
 }
 
