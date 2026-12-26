@@ -2110,8 +2110,9 @@ since the GPU cuts and culls them. So one scene counts more
 
 `renderer` is what draws the card's triangles: `software`, or `OpenGL`
 with the setting `renderer` `auto` or `opengl` in a window that has
-OpenGL 3.2 (`--hidden` has it, `SDL_VIDEO_DRIVER=dummy` hasn't). `host`
-counts what the OpenGL renderer costs and misses:
+OpenGL 3.2 or OpenGL ES 3.0 (`--hidden` has one, and
+`SDL_VIDEO_DRIVER=dummy` hasn't). `host` counts what the OpenGL renderer
+costs and misses:
 
 - `read_backs`: surfaces copied from the GPU to card memory because
   the program, a driver, the screen or a command on the processor
@@ -2142,7 +2143,8 @@ counts what the OpenGL renderer costs and misses:
     `bumped cube map`, `key on a block format`,
     `texture sampled both ways`, `first level with two filters`,
     `linear magnify, point minify, mipped`, `key with linear mip`,
-    `texture with two samplings` and `SRCALPHASAT destination`.
+    `texture with two samplings`, `SRCALPHASAT destination` and, on
+    OpenGL ES, `cube map with a border`.
 - `writes`: the times pixels the processor wrote into a surface the
   GPU had newer pixels of went to the GPU's copy as rectangles, with
   nothing read back. A surface written in parts of pixels or in too
@@ -2172,8 +2174,25 @@ counts what the OpenGL renderer costs and misses:
   `surfaces` and `textures` it holds, the `framebuffers` it keeps for
   its draws, clears and read-backs, `framebuffers_made` (each asked
   once whether it is complete), `flushes` (runs of the card's
-  commands whose work went to the GPU at the run's end), and
-  `packed_565` (whether 16-bit targets are the GPU's 5-6-5 format).
+  commands whose work went to the GPU at the run's end),
+  `packed_565` (whether 16-bit targets are the GPU's 5-6-5 format),
+  `target_changes` (a GPU that draws in tiles stores and loads the
+  whole picture at each) and `reads` (of the GPU's pixels).
+- `counts`' `gles`: null on desktop OpenGL. On OpenGL ES, whether the
+  driver has depth clamp and clip distances (`clamp_and_clip`), border
+  colours (`border`) and anisotropic filtering (`anisotropic`), and what
+  their absence and OpenGL ES's cost: `depth_reads` (depth buffers drawn
+  into a colour buffer to be read), `copies_within` (copies in one
+  surface, which go through a second texture), `checked_runs` (runs
+  whose vertices the processor compared with the ends of the depth
+  range) and `edge_runs` (runs with triangles whose shader writes the
+  clamped depth, which turns the GPU's early depth test off for them), and
+  whether it draws into a colour and a depth buffer of two sizes
+  (`mixed_sizes`), with the batches whose depth buffer was copied to one
+  of the colour buffer's size and back where it doesn't
+  (`stand_in_depths`), and whether it writes and copies parts of depth
+  buffers and copies one into a larger one (`depth_parts`), with the times
+  one was read and written whole for that (`patched_depths`).
 
 To compare the two renderers at equal emulated times, run
 `renderer=opengl` and `renderer=software` with `--deterministic`. The
