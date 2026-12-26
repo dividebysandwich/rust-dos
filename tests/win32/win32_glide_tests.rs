@@ -40,11 +40,12 @@ impl Layout {
 }
 
 /// The functions of USER32.DLL a program imports, after CreateThread.
-const USER: [&str; 4] = [
+const USER: [&str; 5] = [
     "CreateWindowExA",
     "GetWindowRect",
     "GetSystemMetrics",
     "GetWindowLongA",
+    "ShowWindow",
 ];
 
 /// A program importing GLIDE2X.DLL's `GLIDE`, KERNEL32.DLL's ExitProcess
@@ -1104,6 +1105,45 @@ fn glide_makes_the_window_as_large_as_a_voodoo3s_mode() {
     assert_eq!(first, ([10, 20, 710, 520], 800));
     assert_eq!(open, first);
     assert_eq!(closed, first);
+}
+
+/// A window minimized while Glide is open keeps its minimized place and
+/// size when Glide closes and gives the 800x600 desktop back, and it is
+/// restored to Glide's 640x480 (fixtures/probe-glide-screen/glmin.c).
+/// Resized to the desktop's 800x600, it covered most of the desktop with a
+/// grey box: GTA 2 minimizes itself like that for its Options.
+#[test]
+fn closing_glide_leaves_a_minimized_window_as_it_is() {
+    const SW_SHOWMINNOACTIVE: i32 = 7;
+    const SW_RESTORE: i32 = 9;
+    fn show(a: &mut CodeAssembler, l: &Layout, cmd: i32) -> Result<(), IcedError> {
+        a.push(cmd)?;
+        a.push(ebx)?;
+        a.call(dword_ptr(l.iat[GLIDE.len() + 7] as u64))
+    }
+    let shut: Close = |c, a, l| {
+        show(a, l, SW_SHOWMINNOACTIVE)?;
+        c.call(a, l, "_grSstWinClose@0", &[])
+    };
+    let restored: Close = |c, a, l| {
+        show(a, l, SW_SHOWMINNOACTIVE)?;
+        let closed = c.call(a, l, "_grSstWinClose@0", &[])?;
+        show(a, l, SW_RESTORE)?;
+        Ok(closed)
+    };
+    let after = |test: &str, close: Close| {
+        let (program, data) = window_program((300, 200), close);
+        let mut cpu = machine(test, Some(Board::Voodoo3), program);
+        cpu.bus.win32.desktop = rust_dos::config::DesktopSize::Svga;
+        run_until_done(&mut cpu, data);
+        assert_eq!(peek(&cpu, data + WIDTHS + 8), 800, "{test}: the desktop");
+        let topmost = peek(&cpu, data + EX_STYLES + 8) & 0x8;
+        assert_eq!(topmost, 0, "{test}: WS_EX_TOPMOST");
+        [0, 1, 2, 3].map(|i| peek(&cpu, data + RECTS + 32 + 4 * i))
+    };
+    // At the bottom left of Glide's 640x480.
+    assert_eq!(after("window_v3_min", shut), [0, 456, 160, 480]);
+    assert_eq!(after("window_v3_min_restored", restored), [0, 0, 640, 480]);
 }
 
 /// A console program that imports only Glide, and has no USER32.DLL to tell

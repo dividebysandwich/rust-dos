@@ -13,9 +13,11 @@
 //! - grSstWinOpen fails for a child window and for a handle that is no
 //!   window.
 //! - grSstWinClose and grGlideShutdown give the desktop's mode back. The
-//!   window covers the desktop then, unless Glide's mode was larger, and is
-//!   no longer topmost. WM_DISPLAYCHANGE comes also when Glide's mode was the
-//!   desktop's.
+//!   window covers the desktop then, unless it is minimized or Glide's mode
+//!   was larger, and is no longer topmost. WM_DISPLAYCHANGE comes also when
+//!   Glide's mode was the desktop's. #5360 has what Windows does with a
+//!   window that is maximized, or hidden or behind another one after a
+//!   larger mode.
 //!
 //! A Voodoo Graphics or Voodoo2 shows its picture beside the display
 //! adapter's, so Windows' mode and its windows stay as they are.
@@ -264,7 +266,9 @@ fn cover_step(cpu: &mut Cpu, t: &mut Task) -> Next {
     tell_step(cpu, t)
 }
 
-/// `tell`'s calls.
+/// `tell`'s calls. A minimized window keeps the place and the size that it
+/// has minimized, and is restored to those from before
+/// (fixtures/probe-glide-screen/glmin.c).
 fn tell_step(cpu: &mut Cpu, t: &mut Task) -> Next {
     use user32::window::*;
     const RESIZED: u16 = 1;
@@ -272,7 +276,12 @@ fn tell_step(cpu: &mut Cpu, t: &mut Task) -> Next {
     if t.step == 0 && t.var(2) != 0 {
         let after = [HWND_NOTOPMOST, HWND_TOPMOST][(t.var(5) != 0) as usize];
         let (w, h) = (t.var(3), t.var(4));
-        let keep = if w == 0 { SWP_NOSIZE | SWP_NOMOVE } else { 0 };
+        let style = cpu.bus.win32.user.window(t.var(2)).map_or(0, |w| w.style);
+        let keep = if w == 0 || style & WS_MINIMIZE != 0 {
+            SWP_NOSIZE | SWP_NOMOVE
+        } else {
+            0
+        };
         let args = [t.var(2), after, 0, 0, w, h, SWP_NOACTIVATE | keep];
         let resize = user32::address_of(cpu, "SetWindowPos");
         return Next::call(resize, &args, RESIZED);

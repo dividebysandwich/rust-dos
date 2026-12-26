@@ -1,0 +1,157 @@
+{
+ "cycles": 150000,
+ "start_time": "1999-11-01 12:00:00",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "voodoo3": {
+   "window": "hidden",
+   "renderer": [
+    "video.voodoo.renderer",
+    "software"
+   ],
+   "audio_peak": true,
+   "answers": {
+    "/api/status": [
+     "program",
+     "video.width",
+     "video.height",
+     "activity.flips"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 1,
+   "input": [
+    {
+     "type": "wait_frame",
+     "hash": "7ea8a38cd9305bf47b42decd",
+     "label": "manager",
+     "timeout_ms": 50000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "manager",
+    "ms": 1000,
+    "limit_ms": 51000
+   },
+   "shot": "manager",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 394,
+     "y": 148
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "manager",
+    "ms": 2000,
+    "limit_ms": 52000
+   },
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 547,
+     "y": 512
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "manager",
+    "ms": 3000,
+    "limit_ms": 53000
+   },
+   "shot": "video",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 594,
+     "y": 639
+    },
+    {
+     "type": "wait_mode",
+     "width": 640,
+     "height": 480,
+     "label": "film",
+     "timeout_ms": 50000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "film",
+    "ms": 3000,
+    "limit_ms": 54000
+   },
+   "shot": "film",
+   "input": [
+    {
+     "type": "key",
+     "key": "esc"
+    },
+    {
+     "type": "wait_frame",
+     "hash": "9642a8887a915dd2bc06d25e",
+     "label": "menu",
+     "timeout_ms": 50000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 1000,
+    "limit_ms": 55000
+   },
+   "shot": "menu",
+   "input": [
+    {
+     "type": "key",
+     "key": "down"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 2000,
+    "limit_ms": 56000
+   },
+   "shot": "menu-options",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 7000,
+    "limit_ms": 57000
+   },
+   "shot": "options"
+  }
+ ]
+}
