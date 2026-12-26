@@ -574,13 +574,12 @@ impl Renderer {
             gpu.declines(&state)
         };
         let hosted = attached && declined.is_none();
-        // A host that transforms takes the vertices of filled,
-        // triangles as the program gave them, smooth ones and flat ones
-        // whose corners have one colour (`even`): the card neither
-        // transforms them nor puts the triangles together, so it keeps
-        // those whose coordinates wrap towards a triangle's base
-        // vertex. The host is asked last, since it compiles a program
-        // for a state it hasn't seen.
+        // A host that transforms takes the vertices of filled triangles as
+        // the program gave them, smooth ones and flat ones whose corners
+        // have one colour (`even`): the card neither transforms them nor
+        // puts the triangles together, so it keeps those whose coordinates
+        // wrap towards a triangle's base vertex. The host is asked last,
+        // since it compiles a program for a state it hasn't seen.
         let shape = &state.shape;
         let plain = (4..=6).contains(&draw.primitive) && !matches!(shape.fill, 1 | 2);
         // Word `i` of vertex `n`.
