@@ -109,7 +109,7 @@ fn bitmap(bytes: &[u8]) -> Result<Picture, u32> {
         Ok(u32::from_le_bytes(word.try_into().expect("4 bytes")))
     };
     let (from, header) = (word(10)? as usize, word(14)? as usize);
-    let (width, height, bits) = (word(18)?, word(22)? as i32, word(28)? >> 16);
+    let (width, height, bits) = (word(18)?, word(22)? as i32, word(26)? >> 16);
     if height < 0 {
         return Err(BAD_TYPE);
     }

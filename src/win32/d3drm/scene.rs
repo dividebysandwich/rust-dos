@@ -29,7 +29,7 @@ pub(super) const FOG_SAVED: u16 = 242;
 pub(super) const BUILDERS_SAVED: u16 = 243;
 /// User visuals, textures read from files and what a Render keeps while it
 /// calls the program's functions are saved from here on.
-pub(super) const USERS_SAVED: u16 = 252;
+pub(super) const USERS_SAVED: u16 = 253;
 
 type Matrix = [f32; 16];
 

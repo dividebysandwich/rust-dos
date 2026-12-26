@@ -37,7 +37,9 @@ User visuals:
   all the same.
 - In the function the device is in a scene (BeginScene gives 887602F8) and
   has no current viewport. The world transform is the frame's place in the
-  scene, and the view and projection are the viewport's.
+  scene, and the view and projection are the viewport's. The projection
+  has the same scale for x and y: the most of y in GetDirect3DViewport's
+  viewport is what makes up for the target's shape.
 - What the function draws counts for the depth test: a near quad covers a
   mesh that comes after it, and a far one doesn't cover one before it.
 - States that the function leaves on the device stay: a mesh after it was
@@ -75,3 +77,7 @@ It does the same, with these differences:
 - A picture of 24 or 32 bits with more than 256 colors gets the nearest of
   the first 256 for the others. What Windows does wasn't measured.
 - An image of 4 bits isn't drawn.
+- Clear clears the whole viewport. In the log a point keeps what was
+  painted there before a Tick, away from the meshes, through a Clear.
+- The user visual, the device and the viewport have one reference fewer in
+  the function, and GetDirect3DViewport's viewport two.

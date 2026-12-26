@@ -12,9 +12,9 @@ use crate::win32::ddraw::d3d::device as d3d;
 use crate::win32::ddraw::d3d::pipeline::{self, Vertex};
 use crate::win32::ddraw::d3d::texture::palette_argb;
 use crate::win32::ddraw::d3d::{draw, hal, shadow, states};
-use crate::win32::task::{self, Next, Task};
 use crate::win32::ddraw::palette;
 use crate::win32::ddraw::surface::{self, Surface};
+use crate::win32::task::{self, Next, Task};
 
 type Matrix = [f32; 16];
 
@@ -33,6 +33,19 @@ pub(super) struct View {
     pub projection: Matrix,
     /// The scene's fog, while it is drawn (`render`).
     pub fog: Option<Fog>,
+}
+
+impl View {
+    /// The projection that a user visual's function finds on the device. Its
+    /// y has the scale of x, since the most of y in the viewport that
+    /// GetDirect3DViewport gives makes up for the target's shape
+    /// (fixtures/probe-d3drm-user).
+    fn for_program(&self) -> Matrix {
+        let [_, _, width, height] = self.area;
+        let mut projection = self.projection;
+        projection[5] *= height as f32 / width.max(1) as f32;
+        projection
+    }
 }
 
 /// Fog between a start and an end along the camera's axis.
@@ -292,6 +305,7 @@ pub(in crate::win32) fn step(cpu: &mut Cpu, task: &mut Task, answer: u32) -> Nex
         task.set(V_AT, i as u32);
         if let Some(d) = d3d::get(cpu, scene.view.device) {
             d.transforms[1] = scene.shown[i].place;
+            d.transforms[3] = scene.view.for_program();
         }
         let device = viewport::device_of(cpu, at);
         let visual = scene.shown[i].mesh;
@@ -1810,7 +1824,7 @@ fn picture(cpu: &mut Cpu, texture: &Texture, colors: &[u32]) -> Option<Picture> 
 #[cfg(test)]
 mod tests {
     use super::super::light::step;
-    use super::{Bounds, IDENTITY, Matrix, cone};
+    use super::{Bounds, IDENTITY, Matrix, View, cone};
 
     /// The Voodoo3 cuts a color to 5, 6 and 5 bits, so its pixels leave
     /// four values at most for green. These are in more-win98se.txt
@@ -1841,6 +1855,28 @@ mod tests {
             let lit = channel(255.0 * cosine * cone(cosine, angles));
             assert_eq!(lit & !3, green, "{half} {angles:?}");
         }
+    }
+
+    /// user-win98se.txt has 2.0 for both on a target of 640x480, where a
+    /// render's own projection has 2.6667 for y.
+    #[test]
+    fn a_program_gets_a_projection_with_one_scale() {
+        let mut projection = IDENTITY;
+        projection[0] = 2.0;
+        projection[5] = 8.0 / 3.0;
+        let view = View {
+            device: 0,
+            quality: 0,
+            mode: 0,
+            area: [0, 0, 640, 480],
+            eye: [0.0; 3],
+            view: IDENTITY,
+            projection,
+            fog: None,
+        };
+        let given = view.for_program();
+        assert!((given[5] - 2.0).abs() < 1e-5);
+        assert_eq!(given[0], 2.0);
     }
 
     /// The clip space of a camera at `x` that sees 90 degrees along z, from
