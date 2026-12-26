@@ -8573,12 +8573,15 @@ mod tests {
         assert_eq!(ended, Some(12), "{:?}", auto.step);
 
         // A frame rate that stays, one that rises for a moment, and one at
-        // the display's rate leave the hold alone.
+        // the display's rate don't end it. (The moment's frame rate is the
+        // hold's record, which tries a small step for it.)
         for risen in [0, 5] {
             let mut auto = past_start(holding(30.1));
+            let mut speed = 372_903;
             for i in 0..20 {
                 let fps = if i < risen { 45.0 } else { 30.0 };
-                assert_eq!(auto.decide(372_903, &at(fps), true, 450_000), 372_903);
+                speed = auto.decide(speed, &at(fps), true, 450_000);
+                assert!(auto.lighter.is_none(), "{i}: {:?}", auto.lighter);
             }
         }
         let mut auto = past_start(holding(30.1));
@@ -8597,22 +8600,27 @@ mod tests {
     fn a_frame_rate_that_swings_by_itself_ends_one_hold() {
         // 30 and 45 frames a second in turn, eight seconds each, at any
         // speed. The first rise ends the hold, and once the 30 are back so
-        // is its speed; the rises after it end none.
+        // is its speed, but for the hold's own small steps; the rises
+        // after it end none.
         let mut auto = past_start(holding(30.0));
         auto.unsure = false;
         let mut speed = 100_000;
         let mut speeds = Vec::new();
+        let mut ended = 0;
         for i in 0..FLOOR_WINDOWS {
+            let was = auto.lighter.map_or(0, |l| l.left);
             let m = Measurement {
                 refresh: 60.0,
                 ..drawing(if i / 16 % 2 == 0 { 30.0 } else { 45.0 })
             };
             speed = auto.decide(speed, &m, true, 400_000);
             speeds.push(speed);
+            ended += usize::from(auto.lighter.is_some_and(|l| l.left > was));
         }
+        assert_eq!(ended, 1, "{:?}", speeds);
         let risen = speeds.iter().position(|&s| s > 100_000).expect("a rise");
         assert!((16..32).contains(&risen), "{:?}", speeds);
-        assert!(speeds[34..].iter().all(|&s| s <= 115_000), "{:?}", speeds);
+        assert!(speeds[34..48].iter().all(|&s| s <= 115_000), "{:?}", speeds);
     }
 
     #[test]
