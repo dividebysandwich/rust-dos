@@ -690,10 +690,7 @@ fn clip_codes(
         };
         let unused = (0..u.used.len()).filter(|&k| !u.used[k]);
         // Transformed vertices add only their x, y and z, so the rest of
-        // them isn't decoded. Project IGI asks for the extents and draws
-        // a few dozen triangles of ranges of thousands of transformed
-        // vertices about 6,500 times a second: decoding each unused
-        // vertex whole cost a fifth of its draws' time.
+        // them isn't decoded.
         if u.rhw {
             // The used ones count too, so all of the range is read
             // straight through, without asking of each whether it is
@@ -720,8 +717,27 @@ fn clip_codes(
 
 /// What `ClipStatusBench` measures (`win32::clip_status_bench`): the
 /// clip codes and extents of a draw that uses the vertices `kept` of the
-/// transformed ones in `bytes`.
-pub(in crate::win32) fn sparse_clip_codes(
+/// `count` transformed ones that `pages` has in `ram` (`draw_in_place`).
+pub(in crate::win32) fn clip_codes_in_place(
+    setup: &Setup,
+    pages: &GuestPages,
+    ram: &[u8],
+    layout: &Layout,
+    kept: &[Processed],
+    count: usize,
+) -> ((u32, u32), Option<[f32; 4]>) {
+    let positions = positions(pages, ram, layout.size as usize, count);
+    let rest = Rest::Transformed {
+        count: count - kept.len(),
+        extents: pipeline::transformed_extents(positions),
+    };
+    clip_codes(setup, kept, Some(rest), true)
+}
+
+/// The clip codes and extents of a draw that uses the vertices `kept` of
+/// the transformed ones in `bytes`, copied out of the program's memory.
+#[cfg(test)]
+fn sparse_clip_codes(
     setup: &Setup,
     bytes: &[u8],
     layout: &Layout,
@@ -1172,9 +1188,9 @@ fn draw_set_up(
 /// over only those it uses. An indexed draw may name a range far larger
 /// than its indices use: Project IGI draws a few dozen triangles of
 /// ranges of 15,000 transformed vertices. Only the vertices used are
-/// decoded from the bytes of the program's buffer (`Range`) and go
-/// through the pipeline; the others are decoded and placed for the clip
-/// status alone, when the program asked for it (`account_with`), as
+/// decoded, from the program's memory (`draw_in_place`) or a copy of the
+/// range (`Range`), and go through the pipeline; the others count for
+/// the clip status alone, when the program asked for it (`Rest`), as
 /// Direct3D, which transforms the whole range, counts them.
 struct Sparse {
     /// The places of the vertices used, in order.
@@ -2154,9 +2170,15 @@ mod tests {
 
     #[test]
     fn vertices_are_found_where_pages_split_them() {
-        // Vertices of 32 bytes, 20 bytes into their first page, so every
-        // page's end splits one, in pages out of order in RAM but for the
-        // last two.
+        // Vertices of 32 bytes in pages out of order in RAM but for the
+        // last two: from 20 bytes into their first page, so every page's
+        // end splits one, and from the page's start, so none does.
+        for first in [20, 0] {
+            vertices_are_found_from(first);
+        }
+    }
+
+    fn vertices_are_found_from(first: usize) {
         let layout = Layout::of(pipeline::FVF_TLVERTEX).unwrap();
         let size = layout.size as usize;
         let count = 420;
@@ -2164,13 +2186,13 @@ mod tests {
             .flat_map(|k| ((k * 7 % 1000) as f32).to_le_bytes())
             .collect();
         let pages = GuestPages {
-            first: 20,
+            first,
             len: bytes.len(),
             pages: vec![0x5000, 0x1000, 0x3000, 0x4000],
         };
         let mut ram = vec![0xFF; 0x6000];
         for (k, b) in bytes.iter().enumerate() {
-            let at = 20 + k;
+            let at = first + k;
             ram[pages.pages[at / 0x1000] + at % 0x1000] = *b;
         }
         let range = Range::Bytes(&bytes, &layout);

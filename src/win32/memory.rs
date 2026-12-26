@@ -2239,6 +2239,39 @@ mod tests {
         let pages = pages.expect("a page that is there");
         assert_eq!(pages.run(cpu.bus.ram(), 0), &data[at..at + read.len()]);
         assert_eq!(read, data[at..at + read.len()]);
+        // Without paging, plain RAM only: not up to the video memory.
+        cpu.bus.guest_paging = None;
+        assert!(cpu.bus.guest_ram_pages(0x9_E800, 0x1000).is_some());
+        assert!(cpu.bus.guest_ram_pages(0x9_F800, 0x1000).is_none());
+    }
+
+    /// The pages of a range are found where they are, in whatever order,
+    /// and the range starts and ends within them.
+    #[test]
+    fn a_service_finds_a_ranges_pages_out_of_order() {
+        let (mut cpu, mut memory) = machine(8, 32);
+        memory
+            .commit_paged(&mut cpu.bus, page(0), 3 * PAGE, PAGE_READWRITE)
+            .expect("room");
+        // The first page touched gets the first of the pool.
+        for n in [2, 0, 1] {
+            touch(&mut cpu, &memory, page(n), 0x5A);
+        }
+        cpu.bus.set_a20(true);
+        cpu.bus.guest_paging = Some(GuestPaging {
+            cr3: memory.cr3,
+            user: true,
+            write_protect: false,
+            pse: false,
+        });
+        let data: Vec<u8> = (0..3 * PAGE - 300).map(|i| (i % 251) as u8).collect();
+        cpu.bus.guest_write_bytes(page(0) + 100, &data);
+        let pages = cpu.bus.guest_ram_pages(page(0) + 100, data.len());
+        let pages = pages.expect("pages that are there");
+        assert!(!pages.pages.is_sorted(), "{:X?}", pages.pages);
+        let mut read = vec![0; data.len()];
+        pages.read(cpu.bus.ram(), 0, &mut read);
+        assert_eq!(read, data);
     }
 
     /// An image of more pages than the pool has, mapped page by page as

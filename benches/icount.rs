@@ -281,7 +281,7 @@ mod counted {
 
     // The extents of a draw's 4096 transformed vertices, of which it
     // uses 64, for the clip status, as Project IGI's draws have them
-    // counted (`ddraw::d3d::draw::clip_codes`).
+    // counted (`ddraw::d3d::draw::clip_codes_in_place`).
     #[library_benchmark]
     #[bench::range_4096(rust_dos::win32::clip_status_bench(4096))]
     fn clip_status(b: rust_dos::win32::ClipStatusBench) -> rust_dos::win32::ClipStatusBench {
