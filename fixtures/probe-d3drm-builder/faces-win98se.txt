@@ -404,4 +404,92 @@ three faces 07ff f81f 07ff 07ff 07ff f81f f81f 0000 0000
 flat 07ff f81f 07ff 07ff 07ff f81f f81f 0000 0000
 without light 07ff f81f 07ff 07ff 07ff f81f f81f 0000 0000
 left=0
+# rest
+three corners:
+ corners=3 refs=1
+ color=ffffffff
+ texture=00000000 0 material=00000000 0 topology=00000000 0 0 normal=00000000 0 0 -1
+  index faults
+  coordinate index faults
+  0=00000000 0 0 0 n 0 0 -1 t=00000000 0 0 index -9 -9
+  index faults
+  coordinate index faults
+  1=00000000 0 2 0 n 0 0 -1 t=00000000 0 0 index -9 -9
+  index faults
+  coordinate index faults
+  2=00000000 2 2 0 n 0 0 -1 t=00000000 0 0 index -9 -9
+  3=88760316 0 0 0 n 0 0 0 t=88760316 -9 -9 index -1 -1
+a bent fourth:
+ corners=4 refs=1
+ color=ffffffff
+ texture=00000000 0 material=00000000 0 topology=00000000 0 0 normal=00000000 0 0 -1
+  index faults
+  coordinate index faults
+  0=00000000 0 0 0 n 0 0 -1 t=00000000 0 0 index -9 -9
+  index faults
+  coordinate index faults
+  1=00000000 0 2 0 n 0 0 -1 t=00000000 0 0 index -9 -9
+  index faults
+  coordinate index faults
+  2=00000000 2 2 0 n 0 0 -1 t=00000000 0 0 index -9 -9
+  index faults
+  coordinate index faults
+  3=00000000 2 0 2 n 0 0 -1 t=00000000 0 0 index -9 -9
+  4=88760316 0 0 0 n 0 0 0 t=88760316 -9 -9 index -1 -1
+and a fifth:
+ corners=5 refs=1
+ color=ffffffff
+ texture=00000000 0 material=00000000 0 topology=00000000 0 0 normal=00000000 0 0 -1
+  index faults
+  coordinate index faults
+  0=00000000 0 0 0 n 0 0 -1 t=00000000 0 0 index -9 -9
+  index faults
+  coordinate index faults
+  1=00000000 0 2 0 n 0 0 -1 t=00000000 0 0 index -9 -9
+  index faults
+  coordinate index faults
+  2=00000000 2 2 0 n 0 0 -1 t=00000000 0 0 index -9 -9
+  index faults
+  coordinate index faults
+  3=00000000 2 0 2 n 0 0 -1 t=00000000 0 0 index -9 -9
+  index faults
+  coordinate index faults
+  4=00000000 0 -2 3 n 0 0 -1 t=00000000 0 0 index -9 -9
+  5=88760316 0 0 0 n 0 0 0 t=88760316 -9 -9 index -1 -1
+AddFace=00000000
+Empty=00000000
+ vertices=0 normals=0 faces=0 quality=89 perspective=0 source=0
+ geometry=00000000 v=0 n=0 f=1
+ v
+ n
+ f 0
+
+ box=00000000 0 0 0 to 0 0 0
+its builder was emptied:
+ corners=3 refs=1
+ color=ffff0000
+ texture=00000000 0 material=00000000 0 topology=00000000 0 0 normal=00000000 0 0 -1
+  index faults
+  coordinate index faults
+  0=00000000 0 0 0 n 0 0 -1 t=00000000 0 0 index -9 -9
+  index faults
+  coordinate index faults
+  1=00000000 0 2 0 n 0 0 -1 t=00000000 0 0 index -9 -9
+  index faults
+  coordinate index faults
+  2=00000000 2 2 0 n 0 0 -1 t=00000000 0 0 index -9 -9
+  3=88760316 0 0 0 n 0 0 0 t=88760316 -9 -9 index -1 -1
+AddFace again=00000000
+ vertices=3 normals=3 faces=1 quality=89 perspective=0 source=0
+ geometry=00000000 v=3 n=3 f=8
+ v | 00000000 00000000 00000000 | 00000000 40000000 00000000 | 40000000 40000000 00000000
+ n | 00000000 00000000 bf800000 | 00000000 00000000 bf800000 | 00000000 00000000 bf800000
+ f 3 0 0 1 1 2 2 0
+ t0 0 0 c 00000000; t1 0 0 c 00000000; t2 0 0 c 00000000;
+ box=00000000 0 0 0 to 2 2 0
+perspective: the first version's 0, the second's 0, the third's 0
+the third's CreateFace=00000000
+ is Face 0, is Face2 1
+the second's CreateFace=00000000
+ is Face 1, is Face2 0
 done

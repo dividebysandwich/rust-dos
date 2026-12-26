@@ -173,6 +173,7 @@ static void current(void) {
   }
   DEL(body, v);
 }
+#ifndef TICKS_PART
 int WINAPI WinMain(HINSTANCE a, HINSTANCE b, LPSTR c, int d) {
   HRESULT (WINAPI *make)(IDirect3DRM **);
   HRESULT hr;
@@ -194,3 +195,4 @@ int WINAPI WinMain(HINSTANCE a, HINSTANCE b, LPSTR c, int d) {
   line("done");
   ExitProcess(0);
 }
+#endif

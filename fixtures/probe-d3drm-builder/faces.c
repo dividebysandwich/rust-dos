@@ -225,6 +225,46 @@ static void drawn(void) {
   IDirect3DRMMeshBuilder3_Release(b3);
   LOG("left=%lu", IDirect3DRMMeshBuilder_Release(b));
 }
+/* A bent face, faces of an emptied builder, and what the builders and
+   faces of each version of the interface start with. */
+static void rest(void) {
+  static const float bent[] = {0, 0, 0, 0, 2, 0, 2, 2, 0, 2, 0, 2, 0, -2, 3};
+  IDirect3DRMFace *f = new_face(), *g = new_face();
+  IDirect3DRMFace2 *f3 = NULL;
+  IDirect3DRMMeshBuilder *b1 = NULL;
+  IDirect3DRMMeshBuilder2 *b2 = NULL;
+  IDirect3DRMMeshBuilder3 *b = fresh();
+  IUnknown *u = NULL;
+  corners(f, bent, 3); tell("three corners", f);
+  corners(f, bent + 9, 1); tell("a bent fourth", f);
+  corners(f, bent + 12, 1); tell("and a fifth", f);
+  corners(g, one, 3);
+  IDirect3DRMFace_SetColorRGB(g, 1, 0, 0);
+  LOG("AddFace=%08lx", IDirect3DRMMeshBuilder3_AddFace(b, (IDirect3DRMFace2 *)g));
+  LOG("Empty=%08lx", IDirect3DRMMeshBuilder3_Empty(b, 0));
+  inside(b);
+  TRY("its builder was emptied", tell("its builder was emptied", g));
+  TRY("again", LOG("AddFace again=%08lx", IDirect3DRMMeshBuilder3_AddFace(b, (IDirect3DRMFace2 *)g)));
+  inside(b);
+  IDirect3DRM_CreateMeshBuilder(first_root, &b1);
+  IDirect3DRM2_CreateMeshBuilder(rm, &b2);
+  LOG("perspective: the first version's %ld, the second's %ld, the third's %ld", IDirect3DRMMeshBuilder_GetPerspective(b1),
+      IDirect3DRMMeshBuilder2_GetPerspective(b2), IDirect3DRMMeshBuilder3_GetPerspective(b));
+  LOG("the third's CreateFace=%08lx", IDirect3DRM3_CreateFace(rm3, &f3));
+  if (f3) {
+    void *as1 = NULL, *as2 = NULL;
+    IDirect3DRMFace2_QueryInterface(f3, &IID_IDirect3DRMFace, &as1);
+    IDirect3DRMFace2_QueryInterface(f3, &IID_IDirect3DRMFace2, &as2);
+    line(" is Face %d, is Face2 %d", as1 == f3, as2 == f3);
+  }
+  LOG("the second's CreateFace=%08lx", IDirect3DRM2_CreateFace(rm, (IDirect3DRMFace **)&u));
+  if (u) {
+    void *as1 = NULL, *as2 = NULL;
+    IUnknown_QueryInterface(u, &IID_IDirect3DRMFace, &as1);
+    IUnknown_QueryInterface(u, &IID_IDirect3DRMFace2, &as2);
+    line(" is Face %d, is Face2 %d", as1 == u, as2 == u);
+  }
+}
 int WINAPI WinMain(HINSTANCE a, HINSTANCE b, LPSTR c, int d) {
   HRESULT hr;
   (void)a; (void)b; (void)c; (void)d;
@@ -239,6 +279,7 @@ int WINAPI WinMain(HINSTANCE a, HINSTANCE b, LPSTR c, int d) {
     line("# added"); TRY("added", added());
     line("# textured"); TRY("textured", textured());
     line("# drawn"); TRY("drawn", drawn());
+    line("# rest"); TRY("rest", rest());
   }
   line("done");
   ExitProcess(0);

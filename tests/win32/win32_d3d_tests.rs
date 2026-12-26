@@ -8220,13 +8220,13 @@ fn retained_bitmaps_are_upright_with_the_second_version_like_windows() {
     assert_eq!(lines, [[low, top], [top, low]], "{lines:X?}");
 }
 
-/// Windows 98 SE, user-win98se.txt in fixtures/probe-d3drm-user: Render
-/// holds the device and the viewport while a user visual's function runs.
-/// One that gives the program's own references up gets a count of 1, the
-/// mesh after it is drawn, and the device is out of its scene afterwards. A
-/// Tick without a viewport gives 0 (ticks-win98se.txt).
+/// Windows 98 SE, rest-win98se.txt in fixtures/probe-d3drm-user: Render
+/// holds the device and the viewport while a user visual's function runs, so
+/// one that gives the program's own references up gets a count of 1. Windows
+/// ends in a fault after that. rust-dos draws the mesh after it. A Tick
+/// without a viewport gives 0 (ticks-win98se.txt).
 #[test]
-fn retained_user_visuals_can_give_up_the_viewport_like_windows() {
+fn retained_user_visuals_can_give_up_the_viewport() {
     const VISUAL: u32 = 0x70;
     const SEEN: u32 = 0x74;
     const FUNCTION: u32 = 0x78;
@@ -8281,7 +8281,8 @@ fn retained_user_visuals_can_give_up_the_viewport_like_windows() {
 /// goes through a frame's visuals by their number, so the mesh after one
 /// that takes itself away isn't drawn in this Render, but it is in the next
 /// one. A value of 1 from RENDER is no error. An error ends the Render,
-/// without the meshes and visuals after it.
+/// without the meshes and visuals after it. That the Render still gives 0 is
+/// rust-dos's own: Windows gives 88760311 after such a mesh.
 #[test]
 fn retained_user_visuals_change_the_scene_like_windows() {
     const FIRST: u32 = 0x70;
@@ -8355,6 +8356,69 @@ fn retained_user_visuals_change_the_scene_like_windows() {
     assert_eq!(calls, [&first[..], &[0x20, 0x21]].concat(), "{calls:X?}");
     assert_eq!(peek(&cpu, base + SEEN), 0);
     assert_eq!(peek(&cpu, base + SEEN_NEXT), 0xffff);
+}
+
+/// Windows 98 SE, rest-win98se.txt in fixtures/probe-d3drm-user: a Tick
+/// moves a scene that no viewport shows too.
+#[test]
+fn a_retained_tick_moves_every_scene_like_windows() {
+    const HIDDEN: u32 = 0x70;
+    const UNDER: u32 = 0x74;
+    const PLACE: u32 = 0xa00;
+    let mut count = 0;
+    let (exe, base) = retained_program(|a, l, c| {
+        retained_scene(a, l, c)?;
+        c.com(a, l, ROOT2, 4, &[Arg::I(0), Arg::At(HIDDEN)])?;
+        c.com(a, l, ROOT2, 4, &[Arg::Val(HIDDEN), Arg::At(UNDER)])?;
+        let velocity = [0f32, 3., 0., 0., 0.].map(|v| Arg::I(v.to_bits()));
+        c.com(a, l, UNDER, 66, &velocity)?;
+        c.com(a, l, ROOT2, 34, &[Arg::I(2f32.to_bits())])?;
+        c.com(a, l, UNDER, 24, &[Arg::I(0), Arg::At(PLACE)])?;
+        count = c.next;
+        Ok(())
+    });
+    let mut cpu = machine("retained_hidden_scene", exe);
+    run_until_done(&mut cpu, base);
+    let r = &results(&cpu, base, count)[10..];
+    assert!(r.iter().all(|&r| r == 0), "{r:X?}");
+    assert_eq!(peek(&cpu, base + PLACE), 6f32.to_bits());
+}
+
+/// Windows 98 SE, rest-win98se.txt in fixtures/probe-d3drm-user, "textured":
+/// the texture of the last mesh stays on the device after a Render, and
+/// its handle is the value of the render state for it. A mesh without a
+/// texture takes it away.
+#[test]
+fn a_retained_texture_stays_on_the_device_like_windows() {
+    const NAME: u32 = 0x70;
+    const TEXTURE: u32 = 0x78;
+    const HANDLES: u32 = 0xa00;
+    const SEEN: u32 = 0xa20;
+    const GET_RENDER_STATE: u32 = 22;
+    let mut count = 0;
+    let (exe, base) = retained_program(|a, l, c| {
+        a.mov(dword_ptr(l.at(NAME)), i32::from_le_bytes(*b"B.PP"))?;
+        a.mov(dword_ptr(l.at(NAME + 4)), i32::from_le_bytes(*b"M\0\0\0"))?;
+        retained_scene(a, l, c)?;
+        c.com(a, l, ROOT2, 23, &[Arg::At(NAME), Arg::At(TEXTURE)])?;
+        for (i, texture) in [Arg::Val(TEXTURE), Arg::I(0)].into_iter().enumerate() {
+            c.com(a, l, RM_MESH, 21, &[Arg::I(0), texture])?;
+            retained_look(a, l, c, SEEN)?;
+            let args = [Arg::I(1), Arg::At(HANDLES + 4 * i as u32)];
+            c.com(a, l, DEVICE, GET_RENDER_STATE, &args)?;
+        }
+        count = c.next;
+        Ok(())
+    });
+    let mut cpu = machine("retained_last_texture", exe);
+    let mut file = b"P6\n8 8\n255\n".to_vec();
+    file.extend([200; 192]);
+    fs::write("target/test_win32_d3d/retained_last_texture/B.PPM", file).unwrap();
+    run_until_done(&mut cpu, base);
+    let r = &results(&cpu, base, count)[10..];
+    assert!(r.iter().all(|&r| r == 0), "{r:X?}");
+    let [textured, plain] = [0, 4].map(|i| peek(&cpu, base + HANDLES + i));
+    assert!(textured != 0 && plain == 0, "{textured:X} {plain:X}");
 }
 
 // Windows 98 SE, fixtures/probe-d3drm-objects/shine-win98se.txt, "diffuse

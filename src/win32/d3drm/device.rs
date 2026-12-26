@@ -208,7 +208,7 @@ pub(super) fn set_buffers(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     super::scene::state(cpu, |s| s.buffers.insert(at, args[1]));
     // A Tick clears the whole viewport again.
     for port in super::viewport::of_device(cpu, at)? {
-        super::render::clear_all(cpu, port);
+        super::render::new_buffers(cpu, port);
     }
     Some(0)
 }

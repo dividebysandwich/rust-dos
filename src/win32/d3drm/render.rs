@@ -137,6 +137,7 @@ pub(super) fn clear(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     d3d::lend(cpu, view.device, |cpu, d| {
         hal::clear(cpu, d, &[[x, y, x + w, y + h]], fill);
     });
+    set_state(cpu, view.device, d3d::RS_FOGENABLE, 0);
     // What a Clear of only one of the two leaves is the next Tick's.
     let both = CLEAR_TARGET | CLEAR_DEPTH;
     if flags & both == both && scene::state(cpu, |s| s.drawn.contains_key(&at)) {
@@ -145,40 +146,106 @@ pub(super) fn clear(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(0)
 }
 
-/// The next Tick clears all of the viewport `at`: its place or the number of
-/// the device's buffers changed.
+/// Where the meshes of a viewport are in the device's buffers, for the next
+/// Ticks. There is none before its first Tick.
+#[derive(Clone, Debug, Default)]
+pub(super) struct Drawn {
+    /// For each buffer that was drawn in, by its number, the parts that
+    /// `cells` gives.
+    buffers: Vec<Vec<[i32; 4]>>,
+    /// The buffer that is drawn in now, and the next one.
+    now: u32,
+    next: u32,
+    /// What the next Tick clears besides, and whether that is all.
+    also: Vec<[i32; 4]>,
+    all: bool,
+}
+
+crate::state_fields!(Drawn {
+    buffers,
+    now,
+    next,
+    also,
+    all
+});
+
+impl Drawn {
+    /// Go on to the next of `count` buffers: what to clear there, or none
+    /// for all of it. A new number of buffers starts with the first one,
+    /// and each keeps what it had (ticks-win98se.txt in
+    /// fixtures/probe-d3drm-user).
+    fn go_on(&mut self, count: u32) -> Option<Vec<[i32; 4]>> {
+        self.now = if self.next < count { self.next } else { 0 };
+        self.next = self.now + 1;
+        let all = std::mem::take(&mut self.all);
+        let also = std::mem::take(&mut self.also);
+        if count > MOST_BUFFERS {
+            self.now = 0;
+            self.buffers.clear();
+        }
+        let now = self.now as usize;
+        let Some(old) = self.buffers.get_mut(now) else {
+            self.buffers.resize(now + 1, Vec::new());
+            return None;
+        };
+        let mut old = std::mem::take(old);
+        old.extend(also);
+        (!all).then_some(old)
+    }
+}
+
+/// The next Tick clears all of the viewport `at`, since its place changed.
 pub(super) fn clear_all(cpu: &mut Cpu, at: u32) {
-    scene::state(cpu, |s| s.drawn.remove(&at));
+    scene::state(cpu, |s| {
+        if let Some(drawn) = s.drawn.get_mut(&at) {
+            drawn.all = true;
+        }
+    });
+}
+
+/// The device of the viewport `at` has another number of buffers.
+pub(super) fn new_buffers(cpu: &mut Cpu, at: u32) {
+    clear_all(cpu, at);
+    scene::state(cpu, |s| {
+        if let Some(drawn) = s.drawn.get_mut(&at) {
+            drawn.next = 0;
+        }
+    });
 }
 
 /// The most rectangles that are kept for one buffer. One around all of them
 /// takes their place then.
 const MOST_RECTS: usize = 64;
 /// With more buffers than this, a Tick clears the whole viewport.
-const MOST_BUFFERS: usize = 8;
+const MOST_BUFFERS: u32 = 8;
 
 /// Count `rect` as drawn in the viewport `at`, for the next Tick.
 pub(super) fn touch(cpu: &mut Cpu, at: u32, rect: [i32; 4]) {
     scene::state(cpu, |s| {
-        if let Some(last) = s.drawn.get_mut(&at).and_then(|all| all.last_mut()) {
-            keep(last, cells(rect));
+        let Some(drawn) = s.drawn.get_mut(&at) else {
+            return;
+        };
+        if let Some(now) = drawn.buffers.get_mut(drawn.now as usize) {
+            keep(now, cells(rect));
         }
     });
 }
 
-/// Count `rect` as something that the very next Tick has to clear, however
-/// many buffers there are.
+/// Count `rect`, up to its right and lower edges, as something that the
+/// very next Tick has to clear, however many buffers there are.
 pub(super) fn touch_next(cpu: &mut Cpu, at: u32, rect: [i32; 4]) {
-    let device = viewport::device_of(cpu, at);
     scene::state(cpu, |s| {
-        let buffers = s.buffers.get(&device).copied().unwrap_or(1) as usize;
-        let Some(all) = s.drawn.get_mut(&at) else {
-            return;
-        };
-        if let Some(i) = all.len().checked_sub(buffers) {
-            keep(&mut all[i], cells(rect));
+        if let Some(drawn) = s.drawn.get_mut(&at) {
+            keep(&mut drawn.also, forced(rect));
         }
     });
+}
+
+/// The squares that Windows clears for a ForceUpdate of `rect`: without the
+/// pixel more on the left and at the top that something drawn has (`cells`
+/// and rest-win98se.txt in fixtures/probe-d3drm-user).
+fn forced([left, top, right, bottom]: [i32; 4]) -> [i32; 4] {
+    cells([left + 1, top + 1, right - 1, bottom - 1])
 }
 
 /// Add a rectangle that isn't in one of `all` already.
@@ -200,23 +267,13 @@ fn keep(all: &mut Vec<[i32; 4]>, new: [i32; 4]) {
     }
 }
 
-/// What was drawn in the buffer that the viewport `at` draws in next: by as
-/// many Ticks before as the device has buffers. None if that isn't known,
-/// and all of it has to be cleared.
+/// What to clear in the buffer that the viewport `at` draws in next. None
+/// if all of it has to be cleared.
 fn next_buffer(cpu: &mut Cpu, at: u32) -> Option<Vec<[i32; 4]>> {
     let device = viewport::device_of(cpu, at);
     scene::state(cpu, |s| {
-        let buffers = s.buffers.get(&device).copied().unwrap_or(1) as usize;
-        let all = s.drawn.entry(at).or_default();
-        if buffers > MOST_BUFFERS {
-            all.clear();
-        }
-        let old = all.len().checked_sub(buffers).map(|i| {
-            let mut gone = all.drain(..=i);
-            gone.next_back().unwrap_or_default()
-        });
-        all.push(Vec::new());
-        old
+        let buffers = s.buffers.get(&device).copied().unwrap_or(1);
+        s.drawn.entry(at).or_default().go_on(buffers)
     })
 }
 
@@ -331,9 +388,9 @@ pub(super) fn render(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(0)
 }
 
-/// Tick(delta): every scene that a viewport shows moves on, and each
-/// viewport of each device draws its own again, where something is or was
-/// (fixtures/probe-d3drm-user).
+/// Tick(delta): every scene moves on, also one that no viewport shows, and
+/// each viewport draws its own again, where something is or was
+/// (rest-win98se.txt in fixtures/probe-d3drm-user).
 pub(super) fn tick(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if super::root(cpu, args[0]).is_none() {
         return Some(D3DRMERR_BADVALUE);
@@ -357,9 +414,8 @@ pub(super) fn tick(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             scene.all(cpu);
         }
     }
-    let mut tops: Vec<u32> = views.iter().map(|&(_, top)| top).collect();
-    tops.sort_unstable();
-    tops.dedup();
+    let mut tops = scene::frames(cpu);
+    tops.retain(|&node| frame::above(cpu, node) == 0);
     let mut room = true;
     for &top in &tops {
         for (node, _) in tree::<false>(cpu, top) {
@@ -374,11 +430,11 @@ pub(super) fn tick(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if !room {
         return Some(com::E_OUTOFMEMORY);
     }
-    if views.is_empty() {
-        return Some(0);
-    }
     for top in tops {
         frame::place::step(cpu, &[top, args[1]])?;
+    }
+    if views.is_empty() {
+        return Some(0);
     }
     start(cpu, true, views)
 }
@@ -476,9 +532,10 @@ pub(in crate::win32) fn step(cpu: &mut Cpu, task: &mut Task, answer: u32) -> Nex
         return call(task, RENDER, DRAWN);
     }
     visual::drop_ref(cpu, task.var(V_VISUAL));
-    // An error ends the Render and leaves the device in its scene.
+    // An error ends the Render and leaves the device in its scene, but not
+    // after a Tick (rest-win98se.txt).
     if task.step == DRAWN && (answer as i32) < 0 {
-        drawing.saved.in_scene = true;
+        drawing.saved.in_scene = task.var(V_CLEARS) == 0;
         end(cpu, &drawing.scene.view, drawing.saved);
         return next_view(cpu, task);
     }
@@ -560,13 +617,13 @@ fn next_view(cpu: &mut Cpu, task: &mut Task) -> Next {
         return Next::call(0, &[], BEGIN);
     }
     let held = task.vars.split_off(V_VIEWS);
-    for view in held.chunks_exact(3) {
+    for view in held.as_chunks::<3>().0 {
         device::release(cpu, &[view[1]]);
     }
     // This task gives the viewports up, and ends the visuals whose last
     // reference went during their function.
     task.kind = task::VIEWPORT_DESTROY;
-    task.vars = held.chunks_exact(3).map(|view| view[0]).collect();
+    task.vars = held.as_chunks::<3>().0.iter().map(|view| view[0]).collect();
     Next::call(0, &[], 0)
 }
 
@@ -588,10 +645,8 @@ fn give_up(cpu: &mut Cpu, above: u32) -> u32 {
             free = free.max(id + 1);
         } else if let Some(gone) = scene::state(cpu, |s| s.drawing.remove(&id)) {
             let (_, viewport) = gone.saved.current;
-            for held in [gone.saved.texture, viewport] {
-                if held != 0 {
-                    ddraw::release(cpu, held);
-                }
+            if viewport != 0 {
+                ddraw::release(cpu, viewport);
             }
             if let Some(d) = d3d::get(cpu, gone.scene.view.device) {
                 d.in_scene = gone.saved.in_scene;
@@ -605,6 +660,7 @@ fn give_up(cpu: &mut Cpu, above: u32) -> u32 {
 /// function runs: a render draws without one. What the function makes
 /// current stays so (ticks-win98se.txt in fixtures/probe-d3drm-user).
 fn lend_current(cpu: &mut Cpu, drawing: &mut Drawing) {
+    name_texture(cpu, drawing.scene.view.device);
     if let Some(d) = d3d::get(cpu, drawing.scene.view.device) {
         d.current = std::mem::take(&mut drawing.saved.current);
     }
@@ -830,15 +886,21 @@ impl Scene {
         let clip = pipeline::multiply(&self.view.view, &self.view.projection);
         let whole = self.whole();
         for shown in shown {
-            let around = scene::state(cpu, |s| {
+            let part = scene::state(cpu, |s| {
+                if let Some(texture) = s.textures.get(&shown.mesh) {
+                    let ([left, top], [width, height], depth) = decal(&self.view, shown, texture);
+                    let corners = [[left, top, depth], [left + width, top - height, depth]];
+                    return on_screen(&corners, &self.view.projection, &IDENTITY, whole);
+                }
                 let mesh = s.meshes.get_mut(&shown.mesh)?;
-                Some(mesh.groups.get_mut(shown.group)?.bounds())
+                let group = mesh.groups.get_mut(shown.group)?;
+                if group.bounds().hidden(&clip, &shown.place) {
+                    return None;
+                }
+                let at = |v: &visual::Vertex| [v[0], v[1], v[2]].map(f32::from_bits);
+                let corners: Vec<[f32; 3]> = group.vertices.iter().map(at).collect();
+                on_screen(&corners, &clip, &shown.place, whole)
             });
-            // A texture can be anywhere.
-            let part = match around {
-                Some(around) => around.on_screen(&clip, &shown.place, whole),
-                None => Some(whole),
-            };
             if let Some(part) = part {
                 touch(cpu, at, part);
             }
@@ -1029,7 +1091,6 @@ pub(super) struct Saved {
     transforms: [Matrix; 3],
     viewport: d3d::Viewport7,
     current: (u32, u32),
-    texture: u32,
     in_scene: bool,
 }
 
@@ -1038,13 +1099,13 @@ crate::state_fields!(Saved {
     transforms,
     viewport,
     current,
-    texture,
     in_scene
 });
 
-/// The states that a mesh sets besides those of its group (`prepare`). The
-/// cull mode and the texture's blend are the program's: a render never sets
-/// them (states-win98se.txt in fixtures/probe-d3drm-user).
+/// The states that a mesh sets besides those of its group (`prepare`), also
+/// one that is out of the view. The cull mode and the texture's blend are
+/// the program's: a mesh never sets them, with or without a texture
+/// (states-win98se.txt and rest-win98se.txt in fixtures/probe-d3drm-user).
 const STATES: [(u32, u32); 2] = [(d3d::RS_ZWRITEENABLE, 1), (d3d::RS_ZFUNC, 4)];
 const RS_ALPHABLEND: u32 = 27;
 const RS_COLORKEY: u32 = 41;
@@ -1063,13 +1124,20 @@ fn begin(cpu: &mut Cpu, at: u32, view: &View) -> Option<Saved> {
         transforms: [d.transforms[1], d.transforms[2], d.transforms[3]],
         viewport: d.viewport,
         current: d.current,
-        texture: d.textures[0],
         in_scene: d.in_scene,
     };
-    if saved.texture != 0 {
-        ddraw::add_ref(cpu, saved.texture);
-    }
     set_state(cpu, view.device, d3d::RS_FOGENABLE, 0);
+    // D3DRMTEXTUREQUALITY as D3DTEXTUREFILTER. No mesh sets it: a function
+    // can change it for those after it (rest-win98se.txt in
+    // fixtures/probe-d3drm-user). That a render starts with it is assumed.
+    let filter = view.quality.min(5) + 1;
+    set_state(cpu, view.device, d3d::RS_TEXTUREMAG, filter);
+    set_state(cpu, view.device, d3d::RS_TEXTUREMIN, filter);
+    if matches!(filter, 4 | 6) {
+        // MIPLINEAR and LINEARMIPLINEAR filter magnified texels too.
+        let linear = states::stage_change(0, d3d::TSS_MAGFILTER, 2);
+        states::set(cpu, view.device, linear);
+    }
     // Only this mode sets the factors. In the others see-through groups go
     // by those the device has: the program's, those of an earlier mode, or
     // a new device's, which draw them solid (modes-win98se.txt in
@@ -1114,14 +1182,26 @@ fn set_up(cpu: &mut Cpu, view: &View) {
     d.in_scene = true;
 }
 
+/// The last mesh's texture, or none, stays on the device, for the program's
+/// functions and after the render (changes-win98se.txt and user-win98se.txt
+/// in fixtures/probe-d3drm-user). Give the device's state its handle.
+fn name_texture(cpu: &mut Cpu, device: u32) {
+    let Some(iface) = d3d::get(cpu, device).map(|d| d.textures[0]) else {
+        return;
+    };
+    let surface = ddraw::this(cpu, iface).map(|(_, id)| id);
+    if let Some(d) = d3d::get(cpu, device) {
+        let kind = d3d::HANDLE_TEXTURE;
+        let handle = surface.map_or(0, |id| d.handle_of(kind, id));
+        d.set_state(d3d::RS_TEXTUREHANDLE, handle);
+    }
+}
+
 fn end(cpu: &mut Cpu, view: &View, saved: Saved) {
     if view.fog.is_some() {
         set_state(cpu, view.device, d3d::RS_FOGVERTEXMODE, saved.fog_mode);
     }
-    states::set_stage_texture(cpu, view.device, 0, saved.texture);
-    if saved.texture != 0 {
-        ddraw::release(cpu, saved.texture);
-    }
+    name_texture(cpu, view.device);
     if let Some(d) = d3d::get(cpu, view.device) {
         for (to, from) in d.transforms[1..4].iter_mut().zip(saved.transforms) {
             *to = from;
@@ -1309,6 +1389,39 @@ fn draw_group(
     true
 }
 
+/// The part of `whole` on the target that these corners go around, and all
+/// of it if one of them has no place there. None without corners.
+fn on_screen(
+    corners: &[[f32; 3]],
+    clip: &Matrix,
+    place: &Matrix,
+    whole: [i32; 4],
+) -> Option<[i32; 4]> {
+    let [left, top, right, bottom] = whole.map(|v| v as f32);
+    let mut part: Option<[f32; 4]> = None;
+    for &at in corners {
+        let [px, py, pz] = frame::transform::moved(at, place);
+        let [x, y, _, w] = pipeline::transform([px, py, pz, 1.0], clip);
+        let x = left + (x / w + 1.0) / 2.0 * (right - left);
+        let y = top + (1.0 - y / w) / 2.0 * (bottom - top);
+        // Windows clears only a part of a mesh with a corner behind the
+        // camera, which this doesn't work out.
+        if w <= 1e-6 || !x.is_finite() || !y.is_finite() {
+            return Some(whole);
+        }
+        let [l, t, r, b] = part.unwrap_or([x, y, x, y]);
+        part = Some([l.min(x), t.min(y), r.max(x), b.max(y)]);
+    }
+    part.map(|[l, t, r, b]| {
+        [
+            l.clamp(left, right).ceil() as i32,
+            t.clamp(top, bottom).ceil() as i32,
+            r.clamp(left, right).floor() as i32,
+            b.clamp(top, bottom).floor() as i32,
+        ]
+    })
+}
+
 /// The box around vertices.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Bounds {
@@ -1343,41 +1456,6 @@ impl Bounds {
             most: std::array::from_fn(|i| self.most[i].max(other.most[i])),
             finite: self.finite && other.finite,
         }
-    }
-
-    /// The part of `whole` on the target that the box can cover. None if it
-    /// is outside.
-    fn on_screen(&self, clip: &Matrix, place: &Matrix, whole: [i32; 4]) -> Option<[i32; 4]> {
-        if !self.finite {
-            return Some(whole);
-        }
-        if self.hidden(clip, place) {
-            return None;
-        }
-        let Self { least, most, .. } = self;
-        let [left, top, right, bottom] = whole.map(|v| v as f32);
-        let mut part = [f32::INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY];
-        for corner in 0..8 {
-            let at = std::array::from_fn(|i| match corner >> i & 1 {
-                0 => least[i],
-                _ => most[i],
-            });
-            let [px, py, pz] = frame::transform::moved(at, place);
-            let [x, y, _, w] = pipeline::transform([px, py, pz, 1.0], clip);
-            // A corner behind the camera has no place on the screen.
-            if w <= 1e-6 {
-                return Some(whole);
-            }
-            let x = left + (x / w + 1.0) / 2.0 * (right - left);
-            let y = top + (1.0 - y / w) / 2.0 * (bottom - top);
-            part = [part[0].min(x), part[1].min(y), part[2].max(x), part[3].max(y)];
-        }
-        Some([
-            part[0].clamp(left, right).ceil() as i32,
-            part[1].clamp(top, bottom).ceil() as i32,
-            part[2].clamp(left, right).floor() as i32,
-            part[3].clamp(top, bottom).floor() as i32,
-        ])
     }
 
     /// Whether every one of the vertices is outside the same plane of the
@@ -1490,8 +1568,6 @@ fn send(cpu: &mut Cpu, view: &View, vertices: &[Vertex], order: &[u32], look: Lo
 /// Give the device the texture and the states of a group.
 fn prepare(cpu: &mut Cpu, view: &View, look: &Look) {
     states::set_stage_texture(cpu, view.device, 0, look.surface);
-    // D3DRMTEXTUREQUALITY as D3DTEXTUREFILTER.
-    let filter = view.quality.min(5) + 1;
     let fill = match look.quality & FILL {
         0 => 1,
         0x40 => 2,
@@ -1500,8 +1576,6 @@ fn prepare(cpu: &mut Cpu, view: &View, look: &Look) {
     let shade = if look.quality & SHADE == 0 { 1 } else { 2 };
     for (state, value) in [
         (d3d::RS_TEXTUREPERSPECTIVE, look.mapping >> 2 & 1),
-        (d3d::RS_TEXTUREMAG, filter),
-        (d3d::RS_TEXTUREMIN, filter),
         (d3d::RS_FILLMODE, fill),
         (d3d::RS_SHADEMODE, shade),
         (d3d::RS_WRAPU, look.mapping & 1),
@@ -1514,11 +1588,6 @@ fn prepare(cpu: &mut Cpu, view: &View, look: &Look) {
     }
     if let Some(on) = look.shiny {
         set_state(cpu, view.device, d3d::RS_SPECULARENABLE, u32::from(on));
-    }
-    if matches!(filter, 4 | 6) {
-        // MIPLINEAR and LINEARMIPLINEAR filter magnified texels too.
-        let linear = states::stage_change(0, d3d::TSS_MAGFILTER, 2);
-        states::set(cpu, view.device, linear);
     }
 }
 
@@ -1536,31 +1605,18 @@ fn draw_decal(cpu: &mut Cpu, view: &View, shown: &Shown, texture: &Texture) {
     if shown.surface == 0 {
         return;
     }
-    let place = &shown.place;
-    let at = frame::transform::moved([place[12], place[13], place[14]], &view.view);
-    let lens = &view.projection;
-    let [mut width, mut height] = texture.decal_size;
-    if texture.decal_scale == 0 {
-        let w = at[2] * lens[11] + lens[15];
-        [width, height] = texture.size.map(|v| v.max(1) as f32);
-        width *= 2.0 * w / (lens[0].abs() * view.area[2] as f32);
-        height *= 2.0 * w / (lens[5].abs() * view.area[3] as f32);
-    }
-    let image = texture.size.map(|v| v.max(1) as f32);
-    let origin = texture.decal_origin.map(|v| v as i32 as f32);
-    let left = at[0] - origin[0] / image[0] * width;
-    let top = at[1] + origin[1] / image[1] * height;
+    let ([left, top], [width, height], depth) = decal(view, shown, texture);
     // One of its own size on the screen is all fog at every depth
     // (rest-win98se.txt).
     let specular = view.fog.map(|fog| match texture.decal_scale {
         0 => 0,
-        _ => fog.alpha(at[2]),
+        _ => fog.alpha(depth),
     });
     let corner = |u: f32, v: f32| {
         let mut tex = [[0.0; 4]; 8];
         tex[0] = [u, v, 0.0, 1.0];
         Vertex {
-            position: [left + u * width, top - v * height, at[2], 1.0],
+            position: [left + u * width, top - v * height, depth, 1.0],
             diffuse: Some(u32::MAX),
             specular,
             tex,
@@ -1585,6 +1641,26 @@ fn draw_decal(cpu: &mut Cpu, view: &View, shown: &Shown, texture: &Texture) {
     };
     send(cpu, view, &vertices, &[0, 1, 2, 0, 2, 3], look);
     set_view(cpu, view.view);
+}
+
+/// Where `draw_decal` draws, as the camera sees it: the upper left corner,
+/// the width and the height, and the depth.
+fn decal(view: &View, shown: &Shown, texture: &Texture) -> ([f32; 2], [f32; 2], f32) {
+    let place = &shown.place;
+    let at = frame::transform::moved([place[12], place[13], place[14]], &view.view);
+    let lens = &view.projection;
+    let [mut width, mut height] = texture.decal_size;
+    if texture.decal_scale == 0 {
+        let w = at[2] * lens[11] + lens[15];
+        [width, height] = texture.size.map(|v| v.max(1) as f32);
+        width *= 2.0 * w / (lens[0].abs() * view.area[2] as f32);
+        height *= 2.0 * w / (lens[5].abs() * view.area[3] as f32);
+    }
+    let image = texture.size.map(|v| v.max(1) as f32);
+    let origin = texture.decal_origin.map(|v| v as i32 as f32);
+    let left = at[0] - origin[0] / image[0] * width;
+    let top = at[1] + origin[1] / image[1] * height;
+    ([left, top], [width, height], at[2])
 }
 
 /// A channel of a lit color from its rounded value, which every one of the
@@ -2226,7 +2302,12 @@ mod tests {
         let whole = [0, 0, 640, 480];
         let cleared = |h: f32, x, y| {
             let corners = [-h, h].map(|c| [c.to_bits(), c.to_bits(), 0, 0, 0, 0, 0, 0, 0]);
-            let part = Bounds::of(&corners).on_screen(&clip, &at(x, y, 10.0), whole)?;
+            let place = at(x, y, 10.0);
+            if Bounds::of(&corners).hidden(&clip, &place) {
+                return None;
+            }
+            let corners = [[-h, -h, 0.0], [h, h, 0.0]];
+            let part = super::on_screen(&corners, &clip, &place, whole)?;
             super::cut(super::cells(part), whole)
         };
         for (h, x, y, to) in [
@@ -2245,6 +2326,59 @@ mod tests {
             assert_eq!(cleared(h, x, y), Some(to), "{h} at {x} {y}");
         }
         assert_eq!(cleared(0.5, 20.0, 0.0), None);
+
+        // Half a square, turned: it goes by the corners that there are, not
+        // by the box around them. Then a decal's rectangle (rest-win98se.txt).
+        let (sine, cosine) = std::f32::consts::FRAC_PI_4.sin_cos();
+        let mut turned = at(0.0, 0.0, 10.0);
+        turned[..6].copy_from_slice(&[cosine, sine, 0.0, 0.0, -sine, cosine]);
+        let half = [[-1.0, 1.0, 0.0], [1.0, 1.0, 0.0], [1.0, -1.0, 0.0]];
+        let part = super::on_screen(&half, &clip, &turned, whole).unwrap();
+        assert_eq!(super::cells(part), [224, 128, 448, 256]);
+        let decal = [[0.0, 0.0, 0.0], [1.0, -1.0, 0.0]];
+        let part = super::on_screen(&decal, &clip, &at(0.0, 0.0, 10.0), whole).unwrap();
+        assert_eq!(super::cells(part), [288, 224, 448, 320]);
+    }
+
+    /// ForceUpdate's parts in rest-win98se.txt.
+    #[test]
+    fn a_forced_part_has_the_squares_of_the_log() {
+        for (part, to) in [
+            ([10, 20, 110, 90], [0, 0, 160, 96]),
+            ([200, 200, 256, 256], [192, 192, 288, 256]),
+            ([33, 33, 64, 64], [32, 32, 96, 64]),
+            ([320, 240, 321, 241], [320, 224, 384, 256]),
+            ([600, 440, 640, 480], [576, 416, 640, 480]),
+        ] {
+            let cleared = super::cut(super::forced(part), [0, 0, 640, 480]);
+            assert_eq!(cleared, Some(to), "{part:?}");
+        }
+    }
+
+    /// SetBufferCount with 2, 3, 2 and 1, as ticks-win98se.txt has it: which
+    /// of the Ticks before is cleared, or none for the whole viewport.
+    #[test]
+    fn buffers_keep_what_they_had_like_windows() {
+        let mut drawn = super::Drawn::default();
+        let mut ticks = 0;
+        let mut tick = |drawn: &mut super::Drawn, count| {
+            let old = drawn.go_on(count);
+            ticks += 1;
+            drawn.buffers[drawn.now as usize] = vec![[ticks; 4]];
+            old.map(|old| old[0][0])
+        };
+        let mut seen = Vec::new();
+        for (count, number) in [(2, 7), (3, 7), (2, 3), (1, 2)] {
+            (drawn.all, drawn.next) = (true, 0);
+            seen.push((0..number).map(|_| tick(&mut drawn, count)).collect::<Vec<_>>());
+        }
+        let expected = [
+            vec![None, None, Some(1), Some(2), Some(3), Some(4), Some(5)],
+            vec![None, Some(6), None, Some(8), Some(9), Some(10), Some(11)],
+            vec![None, Some(12), Some(15)],
+            vec![None, Some(18)],
+        ];
+        assert_eq!(seen, expected);
     }
 
     /// A program that draws on without a Tick, or many groups, don't make the

@@ -170,6 +170,15 @@ impl Builder {
         }
     }
 
+    /// The normal of a face that is in no mesh builder: that of its first
+    /// three corners, whatever comes after them (faces-win98se.txt, "rest").
+    fn across_first(&self, face: &Face) -> Vector {
+        match face.corners.len() {
+            0..3 => [0.0; 3],
+            _ => self.turn(face, 1),
+        }
+    }
+
     /// The normal at a corner, which goes by the two beside it.
     fn turn(&self, face: &Face, i: usize) -> Vector {
         let n = face.corners.len();
@@ -333,9 +342,9 @@ pub(super) fn create(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // Each root gives its own version of the interface.
     let version = com::interface_of(cpu, dll_index(), args[0]).map_or(0, |(table, _)| table);
     let builder = Builder {
-        // The first one's has no perspective correction, and the third
-        // one's has (faces-win98se.txt). The second isn't in the logs.
-        perspective: u32::from(version != 0),
+        // Only the third one's has perspective correction
+        // (faces-win98se.txt).
+        perspective: u32::from(version == 2),
         ..Builder::default()
     };
     scene::state(cpu, |s| s.builders.insert(base, builder));

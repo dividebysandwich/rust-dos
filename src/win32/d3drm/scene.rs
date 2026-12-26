@@ -78,10 +78,8 @@ pub(in crate::win32) struct State {
     /// The immediate mode viewports' ids (`viewport::immediate`), each with
     /// a reference.
     pub(super) immediate: Since<USERS_SAVED, BTreeMap<u32, u32>>,
-    /// Where the meshes were drawn since each of a viewport's last Ticks
-    /// or Clears, the oldest first, as many as the device has buffers
-    /// (`render::cells`). It has none until its first Tick.
-    pub(super) drawn: Since<USERS_SAVED, BTreeMap<u32, Vec<Vec<[i32; 4]>>>>,
+    /// Where the meshes of each viewport are in the device's buffers.
+    pub(super) drawn: Since<USERS_SAVED, BTreeMap<u32, render::Drawn>>,
 }
 
 #[derive(Clone, Debug)]
@@ -237,6 +235,11 @@ pub(super) fn with<T>(cpu: &mut Cpu, base: u32, f: impl FnOnce(&mut Frame) -> T)
 }
 
 /// Whether the frame `base` is there still.
+/// Every frame.
+pub(super) fn frames(cpu: &mut Cpu) -> Vec<u32> {
+    state(cpu, |s| s.frames.keys().copied().collect())
+}
+
 pub(super) fn has(cpu: &mut Cpu, base: u32) -> bool {
     state(cpu, |s| s.frames.contains_key(&base))
 }

@@ -124,19 +124,25 @@ fn bitmap(bytes: &[u8], over: bool) -> Result<Picture, u32> {
         return Err(BAD_TYPE);
     }
     let height = height as u32;
-    if width == 0 || height == 0 || width > MOST || height > MOST {
+    if !fits(width, height) || !matches!(bits, 4 | 8 | 24 | 32) {
         return Err(BAD_FILE);
     }
     let pitch = (width * bits).div_ceil(8);
-    let all = (pitch * height) as usize;
-    let pixels = bytes.get(from..).and_then(|rest| rest.get(..all));
-    let pixels = lines(pixels.ok_or(BAD_FILE)?, pitch, over);
+    // Windows takes a file that ends before its last line, but not one that
+    // ends before the first. What it doesn't have is black here, and on
+    // Windows what was in memory (rest-win98se.txt).
+    let pixels = bytes.get(from..).ok_or(BAD_FILE)?;
+    let mut pixels = pixels[..pixels.len().min((pitch * height) as usize)].to_vec();
+    pixels.resize((pitch * height) as usize, 0);
+    let pixels = lines(&pixels, pitch, over);
     match bits {
         4 | 8 => {
             let count = 1usize << bits;
             let colors = bytes.get(14 + header..from).unwrap_or_default();
             let mut palette: Vec<Color> = colors
-                .chunks_exact(4)
+                .as_chunks::<4>()
+                .0
+                .iter()
                 .take(count)
                 .map(|c| [c[2], c[1], c[0], FROM_FILE])
                 .collect();
@@ -168,10 +174,15 @@ fn lines(pixels: &[u8], pitch: u32, over: bool) -> Vec<u8> {
     lines.rev().flatten().copied().collect()
 }
 
-/// The longest side that is read.
-const MOST: u32 = 4096;
+/// Whether an image of this size is read. Windows takes wider ones than
+/// 4096 (rest-win98se.txt). That these are the most is rust-dos's choice.
+fn fits(width: u32, height: u32) -> bool {
+    let side = 1..=0x4000;
+    side.contains(&width) && side.contains(&height) && width * height <= 1 << 24
+}
 
-/// A PPM file of bytes ("P6").
+/// A PPM file of bytes ("P6"). Its highest value doesn't count: the bytes
+/// are the colors (rest-win98se.txt).
 fn ppm(bytes: &[u8]) -> Option<Picture> {
     let mut at = 2;
     let mut number = || {
@@ -188,13 +199,13 @@ fn ppm(bytes: &[u8]) -> Option<Picture> {
         at = end;
         text.parse::<u32>().ok()
     };
-    let (width, height, most) = (number()?, number()?, number()?);
-    if !(1..=MOST).contains(&width) || !(1..=MOST).contains(&height) || most != 255 {
+    let (width, height, _) = (number()?, number()?, number()?);
+    if !fits(width, height) {
         return None;
     }
     let size = 3 * width as usize * height as usize;
     let colors = bytes.get(at + 1..)?.get(..size)?;
-    let colors = colors.chunks_exact(3).map(|c| [c[0], c[1], c[2]]);
+    let colors = colors.as_chunks::<3>().0.iter().map(|c| [c[0], c[1], c[2]]);
     Some(of_colors([width, height], colors))
 }
 
@@ -220,7 +231,7 @@ fn of_colors(size: [u32; 2], colors: impl Iterator<Item = [u8; 3]> + Clone) -> P
             .flat_map(|line| line.chunks(2))
             .map(|two| two[0] | two.get(1).map_or(0, |next| next << 4))
             .collect();
-    } else if width % 4 != 0 {
+    } else if !width.is_multiple_of(4) {
         let fill = [0; 3];
         let fill = &fill[..(4 - width % 4) as usize];
         pixels = pixels
@@ -351,6 +362,29 @@ mod tests {
 
         let ppm = b"P6\n1 2\n255\n\x01\x02\x03\x04\x05\x06";
         assert_eq!(read(ppm, true), read(ppm, false));
+    }
+
+    /// rest-win98se.txt in fixtures/probe-d3drm-user, "files": a bitmap can
+    /// end anywhere in its lines, but not before them, and a PPM file's
+    /// highest value doesn't count.
+    #[test]
+    fn short_bitmaps_and_other_maxima_are_read_like_windows() {
+        let whole = file(4, 2, 8, &[1, 2, 3, 4, 5, 6, 7, 8]);
+        let lines = whole.len() - 8;
+        let picture = read(&whole[..lines + 6], false).unwrap();
+        assert_eq!(picture.pixels, [1, 2, 3, 4, 5, 6, 0, 0]);
+        assert!(read(&whole[..lines], false).is_ok());
+        assert_eq!(read(&whole[..lines - 1], false), Err(BAD_FILE));
+
+        let ppm = |most: &str| {
+            let mut file = format!("P6\n4 2\n{most}\n").into_bytes();
+            file.extend(0..24);
+            read(&file, false).unwrap()
+        };
+        for most in ["1", "15", "1023"] {
+            assert_eq!(ppm(most), ppm("255"), "{most}");
+        }
+        assert!(read(&file(4097, 1, 8, &[0; 4100]), false).is_ok());
     }
 
     /// changes-win98se.txt in fixtures/probe-d3drm-user, the pictures of 1

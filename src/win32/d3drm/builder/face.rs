@@ -200,7 +200,10 @@ pub(in crate::win32::d3drm) fn add_vertex(cpu: &mut Cpu, args: &[u32]) -> Option
         return Some(E_OUTOFMEMORY);
     }
     let done = change(cpu, args[0], |b, i| {
-        let before = b.across(&b.faces[i]);
+        let before = match alone {
+            true => b.across_first(&b.faces[i]),
+            false => b.across(&b.faces[i]),
+        };
         // Its color counts only if the builder's come from the points.
         b.points.push(Point {
             at,
@@ -211,11 +214,9 @@ pub(in crate::win32::d3drm) fn add_vertex(cpu: &mut Cpu, args: &[u32]) -> Option
         let new = [b.points.len() as u32 - 1, b.normals.len() as u32 - 1];
         b.faces[i].corners.push(new);
         let across = b.across(&b.faces[i]);
-        if alone {
-            b.normals.fill(across);
-        } else if before == [0.0; 3] {
-            // Its first three corners inside a builder: until then it faces
-            // nowhere, and they all get the way that it faces now.
+        if before == [0.0; 3] {
+            // Its first three corners: until then it faces nowhere, and they
+            // all get the way that it faces now.
             for [_, normal] in b.faces[i].corners.clone() {
                 if let Some(normal) = b.normals.get_mut(normal as usize) {
                     *normal = across;
@@ -327,9 +328,14 @@ pub(in crate::win32::d3drm) fn vertices(cpu: &mut Cpu, args: &[u32]) -> Option<u
     Some(0)
 }
 
-/// GetNormal(out): that of its last three corners, or zeros without them.
+/// GetNormal(out): that of its last three corners in a builder, of its first
+/// three outside one, or zeros without them.
 pub(in crate::win32::d3drm) fn normal(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let Some(normal) = with(cpu, args[0], |b, i| b.across(&b.faces[i])) else {
+    let across = match alone(cpu, args[0]) {
+        Some(true) => Builder::across_first,
+        _ => Builder::across,
+    };
+    let Some(normal) = with(cpu, args[0], |b, i| across(b, &b.faces[i])) else {
         return Some(D3DRMERR_BADVALUE);
     };
     if !cpu.bus.guest_probe(args[1], 12, true) {

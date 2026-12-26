@@ -199,8 +199,9 @@ Faces (`faces.c`):
 
 - A new face has no corners, the color ffffffff, no texture and no material.
   Its class name is "Face". It has IDirect3DRMFace2, but it is no visual.
-- AddVertex gives a corner with a point of its own. From the third one on,
-  every corner has the normal of the face.
+- AddVertex gives a corner with a point of its own. With the third one, all
+  get the normal of the face. In a face that is in no builder it stays that
+  of the first three, also for corners that bend it.
 - AddFace puts the points and normals behind the builder's, each corner with
   its own, though another face has a point there. The points have the color
   0. A face without corners, or with two, counts as a face and isn't in the
@@ -210,13 +211,16 @@ Faces (`faces.c`):
   then are in the builder, and what SetColor, Translate or GenerateNormals
   of the builder changes is in the face. A corner that comes then has the
   normal that the face had. The builder doesn't count as a reference.
-- When the builder goes, the face keeps what it had there.
+- When the builder goes or is emptied, the face keeps what it had there.
+  After Empty, AddFace takes it again.
 - AddVertexAndNormalIndexed takes a point and a normal of the builder. It
   gives 88760311 without a builder and 88760316 past their ends.
 - GetVertexIndex and GetTextureCoordinateIndex give the numbers in the
   builder, and -1 past the last corner. Without a builder they fault.
-- A builder that the first version of IDirect3DRM made has no perspective
-  correction. One of the third version's has.
+- A builder that the first or the second version of IDirect3DRM made has no
+  perspective correction. One of the third version's has.
+- CreateFace of the third version gives IDirect3DRMFace2, and that of the
+  other two IDirect3DRMFace.
 
 ## What rust-dos does differently
 
