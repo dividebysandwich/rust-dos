@@ -1206,6 +1206,8 @@ mod engine {
                     }
                     EXIT_ENV => Run::Ran { page },
                     EXIT_DEADLINE | EXIT_LIMIT => {
+                        // (Its links don't set EIP on ARM64.)
+                        cpu.set_eip(data.eip);
                         if kind == EXIT_DEADLINE {
                             stats.deadline += 1;
                             self.stepping_to = Some(cpu.bus.clock.deadline);
@@ -1218,6 +1220,7 @@ mod engine {
                         if none_ran { Run::Interpret } else { Run::Ran { page } }
                     }
                     EXIT_STALE => {
+                        cpu.set_eip(data.eip);
                         stats.stale += 1;
                         if let Some(page) = cpu.bus.profile.as_mut().and_then(|p| p.code_page(data.phys)) {
                             page.stale += 1;

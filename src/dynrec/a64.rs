@@ -1231,6 +1231,9 @@ struct Gen<'a> {
     sites: Vec<(u8, u32)>,
     /// The way out of a return to none of the places its links lead to.
     return_miss: Option<DynamicLabel>,
+    /// The EIP each link to a known one leads to, which its stub puts into
+    /// the CPU (`leave`).
+    link_eip: [Option<u32>; LINKS],
     /// The instruction being translated.
     ix: usize,
     /// The flags live after each operation, and after the one being
@@ -1380,6 +1383,7 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
         stubs: [None; LINKS],
         sites: Vec::new(),
         return_miss: None,
+        link_eip: [None; LINKS],
         ix: 0,
         live: plan.live,
         live_after: 0,
@@ -2260,11 +2264,17 @@ impl Gen<'_> {
         );
         self.data_x1();
         self.exit();
-        // The links' stubs: back to the execution loop to be linked (X1 is
-        // the block, from `leave`).
+        // The links' stubs: back to the execution loop to be linked, with
+        // the EIP a link to a known one leads to in the CPU (a return has
+        // put its own there, and has the block in X1).
         let misses = self.return_miss.map(|miss| (RETURN_MISS, miss));
         for (k, stub) in self.stubs.into_iter().enumerate().filter_map(|(k, s)| Some((k, s?))).chain(misses) {
             dynasm!(self.ops ; .arch aarch64 ; =>stub);
+            if let Some(&Some(eip)) = self.link_eip.get(k) {
+                self.mov32(0, eip);
+                self.field(Access::Str32, 0, layout::EIP);
+                self.data_x1();
+            }
             mov32(&mut self.ops, 0, EXIT_UNLINKED | (k as u32) << 8);
             self.exit();
         }
@@ -2970,6 +2980,7 @@ impl Gen<'_> {
                     // A return or indirect call: through its link to
                     // where it goes, if it has one.
                     self.counts();
+                    self.data_x1();
                     self.check_flat(t);
                     self.returned(t, false);
                 } else {
@@ -4776,21 +4787,38 @@ impl Gen<'_> {
     /// Leave the block after its last instruction, at `eip` if the code
     /// sets it (`set`) or knows it: through link `slot` if that is in the
     /// page, else back to the execution loop. The counts first.
+    ///
+    /// Through a link the CPU's EIP stays as it is: the next block knows
+    /// its own, and all that needs EIP in the CPU sets it (a handler's
+    /// call, a link's stub, and the execution loop for a block that didn't
+    /// start).
     fn leave(&mut self, eip: Option<u32>, slot: usize, set: bool) {
-        if let (Some(eip), true) = (eip, set) {
+        if let (Some(eip), true, false) = (eip, set, self.link) {
             self.mov32(0, eip);
             self.field(Access::Str32, 0, layout::EIP);
         }
         self.flags_back();
         self.counts();
-        if let (true, Some(eip)) = (self.link, eip) {
-            self.mov32(r(T0), eip);
-            self.check_flat(T0);
-        }
         match eip {
-            Some(eip) if self.link && self.data.in_page(eip) => self.link_jump(slot),
-            Some(_) if self.link => self.guarded(slot),
+            Some(eip) if self.link => {
+                debug_assert!(self.link_eip[slot].is_none_or(|e| e == eip));
+                self.link_eip[slot] = Some(eip);
+                let near = self.data.in_page(eip);
+                if self.loaded_segs != 0 || !near {
+                    self.data_x1();
+                }
+                if self.loaded_segs != 0 {
+                    self.mov32(r(T0), eip);
+                    self.check_flat(T0);
+                }
+                if near {
+                    self.link_jump(slot);
+                } else {
+                    self.guarded(slot);
+                }
+            }
             _ => {
+                self.data_x1();
                 dynasm!(self.ops ; .arch aarch64 ; movz w0, EXIT_NEXT);
                 self.exit();
             }
@@ -4800,7 +4828,7 @@ impl Gen<'_> {
     /// After a segment load in the block, where the segments aren't flat
     /// as the block's environment has them, the links a return takes to
     /// EIP `t` in the mode they are in now (see `x64::Gen::check_flat`).
-    /// X1 is the block.
+    /// X1 is the block; the CPU's EIP is set where it goes there.
     fn check_flat(&mut self, t: T) {
         if self.loaded_segs == 0 {
             return;
@@ -4821,18 +4849,18 @@ impl Gen<'_> {
             ; orr w3, w3, w0
             ; str w3, [x20, CTX_MODE as u32]
         );
+        self.field(Access::Str32, r(t), layout::EIP);
         self.returned(t, true);
         dynasm!(self.ops ; .arch aarch64 ; =>same);
     }
 
     /// Bring the counts up to date for leaving the block after the
     /// instruction being translated (the last but at a conditional jump the
-    /// block goes on after), and X1 = the block.
+    /// block goes on after).
     fn counts(&mut self) {
         let (n, synced) = (self.ix as i32 + 1, self.synced[self.ix]);
         self.add_field64(layout::ICOUNT, (n - synced) as u32);
         self.add_field64(layout::EXECUTED, n as u32);
-        self.data_x1();
     }
 
     /// After a far transfer its handler ran (`block::far_transfer`), where
@@ -4841,6 +4869,7 @@ impl Gen<'_> {
     fn far_returned(&mut self) {
         self.field(Access::Ldr32, r(T0), layout::EIP);
         self.counts();
+        self.data_x1();
         self.returned(T0, true);
     }
 

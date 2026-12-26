@@ -733,6 +733,10 @@ A link is a direct jump in the code (JMP rel32, B), which the engine
 points where `links` says (`BlockData::sites`, `patch_link`):
 
 - A link starts at a stub that returns to the execution loop.
+- On ARM64 a link to a known EIP leaves the CPU's EIP as it is, which a
+  store and up to two instructions for the constant would set. A handler's
+  call sets it, so does the link's stub, and the execution loop where the
+  next block stops before its first instruction.
 - The execution loop then finds or translates the block at the target and
   sets the link.
 - When a block is thrown away, the links to it are set back to their stubs
