@@ -114,7 +114,8 @@ pub fn transparent_index(given: Option<&[u32]>, statics: &[u32; 20], colour: [u8
     }
     let mut own = palette_8(statics);
     // The first of the nearest counts, so a copy of entry 0 never does.
-    own[FIRST + WRITTEN..246].fill(own[0]);
+    let black = own[0];
+    own[FIRST + WRITTEN..246].fill(black);
     super::codec::nearest(&own, colour)
 }
 
