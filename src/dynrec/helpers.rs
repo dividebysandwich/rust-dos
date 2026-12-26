@@ -123,6 +123,10 @@ pub struct JitCtx {
     pub mxcsr: [u32; 2],
     /// The block the code returned from.
     pub exit_data: *mut BlockData,
+    /// `Cpu::executed` less the counts that weren't charged for bus time
+    /// (`counted`): translated code only keeps the instruction count, and
+    /// the two differ by as much until a handler runs (`JitCtx::executed`).
+    pub uncounted: u64,
     /// `jit_memref`, `jit_read` and `jit_write`.
     pub memref: usize,
     pub read: usize,
@@ -711,6 +715,7 @@ impl JitCtx {
             mxcsr: [0, crate::instructions::sse::float::MXCSR_DEFAULT],
             stack32: false,
             exit_data: std::ptr::null_mut(),
+            uncounted: 0,
             memref: jit_memref as *const () as usize,
             read: jit_read as *const () as usize,
             write: jit_write as *const () as usize,
@@ -782,6 +787,28 @@ impl JitCtx {
     }
 }
 
+/// The instruction counts that weren't charged for bus time: translated
+/// code adds one for each instruction, but for the charges of video memory
+/// and ports, which `Clock::stalled` has too.
+fn counted(cpu: &Cpu) -> u64 {
+    cpu.bus.clock.icount.wrapping_sub(cpu.bus.clock.stalled)
+}
+
+impl JitCtx {
+    /// Translated code runs from here on, with `Cpu::executed` right but
+    /// for the `ahead` instructions that the instruction count has already
+    /// (those before the one that runs, in its block).
+    pub fn count_from(&mut self, cpu: &Cpu, ahead: usize) {
+        self.uncounted = cpu.executed.wrapping_add(ahead as u64).wrapping_sub(counted(cpu));
+    }
+
+    /// The instructions executed (`Cpu::executed`), as many as the
+    /// instruction count has.
+    pub fn executed(&self, cpu: &Cpu) -> u64 {
+        self.uncounted.wrapping_add(counted(cpu))
+    }
+}
+
 /// The calling convention between translated code and Rust: System V on
 /// every x86-64 host, Windows included, so the code generator has one.
 #[cfg(target_arch = "x86_64")]
@@ -829,7 +856,12 @@ jit_fn! {
         let before = if writes { data.gens_now(&cpu.bus.page_gen) } else { 0 };
         let time = (cpu.bus.clock.deadline, cpu.bus.a20_mask());
         let stalled = cpu.bus.clock.stalled;
-        match catch_unwind(AssertUnwindSafe(|| handler(cpu, instr))) {
+        // The handler may let time pass, or look how many instructions ran:
+        // those before the block, as its code always had them.
+        cpu.executed = ctx.executed(cpu).wrapping_sub(ix as u64);
+        let result = catch_unwind(AssertUnwindSafe(|| handler(cpu, instr)));
+        ctx.count_from(cpu, ix);
+        match result {
             Ok(Ok(())) => {
                 // Only port writes change the VGA's registers, and writes
                 // to memory (where a card mirrors them).
@@ -1068,6 +1100,7 @@ jit_fn! {
         // A device may write RAM (by DMA).
         let before = data.gens_now(&cpu.bus.page_gen);
         let time = (cpu.bus.clock.deadline, cpu.bus.a20_mask());
+        let count = counted(cpu);
         let access = || -> Result<u32, Fault> {
             cpu.check_io(port, size)?;
             Ok(match (out, size) {
@@ -1083,7 +1116,10 @@ jit_fn! {
                 (false, _) => cpu.bus.io_read_wide(port, size),
             })
         };
-        match catch_unwind(AssertUnwindSafe(access)) {
+        let result = catch_unwind(AssertUnwindSafe(access));
+        // (Time a device lets pass isn't instructions.)
+        ctx.uncounted = ctx.uncounted.wrapping_sub(counted(cpu).wrapping_sub(count));
+        match result {
             Ok(Ok(read)) => {
                 if out {
                     vga_state(cpu, ctx);

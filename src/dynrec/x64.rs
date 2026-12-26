@@ -29,7 +29,6 @@ type Asm = VecAssembler<X64Relocation>;
 
 const ICOUNT: i32 = layout::ICOUNT as i32;
 const DEADLINE: i32 = layout::DEADLINE as i32;
-const EXECUTED: i32 = layout::EXECUTED as i32;
 const EIP: i32 = layout::EIP as i32;
 const FLAGS: i32 = layout::FLAGS as i32;
 const CR0: i32 = layout::CR0 as i32;
@@ -5896,9 +5895,6 @@ impl Gen<'_> {
         if behind != 0 {
             dynasm!(self.ops ; .arch x64 ; add QWORD [rbx + ICOUNT], behind);
         }
-        if skipped != 0 {
-            dynasm!(self.ops ; .arch x64 ; sub QWORD [rbx + EXECUTED], skipped);
-        }
         self.writeback(self.cache.dirty & !fall.dirty);
         self.load_cached(fall.loaded & !self.cache.loaded);
         match (self.dirty, fall_dirty) {
@@ -5986,7 +5982,6 @@ impl Gen<'_> {
         dynasm!(self.ops
             ; .arch x64
             ; add QWORD [rbx + ICOUNT], n - synced
-            ; add QWORD [rbx + EXECUTED], n
             ; mov rdx, QWORD data_ptr
         );
     }

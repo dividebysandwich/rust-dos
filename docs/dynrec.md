@@ -133,8 +133,8 @@ that code with `if`s runs in fewer, longer blocks:
 - A jump to an instruction later in the block (`BlockData::target`) goes
   there in the code. Where taken, the code brings the counts to where they
   are at the target but for the instructions it skipped (the instruction
-  count and `executed` are counted per position in the block, so it takes
-  the skipped ones off), and the cached registers and flags to where the
+  count is counted per position in the block, so it takes the skipped
+  ones off), and the cached registers and flags to where the
   code at the target has them; that code knows only what holds both ways
   (an FPU guard's checks). The flags plan computes the flags at the
   target (`flags::plan`).
@@ -197,8 +197,10 @@ Other exactness rules:
 
 - **Counters.** The instruction count is brought up to date before every
   call into Rust that could read it (devices read the time from it at port
-  access), and at every exit. The count of executed instructions is only
-  brought up to date at exits.
+  access), and at every exit. The code keeps no count of the executed
+  instructions: the instruction count goes up by as many, but for what
+  `Clock::stalled` has too and what a handler lets pass. The execution
+  loop and `jit_fallback` work it out from that (`JitCtx::executed`).
 - **Faults.** An instruction that faults is undone as the interpreter
   undoes it: every instruction checks what can fault before it changes
   anything, and ESP is restored. It leaves the block with its index. The

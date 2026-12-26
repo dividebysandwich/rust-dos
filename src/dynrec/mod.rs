@@ -1106,6 +1106,7 @@ mod engine {
             card_state(cpu, &mut self.ctx);
             loop {
                 stats.runs += 1;
+                self.ctx.count_from(cpu, 0);
                 // SAFETY: the code was generated for this trampoline, and
                 // gets the CPU and context it expects.
                 let ret = unsafe { (self.enter)(cpu, &mut *self.ctx, code) };
@@ -1130,6 +1131,7 @@ mod engine {
                 if let Some(payload) = self.ctx.panic.take() {
                     // Rust code the block called panicked (it went on with
                     // made-up values): nothing it did counts.
+                    cpu.executed = self.ctx.executed(cpu);
                     return Run::Panic(payload);
                 }
                 let (kind, ix) = (ret as u32 & 0xFF, (ret as u32 >> 8 & 0xFF) as usize);
@@ -1157,7 +1159,9 @@ mod engine {
                     // ran by the instructions of a block it jumped into:
                     // they wrap here.)
                     cpu.bus.clock.icount = cpu.bus.clock.icount.wrapping_add(data.lag[ix] as u64);
-                    cpu.executed = cpu.executed.wrapping_add(ix as u64 + !matches!(kind, EXIT_WATCHED | EXIT_NEXT_PAGE) as u64);
+                    cpu.executed = self.ctx.executed(cpu) + !matches!(kind, EXIT_WATCHED | EXIT_NEXT_PAGE) as u64;
+                } else {
+                    cpu.executed = self.ctx.executed(cpu);
                 }
                 let exited = data.id;
                 let none_ran = cpu.bus.clock.icount == start;

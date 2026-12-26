@@ -82,7 +82,6 @@ const HI: usize = lowest(&[layout::ICOUNT, layout::DEADLINE, layout::A20_MASK]);
 const REGS: usize = lowest(&[
     layout::GPR,
     layout::SEG,
-    layout::EXECUTED,
     layout::EIP,
     layout::FLAGS,
     layout::CR0,
@@ -4848,7 +4847,6 @@ impl Gen<'_> {
         } else if behind < 0 {
             self.sub_field64(layout::ICOUNT, -behind as u32);
         }
-        self.sub_field64(layout::EXECUTED, skipped as u32);
         match (self.dirty, fall_dirty) {
             (true, false) => self.flags_back(),
             (false, true) => self.field(Access::Ldr32, 28, layout::FLAGS),
@@ -4952,7 +4950,6 @@ impl Gen<'_> {
     fn counts(&mut self) {
         let (n, synced) = (self.ix as i32 + 1, self.synced[self.ix]);
         self.add_field64(layout::ICOUNT, (n - synced) as u32);
-        self.add_field64(layout::EXECUTED, n as u32);
     }
 
     /// After a far transfer its handler ran (`block::far_transfer`), where
