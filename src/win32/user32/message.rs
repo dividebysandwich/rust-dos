@@ -259,8 +259,10 @@ pub struct Sent {
 /// calls a 16-bit window procedure with it as it is (`handle_sent`).
 pub const SENT_WIN16: u32 = 3;
 
-/// The `kind` of a ShowWindowAsync: `wparam` is the command. The window's
-/// thread calls ShowWindow with it as it takes it (`handle_sent`).
+/// The `kind` of a ShowWindowAsync: `wparam` is the command, and `lparam`
+/// whether the caller may take the foreground (`input::show_for_front`).
+/// The window's thread calls ShowWindow with it as it takes it
+/// (`handle_sent`).
 const SENT_SHOW: u32 = 4;
 
 impl Sent {
@@ -1160,6 +1162,9 @@ fn handle_sent(cpu: &mut Cpu, step: u16) -> Option<Next> {
     } else if let Some(show) = q.sent.pop_front_if(|s| s.kind == SENT_SHOW) {
         // No window procedure handles it: InSendMessage is FALSE.
         q.in_send.push(None);
+        if show.lparam != 0 {
+            super::input::show_for_front(cpu, show.hwnd, show.wparam);
+        }
         (show_window, [show.hwnd, show.wparam, 0, 0])
     } else {
         let mut sent = q.sent.pop_front()?;
@@ -1301,17 +1306,20 @@ pub fn send_message_timeout(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// ShowWindowAsync(hwnd, command): the window's own thread shows it when it
 /// next looks for messages, also where that is the caller. TRUE, whether
 /// the window was visible or not (Windows 98 SE,
-/// fixtures/probe-show-other-thread, 43 to 51).
+/// fixtures/probe-show-other-thread, 43 to 51). A client task's window (one
+/// that 16-bit code a Win32 process called made, flat.rs) is shown at once:
+/// between calls its thread waits in Win16Serve, which takes no message.
 pub fn show_window_async(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (hwnd, cmd) = (args[0], args[1]);
     let Some(tid) = user(cpu).window(hwnd).map(|w| w.tid) else {
         set_error(cpu, ERROR_INVALID_WINDOW_HANDLE);
         return Some(FALSE);
     };
-    if tid == 0 {
+    if tid == 0 || crate::win16::flat::is_client(&cpu.bus.win32, tid) {
         return super::window::show_window(cpu, args).map(|_| TRUE);
     }
     let from = current_tid(cpu);
+    let front = super::input::may_take_foreground(cpu);
     let state = user(cpu);
     state.last_sent += 1;
     let show = Sent {
@@ -1319,6 +1327,7 @@ pub fn show_window_async(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         from,
         hwnd,
         wparam: cmd,
+        lparam: front as u32,
         kind: SENT_SHOW,
         ..Sent::default()
     };

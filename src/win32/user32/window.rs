@@ -1966,8 +1966,8 @@ const S_PALETTE: usize = 9;
 /// windows are then to show again.
 const S_OWNED: usize = 10;
 /// What the focus does: 1, a window minimized loses it if it is in it;
-/// 2, the active window restored from minimized takes it if no window
-/// has it.
+/// 2, a top-level window restored from minimized takes it, and gets
+/// WM_ACTIVATE.
 const S_FOCUS: usize = 11;
 /// Whether SW_MINIMIZE minimizes the foreground window, which then
 /// gives the activation to another window (step 4).
@@ -2350,8 +2350,8 @@ pub fn show_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 let queue = state.window_queue(hwnd);
                 let first = t.var(S_CANCEL) != 0;
                 if let Some(capture) = super::input::capture_to_cancel(state, queue, first) {
-                    let tid = state.window(capture).map_or(0, |w| w.tid);
-                    if tid != current_tid(cpu) {
+                    let of = state.window_queue(capture);
+                    if of != super::input::current_queue(cpu) {
                         let args = [capture, WM_CANCELMODE, 0, 0];
                         return Next::call(address_of(cpu, "SendNotifyMessageA"), &args, t.step);
                     }
@@ -2376,6 +2376,12 @@ pub fn show_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 // Windows 98 SE (fixtures/probe-savebits-static). Another
                 // thread's keeps it (fixtures/probe-show-other-thread).
                 let focus_rule = t.var(S_FOCUS);
+                // The windows it owns show before it takes the focus
+                // (fixtures/probe-ddraw-deactivate, 95 to 103).
+                if focus_rule == 2 && t.var(S_OWNED) != 0 {
+                    t.set(S_OWNED, 0);
+                    return Next::call(address_of(cpu, "ShowOwnedPopups"), &[hwnd, TRUE], 6);
+                }
                 t.set(S_FOCUS, 0);
                 if focus_rule == 1 {
                     let focus = super::input::focus(cpu);
@@ -2388,7 +2394,7 @@ pub fn show_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 // in its queue. That only works in the caller's own queue,
                 // so another thread's window gets the focus from its
                 // DefWindowProc, as it answers the WM_ACTIVATE that every
-                // window restored so is sent.
+                // top-level window restored so is sent.
                 if focus_rule == 2 {
                     t.step = 9;
                     let queue = super::input::current_queue(cpu);

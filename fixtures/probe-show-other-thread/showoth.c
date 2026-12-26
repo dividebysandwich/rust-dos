@@ -9,7 +9,7 @@
 typedef struct {
     LONG used;
     LONG flags; /* the case's */
-    HWND main, win, kid, two, third;
+    HWND main, win, kid, two, third, spare;
     char text[TEXTMAX];
 } SHARED;
 
@@ -24,11 +24,18 @@ enum { C_MAKE = WM_APP + 1, C_SHOW, C_BACK, C_STATE, C_DROP, C_BUSY, C_QUIT };
    the window's thread, makes the first ShowWindow. DISABLED: the window is,
    from right before the call on. CAPTURE: it has the mouse's capture.
    ALONE: the main window is hidden. ASYNC: ShowWindowAsync. BUSY: the
-   window's thread sleeps for 1 s from right before the call on. */
+   window's thread sleeps for 1 s from right before the call on. SPARE: the
+   caller has a second window, which was active after the main one but is
+   below it. BEHIND: minimized first and restored behind the main window with
+   SW_SHOWNOACTIVATE, before the state is looked at. TIED: the caller's input
+   queue is attached to the window's thread's. TOFRONT: no ShowWindow, but
+   SetForegroundWindow. OTHERWAY: the window's thread, in front, shows the
+   caller's main window, which was minimized. */
 enum {
     KID = 1, PLAIN = 2, BACK = 4, FRONT = 8, EATS = 16, TOKID = 32, TWO = 64, THIRD = 128,
     LEAVE = 256, LATER = 512, DISABLED = 1024, CAPTURE = 2048, ALONE = 4096, ASYNC = 8192,
-    BUSY = 16384
+    BUSY = 16384, SPARE = 1 << 15, BEHIND = 1 << 16, TIED = 1 << 17, TOFRONT = 1 << 18,
+    OTHERWAY = 1 << 19
 };
 
 typedef struct {
@@ -105,6 +112,21 @@ static const CASE cases[] = {
     {"hidden, ShowWindowAsync(SW_SHOW)", SW_HIDE, SW_SHOW, ASYNC | BACK},
     {"in front, its thread asleep, ShowWindowAsync(SW_HIDE)", -1, SW_HIDE, ASYNC | BUSY},
     {"hidden, its thread asleep, ShowWindowAsync(SW_SHOW)", SW_HIDE, SW_SHOW, ASYNC | BUSY | BACK},
+    {"in front, two windows of the caller, SW_MINIMIZE", -1, SW_MINIMIZE, SPARE},
+    {"in front, only its thread's second window left, SW_MINIMIZE", -1, SW_MINIMIZE, TWO | ALONE},
+    {"in front, only a third thread's window left, SW_MINIMIZE", -1, SW_MINIMIZE, THIRD | ALONE},
+    {"active behind, SW_MINIMIZE", -1, SW_MINIMIZE, BEHIND},
+    {"active behind, SW_HIDE", -1, SW_HIDE, BEHIND},
+    {"active behind, SetForegroundWindow", -1, SW_SHOW, BEHIND | TOFRONT},
+    {"queues attached, minimized, behind, SW_SHOWNORMAL", SW_SHOWMINNOACTIVE,
+     SW_SHOWNORMAL, BACK | TIED},
+    {"queues attached, minimized, behind, SW_SHOWNOACTIVATE", SW_SHOWMINNOACTIVE,
+     SW_SHOWNOACTIVATE, BACK | TIED},
+    {"queues attached, in front, SW_MINIMIZE", -1, SW_MINIMIZE, TIED},
+    {"queues attached, in front, SW_HIDE", -1, SW_HIDE, TIED},
+    {"in front, it shows the minimized main window, SW_RESTORE", -1, SW_RESTORE, OTHERWAY},
+    {"in front, it shows the minimized main window, ShowWindowAsync(SW_RESTORE)", -1, SW_RESTORE,
+     OTHERWAY | ASYNC},
 };
 
 static SHARED *shared;
@@ -129,14 +151,18 @@ static void put(const char *fmt, ...)
     }
 }
 
+/* The window's name here, or its class. */
 static const char *name(HWND h)
 {
+    static char other[64];
     if (!h) return "none";
     if (h == shared->main) return "main";
     if (h == shared->win) return "win";
     if (h == shared->kid) return "kid";
     if (h == shared->two) return "two";
     if (h == shared->third) return "third";
+    if (h == shared->spare) return "spare";
+    if (GetClassName(h, other, sizeof(other))) return other;
     return "other";
 }
 
@@ -175,7 +201,8 @@ static LRESULT CALLBACK kidproc(HWND h, UINT m, WPARAM w, LPARAM l)
 
 static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l)
 {
-    if (h == shared->win || h == shared->main || h == shared->two || h == shared->third)
+    if (h == shared->win || h == shared->main || h == shared->two || h == shared->third ||
+        h == shared->spare)
         note(h, m, w, l);
     if (m == WM_ACTIVATE && h == shared->win && (shared->flags & (EATS | TOKID))) {
         if (LOWORD(w) && (shared->flags & TOKID)) SetFocus(shared->kid);
@@ -200,10 +227,17 @@ static BOOL pump(DWORD ms, HANDLE until)
 static void show(int cmd)
 {
     BOOL was;
+    HWND h = shared->flags & OTHERWAY ? shared->main : shared->win;
+    if (shared->flags & TOFRONT) {
+        put("\r\n   |SetForegroundWindow");
+        was = SetForegroundWindow(shared->win);
+        put(" |returns %d", was != 0);
+        return;
+    }
     if (shared->flags & ASYNC) {
         DWORD start = GetTickCount();
         put("\r\n   |ShowWindowAsync");
-        was = ShowWindowAsync(shared->win, cmd);
+        was = ShowWindowAsync(h, cmd);
         put(" |returns %d%s", was != 0, GetTickCount() - start < 500 ? "" : ", late");
         return;
     }
@@ -211,7 +245,7 @@ static void show(int cmd)
     if (cmd < 0)
         was = SetWindowPos(shared->win, 0, 20, 30, 500, 400, SWP_NOZORDER | SWP_NOACTIVATE);
     else
-        was = ShowWindow(shared->win, cmd);
+        was = ShowWindow(h, cmd);
     put(" |returns %d", was != 0);
 }
 
@@ -322,6 +356,15 @@ static void run(const char *from, int self)
             SetForegroundWindow(shared->third);
             pump(200, 0);
         }
+        if (c->flags & SPARE) {
+            shared->spare = CreateWindow("ShowOth", "spare", WS_OVERLAPPEDWINDOW | WS_VISIBLE, 400,
+                                         280, 200, 120, 0, 0, instance, 0);
+            SetForegroundWindow(shared->spare);
+            pump(200, 0);
+            SetWindowPos(shared->main, HWND_TOP, 0, 0, 0, 0,
+                         SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+            pump(200, 0);
+        }
         tell(C_MAKE, c->flags, 0);
         pump(200, 0);
         if (GetForegroundWindow() != shared->win) SetForegroundWindow(shared->win);
@@ -331,7 +374,15 @@ static void run(const char *from, int self)
             if ((c->flags & LATER) && !self) ShowWindow(shared->win, c->first);
             else tell(C_SHOW, c->first, 0);
         }
+        if (c->flags & BEHIND) {
+            tell(C_SHOW, SW_SHOWMINNOACTIVE, 0);
+            tell(C_BACK, 0, 0);
+            pump(200, 0);
+            tell(C_SHOW, SW_SHOWNOACTIVATE, 0);
+        }
         if (c->flags & (BACK | LEAVE)) tell(C_BACK, c->flags & LEAVE, 0);
+        if (c->flags & TIED) AttachThreadInput(GetCurrentThreadId(), worker, TRUE);
+        if (c->flags & OTHERWAY) ShowWindow(shared->main, SW_SHOWMINNOACTIVE);
         pump(300, 0);
         *logging = 1;
         put("%s %d: %s", from, i + 1, c->what);
@@ -345,7 +396,7 @@ static void run(const char *from, int self)
         }
         if (c->flags & DISABLED) EnableWindow(shared->win, FALSE);
         if ((c->flags & BUSY) && !self) tell(C_BUSY, 0, 0);
-        if (self) tell(C_SHOW, c->cmd, 1);
+        if (self || c->flags & OTHERWAY) tell(C_SHOW, c->cmd, 1);
         else show(c->cmd);
         if (c->flags & BUSY) {
             put("\r\n   in its sleep: visible %d;", IsWindowVisible(shared->win) != 0);
@@ -357,8 +408,14 @@ static void run(const char *from, int self)
         put("\r\n");
         *logging = 0;
         tell(C_DROP, 0, 0);
+        if (c->flags & TIED) AttachThreadInput(GetCurrentThreadId(), worker, FALSE);
         if (c->flags & THIRD) ShowWindow(shared->third, SW_HIDE);
+        if (c->flags & SPARE) {
+            DestroyWindow(shared->spare);
+            shared->spare = 0;
+        }
         if (c->flags & ALONE) ShowWindow(shared->main, SW_SHOW);
+        if (c->flags & OTHERWAY) ShowWindow(shared->main, SW_RESTORE);
         pump(200, 0);
     }
 }

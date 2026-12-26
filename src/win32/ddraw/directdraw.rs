@@ -1166,6 +1166,7 @@ fn app_activation(cpu: &mut Cpu, target: u32, args: &[u32]) -> Option<Option<u32
     let iconic = user
         .window(hwnd)
         .is_some_and(|w| w.style & user32::window::WS_MINIMIZE != 0);
+    let in_front = user.input.foreground == user.window_queue(hwnd);
     let start = |cpu: &mut Cpu, kind: u32| {
         let vars = vec![kind, hwnd, id, target, msg, 0, wp, lp];
         Some(task::start(cpu, task::DD_ACTIVATE, vars, 0))
@@ -1173,7 +1174,10 @@ fn app_activation(cpu: &mut Cpu, target: u32, args: &[u32]) -> Option<Option<u32
     match msg {
         WM_ACTIVATEAPP if wp == 0 && !deactivated => start(cpu, WINDOW_DEACTIVATE),
         WM_ACTIVATEAPP if wp != 0 && deactivated && iconic => Some(Some(0)),
-        WM_ACTIVATEAPP if wp != 0 && deactivated => {
+        // Not for a window that becomes its queue's active one behind another
+        // program's, whose WM_ACTIVATEAPP comes too (user32's
+        // `focus_step`): the display stays that program's.
+        WM_ACTIVATEAPP if wp != 0 && deactivated && in_front => {
             if let Some(d) = ddraw(cpu, id) {
                 *d.deactivated = false;
             }
