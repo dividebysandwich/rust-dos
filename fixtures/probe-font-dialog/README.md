@@ -114,8 +114,9 @@ for the program.
 
 **The hook** gets WM_SETFONT and the WM_MEASUREITEMs that come while the
 dialog is made, then WM_INITDIALOG with the program's structure once the
-lists are filled, and after that WM_SHOWWINDOW, WM_ACTIVATE, WM_SETFOCUS and
-WM_COMMAND. Answering 1 to WM_COMMAND keeps OK from working ("the hook takes
+lists are filled. After that the probe logs WM_SHOWWINDOW, WM_ACTIVATE and
+WM_COMMAND, and as the dialog closes WM_SETFOCUS, WM_ACTIVATE and
+WM_DESTROY. Answering 1 to WM_COMMAND keeps OK from working ("the hook takes
 OK"). When it returns 1 for WM_INITDIALOG the first box has the focus ("the
 hook takes the start"), when it returns 0 no window has. Apply does nothing
 but send WM_COMMAND, which a hook sees ("apply with a hook").

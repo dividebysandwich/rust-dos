@@ -555,6 +555,7 @@ hook
   hook: WM_COMMAND 1
   hook: message 7
   hook: message 6
+  hook: message 2
   returned 1, error 0, flags 00000049, points 120, color 0000FF, type 2304, style "Bold"
   LOGFONT -16 0 0 0 700, 255 0 0, set 0, 3 2 1 34 "Arial"
 limited to 10 to 14
@@ -2193,7 +2194,7 @@ raster fonts
   size: 5 items, selected 3, text "12", item height 13: [5] [6] [9] [12] [14]
   color: 0 items, selected -1, text "", item height 13:
   script: 1 items, selected 0, text "OEM/DOS", item height 13: [OEM/DOS]
-  boxes 0 0, focus 3E9 in 470, description "", sample 41 61 42 62 59 79 5A 7A
+  boxes 0 0, focus 3E9 in 470, description "", sample 41 61 42 62 F8 F1 FD
   step O ""
   returned 1, error 0, flags 00000041, points 120, color 0000FF, type A701, style "Bold"
   LOGFONT -16 0 0 0 700, 1 0 0, set 255, 1 2 1 49 "Terminal"
@@ -2400,6 +2401,7 @@ the hook takes OK
   step I "3"
   hook: message 7
   hook: message 6
+  hook: message 2
   returned 0, error FFFF, flags 00000049, points 0, color 0000FF, type 0000, style "Bold"
   LOGFONT -16 0 0 0 700, 1 0 0, set 0, 0 0 0 0 "Arial"
 what is written when
@@ -2973,6 +2975,7 @@ the hook's windows
   hook: WM_COMMAND 2
   hook: message 7
   hook: message 6
+  hook: message 2
   returned 0, error 0, flags 00000049, points 0, color 0000FF, type 0000, style "Bold"
   LOGFONT -16 0 0 0 700, 1 0 0, set 0, 0 0 0 0 "Arial"
 colors, no font
@@ -3067,6 +3070,84 @@ no LOGFONT
   step O ""
   returned 1, error 0, flags 00280041, points 100, color 0000FF, type 0400, style "Bold"
   LOGFONT 0 0 0 0 0, 0 0 0, set 0, 0 0 0 0 ""
+the hook takes the start
+  owner 0: client at 24,43, work area 0,0 to 640,480
+  hook: message 30
+  hook: message 2C
+  hook: message 2C
+  hook: message 2C
+  hook: message 2C
+  hook: message 2C
+  hook: message 2C
+  hook: message 2C
+  hook: message 2C
+  hook: WM_INITDIALOG, the structure 1, fonts listed 10
+  hook: message 6
+  hook: message 18
+  dialog "Font": style 94C820C4 00000101 at 44,131 size 405x344 client 399x319 focus 3E9
+  font: 10 items, selected 0, text "Arial", item height 13: [Arial] [Courier] [Courier New] [Fixedsys] [MS Sans Serif] [MS Serif] [Small Fonts] [System] [Terminal] [Times New Roman]
+  style: 4 items, selected 3, text "Bold Italic", item height 13: [Regular] [Italic] [Bold] [Bold Italic]
+  size: 16 items, selected 4, text "12", item height 13: [8] [9] [10] [11] [12] [14] [16] [18] [20] [22] [24] [26] [28] [36] [48] [72]
+  color: 0 items, selected -1, text "", item height 13:
+  script: 6 items, selected 0, text "Western", item height 13: [Western] [Greek] [Turkish] [Baltic] [Central European] [Cyrillic]
+  boxes 0 0, focus 3E9 in 470, description "", sample 41 61 42 62 59 79 5A 7A
+  the focus is a control's
+  step L ""
+  font: 10 items, selected 0, text "Arial", item height 13: [Arial] [Courier] [Courier New] [Fixedsys] [MS Sans Serif] [MS Serif] [Small Fonts] [System] [Terminal] [Times New Roman]
+  style: 4 items, selected 3, text "Bold Italic", item height 13: [Regular] [Italic] [Bold] [Bold Italic]
+  size: 16 items, selected 4, text "12", item height 13: [8] [9] [10] [11] [12] [14] [16] [18] [20] [22] [24] [26] [28] [36] [48] [72]
+  color: 0 items, selected -1, text "", item height 13:
+  script: 6 items, selected 0, text "Western", item height 13: [Western] [Greek] [Turkish] [Baltic] [Central European] [Cyrillic]
+  boxes 0 0, focus 3E9 in 470, description "", sample 41 61 42 62 59 79 5A 7A
+  step O ""
+  hook: WM_COMMAND 1
+  hook: message 7
+  hook: message 6
+  hook: message 2
+  returned 1, error 0, flags 00000049, points 120, color 0000FF, type 2304, style "Bold"
+  LOGFONT -16 0 0 0 700, 255 0 0, set 0, 3 2 1 34 "Arial"
+apply with a hook
+  owner 0: client at 24,43, work area 0,0 to 640,480
+  hook: message 30
+  hook: message 2C
+  hook: message 2C
+  hook: message 2C
+  hook: message 2C
+  hook: message 2C
+  hook: message 2C
+  hook: message 2C
+  hook: message 2C
+  hook: WM_INITDIALOG, the structure 1, fonts listed 10
+  hook: message 6
+  hook: message 18
+  dialog "Font": style 94C820C4 00000101 at 44,131 size 405x344 client 399x319 focus 3E9
+  font: 10 items, selected 0, text "Arial", item height 13: [Arial] [Courier] [Courier New] [Fixedsys] [MS Sans Serif] [MS Serif] [Small Fonts] [System] [Terminal] [Times New Roman]
+  style: 4 items, selected 3, text "Bold Italic", item height 13: [Regular] [Italic] [Bold] [Bold Italic]
+  size: 16 items, selected 4, text "12", item height 13: [8] [9] [10] [11] [12] [14] [16] [18] [20] [22] [24] [26] [28] [36] [48] [72]
+  color: 0 items, selected -1, text "", item height 13:
+  script: 6 items, selected 0, text "Western", item height 13: [Western] [Greek] [Turkish] [Baltic] [Central European] [Cyrillic]
+  boxes 0 0, focus 3E9 in 470, description "", sample 41 61 42 62 59 79 5A 7A
+  the focus is a control's
+  step S "Italic"
+  step B "402"
+  hook: WM_COMMAND 1026
+  step G ""
+  answered 0
+  asked: -16 0 0 0 400, 255 0 0, set 0, 3 2 1 34 "Arial"
+  step L ""
+  font: 10 items, selected 0, text "Arial", item height 13: [Arial] [Courier] [Courier New] [Fixedsys] [MS Sans Serif] [MS Serif] [Small Fonts] [System] [Terminal] [Times New Roman]
+  style: 4 items, selected 1, text "Italic", item height 13: [Regular] [Italic] [Bold] [Bold Italic]
+  size: 16 items, selected 4, text "12", item height 13: [8] [9] [10] [11] [12] [14] [16] [18] [20] [22] [24] [26] [28] [36] [48] [72]
+  color: 0 items, selected -1, text "", item height 13:
+  script: 6 items, selected 0, text "Western", item height 13: [Western] [Greek] [Turkish] [Baltic] [Central European] [Cyrillic]
+  boxes 0 0, focus 402 in 0, description "", sample 41 61 42 62 59 79 5A 7A
+  step O ""
+  hook: WM_COMMAND 1
+  hook: message 7
+  hook: message 6
+  hook: message 2
+  returned 1, error 0, flags 00000249, points 120, color 0000FF, type 2204, style "Bold"
+  LOGFONT -16 0 0 0 400, 255 0 0, set 0, 3 2 1 34 "Arial"
 DWL_USER used
   owner 0: client at 24,43, work area 0,0 to 640,480
   dialog "Font": style 94C820C4 00000101 at 44,131 size 405x344 client 399x319 focus 3E9
