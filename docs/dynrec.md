@@ -136,6 +136,15 @@ own bytes. Otherwise it stops after the trap (`EXIT_AFTER`). Which thread
 runs isn't asked: all of a thread's state is in the `Cpu`, where the code
 after the trap reads it.
 
+OpenGL's immediate-mode calls (glBegin, glVertex, glColor, glNormal,
+glTexCoord and glMultiTexCoordARB) don't go through `exec::win32_trap`
+where nothing has to look at them: `opengl32::direct::call` reads their
+arguments and the values they point at, changes the context and goes on
+in the block. It leaves a call to `win32_trap`, with nothing changed,
+where a display list is being compiled, the 3D trace is on, a proof
+watches the run, the call is an error, the memory it reads isn't in the
+TLB and in plain RAM, or the call log has more to do than to count it.
+
 Because of this, whether an interrupt can be delivered never changes
 inside a block, or in a chain of linked blocks: the execution loop has
 just found none deliverable, and only these instructions could change
