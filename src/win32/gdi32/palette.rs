@@ -101,7 +101,9 @@ use crate::cpu::Cpu;
 use crate::win32::user32::{read_words, write_words};
 
 /// `Gdi::primary_palette` once the primary palette was deleted: no
-/// palette's handle. The next palette realized becomes the primary one.
+/// palette's handle. The next palette realized becomes the primary one,
+/// unless the display leaves its 256 colours first
+/// (`display_left_palette`).
 pub const DELETED_PALETTE: u32 = u32::MAX;
 
 pub const PC_RESERVED: u8 = 1;
@@ -884,9 +886,10 @@ pub fn resize_palette(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// A palette is deleted: it is no longer the primary one, whose place
 /// the next one realized takes, or the one realized last.
 pub fn palette_deleted(cpu: &mut Cpu, handle: u32) {
+    let on_palette = palette_device(cpu);
     let state = gdi(cpu);
     if state.primary_palette == handle {
-        state.primary_palette = DELETED_PALETTE;
+        state.primary_palette = if on_palette { DELETED_PALETTE } else { 0 };
     }
     // Its entries stay taken until the next foreground realization, but
     // no longer as its own.
@@ -894,6 +897,22 @@ pub fn palette_deleted(cpu: &mut Cpu, handle: u32) {
         *o = 0;
     }
     unrealize(cpu, handle);
+}
+
+/// The display went from 256 colours to more: the place of a primary
+/// palette that was deleted goes, so that the next palette realized, in
+/// another 8-bit mode, is in the background like any other. So it is on
+/// Windows 98 SE with a desktop of 16 bits a pixel, after a game whose
+/// palette was the primary one ended: the next game's palette moves an
+/// entry once it is selected in the foreground, so it was in the background
+/// before (fixtures/probe-ddraw-exclusive-palette, "selected before,
+/// realized" and "selected again, realized"). That game didn't delete its
+/// palette itself; no probe has one that does.
+pub fn display_left_palette(cpu: &mut Cpu) {
+    let state = gdi(cpu);
+    if state.primary_palette == DELETED_PALETTE {
+        state.primary_palette = 0;
+    }
 }
 
 /// AnimatePalette(hpal, start, count, entries): only the entries that
@@ -1602,6 +1621,14 @@ mod tests {
         dc::with(cpu, hdc, |d| d.attrs.palette = hpal);
     }
 
+    /// Deselect a palette from `hdc`, as ReleaseDC does, and delete it.
+    fn delete(cpu: &mut Cpu, hdc: u32, hpal: u32) {
+        let default = gdi(cpu).stock(DEFAULT_PALETTE);
+        select(cpu, hdc, default);
+        super::super::delete_object(cpu, &[hpal]);
+        assert!(gdi(cpu).palette(hpal).is_none());
+    }
+
     /// A fade in the background (SetPaletteEntries, then RealizePalette)
     /// gives back the entries the palette took the last time, so every
     /// frame gets entries of its own.
@@ -1691,9 +1718,7 @@ mod tests {
         let cpu = &mut cpu;
         let a = reserved_palette(cpu, colors(a_color, 0..236).into_iter());
         assert_eq!(realize_handle(cpu, hdc, a, true)[0], 10);
-        let default = gdi(cpu).stock(DEFAULT_PALETTE);
-        select(cpu, hdc, default);
-        super::super::free(cpu, a);
+        delete(cpu, hdc, a);
         let b = reserved_palette(cpu, colors(b_color, 0..236).into_iter());
         select(cpu, hdc, b);
         assert_eq!(realize(cpu, hdc), (236, true));
@@ -1704,6 +1729,38 @@ mod tests {
         select(cpu, hdc, c);
         assert!(!realize(cpu, hdc).1);
         assert_eq!(system_colors(cpu)[10..246], colors(b_color, 0..236));
+    }
+
+    /// A game that deletes its palette and gives back a desktop of more
+    /// colors leaves no place for the next one: in the next 8-bit mode a
+    /// launcher's palette realized behind that game stays in the background
+    /// and leaves the system palette, and with it the DAC, alone.
+    #[test]
+    fn a_deleted_palettes_place_goes_with_the_256_colours() {
+        use crate::config::DesktopDepth;
+        use crate::win32::user32::{init, sysparams};
+        for deleted_first in [true, false] {
+            let (mut cpu, hdc) = palette_machine();
+            let cpu = &mut cpu;
+            init(cpu);
+            let a = reserved_palette(cpu, colors(a_color, 0..236).into_iter());
+            realize_handle(cpu, hdc, a, true);
+            if deleted_first {
+                delete(cpu, hdc, a);
+            }
+            for depth in [DesktopDepth::TrueColor32, DesktopDepth::Palette] {
+                let old = sysparams::display_mode(cpu);
+                cpu.bus.win32.desktop_depth = depth;
+                sysparams::display_changed(cpu, old);
+                if !deleted_first && depth == DesktopDepth::TrueColor32 {
+                    delete(cpu, hdc, a);
+                }
+            }
+            let b = reserved_palette(cpu, colors(b_color, 0..236).into_iter());
+            select(cpu, hdc, b);
+            assert!(!realize(cpu, hdc).1, "deleted first: {deleted_first}");
+            assert_eq!(system_colors(cpu)[10..246], colors(a_color, 0..236));
+        }
     }
 
     /// A palette behind one whose PC_RESERVED entries fill the system
@@ -1935,22 +1992,15 @@ mod tests {
         init(cpu);
         let black = || std::iter::repeat_n(0, 134);
         let want = (10..144).collect::<Vec<u8>>();
-        // Deselected (as ReleaseDC does) and deleted.
-        let delete = |cpu: &mut Cpu, hpal: u32| {
-            let default = gdi(cpu).stock(DEFAULT_PALETTE);
-            select(cpu, hdc, default);
-            super::super::delete_object(cpu, &[hpal]);
-            assert!(gdi(cpu).palette(hpal).is_none());
-        };
         let a = reserved_palette(cpu, black());
         assert_eq!(realize_handle(cpu, hdc, a, true), want);
-        delete(cpu, a);
+        delete(cpu, hdc, a);
         let b = reserved_palette(cpu, black());
         assert_eq!(realize_handle(cpu, hdc, b, true), want);
         let c = reserved_palette(cpu, black());
         assert_eq!(realize_handle(cpu, hdc, c, true), want, "b kept");
-        delete(cpu, c);
-        delete(cpu, b);
+        delete(cpu, hdc, c);
+        delete(cpu, hdc, b);
         let d = reserved_palette(cpu, black());
         assert_eq!(realize_handle(cpu, hdc, d, true), want);
     }
