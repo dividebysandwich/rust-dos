@@ -1,12 +1,13 @@
-/* D3DDITH.EXE: what 3dfx's Direct3D driver sets on a Banshee or Voodoo3
-   for a dithered draw and a blended one, and what the draws leave.
+/* D3DDITH.EXE: what 3dfx's Direct3D driver sets on a 3dfx card for a
+   dithered draw and a blended one, and what the draws leave.
 
    It draws with IDirect3DDevice2 on the HAL, full screen at 640x480 in 16
-   bits. After each draw it locks the back buffer, which waits for the
+   bits: on the last DirectDraw device there is, which is a Voodoo Graphics
+   or Voodoo2 beside another card, or else the first display. After each draw it locks the back buffer, which waits for the
    card, reads the card's own registers and logs them with a 4x4 block of
    raw pixels. The registers are found through the page tables, which
    Windows 98 maps at FF800000: the page whose physical address is the
-   card's first base address plus 2 MB. Only ring 0 can read the tables,
+   card's first base address, plus 2 MB on a Banshee or Voodoo3. Only ring 0 can read the tables,
    so the program sets an interrupt gate of its own for a moment. A build
    with /DNO_RING0, for rust-dos's built-in Windows, leaves that out.
 
@@ -62,7 +63,7 @@ static DWORD pci(DWORD at)
     return v;
 }
 
-static DWORD card, status, values[5];
+static DWORD card, registers, status, values[5];
 
 /* In ring 0: the card's 3D registers in the linear address space, and
    what they hold once the card is idle. */
@@ -77,7 +78,7 @@ static void __cdecl ring0_work(void)
                 page |= 0x3FF;
                 continue;
             }
-            if ((tables[page] & 1) && (tables[page] & ~0xFFFu) == card + 0x200000) {
+            if ((tables[page] & 1) && (tables[page] & ~0xFFFu) == registers) {
                 regs = (volatile DWORD *)(page << 12);
                 break;
             }
@@ -137,6 +138,8 @@ static void find_registers(void)
             id = pci(at);
             if ((id & 0xFFFF) == 0x121A) {
                 card = pci(at | 0x10) & ~15u;
+                /* 1 is a Voodoo Graphics and 2 a Voodoo2. */
+                registers = card + (id >> 16 > 2 ? 0x200000 : 0);
                 put("3dfx card %08lX\r\n", id);
                 break;
             }
@@ -288,6 +291,12 @@ static void make_texture(void)
 static IDirect3DDevice3 *dev3;
 static IDirect3DDevice7 *dev7;
 static IDirectDrawSurface7 *back7;
+/* Whether `back` has a depth buffer. */
+static int depth;
+static GUID other, *which;
+
+/* Set while `row` reads the registers and prints nothing. */
+static int quiet;
 
 static void row(const char *what)
 {
@@ -313,8 +322,9 @@ static void row(const char *what)
         p = (const WORD *)((const BYTE *)sd.lpSurface + (16 + i / 4) * sd.lPitch);
         wsprintfA(text + 5 * i, " %04X", p[16 + (i & 3)]);
     }
-    put("%-34s fbzMode %08lX alphaMode %08lX fbzColorPath %08lX pixels%s\r\n", what,
-        values[3], values[2], values[0], text);
+    if (!quiet)
+        put("%-34s fbzMode %08lX alphaMode %08lX fbzColorPath %08lX pixels%s\r\n", what,
+            values[3], values[2], values[0], text);
     if (back7)
         IDirectDrawSurface7_Unlock(back7, 0);
     else
@@ -417,6 +427,135 @@ static void kinds(int version, void *tex)
         }
 }
 
+/* One draw of `count` vertices as `type`, and its registers. */
+static HRESULT draw(D3DPRIMITIVETYPE type, D3DTLVERTEX *v, int count)
+{
+    HRESULT hr;
+    if (dev7) {
+        IDirect3DDevice7_BeginScene(dev7);
+        hr = IDirect3DDevice7_DrawPrimitive(dev7, type, D3DFVF_TLVERTEX, v, count, D3DDP_WAIT);
+        IDirect3DDevice7_EndScene(dev7);
+    } else if (dev3) {
+        IDirect3DDevice3_BeginScene(dev3);
+        hr = IDirect3DDevice3_DrawPrimitive(dev3, type, D3DFVF_TLVERTEX, v, count, D3DDP_WAIT);
+        IDirect3DDevice3_EndScene(dev3);
+    } else {
+        IDirect3DDevice2_BeginScene(dev);
+        hr = IDirect3DDevice2_DrawPrimitive(dev, type, D3DVT_TLVERTEX, v, count, D3DDP_WAIT);
+        IDirect3DDevice2_EndScene(dev);
+    }
+    return hr;
+}
+
+static void use_texture(void *tex)
+{
+    if (dev7)
+        IDirect3DDevice7_SetTexture(dev7, 0, tex);
+    else if (dev3)
+        IDirect3DDevice3_SetTexture(dev3, 0, tex);
+    else
+        any(D3DRENDERSTATE_TEXTUREHANDLE, tex ? texture : 0);
+}
+
+/* Fog, specular, depth, a second texture stage, lines and points, and
+   every pair of blend factors. `depth` says whether there is a depth
+   buffer. */
+static void more_kinds(void *tex, int depth)
+{
+    static D3DTLVERTEX v[4];
+    char line[96];
+    DWORD seen[8], times[8];
+    int i, j, n, dither, count = 0;
+    HRESULT hr;
+    for (i = 0; i < 4; i++) {
+        memset(&v[i], 0, sizeof v[i]);
+        v[i].sx = i & 1 ? 64.0f : 0.0f;
+        v[i].sy = i & 2 ? 64.0f : 0.0f;
+        v[i].sz = 0.5f;
+        v[i].rhw = 1.0f;
+        v[i].color = 0x558A8A8A;
+        v[i].specular = 0x80303030;
+        v[i].tu = i & 1 ? 1.0f : 0.0f;
+        v[i].tv = i & 2 ? 1.0f : 0.0f;
+    }
+    any(D3DRENDERSTATE_ALPHATESTENABLE, 0);
+    any(D3DRENDERSTATE_COLORKEYENABLE, 0);
+    any(D3DRENDERSTATE_FOGCOLOR, 0x00808080);
+    for (dither = 1; dither >= 0; dither--) {
+        any(D3DRENDERSTATE_DITHERENABLE, dither);
+        for (j = 0; j < 2; j++) {
+            static const char *const blends[] = { "", " and blend" };
+            any(D3DRENDERSTATE_ALPHABLENDENABLE, j);
+            any(D3DRENDERSTATE_SRCBLEND, j ? 5 : 2);
+            any(D3DRENDERSTATE_DESTBLEND, j ? 6 : 1);
+            for (i = 0; i < 9; i++) {
+                static const char *const names[] = { "fog", "fog, texture", "specular",
+                    "specular, texture", "Z", "W", "two textures", "lines", "points" };
+                int textured = i == 1 || i == 3 || i == 6;
+                if ((i == 4 || i == 5) && !depth)
+                    continue;
+                if (i == 6 && !dev3 && !dev7)
+                    continue;
+                if (textured && !tex)
+                    continue;
+                any(D3DRENDERSTATE_FOGENABLE, i < 2);
+                any(D3DRENDERSTATE_SPECULARENABLE, i == 2 || i == 3);
+                any(D3DRENDERSTATE_ZENABLE, i == 4 ? 1 : i == 5 ? 2 : 0);
+                any(D3DRENDERSTATE_ZFUNC, D3DCMP_ALWAYS);
+                use_texture(textured ? tex : 0);
+                if (dev7) {
+                    IDirect3DDevice7_SetTexture(dev7, 1, i == 6 ? tex : 0);
+                    IDirect3DDevice7_SetTextureStageState(dev7, 1, D3DTSS_COLOROP,
+                        i == 6 ? D3DTOP_MODULATE : D3DTOP_DISABLE);
+                    IDirect3DDevice7_SetTextureStageState(dev7, 1, D3DTSS_COLORARG1, D3DTA_TEXTURE);
+                } else if (dev3) {
+                    IDirect3DDevice3_SetTexture(dev3, 1, i == 6 ? tex : 0);
+                    IDirect3DDevice3_SetTextureStageState(dev3, 1, D3DTSS_COLOROP,
+                        i == 6 ? D3DTOP_MODULATE : D3DTOP_DISABLE);
+                    IDirect3DDevice3_SetTextureStageState(dev3, 1, D3DTSS_COLORARG1, D3DTA_TEXTURE);
+                }
+                hr = draw(i == 7 ? D3DPT_LINELIST : i == 8 ? D3DPT_POINTLIST : D3DPT_TRIANGLESTRIP, v, 4);
+                if (hr)
+                    put("draw %08lX\r\n", hr);
+                wsprintfA(line, "dither %d %s%s", dither, names[i], blends[j]);
+                row(line);
+                put("    fogMode %08lX\r\n", values[1]);
+            }
+        }
+        any(D3DRENDERSTATE_FOGENABLE, 0);
+        any(D3DRENDERSTATE_SPECULARENABLE, 0);
+        any(D3DRENDERSTATE_ZENABLE, 0);
+        any(D3DRENDERSTATE_ALPHABLENDENABLE, 1);
+        for (n = 0; n < (tex ? 2 : 1); n++) {
+            use_texture(n ? tex : 0);
+            count = 0;
+            for (i = 1; i <= 11; i++)
+                for (j = 1; j <= 10; j++) {
+                    any(D3DRENDERSTATE_SRCBLEND, i);
+                    any(D3DRENDERSTATE_DESTBLEND, j);
+                    if (draw(D3DPT_TRIANGLESTRIP, v, 4))
+                        continue;
+                    quiet = 1;
+                    row("");
+                    quiet = 0;
+                    for (hr = 0; hr < count && seen[hr] != values[3]; hr++)
+                        ;
+                    if (hr == count) {
+                        if (count == 8)
+                            continue;
+                        seen[count] = values[3];
+                        times[count++] = 0;
+                    }
+                    times[hr]++;
+                }
+            for (i = 0; i < count; i++)
+                put("dither %d every pair of factors%s: fbzMode %08lX in %u\r\n", dither,
+                    n ? ", texture" : "", seen[i], times[i]);
+        }
+    }
+    any(D3DRENDERSTATE_ALPHABLENDENABLE, 0);
+}
+
 static void clear7(int dither)
 {
     any(D3DRENDERSTATE_DITHERENABLE, dither);
@@ -456,6 +595,7 @@ static void more6(IDirect3D3 *d3d3)
     if (card_texture)
         IDirectDrawSurface_QueryInterface(card_texture, &IID_IDirect3DTexture2, (void **)&t2);
     kinds(6, t2);
+    more_kinds(t2, depth);
     for (i = 1; i >= 0; i--) {
         any(D3DRENDERSTATE_DITHERENABLE, i);
         hr = IDirect3DViewport3_Clear2(view, 1, &all, D3DCLEAR_TARGET, 0xFF8A8A8A, 1.0f, 0);
@@ -472,7 +612,7 @@ static void more7(HWND window)
     HRESULT(WINAPI * ex)(GUID *, void **, REFIID, IUnknown *);
     IDirectDraw7 *dd7 = 0;
     IDirect3D7 *i7 = 0;
-    IDirectDrawSurface7 *front7 = 0, *t7 = 0;
+    IDirectDrawSurface7 *front7 = 0, *t7 = 0, *z7 = 0;
     DDSURFACEDESC2 sd;
     DDSCAPS2 want;
     DDCOLORKEY key = { 0, 0 };
@@ -483,7 +623,7 @@ static void more7(HWND window)
         put("no Direct3D 7\r\n");
         return;
     }
-    hr = ex(0, (void **)&dd7, &IID_IDirectDraw7, 0);
+    hr = ex(which, (void **)&dd7, &IID_IDirectDraw7, 0);
     if (!hr)
         hr = IDirectDraw7_SetCooperativeLevel(dd7, window, DDSCL_EXCLUSIVE | DDSCL_FULLSCREEN);
     if (!hr)
@@ -499,6 +639,18 @@ static void more7(HWND window)
     want.dwCaps = DDSCAPS_BACKBUFFER;
     if (!hr)
         hr = IDirectDrawSurface7_GetAttachedSurface(front7, &want, &back7);
+    memset(&sd, 0, sizeof sd);
+    sd.dwSize = sizeof sd;
+    sd.dwFlags = DDSD_CAPS | DDSD_WIDTH | DDSD_HEIGHT | DDSD_PIXELFORMAT;
+    sd.dwWidth = 640;
+    sd.dwHeight = 480;
+    sd.ddsCaps.dwCaps = DDSCAPS_ZBUFFER | DDSCAPS_VIDEOMEMORY;
+    sd.ddpfPixelFormat.dwSize = sizeof sd.ddpfPixelFormat;
+    sd.ddpfPixelFormat.dwFlags = DDPF_ZBUFFER;
+    sd.ddpfPixelFormat.dwZBufferBitDepth = 16;
+    sd.ddpfPixelFormat.dwZBitMask = 0xFFFF;
+    if (!hr && !IDirectDraw7_CreateSurface(dd7, &sd, &z7, 0))
+        put("depth buffer %08lX\r\n", IDirectDrawSurface7_AddAttachedSurface(back7, z7));
     if (!hr)
         hr = IDirectDraw7_QueryInterface(dd7, &IID_IDirect3D7, (void **)&i7);
     if (!hr)
@@ -533,8 +685,19 @@ static void more7(HWND window)
     put("texture %08lX\r\n", hr);
     any(D3DRENDERSTATE_LIGHTING, 0);
     kinds(7, hr ? 0 : t7);
+    more_kinds(hr ? 0 : t7, z7 != 0);
     clear7(1);
     clear7(0);
+}
+
+static BOOL CALLBACK display(GUID *id, char *name, char *driver, void *p)
+{
+    put("DirectDraw device \"%s\"%s\r\n", name, id ? "" : ", the first display");
+    if (id) {
+        other = *id;
+        which = &other;
+    }
+    return TRUE;
 }
 
 /* The driver's "Alpha Blending" setting in the registry: 1 Automatic, 2
@@ -571,6 +734,8 @@ void start(void)
     D3DVIEWPORT2 vp;
     HRESULT hr;
     HRESULT(WINAPI * create)(GUID *, IDirectDraw **, IUnknown *);
+    HRESULT(WINAPI * list)(LPDDENUMCALLBACKA, void *);
+    IDirectDrawSurface *z = 0;
     int i;
 
     file = CreateFileA("C:\\PRB\\D3DDITH.TXT", GENERIC_WRITE, FILE_SHARE_READ, 0, CREATE_ALWAYS, 0, 0);
@@ -584,7 +749,9 @@ void start(void)
         wc.hInstance, 0);
     SetForegroundWindow(window);
     create = (void *)GetProcAddress(LoadLibraryA("DDRAW.DLL"), "DirectDrawCreate");
-    hr = create(0, &dd, 0);
+    list = (void *)GetProcAddress(GetModuleHandleA("DDRAW.DLL"), "DirectDrawEnumerateA");
+    list(display, 0);
+    hr = create(which, &dd, 0);
     if (!hr)
         hr = IDirectDraw_SetCooperativeLevel(dd, window, DDSCL_EXCLUSIVE | DDSCL_FULLSCREEN);
     if (!hr)
@@ -599,6 +766,15 @@ void start(void)
     want.dwCaps = DDSCAPS_BACKBUFFER;
     if (!hr)
         hr = IDirectDrawSurface_GetAttachedSurface(front, &want, &back);
+    memset(&sd, 0, sizeof sd);
+    sd.dwSize = sizeof sd;
+    sd.dwFlags = DDSD_CAPS | DDSD_WIDTH | DDSD_HEIGHT | DDSD_ZBUFFERBITDEPTH;
+    sd.dwWidth = 640;
+    sd.dwHeight = 480;
+    sd.dwZBufferBitDepth = 16;
+    sd.ddsCaps.dwCaps = DDSCAPS_ZBUFFER | DDSCAPS_VIDEOMEMORY;
+    if (!hr && !IDirectDraw_CreateSurface(dd, &sd, &z, 0))
+        depth = !IDirectDrawSurface_AddAttachedSurface(back, z);
     if (!hr)
         hr = IDirectDraw_QueryInterface(dd, &IID_IDirect3D2, (void **)&d3d);
     if (!hr)
@@ -662,6 +838,7 @@ void start(void)
             layers("added", 0x8D1A, 0xFFFFFFFF, counts[i], 1, 1, D3DBLEND_SRCALPHA, D3DBLEND_ONE, texture);
 
     kinds(5, (void *)texture);
+    more_kinds((void *)texture, depth);
     {
         DDBLTFX fx;
         IDirectDraw4 *dd4 = 0;

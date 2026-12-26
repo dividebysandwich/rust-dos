@@ -658,11 +658,13 @@ impl<'a> Row<'a> {
                 dr = ((dr << 1) + 15 - dith) >> 1;
                 dg = ((dg << 2) + 15 - dith) >> 2;
                 db = ((db << 1) + 15 - dith) >> 1;
-            } else {
-                // Without it, the missing low bits repeat the high ones.
-                // The specification says so of the texture units and the
-                // 2D engine and nothing of the blend. Zeros would have a
-                // layer that adds nothing darken a dithered picture. With
+            } else if bit(fbz, 8) {
+                // Dithered without it: the missing low bits repeat the
+                // high ones. That is our choice, with no evidence yet
+                // (#5444). The Voodoo3 specification has the texture
+                // units (8.67) and the 2D engine (7.2.9) do this, and
+                // says nothing of the blend. Zeros would have a layer
+                // that adds nothing darken a dithered picture. With
                 // these it leaves red and blue as they were under the 2x2
                 // matrix, and green but for 16 of the 256 pairs of a
                 // value and a step of the matrix, which drift over
@@ -1354,7 +1356,9 @@ macro_rules! variants {
 // most area in Omikron's first dialogue, with two alpha blends, and V18 and
 // V19 the same blends untextured; C4 covers its other blends, fog modes,
 // filtering and texel formats. V16-V22 have the dithering that the HAL sets
-// for Direct3D: the 2x2 matrix (bit 11) without the subtraction (bit 19).
+// for Direct3D on a Banshee or Voodoo3: the 2x2 matrix (bit 11) without
+// the subtraction (bit 19). V27-V33 are V16-V22 with the 4x4 matrix and
+// the subtraction, which it sets on a Voodoo Graphics or Voodoo2.
 //
 // V20-V22 and C5-C7 are Rage Rally on the same HAL with the texture's
 // alpha: fbzColorPath 0x0C00_2405 (the texel times the iterated colour),
@@ -1376,8 +1380,8 @@ macro_rules! variants {
 // its colour path with other blends, fog and texture formats.
 //
 // A triangle whose TMU 0 ignores TMU 1 draws with one unit (`units`), so
-// V0, V1, V16, V17, V20, V21, V23, V24, V26 and C3-C9 are one-unit
-// variants: they take those triangles whatever TMU 1 holds, on a Voodoo
+// V0, V1, V16, V17, V20, V21, V23, V24, V26-V28, V31, V32 and C3-C9 are
+// one-unit variants: they take those triangles whatever TMU 1 holds, on a Voodoo
 // Graphics, Voodoo2 or Voodoo3 as on a Banshee, which has one unit.
 variants! {
     V0: 1, full[0x90110, 0x0D42_0009, 0x0004_0400, 0, 0x8C26_1A0F, 0];
@@ -1405,6 +1409,13 @@ variants! {
     V24: 1, full[0x90118, 0x0D42_2429, 0x0004_0400, 0, 0x8C26_150F, 0];
     V25: 0, full[0x90118, 0x0542_610A, 0x0004_5110, 0, 0, 0];
     V26: 1, full[0x90118, 0x0C00_2425, 0x0004_511D, 0, 0x0C26_1BCF, 0];
+    V27: 1, full[0x90110, 0x0000_2401, 0x0004_4410, 0, 0x0C26_1A0F, 0];
+    V28: 1, full[0x90110, 0x0000_2401, 0x0004_6010, 0, 0x0C26_1A0F, 0];
+    V29: 0, full[0x80100, 0, 0x0004_6010, 0, 0, 0];
+    V30: 0, full[0x80100, 0, 0x0004_4410, 0, 0, 0];
+    V31: 1, full[0x90110, 0x0C00_2405, 0x0004_0400, 0x19, 0x0C26_1B0F, 0];
+    V32: 1, full[0x90110, 0x0C00_2405, 0x0004_0409, 0x19, 0x0C26_1B0F, 0];
+    V33: 0, full[0x90110, 0, 0x0104_5119, 0, 0, 0];
     C0: 2, combine_only[0x0D42_2409, 0x8000_0006, 0x8C26_1A0F];
     C1: 2, combine_only[0x0C48_2405, 0x8000_0006, 0x8C26_1C0F];
     C2: 2, combine_only[0x0000_2401, 0x0000_0507, 0x0824_1507];

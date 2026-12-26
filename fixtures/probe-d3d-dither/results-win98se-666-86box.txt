@@ -1,5 +1,6 @@
 SSTH3_ALPHADITHERMODE "1"
 SSTH3_ALPHADITHERMODE "1"
+DirectDraw device "Primary Display Driver", the first display
 device 00000000
 Windows 4.10.2222 platform 1
 3dfx card 0005121A
@@ -181,7 +182,75 @@ dither 0 alpha test, texture       fbzMode 00010A61 alphaMode 0804040D fbzColorP
 dither 0 alpha test and blend, texture fbzMode 00010A61 alphaMode 0851511D fbzColorPath 0C002405 pixels 0841 0841 0841 0841 0841 0841 0841 0841
 dither 0 color key, texture        fbzMode 00010A63 alphaMode 0804040C fbzColorPath 0C002405 pixels 0841 0841 0841 0841 0841 0841 0841 0841
 dither 0 color key and blend, texture fbzMode 00010A63 alphaMode 0851511C fbzColorPath 0C002405 pixels 0841 0841 0841 0841 0841 0841 0841 0841
-Blt COLORFILL 8C51                 fbzMode 00010A63 alphaMode 0851511C fbzColorPath 0C002405 pixels 8C51 8C51 8C51 8C51 8C51 8C51 8C51 8C51
+dither 1 fog                       fbzMode 00010BE1 alphaMode 0804040C fbzColorPath 04000000 pixels 8430 8430 8430 8430 8C31 8430 8C31 8430
+    fogMode 00000059
+dither 1 fog, texture              fbzMode 00010BE1 alphaMode 0804040C fbzColorPath 0C002405 pixels 4208 4228 4208 4228 4A29 4228 4A29 4228
+    fogMode 00000059
+dither 1 specular                  fbzMode 00010BE1 alphaMode 0804040C fbzColorPath 04000000 pixels B5D6 BDD7 B5D6 BDD7 BDF7 BDD7 BDF7 BDD7
+    fogMode 00000000
+dither 1 specular, texture         fbzMode 00010BE1 alphaMode 0804040C fbzColorPath 0C002405 pixels 31A6 39C7 31A6 39C7 41E8 39C7 41E8 39C7
+    fogMode 00000000
+dither 1 Z                         fbzMode 00010BF1 alphaMode 0804040C fbzColorPath 04000000 pixels 8450 8C51 8450 8C51 8C71 8C51 8C71 8C51
+    fogMode 00000000
+dither 1 W                         fbzMode 00010BF9 alphaMode 0804040C fbzColorPath 04000000 pixels 8450 8C51 8450 8C51 8C71 8C51 8C71 8C51
+    fogMode 00000000
+dither 1 lines                     fbzMode 00010BE1 alphaMode 0804040C fbzColorPath 04000000 pixels 8450 8C51 8450 8C51 8C71 8C51 8C71 8C51
+    fogMode 00000000
+dither 1 points                    fbzMode 00010BE1 alphaMode 0804040C fbzColorPath 04000000 pixels 8450 8C51 8450 8C51 8C71 8C51 8C71 8C51
+    fogMode 00000000
+dither 1 fog and blend             fbzMode 00010BE1 alphaMode 0851511C fbzColorPath 04000000 pixels 8430 8C51 8430 8C51 8C71 8C51 8C71 8C51
+    fogMode 00000059
+dither 1 fog, texture and blend    fbzMode 00010BE1 alphaMode 0851511C fbzColorPath 0C002405 pixels 6B6D 738E 6B6D 738E 73AE 738E 73AE 738E
+    fogMode 00000059
+dither 1 specular and blend        fbzMode 00010BE1 alphaMode 0851511C fbzColorPath 04000000 pixels 8430 8C51 8430 8C51 8C71 8C51 8C71 8C51
+    fogMode 00000000
+dither 1 specular, texture and blend fbzMode 00010BE1 alphaMode 0851511C fbzColorPath 0C002405 pixels 6B4D 738E 6B4D 738E 738E 736E 738E 736E
+    fogMode 00000000
+dither 1 Z and blend               fbzMode 00010BF1 alphaMode 0851511C fbzColorPath 04000000 pixels 738E 7BCF 738E 7BCF 7BCF 7BAF 7BCF 7BAF
+    fogMode 00000000
+dither 1 W and blend               fbzMode 00010BF9 alphaMode 0851511C fbzColorPath 04000000 pixels 73CE 83F0 73CE 83F0 8410 7BEF 8410 7BEF
+    fogMode 00000000
+dither 1 lines and blend           fbzMode 00010BE1 alphaMode 0851511C fbzColorPath 04000000 pixels 73CE 83F0 73CE 83F0 8410 7BEF 8410 7BEF
+    fogMode 00000000
+dither 1 points and blend          fbzMode 00010BE1 alphaMode 0851511C fbzColorPath 04000000 pixels 73CE 83F0 73CE 83F0 8410 7BEF 8410 7BEF
+    fogMode 00000000
+dither 1 every pair of factors: fbzMode 00010BE1 in 110
+dither 1 every pair of factors, texture: fbzMode 00010BE1 in 110
+dither 0 fog                       fbzMode 00010AE1 alphaMode 0804040C fbzColorPath 04000000 pixels 8430 8430 8430 8430 8430 8430 8430 8430
+    fogMode 00000059
+dither 0 fog, texture              fbzMode 00010AE1 alphaMode 0804040C fbzColorPath 0C002405 pixels 4228 4228 4228 4228 4228 4228 4228 4228
+    fogMode 00000059
+dither 0 specular                  fbzMode 00010AE1 alphaMode 0804040C fbzColorPath 04000000 pixels BDD7 BDD7 BDD7 BDD7 BDD7 BDD7 BDD7 BDD7
+    fogMode 00000000
+dither 0 specular, texture         fbzMode 00010AE1 alphaMode 0804040C fbzColorPath 0C002405 pixels 39C7 39C7 39C7 39C7 39C7 39C7 39C7 39C7
+    fogMode 00000000
+dither 0 Z                         fbzMode 00010AF1 alphaMode 0804040C fbzColorPath 04000000 pixels 8C51 8C51 8C51 8C51 8C51 8C51 8C51 8C51
+    fogMode 00000000
+dither 0 W                         fbzMode 00010AF9 alphaMode 0804040C fbzColorPath 04000000 pixels 8C51 8C51 8C51 8C51 8C51 8C51 8C51 8C51
+    fogMode 00000000
+dither 0 lines                     fbzMode 00010AE1 alphaMode 0804040C fbzColorPath 04000000 pixels 8C51 8C51 8C51 8C51 8C51 8C51 8C51 8C51
+    fogMode 00000000
+dither 0 points                    fbzMode 00010AE1 alphaMode 0804040C fbzColorPath 04000000 pixels 8C51 8C51 8C51 8C51 8C51 8C51 8C51 8C51
+    fogMode 00000000
+dither 0 fog and blend             fbzMode 00010AE1 alphaMode 0851511C fbzColorPath 04000000 pixels 8C51 8C51 8C51 8C51 8C51 8C51 8C51 8C51
+    fogMode 00000059
+dither 0 fog, texture and blend    fbzMode 00010AE1 alphaMode 0851511C fbzColorPath 0C002405 pixels 738E 738E 738E 738E 738E 738E 738E 738E
+    fogMode 00000059
+dither 0 specular and blend        fbzMode 00010AE1 alphaMode 0851511C fbzColorPath 04000000 pixels 8C51 8C51 8C51 8C51 8C51 8C51 8C51 8C51
+    fogMode 00000000
+dither 0 specular, texture and blend fbzMode 00010AE1 alphaMode 0851511C fbzColorPath 0C002405 pixels 736E 736E 736E 736E 736E 736E 736E 736E
+    fogMode 00000000
+dither 0 Z and blend               fbzMode 00010AF1 alphaMode 0851511C fbzColorPath 04000000 pixels 7BAF 7BAF 7BAF 7BAF 7BAF 7BAF 7BAF 7BAF
+    fogMode 00000000
+dither 0 W and blend               fbzMode 00010AF9 alphaMode 0851511C fbzColorPath 04000000 pixels 83F0 83F0 83F0 83F0 83F0 83F0 83F0 83F0
+    fogMode 00000000
+dither 0 lines and blend           fbzMode 00010AE1 alphaMode 0851511C fbzColorPath 04000000 pixels 83F0 83F0 83F0 83F0 83F0 83F0 83F0 83F0
+    fogMode 00000000
+dither 0 points and blend          fbzMode 00010AE1 alphaMode 0851511C fbzColorPath 04000000 pixels 83F0 83F0 83F0 83F0 83F0 83F0 83F0 83F0
+    fogMode 00000000
+dither 0 every pair of factors: fbzMode 00010AE1 in 110
+dither 0 every pair of factors, texture: fbzMode 00010AE1 in 110
+Blt COLORFILL 8C51                 fbzMode 00010AE1 alphaMode 0800601C fbzColorPath 0C002405 pixels 8C51 8C51 8C51 8C51 8C51 8C51 8C51 8C51
 Direct3D 6 device 00000000
 Direct3D 6
 dither 1 opaque                    fbzMode 00010B61 alphaMode 0804040C fbzColorPath 04000000 pixels 8450 8C51 8450 8C51 8C71 8C51 8C71 8C51
@@ -208,8 +277,85 @@ dither 0 alpha test, texture       fbzMode 00010A61 alphaMode 0804040D fbzColorP
 dither 0 alpha test and blend, texture fbzMode 00010A61 alphaMode 0851511D fbzColorPath 0C482405 pixels 0020 0020 0020 0020 0020 0020 0020 0020
 dither 0 color key, texture        fbzMode 00010A63 alphaMode 0804040C fbzColorPath 0C482405 pixels 0841 0841 0841 0841 0841 0841 0841 0841
 dither 0 color key and blend, texture fbzMode 00010A63 alphaMode 0851511C fbzColorPath 0C482405 pixels 0020 0020 0020 0020 0020 0020 0020 0020
-dither 1 Clear2 FF8A8A8A           fbzMode 00000200 alphaMode 0851511C fbzColorPath 0C482405 pixels 8C51 8C51 8C51 8C51 8C51 8C51 8C51 8C51
-dither 0 Clear2 FF8A8A8A           fbzMode 00000200 alphaMode 0851511C fbzColorPath 0C482405 pixels 8C51 8C51 8C51 8C51 8C51 8C51 8C51 8C51
+dither 1 fog                       fbzMode 00010BE1 alphaMode 0804040C fbzColorPath 04000000 pixels 8430 8430 8430 8430 8C31 8430 8C31 8430
+    fogMode 00000059
+dither 1 fog, texture              fbzMode 00010BE1 alphaMode 0804040C fbzColorPath 0C482405 pixels 4208 4228 4208 4228 4A29 4228 4A29 4228
+    fogMode 00000059
+dither 1 specular                  fbzMode 00010BE1 alphaMode 0804040C fbzColorPath 04000000 pixels B5D6 BDD7 B5D6 BDD7 BDF7 BDD7 BDF7 BDD7
+    fogMode 00000000
+dither 1 specular, texture         fbzMode 00010BE1 alphaMode 0804040C fbzColorPath 0C482405 pixels 31A6 39C7 31A6 39C7 41E8 39C7 41E8 39C7
+    fogMode 00000000
+dither 1 Z                         fbzMode 00010FF1 alphaMode 0804040C fbzColorPath 04000000 pixels 8450 8C51 8450 8C51 8C71 8C51 8C71 8C51
+    fogMode 00000000
+dither 1 W                         fbzMode 00010FF9 alphaMode 0804040C fbzColorPath 04000000 pixels 8450 8C51 8450 8C51 8C71 8C51 8C71 8C51
+    fogMode 00000000
+dither 1 two textures              fbzMode 00010BE1 alphaMode 0804040C fbzColorPath 0C000001 pixels 0000 0000 0000 0000 0821 0000 0821 0000
+    fogMode 00000000
+dither 1 lines                     fbzMode 00010BE1 alphaMode 0804040C fbzColorPath 04000000 pixels 0000 0000 0000 0000 0821 0000 0821 0000
+    fogMode 00000000
+dither 1 points                    fbzMode 00010BE1 alphaMode 0804040C fbzColorPath 04000000 pixels 0000 0000 0000 0000 0821 0000 0821 0000
+    fogMode 00000000
+dither 1 fog and blend             fbzMode 00010BE1 alphaMode 0851511C fbzColorPath 04000000 pixels 2965 3166 2965 3166 3186 2965 3186 2965
+    fogMode 00000059
+dither 1 fog, texture and blend    fbzMode 00010BE1 alphaMode 0851511C fbzColorPath 0C482405 pixels 2965 3186 2965 3186 3186 2965 3186 2965
+    fogMode 00000059
+dither 1 specular and blend        fbzMode 00010BE1 alphaMode 0851511C fbzColorPath 04000000 pixels 5ACB 62EC 5ACB 62EC 630C 5ACB 630C 5ACB
+    fogMode 00000000
+dither 1 specular, texture and blend fbzMode 00010BE1 alphaMode 0851511C fbzColorPath 0C482405 pixels 4A89 62AC 4A89 62AC 630C 528A 630C 528A
+    fogMode 00000000
+dither 1 Z and blend               fbzMode 00010FF1 alphaMode 0851511C fbzColorPath 04000000 pixels 5B0B 732E 5B0B 732E 738E 632C 738E 632C
+    fogMode 00000000
+dither 1 W and blend               fbzMode 00010FF9 alphaMode 0851511C fbzColorPath 04000000 pixels 6B6D 7B8F 6B6D 7B8F 7BCF 6B8D 7BCF 6B8D
+    fogMode 00000000
+dither 1 two textures and blend    fbzMode 00010BE1 alphaMode 0851511C fbzColorPath 0C000001 pixels 4228 526A 4228 526A 528A 4A49 528A 4A49
+    fogMode 00000000
+dither 1 lines and blend           fbzMode 00010BE1 alphaMode 0851511C fbzColorPath 04000000 pixels 4228 526A 4228 526A 528A 4A49 528A 4A49
+    fogMode 00000000
+dither 1 points and blend          fbzMode 00010BE1 alphaMode 0851511C fbzColorPath 04000000 pixels 4228 526A 4228 526A 528A 4A49 528A 4A49
+    fogMode 00000000
+dither 1 every pair of factors: fbzMode 00010BE1 in 110
+dither 1 every pair of factors, texture: fbzMode 00010BE1 in 110
+dither 0 fog                       fbzMode 00010AE1 alphaMode 0804040C fbzColorPath 04000000 pixels 8430 8430 8430 8430 8430 8430 8430 8430
+    fogMode 00000059
+dither 0 fog, texture              fbzMode 00010AE1 alphaMode 0804040C fbzColorPath 0C482405 pixels 4228 4228 4228 4228 4228 4228 4228 4228
+    fogMode 00000059
+dither 0 specular                  fbzMode 00010AE1 alphaMode 0804040C fbzColorPath 04000000 pixels BDD7 BDD7 BDD7 BDD7 BDD7 BDD7 BDD7 BDD7
+    fogMode 00000000
+dither 0 specular, texture         fbzMode 00010AE1 alphaMode 0804040C fbzColorPath 0C482405 pixels 39C7 39C7 39C7 39C7 39C7 39C7 39C7 39C7
+    fogMode 00000000
+dither 0 Z                         fbzMode 00010EF1 alphaMode 0804040C fbzColorPath 04000000 pixels 8C51 8C51 8C51 8C51 8C51 8C51 8C51 8C51
+    fogMode 00000000
+dither 0 W                         fbzMode 00010EF9 alphaMode 0804040C fbzColorPath 04000000 pixels 8C51 8C51 8C51 8C51 8C51 8C51 8C51 8C51
+    fogMode 00000000
+dither 0 two textures              fbzMode 00010AE1 alphaMode 0804040C fbzColorPath 0C000001 pixels 0000 0000 0000 0000 0000 0000 0000 0000
+    fogMode 00000000
+dither 0 lines                     fbzMode 00010AE1 alphaMode 0804040C fbzColorPath 04000000 pixels 0000 0000 0000 0000 0000 0000 0000 0000
+    fogMode 00000000
+dither 0 points                    fbzMode 00010AE1 alphaMode 0804040C fbzColorPath 04000000 pixels 0000 0000 0000 0000 0000 0000 0000 0000
+    fogMode 00000000
+dither 0 fog and blend             fbzMode 00010AE1 alphaMode 0851511C fbzColorPath 04000000 pixels 2965 2965 2965 2965 2965 2965 2965 2965
+    fogMode 00000059
+dither 0 fog, texture and blend    fbzMode 00010AE1 alphaMode 0851511C fbzColorPath 0C482405 pixels 2965 2965 2965 2965 2965 2965 2965 2965
+    fogMode 00000059
+dither 0 specular and blend        fbzMode 00010AE1 alphaMode 0851511C fbzColorPath 04000000 pixels 5ACB 5ACB 5ACB 5ACB 5ACB 5ACB 5ACB 5ACB
+    fogMode 00000000
+dither 0 specular, texture and blend fbzMode 00010AE1 alphaMode 0851511C fbzColorPath 0C482405 pixels 528A 528A 528A 528A 528A 528A 528A 528A
+    fogMode 00000000
+dither 0 Z and blend               fbzMode 00010EF1 alphaMode 0851511C fbzColorPath 04000000 pixels 632C 632C 632C 632C 632C 632C 632C 632C
+    fogMode 00000000
+dither 0 W and blend               fbzMode 00010EF9 alphaMode 0851511C fbzColorPath 04000000 pixels 738E 738E 738E 738E 738E 738E 738E 738E
+    fogMode 00000000
+dither 0 two textures and blend    fbzMode 00010AE1 alphaMode 0851511C fbzColorPath 0C000001 pixels 4A49 4A49 4A49 4A49 4A49 4A49 4A49 4A49
+    fogMode 00000000
+dither 0 lines and blend           fbzMode 00010AE1 alphaMode 0851511C fbzColorPath 04000000 pixels 4A49 4A49 4A49 4A49 4A49 4A49 4A49 4A49
+    fogMode 00000000
+dither 0 points and blend          fbzMode 00010AE1 alphaMode 0851511C fbzColorPath 04000000 pixels 4A49 4A49 4A49 4A49 4A49 4A49 4A49 4A49
+    fogMode 00000000
+dither 0 every pair of factors: fbzMode 00010AE1 in 110
+dither 0 every pair of factors, texture: fbzMode 00010AE1 in 110
+dither 1 Clear2 FF8A8A8A           fbzMode 00000200 alphaMode 0800600C fbzColorPath 0C482405 pixels 8C51 8C51 8C51 8C51 8C51 8C51 8C51 8C51
+dither 0 Clear2 FF8A8A8A           fbzMode 00000200 alphaMode 0800600C fbzColorPath 0C482405 pixels 8C51 8C51 8C51 8C51 8C51 8C51 8C51 8C51
+depth buffer 00000000
 Direct3D 7 device 00000000
 texture 00000000
 Direct3D 7
@@ -237,6 +383,82 @@ dither 0 alpha test, texture       fbzMode 00010A61 alphaMode 0804040D fbzColorP
 dither 0 alpha test and blend, texture fbzMode 00010A61 alphaMode 0851511D fbzColorPath 0C482405 pixels 0020 0020 0020 0020 0020 0020 0020 0020
 dither 0 color key, texture        fbzMode 00010A63 alphaMode 0804040C fbzColorPath 0C482405 pixels 0841 0841 0841 0841 0841 0841 0841 0841
 dither 0 color key and blend, texture fbzMode 00010A63 alphaMode 0851511C fbzColorPath 0C482405 pixels 0020 0020 0020 0020 0020 0020 0020 0020
-dither 1 Clear FF8A8A8A            fbzMode 00000200 alphaMode 0851511C fbzColorPath 0C482405 pixels 8C51 8C51 8C51 8C51 8C51 8C51 8C51 8C51
-dither 0 Clear FF8A8A8A            fbzMode 00000200 alphaMode 0851511C fbzColorPath 0C482405 pixels 8C51 8C51 8C51 8C51 8C51 8C51 8C51 8C51
+dither 1 fog                       fbzMode 00010BE1 alphaMode 0804040C fbzColorPath 04000000 pixels 8430 8430 8430 8430 8C31 8430 8C31 8430
+    fogMode 00000059
+dither 1 fog, texture              fbzMode 00010BE1 alphaMode 0804040C fbzColorPath 0C482405 pixels 4208 4228 4208 4228 4A29 4228 4A29 4228
+    fogMode 00000059
+dither 1 specular                  fbzMode 00010BE1 alphaMode 0804040C fbzColorPath 04000000 pixels B5D6 BDD7 B5D6 BDD7 BDF7 BDD7 BDF7 BDD7
+    fogMode 00000000
+dither 1 specular, texture         fbzMode 00010BE1 alphaMode 0804040C fbzColorPath 0C482405 pixels 31A6 39C7 31A6 39C7 41E8 39C7 41E8 39C7
+    fogMode 00000000
+dither 1 Z                         fbzMode 00010FF1 alphaMode 0804040C fbzColorPath 04000000 pixels 8450 8C51 8450 8C51 8C71 8C51 8C71 8C51
+    fogMode 00000000
+dither 1 W                         fbzMode 00010FF9 alphaMode 0804040C fbzColorPath 04000000 pixels 8450 8C51 8450 8C51 8C71 8C51 8C71 8C51
+    fogMode 00000000
+dither 1 two textures              fbzMode 00010BE1 alphaMode 0804040C fbzColorPath 0C000001 pixels 0000 0000 0000 0000 0821 0000 0821 0000
+    fogMode 00000000
+dither 1 lines                     fbzMode 00010BE1 alphaMode 0804040C fbzColorPath 04000000 pixels 0000 0000 0000 0000 0821 0000 0821 0000
+    fogMode 00000000
+dither 1 points                    fbzMode 00010BE1 alphaMode 0804040C fbzColorPath 04000000 pixels 0000 0000 0000 0000 0821 0000 0821 0000
+    fogMode 00000000
+dither 1 fog and blend             fbzMode 00010BE1 alphaMode 0851511C fbzColorPath 04000000 pixels 2965 3166 2965 3166 3186 2965 3186 2965
+    fogMode 00000059
+dither 1 fog, texture and blend    fbzMode 00010BE1 alphaMode 0851511C fbzColorPath 0C482405 pixels 2965 3186 2965 3186 3186 2965 3186 2965
+    fogMode 00000059
+dither 1 specular and blend        fbzMode 00010BE1 alphaMode 0851511C fbzColorPath 04000000 pixels 5ACB 62EC 5ACB 62EC 630C 5ACB 630C 5ACB
+    fogMode 00000000
+dither 1 specular, texture and blend fbzMode 00010BE1 alphaMode 0851511C fbzColorPath 0C482405 pixels 4A89 62AC 4A89 62AC 630C 528A 630C 528A
+    fogMode 00000000
+dither 1 Z and blend               fbzMode 00010FF1 alphaMode 0851511C fbzColorPath 04000000 pixels 5B0B 732E 5B0B 732E 738E 632C 738E 632C
+    fogMode 00000000
+dither 1 W and blend               fbzMode 00010FF9 alphaMode 0851511C fbzColorPath 04000000 pixels 6B6D 7B8F 6B6D 7B8F 7BCF 6B8D 7BCF 6B8D
+    fogMode 00000000
+dither 1 two textures and blend    fbzMode 00010BE1 alphaMode 0851511C fbzColorPath 0C000001 pixels 4228 526A 4228 526A 528A 4A49 528A 4A49
+    fogMode 00000000
+dither 1 lines and blend           fbzMode 00010BE1 alphaMode 0851511C fbzColorPath 04000000 pixels 4228 526A 4228 526A 528A 4A49 528A 4A49
+    fogMode 00000000
+dither 1 points and blend          fbzMode 00010BE1 alphaMode 0851511C fbzColorPath 04000000 pixels 4228 526A 4228 526A 528A 4A49 528A 4A49
+    fogMode 00000000
+dither 1 every pair of factors: fbzMode 00010BE1 in 110
+dither 1 every pair of factors, texture: fbzMode 00010BE1 in 110
+dither 0 fog                       fbzMode 00010AE1 alphaMode 0804040C fbzColorPath 04000000 pixels 8430 8430 8430 8430 8430 8430 8430 8430
+    fogMode 00000059
+dither 0 fog, texture              fbzMode 00010AE1 alphaMode 0804040C fbzColorPath 0C482405 pixels 4228 4228 4228 4228 4228 4228 4228 4228
+    fogMode 00000059
+dither 0 specular                  fbzMode 00010AE1 alphaMode 0804040C fbzColorPath 04000000 pixels BDD7 BDD7 BDD7 BDD7 BDD7 BDD7 BDD7 BDD7
+    fogMode 00000000
+dither 0 specular, texture         fbzMode 00010AE1 alphaMode 0804040C fbzColorPath 0C482405 pixels 39C7 39C7 39C7 39C7 39C7 39C7 39C7 39C7
+    fogMode 00000000
+dither 0 Z                         fbzMode 00010EF1 alphaMode 0804040C fbzColorPath 04000000 pixels 8C51 8C51 8C51 8C51 8C51 8C51 8C51 8C51
+    fogMode 00000000
+dither 0 W                         fbzMode 00010EF9 alphaMode 0804040C fbzColorPath 04000000 pixels 8C51 8C51 8C51 8C51 8C51 8C51 8C51 8C51
+    fogMode 00000000
+dither 0 two textures              fbzMode 00010AE1 alphaMode 0804040C fbzColorPath 0C000001 pixels 0000 0000 0000 0000 0000 0000 0000 0000
+    fogMode 00000000
+dither 0 lines                     fbzMode 00010AE1 alphaMode 0804040C fbzColorPath 04000000 pixels 0000 0000 0000 0000 0000 0000 0000 0000
+    fogMode 00000000
+dither 0 points                    fbzMode 00010AE1 alphaMode 0804040C fbzColorPath 04000000 pixels 0000 0000 0000 0000 0000 0000 0000 0000
+    fogMode 00000000
+dither 0 fog and blend             fbzMode 00010AE1 alphaMode 0851511C fbzColorPath 04000000 pixels 2965 2965 2965 2965 2965 2965 2965 2965
+    fogMode 00000059
+dither 0 fog, texture and blend    fbzMode 00010AE1 alphaMode 0851511C fbzColorPath 0C482405 pixels 2965 2965 2965 2965 2965 2965 2965 2965
+    fogMode 00000059
+dither 0 specular and blend        fbzMode 00010AE1 alphaMode 0851511C fbzColorPath 04000000 pixels 5ACB 5ACB 5ACB 5ACB 5ACB 5ACB 5ACB 5ACB
+    fogMode 00000000
+dither 0 specular, texture and blend fbzMode 00010AE1 alphaMode 0851511C fbzColorPath 0C482405 pixels 528A 528A 528A 528A 528A 528A 528A 528A
+    fogMode 00000000
+dither 0 Z and blend               fbzMode 00010EF1 alphaMode 0851511C fbzColorPath 04000000 pixels 632C 632C 632C 632C 632C 632C 632C 632C
+    fogMode 00000000
+dither 0 W and blend               fbzMode 00010EF9 alphaMode 0851511C fbzColorPath 04000000 pixels 738E 738E 738E 738E 738E 738E 738E 738E
+    fogMode 00000000
+dither 0 two textures and blend    fbzMode 00010AE1 alphaMode 0851511C fbzColorPath 0C000001 pixels 4A49 4A49 4A49 4A49 4A49 4A49 4A49 4A49
+    fogMode 00000000
+dither 0 lines and blend           fbzMode 00010AE1 alphaMode 0851511C fbzColorPath 04000000 pixels 4A49 4A49 4A49 4A49 4A49 4A49 4A49 4A49
+    fogMode 00000000
+dither 0 points and blend          fbzMode 00010AE1 alphaMode 0851511C fbzColorPath 04000000 pixels 4A49 4A49 4A49 4A49 4A49 4A49 4A49 4A49
+    fogMode 00000000
+dither 0 every pair of factors: fbzMode 00010AE1 in 110
+dither 0 every pair of factors, texture: fbzMode 00010AE1 in 110
+dither 1 Clear FF8A8A8A            fbzMode 00000200 alphaMode 0800600C fbzColorPath 0C482405 pixels 8C51 8C51 8C51 8C51 8C51 8C51 8C51 8C51
+dither 0 Clear FF8A8A8A            fbzMode 00000200 alphaMode 0800600C fbzColorPath 0C482405 pixels 8C51 8C51 8C51 8C51 8C51 8C51 8C51 8C51
 done

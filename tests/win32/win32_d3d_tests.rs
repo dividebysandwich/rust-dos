@@ -3416,13 +3416,17 @@ const FBZ_DITHER: u32 = 1 << 8;
 const FBZ_DITHER_2X2: u32 = 1 << 11;
 const FBZ_DITHER_SUBTRACT: u32 = 1 << 19;
 
-/// Draw a quad on `card` (the Voodoo3's HAL if None) opaque, with two
-/// blends, and with DITHERENABLE off, and require the 2x2 matrix without
-/// the subtraction for the dithered ones, by those of fbzMode's bits in
-/// `bits` as the program ends.
-fn dithers_2x2_without_the_subtraction(test: &str, card: Option<Board>, bits: u32) {
+/// 3dfx's Direct3D driver for the Voodoo3 (4.11.01.1151 and
+/// 4.12.01.0666) dithers with the 2x2 matrix and leaves the alpha
+/// blending dither subtraction off, for each blend and with none, as
+/// the card's fbzMode reads on Windows 98 SE (fixtures/probe-d3d-dither).
+/// With the 4x4 matrix and the subtraction, layers of faint smoke drove
+/// green up and left blue as it was, a rainbow (Team Apache, #2090).
+#[test]
+fn direct3d_on_a_voodoo3_dithers_2x2_without_the_subtraction() {
     const RS_DITHERENABLE: u32 = 26;
     let dithered = FBZ_DITHER | FBZ_DITHER_2X2;
+    let bits = dithered | FBZ_DITHER_SUBTRACT;
     for (name, state, blend, src, dest, want) in [
         ("opaque", 1, 0, 2, 1, dithered),
         ("mixed", 1, 1, 5, 6, dithered),
@@ -3431,7 +3435,7 @@ fn dithers_2x2_without_the_subtraction(test: &str, card: Option<Board>, bits: u3
     ] {
         let scene = Scene {
             api: Api::D3D7,
-            card,
+            card: None,
             clear: BLUE,
             zbuffer: None,
             texture: None,
@@ -3446,41 +3450,20 @@ fn dithers_2x2_without_the_subtraction(test: &str, card: Option<Board>, bits: u3
             ],
         };
         let (exe, data) = scene_program(&scene);
-        let mut cpu = machine_with(&format!("{test}_{name}"), scene.card, exe);
+        let mut cpu = machine_with(&format!("dither_{name}"), scene.card, exe);
         run_until_done(&mut cpu, data);
-        let fbz = cpu.bus.voodoo.as_ref().expect("a 3dfx card").reg[0x110 / 4];
-        assert_eq!(fbz & bits, want & bits, "{name}: {fbz:08X}");
+        let fbz = cpu.bus.voodoo.as_ref().expect("a Voodoo3").reg[0x110 / 4];
+        assert_eq!(fbz & bits, want, "{name}: {fbz:08X}");
     }
 }
 
-/// 3dfx's Direct3D driver for the Voodoo3 (4.11.01.1151 and
-/// 4.12.01.0666) dithers with the 2x2 matrix and leaves the alpha
-/// blending dither subtraction off, for each blend and with none, as
-/// the card's fbzMode reads on Windows 98 SE (fixtures/probe-d3d-dither).
-/// With the 4x4 matrix and the subtraction, layers of faint smoke drove
-/// green up and left blue as it was, a rainbow (Team Apache, #2090).
-#[test]
-fn direct3d_on_a_voodoo3_dithers_2x2_without_the_subtraction() {
-    let bits = FBZ_DITHER | FBZ_DITHER_2X2 | FBZ_DITHER_SUBTRACT;
-    dithers_2x2_without_the_subtraction("dither", None, bits);
-}
-
-/// The Voodoo2's driver sets the same bits in each state of a saved
-/// Omikron scene (V10 to V15 in src/voodoo/raster.rs). The scene ends
-/// with the back buffer locked, which turns this card's dithering off
-/// (`ddraw::voodoo::lock`) and leaves the other two bits.
-#[test]
-fn direct3d_on_a_voodoo2_dithers_2x2_without_the_subtraction() {
-    let bits = FBZ_DITHER_2X2 | FBZ_DITHER_SUBTRACT;
-    dithers_2x2_without_the_subtraction("dither_v2", Some(Board::Voodoo2), bits);
-}
-
-/// Layers that add nothing leave a dithered sky blue as it is on the
-/// Voodoo3, whose driver sets no dither subtraction. Read back with zeros
-/// for the low bits a 5-6-5 pixel lacks, each layer darkened it, and the
-/// clear corners of Team Apache's smoke showed as squares. Some greens
-/// still drift at one step of the matrix in four (`Row::output` in
-/// src/voodoo/raster.rs says which); this blue's 40 of 63 isn't one.
+/// Layers that add nothing leave a dithered sky blue as it is on our
+/// Voodoo3, whose driver sets no dither subtraction. What a real one's
+/// blend puts into the low bits a 5-6-5 pixel lacks isn't known (#5444).
+/// With zeros, each layer darkened the sky, and the clear corners of Team
+/// Apache's smoke showed as squares. Some greens still drift at one step
+/// of the matrix in four (`Row::output` in src/voodoo/raster.rs says
+/// which); this blue's 40 of 63 isn't one.
 #[test]
 fn a_layer_that_adds_nothing_darkens_nothing_on_the_voodoo3() {
     const RS_DITHERENABLE: u32 = 26;

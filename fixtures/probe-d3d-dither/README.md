@@ -11,8 +11,10 @@ alphaMode and fbzColorPath with some of the pixels:
   grey added to a sky blue or mixed with it;
 - through `IDirect3DDevice2`, `IDirect3DDevice3` and, with DirectX 7,
   `IDirect3DDevice7`, opaque and blended draws, alpha-tested and
-  colour-keyed ones, with a texture and without, each with DITHERENABLE
-  on and off;
+  colour-keyed ones, with a texture and without, draws with fog,
+  specular light, depth by Z and by W, two texture stages, lines and
+  points, and each pair of 11 source and 10 destination factors, all with
+  DITHERENABLE on and off;
 - a colour fill by Blt, and the devices' clears.
 
 The registers are in the page tables, which only ring 0 can read, so the
@@ -33,10 +35,14 @@ root, with an image that has 3dfx's driver for the Voodoo3:
         --run 'C:\PRB\D3DDITH.EXE' --log 'C:\PRB\D3DDITH.TXT' \
         --done done --out OUT --work WORK
 
-- `results-win98se-1151-86box.txt`: Windows 98 SE, DirectX 6.1, 3dfx's
+- `results-win98se-1151-86box.txt`: Windows 98 SE, DirectX 8.0a, 3dfx's
   driver 4.11.01.1151.
 - `results-win98se-666-86box.txt`: the same with DirectX 7 and the driver
   4.12.01.0666.
+
+Windows starts a program from its `run=` line without arguments, so the
+probe takes none. Where there is a second DirectDraw device, as with a
+Voodoo2 beside another card, it draws on that one.
 
 The registers are what the driver writes. The pixels are 86Box's own
 drawing and say nothing about the card's.
@@ -47,23 +53,24 @@ The bits of fbzMode are those of the Voodoo3 specification, section 8.24:
 bit 8 turns dithering on, bit 11 picks the 2x2 matrix, bit 19 subtracts
 the dither from the target's colour before a blend.
 
-| Draw | fbzMode | Dithering |
-|---|---|---|
-| any, DITHERENABLE on | 00010B61 | 2x2, no subtraction |
-| any, DITHERENABLE off | 00010A61 | none |
-| Clear2 and Direct3D 7's Clear | 00000200 | none |
+| Draw | Bit 8 | Bit 11 | Bit 19 | Dithering |
+|---|---|---|---|---|
+| every draw tried, DITHERENABLE on | 1 | 1 | 0 | 2x2, no subtraction |
+| every draw tried, DITHERENABLE off | 0 | 1 | 0 | none |
+| Clear2 and Direct3D 7's Clear | 0 | 0 | 0 | none |
 
-Colour-keyed draws add bit 1, the chroma key. The rest is the same for
-each blend and test, with a texture and without, on the devices of
-Direct3D 5, 6 and 7, and with both drivers. The 4x4 matrix and the
-subtraction never appeared. A clear and a Blt's colour fill leave the
+A plain draw's fbzMode is 00010B61. Colour keys and depth change other
+bits of it. These three bits are the same for all the draws listed above,
+on the devices of Direct3D 5, 6 and 7, and with both drivers. The 4x4
+matrix and the subtraction never appeared. Direct3D 8 wasn't tried. A clear and a Blt's colour fill leave the
 colour's own 5-6-5 value in each pixel.
 
 A freshly installed driver has the setting on 1, Automatic, in both
-versions. The other two weren't measured. `IDirect3DDevice7` was measured
-with 4.12.01.0666 alone, as DirectX 6.1 has none.
+versions. The other two weren't measured.
 
-This probe hasn't run on a Banshee, or on a Voodoo Graphics or Voodoo2,
-whose Direct3D drivers are others. The Voodoo2's set bits 8 and 11 and
-left bit 19 off in all six states of a saved scene of Omikron, which
-rust-dos ran with 3dfx's driver (V10 to V15 in `src/voodoo/raster.rs`).
+This probe hasn't run on a Banshee, or on a Voodoo Graphics. On a Voodoo2
+in 86Box, 3dfx's driver hung while DirectDraw listed its devices. In a
+saved scene of Omikron that ran with that driver in rust-dos, all six
+states have bits 8 and 11 on and bit 19 off (V10 to V15 in
+`src/voodoo/raster.rs`). That doesn't show what other draws set, nor
+what DITHERENABLE does there (#5451).

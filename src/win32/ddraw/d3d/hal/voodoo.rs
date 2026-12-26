@@ -326,20 +326,17 @@ pub fn bind(cpu: &mut Cpu, d: &Device, setup: &Setup) -> Option<Card> {
     let level = bias_level(d.state(RS_ZBIAS)).wrapping_add(d.depth_bias);
     api::depth_bias_level(cpu, level);
     api::chromakey_mode(cpu, api::CHROMAKEY_DISABLE);
-    // 3dfx's Direct3D drivers dither with the 2x2 matrix and without
-    // the alpha blending dither subtraction: the Voodoo3's for every
-    // kind of draw with DITHERENABLE (fixtures/probe-d3d-dither reads
-    // the card's fbzMode on Windows 98 SE), the Voodoo2's in each state
-    // of a saved Omikron scene (V10 to V15 in src/voodoo/raster.rs). The
-    // Voodoo Graphics' isn't known, and is taken to do the same. Their
-    // OpenGL driver draws through their Glide 3, whose grDitherMode does
-    // that only on a Banshee or Voodoo3 (`api::glide3_dither_mode`).
-    let dither = if d.state(RS_DITHERENABLE) == 0 {
-        api::DITHER_DISABLE
-    } else if d.opengl {
+    // On a Voodoo3, 3dfx's Direct3D driver sets the dithering its
+    // Glide 3 does (`api::glide3_dither_mode`): the 2x2 matrix without
+    // the alpha blending dither subtraction, for every draw with
+    // DITHERENABLE that fixtures/probe-d3d-dither tried on Windows 98 SE.
+    // A Banshee is taken to do the same, as in Glide 3. A Voodoo
+    // Graphics or Voodoo2 keeps Glide 2's dithering until its driver is
+    // measured (#5451).
+    let dither = if d.state(RS_DITHERENABLE) != 0 {
         api::DITHER_4X4
     } else {
-        api::DITHER_2X2
+        api::DITHER_DISABLE
     };
     api::glide3_dither_mode(cpu, dither);
 

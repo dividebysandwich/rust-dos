@@ -583,8 +583,8 @@ ivec3 fog(ivec3 c, int itera, ivec2 pixel) {
 // The card's alpha blending (`Row::finish` in src/voodoo/raster.rs) of
 // the colour `c` (before fog `prefog`) with the pixel there, read from
 // u_dst: its 5-6-5 bits, less the dither with fbzMode bit 19 or widened
-// by repeating the high ones, and its alpha from the alpha planes or 255
-// (u_card_blend).
+// by repeating the high ones (our choice, see there), and its alpha from
+// the alpha planes or 255 (u_card_blend, set for dithered draws alone).
 ivec4 cardBlend(ivec4 c, ivec3 prefog, ivec2 pixel) {
 #ifdef PER_SAMPLE
     vec4 under = texelFetch(u_dst, ivec2(gl_FragCoord.xy), max(u_sample, 0));
