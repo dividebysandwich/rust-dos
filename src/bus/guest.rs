@@ -10,8 +10,8 @@ use super::Bus;
 use crate::cpu::paging::walk_tables;
 
 /// Where a range of a program's memory is in RAM (`Bus::guest_ram_pages`).
-/// It holds for as long as neither the page tables nor the program's
-/// memory change: within one service.
+/// It holds until the next access to the program's memory, which may send
+/// one of these pages out to the page file.
 pub struct GuestPages {
     /// Where the range starts in its first page, and its length.
     pub(crate) first: usize,
@@ -201,10 +201,12 @@ impl Bus {
     /// Where the `len` bytes at `lin` are in RAM, if every byte of them
     /// is in plain RAM, which reading changes nothing of: for a service
     /// that reads a few of many bytes, or looks through them once,
-    /// without a copy of them all.
+    /// without a copy of them all. None too where a page went out to the
+    /// page file meanwhile, as it may be one of these.
     pub fn guest_ram_pages(&mut self, lin: u32, len: usize) -> Option<GuestPages> {
         let first = (lin & 0xFFF) as usize;
         let mut pages = Vec::with_capacity((first + len).div_ceil(0x1000));
+        let outs = self.win32.paging.outs;
         for (offset, run) in Self::page_runs(lin, len) {
             let addr = self.guest_physical(lin.wrapping_add(offset as u32), false)?;
             if !self.is_plain_ram(addr, run) {
@@ -212,7 +214,7 @@ impl Bus {
             }
             pages.push(addr & !0xFFF);
         }
-        Some(GuestPages { first, len, pages })
+        (self.win32.paging.outs == outs).then_some(GuestPages { first, len, pages })
     }
 
     /// Whether the `len` bytes at `lin` can be read, or written with

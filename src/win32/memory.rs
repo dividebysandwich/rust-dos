@@ -2211,6 +2211,36 @@ mod tests {
         assert_eq!(bytes(&cpu, &memory, page(0) + 5, data.len()), data);
     }
 
+    /// A service gets the places of a range's pages in RAM only where all
+    /// of them are there at the same time: bringing one in may send
+    /// another out, whose place then has other bytes.
+    #[test]
+    fn a_service_gets_the_places_of_pages_that_are_all_there() {
+        let (mut cpu, mut memory) = machine(3, 32);
+        memory
+            .commit_paged(&mut cpu.bus, page(0), 6 * PAGE, PAGE_READWRITE)
+            .expect("room");
+        let data: Vec<u8> = (0..6 * PAGE - 10).map(|i| (i / PAGE + 1) as u8).collect();
+        cpu.bus.set_a20(true);
+        cpu.bus.guest_paging = Some(GuestPaging {
+            cr3: memory.cr3,
+            user: true,
+            write_protect: false,
+            pse: false,
+        });
+        cpu.bus.guest_write_bytes(page(0) + 5, &data);
+        assert!(cpu.bus.guest_ram_pages(page(0) + 5, data.len()).is_none());
+        assert!(!cpu.bus.guest_faulted());
+        // One page is there again once it was read, and stays there.
+        let at = PAGE as usize + 100;
+        let mut read = [0; 200];
+        cpu.bus.guest_read_bytes(page(0) + 5 + at as u32, &mut read);
+        let pages = cpu.bus.guest_ram_pages(page(0) + 5 + at as u32, read.len());
+        let pages = pages.expect("a page that is there");
+        assert_eq!(pages.run(cpu.bus.ram(), 0), &data[at..at + read.len()]);
+        assert_eq!(read, data[at..at + read.len()]);
+    }
+
     /// An image of more pages than the pool has, mapped page by page as
     /// the loader maps one and then written whole: its pages go out to
     /// the page file to make room for the next, every byte reads back,
