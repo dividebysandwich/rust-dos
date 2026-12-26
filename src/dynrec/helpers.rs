@@ -184,6 +184,8 @@ pub struct JitCtx {
     pub lazy_fn: usize,
     pub lazy: [u32; 3],
     pub lazy_code: u32,
+    /// Where ARM64's `operand_routine` keeps its return address.
+    pub link: u64,
     /// Calls of the functions above, for the statistics.
     pub calls: super::Calls,
     /// Whether writes to the VGA's graphics window are plain ones into its
@@ -655,6 +657,8 @@ pub const CTX_SMC_LO: i32 = offset_of!(JitCtx, smc_lo) as i32;
 pub const CTX_LAZY_FN: i32 = offset_of!(JitCtx, lazy_fn) as i32;
 pub const CTX_LAZY: i32 = offset_of!(JitCtx, lazy) as i32;
 pub const CTX_LAZY_CODE: i32 = offset_of!(JitCtx, lazy_code) as i32;
+#[cfg_attr(not(target_arch = "aarch64"), allow(dead_code))]
+pub const CTX_LINK: i32 = offset_of!(JitCtx, link) as i32;
 pub const CTX_SMC_HI: i32 = offset_of!(JitCtx, smc_hi) as i32;
 pub const CTX_FLAGS: i32 = offset_of!(JitCtx, flags) as i32;
 pub const CTX_FPU: i32 = offset_of!(JitCtx, fpu) as i32;
@@ -752,6 +756,7 @@ impl JitCtx {
             lazy_fn: jit_lazy_flags as *const () as usize,
             lazy: [0; 3],
             lazy_code: 0,
+            link: 0,
             calls: super::Calls { fallback: vec![0; iced_x86::Mnemonic::values().len()], ..super::Calls::default() },
             vga_ok: 0,
             vga_wrote: 0,
