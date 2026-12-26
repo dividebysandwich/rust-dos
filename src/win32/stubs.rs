@@ -366,7 +366,8 @@ pub fn stub_address(dll: usize, api: usize) -> u32 {
 fn legacy_layouts(dll: &Dll) -> &'static [(usize, usize)] {
     match dll.name {
         // Roots, frames and devices, then viewports, lights and arrays in
-        // the second RX page, and mesh builders in the third.
+        // the second RX page, and mesh builders and user visuals in the
+        // third.
         "D3DRM.DLL" => &[
             (56, 1),
             (64, 3),
@@ -377,6 +378,7 @@ fn legacy_layouts(dll: &Dll) -> &'static [(usize, usize)] {
             (292, 24),
             (361, 32),
             (385, 39),
+            (459, 44),
         ],
         "DSOUND.DLL" => &[(77, 7)],
         // Through CoFileTimeNow, before the menu descriptor exports, and
