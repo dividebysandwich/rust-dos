@@ -41,27 +41,27 @@ the jump ball from it. The plan uses a Voodoo3 in software, a Pentium
 II, 128 MB, and 250000 cycles/ms, starting at `2000-01-03 12:00:00`. Its
 answers hold the card's triangle count after setup culling
 (`video.voodoo.triangles`). The last stop shows the first possession at
-11:53 in the first quarter.
+11:52 in the first quarter.
 
 ### Results
 
-On `c7ec70f92`, the Voodoo3 counter rises from 13,357,404 to 16,458,353
-triangles in the 12 emulated seconds from jump ball to the first
-possession. The log shows calls to `GLIDE3X._grDrawTriangle@12` and
-`GLIDE3X._grAADrawTriangle@24`.
+On the branch of #5439 at `9aadc8376`, the Voodoo3 counter rises from
+13,329,295 to 16,494,132 triangles in the 12 emulated seconds from jump ball
+to the first possession. The log shows calls to `GLIDE3X._grDrawTriangle@12`
+and `GLIDE3X._grAADrawTriangle@24`.
 
 | Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers |
 |---|---|---|---|---|
-| 1000 | 1000000006 | 146057335 | none | `c6772e7a9b3cd47bd44a6364bb56d857` |
-| title+13440 | 165840000002 | 39165055824 | `b683d13684d83c6945e503bafe533d86` | `3fe6d6699b702a130da3d28bafba70be` |
-| title+17440 | 169840000002 | 39993931675 | `335737782fb94b6dfdb542be3a788113` | `45d8aa07bbd6f817c9fd43e90cad6407` |
-| title+21440 | 173846179294 | 40705031783 | `799447a5f73dc46ef7c0a4fe15d32468` | `56ea872f216cffd03215b16f94b26eb6` |
-| arena+20840 | 217841000002 | 50060211354 | `f4b18bcef58e72f629f8adcf8da7c522` | `d39aedc8748e77d6abea331cbf980a1d` |
-| arena+69840 | 266850559178 | 58993197466 | `15f7bb2a6d1058fc588339d053e0732c` | `f3a697750e0caf41e295c4a87297c5af` |
-| arena+79840 | 276841000002 | 61002396423 | `443a4803dff2fb2a0640be0d62a9d5b7` | `a190537ed81afcfd22f326fab8dd1290` |
-| arena+91840 | 288841000002 | 63509899493 | `3e56153ed34d9f5de624b11cca3016c7` | `73751c4799f4ed02585506c4aef0849d` |
+| 1000 | 1000000006 | 146250727 | none | `858df860f2b55aaf9ee0c3649ec3c522` |
+| title+13440 | 166930000002 | 39427602275 | `0fe3475c4c06dcb5ed7bb6312a3ae06e` | `60924e074ac5758669f4ffd2f9f2e666` |
+| title+17440 | 170930000002 | 40258641303 | `61ddd3ac8309b0c657a95d73409f0bea` | `6248e0e20ddf04866bea94109a6f3639` |
+| title+21440 | 174930000002 | 40968568146 | `ad2379408ce6990cf38c8480c0cec330` | `5a53fd829c9c3737ddcc21e5d71cb787` |
+| arena+20840 | 218388187134 | 50198926105 | `068e164512c35f7ec353bcc5d3340342` | `4dd407f8812e720ca7ff84b76ec0e8c1` |
+| arena+69840 | 267384396430 | 59140111674 | `37918e9142e2d8ce363f12d6eb3bdb75` | `bae0f5e3b7dec9eabb53ca5b0af7faf4` |
+| arena+79840 | 277380000002 | 61103706020 | `e868adccbd59e018f3716e94871957b3` | `9f846effd0e7918966f28c1bb0083212` |
+| arena+91840 | 289380000002 | 63721556220 | `b848beca0ca5be4f70dd879eb3fe7966` | `e235d6d27dc2e2cbd2a06ad3a1c814e6` |
 
 | Wait | Event | Emulated time (ns) | Instructions | Waited (ms) |
 |---|---|---|---|---|
-| title | wait_frame | 152400000002 | 36840518239 | 151389 |
-| arena | wait_frame | 197001350926 | 45422170280 | 22921 |
+| title | wait_frame | 153490000002 | 37110152137 | 152479 |
+| arena | wait_frame | 197540000002 | 45551150106 | 22359 |
