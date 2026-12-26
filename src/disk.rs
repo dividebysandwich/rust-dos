@@ -726,8 +726,19 @@ impl Drive {
     /// only joined its images leaves for a drive that is mounted from it
     /// (`DiskController::take_from_others`).
     fn holds(&self, image: &Path) -> bool {
-        self.own_images().iter().any(|own| own == image)
-            || self.images.get(self.image).is_some_and(|now| now == image)
+        self.holds_one(|own| own == image)
+    }
+
+    /// `holds`, for an image that `is` tells.
+    fn holds_one(&self, is: impl Fn(&Path) -> bool) -> bool {
+        self.own_images().iter().chain(self.images.get(self.image)).any(|image| is(image))
+    }
+
+    /// `holds`, for the image `inner` of the archive at `archive`. Each
+    /// mount of an archive gives its images paths of its own (`layerN:/`).
+    fn holds_of_archive(&self, archive: &Path, inner: &str) -> bool {
+        self.overlay.as_ref().is_some_and(|o| o.lower == archive)
+            && self.holds_one(|image| hostfs::layer_path(image).eq_ignore_ascii_case(inner))
     }
 
     /// The mount that has image `index` in the drive, and the image's

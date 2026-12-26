@@ -900,6 +900,28 @@ fn a_picked_disc_is_the_players_yes() {
     }
 }
 
+/// A drive of a list of discs moves with the one that is in.
+#[test]
+fn a_list_moves_with_the_disc_that_is_in() {
+    let base = crate::test_dir::path("given-list-moves");
+    fs::create_dir_all(&base).unwrap();
+    let disc = crate::cdrom::iso9660::primary_iso_disc();
+    let discs = ["1.ISO", "2.ISO"].map(|name| base.join(name));
+    for path in &discs {
+        fs::write(path, &disc).unwrap();
+    }
+    let mut cpu = Cpu::new(base.clone());
+    let list = MountOptions {
+        kind: DriveKind::CdRom,
+        more_images: vec![discs[1].clone()],
+        ..Default::default()
+    };
+    cpu.bus.mount_drive(3, &discs[0], list, false).unwrap();
+    cpu.bus.select_image(3, 1).unwrap();
+    cpu.bus.remount_drive(3, 4).unwrap();
+    assert_eq!(cpu.bus.disk.images(4).unwrap().1, 1);
+}
+
 /// A floppy that the machine may only read doesn't join a drive that would
 /// write to it.
 #[test]

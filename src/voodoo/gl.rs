@@ -4379,11 +4379,26 @@ pub(crate) mod tests {
     }
 
     pub(crate) fn test_context(title: &str) -> TestContext {
+        test_context_of(title, (sdl3::video::GLProfile::Core, 3, 3))
+    }
+
+    /// `test_context` with OpenGL ES 3.0, from a driver for OpenGL ES
+    /// (`libEGL` and `libGLESv2`, on Windows ANGLE's beside the test
+    /// program) where there is one.
+    pub(crate) fn test_context_es(title: &str) -> TestContext {
+        sdl3::hint::set("SDL_OPENGL_ES_DRIVER", "1");
+        test_context_of(title, (sdl3::video::GLProfile::GLES, 3, 0))
+    }
+
+    fn test_context_of(
+        title: &str,
+        (profile, major, minor): (sdl3::video::GLProfile, u8, u8),
+    ) -> TestContext {
         let sdl = sdl3::init().unwrap();
         let video = sdl.video().unwrap();
         let attrs = video.gl_attr();
-        attrs.set_context_profile(sdl3::video::GLProfile::Core);
-        attrs.set_context_version(3, 3);
+        attrs.set_context_profile(profile);
+        attrs.set_context_version(major, minor);
         let window = video.window(title, 8, 8).opengl().hidden().build().unwrap();
         let context = window.gl_create_context().unwrap();
         // SAFETY: this thread owns the current SDL OpenGL context.

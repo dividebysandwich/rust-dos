@@ -75,7 +75,7 @@ pub struct Guard {
     pub page: u32,
     pub phys: u32,
     /// The target's mode (`Key::mode`), which a return after a far
-    /// transfer must be in (`helpers::far_goes_on`).
+    /// transfer (`helpers::far_goes_on`) or a segment load must be in.
     pub mode: u32,
 }
 

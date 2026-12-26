@@ -2147,6 +2147,43 @@ fn existing_lines_change_in_place() {
     );
 }
 
+/// Issue 4285: with C: moved to D: and left empty, the next start took the
+/// current folder as C: again.
+#[test]
+fn an_empty_c_is_saved_and_read_back() {
+    let settings = Settings::default();
+    let spec = |drive, path: &str| {
+        Some(MountSpec { drive, path: path.into(), opts: Default::default() })
+    };
+    let read = |text: &str| parse(text, Path::new("/cfg"), None);
+    let moved = [(2, None), (3, spec(3, "/games"))];
+    for (text, saved) in [
+        ("[drives]\nC=/games\n", "[drives]\nC=\nD=/games\n"),
+        ("[drives]\nC = /games\n", "[drives]\nC =\nD=/games\n"),
+        ("[drives]\nE=/e\n", "[drives]\nE=/e\nC=\nD=/games\n"),
+    ] {
+        let now = update_text(text, &settings, &settings, &moved, None);
+        assert_eq!(now, saved);
+        let config = read(&now);
+        assert!(config.warnings.is_empty(), "{:?}", config.warnings);
+        assert!(config.empty_c && config.drive(2).is_none());
+        assert_eq!(config.drive(3), spec(3, "/games").as_ref());
+        // The player's own folder takes its place.
+        let own = update_text(&now, &settings, &settings, &[(2, spec(2, "/own"))], None);
+        let config = read(&own);
+        assert!(!config.empty_c && config.warnings.is_empty(), "{own}");
+        assert_eq!(config.drive(2), spec(2, "/own").as_ref());
+    }
+    // The last line counts, as for a drive.
+    let config = read("[drives]\nC=/games\nC=\n");
+    assert!(config.empty_c && config.drives.is_empty() && config.warnings.len() == 1);
+    let config = read("[drives]\nC=\nC=/games\n");
+    assert!(!config.empty_c && config.drives.len() == 1 && config.warnings.len() == 1);
+    // Another drive without a path is a mistake.
+    let config = read("[drives]\nD=\n");
+    assert!(!config.empty_c && config.warnings.len() == 1);
+}
+
 #[test]
 fn disks_mounted_by_number_are_saved_by_number() {
     use crate::disk::numbered_drive;

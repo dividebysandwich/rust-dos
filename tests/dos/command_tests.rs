@@ -227,6 +227,10 @@ fn unmount_c_releases_the_old_folder_before_mounting_another() {
     assert_eq!(run(&mut cpu, "CD"), "Z:\\");
     assert!(cpu.bus.disk.read_file(handle, 1).is_err());
     assert_eq!(run(&mut cpu, "TYPE C:\\MARK.TXT"), "File not found - C:\\MARK.TXT");
+    // What stops a mount on the empty C: isn't what was on it.
+    let file = base.join("old/MARK.TXT");
+    let out = run(&mut cpu, &format!("{mount} -overlay \"{}\"", file.display()));
+    assert!(!out.contains("is mounted") && !out.contains("MOUNT -u C"), "{out}");
     assert!(run(&mut cpu, &mount).starts_with("Drive C: is mounted"));
     run(&mut cpu, "C:");
     assert_eq!(run(&mut cpu, "TYPE MARK.TXT"), "replacement");

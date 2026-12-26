@@ -474,6 +474,9 @@ pub struct Config {
     pub hotkeys: crate::hotkeys::HotkeySettings,
     /// `[drives]` entries in file order, at most one per drive.
     pub drives: Vec<MountSpec>,
+    /// `[drives]` has `C=` with nothing after it: C: starts empty, where
+    /// it is the current folder without a line.
+    pub empty_c: bool,
     /// `[autoexec]` command lines in file order.
     pub autoexec: Vec<String>,
     /// A game profile's name (`[game]`, see games.rs).

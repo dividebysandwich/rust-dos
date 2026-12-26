@@ -236,12 +236,14 @@ pub fn with_drive(new: &NewGame, drive: u8) -> NewGame {
 /// `mounted` has it now, also where the configuration mounts it the
 /// same, so the game plays with it whatever the configuration mounts
 /// later. A folder or image given as a relative path gets its full path,
-/// as the profile's folder isn't the one it was relative to.
+/// as the profile's folder isn't the one it was relative to. An empty C:
+/// isn't a drive that the game plays with, and no line of its profile.
 pub fn profile_drives(
     mut changes: Vec<DriveChange>,
     mounted: &std::collections::BTreeMap<u8, MountSpec>,
     keep: impl IntoIterator<Item = u8>,
 ) -> Vec<DriveChange> {
+    changes.retain(|(drive, spec)| *drive != crate::disk::DRIVE_C || spec.is_some());
     for drive in keep {
         if !changes.iter().any(|(d, _)| *d == drive)
             && let Some(spec) = mounted.get(&drive)
@@ -539,6 +541,11 @@ pub fn prepare_with_launcher(
     let below = config::parse(&base_text, dir, home);
     let mut warnings = own.warnings_over(&layered, &below);
     warnings.extend(left_out);
+    if own.empty_c {
+        let warning = "C= without a folder or image is for the configuration file: \
+                       the game starts with the C: there is";
+        warnings.push(warning.to_string());
+    }
     let boot_images = boots_of(&own);
     let imported = own.game_source.is_some() || own.game_checked.is_some();
     let came_with = imported || kept_profiles(dir).is_some();
@@ -2274,9 +2281,24 @@ pub fn off_other_shares(drives: &[MountSpec], near: &[PathBuf]) -> hostfs::OffSh
     hostfs::keep_off_shares(&own.chain(near).collect::<Vec<_>>())
 }
 
+/// Unmount the drives on other letters that have an image of `spec`, which
+/// couldn't be mounted otherwise: the player can have moved it there. Those
+/// of `keep` stay, and `spec`'s mount then says what is wrong.
+pub fn make_way(cpu: &mut Cpu, spec: &MountSpec, keep: &[MountSpec]) {
+    for drive in cpu.bus.disk.others_with(spec) {
+        let stays = keep.iter().any(|kept| kept.drive == drive);
+        if !stays && cpu.bus.shell_unmount(drive).is_ok() {
+            let [was, now] = [drive, spec.drive].map(crate::disk::drive_name);
+            let path = spec.path.display();
+            cpu.bus.log_string(&format!("[DISK] {path} goes from drive {was} to drive {now}"));
+        }
+    }
+}
+
 /// Mount a game profile's `drives` as it starts, each over what the
-/// letter had. What couldn't be mounted, one line a drive: the front end
-/// ends the start with it, since the game would run without the drive.
+/// letter had. An image that another letter has leaves it until the game
+/// ends. What couldn't be mounted, one line a drive: the front end ends the
+/// start with it, since the game would run without the drive.
 ///
 /// `saves` is the game's folder in the saves, for what its batch files
 /// mount.
@@ -2288,7 +2310,8 @@ pub fn mount_profile_drives(
 ) -> Vec<String> {
     let _off = near.map(|near| off_other_shares(drives, near));
     let mut failed = Vec::new();
-    for spec in drives {
+    for (at, spec) in drives.iter().enumerate() {
+        make_way(cpu, spec, &drives[..at]);
         if let Err(e) = cpu.bus.mount_drive(spec.drive, &spec.path, spec.opts.clone(), true) {
             let key = crate::disk::drive_key(spec.drive);
             let path = spec.path.display();
@@ -2405,9 +2428,11 @@ pub fn restore_drives(cpu: &mut Cpu, mut before: Vec<DriveBefore>) -> Vec<String
             .map(|discs| (discs.images.clone(), discs.at))
     };
     let mut errors = Vec::new();
+    let current = cpu.bus.disk.get_current_drive();
     // The player's first: a batch file has the others from those.
     before.sort_by_key(|before| (before.by_guest, std::cmp::Reverse(before.drive)));
     let guard = cpu.bus.disk.guard.clone();
+    let mounts: Vec<MountSpec> = before.iter().filter_map(|b| b.mount.clone()).collect();
     for DriveBefore { drive, mount: spec, by_guest, joined } in before {
         let _opening = match by_guest {
             true => Opening::of_given(&guard),
@@ -2420,18 +2445,32 @@ pub fn restore_drives(cpu: &mut Cpu, mut before: Vec<DriveBefore>) -> Vec<String
             continue;
         }
         let result = match spec {
-            Some(spec) => match cpu.bus.mount_drive(drive, &spec.path, spec.opts, true) {
-                Ok(_) => joined.map_or(Ok(()), |joined| cpu.bus.rejoin_discs(drive, joined)),
-                Err(e) => Err(e),
-            },
+            Some(spec) => {
+                // The player can have had one archive on two letters.
+                let mut back = mounts.clone();
+                back.retain(|mount| {
+                    let info = cpu.bus.disk.drive_info(mount.drive);
+                    info.and_then(|info| info.mount).as_ref() == Some(mount)
+                });
+                make_way(cpu, &spec, &back);
+                match cpu.bus.mount_drive(drive, &spec.path, spec.opts, true) {
+                    Ok(_) => joined.map_or(Ok(()), |joined| cpu.bus.rejoin_discs(drive, joined)),
+                    Err(e) => Err(e),
+                }
+            }
             // Drives held in memory (the Ultrasound's patches) are the
             // settings', which are back already.
             None if info.is_some_and(|i| i.kind == crate::disk::DriveKind::Virtual) => continue,
-            None => cpu.bus.unmount_drive(drive),
+            // C: was empty.
+            None => cpu.bus.shell_unmount(drive),
         };
         if let Err(e) = result {
             errors.push(format!("drive {}: {}", crate::disk::drive_key(drive), e));
         }
+    }
+    // The prompt stays where it was, if there is still something there.
+    if !cpu.bus.disk.is_free(current) {
+        cpu.bus.disk.set_current_drive(current);
     }
     errors
 }
@@ -2972,6 +3011,143 @@ mod tests {
         assert!(!cpu.bus.disk.is_by_guest(4));
         assert_eq!(restore_drives(&mut cpu, before), Vec::<String>::new());
         assert!(cpu.bus.disk.is_by_guest(4) && !cpu.bus.disk.is_by_guest(2));
+    }
+
+    /// A game with a C: of its own starts from an empty one, which is empty
+    /// again after it.
+    #[test]
+    fn an_empty_c_is_empty_again_after_a_game() {
+        let dir = crate::test_dir::path("games").join("empty-c");
+        for folder in ["home", "game"] {
+            std::fs::create_dir_all(dir.join(folder)).unwrap();
+        }
+        let mut cpu = Cpu::new(dir.join("home"));
+        cpu.bus.remount_drive(2, 3).unwrap();
+        let before = drives_before(&cpu);
+        let drives = config::parse("[drives]\nC=game\nD=game\n", &dir, None).drives;
+        let failed = mount_profile_drives(&mut cpu, &drives, None, None);
+        assert_eq!(failed, Vec::<String>::new());
+        assert_eq!(restore_drives(&mut cpu, before), Vec::<String>::new());
+        assert!(cpu.bus.disk.is_free(2));
+        let d = cpu.bus.disk.drive_info(3).unwrap();
+        assert!(d.root.unwrap().ends_with("home"));
+        // What was moved can go back to it.
+        cpu.bus.remount_drive(3, 2).unwrap();
+        let c = cpu.bus.disk.drive_info(2).unwrap();
+        assert!(c.root.unwrap().ends_with("home") && cpu.bus.disk.is_free(3));
+    }
+
+    /// A game's disc that the player has moved to another letter since its
+    /// profile was made: the game has it on its own letter, and the player
+    /// has it back after it.
+    #[test]
+    fn a_game_gets_its_disc_from_another_letter() {
+        let dir = std::path::absolute(crate::test_dir::path("games"))
+            .unwrap()
+            .join("other-letter");
+        std::fs::create_dir_all(dir.join("home")).unwrap();
+        let disc = crate::cdrom::iso9660::primary_iso_disc();
+        std::fs::write(dir.join("Play.iso"), disc).unwrap();
+        let drives = |lines: &str| config::parse(&format!("[drives]\n{lines}"), &dir, None).drives;
+        let mut cpu = Cpu::new(dir.join("home"));
+        let own = drives("E=Play.iso cdrom\n");
+        assert_eq!(mount_profile_drives(&mut cpu, &own, None, None), Vec::<String>::new());
+        let before = drives_before(&cpu);
+        let game = drives("D=Play.iso cdrom\n");
+        assert_eq!(mount_profile_drives(&mut cpu, &game, None, None), Vec::<String>::new());
+        assert!(!cpu.bus.disk.is_free(3) && cpu.bus.disk.is_free(4));
+        // A profile that has it twice is still wrong.
+        let twice = drives("D=Play.iso cdrom\nE=Play.iso cdrom\n");
+        assert_eq!(mount_profile_drives(&mut cpu, &twice, None, None).len(), 1);
+        assert_eq!(restore_drives(&mut cpu, before), Vec::<String>::new());
+        assert!(cpu.bus.disk.is_free(3) && !cpu.bus.disk.is_free(4));
+    }
+
+    /// The same for a disk image in an archive, whose changes are in a
+    /// folder: the game finds what was saved on the other letter, and the
+    /// player what the game saved. Both letters had the image, each with
+    /// changes of its own.
+    #[test]
+    fn a_game_gets_its_zipped_disk_with_its_changes_from_another_letter() {
+        let dir = std::path::absolute(crate::test_dir::path("games"))
+            .unwrap()
+            .join("other-letter-zip");
+        std::fs::create_dir_all(dir.join("home")).unwrap();
+        let disk = crate::diskimage::DiskImage::blank_hard_disk("hd.img", 8 << 20, None).unwrap();
+        disk.copy_to(&dir.join("hd.img")).unwrap();
+        let image = std::fs::read(dir.join("hd.img")).unwrap();
+        let zip = crate::archive::zip::tests::zip(&[("hd.img", &image, false)]);
+        std::fs::write(dir.join("disk.zip"), zip).unwrap();
+        // Read beside the archive, so it has to be said for whom.
+        let dosc = crate::archive::zip::tests::zip(&[("NOTE.TXT", b"note", false)]);
+        std::fs::write(dir.join("disk.dosc"), dosc).unwrap();
+        let drives = |lines: &str| config::parse(&format!("[drives]\n{lines}"), &dir, None).drives;
+        let save = |cpu: &mut Cpu, name: &str| {
+            let file = cpu.bus.disk.create_file(name, 0x100).unwrap();
+            assert!(cpu.bus.disk.close_file(file));
+        };
+        // By the archive, and by the image in it.
+        for (at, path) in ["disk.zip", "disk.zip/hd.img"].into_iter().enumerate() {
+            let mut cpu = Cpu::new(dir.join("home"));
+            let own = drives(&format!("E=disk.zip -overlay changes{at}\n"));
+            assert_eq!(mount_profile_drives(&mut cpu, &own, None, None), Vec::<String>::new());
+            save(&mut cpu, "E:\\OWN.SAV");
+            let before = drives_before(&cpu);
+            let game = drives(&format!("D={path} -overlay changes{at}\n"));
+            assert_eq!(mount_profile_drives(&mut cpu, &game, None, None), Vec::<String>::new());
+            assert!(cpu.bus.disk.is_free(4) && cpu.bus.disk.exists("D:\\OWN.SAV"), "{path}");
+            save(&mut cpu, "D:\\GAME.SAV");
+            assert_eq!(restore_drives(&mut cpu, before), Vec::<String>::new());
+            assert!(cpu.bus.disk.is_free(3) && cpu.bus.disk.exists("E:\\GAME.SAV"), "{path}");
+        }
+        // The player's archive on two letters is on both again, whichever
+        // of them the game had.
+        std::fs::create_dir_all(dir.join("other")).unwrap();
+        for game in ["D=other\n", "E=other\n", "D=disk.zip\n", "F=disk.zip -overlay changes2\n"] {
+            let mut cpu = Cpu::new(dir.join("home"));
+            let own = drives("D=disk.zip\nE=disk.zip -overlay changes2\n");
+            for spec in &own {
+                let opts = spec.opts.clone();
+                cpu.bus.mount_drive(spec.drive, &spec.path, opts, false).unwrap();
+            }
+            let before = drives_before(&cpu);
+            let failed = mount_profile_drives(&mut cpu, &drives(game), None, None);
+            assert_eq!(failed, Vec::<String>::new());
+            assert_eq!(restore_drives(&mut cpu, before), Vec::<String>::new());
+            for spec in &own {
+                let info = cpu.bus.disk.drive_info(spec.drive);
+                assert_eq!(info.and_then(|info| info.mount).as_ref(), Some(spec), "{game}");
+            }
+            assert!(cpu.bus.disk.is_free(5), "{game}");
+        }
+    }
+
+    /// A drive that the player moved to a lower letter while a game played
+    /// is on its own again after it: its image was still on the other then,
+    /// and couldn't be mounted.
+    #[test]
+    fn a_drive_moved_during_a_game_goes_back() {
+        let dir = std::path::absolute(crate::test_dir::path("games"))
+            .unwrap()
+            .join("moved");
+        std::fs::create_dir_all(dir.join("home")).unwrap();
+        let iso = dir.join("Play.iso");
+        std::fs::write(&iso, crate::cdrom::iso9660::primary_iso_disc()).unwrap();
+        let mut cpu = Cpu::new(dir.join("home"));
+        let kind = crate::disk::DriveKind::CdRom;
+        let opts = crate::disk::MountOptions {
+            kind,
+            ..Default::default()
+        };
+        cpu.bus.mount_drive(4, &iso, opts, false).unwrap();
+        let before = drives_before(&cpu);
+        cpu.bus.remount_drive(4, 3).unwrap();
+        cpu.bus.remount_drive(2, 5).unwrap();
+        assert_eq!(restore_drives(&mut cpu, before), Vec::<String>::new());
+        let on = |drive| cpu.bus.disk.drive_info(drive).and_then(|info| info.mount);
+        assert_eq!(on(4).unwrap().path, iso);
+        assert!(on(2).unwrap().path.ends_with("home"));
+        assert!(on(3).is_none() && on(5).is_none());
     }
 
     /// A disc that the player picks while a game plays is in its drive

@@ -167,6 +167,9 @@ fn check(
         };
         homes.into_iter().find_map(|home| {
             let config = super::parse(&format!("[drives]\n{line}\n"), base, home);
+            if config.empty_c {
+                return None;
+            }
             let Some(spec) = config.drives.first() else {
                 let value = line.split_once('=').map_or("", |(_, value)| value.trim());
                 let why = config
@@ -767,6 +770,14 @@ mod tests {
         // For a drive only: a setting's path stays in the folder.
         let font = "[sound]\nsoundfont=../os/confine-own.img\n";
         assert_eq!(confine(font, &game, &game, &[], None).notes.len(), 1);
+    }
+
+    /// An empty C: names nothing outside the folder.
+    #[test]
+    fn an_empty_c_stays() {
+        let game = scratch("empty-c");
+        let confined = confine("[drives]\nC=\n", &game, &game, &[], None);
+        assert_eq!((confined.notes, confined.text.as_str()), (vec![], "[drives]\nC=\n"));
     }
 
     /// A drive that was allowed is the one with its options: the same

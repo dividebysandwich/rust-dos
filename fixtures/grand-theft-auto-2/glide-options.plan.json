@@ -151,7 +151,23 @@
     "ms": 7000,
     "limit_ms": 57000
    },
-   "shot": "options"
+   "shot": "options",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 594,
+     "y": 639
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 12000,
+    "limit_ms": 62000
+   },
+   "shot": "back"
   }
  ]
 }

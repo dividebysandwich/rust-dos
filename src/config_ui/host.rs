@@ -13,7 +13,14 @@ pub trait Host {
     /// or a problem.
     fn apply(&mut self, settings: &Settings) -> Result<Option<String>, String>;
     fn mount(&mut self, spec: MountSpec, replace: bool) -> Result<PathBuf, String>;
+    /// Unmount `drive`. C:, which DOS always has, is left empty.
     fn unmount(&mut self, drive: u8) -> Result<(), String>;
+    /// The drive `from` as `to`, a free letter, with all it has mounted
+    /// (`Bus::remount_drive`). C: is left empty.
+    fn remount(&mut self, from: u8, to: u8) -> Result<(), String> {
+        let _ = (from, to);
+        Err("Drives keep their letters here".to_string())
+    }
     fn drives(&self) -> Vec<DriveInfo>;
     /// Save the settings and the drives to the configuration file, or the
     /// settings to the profile of the game playing, whose lines for

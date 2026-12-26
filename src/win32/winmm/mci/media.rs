@@ -373,6 +373,18 @@ impl Pictures {
     /// The frame `n` of `media` as rows of 24-bit pixels from the top,
     /// `stride` bytes each, in a DIB's order: blue, green, red.
     pub fn rows(&mut self, media: &Media, n: u32, stride: usize) -> Option<Vec<u8>> {
+        self.rows_for(media, n, stride, false)
+    }
+
+    /// `rows`, of a picture that goes to a YUV output if `yuv`: there an
+    /// Indeo 5 film's transparent pixels don't take their colour.
+    pub fn rows_for(
+        &mut self,
+        media: &Media,
+        n: u32,
+        stride: usize,
+        yuv: bool,
+    ) -> Option<Vec<u8>> {
         match &media.video {
             Kind::None => None,
             Kind::Mpeg(v) => {
@@ -385,8 +397,8 @@ impl Pictures {
                 p.frame(v, n).map(|f| mpeg::bgr_rows(f, stride))
             }
             Kind::Avi(v) => {
-                if !matches!(self, Pictures::Avi(_)) {
-                    *self = Pictures::Avi(avi::Pictures::default());
+                if !matches!(self, Pictures::Avi(p) if p.whole() == yuv) {
+                    *self = Pictures::Avi(avi::Pictures::new(yuv));
                 }
                 let Pictures::Avi(p) = self else {
                     return None;

@@ -1966,8 +1966,8 @@ const S_PALETTE: usize = 9;
 /// windows are then to show again.
 const S_OWNED: usize = 10;
 /// What the focus does: 1, a window minimized loses it if it is in it;
-/// 2, the active window restored from minimized takes it if no window
-/// has it.
+/// 2, a top-level window restored from minimized takes it, and gets
+/// WM_ACTIVATE.
 const S_FOCUS: usize = 11;
 /// Whether SW_MINIMIZE minimizes the foreground window, which then
 /// gives the activation to another window (step 4).
@@ -1979,7 +1979,8 @@ const S_UNFOCUSED: usize = 13;
 /// 4), or 0, which RestoreDefaultPalette is given.
 const S_ACTIVATED: usize = 14;
 /// Whether the active window that hides was the first one active
-/// (`input::first_active`), for step 8.
+/// (`input::first_active`), or the window that SW_MINIMIZE minimized is
+/// another thread's and leaves the front, for step 8.
 const S_CANCEL: usize = 15;
 const SHOW_SCRATCH: u32 = 40;
 
@@ -2125,7 +2126,6 @@ pub fn show_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 };
                 let (style, rect) = (w.style, w.rect);
                 let child = is_child_style(style);
-                let active = state.is_active(hwnd);
                 let mut swp = 0;
                 let mut new = rect;
                 let mut show = true;
@@ -2139,7 +2139,10 @@ pub fn show_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                         }
                         show = false;
                         swp |= SWP_HIDEWINDOW | SWP_NOSIZE | SWP_NOMOVE;
-                        if !active {
+                        // Only the caller's own active window hides as an
+                        // active one. Another thread's isn't raised either
+                        // (fixtures/probe-show-other-thread, 17 and 18).
+                        if super::input::active(cpu) != hwnd {
                             swp |= SWP_NOACTIVATE | SWP_NOZORDER;
                         }
                     }
@@ -2320,7 +2323,9 @@ pub fn show_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             2 => {
                 // The active window hidden: another is activated, after
                 // WM_WINDOWPOSCHANGED, as in Wine's WmHideOverlappedSeq.
-                if cmd == SW_HIDE && user(cpu).is_active(hwnd) {
+                // Another thread's window stays the active one, hidden
+                // (fixtures/probe-show-other-thread).
+                if cmd == SW_HIDE && super::input::active(cpu) == hwnd {
                     t.step = 8;
                     let how = super::input::HIDDEN;
                     let first = super::input::first_active(user(cpu), hwnd, how);
@@ -2336,12 +2341,20 @@ pub fn show_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 // DefWindowProc answer releases it. A window hidden
                 // otherwise keeps it (fixtures/probe-capture-hidden).
                 // A queue that lost the foreground has no active window
-                // by now (DeactivateQueue).
+                // by now (DeactivateQueue). Another thread's window gets it
+                // from its own thread, just before that hears that it
+                // isn't active any more (fixtures/probe-show-other-thread,
+                // 41).
                 t.step = if cmd == SW_HIDE { 6 } else { 4 };
                 let state = user(cpu);
                 let queue = state.window_queue(hwnd);
                 let first = t.var(S_CANCEL) != 0;
                 if let Some(capture) = super::input::capture_to_cancel(state, queue, first) {
+                    let of = state.window_queue(capture);
+                    if of != super::input::current_queue(cpu) {
+                        let args = [capture, WM_CANCELMODE, 0, 0];
+                        return Next::call(address_of(cpu, "SendNotifyMessageA"), &args, t.step);
+                    }
                     return send(cpu, capture, WM_CANCELMODE, 0, 0, t.step);
                 }
             }
@@ -2359,23 +2372,36 @@ pub fn show_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                     }
                     return Next::Done(was as u32);
                 }
-                // A window minimized loses the focus if it is in it, and
-                // the active window restored from minimized takes it, as
-                // on Windows 98 SE (fixtures/probe-savebits-static).
+                // A window minimized loses the focus if it is in it, as on
+                // Windows 98 SE (fixtures/probe-savebits-static). Another
+                // thread's keeps it (fixtures/probe-show-other-thread).
                 let focus_rule = t.var(S_FOCUS);
-                if focus_rule != 0 {
-                    t.set(S_FOCUS, 0);
+                // The windows it owns show before it takes the focus
+                // (fixtures/probe-ddraw-deactivate, 95 to 103).
+                if focus_rule == 2 && t.var(S_OWNED) != 0 {
+                    t.set(S_OWNED, 0);
+                    return Next::call(address_of(cpu, "ShowOwnedPopups"), &[hwnd, TRUE], 6);
+                }
+                t.set(S_FOCUS, 0);
+                if focus_rule == 1 {
                     let focus = super::input::focus(cpu);
                     let state = user(cpu);
-                    let inside = focus != 0 && (focus == hwnd || state.is_descendant(hwnd, focus));
-                    if focus_rule == 1 && inside {
-                        t.step = 6;
+                    if focus != 0 && (focus == hwnd || state.is_descendant(hwnd, focus)) {
                         return Next::call(address_of(cpu, "SetFocus"), &[0], 6);
                     }
-                    if focus_rule == 2 && focus == 0 && state.is_active(hwnd) {
-                        t.step = 6;
-                        return Next::call(address_of(cpu, "SetFocus"), &[hwnd], 6);
+                }
+                // One restored from minimized takes it, which activates it
+                // in its queue. That only works in the caller's own queue,
+                // so another thread's window gets the focus from its
+                // DefWindowProc, as it answers the WM_ACTIVATE that every
+                // top-level window restored so is sent.
+                if focus_rule == 2 {
+                    t.step = 9;
+                    let queue = super::input::current_queue(cpu);
+                    if user(cpu).window_queue(hwnd) == queue {
+                        return Next::call(address_of(cpu, "SetFocus"), &[hwnd], 9);
                     }
+                    continue;
                 }
                 let state = user(cpu);
                 let Some(w) = state.window_mut(hwnd) else {
@@ -2394,6 +2420,12 @@ pub fn show_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                     return send(cpu, hwnd, WM_SIZE, wp, size, 3);
                 }
                 t.step = 4;
+            }
+            9 => {
+                t.step = 6;
+                if user(cpu).is_window(hwnd) {
+                    return send(cpu, hwnd, WM_ACTIVATE, super::input::WA_ACTIVE, 0, 6);
+                }
             }
             3 => {
                 let client = user(cpu).window(hwnd).map(|w| w.client).unwrap_or_default();
@@ -2421,6 +2453,11 @@ pub fn show_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                         // later, so the foreground window isn't it yet.
                         let next = super::input::other_window(cpu, hwnd, super::input::MINIMIZED);
                         t.set(S_ACTIVATED, next);
+                        let state = user(cpu);
+                        let leaves = state.foreground_window() == hwnd
+                            && state.window_queue(next) != state.window_queue(hwnd);
+                        let theirs = super::input::active(cpu) != hwnd;
+                        t.set(S_CANCEL, (leaves && theirs) as u32);
                         let args = [hwnd, super::input::MINIMIZED];
                         return Next::call(address_of(cpu, "ActivateOtherWindow"), &args, 8);
                     }
