@@ -127,7 +127,9 @@ impl Machine {
         if let Some(game) = &self.game {
             let file = self.profile_file(&game.id);
             let text = fs::read_to_string(&file).unwrap_or_default();
-            if sets(&text, &file) {
+            // With the almanac's settings the core options' memory isn't the
+            // game's (`games::prepare`).
+            if sets(&text, &file) || rust_dos::almanac_note::Note::is_in(&text) {
                 return "the settings window (Ctrl+F12 or L3+R3), save with F2".to_string();
             }
         }
@@ -182,6 +184,7 @@ impl Machine {
             let text = format!("{}.conf: {}", id, failed.join("; "));
             self.cpu.bus.log_string(&format!("[CONFIG] {}", text));
             self.end_game(ActiveGame {
+                to_name: Vec::new(),
                 id: id.to_string(),
                 name: prepared.name,
                 saved: settings,
@@ -240,6 +243,7 @@ impl Machine {
             prepared.own_win32_depth,
         );
         self.game = Some(ActiveGame {
+            to_name: Vec::new(),
             id: id.to_string(),
             name: prepared.name,
             saved,

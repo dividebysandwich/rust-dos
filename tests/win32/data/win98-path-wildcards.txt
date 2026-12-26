@@ -1,0 +1,1186 @@
+version c0000a04
+path C:\WP\DIR
+  attributes C:\WP\DIR: 10 error 4660
+  attributes C:\WP\DIR\F.TXT: 20 error 4660
+  attributes C:\WP\DIR\N: ffffffff error 2
+  attributes_ex C:\WP\DIR\F.TXT: 1 error 4660, 20
+  set_attributes C:\WP\DIR\F.TXT: 1 error 4660, C:\WP\DIR\F.TXT 1
+  mkdir C:\WP\DIR: 0 error 183
+  mkdir C:\WP\DIR\N: 1 error 4660, C:\WP\DIR\N 10
+  mkdir_ex to C:\WP\DIR\N: 1 error 4660, C:\WP\DIR\N 10
+  mkdir_ex like C:\WP\DIR: 1 error 4660, C:\WP\DIR\N 10
+  rmdir C:\WP\DIR\OLD: 1 error 4660, C:\WP\DIR\OLD ffffffff
+  open C:\WP\DIR\F.TXT: 1 error 4660
+  open C:\WP\DIR\N: 0 error 2
+  create_new C:\WP\DIR\N: 1 error 4660, C:\WP\DIR\N 20
+  create C:\WP\DIR\N: 1 error 0, C:\WP\DIR\N 20
+  OpenFile C:\WP\DIR\F.TXT: 1 error 4660, of C:\WP\DIR\F.TXT
+  _lcreat C:\WP\DIR\N: 1 error 0, C:\WP\DIR\N 20
+  _lopen C:\WP\DIR\F.TXT: 1 error 4660
+  OpenFile parse C:\WP\DIR\F.TXT: 0 error 4660, of C:\WP\DIR\F.TXT
+  OpenFile delete C:\WP\DIR\F.TXT: 1 error 4660, C:\WP\DIR\F.TXT ffffffff
+  watch C:\WP\DIR: 1 error 0
+  delete C:\WP\DIR\F.TXT: 1 error 4660, C:\WP\DIR\F.TXT ffffffff
+  copy from C:\WP\DIR\F.TXT: 1 error 0, C:\WP\DIR\N 20
+  copy to C:\WP\DIR\N: 1 error 0, C:\WP\DIR\N 20
+  move from C:\WP\DIR\F.TXT: 1 error 4660, C:\WP\DIR\N 20
+  move to C:\WP\DIR\N: 1 error 4660, C:\WP\DIR\N 20
+  find C:\WP\DIR\F.TXT: 1 error 4660, F.TXT
+  full C:\WP\DIR\F.TXT: 15 error 4660, C:\WP\DIR\F.TXT
+  short C:\WP\DIR\F.TXT: 15 error 161, C:\WP\DIR\F.TXT
+  long C:\WP\DIR\F.TXT: 15 error 161, C:\WP\DIR\F.TXT
+  search C:\WP\DIR\F.TXT: 15 error 4660, C:\WP\DIR\F.TXT
+  chdir C:\WP\DIR: 1 error 4660, C:\WP\DIR
+path C:\WP\NONE\..\DIR
+  attributes C:\WP\NONE\..\DIR: 10 error 4660
+  attributes C:\WP\NONE\..\DIR\F.TXT: 20 error 4660
+  attributes C:\WP\NONE\..\DIR\N: ffffffff error 2
+  attributes_ex C:\WP\NONE\..\DIR\F.TXT: 1 error 4660, 20
+  set_attributes C:\WP\NONE\..\DIR\F.TXT: 1 error 4660, C:\WP\DIR\F.TXT 1
+  mkdir C:\WP\NONE\..\DIR: 0 error 183
+  mkdir C:\WP\NONE\..\DIR\N: 1 error 4660, C:\WP\DIR\N 10
+  mkdir_ex to C:\WP\NONE\..\DIR\N: 1 error 4660, C:\WP\DIR\N 10
+  mkdir_ex like C:\WP\NONE\..\DIR: 1 error 4660, C:\WP\DIR\N 10
+  rmdir C:\WP\NONE\..\DIR\OLD: 1 error 4660, C:\WP\DIR\OLD ffffffff
+  open C:\WP\NONE\..\DIR\F.TXT: 1 error 4660
+  open C:\WP\NONE\..\DIR\N: 0 error 2
+  create_new C:\WP\NONE\..\DIR\N: 1 error 4660, C:\WP\DIR\N 20
+  create C:\WP\NONE\..\DIR\N: 1 error 0, C:\WP\DIR\N 20
+  OpenFile C:\WP\NONE\..\DIR\F.TXT: 1 error 4660, of C:\WP\DIR\F.TXT
+  _lcreat C:\WP\NONE\..\DIR\N: 1 error 0, C:\WP\DIR\N 20
+  _lopen C:\WP\NONE\..\DIR\F.TXT: 1 error 4660
+  OpenFile parse C:\WP\NONE\..\DIR\F.TXT: 0 error 4660, of C:\WP\DIR\F.TXT
+  OpenFile delete C:\WP\NONE\..\DIR\F.TXT: 1 error 4660, C:\WP\DIR\F.TXT ffffffff
+  watch C:\WP\NONE\..\DIR: 1 error 0
+  delete C:\WP\NONE\..\DIR\F.TXT: 1 error 4660, C:\WP\DIR\F.TXT ffffffff
+  copy from C:\WP\NONE\..\DIR\F.TXT: 1 error 0, C:\WP\DIR\N 20
+  copy to C:\WP\NONE\..\DIR\N: 1 error 0, C:\WP\DIR\N 20
+  move from C:\WP\NONE\..\DIR\F.TXT: 1 error 4660, C:\WP\DIR\N 20
+  move to C:\WP\NONE\..\DIR\N: 1 error 4660, C:\WP\DIR\N 20
+  find C:\WP\NONE\..\DIR\F.TXT: 1 error 4660, F.TXT
+  full C:\WP\NONE\..\DIR\F.TXT: 15 error 4660, C:\WP\DIR\F.TXT
+  short C:\WP\NONE\..\DIR\F.TXT: 0 error 2, 
+  long C:\WP\NONE\..\DIR\F.TXT: 0 error 2, 
+  search C:\WP\NONE\..\DIR\F.TXT: 15 error 4660, C:\WP\DIR\F.TXT
+  chdir C:\WP\NONE\..\DIR: 1 error 4660, C:\WP\DIR
+path C:\WP\DIR\NONE\...\DIR
+  attributes C:\WP\DIR\NONE\...\DIR: 10 error 4660
+  attributes C:\WP\DIR\NONE\...\DIR\F.TXT: 20 error 4660
+  attributes C:\WP\DIR\NONE\...\DIR\N: ffffffff error 2
+  attributes_ex C:\WP\DIR\NONE\...\DIR\F.TXT: 1 error 4660, 20
+  set_attributes C:\WP\DIR\NONE\...\DIR\F.TXT: 1 error 4660, C:\WP\DIR\F.TXT 1
+  mkdir C:\WP\DIR\NONE\...\DIR: 0 error 183
+  mkdir C:\WP\DIR\NONE\...\DIR\N: 1 error 4660, C:\WP\DIR\N 10
+  mkdir_ex to C:\WP\DIR\NONE\...\DIR\N: 1 error 4660, C:\WP\DIR\N 10
+  mkdir_ex like C:\WP\DIR\NONE\...\DIR: 1 error 4660, C:\WP\DIR\N 10
+  rmdir C:\WP\DIR\NONE\...\DIR\OLD: 1 error 4660, C:\WP\DIR\OLD ffffffff
+  open C:\WP\DIR\NONE\...\DIR\F.TXT: 1 error 4660
+  open C:\WP\DIR\NONE\...\DIR\N: 0 error 2
+  create_new C:\WP\DIR\NONE\...\DIR\N: 1 error 4660, C:\WP\DIR\N 20
+  create C:\WP\DIR\NONE\...\DIR\N: 1 error 0, C:\WP\DIR\N 20
+  OpenFile C:\WP\DIR\NONE\...\DIR\F.TXT: 1 error 4660, of C:\WP\DIR\F.TXT
+  _lcreat C:\WP\DIR\NONE\...\DIR\N: 1 error 0, C:\WP\DIR\N 20
+  _lopen C:\WP\DIR\NONE\...\DIR\F.TXT: 1 error 4660
+  OpenFile parse C:\WP\DIR\NONE\...\DIR\F.TXT: 0 error 4660, of C:\WP\DIR\F.TXT
+  OpenFile delete C:\WP\DIR\NONE\...\DIR\F.TXT: 1 error 4660, C:\WP\DIR\F.TXT ffffffff
+  watch C:\WP\DIR\NONE\...\DIR: 1 error 0
+  delete C:\WP\DIR\NONE\...\DIR\F.TXT: 1 error 4660, C:\WP\DIR\F.TXT ffffffff
+  copy from C:\WP\DIR\NONE\...\DIR\F.TXT: 1 error 0, C:\WP\DIR\N 20
+  copy to C:\WP\DIR\NONE\...\DIR\N: 1 error 0, C:\WP\DIR\N 20
+  move from C:\WP\DIR\NONE\...\DIR\F.TXT: 1 error 4660, C:\WP\DIR\N 20
+  move to C:\WP\DIR\NONE\...\DIR\N: 1 error 4660, C:\WP\DIR\N 20
+  find C:\WP\DIR\NONE\...\DIR\F.TXT: 1 error 4660, F.TXT
+  full C:\WP\DIR\NONE\...\DIR\F.TXT: 15 error 4660, C:\WP\DIR\F.TXT
+  short C:\WP\DIR\NONE\...\DIR\F.TXT: 0 error 2, 
+  long C:\WP\DIR\NONE\...\DIR\F.TXT: 0 error 2, 
+  search C:\WP\DIR\NONE\...\DIR\F.TXT: 15 error 4660, C:\WP\DIR\F.TXT
+  chdir C:\WP\DIR\NONE\...\DIR: 1 error 4660, C:\WP\DIR
+path C:\WP\*.*\..\DIR
+  attributes C:\WP\*.*\..\DIR: 10 error 4660
+  attributes C:\WP\*.*\..\DIR\F.TXT: 20 error 4660
+  attributes C:\WP\*.*\..\DIR\N: ffffffff error 2
+  attributes_ex C:\WP\*.*\..\DIR\F.TXT: 0 error 123, 5555
+  set_attributes C:\WP\*.*\..\DIR\F.TXT: 1 error 4660, C:\WP\DIR\F.TXT 1
+  mkdir C:\WP\*.*\..\DIR: 0 error 183
+  mkdir C:\WP\*.*\..\DIR\N: 1 error 4660, C:\WP\DIR\N 10
+  mkdir_ex to C:\WP\*.*\..\DIR\N: 1 error 4660, C:\WP\DIR\N 10
+  mkdir_ex like C:\WP\*.*\..\DIR: 1 error 4660, C:\WP\DIR\N 10
+  rmdir C:\WP\*.*\..\DIR\OLD: 1 error 4660, C:\WP\DIR\OLD ffffffff
+  open C:\WP\*.*\..\DIR\F.TXT: 1 error 4660
+  open C:\WP\*.*\..\DIR\N: 0 error 2
+  create_new C:\WP\*.*\..\DIR\N: 1 error 4660, C:\WP\DIR\N 20
+  create C:\WP\*.*\..\DIR\N: 1 error 0, C:\WP\DIR\N 20
+  OpenFile C:\WP\*.*\..\DIR\F.TXT: 1 error 4660, of C:\WP\DIR\F.TXT
+  _lcreat C:\WP\*.*\..\DIR\N: 1 error 0, C:\WP\DIR\N 20
+  _lopen C:\WP\*.*\..\DIR\F.TXT: 1 error 4660
+  OpenFile parse C:\WP\*.*\..\DIR\F.TXT: 0 error 4660, of C:\WP\DIR\F.TXT
+  OpenFile delete C:\WP\*.*\..\DIR\F.TXT: 1 error 4660, C:\WP\DIR\F.TXT ffffffff
+  watch C:\WP\*.*\..\DIR: 1 error 0
+  delete C:\WP\*.*\..\DIR\F.TXT: 1 error 4660, C:\WP\DIR\F.TXT ffffffff
+  copy from C:\WP\*.*\..\DIR\F.TXT: 1 error 0, C:\WP\DIR\N 20
+  copy to C:\WP\*.*\..\DIR\N: 1 error 0, C:\WP\DIR\N 20
+  move from C:\WP\*.*\..\DIR\F.TXT: 1 error 4660, C:\WP\DIR\N 20
+  move to C:\WP\*.*\..\DIR\N: 1 error 4660, C:\WP\DIR\N 20
+  find C:\WP\*.*\..\DIR\F.TXT: 1 error 4660, F.TXT
+  full C:\WP\*.*\..\DIR\F.TXT: 15 error 4660, C:\WP\DIR\F.TXT
+  short C:\WP\*.*\..\DIR\F.TXT: 0 error 2, 
+  long C:\WP\*.*\..\DIR\F.TXT: 0 error 2, 
+  search C:\WP\*.*\..\DIR\F.TXT: 15 error 4660, C:\WP\DIR\F.TXT
+  chdir C:\WP\*.*\..\DIR: 1 error 4660, C:\WP\DIR
+path C:\WP\\*.*\..\DIR
+  attributes C:\WP\\*.*\..\DIR: 10 error 4660
+  attributes C:\WP\\*.*\..\DIR\F.TXT: 20 error 4660
+  attributes C:\WP\\*.*\..\DIR\N: ffffffff error 2
+  attributes_ex C:\WP\\*.*\..\DIR\F.TXT: 0 error 123, 5555
+  set_attributes C:\WP\\*.*\..\DIR\F.TXT: 1 error 4660, C:\WP\DIR\F.TXT 1
+  mkdir C:\WP\\*.*\..\DIR: 0 error 183
+  mkdir C:\WP\\*.*\..\DIR\N: 1 error 4660, C:\WP\DIR\N 10
+  mkdir_ex to C:\WP\\*.*\..\DIR\N: 1 error 4660, C:\WP\DIR\N 10
+  mkdir_ex like C:\WP\\*.*\..\DIR: 1 error 4660, C:\WP\DIR\N 10
+  rmdir C:\WP\\*.*\..\DIR\OLD: 1 error 4660, C:\WP\DIR\OLD ffffffff
+  open C:\WP\\*.*\..\DIR\F.TXT: 1 error 4660
+  open C:\WP\\*.*\..\DIR\N: 0 error 2
+  create_new C:\WP\\*.*\..\DIR\N: 1 error 4660, C:\WP\DIR\N 20
+  create C:\WP\\*.*\..\DIR\N: 1 error 0, C:\WP\DIR\N 20
+  OpenFile C:\WP\\*.*\..\DIR\F.TXT: 1 error 4660, of C:\WP\\DIR\F.TXT
+  _lcreat C:\WP\\*.*\..\DIR\N: 1 error 0, C:\WP\DIR\N 20
+  _lopen C:\WP\\*.*\..\DIR\F.TXT: 1 error 4660
+  OpenFile parse C:\WP\\*.*\..\DIR\F.TXT: 0 error 4660, of C:\WP\\DIR\F.TXT
+  OpenFile delete C:\WP\\*.*\..\DIR\F.TXT: 1 error 4660, C:\WP\DIR\F.TXT ffffffff
+  watch C:\WP\\*.*\..\DIR: 1 error 0
+  delete C:\WP\\*.*\..\DIR\F.TXT: 1 error 4660, C:\WP\DIR\F.TXT ffffffff
+  copy from C:\WP\\*.*\..\DIR\F.TXT: 1 error 0, C:\WP\DIR\N 20
+  copy to C:\WP\\*.*\..\DIR\N: 1 error 0, C:\WP\DIR\N 20
+  move from C:\WP\\*.*\..\DIR\F.TXT: 1 error 4660, C:\WP\DIR\N 20
+  move to C:\WP\\*.*\..\DIR\N: 1 error 4660, C:\WP\DIR\N 20
+  find C:\WP\\*.*\..\DIR\F.TXT: 1 error 4660, F.TXT
+  full C:\WP\\*.*\..\DIR\F.TXT: 16 error 4660, C:\WP\\DIR\F.TXT
+  short C:\WP\\*.*\..\DIR\F.TXT: 0 error 2, 
+  long C:\WP\\*.*\..\DIR\F.TXT: 0 error 2, 
+  search C:\WP\\*.*\..\DIR\F.TXT: 16 error 4660, C:\WP\\DIR\F.TXT
+  chdir C:\WP\\*.*\..\DIR: 1 error 4660, C:\WP\\DIR
+path C:\WP\*\..\DIR
+  attributes C:\WP\*\..\DIR: 10 error 4660
+  attributes C:\WP\*\..\DIR\F.TXT: 20 error 4660
+  attributes C:\WP\*\..\DIR\N: ffffffff error 2
+  attributes_ex C:\WP\*\..\DIR\F.TXT: 0 error 123, 5555
+  set_attributes C:\WP\*\..\DIR\F.TXT: 1 error 4660, C:\WP\DIR\F.TXT 1
+  mkdir C:\WP\*\..\DIR: 0 error 183
+  mkdir C:\WP\*\..\DIR\N: 1 error 4660, C:\WP\DIR\N 10
+  mkdir_ex to C:\WP\*\..\DIR\N: 1 error 4660, C:\WP\DIR\N 10
+  mkdir_ex like C:\WP\*\..\DIR: 1 error 4660, C:\WP\DIR\N 10
+  rmdir C:\WP\*\..\DIR\OLD: 1 error 4660, C:\WP\DIR\OLD ffffffff
+  open C:\WP\*\..\DIR\F.TXT: 1 error 4660
+  open C:\WP\*\..\DIR\N: 0 error 2
+  create_new C:\WP\*\..\DIR\N: 1 error 4660, C:\WP\DIR\N 20
+  create C:\WP\*\..\DIR\N: 1 error 0, C:\WP\DIR\N 20
+  OpenFile C:\WP\*\..\DIR\F.TXT: 1 error 4660, of C:\WP\DIR\F.TXT
+  _lcreat C:\WP\*\..\DIR\N: 1 error 0, C:\WP\DIR\N 20
+  _lopen C:\WP\*\..\DIR\F.TXT: 1 error 4660
+  OpenFile parse C:\WP\*\..\DIR\F.TXT: 0 error 4660, of C:\WP\DIR\F.TXT
+  OpenFile delete C:\WP\*\..\DIR\F.TXT: 1 error 4660, C:\WP\DIR\F.TXT ffffffff
+  watch C:\WP\*\..\DIR: 1 error 0
+  delete C:\WP\*\..\DIR\F.TXT: 1 error 4660, C:\WP\DIR\F.TXT ffffffff
+  copy from C:\WP\*\..\DIR\F.TXT: 1 error 0, C:\WP\DIR\N 20
+  copy to C:\WP\*\..\DIR\N: 1 error 0, C:\WP\DIR\N 20
+  move from C:\WP\*\..\DIR\F.TXT: 1 error 4660, C:\WP\DIR\N 20
+  move to C:\WP\*\..\DIR\N: 1 error 4660, C:\WP\DIR\N 20
+  find C:\WP\*\..\DIR\F.TXT: 1 error 4660, F.TXT
+  full C:\WP\*\..\DIR\F.TXT: 15 error 4660, C:\WP\DIR\F.TXT
+  short C:\WP\*\..\DIR\F.TXT: 0 error 2, 
+  long C:\WP\*\..\DIR\F.TXT: 0 error 2, 
+  search C:\WP\*\..\DIR\F.TXT: 15 error 4660, C:\WP\DIR\F.TXT
+  chdir C:\WP\*\..\DIR: 1 error 4660, C:\WP\DIR
+path C:\WP\NON?\..\DIR
+  attributes C:\WP\NON?\..\DIR: 10 error 4660
+  attributes C:\WP\NON?\..\DIR\F.TXT: 20 error 4660
+  attributes C:\WP\NON?\..\DIR\N: ffffffff error 2
+  attributes_ex C:\WP\NON?\..\DIR\F.TXT: 0 error 123, 5555
+  set_attributes C:\WP\NON?\..\DIR\F.TXT: 1 error 4660, C:\WP\DIR\F.TXT 1
+  mkdir C:\WP\NON?\..\DIR: 0 error 183
+  mkdir C:\WP\NON?\..\DIR\N: 1 error 4660, C:\WP\DIR\N 10
+  mkdir_ex to C:\WP\NON?\..\DIR\N: 1 error 4660, C:\WP\DIR\N 10
+  mkdir_ex like C:\WP\NON?\..\DIR: 1 error 4660, C:\WP\DIR\N 10
+  rmdir C:\WP\NON?\..\DIR\OLD: 1 error 4660, C:\WP\DIR\OLD ffffffff
+  open C:\WP\NON?\..\DIR\F.TXT: 1 error 4660
+  open C:\WP\NON?\..\DIR\N: 0 error 2
+  create_new C:\WP\NON?\..\DIR\N: 1 error 4660, C:\WP\DIR\N 20
+  create C:\WP\NON?\..\DIR\N: 1 error 0, C:\WP\DIR\N 20
+  OpenFile C:\WP\NON?\..\DIR\F.TXT: 1 error 4660, of C:\WP\DIR\F.TXT
+  _lcreat C:\WP\NON?\..\DIR\N: 1 error 0, C:\WP\DIR\N 20
+  _lopen C:\WP\NON?\..\DIR\F.TXT: 1 error 4660
+  OpenFile parse C:\WP\NON?\..\DIR\F.TXT: 0 error 4660, of C:\WP\DIR\F.TXT
+  OpenFile delete C:\WP\NON?\..\DIR\F.TXT: 1 error 4660, C:\WP\DIR\F.TXT ffffffff
+  watch C:\WP\NON?\..\DIR: 1 error 0
+  delete C:\WP\NON?\..\DIR\F.TXT: 1 error 4660, C:\WP\DIR\F.TXT ffffffff
+  copy from C:\WP\NON?\..\DIR\F.TXT: 1 error 0, C:\WP\DIR\N 20
+  copy to C:\WP\NON?\..\DIR\N: 1 error 0, C:\WP\DIR\N 20
+  move from C:\WP\NON?\..\DIR\F.TXT: 1 error 4660, C:\WP\DIR\N 20
+  move to C:\WP\NON?\..\DIR\N: 1 error 4660, C:\WP\DIR\N 20
+  find C:\WP\NON?\..\DIR\F.TXT: 1 error 4660, F.TXT
+  full C:\WP\NON?\..\DIR\F.TXT: 15 error 4660, C:\WP\DIR\F.TXT
+  short C:\WP\NON?\..\DIR\F.TXT: 0 error 2, 
+  long C:\WP\NON?\..\DIR\F.TXT: 0 error 2, 
+  search C:\WP\NON?\..\DIR\F.TXT: 15 error 4660, C:\WP\DIR\F.TXT
+  chdir C:\WP\NON?\..\DIR: 1 error 4660, C:\WP\DIR
+path C:\WP\D?R\..\DIR
+  attributes C:\WP\D?R\..\DIR: 10 error 4660
+  attributes C:\WP\D?R\..\DIR\F.TXT: 20 error 4660
+  attributes C:\WP\D?R\..\DIR\N: ffffffff error 2
+  attributes_ex C:\WP\D?R\..\DIR\F.TXT: 0 error 123, 5555
+  set_attributes C:\WP\D?R\..\DIR\F.TXT: 1 error 4660, C:\WP\DIR\F.TXT 1
+  mkdir C:\WP\D?R\..\DIR: 0 error 183
+  mkdir C:\WP\D?R\..\DIR\N: 1 error 4660, C:\WP\DIR\N 10
+  mkdir_ex to C:\WP\D?R\..\DIR\N: 1 error 4660, C:\WP\DIR\N 10
+  mkdir_ex like C:\WP\D?R\..\DIR: 1 error 4660, C:\WP\DIR\N 10
+  rmdir C:\WP\D?R\..\DIR\OLD: 1 error 4660, C:\WP\DIR\OLD ffffffff
+  open C:\WP\D?R\..\DIR\F.TXT: 1 error 4660
+  open C:\WP\D?R\..\DIR\N: 0 error 2
+  create_new C:\WP\D?R\..\DIR\N: 1 error 4660, C:\WP\DIR\N 20
+  create C:\WP\D?R\..\DIR\N: 1 error 0, C:\WP\DIR\N 20
+  OpenFile C:\WP\D?R\..\DIR\F.TXT: 1 error 4660, of C:\WP\DIR\F.TXT
+  _lcreat C:\WP\D?R\..\DIR\N: 1 error 0, C:\WP\DIR\N 20
+  _lopen C:\WP\D?R\..\DIR\F.TXT: 1 error 4660
+  OpenFile parse C:\WP\D?R\..\DIR\F.TXT: 0 error 4660, of C:\WP\DIR\F.TXT
+  OpenFile delete C:\WP\D?R\..\DIR\F.TXT: 1 error 4660, C:\WP\DIR\F.TXT ffffffff
+  watch C:\WP\D?R\..\DIR: 1 error 0
+  delete C:\WP\D?R\..\DIR\F.TXT: 1 error 4660, C:\WP\DIR\F.TXT ffffffff
+  copy from C:\WP\D?R\..\DIR\F.TXT: 1 error 0, C:\WP\DIR\N 20
+  copy to C:\WP\D?R\..\DIR\N: 1 error 0, C:\WP\DIR\N 20
+  move from C:\WP\D?R\..\DIR\F.TXT: 1 error 4660, C:\WP\DIR\N 20
+  move to C:\WP\D?R\..\DIR\N: 1 error 4660, C:\WP\DIR\N 20
+  find C:\WP\D?R\..\DIR\F.TXT: 1 error 4660, F.TXT
+  full C:\WP\D?R\..\DIR\F.TXT: 15 error 4660, C:\WP\DIR\F.TXT
+  short C:\WP\D?R\..\DIR\F.TXT: 22 error 161, C:\WP\DIR\..\DIR\F.TXT
+  long C:\WP\D?R\..\DIR\F.TXT: 22 error 161, C:\WP\DIR\..\DIR\F.TXT
+  search C:\WP\D?R\..\DIR\F.TXT: 15 error 4660, C:\WP\DIR\F.TXT
+  chdir C:\WP\D?R\..\DIR: 1 error 4660, C:\WP\DIR
+path C:\WP\*.*\.\..\DIR
+  attributes C:\WP\*.*\.\..\DIR: 10 error 4660
+  attributes C:\WP\*.*\.\..\DIR\F.TXT: 20 error 4660
+  attributes C:\WP\*.*\.\..\DIR\N: ffffffff error 2
+  attributes_ex C:\WP\*.*\.\..\DIR\F.TXT: 0 error 123, 5555
+  set_attributes C:\WP\*.*\.\..\DIR\F.TXT: 1 error 4660, C:\WP\DIR\F.TXT 1
+  mkdir C:\WP\*.*\.\..\DIR: 0 error 183
+  mkdir C:\WP\*.*\.\..\DIR\N: 1 error 4660, C:\WP\DIR\N 10
+  mkdir_ex to C:\WP\*.*\.\..\DIR\N: 1 error 4660, C:\WP\DIR\N 10
+  mkdir_ex like C:\WP\*.*\.\..\DIR: 1 error 4660, C:\WP\DIR\N 10
+  rmdir C:\WP\*.*\.\..\DIR\OLD: 1 error 4660, C:\WP\DIR\OLD ffffffff
+  open C:\WP\*.*\.\..\DIR\F.TXT: 1 error 4660
+  open C:\WP\*.*\.\..\DIR\N: 0 error 2
+  create_new C:\WP\*.*\.\..\DIR\N: 1 error 4660, C:\WP\DIR\N 20
+  create C:\WP\*.*\.\..\DIR\N: 1 error 0, C:\WP\DIR\N 20
+  OpenFile C:\WP\*.*\.\..\DIR\F.TXT: 1 error 4660, of C:\WP\DIR\F.TXT
+  _lcreat C:\WP\*.*\.\..\DIR\N: 1 error 0, C:\WP\DIR\N 20
+  _lopen C:\WP\*.*\.\..\DIR\F.TXT: 1 error 4660
+  OpenFile parse C:\WP\*.*\.\..\DIR\F.TXT: 0 error 4660, of C:\WP\DIR\F.TXT
+  OpenFile delete C:\WP\*.*\.\..\DIR\F.TXT: 1 error 4660, C:\WP\DIR\F.TXT ffffffff
+  watch C:\WP\*.*\.\..\DIR: 1 error 0
+  delete C:\WP\*.*\.\..\DIR\F.TXT: 1 error 4660, C:\WP\DIR\F.TXT ffffffff
+  copy from C:\WP\*.*\.\..\DIR\F.TXT: 1 error 0, C:\WP\DIR\N 20
+  copy to C:\WP\*.*\.\..\DIR\N: 1 error 0, C:\WP\DIR\N 20
+  move from C:\WP\*.*\.\..\DIR\F.TXT: 1 error 4660, C:\WP\DIR\N 20
+  move to C:\WP\*.*\.\..\DIR\N: 1 error 4660, C:\WP\DIR\N 20
+  find C:\WP\*.*\.\..\DIR\F.TXT: 1 error 4660, F.TXT
+  full C:\WP\*.*\.\..\DIR\F.TXT: 15 error 4660, C:\WP\DIR\F.TXT
+  short C:\WP\*.*\.\..\DIR\F.TXT: 0 error 2, 
+  long C:\WP\*.*\.\..\DIR\F.TXT: 0 error 2, 
+  search C:\WP\*.*\.\..\DIR\F.TXT: 15 error 4660, C:\WP\DIR\F.TXT
+  chdir C:\WP\*.*\.\..\DIR: 1 error 4660, C:\WP\DIR
+path C:\WP\NONE\*.*\..\..\DIR
+  attributes C:\WP\NONE\*.*\..\..\DIR: 10 error 4660
+  attributes C:\WP\NONE\*.*\..\..\DIR\F.TXT: 20 error 4660
+  attributes C:\WP\NONE\*.*\..\..\DIR\N: ffffffff error 2
+  attributes_ex C:\WP\NONE\*.*\..\..\DIR\F.TXT: 0 error 123, 5555
+  set_attributes C:\WP\NONE\*.*\..\..\DIR\F.TXT: 1 error 4660, C:\WP\DIR\F.TXT 1
+  mkdir C:\WP\NONE\*.*\..\..\DIR: 0 error 183
+  mkdir C:\WP\NONE\*.*\..\..\DIR\N: 1 error 4660, C:\WP\DIR\N 10
+  mkdir_ex to C:\WP\NONE\*.*\..\..\DIR\N: 1 error 4660, C:\WP\DIR\N 10
+  mkdir_ex like C:\WP\NONE\*.*\..\..\DIR: 1 error 4660, C:\WP\DIR\N 10
+  rmdir C:\WP\NONE\*.*\..\..\DIR\OLD: 1 error 4660, C:\WP\DIR\OLD ffffffff
+  open C:\WP\NONE\*.*\..\..\DIR\F.TXT: 1 error 4660
+  open C:\WP\NONE\*.*\..\..\DIR\N: 0 error 2
+  create_new C:\WP\NONE\*.*\..\..\DIR\N: 1 error 4660, C:\WP\DIR\N 20
+  create C:\WP\NONE\*.*\..\..\DIR\N: 1 error 0, C:\WP\DIR\N 20
+  OpenFile C:\WP\NONE\*.*\..\..\DIR\F.TXT: 1 error 4660, of C:\WP\DIR\F.TXT
+  _lcreat C:\WP\NONE\*.*\..\..\DIR\N: 1 error 0, C:\WP\DIR\N 20
+  _lopen C:\WP\NONE\*.*\..\..\DIR\F.TXT: 1 error 4660
+  OpenFile parse C:\WP\NONE\*.*\..\..\DIR\F.TXT: 0 error 4660, of C:\WP\DIR\F.TXT
+  OpenFile delete C:\WP\NONE\*.*\..\..\DIR\F.TXT: 1 error 4660, C:\WP\DIR\F.TXT ffffffff
+  watch C:\WP\NONE\*.*\..\..\DIR: 1 error 0
+  delete C:\WP\NONE\*.*\..\..\DIR\F.TXT: 1 error 4660, C:\WP\DIR\F.TXT ffffffff
+  copy from C:\WP\NONE\*.*\..\..\DIR\F.TXT: 1 error 0, C:\WP\DIR\N 20
+  copy to C:\WP\NONE\*.*\..\..\DIR\N: 1 error 0, C:\WP\DIR\N 20
+  move from C:\WP\NONE\*.*\..\..\DIR\F.TXT: 1 error 4660, C:\WP\DIR\N 20
+  move to C:\WP\NONE\*.*\..\..\DIR\N: 1 error 4660, C:\WP\DIR\N 20
+  find C:\WP\NONE\*.*\..\..\DIR\F.TXT: 1 error 4660, F.TXT
+  full C:\WP\NONE\*.*\..\..\DIR\F.TXT: 15 error 4660, C:\WP\DIR\F.TXT
+  short C:\WP\NONE\*.*\..\..\DIR\F.TXT: 0 error 2, 
+  long C:\WP\NONE\*.*\..\..\DIR\F.TXT: 0 error 2, 
+  search C:\WP\NONE\*.*\..\..\DIR\F.TXT: 15 error 4660, C:\WP\DIR\F.TXT
+  chdir C:\WP\NONE\*.*\..\..\DIR: 1 error 4660, C:\WP\DIR
+path C:\WP\DIR\*.*\...\DIR
+  attributes C:\WP\DIR\*.*\...\DIR: 10 error 4660
+  attributes C:\WP\DIR\*.*\...\DIR\F.TXT: 20 error 4660
+  attributes C:\WP\DIR\*.*\...\DIR\N: ffffffff error 2
+  attributes_ex C:\WP\DIR\*.*\...\DIR\F.TXT: 0 error 123, 5555
+  set_attributes C:\WP\DIR\*.*\...\DIR\F.TXT: 1 error 4660, C:\WP\DIR\F.TXT 1
+  mkdir C:\WP\DIR\*.*\...\DIR: 0 error 183
+  mkdir C:\WP\DIR\*.*\...\DIR\N: 1 error 4660, C:\WP\DIR\N 10
+  mkdir_ex to C:\WP\DIR\*.*\...\DIR\N: 1 error 4660, C:\WP\DIR\N 10
+  mkdir_ex like C:\WP\DIR\*.*\...\DIR: 1 error 4660, C:\WP\DIR\N 10
+  rmdir C:\WP\DIR\*.*\...\DIR\OLD: 1 error 4660, C:\WP\DIR\OLD ffffffff
+  open C:\WP\DIR\*.*\...\DIR\F.TXT: 1 error 4660
+  open C:\WP\DIR\*.*\...\DIR\N: 0 error 2
+  create_new C:\WP\DIR\*.*\...\DIR\N: 1 error 4660, C:\WP\DIR\N 20
+  create C:\WP\DIR\*.*\...\DIR\N: 1 error 0, C:\WP\DIR\N 20
+  OpenFile C:\WP\DIR\*.*\...\DIR\F.TXT: 1 error 4660, of C:\WP\DIR\F.TXT
+  _lcreat C:\WP\DIR\*.*\...\DIR\N: 1 error 0, C:\WP\DIR\N 20
+  _lopen C:\WP\DIR\*.*\...\DIR\F.TXT: 1 error 4660
+  OpenFile parse C:\WP\DIR\*.*\...\DIR\F.TXT: 0 error 4660, of C:\WP\DIR\F.TXT
+  OpenFile delete C:\WP\DIR\*.*\...\DIR\F.TXT: 1 error 4660, C:\WP\DIR\F.TXT ffffffff
+  watch C:\WP\DIR\*.*\...\DIR: 1 error 0
+  delete C:\WP\DIR\*.*\...\DIR\F.TXT: 1 error 4660, C:\WP\DIR\F.TXT ffffffff
+  copy from C:\WP\DIR\*.*\...\DIR\F.TXT: 1 error 0, C:\WP\DIR\N 20
+  copy to C:\WP\DIR\*.*\...\DIR\N: 1 error 0, C:\WP\DIR\N 20
+  move from C:\WP\DIR\*.*\...\DIR\F.TXT: 1 error 4660, C:\WP\DIR\N 20
+  move to C:\WP\DIR\*.*\...\DIR\N: 1 error 4660, C:\WP\DIR\N 20
+  find C:\WP\DIR\*.*\...\DIR\F.TXT: 1 error 4660, F.TXT
+  full C:\WP\DIR\*.*\...\DIR\F.TXT: 15 error 4660, C:\WP\DIR\F.TXT
+  short C:\WP\DIR\*.*\...\DIR\F.TXT: 0 error 2, 
+  long C:\WP\DIR\*.*\...\DIR\F.TXT: 0 error 2, 
+  search C:\WP\DIR\*.*\...\DIR\F.TXT: 15 error 4660, C:\WP\DIR\F.TXT
+  chdir C:\WP\DIR\*.*\...\DIR: 1 error 4660, C:\WP\DIR
+path C:\WP\DIR\*.*\..
+  attributes C:\WP\DIR\*.*\..: 10 error 4660
+  attributes C:\WP\DIR\*.*\..\F.TXT: 20 error 4660
+  attributes C:\WP\DIR\*.*\..\N: ffffffff error 2
+  attributes_ex C:\WP\DIR\*.*\..\F.TXT: 0 error 123, 5555
+  set_attributes C:\WP\DIR\*.*\..\F.TXT: 1 error 4660, C:\WP\DIR\F.TXT 1
+  mkdir C:\WP\DIR\*.*\..: 0 error 183
+  mkdir C:\WP\DIR\*.*\..\N: 1 error 4660, C:\WP\DIR\N 10
+  mkdir_ex to C:\WP\DIR\*.*\..\N: 1 error 4660, C:\WP\DIR\N 10
+  mkdir_ex like C:\WP\DIR\*.*\..: 1 error 4660, C:\WP\DIR\N 10
+  rmdir C:\WP\DIR\*.*\..\OLD: 1 error 4660, C:\WP\DIR\OLD ffffffff
+  open C:\WP\DIR\*.*\..\F.TXT: 1 error 4660
+  open C:\WP\DIR\*.*\..\N: 0 error 2
+  create_new C:\WP\DIR\*.*\..\N: 1 error 4660, C:\WP\DIR\N 20
+  create C:\WP\DIR\*.*\..\N: 1 error 0, C:\WP\DIR\N 20
+  OpenFile C:\WP\DIR\*.*\..\F.TXT: 1 error 4660, of C:\WP\DIR\F.TXT
+  _lcreat C:\WP\DIR\*.*\..\N: 1 error 0, C:\WP\DIR\N 20
+  _lopen C:\WP\DIR\*.*\..\F.TXT: 1 error 4660
+  OpenFile parse C:\WP\DIR\*.*\..\F.TXT: 0 error 4660, of C:\WP\DIR\F.TXT
+  OpenFile delete C:\WP\DIR\*.*\..\F.TXT: 1 error 4660, C:\WP\DIR\F.TXT ffffffff
+  watch C:\WP\DIR\*.*\..: 1 error 0
+  delete C:\WP\DIR\*.*\..\F.TXT: 1 error 4660, C:\WP\DIR\F.TXT ffffffff
+  copy from C:\WP\DIR\*.*\..\F.TXT: 1 error 0, C:\WP\DIR\N 20
+  copy to C:\WP\DIR\*.*\..\N: 1 error 0, C:\WP\DIR\N 20
+  move from C:\WP\DIR\*.*\..\F.TXT: 1 error 4660, C:\WP\DIR\N 20
+  move to C:\WP\DIR\*.*\..\N: 1 error 4660, C:\WP\DIR\N 20
+  find C:\WP\DIR\*.*\..\F.TXT: 1 error 4660, F.TXT
+  full C:\WP\DIR\*.*\..\F.TXT: 15 error 4660, C:\WP\DIR\F.TXT
+  short C:\WP\DIR\*.*\..\F.TXT: 0 error 2, 
+  long C:\WP\DIR\*.*\..\F.TXT: 0 error 2, 
+  search C:\WP\DIR\*.*\..\F.TXT: 15 error 4660, C:\WP\DIR\F.TXT
+  chdir C:\WP\DIR\*.*\..: 1 error 4660, C:\WP\DIR
+path C:\*.*\..\WP\DIR
+  attributes C:\*.*\..\WP\DIR: 10 error 4660
+  attributes C:\*.*\..\WP\DIR\F.TXT: 20 error 4660
+  attributes C:\*.*\..\WP\DIR\N: ffffffff error 2
+  attributes_ex C:\*.*\..\WP\DIR\F.TXT: 0 error 123, 5555
+  set_attributes C:\*.*\..\WP\DIR\F.TXT: 1 error 4660, C:\WP\DIR\F.TXT 1
+  mkdir C:\*.*\..\WP\DIR: 0 error 183
+  mkdir C:\*.*\..\WP\DIR\N: 1 error 4660, C:\WP\DIR\N 10
+  mkdir_ex to C:\*.*\..\WP\DIR\N: 1 error 4660, C:\WP\DIR\N 10
+  mkdir_ex like C:\*.*\..\WP\DIR: 1 error 4660, C:\WP\DIR\N 10
+  rmdir C:\*.*\..\WP\DIR\OLD: 1 error 4660, C:\WP\DIR\OLD ffffffff
+  open C:\*.*\..\WP\DIR\F.TXT: 1 error 4660
+  open C:\*.*\..\WP\DIR\N: 0 error 2
+  create_new C:\*.*\..\WP\DIR\N: 1 error 4660, C:\WP\DIR\N 20
+  create C:\*.*\..\WP\DIR\N: 1 error 0, C:\WP\DIR\N 20
+  OpenFile C:\*.*\..\WP\DIR\F.TXT: 1 error 4660, of C:\WP\DIR\F.TXT
+  _lcreat C:\*.*\..\WP\DIR\N: 1 error 0, C:\WP\DIR\N 20
+  _lopen C:\*.*\..\WP\DIR\F.TXT: 1 error 4660
+  OpenFile parse C:\*.*\..\WP\DIR\F.TXT: 0 error 4660, of C:\WP\DIR\F.TXT
+  OpenFile delete C:\*.*\..\WP\DIR\F.TXT: 1 error 4660, C:\WP\DIR\F.TXT ffffffff
+  watch C:\*.*\..\WP\DIR: 1 error 0
+  delete C:\*.*\..\WP\DIR\F.TXT: 1 error 4660, C:\WP\DIR\F.TXT ffffffff
+  copy from C:\*.*\..\WP\DIR\F.TXT: 1 error 0, C:\WP\DIR\N 20
+  copy to C:\*.*\..\WP\DIR\N: 1 error 0, C:\WP\DIR\N 20
+  move from C:\*.*\..\WP\DIR\F.TXT: 1 error 4660, C:\WP\DIR\N 20
+  move to C:\*.*\..\WP\DIR\N: 1 error 4660, C:\WP\DIR\N 20
+  find C:\*.*\..\WP\DIR\F.TXT: 1 error 4660, F.TXT
+  full C:\*.*\..\WP\DIR\F.TXT: 15 error 4660, C:\WP\DIR\F.TXT
+  short C:\*.*\..\WP\DIR\F.TXT: 30 error 161, C:\BOOTLOG.TXT\..\WP\DIR\F.TXT
+  long C:\*.*\..\WP\DIR\F.TXT: 30 error 161, C:\BOOTLOG.TXT\..\WP\DIR\F.TXT
+  search C:\*.*\..\WP\DIR\F.TXT: 15 error 4660, C:\WP\DIR\F.TXT
+  chdir C:\*.*\..\WP\DIR: 1 error 4660, C:\WP\DIR
+path *.*\..\DIR
+  attributes *.*\..\DIR: 10 error 4660
+  attributes *.*\..\DIR\F.TXT: 20 error 4660
+  attributes *.*\..\DIR\N: ffffffff error 2
+  attributes_ex *.*\..\DIR\F.TXT: 0 error 123, 5555
+  set_attributes *.*\..\DIR\F.TXT: 1 error 4660, C:\WP\DIR\F.TXT 1
+  mkdir *.*\..\DIR: 0 error 183
+  mkdir *.*\..\DIR\N: 1 error 4660, C:\WP\DIR\N 10
+  mkdir_ex to *.*\..\DIR\N: 1 error 4660, C:\WP\DIR\N 10
+  mkdir_ex like *.*\..\DIR: 1 error 4660, C:\WP\DIR\N 10
+  rmdir *.*\..\DIR\OLD: 1 error 4660, C:\WP\DIR\OLD ffffffff
+  open *.*\..\DIR\F.TXT: 1 error 4660
+  open *.*\..\DIR\N: 0 error 2
+  create_new *.*\..\DIR\N: 1 error 4660, C:\WP\DIR\N 20
+  create *.*\..\DIR\N: 1 error 0, C:\WP\DIR\N 20
+  OpenFile *.*\..\DIR\F.TXT: 1 error 4660, of C:\WP\DIR\F.TXT
+  _lcreat *.*\..\DIR\N: 1 error 0, C:\WP\DIR\N 20
+  _lopen *.*\..\DIR\F.TXT: 1 error 4660
+  OpenFile parse *.*\..\DIR\F.TXT: 0 error 4660, of C:\WP\DIR\F.TXT
+  OpenFile delete *.*\..\DIR\F.TXT: 1 error 4660, C:\WP\DIR\F.TXT ffffffff
+  watch *.*\..\DIR: 1 error 0
+  delete *.*\..\DIR\F.TXT: 1 error 4660, C:\WP\DIR\F.TXT ffffffff
+  copy from *.*\..\DIR\F.TXT: 1 error 0, C:\WP\DIR\N 20
+  copy to *.*\..\DIR\N: 1 error 0, C:\WP\DIR\N 20
+  move from *.*\..\DIR\F.TXT: 1 error 4660, C:\WP\DIR\N 20
+  move to *.*\..\DIR\N: 1 error 4660, C:\WP\DIR\N 20
+  find *.*\..\DIR\F.TXT: 1 error 4660, F.TXT
+  full *.*\..\DIR\F.TXT: 15 error 4660, C:\WP\DIR\F.TXT
+  short *.*\..\DIR\F.TXT: 0 error 2, 
+  long *.*\..\DIR\F.TXT: 0 error 2, 
+  search *.*\..\DIR\F.TXT: 15 error 4660, C:\WP\DIR\F.TXT
+  chdir *.*\..\DIR: 1 error 4660, C:\WP\DIR
+path C:*.*\..\DIR
+  attributes C:*.*\..\DIR: 10 error 4660
+  attributes C:*.*\..\DIR\F.TXT: 20 error 4660
+  attributes C:*.*\..\DIR\N: ffffffff error 2
+  attributes_ex C:*.*\..\DIR\F.TXT: 0 error 123, 5555
+  set_attributes C:*.*\..\DIR\F.TXT: 1 error 4660, C:\WP\DIR\F.TXT 1
+  mkdir C:*.*\..\DIR: 0 error 183
+  mkdir C:*.*\..\DIR\N: 1 error 4660, C:\WP\DIR\N 10
+  mkdir_ex to C:*.*\..\DIR\N: 1 error 4660, C:\WP\DIR\N 10
+  mkdir_ex like C:*.*\..\DIR: 1 error 4660, C:\WP\DIR\N 10
+  rmdir C:*.*\..\DIR\OLD: 1 error 4660, C:\WP\DIR\OLD ffffffff
+  open C:*.*\..\DIR\F.TXT: 1 error 4660
+  open C:*.*\..\DIR\N: 0 error 2
+  create_new C:*.*\..\DIR\N: 1 error 4660, C:\WP\DIR\N 20
+  create C:*.*\..\DIR\N: 1 error 0, C:\WP\DIR\N 20
+  OpenFile C:*.*\..\DIR\F.TXT: 1 error 4660, of C:\WP\DIR\F.TXT
+  _lcreat C:*.*\..\DIR\N: 1 error 0, C:\WP\DIR\N 20
+  _lopen C:*.*\..\DIR\F.TXT: 1 error 4660
+  OpenFile parse C:*.*\..\DIR\F.TXT: 0 error 4660, of C:\WP\DIR\F.TXT
+  OpenFile delete C:*.*\..\DIR\F.TXT: 1 error 4660, C:\WP\DIR\F.TXT ffffffff
+  watch C:*.*\..\DIR: 1 error 0
+  delete C:*.*\..\DIR\F.TXT: 1 error 4660, C:\WP\DIR\F.TXT ffffffff
+  copy from C:*.*\..\DIR\F.TXT: 1 error 0, C:\WP\DIR\N 20
+  copy to C:*.*\..\DIR\N: 1 error 0, C:\WP\DIR\N 20
+  move from C:*.*\..\DIR\F.TXT: 1 error 4660, C:\WP\DIR\N 20
+  move to C:*.*\..\DIR\N: 1 error 4660, C:\WP\DIR\N 20
+  find C:*.*\..\DIR\F.TXT: 1 error 4660, F.TXT
+  full C:*.*\..\DIR\F.TXT: 15 error 4660, C:\WP\DIR\F.TXT
+  short C:*.*\..\DIR\F.TXT: 0 error 2, 
+  long C:*.*\..\DIR\F.TXT: 0 error 2, 
+  search C:*.*\..\DIR\F.TXT: 15 error 4660, C:\WP\DIR\F.TXT
+  chdir C:*.*\..\DIR: 1 error 4660, C:\WP\DIR
+path C:/WP/*.*/../DIR
+  attributes C:/WP/*.*/../DIR: 10 error 4660
+  attributes C:/WP/*.*/../DIR\F.TXT: 20 error 4660
+  attributes C:/WP/*.*/../DIR\N: ffffffff error 2
+  attributes_ex C:/WP/*.*/../DIR\F.TXT: 0 error 123, 5555
+  set_attributes C:/WP/*.*/../DIR\F.TXT: 1 error 4660, C:\WP\DIR\F.TXT 1
+  mkdir C:/WP/*.*/../DIR: 0 error 183
+  mkdir C:/WP/*.*/../DIR\N: 1 error 4660, C:\WP\DIR\N 10
+  mkdir_ex to C:/WP/*.*/../DIR\N: 1 error 4660, C:\WP\DIR\N 10
+  mkdir_ex like C:/WP/*.*/../DIR: 1 error 4660, C:\WP\DIR\N 10
+  rmdir C:/WP/*.*/../DIR\OLD: 1 error 4660, C:\WP\DIR\OLD ffffffff
+  open C:/WP/*.*/../DIR\F.TXT: 1 error 4660
+  open C:/WP/*.*/../DIR\N: 0 error 2
+  create_new C:/WP/*.*/../DIR\N: 1 error 4660, C:\WP\DIR\N 20
+  create C:/WP/*.*/../DIR\N: 1 error 0, C:\WP\DIR\N 20
+  OpenFile C:/WP/*.*/../DIR\F.TXT: 1 error 4660, of C:\WP\DIR\F.TXT
+  _lcreat C:/WP/*.*/../DIR\N: 1 error 0, C:\WP\DIR\N 20
+  _lopen C:/WP/*.*/../DIR\F.TXT: 1 error 4660
+  OpenFile parse C:/WP/*.*/../DIR\F.TXT: 0 error 4660, of C:\WP\DIR\F.TXT
+  OpenFile delete C:/WP/*.*/../DIR\F.TXT: 1 error 4660, C:\WP\DIR\F.TXT ffffffff
+  watch C:/WP/*.*/../DIR: 1 error 0
+  delete C:/WP/*.*/../DIR\F.TXT: 1 error 4660, C:\WP\DIR\F.TXT ffffffff
+  copy from C:/WP/*.*/../DIR\F.TXT: 1 error 0, C:\WP\DIR\N 20
+  copy to C:/WP/*.*/../DIR\N: 1 error 0, C:\WP\DIR\N 20
+  move from C:/WP/*.*/../DIR\F.TXT: 1 error 4660, C:\WP\DIR\N 20
+  move to C:/WP/*.*/../DIR\N: 1 error 4660, C:\WP\DIR\N 20
+  find C:/WP/*.*/../DIR\F.TXT: 1 error 4660, F.TXT
+  full C:/WP/*.*/../DIR\F.TXT: 15 error 4660, C:\WP\DIR\F.TXT
+  short C:/WP/*.*/../DIR\F.TXT: 0 error 2, 
+  long C:/WP/*.*/../DIR\F.TXT: 0 error 2, 
+  search C:/WP/*.*/../DIR\F.TXT: 15 error 4660, C:\WP\DIR\F.TXT
+  chdir C:/WP/*.*/../DIR: 1 error 4660, C:\WP\DIR
+path C:\WP\A|B\..\DIR
+  attributes C:\WP\A|B\..\DIR: ffffffff error 161
+  attributes C:\WP\A|B\..\DIR\F.TXT: ffffffff error 161
+  attributes C:\WP\A|B\..\DIR\N: ffffffff error 161
+  attributes_ex C:\WP\A|B\..\DIR\F.TXT: 0 error 161, 5555
+  set_attributes C:\WP\A|B\..\DIR\F.TXT: 0 error 161, C:\WP\DIR\F.TXT 20
+  mkdir C:\WP\A|B\..\DIR: 0 error 161
+  mkdir C:\WP\A|B\..\DIR\N: 0 error 161, C:\WP\DIR\N ffffffff
+  mkdir_ex to C:\WP\A|B\..\DIR\N: 0 error 161, C:\WP\DIR\N ffffffff
+  mkdir_ex like C:\WP\A|B\..\DIR: 0 error 161, C:\WP\DIR\N ffffffff
+  rmdir C:\WP\A|B\..\DIR\OLD: 0 error 161, C:\WP\DIR\OLD 10
+  open C:\WP\A|B\..\DIR\F.TXT: 0 error 161
+  open C:\WP\A|B\..\DIR\N: 0 error 161
+  create_new C:\WP\A|B\..\DIR\N: 0 error 161, C:\WP\DIR\N ffffffff
+  create C:\WP\A|B\..\DIR\N: 0 error 161, C:\WP\DIR\N ffffffff
+  OpenFile C:\WP\A|B\..\DIR\F.TXT: 0 error 161, of 
+  _lcreat C:\WP\A|B\..\DIR\N: 0 error 161, C:\WP\DIR\N ffffffff
+  _lopen C:\WP\A|B\..\DIR\F.TXT: 0 error 161
+  OpenFile parse C:\WP\A|B\..\DIR\F.TXT: -1 error 161, of 
+  OpenFile delete C:\WP\A|B\..\DIR\F.TXT: ffffffff error 161, C:\WP\DIR\F.TXT 20
+  watch C:\WP\A|B\..\DIR: 0 error 161
+  delete C:\WP\A|B\..\DIR\F.TXT: 0 error 161, C:\WP\DIR\F.TXT 20
+  copy from C:\WP\A|B\..\DIR\F.TXT: 0 error 161, C:\WP\DIR\N ffffffff
+  copy to C:\WP\A|B\..\DIR\N: 0 error 161, C:\WP\DIR\N ffffffff
+  move from C:\WP\A|B\..\DIR\F.TXT: 0 error 161, C:\WP\DIR\N ffffffff
+  move to C:\WP\A|B\..\DIR\N: 0 error 161, C:\WP\DIR\N ffffffff
+  find C:\WP\A|B\..\DIR\F.TXT: 0 error 161, 
+  full C:\WP\A|B\..\DIR\F.TXT: 0 error 161, 
+  short C:\WP\A|B\..\DIR\F.TXT: 0 error 161, 
+  long C:\WP\A|B\..\DIR\F.TXT: 0 error 161, 
+  search C:\WP\A|B\..\DIR\F.TXT: 0 error 161, 
+  chdir C:\WP\A|B\..\DIR: 0 error 161, C:\WP
+path C:\WP\A<B\..\DIR
+  attributes C:\WP\A<B\..\DIR: ffffffff error 161
+  attributes C:\WP\A<B\..\DIR\F.TXT: ffffffff error 161
+  attributes C:\WP\A<B\..\DIR\N: ffffffff error 161
+  attributes_ex C:\WP\A<B\..\DIR\F.TXT: 0 error 161, 5555
+  set_attributes C:\WP\A<B\..\DIR\F.TXT: 0 error 161, C:\WP\DIR\F.TXT 20
+  mkdir C:\WP\A<B\..\DIR: 0 error 161
+  mkdir C:\WP\A<B\..\DIR\N: 0 error 161, C:\WP\DIR\N ffffffff
+  mkdir_ex to C:\WP\A<B\..\DIR\N: 0 error 161, C:\WP\DIR\N ffffffff
+  mkdir_ex like C:\WP\A<B\..\DIR: 0 error 161, C:\WP\DIR\N ffffffff
+  rmdir C:\WP\A<B\..\DIR\OLD: 0 error 161, C:\WP\DIR\OLD 10
+  open C:\WP\A<B\..\DIR\F.TXT: 0 error 161
+  open C:\WP\A<B\..\DIR\N: 0 error 161
+  create_new C:\WP\A<B\..\DIR\N: 0 error 161, C:\WP\DIR\N ffffffff
+  create C:\WP\A<B\..\DIR\N: 0 error 161, C:\WP\DIR\N ffffffff
+  OpenFile C:\WP\A<B\..\DIR\F.TXT: 0 error 161, of 
+  _lcreat C:\WP\A<B\..\DIR\N: 0 error 161, C:\WP\DIR\N ffffffff
+  _lopen C:\WP\A<B\..\DIR\F.TXT: 0 error 161
+  OpenFile parse C:\WP\A<B\..\DIR\F.TXT: -1 error 161, of 
+  OpenFile delete C:\WP\A<B\..\DIR\F.TXT: ffffffff error 161, C:\WP\DIR\F.TXT 20
+  watch C:\WP\A<B\..\DIR: 0 error 161
+  delete C:\WP\A<B\..\DIR\F.TXT: 0 error 161, C:\WP\DIR\F.TXT 20
+  copy from C:\WP\A<B\..\DIR\F.TXT: 0 error 161, C:\WP\DIR\N ffffffff
+  copy to C:\WP\A<B\..\DIR\N: 0 error 161, C:\WP\DIR\N ffffffff
+  move from C:\WP\A<B\..\DIR\F.TXT: 0 error 161, C:\WP\DIR\N ffffffff
+  move to C:\WP\A<B\..\DIR\N: 0 error 161, C:\WP\DIR\N ffffffff
+  find C:\WP\A<B\..\DIR\F.TXT: 0 error 161, 
+  full C:\WP\A<B\..\DIR\F.TXT: 0 error 161, 
+  short C:\WP\A<B\..\DIR\F.TXT: 0 error 161, 
+  long C:\WP\A<B\..\DIR\F.TXT: 0 error 161, 
+  search C:\WP\A<B\..\DIR\F.TXT: 0 error 161, 
+  chdir C:\WP\A<B\..\DIR: 0 error 161, C:\WP
+path C:\WP\A:B\..\DIR
+  attributes C:\WP\A:B\..\DIR: 10 error 4660
+  attributes C:\WP\A:B\..\DIR\F.TXT: 20 error 4660
+  attributes C:\WP\A:B\..\DIR\N: ffffffff error 2
+  attributes_ex C:\WP\A:B\..\DIR\F.TXT: 1 error 4660, 20
+  set_attributes C:\WP\A:B\..\DIR\F.TXT: 1 error 4660, C:\WP\DIR\F.TXT 1
+  mkdir C:\WP\A:B\..\DIR: 0 error 183
+  mkdir C:\WP\A:B\..\DIR\N: 1 error 4660, C:\WP\DIR\N 10
+  mkdir_ex to C:\WP\A:B\..\DIR\N: 1 error 4660, C:\WP\DIR\N 10
+  mkdir_ex like C:\WP\A:B\..\DIR: 1 error 4660, C:\WP\DIR\N 10
+  rmdir C:\WP\A:B\..\DIR\OLD: 1 error 4660, C:\WP\DIR\OLD ffffffff
+  open C:\WP\A:B\..\DIR\F.TXT: 1 error 4660
+  open C:\WP\A:B\..\DIR\N: 0 error 2
+  create_new C:\WP\A:B\..\DIR\N: 1 error 4660, C:\WP\DIR\N 20
+  create C:\WP\A:B\..\DIR\N: 1 error 0, C:\WP\DIR\N 20
+  OpenFile C:\WP\A:B\..\DIR\F.TXT: 1 error 4660, of C:\WP\DIR\F.TXT
+  _lcreat C:\WP\A:B\..\DIR\N: 1 error 0, C:\WP\DIR\N 20
+  _lopen C:\WP\A:B\..\DIR\F.TXT: 1 error 4660
+  OpenFile parse C:\WP\A:B\..\DIR\F.TXT: 0 error 4660, of C:\WP\DIR\F.TXT
+  OpenFile delete C:\WP\A:B\..\DIR\F.TXT: 1 error 4660, C:\WP\DIR\F.TXT ffffffff
+  watch C:\WP\A:B\..\DIR: 1 error 0
+  delete C:\WP\A:B\..\DIR\F.TXT: 1 error 4660, C:\WP\DIR\F.TXT ffffffff
+  copy from C:\WP\A:B\..\DIR\F.TXT: 1 error 0, C:\WP\DIR\N 20
+  copy to C:\WP\A:B\..\DIR\N: 1 error 0, C:\WP\DIR\N 20
+  move from C:\WP\A:B\..\DIR\F.TXT: 1 error 4660, C:\WP\DIR\N 20
+  move to C:\WP\A:B\..\DIR\N: 1 error 4660, C:\WP\DIR\N 20
+  find C:\WP\A:B\..\DIR\F.TXT: 1 error 4660, F.TXT
+  full C:\WP\A:B\..\DIR\F.TXT: 15 error 4660, C:\WP\DIR\F.TXT
+  short C:\WP\A:B\..\DIR\F.TXT: 0 error 2, 
+  long C:\WP\A:B\..\DIR\F.TXT: 0 error 2, 
+  search C:\WP\A:B\..\DIR\F.TXT: 15 error 4660, C:\WP\DIR\F.TXT
+  chdir C:\WP\A:B\..\DIR: 1 error 4660, C:\WP\DIR
+path C:\WP\A"B\..\DIR
+  attributes C:\WP\A"B\..\DIR: 10 error 4660
+  attributes C:\WP\A"B\..\DIR\F.TXT: 20 error 4660
+  attributes C:\WP\A"B\..\DIR\N: ffffffff error 2
+  attributes_ex C:\WP\A"B\..\DIR\F.TXT: 1 error 4660, 20
+  set_attributes C:\WP\A"B\..\DIR\F.TXT: 1 error 4660, C:\WP\DIR\F.TXT 1
+  mkdir C:\WP\A"B\..\DIR: 0 error 183
+  mkdir C:\WP\A"B\..\DIR\N: 1 error 4660, C:\WP\DIR\N 10
+  mkdir_ex to C:\WP\A"B\..\DIR\N: 1 error 4660, C:\WP\DIR\N 10
+  mkdir_ex like C:\WP\A"B\..\DIR: 1 error 4660, C:\WP\DIR\N 10
+  rmdir C:\WP\A"B\..\DIR\OLD: 1 error 4660, C:\WP\DIR\OLD ffffffff
+  open C:\WP\A"B\..\DIR\F.TXT: 1 error 4660
+  open C:\WP\A"B\..\DIR\N: 0 error 2
+  create_new C:\WP\A"B\..\DIR\N: 1 error 4660, C:\WP\DIR\N 20
+  create C:\WP\A"B\..\DIR\N: 1 error 0, C:\WP\DIR\N 20
+  OpenFile C:\WP\A"B\..\DIR\F.TXT: 1 error 4660, of C:\WP\DIR\F.TXT
+  _lcreat C:\WP\A"B\..\DIR\N: 1 error 0, C:\WP\DIR\N 20
+  _lopen C:\WP\A"B\..\DIR\F.TXT: 1 error 4660
+  OpenFile parse C:\WP\A"B\..\DIR\F.TXT: 0 error 4660, of C:\WP\DIR\F.TXT
+  OpenFile delete C:\WP\A"B\..\DIR\F.TXT: 1 error 4660, C:\WP\DIR\F.TXT ffffffff
+  watch C:\WP\A"B\..\DIR: 1 error 0
+  delete C:\WP\A"B\..\DIR\F.TXT: 1 error 4660, C:\WP\DIR\F.TXT ffffffff
+  copy from C:\WP\A"B\..\DIR\F.TXT: 1 error 0, C:\WP\DIR\N 20
+  copy to C:\WP\A"B\..\DIR\N: 1 error 0, C:\WP\DIR\N 20
+  move from C:\WP\A"B\..\DIR\F.TXT: 1 error 4660, C:\WP\DIR\N 20
+  move to C:\WP\A"B\..\DIR\N: 1 error 4660, C:\WP\DIR\N 20
+  find C:\WP\A"B\..\DIR\F.TXT: 1 error 4660, F.TXT
+  full C:\WP\A"B\..\DIR\F.TXT: 15 error 4660, C:\WP\DIR\F.TXT
+  short C:\WP\A"B\..\DIR\F.TXT: 0 error 2, 
+  long C:\WP\A"B\..\DIR\F.TXT: 0 error 2, 
+  search C:\WP\A"B\..\DIR\F.TXT: 15 error 4660, C:\WP\DIR\F.TXT
+  chdir C:\WP\A"B\..\DIR: 1 error 4660, C:\WP\DIR
+path C:\WP\AB\..\DIR
+  attributes C:\WP\AB\..\DIR: ffffffff error 161
+  attributes C:\WP\AB\..\DIR\F.TXT: ffffffff error 161
+  attributes C:\WP\AB\..\DIR\N: ffffffff error 161
+  attributes_ex C:\WP\AB\..\DIR\F.TXT: 0 error 161, 5555
+  set_attributes C:\WP\AB\..\DIR\F.TXT: 0 error 161, C:\WP\DIR\F.TXT 20
+  mkdir C:\WP\AB\..\DIR: 0 error 161
+  mkdir C:\WP\AB\..\DIR\N: 0 error 161, C:\WP\DIR\N ffffffff
+  mkdir_ex to C:\WP\AB\..\DIR\N: 0 error 161, C:\WP\DIR\N ffffffff
+  mkdir_ex like C:\WP\AB\..\DIR: 0 error 161, C:\WP\DIR\N ffffffff
+  rmdir C:\WP\AB\..\DIR\OLD: 0 error 161, C:\WP\DIR\OLD 10
+  open C:\WP\AB\..\DIR\F.TXT: 0 error 161
+  open C:\WP\AB\..\DIR\N: 0 error 161
+  create_new C:\WP\AB\..\DIR\N: 0 error 161, C:\WP\DIR\N ffffffff
+  create C:\WP\AB\..\DIR\N: 0 error 161, C:\WP\DIR\N ffffffff
+  OpenFile C:\WP\AB\..\DIR\F.TXT: 0 error 161, of 
+  _lcreat C:\WP\AB\..\DIR\N: 0 error 161, C:\WP\DIR\N ffffffff
+  _lopen C:\WP\AB\..\DIR\F.TXT: 0 error 161
+  OpenFile parse C:\WP\AB\..\DIR\F.TXT: -1 error 161, of 
+  OpenFile delete C:\WP\AB\..\DIR\F.TXT: ffffffff error 161, C:\WP\DIR\F.TXT 20
+  watch C:\WP\AB\..\DIR: 0 error 161
+  delete C:\WP\AB\..\DIR\F.TXT: 0 error 161, C:\WP\DIR\F.TXT 20
+  copy from C:\WP\AB\..\DIR\F.TXT: 0 error 161, C:\WP\DIR\N ffffffff
+  copy to C:\WP\AB\..\DIR\N: 0 error 161, C:\WP\DIR\N ffffffff
+  move from C:\WP\AB\..\DIR\F.TXT: 0 error 161, C:\WP\DIR\N ffffffff
+  move to C:\WP\AB\..\DIR\N: 0 error 161, C:\WP\DIR\N ffffffff
+  find C:\WP\AB\..\DIR\F.TXT: 0 error 161, 
+  full C:\WP\AB\..\DIR\F.TXT: 0 error 161, 
+  short C:\WP\AB\..\DIR\F.TXT: 0 error 161, 
+  long C:\WP\AB\..\DIR\F.TXT: 0 error 161, 
+  search C:\WP\AB\..\DIR\F.TXT: 0 error 161, 
+  chdir C:\WP\AB\..\DIR: 0 error 161, C:\WP
+path C:\WP\*.*\DIR
+  attributes C:\WP\*.*\DIR: ffffffff error 2
+  attributes C:\WP\*.*\DIR\F.TXT: ffffffff error 2
+  attributes C:\WP\*.*\DIR\N: ffffffff error 2
+  attributes_ex C:\WP\*.*\DIR\F.TXT: 0 error 123, 5555
+  set_attributes C:\WP\*.*\DIR\F.TXT: 0 error 2, C:\WP\DIR\F.TXT 20
+  mkdir C:\WP\*.*\DIR: 0 error 3
+  mkdir C:\WP\*.*\DIR\N: 0 error 3, C:\WP\DIR\N ffffffff
+  mkdir_ex to C:\WP\*.*\DIR\N: 0 error 3, C:\WP\DIR\N ffffffff
+  mkdir_ex like C:\WP\*.*\DIR: 0 error 2, C:\WP\DIR\N ffffffff
+  rmdir C:\WP\*.*\DIR\OLD: 0 error 3, C:\WP\DIR\OLD 10
+  open C:\WP\*.*\DIR\F.TXT: 0 error 2
+  open C:\WP\*.*\DIR\N: 0 error 2
+  create_new C:\WP\*.*\DIR\N: 0 error 2, C:\WP\DIR\N ffffffff
+  create C:\WP\*.*\DIR\N: 0 error 2, C:\WP\DIR\N ffffffff
+  OpenFile C:\WP\*.*\DIR\F.TXT: 0 error 2, of 
+  _lcreat C:\WP\*.*\DIR\N: 0 error 2, C:\WP\DIR\N ffffffff
+  _lopen C:\WP\*.*\DIR\F.TXT: 0 error 2
+  OpenFile parse C:\WP\*.*\DIR\F.TXT: 0 error 4660, of C:\WP\*.*\DIR\F.TXT
+  OpenFile delete C:\WP\*.*\DIR\F.TXT: ffffffff error 2, C:\WP\DIR\F.TXT 20
+  watch C:\WP\*.*\DIR: 0 error 2
+  delete C:\WP\*.*\DIR\F.TXT: 0 error 2, C:\WP\DIR\F.TXT 20
+  copy from C:\WP\*.*\DIR\F.TXT: 0 error 2, C:\WP\DIR\N ffffffff
+  copy to C:\WP\*.*\DIR\N: 0 error 2, C:\WP\DIR\N ffffffff
+  move from C:\WP\*.*\DIR\F.TXT: 0 error 2, C:\WP\DIR\N ffffffff
+  move to C:\WP\*.*\DIR\N: 0 error 2, C:\WP\DIR\N ffffffff
+  find C:\WP\*.*\DIR\F.TXT: 0 error 3, 
+  full C:\WP\*.*\DIR\F.TXT: 19 error 4660, C:\WP\*.*\DIR\F.TXT
+  short C:\WP\*.*\DIR\F.TXT: 17 error 161, C:\WP\.\DIR\F.TXT
+  long C:\WP\*.*\DIR\F.TXT: 17 error 161, C:\WP\.\DIR\F.TXT
+  search C:\WP\*.*\DIR\F.TXT: 0 error 2, 
+  chdir C:\WP\*.*\DIR: 0 error 2, C:\WP
+path C:\WP\D?R
+  attributes C:\WP\D?R: ffffffff error 2
+  attributes C:\WP\D?R\F.TXT: ffffffff error 2
+  attributes C:\WP\D?R\N: ffffffff error 2
+  attributes_ex C:\WP\D?R\F.TXT: 0 error 123, 5555
+  set_attributes C:\WP\D?R\F.TXT: 0 error 2, C:\WP\DIR\F.TXT 20
+  mkdir C:\WP\D?R: 0 error 3
+  mkdir C:\WP\D?R\N: 0 error 3, C:\WP\DIR\N ffffffff
+  mkdir_ex to C:\WP\D?R\N: 0 error 3, C:\WP\DIR\N ffffffff
+  mkdir_ex like C:\WP\D?R: 0 error 2, C:\WP\DIR\N ffffffff
+  rmdir C:\WP\D?R\OLD: 0 error 3, C:\WP\DIR\OLD 10
+  open C:\WP\D?R\F.TXT: 0 error 2
+  open C:\WP\D?R\N: 0 error 2
+  create_new C:\WP\D?R\N: 0 error 2, C:\WP\DIR\N ffffffff
+  create C:\WP\D?R\N: 0 error 2, C:\WP\DIR\N ffffffff
+  OpenFile C:\WP\D?R\F.TXT: 0 error 2, of 
+  _lcreat C:\WP\D?R\N: 0 error 2, C:\WP\DIR\N ffffffff
+  _lopen C:\WP\D?R\F.TXT: 0 error 2
+  OpenFile parse C:\WP\D?R\F.TXT: 0 error 4660, of C:\WP\D?R\F.TXT
+  OpenFile delete C:\WP\D?R\F.TXT: ffffffff error 2, C:\WP\DIR\F.TXT 20
+  watch C:\WP\D?R: 0 error 2
+  delete C:\WP\D?R\F.TXT: 0 error 2, C:\WP\DIR\F.TXT 20
+  copy from C:\WP\D?R\F.TXT: 0 error 2, C:\WP\DIR\N ffffffff
+  copy to C:\WP\D?R\N: 0 error 2, C:\WP\DIR\N ffffffff
+  move from C:\WP\D?R\F.TXT: 0 error 2, C:\WP\DIR\N ffffffff
+  move to C:\WP\D?R\N: 0 error 2, C:\WP\DIR\N ffffffff
+  find C:\WP\D?R\F.TXT: 0 error 3, 
+  full C:\WP\D?R\F.TXT: 15 error 4660, C:\WP\D?R\F.TXT
+  short C:\WP\D?R\F.TXT: 15 error 161, C:\WP\DIR\F.TXT
+  long C:\WP\D?R\F.TXT: 15 error 161, C:\WP\DIR\F.TXT
+  search C:\WP\D?R\F.TXT: 0 error 2, 
+  chdir C:\WP\D?R: 0 error 2, C:\WP
+path C:\WP\*.*
+  attributes C:\WP\*.*: ffffffff error 2
+  attributes C:\WP\*.*\F.TXT: ffffffff error 2
+  attributes C:\WP\*.*\N: ffffffff error 2
+  attributes_ex C:\WP\*.*\F.TXT: 0 error 123, 5555
+  set_attributes C:\WP\*.*\F.TXT: 0 error 2, C:\WP\DIR\F.TXT 20
+  mkdir C:\WP\*.*: 0 error 3
+  mkdir C:\WP\*.*\N: 0 error 3, C:\WP\DIR\N ffffffff
+  mkdir_ex to C:\WP\*.*\N: 0 error 3, C:\WP\DIR\N ffffffff
+  mkdir_ex like C:\WP\*.*: 0 error 2, C:\WP\DIR\N ffffffff
+  rmdir C:\WP\*.*\OLD: 0 error 3, C:\WP\DIR\OLD 10
+  open C:\WP\*.*\F.TXT: 0 error 2
+  open C:\WP\*.*\N: 0 error 2
+  create_new C:\WP\*.*\N: 0 error 2, C:\WP\DIR\N ffffffff
+  create C:\WP\*.*\N: 0 error 2, C:\WP\DIR\N ffffffff
+  OpenFile C:\WP\*.*\F.TXT: 0 error 2, of 
+  _lcreat C:\WP\*.*\N: 0 error 2, C:\WP\DIR\N ffffffff
+  _lopen C:\WP\*.*\F.TXT: 0 error 2
+  OpenFile parse C:\WP\*.*\F.TXT: 0 error 4660, of C:\WP\*.*\F.TXT
+  OpenFile delete C:\WP\*.*\F.TXT: ffffffff error 2, C:\WP\DIR\F.TXT 20
+  watch C:\WP\*.*: 0 error 2
+  delete C:\WP\*.*\F.TXT: 0 error 2, C:\WP\DIR\F.TXT 20
+  copy from C:\WP\*.*\F.TXT: 0 error 2, C:\WP\DIR\N ffffffff
+  copy to C:\WP\*.*\N: 0 error 2, C:\WP\DIR\N ffffffff
+  move from C:\WP\*.*\F.TXT: 0 error 2, C:\WP\DIR\N ffffffff
+  move to C:\WP\*.*\N: 0 error 2, C:\WP\DIR\N ffffffff
+  find C:\WP\*.*\F.TXT: 0 error 3, 
+  full C:\WP\*.*\F.TXT: 15 error 4660, C:\WP\*.*\F.TXT
+  short C:\WP\*.*\F.TXT: 0 error 2, 
+  long C:\WP\*.*\F.TXT: 0 error 2, 
+  search C:\WP\*.*\F.TXT: 0 error 2, 
+  chdir C:\WP\*.*: 0 error 2, C:\WP
+path C:\WP\NONE\F.TXT
+  attributes C:\WP\NONE\F.TXT: ffffffff error 3
+  attributes C:\WP\NONE\F.TXT: ffffffff error 3
+  attributes C:\WP\NONE\F.TXT: ffffffff error 3
+  attributes_ex C:\WP\NONE\F.TXT: 0 error 3, 5555
+  set_attributes C:\WP\NONE\F.TXT: 0 error 3, C:\WP\DIR\F.TXT 20
+  mkdir C:\WP\NONE\F.TXT: 0 error 3
+  mkdir C:\WP\NONE\F.TXT: 0 error 3, C:\WP\DIR\N ffffffff
+  mkdir_ex to C:\WP\NONE\F.TXT: 0 error 3, C:\WP\DIR\N ffffffff
+  mkdir_ex like C:\WP\NONE\F.TXT: 0 error 3, C:\WP\DIR\N ffffffff
+  rmdir C:\WP\NONE\F.TXT: 0 error 3, C:\WP\DIR\OLD 10
+  open C:\WP\NONE\F.TXT: 0 error 3
+  open C:\WP\NONE\F.TXT: 0 error 3
+  create_new C:\WP\NONE\F.TXT: 0 error 3, C:\WP\DIR\N ffffffff
+  create C:\WP\NONE\F.TXT: 0 error 3, C:\WP\DIR\N ffffffff
+  OpenFile C:\WP\NONE\F.TXT: 0 error 3, of 
+  _lcreat C:\WP\NONE\F.TXT: 0 error 3, C:\WP\DIR\N ffffffff
+  _lopen C:\WP\NONE\F.TXT: 0 error 3
+  OpenFile parse C:\WP\NONE\F.TXT: 0 error 4660, of C:\WP\NONE\F.TXT
+  OpenFile delete C:\WP\NONE\F.TXT: ffffffff error 3, C:\WP\DIR\F.TXT 20
+  watch C:\WP\NONE\F.TXT: 0 error 2
+  delete C:\WP\NONE\F.TXT: 0 error 3, C:\WP\DIR\F.TXT 20
+  copy from C:\WP\NONE\F.TXT: 0 error 3, C:\WP\DIR\N ffffffff
+  copy to C:\WP\NONE\F.TXT: 0 error 3, C:\WP\DIR\N ffffffff
+  move from C:\WP\NONE\F.TXT: 0 error 3, C:\WP\DIR\N ffffffff
+  move to C:\WP\NONE\F.TXT: 0 error 3, C:\WP\DIR\N ffffffff
+  find C:\WP\NONE\F.TXT: 0 error 3, 
+  full C:\WP\NONE\F.TXT: 16 error 4660, C:\WP\NONE\F.TXT
+  short C:\WP\NONE\F.TXT: 0 error 2, 
+  long C:\WP\NONE\F.TXT: 0 error 2, 
+  search C:\WP\NONE\F.TXT: 0 error 3, 
+  chdir C:\WP\NONE\F.TXT: 0 error 3, C:\WP
+path Q:\F.TXT
+  attributes Q:\F.TXT: ffffffff error 3
+  attributes Q:\F.TXT: ffffffff error 3
+  attributes Q:\F.TXT: ffffffff error 3
+  attributes_ex Q:\F.TXT: 0 error 3, 5555
+  set_attributes Q:\F.TXT: 0 error 3, C:\WP\DIR\F.TXT 20
+  mkdir Q:\F.TXT: 0 error 3
+  mkdir Q:\F.TXT: 0 error 3, C:\WP\DIR\N ffffffff
+  mkdir_ex to Q:\F.TXT: 0 error 3, C:\WP\DIR\N ffffffff
+  mkdir_ex like Q:\F.TXT: 0 error 3, C:\WP\DIR\N ffffffff
+  rmdir Q:\F.TXT: 0 error 3, C:\WP\DIR\OLD 10
+  open Q:\F.TXT: 0 error 3
+  open Q:\F.TXT: 0 error 3
+  create_new Q:\F.TXT: 0 error 3, C:\WP\DIR\N ffffffff
+  create Q:\F.TXT: 0 error 3, C:\WP\DIR\N ffffffff
+  OpenFile Q:\F.TXT: 0 error 3, of 
+  _lcreat Q:\F.TXT: 0 error 3, C:\WP\DIR\N ffffffff
+  _lopen Q:\F.TXT: 0 error 3
+  OpenFile parse Q:\F.TXT: 0 error 4660, of Q:\F.TXT
+  OpenFile delete Q:\F.TXT: ffffffff error 3, C:\WP\DIR\F.TXT 20
+  watch Q:\F.TXT: 0 error 5
+  delete Q:\F.TXT: 0 error 3, C:\WP\DIR\F.TXT 20
+  copy from Q:\F.TXT: 0 error 3, C:\WP\DIR\N ffffffff
+  copy to Q:\F.TXT: 0 error 3, C:\WP\DIR\N ffffffff
+  move from Q:\F.TXT: 0 error 3, C:\WP\DIR\N ffffffff
+  move to Q:\F.TXT: 0 error 5, C:\WP\DIR\N ffffffff
+  find Q:\F.TXT: 0 error 3, 
+  full Q:\F.TXT: 8 error 4660, Q:\F.TXT
+  short Q:\F.TXT: 0 error 3, 
+  long Q:\F.TXT: 0 error 3, 
+  search Q:\F.TXT: 0 error 3, 
+  chdir Q:\F.TXT: 0 error 3, C:\WP
+path C:\WP\DIR\F.*
+  attributes C:\WP\DIR\F.*: ffffffff error 2
+  attributes C:\WP\DIR\F.*: ffffffff error 2
+  attributes C:\WP\DIR\F.*: ffffffff error 2
+  attributes_ex C:\WP\DIR\F.*: 0 error 123, 5555
+  set_attributes C:\WP\DIR\F.*: 0 error 2, C:\WP\DIR\F.TXT 20
+  mkdir C:\WP\DIR\F.*: 0 error 3
+  mkdir C:\WP\DIR\F.*: 0 error 3, C:\WP\DIR\N ffffffff
+  mkdir_ex to C:\WP\DIR\F.*: 0 error 3, C:\WP\DIR\N ffffffff
+  mkdir_ex like C:\WP\DIR\F.*: 0 error 2, C:\WP\DIR\N ffffffff
+  rmdir C:\WP\DIR\F.*: 0 error 3, C:\WP\DIR\OLD 10
+  open C:\WP\DIR\F.*: 0 error 2
+  open C:\WP\DIR\F.*: 0 error 2
+  create_new C:\WP\DIR\F.*: 0 error 2, C:\WP\DIR\N ffffffff
+  create C:\WP\DIR\F.*: 0 error 2, C:\WP\DIR\N ffffffff
+  OpenFile C:\WP\DIR\F.*: 0 error 2, of 
+  _lcreat C:\WP\DIR\F.*: 0 error 2, C:\WP\DIR\N ffffffff
+  _lopen C:\WP\DIR\F.*: 0 error 2
+  OpenFile parse C:\WP\DIR\F.*: 0 error 4660, of C:\WP\DIR\F.*
+  OpenFile delete C:\WP\DIR\F.*: ffffffff error 2, C:\WP\DIR\F.TXT 20
+  watch C:\WP\DIR\F.*: 0 error 2
+  delete C:\WP\DIR\F.*: 0 error 2, C:\WP\DIR\F.TXT 20
+  copy from C:\WP\DIR\F.*: 0 error 2, C:\WP\DIR\N ffffffff
+  copy to C:\WP\DIR\F.*: 0 error 2, C:\WP\DIR\N ffffffff
+  move from C:\WP\DIR\F.*: 0 error 2, C:\WP\DIR\N ffffffff
+  move to C:\WP\DIR\F.*: 0 error 2, C:\WP\DIR\N ffffffff
+  find C:\WP\DIR\F.*: 1 error 4660, F.TXT
+  full C:\WP\DIR\F.*: 13 error 4660, C:\WP\DIR\F.*
+  short C:\WP\DIR\F.*: 15 error 161, C:\WP\DIR\F.TXT
+  long C:\WP\DIR\F.*: 15 error 161, C:\WP\DIR\F.TXT
+  search C:\WP\DIR\F.*: 0 error 2, 
+  chdir C:\WP\DIR\F.*: 0 error 2, C:\WP
+path C:\WP\DIR\OL?
+  attributes C:\WP\DIR\OL?: ffffffff error 2
+  attributes C:\WP\DIR\OL?: ffffffff error 2
+  attributes C:\WP\DIR\OL?: ffffffff error 2
+  attributes_ex C:\WP\DIR\OL?: 0 error 123, 5555
+  set_attributes C:\WP\DIR\OL?: 0 error 2, C:\WP\DIR\F.TXT 20
+  mkdir C:\WP\DIR\OL?: 0 error 3
+  mkdir C:\WP\DIR\OL?: 0 error 3, C:\WP\DIR\N ffffffff
+  mkdir_ex to C:\WP\DIR\OL?: 0 error 3, C:\WP\DIR\N ffffffff
+  mkdir_ex like C:\WP\DIR\OL?: 0 error 2, C:\WP\DIR\N ffffffff
+  rmdir C:\WP\DIR\OL?: 0 error 3, C:\WP\DIR\OLD 10
+  open C:\WP\DIR\OL?: 0 error 2
+  open C:\WP\DIR\OL?: 0 error 2
+  create_new C:\WP\DIR\OL?: 0 error 2, C:\WP\DIR\N ffffffff
+  create C:\WP\DIR\OL?: 0 error 2, C:\WP\DIR\N ffffffff
+  OpenFile C:\WP\DIR\OL?: 0 error 2, of 
+  _lcreat C:\WP\DIR\OL?: 0 error 2, C:\WP\DIR\N ffffffff
+  _lopen C:\WP\DIR\OL?: 0 error 2
+  OpenFile parse C:\WP\DIR\OL?: 0 error 4660, of C:\WP\DIR\OL?
+  OpenFile delete C:\WP\DIR\OL?: ffffffff error 2, C:\WP\DIR\F.TXT 20
+  watch C:\WP\DIR\OL?: 0 error 2
+  delete C:\WP\DIR\OL?: 0 error 2, C:\WP\DIR\F.TXT 20
+  copy from C:\WP\DIR\OL?: 0 error 2, C:\WP\DIR\N ffffffff
+  copy to C:\WP\DIR\OL?: 0 error 2, C:\WP\DIR\N ffffffff
+  move from C:\WP\DIR\OL?: 0 error 2, C:\WP\DIR\N ffffffff
+  move to C:\WP\DIR\OL?: 0 error 2, C:\WP\DIR\N ffffffff
+  find C:\WP\DIR\OL?: 1 error 4660, OLD
+  full C:\WP\DIR\OL?: 13 error 4660, C:\WP\DIR\OL?
+  short C:\WP\DIR\OL?: 13 error 161, C:\WP\DIR\OLD
+  long C:\WP\DIR\OL?: 13 error 161, C:\WP\DIR\OLD
+  search C:\WP\DIR\OL?: 0 error 2, 
+  chdir C:\WP\DIR\OL?: 0 error 2, C:\WP
+path C:\WP\DIR\N?
+  attributes C:\WP\DIR\N?: ffffffff error 2
+  attributes C:\WP\DIR\N?: ffffffff error 2
+  attributes C:\WP\DIR\N?: ffffffff error 2
+  attributes_ex C:\WP\DIR\N?: 0 error 123, 5555
+  set_attributes C:\WP\DIR\N?: 0 error 2, C:\WP\DIR\F.TXT 20
+  mkdir C:\WP\DIR\N?: 0 error 3
+  mkdir C:\WP\DIR\N?: 0 error 3, C:\WP\DIR\N ffffffff
+  mkdir_ex to C:\WP\DIR\N?: 0 error 3, C:\WP\DIR\N ffffffff
+  mkdir_ex like C:\WP\DIR\N?: 0 error 2, C:\WP\DIR\N ffffffff
+  rmdir C:\WP\DIR\N?: 0 error 3, C:\WP\DIR\OLD 10
+  open C:\WP\DIR\N?: 0 error 2
+  open C:\WP\DIR\N?: 0 error 2
+  create_new C:\WP\DIR\N?: 0 error 2, C:\WP\DIR\N ffffffff
+  create C:\WP\DIR\N?: 0 error 2, C:\WP\DIR\N ffffffff
+  OpenFile C:\WP\DIR\N?: 0 error 2, of 
+  _lcreat C:\WP\DIR\N?: 0 error 2, C:\WP\DIR\N ffffffff
+  _lopen C:\WP\DIR\N?: 0 error 2
+  OpenFile parse C:\WP\DIR\N?: 0 error 4660, of C:\WP\DIR\N?
+  OpenFile delete C:\WP\DIR\N?: ffffffff error 2, C:\WP\DIR\F.TXT 20
+  watch C:\WP\DIR\N?: 0 error 2
+  delete C:\WP\DIR\N?: 0 error 2, C:\WP\DIR\F.TXT 20
+  copy from C:\WP\DIR\N?: 0 error 2, C:\WP\DIR\N ffffffff
+  copy to C:\WP\DIR\N?: 0 error 2, C:\WP\DIR\N ffffffff
+  move from C:\WP\DIR\N?: 0 error 2, C:\WP\DIR\N ffffffff
+  move to C:\WP\DIR\N?: 0 error 2, C:\WP\DIR\N ffffffff
+  find C:\WP\DIR\N?: 0 error 2, 
+  full C:\WP\DIR\N?: 12 error 4660, C:\WP\DIR\N?
+  short C:\WP\DIR\N?: 0 error 2, 
+  long C:\WP\DIR\N?: 0 error 2, 
+  search C:\WP\DIR\N?: 0 error 2, 
+  chdir C:\WP\DIR\N?: 0 error 2, C:\WP
+path C:\WP\DIR\*.*
+  attributes C:\WP\DIR\*.*: ffffffff error 2
+  attributes C:\WP\DIR\*.*: ffffffff error 2
+  attributes C:\WP\DIR\*.*: ffffffff error 2
+  attributes_ex C:\WP\DIR\*.*: 0 error 123, 5555
+  set_attributes C:\WP\DIR\*.*: 0 error 2, C:\WP\DIR\F.TXT 20
+  mkdir C:\WP\DIR\*.*: 0 error 3
+  mkdir C:\WP\DIR\*.*: 0 error 3, C:\WP\DIR\N ffffffff
+  mkdir_ex to C:\WP\DIR\*.*: 0 error 3, C:\WP\DIR\N ffffffff
+  mkdir_ex like C:\WP\DIR\*.*: 0 error 2, C:\WP\DIR\N ffffffff
+  rmdir C:\WP\DIR\*.*: 0 error 3, C:\WP\DIR\OLD 10
+  open C:\WP\DIR\*.*: 0 error 2
+  open C:\WP\DIR\*.*: 0 error 2
+  create_new C:\WP\DIR\*.*: 0 error 2, C:\WP\DIR\N ffffffff
+  create C:\WP\DIR\*.*: 0 error 2, C:\WP\DIR\N ffffffff
+  OpenFile C:\WP\DIR\*.*: 0 error 2, of 
+  _lcreat C:\WP\DIR\*.*: 0 error 2, C:\WP\DIR\N ffffffff
+  _lopen C:\WP\DIR\*.*: 0 error 2
+  OpenFile parse C:\WP\DIR\*.*: 0 error 4660, of C:\WP\DIR\*.*
+  OpenFile delete C:\WP\DIR\*.*: ffffffff error 2, C:\WP\DIR\F.TXT 20
+  watch C:\WP\DIR\*.*: 0 error 2
+  delete C:\WP\DIR\*.*: 0 error 2, C:\WP\DIR\F.TXT 20
+  copy from C:\WP\DIR\*.*: 0 error 2, C:\WP\DIR\N ffffffff
+  copy to C:\WP\DIR\*.*: 0 error 2, C:\WP\DIR\N ffffffff
+  move from C:\WP\DIR\*.*: 0 error 2, C:\WP\DIR\N ffffffff
+  move to C:\WP\DIR\*.*: 0 error 2, C:\WP\DIR\N ffffffff
+  find C:\WP\DIR\*.*: 1 error 4660, .
+  full C:\WP\DIR\*.*: 13 error 4660, C:\WP\DIR\*.*
+  short C:\WP\DIR\*.*: 11 error 161, C:\WP\DIR\.
+  long C:\WP\DIR\*.*: 11 error 161, C:\WP\DIR\.
+  search C:\WP\DIR\*.*: 0 error 2, 
+  chdir C:\WP\DIR\*.*: 0 error 2, C:\WP
+path C:\WP\NONE\F.*
+  attributes C:\WP\NONE\F.*: ffffffff error 2
+  attributes C:\WP\NONE\F.*: ffffffff error 2
+  attributes C:\WP\NONE\F.*: ffffffff error 2
+  attributes_ex C:\WP\NONE\F.*: 0 error 123, 5555
+  set_attributes C:\WP\NONE\F.*: 0 error 2, C:\WP\DIR\F.TXT 20
+  mkdir C:\WP\NONE\F.*: 0 error 3
+  mkdir C:\WP\NONE\F.*: 0 error 3, C:\WP\DIR\N ffffffff
+  mkdir_ex to C:\WP\NONE\F.*: 0 error 3, C:\WP\DIR\N ffffffff
+  mkdir_ex like C:\WP\NONE\F.*: 0 error 2, C:\WP\DIR\N ffffffff
+  rmdir C:\WP\NONE\F.*: 0 error 3, C:\WP\DIR\OLD 10
+  open C:\WP\NONE\F.*: 0 error 2
+  open C:\WP\NONE\F.*: 0 error 2
+  create_new C:\WP\NONE\F.*: 0 error 2, C:\WP\DIR\N ffffffff
+  create C:\WP\NONE\F.*: 0 error 2, C:\WP\DIR\N ffffffff
+  OpenFile C:\WP\NONE\F.*: 0 error 2, of 
+  _lcreat C:\WP\NONE\F.*: 0 error 2, C:\WP\DIR\N ffffffff
+  _lopen C:\WP\NONE\F.*: 0 error 2
+  OpenFile parse C:\WP\NONE\F.*: 0 error 4660, of C:\WP\NONE\F.*
+  OpenFile delete C:\WP\NONE\F.*: ffffffff error 2, C:\WP\DIR\F.TXT 20
+  watch C:\WP\NONE\F.*: 0 error 2
+  delete C:\WP\NONE\F.*: 0 error 2, C:\WP\DIR\F.TXT 20
+  copy from C:\WP\NONE\F.*: 0 error 2, C:\WP\DIR\N ffffffff
+  copy to C:\WP\NONE\F.*: 0 error 2, C:\WP\DIR\N ffffffff
+  move from C:\WP\NONE\F.*: 0 error 2, C:\WP\DIR\N ffffffff
+  move to C:\WP\NONE\F.*: 0 error 2, C:\WP\DIR\N ffffffff
+  find C:\WP\NONE\F.*: 0 error 3, 
+  full C:\WP\NONE\F.*: 14 error 4660, C:\WP\NONE\F.*
+  short C:\WP\NONE\F.*: 0 error 2, 
+  long C:\WP\NONE\F.*: 0 error 2, 
+  search C:\WP\NONE\F.*: 0 error 2, 
+  chdir C:\WP\NONE\F.*: 0 error 2, C:\WP
+path C:\WP\DIR\*.*\
+  attributes C:\WP\DIR\*.*\: ffffffff error 2
+  attributes C:\WP\DIR\*.*\: ffffffff error 2
+  attributes C:\WP\DIR\*.*\: ffffffff error 2
+  attributes_ex C:\WP\DIR\*.*\: 0 error 123, 5555
+  set_attributes C:\WP\DIR\*.*\: 0 error 2, C:\WP\DIR\F.TXT 20
+  mkdir C:\WP\DIR\*.*\: 0 error 3
+  mkdir C:\WP\DIR\*.*\: 0 error 3, C:\WP\DIR\N ffffffff
+  mkdir_ex to C:\WP\DIR\*.*\: 0 error 3, C:\WP\DIR\N ffffffff
+  mkdir_ex like C:\WP\DIR\*.*\: 0 error 2, C:\WP\DIR\N ffffffff
+  rmdir C:\WP\DIR\*.*\: 0 error 3, C:\WP\DIR\OLD 10
+  open C:\WP\DIR\*.*\: 0 error 2
+  open C:\WP\DIR\*.*\: 0 error 2
+  create_new C:\WP\DIR\*.*\: 0 error 2, C:\WP\DIR\N ffffffff
+  create C:\WP\DIR\*.*\: 0 error 2, C:\WP\DIR\N ffffffff
+  OpenFile C:\WP\DIR\*.*\: 0 error 2, of 
+  _lcreat C:\WP\DIR\*.*\: 0 error 2, C:\WP\DIR\N ffffffff
+  _lopen C:\WP\DIR\*.*\: 0 error 2
+  OpenFile parse C:\WP\DIR\*.*\: 0 error 4660, of C:\WP\DIR\*.*\
+  OpenFile delete C:\WP\DIR\*.*\: ffffffff error 2, C:\WP\DIR\F.TXT 20
+  watch C:\WP\DIR\*.*\: 0 error 2
+  delete C:\WP\DIR\*.*\: 0 error 2, C:\WP\DIR\F.TXT 20
+  copy from C:\WP\DIR\*.*\: 0 error 2, C:\WP\DIR\N ffffffff
+  copy to C:\WP\DIR\*.*\: 0 error 2, C:\WP\DIR\N ffffffff
+  move from C:\WP\DIR\*.*\: 0 error 2, C:\WP\DIR\N ffffffff
+  move to C:\WP\DIR\*.*\: 0 error 2, C:\WP\DIR\N ffffffff
+  find C:\WP\DIR\*.*\: 0 error 3, 
+  full C:\WP\DIR\*.*\: 14 error 4660, C:\WP\DIR\*.*\
+  short C:\WP\DIR\*.*\: 12 error 161, C:\WP\DIR\.\
+  long C:\WP\DIR\*.*\: 12 error 161, C:\WP\DIR\.\
+  search C:\WP\DIR\*.*\: 0 error 2, 
+  chdir C:\WP\DIR\*.*\: 0 error 2, C:\WP
+path C:\WP\DIR\N|X
+  attributes C:\WP\DIR\N|X: ffffffff error 161
+  attributes C:\WP\DIR\N|X: ffffffff error 161
+  attributes C:\WP\DIR\N|X: ffffffff error 161
+  attributes_ex C:\WP\DIR\N|X: 0 error 161, 5555
+  set_attributes C:\WP\DIR\N|X: 0 error 161, C:\WP\DIR\F.TXT 20
+  mkdir C:\WP\DIR\N|X: 0 error 161
+  mkdir C:\WP\DIR\N|X: 0 error 161, C:\WP\DIR\N ffffffff
+  mkdir_ex to C:\WP\DIR\N|X: 0 error 161, C:\WP\DIR\N ffffffff
+  mkdir_ex like C:\WP\DIR\N|X: 0 error 161, C:\WP\DIR\N ffffffff
+  rmdir C:\WP\DIR\N|X: 0 error 161, C:\WP\DIR\OLD 10
+  open C:\WP\DIR\N|X: 0 error 161
+  open C:\WP\DIR\N|X: 0 error 161
+  create_new C:\WP\DIR\N|X: 0 error 161, C:\WP\DIR\N ffffffff
+  create C:\WP\DIR\N|X: 0 error 161, C:\WP\DIR\N ffffffff
+  OpenFile C:\WP\DIR\N|X: 0 error 161, of 
+  _lcreat C:\WP\DIR\N|X: 0 error 161, C:\WP\DIR\N ffffffff
+  _lopen C:\WP\DIR\N|X: 0 error 161
+  OpenFile parse C:\WP\DIR\N|X: -1 error 161, of 
+  OpenFile delete C:\WP\DIR\N|X: ffffffff error 161, C:\WP\DIR\F.TXT 20
+  watch C:\WP\DIR\N|X: 0 error 161
+  delete C:\WP\DIR\N|X: 0 error 161, C:\WP\DIR\F.TXT 20
+  copy from C:\WP\DIR\N|X: 0 error 161, C:\WP\DIR\N ffffffff
+  copy to C:\WP\DIR\N|X: 0 error 161, C:\WP\DIR\N ffffffff
+  move from C:\WP\DIR\N|X: 0 error 161, C:\WP\DIR\N ffffffff
+  move to C:\WP\DIR\N|X: 0 error 161, C:\WP\DIR\N ffffffff
+  find C:\WP\DIR\N|X: 0 error 161, 
+  full C:\WP\DIR\N|X: 0 error 161, 
+  short C:\WP\DIR\N|X: 0 error 161, 
+  long C:\WP\DIR\N|X: 0 error 161, 
+  search C:\WP\DIR\N|X: 0 error 161, 
+  chdir C:\WP\DIR\N|X: 0 error 161, C:\WP
+path C:\WP\DIR\N>X
+  attributes C:\WP\DIR\N>X: ffffffff error 161
+  attributes C:\WP\DIR\N>X: ffffffff error 161
+  attributes C:\WP\DIR\N>X: ffffffff error 161
+  attributes_ex C:\WP\DIR\N>X: 0 error 161, 5555
+  set_attributes C:\WP\DIR\N>X: 0 error 161, C:\WP\DIR\F.TXT 20
+  mkdir C:\WP\DIR\N>X: 0 error 161
+  mkdir C:\WP\DIR\N>X: 0 error 161, C:\WP\DIR\N ffffffff
+  mkdir_ex to C:\WP\DIR\N>X: 0 error 161, C:\WP\DIR\N ffffffff
+  mkdir_ex like C:\WP\DIR\N>X: 0 error 161, C:\WP\DIR\N ffffffff
+  rmdir C:\WP\DIR\N>X: 0 error 161, C:\WP\DIR\OLD 10
+  open C:\WP\DIR\N>X: 0 error 161
+  open C:\WP\DIR\N>X: 0 error 161
+  create_new C:\WP\DIR\N>X: 0 error 161, C:\WP\DIR\N ffffffff
+  create C:\WP\DIR\N>X: 0 error 161, C:\WP\DIR\N ffffffff
+  OpenFile C:\WP\DIR\N>X: 0 error 161, of 
+  _lcreat C:\WP\DIR\N>X: 0 error 161, C:\WP\DIR\N ffffffff
+  _lopen C:\WP\DIR\N>X: 0 error 161
+  OpenFile parse C:\WP\DIR\N>X: -1 error 161, of 
+  OpenFile delete C:\WP\DIR\N>X: ffffffff error 161, C:\WP\DIR\F.TXT 20
+  watch C:\WP\DIR\N>X: 0 error 161
+  delete C:\WP\DIR\N>X: 0 error 161, C:\WP\DIR\F.TXT 20
+  copy from C:\WP\DIR\N>X: 0 error 161, C:\WP\DIR\N ffffffff
+  copy to C:\WP\DIR\N>X: 0 error 161, C:\WP\DIR\N ffffffff
+  move from C:\WP\DIR\N>X: 0 error 161, C:\WP\DIR\N ffffffff
+  move to C:\WP\DIR\N>X: 0 error 161, C:\WP\DIR\N ffffffff
+  find C:\WP\DIR\N>X: 0 error 161, 
+  full C:\WP\DIR\N>X: 0 error 161, 
+  short C:\WP\DIR\N>X: 0 error 161, 
+  long C:\WP\DIR\N>X: 0 error 161, 
+  search C:\WP\DIR\N>X: 0 error 161, 
+  chdir C:\WP\DIR\N>X: 0 error 161, C:\WP
+path C:\WP\NONE\N|X
+  attributes C:\WP\NONE\N|X: ffffffff error 161
+  attributes C:\WP\NONE\N|X: ffffffff error 161
+  attributes C:\WP\NONE\N|X: ffffffff error 161
+  attributes_ex C:\WP\NONE\N|X: 0 error 161, 5555
+  set_attributes C:\WP\NONE\N|X: 0 error 161, C:\WP\DIR\F.TXT 20
+  mkdir C:\WP\NONE\N|X: 0 error 161
+  mkdir C:\WP\NONE\N|X: 0 error 161, C:\WP\DIR\N ffffffff
+  mkdir_ex to C:\WP\NONE\N|X: 0 error 161, C:\WP\DIR\N ffffffff
+  mkdir_ex like C:\WP\NONE\N|X: 0 error 161, C:\WP\DIR\N ffffffff
+  rmdir C:\WP\NONE\N|X: 0 error 161, C:\WP\DIR\OLD 10
+  open C:\WP\NONE\N|X: 0 error 161
+  open C:\WP\NONE\N|X: 0 error 161
+  create_new C:\WP\NONE\N|X: 0 error 161, C:\WP\DIR\N ffffffff
+  create C:\WP\NONE\N|X: 0 error 161, C:\WP\DIR\N ffffffff
+  OpenFile C:\WP\NONE\N|X: 0 error 161, of 
+  _lcreat C:\WP\NONE\N|X: 0 error 161, C:\WP\DIR\N ffffffff
+  _lopen C:\WP\NONE\N|X: 0 error 161
+  OpenFile parse C:\WP\NONE\N|X: -1 error 161, of 
+  OpenFile delete C:\WP\NONE\N|X: ffffffff error 161, C:\WP\DIR\F.TXT 20
+  watch C:\WP\NONE\N|X: 0 error 161
+  delete C:\WP\NONE\N|X: 0 error 161, C:\WP\DIR\F.TXT 20
+  copy from C:\WP\NONE\N|X: 0 error 161, C:\WP\DIR\N ffffffff
+  copy to C:\WP\NONE\N|X: 0 error 161, C:\WP\DIR\N ffffffff
+  move from C:\WP\NONE\N|X: 0 error 161, C:\WP\DIR\N ffffffff
+  move to C:\WP\NONE\N|X: 0 error 161, C:\WP\DIR\N ffffffff
+  find C:\WP\NONE\N|X: 0 error 161, 
+  full C:\WP\NONE\N|X: 0 error 161, 
+  short C:\WP\NONE\N|X: 0 error 2, 
+  long C:\WP\NONE\N|X: 0 error 2, 
+  search C:\WP\NONE\N|X: 0 error 161, 
+  chdir C:\WP\NONE\N|X: 0 error 161, C:\WP
+path Q:\N|X
+  attributes Q:\N|X: ffffffff error 161
+  attributes Q:\N|X: ffffffff error 161
+  attributes Q:\N|X: ffffffff error 161
+  attributes_ex Q:\N|X: 0 error 161, 5555
+  set_attributes Q:\N|X: 0 error 161, C:\WP\DIR\F.TXT 20
+  mkdir Q:\N|X: 0 error 161
+  mkdir Q:\N|X: 0 error 161, C:\WP\DIR\N ffffffff
+  mkdir_ex to Q:\N|X: 0 error 161, C:\WP\DIR\N ffffffff
+  mkdir_ex like Q:\N|X: 0 error 161, C:\WP\DIR\N ffffffff
+  rmdir Q:\N|X: 0 error 161, C:\WP\DIR\OLD 10
+  open Q:\N|X: 0 error 161
+  open Q:\N|X: 0 error 161
+  create_new Q:\N|X: 0 error 161, C:\WP\DIR\N ffffffff
+  create Q:\N|X: 0 error 161, C:\WP\DIR\N ffffffff
+  OpenFile Q:\N|X: 0 error 161, of 
+  _lcreat Q:\N|X: 0 error 161, C:\WP\DIR\N ffffffff
+  _lopen Q:\N|X: 0 error 161
+  OpenFile parse Q:\N|X: -1 error 161, of 
+  OpenFile delete Q:\N|X: ffffffff error 161, C:\WP\DIR\F.TXT 20
+  watch Q:\N|X: 0 error 161
+  delete Q:\N|X: 0 error 161, C:\WP\DIR\F.TXT 20
+  copy from Q:\N|X: 0 error 161, C:\WP\DIR\N ffffffff
+  copy to Q:\N|X: 0 error 161, C:\WP\DIR\N ffffffff
+  move from Q:\N|X: 0 error 161, C:\WP\DIR\N ffffffff
+  move to Q:\N|X: 0 error 161, C:\WP\DIR\N ffffffff
+  find Q:\N|X: 0 error 161, 
+  full Q:\N|X: 0 error 161, 
+  short Q:\N|X: 0 error 3, 
+  long Q:\N|X: 0 error 3, 
+  search Q:\N|X: 0 error 161, 
+  chdir Q:\N|X: 0 error 161, C:\WP
+path Q:\N*
+  attributes Q:\N*: ffffffff error 2
+  attributes Q:\N*: ffffffff error 2
+  attributes Q:\N*: ffffffff error 2
+  attributes_ex Q:\N*: 0 error 123, 5555
+  set_attributes Q:\N*: 0 error 2, C:\WP\DIR\F.TXT 20
+  mkdir Q:\N*: 0 error 3
+  mkdir Q:\N*: 0 error 3, C:\WP\DIR\N ffffffff
+  mkdir_ex to Q:\N*: 0 error 3, C:\WP\DIR\N ffffffff
+  mkdir_ex like Q:\N*: 0 error 2, C:\WP\DIR\N ffffffff
+  rmdir Q:\N*: 0 error 3, C:\WP\DIR\OLD 10
+  open Q:\N*: 0 error 2
+  open Q:\N*: 0 error 2
+  create_new Q:\N*: 0 error 2, C:\WP\DIR\N ffffffff
+  create Q:\N*: 0 error 2, C:\WP\DIR\N ffffffff
+  OpenFile Q:\N*: 0 error 2, of 
+  _lcreat Q:\N*: 0 error 2, C:\WP\DIR\N ffffffff
+  _lopen Q:\N*: 0 error 2
+  OpenFile parse Q:\N*: 0 error 4660, of Q:\N*
+  OpenFile delete Q:\N*: ffffffff error 2, C:\WP\DIR\F.TXT 20
+  watch Q:\N*: 0 error 2
+  delete Q:\N*: 0 error 2, C:\WP\DIR\F.TXT 20
+  copy from Q:\N*: 0 error 2, C:\WP\DIR\N ffffffff
+  copy to Q:\N*: 0 error 2, C:\WP\DIR\N ffffffff
+  move from Q:\N*: 0 error 2, C:\WP\DIR\N ffffffff
+  move to Q:\N*: 0 error 2, C:\WP\DIR\N ffffffff
+  find Q:\N*: 0 error 3, 
+  full Q:\N*: 5 error 4660, Q:\N*
+  short Q:\N*: 0 error 3, 
+  long Q:\N*: 0 error 3, 
+  search Q:\N*: 0 error 2, 
+  chdir Q:\N*: 0 error 2, C:\WP
+done

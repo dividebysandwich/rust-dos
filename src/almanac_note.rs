@@ -106,11 +106,19 @@ pub struct Change {
     pub to: String,
 }
 
-/// What playing with the settings `with` changes over `own`.
+/// What playing with the settings `with` changes over `own`. A processor or
+/// memory at the default in `with` changes nothing where `own` names the
+/// default's (`cpu=486`).
 pub fn changes(own: &Settings, with: &Settings) -> Vec<Change> {
+    let is_default = |key: &str| match key {
+        "emulator.cpu" => own.cpu_model() == with.cpu_model(),
+        "emulator.memsize" => own.memory_mb() == with.memory_mb(),
+        _ => false,
+    };
     let own = values(own);
     values(with)
         .into_iter()
+        .filter(|(key, to)| !(to.is_empty() && is_default(key)))
         .filter_map(|(key, to)| {
             let from = own.get(&key).cloned().unwrap_or_default();
             (from != to).then_some(Change { key, from, to })
@@ -187,7 +195,8 @@ pub struct Note {
     pub entry: Option<Entry>,
     pub set: Values,
     /// For a program from the prompt: what the player's own configuration
-    /// had for them as they said yes.
+    /// had for them, and for the machine (`almanac::machine_of`), as they
+    /// said yes.
     pub own: Values,
     /// "Never for this game".
     pub never: bool,
@@ -357,17 +366,28 @@ impl Note {
     /// the settings `own` besides.
     pub fn accept(&mut self, entry: Entry, set: Values, own: &Settings) {
         let own = values(own);
+        self.entry = Some(entry);
+        let machine = match self.has_machine() {
+            true => almanac::machine_unnamed(&[]),
+            false => Vec::new(),
+        };
+        let machine = machine.into_iter().map(|(section, key)| format!("{section}.{key}"));
         self.own = set
             .keys()
-            .map(|key| (key.clone(), own.get(key).cloned().unwrap_or_default()))
+            .cloned()
+            .chain(machine)
+            .map(|key| {
+                let value = own.get(&key).cloned().unwrap_or_default();
+                (key, value)
+            })
             .collect();
-        self.entry = Some(entry);
         self.set = set;
         self.unknown_until = None;
         self.package = None;
     }
 
-    /// The settings `own` with those that the almanac set.
+    /// The settings `own` with those that the almanac set, on its machine
+    /// (`almanac::machine_of`): what a program from the prompt runs with.
     pub fn over(&self, own: &Settings) -> Settings {
         let settings: Vec<almanac::Setting> = self
             .set
@@ -382,7 +402,24 @@ impl Note {
             })
             .collect();
         let settings: Vec<&almanac::Setting> = settings.iter().collect();
-        almanac::layer(own, &settings, crate::hostdirs::home_dir().as_deref())
+        let home = crate::hostdirs::home_dir();
+        let with = almanac::layer(own, &settings, home.as_deref());
+        if !self.has_machine() {
+            return with;
+        }
+        almanac::machine_of(&with, &almanac::keys_of(&settings), home.as_deref())
+    }
+
+    /// Whether its settings are from players' reports, which come with the
+    /// machine that the game ran on (`almanac::machine_of`).
+    fn has_machine(&self) -> bool {
+        self.entry.as_ref().is_some_and(|entry| entry.source != almanac::UNREPORTED)
+    }
+
+    /// Whether the profile `text` has settings from the almanac's reports
+    /// (`has_machine`).
+    pub fn is_in(text: &str) -> bool {
+        Note::of_profile(text).has_machine()
     }
 
     /// Whether a start on the day `today` leaves the almanac alone,
@@ -596,8 +633,27 @@ mod tests {
         // For a program from the prompt: the player's own settings.
         assert!(note.own_holds(&own));
         assert!(!note.own_holds(&settings("[emulator]\ncpu=pentium\ncycles=8000\n")));
+        // One of the machine that the almanac didn't name.
+        let more = "[emulator]\ncpu=486\ncycles=8000\nmemsize=32\n";
+        assert!(!note.own_holds(&settings(more)));
         assert!(note.over(&own) == with);
+        // A Windows game that nobody has reported on says nothing of it.
+        let (mut note, _, _) = noted();
+        note.entry.as_mut().unwrap().source = almanac::UNREPORTED.to_string();
+        assert_eq!(note.over(&settings(more)).memsize, Some(32));
         assert!(!Note::default().holds(&own), "nothing was set");
+    }
+
+    /// A configuration that names the default's processor and memory is
+    /// asked nothing about them.
+    #[test]
+    fn a_default_that_is_named_is_no_change() {
+        let default = Settings::default();
+        let named = settings("[emulator]\ncpu=486\nmemsize=16\n");
+        assert_eq!(changes(&named, &default), []);
+        let other = settings("[emulator]\ncpu=386\nmemsize=8\n");
+        let keys: Vec<String> = changes(&other, &default).into_iter().map(|c| c.key).collect();
+        assert_eq!(keys, ["emulator.cpu", "emulator.memsize"]);
     }
 
     /// "Never" and a program the almanac doesn't know keep it quiet, the

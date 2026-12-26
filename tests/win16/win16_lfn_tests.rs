@@ -118,17 +118,17 @@ fn a_windows_program_makes_finds_and_renames_files_by_long_names() {
     expect_byte(&mut code, BUFFER + 9, b'~', 15);
 
     // 7160h CL=01h reads the names on the drive: a file that isn't
-    // there fails with error 2, as GetShortPathNameA does.
+    // there fails with error 3 (fixtures/probe-lfn-paths).
     mov(&mut code, MOV_AX, 0x7160);
     mov(&mut code, MOV_CX, 1);
     mov(&mut code, MOV_DI, BUFFER);
     strings.push((mov(&mut code, MOV_SI, 0), "C:\\Long Folder\\Not here.txt"));
     code.emit(&[0xCD, 0x21, 0x72, 0x06]); // int 21h; jc over the exit
     fail(&mut code, 17);
-    code.emit(&[0x3D, 0x02, 0x00, 0x74, 0x06]); // cmp ax,2; je over
+    code.emit(&[0x3D, 0x03, 0x00, 0x74, 0x06]); // cmp ax,3; je over
     fail(&mut code, 18);
 
-    // CL=02h too, and a file whose folder isn't there fails with error 3.
+    // CL=02h too, and for a file whose folder isn't there.
     mov(&mut code, MOV_AX, 0x7160);
     mov(&mut code, MOV_CX, 2);
     mov(&mut code, MOV_DI, BUFFER);

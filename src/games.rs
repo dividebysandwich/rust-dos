@@ -517,7 +517,11 @@ pub fn prepare_with_launcher(
     let base = machine.as_ref().unwrap_or(base);
     // The configuration's settings as a file would have them, then the
     // profile's, which win.
-    let base_text = format!("{}\n", config::update_text("", &Settings::default(), base, &[], home));
+    let mut base_text =
+        format!("{}\n", config::update_text("", &Settings::default(), base, &[], home));
+    if crate::almanac_note::Note::is_in(text) {
+        base_text.push_str(&crate::almanac::machine_lines());
+    }
     let layered = config::parse(&format!("{}{}", base_text, text), dir, home);
     let mut settings = Settings::from_config(&layered);
     // The profile's renderer is its own lines' alone, which replaces the
@@ -2208,6 +2212,9 @@ pub struct ActiveGame {
     /// What it did with the LAN its profile names (`start_lan`), which its
     /// end undoes (`end_lan`).
     pub lan: Option<GameLan>,
+    /// The settings that its profile gets a line for at the next save, also
+    /// one that says `default` (`config::with_named_defaults`).
+    pub to_name: Vec<config::SettingKey>,
 }
 
 /// The keys a game's profile presses (`input=`), kept until its program has
@@ -2236,7 +2243,9 @@ pub struct ProfileLayer {
     pub saved: Settings,
     /// The settings that lines of its profile set.
     pub own: Vec<config::SettingKey>,
-    /// Those that the profile's `windows=` sets, with or without a line.
+    /// Those that the profile's `windows=` sets, with or without a line,
+    /// and with the almanac's settings the machine (`almanac::machine_of`),
+    /// which never is `base`'s then.
     pub implied: Vec<config::SettingKey>,
     /// Those without a line whose values in `saved` aren't `base`'s all
     /// the same: the profile's `cpu=386` takes 64 MB of a larger
@@ -2435,12 +2444,16 @@ impl ActiveGame {
         let own = config::set_keys(text);
         let mut affected = config::changed_keys(&self.saved, &self.below, None);
         affected.retain(|key| !own.contains(key));
+        let mut implied = if builtin { vec![("emulator", "builtin_windows")] } else { Vec::new() };
+        if crate::almanac_note::Note::is_in(text) {
+            implied.extend(crate::almanac::machine_unnamed(&[]));
+        }
         ProfileLayer {
             run: (self.id.clone(), self.programs_before),
             base: self.below.clone(),
             saved: self.saved.clone(),
             own,
-            implied: if builtin { vec![("emulator", "builtin_windows")] } else { Vec::new() },
+            implied,
             affected,
         }
     }
@@ -3487,6 +3500,32 @@ mod tests {
         assert!(prepare("empty", &base, "[game]\nname=Empty\n", Path::new("/"), None).is_err());
     }
 
+    /// A game that has the almanac's settings runs on the default machine
+    /// where neither they nor the profile name another, and nothing of that
+    /// is written.
+    #[test]
+    fn a_game_with_the_almanacs_settings_leaves_the_base_s_machine() {
+        let own = "[emulator]\nmachine=tandy\ncpu=386\nmemsize=8\nems=false\n";
+        let base = Settings::from_config(&config::parse(own, Path::new("/cfg"), None));
+        let start = "\n[autoexec]\nKEEN4\n";
+        let note = "[almanac]\nentry=keen-4\nemulator.cycles=3000\n";
+        let machine = |profile: &str| {
+            let text = format!("{profile}{start}");
+            let s = prepare("keen4", &base, &text, Path::new("/cfg/games"), None).unwrap().settings;
+            (s.machine, s.cpu, s.memsize, s.ems)
+        };
+        use crate::cpu::CpuModel::I386;
+        use crate::video::adapter::Adapter::{Svga, Tandy};
+        let own = "[emulator]\ncycles=3000\n";
+        assert_eq!(machine(own), (Tandy, Some(I386), Some(8), false));
+        assert_eq!(machine(&format!("{own}{note}")), (Svga, None, None, false));
+        // A Windows game without reports still has a recommendation.
+        let unreported = format!("{own}{note}source={}\n", crate::almanac::UNREPORTED);
+        assert_eq!(machine(&unreported), (Tandy, Some(I386), Some(8), false));
+        let tandy = format!("{own}machine=tandy\nmemsize=8\n{note}");
+        assert_eq!(machine(&tandy), (Tandy, None, Some(8), false));
+    }
+
     /// The upscaler is a setting of its own, however the configuration
     /// spells it: a profile's look goes with it, before and after the
     /// settings window has rewritten an old `shader=xbrz` line.
@@ -4018,6 +4057,7 @@ mod tests {
         let mut cpu = Cpu::new(PathBuf::from("."));
         cpu.load_shell();
         let game = ActiveGame {
+            to_name: Vec::new(),
             id: "x".into(),
             name: "X".into(),
             base: Settings::default(),
@@ -4057,6 +4097,7 @@ mod tests {
         assert_eq!(command, Some("X.EXE \u{e9}"));
         let (input, _) = ActiveGame::game_keys(prepared.input.as_deref(), command);
         let mut game = ActiveGame {
+            to_name: Vec::new(),
             id: "x".into(),
             name: "X".into(),
             base: Settings::default(),

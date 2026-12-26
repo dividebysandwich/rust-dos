@@ -563,6 +563,8 @@ mapping:
   Backspace.
 
 Switch while the game runs: keys in its menus, the joystick in play.
+Many Windows games look for a joystick only when they start. Start those
+with **the joystick**.
 
 # Right stick as mouse {#pad-mouse}
 

@@ -1899,6 +1899,7 @@ fn start(cpu: &mut Cpu) {
     nls::start(win32);
     if first {
         screen::log_depth_fallback(cpu);
+        cpu.bus.joystick.windows_starts();
     }
     dll_files::sync(&mut cpu.bus);
     dll_files::show_fonts(&mut cpu.bus);

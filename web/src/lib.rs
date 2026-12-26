@@ -2099,6 +2099,7 @@ impl PageHost<'_> {
         let message = format!("Starting {}", prepared.name);
         // The page presses no keys for a game and maps no gamepad.
         *self.game = Some(ActiveGame {
+            to_name: Vec::new(),
             id: id.to_string(),
             name: prepared.name,
             base,

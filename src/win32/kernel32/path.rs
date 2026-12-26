@@ -16,17 +16,19 @@ use super::{
 use crate::cpu::Cpu;
 use crate::disk::{NameFilter, char_device};
 use crate::file_trouble::{self, Asked};
+use crate::win32::nls;
 use crate::win32::object::{self, FindEntry, Kind};
 use std::collections::HashMap;
 
 pub(super) const ERROR_FILE_NOT_FOUND: u32 = 2;
 const ERROR_CURRENT_DIRECTORY: u32 = 16;
 const ERROR_NO_MORE_FILES: u32 = 18;
-const ERROR_BAD_NETPATH: u32 = 53;
+pub(super) const ERROR_BAD_NETPATH: u32 = 53;
 pub(super) const ERROR_FILE_EXISTS: u32 = 80;
 const ERROR_DISK_FULL: u32 = 112;
 pub(super) const ERROR_INVALID_NAME: u32 = 123;
-const ERROR_BAD_PATHNAME: u32 = 161;
+pub(super) const ERROR_DIRECTORY: u32 = 267;
+pub(super) const ERROR_BAD_PATHNAME: u32 = 161;
 pub(super) const ERROR_FILENAME_EXCED_RANGE: u32 = 206;
 
 const FILE_ATTRIBUTE_DIRECTORY: u32 = 0x10;
@@ -78,13 +80,115 @@ pub(crate) fn has_wildcards(path: &str) -> bool {
     path.contains(['*', '?'])
 }
 
+/// Whether the file or directory a path names has wildcards in its name,
+/// or one of the folders it is in does. A part that ".." takes out
+/// doesn't count: "C:\GAME\*.*\..\Data" names "C:\GAME\Data", as on
+/// Windows 98 SE (tests/win32/data/win98-path-wildcards.md). adidas Power
+/// Soccer's setup copies its data to such a path (#1155).
+pub(super) fn names_wildcards(cpu: &Cpu, path: &str) -> bool {
+    has_wildcards(path) && has_wildcards(&full_path(cpu, path))
+}
+
+/// Whether a path has a character that Windows 98 SE refuses anywhere in
+/// one with ERROR_BAD_PATHNAME, even in a part that ".." takes out
+/// (tests/win32/data/win98-path-wildcards.md). The second byte of a
+/// double-byte character is part of that character: the katakana PO is
+/// 83h 7Ch in code page 932, and 7Ch alone is "|".
+pub(super) fn has_bad_characters(cpu: &Cpu, path: &str) -> bool {
+    let page = nls::ansi(cpu);
+    // A char is one of the program's bytes.
+    let mut chars = path.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c < ' ' || matches!(c, '|' | '<' | '>') {
+            return true;
+        }
+        if u8::try_from(c).is_ok_and(|byte| page.is_lead(byte)) {
+            // No code page has a trail byte below 40h.
+            let _ = chars.next_if(|&trail| trail >= '\u{40}');
+        }
+    }
+    false
+}
+
+/// Which part of a path DOS's long name calls refuse (`first_refused`).
+pub(crate) enum Refused {
+    /// The last one, for its wildcard or bad character.
+    Last,
+    /// A folder's, for its wildcard.
+    WildFolder,
+    /// A folder's, for its bad character or because it is above the root.
+    Folder,
+}
+
+/// The first part of `path` that the long name calls of INT 21h
+/// (`lfn::refused`) don't take, though a ".." may take it out: they go
+/// through the parts one by one (fixtures/probe-lfn-paths).
+pub(crate) fn first_refused(cpu: &Cpu, path: &str, wildcards: bool) -> Option<Refused> {
+    let path = path.replace('/', "\\");
+    if path.starts_with("\\\\") {
+        return None;
+    }
+    let rest = match path.as_bytes() {
+        [d, b':', ..] if d.is_ascii_alphabetic() => &path[2..],
+        _ => &path,
+    };
+    let mut depth = match rest.starts_with('\\') {
+        true => 0,
+        false => {
+            let here = &path[..path.len() - rest.len()];
+            let here = full_path(cpu, here);
+            here[2..].split('\\').filter(|p| !p.is_empty()).count()
+        }
+    };
+    let mut parts = rest.split('\\').filter(|p| !p.is_empty()).peekable();
+    while let Some(part) = parts.next() {
+        let last = parts.peek().is_none();
+        if has_bad_characters(cpu, part) {
+            return Some(if last { Refused::Last } else { Refused::Folder });
+        }
+        if has_wildcards(part) && !(last && wildcards) {
+            return Some(if last { Refused::Last } else { Refused::WildFolder });
+        }
+        depth = match part {
+            "." => depth,
+            ".." => match depth.checked_sub(1) {
+                Some(depth) => depth,
+                None => return Some(Refused::Folder),
+            },
+            _ if is_dots(part) => match depth.checked_sub(part.len() - 1) {
+                Some(depth) => depth,
+                None => return Some(Refused::Folder),
+            },
+            _ => depth + 1,
+        };
+    }
+    None
+}
+
+/// Whether a part of a path is three dots or more: "..." is two folders
+/// up from there and "...." three (fixtures/probe-create-directory-ex).
+fn is_dots(part: &str) -> bool {
+    part.len() > 2 && part.bytes().all(|b| b == b'.')
+}
+
+/// A Win32 path as `dos_path` gives it, or its full path if it has a part
+/// of three dots or more, which DOS doesn't know.
+pub(super) fn win32_path(cpu: &Cpu, name: &str) -> String {
+    let path = dos_path(name);
+    if !path.starts_with("\\\\") && path.split(['\\', ':']).any(is_dots) {
+        full_path(cpu, &path)
+    } else {
+        path
+    }
+}
+
 /// The letter of the drive `drive` (0 for A:).
 fn letter(drive: u8) -> char {
     (b'A' + drive) as char
 }
 
 /// The drive a full path ("C:\...") is on.
-pub(super) fn drive_of(full: &str) -> u8 {
+pub(crate) fn drive_of(full: &str) -> u8 {
     full.as_bytes()[0].to_ascii_uppercase().wrapping_sub(b'A')
 }
 
@@ -108,8 +212,9 @@ pub(crate) fn current_directory(cpu: &Cpu, drive: u8) -> String {
 
 /// The full path of `path`, as GetFullPathNameA makes it: on the drive it
 /// names or the current one, from its root or that drive's current
-/// directory, with "." and ".." taken out. It ends with a backslash when
-/// `path` does. Network paths ("\\server\share") stay as they are.
+/// directory, with ".", ".." and "..." (`is_dots`) taken out. It ends
+/// with a backslash when `path` does. Network paths ("\\server\share")
+/// stay as they are.
 pub(crate) fn full_path(cpu: &Cpu, path: &str) -> String {
     let path = path.replace('/', "\\");
     if path.starts_with("\\\\") {
@@ -137,6 +242,7 @@ pub(crate) fn full_path(cpu: &Cpu, path: &str) -> String {
             ".." => {
                 parts.pop();
             }
+            _ if is_dots(part) => parts.truncate(parts.len().saturating_sub(part.len() - 1)),
             _ => parts.push(part),
         }
     }
@@ -250,10 +356,6 @@ pub(super) fn set_current_directory(cpu: &mut Cpu, args: &[u32]) -> Option<u32> 
         return Some(FALSE);
     }
     let name = string_at(cpu, args[0])?;
-    if name.is_empty() {
-        set_error(cpu, ERROR_PATH_NOT_FOUND);
-        return Some(FALSE);
-    }
     if let Err(code) = change_directory(cpu, &name) {
         set_error(cpu, code);
         return Some(FALSE);
@@ -263,11 +365,28 @@ pub(super) fn set_current_directory(cpu: &mut Cpu, args: &[u32]) -> Option<u32> 
 
 /// Make the directory `name` and its drive the current ones, as
 /// SetCurrentDirectoryA and MSVCRT's _chdir do: the error code when it
-/// isn't there.
+/// isn't there, ERROR_DIRECTORY for a file
+/// (tests/win32/data/win98-path-more.txt).
 pub(crate) fn change_directory(cpu: &mut Cpu, name: &str) -> Result<(), u32> {
+    if name.is_empty() || has_bad_characters(cpu, name) {
+        return Err(ERROR_BAD_PATHNAME);
+    }
+    if names_wildcards(cpu, name) {
+        return Err(ERROR_FILE_NOT_FOUND);
+    }
+    go_to_directory(cpu, name)
+}
+
+/// Make the directory `name` the current one, for `change_directory` and
+/// for DOS's own call, INT 21h AX=713Bh (lfn.rs), which check the name in
+/// their own ways first.
+pub(crate) fn go_to_directory(cpu: &mut Cpu, name: &str) -> Result<(), u32> {
     let full = full_path(cpu, &dos_path(name));
     let full = trim_slash(&full).to_string();
     let disk = &mut cpu.bus.disk;
+    if disk.is_file(&full) {
+        return Err(ERROR_DIRECTORY);
+    }
     if !disk.is_directory(&full) || !disk.set_current_directory(&full) {
         return Err(not_found(cpu, &full));
     }
@@ -296,8 +415,8 @@ pub(super) fn get_full_path_name(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         unreachable!()
     };
     let name = string_at(cpu, name)?;
-    if name.is_empty() {
-        set_error(cpu, ERROR_INVALID_NAME);
+    if name.is_empty() || has_bad_characters(cpu, &name) {
+        set_error(cpu, ERROR_BAD_PATHNAME);
         return Some(0);
     }
     let full = full_path(cpu, &name);
@@ -368,21 +487,79 @@ pub(super) fn get_short_path_name(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     let name = string_at(cpu, name)?;
     if name.is_empty() {
-        set_error(cpu, ERROR_INVALID_PARAMETER);
+        set_error(cpu, ERROR_BAD_PATHNAME);
         return Some(0);
     }
-    if has_wildcards(&name) {
-        set_error(cpu, ERROR_INVALID_NAME);
-        return Some(0);
+    match path_of_entries(cpu, &name, short_name) {
+        Ok(short) => put_string(cpu, buffer, size, &short),
+        Err(code) => {
+            set_error(cpu, code);
+            Some(0)
+        }
     }
-    let full = full_path(cpu, &dos_path(&name));
-    if !cpu.bus.disk.exists(trim_slash(&full)) {
-        let code = not_found(cpu, &full);
-        set_error(cpu, code);
-        return Some(0);
+}
+
+/// The path `path` with each name the one that `renamed` gives for it in
+/// its folder, as GetShortPathNameA and GetLongPathNameA make it. Windows
+/// 98 SE looks for each part in turn, a folder that ".." takes out later
+/// too, and a wildcard is the first name that matches it. A part that
+/// isn't there gives ERROR_FILE_NOT_FOUND, and a drive that isn't
+/// ERROR_PATH_NOT_FOUND (tests/win32/data/win98-path-wildcards.md).
+pub(super) fn path_of_entries(
+    cpu: &Cpu,
+    path: &str,
+    renamed: fn(&Cpu, &str, &str) -> String,
+) -> Result<String, u32> {
+    let path = dos_path(path);
+    // There is no network.
+    if path.starts_with("\\\\") {
+        return Err(ERROR_PATH_NOT_FOUND);
     }
-    let short = short_path(cpu, &name);
-    put_string(cpu, buffer, size, &short)
+    let bytes = path.as_bytes();
+    let prefix_len = match bytes {
+        [d, b':', b'\\', ..] if d.is_ascii_alphabetic() => 3,
+        [d, b':', ..] if d.is_ascii_alphabetic() => 2,
+        [b'\\', ..] => 1,
+        _ => 0,
+    };
+    let (prefix, rest) = path.split_at(prefix_len);
+    let start = if prefix.is_empty() { "." } else { prefix };
+    let mut dir = trim_slash(&full_path(cpu, start)).to_string();
+    if !cpu.bus.disk.is_mounted(drive_of(&dir)) {
+        return Err(ERROR_PATH_NOT_FOUND);
+    }
+    let mut out = prefix.to_string();
+    for (i, part) in rest.split('\\').enumerate() {
+        if i > 0 {
+            out.push('\\');
+        }
+        if part.is_empty() {
+            continue;
+        }
+        let at = |name: &str| trim_slash(&full_path(cpu, &format!("{dir}\\{name}"))).to_string();
+        let name = if part == "." || part == ".." {
+            part.to_string()
+        } else if has_bad_characters(cpu, part) {
+            return Err(ERROR_BAD_PATHNAME);
+        } else if has_wildcards(part) {
+            match find_entries(cpu, &dir, part)
+                .unwrap_or_default()
+                .into_iter()
+                .next()
+            {
+                Some(entry) if matches!(entry.name.as_str(), "." | "..") => entry.name,
+                Some(entry) => renamed(cpu, &dir, &entry.name),
+                None => return Err(ERROR_FILE_NOT_FOUND),
+            }
+        } else if cpu.bus.disk.exists(&at(part)) {
+            renamed(cpu, &dir, part)
+        } else {
+            return Err(ERROR_FILE_NOT_FOUND);
+        };
+        dir = at(&name);
+        out.push_str(&name);
+    }
+    Ok(out)
 }
 
 /// The value of the environment variable `name`, if it is set: the
@@ -536,6 +713,25 @@ pub(super) fn search(cpu: &mut Cpu, dirs: Option<&str>, name: &str) -> Option<St
     search_in(cpu, &dirs, name)
 }
 
+/// The full path of the file or folder `name` that SearchPathA finds, in
+/// the first of its directories that has it
+/// (tests/win32/data/win98-path-more.txt).
+fn search_any(cpu: &mut Cpu, dirs: Option<&str>, name: &str) -> Option<String> {
+    let found = |cpu: &Cpu, full: &String| {
+        cpu.bus.disk.is_file(&dos_path(full)) || super::is_directory(cpu, full)
+    };
+    if names_directory(name) {
+        return Some(full_path(cpu, name)).filter(|full| found(cpu, full));
+    }
+    let dirs: Vec<String> = match dirs {
+        Some(dirs) => dirs.split(';').map(str::to_string).collect(),
+        None => search_directories(cpu),
+    };
+    let dirs = dirs.iter().filter(|dir| !dir.is_empty());
+    dirs.map(|dir| full_path(cpu, &format!("{}\\{name}", dir.trim_end_matches('\\'))))
+        .find(|full| found(cpu, full))
+}
+
 /// The full path of the file `name` in the first of the directories
 /// `dirs` that has it. A name that says where the file is
 /// (`names_directory`) is looked for there alone. Each directory is one
@@ -641,32 +837,49 @@ pub(super) fn search_path(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         let extension = string_at(cpu, extension)?;
         add_extension(&mut name, &extension);
     }
-    match search(cpu, dirs.as_deref(), &name) {
+    if name.is_empty() && dirs.is_some() {
+        // In a folder an empty name is a file that isn't there
+        // (tests/win32/data/win98-path-more.txt).
+        set_error(cpu, ERROR_FILE_NOT_FOUND);
+        return Some(0);
+    }
+    if name.is_empty() || has_bad_characters(cpu, &name) {
+        set_error(cpu, ERROR_BAD_PATHNAME);
+        return Some(0);
+    }
+    match search_any(cpu, dirs.as_deref(), &name) {
         Some(full) => put_path(cpu, buffer, size, filepart, &full),
         None => {
-            set_error(cpu, ERROR_FILE_NOT_FOUND);
+            let full = full_path(cpu, &name);
+            let code = if names_directory(&name) && !has_wildcards(&full) {
+                not_found(cpu, &full)
+            } else {
+                ERROR_FILE_NOT_FOUND
+            };
+            set_error(cpu, code);
             Some(0)
         }
     }
 }
 
-/// The path at `at` as DOS takes it, or with the last error
-/// ERROR_PATH_NOT_FOUND, None inside: None if a page isn't there.
+/// The path at `at` as DOS takes it. For none, an empty one or one that has
+/// a bad character, the last error is set and None is inside. None if a page
+/// isn't there.
 pub(super) fn path_arg(cpu: &mut Cpu, at: u32) -> Option<Option<String>> {
     if at == 0 {
         set_error(cpu, ERROR_PATH_NOT_FOUND);
         return Some(None);
     }
     let name = string_at(cpu, at)?;
-    if name.is_empty() {
-        set_error(cpu, ERROR_PATH_NOT_FOUND);
+    if name.is_empty() || has_bad_characters(cpu, &name) {
+        set_error(cpu, ERROR_BAD_PATHNAME);
         return Some(None);
     }
-    Some(Some(dos_path(&name)))
+    Some(Some(win32_path(cpu, &name)))
 }
 
 /// Whether a full path is a drive's root ("C:\").
-pub(super) fn is_root(full: &str) -> bool {
+pub(crate) fn is_root(full: &str) -> bool {
     full.len() <= 3
 }
 
@@ -756,10 +969,10 @@ fn directory_name(cpu: &mut Cpu, path: &str, of: NameOf) -> Result<String, u32> 
         return Err(ERROR_FILENAME_EXCED_RANGE);
     }
     let bad_drive = matches!(path.as_bytes(), [d, b':', ..] if !d.is_ascii_alphabetic());
-    if path.is_empty() || bad_drive || path.contains(|c| c < ' ' || matches!(c, '|' | '<' | '>')) {
+    if path.is_empty() || bad_drive || has_bad_characters(cpu, path) {
         return Err(ERROR_BAD_PATHNAME);
     }
-    if has_wildcards(path) {
+    if names_wildcards(cpu, path) {
         return Err(odd);
     }
     let (drive, rest) = full.split_at(3);
@@ -856,8 +1069,13 @@ pub(super) fn remove_directory(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(FALSE);
     }
     let name = string_at(cpu, args[0])?;
-    let path = dos_path(&name);
-    let done = unmake_directory(cpu, &path);
+    let path = win32_path(cpu, &name);
+    // As the name was given: `win32_path` can have taken the part with a
+    // bad character out.
+    let done = match has_bad_characters(cpu, &name) {
+        true => Err(ERROR_BAD_PATHNAME),
+        false => unmake_directory(cpu, &path),
+    };
     let done = file_trouble::note(cpu, Asked::RemoveFolder, &path, done);
     Some(result(cpu, done))
 }
@@ -869,11 +1087,11 @@ pub(super) fn remove_directory(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// disk, failing with ERROR_CURRENT_DIRECTORY (16) even on a read-only
 /// drive (`tests/win32/data/win98-remove-directory.txt`).
 pub(super) fn unmake_directory(cpu: &mut Cpu, path: &str) -> Result<(), u32> {
-    if path.is_empty() {
+    if path.is_empty() || has_bad_characters(cpu, path) {
         return Err(ERROR_BAD_PATHNAME);
     }
-    if has_wildcards(path) {
-        return Err(ERROR_INVALID_NAME);
+    if names_wildcards(cpu, path) {
+        return Err(ERROR_PATH_NOT_FOUND);
     }
     let full = full_path(cpu, path);
     if full.starts_with("\\\\") {
@@ -923,12 +1141,12 @@ pub(super) fn delete_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// Delete the file `path` (as `dos_path` gives it).
 pub(super) fn delete(cpu: &mut Cpu, path: &str) -> Result<(), u32> {
+    if names_wildcards(cpu, path) {
+        return Err(ERROR_FILE_NOT_FOUND);
+    }
     let disk = &mut cpu.bus.disk;
     if disk.is_directory(path) {
         return Err(ERROR_ACCESS_DENIED);
-    }
-    if has_wildcards(path) {
-        return Err(ERROR_INVALID_NAME);
     }
     // A read-only file stays, which hosts don't all see to.
     if disk.get_file_attribute(path).is_ok_and(|a| a & 0x01 != 0) {
@@ -1110,9 +1328,15 @@ pub(super) fn copy_path(
     to: &str,
     fail_if_there: bool,
 ) -> Result<(), u32> {
+    if names_wildcards(cpu, from) {
+        return Err(ERROR_FILE_NOT_FOUND);
+    }
     if !cpu.bus.disk.is_file(from) {
         let full = full_path(cpu, from);
         return Err(not_found(cpu, &full));
+    }
+    if names_wildcards(cpu, to) {
+        return Err(ERROR_FILE_NOT_FOUND);
     }
     cpu.bus.disk.look_again();
     // A file copied to itself: there already.
@@ -1144,30 +1368,40 @@ pub(super) fn open_sharing(cpu: &Cpu, path: &str) -> Option<u32> {
         .reduce(|a, b| a & b)
 }
 
-/// The path argument at `at` for MoveFileA and GetFileAttributesA, as
-/// `path_arg` gives it, but an empty name fails with ERROR_BAD_PATHNAME
-/// (fixtures/probe-msvcrt-wide-files, WMOVE.EXE).
-fn named_path_arg(cpu: &mut Cpu, at: u32) -> Option<Option<String>> {
-    if at != 0 && string_at(cpu, at)?.is_empty() {
-        set_error(cpu, ERROR_BAD_PATHNAME);
-        return Some(None);
-    }
-    path_arg(cpu, at)
-}
-
 /// MoveFileA(from, to): a file or directory renamed, or a file moved to
 /// another drive (copied, then deleted). The new name mustn't be there,
 /// and Windows 9x refuses to rename a file a program has open.
 pub(super) fn move_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let Some(from) = named_path_arg(cpu, args[0])? else {
+    let Some(from) = path_arg(cpu, args[0])? else {
         return Some(FALSE);
     };
-    let Some(to) = named_path_arg(cpu, args[1])? else {
+    // A name to move that isn't there comes before a bad new one, which it
+    // doesn't for CopyFileA (tests/win32/data/win98-path-more.txt).
+    let gone = missing(cpu, &from);
+    if let Some(code) = gone.filter(|_| args[1] != 0) {
+        note_move(cpu, &from, "", Err(code));
+        set_error(cpu, code);
+        return Some(FALSE);
+    }
+    let Some(to) = path_arg(cpu, args[1])? else {
         return Some(FALSE);
     };
     let done = move_path(cpu, &from, &to);
     note_move(cpu, &from, &to, done);
     Some(result(cpu, done))
+}
+
+/// The error of MoveFileA for a name to move that isn't there.
+pub(super) fn missing(cpu: &mut Cpu, from: &str) -> Option<u32> {
+    let full = full_path(cpu, from);
+    let full = trim_slash(&full);
+    if has_wildcards(full) {
+        Some(ERROR_FILE_NOT_FOUND)
+    } else if !cpu.bus.disk.exists(from) {
+        Some(not_found(cpu, full))
+    } else {
+        None
+    }
 }
 
 /// Move or rename `from` to `to` (as `dos_path` gives them) as MoveFileA
@@ -1177,11 +1411,10 @@ pub(super) fn move_path(cpu: &mut Cpu, from: &str, to: &str) -> Result<(), u32> 
     // DOS's rename refuses (`rename_file`).
     let (from_full, to_full) = (full_path(cpu, from), full_path(cpu, to));
     let (from_full, to_full) = (trim_slash(&from_full), trim_slash(&to_full));
-    let disk = &mut cpu.bus.disk;
-    if !disk.exists(from) {
-        return Err(not_found(cpu, from_full));
+    if let Some(code) = missing(cpu, from) {
+        return Err(code);
     }
-    if has_wildcards(to) {
+    if has_wildcards(to_full) {
         return Err(ERROR_FILE_NOT_FOUND);
     }
     // The same name in another case renames it (`rename_file`).
@@ -1253,7 +1486,7 @@ pub(super) fn move_path(cpu: &mut Cpu, from: &str, to: &str) -> Result<(), u32> 
 /// GetFileAttributesA(path): FILE_ATTRIBUTE_* as DOS's attributes have
 /// them, or INVALID_FILE_ATTRIBUTES.
 pub(super) fn get_file_attributes(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let Some(path) = named_path_arg(cpu, args[0])? else {
+    let Some(path) = path_arg(cpu, args[0])? else {
         return Some(INVALID_FILE_ATTRIBUTES);
     };
     match attributes(cpu, &path) {
@@ -1268,10 +1501,10 @@ pub(super) fn get_file_attributes(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// The attributes of `path` (as `dos_path` gives it), as
 /// GetFileAttributesA has them.
 pub(super) fn attributes(cpu: &mut Cpu, path: &str) -> Result<u32, u32> {
-    if has_wildcards(path) {
+    let full = full_path(cpu, path);
+    if has_wildcards(&full) {
         return Err(ERROR_FILE_NOT_FOUND);
     }
-    let full = full_path(cpu, path);
     let disk = &cpu.bus.disk;
     if is_root(&full) {
         return if disk.is_mounted(drive_of(&full)) {
@@ -1301,6 +1534,9 @@ pub(super) fn set_file_attributes(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// Set the DOS attributes of `path` (as `dos_path` gives it).
 pub(super) fn set_attributes(cpu: &mut Cpu, path: &str, attr: u32) -> Result<(), u32> {
+    if names_wildcards(cpu, path) {
+        return Err(ERROR_FILE_NOT_FOUND);
+    }
     cpu.bus
         .disk
         .set_file_attribute(path, attr as u16)
@@ -1587,6 +1823,28 @@ mod tests {
         assert_eq!(made, Err(ERROR_DISK_FULL));
         let there = make_directory(&mut cpu, "D:\\FOLDER");
         assert_eq!(there, Err(ERROR_ALREADY_EXISTS));
+    }
+
+    /// A trail byte is part of its character: the katakana PO, 83h 7Ch in
+    /// code page 932, has a "|" in it only where 83h is a character of
+    /// its own, by code page 932's own rules: no probe ran on a Japanese
+    /// Windows. KERNEL32's calls, and the other DLLs' ways to them
+    /// (`files`), refuse the same names.
+    #[test]
+    fn a_trail_byte_is_no_bad_character() {
+        use crate::win32::kernel32::files;
+        let dir = crate::test_dir::path("path-trail-byte");
+        std::fs::create_dir(&dir).unwrap();
+        let mut cpu = Cpu::new(dir);
+        let name = |bytes: &[u8]| crate::dosstr::from_bytes(bytes);
+        let po = name(b"C:\\\x83\x7C.SAV");
+        let bar = name(b"C:\\\x83\x7C|.SAV");
+        assert_eq!(files::attributes(&mut cpu, &po), Err(ERROR_BAD_PATHNAME));
+        cpu.bus.win32.os_locale = nls::Win32Locale::JaJp;
+        assert_eq!(files::attributes(&mut cpu, &po), Err(ERROR_FILE_NOT_FOUND));
+        assert_eq!(files::attributes(&mut cpu, &bar), Err(ERROR_BAD_PATHNAME));
+        // A lead byte doesn't hide a control character after it.
+        assert!(has_bad_characters(&cpu, &name(b"C:\\\x83\x01")));
     }
 
     /// The limit is on the program's bytes: those from 80h up take two
