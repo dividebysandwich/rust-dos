@@ -16,6 +16,9 @@
 // ?emulator.cycles=3000&sound.sbtype=sb2. A .zip archive dropped on the
 // page with a rust-dos.conf restarts the machine with it, as if the
 // address named it with ?zip=, for the rest of the visit (dropped.js).
+// ?theme=tv gives the page the look of Turbo Vision (theme-tv.css).
+// Files from another site get a C: apart from the page's, and they and
+// the commands of a link on another site wait for Start (sources.js).
 //
 // For a page that has this one in an iframe: ?embed=1 shows the screen
 // alone, ?parent=ORIGIN lets the page at that origin drive this one with
@@ -41,14 +44,18 @@ import {
   parseDirParam,
   prefetchBudget,
   prefetchList,
+  requestAllowed,
   serverStamps,
 } from './dirdrive.js';
 import { archivesFor, visitId } from './dropped.js';
+import { UNKNOWN, arrivedFromSite, foreignDatabase, foreignOrigins, listedOrigins, originNames, pagesAround } from './sources.js';
 import { DiskStore, DISK_NAME_MAX, diskDatabase } from './storage.js';
 import { archiveKind, archivePaths, archiveSettings, filesLeft, kindNotice, pathsFromTop, unzip, zipNames } from './zip.js';
 import {
   MANIFEST,
+  addedPrograms,
   dirKey,
+  dirPrograms,
   dirTargets,
   exportEntries,
   gamesMismatch,
@@ -122,7 +129,7 @@ aspect=4:3
 #machine=svga
 # RAM in MB, 2 to 64 on a 386, 128 on a 486, 256 on a Pentium, 512 on a
 # Pentium MMX. Without this line: 16 up to a Pentium, 32 to 128 with the
-# later processors.
+# later processors, and 64 at least with builtin_windows=true.
 #memsize=16
 # Expanded memory (EMS 4.0) for the games that want it, and upper memory
 # blocks for LOADHIGH: true or false.
@@ -190,9 +197,14 @@ const persist = params.get('persist') !== '0';
 /// ?embed=1: the screen alone, without the bar and the status line.
 const embed = params.get('embed') === '1';
 const autostart = params.get('autostart') !== '0';
+/// What the site's owner lists in index.html (sources.js): the origins
+/// whose games are the site's own, and those whose pages may drive this one.
+const ownOrigin = new URL(location.href).origin;
+const listedSources = listedOrigins(document, 'rust-dos-sources');
+const listedParents = listedOrigins(document, 'rust-dos-parents');
 /// The origins of the pages that may drive this one (?parent=), and the
 /// values the page can't take as one.
-const parents = parentOrigins(params.getAll('parent'));
+const parents = parentOrigins(params.getAll('parent'), [ownOrigin, ...listedParents.origins]);
 /// The messages of the page around this one. Its commands are set at the
 /// end, with the functions they call.
 const bridge = new Bridge(window.parent !== window ? window.parent : null, parents.origins, {});
@@ -201,6 +213,10 @@ const diskName = params.get('disk');
 /// The database that keeps C:, or null if ?disk= names none the page
 /// takes.
 const database = diskDatabase(diskName);
+/// The origins of this visit's games that aren't the site's own, once
+/// they are downloaded. Their C: is kept apart, and so are their disks
+/// (?disk=) and the game profiles made with them.
+let foreign = [];
 
 /// The settings the page address gives (?section.key=value), as
 /// rust-dos.conf text, how many there are, and the ones it can't take.
@@ -215,7 +231,7 @@ function urlSettings() {
     }
     const section = name.slice(0, dot).trim().toLowerCase();
     const key = name.slice(dot + 1).trim();
-    if (!section || !key || /[\r\n\[\]=]/.test(name) || /[\r\n]/.test(value)) {
+    if (!/^[a-z0-9_]+$/.test(section) || !key || /[\r\n\[\]=]/.test(name) || /[\r\n]/.test(value)) {
       skipped.push(`?${name} isn't a setting the page address can give`);
     } else if (section === 'autoexec' || section === 'drives') {
       skipped.push(`?${name}: [${section}] can't be set from the page address`);
@@ -255,6 +271,12 @@ function remembered(key, fallback) {
   } catch {
     return fallback;
   }
+}
+
+/// Where the game profiles are kept: those made with games from another
+/// site start only beside that site's files.
+function gamesKey() {
+  return foreign.length ? `${GAMES_KEY}.from.${foreign.join(' ')}` : GAMES_KEY;
 }
 
 /// Returns whether the browser kept it.
@@ -427,6 +449,135 @@ function setSound(muted, announce) {
 }
 
 // ---------------------------------------------------------------------
+// The theme
+// ---------------------------------------------------------------------
+
+/// The page's looks by the names ?theme= gives them, each with the style
+/// sheet it adds to style.css. The default adds, and downloads, nothing.
+const THEMES = new Map([['default', null], ['tv', 'theme-tv.css']]);
+const THEME_KEY = 'rust-dos.theme';
+const themeAsked = params.get('theme');
+let theme = 'default';
+
+/// What the player picked in this tab in place of the address's ?theme=,
+/// which a reload (Save and restart is one) would bring back otherwise.
+const themePickKey = `${THEME_KEY}.instead-of.${themeAsked}`;
+
+function themePick() {
+  try {
+    return themeAsked === null ? null : sessionStorage.getItem(themePickKey);
+  } catch {
+    return null;
+  }
+}
+
+/// The theme to show: the tab's pick, else the address's, else the one the
+/// browser remembers. A name the page doesn't know gives the default.
+function themeToShow(pick, asked, kept) {
+  const name = pick ?? asked ?? kept;
+  return THEMES.has(name) ? name : 'default';
+}
+
+function showTheme(name) {
+  if (name === theme) {
+    return;
+  }
+  theme = name;
+  document.getElementById('theme-sheet')?.remove();
+  const sheet = THEMES.get(name);
+  if (sheet) {
+    const link = document.createElement('link');
+    link.id = 'theme-sheet';
+    link.rel = 'stylesheet';
+    link.href = sheet;
+    // The on-screen keyboard's height isn't the stage's, which layout
+    // follows by itself.
+    link.addEventListener('load', () => layout());
+    link.addEventListener('error', () => {
+      if (link.isConnected) {
+        toast(`${sheet} couldn't be loaded, so the page has its default look.`, 'warn');
+        showTheme('default');
+        markTheme();
+      }
+    });
+    document.head.append(link);
+  } else {
+    layout();
+  }
+  orderButtons();
+}
+
+/// Where a theme stacks a dialog's buttons, as theme-tv.css does at this
+/// width, the main one is on top: the buttons then go in the reverse
+/// order, on the page too, so that Tab follows what is seen.
+const stacksButtons = matchMedia('(max-width: 560px)');
+
+function orderButtons() {
+  const stacked = theme !== 'default' && stacksButtons.matches;
+  const focused = document.activeElement;
+  for (const actions of document.querySelectorAll('.dialog-actions')) {
+    if (actions.classList.contains('stacked') !== stacked) {
+      actions.classList.toggle('stacked', stacked);
+      actions.append(...[...actions.children].reverse());
+      // A button that is moved loses the focus.
+      if (actions.contains(focused)) {
+        focused.focus();
+      }
+    }
+  }
+}
+stacksButtons.addEventListener('change', orderButtons);
+
+showTheme(themeToShow(themePick(), themeAsked, remembered(THEME_KEY, 'default')));
+
+/// Mark the theme that shows in the Theme dialog.
+function markTheme() {
+  for (const choice of $('theme-choice').querySelectorAll('input')) {
+    choice.checked = choice.value === theme;
+  }
+}
+
+function openTheme() {
+  markTheme();
+  $('theme-note').textContent = themeAsked === null
+    ? 'This browser remembers the theme.'
+    : "This browser remembers the theme. The page's address asks for one too, with ?theme=, and opens with that one in a new tab.";
+  openDialog($('theme'));
+}
+$('open-theme').addEventListener('click', openTheme);
+$('open-theme-too').addEventListener('click', openTheme);
+$('theme-choice').addEventListener('change', (event) => {
+  const name = event.target.value;
+  remember(THEME_KEY, name);
+  if (themeAsked !== null) {
+    try {
+      sessionStorage.setItem(themePickKey, name);
+    } catch {
+      // The pick then lasts until the page is loaded again.
+    }
+  }
+  showTheme(name);
+});
+
+// The bar's buttons as a menu, which a theme's narrow bar has.
+$('open-menu').addEventListener('click', () => {
+  for (const item of $('menu').querySelectorAll('button')) {
+    item.textContent = $(item.dataset.for).textContent;
+  }
+  openDialog($('menu'));
+});
+$('menu').addEventListener('click', (event) => {
+  const item = event.target.closest('button');
+  // A click beside the menu is one on the dialog itself.
+  if (item || event.target === $('menu')) {
+    $('menu').close();
+  }
+  if (item) {
+    $(item.dataset.for).click();
+  }
+});
+
+// ---------------------------------------------------------------------
 // The screen
 // ---------------------------------------------------------------------
 
@@ -436,11 +587,14 @@ function setSound(muted, announce) {
 function layout() {
   const stage = $('stage');
   const style = getComputedStyle(stage);
-  // The on-screen keyboard takes the bottom of the stage.
-  const keyboard = $('osk').hidden ? 0 : $('osk').offsetHeight + parseFloat(style.rowGap || '0');
+  // The on-screen keyboard takes the bottom of the stage, and so do the
+  // touch controls where a theme has them below the picture, not over it.
+  const below = [$('osk'), $('touch')]
+    .filter((part) => !part.hidden && getComputedStyle(part).gridRowStart !== '1')
+    .reduce((height, part) => height + part.offsetHeight + parseFloat(style.rowGap || '0'), 0);
   const room = {
     width: stage.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
-    height: stage.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom) - keyboard,
+    height: stage.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom) - below,
   };
   const ratios = { '4:3': 4 / 3, '5:4': 5 / 4, '16:10': 16 / 10, '16:9': 16 / 9 };
   const aspect = machine?.aspect() ?? 'none';
@@ -1669,6 +1823,7 @@ function showTouch(shown) {
   $('touch').hidden = !shown;
   $('touch-toggle').setAttribute('aria-pressed', String(shown));
   remember(TOUCH_KEY, shown ? 'on' : 'off');
+  layout();
   if (!shown) {
     setDirections(new Set());
     touchPad.buttons.clear();
@@ -2004,6 +2159,7 @@ function askToKeepC() {
 /// Open the browser's storage for C:, unless ?persist=0 keeps C: in
 /// memory or ?disk= names no disk the page takes.
 async function openStore() {
+  const kept = foreign.length && database ? foreignDatabase(foreign, diskName) : database;
   if (persist && !database) {
     // Keeping it in the page's own C: would mix the files of every page
     // that gets the name wrong in with that C:'s.
@@ -2011,9 +2167,9 @@ async function openStore() {
       `?disk=${diskName.length > DISK_NAME_MAX ? `${diskName.slice(0, DISK_NAME_MAX)}…` : diskName} isn't a disk name the page takes (1 to ${DISK_NAME_MAX} letters, digits, dots, underscores and hyphens), so C: is in memory only and is lost when the page closes.`,
       'warn',
     );
-  } else if (persist) {
+  } else if (persist && kept) {
     try {
-      store = await DiskStore.open(database);
+      store = await DiskStore.open(kept);
     } catch (error) {
       toast(`The browser's storage can't be used, so C: is lost when the page closes: ${error.message ?? error}`, 'warn');
     }
@@ -2137,7 +2293,10 @@ async function archiveFiles(name, bytes, folders = []) {
     // program has: unzip finds it from its end.
     try {
       return await unzip(bytes, folders);
-    } catch {
+    } catch (error) {
+      if (zipNames(bytes).length) {
+        throw error;
+      }
       throw new Error('not a zip or 7z archive');
     }
   }
@@ -2356,12 +2515,33 @@ function urlName(url, fallback) {
   return decodeURIComponent(new URL(url, location.href).pathname.split('/').pop() || fallback);
 }
 
+/// Fetch `url`, and add its address to `urls`, and the one it was sent on
+/// to: both have a say in whose file it is. The browser doesn't tell where
+/// a file was sent on to when it can't be loaded from there.
+async function fetchSource(url, urls) {
+  urls.push(new URL(url, location.href).href);
+  try {
+    const response = await fetch(url);
+    urls.push(response.url || UNKNOWN);
+    return response;
+  } catch (error) {
+    urls.push(UNKNOWN);
+    throw error;
+  }
+}
+
+/// Whether a file of a directory may come from `url`: the visit's other
+/// files are from there, or it is the site's own.
+function fromKnownPlace(url) {
+  return foreignOrigins([url], ownOrigin, listedSources.origins).every((origin) => foreign.includes(origin));
+}
+
 /// Download the archive at `url`: {name, url, files, folders}, the files
 /// and folders of zipFiles and the full address that copyZipToC goes by,
 /// or null if it couldn't be loaded, which the page says.
-async function downloadZip(url) {
+async function downloadZip(url, urls) {
   try {
-    const response = await fetch(url);
+    const response = await fetchSource(url, urls);
     if (!response.ok) {
       throw new Error(`${response.status} ${response.statusText}`);
     }
@@ -2376,9 +2556,9 @@ async function downloadZip(url) {
 /// Download the rust-dos.conf at `url` (?conf=): {from, text, folder}, or
 /// null if it couldn't be loaded, which the page says. Its commands start
 /// in C:\.
-async function downloadConf(url) {
+async function downloadConf(url, urls) {
   try {
-    const response = await fetch(url);
+    const response = await fetchSource(url, urls);
     if (!response.ok) {
       throw new Error(`${response.status} ${response.statusText}`);
     }
@@ -2395,11 +2575,12 @@ async function downloadConf(url) {
 /// conf}, the drive undefined unless the value names one and conf null
 /// without the file, or null if the index couldn't be loaded, which the
 /// page says.
-async function downloadDirIndex(value) {
-  const { drive, url } = parseDirParam(value, location.href);
-  const indexUrl = fileUrl(url, INDEX_NAME);
+async function downloadDirIndex(value, urls) {
+  let indexUrl = value;
   try {
-    const response = await fetch(indexUrl);
+    const { drive, url } = parseDirParam(value, location.href);
+    indexUrl = fileUrl(url, INDEX_NAME);
+    const response = await fetchSource(indexUrl, urls);
     if (!response.ok) {
       throw new Error(`${response.status} ${response.statusText}`);
     }
@@ -2410,7 +2591,7 @@ async function downloadDirIndex(value) {
       : undefined;
     let conf = null;
     if (confPath) {
-      const confResponse = await fetch(fileUrl(url, confPath));
+      const confResponse = await fetchSource(fileUrl(url, confPath), urls);
       if (!confResponse.ok) {
         throw new Error(`${confPath}: ${confResponse.status} ${confResponse.statusText}`);
       }
@@ -2456,7 +2637,7 @@ function mountServerDirs(dirs) {
       // The sizes the index gives, which tell a download that went wrong.
       const listed = JSON.parse(dir.index).files;
       const sizes = new Map(Array.isArray(listed) ? listed.map((file) => [file?.path, file?.size]) : []);
-      const download = (path) => downloadNow(fileUrl(dir.url, path), sizes.get(path), warn);
+      const download = (path) => downloadNow(fileUrl(dir.url, path), sizes.get(path), warn, requestAllowed(fromKnownPlace));
       const kept = dir.kept ?? [];
       const saved = kept.map((record) => [record.name, record.data ?? null, record.time ?? 0]);
       const count = machine.mount_dir(dir.drive, dir.label, dir.index, download, dir.url, saved);
@@ -2527,7 +2708,7 @@ async function prefetchServerDirs(dirs) {
         }
         try {
           const response = await fetch(fileUrl(dir.url, path));
-          if (!response.ok) {
+          if (!response.ok || !fromKnownPlace(response.url)) {
             return;
           }
           const data = new Uint8Array(await response.arrayBuffer());
@@ -3042,7 +3223,7 @@ function fillDrivesDialog() {
     }
   }
   $('c-note').textContent = store
-    ? `${diskName === null ? 'C:' : `C: is the disk ${diskName}. It`} is kept in this browser's storage, and is there again the next time you open this page.`
+    ? `${foreign.length ? `C: is ${diskName === null ? '' : `the disk ${diskName} `}for games from ${originNames(foreign)} alone. It` : diskName === null ? 'C:' : `C: is the disk ${diskName}. It`} is kept in this browser's storage, and is there again the next time you open this page.`
     : 'C: is lost when the page closes: this page is not keeping it in the browser.';
 
   // Every drive letter but C: and the drives held in memory.
@@ -3070,7 +3251,12 @@ function openDialog(dialog) {
 
 // A closed dialog gives the keyboard back to DOS.
 for (const dialog of document.querySelectorAll('dialog')) {
-  dialog.addEventListener('close', () => document.activeElement?.blur());
+  dialog.addEventListener('close', () => {
+    // The menu's Drives has opened its own dialog by now.
+    if (!document.querySelector('dialog[open]')) {
+      document.activeElement?.blur();
+    }
+  });
 }
 
 function openDrives() {
@@ -3220,8 +3406,10 @@ async function storedDirEntries(url) {
 /// why it is another game's, or null, `replaced`, the DOS paths of the
 /// files on C: it replaces, `replacedStates`, the keys of the slots
 /// whose other save state it replaces, `targets`, where each directory's
-/// changes go (saves.js dirTargets), and `replacedDir`, the files of the
-/// directories' drives that it replaces, as the page names them.
+/// changes go (saves.js dirTargets), `replacedDir`, the files of the
+/// directories' drives that it replaces, `programs`, the files DOS runs
+/// that it adds or changes, and `elsewhere`, what it has for directories this page
+/// doesn't mount, as the page names them.
 async function readSaves(bytes) {
   withC();
   const contents = readExport(await unzip(bytes));
@@ -3239,6 +3427,10 @@ async function readSaves(bytes) {
     }
   }
   const replacedDir = [];
+  const elsewhere = [];
+  const stampOf = (path) => machine.file_stamp(path);
+  const dataOf = (path) => machine.read_c_file(path);
+  const programs = addedPrograms(contents.files, stampOf, dataOf).map((path) => `C:\\${path}`);
   for (const [i, dir] of contents.dirs.entries()) {
     const { drive, url } = targets[i];
     if (drive === undefined && !store) {
@@ -3247,13 +3439,19 @@ async function readSaves(bytes) {
     const current = drive === undefined ? await storedDirEntries(url) : dirEntries(drive);
     const { replaced } = mergeDirEntries(current, dir.entries);
     replacedDir.push(...replaced.map((name) => dirPathName(drive, url, name)));
+    if (drive === undefined) {
+      elsewhere.push(`${fileCount(dir.entries.filter((entry) => entry.data).length)} for ${url}`);
+    }
+    programs.push(...dirPrograms(current, dir.entries).map((name) => dirPathName(drive, url, name)));
   }
   return {
     ...contents,
     targets,
     replacedDir,
+    programs,
+    elsewhere,
     mismatch: [gamesMismatch(contents.manifest.games, gamesOf(visitArchives)), moved].filter(Boolean).join('; ') || null,
-    replaced: replacedBy(contents.files, (path) => machine.file_stamp(path)),
+    replaced: replacedBy(contents.files, stampOf, dataOf),
     replacedStates: contents.states
       .filter(({ key, data }) => {
         const now = machine.state_data(key);
@@ -3438,16 +3636,17 @@ async function restoreGame(plan) {
 
 /// Ask the player: `title`, `text`, and the lines `list`, with `ok` the
 /// button that goes ahead. True if it was clicked.
-function ask(title, text, list, ok) {
+function ask(title, text, list, ok, { shown = 8, loses = false } = {}) {
   const dialog = $('ask');
   $('ask-title').textContent = title;
   $('ask-text').textContent = text;
-  const shown = 8;
   $('ask-list').replaceChildren(
     ...list.slice(0, shown).map((line) => Object.assign(document.createElement('li'), { textContent: line })),
     ...(list.length > shown ? [Object.assign(document.createElement('li'), { textContent: `and ${list.length - shown} more` })] : []),
   );
   $('ask-ok').textContent = ok;
+  // For themes: whether the answer loses files the player has.
+  $('ask-ok').classList.toggle('loses', loses);
   dialog.returnValue = '';
   openDialog(dialog);
   return new Promise((resolve) => {
@@ -3514,7 +3713,20 @@ async function importFromPage(name, bytes) {
     ];
     if (replaced.length) {
       const text = `${name} replaces ${replaced.length === 1 ? 'this file or save state' : `these ${replaced.length} files and save states`} with its own, and what is there now is lost.`;
-      if (!(await ask('Replace files and save states?', text, replaced, 'Replace'))) {
+      if (!(await ask('Replace files and save states?', text, replaced, 'Replace', { loses: true }))) {
+        return;
+      }
+    }
+    // Saved games are data. A program, or a file that goes where the
+    // player doesn't see it, is named before it is there.
+    const more = [...contents.programs, ...contents.elsewhere];
+    if (more.length) {
+      const has = [
+        contents.programs.length ? 'files that DOS runs' : '',
+        contents.elsewhere.length ? "files for a directory that this page doesn't have" : '',
+      ].filter(Boolean);
+      const text = `${name} adds or changes ${has.join(' and ')}. Import it only if you made it, or trust who did.`;
+      if (!(await ask('Import more than saved games?', text, more, 'Import', { shown: 500 }))) {
         return;
       }
     }
@@ -3552,7 +3764,7 @@ $('restore-game').addEventListener('click', async () => {
     const text = lines.length
       ? `The files of ${names} that changed are put back as the archive or the server has them${made ? ', the files the game made are deleted' : ''}, and the machine restarts.`
       : `The files of ${names} are as the archive or the server has them. The machine restarts, and copies any that are missing.`;
-    if (await ask('Restore game files?', text, lines, 'Restore and restart')) {
+    if (await ask('Restore game files?', text, lines, 'Restore and restart', { loses: true })) {
       await restoreGame(plan);
     }
   } catch (error) {
@@ -3615,7 +3827,7 @@ function syncSettings() {
     toast("The settings can't be kept: this browser doesn't let the page store them.", 'warn');
   }
   const games = machine.take_saved_games();
-  if (games !== undefined && !remember(GAMES_KEY, games)) {
+  if (games !== undefined && !foreign.includes('null') && !remember(gamesKey(), games)) {
     toast("The game profiles can't be kept: this browser doesn't let the page store them.", 'warn');
   }
   keepStates();
@@ -3818,12 +4030,14 @@ async function start() {
   emulatorLoading = loadEmulator();
   const downloads = [];
   for (const [name, value] of params) {
+    // Where the file came from (fetchSource).
+    const urls = [];
     if (name === 'zip') {
-      downloads.push(downloadZip(value).then((zip) => ({ zip })));
+      downloads.push(downloadZip(value, urls).then((zip) => ({ zip, urls, value })));
     } else if (name === 'conf') {
-      downloads.push(downloadConf(value).then((conf) => ({ conf })));
+      downloads.push(downloadConf(value, urls).then((conf) => ({ conf, urls, value })));
     } else if (name === 'dir') {
-      downloads.push(downloadDirIndex(value).then((dir) => ({ dir })));
+      downloads.push(downloadDirIndex(value, urls).then((dir) => ({ dir, urls, value })));
     }
   }
   try {
@@ -3833,9 +4047,27 @@ async function start() {
     bridge.emit('halted', { message: `Rust-DOS didn't load: ${error.message ?? error}` });
     return;
   }
+  const sources = (await Promise.all(downloads)).map((source) => ({
+    ...source,
+    foreign: foreignOrigins(source.urls, ownOrigin, listedSources.origins),
+  }));
+  foreign = [...new Set(sources.flatMap((source) => source.foreign))].sort();
+  // The player is asked before anything is kept or set up.
+  const asked = startQuestion(sources);
+  if (asked) {
+    await startClicked();
+    rememberStarted(asked);
+    $('loading').hidden = false;
+  }
   await openStore();
   const dropped = await droppedArchives();
-  const downloaded = [...(await Promise.all(downloads)), ...dropped.zips];
+  // A game from another site reads whatever is on its drives, and could
+  // send it back there: none of this site's files go beside it.
+  const beside = foreign.length ? sources.filter((source) => !source.foreign.length) : [];
+  for (const { value } of beside) {
+    toast(`${value} isn't used: it is this site's, and the game is from ${originNames(foreign)}`, 'warn');
+  }
+  const downloaded = [...sources.filter((source) => !beside.includes(source)), ...dropped.zips];
   // The directories' drives, picked now for their settings files'
   // commands: C: and Z: are the machine's, and the archives' [drives]
   // and automount folders name theirs.
@@ -3882,7 +4114,7 @@ async function start() {
     unsavedDirs.clear();
     machine.free();
   }
-  machine.set_games(remembered(GAMES_KEY, '{}'));
+  machine.set_games(remembered(gamesKey(), '{}'));
   setUpTouch();
   machine.set_muted(speaker.muted, false);
   if (params.has('log')) {
@@ -3929,17 +4161,18 @@ async function start() {
   }
   showPicture();
   cSetUp = true;
-  bridge.emit('ready', { autostart });
-  if (!autostart) {
-    $('loading').hidden = true;
-    $('start').hidden = false;
-    await startAsked;
-    $('start').hidden = true;
+  // A player who clicked Start already isn't asked for a second click,
+  // unless a page around this one has something to do first.
+  const waits = !autostart && (!asked || bridge.open);
+  bridge.emit('ready', { autostart: !waits });
+  if (waits) {
+    await startClicked();
   }
   const notes = [
     // The box above the prompt is 74 characters wide, which is room for a
     // name of 58.
     ...(store && diskName !== null ? [`C: is the disk ${diskName}.`] : []),
+    ...(store && foreign.length ? ['C: is for the games of one site, apart from yours.'] : []),
     store ? "C: is kept in this browser's storage." : 'C: is in memory only, and is lost when the page closes.',
     'Drop files, folders, .zip and .7z archives or disk images here to add them.',
   ];
@@ -3974,12 +4207,67 @@ if (embed) {
   document.body.classList.add('embed');
 }
 
-/// ?autostart=0: DOS starts once the page around this one sends start, or
-/// Start is clicked.
-let askStart;
-const startAsked = new Promise((resolve) => {
-  askStart = resolve;
-});
+/// What the player clicked Start for in this tab (startQuestion), which a
+/// reload doesn't ask about again.
+const STARTED_KEY = 'rust-dos.started';
+
+function rememberStarted(question) {
+  try {
+    sessionStorage.setItem(STARTED_KEY, question);
+  } catch {
+    // The page then asks again after a reload.
+  }
+}
+
+/// Put on the Start screen what the player is to know before the machine
+/// is set up with `sources`: that a game is from another site, or the
+/// commands of a link that isn't on this one. Returns the question, or
+/// null if there is none or it was answered in this tab.
+function startQuestion(sources) {
+  const arrival = { ancestors: pagesAround(window), referrer: document.referrer };
+  if (!foreign.length && arrivedFromSite(arrival, ownOrigin, listedParents.origins)) {
+    return null;
+  }
+  const texts = [...sources.map(({ conf }) => conf?.text ?? ''), urlSettings().text];
+  const commands = [...texts.flatMap((text) => Machine.config_commands(text)), ...params.getAll('run')];
+  if (!foreign.length && !commands.length) {
+    return null;
+  }
+  const question = JSON.stringify([location.href, foreign, commands]);
+  try {
+    if (sessionStorage.getItem(STARTED_KEY) === question) {
+      return null;
+    }
+  } catch {
+    // No reload is known then.
+  }
+  const these = commands.length === 1 ? 'this command' : 'these commands';
+  $('start-note').textContent = foreign.length
+    ? `This game is from ${originNames(foreign)}. It gets a C: of its own, apart from yours.${commands.length ? ` The link runs ${these} there:` : ''}`
+    : `The link runs ${these} on your C:. Start only if you trust where you found it.`;
+  $('start-commands').replaceChildren(
+    ...commands.map((command) => {
+      const item = document.createElement('li');
+      item.textContent = command;
+      return item;
+    }),
+  );
+  $('start-question').hidden = false;
+  return question;
+}
+
+/// Show Start, and wait until it is clicked or, once the machine is set
+/// up, the page around this one sends start.
+let askStart = () => {};
+async function startClicked() {
+  $('loading').hidden = true;
+  $('start').hidden = false;
+  await new Promise((resolve) => {
+    askStart = resolve;
+  });
+  $('start').hidden = true;
+  $('start-question').hidden = true;
+}
 $('start-button').addEventListener('click', () => {
   speaker.start();
   askStart();
@@ -4145,7 +4433,7 @@ function tellProgram() {
   }
 }
 
-for (const message of parents.refused) {
+for (const message of [...listedSources.refused, ...listedParents.refused, ...parents.refused]) {
   toast(message, 'warn');
 }
 

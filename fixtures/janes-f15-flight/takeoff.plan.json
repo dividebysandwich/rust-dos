@@ -74,7 +74,7 @@
           "label": "training-menu",
           "type": "wait_frame",
           "timeout_ms": 90000,
-          "hash": "e0c2f3db51b6c7743dc31def"
+          "hash": "6bbc85616024e8b64ccbe319"
         }
       ]
     },
@@ -96,7 +96,7 @@
           "label": "takeoff-briefing",
           "type": "wait_frame",
           "timeout_ms": 90000,
-          "hash": "621232b84b0247684f4581da"
+          "hash": "f1123039a2811e8b311be700"
         }
       ]
     },

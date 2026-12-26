@@ -1,0 +1,587 @@
+/* The Turbo Vision theme (?theme=tv, or Theme behind the page's name): the
+   look of Borland's text-mode programs. main.js adds this sheet after
+   style.css, so it holds only what differs.
+
+   Everything sits on the 8x16 character grid of the VGA's font: 1ch is a
+   column and 1em a row. Space is 8 pixels between a control and its label
+   or neighbour, 16 inside a group and 24 between groups. Frames are
+   borders as thick as the font's box characters, and colours are the
+   VGA's 16, but for --red-ink. */
+
+@font-face {
+  font-family: "Rust-DOS VGA";
+  /* tools/gen_web_vga_font.py makes it from rust-dos's own VGA font. */
+  src: url("fonts/vga-8x16.woff") format("woff");
+}
+
+:root {
+  color-scheme: light;
+  --black: #000;
+  --blue: #00a;
+  --green: #0a0;
+  --cyan: #0aa;
+  --red: #a00;
+  --lgray: #aaa;
+  --dgray: #555;
+  --lgreen: #5f5;
+  --yellow: #ff5;
+  --white: #fff;
+  /* Red letters on light grey, darker than the VGA's red, which is hard to
+     read there (a contrast of 3.3:1; this has 4.7:1). */
+  --red-ink: #800000;
+  --shadow: rgb(0 0 0 / 0.6);
+  /* The desktop: the character ░, blue on light grey. */
+  --desktop: var(--lgray) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='2' shape-rendering='crispEdges'%3E%3Cpath fill='%2300a' d='M3 0h1v1H3zM1 1h1v1H1z'/%3E%3C/svg%3E") 0 0 / 4px 2px;
+
+  --ground: var(--blue);
+  --panel: var(--lgray);
+  --panel-raised: var(--lgray);
+  --rule: var(--black);
+  --text: var(--black);
+  --muted: var(--black);
+  --accent: var(--black);
+  --accent-ink: var(--white);
+  --lamp: var(--red);
+  --danger: var(--red);
+  --ui: "Rust-DOS VGA", ui-monospace, "Cascadia Mono", "DejaVu Sans Mono", Menlo, Consolas, monospace;
+  --mono: var(--ui);
+  /* How high what is clicked is: a row and a half for a mouse, and three
+     rows, which are more than 44 pixels, for a finger. */
+  --target: 24px;
+  scrollbar-color: var(--blue) var(--cyan);
+}
+
+@media (pointer: coarse), (max-width: 560px) {
+  :root { --target: 48px; }
+}
+
+body {
+  font: 16px/1 var(--ui);
+  /* The font has no bold, and a made-up one smears its pixels. */
+  font-synthesis: none;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  background: var(--desktop);
+  /* As wide as the window, however many drives the status line has. */
+  grid-template-columns: minmax(0, 1fr);
+}
+b, strong, legend, .brand, .drive-table th, .drive-table td:first-child { font-weight: 400; }
+::selection { background: var(--cyan); color: var(--black); }
+
+/* Buttons: green, with the half-block shadow ▄ and ▀ make, which a press
+   covers. The focused one is blue, since the white letters Turbo Vision
+   gives it are hard to tell from black ones on green. */
+
+button {
+  min-height: var(--target);
+  padding: 0 2ch;
+  background: var(--green);
+  color: var(--black);
+  border: 0;
+  border-radius: 0;
+  box-shadow: 1ch 7px 0 var(--black);
+}
+button:active { transform: translateX(1ch); box-shadow: none; }
+/* Turbo Vision's marks around the default button, which a dialog has one
+   of, and none if its main answer loses files. */
+button.primary, .dialog-actions button:only-child { padding: 0 1ch; background: var(--green); color: var(--black); font-weight: 400; }
+button.primary::before, .dialog-actions button:only-child::before { content: "► "; content: "► " / ""; }
+button.primary::after, .dialog-actions button:only-child::after { content: " ◄"; content: " ◄" / ""; }
+button.danger, #ask-ok.loses { background: var(--red); color: var(--white); }
+#ask-ok.loses::before, #ask-ok.loses::after { content: none; }
+/* Here and below, only for a mouse: what a finger tapped stays :hover until
+   the next tap, and would look held. */
+@media (hover: hover) {
+  button:hover, button.primary:hover, .dialog-actions button:only-child:hover { background: var(--lgreen); }
+  button.danger:hover, #ask-ok.loses:hover { background: var(--dgray); }
+}
+button:disabled { background: none; color: var(--dgray); box-shadow: none; transform: none; cursor: default; }
+button:focus-visible,
+button.primary:focus-visible,
+.dialog-actions button:only-child:focus-visible,
+button.danger:focus-visible,
+#ask-ok.loses:focus-visible {
+  background: var(--blue);
+  color: var(--white);
+  outline: 2px solid var(--black);
+  outline-offset: 2px;
+}
+
+/* The menu bar and the status line: flat words with a red first letter,
+   green under the mouse. */
+
+.bar {
+  flex-wrap: nowrap;
+  gap: 0;
+  padding: env(safe-area-inset-top, 0px) max(1ch, env(safe-area-inset-right, 0px)) 0 max(1ch, env(safe-area-inset-left, 0px));
+  border: 0;
+}
+.actions { flex: 1; flex-wrap: nowrap; gap: 0; }
+.extra { display: block; }
+#open-menu { display: none; }
+.bar button, .chip {
+  padding: 0 1ch;
+  background: none;
+  color: var(--black);
+  border: 0;
+  box-shadow: none;
+  white-space: nowrap;
+}
+.bar button:active, .chip:active { transform: none; }
+.brand { letter-spacing: 0; }
+.actions button::first-letter { color: var(--red-ink); }
+#touch-toggle[aria-pressed="true"]::after, #keyboard-toggle[aria-pressed="true"]::after { content: " √"; content: " √" / ""; }
+@media (hover: hover) {
+  .bar button:hover, .chip:hover { background: var(--green); }
+}
+#record[aria-pressed="true"], .bar:has(#record[aria-pressed="true"]) #open-menu { background: var(--red); color: var(--white); }
+.bar button:focus-visible, .chip:focus-visible,
+#sound:focus-visible, #record:focus-visible, #touch-toggle:focus-visible, #keyboard-toggle:focus-visible {
+  background: var(--blue);
+  color: var(--white);
+  /* Seen only with forced colours (Windows' contrast themes), which take
+     the background away and give the outline a colour. */
+  outline: 2px solid transparent;
+  outline-offset: -2px;
+}
+/* It is red while a recording runs (above), but for the focus. */
+.bar:has(#record[aria-pressed="true"]) #open-menu:focus-visible { background: var(--blue); }
+.actions button:focus-visible::first-letter,
+#record[aria-pressed="true"]::first-letter { color: inherit; }
+@media (hover: hover) {
+  .actions button:hover::first-letter { color: inherit; }
+}
+
+.status {
+  gap: 0;
+  min-height: calc(var(--target) + env(safe-area-inset-bottom, 0px));
+  padding: 0 max(1ch, env(safe-area-inset-right, 0px)) env(safe-area-inset-bottom, 0px) max(1ch, env(safe-area-inset-left, 0px));
+  border: 0;
+  font-size: 16px;
+}
+.chips { gap: 0; }
+.chip { gap: 1ch; font-size: 16px; }
+.chip b { color: var(--red-ink); }
+.chip:focus-visible b { color: inherit; }
+@media (hover: hover) {
+  .chip:hover b { color: inherit; }
+}
+.chip .lamp { width: 8px; height: 8px; border-radius: 0; background: var(--dgray); }
+.chip .lamp.on { background: var(--red); box-shadow: none; }
+#mouse-hint { padding: 0 1ch; color: var(--red-ink); }
+.readout { padding: 0 1ch; }
+
+/* Where the bar's words don't fit in a line, the two that show the touch
+   controls stay, and the menu has the rest. The words take 1160 pixels at
+   their longest: "Sound off", "Stop recording" and both check marks. In a
+   low window they share their line with the status line (below). */
+@media (max-width: 1160px), (max-height: 480px) {
+  #open-menu { display: block; }
+  .actions { justify-content: flex-end; }
+  .actions button:not(#touch-toggle, #keyboard-toggle) { display: none; }
+}
+
+/* Where the status line is short, it stays one line. The speed gives way
+   first, then the drives, which scroll, without a scroll bar that would
+   make the line higher, and last how to release the mouse. The menu's
+   Drives lists all drives. */
+@media (max-width: 560px), (max-height: 480px) and (orientation: landscape) {
+  .status { flex-wrap: nowrap; }
+  .chips { flex: 0 100 auto; flex-wrap: nowrap; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+  .readout { flex: 0 10000 auto; min-width: 0; }
+  #mouse-hint { min-width: 0; }
+  .readout, #mouse-hint { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+
+/* The picture, in the double frame of a blue window. The frame is outside
+   the picture, so it takes none of its pixels. */
+
+#stage {
+  /* The picture, the touch controls where they are below it, and the
+     on-screen keyboard. The gaps between them are padding of theirs: a row
+     gap stays when they are hidden, and moves the picture up. */
+  grid-template-rows: minmax(0, 1fr) auto auto;
+  row-gap: 0;
+  padding: 24px max(32px, env(safe-area-inset-right, 0px)) 32px max(24px, env(safe-area-inset-left, 0px));
+}
+#screen {
+  box-shadow:
+    0 0 0 2px var(--blue),
+    0 0 0 4px var(--white),
+    0 0 0 6px var(--blue),
+    0 0 0 8px var(--white),
+    0 0 0 12px var(--blue),
+    16px 16px 0 12px var(--shadow);
+}
+body.embed #screen { box-shadow: none; }
+
+/* Grey dialogs with a white double frame, 3 pixels high and 5 wide as ═
+   and ║ draw it, and a shadow two columns and a row away. The box shadow's
+   first part is the grey outside the frame. */
+
+dialog, .toast, .halt-box, #start > .start-box, #loading p, #drop p {
+  background: var(--lgray);
+  color: var(--black);
+  border: double var(--white);
+  border-width: 3px 5px;
+  border-radius: 0;
+  box-shadow: 0 0 0 5px var(--lgray), 16px 16px 0 5px var(--shadow);
+}
+
+dialog {
+  width: min(88ch, calc(100% - 48px));
+  max-height: calc(100% - 64px);
+  /* The title is on the frame, so what scrolls is inside it. */
+  overflow: visible;
+}
+#theme, #ask { width: min(72ch, calc(100% - 48px)); }
+dialog[open] { display: flex; }
+dialog::backdrop { background: rgb(0 0 0 / 0.35); }
+.dialog-body {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  /* What has the focus isn't under the buttons, which stay in place. */
+  scroll-padding: 16px 0 calc(var(--target) + 48px);
+  /* A row that scrolls by itself, such as a long list, keeps its height. */
+  grid-auto-rows: max-content;
+  gap: 24px;
+  /* The title's lower half is above it. */
+  margin-top: 8px;
+  padding: 8px 2ch 0;
+}
+.dialog-body h2 {
+  position: absolute;
+  inset: -9px 2ch auto;
+  width: fit-content;
+  margin: 0 auto;
+  padding: 0 1ch;
+  background: var(--lgray);
+  font-size: 16px;
+  font-weight: 400;
+}
+
+code { font-size: 16px; }
+.note { max-width: none; }
+/* A file's, a disk's or a site's name can be longer than a line. */
+.dialog-body p, .overlay p { overflow-wrap: anywhere; }
+
+/* The buttons that close a dialog stay at its bottom while the rest
+   scrolls: the main one last, Cancel before it, and one of another kind at
+   the other edge. Those of a dialog are as wide as each other. */
+.dialog-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  gap: 16px 2ch;
+  justify-content: flex-end;
+  /* What scrolls ends a row above the buttons. */
+  margin-top: -16px;
+  padding: 16px 1ch 16px 0;
+  background: var(--lgray);
+}
+.dialog-actions button { min-width: 22ch; }
+.dialog-actions button:only-child { min-width: 14ch; }
+#ask .dialog-actions button { min-width: 23ch; }
+
+fieldset {
+  gap: 16px;
+  min-width: 0;
+  padding: 8px 2ch 16px;
+  border: solid var(--black);
+  border-width: 1px 2px;
+  border-radius: 0;
+}
+legend { padding: 0 1ch; }
+.row { gap: 16px 2ch; }
+/* The labels before a select are as wide as each other, so that the
+   selects are in one column. */
+.row label[for] { min-width: 5ch; }
+.row button { min-width: 17ch; }
+/* What deletes files is apart from the rest. */
+#restore-row { margin-top: 8px; }
+
+/* Input lines, white on blue, and the editor, yellow on blue. */
+
+select {
+  appearance: none;
+  min-height: var(--target);
+  padding: 0 4ch 0 1ch;
+  color: var(--white);
+  border: 0;
+  border-radius: 0;
+  /* The arrow of a history list, black on green. */
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='16' shape-rendering='crispEdges'%3E%3Cpath d='M11 3h2v5h3v1h-1v1h-1v1h-1v1h-2v-1h-1v-1H9V9H8V8h3z'/%3E%3C/svg%3E") right / 24px 16px no-repeat,
+    linear-gradient(var(--green), var(--green)) right / 24px 100% no-repeat,
+    var(--blue);
+}
+option { background: var(--blue); color: var(--white); }
+textarea {
+  padding: 8px 1ch;
+  background: var(--blue);
+  color: var(--yellow);
+  border: 0;
+  border-radius: 0;
+  font: 16px/1 var(--ui);
+}
+select:focus-visible, textarea:focus-visible { outline: 2px solid var(--black); outline-offset: 2px; }
+
+/* [X] and (•), black on cyan, with a label that is clicked with it. */
+label:has(input) { display: flex; align-items: center; gap: 1ch; min-height: var(--target); }
+input[type="checkbox"], input[type="radio"] {
+  appearance: none;
+  flex: none;
+  width: 3ch;
+  height: 16px;
+  margin: 0;
+  background: var(--cyan);
+  color: var(--black);
+  font: 16px/1 var(--ui);
+  white-space: pre;
+}
+input[type="checkbox"]::before { content: "[ ]"; }
+input[type="checkbox"]:checked::before { content: "[X]"; }
+input[type="radio"]::before { content: "( )"; }
+input[type="radio"]:checked::before { content: "(•)"; }
+input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible {
+  background: var(--blue);
+  color: var(--white);
+  outline: 2px solid var(--black);
+  outline-offset: 2px;
+}
+#theme-choice { gap: 0; padding-bottom: 8px; }
+
+/* The drives, a list box: black on cyan. */
+
+.drive-table { background: var(--cyan); }
+.drive-table th {
+  padding: 0 1ch;
+  background: var(--lgray);
+  font-size: 16px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.drive-table td { padding: 8px 1ch; border: 0; white-space: nowrap; }
+/* The label, and the image's file name under it. */
+.drive-table td:nth-child(3) { white-space: normal; overflow-wrap: anywhere; }
+/* Room for the last button's shadow. */
+.drive-table td.actions-cell { padding-right: 2ch; }
+.drive-table td.actions-cell button + button { margin-left: 2ch; }
+.drive-table .image-name { font-size: 16px; }
+
+#ask-text { margin: 0; }
+.warnings, #ask-list { padding: 0; list-style: none; }
+.warnings { color: var(--red-ink); }
+.warnings li::before, #ask-list li::before { content: "■ "; content: "■ " / ""; }
+
+/* The bar's menu, under the word that opens it. */
+
+#menu {
+  width: max-content;
+  min-width: 26ch;
+  max-width: none;
+  max-height: calc(100% - var(--target) - 24px - env(safe-area-inset-top, 0px));
+  margin: calc(var(--target) + 5px + env(safe-area-inset-top, 0px)) auto auto calc(5px + env(safe-area-inset-left, 0px));
+  overflow: auto;
+  border: solid var(--black);
+  border-width: 1px 2px;
+}
+#menu[open] { display: block; }
+#menu button {
+  display: block;
+  width: 100%;
+  padding: 0 2ch;
+  background: none;
+  color: var(--black);
+  box-shadow: none;
+  text-align: left;
+}
+#menu button:active { transform: none; }
+@media (hover: hover) {
+  #menu button:hover { background: var(--green); }
+}
+#menu button:focus-visible { background: var(--blue); color: var(--white); outline: 2px solid transparent; outline-offset: -2px; }
+#menu hr { height: 1px; margin: 0; border: 0; background: var(--black); }
+
+/* What covers the picture: a box on the desktop while the page loads, and
+   over the dimmed picture later. */
+
+/* Over the touch controls, which a small screen has in the same place. */
+.overlay { z-index: 2; background: rgb(0 0 0 / 0.5); }
+.overlay p { text-wrap: balance; }
+.overlay button { min-width: 14ch; }
+#loading { background: var(--desktop); }
+#loading p, #drop p { padding: 16px 2ch; overflow-wrap: anywhere; }
+#drop { margin: 0; border: 0; border-radius: 0; }
+#start > .start-box, .halt-box { gap: 24px; padding: 16px 3ch 24px; }
+/* Its commands scroll in the box instead of the box's frame. */
+#start-question { gap: 16px; overflow: visible; }
+#start-commands { padding: 8px 1ch; background: var(--blue); color: var(--yellow); }
+
+/* Messages: grey boxes, and red ones for what went wrong. What is under
+   them can still be clicked. */
+
+#toasts {
+  right: max(32px, env(safe-area-inset-right, 0px));
+  bottom: calc(var(--target) + 24px + env(safe-area-inset-bottom, 0px));
+  gap: 32px;
+  max-width: min(58ch, calc(100% - 56px));
+  pointer-events: none;
+}
+.toast { padding: 8px 1ch; }
+.toast.warn {
+  background: var(--red);
+  color: var(--white);
+  border-color: var(--white);
+  box-shadow: 0 0 0 5px var(--red), 16px 16px 0 5px var(--shadow);
+}
+
+/* The touch controls, with Esc and Keys above the D-pad, and the on-screen
+   keyboard. */
+
+.touch {
+  display: grid;
+  grid-template: "middle . ." auto "dpad . buttons" auto / auto 1fr auto;
+  align-content: end;
+  align-items: end;
+  gap: 8px 1ch;
+  padding: 0;
+}
+/* The stage's padding keeps them clear of a notch and of the home bar. In
+   full screen and in an embedded page it has none, so they have it. */
+#stage:fullscreen .touch, body.embed .touch {
+  padding-right: env(safe-area-inset-right, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  padding-left: env(safe-area-inset-left, 0px);
+}
+.pad-middle { grid-area: middle; margin: 0; pointer-events: none; }
+.pad-middle button { pointer-events: auto; }
+.pad-buttons { grid-area: buttons; gap: 8px; }
+/* See-through as a whole, since the arms overlap. */
+.dpad { grid-area: dpad; background: none; border: 0; border-radius: 0; opacity: 0.85; }
+.dpad-arm {
+  display: grid;
+  place-items: center;
+  border-radius: 0;
+  background: var(--lgray);
+  color: var(--black);
+}
+.dpad-arm.up::before { content: "▲"; }
+.dpad-arm.down::before { content: "▼"; }
+.dpad-arm.left::before { content: "◄"; }
+.dpad-arm.right::before { content: "►"; }
+.pad-button, .pad-small {
+  border-radius: 0;
+  background: rgb(0 170 0 / 0.85);
+  color: var(--black);
+  font-size: 16px;
+  box-shadow: none;
+}
+/* A button that is held is blue, and stays where it is. */
+.pad-button:hover, .pad-small:hover { background: rgb(0 170 0 / 0.85); }
+.pad-button:active, .pad-small:active { transform: none; }
+.pad-small { min-width: 64px; min-height: 48px; padding: 0; }
+#pad-mode[aria-pressed="true"] { color: var(--black); }
+.dpad-arm.down-now, .pad-button.down-now, .pad-small.down-now, #pad-mode.down-now { background: var(--blue); color: var(--white); }
+
+.osk { gap: 2px; padding-top: 32px; }
+.osk-row { gap: 2px; }
+.osk-key { min-height: 40px; padding: 0; background: var(--lgray); font: 16px/1 var(--ui); box-shadow: none; }
+.osk-key:hover { background: var(--lgray); }
+.osk-key:active { transform: none; }
+.osk-key.down-now, .osk-key.latched { background: var(--green); color: var(--black); }
+
+/* An upright phone or tablet has room below the picture: the touch controls
+   are there, unless the keyboard takes it. */
+@media (orientation: portrait) {
+  .touch:not(:has(~ .osk:not([hidden]))) { grid-row: 2; padding-top: 32px; }
+  #toasts { top: calc(var(--target) + 16px + env(safe-area-inset-top, 0px)); bottom: auto; align-content: start; }
+}
+
+/* A phone on its side: the bar and the status line share a row, where the
+   status line has what the bar's words leave, and the keyboard's keys are
+   low, so that some of the picture is left. An embedded page has the
+   picture alone. */
+@media (max-height: 480px) and (orientation: landscape) {
+  body:not(.embed) { grid-template: auto minmax(0, 1fr) / minmax(max-content, 1fr) minmax(0, max-content); }
+  body:not(.embed) > #stage { grid-area: 2 / 1 / auto / span 2; }
+  .status { grid-area: 1 / 2; min-height: 0; padding-top: env(safe-area-inset-top, 0px); padding-bottom: 0; }
+  .bar { padding-right: 0; }
+  #stage { padding-top: 16px; padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px)); }
+  .osk { padding-top: 16px; }
+  .osk-key { min-height: 24px; }
+  /* There is no room above the keyboard for the touch controls. */
+  .touch:has(~ .osk:not([hidden])) { display: none; }
+  dialog { max-height: calc(100% - 32px); }
+}
+
+@media (max-width: 560px) {
+  .bar { gap: 0; padding-left: 0; padding-right: 0; }
+  .status { padding-left: 0; padding-right: 0; }
+  #stage { padding: 16px 16px 24px; }
+  /* One line each way is all the frame a phone has room for. */
+  #screen { box-shadow: 0 0 0 1px var(--blue), 0 0 0 3px var(--white), 0 0 0 6px var(--blue), 8px 8px 0 6px var(--shadow); }
+  dialog, #theme, #ask { width: calc(100% - 32px); }
+  dialog, .toast, .halt-box, #start > .start-box, #loading p, #drop p { box-shadow: 0 0 0 5px var(--lgray), 8px 8px 0 5px var(--shadow); }
+  .toast.warn { box-shadow: 0 0 0 5px var(--red), 8px 8px 0 5px var(--shadow); }
+  .dialog-body { padding: 8px 1ch 0; }
+  .dialog-body h2 { inset: -9px 1ch auto; }
+  fieldset { padding: 8px 1ch 16px; }
+  #toasts { right: 24px; max-width: calc(100% - 40px); }
+
+  /* A dialog's buttons are in a column, the main one on top (main.js puts
+     them in that order), and one of another kind is apart below. */
+  .dialog-actions { display: grid; gap: 16px; justify-content: stretch; }
+  .dialog-actions .spacer { height: 0; }
+  .dialog-actions .spacer:last-child { display: none; }
+  .dialog-actions button, .dialog-actions button:only-child, #ask .dialog-actions button { min-width: 0; }
+
+  /* A check box and its label have a line of their own. Under them the
+     buttons share a line where they fit, and are in a column if not. */
+  .row {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(17ch, 1fr));
+    align-items: center;
+    /* The last button's shadow, which ends a column before the frame. */
+    padding-right: 1ch;
+  }
+  .row label:has(input) { grid-column: 1 / -1; margin-bottom: -8px; }
+  .row button { min-width: 0; }
+  .row button.danger { grid-column: 1 / -1; }
+  .row:has(select) { grid-template-columns: auto minmax(0, 1fr); }
+  .row select ~ button { grid-column: 1 / -1; }
+
+  /* A drive's buttons are on a second line, under what it is. */
+  .drive-table, .drive-table thead, .drive-table tbody { display: block; }
+  .drive-table tr {
+    display: grid;
+    grid-template-columns: 5ch minmax(0, 1fr) minmax(0, 1fr) 7ch;
+    gap: 0 1ch;
+    padding: 0 2ch 0 1ch;
+  }
+  .drive-table thead tr { background: var(--lgray); }
+  .drive-table tbody tr { padding-top: 8px; padding-bottom: 16px; }
+  .drive-table th, .drive-table td { padding: 0; }
+  .drive-table td:nth-child(2) { white-space: normal; }
+  .drive-table th:last-child, .drive-table td.actions-cell { grid-column: 1 / -1; padding: 0; text-align: left; }
+  .drive-table td.actions-cell:not(:empty) { display: grid; grid-template-columns: 1fr 1fr; gap: 2ch; padding-top: 8px; }
+  .drive-table td.actions-cell button + button { margin: 0; }
+
+  /* All the touch controls in a row, as wide as the picture. */
+  .touch { grid-template: "dpad . middle . buttons" auto / auto 1fr auto 1fr auto; gap: 0; }
+  .pad-middle { flex-direction: column; gap: 16px; align-self: center; }
+  .pad-small { min-width: 48px; }
+  .pad-buttons { grid-template-columns: repeat(2, 60px); }
+  .pad-button { width: 60px; height: 60px; }
+}
+
+/* The narrowest phones: Esc and Keys above the rest, and smaller letters on
+   the keyboard, whose longest words don't fit otherwise. */
+@media (max-width: 380px) {
+  .touch { grid-template: "middle . buttons" auto "dpad . buttons" auto / auto 1fr auto; gap: 8px 0; }
+  .pad-middle { flex-direction: row; gap: 8px; }
+  /* There is no room for them above the keyboard, which has its own Esc. */
+  .touch:has(~ .osk:not([hidden])) .pad-middle { display: none; }
+  .osk-key { font-size: 12px; }
+}

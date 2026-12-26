@@ -92,6 +92,7 @@ fn run(cpu: &mut Cpu, mut watch: impl FnMut(&mut Cpu)) -> u8 {
         let stop = run_batch(cpu, &mut NoHook, false);
         watch(cpu);
         if stop == StopReason::ShellReloaded {
+            crate::assert_ended_by_itself(cpu);
             return cpu.errorlevel;
         }
     }

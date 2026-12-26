@@ -1,0 +1,370 @@
+an empty graph: EnumFilters = 0
+  at the end = 1, got 0
+RenderFile = 0
+stopped: EnumFilters = 0
+  filter "Video Renderer", got 1: IVideoWindow 0, IBasicVideo 0, IOverlay 80004002
+    its IVideoWindow is the graph's: 0; get_Visible = 0, 0; get_AutoShow = 0, 0
+    pin, direction 0: IOverlay 0, IMemInputPin 0, IVideoWindow 80004002
+      GetWindowHandle = 0, the film's window
+      GetWindowHandle(0) = 80004003
+      GetDefaultColorKey = 0
+      GetColorKey = 8004021A, GetColorKey(0) = 80004003
+      GetPalette = 0
+  filter "Color Space Converter", got 1: IVideoWindow 80004002, IBasicVideo 80004002, IOverlay 80004002
+    pin, direction 0: IOverlay 80004002, IMemInputPin 0, IVideoWindow 80004002
+    pin, direction 1: IOverlay 80004002, IMemInputPin 80004002, IVideoWindow 80004002
+  filter "AVI Splitter", got 1: IVideoWindow 80004002, IBasicVideo 80004002, IOverlay 80004002
+    pin, direction 1: IOverlay 80004002, IMemInputPin 80004002, IVideoWindow 80004002
+    pin, direction 0: IOverlay 80004002, IMemInputPin 80004002, IVideoWindow 80004002
+  filter "C:\PRB\TEST.AVI", got 1: IVideoWindow 80004002, IBasicVideo 80004002, IOverlay 80004002
+    pin, direction 1: IOverlay 80004002, IMemInputPin 80004002, IVideoWindow 80004002
+  at the end = 1, got 0
+the window that GetWindowHandle gives
+  running: Visible 0, style 40000000; the window's style 40000000, visible 0, 200 by 150
+  SetWindowPos(SWP_SHOWWINDOW) = 1
+  shown by it: Visible -1, style 50000000; the window's style 50000000, visible 1, 200 by 150
+  300 ms later: Visible -1, style 50000000; the window's style 50000000, visible 1, 200 by 150
+running: EnumFilters = 0
+  filter "Video Renderer", got 1: IVideoWindow 0, IBasicVideo 0, IOverlay 80004002
+    its IVideoWindow is the graph's: 0; get_Visible = 0, -1; get_AutoShow = 0, 0
+    pin, direction 0: IOverlay 0, IMemInputPin 0, IVideoWindow 80004002
+      GetWindowHandle = 0, the film's window
+      GetWindowHandle(0) = 80004003
+      GetDefaultColorKey = 0
+      GetColorKey = 8004021A, GetColorKey(0) = 80004003
+      GetPalette = 0
+  filter "Color Space Converter", got 1: IVideoWindow 80004002, IBasicVideo 80004002, IOverlay 80004002
+    pin, direction 0: IOverlay 80004002, IMemInputPin 0, IVideoWindow 80004002
+    pin, direction 1: IOverlay 80004002, IMemInputPin 80004002, IVideoWindow 80004002
+  filter "AVI Splitter", got 1: IVideoWindow 80004002, IBasicVideo 80004002, IOverlay 80004002
+    pin, direction 1: IOverlay 80004002, IMemInputPin 80004002, IVideoWindow 80004002
+    pin, direction 0: IOverlay 80004002, IMemInputPin 80004002, IVideoWindow 80004002
+  filter "C:\PRB\TEST.AVI", got 1: IVideoWindow 80004002, IBasicVideo 80004002, IOverlay 80004002
+    pin, direction 1: IOverlay 80004002, IMemInputPin 80004002, IVideoWindow 80004002
+  at the end = 1, got 0
+  stopped: Visible -1, style 50000000; the window's style 50000000, visible 1, 200 by 150
+  hidden by SetWindowPos: Visible 0, style 40000000; the window's style 40000000, visible 0, 200 by 150
+the enumerator
+  EnumFilters(0) = 80004003
+  IUnknown 0, IEnumFilters 0, IEnumPins 80004002, count 1
+  Next(12) = 1, all: 1
+  Next(1) after the last = 1, got 0, untouched
+  Skip(0) at the end = 80070057
+  Skip(1) at the end = 80070057
+  Reset = 0
+  Next(0) = 0, got 0
+  Next into 0 = 80004003
+  Next(1) without a count = 0, the first: 1
+  Next(2) without a count = 80070057
+  Skip(1) = 0
+  Clone = 0
+  the copy gives all but the one skipped: 1
+  Clone(0) = 80004003
+  Skip(all) = 0
+  Skip(all + 1) = 1
+  Next after it = 1, got 0, the first: 0
+  its IBasicVideo's get_VideoWidth = 0, 320
+  RemoveFilter(the first) = 0
+  its get_Visible then = 80040209
+  the graph's get_Visible then = 80004002
+  its get_VideoWidth then = 80040209
+  GetWindowHandle then = 0, the film's window
+  Next = 80040203, got 0
+  Skip(1) = 80040203
+  Clone = 0
+  the copy's Next = 80040203, got 0
+  Reset = 0
+  Next = 0, got 1
+without the first filter: EnumFilters = 0
+  filter "Color Space Converter", got 1: IVideoWindow 80004002, IBasicVideo 80004002, IOverlay 80004002
+    pin, direction 0: IOverlay 80004002, IMemInputPin 0, IVideoWindow 80004002
+    pin, direction 1: IOverlay 80004002, IMemInputPin 80004002, IVideoWindow 80004002
+  filter "AVI Splitter", got 1: IVideoWindow 80004002, IBasicVideo 80004002, IOverlay 80004002
+    pin, direction 1: IOverlay 80004002, IMemInputPin 80004002, IVideoWindow 80004002
+    pin, direction 0: IOverlay 80004002, IMemInputPin 80004002, IVideoWindow 80004002
+  filter "C:\PRB\TEST.AVI", got 1: IVideoWindow 80004002, IBasicVideo 80004002, IOverlay 80004002
+    pin, direction 1: IOverlay 80004002, IMemInputPin 80004002, IVideoWindow 80004002
+  at the end = 1, got 0
+the graph's last count 0
+the display has 8 bits per pixel
+the renderer's IOverlay
+  IOverlay, stopped
+  GetDefaultColorKey = 0: type 3, index FD, FF00FF to FF00FF; into 0 = 80004003
+  GetPalette = 0: 256, entries; into 0 = 80004003
+  SetPalette(2) = 8004021B
+  SetPalette(0) = 8004021B
+  GetVideoPosition = 0: 0,0 320,240 to 72,87 392,327; into 0 = 80004003
+  GetClipList = 0: 0 rectangles of type 1, header 32, bound 0,0 0,0; 0,0 320,240 to 72,87 392,327; into 0 = 80004003
+  SetColorKey(CK_RGB) = 8004021B, GetColorKey = 8004021A, type 0, index FD, FF00FF
+  SetColorKey(CK_NOCOLORKEY) = 8004021B, SetColorKey(0) = 80004003
+  Unadvise = 80040239
+  Advise(0) = 80004003
+    told: a position from 320 by 240 to 320 by 240
+    told: a clip of 0, from 320 by 240 to 320 by 240
+    told: a palette of 256, given
+  Advise = 0
+    told: a position from 320 by 240 to 320 by 240
+    told: a clip of 0, from 320 by 240 to 320 by 240
+    told: a palette of 256, given
+  Advise again = 80040236
+  SetColorKey while it is told = 8004021B
+  Unadvise = 0
+  IOverlay, running
+  GetDefaultColorKey = 0: type 3, index FD, FF00FF to FF00FF; into 0 = 80004003
+  GetPalette = 0: 256, entries; into 0 = 80004003
+  SetPalette(2) = 8004021B
+  SetPalette(0) = 8004021B
+  GetVideoPosition = 0: 0,0 320,240 to 72,84 392,324; into 0 = 80004003
+  GetClipList = 0: 1 rectangles of type 1, header 32, bound 72,84 392,324; 0,0 320,240 to 72,84 392,324; into 0 = 80004003
+  SetColorKey(CK_RGB) = 8004021B, GetColorKey = 8004021A, type 0, index FD, FF00FF
+  SetColorKey(CK_NOCOLORKEY) = 8004021B, SetColorKey(0) = 80004003
+  Unadvise = 80040239
+  Advise(0) = 80004003
+    told: a position from 320 by 240 to 320 by 240
+    told: a clip of 1, from 320 by 240 to 320 by 240
+    told: a palette of 256, given
+  Advise = 0
+    told: a position from 320 by 240 to 320 by 240
+    told: a clip of 1, from 320 by 240 to 320 by 240
+    told: a palette of 256, given
+  Advise again = 80040236
+  SetColorKey while it is told = 8004021B
+  Unadvise = 0
+ChangeDisplaySettings to 16 bits = 0
+the renderer's IOverlay with 16 bits per pixel
+  IOverlay, stopped
+  GetDefaultColorKey = 0: type 3, index 0, 100010 to 100010; into 0 = 80004003
+  GetPalette = 80040220: 21845, untouched; into 0 = 80004003
+  SetPalette(2) = 8004021B
+  SetPalette(0) = 8004021B
+  GetVideoPosition = 0: 0,0 320,240 to 8,23 328,263; into 0 = 80004003
+  GetClipList = 0: 0 rectangles of type 1, header 32, bound 0,0 0,0; 0,0 320,240 to 8,23 328,263; into 0 = 80004003
+  SetColorKey(CK_RGB) = 8004021B, GetColorKey = 8004021A, type 0, index 0, 100010
+  SetColorKey(CK_NOCOLORKEY) = 8004021B, SetColorKey(0) = 80004003
+  Unadvise = 80040239
+  Advise(0) = 80004003
+    told: a position from 320 by 240 to 320 by 240
+    told: a clip of 0, from 320 by 240 to 320 by 240
+  Advise = 0
+    told: a position from 320 by 240 to 320 by 240
+    told: a clip of 0, from 320 by 240 to 320 by 240
+  Advise again = 80040236
+  SetColorKey while it is told = 8004021B
+  Unadvise = 0
+  IOverlay, running
+  GetDefaultColorKey = 0: type 3, index 0, 100010 to 100010; into 0 = 80004003
+  GetPalette = 80040220: 21845, untouched; into 0 = 80004003
+  SetPalette(2) = 8004021B
+  SetPalette(0) = 8004021B
+  GetVideoPosition = 0: 0,0 320,240 to 8,20 328,260; into 0 = 80004003
+  GetClipList = 0: 1 rectangles of type 1, header 32, bound 8,20 328,260; 0,0 320,240 to 8,20 328,260; into 0 = 80004003
+  SetColorKey(CK_RGB) = 8004021B, GetColorKey = 8004021A, type 0, index 0, 100010
+  SetColorKey(CK_NOCOLORKEY) = 8004021B, SetColorKey(0) = 80004003
+  Unadvise = 80040239
+  Advise(0) = 80004003
+    told: a position from 320 by 240 to 320 by 240
+    told: a clip of 1, from 320 by 240 to 320 by 240
+  Advise = 0
+    told: a position from 320 by 240 to 320 by 240
+    told: a clip of 1, from 320 by 240 to 320 by 240
+  Advise again = 80040236
+  SetColorKey while it is told = 8004021B
+  Unadvise = 0
+the renderer's pin disconnected
+  before: ConnectedTo 0, its get_Visible 0, its get_VideoWidth 0, the graph's get_Visible 0, GetWindowHandle 0
+  Disconnect = 0
+  the graph has: "Video Renderer" "Color Space Converter" "AVI Splitter" "C:\PRB\TEST.AVI"
+  then: ConnectedTo 80040209, its get_Visible 80040209, its get_VideoWidth 80040209, the graph's get_Visible 80040209, GetWindowHandle 0
+the filter before the renderer removed
+  RemoveFilter = 0
+  its graph: 0
+  the graph has: "Video Renderer" "AVI Splitter" "C:\PRB\TEST.AVI"
+  the renderer: ConnectedTo 80040209, its get_Visible 80040209, its get_VideoWidth 80040209, the graph's get_Visible 80040209, GetWindowHandle 0
+the filter before the renderer removed while the film plays
+  RemoveFilter = 80040224
+  its graph: one
+  the graph has: "Video Renderer" "Color Space Converter" "AVI Splitter" "C:\PRB\TEST.AVI"
+  the renderer: ConnectedTo 0, its get_Visible 0, its get_VideoWidth 0, the graph's get_Visible 0, GetWindowHandle 0
+the renderer removed while the film plays
+  RemoveFilter = 80040224
+  the graph has: "Video Renderer" "Color Space Converter" "AVI Splitter" "C:\PRB\TEST.AVI"
+a graph emptied from the first filter on
+  RemoveFilter = 0
+  RemoveFilter = 0
+  RemoveFilter = 0
+  RemoveFilter = 0
+  the graph has:
+full-screen mode
+  the filter's get_FullScreenMode = 80004001, 9
+  the graph's = 0, 0
+  the filter's put_FullScreenMode(OATRUE) = 80004001
+  the graph's get_FullScreenMode then = 0, 0
+  the filter's put_FullScreenMode(OAFALSE) = 80004001
+  the graph's put_FullScreenMode(OATRUE) = 0
+  the graph's get_Visible = 8004023B
+  the filter's get_Visible = 0
+  the filter's get_WindowStyle = 0
+  the filter's get_FullScreenMode = 80004001, 9
+  the graph's put_FullScreenMode(OAFALSE) = 0
+the window before and while the film plays
+  stopped: the window 92,88 420,355, its client area 96,111 416,351, style 06CF0000, the film at 0: 1
+  stopped, the graph's: get_WindowStyle 0, put_Caption 0, put_Visible 0, put_AutoShow 0, put_Left 0, put_Owner 0, get_FullScreenMode 0 0
+    get_VideoWidth 0 320, get_SourceWidth 0 320, put_DestinationWidth 0, SetDefaultDestinationPosition 0
+  stopped, the filter's: get_WindowStyle 0, put_Caption 0, put_Visible 0, put_AutoShow 0, put_Left 0, put_Owner 0, get_FullScreenMode 80004001 0
+    get_VideoWidth 0 320, get_SourceWidth 0 320, put_DestinationWidth 0, SetDefaultDestinationPosition 0
+  running: the window 60,88 388,355, its client area 64,111 384,351, style 16CF0000, the film at 0: 0
+  paused: the window 60,88 388,355, its client area 64,111 384,351, style 16CF0000, the film at 0: 0
+  RemoveFilter of the renderer while paused = 80040224
+  the graph has: "Video Renderer" "Color Space Converter" "AVI Splitter" "C:\PRB\TEST.AVI"
+the renderer's methods once its pin alone is disconnected
+  Disconnect = 0
+  disconnected, the graph's: get_WindowStyle 80040209, put_Caption 80040209, put_Visible 80040209, put_AutoShow 80040209, put_Left 80040209, put_Owner 80040209, get_FullScreenMode 0 0
+    get_VideoWidth 80040209 9, get_SourceWidth 80040209 9, put_DestinationWidth 80040209, SetDefaultDestinationPosition 80040209
+  disconnected, the filter's: get_WindowStyle 80040209, put_Caption 80040209, put_Visible 80040209, put_AutoShow 80040209, put_Left 80040209, put_Owner 80040209, get_FullScreenMode 80040209 0
+    get_VideoWidth 80040209 9, get_SourceWidth 80040209 9, put_DestinationWidth 80040209, SetDefaultDestinationPosition 80040209
+  IOverlay, disconnected
+  GetDefaultColorKey = 0: type 3, index FA, FF00 to FF00; into 0 = 80004003
+  GetPalette = 0: 256, entries; into 0 = 80004003
+  SetPalette(2) = 80040209
+  SetPalette(0) = 80040209
+  GetVideoPosition = 0: 0,0 320,240 to 32,43 352,283; into 0 = 80004003
+  GetClipList = 0: 0 rectangles of type 1, header 32, bound 0,0 0,0; 0,0 320,240 to 32,43 352,283; into 0 = 80004003
+  SetColorKey(CK_RGB) = 80040209, GetColorKey = 8004021A, type 0, index FA, FF00
+  SetColorKey(CK_NOCOLORKEY) = 80040209, SetColorKey(0) = 80004003
+  Unadvise = 80040239
+  Advise(0) = 80004003
+    told: a position from 320 by 240 to 320 by 240
+    told: a clip of 0, from 320 by 240 to 320 by 240
+    told: a palette of 256, given
+  Advise = 0
+    told: a position from 320 by 240 to 320 by 240
+    told: a clip of 0, from 320 by 240 to 320 by 240
+    told: a palette of 256, given
+  Advise again = 80040236
+  SetColorKey while it is told = 80040209
+  Unadvise = 0
+the renderer removed and added again
+  RemoveFilter = 0
+  AddFilter = 0
+  the graph has: "Mine" "Color Space Converter" "AVI Splitter" "C:\PRB\TEST.AVI"
+  added again, the graph's: get_WindowStyle 80040209, put_Caption 80040209, put_Visible 80040209, put_AutoShow 80040209, put_Left 80040209, put_Owner 80040209, get_FullScreenMode 0 0
+    get_VideoWidth 80040209 9, get_SourceWidth 80040209 9, put_DestinationWidth 80040209, SetDefaultDestinationPosition 80040209
+  added again, the filter's: get_WindowStyle 80040209, put_Caption 80040209, put_Visible 80040209, put_AutoShow 80040209, put_Left 80040209, put_Owner 80040209, get_FullScreenMode 80040209 0
+    get_VideoWidth 80040209 9, get_SourceWidth 80040209 9, put_DestinationWidth 80040209, SetDefaultDestinationPosition 80040209
+the renderer's overlay, a window over a part
+  IOverlay, covered in part
+  GetDefaultColorKey = 0: type 3, index FA, FF00 to FF00; into 0 = 80004003
+  GetPalette = 0: 256, entries; into 0 = 80004003
+  SetPalette(2) = 8004021B
+  SetPalette(0) = 8004021B
+  GetVideoPosition = 0: 0,0 320,240 to 24,40 346,283; into 0 = 80004003
+  GetClipList = 0: 2 rectangles of type 1, header 32, bound 24,40 346,283; 0,0 320,240 to 24,40 346,283; into 0 = 80004003
+  SetColorKey(CK_RGB) = 8004021B, GetColorKey = 8004021A, type 0, index FA, FF00
+  SetColorKey(CK_NOCOLORKEY) = 8004021B, SetColorKey(0) = 80004003
+  Unadvise = 80040239
+  Advise(0) = 80004003
+    told: a position from 320 by 240 to 322 by 243
+    told: a clip of 2, from 320 by 240 to 322 by 243
+    told: a palette of 256, given
+  Advise = 0
+    told: a position from 320 by 240 to 322 by 243
+    told: a clip of 2, from 320 by 240 to 322 by 243
+    told: a palette of 256, given
+  Advise again = 80040236
+  SetColorKey while it is told = 8004021B
+  Unadvise = 0
+the renderer's methods once its pin is disconnected
+  Disconnect of the pin before it alone = 0
+  the pin before it disconnected, the graph's: get_WindowStyle 0, put_Caption 0, put_Visible 0, put_AutoShow 0, put_Left 0, put_Owner 0, get_FullScreenMode 0 0
+    get_VideoWidth 0 320, get_SourceWidth 0 320, put_DestinationWidth 0, SetDefaultDestinationPosition 0
+  the pin before it disconnected, the filter's: get_WindowStyle 0, put_Caption 0, put_Visible 0, put_AutoShow 0, put_Left 0, put_Owner 0, get_FullScreenMode 80004001 0
+    get_VideoWidth 0 320, get_SourceWidth 0 320, put_DestinationWidth 0, SetDefaultDestinationPosition 0
+  Disconnect of its own = 80040224
+  both disconnected, the graph's: get_WindowStyle 0, put_Caption 0, put_Visible 0, put_AutoShow 0, put_Left 0, put_Owner 0, get_FullScreenMode 0 0
+    get_VideoWidth 0 320, get_SourceWidth 0 320, put_DestinationWidth 0, SetDefaultDestinationPosition 0
+  both disconnected, the filter's: get_WindowStyle 0, put_Caption 0, put_Visible 0, put_AutoShow 0, put_Left 0, put_Owner 0, get_FullScreenMode 80004001 0
+    get_VideoWidth 0 320, get_SourceWidth 0 320, put_DestinationWidth 0, SetDefaultDestinationPosition 0
+  IOverlay, disconnected
+  GetDefaultColorKey = 0: type 3, index FA, FF00 to FF00; into 0 = 80004003
+  GetPalette = 0: 256, entries; into 0 = 80004003
+  SetPalette(2) = 8004021B
+  SetPalette(0) = 8004021B
+  GetVideoPosition = 0: 0,0 320,240 to 64,67 384,307; into 0 = 80004003
+  GetClipList = 0: 1 rectangles of type 1, header 32, bound 64,67 384,307; 0,0 320,240 to 64,67 384,307; into 0 = 80004003
+  SetColorKey(CK_RGB) = 8004021B, GetColorKey = 8004021A, type 0, index FA, FF00
+  SetColorKey(CK_NOCOLORKEY) = 8004021B, SetColorKey(0) = 80004003
+  Unadvise = 80040239
+  Advise(0) = 80004003
+    told: a position from 320 by 240 to 320 by 240
+    told: a clip of 1, from 320 by 240 to 320 by 240
+    told: a palette of 256, given
+  Advise = 0
+    told: a position from 320 by 240 to 320 by 240
+    told: a clip of 1, from 320 by 240 to 320 by 240
+    told: a palette of 256, given
+  Advise again = 80040236
+  SetColorKey while it is told = 8004021B
+  Unadvise = 0
+  RemoveFilter = 80040224
+  Run without a renderer = 1
+filters that the program adds
+  AddFilter before the film = 0
+  RenderFile = 0
+  an enumerator from before, the film rendered: Next = 80040203
+  the graph has: "Video Renderer" "Before" "AVI Splitter" "C:\PRB\TEST.AVI"
+  AddFilter after it = 0
+  an enumerator from before, one added: Next = 80040203
+  the graph has: "After" "Video Renderer" "Before" "AVI Splitter" "C:\PRB\TEST.AVI"
+  RemoveFilter = 0
+  an enumerator from before, and removed again: Next = 80040203
+  AddFilter of one that is there = 0
+  AddFilter with the renderer's name = 4022D
+  AddFilter without a name = 0
+  the graph has: "00002" "Video Renderer 00001" "Video Renderer" "Again" "Again" "AVI Splitter" "C:\PRB\TEST.AVI"
+  RemoveFilter of one that nothing connects while the film plays = 0
+  the graph has: "00002" "Video Renderer" "Again" "Again" "AVI Splitter" "C:\PRB\TEST.AVI"
+  AddFilter of the graph's renderer = 0
+  RemoveFilter = 0, AddFilter again = 0
+  the graph has: "Mine" "00002" "Mine" "Again" "Again" "AVI Splitter" "C:\PRB\TEST.AVI"
+a display with 24 bits per pixel
+the renderer's IOverlay there
+  IOverlay, stopped
+  GetDefaultColorKey = 0: type 3, index 0, 1000 to 1000; into 0 = 80004003
+  GetPalette = 80040220: 21845, untouched; into 0 = 80004003
+  SetPalette(2) = 8004021B
+  SetPalette(0) = 8004021B
+  GetVideoPosition = 0: 0,0 320,240 to 32,43 352,283; into 0 = 80004003
+  GetClipList = 0: 0 rectangles of type 1, header 32, bound 0,0 0,0; 0,0 320,240 to 32,43 352,283; into 0 = 80004003
+  SetColorKey(CK_RGB) = 8004021B, GetColorKey = 8004021A, type 0, index 0, 1000
+  SetColorKey(CK_NOCOLORKEY) = 8004021B, SetColorKey(0) = 80004003
+  Unadvise = 80040239
+  Advise(0) = 80004003
+    told: a position from 320 by 240 to 320 by 240
+    told: a clip of 0, from 320 by 240 to 320 by 240
+  Advise = 0
+    told: a position from 320 by 240 to 320 by 240
+    told: a clip of 0, from 320 by 240 to 320 by 240
+  Advise again = 80040236
+  SetColorKey while it is told = 8004021B
+  Unadvise = 0
+  IOverlay, running
+  GetDefaultColorKey = 0: type 3, index 0, 1000 to 1000; into 0 = 80004003
+  GetPalette = 80040220: 21845, untouched; into 0 = 80004003
+  SetPalette(2) = 8004021B
+  SetPalette(0) = 8004021B
+  GetVideoPosition = 0: 0,0 320,240 to 32,40 352,280; into 0 = 80004003
+  GetClipList = 0: 1 rectangles of type 1, header 32, bound 32,40 352,280; 0,0 320,240 to 32,40 352,280; into 0 = 80004003
+  SetColorKey(CK_RGB) = 8004021B, GetColorKey = 8004021A, type 0, index 0, 1000
+  SetColorKey(CK_NOCOLORKEY) = 8004021B, SetColorKey(0) = 80004003
+  Unadvise = 80040239
+  Advise(0) = 80004003
+    told: a position from 320 by 240 to 320 by 240
+    told: a clip of 1, from 320 by 240 to 320 by 240
+  Advise = 0
+    told: a position from 320 by 240 to 320 by 240
+    told: a clip of 1, from 320 by 240 to 320 by 240
+  Advise again = 80040236
+  SetColorKey while it is told = 8004021B
+  Unadvise = 0
+no display with 32 bits per pixel
+done

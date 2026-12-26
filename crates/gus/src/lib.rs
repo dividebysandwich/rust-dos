@@ -17,7 +17,8 @@
 //!
 //! `patch` and `synth` play Ultrasound patches (`.PAT`) as a General MIDI
 //! synthesizer for the MPU-401, sharing the GF1's volume scale. `builtin`
-//! holds the Gravis patch set, for the drive programs find it on.
+//! holds the Gravis patch set, for the drive programs find it on, in
+//! builds that have it (the `gravis-patches` feature).
 
 pub mod builtin;
 pub mod patch;
@@ -56,8 +57,8 @@ pub struct GusConfig {
     pub base: u16,
     pub irq: u8,
     pub dma: u8,
-    /// The drive with the built-in Ultrasound software (see `builtin`),
-    /// if there is one.
+    /// The drive with the Ultrasound software, the user's own or the
+    /// built-in one (see `builtin`), if there is one.
     pub drive: Option<u8>,
     /// The DOS directory of the Ultrasound software (ULTRADIR), when it is
     /// not the built-in one.
@@ -74,18 +75,18 @@ impl Default for GusConfig {
 }
 
 impl GusConfig {
-    /// Whether ULTRADIR is the built-in Ultrasound software.
+    /// Whether ULTRADIR is the Ultrasound software on `drive`.
     pub fn builtin(&self) -> bool {
         self.ultradir.is_none() && self.drive.is_some()
     }
 
-    /// ULTRADIR: the configured directory, else the built-in software's,
+    /// ULTRADIR: the configured directory, else the one on `drive`,
     /// else C:\ULTRASND, where the Gravis installer puts it.
     pub fn ultradir(&self) -> String {
         match (&self.ultradir, self.drive) {
             (Some(dir), _) => dir.clone(),
             (None, Some(drive)) => format!("{}:\\{}", (b'A' + drive) as char, builtin::DIR),
-            (None, None) => "C:\\ULTRASND".to_string(),
+            (None, None) => builtin::INSTALLED.to_string(),
         }
     }
 

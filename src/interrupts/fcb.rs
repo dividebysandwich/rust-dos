@@ -14,6 +14,7 @@ use super::utils::read_dta_template;
 use crate::bus::Bus;
 use crate::cpu::Cpu;
 use crate::disk::drive_letter;
+use crate::file_trouble::{self, Asked};
 
 /// A file name read from a command line for an FCB.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -285,9 +286,12 @@ pub fn open(cpu: &mut Cpu, create: bool) {
     let fcb = fcb_start(cpu);
     let path = fcb_path(cpu, fcb);
     let owner = cpu.current_psp;
-    if create && cpu.bus.disk.write_whole_file(&path, &[], None).is_err() {
-        cpu.set_reg8(Register::AL, 0xFF);
-        return;
+    if create {
+        let made = cpu.bus.disk.write_whole_file(&path, &[], None);
+        if file_trouble::note_dos(cpu, Asked::Create, &path, made).is_err() {
+            cpu.set_reg8(Register::AL, 0xFF);
+            return;
+        }
     }
     match cpu.bus.disk.open_file(&path, 0x02, owner) {
         Ok(handle) => {

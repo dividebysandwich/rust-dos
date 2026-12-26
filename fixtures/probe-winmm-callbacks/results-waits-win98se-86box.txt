@@ -1,0 +1,74 @@
+== normal priority
+spins, waveOutOpen: 0: 3BB |ret/end
+spins, waveOutReset, 3 blocks: 0: 3BD(0)/end 3BD(1)/end 3BD(2)/end |ret
+spins, waveOutReset in the call: 0: |in0 3BD(0)/end |ret
+spins, waveOutReset in the call, 2 more blocks: 0: |in0 3BD(0)/end 3BD(1)/end 3BD(2)/end |ret
+spins, waveOutClose: 0: 3BC/end |ret
+sleeps, waveOutOpen: 0: 3BB/end |ret
+sleeps, waveOutReset, 3 blocks: 0: 3BD(0)/end 3BD(1)/end 3BD(2)/end |ret
+sleeps, waveOutReset in the call: 0: |in0 3BD(0)/end |ret
+sleeps, waveOutReset in the call, 2 more blocks: 0: |in0 3BD(0)/end 3BD(1)/end 3BD(2)/end |ret
+sleeps, waveOutClose: 0: 3BC/end |ret
+waits, waveOutOpen: 0: 3BB |retgot/end
+waits, waveOutReset, 3 blocks: 0: 3BD(0)timeout/end 3BD(1)timeout/end 3BD(2)timeout/end |ret
+waits, waveOutReset in the call: 0: |in0 3BD(0)timeout/end |ret
+waits, waveOutReset in the call, 2 more blocks: 0: |in0 3BD(0)timeout/end 3BD(1)timeout/end 3BD(2)timeout/end |ret
+waits, waveOutClose: 0: 3BCtimeout/end |ret
+a timer's function spins, waveOutReset, 3 blocks: 0: 3BB/end timer/timer |in0 3BD(0)/end 3BD(1)/end 3BD(2)/end |ret
+a timer's function sleeps, waveOutReset, 3 blocks: 0: timer |in1 3BD(0)/end 3BD(1)/end 3BD(2)/end |ret/timer
+spins, midiOutLongMsg: 0: 3C9 |ret/end
+spins, midiOutClose: 0: 3C8/end |ret
+sleeps, midiOutLongMsg: 0: 3C9 |ret/end
+sleeps, midiOutClose: 0: 3C8/end |ret
+waits, midiOutLongMsg: 0: 3C9 |retgot/end
+waits, midiOutClose: 0: 3C8timeout/end |ret
+== time critical
+spins, waveOutOpen: 0: 3BB/end |ret
+spins, waveOutReset, 3 blocks: 0: 3BD(0)/end 3BD(1)/end 3BD(2)/end |ret
+spins, waveOutReset in the call: 0: |in0 3BD(0)/end |ret
+spins, waveOutReset in the call, 2 more blocks: 0: |in0 3BD(0)/end 3BD(1)/end 3BD(2)/end |ret
+spins, waveOutClose: 0: 3BC/end |ret
+sleeps, waveOutOpen: 0: 3BB/end |ret
+sleeps, waveOutReset, 3 blocks: 0: 3BD(0)/end 3BD(1)/end 3BD(2)/end |ret
+sleeps, waveOutReset in the call: 0: |in0 3BD(0)/end |ret
+sleeps, waveOutReset in the call, 2 more blocks: 0: |in0 3BD(0)/end 3BD(1)/end 3BD(2)/end |ret
+sleeps, waveOutClose: 0: 3BC/end |ret
+waits, waveOutOpen: 0: 3BBtimeout/end |ret
+waits, waveOutReset, 3 blocks: 0: 3BD(0)timeout/end 3BD(1)timeout/end 3BD(2)timeout/end |ret
+waits, waveOutReset in the call: 0: |in0 3BD(0)timeout/end |ret
+waits, waveOutReset in the call, 2 more blocks: 0: |in0 3BD(0)timeout/end 3BD(1)timeout/end 3BD(2)timeout/end |ret
+waits, waveOutClose: 0: 3BCtimeout/end |ret
+a timer's function spins, waveOutReset, 3 blocks: 0: 3BB/end timer |in1/timer 3BD(0)/end 3BD(1)/end 3BD(2)/end |ret
+a timer's function sleeps, waveOutReset, 3 blocks: 0: timer |in1 3BD(0)/end 3BD(1)/end 3BD(2)/end |ret/timer
+spins, midiOutLongMsg: 0: |ret 3C9/end
+spins, midiOutClose: 0: 3C8/end |ret
+sleeps, midiOutLongMsg: 0: |ret 3C9/end
+sleeps, midiOutClose: 0: 3C8/end |ret
+waits, midiOutLongMsg: 0: |ret 3C9got/end
+waits, midiOutClose: 0: 3C8timeout/end |ret
+== the function writes the block again
+waveOutReset, then waveOutClose: 33: 3BD(0)wrote0/end 3BD(1)wrote0/end |ret |ret
+waveOutReset: 0: 3BD(0)/end 3BD(1)/end |ret
+waveOutClose: 0: 3BC/end |ret
+== blocks that end by themselves
+0: after 6000 ms, position 5494
+waveOutReset: 0: |in0 3BD(0)/end 3BD(1)/end 3BD(2)/end |ret
+waveOutClose: 0: 3BC/end |ret
+1: after 6000 ms, position 5492
+waveOutReset: 0: |in0 3BD(0)/end 3BD(1)/end 3BD(2)/end |ret
+waveOutClose: 0: 3BC/end |ret
+2: after 6000 ms, position 5494
+waveOutReset: 0: |in0 3BD(0)/end 3BD(1)/end 3BD(2)/end |ret
+waveOutClose: 0: 3BC/end |ret
+3: after 6000 ms, position 5494
+waveOutReset: 0: |in0 3BD(0)timeout/end 3BD(1)timeout/end 3BD(2)timeout/end |ret
+waveOutClose: 0: 3BC/end |ret
+5: after 6000 ms, position 5494
+waveOutReset: 0: |in0 3BD(0) 3BD(1)/end 3BD(2)/endreset0/end |ret
+waveOutClose: 0: 3BC/end |ret
+6: after 6000 ms, position 5494
+waveOutReset: 0: |in0 3BD(0) 3BD(1)/end 3BD(2)/end 3BC/endclose0/end |ret
+waveOutClose: 5: |ret
+7: after 6000 ms, position 5494
+hangs: |in0 3BD(0)
+done

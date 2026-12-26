@@ -141,8 +141,6 @@ pub(crate) fn create_cpu(
     memory: &config::Memory,
     drive_c: &DriveC,
 ) -> Result<Box<Cpu>, String> {
-    use crate::disk::DRIVE_C;
-
     let warnings: Vec<&String> = config.warnings.iter().chain(&drive_c.warnings).collect();
 
     let mut cpu = Cpu::with_memory(drive_c.root.clone(), memory.mb);
@@ -156,16 +154,16 @@ pub(crate) fn create_cpu(
     }
     cpu.shell_history.set_home(rust_dos::cmdline::default_history_file());
     rust_dos::cmdline::configure(&mut cpu, &config.shell);
-    if let Some(spec) = &drive_c.spec {
-        // Remount C: to apply the config's drive type, label and -ro, or
-        // with its disk image. One that can't be is the start's error, as
-        // a C: that isn't there is (`drive_c`): the machine would
-        // otherwise run with the current folder as C:.
-        cpu.bus
-            .mount_drive(DRIVE_C, &spec.path, spec.opts.clone(), true)
-            .map_err(|e| format!("Drive C: can't be set up from {}: {}", spec.path.display(), e))?;
-    }
-    mount_other_drives(&mut cpu, config)?;
+    // The configuration of the folder that rust-dos is started in.
+    let kept = config.kept_to.as_ref();
+    let off = kept.map(|dir| {
+        let c = drive_c.spec.iter().cloned();
+        let drives: Vec<_> = config.drives.iter().cloned().chain(c).collect();
+        rust_dos::games::off_other_shares(&drives, std::slice::from_ref(dir))
+    });
+    set_up_c(&mut cpu, drive_c)?;
+    mount_other_drives(&mut cpu, config, args.dir.is_some())?;
+    drop(off);
     // The log has it too, but a write that doesn't reach the image should
     // be told where the user sees it.
     for drive in 0..disk::DRIVE_SLOTS {
@@ -191,12 +189,38 @@ pub(crate) fn create_cpu(
     Ok(cpu)
 }
 
+/// Mount C: again where its folder alone doesn't say how it is: to apply
+/// the configuration's drive type, label and -ro, or with its disk image.
+/// One that can't be is the start's error, as a C: that isn't there is
+/// (`drive_c`): the machine would otherwise run with the current folder as
+/// C:. An empty C: loses that folder.
+fn set_up_c(cpu: &mut Cpu, drive_c: &DriveC) -> Result<(), String> {
+    use crate::disk::DRIVE_C;
+    if let Some(spec) = &drive_c.spec {
+        cpu.bus
+            .mount_drive(DRIVE_C, &spec.path, spec.opts.clone(), true)
+            .map_err(|e| format!("Drive C: can't be set up from {}: {}", spec.path.display(), e))?;
+    }
+    if drive_c.empty {
+        cpu.bus.shell_unmount(DRIVE_C)?;
+        let why = "C= in [drives] names no folder or image";
+        cpu.bus.log_string(&format!("[CONFIG] Drive C: is empty: {why}"));
+    }
+    Ok(())
+}
+
 /// Mount the configuration's drives other than C:. One that can't be
 /// set up is the start's error, as C: is: a game whose CD image path is
 /// wrong would otherwise start without the drive and end at once (Lands
 /// of Lore's LOLCD.EXE with exit code 1), with a line in the log alone
 /// to say why. A path that isn't there is told with the line to change.
-fn mount_other_drives(cpu: &mut Cpu, config: &config::Config) -> Result<(), String> {
+/// With C: from -d (`given_c`), the line of a drive that has the same image
+/// is left out: F2 writes one where the player gave that C: another letter.
+fn mount_other_drives(
+    cpu: &mut Cpu,
+    config: &config::Config,
+    given_c: bool,
+) -> Result<(), String> {
     let others: Vec<_> =
         config.drives.iter().filter(|s| s.drive != disk::DRIVE_C).cloned().collect();
     let file = config.source.clone().unwrap_or_else(|| PathBuf::from("the configuration"));
@@ -204,6 +228,11 @@ fn mount_other_drives(cpu: &mut Cpu, config: &config::Config) -> Result<(), Stri
     for spec in &others {
         let key = disk::drive_key(spec.drive);
         let path = spec.path.display();
+        if given_c && cpu.bus.disk.others_with(spec).contains(&disk::DRIVE_C) {
+            let warning = format!("drive {key}: is left out, as -d has {path} as C:");
+            cpu.bus.log_string(&format!("[CONFIG] Warning: {warning}"));
+            continue;
+        }
         cpu.bus
             .mount_drive(spec.drive, &spec.path, spec.opts.clone(), false)
             .map_err(|e| format!("Drive {}: can't be set up from {}: {}", key, path, e))?;
@@ -220,6 +249,8 @@ pub(crate) struct DriveC {
     /// The mount that sets C: up once the machine is made: a disk image,
     /// or the configuration's folder with its options (type, label, -ro).
     spec: Option<rust_dos::mount::MountSpec>,
+    /// The configuration has it empty (`config::Config::empty_c`).
+    empty: bool,
     /// What the start warns about.
     warnings: Vec<String>,
 }
@@ -390,7 +421,8 @@ pub(crate) fn startup_media_waits(cpu: &Cpu) -> bool {
 }
 
 /// Drive C:: `-d/--dir`'s folder or disk image, else `[drives] C=`'s, else
-/// the current folder. A path that is neither a folder nor a file stops
+/// the current folder, or nothing where the configuration has `C=` without
+/// a path. A path that is neither a folder nor a file stops
 /// the start, as a missing `--config` file does, naming the path: a
 /// typing error would otherwise give an empty C: or the current folder,
 /// with nothing on the emulated screen to say why. Nothing is created.
@@ -426,20 +458,21 @@ pub(crate) fn drive_c(args: &Args, config: &config::Config) -> Result<DriveC, St
             (spec.path.clone(), from, spec.clone())
         }
         (None, None) => {
-            return Ok(DriveC { root: PathBuf::from("."), spec: None, warnings });
+            let root = PathBuf::from(".");
+            return Ok(DriveC { root, spec: None, empty: config.empty_c, warnings });
         }
     };
     if path.is_dir() {
         // -d's folder needs no remount; the configuration's may have
         // options.
         let spec = config.drive(DRIVE_C).filter(|_| args.dir.is_none()).map(|_| spec);
-        Ok(DriveC { root: path, spec, warnings })
+        Ok(DriveC { root: path, spec, empty: false, warnings })
     } else if path.is_file() && crate::path_errors::is_cd_image_name(&path) {
         // C: can't be a CD-ROM drive: said here, with what to do instead,
         // rather than as the mount's bare refusal.
         Err(crate::path_errors::cd_image_as_c(&path, &from))
     } else if path.is_file() {
-        Ok(DriveC { root: PathBuf::from("."), spec: Some(spec), warnings })
+        Ok(DriveC { root: PathBuf::from("."), spec: Some(spec), empty: false, warnings })
     } else {
         Err(missing_c(&path, &from))
     }
@@ -547,20 +580,38 @@ pub(crate) fn prepare_game(
 }
 
 /// The game to launch at startup (`--game`, or the one `--import` made a
-/// profile of): its entry, its text and its folder, and the memory of the
-/// machine, which is the game's.
+/// profile of): its entry, its text and its folder, the memory of the
+/// machine, which is the game's, and instead of the game its id if the
+/// window has to ask about its drives first.
 pub(crate) fn game_to_launch(
     args: &Args,
     config: &config::Config,
     settings: &Settings,
-) -> Result<(Option<Launch>, config::Memory), String> {
+) -> Result<(Option<Launch>, config::Memory, Option<String>), String> {
     let imported = match &args.import {
         Some(source) => {
             let dir = games_dir(config.source.as_deref()).ok_or("--import needs a configuration file, beside which the games folder is")?;
             let (id, name, warnings) = games::import(&dir, source, rust_dos::hostdirs::home_dir().as_deref())?;
-            println!("Imported {} as the game profile {}", name, dir.join(format!("{}.conf", id)).display());
-            for warning in warnings {
-                println!("  {}", warning);
+            // What came with the game goes to the terminal, where an escape
+            // sequence in it could hide the drives told of next.
+            let shown = rust_dos::outside_drives::shown;
+            println!(
+                "Imported {} as the game profile {}",
+                shown(&name),
+                dir.join(format!("{}.conf", id)).display()
+            );
+            let asked = outside_drives_of(&dir, &id)?;
+            // Those that the command line allows aren't left out.
+            let allowed = asked.as_ref().filter(|_| args.allow_outside_drives);
+            let is_allowed = |warning: &str| {
+                let mut drives = allowed.iter().flat_map(|asked| &asked.drives);
+                drives.any(|drive| drive.is_told_by(warning))
+            };
+            for warning in warnings.iter().filter(|warning| !is_allowed(warning)) {
+                println!("  {}", shown(warning));
+            }
+            if let Some(asked) = asked {
+                drives_of_import(args, &dir, &asked)?;
             }
             Some(id)
         }
@@ -572,6 +623,9 @@ pub(crate) fn game_to_launch(
     };
     let memory = match &startup_game {
         Some((entry, text, dir)) => {
+            if !args.hidden && must_ask(&entry.id, text, dir, args.import.is_some()) {
+                return Ok((None, settings.memory(), Some(entry.id.clone())));
+            }
             let prepared = prepare_game(args, &entry.id, settings, text, dir)?;
             // A missing folder or image stops the start here, before the
             // window opens, naming the line to change.
@@ -581,7 +635,67 @@ pub(crate) fn game_to_launch(
         }
         None => settings.memory(),
     };
-    Ok((startup_game, memory))
+    Ok((startup_game, memory, None))
+}
+
+/// Whether the player is asked about the game's drives outside its folder
+/// before it starts: as it is `new`, or as it can't start without them.
+fn must_ask(id: &str, text: &str, dir: &std::path::Path, new: bool) -> bool {
+    let home = rust_dos::hostdirs::home_dir();
+    let asked = rust_dos::outside_drives::find(id, text, dir, home.as_deref());
+    asked.is_some_and(|asked| new || asked.needed().is_some())
+}
+
+/// Write the profile `text` in `dir` with the drives of `asked` allowed.
+pub(crate) fn allow_drives(
+    text: &str,
+    dir: &std::path::Path,
+    asked: &rust_dos::outside_drives::OutsideDrives,
+) -> Result<(), String> {
+    let home = rust_dos::hostdirs::home_dir();
+    let text = rust_dos::outside_drives::allow(text, dir, home.as_deref(), asked);
+    config::replace_file(&dir.join(format!("{}.conf", asked.id)), text.as_bytes())
+}
+
+/// Tell of the drives of the game just imported that are outside its
+/// folder, and allow them if the command line does.
+fn drives_of_import(
+    args: &Args,
+    dir: &std::path::Path,
+    asked: &rust_dos::outside_drives::OutsideDrives,
+) -> Result<(), String> {
+    if !args.allow_outside_drives {
+        tell_left_out(asked);
+        return Ok(());
+    }
+    println!("  These drives outside the game's folder are allowed:");
+    asked.lines().for_each(|line| println!("    {line}"));
+    allow_drives(&profile_text(dir, &asked.id)?, dir, asked)
+}
+
+fn profile_text(dir: &std::path::Path, id: &str) -> Result<String, String> {
+    let file = dir.join(format!("{}.conf", id));
+    std::fs::read_to_string(&file).map_err(|e| format!("{}: {}", file.display(), e))
+}
+
+/// The drives left out of the profile `id` in `dir`.
+fn outside_drives_of(
+    dir: &std::path::Path,
+    id: &str,
+) -> Result<Option<rust_dos::outside_drives::OutsideDrives>, String> {
+    let home = rust_dos::hostdirs::home_dir();
+    let text = profile_text(dir, id)?;
+    Ok(rust_dos::outside_drives::find(id, &text, dir, home.as_deref()))
+}
+
+/// Tell the terminal which drives of a game stay left out, where no window
+/// can ask about them.
+pub(crate) fn tell_left_out(asked: &rust_dos::outside_drives::OutsideDrives) {
+    println!(
+        "  These drives outside the game's folder are left out \
+         (--import with --allow-outside-drives allows them):"
+    );
+    asked.lines().for_each(|line| println!("    {line}"));
 }
 
 /// The command line's options over the configuration's settings.
@@ -630,6 +744,15 @@ pub(crate) fn apply_args(settings: &mut Settings, args: &Args) -> Result<(), Str
     if let Some(identity) = args.toadforce_identity {
         settings.toadforce_identity = identity;
     }
+    // Chosen also where they equal the default (`--cycles auto`), which a
+    // report to the almanac says.
+    let given = [
+        (args.cycles.is_some(), ("emulator", "cycles")),
+        (args.core.is_some(), ("emulator", "core")),
+        (args.fps_cap.is_some(), ("emulator", "fps_cap")),
+    ];
+    let given = given.into_iter().filter_map(|(is, key)| is.then_some(key));
+    settings.choose(&given.collect::<Vec<_>>());
     Ok(())
 }
 
@@ -657,7 +780,11 @@ pub(crate) fn start_dos(
             config_warning(cpu, &format!("{}: {}", file.display(), warning));
         }
     }
-    let mut commands = vec![StartupItem::Lines(config.autoexec.clone())];
+    let lines = config.autoexec.clone();
+    let mut commands = vec![match config.kept_to.is_some() {
+        true => StartupItem::Lines(lines),
+        false => StartupItem::HostLines(lines),
+    }];
     // A disk image that boots at startup boots after the [autoexec] lines,
     // which may mount more for it, in place of AUTOEXEC.BAT: the system on
     // the disk has its own.
@@ -690,6 +817,7 @@ pub(crate) fn start_dos(
         update,
         commands,
         settings_key,
+        refused: Vec::new(),
         help_key,
     };
     cpu.start_dos();
@@ -1066,6 +1194,55 @@ mod tests {
         std::fs::remove_dir_all(&base).unwrap();
     }
 
+    /// `C=` without a path: DOS starts on Z:, with C: empty and nothing of
+    /// the current folder. -d still gives C:.
+    #[test]
+    fn a_config_can_have_c_empty() {
+        use crate::disk::{DRIVE_C, DRIVE_Z, DriveKind};
+        let base = scratch("empty-config-c");
+        let text = "[drives]\nC=\nD=.\n";
+        let config = crate::config::parse(text, &base, None);
+        let nothing = drive_c(&args(&[]), &config).unwrap();
+        let mut cpu = crate::cpu::Cpu::new(nothing.root.clone());
+        super::set_up_c(&mut cpu, &nothing).unwrap();
+        super::mount_other_drives(&mut cpu, &config, false).unwrap();
+        let disk = &cpu.bus.disk;
+        assert_eq!(disk.drive_kind(DRIVE_C), Some(DriveKind::Virtual));
+        assert_eq!(disk.get_current_drive(), DRIVE_Z);
+        assert!(disk.drive_info(3).unwrap().root.is_some());
+        // The box above the prompt says so.
+        let (_, note) = rust_dos::boot::drive_c_note(disk).unwrap();
+        assert!(note.starts_with("empty (C= in [drives])"), "{note}");
+        // A reboot starts DOS there again.
+        rust_dos::boot::reboot_dos(&mut cpu);
+        assert_eq!(cpu.bus.disk.get_current_drive(), DRIVE_Z);
+        let c = drive_c(&args(&["-d", base.to_str().unwrap()]), &config).unwrap();
+        assert!(!c.empty && c.root == base);
+        std::fs::remove_dir_all(&base).unwrap();
+    }
+
+    /// -d's disk image as C:, moved to D: and saved there: the next start
+    /// with the same -d has it as C:, and doesn't stop at the line for D:.
+    #[test]
+    fn a_disk_from_the_command_line_can_be_saved_on_another_letter() {
+        use crate::disk::DRIVE_C;
+        let base = scratch("moved-disk");
+        let spec = rust_dos::makeimg::ImageSpec { size_mb: Some(4), ..Default::default() };
+        let plan = rust_dos::makeimg::plan(&spec).unwrap();
+        let image = base.join("dos.img");
+        rust_dos::makeimg::write(&image, &plan, false).unwrap();
+        let config = crate::config::parse("[drives]\nC=\nD=dos.img\n", &base, None);
+        let given = drive_c(&args(&["-d", image.to_str().unwrap()]), &config).unwrap();
+        let mut cpu = crate::cpu::Cpu::new(given.root.clone());
+        super::set_up_c(&mut cpu, &given).unwrap();
+        super::mount_other_drives(&mut cpu, &config, true).unwrap();
+        assert!(!cpu.bus.disk.is_free(DRIVE_C) && cpu.bus.disk.is_free(3));
+        // Two lines of the file for one image are a mistake.
+        assert!(super::mount_other_drives(&mut cpu, &config, false).is_err());
+        drop(cpu);
+        std::fs::remove_dir_all(&base).unwrap();
+    }
+
     #[test]
     fn a_missing_config_c_stops_the_start() {
         let base = scratch("missing-config-c");
@@ -1121,7 +1298,7 @@ mod tests {
         let mut cpu = crate::cpu::Cpu::new(c.to_path_buf());
         cpu.bus.set_cycles_per_ms(1000);
         cpu.post_mode = post;
-        let commands = vec![StartupItem::Lines(lines.to_vec())];
+        let commands = vec![StartupItem::HostLines(lines.to_vec())];
         cpu.startup = Startup { commands, ..Default::default() };
         cpu.start_dos();
         for _ in 0..20_000 {
@@ -1193,6 +1370,18 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
+    /// `--cycles auto` over a file's `cycles=3000`: a report has it, though
+    /// it is the default.
+    #[test]
+    fn an_option_that_equals_the_default_is_chosen() {
+        let file = crate::config::parse("[emulator]\ncycles=3000\n", Path::new(""), None);
+        let mut settings = Settings::from_config(&file);
+        apply_args(&mut settings, &args(&["--cycles", "auto"])).unwrap();
+        let sent = rust_dos::almanac::report_settings(&settings, None);
+        assert_eq!(sent["emulator"]["cycles"], "auto");
+        assert_eq!(sent["emulator"].len(), 1);
+    }
+
     #[test]
     fn a_cd_image_that_is_not_there_stops_the_start() {
         // Lands of Lore's package with its CD's path written wrong: the
@@ -1207,7 +1396,7 @@ mod tests {
         // the user's own rust-dos.log where no --log is given, and set
         // the process's crash hooks.
         let mut cpu = crate::cpu::Cpu::with_memory(game.clone(), 4);
-        let error = super::mount_other_drives(&mut cpu, &config).expect_err("an error");
+        let error = super::mount_other_drives(&mut cpu, &config, false).expect_err("an error");
         assert!(error.contains("The CD-ROM drive D:"), "{error}");
         assert!(error.contains("LOLCD.iso"), "{error}");
         std::fs::remove_dir_all(&base).unwrap();

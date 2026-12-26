@@ -108,3 +108,15 @@ fn a_swap_of_no_drive_is_refused() {
     );
     assert_eq!(cpu.bus.disk.volume_label(D).as_deref(), Some("DISC1"));
 }
+
+/// `next_disc` is the front end's to do, as a player's Ctrl+F4 is: the
+/// event changes nothing itself, and the front end hears of it once.
+#[test]
+fn a_next_disc_event_goes_to_the_front_end() {
+    let (mut cpu, mut hub) = two_discs("next_disc");
+    assert!(!hub.take_next_disc());
+    send(&mut cpu, &mut hub, json!([{"type": "next_disc"}])).unwrap();
+    assert!(entries_of(&hub, "images_swapped").is_empty());
+    assert!(hub.take_next_disc());
+    assert!(!hub.take_next_disc());
+}

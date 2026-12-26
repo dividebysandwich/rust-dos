@@ -1,0 +1,31 @@
+{
+ "args": {
+  "game": {
+   "Program Files/LucasArts/Force Commander/Force.exe": "29243656d126748b3b6c4b0d6256937b",
+   "REGISTRY.REG": "923a446cb504de9ff65f679bc076ef54",
+   "WINDOWS/SYSTEM/Msvcrt.dll": "dfad31a4c26cbf8e332280be7f429694",
+   "WINDOWS/SYSTEM/Msvcp60.dll": "ffbb0ce23d4d7017866e0e9073889629",
+   "Program Files/LucasArts/Force Commander/Install/doc.exe": "43cd06a01df67c329d1960adac313558",
+   "Program Files/LucasArts/Force Commander/Install/LecSetup.dll": "00d90d3c1600e98bd52173bcdc344b2b",
+   "Program Files/LucasArts/Force Commander/Install/Syscheck.exe": "f8ffa99bce14578ab05345dae8d05dd2",
+   "Program Files/LucasArts/Force Commander/Install/url.exe": "8e33eebca45283ef4326cc66a438a684",
+   "Program Files/LucasArts/Force Commander/Resource/DSETUP.DLL": "a5028ddaa42aa3303331d04350aa443c",
+   "Program Files/LucasArts/Force Commander/Resource/focom.exe": "8fc4099d0893d4e1ea946c93e51085a9",
+   "Program Files/LucasArts/Force Commander/Resource/FocomSetup.dll": "b004aa52633e1e9d2bd1331cd41a93d3",
+   "Program Files/LucasArts/Force Commander/Resource/mss16.dll": "2e44458cc56ce474ede96ef13c1eeab8",
+   "Program Files/LucasArts/Force Commander/Resource/mss32.dll": "c4deef985d6e8beaf4a20a28e3f4bcb6",
+   "Program Files/LucasArts/Force Commander/Resource/MSVCP60.DLL": "ffbb0ce23d4d7017866e0e9073889629",
+   "Program Files/LucasArts/Force Commander/Resource/MSVCRT.DLL": "dfad31a4c26cbf8e332280be7f429694",
+   "Program Files/LucasArts/Force Commander/Resource/Smush.dll": "cb91ce14addcb220de4d4d8630a82f93",
+   "Program Files/LucasArts/Force Commander/Resource/Players/FoCom000.sfe": null
+  },
+  "disc1": {
+   ".": "50ef23d611b9191f8cbac0b105e1b0be",
+   "Star Wars Force Commander.bin": "e01964fcfb33bc41890723cfcaf08011"
+  },
+  "disc2": {
+   ".": "4de0f853d1501162feda7dd63d3276d1",
+   "Star Wars Force Commander.bin": "6f3eaf9d38165e0af398fb60713e8ad7"
+  }
+ }
+}

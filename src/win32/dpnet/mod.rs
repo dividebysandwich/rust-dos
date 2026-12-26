@@ -250,7 +250,7 @@ static APIS: &[Api] = &[
     // The NAT helpers' five functions, in the order of directx_files.rs's
     // NAT_HELPER_EXPORTS, which their files call with the helper's number
     // before the caller's arguments (`args` counts it). They are here and
-    // not in OLE32, whose table can't grow without moving
+    // not in OLE32 from when its table couldn't grow without moving
     // IOleAdviseHolder's vtable (`stubs::legacy_layouts`).
     method("NatHelpCreate", 3, nathelp::create),
     method("NatHelpRegisterServer", 1, nathelp::register_server),

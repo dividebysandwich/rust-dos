@@ -1534,11 +1534,17 @@ enum Slow {
         lazy: bool,
         join: DynamicLabel,
     },
-    /// Link `slot`'s guard (at `g` in the block) didn't find its page in the
-    /// TLB: if the link is made, `jit_fetch` looks the page up and the
-    /// guard checks again from `back`, else the link's `stub`. RDX is the
-    /// block.
-    Fetch { at: DynamicLabel, back: DynamicLabel, stub: DynamicLabel, slot: usize, g: i32 },
+    /// Link `slot`'s guard didn't find its page in the TLB: if the link is
+    /// made, `jit_fetch` looks the page up and the guard checks again from
+    /// `back`, or a return within the page the code runs in goes on from
+    /// `go`, else the link's `stub`. RDX is the block.
+    Fetch {
+        at: DynamicLabel,
+        back: DynamicLabel,
+        go: DynamicLabel,
+        stub: DynamicLabel,
+        slot: usize,
+    },
     /// The instruction is done and stops the block after it with `code`:
     /// EIP on `next`.
     After { at: DynamicLabel, next: u32, code: u32, fail: DynamicLabel },
@@ -1716,8 +1722,9 @@ pub struct Code {
 /// read the time from it; the count of executed instructions is only
 /// brought up to date where the code returns.
 /// Blocks go on into the last 15 bytes of their page (see
-/// `BlockData::in_tail`), with paging checking the TLB holds the next page,
-/// and their last instruction may run on into it (`BlockData::crosses`).
+/// `BlockData::in_tail`), with paging checking the TLB holds their page and
+/// the next one, and their last instruction may run on into that
+/// (`BlockData::crosses`).
 pub const TAIL: bool = true;
 /// It has the operations of segment loads, port I/O and STI.
 pub const SYSTEM: bool = true;
@@ -2030,11 +2037,14 @@ impl Gen<'_> {
     }
 
     /// Leave the block before the instruction being translated if it is in
-    /// its page's last 15 bytes, paging is on and the TLB doesn't hold the
-    /// next page (the linear address of CS:EIP's page + 1000h): the
-    /// interpreter's fetch looks that up, and may walk the page tables for
-    /// it, for such an instruction. Where the TLB holds it, the lookup
-    /// changes nothing.
+    /// its page's last 15 bytes, paging is on and the TLB doesn't hold its
+    /// page (which a read before it in the block may have pushed out) and
+    /// the next one (the linear address of CS:EIP's page + 1000h): the
+    /// interpreter's fetch looks both up, and may walk the page tables for
+    /// them, for such an instruction. Where the TLB holds them, the lookups
+    /// change nothing. It also leaves where the TLB now has its page
+    /// elsewhere than the block's bytes were read from: the fetch, no
+    /// longer in the window, finds other bytes there.
     ///
     /// An instruction that runs on into the next page (`BlockData::crosses`)
     /// also leaves where the TLB maps that page elsewhere than its bytes
@@ -2054,13 +2064,22 @@ impl Gen<'_> {
             let set = if self.env.bits & super::ENV_USER != 0 { layout::TLB_SET as i32 } else { 0 };
             let entry = set * TLB_ENTRY;
             let tag = entry + layout::TLB_READ_TAG as i32;
+            let own = (data.phys & !0xFFF) as i32;
             dynasm!(self.ops
                 ; .arch x64
                 ; mov eax, DWORD [rbx + seg_field(Seg::CS, layout::SEG_BASE)]
                 ; add eax, data.eips[self.ix] as i32
-                ; or eax, 0xFFF
-                ; inc eax
                 ; shr eax, 12
+                ; mov edx, eax
+                ; and edx, (layout::TLB_SET - 1) as i32
+                ; shl edx, TLB_ENTRY_SHIFT
+                ; inc eax
+                ; cmp eax, DWORD [rbx + rdx + TLB + tag]
+                ; jne =>at
+                ; cmp DWORD [rbx + rdx + TLB + entry + layout::TLB_PHYS as i32], own
+                ; jne =>at
+                // (EAX is the next page's number, but at the top of memory.)
+                ; and eax, 0xF_FFFF
                 ; mov edx, eax
                 ; and edx, (layout::TLB_SET - 1) as i32
                 ; shl edx, TLB_ENTRY_SHIFT
@@ -2255,7 +2274,7 @@ impl Gen<'_> {
                         ; jmp =>back
                     );
                 }
-                Slow::Fetch { at, back, stub, slot, g } => {
+                Slow::Fetch { at, back, go, stub, slot } => {
                     let off = slot as i32 * 8;
                     dynasm!(self.ops
                         ; .arch x64
@@ -2263,17 +2282,14 @@ impl Gen<'_> {
                         ; mov rax, QWORD [rdx + DATA_LINKS + off]
                         ; cmp rax, QWORD [rdx + DATA_STUBS + off]
                         ; je =>stub
+                        // (Twice, for the stack's alignment.)
+                        ; push rdx
                         ; push rdx
                     );
                     self.save_for_call();
                     dynasm!(self.ops
                         ; .arch x64
-                        ; mov ecx, DWORD [rdx + g + GUARD_EIP]
-                        ; mov eax, ecx
-                        ; and eax, 0xFFF
-                        ; mov edx, DWORD [rdx + g + GUARD_PAGE]
-                        ; shl edx, 12
-                        ; or edx, eax
+                        ; mov ecx, slot as i32
                         ; mov rdi, rbx
                         ; mov rsi, r12
                         ; call QWORD [r12 + CTX_FETCH]
@@ -2282,9 +2298,11 @@ impl Gen<'_> {
                     dynasm!(self.ops
                         ; .arch x64
                         ; pop rdx
-                        ; test eax, eax
-                        ; jz =>stub
-                        ; jmp =>back
+                        ; pop rdx
+                        ; cmp eax, FETCH_CHECK as i32
+                        ; je =>back
+                        ; ja =>go
+                        ; jmp =>stub
                     );
                 }
                 Slow::Smc {
@@ -3370,12 +3388,16 @@ impl Gen<'_> {
                     ; cvtss2sd xmm3, xmm2
                     ; cmp ecx, 0x800
                     ; je >single_up
-                    ; cmp ecx, 0x400
-                    ; je >single_down
-                    // Toward zero: down from a positive single, up from a
-                    // negative one.
-                    ; test Rd(r(t)), Rd(r(t))
-                    ; js >single_up
+                    ; jb >single_down
+                    // Toward zero: one less where the single is further
+                    // from zero than the value. Both have one sign, so
+                    // their bits compare as their sizes do. (A quiet NaN's
+                    // single has no more of its payload.)
+                    ; movq rax, Rx(x.0)
+                    ; movq rcx, xmm3
+                    ; cmp rax, rcx
+                    ; sbb Rd(r(t)), 0
+                    ; jmp >single_done
                     ; single_down:
                     // The nearest single above the value (not a NaN): the
                     // next one down.
@@ -4347,22 +4369,25 @@ impl Gen<'_> {
 
     /// `Uop::FAddSt` (`value` None) and `Uop::FAddValue` (the double in X
     /// and the kind): ST(dst) = ST(a) + ST(b), or - with `sub`, 8 for the
-    /// value. Where the control word rounds to nearest at 24 or 53 bits as
-    /// it did when the block was translated (`Env::fpu_control`), the code
-    /// has the trampoline's sum (`narrow_addsub`) inline for its common
-    /// case: both operands registers that aren't empty and whose doubles
-    /// are their values (stale), or the value, and a sum that is 0 or a
-    /// normal double, rounded at 24 bits where that keeps it normal. It
+    /// value. Where the control word rounds to nearest or chops at 24 or 53
+    /// bits as it did when the block was translated (`Env::fpu_control`),
+    /// the code has the trampoline's sum (`narrow_addsub`) inline for its
+    /// common case: both operands registers that aren't empty and whose
+    /// doubles are their values (stale), or the value, and a sum that is 0
+    /// or a normal double, rounded at 24 bits where that keeps it normal. It
     /// computes what the routine computes for that case, step for step,
     /// and calls the routine (`fpu_sum_call`, after the block's code) for
     /// anything else, before it has changed anything: the control word is
     /// checked on every sum, so a block runs right under any control word.
     fn fpu_sum(&mut self, regs: [u8; 3], sub: bool, value: Option<(X, u32)>) {
         let cw = self.env.fpu_control;
-        // Precision 24 (0) or 53 (2) bits, rounding to nearest (0).
-        let p24 = match cw >> 8 & 0xF {
-            0 => true,
-            2 => false,
+        // Precision 24 (0) or 53 (2) bits, rounding to nearest (0) or
+        // toward zero (0xC).
+        let (p24, chop) = match cw >> 8 & 0xF {
+            0 => (true, false),
+            2 => (false, false),
+            0xC => (true, true),
+            0xE => (false, true),
             _ => return self.fpu_sum_call(regs, sub, value),
         };
         let [a, b, dst] = regs;
@@ -4401,17 +4426,30 @@ impl Gen<'_> {
         }
         // The routine adds b with its sign turned for a difference, which
         // is the same IEEE operation, signs of zeros included.
+        if chop {
+            // The operands stay in XMM2 and XMM3, for `chop_sum`.
+            if b == 8 {
+                dynasm!(self.ops ; .arch x64 ; movapd xmm3, Rx(x));
+            } else {
+                dynasm!(self.ops ; .arch x64 ; movsd xmm3, QWORD [rbx + Rq(phys[1]) * 8 + FPU_F64]);
+            }
+            dynasm!(self.ops ; .arch x64 ; movapd xmm4, xmm2);
+        }
         match (b == 8, sub) {
+            _ if chop && sub => dynasm!(self.ops ; .arch x64 ; subsd xmm4, xmm3),
+            _ if chop => dynasm!(self.ops ; .arch x64 ; addsd xmm4, xmm3),
             (true, false) => dynasm!(self.ops ; .arch x64 ; addsd xmm2, Rx(x)),
             (true, true) => dynasm!(self.ops ; .arch x64 ; subsd xmm2, Rx(x)),
             (false, false) => dynasm!(self.ops ; .arch x64 ; addsd xmm2, QWORD [rbx + Rq(phys[1]) * 8 + FPU_F64]),
             (false, true) => dynasm!(self.ops ; .arch x64 ; subsd xmm2, QWORD [rbx + Rq(phys[1]) * 8 + FPU_F64]),
         }
         // A zero sum is exact and the host's sign is the one rounding to
-        // nearest gives; any other sum but a normal double is the routine's.
+        // nearest and chopping give; any other sum but a normal double is
+        // the routine's.
+        let sum = if chop { 4 } else { 2 };
         dynasm!(self.ops
             ; .arch x64
-            ; movq rdx, xmm2
+            ; movq rdx, Rx(sum)
             ; mov rcx, rdx
             ; shl rcx, 1
             ; jz =>store
@@ -4420,7 +4458,20 @@ impl Gen<'_> {
             ; cmp ecx, 0x7FD
             ; ja =>at
         );
-        if p24 {
+        if chop {
+            // The exact sum chopped at 53 bits, and that chopped at 24. The
+            // result stays normal: below 2^-1021 every sum of doubles is
+            // exact, and from there a step down can't leave the normals.
+            if p24 {
+                // With any of its low 29 bits set, the double sum and the
+                // exact one have the same 24 bits.
+                dynasm!(self.ops ; .arch x64 ; test edx, 0x1FFF_FFFF ; jnz >cut);
+            }
+            self.chop_sum(sub);
+            if p24 {
+                dynasm!(self.ops ; .arch x64 ; cut: ; and rdx, -0x2000_0000);
+            }
+        } else if p24 {
             // As `narrow_addsub`'s `p24` and `round24` to nearest. Nothing
             // becomes a single: the precision control cuts the significand
             // to 24 bits and keeps the 80 bits' exponent, so the result is
@@ -4460,6 +4511,42 @@ impl Gen<'_> {
             ; =>back
         );
         self.slow.push(Slow::FpuSum { at, back, regs, sub, value });
+    }
+
+    /// The double sum in RDX and XMM4 (rounded to nearest) of XMM2 and XMM3,
+    /// or their difference with `sub`, chopped instead: its neighbour
+    /// toward zero where the exact sum is nearer to zero. RCX, R10, XMM2,
+    /// XMM3 and XMM5 are changed (RAX is ST(0)'s number).
+    fn chop_sum(&mut self, sub: bool) {
+        // What the sum left out, as `narrow_addsub`'s `error` has it, with
+        // part = sum - a: (a - (sum - part)) + (b - part), and for a
+        // difference (a - (sum - part)) - (b + part).
+        dynasm!(self.ops ; .arch x64 ; movapd xmm5, xmm4 ; subsd xmm5, xmm2);
+        if sub {
+            dynasm!(self.ops ; .arch x64 ; addsd xmm3, xmm5);
+        } else {
+            dynasm!(self.ops ; .arch x64 ; subsd xmm3, xmm5);
+        }
+        dynasm!(self.ops ; .arch x64 ; subsd xmm5, xmm4 ; addsd xmm2, xmm5);
+        if sub {
+            dynasm!(self.ops ; .arch x64 ; subsd xmm2, xmm3);
+        } else {
+            dynasm!(self.ops ; .arch x64 ; addsd xmm2, xmm3);
+        }
+        // Less one where that isn't 0 (RCX all ones) and its sign isn't
+        // the sum's (R10 negative): no branch, as games' sums go either
+        // way.
+        dynasm!(self.ops
+            ; .arch x64
+            ; movq r10, xmm2
+            ; lea rcx, [r10 + r10]
+            ; xor r10, rdx
+            ; neg rcx
+            ; sbb rcx, rcx
+            ; and r10, rcx
+            ; sar r10, 63
+            ; add rdx, r10
+        );
     }
 
     /// The sum of `fpu_sum` through the trampoline's routine, and where it
@@ -5889,15 +5976,19 @@ impl Gen<'_> {
 
     /// Leave through the return (or indirect call) link to EIP `t`, if
     /// there is one (see `guarded`), else to the execution loop, to be
-    /// linked. RDX is the block. After a far transfer (`far`) the blocks
-    /// may be another mode's, which the context has (`far_goes_on`).
+    /// linked. RDX is the block. With `far`, the blocks may be another
+    /// mode's, which the context has: after a far transfer (`far_goes_on`)
+    /// or a segment load that changed it (`check_flat`).
     fn returned(&mut self, t: T, far: bool) {
         let miss = *self.return_miss.get_or_insert_with(|| self.ops.new_dynamic_label());
         for slot in RETURN_LINK..LINKS {
             let next = self.ops.new_dynamic_label();
             let g = DATA_GUARDS + slot as i32 * GUARD_SIZE;
             dynasm!(self.ops ; .arch x64 ; cmp Rd(r(t)), DWORD [rdx + g + GUARD_EIP] ; jne =>next);
-            if far {
+            // After a segment load too: `check_flat` has links made to blocks
+            // of other modes. (Without `far`, the context's mode is still
+            // the block's.)
+            if far || self.loaded_segs != 0 {
                 dynasm!(self.ops
                     ; .arch x64
                     ; mov ecx, DWORD [r12 + CTX_MODE]
@@ -5986,7 +6077,8 @@ impl Gen<'_> {
             let set = if self.env.bits & super::ENV_USER != 0 { layout::TLB_SET as i32 } else { 0 };
             let entry = set * TLB_ENTRY;
             let (fetch, back) = (self.ops.new_dynamic_label(), self.ops.new_dynamic_label());
-            self.slow.push(Slow::Fetch { at: fetch, back, stub, slot, g });
+            let go = self.ops.new_dynamic_label();
+            self.slow.push(Slow::Fetch { at: fetch, back, go, stub, slot });
             dynasm!(self.ops
                 ; .arch x64
                 ; =>back
@@ -6000,6 +6092,7 @@ impl Gen<'_> {
                 ; mov eax, DWORD [rbx + rcx + TLB + entry + layout::TLB_PHYS as i32]
                 ; cmp eax, DWORD [rdx + g + GUARD_PHYS]
                 ; jne =>stub
+                ; =>go
             );
         }
         self.link_jump(slot);

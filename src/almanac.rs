@@ -4,7 +4,7 @@
 //!
 //! The settings window asks it for a program's settings and reports the
 //! ones a game played well with (config_ui/almanac.rs). With
-//! `almanac_auto`, a program started from the prompt waits while the
+//! `almanac`, a program started from the prompt waits while the
 //! frontend asks it by the program file's name and checksums, and starts
 //! with what it answers (`ask_first`, `ShellWait::Almanac`); the frontend
 //! puts the user's settings back once it has ended.
@@ -22,7 +22,7 @@
 //! `rust-dos report` (main_report.rs) sends a report from the command
 //! line: the settings rust-dos would start with, for a program's file.
 
-use crate::config::{self, Settings};
+use crate::config::{self, SettingKey, Settings};
 use crate::cpu::Cpu;
 use crate::launch::Launch;
 use serde::{Deserialize, Serialize};
@@ -52,7 +52,7 @@ pub const TOKEN_VARIABLE: &str = "RUST_DOS_ALMANAC_TOKEN";
 /// pregap (`cd_pregap`), as some games run with only one of the two, and
 /// how fast they read (`cd_speed`), for games that pace themselves by
 /// their reads.
-pub const KEYS: [(&str, &str); 46] = [
+pub const KEYS: [(&str, &str); 47] = [
     ("emulator", "machine"),
     ("emulator", "cpu"),
     ("emulator", "core"),
@@ -70,6 +70,7 @@ pub const KEYS: [(&str, &str); 46] = [
     ("emulator", "windows_resolution"),
     ("emulator", "windows_locale"),
     ("emulator", "windows_shims"),
+    ("emulator", "window_timers"),
     ("emulator", "voodoo"),
     ("emulator", "voodoo_model"),
     ("emulator", "voodoo_memory"),
@@ -104,7 +105,7 @@ pub const KEYS: [(&str, &str); 46] = [
 /// Whether the almanac's setting `key` of `section` is one of `KEYS`,
 /// under its current name or an old one (`config::OLD_NAMES`), which a
 /// recommendation may still carry and the configuration still reads.
-fn known(section: &str, key: &str) -> bool {
+pub fn known(section: &str, key: &str) -> bool {
     let key = config::renamed(section, key);
     KEYS.iter()
         .any(|&(s, k)| s.eq_ignore_ascii_case(section) && k.eq_ignore_ascii_case(key))
@@ -252,6 +253,19 @@ pub fn program(cpu: &mut Cpu, path: &str) -> Option<Program> {
     })
 }
 
+/// `read_from_drives` for a game that is about to start from its profile:
+/// its images lead to no other computer than as they are mounted
+/// (`games::mount_profile_drives`, which has `near` too).
+pub fn read_from_game(
+    drives: &[crate::mount::MountSpec],
+    near: Option<&[std::path::PathBuf]>,
+    path: &str,
+) -> Result<Vec<u8>, String> {
+    // It holds for this thread alone, so not where the caller starts one.
+    let _off = near.map(|near| crate::games::off_other_shares(drives, near));
+    read_from_drives(drives, path)
+}
+
 /// The contents of the file at the full DOS path `path` (`D:\GAME.EXE`)
 /// on the drive that `drives` mounts there, without starting a machine:
 /// a host folder, or a CD or disk image read through the emulator's own
@@ -279,6 +293,8 @@ pub fn read_from_drives(drives: &[crate::mount::MountSpec], path: &str) -> Resul
     opts.in_place = false;
     opts.boot = false;
     let mut disk = crate::disk::DiskController::new(std::path::PathBuf::new());
+    // Its links are followed as the machine does.
+    disk.guard = crate::host_guard::HostGuard::of(drives);
     let mounted = disk.mount(drive, &spec.path, opts, true);
     // What mounting had to tell is for a machine's log, which there isn't.
     let _ = crate::diskdelta::take_notes();
@@ -375,6 +391,10 @@ pub struct Setting {
     pub key: String,
     pub value: String,
 }
+
+/// `Recommendation::describe` for a game that nobody has reported on. Kept
+/// notes have it (`almanac_note::Entry::source`), so its words stay.
+pub const UNREPORTED: &str = "no settings reported yet";
 
 /// Where the settings recommended come from.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
@@ -504,6 +524,13 @@ impl Recommendation {
             .collect()
     }
 
+    /// Whether players have reported on the game: it ran on the default
+    /// machine where they name no other (`machine_of`). For a Windows game
+    /// without reports the almanac still names `builtin_windows`.
+    pub fn reported(&self) -> bool {
+        self.source != Source::None
+    }
+
     /// "blessed by a moderator", "the choice of 4 reports".
     pub fn describe(&self) -> String {
         match &self.source {
@@ -513,7 +540,7 @@ impl Recommendation {
             Source::Blessed { .. } => "blessed by a moderator".to_string(),
             Source::Consensus { reports: 1 } => "from 1 report".to_string(),
             Source::Consensus { reports } => format!("the choice of {} reports", reports),
-            Source::None => "no settings reported yet".to_string(),
+            Source::None => UNREPORTED.to_string(),
         }
     }
 
@@ -540,15 +567,16 @@ pub struct Candidate {
 }
 
 impl Candidate {
-    /// Whether it has settings to apply.
+    /// Whether it has settings to apply: none are needed where reports say
+    /// that the game runs with the defaults.
     pub fn has_settings(&self) -> bool {
         self.recommendation
             .as_ref()
-            .is_some_and(|r| !r.usable().is_empty())
+            .is_some_and(|r| r.reported() || !r.usable().is_empty())
     }
 }
 
-/// The candidate whose settings a program starts with (`almanac_auto`):
+/// The candidate whose settings a program starts with (`almanac`):
 /// one its file matched by checksum, blessed settings before a consensus.
 pub fn best(candidates: &[Candidate]) -> Option<&Candidate> {
     let usable = || {
@@ -598,32 +626,18 @@ pub fn subject_for(candidates: &[Candidate], name: Option<&str>) -> Option<Subje
     )
 }
 
-/// The settings a report sends: `settings`' values of `KEYS`, by section.
-/// The memory is `memory_mb`, the size the machine runs with, also where
-/// `memsize` isn't set: the default for its CPU and display adapter is what
-/// the game ran with, and whoever takes the report's settings may have
-/// another. (A CPU chosen in the settings window changes the settings'
-/// default at once, the machine's memory at the next start.) The CPU is the
-/// model the machine has, also where `cpu` isn't set and the model follows
-/// the display adapter (`Settings::cpu_model`), and the desktop the size
-/// the built-in Windows has, also where `windows_resolution` isn't set and
-/// the size follows the version (`Settings::win32_desktop`).
+/// The settings a report sends: those of `KEYS` that somebody chose, by
+/// section. The others were at the default of this rust-dos, which a later
+/// one can change, so the report leaves them out and says so (`report`'s
+/// `chosen_only`). A value that equals the default is sent if it was
+/// chosen (`Settings::chosen`).
 pub fn report_settings(
     settings: &Settings,
-    memory_mb: usize,
     home: Option<&Path>,
 ) -> BTreeMap<String, BTreeMap<String, String>> {
     let mut map: BTreeMap<String, BTreeMap<String, String>> = BTreeMap::new();
-    let memory = Settings {
-        memsize: Some(memory_mb),
-        cpu: Some(settings.cpu_model()),
-        win32_desktop: Some(settings.win32_desktop()),
-        ..settings.clone()
-    };
-    for (section, key, value) in config::values(&memory, home) {
-        if let Some(value) = value
-            && known(section, key)
-        {
+    for (section, key, value) in config::chosen_values(settings, home) {
+        if known(section, key) {
             map.entry(section.to_string())
                 .or_default()
                 .insert(key.to_string(), value);
@@ -648,118 +662,178 @@ pub fn with_drives_pregap<'a>(
     settings
 }
 
+/// The settings of `KEYS` that `settings`, a recommendation's, name.
+pub fn keys_of(settings: &[&Setting]) -> Vec<SettingKey> {
+    let names = |s: &Setting, section: &str, key: &str| {
+        s.section.eq_ignore_ascii_case(section)
+            && config::renamed(&s.section, &s.key).eq_ignore_ascii_case(key)
+    };
+    KEYS.into_iter()
+        .filter(|&(section, key)| settings.iter().any(|&s| names(s, section, key)))
+        .collect()
+}
+
+/// A program playing with the almanac's settings: what the user's own are,
+/// which come back once it has ended, and what it started with.
+#[derive(Clone, Debug)]
+pub struct Run {
+    pub own: Settings,
+    with: Settings,
+    /// The settings the user set since then. Comparing with `with` misses
+    /// one set to the almanac's value, and the half of a row that has it
+    /// already: a Voodoo Graphics' 12 MB, picked over the almanac's 4 MB,
+    /// would go to the user's own Voodoo2.
+    chosen: Vec<SettingKey>,
+}
+
+impl Run {
+    pub fn new(own: Settings, with: Settings) -> Self {
+        Self {
+            own,
+            with,
+            chosen: Vec::new(),
+        }
+    }
+
+    /// The user set the settings `keys`, which saving writes whatever
+    /// their value.
+    pub fn choose(&mut self, keys: &[SettingKey]) {
+        self.chosen.extend_from_slice(keys);
+    }
+
+    /// What saving the settings `now` writes: the user's own, with what the
+    /// user has changed since the program started. The almanac's stay out
+    /// of the configuration file (#5226).
+    pub fn to_save(&self, now: &Settings, home: Option<&Path>) -> Settings {
+        let mut keys = config::changed_keys(&self.with, now, home);
+        keys.extend_from_slice(&self.chosen);
+        if keys.is_empty() {
+            return self.own.clone();
+        }
+        let saved = |own: &Settings| config::with_keys_of(own, now, &keys, home);
+        let new = saved(&self.own);
+        // A ToadForce picked beside the almanac's Pentium III would get the
+        // user's own 486, which its games don't run on. That makes way for
+        // the card's default, as when the window changes the card.
+        let picked = keys.contains(&("emulator", "cpu"));
+        if new.cpu_below_card() && !picked && !self.own.cpu_below_card() {
+            return saved(&Settings {
+                cpu: None,
+                ..self.own.clone()
+            });
+        }
+        new
+    }
+
+    /// The settings `now` were saved: the user has them after the program
+    /// too.
+    pub fn saved(&mut self, now: &Settings, home: Option<&Path>) {
+        self.own = self.to_save(now, home);
+        self.with = now.clone();
+        self.chosen.clear();
+    }
+}
+
 /// `base` with `settings` over it, those of `KEYS` only, as a profile's
 /// are layered over the configuration's (games.rs's `prepare`). Each
 /// value goes through the configuration's parser, which ignores one it
-/// doesn't take (`fps_cap=500`), leaving `base`'s.
-///
-/// Reports send the memory the game ran with, set or not, so a
-/// recommendation always has a `memsize`. Where `base` doesn't set it and
-/// the recommended size is the default for the recommended CPU and display
-/// adapter, it stays unset: the machine gets the same size, and saving
-/// the settings writes no `memsize` line that would stop it following a
-/// later change of the CPU or the adapter. Any other recommended size is
-/// set, below the default too, as the game is known to run with it. The
-/// CPU, which reports always send too, stays unset the same way where
-/// `base` doesn't set it and the recommended model is the default for the
-/// recommended display adapter (`default_cpu`), and so does the desktop's
-/// size where it is the recommended version's (`DesktopSize::for_version`).
-///
-/// A recommended 640x480 beside Windows 95 is left out, and the desktop
-/// is `base`'s (`without_old_desktop`). A game that needs 640x480 under
-/// 95 sets it in its profile.
+/// doesn't take (`fps_cap=500`), leaving `base`'s. A setting that the
+/// recommendation doesn't name stays `base`'s; `machine_of` has the
+/// exceptions.
 pub fn layer(base: &Settings, settings: &[&Setting], home: Option<&Path>) -> Settings {
     let clean = |t: &str| !t.is_empty() && !t.contains(['\n', '\r', '[', ']', '=']);
-    let taken = settings
-        .iter()
-        .copied()
-        .filter(|s| known(&s.section, &s.key) && clean(&s.value))
-        .collect();
     let mut sections: BTreeMap<&str, Vec<String>> = BTreeMap::new();
-    for s in without_old_desktop(taken, base.win32_version) {
-        sections
-            .entry(s.section.as_str())
-            .or_default()
-            .push(format!("{}={}", s.key, s.value.trim()));
+    for s in settings {
+        if known(&s.section, &s.key) && clean(&s.value) {
+            let lines = sections.entry(s.section.as_str()).or_default();
+            lines.push(format!("{}={}", s.key, s.value.trim()));
+        }
     }
     let mut text = config::update_text("", &Settings::default(), base, &[], home);
     for (section, lines) in sections {
         text.push_str(&format!("\n[{}]\n{}\n", section, lines.join("\n")));
     }
-    let mut layered = Settings::from_config(&config::parse(&text, Path::new("/"), home));
-    if base.cpu.is_none() && layered.cpu == Some(config::default_cpu(layered.machine)) {
-        layered.cpu = None;
-    }
-    if base.memsize.is_none()
-        && layered.memsize == Some(config::default_memsize(layered.cpu_model(), layered.machine))
-    {
-        layered.memsize = None;
-    }
-    let version_size = config::DesktopSize::for_version(layered.win32_version);
-    if base.win32_desktop.is_none() && layered.win32_desktop == Some(version_size) {
-        layered.win32_desktop = None;
-    }
-    layered
+    Settings::from_config(&config::parse(&text, Path::new("/"), home))
 }
 
-/// `settings`, a recommendation's, without their desktop's size where it
-/// is 640x480 beside Windows 95: until 800x600 became Windows 95's
-/// default, after 1.10.2, every report sent the 640x480 it had, so
-/// nearly all of these are that old default, not a size the game needed.
-/// The size and the version are each the last of their lines that the
-/// configuration's parser takes, as in a file; `version` is the one the
-/// game runs under where no line names one. Whatever takes an almanac's
-/// settings goes through this: `layer`, and make-config, which writes
-/// them into a profile, where a 640x480 would pin the old size.
-pub fn without_old_desktop(
-    settings: Vec<&Setting>,
-    version: config::WindowsVersion,
-) -> Vec<&Setting> {
-    fn is(s: &Setting, key: &str) -> bool {
-        s.section.trim().eq_ignore_ascii_case("emulator")
-            && config::renamed(&s.section, s.key.trim()).eq_ignore_ascii_case(key)
-    }
-    let version = settings
-        .iter()
-        .rev()
-        .filter(|s| is(s, "windows_version"))
-        .find_map(|s| config::WindowsVersion::parse(&s.value))
-        .unwrap_or(version);
-    // `auto` is a size the parser takes too: the version's.
-    let desktop = settings
-        .iter()
-        .rev()
-        .filter(|s| is(s, "windows_resolution"))
-        .find_map(|s| match config::DesktopSize::parse(&s.value) {
-            Some(size) => Some(Some(size)),
-            None if s.value.trim().eq_ignore_ascii_case("auto") => Some(None),
-            None => None,
-        });
-    let old = desktop == Some(Some(config::DesktopSize::Vga));
-    if old && version == config::WindowsVersion::Win95 {
-        settings
-            .into_iter()
-            .filter(|s| !is(s, "windows_resolution"))
-            .collect()
-    } else {
-        settings
+/// The machine that a game with the almanac's settings runs on: where a
+/// recommendation leaves one of these out, the game ran on the default,
+/// and the one in the player's configuration (`machine=tandy`) can keep it
+/// from running. So the game starts with the default, and the start saves
+/// nothing of that.
+const MACHINE: [SettingKey; 3] =
+    [("emulator", "machine"), ("emulator", "cpu"), ("emulator", "memsize")];
+
+/// `settings` with those of `MACHINE` at their default that `named`, the
+/// settings of a recommendation and of the game's profile, leaves out.
+pub fn machine_of(settings: &Settings, named: &[SettingKey], home: Option<&Path>) -> Settings {
+    settings.at_default(&machine_unnamed(named), home)
+}
+
+/// Those of `MACHINE` that `named` leaves out.
+pub fn machine_unnamed(named: &[SettingKey]) -> Vec<SettingKey> {
+    MACHINE.into_iter().filter(|key| !named.contains(key)).collect()
+}
+
+/// Those of `MACHINE` that `settings` has chosen and `named` leaves out, as
+/// a file says them.
+pub fn machine_kept(settings: &Settings, named: &[SettingKey]) -> Vec<String> {
+    let chosen = config::chosen_values(settings, None).into_iter();
+    chosen
+        .filter(|&(section, key, _)| MACHINE.contains(&(section, key)))
+        .filter(|&(section, key, _)| !named.contains(&(section, key)))
+        .map(|(_, key, value)| format!("{key}={value}"))
+        .collect()
+}
+
+/// `machine_of` for a profile that is made from a recommendation: a line
+/// with `default` for each of `MACHINE` that `settings` leaves out.
+pub fn default_machine(settings: &mut Vec<crate::make_config::Setting>) {
+    for (section, key) in MACHINE {
+        let is = |s: &crate::make_config::Setting| {
+            s.section.eq_ignore_ascii_case(section) && s.key.eq_ignore_ascii_case(key)
+        };
+        if !settings.iter().any(is) {
+            settings.push(crate::make_config::Setting::new(section, key, config::DEFAULT));
+        }
     }
 }
 
-/// How long a program waits for the almanac at most, in the host's time:
-/// the frontend gives up then (`WAIT_TICKS` is only for a frontend that
-/// doesn't answer at all).
-pub const WAIT: std::time::Duration = std::time::Duration::from_secs(10);
-/// How long it waits in emulated time, in PIT ticks: longer, as the
-/// machine can run ahead of the host's clock while it waits.
+/// Whether `setting` is a line that `default_machine` writes: nothing named
+/// the machine then, and whatever does later goes over it.
+pub fn is_default_machine(setting: &crate::make_config::Setting) -> bool {
+    setting.value.eq_ignore_ascii_case(config::DEFAULT)
+        && MACHINE.iter().any(|(section, key)| {
+            setting.section.eq_ignore_ascii_case(section) && setting.key.eq_ignore_ascii_case(key)
+        })
+}
+
+/// What `machine_of` puts under the lines of a game's profile that has
+/// the almanac's settings: lines for a configuration, over the player's.
+pub fn machine_lines() -> String {
+    let lines = MACHINE.map(|(section, key)| format!("[{section}]\n{key}={}\n", config::DEFAULT));
+    lines.concat()
+}
+
+/// How long a program waits for the almanac at most, in PIT ticks. The
+/// frontend gives up sooner, by the host's clock (main_almanac.rs), which
+/// the machine can run ahead of while it waits.
 const WAIT_TICKS: u64 = 60 * crate::timer::PIT_HZ;
 
-/// The prompt's side of `almanac_auto`.
+/// The prompt's side of `almanac`.
 #[derive(Clone, Debug, Default)]
 pub struct Shell {
     /// Programs started from the prompt wait for the almanac: the frontend
-    /// sets it, with `almanac_auto` on and no game profile playing.
+    /// sets it, with `almanac` on and no game profile playing.
     pub auto: bool,
+    /// The game that starts from its profile is being looked up: Esc skips
+    /// it, as it does for a program that the prompt waits with.
+    pub looking_up: bool,
+    /// Esc or a click ended the wait.
+    pub skipped: bool,
+    /// The game that plays was started in another way than its profile's
+    /// (a launch configuration): its program isn't the profile's.
+    pub variant: bool,
     /// The program that waited, which runs without asking again.
     pub cleared: Option<String>,
     /// What the frontend made of the answer, which ends the wait.
@@ -770,30 +844,22 @@ pub struct Shell {
 }
 
 /// Before the command line `line` starts the program `command` from the
-/// top-level prompt: with `almanac_auto`, the prompt waits while the
+/// top-level prompt: with `almanac`, the prompt waits while the
 /// frontend asks the almanac about it, and runs the line once the answer
 /// is in. Whether it waits.
 pub fn ask_first(cpu: &mut Cpu, line: &str, command: &str) -> bool {
+    // Only for the line that waited: a program that has the almanac's
+    // settings now runs with `auto` off, and its next start asks again.
+    let cleared = cpu.almanac.cleared.take();
     if !cpu.almanac.auto || cpu.secondary.is_some() || !cpu.process_stack.is_empty() {
         return false;
     }
     let Some(path) = crate::exec::find_program(cpu, command) else {
         return false;
     };
-    if path.to_ascii_uppercase().ends_with(".BAT")
-        || cpu.almanac.cleared.take().is_some_and(|p| p == path)
-    {
+    if path.to_ascii_uppercase().ends_with(".BAT") || cleared.is_some_and(|p| p == path) {
         return false;
     }
-    let name = path
-        .rsplit(['\\', ':'])
-        .next()
-        .unwrap_or(&path)
-        .to_ascii_uppercase();
-    crate::video::print_string(
-        cpu,
-        &format!("Asking {} about {} (Esc skips)...\r\n", SITE, name),
-    );
     let until = cpu.bus.clock.now_ticks() + WAIT_TICKS;
     cpu.almanac.answer = None;
     let wait = crate::shell::ShellWait::Almanac {
@@ -822,7 +888,7 @@ pub fn tick(cpu: &mut Cpu) -> bool {
     let text = match cpu.almanac.answer.take() {
         Some(text) => text,
         None if cpu.bus.clock.now_ticks() >= *until => {
-            format!("No answer from {}: your own settings", SITE)
+            "no answer".to_string()
         }
         None => return true,
     };
@@ -834,18 +900,30 @@ pub fn tick(cpu: &mut Cpu) -> bool {
 /// with the settings as they are. Whether the wait is over.
 pub fn key(cpu: &mut Cpu, key: u8) -> bool {
     if key == 0x1B {
-        finish(cpu, "Skipped: your own settings");
+        finish(cpu, "skipped");
         return true;
     }
     false
 }
 
-/// The wait is over: say how, and run the command line.
+/// Start what waits for the almanac without its answer, whether the prompt
+/// waits with a program or a game waits to be launched. Whether one did.
+pub fn skip(cpu: &mut Cpu) -> bool {
+    let program = waiting(cpu).is_some();
+    if program {
+        cpu.almanac.answer = Some("skipped".to_string());
+    }
+    cpu.almanac.skipped |= cpu.almanac.looking_up;
+    program || cpu.almanac.looking_up
+}
+
+/// The wait is over: run the command line. The log alone says how, as a
+/// player whose computer is offline has nothing to do about it.
 fn finish(cpu: &mut Cpu, text: &str) {
     let Some(crate::shell::ShellWait::Almanac { line, program, .. }) = cpu.shell_wait.take() else {
         return;
     };
-    crate::video::print_string(cpu, &format!("{}\r\n", text));
+    cpu.bus.log_string(&format!("[ALMANAC] {}: {}", program, text));
     cpu.almanac.cleared = Some(program);
     cpu.pending_command = Some(line);
 }
@@ -1330,6 +1408,7 @@ pub mod client {
             "version_id": version,
             "rating": rating,
             "settings": settings,
+            "chosen_only": true,
             "rust_dos_version": env!("CARGO_PKG_VERSION"),
             "notes": about.notes,
             "key": about.key,
@@ -1555,247 +1634,145 @@ mod tests {
         assert_eq!(f.md5.as_deref(), Some("5d41402abc4b2a76b9719d911017c592"));
     }
 
-    #[test]
-    fn reports_send_only_the_machines_settings() {
-        let default = Settings::default();
-        let settings = report_settings(&default, default.memory_mb(), None);
-        let count: usize = settings.values().map(BTreeMap::len).sum();
-        assert_eq!(count, KEYS.len(), "every key has a value: {:?}", settings);
-        assert_eq!(settings["emulator"]["memsize"], "16", "the default, though memsize isn't set");
-        assert_eq!(settings["emulator"]["fps_cap"], "auto");
-        assert!(!settings["emulator"].contains_key("voodoo_fps_cap"));
-        assert!(!settings["emulator"].contains_key("scale"));
-        let off = Settings {
-            fps_cap: Cap::Off,
-            ..Settings::default()
-        };
-        assert_eq!(report_settings(&off, 16, None)["emulator"]["fps_cap"], "off");
-        let thirty = Settings {
-            fps_cap: Cap::Fps(30),
-            ..Settings::default()
-        };
-        assert_eq!(report_settings(&thirty, 16, None)["emulator"]["fps_cap"], "30");
-        assert!(!settings.contains_key("drives"));
-        // The size the machine runs with, whatever the settings give now:
-        // a Pentium II chosen after a start with the 486's 16 MB.
-        let pentium_ii =
-            Settings { cpu: Some(crate::cpu::CpuModel::PentiumII), ..Settings::default() };
-        assert_eq!(pentium_ii.memory_mb(), 64);
-        assert_eq!(report_settings(&pentium_ii, 16, None)["emulator"]["memsize"], "16");
-        assert_eq!(report_settings(&pentium_ii, 64, None)["emulator"]["memsize"], "64");
-        // The desktop's size the built-in Windows has, also where
-        // windows_resolution isn't set: 800x600 under 95 and 98 SE.
-        assert_eq!(settings["emulator"]["windows_resolution"], "800x600");
-        let win98se = Settings {
-            win32_version: crate::config::WindowsVersion::Win98Se,
-            ..Settings::default()
-        };
-        let reported = report_settings(&win98se, 16, None);
-        assert_eq!(reported["emulator"]["windows_resolution"], "800x600");
-        let vga = Settings {
-            win32_desktop: Some(crate::config::DesktopSize::Vga),
-            ..Settings::default()
-        };
-        let reported = report_settings(&vga, 16, None);
-        assert_eq!(reported["emulator"]["windows_resolution"], "640x480");
+    fn setting(key: &str, value: &str) -> Setting {
+        Setting { section: "emulator".into(), key: key.into(), value: value.into() }
     }
 
-    /// A recommended desktop size that is the recommended version's leaves
-    /// windows_resolution unset, so the desktop goes on following the
-    /// version. Another size is set, and over a configuration that sets
-    /// one, the recommendation's is set.
     #[test]
-    fn a_recommended_version_desktop_stays_unset() {
-        use crate::config::DesktopSize;
-        let setting = |key: &str, value: &str| Setting {
-            section: "emulator".into(),
-            key: key.into(),
-            value: value.into(),
+    fn a_report_sends_what_was_chosen() {
+        let reported = |text: &str| {
+            let settings = Settings::from_config(&config::parse(text, Path::new(""), None));
+            let mut sent = Vec::new();
+            for (section, keys) in report_settings(&settings, None) {
+                sent.extend(keys.iter().map(|(key, value)| format!("{section}.{key}={value}")));
+            }
+            sent
         };
-        let win98se = setting("windows_version", "98se");
-        let svga = setting("windows_resolution", "800x600");
-        let vga = setting("windows_resolution", "640x480");
-        let unset = Settings::default();
-        let layered = layer(&unset, &[&win98se, &svga], None);
-        assert_eq!(layered.win32_desktop, None);
-        assert_eq!(layered.win32_desktop(), DesktopSize::Svga);
-        // An older report's 640x480 beside 98 SE: what the game ran with.
-        let layered = layer(&unset, &[&win98se, &vga], None);
-        assert_eq!(layered.win32_desktop, Some(DesktopSize::Vga));
-        // Windows 95's 800x600 is its own size and stays unset. A 640x480
-        // beside it is the default it had until after 1.10.2 and is left out:
-        // the desktop is the configuration's, unset or set.
-        let layered = layer(&unset, &[&svga], None);
-        assert_eq!(layered.win32_desktop, None);
-        assert_eq!(layered.win32_desktop(), DesktopSize::Svga);
-        let layered = layer(&unset, &[&vga], None);
-        assert_eq!(layered.win32_desktop, None);
-        assert_eq!(layered.win32_desktop(), DesktopSize::Svga);
-        let win95 = setting("windows_version", "95");
-        let layered = layer(&unset, &[&win95, &vga], None);
-        assert_eq!(layered.win32_desktop, None);
-        let xga = Settings { win32_desktop: Some(DesktopSize::Xga), ..Settings::default() };
-        assert_eq!(layer(&xga, &[&vga], None).win32_desktop, Some(DesktopSize::Xga));
-        // The configuration's own 640x480 stays when the recommendation
-        // says nothing of the desktop.
-        let own_vga = Settings { win32_desktop: Some(DesktopSize::Vga), ..Settings::default() };
-        assert_eq!(layer(&own_vga, &[&win95], None).win32_desktop, Some(DesktopSize::Vga));
-        // A recommendation of 98 SE over a configuration of 95 keeps
-        // its 640x480 (above), and one of 95 over a configuration of
-        // 98 SE leaves it out.
-        let base98 = Settings {
-            win32_version: crate::config::WindowsVersion::Win98Se,
-            ..Settings::default()
-        };
-        let layered = layer(&base98, &[&win95, &vga], None);
-        assert_eq!(layered.win32_desktop, None);
-        // Spelled in capitals, as the configuration's parser takes it too.
-        let shouted = Setting {
-            section: "Emulator".into(),
-            key: "WIN32_DESKTOP".into(),
-            value: "640x480".into(),
-        };
-        assert_eq!(layer(&unset, &[&shouted], None).win32_desktop, None);
-        // The last line is the one that counts, as in a file.
-        let xga_line = setting("windows_resolution", "1024x768");
-        let layered = layer(&unset, &[&vga, &xga_line], None);
-        assert_eq!(layered.win32_desktop, Some(DesktopSize::Xga));
-        let base = Settings {
-            win32_desktop: Some(DesktopSize::Vga),
-            ..Settings::default()
-        };
-        let layered = layer(&base, &[&win98se, &svga], None);
-        assert_eq!(layered.win32_desktop, Some(DesktopSize::Svga));
-    }
-
-    /// make-config writes an almanac's settings into a profile without
-    /// `layer`: Windows 95's old 640x480 is left out there too, by the
-    /// recommended version, else the one given, and by the last line the
-    /// configuration's parser takes of each.
-    #[test]
-    fn the_old_windows_95_desktop_is_left_out_of_a_recommendation() {
-        use crate::config::WindowsVersion::{Win95, Win98Se};
-        let setting = |key: &str, value: &str| Setting {
-            section: "emulator".into(),
-            key: key.into(),
-            value: value.into(),
-        };
-        let lines = |settings: Vec<&Setting>| -> Vec<String> {
-            settings
-                .iter()
-                .map(|s| format!("{}={}", s.key, s.value))
-                .collect()
-        };
-        let (win95, win98se) = (
-            setting("windows_version", "95"),
-            setting("windows_version", "98se"),
-        );
-        let vga = setting("windows_resolution", "640x480");
-        let cpu = setting("cpu", "pentium");
-        let kept = without_old_desktop(vec![&win95, &vga, &cpu], Win98Se);
-        assert_eq!(lines(kept), ["windows_version=95", "cpu=pentium"]);
-        assert_eq!(without_old_desktop(vec![&win98se, &vga], Win95).len(), 2);
-        // No version line: the one given.
-        assert!(without_old_desktop(vec![&vga], Win95).is_empty());
-        assert_eq!(without_old_desktop(vec![&vga], Win98Se).len(), 1);
-        // A value the parser doesn't take leaves the line before it.
-        let huge = setting("windows_resolution", "huge");
-        assert!(without_old_desktop(vec![&vga, &huge], Win95).is_empty());
-        let nt = setting("windows_version", "nt");
+        assert!(reported("").is_empty());
+        // The default is a value like any other once somebody chose it.
+        assert_eq!(reported("[emulator]\ncycles=auto\nfpu=default\n"), ["emulator.cycles=auto"]);
         assert_eq!(
-            without_old_desktop(vec![&win98se, &nt, &vga], Win95).len(),
-            3
+            reported("[emulator]\nvoodoo_fps_cap=30\ncpu=pentium_ii\nscale=3\n[drives]\nA=x\n"),
+            ["emulator.cpu=pentium_ii", "emulator.fps_cap=30"]
         );
-        // auto after it is the version's size, not 640x480.
-        let auto = setting("windows_resolution", "auto");
-        assert_eq!(without_old_desktop(vec![&vga, &auto], Win95).len(), 2);
+        // What the machine works out of the others isn't sent.
+        assert_eq!(
+            reported("[emulator]\nmachine=svga_toadforce\nwindows_version=98se\n"),
+            ["emulator.machine=svga_toadforce", "emulator.windows_version=98se"]
+        );
     }
 
-    /// A recommendation that sets the CPU or the display adapter and no
-    /// memsize gets the memory that is their default, unless the
-    /// configuration sets memsize.
+    /// Each setting goes to the almanac by the value it comes back with.
     #[test]
-    fn a_recommended_cpu_brings_its_default_memory() {
-        use crate::cpu::CpuModel;
-        use crate::video::adapter::Adapter;
-        let setting = |key: &str, value: &str| Setting {
-            section: "emulator".into(),
-            key: key.into(),
-            value: value.into(),
-        };
+    fn a_reported_setting_comes_back_as_it_was() {
+        for (section, key, value) in config::setting_entries(&Settings::default(), None) {
+            let Some(value) = value.filter(|_| known(section, key)) else { continue };
+            let sent = Setting { section: section.into(), key: key.into(), value: value.clone() };
+            let back = layer(&Settings::default(), &[&sent], None);
+            assert_eq!(report_settings(&back, None)[section][key], value, "{key}");
+        }
+    }
+
+    #[test]
+    fn what_a_recommendation_doesnt_name_stays() {
+        use crate::config::DesktopSize;
+        let base = Settings { win32_desktop: Some(DesktopSize::Xga), ..Settings::default() };
         let cpu = setting("cpu", "pentium_ii");
-        let layered = layer(&Settings::default(), &[&cpu], None);
-        assert_eq!(layered.cpu, Some(CpuModel::PentiumII));
-        assert_eq!((layered.memsize, layered.memory_mb()), (None, 64));
-        let card = setting("machine", "svga_toadforce");
-        assert_eq!(layer(&Settings::default(), &[&card], None).memory_mb(), 128);
-
-        // A report of a ToadForce machine whose CPU follows the card sends
-        // the Pentium III, which stays unset when it comes back.
-        let toadforce = Settings { machine: Adapter::ToadForce, ..Settings::default() };
-        let reported = report_settings(&toadforce, toadforce.memory_mb(), None);
-        assert_eq!(reported["emulator"]["cpu"], "pentium_iii");
-        let sent: Vec<Setting> = reported
-            .iter()
-            .flat_map(|(section, keys)| {
-                keys.iter().map(|(key, value)| Setting {
-                    section: section.clone(),
-                    key: key.clone(),
-                    value: value.clone(),
-                })
-            })
-            .collect();
-        let sent: Vec<&Setting> = sent.iter().collect();
-        let layered = layer(&Settings::default(), &sent, None);
-        assert_eq!((layered.machine, layered.cpu), (Adapter::ToadForce, None));
-        assert_eq!(layered.cpu_model(), CpuModel::PentiumIII);
-        // A configuration that sets the CPU keeps it set, and a Pentium II
-        // recommended for the card is set.
-        let base = Settings { cpu: Some(CpuModel::PentiumIII), ..Settings::default() };
-        assert_eq!(layer(&base, &sent, None).cpu, Some(CpuModel::PentiumIII));
-        let layered = layer(&Settings::default(), &[&card, &cpu], None);
-        assert_eq!(layered.cpu, Some(CpuModel::PentiumII));
-
-        // The configuration's memsize stays, and so does the
-        // recommendation's own.
+        let with = layer(&base, &[&cpu], None);
+        assert_eq!(with.win32_desktop, Some(DesktopSize::Xga));
+        // A processor brings its default memory, and one that the
+        // configuration sets stays.
+        assert_eq!((with.memsize, with.memory_mb()), (None, 64));
         let base = Settings { memsize: Some(16), ..Settings::default() };
         assert_eq!(layer(&base, &[&cpu], None).memory_mb(), 16);
-        let memsize = setting("memsize", "32");
-        let layered = layer(&Settings::default(), &[&cpu, &memsize], None);
-        assert_eq!((layered.memsize, layered.memory_mb()), (Some(32), 32));
+        // A value that somebody chose is used, a default's too.
+        let named = [&setting("windows_version", "95"), &setting("windows_resolution", "640x480")];
+        let with = layer(&Settings::default(), &named, None);
+        assert_eq!(with.win32_desktop, Some(DesktopSize::Vga));
+        let with = layer(&Settings::default(), &[&setting("cpu", "486")], None);
+        assert_eq!(with.cpu, Some(crate::cpu::CpuModel::I486));
     }
 
-    /// A recommended memsize that is the default of the recommended CPU
-    /// and display adapter leaves memsize unset; any other is set, below
-    /// the default too; and over a memsize the user set, the
-    /// recommendation's is set as before.
+    /// The machine a recommendation doesn't name is the default one, over
+    /// the player's configuration, and never over the game's profile.
     #[test]
-    fn a_recommended_default_memory_stays_unset() {
-        let setting = |key: &str, value: &str| Setting {
-            section: "emulator".into(),
-            key: key.into(),
-            value: value.into(),
+    fn a_game_with_the_almanacs_settings_gets_the_default_machine() {
+        use crate::video::adapter::Adapter;
+        let own = Settings {
+            machine: Adapter::Tandy,
+            memsize: Some(8),
+            scale: 3,
+            ..Settings::default()
         };
-        let cpu = setting("cpu", "pentium_ii");
-        let unset = Settings::default();
-        let layered = layer(&unset, &[&cpu, &setting("memsize", "64")], None);
-        assert_eq!((layered.memsize, layered.memory_mb()), (None, 64));
-        let card = setting("machine", "svga_toadforce");
-        let layered = layer(&unset, &[&card, &setting("memsize", "128")], None);
-        assert_eq!((layered.memsize, layered.memory_mb()), (None, 128));
-        // The old reports' 16 MB beside a Pentium II: what the game ran with.
-        let layered = layer(&unset, &[&cpu, &setting("memsize", "16")], None);
-        assert_eq!((layered.memsize, layered.memory_mb()), (Some(16), 16));
-        let layered = layer(&unset, &[&cpu, &setting("memsize", "128")], None);
-        assert_eq!((layered.memsize, layered.memory_mb()), (Some(128), 128));
+        let slow = setting("cycles", "3000");
+        let with = layer(&own, &[&slow], None);
+        assert_eq!(with.machine, Adapter::Tandy);
+        let with = machine_of(&with, &keys_of(&[&slow]), None);
+        assert_eq!((with.machine, with.memsize, with.scale), (Adapter::default(), None, 3));
+        assert_eq!(machine_kept(&own, &[]), ["machine=tandy", "memsize=8"]);
+        assert_eq!(machine_kept(&own, &[("emulator", "machine")]), ["memsize=8"]);
+        // One that it names, or the profile does, stays.
+        let named = [("emulator", "machine"), ("emulator", "memsize")];
+        assert_eq!(machine_of(&own, &named, None), own);
+    }
 
-        // The user's own memsize is replaced by the recommendation's, which
-        // is then set even where it is the default.
-        let own = Settings { memsize: Some(32), ..Settings::default() };
-        let layered = layer(&own, &[&cpu, &setting("memsize", "64")], None);
-        assert_eq!((layered.memsize, layered.memory_mb()), (Some(64), 64));
-        let layered = layer(&own, &[&cpu], None);
-        assert_eq!((layered.memsize, layered.memory_mb()), (Some(32), 32));
+    /// F2 while a program plays with the almanac's settings writes what the
+    /// user changed over their own, and none of the almanac's (#5226).
+    #[test]
+    fn saving_leaves_the_almanacs_settings_out() {
+        let of = |text: &str| Settings::from_config(&config::parse(text, Path::new(""), None));
+        let own = of("[emulator]\ncpu=486\ncycles=8000\n[sound]\nsbtype=sb16\n");
+        let with = of("[emulator]\ncpu=386\ncycles=12345\n[sound]\nsbtype=sbpro2\n");
+        let mut run = Run::new(own.clone(), with.clone());
+        assert!(run.to_save(&with, None) == own, "nothing changed");
+
+        // The user picks another speed in the window: that alone is saved.
+        let now = of("[emulator]\ncpu=386\ncycles=20000\n[sound]\nsbtype=sbpro2\n");
+        let expected = of("[emulator]\ncpu=486\ncycles=20000\n[sound]\nsbtype=sb16\n");
+        assert!(run.to_save(&now, None) == expected, "the change alone");
+        run.saved(&now, None);
+        assert!(run.own == expected, "it stays after the program");
+        assert!(run.to_save(&now, None) == expected, "saved again");
+    }
+
+    /// What the user set is saved where it is the almanac's value too: a
+    /// speed set back to it, or its settings fetched in the window to keep
+    /// them. A row of two settings is saved whole.
+    #[test]
+    fn saving_keeps_what_the_user_chose_of_the_almanacs() {
+        let of = |text: &str| Settings::from_config(&config::parse(text, Path::new(""), None));
+        let own = of("[emulator]\ncycles=8000\nvoodoo_model=voodoo2\nvoodoo_memory=8\n");
+        let with = of("[emulator]\ncycles=12345\nvoodoo_model=voodoo1\nvoodoo_memory=4\n");
+        let mut run = Run::new(own.clone(), with.clone());
+        run.choose(&[("emulator", "cycles")]);
+        let expected = of("[emulator]\ncycles=12345\nvoodoo_model=voodoo2\nvoodoo_memory=8\n");
+        assert!(run.to_save(&with, None) == expected, "the speed alone");
+        run.saved(&with, None);
+        assert!(run.to_save(&with, None) == expected, "saved again");
+
+        let now = of("[emulator]\ncycles=12345\nvoodoo_model=voodoo1\nvoodoo_memory=12\n");
+        let mut run = Run::new(own, with);
+        run.choose(&[("emulator", "voodoo_model"), ("emulator", "voodoo_memory")]);
+        let expected = of("[emulator]\ncycles=8000\nvoodoo_model=voodoo1\nvoodoo_memory=12\n");
+        assert!(run.to_save(&now, None) == expected, "the card picked");
+    }
+
+    /// A ToadForce picked while the almanac's processor suits it isn't
+    /// saved beside the user's own that its games don't run on. A processor
+    /// the user picks stays.
+    #[test]
+    fn saving_a_card_drops_a_processor_it_doesnt_suit() {
+        let of = |text: &str| Settings::from_config(&config::parse(text, Path::new(""), None));
+        let own = of("[emulator]\nmachine=svga_s3\ncpu=486\n");
+        let with = of("[emulator]\nmachine=svga_s3\ncpu=pentium_iii\n");
+        let now = of("[emulator]\nmachine=svga_toadforce\ncpu=pentium_iii\n");
+        let run = Run::new(own.clone(), with.clone());
+        let expected = of("[emulator]\nmachine=svga_toadforce\n");
+        assert!(run.to_save(&now, None) == expected, "the card's processor");
+
+        let now = of("[emulator]\nmachine=svga_toadforce\ncpu=pentium\n");
+        let run = Run::new(own, with);
+        assert!(run.to_save(&now, None) == now, "the processor picked");
     }
 
     #[test]
@@ -1866,9 +1843,6 @@ mod tests {
             key: "renderer".into(),
             value: value.into(),
         };
-        let default = Settings::default();
-        let reported = report_settings(&default, default.memory_mb(), None);
-        assert_eq!(reported["emulator"]["renderer"], "auto");
         let base = Settings {
             renderer: Renderer::Software,
             ..Settings::default()
@@ -1876,7 +1850,7 @@ mod tests {
         for r in Renderer::ALL {
             let layered = layer(&base, &[&setting(r.name())], None);
             assert_eq!(layered.renderer, r, "{}", r.name());
-            let reported = report_settings(&layered, layered.memory_mb(), None);
+            let reported = report_settings(&layered, None);
             assert_eq!(reported["emulator"]["renderer"], r.name());
         }
         let opengl = setting("OpenGL");
@@ -1903,15 +1877,13 @@ mod tests {
             value: value.into(),
         };
         let default = Settings::default();
-        let reported = report_settings(&default, default.memory_mb(), None);
-        assert_eq!(reported["emulator"]["cd_pregap"], "zeros");
         for p in [CdPregap::Zeros, CdPregap::Unreadable] {
             let other = if p == CdPregap::Zeros { CdPregap::Unreadable } else { CdPregap::Zeros };
             let mut base = Settings::default();
             base.disk.cd_pregap = other;
             let layered = layer(&base, &[&setting(p.name())], None);
             assert_eq!(layered.disk.cd_pregap, p);
-            let reported = report_settings(&layered, layered.memory_mb(), None);
+            let reported = report_settings(&layered, None);
             assert_eq!(reported["emulator"]["cd_pregap"], p.name());
         }
         let bad = setting("ones");
@@ -1923,7 +1895,7 @@ mod tests {
         };
         let drives = [line(None), line(Some(CdPregap::Unreadable))];
         let with = with_drives_pregap(&default, &drives);
-        let reported = report_settings(&with, with.memory_mb(), None);
+        let reported = report_settings(&with, None);
         assert_eq!(reported["emulator"]["cd_pregap"], "unreadable");
         let drives = [line(None), line(Some(CdPregap::Zeros))];
         assert_eq!(with_drives_pregap(&default, &drives).disk.cd_pregap, CdPregap::Zeros);
@@ -1947,13 +1919,13 @@ mod tests {
         // the configuration file's parser warns and keeps it.
         let thai = locale("th-TH");
         assert_eq!(layer(&base, &[&thai], None).win32_locale, Win32Locale::PlPl);
-        let reported = report_settings(&base, base.memory_mb(), None);
+        let reported = report_settings(&base, None);
         assert_eq!(reported["emulator"]["windows_locale"], "pl-PL");
         // Every locale goes through by its name and is reported by it.
         for l in Win32Locale::ALL {
             let layered = layer(&base, &[&locale(l.name())], None);
             assert_eq!(layered.win32_locale, l);
-            let reported = report_settings(&layered, layered.memory_mb(), None);
+            let reported = report_settings(&layered, None);
             assert_eq!(reported["emulator"]["windows_locale"], l.name());
         }
     }
@@ -2014,5 +1986,9 @@ mod tests {
         let none: Recommendation =
             serde_json::from_str(r#"{"source":{"kind":"none"},"settings":[]}"#).unwrap();
         assert_eq!(none.source, Source::None);
+        assert!(!none.reported());
+        assert_eq!(none.describe(), UNREPORTED);
+        let defaults = Recommendation { source: Source::Consensus { reports: 2 }, ..none };
+        assert!(defaults.reported(), "it needs no settings");
     }
 }

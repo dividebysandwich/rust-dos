@@ -122,7 +122,7 @@ fn send(args: &Args, report: ReportArgs) -> Result<(), String> {
     }
     // A CD drive's `-pregap unreadable` goes as `cd_pregap`.
     let settings = almanac::with_drives_pregap(&settings, drives.iter().map(|d| &d.opts));
-    let settings = almanac::report_settings(&settings, settings.memory_mb(), home.as_deref());
+    let settings = almanac::report_settings(&settings, home.as_deref());
     if report.dry_run {
         match &subject {
             Subject::Game { slug, version } => {
@@ -221,11 +221,11 @@ fn machine_drives(args: &Args, config: &Config, own: &[MountSpec]) -> Vec<MountS
         opts: MountOptions::default(),
     };
     let c = match (&args.dir, config.drive(DRIVE_C)) {
-        (Some(dir), _) => folder(dir.into()),
-        (None, Some(spec)) => spec.clone(),
-        (None, None) => folder(".".into()),
+        (Some(dir), _) => Some(folder(dir.into())),
+        (None, Some(spec)) => Some(spec.clone()),
+        (None, None) => (!config.empty_c).then(|| folder(".".into())),
     };
-    let base = std::iter::once(c).chain(config.drives.iter().filter(|d| d.drive != DRIVE_C).cloned());
+    let base = c.into_iter().chain(config.drives.iter().filter(|d| d.drive != DRIVE_C).cloned());
     base.filter(|d| own.iter().all(|o| o.drive != d.drive))
         .chain(own.iter().cloned())
         .collect()

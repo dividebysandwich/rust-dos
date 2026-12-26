@@ -1069,11 +1069,13 @@ impl GlScreen {
     /// `plain` asks for the picture scaled as the window scales it
     /// (`filter`), or if OpenGL can't draw it away from the window. It
     /// costs drawing the picture again and reading it back, so only
-    /// captures ask for it.
+    /// captures ask for it. With `toadforce` the picture is the one
+    /// `present_card` shows of it, at the renderer's scale.
     pub fn capture(
         &mut self,
         frame: &Frame,
         base: &Frame,
+        toadforce: Option<&ToadForcePicture>,
         mono: Monochrome,
         display: (u32, u32),
         plain: bool,
@@ -1086,7 +1088,14 @@ impl GlScreen {
             }
         }
         self.capture.as_ref()?;
-        let native = self.upscales(native_size(base));
+        let card = match toadforce {
+            Some(_) => {
+                let rows = 0..frame.height as usize;
+                Some(self.cards.composite(frame, base, toadforce, rows)?)
+            }
+            None => None,
+        };
+        let native = card.is_none() && self.upscales(native_size(base));
         if native {
             let prepared =
                 self.prepare_upscaler(frame, Some(base), (0..frame.height as usize).into(), mono);
@@ -1100,7 +1109,13 @@ impl GlScreen {
         // SAFETY: see `GlScreen`.
         let complete = unsafe {
             let rgba8 = glow::RGBA8 as i32;
-            if !native {
+            if let Some((texture, ..)) = card {
+                gl.bind_texture(glow::TEXTURE_2D, Some(texture));
+                self.set_filter();
+                if shader::needs_mipmaps(self.active) {
+                    gl.generate_mipmap(glow::TEXTURE_2D);
+                }
+            } else if !native {
                 gl.bind_texture(glow::TEXTURE_2D, Some(capture.source));
                 let pixels = glow::PixelUnpackData::Slice(Some(&frame.rgba));
                 let (fw, fh) = (frame.width as i32, frame.height as i32);
@@ -1132,12 +1147,13 @@ impl GlScreen {
             }
             let complete = gl.check_framebuffer_status(glow::FRAMEBUFFER) == glow::FRAMEBUFFER_COMPLETE;
             if complete {
-                let (texture, size) = if native {
-                    (self.texture, self.texture_size)
-                } else {
-                    (capture.source, (frame.width, frame.height))
+                let (texture, size, scale) = match card {
+                    Some(card) => card,
+                    None if native => (self.texture, self.texture_size, 1),
+                    None => (capture.source, (frame.width, frame.height), 1),
                 };
-                self.draw_look(texture, size, (0, 0, w, h), 1.0);
+                let line = shader::line_scale(self.scale_lines.then_some(scale));
+                self.draw_look(texture, size, (0, 0, w, h), line);
                 self.gl.pixel_store_i32(glow::PACK_ALIGNMENT, 4);
                 let pixels = glow::PixelPackData::Slice(Some(&mut capture.rgba));
                 self.gl.read_pixels(
@@ -1152,7 +1168,7 @@ impl GlScreen {
             // As in `present`: the upscaler's textures failed under a CRT
             // look, which drew the native pixels without what is over them.
             self.capture = Some(capture);
-            return self.capture(frame, base, mono, display, plain);
+            return self.capture(frame, base, None, mono, display, plain);
         }
         // Rows from the top, four bytes a pixel.
         let shaded = complete.then(|| {

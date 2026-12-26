@@ -1,0 +1,143 @@
+instance 00400000, ours has high word 0000
+== 0
+0: IsWindow 0 error 4242
+  GetWindowRect 0 -1,-1,-1,-1 error 4242
+  GetWindowTextA 0 [] error 4242
+  SendMessageA 0 error 4242
+  PostMessageA 1 error 4242
+  GetWindowLongA 00000000 error 4242
+  GetParent none
+  dialog: owner none
+  DialogBoxIndirectParamA 7 error 0
+CreateWindowExA popup, 0: made error 4242 owner none parent none
+CreateWindowExA overlapped, 0: made error 4242 owner none parent none
+CreateWindowExA child, 0: 0 error 4242 owner none parent none
+MessageBoxA, 0:
+  box: visible 1 owner none parent none ours enabled 1
+  result 1 error 0
+== ours
+ours: IsWindow -2114368796 error 4242
+  GetWindowRect 1 5,6,305,206 error 4242
+  GetWindowTextA 4 [Ours] error 4242
+  SendMessageA 4 error 4242
+  PostMessageA 1 error 4242
+  GetWindowLongA 94000000 error 4242
+  GetParent none
+  dialog: owner ours
+  DialogBoxIndirectParamA 7 error 0
+CreateWindowExA popup, ours: made error 4242 owner ours parent ours
+CreateWindowExA overlapped, ours: made error 4242 owner ours parent none
+CreateWindowExA child, ours: made error 4242 owner none parent ours
+MessageBoxA, ours:
+  box: visible 1 owner ours parent ours ours enabled 0
+  result 1 error 0
+== child
+child: IsWindow -2114368696 error 4242
+  GetWindowRect 1 12,14,62,64 error 4242
+  GetWindowTextA 5 [Child] error 4242
+  SendMessageA 5 error 4242
+  PostMessageA 1 error 4242
+  GetWindowLongA 50000000 error 4242
+  GetParent ours
+  dialog: owner ours
+  DialogBoxIndirectParamA 7 error 0
+CreateWindowExA popup, child: made error 4242 owner ours parent ours
+CreateWindowExA overlapped, child: made error 4242 owner ours parent none
+CreateWindowExA child, child: made error 4242 owner none parent child
+MessageBoxA, child:
+  box: visible 1 owner ours parent ours ours enabled 0
+  result 1 error 0
+== the instance
+the instance: IsWindow 0 error 4242
+  GetWindowRect 0 -1,-1,-1,-1 error 4242
+  GetWindowTextA 0 [] error 4242
+  SendMessageA 0 error 4242
+  PostMessageA 0 error 4242
+  GetWindowLongA 00000000 error 4242
+  GetParent none
+  dialog: owner none
+  DialogBoxIndirectParamA 7 error 0
+CreateWindowExA popup, the instance: made error 4242 owner none parent none
+CreateWindowExA overlapped, the instance: made error 4242 owner none parent none
+CreateWindowExA child, the instance: 0 error 4242 owner none parent none
+MessageBoxA, the instance:
+  box: visible 1 owner none parent none ours enabled 1
+  result 1 error 0
+== a high word alone
+a high word alone: IsWindow 0 error 4242
+  GetWindowRect 0 -1,-1,-1,-1 error 4242
+  GetWindowTextA 0 [] error 4242
+  SendMessageA 0 error 4242
+  PostMessageA 0 error 4242
+  GetWindowLongA 00000000 error 4242
+  GetParent none
+  dialog: owner none
+  DialogBoxIndirectParamA 7 error 0
+CreateWindowExA popup, a high word alone: made error 4242 owner none parent none
+CreateWindowExA overlapped, a high word alone: made error 4242 owner none parent none
+CreateWindowExA child, a high word alone: 0 error 4242 owner none parent none
+MessageBoxA, a high word alone:
+  box: visible 1 owner none parent none ours enabled 1
+  result 1 error 0
+== ours with a high word
+ours with a high word: IsWindow 0 error 4242
+  GetWindowRect 0 -1,-1,-1,-1 error 4242
+  GetWindowTextA 4 [Ours] error 4242
+  SendMessageA 4 error 4242
+  PostMessageA 0 error 4242
+  GetWindowLongA 94000000 error 4242
+  GetParent none
+  dialog: owner ours
+  DialogBoxIndirectParamA 7 error 0
+CreateWindowExA popup, ours with a high word: made error 4242 owner ours parent ours
+CreateWindowExA overlapped, ours with a high word: made error 4242 owner ours parent none
+CreateWindowExA child, ours with a high word: made error 4242 owner none parent ours
+MessageBoxA, ours with a high word:
+  box: visible 1 owner ours parent ours ours enabled 0
+  result 1 error 0
+== a window that is gone
+a window that is gone: IsWindow 0 error 4242
+  GetWindowRect 0 -1,-1,-1,-1 error 4242
+  GetWindowTextA 0 [] error 4242
+  SendMessageA 0 error 4242
+  PostMessageA 0 error 4242
+  GetWindowLongA 00000000 error 4242
+  GetParent none
+  DialogBoxIndirectParamA -1 error 4242
+CreateWindowExA popup, a window that is gone: 0 error 4242 owner none parent none
+CreateWindowExA overlapped, a window that is gone: 0 error 4242 owner none parent none
+CreateWindowExA child, a window that is gone: 0 error 4242 owner none parent none
+MessageBoxA, a window that is gone:
+  no box
+  result 0 error 4242
+== a low word alone
+a low word alone: IsWindow 0 error 4242
+  GetWindowRect 0 -1,-1,-1,-1 error 4242
+  GetWindowTextA 0 [] error 4242
+  SendMessageA 0 error 4242
+  PostMessageA 0 error 4242
+  GetWindowLongA 00000000 error 4242
+  GetParent none
+  DialogBoxIndirectParamA -1 error 4242
+CreateWindowExA popup, a low word alone: 0 error 4242 owner none parent none
+CreateWindowExA overlapped, a low word alone: 0 error 4242 owner none parent none
+CreateWindowExA child, a low word alone: 0 error 4242 owner none parent none
+MessageBoxA, a low word alone:
+  no box
+  result 0 error 4242
+== -1
+-1: IsWindow 0 error 4242
+  GetWindowRect 0 -1,-1,-1,-1 error 4242
+  GetWindowTextA 0 [] error 4242
+  SendMessageA 1 error 4242
+  PostMessageA 1 error 4242
+  GetWindowLongA 00000000 error 4242
+  GetParent none
+  DialogBoxIndirectParamA -1 error 4242
+CreateWindowExA popup, -1: 0 error 4242 owner none parent none
+CreateWindowExA overlapped, -1: 0 error 4242 owner none parent none
+CreateWindowExA child, -1: 0 error 4242 owner none parent none
+MessageBoxA, -1:
+  no box
+  result 0 error 4242
+done

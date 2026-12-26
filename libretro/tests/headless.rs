@@ -17,6 +17,8 @@ use rust_dos_libretro::*;
 struct Frontend {
     system: CString,
     save: CString,
+    /// The folder its file browser starts in, if it has one.
+    roms: Option<CString>,
     /// The core options, and a value handed out, kept alive.
     variables: HashMap<String, CString>,
     options_changed: bool,
@@ -58,6 +60,11 @@ unsafe extern "C" fn environment(cmd: u32, data: *mut c_void) -> bool {
             }
             RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY => {
                 *(data as *mut *const c_char) = with(|fe| fe.save.as_ptr());
+                true
+            }
+            RETRO_ENVIRONMENT_GET_FILE_BROWSER_START_DIRECTORY => {
+                let roms = with(|fe| fe.roms.as_ref().map(|dir| dir.as_ptr()));
+                *(data as *mut *const c_char) = roms.unwrap_or(ptr::null());
                 true
             }
             RETRO_ENVIRONMENT_GET_VARIABLE => {
@@ -483,7 +490,16 @@ fn without_the_frontend_s_opengl_the_3dfx_card_is_drawn_in_software() {
         assert_eq!((fe.width, fe.height), (640, 400));
         assert!(fe.pixels.iter().any(|&p| p != 0), "something on the screen");
     });
+    // The setting asks for OpenGL, so the screen says once why it isn't
+    // drawn with that.
+    assert_eq!(told_of_the_cpu(), 1, "{:?}", with(|fe| fe.messages.clone()));
     stop();
+}
+
+/// How many messages say that the CPU draws the 3dfx card.
+fn told_of_the_cpu() -> usize {
+    let told = |m: &&String| m.starts_with("The CPU draws the 3dfx card's 3D");
+    with(|fe| fe.messages.iter().filter(told).count())
 }
 
 #[test]
@@ -493,6 +509,9 @@ fn the_default_3dfx_renderer_asks_for_the_frontend_s_opengl() {
     assert!(load(None));
     let asked = [RETRO_HW_CONTEXT_OPENGL_CORE, RETRO_HW_CONTEXT_OPENGL, RETRO_HW_CONTEXT_OPENGLES3];
     assert_eq!(with(|fe| fe.hw_render_requests.clone()), asked);
+    // It settles for the CPU, which only the log says.
+    run(2);
+    assert_eq!(told_of_the_cpu(), 0, "{:?}", with(|fe| fe.messages.clone()));
     stop();
 }
 
@@ -665,6 +684,40 @@ fn an_archive_is_a_game_made_once_and_launched() {
         .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
         .collect();
     assert_eq!(games, ["marker-game.conf"], "its profile, and no folder");
+}
+
+/// Paths can start with the frontend's folders by name: in rust-dos.conf,
+/// and in a game's own configuration, whose profile keeps the names for the
+/// same game on another computer.
+#[test]
+fn a_configuration_names_the_frontend_s_folders() {
+    let dir = scratch("frontend-folders");
+    fs::create_dir_all(dir.join("system/rust-dos")).unwrap();
+    fs::create_dir_all(dir.join("roms/tools")).unwrap();
+    fs::write(dir.join("roms/tools/MARKER.COM"), MARKER).unwrap();
+    let base = dir.join("system/rust-dos/rust-dos.conf");
+    fs::write(&base, "[drives]\nE=${RETROARCH_ROMS}/tools\n").unwrap();
+    let game = "[game]\nmanual=${RETROARCH_ROMS}/Manuals/game.pdf|Rules\n\
+                [sound]\nsoundfont=${RETROARCH_SYSTEM}/General.sf2\n\
+                [autoexec]\nE:\nMARKER\n";
+    let files: [(&str, &[u8]); 2] = [("README.TXT", b"x"), ("rust-dos.conf", game.as_bytes())];
+    fs::write(dir.join("Game.zip"), zip(&files)).unwrap();
+    with(|fe| {
+        let roms = dir.join("roms");
+        fe.roms = Some(CString::new(roms.to_string_lossy().as_bytes()).unwrap());
+    });
+    start(&dir, &[]);
+    assert!(load(Some(&dir.join("Game.zip"))));
+    run(180);
+    assert_eq!(map_word(0x320), Some(0xBEEF), "the program in the file browser's folder runs");
+    stop();
+    let profile = fs::read_to_string(dir.join("saves/rust-dos/games/game.conf")).unwrap();
+    for line in [
+        "manual=${RETROARCH_ROMS}/Manuals/game.pdf|Rules",
+        "soundfont=${RETROARCH_SYSTEM}/General.sf2",
+    ] {
+        assert!(profile.lines().any(|l| l == line), "{line}: {profile}");
+    }
 }
 
 /// GAME.conf beside GAME.dosz, which has the archive as C:
@@ -881,6 +934,40 @@ fn the_disks_of_a_playlist_change_through_disk_control() {
     stop();
 }
 
+/// The frontend's disk control stays with the content's disks when the
+/// player gives their drive another letter. Saved there (F2), they are on
+/// the content's own letter at the next start.
+#[test]
+fn the_disk_control_follows_a_drive_that_moves() {
+    let dir = scratch("disks-move");
+    let preset = rust_dos::makeimg::preset("fd_1440kb");
+    let spec = rust_dos::makeimg::ImageSpec { preset, ..Default::default() };
+    let floppy = rust_dos::makeimg::plan(&spec).unwrap();
+    let [one, two] = ["one.img", "two.img"].map(|name| dir.join(name));
+    for image in [&one, &two] {
+        rust_dos::makeimg::write(image, &floppy, true).unwrap();
+    }
+    fs::write(dir.join("game.m3u"), "one.img\ntwo.img\n").unwrap();
+    let conf = format!("[drives]\nB=\"{}\" \"{}\" floppy\n", one.display(), two.display());
+    fs::create_dir_all(dir.join("system/rust-dos")).unwrap();
+    fs::write(dir.join("system/rust-dos/rust-dos.conf"), conf).unwrap();
+    start(&dir, &[]);
+    assert!(load(Some(&dir.join("game.m3u"))), "B: has the same disks");
+    run(120);
+    let disks = with(|fe| fe.disks).expect("disk control");
+    unsafe {
+        assert_eq!((disks.get_num_images)(), 2);
+        type_text("REMOUNT A B\r");
+        run(60);
+        assert_eq!((disks.get_num_images)(), 2, "on B: now");
+        assert!((disks.set_eject_state)(true));
+        assert!((disks.set_image_index)(1));
+        assert!((disks.set_eject_state)(false));
+        assert_eq!((disks.get_image_index)(), 1);
+    }
+    stop();
+}
+
 #[test]
 fn changed_options_reach_the_machine() {
     let dir = scratch("options");
@@ -1037,4 +1124,43 @@ fn an_archive_the_frontend_keeps_is_read_where_it_is() {
     let profile = fs::read_to_string(dir.join("saves/rust-dos/games/marker-game.conf")).unwrap();
     assert!(profile.contains("C=\"test://Marker Game.zip\""), "{}", profile);
     stop();
+}
+
+/// A rust-dos.conf in the content's folder can have come with the game:
+/// its commands mount what is in that folder and nothing else.
+#[test]
+fn a_configuration_beside_the_content_mounts_only_its_own_folder() {
+    let dir = scratch("content-conf");
+    for folder in ["game/cd", "outside"] {
+        fs::create_dir_all(dir.join(folder)).unwrap();
+    }
+    fs::write(dir.join("game/MARKER.COM"), MARKER).unwrap();
+    fs::write(dir.join("game/cd/IN.TXT"), "x").unwrap();
+    fs::write(dir.join("outside/OUT.TXT"), "x").unwrap();
+    let conf = format!(
+        "[autoexec]\nMOUNT D \"{}\"\nMOUNT E \"{}\"\n\
+         IF EXIST D:\\IN.TXT COPY D:\\IN.TXT C:\\D.TXT\n\
+         IF EXIST E:\\OUT.TXT COPY E:\\OUT.TXT C:\\E.TXT\n",
+        dir.join("game/cd").display(),
+        dir.join("outside").display()
+    );
+    fs::write(dir.join("game/rust-dos.conf"), conf).unwrap();
+    start(&dir, &[]);
+    // A frontend set to look for system files beside the content.
+    let system = dir.join("game");
+    with(|fe| fe.system = CString::new(system.to_string_lossy().as_bytes()).unwrap());
+    assert!(load(Some(&dir.join("game/MARKER.COM"))));
+    run(180);
+    assert_eq!(map_word(0x320), Some(0xBEEF), "the game runs");
+    stop();
+    assert!(made(&dir, "D.TXT"), "its own folder is mounted");
+    assert!(!made(&dir, "E.TXT"));
+}
+
+/// Whether a file called `name` is anywhere under `dir`.
+fn made(dir: &Path, name: &str) -> bool {
+    fs::read_dir(dir).unwrap().flatten().any(|entry| match entry.path().is_dir() {
+        true => made(&entry.path(), name),
+        false => entry.file_name() == name,
+    })
 }

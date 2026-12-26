@@ -22,6 +22,9 @@
 //! with the clock and fired on the process's multimedia thread
 //! (winmm/callback.rs), which `poll` is called on: an event is set, a
 //! semaphore released once for each period that passed.
+//!
+//! Wine's memallocator.c and systemclock.c are under the LGPL 2.1 or later:
+//! Copyright 2003 Robert Shearman, Copyright 2004 Raphael Junqueira.
 
 use super::{
     E_INVALIDARG, E_OUTOFMEMORY, E_POINTER, Kind, S_FALSE, S_OK, VFW_E_BADALIGN,

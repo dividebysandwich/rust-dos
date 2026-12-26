@@ -1,0 +1,118 @@
+started with show command -1
+  ShowWindow 10: iconic 0 zoomed 0 visible 1 rect 50,60 200x150 | flags 0 show 1 min -1,-1 normal 50,60 200x150
+  ShowWindow 10 again: iconic 0 zoomed 0 visible 1 rect 50,60 200x150 | flags 0 show 1 min -1,-1 normal 50,60 200x150
+  SetWindowPlacement 10: iconic 0 zoomed 0 visible 1 rect 30,40 200x150 | flags 0 show 1 min 0,0 normal 30,40 200x150
+started with show command 0
+  ShowWindow 10: iconic 0 zoomed 0 visible 0 rect 50,60 200x150 | flags 0 show 1 min -1,-1 normal 50,60 200x150
+  ShowWindow 10 again: iconic 0 zoomed 0 visible 1 rect 50,60 200x150 | flags 0 show 1 min -1,-1 normal 50,60 200x150
+  SetWindowPlacement 10: iconic 0 zoomed 0 visible 1 rect 30,40 200x150 | flags 0 show 1 min 0,0 normal 30,40 200x150
+started with show command 1
+  ShowWindow 10: iconic 0 zoomed 0 visible 1 rect 50,60 200x150 | flags 0 show 1 min -1,-1 normal 50,60 200x150
+  ShowWindow 10 again: iconic 0 zoomed 0 visible 1 rect 50,60 200x150 | flags 0 show 1 min -1,-1 normal 50,60 200x150
+  SetWindowPlacement 10: iconic 0 zoomed 0 visible 1 rect 30,40 200x150 | flags 0 show 1 min 0,0 normal 30,40 200x150
+started with show command 2
+  ShowWindow 10: iconic 1 zoomed 0 visible 1 rect 3000,3000 160x24 | flags 0 show 2 min 3000,3000 normal 50,60 200x150
+  ShowWindow 10 again: iconic 0 zoomed 0 visible 1 rect 50,60 200x150 | flags 0 show 1 min 3000,3000 normal 50,60 200x150
+  SetWindowPlacement 10: iconic 0 zoomed 0 visible 1 rect 30,40 200x150 | flags 0 show 1 min 0,0 normal 30,40 200x150
+started with show command 3
+  ShowWindow 10: iconic 0 zoomed 1 visible 1 rect -4,-4 648x460 | flags 2 show 3 min -1,-1 normal 50,60 200x150
+  ShowWindow 10 again: iconic 0 zoomed 0 visible 1 rect 50,60 200x150 | flags 0 show 1 min -1,-1 normal 50,60 200x150
+  SetWindowPlacement 10: iconic 0 zoomed 0 visible 1 rect 30,40 200x150 | flags 0 show 1 min 0,0 normal 30,40 200x150
+started with show command 4
+  ShowWindow 10: iconic 0 zoomed 0 visible 1 rect 50,60 200x150 | flags 0 show 1 min -1,-1 normal 50,60 200x150
+  ShowWindow 10 again: iconic 0 zoomed 0 visible 1 rect 50,60 200x150 | flags 0 show 1 min -1,-1 normal 50,60 200x150
+  SetWindowPlacement 10: iconic 0 zoomed 0 visible 1 rect 30,40 200x150 | flags 0 show 1 min 0,0 normal 30,40 200x150
+started with show command 7
+  ShowWindow 10: iconic 1 zoomed 0 visible 1 rect 3000,3000 160x24 | flags 0 show 2 min 3000,3000 normal 50,60 200x150
+  ShowWindow 10 again: iconic 0 zoomed 0 visible 1 rect 50,60 200x150 | flags 0 show 1 min 3000,3000 normal 50,60 200x150
+  SetWindowPlacement 10: iconic 0 zoomed 0 visible 1 rect 30,40 200x150 | flags 0 show 1 min 0,0 normal 30,40 200x150
+mixed rectangle 65531,65515 to 200,150
+  placed: iconic 0 zoomed 0 visible 1 rect -5,-21 205x171 | flags 0 show 1 min 0,0 normal -5,-21 205x171
+rectangle 10,20 to 65536+210,65536+170
+  placed: iconic 0 zoomed 0 visible 1 rect 10,20 200x150 | flags 0 show 1 min 0,0 normal 10,20 200x150
+styles, placed at 2000,3000
+  popup: iconic 0 zoomed 0 visible 1 rect 440,302 200x150 | flags 0 show 1 min 0,0 normal 440,302 200x150
+  owned popup: iconic 0 zoomed 0 visible 1 rect 440,302 200x150 | flags 0 show 1 min 0,0 normal 440,302 200x150
+  tool window: iconic 0 zoomed 0 visible 1 rect 2000,3000 200x150 | flags 0 show 1 min 0,0 normal 2000,3000 200x150
+  tool window, minimized: iconic 1 zoomed 0 visible 1 rect 0,428 160x24 | flags 0 show 2 min 0,428 normal 2000,3000 200x150
+  topmost popup: iconic 0 zoomed 0 visible 1 rect 440,302 200x150 | flags 0 show 1 min 0,0 normal 440,302 200x150
+large commands on a hidden window
+  ShowWindow 10001: iconic 0 zoomed 0 visible 1 rect 50,60 200x150 | flags 0 show 1 min -1,-1 normal 50,60 200x150
+  SetWindowPlacement 10001: iconic 0 zoomed 0 visible 1 rect 30,40 200x150 | flags 0 show 1 min 0,0 normal 30,40 200x150
+  ShowWindow 1000A: iconic 0 zoomed 0 visible 1 rect 50,60 200x150 | flags 0 show 1 min -1,-1 normal 50,60 200x150
+  SetWindowPlacement 1000A: iconic 0 zoomed 0 visible 1 rect 30,40 200x150 | flags 0 show 1 min 0,0 normal 30,40 200x150
+  ShowWindow 1000B: iconic 0 zoomed 0 visible 0 rect 50,60 200x150 | flags 0 show 1 min -1,-1 normal 50,60 200x150
+  SetWindowPlacement 1000B: iconic 0 zoomed 0 visible 0 rect 30,40 200x150 | flags 0 show 1 min 0,0 normal 30,40 200x150
+  ShowWindow 10003: iconic 0 zoomed 1 visible 1 rect -4,-4 648x460 | flags 2 show 3 min -1,-1 normal 50,60 200x150
+  SetWindowPlacement 10003: iconic 0 zoomed 1 visible 1 rect -4,-4 648x460 | flags 2 show 3 min 0,0 normal 30,40 200x150
+  ShowWindow FFFFFFFF: iconic 1 zoomed 0 visible 1 rect 3000,3000 160x24 | flags 0 show 2 min 3000,3000 normal 50,60 200x150
+  SetWindowPlacement FFFFFFFF: iconic 1 zoomed 0 visible 1 rect 3000,3000 160x24 | flags 0 show 2 min 3000,3000 normal 30,40 200x150
+  ShowWindow D: iconic 0 zoomed 0 visible 0 rect 50,60 200x150 | flags 0 show 1 min -1,-1 normal 50,60 200x150
+  SetWindowPlacement D: iconic 0 zoomed 0 visible 0 rect 30,40 200x150 | flags 0 show 1 min 0,0 normal 30,40 200x150
+  ShowWindow 100: iconic 0 zoomed 0 visible 1 rect 50,60 200x150 | flags 0 show 1 min -1,-1 normal 50,60 200x150
+  SetWindowPlacement 100: iconic 0 zoomed 0 visible 1 rect 30,40 200x150 | flags 0 show 1 min 0,0 normal 30,40 200x150
+the flag of a window minimized from its maximized size
+  minimized from maximized, command 1, flags 0: iconic 0 zoomed 0 visible 1 rect 30,40 200x150 | flags 0 show 1 min 3000,3000 normal 30,40 200x150
+  minimized and restored: iconic 0 zoomed 0 visible 1 rect 30,40 200x150 | flags 0 show 1 min 3000,3000 normal 30,40 200x150
+  minimized from maximized, command 1, flags 2: iconic 0 zoomed 0 visible 1 rect 30,40 200x150 | flags 0 show 1 min 3000,3000 normal 30,40 200x150
+  minimized and restored: iconic 0 zoomed 0 visible 1 rect 30,40 200x150 | flags 0 show 1 min 3000,3000 normal 30,40 200x150
+  minimized from normal, command 1, flags 0: iconic 0 zoomed 0 visible 1 rect 30,40 200x150 | flags 0 show 1 min 3000,3000 normal 30,40 200x150
+  minimized and restored: iconic 0 zoomed 0 visible 1 rect 30,40 200x150 | flags 0 show 1 min 3000,3000 normal 30,40 200x150
+  minimized from normal, command 1, flags 2: iconic 0 zoomed 0 visible 1 rect 30,40 200x150 | flags 0 show 1 min 3000,3000 normal 30,40 200x150
+  minimized and restored: iconic 0 zoomed 0 visible 1 rect 30,40 200x150 | flags 0 show 1 min 3000,3000 normal 30,40 200x150
+  minimized from maximized, command 4, flags 0: iconic 0 zoomed 0 visible 1 rect 30,40 200x150 | flags 0 show 1 min 3000,3000 normal 30,40 200x150
+  minimized and restored: iconic 0 zoomed 0 visible 1 rect 30,40 200x150 | flags 0 show 1 min 3000,3000 normal 30,40 200x150
+  minimized from maximized, command 4, flags 2: iconic 0 zoomed 0 visible 1 rect 30,40 200x150 | flags 0 show 1 min 3000,3000 normal 30,40 200x150
+  minimized and restored: iconic 0 zoomed 0 visible 1 rect 30,40 200x150 | flags 0 show 1 min 3000,3000 normal 30,40 200x150
+  minimized from normal, command 4, flags 0: iconic 0 zoomed 0 visible 1 rect 30,40 200x150 | flags 0 show 1 min 3000,3000 normal 30,40 200x150
+  minimized and restored: iconic 0 zoomed 0 visible 1 rect 30,40 200x150 | flags 0 show 1 min 3000,3000 normal 30,40 200x150
+  minimized from normal, command 4, flags 2: iconic 0 zoomed 0 visible 1 rect 30,40 200x150 | flags 0 show 1 min 3000,3000 normal 30,40 200x150
+  minimized and restored: iconic 0 zoomed 0 visible 1 rect 30,40 200x150 | flags 0 show 1 min 3000,3000 normal 30,40 200x150
+  minimized from maximized, command 9, flags 0: iconic 0 zoomed 0 visible 1 rect 30,40 200x150 | flags 0 show 1 min 3000,3000 normal 30,40 200x150
+  minimized and restored: iconic 0 zoomed 0 visible 1 rect 30,40 200x150 | flags 0 show 1 min 3000,3000 normal 30,40 200x150
+  minimized from maximized, command 9, flags 2: iconic 0 zoomed 0 visible 1 rect 30,40 200x150 | flags 0 show 1 min 3000,3000 normal 30,40 200x150
+  minimized and restored: iconic 0 zoomed 0 visible 1 rect 30,40 200x150 | flags 0 show 1 min 3000,3000 normal 30,40 200x150
+  minimized from normal, command 9, flags 0: iconic 0 zoomed 0 visible 1 rect 30,40 200x150 | flags 0 show 1 min 3000,3000 normal 30,40 200x150
+  minimized and restored: iconic 0 zoomed 0 visible 1 rect 30,40 200x150 | flags 0 show 1 min 3000,3000 normal 30,40 200x150
+  minimized from normal, command 9, flags 2: iconic 0 zoomed 0 visible 1 rect 30,40 200x150 | flags 0 show 1 min 3000,3000 normal 30,40 200x150
+  minimized and restored: iconic 0 zoomed 0 visible 1 rect 30,40 200x150 | flags 0 show 1 min 3000,3000 normal 30,40 200x150
+  minimized from maximized, command 10, flags 0: iconic 0 zoomed 0 visible 1 rect 30,40 200x150 | flags 0 show 1 min 3000,3000 normal 30,40 200x150
+  minimized and restored: iconic 0 zoomed 0 visible 1 rect 30,40 200x150 | flags 0 show 1 min 3000,3000 normal 30,40 200x150
+  minimized from maximized, command 10, flags 2: iconic 0 zoomed 0 visible 1 rect 30,40 200x150 | flags 0 show 1 min 3000,3000 normal 30,40 200x150
+  minimized and restored: iconic 0 zoomed 0 visible 1 rect 30,40 200x150 | flags 0 show 1 min 3000,3000 normal 30,40 200x150
+  minimized from normal, command 10, flags 0: iconic 0 zoomed 0 visible 1 rect 30,40 200x150 | flags 0 show 1 min 3000,3000 normal 30,40 200x150
+  minimized and restored: iconic 0 zoomed 0 visible 1 rect 30,40 200x150 | flags 0 show 1 min 3000,3000 normal 30,40 200x150
+  minimized from normal, command 10, flags 2: iconic 0 zoomed 0 visible 1 rect 30,40 200x150 | flags 0 show 1 min 3000,3000 normal 30,40 200x150
+  minimized and restored: iconic 0 zoomed 0 visible 1 rect 30,40 200x150 | flags 0 show 1 min 3000,3000 normal 30,40 200x150
+flags 2 with commands that minimize
+  command 2: iconic 1 zoomed 0 visible 1 rect 3000,3000 160x24 | flags 2 show 2 min 3000,3000 normal 30,40 200x150
+  restored: iconic 0 zoomed 1 visible 1 rect -4,-4 648x460 | flags 2 show 3 min 3000,3000 normal 30,40 200x150
+  command 6: iconic 1 zoomed 0 visible 1 rect 3000,3000 160x24 | flags 2 show 2 min 3000,3000 normal 30,40 200x150
+  restored: iconic 0 zoomed 1 visible 1 rect -4,-4 648x460 | flags 2 show 3 min 3000,3000 normal 30,40 200x150
+  command 7: iconic 1 zoomed 0 visible 1 rect 3000,3000 160x24 | flags 2 show 2 min 3000,3000 normal 30,40 200x150
+  restored: iconic 0 zoomed 1 visible 1 rect -4,-4 648x460 | flags 2 show 3 min 3000,3000 normal 30,40 200x150
+a window that keeps the flag at its normal size
+  maximized and restored: iconic 0 zoomed 0 visible 1 rect 50,60 200x150 | flags 0 show 1 min -1,-1 normal 50,60 200x150
+  placed with flags 0: iconic 0 zoomed 0 visible 1 rect 30,40 200x150 | flags 0 show 1 min 0,0 normal 30,40 200x150
+  maximized with flags 2 and restored: iconic 0 zoomed 0 visible 1 rect 30,40 200x150 | flags 0 show 1 min 0,0 normal 30,40 200x150
+  maximized and restored: iconic 0 zoomed 0 visible 1 rect 50,60 200x150 | flags 0 show 1 min -1,-1 normal 50,60 200x150
+  placed with flags 2: iconic 0 zoomed 0 visible 1 rect 30,40 200x150 | flags 0 show 1 min 0,0 normal 30,40 200x150
+  maximized with flags 2 and restored: iconic 0 zoomed 0 visible 1 rect 30,40 200x150 | flags 0 show 1 min 0,0 normal 30,40 200x150
+minimized children
+  child 0 minimized: iconic 1 zoomed 0 visible 1 rect 0,249 160x24 | flags 0 show 2 min 0,249 normal 50,60 200x150
+  child 1 minimized: iconic 1 zoomed 0 visible 1 rect 160,249 160x24 | flags 0 show 2 min 160,249 normal 50,60 200x150
+  child 2 minimized: iconic 1 zoomed 0 visible 1 rect 0,225 160x24 | flags 0 show 2 min 0,225 normal 50,60 200x150
+  child 1 restored: iconic 0 zoomed 0 visible 1 rect 50,60 200x150 | flags 0 show 1 min 160,249 normal 50,60 200x150
+  child 1 minimized again: iconic 1 zoomed 0 visible 1 rect 160,249 160x24 | flags 0 show 2 min 160,249 normal 50,60 200x150
+  child 0 restored and minimized: iconic 1 zoomed 0 visible 1 rect 0,249 160x24 | flags 0 show 2 min 0,249 normal 50,60 200x150
+  child 1 the same after it: iconic 1 zoomed 0 visible 1 rect 160,249 160x24 | flags 0 show 2 min 160,249 normal 50,60 200x150
+  child 2 in a lower parent: iconic 1 zoomed 0 visible 1 rect 0,225 160x24 | flags 0 show 2 min 0,225 normal 50,60 200x150
+  child 2 minimized again there: iconic 1 zoomed 0 visible 1 rect 0,149 160x24 | flags 0 show 2 min 0,149 normal 50,60 200x150
+  minimized child 2 placed at 15,25: iconic 1 zoomed 0 visible 1 rect 15,25 160x24 | flags 1 show 2 min 15,25 normal 5,6 100x80
+  child 2 normal, flags 0: iconic 0 zoomed 0 visible 1 rect 5,6 112x80 | flags 0 show 1 min 15,25 normal 5,6 112x80
+  child 2 minimized after it: iconic 1 zoomed 0 visible 1 rect 0,149 160x24 | flags 0 show 2 min 0,149 normal 5,6 112x80
+  minimized child 2 placed with flags 0: iconic 1 zoomed 0 visible 1 rect 0,149 160x24 | flags 0 show 2 min 0,149 normal 5,6 100x80
+  a new child minimized in the minimized parent: iconic 1 zoomed 0 visible 1 rect 0,-24 160x24 | flags 0 show 2 min 0,-24 normal 50,60 200x150
+  after the parent's restore: iconic 1 zoomed 0 visible 1 rect 0,-24 160x24 | flags 0 show 2 min 0,-24 normal 50,60 200x150
+  a child created minimized: iconic 1 zoomed 0 visible 1 rect 160,149 160x24 | flags 0 show 2 min 160,149 normal 50,60 200x150
+done

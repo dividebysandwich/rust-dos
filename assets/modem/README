@@ -1,5 +1,14 @@
-A dial-up modem calling, from a recording of a real call: the dial tone
-(1.95-2.35 s, two periods of 350 + 440 Hz, cross-faded into a loop) and
-the handshake (6.90-27.27 s, the answer tones up to the carrier), mixed
-down to 16-bit mono 11025 Hz WAVE files. The touch tones, pulse clicks and
-ringing are synthesized in src/modem_sound.rs from the number dialed.
+A dial-up modem calling: the dial tone (two periods of 350 + 440 Hz,
+cross-faded into a loop) and the handshake (20.4 s, the answer tones up to
+the carrier), mixed down to 16-bit mono 11025 Hz WAVE files. The touch
+tones, pulse clicks and ringing are synthesized in src/modem_sound.rs from
+the number dialed.
+
+Both are cut from "The Sound of dial-up Internet", which William Termini
+recorded from an iMac G3 in 2008 and released under CC0 1.0 (public domain
+dedication) as wtermini on Freesound in 2020:
+
+    https://freesound.org/people/wtermini/sounds/546450/
+
+LICENSE has the text of CC0 1.0. The handshake starts at 6.14 s of the
+recording there.

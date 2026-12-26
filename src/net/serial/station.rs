@@ -270,7 +270,7 @@ impl Station {
                 }
                 self.next_id += 1;
                 let id = self.next_id;
-                let tx = tcp::dial(id, target.address, self.events.clone());
+                let tx = tcp::dial(id, target.address, target.own, self.events.clone());
                 let telnet = target.telnet.unwrap_or(self.setup.telnet).then(Telnet::default);
                 self.tcp.insert(id, Connection { tx, telnet, early: Vec::new() });
                 self.calls[port] = Call::TcpDialing(id);
@@ -390,7 +390,9 @@ impl Station {
                 self.tcp.remove(&id);
                 if let Some(port) = port_of(&self.calls, id) {
                     self.calls[port] = Call::None;
-                    self.notices.push(format!("COM{}: the call failed: {}", port + 1, reason));
+                    if !reason.is_empty() {
+                        self.notices.push(format!("COM{}: the call failed: {}", port + 1, reason));
+                    }
                     self.tell(port, LinkEvent::NoCarrier);
                 }
             }

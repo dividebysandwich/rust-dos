@@ -6,6 +6,10 @@
 //! 8-bit palette of 6-bit ARGB (format 6) and its separate base addresses
 //! for the first mipmap levels as MAME's `recompute_texture_params` has
 //! them.
+//!
+//! The code this comes from is MAME's 3dfx Voodoo emulation: Copyright
+//! Aaron Giles, under the BSD 3-clause licence, whose text is in
+//! voodoo/mod.rs.
 
 use super::mem::Vram;
 use super::regs::*;

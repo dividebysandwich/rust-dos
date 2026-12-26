@@ -1,17 +1,18 @@
 # Retained Mode materials, lists and Pick
 
-`objects.c`, `shine.c` and `cases.c` log what Direct3D Retained Mode does
-with materials, the lists of devices and viewports, a device's buffer
-count, a device that is given up and made again, and a viewport's Pick.
-They ran on Windows 98 SE with DirectX 6.1 and the Voodoo3 3000 PCI driver
-4.11.01.1151 in 86Box. The logs are `objects-win98se.txt`,
-`shine-win98se.txt` and `cases-win98se.txt`. All include `render.c` of
+`objects.c`, `shine.c`, `cases.c` and `fades.c` log what Direct3D Retained
+Mode does with materials, the lists of devices and viewports, a device's
+buffer count, a device that is given up and made again, a viewport's Pick,
+and lights with attenuation. They ran on Windows 98 SE with DirectX 6.1 and
+the Voodoo3 3000 PCI driver 4.11.01.1151 in 86Box. The logs are
+`objects-win98se.txt`, `shine-win98se.txt`, `cases-win98se.txt` and
+`fades-win98se.txt`. All include `render.c` of
 `fixtures/probe-d3drm-render`, whose README says which nine points of the
 back buffer a line shows. The calls are those of LEGO Island.
 
 ## Build and run
 
-In this folder, with MinGW-w64, and the same with `shine` and `cases`:
+In this folder, with MinGW-w64, and the same with the other three:
 
 ```sh
 i686-w64-mingw32-gcc-win32 -O1 -ffloat-store -mwindows -o "$build/objects.exe" objects.c -luuid
@@ -44,8 +45,7 @@ What it draws:
   light's direction. A power of 0 gives no highlight, and neither does an
   ambient light or one that is behind the vertex or level with it.
 - Under a point and a spot light the highlight is also divided by the
-  vertex's distance from the light, and under a point light by its
-  attenuation (the log has no spot light with one). The
+  vertex's distance from the light and by the light's attenuation. The
   distance is in the units of the mesh's frame, before its scale. The
   frame's place alone moves the highlight: the same square with its frame
   behind the camera has none.
@@ -60,8 +60,16 @@ What it draws:
 - Attenuation divides the diffuse light as well. Ten point lights turn a
   group of a tenth of white nearly white, so only ambient light stops at
   1 (`probe-d3drm-render`, "lights over one").
-- Render state 29 is 1 after a Render with a material, and still after the
-  next one without. Some more Renders later it is 0.
+- What it divides by is constant + linear x distance + quadratic x
+  distance x distance. Less than 1 counts as 1, also below 0
+  (`fades-win98se.txt`).
+- SetType takes any value. A type that doesn't exist (5, 6, 100 and
+  ffffffff in the log) gives the diffuse light and the highlight of a
+  point light.
+- Render state 29 is 1 after a Render with a material, also of a group with
+  the light off. When it goes back to 0 is in `fixtures/probe-d3drm-builder`
+  ("Light off"). After "no material left" it is 0, since the mesh got two
+  groups before that never had a material.
 
 Lists, buffers and the device:
 
@@ -104,17 +112,14 @@ highlight between its umbra and penumbra, whether a light is behind a vertex
 as seen from there or from the frame's place (rust-dos takes the frame's
 place), an emissive color under a texture (it is multiplied), ambient light
 beside others (each part counts on its own), SetAmbient with black (it
-counts), when exactly render state 29 goes back to 0 (after one Render
-without a material), which of two faces has the side they share (the one to
-the right or below), the order of more than eight entries of one depth, what
-GetPick gives once a mesh of the array is gone, and what the Release of an
-array gives when a destroy callback kept one of its viewports (0).
+counts), which of two faces has the side they share (the one to the right or
+below), the order of more than eight entries of one depth, what GetPick
+gives once a mesh of the array is gone, and what the Release of an array
+gives when a destroy callback kept one of its viewports (0).
 
-A group without light in its quality is drawn black by rust-dos, as in
-`probe-d3drm-render`. Here Windows doesn't. Before any lit Render it shows
-the vertices' own color (001f in `cases-win98se.txt`), and later a color
-without a visible source (4e79 in `objects-win98se.txt`). After it, the
-same mesh stays black under every light but an ambient one, so the lines
-"type 1" to "type 4" with quarters say nothing about those lights.
-
-rust-dos doesn't have the lights' attenuation setters yet.
+A group with the light off has its vertices' own colors in
+`cases-win98se.txt` (001f). There it had the light off when it was first
+drawn, so the same mesh stays black afterwards under every light but an
+ambient one, and the lines "type 1" to "type 4" with quarters say nothing
+about those lights. In `objects-win98se.txt` it was lit first, and 4e79 is
+the bits of its normals ("Light off" in `fixtures/probe-d3drm-builder`).

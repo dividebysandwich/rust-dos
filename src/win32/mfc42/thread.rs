@@ -25,6 +25,8 @@ pub(super) const HELP_FAILURE: u32 = 0xF107;
 const MAIN_WINDOW: u32 = 32;
 const ACTIVE_WINDOW: u32 = 36;
 const AUTO_DELETE: u32 = 40;
+/// m_msgCur.message. The constructor leaves m_msgCur.wParam alone.
+const CURRENT_MESSAGE: u32 = 56;
 const LAST_CURSOR: u32 = 96;
 const LAST_MESSAGE: u32 = 104;
 /// The application's.
@@ -79,6 +81,7 @@ pub(super) fn construct(cpu: &mut Cpu, app: u32) {
     for (offset, value) in [
         (ACTIVE_WINDOW, 0),
         (AUTO_DELETE, 1),
+        (CURRENT_MESSAGE, 0),
         (LAST_CURSOR, x as u32),
         (LAST_CURSOR + 4, y as u32),
         (LAST_MESSAGE, 0),

@@ -690,6 +690,7 @@ fn parse_filename_handles_drive_prefixes() {
 }
 
 #[test]
+#[cfg(feature = "gravis-patches")]
 fn the_ultrasound_patches_are_on_a_drive_of_their_own() {
     let base = scratch("ultrasnd", &["c"]);
     let mut cpu = Cpu::new(base.join("c"));

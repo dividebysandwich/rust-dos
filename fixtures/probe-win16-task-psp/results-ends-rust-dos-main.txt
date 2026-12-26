@@ -1,0 +1,78 @@
+TPSECHD: version=300 wing_loaded=0 selectors_reused=0
+TPSECHD own_fixed: kept=0 gf_pdb=0 owner_same=0
+TPSECHD own_moveable: kept=0 gf_pdb=0 owner_same=0
+TPSECHD parents_task: kept=1 gf_pdb=1 owner_same=1
+TPSECHD own_plain: kept=0 gf_pdb=0 owner_same=0
+TPSECHD own_pdb: kept=1 gf_pdb=0 owner_same=0
+TPSECHD own_pdb_fixed: kept=1 gf_pdb=0 owner_same=0
+TPSECHD plain: made=1 getobj=14 same_sel=1 lines=3 px=11EE gsize=60 ghandle_nz=1
+TPSECHD selected: made=1 getobj=14 same_sel=1 lines=3 px=22DD gsize=72 ghandle_nz=1
+TPSECHD compatible: made=1 getobj=14 same_sel=1 lines=3 px=33CC gsize=84 ghandle_nz=1
+TPSECHD large: made=1 limits=4AFFF,AFFF base_step=40000 px=44,55 gsize=307200,0 ghandle_nz=1,0
+wing_selector none: result=0 limit=3B
+wing_selector GlobalLock: result=sel:0 limit=3B
+wing_selector GlobalUnlock: result=0 limit=3B
+wing_selector GlobalWire: result=sel:0 limit=3B
+wing_selector GlobalFlags: result=other limit=3B
+wing_selector LockSegment: result=other limit=3B
+wing_selector GlobalPageLock: result=other limit=3B
+alias_selector none: result=0 limit=123
+alias_selector GlobalLock: result=0 limit=123
+alias_selector GlobalUnlock: result=0 limit=123
+alias_selector GlobalWire: result=0 limit=123
+alias_selector GlobalFlags: result=0 limit=123
+alias_selector LockSegment: result=0 limit=123
+alias_selector GlobalPageLock: result=0 limit=123
+freed_selector none: result=0 limit=0
+freed_selector GlobalLock: result=0 limit=0
+freed_selector GlobalUnlock: result=0 limit=0
+freed_selector GlobalWire: result=0 limit=0
+freed_selector GlobalFlags: result=0 limit=0
+freed_selector LockSegment: result=0 limit=0
+freed_selector GlobalPageLock: result=0 limit=0
+large deleted=1 limits=0,0
+freeselector: result=0 taken_is_it=1 getobj=14 bits_same_sel=0 bits_nz=1
+freeselector: deleted=1 taken_limit=123
+TPSECHD: version=300 wing_loaded=1 selectors_reused=0
+TPSECHD own_fixed: kept=0 gf_pdb=0 owner_same=0
+TPSECHD own_moveable: kept=0 gf_pdb=0 owner_same=0
+TPSECHD parents_task: kept=1 gf_pdb=1 owner_same=1
+TPSECHD own_plain: kept=0 gf_pdb=0 owner_same=0
+TPSECHD own_pdb: kept=1 gf_pdb=0 owner_same=0
+TPSECHD own_pdb_fixed: kept=1 gf_pdb=0 owner_same=0
+TPSECHD plain: made=1 getobj=14 same_sel=1 lines=3 px=11EE gsize=60 ghandle_nz=1
+TPSECHD selected: made=1 getobj=14 same_sel=1 lines=3 px=22DD gsize=72 ghandle_nz=1
+TPSECHD compatible: made=1 getobj=14 same_sel=1 lines=3 px=33CC gsize=84 ghandle_nz=1
+TPSECHD large: made=1 limits=4AFFF,AFFF base_step=40000 px=44,55 gsize=307200,0 ghandle_nz=1,0
+globalfree wing_selector: returned_it=0
+globalfree plain: made=1 getobj=14 same_sel=1 lines=3 px=11EE gsize=60 ghandle_nz=1
+reuse by a pdb: low_bits=7 while it runs: given7=7 given6=1
+reuse by a pdb: after: given7=5 given6=5
+reuse by a module: low_bits=7 while it runs: given7=1 given6=1
+reuse by a module: after: given7=0 given6=5
+TPSEC40: version=400 wing_loaded=1 selectors_reused=0
+TPSEC40 own_fixed: kept=0 gf_pdb=0 owner_same=0
+TPSEC40 own_moveable: kept=0 gf_pdb=0 owner_same=0
+TPSEC40 parents_task: kept=1 gf_pdb=1 owner_same=1
+TPSEC40 own_plain: kept=0 gf_pdb=0 owner_same=0
+TPSEC40 own_pdb: kept=1 gf_pdb=0 owner_same=0
+TPSEC40 own_pdb_fixed: kept=1 gf_pdb=0 owner_same=0
+TPSEC40 plain: made=1 getobj=14 same_sel=1 lines=3 px=11EE gsize=60 ghandle_nz=1
+TPSEC40 selected: made=1 getobj=14 same_sel=1 lines=3 px=22DD gsize=72 ghandle_nz=1
+TPSEC40 compatible: made=1 getobj=14 same_sel=1 lines=3 px=33CC gsize=84 ghandle_nz=1
+TPSEC40 large: made=1 limits=4AFFF,AFFF base_step=40000 px=44,55 gsize=307200,0 ghandle_nz=1,0
+freeall(ended task) own_moveable: kept=0 gf_pdb=0 owner_same=0
+freeall(ended task) own_fixed: kept=0 gf_pdb=0 owner_same=0
+TPSECHD freeall(0): returned=1 plain_kept=0 pdb_kept=1 task_kept=0
+freeall(0): task_database=7,0 environment=7,0 same_pdb=0 file_reads=0 file_closes=0
+freeall(0): pdb_now=zero low_bits=7,0 pdb_limit=FF
+TPSECHD freeall(pdb): returned=1 plain_kept=1 pdb_kept=0 task_kept=1
+freeall(pdb): task_database=7,7 environment=7,7 same_pdb=1 file_reads=1 file_closes=1
+freeall(pdb): pdb_now=same low_bits=7,7 pdb_limit=FF
+TPSEC40 freeall(0): returned=1 plain_kept=0 pdb_kept=1 task_kept=0
+freeall(0): task_database=7,0 environment=7,0 same_pdb=0 file_reads=0 file_closes=0
+freeall(0): pdb_now=zero low_bits=7,0 pdb_limit=FF
+TPSEC40 freeall(pdb): returned=1 plain_kept=1 pdb_kept=0 task_kept=1
+freeall(pdb): task_database=7,7 environment=7,7 same_pdb=1 file_reads=1 file_closes=1
+freeall(pdb): pdb_now=same low_bits=7,7 pdb_limit=FF
+done

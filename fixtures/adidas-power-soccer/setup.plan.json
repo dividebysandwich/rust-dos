@@ -1,0 +1,164 @@
+{
+ "cycles": 150000,
+ "start_time": "1999-06-01 12:00:00",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {
+   "arg": "empty",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "setup": {
+   "window": "none",
+   "renderer": [
+    "video.voodoo.opengl",
+    false
+   ],
+   "audio_peak": true,
+   "answers": {
+    "/api/status": [
+     "program",
+     "video.width",
+     "video.height"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 4000,
+   "input": [
+    {
+     "type": "type",
+     "text": "D:\nAUTOPLAY\n"
+    }
+   ]
+  },
+  {
+   "ms": 8000,
+   "shot": "language",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 396,
+     "y": 232
+    }
+   ]
+  },
+  {
+   "ms": 13000,
+   "shot": "autoplay",
+   "input": [
+    {
+     "type": "type",
+     "text": "\n"
+    }
+   ]
+  },
+  {
+   "ms": 18000,
+   "shot": "welcome",
+   "input": [
+    {
+     "type": "type",
+     "text": "\n"
+    }
+   ]
+  },
+  {
+   "ms": 26000,
+   "shot": "warning",
+   "input": [
+    {
+     "type": "type",
+     "text": "\n"
+    }
+   ]
+  },
+  {
+   "ms": 34000,
+   "shot": "components",
+   "input": [
+    {
+     "type": "type",
+     "text": "\n"
+    }
+   ]
+  },
+  {
+   "ms": 50000,
+   "shot": "directx",
+   "input": [
+    {
+     "type": "type",
+     "text": "\n"
+    }
+   ]
+  },
+  {
+   "ms": 56000,
+   "shot": "directx-now",
+   "input": [
+    {
+     "type": "type",
+     "text": "n"
+    }
+   ]
+  },
+  {
+   "ms": 62000,
+   "shot": "installed",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 400,
+     "y": 418
+    }
+   ]
+  },
+  {
+   "ms": 68000,
+   "shot": "t068"
+  },
+  {
+   "ms": 74000,
+   "shot": "t074"
+  },
+  {
+   "ms": 80000,
+   "shot": "t080"
+  },
+  {
+   "ms": 86000,
+   "shot": "t086",
+   "input": [
+    {
+     "type": "type",
+     "text": "\n"
+    }
+   ]
+  },
+  {
+   "ms": 92000,
+   "shot": "t092",
+   "input": [
+    {
+     "type": "type",
+     "text": "\n"
+    }
+   ]
+  },
+  {
+   "ms": 100000,
+   "shot": "t100"
+  }
+ ]
+}

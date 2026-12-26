@@ -1,15 +1,16 @@
 //! The Roland MPU-401 MIDI interface at 330h/331h, in UART mode: MIDI bytes
-//! a program writes go to a synthesizer. That is `rustysynth` playing a
-//! SoundFont (with the `midi` feature), the Gravis Ultrasound patch set
-//! played by `gus::synth`, a Roland MT-32 played by munt (`mt32`), a Roland
-//! Sound Canvas (`sc55`), or a MIDI port of the host (`midiout`, with the
-//! `hostmidi` feature). Without one
-//! the interface is still there, so programs that detect it work, but it
-//! plays nothing.
+//! a program writes go to a synthesizer. That is OxiSynth playing a
+//! SoundFont (`soundfont`, with the `midi` feature), the Gravis Ultrasound
+//! patch set played by `gus::synth`, a Roland MT-32 played by munt
+//! (`mt32`), a Roland Sound Canvas (`sc55`), or a MIDI port of the host
+//! (`midiout`, with the `hostmidi` feature). Without one the interface is
+//! still there, so programs that detect it work, but it plays nothing.
 
 pub mod midi_shadow;
 #[cfg(all(feature = "hostmidi", not(target_arch = "wasm32")))]
 pub mod midiout;
+#[cfg(feature = "midi")]
+mod soundfont;
 
 use std::collections::VecDeque;
 
@@ -19,9 +20,6 @@ use rust_dos_gus::synth::GusSynth;
 
 /// Acknowledge byte for commands.
 const ACK: u8 = 0xFE;
-/// Frames the synthesizer renders at a time.
-#[cfg(feature = "midi")]
-const BLOCK: usize = 64;
 /// Longest System Exclusive message kept for the synthesizer: more than
 /// the MT-32's largest (a bank of timbres goes in messages of up to 256
 /// bytes of data).
@@ -30,11 +28,7 @@ const SYSEX_MAX: usize = 8192;
 enum Synth {
     None,
     #[cfg(feature = "midi")]
-    SoundFont {
-        synth: Box<rustysynth::Synthesizer>,
-        /// A block of rendered frames and how many were used.
-        block: (Vec<f32>, Vec<f32>, usize),
-    },
+    SoundFont(Box<soundfont::SoundFontSynth>),
     Gus(Box<GusSynth>),
     #[cfg(not(target_arch = "wasm32"))]
     Mt32(Box<rust_dos_mt32::Mt32>),
@@ -50,10 +44,7 @@ impl Synth {
         match self {
             Synth::None => {}
             #[cfg(feature = "midi")]
-            Synth::SoundFont { synth, block } => {
-                synth.reset();
-                block.2 = BLOCK;
-            }
+            Synth::SoundFont(synth) => synth.reset(),
             Synth::Gus(synth) => synth.reset(),
             #[cfg(not(target_arch = "wasm32"))]
             Synth::Mt32(synth) => synth.notes_off(),
@@ -67,9 +58,7 @@ impl Synth {
         match self {
             Synth::None => {}
             #[cfg(feature = "midi")]
-            Synth::SoundFont { synth, .. } => {
-                synth.process_midi_message((status & 0x0F) as i32, (status & 0xF0) as i32, d1 as i32, d2 as i32)
-            }
+            Synth::SoundFont(synth) => synth.message(status, d1, d2),
             Synth::Gus(synth) => synth.message(status, d1, d2),
             #[cfg(not(target_arch = "wasm32"))]
             Synth::Mt32(synth) => synth.message(status, d1, d2),
@@ -110,6 +99,13 @@ pub struct Mpu401 {
     /// The channels whose notes don't reach the synthesizer (the
     /// visualizer's), a bit each.
     mute: u16,
+    /// What to tell the user of having no synthesizer, where there should
+    /// be one, once a program plays a note: a title and details.
+    lacks: Option<(String, String)>,
+    /// Whether the program running has played one.
+    told: bool,
+    /// `lacks` when one has, for the frontend to show.
+    unheard: Option<(String, String)>,
 }
 
 impl Default for Mpu401 {
@@ -131,6 +127,9 @@ impl Mpu401 {
             synth: Synth::None,
             held: [[0; 128]; 16],
             mute: 0,
+            lacks: None,
+            told: false,
+            unheard: None,
         }
     }
 
@@ -142,6 +141,22 @@ impl Mpu401 {
     /// Play nothing.
     pub fn remove_synth(&mut self) {
         self.synth = Synth::None;
+        self.lacks = None;
+        self.told = false;
+        self.unheard = None;
+    }
+
+    /// Play nothing, though something should: `title` and `detail` are for
+    /// the user once a program plays a note.
+    pub fn lack_synth(&mut self, title: &str, detail: &str) {
+        self.remove_synth();
+        self.lacks = Some((title.to_string(), detail.to_string()));
+    }
+
+    /// What to tell the user of the notes a program has begun to play and
+    /// nothing plays, once for each program.
+    pub fn take_unheard(&mut self) -> Option<(String, String)> {
+        self.unheard.take()
     }
 
     /// Which synthesizer plays: "soundfont", "gus", "mt32", "sc55", "host"
@@ -150,7 +165,7 @@ impl Mpu401 {
         match self.synth {
             Synth::None => "none",
             #[cfg(feature = "midi")]
-            Synth::SoundFont { .. } => "soundfont",
+            Synth::SoundFont(_) => "soundfont",
             Synth::Gus(_) => "gus",
             #[cfg(not(target_arch = "wasm32"))]
             Synth::Mt32(_) => "mt32",
@@ -205,15 +220,8 @@ impl Mpu401 {
     /// Load a SoundFont for the synthesizer.
     #[cfg(feature = "midi")]
     pub fn load_soundfont(&mut self, path: &std::path::Path) -> Result<(), String> {
-        let mut file = std::fs::File::open(path).map_err(|e| format!("{}: {}", path.display(), e))?;
-        let font = rustysynth::SoundFont::new(&mut file).map_err(|e| format!("{}: {:?}", path.display(), e))?;
-        let settings = rustysynth::SynthesizerSettings::new(rust_dos_audio_core::RATE as i32);
-        let synth = rustysynth::Synthesizer::new(&std::sync::Arc::new(font), &settings)
-            .map_err(|e| format!("{:?}", e))?;
-        self.synth = Synth::SoundFont {
-            synth: Box::new(synth),
-            block: (vec![0.0; BLOCK], vec![0.0; BLOCK], BLOCK),
-        };
+        let synth = soundfont::SoundFontSynth::new(path)?;
+        self.synth = Synth::SoundFont(Box::new(synth));
         Ok(())
     }
 
@@ -231,6 +239,7 @@ impl Mpu401 {
         self.shadow.reset_channels();
         self.synth.silence();
         self.held = [[0; 128]; 16];
+        self.told = false;
     }
 
     /// The notes held on each channel, by velocity.
@@ -337,6 +346,10 @@ impl Mpu401 {
         if note_on && self.mute >> ch & 1 != 0 {
             return;
         }
+        if note_on && !self.told && self.lacks.is_some() {
+            self.told = true;
+            self.unheard = self.lacks.clone();
+        }
         self.synth.message(status, d1, d2);
     }
 
@@ -358,13 +371,16 @@ impl Mpu401 {
     }
 
     /// Whether `render` gives silence and nothing in the synthesizer moves
-    /// on: no synthesizer, or the Ultrasound patches' with no voice
-    /// sounding (others run on their own).
+    /// on: no synthesizer, the Ultrasound patches' with no voice sounding,
+    /// or a SoundFont's before its first note, where only the phase of its
+    /// chorus would (others run on their own).
     #[inline]
     pub fn is_idle(&self) -> bool {
         match &self.synth {
             Synth::None => true,
             Synth::Gus(synth) => synth.active_voices() == 0,
+            #[cfg(feature = "midi")]
+            Synth::SoundFont(synth) => synth.is_idle(),
             #[allow(unreachable_patterns)]
             _ => false,
         }
@@ -375,15 +391,7 @@ impl Mpu401 {
         match &mut self.synth {
             Synth::None => (0.0, 0.0),
             #[cfg(feature = "midi")]
-            Synth::SoundFont { synth, block: (left, right, at) } => {
-                if *at == BLOCK {
-                    synth.render(left, right);
-                    *at = 0;
-                }
-                let frame = (left[*at] * 32767.0, right[*at] * 32767.0);
-                *at += 1;
-                frame
-            }
+            Synth::SoundFont(synth) => synth.render(),
             Synth::Gus(synth) => synth.render(),
             #[cfg(not(target_arch = "wasm32"))]
             Synth::Mt32(synth) => synth.render(),
@@ -395,7 +403,7 @@ impl Mpu401 {
 }
 
 // The synthesizer is the host's; `after_load` tells it what it missed.
-rust_dos_savestate::state_fields!(Mpu401 { read_buf, status, data, have, in_sysex, sysex, shadow } skip { synth, held, mute });
+rust_dos_savestate::state_fields!(Mpu401 { read_buf, status, data, have, in_sysex, sysex, shadow } skip { synth, held, mute, lacks, told, unheard });
 
 #[cfg(test)]
 mod tests {
@@ -427,5 +435,33 @@ mod tests {
             mpu.write_data(b);
         }
         assert_eq!((mpu.status, mpu.have, mpu.data[0]), (0x90, 1, 0x40));
+    }
+
+    /// Without a synthesizer where there should be one, the first note a
+    /// program plays is told of, and no other message or later note until
+    /// the next program.
+    #[test]
+    fn the_first_note_that_nothing_plays_is_told_once() {
+        let mut mpu = Mpu401::new();
+        mpu.lack_synth("No instruments", "Get some");
+        // An instrument picked, and a note on with no velocity: its end.
+        for b in [0xC0, 0x05, 0x90, 0x3C, 0x00] {
+            mpu.write_data(b);
+        }
+        assert_eq!(mpu.take_unheard(), None);
+        for b in [0x90, 0x3C, 0x40] {
+            mpu.write_data(b);
+        }
+        let told = ("No instruments".to_string(), "Get some".to_string());
+        assert_eq!(mpu.take_unheard(), Some(told.clone()));
+        for b in [0x90, 0x3E, 0x40] {
+            mpu.write_data(b);
+        }
+        assert_eq!(mpu.take_unheard(), None);
+        mpu.reset();
+        for b in [0x90, 0x3E, 0x40] {
+            mpu.write_data(b);
+        }
+        assert_eq!(mpu.take_unheard(), Some(told));
     }
 }

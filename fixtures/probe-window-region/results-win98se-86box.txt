@@ -1,0 +1,49 @@
+== plain
+shown: across .- .- bI bI bI bI bI .- .- .- , down .- .- .- gC gC bI gC gC .- .- 
+  top's clip box: 2, 20 30 70 80
+  child's: 2, 10 20 60 70
+  inner's: 2, 10 0 60 10
+child drawn on: across .- .- yI yI yI yI yI .- .- .- , down .- .- .- yC yC yI yC yC .- .- 
+inner drawn on: across .- .- yI yI yI yI yI .- .- .- , down .- .- .- yC yC yI yC yC .- .- 
+a region of the child's too: across .- .- yI yI yI rT rT .- .- .- , down .- .- .- rT rT rT rT rT .- .- 
+  child's: 2, 10 20 40 70
+  inner's: 2, 10 0 40 10
+the top's taken away: across rT bI yI yI yI rT rT rT rT rT , down rT rT rT rT rT rT rT rT rT rT 
+  inner's: 2, 0 0 40 10
+== clipchildren
+shown: across .- .- bI bI bI bI bI .- .- .- , down .- .- .- gC gC bI gC gC .- .- 
+  top's clip box: 1, 0 0 0 0
+  child's: 2, 10 20 60 70
+  inner's: 2, 10 0 60 10
+child drawn on: across .- .- yI yI yI yI yI .- .- .- , down .- .- .- yC yC yI yC yC .- .- 
+inner drawn on: across .- .- yI yI yI yI yI .- .- .- , down .- .- .- yC yC yI yC yC .- .- 
+a region of the child's too: across .- .- yI yI yI rT rT .- .- .- , down .- .- .- rT rT rT rT rT .- .- 
+  child's: 2, 10 20 40 70
+  inner's: 2, 10 0 40 10
+the top's taken away: across rT bI yI yI yI rT rT rT rT rT , down rT rT rT rT rT rT rT rT rT rT 
+  inner's: 2, 0 0 40 10
+== own DC
+shown: across .- .- bI bI bI bI bI .- .- .- , down .- .- .- gC gC bI gC gC .- .- 
+  top's clip box: 2, 20 30 70 80
+  child's: 2, 10 20 60 70
+  inner's: 2, 10 0 60 10
+child drawn on: across .- .- yI yI yI yI yI .- .- .- , down .- .- .- yC yC yI yC yC .- .- 
+inner drawn on: across .- .- yI yI yI yI yI .- .- .- , down .- .- .- yC yC yI yC yC .- .- 
+a region of the child's too: across .- .- yI yI yI rT rT .- .- .- , down .- .- .- rT rT rT rT rT .- .- 
+  child's: 2, 10 20 40 70
+  inner's: 2, 10 0 40 10
+the top's taken away: across rT bI yI yI yI rT rT rT rT rT , down rT rT rT rT rT rT rT rT rT rT 
+  inner's: 2, 0 0 40 10
+== parent's DC
+shown: across .- .- bI bI bI bI bI .- .- .- , down .- .- .- gC gC bI gC gC .- .- 
+  top's clip box: 2, 20 30 70 80
+  child's: 2, 10 20 60 70
+  inner's: 2, 10 0 60 10
+child drawn on: across .- .- yI yI yI yI yI .- .- .- , down .- .- .- yC yC yI yC yC .- .- 
+inner drawn on: across .- .- yI yI yI yI yI .- .- .- , down .- .- .- yC yC yI yC yC .- .- 
+a region of the child's too: across .- .- yI yI yI rT rT .- .- .- , down .- .- .- rT rT rT rT rT .- .- 
+  child's: 2, 10 20 60 70
+  inner's: 2, 10 0 40 10
+the top's taken away: across rT bI yI yI yI rT rT gT gT rT , down rT gT gT rT rT rT rT rT gT rT 
+  inner's: 2, 0 0 40 10
+done

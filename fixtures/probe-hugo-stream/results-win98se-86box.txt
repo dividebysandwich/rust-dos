@@ -1,0 +1,33 @@
+run 1
+   0 s  process started
+   0 s  DLL at 34000000
+   0 s  DLL at 34300000
+   1 s  DLL at 34600000
+   6 s  slot 0: in memory, length 0, position 0, flag before 0
+   7 s  slot 1: in memory, length 0, position 0, flag before 0
+   9 s  slot 2: in memory, length 0, position 0, flag before 0
+  10 s  slot 1: in memory, length 0, position 0, flag before 0
+  11 s  slot 2: in memory, length 0, position 0, flag before 0
+  15 s  slot 1: in memory, length 0, position 0, flag before 0
+  15 s  slot 2: in memory, length 0, position 0, flag before 0
+  24 s  slot 0: in memory, loops, length 0, position 0, flag before 0
+  25 s  slot 1: in memory, length 0, position 0, flag before 0
+  60 s  slot 1: in memory, length 0, position 0, flag before 0
+  65 s  slot 0: streamed, loops, length 193280, position 44100, flag before 1
+  67 s  slot 1: streamed, length 43455, position 22050, flag before 0
+  69 s  slot 2: streamed, length 58726, position 44100, flag before 0
+  70 s  slot 0: streamed, length 372639, position 22050, flag before 1
+  70 s  slot 1: streamed, loops, length 192520, position 44100, flag before 0
+  77 s  slot 2: streamed, length 30399, position 22050, flag before 0
+  79 s  slot 2: streamed, length 46399, position 22050, flag before 0
+  79 s  slot 3: streamed, length 30272, position 22050, flag before 0
+  80 s  slot 1: streamed, length 66175, position 22050, flag before 1
+  84 s  slot 1: streamed, loops, length 192520, position 44100, flag before 0
+  91 s  slot 0: streamed, length 30399, position 22050, flag before 0
+  93 s  slot 0: streamed, length 46399, position 22050, flag before 0
+  93 s  slot 2: streamed, length 30272, position 22050, flag before 0
+  95 s  first chance exception C0000005 at 346016B9, read FFFFFFFF
+  95 s  second chance exception C0000005 at 346016B9, read FFFFFFFF
+  95 s  Hugo
+  95 s  stopped
+done

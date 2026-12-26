@@ -31,7 +31,9 @@ use std::path::Path;
 use std::rc::Rc;
 
 use super::Renderer;
-use super::host::{ToadForcePicture, VoodooRun, toadforce_on_gl, voodoo_on_gl};
+use super::host::{
+    Card, ToadForcePicture, VoodooRun, draws_in_software, toadforce_on_gl, voodoo_on_gl,
+};
 use crate::bus::Bus;
 use crate::setup_guard::{self, SetupGuard};
 use crate::toadforce::gl::{HostSlot, SETUP_CRASHED, SETUP_MARK};
@@ -57,8 +59,6 @@ pub struct CardsGl {
     voodoo: Rc<RefCell<Option<VoodooGl>>>,
     /// Why OpenGL can't draw the 3dfx card, once it couldn't.
     voodoo_failed: Option<String>,
-    /// Whether the log said why OpenGL doesn't draw the 3dfx card.
-    voodoo_said: bool,
     /// Whether the log said why a Banshee's 2D operations stay on the CPU.
     gpu_2d_said: bool,
     /// The mark that the 3dfx card's renderer is being set up, kept to
@@ -66,8 +66,6 @@ pub struct CardsGl {
     voodoo_guard: Option<SetupGuard>,
     /// The ToadForce's renderer, made the first time a card asks for one.
     toadforce: HostSlot,
-    /// Whether the log said why OpenGL doesn't draw the ToadForce.
-    toadforce_said: bool,
     /// The mark that the ToadForce's renderer is being set up, kept to
     /// the frame after.
     toadforce_guard: Option<SetupGuard>,
@@ -89,11 +87,9 @@ impl CardsGl {
             texture_barrier,
             voodoo: Rc::new(RefCell::new(None)),
             voodoo_failed: None,
-            voodoo_said: false,
             gpu_2d_said: false,
             voodoo_guard: None,
             toadforce: HostSlot::default(),
-            toadforce_said: false,
             toadforce_guard: None,
         }
     }
@@ -141,6 +137,9 @@ impl CardsGl {
         };
         if !want || self.voodoo_failed.is_some() {
             card.set_mirror(false);
+            if let Some(problem) = self.voodoo_failed.as_deref().filter(|_| want) {
+                draws_in_software(bus, Card::Voodoo, renderer, problem, true);
+            }
             self.drop_voodoo();
             return VoodooRun::default();
         }
@@ -230,13 +229,7 @@ impl CardsGl {
             card.set_mirror(false);
         }
         self.drop_voodoo();
-        if !std::mem::replace(&mut self.voodoo_said, true) {
-            bus.log_string(&format!(
-                "[3DFX] renderer={}: {}; the software renderer draws",
-                renderer.name(),
-                problem
-            ));
-        }
+        draws_in_software(bus, Card::Voodoo, renderer, &problem, true);
         self.voodoo_failed = Some(problem);
         VoodooRun { shown: false, changed: true }
     }
@@ -245,13 +238,15 @@ impl CardsGl {
     /// for it (`toadforce_on_gl`), or the card's own rasteriser
     /// otherwise. Called every frame: a new machine's card, or one whose
     /// link is to a context that is gone, gets the renderer, and a
-    /// changed setting takes effect. The renderer's setup is marked in
+    /// changed setting takes effect, `scale` (`toadforce_scale`)
+    /// included. The renderer's setup is marked in
     /// `dir` (None marks none). True if the card's picture now comes from
     /// card memory again, which the frontend draws all of then.
     pub fn run_toadforce(
         &mut self,
         bus: &mut Bus,
         renderer: Renderer,
+        scale: u32,
         dir: Option<&Path>,
     ) -> bool {
         // A frame went by since the renderer was set up, whatever the
@@ -264,15 +259,25 @@ impl CardsGl {
             for note in self.toadforce.notes() {
                 bus.log_string(&note);
             }
-            if bus.toadforce_hosted() && self.toadforce.linked() {
+            let hosted = bus.toadforce_hosted() && self.toadforce.linked();
+            // The renderer is there, but gave up in a draw.
+            if let Some(problem) = self.toadforce.problem().filter(|_| hosted) {
+                draws_in_software(bus, Card::ToadForce, renderer, problem, true);
+            }
+            if hosted && self.toadforce.scale().0 == scale {
                 return false;
+            }
+            if hosted {
+                // Another scale: the renderer starts over from what card
+                // memory then holds.
+                bus.toadforce_set_host(None);
+                bus.vga.mark_dirty_full();
             }
             if self.toadforce.unmade() {
                 let force = renderer == Renderer::OpenGl;
                 match setup_guard::begin(dir, SETUP_MARK, &self.setup_key, force) {
                     setup_guard::Begin::Go(guard) => self.toadforce_guard = guard,
                     setup_guard::Begin::Crashed => {
-                        bus.log_string(&format!("[TOADFORCE] {SETUP_CRASHED}"));
                         self.toadforce.refuse(SETUP_CRASHED.to_string());
                     }
                 }
@@ -281,7 +286,7 @@ impl CardsGl {
                     bus.flush_log();
                 }
             }
-            let linked = self.toadforce.link(&self.gl, self.glsl).map_err(str::to_string);
+            let linked = self.toadforce.link(&self.gl, self.glsl, scale).map_err(str::to_string);
             for note in self.toadforce.notes() {
                 bus.log_string(&note);
             }
@@ -290,7 +295,7 @@ impl CardsGl {
                     bus.toadforce_set_host(Some(link));
                     bus.log_string("[TOADFORCE] OpenGL draws the card's triangles");
                     bus.flush_log();
-                    return false;
+                    return hosted;
                 }
                 Err(problem) => {
                     self.toadforce_guard = None;
@@ -300,13 +305,8 @@ impl CardsGl {
         } else {
             None
         };
-        // `auto` settles for the software renderer without a word.
-        if let Some(problem) = problem.filter(|_| renderer == Renderer::OpenGl)
-            && !std::mem::replace(&mut self.toadforce_said, true)
-        {
-            bus.log_string(&format!(
-                "[TOADFORCE] renderer=opengl: {problem}; the software renderer draws"
-            ));
+        if let Some(problem) = problem {
+            draws_in_software(bus, Card::ToadForce, renderer, &problem, true);
         }
         // A link to a renderer that doesn't draw, or to a context that is
         // gone, goes.
@@ -347,9 +347,9 @@ impl CardsGl {
     ) -> Option<(glow::Texture, (u32, u32), u32)> {
         if let Some(picture) = toadforce {
             let ramp = picture.ramp.as_ref();
-            let (texture, size) =
+            let shown =
                 self.toadforce.composite(&picture.surface, ramp, screen, base, over)?;
-            return Some((texture, size, 1));
+            return Some(shown);
         }
         let mut voodoo = self.voodoo.borrow_mut();
         let voodoo = voodoo.as_mut()?;

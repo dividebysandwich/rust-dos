@@ -1,0 +1,30 @@
+[package]
+name = "oxisynth"
+version = "0.1.0"
+edition = "2021"
+
+authors = ["Poly <marynczak.bartlomiej@gmail.com>"]
+description = "Rust soundfont synthesizer"
+keywords = ["soundfont", "midi", "synthesizer", "audio", "music"]
+categories = ["multimedia::audio"]
+license = "LGPL-2.1"
+repository = "https://github.com/PolyMeilex/oxisynth"
+documentation = "https://docs.rs/oxisynth"
+
+[features]
+i16-out = ["getrandom", "rand"]
+sf3 = ["lewton"]
+
+[dependencies]
+oxisynth-chorus = "0.1.0"
+oxisynth-reverb = "0.1.0"
+soundfont = { version = "0.1.0", path = "../soundfont" }
+log = "0.4.14"
+
+bitflags = "2.4"
+
+# i16-out
+getrandom = { version = "0.3", optional = true }
+rand = { version = "0.9.1", optional = true }
+
+lewton = { version = "0.10.2", optional = true }

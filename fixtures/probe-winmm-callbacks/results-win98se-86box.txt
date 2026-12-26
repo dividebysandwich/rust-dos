@@ -1,0 +1,46 @@
+waveOutGetNumDevs 1 midiOutGetNumDevs 2
+== waveOut, normal priority
+waveOutOpen: 0: 3BBother |ret
+waveOutReset, nothing written: 0: |ret
+waveOutReset, 4 blocks: 0: 3BD(0 flags 3)other 3BD(1 flags 3)other 3BD(2 flags 3)other 3BD(3 flags 3)other |ret
+waveOutReset, 4 blocks: 0: 3BD(0 flags 3)other 3BD(1 flags 3)other 3BD(2 flags 3)other 3BD(3 flags 3)other |ret
+waveOutReset, 4 blocks: 0: 3BD(0 flags 3)other 3BD(1 flags 3)other 3BD(2 flags 3)other 3BD(3 flags 3)other |ret
+waveOutPause, 2 blocks: 0: |ret
+waveOutReset, paused: 0: 3BD(0 flags 3)other 3BD(1 flags 3)other |ret
+reset and write, then waveOutReset: 0: 3BD(0 flags 3)other 3BD(1 flags 3)other 3BD(2 flags 3)other |ret |written 3BD(3 flags 3)other |ret
+waveOutReset, slow function: 0: 3BD(0 flags 3)other/end 3BD(1 flags 3)other/end 3BD(2 flags 3)other/end |ret
+waveOutClose: 0: 3BCother |ret
+== midiStream, normal priority
+midiStreamOpen: 0: 3C7other |ret
+midiOutReset, 3 buffers: 0: 3C9(0 flags B)other 3C9(1 flags B)other 3C9(2 flags B)other |ret
+midiStreamStop, 3 buffers: 0: 3C9(0 flags B)other 3C9(1 flags B)other 3C9(2 flags B)other |ret
+midiOutReset, slow function: 0: 3C9(0 flags B)other/end 3C9(1 flags B)other/end 3C9(2 flags B)other/end |ret
+midiStreamClose, 3 buffers: 0: 3C9(0 flags B)other 3C9(1 flags B)other 3C9(2 flags B)other 3C8other |ret
+== midiOut, normal priority
+midiOutOpen: 0: 3C7other |ret
+midiOutLongMsg: 0: 3C9(0 flags 3)other |ret
+midiOutReset: 0: |ret
+midiOutClose: 0: 3C8other |ret
+== waveOut, time critical
+waveOutOpen: 0: 3BBother |ret
+waveOutReset, nothing written: 0: |ret
+waveOutReset, 4 blocks: 0: 3BD(0 flags 3)other 3BD(1 flags 3)other 3BD(2 flags 3)other 3BD(3 flags 3)other |ret
+waveOutReset, 4 blocks: 0: 3BD(0 flags 3)other 3BD(1 flags 3)other 3BD(2 flags 3)other 3BD(3 flags 3)other |ret
+waveOutReset, 4 blocks: 0: 3BD(0 flags 3)other 3BD(1 flags 3)other 3BD(2 flags 3)other 3BD(3 flags 3)other |ret
+waveOutPause, 2 blocks: 0: |ret
+waveOutReset, paused: 0: 3BD(0 flags 3)other 3BD(1 flags 3)other |ret
+reset and write, then waveOutReset: 0: 3BD(0 flags 3)other 3BD(1 flags 3)other 3BD(2 flags 3)other |ret |written 3BD(3 flags 3)other |ret
+waveOutReset, slow function: 0: 3BD(0 flags 3)other/end 3BD(1 flags 3)other/end 3BD(2 flags 3)other/end |ret
+waveOutClose: 0: 3BCother |ret
+== midiStream, time critical
+midiStreamOpen: 0: |ret 3C7other
+midiOutReset, 3 buffers: 0: 3C9(0 flags B)other 3C9(1 flags B)other 3C9(2 flags B)other |ret
+midiStreamStop, 3 buffers: 0: |ret 3C9(0 flags B)other 3C9(1 flags B)other 3C9(2 flags B)other
+midiOutReset, slow function: 0: 3C9(0 flags B)other/end 3C9(1 flags B)other/end 3C9(2 flags B)other/end |ret
+midiStreamClose, 3 buffers: 0: 3C9(0 flags B)other 3C9(1 flags B)other 3C9(2 flags B)other 3C8other |ret
+== midiOut, time critical
+midiOutOpen: 0: 3C7other |ret
+midiOutLongMsg: 0: |ret 3C9(0 flags 3)other
+midiOutReset: 0: |ret
+midiOutClose: 0: 3C8other |ret
+done

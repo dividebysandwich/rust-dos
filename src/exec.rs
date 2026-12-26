@@ -8,6 +8,7 @@
 
 use iced_x86::{Decoder, DecoderOptions, Instruction};
 
+use crate::host_guard::Actor;
 use crate::bus::{Bus, GEN_SHIFT};
 use crate::command::{CommandDispatcher, split_command, unquote};
 use crate::cpu::{ATTR_DB, CR0_PG, Cpu, CpuFlags, CpuState, Fault, IntSource, SHELL_SEGMENT, Seg};
@@ -243,6 +244,12 @@ fn run<const HOT: bool, const DYN: bool, const PROF: bool>(cpu: &mut Cpu, fetch:
                 crate::win32::timer(cpu);
                 flush_stale_tlb(cpu);
             }
+        }
+
+        // A batch that takes the host long hands over its sound so far.
+        if cpu.bus.audio_feed.looks.wanted() {
+            crate::soundwatch::look(cpu);
+            continue;
         }
 
         if deliver_interrupts(cpu) {
@@ -545,7 +552,7 @@ fn shell_services(cpu: &mut Cpu) -> Shell {
     // the next and feed it through the same path as a typed command. The
     // line is echoed at a synthesized prompt, MS-DOS style, unless ECHO is
     // off or it begins with '@'. Ctrl+C ends the batch files.
-    let mut from_batch = false;
+    let mut from_batch = None;
     if cpu.pending_command.is_none() && cpu.batch.is_active() && cpu.shell_wait.is_none() && cpu.at_shell_prompt() {
         if take_ctrl_c(cpu) {
             cpu.batch.clear();
@@ -553,7 +560,7 @@ fn shell_services(cpu: &mut Cpu) -> Shell {
         } else if let Some(line) = cpu.batch.next_line(&cpu.environment) {
             crate::shell::echo_batch_line(cpu, &line);
             cpu.pending_command = Some(line.text);
-            from_batch = true;
+            from_batch = Some(line.by);
             cpu.bus.clock.stall(BATCH_LINE_NS);
         }
     }
@@ -570,10 +577,13 @@ fn shell_services(cpu: &mut Cpu) -> Shell {
         }
         // A batch file a batch line starts takes the place of the one
         // running.
-        cpu.batch.dispatching = from_batch;
+        cpu.batch.dispatching = from_batch.is_some();
+        // Once a program has run, what is typed can be its.
+        let typed = if cpu.guest_ran { Actor::Guest } else { Actor::Host };
+        cpu.actor = from_batch.unwrap_or(typed);
         run_command_line(cpu, &cmd);
         cpu.batch.dispatching = false;
-        if from_batch {
+        if from_batch.is_some() {
             cpu.batch.settle();
         }
         // A program loaded from a slow disk starts once it's read.
@@ -630,8 +640,24 @@ pub fn run_command_line(cpu: &mut Cpu, cmd: &str) {
     if stages.len() > 1 {
         return start_pipe(cpu, &stages);
     }
-    let (cmd, redirect) = take_redirections(cmd);
+    // The command that an IF or FOR runs makes the redirections of the line.
+    // For FOR that is what Windows 98 SE does. For IF it is a chosen
+    // departure: there the file after `>` is made before IF looks, so that
+    // `IF NOT EXIST X ECHO Y > X` finds X and writes nothing, and one whose
+    // condition is false still makes the file (fixtures/probe-quoted-names,
+    // [377] to [380]). Here such a line in a player's batch file does what it
+    // says, and a false condition empties no file.
+    let name = split_command(cmd).0;
+    let inner = ["IF", "FOR"].iter().any(|n| name.eq_ignore_ascii_case(n));
+    let (typed, mut redirect) = match inner {
+        true => (cmd.to_string(), Redirections::default()),
+        false => split_redirections(cmd),
+    };
+    let cmd = typed.trim_end().to_string();
     let (command, args) = split_command(&cmd);
+    // What a program gets for its command tail has the blanks at the end
+    // of the line too.
+    let tail = &typed[cmd.len() - args.len()..];
     if names_nothing(cpu, command, args) {
         return;
     }
@@ -642,16 +668,63 @@ pub fn run_command_line(cpu: &mut Cpu, cmd: &str) {
     let to_console = redirect.output.as_ref().is_some_and(|(path, _)| {
         crate::disk::char_device(path) == Some(crate::disk::CharDevice::Con)
     });
+    // The output file is the one that the name means now, before a CD or a
+    // change of the drive.
+    let folder = redirect.output.as_ref().and_then(|(path, _)| {
+        by_names_of(cpu, &redirect, |cpu| cpu.bus.disk.qualify_directory(path))
+    });
+    if let Some((path, _)) = &mut redirect.output
+        && crate::disk::char_device(path).is_none()
+        && let Some(folder) = folder
+    {
+        let name = path.rfind(['\\', '/', ':']).map_or(0, |i| i + 1);
+        *path = format!("{}\\{}", folder.trim_end_matches('\\'), &path[name..]);
+    }
+    // A file to read that isn't there, or one to write that can't be made,
+    // and nothing runs (fixtures/probe-quoted-names).
+    if let Some(path) = &redirect.input
+        && crate::disk::char_device(path).is_none()
+        && by_names_of(cpu, &redirect, |cpu| cpu.bus.disk.file_data(path)).is_none()
+    {
+        crate::video::print_string(cpu, "File not found\r\n");
+        return;
+    }
+    // The output file is made before the command runs and before a program
+    // is looked for, as COMMAND.COM and DOSBox make it: for a program, for
+    // a batch file (whose output still goes to the screen) and for a
+    // command that isn't found, whose message stays on the screen. Wolf
+    // runs `POWER.EXE > C:POWERFL` through COMMAND.COM and opens the file
+    // whether POWER.EXE was there or not.
+    //
+    // Before a built-in, a file that is there keeps what it has until the
+    // output replaces it. COMMAND.COM empties it first, so that
+    // `SORT <LIST.TXT >LIST.TXT` loses the list, which rust-dos has always
+    // sorted in place.
+    let keeps = crate::command::is_builtin(command);
+    if let Some((path, append)) = &redirect.output
+        && !by_names_of(cpu, &redirect, |cpu| create_output(&mut cpu.bus, path, *append || keeps))
+    {
+        crate::video::print_string(cpu, "File creation error\r\n");
+        return;
+    }
+    // What a built-in reads (a CALL passes it on to the command it runs).
+    let outer_input = cpu.stdin_redirect.clone();
+    if let Some(path) = &redirect.input {
+        cpu.stdin_redirect = by_names_of(cpu, &redirect, |cpu| redirected_input(cpu, path));
+    }
     if redirect.output.is_some() && !to_console {
         cpu.stdout_capture = Some(Vec::new());
     }
-    // What a built-in reads (the command line of an IF or FOR passes it
-    // on to the command it runs).
-    let outer_input = cpu.stdin_redirect.clone();
-    if let Some(path) = &redirect.input {
-        cpu.stdin_redirect = redirected_input(cpu, path);
-    }
-    let builtin = CommandDispatcher::new().dispatch(cpu, command, args);
+    // What the command mounts, and what lies beside that, is opened for the
+    // player or for what the machine was given (beside.rs).
+    let _opening = match cpu.actor {
+        Actor::Host => crate::beside::Opening::as_player(),
+        Actor::Guest => crate::beside::Opening::of_given(&cpu.bus.disk.guard),
+    };
+    // A built-in that runs another command line hands on all of it.
+    let given = if crate::command::runs_a_line(command) { tail } else { args };
+    let builtin = CommandDispatcher::new().dispatch(cpu, command, given);
+    cpu.bus.log_listing_notes();
     if builtin
         && redirect.input.is_some()
         && let Some(input) = cpu.stdin_redirect.clone()
@@ -662,30 +735,25 @@ pub fn run_command_line(cpu: &mut Cpu, cmd: &str) {
     if let Some(captured) = cpu.stdout_capture.take()
         && builtin
     {
-        write_redirected(cpu, &redirect, &captured);
+        by_names_of(cpu, &redirect, |cpu| {
+            write_redirected(cpu, &redirect, &captured)
+        });
     }
     if builtin {
         // Built-in command executed. The shell continues.
         return;
     }
 
-    // With `almanac_auto`, the program waits for its settings first.
+    // With `almanac`, the program waits for its settings first.
     let plain = redirect.input.is_none() && redirect.output.is_none();
     if plain && crate::almanac::ask_first(cpu, &cmd, command) {
         return;
     }
-    // The output file is made before the program is looked for, as
-    // COMMAND.COM and DOSBox make it: for a program, for a batch file
-    // (whose output still goes to the screen) and for a command that isn't
-    // found, whose message stays on the screen. Wolf runs
-    // `POWER.EXE > C:POWERFL` through COMMAND.COM and opens the file
-    // whether POWER.EXE was there or not.
-    if let Some((path, append)) = &redirect.output {
-        create_output(&mut cpu.bus, path, *append);
-    }
-    match start(cpu, command, args.trim(), false, false) {
+    match start(cpu, command, tail, false, false) {
         None => bad_command(cpu),
-        Some(Started::Program) => redirect_program(cpu, &redirect),
+        Some(Started::Program) => {
+            by_names_of(cpu, &redirect, |cpu| redirect_program(cpu, &redirect));
+        }
         Some(Started::Batch) => {}
     }
 }
@@ -724,28 +792,32 @@ fn start_pipe(cpu: &mut Cpu, stages: &[String]) {
         return crate::video::print_string(cpu, "Intermediate file error during pipe\r\n");
     };
     // The pipe's redirections go after the command's own, and take their
-    // place.
+    // place. No blank comes before them, as a program's command tail would
+    // have it.
     let lines = (1..stages.len())
         .map(|i| match files.get(i) {
-            Some(output) => format!("{} <{} >{}", stages[i].trim_end(), files[i - 1], output),
-            None => format!("{} <{}", stages[i].trim_end(), files[i - 1]),
+            Some(output) => format!("{}<{}>{}", stages[i], files[i - 1], output),
+            None => format!("{}<{}", stages[i], files[i - 1]),
         })
         .collect();
     // Before the first command runs: a batch file or FOR it starts goes on
     // top, and the pipe on after it.
-    cpu.batch.push_pipe(lines, files.clone());
-    run_command_line(cpu, &format!("{} >{}", stages[0].trim_end(), files[0]));
+    cpu.batch.push_pipe(lines, files.clone(), cpu.actor);
+    run_command_line(cpu, &format!("{}>{}", stages[0], files[0]));
 }
 
 /// `count` new, empty files for a pipe, PIPEn.$$$: in the directory TEMP
 /// (or TMP) names, else at the root of the current drive, else of C:.
-/// None if they can't be made.
+/// None if they can't be made. The directory is in 8.3 names, since a
+/// redirection's name ends at a blank (`split_redirections`), as
+/// `SET TEMP=C:/My Temp` has.
 fn pipe_files(cpu: &mut Cpu, count: usize) -> Option<Vec<String>> {
     let current = crate::disk::drive_letter(cpu.bus.disk.get_current_drive());
     let directories = [cpu.get_env("TEMP"), cpu.get_env("TMP")]
         .into_iter()
         .flatten()
         .filter(|dir| cpu.bus.disk.is_directory(dir))
+        .map(|dir| crate::win32::kernel32::path::short_path(cpu, dir))
         .map(|dir| dir.trim_end_matches('\\').to_string())
         .chain([format!("{}:", current), "C:".to_string()]);
     for directory in directories.collect::<Vec<_>>() {
@@ -771,9 +843,17 @@ fn pipe_files(cpu: &mut Cpu, count: usize) -> Option<Vec<String>> {
     None
 }
 
+/// Run `call`, which opens or makes the files of `redirect`, as a long-name
+/// call if their names are in quotes.
+fn by_names_of<R>(cpu: &mut Cpu, redirect: &Redirections, call: impl FnOnce(&mut Cpu) -> R) -> R {
+    let was = cpu.bus.disk.set_long_name_call(redirect.quoted);
+    let result = call(cpu);
+    cpu.bus.disk.set_long_name_call(was);
+    result
+}
+
 /// What a built-in reads from `<file`: the file, nothing from a device
-/// other than CON (or a file that isn't there), or None, the keyboard,
-/// from CON.
+/// other than CON, or None, the keyboard, from CON.
 fn redirected_input(cpu: &Cpu, path: &str) -> Option<Vec<u8>> {
     match crate::disk::char_device(path) {
         Some(crate::disk::CharDevice::Con) => None,
@@ -789,11 +869,21 @@ pub struct Redirections {
     pub output: Option<(String, bool)>,
     /// `<file`.
     pub input: Option<String>,
+    /// Whether one of the names is in double quotes, which go: the files
+    /// are then found and made by their long names, as COMMAND.COM in
+    /// Windows 98 SE does for `>"My File.txt"`.
+    pub quoted: bool,
 }
 
 /// A command line without its redirections (`>file`, `>>file`, `<file`),
 /// and them. What comes after a '|' is left out (see `split_pipes`).
 pub fn take_redirections(line: &str) -> (String, Redirections) {
+    let (rest, redirect) = split_redirections(line);
+    (rest.trim_end().to_string(), redirect)
+}
+
+/// `take_redirections`, with the blanks at the end of the line.
+fn split_redirections(line: &str) -> (String, Redirections) {
     let mut redirect = Redirections::default();
     let mut rest = String::new();
     let mut chars = line.chars().peekable();
@@ -806,10 +896,28 @@ pub fn take_redirections(line: &str) -> (String, Redirections) {
             }
             '>' | '<' if !quoted => {
                 let append = c == '>' && chars.next_if_eq(&'>').is_some();
-                while chars.next_if(|c| *c == ' ' || *c == '\t').is_some() {}
+                while chars.next_if(|&c| " \t,;=".contains(c)).is_some() {}
+                // The name ends where a command's argument does
+                // (fixtures/probe-quoted-names): `ECHO A>B,C` writes "A,C".
                 let mut name = String::new();
-                while let Some(c) = chars.next_if(|c| !matches!(c, ' ' | '\t' | '<' | '>' | '|')) {
-                    name.push(c);
+                let mut in_quotes = false;
+                let mut name_quoted = false;
+                // COMMAND.COM ends it at a '/' too. Here that separates
+                // folders, as in `ECHO x>C:/GAME/A.TXT`, a line that
+                // players' configurations have.
+                let ends = |c: char| " \t<>|,;=".contains(c);
+                while let Some(c) = chars.next_if(|&c| in_quotes || !ends(c)) {
+                    if c == '"' {
+                        in_quotes = !in_quotes;
+                        name_quoted = true;
+                        redirect.quoted = true;
+                    } else {
+                        name.push(c);
+                    }
+                }
+                // `""` is no name, and redirects nothing.
+                if name.is_empty() && name_quoted {
+                    continue;
                 }
                 if c == '>' {
                     redirect.output = Some((name, append));
@@ -821,7 +929,7 @@ pub fn take_redirections(line: &str) -> (String, Redirections) {
             _ => rest.push(c),
         }
     }
-    (rest.trim_end().to_string(), redirect)
+    (rest, redirect)
 }
 
 /// Where a built-in command's redirected output goes: into the file
@@ -863,18 +971,25 @@ fn write_redirected(cpu: &mut Cpu, redirect: &Redirections, captured: &[u8]) {
     }
 }
 
-/// The file a `>` redirection writes to, made empty, or a `>>` one's,
-/// made if it isn't there. A device (NUL, CON) is left alone.
-fn create_output(bus: &mut Bus, path: &str, append: bool) {
-    let is_device = crate::disk::char_device(path).is_some();
+/// The file a `>` redirection writes to, made empty, or with `keep`, for
+/// a `>>` one, made if it isn't there. A device (NUL, CON) is left alone.
+/// Whether the file could be made.
+fn create_output(bus: &mut Bus, path: &str, keep: bool) -> bool {
+    if crate::disk::char_device(path).is_some() {
+        return true;
+    }
+    // A folder's name, and a read-only file, which >> doesn't add to
+    // either.
+    if bus.disk.get_file_attribute(path).is_ok_and(|attribute| attribute & 0x11 != 0) {
+        return false;
+    }
     // A file another program made since a read that lacked it is there,
     // and >> leaves it as it is (`look_again`).
-    if append {
+    if keep {
         bus.disk.look_again();
     }
-    if !is_device && (!append || !bus.disk.exists(path)) {
-        let _ = bus.disk.write_whole_file(path, &[], None);
-    }
+    (keep && bus.disk.exists(path))
+        || bus.disk.write_whole_file(path, &[], None).is_ok()
 }
 
 /// Give a program started from the shell the files its command line
@@ -925,9 +1040,30 @@ pub fn call(cpu: &mut Cpu, line: &str) {
     if CommandDispatcher::new().dispatch(cpu, command, args) {
         return;
     }
-    if start(cpu, command, args.trim(), false, true).is_none() {
+    if start(cpu, command, args, false, true).is_none() {
         bad_command(cpu);
     }
+}
+
+/// `call` for a built-in that has to know whether the program or batch
+/// file `command` started, with `args` as they follow the name on a line.
+/// It runs no built-in and doesn't ask the almanac. False if there is no
+/// such program, or it can't be loaded.
+pub(crate) fn call_program(cpu: &mut Cpu, command: &str, args: &str) -> bool {
+    start(cpu, command, args, false, true).is_some()
+}
+
+/// The command tail a program gets for `args`, what follows its name on
+/// the command line: all of it as it was typed, blanks too, as COMMAND.COM
+/// of Windows 98 SE gives it (fixtures/probe-dos-command-line). Arguments
+/// that came without what set them off from the name get a blank.
+pub fn command_tail(args: &str) -> Vec<u8> {
+    let mut tail = crate::dosstr::to_bytes(args);
+    if tail.first().is_some_and(|c| !b" \t/=,;".contains(c)) {
+        tail.insert(0, b' ');
+    }
+    tail.truncate(126);
+    tail
 }
 
 /// Whether the command line that `split_command` split into `command`
@@ -952,22 +1088,32 @@ pub fn bad_command(cpu: &mut Cpu) {
         console.to_stderr = true;
         console.not_found = true;
     }
+    // On the screen, also for a CALL with its output in a file.
+    let capture = cpu.stdout_capture.take();
     crate::video::print_string(cpu, "Bad command or file name.\r\n");
+    cpu.stdout_capture = capture;
     if let Some(console) = cpu.host_console.as_mut() {
         console.to_stderr = false;
     }
 }
 
-/// `run_program`, and with `call` a batch file on top of the one running.
+/// `run_program`, with `args` as they follow the name on the line, and
+/// with `call` a batch file on top of the one running.
 fn start(cpu: &mut Cpu, command: &str, args: &str, high: bool, call: bool) -> Option<Started> {
     cpu.bus.disk.look_again();
     let path = find_program(cpu, command)?;
     if path.to_ascii_uppercase().ends_with(".BAT") {
-        return cpu.start_batch_file(&path, command, args, call).then_some(Started::Batch);
+        return cpu
+            .start_batch_file(&path, command, args.trim(), call)
+            .then_some(Started::Batch);
     }
-    if let Some(dispatch) = cpu.secondary.as_mut() {
-        // A secondary COMMAND.COM runs it with EXEC.
-        dispatch.exec = Some((path, args.to_string()));
+    if cpu.secondary.is_some() {
+        // A secondary COMMAND.COM runs it with EXEC, by its full path in
+        // 8.3 names (fixtures/probe-dos-command-line).
+        let short = crate::win32::short_path(cpu, &cpu.program_path(&path));
+        if let Some(dispatch) = cpu.secondary.as_mut() {
+            dispatch.exec = Some((short, args.to_string()));
+        }
         return Some(Started::Program);
     }
     crate::shell::plant_transient(cpu);
@@ -1051,7 +1197,9 @@ fn load_program(cpu: &mut Cpu, filename: &str, args: &str, high: bool) -> bool {
         cpu.bus.game_fixes_applied = fixes_before;
         return false;
     }
-    cpu.almanac.last_program = Some(filename.to_string());
+    // Its full path, as the current folder is another one later.
+    let path = cpu.bus.disk.qualify_path(filename);
+    cpu.almanac.last_program = Some(path.unwrap_or_else(|| filename.to_string()));
     cpu.set_command_tail(cpu.current_psp, args);
     let ax = crate::interrupts::fcb::set_psp_fcbs(&mut cpu.bus, cpu.current_psp, &crate::dosstr::to_bytes(args));
     cpu.set_ax(ax);

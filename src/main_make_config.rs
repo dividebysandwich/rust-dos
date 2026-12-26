@@ -317,6 +317,8 @@ pub(crate) fn one(
 
     game.comments.push(format!("Made by rust-dos make-config {}.", env!("CARGO_PKG_VERSION")));
     let mut over: Vec<Setting> = Vec::new();
+    // They are from the almanac, which has reports of the game.
+    let mut from_almanac = false;
     // How the almanac says the game starts, a [launch] it has for it.
     let mut stored: Option<Launch> = None;
     if ask {
@@ -338,31 +340,11 @@ pub(crate) fn one(
                 }
                 game.year = make.year.or(info.year).or(game.year);
                 game.publisher = info.publisher.clone();
-                // Without a 640x480 beside Windows 95, the old default,
-                // which the profile would pin
-                // (`almanac::without_old_desktop`). Reports always send
-                // the version; without one, the profile's base settings
-                // give it, for Windows if the almanac's settings turn the
-                // built-in Windows on (the platform itself is settled
-                // later, from the installer picked).
-                let usable = recommendation.usable();
-                let windows = usable.iter().any(|s| {
-                    rust_dos::config::renamed(&s.section, &s.key)
-                        .eq_ignore_ascii_case("builtin_windows")
-                        && s.value.eq_ignore_ascii_case("true")
-                });
-                let version = make
-                    .profile
-                    .base_settings(if windows { "win32" } else { "dos" })
-                    .into_iter()
-                    .rev()
-                    .find(|s| s.key == "windows_version")
-                    .and_then(|s| rust_dos::config::WindowsVersion::parse(&s.value))
-                    .unwrap_or_default();
-                over = almanac::without_old_desktop(usable, version)
-                    .into_iter()
+                let usable = recommendation.usable().into_iter();
+                over = usable
                     .map(|s| Setting::new(&s.section, &s.key, &s.value))
                     .collect();
+                from_almanac = recommendation.reported();
                 game.comments.push(format!(
                     "Settings from https://{}/games/{}: {}.",
                     almanac::SITE,
@@ -434,6 +416,11 @@ pub(crate) fn one(
         (None, Profile::RustDos) => rust_dos_path.clone(),
     };
     let mut from_existing = None;
+    // Its lines that leave the machine at the default (`default_machine`).
+    let mut unnamed = Vec::new();
+    // What the [launch] that --game-program replaces has of the installer
+    // and the patches.
+    let mut replaced = None;
     let mut earlier_installer = None;
     // Commands to split into setup lines and a [launch], with the file
     // they come from.
@@ -446,7 +433,10 @@ pub(crate) fn one(
     if let Some(path) = existing.filter(|p| p.is_file()) {
         let bytes = std::fs::read(&path).map_err(|e| format!("{}: {}", path.display(), e))?;
         let text = rust_dos::dosstr::decode_cp437(&bytes);
-        over = make_config::layer(over, &make_config::settings_of(&text));
+        let own = make_config::settings_of(&text).into_iter();
+        let (defaults, own): (Vec<_>, Vec<_>) = own.partition(almanac::is_default_machine);
+        unnamed = defaults;
+        over = make_config::layer(over, &own);
         game.game_extra = make_config::game_settings_of(&text);
         let lines = rust_dos::config::autoexec_lines(&text);
         let base_dir = path.parent().unwrap_or(Path::new(""));
@@ -461,6 +451,14 @@ pub(crate) fn one(
                 parsed.errors.join("; ")
             )
             .into());
+        }
+        // --game-program keeps the patches, also those of a [launch] with a
+        // mistake, such as one that lacks its game=.
+        if has_launch && make.game_program.is_some() {
+            let had = make_config::launch_setup(&text).map_err(|e| {
+                format!("{}: its [launch] can't be read ({}): fix that line", path.display(), e)
+            })?;
+            replaced = Some(had);
         }
         match (parsed.launch, &make.game_program) {
             // A [launch] there already, as make-config writes it: it, after
@@ -514,7 +512,11 @@ pub(crate) fn one(
             }
         }
     }
-    game.settings = make_config::layer(make.profile.base_settings(&platform), &over);
+    let base = make_config::layer(unnamed, &make.profile.base_settings(&platform));
+    game.settings = make_config::layer(base, &over);
+    if from_almanac {
+        almanac::default_machine(&mut game.settings);
+    }
 
     // Whether the game closes Rust-DOS when it ends, where nothing says:
     // for a DOSBox game, as its DOSBox commands do (the import leaves out
@@ -532,8 +534,10 @@ pub(crate) fn one(
             if let Some(args) = &make.game_args {
                 launch.args = Some(args.clone()).filter(|a| !a.is_empty());
             }
-            if make.installer.is_some() {
+            if make.installer.is_some() && launch.installer != installer {
+                // The arguments were the other installer's.
                 launch.installer = installer;
+                launch.installer_args = None;
             }
             if let Some(folder) = game_folder {
                 launch.folder = folder;
@@ -551,13 +555,22 @@ pub(crate) fn one(
             (Start::Autoexec(lines), Outcome::OwnStart)
         }
         (None, Some(program), installer) => {
-            let launch = Launch {
+            let mut launch = Launch {
                 game: launch::dos_path(program)?,
                 folder: game_folder.flatten(),
                 installer,
                 args: make.game_args.clone().filter(|a| !a.is_empty()),
                 exit: make.exit.unwrap_or(exits),
+                ..Launch::default()
             };
+            if let Some(had) = &replaced {
+                launch.keep_setup(had);
+            }
+            // A program without its extension can't take an installer or
+            // patches, and rust-dos doesn't start with such a [launch].
+            if let Some(problem) = make_config::launch_problem(&launch) {
+                return Err(problem.into());
+            }
             (Start::Launch(launch), Outcome::Launch)
         }
         // The almanac's [launch], with the installer chosen above, where
@@ -576,6 +589,7 @@ pub(crate) fn one(
                 installer,
                 args: make.game_args.clone().filter(|a| !a.is_empty()),
                 exit: make.exit.unwrap_or(exits),
+                ..Launch::default()
             };
             match make_config::launch_problem(&launch) {
                 None => {
@@ -759,9 +773,8 @@ fn disc_game(made: Made, found: &[Note]) -> DiscGame {
         .collect();
     match &made.outcome {
         Outcome::InstallerOnly(installer) => notes.push(format!(
-            "The game's program isn't known yet, so the profile runs {} each time it \
-             starts. Once the game is installed, give the profile a [launch] section that \
-             starts it",
+            "The game's program isn't known yet: the profile runs {}, and once that has \
+             ended, Rust-DOS asks which program starts the game",
             installer
         )),
         Outcome::Prompt => unreachable!("a game profile needs a start"),

@@ -1759,11 +1759,7 @@ fn step_on(cpu: &mut Cpu, t: &mut Tree, w: Step, r: &mut Run, out: &mut Out) {
         W_EDIT_BEGUN => {
             let edit = b;
             if r.last != 0 {
-                if let Some(e) = state(cpu).treeview.edits.remove(&edit)
-                    && let Some(w) = user32::user(cpu).window_mut(edit)
-                {
-                    w.proc = e.proc;
-                }
+                unsubclass_edit(cpu, edit);
                 t.edit = 0;
                 t.edit_item = 0;
                 out.ops.push(user(cpu, "DestroyWindow", &[edit]));
@@ -2927,6 +2923,23 @@ fn edit_created(cpu: &mut Cpu, t: &mut Tree, h: u32, r: &mut Run, out: &mut Out)
     out.push.push(st(W_EDIT_BEGUN, &[h, edit]));
 }
 
+/// Give a label's edit control its own procedure back. With one that the
+/// program put over the tree's, that one gets the rest of the messages,
+/// WM_NCDESTROY too, and the tree's stays behind it
+/// (fixtures/probe-comctl32-subclass).
+fn unsubclass_edit(cpu: &mut Cpu, edit: u32) {
+    let ours = super::address_of("TreeViewEditProc");
+    let Some(e) = state(cpu).treeview.edits.get(&edit).cloned() else {
+        return;
+    };
+    if let Some(w) = user32::user(cpu).window_mut(edit)
+        && w.proc == ours
+    {
+        w.proc = e.proc;
+        state(cpu).treeview.edits.remove(&edit);
+    }
+}
+
 /// The procedure of the edit control of a label being edited
 /// (TREEVIEW_Edit_SubclassProc).
 pub fn edit_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -2958,10 +2971,7 @@ pub fn edit_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             return forward(cpu);
         }
         WM_DESTROY => {
-            state(cpu).treeview.edits.remove(&hwnd);
-            if let Some(w) = user32::user(cpu).window_mut(hwnd) {
-                w.proc = e.proc;
-            }
+            unsubclass_edit(cpu, hwnd);
             return forward(cpu);
         }
         WM_GETDLGCODE => return Some(DLGC_WANTARROWS | DLGC_WANTALLKEYS),
@@ -3985,11 +3995,8 @@ fn destroy(cpu: &mut Cpu, hwnd: u32) {
     let Some(t) = take(cpu, hwnd) else {
         return;
     };
-    if t.edit != 0
-        && let Some(e) = state(cpu).treeview.edits.remove(&t.edit)
-        && let Some(w) = user32::user(cpu).window_mut(t.edit)
-    {
-        w.proc = e.proc;
+    if t.edit != 0 {
+        unsubclass_edit(cpu, t.edit);
     }
     if t.edit_timer {
         user32::message::kill_timer(cpu, &[hwnd, TV_EDIT_TIMER]);

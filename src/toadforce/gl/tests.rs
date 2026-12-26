@@ -7,7 +7,11 @@
 //!
 //! They need a desktop OpenGL context:
 //! `cargo test --lib toadforce::gl -- --ignored --test-threads=1`.
+//! With `TOADFORCE_TEST_GLES=1` in the environment they run on an OpenGL
+//! ES context (`test_context_es`), and with `TOADFORCE_TEST_GLES=3.0` on
+//! one of whose extensions the renderer uses none.
 
+use super::shader::Caps;
 use super::{ToadForceGl, pack_565, span};
 use crate::toadforce::format::{Format, Rect, Surface};
 use crate::toadforce::gpu::Cause;
@@ -18,7 +22,7 @@ use crate::toadforce::regs;
 use crate::toadforce::{Live, ToadForce};
 use crate::video::crt::CrtTiming;
 use crate::video::shader::Glsl;
-use crate::voodoo::gl::tests::test_context;
+use crate::voodoo::gl::tests::{test_context, test_context_es};
 use glow::HasContext;
 use std::rc::Rc;
 
@@ -170,6 +174,23 @@ impl Rig {
         }
     }
 
+    /// Have the card show a mode of `width` by `height`.
+    fn show(&mut self, width: u32, height: u32) {
+        let mode = [
+            (regs::MODE_WIDTH, width),
+            (regs::MODE_HEIGHT, height),
+            (regs::MODE_FORMAT, Format::X8R8G8B8.code()),
+            (regs::MODE_PITCH, width * 4),
+            (regs::MODE_REFRESH, 60),
+            (regs::MODE_ENABLE, 1),
+        ];
+        for (register, value) in mode {
+            self.card
+                .write(register, value, &mut self.memory, Self::live());
+        }
+        assert_eq!(self.card.read(regs::ERROR, Self::live()), 0);
+    }
+
     /// Run the commands `build` writes, which latch no error.
     fn run(&mut self, build: impl FnOnce(&mut Vec<u32>)) {
         let mut words = Vec::new();
@@ -307,11 +328,15 @@ const CLOSE: Bound = Bound {
 /// What a scene is drawn on.
 pub(super) struct Bench {
     gl: Rc<glow::Context>,
+    /// `TOADFORCE_TEST_GLES`.
+    gles: Option<String>,
     /// Keep 5-6-5 targets in 8 bits a channel.
     wide: std::cell::Cell<bool>,
     /// Make hosts as on a GPU without anisotropic filtering, so the
     /// shader samples an anisotropic texture (`shader::native`).
     flat: std::cell::Cell<bool>,
+    /// `toadforce_scale` of the hosts, on a screen of the targets' size.
+    scale: std::cell::Cell<u32>,
 }
 
 /// A bench on a new context. The window that keeps the context stays
@@ -319,23 +344,61 @@ pub(super) struct Bench {
 /// the hosts made on it.
 macro_rules! bench {
     ($bench:ident, $title:literal) => {
-        let context = test_context($title);
+        let gles = std::env::var("TOADFORCE_TEST_GLES").ok();
+        let context = match gles {
+            Some(_) => test_context_es($title),
+            None => test_context($title),
+        };
         let $bench = Bench {
             gl: Rc::new(context.gl),
+            gles,
             wide: std::cell::Cell::new(false),
             flat: std::cell::Cell::new(false),
+            scale: std::cell::Cell::new(1),
         };
     };
 }
 
 impl Bench {
+    /// The shaders' language on the bench's context.
+    fn glsl(&self) -> Glsl {
+        match self.gles {
+            Some(_) => Glsl::Es300,
+            None => Glsl::Gl150,
+        }
+    }
+
     pub(super) fn host(&self) -> Box<ToadForceGl> {
-        let mut host = ToadForceGl::new(Rc::clone(&self.gl), Glsl::Gl150).unwrap();
+        let gl = Rc::clone(&self.gl);
+        let host = match self.gles.as_deref() {
+            None => ToadForceGl::new(gl, self.glsl()),
+            Some("3.0") => {
+                let least = Caps {
+                    es: true,
+                    clamp: false,
+                    border: false,
+                    mixed: false,
+                    uploads: false,
+                    parts: false,
+                    copies: false,
+                };
+                ToadForceGl::with_caps(gl, self.glsl(), least)
+            }
+            Some(_) => ToadForceGl::new(gl, self.glsl()),
+        };
+        let mut host = host.unwrap();
+        if self.gles.as_deref() == Some("3.0") {
+            host.anisotropy = 0.0;
+        }
         if self.wide.get() {
             host.keep_wide();
         }
         if self.flat.get() {
             host.anisotropy = 0.0;
+        }
+        host.set_scale(self.scale.get());
+        for note in host.take_notes() {
+            println!("{note}");
         }
         Box::new(host)
     }
@@ -354,6 +417,7 @@ impl Bench {
         let mut software = Rig::new(format, depth);
         scene(&mut software);
         let mut hosted = Rig::new(format, depth);
+        hosted.show(SIZE, SIZE);
         hosted.card.set_host(Some(self.host()), &mut hosted.memory);
         scene(&mut hosted);
         hosted.card.settle(&mut hosted.memory, None);
@@ -445,7 +509,11 @@ impl Bench {
             }
             None => assert!(outliers <= bound.outliers, "{name}: colour"),
         }
-        assert!(depth_largest <= bound.depth, "{name}: depth");
+        // A depth the shader writes (`shader::Special::edge`) comes from two
+        // interpolated numbers: a step or two of 24 bits more.
+        let written = self.gles.as_deref() == Some("3.0") && depth != Some(Format::D16);
+        let most = bound.depth + if written { 2 } else { 0 };
+        assert!(depth_largest <= most, "{name}: depth");
         assert_eq!(stencil_differing, 0, "{name}: stencil");
         declined
     }
@@ -1878,7 +1946,7 @@ fn depth_put_back(rig: &mut Rig, frames: u32) {
                 } else {
                     0xE000
                 };
-                let z = if depth.bytes() == 2 { z } else { z << 16 };
+                let z = if depth.bytes() == 2 { z } else { (z << 16) | (x ^ y) };
                 z.to_le_bytes()[..depth.bytes() as usize].to_vec()
             })
             .collect();
@@ -1941,6 +2009,12 @@ fn rect(left: u32, top: u32, width: u32, height: u32) -> Rect {
 /// screen's depth buffer, the textures sampled, and fills and copies
 /// between the surfaces.
 fn on_the_host(rig: &mut Rig) {
+    frame_on_the_host(rig, true);
+}
+
+/// `on_the_host`, with a quad that has four texels a pixel if
+/// `minified`: a larger picture takes that from another level.
+fn frame_on_the_host(rig: &mut Rig, minified: bool) {
     let format = rig.format;
     let cube = rig.texels(TEXTURE, format, 32, 2, true, pattern);
     let mipped = rig.texels(TEXTURE + 0x8_0000, format, 32, 2, false, pattern);
@@ -2013,7 +2087,9 @@ fn on_the_host(rig: &mut Rig) {
     rig.draw(&quad(44.0, 2.0, 16.0, WHITE, 1.0));
     rig.stage(0, &[(TSS_MAXMIPLEVEL, 0)]);
     filter(rig, 0, 1, 1, 1);
-    rig.draw(&quad(44.0, 20.0, 8.0, WHITE, 1.0));
+    if minified {
+        rig.draw(&quad(44.0, 20.0, 8.0, WHITE, 1.0));
+    }
     filter(rig, 0, 1, 1, 0);
 
     // Fills and copies: into the screen, from it to a surface card
@@ -2214,6 +2290,22 @@ fn the_states_the_host_declines_are_drawn_in_software() {
             states.push((TSS_BUMPENVMAT00 + i as u32, m.to_bits()));
         }
         rig.stage(0, &states);
+        rig.draw(&cube_quad(1));
+    });
+    // A border on a cube map, which OpenGL ES never samples.
+    let es = bench.gles.is_some() as u64;
+    declines("border on a cube map", es, &|rig| {
+        let t = rig.texels(TEXTURE, Format::R5G6B5, 8, 1, true, pattern);
+        rig.texture(0, 1, &t);
+        filter(rig, 0, 1, 1, 0);
+        rig.stage(
+            0,
+            &[
+                (TSS_ADDRESSU, 4),
+                (TSS_ADDRESSV, 4),
+                (TSS_BORDERCOLOR, 0x80FF_8040),
+            ],
+        );
         rig.draw(&cube_quad(1));
     });
     // `SRCALPHASAT` for the destination.
@@ -3288,7 +3380,7 @@ fn a_depth_fill_passes_over_an_older_copy_of_the_bytes_under_another_format() {
         // SAFETY: the bench's context is current.
         unsafe {
             host.enter();
-            let at = host.copy(&as_colour, &memory, &pages, false);
+            let at = host.copy(&as_colour, &memory, &pages, false, 1);
             host.leave();
             let older = host.copies.remove(at);
             host.copies.insert(0, older);
@@ -3804,4 +3896,695 @@ fn the_host_lights_and_fogs_by_the_cards_rules_at_the_ends() {
         let counts = &rig.card.describe(Rig::live())["host"]["counts"];
         assert_eq!(counts["transformed_runs"], runs, "wrap {wrap}: {counts}");
     }
+}
+
+/// The depth and the stencil that the renderer draws where an upload goes
+/// wrong (`draw_depth`) are read back as the same bits: every step of 16
+/// bits, and steps over the whole range of 24 with every stencil. A part of
+/// a buffer leaves the rest alone, and so does one that is drawn larger.
+#[test]
+#[ignore = "requires a desktop OpenGL context"]
+fn drawn_depths_come_back_as_the_same_bits() {
+    bench!(bench, "toadforce drawn depths");
+    if bench.gles.is_none() {
+        // Desktop OpenGL's uploads and reads need no other way.
+        return;
+    }
+    const SIDE: u32 = 256;
+    let mut host = bench.host();
+    for format in [Format::D16, Format::D24S8] {
+        let surface = Surface {
+            offset: 0,
+            pitch: 4 * SIDE,
+            width: SIDE,
+            height: SIDE,
+            format,
+        };
+        // The odd factor takes every stencil by every part of the range.
+        let word = |i: u32| match format {
+            Format::D16 => i,
+            _ => (i * 256 + (i * 37) % 256) << 8 | (i * 7 + i / 256) & 0xFF,
+        };
+        let bytes = format.bytes() as usize;
+        let mut want: Vec<u8> = (0..SIDE * SIDE)
+            .flat_map(|i| word(i).to_le_bytes().into_iter().take(bytes))
+            .collect();
+        let whole = (0, 0, SIDE, SIDE);
+        let mut got = Vec::new();
+        let mut differing = |host: &mut ToadForceGl, texture, want: &[u8], name: &str| {
+            // SAFETY: the bench's context is current, entered below.
+            let read =
+                unsafe { host.read_depth(texture, format, (SIDE as i32, (0, SIDE)), &mut got) };
+            assert!(read && got.len() == want.len(), "{name}");
+            let pairs = got.chunks_exact(bytes).zip(want.chunks_exact(bytes));
+            let wrong = pairs.clone().filter(|(got, want)| got != want).count();
+            let first = pairs.enumerate().find(|(_, (got, want))| got != want);
+            println!("{name} {format:?}: {wrong} pixels differ, first {first:02X?}");
+            wrong
+        };
+        // SAFETY: the bench's context is current, and the texture is made
+        // and deleted here.
+        unsafe {
+            host.enter();
+            let (texture, _) = host.allocate(&surface, 1);
+            assert!(host.draw_depth(texture, format, whole, 1, &want));
+            assert_eq!(differing(&mut host, texture, &want, "whole"), 0);
+            // A part, with the pixels of another.
+            let (left, top, width, height) = (37, 101, 90, 55);
+            let part: Vec<u8> = (0..width * height)
+                .flat_map(|i| word(65535 - i).to_le_bytes().into_iter().take(bytes))
+                .collect();
+            assert!(host.draw_depth(texture, format, (left, top, width, height), 1, &part));
+            for (y, row) in part.chunks_exact(width as usize * bytes).enumerate() {
+                let at = ((top + y as u32) * SIDE + left) as usize * bytes;
+                want[at..at + row.len()].copy_from_slice(row);
+            }
+            assert_eq!(differing(&mut host, texture, &want, "a part"), 0);
+            // Another one, whose pixels are blocks of 3 host pixels a side.
+            let (left, top, width, height, times) = (5, 7, 20, 11, 3);
+            let part: Vec<u8> = (0..width * height)
+                .flat_map(|i| word(97 * i).to_le_bytes().into_iter().take(bytes))
+                .collect();
+            assert!(host.draw_depth(texture, format, (left, top, width, height), times, &part));
+            for y in 0..height * times {
+                for x in 0..width * times {
+                    let from = (y / times * width + x / times) as usize * bytes;
+                    let at = ((top + y) * SIDE + left + x) as usize * bytes;
+                    want[at..at + bytes].copy_from_slice(&part[from..from + bytes]);
+                }
+            }
+            assert_eq!(differing(&mut host, texture, &want, "larger"), 0);
+            host.delete_copies(&[texture]);
+            host.leave();
+        }
+    }
+}
+
+/// Triangles through the near and the far plane, with a part of the depth
+/// range in the viewport, a bias and no clipping, are cut and clamped as
+/// the card has them, whatever the host has for it.
+#[test]
+#[ignore = "requires a desktop OpenGL context"]
+fn the_ends_of_the_depth_range_agree() {
+    bench!(bench, "toadforce depth range");
+    // The planes cut the triangles at corners that a GPU rounds in its own
+    // way. That is up to 14 steps of 24 bits with NVIDIA's OpenGL and 18
+    // with ANGLE; 32 are an eighth of a step of a 16-bit buffer.
+    let bound = Bound {
+        outliers: 4,
+        depth: 32,
+        ..CLOSE
+    };
+    for (min_z, max_z) in [(0.0, 1.0), (0.2, 0.6), (0.0, 0.1), (0.9, 1.0)] {
+        for (bias, clipping) in [(0, 1), (1, 1), (16, 1), (0, 0), (16, 0)] {
+            let name = format!("depths {min_z} to {max_z}, bias {bias}, clipping {clipping}");
+            let scene = |rig: &mut Rig| {
+                rig.clear(7, 0xFF10_2030, 1.0, 0, &[]);
+                let viewport = Viewport {
+                    x: 0,
+                    y: 0,
+                    width: SIZE,
+                    height: SIZE,
+                    min_z,
+                    max_z,
+                };
+                rig.run(|w| encode::viewport(w, &viewport));
+                rig.states(&[
+                    (RS_ZENABLE, 1),
+                    (RS_ZWRITEENABLE, 1),
+                    (RS_ZFUNC, 4),
+                    (RS_ZBIAS, bias),
+                    (RS_CLIPPING, clipping),
+                    (RS_LIGHTING, 0),
+                ]);
+                perspective(rig, 0.5, 0.4, 3.0);
+                in_space(rig);
+            };
+            let depth = Some(Format::D24S8);
+            let declined = bench.compare(&name, Format::A8R8G8B8, depth, bound, scene);
+            assert_eq!(declined, 0, "{name}");
+            // The host took the three draws' vertices as they were, so its
+            // planes cut them. One without the clamp needs the shader of
+            // `Special::edge` for the floor, unless the depths 0 and 1
+            // are the card's planes.
+            let mut rig = Rig::new(Format::A8R8G8B8, depth);
+            rig.card.set_host(Some(bench.host()), &mut rig.memory);
+            scene(&mut rig);
+            rig.card.settle(&mut rig.memory, None);
+            let counts = &rig.card.describe(Rig::live())["host"]["counts"];
+            assert_eq!(counts["transformed_runs"], 3, "{name}: {counts}");
+            if counts["gles"]["clamp_and_clip"] == false {
+                let planes = (min_z, max_z, bias) == (0.0, 1.0, 0);
+                let edge = counts["gles"]["edge_runs"] != 0;
+                assert_eq!(edge, !planes, "{name}: {counts}");
+            }
+        }
+    }
+}
+
+/// A second pass over a part of the first one's triangles, drawn where the
+/// depths are equal, covers them whole. The first pass has triangles past
+/// the near and the far plane, for which a host without a depth clamp has
+/// a shader that writes the depth.
+#[test]
+#[ignore = "requires a desktop OpenGL context"]
+fn a_second_pass_over_some_triangles_meets_their_depths() {
+    const SECOND_PASS: u32 = 0xFF20_FF40;
+    bench!(bench, "toadforce passes");
+    let bound = Bound {
+        depth: 32,
+        ..CLOSE
+    };
+    let corner = |x: f32, y: f32, z: f32, colour| unlit([x, y, z], colour, 0.0, 0.0);
+    let floor = [
+        corner(-6.0, -1.5, -30.0, 0xFF80_8080),
+        corner(6.0, -1.5, -30.0, 0xFF80_8080),
+        corner(6.0, -1.5, 60.0, 0xFF80_8080),
+    ];
+    let wall = |colour| {
+        [
+            corner(-2.0, -1.0, 0.0, colour),
+            corner(2.0, -1.0, 0.0, colour),
+            corner(2.5, 6.0, 20.0, colour),
+        ]
+    };
+    for (min_z, max_z, bias) in [(0.0, 1.0, 0), (0.2, 0.6, 0), (0.0, 1.0, 16)] {
+        let scene = |rig: &mut Rig| {
+            rig.clear(7, 0xFF10_2030, 1.0, 0, &[]);
+            let viewport = Viewport {
+                x: 0,
+                y: 0,
+                width: SIZE,
+                height: SIZE,
+                min_z,
+                max_z,
+            };
+            rig.run(|w| encode::viewport(w, &viewport));
+            rig.states(&[
+                (RS_ZENABLE, 1),
+                (RS_ZWRITEENABLE, 1),
+                (RS_ZFUNC, 4),
+                (RS_ZBIAS, bias),
+                (RS_LIGHTING, 0),
+            ]);
+            perspective(rig, 0.5, 0.4, 3.0);
+            let draw = |rig: &mut Rig, vertices: &[[u32; 6]]| {
+                let words: Vec<u32> = vertices.iter().flatten().copied().collect();
+                let count = vertices.len() as u32;
+                rig.run(|w| encode::draw(w, 4, FVF_UNLIT, count, &words));
+            };
+            draw(rig, &[floor, wall(0xFFFF_2020)].concat());
+            rig.states(&[(RS_ZFUNC, 3)]);
+            draw(rig, &wall(SECOND_PASS));
+        };
+        let name = format!("two passes, depths {min_z} to {max_z}, bias {bias}");
+        let depth = Some(Format::D24S8);
+        let declined = bench.compare(&name, Format::A8R8G8B8, depth, bound, scene);
+        assert_eq!(declined, 0, "{name}");
+        // It is there to be seen, and the host transformed both.
+        let mut rig = Rig::new(Format::A8R8G8B8, depth);
+        rig.card.set_host(Some(bench.host()), &mut rig.memory);
+        scene(&mut rig);
+        rig.card.settle(&mut rig.memory, None);
+        let surface = rig.surface(COLOUR);
+        let pixels = (0..SIZE).flat_map(|y| (0..SIZE).map(move |x| (x, y)));
+        let second = pixels
+            .filter(|&(x, y)| {
+                let at = surface.at(x, y);
+                rig.memory[at..at + 4] == SECOND_PASS.to_le_bytes()
+            })
+            .count();
+        assert!(second > 200, "{name}: {second} pixels of the second pass");
+        let counts = &rig.card.describe(Rig::live())["host"]["counts"];
+        assert_eq!(counts["transformed_runs"], 2, "{name}: {counts}");
+    }
+}
+
+/// A cube map whose second level the host's own filter sampled, and whose
+/// first one is drawn into and sampled after that. The filter moved the
+/// texture's base level, and OpenGL ES has no complete framebuffer for the
+/// levels before it.
+#[test]
+#[ignore = "requires a desktop OpenGL context"]
+fn a_level_before_the_base_one_is_drawn_into() {
+    bench!(bench, "toadforce base level");
+    bench.sampled("a level before the base one", 1, true, |rig| {
+        let format = rig.format;
+        let cube = rig.texels(TEXTURE, format, 16, 2, true, pattern);
+        let screen = rig.target(COLOUR);
+        rig.clear(CLEAR_COLOUR | CLEAR_DEPTH, 0xFF20_2020, 1.0, 0, &[]);
+        rig.states(&[(RS_ZENABLE, 0)]);
+        rig.texture(0, 1, &cube);
+        filter(rig, 0, 1, 1, 0);
+        rig.stage(
+            0,
+            &[(TSS_ADDRESSU, 3), (TSS_ADDRESSV, 3), (TSS_MAXMIPLEVEL, 1)],
+        );
+        rig.draw(&cube_quad(0));
+        // Into each face's first level.
+        for face in 0..6 {
+            let (offset, pitch) = cube.image(0, face);
+            let level = Target {
+                colour: Surface {
+                    offset,
+                    pitch,
+                    width: 16,
+                    height: 16,
+                    format,
+                },
+                depth: None,
+            };
+            rig.run(|w| encode::render_target(w, Some(&level)));
+            rig.clear(CLEAR_COLOUR, 0xFF10_4000 + face * 0x20_0818, 1.0, 0, &[]);
+        }
+        rig.run(|w| encode::render_target(w, Some(&screen)));
+        rig.stage(0, &[(TSS_MAXMIPLEVEL, 0)]);
+        rig.draw(&cube_quad(0));
+    });
+}
+
+/// Coordinates and depths from vertices with 1 / w far from 1, and from a
+/// picture drawn over the target with 1 / w of 1, a texel to a pixel.
+///
+/// The two sides of a triangle go no further apart than 1000 times. The
+/// GPU rounds a coordinate otherwise than the software renderer where it is
+/// within some 4000th of a texel of the next one. From 3000 times on, the
+/// coordinates of whole columns are that near the texture's end. Desktop
+/// OpenGL and OpenGL ES give the same pixels there.
+#[test]
+#[ignore = "requires a desktop OpenGL context"]
+fn any_w_gives_the_cards_coordinates() {
+    bench!(bench, "toadforce w");
+    let pairs = [
+        (1.0, 1.0),
+        (1.0e-5, 1.0e-5),
+        (1.0e4, 1.0e4),
+        (1.0e-3, 1.0),
+        (0.1, 100.0),
+    ];
+    for (left, right) in pairs {
+        for z in [-0.25, 0.375, 1.25] {
+            bench.close(&format!("1 / w {left} and {right}, depth {z}"), |rig| {
+                rig.clear(1, 0xFF10_2030, 1.0, 0, &[]);
+                let t = rig.texels(TEXTURE, Format::A8R8G8B8, SIZE, 1, false, pattern);
+                rig.texture(0, 1, &t);
+                let mut quad = quad(0.0, 0.0, SIZE as f32, 0xFFFF_FFFF, 1.0);
+                for v in &mut quad {
+                    v.rhw = if v.x < 1.0 { left } else { right };
+                    v.z = z;
+                }
+                rig.draw(&quad);
+            });
+        }
+    }
+}
+
+/// The scenes whose surfaces go between the host, the processor and
+/// each other, at two to four times the card's resolution: what is
+/// read back is within the bounds it has at 1, since one pixel of each
+/// block samples where the card does and only it is read.
+#[test]
+#[ignore = "requires a desktop OpenGL context"]
+fn a_scaled_target_reads_back_as_the_cards() {
+    bench!(bench, "toadforce scaled");
+    type Scene = (&'static str, fn(&mut Rig), u64);
+    let scenes: [Scene; 7] = [
+        ("frame", |rig| frame_on_the_host(rig, false), 0),
+        ("half centres", at_half_centres, 0),
+        ("clipped", short_of_the_edge, 0),
+        ("written", written_between_draws, 0),
+        ("whole", into_the_whole, 0),
+        ("depth put back", |rig| depth_put_back(rig, 3), 0),
+        ("declined", declined_between_draws, 1),
+    ];
+    for scale in [2, 3, 4] {
+        bench.scale.set(scale);
+        for format in [Format::A8R8G8B8, Format::X8R8G8B8, Format::R5G6B5] {
+            for wide in [false, true] {
+                if format == Format::R5G6B5 && !wide && !bench.host().packed() {
+                    continue;
+                }
+                bench.wide.set(wide);
+                for depth in [Format::D16, Format::D24S8] {
+                    for (name, scene, software) in scenes {
+                        // It writes 16-bit depths itself.
+                        if name == "written" && depth != Format::D16 {
+                            continue;
+                        }
+                        let name = format!("{name} at {scale}, {depth:?}, wide {wide}");
+                        let declined = bench.compare(&name, format, Some(depth), CLOSE, scene);
+                        assert_eq!(declined, software, "{name}");
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// A triangle and a quad that cuts it by its depth, with the card's
+/// pixel centres at half coordinates, as OpenGL has them. No edge goes
+/// through a centre.
+fn at_half_centres(rig: &mut Rig) {
+    rig.clear(CLEAR_COLOUR | CLEAR_DEPTH, 0xFF20_2020, 1.0, 0, &[]);
+    rig.states(&[(RS_ZENABLE, 1), (RS_PIXEL_CENTRE, 1)]);
+    rig.draw(&[
+        v(2.75, 4.625, 0xFFFF_0000, 0.0, 0.0),
+        v(59.75, 10.875, 0xFFFF_0000, 0.0, 0.0),
+        v(7.375, 58.5, 0xFFFF_0000, 0.0, 0.0),
+    ]);
+    rig.draw(&quad_z(20.0, 12.0, 30.0, 0xFF00_FF00, 0.25));
+}
+
+/// A filtered picture of about a texel a pixel that ends between the last
+/// pixels' centres and the target's edges, which has strips to the
+/// edges on a scaled target.
+fn short_of_the_edge(rig: &mut Rig) {
+    // The one in `X8R8G8B8`, of 8 by 8 texels.
+    let t = formats(rig).swap_remove(7);
+    rig.texture(0, 1, &t);
+    filter(rig, 0, 2, 2, 0);
+    rig.clear(CLEAR_COLOUR | CLEAR_DEPTH, 0xFF20_2020, 1.0, 0, &[]);
+    rig.draw(&quad(-0.75, -0.75, 64.0625, WHITE, 8.0));
+}
+
+/// Two quads of the host's with a line of the software renderer's
+/// between them, which tests and writes depth.
+fn declined_between_draws(rig: &mut Rig) {
+    rig.clear(CLEAR_COLOUR | CLEAR_DEPTH, 0xFF20_2020, 1.0, 0, &[]);
+    rig.states(&[(RS_ZENABLE, 1)]);
+    rig.draw(&quad_z(2.0, 2.0, 40.0, 0xFFFF_0000, 0.625));
+    // `SRCALPHASAT` for the destination is one the host declines.
+    rig.states(&[
+        (RS_ALPHABLENDENABLE, 1),
+        (RS_SRCBLEND, 2),
+        (RS_DESTBLEND, 11),
+    ]);
+    let line = words(&[
+        v(0.0, 20.5, WHITE, 0.0, 0.0),
+        v(60.0, 24.5, 0xFF00_FFFF, 0.0, 0.0),
+    ]);
+    rig.run(|w| encode::draw(w, 2, FVF, 2, &line));
+    rig.states(&[(RS_ALPHABLENDENABLE, 0)]);
+    rig.draw(&quad_z(20.0, 12.0, 30.0, 0xFF00_FF00, 0.5));
+}
+
+/// The picture of `rig`'s target as the window shows it, with a pixel
+/// `over` an empty frame, as rows of RGBA, and how many host pixels a
+/// side one of the card's is.
+fn composed(
+    bench: &Bench,
+    slot: &mut super::HostSlot,
+    rig: &mut Rig,
+    over: Option<(u32, u32)>,
+) -> (Vec<[u8; 4]>, u32) {
+    let surface = rig.surface(COLOUR);
+    assert!(rig.card.host_shows(&surface, &mut rig.memory));
+    let base = crate::video::Frame::new(SIZE, SIZE);
+    let mut screen = base.clone();
+    if let Some((x, y)) = over {
+        let at = ((y * SIZE + x) * 4) as usize;
+        screen.rgba[at..at + 4].copy_from_slice(&[1, 2, 3, 255]);
+    }
+    let (texture, size, scale) = slot
+        .composite(&surface, None, &screen, &base, 0..SIZE as usize)
+        .unwrap();
+    assert_eq!(size, (SIZE * scale, SIZE * scale));
+    let gl = &bench.gl;
+    let mut bytes = vec![0; (size.0 * size.1 * 4) as usize];
+    // SAFETY: the bench's context is current.
+    unsafe {
+        let buffer = gl.create_framebuffer().unwrap();
+        gl.bind_framebuffer(glow::FRAMEBUFFER, Some(buffer));
+        let (point, kind) = (glow::COLOR_ATTACHMENT0, glow::TEXTURE_2D);
+        gl.framebuffer_texture_2d(glow::FRAMEBUFFER, point, kind, Some(texture), 0);
+        let rect = (0, 0, size.0 as i32, size.1 as i32);
+        let (format, kind) = (glow::RGBA, glow::UNSIGNED_BYTE);
+        crate::render::readback::read_rows(gl, rect, format, kind, &mut bytes);
+        gl.bind_framebuffer(glow::FRAMEBUFFER, None);
+        gl.delete_framebuffer(buffer);
+    }
+    (bytes.as_chunks::<4>().0.to_vec(), scale)
+}
+
+/// The card's pixels whose blocks have more than one colour in
+/// `picture`.
+fn detailed(picture: &[[u8; 4]], scale: u32) -> Vec<(u32, u32)> {
+    let across = SIZE * scale;
+    let mut out = Vec::new();
+    for y in 0..SIZE {
+        for x in 0..SIZE {
+            let at = |i: u32| {
+                let (dx, dy) = (i % scale, i / scale);
+                picture[((y * scale + dy) * across + x * scale + dx) as usize]
+            };
+            if (1..scale * scale).any(|i| at(i) != at(0)) {
+                out.push((x, y));
+            }
+        }
+    }
+    out
+}
+
+/// A rig with a scaled host of `slot`'s and a wedge drawn, whose edges
+/// have more detail than the card's pixels.
+fn wedge(bench: &Bench, slot: &mut super::HostSlot, format: Format, scale: u32) -> Rig {
+    let mut rig = Rig::new(format, Some(Format::D16));
+    rig.show(SIZE, SIZE);
+    let link = slot.link(&bench.gl, bench.glsl(), scale).unwrap();
+    rig.card.set_host(Some(link), &mut rig.memory);
+    draw_wedge(&mut rig);
+    rig
+}
+
+fn draw_wedge(rig: &mut Rig) {
+    rig.clear(CLEAR_COLOUR | CLEAR_DEPTH, 0xFF20_2020, 1.0, 0, &[]);
+    rig.draw(&[
+        v(5.0, 3.0, 0xFFFF_0000, 0.0, 0.0),
+        v(60.0, 21.0, 0xFFFF_0000, 0.0, 0.0),
+        v(11.0, 58.0, 0xFFFF_0000, 0.0, 0.0),
+    ]);
+}
+
+/// The window's picture has the detail of the scale, and keeps it when
+/// card memory takes part: pixels the processor writes, before and
+/// after a read-back, change their own blocks and no others. What is
+/// drawn over the picture is a block a pixel.
+#[test]
+#[ignore = "requires a desktop OpenGL context"]
+fn a_scaled_picture_keeps_its_detail_around_what_card_memory_changes() {
+    bench!(bench, "toadforce detail");
+    for format in [Format::X8R8G8B8, Format::R5G6B5] {
+        for scale in [1, 2, 3] {
+            let mut slot = super::HostSlot::default();
+            let mut rig = wedge(&bench, &mut slot, format, scale);
+            let (before, got) = composed(&bench, &mut slot, &mut rig, None);
+            assert_eq!(got, scale);
+            let edges = detailed(&before, scale);
+            if scale == 1 {
+                assert!(edges.is_empty());
+                continue;
+            }
+            assert!(edges.len() > 60, "{} blocks", edges.len());
+            // The frame drawn again after a state was loaded: the same
+            // picture as before.
+            rig.card.settle(&mut rig.memory, None);
+            rig.card.forget();
+            draw_wedge(&mut rig);
+            let (again, _) = composed(&bench, &mut slot, &mut rig, None);
+            assert!(again == before);
+            let surface = rig.surface(COLOUR);
+            let bytes = format.bytes() as usize;
+            let same = |now: &[[u8; 4]], but: &[(u32, u32)]| {
+                for (i, (a, b)) in now.iter().zip(&before).enumerate() {
+                    let i = i as u32;
+                    let at = (i % (SIZE * scale) / scale, i / (SIZE * scale) / scale);
+                    let changed = but.contains(&at);
+                    assert_eq!(a != b, changed, "{format:?} at {scale}: {at:?}");
+                }
+            };
+            let first = edges[20];
+            let at = surface.at(first.0, first.1) as u32;
+            poke(&mut rig, at, &[0xAA; 4][..bytes]);
+            let (now, _) = composed(&bench, &mut slot, &mut rig, None);
+            same(&now, &[first]);
+            rig.card.settle(&mut rig.memory, None);
+            let second = edges[30];
+            let at = surface.at(second.0, second.1) as u32;
+            poke(&mut rig, at, &[0xAA; 4][..bytes]);
+            let (now, _) = composed(&bench, &mut slot, &mut rig, None);
+            same(&now, &[first, second]);
+            assert!(!detailed(&now, scale).contains(&second));
+            // Over the picture alone.
+            let third = edges[40];
+            let (now, _) = composed(&bench, &mut slot, &mut rig, Some(third));
+            same(&now, &[first, second, third]);
+            // Most of it new, as a film's frame is: it comes from card
+            // memory.
+            let rows = vec![0x55; (surface.pitch * SIZE) as usize];
+            poke(&mut rig, surface.offset, &rows);
+            assert!(!rig.card.host_shows(&surface, &mut rig.memory));
+        }
+    }
+}
+
+/// A quad from 0 to the screen's size, as a game draws a background or
+/// a fade, covers every host pixel up to the right and bottom edges,
+/// with the card's pixel centres at whole coordinates (Direct3D 7) and
+/// at half ones (OpenGL). So does one that the program clipped just
+/// past the last centre, as Heavy Gear II does.
+#[test]
+#[ignore = "requires a desktop OpenGL context"]
+fn a_quad_of_the_whole_screen_covers_every_host_pixel() {
+    bench!(bench, "toadforce whole screen");
+    for (centre, short) in [(0, 0.0), (1, 0.0), (0, 0.45), (1, 0.45)] {
+        for scale in [1, 2, 3, 4] {
+            let mut slot = super::HostSlot::default();
+            let mut rig = wedge(&bench, &mut slot, Format::X8R8G8B8, scale);
+            rig.states(&[(RS_PIXEL_CENTRE, centre)]);
+            let side = SIZE as f32 - short;
+            let corner = |x, y| v(x, y, 0xFF33_5577, 0.0, 0.0);
+            rig.draw(&[
+                corner(0.0, 0.0),
+                corner(side, 0.0),
+                corner(0.0, side),
+                corner(side, 0.0),
+                corner(side, side),
+                corner(0.0, side),
+            ]);
+            let (picture, got) = composed(&bench, &mut slot, &mut rig, None);
+            assert_eq!(got, scale);
+            let bare = picture.iter().filter(|p| p[..3] != [0x33, 0x55, 0x77]);
+            let name = format!("centres {centre} at {scale}, {short} short");
+            assert_eq!(bare.count(), 0, "{name}");
+        }
+    }
+}
+
+/// A picture of a texel a pixel whose right and bottom sides are half a
+/// pixel short of the edges, as Direct3D 7 programs draw them: the rest
+/// of the last pixels has their colour, and not that of the texture's
+/// other side, which a wrapped coordinate past the last texel gives.
+#[test]
+#[ignore = "requires a desktop OpenGL context"]
+fn the_end_of_the_last_block_has_the_last_texel() {
+    bench!(bench, "toadforce last texel");
+    for scale in [2, 3, 4] {
+        let mut slot = super::HostSlot::default();
+        let mut rig = wedge(&bench, &mut slot, Format::X8R8G8B8, scale);
+        // Green, and red in the first column and row.
+        let texel = |_, _, x, y| match (x, y) {
+            (0, _) | (_, 0) => 0xFFFF_0000,
+            _ => 0xFF00_FF00,
+        };
+        let t = rig.texels(TEXTURE, Format::X8R8G8B8, SIZE, 1, false, texel);
+        rig.texture(0, 1, &t);
+        filter(&mut rig, 0, 1, 1, 0);
+        rig.draw(&quad(-0.75, -0.75, SIZE as f32, WHITE, 1.0));
+        let (picture, _) = composed(&bench, &mut slot, &mut rig, None);
+        let side = (SIZE * scale) as usize;
+        let block = scale as usize;
+        for y in block..side {
+            for x in block..side {
+                let got = &picture[y * side + x][..3];
+                assert_eq!(got, [0, 255, 0], "{x}, {y} at {scale}");
+            }
+        }
+    }
+}
+
+/// A dithered colour has the pattern of the card's pixels: a block of
+/// one colour each.
+#[test]
+#[ignore = "requires a desktop OpenGL context"]
+fn a_cell_of_the_dither_is_a_block() {
+    bench!(bench, "toadforce dither cells");
+    for scale in [2, 3] {
+        let mut slot = super::HostSlot::default();
+        let mut rig = wedge(&bench, &mut slot, Format::R5G6B5, scale);
+        rig.states(&[(RS_DITHERENABLE, 1)]);
+        rig.draw(&quad(-2.0, -2.0, 70.0, 0xFF33_5577, 1.0));
+        let (picture, _) = composed(&bench, &mut slot, &mut rig, None);
+        assert_eq!(detailed(&picture, scale), []);
+        let colours: std::collections::HashSet<_> = picture.iter().collect();
+        assert!(colours.len() > 1, "the colour is dithered");
+    }
+}
+
+/// Only targets of the screen's size are scaled, and what each has
+/// follows the mode: a new one, one too large for the scale asked, and
+/// the first one again.
+#[test]
+#[ignore = "requires a desktop OpenGL context"]
+fn the_scale_follows_the_mode() {
+    bench!(bench, "toadforce modes");
+    let mut slot = super::HostSlot::default();
+    let mut rig = wedge(&bench, &mut slot, Format::X8R8G8B8, 4);
+    assert_eq!(slot.scale(), (4, 4));
+    let (before, scale) = composed(&bench, &mut slot, &mut rig, None);
+    assert_eq!(scale, 4);
+    // The target isn't the screen's any more, and what it held stays.
+    rig.show(1600, 1200);
+    assert_eq!(slot.scale(), (4, 2));
+    let mut software = Rig::new(Format::X8R8G8B8, Some(Format::D16));
+    draw_wedge(&mut software);
+    let more = quad(40.0, 40.0, 10.0, 0xFF00_FF00, 1.0);
+    rig.draw(&more);
+    software.draw(&more);
+    let (_, scale) = composed(&bench, &mut slot, &mut rig, None);
+    assert_eq!(scale, 1);
+    rig.card.settle(&mut rig.memory, None);
+    let bytes = band(&rig.surface(COLOUR), 0, SIZE);
+    let span = bytes.0 as usize..bytes.1 as usize;
+    assert!(rig.memory[span.clone()] == software.memory[span]);
+    // Back, and the first scene again.
+    rig.show(SIZE, SIZE);
+    draw_wedge(&mut rig);
+    let (now, _) = composed(&bench, &mut slot, &mut rig, None);
+    assert!(now == before);
+    let notes = slot.notes().join("\n");
+    assert!(notes.contains("1600x1200 is drawn at 2 times"), "{notes}");
+}
+
+/// A surface the host can't make at the mode's scale gets the next
+/// lower one it can, which the mode then has, and the log says so. A
+/// surface that asks for more than the mode has doesn't raise it. What
+/// the host can't make here is a texture wider than its limit, which
+/// fails in `glTexImage2D` as one without memory does.
+#[test]
+#[ignore = "requires a desktop OpenGL context"]
+fn a_surface_the_host_cant_make_lowers_the_scale() {
+    bench!(bench, "toadforce no room");
+    bench.scale.set(4);
+    let mut host = bench.host();
+    // SAFETY: the bench's context is current.
+    let most = unsafe { bench.gl.get_parameter_i32(glow::MAX_TEXTURE_SIZE) } as u32;
+    let surface = Surface {
+        offset: 0,
+        pitch: 4 * (most / 2),
+        width: most / 2,
+        height: 1,
+        format: Format::X8R8G8B8,
+    };
+    let make = |host: &mut ToadForceGl| {
+        // SAFETY: as above, and the texture is the host's own.
+        unsafe {
+            host.enter();
+            let (texture, scale) = host.allocate(&surface, 4);
+            host.gl.delete_texture(texture);
+            host.leave();
+            scale
+        }
+    };
+    host.set_screen(Some((SIZE, SIZE)));
+    assert_eq!(host.scale(), (4, 4));
+    host.take_notes();
+    assert_eq!(make(&mut host), 2);
+    assert_eq!(host.scale(), (4, 2));
+    let notes = host.take_notes().join("\n");
+    assert!(notes.contains("drawn at 2 times its size"), "{notes}");
+    // The mode has less by now, and keeps it.
+    host.scaling.scale = 1;
+    assert_eq!(make(&mut host), 2);
+    assert_eq!(host.scale(), (4, 1));
+    assert!(host.take_notes().is_empty());
 }

@@ -1,0 +1,130 @@
+screen=00000000
+device=00000000
+viewport=00000000
+texture=00000000
+# without lights
+no lights, unlit 80 f800 f800 f800 f800 f800 f800 f800 0000 0000
+no lights, unlit 81 780f a80a 52ea aaea 5015 796a a96a 0000 0000
+ lit 0000 0000 0000 0000 0000 0000 0000 0000 0000
+ lit group=ff808080 vertices=ffff0000 ff00ff00 ff0000ff ffffff00
+no lights, unlit 80 f800 f800 f800 f800 f800 f800 f800 0000 0000
+no lights, unlit 81 780f a80a 52ea aaea 5015 796a a96a 0000 0000
+ group magenta 780f a80a 52ea aaea 5015 796a a96a 0000 0000
+no lights, unlit 80, textured f800 f800 0000 0000 f800 0000 0000 0000 0000
+no lights, unlit 81, textured 780f a800 02e0 000a 5015 0160 000a 0000 0000
+ lit 0000 0000 0000 0000 0000 0000 0000 0000 0000
+ lit group=ff808080 vertices=ffff0000 ff00ff00 ff0000ff ffffff00
+no lights, unlit 80, textured f800 f800 0000 0000 f800 0000 0000 0000 0000
+no lights, unlit 81, textured 780f a800 02e0 000a 5015 0160 000a 0000 0000
+ group magenta 780f a800 02e0 000a 5015 0160 000a 0000 0000
+beside 0000 0000 0000 fd20 0000 0000 0000 0000 0000
+# alone first
+ texture one.bmp arg=77 out=1
+quality=00000000
+made group=ffff7f3f vertices=ffff7f3f ffff7f3f ffff7f3f ffff7f3f
+alone fbe7 fbe7 fbe7 fbe7 fbe7 fbe7 fbe7 0000 0000
+ and the scene fbe7 fbe7 fbe7 fd20 fbe7 fbe7 fbe7 0000 0000
+alone fbe7 fbe7 fbe7 fbe7 fbe7 fbe7 fbe7 0000 0000
+ and the scene fbe7 fbe7 fbe7 fd20 fbe7 fbe7 fbe7 0000 0000
+alone fbe7 fbe7 fbe7 fbe7 fbe7 fbe7 fbe7 0000 0000
+ and the scene fbe7 fbe7 fbe7 fd20 fbe7 fbe7 fbe7 0000 0000
+both in one render fbe7 fbe7 fbe7 fd20 fbe7 fbe7 fbe7 0000 0000
+again fbe7 fbe7 fbe7 fd20 fbe7 fbe7 fbe7 0000 0000
+group green group=ff00ff00 vertices=ffff7f3f ffff7f3f ffff7f3f ffff7f3f
+group green fbe7 fbe7 fbe7 fd20 fbe7 fbe7 fbe7 0000 0000
+group green, drawn group=ff00ff00 vertices=ffff7f3f ffff7f3f ffff7f3f ffff7f3f
+flat 0400 0400 0400 fd20 0400 0400 0400 0000 0000
+flat, drawn group=ff00ff00 vertices=ffff7f3f ffff7f3f ffff7f3f ffff7f3f
+unlit after flat fbe7 fbe7 fbe7 fd20 fbe7 fbe7 fbe7 0000 0000
+again fbe7 fbe7 fbe7 fd20 fbe7 fbe7 fbe7 0000 0000
+without it 0000 0000 0000 fd20 0000 0000 0000 0000 0000
+back fbe7 fbe7 fbe7 fd20 fbe7 fbe7 fbe7 0000 0000
+ texture one.bmp arg=77 out=1
+quality=00000000
+made group=ffff7f3f vertices=ffff7f3f ffff7f3f ffff7f3f ffff7f3f
+alone, textured fbe7 f800 03e0 0007 fbe7 03e0 0007 0000 0000
+ and the scene fbe7 f800 03e0 fd20 fbe7 03e0 0007 0000 0000
+alone, textured fbe7 f800 03e0 0007 fbe7 03e0 0007 0000 0000
+ and the scene fbe7 f800 03e0 fd20 fbe7 03e0 0007 0000 0000
+alone, textured fbe7 f800 03e0 0007 fbe7 03e0 0007 0000 0000
+ and the scene fbe7 f800 03e0 fd20 fbe7 03e0 0007 0000 0000
+both in one render fbe7 f800 03e0 fd20 fbe7 03e0 0007 0000 0000
+again fbe7 f800 03e0 fd20 fbe7 03e0 0007 0000 0000
+group green group=ff00ff00 vertices=ffff7f3f ffff7f3f ffff7f3f ffff7f3f
+group green fbe7 f800 03e0 fd20 fbe7 03e0 0007 0000 0000
+group green, drawn group=ff00ff00 vertices=ffff7f3f ffff7f3f ffff7f3f ffff7f3f
+flat 0400 0000 0400 fd20 0400 0400 0000 0000 0000
+flat, drawn group=ff00ff00 vertices=ffff7f3f ffff7f3f ffff7f3f ffff7f3f
+unlit after flat fbe7 f800 03e0 fd20 fbe7 03e0 0007 0000 0000
+again fbe7 f800 03e0 fd20 fbe7 03e0 0007 0000 0000
+without it 0000 0000 0000 fd20 0000 0000 0000 0000 0000
+back fbe7 f800 03e0 fd20 fbe7 03e0 0007 0000 0000
+# with lights
+lights, unlit 80 f800 f800 f800 fd20 f800 f800 f800 0000 0000
+lights, unlit 81 780f a80a 52ea fd20 5015 796a a96a 0000 0000
+ lit 4208 4208 4208 fd20 4208 4208 4208 0000 0000
+ lit group=ff808080 vertices=ffff0000 ff00ff00 ff0000ff ffffff00
+lights, unlit 80 f800 f800 f800 fd20 f800 f800 f800 0000 0000
+lights, unlit 81 780f a80a 52ea fd20 5015 796a a96a 0000 0000
+ group magenta 780f a80a 52ea fd20 5015 796a a96a 0000 0000
+lights, unlit 80, textured f800 f800 0000 fd20 f800 0000 0000 0000 0000
+lights, unlit 81, textured 780f a800 02e0 fd20 5015 0160 000a 0000 0000
+ lit 4208 4000 0200 fd20 4208 0200 0008 0000 0000
+ lit group=ff808080 vertices=ffff0000 ff00ff00 ff0000ff ffffff00
+lights, unlit 80, textured f800 f800 0000 fd20 f800 0000 0000 0000 0000
+lights, unlit 81, textured 780f a800 02e0 fd20 5015 0160 000a 0000 0000
+ group magenta 780f a800 02e0 fd20 5015 0160 000a 0000 0000
+# builders
+ texture one.bmp arg=77 out=1
+quality=00000000
+a builder fbe7 fbe7 fbe7 fbe7 fbe7 fbe7 fbe7 0000 0000
+a green builder 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+lit 07f9 07f9 07f9 07f9 07f9 07f9 07f9 0000 0000
+unlit again 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+ texture one.bmp arg=77 out=1
+quality=00000000
+a builder fbe7 f800 03e0 0007 fbe7 03e0 0007 0000 0000
+a green builder 07e0 0000 07e0 0000 07e0 07e0 0000 0000 0000
+lit 07f9 0339 07f9 0339 07f9 07f9 0339 0000 0000
+unlit again 07e0 0000 07e0 0000 07e0 07e0 0000 0000 0000
+# lit again
+colored
+lit first a534 a534 a534 fd20 a534 a534 a534 0000 0000
+then unlit 0000 0000 0000 fd20 0000 0000 0000 0000 0000
+lit again a534 a534 a534 fd20 a534 a534 a534 0000 0000
+normal=00000000 00000000 bf800000
+its vertices set, lit a534 a534 a534 fd20 a534 a534 a534 0000 0000
+unlit first f800 f800 f800 fd20 f800 f800 f800 0000 0000
+then lit 4208 4208 4208 fd20 4208 4208 4208 0000 0000
+and again 4208 4208 4208 fd20 4208 4208 4208 0000 0000
+its vertices set, lit a534 a534 a534 fd20 a534 a534 a534 0000 0000
+without colors of its own
+lit first a534 a534 a534 fd20 a534 a534 a534 0000 0000
+then unlit 0000 0000 0000 fd20 0000 0000 0000 0000 0000
+lit again a534 a534 a534 fd20 a534 a534 a534 0000 0000
+normal=00000000 00000000 bf800000
+its vertices set, lit a534 a534 a534 fd20 a534 a534 a534 0000 0000
+unlit first 001f 001f 001f fd20 001f 001f 001f 0000 0000
+then lit 4208 4208 4208 fd20 4208 4208 4208 0000 0000
+and again 4208 4208 4208 fd20 4208 4208 4208 0000 0000
+its vertices set, lit a534 a534 a534 fd20 a534 a534 a534 0000 0000
+# fog
+fog fbef fbef fbef fda6 fbef fbef fbef 0000 0000
+fog, textured fbef fbef 7bef fda6 fbef 7bef 7bef 0000 0000
+no fog f800 f800 0000 fd20 f800 0000 0000 0000 0000
+# lights gone
+lights gone, unlit 80 f800 f800 f800 0000 f800 f800 f800 0000 0000
+lights gone, unlit 81 780f a80a 52ea 0000 5015 796a a96a 0000 0000
+ lit 0000 0000 0000 0000 0000 0000 0000 0000 0000
+ lit group=ff808080 vertices=ffff0000 ff00ff00 ff0000ff ffffff00
+lights gone, unlit 80 f800 f800 f800 0000 f800 f800 f800 0000 0000
+lights gone, unlit 81 780f a80a 52ea 0000 5015 796a a96a 0000 0000
+ group magenta 780f a80a 52ea 0000 5015 796a a96a 0000 0000
+lights gone, unlit 80, textured f800 f800 0000 0000 f800 0000 0000 0000 0000
+lights gone, unlit 81, textured 780f a800 02e0 0000 5015 0160 000a 0000 0000
+ lit 0000 0000 0000 0000 0000 0000 0000 0000 0000
+ lit group=ff808080 vertices=ffff0000 ff00ff00 ff0000ff ffffff00
+lights gone, unlit 80, textured f800 f800 0000 0000 f800 0000 0000 0000 0000
+lights gone, unlit 81, textured 780f a800 02e0 0000 5015 0160 000a 0000 0000
+ group magenta 780f a800 02e0 0000 5015 0160 000a 0000 0000
+done

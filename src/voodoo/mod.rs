@@ -62,12 +62,16 @@
 //     IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR
 //     OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN
 //     IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// DOSBox-X's voodoo_interface.cpp, voodoo.cpp and pci_bus.cpp are under the
+// GPL 2.0 or later: Copyright (C) 2002-2021 The DOSBox Team.
 
 pub mod backlog;
 pub mod banshee;
 pub mod blit;
 pub mod chip;
 pub mod cmdfifo;
+pub mod float_triangle;
 #[cfg(feature = "voodoo-gl")]
 pub mod gl;
 pub mod gpu;
@@ -265,10 +269,11 @@ impl Board {
 pub const SETUP_MARK: &str = "voodoo-opengl-setup";
 
 /// Why OpenGL doesn't draw the 3dfx card after the last run on this
-/// graphics driver crashed while it set the renderer up.
+/// graphics driver crashed while it set the renderer up. The screen shows it
+/// up to the bracket (`render::host::draws_in_software`).
 pub const SETUP_CRASHED: &str = "rust-dos ended while it set up the 3dfx card's OpenGL \
-    renderer on this graphics driver last time (a new graphics driver or a new rust-dos \
-    tries OpenGL again, as does a start with renderer=opengl)";
+    renderer on this graphics driver last time. A start with renderer=opengl tries it again \
+    (as does a new graphics driver or a new rust-dos)";
 
 pub use crate::render::Renderer;
 
@@ -322,6 +327,9 @@ pub struct VoodooSettings {
     /// (`voodoo_readback=gpu`), or what the software renderer draws from
     /// the same commands (`exact`).
     pub gpu_reads: bool,
+    /// What a GLIDE2X.OVL of a game's that is for another board gives
+    /// (`voodoo_glide_file`).
+    pub glide_file: overlay::GlideFile,
 }
 
 impl Default for VoodooSettings {
@@ -337,6 +345,7 @@ impl Default for VoodooSettings {
             gamma: None,
             dither: true,
             gpu_reads: true,
+            glide_file: overlay::GlideFile::Ask,
         }
     }
 }
@@ -661,6 +670,9 @@ pub struct Voodoo {
     /// debugger.
     kept_raster: Option<setup::KeptRaster>,
     raster_states: u64,
+    /// Counts `raster_changed`: a triangle takes `kept_raster` out while
+    /// it draws, and puts it back if this is the same.
+    raster_changes: u64,
     /// The video timing the card's registers describe, and whether the
     /// DAC's video clock gave its rate (`retime`).
     timing: CrtTiming,
@@ -735,6 +747,9 @@ pub struct Voodoo {
     pub(crate) bus_writes: u64,
     runs: u64,
     run_writes: u64,
+    /// Triangles drawn whole (`float_triangle`), without the writes that
+    /// would make them.
+    whole_triangles: u64,
     /// Whether the display wants the card's picture from its memory,
     /// which it doesn't while the OpenGL renderer draws it.
     software_picture: bool,
@@ -850,6 +865,7 @@ impl Voodoo {
             fastfills: 0,
             kept_raster: None,
             raster_states: 0,
+            raster_changes: 0,
             timing: CrtTiming::VESA_480,
             timing_clocked: false,
             palette: vec![[0; 3]; 65536],
@@ -880,6 +896,7 @@ impl Voodoo {
             bus_writes: 0,
             runs: 0,
             run_writes: 0,
+            whole_triangles: 0,
             software_picture: true,
             mirror: watch::WatchedRefCell::new(None),
             gpu_reads: false,
@@ -2533,8 +2550,16 @@ impl Voodoo {
     /// Take the buffers' pixels for the recording if their layout changed
     /// since it last did, or it wants them.
     pub(crate) fn mirror_sync(&mut self) {
-        let Some(old) = self.mirror.get_mut().as_ref().map(|m| m.layout().copied()) else {
-            return;
+        let old = {
+            let mirror = self.mirror.borrow();
+            let Some(mirror) = mirror.as_ref() else {
+                return;
+            };
+            let layout = mirror.layout();
+            if self.banshee.is_some() && layout.is_some_and(|old| self.banshee_layout_is(old)) {
+                return;
+            }
+            layout.copied()
         };
         let key = self.mirror_key(old.as_ref());
         if !self
@@ -2821,6 +2846,7 @@ impl Voodoo {
         v["write_runs"] = self.runs.into();
         v["raster_states"] = self.raster_states.into();
         v["run_writes"] = self.run_writes.into();
+        v["whole_triangles"] = self.whole_triangles.into();
         v["gpu_writes_ahead"] = self.gpu_writes_ahead.get().into();
         v
     }

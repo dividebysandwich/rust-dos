@@ -187,7 +187,7 @@ fn definitions() -> Vec<Definition> {
         Definition {
             key: "voodoo_renderer",
             desc: "3D renderer",
-            info: "Auto and OpenGL draw the 3dfx card's picture and the ToadForce's triangles with the frontend's OpenGL video driver (gl or glcore), the 3dfx card at the 3dfx scale; they take effect when content is loaded, and without that driver the software renderer draws. Software draws them on the processor, with the cards' exact pixels. The ToadForce needs desktop OpenGL 3.2.",
+            info: "Auto and OpenGL draw the 3dfx card's picture and the ToadForce's triangles with the frontend's OpenGL video driver (gl or glcore), the 3dfx card at the 3dfx scale; they take effect when content is loaded, and without that driver the software renderer draws. Software draws them on the processor, with the cards' exact pixels. The ToadForce needs desktop OpenGL 3.2 or OpenGL ES 3.0.",
             category: "video",
             target: config("emulator", "renderer"),
             values: configured(&[("auto", "Auto"), ("software", "Software"), ("opengl", "OpenGL")]),
@@ -224,6 +224,15 @@ fn definitions() -> Vec<Definition> {
             category: "advanced",
             target: config("emulator", "toadforce_memory"),
             values: configured(&[("32", "32 MB"), ("64", "64 MB"), ("128", "128 MB")]),
+        },
+        Definition {
+            key: "toadforce_scale",
+            desc: "ToadForce OpenGL scale",
+            info: "How many times the ToadForce's resolution OpenGL draws at. The picture is at \
+                   1x while something is drawn over it, such as the settings window.",
+            category: "video",
+            target: config("emulator", "toadforce_scale"),
+            values: configured(&[("1", "1x"), ("2", "2x"), ("3", "3x"), ("4", "4x")]),
         },
         Definition {
             key: "toadforce_gamma",
@@ -285,7 +294,12 @@ fn definitions() -> Vec<Definition> {
         Definition {
             key: "memsize",
             desc: "Memory (restart)",
-            info: "RAM in MB, up to 64 MB on a 386, 128 MB on a 486, 256 MB on a Pentium and 512 MB on a Pentium MMX or later. Without a size here or in rust-dos.conf, 16 MB up to a Pentium, 32 MB with a Pentium MMX, K6-2 or Pentium Pro, 64 MB with a Pentium II and 128 MB with a Pentium III or a ToadForce. Takes effect when the content is started again.",
+            info: "RAM in MB, up to 64 MB on a 386, 128 MB on a 486, 256 MB on a Pentium and 512 MB \
+                   on a Pentium MMX or later. Without a size here or in rust-dos.conf, 16 MB up to \
+                   a Pentium, 32 MB with a Pentium MMX, K6-2 or Pentium Pro, 64 MB with a Pentium \
+                   II and 128 MB with a Pentium III or a ToadForce; with Built-in Windows On, or \
+                   in a game whose profile says windows=builtin, 64 MB at least. Takes effect \
+                   when the content is started again.",
             category: "system",
             target: config("emulator", "memsize"),
             values: configured(&[
@@ -911,7 +925,9 @@ impl Cards {
     fn show(self, key: &str) -> bool {
         match key {
             "verite_risc" => self.verite,
-            "toadforce_memory" | "toadforce_gamma" | "toadforce_identity" => self.toadforce,
+            "toadforce_memory" | "toadforce_scale" | "toadforce_gamma" | "toadforce_identity" => {
+                self.toadforce
+            }
             "voodoo_scale" | "voodoo_msaa" | "voodoo_dither" => {
                 self.voodoo_adapter || self.voodoo_add_on
             }
@@ -1151,7 +1167,13 @@ mod tests {
         for key in ["sbbase", "sbirq", "sbhdma", "gusirq", "windows_locale", "cycles", "machine"] {
             assert!(plain.with_options(&none).show(key), "{key}");
         }
-        for key in ["toadforce_memory", "toadforce_identity", "verite_risc", "voodoo_scale"] {
+        for key in [
+            "toadforce_memory",
+            "toadforce_scale",
+            "toadforce_identity",
+            "verite_risc",
+            "voodoo_scale",
+        ] {
             assert!(!plain.with_options(&none).show(key), "{key}");
         }
 

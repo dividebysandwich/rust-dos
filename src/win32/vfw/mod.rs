@@ -14,6 +14,7 @@ pub mod avifil32;
 pub mod cinepak;
 pub mod codec;
 pub mod compress;
+pub mod driver;
 pub mod indeo3;
 pub mod indeo4;
 pub mod indeo5;
@@ -51,6 +52,9 @@ pub struct State {
     /// time it asked (`msvfw32::listed_ini_codecs`). A save state doesn't
     /// keep them: a restored process reads the file again.
     pub ini_codecs: Option<Vec<([u8; 4], String)>>,
+    /// The installed codecs the process opened, whose handles start at
+    /// `driver::FIRST`.
+    pub installed: crate::savestate::Since<{ driver::INSTALLED_SAVED }, Vec<Option<driver::Installed>>>,
     /// Per-MCIWnd active/inactive timer intervals, defaulting to
     /// (500, 2000) when absent.
     pub mciwnd_timers: crate::savestate::Since<{ MCIWND_TIMERS_SAVED }, Vec<MciWndTimer>>,
@@ -96,7 +100,8 @@ crate::state_fields!(State {
     codecs,
     palettes,
     keeps_transparent,
-    mciwnd_timers
+    mciwnd_timers,
+    installed
 } skip {
     decoders,
     ini_codecs

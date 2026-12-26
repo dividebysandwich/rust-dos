@@ -103,6 +103,7 @@ fn run(test: &str, name: &str, size: usize, fixes: bool) -> (u8, Vec<String>) {
         }
     }
     assert!(ended, "{name} didn't end");
+    crate::assert_ended_by_itself(&cpu);
     let lines = lines.lock().unwrap().clone();
     (cpu.errorlevel, lines)
 }

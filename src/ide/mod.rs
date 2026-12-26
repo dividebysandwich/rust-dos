@@ -9,6 +9,9 @@
 //! written reach the selected device, whose interrupt request is the
 //! channel's while nIEN is clear; a device that isn't there reads 0, and
 //! the soft reset (SRST) resets both.
+//!
+//! DOSBox-X's ide.cpp is under the GPL 2.0 or later: Copyright (C)
+//! 2012-2022 Jonathan Campbell.
 
 pub mod ata;
 pub mod atapi;
@@ -289,6 +292,14 @@ impl Channel {
     /// The channel `id` without devices.
     pub fn new(id: ChannelId) -> Self {
         Self { id, devices: [None, None], select: 0, nien: false, host_reset: false, pic_line: false }
+    }
+
+    /// The DOS drive of the CD-ROM drive selected, if one is.
+    pub fn selected_cd(&self) -> Option<u8> {
+        match &self.devices[self.select as usize] {
+            Some(Device::Atapi(cd)) => Some(cd.drive),
+            _ => None,
+        }
     }
 
     fn selected(&mut self) -> Option<&mut Device> {

@@ -58,6 +58,19 @@ impl Media {
         }
     }
 
+    /// Whether its pictures take a codec that the program installed.
+    pub fn needs_codec(&self) -> bool {
+        matches!(&self.video, Kind::Avi(v) if v.needs_codec())
+    }
+
+    /// The file's sound without its pictures, or None when it has none.
+    pub fn sound_only(&self) -> Option<Media> {
+        Some(Media {
+            audio: Some(self.audio.clone()?),
+            ..Media::default()
+        })
+    }
+
     /// The length in milliseconds: the video's, or the audio's without
     /// video.
     pub fn length_ms(&self) -> u32 {
@@ -120,7 +133,7 @@ impl Media {
 /// None if it can't be opened. Reading all of it takes a CD drive's time
 /// (`cd_speed`).
 pub fn read_file(cpu: &mut crate::cpu::Cpu, path: &str) -> Option<Vec<u8>> {
-    read(cpu, path, Read::Whole)
+    read(cpu, path, Read::Whole).ok()
 }
 
 /// `read_file` of a media file that a player opens to play: only what
@@ -128,13 +141,18 @@ pub fn read_file(cpu: &mut crate::cpu::Cpu, path: &str) -> Option<Vec<u8>> {
 /// (`opened_ranges`). The data it plays it reads as it plays, which
 /// takes none (#3746).
 pub fn open_file(cpu: &mut crate::cpu::Cpu, path: &str) -> Option<Vec<u8>> {
+    try_open_file(cpu, path).ok()
+}
+
+/// `open_file`, or the Win32 error CreateFileA gives for the file.
+pub fn try_open_file(cpu: &mut crate::cpu::Cpu, path: &str) -> Result<Vec<u8>, u32> {
     read(cpu, path, Read::Opened)
 }
 
 /// `read_file` of a media file a player has open, read again after a
 /// restore: the drive reads nothing.
 pub fn read_again(cpu: &mut crate::cpu::Cpu, path: &str) -> Option<Vec<u8>> {
-    read(cpu, path, Read::Again)
+    read(cpu, path, Read::Again).ok()
 }
 
 /// Which of a file's reads take a CD drive's time (`read_file`).
@@ -145,9 +163,9 @@ enum Read {
     Again,
 }
 
-fn read(cpu: &mut crate::cpu::Cpu, path: &str, kind: Read) -> Option<Vec<u8>> {
+fn read(cpu: &mut crate::cpu::Cpu, path: &str, kind: Read) -> Result<Vec<u8>, u32> {
     use crate::win32::kernel32;
-    let handle = kernel32::open_handle(cpu, path, 0x8000_0000, 1, 3).ok()?;
+    let handle = kernel32::open_handle(cpu, path, 0x8000_0000, 1, 3)?;
     let quiet = std::mem::replace(&mut cpu.bus.disk_io.cd_quiet, kind != Read::Whole);
     let mut bytes = Vec::new();
     loop {
@@ -165,7 +183,7 @@ fn read(cpu: &mut crate::cpu::Cpu, path: &str, kind: Read) -> Option<Vec<u8>> {
         }
     }
     crate::win32::object::close(cpu, handle);
-    Some(bytes)
+    Ok(bytes)
 }
 
 /// How much a media file's player reads of `file` as it opens it, as
@@ -355,6 +373,18 @@ impl Pictures {
     /// The frame `n` of `media` as rows of 24-bit pixels from the top,
     /// `stride` bytes each, in a DIB's order: blue, green, red.
     pub fn rows(&mut self, media: &Media, n: u32, stride: usize) -> Option<Vec<u8>> {
+        self.rows_for(media, n, stride, false)
+    }
+
+    /// `rows`, of a picture that goes to a YUV output if `yuv`: there an
+    /// Indeo 5 film's transparent pixels don't take their colour.
+    pub fn rows_for(
+        &mut self,
+        media: &Media,
+        n: u32,
+        stride: usize,
+        yuv: bool,
+    ) -> Option<Vec<u8>> {
         match &media.video {
             Kind::None => None,
             Kind::Mpeg(v) => {
@@ -367,8 +397,8 @@ impl Pictures {
                 p.frame(v, n).map(|f| mpeg::bgr_rows(f, stride))
             }
             Kind::Avi(v) => {
-                if !matches!(self, Pictures::Avi(_)) {
-                    *self = Pictures::Avi(avi::Pictures::default());
+                if !matches!(self, Pictures::Avi(p) if p.whole() == yuv) {
+                    *self = Pictures::Avi(avi::Pictures::new(yuv));
                 }
                 let Pictures::Avi(p) = self else {
                     return None;

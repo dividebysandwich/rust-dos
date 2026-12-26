@@ -9,11 +9,11 @@ use crate::disk::{DriveInfo, DriveKind};
 use crate::diskio::{DiskSpeed, NoiseMode};
 use crate::frame_cap::Cap;
 use crate::joystick::{JoystickType, MAX_DEADZONE};
-use crate::mixer::{ChorusPreset, DEFAULT_MIX, MAX_LEVEL, MAX_MIX, ReverbPreset};
+use crate::mixer::{ChorusPreset, MAX_LEVEL, MAX_MIX, ReverbPreset};
 use crate::mount::expand_host_path;
 use crate::sb::SbModel;
 use crate::timer::CpuSpeed;
-use crate::video::shader::{CrtSettings, MAX_AMOUNT, parse_amount};
+use crate::video::shader::{MAX_AMOUNT, parse_amount};
 use std::path::Path;
 
 /// The display card's True Color depth as a `windows_color_depth` value: 24
@@ -130,8 +130,8 @@ fn memsizes(cpu: CpuModel) -> impl DoubleEndedIterator<Item = usize> + Clone {
 }
 
 /// The memory's slider: a square for every step above the least, and
-/// "(auto)" while `memsize` isn't set and the size is the default for
-/// the CPU and the display adapter.
+/// "(auto)" while `memsize` isn't set and the size is the default
+/// (`config::default_memsize`).
 pub(super) fn memsize_bar(s: &Settings) -> String {
     let (mb, steps) = (s.memory_mb(), memsizes(s.cpu_model()));
     let (full, cells) = (steps.clone().filter(|&m| m <= mb).count().saturating_sub(1), steps.count() - 1);
@@ -199,6 +199,12 @@ pub(super) fn add_on_overlay(s: &Settings) -> Option<&'static crate::voodoo::ove
 /// `opengl`), so that the OpenGL renderer's settings matter.
 pub(super) fn voodoo_opengl(s: &Settings) -> bool {
     s.voodoo_board().is_some() && s.voodoo_renderer() != crate::voodoo::Renderer::Software
+}
+
+/// Whether the machine has a ToadForce whose triangles OpenGL draws where
+/// the window has it (`auto` or `opengl`).
+pub(super) fn toadforce_opengl(s: &Settings) -> bool {
+    s.machine.is_toadforce() && s.toadforce_renderer() != crate::toadforce::Renderer::Software
 }
 
 /// A memory size in KB, as the settings show it.
@@ -346,6 +352,9 @@ impl Item {
             }
             VoodooScaleShader => on_off(|s, on| s.voodoo.scale_shader = on),
             VoodooDither => on_off(|s, on| s.voodoo.dither = on),
+            VoodooGlideFile => each(s, crate::voodoo::overlay::GlideFile::ALL, |s, file| {
+                s.voodoo.glide_file = file
+            }),
             VoodooMsaa => each(s, [1, 2, 4, 8], |s, samples| s.voodoo.msaa = samples),
             VoodooAnisotropy => each(s, [1, 2, 4, 8, 16], |s, n| s.voodoo.anisotropy = n),
             VoodooGamma => each(s, gammas(), |s, gamma| s.voodoo.gamma = gamma),
@@ -363,6 +372,7 @@ impl Item {
                 let sizes = crate::toadforce::regs::MEMORY_SIZES.map(|bytes| bytes >> 20);
                 each(s, sizes, |s, megabytes| s.toadforce_memory = megabytes)
             }
+            ToadForceScale => each(s, [1, 2, 3, 4], |s, scale| s.toadforce_scale = scale),
             ToadForceGamma => each(s, gammas(), |s, gamma| s.toadforce_gamma = gamma),
             ToadForceIdentity => {
                 use crate::win32::identity::ToadForceIdentity;
@@ -441,7 +451,10 @@ impl Item {
                 use crate::version_check::Setting;
                 s.version_check = if on { Setting::On } else { Setting::Off };
             }),
-            AlmanacAuto => on_off(|s, on| s.almanac_auto = on),
+            Almanac => {
+                use crate::almanac_note::Setting;
+                each(s, [Setting::Ask, Setting::Apply, Setting::Off], |s, v| s.almanac = v)
+            }
             // On or off replaces a `game_fixes` list, which stays among the
             // values while the settings have it.
             GameFixes => {
@@ -808,83 +821,14 @@ impl Item {
         Ok(())
     }
 
-    /// Delete: back to the default. Returns whether that changed anything.
-    pub(super) fn clear(self, s: &mut Settings) -> bool {
-        match self {
-            Item::UltraDir => s.sound.gus.ultradir.take().is_some(),
-            Item::SoundFont => s.sound.soundfont.take().is_some(),
-            Item::VrScene => s.vr.scene.take().is_some(),
-            Item::Mt32Roms => s.sound.mt32roms.take().is_some(),
-            Item::Sc55Roms => s.sound.sc55roms.take().is_some(),
-            Item::Awe32Rom => s.sound.awe32rom.take().is_some(),
-            Item::VeriteRom => s.verite.rom.take().is_some(),
-            Item::MidiPort => !std::mem::take(&mut s.sound.midiport).is_empty(),
-            Item::CaptureDir => {
-                let default = Settings::default().capture_dir;
-                std::mem::replace(&mut s.capture_dir, default.clone()) != default
-            }
-            Item::Volume(channel) => {
-                let changed = s.mixer.level(channel) != 100;
-                s.mixer.set_level(channel, 100);
-                changed
-            }
-            // Not set: the default for the CPU and the display adapter.
-            Item::Memsize => s.memsize.take().is_some(),
-            // Not set: the default for the display adapter.
-            Item::Cpu => {
-                let changed = s.cpu.take().is_some();
-                let most = s.cpu_model().max_memsize();
-                s.memsize = s.memsize.map(|mb| mb.min(most));
-                changed
-            }
-            Item::Deadzone => {
-                let default = crate::joystick::JoystickSettings::default().deadzone;
-                std::mem::replace(&mut s.joystick.deadzone, default) != default
-            }
-            Item::MouseSensitivity => {
-                std::mem::replace(&mut s.mouse_sensitivity, 1.0) != 1.0
-            }
-            Item::CrtCurvature => {
-                let default = CrtSettings::default().curvature;
-                std::mem::replace(&mut s.crt.curvature, default) != default
-            }
-            Item::CrtGlow => {
-                let default = CrtSettings::default().glow;
-                std::mem::replace(&mut s.crt.glow, default) != default
-            }
-            Item::VrScreenGlow => {
-                let default = crate::vr::VrSettings::default().screen_glow;
-                std::mem::replace(&mut s.vr.screen_glow, default) != default
-            }
-            Item::VrSceneScale => {
-                let default = crate::vr::VrSettings::default().scene_scale;
-                std::mem::replace(&mut s.vr.scene_scale, default) != default
-            }
-            Item::VrSeat(axis) => std::mem::take(&mut s.vr.seat[axis as usize]) != 0,
-            Item::VrSeatTurn => std::mem::take(&mut s.vr.seat_turn) != 0,
-            Item::VrLatitude => {
-                let default = crate::vr::VrSettings::default().latitude;
-                std::mem::replace(&mut s.vr.latitude, default) != default
-            }
-            Item::VrWeatherSound => {
-                let default = crate::vr::VrSettings::default().weather_sound;
-                std::mem::replace(&mut s.vr.weather_sound, default) != default
-            }
-            Item::VrResolution => {
-                let default = crate::vr::VrSettings::default().resolution;
-                std::mem::replace(&mut s.vr.resolution, default) != default
-            }
-            Item::ReverbMix => std::mem::replace(&mut s.mixer.reverb_mix, DEFAULT_MIX) != DEFAULT_MIX,
-            Item::ChorusMix => std::mem::replace(&mut s.mixer.chorus_mix, DEFAULT_MIX) != DEFAULT_MIX,
-            Item::MacAddr => s.network.mac.take().is_some(),
-            Item::Relay => std::mem::replace(&mut s.network.relay, crate::net::DEFAULT_RELAY.into()) != crate::net::DEFAULT_RELAY,
-            Item::Player => !std::mem::take(&mut s.network.player).is_empty(),
-            Item::Lan => s.network.lan.take().is_some(),
-            Item::LanHost => s.network.lan_host.take().is_some(),
-            Item::Room => std::mem::replace(&mut s.network.room, crate::net::DEFAULT_ROOM.into()) != crate::net::DEFAULT_ROOM,
-            Item::Password => !std::mem::take(&mut s.network.password).is_empty(),
-            Item::ModemListen => s.serial.modem_listen.take().is_some(),
-            _ => false,
-        }
+    /// `s` with this setting at its default, chosen by nobody. A list's
+    /// value that is the default brings what picking it brings, such as the
+    /// memory a processor takes.
+    pub(super) fn at_default(self, s: &Settings, choices: &[Settings]) -> Settings {
+        let keys = self.keys();
+        let default = Settings::default();
+        let changed = |c: &Settings| crate::config::changed_values(c, &default, None);
+        let picked = choices.iter().find(|c| !changed(c).iter().any(|key| keys.contains(key)));
+        picked.unwrap_or(s).at_default(&keys, crate::hostdirs::home_dir().as_deref())
     }
 }

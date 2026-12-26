@@ -442,8 +442,11 @@ fn make_folder(cpu: &mut Cpu, wanted: &str) -> Option<String> {
 }
 
 /// The program the command line `line` names first, as it starts: found
-/// as CreateProcessA finds it, from Explorer, which runs the commands on
-/// Windows. A DOS program or a batch file can't start here.
+/// as CreateProcessA finds the name, from Explorer, which runs the
+/// commands on Windows. Blanks before the name are skipped and the
+/// program gets them; what Explorer does with them hasn't been probed
+/// (CreateProcessA drops them, `spawn_in` in kernel32/process.rs). A DOS
+/// program or a batch file can't start here.
 fn program_of(cpu: &mut Cpu, line: &str) -> Result<Program, String> {
     let found = kernel32::program_in_line(cpu, line).ok_or("no such program")?;
     let (path, args, command_line) = (found.path.clone(), found.args, found.command_line(line));

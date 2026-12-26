@@ -1,0 +1,17 @@
+8 bits
+  screen: count 20, entries 256, use 1
+    0: 000000/00
+    25: 7F7F3F/00
+    50: FFDF3F/00
+    75: 9F7F5F/00
+    100: 3FFF5F/00
+    125: BF7F7F/00
+    150: 5FFF7F/00
+    175: DF7F9F/00
+    200: 7FFF9F/00
+    225: FF7FBF/00
+    250: 00FF00/00
+  NULL: count 0, entries 0, use 0
+  SetSystemPaletteUse 2 gives 1, then use 2
+  SetSystemPaletteUse 1 gives 2, then use 1
+done

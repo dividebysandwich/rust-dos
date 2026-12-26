@@ -346,10 +346,11 @@ impl Archive {
 /// folder, its size and date, and where its contents are.
 type Listed = (String, bool, u64, Option<SystemTime>, Data);
 
-/// The archive a `<name>.parent` marker in an archive's root names.
-fn parent_marker(name: &str) -> Option<&str> {
+/// The archive a `<name>.parent` marker in an archive's root names, which
+/// is beside it: `D:<name>` would be one in another folder.
+pub(crate) fn parent_marker(name: &str) -> Option<&str> {
     let stem = name.len().checked_sub(7).filter(|&n| n > 0 && name.is_char_boundary(n))?;
-    (name[stem..].eq_ignore_ascii_case(".parent") && !name.contains('/')).then(|| &name[..stem])
+    (name[stem..].eq_ignore_ascii_case(".parent") && !name.contains(['/', '\\', ':'])).then(|| &name[..stem])
 }
 
 impl Lower for Archive {
@@ -712,6 +713,7 @@ pub fn open_variant(path: &Path, variant: Option<&str>) -> Result<Stack, String>
         if chain.contains(&parent) {
             return Err(format!("{}: the parent archives go round in a circle", path.display()));
         }
+        crate::beside::read(&parent)?;
         if !hostfs::is_file(&parent) {
             return Err(format!("the parent archive {} isn't there", parent.display()));
         }
@@ -724,7 +726,7 @@ pub fn open_variant(path: &Path, variant: Option<&str>) -> Result<Stack, String>
     // (its setup's configuration files, DOS.YML).
     let mut stack = Stack { layers: Vec::new(), patched: BTreeMap::new(), hidden: Vec::new(), notes: RefCell::default() };
     let mut pairs = Vec::new();
-    let doscs: Vec<Option<PathBuf>> = chain.iter().map(|archive| dosc_of(archive)).collect();
+    let doscs: Vec<Option<PathBuf>> = chain.iter().map(|archive| dosc_to_open(archive)).collect();
     // The launch configuration's folders on top, each patching its own
     // game; they are layers numbered from the archives' after them.
     let variant_layers: Vec<(PathBuf, usize)> = match variant {
@@ -773,6 +775,11 @@ pub fn dosc_of(path: &Path) -> Option<PathBuf> {
     })
 }
 
+/// `dosc_of`, if it may be read (beside.rs).
+fn dosc_to_open(path: &Path) -> Option<PathBuf> {
+    dosc_of(path).filter(|dosc| crate::beside::read(dosc).is_ok())
+}
+
 /// The archive a .dosc goes over: the .dosz (or .zip) with its name.
 pub fn dosz_of(dosc: &Path) -> Option<PathBuf> {
     let stem = dosc.file_stem()?.to_string_lossy().to_lowercase();
@@ -789,6 +796,7 @@ pub fn dosz_of(dosc: &Path) -> Option<PathBuf> {
 /// (its parents, its .dosc), in the order they apply: each one's keys over
 /// the ones before.
 pub fn dos_yml(path: &Path, variant: Option<&str>) -> Vec<String> {
+    let _opening = crate::beside::Opening::as_around();
     let Ok(stack) = open_variant(path, variant) else { return Vec::new() };
     stack
         .layers
@@ -806,15 +814,17 @@ pub fn dos_yml(path: &Path, variant: Option<&str>) -> Vec<String> {
 /// (and of its parents) have: their `[...]` folders' names, the child's
 /// first.
 pub fn variants(path: &Path) -> Vec<String> {
+    let _opening = crate::beside::Opening::as_around();
     let mut chain = vec![path.to_path_buf()];
     while let Ok(Some(parent)) = parent_of(chain.last().expect("an archive")) {
-        if chain.contains(&parent) || !hostfs::is_file(&parent) {
+        let read = !chain.contains(&parent) && crate::beside::read(&parent).is_ok();
+        if !read || !hostfs::is_file(&parent) {
             break;
         }
         chain.push(parent);
     }
     let mut names: Vec<String> = Vec::new();
-    for dosc in chain.iter().filter_map(|a| dosc_of(a)) {
+    for dosc in chain.iter().filter_map(|a| dosc_to_open(a)) {
         let Ok(mut file) = hostfs::File::open(&dosc) else { continue };
         let Ok(entries) = zip::central_directory(&mut file) else { continue };
         for entry in entries {
@@ -860,6 +870,22 @@ fn parent_of(path: &Path) -> Result<Option<PathBuf>, String> {
     }))
 }
 
+/// The archives whose files are under those of the one at `path`, or of
+/// the one it leads into: its parent, and that one's. For who mounts an
+/// archive that came from elsewhere.
+pub(crate) fn parent_paths(path: &Path) -> Vec<PathBuf> {
+    let archive = split(path).map_or(path.to_path_buf(), |(archive, _)| archive);
+    let mut found: Vec<PathBuf> = Vec::new();
+    let mut next = Some(archive);
+    // Archives can name each other in a circle.
+    while let Some(archive) = next.filter(|archive| hostfs::is_file(archive)) {
+        let parent = parent_of(&archive).ok().flatten();
+        next = parent.filter(|parent| !found.contains(parent));
+        found.extend(next.clone());
+    }
+    found
+}
+
 /// A path into an archive, `<archive>/<path in it>`: the archive and the
 /// path in it (from the root the drive has, `/`-separated). None if no
 /// folder the path is in is an archive.
@@ -876,9 +902,12 @@ pub fn split(path: &Path) -> Option<(PathBuf, String)> {
 }
 
 /// The contents of a file in an archive, by its path into the archive
-/// (`split`). None if the path isn't into one.
+/// (`split`). None if the path isn't into one. Without an `Opening`
+/// (beside.rs) it reads for the player: who calls it for the machine has
+/// to have one `of_given` around it.
 pub fn read_member(path: &Path) -> Option<Result<Vec<u8>, String>> {
     let (archive, inner) = split(path)?;
+    let _opening = crate::beside::Opening::as_around();
     let read = || -> Result<Vec<u8>, String> {
         let mut data = Vec::new();
         let mut file = open(&archive)?.open(&inner).map_err(|e| format!("{}: {}", path.display(), e))?;

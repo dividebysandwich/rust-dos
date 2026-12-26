@@ -4,12 +4,13 @@
 use super::browser::{Browser, Row};
 use super::dialog::{self, Field, TextField};
 use super::draw::{self, Grid, Layout, Rgb};
+use super::drives::Pull;
 use super::help;
 use super::item::{Applies, Input, Item};
 use super::{
     ConfigUi, Hit, PAGE_KEYS, PAGES, Page, Target, UiKey, bootable, fit, fit_hints, hints_width,
 };
-use crate::disk::DriveKind;
+use crate::disk::{DRIVE_C, DriveKind};
 use crate::mixer::Channel;
 use crate::mount::contract_home;
 use crate::video::Frame;
@@ -31,6 +32,18 @@ impl ConfigUi {
         if self.setup.is_some() {
             return self.draw_setup(frame);
         }
+        if self.glide_box.is_some() {
+            self.layer = None;
+            return self.draw_glide_box(frame);
+        }
+        if self.outside_box.is_some() {
+            self.layer = None;
+            return self.draw_outside_box(frame);
+        }
+        if self.almanac_box.is_some() {
+            self.layer = None;
+            return self.draw_almanac_box(frame);
+        }
         if self.manual_page_shown() {
             return self.draw_manual_page(frame);
         }
@@ -45,8 +58,11 @@ impl ConfigUi {
 
         // Frame, title, tabs and separators.
         g.line(0, 0xC9, 0xCD, 0xBB, draw::BORDER);
-        let title = " Rust-DOS settings ";
-        g.text((cols - title.len()) / 2, 0, title, draw::BRIGHT);
+        let title = match &self.insert_disc {
+            Some(insert) => insert.title(),
+            None => " Rust-DOS settings ".to_string(),
+        };
+        g.text(cols.saturating_sub(title.len()) / 2, 0, &title, draw::BRIGHT);
         for row in 1..rows - 1 {
             g.char(0, row, 0xBA, draw::BORDER);
             g.char(cols - 1, row, 0xBA, draw::BORDER);
@@ -54,7 +70,12 @@ impl ConfigUi {
         g.line(2, 0xC7, 0xC4, 0xB6, draw::BORDER);
         g.line(rows - 4, 0xC7, 0xC4, 0xB6, draw::BORDER);
         g.line(rows - 1, 0xC8, 0xCD, 0xBC, draw::BORDER);
-        self.draw_tabs(&mut g);
+        // The disc to insert is asked over the program, and not on a page.
+        if self.insert_disc.is_some() {
+            self.draw_disc_now(&mut g, 1);
+        } else {
+            self.draw_tabs(&mut g);
+        }
 
         // The page, or what is open over it.
         let content = 3..rows - 4;
@@ -62,10 +83,23 @@ impl ConfigUi {
         self.visible = content.len();
         if self.suggest.is_some() {
             self.draw_suggest(&mut g, content.clone());
+        } else if let Some(pending) = &self.confirm_launch {
+            // It takes the keys before a dialog that was open.
+            let game = self.games.iter().find(|game| game.id == pending.id);
+            let name = game.map_or(pending.id.as_str(), |game| game.name.as_str());
+            let question = format!("Close the running program and start {name}?");
+            let keys = "Enter or Y: close it and start    Esc or N: keep it running";
+            let (top, end) = (content.start, cols - 3);
+            g.text_to(3, top + 2, &fit(&question, cols - 6), draw::BRIGHT, end);
+            g.text_to(3, top + 4, keys, draw::DIM, end);
         } else if chooser {
             self.draw_chooser(&mut g, content.clone());
+        } else if self.pull.is_some() {
+            self.draw_pull(&mut g, content.clone());
         } else if self.browser.is_some() {
             self.draw_browser(&mut g, content.clone());
+        } else if self.insert_disc.is_some() {
+            self.draw_insert_disc(&mut g, content.clone());
         } else if self.manual.is_some() {
             self.draw_manual_list(&mut g, content.clone());
         } else if self.dialog.is_some() {
@@ -88,18 +122,14 @@ impl ConfigUi {
             self.draw_almanac(&mut g, content.clone());
         } else if self.disc_game.is_some() {
             self.draw_disc_game(&mut g, content.clone());
+        } else if self.installer_game.is_some() {
+            self.draw_installer_game(&mut g, content.clone());
         } else if self.confirm_sc55.is_some() {
             self.draw_sc55_question(&mut g, content.clone());
         } else if self.confirm_glide.is_some() {
             self.draw_glide_question(&mut g, content.clone());
         } else if self.confirm_known_good {
             self.draw_known_good_question(&mut g, content.clone());
-        } else if self.confirm_launch.is_some() {
-            if let Some(pending) = &self.confirm_launch {
-                let name = self.games.iter().find(|game| game.id == pending.id).map_or(pending.id.as_str(), |game| game.name.as_str());
-                g.text_to(3, content.start + 2, &fit(&format!("Close the running program and start {}?", name), cols - 6), draw::BRIGHT, cols - 3);
-                g.text_to(3, content.start + 4, "Enter or Y: close it and start    Esc or N: keep it running", draw::DIM, cols - 3);
-            }
         } else if self.page == Page::Drives {
             self.draw_drives(&mut g, content.clone());
         } else if self.page == Page::Games {
@@ -126,6 +156,7 @@ impl ConfigUi {
                 let color = if status.error { draw::ERROR } else { draw::GOOD };
                 g.text_to(2, status_row, &fit(&status.text, cols - 4), color, cols - 2);
             }
+            None if self.insert_disc.is_some() => {}
             // The program running behind the page, which the window
             // otherwise pauses: said instead of the file's name.
             None if self.runs_on_page() => {
@@ -241,7 +272,7 @@ impl ConfigUi {
         }
     }
 
-    fn draw_drives(&mut self, g: &mut Grid, content: std::ops::Range<usize>) {
+    pub(super) fn draw_drives(&mut self, g: &mut Grid, content: std::ops::Range<usize>) {
         let cols = g.cols;
         Self::keep_visible(&mut self.scroll, self.row, content.len());
         let label_col = cols - 21;
@@ -260,12 +291,14 @@ impl ConfigUi {
                 g.text(2, row, text, draw::KEY);
                 continue;
             };
-            let builtin = info.kind == DriveKind::Virtual;
+            let empty_c = dialog::is_empty_c(info);
+            let builtin = info.kind == DriveKind::Virtual && !empty_c;
             let (fg, dim) = if builtin { (draw::DIM, draw::DIM) } else { (draw::TEXT, draw::BRIGHT) };
             g.text(2, row, &info.name(), dim);
-            g.text(6, row, info.kind.name(), fg);
+            g.text(6, row, if empty_c { "empty" } else { info.kind.name() }, fg);
             let mut path = match info.image.as_ref().or(info.root.as_ref()) {
                 Some(path) => contract_home(path, self.home.as_deref()),
+                None if empty_c => "(Enter picks a folder or image)".to_string(),
                 None => "(built into Rust-DOS)".to_string(),
             };
             if info.images.len() > 1 {
@@ -592,12 +625,23 @@ impl ConfigUi {
         };
         let letter = dialog::drive_choice(dialog.drive);
         let letter_width = letter.chars().count();
-        put(g, Field::Drive, top + 1, "Drive", &choice(letter, top + 1, !dialog.existing));
-        if dialog.numbered() && top + 1 < bottom {
-            let col = value_col + letter_width + 5;
-            g.text_to(col, top + 1, &fit("(no DOS drive letter)", end.saturating_sub(col)), draw::DIM, end);
-        }
         let buttons = dialog.fields();
+        let editable = buttons.contains(&Field::Drive);
+        put(g, Field::Drive, top + 1, "Drive", &choice(letter, top + 1, editable));
+        let hint = match dialog.from {
+            _ if dialog.numbered() => "(no DOS drive letter)".to_string(),
+            Some(DRIVE_C) if dialog.drive == DRIVE_C => {
+                "(another letter leaves C: free for another folder)".to_string()
+            }
+            Some(from) if from != dialog.drive => {
+                format!("(was {}, which is then free)", dialog::drive_choice(from))
+            }
+            _ => String::new(),
+        };
+        if top + 1 < bottom {
+            let col = value_col + letter_width + 5;
+            g.text_to(col, top + 1, &fit(&hint, end.saturating_sub(col)), draw::DIM, end);
+        }
         put(g, Field::Path, top + 2, "Path", &text_field(&dialog.path, top + 2, cols));
         let button = |text: &'static str, row: usize, col: usize| {
             move |g: &mut Grid, focused: bool| {
@@ -738,6 +782,8 @@ impl ConfigUi {
             Some("almanac")
         } else if self.disc_game.is_some() {
             Some("disc-game")
+        } else if self.installer_game.is_some() {
+            Some("installer-game")
         } else {
             None
         };
@@ -849,6 +895,8 @@ impl ConfigUi {
         let overlay_key = self.hotkey(crate::hotkeys::Action::PerformanceOverlay);
         let mut hints: Vec<(&str, &str, UiKey)> = if self.help.is_some() {
             vec![("\u{2191}\u{2193}", "Scroll", Down), ("Esc", "Close", Esc)]
+        } else if self.confirm_launch.is_some() {
+            vec![("Enter", "Close and start", Enter), ("Esc", "Keep running", Esc)]
         } else if let Some(chooser) = &self.chooser {
             if chooser.has_categories() {
                 vec![("Enter", "Start", Enter), ("\u{2190}\u{2192}", "Option", Right), ("Esc", "Cancel", Esc)]
@@ -862,6 +910,16 @@ impl ConfigUi {
             }
             hints.push(("Esc", "Cancel", Esc));
             hints
+        } else if let Some(insert) = &self.insert_disc {
+            let mut hints = vec![("Enter", "Insert", Enter)];
+            if insert.has_drives() {
+                hints.push(("\u{2190}\u{2192}", "Drive", Right));
+            }
+            hints.push(("Esc", "Cancel", Esc));
+            hints
+        } else if let Some(pull) = self.pull {
+            let act = if matches!(pull, Pull::Unmount(_)) { "Unmount" } else { "Move" };
+            vec![("Enter", act, Enter), ("Esc", "Leave it", Esc)]
         } else if self.manual.is_some() {
             vec![("Enter", "Open", Enter), ("Ins", "Add", Insert), ("F1", "Help", Help), ("Esc", "Back", Esc)]
         } else if self.dialog.is_some() {
@@ -883,8 +941,12 @@ impl ConfigUi {
             self.almanac_hints()
         } else if self.disc_game.is_some() {
             self.disc_game_hints()
-        } else if self.confirm_launch.is_some() {
-            vec![("Enter", "Close and start", Enter), ("Esc", "Keep running", Esc)]
+        } else if let Some(view) = &self.installer_game {
+            vec![
+                ("Tab", "Next", Tab),
+                ("Enter", view.enter_hint(), Enter),
+                ("Esc", "Cancel", Esc),
+            ]
         } else if self.confirm_delete.is_some() {
             vec![("Enter", if self.confirm_reset { "Reset" } else { "Delete" }, Enter), ("Esc", "Keep", Esc)]
         } else if self.confirm_sc55.is_some() || self.confirm_glide.is_some() {
@@ -908,7 +970,11 @@ impl ConfigUi {
             }
             hints
         } else if self.edit.is_some() || self.cheats.edit.is_some() || self.achievements.edit.is_some() {
-            vec![("Enter", "OK", Enter), ("Esc", "Cancel", Esc)]
+            let mut hints = vec![("Enter", "OK", Enter), ("Esc", "Cancel", Esc)];
+            if self.edit.is_some() && self.item().is_some_and(|item| self.has_default(item)) {
+                hints.insert(1, ("\u{2193}", "Default", Down));
+            }
+            hints
         } else if self.page == Page::Cheats {
             self.cheats_hints()
         } else if self.page == Page::Achievements {
@@ -919,8 +985,15 @@ impl ConfigUi {
             hints.extend(overlay_key.as_deref().map(|key| (key, overlay, Overlay)));
             hints.extend(self.run_hint());
             hints
-        } else if self.suggest.is_some() {
-            vec![("Enter", "Add to games", Enter), ("Esc", "Not now", Esc)]
+        } else if let Some(suggest) = &self.suggest {
+            match suggest.game {
+                Some(_) => vec![
+                    ("Enter", "Use it", Enter),
+                    ("I", "Installer", Char('i')),
+                    ("Esc", "Not now", Esc),
+                ],
+                None => vec![("Enter", "Add to games", Enter), ("Esc", "Not now", Esc)],
+            }
         } else if self.page == Page::Games && self.row >= self.installed_base() {
             self.installed_hints()
         } else if self.page == Page::Games {
@@ -964,7 +1037,7 @@ impl ConfigUi {
                     vec![("\u{2190}\u{2192}", "Change", Right), ("Enter", "Type", Enter)]
                 }
                 Some(Input::Text) => vec![("Enter", "Type", Enter)],
-                Some(Input::File) => vec![("Enter", "Pick", Enter), ("Del", "None", Delete)],
+                Some(Input::File) => vec![("Enter", "Pick", Enter)],
                 Some(Input::Link)
                     if matches!(
                         self.item(),
@@ -985,6 +1058,15 @@ impl ConfigUi {
                 Some(Input::Link) => vec![("Enter", "Edit", Enter)],
                 None => Vec::new(),
             };
+            let chosen = |item: &Item| {
+                self.has_default(*item) && !self.settings.follows_default(&item.keys())
+            };
+            match self.item().filter(chosen).map(Item::input) {
+                // Left does nothing else there, and a gamepad has it.
+                Some(Input::File) => hints.push(("\u{2190}", "Default", Left)),
+                Some(_) => hints.push(("Del", "Default", Delete)),
+                None => {}
+            }
             if self.item().is_some_and(|item| self.can_follow(item)) {
                 hints.insert(1, ("R", "Main value", Char('r')));
             }
