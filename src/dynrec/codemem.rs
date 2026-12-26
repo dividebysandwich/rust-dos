@@ -81,6 +81,12 @@ impl CodeMemory {
         Some(unsafe { self.base.add(at) as *const u8 })
     }
 
+    /// Whether `patch_running` can write here: without a system call that
+    /// changes the pages' protection.
+    pub fn patchable(&self) -> bool {
+        !self.toggle && cfg!(target_arch = "aarch64")
+    }
+
     /// Write `bytes` over code at `at`, which `add` placed (a link's jump).
     pub fn patch(&mut self, at: *const u8, bytes: &[u8]) {
         debug_assert!(at as usize >= self.base as usize && at as usize + bytes.len() <= self.base as usize + self.top);
@@ -161,6 +167,29 @@ impl CodeMemory {
         if self.toggle {
             unsafe { protect(at, len, write) };
         }
+    }
+}
+
+/// Write `bytes` over a block's code at `at` while translated code is on the
+/// call stack. The data and instruction cache lines they are in are brought
+/// up to date, no others. Translated code runs on this thread alone, so no
+/// block can be entered while its bytes change.
+///
+/// # Safety
+/// `at` is inside the code of a live block of a `CodeMemory` that is
+/// `patchable`, and the code there isn't what the call returns into.
+#[cfg(target_arch = "aarch64")]
+pub unsafe fn patch_running(at: *mut u8, bytes: &[u8]) {
+    unsafe {
+        #[cfg(target_os = "macos")]
+        libc::pthread_jit_write_protect_np(0);
+        std::ptr::copy_nonoverlapping(bytes.as_ptr(), at, bytes.len());
+        #[cfg(target_os = "macos")]
+        libc::pthread_jit_write_protect_np(1);
+        let code = std::slice::from_raw_parts(at, bytes.len());
+        dynasmrt::cache_control::synchronize_icache(code);
+        // (Discards what the processor has fetched of them already.)
+        dynasmrt::cache_control::prepare_for_execution(code);
     }
 }
 

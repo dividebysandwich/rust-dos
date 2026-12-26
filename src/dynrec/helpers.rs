@@ -837,7 +837,7 @@ jit_fn! {
                     card_state(cpu, ctx);
                 }
                 if writes && data.gens_now(&cpu.bus.page_gen) != before {
-                    let code = written(cpu, data, ix);
+                    let code = written(cpu, &mut ctx.calls, data, ix);
                     if code != 0 {
                         return code;
                     }
@@ -1093,7 +1093,7 @@ jit_fn! {
                     // which moves the picture whose pages stay the bus's.
                     card_state(cpu, ctx);
                 }
-                if data.gens_now(&cpu.bus.page_gen) != before && written(cpu, data, ix) != 0 {
+                if data.gens_now(&cpu.bus.page_gen) != before && written(cpu, &mut ctx.calls, data, ix) != 0 {
                     ctx.after = EXIT_SMC as u8;
                 } else if loop_would_act(cpu, time, (data.count() - ix) as u64) {
                     ctx.after = EXIT_AFTER as u8;
@@ -1238,15 +1238,26 @@ fn loop_would_act(cpu: &Cpu, time: (u64, u32), left: u64) -> bool {
         || cpu.state != crate::cpu::CpuState::Running
 }
 
+/// The block's bytes are unchanged: note their chunks' generations, and
+/// count what that wrote into its code.
+fn note_gens(cpu: &Cpu, calls: &mut super::Calls, data: &mut BlockData) {
+    let before = data.sum_patches;
+    data.note_gens(&cpu.bus.page_gen);
+    if data.sum_patches != before {
+        calls.sum_patches += 1;
+        calls.sums_left += (data.sum_patches == super::block::SUM_PATCHES) as u64;
+    }
+}
+
 /// Instruction `ix` wrote into the chunks of the block's bytes. If the
 /// bytes are all as translated, the block stays valid as it is; if only
 /// ones before the next instruction changed, it runs on (and is
 /// translated again next time); otherwise it stops after this instruction.
 #[cold]
-fn written(cpu: &Cpu, data: &mut BlockData, ix: usize) -> u32 {
+fn written(cpu: &Cpu, calls: &mut super::Calls, data: &mut BlockData, ix: usize) -> u32 {
     let ram = cpu.bus.ram();
     if data.unchanged_from(ram, 0) {
-        data.note_gens(&cpu.bus.page_gen);
+        note_gens(cpu, calls, data);
         0
     } else if data.unchanged_from(ram, ix + 1) {
         0
@@ -1270,7 +1281,7 @@ jit_fn! {
         let (cpu, ctx, data) = unsafe { (&*cpu, &mut *ctx, &mut *data) };
         ctx.calls.smc_check += 1;
         let ix = ix as usize;
-        let code = written(cpu, data, ix);
+        let code = written(cpu, &mut ctx.calls, data, ix);
         if code != 0 {
             return code;
         }
@@ -1292,7 +1303,7 @@ jit_fn! {
         let (cpu, ctx, data) = unsafe { (&mut *cpu, &mut *ctx, &mut *data) };
         ctx.calls.revalidate += 1;
         if data.unchanged_from(cpu.bus.ram(), 0) {
-            data.note_gens(&cpu.bus.page_gen);
+            note_gens(cpu, &mut ctx.calls, data);
             cpu.code386 = cpu.code386.saturating_add(data.sized386);
             0
         } else {
