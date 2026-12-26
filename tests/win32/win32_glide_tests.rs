@@ -1137,10 +1137,12 @@ fn closing_glide_leaves_a_minimized_window_as_it_is() {
         cpu.bus.win32.desktop = rust_dos::config::DesktopSize::Svga;
         run_until_done(&mut cpu, data);
         assert_eq!(peek(&cpu, data + WIDTHS + 8), 800, "{test}: the desktop");
+        let topmost = peek(&cpu, data + EX_STYLES + 8) & 0x8;
+        assert_eq!(topmost, 0, "{test}: WS_EX_TOPMOST");
         [0, 1, 2, 3].map(|i| peek(&cpu, data + RECTS + 32 + 4 * i))
     };
-    let [left, top, right, bottom] = after("window_v3_min", shut);
-    assert_eq!((right - left, bottom - top), (160, 24), "minimized");
+    // At the bottom left of Glide's 640x480.
+    assert_eq!(after("window_v3_min", shut), [0, 456, 160, 480]);
     assert_eq!(after("window_v3_min_restored", restored), [0, 0, 640, 480]);
 }
 

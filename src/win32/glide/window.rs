@@ -14,8 +14,9 @@
 //!   window.
 //! - grSstWinClose and grGlideShutdown give the desktop's mode back. The
 //!   window covers the desktop then, unless it is minimized, or shown
-//!   after a larger mode, and is no longer topmost. WM_DISPLAYCHANGE comes
-//!   also when Glide's mode was the desktop's.
+//!   after a larger mode, and is no longer topmost. A maximized one is
+//!   restored to the size from before; here it stays maximized (#5360).
+//!   WM_DISPLAYCHANGE comes also when Glide's mode was the desktop's.
 //!
 //! A Voodoo Graphics or Voodoo2 shows its picture beside the display
 //! adapter's, so Windows' mode and its windows stay as they are.
