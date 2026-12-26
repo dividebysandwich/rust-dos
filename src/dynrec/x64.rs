@@ -1666,6 +1666,9 @@ struct Gen<'a> {
     record_now: bool,
     lazy_start: Vec<bool>,
     lazy_end: Vec<bool>,
+    /// Per instruction, whether the code may leave the block before it to
+    /// have its pages looked up (`BlockData::next_page_exits`).
+    next_page_exits: Vec<bool>,
     join: Vec<Option<DynamicLabel>>,
     /// What the code is translated for.
     env: super::Env,
@@ -1747,7 +1750,8 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
     let (tail, deadline, revalidate, body) =
         (ops.new_dynamic_label(), ops.new_dynamic_label(), ops.new_dynamic_label(), ops.new_dynamic_label());
     let (limit, fail_tail) = (ops.new_dynamic_label(), ops.new_dynamic_label());
-    let plan = super::flags::plan(items, &data.targets());
+    let next_page_exits = data.next_page_exits(env.bits & super::ENV_PAGING != 0);
+    let plan = super::flags::plan(items, &data.targets(), &next_page_exits);
     let mut g = Gen {
         ops,
         data,
@@ -1779,6 +1783,7 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
         record_now: false,
         lazy_start: plan.lazy_start,
         lazy_end: plan.lazy_end,
+        next_page_exits,
         join: vec![None; n],
         env,
         // Blocks start with the flags in EBP, from the trampoline or the
@@ -2054,9 +2059,8 @@ impl Gen<'_> {
     fn check_next_page(&mut self) {
         let data = self.data;
         let paging = self.env.bits & super::ENV_PAGING != 0;
-        let crosses = data.crosses(self.ix);
-        let written = crosses && data.writes[..self.ix].contains(&true);
-        if !data.in_tail(self.ix) || !paging && !written {
+        let (crosses, written) = (data.crosses(self.ix), data.next_written(self.ix));
+        if !self.next_page_exits[self.ix] {
             return;
         }
         let at = self.fault_exit(EXIT_NEXT_PAGE);

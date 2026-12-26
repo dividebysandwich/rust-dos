@@ -473,8 +473,9 @@ first instruction in a block that changes them:
   all of them wherever the block may leave, a fault included. The
   others aren't computed.
 - **Recorded for the rare ways out.** Where an addition, subtraction,
-  logic operation or NEG has flags that only a fault, or a store into the
-  block's later bytes, could see before an operation that sets them all
+  logic operation or NEG has flags that only a fault, a store into the
+  block's later bytes, or an exit before an instruction at the page's end
+  (`EXIT_NEXT_PAGE`), could see before an operation that sets them all
   again (`flags::plan`), it computes only the flags something reads, and
   stores its kind, size and operands in the `JitCtx` (`JitCtx::lazy`).
   Those ways out work the flags out from the record with the
