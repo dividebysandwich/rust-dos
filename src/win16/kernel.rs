@@ -2641,7 +2641,8 @@ mod tests {
         win16_process(&mut cpu, &[1]);
         let cpu = &mut cpu;
         let block = |cpu: &mut Cpu, at: u32, owner| {
-            global::create_block(cpu, 0, 0x2_0000 + at * 0x1000, 0x1000, owner, false, true).unwrap()
+            let base = 0x2_0000 + at * 0x1000;
+            global::create_block(cpu, 0, base, 0x1000, owner, false, true).unwrap()
         };
         let database = block(cpu, 0, 0);
         global::give(cpu, database, database);
@@ -2673,6 +2674,12 @@ mod tests {
         assert_eq!(global_free(cpu, &[sel]), Some(sel));
         assert!(dpmi::free_selector(cpu, sel as u16));
         assert_eq!(global_lock(cpu, &[sel]), Some(0));
+        // A block's second selector is the block's, which GlobalLock finds
+        // by its first one only.
+        let block = global::create_block(cpu, 0, 0x2_0000, 0x1_8000, 0, false, true).unwrap();
+        let first = u32::from(global::handle_to_sel(block));
+        assert_eq!(global_lock(cpu, &[first]), Some(first << 16));
+        assert_eq!(global_lock(cpu, &[first + 8]), Some(0));
     }
 
     /// AllocSelector copies a segment of more than 64 KB as a run of

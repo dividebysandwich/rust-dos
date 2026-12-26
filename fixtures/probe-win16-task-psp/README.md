@@ -177,7 +177,8 @@ remaining task-exit case mentioned in #5263 (closed by #5261).
 3. `TPSEC40 compatible`: rust-dos keeps the GDI objects of a 16-bit
    program marked for Windows 4.0 (#5414).
 4. After `GlobalFreeAll(0)` or of its PDB a task keeps its PDB here, and
-   its environment, which is a block of the heap here and not on Windows.
+   what else it runs on that is a block of the heap here: its
+   environment, its stack and its view of GDI's heap.
    A choice of its own (#5419).
 
 `GlobalFreeAll(GetCurrentTask())` isn't in the probes, since a program

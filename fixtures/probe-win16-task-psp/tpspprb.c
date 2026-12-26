@@ -462,8 +462,9 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show) {
         HGLOBAL pad[16];
         unsigned int k, ok_count = 0, hit_wsel1 = 0, hit_wsel2 = 0;
 
-        /* Claim 16 small fixed blocks before inspecting WinG selectors to
-         * rule out LIFO selector-reuse coincidence across child exit. */
+        /* Claim 16 small fixed blocks before inspecting WinG selectors. The
+         * comparison of their handles can't match on Windows 98 SE
+         * (README.md, "Where rust-dos differs"). */
         for (k = 0; k < 16U; k++) {
             pad[k] = GlobalAlloc(GMEM_FIXED | GMEM_ZEROINIT, 32);
             if (pad[k]) {

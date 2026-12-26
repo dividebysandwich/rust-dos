@@ -555,10 +555,10 @@ pub fn free_owned(cpu: &mut Cpu, owner: u16) {
 
 /// GlobalFreeAll(owner): `free_owned`, but for what the tasks run on,
 /// which are blocks of the heap here: their databases, their environments,
-/// their stacks and the views of GDI's heap (`gdi_heap`). A program goes on after GlobalFreeAll(0)
-/// on Windows 98 SE, with its database and its open files
-/// (fixtures/probe-win16-task-psp). Keeping the others, and the PDB, is
-/// rust-dos's own choice (#5419).
+/// their stacks and the views of GDI's heap (`gdi_heap`). A program goes
+/// on after GlobalFreeAll(0) on Windows 98 SE, with its database and its
+/// open files (fixtures/probe-win16-task-psp). Keeping the others, and the
+/// PDB, is rust-dos's own choice (#5419).
 pub fn free_all(cpu: &mut Cpu, owner: u16) {
     if owner == 0 {
         return;

@@ -3077,8 +3077,9 @@ pub(super) fn wing_bits(cpu: &mut Cpu, bitmap: u32) -> u32 {
 /// handle doesn't get them (#5263). On Windows 98 SE one that the program
 /// freed with FreeSelector, and got again from AllocSelector, went too
 /// (fixtures/probe-win16-task-psp). The size says how many they are, as a
-/// program can change their limits. At the end of the Win16 process GDI
-/// frees what is left after the process and its global heap are gone.
+/// program can change their limits. The system's own of real-mode segments
+/// stay, rust-dos's choice. At the end of the Win16 process GDI frees what
+/// is left after the process and its global heap are gone.
 pub(crate) fn bitmap_freed(cpu: &mut Cpu, handle: u32, size: u32) {
     let made = &mut cpu.bus.win32.win16.wing_bitmaps;
     let Some(i) = made.iter().position(|b| b.0 & 0xFFFF == handle & 0xFFFF) else {
@@ -3087,8 +3088,9 @@ pub(crate) fn bitmap_freed(cpu: &mut Cpu, handle: u32, size: u32) {
     let (_, bits) = made.remove(i);
     if super::win16_ref(cpu).is_some() {
         let sel = (bits >> 16) as u16;
-        // A block that GlobalAlloc gave the selector after FreeSelector
-        // goes as a whole, so that none is left without its selector.
+        // After FreeSelector a block can have the selectors. One that starts
+        // at the first goes as a whole. One that has another of them loses
+        // it, which no probe has tried (#5419).
         super::global::free(cpu, sel);
         for i in 0..ldt::tiles(size) {
             super::dpmi::free_unless_real(cpu, sel + i * ldt::AHINCR);
@@ -3314,6 +3316,13 @@ mod tests {
         bitmap_freed(cpu, 0x40, 64);
         assert!(super::super::global::get(cpu, sel).is_none());
         assert!(!cpu.bus.win32.win16.ldt.is_allocated(sel));
+
+        // The system's selector of a real-mode segment stays.
+        let real = super::super::dpmi::alloc_selectors(cpu, 1);
+        cpu.bus.win32.win16.real_selectors.push((0x1234, real));
+        cpu.bus.win32.win16.wing_bitmaps = vec![(0x40, u32::from(real) << 16)];
+        bitmap_freed(cpu, 0x40, 64);
+        assert!(cpu.bus.win32.win16.ldt.is_allocated(real));
     }
 
     /// What Windows 98 SE's WIN87EM did (fixtures/probe-win16-win87em).
