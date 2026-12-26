@@ -151,6 +151,73 @@ static void shared(void)
     DeleteObject(d);
 }
 
+/* A palette behind that took its entries goes, and another one behind has
+   them only as the nearest colours, or names them with PC_EXPLICIT: does it
+   keep them? */
+static void unshared(int explicits)
+{
+    HPALETTE a, b, c, d;
+    int i, n = explicits ? 256 : 100;
+    a = begin(explicits ? "explicit entries beside a deleted one"
+                        : "nearest colours beside a deleted one", 100, 0);
+    b = make(136, 0x77, 0, 0);
+    d = make(136, 0x33, 0, 0);
+    lp.n = (WORD)n;
+    for (i = 0; i < n; i++) {
+        color(&lp.e[i], i, 0x77, 0);
+        lp.e[i].peBlue++;
+        if (explicits) {
+            lp.e[i].peRed = (BYTE)i;
+            lp.e[i].peGreen = lp.e[i].peBlue = 0;
+            lp.e[i].peFlags = PC_EXPLICIT;
+        }
+    }
+    c = CreatePalette((LOGPALETTE *)&lp);
+    step("first, behind", 'w', owner, b, 136, 0);
+    step("second, behind", 'w', other, c, n, 0);
+    look("second", other, c, n);
+    DeleteObject(b);
+    step("old, front again", 'w', dialog, a, 100, 0);
+    step("third, behind", 'w', owner, d, 136, 0);
+    DeleteObject(a);
+    DeleteObject(c);
+    DeleteObject(d);
+}
+
+/* Two behind, and the last one realized goes: does the first one keep its
+   entries when the one in front is realized again? In front only the first
+   `reserved` entries are PC_RESERVED. */
+static void last_goes(BYTE f, int reserved)
+{
+    char buf[80];
+    HPALETTE a, b, c, d;
+    int i;
+    wsprintfA(buf, "two behind, the last one deleted, %d reserved in front,",
+              reserved);
+    a = begin(buf, 100, f);
+    if (reserved) {
+        DeleteObject(a);
+        lp.n = 100;
+        for (i = 0; i < 100; i++)
+            color(&lp.e[i], i, 0x11, i < reserved ? PC_RESERVED : 0);
+        a = CreatePalette((LOGPALETTE *)&lp);
+        step("mixed, front", 'w', dialog, a, 100, 0);
+    }
+    b = make(50, 0x77, f, 0);
+    c = make(50, 0x55, f, 0);
+    d = make(60, 0x33, f, 0);
+    step("first, behind", 'w', owner, b, 50, 0);
+    step("second, behind", 'w', other, c, 50, 0);
+    DeleteObject(c);
+    step("old, front again", 'w', dialog, a, 100, 0);
+    step("third, behind", 'w', other, d, 60, 0);
+    look("first", owner, b, 50);
+    step("first again", 'w', owner, b, 50, 0);
+    DeleteObject(a);
+    DeleteObject(b);
+    DeleteObject(d);
+}
+
 /* One goes that was behind: with which flags do the windows hear of it when
    the one in front is realized again? With `before`, that one is realized
    once more before the deletion, so it is the last one realized. */
@@ -255,6 +322,11 @@ void __stdcall start(void)
     gone(5);
     gone(0);
     shared();
+    unshared(0);
+    unshared(1);
+    last_goes(0, 0);
+    last_goes(5, 0);
+    last_goes(0, 10);
     told(0, 1, 0);
     told(1, 0, 0);
     told(0, 4, 0);

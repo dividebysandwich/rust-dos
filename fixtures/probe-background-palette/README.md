@@ -126,13 +126,14 @@ What `bgpal3` and `bgpal4` add:
   its own colours and counts 0. SetPaletteEntries sets the entries it
   changes to 0 in the screen's table, which the count starts from.
 - ResizePalette to fewer entries leaves both tables as they are.
-- Realizing the palette in front again without a change leaves those behind
-  as they are: a third one gets other entries (`bgpal4`). It frees the
-  entries of palettes that were deleted, but for those another one behind
-  shares, so any number of them can follow each other behind. It frees none
-  if it was also the last one realized. The windows get WM_PALETTECHANGED
-  for the freed ones if the palette in front has PC_RESERVED entries,
-  whatever flags the deleted ones had, though RealizePalette returns 0.
+- Realizing the palette in front again without a change leaves the entries
+  of those behind, also of deleted ones: a third one gets other entries. But
+  if the last palette realized was deleted, all entries behind are free, so
+  any number of them can follow each other there. Another palette behind
+  that is still alive loses its entries too, and gets new ones when it is
+  realized again. The windows get WM_PALETTECHANGED then if any entry in
+  front is PC_RESERVED, whatever flags the deleted one had, though
+  RealizePalette returns 0 (`bgpal4`).
 - A PC_EXPLICIT entry n behind counts as RGB(n, 0, 0) for a DIB's colours,
   as in front (`bgpal4`).
 - After a mode of 16 bits and back, none of 64 palettes got the old handle
