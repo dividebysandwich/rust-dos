@@ -929,6 +929,17 @@ fn del_takes_a_long_name_on_a_disk_image_and_leaves_hidden_files() {
     let disk = &mut cpu.bus.disk;
     assert!(!disk.long_name_call(|d| d.is_file(r"A:\Old Saves\Slot one.sav")));
 
+    // Without quotes too, in a folder that only its long name names.
+    disk.long_name_call(|d| d.create_directory(r"A:\OldSaves1998"))
+        .unwrap();
+    disk.long_name_call(|d| d.write_whole_file(r"A:\OldSaves1998\SLOT.SAV", b"one", None))
+        .unwrap();
+    run(&mut cpu, r"COPY A:\OldSaves1998\SLOT.SAV C:\COPIED.SAV");
+    assert_eq!(fs::read(dir.join("c/COPIED.SAV")).unwrap(), b"one");
+    run(&mut cpu, r"DEL A:\OldSaves1998\SLOT.SAV");
+    let disk = &mut cpu.bus.disk;
+    assert!(!disk.long_name_call(|d| d.is_file(r"A:\OldSaves1998\SLOT.SAV")));
+
     disk.set_file_attribute(r"A:\README.TXT", 0x02).unwrap();
     run(&mut cpu, r"DEL A:\README.TXT");
     assert!(cpu.bus.disk.is_file(r"A:\README.TXT"));

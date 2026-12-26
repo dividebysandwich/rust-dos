@@ -316,6 +316,34 @@ pub fn set_keys(text: &str) -> Vec<SettingKey> {
         .collect()
 }
 
+/// `text`, a game's profile, with a line `default` for each of `keys` that
+/// it doesn't name and `settings` has at the default: whatever the
+/// configuration gets later stays under it.
+pub fn with_named_defaults(text: &str, settings: &Settings, keys: &[SettingKey]) -> String {
+    let own = set_keys(text);
+    let named = |key: &SettingKey| {
+        keys.contains(key) && !own.contains(key) && settings.follows_default(&[*key])
+    };
+    edit_text(text, &[], None, |text| {
+        for (section, key, value) in lines(&Settings::default(), None) {
+            if named(&(section.name(), key)) {
+                set_key(text, section, key, value.as_deref());
+            }
+        }
+    })
+}
+
+/// `with_named_defaults` for the profile at `path`, in the encoding it has.
+pub fn name_defaults(
+    path: &Path,
+    settings: &Settings,
+    keys: &[SettingKey],
+) -> Result<(), String> {
+    let (text, encoding) = read_or_template(path)?;
+    let named = with_named_defaults(&text, settings, keys);
+    replace_file(path, &encoding.encode(&named))
+}
+
 /// The settings that `a` and `b` would write differently: also one that
 /// somebody chose and that equals the other's default.
 pub fn changed_keys(a: &Settings, b: &Settings, home: Option<&Path>) -> Vec<SettingKey> {

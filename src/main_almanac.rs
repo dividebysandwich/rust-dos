@@ -278,6 +278,9 @@ impl AutoApply {
             offer: None,
         };
         let known = self.known.get(&md5).cloned();
+        // What it plays with after an earlier yes.
+        let with = asking.note.over(&asking.own);
+        let same = almanac_note::changes(&asking.own, &with).is_empty();
         let kept = asking
             .note
             .entry
@@ -285,12 +288,11 @@ impl AutoApply {
             .filter(|_| asking.note.own_holds(&asking.own));
         if asking.note.quiet(today()) || self.declined.contains(&md5) {
             host.cpu.almanac.answer = Some("your own settings".to_string());
-        } else if asking.note.holds(&asking.own) {
+        } else if same && asking.note.holds(&asking.own) {
             // The player has made them their own.
             host.cpu.almanac.answer = Some("your settings are the almanac's".to_string());
         } else if let Some(entry) = kept {
             // The player said yes before.
-            let with = asking.note.over(&asking.own);
             let set = asking.note.set.clone();
             let offer = Offer { entry, set, with };
             return self.play(host, asking, offer);
@@ -424,7 +426,25 @@ impl AutoApply {
             return self.start(host, asking);
         };
         let home = rust_dos::hostdirs::home_dir();
-        let with = almanac::layer(&asking.own, &found.usable(), home.as_deref());
+        let usable = found.usable();
+        let with = almanac::layer(&asking.own, &usable, home.as_deref());
+        // The machine it runs on, which the question shows too. A game's
+        // profile doesn't get that: it says so itself at each start
+        // (`games::prepare`).
+        let mut named = almanac::keys_of(&usable);
+        if let Waiting::Game(launch) = &asking.waiting {
+            named.extend(rust_dos::config::set_keys(&launch.text));
+        }
+        let machine = match found.reported() {
+            true => almanac::machine_of(&with, &named, home.as_deref()),
+            // Nobody has played it on the default machine yet.
+            false => with.clone(),
+        };
+        let changes = almanac_note::changes(&asking.own, &machine);
+        let with = match &asking.waiting {
+            Waiting::Program(_) => machine,
+            Waiting::Game(_) => with,
+        };
         let offer = Offer {
             entry: Entry {
                 slug: best.slug.clone(),
@@ -433,10 +453,9 @@ impl AutoApply {
                 source: found.describe(),
                 date: Some(today()),
             },
-            set: almanac_note::set_by(&found.usable(), &with),
+            set: almanac_note::set_by(&usable, &with),
             with,
         };
-        let changes = almanac_note::changes(&asking.own, &offer.with);
         if changes.is_empty() {
             // The game has them already.
             asking.note.accept(offer.entry, offer.set, &asking.own);
