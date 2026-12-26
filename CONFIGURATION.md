@@ -394,11 +394,12 @@ The row counts them and says how many differ from the defaults. Each
 page keeps them shown or folded until Rust-DOS quits.
 
 * **Drives:** mount a host directory, a zip or 7z archive, or a disk or
-  CD image (Ins), change or
-  swap the one a drive shows (Enter; this is how to change discs in the
-  middle of a game), or unmount it (Del). **Browse...** picks directories
-  and images, VHDs among them, from the host. **Create a disk image...**
-  makes a new, empty floppy or hard disk image, as
+  CD image (Ins), change or swap the one a drive shows (Enter; this is
+  how to change discs in the middle of a game), give it another letter
+  (**Drive** in the same dialog; see [Another C:](#another-c)), or
+  unmount it (Del). **Browse...** picks directories and images, VHDs
+  among them, from the host. **Create a disk image...** makes a new,
+  empty floppy or hard disk image, as
   [MAKEIMG](#new-disk-images) does, and mounts it on the drive picked (a
   floppy on A: or B:, where free); a hard disk's **Format** makes it a raw
   image or a dynamic (growing) or fixed VHD. B (or
@@ -3892,6 +3893,9 @@ disk image](#booting-a-disk-image)).
 * PATH is a directory, or a disk or CD image (see [Mounting drives](#mounting-drives)).
 * Relative paths are relative to the configuration file, and `~` is your
   home directory. Quote paths that contain spaces.
+* `C=` with nothing after it leaves C: empty, and DOS starts on Z:. The
+  settings window saves that line when C: is empty. In a game profile it
+  does nothing but give a warning.
 * `-d/--dir` overrides C:, with a folder or a disk image. Without
   either, C: is the current working directory. A C: from either that is
   neither a folder nor a file stops Rust-DOS before its window opens,
@@ -5237,6 +5241,44 @@ directory. `Day Of The Tentacle.BIN` and `Day Of The Tentacle.cue` are
 file. So does the short name DOSBox gives it, `DAYOFT~2.CUE` for the cue
 sheet, where no other entry has that name: DOSBox configurations, and
 programs installed with older versions of rust-dos, may name files that way.
+
+### Another C:
+
+To have a folder of your own as C:, or the whole of your computer's C:\,
+and keep the drive that is C: at the start under another letter:
+
+1. Open the settings window (**Ctrl+F12 > Drives**) and press **Enter**
+   on C:.
+2. Change **Drive** to a free letter, such as D:, and press **Enter**.
+   The old C: is D: now, and C: is empty.
+3. Press **Enter** on the empty C:, choose the folder or type `C:\`, and
+   **Mount**.
+4. Press **F2** to keep both for the next start.
+
+In the configuration file these are two lines:
+
+```ini
+[drives]
+C="C:\"
+D="C:\Games\rust-dos\dos"
+```
+
+If you don't want the old C: at all, press **Del** on it in step 1 and go
+on with step 3, or leave out the `D=` line.
+
+A folder mounted this way is the real one: what a DOS program writes or
+deletes on C: is written or deleted on your disk. With the whole of C:\
+mounted, that includes Windows and your documents. To keep them safe, set
+**Read-only** to yes in the dialog (`-ro` after the path), or give **Write
+to** a folder for the changes (`-overlay DIR`), which leaves the disk as
+it is.
+
+`[autoexec]` in your own `rust-dos.conf` can mount any folder too, with
+`REMOUNT C D` and then `MOUNT C C:\`. The file `C:\AUTOEXEC.BAT` can
+mount only what is in the drives that are there already: any DOS program
+can write that file, and could give itself the rest of your disk at the
+next start ([What programs can mount](#what-programs-can-mount)). DOS
+programs can't write to your `rust-dos.conf`.
 
 ### CD images
 

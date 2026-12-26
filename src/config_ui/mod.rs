@@ -586,6 +586,8 @@ pub struct ConfigUi {
     insert_disc: Option<insert_disc::InsertDisc>,
     /// A game launch awaiting confirmation to close the running program.
     confirm_launch: Option<launch::PendingLaunch>,
+    /// The question about a drive that a running program may need.
+    pull: Option<drives::Pull>,
     /// Where the manuals were left, for opening them there again.
     manual_places: manual::Places,
     pixel_scale: (f32, f32),
@@ -750,6 +752,7 @@ impl ConfigUi {
             chooser: None,
             insert_disc: None,
             confirm_launch: None,
+            pull: None,
             manual_places: manual::Places::default(),
             pixel_scale: (1.0, 1.0),
             zoom: 1,
@@ -1019,6 +1022,7 @@ impl ConfigUi {
         self.insert_disc = None;
         self.confirm_launch = None;
         self.confirm_delete = None;
+        self.pull = None;
         self.confirm_sc55 = None;
         self.confirm_glide = None;
         self.confirm_known_good = false;
@@ -1053,6 +1057,7 @@ impl ConfigUi {
         self.chooser = None;
         self.insert_disc = None;
         self.confirm_launch = None;
+        self.pull = None;
         self.glide_box = None;
         self.outside_box = None;
         self.almanac_box = None;

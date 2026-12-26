@@ -238,8 +238,11 @@ impl Core {
         // rust-dos.conf's drives, those of the configuration beside the
         // content, then the content's own.
         let content_c = plan.c_root != dirs.drive_c() || plan.mounts.iter().any(|s| s.drive == DRIVE_C);
-        let mounts: Vec<(MountSpec, bool)> = base
-            .config()
+        let config = base.config();
+        if config.empty_c && !content_c {
+            cpu.bus.shell_unmount(DRIVE_C)?;
+        }
+        let mounts: Vec<(MountSpec, bool)> = config
             .drives
             .into_iter()
             .filter(|s| !(s.drive == DRIVE_C && content_c))

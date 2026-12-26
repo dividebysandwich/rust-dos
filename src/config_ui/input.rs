@@ -55,6 +55,8 @@ impl ConfigUi {
             self.suggest_key(key, host);
         } else if self.confirm_launch.is_some() {
             self.confirm_launch_key(key, host);
+        } else if self.pull.is_some() {
+            self.pull_key(key, host);
         } else if self.chooser.is_some() {
             self.chooser_key(key, host);
         } else if self.browser.is_some() {
@@ -284,6 +286,7 @@ impl ConfigUi {
             self.select(0);
             self.scroll = 0;
             self.confirm_delete = None;
+            self.pull = None;
             self.confirm_sc55 = None;
             self.confirm_glide = None;
             self.confirm_known_good = false;

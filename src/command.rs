@@ -1684,10 +1684,8 @@ fn mount(cpu: &mut Cpu, spec: MountSpec) {
         Ok(spec) => spec,
         Err(e) => return print_host_text(cpu, &format!("{}\r\n", e)),
     };
-    // C: is always there; a disk image can take the host directory's place,
-    // and anything the empty C: REMOUNT leaves.
-    let replace = spec.drive == DRIVE_C
-        && (spec.path.is_file() || cpu.bus.disk.drive_kind(DRIVE_C) == Some(DriveKind::Virtual));
+    // C: is always there; a disk image can take the host directory's place.
+    let replace = spec.drive == DRIVE_C && spec.path.is_file();
     match cpu.bus.mount_drive(spec.drive, &spec.path, spec.opts.clone(), replace) {
         Ok(path) => {
             let kind = cpu.bus.disk.drive_kind(spec.drive).map_or("", DriveKind::name);
@@ -1707,7 +1705,8 @@ fn mount(cpu: &mut Cpu, spec: MountSpec) {
             if spec.drive == DRIVE_C && !replace && crate::hostfs::is_dir(&spec.path) {
                 print_string(
                     cpu,
-                    "Run MOUNT -u C, then MOUNT C with the full host path, then C:\r\n",
+                    "Run MOUNT -u C, then MOUNT C with the full host path, then C:\r\n\
+                     (REMOUNT C D in place of MOUNT -u C keeps what C: is now, as D:)\r\n",
                 );
             }
         }
@@ -1735,6 +1734,34 @@ fn overlay(cpu: &mut Cpu, drive: u8, dir: std::path::PathBuf) {
             let e = not_mounted(cpu, &spec, e);
             print_host_text(cpu, &format!("{}\r\n", e))
         }
+    }
+}
+
+/// Unmount `drive` for the settings window, as MOUNT -u does.
+pub fn unmount_in_window(cpu: &mut Cpu, drive: u8) -> Result<(), String> {
+    let before = cpu.bus.disk.get_current_drive();
+    cpu.bus.shell_unmount(drive)?;
+    let name = drive_name(drive);
+    prompt_follows(cpu, before, &format!("Drive {name} has been unmounted"));
+    Ok(())
+}
+
+/// Move the drive `from` to the letter `to` for the settings window, as
+/// REMOUNT does.
+pub fn remount_in_window(cpu: &mut Cpu, from: u8, to: u8) -> Result<(), String> {
+    let before = cpu.bus.disk.get_current_drive();
+    cpu.bus.remount_drive(from, to)?;
+    let (from, to) = (drive_name(from), drive_name(to));
+    cpu.bus.log_string(&format!("[CONFIG] Settings window: drive {from} is now {to}"));
+    prompt_follows(cpu, before, &format!("Drive {from} is now {to}"));
+    Ok(())
+}
+
+/// Show the prompt that waits again, under `why`, if the current drive
+/// isn't `before` any more, which it names.
+fn prompt_follows(cpu: &mut Cpu, before: u8, why: &str) {
+    if cpu.bus.disk.get_current_drive() != before {
+        crate::shell::print_above_prompt(cpu, why);
     }
 }
 

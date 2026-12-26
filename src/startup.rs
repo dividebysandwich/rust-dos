@@ -141,8 +141,6 @@ pub(crate) fn create_cpu(
     memory: &config::Memory,
     drive_c: &DriveC,
 ) -> Result<Box<Cpu>, String> {
-    use crate::disk::DRIVE_C;
-
     let warnings: Vec<&String> = config.warnings.iter().chain(&drive_c.warnings).collect();
 
     let mut cpu = Cpu::with_memory(drive_c.root.clone(), memory.mb);
@@ -163,15 +161,7 @@ pub(crate) fn create_cpu(
         let drives: Vec<_> = config.drives.iter().cloned().chain(c).collect();
         rust_dos::games::off_other_shares(&drives, std::slice::from_ref(dir))
     });
-    if let Some(spec) = &drive_c.spec {
-        // Remount C: to apply the config's drive type, label and -ro, or
-        // with its disk image. One that can't be is the start's error, as
-        // a C: that isn't there is (`drive_c`): the machine would
-        // otherwise run with the current folder as C:.
-        cpu.bus
-            .mount_drive(DRIVE_C, &spec.path, spec.opts.clone(), true)
-            .map_err(|e| format!("Drive C: can't be set up from {}: {}", spec.path.display(), e))?;
-    }
+    set_up_c(&mut cpu, drive_c)?;
     mount_other_drives(&mut cpu, config)?;
     drop(off);
     // The log has it too, but a write that doesn't reach the image should
@@ -197,6 +187,24 @@ pub(crate) fn create_cpu(
     }
     memory.tell(&mut cpu.bus);
     Ok(cpu)
+}
+
+/// Mount C: again where its folder alone doesn't say how it is: to apply
+/// the configuration's drive type, label and -ro, or with its disk image.
+/// One that can't be is the start's error, as a C: that isn't there is
+/// (`drive_c`): the machine would otherwise run with the current folder as
+/// C:. An empty C: loses that folder.
+fn set_up_c(cpu: &mut Cpu, drive_c: &DriveC) -> Result<(), String> {
+    use crate::disk::DRIVE_C;
+    if let Some(spec) = &drive_c.spec {
+        cpu.bus
+            .mount_drive(DRIVE_C, &spec.path, spec.opts.clone(), true)
+            .map_err(|e| format!("Drive C: can't be set up from {}: {}", spec.path.display(), e))?;
+    }
+    if drive_c.empty {
+        cpu.bus.shell_unmount(DRIVE_C)?;
+    }
+    Ok(())
 }
 
 /// Mount the configuration's drives other than C:. One that can't be
@@ -228,6 +236,8 @@ pub(crate) struct DriveC {
     /// The mount that sets C: up once the machine is made: a disk image,
     /// or the configuration's folder with its options (type, label, -ro).
     spec: Option<rust_dos::mount::MountSpec>,
+    /// The configuration has it empty (`config::Config::empty_c`).
+    empty: bool,
     /// What the start warns about.
     warnings: Vec<String>,
 }
@@ -398,7 +408,8 @@ pub(crate) fn startup_media_waits(cpu: &Cpu) -> bool {
 }
 
 /// Drive C:: `-d/--dir`'s folder or disk image, else `[drives] C=`'s, else
-/// the current folder. A path that is neither a folder nor a file stops
+/// the current folder, or nothing where the configuration has `C=` without
+/// a path. A path that is neither a folder nor a file stops
 /// the start, as a missing `--config` file does, naming the path: a
 /// typing error would otherwise give an empty C: or the current folder,
 /// with nothing on the emulated screen to say why. Nothing is created.
@@ -434,20 +445,21 @@ pub(crate) fn drive_c(args: &Args, config: &config::Config) -> Result<DriveC, St
             (spec.path.clone(), from, spec.clone())
         }
         (None, None) => {
-            return Ok(DriveC { root: PathBuf::from("."), spec: None, warnings });
+            let root = PathBuf::from(".");
+            return Ok(DriveC { root, spec: None, empty: config.empty_c, warnings });
         }
     };
     if path.is_dir() {
         // -d's folder needs no remount; the configuration's may have
         // options.
         let spec = config.drive(DRIVE_C).filter(|_| args.dir.is_none()).map(|_| spec);
-        Ok(DriveC { root: path, spec, warnings })
+        Ok(DriveC { root: path, spec, empty: false, warnings })
     } else if path.is_file() && crate::path_errors::is_cd_image_name(&path) {
         // C: can't be a CD-ROM drive: said here, with what to do instead,
         // rather than as the mount's bare refusal.
         Err(crate::path_errors::cd_image_as_c(&path, &from))
     } else if path.is_file() {
-        Ok(DriveC { root: PathBuf::from("."), spec: Some(spec), warnings })
+        Ok(DriveC { root: PathBuf::from("."), spec: Some(spec), empty: false, warnings })
     } else {
         Err(missing_c(&path, &from))
     }
@@ -1166,6 +1178,27 @@ mod tests {
         std::fs::write(&image, [0u8; 512]).unwrap();
         let c = drive_c(&args(&["-d", image.to_str().unwrap()]), &Default::default()).unwrap();
         assert!(c.warnings.is_empty(), "{:?}", c.warnings);
+        std::fs::remove_dir_all(&base).unwrap();
+    }
+
+    /// `C=` without a path: DOS starts on Z:, with C: empty and nothing of
+    /// the current folder. -d still gives C:.
+    #[test]
+    fn a_config_can_have_c_empty() {
+        use crate::disk::{DRIVE_C, DRIVE_Z, DriveKind};
+        let base = scratch("empty-config-c");
+        let text = "[drives]\nC=\nD=.\n";
+        let config = crate::config::parse(text, &base, None);
+        let nothing = drive_c(&args(&[]), &config).unwrap();
+        let mut cpu = crate::cpu::Cpu::new(nothing.root.clone());
+        super::set_up_c(&mut cpu, &nothing).unwrap();
+        super::mount_other_drives(&mut cpu, &config).unwrap();
+        let disk = &cpu.bus.disk;
+        assert_eq!(disk.drive_kind(DRIVE_C), Some(DriveKind::Virtual));
+        assert_eq!(disk.get_current_drive(), DRIVE_Z);
+        assert!(disk.drive_info(3).unwrap().root.is_some());
+        let c = drive_c(&args(&["-d", base.to_str().unwrap()]), &config).unwrap();
+        assert!(!c.empty && c.root == base);
         std::fs::remove_dir_all(&base).unwrap();
     }
 

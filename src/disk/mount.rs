@@ -123,7 +123,7 @@ impl DiskController {
         if drive == DRIVE_Z || opts.kind == DriveKind::Virtual {
             return Err(format!("Drive {} is reserved", name));
         }
-        if self.is_mounted(drive) && !replace {
+        if !self.is_free(drive) && !replace {
             return Err(format!("Drive {} is already mounted", name));
         }
         // A: and B: are floppies whatever the type asked for, but a CD
@@ -1252,6 +1252,13 @@ impl DiskController {
     pub fn empty_drive_c(&mut self) {
         self.release_drive_files(DRIVE_C);
         self.set_drive(DRIVE_C, Some(Self::memory_drive(MemFs::new(), "")));
+    }
+
+    /// Whether nothing is mounted on `drive`: it isn't there, or it is an
+    /// empty C: (`empty_drive_c`), which a mount takes the place of.
+    pub fn is_free(&self, drive: u8) -> bool {
+        let kind = self.drive_kind(drive);
+        kind.is_none() || (drive == DRIVE_C && kind == Some(DriveKind::Virtual))
     }
 
     /// Put `new` in place of what `drive` is. While a state loads, the drive

@@ -4,12 +4,13 @@
 use super::browser::{Browser, Row};
 use super::dialog::{self, Field, TextField};
 use super::draw::{self, Grid, Layout, Rgb};
+use super::drives::Pull;
 use super::help;
 use super::item::{Applies, Input, Item};
 use super::{
     ConfigUi, Hit, PAGE_KEYS, PAGES, Page, Target, UiKey, bootable, fit, fit_hints, hints_width,
 };
-use crate::disk::DriveKind;
+use crate::disk::{DRIVE_C, DriveKind};
 use crate::mixer::Channel;
 use crate::mount::contract_home;
 use crate::video::Frame;
@@ -84,6 +85,8 @@ impl ConfigUi {
             self.draw_suggest(&mut g, content.clone());
         } else if chooser {
             self.draw_chooser(&mut g, content.clone());
+        } else if self.pull.is_some() {
+            self.draw_pull(&mut g, content.clone());
         } else if self.browser.is_some() {
             self.draw_browser(&mut g, content.clone());
         } else if self.insert_disc.is_some() {
@@ -266,7 +269,7 @@ impl ConfigUi {
         }
     }
 
-    fn draw_drives(&mut self, g: &mut Grid, content: std::ops::Range<usize>) {
+    pub(super) fn draw_drives(&mut self, g: &mut Grid, content: std::ops::Range<usize>) {
         let cols = g.cols;
         Self::keep_visible(&mut self.scroll, self.row, content.len());
         let label_col = cols - 21;
@@ -285,12 +288,14 @@ impl ConfigUi {
                 g.text(2, row, text, draw::KEY);
                 continue;
             };
-            let builtin = info.kind == DriveKind::Virtual;
+            let empty_c = dialog::is_empty_c(info);
+            let builtin = info.kind == DriveKind::Virtual && !empty_c;
             let (fg, dim) = if builtin { (draw::DIM, draw::DIM) } else { (draw::TEXT, draw::BRIGHT) };
             g.text(2, row, &info.name(), dim);
-            g.text(6, row, info.kind.name(), fg);
+            g.text(6, row, if empty_c { "empty" } else { info.kind.name() }, fg);
             let mut path = match info.image.as_ref().or(info.root.as_ref()) {
                 Some(path) => contract_home(path, self.home.as_deref()),
+                None if empty_c => "(Enter picks a folder or image)".to_string(),
                 None => "(built into Rust-DOS)".to_string(),
             };
             if info.images.len() > 1 {
@@ -617,12 +622,23 @@ impl ConfigUi {
         };
         let letter = dialog::drive_choice(dialog.drive);
         let letter_width = letter.chars().count();
-        put(g, Field::Drive, top + 1, "Drive", &choice(letter, top + 1, !dialog.existing));
-        if dialog.numbered() && top + 1 < bottom {
-            let col = value_col + letter_width + 5;
-            g.text_to(col, top + 1, &fit("(no DOS drive letter)", end.saturating_sub(col)), draw::DIM, end);
-        }
         let buttons = dialog.fields();
+        let editable = buttons.contains(&Field::Drive);
+        put(g, Field::Drive, top + 1, "Drive", &choice(letter, top + 1, editable));
+        let hint = match dialog.from {
+            _ if dialog.numbered() => "(no DOS drive letter)".to_string(),
+            Some(DRIVE_C) if dialog.drive == DRIVE_C => {
+                "(another letter leaves C: free for another folder)".to_string()
+            }
+            Some(from) if from != dialog.drive => {
+                format!("(was {}, which is then free)", dialog::drive_choice(from))
+            }
+            _ => String::new(),
+        };
+        if top + 1 < bottom {
+            let col = value_col + letter_width + 5;
+            g.text_to(col, top + 1, &fit(&hint, end.saturating_sub(col)), draw::DIM, end);
+        }
         put(g, Field::Path, top + 2, "Path", &text_field(&dialog.path, top + 2, cols));
         let button = |text: &'static str, row: usize, col: usize| {
             move |g: &mut Grid, focused: bool| {
@@ -896,6 +912,9 @@ impl ConfigUi {
             }
             hints.push(("Esc", "Cancel", Esc));
             hints
+        } else if let Some(pull) = self.pull {
+            let act = if matches!(pull, Pull::Unmount(_)) { "Unmount" } else { "Move" };
+            vec![("Enter", act, Enter), ("Esc", "Leave it", Esc)]
         } else if self.manual.is_some() {
             vec![("Enter", "Open", Enter), ("Ins", "Add", Insert), ("F1", "Help", Help), ("Esc", "Back", Esc)]
         } else if self.dialog.is_some() {

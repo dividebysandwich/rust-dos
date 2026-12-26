@@ -221,11 +221,11 @@ fn machine_drives(args: &Args, config: &Config, own: &[MountSpec]) -> Vec<MountS
         opts: MountOptions::default(),
     };
     let c = match (&args.dir, config.drive(DRIVE_C)) {
-        (Some(dir), _) => folder(dir.into()),
-        (None, Some(spec)) => spec.clone(),
-        (None, None) => folder(".".into()),
+        (Some(dir), _) => Some(folder(dir.into())),
+        (None, Some(spec)) => Some(spec.clone()),
+        (None, None) => (!config.empty_c).then(|| folder(".".into())),
     };
-    let base = std::iter::once(c).chain(config.drives.iter().filter(|d| d.drive != DRIVE_C).cloned());
+    let base = c.into_iter().chain(config.drives.iter().filter(|d| d.drive != DRIVE_C).cloned());
     base.filter(|d| own.iter().all(|o| o.drive != d.drive))
         .chain(own.iter().cloned())
         .collect()

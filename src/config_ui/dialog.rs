@@ -28,10 +28,37 @@ pub fn drive_choice(drive: u8) -> String {
     }
 }
 
+/// Whether `info` is C: with nothing mounted on it: DOS always has a C:,
+/// so it stays in the list, as an empty drive held in memory.
+pub fn is_empty_c(info: &DriveInfo) -> bool {
+    info.drive == DRIVE_C && info.kind == DriveKind::Virtual
+}
+
 /// The drive table's places a new drive can take with `drives` mounted:
-/// the letters but Z:, then the BIOS disk numbers.
+/// the letters but Z:, then the BIOS disk numbers. An empty C: is free.
 pub fn free_drives(drives: &[DriveInfo]) -> Vec<u8> {
-    (0..DRIVE_SLOTS).filter(|&d| d != DRIVE_Z && !drives.iter().any(|i| i.drive == d)).collect()
+    let taken = |d: u8| drives.iter().any(|i| i.drive == d && !is_empty_c(i));
+    (0..DRIVE_SLOTS)
+        .filter(|&d| d != DRIVE_Z && !taken(d))
+        .collect()
+}
+
+/// The letters `info`'s drive can have with `drives` mounted: its own and
+/// the free ones that take its kind, as A: and B: are floppy drives and C:
+/// can't be a CD-ROM drive. A disk mounted by number has no letter.
+fn letters_for(info: &DriveInfo, drives: &[DriveInfo]) -> Vec<u8> {
+    if drive_number(info.drive).is_some() {
+        return Vec::new();
+    }
+    let takes = |d: u8| match info.kind {
+        DriveKind::Floppy => true,
+        DriveKind::CdRom => d >= FLOPPY_DRIVES && d != DRIVE_C,
+        _ => d >= FLOPPY_DRIVES,
+    };
+    let free = free_drives(drives);
+    (0..LASTDRIVE)
+        .filter(|&d| d == info.drive || (free.contains(&d) && takes(d)))
+        .collect()
 }
 
 /// A line of text being edited.
@@ -135,10 +162,11 @@ pub enum Event {
 
 /// Mounting a new drive, or changing (swapping) a mounted one.
 pub struct MountDialog {
-    /// The drive is mounted: its letter is fixed and mounting replaces it.
-    pub existing: bool,
+    /// The mounted drive that it changes, whose mount is replaced and which
+    /// moves to `drive` if that is another letter. None for a new drive.
+    pub from: Option<u8>,
     pub drive: u8,
-    /// Letters a new drive can take.
+    /// The letters to pick from.
     free: Vec<u8>,
     pub path: TextField,
     pub kind: DriveKind,
@@ -168,8 +196,10 @@ pub struct MountDialog {
     /// `cd_pregap`. That says what one disc holds, so it is kept as the
     /// drive's other images are, while the path stays as it was.
     pregap: Option<crate::diskio::CdPregap>,
-    /// The mount it changes.
+    /// The mount it changes, and the kind of drive that made: the mount of
+    /// an image needn't name it.
     current: Option<MountSpec>,
+    current_kind: DriveKind,
 }
 
 impl MountDialog {
@@ -178,8 +208,18 @@ impl MountDialog {
     pub fn new_drive(drives: &[DriveInfo]) -> Option<Self> {
         let free = free_drives(drives);
         let drive = free.iter().copied().find(|&d| (3..LASTDRIVE).contains(&d)).or_else(|| free.first().copied())?;
-        Some(Self {
-            existing: false,
+        Some(Self::new_on(drive, free))
+    }
+
+    /// A dialog for what the empty C: gets. Another letter can be picked.
+    pub fn for_empty_c(drives: &[DriveInfo]) -> Self {
+        Self::new_on(DRIVE_C, free_drives(drives))
+    }
+
+    /// A dialog for a new drive, which starts on `drive`, one of `free`.
+    fn new_on(drive: u8, free: Vec<u8>) -> Self {
+        Self {
+            from: None,
             drive,
             free,
             path: TextField::default(),
@@ -197,11 +237,13 @@ impl MountDialog {
             in_place: false,
             pregap: None,
             current: None,
-        })
+            current_kind: Self::default_kind(drive),
+        }
     }
 
-    /// A dialog for changing `info`'s drive, filled in with its mount.
-    pub fn change(info: &DriveInfo, home: Option<&Path>) -> Self {
+    /// A dialog for changing `info`'s drive, one of `drives`, filled in
+    /// with its mount.
+    pub fn change(info: &DriveInfo, drives: &[DriveInfo], home: Option<&Path>) -> Self {
         let (path, opts) = match &info.mount {
             Some(spec) if spec.path.is_absolute() => (spec.path.clone(), spec.opts.clone()),
             spec => (
@@ -211,9 +253,9 @@ impl MountDialog {
         };
         let path = contract_home(&path, home);
         Self {
-            existing: true,
+            from: Some(info.drive),
             drive: info.drive,
-            free: Vec::new(),
+            free: letters_for(info, drives),
             path: TextField::new(&path),
             kind: info.kind,
             label: TextField::new(opts.label.as_deref().unwrap_or("")),
@@ -229,6 +271,7 @@ impl MountDialog {
             in_place: opts.in_place,
             pregap: opts.pregap,
             current: info.mount.clone(),
+            current_kind: info.kind,
         }
     }
 
@@ -269,10 +312,9 @@ impl MountDialog {
     }
 
     pub fn title(&self) -> String {
-        if self.existing {
-            format!("Change {}", drive_title(self.drive).replacen("Drive", "drive", 1))
-        } else {
-            "Mount a drive".to_string()
+        match self.from {
+            Some(from) => format!("Change {}", drive_title(from).replacen("Drive", "drive", 1)),
+            None => "Mount a drive".to_string(),
         }
     }
 
@@ -280,7 +322,7 @@ impl MountDialog {
     pub fn fields(&self) -> Vec<Field> {
         use Field::*;
         let mut fields = vec![];
-        if !self.existing {
+        if self.from.is_none() || self.free.len() > 1 {
             fields.push(Drive);
         }
         fields.extend([Path, Browse]);
@@ -304,7 +346,7 @@ impl MountDialog {
         if self.can_boot() {
             fields.push(Boot);
         }
-        if self.existing && self.drive != DRIVE_C {
+        if self.from.is_some() {
             fields.push(Unmount);
         }
         fields.push(Cancel);
@@ -328,7 +370,8 @@ impl MountDialog {
                 let was_fixed = self.kind_fixed();
                 let at = self.free.iter().position(|&d| d == self.drive).unwrap_or(0) as isize;
                 self.drive = self.free[(at + dir).rem_euclid(self.free.len() as isize) as usize];
-                if self.kind_fixed() || was_fixed {
+                // A drive that moves stays what it is, but on A: and B:.
+                if self.kind_fixed() || (was_fixed && self.from.is_none()) {
                     self.kind = Self::default_kind(self.drive);
                 }
             }
@@ -467,10 +510,22 @@ impl MountDialog {
     /// Whether `spec` mounts the drive as it is, but for whether it boots
     /// at startup: it needn't be mounted again.
     pub fn same_mount(&self, spec: &MountSpec) -> bool {
-        let Some(current) = &self.current else { return false };
+        self.current.as_ref().is_some_and(|current| self.same_as(current, current.opts.kind, spec))
+    }
+
+    /// `same_mount` for a drive that moves to another letter, whose kind
+    /// is the one that its image gave it.
+    pub fn only_moves(&self, spec: &MountSpec) -> bool {
+        self.current.as_ref().is_some_and(|current| self.same_as(current, self.current_kind, spec))
+    }
+
+    /// Whether `spec` is `current`, a mount of the kind `kind`, but for
+    /// whether it boots and its letter.
+    fn same_as(&self, current: &MountSpec, kind: DriveKind, spec: &MountSpec) -> bool {
         let same_path = current.path == spec.path
             || std::fs::canonicalize(&current.path).is_ok_and(|p| std::fs::canonicalize(&spec.path).is_ok_and(|q| p == q));
-        same_path && MountOptions { boot: spec.opts.boot, ..current.opts.clone() } == spec.opts
+        let current = MountOptions { boot: spec.opts.boot, kind, ..current.opts.clone() };
+        same_path && current == spec.opts
     }
 }
 
@@ -579,11 +634,12 @@ mod tests {
             variant: None,
             pregap: None,
         };
-        let mut d = MountDialog::change(&info, None);
+        let mut d = MountDialog::change(&info, &[], None);
         assert_eq!((d.path.text(), d.label.text(), d.read_only, d.kind), ("/x".into(), "D1".into(), true, DriveKind::Floppy));
         assert_eq!(
             d.fields(),
             [
+                Field::Drive,
                 Field::Path,
                 Field::Browse,
                 Field::Kind,
@@ -608,10 +664,74 @@ mod tests {
         d.key(UiKey::Right);
         assert_eq!(d.key(UiKey::Enter), Event::Unmount);
         assert_eq!(d.key(UiKey::Esc), Event::Cancel);
-        // C: can't be unmounted.
-        assert!(!MountDialog::change(&drive(2, DriveKind::HardDisk), None).fields().contains(&Field::Unmount));
+        // C: too.
+        let c = MountDialog::change(&drive(2, DriveKind::HardDisk), &[], None);
+        assert!(c.fields().contains(&Field::Unmount));
         d.path = TextField::default();
         assert!(d.spec(Path::new("/"), None).is_err());
+    }
+
+    /// Issue 4285: C: had no letter to change.
+    #[test]
+    fn a_mounted_drive_can_take_another_letter() {
+        let mut empty_c = drive(2, DriveKind::Virtual);
+        empty_c.mount = None;
+        let cd = drive(4, DriveKind::CdRom);
+        let floppy = drive(0, DriveKind::Floppy);
+        let numbered = drive(crate::disk::numbered_drive(2), DriveKind::HardDisk);
+        let z = drive(25, DriveKind::Virtual);
+        let drives = [
+            floppy.clone(),
+            drive(2, DriveKind::HardDisk),
+            cd.clone(),
+            z.clone(),
+            numbered.clone(),
+        ];
+
+        // C: has its own letter and the free ones, but A: and B:.
+        let mut c = MountDialog::change(&drives[1], &drives, None);
+        assert_eq!((c.drive, c.focus, c.fields()[0]), (2, Field::Path, Field::Drive));
+        c.focus = Field::Drive;
+        c.key(UiKey::Right);
+        assert_eq!((c.drive, c.kind), (3, DriveKind::HardDisk));
+        c.key(UiKey::Right);
+        assert_eq!(c.drive, 5, "E: is taken");
+        for _ in 0..3 {
+            c.key(UiKey::Left);
+        }
+        assert_eq!(c.drive, 24, "round to Y:, past B:, A: and Z:");
+        c.key(UiKey::Right);
+        c.key(UiKey::Right);
+        assert_eq!(c.title(), "Change drive C:", "the drive it changes");
+        let spec = c.spec(Path::new("/"), None).unwrap();
+        assert!(spec.drive == 3 && c.only_moves(&spec));
+        c.read_only = true;
+        assert!(!c.only_moves(&c.spec(Path::new("/"), None).unwrap()));
+
+        // A floppy drive goes to B: too, and stays one on D:.
+        let mut a = MountDialog::change(&floppy, &drives, None);
+        a.step(Field::Drive, 1);
+        assert_eq!((a.drive, a.kind), (1, DriveKind::Floppy));
+        a.step(Field::Drive, 1);
+        assert_eq!((a.drive, a.kind), (3, DriveKind::Floppy));
+
+        // An empty C: is a letter to take, but not for a CD-ROM drive.
+        let drives = [floppy, empty_c, drive(3, DriveKind::HardDisk), cd.clone(), z];
+        let mut d = MountDialog::change(&drives[2], &drives, None);
+        d.step(Field::Drive, -1);
+        assert_eq!(d.drive, 2);
+        let mut e = MountDialog::change(&cd, &drives, None);
+        e.step(Field::Drive, -1);
+        assert_eq!((e.drive, e.kind), (24, DriveKind::CdRom));
+        // A new drive starts on another letter, and the empty C:'s on it.
+        assert_eq!(MountDialog::new_drive(&drives).unwrap().drive, 5);
+        let c = MountDialog::for_empty_c(&drives);
+        assert_eq!((c.drive, c.kind, c.from), (2, DriveKind::HardDisk, None));
+        assert!(!c.fields().contains(&Field::Unmount));
+
+        // A disk mounted by number has no letter.
+        let n = MountDialog::change(&numbered, &drives, None);
+        assert!(!n.fields().contains(&Field::Drive));
     }
 
     /// `-pregap unreadable` says what one disc holds: it stays while the
@@ -623,7 +743,7 @@ mod tests {
         let opts = &mut info.mount.as_mut().unwrap().opts;
         opts.kind = DriveKind::CdRom;
         opts.pregap = Some(CdPregap::Unreadable);
-        let mut d = MountDialog::change(&info, None);
+        let mut d = MountDialog::change(&info, &[], None);
         let spec = d.spec(Path::new("/"), None).unwrap();
         assert_eq!(spec.opts.pregap, Some(CdPregap::Unreadable));
         d.path = TextField::new("/other.cue");
@@ -634,7 +754,7 @@ mod tests {
     fn a_drive_keeps_its_changes_in_the_folder_given() {
         let mut info = drive(3, DriveKind::HardDisk);
         info.mount.as_mut().unwrap().opts.overlay = Some("/home/u/saves/d".into());
-        let mut d = MountDialog::change(&info, Some(Path::new("/home/u")));
+        let mut d = MountDialog::change(&info, &[], Some(Path::new("/home/u")));
         assert_eq!(d.overlay.text(), "~/saves/d");
         let spec = d.spec(Path::new("/"), Some(Path::new("/home/u"))).unwrap();
         assert_eq!(spec.opts.overlay, Some(PathBuf::from("/home/u/saves/d")));
@@ -672,7 +792,7 @@ mod tests {
     fn hard_disks_and_cds_take_an_ide_slot() {
         let mut info = drive(3, DriveKind::HardDisk);
         info.mount.as_mut().unwrap().opts.ide = IdeSlot::parse("2s");
-        let mut d = MountDialog::change(&info, None);
+        let mut d = MountDialog::change(&info, &[], None);
         assert_eq!(d.ide_name(), "the secondary slave");
         assert!(d.fields().contains(&Field::Ide));
         d.focus = Field::Ide;
@@ -722,9 +842,9 @@ mod tests {
         d.key(UiKey::Left);
         assert_eq!((d.drive, d.kind, d.kind_fixed()), (24, DriveKind::HardDisk, false));
         // A mounted one is changed as itself.
-        let c = MountDialog::change(&drives[2], None);
+        let c = MountDialog::change(&drives[2], &drives, None);
         assert_eq!(c.title(), "Change BIOS disk 2 (80h)");
-        assert_eq!(MountDialog::change(&drives[0], None).title(), "Change drive C:");
+        assert_eq!(MountDialog::change(&drives[0], &drives, None).title(), "Change drive C:");
     }
 
     #[test]
@@ -735,7 +855,7 @@ mod tests {
         std::fs::write(&image, [0u8; 512]).unwrap();
         let mut info = drive(2, DriveKind::HardDisk);
         info.mount.as_mut().unwrap().path = image.clone();
-        let mut d = MountDialog::change(&info, None);
+        let mut d = MountDialog::change(&info, &[], None);
         assert!(!d.boot);
         d.focus = Field::BootFlag;
         d.key(UiKey::Right);

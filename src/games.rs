@@ -236,12 +236,14 @@ pub fn with_drive(new: &NewGame, drive: u8) -> NewGame {
 /// `mounted` has it now, also where the configuration mounts it the
 /// same, so the game plays with it whatever the configuration mounts
 /// later. A folder or image given as a relative path gets its full path,
-/// as the profile's folder isn't the one it was relative to.
+/// as the profile's folder isn't the one it was relative to. An empty C:
+/// isn't a drive that the game plays with, and no line of its profile.
 pub fn profile_drives(
     mut changes: Vec<DriveChange>,
     mounted: &std::collections::BTreeMap<u8, MountSpec>,
     keep: impl IntoIterator<Item = u8>,
 ) -> Vec<DriveChange> {
+    changes.retain(|(drive, spec)| *drive != crate::disk::DRIVE_C || spec.is_some());
     for drive in keep {
         if !changes.iter().any(|(d, _)| *d == drive)
             && let Some(spec) = mounted.get(&drive)
@@ -539,6 +541,11 @@ pub fn prepare_with_launcher(
     let below = config::parse(&base_text, dir, home);
     let mut warnings = own.warnings_over(&layered, &below);
     warnings.extend(left_out);
+    if own.empty_c {
+        let warning = "C= without a folder or image is for the configuration file: \
+                       the game starts with the C: there is";
+        warnings.push(warning.to_string());
+    }
     let boot_images = boots_of(&own);
     let imported = own.game_source.is_some() || own.game_checked.is_some();
     let came_with = imported || kept_profiles(dir).is_some();
@@ -2427,7 +2434,8 @@ pub fn restore_drives(cpu: &mut Cpu, mut before: Vec<DriveBefore>) -> Vec<String
             // Drives held in memory (the Ultrasound's patches) are the
             // settings', which are back already.
             None if info.is_some_and(|i| i.kind == crate::disk::DriveKind::Virtual) => continue,
-            None => cpu.bus.unmount_drive(drive),
+            // C: was empty.
+            None => cpu.bus.shell_unmount(drive),
         };
         if let Err(e) = result {
             errors.push(format!("drive {}: {}", crate::disk::drive_key(drive), e));
@@ -2972,6 +2980,30 @@ mod tests {
         assert!(!cpu.bus.disk.is_by_guest(4));
         assert_eq!(restore_drives(&mut cpu, before), Vec::<String>::new());
         assert!(cpu.bus.disk.is_by_guest(4) && !cpu.bus.disk.is_by_guest(2));
+    }
+
+    /// A game with a C: of its own starts from an empty one, which is empty
+    /// again after it.
+    #[test]
+    fn an_empty_c_is_empty_again_after_a_game() {
+        let dir = crate::test_dir::path("games").join("empty-c");
+        for folder in ["home", "game"] {
+            std::fs::create_dir_all(dir.join(folder)).unwrap();
+        }
+        let mut cpu = Cpu::new(dir.join("home"));
+        cpu.bus.remount_drive(2, 3).unwrap();
+        let before = drives_before(&cpu);
+        let drives = config::parse("[drives]\nC=game\nD=game\n", &dir, None).drives;
+        let failed = mount_profile_drives(&mut cpu, &drives, None, None);
+        assert_eq!(failed, Vec::<String>::new());
+        assert_eq!(restore_drives(&mut cpu, before), Vec::<String>::new());
+        assert!(cpu.bus.disk.is_free(2));
+        let d = cpu.bus.disk.drive_info(3).unwrap();
+        assert!(d.root.unwrap().ends_with("home"));
+        // What was moved can go back to it.
+        cpu.bus.remount_drive(3, 2).unwrap();
+        let c = cpu.bus.disk.drive_info(2).unwrap();
+        assert!(c.root.unwrap().ends_with("home") && cpu.bus.disk.is_free(3));
     }
 
     /// A disc that the player picks while a game plays is in its drive
