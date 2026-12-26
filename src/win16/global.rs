@@ -239,6 +239,7 @@ pub fn free(cpu: &mut Cpu, handle: u16) -> bool {
     super::local::forget(cpu, sel);
     let state = &mut cpu.bus.win32.win16;
     state.arena.remove(&ldt::index(sel));
+    super::shapes::freed(state, sel);
     state.ldt.free(sel, a.selectors);
     // Drop any WinG bitmap mapping whose selector is being freed.
     state.wing_bitmaps.retain(|b| (b.1 >> 16) as u16 != sel);

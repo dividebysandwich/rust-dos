@@ -21,7 +21,7 @@ of them:
 | `cpu`, `memsize` | `[emulator]` | The processor and the memory. Windows games want `cpu=pentium_ii` ([processor and speed](#processor-and-speed), [memory](#memory)) |
 | `machine` | `[emulator]` | The video card the game finds ([choosing a video card](#choosing-a-video-card)) |
 | `voodoo` | `[emulator]` | Adds a 3dfx Voodoo for DOS games' 3dfx versions ([3dfx settings](#3dfx-settings)) |
-| `voodoo_renderer`, `toadforce_renderer`, `voodoo_scale` | `[emulator]` | Whether your CPU or your graphics card draws the 3D of a 3dfx card (the add-on Voodoo, a Voodoo3 or a Banshee) or of a ToadForce, and how sharp a 3dfx picture is ([choosing a renderer](#choosing-a-renderer)) |
+| `voodoo_renderer`, `toadforce_renderer`, `voodoo_scale`, `toadforce_scale` | `[emulator]` | Whether your CPU or your graphics card draws the 3D of a 3dfx card (the add-on Voodoo, a Voodoo3 or a Banshee) or of a ToadForce, and how sharp its picture is ([choosing a renderer](#choosing-a-renderer)) |
 | `fps_cap` | `[emulator]` | The most frames a second a game shows ([frame rate cap](#frame-rate-cap)) |
 | `sbtype`, `midisynth`, `soundfont` | `[sound]` | The sound card and what plays MIDI music ([`[sound]`](#sound)) |
 | `master`, `sb`, `fm`, `midi` | `[mixer]` | Volumes ([`[mixer]`](#mixer)) |
@@ -122,6 +122,35 @@ In another file they do nothing, and with `--no-config` they are off.
 Rust-DOS warns of them, of `hostaccess` only if it starts with that file.
 The libretro core's own file is the one in the frontend's system folder,
 unless that is in the game's folder.
+
+### A setting's value, its default, or nothing
+
+For each setting, a file says one of three things:
+
+* `cycles=20000`: this value. It stays when a later Rust-DOS has another
+  default, also if you chose the value that is the default today
+  (`cycles=auto`).
+* `cycles=default`: the default of the Rust-DOS that runs, whatever that
+  is. In a game's profile it stands over what your configuration says, and
+  it takes back a line above it in the same file.
+* No line: the file says nothing. A game's profile then leaves the setting
+  to your configuration, and your configuration leaves it to the default.
+
+Every setting takes `default`, except those where the word is a value of
+its own: paths and names (such as `soundfont`, `capture_dir` and `room`)
+and the prompt's colors (`prompt_color` and the others), for which
+`default` is the screen's own. Those take an empty value instead:
+`soundfont=` is the default, over your configuration too. `game_fixes`
+takes both. Write `game_fixes=` in a file that Rust-DOS 1.11.0 reads too:
+with `game_fixes=default` it looks for a fix of that name and doesn't
+start.
+
+The settings window writes `default` for what you haven't chosen. Files
+that Rust-DOS 1.11.0 and earlier saved have the default's value there
+instead, and don't say which of them you chose. Rust-DOS takes the values
+in your configuration that equal the default for ones you didn't choose if
+there are 100 or more of them, and writes `default` for them the next time
+you save. If you want one of them to stay, choose it again.
 
 ### Configurations that come with a game
 
@@ -470,6 +499,14 @@ expanded and upper memory and the sound hardware change once no program is
 running, so a game isn't left without the card it set up. The memory size
 takes effect the next time rust-dos starts.
 
+A setting that nobody chose has *default* beside its value and changes
+when a later Rust-DOS has another default. The first entry of a setting's
+list is its default, with the value it has now, such as *default (auto)*.
+Any other entry stays as you picked it, the default's own value too.
+**Del** gives the selected setting its default, and so does Down while you
+type a value (on a gamepad, the button for Enter and then Down). Both are
+at the bottom of the window to click.
+
 **Games > C** shows the active files, which settings take precedence and
 where **F2** (or Ctrl+S) will save. See
 [Which settings win and where F2 saves](TUTORIALS.md#which-settings-win-and-where-f2-saves)
@@ -491,10 +528,11 @@ rows.
 While a profile runs, F2 saves settings you changed to that profile and
 leaves its drive list alone. Otherwise F2 saves the settings of every
 page and changed drives to the active configuration. Settings missing
-from the file get their previous defaults. Comments, `[autoexec]` and
-unchanged command-line options stay as they are. Drives mounted by
-startup commands aren't copied into `[drives]`. Portable mode can rewrite
-absolute host paths relative to the file.
+from the file get a line with `default`, apart from those that take [an
+empty value](#a-settings-value-its-default-or-nothing) for it. Comments,
+`[autoexec]` and unchanged command-line options stay as they are. Drives
+mounted by startup commands aren't copied into `[drives]`. Portable mode
+can rewrite absolute host paths relative to the file.
 
 ### On-screen keyboard
 
@@ -691,7 +729,7 @@ How the two renderers compare:
 | | CPU (`software`) | Graphics card (`opengl`) |
 |---|---|---|
 | Default for | Runs whose window lacks the OpenGL the card needs (below) | Every card where the window has the OpenGL it needs (`voodoo_renderer=auto` and `toadforce_renderer=auto`, the defaults) |
-| Resolution | The card's own, such as 640x480 | 3dfx: `voodoo_scale` times the card's resolution, 2x by default, up to 4x. ToadForce: the resolution the game sets |
+| Resolution | The card's own, such as 640x480 | 3dfx: `voodoo_scale` times the card's resolution, 2x by default, up to 4x. ToadForce: the resolution the game sets, or `toadforce_scale` times it, up to 4x |
 | What it adds | Nothing: the card's picture as it was | 3dfx: antialiasing (`voodoo_msaa`), sharper textures at an angle (`voodoo_anisotropy`) and smooth colour without the card's dither pattern (`voodoo_dither=false`) |
 | Exactness | Pixel for pixel as the card drew | Within a step or two of a colour channel. What a game reads back from the card differs in small ways, unless `voodoo_readback=exact` |
 | Needs | Nothing | From your graphics driver, for the 3dfx cards OpenGL 3 or OpenGL ES 3.0 (`gl_api`), and for the ToadForce desktop OpenGL 3.2. Without it the CPU draws, and the log says why |
@@ -833,7 +871,7 @@ What sets the two Windows-era cards apart, for a game that runs on both:
 | Transform and lighting | On the CPU, as 3dfx's driver did | On the card: Direct3D 7's T&L HAL and Direct3D 8's hardware vertex processing |
 | Glide | Yes | No |
 | Windows image | 3dfx's driver | No driver |
-| Sharper than the game's resolution | Yes, with `voodoo_renderer=opengl` and `voodoo_scale` | No |
+| Sharper than the game's resolution | Yes, with `voodoo_renderer=opengl` and `voodoo_scale` | Yes, with OpenGL and `toadforce_scale`, for full-screen games |
 
 Neither card, nor any other `machine`, has pixel shaders. A game that needs
 them doesn't draw its 3D in Rust-DOS. Vertex shaders run on the processor
@@ -1181,7 +1219,7 @@ base. Without a CRT shader, smaller outputs resolve directly from the
 native picture, and the direct shader is used if the extra render targets
 are unavailable. A CRT shader then shows the picture without the upscaler.
 It does the same with a 3dfx or ToadForce picture that OpenGL draws
-bigger than the window shows it (`voodoo_scale`).
+bigger than the window shows it (`voodoo_scale`, `toadforce_scale`).
 
 `shader=xbrz`, the old way to ask for it, still works and means
 `upscaler=xbrz` without a CRT shader. When the settings window saves the
@@ -1738,6 +1776,7 @@ writes to a VESA mode's window at A0000h, and reads.
 |---|---|---|
 | `toadforce_memory` | 32, 64 (default), 128 | The megabytes of video memory the card has |
 | `toadforce_renderer` | `auto` (default), `opengl`, `software` | What draws the card's 3D: your graphics card through OpenGL, or Rust-DOS on the processor |
+| `toadforce_scale` | 1 (default) to 4 | How many times the resolution of a full-screen game OpenGL draws at ([below](#drawing-toadforce-games-sharper)) |
 | `toadforce_gamma` | `off` (default), 0.1 to 2 | A gamma the card's 16- and 32-bit pictures are shown with, after the game's own |
 | `toadforce_identity` | `geforce4_mx` (default), `toadforce` | The card Windows programs are told they have (below) |
 
@@ -1759,9 +1798,28 @@ image sees. `toadforce_identity=toadforce` gives the card's own name
 and IDs instead.
 
 A change of `toadforce_memory` or `toadforce_identity` takes effect at
-the DOS prompt, and one of `toadforce_renderer` or `toadforce_gamma` at
-once. The card's registers and commands are specified in
-[docs/toadforce-spec.md](docs/toadforce-spec.md).
+the DOS prompt, and one of `toadforce_renderer`, `toadforce_scale` or
+`toadforce_gamma` at once. The card's registers and commands are specified
+in [docs/toadforce-spec.md](docs/toadforce-spec.md).
+
+#### Drawing ToadForce games sharper
+
+`toadforce_scale=2` has your graphics card draw full-screen ToadForce
+games at twice their resolution each way: a game in 1024x768 is drawn in
+2048x1536. Edges are smoother in the window and distant textures have more
+detail. It takes more time and memory on your graphics card. If that can't
+hold a mode at the scale you ask for, the mode gets the next lower one, and
+the log says which.
+
+- It needs OpenGL (`toadforce_renderer=auto` or `opengl`).
+- A game in a window, small render targets (a mirror or a shadow, say) and
+  recordings stay at the game's resolution.
+- Text, films and pointers the game draws itself look as they do at 1x.
+- The picture is at 1x while the settings window is open, so a change
+  there shows when you close it. So it is with the performance overlay and
+  with a `monochrome` screen.
+- With a CRT look, `voodoo_scale_shader` decides whether its lines follow
+  the game's lines or the larger picture's, as for the 3dfx cards.
 
 If Rust-DOS crashes while it sets up the OpenGL renderer, which happens
 inside your graphics driver, the next start with `auto` on the same
@@ -2219,12 +2277,11 @@ order.
   ([ToadForce](#toadforce)). The settings window of an earlier rust-dos
   wrote `cpu=486` into the configuration file it saved. When the video card
   is changed to the ToadForce in the settings window, a processor older than
-  the Pentium II goes back to **(auto)**, and saving comments out the `cpu`
-  line; a processor picked after that stays. In a file edited by hand,
-  remove the `cpu` line, or press Delete on the processor in the settings
-  window, to have the card's default. A save state keeps the processor it
-  was saved with, so one saved with a ToadForce by an earlier rust-dos loads
-  as a 486.
+  the Pentium II goes back to **(auto)**, and saving writes `cpu=default`; a
+  processor picked after that stays. In a file edited by hand, remove the
+  `cpu` line, or press Delete on the processor in the settings window, to
+  have the card's default. A save state keeps the processor it was saved
+  with, so one saved with a ToadForce by an earlier rust-dos loads as a 486.
 * `core` is what runs the programs' instructions: `auto` (the default)
   runs the interpreter, and the dynamic recompiler for a program from the
   moment it switches to protected mode until it ends, as DOSBox's
@@ -2310,18 +2367,18 @@ order.
   `memsize=16` in its game profile. A `memsize` line sets the memory
   whatever the `cpu` and the card are, below these sizes too, for a
   program that runs only with less. The settings window shows `(auto)`
-  beside a size that isn't set, and saving keeps it out of the file, so
-  it follows a later change of `cpu`, `machine` or `builtin_windows`. A
-  file that an earlier version's settings window saved with F2 has a
-  `memsize` line (16, unless it was changed), and that line sets the
-  memory: delete it, or press Delete on the memory's row and then F2, for
-  the default. The log's `MB of memory` line says which of the two the
-  machine started with. Memory above the first megabyte is extended
-  memory for DOS extenders and XMS; XMS 3.0's 32-bit functions and INT
-  15h E801h/E820h report all of it, HIMEM's older calls and the CMOS at
-  most 64 MB, as on a real machine. Save states and rewind hold all of
-  it, so they grow with it. Windows 95 with 512 MB may need its file
-  cache limited (`MaxFileCache` in SYSTEM.INI's `[vcache]`).
+  beside a size that isn't set, and saving writes `memsize=default`, so it
+  follows a later change of `cpu`, `machine` or `builtin_windows`. A file
+  that an earlier version's settings window saved with F2 has a `memsize`
+  line (16, unless it was changed), and that line sets the memory: delete
+  it, or press Delete on the memory's row and then F2, for the default. The
+  log's `MB of memory` line says which of the two the machine started with.
+  Memory above the first megabyte is extended memory for DOS extenders and
+  XMS; XMS 3.0's 32-bit functions and INT 15h E801h/E820h report all of it,
+  HIMEM's older calls and the CMOS at most 64 MB, as on a real machine. Save
+  states and rewind hold all of it, so they grow with it. Windows 95 with
+  512 MB may need its file cache limited (`MaxFileCache` in SYSTEM.INI's
+  `[vcache]`).
 * `ems` gives programs expanded memory (LIM EMS 4.0, INT 67h), which
   many games of the early 1990s want: `true` (the default) or `false`.
   As with EMM386, 16 KB pages of extended memory show through a page
@@ -2406,10 +2463,10 @@ order.
   It takes effect at the DOS prompt. `powervr_filter` is how it filters
   textures: `auto` (the default, as the game sets the card), `point` or
   `bilinear`; it changes at once.
-* `toadforce_memory`, `toadforce_renderer`, `toadforce_gamma` and
-  `toadforce_identity` set up the [ToadForce](#toadforce), and
-  `verite_risc`, `verite_mhz`, `verite_rom` and `verite_irq` the
-  [Rendition Vérité](#rendition-vérité).
+* `toadforce_memory`, `toadforce_renderer`, `toadforce_scale`,
+  `toadforce_gamma` and `toadforce_identity` set up the
+  [ToadForce](#toadforce), and `verite_risc`, `verite_mhz`, `verite_rom`
+  and `verite_irq` the [Rendition Vérité](#rendition-vérité).
 
 #### The built-in Windows
 
@@ -2640,6 +2697,18 @@ writes uses the new names. The `rust-dos run` option `--win32` is now
   in [docs/compatibility-shims.md](docs/compatibility-shims.md). A change
   takes effect for the next Win32 program that starts, and for 16-bit
   programs, which share one process, once none of them runs.
+* `window_timers` is when the timers that Windows programs set with
+  SetTimer come. `fast` (the default) sends each one after the time the
+  program asked for, up to 100 a second. `win98` sends them in steps of 55
+  ms, 18 a second at most, as Windows 98 does. Set `win98` for Mayday:
+  Conflict Earth, whose missions can stand still with `fast`, and try it
+  when another game stands still or its animation runs too fast. Some
+  games move a little more slowly or less smoothly with `win98`. The
+  mouse's hover time and the blinking of the text cursor follow it too.
+  Windows 3.1 programs that have the `win31` shims (above) keep Windows
+  3.1's timers with either value. A change takes effect at once, and a
+  program from a save state goes by the setting that rust-dos has when it
+  loads the state.
 * `windows_color_depth` is the depth of the built-in Windows' desktop:
   `auto` (the default) is the display adapter's own, 32 bits a pixel (24 on
   an S3 ViRGE, 16 on a 3dfx Banshee or Voodoo3); `8` is 640x480 with 256
@@ -3542,8 +3611,9 @@ The DOS prompt's line editor (see [the prompt](REFERENCE.md#the-prompt)).
   and `suggestion_color` are the colors, each one of `black`, `blue`,
   `green`, `cyan`, `red`, `magenta`, `brown`, `lightgray`, `darkgray`,
   `lightblue`, `lightgreen`, `lightcyan`, `lightred`, `lightmagenta`,
-  `yellow`, `white`, or `default` for the screen's own. They are set only
-  here; the settings window turns them on and off.
+  `yellow`, `white`, or `default` for the screen's own. An empty value
+  is the setting's default. They are set only here; the settings window
+  turns them on and off.
 
 `PROMPT` may color itself with ANSI sequences after `$E`, as with clink:
 `PROMPT $E[1;33m$P$E[0m$G` shows the directory in yellow. Codes 0
@@ -3888,9 +3958,11 @@ EI.EXE
 
 | Setting | What it does |
 |---|---|
-| `game` | The program that starts the game, a full DOS path (below). The commands change to its drive and folder and run it, with `CALL` when it is a batch file or has no extension, so that `EXIT` still runs after it. With `installer`, it needs its extension, as the install test looks for that file. |
+| `game` | The program that starts the game, a full DOS path (below). The commands change to its drive and folder and run it, with `CALL` when it is a batch file or has no extension, so that `EXIT` still runs after it. With `installer` or `patch`, it needs its extension, as the commands look for that file. |
 | `folder` | The folder that is current while the game runs, a full DOS path (below). `game` says which program to start; `folder` says where the game looks for its files, as a DOS program opens a file by its name alone (`PREH.SQZ`) and DOS looks for that name in the current folder, not in the folder the program is in. Without `folder`, the commands make `game`'s own folder the current one, which is right for most games. With it, they make `folder` the current one and start `game` by its full path from there. Only a game whose program is in one folder and whose files are in another needs it (example below). |
 | `installer` | The program that installs it, a full DOS path (below), run from its own folder when `game` isn't there, with `CALL` when it is a batch file or has no extension, so that the game starts after it. Without it, the game is only started. |
+| `installer_args` | What follows the installer on its command line, such as `/S`. |
+| `patch` | A program that patches the game, a full DOS path (below) with its extension (`.EXE`, `.COM` or `.BAT`), and its arguments after a space. Each patch runs once, after the installer and before the game ([below](#patches)). Write one line for each patch, in the order they have to run. |
 | `args` | What follows the game's program on its command line. |
 | `exit` | `true` closes rust-dos when the game ends (`EXIT`). The default is `false`. |
 
@@ -3922,9 +3994,9 @@ gets TMP and TEMP naming `C:\WINDOWS\TEMP` ([a profile to start
 from](#a-profile-to-start-from)). The settings window's Emulator page edits
 only the `[autoexec]` lines; the `[launch]` ones stay as they are in the
 file. A `[launch]` that names no `game`, or a path that isn't a full DOS
-path, names a folder in `game` or `installer`, or holds a character such as
-`+`, `;` or `>`, is an error that says what to write instead: rust-dos
-doesn't start with it, nor launch a game whose profile has it.
+path, names a folder in `game`, `installer` or `patch`, or holds a character
+such as `+`, `;` or `>`, is an error that says what to write instead:
+rust-dos doesn't start with it, nor launch a game whose profile has it.
 
 Some games keep their program in one folder and their files in another.
 The GOG release of Prehistorik has its program, `CDRUN.COM`, in `C:\`,
@@ -3950,6 +4022,64 @@ CD \PREH
 C:\CDRUN.COM PREH.SQZ
 EXIT
 ```
+
+#### Patches
+
+To have a game patched before you first play it, put the patches in a
+folder of their own, mount it as a drive and name them in `patch` lines:
+
+```ini
+[drives]
+C=~/game-files/the-game/installed
+D=~/game-files/the-game/disc.iso cdrom
+E=~/game-files/the-game/patches -ro
+
+[launch]
+installer=D:\SETUP.EXE
+installer_args=/S
+patch=E:\PATCH1.EXE
+patch=E:\PATCH2.EXE /S
+game=C:\Program Files\The Game\GAME.EXE
+```
+
+The first start runs the setup, then `PATCH1.EXE`, then `PATCH2.EXE /S`,
+then the game. Later starts run only the game. A patch you add to a game
+that is installed already runs at the next start.
+
+- **How rust-dos knows.** It lists the patches it has started in
+  `RDPATCH.TXT`, in the folder of the game's program. `EDIT RDPATCH.TXT` at
+  the prompt there shows it and changes it. rust-dos knows a patch by its
+  `patch` line: a newer patch that you put in the place of the old one,
+  under the same name, doesn't run until you delete the line in
+  `RDPATCH.TXT`, and a `patch` line whose arguments you change runs again.
+- **To run a patch again**, for example one you cancelled by mistake, delete
+  its line in `RDPATCH.TXT`. rust-dos can't see whether a patch did its
+  work, so it doesn't start one a second time by itself. To run all of them
+  again, delete the file.
+- **If the setup was cancelled**, so `game` isn't there, no patch runs.
+  Neither does one before the setup has put `game` there, so `game` can't be
+  a program that only a patch adds.
+- **If you install the game again** after its program was deleted, its
+  patches run again.
+- **If a patch's file is missing or can't be loaded**, rust-dos says so and
+  starts the game without it. The patch runs at the first start that finds
+  and loads its file.
+- **A patch that has to run in the game's folder**, as many for DOS games
+  do, one that is only files to copy, or one whose command has a `<`, `>` or
+  `|`, needs a small batch file beside it. Name that in `patch`. For a game
+  in `C:\GAME`, this `E:\APPLY.BAT` does it:
+
+  ```
+  COPY E:\PATCH.* C:\GAME
+  C:
+  CD \GAME
+  PATCH
+  ```
+
+A path may hold spaces: it ends at the first `.EXE`, `.COM` or `.BAT` with a
+space after it. Put the path in double quotes if a folder in it is named
+like that. In the emulated machine, the patches are run by the command
+`PATCHONCE` (`PATCHONCE /?` explains it).
 
 ## Game profiles
 
@@ -4084,8 +4214,8 @@ to those settings in the base don't reach it:
 1. With no profile running, press **F2** in the settings window. It
    adds a line to your `rust-dos.conf` for each setting that has none or
    only a commented one, as the copy has only what the file sets. A
-   setting left for Rust-DOS to choose, such as `cpu` or `memsize`,
-   still gets no line, and the profile follows the base for it.
+   path or a name that isn't set gets no line, and the profile follows
+   the base for it.
 2. On the **Games** page, choose **+ Import** and pick your
    `rust-dos.conf`. It needs a `[drives]` or `[game]` section, which
    marks it as Rust-DOS's own. Every section is copied into a new
@@ -6837,29 +6967,31 @@ looked at, with its launchers in `!dos`, `!win3x` or `!win9x`, so a game
 there gets its files even before its launcher folder is made.
 
 **A configuration that is there already.** With `exo-layout`, the game's
-`.conf` in the `!` folder, with `rust-dos`, the profile in `games` whose
-C: is the folder the game installs to, and with `package`, the folder's
-`rust-dos.conf`, is read before it is replaced (which takes `--force`).
-Its settings go over the almanac's, so what was set for the game by hand
-stays, and so do its `[game]` lines other than `name`, `year` and
-`publisher`. A `[launch]` section in it stays, after its `[autoexec]`
-lines, with `--installer`, `--game-folder`, `--args` and `--exit` put
-over it; one that can't be read stops `make-config`. Else its
-`[autoexec]` becomes a `[launch]` when it ends in the usual pattern: an
-`IF NOT EXIST` test of the game's program (its path in quotes or not)
-that runs the installer, with no arguments, the `C:` and `CD` lines to
-the program, the program itself (or `CALL` of a batch file), and an
-optional `EXIT`. A program outside the folder that a `CD` line went to,
-such as `..\CDRUN PREH.SQZ` after `CD PREH`, gives `[launch]` that
-folder as its `folder`, so the game runs where the lines ran it. The
-lines before that pattern, such as `SET TEMP=C:\`, stay in
-`[autoexec]`, with `--game-program` too. Commands that start the game in
-another way, from a CD's menu program, with `GOTO` and `CHOICE`, or with
-`BOOT`, stay as they are, and `make-config` says so. Commands that test
-for one program and start another on the same drive are a mistake, and
-`make-config` stops with both paths: give the right one with
-`--game-program`, and with `--game-folder` the folder that has to be
-current while it runs, when that isn't the program's own folder.
+`.conf` in the `!` folder, with `rust-dos`, the profile in `games` whose C:
+is the folder the game installs to, and with `package`, the folder's
+`rust-dos.conf`, is read before it is replaced (which takes `--force`). Its
+settings go over the almanac's, so what was set for the game by hand stays,
+and so do its `[game]` lines other than `name`, `year` and `publisher`. A
+`[launch]` section in it stays, after its `[autoexec]` lines, with
+`--installer`, `--game-folder`, `--args` and `--exit` put over it; one that
+can't be read stops `make-config`. `--game-program` replaces the section,
+except its `patch` lines and, for the same installer, its `installer_args`.
+Else its `[autoexec]` becomes a `[launch]` when it ends in the usual
+pattern: an `IF NOT EXIST` test of the game's program (its path in quotes or
+not) that runs the installer, with or without arguments, the `C:` and `CD`
+lines to the program, the program itself (or `CALL` of a batch file), and an
+optional `EXIT`. A program outside the folder that a `CD` line went to, such
+as `..\CDRUN PREH.SQZ` after `CD PREH`, gives `[launch]` that folder as its
+`folder`, so the game runs where the lines ran it. The lines before that
+pattern, such as `SET TEMP=C:\`, stay in `[autoexec]`, with `--game-program`
+too. Commands that start the game in another way, from a CD's menu program,
+with `GOTO` and `CHOICE`, with `BOOT`, or with an installer whose arguments
+name files of another folder than its own, stay as they are, and
+`make-config` says so. Commands that test for one program and start another
+on the same drive are a mistake, and `make-config` stops with both paths:
+give the right one with `--game-program`, and with `--game-folder` the
+folder that has to be current while it runs, when that isn't the program's
+own folder.
 
 ```sh
 rust-dos make-config exo-layout "D:\Collection\Win9x\1998\Monster Truck Madness 2 (1998)" \

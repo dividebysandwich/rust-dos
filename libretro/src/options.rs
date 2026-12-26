@@ -226,6 +226,15 @@ fn definitions() -> Vec<Definition> {
             values: configured(&[("32", "32 MB"), ("64", "64 MB"), ("128", "128 MB")]),
         },
         Definition {
+            key: "toadforce_scale",
+            desc: "ToadForce OpenGL scale",
+            info: "How many times the ToadForce's resolution OpenGL draws at. The picture is at \
+                   1x while something is drawn over it, such as the settings window.",
+            category: "video",
+            target: config("emulator", "toadforce_scale"),
+            values: configured(&[("1", "1x"), ("2", "2x"), ("3", "3x"), ("4", "4x")]),
+        },
+        Definition {
             key: "toadforce_gamma",
             desc: "ToadForce gamma",
             info: "A gamma the ToadForce's 16- and 32-bit pictures are shown with, after the \
@@ -901,7 +910,9 @@ impl Cards {
     fn show(self, key: &str) -> bool {
         match key {
             "verite_risc" => self.verite,
-            "toadforce_memory" | "toadforce_gamma" | "toadforce_identity" => self.toadforce,
+            "toadforce_memory" | "toadforce_scale" | "toadforce_gamma" | "toadforce_identity" => {
+                self.toadforce
+            }
             "voodoo_scale" | "voodoo_msaa" | "voodoo_dither" => {
                 self.voodoo_adapter || self.voodoo_add_on
             }
@@ -1141,7 +1152,13 @@ mod tests {
         for key in ["sbbase", "sbirq", "sbhdma", "gusirq", "windows_locale", "cycles", "machine"] {
             assert!(plain.with_options(&none).show(key), "{key}");
         }
-        for key in ["toadforce_memory", "toadforce_identity", "verite_risc", "voodoo_scale"] {
+        for key in [
+            "toadforce_memory",
+            "toadforce_scale",
+            "toadforce_identity",
+            "verite_risc",
+            "voodoo_scale",
+        ] {
             assert!(!plain.with_options(&none).show(key), "{key}");
         }
 

@@ -55,6 +55,7 @@ fn run_until(cpu: &mut Cpu, ms: u64, stop: impl Fn(&Cpu) -> bool) -> bool {
 }
 
 /// Run until the batch files have ended and the prompt is back.
+#[track_caller]
 fn run_batch_files(cpu: &mut Cpu) {
     assert!(
         run_until(cpu, 10_000, |cpu| !cpu.batch.is_active() && cpu.pending_command.is_none() && cpu.shell_idle()),
@@ -1256,6 +1257,24 @@ fn pipes_hand_output_to_the_next_command_through_files() {
     assert!(pipe_files(&dir).is_empty(), "the pipes' files are deleted: {:?}", pipe_files(&dir));
 }
 
+/// A pipe's files go to the folder TEMP names, also where a redirection's
+/// name would end in the middle of it: at a '/' or a blank.
+#[test]
+fn a_pipe_takes_a_temp_with_a_slash_and_a_blank() {
+    let dir = scratch("pipe_temp", &[("IN.TXT", b"from a file")]);
+    fs::create_dir(dir.join("My Temp")).unwrap();
+    let mut cpu = machine(&dir);
+    cpu.queue_batch_lines([
+        "@SET TEMP=C:/My Temp",
+        "@TYPE IN.TXT | FIND \"from\" > OUT.TXT",
+        "@ECHO done",
+    ]);
+    run_batch_files(&mut cpu);
+    let out = fs::read(dir.join("OUT.TXT")).unwrap();
+    assert!(out.starts_with(b"from a file"), "{}", screen(&cpu));
+    assert!(pipe_files(&dir.join("My Temp")).is_empty());
+}
+
 #[test]
 fn find_sets_the_errorlevel_and_input_answers_choice() {
     let dir = scratch("find_errorlevel", &[("A.TXT", b"one\r\ntwo\r\n")]);
@@ -1483,4 +1502,55 @@ fn a_program_waits_for_the_almanac_at_each_start() {
         run_batch_files(&mut cpu);
         assert_eq!(cpu.errorlevel, 4, "start {start}");
     }
+}
+
+/// A '/' after `>` and `<` separates folders, as rust-dos has always had
+/// it. Windows 98 SE ends the name there.
+#[test]
+fn a_redirection_takes_a_path_with_slashes() {
+    let root = scratch("slash_output", &[("LIST.TXT", b"b\r\na\r\n")]);
+    let game = root.join("GAME");
+    fs::create_dir(&game).unwrap();
+    fs::write(game.join("A.TXT"), "a").unwrap();
+    let mut cpu = Cpu::new(root.clone());
+    for line in [
+        "ECHO y>GAME/FOO",
+        "ECHO z>>GAME/A.TXT",
+        "CD GAME",
+        "ECHO x>C:/FOO",
+        "FIND \"a\" <A.TXT >/B",
+        // The list is read before it is written over.
+        "SORT </LIST.TXT >/LIST.TXT",
+    ] {
+        exec::run_command_line(&mut cpu, line);
+    }
+    let read = |path: &str| fs::read_to_string(root.join(path)).unwrap_or_default();
+    assert_eq!([read("FOO"), read("GAME/FOO"), read("GAME/A.TXT")], ["x\r\n", "y\r\n", "az\r\n"]);
+    assert!(read("B").contains("az"), "{}", screen(&cpu));
+    assert_eq!(read("LIST.TXT"), "a\r\nb\r\n");
+    let _ = fs::remove_dir_all(&root);
+}
+
+/// Each command of a FOR makes its own output file
+/// (fixtures/probe-quoted-names, [382], [383]). An IF's is made when the
+/// command runs, unlike Windows 98 SE's ([377] to [380]): a false condition
+/// leaves the file as it is.
+#[test]
+fn for_and_if_leave_the_output_file_to_their_command() {
+    let batch = b"@ECHO OFF\r\n\
+        FOR %%A IN (1 2) DO ECHO %%A>L.TXT\r\n\
+        IF NOT EXIST M.TXT ECHO y>M.TXT\r\n\
+        IF NOT EXIST M.TXT ECHO z>M.TXT\r\n\
+        IF EXIST NONE.TXT ECHO z>N.TXT\r\n\
+        IF EXIST M.TXT ECHO more>>M.TXT\r\n\
+        FOR %%A IN (L.TXT) DO DEL %%A >NONE\\X.TXT\r\n";
+    let root = scratch("for_if_output", &[("T.BAT", batch)]);
+    let mut cpu = machine(&root);
+    cpu.pending_command = Some("T".into());
+    run_batch_files(&mut cpu);
+    let read = |name: &str| fs::read_to_string(root.join(name)).ok();
+    assert_eq!(read("L.TXT").as_deref(), Some("2\r\n"), "{}", screen(&cpu));
+    assert_eq!(read("M.TXT").as_deref(), Some("y\r\nmore\r\n"));
+    assert_eq!(read("N.TXT"), None);
+    let _ = fs::remove_dir_all(&root);
 }

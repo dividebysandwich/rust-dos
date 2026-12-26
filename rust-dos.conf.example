@@ -12,6 +12,8 @@
 # Start with --no-config to ignore all configuration files.
 #
 # Lines starting with # or ; are comments. Remove the # to use a setting.
+# With the value "default" (an empty one for paths, names and the prompt's
+# colors), a setting follows the default of the rust-dos that runs.
 
 [emulator]
 # Window scale factor. -s/--scale overrides it.

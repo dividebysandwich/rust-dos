@@ -19,7 +19,7 @@ static COMMANDS: &[(&str, &(dyn ShellCommand + Sync))] = &[
     ("LS", &LsCommand),
     ("VER", &VerCommand),
     ("VERSION", &VerCommand),
-    ("TYPE", &TypeCommand),
+    ("TYPE", &crate::file_commands::TypeCommand),
     ("CLS", &ClsCommand),
     ("EXIT", &ExitCommand),
     ("HISTORY", &crate::cmdline::history::HistoryCommand),
@@ -56,6 +56,7 @@ static COMMANDS: &[(&str, &(dyn ShellCommand + Sync))] = &[
     ("SUBST", &SubstCommand),
     ("MAKEIMG", &crate::makeimg_command::MakeImgCommand),
     ("COMMIT", &crate::commit_command::CommitCommand),
+    ("PATCHONCE", &crate::patch_once::PatchOnceCommand),
     ("SET", &SetCommand),
     ("PATH", &PathCommand),
     ("DOSCONFIG", &DosConfigCommand),
@@ -710,44 +711,6 @@ impl ShellCommand for VerCommand {
     }
 }
 
-struct TypeCommand;
-impl ShellCommand for TypeCommand {
-    fn execute(&self, cpu: &mut Cpu, args: &str) {
-        let target = args.trim();
-        if target.is_empty() {
-            print_string(cpu, "Required parameter missing\r\n");
-            return;
-        }
-
-        match cpu.bus.disk.file_data(target) {
-            Some(file) => match file.read() {
-                Ok(bytes) => {
-                    crate::video::print_console(cpu, &type_text(&bytes));
-                    if cpu.bus.console_cursor().0 != 0 {
-                        print_string(cpu, "\r\n");
-                    }
-                }
-                Err(_) => print_string(cpu, "Error reading file\r\n"),
-            },
-            None => print_string(cpu, "File not found\r\n"),
-        }
-    }
-}
-
-/// A text file as TYPE shows it: up to its end of file mark (^Z), with its
-/// lines ending in CR LF even where the file has LF alone.
-fn type_text(bytes: &[u8]) -> Vec<u8> {
-    let end = bytes.iter().position(|&b| b == 0x1A).unwrap_or(bytes.len());
-    let mut text = Vec::with_capacity(end);
-    for (i, &b) in bytes[..end].iter().enumerate() {
-        if b == b'\n' && (i == 0 || bytes[i - 1] != b'\r') {
-            text.push(b'\r');
-        }
-        text.push(b);
-    }
-    text
-}
-
 struct ClsCommand;
 /// MS-DOS 6.22's COMMAND.COM prints no CR LF after CLS: the prompt, or
 /// the next line a batch file echoes, comes on the top line.
@@ -1049,7 +1012,7 @@ impl ShellCommand for IfCommand {
 }
 
 /// What separates words on a command line.
-const WHITESPACE: &[char] = &[' ', '\t'];
+pub(crate) const WHITESPACE: &[char] = &[' ', '\t'];
 /// What separates the words of IF ERRORLEVEL and IF EXIST.
 const IF_DELIMITERS: &[char] = &[' ', '\t', ',', ';', '='];
 
@@ -1072,22 +1035,6 @@ fn first_word(text: &str) -> (&str, &str) {
     first_word_in(text, WHITESPACE)
 }
 
-/// The first argument of `args` as a path. A part in double quotes may
-/// hold spaces, and the quotes go: COMMAND.COM in Windows 95 and 98 takes
-/// `MD "New Folder"` and `RD "C:\Program Files\Old"`.
-pub fn path_argument(args: &str) -> Option<String> {
-    let mut path = String::new();
-    let mut quoted = false;
-    for c in args.trim_start().chars() {
-        match c {
-            '"' => quoted = !quoted,
-            c if c.is_whitespace() && !quoted => break,
-            c => path.push(c),
-        }
-    }
-    (!path.is_empty()).then_some(path)
-}
-
 /// `first_word`, with words separated by any of `delimiters`.
 fn first_word_in<'a>(text: &'a str, delimiters: &[char]) -> (&'a str, &'a str) {
     let text = text.trim_start_matches(delimiters);
@@ -1097,7 +1044,7 @@ fn first_word_in<'a>(text: &'a str, delimiters: &[char]) -> (&'a str, &'a str) {
 /// `first_word_in`, where a delimiter between double quotes is part of
 /// the word, which keeps its quotes: `"C:\Program Files\A.EXE" X` is
 /// `"C:\Program Files\A.EXE"` and `X`.
-fn first_quoted_word_in<'a>(text: &'a str, delimiters: &[char]) -> (&'a str, &'a str) {
+pub(crate) fn first_quoted_word_in<'a>(text: &'a str, delimiters: &[char]) -> (&'a str, &'a str) {
     let text = text.trim_start_matches(delimiters);
     let mut quoted = false;
     for (i, c) in text.char_indices() {

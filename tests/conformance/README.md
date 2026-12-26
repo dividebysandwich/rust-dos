@@ -163,9 +163,6 @@ to hook WaitForInputIdle, and then need the child program to be a DDE
 server the shell talks to; the built-in DDEML reaches only the
 built-in Program Manager server.
 
-`dragdrop.c` doesn't call `test_DoDragDrop`: the built-in OLE32 has no
-DoDragDrop yet (#1510).
-
 `avifil32/api.c` doesn't call `test_AVISaveOptions`: it makes editable
 streams with CreateEditableStream, which the built-in AVIFIL32 doesn't
 have yet (#3973).
@@ -339,8 +336,8 @@ The results that aren't clean, and why:
 - msvcrt `file.c:1339`: `_pipe` fails with EMFILE, as KERNEL32 has no
   anonymous pipes yet.
 - gdi32 `bitmap.c:2527`, a StretchBlt with both rectangles given
-  backwards, and `2755`, a StretchDIBits that shrinks, give other
-  pixels than Windows did. Wine marks both `todo_wine`.
+  backwards, gives other pixels than Windows did. Wine marks it
+  `todo_wine`.
 - gdi32 `pen.c`: its 213 failures are checks of Windows NT's pens. On
   Windows 98 SE every pen is a `LOGPEN` (`fixtures/probe-enh-metafile`,
   "Handles"): `GetObjectType` gives `OBJ_PEN` for an `ExtCreatePen`

@@ -41,7 +41,7 @@
     },
     {
      "type": "wait_frame",
-     "hash": "2443f861ad42a7c33c622125",
+     "hash": "6f2e93427848c46f088fc9b0",
      "label": "license-page",
      "timeout_ms": 40000
     }

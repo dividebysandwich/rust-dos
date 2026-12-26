@@ -65,6 +65,13 @@ const RECORD: u32 = 0x1A00;
 /// How many WM_ACTIVATEAPP messages `Arg::Recorder` got.
 const ACTIVATE_APPS: u32 = RECORD + 0xC;
 const WM_ACTIVATEAPP: u32 = 0x001C;
+/// How many OVER_MESSAGEs and WM_NCDESTROYs `Arg::Over` got.
+const OVER_SEEN: u32 = 0x1BE0;
+const OVER_GONE: u32 = 0x1BE4;
+/// The call that puts `Arg::Over` over a window's procedure: it goes on
+/// with what that call returned.
+const OVER_AT: usize = 5;
+const OVER_MESSAGE: u32 = 0x0464;
 /// Where `Arg::Once` counts its calls, finds the name it types
 /// (TYPED_SIZE bytes), and keeps the text of the message box it found,
 /// BOX_SIZE bytes.
@@ -74,6 +81,7 @@ const TYPED_SIZE: usize = 0x3C;
 const BOX_TEXT: u32 = 0x1A80;
 const BOX_SIZE: u32 = 0x80;
 const WM_COMMAND: u32 = 0x0111;
+const WM_NCDESTROY: u32 = 0x0082;
 /// The file dialog's file type box, and the message a hook gets first.
 const CMB1: u32 = 0x0470;
 const WM_INITDIALOG: u32 = 0x0110;
@@ -229,6 +237,7 @@ const IMPORTS: &[(&str, &[&str])] = &[
             "SetActiveWindow",
             "PostQuitMessage",
             "PeekMessageA",
+            "GetMessageA",
             "SetWindowLongA",
             "GetDlgCtrlID",
             "GetWindowTextLengthA",
@@ -300,6 +309,10 @@ enum Arg {
     /// it gets and keeps the last one's wParam and lParam at RECORD, and
     /// passes every message on to DefWindowProcA.
     Recorder,
+    /// A window procedure that goes over another's (`OVER_AT`). It counts
+    /// its OVER_MESSAGEs and WM_NCDESTROYs, and passes no more on after
+    /// eight of the first.
+    Over,
 }
 
 /// A call a program makes: the function's name and its arguments.
@@ -602,6 +615,25 @@ fn program_with(
     a.set_label(&mut other).unwrap();
     a.jmp(import(&l, "DefWindowProcA")).unwrap();
     code.extend(a.assemble(recorder as u64).unwrap());
+    let over = ok + code.len() as u32;
+    let mut a = CodeAssembler::new(32).unwrap();
+    for (message, count) in [(OVER_MESSAGE, OVER_SEEN), (WM_NCDESTROY, OVER_GONE)] {
+        let mut other = a.create_label();
+        a.cmp(dword_ptr(esp + 8), message).unwrap();
+        a.jne(other).unwrap();
+        a.inc(dword_ptr(l.at(count))).unwrap();
+        a.set_label(&mut other).unwrap();
+        a.nop().unwrap();
+    }
+    let mut stop = a.create_label();
+    a.cmp(dword_ptr(l.at(OVER_SEEN)), 8).unwrap();
+    a.ja(stop).unwrap();
+    a.jmp(dword_ptr(l.at(RESULTS + 4 * OVER_AT as u32)))
+        .unwrap();
+    a.set_label(&mut stop).unwrap();
+    a.xor(eax, eax).unwrap();
+    a.ret_1(16).unwrap();
+    code.extend(a.assemble(over as u64).unwrap());
     // CBN_SELCHANGE, LBN_DBLCLK, LBN_SELCHANGE, IDOK, IDOK after
     // LBN_SELCHANGE, and LBN_SETFOCUS; LB_SETCURSEL selects the first
     // folder, c:\.
@@ -630,6 +662,7 @@ fn program_with(
                 Arg::Press => a.push(ok as i32).unwrap(),
                 Arg::Hook => a.push(hook as i32).unwrap(),
                 Arg::Recorder => a.push(recorder as i32).unwrap(),
+                Arg::Over => a.push(over as i32).unwrap(),
                 Arg::Cancel => a.push(cancel as i32).unwrap(),
                 Arg::Drive => a.push(drive as i32).unwrap(),
                 Arg::Folder => a.push(folder as i32).unwrap(),
@@ -674,13 +707,18 @@ fn machine(test: &str, program: Vec<u8>) -> Box<Cpu> {
 
 /// `machine`, with the built-in Windows of `version`.
 fn machine_on(test: &str, program: Vec<u8>, version: rust_dos::config::WindowsVersion) -> Box<Cpu> {
+    machine_with(test, program, |cpu| cpu.bus.win32.version = version)
+}
+
+/// `machine`, with `set` changing its settings before the program starts.
+fn machine_with(test: &str, program: Vec<u8>, set: impl FnOnce(&mut Cpu)) -> Box<Cpu> {
     let base = drive_c(test);
     let _ = fs::remove_dir_all(&base);
     fs::create_dir_all(&base).unwrap();
     fs::write(base.join("T.EXE"), program).unwrap();
     let mut cpu = Cpu::new(base);
     cpu.bus.win32.enabled = true;
-    cpu.bus.win32.version = version;
+    set(&mut cpu);
     cpu.host_console = Some(HostConsole::default());
     cpu.load_shell();
     assert!(cpu.load_executable("T.EXE", None));
@@ -5810,6 +5848,62 @@ fn an_animation_control_plays_an_rle8_clip() {
     assert_eq!(r[26], u32::MAX, "clicks go through the control (HTTRANSPARENT)");
 }
 
+/// With ACS_TIMER and `window_timers=win98` a clip of 100 ms a frame plays
+/// at the ticks of window timers, a frame every 110 ms, as on Windows 98 SE
+/// (fixtures/probe-window-timers, tmmore.c). Without it the clip doesn't
+/// wait for the ticks there either: it takes the 100 ms here, and some 14
+/// ms more in the probe, which doesn't show why. With `window_timers=fast`
+/// both take the 100 ms.
+#[test]
+fn an_animation_control_goes_by_window_timers_with_acs_timer_only() {
+    use Arg::*;
+    const ACM_OPENA: u32 = 0x0464;
+    const ACM_PLAY: u32 = 0x0465;
+    const ACS_TIMER: u32 = 0x08;
+    const WM_TIMER: u32 = 0x0113;
+    const S_ANIMATE: u32 = 0x260;
+    const S_FILE: u32 = 0x280;
+    // The MSGs of the first and the last timer message, and of those
+    // between them.
+    const FIRST: u32 = FREE;
+    const LAST: u32 = FREE + 0x20;
+    let frame = |c: u8| vec![4, c, 0, 0, 4, c, 0, 0, 0, 1];
+    let clip = rle8_avi(4, 2, &[[0, 0, 255], [255, 0, 0]], &[frame(0), frame(1)]);
+    use rust_dos::config::WindowTimers;
+    let runs = [
+        (0, WindowTimers::Win98, "animate_pace", 300),
+        (ACS_TIMER, WindowTimers::Win98, "animate_ticks", 330),
+        (ACS_TIMER, WindowTimers::Fast, "animate_fast", 300),
+    ];
+    for (style, timers, test, time) in runs {
+        let mut d = data();
+        strings(&mut d);
+        put(&mut d, S_ANIMATE, b"SysAnimate32\0");
+        put(&mut d, S_FILE, b"C:\\A.AVI\0");
+        let next = |msg| call("GetMessageA", &[At(msg), Res(2), I(WM_TIMER), I(WM_TIMER)]);
+        let calls = [
+            call("InitCommonControls", &[]),
+            parent(),
+            child(S_ANIMATE, style, 50, 50, 1, 7),
+            send(2, ACM_OPENA, I(0), At(S_FILE)),
+            send(2, ACM_PLAY, I(u32::MAX), I(0xFFFF << 16)),
+            next(FIRST),
+            next(LAST),
+            next(LAST),
+            next(LAST),
+        ];
+        let (exe, at) = program(&d, &calls);
+        let cpu = machine_with(test, exe, |cpu| cpu.bus.win32.window_timers = timers);
+        fs::write(drive_c(test).join("A.AVI"), &clip).unwrap();
+        let (cpu, at) = run_machine(cpu, at);
+        let r = results(&cpu, at, calls.len());
+        assert_eq!((r[4], r[8]), (1, 1), "{test}: it plays");
+        let taken = |msg| peek(&cpu, at + msg + 16);
+        let three = taken(LAST).wrapping_sub(taken(FIRST));
+        assert!((time - 2..=time + 4).contains(&three), "{test}: {three} ms");
+    }
+}
+
 /// SHELL32's clips open by their numbers and give the control their size.
 /// They come from the module that made the control, as on Windows 98 SE
 /// (fixtures/probe-shell-avi), or from the one that ACM_OPEN's wParam
@@ -6201,4 +6295,147 @@ fn ctl3d32s_frame_moves_with_its_control() {
     assert_eq!(r[18..=21], [1, 1, 1, 0]);
     assert_eq!(r[22], 0, "DefWindowProc gives 1");
     assert_eq!((r[24], r[25]), (0, 0), "with nothing registered");
+}
+
+const GWL_WNDPROC: u32 = -4i32 as u32;
+
+/// A tooltip subclasses its tool's window once. With a second tool after
+/// the program put its procedure over it, the two called each other until
+/// the stack was gone, and LEGO Creator: Knights' Kingdom ended. The
+/// procedures and the message are as on Windows 98 SE
+/// (fixtures/probe-comctl32-subclass).
+#[test]
+fn a_tooltip_stays_below_the_programs_procedure() {
+    use Arg::*;
+    const TTF_SUBCLASS: u32 = 0x10;
+    const TTM_ADDTOOLA: u32 = 0x0404;
+    const TTM_DELTOOLA: u32 = 0x0405;
+    const S_TOOLTIPS: u32 = 0x260;
+    // Two TOOLINFOs of `window`, without a text.
+    let data = |window: u32| {
+        let mut d = data();
+        strings(&mut d);
+        put(&mut d, S_TOOLTIPS, b"tooltips_class32\0");
+        for (at, id) in [(FREE, 1), (FREE + 0x40, 2)] {
+            let words = [40, TTF_SUBCLASS, window, id, 0, 0, 50, 20];
+            for (i, v) in words.into_iter().enumerate() {
+                put32(&mut d, at + 4 * i as u32, v);
+            }
+        }
+        d
+    };
+    let calls = [
+        call("InitCommonControls", &[]),
+        parent(),
+        child(S_EDIT, 0, 100, 20, 1, 1),
+        child(S_TOOLTIPS, 0, 0, 0, 1, 0),
+        send(3, TTM_ADDTOOLA, I(0), At(FREE)),
+        call("SetWindowLongA", &[Res(2), I(GWL_WNDPROC), Over]),
+        send(3, TTM_ADDTOOLA, I(0), At(FREE + 0x40)),
+        call("GetWindowLongA", &[Res(2), I(GWL_WNDPROC)]),
+        send(2, OVER_MESSAGE, I(0), I(0)),
+        send(3, TTM_DELTOOLA, I(0), At(FREE)),
+        send(3, TTM_DELTOOLA, I(0), At(FREE + 0x40)),
+        call("GetWindowLongA", &[Res(2), I(GWL_WNDPROC)]),
+        call("SetWindowLongA", &[Res(2), I(GWL_WNDPROC), Res(5)]),
+        call("GetWindowLongA", &[Res(2), I(GWL_WNDPROC)]),
+    ];
+    // The first run tells the window's handle, which the second gets too.
+    let (cpu, at) = run("tooltip_over", &data(0), &calls);
+    let window = results(&cpu, at, calls.len())[2];
+    let (cpu, at) = run("tooltip_over", &data(window), &calls);
+    let r = results(&cpu, at, calls.len());
+    let over = r[12];
+    assert_eq!((r[2], r[4], r[6]), (window, 1, 1), "the tools are added");
+    assert_eq!((r[7], r[11]), (over, over), "the program's stays on top");
+    assert_eq!(peek(&cpu, at + OVER_SEEN), 1, "times it got the message");
+    assert_eq!(r[13], r[5], "the tooltip's is still below it");
+}
+
+/// The same for an up-down control and its buddy.
+#[test]
+fn an_up_down_control_stays_below_the_programs_procedure() {
+    use Arg::*;
+    const UDS_ARROWKEYS: u32 = 0x0020;
+    const UDM_SETBUDDY: u32 = 0x0469;
+    let mut d = data();
+    strings(&mut d);
+    let calls = [
+        call("InitCommonControls", &[]),
+        parent(),
+        child(S_EDIT, 0, 100, 20, 1, 1),
+        child(S_UPDOWN, UDS_ARROWKEYS, 20, 40, 1, 2),
+        send(3, UDM_SETBUDDY, Res(2), I(0)),
+        call("SetWindowLongA", &[Res(2), I(GWL_WNDPROC), Over]),
+        send(3, UDM_SETBUDDY, Res(2), I(0)),
+        call("GetWindowLongA", &[Res(2), I(GWL_WNDPROC)]),
+        send(2, OVER_MESSAGE, I(0), I(0)),
+        call("DestroyWindow", &[Res(3)]),
+        call("GetWindowLongA", &[Res(2), I(GWL_WNDPROC)]),
+        call("SetWindowLongA", &[Res(2), I(GWL_WNDPROC), Res(5)]),
+        call("GetWindowLongA", &[Res(2), I(GWL_WNDPROC)]),
+    ];
+    let (cpu, at) = run("updown_over", &d, &calls);
+    let r = results(&cpu, at, calls.len());
+    let over = r[11];
+    assert_eq!((r[7], r[10]), (over, over), "the program's stays on top");
+    assert_eq!(peek(&cpu, at + OVER_SEEN), 1, "times it got the message");
+    assert_eq!(r[12], r[5], "the control's is still below it");
+}
+
+/// The program's procedure over the edit control of a label gets
+/// WM_NCDESTROY, as on Windows 98 SE (fixtures/probe-comctl32-subclass).
+/// The list and tree views took it out of the chain at WM_DESTROY.
+#[test]
+fn the_programs_procedure_over_a_labels_edit_control_sees_its_end() {
+    use Arg::*;
+    const LVS_LIST: u32 = 0x0003;
+    const LVS_EDITLABELS: u32 = 0x0200;
+    const TVS_EDITLABELS: u32 = 0x0008;
+    const LVM_INSERTITEMA: u32 = 0x1007;
+    const LVM_EDITLABELA: u32 = 0x1017;
+    const TVM_INSERTITEMA: u32 = 0x1100;
+    const TVM_EDITLABELA: u32 = 0x110E;
+    const WM_KEYDOWN: u32 = 0x0100;
+    const VK_ESCAPE: u32 = 0x1B;
+    const S_VIEW: u32 = 0x260;
+    let list = (
+        "SysListView32\0",
+        LVS_LIST | LVS_EDITLABELS,
+        [LVM_INSERTITEMA, LVM_EDITLABELA],
+        I(0),
+    );
+    let tree = (
+        "SysTreeView32\0",
+        TVS_EDITLABELS,
+        [TVM_INSERTITEMA, TVM_EDITLABELA],
+        Res(2),
+    );
+    for (class, style, [insert, edit], item) in [list, tree] {
+        let mut d = data();
+        strings(&mut d);
+        put(&mut d, S_VIEW, class.as_bytes());
+        // An LVITEM with LVIF_TEXT, or a TVINSERTSTRUCT with TVIF_TEXT.
+        let text = if insert == LVM_INSERTITEMA { 20 } else { 8 + 16 };
+        let mask = if insert == LVM_INSERTITEMA { 0 } else { 8 };
+        put32(&mut d, FREE + mask, 1);
+        put(&mut d, FREE + 0x80, b"item\0");
+        // A list view without the focus edits no label.
+        let calls = [
+            parent(),
+            child(S_VIEW, style, 200, 90, 0, 1),
+            send(1, insert, I(0), At(FREE)),
+            call("SetFocus", &[Res(1)]),
+            send(1, edit, I(0), item),
+            call("SetWindowLongA", &[Res(4), I(GWL_WNDPROC), Over]),
+            send(4, WM_KEYDOWN, I(VK_ESCAPE), I(1)),
+        ];
+        // The data is where it is in every program.
+        let (_, at) = program(&d, &calls);
+        put32(&mut d, FREE + text, at + FREE + 0x80);
+        let (cpu, at) = run("label_over", &d, &calls);
+        let r = results(&cpu, at, calls.len());
+        assert_ne!(r[4], 0, "{class}: the edit control");
+        assert_eq!(peek(&cpu, at + OVER_GONE), 1, "{class}: WM_NCDESTROY");
+    }
 }

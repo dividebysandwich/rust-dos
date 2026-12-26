@@ -1,10 +1,10 @@
 //! Reading configuration text into a `Config`.
 
-use super::types::parse_bool;
+use super::types::{SoundConfig, parse_bool};
 use super::{
     AspectRatio, Config, DesktopDepth, DesktopSize, DosVersion, Filter, GlApi, Indeo3Dither,
-    RunLockSetting, Section, Win32Fonts, Win32Locale, Win32Mode, Win32Trace, WindowsVersion,
-    parse_mouse_sensitivity,
+    RunLockSetting, Section, Win32Fonts, Win32Locale, Win32Mode, Win32Trace, WindowTimers,
+    WindowsVersion, parse_mouse_sensitivity,
 };
 use crate::cpu::{CoreMode, CpuModel};
 use crate::disk::DRIVE_Z;
@@ -102,7 +102,15 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
     // names no game either.
     let mut launch_seen = false;
 
+    // What the lines say of the settings, and the messages there were
+    // before the line above: one that gave a message set nothing.
+    let said = super::chosen::Said::of(text);
+    let mut messages = 0;
     for (index, raw) in text.lines().enumerate() {
+        if index > 0 && warnings.len() + errors.len() == messages {
+            config.named.extend(&said.sets[index - 1]);
+        }
+        messages = warnings.len() + errors.len();
         let mut warn = |msg: String| warnings.push(format!("line {}: {}", index + 1, msg));
         let line = raw.trim();
         // Only whole-line comments: paths may contain '#' or ';'
@@ -116,6 +124,13 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
             if section == Section::Unknown {
                 warn(format!("unknown section [{}]", name.trim().to_ascii_lowercase()));
             }
+            continue;
+        }
+
+        if said.skipped[index] {
+            // A `[vr]` section that names it is a new one (below).
+            let key = line.split_once('=').map_or("", |(key, _)| key.trim());
+            vr_before_auto &= !(section == Section::Vr && key.eq_ignore_ascii_case("msaa"));
             continue;
         }
 
@@ -285,6 +300,10 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                                 "invalid toadforce_renderer '{}' (auto, opengl or software)",
                                 value
                             )),
+                        },
+                        "toadforce_scale" => match value.parse::<u32>() {
+                            Ok(n) if (1..=4).contains(&n) => config.toadforce_scale = Some(n),
+                            _ => warn(format!("invalid toadforce_scale '{}' (1 to 4)", value)),
                         },
                         "toadforce_gamma" => match value.to_ascii_lowercase().as_str() {
                             "off" => config.toadforce_gamma = Some(None),
@@ -504,6 +523,10 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                                     .join(", ")
                             )),
                         },
+                        "window_timers" => match WindowTimers::parse(value) {
+                            Some(timers) => config.window_timers = Some(timers),
+                            None => warn(format!("invalid {lower} '{value}' (win98 or fast)")),
+                        },
                         "windows_color_depth" => match DesktopDepth::parse(value) {
                             Some(depth) => config.win32_depth = Some(depth),
                             None => warn(format!(
@@ -629,8 +652,8 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                         },
                         // `true`, `false`, or the only fixes allowed
                         // (`none`: no fix). A value that names no fix,
-                        // such as an empty one, is no list, and leaves
-                        // the setting as it was.
+                        // such as `,`, is no list, and leaves the setting
+                        // as it was. An empty one is the default (above).
                         "game_fixes" => {
                             let names = super::settings::fix_names(value);
                             match parse_bool(value) {
@@ -997,7 +1020,21 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
             }
         }
     }
+    if let Some(sets) = said.sets.last().filter(|_| warnings.len() + errors.len() == messages) {
+        config.named.extend(sets);
+    }
+    if said.defaults.contains(&("emulator", "upscaler")) {
+        // Not the one a look `xbrz` before that line set.
+        config.shader_upscaler = None;
+    }
+    config.defaults = said.defaults;
+    let cards = |sound: &SoundConfig| [sound.gus.enabled, sound.adlibgold_installed];
+    let asked = cards(&config.sound);
     warnings.extend(config.sound.check());
+    let keys = [("sound", "gus"), ("sound", "adlibgold")];
+    let no_room = asked.into_iter().zip(cards(&config.sound)).zip(keys);
+    let no_room = no_room.filter(|((asked, there), _)| asked != there);
+    config.no_room = no_room.map(|(_, key)| key).collect();
     // The [launch] section's commands go after the [autoexec] lines.
     let (launch, launch_warnings, launch_errors) = crate::launch::parse(&launch_lines);
     warnings.extend(launch_warnings);

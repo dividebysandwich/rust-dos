@@ -35,6 +35,7 @@ use rust_dos_hostdirs::profile_dir;
 #[cfg(test)]
 use rust_dos_hostdirs::user_dir_for;
 
+mod chosen;
 mod confine;
 mod edit;
 mod own;
@@ -46,6 +47,7 @@ pub use rename::{rename_in_file, text_with_current_names, with_current_names};
 mod settings;
 mod types;
 
+pub use chosen::{Chosen, DEFAULT};
 pub(crate) use confine::{
     confine_but, drive_of_line, game_values, is_boot, resolved, with_whole_paths,
     without_game_keys, without_mounts,
@@ -56,9 +58,10 @@ pub use confine::{
 };
 pub(crate) use edit::keep_package_almanac;
 pub use edit::{
-    DriveChange, Saving, SettingKey, autoexec_lines, changed_keys, complete_text, load_autoexec,
+    DriveChange, Saving, SettingKey, autoexec_lines, changed_keys, changed_values, complete_text,
+    load_autoexec,
     on_its_line, replace_file, save, save_autoexec, save_gamepad, set_keys, update_profile,
-    update_text, with_autoexec, with_entries, with_gamepad, with_keys_of,
+    update_text, values_text, with_autoexec, with_entries, with_gamepad, with_keys_of,
 };
 pub use own::{HostCode, host_access, host_code, host_code_notes, set_host_code};
 pub use parse::{MAX_MEMSIZE, MIN_MEMSIZE, parse, parse_memsize};
@@ -81,7 +84,7 @@ pub(crate) use types::parse_bool;
 pub use types::{
     AspectRatio, DesktopDepth, DesktopSize, DosVersion, Filter, GlApi, Indeo3Dither, MidiSynth,
     Mt32Model, PauseInSettings, Renderer, SoundConfig, Win32Fonts, Win32Locale, Win32Mode,
-    Win32Trace, WindowsVersion,
+    Win32Trace, WindowTimers, WindowsVersion,
 };
 
 /// Emulator settings for a generated built-in Windows game profile.
@@ -306,6 +309,9 @@ pub struct Config {
     pub verite_irq: Option<u8>,
     /// The megabytes of memory a ToadForce has (`toadforce_memory`).
     pub toadforce_memory: Option<u32>,
+    /// How many times the card's resolution OpenGL draws a ToadForce's
+    /// picture at (`toadforce_scale`).
+    pub toadforce_scale: Option<u32>,
     /// The gamma a ToadForce's picture is shown with (`toadforce_gamma`):
     /// Some(None) for off.
     pub toadforce_gamma: Option<Option<f32>>,
@@ -365,6 +371,8 @@ pub struct Config {
     pub win32_trace: Option<Win32Trace>,
     /// The compatibility shims every program gets (`windows_shims`).
     pub win32_shims: Option<crate::win32::shims::Shims>,
+    /// When its window timers come (`window_timers`).
+    pub window_timers: Option<WindowTimers>,
     /// DOS's tables packed low, as DOS=HIGH has them (`dos_high`).
     pub dos_high: Option<bool>,
     /// The DOS version programs are told (`dos_version`).
@@ -529,6 +537,14 @@ pub struct Config {
     pub launch: Option<crate::launch::Launch>,
     /// Problems worth telling the user about; none of them are fatal.
     pub warnings: Vec<String>,
+    /// The settings that lines set to a value, and those that a line says
+    /// are at their default (chosen.rs).
+    pub(crate) named: std::collections::BTreeSet<SettingKey>,
+    pub(crate) defaults: std::collections::BTreeSet<SettingKey>,
+    /// The cards that the lines ask for and another one leaves no room for
+    /// (`SoundConfig::check`): the settings have them off, which is an
+    /// AdLib Gold's default.
+    pub(crate) no_room: std::collections::BTreeSet<SettingKey>,
     /// Problems that keep the configuration from being used: rust-dos
     /// doesn't start with a configuration file that has one, nor launch a
     /// game whose profile has one.
@@ -580,7 +596,17 @@ impl Config {
     /// renderer is `below`: its own value (`renderer`), or `below` when it
     /// has no line for it.
     pub fn renderer_over(&self, below: Renderer) -> Renderer {
+        let below = if self.says_default("emulator", "renderer") {
+            Renderer::default()
+        } else {
+            below
+        };
         self.renderer().unwrap_or(below)
+    }
+
+    /// Whether a line says that `key` of `section` is at its default.
+    pub fn says_default(&self, section: &str, key: &str) -> bool {
+        self.defaults.iter().any(|&(s, k)| s == section && k == key)
     }
 
     /// The error for lines that ask for two renderers, the 3dfx cards on
@@ -880,7 +906,7 @@ pub fn load(
         left_out.extend(confined.notes.into_iter().map(|note| format!("{note} {allow}")));
         kept_to = Some(base_dir.to_path_buf());
     }
-    let mut config = parse(&text, base_dir, home);
+    let mut config = parse(&text, base_dir, home).as_main("");
     if !config.errors.is_empty() {
         let errors: Vec<String> =
             config.errors.iter().map(|e| format!("{}: {}", path.display(), e)).collect();

@@ -18,6 +18,7 @@
 #define CHECK (C | BS_AUTOCHECKBOX)
 #define TEXTBOX (C | WS_BORDER)
 #define MULTI (TEXTBOX | ES_MULTILINE | ES_AUTOVSCROLL)
+#define LIST (C | CBS_DROPDOWNLIST)
 #define B "BUTTON"
 #define E "EDIT"
 #define R1 "RICHEDIT"
@@ -44,6 +45,7 @@ typedef struct {
     int childno;  /* the child's WM_INITDIALOG returns FALSE */
     int late;     /* the child is made once the dialog is open */
     int control;  /* the dialog itself has DS_CONTROL */
+    int cover;    /* WM_INITDIALOG hides this control */
 } CASE;
 
 static const CASE cases[] = {
@@ -117,6 +119,10 @@ static const CASE cases[] = {
     {"two push buttons, the dialog has DS_CONTROL", {{B, PUSH, 6}, {B, PUSH, 7}}, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1},
     {"push button and default push button, the dialog has DS_CONTROL", PD, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1},
     {"two push buttons, the dialog has DS_CONTROL and is modeless", {{B, PUSH, 6}, {B, PUSH, 7}}, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1},
+    {"list that WM_INITDIALOG hides and two push buttons", {{"COMBOBOX", LIST, 5}, {B, PUSH, 6}, {B, PUSH, 7}}, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5},
+    {"list that WM_INITDIALOG hides and two push buttons, FALSE", {{"COMBOBOX", LIST, 5}, {B, PUSH, 6}, {B, PUSH, 7}}, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5},
+    {"list that WM_INITDIALOG hides, push button and default push button", {{"COMBOBOX", LIST, 5}, {B, PUSH, 6}, {B, DEF, 7}}, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5},
+    {"push button that WM_INITDIALOG hides and two push buttons", {{B, PUSH, 5}, {B, PUSH, 6}, {B, PUSH, 7}}, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5},
 };
 
 static HANDLE out;
@@ -227,6 +233,8 @@ static BOOL CALLBACK proc(HWND w, UINT m, WPARAM wp, LPARAM lp)
         logging = 1;
         if (now->hidden)
             ShowWindow(w, SW_SHOW);
+        if (now->cover)
+            ShowWindow(GetDlgItem(w, now->cover), SW_HIDE);
         if (now->setdef)
             SendMessageA(w, DM_SETDEFID, now->setdef, 0);
         if (now->focus)

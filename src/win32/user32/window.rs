@@ -1585,6 +1585,7 @@ pub fn free_window(cpu: &mut Cpu, hwnd: u32) {
     super::message::kill_window_timers(cpu, hwnd);
     super::track::window_destroyed(user(cpu), hwnd);
     crate::win32::opengl32::wgl::window_destroyed(cpu, hwnd);
+    crate::win32::comctl32::window_gone(cpu, hwnd);
     let state = user(cpu);
     let Some(slot) = super::slot(hwnd) else {
         return;
@@ -1661,6 +1662,9 @@ const D_LIST: usize = 3;
 /// The window activated next, while the palette is to go, before the
 /// list is there.
 const D_NEXT: usize = 3;
+/// Whether the window was the first one active (`input::first_active`),
+/// before the list is there.
+const D_FIRST: usize = 4;
 
 /// DestroyWindow(hwnd).
 pub fn destroy_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -1797,6 +1801,10 @@ pub fn destroy_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 // the owner of a popup hidden so and destroyed is active.
                 t.step = 9;
                 if user(cpu).is_active(hwnd) {
+                    let how = super::input::DESTROYED;
+                    let first = super::input::first_active(user(cpu), hwnd, how);
+                    t.set(D_FIRST, first as u32);
+                    t.step = 11;
                     // Windows 98 then lets a palette the window kept in
                     // the foreground go (`palette`).
                     if super::palette::destroy_restores(user(cpu), hwnd) {
@@ -1810,9 +1818,20 @@ pub fn destroy_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 }
             }
             10 => {
-                t.step = 9;
+                t.step = 11;
                 let args = [t.var(D_NEXT), hwnd];
-                return Next::call(address_of(cpu, "RestoreDefaultPalette"), &args, 9);
+                return Next::call(address_of(cpu, "RestoreDefaultPalette"), &args, 11);
+            }
+            11 => {
+                // The capture ends as it does when the window hides
+                // (ShowWindow's step 8).
+                t.step = 9;
+                let queue = super::input::current_queue(cpu);
+                let first = t.var(D_FIRST) != 0;
+                let state = user(cpu);
+                if let Some(capture) = super::input::capture_to_cancel(state, queue, first) {
+                    return send(cpu, capture, WM_CANCELMODE, 0, 0, 9);
+                }
             }
             9 => {
                 if !user(cpu).is_window(hwnd) {
@@ -1884,8 +1903,8 @@ pub fn destroy_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     }
 }
 
-/// The focus leaves windows that are going: no WM_KILLFOCUS, as on
-/// Windows.
+/// The focus and the capture leave windows that are going: no
+/// WM_KILLFOCUS or WM_CAPTURECHANGED, as on Windows.
 fn destroy_focus(cpu: &mut Cpu, list: &[u32]) {
     let state = user(cpu);
     for a in &mut state.input.queues {
@@ -1895,6 +1914,11 @@ fn destroy_focus(cpu: &mut Cpu, list: &[u32]) {
     }
     if list.contains(&state.input.capture) {
         state.input.capture = 0;
+        // The move that hiding the window brought went to the capture
+        // window and goes with it. The window under the cursor gets one
+        // now, as on Windows 98 SE (fixtures/probe-capture-hidden,
+        // "DestroyWindow").
+        super::input::window_moved(cpu, list[0], list[0], true);
     }
 }
 
@@ -1954,6 +1978,9 @@ const S_UNFOCUSED: usize = 13;
 /// The window that SW_MINIMIZE's ActivateOtherWindow activates (step
 /// 4), or 0, which RestoreDefaultPalette is given.
 const S_ACTIVATED: usize = 14;
+/// Whether the active window that hides was the first one active
+/// (`input::first_active`), for step 8.
+const S_CANCEL: usize = 15;
 const SHOW_SCRATCH: u32 = 40;
 
 /// ShowWindow(hwnd, command): whether it was visible.
@@ -2294,11 +2321,29 @@ pub fn show_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 // The active window hidden: another is activated, after
                 // WM_WINDOWPOSCHANGED, as in Wine's WmHideOverlappedSeq.
                 if cmd == SW_HIDE && user(cpu).is_active(hwnd) {
-                    t.step = 6;
+                    t.step = 8;
+                    let how = super::input::HIDDEN;
+                    let first = super::input::first_active(user(cpu), hwnd, how);
+                    t.set(S_CANCEL, first as u32);
                     let args = [hwnd, super::input::HIDDEN];
-                    return Next::call(address_of(cpu, "ActivateOtherWindow"), &args, 6);
+                    return Next::call(address_of(cpu, "ActivateOtherWindow"), &args, 8);
                 }
                 t.step = 6;
+            }
+            8 => {
+                // When the program loses the foreground so, its window
+                // that has the capture gets WM_CANCELMODE, whose
+                // DefWindowProc answer releases it. A window hidden
+                // otherwise keeps it (fixtures/probe-capture-hidden).
+                // A queue that lost the foreground has no active window
+                // by now (DeactivateQueue).
+                t.step = if cmd == SW_HIDE { 6 } else { 4 };
+                let state = user(cpu);
+                let queue = state.window_queue(hwnd);
+                let first = t.var(S_CANCEL) != 0;
+                if let Some(capture) = super::input::capture_to_cancel(state, queue, first) {
+                    return send(cpu, capture, WM_CANCELMODE, 0, 0, t.step);
+                }
             }
             6 => {
                 if cmd == SW_HIDE {
@@ -2374,10 +2419,10 @@ pub fn show_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                         // The window ActivateOtherWindow picks. One of
                         // another thread is activated by that thread
                         // later, so the foreground window isn't it yet.
-                        let next = super::input::other_window(cpu, hwnd, super::input::HIDDEN);
+                        let next = super::input::other_window(cpu, hwnd, super::input::MINIMIZED);
                         t.set(S_ACTIVATED, next);
-                        let args = [hwnd, super::input::HIDDEN];
-                        return Next::call(address_of(cpu, "ActivateOtherWindow"), &args, 4);
+                        let args = [hwnd, super::input::MINIMIZED];
+                        return Next::call(address_of(cpu, "ActivateOtherWindow"), &args, 8);
                     }
                 }
                 // A window with a palette was minimized. Windows 98 passes
@@ -2999,20 +3044,17 @@ pub fn set_pos_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
                     }
                 }
                 if flags & SWP_HIDEWINDOW != 0 {
-                    let state = user(cpu);
-                    if state.input.capture == hwnd || state.is_descendant(hwnd, state.input.capture)
-                    {
-                        state.input.capture = 0;
-                    }
+                    super::input::hidden_in_front(user(cpu), hwnd);
                 }
                 // The window under the cursor gets a move if the window
                 // moved, resized, showed or hid (`input::window_moved`
                 // says which changes count). After paint::moved, which
                 // puts the desktop on the screen as a program's first
                 // window shows (`under` is 0 then, as nothing was under
-                // the cursor), and after a hidden window lost the
-                // capture, so the move goes to the window under the
-                // cursor and not to the one hidden.
+                // the cursor). A window hidden keeps the capture, and gets
+                // the move and the button's release that follow: Dare to
+                // Dream's buttons are pictures that hide themselves as
+                // they are pressed (fixtures/probe-capture-hidden).
                 // Its place counts as changed if its place on the screen
                 // or its client area's did, not because the flags asked
                 // for a move: a WM_WINDOWPOSCHANGING that keeps the window
@@ -3036,6 +3078,9 @@ pub fn set_pos_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
                 // when the process received the last key (the hidden
                 // parent of fixtures/probe-ddraw-launcher).
                 let showing_active = !was_visible && now_visible && user(cpu).is_active(hwnd);
+                if showing_active {
+                    super::input::shown_in_front_again(user(cpu), hwnd);
+                }
                 if flags & (SWP_NOACTIVATE | SWP_HIDEWINDOW) == 0 && !child && !showing_active {
                     // A second thread of the program in front activates an
                     // unowned window it shows behind it once it has ended
@@ -3044,6 +3089,14 @@ pub fn set_pos_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
                     // or a raise of a window already shown, which the probe
                     // didn't cover, go through SetForegroundWindow.
                     let shown = !was_visible && now_visible;
+                    // A show or a raise, whose SWP_SHOWWINDOW is gone here if
+                    // the window showed already. The probe has a raise to the
+                    // top with that flag, and no move, new frame or raise
+                    // without it (fixtures/probe-second-window).
+                    let in_place = flags & (SWP_NOMOVE | SWP_NOSIZE) == SWP_NOMOVE | SWP_NOSIZE;
+                    if shown || now_visible && in_place {
+                        super::input::showing_in_front(cpu, hwnd);
+                    }
                     let call = if shown && super::input::shown_behind(cpu, hwnd) {
                         "SetActiveWindow"
                     } else {

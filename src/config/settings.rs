@@ -2,7 +2,8 @@
 
 use super::{
     AspectRatio, Config, DesktopDepth, DesktopSize, DosVersion, Filter, GlApi, Indeo3Dither,
-    Section, SoundConfig, Win32Fonts, Win32Locale, Win32Mode, Win32Trace, WindowsVersion,
+    Section, SoundConfig, Win32Fonts, Win32Locale, Win32Mode, Win32Trace, WindowTimers,
+    WindowsVersion,
 };
 use crate::cpu::{CoreMode, CpuModel};
 use crate::diskio::DiskSettings;
@@ -21,6 +22,8 @@ use std::path::{Path, PathBuf};
 /// set filled in with its default.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Settings {
+    /// The settings somebody chose although they equal the default.
+    pub chosen: super::Chosen,
     pub scale: u32,
     pub fullscreen: bool,
     pub aspect: AspectRatio,
@@ -57,6 +60,9 @@ pub struct Settings {
     pub verite: crate::verite::VeriteSettings,
     /// The megabytes of memory a ToadForce has.
     pub toadforce_memory: u32,
+    /// How many times the card's resolution OpenGL draws a ToadForce's
+    /// picture at.
+    pub toadforce_scale: u32,
     /// The gamma a ToadForce's picture is shown with, after the card's
     /// own ramp, or None for none.
     pub toadforce_gamma: Option<f32>,
@@ -125,6 +131,8 @@ pub struct Settings {
     /// The compatibility shims every program it starts gets: a set of
     /// an older Windows' (`win32::shims::SETS`), none by default.
     pub win32_shims: crate::win32::shims::Shims,
+    /// When the window timers of Windows programs come, those that run too.
+    pub window_timers: WindowTimers,
     /// DOS's tables packed below the first MCB, as DOS=HIGH leaves
     /// conventional memory, rather than spread out up to 64 KB.
     pub dos_high: bool,
@@ -217,6 +225,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
+            chosen: super::Chosen::default(),
             scale: 1,
             fullscreen: false,
             aspect: AspectRatio::None,
@@ -239,6 +248,7 @@ impl Default for Settings {
             powervr_filter: Default::default(),
             verite: Default::default(),
             toadforce_memory: crate::toadforce::regs::DEFAULT_MEMORY >> 20,
+            toadforce_scale: 1,
             toadforce_gamma: None,
             toadforce_identity: Default::default(),
             capture_dir: crate::hostdirs::portable()
@@ -266,6 +276,7 @@ impl Default for Settings {
             win32_indeo3_dither: Indeo3Dither::Codec,
             win32_trace: Win32Trace::Collapsed,
             win32_shims: crate::win32::shims::Shims::NONE,
+            window_timers: WindowTimers::default(),
             dos_high: true,
             dos_version: DosVersion::default(),
             ansi_sys: true,
@@ -368,7 +379,8 @@ impl Settings {
 
     pub fn from_config(config: &Config) -> Self {
         let default = Self::default();
-        Self {
+        let mut settings = Self {
+            chosen: Default::default(),
             scale: config.scale.unwrap_or(default.scale),
             fullscreen: config.fullscreen.unwrap_or(default.fullscreen),
             aspect: config.aspect.unwrap_or(default.aspect),
@@ -422,6 +434,7 @@ impl Settings {
                 irq: config.verite_irq.unwrap_or(default.verite.irq),
             },
             toadforce_memory: config.toadforce_memory.unwrap_or(default.toadforce_memory),
+            toadforce_scale: config.toadforce_scale.unwrap_or(default.toadforce_scale),
             toadforce_gamma: config.toadforce_gamma.unwrap_or(default.toadforce_gamma),
             toadforce_identity: config.toadforce_identity.unwrap_or(default.toadforce_identity),
             capture_dir: config.capture_dir.clone().unwrap_or(default.capture_dir),
@@ -455,6 +468,7 @@ impl Settings {
                 .unwrap_or(default.win32_indeo3_dither),
             win32_trace: config.win32_trace.unwrap_or(default.win32_trace),
             win32_shims: config.win32_shims.unwrap_or(default.win32_shims),
+            window_timers: config.window_timers.unwrap_or(default.window_timers),
             dos_high: config.dos_high.unwrap_or(default.dos_high),
             dos_version: config.dos_version.unwrap_or(default.dos_version),
             ansi_sys: config.ansi_sys.unwrap_or(default.ansi_sys),
@@ -499,7 +513,9 @@ impl Settings {
             vr: config.vr.clone(),
             vfx1: config.vfx1,
             hotkeys: config.hotkeys.clone(),
-        }
+        };
+        settings.chosen = super::Chosen::of(&config.named, &settings);
+        settings
     }
 }
 
@@ -695,6 +711,7 @@ pub(super) fn entries(settings: &Settings, home: Option<&Path>) -> Vec<(Section,
         (Emulator, "verite_rom", settings.verite.rom.as_deref().map(|p| contract_home(p, home))),
         (Emulator, "verite_irq", Some(settings.verite.irq.to_string())),
         (Emulator, "toadforce_memory", Some(settings.toadforce_memory.to_string())),
+        (Emulator, "toadforce_scale", Some(settings.toadforce_scale.to_string())),
         (
             Emulator,
             "toadforce_gamma",
@@ -766,6 +783,7 @@ pub(super) fn entries(settings: &Settings, home: Option<&Path>) -> Vec<(Section,
             "windows_shims",
             crate::win32::shims::name_of(settings.win32_shims).map(str::to_string),
         ),
+        (Emulator, "window_timers", Some(settings.window_timers.name().to_string())),
         (Emulator, "dos_high", yes_no(settings.dos_high)),
         (Emulator, "dos_version", Some(settings.dos_version.name())),
         (Emulator, "ansi_sys", yes_no(settings.ansi_sys)),

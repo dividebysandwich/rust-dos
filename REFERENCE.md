@@ -61,6 +61,7 @@ programs, the prompt has these commands:
 | `REMOUNT from to` | move a mounted drive to another letter |
 | `SUBST drive: path` | make a folder a drive of its own (`/D` removes it) |
 | `MAKEIMG` | make a new floppy or hard disk image, as in DOSBox Staging; see [New disk images](CONFIGURATION.md#new-disk-images) |
+| `PATCHONCE game [patch [arguments]]` | run a patch of a game the first time only, as the `patch` lines of `[launch]` do; see [Patches](CONFIGURATION.md#patches) |
 | `BOOT [image ...] [-l drive]` | start a system from a disk image; see [Booting a disk image](CONFIGURATION.md#booting-a-disk-image) |
 | `MIXER` | see [`[mixer]`](CONFIGURATION.md#mixer) |
 | `LAN [HOST\|JOIN\|LIST\|LEAVE\|DISBAND\|STOP]` | join rust-dos instances into a LAN; see [Playing over a LAN](CONFIGURATION.md#playing-over-a-lan) |
@@ -75,9 +76,13 @@ programs, the prompt has these commands:
 `|` pipes one command's output into the next (`TYPE README.TXT | MORE`,
 `DIR | SORT | FIND "EXE"`), as DOS does, through `PIPEn.$$$` files in `TEMP`
 or the current drive's root, deleted once the line has run. `MORE`, `FIND`
-and `SORT` read a pipe, `<file` or the file they are given; `PAUSE`,
-`CHOICE`, `DATE` and `TIME` take their keys or lines from a pipe too
-(`ECHO Y | CHOICE`). `PROMPT` takes DOS's `$` codes (`$P$G` is the
+and `SORT` read a pipe, `<file` or the file they are given. `IF` looks at
+its condition before the file after `>` is made, so `IF NOT EXIST X.CFG
+ECHO text >X.CFG` writes the text; Windows 98 makes the file first, and the
+line writes nothing there.
+
+`PAUSE`, `CHOICE`, `DATE` and `TIME` take their keys or lines from a pipe
+too (`ECHO Y | CHOICE`). `PROMPT` takes DOS's `$` codes (`$P$G` is the
 default), and ANSI colors after `$E` (`$E[1;33m`). DOS's output, `ECHO`'s
 and programs', takes ANSI.SYS's escape sequences as DOSBox's does:
 colors (`ESC[1;33m`), moving the cursor (`ESC[r;cH`, `ESC[nA` to
@@ -325,6 +330,11 @@ server hands it games, and its size limits.
 * Gamepads work as joysticks once a button is pressed on them. On phones
   and tablets, *Touch* shows a D-pad and buttons, a finger moves the mouse
   like a trackpad, and *Keyboard* shows a PC keyboard.
+* Clicking the page's name, *Rust-DOS* in the bar, opens *Theme*: the
+  default look, or Turbo Vision, the look of DOS programs in text mode,
+  for everything around the DOS screen. The browser remembers it.
+  `?theme=tv` picks it from the page address (see
+  [web/README.md](web/README.md#themes)).
 * Clicking the screen while a program uses the mouse captures it; Ctrl+F10
   or Esc releases it. Sound starts with the first key press or click.
 

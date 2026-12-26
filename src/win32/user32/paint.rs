@@ -21,8 +21,8 @@
 use super::message::{WM_ERASEBKGND, WM_NCPAINT, WM_PAINT};
 use super::sysparams::{self, COLOR_BACKGROUND, COLOR_BTNFACE, COLOR_WINDOW};
 use super::window::{
-    SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOREDRAW, SWP_NOSIZE, SWP_NOZORDER, WS_CLIPCHILDREN,
-    WS_CLIPSIBLINGS, WS_EX_TRANSPARENT, WS_MINIMIZE, WS_VISIBLE, Window, send,
+    SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOREDRAW, SWP_NOSIZE, SWP_NOZORDER, WS_CHILD,
+    WS_CLIPCHILDREN, WS_CLIPSIBLINGS, WS_EX_TRANSPARENT, WS_MINIMIZE, WS_VISIBLE, Window, send,
 };
 use super::{
     DESKTOP, ERROR_INVALID_WINDOW_HANDLE, FALSE, State, TRUE, address_of, set_error, user,
@@ -55,22 +55,25 @@ pub const RDW_CLIPPED_CHILDREN: u32 = 0x8000_0000;
 
 /// What a window's update needs besides WM_PAINT (`Window::paint`):
 /// WM_ERASEBKGND, WM_NCPAINT, a WM_PAINT without an update region
-/// (RDW_INTERNALPAINT), and an erase the window didn't do, which
-/// BeginPaint reports as fErase.
+/// (RDW_INTERNALPAINT).
 pub const PAINT_ERASE: u32 = 0x01;
 pub const PAINT_FRAME: u32 = 0x02;
 pub const PAINT_INTERNAL: u32 = 0x04;
+/// The window didn't do the last erase that USER asked it for: its
+/// WM_ERASEBKGND returned 0 to BeginPaint, to a show, to RDW_ERASENOW, or to
+/// GetUpdateRect or GetUpdateRgn. Every BeginPaint reports that as fErase,
+/// also with nothing to paint, until such a WM_ERASEBKGND returns nonzero or
+/// one is due that has nothing to erase on. Validating the window or hiding
+/// it doesn't end it (but see `before_310`). No erase is sent again for it,
+/// and a WM_ERASEBKGND that a program sends itself doesn't count
+/// (fixtures/probe-erase-again on Windows 98 SE). Diablo's STORM.DLL relies
+/// on fErase: it draws a control only when that is set, which it gets by
+/// taking the class brush away for BeginPaint, and the menus' animations
+/// invalidate without an erase.
 pub const PAINT_DELAYED_ERASE: u32 = 0x08;
-/// An erase BeginPaint sent and the window didn't do: the window's next
-/// BeginPaint with something to erase sends WM_ERASEBKGND again and
-/// reports fErase again, though nothing invalidated it with an erase,
-/// until a WM_ERASEBKGND returns nonzero, the window is validated with
-/// RDW_NOERASE or with nothing left to paint, or it hides. ReactOS's
-/// IntBeginPaint keeps its flags so. Diablo's STORM.DLL relies on it: it
-/// draws a control only when fErase is set, which it gets by taking the
-/// class brush away for BeginPaint, and the menus' animations invalidate
-/// without an erase.
-pub const PAINT_BEGIN_ERASE: u32 = 0x10;
+/// `PAINT_DELAYED_ERASE` in the states of older versions, from 1.9.5 on, for
+/// an erase that BeginPaint sent (`after_load`).
+const PAINT_OLD_DELAYED_ERASE: u32 = 0x10;
 /// BeginPaint ran during the enclosing DispatchMessageA(WM_PAINT), so
 /// `pending_erase` does not immediately erase damage added afterwards
 /// (fixtures/probe-child-zorder, C8). `PAINT_IN_DISPATCH` scopes it so
@@ -106,9 +109,10 @@ pub struct SavedBits {
     /// The part of `rect` whose pixels aren't what is under the window,
     /// on the screen: where a window above it covered it as it showed,
     /// where a window under it had an update region then, and where a
-    /// window under it moved, showed, hid or was invalidated since
-    /// (`stale_bits_under`). Real Windows keeps the same region with a
-    /// window's saved bits, and invalidates it as the window hides.
+    /// window under it moved, showed, hid, was invalidated or drew since
+    /// (`stale_bits_under`, `drew_under`). Real Windows keeps the same
+    /// region with a window's saved bits, and invalidates it as the
+    /// window hides.
     pub stale: Region,
     /// The visible top-level windows that were under it as it showed,
     /// whose pixels the kept ones hold. One of them that goes above it
@@ -276,6 +280,55 @@ fn stale_bits_under(state: &mut State, hwnd: u32, area: &Region) {
         let part = area.and_rect(&s.rect);
         if !part.is_empty() {
             s.stale = s.stale.or(&part);
+        }
+    }
+}
+
+/// Whether any menu or dialog that shows has kept the screen under it.
+pub(crate) fn keeps_bits(cpu: &mut Cpu) -> bool {
+    !user(cpu).saved_bits.is_empty()
+}
+
+/// A DC of the window `hwnd`, with GetDCEx's `flags`, draws within `at`
+/// on the screen. Where a menu or a dialog with saved bits covers it, the
+/// pixels don't get there, so the kept ones are stale. Windows 98 SE goes
+/// by the bounds of what a DC drew, which its clip region doesn't narrow
+/// (fixtures/probe-savebits-drawing).
+pub(crate) fn drew_under(cpu: &mut Cpu, hwnd: u32, flags: u32, at: Rect) {
+    // More rectangles than this in a stale region, as from a line drawn
+    // point by point, become their bounds. Windows keeps a DC's bounds as
+    // one rectangle from the start.
+    const PIECES: usize = 16;
+    let state = user(cpu);
+    if hwnd == 0 || hwnd == DESKTOP || !state.is_visible(hwnd) {
+        return;
+    }
+    // What a DC with DCX_PARENTCLIP draws beside its window doesn't count,
+    // though it is in the parent.
+    let mut at = if flags & DCX_WINDOW != 0 {
+        at.intersect(&state.screen_rect(hwnd))
+    } else {
+        at.intersect(&state.screen_client(hwnd))
+    };
+    let mut h = hwnd;
+    while let Some(w) = state.window(h)
+        && w.style & WS_CHILD != 0
+        && w.parent != 0
+    {
+        h = w.parent;
+        at = at.intersect(&state.screen_client(h));
+    }
+    let before: Vec<usize> = state
+        .saved_bits
+        .iter()
+        .map(|s| s.stale.rects.len())
+        .collect();
+    stale_bits_under(state, hwnd, &Region::from_rect(at));
+    // Only where this drawing added a piece: a region that had more
+    // already, as from a window's shape, stays as it is.
+    for (s, before) in state.saved_bits.iter_mut().zip(before) {
+        if s.stale.rects.len() > PIECES.max(before) {
+            s.stale = Region::from_rect(s.stale.bounds());
         }
     }
 }
@@ -677,7 +730,7 @@ pub fn window_from_dc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// Change the update regions of `hwnd` and its children by RedrawWindow's
 /// `flags`, over `area` (screen coordinates).
 fn redraw_tree(state: &mut State, hwnd: u32, area: &Region, flags: u32) {
-    with_paint_status(state, hwnd, |state| redraw_in(state, hwnd, area, flags, false, false));
+    with_paint_status(state, hwnd, |state| redraw_in(state, hwnd, area, flags, false, Cause::Program));
 }
 
 /// Run `change` on the update regions of `hwnd` and its children, and
@@ -701,18 +754,57 @@ fn with_paint_status(state: &mut State, hwnd: u32, change: impl FnOnce(&mut Stat
     }
 }
 
+/// Why a part of a window needs painting (`redraw_in`).
+#[derive(Clone, Copy, PartialEq)]
+enum Cause {
+    /// A program asked for it.
+    Program,
+    /// A change on the screen uncovered it. A window only has what its
+    /// shape shows.
+    Uncovered,
+    /// The window, or one it is in, is shown. If it `can_show`, all of its
+    /// rectangle is to paint, also outside its region, and so are its
+    /// children, one that the region hides too: so says GetUpdateRgn on
+    /// Windows 98 SE (fixtures/probe-window-region, `rgnbegin.c`). If it
+    /// can't, neither it nor its children are. It matters once the
+    /// window takes another region before it paints, or as it does. The
+    /// arrow of LEGO Creator: Knights' Kingdom gives itself its shape
+    /// between BeginPaint and EndPaint, and only showed where that
+    /// overlapped its last one.
+    Shown,
+}
+
+/// Whether any of the window's shape lies on the screen, inside the client
+/// areas of the windows it is in. Their regions count for a window that is
+/// shown itself, and not for one that is shown with its parent
+/// (`with_parent`).
+fn can_show(state: &State, hwnd: u32, with_parent: bool) -> bool {
+    let mut area = shape(state, hwnd);
+    let mut h = state.parent(hwnd);
+    while h != DESKTOP && h != 0 {
+        area = area.and_rect(&state.screen_client(h));
+        if !with_parent {
+            area = area.and(&shape(state, h));
+        }
+        h = state.parent(h);
+    }
+    area.overlaps(&state.screen_client(DESKTOP))
+}
+
 /// redraw_tree for `hwnd`; `from_parent` when its parent's area spreads
 /// to it. A CS_PARENTDC window then takes all of it, as it draws on its
-/// parent's client area. `uncovered` when `area` is what a change on the
-/// screen uncovered, of which a window only has what its shape shows.
+/// parent's client area. `cause` is why `area` needs painting.
 fn redraw_in(
     state: &mut State,
     hwnd: u32,
     area: &Region,
     flags: u32,
     from_parent: bool,
-    uncovered: bool,
+    cause: Cause,
 ) {
+    if cause == Cause::Shown && !can_show(state, hwnd, from_parent) {
+        return;
+    }
     let Some(w) = state.window(hwnd) else {
         return;
     };
@@ -722,7 +814,7 @@ fn redraw_in(
     let client = state.screen_client(hwnd);
     // A window region doesn't limit what a program invalidates: a window
     // with a 50x50 region reports all of its 100x100 client area.
-    let own = if uncovered {
+    let own = if cause == Cause::Uncovered {
         area.and(&shape(state, hwnd))
     } else {
         area.and_rect(&wr)
@@ -744,7 +836,7 @@ fn redraw_in(
     // client area, as on Windows 98 SE (fixtures/probe-child-invalidate).
     // What a change on the screen uncovers gives one only where it
     // reaches the frame.
-    let frame = if uncovered || hwnd == DESKTOP {
+    let frame = if cause != Cause::Program || hwnd == DESKTOP {
         !part.diff_rect(&client).is_empty()
     } else {
         flags & RDW_FRAME != 0 && !part.is_empty()
@@ -787,7 +879,7 @@ fn redraw_in(
                 w.paint &= !PAINT_FRAME;
             }
             if flags & RDW_NOERASE != 0 || w.update.is_empty() {
-                w.paint &= !(PAINT_ERASE | PAINT_DELAYED_ERASE | PAINT_BEGIN_ERASE);
+                w.paint &= !PAINT_ERASE;
             }
         }
         // RDW_INTERNALPAINT asks for a WM_PAINT even where nothing is
@@ -808,7 +900,7 @@ fn redraw_in(
     }
     // Of what a change on the screen uncovers, its children only have what
     // its region lets them show.
-    let reach = if uncovered { &own } else { area };
+    let reach = if cause == Cause::Program { area } else { &own };
     let inside = reach.and_rect(&client);
     // A child that its parent's invalidation reaches is invalidated with
     // its frame and to be erased, whatever the parent was given: on
@@ -824,7 +916,7 @@ fn redraw_in(
             .window(child)
             .is_some_and(|c| c.style & WS_VISIBLE != 0)
         {
-            redraw_in(state, child, &inside, flags, true, uncovered);
+            redraw_in(state, child, &inside, flags, true, cause);
         }
     }
 }
@@ -875,16 +967,53 @@ pub fn clips_children(state: &State, hwnd: u32) -> bool {
 /// with its frame and to be erased: for what a change uncovered.
 fn invalidate_screen(state: &mut State, hwnd: u32, area: &Region) {
     let flags = RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN;
-    with_paint_status(state, hwnd, |state| redraw_in(state, hwnd, area, flags, false, true));
+    with_paint_status(state, hwnd, |state| redraw_in(state, hwnd, area, flags, false, Cause::Uncovered));
+}
+
+/// The window `hwnd` is shown: it and its children paint all of `area`,
+/// frames included (`Cause::Shown`).
+fn invalidate_shown(state: &mut State, hwnd: u32, area: &Region) {
+    let flags = RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN;
+    with_paint_status(state, hwnd, |state| {
+        redraw_in(state, hwnd, area, flags, false, Cause::Shown);
+    });
 }
 
 /// What a window that is hidden needs painted goes: a window shows
-/// whole.
-fn clear_updates(state: &mut State, hwnd: u32) {
-    for h in super::window::pre_order(state, hwnd) {
-        if let Some(w) = state.window_mut(h) {
+/// whole. That it didn't do its last erase stays, but not in the window
+/// itself for `before_310`.
+fn clear_updates(cpu: &mut Cpu, hwnd: u32) {
+    for h in super::window::pre_order(user(cpu), hwnd) {
+        let mut kept = PAINT_BEGUN | PAINT_IN_DISPATCH;
+        if h != hwnd || !before_310(cpu, h) {
+            kept |= PAINT_DELAYED_ERASE;
+        }
+        if let Some(w) = user(cpu).window_mut(h) {
             w.update = Region::new();
-            w.paint &= PAINT_BEGUN | PAINT_IN_DISPATCH;
+            w.paint &= kept;
+        }
+    }
+}
+
+/// Whether the window's program was made for a Windows before 3.10. That it
+/// didn't do its last erase ends as the window hides, and with a BeginPaint
+/// that finds the window covered, also without an erase due (`erase16.c` of
+/// fixtures/probe-erase-again, marked for 3.0, 3.10 and 4.0).
+fn before_310(cpu: &Cpu, hwnd: u32) -> bool {
+    let state = &cpu.bus.win32.user;
+    state
+        .window(hwnd)
+        .is_some_and(|w| crate::win16::task_expects_win30(cpu, w.tid))
+}
+
+/// After a save state loads: in an older state `PAINT_OLD_DELAYED_ERASE`
+/// says that the window didn't do the erase BeginPaint sent, and
+/// `PAINT_DELAYED_ERASE` went as BeginPaint reported it. Without this, the
+/// animations of Diablo's menus would stop in a state saved there.
+pub(in crate::win32) fn after_load(state: &mut State) {
+    for w in state.windows.iter_mut().flatten() {
+        if w.paint & PAINT_OLD_DELAYED_ERASE != 0 {
+            w.paint = (w.paint & !PAINT_OLD_DELAYED_ERASE) | PAINT_DELAYED_ERASE;
         }
     }
 }
@@ -1166,11 +1295,11 @@ pub fn moved(
     if now_visible && !user(cpu).desktop {
         ensure_desktop(cpu);
     }
+    if !now_visible {
+        clear_updates(cpu, hwnd);
+    }
     let state = user(cpu);
     let new = state.screen_rect(hwnd);
-    if !now_visible {
-        clear_updates(state, hwnd);
-    }
     // The kept screens of the windows above are stale where it was and
     // where it is, if it moved, showed, hid or changed its place among
     // the windows; its own go when it moves. Its children's moves change
@@ -1296,7 +1425,11 @@ pub fn moved(
             let under = shown_region(state, hwnd);
             invalidate_screen(state, parent, &under);
         }
-        invalidate_screen(state, hwnd, &area);
+        if was_visible {
+            invalidate_screen(state, hwnd, &area);
+        } else {
+            invalidate_shown(state, hwnd, &area);
+        }
     }
     // A change of place among the siblings alone is `restacked`'s.
     if now_visible && (!was_visible || old != new || flags & super::window::SWP_FRAMECHANGED != 0) {
@@ -1500,7 +1633,7 @@ fn enter_desktop_mode(cpu: &mut Cpu) {
 
 /// Put the desktop back on the screen after a DirectDraw mode or a
 /// Win16 program's own mode: its mode again, the mouse's range over it,
-/// and everything painted.
+/// and what `redraw_after_mode` paints.
 pub fn restore_desktop(cpu: &mut Cpu) {
     if !user(cpu).desktop {
         return;
@@ -1512,7 +1645,7 @@ pub fn restore_desktop(cpu: &mut Cpu) {
     let (w, h) = sysparams::screen_size(cpu);
     let mouse = &mut cpu.bus.mouse;
     (mouse.min_x, mouse.max_x, mouse.min_y, mouse.max_y) = (0, w - 1, 0, h - 1);
-    redraw_screen(cpu);
+    redraw_after_mode(cpu);
 }
 
 /// Take the desktop off the screen: the display goes back to text.
@@ -1562,6 +1695,43 @@ pub fn redraw_screen(cpu: &mut Cpu) {
     }
     let (w, h) = sysparams::screen_size(cpu);
     expose(cpu, &Region::from_rect(Rect::new(0, 0, w, h)));
+}
+
+/// Paint the screen again after its mode changed: `redraw_screen`, but for
+/// the windows under others that cover the whole screen.
+pub fn redraw_after_mode(cpu: &mut Cpu) {
+    if !user(cpu).desktop {
+        return;
+    }
+    let (w, h) = sysparams::screen_size(cpu);
+    let screen = Region::from_rect(Rect::new(0, 0, w, h));
+    let state = user(cpu);
+    stale_bits_under(state, DESKTOP, &screen);
+    invalidate_after_mode(state, &screen);
+    paint_background(cpu, &screen);
+    thread::wake(cpu);
+}
+
+/// The windows have the new `screen` to paint, from the top of the Z order
+/// down until they cover all of it together. The ones under those get
+/// nothing. While a part of the screen is left free, a window has all of
+/// itself to paint, also what another covers: so it is on Windows 98 SE,
+/// after DirectDraw's mode sets and ChangeDisplaySettings
+/// (fixtures/probe-mode-set-paint).
+fn invalidate_after_mode(state: &mut State, screen: &Region) {
+    let mut free = screen.clone();
+    for top in state.top_levels() {
+        if state.window(top).is_none_or(|w| w.style & WS_VISIBLE == 0) {
+            continue;
+        }
+        invalidate_screen(state, top, screen);
+        if clips_out(state, top) {
+            free = free.diff(&shape(state, top));
+            if free.is_empty() {
+                break;
+            }
+        }
+    }
 }
 
 // RedrawWindow and the rest, and their task.
@@ -1655,8 +1825,6 @@ fn erase_step(cpu: &mut Cpu, t: &mut Task, value: u32, keep: bool) -> Option<Nex
             STEP_ERASE_BKGND => {
                 let state = user(cpu);
                 let w = state.window(hwnd)?;
-                // Only BeginPaint sends again an erase it kept.
-                let kept = keep && w.paint & PAINT_BEGIN_ERASE != 0;
                 // A window gets WM_ERASEBKGND, from BeginPaint,
                 // RedrawWindow or GetUpdateRect, only where its update
                 // region reaches its own client area, even when it paints
@@ -1670,9 +1838,10 @@ fn erase_step(cpu: &mut Cpu, t: &mut Task, value: u32, keep: bool) -> Option<Nex
                 // with no client area has nothing to erase, ever.
                 let iconic = w.style & WS_MINIMIZE != 0;
                 let empty = state.screen_client(hwnd).is_empty();
-                let erase = (w.paint & PAINT_ERASE != 0 || kept) && !empty;
-                if empty && let Some(w) = state.window_mut(hwnd) {
-                    w.paint &= !PAINT_ERASE;
+                let due = w.paint & PAINT_ERASE != 0;
+                let erase = due && !empty;
+                if empty && due && let Some(w) = state.window_mut(hwnd) {
+                    w.paint &= !(PAINT_ERASE | PAINT_DELAYED_ERASE);
                 }
                 if !erase && !keep {
                     return None;
@@ -1711,10 +1880,22 @@ fn erase_step(cpu: &mut Cpu, t: &mut Task, value: u32, keep: bool) -> Option<Nex
                     t.step = STEP_ERASED;
                     return Some(send(cpu, hwnd, WM_ERASEBKGND, hdc, 0, STEP_ERASED));
                 }
-                // Nothing to erase on: done, as if the window had. An erase
-                // BeginPaint kept waits for one with something to erase.
+                // Nothing to erase on: for BeginPaint a due erase is done, as
+                // if the window had done it. In a window that is covered or
+                // minimized fErase is 0 then, also after an undone erase.
+                // Other calls leave an undone one as it is: in a covered
+                // window Windows 98 SE sends the message for RDW_ERASENOW and
+                // GetUpdateRect, which isn't done here
+                // (fixtures/probe-erase-again).
                 t.step = STEP_ERASED;
-                return erase_done(cpu, t, 0, keep, true);
+                let done = keep
+                    && (due
+                        || before_310(cpu, hwnd) && {
+                            let state = user(cpu);
+                            let flags = fix_flags(state, hwnd, DCX_USESTYLE);
+                            visible_region(state, hwnd, flags).is_empty()
+                        });
+                return erase_done(cpu, t, 1, keep, !done);
             }
             STEP_ERASED => return erase_done(cpu, t, value, keep, false),
             _ => return None,
@@ -1723,18 +1904,14 @@ fn erase_step(cpu: &mut Cpu, t: &mut Task, value: u32, keep: bool) -> Option<Nex
 }
 
 /// The window erased, its WM_ERASEBKGND returning `value`, or `skipped`
-/// when none was sent: an erase it didn't do is still to be done, and one
-/// it did ends what BeginPaint kept. None: the erasing is over.
+/// when no erase was due (`PAINT_DELAYED_ERASE`). None: the erasing is over.
 fn erase_done(cpu: &mut Cpu, t: &mut Task, value: u32, keep: bool, skipped: bool) -> Option<Next> {
     let hwnd = t.var(V_CUR);
     if !skipped && let Some(w) = user(cpu).window_mut(hwnd) {
         if value == 0 {
             w.paint |= PAINT_DELAYED_ERASE;
-            if keep {
-                w.paint |= PAINT_BEGIN_ERASE;
-            }
         } else {
-            w.paint &= !PAINT_BEGIN_ERASE;
+            w.paint &= !PAINT_DELAYED_ERASE;
         }
     }
     if !keep {
@@ -1823,17 +2000,12 @@ fn validate_parents(state: &mut State, hwnd: u32) {
     }
 }
 
-/// Fill the PAINTSTRUCT at `ps`: the DC, whether the window still needs
-/// erasing, and the box of what it paints.
+/// Fill the PAINTSTRUCT at `ps`: the DC, whether the window did its last
+/// erase (`PAINT_DELAYED_ERASE`), and the box of what it paints.
 fn write_paint_struct(cpu: &mut Cpu, hwnd: u32, hdc: u32, ps: u32) {
     let erase = user(cpu)
-        .window_mut(hwnd)
-        .map(|w| {
-            let e = w.paint & PAINT_DELAYED_ERASE != 0;
-            w.paint &= !PAINT_DELAYED_ERASE;
-            e
-        })
-        .unwrap_or(false);
+        .window(hwnd)
+        .is_some_and(|w| w.paint & PAINT_DELAYED_ERASE != 0);
     let mut bytes = vec![0u8; 64];
     bytes[0..4].copy_from_slice(&hdc.to_le_bytes());
     bytes[4..8].copy_from_slice(&(erase as u32).to_le_bytes());
@@ -2137,7 +2309,7 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 update_rgn_result(cpu, hwnd, out)
             })
         }
-        K_SCROLL => scroll_step(cpu, t, value),
+        K_SCROLL => scroll_step(cpu, t),
         _ => Next::Done(0),
     }
 }
@@ -2428,7 +2600,7 @@ fn scroll(cpu: &mut Cpu, args: &[u32], boolean: bool) -> Option<u32> {
         }
     }
     let result = if boolean { TRUE } else { kind };
-    if moves.is_empty() && flags & SW_ERASE == 0 {
+    if moves.is_empty() {
         return Some(result);
     }
     let mut vars = vec![K_SCROLL, hwnd, flags, 0, 0, 0, result, 0];
@@ -2436,7 +2608,10 @@ fn scroll(cpu: &mut Cpu, args: &[u32], boolean: bool) -> Option<u32> {
     task::start(cpu, TASK_PAINT, vars, 0)
 }
 
-fn scroll_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
+/// ScrollWindow and ScrollWindowEx move the children. SW_ERASE sends
+/// nothing: the erase it asks for waits for BeginPaint
+/// (fixtures/probe-erase-again on Windows 98 SE).
+fn scroll_step(cpu: &mut Cpu, t: &mut Task) -> Next {
     let at = t.var(V_AT) as usize;
     if let Some(m) = t
         .vars
@@ -2449,14 +2624,6 @@ fn scroll_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
             address_of(cpu, "SetWindowPos"),
             &[m[0], 0, m[1], m[2], 0, 0, flags],
             1,
-        );
-    }
-    if t.var(V_FLAGS) & SW_ERASE != 0 && t.step != 2 {
-        let rdw = RDW_ERASENOW | RDW_ALLCHILDREN;
-        return Next::call(
-            address_of(cpu, "RedrawWindow"),
-            &[t.var(V_HWND), 0, 0, rdw],
-            2,
         );
     }
     Next::Done(t.var(V_RESULT))
@@ -3622,6 +3789,59 @@ mod tests {
         assert_eq!(update(state), rect);
     }
 
+    /// A window with a region that is shown has all of itself to paint, and
+    /// so have its children, one outside that region too (Windows 98 SE,
+    /// fixtures/probe-window-region). One whose region lies off the screen
+    /// has nothing to paint, nor have its children, and nor has a child
+    /// whose region lies outside its parent, or one that is shown by itself
+    /// where its parent's region hides it.
+    #[test]
+    fn a_window_with_a_region_is_all_to_paint_once_shown() {
+        use super::super::window::WS_CHILD;
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        super::super::init(&mut cpu);
+        let state = user(&mut cpu);
+        // A class without CS_PARENTDC.
+        let class = super::super::class::find_system(state, "MDIClient").expect("a class");
+        let window = |rect: Rect, style: u32, parent: u32| Window {
+            class,
+            style: style | WS_VISIBLE,
+            parent,
+            rect,
+            client: rect,
+            ..Window::default()
+        };
+        let update = |state: &State, h: u32| state.window(h).unwrap().update.bounds();
+        for (left, shows) in [(100, true), (-50, false)] {
+            let all = Rect::new(left, 100, left + 100, 200);
+            let hwnd = state.new_window(window(all, 0, DESKTOP)).expect("a window");
+            let half = Some(Region::from_rect(Rect::new(0, 0, 50, 100)));
+            let children = [(30, 60), (60, 30), (-50, 60)].map(|(x, width)| {
+                let at = Rect::new(x, 30, x + width, 90);
+                state.new_window(window(at, WS_CHILD, hwnd)).expect("a window")
+            });
+            state.window_mut(children[2]).unwrap().region = half.clone();
+            let w = state.window_mut(hwnd).unwrap();
+            w.region = half;
+            w.children.extend(children);
+            invalidate_shown(state, hwnd, &Region::from_rect(all));
+            if shows {
+                assert_eq!(update(state, hwnd), Rect::new(0, 0, 100, 100));
+                assert_eq!(update(state, children[0]), Rect::new(0, 0, 60, 60));
+                assert_eq!(update(state, children[1]), Rect::new(0, 0, 30, 60));
+                assert!(update(state, children[2]).is_empty());
+                // The second child shown by itself.
+                state.window_mut(children[1]).unwrap().update = Region::new();
+                invalidate_shown(state, children[1], &Region::from_rect(all));
+                assert!(update(state, children[1]).is_empty());
+            } else {
+                for h in [hwnd, children[0], children[1], children[2]] {
+                    assert!(update(state, h).is_empty());
+                }
+            }
+        }
+    }
+
     /// A child draws, and is there for the mouse, only within the region
     /// of the window it is in. Taking the region away paints what it cut
     /// off (Windows 98 SE, fixtures/probe-window-region). The dialogs of
@@ -3993,6 +4213,86 @@ mod tests {
         assert_eq!(area.bounds(), over);
     }
 
+    /// What a window draws where a CS_SAVEBITS window covers it is stale
+    /// in the kept screen, so that the window paints it when the other one
+    /// hides: buttons enabled under a dialog stayed gray (#678). The
+    /// rectangles are Windows 98 SE's (fixtures/probe-savebits-drawing).
+    #[test]
+    fn drawing_under_saved_bits_makes_them_stale() {
+        use super::super::window::{HWND_TOP, link};
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        super::super::window::create_desktop(&mut cpu);
+        // The first drawing would bring it up and paint the whole screen.
+        ensure_desktop(&mut cpu);
+        let mut window = |style: u32, parent: u32, r: Rect| {
+            let state = user(&mut cpu);
+            let w = Window {
+                style: WS_VISIBLE | style,
+                parent,
+                rect: r,
+                client: r,
+                ..Window::default()
+            };
+            let h = state.new_window(w).expect("a window");
+            link(state, h, HWND_TOP);
+            h
+        };
+        let frame = window(0, DESKTOP, Rect::new(0, 0, 200, 200));
+        let button = window(WS_CHILD, frame, Rect::new(60, 72, 140, 98));
+        let over = Rect::new(50, 50, 150, 130);
+        let popup = window(0, DESKTOP, over);
+        let mut stale = |hwnd: u32, clip: Option<Rect>, at: Rect, read: bool| {
+            user(&mut cpu).saved_bits = vec![SavedBits {
+                hwnd: popup,
+                rect: over,
+                under: vec![frame],
+                ..SavedBits::default()
+            }];
+            let hdc = window_dc(&mut cpu, hwnd, DCX_CACHE, None);
+            gdi32::dc::with(&mut cpu, hdc, |dc| dc.attrs.clip = clip.map(Region::from_rect));
+            let (x, y) = (at.left as u32, at.top as u32);
+            if read {
+                gdi32::draw::get_pixel(&mut cpu, &[hdc, x, y]);
+            } else {
+                let (w, h) = (at.width() as u32, at.height() as u32);
+                gdi32::draw::pat_blt(&mut cpu, &[hdc, x, y, w, h, 0x42]);
+            }
+            release(&mut cpu, hdc, false);
+            user(&mut cpu).saved_bits[0].stale.bounds()
+        };
+        let small = Rect::new(60, 60, 70, 70);
+        let all = Rect::new(0, 0, 200, 200);
+        assert_eq!(stale(frame, None, small, false), small);
+        let partly = Rect::new(20, 60, 70, 70);
+        assert_eq!(stale(frame, None, partly, false), Rect::new(50, 60, 70, 70));
+        let beside = Rect::new(10, 10, 30, 30);
+        assert!(stale(frame, None, beside, false).is_empty());
+        assert_eq!(stale(frame, Some(small), all, false), over);
+        assert_eq!(stale(button, None, all, false), Rect::new(60, 72, 140, 98));
+        assert!(stale(frame, None, small, true).is_empty());
+        assert!(stale(popup, None, all, false).is_empty());
+        // Nor does SetPixel count, which fails where the popup covers.
+        user(&mut cpu).saved_bits[0].stale = Region::new();
+        let hdc = window_dc(&mut cpu, frame, DCX_CACHE, None);
+        let set = gdi32::draw::set_pixel(&mut cpu, &[hdc, 65, 65, 0]);
+        assert_eq!(set, Some(u32::MAX));
+        release(&mut cpu, hdc, false);
+        assert!(user(&mut cpu).saved_bits[0].stale.is_empty());
+        // A DC with DCX_PARENTCLIP draws beside its window too, which
+        // doesn't count.
+        drew_under(&mut cpu, button, DCX_CACHE | DCX_PARENTCLIP, all);
+        assert_eq!(
+            user(&mut cpu).saved_bits[0].stale.bounds(),
+            Rect::new(60, 72, 140, 98)
+        );
+        // Drawing beside the popup leaves a stale region of many pieces.
+        let spot = |i: i32| Rect::new(52 + 4 * i, 52, 54 + 4 * i, 54);
+        let spots = (0..17).fold(Region::new(), |r, i| r.or_rect(&spot(i)));
+        user(&mut cpu).saved_bits[0].stale = spots;
+        drew_under(&mut cpu, frame, DCX_CACHE, beside);
+        assert_eq!(user(&mut cpu).saved_bits[0].stale.rects.len(), 17);
+    }
+
     /// The glyph `glyph` on a 16 by 14 caption button, a line a row.
     fn grid(glyph: u32) -> Vec<String> {
         let mut g = vec![vec![b'.'; 16]; 14];
@@ -4182,6 +4482,79 @@ mod tests {
         begin_paint(&mut cpu, &[hwnd, 0x1000]);
         let paint = user(&mut cpu).window(hwnd).expect("window").paint;
         assert_eq!(paint & (PAINT_BEGUN | PAINT_IN_DISPATCH), 0);
+    }
+
+    /// A window that didn't do its last erase keeps that flag when it
+    /// hides, and so do its children, while what they had to paint goes.
+    /// Without it, a window shown again with SWP_NOREDRAW would report
+    /// fErase 0, as one of a program made for Windows 3.0 does.
+    #[test]
+    fn a_hidden_window_still_has_not_done_its_erase() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        super::super::init(&mut cpu);
+        let state = user(&mut cpu);
+        let all = Rect::new(0, 0, 100, 100);
+        let paint = PAINT_ERASE | PAINT_FRAME | PAINT_INTERNAL | PAINT_DELAYED_ERASE;
+        let window = |style: u32, parent: u32| Window {
+            style,
+            parent,
+            rect: all,
+            client: all,
+            update: Region::from_rect(all),
+            paint,
+            ..Window::default()
+        };
+        let top = state
+            .new_window(window(WS_VISIBLE, DESKTOP))
+            .expect("a window");
+        let child = state
+            .new_window(window(WS_VISIBLE | super::super::window::WS_CHILD, top))
+            .expect("a window");
+        state.window_mut(top).unwrap().children.push(child);
+        let undone = PAINT_DELAYED_ERASE;
+        for (expected_version, kept) in [(0x0400, undone), (0x030A, undone), (0x0300, 0)] {
+            let win16 = &mut cpu.bus.win32.win16;
+            win16.modules = vec![crate::win16::Module16 {
+                handle: 5,
+                expected_version,
+                ..Default::default()
+            }];
+            win16.tasks = vec![crate::win16::Task16 {
+                tid: 7,
+                module: 5,
+                ..Default::default()
+            }];
+            for h in [top, child] {
+                let w = user(&mut cpu).window_mut(h).unwrap();
+                (w.tid, w.paint, w.update) = (7, paint, Region::from_rect(all));
+            }
+            clear_updates(&mut cpu, top);
+            for h in [top, child] {
+                let w = user(&mut cpu).window(h).unwrap();
+                assert!(w.update.is_empty());
+                assert_eq!(w.paint, if h == top { kept } else { PAINT_DELAYED_ERASE });
+            }
+        }
+    }
+
+    /// A state of an older version has 0x10 for a window that didn't do
+    /// the erase BeginPaint sent. Ignored, that window's next BeginPaint
+    /// would report fErase 0, and Diablo's menus would draw no more after
+    /// the load.
+    #[test]
+    fn an_older_state_keeps_an_erase_the_window_did_not_do() {
+        let mut state = State::default();
+        for paint in [0x10, 0x10 | PAINT_INTERNAL, PAINT_FRAME] {
+            state.windows.push(Some(Window {
+                paint,
+                ..Window::default()
+            }));
+        }
+        state.windows.push(None);
+        after_load(&mut state);
+        let paint: Vec<u32> = state.windows.iter().flatten().map(|w| w.paint).collect();
+        let internal = PAINT_DELAYED_ERASE | PAINT_INTERNAL;
+        assert_eq!(paint, [PAINT_DELAYED_ERASE, internal, PAINT_FRAME]);
     }
 
     /// An icon looks the same whatever text and background colours the DC

@@ -316,7 +316,8 @@ impl Machine {
             combined.push('\n');
             combined.push_str(layer);
         }
-        let config = config::parse(&combined, Path::new("/"), None);
+        let over = combined.get(text.len()..).unwrap_or("");
+        let config = config::parse(&combined, Path::new("/"), None).as_main(over);
         let settings = Settings::from_config(&config);
         let mut warnings = own_warnings(&own, false);
         warnings.extend(config.warnings.iter().filter(|w| !w.starts_with("line ")).cloned());
@@ -2167,6 +2168,9 @@ impl Host for PageHost<'_> {
         self.cpu.bus.win32.version = new.win32_version;
         self.cpu.bus.win32.locale = new.win32_locale;
         self.cpu.bus.win32.desktop = new.win32_desktop();
+        // This one is for the programs that run too, as Mayday's profile
+        // sets it.
+        self.cpu.bus.win32.window_timers = new.window_timers;
         // Programs look for the host as they start. The built-in Windows
         // is the machine's (`Hardware::apply`), which waits for the program
         // running to end.
