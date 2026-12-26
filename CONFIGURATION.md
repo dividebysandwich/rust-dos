@@ -733,7 +733,7 @@ How the two renderers compare:
 | Resolution | The card's own, such as 640x480 | 3dfx: `voodoo_scale` times the card's resolution, 2x by default, up to 4x. ToadForce: the resolution the game sets, or `toadforce_scale` times it, up to 4x |
 | What it adds | Nothing: the card's picture as it was | 3dfx: antialiasing (`voodoo_msaa`), sharper textures at an angle (`voodoo_anisotropy`) and smooth colour without the card's dither pattern (`voodoo_dither=false`) |
 | Exactness | Pixel for pixel as the card drew | Within a step or two of a colour channel. What a game reads back from the card differs in small ways, unless `voodoo_readback=exact` |
-| Needs | Nothing | From your graphics driver, for the 3dfx cards OpenGL 3 or OpenGL ES 3.0 (`gl_api`), and for the ToadForce desktop OpenGL 3.2 or OpenGL ES 3.0. Without it the CPU draws, and the log says why |
+| Needs | Nothing | From your graphics driver, for the 3dfx cards OpenGL 3 or OpenGL ES 3.0 (`gl_api`), and for the ToadForce desktop OpenGL 3.2 or OpenGL ES 3.0. Without it the CPU draws, and the log says why. So does a message on the screen, unless `auto` finds no OpenGL at all |
 | Load on your computer | CPU time: the 3dfx cards draw on up to four threads of their own, beside the thread that runs the game | Graphics card time, and waits for it each time something reads the picture back |
 
 Start with the default, which draws with your graphics card where the
@@ -1837,17 +1837,16 @@ v^(1 / gamma), so above 1 the dark colours come up. It changes the
 screen, screenshots and recordings, not what the program reads or a
 saved state.
 
-With `auto` and `opengl`, OpenGL draws the triangles and the card's
-memory gets the pixels when the program or the screen reads them. The
-pictures are those of `software` to within a step or two of a color
-channel where textures are filtered or a 16-bit screen is blended.
-`software` draws every pixel on the processor, the same on every
-computer: use it when a picture looks wrong with OpenGL, and report
-the game. Where OpenGL can't draw the card, the processor does, and a
-message on the screen says so once and gives the reason, as the log does.
-`auto` and `opengl` differ where the window has no OpenGL at all (`auto`
-draws on the processor without a word) and after a crash in the driver
-(above). Drawing on the processor is too slow for some games at their
+With `auto` and `opengl`, OpenGL draws the triangles and the card's memory
+gets the pixels when the program or the screen reads them. The pictures are
+those of `software` to within a step or two of a color channel where
+textures are filtered or a 16-bit screen is blended. `software` draws every
+pixel on the processor, the same on every computer: use it when a picture
+looks wrong with OpenGL, and report the game. Where OpenGL can't draw the
+card, the processor does, and a message on the screen says so once and gives
+the reason, as the log does. `auto` and `opengl` differ where the window has
+no OpenGL at all (with `auto` only the log says so) and after a crash in the
+driver (above). Drawing on the processor is too slow for some games at their
 usual resolutions: choose a lower one in the game there.
 
 ### Direct3D on an S3 ViRGE

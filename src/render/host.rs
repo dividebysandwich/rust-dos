@@ -6,6 +6,7 @@
 //! has OpenGL whenever the host gives it, for its own shaders.
 
 use super::Renderer;
+use crate::bus::Bus;
 use crate::config::Settings;
 use crate::toadforce::format::Surface;
 
@@ -33,6 +34,50 @@ pub fn wants_opengl(settings: &Settings) -> bool {
         || (toadforce && toadforce_on_gl(settings.toadforce_renderer()))
 }
 
+/// A 3D card that the host's OpenGL can draw.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Card {
+    /// A 3dfx card: an add-on, a Banshee or a Voodoo3.
+    Voodoo,
+    ToadForce,
+}
+
+/// The CPU draws `card`, though the setting `renderer` has OpenGL draw it,
+/// for the reason `problem`. The log says so, and with `shown` the screen
+/// too, each once for a machine: a game is slower that way, and nothing
+/// else would show why.
+pub fn draws_in_software(
+    bus: &mut Bus,
+    card: Card,
+    renderer: Renderer,
+    problem: &str,
+    shown: bool,
+) {
+    let told = &mut bus.cpu_draws_told[card as usize];
+    if *told == Some(true) || *told == Some(shown) {
+        return;
+    }
+    *told = Some(shown);
+    let (tag, name) = match card {
+        Card::Voodoo => ("3DFX", "3dfx card"),
+        Card::ToadForce => ("TOADFORCE", "ToadForce"),
+    };
+    bus.log_string(&format!(
+        "[{tag}] renderer={}: {problem}; the software renderer draws",
+        renderer.name()
+    ));
+    if shown {
+        // A driver's own words, such as a shader's errors, are for the
+        // log.
+        let short = problem.lines().next().unwrap_or_default();
+        let short = short.split(" (").next().unwrap_or_default();
+        bus.notices.push((
+            format!("The CPU draws the {name}'s 3D"),
+            format!("Games run slower that way. OpenGL can't draw it: {short}"),
+        ));
+    }
+}
+
 /// What a frame of the 3dfx card's OpenGL renderer gave
 /// (`cards::CardsGl::run_voodoo`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -57,6 +102,32 @@ pub struct ToadForcePicture {
 mod tests {
     use super::*;
     use crate::video::adapter::Adapter;
+
+    /// A card that the CPU has to draw is told once for each machine, on
+    /// the screen in a few words where `shown` says so. A card told in the
+    /// log alone is told on the screen once the setting asks for OpenGL.
+    #[test]
+    fn the_cpu_drawing_a_card_is_told_once() {
+        let mut cpu = crate::cpu::Cpu::new(std::path::PathBuf::from("."));
+        let mut told = |card, renderer, shown| {
+            for _ in 0..3 {
+                let problem = "no depth (error 5)\nline 2";
+                draws_in_software(&mut cpu.bus, card, renderer, problem, shown);
+            }
+            crate::sound::take_notices(&mut cpu, &Default::default())
+        };
+        assert!(told(Card::Voodoo, Renderer::Auto, false).is_empty());
+        for (card, name) in [(Card::ToadForce, "ToadForce"), (Card::Voodoo, "3dfx")] {
+            let notices = told(card, Renderer::OpenGl, true);
+            let [(title, detail)] = &notices[..] else {
+                panic!("{notices:?}");
+            };
+            assert!(title.contains("CPU") && title.contains(name), "{title}");
+            assert!(detail.ends_with(": no depth"), "{detail}");
+            assert!(told(card, Renderer::Auto, false).is_empty());
+            assert!(told(card, Renderer::OpenGl, true).is_empty());
+        }
+    }
 
     fn settings(machine: Adapter, add_on: bool, renderer: Renderer) -> Settings {
         let mut settings = Settings { machine, renderer, ..Settings::default() };

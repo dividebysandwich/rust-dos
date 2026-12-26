@@ -159,7 +159,7 @@ impl Bus {
             disk_io: crate::diskio::DiskIo::default(),
             disknoise: crate::disknoise::DiskNoise::new(),
             monitor_noise: Default::default(),
-            toadforce_told: false,
+            cpu_draws_told: [None; 2],
             power_ons: 0,
             setup_requested: false,
             drives_active: 0,

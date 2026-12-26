@@ -327,26 +327,6 @@ impl Bus {
         self.toadforce.as_deref().is_some_and(|c| c.hosted())
     }
 
-    /// The setting `renderer` asks for OpenGL, which can't draw the card's
-    /// triangles for the reason `problem`, so the card's own rasteriser
-    /// does. The log and the screen say so, once for each machine: a game
-    /// is slower that way, and nothing else would show why.
-    pub fn toadforce_in_software(&mut self, renderer: &str, problem: &str) {
-        if std::mem::replace(&mut self.toadforce_told, true) {
-            return;
-        }
-        self.log_string(&format!(
-            "[TOADFORCE] renderer={renderer}: {problem}; the software renderer draws"
-        ));
-        // A driver's own words, such as a shader's errors, are for the log.
-        let short = problem.lines().next().unwrap_or_default();
-        let short = short.split(" (").next().unwrap_or_default();
-        self.notices.push((
-            "The CPU draws the 3D graphics".to_string(),
-            format!("Games run slower that way. OpenGL can't be used: {short}"),
-        ));
-    }
-
     /// Have `host` draw the triangles it takes from now on, or with
     /// None the card's own rasteriser all of them. The queued commands
     /// run first, and what the host before it drew is read back, so
@@ -972,22 +952,6 @@ mod tests {
         bus.clock.icount += (ns * bus.clock.cycles_per_ms() as u64).div_ceil(1_000_000);
         bus.sync_display();
         cpu
-    }
-
-    /// A machine whose OpenGL can't draw the card says so once on the
-    /// screen, in a few words, and in the log. Before, `auto` said nothing.
-    #[test]
-    fn the_cpu_drawing_the_card_is_told_once() {
-        let mut cpu = machine();
-        for _ in 0..3 {
-            cpu.bus.toadforce_in_software("auto", "no depth (error 5)\nline 2");
-        }
-        let notices = crate::sound::take_notices(&mut cpu, &Default::default());
-        let [(title, detail)] = &notices[..] else {
-            panic!("{notices:?}");
-        };
-        assert!(title.contains("CPU"), "{title}");
-        assert!(detail.ends_with("no depth"), "{detail}");
     }
 
     /// Fill the 640x480 surface at `offset` with `colour`, as the

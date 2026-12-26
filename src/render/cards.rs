@@ -31,7 +31,9 @@ use std::path::Path;
 use std::rc::Rc;
 
 use super::Renderer;
-use super::host::{ToadForcePicture, VoodooRun, toadforce_on_gl, voodoo_on_gl};
+use super::host::{
+    Card, ToadForcePicture, VoodooRun, draws_in_software, toadforce_on_gl, voodoo_on_gl,
+};
 use crate::bus::Bus;
 use crate::setup_guard::{self, SetupGuard};
 use crate::toadforce::gl::{HostSlot, SETUP_CRASHED, SETUP_MARK};
@@ -57,8 +59,6 @@ pub struct CardsGl {
     voodoo: Rc<RefCell<Option<VoodooGl>>>,
     /// Why OpenGL can't draw the 3dfx card, once it couldn't.
     voodoo_failed: Option<String>,
-    /// Whether the log said why OpenGL doesn't draw the 3dfx card.
-    voodoo_said: bool,
     /// Whether the log said why a Banshee's 2D operations stay on the CPU.
     gpu_2d_said: bool,
     /// The mark that the 3dfx card's renderer is being set up, kept to
@@ -87,7 +87,6 @@ impl CardsGl {
             texture_barrier,
             voodoo: Rc::new(RefCell::new(None)),
             voodoo_failed: None,
-            voodoo_said: false,
             gpu_2d_said: false,
             voodoo_guard: None,
             toadforce: HostSlot::default(),
@@ -138,6 +137,9 @@ impl CardsGl {
         };
         if !want || self.voodoo_failed.is_some() {
             card.set_mirror(false);
+            if let Some(problem) = self.voodoo_failed.as_deref().filter(|_| want) {
+                draws_in_software(bus, Card::Voodoo, renderer, problem, true);
+            }
             self.drop_voodoo();
             return VoodooRun::default();
         }
@@ -227,13 +229,7 @@ impl CardsGl {
             card.set_mirror(false);
         }
         self.drop_voodoo();
-        if !std::mem::replace(&mut self.voodoo_said, true) {
-            bus.log_string(&format!(
-                "[3DFX] renderer={}: {}; the software renderer draws",
-                renderer.name(),
-                problem
-            ));
-        }
+        draws_in_software(bus, Card::Voodoo, renderer, &problem, true);
         self.voodoo_failed = Some(problem);
         VoodooRun { shown: false, changed: true }
     }
@@ -307,7 +303,7 @@ impl CardsGl {
             None
         };
         if let Some(problem) = problem {
-            bus.toadforce_in_software(renderer.name(), &problem);
+            draws_in_software(bus, Card::ToadForce, renderer, &problem, true);
         }
         // A link to a renderer that doesn't draw, or to a context that is
         // gone, goes.

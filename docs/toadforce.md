@@ -1177,7 +1177,9 @@ neither uploaded nor drawn. Every draw the renderer declines, a program's
 lock of a depth buffer and a saved state go through card memory, and each
 would have wrong depths with nothing to show it. A message on the screen
 tells the user, with the reason, as wherever OpenGL can't draw the card
-(`Bus::toadforce_in_software`).
+(`render::host::draws_in_software`, which the 3dfx cards share). No driver
+with such reads is known. For one, the depth could be read without sampling
+it, a bit at a time with the depth test.
 
 ### Scaling the picture
 

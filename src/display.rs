@@ -22,7 +22,9 @@ use crate::video::{self, Frame};
 use gl::{GlScreen, NoGl};
 use rust_dos::bus::Bus;
 use rust_dos::config_ui::Layer;
-use rust_dos::render::host::{ToadForcePicture, voodoo_on_gl};
+use rust_dos::render::host::{
+    Card, ToadForcePicture, draws_in_software, toadforce_on_gl, voodoo_on_gl,
+};
 use rust_dos::toadforce::Renderer as Renderer3d;
 use rust_dos::voodoo::{Renderer, VoodooSettings};
 use sdl3::VideoSubsystem;
@@ -48,6 +50,13 @@ pub fn display_size(width: u32, height: u32, aspect: AspectRatio) -> (u32, u32) 
     } else {
         ((height_scaled.div_ceil(u64::from(ratio_height))) as u32, height)
     }
+}
+
+/// Say that the CPU draws `card`, since the window has no OpenGL. `auto`
+/// settles for that, and only the log says it.
+fn no_opengl(bus: &mut Bus, card: Card, renderer: Renderer) {
+    let shown = renderer == Renderer::OpenGl;
+    draws_in_software(bus, card, renderer, "there is no OpenGL 3 here", shown);
 }
 
 /// A coordinate in logical pixels (`logical` of them across the picture)
@@ -106,11 +115,8 @@ pub struct Display<'a> {
     /// (`show_toadforce`), `shown` isn't compared, and it isn't kept up.
     /// The next frame without it is drawn whole.
     shown_stale: bool,
-    /// Why SDL's renderer, which has no OpenGL, doesn't draw the 3dfx
-    /// card although the settings ask for it, once said; and whether the
-    /// last picture shown was the card's OpenGL drew, which the texture
-    /// of `shown` isn't.
-    voodoo_said: bool,
+    /// Whether the last picture shown was the one OpenGL drew for the 3dfx
+    /// card, which the texture of `shown` isn't.
     voodoo_shown: bool,
     /// The ToadForce's picture the host renderer shows from its own
     /// copy at the next `present` (`show_toadforce`), with the card's
@@ -246,7 +252,6 @@ impl<'a> Display<'a> {
             shown_stale: false,
             shown_cursor: Vec::new(),
             redraw: true,
-            voodoo_said: false,
             voodoo_shown: false,
             toadforce_picture: None,
             layer_shown: None,
@@ -442,14 +447,8 @@ impl<'a> Display<'a> {
                 run.shown
             }
             Output::Sdl { .. } => {
-                if voodoo_on_gl(renderer)
-                    && bus.voodoo.is_some()
-                    && !std::mem::replace(&mut self.voodoo_said, true)
-                {
-                    bus.log_string(&format!(
-                        "[3DFX] renderer={}: there is no OpenGL 3 here; the software renderer draws",
-                        renderer.name()
-                    ));
+                if voodoo_on_gl(renderer) && bus.voodoo.is_some() {
+                    no_opengl(bus, Card::Voodoo, renderer);
                 }
                 false
             }
@@ -470,10 +469,8 @@ impl<'a> Display<'a> {
                 self.redraw |= gl.cards().run_toadforce(bus, renderer, scale, dir.as_deref());
             }
             Output::Sdl { .. } => {
-                // `auto` settles for the software renderer without a word
-                // where the window has no OpenGL.
-                if bus.toadforce() && renderer == Renderer3d::OpenGl {
-                    bus.toadforce_in_software(renderer.name(), "there is no OpenGL 3 here");
+                if toadforce_on_gl(renderer) && bus.toadforce() {
+                    no_opengl(bus, Card::ToadForce, renderer);
                 }
             }
         }
