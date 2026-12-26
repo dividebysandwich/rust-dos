@@ -1946,7 +1946,7 @@ fn depth_put_back(rig: &mut Rig, frames: u32) {
                 } else {
                     0xE000
                 };
-                let z = if depth.bytes() == 2 { z } else { z << 16 };
+                let z = if depth.bytes() == 2 { z } else { (z << 16) | (x ^ y) };
                 z.to_le_bytes()[..depth.bytes() as usize].to_vec()
             })
             .collect();
@@ -3901,7 +3901,7 @@ fn the_host_lights_and_fogs_by_the_cards_rules_at_the_ends() {
 /// The depth and the stencil that the renderer draws where an upload goes
 /// wrong (`draw_depth`) are read back as the same bits: every step of 16
 /// bits, and steps over the whole range of 24 with every stencil. A part of
-/// a buffer leaves the rest alone.
+/// a buffer leaves the rest alone, and so does one that is drawn larger.
 #[test]
 #[ignore = "requires a desktop OpenGL context"]
 fn drawn_depths_come_back_as_the_same_bits() {
@@ -3947,19 +3947,33 @@ fn drawn_depths_come_back_as_the_same_bits() {
         unsafe {
             host.enter();
             let (texture, _) = host.allocate(&surface, 1);
-            assert!(host.draw_depth(texture, format, whole, &want));
+            assert!(host.draw_depth(texture, format, whole, 1, &want));
             assert_eq!(differing(&mut host, texture, &want, "whole"), 0);
             // A part, with the pixels of another.
             let (left, top, width, height) = (37, 101, 90, 55);
             let part: Vec<u8> = (0..width * height)
                 .flat_map(|i| word(65535 - i).to_le_bytes().into_iter().take(bytes))
                 .collect();
-            assert!(host.draw_depth(texture, format, (left, top, width, height), &part));
+            assert!(host.draw_depth(texture, format, (left, top, width, height), 1, &part));
             for (y, row) in part.chunks_exact(width as usize * bytes).enumerate() {
                 let at = ((top + y as u32) * SIDE + left) as usize * bytes;
                 want[at..at + row.len()].copy_from_slice(row);
             }
             assert_eq!(differing(&mut host, texture, &want, "a part"), 0);
+            // Another one, whose pixels are blocks of 3 host pixels a side.
+            let (left, top, width, height, times) = (5, 7, 20, 11, 3);
+            let part: Vec<u8> = (0..width * height)
+                .flat_map(|i| word(97 * i).to_le_bytes().into_iter().take(bytes))
+                .collect();
+            assert!(host.draw_depth(texture, format, (left, top, width, height), times, &part));
+            for y in 0..height * times {
+                for x in 0..width * times {
+                    let from = (y / times * width + x / times) as usize * bytes;
+                    let at = ((top + y) * SIDE + left + x) as usize * bytes;
+                    want[at..at + bytes].copy_from_slice(&part[from..from + bytes]);
+                }
+            }
+            assert_eq!(differing(&mut host, texture, &want, "larger"), 0);
             host.delete_copies(&[texture]);
             host.leave();
         }
