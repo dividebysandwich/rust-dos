@@ -26,22 +26,24 @@ const TLB_ENTRIES: usize = 1024;
 /// written, or whose dirty bit isn't set yet, has a write tag of 0, so
 /// writes to it walk the page tables. `repr(C)`, and 32 bytes: the dynamic
 /// recompiler's code looks translations up itself (see `layout`), at the
-/// linear address shifted right by 7 and masked.
+/// linear address shifted right by 7 and masked. ARM64's loads a tag and
+/// what goes with it as a pair, so the physical address is between its two
+/// tags, and the difference between the recompiler's.
 #[derive(Clone, Copy)]
 #[repr(C, align(32))]
 pub(crate) struct TlbEntry {
     read_tag: u32,
-    write_tag: u32,
     /// Physical address of the page.
     phys: u32,
-    /// For the x86-64 recompiler's code, where the page is plain RAM (see
+    write_tag: u32,
+    /// For the recompiler's code, where the page is plain RAM (see
     /// `Bus::is_plain_ram`): the linear address of the page, for reads and
     /// for writes as the tags allow them, and what to add to a linear
     /// address in it for the physical one. Elsewhere the tags are 1, which
     /// no page's address is, so the code takes its slow path.
     jit_read: u32,
-    jit_write: u32,
     jit_delta: u32,
+    jit_write: u32,
 }
 
 const EMPTY: TlbEntry = TlbEntry { read_tag: 0, write_tag: 0, phys: 0, jit_read: 1, jit_write: 1, jit_delta: 0 };

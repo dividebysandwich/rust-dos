@@ -789,6 +789,11 @@ fn d(x: X) -> u8 {
     8 + x.0
 }
 
+/// A TLB entry's size as a shift, and the bits of its offset in its set.
+const TLB_ENTRY_SHIFT: u32 = layout::TLB_ENTRY_SIZE.trailing_zeros();
+const TLB_INDEX: u32 = ((layout::TLB_SET - 1) << TLB_ENTRY_SHIFT) as u32;
+const _: () = assert!(layout::TLB_ENTRY_SIZE.is_power_of_two() && layout::TLB_SET.is_power_of_two());
+
 /// Host register of a temporary.
 fn r(t: T) -> u8 {
     24 + t.0
@@ -865,7 +870,9 @@ enum Slow {
     /// A memory operand of `size` bytes at physical address `addr` (a
     /// register) that isn't plain RAM: within a page, its handle is that
     /// address with `DEV_BIT`; else it goes on to `slow`, the `MemRef`.
-    Dev { at: DynamicLabel, back: DynamicLabel, slow: DynamicLabel, t: T, addr: u8, size: u8 },
+    /// With `tlb` (whether it is written), `addr` is its linear address,
+    /// whose page has to be in the TLB.
+    Dev { at: DynamicLabel, back: DynamicLabel, slow: DynamicLabel, t: T, addr: u8, size: u8, tlb: Option<bool> },
 }
 
 /// A conditional jump the block goes on after (`block::SIDE_EXITS`): its
@@ -2158,13 +2165,20 @@ impl Gen<'_> {
                         ; b =>stub
                     );
                 }
-                Slow::Dev { at, back, slow, t, addr, size } => {
+                Slow::Dev { at, back, slow, t, addr, size, tlb } => {
                     dynasm!(self.ops
                         ; .arch aarch64
                         ; =>at
                         ; and w1, W(addr), 0xFFF
                         ; cmp w1, 0x1000 - size as u32
                         ; b.hi =>slow
+                    );
+                    if let Some(write) = tlb {
+                        self.tlb_phys(addr, write, slow);
+                    }
+                    let addr = if tlb.is_some() { 0 } else { addr };
+                    dynasm!(self.ops
+                        ; .arch aarch64
                         ; orr XSP(r(t)), X(addr), 1u64 << DEV_BIT
                         ; b =>back
                     );
@@ -3360,10 +3374,11 @@ impl Gen<'_> {
         let last = size32 - 1;
         // W0 = the linear address: a flat segment's is the offset (a wrap
         // past 4 GB goes past the end of RAM below; with paging off and the
-        // A20 gate open, it is the physical address in T itself), else the
+        // A20 gate open, it is the physical address in T itself, and with
+        // both on, the TLB's lookup takes it from there), else the
         // segment's limit and type are checked as `seg_linear` does, and
         // its base added.
-        let addr = if flat && !paging && a20 { t_ } else { 0 };
+        let addr = if flat && a20 { t_ } else { 0 };
         if flat {
             if addr == 0 {
                 dynasm!(self.ops ; .arch aarch64 ; mov w0, W(t_));
@@ -3397,6 +3412,38 @@ impl Gen<'_> {
             self.field(Access::Ldr32, 2, seg_field(seg, layout::SEG_BASE));
             dynasm!(self.ops ; .arch aarch64 ; add w0, W(t_), w2);
         }
+        if paging && a20 {
+            // As x86-64's: the entry's tag for this code must be the last
+            // byte's page, which an operand in two pages and a page that
+            // isn't plain RAM miss, and its delta takes the address to RAM.
+            const _: () = assert!(
+                layout::TLB_JIT_READ + 4 == layout::TLB_JIT_DELTA && layout::TLB_JIT_DELTA + 4 == layout::TLB_JIT_WRITE
+            );
+            self.tlb_entry(addr);
+            if size > 1 {
+                dynasm!(self.ops ; .arch aarch64 ; add w1, WSP(addr), last ; and w1, w1, !0xFFFu32);
+            } else {
+                dynasm!(self.ops ; .arch aarch64 ; and w1, W(addr), !0xFFFu32);
+            }
+            let (dev, delta) = (self.ops.new_dynamic_label(), layout::TLB_JIT_DELTA as i32);
+            if write {
+                dynasm!(self.ops ; .arch aarch64 ; ldp w4, w5, [x6, delta]);
+            } else {
+                dynasm!(self.ops ; .arch aarch64 ; ldp w5, w4, [x6, delta - 4]);
+            }
+            dynasm!(self.ops
+                ; .arch aarch64
+                ; cmp w5, w1
+                ; b.ne =>dev
+                ; add W(t_), W(addr), w4
+            );
+            self.ram_back = Some((t, back));
+            let desc = memref_desc(seg, size, write, slot);
+            let fail = self.fail();
+            self.slow.push(Slow::Dev { at: dev, back, slow: at, t, addr, size, tlb: Some(write) });
+            self.slow.push(Slow::MemRef { at, back, t, desc, fail });
+            return;
+        }
         if paging || !a20 {
             // An operand in two pages takes two translations (or with the
             // A20 gate closed, may wrap around at a megabyte).
@@ -3410,32 +3457,7 @@ impl Gen<'_> {
             }
         }
         if paging {
-            // The page's entry (linear address >> 12) in the TLB's set of
-            // the privilege level, whose tag must be the page + 1.
-            let tag = (if write { layout::TLB_WRITE_TAG } else { layout::TLB_READ_TAG }) as u32;
-            let set = if bits & super::ENV_USER != 0 { layout::TLB_SET as u32 } else { 0 };
-            dynasm!(self.ops
-                ; .arch aarch64
-                ; lsr w1, w0, 12
-                ; and w3, w1, (layout::TLB_SET - 1) as u32
-            );
-            if set != 0 {
-                dynasm!(self.ops ; .arch aarch64 ; add w3, w3, set);
-            }
-            self.mov32(4, layout::TLB_ENTRY_SIZE as u32);
-            dynasm!(self.ops
-                ; .arch aarch64
-                ; umull x3, w3, w4
-                ; ldr x6, [x20, CTX_TLB as u32]
-                ; add x6, x6, x3
-                ; ldr w5, [x6, tag]
-                ; add w1, w1, 1
-                ; cmp w5, w1
-                ; b.ne =>at
-                ; ldr w5, [x6, layout::TLB_PHYS as u32]
-                ; and w0, w0, 0xFFF
-                ; orr w0, w0, w5
-            );
+            self.tlb_phys(addr, write, at);
         }
         if !a20 {
             dynasm!(self.ops ; .arch aarch64 ; and w0, w0, !0x10_0000u32);
@@ -3493,8 +3515,53 @@ impl Gen<'_> {
         self.ram_back = Some((t, back));
         let desc = memref_desc(seg, size, write, slot);
         let fail = self.fail();
-        self.slow.push(Slow::Dev { at: dev, back, slow: at, t, addr, size });
+        self.slow.push(Slow::Dev { at: dev, back, slow: at, t, addr, size, tlb: None });
         self.slow.push(Slow::MemRef { at, back, t, desc, fail });
+    }
+
+    /// X6 = the TLB's entry for the page of the linear address in W`addr`,
+    /// in the set of the privilege level. W3 is changed.
+    fn tlb_entry(&mut self, addr: u8) {
+        let set = self.tlb_set();
+        dynasm!(self.ops
+            ; .arch aarch64
+            ; lsr w3, W(addr), 12 - TLB_ENTRY_SHIFT
+            ; ldr x6, [x20, set]
+            ; and w3, w3, TLB_INDEX
+            ; add x6, x6, x3
+        );
+    }
+
+    /// Where the context has the TLB's set of the privilege level.
+    fn tlb_set(&self) -> u32 {
+        CTX_TLB as u32 + if self.env.bits & super::ENV_USER != 0 { 8 } else { 0 }
+    }
+
+    /// W0 = the physical address of the linear one in W`addr`, from the
+    /// TLB; to `miss`, with W`addr` as it is, where the TLB doesn't have
+    /// its page for a read, or for a write (`write`). W1, W3 to W5 and X6
+    /// are changed.
+    fn tlb_phys(&mut self, addr: u8, write: bool, miss: DynamicLabel) {
+        const _: () = assert!(
+            layout::TLB_READ_TAG + 4 == layout::TLB_PHYS && layout::TLB_PHYS + 4 == layout::TLB_WRITE_TAG
+        );
+        self.tlb_entry(addr);
+        let phys = layout::TLB_PHYS as i32;
+        if write {
+            dynasm!(self.ops ; .arch aarch64 ; ldp w4, w5, [x6, phys]);
+        } else {
+            dynasm!(self.ops ; .arch aarch64 ; ldp w5, w4, [x6, phys - 4]);
+        }
+        // The tag is the page + 1.
+        dynasm!(self.ops
+            ; .arch aarch64
+            ; lsr w1, W(addr), 12
+            ; add w1, w1, 1
+            ; cmp w5, w1
+            ; b.ne =>miss
+            ; and w0, W(addr), 0xFFF
+            ; orr w0, w0, w4
+        );
     }
 
     /// Set (Some(true)), clear or complement the flags in `mask`, in W28
@@ -4618,27 +4685,11 @@ impl Gen<'_> {
             ; b.ne =>miss
         );
         if self.env.bits & super::ENV_PAGING != 0 {
-            // The TLB entry of the page in the set of the privilege level.
-            let set = if self.env.bits & super::ENV_USER != 0 { layout::TLB_SET as u32 } else { 0 };
+            dynasm!(self.ops ; .arch aarch64 ; ldr w4, [x2, g + GUARD_PAGE as u32]);
+            self.page_entry();
             dynasm!(self.ops
                 ; .arch aarch64
-                ; ldr w4, [x2, g + GUARD_PAGE as u32]
-                ; and w3, w4, (layout::TLB_SET - 1) as u32
-            );
-            if set != 0 {
-                dynasm!(self.ops ; .arch aarch64 ; add w3, w3, set);
-            }
-            self.mov32(5, layout::TLB_ENTRY_SIZE as u32);
-            dynasm!(self.ops
-                ; .arch aarch64
-                ; umull x3, w3, w5
-                ; ldr x6, [x20, CTX_TLB as u32]
-                ; add x6, x6, x3
-                ; add w4, w4, 1
-                ; ldr w5, [x6, layout::TLB_READ_TAG as u32]
-                ; cmp w4, w5
                 ; b.ne =>miss
-                ; ldr w5, [x6, layout::TLB_PHYS as u32]
                 ; ldr w3, [x2, g + GUARD_PHYS as u32]
                 ; cmp w5, w3
                 ; b.ne =>miss
@@ -4657,61 +4708,46 @@ impl Gen<'_> {
     fn guarded(&mut self, slot: usize) {
         let stub = *self.stubs[slot].get_or_insert_with(|| self.ops.new_dynamic_label());
         let g = DATA_GUARDS as u32 + slot as u32 * GUARD_SIZE as u32;
-        let (g_cs, g_a20, g_paging, g_page, g_phys) = (
-            g + GUARD_CS_BASE as u32,
-            g + GUARD_A20 as u32,
-            g + GUARD_PAGING as u32,
-            g + GUARD_PAGE as u32,
-            g + GUARD_PHYS as u32,
-        );
         self.field(Access::Ldr32, 2, seg_field(Seg::CS, layout::SEG_BASE));
-        dynasm!(self.ops ; .arch aarch64 ; ldr w3, [x1, g_cs] ; cmp w2, w3 ; b.ne =>stub);
-        self.field(Access::Ldr32, 2, layout::A20_MASK);
-        dynasm!(self.ops ; .arch aarch64 ; ldr w3, [x1, g_a20] ; cmp w2, w3 ; b.ne =>stub);
-        let go = self.ops.new_dynamic_label();
-        self.field(Access::Ldr32, 2, layout::CR0);
         dynasm!(self.ops
             ; .arch aarch64
-            ; lsr w2, w2, 31
-            ; ldr w3, [x1, g_paging]
+            ; ldr w3, [x1, g + GUARD_CS_BASE as u32]
             ; cmp w2, w3
             ; b.ne =>stub
-            ; cbz w2, =>go
         );
-        let (fetch, back) = (self.ops.new_dynamic_label(), self.ops.new_dynamic_label());
-        self.slow.push(Slow::Fetch { at: fetch, back, go, stub, slot });
-        dynasm!(self.ops
-            ; .arch aarch64
-            ; =>back
-            // The TLB entry of the page in the set of the privilege level.
-            ; ldr w4, [x1, g_page]
-            ; and w3, w4, (layout::TLB_SET - 1) as u32
-        );
-        self.field(Access::Ldr8, 2, layout::CPL);
-        dynasm!(self.ops
-            ; .arch aarch64
-            ; cmp w2, 3
-            ; b.ne >supervisor
-            ; add w3, w3, layout::TLB_SET as u32
-            ; supervisor:
-        );
-        self.mov32(5, layout::TLB_ENTRY_SIZE as u32);
-        dynasm!(self.ops
-            ; .arch aarch64
-            ; umull x3, w3, w5
-            ; ldr x6, [x20, CTX_TLB as u32]
-            ; add x6, x6, x3
-            ; add w4, w4, 1
-            ; ldr w5, [x6, layout::TLB_READ_TAG as u32]
-            ; cmp w4, w5
-            ; b.ne =>fetch
-            ; ldr w5, [x6, layout::TLB_PHYS as u32]
-            ; ldr w3, [x1, g_phys]
-            ; cmp w5, w3
-            ; b.ne =>stub
-            ; =>go
-        );
+        // The A20 gate and paging are as the link was made, as on x86-64.
+        if self.env.bits & super::ENV_PAGING != 0 {
+            let (fetch, back) = (self.ops.new_dynamic_label(), self.ops.new_dynamic_label());
+            let go = self.ops.new_dynamic_label();
+            self.slow.push(Slow::Fetch { at: fetch, back, go, stub, slot });
+            dynasm!(self.ops ; .arch aarch64 ; =>back ; ldr w4, [x1, g + GUARD_PAGE as u32]);
+            self.page_entry();
+            dynasm!(self.ops
+                ; .arch aarch64
+                ; b.ne =>fetch
+                ; ldr w3, [x1, g + GUARD_PHYS as u32]
+                ; cmp w5, w3
+                ; b.ne =>stub
+                ; =>go
+            );
+        }
         self.link_jump(slot);
+    }
+
+    /// W5 = the physical address of page W4 from its TLB entry, in the set
+    /// of the privilege level, and the host's Z set if the entry is that
+    /// page's. W3, W4 and X6 are changed.
+    fn page_entry(&mut self) {
+        let (set, tag) = (self.tlb_set(), layout::TLB_READ_TAG as i32);
+        dynasm!(self.ops
+            ; .arch aarch64
+            ; and w3, w4, (layout::TLB_SET - 1) as u32
+            ; ldr x6, [x20, set]
+            ; add w4, w4, 1
+            ; add x6, x6, x3, lsl TLB_ENTRY_SHIFT
+            ; ldp w3, w5, [x6, tag]
+            ; cmp w4, w3
+        );
     }
 
     /// The jump of link `slot`: to its stub, until the engine makes it a
