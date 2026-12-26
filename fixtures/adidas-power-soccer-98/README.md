@@ -91,7 +91,7 @@ Main at 30ff6bb17, with 0.0.13, has other pictures at 12, 14, 18, 50 and
 
 ### Results
 
-Build: df8c502ab. One run.
+Build: 79f67c724. One run.
 
 | Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers | Audio peak |
 |---|---|---|---|---|---|
