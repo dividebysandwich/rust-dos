@@ -134,10 +134,10 @@ that code with `if`s runs in fewer, longer blocks:
   there in the code. Where taken, the code brings the counts to where they
   are at the target but for the instructions it skipped (the instruction
   count is counted per position in the block, so it takes the skipped
-  ones off), and the cached registers and flags to where the
-  code at the target has them; that code knows only what holds both ways
-  (an FPU guard's checks). The flags plan computes the flags at the
-  target (`flags::plan`).
+  ones off), and the cached registers and flags to where the code at the
+  target has them; that code knows only what holds both ways (an FPU
+  guard's checks). The flags plan computes the flags at the target
+  (`flags::plan`).
 - A jump out of the block leaves through a link of its own where taken
   (`SIDE_LINK`, up to `SIDE_EXITS` of them), with the counts of the
   instructions up to it. The block ends at the one after them.

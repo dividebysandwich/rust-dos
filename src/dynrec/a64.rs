@@ -2253,10 +2253,10 @@ impl Gen<'_> {
             mov64(&mut self.ops, 1, &crate::profile::WORD as *const _ as u64);
             dynasm!(self.ops ; .arch aarch64 ; str x0, [x1]);
         }
-        self.field(Access::Ldr64, 0, layout::ICOUNT);
-        self.field(Access::Ldr64, 1, layout::DEADLINE);
+        const _: () = assert!(layout::DEADLINE == layout::ICOUNT + 8 && layout::ICOUNT - HI <= 504);
         dynasm!(self.ops
             ; .arch aarch64
+            ; ldp x0, x1, [X(HIB), (layout::ICOUNT - HI) as i32]
             ; add x0, x0, n
             ; cmp x0, x1
             ; b.hi =>deadline
@@ -2270,15 +2270,17 @@ impl Gen<'_> {
                 ; b.lo =>limit
             );
         }
-        self.mov32(2, data.chunk_first * 4);
-        dynasm!(self.ops ; .arch aarch64 ; ldr w0, [x22, x2]);
-        for _ in data.chunk_first + 1..=data.chunk_last {
-            dynasm!(self.ops
-                ; .arch aarch64
-                ; add x2, x2, 4
-                ; ldr w3, [x22, x2]
-                ; add w0, w0, w3
-            );
+        let at = data.chunk_first * 4;
+        if at >> 12 < 4096 {
+            dynasm!(self.ops ; .arch aarch64 ; add x2, x22, at >> 12, lsl 12);
+        } else {
+            self.mov32(2, at & !0xFFF);
+            dynasm!(self.ops ; .arch aarch64 ; add x2, x22, x2);
+        }
+        // (A block's chunks are in a page or two: within a load's reach.)
+        dynasm!(self.ops ; .arch aarch64 ; ldr w0, [x2, at & 0xFFF]);
+        for k in 1..=data.chunk_last - data.chunk_first {
+            dynasm!(self.ops ; .arch aarch64 ; ldr w3, [x2, (at & 0xFFF) + 4 * k] ; add w0, w0, w3);
         }
         // The sum they had is in the code where that can be changed later:
         // the block's data and its address would each take a load from a
