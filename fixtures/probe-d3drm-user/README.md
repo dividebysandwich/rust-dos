@@ -162,6 +162,15 @@ It does the same, with these differences:
   in the logs.
 - That each Render sets the filters is assumed. The logs only have what a
   mesh does.
+- A decal out of the view isn't cleared by the next Tick, as a mesh isn't.
+  The log only has one in view.
+- After a Configure with several buffers, the next Tick clears the whole
+  viewport and the ones after it don't, as after a ForceUpdate. The log only
+  has a Configure with one buffer.
+- A Tick without an error after a Render with one leaves the device in its
+  scene. The log only has Ticks with an error there.
+- The device holds the last texture's surface after a Render, as after
+  SetTexture. The logs don't have its references.
 - What a bitmap lacks at its end is 0. Images with a side over 16384 or more
   than 16 million pixels aren't read.
 - After a SetViewport on GetDirect3DViewport's viewport, GetViewport gives

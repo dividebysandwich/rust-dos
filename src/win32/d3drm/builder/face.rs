@@ -214,11 +214,13 @@ pub(in crate::win32::d3drm) fn add_vertex(cpu: &mut Cpu, args: &[u32]) -> Option
         let new = [b.points.len() as u32 - 1, b.normals.len() as u32 - 1];
         b.faces[i].corners.push(new);
         let across = b.across(&b.faces[i]);
-        if before == [0.0; 3] {
-            // Its first three corners: until then it faces nowhere, and they
-            // all get the way that it faces now.
+        if b.faces[i].corners.len() == 3 {
+            // Until its third corner it faces nowhere. Those that have no
+            // normal yet all get the way that it faces now.
             for [_, normal] in b.faces[i].corners.clone() {
-                if let Some(normal) = b.normals.get_mut(normal as usize) {
+                if let Some(normal) = b.normals.get_mut(normal as usize)
+                    && *normal == [0.0; 3]
+                {
                     *normal = across;
                 }
             }

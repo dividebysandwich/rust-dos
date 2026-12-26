@@ -8360,6 +8360,55 @@ fn retained_user_visuals_change_the_scene_like_windows() {
 
 /// Windows 98 SE, rest-win98se.txt in fixtures/probe-d3drm-user: a Tick
 /// moves a scene that no viewport shows too.
+/// The viewport still names its camera then, and a Tick would give that
+/// frame's freed block memory for a matrix.
+#[test]
+fn a_retained_tick_leaves_a_camera_released_too_often() {
+    const CAMERA: u32 = 0x70;
+    const PORT: u32 = 0x74;
+    const BLOCK: u32 = 0x78;
+    const BEFORE: u32 = 0xa00;
+    const AFTER: u32 = 0xa80;
+    // A frame's five interfaces, up to its references.
+    const WORDS: u32 = 10;
+    let mut count = 0;
+    let (exe, base) = retained_program(|a, l, c| {
+        let copy = |a: &mut CodeAssembler, to: u32| -> Result<(), IcedError> {
+            a.mov(esi, dword_ptr(l.at(BLOCK)))?;
+            for i in 0..WORDS {
+                a.mov(eax, dword_ptr(esi + 4 * i))?;
+                a.mov(dword_ptr(l.at(to + 4 * i)), eax)?;
+            }
+            Ok(())
+        };
+        retained_scene(a, l, c)?;
+        c.com(a, l, ROOT2, 4, &[Arg::I(0), Arg::At(CAMERA)])?;
+        a.mov(eax, dword_ptr(l.at(CAMERA)))?;
+        a.mov(dword_ptr(l.at(BLOCK)), eax)?;
+        let mut args = vec![Arg::Val(WRAPPER), Arg::Val(CAMERA)];
+        args.extend([0, 0, 160, 80].map(Arg::I));
+        args.push(Arg::At(PORT));
+        c.com(a, l, ROOT2, 20, &args)?;
+        // The program's reference and the viewport's.
+        c.com(a, l, CAMERA, 2, &[])?;
+        c.com(a, l, CAMERA, 2, &[])?;
+        copy(a, BEFORE)?;
+        c.com(a, l, ROOT2, 34, &[Arg::I(0)])?;
+        c.com(a, l, ROOT2, 34, &[Arg::I(0)])?;
+        copy(a, AFTER)?;
+        count = c.next;
+        Ok(())
+    });
+    let mut cpu = machine("retained_gone_camera", exe);
+    run_until_done(&mut cpu, base);
+    let r = &results(&cpu, base, count)[10..];
+    let n = r.len();
+    assert_eq!(r[n - 4..], [1, 0, 0, 0], "{r:X?}");
+    let [before, after]: [Vec<u32>; 2] = [BEFORE, AFTER]
+        .map(|from| (0..WORDS).map(|i| peek(&cpu, base + from + 4 * i)).collect());
+    assert_eq!(before, after);
+}
+
 #[test]
 fn a_retained_tick_moves_every_scene_like_windows() {
     const HIDDEN: u32 = 0x70;

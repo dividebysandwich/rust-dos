@@ -252,6 +252,9 @@ for these:
   its lower corner is 1e30 and its upper one -1e30.
 - GetVertexIndex and GetTextureCoordinateIndex give the number of the corner
   in a face without a builder.
+- A third corner gives its normal to those of the face that have none. The
+  log has faces that got all three with AddVertex, and none with corners in
+  line.
 - A face whose builder is gone gives the direction of its first three
   corners. On Windows it keeps the one it had in the builder ("after the
   builder" in `faces.c`'s log).

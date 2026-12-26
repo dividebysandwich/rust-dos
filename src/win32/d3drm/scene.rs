@@ -234,12 +234,12 @@ pub(super) fn with<T>(cpu: &mut Cpu, base: u32, f: impl FnOnce(&mut Frame) -> T)
     state(cpu, |s| f(s.frames.entry(base).or_default()))
 }
 
-/// Whether the frame `base` is there still.
 /// Every frame.
 pub(super) fn frames(cpu: &mut Cpu) -> Vec<u32> {
     state(cpu, |s| s.frames.keys().copied().collect())
 }
 
+/// Whether the frame `base` is there still.
 pub(super) fn has(cpu: &mut Cpu, base: u32) -> bool {
     state(cpu, |s| s.frames.contains_key(&base))
 }

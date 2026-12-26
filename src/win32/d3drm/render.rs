@@ -415,7 +415,10 @@ pub(super) fn tick(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
     }
     let mut tops = scene::frames(cpu);
-    tops.retain(|&node| frame::above(cpu, node) == 0);
+    // A viewport's camera that was released too often is in the list too.
+    tops.retain(|&node| {
+        frame::object(cpu, node) == Some((frame::FIRST, node)) && frame::above(cpu, node) == 0
+    });
     let mut room = true;
     for &top in &tops {
         for (node, _) in tree::<false>(cpu, top) {
@@ -888,8 +891,18 @@ impl Scene {
         for shown in shown {
             let part = scene::state(cpu, |s| {
                 if let Some(texture) = s.textures.get(&shown.mesh) {
+                    if shown.surface == 0 {
+                        return None;
+                    }
                     let ([left, top], [width, height], depth) = decal(&self.view, shown, texture);
                     let corners = [[left, top, depth], [left + width, top - height, depth]];
+                    let ends = corners.map(|[x, y, z]| {
+                        let [x, y, z] = [x, y, z].map(f32::to_bits);
+                        [x, y, z, 0, 0, 0, 0, 0, 0]
+                    });
+                    if Bounds::of(&ends).hidden(&self.view.projection, &IDENTITY) {
+                        return None;
+                    }
                     return on_screen(&corners, &self.view.projection, &IDENTITY, whole);
                 }
                 let mesh = s.meshes.get_mut(&shown.mesh)?;
