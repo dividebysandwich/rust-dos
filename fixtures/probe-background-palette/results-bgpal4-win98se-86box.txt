@@ -1,0 +1,247 @@
+Windows c0000a04
+  mode 640x480x8: 0
+a memory DC has it, then DeleteDC, flags 5
+  old, front (0bfe): realize 236, changed 3 by owner
+    system 10-245=11:0 (1)
+  filler 0c02
+  DeleteObject 0001
+  its type 0005
+  its type 0005
+  its type 0005
+  new, behind (0c02): realize 0, changed 0 by none
+    system 10-245=11:0 (1)
+  third, behind (0bea): realize 0, changed 0 by none
+    system 10-245=11:0 (1)
+a memory DC has it, then another is selected, flags 5
+  old, front (0bfe): realize 236, changed 3 by owner
+    system 10-245=11:0 (1)
+  filler 0c02
+  DeleteObject 0001
+  its type 0005
+  deselected 0bfe
+  its type 0005
+  its type 0005
+  new, behind (0c02): realize 0, changed 0 by none
+    system 10-245=11:0 (1)
+  third, behind (0c0e): realize 0, changed 0 by none
+    system 10-245=11:0 (1)
+a window's DC has it, then another is selected, flags 5
+  old, front (0c02): realize 236, changed 3 by owner
+    system 10-245=11:0 (1)
+  filler 0c0e
+  DeleteObject 0001
+  its type 0005
+  deselected 0c02
+  its type 0005
+  its type 0005
+  new, behind (0c0e): realize 0, changed 0 by none
+    system 10-245=11:0 (1)
+  third, behind (0bfe): realize 0, changed 0 by none
+    system 10-245=11:0 (1)
+a memory DC's saved state has it, then DeleteDC, flags 5
+  old, front (0c0e): realize 236, changed 3 by owner
+    system 10-245=11:0 (1)
+  filler 0bfe
+  DeleteObject 0001
+  its type 0005
+  its type 0005
+  its type 0005
+  new, behind (0bfe): realize 0, changed 0 by none
+    system 10-245=11:0 (1)
+  third, behind (0c02): realize 0, changed 0 by none
+    system 10-245=11:0 (1)
+a memory DC has it, then DeleteDC, and DeleteObject again, flags 5
+  old, front (0bfe): realize 236, changed 3 by owner
+    system 10-245=11:0 (1)
+  filler 0c02
+  DeleteObject 0001
+  its type 0005
+  its type 0005
+  its type 0005
+  DeleteObject again 0001
+  new, behind (0bfe): realize 236, changed 3 by owner
+    system 10-245=77:0 (1)
+  third, behind (0c02): realize 0, changed 0 by none
+    system 10-245=77:0 (1)
+a memory DC of a 16-bit mode has it, then DeleteDC, flags 5
+  old, front (0bfe): realize 236, changed 3 by owner
+    system 10-245=11:0 (1)
+  filler 0c02
+  mode 640x480x16: 0
+  DeleteObject 0001
+  its type 0005
+  its type 0005
+  its type 0005
+  mode 640x480x8: 0
+  new, behind (0c1a): realize 0, changed 0 by none
+    system 10-245=11:0 (1)
+  third, behind (09ce): realize 0, changed 0 by none
+    system 10-245=11:0 (1)
+a memory DC has it, then DeleteDC, flags 0
+  old, front (0c1a): realize 236, changed 3 by owner
+    system 10-245=11:0 (1)
+  filler 09ce
+  DeleteObject 0001
+  its type 0005
+  its type 0005
+  its type 0005
+  new, behind (09ce): realize 236, changed 0 by none
+    system 10-245=11:0 (1)
+  third, behind (0bfe): realize 236, changed 0 by none
+    system 10-245=11:0 (1)
+a memory DC has it, then another is selected, flags 0
+  old, front (09ce): realize 236, changed 3 by owner
+    system 10-245=11:0 (1)
+  filler 0bfe
+  DeleteObject 0001
+  its type 0005
+  deselected 09ce
+  its type 0005
+  its type 0005
+  new, behind (0bfe): realize 236, changed 0 by none
+    system 10-245=11:0 (1)
+  third, behind (0c1a): realize 236, changed 0 by none
+    system 10-245=11:0 (1)
+a window's DC has it, then another is selected, flags 0
+  old, front (0bfe): realize 236, changed 3 by owner
+    system 10-245=11:0 (1)
+  filler 0c1a
+  DeleteObject 0001
+  its type 0005
+  deselected 0bfe
+  its type 0005
+  its type 0005
+  new, behind (0c1a): realize 236, changed 0 by none
+    system 10-245=11:0 (1)
+  third, behind (09ce): realize 236, changed 0 by none
+    system 10-245=11:0 (1)
+a memory DC's saved state has it, then DeleteDC, flags 0
+  old, front (0c1a): realize 236, changed 3 by owner
+    system 10-245=11:0 (1)
+  filler 09ce
+  DeleteObject 0001
+  its type 0005
+  its type 0005
+  its type 0005
+  new, behind (09ce): realize 236, changed 0 by none
+    system 10-245=11:0 (1)
+  third, behind (0bfe): realize 236, changed 0 by none
+    system 10-245=11:0 (1)
+a memory DC has it, then DeleteDC, and DeleteObject again, flags 0
+  old, front (09ce): realize 236, changed 3 by owner
+    system 10-245=11:0 (1)
+  filler 0bfe
+  DeleteObject 0001
+  its type 0005
+  its type 0005
+  its type 0005
+  DeleteObject again 0001
+  new, behind (09ce): realize 236, changed 3 by owner
+    system 10-245=77:0 (1)
+  third, behind (0bfe): realize 236, changed 0 by none
+    system 10-245=77:0 (1)
+a memory DC of a 16-bit mode has it, then DeleteDC, flags 0
+  old, front (09ce): realize 236, changed 3 by owner
+    system 10-245=11:0 (1)
+  filler 0bfe
+  mode 640x480x16: 0
+  DeleteObject 0001
+  its type 0005
+  its type 0005
+  its type 0005
+  mode 640x480x8: 0
+  new, behind (0c22): realize 236, changed 0 by none
+    system 10-245=11:0 (1)
+  third, behind (08a2): realize 236, changed 0 by none
+    system 10-245=11:0 (1)
+the one in front realized again, flags 5
+  old, front (0c22): realize 100, changed 3 by owner
+    system 10-109=11:0 110-245=ee:100 (2)
+  filler 08a2
+  new, behind (08a2): realize 50, changed 0 by none
+    system 10-109=11:0 110-159=77:0 160-245=ee:150 (3)
+  old, front again (0c22): realize 0, changed 0 by none
+    system 10-109=11:0 110-159=77:0 160-245=ee:150 (3)
+  third, behind (09ce): realize 50, changed 0 by none
+    system 10-109=11:0 110-159=77:0 160-209=33:0 210-245=ee:200 (4)
+  AnimatePalette 0001
+    system 10-109=11:0 110-159=77:0 160-209=33:0 210-245=ee:200 (4)
+  new again (08a2): realize 0, changed 0 by none
+    system 10-109=11:0 110-159=77:0 160-209=33:0 210-245=ee:200 (4)
+  static colours ffffff@159 0000ff@159 000000@110 c0c0c0@159 fefefe@159 0101fe@159 5a7703@113 5a3303@113
+  old unrealized, front (0c22): realize 100, changed 3 by dialog
+    system 10-109=11:0 110-159=77:0 160-209=33:0 210-245=ee:200 (4)
+  new again (08a2): realize 0, changed 0 by none
+    system 10-109=11:0 110-159=99:0 160-209=33:0 210-245=ee:200 (4)
+  fourth, front (0c16): realize 120, changed 3 by dialog
+    system 10-129=44:0 130-159=99:20 160-209=33:0 210-245=ee:200 (4)
+  old, behind and not realized
+    dibpal 0-99@10 (1)
+    dibrgb 0-99@10 (1)
+    pixel  0-99@10 (1)
+    brush  0-99@10 (1)
+    nearest 0:5a1100/800000 25:5a1119/800000 50:5a1132/800000 75:5a114b/800080
+    palrgb 0-99@10 (1)
+    pen    0-99@10 (1)
+    textbk 0-99@10 (1)
+    text   0-99@10 (1)
+    dib24  0-0@14 1-1@14 2-2@14 3-3@14 4-4@14 5-5@14 6-6@14 7-7@14 8-8@22 9-9@22 10-10@22 11-11@22 (100)
+    diboff 0-99@10 (1)
+    blt    0-99@10 (1)
+    nearest in a memory DC 5a1163
+    nearest palrgb 5a1163/5a1163 past the end 5a1100
+    ddb    0-99@10 (1)
+  static colours ffffff@109 0000ff@109 000000@10 c0c0c0@109 fefefe@109 0101fe@109 5a7703@13 5a3303@13
+the one in front realized again, flags 0
+  old, front (09ce): realize 100, changed 3 by owner
+    system 10-109=11:0 110-245=ee:100 (2)
+  filler 0c16
+  new, behind (0c16): realize 50, changed 0 by none
+    system 10-109=11:0 110-159=77:0 160-245=ee:150 (3)
+  old, front again (09ce): realize 0, changed 0 by none
+    system 10-109=11:0 110-159=77:0 160-245=ee:150 (3)
+  third, behind (08a2): realize 50, changed 0 by none
+    system 10-109=11:0 110-159=77:0 160-209=33:0 210-245=ee:200 (4)
+  AnimatePalette 0001
+    system 10-109=11:0 110-159=77:0 160-209=33:0 210-245=ee:200 (4)
+  new again (0c16): realize 0, changed 0 by none
+    system 10-109=11:0 110-159=77:0 160-209=33:0 210-245=ee:200 (4)
+  static colours ffffff@159 0000ff@159 000000@110 c0c0c0@159 fefefe@159 0101fe@159 5a7703@113 5a3303@113
+  old unrealized, front (09ce): realize 100, changed 3 by dialog
+    system 10-109=11:0 110-159=77:0 160-209=33:0 210-245=ee:200 (4)
+  new again (0c16): realize 0, changed 0 by none
+    system 10-109=11:0 110-159=77:0 160-209=33:0 210-245=ee:200 (4)
+  fourth, front (0c22): realize 120, changed 3 by dialog
+    system 10-129=44:0 130-159=77:20 160-209=33:0 210-245=ee:200 (4)
+  old, behind and not realized
+    dibpal 0-99@10 (1)
+    dibrgb 0-99@10 (1)
+    pixel  0-99@10 (1)
+    brush  0-99@10 (1)
+    nearest 0:5a1100/800000 25:5a1119/800000 50:5a1132/800000 75:5a114b/800080
+    palrgb 0-99@10 (1)
+    pen    0-99@10 (1)
+    textbk 0-99@10 (1)
+    text   0-99@10 (1)
+    dib24  0-0@14 1-1@14 2-2@14 3-3@14 4-4@14 5-5@14 6-6@14 7-7@14 8-8@22 9-9@22 10-10@22 11-11@22 (100)
+    diboff 0-99@10 (1)
+    blt    0-99@10 (1)
+    nearest in a memory DC 5a1163
+    nearest palrgb 5a1163/5a1163 past the end 5a1100
+    ddb    0-99@10 (1)
+  static colours ffffff@109 0000ff@109 000000@10 c0c0c0@109 fefefe@109 0101fe@109 5a7703@13 5a3303@13
+deleted, 16 bits and back, until its handle comes, flags 5
+  old, front (08a2): realize 236, changed 3 by owner
+    system 10-245=11:0 (1)
+  filler 0c22
+  mode 640x480x16: 0
+  mode 640x480x8: 0
+  palettes made 0040
+deleted, 16 bits and back, until its handle comes, flags 0
+  old, front (121e): realize 236, changed 3 by owner
+    system 10-245=11:0 (1)
+  filler 1222
+  mode 640x480x16: 0
+  mode 640x480x8: 0
+  palettes made 0040
+done

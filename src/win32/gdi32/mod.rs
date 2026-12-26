@@ -954,7 +954,9 @@ pub fn get_object_type(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// DeleteObject(handle): an object selected into a DC goes when it is
-/// deselected, but a palette stays; stock objects stay. A DC goes as DeleteDC deletes it, its
+/// deselected; stock objects stay. A program's DeleteObject of a palette
+/// that a DC has does nothing (`record.rs`), this one of the system's own
+/// lets it go like the others. A DC goes as DeleteDC deletes it, its
 /// bitmap free to be selected into another, and a window DC stays, as
 /// it does for DeleteDC. Both return TRUE. Windows 98 SE does so for a
 /// memory DC, a window's GetDC DC and the screen's (#2161), and Beetle
@@ -980,12 +982,6 @@ pub fn delete_object(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(FALSE);
     }
     if dc::selected_anywhere(gdi(cpu), handle) {
-        // Windows 98 SE keeps a palette that a DC has, also once the DC is
-        // released, until another DeleteObject
-        // (fixtures/probe-background-palette, "deleted while selected").
-        if gdi(cpu).palette(handle).is_some() {
-            return Some(TRUE);
-        }
         if let Some(o) = gdi(cpu).get_mut(handle) {
             o.deleted = true;
         }
@@ -1088,7 +1084,7 @@ pub fn process_ended(cpu: &mut Cpu, pid: u32) {
         }
     }
     for palette in palettes {
-        palette::palette_ended(cpu, palette);
+        palette::palette_deleted(cpu, palette);
     }
     for (bitmap, size) in bitmaps {
         crate::win32::shims::win31::gdi_heap::bitmap_freed(cpu, bitmap);

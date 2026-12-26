@@ -41,13 +41,15 @@ SetPaletteEntries and ResizePalette behind free entries, repeated colours
 with every flag, and more ways to draw: PALETTERGB brushes ("palrgb"), pens,
 text and its background, a 24-bit DIB, an 8-bit DIB whose colours are one
 off the palette's ("diboff"), and a DDB copied to the window ("blt").
+`bgpal4.c` has a few more cases of deleting a palette that a DC has, and of
+realizing the one in front again.
 
 Built with `build.cmd` (Visual Studio 2019 Build Tools, x86).
 
-`results-win98se-86box.txt`, `results-bgpal2-win98se-86box.txt` and
-`results-bgpal3-win98se-86box.txt` are from Windows 98 SE (4.10.2222 A) in
-86Box 6.0 on the standard machine of `tools/guest_probe.py`, with the driver
-Windows has for the S3 ViRGE.
+The logs, `results-win98se-86box.txt` for `bgpal` and
+`results-bgpal2-win98se-86box.txt` to `results-bgpal4-win98se-86box.txt`,
+are from Windows 98 SE (4.10.2222 A) in 86Box 6.0 on the standard machine
+of `tools/guest_probe.py`, with the driver Windows has for the S3 ViRGE.
 
 What Windows 98 SE shows:
 
@@ -97,7 +99,7 @@ What `bgpal2` adds:
   in front too. A colour that the palette in front has is shared on the
   screen, but not in the DDB's table.
 
-What `bgpal3` adds:
+What `bgpal3` and `bgpal4` add:
 
 - The next object made gets the deleted palette's handle, whatever it is. A
   brush takes it, and the palette made after it is behind; once the brush
@@ -109,10 +111,15 @@ What `bgpal3` adds:
   handle.
 - DeleteObject of a palette that a DC has returns TRUE and does nothing,
   also once the DC is released. Another DeleteObject then deletes it.
-- After a program with its palette in front ended, deleted or not, the
-  entries are free: the next palette takes them all. With flags 5 no window
-  gets WM_PALETTECHANGED for it, and without flags they do. I don't know
-  why.
+  `bgpal4` shows the same for a memory DC, one with the palette in a saved
+  state, and in a mode of 16 bits, whether the DC goes or gets another
+  palette.
+- After a program with its palette in front ended, deleted or not, the next
+  palette has its handle. Without flags it is in front, and the windows get
+  WM_PALETTECHANGED. With flags 5, where the window that came to the front
+  had had no palette yet, it takes the free entries behind the default
+  palette: USER realizes that one when a window with a palette goes and the
+  next has none.
 - RealizePalette counts an entry that lost its place too: UnrealizeObject
   with PC_RESERVED entries gives 50, 50, 36 and 0, as each time the palette
   takes further free entries until there are none. Without flags it finds
@@ -120,14 +127,18 @@ What `bgpal3` adds:
   changes to 0 in the screen's table, which the count starts from.
 - ResizePalette to fewer entries leaves both tables as they are.
 - Realizing the palette in front again without a change leaves those behind
-  as they are.
+  as they are: a third one gets other entries (`bgpal4`).
+- After a mode of 16 bits and back, none of 64 palettes got the old handle
+  (`bgpal4`).
+- AnimatePalette of a palette behind shows in the system palette only once
+  it is realized again after a change in front (`bgpal4`, #2137).
 - Pens, text, its background, PALETTERGB brushes and copies of a DDB go by
   the screen's table like the brushes do. After another palette was realized
   in front, all of these go by the DDB's table, and DIBs still by the
   screen's old one.
 - A DIB's colour that the palette doesn't have draws as the nearest one it
-  has. A pixel of a 24-bit DIB goes by the nearest colour to the middle of
-  its cell of 8 by 8 by 8.
+  has, and a static colour does too (`bgpal4`). A pixel of a 24-bit DIB goes
+  by the nearest colour to the middle of its cell of 8 by 8 by 8.
 - GetNearestColor of PALETTEINDEX and PALETTERGB is always the palette's own
   colour, and of an index past its end the first one.
 - An entry without flags shares the entry of an earlier one of its colour
@@ -137,5 +148,5 @@ What `bgpal3` adds:
 The built-in Windows has both tables (`src/win32/gdi32/palette.rs`), and
 the unit tests there have the logs' numbers. It differs in this: only the
 next palette gets a deleted palette's handle, not another object, also after
-another 8-bit mode; and a palette that was never realized draws with the
-nearest colours.
+another 8-bit mode; a palette that was never realized draws with the
+nearest colours; and AnimatePalette behind shows at once.

@@ -4871,7 +4871,7 @@ pub fn device_line(cpu: &mut Cpu, hdc: u32, a: (i32, i32), b: (i32, i32), color:
         return;
     };
     let dc = c.dc.clone();
-    let v = value_for(cpu, &dc, &c.surface, color);
+    let v = value_drawn(cpu, &dc, &c.surface, color);
     let (ox, oy) = c.origin;
     for (x, y) in line_points(a.0, a.1, b.0, b.1) {
         c.plot(x + ox, y + oy, v, dc::R2_COPYPEN);

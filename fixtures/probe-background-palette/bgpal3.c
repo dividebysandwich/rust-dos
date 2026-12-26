@@ -219,6 +219,7 @@ static void in_child(HINSTANCE inst, char what)
     ExitProcess((UINT)p);
 }
 
+#ifndef BGPAL4
 static void cases3(BYTE f)
 {
     static const char wheres[] = "wfsmo";
@@ -431,3 +432,4 @@ void __stdcall start(void)
     CloseHandle(out);
     ExitProcess(0);
 }
+#endif
