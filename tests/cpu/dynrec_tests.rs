@@ -1963,6 +1963,39 @@ fn far_calls_into_16_bit_code_that_loads_es_go_on_in_the_blocks_for_them() {
     }
 }
 
+/// A loop with twelve indirect calls of one function, each from a block
+/// of its own.
+const CALLERS: usize = 12;
+
+#[test]
+fn an_indirect_call_makes_its_own_link_where_the_table_has_the_place() {
+    // The first call puts the function into the table of the places
+    // returns go to. Without links of their own, the other calls took the
+    // longer way through that table every time.
+    const POINTER: u32 = 0x50000;
+    let (mut a, mut b) = twins(|rig| {
+        with_timer(rig, |a| {
+            for i in 0..CALLERS {
+                a.add(ebx, i as u32)?;
+                a.call(dword_ptr(POINTER))?;
+            }
+            Ok(())
+        });
+        let func = CODE + 0x3000;
+        rig.write32(POINTER, func);
+        rig.load(func, &asm32(func, |a| {
+            a.add(esi, ebx)?;
+            a.ret()
+        }));
+    });
+    let stats = run_both(&mut a, &mut b);
+    if AVAILABLE {
+        // (The calls' links, and the four of the function's return.)
+        assert!(stats.links >= CALLERS as u64 + 4, "{:?}", stats);
+        assert!(stats.return_misses < 1000, "{:?}", stats);
+    }
+}
+
 #[test]
 fn bit_tests_set_cf_and_of_as_the_interpreter_does() {
     // BT, BTS, BTR and BTC of registers and memory, by registers and

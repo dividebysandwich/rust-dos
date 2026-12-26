@@ -731,7 +731,9 @@ takes more care:
     pushed out of the TLB, looks nothing up, as the interpreter's fetch
     there doesn't.
   - A return, indirect call or jump to none of the EIPs its links were made to
-    looks in the engine's table of places returns went to (`Return`, by
+    leaves to have one made while it has a link not made yet. Its next
+    times there then take that link, which is shorter than the way
+    through the table below. With all four made, it looks in the engine's table of places returns went to (`Return`, by
     the EIP's low bits), made as its links are, in the block's mode, and
     goes there where the guard holds. Otherwise it
     leaves through a stub of its own (`RETURN_MISS`), and the execution
