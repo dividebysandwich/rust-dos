@@ -58,7 +58,7 @@ const WORDS: usize = 9;
 /// The `N` bytes at the linear address `lin`, where they are in one page
 /// that the program has read already (the TLB has it) and in plain RAM.
 #[inline(always)]
-fn read<'a>(cpu: &'a Cpu, lin: u32, len: usize) -> Option<&'a [u8]> {
+fn read(cpu: &Cpu, lin: u32, len: usize) -> Option<&[u8]> {
     if (lin & 0xFFF) as usize + len > 0x1000 {
         return None;
     }
