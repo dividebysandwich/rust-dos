@@ -276,7 +276,7 @@ impl Variants {
             Ok(program) => State::Ready(Box::new(program), self.draws),
             Err(e) => {
                 if !self.keys.values().any(|s| matches!(s, State::Failed)) {
-                    eprintln!("[VOODOO] drawing without the shader made for a mode: {e}");
+                    eprintln!("[3DFX] Drawing without the shader made for a mode: {e}");
                 }
                 State::Failed
             }
