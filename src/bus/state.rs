@@ -186,12 +186,15 @@ const WIN32_VERSION: u16 = 252;
 /// (`user32::input::FRONTS_SAVED`).
 /// The memory of the cursors that Win16 programs locked is missing through
 /// 250 (`win16::shapes::SHAPES_SAVED`).
+/// Retained Mode's user visuals, the textures it read from files and what a
+/// Render keeps during a call are missing through 251
+/// (`d3drm::scene::USERS_SAVED`).
 /// A state saved before 136 holds the built-in Windows' stubs in RAM
 /// with traps of 16-bit ids (`FE 3E lo hi`), which this one reads as
 /// 24-bit ones (`win32::trap`): the program would call other functions
 /// than its own, so the state doesn't load. States without a Windows
 /// program running have no W32 section and load as they did.
-const WIN32_LOADS: [u16; 110] = [
+const WIN32_LOADS: [u16; 111] = [
     136,
     137,
     138,
@@ -302,6 +305,7 @@ const WIN32_LOADS: [u16; 110] = [
     249,
     250,
     WIN32_VERSION,
+    252,
 ];
 const NET_VERSION: u16 = 2;
 const SERIAL_VERSION: u16 = 2;
@@ -1790,6 +1794,7 @@ mod tests {
         (249, 0xA8FA_8E9A_1395_1740), // when a window timer's seen message is new again
         (250, 0xF7C2_B0ED_08EA_9A2E), // the window that was active before
         (251, 0x8E1F_5527_20A8_8031), // the memory of Win16's cursors
+        (252, 0xFCA9_F0F7_01A9_9AFD), // Retained Mode's user visuals and loaded textures
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.
