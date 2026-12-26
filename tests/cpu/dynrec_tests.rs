@@ -10102,7 +10102,11 @@ fn paged_operands_around_the_ends_of_all_kinds_of_pages_are_the_interpreters() {
     let places: Vec<u8> = (0..PLACES)
         .flat_map(|_| {
             let end = LINEAR + 0x1000 * rng.below(8) as u32;
-            let at = if rng.below(4) == 0 { rng.below(0x1000) as u32 } else { rng.below(16) as u32 };
+            let at = if rng.below(4) == 0 {
+                rng.below(0x1000) as u32
+            } else {
+                rng.below(16) as u32
+            };
             // (The page before the first and after the last are RAM.)
             (end + at).wrapping_sub(8).to_le_bytes()
         })
@@ -10145,7 +10149,11 @@ fn paged_operands_around_the_ends_of_all_kinds_of_pages_are_the_interpreters() {
                     Some(k) if k < 8 => pages[k as usize],
                     _ => i,
                 };
-                let writable = if i == (LINEAR >> 12) + READ_ONLY { 0 } else { 2 };
+                let writable = if i == (LINEAR >> 12) + READ_ONLY {
+                    0
+                } else {
+                    2
+                };
                 rig.write32(table + 4 * i, (page << 12) | 5 | writable);
             }
             rig.handler(PF, 0, |a| {
@@ -10156,25 +10164,47 @@ fn paged_operands_around_the_ends_of_all_kinds_of_pages_are_the_interpreters() {
                 a.iretd()
             });
             rig.load(DATA, &places);
-            rig.load(CODE, &asm32(CODE, |a| {
-                a.mov(eax, dir)?;
-                a.mov(cr3, eax)?;
-                a.mov(eax, cr0)?;
-                // PG and WP: ring 0 can't write a read-only page either.
-                a.or(eax, 0x8001_0000u32)?;
-                a.mov(cr0, eax)?;
-                if ring == 3 { to_ring3(a) } else { a.jmp(RING3 as u64) }
-            }));
+            rig.load(
+                CODE,
+                &asm32(CODE, |a| {
+                    a.mov(eax, dir)?;
+                    a.mov(cr3, eax)?;
+                    a.mov(eax, cr0)?;
+                    // PG and WP: ring 0 can't write a read-only page either.
+                    a.or(eax, 0x8001_0000u32)?;
+                    a.mov(cr0, eax)?;
+                    if ring == 3 {
+                        to_ring3(a)
+                    } else {
+                        a.jmp(RING3 as u64)
+                    }
+                }),
+            );
             rig.ring3(program);
         });
         let stats = run_both(&mut a, &mut b);
-        assert_eq!(b.cpu.esi(), DATA + 4 * (PLACES - 1), "ring {ring}: it ran to its end");
+        assert_eq!(
+            b.cpu.esi(),
+            DATA + 4 * (PLACES - 1),
+            "ring {ring}: it ran to its end"
+        );
         for page in [0x90usize, 0x92, 0x94, 0xD0] {
             let at = page << 12..(page + 1) << 12;
-            assert_eq!(a.cpu.bus.ram()[at.clone()], b.cpu.bus.ram()[at], "ring {ring}, page {page:X}");
+            assert_eq!(
+                a.cpu.bus.ram()[at.clone()],
+                b.cpu.bus.ram()[at],
+                "ring {ring}, page {page:X}"
+            );
         }
-        assert_eq!(b.read32(table + 4 * ((LINEAR >> 12) + READ_ONLY)) & 2, 2, "ring {ring}: the page fault came");
-        assert!(!AVAILABLE || stats.native * 4 > stats.instructions * 3, "handlers ran them: {stats:?}");
+        assert_eq!(
+            b.read32(table + 4 * ((LINEAR >> 12) + READ_ONLY)) & 2,
+            2,
+            "ring {ring}: the page fault came"
+        );
+        assert!(
+            !AVAILABLE || stats.native * 4 > stats.instructions * 3,
+            "handlers ran them: {stats:?}"
+        );
     }
 }
 

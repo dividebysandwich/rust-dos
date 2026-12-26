@@ -1031,7 +1031,8 @@ fn d(x: X) -> u8 {
 /// A TLB entry's size as a shift, and the bits of its offset in its set.
 const TLB_ENTRY_SHIFT: u32 = layout::TLB_ENTRY_SIZE.trailing_zeros();
 const TLB_INDEX: u32 = ((layout::TLB_SET - 1) << TLB_ENTRY_SHIFT) as u32;
-const _: () = assert!(layout::TLB_ENTRY_SIZE.is_power_of_two() && layout::TLB_SET.is_power_of_two());
+const _: () =
+    assert!(layout::TLB_ENTRY_SIZE.is_power_of_two() && layout::TLB_SET.is_power_of_two());
 
 /// Host register of a temporary.
 fn r(t: T) -> u8 {
@@ -1148,7 +1149,14 @@ enum Slow {
     /// A memory operand of `size` bytes at physical address `addr` (a
     /// register) that isn't plain RAM: within a page, its handle is that
     /// address with `DEV_BIT`; else it goes on to `slow`, the `MemRef`.
-    Dev { at: DynamicLabel, back: DynamicLabel, slow: DynamicLabel, t: T, addr: u8, size: u8 },
+    Dev {
+        at: DynamicLabel,
+        back: DynamicLabel,
+        slow: DynamicLabel,
+        t: T,
+        addr: u8,
+        size: u8,
+    },
 }
 
 /// A conditional jump the block goes on after (`block::SIDE_EXITS`): its
@@ -3546,7 +3554,8 @@ impl Gen<'_> {
             // byte's page, which an operand in two pages and a page that
             // isn't plain RAM miss, and its delta takes the address to RAM.
             const _: () = assert!(
-                layout::TLB_JIT_READ + 4 == layout::TLB_JIT_DELTA && layout::TLB_JIT_DELTA + 4 == layout::TLB_JIT_WRITE
+                layout::TLB_JIT_READ + 4 == layout::TLB_JIT_DELTA
+                    && layout::TLB_JIT_DELTA + 4 == layout::TLB_JIT_WRITE
             );
             self.tlb_entry(addr);
             if size > 1 {
@@ -3674,7 +3683,8 @@ impl Gen<'_> {
     /// are changed.
     fn tlb_phys(&mut self, addr: u8, write: bool, miss: DynamicLabel) {
         const _: () = assert!(
-            layout::TLB_READ_TAG + 4 == layout::TLB_PHYS && layout::TLB_PHYS + 4 == layout::TLB_WRITE_TAG
+            layout::TLB_READ_TAG + 4 == layout::TLB_PHYS
+                && layout::TLB_PHYS + 4 == layout::TLB_WRITE_TAG
         );
         self.tlb_entry(addr);
         let phys = layout::TLB_PHYS as i32;
