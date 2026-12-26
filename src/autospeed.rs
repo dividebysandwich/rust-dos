@@ -2105,6 +2105,14 @@ pub struct AutoSpeed {
     /// and the probes missed in this scene, up to `MOST_PROBE_BACKOFFS`.
     probe_wait: u32,
     probe_misses: u32,
+    /// Measurements running in which a hold's smoothed frame rate was more
+    /// than `AGREE` over the one it holds.
+    risen: u32,
+    /// The frame rate a hold last ended at for a rise, and the measurements
+    /// until that is forgotten (`FLOOR_WINDOWS`). Until then, only a rate
+    /// more than `AGREE` over it ends another, so that a program whose
+    /// frame rate swings by itself doesn't send the speed up each time.
+    risen_to: Option<(f64, u32)>,
     /// Where the search stopped is in doubt, and a probe may try more
     /// (`PROBE_STEP`). Set where the step up that stopped it drew fewer
     /// frames than the speed below it by more than `SAME` and the search
@@ -2345,6 +2353,8 @@ impl AutoSpeed {
             least_held: None,
             probe_wait: 0,
             probe_misses: 0,
+            risen: 0,
+            risen_to: None,
             unsure: false,
             loaded: false,
             lagged: None,
@@ -3782,6 +3792,9 @@ impl AutoSpeed {
             };
         };
         self.count_down_floor();
+        self.risen_to = self
+            .risen_to
+            .and_then(|(rate, left)| (left > 1).then_some((rate, left - 1)));
         // The flips' pacing at this speed, over the measurements since it
         // was set, and whether too many frames came late (`UNEVEN`). Not
         // from measurements behind: the host's hitches move the flips. A
@@ -4179,6 +4192,27 @@ impl AutoSpeed {
                         let more = c * (m.refresh / fps).clamp(FINE_STEP, FIRST_STEP);
                         return (more.round() as u32).clamp(base, most.min(host_top));
                     }
+                    return up(self, FIRST_STEP, here);
+                }
+                // More frames at the same speed, for as long as a hold is
+                // judged on (`JUDGED`): a lighter scene (`lighter`), where
+                // more speed may draw more again. IGI 2 held at 30 frames a
+                // second in a forest, and stayed at that speed while the
+                // trees thinned out and it drew 37 to 54, with the host
+                // able to run a fifth more (#5436).
+                let rose = |rate: f64| recent > rate * (1.0 + AGREE);
+                self.risen = if rose(held) { self.risen + 1 } else { 0 };
+                if self.risen >= JUDGED
+                    && self.risen_to.is_none_or(|(rate, _)| rose(rate))
+                    && self.lagged.is_none()
+                    && m.pace >= KEPT_UP
+                    && !lost
+                    && !waits
+                    && current < top
+                    && fps < m.refresh * AT_REFRESH
+                {
+                    self.risen = 0;
+                    self.risen_to = Some((recent, FLOOR_WINDOWS));
                     return up(self, FIRST_STEP, here);
                 }
                 if c < least {
@@ -8469,6 +8503,74 @@ mod tests {
             dipped: 0,
         };
         auto
+    }
+
+    #[test]
+    fn a_hold_ends_when_its_scene_gets_lighter() {
+        // IGI 2's walk out of a forest (#5436), as a trace recorded it at
+        // 372,903: the host's estimate and the frames a second.
+        let walk = [
+            (462_354, 37.5),
+            (460_494, 34.3),
+            (462_789, 36.4),
+            (465_781, 33.3),
+            (435_825, 37.5),
+            (445_623, 37.5),
+            (460_806, 33.3),
+            (431_370, 40.6),
+            (457_791, 36.4),
+            (432_612, 37.5),
+            (436_931, 37.5),
+            (433_382, 37.5),
+        ];
+        let at = |fps| Measurement {
+            refresh: 60.0,
+            ..drawing(fps)
+        };
+        let mut auto = past_start(holding(30.1));
+        let ended = walk
+            .iter()
+            .position(|&(host, fps)| auto.decide(372_903, &at(fps), true, host) > 372_903);
+        assert_eq!(ended, Some(8), "{:?}", auto.step);
+
+        // A frame rate that stays, one that rises for a moment, and one at
+        // the display's rate leave the hold alone.
+        for rates in [[30.0; 12], [30.0, 40.0, 40.0, 30.0].repeat(3).try_into().unwrap()] {
+            let mut auto = past_start(holding(30.1));
+            for fps in rates {
+                assert_eq!(auto.decide(372_903, &at(fps), true, 450_000), 372_903);
+            }
+        }
+        let mut auto = past_start(holding(30.1));
+        for _ in 0..12 {
+            assert_eq!(auto.decide(372_903, &at(59.9), true, 450_000), 372_903);
+        }
+        // Nor does it end at a limit set where the host fell behind.
+        let mut auto = past_start(holding(30.1));
+        auto.lagged = limit(400_000, LAGGED_WINDOWS);
+        for _ in 0..12 {
+            assert_eq!(auto.decide(372_903, &at(40.0), true, 450_000), 372_903);
+        }
+    }
+
+    #[test]
+    fn a_frame_rate_that_swings_by_itself_ends_one_hold() {
+        // 30 and 40 frames a second in turn, five seconds each, at any
+        // speed: a rise ends the first hold, and gains nothing.
+        let mut auto = past_start(holding(30.0));
+        let mut speed = 100_000;
+        let mut ended = 0;
+        for i in 0..FLOOR_WINDOWS {
+            let was = auto.risen_to.map_or(0, |(_, left)| left);
+            let fps = if i / 10 % 2 == 0 { 30.0 } else { 40.0 };
+            let m = Measurement {
+                refresh: 60.0,
+                ..drawing(fps)
+            };
+            speed = auto.decide(speed, &m, true, 400_000);
+            ended += usize::from(auto.risen_to.map_or(0, |(_, left)| left) > was);
+        }
+        assert_eq!(ended, 1);
     }
 
     #[test]
