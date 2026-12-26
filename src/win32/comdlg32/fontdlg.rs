@@ -774,9 +774,9 @@ fn own(cpu: &mut Cpu, dlg: u32, mut d: Dlg, msg: u32, wp: u32, lp: u32) -> (Ops,
                     lf = logfont16(&lf);
                 }
                 cpu.bus.guest_write_bytes(to, &lf);
-                // With something not chosen the message goes on to the
-                // dialog manager, which takes it as DM_SETDEFID and
-                // answers 1.
+                // With something not chosen the answer is 1 on Windows,
+                // probably the dialog manager's to DM_SETDEFID, which has
+                // the same number, as it is here.
                 (chosen.missing == 0) as u32
             } else {
                 1
@@ -927,6 +927,10 @@ fn describe(cpu: &mut Cpu, o: &mut Ops, dlg: u32, d: &Dlg, style: Option<Style>)
             "This is a TrueType font. This same font will be used on both your \
              printer and your screen."
         }
+        (Some(_), Some(_)) if d.win16 => {
+            "This is a screen font. The closest matching printer font will be \
+             used for printing."
+        }
         (Some(_), Some(_)) => {
             "This is a screen font.  The closest matching printer font will be \
              used for printing."
@@ -946,6 +950,7 @@ fn sample_text(charset: u8) -> &'static [u8] {
         nls::TURKISH_CHARSET => b"AaBb\xD0\xF0\xDE\xFE",
         nls::EASTEUROPE_CHARSET | nls::RUSSIAN_CHARSET => b"AaBb\xC1\xE1\xD4\xF4",
         nls::SYMBOL_CHARSET => b"Symbol",
+        nls::OEM_CHARSET => b"AaBb\xF8\xF1\xFD",
         _ => b"AaBbYyZz",
     }
 }

@@ -114,9 +114,11 @@ for the program.
 
 **The hook** gets WM_SETFONT and the WM_MEASUREITEMs that come while the
 dialog is made, then WM_INITDIALOG with the program's structure once the
-lists are filled, and every message after that before the dialog does.
-Answering 1 to WM_COMMAND keeps OK from working ("the hook takes OK"). When
-it returns 0 for WM_INITDIALOG no window has the focus.
+lists are filled, and after that WM_SHOWWINDOW, WM_ACTIVATE, WM_SETFOCUS and
+WM_COMMAND. Answering 1 to WM_COMMAND keeps OK from working ("the hook takes
+OK"). When it returns 1 for WM_INITDIALOG the first box has the focus ("the
+hook takes the start"), when it returns 0 no window has. Apply does nothing
+but send WM_COMMAND, which a hook sees ("apply with a hook").
 
 **Errors.** A wrong lStructSize gives 1, CF_ENABLEHOOK without a hook Bh, a
 maximum below the minimum 2002h. With no font to list, as without
@@ -141,7 +143,8 @@ are 0. The TrueType mark is gray and black, not colored.
   and with no Hebrew or Arabic, so the steps that choose those give
   other results.
 - Its dialog manager has no "?" button for DS_CONTEXTHELP, in any dialog,
-  and its message box has windows of its own.
+  and its message box has windows of its own. The dialog's extended style
+  lacks WS_EX_CONTEXTHELP for that, and WS_EX_CONTROLPARENT.
 - A simple combo box puts its list a pixel higher, and Windows makes the
   owner-drawn ones 8 pixels less high.
 - After a hook returns 0 to WM_INITDIALOG, the first box has the focus;

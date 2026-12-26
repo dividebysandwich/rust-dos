@@ -460,6 +460,8 @@ void CALL tick(HWND w, UINT msg, UINT id, DWORD now)
     }
 }
 
+static BOOL takes; /* the hook answers 1 to WM_INITDIALOG: place 9 */
+
 UINT CALL hook(HWND w, UINT msg, WPARAM wp, LPARAM lp)
 {
     char text[100];
@@ -467,15 +469,15 @@ UINT CALL hook(HWND w, UINT msg, WPARAM wp, LPARAM lp)
         wsprintf(text, "  hook: WM_INITDIALOG, the structure %d, fonts listed %d",
             lp == (LPARAM)(CHOOSEFONT FAR *)&cf,
             (int)SendDlgItemMessage(w, 0x470, CB_GETCOUNT, 0, 0));
-    else if (msg == WM_COMMAND && LOWORD(wp) <= IDCANCEL)
+    else if (msg == WM_COMMAND && (LOWORD(wp) <= IDCANCEL || LOWORD(wp) == 0x402))
         wsprintf(text, "  hook: WM_COMMAND %d", (int)LOWORD(wp));
     else if (msg == WM_MEASUREITEM || msg == WM_SETFONT || msg == WM_ACTIVATE
-        || msg == WM_SETFOCUS || msg == WM_SHOWWINDOW)
+        || msg == WM_SETFOCUS || msg == WM_SHOWWINDOW || msg == WM_DESTROY)
         wsprintf(text, "  hook: message %X", msg);
     else
         return 0;
     line(text);
-    return eats && msg == WM_COMMAND;
+    return eats && msg == WM_COMMAND || takes && msg == WM_INITDIALOG;
 }
 
 LRESULT CALL owner_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp)
@@ -661,9 +663,12 @@ static const struct run runs[] = {
     {"no owner", SCREEN, 0, 0, 0, "X", NULL, 3},
     {"owner at 60,250, a font", SCREEN | INIT, 1, 0, 0, "X", NULL, 2},
 #ifdef _WIN32
-    /* A 16-bit program ends there. */
+    /* Only the 32-bit program tries it. */
     {"no LOGFONT", SCREEN | INIT, -1, 0, 0, "O"},
 #endif
+    {"the hook takes the start", SCREEN | INIT | CF_ENABLEHOOK, 1, 0, 0, "L|O", NULL, 9},
+    {"apply with a hook", SCREEN | INIT | CF_ENABLEHOOK | CF_APPLY, 1, 0, 0,
+        "SItalic|B402|G|L|O", NULL, 9},
     {"DWL_USER used", SCREEN | INIT, 1, 0, 0, "U|FCourier New|L|O|X"},
 };
 
@@ -741,7 +746,8 @@ static void probe(void)
     }
     for (i = 0; i < sizeof runs / sizeof runs[0]; ++i) {
         line(runs[i].name);
-        from = owners(runs[i].place);
+        takes = runs[i].place == 9;
+        from = owners(takes ? 0 : runs[i].place);
         eats = FALSE;
         given = fonts[runs[i].font < 0 ? 0 : runs[i].font];
         lstrcpy(style, runs[i].style ? runs[i].style : "Bold");
