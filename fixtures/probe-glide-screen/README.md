@@ -100,9 +100,9 @@ but for those on purpose, and the cases that weren't tried.
   in `glscreen.c`.
 - A minimized window is a caption at the bottom left of Glide's mode, since
   there is no taskbar, and stays there on a larger desktop. When Glide
-  closes, its WM_WINDOWPOSCHANGING has SWP_NOSIZE and SWP_NOMOVE, which
-  Windows' first one doesn't, and it doesn't get the WM_MOVE that Windows
-  sends it.
+  closes, and at a second grSstWinOpen, its WM_WINDOWPOSCHANGING has
+  SWP_NOSIZE and SWP_NOMOVE, which Windows' first one doesn't, and it
+  doesn't get the WM_MOVE that Windows sends it.
 - It shows 320x200 to 400x300 doubled, and the screen has the doubled size.
 - Other windows aren't moved, and the additional WM_ACTIVATEAPP doesn't come.
 - grSstControl and GR_PASSTHRU give the desktop's mode back until Glide takes

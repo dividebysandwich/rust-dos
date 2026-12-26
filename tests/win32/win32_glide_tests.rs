@@ -1110,8 +1110,9 @@ fn glide_makes_the_window_as_large_as_a_voodoo3s_mode() {
 /// A window minimized while Glide is open keeps its minimized place and
 /// size when Glide closes and gives the 800x600 desktop back, and it is
 /// restored to Glide's 640x480 (fixtures/probe-glide-screen/glmin.c).
-/// Resized to the desktop's 800x600, it covered most of the desktop with a
-/// grey box: GTA 2 minimizes itself like that for its Options.
+/// Resized to the desktop's 800x600, it covered the lower part of the
+/// desktop with a grey box: GTA 2 minimizes itself like that for its
+/// Options.
 #[test]
 fn closing_glide_leaves_a_minimized_window_as_it_is() {
     const SW_SHOWMINNOACTIVE: i32 = 7;

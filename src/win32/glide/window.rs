@@ -13,11 +13,11 @@
 //! - grSstWinOpen fails for a child window and for a handle that is no
 //!   window.
 //! - grSstWinClose and grGlideShutdown give the desktop's mode back. The
-//!   window covers the desktop then, unless it is minimized or Glide's mode
-//!   was larger, and is no longer topmost. WM_DISPLAYCHANGE comes also when
-//!   Glide's mode was the desktop's. #5360 has what Windows does with a
-//!   window that is maximized, or hidden or behind another one after a
-//!   larger mode.
+//!   window covers the desktop then, unless it is minimized, and is no longer
+//!   topmost. After a larger mode Windows kept its size in some of the logs
+//!   and gave it the desktop's in others, and it keeps it here. #5360 has
+//!   that and what Windows does with a maximized window. WM_DISPLAYCHANGE
+//!   comes also when Glide's mode was the desktop's.
 //!
 //! A Voodoo Graphics or Voodoo2 shows its picture beside the display
 //! adapter's, so Windows' mode and its windows stay as they are.
