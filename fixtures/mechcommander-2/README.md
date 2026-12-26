@@ -51,21 +51,19 @@ Executable`). `files.json` gives the XXH3-128 of `Mc2Rel.exe`,
 
 ### Results
 
-Build: `--profile quick` build of `origin/main` `fa02a7e75` (includes
-#4661, #4663, and #4668), XXH3-128 `5226570d2e9deaf2c008503ae4caab76`,
-runner `41e6932ad4990d50a181c334e4d900ca`. Replayed from power-on with
-`--no-state-cache` (Voodoo 3 software renderer).
+Build: a `--profile quick` build of the branch of #5439 at 9aadc8376, whose
+dither the menu shows. Played from power-on (Voodoo3, software renderer).
 
 | Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers | Audio peak |
 |---|---|---|---|---|---|
-| 70000 | 70000000003 | 9514273770 | `7afd9abdc17c016598f6947f91f43641` | `0201ac4ed125d3a89c41868f171f67ae` | 28566 |
-| 80000 | 80000000010 | 9659642685 | `748e81dd6bbab86be62ffb756b38067e` | `f68afe3bb123071a82f653f2eea1e7c2` | 21629 |
-| main-menu+1000 | 96000000010 | 10253747529 | `c7fce8f149d779dba2d8521dd376ef70` | `c05a2c26c59d66b7d087f9ba4d5bb427` | 12652 |
-| main-menu+5000 | 100000000003 | 10826542539 | `89d0f6e3a22c5e96b09a1f0bd2ff0ba4` | `8a425aa60685ab3576f67aaed9c356a6` | 10963 |
+| 70000 | 70000000003 | 9518576331 | `0a7e6e3b68c0fedaf2f048b349c160dd` | `99fa72da1f24e204a0af9ace00314d46` | 28569 |
+| 80000 | 80000000010 | 9667838105 | `2997336667224cc7acf543600907353d` | `ee0de8bbf3fe82ce2273cc325199eeed` | 24935 |
+| main-menu+1000 | 96000000010 | 10262941227 | `8b0968a46d38ad5f0a959f36f77d05fb` | `35778e35d9bdfc4fdf85e7caf7fbd0ea` | 12506 |
+| main-menu+5000 | 100000000003 | 10833948497 | `20d16e22ec1c9297b8ad540664fe0cce` | `7696ec3b99729d7c36337541b259cb89` | 11287 |
 
 | Wait | Event | Emulated time (ns) | Instructions | Waited (ms) |
 |---|---|---|---|---|
-| main-menu | wait_frame | 95000000003 | 10216670978 | 14870 |
+| main-menu | wait_frame | 95000000003 | 10225813198 | 14869 |
 
 ## Scene: mission
 
@@ -89,6 +87,9 @@ runner `41e6932ad4990d50a181c334e4d900ca`. Replayed from power-on with
 ### Results
 
 Build: main at 042a5a6aa. One run from power-on, without the state cache.
+#5439 changed the menu's and the mission's dithering, so the wait has a
+newer picture than this table. A run of its branch at 9aadc8376 met the
+wait at the same emulated time and walked the same way.
 
 | Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers | Audio peak |
 |---|---|---|---|---|---|

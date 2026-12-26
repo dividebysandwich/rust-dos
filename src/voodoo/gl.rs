@@ -5043,6 +5043,7 @@ pub(crate) mod tests {
                 (dither | subtract, "4x4, subtracting"),
                 (dither | dither2 | subtract, "2x2, subtracting"),
                 (dither, "4x4"),
+                (dither | dither2, "2x2"),
             ]
             .map(|f| (b, f))
         }) {

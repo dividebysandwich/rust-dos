@@ -3,6 +3,7 @@
 
 use super::scene::View;
 use super::{BAD_VALUE, Cpu, D3DRMERR_BADVALUE, E_OUTOFMEMORY, Guid, com, dll_index};
+use crate::win32::ddraw::{self, d3d};
 use crate::win32::stubs;
 use crate::win32::task::{self, Next, Task};
 
@@ -455,7 +456,11 @@ pub(in crate::win32) fn destroy(cpu: &mut Cpu, task: &mut Task, _: u32) -> Next 
     if let Some(block) = block {
         crate::win32::with_process(cpu, |p, bus| p.heap.free(&p.memory, bus, block));
     }
-    super::scene::state(cpu, |s| s.views.remove(&at));
+    super::scene::state(cpu, |s| {
+        s.views.remove(&at);
+        s.drawn.remove(&at);
+    });
+    drop_immediate(cpu, at);
     for i in 1..VIEWS {
         cpu.bus.guest_write_32(at + i * com::HEADER, 0);
     }
@@ -618,10 +623,11 @@ pub(super) fn configure(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     for (field, value) in [(X, x), (Y, y), (WIDTH, width), (HEIGHT, height)] {
         cpu.bus.guest_write_32(at + field, value);
     }
+    super::render::clear_all(cpu, at);
     Some(0)
 }
 
-/// ForceUpdate(x1, y1, x2, y2).
+/// ForceUpdate(x1, y1, x2, y2): the next Tick clears that part too.
 pub(super) fn force_update(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some((_, at)) = object(cpu, args[0]) else {
         return Some(D3DRMERR_BADVALUE);
@@ -635,6 +641,7 @@ pub(super) fn force_update(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if x1 > x2 || y1 > y2 || x2 > w || y2 > h {
         return Some(BAD_VALUE);
     }
+    super::render::touch_next(cpu, at, [x1, y1, x2, y2].map(|v| v as i32));
     Some(0)
 }
 
@@ -696,6 +703,65 @@ pub(super) fn lens(cpu: &mut Cpu, at: u32) -> Lens {
 /// The viewport's block, if `this` is one of its interfaces.
 pub(super) fn block(cpu: &mut Cpu, this: u32) -> Option<u32> {
     object(cpu, this).map(|(_, at)| at)
+}
+
+/// The device of a viewport.
+pub(super) fn device_of(cpu: &mut Cpu, at: u32) -> u32 {
+    cpu.bus.guest_read_32(at + DEVICE)
+}
+
+/// GetDirect3DViewport(out): the immediate mode viewport with the same part
+/// of the target, for the program's own drawing. It is made the first time
+/// that one is asked for, and stays with the device. What the program sets
+/// in it counts until the next Render (`renew`).
+pub(super) fn immediate(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some((_, at)) = object(cpu, args[0]) else {
+        return Some(D3DRMERR_BADVALUE);
+    };
+    if !com::write_out(cpu, args[1], 0) {
+        return Some(BAD_VALUE);
+    }
+    let Some(view) = view_of(cpu, at) else {
+        return Some(BAD_VALUE);
+    };
+    let old = super::scene::state(cpu, |s| s.immediate.get(&at).copied());
+    let made = match old.filter(|&old| d3d::viewport::is_on(cpu, old, view.device)) {
+        Some(old) => old,
+        None => {
+            // The call runs again after a missing page.
+            if cpu.bus.guest_faulted() {
+                return None;
+            }
+            drop_immediate(cpu, at);
+            let made = d3d::viewport::add_to(cpu, view.device);
+            d3d::viewport::set_area(cpu, made, view.area, view.most());
+            // The reference keeps its id from another object.
+            let held = ddraw::iface(cpu, made, ddraw::V_VIEWPORT1);
+            ddraw::add_ref(cpu, held);
+            super::scene::state(cpu, |s| s.immediate.insert(at, made));
+            made
+        }
+    };
+    Some(ddraw::give(cpu, made, ddraw::V_VIEWPORT1, args[1]))
+}
+
+/// Take the immediate mode viewport of `at` from its device and give it up.
+fn drop_immediate(cpu: &mut Cpu, at: u32) {
+    if let Some(made) = super::scene::state(cpu, |s| s.immediate.remove(&at)) {
+        let device = d3d::viewport::device(cpu, made);
+        d3d::viewport::take_from_device(cpu, made, device);
+        let held = ddraw::iface(cpu, made, ddraw::V_VIEWPORT1);
+        ddraw::release(cpu, held);
+    }
+}
+
+/// A Render of the viewport `at` brings its immediate mode viewport up to
+/// date.
+pub(super) fn renew(cpu: &mut Cpu, at: u32, view: &super::render::View) {
+    let made = super::scene::state(cpu, |s| s.immediate.get(&at).copied());
+    if let Some(made) = made.filter(|&made| d3d::viewport::is_on(cpu, made, view.device)) {
+        d3d::viewport::set_area(cpu, made, view.area, view.most());
+    }
 }
 
 /// The block of a viewport's camera.

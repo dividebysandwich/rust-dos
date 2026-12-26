@@ -16,7 +16,8 @@
 </head>
 <body>
 <header class="bar">
-  <!-- The buttons of class extra show only in a theme that wants them. -->
+  <!-- The buttons of class extra show only on a small screen or in a theme
+       that wants them. -->
   <button type="button" id="open-menu" class="extra" aria-haspopup="dialog">≡ Menu</button>
   <button type="button" id="open-theme" class="brand" title="How this page looks">Rust-DOS</button>
   <nav class="actions" aria-label="Machine">
@@ -82,7 +83,7 @@
 
 <div id="toasts" role="status" aria-live="polite"></div>
 
-<!-- The bar's buttons as a menu, for a theme whose bar is too narrow for
+<!-- The bar's buttons as a menu, for a window whose bar is too narrow for
      them. main.js gives each item the text of the button it presses. -->
 <dialog id="menu" aria-label="Menu">
   <button type="button" data-for="add-files"></button>

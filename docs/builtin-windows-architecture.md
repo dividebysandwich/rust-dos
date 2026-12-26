@@ -218,6 +218,12 @@ a viewport's projection are in the process's host state,
 last place worked out for its camera, which a later change of the
 matrix doesn't move by itself. See `fixtures/probe-d3drm-scene`.
 
+A Render of a scene with the program's own visuals is a task
+(`d3drm/render.rs`), since it calls the program between the meshes. The
+frames' places, the lights and what the device had before are kept
+beside the task, so that a function can change the scene or Render
+itself. See `fixtures/probe-d3drm-user`.
+
 The frame views share a local transform. Frame3 can read the world
 transform or specify a reference frame. A child that outlives its
 parent keeps its world transform. Like Windows, the built-in works out

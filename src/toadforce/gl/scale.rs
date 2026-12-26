@@ -66,6 +66,22 @@ impl Held {
 /// A rectangle of pixels: its left, top, width and height.
 pub(super) type Part = (u32, u32, u32, u32);
 
+/// Drop the errors that `gl` has of the commands before, so that the next
+/// one it gives is of the next command. A context that is lost has one each
+/// time it is asked.
+///
+/// # Safety
+///
+/// The context is current.
+pub(super) unsafe fn drop_errors(gl: &glow::Context) {
+    for _ in 0..8 {
+        // SAFETY: the caller's.
+        if unsafe { gl.get_error() } == glow::NO_ERROR {
+            break;
+        }
+    }
+}
+
 /// The pixels of `new` that aren't those of `old`, as rectangles. Both
 /// are rows of `width` pixels of `bytes` bytes each. Equal runs of rows
 /// that follow each other are one rectangle.
@@ -496,12 +512,7 @@ impl ToadForceGl {
             };
             let mut got = scale;
             while got > 1 {
-                // Errors of before aren't this one's.
-                for _ in 0..8 {
-                    if gl.get_error() == glow::NO_ERROR {
-                        break;
-                    }
-                }
+                drop_errors(&gl);
                 make(got);
                 if gl.get_error() == glow::NO_ERROR {
                     break;

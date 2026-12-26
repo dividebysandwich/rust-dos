@@ -1948,6 +1948,11 @@ fn package_profile(package: &Path, source: &str, variant: Option<&str>, os: Opti
         text.push_str(&format!("input={}\n", input));
     }
     for value in &conf.game_manuals {
+        // Its folder's name stays: that folder can move.
+        if crate::frontend_dirs::named(value) {
+            text.push_str(&format!("manual={value}\n"));
+            continue;
+        }
         let manual = crate::manuals::Manual::parse(value, &package, None);
         text.push_str(&format!("manual={}|{}\n", manual.path.display(), manual.title));
     }

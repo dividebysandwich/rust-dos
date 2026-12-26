@@ -452,7 +452,7 @@ fn register(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(result.err().map_or(0, parser_error))
 }
 
-fn read_file(cpu: &mut Cpu, path: &str) -> Result<Vec<u8>, u32> {
+pub(super) fn read_file(cpu: &mut Cpu, path: &str) -> Result<Vec<u8>, u32> {
     let handle = kernel32::open_handle(
         cpu,
         path,

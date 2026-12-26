@@ -269,10 +269,11 @@ impl Board {
 pub const SETUP_MARK: &str = "voodoo-opengl-setup";
 
 /// Why OpenGL doesn't draw the 3dfx card after the last run on this
-/// graphics driver crashed while it set the renderer up.
+/// graphics driver crashed while it set the renderer up. The screen shows it
+/// up to the bracket (`render::host::draws_in_software`).
 pub const SETUP_CRASHED: &str = "rust-dos ended while it set up the 3dfx card's OpenGL \
-    renderer on this graphics driver last time (a new graphics driver or a new rust-dos \
-    tries OpenGL again, as does a start with renderer=opengl)";
+    renderer on this graphics driver last time. A start with renderer=opengl tries it again \
+    (as does a new graphics driver or a new rust-dos)";
 
 pub use crate::render::Renderer;
 
@@ -669,6 +670,9 @@ pub struct Voodoo {
     /// debugger.
     kept_raster: Option<setup::KeptRaster>,
     raster_states: u64,
+    /// Counts `raster_changed`: a triangle takes `kept_raster` out while
+    /// it draws, and puts it back if this is the same.
+    raster_changes: u64,
     /// The video timing the card's registers describe, and whether the
     /// DAC's video clock gave its rate (`retime`).
     timing: CrtTiming,
@@ -861,6 +865,7 @@ impl Voodoo {
             fastfills: 0,
             kept_raster: None,
             raster_states: 0,
+            raster_changes: 0,
             timing: CrtTiming::VESA_480,
             timing_clocked: false,
             palette: vec![[0; 3]; 65536],
@@ -2545,8 +2550,16 @@ impl Voodoo {
     /// Take the buffers' pixels for the recording if their layout changed
     /// since it last did, or it wants them.
     pub(crate) fn mirror_sync(&mut self) {
-        let Some(old) = self.mirror.get_mut().as_ref().map(|m| m.layout().copied()) else {
-            return;
+        let old = {
+            let mirror = self.mirror.borrow();
+            let Some(mirror) = mirror.as_ref() else {
+                return;
+            };
+            let layout = mirror.layout();
+            if self.banshee.is_some() && layout.is_some_and(|old| self.banshee_layout_is(old)) {
+                return;
+            }
+            layout.copied()
         };
         let key = self.mirror_key(old.as_ref());
         if !self
