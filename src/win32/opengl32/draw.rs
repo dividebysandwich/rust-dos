@@ -1147,11 +1147,22 @@ fn card_lists(prims: &[Prim], flat: bool) -> Vec<(u32, Vec<u32>)> {
     out
 }
 
+/// Whether the primitives of a draw are polygons, rather than lines or
+/// points: one draw has one kind.
+fn polygons(prims: &[Prim]) -> bool {
+    matches!(prims.first(), Some(Prim::Triangle(..)))
+}
+
 /// Draw what waits (`Waiting`), if anything does.
 pub fn flush_waiting(cpu: &mut Cpu) {
-    let Some(w) = state(cpu).waiting.take() else {
+    let Some(mut w) = state(cpu).waiting.take() else {
         return;
     };
+    // The polygon offset moves no lines or points. A ToadForce knows that
+    // by itself, and a 3dfx card has the bias for all it draws.
+    if !polygons(&w.prims) {
+        w.applied.depth_bias = 0;
+    }
     let put = {
         let _profile = crate::profile::zone(crate::profile::Zone::OpenGlApply);
         put(cpu, &w.applied, w.card.is_some())
@@ -1331,6 +1342,7 @@ fn draw(cpu: &mut Cpu, kind: u32, source: Source<'_>, order: Option<&[u32]>) {
             && ((w.stamp == stamp && w.lit_stamp == lit_stamp)
                 || (applied_of(c, &st.lists).is_some_and(|a| a.same(&w.applied))
                     && (!on_card || w.card.as_ref() == card_of(c))))
+            && (w.applied.depth_bias == 0 || polygons(&w.prims) == polygons(&prims))
     });
     let n = count as u64;
     // The card's vertices as it takes them, added to `packed`.

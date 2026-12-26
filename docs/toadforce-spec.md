@@ -1822,20 +1822,25 @@ has the state. 256 to 261 are the card's own.
   `abs(dz/dy)`, the changes of its depth from a pixel to the next across and
   down. That of a triangle the planes cut is the largest piece's, and one
   with no area has none. A triangle drawn as its edges or its corners
-  (`FILLMODE`) takes its bias with it. This is what a GPU of today does
-  through its driver (`fixtures/probe-d3d7-zbias`), and the rule is the one
-  Direct3D 9 documents for the states that replaced this one, which gives
-  them no fixed numbers. Direct3D 7 leaves the scale to the driver, and its
-  software rasteriser ignores the state (measured, with 16 and with 24 bits
-  of depth).
-- `SLOPESCALEDEPTHBIAS` and `DEPTHBIAS`, Direct3D 9's, take a triangle
-  farther from the eye, by a count of its slopes and by a part of the
-  buffer's range: `slope * SLOPESCALEDEPTHBIAS + DEPTHBIAS`. Either can be
-  below 0, which brings it nearer. They move what `ZBIAS` moves, in the same
-  place, and add up with it. The result is kept to the buffer's range. A
-  pixel is dropped for a depth outside 0 to 1 by the depth it has without
-  them. OpenGL's polygon offset is the factor as the first, and its units,
-  each a step of the buffer, as the second.
+  (`FILLMODE`) takes its bias with it, at its vertices, so its table fog by
+  depth goes by the nearer one too. Direct3D 7 leaves the scale to the
+  driver. The card's is the one an NVIDIA GPU of today has through its driver
+  (`fixtures/probe-d3d7-zbias`), with a slope in it like the states that
+  replaced this one in Direct3D 9, because it makes marks on the ground
+  whole. Others were measured too: 3dfx's Voodoo3 driver takes 2 steps of 16
+  bits for each step of the state, whatever the slope
+  (`fixtures/probe-voodoo3-zbias`), and Direct3D's software rasteriser
+  ignores the state, with 16 and with 24 bits of depth.
+- `SLOPESCALEDEPTHBIAS` and `DEPTHBIAS`, which have the names and the
+  numbers of Direct3D 9's, take a triangle farther from the eye, by a count
+  of its slopes and by a part of the buffer's range: `slope *
+  SLOPESCALEDEPTHBIAS + DEPTHBIAS`. Either can be below 0, which brings it
+  nearer. They move what `ZBIAS` moves, in the same place, and add up with
+  it. The result is kept to the buffer's range. A pixel is dropped for a
+  depth outside 0 to 1 by the depth it has without them. OpenGL's polygon
+  offset is the factor as the first, and its units, each a step of the
+  buffer, as the second. The OpenGL renderer has a depth within a few steps
+  of 24 bits, so a single unit can be lost there.
 - `WRAP0` to `WRAP7` have bit 0 for a set's first coordinate to bit 3
   for its fourth ("Wrapping").
 - `PIXEL_CENTRE`: 0 puts pixel centres at whole coordinates (Direct3D

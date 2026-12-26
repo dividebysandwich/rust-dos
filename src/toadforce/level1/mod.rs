@@ -1079,27 +1079,26 @@ pub fn depth_value(format: Format, z: f32) -> u32 {
     (z as f64 * steps as f64).round() as u32
 }
 
-/// `depth_value` of a `z` from 0 to 1 that is a number, as the depth
-/// test computes it for each pixel. `round` is a call into the C
-/// library on hosts without a rounding instruction; here the depth is
-/// rounded by adding a half and cutting off the fraction, which is the
-/// same: z times the steps is exact in double precision (24 bits of z
-/// times at most 24 of the steps), and so is that plus a half for
-/// every product of a half and above, while a product below a half
-/// stays below 1 when a half is added.
+/// `depth_value` of a `z` from 0 to 1, as the depth test computes it for
+/// each pixel. `round` is a call into the C library on hosts without a
+/// rounding instruction; here the depth is rounded by adding a half and
+/// cutting off the fraction, which is the same: z times the steps is exact
+/// in double precision (24 bits of z times at most 24 of the steps), and so
+/// is that plus a half for every product of a half and above, while a
+/// product below a half stays below 1 when a half is added.
 ///
-/// `bias` steps come off the depth before it is rounded, so a part of a
-/// step counts. A depth below 0 is 0, as the cast gives it, and one past
-/// the range is the farthest.
+/// That half is `round`, less the steps a depth bias brings the pixel
+/// nearer, so a part of a step counts too. A depth below 0 or one that is
+/// no number is 0, as the cast gives it, and one past the range is the
+/// farthest.
 #[inline]
-pub fn depth_value_unit(format: Format, z: f32, bias: f64) -> u32 {
-    debug_assert!((0.0..=1.0).contains(&z));
+pub fn depth_value_unit(format: Format, z: f32, round: f64) -> u32 {
     let steps = if format == Format::D16 {
         0xFFFF
     } else {
         0xFF_FFFF
     };
-    ((z as f64 * steps as f64 + 0.5 - bias) as u32).min(steps)
+    ((z as f64 * steps as f64 + round) as u32).min(steps)
 }
 
 /// What `CLEAR` writes to a pixel of a depth buffer of `format`, and

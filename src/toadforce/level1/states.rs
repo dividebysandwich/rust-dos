@@ -2,8 +2,9 @@
 //! values each takes and its value after a reset (chapter 9 of
 //! `docs/toadforce-spec.md`).
 //!
-//! The numbers and values are Direct3D 8's where Direct3D has the state,
-//! so a Direct3D driver passes most of them through. The states from 256
+//! The numbers and values are Direct3D 8's where Direct3D has the state
+//! (175 and 195 are Direct3D 9's), so a Direct3D driver passes most of them
+//! through. The states from 256
 //! (render) and 32 (stage) up are the card's own, for what OpenGL has
 //! and Direct3D lacks.
 
@@ -177,8 +178,8 @@ pub const RS_POINTSCALE_C: u32 = 160;
 pub const RS_POINTSIZE_MAX: u32 = 166;
 pub const RS_COLORWRITEENABLE: u32 = 168;
 pub const RS_BLENDOP: u32 = 171;
-/// Direct3D 9's two: how many times its slope a triangle is farther away,
-/// and how much of the depth buffer's range.
+/// With the names and numbers of Direct3D 9's two: how many times its slope
+/// a triangle is farther away, and how much of the depth buffer's range.
 pub const RS_SLOPESCALEDEPTHBIAS: u32 = 175;
 pub const RS_DEPTHBIAS: u32 = 195;
 /// The card's own: 0 puts pixel centres at whole coordinates

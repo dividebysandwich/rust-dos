@@ -614,7 +614,7 @@ fn the_depth_tests_rounding_is_depth_values() {
         let check = |z: f32| {
             if (0.0..=1.0).contains(&z) {
                 assert_eq!(
-                    depth_value_unit(format, z, 0.0),
+                    depth_value_unit(format, z, 0.5),
                     depth_value(format, z),
                     "{format:?} {z:e}"
                 );

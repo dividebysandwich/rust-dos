@@ -400,7 +400,8 @@ fn polygon<V: std::borrow::Borrow<ScreenVertex>>(
     match queue {
         Queue::Software(prims) if prims.len() > queued => {
             let bias = state.bias(Prim::slope(corners));
-            prims[queued..].iter_mut().for_each(|p| p.bias = bias);
+            let round = 0.5 - bias;
+            prims[queued..].iter_mut().for_each(|p| p.round = round);
         }
         // The host takes the part of the slope from what it fills by
         // itself, and would take that of a line's squares here.
@@ -414,13 +415,13 @@ fn polygon<V: std::borrow::Borrow<ScreenVertex>>(
     }
 }
 
-/// The depth `z` brought nearer by `by`, or taken away by what is below
-/// 0, and not over an end of the range it wasn't over before.
+/// The depth `z` of a triangle's corner brought nearer by `by`, or taken
+/// away by what is below 0, inside the range. One outside the range stays:
+/// its pixels are dropped by the depth without a bias.
 pub fn nearer(z: f32, by: f32) -> f32 {
-    if by < 0.0 {
-        z.max((z - by).min(1.0))
-    } else {
-        z.min((z - by).max(0.0))
+    match (0.0..=1.0).contains(&z) {
+        true => (z - by).clamp(0.0, 1.0),
+        false => z,
     }
 }
 

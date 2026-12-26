@@ -950,29 +950,38 @@ fn in_card(cpu: &mut Cpu, id: u32) -> Option<(u32, u32)> {
 /// of the buffer and the share of the slope that the card takes from a
 /// filled triangle (`DrawState::bias`).
 pub fn edge_bias(cpu: &mut Cpu, d: &Device) -> (f32, f32) {
-    let bias = d.state(states::RS_ZBIAS).min(16);
     let depth = super::super::device::depth_buffer(cpu, d)
         .and_then(|z| depth_format(&state(cpu).surface(z)?.format));
     if depth.is_none() {
         return (0.0, 0.0);
     }
-    let [slopes, range] = polygon_offset(d, depth);
-    let bias = Bias::new(bias, slopes, range, depth);
+    let (z_bias, [slopes, range]) = depth_biases(d, depth);
+    let bias = Bias::new(z_bias, slopes, range, depth);
     (bias.range as f32, bias.slopes)
 }
 
-/// OpenGL's polygon offset for the device `d` with a depth buffer of
-/// `depth`, as the card has it: the slopes and the part of the range that
-/// a triangle is farther away. OpenGL counts the second in the smallest
-/// difference the buffer keeps apart. Direct3D 7 has neither, and what a
-/// program writes to the two states' numbers there does nothing.
-fn polygon_offset(d: &Device, depth: Option<Format>) -> [f32; 2] {
-    if !d.opengl {
-        return [0.0; 2];
+/// The card's `ZBIAS`, and its `SLOPESCALEDEPTHBIAS` and `DEPTHBIAS`, for
+/// the device `d` with a depth buffer of `depth`.
+///
+/// OpenGL's polygon offset goes to the last two, with its units as steps of
+/// the buffer. What a Direct3D program writes to their numbers does nothing:
+/// Direct3D 7 has neither state (`fixtures/probe-d3d7-zbias`), and the
+/// device of version 9 has no capability for them. A `ZBIAS` past 16 counts
+/// on by the same rule there, and goes to them too. One with the top bit
+/// set, which hid the triangle there, takes it away by what it is below 0.
+fn depth_biases(d: &Device, depth: Option<Format>) -> (u32, [f32; 2]) {
+    let range = |steps: f64| (steps / depth_steps(depth)) as f32;
+    if d.opengl {
+        let [factor, units] = [states::RS_SLOPESCALEDEPTHBIAS, states::RS_DEPTHBIAS]
+            .map(|s| f32::from_bits(d.state(s)));
+        return (0, [factor, range(units as f64)]);
     }
-    let [factor, units] =
-        [states::RS_SLOPESCALEDEPTHBIAS, states::RS_DEPTHBIAS].map(|s| f32::from_bits(d.state(s)));
-    [factor, (units as f64 / depth_steps(depth)) as f32]
+    let z_bias = d.state(states::RS_ZBIAS);
+    if z_bias <= 16 {
+        return (z_bias, [0.0; 2]);
+    }
+    let nearer = z_bias as i32;
+    (0, [nearer as f32 / -4.0, range(-(nearer as f64))])
 }
 
 /// The device's render target as the card takes it, with the depth
@@ -1126,9 +1135,9 @@ fn render_value(
         RS_ZENABLE => (d.state(RS_ZENABLE) != 0 && depth.is_some()) as u32,
         RS_STENCILENABLE => (d.state(def.id) != 0 && depth == Some(Format::D24S8)) as u32,
         RS_ALPHAREF | RS_STENCILREF => d.state(def.id) & 0xFF,
-        RS_ZBIAS => d.state(def.id).min(16),
-        RS_SLOPESCALEDEPTHBIAS => polygon_offset(d, depth)[0].to_bits(),
-        RS_DEPTHBIAS => polygon_offset(d, depth)[1].to_bits(),
+        RS_ZBIAS => depth_biases(d, depth).0,
+        RS_SLOPESCALEDEPTHBIAS => depth_biases(d, depth).1[0].to_bits(),
+        RS_DEPTHBIAS => depth_biases(d, depth).1[1].to_bits(),
         // Direct3D 7 has neither state. A device of version 8 has both:
         // Direct3D 8 sets them, and OpenGL puts its color mask, a
         // channel at a time, and the blend operation it always has
@@ -3160,9 +3169,15 @@ mod tests {
             }
         }
         let mut d = Device::new(7, 0, 0, 0, 2);
-        for (state, want) in [(2, 2), (u32::MAX, 16)] {
+        for (state, want) in [(0, [0; 3]), (2, [2, 0, 0]), (16, [16, 0, 0])] {
             d.set_state(states::RS_ZBIAS, state);
-            assert_eq!(card(&d, Format::D16), [want, 0, 0]);
+            assert_eq!(card(&d, Format::D16), want);
+        }
+        // Past 16, the same rule in the other two states.
+        for (state, nearer) in [(17, 17.0f32), (32, 32.0), (u32::MAX, -1.0)] {
+            d.set_state(states::RS_ZBIAS, state);
+            let want = [0, (-nearer / 4.0).to_bits(), (-nearer / 65535.0).to_bits()];
+            assert_eq!(card(&d, Format::D16), want);
         }
     }
 

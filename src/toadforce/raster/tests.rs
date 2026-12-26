@@ -435,9 +435,13 @@ fn a_depth_bias_goes_by_the_triangles_slope() {
             "{bias} {slope:?}"
         );
     }
-    for (kind, steps) in [(1, 0), (2, 0), (3, 4100), (4, 4100)] {
-        let got = nearer_by(Format::D24S8, 4, (4096.0, 1024.0), kind);
-        assert!((got - steps).abs() <= 1, "kind {kind}: {got}");
+    // An edge and a corner by the slope of the triangle: the edge at the
+    // pixel goes across, along the smaller change of the second one.
+    for slope in [(4096.0, 1024.0), (1024.0, 4096.0)] {
+        for (kind, steps) in [(1, 0), (2, 0), (3, 4100), (4, 4100)] {
+            let got = nearer_by(Format::D24S8, 4, slope, kind);
+            assert!((got - steps).abs() <= 1, "{slope:?} kind {kind}: {got}");
+        }
     }
 }
 
@@ -456,7 +460,7 @@ fn a_depth_bias_keeps_its_part_of_a_step() {
     assert_eq!(steps, [[5; 4], [4; 4], [4; 4], [4; 4]].concat());
 }
 
-/// Direct3D 9's two biases, which OpenGL's polygon offset comes as, take
+/// The two biases that OpenGL's polygon offset comes as take
 /// a triangle away from the eye by a count of its slopes and a part of the
 /// range, each with its own sign. Lines and points don't move, and no
 /// depth goes past the range.

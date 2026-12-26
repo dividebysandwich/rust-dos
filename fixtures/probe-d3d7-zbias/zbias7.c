@@ -4,8 +4,10 @@
  * draws into an offscreen surface behind a window that is never shown,
  * and changes no display mode. Results go to the console.
  *
- * zbias7 [SLOPEX SLOPEY [KIND]]: slopes in steps of 24 bits a pixel; KIND 0 a
- * triangle, 1 a line, 2 a point, 3 a triangle's edges, 4 its corners.
+ * zbias7 [SLOPEX SLOPEY [KIND [WHAT]]]: slopes in steps of 24 bits a pixel;
+ * KIND 0 a triangle, 1 a line, 2 a point, 3 a triangle's edges, 4 its
+ * corners. WHAT 1 also writes Direct3D 9's two depth biases to their numbers,
+ * 2 looks at the depth that is written instead of at the test.
  *
  * i686-w64-mingw32-gcc zbias7.c -o zbias7.exe -lddraw -ldxguid -luser32
  */
@@ -22,7 +24,7 @@
 
 typedef struct { float x, y, z, rhw; DWORD colour; } V;
 static double slope, slopey; /* of both triangles, in depth a pixel */
-static int kind; /* what is drawn with the bias, as the usage has it */
+static int kind, what; /* what is drawn with the bias, and how, as the usage has it */
 static IDirectDraw7 *dd;
 static IDirect3D7 *d3d;
 static DDPIXELFORMAT formats[32];
@@ -37,15 +39,23 @@ static HRESULT CALLBACK format(DDPIXELFORMAT *f, void *p)
 
 static int passes(IDirect3DDevice7 *dev, IDirectDrawSurface7 *target, double base, double z, DWORD bias)
 {
+    double nearer = z - base;
+    if (what == 2) z = base;
     V v[3] = {{0, 0, (float)(z - 8 * slope - 8 * slopey), 1, 0xFF00FF00}, {64, 0, (float)(z + 56 * slope - 8 * slopey), 1, 0xFF00FF00}, {0, 64, (float)(z - 8 * slope + 56 * slopey), 1, 0xFF00FF00}};
     V g[3] = {{0, 0, (float)(base - 8 * slope - 8 * slopey), 1, 0xFFFF0000}, {64, 0, (float)(base + 56 * slope - 8 * slopey), 1, 0xFFFF0000}, {0, 64, (float)(base - 8 * slope + 56 * slopey), 1, 0xFFFF0000}};
     DDSURFACEDESC2 d;
     DWORD px;
+    int n;
     IDirect3DDevice7_Clear(dev, 0, NULL, D3DCLEAR_TARGET | D3DCLEAR_ZBUFFER, 0, 1.0f, 0);
     IDirect3DDevice7_BeginScene(dev);
     IDirect3DDevice7_SetRenderState(dev, D3DRENDERSTATE_ZBIAS, 0);
     IDirect3DDevice7_DrawPrimitive(dev, D3DPT_TRIANGLELIST, D3DFVF_XYZRHW | D3DFVF_DIFFUSE, g, 3, 0);
     IDirect3DDevice7_SetRenderState(dev, D3DRENDERSTATE_ZBIAS, bias);
+    if (what == 1) {
+        /* D3DRS_SLOPESCALEDEPTHBIAS -1 and D3DRS_DEPTHBIAS -1/16. */
+        IDirect3DDevice7_SetRenderState(dev, (D3DRENDERSTATETYPE)175, 0xBF800000);
+        IDirect3DDevice7_SetRenderState(dev, (D3DRENDERSTATETYPE)195, 0xBD800000);
+    }
     if (kind == 0)
         IDirect3DDevice7_DrawPrimitive(dev, D3DPT_TRIANGLELIST, D3DFVF_XYZRHW | D3DFVF_DIFFUSE, v, 3, 0);
     else {
@@ -58,12 +68,20 @@ static int passes(IDirect3DDevice7 *dev, IDirectDrawSurface7 *target, double bas
         IDirect3DDevice7_DrawPrimitive(dev, kind == 1 ? D3DPT_LINELIST : kind == 2 ? D3DPT_POINTLIST : D3DPT_TRIANGLELIST, D3DFVF_XYZRHW | D3DFVF_DIFFUSE, l, kind == 1 ? 2 : kind == 2 ? 1 : 3, 0);
         IDirect3DDevice7_SetRenderState(dev, D3DRENDERSTATE_FILLMODE, D3DFILL_SOLID);
     }
+    if (what == 2) {
+        /* Over what was drawn with the bias, whose pixel passed: the
+         * plane of the first triangle again, without one. */
+        IDirect3DDevice7_SetRenderState(dev, D3DRENDERSTATE_ZBIAS, 0);
+        for (n = 0; n < 3; n++) { g[n].z = (float)(g[n].z - nearer); g[n].colour = 0xFF0000FF; }
+        IDirect3DDevice7_DrawPrimitive(dev, D3DPT_TRIANGLELIST, D3DFVF_XYZRHW | D3DFVF_DIFFUSE, g, 3, 0);
+    }
     IDirect3DDevice7_EndScene(dev);
     ZeroMemory(&d, sizeof d);
     d.dwSize = sizeof d;
     if (FAILED(IDirectDrawSurface7_Lock(target, NULL, &d, DDLOCK_WAIT | DDLOCK_READONLY, NULL))) return -1;
     px = *(DWORD *)((BYTE *)d.lpSurface + 8 * d.lPitch + 32) & 0xFFFFFF;
     IDirectDrawSurface7_Unlock(target, NULL);
+    if (what == 2) return px == 0x00FF00 ? 1 : px == 0x0000FF ? 0 : -2;
     return px == 0x00FF00 ? 1 : px == 0xFF0000 ? 0 : -2;
 }
 
@@ -75,9 +93,11 @@ int main(int argc, char **argv)
     HRESULT hr;
     DDDEVICEIDENTIFIER2 id;
     int i, b;
-    static const DWORD biases[] = {0, 1, 2, 3, 4, 8, 15, 16};
+    DWORD last = 0;
+    static const DWORD biases[] = {0, 1, 2, 3, 4, 8, 15, 16, 17, 32, 0xFFFFFFFF};
     static const double bases[] = {0.25, 0.5, 0.75};
     if (only) slope = atof(argv[1]) / 16777216.0;
+    if (argc > 4) what = atoi(argv[4]);
     if (argc > 3) kind = atoi(argv[3]);
     if (argc > 2) slopey = atof(argv[2]) / 16777216.0;
     c.lpfnWndProc = DefWindowProcA;
@@ -99,7 +119,8 @@ int main(int argc, char **argv)
         DDSURFACEDESC2 d;
         D3DVIEWPORT7 vp = {0, 0, 64, 64, 0, 1};
         DWORD bits = formats[i].dwZBufferBitDepth;
-        if (only && bits != 16 && !(formats[i].dwFlags & DDPF_STENCILBUFFER)) continue;
+        if (only && (bits == last || (bits != 16 && !(formats[i].dwFlags & DDPF_STENCILBUFFER)))) continue;
+        last = bits;
         printf("depth %lu bits, z mask %08lX, stencil %lu\n", bits, formats[i].dwZBitMask, (formats[i].dwFlags & DDPF_STENCILBUFFER) ? formats[i].dwStencilBitDepth : 0);
         ZeroMemory(&d, sizeof d);
         d.dwSize = sizeof d;
@@ -130,17 +151,17 @@ int main(int argc, char **argv)
         IDirect3DDevice7_SetTextureStageState(dev, 0, D3DTSS_COLORARG1, D3DTA_DIFFUSE);
         for (b = 0; b < (int)(sizeof biases / sizeof *biases); b++) {
             int k;
-            printf("  ZBIAS %2lu:", biases[b]);
-            for (k = 0; k < 3; k++) {
-                double low = 0, high = 1 << 22; /* steps of 24 bits */
-                int same = passes(dev, target, bases[k], bases[k], biases[b]);
+            printf("  ZBIAS %2ld:", biases[b]);
+            for (k = 0; k < (int)(sizeof bases / sizeof *bases); k++) {
+                double low = -(1 << 20), high = what == 2 ? 1 << 21 : 1 << 22; /* steps of 24 bits */
+                int near_ = passes(dev, target, bases[k], bases[k] + low / 16777216.0, biases[b]);
                 int far_ = passes(dev, target, bases[k], bases[k] + high / 16777216.0, biases[b]);
-                if (same != 1 || far_ != 0) { printf("  z %.2f same %d far %d", bases[k], same, far_); continue; }
+                if (near_ != 1 || far_ != 0) { printf("  z %.4g near %d far %d", bases[k], near_, far_); continue; }
                 while (high - low > 1) {
                     double mid = floor((low + high) / 2);
                     if (passes(dev, target, bases[k], bases[k] + mid / 16777216.0, biases[b]) == 1) low = mid; else high = mid;
                 }
-                printf("  z %.2f passes to %.0f/2^24 (%.3f/2^16)", bases[k], low, low / 256);
+                printf(what == 2 ? "  z %.4g is over what is %.0f/2^24 (%.3f/2^16) nearer" : "  z %.4g passes to %.0f/2^24 (%.3f/2^16)", bases[k], low, low / 256);
             }
             printf("\n");
         }

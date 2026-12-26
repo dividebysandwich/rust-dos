@@ -141,10 +141,10 @@ pub struct Prim {
     /// outside it, and one that the plane's rounding puts a step past
     /// the range's end is inside.
     pub z_outside: bool,
-    /// What is taken from a pixel's depth before it is rounded, in steps
-    /// of the depth buffer (`DrawState::bias`). A triangle's is set after
-    /// the primitive is made; a line and a point have none.
-    pub bias: f64,
+    /// What a pixel's depth in steps of the depth buffer has added before
+    /// its fraction is cut off: a half, less a triangle's bias
+    /// (`DrawState::bias`), which is set after the primitive is made.
+    pub round: f64,
     /// 1 / w.
     pub q: Plane,
     /// The colours' channels times 1 / w.
@@ -210,7 +210,7 @@ fn planes<const V: usize>(
         oy: (origin.1 - half) as f32,
         z: plane(each(&|v| v.z as f64)),
         z_outside: v.iter().any(|v| v.z < 0.0 || v.z > 1.0),
-        bias: 0.0,
+        round: 0.5,
         q: plane(q),
         diffuse: [0, 1, 2, 3].map(|ch| over_w(&|v| shaded(v).0[ch] as f32)),
         specular: [0, 1, 2, 3].map(|ch| over_w(&|v| shaded(v).1[ch] as f32)),

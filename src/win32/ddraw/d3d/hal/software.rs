@@ -341,7 +341,7 @@ pub fn bind(cpu: &mut Cpu, d: &Device, setup: &Setup) -> Option<Card> {
         clip: [left, top, right, bottom],
         z_func: d.state(RS_ZFUNC),
         z_write: d.state(RS_ZWRITEENABLE) != 0,
-        // As the ToadForce's HAL takes it. OpenGL never draws here.
+        // OpenGL never draws here, so it has no polygon offset.
         z_bias: d.state(RS_ZBIAS).min(16),
         alpha_test: (d.state(RS_ALPHATESTENABLE) != 0).then(|| {
             (
