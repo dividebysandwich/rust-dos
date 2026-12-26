@@ -1,13 +1,23 @@
-//! The triangle program with a draw's mode registers compiled in: the
-//! driver drops what the modes don't use, which makes a pixel cheaper than
-//! with the one program that decides from uniforms.
+//! The triangle program with a draw's mode registers compiled in. The one
+//! program (`gl/triangle.frag`) can do everything the card's pixel
+//! pipeline can, and asks its uniforms at every pixel what to do. With
+//! the registers as constants, the driver leaves out what they don't use:
+//! on a Mali-G52 a pixel then costs a quarter to a little over half as
+//! much. The formulas are the same text, so the pixels are too.
+//!
+//! A new variant is compiled beside the drawing (`render::compiler`), and
+//! the program with uniforms draws until it is ready. Without a second
+//! context there are no variants.
 
 use super::uniforms::Triangle;
-use super::{TRIANGLE_FRAG, TRIANGLE_VERT};
+use super::{TRIANGLE_ATTRIBUTES, TRIANGLE_FRAG, TRIANGLE_VERT};
+use crate::render::compiler::Compiler;
 use crate::render::program::{Program, compile_with};
 use crate::video::shader::Glsl;
 use glow::HasContext;
 use std::collections::HashMap;
+use std::rc::Rc;
+use std::sync::mpsc::{Receiver, Sender, channel};
 
 /// The uniforms compiled in, by name, in a key's order.
 const NAMES: [&str; 11] = [
@@ -24,48 +34,72 @@ const NAMES: [&str; 11] = [
     "u_constant_depth",
 ];
 
+/// The values of `NAMES` for a draw, without the bits its pixels don't
+/// read.
 pub(super) type Key = [u32; NAMES.len()];
 
 /// fbzMode's bits that triangle.frag reads: the depth test, the write
 /// masks and the buffer drawn to are OpenGL's.
 const FBZ_READ: u32 = 0x002B_390E;
 
-/// A draw's registers as a key: without the bits its pixels don't read.
-#[allow(clippy::too_many_arguments)]
-pub(super) fn key(
-    fbzcp: u32,
-    fbz: u32,
-    alpha: u32,
-    fog: u32,
-    tmode: [u32; 2],
-    units: u32,
-    gl_sampling: bool,
-    dither: bool,
-    card_blend: u32,
-) -> Key {
-    let mut mode = alpha & 1;
-    if mode != 0 {
-        mode |= alpha & 0xE;
+/// Draws with a key before it gets a program: a mode seen for a moment
+/// isn't worth one.
+const DRAWS: u32 = 16;
+
+/// The programs kept. Past that, the one that drew longest ago goes.
+const MOST: usize = 192;
+
+/// The keys counted for. A game has some dozens.
+const KEYS: usize = 4096;
+
+/// What a draw's pixels depend on, for its key.
+pub(super) struct Modes {
+    pub fbzcp: u32,
+    pub fbz: u32,
+    pub alpha: u32,
+    pub fog: u32,
+    pub tmode: [u32; 2],
+    /// `u_units`.
+    pub units: u32,
+    pub gl_sampling: bool,
+    pub dither: bool,
+    /// `u_card_blend`.
+    pub card_blend: u32,
+}
+
+impl Modes {
+    pub fn key(&self) -> Key {
+        // The alpha test's function where it tests, and the factors where
+        // the shader blends. The reference stays a uniform.
+        let mut alpha = self.alpha & 1;
+        if alpha != 0 {
+            alpha |= self.alpha & 0xE;
+        }
+        if self.card_blend != 0 {
+            alpha |= self.alpha & 0x00FF_FF10;
+        }
+        let tmode = |unit: usize| {
+            if self.units & (1 << unit) != 0 {
+                self.tmode[unit]
+            } else {
+                0
+            }
+        };
+        let fog = if self.fog & 1 != 0 { self.fog & 0x7F } else { 0 };
+        [
+            self.fbzcp & 0x13FF_FFFF,
+            self.fbz & FBZ_READ,
+            alpha,
+            fog,
+            tmode(0),
+            tmode(1),
+            self.units,
+            self.gl_sampling as u32,
+            self.dither as u32,
+            self.card_blend,
+            0,
+        ]
     }
-    if card_blend != 0 {
-        mode |= alpha & 0x00FF_FF10;
-    }
-    let tmode = [0, 1].map(|n| if units & (1 << n) != 0 { tmode[n] } else { 0 });
-    let fog = if fog & 1 != 0 { fog & 0x7F } else { 0 };
-    let fbz = fbz & FBZ_READ;
-    [
-        fbzcp & 0x13FF_FFFF,
-        fbz,
-        mode,
-        fog,
-        tmode[0],
-        tmode[1],
-        units,
-        gl_sampling as u32,
-        dither as u32,
-        card_blend,
-        0,
-    ]
 }
 
 /// triangle.frag with `key` compiled in.
@@ -73,90 +107,227 @@ fn source(key: &Key) -> String {
     let mut source = TRIANGLE_FRAG.replace("(u_alpha >> 24) & 0xFF", "u_alpha_ref");
     for (name, value) in NAMES.iter().zip(key) {
         let line = format!("uniform int {name};");
-        debug_assert!(source.contains(&line), "{line}");
-        let mut with = format!("const int {name} = {};", *value as i32);
+        let mut constant = format!("const int {name} = {};", *value as i32);
         if *name == "u_alpha" {
-            with += "\nuniform int u_alpha_ref;";
+            constant += "\nuniform int u_alpha_ref;";
         }
-        source = source.replace(&line, &with);
+        source = source.replace(&line, &constant);
     }
     source
 }
 
+/// How a program is given the pixel it draws over: the `#extension` line
+/// and what triangle.frag wants defined (`super::fetch`).
+type Fetch = Option<(&'static str, &'static str)>;
+
+fn compile(gl: &glow::Context, glsl: Glsl, key: &Key, fetch: Fetch) -> Result<Program<Triangle>, String> {
+    let (extension, define) = fetch.unwrap_or(("", ""));
+    let program = compile_with::<Triangle>(
+        gl,
+        glsl,
+        ("", extension),
+        "3dfx",
+        TRIANGLE_VERT,
+        &format!("{define}{}", source(key)),
+        &TRIANGLE_ATTRIBUTES,
+    )?;
+    // SAFETY: the context is current on this thread, and the program its.
+    unsafe {
+        gl.use_program(Some(program.program));
+        for (name, unit) in super::TRIANGLE_SAMPLERS {
+            let at = gl.get_uniform_location(program.program, name);
+            gl.uniform_1_i32(at.as_ref(), unit);
+        }
+        gl.use_program(None);
+    }
+    Ok(program)
+}
+
+enum State {
+    /// Draws with the key so far.
+    Seen(u32),
+    /// Being compiled.
+    Asked,
+    /// The program, and when it last drew (`Variants::draws`).
+    Ready(Program<Triangle>, u64),
+    /// The driver refused it.
+    Failed,
+}
+
+/// Where new programs are compiled.
+pub(super) enum Where {
+    /// On the thread that draws, at the first draw: for the tests.
+    Here,
+    Beside(Rc<Compiler>),
+}
+
+type Made = (Key, Result<Program<Triangle>, String>);
+
 pub(super) struct Variants {
     glsl: Glsl,
-    fetch: Option<(&'static str, &'static str)>,
-    made: HashMap<Key, Option<Program<Triangle>>>,
-    ms: f64,
+    fetch: Fetch,
+    place: Where,
+    keys: HashMap<Key, State>,
+    draws: u64,
+    /// Programs asked for and not taken yet.
+    pending: usize,
+    made: (Sender<Made>, Receiver<Made>),
+    /// Programs compiled, for the debugger.
+    compiled: u64,
 }
 
 impl Variants {
-    pub fn new(glsl: Glsl, fetch: Option<(&'static str, &'static str)>) -> Option<Self> {
-        let on = std::env::var("RUST_DOS_VOODOO_VARIANTS").is_ok_and(|v| v != "0");
-        on.then(|| Self {
+    pub fn new(glsl: Glsl, fetch: Fetch, place: Where) -> Self {
+        Self {
             glsl,
             fetch,
-            made: HashMap::new(),
-            ms: 0.0,
-        })
+            place,
+            keys: HashMap::new(),
+            draws: 0,
+            pending: 0,
+            made: channel(),
+            compiled: 0,
+        }
     }
 
-    /// Make the program for `key` if it is new; `fetch` gives it the pixel
-    /// it draws over.
-    pub fn make(
-        &mut self,
-        gl: &glow::Context,
-        key: Key,
-        fetch: bool,
-        attributes: &[(u32, &str)],
-    ) {
-        if !self.made.contains_key(&key) {
-            let started = std::time::Instant::now();
-            let (extension, define) = self.fetch.filter(|_| fetch).unwrap_or(("", ""));
-            let program = compile_with::<Triangle>(
-                gl,
-                self.glsl,
-                ("", extension),
-                "3dfx",
-                TRIANGLE_VERT,
-                &format!("{define}{}", source(&key)),
-                attributes,
-            )
-            .inspect_err(|e| eprintln!("[VOODOO] {e}"))
-            .ok();
-            if let Some(p) = &program {
-                // SAFETY: `VoodooGl`'s context is current; the caller picks
-                // its program afterwards.
-                unsafe {
-                    gl.use_program(Some(p.program));
-                    for (name, unit) in [("u_tex0", 1), ("u_tex1", 2), ("u_dst", 3)] {
-                        let at = gl.get_uniform_location(p.program, name);
-                        gl.uniform_1_i32(at.as_ref(), unit);
+    /// The programs there are, those being compiled, and how many were.
+    pub fn counts(&self) -> [u64; 3] {
+        let ready = |s: &&State| matches!(s, State::Ready(..));
+        let there = self.keys.values().filter(ready).count();
+        [there as u64, self.pending as u64, self.compiled]
+    }
+
+    /// A draw with `key`: ask for its program if it is time, and whether
+    /// `program` has it. With `fetch` the draw is given the pixel it draws
+    /// over.
+    pub fn draw(&mut self, gl: &glow::Context, key: &Key, fetch: bool) -> bool {
+        self.draws += 1;
+        while self.pending > 0
+            && let Ok(made) = self.made.1.try_recv()
+        {
+            self.take(gl, made);
+        }
+        if self.keys.len() > KEYS {
+            self.keys.retain(|_, s| !matches!(s, State::Seen(_)));
+        }
+        let state = self.keys.entry(*key).or_insert(State::Seen(0));
+        let seen = match state {
+            State::Ready(_, last) => {
+                *last = self.draws;
+                return true;
+            }
+            State::Asked | State::Failed => return false,
+            State::Seen(n) => {
+                *n += 1;
+                *n
+            }
+        };
+        let fetch = self.fetch.filter(|_| fetch);
+        match &self.place {
+            Where::Here => {
+                let program = compile(gl, self.glsl, key, fetch);
+                self.pending += 1;
+                self.take(gl, (*key, program));
+            }
+            Where::Beside(compiler) => {
+                if seen < DRAWS {
+                    return false;
+                }
+                *state = State::Asked;
+                self.pending += 1;
+                let (key, made) = (*key, self.made.0.clone());
+                compiler.run(move |gl, glsl| {
+                    let program = compile(gl, glsl, &key, fetch);
+                    // SAFETY: the thread's context is current. The other
+                    // context may use the program once this has finished.
+                    unsafe { gl.finish() };
+                    // The renderer is gone, or takes it.
+                    if let Err(back) = made.send((key, program))
+                        && let Ok(program) = back.0.1
+                    {
+                        // SAFETY: as above.
+                        unsafe { gl.delete_program(program.program) };
                     }
+                });
+                // A deterministic run doesn't depend on how long the
+                // driver takes.
+                if crate::deterministic::active()
+                    && let Ok(made) = self.made.1.recv_timeout(std::time::Duration::from_secs(30))
+                {
+                    self.take(gl, made);
                 }
             }
-            let ms = started.elapsed().as_secs_f64() * 1000.0;
-            self.ms += ms;
-            self.made.insert(key, program);
-            eprintln!(
-                "[VOODOO] triangle program {}: {ms:.1} ms, {:.0} ms in all, {key:x?}",
-                self.made.len(),
-                self.ms
-            );
+        }
+        matches!(self.keys.get(key), Some(State::Ready(..)))
+    }
+
+    /// The program for `key`, if it is ready.
+    pub fn program(&self, key: &Key) -> Option<&Program<Triangle>> {
+        match self.keys.get(key) {
+            Some(State::Ready(program, _)) => Some(program),
+            _ => None,
         }
     }
 
-    /// The program for `key`, if there is one.
-    pub fn program(&self, key: &Key) -> Option<&Program<Triangle>> {
-        self.made.get(key)?.as_ref()
+    fn take(&mut self, gl: &glow::Context, (key, program): Made) {
+        self.pending -= 1;
+        self.compiled += 1;
+        let state = match program {
+            Ok(program) => State::Ready(program, self.draws),
+            Err(e) => {
+                if !self.keys.values().any(|s| matches!(s, State::Failed)) {
+                    eprintln!("[VOODOO] drawing without the shader made for a mode: {e}");
+                }
+                State::Failed
+            }
+        };
+        self.keys.insert(key, state);
+        let ready = self.keys.iter().filter_map(|(k, s)| match s {
+            State::Ready(_, last) => Some((*last, *k)),
+            _ => None,
+        });
+        if ready.clone().count() > MOST
+            && let Some((_, oldest)) = ready.min()
+            && let Some(State::Ready(old, _)) = self.keys.remove(&oldest)
+        {
+            // SAFETY: the renderer's context is current (`VoodooGl`).
+            unsafe { gl.delete_program(old.program) };
+        }
     }
 
-    pub fn delete(&mut self, gl: &glow::Context) {
-        for (_, p) in self.made.drain() {
-            if let Some(p) = p {
-                // SAFETY: as in `get`.
-                unsafe { gl.delete_program(p.program) };
+    /// Give the programs back to OpenGL.
+    pub fn delete(mut self, gl: &glow::Context) {
+        // Those still being compiled go with the thread's context.
+        while let Ok((_, program)) = self.made.1.try_recv() {
+            if let Ok(program) = program {
+                // SAFETY: as in `take`.
+                unsafe { gl.delete_program(program.program) };
             }
         }
+        for state in self.keys.into_values() {
+            if let State::Ready(program, _) = state {
+                // SAFETY: as in `take`.
+                unsafe { gl.delete_program(program.program) };
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The names in `NAMES` are the shader's own, or a constant would be
+    /// left out and its uniform keep its value of the draw before.
+    #[test]
+    fn a_variants_registers_are_constants() {
+        let key = std::array::from_fn(|i| i as u32 + 1);
+        let source = source(&key);
+        for (i, name) in NAMES.iter().enumerate() {
+            assert!(!source.contains(&format!("uniform int {name};")), "{name}");
+            assert!(source.contains(&format!("const int {name} = {};", i + 1)));
+        }
+        assert_eq!(source.matches("u_alpha >> 24").count(), 0);
+        assert_eq!(source.matches("uniform int u_alpha_ref;").count(), 1);
     }
 }

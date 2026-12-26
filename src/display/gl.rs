@@ -6,6 +6,7 @@ mod present_tests;
 mod upscaler;
 
 use rust_dos::render::cards::CardsGl;
+use rust_dos::render::compiler::Shared;
 use rust_dos::render::context::{GlApi, GlContext, WindowGl};
 use rust_dos::render::host::ToadForcePicture;
 use rust_dos::voodoo::gl::TextureBarrier;
@@ -18,6 +19,7 @@ use crate::video::shader::{self, CrtSettings, Glsl, Shader, Upscaler};
 use glow::HasContext;
 use super::PresentRows;
 use sdl3::VideoSubsystem;
+use sdl3::video::gl_attr::GLAttr;
 use sdl3::video::{GLContext, GLProfile, SwapInterval, Window};
 use std::collections::HashMap;
 
@@ -28,6 +30,52 @@ pub(crate) fn proc_address(name: &str) -> *const std::ffi::c_void {
     // SAFETY: SDL only reads the name.
     unsafe { sdl3::sys::video::SDL_GL_GetProcAddress(name.as_ptr()) }
         .map_or(std::ptr::null(), |f| f as *const _)
+}
+
+/// Ask SDL for `context` with the next one it makes.
+fn ask_for(attr: &GLAttr, context: GlContext) {
+    let (major, minor) = context.version();
+    attr.set_context_profile(match context {
+        GlContext::Core32 => GLProfile::Core,
+        GlContext::Compatibility30 => GLProfile::Compatibility,
+        GlContext::Es30 => GLProfile::GLES,
+    });
+    attr.set_context_version(major as u8, minor as u8);
+    if context == GlContext::Core32 && cfg!(target_os = "macos") {
+        attr.set_context_flags().forward_compatible().set();
+    } else {
+        attr.set_context_flags().set();
+    }
+}
+
+/// A context and the window it draws with, or null, for the thread
+/// that makes it current.
+struct ForThread {
+    window: *mut sdl3::sys::video::SDL_Window,
+    context: sdl3::sys::video::SDL_GLContext,
+}
+
+// SAFETY: SDL makes a context current on any one thread at a time, and
+// both outlive the thread (`compiler::Shared::keep`).
+unsafe impl Send for ForThread {}
+
+impl ForThread {
+    /// Make the context current on this thread, or say why not.
+    fn enter(&self) -> Result<(), String> {
+        // SAFETY: both are alive (above), and the context is current on
+        // no other thread.
+        if unsafe { sdl3::sys::video::SDL_GL_MakeCurrent(self.window, self.context) } {
+            Ok(())
+        } else {
+            Err(sdl3::get_error().to_string())
+        }
+    }
+
+    fn leave(&self) {
+        // SAFETY: as in `enter`. Without a context, SDL lets go of the
+        // thread's.
+        unsafe { sdl3::sys::video::SDL_GL_MakeCurrent(self.window, std::ptr::null_mut()) };
+    }
 }
 
 /// Why there is no OpenGL 3 to draw with, and the window if one was made
@@ -166,20 +214,6 @@ impl GlScreen {
             return Err(no_gl(None, "the dummy video driver".to_string()));
         }
         let attr = video.gl_attr();
-        let ask = |context: GlContext| {
-            let (major, minor) = context.version();
-            attr.set_context_profile(match context {
-                GlContext::Core32 => GLProfile::Core,
-                GlContext::Compatibility30 => GLProfile::Compatibility,
-                GlContext::Es30 => GLProfile::GLES,
-            });
-            attr.set_context_version(major as u8, minor as u8);
-            if context == GlContext::Core32 && cfg!(target_os = "macos") {
-                attr.set_context_flags().forward_compatible().set();
-            } else {
-                attr.set_context_flags().set();
-            }
-        };
         attr.set_double_buffer(true);
         attr.set_depth_size(0);
         // SDL3 asks for an alpha channel unless told not to: the shaders'
@@ -202,7 +236,7 @@ impl GlScreen {
         let mut failed = Vec::new();
         let mut made = None;
         for &asked in api.attempts() {
-            ask(asked);
+            ask_for(&attr, asked);
             if window.as_ref().is_none_or(|&(_, es)| es != asked.is_es()) {
                 window = None;
                 match builder.build() {
@@ -734,6 +768,68 @@ impl GlScreen {
             }
         }
         scale
+    }
+
+    /// A context for a thread that compiles shaders, whose objects are
+    /// the window's context's too. The window's is current after it.
+    pub fn share(&self) -> Result<Shared, String> {
+        let video = self.window.subsystem();
+        let attr = video.gl_attr();
+        let window_current = || {
+            let current = self.window.gl_make_current(&self._context);
+            current.map_err(|e| e.to_string())
+        };
+        let make = |window: &Window| {
+            window_current()?;
+            ask_for(&attr, self.got.context);
+            attr.set_share_with_current_context(true);
+            let context = window.gl_create_context().map_err(|e| e.to_string());
+            attr.set_share_with_current_context(false);
+            context
+        };
+        let made = (|| {
+            let context = make(&self.window)?;
+            // SAFETY: the context is alive while `ForThread` is used.
+            let raw = unsafe { context.raw() };
+            let alone = ForThread {
+                window: std::ptr::null_mut(),
+                context: raw,
+            };
+            // EGL draws without a window. WGL and GLX take a hidden one
+            // with the window's pixel format.
+            if alone.enter().is_ok() {
+                return Ok((alone, context, None));
+            }
+            drop(context);
+            let mut builder = video.window("Rust-DOS shaders", 64, 64);
+            let hidden = builder.opengl().hidden().build();
+            let hidden = hidden.map_err(|e| e.to_string())?;
+            let context = make(&hidden)?;
+            let both = ForThread {
+                window: hidden.raw(),
+                // SAFETY: as above.
+                context: unsafe { context.raw() },
+            };
+            Ok((both, context, Some(hidden)))
+        })();
+        window_current()?;
+        let (raw, context, window) = made?;
+        let raw = std::sync::Arc::new(std::sync::Mutex::new(raw));
+        let left = std::sync::Arc::clone(&raw);
+        Ok(Shared {
+            enter: Box::new(move || {
+                raw.lock().map_err(|e| e.to_string())?.enter()?;
+                // SAFETY: the context just made current on this thread.
+                Ok(unsafe { glow::Context::from_loader_function(proc_address) })
+            }),
+            leave: Box::new(move || {
+                if let Ok(raw) = left.lock() {
+                    raw.leave();
+                }
+            }),
+            // The context goes before its window.
+            keep: Box::new((context, window)),
+        })
     }
 
     /// The 3D cards on the window's context (`rust_dos::render::cards`).
