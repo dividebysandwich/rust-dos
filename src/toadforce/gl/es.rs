@@ -12,8 +12,9 @@
 //! - **Depth clamp and clip distances.** Two extensions, used where the
 //!   driver has both. Elsewhere the host cuts at the depths 0 and 1. For
 //!   most draws that is the card's near and far plane, or no vertex is
-//!   near either. The others get a program that clamps and cuts itself
-//!   (`at_the_edge`, `shader::Special::edge`).
+//!   near either. The others get a program that has it cut at the card's
+//!   planes and writes the clamped depth (`at_the_edge`,
+//!   `shader::Special::edge`).
 //! - **A colour and a depth buffer of two sizes.** ANGLE on Direct3D 11
 //!   refuses them. A program that draws a small texture with the top left
 //!   part of the screen's depth buffer has them: `stand_in` gives such a
