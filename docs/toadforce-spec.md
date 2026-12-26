@@ -1822,15 +1822,15 @@ has the state. 256 to 261 are the card's own.
   `abs(dz/dy)`, the changes of its depth from a pixel to the next across and
   down. That of a triangle the planes cut is the largest piece's, and one
   with no area has none. A triangle drawn as its edges or its corners
-  (`FILLMODE`) takes its bias with it, at its vertices, so its table fog by
-  depth goes by the nearer one too. Direct3D 7 leaves the scale to the
-  driver. The card's is the one an NVIDIA GPU of today has through its driver
-  (`fixtures/probe-d3d7-zbias`), with a slope in it like the states that
-  replaced this one in Direct3D 9, because it makes marks on the ground
-  whole. Others were measured too: 3dfx's Voodoo3 driver takes 2 steps of 16
-  bits for each step of the state, whatever the slope
-  (`fixtures/probe-voodoo3-zbias`), and Direct3D's software rasteriser
-  ignores the state, with 16 and with 24 bits of depth.
+  (`FILLMODE`) gives them its bias. The fog goes by the depth without the
+  bias. Direct3D 7 leaves the scale to the driver. The card's is the one an
+  NVIDIA GPU of today has through its driver (`fixtures/probe-d3d7-zbias`),
+  with a slope in it like the states that replaced this one in Direct3D 9,
+  because it makes marks on the ground whole. Others were measured too:
+  3dfx's Voodoo3 driver takes 2 steps of 16 bits for each step of the
+  state, whatever the slope (`fixtures/probe-voodoo3-zbias`), and
+  Direct3D's software rasteriser ignores the state, with 16 and with 24
+  bits of depth.
 - `SLOPESCALEDEPTHBIAS` and `DEPTHBIAS`, which have the names and the
   numbers of Direct3D 9's, take a triangle farther from the eye, by a count
   of its slopes and by a part of the buffer's range: `slope *

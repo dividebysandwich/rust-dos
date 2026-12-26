@@ -407,11 +407,46 @@ fn polygon<V: std::borrow::Borrow<ScreenVertex>>(
         // itself, and would take that of a line's squares here.
         Queue::Host(vertices, _) if matches!(shape.fill, 1 | 2) && vertices.len() > queued => {
             let share = (state.values.bias.slopes as f64 * Prim::slope(corners)) as f32;
-            for v in &mut vertices[queued..] {
-                v.place[2] = nearer(v.place[2], share);
+            if shape.fill == 1 {
+                // A point has one depth.
+                for v in &mut vertices[queued..] {
+                    v.place[2] = nearer(v.place[2], share);
+                }
+                return;
+            }
+            let squares = vertices[queued..].as_chunks_mut::<6>().0;
+            for square in squares {
+                square_nearer(square, shape.cull, share);
             }
         }
         _ => {}
+    }
+}
+
+/// Bring a square of `Prim::squares`, its two triangles as `Queue::line`
+/// queues them with `cull` (`kept`), nearer by `by`. Its corners are half
+/// a pixel past the centres of the pixels it covers, so where a line ends
+/// at the end of the depth range they lie past it. As long as the pixels'
+/// centres don't, but for a rounding, all four corners go by the same, and
+/// so does every pixel. Only a line that the bias takes past the near end
+/// loses some of it along its length, as a corner stops there.
+fn square_nearer(square: &mut [gpu::Vertex; 6], cull: u32, by: f32) {
+    // The corners: top left, top right, bottom left, bottom right.
+    let corners = match cull {
+        2 => [0, 2, 1, 5],
+        _ => [0, 1, 2, 4],
+    };
+    let [tl, tr, bl, br] = corners.map(|i| square[i].place);
+    let row = |left: f32, right: f32| (left + right) / 2.0;
+    let (left, right) = (row(tl[2], bl[2]), row(tr[2], br[2]));
+    let half = (right - left) / (tr[0] - tl[0]).max(1.0) / 2.0;
+    let centres = [left + half, right - half];
+    let within = centres.iter().all(|z| (-1e-6..=1.0 + 1e-6).contains(z));
+    for v in square {
+        v.place[2] = match within {
+            true => (v.place[2] - by).max(0.0),
+            false => nearer(v.place[2], by),
+        };
     }
 }
 

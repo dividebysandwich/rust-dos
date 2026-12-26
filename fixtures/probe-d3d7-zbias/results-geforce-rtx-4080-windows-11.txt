@@ -498,6 +498,7 @@ zbias7 1024 4096 0 1
   NVIDIA GeForce RTX 4080, nvldumd.dll 0.0.0.0
   EnumZBufferFormats 00000000, 6 formats
   depth 16 bits, z mask 0000FFFF, stencil 0
+    state 175 written: 00000000, 195: 00000000
     ZBIAS  0:  z 0.25 passes to 207/2^24 (0.809/2^16)  z 0.5 passes to 15/2^24 (0.059/2^16)  z 0.75 passes to 79/2^24 (0.309/2^16)
     ZBIAS  1:  z 0.25 passes to 1487/2^24 (5.809/2^16)  z 0.5 passes to 1295/2^24 (5.059/2^16)  z 0.75 passes to 1359/2^24 (5.309/2^16)
     ZBIAS  2:  z 0.25 passes to 2767/2^24 (10.809/2^16)  z 0.5 passes to 2575/2^24 (10.059/2^16)  z 0.75 passes to 2639/2^24 (10.309/2^16)
@@ -510,6 +511,7 @@ zbias7 1024 4096 0 1
     ZBIAS 32:  z 0.25 passes to 41167/2^24 (160.809/2^16)  z 0.5 passes to 40975/2^24 (160.059/2^16)  z 0.75 passes to 41039/2^24 (160.309/2^16)
     ZBIAS -1:  z 0.25 near 0 far 0  z 0.5 near 0 far 0  z 0.75 near 0 far 0
   depth 32 bits, z mask FFFFFF00, stencil 8
+    state 175 written: 00000000, 195: 00000000
     ZBIAS  0:  z 0.25 passes to 0/2^24 (0.000/2^16)  z 0.5 passes to 1/2^24 (0.004/2^16)  z 0.75 passes to 0/2^24 (0.000/2^16)
     ZBIAS  1:  z 0.25 passes to 1025/2^24 (4.004/2^16)  z 0.5 passes to 1026/2^24 (4.008/2^16)  z 0.75 passes to 1025/2^24 (4.004/2^16)
     ZBIAS  2:  z 0.25 passes to 2050/2^24 (8.008/2^16)  z 0.5 passes to 2051/2^24 (8.012/2^16)  z 0.75 passes to 2050/2^24 (8.008/2^16)

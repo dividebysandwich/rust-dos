@@ -967,8 +967,10 @@ pub fn edge_bias(cpu: &mut Cpu, d: &Device) -> (f32, f32) {
 /// the buffer. What a Direct3D program writes to their numbers does nothing:
 /// Direct3D 7 has neither state (`fixtures/probe-d3d7-zbias`), and the
 /// device of version 9 has no capability for them. A `ZBIAS` past 16 counts
-/// on by the same rule there, and goes to them too. One with the top bit
-/// set, which hid the triangle there, takes it away by what it is below 0.
+/// on by the same rule there, and goes to them too. FFFFFFFFh hid the
+/// triangle there. 3dfx's driver takes FFFFFFFEh for -2, away from the eye
+/// (`fixtures/probe-voodoo3-zbias`), and so is every value with the top bit
+/// set taken here.
 fn depth_biases(d: &Device, depth: Option<Format>) -> (u32, [f32; 2]) {
     let range = |steps: f64| (steps / depth_steps(depth)) as f32;
     if d.opengl {

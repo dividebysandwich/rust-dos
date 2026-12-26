@@ -4036,6 +4036,43 @@ fn a_bias_by_the_slope_agrees() {
     }
 }
 
+/// An edge that ends at the far end of the depth range has its whole bias
+/// from one pixel to the last, though the corners of its square lie past the
+/// range.
+#[test]
+#[ignore = "requires a desktop OpenGL context"]
+fn an_edge_to_the_end_of_the_range_keeps_its_bias() {
+    bench!(bench, "toadforce biased edge");
+    for cull in [1, 2, 3] {
+        let bound = Bound { depth: 40, ..CLOSE };
+        let scene = |rig: &mut Rig| {
+            rig.clear(3, 0xFF20_2020, 1.0, 0, &[]);
+            rig.states(&[(RS_ZENABLE, 1), (RS_ZFUNC, 8), (RS_CULLMODE, cull)]);
+            rig.states(&[(RS_ZBIAS, 16), (RS_FILLMODE, 2)]);
+            for (top, from, to) in [(4.0, 0.9, 1.0), (24.0, 1.0, 1.0)] {
+                let at = |x: f32, y: f32, z: f32| {
+                    let mut v = v(x, y, 0xFF40_C020, 0.0, 0.0);
+                    v.z = z;
+                    v
+                };
+                let across = [
+                    at(8.0, top, from),
+                    at(40.0, top, to),
+                    at(8.0, top + 12.0, from),
+                ];
+                let back = [across[0], across[2], across[1]];
+                rig.draw(&across);
+                rig.draw(&back);
+            }
+            rig.states(&[(RS_ZBIAS, 0), (RS_FILLMODE, 3)]);
+        };
+        let name = format!("edges to the ends of the range, cull {cull}");
+        let depth = Some(Format::D24S8);
+        let declined = bench.compare(&name, Format::X8R8G8B8, depth, bound, scene);
+        assert_eq!(declined, 0, "{name}");
+    }
+}
+
 /// Marks on the ground (shadows, tracks), drawn over it with a `ZBIAS` of 2
 /// and other triangles than the ground's, are seen whole. The eye, the
 /// distances and the sizes are those of a game's (Giants: Citizen Kabuto):

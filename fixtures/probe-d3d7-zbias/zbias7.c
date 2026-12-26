@@ -49,6 +49,12 @@ static int passes(IDirect3DDevice7 *dev, IDirectDrawSurface7 *target, double bas
     IDirect3DDevice7_Clear(dev, 0, NULL, D3DCLEAR_TARGET | D3DCLEAR_ZBUFFER, 0, 1.0f, 0);
     IDirect3DDevice7_BeginScene(dev);
     IDirect3DDevice7_SetRenderState(dev, D3DRENDERSTATE_ZBIAS, 0);
+    if (what == 1) {
+        /* What the last pass wrote may still count: the first triangle
+         * is drawn without it. */
+        IDirect3DDevice7_SetRenderState(dev, (D3DRENDERSTATETYPE)175, 0);
+        IDirect3DDevice7_SetRenderState(dev, (D3DRENDERSTATETYPE)195, 0);
+    }
     IDirect3DDevice7_DrawPrimitive(dev, D3DPT_TRIANGLELIST, D3DFVF_XYZRHW | D3DFVF_DIFFUSE, g, 3, 0);
     IDirect3DDevice7_SetRenderState(dev, D3DRENDERSTATE_ZBIAS, bias);
     if (what == 1) {
@@ -149,6 +155,12 @@ int main(int argc, char **argv)
         IDirect3DDevice7_SetRenderState(dev, D3DRENDERSTATE_ZFUNC, D3DCMP_LESSEQUAL);
         IDirect3DDevice7_SetTextureStageState(dev, 0, D3DTSS_COLOROP, D3DTOP_SELECTARG1);
         IDirect3DDevice7_SetTextureStageState(dev, 0, D3DTSS_COLORARG1, D3DTA_DIFFUSE);
+        if (what == 1) {
+            hr = IDirect3DDevice7_SetRenderState(dev, (D3DRENDERSTATETYPE)175, 0);
+            printf("  state 175 written: %08lX", hr);
+            hr = IDirect3DDevice7_SetRenderState(dev, (D3DRENDERSTATETYPE)195, 0);
+            printf(", 195: %08lX\n", hr);
+        }
         for (b = 0; b < (int)(sizeof biases / sizeof *biases); b++) {
             int k;
             printf("  ZBIAS %2ld:", biases[b]);

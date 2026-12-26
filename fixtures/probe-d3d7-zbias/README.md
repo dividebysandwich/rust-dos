@@ -42,7 +42,9 @@ What that system does, in every format measured, at every depth:
 - **Past 16 it counts on**, at 17 and at 32. With FFFFFFFFh the pixel fails
   the test, at every depth tried.
 - **Numbers written to 175 and 195**, Direct3D 9's
-  `D3DRS_SLOPESCALEDEPTHBIAS` and `D3DRS_DEPTHBIAS`, change nothing.
+  `D3DRS_SLOPESCALEDEPTHBIAS` and `D3DRS_DEPTHBIAS`, change nothing, though
+  the call returns 0. The triangle behind is drawn after a slope scale of -1
+  and a bias of -1/16 went to them, the one in front after zeros.
 
 What this stands for: a GPU, a driver and a Windows of today, which run
 Direct3D 7's own calls. Microsoft's page "Depth Bias (Direct3D 9)" has the

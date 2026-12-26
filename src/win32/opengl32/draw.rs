@@ -1153,16 +1153,22 @@ fn polygons(prims: &[Prim]) -> bool {
     matches!(prims.first(), Some(Prim::Triangle(..)))
 }
 
+/// The bias that `bias`, a polygon offset, gives `prims` on a 3dfx card,
+/// whose bias goes for all it draws: the offset moves no lines or points.
+fn bias_of(bias: i16, prims: &[Prim]) -> i16 {
+    match polygons(prims) {
+        true => bias,
+        false => 0,
+    }
+}
+
 /// Draw what waits (`Waiting`), if anything does.
 pub fn flush_waiting(cpu: &mut Cpu) {
     let Some(mut w) = state(cpu).waiting.take() else {
         return;
     };
-    // The polygon offset moves no lines or points. A ToadForce knows that
-    // by itself, and a 3dfx card has the bias for all it draws.
-    if !polygons(&w.prims) {
-        w.applied.depth_bias = 0;
-    }
+    // A ToadForce knows by itself what the offset moves.
+    w.applied.depth_bias = bias_of(w.applied.depth_bias, &w.prims);
     let put = {
         let _profile = crate::profile::zone(crate::profile::Zone::OpenGlApply);
         put(cpu, &w.applied, w.card.is_some())
@@ -1342,7 +1348,7 @@ fn draw(cpu: &mut Cpu, kind: u32, source: Source<'_>, order: Option<&[u32]>) {
             && ((w.stamp == stamp && w.lit_stamp == lit_stamp)
                 || (applied_of(c, &st.lists).is_some_and(|a| a.same(&w.applied))
                     && (!on_card || w.card.as_ref() == card_of(c))))
-            && (w.applied.depth_bias == 0 || polygons(&w.prims) == polygons(&prims))
+            && bias_of(w.applied.depth_bias, &w.prims) == bias_of(w.applied.depth_bias, &prims)
     });
     let n = count as u64;
     // The card's vertices as it takes them, added to `packed`.
@@ -2570,6 +2576,20 @@ mod tests {
         }
         c.offset = [f32::NAN, f32::NEG_INFINITY];
         assert_eq!(polygon_offset(&c), [0.0, -16777216.0]);
+    }
+
+    /// Lines and points of a 3dfx card get no polygon offset, so they
+    /// aren't drawn together with triangles that have one.
+    #[test]
+    fn a_polygon_offset_is_the_triangles_alone() {
+        let triangle = primitives(GL_TRIANGLES, &[0, 1, 2]);
+        let line = primitives(GL_LINES, &[0, 1]);
+        let point = primitives(GL_POINTS, &[0]);
+        assert_eq!(
+            [&triangle, &line, &point].map(|p| bias_of(-3, p)),
+            [-3, 0, 0]
+        );
+        assert_eq!([&triangle, &line, &point].map(|p| bias_of(0, p)), [0; 3]);
     }
 
     #[test]
