@@ -102,6 +102,22 @@ pub fn palette_8(statics: &[u32; 20]) -> [u32; 256] {
     colours
 }
 
+/// The index that transparent pixels of `colour` (red, green and blue)
+/// get in 8 bits: the nearest colour of the palette the program gave
+/// (`given`, COLORREFs), or of the codec's own. In that one the 12 entries
+/// before the last ten don't count: the DLL compares with other colours
+/// there, which it took for 2 of the 128 colours of
+/// fixtures/probe-indeo5-transparent.
+pub fn transparent_index(given: Option<&[u32]>, statics: &[u32; 20], colour: [u8; 3]) -> u8 {
+    if let Some(given) = given {
+        return nearest(given, colour);
+    }
+    let mut own = palette_8(statics);
+    // The first of the nearest counts, so a copy of entry 0 never does.
+    own[FIRST + WRITTEN..246].fill(own[0]);
+    nearest(&own, colour)
+}
+
 /// The luma thresholds, by row and column of the pixel's place.
 const LUMA: [[i32; 4]; 4] = [
     [22, 10, 18, 14],
@@ -275,6 +291,43 @@ mod tests {
         assert_eq!(out.len(), 64);
         assert_eq!(out[..8], [87, 88, 87, 88, 87, 88, 87, 88]);
         assert_eq!(out[16..24], [88, 87, 88, 87, 88, 87, 88, 87]);
+    }
+
+    /// The index of a transparency colour is Windows': all 128 colours
+    /// of fixtures/probe-indeo5-transparent in a palette the program gave,
+    /// and in the codec's own all but the two that the DLL gives one of the
+    /// 12 colours it hides.
+    #[test]
+    fn transparent_colours_take_the_indexes_of_windows() {
+        let results = include_str!(
+            "../../../fixtures/probe-indeo5-transparent/results-win98se-86box.txt"
+        );
+        let (_, own) = results.split_once("indexes of its own palette\n").unwrap();
+        let (own, given) = own.split_once("indexes of the cube\n").unwrap();
+        // The probe's palette: a cube of 6 levels, then 40 greys.
+        let cube: Vec<u32> = (0..256)
+            .map(|i| match i {
+                0..216 => (i / 36 | (i / 6 % 6) << 8 | (i % 6) << 16) * 51,
+                _ => ((i - 216) * 6 + 3) * 0x01_0101,
+            })
+            .collect();
+        let statics = crate::win32::gdi32::static_colors();
+        let differ = |list: &str, given: Option<&[u32]>| -> Vec<(String, u8)> {
+            let words: Vec<&str> = list.lines().take(16).flat_map(str::split_whitespace).collect();
+            let pairs = words.as_chunks::<2>().0;
+            assert_eq!(pairs.len(), 128);
+            let hex = |s: &str| u8::from_str_radix(s, 16).unwrap();
+            let wrong = pairs.iter().filter_map(|[colour, index]| {
+                let rgb = [0, 2, 4].map(|i| hex(&colour[i..i + 2]));
+                let index = hex(index);
+                (transparent_index(given, statics, rgb) != index)
+                    .then(|| (colour.to_string(), index))
+            });
+            wrong.collect()
+        };
+        assert_eq!(differ(given, Some(&cube)), []);
+        let hidden = [("dbb7db".to_string(), 245), ("6f6f93".to_string(), 241)];
+        assert_eq!(differ(own, None), hidden);
     }
 
     /// Checks the model against a dump of fixtures/probe-indeo5-8-bit

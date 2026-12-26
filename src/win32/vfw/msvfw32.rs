@@ -1390,7 +1390,7 @@ fn decompress_picture(
     let Some(picture) = picture else {
         return ICERR_OK;
     };
-    let pixels = if indeo_4_indexes || indeo_3_indexes || indeo_5_indexes {
+    let mut pixels = if indeo_4_indexes || indeo_3_indexes || indeo_5_indexes {
         indexes_dib(&picture, zoom * width, top_down)
     } else {
         let picture = match zoom {
@@ -1413,6 +1413,13 @@ fn decompress_picture(
         let (w, h) = (zoom * width, zoom * height);
         from_rgb24(&picture, w, h, layout, top_down, &colours)
     };
+    // `Codec::picture` gave the colour in 16 bits and more.
+    let decoder = &crate::win32::process(cpu).vfw.decoders[slot];
+    if indexes && let Some((colour, mask)) = decoder.indeo_5_transparency(width, height) {
+        let statics = crate::win32::gdi32::static_colors();
+        let index = super::indeo5::transparent_index(given.as_deref(), statics, colour);
+        fill_indexes(&mut pixels, index, &mask, (width, zoom), top_down);
+    }
     // The pixels the codec leaves as the output has them, when the
     // program asked for that (`set_state`).
     let vfw = &crate::win32::process(cpu).vfw;
@@ -1470,6 +1477,30 @@ fn indexes_dib(rows: &[u8], width: u32, top_down: bool) -> Vec<u8> {
         out[row * stride..][..w].copy_from_slice(source);
     }
     out
+}
+
+/// Give the transparent pixels of a frame `width` wide the index `index` in
+/// the 8-bit DIB of the frame at `zoom` times its size, whose rows go from
+/// the top when `top_down`. `mask` has a flag for each of the frame's
+/// pixels, from the top left row by row.
+fn fill_indexes(
+    dib: &mut [u8],
+    index: u8,
+    mask: &[bool],
+    (width, zoom): (u32, u32),
+    top_down: bool,
+) {
+    let (w, z) = (width as usize, zoom as usize);
+    let stride = crate::win32::gdi32::surface::dib_stride((width * zoom) as i32, 8);
+    let rows = dib.len() / stride.max(1);
+    for (i, row) in dib.chunks_exact_mut(stride.max(1)).enumerate() {
+        let y = if top_down { i } else { rows - 1 - i };
+        for (x, pixel) in row[..w * z].iter_mut().enumerate() {
+            if mask[y / z * w + x / z] {
+                *pixel = index;
+            }
+        }
+    }
 }
 
 /// The 24-bit DIB `picture` of `width` by `height` at twice its size,
@@ -2291,6 +2322,84 @@ mod tests {
         // A frame that fills the DIB is in the same place either way, as
         // Leadfoot's films are.
         assert_eq!(frame_top(IV50, 0, 480, 480), 0);
+    }
+
+    /// The bytes of the frame `name` of fixtures/probe-indeo5-transparent.
+    fn probe_frame(name: &str) -> Vec<u8> {
+        let source = include_str!("../../../fixtures/probe-indeo5-transparent/ir50tr.c");
+        let start = format!("static const BYTE {name}[] = {{");
+        let (_, rest) = source.split_once(&start).unwrap();
+        let bytes = rest.split('}').next().unwrap().split(',');
+        bytes.map(|b| b.trim().parse().unwrap()).collect()
+    }
+
+    /// Row 17 of the bottom-up picture in the results of
+    /// fixtures/probe-indeo5-transparent for the case `case`, after its
+    /// first frame and after `inter`: runs of pixels, and their values.
+    fn probe_rows(case: &str) -> [Vec<u32>; 2] {
+        let results = include_str!(
+            "../../../fixtures/probe-indeo5-transparent/results-win98se-86box.txt"
+        );
+        let mut lines = results.lines().skip_while(|l| *l != format!("{case}: open 1"));
+        std::array::from_fn(|_| {
+            let row = lines.find_map(|l| l.trim().strip_prefix("row 17: ")).unwrap();
+            let runs = row.split(' ').map(|run| {
+                let (count, value) = run.split_once('x').unwrap();
+                let value = u32::from_str_radix(value, 16).unwrap();
+                vec![value; count.parse().unwrap()]
+            });
+            runs.collect::<Vec<_>>().concat()
+        })
+    }
+
+    /// The transparent pixels of an Indeo 5 frame take the stream's
+    /// colour, or black without one, as ir50_32.dll writes them: the
+    /// colour itself in 24 and 16 bits, and in 8 bits the index nearest to
+    /// it. A frame that changes only the mask gives pixels their picture
+    /// back.
+    #[test]
+    fn transparent_indeo_5_pixels_are_windows() {
+        const [INPUT, OUTPUT, FRAME, BITS]: [u32; 4] = [0x8_0000, 0x8_1000, 0x8_2000, 0x9_0000];
+        let cases = [24, 16, 8].map(|d| [(d, "colour"), (d, "no_colour")]);
+        for (depth, first) in cases.into_iter().flatten() {
+            let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+            let cpu = &mut cpu;
+            cpu.bus.win32.processes.push(Default::default());
+            let hic = open(cpu, IV50);
+            let windows = probe_rows(&format!("{first}, {depth} bits"));
+            for (name, windows) in [first, "inter"].into_iter().zip(windows) {
+                let data = probe_frame(name);
+                for (at, bits, fourcc, size) in [
+                    (INPUT, 24, IV50, data.len() as u32),
+                    (OUTPUT, depth, 0, 0),
+                ] {
+                    let info = [40, 64, 64, 1 | bits << 16, fourcc, size, 0, 0, 0, 0];
+                    cpu.bus.guest_write_bytes(at, &info.map(u32::to_le_bytes).concat());
+                }
+                cpu.bus.guest_write_bytes(FRAME, &data);
+                let frame = Frame {
+                    flags: 0,
+                    data: FRAME,
+                };
+                let r = decompress_picture(cpu, hic, IV50, INPUT, frame, OUTPUT, BITS, None);
+                assert_eq!(r, ICERR_OK);
+                let bytes = depth as usize / 8;
+                let mut row = vec![0; 64 * bytes];
+                cpu.bus.guest_read_bytes(BITS + 17 * row.len() as u32, &mut row);
+                let value = |p: &[u8]| p.iter().rev().fold(0, |v, &b| v << 8 | u32::from(b));
+                let ours: Vec<u32> = row.chunks(bytes).map(value).collect();
+                // Which pixels are transparent. The DLL dithers the others
+                // in 24 and 16 bits, and rust-dos doesn't.
+                let part = match (name, depth) {
+                    (_, 8) => 0..64,
+                    ("inter", _) => 40..64,
+                    _ => 0..24,
+                };
+                assert_eq!(ours[part.clone()], windows[part.clone()], "{first} {depth} {name}");
+                let of = |x: &usize| ours[*x] == windows[part.start];
+                assert_eq!((0..64).filter(of).count(), 24, "{first} {depth} {name}");
+            }
+        }
     }
 
     /// DrawDib stretches with code of its own, not in the DC's stretch

@@ -353,6 +353,21 @@ impl Codec {
         }
     }
 
+    /// The transparency of the last picture of an Indeo 5 decoder, if it
+    /// is `width` by `height` and has one: its colour (red, green and blue)
+    /// and which pixels are transparent, from the top left row by row.
+    pub fn indeo_5_transparency(&self, width: u32, height: u32) -> Option<([u8; 3], Vec<bool>)> {
+        let Decoder::Indeo5(d) = self.0.as_ref()? else {
+            return None;
+        };
+        let t = d.transparency()?;
+        if (t.mask.width, t.mask.height) != (width as usize, height as usize) {
+            return None;
+        }
+        let mask = (0..t.mask.height).flat_map(|y| t.mask.row(y).iter().map(|&o| o == 0));
+        Some((t.colour.unwrap_or_default(), mask.collect()))
+    }
+
     /// The last picture of an Indeo 4 decoder as ir41.dll gives it in 8
     /// bits, `zoom` times its size: rows of indexes from the top, of its
     /// own palette (`indeo4::palette`), or dithered to the one a program
@@ -438,9 +453,8 @@ impl Codec {
                 }
                 let planes = [(y.data, y.stride), (u.data, u.stride), (v.data, v.stride)];
                 let mut dib = yuv_dib(planes, size, d.chroma_ratio()?)?;
-                if let Some(t) = d.transparency() {
-                    let mask = (t.mask.data, t.mask.stride);
-                    fill_transparent(&mut dib, t.colour, mask, size);
+                if let Some((colour, mask)) = self.indeo_5_transparency(width, height) {
+                    fill_transparent(&mut dib, colour, &mask, size.0);
                 }
                 Some(dib)
             }
@@ -459,12 +473,7 @@ impl Codec {
                     colour: Some([r, g, b]),
                 }) = &p.transparency
                 {
-                    let stride = dib_stride(p.width as i32, 24);
-                    for (i, _) in mask.iter().enumerate().filter(|(_, t)| **t) {
-                        let (row, column) = (p.height - 1 - i / p.width, i % p.width);
-                        let at = row * stride + 3 * column;
-                        dib[at..at + 3].copy_from_slice(&[*b, *g, *r]);
-                    }
+                    fill_transparent(&mut dib, [*r, *g, *b], mask, p.width);
                 }
                 Some(dib)
             }
@@ -483,29 +492,19 @@ impl Codec {
     }
 }
 
-/// Write an Indeo 5 picture's transparency colour (`[red, green, blue]`,
-/// black when the stream has none) to the pixels of a 24-bit DIB that
-/// the mask makes transparent. The mask is its bytes and the distance
-/// between its rows, a byte per pixel, 0 for transparent. IR50_32.DLL
-/// (R.5.04.15.2.41, Windows 98 SE's) does this when it decompresses to
-/// an RGB DIB: given a frame of a movie with transparency, it writes
-/// every pixel of the output, the colour where the mask is transparent
-/// and the picture elsewhere, and a program keys the colour out.
-/// Rent-A-Hero's overlay movies have a black colour, and the game blits
-/// them with a black source key.
-fn fill_transparent(
-    dib: &mut [u8],
-    colour: Option<[u8; 3]>,
-    (mask, mask_stride): (&[u8], usize),
-    (w, h): (usize, usize),
-) {
-    let [r, g, b] = colour.unwrap_or([0; 3]);
-    let stride = dib_stride(w as i32, 24);
-    for (y, m) in mask.chunks(mask_stride).take(h).enumerate() {
-        let row = dib[(h - 1 - y) * stride..][..w * 3].as_chunks_mut::<3>().0;
-        for (d, &o) in row.iter_mut().zip(m) {
-            if o == 0 {
-                *d = [b, g, r];
+/// Give the transparent pixels of a bottom-up 24-bit DIB of `width` the
+/// colour of the stream (red, green and blue). `mask` has a flag for each
+/// pixel, from the top left row by row. ir50_32.dll does this for an Indeo
+/// 5 stream, with black if it has no colour
+/// (fixtures/probe-indeo5-transparent), and the program keys the colour
+/// out, as Rent-A-Hero does.
+fn fill_transparent(dib: &mut [u8], [r, g, b]: [u8; 3], mask: &[bool], width: usize) {
+    let stride = dib_stride(width as i32, 24);
+    let rows = mask.chunks(width.max(1));
+    for (row, mask) in dib.chunks_exact_mut(stride).rev().zip(rows) {
+        for (pixel, &transparent) in row.as_chunks_mut::<3>().0.iter_mut().zip(mask) {
+            if transparent {
+                *pixel = [b, g, r];
             }
         }
     }
@@ -513,7 +512,7 @@ fn fill_transparent(
 
 /// The index of the colour of `palette` (COLORREFs) nearest to
 /// `colour` (red, green and blue), the first of those as near.
-fn nearest(palette: &[u32], [r, g, b]: [u8; 3]) -> u8 {
+pub(super) fn nearest(palette: &[u32], [r, g, b]: [u8; 3]) -> u8 {
     let distance = |c: &u32| {
         let [cr, cg, cb, _] = c.to_le_bytes().map(i32::from);
         let [dr, dg, db] = [cr - i32::from(r), cg - i32::from(g), cb - i32::from(b)];
@@ -860,26 +859,17 @@ mod tests {
     }
 
     #[test]
-    fn transparent_indeo5_pixels_take_the_colour() {
-        // Two rows of 3 pixels, all white, under a mask whose rows are 4
-        // apart: the middle of the top row and the left of the bottom
-        // row are transparent. The colour is red 1, green 2, blue 3.
-        let luma: (&[u8], usize) = (&[235; 6], 3);
-        let chroma: (&[u8], usize) = (&[128], 1);
-        let white = yuv_dib([luma, chroma, chroma], (3, 2), 4).unwrap();
-        let mask = [255, 0, 255, 0, 0, 255, 255, 255];
-        let mut dib = white.clone();
-        fill_transparent(&mut dib, Some([1, 2, 3]), (&mask, 4), (3, 2));
-        let w = [255; 3];
-        // Bottom-up rows of 9 bytes padded to 12, in blue, green, red.
-        let bottom = [[3, 2, 1], w, w].concat();
-        let top = [w, [3, 2, 1], w].concat();
-        assert_eq!(dib, [&bottom[..], &[0; 3], &top, &[0; 3]].concat());
-        // A stream with no colour fills black.
-        let mut dib = white;
-        fill_transparent(&mut dib, None, (&mask, 4), (3, 2));
-        assert_eq!(dib[..3], [0; 3]);
-        assert_eq!(dib[12..18], [255, 255, 255, 0, 0, 0]);
+    fn transparent_pixels_take_the_colour() {
+        // Two rows of 3 pixels: the middle of the top row and the left of
+        // the bottom row are transparent. The rows go bottom-up, padded to
+        // 12 bytes, in blue, green, red.
+        let mask = [false, true, false, true, false, false];
+        let mut dib = [255; 24];
+        fill_transparent(&mut dib, [1, 2, 3], &mask, 3);
+        let mut expected = [255; 24];
+        expected[..3].copy_from_slice(&[3, 2, 1]);
+        expected[15..18].copy_from_slice(&[3, 2, 1]);
+        assert_eq!(dib, expected);
     }
 
     /// An intra frame of a 16 by 8 Indeo 5 movie with transparency,
