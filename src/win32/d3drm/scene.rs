@@ -230,6 +230,11 @@ pub(super) fn with<T>(cpu: &mut Cpu, base: u32, f: impl FnOnce(&mut Frame) -> T)
     state(cpu, |s| f(s.frames.entry(base).or_default()))
 }
 
+/// Whether the frame `base` is there still.
+pub(super) fn has(cpu: &mut Cpu, base: u32) -> bool {
+    state(cpu, |s| s.frames.contains_key(&base))
+}
+
 pub(super) fn set_place(cpu: &mut Cpu, base: u32, place: Matrix) {
     with(cpu, base, |f| f.place = Some(place));
 }

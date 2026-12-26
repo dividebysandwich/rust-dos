@@ -570,14 +570,12 @@ impl Scene {
         for (n, node) in self.nodes.iter().enumerate().skip(first) {
             let from = std::mem::take(&mut at_first);
             // The function can have given the frame up.
-            if !scene::state(cpu, |s| s.frames.contains_key(&node.frame)) {
+            if !scene::has(cpu, node.frame) {
                 continue;
             }
             let visuals = scene::visuals(cpu, node.frame);
             for (i, &at) in visuals.iter().enumerate().skip(from) {
-                let is_user = |s: &mut scene::State| {
-                    !s.users.is_empty() && s.users.contains_key(&at)
-                };
+                let is_user = |s: &mut scene::State| s.users.contains_key(&at);
                 if scene::state(cpu, is_user) {
                     return (shown, Some((n, i, at)));
                 }
