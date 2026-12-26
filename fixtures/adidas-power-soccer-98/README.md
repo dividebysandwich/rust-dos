@@ -3,8 +3,10 @@
 ## Release and setup
 
 The European CD (English, French, German, Spanish, Italian and Dutch),
-installed with its own setup, as the 3dfx version. `films.files.json` has
-the XXH3-128 of that version's program and of the disc's two files.
+installed with its own setup, which asks for the version: the scene
+"films" uses an installation of the 3dfx version, and "match" one of the
+Direct3D version. `films.files.json` and `match.files.json` have the
+XXH3-128 of that version's program and of the disc's two files.
 
 - `--arg game=DIR` is the installed C: drive's folder, with `Program
   Files\Psygnosis\adidas Power Soccer 98`. It is C: in the machine, with
@@ -67,3 +69,46 @@ Build: 6349f082f, with 0.0.14. One run.
 
 Main at 30ff6bb17, with 0.0.13, has other pictures at 12, 14, 18, 50 and
 60 s. The rest is equal.
+
+## Scene: match
+
+    python fixtures/run.py fixtures/adidas-power-soccer-98/match.plan.json \
+        --setup voodoo3 --exe RUST-DOS --work WORK --name NAME \
+        --arg game=DIR --arg disc=FILE
+
+- **What it runs:** `DXAPS98.EXE`, the Direct3D version, from power-on. It
+  skips the films, starts a quick match, Volendam against the Orlando
+  Pirates, with the keyboard for one side, and then leaves the match to
+  itself.
+- **What it reaches:** Direct3D's Retained Mode with a user visual, whose
+  function draws the match: the way to the kick-off (45 s), play, a goal
+  (63 s), its replay (69 to 81 s) and the next kick-off. The stadium's
+  textures come from LoadTexture of IDirect3DRM2, and its faces from
+  CreateFace and AddFace. The writing on the boards shows whether the
+  textures are upright.
+- **Limits:** the stops are at fixed times, with no waits. A build that
+  lacks LoadTexture or user visuals is back at the prompt from 45 s on.
+
+### Results
+
+Build: 79f67c724. One run.
+
+| Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers | Audio peak |
+|---|---|---|---|---|---|
+| 4000 | 4000000005 | 4944 | none | `750d5e26bb9741127c10e2b6f9af4680` | 0 |
+| 8000 | 8000000015 | 45519126 | `ccdd7888390a9b07f33f074728d41a35` | `3419a3f240acdeef54ceeacd0b379f13` | 11772 |
+| 12000 | 12000000005 | 120477680 | `dd3411a6c04c67a73d235e190048dfd2` | `3419a3f240acdeef54ceeacd0b379f13` | 8285 |
+| 16000 | 16000000005 | 247869362 | `b4668bb0902c13cd4d9343d9e29cd6d0` | `3419a3f240acdeef54ceeacd0b379f13` | 10240 |
+| 20000 | 20000000005 | 319757090 | `4cbece66d5c0f325e6deef847dd0a66c` | `3419a3f240acdeef54ceeacd0b379f13` | 21248 |
+| 23000 | 23000000005 | 349934143 | `bd10c6081c478741749ab3aeb52d6021` | `3419a3f240acdeef54ceeacd0b379f13` | 21248 |
+| 39000 | 39000000005 | 575340558 | `b2b8eb2d30ec0515d032ac8c5f6a4f9f` | `3419a3f240acdeef54ceeacd0b379f13` | 19712 |
+| 45000 | 45000000005 | 1012374930 | `f33f8c301b7d78242b2425023029afa2` | `3419a3f240acdeef54ceeacd0b379f13` | 24832 |
+| 51000 | 51000000005 | 1161475376 | `5da9b2a908b17daa3e4599a4c80273c6` | `3419a3f240acdeef54ceeacd0b379f13` | 30720 |
+| 57000 | 57000000005 | 1313456465 | `56318f37d57239836ddd933e78c606ef` | `3419a3f240acdeef54ceeacd0b379f13` | 32768 |
+| 63000 | 63000000005 | 1481818663 | `168ad1762599b6f7662921c4fa38a7f0` | `3419a3f240acdeef54ceeacd0b379f13` | 32512 |
+| 69000 | 69000000000 | 1649852742 | `9021dbadd5f991532344db8fea17cba8` | `3419a3f240acdeef54ceeacd0b379f13` | 32768 |
+| 75000 | 75000000005 | 1885432425 | `c1d4987101bcf2538299a7ce8ccbe014` | `3419a3f240acdeef54ceeacd0b379f13` | 23040 |
+| 81000 | 81000000005 | 2098625558 | `32b8380ad30e68df1f92708172a487eb` | `3419a3f240acdeef54ceeacd0b379f13` | 6400 |
+| 90000 | 90000000005 | 2371789273 | `70c1151a4683df7331baa2ff8964b2ee` | `3419a3f240acdeef54ceeacd0b379f13` | 7168 |
+| 100000 | 100000000005 | 2617089495 | `d2e2fc62b575bb78004d0adfce4b03f0` | `3419a3f240acdeef54ceeacd0b379f13` | 6912 |
+| 110000 | 110000000005 | 2833297966 | `c30bf06936af239e26ba823e0a415fb8` | `3419a3f240acdeef54ceeacd0b379f13` | 6656 |

@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 
 use super::{
     BAD_VALUE, Cpu, D3DRMERR_BADVALUE, E_OUTOFMEMORY, builder, com, device, dll_index, frame,
-    light, material, pick, viewport, visual,
+    light, material, pick, render, viewport, visual,
 };
 use crate::savestate::{Since, Until};
 
@@ -27,6 +27,9 @@ pub(super) const SURFACES_SAVED: u16 = 219;
 pub(super) const FOG_SAVED: u16 = 242;
 /// Mesh builders are saved from here on.
 pub(super) const BUILDERS_SAVED: u16 = 243;
+/// User visuals, textures read from files and what a Render keeps while it
+/// calls the program's functions are saved from here on.
+pub(super) const USERS_SAVED: u16 = 253;
 
 type Matrix = [f32; 16];
 
@@ -62,6 +65,21 @@ pub(in crate::win32) struct State {
     pub(super) light_reach: Since<FOG_SAVED, BTreeMap<u32, [f32; 4]>>,
     /// `meshes` has the groups that draw one, under the same block.
     pub(super) builders: Since<BUILDERS_SAVED, BTreeMap<u32, builder::Builder>>,
+    /// The faces that are objects.
+    pub(super) faces: Since<USERS_SAVED, BTreeMap<u32, builder::face::Object>>,
+    /// The user visuals: the program's function, and its argument.
+    pub(super) users: Since<USERS_SAVED, BTreeMap<u32, (u32, u32)>>,
+    /// The textures read from files: the block with the image, and the
+    /// name.
+    pub(super) loaded: Since<USERS_SAVED, BTreeMap<u32, (u32, Vec<u8>)>>,
+    /// The renders that call one of the program's functions, by the number
+    /// that their tasks have (`render::give_up`).
+    pub(super) drawing: Since<USERS_SAVED, BTreeMap<u32, render::Drawing>>,
+    /// The immediate mode viewports' ids (`viewport::immediate`), each with
+    /// a reference.
+    pub(super) immediate: Since<USERS_SAVED, BTreeMap<u32, u32>>,
+    /// Where the meshes of each viewport are in the device's buffers.
+    pub(super) drawn: Since<USERS_SAVED, BTreeMap<u32, render::Drawn>>,
 }
 
 #[derive(Clone, Debug)]
@@ -170,7 +188,13 @@ crate::state_fields!(State {
     buffers,
     picked,
     light_reach,
-    builders
+    builders,
+    faces,
+    users,
+    loaded,
+    drawing,
+    immediate,
+    drawn
 });
 crate::state_fields!(Frame {
     color,
@@ -210,12 +234,27 @@ pub(super) fn with<T>(cpu: &mut Cpu, base: u32, f: impl FnOnce(&mut Frame) -> T)
     state(cpu, |s| f(s.frames.entry(base).or_default()))
 }
 
+/// Every frame.
+pub(super) fn frames(cpu: &mut Cpu) -> Vec<u32> {
+    state(cpu, |s| s.frames.keys().copied().collect())
+}
+
+/// Whether the frame `base` is there still.
+pub(super) fn has(cpu: &mut Cpu, base: u32) -> bool {
+    state(cpu, |s| s.frames.contains_key(&base))
+}
+
 pub(super) fn set_place(cpu: &mut Cpu, base: u32, place: Matrix) {
     with(cpu, base, |f| f.place = Some(place));
 }
 
 pub(super) fn place(cpu: &mut Cpu, base: u32) -> Option<Matrix> {
     with(cpu, base, |f| f.place)
+}
+
+/// Whether a frame has no visuals.
+pub(super) fn shows_nothing(cpu: &mut Cpu, base: u32) -> bool {
+    with(cpu, base, |f| f.visuals.is_empty())
 }
 
 /// What a frame draws: frames, meshes and textures. One that the program

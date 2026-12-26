@@ -18,7 +18,8 @@ each render mode, on new devices and after another mode. Its log is
 `modes-win98se.txt`. `keeps.c` has what turns render state 29 off again, and
 the states of groups out of the view. Its log is `keeps-win98se.txt`.
 `flags.c` asks more of the same, and which semicolons a text file can leave
-out. Its log is `flags-win98se.txt`.
+out. Its log is `flags-win98se.txt`. `faces.c` makes faces by themselves and
+adds them to builders. Its log is `faces-win98se.txt`.
 
 ## Build and run
 
@@ -29,9 +30,10 @@ i686-w64-mingw32-gcc-win32 -O1 -ffloat-store -mwindows -o "$build/builder.exe" b
 rust-dos-lock shared --name builder-probe -- python "$root/tools/guest_probe.py" --kind windows --image $image --86box $box --set Video.gfxcard=voodoo3_3k_pci --put "$build/builder.exe=C:\BUILDER.EXE" --run 'C:\BUILDER.EXE' --log 'C:\BUILDER.TXT' --done done --work $work --out "$build/builder.txt"
 ```
 
-`unlit.c`, `again.c`, `odd.c`, `modes.c`, `keeps.c` and `flags.c` build and
-run in the same way and log to `C:\UNLIT.TXT`, `C:\AGAIN.TXT`, `C:\ODD.TXT`,
-`C:\MODES.TXT`, `C:\KEEPS.TXT` and `C:\FLAGS.TXT`. With `-DBUILTIN`,
+`unlit.c`, `again.c`, `odd.c`, `modes.c`, `keeps.c`, `flags.c` and `faces.c`
+build and run in the same way and log to `C:\UNLIT.TXT`, `C:\AGAIN.TXT`,
+`C:\ODD.TXT`, `C:\MODES.TXT`, `C:\KEEPS.TXT`, `C:\FLAGS.TXT` and
+`C:\FACES.TXT`. With `-DBUILTIN`,
 `builder.c` leaves out the face array of AddFaces and `flags.c` leaves out
 SetName, which the built-in Windows doesn't have.
 
@@ -193,10 +195,38 @@ The rest:
   and GetPick gives its first interface, the number of the builder's own
   face, and group 0.
 
+Faces (`faces.c`):
+
+- A new face has no corners, the color ffffffff, no texture and no material.
+  Its class name is "Face". It has IDirect3DRMFace2, but it is no visual.
+- AddVertex gives a corner with a point of its own. With the third one, all
+  get the normal of the face. In a face that is in no builder it stays that
+  of the first three, also for corners that bend it.
+- AddFace puts the points and normals behind the builder's, each corner with
+  its own, though another face has a point there. The points have the color
+  0. A face without corners, or with two, counts as a face and isn't in the
+  mesh. A null face gives 8876030D, another object 8876030E, and a face that
+  is in a builder already 88760310, for the same builder too.
+- The face stays the builder's: a corner, a color or coordinates that it gets
+  then are in the builder, and what SetColor, Translate or GenerateNormals
+  of the builder changes is in the face. A corner that comes then has the
+  normal that the face had. The builder doesn't count as a reference.
+- When the builder goes or is emptied, the face keeps what it had there.
+  After Empty, AddFace takes it again.
+- AddVertexAndNormalIndexed takes a point and a normal of the builder. It
+  gives 88760311 without a builder and 88760316 past their ends.
+- GetVertexIndex and GetTextureCoordinateIndex give the numbers in the
+  builder, and -1 past the last corner. Without a builder they fault.
+- A builder that the first or the second version of IDirect3DRM made has no
+  perspective correction. One of the third version's has.
+- CreateFace of the third version gives IDirect3DRMFace2, and that of the
+  other two IDirect3DRMFace.
+
 ## What rust-dos does differently
 
 On the built-in Windows `builder.exe`, `unlit.exe`, `again.exe`, `odd.exe`,
-`modes.exe`, `keeps.exe` and `flags.exe` give the same logs but for these:
+`modes.exe`, `keeps.exe`, `flags.exe` and `faces.exe` give the same logs but
+for these:
 
 - The texture function finds 0 in its output, where Windows leaves what
   was on its stack, 1 here. Both ignore it when the function fails.
@@ -218,6 +248,16 @@ On the built-in Windows `builder.exe`, `unlit.exe`, `again.exe`, `odd.exe`,
   same.
 - A texture is only loaded through the program's function. Without one,
   Windows reads `one.bmp`, and rust-dos logs that it doesn't.
+- GetBox of a builder that has faces but no points gives zeros. On Windows
+  its lower corner is 1e30 and its upper one -1e30.
+- GetVertexIndex and GetTextureCoordinateIndex give the number of the corner
+  in a face without a builder.
+- A third corner gives its normal to those of the face that have none. The
+  log has faces that got all three with AddVertex, and none with corners in
+  line.
+- A face whose builder is gone gives the direction of its first three
+  corners. On Windows it keeps the one it had in the builder ("after the
+  builder" in `faces.c`'s log).
 - Windows holds a reference of a texture or a material for each face, and
   rust-dos one for all faces that look alike.
 - With the render modes 2 and 1 together, see-through groups are drawn at

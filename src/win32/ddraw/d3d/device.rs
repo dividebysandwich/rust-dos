@@ -1071,21 +1071,10 @@ pub fn delete_viewport(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(d) = get(cpu, id) else {
         return Some(DDERR_INVALIDOBJECT);
     };
-    let Some(i) = d.viewports.iter().position(|v| v.0 == vid) else {
+    if !d.viewports.iter().any(|v| v.0 == vid) {
         return Some(DDERR_INVALIDPARAMS);
-    };
-    let (_, held) = d.viewports.remove(i);
-    let current = (d.current.0 == vid).then_some(d.current.1);
-    if current.is_some() {
-        d.current = (0, 0);
     }
-    if let Some(v) = super::object(cpu, vid).and_then(|o| o.viewport.as_mut()) {
-        v.device = 0;
-    }
-    if let Some(c) = current {
-        super::super::release(cpu, c);
-    }
-    super::super::release(cpu, held);
+    super::viewport::take_from_device(cpu, vid, id);
     Some(D3D_OK)
 }
 
