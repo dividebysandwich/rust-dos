@@ -231,17 +231,20 @@ pub struct Spec {
 impl Spec {
     /// The place of the argument that points at the values, for a
     /// function that takes an array.
+    #[inline]
     pub fn pointer(&self) -> Option<usize> {
         self.array
             .then_some((self.kind == Kind::MultiTexCoord) as usize)
     }
 
     /// The bytes its values take in memory.
+    #[inline]
     pub fn bytes(&self) -> usize {
         self.n * self.t.size() as usize
     }
 
     /// How many argument words the function has.
+    #[inline]
     pub fn words(&self) -> usize {
         let values = match (self.array, self.t) {
             (true, _) => 1,
@@ -303,13 +306,28 @@ pub enum Given {
 /// What the call of `spec`'s function with the arguments `args` gives,
 /// `array` being the bytes its pointer points at. None when there are
 /// too few of them, and for a texture unit there isn't.
+#[inline]
 pub fn given(spec: &Spec, args: &[u32], array: Option<&[u8]>) -> Option<Given> {
     let Spec { kind, n, t, .. } = *spec;
     if spec.array != array.is_some() {
         return None;
     }
     let skip = (kind == Kind::MultiTexCoord) as usize;
-    let v = decode(args, skip, n, t, array, kind)?;
+    // Nearly all calls give floats, which are the values as they are.
+    let mut v = [0.0; 4];
+    match (t, array) {
+        (Type::F, Some(bytes)) => {
+            for (v, b) in v[..n].iter_mut().zip(bytes.as_chunks::<4>().0) {
+                *v = f32::from_le_bytes(*b);
+            }
+        }
+        (Type::F, None) => {
+            for (v, &bits) in v[..n].iter_mut().zip(args.get(skip..skip + n)?) {
+                *v = f32::from_bits(bits);
+            }
+        }
+        _ => v = decode(args, skip, n, t, array, kind)?,
+    }
     Some(match kind {
         Kind::Vertex => Given::Vertex(position(n, v)),
         // No vertex: a run of vertices ends at it (`spec` names none).

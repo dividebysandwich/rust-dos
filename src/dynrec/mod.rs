@@ -1126,6 +1126,7 @@ mod engine {
             card_state(cpu, &mut self.ctx);
             loop {
                 stats.runs += 1;
+                self.ctx.ready = Default::default();
                 // SAFETY: the code was generated for this trampoline, and
                 // gets the CPU and context it expects.
                 let ret = unsafe { (self.enter)(cpu, &mut *self.ctx, code) };

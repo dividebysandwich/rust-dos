@@ -144,6 +144,12 @@ in the block. It leaves a call to `win32_trap`, with nothing changed,
 where a display list is being compiled, the 3D trace is on, a proof
 watches the run, the call is an error, the memory it reads isn't in the
 TLB and in plain RAM, or the call log has more to do than to count it.
+A stub's trap for one of these functions calls `helpers::jit_direct`
+in place of `jit_fallback`. What a call has to ask that the calls done
+this way can't change (the running process's stub pages, the thread's
+context, the list, the trace, the proof and the log) is asked once and
+kept in `JitCtx::ready`. It is forgotten each time translated code is
+entered, and before each call that goes through `win32_trap`.
 
 Because of this, whether an interrupt can be delivered never changes
 inside a block, or in a chain of linked blocks: the execution loop has
