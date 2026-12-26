@@ -18,6 +18,9 @@
 // itself, as the card does, with the pixels underneath in u_dst: the
 // buffer being drawn into, behind a texture barrier, or where there is no
 // barrier or the buffer has samples, a copy VoodooGl makes before it draws.
+// With FETCH_EXT or FETCH_ARM defined, OpenGL ES's extension of that name
+// gives the shader the pixel underneath (GL_EXT_shader_framebuffer_fetch,
+// GL_ARM_shader_framebuffer_fetch), and u_dst isn't read.
 //
 // With PER_SAMPLE defined, u_dst is a copy of the buffer's samples, and a
 // draw that blends runs once for each sample, u_sample: the fragment
@@ -53,7 +56,11 @@ flat in vec3 v_dy0;
 flat in vec3 v_dx1;
 flat in vec3 v_dy1;
 
+#ifdef FETCH_EXT
+inout vec4 o_color;
+#else
 out vec4 o_color;
+#endif
 
 // The registers, as their bits.
 uniform int u_fbzcp;
@@ -582,10 +589,14 @@ ivec3 fog(ivec3 c, int itera, ivec2 pixel) {
 
 // The card's alpha blending (`Row::finish` in src/voodoo/raster.rs) of
 // the colour `c` (before fog `prefog`) with the pixel there, read from
-// u_dst: its 5-6-5 bits, less the dither with fbzMode bit 19, and its
-// alpha from the alpha planes or 255 (u_card_blend).
+// u_dst or the buffer: its 5-6-5 bits, less the dither with fbzMode bit
+// 19, and its alpha from the alpha planes or 255 (u_card_blend).
 ivec4 cardBlend(ivec4 c, ivec3 prefog, ivec2 pixel) {
-#ifdef PER_SAMPLE
+#if defined(FETCH_EXT)
+    vec4 under = o_color;
+#elif defined(FETCH_ARM)
+    vec4 under = gl_LastFragColorARM;
+#elif defined(PER_SAMPLE)
     vec4 under = texelFetch(u_dst, ivec2(gl_FragCoord.xy), max(u_sample, 0));
 #else
     vec4 under = texelFetch(u_dst, ivec2(gl_FragCoord.xy), 0);

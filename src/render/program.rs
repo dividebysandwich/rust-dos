@@ -53,15 +53,15 @@ pub(crate) fn compile<U: Locations>(
     fragment: &str,
     attributes: &[(u32, &str)],
 ) -> Result<Program<U>, String> {
-    compile_with(gl, glsl, "", card, vertex, fragment, attributes)
+    compile_with(gl, glsl, ("", ""), card, vertex, fragment, attributes)
 }
 
-/// `compile` for a vertex shader that needs `extensions`, `#extension`
-/// lines.
+/// `compile` for a vertex and a fragment shader that need `extensions`,
+/// `#extension` lines for each.
 pub(crate) fn compile_with<U: Locations>(
     gl: &glow::Context,
     glsl: Glsl,
-    extensions: &str,
+    extensions: (&str, &str),
     card: &str,
     vertex: &str,
     fragment: &str,
@@ -75,8 +75,8 @@ pub(crate) fn compile_with<U: Locations>(
         let mut stages = Vec::new();
         let mut problem = None;
         for (kind, extensions, source) in [
-            (glow::VERTEX_SHADER, extensions, vertex),
-            (glow::FRAGMENT_SHADER, "", fragment),
+            (glow::VERTEX_SHADER, extensions.0, vertex),
+            (glow::FRAGMENT_SHADER, extensions.1, fragment),
         ] {
             let stage = gl.create_shader(kind)?;
             gl.shader_source(stage, &(preamble_with(glsl, extensions) + source));

@@ -15,7 +15,7 @@
 
 use glow::HasContext;
 use crate::render::overlay;
-use crate::render::program::{Program, compile};
+use crate::render::program::{Program, compile, compile_with};
 use crate::render::readback::{self, Scratch};
 use crate::video::Frame;
 use crate::video::shader::Glsl;
@@ -59,13 +59,16 @@ const MEMORY_ROW: u32 = 4096;
 /// `RUST_DOS_GL_NO_PER_SAMPLE=1` the program that blends each sample on
 /// its own (`VoodooGl::per_sample`), as if the driver had no
 /// GL_ARB_sample_shading. `RUST_DOS_GL_NO_READS=1` leaves out the reads
-/// back on OpenGL ES (`VoodooGl::reads`), as if they failed there.
+/// back on OpenGL ES (`VoodooGl::reads`), as if they failed there, and
+/// `RUST_DOS_GL_NO_FETCH=1` the program that is given the pixel it draws
+/// over (`VoodooGl::fetch`), as if the driver had no extension for it.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Limits {
     pub max_texture_size: Option<u32>,
     pub no_blit: bool,
     pub no_per_sample: bool,
     pub no_reads: bool,
+    pub no_fetch: bool,
 }
 
 impl Limits {
@@ -77,6 +80,7 @@ impl Limits {
             no_blit: std::env::var("RUST_DOS_GL_NO_BLIT").is_ok_and(|v| v != "0"),
             no_per_sample: std::env::var("RUST_DOS_GL_NO_PER_SAMPLE").is_ok_and(|v| v != "0"),
             no_reads: std::env::var("RUST_DOS_GL_NO_READS").is_ok_and(|v| v != "0"),
+            no_fetch: std::env::var("RUST_DOS_GL_NO_FETCH").is_ok_and(|v| v != "0"),
         }
     }
 }
@@ -735,6 +739,12 @@ pub struct VoodooGl {
     /// with the buffer's samples to copy them into: those draws then
     /// blend every sample of a pixel with the pixel's resolved colour.
     per_sample: Option<Program<Triangle>>,
+    /// Without samples on OpenGL ES, the triangle program that the driver
+    /// gives the pixel it draws over (`fetch`), for the draws that blend as
+    /// the card does. A copy of the pixels before each of them would end
+    /// the pass, which a GPU that draws in tiles then stores and loads
+    /// again.
+    fetch: Option<Program<Triangle>>,
     pixels: Program<Quad>,
     depth_program: Program<Quad>,
     clut_program: Program<Quad>,
@@ -886,6 +896,17 @@ impl VoodooGl {
         } else {
             None
         };
+        let fetch = match fetch(gl, glsl).filter(|_| samples == 1 && !limits.no_fetch) {
+            Some((extension, define)) => {
+                let fragment = format!("{define}{TRIANGLE_FRAG}");
+                let extensions = ("", extension);
+                let (vertex, card) = (TRIANGLE_VERT, "3dfx");
+                compile_with::<Triangle>(gl, glsl, extensions, card, vertex, &fragment, &attributes)
+                    .inspect_err(|e| eprintln!("[VOODOO] blending with a copy of the pixels: {e}"))
+                    .ok()
+            }
+            None => None,
+        };
         let banshee = BansheeGl::new(gl, glsl, limits);
         let reads = match glsl {
             Glsl::Es300 if limits.no_reads => Err("RUST_DOS_GL_NO_READS is set".to_string()),
@@ -907,7 +928,9 @@ impl VoodooGl {
                 (copy_program.program, &[("u_src", 0)][..]),
             ];
             let per_sample_program = per_sample.as_ref().map(|p| (p.program, triangle_samplers));
-            for (program, samplers) in programs.into_iter().chain(per_sample_program) {
+            let fetch_program = fetch.as_ref().map(|p| (p.program, triangle_samplers));
+            let more = per_sample_program.into_iter().chain(fetch_program);
+            for (program, samplers) in programs.into_iter().chain(more) {
                 gl.use_program(Some(program));
                 for &(name, unit) in samplers {
                     gl.uniform_1_i32(gl.get_uniform_location(program, name).as_ref(), unit);
@@ -982,6 +1005,7 @@ impl VoodooGl {
                 unread: Unread::default(),
                 triangle,
                 per_sample,
+                fetch,
                 pixels,
                 depth_program,
                 clut_program,
@@ -1062,7 +1086,10 @@ impl VoodooGl {
             }
             gl.delete_texture(self.staging_texture);
             gl.delete_texture(self.lut);
-            if let Some(p) = self.per_sample.take() {
+            for p in [self.per_sample.take(), self.fetch.take()]
+                .into_iter()
+                .flatten()
+            {
                 gl.delete_program(p.program);
             }
             for program in [
@@ -1831,8 +1858,13 @@ impl VoodooGl {
             && s.alpha_mode & (1 << 4) != 0
             && s.fbz_mode & (1 << 8) != 0
             && s.fbz_mode & (1 << 9) != 0;
+        // On OpenGL ES the driver may give the shader that pixel, in the
+        // order the triangles come.
         let single = target.samples.is_none();
-        let barrier = self.texture_barrier.filter(|_| card_blend && single);
+        let fetch = self.fetch.as_ref().filter(|_| card_blend && single);
+        let barrier = self
+            .texture_barrier
+            .filter(|_| card_blend && single && fetch.is_none());
         let mut copy_samples = match target.samples {
             Some((_, _, n)) if self.per_sample.is_some() => n,
             _ => 1,
@@ -1840,7 +1872,7 @@ impl VoodooGl {
         // A new copy has none of the buffer yet. Only a draw that reads
         // the copy makes one: one that doesn't, or one behind the barrier
         // (where there is no copy), leaves `unread` following.
-        if card_blend && barrier.is_none() {
+        if card_blend && barrier.is_none() && fetch.is_none() {
             let mut made = blend_copy_ready(&mut self.blend_copy, gl, size, copy_samples);
             if made.is_none() && copy_samples > 1 {
                 // OpenGL has no copy of the samples (`blend_copy_ready`
@@ -1876,8 +1908,9 @@ impl VoodooGl {
         let rgb = fbz & (1 << 9) != 0;
         let (w, h) = size;
         let scale = self.scale as f32;
-        let p = match &self.per_sample {
-            Some(p) if per_sample => p,
+        let p = match (&self.per_sample, fetch) {
+            (_, Some(p)) => p,
+            (Some(p), None) if per_sample => p,
             _ => &self.triangle,
         };
         // SAFETY: see `VoodooGl`.
@@ -2000,7 +2033,9 @@ impl VoodooGl {
             };
             p.uniforms.u_card_blend.set(gl, card_blend_mode);
             let copy = match &self.blend_copy {
-                Some((copy, _)) if card_blend && barrier.is_none() => copy.as_ref(),
+                Some((copy, _)) if card_blend && barrier.is_none() && fetch.is_none() => {
+                    copy.as_ref()
+                }
                 _ => None,
             };
             let read = match barrier {
@@ -2023,7 +2058,7 @@ impl VoodooGl {
             // pixels drawn since the last barrier or copy readable for the
             // shader to blend with (`Unread`). A draw that doesn't read the
             // buffer is one run, which `unread` notes.
-            let runs = if card_blend {
+            let runs = if card_blend && fetch.is_none() {
                 self.unread.blend(s.dest, &vertices)
             } else {
                 self.unread.draw(s.dest, &vertices);
@@ -2570,6 +2605,23 @@ fn copy_rect(gl: &glow::Context, from: glow::Framebuffer, to: glow::Framebuffer,
         let (bits, nearest) = (glow::COLOR_BUFFER_BIT, glow::NEAREST);
         gl.blit_framebuffer(x0, y0, x1, y1, x0, y0, x1, y1, bits, nearest);
     }
+}
+
+/// How a fragment shader of the context `gl` of `glsl` gets the pixel it
+/// draws over: the `#extension` line, and what triangle.frag wants defined
+/// for it. None where OpenGL ES has neither extension, and on desktop
+/// OpenGL, where the texture barrier does the same.
+fn fetch(gl: &glow::Context, glsl: Glsl) -> Option<(&'static str, &'static str)> {
+    let extensions = gl.supported_extensions();
+    let has = |name: &str| glsl == Glsl::Es300 && extensions.contains(name);
+    if has("GL_EXT_shader_framebuffer_fetch") {
+        let line = "#extension GL_EXT_shader_framebuffer_fetch : require\n";
+        return Some((line, "#define FETCH_EXT\n"));
+    }
+    has("GL_ARM_shader_framebuffer_fetch").then_some((
+        "#extension GL_ARM_shader_framebuffer_fetch : require\n",
+        "#define FETCH_ARM\n",
+    ))
 }
 
 /// `VoodooGl::blend_copy`: the copy, if OpenGL could make it, its size
@@ -4759,7 +4811,11 @@ pub(crate) mod tests {
         let card = bus.voodoo.as_mut().unwrap();
         let recording = card.take_mirror().unwrap();
         let software = software_picture(&mut bus);
-        let mut renderer = VoodooGl::new(gl, Glsl::Gl150, scale, samples, 1).unwrap();
+        let glsl = match gl.version().is_embedded {
+            true => Glsl::Es300,
+            false => Glsl::Gl150,
+        };
+        let mut renderer = VoodooGl::new(gl, glsl, scale, samples, 1).unwrap();
         renderer.set_dither(on);
         renderer.set_texture_barrier(barrier);
         renderer.run(gl, resync);
@@ -5237,7 +5293,11 @@ pub(crate) mod tests {
     #[test]
     #[ignore = "requires a desktop OpenGL context"]
     fn dithered_blending_matches_the_software_rasterizer() {
-        let t = test_context("Blend");
+        let t = test_context_either("Blend");
+        eprintln!(
+            "the shader gets the pixel underneath by {:?}",
+            super::fetch(&t.gl, t.glsl)
+        );
         let gl = &t.gl;
         let (dither, dither2, subtract) = (1 << 8, 1 << 11, 1 << 19);
         // The card blends with the 5-6-5 pixel under it, takes the
