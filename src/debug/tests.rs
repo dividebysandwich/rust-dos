@@ -1439,6 +1439,112 @@ fn a_breakpoint_once_goes_once_it_stops_the_machine() {
 }
 
 #[test]
+fn the_page_offsets_of_the_stops_rule_out_only_other_addresses() {
+    use super::Spot;
+    use super::run::StopOffsets;
+    assert!((0..0x2000).all(|at| !StopOffsets::of(std::iter::empty()).may_hold(at)));
+    let spots = [
+        Spot::Phys(0x12_3000),
+        Spot::Lin {
+            cr3: 0x5000,
+            lin: 0x40_0FFF,
+        },
+        Spot::Process {
+            id: 7,
+            pdb: 0x8000_0000,
+            lin: 0x41_5040,
+        },
+    ];
+    for spot in spots {
+        let stops = StopOffsets::of([spot].into_iter());
+        let hits: Vec<usize> = (0..0x1000)
+            .filter(|&at| stops.may_hold(0x7_0000 + at))
+            .collect();
+        assert_eq!(hits, [spot.page_offset()], "{:?}", spot);
+    }
+    let all = StopOffsets::of(spots.into_iter());
+    let hits: Vec<usize> = (0..0x1000).filter(|&at| all.may_hold(at)).collect();
+    assert_eq!(hits, [0x000, 0x040, 0xFFF]);
+}
+
+#[test]
+fn a_breakpoint_at_the_same_offset_of_another_page_stops_nothing() {
+    let (mut cpu, mut hub) = machine("breakpoint-page-offset");
+    let cs = at_probe_entry(&mut cpu, &mut hub);
+    let segment = u16::from_str_radix(&cs, 16).unwrap();
+    // 0103h of the program, and the same byte of the page after it.
+    let other = format!("{:04X}:0103", segment + 0x100);
+    ask(
+        &mut cpu,
+        &mut hub,
+        Cmd::AddBreakpoint {
+            addr: other,
+            once: false,
+        },
+        0,
+    )
+    .unwrap();
+    ask(
+        &mut cpu,
+        &mut hub,
+        Cmd::Resume {
+            until: Some(format!("{}:0106", cs)),
+            until_ms: None,
+        },
+        0,
+    )
+    .unwrap();
+    run(&mut cpu, &mut hub, 5);
+    let stop = entries_of(&hub, "paused").pop().unwrap();
+    assert!(
+        stop["target"].is_string() && stop.get("breakpoint").is_none(),
+        "{}",
+        stop
+    );
+    assert_eq!(cpu.ip(), 0x0106);
+
+    // With one at the program's own, that is where it stops.
+    let cs = {
+        ask(
+            &mut cpu,
+            &mut hub,
+            Cmd::Resume {
+                until: None,
+                until_ms: None,
+            },
+            0,
+        )
+        .unwrap();
+        run(&mut cpu, &mut hub, 20);
+        at_probe_entry(&mut cpu, &mut hub)
+    };
+    ask(
+        &mut cpu,
+        &mut hub,
+        Cmd::AddBreakpoint {
+            addr: format!("{}:0103", cs),
+            once: false,
+        },
+        0,
+    )
+    .unwrap();
+    ask(
+        &mut cpu,
+        &mut hub,
+        Cmd::Resume {
+            until: None,
+            until_ms: None,
+        },
+        0,
+    )
+    .unwrap();
+    run(&mut cpu, &mut hub, 5);
+    let stop = entries_of(&hub, "paused").pop().unwrap();
+    assert!(stop["breakpoint"].is_string(), "{}", stop);
+    assert_eq!(cpu.ip(), 0x0103);
+}
+
+#[test]
 fn a_step_another_resume_takes_over_is_superseded() {
     let (mut cpu, mut hub) = machine("journal-supersede");
     let cs = at_probe_entry(&mut cpu, &mut hub);

@@ -109,6 +109,32 @@ pub(super) fn frames_json(cpu: &Cpu, after: u64) -> Value {
     })
 }
 
+/// The offsets in a page that a breakpoint, the run-to target or an
+/// override is at, one bit each. Paging and the A20 gate leave an
+/// address's low 12 bits alone, so an instruction's physical address has
+/// the same ones as its linear address, and this rules out every kind of
+/// `Spot` without looking at the page tables or the running process.
+pub(super) struct StopOffsets([u64; 64]);
+
+impl StopOffsets {
+    pub(super) fn of(spots: impl Iterator<Item = Spot>) -> StopOffsets {
+        let mut bits = [0; 64];
+        for spot in spots {
+            let at = spot.page_offset();
+            bits[at / 64] |= 1 << (at % 64);
+        }
+        StopOffsets(bits)
+    }
+
+    /// Whether a stop may be at the instruction at `phys_ip`. False is
+    /// certain; true is for the spots themselves to settle.
+    #[inline(always)]
+    pub(super) fn may_hold(&self, phys_ip: usize) -> bool {
+        let at = phys_ip & 0xFFF;
+        self.0[at / 64] & (1 << (at % 64)) != 0
+    }
+}
+
 impl DebugHub {
     // ----- per-frame hooks ------------------------------------------------
 
@@ -211,6 +237,15 @@ impl DebugHub {
         self.stops_armed = self.temp_breakpoint.is_some()
             || !self.breakpoints.is_empty()
             || self.overrides.active();
+        if self.stops_armed {
+            self.stop_offsets = StopOffsets::of(
+                self.breakpoints
+                    .iter()
+                    .copied()
+                    .chain(self.temp_breakpoint)
+                    .chain(self.overrides.spots()),
+            );
+        }
         self.tracing_now
             || self.step_budget.is_some()
             || self.stops_armed
@@ -377,17 +412,19 @@ impl DebugHub {
     /// entry would make, then the breakpoints and the run-to target.
     /// Returns true if the machine stopped.
     fn check_stops(&mut self, cpu: &Cpu, phys_ip: usize) -> bool {
-        if self.overrides.active() {
-            if self.call_returned(cpu) {
-                self.enter_pause(PauseReason::CallReturn);
-                return true;
-            }
-            if !self.skip_bp_once && self.override_fires(cpu, phys_ip) {
-                self.enter_pause(PauseReason::Override);
-                return true;
-            }
+        if self.overrides.active() && self.call_returned(cpu) {
+            self.enter_pause(PauseReason::CallReturn);
+            return true;
         }
-        if !self.skip_bp_once && (self.temp_breakpoint.is_some() || !self.breakpoints.is_empty()) {
+        // Nearly every instruction ends here: the lookups below hash.
+        if self.skip_bp_once || !self.stop_offsets.may_hold(phys_ip) {
+            return false;
+        }
+        if self.overrides.active() && self.override_fires(cpu, phys_ip) {
+            self.enter_pause(PauseReason::Override);
+            return true;
+        }
+        if self.temp_breakpoint.is_some() || !self.breakpoints.is_empty() {
             // The instruction's physical address, and where pages move
             // its linear one: a breakpoint on such a page is kept by that
             // (`Spot::Lin`), and hits wherever the page is by now.

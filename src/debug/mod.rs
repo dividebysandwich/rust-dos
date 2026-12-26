@@ -924,6 +924,12 @@ pub struct DebugHub {
     /// looks for none of them otherwise. Only requests, which come between
     /// batches, set them.
     stops_armed: bool,
+    /// Where in a page the breakpoints, the run-to target and the
+    /// overrides are, as `begin_batch` found them, while `stops_armed`.
+    /// (A call back's return is looked for by itself, before this.) A stop
+    /// that goes during a batch leaves its bit set, which only costs a
+    /// look.
+    stop_offsets: run::StopOffsets,
     pause_hit: Option<PauseReason>,
     /// The pause request that stopped the machine (reason `request`).
     pause_by: Option<u64>,
@@ -1125,6 +1131,7 @@ impl DebugHub {
             temp_breakpoint: None,
             skip_bp_once: false,
             stops_armed: false,
+            stop_offsets: run::StopOffsets::of(std::iter::empty()),
             pause_hit: None,
             pause_by: None,
             breakpoint_hit: None,
