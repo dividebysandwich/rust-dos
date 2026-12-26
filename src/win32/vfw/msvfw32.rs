@@ -2387,7 +2387,7 @@ mod tests {
         let [input, output, frame, palette, bits] =
             [0, 0x1000, 0x2000, 0x3000, 0x4000].map(|at| memory + at);
         for (first, (case, depth, top_down, zoom, left)) in cases.into_iter().flatten() {
-            let side = 64 * zoom + 4 * left;
+            let side: u32 = 64 * zoom + 4 * left;
             let height = if top_down { side.wrapping_neg() } else { side };
             let hic = open(cpu, IV50);
             if case == CUBE {
