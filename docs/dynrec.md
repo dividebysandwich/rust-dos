@@ -618,7 +618,7 @@ Registers while translated code runs:
 | the TLB's entries | in the `Cpu`, from RBX | |
 | the guest's arithmetic flags | EBP | W28 |
 | the operations' temporaries | R8–R10 (saved around calls) | W24–W26 (kept by calls) |
-| an FPU instruction's doubles and the FPU registers' | XMM6�XMM14 (loaded again after calls), XMM2�XMM5 and XMM15 scratch | D8, D9 (kept by calls) |
+| an FPU instruction's doubles and the FPU registers' | XMM6–XMM14 (loaded again after calls), XMM2–XMM5 and XMM15 scratch | D8, D9 (kept by calls) |
 | an MMX or SSE instruction's operands | XMM0, XMM1 (XMM2 scratch) | |
 | the guest registers the block uses most | R11, RSI, RDI (saved around calls), R15 (kept by calls) | |
 
