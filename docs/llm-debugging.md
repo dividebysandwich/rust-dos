@@ -2165,13 +2165,15 @@ counts what the OpenGL renderer costs and misses:
   `program_lookups` (program keys made and looked up: one for each
   state the card lowers, unless it is declined for another reason
   than `program failed`, and one more for each run that tests depth
-  and has a vertex outside the depth range) and `texture_lookups`
-  (one for each stage that samples a texture, in each run), the
-  `surfaces` and `textures` it holds, the `framebuffers` it keeps for
-  its draws, clears and read-backs, `framebuffers_made` (each asked
-  once whether it is complete), `flushes` (runs of the card's
-  commands whose work went to the GPU at the run's end), and
-  `packed_565` (whether 16-bit targets are the GPU's 5-6-5 format).
+  and has a vertex outside the depth range), `texture_lookups` (one
+  for each stage that samples a texture, in each run) and
+  `texture_scans` (times it went through all its textures for those
+  over a surface the GPU drew into), the `surfaces` and `textures` it
+  holds, the `framebuffers` it keeps for its draws, clears and
+  read-backs, `framebuffers_made` (each asked once whether it is
+  complete), `flushes` (runs of the card's commands whose work went to
+  the GPU at the run's end), and `packed_565` (whether 16-bit targets
+  are the GPU's 5-6-5 format).
 
 To compare the two renderers at equal emulated times, run
 `renderer=opengl` and `renderer=software` with `--deterministic`. The

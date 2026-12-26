@@ -510,6 +510,74 @@ impl Bench {
 
 const WHITE: u32 = 0xFFFF_FFFF;
 
+/// The textures over a surface the host drew into go, however often it
+/// was asked about before, and all of them are looked at only for a
+/// surface that may have one.
+#[test]
+fn textures_over_a_drawn_surface_go_and_the_others_are_looked_at_once() {
+    use super::{Texels, Textures, pipeline, texture::has_key};
+    let surface = |offset, format| Surface {
+        offset,
+        pitch: 128,
+        width: 64,
+        height: 64,
+        format,
+    };
+    let texture = |offset, format| Texture {
+        format,
+        width: 64,
+        height: 64,
+        levels: 1,
+        images: vec![(offset, 128)],
+        ..Texture::default()
+    };
+    let add = |textures: &mut Textures, texture: &Texture| {
+        assert!(has_key(texture.format));
+        let mut ranges = Vec::new();
+        pipeline::texture_reads(texture, |r| {
+            ranges.push(((r.0 as u32, r.1 as u32), Default::default()));
+        });
+        let texels = Texels {
+            gl: glow::NativeTexture(std::num::NonZeroU32::MIN),
+            key: None,
+            ranges,
+            sources: vec![None],
+            seen: 0,
+            sampling: None,
+            key_sampling: None,
+            used: 0,
+        };
+        textures.insert(texture.clone(), texels);
+    };
+    let dropped = |textures: &mut Textures, surface: Surface| {
+        let mut n = 0;
+        textures.drop_over(&[surface], |_| n += 1);
+        n
+    };
+    let mut textures = Textures::default();
+    let target = surface(COLOUR, Format::R5G6B5);
+    add(&mut textures, &texture(TEXTURE, Format::A4R4G4B4));
+    assert_eq!(dropped(&mut textures, target), 0);
+    assert_eq!(dropped(&mut textures, target), 0);
+    assert_eq!(textures.scans, 1, "nothing over it came since");
+    // Elsewhere, and an image that is the surface itself: both stay.
+    add(&mut textures, &texture(SECOND, Format::A4R4G4B4));
+    add(&mut textures, &texture(COLOUR, Format::R5G6B5));
+    assert_eq!(dropped(&mut textures, target), 0);
+    assert_eq!((textures.scans, textures.len()), (1, 3));
+    // Over it, as other pixels: one goes, and only that one.
+    add(&mut textures, &texture(COLOUR + 256, Format::A4R4G4B4));
+    assert_eq!(dropped(&mut textures, target), 1);
+    assert_eq!((textures.scans, textures.len()), (2, 3));
+    // Many other surfaces later it is looked at anew.
+    for i in 0..Textures::APART as u32 {
+        assert_eq!(dropped(&mut textures, surface(DEPTH + i * 0x2000, Format::D16)), 0);
+    }
+    let scans = textures.scans;
+    assert_eq!(dropped(&mut textures, target), 0);
+    assert_eq!(textures.scans, scans + 1);
+}
+
 #[test]
 fn a_read_back_packs_each_pixel_as_the_rasteriser_does() {
     // Every value in each channel, and an odd count of pixels.

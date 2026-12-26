@@ -211,11 +211,28 @@ struct Textures {
     index: HashMap<Texture, usize>,
     slots: Vec<Option<Texels>>,
     free: Vec<usize>,
+    /// Surfaces no texture kept is over (`over`), the ones asked about
+    /// last (`drop_over`): a program draws into the same few surfaces
+    /// batch after batch.
+    apart: Vec<Surface>,
     /// How many times `index` was looked in for a draw.
     lookups: u64,
+    /// How many times every texture was looked at (`drop_over`).
+    scans: u64,
+}
+
+/// Whether `texture`, kept as `texels`, shares a byte with `surface`
+/// and has no image that is the surface exactly.
+fn over(texture: &Texture, texels: &Texels, surface: &Surface) -> bool {
+    let bytes = gpu::range(surface);
+    texels.ranges.iter().any(|&(r, _)| overlap(r, bytes))
+        && gpu::image_of(texture, surface).is_none()
 }
 
 impl Textures {
+    /// The most surfaces `apart` has.
+    const APART: usize = 8;
+
     fn find(&mut self, texture: &Texture) -> Option<usize> {
         self.lookups += 1;
         self.index.get(texture).copied()
@@ -227,6 +244,7 @@ impl Textures {
             self.slots.push(None);
             self.slots.len() - 1
         });
+        self.apart.retain(|s| !over(&texture, &texels, s));
         self.slots[slot] = Some(texels);
         let before = self.index.insert(texture, slot);
         debug_assert!(before.is_none(), "the texture had a slot");
@@ -241,6 +259,23 @@ impl Textures {
 
     fn len(&self) -> usize {
         self.index.len()
+    }
+
+    /// Give the textures that are over one of `surfaces` to `drop`.
+    fn drop_over(&mut self, surfaces: &[Surface], drop: impl FnMut(Texels)) {
+        if surfaces.iter().all(|s| self.apart.contains(s)) {
+            return;
+        }
+        self.scans += 1;
+        self.retain(|texture, t| !surfaces.iter().any(|s| over(texture, t, s)), drop);
+        for s in surfaces {
+            if !self.apart.contains(s) {
+                if self.apart.len() == Self::APART {
+                    self.apart.remove(0);
+                }
+                self.apart.push(*s);
+            }
+        }
     }
 
     /// Give the textures `keep` says no for to `drop`, and their slots
@@ -1186,16 +1221,9 @@ impl ToadForceGl {
     /// The context is current.
     unsafe fn drop_textures(&mut self, surfaces: &[Surface]) {
         let gl = &*self.gl;
-        let keep = |texture: &Texture, t: &Texels| {
-            surfaces.iter().all(|s| {
-                let bytes = gpu::range(s);
-                !t.ranges.iter().any(|&(r, _)| overlap(r, bytes))
-                    || gpu::image_of(texture, s).is_some()
-            })
-        };
         // SAFETY: the textures are this context's.
         self.textures
-            .retain(keep, |t| unsafe { delete_texels(gl, &t) });
+            .drop_over(surfaces, |t| unsafe { delete_texels(gl, &t) });
     }
 
     /// The host's copy `at` has new pixels, which card memory hasn't.
@@ -2686,6 +2714,7 @@ impl Host for ToadForceGl {
             "transforming_programs": tnl,
             "program_lookups": keys.lookups,
             "texture_lookups": self.textures.lookups,
+            "texture_scans": self.textures.scans,
             "transformed_runs": self.transformed,
             "failed_programs": screen(Option::is_none),
             "surfaces": self.copies.len(),
