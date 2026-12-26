@@ -588,13 +588,14 @@ cache lines, so the blocks take less of the processor's instruction
 cache.
 
 On ARM64, a block's code has two parts: the hot one, from the prologue to
-the links' jumps, and the cold one, with the slow paths, the links' stubs
-and the other ways out that seldom run. The code memory (`codemem.rs`) is
-divided into pieces of 1 MB, which the hot parts fill from the start and
-the cold ones from the end. The hot code of many blocks then shares the
-processor's cache lines and pages, and a conditional branch still reaches
-from one part to the other. `a64::Code::place` adjusts those branches once
-both have their places.
+the links' jumps, with the address of the block's data, which each run
+reads, behind them, and the cold one, with the slow paths, the links'
+stubs and the other ways out that seldom run. The code memory
+(`codemem.rs`) is divided into pieces of 1 MB, which the hot parts fill
+from the start and the cold ones from the end. The hot code of many blocks
+then shares the processor's cache lines and pages, and a conditional
+branch still reaches from one part to the other. `a64::Code::place`
+adjusts those branches once both have their places.
 
 Registers while translated code runs:
 

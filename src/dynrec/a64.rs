@@ -1188,7 +1188,7 @@ struct Merge {
 struct Gen<'a> {
     ops: Asm,
     data: &'a BlockData,
-    /// Where the block's data pointer is, in the literal after the code.
+    /// Where the block's data pointer is, in the literal after the hot code.
     data_lit: DynamicLabel,
     /// Per instruction: where it stops the block with the exit code in W0
     /// (made where something jumps there), and how far the instruction
@@ -1263,9 +1263,10 @@ struct Gen<'a> {
 pub struct Code {
     pub bytes: Vec<u8>,
     /// Where in `bytes` the code starts that seldom runs: the ways out of
-    /// the prologue, the links' stubs and the slow paths, with the literal
-    /// behind them. It goes into the cold part of a piece of the code
-    /// memory (`place`).
+    /// the prologue, the links' stubs and the slow paths. It goes into the
+    /// cold part of a piece of the code memory (`place`). The 8 bytes before
+    /// it are the literal, the address of the block's data, which each run
+    /// of the block reads.
     pub cold: usize,
     pub stubs: [Option<usize>; LINKS],
     /// The links' jumps, which go to their stubs: the link, and the jump's
@@ -1289,8 +1290,10 @@ impl Code {
     /// other, and what the block notes of places in it.
     pub fn place(&mut self, delta: usize) {
         let cold = self.cold;
-        // (The last 8 bytes are the literal.)
-        for at in (0..self.bytes.len() - 8).step_by(4) {
+        // (Not the literal: an address may look like a branch.)
+        let hot_code = (0..cold - 8).step_by(4);
+        let cold_code = (cold..self.bytes.len()).step_by(4);
+        for at in hot_code.chain(cold_code) {
             let word = u32::from_le_bytes(self.bytes[at..at + 4].try_into().unwrap());
             let Some((shift, bits)) = branch_field(word) else { continue };
             let mask = (1u32 << bits) - 1;
@@ -1547,8 +1550,8 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
     for merge in std::mem::take(&mut g.merges) {
         g.jump_in(merge);
     }
-    let cold = g.ops.offset().0;
-    g.epilogue();
+    // The literal, which the prologue reads, is hot too. (The hot code goes
+    // to a multiple of 16, which keeps it aligned.)
     let data_ptr = data as *const BlockData as u64;
     dynasm!(g.ops
         ; .arch aarch64
@@ -1556,6 +1559,8 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
         ; =>data_lit
         ; .u64 data_ptr
     );
+    let cold = g.ops.offset().0;
+    g.epilogue();
     let stubs = g.stubs.map(|s| s.map(|l| g.ops.labels().resolve_dynamic(l).expect("stub").0));
     let lag = g.synced.iter().enumerate().map(|(ix, &synced)| (ix as i32 - synced) as u8).collect();
     let sites = std::mem::take(&mut g.sites);
@@ -5041,5 +5046,58 @@ impl Gen<'_> {
                 cc == C::le
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn placing_the_cold_code_moves_what_goes_between_the_parts_and_not_the_literal() {
+        let bytes =
+            |words: [u32; 12]| -> Vec<u8> { words.iter().flat_map(|w| w.to_le_bytes()).collect() };
+        let mut stubs = [None; LINKS];
+        stubs[0] = Some(40);
+        let mut code = Code {
+            bytes: bytes([
+                0x5400_0108, // 0: b.hi 8
+                0x5800_00A1, // 1: ldr x1, 6
+                0x3500_00E0, // 2: cbnz w0, 9
+                0x1400_0001, // 3: b 4
+                0x1400_0006, // 4: b 10, a link's jump
+                0xD503_201F, // 5: nop
+                // The literal, whose words would be B and B.NE to 10.
+                0x1400_0004,
+                0x5400_0061,
+                // The cold code.
+                0x58FF_FFC2, // 8: ldr x2, 6
+                0x34FF_FF60, // 9: cbz w0, 4
+                0x3600_0020, // 10: tbz w0, 0, 11
+                0x17FF_FFFD, // 11: b 8
+            ]),
+            cold: 32,
+            stubs,
+            sites: vec![(0, 16)],
+            lag: Box::new([]),
+        };
+        // 400h words on.
+        code.place(0x1000);
+        let placed = bytes([
+            0x5400_8108,
+            0x5800_00A1,
+            0x3500_80E0,
+            0x1400_0001,
+            0x1400_0406,
+            0xD503_201F,
+            0x1400_0004,
+            0x5400_0061,
+            0x58FF_7FC2,
+            0x34FF_7F60,
+            0x3600_0020,
+            0x17FF_FFFD,
+        ]);
+        assert_eq!(code.bytes, placed);
+        assert_eq!((code.stubs[0], code.sites[0].1), (Some(0x1028), 16));
     }
 }
