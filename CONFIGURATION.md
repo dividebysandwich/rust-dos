@@ -3401,7 +3401,9 @@ The game port, which programs read joysticks from.
     PlayStation style, through SDL or the browser's Gamepad API). One
     controller is both joysticks and all four buttons, two controllers
     are a joystick each, and with none nothing is plugged into the port
-    (programs that find a joystick would ask to calibrate it).
+    (programs that find a joystick would ask to calibrate it). Many
+    Windows games look for a joystick only when they start: connect the
+    controller before you start them.
   * `4axis` is one controller: the left stick is joystick A and the
     right stick joystick B (a flight simulator's rudder and throttle),
     and A, B, X and Y are buttons 1 to 4.
@@ -3427,7 +3429,10 @@ The game port, which programs read joysticks from.
     L2 Tab and R2 Backspace. It is the libretro core's **Gamepad as
     keyboard** layout. A second controller stays a joystick.
   * The settings window's **Gamepad** switches it while a game runs, for
-    a game that wants keys in its menus and the joystick in play.
+    a game that wants keys in its menus and the joystick in play. A
+    Windows game that looks for a joystick only when it starts finds none
+    while the controller is keys: set `joystick`, start the game, and
+    switch to keys after that.
 * `padmouse` (`true` or `false`, the default) makes the right stick the
   mouse while the controller is keys, faster the further it is pushed,
   with L2 and R2 its right and left buttons in place of Tab and
