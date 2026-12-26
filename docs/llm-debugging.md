@@ -2190,7 +2190,8 @@ costs and misses:
   of the colour buffer's size and back where it doesn't
   (`stand_in_depths`), and whether it writes parts of depth buffers
   (`depth_parts`), with the times one was read and written whole for that
-  (`patched_depths`).
+  (`patched_depths`). `depth_reads_right` is whether depth and stencil
+  came back as written when the renderer tried it at its start.
 
 To compare the two renderers at equal emulated times, run
 `renderer=opengl` and `renderer=software` with `--deterministic`. The

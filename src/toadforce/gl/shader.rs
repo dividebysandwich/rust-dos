@@ -663,8 +663,8 @@ pub struct Caps {
     /// It draws into a colour and a depth buffer of two sizes. OpenGL ES
     /// allows them, and a driver may refuse them all the same.
     pub mixed: bool,
-    /// It writes and copies a part of a depth buffer. Direct3D 11 does
-    /// that for whole ones only, and ANGLE leaves out what it refuses.
+    /// It writes and copies a part of a depth buffer
+    /// (`ToadForceGl::check_depths`).
     pub parts: bool,
 }
 

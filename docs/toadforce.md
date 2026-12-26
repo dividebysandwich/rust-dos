@@ -1165,7 +1165,7 @@ the driver has (`[TOADFORCE] OpenGL ES: ...`).
 | Reads of depth and stencil | the depth drawn into a colour buffer as bytes, and the stencil added a bit at a time by eight more triangles with the stencil test | nine triangles and a colour buffer's read (`depth_reads`) |
 | Copies within one surface | through a second texture | a second copy (`copies_within`) |
 | A colour and a depth buffer of two sizes | as on desktop where the driver has them, which it is asked once. ANGLE on Direct3D 11 refuses them: the batch then draws with a depth buffer of the colour buffer's size, copied there and back | two copies for each such batch (`stand_in_depths`) |
-| Writes and copies of a part of a depth buffer | as on desktop, but on ANGLE on Direct3D 11, which leaves them out: there the whole buffer is read, changed on the processor and written | a read and a write of the buffer (`patched_depths`) |
+| Writes and copies of a part of a depth buffer | as on desktop where they work, which the renderer tries when it starts, since a driver may leave them out and report no error. Elsewhere the whole buffer is read, changed on the processor and written | a read and a write of the buffer (`patched_depths`) |
 | Border colours | OpenGL ES 3.2 or `GL_EXT_texture_border_clamp`. Otherwise the shader samples a 2D texture that has one, and a cube map with one is declined | a cube map's draws in software |
 | A texture's bias of the level of detail | the third argument of the shader's `texture` | none |
 

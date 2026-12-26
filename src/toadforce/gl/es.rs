@@ -18,8 +18,10 @@
 //!   refuses them. A program that draws a small texture with the top left
 //!   part of the screen's depth buffer has them: `stand_in` gives such a
 //!   draw a depth buffer of the colour buffer's size.
-//! - **A part of a depth buffer.** ANGLE on Direct3D 11 writes and copies
-//!   nothing then: `patch` reads the whole buffer and writes it all back.
+//! - **A part of a depth buffer.** A driver may leave out such a write or
+//!   copy and report no error, as ANGLE on Direct3D 11 seems to.
+//!   `check_depths` tries both when the renderer starts, and where one is
+//!   missing `patch` reads the whole buffer and writes it all back.
 
 use super::scale::Part;
 use super::*;
@@ -62,8 +64,8 @@ pub(super) unsafe fn caps(gl: &glow::Context, glsl: Glsl) -> Result<Caps, String
             || has("GL_OES_texture_border_clamp"),
         // SAFETY: the caller's.
         mixed: unsafe { mixed(gl) },
-        // SAFETY: the caller's.
-        parts: !unsafe { gl.get_parameter_string(glow::RENDERER) }.contains("Direct3D"),
+        // `check_depths` finds out, once the renderer is there.
+        parts: true,
     })
 }
 
@@ -128,17 +130,18 @@ unsafe fn mixed(gl: &glow::Context) -> bool {
 }
 
 /// The line for the log that says what an OpenGL ES driver has.
-fn class(caps: Caps, anisotropic: bool) -> String {
+fn class(caps: Caps, anisotropic: bool, reads: bool) -> String {
     let has = |has: bool| if has { "yes" } else { "no" };
     format!(
         "[TOADFORCE] OpenGL ES: depth clamp and clip distances {}, border colours {}, \
          anisotropic filtering {}, colour and depth buffers of two sizes {}, parts of a \
-         depth buffer {}",
+         depth buffer {}, depth and stencil read back right {}",
         has(caps.clamp),
         has(caps.border),
         has(anisotropic),
         has(caps.mixed),
         has(caps.parts),
+        has(reads),
     )
 }
 
@@ -221,6 +224,8 @@ pub(super) struct Es {
     stood_in: u64,
     /// The depth buffers read and written whole for a part (`patch`).
     patched: u64,
+    /// `check_depths` got back what it wrote to whole depth buffers.
+    reads: bool,
 }
 
 impl Es {
@@ -674,10 +679,125 @@ impl ToadForceGl {
         }
     }
 
-    /// Put what the driver has into the log, on OpenGL ES.
-    pub(super) fn note_class(&self) {
-        if self.caps.es {
-            self.note(class(self.caps, self.anisotropy > 0.0));
+    /// Find out on OpenGL ES whether depth and stencil come back as they
+    /// were written and whether the host writes and copies parts of a
+    /// depth buffer (`Caps::parts`), and put what the driver has into the
+    /// log. A driver that leaves out such a write reports no error, so
+    /// this does some and reads the result.
+    pub(super) fn check_depths(&mut self) {
+        if !self.caps.es {
+            return;
+        }
+        let formats = [Format::D16, Format::D24S8];
+        // SAFETY: the context is current (see the module comment).
+        let found = formats.map(|format| unsafe {
+            self.enter();
+            let found = self.depths_of(format);
+            self.leave();
+            found
+        });
+        self.es.reads = found.iter().all(|&(whole, _)| whole);
+        // A part goes through a read where the host refuses it, which is
+        // no way round where the reads are wrong.
+        if self.es.reads {
+            self.caps.parts &= found.iter().all(|&(_, parts)| parts);
+        }
+        // Neither the check nor its reads are the card's.
+        self.es.depth_reads = 0;
+        self.note(class(self.caps, self.anisotropy > 0.0, self.es.reads));
+    }
+
+    /// Whether a depth buffer of `format` reads back as it was written
+    /// whole, and whether it does once the host cleared a part of it,
+    /// wrote another and copied a third from a second buffer.
+    ///
+    /// # Safety
+    ///
+    /// The context is current, in the state `enter` leaves.
+    unsafe fn depths_of(&mut self, format: Format) -> (bool, bool) {
+        const SIDE: u32 = 8;
+        const LEN: usize = (SIDE * SIDE) as usize;
+        let surface = Surface {
+            offset: 0,
+            pitch: 4 * SIDE,
+            width: SIDE,
+            height: SIDE,
+            format,
+        };
+        let bytes = format.bytes() as usize;
+        // Depths apart from each other, and stencils with every bit.
+        let [first, second, third] = match format {
+            Format::D16 => [0x2345, 0x6789, 0xABCD],
+            _ => [0x2345_675A, 0x6789_ABA5, 0xABCD_EF3C],
+        };
+        let pixels = |value: u32, count: usize| value.to_le_bytes()[..bytes].repeat(count);
+        // Within a step of the depth, and with the same stencil.
+        let same = |got: &[u8], want: &[u32; LEN]| {
+            got.len() == LEN * bytes
+                && got.chunks_exact(bytes).zip(want).all(|(got, &want)| {
+                    let mut word = [0; 4];
+                    word[..bytes].copy_from_slice(got);
+                    let got = u32::from_le_bytes(word);
+                    match format {
+                        Format::D16 => got.abs_diff(want) <= 1,
+                        _ => (got >> 8).abs_diff(want >> 8) <= 1 && got & 0xFF == want & 0xFF,
+                    }
+                })
+        };
+        let area = (SIDE as i32, (0, SIDE));
+        let mut got = Vec::new();
+        // SAFETY: the caller's, and the textures are made and deleted
+        // here.
+        unsafe {
+            let (_, order, kind) = self.formats(format);
+            let write = |gl: &glow::Context, texture, [x, y, w, h]: [i32; 4], value: u32| {
+                let data = pixels(value, (w * h) as usize);
+                let data = glow::PixelUnpackData::Slice(Some(&data));
+                gl.bind_texture(glow::TEXTURE_2D, Some(texture));
+                gl.tex_sub_image_2d(glow::TEXTURE_2D, 0, x, y, w, h, order, kind, data);
+            };
+            let all = [0, 0, SIDE as i32, SIDE as i32];
+            let (to, _) = self.allocate(&surface, 1);
+            let (from, _) = self.allocate(&surface, 1);
+            write(&self.gl, to, all, first);
+            write(&self.gl, from, all, second);
+            let mut want = [first; LEN];
+            let whole = self.read_depth(to, format, area, &mut got) && same(&got, &want);
+            // The two buffers drawn into, as a game's are, before their
+            // parts are written: rows 0 and 1 the farthest depth.
+            for texture in [to, from] {
+                self.attach_depth(texture, format);
+                let gl = &*self.gl;
+                gl.enable(glow::SCISSOR_TEST);
+                gl.scissor(0, 0, SIDE as i32, 2);
+                gl.depth_mask(true);
+                gl.stencil_mask(0xFF);
+                gl.clear_depth_f32(1.0);
+                gl.clear_stencil(0xFF);
+                gl.clear(glow::DEPTH_BUFFER_BIT | glow::STENCIL_BUFFER_BIT);
+                gl.clear_stencil(0);
+                gl.disable(glow::SCISSOR_TEST);
+                gl.bind_framebuffer(glow::FRAMEBUFFER, None);
+            }
+            write(&self.gl, to, [1, 3, 3, 2], third);
+            self.blit(format, (from, to), &[[(2, 1), (4, 5), (3, 3)]], (1, 1));
+            let farthest = if format == Format::D16 { 0xFFFF } else { !0 };
+            for y in 0..SIDE {
+                for x in 0..SIDE {
+                    let value = match (x, y) {
+                        (_, 0..=1) => farthest,
+                        (1..=3, 3..=4) => third,
+                        // The copy's first row is of the cleared part.
+                        (4..=6, 5) => farthest,
+                        (4..=6, 6..=7) => second,
+                        _ => first,
+                    };
+                    want[(y * SIDE + x) as usize] = value;
+                }
+            }
+            let parts = self.read_depth(to, format, area, &mut got) && same(&got, &want);
+            self.delete_copies(&[to, from]);
+            (whole, parts)
         }
     }
 
@@ -697,6 +817,7 @@ impl ToadForceGl {
             "mixed_sizes": self.caps.mixed,
             "stand_in_depths": self.es.stood_in,
             "depth_parts": self.caps.parts,
+            "depth_reads_right": self.es.reads,
             "patched_depths": self.es.patched,
         })
     }
