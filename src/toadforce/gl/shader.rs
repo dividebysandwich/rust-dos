@@ -1421,6 +1421,7 @@ mod tests {
             clamp,
             border: false,
             mixed: true,
+            uploads: true,
             parts: true,
             copies: true,
         };
