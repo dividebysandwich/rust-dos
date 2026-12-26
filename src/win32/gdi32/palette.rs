@@ -243,6 +243,8 @@ pub fn realize_entries(cpu: &mut Cpu, hpal: u32, entries: &[[u8; 4]]) -> u32 {
                 palette.clear_mapping();
             }
             palette.entries = entries.to_vec();
+            // New colors are realized even where the mapping stays.
+            palette.placed.0 = false;
             true
         }
         _ => false,
@@ -259,7 +261,6 @@ pub fn realize_entries(cpu: &mut Cpu, hpal: u32, entries: &[[u8; 4]]) -> u32 {
     if hpal == 0 {
         return 0;
     }
-    // New colors are realized even where the mapping stays.
     unrealize(cpu, hpal);
     let primary = std::mem::replace(&mut gdi(cpu).primary_palette, hpal);
     realize_handle(cpu, hpal, false);
@@ -2025,12 +2026,28 @@ mod tests {
         }
     }
 
+    /// New colors of a DirectDraw palette show at once, in the entries it
+    /// has, though it was the last one realized and its mapping stays.
+    #[test]
+    fn a_directdraw_palettes_new_colors_show_in_its_entries() {
+        let (mut cpu, _) = palette_machine();
+        let cpu = &mut cpu;
+        let mut entries: Vec<[u8; 4]> = colors(a_color, 0..50).into_iter().map(entry_of).collect();
+        let hpal = realize_entries(cpu, 0, &entries);
+        let mapping = gdi(cpu).palette(hpal).unwrap().mapping.clone();
+        entries[7] = entry_of(b_color(7));
+        assert_eq!(realize_entries(cpu, hpal, &entries), hpal);
+        assert_eq!(gdi(cpu).palette(hpal).unwrap().mapping, mapping);
+        assert_eq!(system_colors(cpu)[mapping[7] as usize], b_color(7));
+    }
+
     /// DeleteObject of a palette that a DC has leaves it: its handle is
     /// still the primary palette's, so a new one stays behind, until another
     /// DeleteObject once no DC has it. The system's own deletes, as of a
-    /// metafile's palette, free it once no DC has it. And a mode of more colours ends the
-    /// place of a deleted one (Windows 98 SE, the same probe, "deleted while
-    /// selected, then released" and "deleted, 16 bits and back").
+    /// metafile's palette, free it once no DC has it. And a mode of more
+    /// colours ends the place of a deleted one (Windows 98 SE, the same
+    /// probe, "deleted while selected, then released" and "deleted, 16 bits
+    /// and back").
     #[test]
     fn a_selected_palette_isnt_deleted_and_a_deep_mode_ends_its_place() {
         use crate::config::DesktopDepth;
