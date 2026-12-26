@@ -205,6 +205,8 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     session("15 another window in front", popup, 7, -1, SW_RESTORE, OTHER);
     session("16 opened on a minimized window", popup, 7, SW_SHOWMINNOACTIVE, -1, FIRST);
     session("17 opened on a minimized framed window", framed, 7, SW_SHOWMINNOACTIVE, -1, FIRST);
+    session("18 another window in front, 1024x768", popup, 12, -1, SW_RESTORE, OTHER);
+    session("19 minimized with SW_MINIMIZE, 1024x768", popup, 12, SW_MINIMIZE, SW_RESTORE, 0);
     ChangeDisplaySettingsA(0, 0);
     put("done\r\n");
     CloseHandle(log);

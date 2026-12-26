@@ -1146,23 +1146,42 @@ fn closing_glide_leaves_a_minimized_window_as_it_is() {
     assert_eq!(after("window_v3_min_restored", restored), [0, 0, 640, 480]);
 }
 
-/// A hidden window covers the 800x600 desktop when Glide closes, also after
-/// a larger mode (case 13 of fixtures/probe-glide-screen/glmin.c).
+/// A window that is hidden or behind another one covers the 800x600 desktop
+/// when Glide closes, also after a larger mode; one in front keeps that
+/// mode's size (cases 13 and 18 of fixtures/probe-glide-screen/glmin.c, and
+/// its glscreen.c).
 #[test]
-fn closing_a_larger_glide_mode_fits_a_hidden_window_to_the_desktop() {
-    const SW_HIDE: i32 = 0;
-    let (program, data) = window_program((300, 200), |c, a, l| {
+fn closing_a_larger_glide_mode_fits_a_window_not_in_front_to_the_desktop() {
+    let after = |test: &str, close: Close| {
+        let (program, data) = window_program((300, 200), close);
+        let mut cpu = machine(test, Some(Board::Voodoo3), program);
+        cpu.bus.win32.desktop = rust_dos::config::DesktopSize::Svga;
+        run_until_done(&mut cpu, data);
+        [0, 1, 2, 3].map(|i| peek(&cpu, data + RECTS + 32 + 4 * i))
+    };
+    let front: Close = |c, a, l| {
+        open_card(c, a, l, GR_RESOLUTION_1024X768)?;
+        c.call(a, l, "_grSstWinClose@0", &[])
+    };
+    let hidden: Close = |c, a, l| {
+        const SW_HIDE: i32 = 0;
         open_card(c, a, l, GR_RESOLUTION_1024X768)?;
         a.push(SW_HIDE)?;
         a.push(ebx)?;
         a.call(dword_ptr(l.iat[GLIDE.len() + 7] as u64))?;
         c.call(a, l, "_grSstWinClose@0", &[])
-    });
-    let mut cpu = machine("window_v3_hidden", Some(Board::Voodoo3), program);
-    cpu.bus.win32.desktop = rust_dos::config::DesktopSize::Svga;
-    run_until_done(&mut cpu, data);
-    let rect = [0, 1, 2, 3].map(|i| peek(&cpu, data + RECTS + 32 + 4 * i));
-    assert_eq!(rect, [0, 0, 800, 600]);
+    };
+    let behind: Close = |c, a, l| {
+        const WS_POPUP_VISIBLE: i32 = 0x9000_0000u32 as i32;
+        open_card(c, a, l, GR_RESOLUTION_1024X768)?;
+        let class = l.at(CLASS) as i32;
+        let args = [0, class, class, WS_POPUP_VISIBLE, 50, 50, 100, 100, 0, 0, 0, 0];
+        user_call(a, l, 0, &args)?;
+        c.call(a, l, "_grSstWinClose@0", &[])
+    };
+    assert_eq!(after("window_v3_front", front), [0, 0, 1024, 768]);
+    assert_eq!(after("window_v3_hidden", hidden), [0, 0, 800, 600]);
+    assert_eq!(after("window_v3_behind", behind), [0, 0, 800, 600]);
 }
 
 /// A console program that imports only Glide, and has no USER32.DLL to tell

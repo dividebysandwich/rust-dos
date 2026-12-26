@@ -80,8 +80,9 @@ The logs show:
   minimized. Glide does ask Windows to resize it (WM_WINDOWPOSCHANGING with
   the desktop's size), and Windows doesn't. Its normal place stays Glide's
   mode at 0,0, and it is restored to that.
-- A hidden window is as large as the desktop once Glide has closed, also
-  after a larger mode. A window behind another one covers the desktop too.
+- A window that is hidden or behind another one is as large as the desktop
+  once Glide has closed, also after a larger mode, where one in front keeps
+  that mode's size.
 - A maximized window is resized while Glide closes, and then restored: it
   ends at Glide's 640x480, not maximized.
 - grSstWinOpen on a minimized window sets the mode and leaves the window
