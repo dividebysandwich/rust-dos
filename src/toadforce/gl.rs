@@ -3,9 +3,9 @@
 //! behind `gpu::Host`.
 //!
 //! - **Targets.** Each surface the card draws into has a host texture:
-//!   8 bits a channel for the 32-bit formats, 5-6-5 for `R5G6B5` (see
-//!   `Colour`), and the host's 16-bit depth or 24-bit depth with
-//!   stencil for the depth formats. A texture is filled from card
+//!   8 bits a channel for every colour format (see `Colour`), and the
+//!   host's 16-bit depth or 24-bit depth with stencil for the depth
+//!   formats. A texture is filled from card
 //!   memory when the card's pages say its copy is stale, and read back
 //!   into the card's own bytes. One that is ahead of card memory is
 //!   never filled from it. Row 0 of the surface is row 0 of the
@@ -104,13 +104,10 @@ enum Colour {
     /// alpha as 1, and a draw writes 0 there as the software renderer
     /// does.
     Xrgb,
-    /// `R5G6B5` in the host's 5-6-5 format: the host rounds what a
-    /// draw writes to the format's bits, as the card does.
-    Packed,
-    /// `R5G6B5` in 8 bits a channel, on a host whose 5-6-5 format is
-    /// missing or fails `ToadForceGl::packed_fault`. The colours are
-    /// reduced when they are read back, so blended layers keep 8 bits
-    /// until then.
+    /// `R5G6B5` in 8 bits a channel. The colours are reduced when they
+    /// are read back, so blended layers keep 8 bits until then: smoke
+    /// made of many faint layers keeps its colour, where a 5-6-5 target
+    /// rounds each layer by itself.
     Wide,
 }
 
@@ -416,6 +413,21 @@ fn pack_565(pixels: &[u8], out: &mut Vec<u8>) {
     }
 }
 
+/// `pixels` of R5G6B5 as four bytes each from blue to alpha, what
+/// `texel::decode` gives. A picture that a program writes into a target
+/// goes up through here, so it is one more loop for vector code.
+fn widen_565(pixels: &[u8]) -> Vec<u8> {
+    let mut out = vec![0; pixels.len() * 2];
+    let from = pixels.as_chunks::<2>().0;
+    for (to, &p) in out.as_chunks_mut::<4>().0.iter_mut().zip(from) {
+        let p = u32::from(u16::from_le_bytes(p));
+        let (r, g, b) = (p >> 11, p >> 5 & 63, p & 31);
+        let wide = |v: u32, bits: u32| v << (8 - bits) | v >> (2 * bits - 8);
+        *to = (0xFF00_0000 | wide(r, 5) << 16 | wide(g, 6) << 8 | wide(b, 5)).to_le_bytes();
+    }
+    out
+}
+
 /// The pixels of `rect` of `s` in `memory`, a row after another with
 /// nothing between them.
 fn rect_rows(s: &Surface, rect: &Rect, memory: &[u8]) -> Vec<u8> {
@@ -482,11 +494,10 @@ fn all_of(s: &Surface) -> Rect {
 
 /// Fills a texture's image from the host's copy of the surface it is:
 /// one triangle over the image, each pixel the copy's. `u_mode` is the
-/// texture's format and how the copy is kept: 0 for `A8R8G8B8`, 1 for
-/// `X8R8G8B8`, whose alpha is 1 (`texel::decode`), and for `R5G6B5` 2
-/// from a copy of 8 bits a channel, rounded to the format's bits as a
-/// read-back rounds it (`span::pack`), or 3 from a 5-6-5 copy. The
-/// bits are widened as `texel::widen` widens them.
+/// texture's format: 0 for `A8R8G8B8`, 1 for `X8R8G8B8`, whose alpha is
+/// 1 (`texel::decode`), and 2 for `R5G6B5`, whose copy of 8 bits a
+/// channel is rounded to the format's bits as a read-back rounds it
+/// (`span::pack`) and widened as `texel::widen` widens them.
 const CONVERT_VERTEX: &str = "
 void main() {
     vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
@@ -508,11 +519,8 @@ void main() {
     if (u_mode == 1) {
         c.a = 1.0;
     }
-    if (u_mode >= 2) {
-        ivec3 v = ivec3(c.rgb * vec3(31.0, 63.0, 31.0) + 0.5);
-        if (u_mode == 2) {
-            v = (ivec3(c.rgb * 255.0 + 0.5) * ivec3(31, 63, 31) + 127) / 255;
-        }
+    if (u_mode == 2) {
+        ivec3 v = (ivec3(c.rgb * 255.0 + 0.5) * ivec3(31, 63, 31) + 127) / 255;
         v = ivec3((v.r << 3) | (v.r >> 2), (v.g << 2) | (v.g >> 4), (v.b << 3) | (v.b >> 2));
         c = vec4(vec3(v) / 255.0, 1.0);
     }
@@ -653,8 +661,6 @@ pub struct ToadForceGl {
     /// done another way.
     caps: Caps,
     es: Es,
-    /// Whether `R5G6B5` targets are in the host's 5-6-5 format.
-    packed: bool,
     /// The highest anisotropy the host filters with, or 0 where it
     /// has none.
     anisotropy: f32,
@@ -792,10 +798,6 @@ impl ToadForceGl {
             } else {
                 0.0
             };
-            let version = gl.version();
-            let packed = caps.es
-                || (version.major, version.minor) >= (4, 1)
-                || extensions.contains("GL_ARB_ES2_compatibility");
             let target = gl.create_framebuffer()?;
             let depth_only = gl.create_framebuffer()?;
             let from_colour = gl.create_framebuffer()?;
@@ -842,7 +844,6 @@ impl ToadForceGl {
                 glsl,
                 caps,
                 es: Es::default(),
-                packed,
                 anisotropy,
                 target,
                 depth_only,
@@ -896,22 +897,12 @@ impl ToadForceGl {
             }
         };
         host.check_depths()?;
-        if host.packed
-            && let Some(fault) = host.packed_fault()
-        {
-            host.note(format!(
-                "[TOADFORCE] the host's 5-6-5 targets don't hold what the card's do ({fault}): \
-                 16-bit targets are drawn with 8 bits a channel"
-            ));
-            host.packed = false;
-        }
         host.forget();
         Ok(host)
     }
 
     /// Keep `line` for the log. What the renderer notes is what it chose
-    /// for this host (as the 5-6-5 targets drawn with 8 bits a channel
-    /// on most NVIDIA cards), which the log is enough for.
+    /// for this host, which the log is enough for.
     fn note(&self, line: String) {
         self.notes.borrow_mut().push(line);
     }
@@ -921,188 +912,10 @@ impl ToadForceGl {
         self.notes.take()
     }
 
-    /// Whether `R5G6B5` targets are in the host's 5-6-5 format.
-    pub fn packed(&self) -> bool {
-        self.packed
-    }
-
-    /// Keep `R5G6B5` targets in 8 bits a channel from now on, as on a
-    /// host whose 5-6-5 format fails the test.
-    pub fn keep_wide(&mut self) {
-        self.forget();
-        self.packed = false;
-    }
-
-    /// What the host's 5-6-5 format gets wrong, or None where it holds
-    /// what the card's does: a target filled from card memory reads
-    /// back as it was, a colour written reads back as `span::pack` has
-    /// it, and a blend's result is rounded to the nearest value the
-    /// format holds. The format being there doesn't say so: drivers
-    /// have got packed formats wrong, some put an 8-bit format in its
-    /// place, and some cut a blend's result off where the card rounds
-    /// it.
-    fn packed_fault(&mut self) -> Option<&'static str> {
-        const SIDE: u32 = 4;
-        let colour = Surface {
-            offset: 0,
-            pitch: SIDE * 2,
-            width: SIDE,
-            height: SIDE,
-            format: Format::R5G6B5,
-        };
-        let target = super::level1::Target {
-            colour,
-            depth: None,
-        };
-        let mut memory = vec![0u8; (SIDE * SIDE * 2) as usize];
-        let pages = Pages::default();
-        let pixel =
-            |memory: &[u8], i: usize| u16::from_le_bytes([memory[2 * i], memory[2 * i + 1]]);
-        // One triangle over every pixel, in one colour.
-        let corner = |x: f32, y: f32, diffuse: Rgba| ScreenVertex {
-            x,
-            y,
-            diffuse,
-            ..ScreenVertex::default()
-        };
-        let far = 2.0 * SIDE as f32;
-        let triangle = |c: Rgba| {
-            [
-                corner(0.0, 0.0, c),
-                corner(far, 0.0, c),
-                corner(0.0, far, c),
-            ]
-        };
-        let state = |blend: Option<Blend>| {
-            Arc::new(DrawState {
-                steps: vec![
-                    Step::Colours { specular: false },
-                    Step::Write { blend, mask: 0xF },
-                ],
-                values: Values::default(),
-                target,
-                clip: [0, 0, SIDE as i32, SIDE as i32],
-                tex: Default::default(),
-                sets: Vec::new(),
-                coords: Vec::new(),
-                wrap: [0; pipeline::SLOTS],
-                shape: Shape {
-                    half_centre: false,
-                    cull: 1,
-                    fill: 3,
-                    flat: false,
-                    flat_last: false,
-                    last_pixel: false,
-                    point_size: 1.0,
-                    point_min: 1.0,
-                    point_max: 1.0,
-                    point_sprite: false,
-                },
-                specular: false,
-                serial: false,
-                program: pipeline::HostProgram::default(),
-            })
-        };
-        // The destination's pixels: a ramp of every field.
-        let ramp: Vec<u16> = (0..SIDE * SIDE)
-            .map(|i| ((i * 2) << 11 | (i * 4) << 5 | (31 - i * 2)) as u16)
-            .collect();
-        let fill = |memory: &mut [u8]| {
-            for (i, value) in ramp.iter().enumerate() {
-                memory[2 * i..2 * i + 2].copy_from_slice(&value.to_le_bytes());
-            }
-        };
-        let blend = Blend {
-            src: 5,
-            dst: 6,
-            op: 1,
-        };
-        // Channel values each side of where the 5 and the 6 bits
-        // round, in different company.
-        let values = [0u8, 4, 5, 12, 13, 127, 128, 131, 132, 250, 251, 255];
-        for (i, &v) in values.iter().enumerate() {
-            let c: Rgba = [v, values[(i + 5) % values.len()], 255 - v, 128];
-            for blend in [None, Some(blend)] {
-                // A new copy of the target each time, from memory.
-                self.forget();
-                fill(&mut memory);
-                let vertices = triangle(c).map(|v| gpu::Vertex::of(&v, &[]));
-                let runs = [gpu::Run {
-                    state: state(blend),
-                    vertices: 0..3,
-                    geometry: None,
-                }];
-                let batch = Batch {
-                    target,
-                    runs: &runs,
-                    vertices: &vertices,
-                    words: &[],
-                    indices: &[],
-                };
-                self.draw(&batch, &memory, &pages);
-                if self.broken || !self.read_back(&colour, &mut memory, None) {
-                    return Some("it is no render target");
-                }
-                for (i, &old) in ramp.iter().enumerate() {
-                    let got = pixel(&memory, i) as u32;
-                    let ok = match blend {
-                        None => got == span::pack(Format::R5G6B5, c),
-                        // The blend of the fields as the host has
-                        // them, each of its own range. A result near
-                        // the middle between two values, or near one,
-                        // says nothing: the host's arithmetic may be
-                        // a little off either way.
-                        Some(_) => [(11, 31, texel::R), (5, 63, texel::G), (0, 31, texel::B)]
-                            .into_iter()
-                            .all(|(shift, max, ch)| {
-                                let alpha = c[texel::A] as f64 / 255.0;
-                                let src = c[ch] as f64 / 255.0;
-                                let dst = (old as u32 >> shift & max) as f64 / max as f64;
-                                let ideal = (src * alpha + dst * (1.0 - alpha)) * max as f64;
-                                let part = ideal.fract();
-                                let clear =
-                                    (0.2..=0.4).contains(&part) || (0.6..=0.8).contains(&part);
-                                !clear || (got >> shift & max) == ideal.round() as u32
-                            }),
-                    };
-                    if !ok {
-                        return Some(match blend {
-                            None => "a colour written reads back as another",
-                            Some(_) => "a blend isn't rounded to the nearest value",
-                        });
-                    }
-                }
-            }
-        }
-        // A target read back unchanged.
-        self.forget();
-        fill(&mut memory);
-        let vertices = triangle([0; 4]).map(|v| gpu::Vertex::of(&v, &[]));
-        let mut hidden = (*state(None)).clone();
-        hidden.clip = [0, 0, 0, 0];
-        let runs = [gpu::Run {
-            state: Arc::new(hidden),
-            vertices: 0..3,
-            geometry: None,
-        }];
-        let batch = Batch {
-            target,
-            runs: &runs,
-            vertices: &vertices,
-            words: &[],
-            indices: &[],
-        };
-        self.draw(&batch, &memory, &pages);
-        let mut back = vec![0u8; memory.len()];
-        let same = self.read_back(&colour, &mut back, None) && back == memory;
-        (!same).then_some("a target doesn't read back as it was filled")
-    }
-
     /// How the host keeps a colour buffer of `format`.
     fn colour(&self, format: Format) -> Colour {
         match format {
             Format::A8R8G8B8 => Colour::Argb,
-            Format::R5G6B5 if self.packed => Colour::Packed,
             Format::R5G6B5 => Colour::Wide,
             _ => Colour::Xrgb,
         }
@@ -1123,7 +936,6 @@ impl ToadForceGl {
                 glow::DEPTH_STENCIL,
                 glow::UNSIGNED_INT_24_8,
             ),
-            Format::R5G6B5 if self.packed => (glow::RGB565, glow::RGB, glow::UNSIGNED_SHORT_5_6_5),
             // OpenGL ES takes no pixels from blue on (`es::swap`).
             _ if self.caps.es => (glow::RGBA8, glow::RGBA, glow::UNSIGNED_BYTE),
             _ => (glow::RGBA8, glow::BGRA, glow::UNSIGNED_BYTE),
@@ -1298,14 +1110,7 @@ impl ToadForceGl {
     ) -> bool {
         let (_, format, kind) = self.formats(surface.format);
         let depth_format = surface.format.in_mask(super::caps::DEPTH_FORMATS);
-        // A scaled copy's colours are picked in 8 bits a channel.
-        let wide = !depth_format
-            && match scale {
-                // OpenGL ES reads every colour as bytes.
-                1 if self.caps.es => surface.format == Format::R5G6B5,
-                1 => self.colour(surface.format) == Colour::Wide,
-                _ => surface.format == Format::R5G6B5,
-            };
+        let wide = surface.format == Format::R5G6B5;
         let (w, h) = (surface.width as i32, (rows.1 - rows.0) as i32);
         let bytes = if wide { 4 } else { surface.format.bytes() };
         let (format, kind) = match self.caps.es {
@@ -1394,19 +1199,13 @@ impl ToadForceGl {
         if format.in_mask(super::caps::DEPTH_FORMATS) {
             return pixels;
         }
-        let kept = self.colour(format);
-        if kept != Colour::Wide {
-            if self.caps.es && kept != Colour::Packed {
+        if self.colour(format) != Colour::Wide {
+            if self.caps.es {
                 es::swap(&mut pixels);
             }
             return pixels;
         }
-        let mut pixels: Vec<u8> = pixels
-            .as_chunks::<2>()
-            .0
-            .iter()
-            .flat_map(|p| texel::decode(Format::R5G6B5, u16::from_le_bytes(*p) as u32))
-            .collect();
+        let mut pixels = widen_565(&pixels);
         if self.caps.es {
             es::swap(&mut pixels);
         }
@@ -2073,14 +1872,12 @@ impl ToadForceGl {
             }
         };
         // The host's copies of the surfaces the images are: the copy's
-        // version, its texture where it is ahead, and how it is kept.
+        // version, and its texture where it is ahead.
         let mut copies = vec![None; images];
         for copy in &self.copies {
             if let Some((level, face)) = gpu::image_of(texture, &copy.surface) {
                 let ahead = copy.ahead.then_some((copy.texture, copy.scale));
-                let kept = self.colour(copy.surface.format);
-                copies[(level * texture.faces() + face) as usize] =
-                    Some((copy.version, ahead, kept));
+                copies[(level * texture.faces() + face) as usize] = Some((copy.version, ahead));
             }
         }
         let gl = &*self.gl;
@@ -2116,14 +1913,14 @@ impl ToadForceGl {
                     let (format, bytes) = (order, glow::UNSIGNED_BYTE);
                     let rgba = glow::RGBA8 as i32;
                     gl.bind_texture(kind, Some(t.gl));
-                    if let Some((_, Some(copy), kept)) = copies[image] {
+                    if let Some((_, Some(copy))) = copies[image] {
                         // The copy's pixels, by a draw once every image
                         // is there.
                         if all {
                             let none = glow::PixelUnpackData::Slice(None);
                             gl.tex_image_2d(to, level, rgba, w, h, 0, format, bytes, none);
                         }
-                        converts.push((to, level, (w, h), copy, kept));
+                        converts.push((to, level, (w, h), copy));
                         continue;
                     }
                     decoded = true;
@@ -2174,14 +1971,13 @@ impl ToadForceGl {
                     t.sampling = None;
                 }
             }
-            for &(to, level, (w, h), (copy, scale), kept) in &converts {
+            for &(to, level, (w, h), (copy, scale)) in &converts {
                 let colour = glow::COLOR_ATTACHMENT0;
                 gl.framebuffer_texture_2d(glow::FRAMEBUFFER, colour, to, Some(t.gl), level);
                 gl.viewport(0, 0, w, h);
-                let mode = match (texture.format, kept) {
-                    (Format::R5G6B5, Colour::Packed) => 3,
-                    (Format::R5G6B5, _) => 2,
-                    (Format::X8R8G8B8, _) => 1,
+                let mode = match texture.format {
+                    Format::R5G6B5 => 2,
+                    Format::X8R8G8B8 => 1,
                     _ => 0,
                 };
                 if scale > 1 {
@@ -2380,9 +2176,8 @@ impl ToadForceGl {
             .iter()
             .find(|c| gpu::within(surface, &c.surface))?;
         let (source, scale) = (copy.texture, copy.scale);
-        let mode = match (surface.format, self.colour(copy.surface.format)) {
-            (Format::R5G6B5, Colour::Packed) => 3,
-            (Format::R5G6B5, _) => 2,
+        let mode = match surface.format {
+            Format::R5G6B5 => 2,
             _ => 1,
         };
         let size = (surface.width, surface.height);
@@ -2572,7 +2367,7 @@ impl ToadForceGl {
             let alpha = match colour {
                 Colour::Argb => on(3),
                 Colour::Xrgb => true,
-                Colour::Packed | Colour::Wide => false,
+                Colour::Wide => false,
             };
             gl.color_mask(on(0), on(1), on(2), alpha);
             let has_alpha = colour == Colour::Argb;
@@ -2858,7 +2653,6 @@ impl Host for ToadForceGl {
             "framebuffers_made": self.framebuffers_made,
             "flushes": self.flushes,
             "framebuffers": self.framebuffers.len(),
-            "packed_565": self.packed,
             "target_changes": self.target_changes,
             "reads": self.reads,
             "gles": self.es_status(),
@@ -3186,12 +2980,6 @@ impl Host for ToadForceGl {
                 // The pixel value's fields, each of its own range.
                 let v = clear.value;
                 let rgba = match colour {
-                    Colour::Packed => [
-                        (v >> 11 & 31) as f32 / 31.0,
-                        (v >> 5 & 63) as f32 / 63.0,
-                        (v & 31) as f32 / 31.0,
-                        1.0,
-                    ],
                     Colour::Wide => {
                         let c = texel::decode(Format::R5G6B5, v);
                         [texel::R, texel::G, texel::B, texel::A].map(|ch| c[ch] as f32 / 255.0)

@@ -843,10 +843,16 @@ nearest value the target holds. Without blending this is ordinary
 ordered dithering. With it, blended layers show slightly more banding
 than on a card that dithered after the blend. The order is chosen
 because a host GPU can do it at full speed: the shader dithers, and the
-GPU blends into a 565 target and rounds. Dithering after the blend would
-need the blend done in the shader, with the destination read back for
-each overlapping draw, which is what makes the Voodoo renderer slow on
-smoke and particles.
+GPU blends. Dithering after the blend would need the blend done in the
+shader, with the destination read back for each overlapping draw, which
+is what makes the Voodoo renderer slow on smoke and particles.
+
+The OpenGL renderer doesn't round after each blend. Its 16-bit targets
+have 8 bits a channel, and a colour is reduced to 5, 6 and 5 bits when it
+is read back or shown. Rounding each layer gives smoke made of dozens of
+faint layers false colours (the explosions of Team Apache), and a layer
+of less than half a step vanishes. The software renderer has the card's
+rounding, so there the two differ.
 
 ### Where the OpenGL renderer may differ
 
@@ -864,10 +870,10 @@ smoke and particles.
 | Anisotropic filtering, where the host has it | the host GPU's, which reads more texels than the card's stand-in (trilinear at the level of the shorter side); compared by eye and by a mean error. Measured: a mean of 1.5 and at most 29 on the test's square going into the distance; in Giants 12% of the frame's pixels, 0.2% of the frame by more than 8 (the ground's normal map through `DOTPRODUCT3`) |
 | The alpha test and the colour key after a filtered sample | a pixel whose alpha is within the sample's bound of the reference is drawn by one renderer and not by the other. Measured: 0 to 6 pixels a frame of Zanzarah's leaves |
 | Depth | 1 step of a 16-bit buffer, 4 steps of a 24-bit one: the host interpolates depth in single precision and rounds it by itself. A depth half-way between two steps goes either way, and so does a test between two surfaces closer than the bound: Giants' marks on the ground, 2 steps of 24 bits in front of it, differ by more than 8 on 0.06% of the frame's pixels, where one renderer alone drew the mark |
-| Blending done by the host GPU | 1 in 255 on a channel; one step of the target's on a 16-bit target |
+| Blending done by the host GPU | 1 in 255 on a channel |
 | The seams of a cube map on OpenGL ES, which filters across the edges of the faces, where the card stays on the face | the texels along an edge |
 | Lines and points | the same pixels, with the same colours where no texture is sampled: the card works out both. Depth and samples are within the bounds above (measured on lines: samples 1 in 255, depth 1 step of 16 bits and 2 of 24). `ZBIAS` moves a line's depth as a triangle's on both. A pixel of a line within half a pixel of where the line's 1 / w falls to 0, or past it, gets its own values at every corner of its square, so a mip filter picks level 0 for it and fog by w takes w as 1 where the centre has no positive 1 / w |
-| 16-bit targets on a host with no renderable 565 format, or one that doesn't round a blend to the nearest value | blended layers keep 8 bits until they are read back; several steps of the target's |
+| Blended layers on a 16-bit target | they keep 8 bits until they are read back; several steps of the target's |
 
 Tests compare the two renderers on fixed scenes with these bounds (see
 "Testing"). Where the software renderer draws, none of this applies.
@@ -995,25 +1001,17 @@ draw them (see "Between the card and the host renderer").
   renderer's time on the emulator's thread in Unreal's Direct3D
   flyby on an NVIDIA driver (8% of the thread's busy samples, against
   5% for decoding textures).
-- **16-bit targets** are host framebuffers in the 565 format
-  (`GL_RGB565`, renderable since OpenGL 4.1 and with
-  `ARB_ES2_compatibility`), so the host's blend result is rounded to
-  the target's bits as the card defines. The shader does the dithering,
-  and rounds a colour that is written without a blend to the target's
-  bits itself, so such a colour doesn't hang on the host's rounding.
-  The format's presence doesn't prove it works: OpenGL 4.1 left it out
-  of its required formats (4.2 added it), ANGLE replaces it with an
-  8-bit format on Macs with AMD GPUs, whose drivers get packed formats
-  wrong, and a GeForce RTX 4080 cuts a blend's result off where the
-  card rounds it. So the renderer tests it once at start: it fills a
-  565 target and reads it back, writes colours each side of where the
-  bits round, and draws blends whose results are clear of the middle
-  between two values, and compares what it reads back with the card's
-  rounding. A host that fails, or has no such format, uses an 8-bit
-  target and reduces the colours when they are read back, with the
-  wider bound in the table above. Such a target holds a colour written
-  without a blend as the card's bits widened, so only blended layers
-  are wider than the card's.
+- **16-bit targets** have 8 bits a channel on the host, on every driver.
+  Pixels that the program wrote are widened on their way up by repeating
+  their high bits, and come back as they were. The shader dithers and
+  rounds a colour that is written without a blend to 5, 6 and 5 bits, so
+  the target holds such a colour as the card's bits widened, and only
+  blended layers are wider than the card's. The host's own 565 format
+  (`GL_RGB565`) isn't used. It takes half the memory bandwidth, but it
+  rounds each layer (see "The software renderer" above), and drivers differ
+  in how: a GeForce RTX 4080 cuts a blend's result off where the card
+  rounds it, and ANGLE replaces the format with an 8-bit one on Macs with
+  AMD GPUs.
 - **The visible surface** is shown from its host texture without
   passing through card memory.
 - **`BLT` and `FILL`** between surfaces that are current on the GPU run
@@ -1110,36 +1108,32 @@ compile is declined from its first draw on, since the program is
 compiled when the host is asked whether it takes the state.
 
 The agreement tests (`toadforce::gl::tests`, which need a desktop OpenGL
-context) draw 457 scenes in software and through the host and compare
-card memory. On a GeForce RTX 4080: untextured triangles, every stage
-operation at each result scale, four stages with four textures, the
-alpha test, fog, the specular add, the stencil operations, the write
-masks and the blend factors and operations on a 32-bit target are the
-same byte for byte. So is the nearest texel of every format, address
-mode and cube face, the linear filter on a 2D texture of every format
-and address mode, every way of taking the mip levels on squares of 1,
-2, 4 and 8 texels to a pixel, a texture drawn a texel to a pixel from
-whole coordinates, and a filtered texture into a dithered 5-6-5
-target. A square going into the distance is within 1 with each mip
-filter, a projected texture within 2, a cube map with the linear
-filter within 3, and offsets from a linearly filtered bump texture
-within 1. Anisotropic filtering differs from the software renderer's
-by a mean of 1.5 over that square. Depth is within 1 step
-of 16 bits and 4 of 24. That host's 565 format fails the test at
-start, so its 16-bit targets were compared in 8 bits a channel alone,
-and were within one step of the target's with up to five blended
-layers. Lines into every octant, of less than a pixel and of no
-length, with either place of the pixel centres, with and without the
-last pixel, shaded and flat, cut by a viewport and by the scissor
-rectangle, blended, alpha-tested and fogged have the same pixels
-with the same colours, and so do points of every size at and between
-the pixel centres, and triangles drawn as their corners. So do
-lines in the plane of a surface with a `ZBIAS` of 0, 1 and 16.
-Textured lines, lines whose w grows 16 times along them with each
-mip filter, and triangles drawn as their edges are within 1, and a
-line's depth within 1 step of 16 bits and 2 of 24. The tests assert
-these figures and no looser ones. A scene for each declined state
-checks that the software renderer draws it.
+context) draw 457 scenes in software and through the host and compare card
+memory. On a GeForce RTX 4080: untextured triangles, every stage operation
+at each result scale, four stages with four textures, the alpha test, fog,
+the specular add, the stencil operations, the write masks and the blend
+factors and operations on a 32-bit target are the same byte for byte. So
+is the nearest texel of every format, address mode and cube face, the
+linear filter on a 2D texture of every format and address mode, every way
+of taking the mip levels on squares of 1, 2, 4 and 8 texels to a pixel, a
+texture drawn a texel to a pixel from whole coordinates, and a filtered
+texture into a dithered 5-6-5 target. A square going into the distance is
+within 1 with each mip filter, a projected texture within 2, a cube map
+with the linear filter within 3, and offsets from a linearly filtered bump
+texture within 1. Anisotropic filtering differs from the software
+renderer's by a mean of 1.5 over that square. Depth is within 1 step of 16
+bits and 4 of 24. 16-bit targets were within one step of the target's with
+up to five blended layers. Lines into every octant, of less than a pixel
+and of no length, with either place of the pixel centres, with and without
+the last pixel, shaded and flat, cut by a viewport and by the scissor
+rectangle, blended, alpha-tested and fogged have the same pixels with the
+same colours, and so do points of every size at and between the pixel
+centres, and triangles drawn as their corners. So do lines in the plane of
+a surface with a `ZBIAS` of 0, 1 and 16. Textured lines, lines whose w
+grows 16 times along them with each mip filter, and triangles drawn as
+their edges are within 1, and a line's depth within 1 step of 16 bits and
+2 of 24. The tests assert these figures and no looser ones. A scene for
+each declined state checks that the software renderer draws it.
 
 They are run by hand on a host with a GPU.
 
@@ -1802,8 +1796,6 @@ Paravirtual and emulated cards:
 - VMHAL9x: https://github.com/JHRobotics/vmhal9x
 - envytools' register database: https://github.com/envytools/envytools/tree/master/rnndb/graph
 - 86Box's video devices: https://github.com/86Box/86Box/tree/master/src/video
-- `ARB_ES2_compatibility`, which adds `GL_RGB565` (issue 12 on
-  OpenGL 4.1 and 4.2): https://registry.khronos.org/OpenGL/extensions/ARB/ARB_ES2_compatibility.txt
 - ANGLE's replacement of packed formats on Macs with AMD GPUs:
   https://trac.webkit.org/r271062
 - Dolphin on integer combiner arithmetic:
