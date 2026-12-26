@@ -166,9 +166,16 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                     let key = super::current_name(section, &lower);
                     section == Section::Drives || super::portable::is_host_path(section, key, value)
                 };
-                if let Some(problem) = crate::frontend_dirs::missing(value).filter(|_| is_path()) {
-                    warn(format!("{key}: {problem}"));
-                    continue;
+                if crate::frontend_dirs::named(value) && is_path() {
+                    let quotes = !matches!(section, Section::Sound | Section::Game);
+                    if let Some(problem) = crate::frontend_dirs::problem(value, quotes) {
+                        warn(format!("{key}: {problem}"));
+                        // `[game]`'s lines stay for the profile that is made
+                        // of them, where the folder can be there later.
+                        if section != Section::Game {
+                            continue;
+                        }
+                    }
                 }
 
                 if section == Section::Emulator {

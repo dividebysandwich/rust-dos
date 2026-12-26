@@ -14,6 +14,10 @@ pub const SYSTEM: &str = "RETROARCH_SYSTEM";
 /// The folder where the frontend's file browser starts.
 pub const ROMS: &str = "RETROARCH_ROMS";
 
+/// How such a name starts in a path.
+const START: &str = "${RETROARCH_";
+const SEPARATORS: [char; 2] = ['/', '\\'];
+
 thread_local! {
     /// Of the machine that runs on this thread, as the core itself is.
     static DIRS: RefCell<BTreeMap<String, PathBuf>> = const { RefCell::new(BTreeMap::new()) };
@@ -36,19 +40,34 @@ fn dir(name: &str) -> Option<PathBuf> {
 /// None for another path, and where the name has no folder.
 pub fn split(raw: &str) -> Option<(PathBuf, &str)> {
     let (name, rest) = raw.strip_prefix("${")?.split_once('}')?;
-    let separators = ['/', '\\'];
-    if !rest.is_empty() && !rest.starts_with(separators) {
+    if !rest.is_empty() && !rest.starts_with(SEPARATORS) {
         return None;
     }
-    Some((dir(name)?, rest.trim_start_matches(separators)))
+    Some((dir(name)?, rest.trim_start_matches(SEPARATORS)))
 }
 
-/// Whether the path `raw` is written with one of these folders and is in
-/// it, by the names the host gives them: neither a `..` nor a link leads
-/// out of it.
+/// Whether `value` has the name of such a folder in it, there or not.
+pub fn named(value: &str) -> bool {
+    value.contains(START)
+}
+
+/// Whether the path `raw` is in one of these folders by the way it is
+/// written, wherever that folder is and also while there is none: it starts
+/// with the name, and nothing after it leads out again. Where the folder is
+/// there, no link does either.
 pub fn holds(raw: &str) -> bool {
-    let Some((dir, _)) = split(raw) else {
+    let Some((_, rest)) = raw.strip_prefix("${").and_then(|r| r.split_once('}')) else {
         return false;
+    };
+    let ends = rest.is_empty() || rest.starts_with(SEPARATORS);
+    // What is a separator, and a drive's letter, on the host that reads the
+    // same file next.
+    let leads_out = |part: &str| part == ".." || part.as_bytes().get(1) == Some(&b':');
+    if !named(raw) || !ends || named(rest) || rest.split(SEPARATORS).any(leads_out) {
+        return false;
+    }
+    let Some((dir, _)) = split(raw) else {
+        return true;
     };
     let path = crate::mount::expand_host_path(raw, Path::new(""), None);
     // Looking at a path on another share would sign in to it.
@@ -58,21 +77,35 @@ pub fn holds(raw: &str) -> bool {
 }
 
 /// What is wrong with the paths in `value`, if one names a folder that
-/// isn't there.
-pub fn missing(value: &str) -> Option<String> {
-    let (_, after) = value.split_once("${RETROARCH_")?;
-    let (name, _) = after.split_once('}')?;
-    let name = format!("RETROARCH_{name}");
-    if dir(&name).is_some() {
-        return None;
-    }
-    Some(match name.as_str() {
-        SYSTEM => format!("${{{SYSTEM}}} is a folder only in the libretro core"),
-        ROMS => format!(
-            "${{{ROMS}}} has no folder: it is the File Browser folder in RetroArch's \
-             Settings, Directory, and only the libretro core has it"
-        ),
-        _ => format!("unknown folder ${{{name}}} (${{{SYSTEM}}} or ${{{ROMS}}})"),
+/// isn't there, or not at its start. `quotes` says whether the setting takes
+/// quoted paths.
+pub fn problem(value: &str, quotes: bool) -> Option<String> {
+    value.match_indices(START).find_map(|(at, _)| {
+        let before = value[..at].chars().next_back();
+        let starts = match before {
+            None => true,
+            Some('"') => quotes,
+            Some(c) => quotes && c.is_whitespace(),
+        };
+        let (name, rest) = value[at + 2..].split_once('}')?;
+        let ends = [' ', '\t', '"', '|'];
+        let whole = rest.is_empty() || rest.starts_with(SEPARATORS) || rest.starts_with(ends);
+        if !starts || !whole {
+            return Some(format!(
+                "${{{name}}} has to start the path, with a / after it"
+            ));
+        }
+        if dir(name).is_some() {
+            return None;
+        }
+        Some(match name {
+            SYSTEM => format!("${{{SYSTEM}}} is a folder only in the libretro core"),
+            ROMS => format!(
+                "${{{ROMS}}} has no folder: it is the File Browser folder in RetroArch's \
+                 Settings, Directory, and only the libretro core has it"
+            ),
+            _ => format!("unknown folder ${{{name}}} (${{{SYSTEM}}} or ${{{ROMS}}})"),
+        })
     })
 }
 
@@ -108,19 +141,63 @@ mod tests {
         assert!(path("${RETROARCH_TEST_PATHS}").starts_with(base));
     }
 
-    /// A path with a folder that isn't there is told of, and others aren't.
+    /// A path with a folder that isn't there, or with the name in the wrong
+    /// place, is told of, the second one of a line too. Others aren't.
     #[test]
-    fn a_folder_that_isn_t_there_is_told_of() {
+    fn a_name_that_does_nothing_is_told_of() {
         set("RETROARCH_TEST_THERE", Some(PathBuf::from("there")));
-        assert_eq!(missing("${RETROARCH_TEST_THERE}/a.sf2"), None);
-        assert_eq!(missing("a.sf2"), None);
-        assert_eq!(missing("${OTHER}/a.sf2"), None);
-        assert!(
-            missing("${RETROARCH_TEST_GONE}/a.sf2")
-                .unwrap()
-                .contains("unknown folder")
-        );
-        let quoted = "\"${RETROARCH_ROMS}/a b.cue\" -t iso";
-        assert!(missing(quoted).unwrap().contains("File Browser"));
+        for fine in [
+            "${RETROARCH_TEST_THERE}/a b.sf2",
+            "${RETROARCH_TEST_THERE}",
+            "a",
+            "${X}/a",
+        ] {
+            assert_eq!(problem(fine, false), None, "{fine}");
+        }
+        let drive = "\"${RETROARCH_TEST_THERE}/a b.cue\" ${RETROARCH_TEST_THERE}/c.cue iso";
+        assert_eq!(problem(drive, true), None);
+        let overlay = "${RETROARCH_TEST_THERE}/x -overlay ${RETROARCH_ROMS}/changes";
+        assert!(problem(overlay, true).unwrap().contains("File Browser"));
+        let gone = problem("${RETROARCH_TEST_GONE}/a", false).unwrap();
+        assert!(gone.contains("unknown folder"), "{gone}");
+        for wrong in [
+            "${RETROARCH_TEST_THERE}a.sf2",
+            "x/${RETROARCH_TEST_THERE}/a.sf2",
+            "\"${RETROARCH_TEST_THERE}/a.sf2\"",
+        ] {
+            assert!(
+                problem(wrong, false).unwrap().contains("has to start"),
+                "{wrong}"
+            );
+        }
+    }
+
+    /// What is in a folder by its name is the same before the folder is set
+    /// and after it: a file that was looked at once stays inside.
+    #[test]
+    fn a_path_out_of_a_folder_is_one_without_the_folder_too() {
+        let dir = crate::test_dir::path("frontend_dirs");
+        std::fs::create_dir_all(&dir).unwrap();
+        for there in [None, Some(dir)] {
+            set("RETROARCH_TEST_HOLDS", there);
+            for inside in ["", "/", "/a b.sf2", "/x/y.sf2", "\\x\\y.sf2"] {
+                assert!(
+                    holds(&format!("${{RETROARCH_TEST_HOLDS}}{inside}")),
+                    "{inside}"
+                );
+            }
+            for out in [
+                "x",
+                "/../a",
+                "/x/../../a",
+                "\\..\\a",
+                "/x\\..\\a",
+                "/C:/a",
+                "/x/C:/a",
+            ] {
+                assert!(!holds(&format!("${{RETROARCH_TEST_HOLDS}}{out}")), "{out}");
+            }
+        }
+        assert!(!holds("a.sf2") && !holds("${OTHER}/a.sf2"));
     }
 }

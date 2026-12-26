@@ -1949,7 +1949,7 @@ fn package_profile(package: &Path, source: &str, variant: Option<&str>, os: Opti
     }
     for value in &conf.game_manuals {
         // Its folder's name stays: that folder can move.
-        if crate::frontend_dirs::split(value).is_some() {
+        if crate::frontend_dirs::named(value) {
             text.push_str(&format!("manual={value}\n"));
             continue;
         }

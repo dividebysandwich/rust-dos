@@ -274,7 +274,7 @@ midisynth=soundfont
 soundfont=${RETROARCH_SYSTEM}/FatBoy-v0.790.sf2
 
 [drives]
-C=Monkey Island.zip
+C="Monkey Island.zip"
 
 [autoexec]
 C:
@@ -282,12 +282,21 @@ MONKEY
 ```
 
 `Monkey Island.zip` has no folder in front, so it is the one beside the
-`.conf`. The names work in `[drives]` too, such as
-`D=${RETROARCH_ROMS}/dos/Monkey Island.cue` for a CD.
+`.conf`. The names work in `[drives]` too, here for a CD:
+
+```ini
+[drives]
+C="Monkey Island.zip"
+D="${RETROARCH_ROMS}/dos/Monkey Island.cue"
+```
+
+In `[drives]`, a path with a space needs quotes. In `[sound]` and `[game]`,
+paths have none, with a space or without.
 
 **In a package**, the `rust-dos.conf` inside a game's folder or archive can
 use the names for `soundfont`, `awe32rom`, `mt32roms`, `sc55roms` and
-`manual` only. Everything else in it stays in the game's own folder
+`manual` only, and for files in these folders. Everything else in it stays in
+the game's own folder
 ([Configurations that come with a
 game](../CONFIGURATION.md#configurations-that-come-with-a-game)).
 
