@@ -234,7 +234,6 @@ impl BlockData {
     /// Whether instruction `ix` starts in the page's last 15 bytes, where the
     /// interpreter's fetch looks at the next page too (with paging, its
     /// translation), in case the instruction runs on into it.
-    #[cfg_attr(not(target_arch = "x86_64"), allow(dead_code))]
     pub fn in_tail(&self, ix: usize) -> bool {
         self.phys_of(ix) & 0xFFF >= 0x1000 - PAGE_TAIL as usize
     }
@@ -242,9 +241,23 @@ impl BlockData {
     /// Whether instruction `ix` runs on into the next page: the block's
     /// last, whose bytes there are at `next`. With paging, its code checks
     /// that the TLB maps the next page there as it did.
-    #[cfg_attr(not(target_arch = "x86_64"), allow(dead_code))]
     pub fn crosses(&self, ix: usize) -> bool {
         self.next_len != 0 && ix + 1 == self.count()
+    }
+
+    /// Whether instruction `ix` runs on into the next page (`crosses`) and
+    /// one before it in the block may have written to its bytes there.
+    pub fn next_written(&self, ix: usize) -> bool {
+        self.crosses(ix) && self.writes[..ix].contains(&true)
+    }
+
+    /// Per instruction, whether the code may leave the block before it
+    /// (`EXIT_NEXT_PAGE`): in the page's last 15 bytes, with `paging`, or
+    /// after a store that may have changed its bytes in the next page.
+    pub fn next_page_exits(&self, paging: bool) -> Vec<bool> {
+        (0..self.count())
+            .map(|ix| self.in_tail(ix) && (paging || self.next_written(ix)))
+            .collect()
     }
 
     /// Where conditional jump `ix` goes in the block, if it isn't its last

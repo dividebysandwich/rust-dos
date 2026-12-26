@@ -5621,6 +5621,73 @@ fn an_instruction_into_the_next_page_follows_its_remapping() {
 }
 
 #[test]
+fn an_instruction_into_a_remapped_next_page_sees_the_flags_before_it() {
+    // A loop whose ADD EBX, 04030201h has only its opcode in its page, at
+    // 30FFFh, and the rest in page 31000h, mapped to 35000h. After 500
+    // times around, the loop maps 31000h to 36000h, where the same opcode
+    // goes on as ADC EBX, 04030201h. The block translated for the ADD, which
+    // reads no flags, stops before it, and the ADC there now adds the carry
+    // of the ADD ESI just before.
+    let (dir, table) = (0x80000u32, 0x81000u32);
+    let pte = table + 0x31 * 4;
+    let (mut a, mut b) = twins(|rig| {
+        rig.write32(dir, table | 3);
+        for i in 0..1024u32 {
+            rig.write32(table + 4 * i, (i << 12) | 3);
+        }
+        rig.write32(pte, 0x35000 | 3);
+        let mut body = asm32(0x30FF0, |a| {
+            let mut top = a.create_label();
+            let mut done = a.create_label();
+            a.set_label(&mut top)?;
+            a.mov(eax, 0x1111_1111u32)?;
+            a.inc(edx)?;
+            a.nop()?;
+            a.mov(esi, 0xFFFF_FFFFu32)?;
+            a.add(esi, 1)?;
+            a.add(ebx, 0x0403_0201u32)?;
+            // 31005h, in the next page. The CMP leaves CF clear where the
+            // page is mapped elsewhere.
+            a.dec(ecx)?;
+            a.jz(done)?;
+            a.cmp(ecx, 500u32)?;
+            a.jne(top)?;
+            a.mov(dword_ptr(pte as u64), 0x36003u32)?;
+            a.invlpg(ptr(0x31000u64))?;
+            a.jmp(top)?;
+            a.set_label(&mut done)?;
+            a.jmp(CODE as u64 + 0x100)
+        });
+        assert_eq!(
+            &body[15..17],
+            &[0x81, 0xC3],
+            "the ADD's opcode ends the page"
+        );
+        rig.load(0x30FF0, &body[..16]);
+        rig.load(0x35000, &body[16..]);
+        body[16] = 0xD3;
+        rig.load(0x36000, &body[16..]);
+        rig.load(
+            CODE,
+            &asm32(CODE, |a| {
+                a.mov(eax, dir)?;
+                a.mov(cr3, eax)?;
+                a.mov(eax, cr0)?;
+                a.or(eax, 0x8000_0000u32)?;
+                a.mov(cr0, eax)?;
+                a.mov(ecx, 1000u32)?;
+                a.jmp(0x30FF0u64)
+            }),
+        );
+        rig.load(CODE + 0x100, &asm32(CODE + 0x100, |a| a.hlt()));
+    });
+    run_both(&mut a, &mut b);
+    assert_eq!(b.cpu.edx(), 1000);
+    let sum = 0x0403_0201u32.wrapping_mul(1000).wrapping_add(500);
+    assert_eq!(b.cpu.ebx(), sum, "each ADC added the carry");
+}
+
+#[test]
 fn a_store_into_the_next_pages_bytes_of_an_instruction_is_seen() {
     // The loop writes the ADD's last byte, in the next page, from the
     // block the ADD is in.
