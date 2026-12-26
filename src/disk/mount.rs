@@ -1263,13 +1263,32 @@ impl DiskController {
 
     /// The drives on other letters than `spec`'s that have one of its
     /// images. An image can be on one drive only, so `spec` can't be mounted
-    /// until they are gone.
+    /// until they are gone. One in an archive could be, but the two drives
+    /// would keep their changes in two delta files (`diskdelta::place`), so
+    /// each would miss what was saved on the other.
     pub fn others_with(&self, spec: &MountSpec) -> Vec<u8> {
-        let images: Vec<PathBuf> = std::iter::once(&spec.path)
-            .chain(&spec.opts.more_images)
-            .filter_map(|image| hostfs::canonicalize(image).ok())
+        let images = std::iter::once(&spec.path).chain(&spec.opts.more_images);
+        let images: Vec<(PathBuf, Option<String>)> = images
+            .filter_map(|image| match hostfs::exists(image) {
+                true => Some((hostfs::canonicalize(image).ok()?, None)),
+                false => {
+                    let (archive, inner) = crate::archive::split(image)?;
+                    Some((hostfs::canonicalize(&archive).ok()?, Some(inner)))
+                }
+            })
             .collect();
-        let has = |d: &Drive| images.iter().any(|image| d.holds(image));
+        let has = |d: &Drive| {
+            images.iter().any(|(path, inner)| match inner {
+                Some(inner) => d.holds_of_archive(path, inner),
+                None if d.overlay.as_ref().is_some_and(|o| o.lower == *path) => {
+                    let variant = spec.opts.variant.as_deref();
+                    let stack = crate::archive::open_variant(path, variant).ok();
+                    let inner = stack.and_then(|stack| archive_image(&stack.files()));
+                    inner.is_some_and(|inner| d.holds_of_archive(path, &inner))
+                }
+                None => d.holds(path),
+            })
+        };
         (0..DRIVE_SLOTS)
             .filter(|&drive| drive != spec.drive && self.drive(drive).is_some_and(has))
             .collect()

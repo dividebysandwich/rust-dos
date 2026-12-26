@@ -3056,6 +3056,42 @@ mod tests {
         assert!(cpu.bus.disk.is_free(3) && !cpu.bus.disk.is_free(4));
     }
 
+    /// The same for a disk image in an archive, whose changes are in a
+    /// folder: the game finds what was saved on the other letter, and the
+    /// player what the game saved. Both letters had the image, each with
+    /// changes of its own.
+    #[test]
+    fn a_game_gets_its_zipped_disk_with_its_changes_from_another_letter() {
+        let dir = std::path::absolute(crate::test_dir::path("games"))
+            .unwrap()
+            .join("other-letter-zip");
+        std::fs::create_dir_all(dir.join("home")).unwrap();
+        let disk = crate::diskimage::DiskImage::blank_hard_disk("hd.img", 8 << 20, None).unwrap();
+        disk.copy_to(&dir.join("hd.img")).unwrap();
+        let image = std::fs::read(dir.join("hd.img")).unwrap();
+        let zip = crate::archive::zip::tests::zip(&[("hd.img", &image, false)]);
+        std::fs::write(dir.join("disk.zip"), zip).unwrap();
+        let drives = |lines: &str| config::parse(&format!("[drives]\n{lines}"), &dir, None).drives;
+        let save = |cpu: &mut Cpu, name: &str| {
+            let file = cpu.bus.disk.create_file(name, 0x100).unwrap();
+            assert!(cpu.bus.disk.close_file(file));
+        };
+        // By the archive, and by the image in it.
+        for (at, path) in ["disk.zip", "disk.zip/HD.IMG"].into_iter().enumerate() {
+            let mut cpu = Cpu::new(dir.join("home"));
+            let own = drives(&format!("E=disk.zip -overlay changes{at}\n"));
+            assert_eq!(mount_profile_drives(&mut cpu, &own, None, None), Vec::<String>::new());
+            save(&mut cpu, "E:\\OWN.SAV");
+            let before = drives_before(&cpu);
+            let game = drives(&format!("D={path} -overlay changes{at}\n"));
+            assert_eq!(mount_profile_drives(&mut cpu, &game, None, None), Vec::<String>::new());
+            assert!(cpu.bus.disk.is_free(4) && cpu.bus.disk.exists("D:\\OWN.SAV"), "{path}");
+            save(&mut cpu, "D:\\GAME.SAV");
+            assert_eq!(restore_drives(&mut cpu, before), Vec::<String>::new());
+            assert!(cpu.bus.disk.is_free(3) && cpu.bus.disk.exists("E:\\GAME.SAV"), "{path}");
+        }
+    }
+
     /// A drive that the player moved to a lower letter while a game played
     /// is on its own again after it: its image was still on the other then,
     /// and couldn't be mounted.
