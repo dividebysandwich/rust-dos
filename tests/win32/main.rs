@@ -95,6 +95,7 @@ mod win32_olesvr_tests;
 mod win32_open_files_tests;
 mod win32_opengl_tests;
 mod win32_palette_tests;
+mod win32_path_wildcard_tests;
 mod win32_radio_group_tests;
 mod win32_rasapi32_tests;
 mod win32_remove_directory_tests;
