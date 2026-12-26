@@ -8,9 +8,11 @@
 //! Ported from Wine's krnl386 global.c (LGPL 2.1 or later, copyright
 //! 1995 Alexandre Julliard).
 
+use super::dos::PDB_OFFSET;
 use super::ldt::{self, ACCESS_CODE, ACCESS_DATA};
 use super::{State, resource, win16};
-use crate::cpu::Cpu;
+use crate::cpu::{Cpu, Seg};
+use crate::dpmi::Context;
 use crate::savestate::Since;
 use rust_dos_ne as ne;
 
@@ -525,22 +527,45 @@ pub fn handle_of(cpu: &Cpu, sel: u16) -> u16 {
 }
 
 /// The word that Windows has as the owner of `a`: a live task's PDB for
-/// the blocks the task allocated, whose `Arena::owner` is its handle.
+/// the blocks the task allocated, whose `Arena::owner` is its handle. A
+/// task's database is its own.
 fn owner_word(state: &State, a: &Arena) -> u16 {
-    if *a.owner_given {
+    if *a.owner_given || a.owner == a.handle {
         return a.owner;
     }
     super::live_task(state, a.owner).map_or(a.owner, |t| state.tasks[t].psp)
 }
 
-/// Free the blocks whose owner is the word `owner`, as a module's end and
-/// GlobalFreeAll do. Whatever has that selector now, it is only the word
-/// that counts: a block given to the database of a task that has ended
-/// goes too (fixtures/probe-win16-task-psp).
+/// Free the blocks whose owner is the word `owner`, as a module's end
+/// does. Whatever has that selector now, it is only the word that counts
+/// (fixtures/probe-win16-task-psp).
 pub fn free_owned(cpu: &mut Cpu, owner: u16) {
     if owner != 0 {
         free_where(cpu, |state, a| owner_word(state, a) == owner);
     }
+}
+
+/// GlobalFreeAll(owner): `free_owned`, but for what the tasks run on,
+/// which are blocks of the heap here: their databases, their environments
+/// and the stack that is running. A program goes on after GlobalFreeAll(0)
+/// on Windows 98 SE, with its database and its open files
+/// (fixtures/probe-win16-task-psp).
+pub fn free_all(cpu: &mut Cpu, owner: u16) {
+    if owner == 0 {
+        return;
+    }
+    let state = &cpu.bus.win32.win16;
+    let mut kept = vec![ldt::index(Context::of(cpu).seg[Seg::SS as usize])];
+    for t in state.tasks.iter().filter(|t| t.exit_code.is_none()) {
+        kept.push(ldt::index(t.handle));
+        if let Some(a) = arena(state, t.handle) {
+            let environment = super::read_16(cpu, a.base + PDB_OFFSET + 0x2C);
+            kept.push(ldt::index(environment));
+        }
+    }
+    free_where(cpu, |state, a| {
+        owner_word(state, a) == owner && !kept.contains(&ldt::index(a.handle))
+    });
 }
 
 /// Free the blocks that `which` picks.
@@ -575,11 +600,24 @@ pub fn free_task_owned(cpu: &mut Cpu, tdb: u16, psp: u16) {
 
 /// The selectors of WinG's bitmaps were blocks of the heap, the task's
 /// PDB's, in the states saved before version `OWNER_GIVEN_SAVED`. They
-/// aren't in the heap now (`misc::wing_bits`).
-pub(crate) fn mend_wing_blocks(state: &mut State) {
-    for &(_, bits) in &state.wing_bitmaps {
-        state.arena.remove(&ldt::index((bits >> 16) as u16));
-    }
+/// aren't in the heap now (`misc::wing_bits`). `bits_of` gives a bitmap's
+/// bits. A record whose block isn't at them is of a bitmap that is gone,
+/// or of a selector that is another block's since, and goes.
+pub(crate) fn mend_wing_blocks(state: &mut State, bits_of: impl Fn(u32) -> Option<u32>) {
+    let State {
+        arena,
+        wing_bitmaps,
+        ..
+    } = state;
+    wing_bitmaps.retain(|&(bitmap, pointer)| {
+        let index = ldt::index((pointer >> 16) as u16);
+        let bits = bits_of(bitmap);
+        let theirs = bits.is_some() && arena.get(&index).map(|a| a.base) == bits;
+        if theirs {
+            arena.remove(&index);
+        }
+        theirs
+    });
 }
 
 // TOOLHELP's walk of the heap.
@@ -829,8 +867,16 @@ mod tests {
             assert_eq!(shown(cpu, h), Some((DATABASE, true)));
         }
         assert_eq!(shown(cpu, given), Some((DATABASE, false)));
-        // GlobalFreeAll of the PDB: what the task allocated goes too.
-        free_owned(cpu, PDB);
+        // GlobalFreeAll of the PDB: what the task allocated goes too, but
+        // not its database, which is its own owner.
+        let database = block(cpu, DATABASE);
+        cpu.bus.win32.win16.tasks[0].handle = database;
+        arena_mut(&mut cpu.bus.win32.win16, database).unwrap().owner = database;
+        assert_eq!(shown(cpu, database), Some((database, false)));
+        free_all(cpu, database);
+        cpu.bus.win32.win16.tasks[0].handle = DATABASE;
+        free_all(cpu, PDB);
+        assert_eq!(shown(cpu, database), Some((database, false)));
         assert_eq!([plain, to_pdb].map(|h| shown(cpu, h)), [None, None]);
         assert_eq!(shown(cpu, given), Some((DATABASE, false)));
 
@@ -858,5 +904,31 @@ mod tests {
         give(cpu, given, DATABASE);
         free_owned(cpu, DATABASE);
         assert_eq!(shown(cpu, given), None);
+    }
+
+    /// Loading an older state takes a WinG bitmap's selector out of the
+    /// heap, and leaves a block that has the selector of a bitmap whose
+    /// record is stale.
+    #[test]
+    fn an_older_states_wing_selectors_leave_the_heap() {
+        let mut cpu = alias_machine();
+        let cpu = &mut *cpu;
+        let mut block = |base| create_block(cpu, GMEM_FIXED, base, 1024, 0, false, true).unwrap();
+        let [bitmaps, reused, deleted] = [0x1_0000, 0x2_0000, 0x3_0000].map(&mut block);
+        let state = &mut cpu.bus.win32.win16;
+        let pointer = |handle: u16| u32::from(handle_to_sel(handle)) << 16;
+        state.wing_bitmaps = vec![
+            (1, pointer(bitmaps)),
+            (2, pointer(reused)),
+            (3, pointer(deleted)),
+        ];
+        mend_wing_blocks(state, |bitmap| match bitmap {
+            1 => Some(0x1_0000),
+            2 => Some(0x9_0000),
+            _ => None,
+        });
+        assert_eq!(state.wing_bitmaps, [(1, pointer(bitmaps))]);
+        assert!(arena(state, bitmaps).is_none());
+        assert!(arena(state, reused).is_some() && arena(state, deleted).is_some());
     }
 }

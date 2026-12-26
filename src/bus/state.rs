@@ -1426,7 +1426,7 @@ impl Bus {
             crate::win16::resource::restore_legacy(&mut self.win32.win16);
         }
         if w32_version.is_some_and(|v| v < crate::win16::global::OWNER_GIVEN_SAVED) {
-            crate::win16::global::mend_wing_blocks(&mut self.win32.win16);
+            crate::win32::mend_wing_blocks(&mut self.win32);
         }
         crate::win32::user32::input::mend_cursor_count(&mut self.win32);
         crate::win32::user32::controls::button::mend_extra_state(&mut self.win32);

@@ -3044,14 +3044,11 @@ pub(super) fn wing_bits(cpu: &mut Cpu, bitmap: u32) -> u32 {
     let Some((bits, size)) = crate::win32::dib_section_bits(cpu, bitmap) else {
         return 0;
     };
-    let made = cpu.bus.win32.win16.wing_bitmaps.clone();
-    for b in made.into_iter().filter(|b| b.0 & 0xFFFF == bitmap & 0xFFFF) {
-        if super::linear(cpu, b.1) == bits {
-            return b.1;
-        }
-        // A deleted bitmap's that had this handle: `bitmap_freed` leaves
-        // none, but a state saved before it did can hold one.
-        cpu.bus.win32.win16.wing_bitmaps.retain(|x| *x != b);
+    // The same one each time, also when the program freed the selector with
+    // FreeSelector, as on Windows 98 SE (fixtures/probe-win16-task-psp).
+    let made = &cpu.bus.win32.win16.wing_bitmaps;
+    if let Some(b) = made.iter().find(|b| b.0 & 0xFFFF == bitmap & 0xFFFF) {
+        return b.1;
     }
     // The selectors aren't a block of the global heap: GlobalSize and
     // TOOLHELP don't find them on Windows 98 SE, and neither the end of
@@ -3060,6 +3057,11 @@ pub(super) fn wing_bits(cpu: &mut Cpu, bitmap: u32) -> u32 {
     let Some(sel) = cpu.bus.win32.win16.ldt.alloc(ldt::tiles(size)) else {
         return 0;
     };
+    // A block whose selector the program freed with FreeSelector is still
+    // in the arena, and its end would free the selector again.
+    for i in 0..ldt::tiles(size) {
+        cpu.bus.win32.win16.arena.remove(&(ldt::index(sel) + i));
+    }
     let system = super::win16(cpu).system;
     ldt::set_block(cpu, system, sel, bits, size, ldt::ACCESS_DATA, false);
     let segptr = u32::from(sel) << 16;
@@ -3067,18 +3069,28 @@ pub(super) fn wing_bits(cpu: &mut Cpu, bitmap: u32) -> u32 {
     segptr
 }
 
-/// GDI freed the bitmap `handle`: the selectors of its bits, if it had
-/// any, go with it, so that a later bitmap with that handle doesn't get
-/// them (#5263). At the end of the Win16 process GDI frees what is left
+/// GDI freed the bitmap `handle`, of `size` bytes: the selectors of its
+/// bits, if it had any, go with it, so that a later bitmap with that
+/// handle doesn't get them (#5263). They go whoever has them by then: on
+/// Windows 98 SE one that the program freed with FreeSelector, and got
+/// again from AllocSelector, was freed (fixtures/probe-win16-task-psp).
+/// The size says how many they are, as a program can change their limits.
+/// At the end of the Win16 process GDI frees what is left
 /// after the process and its global heap are gone.
-pub(crate) fn bitmap_freed(cpu: &mut Cpu, handle: u32) {
+pub(crate) fn bitmap_freed(cpu: &mut Cpu, handle: u32, size: u32) {
     let made = &mut cpu.bus.win32.win16.wing_bitmaps;
     let Some(i) = made.iter().position(|b| b.0 & 0xFFFF == handle & 0xFFFF) else {
         return;
     };
     let (_, bits) = made.remove(i);
     if super::win16_ref(cpu).is_some() {
-        super::dpmi::free_run(cpu, (bits >> 16) as u16);
+        let sel = (bits >> 16) as u16;
+        for i in 0..ldt::tiles(size) {
+            super::dpmi::free_selector(cpu, sel + i * ldt::AHINCR);
+        }
+        // It is still in the table in a state saved while the selectors
+        // were a block of the heap (`global::mend_wing_blocks`).
+        super::thhook::note(cpu, ldt::index(sel));
     }
 }
 

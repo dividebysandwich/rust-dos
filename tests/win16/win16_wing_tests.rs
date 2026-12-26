@@ -349,6 +349,7 @@ fn wing_get_dib_pointer_writes_the_header() {
 /// gives 0 is rust-dos's own choice (`wing_bits`).
 #[test]
 fn a_task_s_end_keeps_an_undeleted_wing_bitmap_selector_until_delete() {
+    const GLOBAL_LOCK: u16 = 18;
     const GLOBAL_SIZE: u16 = 20;
     const GLOBAL_HANDLE: u16 = 21;
     const YIELD: u16 = 29;
@@ -491,6 +492,10 @@ fn a_task_s_end_keeps_an_undeleted_wing_bitmap_selector_until_delete() {
     code.call("KERNEL", GLOBAL_HANDLE);
     code.emit(&[0x0B, 0xC2]); // or ax,dx
     or_fail(&mut code, 15);
+    code.emit(&[0xFF, 0x36, lo(SEL), hi(SEL)]); // push word [SEL]
+    code.call("KERNEL", GLOBAL_LOCK); // the selector itself
+    code.emit(&[0x3B, 0x16, lo(SEL), hi(SEL)]); // cmp dx,[SEL]
+    or_fail(&mut code, 18);
     // 5. DeleteObject frees the selector and invalidates WinGGetDIBPointer.
     code.emit(&[0xFF, 0x36, lo(HBM), hi(HBM)]); // push word [HBM]
     code.call("GDI", DELETE_OBJECT);

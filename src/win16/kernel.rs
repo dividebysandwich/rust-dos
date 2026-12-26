@@ -601,9 +601,14 @@ fn global_free(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// GlobalLock: the block's first byte. Only a discardable block counts
 /// GlobalLock and GlobalUnlock, where GlobalWire and GlobalFix count for
 /// every block that isn't discarded (fixtures/probe-win16-globalunwire).
+/// A selector that is no block's, such as AllocSelector's or a WinG
+/// bitmap's, gives itself (fixtures/probe-win16-task-psp).
 fn global_lock(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let h = shapes::block(cpu, args[0] as u16);
     gdi_heap::reached(cpu, h);
+    if global::get(cpu, h).is_none() && cpu.bus.win32.win16.ldt.is_allocated(h) {
+        return Some(u32::from(h) << 16);
+    }
     let sel = resource::lock_global(cpu, h);
     Some((sel as u32) << 16)
 }
@@ -821,7 +826,7 @@ fn global_free_all(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     } else {
         args[0] as u16
     };
-    global::free_owned(cpu, owner);
+    global::free_all(cpu, owner);
     Some(0)
 }
 
