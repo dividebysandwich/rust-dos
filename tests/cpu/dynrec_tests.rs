@@ -10286,7 +10286,7 @@ fn runs_of_accesses_around_the_ends_of_pages_are_the_interpreters() {
         a.mov(eax, 0xFFFF_FFF8u32)?;
         a.and(eax, dword_ptr(DATA - 4))?;
         a.add(ebx, dword_ptr(eax))?;
-        a.add(ebx, dword_ptr(eax + 5))?;
+        a.add(ebx, dword_ptr(eax + 4))?;
         a.add(ebx, dword_ptr(eax + 8))?;
         // The stack from one page to one elsewhere in RAM, with ESP moved
         // by LEAVE, POP and XCHG.
