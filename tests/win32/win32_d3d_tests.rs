@@ -8045,6 +8045,98 @@ fn retained_lamp(
     c.com(a, l, RM_LAMP, 12, &[Arg::Val(LIGHT)])
 }
 
+/// Windows 98 SE, fixtures/probe-d3drm-user: Render and Tick call the
+/// function of each of the program's own visuals, in the order that the
+/// frame has them, first to ask whether it can be seen and then to draw it.
+/// The function gets the program's viewport. One that says no isn't called
+/// again, and the mesh between them is drawn all the same.
+#[test]
+fn retained_user_visuals_are_called_in_turn_like_windows() {
+    const FIRST: u32 = 0x70;
+    const SECOND: u32 = 0x74;
+    const NONE: u32 = 0x78;
+    const IMMEDIATE: u32 = 0x7c;
+    const COUNT: u32 = 0x80;
+    const SEEN: u32 = 0x84;
+    const FUNCTION: u32 = 0x88;
+    const VIEWPORT: u32 = 0xa00;
+    const LOG: u32 = 0xb00;
+    const BAD_VALUE: u32 = 0x8876_0316;
+    let mut count = 0;
+    let (exe, base) = retained_program(|a, l, c| {
+        // int function(visual, arg, reason, device, viewport), in cdecl.
+        let mut function = a.create_label();
+        let mut after = a.create_label();
+        let mut no = a.create_label();
+        a.jmp(after)?;
+        a.set_label(&mut function)?;
+        a.mov(ecx, dword_ptr(l.at(COUNT)))?;
+        a.mov(edx, dword_ptr(esp + 8))?;
+        a.shl(edx, 8)?;
+        a.or(edx, dword_ptr(esp + 12))?;
+        a.shl(edx, 1)?;
+        a.mov(eax, dword_ptr(esp + 20))?;
+        a.cmp(eax, dword_ptr(l.at(RM_PORT)))?;
+        a.sete(al)?;
+        a.movzx(eax, al)?;
+        a.or(edx, eax)?;
+        a.mov(dword_ptr(ecx * 4 + l.at(LOG)), edx)?;
+        a.inc(dword_ptr(l.at(COUNT)))?;
+        a.xor(eax, eax)?;
+        a.cmp(dword_ptr(esp + 12), 0)?;
+        a.jne(no)?;
+        // The second one can't be seen.
+        a.cmp(dword_ptr(esp + 8), 1)?;
+        a.jne(no)?;
+        a.inc(eax)?;
+        a.set_label(&mut no)?;
+        a.ret()?;
+        a.set_label(&mut after)?;
+        a.lea(esi, dword_ptr(function))?;
+        a.mov(dword_ptr(l.at(FUNCTION)), esi)?;
+
+        retained_scene(a, l, c)?;
+        c.com(a, l, RM_SCENE, 41, &[Arg::Val(RM_MESH)])?;
+        let make = |a: &mut CodeAssembler, c: &mut Calls, arg, out| {
+            let args = [Arg::Val(FUNCTION), Arg::I(arg), Arg::At(out)];
+            c.com(a, l, ROOT2, 22, &args)
+        };
+        make(a, c, 1, FIRST)?;
+        make(a, c, 2, SECOND)?;
+        c.com(a, l, ROOT2, 22, &[Arg::I(0), Arg::I(0), Arg::At(NONE)])?;
+        for visual in [FIRST, RM_MESH, SECOND] {
+            c.com(a, l, RM_SCENE, 18, &[Arg::Val(visual)])?;
+        }
+        retained_lamp(a, l, c, 0)?;
+        retained_look(a, l, c, SEEN)?;
+        c.com(a, l, ROOT2, 34, &[Arg::I(1f32.to_bits())])?;
+        c.com(a, l, RM_PORT, 38, &[Arg::At(IMMEDIATE)])?;
+        // IDirect3DViewport::GetViewport.
+        a.mov(dword_ptr(l.at(VIEWPORT)), 44)?;
+        c.com(a, l, IMMEDIATE, 4, &[Arg::At(VIEWPORT)])?;
+        count = c.next;
+        Ok(())
+    });
+    let mut cpu = machine("retained_user_visuals", exe);
+    run_until_done(&mut cpu, base);
+    let r = &results(&cpu, base, count)[10..];
+    let failed: Vec<u32> = r.iter().copied().filter(|&r| r != 0).collect();
+    assert_eq!(failed, [BAD_VALUE], "{r:X?}");
+    assert_eq!(peek(&cpu, base + NONE), 0);
+    // Argument, reason and whether the viewport is the program's.
+    let read = |at: u32, count: u32| -> Vec<u32> {
+        (0..count).map(|i| peek(&cpu, base + at + 4 * i)).collect()
+    };
+    let calls = read(LOG, peek(&cpu, base + COUNT));
+    let once = [0x201, 0x203, 0x401];
+    assert_eq!(calls, [once, once].concat(), "{calls:X?}");
+    assert_eq!(peek(&cpu, base + SEEN), 0xffff);
+    let area = read(VIEWPORT, 11);
+    let floats = [80f32, 80., 1., 0.5, 0., 1.].map(f32::to_bits);
+    let expected = [&[44, 0, 0, 160, 80][..], &floats].concat();
+    assert_eq!(area, expected, "{area:X?}");
+}
+
 // Windows 98 SE, fixtures/probe-d3drm-objects/shine-win98se.txt, "diffuse
 // alone": ten point lights turn a group of a tenth of white nearly white.
 // They don't stop at the group's own color, as ambient ones do.
