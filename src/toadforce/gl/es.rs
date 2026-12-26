@@ -172,7 +172,7 @@ fn own(format: Format, x: u32, y: u32) -> u32 {
     let at = y * SIDE + x;
     match format {
         Format::D16 => 0x2345 + 0x311 * at,
-        _ => (0x23_4567 + 0x3_1101 * at) << 8 | (0x5A ^ 4 * at),
+        _ => (0x23_4567 + 0x3_1101 * at) << 8 | (0x5A ^ (4 * at)),
     }
 }
 
@@ -611,8 +611,8 @@ impl ToadForceGl {
                 gl.tex_parameter_i32(glow::TEXTURE_2D, filter, glow::NEAREST as i32);
             }
             gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MAX_LEVEL, 0);
+            self.es.source = Some((texture, size));
         }
-        self.es.source = Some((texture, size));
         true
     }
 
