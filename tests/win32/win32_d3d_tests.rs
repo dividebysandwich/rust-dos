@@ -3453,6 +3453,9 @@ fn direct3d_on_a_voodoo3_dithers_2x2_without_the_subtraction() {
         let mut cpu = machine_with(&format!("dither_{name}"), scene.card, exe);
         run_until_done(&mut cpu, data);
         let fbz = cpu.bus.voodoo.as_ref().expect("a Voodoo3").reg[0x110 / 4];
+        // With DITHERENABLE off the driver leaves the matrix's bit on,
+        // which means nothing then (section 8.24).
+        let bits = if state == 0 { bits & !FBZ_DITHER_2X2 } else { bits };
         assert_eq!(fbz & bits, want, "{name}: {fbz:08X}");
     }
 }
