@@ -8137,6 +8137,45 @@ fn retained_user_visuals_are_called_in_turn_like_windows() {
     assert_eq!(area, expected, "{area:X?}");
 }
 
+/// Windows 98 SE, faces-win98se.txt in fixtures/probe-d3drm-builder: a face
+/// that is in a mesh builder can't be added again (88760310), its corners
+/// have the numbers of the builder's points, and a color that it gets then
+/// is the one it is drawn with, also after the program gave it up.
+#[test]
+fn retained_faces_live_in_their_builder_like_windows() {
+    const FACE: u32 = 0x70;
+    const BUILDER: u32 = 0x74;
+    const SEEN: u32 = 0x78;
+    let mut count = 0;
+    let (exe, base) = retained_program(|a, l, c| {
+        retained_scene(a, l, c)?;
+        c.com(a, l, RM_SCENE, 41, &[Arg::Val(RM_MESH)])?;
+        c.com(a, l, ROOT2, 6, &[Arg::At(BUILDER)])?;
+        c.com(a, l, ROOT2, 7, &[Arg::At(FACE)])?;
+        for corner in [[-1f32, -1., 10.], [0., 1., 10.], [1., -1., 10.]] {
+            c.com(a, l, FACE, 11, &corner.map(|v| Arg::I(v.to_bits())))?;
+        }
+        c.com(a, l, FACE, 13, &[1f32, 0., 0.].map(|v| Arg::I(v.to_bits())))?;
+        c.com(a, l, BUILDER, 22, &[Arg::Val(FACE)])?;
+        c.com(a, l, BUILDER, 22, &[Arg::Val(FACE)])?;
+        c.com(a, l, BUILDER, 45, &[])?;
+        c.com(a, l, FACE, 27, &[Arg::I(2)])?;
+        c.com(a, l, FACE, 14, &[Arg::I(0xffff_ffff)])?;
+        c.com(a, l, FACE, 2, &[])?;
+        c.com(a, l, RM_SCENE, 18, &[Arg::Val(BUILDER)])?;
+        retained_lamp(a, l, c, 0)?;
+        retained_look(a, l, c, SEEN)?;
+        count = c.next;
+        Ok(())
+    });
+    let mut cpu = machine("retained_faces", exe);
+    run_until_done(&mut cpu, base);
+    let r = &results(&cpu, base, count)[10..];
+    let other: Vec<u32> = r.iter().copied().filter(|&r| r != 0).collect();
+    assert_eq!(other, [0x8876_0310, 1, 2], "{r:X?}");
+    assert_eq!(peek(&cpu, base + SEEN), 0xffff);
+}
+
 /// Windows 98 SE, user-win98se.txt in fixtures/probe-d3drm-user: Render
 /// holds the device and the viewport while a user visual's function runs.
 /// One that gives the program's own references up gets a count of 1, the

@@ -34,6 +34,9 @@ const BUILDER_VIEWS: usize = 5;
 /// A user visual's: its own, Object2's and IUnknown's.
 const USER: usize = BUILDER + BUILDER_VIEWS;
 const USER_VIEWS: usize = 3;
+/// A face's: its two versions, Object2's and IUnknown's.
+const FACE: usize = USER + USER_VIEWS;
+const FACE_VIEWS: usize = 4;
 
 /// The interfaces of an object of the class with that first vtable.
 const fn views_of(first: usize) -> usize {
@@ -42,6 +45,7 @@ const fn views_of(first: usize) -> usize {
         TEXTURE => TEXTURE_VIEWS,
         BUILDER => BUILDER_VIEWS,
         USER => USER_VIEWS,
+        FACE => FACE_VIEWS,
         _ => MATERIAL_VIEWS,
     }
 }
@@ -63,6 +67,13 @@ const IID_TEXTURE3: Guid = versioned(
     0xa40e,
     0x11d1,
     [0x91, 0xf9, 0, 0, 0xf8, 0x75, 0x8e, 0x66],
+);
+const IID_FACE: Guid = versioned(0xeb16_cb07, 0xd271, 0x11ce, V1);
+const IID_FACE2: Guid = versioned(
+    0x4516_ec81,
+    0x8f20,
+    0x11d0,
+    [0x9b, 0x6d, 0, 0, 0xc0, 0x78, 0x1b, 0xc3],
 );
 const IID_USER_VISUAL: Guid = versioned(
     0x5916_3de0,
@@ -346,6 +357,9 @@ fn counted(cpu: &mut Cpu, this: u32) -> Option<(usize, u32)> {
     if let Some((_, base)) = view::<USER>(cpu, this) {
         return Some((USER, base));
     }
+    if let Some((_, base)) = face(cpu, this) {
+        return Some((FACE, base));
+    }
     material(cpu, this).map(|base| (MATERIAL, base))
 }
 
@@ -359,6 +373,15 @@ pub(super) fn unknown(cpu: &mut Cpu, base: u32) -> Option<u32> {
 
 pub(super) fn builder(cpu: &mut Cpu, this: u32) -> Option<u32> {
     view::<BUILDER>(cpu, this).map(|(_, base)| base)
+}
+
+/// A face's: which of its interfaces `this` is, and its block.
+pub(super) fn face(cpu: &mut Cpu, this: u32) -> Option<(usize, u32)> {
+    view::<FACE>(cpu, this)
+}
+
+pub(super) fn new_face(cpu: &mut Cpu, root: u32) -> Option<u32> {
+    new::<FACE>(cpu, root)
 }
 
 pub(super) fn new_builder(cpu: &mut Cpu, root: u32) -> Option<u32> {
@@ -467,7 +490,9 @@ pub(super) fn reach(cpu: &mut Cpu, base: u32) {
         let groups = groups.into_iter().flatten();
         let builder = s.builders.get(&base);
         let held = builder.into_iter().flat_map(|b| b.held());
-        held.chain(groups.flat_map(Group::held))
+        let face = s.faces.get(&base).into_iter().flat_map(|f| f.held());
+        held.chain(face)
+            .chain(groups.flat_map(Group::held))
             .collect::<Vec<u32>>()
     });
     for at in std::iter::once(base).chain(held) {
@@ -525,10 +550,15 @@ pub(in crate::win32) fn destroy(cpu: &mut Cpu, task: &mut Task, _: u32) -> Next 
         }
         // The groups that draw a builder hold nothing (`builder::draw_as`).
         let held = match scene::state(cpu, |s| s.builders.remove(&base)) {
-            Some(builder) => builder.held(),
+            Some(builder) => {
+                super::builder::face::leave(cpu, base, &builder);
+                builder.held()
+            }
             None => {
+                let face = scene::state(cpu, |s| s.faces.remove(&base));
                 let groups = mesh.unwrap_or_default().groups;
-                groups.iter().flat_map(Group::held).collect()
+                let groups = groups.iter().flat_map(Group::held);
+                groups.chain(face.unwrap_or_default().held()).collect()
             }
         };
         for held in held {
@@ -570,9 +600,11 @@ pub(super) fn query(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let last = views_of(class) as u32 - 1;
     let index = match iid {
         super::OBJECT => 0,
-        IID_VISUAL if class != MATERIAL => 0,
+        IID_VISUAL if class != MATERIAL && class != FACE => 0,
         IID_MESH if class == MESH => 0,
         IID_USER_VISUAL if class == USER => 0,
+        IID_FACE if class == FACE => 0,
+        IID_FACE2 if class == FACE => 1,
         IID_TEXTURE if class == TEXTURE => 0,
         IID_TEXTURE2 if class == TEXTURE => 1,
         IID_TEXTURE3 if class == TEXTURE => 2,
@@ -638,6 +670,7 @@ pub(super) fn class_name(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         TEXTURE => b"Texture\0",
         BUILDER => b"Builder\0",
         USER => b"UserVisual\0",
+        FACE => b"Face\0",
         _ => b"Material\0",
     };
     give_text(cpu, size, name, class)

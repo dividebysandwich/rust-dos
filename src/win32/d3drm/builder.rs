@@ -5,6 +5,8 @@
 //! its points, normals and faces apart; CreateMesh makes groups of them.
 //! See fixtures/probe-d3drm-builder.
 
+pub(super) mod face;
+
 use std::collections::{HashMap, HashSet};
 
 use super::material::Material;
@@ -328,9 +330,14 @@ pub(super) fn create(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(base) = visual::new_builder(cpu, root) else {
         return Some(E_OUTOFMEMORY);
     };
-    scene::state(cpu, |s| s.builders.insert(base, Builder::default()));
     // Each root gives its own version of the interface.
     let version = com::interface_of(cpu, dll_index(), args[0]).map_or(0, |(table, _)| table);
+    let builder = Builder {
+        // The first one's has no perspective correction (faces-win98se.txt).
+        perspective: u32::from(version != 0),
+        ..Builder::default()
+    };
+    scene::state(cpu, |s| s.builders.insert(base, builder));
     com::write_out(cpu, args[1], base + version as u32 * com::HEADER);
     Some(0)
 }
@@ -1091,6 +1098,7 @@ pub(super) fn empty(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         };
         std::mem::replace(b, new)
     })?;
+    face::leave(cpu, base, &old);
     for held in old.held() {
         visual::drop_ref(cpu, held);
     }

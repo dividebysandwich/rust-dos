@@ -1800,7 +1800,7 @@ mod tests {
         (250, 0xF7C2_B0ED_08EA_9A2E), // the window that was active before
         (251, 0x8E1F_5527_20A8_8031), // the memory of Win16's cursors
         (252, 0xA77B_FE17_478D_034E), // the owners FarSetOwner gave blocks
-        (253, 0x28D3_E761_E789_C4CA), // Retained Mode's user visuals and loaded textures
+        (253, 0x91A2_6B50_912C_A473), // Retained Mode's user visuals and loaded textures
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

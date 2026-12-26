@@ -65,6 +65,8 @@ pub(in crate::win32) struct State {
     pub(super) light_reach: Since<FOG_SAVED, BTreeMap<u32, [f32; 4]>>,
     /// `meshes` has the groups that draw one, under the same block.
     pub(super) builders: Since<BUILDERS_SAVED, BTreeMap<u32, builder::Builder>>,
+    /// The faces that are objects.
+    pub(super) faces: Since<USERS_SAVED, BTreeMap<u32, builder::face::Object>>,
     /// The user visuals: the program's function, and its argument.
     pub(super) users: Since<USERS_SAVED, BTreeMap<u32, (u32, u32)>>,
     /// The textures read from files: the block with the image, and the
@@ -189,6 +191,7 @@ crate::state_fields!(State {
     picked,
     light_reach,
     builders,
+    faces,
     users,
     loaded,
     drawing,

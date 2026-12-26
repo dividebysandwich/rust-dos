@@ -366,8 +366,8 @@ pub fn stub_address(dll: usize, api: usize) -> u32 {
 fn legacy_layouts(dll: &Dll) -> &'static [(usize, usize)] {
     match dll.name {
         // Roots, frames and devices, then viewports, lights and arrays in
-        // the second RX page, and mesh builders and user visuals in the
-        // third.
+        // the second RX page, and mesh builders, user visuals and
+        // faces in the third.
         "D3DRM.DLL" => &[
             (56, 1),
             (64, 3),
