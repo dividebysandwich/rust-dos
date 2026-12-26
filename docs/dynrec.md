@@ -78,8 +78,8 @@ shell's code, or in the page of the mouse driver's stub, which clears a
 byte of RAM that decides whether the next mouse event can be delivered.
 
 A block stops **before** an instruction the interpreter must run itself:
-an invalid encoding (the emulator's service traps, FE 38/39, are ones) and
-HLT.
+an invalid encoding (the emulator's service traps, FE 38 to 3B, are ones)
+and HLT. The built-in Windows's traps (FE 3E) are the exception, below.
 
 It stops **after** one that may change anything the execution loop checks
 between instructions:
@@ -114,6 +114,27 @@ if:
   translated for (its key's stack bit; `Uop::SsLoaded` checks it where
   the load is translated). Otherwise the interrupt shadow ends in the
   block, at the next instruction.
+
+**Calls of the built-in Windows.** A program calls a function of the
+built-in DLLs through its stub, a trap and a RET
+([builtin-windows-architecture.md](builtin-windows-architecture.md)). In
+32-bit code at privilege level 3 the trap is an instruction of a block,
+so the program's CALL links to the stub's block and the stub's RET back,
+without the execution loop. `jit_fallback` runs it (`helpers::win32_call`)
+through the interpreter's own `exec::win32_trap`, at the same instruction
+count, and whether it is a trap of the running process's is asked there
+each time. The function may do anything: switch threads, call the program
+back, change its page tables, wait, or write over the stub. The block
+goes on only where all that the execution loop looks at before an
+instruction, and all that the code after it was translated for, is as
+before: EIP on the stub's RET, the TLB's epoch (which everything that
+changes a translation, CR3 included, moves on), the CS base, the mode of
+the blocks (`Key::mode`: code and stack size, paging, CPL, the segments),
+the timer deadline, no interrupt to deliver, no loop watched by
+`idle_skip`, no HLT, reset, single step or breakpoint, and the block's
+own bytes. Otherwise it stops after the trap (`EXIT_AFTER`). Which thread
+runs isn't asked: all of a thread's state is in the `Cpu`, where the code
+after the trap reads it.
 
 Because of this, whether an interrupt can be delivered never changes
 inside a block, or in a chain of linked blocks: the execution loop has
