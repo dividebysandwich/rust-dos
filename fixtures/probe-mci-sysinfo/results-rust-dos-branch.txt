@@ -1,0 +1,38 @@
+version C0000A04
+open cdaudio by type ID: 266 id 0
+open waveaudio: 0 id 1
+open sequencer: 0 id 2
+waveaudio id 1 flags 0800 number 0 size 64: 0 text 'waveaudio' number after 0
+waveaudio id 1 flags 0800 number 1 size 64: 0 text 'waveaudio' number after 1
+waveaudio id 1 flags 0800 number 5 size 64: 0 text 'waveaudio' number after 5
+waveaudio id 1 flags 0800 number 0 size 2: 268 text '(unchanged)' number after 0
+waveaudio id 1 flags 0400 number 0 size 64: 282 text '(unchanged)' number after 0
+waveaudio id 1 flags 0400 number 1 size 64: 0 text 'waveaudio' number after 1
+waveaudio id 1 flags 0100 number 0 size 64: 0 text '' number after 0
+sequencer id 2 flags 0800 number 0 size 64: 0 text 'sequencer' number after 0
+sequencer id 2 flags 0800 number 1 size 64: 0 text 'sequencer' number after 1
+sequencer id 2 flags 0800 number 5 size 64: 0 text 'sequencer' number after 5
+sequencer id 2 flags 0800 number 0 size 2: 268 text '(unchanged)' number after 0
+sequencer id 2 flags 0400 number 0 size 64: 282 text '(unchanged)' number after 0
+sequencer id 2 flags 0400 number 1 size 64: 0 text 'sequencer' number after 1
+sequencer id 2 flags 0100 number 0 size 64: 0 text '' number after 0
+all id 4294967295 flags 0800 number 0 size 64: 279 text '(unchanged)' number after 0
+all id 4294967295 flags 0800 number 1 size 64: 279 text '(unchanged)' number after 1
+all id 4294967295 flags 0800 number 5 size 64: 279 text '(unchanged)' number after 5
+all id 4294967295 flags 0800 number 0 size 2: 279 text '(unchanged)' number after 0
+all id 4294967295 flags 0400 number 0 size 64: 282 text '(unchanged)' number after 0
+all id 4294967295 flags 0400 number 1 size 64: 0 text 'cdaudio' number after 1
+all id 4294967295 flags 0100 number 0 size 64: 0 text '' number after 0
+not open id 77 flags 0800 number 0 size 64: 263 text '(unchanged)' number after 0
+not open id 77 flags 0800 number 1 size 64: 263 text '(unchanged)' number after 1
+not open id 77 flags 0800 number 5 size 64: 263 text '(unchanged)' number after 5
+not open id 77 flags 0800 number 0 size 2: 263 text '(unchanged)' number after 0
+not open id 77 flags 0400 number 0 size 64: 282 text '(unchanged)' number after 0
+not open id 77 flags 0400 number 1 size 64: 282 text '(unchanged)' number after 1
+not open id 77 flags 0100 number 0 size 64: 0 text '' number after 0
+string 'sysinfo cdaudio installname': 263 text ''
+string 'sysinfo waveaudio installname': 0 text 'waveaudio'
+string 'sysinfo cdaudio name 1': 0 text 'cdaudio'
+string 'sysinfo all installname': 279 text ''
+string 'sysinfo cdaudio quantity': 0 text '1'
+done

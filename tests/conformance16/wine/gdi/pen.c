@@ -13,6 +13,10 @@
  * GetLastError is left out of the messages. Windows 9x's answers are
  * the ones Windows 3.1 gives: CreatePenIndirect may keep the width's
  * y, and GetObject copies as much of a LOGPEN as the buffer holds.
+ * The widths and colors expected are Windows 98 SE's
+ * (fixtures/probe-enh-metafile, PEN16.EXE): a negative width stays
+ * negative, and a PS_NULL pen keeps its width and color, where Wine's
+ * test wants Windows NT's 123, and 1 and black.
  * test_pen_drawing isn't Wine's: it checks with GetPixel the lines
  * that MoveTo and LineTo, Polyline, Polygon and Rectangle draw with
  * the pens, and what MoveTo and GetCurrentPosition return.
@@ -45,15 +49,15 @@ static void test_logpen(void)
         int ret_width;
         COLORREF ret_color;
     } pen[] = {
-        { PS_SOLID, -123, RGB(0x12,0x34,0x56), PS_SOLID, 123, RGB(0x12,0x34,0x56) },
+        { PS_SOLID, -123, RGB(0x12,0x34,0x56), PS_SOLID, -123, RGB(0x12,0x34,0x56) },
         { PS_SOLID, 0, RGB(0x12,0x34,0x56), PS_SOLID, 0, RGB(0x12,0x34,0x56) },
         { PS_SOLID, 123, RGB(0x12,0x34,0x56), PS_SOLID, 123, RGB(0x12,0x34,0x56) },
         { PS_DASH, 123, RGB(0x12,0x34,0x56), PS_DASH, 123, RGB(0x12,0x34,0x56) },
         { PS_DOT, 123, RGB(0x12,0x34,0x56), PS_DOT, 123, RGB(0x12,0x34,0x56) },
         { PS_DASHDOT, 123, RGB(0x12,0x34,0x56), PS_DASHDOT, 123, RGB(0x12,0x34,0x56) },
         { PS_DASHDOTDOT, 123, RGB(0x12,0x34,0x56), PS_DASHDOTDOT, 123, RGB(0x12,0x34,0x56) },
-        { PS_NULL, -123, RGB(0x12,0x34,0x56), PS_NULL, 1, 0 },
-        { PS_NULL, 123, RGB(0x12,0x34,0x56), PS_NULL, 1, 0 },
+        { PS_NULL, -123, RGB(0x12,0x34,0x56), PS_NULL, -123, RGB(0x12,0x34,0x56) },
+        { PS_NULL, 123, RGB(0x12,0x34,0x56), PS_NULL, 123, RGB(0x12,0x34,0x56) },
         { PS_INSIDEFRAME, 123, RGB(0x12,0x34,0x56), PS_INSIDEFRAME, 123, RGB(0x12,0x34,0x56) }
     };
     int i, size;

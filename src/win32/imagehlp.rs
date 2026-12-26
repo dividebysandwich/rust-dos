@@ -7,7 +7,7 @@
 //! base, which MDK2 does to OPENGL32.DLL before it loads it.
 
 use super::kernel32::virtual_memory::allows;
-use super::process;
+use super::{call, process};
 use super::stubs::{Api, Conv, Dll};
 use crate::cpu::Cpu;
 
@@ -55,6 +55,7 @@ static APIS: &[Api] = &[
     stdcall("UnDecorateSymbolName", 57, 4, undecorate_symbol_name),
     stdcall("ImageNtHeader", 17, 1, image_nt_header),
     stdcall("ReBaseImage", 30, 11, rebase_image),
+    stdcall("EnumerateLoadedModules", 4, 3, enumerate_loaded_modules),
 ];
 
 const TRUE: u32 = 1;
@@ -149,7 +150,8 @@ fn sym_get_module_base(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// SymLoadModule(process, file, image, module, base, size): the base of
 /// the module, which is loaded already: `base`, or else the base of the
-/// loaded module of that image's name. 0 for a module that isn't there.
+/// module loaded from the image's file, or of its name, as
+/// GetModuleHandleA finds it. 0 for a module that isn't there.
 fn sym_load_module(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[_, _, image, _, base, _] = args else {
         unreachable!()
@@ -162,9 +164,9 @@ fn sym_load_module(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     } else {
         super::user32::string_at(cpu, image)?
     };
-    let found = process(cpu).module(&name);
+    let found = super::running_module_named(cpu, &name);
     if found.is_none() {
-        process(cpu).last_error = ERROR_MOD_NOT_FOUND;
+        super::set_last_error(cpu, ERROR_MOD_NOT_FOUND);
     }
     Some(found.unwrap_or(0))
 }
@@ -192,15 +194,15 @@ fn sym_get_module_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         unreachable!()
     };
     if info == 0 || !allows(cpu, info, IMAGEHLP_MODULE, true) {
-        process(cpu).last_error = ERROR_INVALID_PARAMETER;
+        super::set_last_error(cpu, ERROR_INVALID_PARAMETER);
         return Some(FALSE);
     }
     if cpu.bus.guest_read_32(info) < IMAGEHLP_MODULE {
-        process(cpu).last_error = ERROR_INVALID_PARAMETER;
+        super::set_last_error(cpu, ERROR_INVALID_PARAMETER);
         return Some(FALSE);
     }
     let Some((base, size, name, path)) = module_at(cpu, address) else {
-        process(cpu).last_error = ERROR_MOD_NOT_FOUND;
+        super::set_last_error(cpu, ERROR_MOD_NOT_FOUND);
         return Some(FALSE);
     };
     cpu.bus
@@ -217,7 +219,7 @@ fn sym_get_module_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// SymGetSymFromAddr(process, address, displacement, symbol): there are
 /// no symbols to find.
 fn sym_get_sym_from_addr(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
-    process(cpu).last_error = ERROR_INVALID_ADDRESS;
+    super::set_last_error(cpu, ERROR_INVALID_ADDRESS);
     Some(FALSE)
 }
 
@@ -244,7 +246,7 @@ fn undecorate_symbol_name(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         unreachable!()
     };
     if name == 0 || out == 0 || length == 0 {
-        process(cpu).last_error = ERROR_INVALID_PARAMETER;
+        super::set_last_error(cpu, ERROR_INVALID_PARAMETER);
         return Some(0);
     }
     let text = super::user32::bytes_at(cpu, name)?;
@@ -299,7 +301,7 @@ fn stack_walk(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         || frame == 0
         || !allows(cpu, frame, STACKFRAME, true)
     {
-        process(cpu).last_error = ERROR_INVALID_PARAMETER;
+        super::set_last_error(cpu, ERROR_INVALID_PARAMETER);
         return Some(FALSE);
     }
     let mut ebp = cpu.bus.guest_read_32(frame + ADDR_FRAME);
@@ -438,7 +440,7 @@ fn rebase_image(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             None => Err(ERROR_FILE_NOT_FOUND),
         }
     };
-    process(cpu).last_error = done.err().unwrap_or(0);
+    super::set_last_error(cpu, done.err().unwrap_or(0));
     Some(done.is_ok() as u32)
 }
 
@@ -519,4 +521,82 @@ fn rebase_open(cpu: &mut Cpu, handle: u32, request: &Request) -> Option<Result<(
             .try_for_each(|chunk| write_file(cpu, handle, chunk).map(|_| ()))
     });
     Some(written)
+}
+
+/// Windows 98 SE accepts zero and the current process ID. Its
+/// OpenProcess handle gives TRUE with error 87 and no callbacks.
+/// A live child's ID works, but its handle and expired ID do not.
+/// Earlier OS versions follow this 98 SE behavior by choice.
+/// See tests/win32/data/enumerate-loaded-modules.
+fn enumerate_loaded_modules(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let pid = if args[0] == 0 {
+        process(cpu).id
+    } else {
+        args[0]
+    };
+    let Some(target) = cpu.bus.win32.processes.iter().find(|p| p.id == pid) else {
+        super::set_last_error(cpu, ERROR_INVALID_PARAMETER);
+        return Some(TRUE);
+    };
+
+    // Save the list before entering guest code. A callback can change
+    // the module list or save the machine in the middle of a walk.
+    // Stack the names in reverse visit order after callback and context.
+    let mut data = vec![args[1], args[2]];
+    let modules = target
+        .modules
+        .iter()
+        .filter(|m| m.flags & super::loader::DATAFILE == 0);
+    let (fixed, dynamic): (Vec<_>, Vec<_>) =
+        modules.partition(|m| m.flags & super::loader::STATIC != 0);
+    for m in fixed
+        .iter()
+        .filter(|m| m.base != target.image_base)
+        .chain(fixed.iter().filter(|m| m.base == target.image_base))
+        .chain(dynamic.iter())
+    {
+        let mut name = crate::dosstr::to_bytes(&m.name);
+        name.push(0);
+        name.resize(name.len().next_multiple_of(4), 0);
+        data.extend(name.as_chunks::<4>().0.iter().copied().map(u32::from_le_bytes));
+        data.extend([name.len() as u32, m.base, m.size]);
+    }
+    let resume = call::here(cpu);
+    next_module(cpu, resume, data);
+    None
+}
+
+fn next_module(cpu: &mut Cpu, resume: (u32, u32), mut data: Vec<u32>) {
+    if data.len() == 2 {
+        super::set_last_error(cpu, 0);
+        call::finish(cpu, resume, TRUE);
+        return;
+    }
+    let [_, _, .., len, base, size] = data[..] else {
+        call::finish(cpu, resume, FALSE);
+        return;
+    };
+    data.truncate(data.len() - 3);
+    if !len.is_multiple_of(4) || (len / 4) as usize > data.len() - 2 {
+        call::finish(cpu, resume, FALSE);
+        return;
+    }
+    let at = resume.1.wrapping_sub(len);
+    if !cpu.bus.guest_probe(at, len as usize, true) {
+        call::finish(cpu, resume, FALSE);
+        return;
+    }
+    for i in (0..len / 4).rev() {
+        cpu.bus.guest_write_32(at + 4 * i, data.pop().unwrap());
+    }
+    cpu.set_esp(at);
+    let args = [at, base, size, data[1]];
+    if !call::call(cpu, data[0], &args, call::ENUM_MODULES, resume, data) {
+        call::finish(cpu, resume, FALSE);
+    }
+}
+
+/// Windows 98 SE visits the remaining modules even on FALSE.
+pub(super) fn module_returned(cpu: &mut Cpu, _: u32, call: call::Call) {
+    next_module(cpu, call.resume, call.data);
 }

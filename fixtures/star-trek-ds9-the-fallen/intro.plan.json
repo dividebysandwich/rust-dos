@@ -1,0 +1,79 @@
+{
+ "cycles": 150000,
+ "start_time": "2000-06-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "game": {
+   "window": "hidden",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.voodoo.opengl",
+    false
+   ],
+   "answers": {
+    "/api/status": [
+     "video.voodoo.triangles",
+     "activity.flips",
+     "video.voodoo.gpu_read_backs",
+     "video.voodoo.gpu_only_jobs"
+    ]
+   }
+  },
+  "opengl": {
+   "window": "hidden",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.voodoo.opengl",
+    true
+   ],
+   "answers": {
+    "/api/status": [
+     "video.voodoo.triangles",
+     "activity.flips",
+     "video.voodoo.gpu_read_backs",
+     "video.voodoo.gpu_only_jobs"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 30000,
+   "shot": "s030000"
+  },
+  {
+   "ms": 45000,
+   "shot": "s045000"
+  },
+  {
+   "ms": 60000,
+   "shot": "s060000"
+  },
+  {
+   "ms": 75000,
+   "shot": "s075000"
+  },
+  {
+   "ms": 90000,
+   "shot": "s090000"
+  },
+  {
+   "ms": 105000,
+   "shot": "s105000"
+  },
+  {
+   "ms": 120000,
+   "shot": "s120000"
+  }
+ ]
+}

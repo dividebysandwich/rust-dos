@@ -25,6 +25,7 @@
 use super::super::surface::{self, DDPF_ZBUFFER, MEM_VIDEO, Surface};
 use super::super::{display, state};
 use crate::cpu::Cpu;
+use crate::voodoo::mirror::Plane;
 use crate::win32::glide::hw;
 use crate::win32::screen;
 
@@ -72,7 +73,7 @@ pub fn place(cpu: &mut Cpu, id: u32) -> Result<(u32, u32), Unplaced> {
     let i = match find(cpu, id, len) {
         Some(i) => i,
         None => {
-            let at = display::alloc(cpu, len).map_err(|_| Unplaced::NoRoom)?;
+            let at = super::hal::voodoo::alloc(cpu, len).map_err(|_| Unplaced::NoRoom)?;
             shadows(cpu).push(Shadow {
                 surface: id,
                 at,
@@ -85,7 +86,9 @@ pub fn place(cpu: &mut Cpu, id: u32) -> Result<(u32, u32), Unplaced> {
     };
     let sh = shadows(cpu)[i].clone();
     if !sh.ahead && sh.uniqueness != s.uniqueness {
-        load(cpu, &s, sh.at);
+        if !load_on_gpu(cpu, &s, id, sh.at) {
+            load(cpu, &s, sh.at);
+        }
         shadows(cpu)[i].uniqueness = s.uniqueness;
     }
     Ok((sh.at, s.width * 2))
@@ -142,7 +145,9 @@ pub fn expose(cpu: &mut Cpu, id: u32) {
         return;
     };
     if shadowed(cpu, &s) {
-        store(cpu, &s, at);
+        if !store_on_gpu(cpu, &s, id, at) {
+            store(cpu, &s, at);
+        }
         surface::changed(cpu, id);
     }
     let value = state(cpu).surface(id).map_or(0, |s| s.uniqueness);
@@ -180,14 +185,25 @@ pub fn fill(cpu: &mut Cpu, id: u32, rects: &[[i32; 4]], exact: u32, value: u16) 
         let x1 = r[2].clamp(0, s.width as i32) as u32;
         let y0 = r[1].clamp(0, s.height as i32) as u32;
         let y1 = r[3].clamp(0, s.height as i32) as u32;
-        if x1 <= x0 {
+        if x1 <= x0 || y1 <= y0 {
             continue;
         }
         let n = (x1 - x0) as usize;
         let shadow_row: Vec<u8> = (0..n).flat_map(|_| value.to_le_bytes()).collect();
         let mut row = vec![0u8; n * bpp as usize];
-        let at = y0 * s.pitch + x0 * bpp;
-        surface::will_read_rows(cpu, &s, at, s.pitch, y1.saturating_sub(y0), row.len());
+        // Only the shadow is a 3D buffer. Its writes must bring back
+        // the renderer's whole rows to preserve pixels beside the clear.
+        // Fetch those rows together before the first write.
+        if let Some((at, pitch)) = shadow
+            && let Some(card) = cpu.bus.voodoo.as_ref()
+        {
+            card.gpu_sync_buffer_rows(
+                at + y0 * pitch + x0 * 2,
+                pitch,
+                y1 - y0,
+                (x1 - x0) * 2,
+            );
+        }
         for y in y0..y1 {
             let offset = y * s.pitch + x0 * bpp;
             surface::read_bytes(cpu, &s, offset, &mut row);
@@ -284,6 +300,55 @@ fn store(cpu: &mut Cpu, s: &Surface, at: u32) {
         }
     }
     surface::write_rows(cpu, s, 0, width * bpp, &pixels);
+}
+
+/// `load` by the OpenGL renderer, from the surface `id` in its copy of
+/// the card's memory into its picture of the shadow at `at`
+/// (`gpu_load_buffer`). True if it did. A flip gives the back buffer
+/// other memory, which it is loaded from before the card draws again: on
+/// the CPU that read the surface every frame, the shadow and the surface
+/// stayed hot, and the card's triangles into the shadow were all drawn
+/// in software (#3128).
+fn load_on_gpu(cpu: &mut Cpu, s: &Surface, id: u32, at: u32) -> bool {
+    let Some(plane) = gpu_plane(cpu, s, id) else {
+        return false;
+    };
+    let card = cpu.bus.voodoo.as_mut();
+    card.is_some_and(|v| v.gpu_load_buffer(plane, at, s.width, s.height))
+}
+
+/// `store` by the OpenGL renderer, from its picture of the shadow at
+/// `at` into the surface `id` in its copy of the card's memory
+/// (`gpu_store_buffer`). True if it did. Read back for the CPU, the
+/// shadow would stay hot (`voodoo::gpu`): each frame's store would read
+/// it, and the card's triangles into it would all be drawn in software
+/// (Star Trek: Deep Space Nine: The Fallen, #3128). So the store goes to
+/// the GPU even where the surface is hot.
+fn store_on_gpu(cpu: &mut Cpu, s: &Surface, id: u32, at: u32) -> bool {
+    let Some(plane) = gpu_plane(cpu, s, id) else {
+        return false;
+    };
+    let card = cpu.bus.voodoo.as_mut();
+    card.is_some_and(|v| v.gpu_store_buffer(plane, at, s.width, s.height))
+}
+
+/// The surface `id` (`s`) in the card's memory, for the OpenGL renderer
+/// to load its shadow from and store it into: a render target whose
+/// channels are 8 bits each, from bit 0 on, as `voodoo::gpu` converts
+/// them. None for another format or a depth buffer, which the CPU
+/// loads and stores.
+fn gpu_plane(cpu: &mut Cpu, s: &Surface, id: u32) -> Option<Plane> {
+    let f = &s.format;
+    if (f.r, f.g, f.b) != (0xFF_0000, 0xFF00, 0xFF) || f.flags & DDPF_ZBUFFER != 0 {
+        return None;
+    }
+    let (start, stride) = surface::card_memory(cpu, id)?;
+    Some(Plane {
+        start,
+        stride,
+        bpp: s.bytes_per_pixel(),
+        tiled: false,
+    })
 }
 
 /// A pixel of 1 to 4 bytes, little-endian.
@@ -442,6 +507,44 @@ mod tests {
                 let want = widen(&s, 0x1234);
                 assert_eq!(u32::from_le_bytes(px), want, "pitch {pitch}, row {y}");
             }
+        }
+    }
+
+    #[test]
+    fn clearing_a_shadow_reads_each_band_once() {
+        use crate::win32::ddraw::Object;
+
+        let (mut cpu, s, log) = renderer_drawn(640 * 4 + 64);
+        let id = 1;
+        state(&mut cpu).objects.push(Some(Object {
+            surface: Some(s.clone()),
+            ..Object::default()
+        }));
+        let len = s.width * s.height * 2;
+        state(&mut cpu).display.blocks.push((A, len));
+        shadows(&mut cpu).push(Shadow {
+            surface: id,
+            at: A,
+            len,
+            uniqueness: s.uniqueness,
+            ahead: false,
+        });
+
+        let seed = 0xA511_2233u32;
+        for (x, y) in [(10, 4), (11, 4), (19, 6), (19, 7)] {
+            surface::write_bytes(&mut cpu, &s, y * s.pitch + x * 4, &seed.to_le_bytes());
+        }
+        let (exact, value) = color_values(&s, 0xCC87_6543);
+        assert!(fill(&mut cpu, id, &[[11, 4, 20, 7]], exact, value));
+        assert_eq!(reads(&log), [format!("read Some({}) 4..7", A / 2)]);
+
+        for (x, y, changed) in [(10, 4, false), (11, 4, true), (19, 6, true), (19, 7, false)] {
+            let mut px = [0; 4];
+            surface::read_bytes(&mut cpu, &s, y * s.pitch + x * 4, &mut px);
+            assert_eq!(u32::from_le_bytes(px), if changed { 0xA587_6543 } else { seed });
+            let mut shadow = [0; 2];
+            screen::read(&mut cpu, A + (y * s.width + x) * 2, &mut shadow);
+            assert_eq!(u16::from_le_bytes(shadow), if changed { value } else { 0x1234 });
         }
     }
 

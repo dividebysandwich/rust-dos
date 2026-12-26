@@ -1,0 +1,33 @@
+{
+  "cycles": 150000,
+  "start_time": "1999-06-01 12:00:00",
+  "click_settle_ms": 50,
+  "drives": {
+    "C": {"arg": "installed", "how": "overlay"},
+    "D": {"arg": "disc", "how": "read-only", "options": "cdrom"}
+  },
+  "setups": {
+    "s3": {
+      "window": "none",
+      "toadforce_gl": false,
+      "renderer": ["video.adapter", "svga_s3"],
+      "audio_peak": true,
+      "answers": {
+        "/api/status": ["activity.presents"],
+        "/api/win32": ["active"]
+      }
+    }
+  },
+  "stops": [
+    {"ms": 9000, "shot": "startup", "input": [{"type": "key", "key": "esc"}]},
+    {"ms": 16000, "shot": "title"},
+    {"ms": 21000, "shot": "title-animation"},
+    {"ms": 31000, "shot": "menu", "input": [
+      {"type": "mouse", "action": "click", "x": 158, "y": 379}
+    ]},
+    {"ms": 50000, "shot": "crawl"},
+    {"ms": 95000, "shot": "crawl-end"},
+    {"ms": 125000, "shot": "training-film"},
+    {"ms": 140000, "shot": "training-film-city"}
+  ]
+}

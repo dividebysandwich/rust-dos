@@ -23,8 +23,8 @@ use super::poll;
 use super::{
     DEVICE, DI_NOEFFECT, DI_OK, DIERR_ACQUIRED, DIERR_DEVICENOTREG, DIERR_INPUTLOST,
     DIERR_INVALIDPARAM, DIERR_NOTACQUIRED, DIERR_NOTBUFFERED, DIERR_NOTFOUND, DIERR_NOTINITIALIZED,
-    DIERR_OTHERAPPHASPRIO, DIERR_READONLY, DIERR_UNSUPPORTED, E_HANDLE, check_version, is_eight,
-    new_object, object_of, release_object, result, state, version_of,
+    DIERR_OTHERAPPHASPRIO, DIERR_READONLY, DIERR_UNSUPPORTED, E_HANDLE, check_version, interface,
+    is_eight, new_object, object_of, release_object, result, state, version_of,
 };
 use crate::cpu::Cpu;
 use crate::win32::com::{self, E_INVALIDARG, E_NOINTERFACE, E_OUTOFMEMORY, E_POINTER, Guid};
@@ -39,7 +39,7 @@ const fn device_iid(d1: u32) -> Guid {
     )
 }
 
-pub const IID_IDIRECT_INPUT_DEVICE_A: Guid = device_iid(0x5944_E680);
+const IID_IDIRECT_INPUT_DEVICE_A: Guid = device_iid(0x5944_E680);
 const IID_IDIRECT_INPUT_DEVICE_2A: Guid = device_iid(0x5944_E682);
 const IID_IDIRECT_INPUT_DEVICE_7A: Guid = Guid::new(
     0x57D7_C6BC,
@@ -47,27 +47,57 @@ const IID_IDIRECT_INPUT_DEVICE_7A: Guid = Guid::new(
     0x11D3,
     [0x8E, 0x9D, 0x00, 0xC0, 0x4F, 0x68, 0x44, 0xAE],
 );
-pub const IID_IDIRECT_INPUT_DEVICE_8A: Guid = Guid::new(
+const IID_IDIRECT_INPUT_DEVICE_8A: Guid = Guid::new(
     0x54D4_1080,
     0xDC15,
     0x4833,
     [0xA4, 0x1B, 0x74, 0x8F, 0x73, 0xA3, 0x81, 0x79],
 );
+const IID_IDIRECT_INPUT_DEVICE_W: Guid = device_iid(0x5944_E681);
+const IID_IDIRECT_INPUT_DEVICE_2W: Guid = device_iid(0x5944_E683);
+const IID_IDIRECT_INPUT_DEVICE_7W: Guid = Guid::new(
+    0x57D7_C6BD,
+    0x2356,
+    0x11D3,
+    [0x8E, 0x9D, 0x00, 0xC0, 0x4F, 0x68, 0x44, 0xAE],
+);
+const IID_IDIRECT_INPUT_DEVICE_8W: Guid = Guid::new(
+    0x54D4_1081,
+    0xDC15,
+    0x4833,
+    [0xA4, 0x1B, 0x74, 0x8F, 0x73, 0xA3, 0x81, 0x79],
+);
 
-/// Whether `iid` is one of a device's interfaces: DirectInput 8's
-/// devices (`eight`) have IDirectInputDevice8A alone, DINPUT's the
-/// interfaces before it.
-pub fn is_device_iid(iid: &Guid, eight: bool) -> bool {
-    if eight {
-        return [com::IID_IUNKNOWN, IID_IDIRECT_INPUT_DEVICE_8A].contains(iid);
+/// Whether `iid` is one of a device's interfaces, and whether it is a
+/// Unicode one: DirectInput 8's devices (`eight`) have
+/// IDirectInputDevice8A and 8W alone, DINPUT's the interfaces before
+/// them. IUnknown is the ANSI interface.
+pub fn device_interface(iid: &Guid, eight: bool) -> Option<bool> {
+    let (ansi, wide): (&[Guid], &[Guid]) = if eight {
+        (
+            &[com::IID_IUNKNOWN, IID_IDIRECT_INPUT_DEVICE_8A],
+            &[IID_IDIRECT_INPUT_DEVICE_8W],
+        )
+    } else {
+        (
+            &[
+                com::IID_IUNKNOWN,
+                IID_IDIRECT_INPUT_DEVICE_A,
+                IID_IDIRECT_INPUT_DEVICE_2A,
+                IID_IDIRECT_INPUT_DEVICE_7A,
+            ],
+            &[
+                IID_IDIRECT_INPUT_DEVICE_W,
+                IID_IDIRECT_INPUT_DEVICE_2W,
+                IID_IDIRECT_INPUT_DEVICE_7W,
+            ],
+        )
+    };
+    if ansi.contains(iid) {
+        Some(false)
+    } else {
+        wide.contains(iid).then_some(true)
     }
-    [
-        com::IID_IUNKNOWN,
-        IID_IDIRECT_INPUT_DEVICE_A,
-        IID_IDIRECT_INPUT_DEVICE_2A,
-        IID_IDIRECT_INPUT_DEVICE_7A,
-    ]
-    .contains(iid)
 }
 
 /// SetCooperativeLevel's flags.
@@ -170,8 +200,10 @@ pub struct Device {
     pub coop: u32,
     pub hwnd: u32,
     pub acquired: bool,
-    /// Whether it lost acquisition in exclusive mode since the program
-    /// last asked for its data: DIERR_INPUTLOST then.
+    /// Whether it lost acquisition when its window left the foreground,
+    /// and the program hasn't called Acquire or Unacquire since: reading
+    /// it gives DIERR_INPUTLOST then, as often as it is read
+    /// (fixtures/probe-dinput-focus-lost).
     pub lost: bool,
     pub format: Option<Format>,
     /// The buffer: its size and the events in it, and whether events
@@ -358,10 +390,10 @@ pub fn create_uninitialized_8(cpu: &mut Cpu, iid: &Guid, out: u32) -> u32 {
 }
 
 fn uninitialized(cpu: &mut Cpu, iid: &Guid, out: u32, eight: bool) -> u32 {
-    if !is_device_iid(iid, eight) {
+    let Some(wide) = device_interface(iid, eight) else {
         return E_NOINTERFACE;
-    }
-    let Some(this) = new_object(cpu, DEVICE, eight, 0, Some(Device::default())) else {
+    };
+    let Some(this) = new_object(cpu, DEVICE, eight, 0, Some(Device::default()), wide) else {
         return E_OUTOFMEMORY;
     };
     if !com::write_out(cpu, out, this) {
@@ -393,13 +425,13 @@ pub fn query_interface(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         if !com::write_out(cpu, out, 0) {
             return Err(E_POINTER);
         }
-        if !is_device_iid(&iid, is_eight(cpu, id)) {
-            return Err(E_NOINTERFACE);
-        }
+        let eight = is_eight(cpu, id);
+        let wide = device_interface(&iid, eight).ok_or(E_NOINTERFACE)?;
+        let it = interface(cpu, id, wide).ok_or(E_OUTOFMEMORY)?;
         if let Some(o) = state(cpu).object_mut(id) {
             o.refs += 1;
         }
-        com::write_out(cpu, out, this);
+        com::write_out(cpu, out, it);
         Ok(S_OK)
     })();
     result(r)
@@ -584,7 +616,7 @@ pub fn get_property(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             DIPROP_JOYSTICKID if d.kind >= JOYSTICK => value(d.kind - JOYSTICK),
             DIPROP_INSTANCENAME | DIPROP_PRODUCTNAME => {
                 // The names, which are the same for every version.
-                let info = objects::instance(d.kind, d.shape, objects::INSTANCE_SIZE, 0x700);
+                let info = objects::instance(d.kind, d.shape, objects::INSTANCE_SIZE, 0x700, false);
                 let from = if prop == DIPROP_INSTANCENAME { 40 } else { 300 };
                 let name: Vec<u8> = info[from..from + 260]
                     .iter()
@@ -608,7 +640,8 @@ pub fn get_property(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                 if prop == DIPROP_SCANCODE {
                     value(objects::scan_code(obj.instance() as u8))
                 } else {
-                    put_string(cpu, at, &objects::object_name(KEYBOARD, &obj));
+                    // DIPROP_KEYNAME is DirectInput 8's.
+                    put_string(cpu, at, &objects::object_name(KEYBOARD, &obj, true));
                     return Ok(DI_OK);
                 }
             }
@@ -769,10 +802,18 @@ pub fn acquire(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 fn acquire_device(cpu: &mut Cpu, this: u32) -> Result<u32, u32> {
     let id = ready(cpu, this)?;
+    acquire_id(cpu, id)
+}
+
+/// Acquire's work on the device `id`.
+fn acquire_id(cpu: &mut Cpu, id: u32) -> Result<u32, u32> {
     let d = dev(cpu, id);
     if d.acquired {
         return Ok(DI_NOEFFECT);
     }
+    // An Acquire that fails ends DIERR_INPUTLOST too: Windows 98 SE's
+    // DirectInput says DIERR_NOTACQUIRED after it.
+    d.lost = false;
     if d.format.is_none() {
         return Err(DIERR_INVALIDPARAM);
     }
@@ -803,21 +844,24 @@ fn acquire_device(cpu: &mut Cpu, this: u32) -> Result<u32, u32> {
 
 /// Unacquire.
 pub fn unacquire(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let r = (|| {
-        let id = ready(cpu, args[0])?;
-        let d = dev(cpu, id);
-        if !d.acquired {
-            return Ok(DI_NOEFFECT);
-        }
-        d.acquired = false;
-        Ok(DI_OK)
-    })();
+    let r = ready(cpu, args[0]).map(|id| unacquire_id(cpu, id));
     result(r)
 }
 
+/// Unacquire's work on the device `id`.
+fn unacquire_id(cpu: &mut Cpu, id: u32) -> u32 {
+    let d = dev(cpu, id);
+    d.lost = false;
+    if !d.acquired {
+        return DI_NOEFFECT;
+    }
+    d.acquired = false;
+    DI_OK
+}
+
 /// The error for reading a device that isn't acquired.
-fn not_acquired(d: &mut Device) -> u32 {
-    if std::mem::take(&mut d.lost) {
+fn not_acquired(d: &Device) -> u32 {
+    if d.lost {
         DIERR_INPUTLOST
     } else {
         DIERR_NOTACQUIRED
@@ -825,57 +869,70 @@ fn not_acquired(d: &mut Device) -> u32 {
 }
 
 /// GetDeviceState(size, data): the data format filled with the device's
-/// state.
+/// state. A call that found no relative motion to take changed nothing
+/// but the data, which it writes the same until an input comes, and an
+/// idle proof goes through it (`poll::quietly`), as through Acquire:
+/// Galapagos reads its keyboard's and its mouse's state in the loop that
+/// waits for each frame of its intro film (#2684).
 pub fn get_device_state(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (this, size, at) = (args[0], args[1], args[2]);
-    let r = (|| {
-        let id = ready(cpu, this)?;
-        poll::refresh(cpu);
-        let d = dev(cpu, id);
-        if !d.acquired {
-            return Err(not_acquired(d));
-        }
-        let Some(format) = d.format.clone() else {
-            return Err(DIERR_NOTACQUIRED);
-        };
-        if size != format.size {
-            return Err(DIERR_INVALIDPARAM);
-        }
-        if at == 0 || !cpu.bus.guest_probe(at, size as usize, true) {
-            return Err(E_POINTER);
-        }
-        let mut data = vec![0u8; size as usize];
-        for &pov in &format.povs {
-            data[pov as usize..pov as usize + 4].copy_from_slice(&u32::MAX.to_le_bytes());
-        }
-        let values = state_values(cpu, id);
-        for (k, &ofs) in format.offsets.iter().enumerate() {
-            if ofs == NONE {
-                continue;
-            }
-            let (value, wide) = values[k];
-            let ofs = ofs as usize;
-            if wide {
-                data[ofs..ofs + 4].copy_from_slice(&value.to_le_bytes());
-            } else {
-                data[ofs] = value as u8;
-            }
-        }
-        cpu.bus.guest_write_bytes(at, &data);
-        Ok(DI_OK)
-    })();
+    let r = poll::quietly(cpu, |cpu| {
+        let r = device_state(cpu, args);
+        (r.map(|_| DI_OK), r == Ok(true))
+    });
     result(r)
+}
+
+/// GetDeviceState's work: whether reading the state left the device's
+/// motion as it was, as when a relative mouse's or joystick's axes had
+/// none to take.
+fn device_state(cpu: &mut Cpu, args: &[u32]) -> Result<bool, u32> {
+    let (this, size, at) = (args[0], args[1], args[2]);
+    let id = ready(cpu, this)?;
+    poll::refresh(cpu);
+    let d = dev(cpu, id);
+    if !d.acquired {
+        return Err(not_acquired(d));
+    }
+    let Some(format) = d.format.clone() else {
+        return Err(DIERR_NOTACQUIRED);
+    };
+    if size != format.size {
+        return Err(DIERR_INVALIDPARAM);
+    }
+    if at == 0 || !cpu.bus.guest_probe(at, size as usize, true) {
+        return Err(E_POINTER);
+    }
+    let mut data = vec![0u8; size as usize];
+    for &pov in &format.povs {
+        data[pov as usize..pov as usize + 4].copy_from_slice(&u32::MAX.to_le_bytes());
+    }
+    let (values, took) = state_values(cpu, id);
+    for (k, &ofs) in format.offsets.iter().enumerate() {
+        if ofs == NONE {
+            continue;
+        }
+        let (value, wide) = values[k];
+        let ofs = ofs as usize;
+        if wide {
+            data[ofs..ofs + 4].copy_from_slice(&value.to_le_bytes());
+        } else {
+            data[ofs] = value as u8;
+        }
+    }
+    cpu.bus.guest_write_bytes(at, &data);
+    Ok(!took)
 }
 
 /// The value of each object of the device `id` as GetDeviceState gives
 /// it, and whether it takes four bytes; the relative axes' motion is
-/// taken.
-fn state_values(cpu: &mut Cpu, id: u32) -> Vec<(u32, bool)> {
+/// taken. Also whether there was any to take: a relative axis that had
+/// moved since the last read, which the read then reset.
+fn state_values(cpu: &mut Cpu, id: u32) -> (Vec<(u32, bool)>, bool) {
     let kind = dev(cpu, id).kind;
     match kind {
         KEYBOARD => {
             let held = cpu.bus.kbd.held_keys();
-            dev(cpu, id)
+            let values: Vec<(u32, bool)> = dev(cpu, id)
                 .objects()
                 .iter()
                 .map(|o| {
@@ -883,35 +940,40 @@ fn state_values(cpu: &mut Cpu, id: u32) -> Vec<(u32, bool)> {
                     let down = held[key / 64] >> (key % 64) & 1 != 0;
                     (if down { 0x80 } else { 0 }, false)
                 })
-                .collect()
+                .collect();
+            (values, false)
         }
         MOUSE => {
             let buttons = cpu.bus.mouse.buttons;
             let d = dev(cpu, id);
-            let axes = if d.relative {
-                std::mem::take(&mut d.moved)
+            let (axes, took) = if d.relative {
+                let moved = std::mem::take(&mut d.moved);
+                (moved, moved != [0, 0])
             } else {
-                d.position
+                (d.position, false)
             };
             let mut values: Vec<(u32, bool)> = axes.iter().map(|&v| (v as u32, true)).collect();
             values.extend((0..3).map(|b| ((buttons >> b & 1) as u32 * 0x80, false)));
-            values
+            (values, took)
         }
         _ => {
             let (counts, buttons) = poll::joystick_raw(cpu, kind - JOYSTICK);
             let d = dev(cpu, id);
             let now = d.joystick_values(&counts);
             let mut values = Vec::new();
+            let mut took = false;
             for (a, v) in d.axes.iter_mut().zip(now) {
                 let value = if d.relative {
-                    v.wrapping_sub(std::mem::replace(&mut a.base, v))
+                    let moved = v.wrapping_sub(std::mem::replace(&mut a.base, v));
+                    took |= moved != 0;
+                    moved
                 } else {
                     v
                 };
                 values.push((value as u32, true));
             }
             values.extend((0..d.shape.1).map(|b| ((buttons >> b & 1) * 0x80, false)));
-            values
+            (values, took)
         }
     }
 }
@@ -1099,6 +1161,15 @@ pub fn set_cooperative_level(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// GetObjectInfo(info, obj, how): DIDEVICEOBJECTINSTANCEA.
 pub fn get_object_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    object_info(cpu, args, false)
+}
+
+/// The Unicode interface's GetObjectInfo: DIDEVICEOBJECTINSTANCEW.
+pub fn get_object_info_w(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    object_info(cpu, args, true)
+}
+
+fn object_info(cpu: &mut Cpu, args: &[u32], wide: bool) -> Option<u32> {
     let (this, at, obj, how) = (args[0], args[1], args[2], args[3]);
     let r = (|| {
         let id = ready(cpu, this)?;
@@ -1106,7 +1177,7 @@ pub fn get_object_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             return Err(E_POINTER);
         }
         let size = cpu.bus.guest_read_32(at);
-        if size != objects::OBJECT_SIZE && size != objects::OBJECT_SIZE_DX3 {
+        if !objects::OBJECT_SIZES.contains(&(size, wide)) {
             return Err(DIERR_INVALIDPARAM);
         }
         let d = dev(cpu, id);
@@ -1119,7 +1190,9 @@ pub fn get_object_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
         .ok_or(DIERR_NOTFOUND)?;
         let ofs = d.offset(k).unwrap_or(objs[k].ofs);
-        let bytes = objects::object_instance(d.kind, &objs[k], ofs, size);
+        let (kind, obj) = (d.kind, objs[k]);
+        let eight = is_eight(cpu, id);
+        let bytes = objects::object_instance(kind, &obj, ofs, size, wide, eight);
         if !cpu.bus.guest_probe(at, size as usize, true) {
             return Err(E_POINTER);
         }
@@ -1131,6 +1204,15 @@ pub fn get_object_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// GetDeviceInfo(info): DIDEVICEINSTANCEA.
 pub fn get_device_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    device_info(cpu, args, false)
+}
+
+/// The Unicode interface's GetDeviceInfo: DIDEVICEINSTANCEW.
+pub fn get_device_info_w(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    device_info(cpu, args, true)
+}
+
+fn device_info(cpu: &mut Cpu, args: &[u32], wide: bool) -> Option<u32> {
     let (this, at) = (args[0], args[1]);
     let r = (|| {
         let id = ready(cpu, this)?;
@@ -1138,7 +1220,7 @@ pub fn get_device_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             return Err(E_POINTER);
         }
         let size = cpu.bus.guest_read_32(at);
-        if size != objects::INSTANCE_SIZE && size != objects::INSTANCE_SIZE_DX3 {
+        if !objects::INSTANCE_SIZES.contains(&(size, wide)) {
             return Err(DIERR_INVALIDPARAM);
         }
         if !cpu.bus.guest_probe(at, size as usize, true) {
@@ -1146,7 +1228,7 @@ pub fn get_device_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
         let version = version_of(cpu, id);
         let d = dev(cpu, id);
-        let bytes = objects::instance(d.kind, d.shape, size, version);
+        let bytes = objects::instance(d.kind, d.shape, size, version, wide);
         cpu.bus.guest_write_bytes(at, &bytes);
         Ok(DI_OK)
     })();
@@ -1182,7 +1264,8 @@ pub fn initialize(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             return Err(DIERR_ACQUIRED);
         }
         let (parent, event) = (d.parent, d.event);
-        let shape = objects::shape(cpu, kind);
+        let eight = is_eight(cpu, id);
+        let shape = objects::shape(cpu, kind, eight);
         *dev(cpu, id) = Device {
             event,
             ..Device::new(parent, kind, shape)
@@ -1259,22 +1342,33 @@ pub fn action_map(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// Poll: the devices are read; DI_NOEFFECT for those that don't need
-/// polling, the keyboard and the mouse.
+/// polling, the keyboard and the mouse. A call that succeeded changed
+/// nothing but what reading the devices changes, which `poll::quietly`
+/// compares, and an idle proof goes through it, as through
+/// GetDeviceState: a program that polls its joystick before each read
+/// of its state does it in every pass of its loops (#2712).
 pub fn poll_device(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let r = (|| {
-        let id = ready(cpu, args[0])?;
-        poll::refresh(cpu);
-        let d = dev(cpu, id);
-        if !d.acquired {
-            return Err(not_acquired(d));
-        }
-        Ok(if d.kind >= JOYSTICK {
-            DI_OK
-        } else {
-            DI_NOEFFECT
-        })
-    })();
+    let r = poll::quietly(cpu, |cpu| {
+        let r = poll_one(cpu, args[0]);
+        let kept = r.is_ok();
+        (r, kept)
+    });
     result(r)
+}
+
+/// Poll's work.
+fn poll_one(cpu: &mut Cpu, this: u32) -> Result<u32, u32> {
+    let id = ready(cpu, this)?;
+    poll::refresh(cpu);
+    let d = dev(cpu, id);
+    if !d.acquired {
+        return Err(not_acquired(d));
+    }
+    Ok(if d.kind >= JOYSTICK {
+        DI_OK
+    } else {
+        DI_NOEFFECT
+    })
 }
 
 /// SendDeviceData(size, data, count, flags): the devices have nothing
@@ -1333,3 +1427,32 @@ crate::state_fields!(Format {
     offsets,
     povs
 });
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Reading a device that lost acquisition because its window left
+    /// the foreground gives DIERR_INPUTLOST, exclusive or not, as often
+    /// as it is read, until Acquire or Unacquire; DIERR_NOTACQUIRED then,
+    /// as Windows 98 SE gives (fixtures/probe-dinput-focus-lost).
+    #[test]
+    fn a_device_that_left_the_foreground_reads_as_lost_until_acquire_or_unacquire() {
+        for exclusive in [false, true] {
+            for unacquire in [false, true] {
+                let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+                let id = super::super::acquired_mouse(&mut cpu, exclusive);
+                poll::check_foreground(&mut cpu);
+                assert!(!dev(&mut cpu, id).acquired);
+                assert_eq!(not_acquired(dev(&mut cpu, id)), DIERR_INPUTLOST);
+                assert_eq!(not_acquired(dev(&mut cpu, id)), DIERR_INPUTLOST);
+                if unacquire {
+                    assert_eq!(unacquire_id(&mut cpu, id), DI_NOEFFECT);
+                } else {
+                    assert_eq!(acquire_id(&mut cpu, id), Err(DIERR_OTHERAPPHASPRIO));
+                }
+                assert_eq!(not_acquired(dev(&mut cpu, id)), DIERR_NOTACQUIRED);
+            }
+        }
+    }
+}

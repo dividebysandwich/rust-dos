@@ -1,7 +1,8 @@
-use rust_dos::command::{CommandDispatcher, DirSwitches, parse_dir_args, split_command};
+use rust_dos::command::{CommandDispatcher, DirSwitches, parse_dir_args, split_command, unquote};
 use rust_dos::cpu::Cpu;
 use rust_dos::shell::{ShellWait, feed_wait, take_key};
 use rust_dos::disk::{DriveKind, MountOptions};
+use rust_dos::diskimage::DiskImage;
 use std::fs;
 use std::path::PathBuf;
 
@@ -194,7 +195,6 @@ fn mount_lists_mounts_and_unmounts() {
     assert_eq!(run(&mut cpu, "MOUNT -u a"), "Drive A: has been unmounted");
     assert!(!cpu.bus.disk.is_mounted(0));
     assert_eq!(cpu.bus.read_16(0x0410) & 1, 0);
-    assert_eq!(run(&mut cpu, "MOUNT -u c"), "Drive C: cannot be unmounted");
     assert_eq!(run(&mut cpu, "MOUNT -u z"), "Drive Z: cannot be unmounted");
 
     let out = run(&mut cpu, "MOUNT e");
@@ -210,6 +210,27 @@ fn mount_lists_mounts_and_unmounts() {
         "{}",
         out
     );
+}
+
+#[test]
+fn unmount_c_releases_the_old_folder_before_mounting_another() {
+    let base = scratch("replace_c", &["old", "DOS Files"]);
+    fs::write(base.join("old/MARK.TXT"), "original").unwrap();
+    fs::write(base.join("DOS Files/MARK.TXT"), "replacement").unwrap();
+    let mut cpu = Cpu::new(base.join("old"));
+    let mount = format!("MOUNT C \"{}\"", base.join("DOS Files").display());
+
+    assert!(run(&mut cpu, &mount).contains("MOUNT -u C"));
+    assert_eq!(run(&mut cpu, "TYPE C:\\MARK.TXT"), "original");
+    let handle = cpu.bus.disk.open_file("C:\\MARK.TXT", 0, 0).unwrap();
+    assert_eq!(run(&mut cpu, "MOUNT -u C"), "Drive C: has been unmounted");
+    assert_eq!(run(&mut cpu, "CD"), "Z:\\");
+    assert!(cpu.bus.disk.read_file(handle, 1).is_err());
+    assert_eq!(run(&mut cpu, "TYPE C:\\MARK.TXT"), "File not found - C:\\MARK.TXT");
+    assert!(run(&mut cpu, &mount).starts_with("Drive C: is mounted"));
+    run(&mut cpu, "C:");
+    assert_eq!(run(&mut cpu, "TYPE MARK.TXT"), "replacement");
+    assert_eq!(fs::read_to_string(base.join("old/MARK.TXT")).unwrap(), "original");
 }
 
 #[test]
@@ -286,6 +307,51 @@ fn dir_switches_follow_the_path_or_each_other() {
     assert_eq!(switches, DirSwitches { wide: true, pause: false, bare: true });
 }
 
+#[test]
+fn dir_takes_a_quoted_path() {
+    // Windows 98 SE's COMMAND.COM lists `DIR "C:\PRB\N\Square Soft, Inc"`
+    // (a probe in 86Box), and a switch may follow the closing quote.
+    let (switches, path) = parse_dir_args("\"C:\\Program Files\\Square Soft, Inc\"/B");
+    assert_eq!(path, "C:\\Program Files\\Square Soft, Inc");
+    assert!(switches.bare);
+    let (switches, path) = parse_dir_args("/w C:\\\"Program Files\"\\GAME");
+    assert_eq!(path, "C:\\Program Files\\GAME");
+    assert!(switches.wide);
+
+    let base = scratch("dir_quoted", &["c", "d/Square Soft, Inc/Game Dir"]);
+    let mut cpu = Cpu::new(base.join("c"));
+    cpu.bus
+        .mount_drive(3, &base.join("d"), MountOptions::default(), false)
+        .unwrap();
+    let out = run(&mut cpu, "DIR \"D:\\Square Soft, Inc\"");
+    assert!(out.contains("GAMEDI~1     <DIR>"), "{}", out);
+    assert!(!out.contains("File not found"), "{}", out);
+    let out = run(&mut cpu, "DIR \"D:\\Square Soft, Inc\" /B");
+    assert_eq!(out.trim(), "GAMEDI~1", "{}", out);
+}
+
+#[test]
+fn dir_takes_a_quoted_long_path_on_a_disk_image() {
+    // DOS's 8.3 names can't find "Square Soft, Inc" on a FAT disk, where
+    // the probe in fixtures/probe-host-aliases listed it: DIR looks again
+    // by long names, as CD does.
+    let base = scratch("dir_quoted_image", &["c"]);
+    let mut cpu = Cpu::new(base.join("c"));
+    let image = DiskImage::blank_hard_disk("long.img", 8 << 20, None).unwrap();
+    cpu.bus.mount_disk_image(3, image, MountOptions::default()).unwrap();
+    for folder in [r"D:\Square Soft, Inc", r"D:\Square Soft, Inc\Game Dir"] {
+        cpu.bus.disk.long_name_call(|disk| disk.create_directory(folder)).unwrap();
+    }
+    let out = run(&mut cpu, "DIR \"D:\\Square Soft, Inc\"");
+    assert!(out.contains("GAMEDI~1     <DIR>"), "{}", out);
+    assert!(!out.contains("File not found"), "{}", out);
+    let out = run(&mut cpu, "DIR \"D:\\Square Soft, Inc\" /B");
+    assert_eq!(out.trim(), "GAMEDI~1", "{}", out);
+    // A pattern that matches nothing there still finds nothing.
+    let out = run(&mut cpu, "DIR \"D:\\Square Soft, Inc\\*.EXE\"");
+    assert!(out.ends_with("File not found"), "{}", out);
+}
+
 /// D: with MANY, which holds SUB and 30 files.
 fn many_files(name: &str) -> Box<Cpu> {
     let base = scratch(name, &["c", "d/MANY/SUB"]);
@@ -315,22 +381,29 @@ fn dir_wide_lists_five_names_to_a_line() {
         assert!(line.len() > 60 && line.len() <= 74, "{:?}", line);
     }
     assert_eq!(names[6].split_whitespace().count(), 3, "{:?}", names[6]);
-    let all: Vec<&str> = names.iter().flat_map(|l| l.split_whitespace()).collect();
-    assert_eq!(all.len(), 33);
-    assert!(all.contains(&"[.]") && all.contains(&"[..]") && all.contains(&"[SUB]"), "{:?}", all);
-    assert!(all.contains(&"FILE07.TXT"), "{:?}", all);
+    check_wide_names(names.iter().copied());
     assert_eq!(lines[10].trim(), "30 file(s)             30 bytes");
     assert!(lines[11].ends_with(" bytes free"), "{}", lines[11]);
     assert_eq!(lines.len(), 12);
+}
+
+fn check_wide_names<'a>(lines: impl Iterator<Item = &'a str>) {
+    let mut names: Vec<_> = lines.flat_map(str::split_whitespace).collect();
+    names.sort_unstable();
+    let mut expected: Vec<_> = (1..=30).map(|i| format!("FILE{i:02}.TXT")).collect();
+    expected.extend(["[.]", "[..]", "[SUB]"].map(String::from));
+    expected.sort_unstable();
+    assert_eq!(names, expected);
 }
 
 #[test]
 fn dir_bare_lists_the_names_alone() {
     let mut cpu = many_files("dir_bare");
     let out = run(&mut cpu, "DIR D:\\MANY\\FILE0*.TXT /B");
-    let lines: Vec<&str> = out.lines().collect();
-    assert_eq!(lines.len(), 9, "{}", out);
-    assert!(lines.iter().all(|l| l.starts_with("FILE0") && l.ends_with(".TXT")), "{}", out);
+    let mut lines: Vec<_> = out.lines().collect();
+    lines.sort_unstable();
+    let expected: Vec<_> = (1..=9).map(|i| format!("FILE0{i}.TXT")).collect();
+    assert_eq!(lines, expected);
 }
 
 #[test]
@@ -367,6 +440,7 @@ fn dir_wide_pauses_by_the_text_modes_rows() {
     assert_eq!(lines.len(), 9, "{}", out);
     assert!(lines[7].starts_with("FILE"), "{}", out);
     assert_eq!(lines[8], "Press any key to continue . . .");
+    let first_page = lines[3..8].iter().copied();
 
     clear_screen(&mut cpu);
     assert!(take_key(&mut cpu, b'x' as u16));
@@ -376,6 +450,8 @@ fn dir_wide_pauses_by_the_text_modes_rows() {
     assert_eq!(lines[1], "(continuing D:\\MANY)");
     assert_eq!(lines.len(), 6, "{}", out);
     assert!(lines[4].ends_with(" bytes"), "{}", out);
+    check_wide_names(first_page.chain(lines[2..4].iter().copied()));
+    assert!(cpu.shell_wait.is_none());
 }
 
 #[test]
@@ -485,7 +561,7 @@ fn type_reads_drive_qualified_paths() {
         .unwrap();
 
     assert_eq!(run(&mut cpu, "TYPE D:\\SUB\\A.TXT"), "line one\nline two");
-    assert_eq!(run(&mut cpu, "TYPE D:\\SUB\\NONE.TXT"), "File not found");
+    assert_eq!(run(&mut cpu, "TYPE D:\\SUB\\NONE.TXT"), "File not found - D:\\SUB\\NONE.TXT");
 }
 
 #[test]
@@ -499,7 +575,7 @@ fn autoexec_lines_queue_before_autoexec_bat() {
     let mut cpu = Cpu::new(base.join("c"));
     cpu.bus.disk.set_current_drive(25); // AUTOEXEC.BAT is found on C: regardless
 
-    cpu.queue_batch_lines(["MOUNT A floppy", "  ", "rem comment", "A:"]);
+    cpu.queue_host_lines(["MOUNT A floppy", "  ", "rem comment", "A:"]);
     assert!(cpu.queue_batch_file("C:\\AUTOEXEC.BAT"));
     assert_eq!(cpu.batch.pending_lines(), ["MOUNT A floppy", "rem comment", "A:", "@ECHO OFF", "REM setup", "GAME"]);
 }
@@ -548,6 +624,154 @@ fn command_names_end_where_command_com_ends_them() {
     assert_eq!(split_command("C:\\GAMES\\GO.BAT 1"), ("C:\\GAMES\\GO.BAT", " 1"));
     assert_eq!(split_command("D:"), ("D:", ""));
     assert_eq!(split_command("  VER"), ("VER", ""));
+    // Text in quotes is part of the name, spaces included, and so is
+    // what follows the closing quote. The name keeps its quotes, which
+    // `unquote` takes off.
+    assert_eq!(
+        split_command("\"C:\\Program Files\\Game\\GAME.EXE\" -x"),
+        ("\"C:\\Program Files\\Game\\GAME.EXE\"", " -x")
+    );
+    assert_eq!(
+        split_command("\"C:\\Program Files\"\\GO.BAT 1"),
+        ("\"C:\\Program Files\"\\GO.BAT", " 1")
+    );
+    assert_eq!(split_command("\"GO.BAT\"x y"), ("\"GO.BAT\"x", " y"));
+    assert_eq!(split_command("\"C:\\No End"), ("\"C:\\No End", ""));
+    assert_eq!(split_command("\"ECHO\".x"), ("\"ECHO\".x", ""));
+    assert_eq!(unquote("\"C:\\Program Files\"\\GO.BAT"), "C:\\Program Files\\GO.BAT");
+}
+
+#[test]
+fn the_last_program_is_kept_with_its_full_path() {
+    // The almanac looks a game's program up at its next start, when the
+    // folder it was started in isn't the current one.
+    let base = scratch("last_program_path", &["c/GAME"]);
+    // INT 20h: a program that ends at once.
+    fs::write(base.join("c/GAME/PLAY.COM"), [0xCD, 0x20]).unwrap();
+    let mut cpu = Cpu::new(base.join("c"));
+    rust_dos::exec::run_command_line(&mut cpu, "CD GAME");
+    rust_dos::exec::run_command_line(&mut cpu, "play");
+    let last = cpu.almanac.last_program.as_deref();
+    assert_eq!(last, Some("C:\\GAME\\PLAY.COM"));
+}
+
+#[test]
+fn a_program_named_in_quotes_runs_from_a_long_path() {
+    // A player types the program's long path in quotes, as Windows 98's
+    // COMMAND.COM takes it.
+    let base = scratch("quoted_program", &["c/Program Files/My Game"]);
+    // INT 20h: a program that ends at once.
+    fs::write(base.join("c/Program Files/My Game/PLAY.COM"), [0xCD, 0x20]).unwrap();
+    let mut cpu = Cpu::new(base.join("c"));
+    clear_screen(&mut cpu);
+    rust_dos::exec::run_command_line(&mut cpu, "\"C:\\Program Files\\My Game\\PLAY.COM\" /x");
+    assert_eq!(screen(&cpu), "");
+    let loaded = |cpu: &Cpu| {
+        cpu.almanac
+            .last_program
+            .as_deref()
+            .is_some_and(|path| path.to_ascii_uppercase().ends_with("\\PLAY.COM"))
+    };
+    assert!(loaded(&cpu), "{:?}", cpu.almanac.last_program);
+    // Without the quotes the name ends at the space.
+    clear_screen(&mut cpu);
+    rust_dos::exec::run_command_line(&mut cpu, "C:\\Program Files\\My Game\\PLAY.COM");
+    assert_eq!(screen(&cpu), "Bad command or file name.");
+    // Windows 98's COMMAND.COM joins what follows the closing quote to
+    // the name.
+    cpu.almanac.last_program = None;
+    clear_screen(&mut cpu);
+    rust_dos::exec::run_command_line(&mut cpu, "\"C:\\Program Files\\My Game\"\\PLAY.COM x");
+    assert_eq!(screen(&cpu), "");
+    assert!(loaded(&cpu), "{:?}", cpu.almanac.last_program);
+    clear_screen(&mut cpu);
+    rust_dos::exec::run_command_line(&mut cpu, "\"C:\\Program Files\\My Game\\PLAY.COM\"x y");
+    assert_eq!(screen(&cpu), "Bad command or file name.");
+    // `""` alone does nothing there, and `"" X` names no program.
+    clear_screen(&mut cpu);
+    rust_dos::exec::run_command_line(&mut cpu, "\"\"");
+    assert_eq!(screen(&cpu), "");
+    rust_dos::exec::run_command_line(&mut cpu, "\"\" PLAY");
+    assert_eq!(screen(&cpu), "Bad command or file name.");
+    // A built-in's name in quotes is no built-in there, but a drive's is.
+    clear_screen(&mut cpu);
+    rust_dos::exec::run_command_line(&mut cpu, "\"ECHO\" hi");
+    assert_eq!(screen(&cpu), "Bad command or file name.");
+    clear_screen(&mut cpu);
+    rust_dos::exec::run_command_line(&mut cpu, "\"C:\"");
+    assert_eq!(screen(&cpu), "");
+    // A line that starts with a switch names nothing to run.
+    rust_dos::exec::run_command_line(&mut cpu, "/W");
+    assert_eq!(screen(&cpu), "");
+
+    // LOADHIGH takes a name in quotes too.
+    let mut cpu = Cpu::new(base.join("c"));
+    clear_screen(&mut cpu);
+    rust_dos::exec::run_command_line(&mut cpu, "LH \"C:\\Program Files\\My Game\\PLAY.COM\" /x");
+    assert!(!screen(&cpu).contains("Bad command"), "{}", screen(&cpu));
+    assert!(loaded(&cpu), "{:?}", cpu.almanac.last_program);
+
+    // LOADHIGH's program is never a built-in, so a name that starts
+    // with one keeps its extension, quotes in its arguments or not.
+    fs::write(base.join("c/MEM.COM"), [0xCD, 0x20]).unwrap();
+    let mut cpu = Cpu::new(base.join("c"));
+    rust_dos::exec::run_command_line(&mut cpu, "LH MEM.COM \"a b\"");
+    let at = cpu.get_physical_addr(cpu.current_psp, 0x80);
+    let tail: Vec<u8> = (0..cpu.bus.read_8(at) as usize)
+        .map(|n| cpu.bus.read_8(at + 1 + n))
+        .collect();
+    assert_eq!(String::from_utf8_lossy(&tail), " \"a b\"");
+}
+
+/// The path after the environment of a program that the prompt starts has
+/// 8.3 names, as on Windows 98 SE (fixtures/probe-dos-command-line).
+#[test]
+fn a_program_finds_its_path_in_8_3_names() {
+    let base = scratch("short_program_path", &["My Folder"]);
+    fs::write(base.join("My Folder/LONGTAIL.COM"), [0xCD, 0x20]).unwrap();
+    let mut cpu = Cpu::new(base);
+    rust_dos::exec::run_command_line(&mut cpu, "\"My Folder\\LONGTAIL\" -a");
+    let psp = cpu.get_physical_addr(cpu.current_psp, 0);
+    let environment = cpu.bus.read_16(psp + 0x2C);
+    let at = cpu.get_physical_addr(environment, 0);
+    let block: Vec<u8> = (0..1024).map(|n| cpu.bus.read_8(at + n)).collect();
+    let end = block.windows(2).position(|w| w == [0, 0]).unwrap() + 4;
+    let path = block[end..].split(|&b| b == 0).next().unwrap();
+    assert_eq!(String::from_utf8_lossy(path), "C:\\MYFOLD~1\\LONGTAIL.COM");
+}
+
+/// A program's command tail is what follows its name, blanks before and
+/// after the arguments too, as on Windows 98 SE
+/// (fixtures/probe-dos-command-line).
+#[test]
+fn a_program_gets_its_arguments_as_they_were_typed() {
+    let base = scratch("raw_command_tail", &["c"]).join("c");
+    fs::write(base.join("T.COM"), [0xCD, 0x20]).unwrap();
+    for (line, given) in [
+        ("T", ""),
+        ("T -a b", " -a b"),
+        ("T   -a  b  ", "   -a  b  "),
+        ("\"T\"  -a", "  -a"),
+        ("T/x", "/x"),
+        ("T,a", ",a"),
+        ("T   ", "   "),
+        ("T >X -b", "  -b"),
+        ("T -a <NUL >X", " -a  "),
+        ("T|T", ""),
+        ("T -a | T", " -a "),
+        ("CALL T  -a  ", "  -a  "),
+        ("LH T /x", " /x"),
+        ("LH T   -a  ", "   -a  "),
+        ("IF EXIST T.COM T  -a  ", "  -a  "),
+    ] {
+        let mut cpu = Cpu::new(base.clone());
+        rust_dos::exec::run_command_line(&mut cpu, line);
+        let at = cpu.get_physical_addr(cpu.current_psp, 0x80);
+        let tail: Vec<u8> = (0..cpu.bus.read_8(at) as usize)
+            .map(|n| cpu.bus.read_8(at + 1 + n))
+            .collect();
+        assert_eq!(String::from_utf8_lossy(&tail), given, "{line}");
+    }
 }
 
 #[test]
@@ -666,6 +890,15 @@ fn copy_copies_files_to_names_and_directories() {
     fs::write(base.join("c/A.TXT"), b"alpha").unwrap();
     fs::write(base.join("c/B.TXT"), b"beta\x1Ajunk").unwrap();
     fs::write(base.join("c/LONG.TXT"), b"a much longer file than alpha").unwrap();
+    // A freshly created destination would otherwise have almost the
+    // same timestamp even if COPY skipped setting it.
+    let when = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000_000);
+    fs::File::options()
+        .write(true)
+        .open(base.join("c/A.TXT"))
+        .unwrap()
+        .set_modified(when)
+        .unwrap();
     let mut cpu = Cpu::new(base.join("c"));
 
     assert_eq!(run(&mut cpu, "COPY A.TXT NEW.TXT"), "        1 file(s) copied");
@@ -674,20 +907,31 @@ fn copy_copies_files_to_names_and_directories() {
     run(&mut cpu, "COPY A.TXT LONG.TXT");
     assert_eq!(fs::read(base.join("c/LONG.TXT")).unwrap(), b"alpha");
     // Into a directory, with wildcards, keeping the date and time.
-    let when = fs::metadata(base.join("c/A.TXT")).unwrap().modified().unwrap();
     assert_eq!(run(&mut cpu, "COPY *.TXT DEST"), "A.TXT\nB.TXT\nLONG.TXT\nNEW.TXT\n        4 file(s) copied");
     assert_eq!(fs::read(base.join("c/dest/B.TXT")).unwrap(), b"beta\x1Ajunk", "binary by default");
     let copied = fs::metadata(base.join("c/dest/A.TXT")).unwrap().modified().unwrap();
-    assert!(copied.duration_since(when).unwrap_or_else(|e| e.duration()).as_secs() < 3);
+    assert_eq!(copied, when);
     // A destination with wildcards takes the names.
     run(&mut cpu, "COPY DEST\\*.TXT SUB\\*.BAK");
     assert_eq!(fs::read(base.join("c/sub/A.BAK")).unwrap(), b"alpha");
     // Joining, as text up to the end of file mark.
     assert_eq!(run(&mut cpu, "COPY A.TXT+B.TXT AB.TXT"), "A.TXT\nB.TXT\n        1 file(s) copied");
-    assert_eq!(fs::read(base.join("c/AB.TXT")).unwrap(), b"alphabeta");
+    assert_eq!(fs::read(base.join("c/AB.TXT")).unwrap(), b"alphabeta\x1A");
     assert_eq!(run(&mut cpu, "COPY A.TXT A.TXT"), "File cannot be copied onto itself\n        0 file(s) copied");
+    assert_eq!(fs::read(base.join("c/A.TXT")).unwrap(), b"alpha");
     assert_eq!(run(&mut cpu, "COPY NONE.TXT X.TXT"), "File not found - NONE.TXT\n        0 file(s) copied");
+    assert!(!base.join("c/X.TXT").try_exists().unwrap());
     assert_eq!(run(&mut cpu, "COPY A.TXT CON"), "alpha        1 file(s) copied");
+    // Joined files get no end of file mark on the screen, an arrow there.
+    assert_eq!(
+        run(&mut cpu, "COPY A.TXT+B.TXT CON"),
+        "A.TXT\nB.TXT\nalphabeta        1 file(s) copied"
+    );
+    // Files to join that aren't there are passed over without a word.
+    assert_eq!(
+        run(&mut cpu, "COPY NONE.TXT+NIL.TXT X.TXT"),
+        "        0 file(s) copied"
+    );
 }
 
 #[test]
@@ -698,16 +942,25 @@ fn del_ren_md_rd_and_vol() {
     }
     let mut cpu = Cpu::new(base.join("c"));
     run(&mut cpu, "REN *.TXT *.BAK");
-    assert!(base.join("c/ONE.BAK").is_file() && base.join("c/TWO.BAK").is_file());
-    assert_eq!(run(&mut cpu, "REN NONE.X Y.X"), "Duplicate file name or file not found");
+    for stem in ["ONE", "TWO"] {
+        let old = format!("{stem}.TXT");
+        assert!(!base.join("c").join(&old).try_exists().unwrap(), "{old}");
+        let new = base.join("c").join(format!("{stem}.BAK"));
+        assert_eq!(fs::read(new).unwrap(), old.as_bytes(), "{stem}");
+    }
+    assert_eq!(run(&mut cpu, "REN NONE.X Y.X"), "File not found - NONE.X");
     run(&mut cpu, "DEL *.BAK");
-    assert!(!base.join("c/ONE.BAK").exists() && base.join("c/KEEP.DAT").exists());
+    for name in ["ONE.BAK", "TWO.BAK"] {
+        assert!(!base.join("c").join(name).try_exists().unwrap(), "{name}");
+    }
+    assert_eq!(fs::read(base.join("c/KEEP.DAT")).unwrap(), b"KEEP.DAT");
     assert_eq!(run(&mut cpu, "ERASE *.BAK"), "File not found");
 
     run(&mut cpu, "MD GAMES");
     assert!(base.join("c/GAMES").is_dir());
     run(&mut cpu, "COPY KEEP.DAT GAMES");
     assert_eq!(run(&mut cpu, "RD GAMES"), "Invalid path, not directory,\nor directory not empty");
+    assert_eq!(fs::read(base.join("c/GAMES/KEEP.DAT")).unwrap(), b"KEEP.DAT");
     run(&mut cpu, "DEL GAMES");
     assert_eq!(run(&mut cpu, "RMDIR GAMES"), "");
     assert!(!base.join("c/GAMES").exists());
@@ -767,6 +1020,153 @@ fn cd_md_and_rd_take_quoted_paths() {
     assert_eq!(run(&mut cpu, r#"MD """#), "Required parameter missing");
 }
 
+/// DEL takes a path in double quotes, as COMMAND.COM in Windows 95 and
+/// 98 does. Age of Empires Gold's setup ends with a batch file that
+/// deletes its own copy that way, and loops until the file is gone
+/// (#2566).
+#[test]
+fn del_takes_a_quoted_path() {
+    let base = scratch("del_quoted", &["c/WINDOWS/TEMP", "c/Program Files"]);
+    fs::write(base.join("c/WINDOWS/TEMP/EBU70BB.EXE"), "x").unwrap();
+    fs::write(base.join("c/Program Files/Old File.txt"), "x").unwrap();
+    fs::write(base.join("c/Program Files/Two Words.txt"), "x").unwrap();
+    fs::write(base.join("c/Program Files/Slash one.txt"), "x").unwrap();
+    fs::write(base.join("c/KEEP.TXT"), "x").unwrap();
+    let mut cpu = Cpu::new(base.join("c"));
+
+    assert_eq!(run(&mut cpu, r#"DEL "C:\WINDOWS\TEMP\EBU70BB.EXE""#), "");
+    assert!(!base.join("c/WINDOWS/TEMP/EBU70BB.EXE").exists());
+    assert_eq!(run(&mut cpu, r#"DEL "\Program Files\Old File.txt""#), "");
+    assert!(!base.join("c/Program Files/Old File.txt").exists());
+    assert_eq!(run(&mut cpu, r#"ERASE "C:\WINDOWS\TEMP\EBU70BB.EXE""#), "File not found");
+    // /P is taken before the quoted name and after it.
+    assert_eq!(run(&mut cpu, r#"DEL /P "\Program Files\Two Words.txt" /P"#), "");
+    assert!(!base.join("c/Program Files/Two Words.txt").exists());
+    // A '/' in quotes stands for a '\', and REN moves the file by it.
+    assert_eq!(run(&mut cpu, r#"DEL "C:/Program Files/Slash one.txt""#), "");
+    assert!(!base.join("c/Program Files/Slash one.txt").exists());
+    assert_eq!(
+        run(&mut cpu, r#"REN "KEEP.TXT" "WINDOWS/KEEP.TXT""#),
+        ""
+    );
+    assert!(base.join("c/WINDOWS/KEEP.TXT").exists());
+    assert_eq!(run(&mut cpu, r#"REN "WINDOWS/KEEP.TXT" "NONE/KEEP.TXT""#), "Path not found");
+}
+
+/// DEL never asks, so /Q ("don't ask"), which a player's `[autoexec]` can
+/// have from `cmd.exe`, has a meaning here. Windows 98 SE refuses it.
+#[test]
+fn del_takes_q_and_deletes() {
+    let base = scratch("del_q", &["c/OLD"]);
+    for name in ["OLD/A.TMP", "OLD/B.TMP", "C.TMP", "D.TMP", "KEEP.TXT"] {
+        fs::write(base.join("c").join(name), "x").unwrap();
+    }
+    let mut cpu = Cpu::new(base.join("c"));
+    assert_eq!(run(&mut cpu, r"DEL OLD\*.* /Q"), "");
+    assert_eq!(run(&mut cpu, "DEL /q *.TMP"), "");
+    let left = |name: &str| base.join("c").join(name).exists();
+    assert!(!left("OLD/A.TMP") && !left("OLD/B.TMP") && !left("C.TMP") && !left("D.TMP"));
+    assert!(left("KEEP.TXT"));
+    assert_eq!(run(&mut cpu, "DEL KEEP.TXT /S"), "Invalid switch - /S");
+    assert!(left("KEEP.TXT"));
+}
+
+/// Lines with a '/' in a name that isn't in quotes, which rust-dos has
+/// always taken for a folder's. Windows 98 SE starts a switch there. Each
+/// line has the files it may change, and all others stay.
+#[test]
+fn a_slash_in_a_name_separates_folders() {
+    #[rustfmt::skip]
+    const LINES: &[(&str, &[&str], &[&str])] = &[
+        // The line, what goes, and what comes.
+        ("MD C:/GAME/NEW", &[], &["GAME/NEW/"]),
+        ("MD /NEW", &[], &["NEW/"]),
+        ("RD GAME/EMPTY", &["GAME/EMPTY/"], &[]),
+        ("RD /GONE", &["GONE/"], &[]),
+        ("RD GONE /Q", &["GONE/"], &[]),
+        ("RD /Q GONE", &["GONE/"], &[]),
+        ("MD /A", &[], &[]),
+        ("RD GONE /S", &[], &[]),
+        ("RD /S/Q GONE", &[], &[]),
+        ("DEL C:/GAME/A.TXT", &["GAME/A.TXT"], &[]),
+        ("DEL GAME/A.TXT", &["GAME/A.TXT"], &[]),
+        ("DEL GAME/P", &["GAME/P"], &[]),
+        ("DEL GAME/*.TXT", &["GAME/A.TXT", "GAME/B.TXT"], &[]),
+        // As a switch, this would empty the folder.
+        ("DEL GAME/Q", &[], &[]),
+        ("DEL \"GAME\"/Q", &[], &[]),
+        ("DEL GAME/", &["GAME/A.TXT", "GAME/B.TXT", "GAME/C.DAT", "GAME/P"], &[]),
+        ("DEL A.TXT/P", &[], &[]),
+        ("DEL /GAME", &[], &[]),
+        ("DEL GAME /S", &[], &[]),
+        ("DEL A.TXT B.TXT", &[], &[]),
+        ("DEL /F/Q A.TXT", &["A.TXT"], &[]),
+        ("DEL A.TXT /F", &["A.TXT"], &[]),
+        ("REN GAME/A.TXT Z.TXT", &["GAME/A.TXT"], &["GAME/Z.TXT"]),
+        ("REN A.TXT GAME/Z.TXT", &[], &[]),
+        ("REN A.TXT /Z.TXT", &[], &[]),
+        ("COPY A.TXT GAME/Z.TXT", &[], &["GAME/Z.TXT"]),
+        ("COPY A.TXT GAME/Z", &[], &["GAME/Z"]),
+        ("COPY C:/GAME/A.TXT /B X.TXT/B", &[], &["GAME/X.TXT"]),
+        ("COPY A.TXT/B GAME/Z.TXT /Q", &[], &["GAME/Z.TXT"]),
+        ("COPY A.TXT /GAME/Z.TXT", &[], &[]),
+        ("COPY A.TXT GAME /QUIET", &[], &[]),
+        ("TYPE GAME/A.TXT", &[], &[]),
+    ];
+    const FILES: [&str; 6] = ["A.TXT", "B.TXT", "GAME/A.TXT", "GAME/B.TXT", "GAME/C.DAT", "GAME/P"];
+    let list = |cpu: &mut Cpu, folder: &str| {
+        let entries = cpu.bus.disk.list_directory(&format!("{folder}*.*"), 0x10).unwrap();
+        let entries = entries.into_iter().filter(|e| !e.filename.starts_with('.'));
+        let name = |dir: bool, name: String| format!("{name}{}", if dir { "/" } else { "" });
+        entries.map(|e| name(e.is_dir, e.filename)).collect::<Vec<_>>()
+    };
+    for on_image in [false, true] {
+        for (n, &(line, gone, new)) in LINES.iter().enumerate() {
+            let base = scratch(&format!("slash_{on_image}_{n}"), &["c"]);
+            let mut cpu = Cpu::new(base.join("c"));
+            if on_image {
+                let image = DiskImage::blank_hard_disk("slash.img", 16 << 20, None).unwrap();
+                cpu.bus.mount_disk_image(3, image, MountOptions::default()).unwrap();
+                rust_dos::exec::run_command_line(&mut cpu, "D:");
+            }
+            for folder in ["GAME", r"GAME\EMPTY", "GONE"] {
+                cpu.bus.disk.create_directory(folder).unwrap();
+            }
+            for file in FILES {
+                let path = file.replace('/', "\\");
+                cpu.bus.disk.write_whole_file(&path, file.as_bytes(), None).unwrap();
+            }
+            // A path from the root, from another folder.
+            if line.contains("C:/") || matches!(line, "MD /NEW" | "RD /GONE" | "DEL /GAME") {
+                cpu.bus.disk.set_current_directory("GAME");
+            }
+            let printed = run(&mut cpu, &line.replace("C:", if on_image { "D:" } else { "C:" }));
+            let mut files = list(&mut cpu, r"\");
+            files.extend(list(&mut cpu, r"\GAME\").iter().map(|f| format!("GAME/{f}")));
+            files.sort();
+            let mut wanted = [&FILES[..], &["GAME/", "GONE/", "GAME/EMPTY/"], new].concat();
+            wanted.retain(|file| !gone.contains(file));
+            wanted.sort();
+            assert_eq!(files, wanted, "{line} (image: {on_image}): {printed}");
+            for file in FILES.iter().filter(|file| !gone.contains(file)) {
+                let data = cpu.bus.disk.file_data(&format!("\\{}", file.replace('/', "\\")));
+                assert_eq!(data.unwrap().read().unwrap(), file.as_bytes(), "{line}: {file}");
+            }
+            // What a copy or a new name holds.
+            let from = if line.contains("GAME/A.TXT") { "GAME/A.TXT" } else { "A.TXT" };
+            for file in new.iter().filter(|file| !file.ends_with('/')) {
+                let data = cpu.bus.disk.file_data(&format!("\\{}", file.replace('/', "\\")));
+                assert_eq!(data.unwrap().read().unwrap(), from.as_bytes(), "{line}: {file}");
+            }
+            if line.starts_with("TYPE") {
+                assert_eq!(printed, "GAME/A.TXT");
+            } else if gone.is_empty() && new.is_empty() {
+                assert!(!printed.is_empty(), "{line}");
+            }
+        }
+    }
+}
+
 /// CLS puts the cursor at the top left, and what is printed next starts
 /// there, as MS-DOS's COMMAND.COM has it in a batch file: GOG's launchers
 /// clear the screen in `[autoexec]` and then draw their menus.
@@ -785,6 +1185,157 @@ fn output_after_cls_starts_on_the_top_row() {
     assert_eq!(cpu.bus.console_cursor(), (6, 1));
 }
 
+fn set_mode(cpu: &mut Cpu, mode: u16) {
+    cpu.set_ax(mode);
+    rust_dos::interrupts::int10::handle(cpu);
+}
+
+fn cls(cpu: &mut Cpu) {
+    let (command, args) = split_command("CLS");
+    assert!(CommandDispatcher::new().dispatch(cpu, command, args));
+}
+
+/// The runs of equal bytes (or of equal cells, two bytes) in `len` bytes
+/// of memory from `at`, as `cls-probe.c` gives them: (first byte, last
+/// byte, value).
+fn runs(cpu: &Cpu, at: u32, len: u32, cells: bool) -> Vec<(u32, u32, u16)> {
+    let step = if cells { 2 } else { 1 };
+    let value = |i: u32| {
+        let low = cpu.bus.read_8((at + i) as usize) as u16;
+        if cells {
+            low | (cpu.bus.read_8((at + i + 1) as usize) as u16) << 8
+        } else {
+            low
+        }
+    };
+    let mut out: Vec<(u32, u32, u16)> = Vec::new();
+    for i in (0..len).step_by(step) {
+        match out.last_mut() {
+            Some(run) if run.2 == value(i) => run.1 = i + step as u32 - 1,
+            _ => out.push((i, i + step as u32 - 1, value(i))),
+        }
+    }
+    out
+}
+
+/// CLS in a graphics mode and in a 40-column one, as MS-DOS 6.22's
+/// COMMAND.COM clears them (the probe `data/cls-probe.c`, and what it
+/// gave on 86Box in `data/cls-probe.txt`). Without ANSI.SYS, it sets a
+/// graphics mode again, which clears all of its memory, and in a text mode
+/// it blanks the screen the BIOS describes in 07h. With ANSI.SYS, its
+/// ESC[2J blanks a graphics mode's screen in colour 0 (MS-DOS 4.0's
+/// ANSI.SYS source). Each time the cursor goes home.
+#[test]
+fn cls_clears_the_screen_of_graphics_and_40_column_modes() {
+    let base = scratch("cls_modes", &["c"]);
+    let mut cpu = Cpu::new(base.join("c"));
+    let fill = |cpu: &mut Cpu, at: usize, len: usize, cells: bool| {
+        for i in 0..len {
+            let byte = if !cells {
+                0x5A
+            } else if i % 2 == 0 {
+                b'X'
+            } else {
+                0x1E
+            };
+            cpu.bus.write_8(at + i, byte);
+        }
+        cpu.bus.write_8(0x0450, 10);
+        cpu.bus.write_8(0x0451, 5);
+    };
+    let home = |cpu: &Cpu| (cpu.bus.read_8(0x0450), cpu.bus.read_8(0x0451));
+    for ansi in [false, true] {
+        cpu.bus.ansi_sys = ansi;
+        set_mode(&mut cpu, 0x06);
+        fill(&mut cpu, 0xB8000, 0x4000, false);
+        cls(&mut cpu);
+        let mode6 = if ansi {
+            // 100 lines of 80 bytes in each half, the 192 bytes after
+            // each left as they were.
+            vec![
+                (0x0000, 0x1F3F, 0x00),
+                (0x1F40, 0x1FFF, 0x5A),
+                (0x2000, 0x3F3F, 0x00),
+                (0x3F40, 0x3FFF, 0x5A),
+            ]
+        } else {
+            vec![(0x0000, 0x3FFF, 0x00)]
+        };
+        assert_eq!(
+            runs(&cpu, 0xB8000, 0x4000, false),
+            mode6,
+            "mode 6, ansi_sys {ansi}"
+        );
+        assert_eq!(home(&cpu), (0, 0));
+
+        set_mode(&mut cpu, 0x13);
+        fill(&mut cpu, 0xA0000, 0x10000, false);
+        cls(&mut cpu);
+        let mode13 = if ansi {
+            vec![(0x0000, 0xF9FF, 0x00), (0xFA00, 0xFFFF, 0x5A)]
+        } else {
+            vec![(0x0000, 0xFFFF, 0x00)]
+        };
+        assert_eq!(
+            runs(&cpu, 0xA0000, 0x10000, false),
+            mode13,
+            "mode 13h, ansi_sys {ansi}"
+        );
+        assert_eq!(home(&cpu), (0, 0));
+
+        set_mode(&mut cpu, 0x01);
+        fill(&mut cpu, 0xB8000, 0x4000, true);
+        cls(&mut cpu);
+        let mode1 = vec![(0x0000, 0x07CF, 0x0720), (0x07D0, 0x3FFF, 0x1E58)];
+        assert_eq!(
+            runs(&cpu, 0xB8000, 0x4000, true),
+            mode1,
+            "mode 1, ansi_sys {ansi}"
+        );
+        assert_eq!(home(&cpu), (0, 0));
+    }
+}
+
+/// CLS without ANSI.SYS in a VESA mode sets that mode again, as the S3
+/// BIOS's AH=00h does with the number its BIOS data area holds (69h for
+/// mode 101h), and the screen stays in that mode.
+#[test]
+fn cls_sets_a_vesa_mode_again() {
+    let base = scratch("cls_vesa", &["c"]);
+    let mut cpu = Cpu::new(base.join("c"));
+    cpu.bus.ansi_sys = false;
+    cpu.set_bx(0x0101);
+    set_mode(&mut cpu, 0x4F02);
+    assert_eq!(cpu.ax(), 0x004F);
+    for i in 0..0x1000 {
+        cpu.bus.write_8(0xA0000 + i, 0x5A);
+    }
+    cls(&mut cpu);
+    assert_eq!(cpu.bus.video_mode, rust_dos::video::VideoMode::Vesa);
+    assert_eq!(cpu.bus.vbe.mode.map(|mode| mode.number), Some(0x0101));
+    let cleared: Vec<(u32, u32, u16)> = vec![(0x0000, 0x0FFF, 0x00)];
+    assert_eq!(runs(&cpu, 0xA0000, 0x1000, false), cleared);
+}
+
+/// CLS redirected to a file writes ANSI.SYS's ESC[2J there, as MS-DOS's
+/// COMMAND.COM does when its output isn't the console, and leaves the
+/// screen as it is. Redirected to CON, without ANSI.SYS too, it clears
+/// the screen, as CON is the console.
+#[test]
+fn cls_redirected_writes_the_escape_sequence() {
+    let base = scratch("cls_redirected", &["c"]);
+    let mut cpu = Cpu::new(base.join("c"));
+    clear_screen(&mut cpu);
+    rust_dos::video::print_string(&mut cpu, "kept");
+    rust_dos::exec::run_command_line(&mut cpu, "CLS > OUT.TXT");
+    assert_eq!(fs::read(base.join("c/OUT.TXT")).unwrap(), b"\x1B[2J");
+    assert_eq!(screen(&cpu), "kept");
+    cpu.bus.ansi_sys = false;
+    rust_dos::exec::run_command_line(&mut cpu, "CLS > CON");
+    assert_eq!(&cpu.bus.vga.vram_text[..4], &[b' ', 0x07, b' ', 0x07]);
+    assert_eq!(cpu.bus.console_cursor(), (0, 0));
+}
+
 /// DOS's output goes on at the BIOS's cursor, wherever a program put it:
 /// through INT 10h or by writing the BIOS data (BDA 0450h) itself.
 #[test]
@@ -797,4 +1348,142 @@ fn output_goes_on_at_the_cursor_a_program_set() {
     cpu.bus.write_8(0x0451, 2);
     rust_dos::video::print_string(&mut cpu, "b");
     assert_eq!(screen(&cpu), "a\n\n          b");
+}
+
+/// The screen's rows as one line: a host path before a phrase can be of any
+/// length, and the phrase then goes on in the next row.
+pub(crate) fn unbroken(cpu: &Cpu) -> String {
+    let cells = cpu.bus.vga.vram_text.iter().step_by(2).take(80 * 25);
+    cells
+        .map(|&b| if b == 0 { ' ' } else { b as char })
+        .collect()
+}
+
+/// Press the keys of `line` and Enter, as a player does, and run the
+/// machine until the line is done.
+fn typed(cpu: &mut Cpu, line: &str) {
+    let run = |cpu: &mut Cpu| {
+        for _ in 0..20 {
+            let end = cpu.bus.clock.icount + 1000;
+            cpu.bus.start_batch(end);
+            rust_dos::exec::run_batch(cpu, &mut rust_dos::exec::NoHook, false);
+        }
+    };
+    for key in line.bytes().chain([13]) {
+        cpu.bus.keyboard_buffer.push_back(key.into());
+        run(cpu);
+    }
+    for _ in 0..50 {
+        run(cpu);
+    }
+    assert!(cpu.bus.keyboard_buffer.is_empty(), "{}", screen(cpu));
+}
+
+/// Once a program has run, what is typed can be its: MOUNT, IMGMOUNT, BOOT
+/// and MAKEIMG take only what is in the folders the machine was given, and
+/// say where the player mounts others. Before that, and in the player's
+/// own startup commands, everything is mounted.
+#[test]
+fn a_programs_mounts_stay_in_the_given_folders() {
+    let base = scratch("guest_mounts", &["c/GAME", "outside", "other"]);
+    fs::write(base.join("c/HI.COM"), [0xB8, 0x00, 0x4C, 0xCD, 0x21]).unwrap();
+    fs::write(base.join("outside/A.TXT"), "outside").unwrap();
+    fs::write(base.join("c/GAME/A.TXT"), "game").unwrap();
+    let path = |name: &str| format!("\"{}\"", base.join(name).display());
+    let bat = format!("@MOUNT F {}\r\n@MOUNT G {}\r\n", path("outside"), path("c/GAME"));
+    fs::write(base.join("c/GO.BAT"), bat).unwrap();
+    let mut cpu = Cpu::new(base.join("c"));
+    cpu.load_shell();
+    let there = |cpu: &Cpu, drive: u8| cpu.bus.disk.is_mounted(drive);
+
+    // A batch file is anyone's, before a program ran too.
+    typed(&mut cpu, "GO");
+    assert_eq!((there(&cpu, 5), there(&cpu, 6)), (false, true));
+    typed(&mut cpu, &format!("MOUNT D {}", path("outside")));
+    assert!(there(&cpu, 3) && !cpu.guest_ran, "{}", screen(&cpu));
+
+    typed(&mut cpu, "HI");
+    assert!(cpu.guest_ran);
+    typed(&mut cpu, &format!("MOUNT E {}", path("other")));
+    typed(&mut cpu, &format!("MAKEIMG {} -t fd_360kb", path("other/x.img")));
+    let text = unbroken(&cpu);
+    assert!(text.contains("the settings window"), "{text}");
+    typed(&mut cpu, "Y");
+    typed(&mut cpu, &format!("MOUNT D {} -t overlay", path("other")));
+    assert!(!there(&cpu, 4) && fs::read_dir(base.join("other")).unwrap().next().is_none());
+    assert!(cpu.bus.disk.drive_info(3).unwrap().overlay.is_none());
+    // What the player gave before stays theirs to mount again.
+    typed(&mut cpu, "MOUNT -u D");
+    typed(&mut cpu, &format!("MOUNT E {}", path("outside")));
+    typed(&mut cpu, "MOUNT H C:\\GAME");
+    assert_eq!((there(&cpu, 3), there(&cpu, 4), there(&cpu, 7)), (false, true, true));
+    // The settings window's way, and the player's own startup commands.
+    cpu.queue_host_lines([format!("MOUNT D {}", path("other"))]);
+    typed(&mut cpu, "REM");
+    typed(&mut cpu, "REM");
+    assert!(there(&cpu, 3));
+}
+
+/// A folder that AUTOEXEC.BAT can't mount is told of over the picture, with
+/// the line that mounts it in the configuration; one inside C: is mounted.
+#[test]
+fn autoexec_bats_refused_mount_says_where_the_line_goes() {
+    let base = scratch("autoexec_mount", &["c/GAME", "outside"]);
+    let outside = base.join("outside");
+    let lines = format!("@MOUNT E {}\r\n@MOUNT F C:\\GAME\r\n", outside.display());
+    fs::write(base.join("c/AUTOEXEC.BAT"), lines).unwrap();
+    let mut cpu = Cpu::new(base.join("c"));
+    cpu.load_shell();
+    assert!(cpu.queue_batch_file("C:\\AUTOEXEC.BAT"));
+    for _ in 0..400 {
+        let end = cpu.bus.clock.icount + 1000;
+        cpu.bus.start_batch(end);
+        rust_dos::exec::run_batch(&mut cpu, &mut rust_dos::exec::NoHook, false);
+    }
+    assert!(!cpu.bus.disk.is_mounted(4) && cpu.bus.disk.is_mounted(5));
+    let [(title, detail)] = &cpu.bus.notices[..] else { panic!("{:?}", cpu.bus.notices) };
+    assert_eq!(title, "AUTOEXEC.BAT can't mount drive E:");
+    assert!(detail.contains(&format!("E={}", outside.display())), "{detail}");
+    assert!(detail.contains("[drives]"), "{detail}");
+}
+
+/// With the whole drive as C:, everything on it stays mountable for a
+/// batch file.
+#[test]
+fn a_whole_drive_as_c_keeps_all_of_it_mountable() {
+    let base = scratch("whole_drive", &["GAME"]);
+    let root = std::path::absolute(&base).unwrap().ancestors().last().unwrap().to_path_buf();
+    let guard = rust_dos::host_guard::HostGuard::default();
+    guard.mounted(2, &root, &MountOptions::default(), &[]);
+    assert!(guard.check_mount(4, &base.join("GAME"), MountOptions::default()).is_ok());
+    assert!(guard.check_mount(4, &root, MountOptions::default()).is_ok());
+    #[cfg(windows)]
+    for form in ["C:\\", "C:\\.", "c:/", "\\\\?\\C:\\"] {
+        let guard = rust_dos::host_guard::HostGuard::default();
+        guard.mounted(2, std::path::Path::new(form), &MountOptions::default(), &[]);
+        let windows = std::path::Path::new("C:\\Windows");
+        assert!(guard.check_mount(4, windows, MountOptions::default()).is_ok(), "{form}");
+    }
+}
+
+/// The folder that is C: until the configuration's drives are mounted
+/// isn't the machine's afterwards, and once a game starts, what is typed
+/// can be its profile's keys.
+#[test]
+fn only_what_is_mounted_is_the_machines_once_dos_starts() {
+    let base = scratch("guest_start", &["start", "c", "other"]);
+    let mut cpu = Cpu::new(base.join("start"));
+    let options = MountOptions::default();
+    cpu.bus.mount_drive(2, &base.join("c"), options, true).unwrap();
+    let guard = cpu.bus.disk.guard.clone();
+    assert!(guard.access(&base.join("start")).is_some());
+    cpu.start_dos();
+    assert_eq!(guard.access(&base.join("start")), None);
+    assert!(guard.access(&base.join("c")).is_some());
+
+    assert!(rust_dos::games::start(&mut cpu, &[], None).is_empty());
+    typed(&mut cpu, &format!("MOUNT E \"{}\"", base.join("other").display()));
+    let text = unbroken(&cpu);
+    assert!(text.contains("the settings window"), "{text}");
+    assert!(!cpu.bus.disk.is_mounted(4));
 }

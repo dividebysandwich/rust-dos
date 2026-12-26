@@ -7,6 +7,9 @@
 //! Windows 95's S3 driver was installed against: chip ID E1h and device
 //! 8811h, 4 MB of video memory. The chip's 4 MB are `Vbe::vram`; the
 //! standard VGA modes keep the VGA's own planes, as on the plain SVGA.
+//!
+//! DOSBox-X's vga_s3.cpp is under the GPL 2.0 or later: Copyright (C)
+//! 2002-2021 The DOSBox Team.
 
 pub mod engine;
 pub mod s3d;
@@ -112,7 +115,7 @@ impl S3 {
     /// A CRTC register from 19h up as `read_crtc` reads it, without what
     /// reading it does.
     pub fn peek_crtc(&self, index: u8, vga: &VgaCard, bank: u32, start_high: u8) -> u8 {
-        let adapter = vga.adapter;
+        let adapter = *vga.adapter;
         match index {
             // The attribute controller's index and whether its palette
             // address source bit is set.
@@ -415,7 +418,7 @@ mod tests {
     /// The chip IDs and configuration straps each S3 card reads.
     fn ids(adapter: Adapter) -> [u8; 4] {
         let mut vga = VgaCard::new();
-        vga.adapter = adapter;
+        *vga.adapter = adapter;
         let s3 = S3::new();
         [0x2D, 0x2E, 0x36, 0x37].map(|index| s3.peek_crtc(index, &vga, 0, 0))
     }

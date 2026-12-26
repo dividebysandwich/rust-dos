@@ -64,7 +64,7 @@ pub fn usable() -> bool {
 
 /// Most instructions in a block.
 #[cfg(dynrec)]
-const MAX_BLOCK: usize = 64;
+pub(crate) const MAX_BLOCK: usize = 64;
 /// Bytes of host code for translated blocks: room for games like the
 /// Doom engine's, whose unrolled drawing loops are entered at every row
 /// and column they can start at, a chain of blocks from each (Heretic's
@@ -110,6 +110,11 @@ pub struct DynStats {
     pub live_blocks: u64,
     pub code_bytes: u64,
     pub links: u64,
+    /// Instructions decoded for the blocks translated, and the block
+    /// starts looked at to find where a block stops
+    /// (`Engine::stop_for`).
+    pub decoded: u64,
+    pub scanned: u64,
     /// Times all translated code was thrown away.
     pub flushes: u64,
     /// Blocks run from the execution loop, and the instructions the
@@ -149,6 +154,11 @@ pub struct Env {
     /// (`profile::Loc`), which its code stores in `profile::WORD` as it is
     /// entered.
     pub profile: Option<u64>,
+    /// The FPU's control word as the block is translated. It picks which
+    /// rounding of a sum the x86-64 code has inline (`x64::Gen::fpu_sum`),
+    /// and isn't part of the block's key: the code checks the control word
+    /// as it runs, and takes the exact routine where it differs.
+    pub fpu_control: u16,
 }
 
 /// Paging is on.
@@ -495,6 +505,16 @@ mod engine {
         flushes: u64,
     }
 
+    /// The blocks that start in a physical page (`Engine::starts`), by
+    /// where they start and their index, in that order, and the most bytes
+    /// in the page any of them held: a block that starts further back
+    /// than that can't hold a place.
+    #[derive(Default)]
+    struct Starts {
+        list: Vec<(u32, u32)>,
+        longest: u32,
+    }
+
     pub struct Engine {
         mem: CodeMemory,
         pending: Option<Pending>,
@@ -511,13 +531,17 @@ mod engine {
         front: Box<[Front]>,
         /// Places returns and indirect calls went to, for all blocks
         /// (`Return`, at a fixed address the code has), and the index + 1
-        /// of the block each leads to (0 for none).
+        /// of the block each leads to (0 for none). That block starts at
+        /// the entry's EIP, so retiring it clears that entry alone.
         returns: Box<[Return]>,
         return_blocks: Box<[u32]>,
         /// Per physical page, how often each byte was poked: changed where
         /// a block went stale or wrote over itself (see
         /// `block::WATCH_AFTER`).
         pokes: HashMap<u32, Box<[u8]>>,
+        /// The blocks that start in each physical page, to find where a
+        /// block that starts inside another stops (`Engine::stop_for`).
+        starts: HashMap<u32, Starts>,
         /// The timer deadline a block didn't fit before: the interpreter
         /// runs the instructions up to it, and translating a block at each
         /// would fill the memory with blocks that start anywhere.
@@ -567,6 +591,7 @@ mod engine {
                 returns,
                 return_blocks: vec![0; 1 << RETURN_BITS].into_boxed_slice(),
                 pokes: HashMap::new(),
+                starts: HashMap::new(),
                 stepping_to: None,
                 model,
                 ram_len,
@@ -580,6 +605,7 @@ mod engine {
             self.blocks.clear();
             self.free.clear();
             self.map.clear();
+            self.starts.clear();
             self.none.fill(None);
             self.front.fill(Front::EMPTY);
             self.returns.fill(Return::NONE);
@@ -677,7 +703,30 @@ mod engine {
             let next = if backend::TAIL { Self::next_page(cpu, at) } else { None };
             let ram = cpu.bus.ram();
             let page_gen = &cpu.bus.page_gen;
-            let data = BlockData::build(at, ram, page_gen, max, pokes, backend::TAIL, next, side)?;
+            let stop = if single {
+                None
+            } else {
+                self.stop_for(key, ram, page_gen, &mut stats.scanned)
+            };
+            let decoded = &mut stats.decoded;
+            let mut data = BlockData::build(
+                at, ram, page_gen, max, pokes, backend::TAIL, next, stop, side, decoded,
+            )?;
+            // 16-bit code with 32-bit operands or addresses was written
+            // for a 386 (`Cpu::code386`), as the interpreter counts where
+            // it decodes. The block keeps its count for when it is found
+            // unchanged after its bytes were written (`jit_revalidate`): a
+            // program EXEC starts again at the same address runs it again
+            // without a translation.
+            if !at.code32 {
+                data.sized386 = (0..data.count())
+                    .filter(|&ix| {
+                        let bytes = &data.bytes[data.offset(ix)..];
+                        crate::cpu::program_386_code(data.phys_of(ix), bytes)
+                    })
+                    .count() as u32;
+            }
+            cpu.code386 = cpu.code386.saturating_add(data.sized386);
             cpu.bus.mark_code(data.phys as usize, (data.phys + data.len) as usize);
             if data.next_len != 0 {
                 cpu.bus.mark_code(data.next as usize, (data.next + data.next_len) as usize);
@@ -690,7 +739,6 @@ mod engine {
                 .collect();
             // Instructions whose only watched bytes are their immediate (a
             // constant the program pokes before each loop) read it instead.
-            let mut data = data;
             if !data.watched.is_empty() {
                 let live: Vec<bool> = items
                     .iter_mut()
@@ -720,7 +768,7 @@ mod engine {
                 let mode = crate::profile::Mode::of(cpu.pe(), cpu.v86(), key.mode & 1 != 0);
                 crate::profile::Loc::guest(crate::profile::Engine::Jit, mode, cpu.cs(), key.eip).0
             });
-            let env = Env { ram_len: self.ram_len, bits: key.mode, profile };
+            let env = Env { ram_len: self.ram_len, bits: key.mode, profile, fpu_control: cpu.fpu_control };
             let code = backend::block(unsafe { data.as_ref() }, &items, !single, env);
             let base = match self.mem.add(&code.bytes) {
                 Some(base) => base,
@@ -789,8 +837,65 @@ mod engine {
                 self.blocks[index as usize] = Some(block);
             }
             self.map.insert(key, index);
+            // SAFETY: owned by the block, which is live.
+            let len = unsafe { self.blocks[index as usize].as_ref().unwrap().data.as_ref() }.len;
+            let page = self.starts.entry(key.phys >> 12).or_default();
+            let at = page.list.partition_point(|&start| start < (key.phys, index));
+            page.list.insert(at, (key.phys, index));
+            page.longest = page.longest.max(len);
             self.front[key.index()] = Front { key, index: index + 1, code: base };
             Some(index)
+        }
+
+        /// Where a block for `key` stops: before the next place a block
+        /// starts in its page, if it starts inside another block of its
+        /// mode, else where it would anyway (None).
+        ///
+        /// Execution comes back to the middle of a block's code after the
+        /// interpreter ran up to a timer deadline the block didn't fit
+        /// before, and when Windows switches back to a thread, or an
+        /// interrupt returns, at whatever instruction it was at. A block
+        /// from there would hold the same code as the block around it, up
+        /// to `MAX_BLOCK` instructions of it, and over time one would start
+        /// at almost every instruction of a program's busy code, many times
+        /// the memory of the code once: IGI 2's sound thread, decoding MP3
+        /// in long runs of x87 code, filled the code memory every minute
+        /// or two, and threw all the blocks away (#3912). Stopped at the
+        /// next block, such blocks divide the code between them instead.
+        ///
+        /// Only blocks whose bytes are as translated count
+        /// (`BlockData::current`). The blocks of code that other code was
+        /// loaded over stay until they run again or all blocks are thrown
+        /// away, and the new code would be cut where they started. A loop
+        /// that goes back to the new block's first instruction keeps its
+        /// whole code (`BlockData::build`).
+        fn stop_for(&self, key: Key, ram: &[u8], page_gen: &[u32], scanned: &mut u64) -> Option<u32> {
+            let page = self.starts.get(&(key.phys >> 12))?;
+            let list = &page.list;
+            let ours = |index: u32| {
+                let block = self.blocks[index as usize].as_ref()?;
+                // SAFETY: owned by the block, which is live.
+                (block.key.mode == key.mode).then_some(unsafe { block.data.as_ref() })
+            };
+            // The blocks that start before it, nearest first, as far back
+            // as the page's longest block reaches. (The bytes are
+            // compared only where they change the answer.)
+            let below = list.partition_point(|&(start, _)| start < key.phys);
+            let reach = |&&(start, _): &&(u32, u32)| key.phys - start < page.longest;
+            let mut near = list[..below].iter().rev().take_while(reach);
+            let inside = near.any(|&(start, index)| {
+                *scanned += 1;
+                ours(index)
+                    .is_some_and(|data| key.phys - start < data.len && data.current(ram, page_gen))
+            });
+            if !inside {
+                return None;
+            }
+            let above = list.partition_point(|&(start, _)| start <= key.phys);
+            list[above..].iter().find_map(|&(start, index)| {
+                *scanned += 1;
+                ours(index).filter(|data| data.current(ram, page_gen)).map(|_| start)
+            })
         }
 
         /// Link block `from` to block `to`, which the execution loop is about
@@ -799,10 +904,16 @@ mod engine {
         fn link_guarded(&mut self, p: Pending, to: u32, cpu: &Cpu, at: &At) {
             let page = at.lin_ip >> 12;
             let paging = cpu.cr0 & CR0_PG != 0;
+            // The page as the fetch found it. A return within the page the
+            // code runs in was fetched through the code window, so the TLB
+            // may have lost that page (`jit_fetch` takes such a link
+            // without it), or have it elsewhere by now: no link then.
+            let fetched = at.phys_ip as u32 & !0xFFF;
             let phys = if paging {
                 match cpu.tlb.lookup(page, cpu.cpl == 3) {
+                    Some(phys) if phys & cpu.bus.a20_mask() != fetched => return,
                     Some(phys) => phys,
-                    None => return,
+                    None => fetched,
                 }
             } else {
                 0
@@ -824,6 +935,8 @@ mod engine {
                 // For the other returns there, and this one when its own
                 // links lead elsewhere.
                 let target = self.blocks[to as usize].as_mut().unwrap();
+                // `retire` clears only the entry under the block's own EIP.
+                debug_assert_eq!(target.key.eip, at.eip);
                 target.returned_to = true;
                 let i = at.eip as usize & ((1 << RETURN_BITS) - 1);
                 self.returns[i] = Return { guard, mode: p.mode, code: target.code as usize };
@@ -902,14 +1015,25 @@ mod engine {
                 }
             }
             if block.returned_to {
-                for (i, to) in self.return_blocks.iter_mut().enumerate() {
-                    if *to == index + 1 {
-                        *to = 0;
-                        self.returns[i] = Return::NONE;
-                    }
+                // The table keeps a place under its EIP's low bits, and
+                // the block for it starts there: only that entry can lead
+                // here.
+                let i = block.key.eip as usize & ((1 << RETURN_BITS) - 1);
+                if self.return_blocks[i] == index + 1 {
+                    self.return_blocks[i] = 0;
+                    self.returns[i] = Return::NONE;
                 }
             }
             self.map.remove(&block.key);
+            let page = block.key.phys >> 12;
+            if let Some(starts) = self.starts.get_mut(&page) {
+                if let Ok(at) = starts.list.binary_search(&(block.key.phys, index)) {
+                    starts.list.remove(at);
+                }
+                if starts.list.is_empty() {
+                    self.starts.remove(&page);
+                }
+            }
             let slot = block.key.index();
             if self.front[slot].index == index + 1 {
                 self.front[slot] = Front::EMPTY;
@@ -1045,6 +1169,11 @@ mod engine {
                         };
                         let t_key = Key { phys: t_at.phys_ip as u32, eip: target, mode: t_mode };
                         let Some((_, t_code)) = self.find(cpu, &t_at, t_key, stats) else { return Run::Ran { page } };
+                        // A load translates one block after another here: the
+                        // execution loop takes the look that is due (`soundwatch`).
+                        if cpu.bus.audio_feed.looks.wanted() {
+                            return Run::Ran { page };
+                        }
                         mode = t_mode;
                         self.ctx.flat = mode & ENV_FLAT_ALL;
                         self.ctx.mode = mode & !2;
@@ -1140,6 +1269,9 @@ mod engine {
                         if stats.flushes == flushes {
                             self.link(exited, ix, t);
                         }
+                        if cpu.bus.audio_feed.looks.wanted() {
+                            return Run::Ran { page };
+                        }
                         code = t_code;
                         continue;
                     }
@@ -1178,6 +1310,9 @@ mod engine {
                         let t_mode = t_at.code32 as u32 | mode & 2 | (cpu.stack32() as u32) << 2 | env_bits(cpu);
                         let t_key = Key { phys: t_at.phys_ip as u32, eip: t_at.eip, mode: t_mode };
                         let Some((_, t_code)) = self.find(cpu, &t_at, t_key, stats) else { return Run::Ran { page } };
+                        if cpu.bus.audio_feed.looks.wanted() {
+                            return Run::Ran { page };
+                        }
                         mode = t_mode;
                         self.ctx.flat = mode & ENV_FLAT_ALL;
                         self.ctx.mode = mode & !2;
@@ -1189,7 +1324,7 @@ mod engine {
                     EXIT_WATCHED | EXIT_NEXT_PAGE => {
                         // The interpreter runs whatever is there now (the
                         // block stays for when the bytes are back), or looks
-                        // the next page up for the instruction itself.
+                        // the pages up for the instruction itself.
                         if kind == EXIT_WATCHED {
                             stats.watched += 1;
                         }

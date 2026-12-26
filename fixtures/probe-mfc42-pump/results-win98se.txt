@@ -1,0 +1,46 @@
+run=1 pre=1 pump=1
+idle ordinal=4698
+window pre slot=1
+custom=1 w=17 l=-23
+mapped=77
+size=0 x=420 y=311
+result WM_SIZE=0
+size=0 x=65527 y=65529
+large size result=0
+key=65 n=3 flags=8102
+result WM_KEYDOWN=0
+flags=1 x=-17 y=43
+result WM_MOUSEMOVE=0
+active=1 peer=1 minimized=1
+result WM_ACTIVATE=0
+mapped paint
+result WM_PAINT=0
+erase=1
+erase result=1
+position=53
+result WM_WINDOWPOSCHANGING=0
+application=1 id=345
+result WM_ACTIVATEAPP=0
+position=1 balanced=1 rect=20,30,160,150
+move balanced=1 rect=32,43,182,153
+attach=1
+visit=6 child=1
+visit=6 child=0
+declined=0
+visit=7 child=1
+consumed=1
+run
+idle phase=0 count=0
+base idle=1 balanced=1
+idle phase=0 count=1
+base idle=0 balanced=1
+pre=4 offset=52
+idle phase=1 count=0
+pre=5 offset=52
+window pre=0
+dispatch=5
+end pump
+exit seen=1 base=39
+end run=71
+final=71
+done

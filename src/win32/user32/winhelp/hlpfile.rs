@@ -8,7 +8,8 @@
 //! Windows 3.1 on), |Phrases (common strings the text refers to by
 //! number), |FONT, |TOMAP (Windows 3.0: topic numbers to offsets),
 //! |CONTEXT (Windows 3.1: context string hashes to offsets), |CTXOMAP
-//! (the program's context numbers) and the pictures, |bm0 and on.
+//! (the program's context numbers), |KWBTREE and |KWDATA (the index's
+//! keywords and their topics' offsets) and the pictures, |bm0 and on.
 
 use std::collections::HashMap;
 
@@ -381,6 +382,9 @@ pub struct HelpFile {
     context: HashMap<u32, u32>,
     /// The program's context numbers' topic offsets.
     map: Vec<(u32, u32)>,
+    /// The keywords (|KWBTREE), in the file's ANSI bytes, each with the
+    /// offsets of its topics (|KWDATA).
+    keywords: Vec<(Vec<u8>, Vec<u32>)>,
     contents: Option<u32>,
     /// The file's own internal files, by name, as ranges of `data`.
     files: HashMap<String, (usize, usize)>,
@@ -486,10 +490,34 @@ impl HelpFile {
                 .collect();
             f.context = context;
         }
+        f.keywords = f.read_keywords();
         if f.pages.is_empty() {
             return Err("no topics");
         }
         Ok(f)
+    }
+
+    /// The keywords of |KWBTREE: each leaf entry is the keyword, how many
+    /// topics it has and where their offsets start in |KWDATA (Wine's
+    /// HLPFILE_BPTreeEnum over |KWBTREE, and helpdeco's description).
+    fn read_keywords(&self) -> Vec<(Vec<u8>, Vec<u32>)> {
+        let (Some(tree), Some(data)) = (self.file("|KWBTREE"), self.file("|KWDATA")) else {
+            return Vec::new();
+        };
+        let leaves = tree_leaves(tree, &|b, at| c_str(b, at).len() + 7);
+        leaves
+            .iter()
+            .map(|&at| {
+                let raw = c_str(tree, at);
+                let count = u16_at(tree, at + raw.len() + 1) as usize;
+                let start = u32_at(tree, at + raw.len() + 3) as usize;
+                let offsets = (0..count)
+                    .map_while(|i| data.get(start + i * 4..start + i * 4 + 4))
+                    .map(|b| u32::from_le_bytes(b.try_into().unwrap()))
+                    .collect();
+                (raw.to_vec(), offsets)
+            })
+            .collect()
     }
 
     fn read_directory(&mut self) {
@@ -961,6 +989,21 @@ impl HelpFile {
             .and_then(|&o| self.page_by_offset(o))
     }
 
+    /// The topics that the keyword `keyword` (ANSI bytes) leads to, in
+    /// |KWDATA's order. WinHelp matches keywords without regard to case:
+    /// `lower` gives a byte's lower case in the system's ANSI code page,
+    /// whose letters above 7Fh Latin-1's case rules don't know (Cyrillic
+    /// Ч at D7h in code page 1251, Š at 8Ah in 1252).
+    pub fn pages_by_keyword(&self, keyword: &[u8], lower: impl Fn(u8) -> u8) -> Vec<usize> {
+        let fold = |s: &[u8]| s.iter().map(|&b| lower(b)).collect::<Vec<u8>>();
+        let keyword = fold(keyword);
+        self.keywords
+            .iter()
+            .filter(|(k, _)| fold(k) == keyword)
+            .flat_map(|(_, offsets)| offsets.iter().filter_map(|&o| self.page_by_offset(o)))
+            .collect()
+    }
+
     /// The topic of the program's context number `number`.
     pub fn page_by_map(&self, number: u32) -> Option<usize> {
         let &(_, offset) = self.map.iter().find(|m| m.0 == number)?;
@@ -1205,6 +1248,73 @@ mod tests {
         f.contents = None;
         f.version = 21;
         assert_eq!(f.contents(), 0);
+    }
+
+    #[test]
+    fn a_keyword_leads_to_its_topics_whatever_its_case() {
+        let page = |offset| Page {
+            offset,
+            ..Page::default()
+        };
+        let f = HelpFile {
+            version: 15,
+            pages: vec![page(0xC), page(0x257), page(0xFB6)],
+            keywords: vec![
+                (b"How to Play".to_vec(), vec![0xFB6]),
+                (b"Overview".to_vec(), vec![0x257, 0xC]),
+                // Code page 1251's "чтение" (reading).
+                (vec![0xF7, 0xF2, 0xE5, 0xED, 0xE8, 0xE5], vec![0x257]),
+            ],
+            ..HelpFile::default()
+        };
+        let cyrillic = crate::win32::nls::CodePage::by_number(1251).unwrap();
+        let lower = |b| crate::win32::user32::text::ansi_case(cyrillic, b, false);
+        assert_eq!(f.pages_by_keyword(b"how to play", lower), vec![2]);
+        assert_eq!(f.pages_by_keyword(b"Overview", lower), vec![1, 0]);
+        assert!(f.pages_by_keyword(b"How", lower).is_empty());
+        // "ЧТЕНИЕ": Ч and ч, D7h and F7h, are a letter's cases in 1251,
+        // where Latin-1 has × and ÷.
+        let upper = [0xD7u8, 0xD2, 0xC5, 0xCD, 0xC8, 0xC5];
+        assert_eq!(f.pages_by_keyword(&upper, lower), vec![1]);
+    }
+
+    #[test]
+    fn keywords_are_read_from_kwbtree_and_kwdata() {
+        // One leaf page: "Index" with one topic at 0Ch, "Play" with two.
+        let mut tree = vec![0u8; 38];
+        tree[0..2].copy_from_slice(&0x293Bu16.to_le_bytes());
+        tree[4..6].copy_from_slice(&64u16.to_le_bytes());
+        tree[32..34].copy_from_slice(&1u16.to_le_bytes());
+        let mut leaf = vec![0u8; 8];
+        leaf[2..4].copy_from_slice(&2i16.to_le_bytes());
+        leaf[6..8].copy_from_slice(&0xFFFFu16.to_le_bytes());
+        for (k, n, at) in [(&b"Index"[..], 1u16, 0u32), (&b"Play"[..], 2, 4)] {
+            leaf.extend_from_slice(k);
+            leaf.push(0);
+            leaf.extend_from_slice(&n.to_le_bytes());
+            leaf.extend_from_slice(&at.to_le_bytes());
+        }
+        leaf.resize(64, 0);
+        tree.extend(leaf);
+        let data: Vec<u8> = [0xCu32, 0x257, 0xFB6].iter().flat_map(|v| v.to_le_bytes()).collect();
+        let mut bytes = Vec::new();
+        let mut files = HashMap::new();
+        for (name, body) in [("|KWBTREE", &tree), ("|KWDATA", &data)] {
+            files.insert(name.to_string(), (bytes.len(), bytes.len() + body.len()));
+            bytes.extend_from_slice(body);
+        }
+        let f = HelpFile {
+            files,
+            data: bytes,
+            ..HelpFile::default()
+        };
+        assert_eq!(
+            f.read_keywords(),
+            vec![
+                (b"Index".to_vec(), vec![0xC]),
+                (b"Play".to_vec(), vec![0x257, 0xFB6]),
+            ]
+        );
     }
 
     #[test]

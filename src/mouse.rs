@@ -154,7 +154,72 @@ pub struct MouseState {
     /// capturing the host's mouse by itself (`mouse_capture`).
     pub last_call_ns: Option<u64>,
     pub last_relative_ns: Option<u64>,
+    /// The graphics cursor the program defined (INT 33h AX=0009h) since
+    /// the last reset, or `None` for the driver's arrow. Saved in a
+    /// section of its own (bus/state.rs).
+    pub graphics_cursor: Option<GraphicsCursor>,
+    /// The cursor in text modes (INT 33h AX=000Ah). Saved in a section of
+    /// its own (bus/state.rs).
+    pub text_cursor: TextCursor,
 }
+
+/// The mouse driver's cursor in text modes (INT 33h AX=000Ah).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum TextCursor {
+    /// The cell under the cursor shows its character and attribute (the
+    /// attribute in the high byte) ANDed with `screen` and XORed with
+    /// `cursor`.
+    Software { screen: u16, cursor: u16 },
+    /// The CRTC's cursor, on scan lines `first` to `last` of the cell.
+    Hardware { first: u8, last: u8 },
+}
+
+impl Default for TextCursor {
+    /// The driver's after a reset: the cell's character as it is, its
+    /// attribute's colour bits inverted, and its intensity and blink bits
+    /// cleared.
+    fn default() -> Self {
+        TextCursor::Software { screen: 0x77FF, cursor: 0x7700 }
+    }
+}
+
+impl crate::savestate::State for TextCursor {
+    fn save(&self, w: &mut crate::savestate::Writer) {
+        let (kind, a, b) = match *self {
+            TextCursor::Software { screen, cursor } => (0u8, screen, cursor),
+            TextCursor::Hardware { first, last } => (1, first as u16, last as u16),
+        };
+        crate::savestate::State::save(&(kind, a, b), w);
+    }
+    fn load(&mut self, r: &mut crate::savestate::Reader) -> crate::savestate::Result<()> {
+        let mut v = (0u8, 0u16, 0u16);
+        crate::savestate::State::load(&mut v, r)?;
+        *self = match v {
+            (0, screen, cursor) => TextCursor::Software { screen, cursor },
+            (1, first, last) => TextCursor::Hardware { first: first as u8, last: last as u8 },
+            _ => {
+                return Err(crate::savestate::StateError::Invalid(
+                    "a text cursor it doesn't know".into(),
+                ));
+            }
+        };
+        Ok(())
+    }
+}
+
+/// A graphics cursor a program defined (INT 33h AX=0009h). The driver
+/// ANDs the screen with `screen` and XORs `cursor` in: a 16-bit word a
+/// row, its leftmost pixel in bit 15. The hot spot is the pixel at the
+/// cursor's position, from the bitmap's top-left corner (-16 to 16).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct GraphicsCursor {
+    pub screen: [u16; 16],
+    pub cursor: [u16; 16],
+    pub hot_x: i16,
+    pub hot_y: i16,
+}
+
+crate::state_fields!(GraphicsCursor { screen, cursor, hot_x, hot_y });
 
 impl Default for MouseState {
     fn default() -> Self {
@@ -199,6 +264,8 @@ impl MouseState {
             motion: (0, 0),
             last_call_ns: None,
             last_relative_ns: None,
+            graphics_cursor: None,
+            text_cursor: TextCursor::default(),
         }
     }
 
@@ -213,7 +280,8 @@ impl MouseState {
     /// A program steers with the mouse's motion at `now_ns` without
     /// asking the driver for it: the built-in Windows says so for a
     /// program that takes the mouse through DirectInput, or hides the
-    /// cursor and takes the capture or reads DirectInput's mouse
+    /// cursor and takes the capture, reads DirectInput's mouse or keeps
+    /// putting the cursor back with SetCursorPos
     /// (`user32::input::steers_with_mouse`). `in_use` and
     /// `moves_by_motion` hold for a second after.
     pub fn note_steering(&mut self, now_ns: u64) {
@@ -335,10 +403,12 @@ impl MouseState {
         self.mickey_y = 0;
         self.mickey_accum_x = 0;
         self.mickey_accum_y = 0;
+        // The handler's address stays, without events: AX=0014h gives it
+        // back on Windows 98 SE (fixtures/probe-dpmi-mouse).
         self.callback_mask = 0;
-        self.callback_cs = 0;
-        self.callback_ip = 0;
         self.pending_callback_events = 0;
+        self.graphics_cursor = None;
+        self.text_cursor = TextCursor::default();
     }
 
     /// Move the cursor, clamped to the clipping window, and accumulate
@@ -629,7 +699,8 @@ pub fn clear_callback_busy(bus: &mut crate::bus::Bus) {
 /// RETF. The caller controls IF gating. Returns true when the handler was
 /// entered.
 ///
-/// The handler is real-mode code. In real mode the stub runs on the
+/// The handler is real-mode code, or a DPMI client's, which the host
+/// enters from there (dpmi/mouse.rs). In real mode the stub runs on the
 /// program's stack, as an interrupt would. In protected mode it runs only
 /// for a client of the built-in DPMI host, which runs it in real mode as
 /// it runs the real-mode handler of a hardware interrupt, such as the IRQ
@@ -703,6 +774,22 @@ fn take_driver_vector(bus: &mut crate::bus::Bus) -> bool {
     bus.pic.slave.imr &= !(1 << (DRIVER_IRQ - 8));
     bus.pic.master.imr &= !0x04;
     true
+}
+
+/// Give INT 74h back to the BIOS's PS/2 handler if the driver has it, as
+/// the shell is loaded again. The shell's load masks IRQ 12 again, and
+/// `bios::restore_ivt` leaves vectors into the ROM as they are, so a
+/// vector left with the driver would keep the driver from letting the
+/// IRQ through again (`take_driver_vector` finds it its own), and the
+/// next program's handler would wait for good under the mask. With the
+/// BIOS's vector, the driver takes it over again, and unmasks IRQ 12,
+/// the first time a program needs it.
+pub fn release_driver_vector(bus: &mut crate::bus::Bus) {
+    if driver_vector_ours(bus) {
+        let at = DRIVER_VECTOR * 4;
+        bus.write_16(at, crate::bios::PS2_HANDLER);
+        bus.write_16(at + 2, 0xF000);
+    }
 }
 
 /// INT 74h's vector, segment in the high word.
@@ -1006,7 +1093,10 @@ crate::state_fields!(MouseState {
     mickey_x, mickey_y, mickey_accum_x, mickey_accum_y,
     callback_mask, callback_cs, callback_ip, pending_callback_events,
     unused, rest_x, rest_y, ps2, range_set,
-} skip { serial_dx, serial_dy, motion, last_call_ns, last_relative_ns, mickey_scale });
+} skip {
+    serial_dx, serial_dy, motion, last_call_ns, last_relative_ns, mickey_scale, graphics_cursor,
+    text_cursor,
+});
 
 /// The steps `mickey_accum_x` and `mickey_accum_y` count in: 1/1024 of a
 /// mickey.

@@ -1,0 +1,128 @@
+window FFFFFF, window text 000000, highlight 800000, its text FFFFFF
+nothing set
+  measure type 102 id 5 item 6551772, -1075118494x14, data -1
+  LVM_GETITEMRECT 0,0-120,14
+  item 0 action 1 state 0000 rect 0,0-120,14
+    mode 1, back FFFFFF, text 000000, align 0, rop 13, pixel FFFFFF, clip 0,0-280,100
+    font the list's, brush white, pen black
+  item 1 action 1 state 0000 rect 0,14-120,28
+    mode 1, back FFFFFF, text 000000, align 0, rop 13, pixel FFFFFF, clip 0,0-280,100
+    font the list's, brush white, pen black
+black background
+  measure type 102 id 5 item 6551772, -1075118494x14, data -1
+  LVM_GETITEMRECT 0,0-120,14
+  item 0 action 1 state 0000 rect 0,0-120,14
+    mode 1, back FFFFFF, text 000000, align 0, rop 13, pixel 000000, clip 0,0-280,100
+    font the list's, brush white, pen black
+  item 1 action 1 state 0000 rect 0,14-120,28
+    mode 1, back FFFFFF, text 000000, align 0, rop 13, pixel 000000, clip 0,0-280,100
+    font the list's, brush white, pen black
+black, red behind green text
+  measure type 102 id 5 item 6551772, -1075118494x14, data -1
+  LVM_GETITEMRECT 0,0-120,14
+  item 0 action 1 state 0000 rect 0,0-120,14
+    mode 1, back FFFFFF, text 000000, align 0, rop 13, pixel 000000, clip 0,0-280,100
+    font the list's, brush white, pen black
+  item 1 action 1 state 0000 rect 0,14-120,28
+    mode 1, back FFFFFF, text 000000, align 0, rop 13, pixel 000000, clip 0,0-280,100
+    font the list's, brush white, pen black
+black, no colour behind the text
+  measure type 102 id 5 item 6551772, -1075118494x14, data -1
+  LVM_GETITEMRECT 0,0-120,14
+  item 0 action 1 state 0000 rect 0,0-120,14
+    mode 1, back FFFFFF, text 000000, align 0, rop 13, pixel 000000, clip 0,0-280,100
+    font the list's, brush white, pen black
+  item 1 action 1 state 0000 rect 0,14-120,28
+    mode 1, back FFFFFF, text 000000, align 0, rop 13, pixel 000000, clip 0,0-280,100
+    font the list's, brush white, pen black
+no background
+  measure type 102 id 5 item 6551772, -1075118494x14, data -1
+  LVM_GETITEMRECT 0,0-120,14
+  item 0 action 1 state 0000 rect 0,0-120,14
+    mode 1, back FFFFFF, text 000000, align 0, rop 13, pixel 808080, clip 0,0-280,100
+    font the list's, brush white, pen black
+  item 1 action 1 state 0000 rect 0,14-120,28
+    mode 1, back FFFFFF, text 000000, align 0, rop 13, pixel 808080, clip 0,0-280,100
+    font the list's, brush white, pen black
+no background, none behind the text
+  measure type 102 id 5 item 6551772, -1075118494x14, data -1
+  LVM_GETITEMRECT 0,0-120,14
+  item 0 action 1 state 0000 rect 0,0-120,14
+    mode 1, back FFFFFF, text 000000, align 0, rop 13, pixel 808080, clip 0,0-280,100
+    font the list's, brush white, pen black
+  item 1 action 1 state 0000 rect 0,14-120,28
+    mode 1, back FFFFFF, text 000000, align 0, rop 13, pixel 808080, clip 0,0-280,100
+    font the list's, brush white, pen black
+blue background, item 1 selected
+  measure type 102 id 5 item 6551772, -1075118494x14, data -1
+  LVM_GETITEMRECT 0,0-120,14
+  item 0 action 1 state 0000 rect 0,0-120,14
+    mode 1, back FFFFFF, text 000000, align 0, rop 13, pixel 800000, clip 0,0-280,100
+    font the list's, brush white, pen black
+  item 1 action 1 state 0011 rect 0,14-120,28
+    mode 1, back FFFFFF, text 000000, align 0, rop 13, pixel 800000, clip 0,0-280,100
+    font the list's, brush white, pen black
+blue background, item 1 selected, focus
+  measure type 102 id 5 item 6551772, -1075118494x14, data -1
+  LVM_GETITEMRECT 0,0-120,14
+  item 0 action 1 state 0000 rect 0,0-120,14
+    mode 1, back FFFFFF, text 000000, align 0, rop 13, pixel 800000, clip 0,0-280,100
+    font the list's, brush white, pen black
+  item 1 action 1 state 0011 rect 0,14-120,28
+    mode 1, back FFFFFF, text 000000, align 0, rop 13, pixel 800000, clip 0,0-280,100
+    font the list's, brush white, pen black
+blue, red, green, whole rows, two columns
+  measure type 102 id 5 item 6551772, -1075118494x14, data -1
+  LVM_GETITEMRECT 0,2-240,16
+  item 0 action 1 state 0000 rect 0,2-240,16
+    mode 1, back FFFFFF, text 000000, align 0, rop 13, pixel 800000, clip 0,0-280,100
+    font the list's, brush white, pen black
+  item 1 action 1 state 0011 rect 0,16-240,30
+    mode 1, back FFFFFF, text 000000, align 0, rop 13, pixel 800000, clip 0,0-280,100
+    font the list's, brush white, pen black
+red behind green text only
+  measure type 102 id 5 item 6551772, -1075118494x14, data -1
+  LVM_GETITEMRECT 0,0-120,14
+  item 0 action 1 state 0000 rect 0,0-120,14
+    mode 1, back FFFFFF, text 000000, align 0, rop 13, pixel FFFFFF, clip 0,0-280,100
+    font the list's, brush white, pen black
+  item 1 action 1 state 0011 rect 0,14-120,28
+    mode 1, back FFFFFF, text 000000, align 0, rop 13, pixel FFFFFF, clip 0,0-280,100
+    font the list's, brush white, pen black
+black, the parent leaves its own colours in the DC
+  measure type 102 id 5 item 6551772, -1075118494x14, data -1
+  LVM_GETITEMRECT 0,0-120,14
+  item 0 action 1 state 0000 rect 0,0-120,14
+    mode 1, back FFFFFF, text 000000, align 0, rop 13, pixel 000000, clip 0,0-280,100
+    font the list's, brush white, pen black
+  item 1 action 1 state 0000 rect 0,14-120,28
+    mode 2, back 654321, text 123456, align 2, rop 13, pixel 000000, clip 0,0-280,100
+    font the list's, brush white, pen black
+black, a header
+  measure type 102 id 5 item 6551772, -1075118494x14, data -1
+  LVM_GETITEMRECT 0,19-120,33
+  item 0 action 1 state 0000 rect 0,19-120,33
+    mode 1, back FFFFFF, text 000000, align 0, rop 13, pixel 000000, clip 0,19-280,100
+    font the list's, brush white, pen black
+  item 1 action 1 state 0000 rect 0,33-120,47
+    mode 1, back FFFFFF, text 000000, align 0, rop 13, pixel 000000, clip 0,19-280,100
+    font the list's, brush white, pen black
+black, a header, whole rows
+  measure type 102 id 5 item 6551772, -1075118494x14, data -1
+  LVM_GETITEMRECT 0,21-120,35
+  item 0 action 1 state 0000 rect 0,21-120,35
+    mode 1, back FFFFFF, text 000000, align 0, rop 13, pixel 000000, clip 0,19-280,100
+    font the list's, brush white, pen black
+  item 1 action 1 state 0000 rect 0,35-120,49
+    mode 1, back FFFFFF, text 000000, align 0, rop 13, pixel 000000, clip 0,19-280,100
+    font the list's, brush white, pen black
+black, the default font
+  measure type 102 id 5 item 6551772, -1075118494x14, data -1
+  LVM_GETITEMRECT 0,0-120,14
+  item 0 action 1 state 0000 rect 0,0-120,14
+    mode 1, back FFFFFF, text 000000, align 0, rop 13, pixel 000000, clip 0,0-280,100
+    font another, brush white, pen black
+  item 1 action 1 state 0000 rect 0,14-120,28
+    mode 1, back FFFFFF, text 000000, align 0, rop 13, pixel 000000, clip 0,0-280,100
+    font another, brush white, pen black
+done

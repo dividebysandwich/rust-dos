@@ -113,13 +113,13 @@ pub fn ole_load_from_stream(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     start(cpu, LOAD_FROM_STREAM, args)
 }
 
-fn failed(hr: u32) -> bool {
+pub(super) fn failed(hr: u32) -> bool {
     hr & 0x8000_0000 != 0
 }
 
 /// A call of the method `index` of the interface `this`, going on at
 /// `step`; E_INVALIDARG when `this` has no vtable.
-fn method(cpu: &mut Cpu, this: u32, index: u32, args: &[u32], step: u16) -> Next {
+pub(super) fn method(cpu: &mut Cpu, this: u32, index: u32, args: &[u32], step: u16) -> Next {
     match super::method(cpu, this, index) {
         Some(m) => {
             let mut all = vec![this];

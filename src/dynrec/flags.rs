@@ -69,10 +69,14 @@ impl Uop {
             Uop::DoubleShiftVar { .. } => CF | OF | SZP,
             Uop::Bail { .. }
             | Uop::BailUnlessRam { .. }
+            | Uop::BailAcrossPages { .. }
             | Uop::CsReal
             | Uop::RepStart { .. }
+            // The way back to the iteration, whose checks may fault.
+            | Uop::RepEnd { .. }
             | Uop::FpuGuard { .. }
             | Uop::FBailPrecise { .. }
+            | Uop::FCom { .. }
             | Uop::SimdGuard { .. }
             | Uop::BailMisaligned { .. }
             | Uop::BailUnlessStorable { .. }
@@ -100,6 +104,16 @@ impl Uop {
             _ => 0,
         }
     }
+}
+
+/// Whether instruction `uops` is a REP loop that sets flags (CMPS, SCAS).
+/// The code generators keep its flags in their flags register from the
+/// instruction's start, so that a count of 0, and a fault in a later
+/// iteration, find there those the iterations before left
+/// (`Uop::RepStart`).
+pub fn rep_sets_flags(uops: &[Uop]) -> bool {
+    uops.iter().any(|u| matches!(u, Uop::RepStart { .. }))
+        && uops.iter().any(|u| u.flags_set() != 0)
 }
 
 /// The arithmetic flags live after each operation of each instruction

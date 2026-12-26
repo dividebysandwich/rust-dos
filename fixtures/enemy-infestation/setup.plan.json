@@ -1,0 +1,45 @@
+{
+ "cycles": 100000,
+ "start_time": "1999-06-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "empty",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "voodoo3": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.voodoo.opengl",
+    false
+   ],
+   "answers": {
+    "/api/status": [
+     "video.voodoo.triangles",
+     "activity.flips"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 8000,
+   "shot": "s08"
+  },
+  {
+   "ms": 14000,
+   "shot": "s14"
+  },
+  {
+   "ms": 20000,
+   "shot": "s20"
+  }
+ ]
+}

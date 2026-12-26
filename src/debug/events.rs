@@ -28,6 +28,7 @@ impl DebugHub {
         match reason {
             PauseReason::ProgramStart => stop["program"] = program_json(cpu),
             PauseReason::ProgramExit => stop["exit"] = exit_json(cpu),
+            PauseReason::Wait => stop["wait"] = self.wait_stop_hit.take().into(),
             _ => {}
         }
         if reason == PauseReason::Exception
@@ -43,6 +44,12 @@ impl DebugHub {
                 "old": format!("{:0width$X}", old, width = digits),
                 "new": format!("{:0width$X}", new, width = digits),
             });
+        }
+        let extra = self.overrides.stop.take();
+        if let Some(Value::Object(extra)) = extra.filter(|_| matches!(reason, PauseReason::Override | PauseReason::CallReturn)) {
+            for (k, v) in extra {
+                stop[k] = v;
+            }
         }
         let by = self.pause_by.take();
         if reason == PauseReason::Request {
@@ -114,15 +121,18 @@ impl DebugHub {
     }
 
     /// A control request takes over the machine: the step count, the
-    /// run-to target and the time stop (`until_ms`) of the operation it
-    /// supersedes stop nothing more.
+    /// run-to target and the time stops (`until_ms`, `until_wait`) of the
+    /// operation it supersedes stop nothing more.
     /// A `run` whose operation is superseded doesn't stop at its program's
     /// entry and no longer blocks another `run` or a strict-match save; the
     /// command line it queued still runs.
     pub(super) fn take_over(&mut self) {
+        self.forget_unanswered();
         self.step_budget = None;
         self.temp_breakpoint = None;
         self.stop_at_ns = None;
+        self.wait_stop = None;
+        self.wait_stop_hit = None;
         if self.run_wait.as_ref().is_some_and(|r| self.current_op == Some(r.op)) {
             self.run_wait = None;
             self.start_once = false;
@@ -252,8 +262,14 @@ impl DebugHub {
     /// an input request whose last event is a wait isn't delivered until
     /// the wait ends.
     pub(super) fn input_pending(&self) -> usize {
-        let waiting = self.input_wait_until.is_some() || self.input_wait_ns.is_some();
-        self.input.iter().filter(|e| !matches!(e, LowInput::End { .. })).count() + waiting as usize
+        let waiting = self.input_wait_until.is_some()
+            || self.input_wait_ns.is_some()
+            || self.event_wait_pending();
+        let events = self
+            .input
+            .iter()
+            .filter(|e| !matches!(e, LowInput::End { .. } | LowInput::ScriptEnd));
+        events.count() + waiting as usize
     }
 
     /// Whether a remote client asked to turn the emulator off.
@@ -262,9 +278,12 @@ impl DebugHub {
     }
 
     /// The emulator turns off: what is pending is cancelled, the journal
-    /// ends with `shutdown`, requests still coming get 503, and the server
-    /// gets a moment to send what it has.
+    /// ends with `shutdown`, requests not carried out and those still
+    /// coming get 503, and the server gets a moment to send what it has.
     pub fn shutdown(&mut self, cpu: &Cpu, reason: ShutdownReason) {
+        if let Some(capture) = self.capture.take() {
+            self.capture_last = Some(capture.finish("shutdown"));
+        }
         let Some(shared) = self.shared.clone() else { return };
         let by = self.quit.take();
         let cancelled = self.with_journal(|j| j.pending_ops(|_| true)).unwrap_or_default();
@@ -295,8 +314,26 @@ impl DebugHub {
         for (_, ctx, tx) in std::mem::take(&mut self.frame_waiters) {
             self.answer(&ctx, tx, gone());
         }
-        // Requests still queued get 503, and the channel closes: one sent
-        // later fails at once, and the server answers it with 503 too.
+        // What the front end hadn't taken yet: `--exit-with-parent` can end
+        // its loop between `poll` and `next_state_request`.
+        for request in std::mem::take(&mut self.state_requests) {
+            self.answer(&request.ctx, request.reply, gone());
+        }
+        for request in std::mem::take(&mut self.speed_requests) {
+            self.answer(&request.ctx, request.reply, gone());
+        }
+        for request in std::mem::take(&mut self.host_pad_requests) {
+            self.answer(&request.ctx, request.reply, gone());
+        }
+        for request in std::mem::take(&mut self.host_keys_requests) {
+            self.answer(&request.ctx, request.reply, gone());
+        }
+        // Requests still queued get 503, the one that ended the front end's
+        // last wait first, and the channel closes: one sent later fails at
+        // once, and the server answers it with 503 too.
+        if let Some(req) = self.woken.take() {
+            let _ = req.reply.send(Answer { reply: gone(), meta: Meta::default() });
+        }
         if let Some(rx) = self.rx.take() {
             while let Ok(req) = rx.try_recv() {
                 let _ = req.reply.send(Answer { reply: gone(), meta: Meta::default() });
@@ -327,12 +364,15 @@ impl DebugHub {
     /// A save state was loaded otherwise than through the debug server:
     /// from the window (`source` "window") or by rewinding ("rewind").
     pub fn state_loaded_elsewhere(&mut self, cpu: &Cpu, source: &str) {
+        self.stop_capture("state_loaded");
         self.told_starts = cpu.programs.started;
         self.told_ends = cpu.programs.ended;
         self.append(cpu, Kind::StateLoaded, None, json!({"source": source}));
+        self.overrides.forget_frames();
         // The loaded machine's processes, before a stop lists what is
         // kept.
         self.drop_ended_spots(cpu);
+        self.restart_wait(cpu);
         if self.paused {
             self.pause_hit = Some(PauseReason::Load);
             self.flush_stop(cpu);

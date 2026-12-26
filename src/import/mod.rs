@@ -127,7 +127,9 @@ impl Imported {
 /// have been renamed in another. A name that is there is the folder's
 /// spelling of it, also where the file system would find it by another
 /// (Windows, macOS), so the profile names the file the same on every
-/// host. Names that aren't there stay as written.
+/// host. A name with a "~" that DOSBox's rule gives an entry is that
+/// entry (`dosbox_alias_entry`). Other names that aren't there stay as
+/// written.
 pub fn host_path(base: &Path, rel: &str) -> PathBuf {
     let rel = rel.trim().trim_matches('"');
     let normalized = rel.replace('\\', "/");
@@ -141,15 +143,41 @@ pub fn host_path(base: &Path, rel: &str) -> PathBuf {
             out.pop();
             continue;
         }
-        // A name the folder doesn't list, as Windows' short names
-        // (`GAME~1.INS`), stays as written too.
+        // A DOS name with a "~" is the entry DOSBox's rule gives it
+        // (`disk::dosbox_short_names`), rust-dos's former names, made to
+        // match those DOSBox gave the configuration's commands. Any other name the folder doesn't
+        // list, as Windows' short names (`GAME~1.INS`), stays as written.
         let entries = crate::hostfs::read_dir(&out).unwrap_or_default();
         let found = entries.iter().find(|entry| entry.name == part).or_else(|| {
             entries
                 .iter()
                 .find(|entry| entry.name.to_string_lossy().eq_ignore_ascii_case(part))
         });
+        let found = found.or_else(|| dosbox_alias_entry(&entries, part));
         out = found.map_or_else(|| out.join(part), |entry| entry.path.clone());
     }
     out
+}
+
+/// The entry of `entries`, a host folder's, that DOSBox's rule names
+/// `part` (`disk::dosbox_short_names`), numbered in the order of the
+/// names in upper case, as rust-dos lists a host folder; None for a name
+/// without a "~".
+fn dosbox_alias_entry<'a>(
+    entries: &'a [crate::hostfs::DirEntry],
+    part: &str,
+) -> Option<&'a crate::hostfs::DirEntry> {
+    if !part.contains('~') {
+        return None;
+    }
+    let mut listed: Vec<(String, &crate::hostfs::DirEntry)> = entries
+        .iter()
+        .map(|entry| (entry.name.to_string_lossy().into_owned(), entry))
+        .filter(|(name, _)| !crate::disk::host_private(name))
+        .collect();
+    listed.sort_by_key(|(name, _)| name.to_ascii_uppercase());
+    let names: Vec<&str> = listed.iter().map(|(name, _)| name.as_str()).collect();
+    let upper = part.to_ascii_uppercase();
+    let at = crate::disk::dosbox_short_names(&names).iter().position(|s| *s == upper)?;
+    Some(listed[at].1)
 }

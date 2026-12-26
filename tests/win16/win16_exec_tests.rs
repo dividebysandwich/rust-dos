@@ -18,6 +18,10 @@ const LOAD_LIBRARY: u16 = 95;
 const WIN_EXEC: u16 = 166;
 const YIELD: u16 = 29;
 const WAIT_EVENT: u16 = 30;
+/// USER's.
+const FIND_WINDOW: u16 = 50;
+const POST_MESSAGE: u16 = 110;
+const GET_WINDOW_WORD: u16 = 133;
 
 /// A program named `name` that imports the DLL `dll` (calling nothing in
 /// it) and ends at once: with exit code 1 if GetModuleFileName gives its
@@ -319,19 +323,20 @@ fn win32_program(code: u8) -> Vec<u8> {
 fn a_program_starts_a_win32_program() {
     // WinExec("C:\WIN32.EXE"): on Windows 98 a Windows 3.1 program
     // starts a Win32 one as a process of its own, as InstallShield's
-    // setup launcher starts its engine, and WinExec gives 33. The program
-    // ends at once with 10h if WinExec gave anything else, else with 1,
-    // which DOS gets: it is the process DOS started. The Win32 program
-    // runs on and ends with 9.
+    // setup launcher starts its engine, and WinExec gives the 16-bit
+    // handle of its module, 32 or more. The Win32 program ends with 9,
+    // before WinExec returns, as WinExec waits for it to be idle or to
+    // end. The Windows 3.1 program then ends with 10h if WinExec gave
+    // less, else with 1, which DOS gets: it is the process DOS started.
     let mut code = Code::new();
     let path_at = code.here() + 2;
     code.push_far(0)
         .push(1) // SW_SHOWNORMAL
         .call("KERNEL", WIN_EXEC)
         .emit(&[
-            0x3D, 0x21, 0x00, // cmp ax,33
+            0x3D, 0x20, 0x00, // cmp ax,32
             0xB0, 0x01, // mov al,1
-            0x74, 0x02, // je over the next
+            0x73, 0x02, // jae over the next
             0xB0, 0x10, // mov al,10h
         ])
         .exit_al();
@@ -343,6 +348,233 @@ fn a_program_starts_a_win32_program() {
     });
     assert_eq!(exit, 1, "{log}");
     assert!(log.contains("WIN32.EXE ended with exit code 9"), "{log}");
+}
+
+/// A Win32 GUI program that ends with 7 when GetStdHandle gives
+/// INVALID_HANDLE_VALUE for standard output, and with 2 when it gives a
+/// handle.
+fn win32_std_output_check() -> Vec<u8> {
+    let mut b = pe::Builder::exe(0x40_0000);
+    b.subsystem(pe::SUBSYSTEM_GUI);
+    let iat = b.imports(&[("KERNEL32.dll", &[pe::Imp::Name("GetStdHandle")])]);
+    let get = iat[0][0];
+    let mut text = vec![0x6A, 0xF5, 0xFF, 0x15]; // push -11; call [GetStdHandle]
+    text.extend_from_slice(&get.to_le_bytes());
+    text.extend_from_slice(&[
+        0x83, 0xF8, 0xFF, // cmp eax,-1
+        0xB8, 0x07, 0x00, 0x00, 0x00, // mov eax,7
+        0x74, 0x05, // je over the next
+        0xB8, 0x02, 0x00, 0x00, 0x00, // mov eax,2
+        0xC3, // ret
+    ]);
+    let rva = b.section(
+        ".text",
+        &text,
+        pe::SCN_CODE | pe::SCN_EXECUTE | pe::SCN_READ,
+    );
+    b.entry(rva);
+    b.build()
+}
+
+#[test]
+fn a_win32_gui_program_that_a_task_starts_has_no_standard_handles() {
+    // WinExec("C:\WIN32.EXE") of a Win32 GUI program, which isn't given
+    // standard handles: it has none, as one that a DOS box on Windows 98
+    // SE starts has none (fixtures/probe-gui-std-handles), though the
+    // Win16 process the task runs in has DOS's handles. It ends with 7
+    // when GetStdHandle gives INVALID_HANDLE_VALUE.
+    let mut code = Code::new();
+    let path_at = code.here() + 2;
+    code.push_far(0)
+        .push(1) // SW_SHOWNORMAL
+        .call("KERNEL", WIN_EXEC)
+        .exit_al();
+    let path = code.here();
+    code.emit(b"C:\\WIN32.EXE\0");
+    code.patch(path_at, path);
+    let (_, log) = run_with("win32_child_std", program(&code, CODE), |_, base| {
+        fs::write(base.join("WIN32.EXE"), win32_std_output_check()).unwrap();
+    });
+    assert!(log.contains("WIN32.EXE ended with exit code 7"), "{log}");
+}
+
+/// A Win32 program that makes the file C:\MARK.TXT and ends, without
+/// waiting for input.
+fn win32_marker() -> Vec<u8> {
+    let mut b = pe::Builder::exe(0x40_0000);
+    b.subsystem(pe::SUBSYSTEM_GUI);
+    let base = b.image_base();
+    let data = pe::SCN_INITIALIZED_DATA | pe::SCN_READ;
+    let name = base + b.section(".data", b"C:\\MARK.TXT\0", data);
+    let iat = b.imports(&[("KERNEL32.dll", &[pe::Imp::Name("CreateFileA")])]);
+    let create = iat[0][0];
+    let mut text = vec![
+        0x6A, 0x00, // push 0 (no template)
+        0x68, 0x80, 0x00, 0x00, 0x00, // push FILE_ATTRIBUTE_NORMAL
+        0x6A, 0x02, // push CREATE_ALWAYS
+        0x6A, 0x00, // push 0 (no security)
+        0x6A, 0x00, // push 0 (no sharing)
+        0x68, 0x00, 0x00, 0x00, 0x40, // push GENERIC_WRITE
+        0x68, // push name
+    ];
+    text.extend_from_slice(&name.to_le_bytes());
+    text.extend_from_slice(&[0xFF, 0x15]); // call [CreateFileA]
+    text.extend_from_slice(&create.to_le_bytes());
+    text.extend_from_slice(&[0x31, 0xC0, 0xC3]); // xor eax,eax; ret
+    let rva = b.section(
+        ".text",
+        &text,
+        pe::SCN_CODE | pe::SCN_EXECUTE | pe::SCN_READ,
+    );
+    b.entry(rva);
+    b.build()
+}
+
+#[test]
+fn win_exec_of_a_win32_program_returns_once_it_is_idle() {
+    // WinExec("C:\WIN32.EXE"): as in Wine, whose WinExec16 starts a
+    // Win32 program through WINOLDAP, which gives it 10 seconds to come
+    // up (WaitForInputIdle), the program has run until it waits for
+    // input, or here until it ended, when WinExec returns: a setup that
+    // looks for an installer's window finds it.
+    // The Win32 program makes C:\MARK.TXT. The Windows 3.1 program ends
+    // with 1 when it can open that file once WinExec returned, 2 when it
+    // can't, and 10h when WinExec failed.
+    let mut code = Code::new();
+    let path_at = code.here() + 2;
+    code.push_far(0).push(1).call("KERNEL", WIN_EXEC);
+    let mark_at = code.here() + 10;
+    code.emit(&[
+        0x3D, 0x20, 0x00, // cmp ax,32
+        0xB0, 0x10, // mov al,10h
+        0x72, 0x10, // jb end
+        0x0E, 0x1F, // push cs; pop ds
+        0xBA, 0xFF, 0xFF, // mov dx,mark
+        0xB8, 0x00, 0x3D, // mov ax,3D00h
+        0xCD, 0x21, // int 21h
+        0xB0, 0x01, // mov al,1
+        0x73, 0x02, // jnc end
+        0xB0, 0x02, // mov al,2
+    ])
+    .exit_al();
+    let path = code.here();
+    code.emit(b"C:\\WIN32.EXE\0");
+    code.patch(path_at, path);
+    let mark = code.here();
+    code.emit(b"MARK.TXT\0");
+    code.patch(mark_at, mark);
+    let (exit, log) = run_with("win32_idle", program(&code, CODE), |_, base| {
+        fs::write(base.join("WIN32.EXE"), win32_marker()).unwrap();
+    });
+    assert_eq!(exit, 1, "{log}");
+}
+
+/// A Win32 program that makes a hidden window titled MARK, of the class
+/// STATIC with its image's base as the instance, and ends at WM_QUIT.
+fn win32_window() -> Vec<u8> {
+    let mut b = pe::Builder::exe(0x40_0000);
+    b.subsystem(pe::SUBSYSTEM_GUI);
+    let base = b.image_base();
+    let data = pe::SCN_INITIALIZED_DATA | pe::SCN_READ | pe::SCN_WRITE;
+    // The class's name, the title, and a MSG at 16.
+    let mut strings = b"STATIC\0MARK\0".to_vec();
+    strings.resize(16 + 28, 0);
+    let at = base + b.section(".data", &strings, data);
+    let (class, title, msg) = (at, at + 7, at + 16);
+    let iat = b.imports(&[(
+        "USER32.dll",
+        &[
+            pe::Imp::Name("CreateWindowExA"),
+            pe::Imp::Name("GetMessageA"),
+        ],
+    )]);
+    let (create, get) = (iat[0][0], iat[0][1]);
+    let mut text = vec![0x6A, 0x00, 0x68]; // push 0 (no parameter); push base
+    text.extend_from_slice(&base.to_le_bytes());
+    // No menu, parent, place, size or style.
+    text.extend_from_slice(&[0x6A, 0x00].repeat(7));
+    text.push(0x68); // push title
+    text.extend_from_slice(&title.to_le_bytes());
+    text.push(0x68); // push class
+    text.extend_from_slice(&class.to_le_bytes());
+    text.extend_from_slice(&[0x6A, 0x00, 0xFF, 0x15]); // push 0; call [CreateWindowExA]
+    text.extend_from_slice(&create.to_le_bytes());
+    // next: GetMessageA(msg, 0, 0, 0) until it gives 0.
+    text.extend_from_slice(&[0x6A, 0x00, 0x6A, 0x00, 0x6A, 0x00, 0x68]);
+    text.extend_from_slice(&msg.to_le_bytes());
+    text.extend_from_slice(&[0xFF, 0x15]);
+    text.extend_from_slice(&get.to_le_bytes());
+    text.extend_from_slice(&[
+        0x85, 0xC0, // test eax,eax
+        0x75, 0xEB, // jnz next
+        0x31, 0xC0, 0xC3, // xor eax,eax; ret
+    ]);
+    let rva = b.section(
+        ".text",
+        &text,
+        pe::SCN_CODE | pe::SCN_EXECUTE | pe::SCN_READ,
+    );
+    b.entry(rva);
+    b.build()
+}
+
+#[test]
+fn win_exec_of_a_win32_program_gives_its_modules_16_bit_handle() {
+    // On Windows 98, WinExec of a Win32 program returns the 16-bit handle
+    // of the program's module, which GetWindowWord(GWW_HINSTANCE) gives
+    // for the program's windows and GetModuleUsage counts 1 for while it
+    // runs (fixtures/probe-winexec-win32): how InstallShield 3 finds the
+    // installer it waits for. The Windows 3.1 program WinExecs the Win32
+    // one, finds its window, and ends with 1 when that window's
+    // GWW_HINSTANCE is what WinExec gave and GetModuleUsage of it 1, 2
+    // when the instance differs, 3 when the count does. Before it ends,
+    // it posts WM_QUIT to the window, which ends the Win32 program.
+    let mut code = Code::new();
+    let path_at = code.here() + 2;
+    code.push_far(0).push(1).call("KERNEL", WIN_EXEC);
+    code.emit(&[0x8B, 0xF0]); // mov si,ax
+    let title_at = code.push(0).push(0).here() + 2;
+    code.push_far(0).call("USER", FIND_WINDOW);
+    code.emit(&[0x8B, 0xF8, 0x57]); // mov di,ax; push di
+    code.push(0xFFFA).call("USER", GET_WINDOW_WORD);
+    let first_jump = code.here() + 6;
+    code.emit(&[
+        0x3B, 0xC6, // cmp ax,si
+        0xB0, 0x02, // mov al,2
+        0x0F, 0x85, 0xFF, 0xFF, // jne end
+        0x56, // push si
+    ]);
+    code.call("KERNEL", GET_MODULE_USAGE);
+    let second_jump = code.here() + 7;
+    code.emit(&[
+        0x3D, 0x01, 0x00, // cmp ax,1
+        0xB0, 0x03, // mov al,3
+        0x0F, 0x85, 0xFF, 0xFF, // jne end
+        0xB0, 0x01, // mov al,1
+    ]);
+    // end: WM_QUIT goes to the window whatever was found, so that the
+    // Win32 program ends and the run gives the exit code.
+    let end = code.here();
+    code.emit(&[0x50, 0x57]); // push ax; push di
+    code.push(0x12)
+        .push(0)
+        .push(0)
+        .push(0)
+        .call("USER", POST_MESSAGE);
+    code.emit(&[0x58]); // pop ax
+    code.exit_al();
+    code.patch(first_jump, end - (first_jump + 2));
+    code.patch(second_jump, end - (second_jump + 2));
+    let path = code.here();
+    code.emit(b"C:\\WIN32.EXE\0");
+    code.patch(path_at, path);
+    let title = code.here();
+    code.emit(b"MARK\0");
+    code.patch(title_at, title);
+    let (exit, log) = run_with("win32_handle", program(&code, CODE), |_, base| {
+        fs::write(base.join("WIN32.EXE"), win32_window()).unwrap();
+    });
+    assert_eq!(exit, 1, "{log}");
 }
 
 #[test]
@@ -562,6 +794,77 @@ fn a_file_with_a_loaded_file_name_is_that_module() {
     assert_eq!(exit, 1, "{log}");
 }
 
+/// A program that loads C:\\RES.DLL and calls WinExec for `line`: it ends
+/// with 1 when WinExec gives the library's instance and it counts one user
+/// more, 2 when it gives another instance and the library has its one
+/// user, and 10h otherwise.
+fn exec_with_a_library(test: &str, line: &str) -> (u8, String) {
+    let mut code = Code::new();
+    let library_at = code.here() + 2;
+    code.push_far(0)
+        .call("KERNEL", LOAD_LIBRARY)
+        .emit(&[0x8B, 0xF0]); // mov si,ax
+    let line_at = code.here() + 2;
+    code.push_far(0).push(1).call("KERNEL", WIN_EXEC).emit(&[
+        0x8B, 0xF8, // mov di,ax
+        0x56, // push si
+    ]);
+    code.call("KERNEL", GET_MODULE_USAGE).emit(&[
+        0x8B, 0xD0, // mov dx,ax
+        0xB0, 0x10, // mov al,10h
+        0x83, 0xFF, 0x20, // cmp di,32
+        0x76, 0x15, // jbe end
+        0x3B, 0xFE, // cmp di,si
+        0x75, 0x09, // jne other
+        0x83, 0xFA, 0x02, // cmp dx,2
+        0x75, 0x0C, // jne end
+        0xB0, 0x01, // mov al,1
+        0xEB, 0x08, // jmp end
+        0x90, // nop
+        0x83, 0xFA, 0x01, // other: cmp dx,1
+        0x75, 0x02, // jne end
+        0xB0, 0x02, // mov al,2
+    ]);
+    code.exit_al();
+    let library_name = code.here();
+    code.emit(b"C:\\RES.DLL\0");
+    code.patch(library_at, library_name);
+    let line_text = code.here();
+    code.emit(line.as_bytes()).emit(&[0]);
+    code.patch(line_at, line_text);
+    run_with(test, program(&code, CODE), |_, base| {
+        let sub = base.join("SUB");
+        fs::create_dir_all(&sub).unwrap();
+        fs::write(base.join("RES.DLL"), library("RES")).unwrap();
+        fs::write(sub.join("RES.EXE"), win32_program(5)).unwrap();
+        fs::write(sub.join("RES.COM"), dos_marker()).unwrap();
+    })
+}
+
+/// WinExec finds a loaded library by the base name of what it gets,
+/// wherever and whatever that file is, and starts nothing: Windows 98 SE
+/// and Windows for Workgroups 3.11 do so for a Win32 program and for a file
+/// that isn't there too. A .COM file starts all the same
+/// (fixtures/probe-win16-gdi-bitmap).
+#[test]
+fn win_exec_of_a_loaded_librarys_name_gives_its_instance() {
+    let cases = [
+        ("RES", 1),
+        ("RES.EXE", 1),
+        ("C:\\RES.DLL", 1),
+        ("C:\\SUB\\RES.EXE", 1),
+        ("C:\\NONE\\RES.EXE", 1),
+        ("C:\\SUB\\RES.COM /X", 2),
+    ];
+    for (i, (line, expected)) in cases.into_iter().enumerate() {
+        let (exit, log) = exec_with_a_library(&format!("exec_library_{i}"), line);
+        assert_eq!(exit, expected, "{line}: {log}");
+        let ran = log.contains("RES.COM ended with exit code 5");
+        assert_eq!(ran, expected == 2, "{line}: {log}");
+        assert!(!log.contains("RES.EXE ended"), "{line}: {log}");
+    }
+}
+
 #[test]
 fn a_program_starts_a_dos_program_and_sees_what_it_wrote() {
     // WinExec("C:\DOSPROG.COM /X"): Windows 98 runs a DOS program in a
@@ -770,6 +1073,24 @@ fn search_after(
 }
 
 #[test]
+fn a_program_the_prompt_starts_has_its_path_in_short_names() {
+    // As on Windows 98 SE (fixtures/probe-dos-command-line). The program
+    // ends with the length of C:\LONGFO~1\T.EXE, 3 less than that of its
+    // long path.
+    let mut code = Code::new();
+    code.emit(&[0x8B, 0xC7]); // mov ax,di: the instance
+    exit_with_path_length(&mut code);
+    let exe = program(&code, CODE);
+    let copy = exe.clone();
+    let name = "\"Long Folder\\T.EXE\"";
+    let (exit, log) = run_command("short_module_path", exe, name, "", move |_, base| {
+        fs::create_dir_all(base.join("Long Folder")).unwrap();
+        fs::write(base.join("Long Folder/T.EXE"), copy).unwrap();
+    });
+    assert_eq!(exit, "C:\\LONGFO~1\\T.EXE".len() as u8, "{log}");
+}
+
+#[test]
 fn the_current_directory_comes_before_the_windows_directory() {
     let places = ["", "WINDOWS", "WINDOWS/SYSTEM", "APP"];
     let (exit, log) = search("search_current", &[], "PICK.DLL", &places);
@@ -928,6 +1249,200 @@ fn a_dlls_import_is_looked_for_in_the_tasks_directory() {
         fs::write(app.join("INNER.DLL"), library("INNER")).unwrap();
     });
     assert_eq!(exit, 16, "{log}");
+}
+
+/// A program that loads C:\LIBS\PACKED.DLL, then ends with the
+/// length of the path of the module that
+/// GetModuleHandle(`name`) gives, or 1 for none (2 if the load failed).
+fn module_handle_of(test: &str, name: &str, library_name: &str) -> (u8, String) {
+    let mut code = Code::new();
+    let dll_at = code.here() + 2;
+    code.push_far(0).call("KERNEL", LOAD_LIBRARY);
+    code.emit(&[
+        0x3D, 0x20, 0x00, // cmp ax,20h
+        0x73, 0x06, // jae over the exit
+        0xB0, 0x02, 0xB4, 0x4C, 0xCD, 0x21, // mov al,2; exit
+    ]);
+    let name_at = code.here() + 2;
+    code.push_far(0).call("KERNEL", GET_MODULE_HANDLE);
+    exit_with_path_length(&mut code);
+    let here = code.here();
+    code.patch(dll_at, here);
+    code.emit(b"C:\\LIBS\\PACKED.DLL\0");
+    let here = code.here();
+    code.patch(name_at, here);
+    code.emit(name.as_bytes()).emit(&[0]);
+    run_with(test, program(&code, CODE), |_, base| {
+        let libs = base.join("LIBS");
+        fs::create_dir_all(&libs).unwrap();
+        fs::write(libs.join("PACKED.DLL"), library(library_name)).unwrap();
+    })
+}
+
+/// KRNL386.EXE finds KERNEL through its loaded filename.
+/// Its path is C:\WINDOWS\SYSTEM\KRNL386.EXE (29 characters).
+#[test]
+fn get_module_handle_finds_kernel_by_its_file_name() {
+    let (exit, log) = module_handle_of("handle_krnl386", "krnl386.exe", "PICK");
+    assert_eq!(exit, 29, "{log}");
+}
+
+/// A DLL's file name finds its module whatever the module is named:
+/// C:\LIBS\PACKED.DLL (18 characters) holds the module PICK, which its
+/// module name finds too.
+#[test]
+fn get_module_handle_finds_a_dll_by_its_file_name() {
+    let (exit, log) = module_handle_of("handle_file", "C:\\ELSEWHERE\\Packed.Dll", "PICK");
+    assert_eq!(exit, 18, "{log}");
+    let (exit, log) = module_handle_of("handle_module", "PICK", "PICK");
+    assert_eq!(exit, 18, "{log}");
+    let (exit, log) = module_handle_of("handle_qualified_module", "PICK.DLL", "PICK");
+    assert_eq!(exit, 1, "{log}");
+}
+
+#[test]
+fn get_module_handle_prefers_a_loaded_timer() {
+    let (exit, log) = module_handle_of("handle_loaded_timer", "TIMER", "TIMER");
+    assert_eq!(exit, 18, "{log}"); // The path of PACKED.DLL.
+    let (exit, log) = module_handle_of("handle_qualified_timer", "TIMER.DLL", "TIMER");
+    assert_eq!(exit, 1, "{log}");
+}
+
+/// When no TIMER module is loaded, Windows 98 SE gives the caller's CS
+/// for the bare name.
+#[test]
+fn get_module_handle_timer_uses_the_caller_cs() {
+    for (name, returns_cs) in [
+        ("TIMER", true),
+        ("timer", true),
+        ("TIMER.DRV", false),
+        ("TIMER.DLL", false),
+        ("TIMER.EXE", false),
+        ("C:\\WINDOWS\\SYSTEM\\TIMER", false),
+        ("C:\\WINDOWS\\SYSTEM\\TIMER.DRV", false),
+        ("TIMERX", false),
+    ] {
+        let mut code = Code::new();
+        let name_at = code.here() + 2;
+        code.push_far(0).call("KERNEL", GET_MODULE_HANDLE);
+        if returns_cs {
+            code.emit(&[0x0E, 0x5B, 0x39, 0xD8]); // push cs; pop bx; cmp ax,bx
+        } else {
+            code.emit(&[0x85, 0xC0]); // test ax,ax
+        }
+        code.emit(&[0x74, 0x06, 0xB0, 0x02]).exit_al(); // je success; mov al,2
+        code.emit(&[0xB0, 0x01]).exit_al();
+        let here = code.here();
+        code.patch(name_at, here);
+        code.emit(name.as_bytes()).emit(&[0]);
+        let (exit, log) = run("get_module_handle_timer", program(&code, CODE));
+        assert_eq!(exit, 1, "{name}: {log}");
+    }
+}
+
+/// On Windows 98 SE, an unloaded bare MSDOS returns 1 without a module.
+#[test]
+fn get_module_handle_msdos_uses_a_sentinel() {
+    for (name, expected) in [
+        ("MSDOS", 1),
+        ("msdos", 1),
+        ("MSDOS.EXE", 0),
+        ("MSDOS.DLL", 0),
+        ("C:\\MSDOS", 0),
+        ("MSDOSX", 0),
+    ] {
+        let mut code = Code::new();
+        let name_at = code.here() + 2;
+        code.push_far(0).call("KERNEL", GET_MODULE_HANDLE);
+        code.emit(&[0x3D, expected, 0x00]); // cmp ax,expected
+        code.emit(&[0x74, 0x06, 0xB0, 0x02]).exit_al(); // je matched; mov al,2
+        if expected == 1 {
+            code.emit(&[0x50]).call("KERNEL", GET_MODULE_USAGE); // push ax
+            code.emit(&[0x85, 0xC0]); // test ax,ax
+            code.emit(&[0x74, 0x06, 0xB0, 0x03]).exit_al(); // je success; mov al,3
+        }
+        code.emit(&[0xB0, 0x01]).exit_al();
+        let here = code.here();
+        code.patch(name_at, here);
+        code.emit(name.as_bytes()).emit(&[0]);
+        let (exit, log) = run("get_module_handle_msdos", program(&code, CODE));
+        assert_eq!(exit, 1, "{name}: {log}");
+    }
+
+    for (name, expected) in [
+        ("MSDOS", 18),
+        ("MSDOS.EXE", 1),
+        ("MSDOS.DLL", 1),
+        ("C:\\MSDOS", 1),
+        ("C:\\ELSEWHERE\\PACKED.DLL", 18),
+    ] {
+        let (exit, log) = module_handle_of("handle_loaded_msdos", name, "MSDOS");
+        assert_eq!(exit, expected, "{name}: {log}");
+    }
+}
+
+#[test]
+fn get_module_handle_msdos_sentinel_does_not_match_an_absent_dgroup() {
+    let mut code = Code::new();
+    let dll_at = code.here() + 2;
+    code.push_far(0).call("KERNEL", LOAD_LIBRARY);
+    code.emit(&[0x3D, 0x20, 0x00]); // cmp ax,20h
+    code.emit(&[0x73, 0x06, 0xB0, 0x02]).exit_al(); // jae loaded; mov al,2
+    code.push(0).push(1).call("KERNEL", GET_MODULE_HANDLE);
+    code.emit(&[0x85, 0xC0]); // test ax,ax
+    code.emit(&[0x74, 0x06, 0xB0, 0x03]).exit_al(); // je success; mov al,3
+    code.emit(&[0xB0, 0x01]).exit_al();
+    let here = code.here();
+    code.patch(dll_at, here);
+    code.emit(b"C:\\PICK.DLL\0");
+    let (exit, log) = run_with(
+        "get_module_handle_msdos_numeric",
+        program(&code, CODE),
+        |_, base| fs::write(base.join("PICK.DLL"), library("PICK")).unwrap(),
+    );
+    assert_eq!(exit, 1, "{log}");
+}
+
+#[test]
+fn kernel_clears_the_msdos_sentinel_name_buffers() {
+    const GET_MODULE_NAME: u16 = 27;
+    for ordinal in [GET_MODULE_NAME, GET_MODULE_FILE_NAME] {
+        let mut code = Code::new();
+        code.emit(&[0xC6, 0x06, 0x20, 0x00, b'X']); // mov byte ptr [20h],'X'
+        code.push(1).emit(&[0x1E]).push(0x20).push(0x80);
+        code.call("KERNEL", ordinal);
+        code.emit(&[0x0A, 0x06, 0x20, 0x00]); // or al,[20h]
+        code.emit(&[0x85, 0xC0]); // test ax,ax
+        code.emit(&[0x74, 0x06, 0xB0, 0x02]).exit_al(); // je success; mov al,2
+        code.emit(&[0xB0, 0x01]).exit_al();
+        let (exit, log) = run("get_module_name_msdos", program(&code, CODE));
+        assert_eq!(exit, 1, "KERNEL.{ordinal}: {log}");
+    }
+}
+
+#[test]
+fn kernel_reports_no_version_or_heap_for_the_msdos_sentinel() {
+    const LOCAL_INIT: u16 = 4;
+    const GET_HEAP_SPACES: u16 = 138;
+    const GET_EXP_WIN_VER: u16 = 167;
+    for ordinal in [GET_HEAP_SPACES, GET_EXP_WIN_VER] {
+        let mut code = Code::new();
+        if ordinal == GET_HEAP_SPACES {
+            code.push(0).push(0x200).push(0x600).call("KERNEL", LOCAL_INIT);
+            code.emit(&[0x1E]).call("KERNEL", GET_HEAP_SPACES); // push ds
+            code.emit(&[0x09, 0xD0]); // or ax,dx
+            code.emit(&[0x75, 0x06, 0xB0, 0x03]).exit_al(); // jne heap; mov al,3
+        }
+        code.push(1).call("KERNEL", ordinal);
+        if ordinal == GET_HEAP_SPACES {
+            code.emit(&[0x09, 0xD0]); // or ax,dx
+        }
+        code.emit(&[0x85, 0xC0]); // test ax,ax
+        code.emit(&[0x74, 0x06, 0xB0, 0x02]).exit_al(); // je success; mov al,2
+        code.emit(&[0xB0, 0x01]).exit_al();
+        let (exit, log) = run("get_module_properties_msdos", program(&code, CODE));
+        assert_eq!(exit, 1, "KERNEL.{ordinal}: {log}");
+    }
 }
 
 /// A DLL named `name` that imports the DLL `dll`, whose LibMain returns

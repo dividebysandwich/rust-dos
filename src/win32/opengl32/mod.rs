@@ -590,7 +590,10 @@ fn missing(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     let base = DLL.base + 0x1000;
     let stub = match state(cpu).lists.replaying() {
         Some(at) => at as u32,
-        None => cpu.eip().wrapping_sub(4).wrapping_sub(base) / super::stubs::STUB,
+        None => {
+            let trap = cpu.eip().wrapping_sub(super::TRAP_LEN);
+            trap.wrapping_sub(base) / super::stubs::STUB
+        }
     };
     let id = stub as u16;
     if super::trace3d::on(cpu) {
@@ -759,7 +762,7 @@ crate::state_fields!(State {
 /// themselves, and the ones that only set or read a context's state,
 /// which the draws hold by value. Every other function of any DLL
 /// flushes: one this list forgets costs a flush, and no picture.
-pub fn keeps_waiting(id: u16) -> bool {
+pub fn keeps_waiting(id: u32) -> bool {
     /// The functions by the start of their names.
     const STARTS: &[&str] = &[
         "glVertex",
@@ -837,7 +840,7 @@ pub fn keeps_waiting(id: u16) -> bool {
         "glIsList",
         "glDeleteLists",
     ];
-    static BITS: std::sync::OnceLock<(u16, Vec<u64>)> = std::sync::OnceLock::new();
+    static BITS: std::sync::OnceLock<(u32, Vec<u64>)> = std::sync::OnceLock::new();
     let (first, bits) = BITS.get_or_init(|| {
         let dll = super::stubs::DLLS
             .iter()
@@ -868,7 +871,7 @@ pub use draw::flush_waiting;
 /// made (`hal::toadforce::bind`) each time the two take turns. The
 /// draws' own process draws them with its next call that flushes, or
 /// they go with it (`process_ended`).
-pub fn flush_before(cpu: &mut Cpu, id: u16) {
+pub fn flush_before(cpu: &mut Cpu, id: u32) {
     let s = state(cpu);
     let Some(w) = &s.waiting else {
         return;
@@ -885,7 +888,7 @@ mod waiting_tests {
     use super::*;
     use crate::win32::stubs;
 
-    fn id(name: &str) -> u16 {
+    fn id(name: &str) -> u32 {
         let dll = stubs::DLLS
             .iter()
             .position(|dll| std::ptr::eq(*dll, &DLL))

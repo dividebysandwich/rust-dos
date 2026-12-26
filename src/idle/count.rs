@@ -18,19 +18,34 @@
 //! - MOV, PUSH and POP copy them, between registers and RAM;
 //! - INC, DEC, ADD and SUB move them on, by a constant or by a value the
 //!   counts don't reach;
-//! - CMP and TEST compare them with such a value, and set flags.
+//! - CMP and TEST compare them with such a value, and set flags;
+//! - ADC, SBB, NEG, NOT, AND, OR, XOR, MUL, DIV, CWD and CDQ work them
+//!   out as the CPU does.
 //!
-//! Anything else that reads a tainted cell ends the proof: a count used
-//! as an address, an argument of a built-in service, or the operand of
-//! any other instruction may make the passes differ in more than the
-//! counts. A write of a value that doesn't come from the counts makes a
-//! cell ordinary again. The pass is proven when the model, run from the
-//! seeds' values at its start, finds in every step the values the CPU
-//! found, and leaves the cells as the CPU left them, with no cell tainted
-//! that wasn't a seed (else the pass is recorded again with those seeds,
-//! up to `ROUNDS` times). The passes after it then run the same steps,
-//! and the same instructions, for as long as each comparison sets the
-//! flags read after it as it did in the recorded pass (`counted_passes`).
+//! Anything else that reads a tainted cell ends the proof: a count used as
+//! an address, an argument of a built-in service, or the operand of any
+//! other instruction may make the passes differ in more than the counts.
+//! That is looked at for all an instruction reads, its own bytes too,
+//! before what it writes, and an instruction that may read RAM the proof
+//! can't find ends it too (`reaches_elsewhere`). So does a count in one of
+//! the CPU's tables, wherever they were in the pass (`note_tables`). A
+//! write of a value that doesn't come from the counts makes a cell
+//! ordinary again. The pass is proven when the model, run from the seeds'
+//! values at its start, finds in every step the values the CPU found, and
+//! leaves the cells as the CPU left them, with no cell tainted that wasn't
+//! a seed (else the pass is recorded again with those seeds, up to
+//! `ROUNDS` times). The passes after it then run the same steps, and the
+//! same instructions, for as long as each comparison sets the flags read
+//! after it as it did in the recorded pass (`counted_passes`).
+//!
+//! Threads that hand the processor round with Sleep(0)
+//! (`idle::thread_switched`) may keep counts in registers across the
+//! switch: the switch copies the registers into the saved context of the
+//! thread that gave the processor away and loads those of the one that
+//! takes it, and the counts go with them, into cells of the saved
+//! contexts (`ctx_cell`, `switched`). At the head, those cells are
+//! compared with the base's as the registers are. The flags go with the
+//! registers too, so the switch reads and sets them all.
 //!
 //! The built-in Windows' services take their arguments on the stack and
 //! keep EBX, ESI, EDI and EBP (stdcall), so a count may stay in one of
@@ -47,13 +62,15 @@ use std::ops::Range;
 use iced_x86::{Decoder, DecoderOptions, Instruction, Mnemonic, OpAccess, OpKind, Register};
 
 use super::{
-    Access, CHUNK, FACTORY, PASS_LIMIT, Phase, REP_SPAN, STACK_REACH, Visit, code_at, copy_blocks,
-    entries_into, finish, pages, physical_into, present, rflags, segment_runs,
+    Access, CHUNK, FACTORY, PASS_LIMIT, Phase, REP_SPAN, STACK_REACH, TablesKey, Visit, code_at,
+    copy_blocks, entries_into, finish, pages, physical_into, present, reaches_elsewhere, rflags,
+    segment_runs, system_tables, tables_key,
 };
 use crate::cpu::Cpu;
 
-/// A byte the proof follows: of RAM, by its physical address, or of a
-/// general register (`reg_cell`).
+/// A byte the proof follows: of RAM, by its physical address, of a
+/// general register (`reg_cell`), or of a general register in a thread's
+/// saved context (`ctx_cell`).
 pub(super) type Cell = u64;
 
 /// The first register cell: EAX's low byte, then the other bytes and
@@ -88,6 +105,54 @@ fn reg_cell(index: usize) -> Cell {
     REG_CELLS + 4 * index as Cell
 }
 
+/// The first cell of the threads' saved contexts: the passes of threads
+/// that hand the processor round with Sleep(0) (`idle::thread_switched`)
+/// may keep a count in a register of one that waits for its turn.
+const CTX_CELLS: Cell = 1 << 41;
+
+/// The first cell of general register `index` in thread `tid`'s saved
+/// context.
+fn ctx_cell(tid: u32, index: usize) -> Cell {
+    CTX_CELLS + ((tid as Cell) << 5) + 4 * index as Cell
+}
+
+/// Whether `cell` is one of the processor's general registers.
+fn is_reg(cell: Cell) -> bool {
+    (REG_CELLS..REG_CELLS + 32).contains(&cell)
+}
+
+/// The thread and the byte of its saved general registers of a cell from
+/// `CTX_CELLS`.
+fn ctx_of(cell: Cell) -> (u32, usize) {
+    let at = cell - CTX_CELLS;
+    ((at >> 5) as u32, (at & 31) as usize)
+}
+
+/// Byte `at` of the general registers `gpr`.
+fn gpr_byte(gpr: &[u32; 8], at: usize) -> u8 {
+    (gpr[at / 4] >> (8 * (at % 4))) as u8
+}
+
+/// The cells of the saved contexts' registers where `before` and `after`
+/// (`thread::Rotation`) differ.
+pub(super) fn ctx_differences(
+    before: &crate::win32::thread::Rotation,
+    after: &crate::win32::thread::Rotation,
+) -> Vec<Cell> {
+    let mut cells = Vec::new();
+    for (tid, gpr) in after.all_registers() {
+        let Some(old) = before.registers(tid) else {
+            continue;
+        };
+        for at in 0..32 {
+            if gpr_byte(&old, at) != gpr_byte(&gpr, at) {
+                cells.push(ctx_cell(tid, 0) + at as Cell);
+            }
+        }
+    }
+    cells
+}
+
 /// The cells of `reg` if it is a general register: the first and how
 /// many.
 fn reg_cells(reg: Register) -> Option<(Cell, u8)> {
@@ -112,7 +177,7 @@ fn reg_cells(reg: Register) -> Option<(Cell, u8)> {
 pub(super) fn registers_of(seeds: &[Cell]) -> u8 {
     seeds
         .iter()
-        .filter(|&&c| c >= REG_CELLS)
+        .filter(|&&c| is_reg(c))
         .fold(0, |m, &c| m | 1 << ((c - REG_CELLS) / 4))
 }
 
@@ -125,6 +190,11 @@ pub(super) fn register_cells(mask: u8) -> impl Iterator<Item = Cell> {
 
 /// The value of cell `cell` in the machine as it is.
 fn value_now(cpu: &Cpu, cell: Cell) -> u8 {
+    if cell >= CTX_CELLS {
+        let (tid, at) = ctx_of(cell);
+        let gpr = crate::win32::thread::saved_registers(&cpu.bus.win32, tid);
+        return gpr.map_or(0, |g| gpr_byte(&g, at));
+    }
     if cell >= REG_CELLS {
         let at = (cell - REG_CELLS) as usize;
         (cpu.reg(GPR32[at / 4]) >> (8 * (at % 4))) as u8
@@ -141,7 +211,15 @@ fn reg_byte(gpr: &[u32; 8], cell: Cell) -> u8 {
 
 /// Set cell `cell` of the machine to `value`.
 pub(super) fn set_cell(cpu: &mut Cpu, cell: Cell, value: u8) {
-    if cell >= REG_CELLS {
+    if cell >= CTX_CELLS {
+        let (tid, at) = ctx_of(cell);
+        let win32 = &mut cpu.bus.win32;
+        if let Some(gpr) = crate::win32::thread::saved_registers(win32, tid) {
+            let shift = 8 * (at % 4);
+            let word = gpr[at / 4] & !(0xFF << shift) | (value as u32) << shift;
+            crate::win32::thread::set_saved_register(win32, tid, at / 4, word);
+        }
+    } else if cell >= REG_CELLS {
         let at = (cell - REG_CELLS) as usize;
         let reg = GPR32[at / 4];
         let shift = 8 * (at % 4);
@@ -158,7 +236,9 @@ pub(super) fn set_cell(cpu: &mut Cpu, cell: Cell, value: u8) {
 /// upper half there (AH, DX or EDX), and DIV takes the dividend's upper
 /// half from it and leaves the remainder there. ADC and SBB take the carry
 /// the recorded pass had, which the passes after it have too: a count
-/// that set it sets it as it did there (`Model::checks`).
+/// that set it sets it as it did there (`Model::checks`). `Extend` is CWD
+/// and CDQ, which fill DX or EDX (the destination) with the sign of AX or
+/// EAX (the source).
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum CountOp {
     Mov,
@@ -175,6 +255,7 @@ enum CountOp {
     Xor,
     Mul,
     Div,
+    Extend,
     Cmp,
     Test,
 }
@@ -233,6 +314,10 @@ impl CountOp {
                 let flags = crate::instructions::arith::division_flags(q, r, bits);
                 Some((Some(q), Some(r), flags))
             }
+            CountOp::Extend => {
+                let sign = src >> (8 * size as u32 - 1) != 0;
+                Some((Some(if sign { m } else { 0 }), None, 0))
+            }
             CountOp::Cmp => Some((None, None, alu::sub(size, dst, src, false).1)),
             CountOp::Test => Some((None, None, alu::logic(size, dst & src))),
         }
@@ -242,7 +327,7 @@ impl CountOp {
     fn sets(self) -> u32 {
         use crate::cpu::alu::{ARITH, CF, OF};
         match self {
-            CountOp::Mov | CountOp::Not => 0,
+            CountOp::Mov | CountOp::Not | CountOp::Extend => 0,
             CountOp::Inc | CountOp::Dec => ARITH & !CF,
             CountOp::Mul => CF | OF,
             _ => ARITH,
@@ -250,7 +335,7 @@ impl CountOp {
     }
 
     fn reads_dst(self) -> bool {
-        self != CountOp::Mov
+        !matches!(self, CountOp::Mov | CountOp::Extend)
     }
 
     fn writes_dst(self) -> bool {
@@ -352,15 +437,67 @@ enum Step {
     Op(Counting),
     /// A value that doesn't come from the counts was written to the cell.
     Kill(Cell),
-    /// The built-in Windows' clock in milliseconds was read into the four
-    /// cells from `cell` (EAX), `offset` instructions after the pass
-    /// started, and was `value`: the passes after it read it at the same
-    /// place in them, each the value the clock has then (`Model::run`).
+    /// The count in `src` was copied to `dst`, as a switch between threads
+    /// copies the registers into the saved context of the thread that gave
+    /// the processor away, and the saved context of the one that takes it
+    /// into the registers (`switched`).
+    Move { dst: Cell, src: Cell },
+    /// One of the built-in Windows' clocks, `source`, was read into the
+    /// `size` cells from `cell` (EAX for the milliseconds, the caller's
+    /// RAM for the performance counter), `offset` instructions after the
+    /// pass started, and was `value`: the passes after it read it at the
+    /// same place in them, each the value the clock has then
+    /// (`Model::run`).
     Clock {
         cell: Cell,
+        size: u8,
+        source: Source,
         offset: u64,
-        value: u32,
+        value: u64,
     },
+}
+
+/// A read of a clock by the service running, which a pass `Phase::Count`
+/// records may follow (`after_service`): the clock, what it read, the
+/// instruction count it read it at and the first one at which it reads
+/// otherwise, and where it goes: EAX, as the value the service returns,
+/// or the eight bytes at the linear address `into`.
+#[derive(Clone, Copy)]
+pub(super) struct ClockRead {
+    pub(super) source: Source,
+    pub(super) value: u64,
+    pub(super) at: u64,
+    pub(super) next: u64,
+    pub(super) into: Option<u32>,
+}
+
+/// A clock of the built-in Windows that a pass may read (`Step::Clock`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum Source {
+    /// The milliseconds of GetTickCount and timeGetTime.
+    Millis,
+    /// The milliseconds of Windows 3.1's timeGetTime, which a Win16 task
+    /// with the shim `Win31Ticks` reads (`idle::win31_mm_tick_count`).
+    Win31MmMillis,
+    /// The milliseconds of Windows 3.1's GetTickCount, which move on once
+    /// a tick of the PC's timer (`idle::win31_tick_count`).
+    Win31Millis,
+    /// The ticks of QueryPerformanceCounter (`idle::performance_count`).
+    Performance,
+}
+
+impl Source {
+    /// What the clock reads at instruction count `icount`, as the
+    /// services read it.
+    fn at(self, cpu: &Cpu, icount: u64) -> u64 {
+        let micros = cpu.bus.clock.micros_at(icount);
+        match self {
+            Source::Millis => super::windows_millis(super::uptime_ms(cpu), micros) as u64,
+            Source::Win31MmMillis => super::win31_mm_millis(micros) as u64,
+            Source::Win31Millis => super::win31_millis(micros) as u32 as u64,
+            Source::Performance => super::performance_ticks(super::uptime_ms(cpu), micros),
+        }
+    }
 }
 
 /// The pass `Phase::Count` records.
@@ -368,7 +505,8 @@ enum Step {
 pub(super) struct Pass {
     /// The cells that may hold counts at the head, sorted.
     seeds: Vec<Cell>,
-    /// The cells holding counts as the pass runs.
+    /// The cells holding counts as the pass runs. Each cell taken out gets
+    /// a `Step::Kill`, which `held` needs.
     tainted: BTreeSet<Cell>,
     steps: Vec<Step>,
     /// The arithmetic flags each instruction reads, and those it sets
@@ -380,6 +518,10 @@ pub(super) struct Pass {
     /// The cells of RAM the instruction running sets from the counts,
     /// tainted once its writes are settled.
     deferred: Vec<Cell>,
+    /// The RAM of the tables the pass ran with (`note_tables`), and the
+    /// key of the last of them.
+    tables: Vec<Access>,
+    tables_key: Option<TablesKey>,
     /// The instruction running is the trap of a Win16 stub in 16-bit
     /// code (`after_service`).
     stub16: bool,
@@ -417,6 +559,14 @@ impl Pass {
         self.tainted.range(cells.clone()).next().is_some()
     }
 
+    /// Whether any of the RAM bytes of `a` holds a count, or will once the
+    /// writes of the instruction running are settled.
+    pub(super) fn follows_any(&self, a: Access) -> bool {
+        let start = a.start as Cell;
+        let cells = start..start + a.len as Cell;
+        self.any(&cells) || self.deferred.iter().any(|c| cells.contains(c))
+    }
+
     /// Cells `cells` now hold values that don't come from the counts.
     fn kill(&mut self, cells: Range<Cell>) {
         let hit: Vec<Cell> = self.tainted.range(cells).copied().collect();
@@ -424,6 +574,19 @@ impl Pass {
             self.tainted.remove(&c);
             self.steps.push(Step::Kill(c));
         }
+    }
+
+    /// The cells that held counts at any point of the pass, sorted: those
+    /// that still do, and those that stopped (`Step::Kill`).
+    fn held(&self) -> Vec<Cell> {
+        let mut cells: Vec<Cell> = self.tainted.iter().copied().collect();
+        for step in &self.steps {
+            if let Step::Kill(cell) = step {
+                cells.push(*cell);
+            }
+        }
+        cells.sort_unstable();
+        cells
     }
 }
 
@@ -537,6 +700,7 @@ fn operation(cpu: &Cpu, instr: &Instruction) -> Option<Operation> {
         (Mnemonic::Neg, 1) => CountOp::Neg,
         (Mnemonic::Not, 1) => CountOp::Not,
         (Mnemonic::Mul, 1) => CountOp::Mul,
+        (Mnemonic::Cwd | Mnemonic::Cdq, 0) => CountOp::Extend,
         (Mnemonic::Div, 1) => CountOp::Div,
         (Mnemonic::Add, 2) => CountOp::Add,
         (Mnemonic::Sub, 2) => CountOp::Sub,
@@ -550,6 +714,18 @@ fn operation(cpu: &Cpu, instr: &Instruction) -> Option<Operation> {
         _ => return None,
     };
     let carry = cpu.get_cpu_flag(crate::cpu::CpuFlags::CF);
+    if op == CountOp::Extend {
+        // DX or EDX, from AX or EAX.
+        let size = if mnemonic == Mnemonic::Cdq { 4 } else { 2 };
+        return Some(Operation {
+            op,
+            size,
+            dst: Place::Reg(reg_cell(2)),
+            src: Place::Reg(reg_cell(0)),
+            hi: None,
+            carry,
+        });
+    }
     if op.has_hi() {
         // AL, AX or EAX by the operand's size, and the upper half in AH,
         // DX or EDX.
@@ -682,11 +858,41 @@ fn decode(
     d
 }
 
+/// Note the RAM of the CPU's tables (`system_tables`) for the instruction
+/// about to run, where the one before it ran with others. A pass may load
+/// other tables, or go to protected mode, and be back as it was at its
+/// end.
+fn note_tables(cpu: &mut Cpu) {
+    let key = Some(tables_key(cpu));
+    let Phase::Count { pass, .. } = &cpu.bus.observe.phase else {
+        return;
+    };
+    if pass.tables_key == key {
+        return;
+    }
+    let found: Vec<Access> = system_tables(cpu).collect();
+    if let Phase::Count { pass, .. } = &mut cpu.bus.observe.phase {
+        pass.tables_key = key;
+        pass.tables.extend(found);
+    }
+}
+
+/// Whether one of `cells` (sorted) is in `tables`.
+fn in_tables(tables: &[Access], cells: &[Cell]) -> bool {
+    tables.iter().any(|t| {
+        let first = cells.partition_point(|&c| c < t.start as Cell);
+        cells
+            .get(first)
+            .is_some_and(|&c| c < (t.start + t.len) as Cell)
+    })
+}
+
 /// During `Phase::Count`, the instruction about to run: what it does to
 /// the flags, and to the cells holding counts.
 pub(super) fn record(cpu: &mut Cpu) {
     use crate::cpu::alu::ARITH;
     settle(cpu);
+    note_tables(cpu);
     let paged = cpu.cr0 & crate::cpu::CR0_PG != 0;
     let cs = cpu.seg_cache(crate::cpu::Seg::CS);
     let bitness = if cs.attr & crate::cpu::ATTR_DB != 0 { 32 } else { 16 };
@@ -699,10 +905,14 @@ pub(super) fn record(cpu: &mut Cpu) {
     if instr.len() > mapped || instr.is_invalid() && mapped < bytes.len() {
         return cpu.bus.observe.fail("paging");
     }
-    // The page table entries that find its bytes and the RAM it reaches.
+    // Its bytes, which may hold a constant the loop patches, and the page
+    // table entries that find them and the RAM it reaches. (The bytes are
+    // all there, as looked at above.)
     let (mut reads, mut tables) = std::mem::take(&mut cpu.bus.observe.scratch);
     reads.clear();
     tables.clear();
+    physical_into(cpu, ip, instr.len() as u64, false, &mut tables);
+    let code = tables.len();
     entries_into(cpu, ip, instr.len() as u64, &mut tables);
     let trap = instr.is_invalid() && bytes[0] == 0xFE;
     // A service of the built-in Windows called from 32-bit code, which
@@ -868,8 +1078,11 @@ pub(super) fn record(cpu: &mut Cpu) {
             entries_into(cpu, idt.base, idt.limit as u64 + 1, &mut tables);
         }
     }
-    reads.extend_from_slice(&tables);
     let operation = if opaque { None } else { operation(cpu, &instr) };
+    // (The model finds the operands of what it follows itself.)
+    if !opaque && operation.is_none() && reaches_elsewhere(cpu, &instr) {
+        return cpu.bus.observe.fail("count");
+    }
     // XOR and SUB of a register with itself read nothing of it.
     let zeroes = matches!(mnemonic, Mnemonic::Xor | Mnemonic::Sub)
         && instr.op_count() == 2
@@ -915,14 +1128,21 @@ pub(super) fn record(cpu: &mut Cpu) {
             failed = Some(if service { "count service" } else { "counter" });
         }
     } else {
+        // A count in an address, also where the model follows the same
+        // register as an operand.
+        let in_address = |r| reg_cells(r).is_some_and(|(c, size)| pass.any(&(c..c + size as Cell)));
+        if used
+            .iter()
+            .any(|m| in_address(m.base()) || in_address(m.index()))
+        {
+            failed = Some("counter");
+        }
+        // All it reads, before what it writes: a load may replace the
+        // register its address is in, and its write comes first in `regs`.
         for u in regs {
             let Some((c, size)) = reg_cells(u.register()) else {
                 continue;
             };
-            let cells = c..c + size as Cell;
-            if is_covered(c) {
-                continue;
-            }
             let reads = !zeroes
                 && matches!(
                     u.access(),
@@ -932,10 +1152,19 @@ pub(super) fn record(cpu: &mut Cpu) {
                         | OpAccess::ReadCondWrite
                         | OpAccess::CondWrite
                 );
-            if reads && pass.any(&cells) {
+            let mut counts = pass.tainted.range(c..c + size as Cell);
+            if reads && counts.any(|&c| !is_covered(c)) {
                 failed = Some("counter");
-            } else if matches!(u.access(), OpAccess::Write | OpAccess::ReadWrite) {
-                pass.kill(cells);
+            }
+        }
+        for u in regs {
+            let Some((c, size)) = reg_cells(u.register()) else {
+                continue;
+            };
+            if matches!(u.access(), OpAccess::Write | OpAccess::ReadWrite) {
+                for cell in (c..c + size as Cell).filter(|&c| !is_covered(c)) {
+                    pass.kill(cell..cell + 1);
+                }
             }
         }
     }
@@ -943,6 +1172,13 @@ pub(super) fn record(cpu: &mut Cpu) {
         let range = a.start as Cell..(a.start + a.len) as Cell;
         if pass.tainted.range(range).any(|&c| !is_covered(c)) {
             failed = Some("counter");
+        }
+    }
+    // The model doesn't follow these, not even where they are in an
+    // operand it follows.
+    for (i, a) in tables.iter().enumerate() {
+        if pass.any(&(a.start as Cell..(a.start + a.len) as Cell)) {
+            failed = Some(if i < code { "count code" } else { "counter" });
         }
     }
     o.scratch = (reads, tables);
@@ -990,8 +1226,14 @@ enum Run {
         carry: bool,
     },
     Kill(usize),
+    Move {
+        dst: usize,
+        src: usize,
+    },
     Clock {
         slot: usize,
+        size: u8,
+        source: Source,
         offset: u64,
     },
 }
@@ -1028,6 +1270,13 @@ fn read_operand(state: &State, (slot, fixed): (Option<usize>, u32), size: u8) ->
 /// Writes `value`'s `size` bytes into `state` from `slot`, where both are
 /// there.
 fn write_value(state: &mut State, slot: Option<usize>, value: Option<u32>, size: u8) {
+    if let Some(value) = value {
+        write_wide(state, slot, Some(value as u64), size);
+    }
+}
+
+/// `write_value` of up to eight bytes, as a clock's.
+fn write_wide(state: &mut State, slot: Option<usize>, value: Option<u64>, size: u8) {
     if let (Some(value), Some(slot)) = (value, slot) {
         for i in 0..size as usize {
             state[slot + i] = Some((value >> (8 * i)) as u8);
@@ -1046,7 +1295,8 @@ impl Model {
                     }
                 }
                 Step::Kill(cell) => cells.push(*cell),
-                Step::Clock { cell, .. } => cells.extend(*cell..cell + 4),
+                Step::Move { dst, src } => cells.extend([*dst, *src]),
+                Step::Clock { cell, size, .. } => cells.extend(*cell..cell + *size as Cell),
             }
         }
         cells.sort_unstable();
@@ -1065,8 +1315,20 @@ impl Model {
                     carry: c.carry,
                 },
                 Step::Kill(cell) => Run::Kill(slot(*cell)),
-                &Step::Clock { cell, offset, .. } => Run::Clock {
+                Step::Move { dst, src } => Run::Move {
+                    dst: slot(*dst),
+                    src: slot(*src),
+                },
+                &Step::Clock {
+                    cell,
+                    size,
+                    source,
+                    offset,
+                    ..
+                } => Run::Clock {
                     slot: slot(cell),
+                    size,
+                    source,
                     offset,
                 },
             })
@@ -1080,11 +1342,11 @@ impl Model {
         }
     }
 
-    /// Where the pass reads the built-in Windows' clock: the instructions
-    /// from its start.
-    fn clock_offsets(&self) -> impl Iterator<Item = u64> + '_ {
+    /// Where the pass reads the built-in Windows' clocks: which, and the
+    /// instructions from its start.
+    fn clock_reads(&self) -> impl Iterator<Item = (Source, u64)> + '_ {
         self.runs.iter().filter_map(|run| match *run {
-            Run::Clock { offset, .. } => Some(offset),
+            Run::Clock { source, offset, .. } => Some((source, offset)),
             _ => None,
         })
     }
@@ -1098,25 +1360,29 @@ impl Model {
         state
     }
 
-    /// Run the pass on `state`, with `clock(offset)` the milliseconds the
-    /// built-in Windows' clock has `offset` instructions after the pass
-    /// started, calling `each` with every operation's index, the
+    /// Run the pass on `state`, with `clock(source, offset)` what the
+    /// built-in Windows' clock `source` reads `offset` instructions after
+    /// the pass started, calling `each` with every operation's index, the
     /// destination's, source's and `hi`'s values it found and the flags it
     /// set; stops where `each` returns false, or where an operation raises
     /// an exception. Whether it ran to the end.
     fn run(
         &self,
         state: &mut State,
-        clock: impl Fn(u64) -> u32,
+        clock: impl Fn(Source, u64) -> u64,
         mut each: impl FnMut(usize, [u32; 3], u32) -> bool,
     ) -> bool {
         let mut index = 0;
         for run in &self.runs {
             match *run {
                 Run::Kill(s) => state[s] = None,
-                Run::Clock { slot, offset } => {
-                    write_value(state, Some(slot), Some(clock(offset)), 4)
-                }
+                Run::Move { dst, src } => state[dst] = state[src],
+                Run::Clock {
+                    slot,
+                    size,
+                    source,
+                    offset,
+                } => write_wide(state, Some(slot), Some(clock(source, offset)), size),
                 Run::Op {
                     op,
                     size,
@@ -1168,7 +1434,7 @@ pub(super) fn count(cpu: &mut Cpu, visit: Visit) {
     // The head stays known, so `fail` backs off and `finish` remembers it.
     o.phase = Phase::Armed { head, until };
     let fail = |cpu: &mut Cpu, why| {
-        cpu.bus.observe.on = true;
+        *cpu.bus.observe.on = true;
         cpu.bus.observe.fail(why)
     };
     if let Some(why) = cpu.bus.observe.failed.get() {
@@ -1189,7 +1455,27 @@ pub(super) fn count(cpu: &mut Cpu, visit: Visit) {
     }
     let (from, to) = (&base.key.regs.gpr, &visit.key.regs.gpr);
     differ.extend(register_cells(0xFF).filter(|&c| reg_byte(from, c) != reg_byte(to, c)));
+    // Where the passes switch threads, the threads must be as at the base
+    // but for the registers of their saved contexts, which may hold counts
+    // as the processor's do.
+    let threads_now = crate::win32::thread::rotation(&cpu.bus.win32);
+    let threads_base = cpu.bus.observe.rotation.take();
+    let switching = !cpu.bus.observe.switches.is_empty();
+    if switching {
+        match &threads_base {
+            Some(b) if b.same_but_registers(&threads_now) => {
+                differ.extend(ctx_differences(b, &threads_now));
+            }
+            _ => return fail(cpu, "count threads"),
+        }
+    }
+    let ram = cpu.bus.ram();
     let at_base = |cell: Cell| {
+        if cell >= CTX_CELLS {
+            let (tid, at) = ctx_of(cell);
+            let gpr = threads_base.as_ref().and_then(|b| b.registers(tid));
+            return gpr.map_or(0, |g| gpr_byte(&g, at));
+        }
         if cell >= REG_CELLS {
             return reg_byte(from, cell);
         }
@@ -1200,12 +1486,20 @@ pub(super) fn count(cpu: &mut Cpu, visit: Visit) {
         }
     };
     let now = |cell: Cell| {
-        if cell >= REG_CELLS {
+        if cell >= CTX_CELLS {
+            let (tid, at) = ctx_of(cell);
+            threads_now.registers(tid).map_or(0, |g| gpr_byte(&g, at))
+        } else if cell >= REG_CELLS {
             reg_byte(to, cell)
         } else {
             ram[cell as usize]
         }
     };
+    // A cell that held a count at some point of the pass must not be where
+    // a table was noted, even if the table was elsewhere at that point.
+    if in_tables(&pass.tables, &pass.held()) {
+        return fail(cpu, "count table");
+    }
     // The pass as the model makes it, from the seeds at the base: what each
     // step found must be what the CPU found.
     let mut model = Model::new(&pass);
@@ -1215,14 +1509,19 @@ pub(super) fn count(cpu: &mut Cpu, visit: Visit) {
         .iter()
         .filter_map(|s| match s {
             Step::Op(c) => Some(c),
-            Step::Kill(_) | Step::Clock { .. } => None,
+            Step::Kill(_) | Step::Move { .. } | Step::Clock { .. } => None,
         })
         .collect();
     // The clock as the pass read it, which the model reads from the
     // emulated clock at the same places.
-    let clock = |offset: u64| clock_at(cpu, base.icount + offset);
+    let clock = |source: Source, offset: u64| source.at(cpu, base.icount + offset);
     let clocked = pass.steps.iter().all(|s| match *s {
-        Step::Clock { offset, value, .. } => clock(offset) == value,
+        Step::Clock {
+            source,
+            offset,
+            value,
+            ..
+        } => clock(source, offset) == value,
         _ => true,
     });
     let mask = |size: u8| crate::cpu::alu::size_mask(size);
@@ -1272,7 +1571,7 @@ pub(super) fn count(cpu: &mut Cpu, visit: Visit) {
         let copies = copy_blocks(cpu.bus.ram(), blocks);
         let o = &mut cpu.bus.observe;
         o.restart_ports();
-        o.on = true;
+        *o.on = true;
         let pass = Pass::new(seeds);
         o.phase = Phase::Count {
             head,
@@ -1283,6 +1582,7 @@ pub(super) fn count(cpu: &mut Cpu, visit: Visit) {
             until,
             rounds: rounds + 1,
         };
+        super::rebase_threads(cpu);
         return;
     }
     // The flags of each operation that something reads before they are
@@ -1306,7 +1606,7 @@ pub(super) fn count(cpu: &mut Cpu, visit: Visit) {
             (live, flags & live, out)
         })
         .collect();
-    cpu.bus.observe.on = true;
+    *cpu.bus.observe.on = true;
     cpu.bus.observe.found = Some(super::Shape {
         head,
         seeds: pass.seeds.clone(),
@@ -1320,12 +1620,6 @@ pub(super) fn count(cpu: &mut Cpu, visit: Visit) {
         base.calls,
         Some(Box::new(model)),
     );
-}
-
-/// The milliseconds the built-in Windows' clock reads at instruction count
-/// `icount`, as `idle::tick_count` reads them.
-fn clock_at(cpu: &Cpu, icount: u64) -> u32 {
-    (cpu.bus.clock.micros_at(icount) / 1000) as u32
 }
 
 /// What `counted_passes` found.
@@ -1353,19 +1647,19 @@ pub(super) fn counted_passes(
     period: u64,
 ) -> Counted {
     let state = model.seeded(|c| value_now(cpu, c));
-    passes_from(model, state, most, |pass, offset| {
-        clock_at(cpu, from + pass * period + offset)
+    passes_from(model, state, most, |pass, source, offset| {
+        source.at(cpu, from + pass * period + offset)
     })
 }
 
-/// `counted_passes` from the counts in `state`, where `clock(p, offset)` is
-/// what pass `p` reads of the clock `offset` instructions from its start,
-/// which never goes back as `p` goes on.
+/// `counted_passes` from the counts in `state`, where `clock(p, source,
+/// offset)` is what pass `p` reads of the clock `source` `offset`
+/// instructions from its start, which never goes back as `p` goes on.
 fn passes_from(
     model: &Model,
     mut state: State,
     most: u64,
-    clock: impl Fn(u64, u64) -> u32,
+    clock: impl Fn(u64, Source, u64) -> u64,
 ) -> Counted {
     let mut done = state.clone();
     let mut passes = 0;
@@ -1378,13 +1672,18 @@ fn passes_from(
     // A try that skips gives them all back.
     let mut tries = DRIFT_TRIES;
     // What pass `p` reads of the clock, at each place it reads it.
-    let reads = |p: u64| -> Vec<u32> { model.clock_offsets().map(|o| clock(p, o)).collect() };
+    let reads = |p: u64| -> Vec<u64> {
+        model
+            .clock_reads()
+            .map(|(source, offset)| clock(p, source, offset))
+            .collect()
+    };
     while passes < most {
         let ran = passes;
-        let clock = |offset: u64| clock(ran, offset);
+        let clock = |source: Source, offset: u64| clock(ran, source, offset);
         let mut left = head_flags;
         modelled += 1;
-        let same = model.run(&mut state, &clock, |i, _, flags| {
+        let same = model.run(&mut state, clock, |i, _, flags| {
             let (live, seen, out) = model.checks[i];
             left = (left.0 | out, left.1 & !out | flags & out);
             flags & live == seen
@@ -1406,6 +1705,13 @@ fn passes_from(
             continue;
         }
         let this = reads(ran);
+        // Fewer than two read what it read, as in every pass that reads
+        // the performance counter, whose count moves on within the call:
+        // no search.
+        if reads(ran + 2) != this {
+            done.clone_from(&state);
+            continue;
+        }
         let mut same = rest;
         if reads(ran + same) != this {
             let mut differ = same;
@@ -1426,7 +1732,7 @@ fn passes_from(
             // they leave, as it runs any other: the flags the passes leave
             // the head are those of the last, which `Drift::of` doesn't
             // hold to stay the same.
-            match drift::Drift::of(model, &done, &state, &clock) {
+            match drift::Drift::of(model, &done, &state, clock) {
                 Some(drift) if drift.bound >= 2 => {
                     let skip = drift.bound.min(same) - 1;
                     state = drift.after(&state, skip);
@@ -1451,6 +1757,67 @@ fn passes_from(
     }
 }
 
+/// Sleep(0) of thread `from` gave the processor to thread `to` of its
+/// process (`thread::yield_turn`) while a pass is recorded: it set EAX to
+/// 0, the value it returns, then saved the registers in `from`'s context
+/// and loaded `to`'s. The counts move with them.
+///
+/// The flags move with them too: `from`'s go into its saved context, and
+/// `to` goes on with those its own context kept. So the call counts as
+/// one that reads all the arithmetic flags and then sets them (`record`
+/// took it for a service, which does neither): flags a count set that
+/// reach it must come out as in the recorded pass in every pass, as the
+/// saved context that keeps them must be at the head as at the base, and
+/// none of them reaches an instruction of `to`'s or the head. A pass that
+/// took them for the flags `to` or the head found would leave the thread
+/// that runs at the head with another thread's flags after a skip.
+pub(super) fn switched(cpu: &mut Cpu, from: u32, to: u32) {
+    use crate::cpu::alu::ARITH;
+    let o = &mut cpu.bus.observe;
+    let Phase::Count { pass, .. } = &mut o.phase else {
+        return;
+    };
+    if let Some(call) = pass.flags.last_mut() {
+        *call = (ARITH, ARITH);
+    }
+    pass.kill(reg_cell(0)..reg_cell(1));
+    let step = |pass: &mut Pass, dst: Cell, src: Cell| {
+        if pass.tainted.contains(&src) {
+            pass.steps.push(Step::Move { dst, src });
+            pass.tainted.insert(dst);
+        } else {
+            pass.kill(dst..dst + 1);
+        }
+    };
+    for at in 0..32 {
+        step(pass, ctx_cell(from, 0) + at, reg_cell(0) + at);
+    }
+    for at in 0..32 {
+        step(pass, reg_cell(0) + at, ctx_cell(to, 0) + at);
+    }
+    o.switched = true;
+}
+
+/// The instruction running read the `len` bytes at the linear address
+/// `lin` (`idle::cpu_reads`). A count there, or in a page table entry that
+/// finds them, goes where the model doesn't follow it, so it ends the
+/// proof. The cells are as `record` left them before the instruction,
+/// which settled what the one before it wrote.
+#[cold]
+pub(super) fn cpu_read(cpu: &Cpu, lin: u32, len: u32) {
+    let Phase::Count { pass, .. } = &cpu.bus.observe.phase else {
+        return;
+    };
+    let mut reads = present(cpu, lin, len as u64, false);
+    entries_into(cpu, lin, len as u64, &mut reads);
+    if reads
+        .iter()
+        .any(|a| pass.any(&(a.start as Cell..(a.start + a.len) as Cell)))
+    {
+        cpu.bus.observe.opaque_because("cpu read");
+    }
+}
+
 /// The service running read the general registers (`reads_registers`):
 /// a count in one of them would go into what it wrote, which the pass
 /// doesn't model, so it ends the proof.
@@ -1471,12 +1838,33 @@ pub(super) fn registers_read(cpu: &mut Cpu) {
 /// of the free stack below its caller's top.
 ///
 /// The built-in Windows' clock read by a function that returns it
-/// (`idle::tick_count`) becomes a count in EAX, which the passes after it
-/// read anew (`Step::Clock`). A Win16 stub that called 32-bit code may
-/// leave no count in a register: the registers 16-bit code goes on with
-/// are those it had there, but for DX:AX, which Win16Return sets
-/// (`idle::resumed16`), from a count in EAX where it holds one.
+/// (`idle::tick_count`) becomes a count in EAX, and the performance
+/// counter QueryPerformanceCounter writes to its caller's RAM
+/// (`idle::performance_count`) counts in those eight bytes; the passes
+/// after it read them anew (`Step::Clock`). A Win16 stub that called
+/// 32-bit code may leave no count in a register: the registers 16-bit
+/// code goes on with are those it had there, but for DX:AX, which
+/// Win16Return sets (`idle::resumed16`), from a count in EAX where it
+/// holds one.
 pub(super) fn after_service(cpu: &mut Cpu) {
+    // A Sleep(0) that switched threads moved the counts with the
+    // registers (`switched`), and read nothing but its argument.
+    if std::mem::take(&mut cpu.bus.observe.switched) {
+        let o = &cpu.bus.observe;
+        let Phase::Count { pass, .. } = &o.phase else {
+            return;
+        };
+        let ram: Vec<usize> = pass.tainted.range(..REG_CELLS).map(|&c| c as usize).collect();
+        let args = o.service_args.unwrap_or((o.service_top, STACK_REACH));
+        let reads_ok = ram.is_empty()
+            || present(cpu, args.0, args.1 as u64, false)
+                .iter()
+                .all(|a| !ram.iter().any(|&c| a.covers(c)));
+        if !reads_ok {
+            cpu.bus.observe.opaque_because("count service");
+        }
+        return;
+    }
     // A count in EAX is gone where the function returned a value there,
     // and may be anything where it didn't.
     let eax = reg_cell(0)..reg_cell(1);
@@ -1485,9 +1873,13 @@ pub(super) fn after_service(cpu: &mut Cpu) {
     let dx = reg_cell(2)..reg_cell(2) + 2;
     let returns = |c: &Cell| (eax.start..eax.start + 2).contains(c) || dx.contains(c);
     let value = cpu.eax();
+    let clock = cpu.bus.observe.service_clock.take();
+    // Where a clock read into the caller's RAM went, if one run of it.
+    let into = clock
+        .and_then(|c| c.into)
+        .and_then(|lin| ram_at(cpu, lin, 8, true));
     let o = &mut cpu.bus.observe;
     let returned = o.service_returned;
-    let clock = o.service_clock.take();
     let resumed = o.resumed16.take();
     let regs = o.service_regs;
     let Phase::Count { pass, base, .. } = &mut o.phase else {
@@ -1495,20 +1887,39 @@ pub(super) fn after_service(cpu: &mut Cpu) {
     };
     let base = base.icount;
     let stub16 = pass.stub16;
+    // A clock read into EAX or into the caller's RAM, which the passes
+    // after it read anew.
+    let mut in_eax = false;
     let mut clocked = false;
     let mut moved = false;
-    match clock {
-        Some((ms, at, _)) if returned && value == ms => {
-            pass.steps.push(Step::Clock {
-                cell: eax.start,
-                offset: at - base,
-                value,
-            });
-            pass.tainted.extend(eax.clone());
-            clocked = true;
+    if let Some(c) = clock {
+        let step = |cell: Cell, size: u8| Step::Clock {
+            cell,
+            size,
+            source: c.source,
+            offset: c.at - base,
+            value: c.value,
+        };
+        match (c.into, into) {
+            (None, _) if returned && value as u64 == c.value => {
+                pass.steps.push(step(eax.start, 4));
+                pass.tainted.extend(eax.clone());
+                in_eax = true;
+                clocked = true;
+            }
+            (Some(_), Some(Place::Ram(at))) => {
+                // The service wrote the bytes, which settle as an
+                // instruction's writes do (`settle`).
+                let at = at as Cell;
+                pass.steps.push(step(at, 8));
+                pass.deferred.extend(at..at + 8);
+                clocked = true;
+            }
+            _ => {}
         }
-        _ if returned => pass.kill(eax.clone()),
-        _ => {}
+    }
+    if returned && !in_eax {
+        pass.kill(eax.clone());
     }
     if let Some(as_is) = resumed {
         if pass.any(&eax) {
@@ -1556,7 +1967,10 @@ pub(super) fn after_service(cpu: &mut Cpu) {
     // anything in AX, BX, CX and DX.
     let thunked = stub16 && !crate::win16::in_16bit_code(cpu);
     let o = &mut cpu.bus.observe;
-    o.clock_modelled |= clocked;
+    // `idle::clock_read` takes this after GetTickCount and timeGetTime
+    // alone: a read of the performance counter would leave it for the
+    // next of them.
+    o.clock_modelled |= in_eax;
     let Phase::Count { pass, .. } = &mut o.phase else {
         return;
     };
@@ -1579,7 +1993,7 @@ pub(super) fn after_service(cpu: &mut Cpu) {
                 pass.any(&cells) && cpu.reg(GPR32[i]) != o.service_regs[i]
             })
     } else {
-        !clocked && pass.any(&eax)
+        !in_eax && pass.any(&eax)
             || (3..8).any(|i| {
                 let cells = reg_cell(i)..reg_cell(i) + 4;
                 pass.any(&cells) && cpu.reg(GPR32[i]) != o.service_regs[i]
@@ -1597,12 +2011,18 @@ pub(super) fn after_service(cpu: &mut Cpu) {
             pass.kill(cells);
         }
     }
-    if clock.is_some() && !clocked {
-        // A read of the clock the passes can't follow: they hold up to its
-        // next millisecond.
-        let next = clock.map_or(0, |(_, _, next)| next);
+    if let Some(c) = clock
+        && !clocked
+    {
         let o = &mut cpu.bus.observe;
-        o.holds_until = Some(o.holds_until.map_or(next, |h| h.min(next)));
+        if c.source == Source::Performance {
+            // Its bytes aren't one run of RAM. Held to its next
+            // microsecond, no pass would skip (`idle::performance_count`).
+            return o.opaque();
+        }
+        // A read of the clock the passes can't follow: they hold up to
+        // when it reads otherwise.
+        o.holds_until = Some(o.holds_until.map_or(c.next, |h| h.min(c.next)));
     }
     let o = &cpu.bus.observe;
     let Phase::Count { pass, .. } = &o.phase else {

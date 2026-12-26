@@ -10,6 +10,10 @@
 //! keeps. Everything a triangle reads comes from a `RasterState` taken
 //! when it was drawn, so render workers can draw it while the card goes
 //! on changing its registers.
+//!
+//! The code this comes from is MAME's 3dfx Voodoo emulation: Copyright
+//! Aaron Giles, under the BSD 3-clause licence, whose text is in
+//! voodoo/mod.rs.
 
 use super::mem::Vram;
 use super::tables::{DITHER_MATRIX_2X2, DITHER_MATRIX_4X4, bilinear, tables};
@@ -444,6 +448,26 @@ impl<'a> Row<'a> {
         self.depth.map(|d| self.get(d + self.st.aux_stride.col(x as usize)) as i32)
     }
 
+    /// A depth, or the W that looks up the fog table, with the depth
+    /// bias: with fbzMode bit 16, zaColor's low 16 bits, signed, are added
+    /// and the sum is clamped. The diagram in 3dfx's Voodoo2 and Voodoo3
+    /// specifications has an adder and a clamp for each, and sends this
+    /// bias to both adders. It has the signed add's steps and the clamp's
+    /// limits only beside the depth's adder, and the fog's are taken to be
+    /// the same. Only the depth's underflow is shown going to its adder.
+    /// For fog too, W outside 0 to 1 is taken as 0 before the bias.
+    /// Neither specification is for the first Voodoo, which is assumed to
+    /// do this too. `wfloat` has already added the fog adder's carry-in of
+    /// 1, except where the sum would be 0x10000, which it leaves at 0xFFFF.
+    #[inline(always)]
+    fn biased(&self, value: i32) -> i32 {
+        if bit(self.m.fbz, 16) {
+            (value + self.st.za_color as i16 as i32).clamp(0, 0xFFFF)
+        } else {
+            value
+        }
+    }
+
     /// Stippling, the depth value and the depth test
     /// (`PIXEL_PIPELINE_BEGIN`). The depth value, or None to skip the
     /// pixel.
@@ -467,7 +491,7 @@ impl<'a> Row<'a> {
             }
         }
 
-        let mut depthval = if !bit(fbz, 3) {
+        let depthval = if !bit(fbz, 3) {
             clamped_z(iterz, self.m.cp)
         } else if !bit(fbz, 21) {
             wfloat(iterw)
@@ -483,9 +507,7 @@ impl<'a> Row<'a> {
                 if v < 0xFFFF { v + 1 } else { v }
             }
         };
-        if bit(fbz, 16) {
-            depthval = (depthval + st.za_color as i16 as i32).clamp(0, 0xFFFF);
-        }
+        let depthval = self.biased(depthval);
 
         if bit(fbz, 4) {
             let source = if !bit(fbz, 20) { depthval } else { st.za_color as u16 as i32 };
@@ -536,6 +558,36 @@ impl<'a> Row<'a> {
     #[inline(always)]
     #[allow(clippy::too_many_arguments)]
     fn finish(&self, x: i32, color: (i32, i32, i32, i32), depthval: i32, iterz: i32, iterw: i64, iter_a: i32, stats: &mut Stats) {
+        let (color, aux) = self.output(x, color, depthval, iterz, iterw, iter_a, stats);
+        if let Some(value) = color {
+            self.set(self.color_word(x), value);
+        }
+        if let (Some(value), Some(at)) = (aux, self.aux_word(x)) {
+            self.set(at, value);
+        }
+    }
+
+    /// The word of pixel `x` in the auxiliary buffer's row, if there is
+    /// one.
+    #[inline(always)]
+    fn aux_word(&self, x: i32) -> Option<usize> {
+        self.depth.map(|d| d + self.st.aux_stride.col(x as usize))
+    }
+
+    /// What `finish` writes: the colour buffer's word, and the auxiliary
+    /// buffer's (depth, or alpha with the alpha planes).
+    #[inline(always)]
+    #[allow(clippy::too_many_arguments)]
+    fn output(
+        &self,
+        x: i32,
+        color: (i32, i32, i32, i32),
+        depthval: i32,
+        iterz: i32,
+        iterw: i64,
+        iter_a: i32,
+        stats: &mut Stats,
+    ) -> (Option<u16>, Option<u16>) {
         let st = self.st;
         let fbz = self.m.fbz;
         let (mut r, mut g, mut b, mut a) = color;
@@ -557,7 +609,7 @@ impl<'a> Row<'a> {
                 }
                 let mut blend = match (fog >> 3) & 3 {
                     0 => {
-                        let w = wfloat(iterw);
+                        let w = self.biased(wfloat(iterw));
                         let delta = st.fogdelta[(w >> 10) as usize] as i32;
                         let mut deltaval = (delta & st.fogdelta_mask) * ((w >> 2) & 0xFF);
                         if bit(fog, 7) && delta & 2 != 0 {
@@ -645,7 +697,7 @@ impl<'a> Row<'a> {
         }
 
         // The colour, dithered to 5-6-5.
-        if bit(fbz, 9) {
+        let color = bit(fbz, 9).then(|| {
             let (r5, g6, b5) = match self.dither_lookup {
                 Some(lookup) => {
                     let col = ((x & 3) << 1) as usize;
@@ -657,16 +709,13 @@ impl<'a> Row<'a> {
                 }
                 None => ((r >> 3) as u16, (g >> 2) as u16, (b >> 3) as u16),
             };
-            self.set(self.color_word(x), r5 << 11 | g6 << 5 | b5);
-        }
+            r5 << 11 | g6 << 5 | b5
+        });
         // Depth, or alpha with the alpha planes.
-        if let Some(depth) = self.depth
-            && bit(fbz, 10)
-        {
-            let value = if bit(fbz, 18) { a } else { depthval };
-            self.set(depth + self.st.aux_stride.col(x as usize), value as u16);
-        }
+        let aux = (self.depth.is_some() && bit(fbz, 10))
+            .then(|| if bit(fbz, 18) { a } else { depthval } as u16);
         stats.pixels_out += 1;
+        (color, aux)
     }
 }
 
@@ -712,7 +761,7 @@ fn fetch_texel_in(t: &TmuRaster, mode: u32, texbase: u32, smax: i32, s: i32, tc:
 /// texel (c_local). A unit that only passes on the colour of the one
 /// before it, as TMU 0 does under 3dfx's OpenGL driver with one texture,
 /// doesn't.
-const fn uses_local(mode: u32) -> bool {
+pub(crate) const fn uses_local(mode: u32) -> bool {
     bit(mode, 13)
         || matches!((mode >> 14) & 7, 1 | 3)
         || matches!((mode >> 18) & 3, 1 | 2)
@@ -763,6 +812,15 @@ pub(crate) struct Footprint {
 }
 
 impl Footprint {
+    /// The footprint of a unit that takes no texels: every pixel's level
+    /// is below every lodmin.
+    const NONE: Footprint = Footprint {
+        across: 0.0,
+        across_lod: NO_FOOTPRINT,
+        down: [0.0; 2],
+        step: [0.0; 2],
+    };
+
     /// The footprint of a row whose first pixel has `iters`, `itert` and
     /// `iterw`.
     pub(crate) fn new(q: &TmuParams, iters: i64, itert: i64, iterw: i64) -> Self {
@@ -943,12 +1001,16 @@ fn texture_combine(t: &TmuRaster, mode: u32, lod: i32, cother: u32, c_local: u32
         5 => lod & 0xFF,
         _ => 0,
     };
-    if !bit(mode, 17) {
+    // With trilinear on (bit 30), the reverse blend bits flip at odd
+    // levels: a unit that holds the even levels then passes the other
+    // unit's texel of the odd level through at a fraction of 0.
+    let odd = bit(mode, 30) && (lod >> 8) & 1 != 0;
+    if bit(mode, 17) == odd {
         br ^= 0xFF;
         bg ^= 0xFF;
         bb ^= 0xFF;
     }
-    if !bit(mode, 26) {
+    if bit(mode, 26) == odd {
         ba ^= 0xFF;
     }
     tr = (tr * (br + 1)) >> 8;
@@ -1168,6 +1230,8 @@ const fn full(tmus: usize, [fbz, cp, am, fog, t0, t1]: [u32; 6]) -> [(u32, u32);
 }
 
 /// The bits of textureMode that choose the texture combine (12-29).
+/// Trilinear (bit 30) also changes it, flipping the reverse blend bits at
+/// odd levels, but isn't fixed: a variant reads it from the register.
 const TC_FIXED: u32 = 0x3FFF_F000;
 
 /// A variant that fixes only fbzColorPath (as `CP_FIXED` says) and the
@@ -1257,39 +1321,59 @@ macro_rules! variants {
     };
 }
 
-// V0-V7 are the pipelines of Quake's 3dfx renderers (lightmapped textures
-// in two units, blended or not, and the untextured ones), which other
-// Glide games share. V8 and V9 fix the two states observed in a 60-batch
-// Oni main-menu capture. C0 and C1 are 3dfx's OpenGL driver (`3DFXVGL.DLL`)
-// with one texture, which it gives TMU 1 while TMU 0 passes its colour
-// on: the texture times the iterated colour, with the iterated alpha or
-// the texture's times it. Oni draws its menu and its levels with these.
-// V10-V15 and C2 are 3dfx's Direct3D driver for the Voodoo2, which also
-// gives the texture to TMU 1 and has TMU 0 pass it on, modulated by the
-// iterated colour. V10-V14 are its textured states in a saved Omikron
-// scene, most drawn area first: the frame darkened by the colour, opaque,
-// blended by alpha with fog, opaque with fog, and added. V15 darkens
-// without a texture, and C2 covers the driver's other blends, fog and
-// formats. C3 is Myth's Glide renderer on a Voodoo3: TMU 0's texel alone,
-// which it draws its terrain, units and lighting with, opaque or
-// blended, in its palettized, intensity and 16-bit formats. V16-V19 and
-// C4 are the built-in Windows' Direct3D HAL (`win32::ddraw::d3d::hal`)
-// on a Voodoo3, which gives the texture to TMU 0 and leaves TMU 1's
-// texel unused (TMU 0's combine sets zero_other). V16 and V17 are its
-// textured states with the most area in Omikron's first dialogue, with
-// two alpha blends, and V18 and V19 the same blends untextured; C4
-// covers its other blends, fog modes, filtering and texel formats. A
-// Banshee has one unit, and of these only the untextured V18 and V19
-// take its triangles (#562).
+// V0-V3, V5 and V6 are the pipelines of Quake's 3dfx renderers (textures in
+// TMU 0 alone and lightmapped ones in two units, blended or not, and the
+// untextured ones), which other Glide games share. V8 and V9 fix the two
+// states observed in a 60-batch Oni main-menu capture. C0 and C1 are 3dfx's
+// OpenGL driver (`3DFXVGL.DLL`) with one texture, which it gives TMU 1
+// while TMU 0 passes its colour on: the texture times the iterated colour,
+// with the iterated alpha or the texture's times it. Oni draws its menu and
+// its levels with these. V10-V15 and C2 are 3dfx's Direct3D driver for the
+// Voodoo2, which also gives the texture to TMU 1 and has TMU 0 pass it on,
+// modulated by the iterated colour. V10-V14 are its textured states in a
+// saved Omikron scene, most drawn area first: the frame darkened by the
+// colour, opaque, blended by alpha with fog, opaque with fog, and added.
+// V15 darkens without a texture, and C2 covers the driver's other blends,
+// fog and formats. C3 is Myth's Glide renderer on a Voodoo3: TMU 0's texel
+// alone, which it draws its terrain, units and lighting with, opaque or
+// blended, in its palettized, intensity and 16-bit formats. V16-V19 and C4
+// are the built-in Windows' Direct3D HAL (`win32::ddraw::d3d::hal`), which
+// gives the texture to TMU 0 and leaves TMU 1's texel unused (TMU 0's
+// combine sets zero_other). V16 and V17 are its textured states with the
+// most area in Omikron's first dialogue, with two alpha blends, and V18 and
+// V19 the same blends untextured; C4 covers its other blends, fog modes,
+// filtering and texel formats.
+//
+// V20-V22 and C5-C7 are Rage Rally on the same HAL with the texture's
+// alpha: fbzColorPath 0x0C00_2405 (the texel times the iterated colour),
+// 0x0C58_2405 (its alpha also times the iterated alpha) and 0x0C58_0004
+// (the iterated colour with that alpha). V20 and V21 are its textured
+// states with the most area in a race at Goldstone, fogged and opaque,
+// with the alpha test off and on, and V22 the blended triangles it draws
+// untextured; C5-C7 cover its other states with those colour paths.
+// V23-V25 and C8 are Redguard's Glide renderer (`RGFX.EXE`): TMU 0's
+// texel times the iterated colour, with depth from W. V23 and V24 are
+// its textured states with the most area in the fight on the ship,
+// fogged and not, V25 its untextured one, and C8 its other blends and
+// its point-sampled textures.
+//
+// V26 and C9 are Hardcore 4x4 on the built-in GLIDE2X.DLL, on a Voodoo3
+// or a Voodoo Graphics: TMU 0's texel with its alpha times the iterated
+// colour (fbzColorPath 0x0C00_2425), depth from W. V26 is the state it
+// draws every triangle of a race with, alpha-tested and blended, and C9
+// its colour path with other blends, fog and texture formats.
+//
+// A triangle whose TMU 0 ignores TMU 1 draws with one unit (`units`), so
+// V0, V1, V16, V17, V20, V21, V23, V24, V26 and C3-C9 are one-unit
+// variants: they take those triangles whatever TMU 1 holds, on a Voodoo
+// Graphics, Voodoo2 or Voodoo3 as on a Banshee, which has one unit.
 variants! {
-    V0: 2, full[0x90110, 0x0D42_0009, 0x0004_0400, 0, 0x8C26_1A0F, 0x8422_1C0F];
-    V1: 2, full[0x90110, 0x0D42_0009, 0x0000_6010, 0, 0x8C26_130F, 0x8422_1C0F];
+    V0: 1, full[0x90110, 0x0D42_0009, 0x0004_0400, 0, 0x8C26_1A0F, 0];
+    V1: 1, full[0x90110, 0x0D42_0009, 0x0000_6010, 0, 0x8C26_130F, 0];
     V2: 2, full[0x90110, 0x0D42_0009, 0x0004_0409, 0, 0x8844_2A0F, 0x8C26_1A0F];
     V3: 0, full[0x90110, 0x0542_610A, 0x0004_5110, 0, 0, 0];
-    V4: 2, full[0x90110, 0x0D42_0009, 0x0000_6010, 0, 0x8C26_130F, 0x8422_1A0F];
     V5: 2, full[0x90110, 0x0D42_0009, 0x0000_6010, 0, 0x8844_230F, 0x8C26_130F];
     V6: 2, full[0x90110, 0x0C00_0005, 0x0004_0409, 0, 0x8844_2A0F, 0x8C26_1C0F];
-    V7: 2, full[0x90110, 0x0D42_0009, 0x0000_6010, 0, 0x8C26_130F, 0x8422_130F];
     V8: 2, full[0x80100, 0x0048_2405, 0x0000_5110, 0xC0, 0x8000_0006, 0x8C26_1C0F];
     V9: 2, full[0x80100, 0x0142_2409, 0x0000_5110, 0xC0, 0x8000_0006, 0x8C26_1ACF];
     V10: 2, full[0x10910, 0x0000_2401, 0x0000_601E, 0, 0x0000_0507, 0x0824_1507];
@@ -1298,15 +1382,41 @@ variants! {
     V13: 2, full[0x10910, 0x0000_2401, 0x0000_040E, 0x41, 0x0000_0507, 0x0824_1507];
     V14: 2, full[0x10910, 0x0000_2401, 0x0000_441E, 0, 0x0000_0507, 0x0824_1507];
     V15: 0, full[0x10900, 0, 0x0000_601E, 0, 0, 0];
-    V16: 2, full[0x90110, 0x0000_2401, 0x0004_4410, 0, 0x0C26_1A0F, 0x0422_10C0];
-    V17: 2, full[0x90110, 0x0000_2401, 0x0004_6010, 0, 0x0C26_1A0F, 0x0422_10C0];
+    V16: 1, full[0x90110, 0x0000_2401, 0x0004_4410, 0, 0x0C26_1A0F, 0];
+    V17: 1, full[0x90110, 0x0000_2401, 0x0004_6010, 0, 0x0C26_1A0F, 0];
     V18: 0, full[0x80100, 0, 0x0004_6010, 0, 0, 0];
     V19: 0, full[0x80100, 0, 0x0004_4410, 0, 0, 0];
+    V20: 1, full[0x90110, 0x0C00_2405, 0x0004_0400, 0x19, 0x0C26_1B0F, 0];
+    V21: 1, full[0x90110, 0x0C00_2405, 0x0004_0409, 0x19, 0x0C26_1B0F, 0];
+    V22: 0, full[0x90110, 0, 0x0104_5119, 0, 0, 0];
+    V23: 1, full[0x90118, 0x0D42_2429, 0x0004_0400, 0x01, 0x8C26_150F, 0];
+    V24: 1, full[0x90118, 0x0D42_2429, 0x0004_0400, 0, 0x8C26_150F, 0];
+    V25: 0, full[0x90118, 0x0542_610A, 0x0004_5110, 0, 0, 0];
+    V26: 1, full[0x90118, 0x0C00_2425, 0x0004_511D, 0, 0x0C26_1BCF, 0];
     C0: 2, combine_only[0x0D42_2409, 0x8000_0006, 0x8C26_1A0F];
     C1: 2, combine_only[0x0C48_2405, 0x8000_0006, 0x8C26_1C0F];
     C2: 2, combine_only[0x0000_2401, 0x0000_0507, 0x0824_1507];
-    C3: 2, combine_only[0x0C00_0035, 0x0C26_150F, 0x0422_10C0];
-    C4: 2, combine_only[0x0000_2401, 0x0C26_1A0F, 0x0422_10C0];
+    C3: 1, combine_only[0x0C00_0035, 0x0C26_150F, 0];
+    C4: 1, combine_only[0x0000_2401, 0x0C26_1A0F, 0];
+    C5: 1, combine_only[0x0C00_2405, 0x0C26_1A0F, 0];
+    C6: 1, combine_only[0x0C58_2405, 0x0C26_1A0F, 0];
+    C7: 1, combine_only[0x0C58_0004, 0x0C26_1A0F, 0];
+    C8: 1, combine_only[0x0D42_2429, 0x8C26_150F, 0];
+    C9: 1, combine_only[0x0C00_2425, 0x0C26_1BCF, 0];
+}
+
+/// The texture units a triangle with `texcount` units and `st`'s registers
+/// draws with. TMU 1's texel goes only to TMU 0, so where TMU 0 draws and
+/// doesn't read it (its combine reads neither c_other nor a_other) or
+/// sends its configuration instead, the triangle is a one-unit one: TMU
+/// 1's mode then neither picks the variant nor costs its iterators, and
+/// the picture is the same, since TMU 0 gets a c_other of 0 it doesn't
+/// read.
+pub fn units(st: &RasterState, texcount: usize) -> usize {
+    let alone = st.tmu[0].as_ref().is_some_and(|t| {
+        t.lodmin < 8 << 8 && (st.send_config.is_some() || !uses_other(t.mode))
+    });
+    if texcount >= 2 && alone { 1 } else { texcount }
 }
 
 /// The variant a triangle with `texcount` units and `st`'s registers can be
@@ -1389,7 +1499,12 @@ pub fn scanline<const TMUS: usize, S: Spec>(st: &RasterState, p: &TriParams, y: 
         let q = &p.tmu[i];
         *t = (at64(q.starts, q.dsdy, q.dsdx), at64(q.startt, q.dtdy, q.dtdx), at64(q.startw, q.dwdy, q.dwdx));
     }
+    // A unit the triangle doesn't draw with (`units`) has none to work
+    // out.
     let fp: [Footprint; 2] = std::array::from_fn(|i| {
+        if i >= TMUS {
+            return Footprint::NONE;
+        }
         let (s, tc, w) = tex[i];
         Footprint::new(&p.tmu[i], s, tc, w)
     });
@@ -1407,12 +1522,6 @@ pub fn scanline<const TMUS: usize, S: Spec>(st: &RasterState, p: &TriParams, y: 
         (q.starts, q.startt, q.startw, q.dsdx, q.dtdx, q.dwdx, q.dsdy, q.dtdy, q.dwdy)
     };
     let same_stw = TMUS >= 2 && stw(w0) == stw(w1);
-    // TMU 1's texel goes only to TMU 0: where TMU 0 draws and doesn't read
-    // it, or sends its configuration instead, nothing does.
-    let tmu1_read = TMUS >= 2
-        && !st.tmu[0].as_ref().is_some_and(|t| {
-            t.lodmin < 8 << 8 && (st.send_config.is_some() || !uses_other(m.tex[0]))
-        });
 
     for x in startx..stopx {
         if let Some(depthval) = row.begin(x, y, iterz, iterw, stipple, stats) {
@@ -1422,7 +1531,7 @@ pub fn scanline<const TMUS: usize, S: Spec>(st: &RasterState, p: &TriParams, y: 
             let n = x - startx;
             // TMU 1's footprint, where TMU 0's is the same.
             let mut shared = None;
-            if tmu1_read
+            if TMUS >= 2
                 && let Some(t) = &st.tmu[1]
                 && t.lodmin < 8 << 8
             {
@@ -1473,22 +1582,51 @@ pub fn scanline<const TMUS: usize, S: Spec>(st: &RasterState, p: &TriParams, y: 
 /// iterated colour and for c_other, as in DOSBox-X's `lfb_w`, which has no
 /// texture in this path. `depth` is the write's depth (or zaColor's).
 pub fn lfb_pixel(st: &RasterState, x: i32, y: i32, color: u32, depth: i32, stipple: &mut u32, stats: &mut Stats) {
+    for (at, value) in lfb_pixel_out(st, x, y, color, depth, stipple, stats).into_iter().flatten() {
+        if at < st.fb.len() {
+            st.fb.set(at, value);
+        }
+    }
+}
+
+/// Whether a write through the pixel pipeline with `st` reads the
+/// buffers: a depth test that compares with the auxiliary buffer, or
+/// alpha blending. Without either, what it writes depends only on the
+/// write and the registers (`lfb_pixel_out`).
+pub fn lfb_reads_buffers(st: &RasterState) -> bool {
+    let depth_test =
+        bit(st.fbz_mode, 4) && !matches!((st.fbz_mode >> 5) & 7, 0 | 7) && st.aux.is_some();
+    depth_test || bit(st.alpha_mode, 4)
+}
+
+/// What `lfb_pixel` writes, without writing it: the word offset and
+/// value of the colour buffer's pixel and of the auxiliary buffer's,
+/// each where it is written. Their offsets may be past the memory.
+pub fn lfb_pixel_out(
+    st: &RasterState,
+    x: i32,
+    y: i32,
+    color: u32,
+    depth: i32,
+    stipple: &mut u32,
+    stats: &mut Stats,
+) -> [Option<(usize, u16)>; 2] {
     let scry = screen_y(st, y, bit(st.fbz_mode, 17));
     let (left, right, low, high) = st.clip();
     if bit(st.fbz_mode, 0) && (x < left || x >= right || scry < low || scry >= high) {
         stats.pixels_in += 1;
         stats.clip_fail += 1;
-        return;
+        return [None; 2];
     }
     if scry < 0 || x < 0 {
-        return;
+        return [None; 2];
     }
     let row = Row::new(st, Modes::of::<Generic>(st), y, scry);
     let iterw = (depth as i64) << (30 - 16);
     let iterz = depth << 12;
-    let Some(depthval) = row.begin(x, y, iterz, iterw, stipple, stats) else { return };
+    let Some(depthval) = row.begin(x, y, iterz, iterw, stipple, stats) else { return [None; 2] };
     if !row.tests(color, a_of(color), stats) {
-        return;
+        return [None; 2];
     }
     let cp = st.fbz_color_path;
     // c_local: the write's colour (the "iterated" one) or color0.
@@ -1500,7 +1638,8 @@ pub fn lfb_pixel(st: &RasterState, x: i32, y: i32, color: u32, depth: i32, stipp
         _ => clamped_w(iterw, cp) & 0xFF,
     };
     let rgba = combine(cp, color, (local & 0xFF_FFFF) | (a_local as u32) << 24, 0);
-    row.finish(x, rgba, depthval, iterz, iterw, a_of(st.za_color), stats);
+    let (color, aux) = row.output(x, rgba, depthval, iterz, iterw, a_of(st.za_color), stats);
+    [color.map(|v| (row.color_word(x), v)), aux.zip(row.aux_word(x)).map(|(v, at)| (at, v))]
 }
 
 /// Fill pixels `startx..stopx` of row `y` for a fastfill: the colour
@@ -1569,6 +1708,286 @@ pub(crate) mod tests {
         assert_eq!(combine(0, 0x80_40_20_10, 0, 0), (0x40, 0x20, 0x10, 0x80));
         // Zero other, add c_local: c_local.
         assert_eq!(combine(1 << 8 | 1 << 17 | 1 << 14 | 1 << 23, 0xFFFF_FFFF, 0x0112_2334, 0), (0x12, 0x23, 0x34, 0x01));
+    }
+
+    /// Depth biases to test: what 3dfx's Direct3D driver wrote for the
+    /// ZBIAS values measured (`bias_level` in the Voodoo HAL), and -1 and
+    /// 100.
+    pub(crate) const DEPTH_BIASES: [i16; 11] = [0, -1, -2, -4, -16, -32, -34, -64, -510, 4, 100];
+
+    /// The depths by Z and by W of `biased_depth(0)`.
+    pub(crate) const BIASED_GROUND: [i32; 2] = [0x8000, 0x800];
+
+    /// Z, and W, of the middle of the step `steps` behind
+    /// `BIASED_GROUND`. W's steps from 0.5 to 1 are 1/8192 each.
+    pub(crate) fn biased_depth(steps: i32) -> [f32; 2] {
+        let steps = steps as f32;
+        [32768.5 + steps, 0.75 + (0.5 - steps) / 8192.0]
+    }
+
+    /// zaColor's low 16 bits, signed, are added to the depth that is
+    /// compared and stored, by Z and by W: what is behind another is drawn
+    /// with a bias of as many steps, and isn't from a step further.
+    /// `a_depth_bias_is_added_to_the_compared_and_stored_depth` in
+    /// `gl.rs` is OpenGL's.
+    #[test]
+    fn the_depth_bias_is_added_to_the_compared_and_stored_depth() {
+        // LESSEQUAL, the color and depth writes, and the bias.
+        let fbz_mode = (1 << 4) | (3 << 5) | (1 << 9) | (1 << 10) | (1 << 16);
+        for (by_w, bias) in [false, true]
+            .into_iter()
+            .flat_map(|by_w| DEPTH_BIASES.map(|bias| (by_w, bias)))
+        {
+            for past in [0, 1] {
+                let w = if by_w { 1 << 3 } else { 0 };
+                let mut st = two_unit_state([fbz_mode | w, 0, 0, 0, 0, 0]);
+                let depth = st.aux.unwrap();
+                st.fb.set(depth, 0xFFFF);
+                let draw = |st: &RasterState, steps: i32, r: i32, g: i32| {
+                    let [z, w] = biased_depth(steps);
+                    let p = TriParams {
+                        startr: r << 12,
+                        startg: g << 12,
+                        startz: (z * 4096.0) as i32,
+                        startw: (w as f64 * 4_294_967_296.0) as i64,
+                        ..Default::default()
+                    };
+                    let (mut stipple, mut stats) = (0, Stats::default());
+                    scanline_as(None, 0, st, &p, 0, 0, 1, &mut stipple, &mut stats);
+                };
+                draw(&st, 0, 0, 255);
+                st.za_color = bias as u16 as u32;
+                draw(&st, past - bias as i32, 255, 0);
+                let what = format!("by_w={by_w}, bias={bias}, {past} past it");
+                let expected = if past == 0 { 0xF800 } else { 0x07E0 };
+                assert_eq!(st.fb.get(0), expected, "{what}");
+                // Drawn or not, the pixel's depth is the first one's.
+                let ground = BIASED_GROUND[by_w as usize];
+                assert_eq!(st.fb.get(depth) as i32, ground, "{what}: the depth");
+            }
+        }
+    }
+
+    /// W from 0 to 1, from the 32 bits of its fraction.
+    pub(crate) const fn w_fraction(bits: u32) -> f32 {
+        bits as f32 / 4_294_967_296.0
+    }
+
+    /// A pixel whose fog comes from `biased_fog_table`, with the expected
+    /// results worked out by hand from the diagram in 3dfx's Voodoo2 and
+    /// Voodoo3 specifications (`Row::biased`).
+    #[derive(Clone, Copy, Debug)]
+    pub(crate) struct FogCase {
+        /// W's fraction, in the middle of one of its 4.12 steps.
+        pub w: u32,
+        /// Whether fbzMode has the bias on, and zaColor's low 16 bits.
+        pub on: bool,
+        pub level: i16,
+        /// What white fog over black gives, and as 5-6-5.
+        pub color: u8,
+        pub pixel: u16,
+        /// The stored depth by Z, from 0x8000, and by W.
+        pub depth: [u16; 2],
+    }
+
+    impl FogCase {
+        const fn new(
+            w: u32,
+            on: bool,
+            level: i16,
+            (color, pixel): (u8, u16),
+            depth: [u16; 2],
+        ) -> Self {
+            Self {
+                w,
+                on,
+                level,
+                color,
+                pixel,
+                depth,
+            }
+        }
+
+        /// Z and W. The table's blend is 0 wherever a biased Z would look
+        /// it up, and no case has that colour.
+        pub fn zw(&self) -> [f32; 2] {
+            [32768.5, w_fraction(self.w)]
+        }
+
+        /// ALWAYS, the colour and depth writes, and the bias if it's on.
+        pub fn fbz_mode(&self, by_w: bool) -> u32 {
+            let bias = (self.on as u32) << 16;
+            (1 << 4) | (7 << 5) | (1 << 9) | (1 << 10) | (by_w as u32) << 3 | bias
+        }
+
+        /// The level, with bits above it that don't count.
+        pub fn za_color(&self) -> u32 {
+            0x5A00_0000 | self.level as u16 as u32
+        }
+    }
+
+    /// No bias, nearer by 32 and 510 steps within entry 3, farther by 4
+    /// from entry 4 into 5, the bias off, and sums of -1 and 0x10000,
+    /// which are one past the limits.
+    pub(crate) const FOG_CASES: [FogCase; 7] = [
+        FogCase::new(0x8004_0000, true, 0, (160, 0xA514), [0x8000, 0x1000]),
+        FogCase::new(0x8004_0000, true, -32, (158, 0x9CF3), [0x7FE0, 0x0FE0]),
+        FogCase::new(0x8004_0000, true, -510, (130, 0x8410), [0x7E02, 0x0E02]),
+        FogCase::new(0x7012_0000, true, 4, (220, 0xDEFB), [0x8004, 0x1400]),
+        FogCase::new(0x8004_0000, false, -510, (160, 0xA514), [0x8000, 0x1000]),
+        FogCase::new(0x8004_0000, true, -4097, (20, 0x10A2), [0x6FFF, 0]),
+        FogCase::new(0x0008_0040, true, 12288, (91, 0x5ACB), [0xB000, 0xFFFF]),
+    ];
+
+    /// The fog table of `FOG_CASES`: its blends and deltas. Entry 0's
+    /// delta doesn't change the clamped 0, but changes the colour if a
+    /// lookup below 0 gets that entry.
+    pub(crate) fn biased_fog_table() -> ([u8; 64], [u8; 64]) {
+        let (mut blends, mut deltas) = ([0; 64], [0; 64]);
+        for (entry, blend, delta) in [
+            (0, 20, 128),
+            (3, 100, 240),
+            (4, 160, 0),
+            (5, 220, 0),
+            (52, 200, 0),
+            (63, 60, 128),
+        ] {
+            (blends[entry], deltas[entry]) = (blend, delta);
+        }
+        (blends, deltas)
+    }
+
+    /// Whether depth is by W, Z and W, a bias that takes the sum past an
+    /// end of the depth buffer's range, and that end.
+    pub(crate) const CLAMPED_DEPTHS: [(bool, [f32; 2], i16, u16); 4] = [
+        (false, [16.5, 0.0], -0x20, 0),
+        (false, [65520.5, 0.0], 0x20, 0xFFFF),
+        (true, [0.0, w_fraction(0xFF84_0000)], -0x20, 0),
+        (true, [0.0, w_fraction(0x0008_0040)], 0x3010, 0xFFFF),
+    ];
+
+    /// The first pixel and its depth, after drawing it with Z and W `zw`
+    /// and a colour with only red.
+    fn draw_pixel(st: &RasterState, [z, w]: [f32; 2], red: i32) -> (u16, u16) {
+        let p = TriParams {
+            startr: red << 12,
+            startz: (z * 4096.0) as i32,
+            startw: (w as f64 * 4_294_967_296.0) as i64,
+            ..Default::default()
+        };
+        let (mut stipple, mut stats) = (0, Stats::default());
+        scanline_as(None, 0, st, &p, 0, 0, 1, &mut stipple, &mut stats);
+        (st.fb.get(0), st.fb.get(st.aux.unwrap()))
+    }
+
+    /// The W that looks up the fog table has the depth bias, with the
+    /// depth by Z and by W. `table_fog_looks_up_the_biased_w` in `gl.rs`
+    /// is OpenGL's.
+    #[test]
+    fn table_fog_looks_up_the_biased_w() {
+        // Each case's 5-6-5 pixel is its grey `color`, which `gl.rs`
+        // checks.
+        for case in FOG_CASES {
+            let c = u16::from(case.color);
+            let pixel = ((c >> 3) << 11) | ((c >> 2) << 5) | (c >> 3);
+            assert_eq!(case.pixel, pixel, "{case:X?}");
+        }
+        let mut wrong = Vec::new();
+        for by_w in [false, true] {
+            for case in FOG_CASES {
+                let mut st = two_unit_state([case.fbz_mode(by_w), 0, 0, 1, 0, 0]);
+                (st.fogblend, st.fogdelta) = biased_fog_table();
+                st.fog_color = 0xFF_FFFF;
+                st.za_color = case.za_color();
+                let drawn = draw_pixel(&st, case.zw(), 0);
+                if drawn != (case.pixel, case.depth[by_w as usize]) {
+                    wrong.push(format!("by_w={by_w}: {drawn:X?}, {case:X?}"));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{} wrong: {wrong:#?}", wrong.len());
+    }
+
+    /// The biased depth is clamped at both ends, by Z and by W, and the
+    /// clamped one is stored and compared: with ALWAYS over the other
+    /// end, and with EQUAL over the same one.
+    /// `the_biased_depth_is_clamped_at_both_ends` in `gl.rs` is OpenGL's.
+    #[test]
+    fn the_biased_depth_is_clamped_at_both_ends() {
+        let mut wrong = Vec::new();
+        for (by_w, zw, level, end) in CLAMPED_DEPTHS {
+            for (func, old) in [(7, !end), (2, end)] {
+                let fbz_mode = (1 << 4) | (func << 5) | (1 << 9) | (1 << 10) | (1 << 16);
+                let mut st = two_unit_state([fbz_mode | (by_w as u32) << 3, 0, 0, 0, 0, 0]);
+                st.fb.set(st.aux.unwrap(), old);
+                st.za_color = level as u16 as u32;
+                let drawn = draw_pixel(&st, zw, 255);
+                if drawn != (0xF800, end) {
+                    let what = format!("by_w={by_w}, level={level}, function {func}");
+                    wrong.push(format!("{what}: {drawn:X?}, the end is {end:X}"));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{} wrong: {wrong:#?}", wrong.len());
+    }
+
+    /// The full variants that fix table fog and the bias draw as the
+    /// generic code. Both give the same colours with a biased W as with
+    /// the W that has the same lookup without a bias, and others without
+    /// either.
+    #[test]
+    fn specialised_pipelines_bias_the_w_of_table_fog() {
+        let mut wrong = Vec::new();
+        for (id, tmus) in [
+            (VariantId::V12, 2),
+            (VariantId::V13, 2),
+            (VariantId::V23, 1),
+        ] {
+            let index = id as usize;
+            let state = VARIANTS[index].1.map(|(_, value)| value);
+            // ALWAYS, with the colour and depth writes.
+            let regs = dynamic(state).next().unwrap();
+            let draw = |pipeline: Option<usize>, w: u32, level: i16| {
+                let mut st = two_unit_state(regs);
+                (st.fogblend, st.fogdelta) = biased_fog_table();
+                st.fog_color = 0xFF_FFFF;
+                st.za_color = level as u16 as u32;
+                assert_eq!(variant(&st, tmus), Some(index), "{regs:08X?}");
+                let p = TriParams {
+                    startw: w as i64,
+                    dwdx: 0,
+                    dwdy: 0,
+                    ..moving_parameters()
+                };
+                let (mut stipple, mut stats) = (0x1234_5678, Stats::default());
+                for y in 0..48 {
+                    scanline_as(pipeline, tmus, &st, &p, y, 0, 320, &mut stipple, &mut stats);
+                }
+                (st, stipple, stats)
+            };
+            let same_colors = |a: &RasterState, b: &RasterState| {
+                (0..a.aux.unwrap()).all(|i| a.fb.get(i) == b.fb.get(i))
+            };
+            let biased = [Some(index), None].map(|pipeline| {
+                let (st, stipple, stats) = draw(pipeline, 0x8004_0000, -510);
+                // 0xE02, the biased W's lookup, and 0x1000, its own.
+                let (same, _, _) = draw(pipeline, 0x8FF4_0000, 0);
+                if !same_colors(&st, &same) {
+                    wrong.push(format!("{index}, {pipeline:?}: not the biased W's colours"));
+                }
+                let (other, _, _) = draw(pipeline, 0x8004_0000, 0);
+                if same_colors(&st, &other) {
+                    wrong.push(format!("{index}, {pipeline:?}: the unbiased W's colours"));
+                }
+                assert!(stats.pixels_out > 0, "{regs:08X?} writes nothing");
+                (st, stipple, stats)
+            });
+            let [(selected, a, sa), (generic, b, sb)] = &biased;
+            if (a, sa) != (b, sb) || first_difference(selected, generic).is_some() {
+                wrong.push(format!("{index}: it isn't drawn as by the generic code"));
+            }
+        }
+        assert!(wrong.is_empty(), "{} wrong: {wrong:#?}", wrong.len());
     }
 
     /// Two units with bilinear 256x256 textures of 16-bit texels, a
@@ -1640,7 +2059,9 @@ pub(crate) mod tests {
 
     /// A triangle's parameters with every iterator moving, so that depth,
     /// fog, the texture's level of detail and the colours change along a
-    /// scanline and down the rows.
+    /// scanline and down the rows. W starts at 0.5 and stays below 1.0 in
+    /// `draw_rows`: from 1.0 up, the depth and fog taken from W
+    /// (`wfloat`) are 0 at every pixel.
     pub(crate) fn moving_parameters() -> TriParams {
         let tp = TmuParams {
             starts: 10 << 32,
@@ -1660,7 +2081,7 @@ pub(crate) mod tests {
             startb: 20 << 12,
             starta: 200 << 12,
             startz: 0x4000 << 12,
-            startw: 1 << 32,
+            startw: 1 << 31,
             drdx: 1 << 10,
             dgdx: 1 << 9,
             dbdx: 1 << 8,
@@ -1901,6 +2322,44 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn trilinear_flips_the_lod_fraction_blend_at_odd_levels() {
+        let t = TmuRaster {
+            ram: Vram::new(2),
+            mask: 1,
+            mode: 0,
+            unfiltered: false,
+            lodmin: 0,
+            lodmax: 8 << 8,
+            lodbias: 0,
+            lodmask: 0x155,
+            lodoffset: [0; 9],
+            detailmax: 0xFF,
+            detailbias: 0,
+            detailscale: 0,
+            wmask: 255,
+            hmask: 255,
+            lookup: Arc::new([0; 256]),
+            bilinear_mask: 0xFF,
+        };
+        // Glide's grTexCombine(BLEND, LOD_FRACTION) for colour and alpha:
+        // (other - local) * fraction + local, reverse blend set.
+        let blend = 1 << 13 | 5 << 14 | 1 << 17 | 1 << 18 | 1 << 22 | 5 << 23 | 1 << 26 | 1 << 27;
+        let trilinear = blend | 1 << 30;
+        let (other, local) = (0xFF11_2233, 0x8044_5566);
+        // A fraction of 0 takes the unit's own texel (less the 1/256 of
+        // the difference that the blend's factor + 1 adds)...
+        let own = texture_combine(&t, blend, 0x100, other, local);
+        assert!((0..32).step_by(8).all(|s| ((own >> s) as u8).abs_diff((local >> s) as u8) <= 1));
+        assert_eq!(texture_combine(&t, trilinear, 0x200, other, local), own);
+        // ...but at an odd level with trilinear on, the other unit's.
+        assert_eq!(texture_combine(&t, trilinear, 0x100, other, local), other);
+        assert_eq!(texture_combine(&t, trilinear, 0x300, other, local), other);
+        // Halfway from level 1 to 2: the two texels about equally.
+        let half = texture_combine(&t, trilinear, 0x180, other, local);
+        assert_eq!(half, 0xBF2A_3B4C);
+    }
+
+    #[test]
     fn a_texels_span_is_the_levels_its_lod_range_reads() {
         // A 5-6-5 texture of 256x256 levels, laid out as `Tmu` lays them
         // out from texBaseAddr, the levels `lodmask` hasn't taking no
@@ -2045,3 +2504,15 @@ mod myth_state_tests;
 #[cfg(test)]
 #[path = "raster/hal_state_tests.rs"]
 mod hal_state_tests;
+
+#[cfg(test)]
+#[path = "raster/rage_rally_state_tests.rs"]
+mod rage_rally_state_tests;
+
+#[cfg(test)]
+#[path = "raster/redguard_state_tests.rs"]
+mod redguard_state_tests;
+
+#[cfg(test)]
+#[path = "raster/hardcore_4x4_state_tests.rs"]
+mod hardcore_4x4_state_tests;

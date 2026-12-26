@@ -1,0 +1,49 @@
+{
+ "cycles": 100000,
+ "start_time": "1999-06-01 12:00:00",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {"arg": "empty", "how": "overlay"},
+  "D": {"arg": "disc", "how": "read-only", "options": "cdrom"}
+ },
+ "setups": {
+  "game-deterministic": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": ["video.voodoo.opengl", false],
+   "answers": {
+    "/api/status": ["program", "video.width", "video.height"]
+   }
+  }
+ },
+ "stops": [
+  {"ms": 10000, "shot": "menu", "input": [
+   {"type": "mouse", "action": "click", "x": 67, "y": 280}
+  ]},
+  {"ms": 13000, "shot": "welcome", "input": [
+   {"type": "mouse", "action": "click", "x": 450, "y": 410}
+  ]},
+  {"ms": 16000, "shot": "license", "input": [
+   {"type": "mouse", "action": "click", "x": 487, "y": 34}
+  ]},
+  {"ms": 19000, "input": [
+   {"type": "mouse", "action": "click", "x": 525, "y": 410}
+  ]},
+  {"ms": 22000, "shot": "directx-media", "input": [
+   {"type": "mouse", "action": "click", "x": 493, "y": 409}
+  ]},
+  {"ms": 27000, "shot": "hardware-warning", "input": [
+   {"type": "mouse", "action": "click", "x": 493, "y": 409}
+  ]},
+  {"ms": 30000, "shot": "hardware-check", "input": [
+   {"type": "mouse", "action": "click", "x": 320, "y": 293}
+  ]},
+  {"ms": 33000, "shot": "size", "input": [
+   {"type": "mouse", "action": "click", "x": 122, "y": 285}
+  ]},
+  {"ms": 36000, "shot": "destination", "input": [
+   {"type": "mouse", "action": "click", "x": 373, "y": 410}
+  ]},
+  {"ms": 45000, "shot": "after-install"}
+ ]
+}

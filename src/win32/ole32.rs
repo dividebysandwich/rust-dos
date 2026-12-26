@@ -20,18 +20,26 @@ use super::stubs::{Api, Conv, Dll, Vtable};
 use crate::cpu::Cpu;
 use crate::savestate::Since;
 
+mod advise;
+mod bindctx;
 mod calls;
 mod compobj;
+mod dataadvise;
 mod dragdrop;
 mod medium;
 mod moniker;
 mod propvariant;
 mod persist;
+mod regverbs;
 mod rpc;
-mod storage;
+mod run;
+pub(crate) mod storage;
 pub mod stream;
+mod usertype;
 
 pub use calls::step;
+pub(super) use moniker::{get_active, register_active, revoke_active};
+pub(super) use calls::call_list;
 pub(super) use propvariant::call_all;
 pub(super) use rpc::ndr;
 pub(super) use stream::method;
@@ -278,7 +286,130 @@ static APIS: &[Api] = &[
     stdcall("IRunningObjectTable_NoteChangeTime", 0, 3, moniker::rot_note_change_time),
     stdcall("IRunningObjectTable_GetTimeOfLastChange", 0, 3, moniker::rot_get_time_of_last_change),
     stdcall("IRunningObjectTable_EnumRunning", 0, 2, moniker::rot_enum_running),
+    stdcall("CoDisconnectObject", 20, 2, compobj::co_disconnect_object),
+    stdcall("CoLoadLibrary", 50, 2, compobj::co_load_library),
+    stdcall("CoFreeLibrary", 25, 1, compobj::co_free_library),
+    // Setup Factory 7's runtime imports these four, and its UPX stub exits
+    // when one is missing.
+    stdcall("OleFlushClipboard", 187, 0, ole_flush_clipboard),
+    stdcall("OleIsCurrentClipboard", 194, 1, ole_is_current_clipboard),
+    stdcall(
+        "StgCreateDocfileOnILockBytes",
+        242,
+        4,
+        storage::stg_create_docfile_on_ilockbytes,
+    ),
+    stdcall(
+        "StgOpenStorageOnILockBytes",
+        251,
+        6,
+        storage::stg_open_storage_on_ilockbytes,
+    ),
+    stdcall("OleRun", 207, 1, run::ole_run),
+    stdcall("CoFileTimeNow", 22, 1, co_file_time_now),
+    stdcall(
+        "OleCreateMenuDescriptor",
+        181,
+        2,
+        compobj::ole_create_menu_descriptor,
+    ),
+    stdcall(
+        "OleDestroyMenuDescriptor",
+        183,
+        1,
+        compobj::ole_destroy_menu_descriptor,
+    ),
+    stdcall(
+        "CoLockObjectExternal",
+        51,
+        3,
+        compobj::co_lock_object_external,
+    ),
+    stdcall(
+        "OleRegGetMiscStatus",
+        205,
+        3,
+        compobj::ole_reg_get_misc_status,
+    ),
+    stdcall("CreateOleAdviseHolder", 94, 1, advise::create_ole_advise_holder),
+    stdcall("IOleAdviseHolder_QueryInterface", 0, 3, advise::query_interface),
+    stdcall("IOleAdviseHolder_AddRef", 0, 1, advise::add_ref),
+    stdcall("IOleAdviseHolder_Release", 0, 1, advise::release),
+    stdcall("IOleAdviseHolder_Advise", 0, 3, advise::advise),
+    stdcall("IOleAdviseHolder_Unadvise", 0, 2, advise::unadvise),
+    stdcall("IOleAdviseHolder_EnumAdvise", 0, 2, advise::enum_advise),
+    stdcall("IOleAdviseHolder_SendOnRename", 0, 2, advise::send_on_rename),
+    stdcall("IOleAdviseHolder_SendOnSave", 0, 1, advise::send_on_save),
+    stdcall("IOleAdviseHolder_SendOnClose", 0, 1, advise::send_on_close),
+    stdcall("CreateBindCtx", 84, 2, bindctx::create_bind_ctx),
+    stdcall("IBindCtx_QueryInterface", 0, 3, bindctx::query_interface),
+    stdcall("IBindCtx_AddRef", 0, 1, bindctx::add_ref),
+    stdcall("IBindCtx_Release", 0, 1, bindctx::release),
+    stdcall("IBindCtx_RegisterObjectBound", 0, 2, bindctx::register_object_bound),
+    stdcall("IBindCtx_RevokeObjectBound", 0, 2, bindctx::revoke_object_bound),
+    stdcall("IBindCtx_ReleaseBoundObjects", 0, 1, bindctx::release_bound_objects),
+    stdcall("IBindCtx_SetBindOptions", 0, 2, bindctx::set_bind_options),
+    stdcall("IBindCtx_GetBindOptions", 0, 2, bindctx::get_bind_options),
+    stdcall("IBindCtx_GetRunningObjectTable", 0, 2, bindctx::running_object_table),
+    stdcall("IBindCtx_RegisterObjectParam", 0, 3, bindctx::register_object_param),
+    stdcall("IBindCtx_GetObjectParam", 0, 3, bindctx::get_object_param),
+    stdcall("IBindCtx_EnumObjectParam", 0, 2, bindctx::enum_object_param),
+    stdcall("IBindCtx_RevokeObjectParam", 0, 2, bindctx::revoke_object_param),
+    stdcall("OleLockRunning", 198, 3, run::ole_lock_running),
+    stdcall("OleIsRunning", 195, 1, run::ole_is_running),
+    stdcall("OleSetContainedObject", 212, 2, run::ole_set_contained_object),
+    stdcall("CreateDataAdviseHolder", 86, 1, dataadvise::create_data_advise_holder),
+    stdcall("IDataAdviseHolder_QueryInterface", 0, 3, dataadvise::query_interface),
+    stdcall("IDataAdviseHolder_AddRef", 0, 1, dataadvise::add_ref),
+    stdcall("IDataAdviseHolder_Release", 0, 1, dataadvise::release),
+    stdcall("IDataAdviseHolder_Advise", 0, 6, dataadvise::advise),
+    stdcall("IDataAdviseHolder_Unadvise", 0, 2, dataadvise::unadvise),
+    stdcall("IDataAdviseHolder_EnumAdvise", 0, 2, dataadvise::enum_advise),
+    stdcall("IDataAdviseHolder_SendOnDataChange", 0, 4, dataadvise::send_on_data_change),
+    stdcall("IEnumSTATDATA_QueryInterface", 0, 3, dataadvise::enum_query_interface),
+    stdcall("IEnumSTATDATA_AddRef", 0, 1, dataadvise::enum_add_ref),
+    stdcall("IEnumSTATDATA_Release", 0, 1, dataadvise::enum_release),
+    stdcall("IEnumSTATDATA_Next", 0, 4, dataadvise::enum_next),
+    stdcall("IEnumSTATDATA_Skip", 0, 2, dataadvise::enum_skip),
+    stdcall("IEnumSTATDATA_Reset", 0, 1, dataadvise::enum_reset),
+    stdcall("IEnumSTATDATA_Clone", 0, 2, dataadvise::enum_clone),
+    stdcall("OleRegGetUserType", 206, 3, regverbs::ole_reg_get_user_type),
+    stdcall("OleRegEnumVerbs", 204, 2, regverbs::ole_reg_enum_verbs),
+    stdcall("IEnumOLEVERB_QueryInterface", 0, 3, regverbs::enum_query_interface),
+    stdcall("IEnumOLEVERB_AddRef", 0, 1, regverbs::enum_add_ref),
+    stdcall("IEnumOLEVERB_Release", 0, 1, regverbs::enum_release),
+    stdcall("IEnumOLEVERB_Next", 0, 4, regverbs::enum_next),
+    stdcall("IEnumOLEVERB_Skip", 0, 2, regverbs::enum_skip),
+    stdcall("IEnumOLEVERB_Reset", 0, 1, regverbs::enum_reset),
+    stdcall("IEnumOLEVERB_Clone", 0, 2, regverbs::enum_clone),
+    stdcall("OleDuplicateData", 186, 3, medium::ole_duplicate_data),
+    stdcall("WriteFmtUserTypeStg", 263, 3, usertype::write_fmt_user_type_stg),
+    stdcall("ReadFmtUserTypeStg", 224, 3, usertype::read_fmt_user_type_stg),
+    stdcall("DoDragDrop", 101, 4, dragdrop::do_drag_drop),
+    stdcall("CreateDataCache", 87, 4, create_data_cache),
 ];
+
+/// OleFlushClipboard(): S_OK. The built-in OLE32 has no OleSetClipboard,
+/// so no data object is on the clipboard to render and release, and
+/// Windows answers S_OK then.
+fn ole_flush_clipboard(_cpu: &mut Cpu, _args: &[u32]) -> Option<u32> {
+    Some(S_OK)
+}
+
+/// OleIsCurrentClipboard(object): S_FALSE, since no data object of the
+/// program's is on the clipboard (see `ole_flush_clipboard`).
+fn ole_is_current_clipboard(_cpu: &mut Cpu, _args: &[u32]) -> Option<u32> {
+    Some(com::S_FALSE)
+}
+
+/// CreateDataCache(outer, clsid, iid, out): a stand-in. There is no data
+/// cache here, so it gives no object and E_OUTOFMEMORY, as when Windows
+/// has no memory for one.
+fn create_data_cache(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    super::log_stand_in(cpu, "OLE32.DLL", "CreateDataCache", "makes no cache and fails");
+    com::write_out(cpu, args[3], 0);
+    Some(E_OUTOFMEMORY)
+}
 
 /// The vtables, by their places in this list.
 static VTABLES: &[Vtable] = &[
@@ -437,15 +568,79 @@ static VTABLES: &[Vtable] = &[
             "IRunningObjectTable_EnumRunning",
         ],
     },
+    Vtable {
+        name: "IOleAdviseHolder",
+        methods: &[
+            "IOleAdviseHolder_QueryInterface",
+            "IOleAdviseHolder_AddRef",
+            "IOleAdviseHolder_Release",
+            "IOleAdviseHolder_Advise",
+            "IOleAdviseHolder_Unadvise",
+            "IOleAdviseHolder_EnumAdvise",
+            "IOleAdviseHolder_SendOnRename",
+            "IOleAdviseHolder_SendOnSave",
+            "IOleAdviseHolder_SendOnClose",
+        ],
+    },
+    Vtable {
+        name: "IBindCtx",
+        methods: &[
+            "IBindCtx_QueryInterface",
+            "IBindCtx_AddRef",
+            "IBindCtx_Release",
+            "IBindCtx_RegisterObjectBound",
+            "IBindCtx_RevokeObjectBound",
+            "IBindCtx_ReleaseBoundObjects",
+            "IBindCtx_SetBindOptions",
+            "IBindCtx_GetBindOptions",
+            "IBindCtx_GetRunningObjectTable",
+            "IBindCtx_RegisterObjectParam",
+            "IBindCtx_GetObjectParam",
+            "IBindCtx_EnumObjectParam",
+            "IBindCtx_RevokeObjectParam",
+        ],
+    },
+    Vtable {
+        name: "IDataAdviseHolder",
+        methods: &[
+            "IDataAdviseHolder_QueryInterface",
+            "IDataAdviseHolder_AddRef",
+            "IDataAdviseHolder_Release",
+            "IDataAdviseHolder_Advise",
+            "IDataAdviseHolder_Unadvise",
+            "IDataAdviseHolder_EnumAdvise",
+            "IDataAdviseHolder_SendOnDataChange",
+        ],
+    },
+    Vtable {
+        name: "IEnumSTATDATA",
+        methods: &[
+            "IEnumSTATDATA_QueryInterface",
+            "IEnumSTATDATA_AddRef",
+            "IEnumSTATDATA_Release",
+            "IEnumSTATDATA_Next",
+            "IEnumSTATDATA_Skip",
+            "IEnumSTATDATA_Reset",
+            "IEnumSTATDATA_Clone",
+        ],
+    },
+    Vtable {
+        name: "IEnumOLEVERB",
+        methods: &[
+            "IEnumOLEVERB_QueryInterface",
+            "IEnumOLEVERB_AddRef",
+            "IEnumOLEVERB_Release",
+            "IEnumOLEVERB_Next",
+            "IEnumOLEVERB_Skip",
+            "IEnumOLEVERB_Reset",
+            "IEnumOLEVERB_Clone",
+        ],
+    },
 ];
 const CLASS_FACTORY: usize = 0;
 const MALLOC: usize = 1;
 
 const IID_IMALLOC: Guid = Guid::new(2, 0, 0, [0xC0, 0, 0, 0, 0, 0, 0, 0x46]);
-
-/// CLSCTX_INPROC_SERVER and CLSCTX_INPROC_HANDLER: the contexts a built-in
-/// class has.
-const CLSCTX_INPROC: u32 = 0x3;
 
 /// OLE32's state: the system's, kept per thread and process.
 #[derive(Clone, Debug, Default)]
@@ -608,6 +803,16 @@ fn co_get_class_object(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// A DLL's DllGetClassObject(clsid, iid, out), for its classes alone: the
 /// DLL `dll`, as `stubs::DLLS` names it. Needs no CoInitialize.
 pub fn dll_get_class_object(cpu: &mut Cpu, dll: &str, args: &[u32]) -> u32 {
+    dll_get_class_object_of(cpu, args, |class| class.dll == dll)
+}
+
+/// DllGetClassObject(clsid, iid, out) of a DLL whose classes are those
+/// of `com::CLASSES` that `owns` gives.
+pub fn dll_get_class_object_of(
+    cpu: &mut Cpu,
+    args: &[u32],
+    owns: impl Fn(&com::Class) -> bool,
+) -> u32 {
     let [clsid, iid, out] = args[..] else {
         return E_INVALIDARG;
     };
@@ -619,7 +824,7 @@ pub fn dll_get_class_object(cpu: &mut Cpu, dll: &str, args: &[u32]) -> u32 {
         return E_INVALIDARG;
     };
     match com::find_class(&clsid) {
-        Some((index, class)) if class.dll == dll => new_factory(cpu, index, &iid, out),
+        Some((index, class)) if owns(class) => new_factory(cpu, index, &iid, out),
         _ => CLASS_E_CLASSNOTAVAILABLE,
     }
 }
@@ -627,7 +832,7 @@ pub fn dll_get_class_object(cpu: &mut Cpu, dll: &str, args: &[u32]) -> u32 {
 /// A class factory of the class at `index` of `com::CLASSES`, given as
 /// the interface `iid` at `out`. Its block keeps its reference count
 /// after the header.
-fn new_factory(cpu: &mut Cpu, index: usize, iid: &Guid, out: u32) -> u32 {
+pub(crate) fn new_factory(cpu: &mut Cpu, index: usize, iid: &Guid, out: u32) -> u32 {
     if *iid != IID_ICLASSFACTORY && *iid != IID_IUNKNOWN {
         return E_NOINTERFACE;
     }
@@ -702,6 +907,12 @@ fn factory_create_instance(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if out == 0 {
         return Some(E_POINTER);
     }
+    // The NAT helpers' factories leave the out pointer as it was when
+    // they refuse an outer object, without calling it, as Windows 98 SE's
+    // DirectX 9.0c does (fixtures/probe-dpnh-win98, the third round).
+    if outer != 0 && is_nat_factory(index) {
+        return Some(CLASS_E_NOAGGREGATION);
+    }
     com::write_out(cpu, out, 0);
     if outer != 0 {
         return Some(CLASS_E_NOAGGREGATION);
@@ -710,6 +921,12 @@ fn factory_create_instance(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(E_INVALIDARG);
     };
     Some(create(cpu, index, &iid, out))
+}
+
+/// Whether the class at `index` of `com::CLASSES` is one of DirectPlay
+/// 8's NAT helpers' (dpnet/nathelp.rs).
+fn is_nat_factory(index: usize) -> bool {
+    com::class_at(index).is_some_and(|c| super::dpnet::nathelp::is_nat_class(&c.clsid))
 }
 
 /// Make an object of the class at `index` of `com::CLASSES`, given as
@@ -732,16 +949,36 @@ fn create(cpu: &mut Cpu, index: usize, iid: &Guid, out: u32) -> u32 {
     result
 }
 
-fn factory_lock_server(_: &mut Cpu, _: &[u32]) -> Option<u32> {
+/// IClassFactory::LockServer(this, lock): S_OK. The NAT helpers'
+/// factories give CO_E_NOTINITIALIZED in a thread that hasn't initialized
+/// COM, as Windows 98 SE's DirectX 9.0c does (fixtures/probe-dpnh-win98,
+/// the third round); a lock doesn't change their DllCanUnloadNow there.
+fn factory_lock_server(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let nat = args
+        .first()
+        .and_then(|&this| factory(cpu, this))
+        .is_some_and(is_nat_factory);
+    if nat && !compobj::initialized(cpu) {
+        return Some(CO_E_NOTINITIALIZED);
+    }
     Some(S_OK)
 }
 
 /// A block of the process heap for the task allocator, or 0.
-pub(super) fn task_alloc(cpu: &mut Cpu, size: u32) -> u32 {
+pub(crate) fn task_alloc(cpu: &mut Cpu, size: u32) -> u32 {
     super::with_process(cpu, |p, bus| p.heap.alloc(&mut p.memory, bus, size.max(1))).unwrap_or(0)
 }
 
-pub(super) fn task_free(cpu: &mut Cpu, at: u32) {
+/// A call that frees the task allocator's block `at`, for a task to make
+/// after calls into the program that read it: HeapFree on the process
+/// heap, which KERNEL32 has in every process, where OLE32's
+/// CoTaskMemFree is there only once a program loads OLE32.
+pub(crate) fn task_free_call(cpu: &mut Cpu, at: u32) -> Vec<u32> {
+    let heap = super::with_process(cpu, |p, _| p.heap.base);
+    vec![super::kernel32::address_of(cpu, "HeapFree"), heap, 0, at]
+}
+
+pub(crate) fn task_free(cpu: &mut Cpu, at: u32) {
     if at != 0 {
         super::with_process(cpu, |p, bus| p.heap.free(&p.memory, bus, at));
     }
@@ -752,8 +989,9 @@ fn task_size(cpu: &mut Cpu, at: u32) -> Option<u32> {
 }
 
 /// The block `at` made `size` bytes long, moved if it has to be: its
-/// address, or 0 with `at` left as it was.
-fn task_realloc(cpu: &mut Cpu, at: u32, size: u32) -> u32 {
+/// address, or 0 with `at` left as it was. One with a range of its own
+/// (`Heap::adopt`), as a DirectDraw surface's, can't be resized.
+pub(crate) fn task_realloc(cpu: &mut Cpu, at: u32, size: u32) -> u32 {
     if at == 0 {
         return task_alloc(cpu, size);
     }
@@ -764,6 +1002,11 @@ fn task_realloc(cpu: &mut Cpu, at: u32, size: u32) -> u32 {
     let Some(old) = task_size(cpu, at) else {
         return 0;
     };
+    if super::with_process(cpu, |p, _| p.heap.is_alone(at)) {
+        // `task_free` would leave it, and the copy would be a second
+        // block.
+        return 0;
+    }
     let to = task_alloc(cpu, size);
     if to != 0 {
         let mut bytes = vec![0; old.min(size) as usize];
@@ -868,6 +1111,19 @@ fn put_wide(cpu: &mut Cpu, at: u32, text: &str) {
     }
 }
 
+/// CoFileTimeNow(out): the time now, in UTC, as a FILETIME. Tiberian
+/// Sun's saved games are docfiles, which take their times from it.
+fn co_file_time_now(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let out = args[0];
+    if out == 0 || !cpu.bus.guest_probe(out, 8, true) {
+        return Some(E_INVALIDARG);
+    }
+    let now = super::kernel32::time::file_time_now(cpu);
+    cpu.bus.guest_write_32(out, now as u32);
+    cpu.bus.guest_write_32(out + 4, (now >> 32) as u32);
+    Some(S_OK)
+}
+
 /// StringFromGUID2(guid, buffer, characters): the characters written,
 /// with the 0, or 0 if they don't fit.
 fn string_from_guid2(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -952,6 +1208,16 @@ fn is_equal_guid(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// CoCreateGuid(out): a GUID of version 4, from the emulated clock, so
 /// that runs are the same.
 fn co_create_guid(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    Some(if new_guid(cpu).write(cpu, args[0]) {
+        S_OK
+    } else {
+        E_INVALIDARG
+    })
+}
+
+/// A new random GUID (version 4), from the emulated clock and a count
+/// of the GUIDs made, so that a run repeats its GUIDs.
+pub(super) fn new_guid(cpu: &mut Cpu) -> Guid {
     let counter = &mut cpu.bus.win32.guids;
     *counter += 1;
     let seed = cpu.bus.clock.icount ^ (*counter as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15);
@@ -966,11 +1232,133 @@ fn co_create_guid(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     bytes[7] = bytes[7] & 0x0F | 0x40;
     bytes[8] = bytes[8] & 0x3F | 0x80;
-    Some(if Guid(bytes).write(cpu, args[0]) {
-        S_OK
+    Guid(bytes)
+}
+
+/// RPC_S_OK, RPC_S_OUT_OF_MEMORY and RPC_S_INVALID_ARG.
+const RPC_S_OK: u32 = 0;
+const RPC_S_OUT_OF_MEMORY: u32 = 14;
+const RPC_S_INVALID_ARG: u32 = 87;
+
+/// RPCRT4's UuidCreate(uuid): a new UUID, as CoCreateGuid makes it.
+/// Windows 98 makes one from the network card's address and the time,
+/// and says RPC_S_UUID_LOCAL_ONLY without a card; a random one (version
+/// 4), as Windows 2000 and Wine make, is unique anywhere, so this says
+/// RPC_S_OK.
+pub(super) fn uuid_create(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    Some(if new_guid(cpu).write(cpu, args[0]) {
+        RPC_S_OK
     } else {
-        E_INVALIDARG
+        RPC_S_INVALID_ARG
     })
+}
+
+/// RPCRT4's UuidToStringA(uuid, out): the UUID as a string in small
+/// letters without braces ("6ba57c31-..."), in a block RpcStringFreeA
+/// frees, at `out`. A NULL `uuid` is the nil UUID, as in Wine, the
+/// way UuidFromStringA reads a NULL string.
+pub(super) fn uuid_to_string_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let [uuid, out] = args[..] else {
+        return Some(RPC_S_INVALID_ARG);
+    };
+    let uuid = if uuid == 0 {
+        com::GUID_NULL
+    } else {
+        let Some(uuid) = Guid::read(cpu, uuid) else {
+            return Some(RPC_S_INVALID_ARG);
+        };
+        uuid
+    };
+    let text = uuid.to_string().to_ascii_lowercase();
+    let text = text.trim_matches(['{', '}']);
+    let at = task_alloc(cpu, text.len() as u32 + 1);
+    if at == 0 {
+        return Some(RPC_S_OUT_OF_MEMORY);
+    }
+    let mut bytes = text.as_bytes().to_vec();
+    bytes.push(0);
+    cpu.bus.guest_write_bytes(at, &bytes);
+    if !com::write_out(cpu, out, at) {
+        task_free(cpu, at);
+        return Some(RPC_S_INVALID_ARG);
+    }
+    Some(RPC_S_OK)
+}
+
+/// RPCRT4's RpcStringFreeA(string): frees the string at the pointer
+/// `string` holds, which an RPC function such as UuidToStringA made,
+/// and clears the pointer.
+pub(super) fn rpc_string_free_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if args[0] == 0 || !cpu.bus.guest_probe(args[0], 4, true) {
+        return Some(RPC_S_INVALID_ARG);
+    }
+    let at = cpu.bus.guest_read_32(args[0]);
+    task_free(cpu, at);
+    cpu.bus.guest_write_32(args[0], 0);
+    Some(RPC_S_OK)
+}
+
+/// RPC_S_INVALID_STRING_UUID.
+const RPC_S_INVALID_STRING_UUID: u32 = 1705;
+
+/// RPCRT4's UuidFromStringA(string, uuid): the UUID a string such as
+/// UuidToStringA writes ("6ba57c31-..."), in either case and without
+/// braces, at `uuid`. A NULL string is the nil UUID.
+pub(super) fn uuid_from_string_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let [string, uuid] = args[..] else {
+        return Some(RPC_S_INVALID_ARG);
+    };
+    let parsed = if string == 0 {
+        Some(com::GUID_NULL)
+    } else {
+        // Up to the string's NUL and no further, so that a short string
+        // at the end of the memory there doesn't fault.
+        let bytes = cpu.bus.guest_read_asciiz(string, 37);
+        if cpu.bus.guest_faulted() {
+            return None;
+        }
+        match bytes.len() {
+            36 => std::str::from_utf8(&bytes)
+                .ok()
+                .and_then(|s| Guid::parse(&format!("{{{s}}}"))),
+            _ => None,
+        }
+    };
+    let Some(parsed) = parsed else {
+        return Some(RPC_S_INVALID_STRING_UUID);
+    };
+    Some(if parsed.write(cpu, uuid) {
+        RPC_S_OK
+    } else {
+        RPC_S_INVALID_ARG
+    })
+}
+
+/// RPCRT4's UuidEqual(uuid1, uuid2, status): TRUE if the two UUIDs are
+/// the same. A NULL pointer is the nil UUID. As on Windows 98 SE, RPC_S_OK
+/// goes to `status` before the UUIDs are read, so a status inside one of
+/// them counts, and the reads stop at the first byte that differs, or with
+/// a NULL pointer at the first four bytes that aren't 0.
+pub(super) fn uuid_equal(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let bus = &mut cpu.bus;
+    let (first, second) = (args[0], args[1]);
+    // A status that crosses into missing memory keeps its bytes.
+    if !bus.guest_probe(args[2], 4, true) {
+        return None;
+    }
+    bus.guest_write_32(args[2], RPC_S_OK);
+    let equal = if first == 0 || second == 0 {
+        let uuid = first | second;
+        uuid == 0
+            || (0..16)
+                .step_by(4)
+                .all(|i| bus.guest_read_32(uuid.wrapping_add(i)) == 0)
+    } else {
+        (0..16).all(|i| {
+            bus.guest_read_8(first.wrapping_add(i)) == bus.guest_read_8(second.wrapping_add(i))
+        })
+    };
+    (!bus.guest_faulted()).then_some(equal as u32)
 }
 
 fn co_get_current_process(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {

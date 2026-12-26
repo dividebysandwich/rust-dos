@@ -1,0 +1,43 @@
+{
+ "args": {
+  "game": {
+   "Program Files/MageSlayer/mageslay.exe": "ebcc2787d09fb4f43b3500eca87ff587",
+   "Program Files/MageSlayer/mage.VPK": "2bda1295a888c1901aae3cb870ab6660",
+   "Program Files/MageSlayer/Vampire.cfg": "6d3b03efb183fe940db37e40e228d758",
+   "Program Files/MageSlayer/Autoexec.cfg": "909d6df93244196ea96ec5f187982720",
+   "Program Files/MageSlayer/demo1.dem": "dcd5e85751b452abecb535a58c3185e9",
+   "Program Files/MageSlayer/demo2.dem": "51c19d0552d921f9be54615123ce79a6",
+   "Program Files/MageSlayer/demo3.dem": "7424212bc2bbd417354b9c674351deac",
+   "Program Files/MageSlayer/Mage/default.avi": "e459f7e105fa0229c6e5c88aea25158f",
+   "Program Files/MageSlayer/Mage/Flics/raven.avi": "98258a1d5aa8292ba5236e31b0506e1a",
+   "Program Files/MageSlayer/Mage/Flics/Intro1.avi": "d00c58257481ba22f945634d02b4c608",
+   "Program Files/MageSlayer/Mage/Flics/Intro2.avi": "ddd1bfc044d41a3fa4f6d93b180a0ae9",
+   "Program Files/MageSlayer/Mage/Flics/Intro3.avi": "6d8aaf41623a02df81d1067f53d419a9",
+   "Program Files/MageSlayer/Mage/userdef.cfg": null,
+   "Program Files/MageSlayer/Mage/magesv00.sav": null
+  },
+  "disc": {
+   ".": "e6c4e1728e04259df08ff5f9f427b20c",
+   "MageSlayer (Track 01).bin": "f41c43443cc23125cd8f75cfcce867db",
+   "MageSlayer (Track 02).bin": "d70ac17b03050a55622d575649939a2b",
+   "MageSlayer (Track 03).bin": "288b97c3a8572bab120c64f06cba0baf",
+   "MageSlayer (Track 04).bin": "0f21ffecc51586b2037d549a26833a66",
+   "MageSlayer (Track 05).bin": "bdc13544df6279a0c251337a29627b70",
+   "MageSlayer (Track 06).bin": "cb8242ebd04f7b0ba74eb60db3cca46b",
+   "MageSlayer (Track 07).bin": "563cadb73daa867b17fdc4eedba90566",
+   "MageSlayer (Track 08).bin": "4bc7a42bb8a160c591b9da57720c8601",
+   "MageSlayer (Track 09).bin": "e8bfa21a08ca96bec823a9c97d3e2f1f",
+   "MageSlayer (Track 10).bin": "ca525e933fb1f569c1aa44bd28afe9d4",
+   "MageSlayer (Track 11).bin": "d3fc66306a1ca30c66f8a759e2c4760c",
+   "MageSlayer (Track 12).bin": "ed897192ff030beda85b590424bf2b34",
+   "MageSlayer (Track 13).bin": "61ae48e753c279fe92f3a3238a58b02c",
+   "MageSlayer (Track 14).bin": "dd57a3641b472b8cfb57336fbee9f75a",
+   "MageSlayer (Track 15).bin": "1225c3e0300bef41971d36d2e5830a94",
+   "MageSlayer (Track 16).bin": "123e8de615e489173ad5cde2b41d4ab6",
+   "MageSlayer (Track 17).bin": "bdbc70d22bc38026c435b80602073b62",
+   "MageSlayer (Track 18).bin": "16f9f4539c3961a0fdada83615b89d9b",
+   "MageSlayer (Track 19).bin": "b4b1a4e7ad48bc438f62634495622ce5",
+   "MageSlayer (Track 20).bin": "ef34f63f3cd640eea0bc6a9e7d824e87"
+  }
+ }
+}

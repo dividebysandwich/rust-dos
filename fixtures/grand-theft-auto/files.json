@@ -1,0 +1,25 @@
+{
+ "args": {
+  "disc": {
+   ".": "ac2768773849d210876bb5e93359d34a",
+   "Grand Theft Auto (USA) (Track 01).bin": "2eccecd16defd734503cb05144208298",
+   "Grand Theft Auto (USA) (Track 02).bin": "4945ca832d148d7ce646832f11b873ee",
+   "Grand Theft Auto (USA) (Track 03).bin": "221a2306caf317a45ab588f7d8bac174",
+   "Grand Theft Auto (USA) (Track 04).bin": "c3e21df7420fb67337f5c0ae3eccd3bd",
+   "Grand Theft Auto (USA) (Track 05).bin": "d61f33878a9c96c61fe9ac1c240e73c7",
+   "Grand Theft Auto (USA) (Track 06).bin": "066b989080da1ae20f7f0d83f9947ea6",
+   "Grand Theft Auto (USA) (Track 07).bin": "89f3dc0ec1c9c57c8b3f5a5e1f8b9012",
+   "Grand Theft Auto (USA) (Track 08).bin": "b3c722f321d5a2ec6c921934ae5de56c",
+   "Grand Theft Auto (USA) (Track 09).bin": "c8d51853f067c78355b3a23812f8a984",
+   "Grand Theft Auto (USA) (Track 10).bin": "8db168c4c6ca2c8258af417a0d782bed",
+   "Grand Theft Auto (USA) (Track 11).bin": "35aa59a1f364aa5bdb86e1d6f1cc67a2"
+  },
+  "game": {
+   "GTA/GTA.BAT": "e0c28ce1d2fb7b3065ef30ff623c41d3",
+   "GTA/GTADOS/K.EXE": "f449ce553491687d8bee67d6bf3c51ac",
+   "GTA/GTADOS/GTA8.EXE": "a989e7f21a34923f7a9850d8aec46860",
+   "GTA/GTADOS/DINO.BAT": "92cbd606b66a91fa528e84e32d7266f0",
+   "GTA/GTADOS/STARTUP.INI": "c9b26de89f5a2188e00070be092d7c2a"
+  }
+ }
+}

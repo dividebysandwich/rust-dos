@@ -1,0 +1,171 @@
+version C0000A04
+== parent without WS_CLIPCHILDREN
+INTERNALPAINT on parent:
+  returns 1
+  pending: parent update 0 child update 0 QS_PAINT 1
+  parent WM_PAINT rect 0,0-0,0 erase 0
+  child WM_PAINT rect 0,0-0,0 erase 0
+  end
+INTERNALPAINT|ALLCHILDREN on parent:
+  returns 1
+  pending: parent update 0 child update 0 QS_PAINT 1
+  parent WM_PAINT rect 0,0-0,0 erase 0
+  child WM_PAINT rect 0,0-0,0 erase 0
+  end
+INTERNALPAINT|NOCHILDREN on parent:
+  returns 1
+  pending: parent update 0 child update 0 QS_PAINT 1
+  parent WM_PAINT rect 0,0-0,0 erase 0
+  end
+INTERNALPAINT on child:
+  returns 1
+  pending: parent update 0 child update 0 QS_PAINT 1
+  child WM_PAINT rect 0,0-0,0 erase 0
+  end
+INTERNALPAINT|INVALIDATE on parent:
+  returns 1
+  pending: parent update 1 child update 1 QS_PAINT 1
+  parent WM_PAINT rect 0,0-192,173 erase 0
+  child WM_PAINT rect 0,0-50,50 erase 0
+  end
+INTERNALPAINT on parent:
+  returns 1
+  pending: parent update 0 child update 0 QS_PAINT 1
+then NOINTERNALPAINT:
+  returns 1
+  pending: parent update 0 child update 0 QS_PAINT 0
+  end
+INTERNALPAINT|ALLCHILDREN on parent:
+  returns 1
+  pending: parent update 0 child update 0 QS_PAINT 1
+then NOINTERNALPAINT|ALLCHILDREN:
+  returns 1
+  pending: parent update 0 child update 0 QS_PAINT 0
+  end
+INTERNALPAINT on parent:
+  returns 1
+  pending: parent update 0 child update 0 QS_PAINT 1
+then VALIDATE|NOINTERNALPAINT:
+  returns 1
+  pending: parent update 0 child update 0 QS_PAINT 0
+  end
+INTERNALPAINT on parent:
+  returns 1
+  pending: parent update 0 child update 0 QS_PAINT 1
+then INVALIDATE|NOINTERNALPAINT:
+  returns 1
+  pending: parent update 1 child update 1 QS_PAINT 1
+  parent WM_PAINT rect 0,0-192,173 erase 0
+  child WM_PAINT rect 0,0-50,50 erase 0
+  end
+INTERNALPAINT on parent:
+  returns 1
+  pending: parent update 0 child update 0 QS_PAINT 1
+then VALIDATE:
+  returns 1
+  pending: parent update 0 child update 0 QS_PAINT 1
+  parent WM_PAINT rect 0,0-0,0 erase 0
+  child WM_PAINT rect 0,0-0,0 erase 0
+  end
+INTERNALPAINT|NOINTERNALPAINT on parent:
+  returns 1
+  pending: parent update 0 child update 0 QS_PAINT 1
+  parent WM_PAINT rect 0,0-0,0 erase 0
+  child WM_PAINT rect 0,0-0,0 erase 0
+  end
+INTERNALPAINT|UPDATENOW on parent:
+  parent WM_PAINT rect 0,0-0,0 erase 0
+  child WM_PAINT rect 0,0-0,0 erase 0
+  returns 1
+  pending: parent update 0 child update 0 QS_PAINT 0
+  end
+INTERNALPAINT on parent:
+  returns 1
+  pending: parent update 0 child update 0 QS_PAINT 1
+UpdateWindow(parent):
+  parent WM_PAINT rect 0,0-0,0 erase 0
+  child WM_PAINT rect 0,0-0,0 erase 0
+  pending: parent update 0 child update 0 QS_PAINT 0
+  end
+== parent with WS_CLIPCHILDREN
+INTERNALPAINT on parent:
+  returns 1
+  pending: parent update 0 child update 0 QS_PAINT 1
+  parent WM_PAINT rect 0,0-0,0 erase 0
+  end
+INTERNALPAINT|ALLCHILDREN on parent:
+  returns 1
+  pending: parent update 0 child update 0 QS_PAINT 1
+  parent WM_PAINT rect 0,0-0,0 erase 0
+  child WM_PAINT rect 0,0-0,0 erase 0
+  end
+INTERNALPAINT|NOCHILDREN on parent:
+  returns 1
+  pending: parent update 0 child update 0 QS_PAINT 1
+  parent WM_PAINT rect 0,0-0,0 erase 0
+  end
+INTERNALPAINT on child:
+  returns 1
+  pending: parent update 0 child update 0 QS_PAINT 1
+  child WM_PAINT rect 0,0-0,0 erase 0
+  end
+INTERNALPAINT|INVALIDATE on parent:
+  returns 1
+  pending: parent update 1 child update 0 QS_PAINT 1
+  parent WM_PAINT rect 0,0-192,173 erase 0
+  end
+INTERNALPAINT on parent:
+  returns 1
+  pending: parent update 0 child update 0 QS_PAINT 1
+then NOINTERNALPAINT:
+  returns 1
+  pending: parent update 0 child update 0 QS_PAINT 0
+  end
+INTERNALPAINT|ALLCHILDREN on parent:
+  returns 1
+  pending: parent update 0 child update 0 QS_PAINT 1
+then NOINTERNALPAINT|ALLCHILDREN:
+  returns 1
+  pending: parent update 0 child update 0 QS_PAINT 0
+  end
+INTERNALPAINT on parent:
+  returns 1
+  pending: parent update 0 child update 0 QS_PAINT 1
+then VALIDATE|NOINTERNALPAINT:
+  returns 1
+  pending: parent update 0 child update 0 QS_PAINT 0
+  end
+INTERNALPAINT on parent:
+  returns 1
+  pending: parent update 0 child update 0 QS_PAINT 1
+then INVALIDATE|NOINTERNALPAINT:
+  returns 1
+  pending: parent update 1 child update 0 QS_PAINT 1
+  parent WM_PAINT rect 0,0-192,173 erase 0
+  end
+INTERNALPAINT on parent:
+  returns 1
+  pending: parent update 0 child update 0 QS_PAINT 1
+then VALIDATE:
+  returns 1
+  pending: parent update 0 child update 0 QS_PAINT 1
+  parent WM_PAINT rect 0,0-0,0 erase 0
+  end
+INTERNALPAINT|NOINTERNALPAINT on parent:
+  returns 1
+  pending: parent update 0 child update 0 QS_PAINT 1
+  parent WM_PAINT rect 0,0-0,0 erase 0
+  end
+INTERNALPAINT|UPDATENOW on parent:
+  parent WM_PAINT rect 0,0-0,0 erase 0
+  returns 1
+  pending: parent update 0 child update 0 QS_PAINT 0
+  end
+INTERNALPAINT on parent:
+  returns 1
+  pending: parent update 0 child update 0 QS_PAINT 1
+UpdateWindow(parent):
+  parent WM_PAINT rect 0,0-0,0 erase 0
+  pending: parent update 0 child update 0 QS_PAINT 0
+  end
+done

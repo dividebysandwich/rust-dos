@@ -50,6 +50,9 @@ pub static THENS: &[Then] = &[
     super::winmm::driver::returned,
     super::wnaspi32::posted,
     crate::win16::flat::ft_unwound,
+    super::olesvr32::released,
+    super::kernel32::sync::apc_returned,
+    super::imagehlp::module_returned,
 ];
 
 /// The `THENS` places, by name.
@@ -65,6 +68,15 @@ pub const TASK: u16 = 8;
 pub const DRIVER: u16 = 9;
 pub const ASPI_POSTED: u16 = 10;
 pub const FT_UNWOUND: u16 = 11;
+pub const OLESVR: u16 = 12;
+pub const APC: u16 = 13;
+pub const ENUM_MODULES: u16 = 14;
+
+/// How much of the stack `call` takes for a call with `args` arguments:
+/// those and the return address.
+pub const fn frame_size(args: usize) -> u32 {
+    4 * (args as u32 + 1)
+}
 
 /// Call the program's function at `target` with `args` (the first pushed
 /// last, as C does), on the running thread's stack below ESP. When it
@@ -79,8 +91,9 @@ pub fn call(
     data: Vec<u32>,
 ) -> bool {
     let esp = cpu.esp();
-    let frame = esp.wrapping_sub(4 * (args.len() as u32 + 1));
-    if !cpu.bus.guest_probe(frame, 4 * (args.len() + 1), true) {
+    let size = frame_size(args.len());
+    let frame = esp.wrapping_sub(size);
+    if !cpu.bus.guest_probe(frame, size as usize, true) {
         return false;
     }
     let mut words = vec![super::kernel32::call_return_address()];

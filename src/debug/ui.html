@@ -1294,7 +1294,9 @@ function setupScreen() {
     if (!$("#mouse-fwd").checked) return;
     e.preventDefault();
     wrap.focus();
-    sendInput([{ type: "mouse", action: "down", button: button(e), ...point(e) }]);
+    // The moves went out as the pointer moved, so it has rested over the
+    // spot already: press at once.
+    sendInput([{ type: "mouse", action: "down", button: button(e), settle_ms: 0, ...point(e) }]);
   });
   img.addEventListener("mouseup", (e) => {
     if (!$("#mouse-fwd").checked) return;

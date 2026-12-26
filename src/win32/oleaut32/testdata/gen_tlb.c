@@ -15,6 +15,7 @@ static const GUID IID_DEvents = {0x11111111, 0x2222, 0x3333, {0x44,0x44,0x00,0x0
 static const GUID IID_IPlain = {0x11111111, 0x2222, 0x3333, {0x44,0x44,0x00,0x00,0x00,0x00,0x00,0x03}};
 static const GUID CLSID_Shape = {0x11111111, 0x2222, 0x3333, {0x44,0x44,0x00,0x00,0x00,0x00,0x00,0x04}};
 static const GUID GUID_Colour = {0x11111111, 0x2222, 0x3333, {0x44,0x44,0x00,0x00,0x00,0x00,0x00,0x05}};
+static const GUID IID_IMaker = {0x11111111, 0x2222, 0x3333, {0x44,0x44,0x00,0x00,0x00,0x00,0x00,0x06}};
 
 /* Which writer: the old one (ICreateTypeLib) or the new one. */
 static int sltg;
@@ -226,6 +227,33 @@ int wmain(int argc, wchar_t **argv)
             ICreateTypeInfo_Release(ti);
         }
     }
+
+    /* [oleautomation] interface IMaker : IDispatch, not dual:
+       { [id(1)] HRESULT Make([out, retval] IMaker **made); }
+       In the MSFT library only: the SLTG writer takes no base, and
+       without IDispatch the interface isn't the kind this is for. */
+    if (!sltg) {
+        static const wchar_t *make_names[] = {L"Make", L"made"};
+        ITypeInfo *self;
+        TYPEDESC maker_t, maker_ptr;
+        ti = new_type(L"IMaker", TKIND_INTERFACE, &IID_IMaker, NULL);
+        CHECK(ICreateTypeInfo_SetTypeFlags(ti, TYPEFLAG_FOLEAUTOMATION));
+        CHECK(ICreateTypeInfo_AddRefTypeInfo(ti, dispatch, &href));
+        CHECK(ICreateTypeInfo_AddImplType(ti, 0, href));
+        CHECK(ICreateTypeInfo_QueryInterface(ti, &IID_ITypeInfo, (void **)&self));
+        CHECK(ICreateTypeInfo_AddRefTypeInfo(ti, self, &href));
+        ITypeInfo_Release(self);
+        maker_t.vt = VT_USERDEFINED;
+        maker_t.hreftype = href;
+        maker_ptr.vt = VT_PTR;
+        maker_ptr.lptdesc = &maker_t;
+        param(&p[0], VT_PTR, &maker_ptr, PARAMFLAG_FOUT | PARAMFLAG_FRETVAL);
+        add_func(ti, 0, 1, FUNC_PUREVIRTUAL, INVOKE_FUNC, VT_HRESULT, p, 1, 0, make_names,
+                 NULL);
+        CHECK(ICreateTypeInfo_LayOut(ti));
+        ICreateTypeInfo_Release(ti);
+    }
+
     CHECK(ICreateTypeLib_SaveAllChanges(lib));
     ICreateTypeLib_Release(lib);
     printf("wrote %ls\n", argv[2]);

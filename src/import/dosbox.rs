@@ -6,6 +6,7 @@
 use super::{Imported, host_path};
 use crate::keylayout::LayoutSetting;
 use crate::mount::{MountCmd, PathContext, parse_drive_letter, parse_mount_tokens, tokenize};
+use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 
 /// A configuration file: its settings (section and key in lower case) and
@@ -98,17 +99,29 @@ pub fn import_in(texts: &[&str], bases: &[PathBuf], name: &str, home: Option<&Pa
         }
     };
     // A Windows of files (3.1, say) set up in DOSBox on its S3 card has
-    // the S3's driver, as one installed on a hard disk has.
+    // the S3's driver, as one installed on a hard disk has: the system
+    // the game asks for, or a Windows on one of its drives (a folder or a
+    // package's archive) whose display driver is the S3's, as eXo's
+    // Windows 3.x games each have one. Without the card the driver asks
+    // the BIOS for S3 modes it hasn't got, and Windows ends at once. A
+    // disk the package boots (`boot_os`) runs in place of the
+    // configuration's commands: the Windows on its drives doesn't start
+    // then, and the booted system keeps the card it has.
     let machine = imported
         .settings
         .iter()
         .find(|(_, k, _)| *k == "machine")
         .map(|(_, _, v)| v.as_str());
+    let booted = os
+        .as_deref()
+        .and_then(|os| os_system(&scan, os))
+        .is_some_and(|system| !scan.holds_files(&system));
     if wants_s3(texts)
         && matches!(machine, None | Some("svga"))
-        && os
+        && (os
             .as_deref()
             .is_some_and(|os| on_system_of_files(&imported, &scan, os))
+            || (!booted && imported.drives.iter().any(|d| has_s3_windows(&d.path))))
     {
         imported.set("emulator", "machine", "svga_s3");
     }
@@ -182,10 +195,37 @@ fn wants_s3(texts: &[&str]) -> bool {
         .is_none_or(dosbox_s3)
 }
 
+/// Whether the drive `root`, a folder or a package's archive, holds a
+/// Windows whose display driver (`display.drv` in the `[boot]` section of
+/// `WINDOWS\SYSTEM.INI`, read as Windows reads it) is one of the S3's,
+/// named `S3*.DRV`: Windows 3.1's `S3.DRV`, and S3's own `S3TRIO.DRV` and
+/// `S3VSND.DRV`.
+fn has_s3_windows(root: &Path) -> bool {
+    let ini = if crate::hostfs::is_dir(root) {
+        crate::hostfs::read(host_path(root, "WINDOWS\\SYSTEM.INI")).ok()
+    } else if crate::archive::is_archive_name(root) {
+        crate::archive::read_member(&root.join("WINDOWS").join("SYSTEM.INI"))
+            .and_then(Result::ok)
+    } else {
+        None
+    };
+    let Some(ini) = ini else {
+        return false;
+    };
+    crate::win32::kernel32::profile_text_value(&ini, b"boot", b"display.drv")
+        .is_some_and(|driver| driver.to_ascii_uppercase().starts_with(b"S3"))
+}
+
+/// The system `os` names: the package's own, or one of the OS images
+/// folder's, as `boot_os` takes it.
+fn os_system(scan: &crate::automount::Scan, os: &str) -> Option<PathBuf> {
+    scan.system(os).or_else(|| crate::os_images::find(os))
+}
+
 /// Whether the system `os` is files on C: (`boot_os`) rather than a
 /// disk booted.
 fn on_system_of_files(imported: &Imported, scan: &crate::automount::Scan, os: &str) -> bool {
-    let Some(system) = scan.system(os).or_else(|| crate::os_images::find(os)) else {
+    let Some(system) = os_system(scan, os) else {
         return false;
     };
     scan.holds_files(&system)
@@ -235,6 +275,7 @@ fn shown(path: &Path) -> String {
 /// changes to the image at `system`: a game's install in the system, as
 /// its package's `automount/c.vhd`.
 fn changes_to(child: &Path, system: &Path) -> Result<(), String> {
+    let _opening = crate::beside::Opening::as_around();
     let (file, _, _layer) = crate::diskimage::open_file_read_only(child)?;
     let Some((_, Some(parent))) = crate::vhd::ids(&file) else {
         return Err("it isn't a differencing VHD image, the changes to the system's".to_string());
@@ -256,12 +297,22 @@ fn import_from(texts: &[&str], bases: &[PathBuf], name: &str, home: Option<&Path
     }
     let confs: Vec<Conf> = texts.iter().map(|t| parse(t)).collect();
     let mut gus_set = false;
+    // Whether a file has DOSBox Staging's `[voodoo] voodoo`, which no
+    // other DOSBox has.
+    let mut staging_voodoo = false;
     // DOSBox Staging's cycles, which the old `cycles` overrides, and the
     // palette of a monochrome machine.
     let (mut legacy_cycles, mut cpu_cycles, mut cpu_cycles_protected, mut palette) = (false, None, None, None);
+    // The MT-32's ROM directory, as the file names it: (section, key,
+    // value).
+    let mut romdir: Option<(&str, &str, &str)> = None;
     for conf in &confs {
         for (section, key, value) in &conf.values {
             gus_set |= section == "gus" && key == "gus";
+            staging_voodoo |= section == "voodoo" && key == "voodoo";
+            if is_mt32_romdir(section, key) {
+                romdir = Some((section, key, value));
+            }
             match (section.as_str(), key.as_str()) {
                 ("cpu", "cycles") => legacy_cycles |= !value.is_empty(),
                 ("cpu", "cpu_cycles") => cpu_cycles = Some(value.to_ascii_lowercase()),
@@ -280,9 +331,10 @@ fn import_from(texts: &[&str], bases: &[PathBuf], name: &str, home: Option<&Path
         let protected = cpu_cycles_protected.unwrap_or_else(|| "60000".to_string());
         let fixed = |n: &str| n.parse::<u32>().ok().map(|n| n.clamp(100, 2_000_000));
         // A real-mode speed and a faster one for protected mode is what
-        // rust-dos's `auto N` does.
+        // rust-dos's `auto N` does, and DOSBox Staging's `max` is our
+        // `auto`, as DOSBox's `cycles=max` is (`setting`).
         let speed = match (real.as_str(), protected.as_str()) {
-            ("max", _) => Some("max".to_string()),
+            ("max", _) => Some("auto".to_string()),
             (n, "auto") => fixed(n).map(|n| n.to_string()),
             (n, _) => fixed(n).map(|n| format!("auto {}", n)),
         };
@@ -292,6 +344,22 @@ fn import_from(texts: &[&str], bases: &[PathBuf], name: &str, home: Option<&Path
         }
     }
     let machine = imported.settings.iter().find(|(_, k, _)| *k == "machine").map(|(_, _, v)| v.clone());
+    // DOSBox Staging puts its 3dfx card in only on an SVGA machine, its
+    // default one, and gives it 4 MB unless `voodoo_memsize` says 12,
+    // where rust-dos's card has 12.
+    let card_on = imported.settings.iter().any(|(_, k, v)| *k == "voodoo" && v == "true");
+    if staging_voodoo && card_on {
+        if machine.as_deref().is_some_and(|m| !m.starts_with("svga")) {
+            imported.settings.retain(|(_, k, _)| *k != "voodoo");
+            imported.warnings.push(
+                "[voodoo] voodoo=true isn't imported: DOSBox Staging has its 3dfx card only on an \
+                 SVGA machine"
+                    .to_string(),
+            );
+        } else if !imported.settings.iter().any(|(_, k, _)| *k == "voodoo_memory") {
+            imported.set("emulator", "voodoo_memory", "4");
+        }
+    }
     let mono = imported.settings.iter().any(|(_, k, _)| *k == "monochrome");
     if let Some(palette) = palette
         && (mono || machine.as_deref() == Some("hercules"))
@@ -304,12 +372,56 @@ fn import_from(texts: &[&str], bases: &[PathBuf], name: &str, home: Option<&Path
     }
     // A SoundFont of the game's, found where its other files are.
     if let Some(i) = imported.settings.iter().position(|(_, k, _)| *k == "soundfont") {
-        let font = resolve(bases, &imported.settings[i].2);
+        let notes = RefCell::new(Vec::new());
+        let font = resolve(bases, &imported.settings[i].2, &notes);
+        for note in notes.into_inner() {
+            imported.warnings.push(format!("[fluidsynth] soundfont: {}", note));
+        }
         if crate::hostfs::is_file(&font) {
             imported.settings[i].2 = font.display().to_string();
         } else {
             let (_, _, name) = imported.settings.remove(i);
             imported.warnings.push(format!("[fluidsynth] soundfont={} isn't there; rust-dos's own is used", name));
+        }
+    }
+    // The MT-32's ROMs, from the directory the file names. DOSBox
+    // Staging's empty `romdir` is its own `mt32-roms` folder, which
+    // rust-dos looks in without `mt32roms` too. DOSBox-X's and DOSBox
+    // ECE's empty `mt32.romdir` is the folder DOSBox runs in, where they
+    // load the ROMs by munt's names (`munt_named_roms`). A `[sound]
+    // mt32roms` in the same files goes over it (`own_settings`).
+    if let Some((section, key, value)) = romdir {
+        let raw = value.trim().trim_matches('"');
+        if raw.is_empty() {
+            if key != "romdir" && let Some(dir) = munt_named_roms(bases) {
+                imported.set("sound", "mt32roms", dir.display().to_string());
+            }
+        } else {
+            // `~` is the home folder only on its own or before a slash, as
+            // `expand_host_path` takes it; `~roms` is a folder's name.
+            let in_home = raw == "~" || raw.starts_with("~/") || raw.starts_with("~\\");
+            let dir = match home {
+                Some(home) if in_home => {
+                    crate::mount::expand_host_path(raw, Path::new(""), Some(home))
+                }
+                _ => {
+                    let notes = RefCell::new(Vec::new());
+                    let dir = resolve(bases, raw, &notes);
+                    for note in notes.into_inner() {
+                        imported.warnings.push(format!("[{}] {}: {}", section, key, note));
+                    }
+                    dir
+                }
+            };
+            if crate::hostfs::is_dir(&dir) {
+                imported.set("sound", "mt32roms", dir.display().to_string());
+            } else {
+                imported.warnings.push(format!(
+                    "[{}] {}={} isn't a folder there; rust-dos looks for the MT-32's ROMs where it \
+                     does without mt32roms",
+                    section, key, value
+                ));
+            }
         }
     }
     // DOSBox starts on Z:, where GOG's lines "cd .." (and the like) go
@@ -336,6 +448,34 @@ fn import_from(texts: &[&str], bases: &[PathBuf], name: &str, home: Option<&Path
     }
     imported.drop_invalid();
     imported
+}
+
+/// Whether `key` in `section` is the directory of the MT-32's ROMs:
+/// DOSBox Staging's `[mt32] romdir`, DOSBox-X's and DOSBox ECE's
+/// `[midi] mt32.romdir`, and the same name with `-` or `_` for the dot,
+/// in either section.
+fn is_mt32_romdir(section: &str, key: &str) -> bool {
+    let named = matches!(key, "mt32.romdir" | "mt32-romdir" | "mt32_romdir");
+    match section {
+        "mt32" => key == "romdir" || named,
+        "midi" => named,
+        _ => false,
+    }
+}
+
+/// The folder DOSBox runs in (the first of `bases` that is there), if it
+/// holds a control ROM and a PCM ROM of one model under the names that
+/// munt's DOSBox patch, in DOSBox-X and DOSBox ECE, loads them by when
+/// `mt32.romdir` is empty: `CM32L_CONTROL.ROM` and `CM32L_PCM.ROM`, or
+/// `MT32_CONTROL.ROM` and `MT32_PCM.ROM`. Both have to be there, since
+/// `mt32roms` keeps rust-dos from looking anywhere else.
+fn munt_named_roms(bases: &[PathBuf]) -> Option<PathBuf> {
+    let dir = bases.iter().find(|base| crate::hostfs::is_dir(base))?;
+    let has = |name: String| crate::hostfs::is_file(host_path(dir, &name));
+    ["CM32L", "MT32"]
+        .iter()
+        .any(|model| has(format!("{model}_CONTROL.ROM")) && has(format!("{model}_PCM.ROM")))
+        .then(|| dir.clone())
 }
 
 /// Whether DOSBox's `machine` is its S3: `svga_s3`, the VESA variants of
@@ -485,12 +625,17 @@ fn setting(imported: &mut Imported, section: &str, key: &str, value: &str) {
             let cycles = |n: &str| n.parse::<u32>().ok().map(|n| n.clamp(100, 2_000_000));
             // `auto` may be followed by the real-mode speed, and like
             // `max`, by a share of the host (90%) and a limit, which
-            // aren't imported.
+            // aren't imported. eXoDOS sets DOSBox's `max`, as many cycles
+            // as the host can run, for many games. Our `auto` finds the
+            // speed a game needs from its frames, and our `max` runs code
+            // in either mode as fast as the host can, often several times
+            // a 486's speed, too fast for games that time their loop by
+            // the timer. A batch file's CONFIG -SET takes this path too.
             let speed = match words.as_slice() {
                 ["fixed", n, ..] | [n] if cycles(n).is_some() => cycles(n).map(|n| n.to_string()),
                 ["auto", n, ..] if cycles(n).is_some() => cycles(n).map(|n| format!("auto {}", n)),
                 ["auto", ..] => Some("auto".to_string()),
-                ["max", ..] => Some("max".to_string()),
+                ["max", ..] => Some("auto".to_string()),
                 // DOSBox Staging leaves it empty for its cpu_cycles.
                 [] => return,
                 _ => None,
@@ -700,20 +845,50 @@ fn setting(imported: &mut Imported, section: &str, key: &str, value: &str) {
             Some(_) => {}
             None => unknown(imported),
         },
-        // DOSBox-X's 3dfx card. Its default, auto, is in every config it
-        // writes, so only a card asked for by name is put in.
-        ("voodoo", "voodoo_card") | ("pci", "voodoo") => match first {
-            "software" | "opengl" => {
+        // The 3dfx card: DOSBox Staging's `[voodoo] voodoo`, on or off,
+        // and DOSBox-X's and DOSBox ECE's, named by its renderer
+        // (`voodoo_card`, or `[pci] voodoo`). One arm reads all of them,
+        // since CONFIG -SET voodoo= finds [voodoo] before [pci]. Staging
+        // has the card on unless a file turns it off, and DOSBox-X's
+        // `auto` is in every file it writes, so a profile gets the card
+        // only when the file asks for it in so many words. A file that
+        // turns it off sets voodoo=false, which takes back what an
+        // earlier file or CONFIG -SET line turned on. Staging's card
+        // needs an SVGA machine and has 4 MB unless the file says 12
+        // (`import_from`).
+        ("voodoo", "voodoo" | "voodoo_card") | ("pci", "voodoo") => match (bool_value(), first) {
+            (Some(on), _) => imported.set("emulator", "voodoo", on),
+            (None, "none") => imported.set("emulator", "voodoo", "false"),
+            (None, "software" | "opengl") => {
                 imported.set("emulator", "voodoo", "true");
                 imported.set("emulator", "renderer", first);
             }
-            "auto" | "false" | "off" | "none" => {}
+            (None, "auto") => {}
             _ => unknown(imported),
         },
         ("voodoo", "voodoo_maxmem") | ("pci", "voodoo_maxmem") => match bool_value() {
             Some("true") => imported.set("emulator", "voodoo_memory", "12"),
             Some(_) => imported.set("emulator", "voodoo_memory", "4"),
             None => unknown(imported),
+        },
+        // DOSBox Staging's card memory in MB, 4 or 12, as rust-dos's.
+        ("voodoo", "voodoo_memsize") => match first {
+            "4" | "12" => imported.set("emulator", "voodoo_memory", first),
+            _ => unknown(imported),
+        },
+        // Staging's filtering off takes the nearest texel of every
+        // texture, as rust-dos's `unfiltered` does; on, its default,
+        // filters as the game asks, as rust-dos's `default` does.
+        ("voodoo", "voodoo_bilinear_filtering") => match bool_value() {
+            Some("true") => imported.set("emulator", "voodoo_texture_sampling", "default"),
+            Some(_) => imported.set("emulator", "voodoo_texture_sampling", "unfiltered"),
+            None => unknown(imported),
+        },
+        // DOSBox ECE's: standard (4 MB) or max (12 MB).
+        ("pci", "voodoomem") => match first {
+            "standard" => imported.set("emulator", "voodoo_memory", "4"),
+            "max" => imported.set("emulator", "voodoo_memory", "12"),
+            _ => unknown(imported),
         },
         ("ipx", "ipx") => match bool_value() {
             Some(b) => imported.set("network", "ipx", b),
@@ -860,12 +1035,20 @@ fn autoexec_line(imported: &mut Imported, line: &str, bases: &[PathBuf], home: O
     let command = line.trim_start_matches('@').trim();
     let tokens = tokenize(command).unwrap_or_default();
     let verb = tokens.first().map_or_else(String::new, |t| command_verb(t));
+    // Paths found somewhere else than the line says (`resolve`).
+    let notes = RefCell::new(Vec::new());
     match verb.as_str() {
         // DOSBox Staging's MOUNT took in IMGMOUNT; both take images, by
         // their host paths or their DOS paths on drives mounted before.
         "mount" | "imgmount" => {
-            let locate = |path: &str| Some(image_path(path, bases, roots));
-            let paths = PathContext { base: working_dir, config_dir: None, home, locate: &locate };
+            let locate = |path: &str| Some(image_path(path, bases, roots, &notes));
+            let paths = PathContext {
+                base: working_dir,
+                config_dir: None,
+                home,
+                locate: &locate,
+                guard: None,
+            };
             match parse_mount_tokens(&tokens[1..], &paths) {
                 Ok(MountCmd::Mount(spec)) => {
                     if !crate::hostfs::is_file(&spec.path) {
@@ -929,7 +1112,7 @@ fn autoexec_line(imported: &mut Imported, line: &str, bases: &[PathBuf], home: O
                     // DOSBox's BOOT C: boots the drive mounted there.
                     line.extend(["-l".to_string(), crate::disk::drive_key(drive)]);
                 } else {
-                    let path = image_path(arg, bases, roots);
+                    let path = image_path(arg, bases, roots, &notes);
                     let path = match crate::os_images::find(arg) {
                         Some(os) if !crate::hostfs::exists(&path) => os,
                         _ => path,
@@ -961,6 +1144,15 @@ fn autoexec_line(imported: &mut Imported, line: &str, bases: &[PathBuf], home: O
                 imported.warnings.push(format!("[autoexec] {} isn't imported", line));
             }
         }
+        // rust-dos's DOS has no CHCP. Code page 437, which DOS starts
+        // in, needs none.
+        "chcp" => {
+            if tokens.get(1).is_some_and(|page| page != "437") {
+                imported
+                    .warnings
+                    .push(format!("[autoexec] {} isn't imported", line));
+            }
+        }
         "exit" | "rescan" | "serial" | "intro" => {
             if !matches!(verb.as_str(), "exit" | "rescan") {
                 imported.warnings.push(format!("[autoexec] {} isn't imported", line));
@@ -968,30 +1160,87 @@ fn autoexec_line(imported: &mut Imported, line: &str, bases: &[PathBuf], home: O
         }
         _ => imported.autoexec.push(line.to_string()),
     }
+    for note in notes.into_inner() {
+        imported.warnings.push(format!("[autoexec] {}: {}", line, note));
+    }
 }
 
 /// A path MOUNT names: a DOS path on a drive the lines before mounted
 /// ("C:\GAME\CD.CUE"), or a host path from the working directory.
-fn image_path(token: &str, bases: &[PathBuf], roots: &[(u8, PathBuf)]) -> PathBuf {
+fn image_path(
+    token: &str,
+    bases: &[PathBuf],
+    roots: &[(u8, PathBuf)],
+    notes: &RefCell<Vec<String>>,
+) -> PathBuf {
     if let (Some(drive), Some(rest)) = (token.get(..2).and_then(parse_drive_letter), token.get(2..))
         && let Some((_, root)) = roots.iter().rev().find(|(d, _)| *d == drive)
     {
         return host_path(root, rest.trim_start_matches(['\\', '/']));
     }
-    resolve(bases, token)
+    resolve(bases, token, notes)
 }
 
 /// A path relative to the first of `bases` it is found from, or else to the
 /// first of them that is there (GOG's DOSBOX folder only where the game
 /// has one).
-fn resolve(bases: &[PathBuf], rel: &str) -> PathBuf {
+///
+/// A game moved out of its collection keeps its configuration, whose
+/// paths start at the collection's root (eXo's
+/// `.\eXoIF\Tommy's Manor (1989)\MS-DOS`, with the game now in
+/// `Tommy's Manor (1989)\MS-DOS`): when the whole path is found from none
+/// of `bases`, its end is, the longest end first, the folders it starts
+/// with left out. That guess goes in `notes`, with every whole path that
+/// was tried and the end that was found, so the log shows that the
+/// configuration's starting point isn't where the game is.
+fn resolve(bases: &[PathBuf], rel: &str, notes: &RefCell<Vec<String>>) -> PathBuf {
     let candidates = bases.iter().map(|base| host_path(base, rel));
-    candidates
-        .clone()
-        .find(|p| crate::hostfs::exists(p))
-        .or_else(|| bases.iter().find(|base| crate::hostfs::exists(base)).map(|base| host_path(base, rel)))
+    if let Some(found) = candidates.clone().find(|p| crate::hostfs::exists(p)) {
+        return found;
+    }
+    if let Some((found, end)) = moved(bases, rel) {
+        let tried: Vec<String> = candidates.clone().map(|p| p.display().to_string()).collect();
+        notes.borrow_mut().push(format!(
+            "{} isn't there from any folder it was looked for from ({}); {} is used, \
+             found by the path's end {}",
+            rel.trim(),
+            tried.join("; "),
+            found.display(),
+            end
+        ));
+        return found;
+    }
+    bases
+        .iter()
+        .find(|base| crate::hostfs::exists(base))
+        .map(|base| host_path(base, rel))
         .or_else(|| candidates.clone().next())
         .unwrap_or_else(|| PathBuf::from(rel))
+}
+
+/// The relative path `rel` found from one of `bases` without the folders
+/// it starts with (`resolve`), keeping at least its last name, and the end
+/// of `rel` that found it.
+fn moved(bases: &[PathBuf], rel: &str) -> Option<(PathBuf, String)> {
+    let rel = rel.trim().trim_matches('"');
+    let path = rel.replace('\\', "/");
+    if Path::new(&path).is_absolute() || crate::hostfs::has_scheme(Path::new(&path)) {
+        return None;
+    }
+    let parts: Vec<&str> = path
+        .split('/')
+        .filter(|p| !p.is_empty() && *p != ".")
+        .collect();
+    if parts.contains(&"..") {
+        return None;
+    }
+    (1..parts.len())
+        .flat_map(|skip| bases.iter().map(move |base| (skip, base)))
+        .map(|(skip, base)| {
+            let end = &parts[skip..];
+            (host_path(base, &end.join("/")), end.join("\\"))
+        })
+        .find(|(p, _)| crate::hostfs::exists(p))
 }
 
 #[cfg(test)]
@@ -1088,6 +1337,88 @@ mod tests {
         assert_eq!(machine("[dosbox]\nmachine=svga_s3\n[autoexec]\nimgmount a game.img -t floppy\nboot -l a\n").as_deref(), Some("svga"));
     }
 
+    /// A Windows 3.x in a mounted folder with the S3's display driver, as
+    /// each of eXo's Windows 3.x games has, keeps the S3; one with
+    /// another driver, another card, or a disk booted in its place stays
+    /// as it is.
+    #[test]
+    fn a_windows_folder_with_the_s3_s_driver_keeps_the_s3() {
+        let dir = scratch("windows-s3-driver");
+        let windows = dir.join("game").join("WINDOWS");
+        fs::create_dir_all(&windows).unwrap();
+        let machine = |ini: &str, conf: &str| {
+            fs::write(windows.join("SYSTEM.INI"), ini).unwrap();
+            get(
+                &import(&[conf], std::slice::from_ref(&dir), "x", None),
+                "machine",
+            )
+        };
+        let conf = "[dosbox]\nmachine=svga_s3\n[autoexec]\nmount c .\\game\nc:\nwin runexit game\n";
+        let s3 = "[boot]\r\nshell=progman.exe\r\ndisplay.drv=S3VSND.DRV\r\n[386Enh]\r\n";
+        assert_eq!(machine(s3, conf).as_deref(), Some("svga_s3"));
+        assert_eq!(
+            machine(&s3.replace("S3VSND", "s3trio"), conf).as_deref(),
+            Some("svga_s3")
+        );
+        assert_eq!(
+            machine(s3, "[autoexec]\nmount c .\\game\nc:\nwin\n").as_deref(),
+            Some("svga_s3"),
+            "DOSBox's default machine"
+        );
+        let vga = "[boot]\r\ndisplay.drv=vga.drv\r\n[keyboard]\r\ndisplay.drv=S3VSND.DRV\r\n";
+        assert_eq!(
+            machine(vga, conf).as_deref(),
+            Some("svga"),
+            "only [boot] counts"
+        );
+        // Windows takes the key's first line in the first [boot].
+        let twice = "[boot]\ndisplay.drv=vga.drv\ndisplay.drv=S3.DRV\n[boot]\ndisplay.drv=S3.DRV\n";
+        assert_eq!(
+            machine(twice, conf).as_deref(),
+            Some("svga"),
+            "the first line counts"
+        );
+        assert_eq!(
+            machine(s3, &conf.replace("svga_s3", "svga_et4000")).as_deref(),
+            Some("svga_et4000")
+        );
+        // The folder as a package's C:, which keeps the S3, unless the
+        // package boots a disk in its place: that system's driver isn't
+        // the folder's.
+        let os = dir.join("os");
+        fs::create_dir_all(&os).unwrap();
+        fs::write(os.join("Win98S3Test.img"), "").unwrap();
+        crate::os_images::add_search_dir(os);
+        let package = |conf: &str| {
+            let game = dir.join("game");
+            get(
+                &import_in(&[conf], std::slice::from_ref(&dir), "x", None, Some(&game)),
+                "machine",
+            )
+        };
+        assert_eq!(package("[autoexec]\nwin\n").as_deref(), Some("svga_s3"));
+        let booted = package("[dosbox]\nmachine=svga_s3\n[rust-dos]\nos=win98s3test\n");
+        assert_eq!(booted.as_deref(), Some("svga"), "a booted disk");
+        // A package's archive, with the Windows in it, is a drive as the
+        // folder is.
+        let zipped = dir.join("zipped.dosz");
+        let files = [
+            ("GAME.EXE", b"MZ".as_slice(), false),
+            ("Windows/System.ini", s3.as_bytes(), true),
+        ];
+        fs::write(&zipped, crate::archive::zip::tests::zip(&files)).unwrap();
+        let texts = ["[autoexec]\nwin\n"];
+        let imported = import_in(&texts, std::slice::from_ref(&dir), "x", None, Some(&zipped));
+        assert_eq!(get(&imported, "machine").as_deref(), Some("svga_s3"));
+        fs::remove_file(windows.join("SYSTEM.INI")).unwrap();
+        let imported = import(&[conf], std::slice::from_ref(&dir), "x", None);
+        assert_eq!(
+            get(&imported, "machine").as_deref(),
+            Some("svga"),
+            "no Windows"
+        );
+    }
+
     #[test]
     fn network_settings_map_onto_rust_dos_s() {
         let conf = "[ipx]\nipx=true\n[ne2000]\nne2000=true\nnicbase=280\nnicirq=5\nmacaddr=AC:DE:48:88:99:AA\n[autoexec]\nipxnet connect 10.0.0.1\n";
@@ -1131,8 +1462,18 @@ mod tests {
         let conf = "[cpu]\ncycles=max 80%\ncputype=386_prefetch\ncore=simple\n[dos]\nkeyboardlayout=de\numb=false\nansi.sys=false\nver=7.1\n[gus]\ngus=true\ngusbase=240\n[joystick]\njoysticktype=fcs\n[speaker]\ndisney=true\npcspeaker clock gate enable at startup = true\n[sblaster]\nsbtype=gb\n";
         let imported = import(&[conf], &[PathBuf::from("/")], "x", None);
         let get = |key: &str| imported.settings.iter().find(|(_, k, _)| *k == key).map(|(_, _, v)| v.as_str());
-        assert_eq!(get("cycles"), Some("max"));
-        for (cycles, imported) in [("auto", "auto"), ("auto 5000 max 90% limit 60000", "auto 5000"), ("auto max", "auto"), ("fixed 12000", "12000"), ("8000", "8000")] {
+        assert_eq!(get("cycles"), Some("auto"));
+        for (cycles, imported) in [
+            ("auto", "auto"),
+            ("auto 5000 max 90% limit 60000", "auto 5000"),
+            ("auto max", "auto"),
+            ("max", "auto"),
+            ("max 80%", "auto"),
+            ("max limit 50000", "auto"),
+            ("max 90% limit 60000", "auto"),
+            ("fixed 12000", "12000"),
+            ("8000", "8000"),
+        ] {
             let conf = format!("[cpu]\ncycles={}\n", cycles);
             let got = import(&[conf.as_str()], &[PathBuf::from("/")], "x", None);
             let got = got.settings.iter().find(|(_, k, _)| *k == "cycles").map(|(_, _, v)| v.as_str());
@@ -1258,6 +1599,71 @@ mod tests {
         assert_eq!(config.voodoo_memory, Some(crate::voodoo::Board::Standard));
     }
 
+    #[test]
+    fn dosbox_stagings_and_eces_3dfx_cards_are_put_in() {
+        let get = |conf: &str, key: &str| {
+            let imported = import(&[conf], &[PathBuf::from("/")], "x", None);
+            imported.settings.iter().find(|(_, k, _)| *k == key).map(|(_, _, v)| v.clone())
+        };
+        // eXoDOS's Grand Theft Auto, a DOSBox Staging file (#3417).
+        let staging = "[dosbox]\nmachine=svga_s3\nmemsize=32\n[voodoo]\nvoodoo=true\n\
+                       voodoo_memsize=12\nvoodoo_threads=auto\nvoodoo_bilinear_filtering=true\n\
+                       [cpu]\ncore=auto\ncpu_cycles=150000\n";
+        assert_eq!(get(staging, "voodoo").as_deref(), Some("true"));
+        assert_eq!(get(staging, "voodoo_memory").as_deref(), Some("12"));
+        assert_eq!(get(staging, "renderer"), None);
+        let text = import(&[staging], &[PathBuf::from("/")], "x", None).profile_text(None);
+        let config = crate::config::parse(&text, Path::new("/"), None);
+        assert!(config.warnings.is_empty(), "{:?}", config.warnings);
+        assert_eq!(config.voodoo, Some(true));
+        assert_eq!(config.voodoo_memory, Some(crate::voodoo::Board::Max));
+        assert_eq!(get(staging, "voodoo_texture_sampling").as_deref(), Some("default"));
+        // Staging's card turned off is off; left at its default, nothing
+        // is put in.
+        assert_eq!(get("[voodoo]\nvoodoo=false\n", "voodoo").as_deref(), Some("false"));
+        assert_eq!(get("[dosbox]\nmachine=svga_s3\n", "voodoo"), None);
+        // A later file's off takes back an earlier one's on.
+        let off = "[voodoo]\nvoodoo=false\n";
+        let layered = import(&[staging, off], &[PathBuf::from("/")], "x", None);
+        let voodoo = layered.settings.iter().find(|(_, k, _)| k == "voodoo");
+        assert_eq!(voodoo.map(|(_, _, v)| v.as_str()), Some("false"));
+        // Staging's card has 4 MB unless the file says 12, and it has
+        // none on a machine that isn't SVGA.
+        assert_eq!(get("[voodoo]\nvoodoo=true\n", "voodoo_memory").as_deref(), Some("4"));
+        let ega = "[dosbox]\nmachine=ega\n[voodoo]\nvoodoo=true\n";
+        let ega = import(&[ega], &[PathBuf::from("/")], "x", None);
+        assert!(ega.settings.iter().all(|(_, k, _)| k != "voodoo"), "{:?}", ega.settings);
+        assert!(ega.warnings.iter().any(|w| w.contains("SVGA")), "{:?}", ega.warnings);
+        // Its filtering turned off takes the nearest texel.
+        let unfiltered = "[voodoo]\nvoodoo=true\nvoodoo_bilinear_filtering=false\n";
+        assert_eq!(get(unfiltered, "voodoo_texture_sampling").as_deref(), Some("unfiltered"));
+        // Staging has no 8 MB card.
+        let odd = import(&["[voodoo]\nvoodoo_memsize=8\n"], &[PathBuf::from("/")], "x", None);
+        assert!(odd.settings.iter().all(|(_, k, _)| k != "voodoo_memory"));
+        assert!(odd.warnings.iter().any(|w| w.contains("voodoo_memsize=8")), "{:?}", odd.warnings);
+        // eXoDOS's older files are DOSBox ECE's.
+        let ece = "[pci]\nvoodoo=software\nvoodoomem=max\n";
+        assert_eq!(get(ece, "voodoo").as_deref(), Some("true"));
+        assert_eq!(get(ece, "voodoo_memory").as_deref(), Some("12"));
+        let standard = "[pci]\nvoodoo=opengl\nvoodoomem=standard\n";
+        assert_eq!(get(standard, "voodoo_memory").as_deref(), Some("4"));
+    }
+
+    #[test]
+    fn config_set_takes_both_kinds_of_voodoo_value() {
+        let set = |args: &[&str], key: &str| {
+            let mut imported = Imported::default();
+            assert!(config_set_into(&mut imported, args), "{:?}", args);
+            imported.settings.iter().find(|(_, k, _)| *k == key).map(|(_, _, v)| v.clone())
+        };
+        // With the setting's name alone, [voodoo] comes before [pci].
+        assert_eq!(set(&["-set", "voodoo=true"], "voodoo").as_deref(), Some("true"));
+        assert_eq!(set(&["-set", "voodoo=opengl"], "renderer").as_deref(), Some("opengl"));
+        assert_eq!(set(&["-set", "voodoo=false"], "voodoo").as_deref(), Some("false"));
+        let memsize = set(&["-set", "voodoo", "voodoo_memsize", "4"], "voodoo_memory");
+        assert_eq!(memsize.as_deref(), Some("4"));
+    }
+
     /// A system booted from a disk image, as DOSBox runs Windows 95.
     #[test]
     fn boot_runs_with_its_images_found() {
@@ -1294,6 +1700,20 @@ mod tests {
         assert!(imported.autoexec.is_empty());
     }
 
+    /// A configuration names a file by the alias DOSBox gives it, which
+    /// counts ~N per start of the name: the cue sheet beside the image
+    /// is DAYOFT~2.CUE there. The profile names the file itself.
+    #[test]
+    fn an_image_named_by_dosbox_s_alias_is_found() {
+        let dir = scratch("dosbox_alias");
+        fs::create_dir_all(dir.join("cd")).unwrap();
+        fs::write(dir.join("cd/Day Of The Tentacle.BIN"), "").unwrap();
+        fs::write(dir.join("cd/Day Of The Tentacle.cue"), "").unwrap();
+        let conf = "[autoexec]\nmount c .\nimgmount d c:\\cd\\DAYOFT~2.CUE -t cdrom\n";
+        let imported = import(&[conf], std::slice::from_ref(&dir), "x", None);
+        assert_eq!(imported.drives[1].path, dir.join("cd").join("Day Of The Tentacle.cue"));
+    }
+
     fn get(imported: &Imported, key: &str) -> Option<String> {
         imported.settings.iter().find(|(_, k, _)| *k == key).map(|(_, _, v)| v.clone())
     }
@@ -1304,7 +1724,8 @@ mod tests {
         assert_eq!(cycles("[cpu]\ncpu_cycles=3000\ncpu_cycles_protected=60000\n").as_deref(), Some("auto 3000"));
         assert_eq!(cycles("[cpu]\ncpu_cycles=12000\ncpu_cycles_protected=auto\n").as_deref(), Some("12000"));
         assert_eq!(cycles("[cpu]\ncpu_cycles=8000\ncpu_cycles_protected=max\n").as_deref(), Some("auto 8000"));
-        assert_eq!(cycles("[cpu]\ncpu_cycles=max\n").as_deref(), Some("max"));
+        assert_eq!(cycles("[cpu]\ncpu_cycles=max\n").as_deref(), Some("auto"));
+        assert_eq!(cycles("[cpu]\ncpu_cycles=max\ncpu_cycles_protected=max\n").as_deref(), Some("auto"));
         // The old setting, which DOSBox Staging leaves empty, wins if set.
         assert_eq!(cycles("[cpu]\ncycles=\ncpu_cycles=5000\ncpu_cycles_protected=auto\n").as_deref(), Some("5000"));
         assert_eq!(cycles("[cpu]\ncycles=fixed 20000\ncpu_cycles=5000\n").as_deref(), Some("20000"));
@@ -1389,6 +1810,63 @@ oplmode=opl3gold
     }
 
     #[test]
+    fn the_mt32_rom_directory_is_imported() {
+        let dir = scratch("mt32roms");
+        fs::create_dir_all(dir.join("ROMS")).unwrap();
+        let bases = std::slice::from_ref(&dir);
+        let roms = dir.join("ROMS").display().to_string();
+        let mt32roms = |imported: &Imported| get(imported, "mt32roms").map(PathBuf::from);
+        // DOSBox Staging's, DOSBox-X's, the dashed and the underscored
+        // spellings, in either section, relative to the game's folder or
+        // absolute.
+        let absolute = format!("[midi]\nmt32-romdir=\"{}\"\n", roms);
+        let confs = [
+            "[mt32]\nromdir=roms\n",
+            "[midi]\nmt32.romdir=ROMS\n",
+            "[mt32]\nmt32_romdir=ROMS\n",
+            &absolute,
+        ];
+        for conf in confs {
+            let imported = import(&[conf], bases, "x", None);
+            assert_eq!(mt32roms(&imported), Some(dir.join("ROMS")), "{}", conf);
+            let config = crate::config::parse(&imported.profile_text(None), Path::new("/"), None);
+            assert!(config.warnings.is_empty(), "{:?}", config.warnings);
+            assert_eq!(config.sound.mt32roms, Some(dir.join("ROMS")));
+        }
+        // The fork's own folder, and one that isn't there.
+        let imported = import(&["[mt32]\nromdir=\n"], bases, "x", None);
+        assert_eq!(get(&imported, "mt32roms"), None);
+        assert!(imported.warnings.is_empty(), "{:?}", imported.warnings);
+        let imported = import(&["[midi]\nmt32.romdir=nowhere\n"], bases, "x", None);
+        assert_eq!(get(&imported, "mt32roms"), None);
+        let missing = |w: &String| w.contains("mt32.romdir=nowhere");
+        assert!(imported.warnings.iter().any(missing), "{:?}", imported.warnings);
+        // rust-dos's own key in the same file goes over DOSBox's.
+        let other = dir.join("DOSBOX");
+        let conf = format!("[mt32]\nromdir={}\n[sound]\nmt32roms={}\n", roms, other.display());
+        let imported = import(&[&conf], bases, "x", None);
+        assert_eq!(mt32roms(&imported), Some(other));
+        // `~` before a slash is the home folder; `~roms` is a folder of
+        // the game's.
+        fs::create_dir_all(dir.join("~ROMS")).unwrap();
+        let home = dir.join("DOSBOX");
+        fs::create_dir_all(home.join("roms")).unwrap();
+        let imported = import(&["[mt32]\nromdir=~/roms\n"], bases, "x", Some(&home));
+        assert_eq!(mt32roms(&imported), Some(home.join("roms")));
+        let imported = import(&["[mt32]\nromdir=~roms\n"], bases, "x", Some(&home));
+        assert_eq!(mt32roms(&imported), Some(dir.join("~ROMS")));
+        // DOSBox-X's empty mt32.romdir is the folder DOSBox runs in, with
+        // munt's names for both ROMs; Staging's empty romdir isn't.
+        let empty = "[midi]\nmt32.romdir=\n";
+        fs::write(dir.join("MT32_CONTROL.ROM"), [0u8; 4]).unwrap();
+        assert_eq!(get(&import(&[empty], bases, "x", None), "mt32roms"), None);
+        fs::write(dir.join("MT32_PCM.ROM"), [0u8; 4]).unwrap();
+        assert_eq!(mt32roms(&import(&[empty], bases, "x", None)), Some(dir.clone()));
+        let staging = import(&["[mt32]\nromdir=\n"], bases, "x", None);
+        assert_eq!(get(&staging, "mt32roms"), None);
+    }
+
+    #[test]
     fn a_vibra16c_stays_a_plug_and_play_card() {
         let imported = import(&["[sblaster]
 sbtype=sb16vibra
@@ -1426,6 +1904,9 @@ sbtype=sb16vibra
         let entry = |k: &str, v: &str| ("emulator".to_string(), k.to_string(), v.to_string());
         assert_eq!(settings, [entry("cycles", "175000")]);
         assert!(warnings.is_empty());
+        // A launcher's `max` is `auto` at run time too, as in an import.
+        let (settings, _) = config_set("-set \"cpu cycles=max\"").unwrap();
+        assert_eq!(settings, [entry("cycles", "auto")]);
         let (settings, _) = config_set("-SET composite=off").unwrap();
         assert_eq!(settings, [entry("composite", "off")]);
         // A value rust-dos has no equivalent for is a warning.

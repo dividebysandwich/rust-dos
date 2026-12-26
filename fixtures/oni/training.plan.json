@@ -1,0 +1,165 @@
+{
+ "cycles": 200000,
+ "start_time": "2001-01-29 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "toadforce": {
+   "window": "hidden",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.toadforce.renderer",
+    "software"
+   ],
+   "answers": {
+    "/api/status": [
+     "video.toadforce.commands",
+     "activity.flips"
+    ],
+    "/api/stats": [
+     "core"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 30000,
+   "shot": "t030"
+  },
+  {
+   "ms": 60000,
+   "shot": "t060"
+  },
+  {
+   "ms": 90000,
+   "shot": "t090-menu",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 440,
+     "y": 249
+    }
+   ]
+  },
+  {
+   "ms": 95000,
+   "shot": "t095-new-game",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 245,
+     "y": 254
+    }
+   ]
+  },
+  {
+   "ms": 120000,
+   "shot": "t120"
+  },
+  {
+   "ms": 130000,
+   "shot": "t130"
+  },
+  {
+   "ms": 140000,
+   "shot": "t140"
+  },
+  {
+   "ms": 150000,
+   "shot": "t150"
+  },
+  {
+   "ms": 160000,
+   "shot": "t160"
+  },
+  {
+   "ms": 170000,
+   "shot": "t170"
+  },
+  {
+   "ms": 180000,
+   "shot": "t180"
+  },
+  {
+   "ms": 190000,
+   "shot": "t190"
+  },
+  {
+   "ms": 200000,
+   "shot": "t200",
+   "input": [
+    {
+     "type": "key",
+     "key": "w",
+     "hold_ms": 4000
+    }
+   ]
+  },
+  {
+   "ms": 210000,
+   "shot": "t210"
+  },
+  {
+   "ms": 220000,
+   "shot": "t220"
+  },
+  {
+   "ms": 230000,
+   "shot": "t230",
+   "input": [
+    {
+     "type": "mouse",
+     "dx": 150,
+     "dy": 0
+    }
+   ]
+  },
+  {
+   "ms": 240000,
+   "shot": "t240"
+  },
+  {
+   "ms": 250000,
+   "shot": "t250",
+   "input": [
+    {
+     "type": "key",
+     "key": "w",
+     "hold_ms": 3000
+    }
+   ]
+  },
+  {
+   "ms": 260000,
+   "shot": "t260"
+  },
+  {
+   "ms": 270000,
+   "shot": "t270"
+  },
+  {
+   "ms": 280000,
+   "shot": "t280"
+  },
+  {
+   "ms": 290000,
+   "shot": "t290"
+  },
+  {
+   "ms": 300000,
+   "shot": "t300"
+  }
+ ]
+}

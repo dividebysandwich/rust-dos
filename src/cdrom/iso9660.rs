@@ -1,6 +1,7 @@
 //! The ISO 9660 file system of a CD's data track, read into a directory
-//! tree of DOS names, as MSCDEX shows it to programs, with the long names
-//! of the disc's Joliet tree, which Windows 95 and later show.
+//! tree of DOS names, as MSCDEX shows it to programs. Windows 95 and
+//! later show the disc's Joliet names if it has them, or the primary
+//! ISO 9660 names, which can be longer than 8.3.
 //!
 //! A Joliet disc has two directory trees over the same files: the primary
 //! one, whose names DOS reads, and one with names of up to 64 UCS-2
@@ -10,19 +11,30 @@
 //! long name, for Windows programs, and what only Joliet has is added with
 //! a DOS name made from the long one.
 //!
+//! A disc with no Joliet tree may have a UDF tree over the same files
+//! (a UDF bridge disc), whose names Windows 98 shows then (`udf`). Its
+//! names are the long names as Joliet's are.
+//!
 //! Discs mastered before ISO 9660 are High Sierra, which MSCDEX and
 //! Windows 95 read too: the same structures with some fields in other
 //! places, and no Joliet tree.
 
 use super::image::CdImage;
+use super::udf::{self, Partition};
 use super::{Extent, DATA_SECTOR};
 use crate::memfs::{MemFs, Node};
 use std::collections::{HashMap, HashSet};
 
 /// A disc's file system.
 pub struct IsoVolume {
-    /// The volume identifier, the drive's label.
+    /// The volume identifier of the primary descriptor, the drive's
+    /// label.
     pub label: String,
+    /// The label Windows 98's CDFS gives the disc
+    /// (`Descriptors::win32_label`): the Joliet descriptor's on a disc
+    /// with a Joliet tree, else the primary descriptor's, in its case and
+    /// up to its full length.
+    pub win32_label: String,
     pub files: MemFs,
     /// The volume space size of the primary descriptor: the sectors of
     /// the file system, which Windows 98's CDFS counts the disc in.
@@ -30,12 +42,30 @@ pub struct IsoVolume {
     /// The Primary Volume Descriptor, in the disc's format: a High Sierra
     /// one has its fields where `Format::HighSierra` says.
     pub descriptor: Box<[u8; DATA_SECTOR]>,
+    /// The tree whose names Windows 98 shows for the disc.
+    pub long_names: LongNames,
+}
+
+/// Which tree of a disc Windows 98's CDFS takes its names from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LongNames {
+    /// The primary ISO 9660 (or High Sierra) tree, on a disc with
+    /// neither of the others, or a disc with no file system.
+    Primary,
+    /// The Joliet tree, whose names Windows reads as UCS-2.
+    Joliet,
+    /// The UDF tree of a bridge disc without Joliet (`udf`).
+    Udf,
 }
 
 /// Sector of the first volume descriptor.
 const FIRST_DESCRIPTOR: u32 = 16;
 /// ISO 9660 allows eight levels of directories.
 const MAX_DEPTH: usize = 8;
+/// Joliet allows more levels, but a recorded file's path has a budget
+/// of 240 bytes. Each non-root directory identifier takes at least two
+/// bytes, so this is a conservative walk bound, not a path length check.
+const MAX_JOLIET_DEPTH: usize = 240 / 2;
 
 /// Which directory tree a record is from: names are d-characters in the
 /// primary tree and big-endian UCS-2 in Joliet's.
@@ -46,12 +76,16 @@ enum Tree {
     /// The tree of a High Sierra disc, its only one, named as the
     /// primary tree is, in records of High Sierra's layout.
     HighSierra,
+    /// The UDF tree of a disc without Joliet's, in the partition that
+    /// starts at this sector. Its directories' extents are their File
+    /// Entries' sectors.
+    Udf(Partition),
 }
 
 impl Tree {
     fn format(self) -> Format {
         match self {
-            Tree::Primary | Tree::Joliet => Format::Iso9660,
+            Tree::Primary | Tree::Joliet | Tree::Udf(_) => Format::Iso9660,
             Tree::HighSierra => Format::HighSierra,
         }
     }
@@ -66,6 +100,9 @@ struct Record {
     is_dir: bool,
     /// The record's bytes, for MSCDEX's directory entry call.
     raw: Vec<u8>,
+    /// For a UDF file whose data isn't `extent.size` bytes from
+    /// `extent.lba` on, where it is (`udf::UdfEntry::scattered`).
+    scattered: Option<udf::Data>,
 }
 
 /// An entry of a directory as the drive shows it.
@@ -223,6 +260,37 @@ impl Descriptors {
         found.ok_or_else(|| "no primary volume descriptor".to_string())
     }
 
+    /// The volume identifier of `descriptor`, padded with spaces, or on
+    /// some discs with NULs, without them.
+    fn label(&self, descriptor: &[u8]) -> String {
+        String::from_utf8_lossy(self.format.label(descriptor))
+            .trim_matches([' ', '\0'])
+            .to_string()
+    }
+
+    /// The label Windows 98's CDFS gives the disc. Its scan of the volume
+    /// descriptors takes a Joliet descriptor (`joliet`) over the primary
+    /// one, and the volume takes the 32 bytes of the label from the
+    /// descriptor it took: 16 UCS-2 characters on a Joliet disc, else 32
+    /// bytes of the code page. The spaces and NULs that pad it go from
+    /// its end.
+    fn win32_label(&self) -> Result<String, String> {
+        let text = match self.joliet() {
+            Some(svd) => {
+                let units = self
+                    .format
+                    .label(&svd[..])
+                    .chunks_exact(2)
+                    .map(|c| u16::from_be_bytes([c[0], c[1]]));
+                char::decode_utf16(units)
+                    .map(|c| c.unwrap_or(char::REPLACEMENT_CHARACTER))
+                    .collect::<String>()
+            }
+            None => crate::dosstr::from_bytes(self.format.label(&self.primary()?[..])),
+        };
+        Ok(text.trim_end_matches([' ', '\0']).to_string())
+    }
+
     /// The root directory of the primary tree.
     fn root(&self) -> Result<Extent, String> {
         Ok(root(self.format.root_record(self.primary()?)))
@@ -232,13 +300,17 @@ impl Descriptors {
     /// Supplementary Volume Descriptor whose escape sequences select
     /// UCS-2 level 1, 2 or 3 (%/@, %/C or %/E). High Sierra has none.
     fn joliet_root(&self) -> Option<Extent> {
+        self.joliet().map(|d| root(Format::Iso9660.root_record(&d[..])))
+    }
+
+    /// The Joliet tree's Supplementary Volume Descriptor (`joliet_root`).
+    fn joliet(&self) -> Option<&[u8; DATA_SECTOR]> {
         if self.format != Format::Iso9660 {
             return None;
         }
         self.sectors
             .iter()
             .find(|d| d[0] == 2 && &d[88..90] == b"%/" && matches!(d[90], b'@' | b'C' | b'E'))
-            .map(|d| root(Format::Iso9660.root_record(&d[..])))
     }
 
     /// The tree a directory record of the primary tree is in.
@@ -287,7 +359,7 @@ fn dos_time(date: &[u8]) -> (u16, u16) {
 fn record_name(id: &[u8], tree: Tree) -> String {
     let name = match tree {
         Tree::Primary | Tree::HighSierra => String::from_utf8_lossy(id).to_ascii_uppercase(),
-        Tree::Joliet => {
+        Tree::Joliet | Tree::Udf(_) => {
             let (units, _) = id.as_chunks::<2>();
             let units: Vec<u16> = units.iter().map(|&unit| u16::from_be_bytes(unit)).collect();
             String::from_utf16_lossy(&units)
@@ -302,6 +374,9 @@ fn record_name(id: &[u8], tree: Tree) -> String {
 
 /// The records of a directory, without "." and "..".
 fn read_directory(image: &CdImage, dir: &Extent, tree: Tree) -> Vec<Record> {
+    if let Tree::Udf(partition) = tree {
+        return udf_directory(image, partition, dir);
+    }
     let mut records = Vec::new();
     let mut sector = [0u8; DATA_SECTOR];
     let sectors = dir.size.div_ceil(DATA_SECTOR as u32);
@@ -345,11 +420,42 @@ fn read_directory(image: &CdImage, dir: &Extent, tree: Tree) -> Vec<Record> {
                 },
                 is_dir: flags & 0x02 != 0,
                 raw: raw.to_vec(),
+                scattered: None,
             });
         }
     }
     // Files of more than one extent have a record for each; programs see
     // the first. Windows doesn't tell Joliet names apart by case.
+    let mut seen = HashSet::new();
+    records.retain(|r| seen.insert(r.name.to_lowercase()));
+    records
+}
+
+/// The records of a UDF directory, whose File Entry is at `dir.lba`, as
+/// those of the Joliet tree are: a file's extent is its data, a
+/// directory's its File Entry. They have no ISO 9660 record for MSCDEX,
+/// which reads the primary tree alone.
+fn udf_directory(image: &CdImage, partition: Partition, dir: &Extent) -> Vec<Record> {
+    let mut records: Vec<Record> = udf::read_directory(image, partition, dir.lba)
+        .into_iter()
+        .filter(|e| !e.name.is_empty() && !e.name.contains(['\\', '/']))
+        .map(|e| {
+            let (time, date) = dos_time(&e.date);
+            Record {
+                name: e.name,
+                extent: Extent {
+                    lba: e.lba,
+                    size: e.size,
+                    time,
+                    date,
+                    hidden: e.hidden,
+                },
+                is_dir: e.is_dir,
+                raw: Vec::new(),
+                scattered: e.scattered,
+            }
+        })
+        .collect();
     let mut seen = HashSet::new();
     records.retain(|r| seen.insert(r.name.to_lowercase()));
     records
@@ -389,7 +495,7 @@ fn data_extents(image: &CdImage, dir: &Extent, tree: Tree) -> HashSet<(u32, u32)
 fn dos_entries(image: &CdImage, tree: Tree, dir: &Extent) -> Vec<(String, Record)> {
     let records = read_directory(image, dir, tree);
     let names: Vec<&str> = records.iter().map(|r| r.name.as_str()).collect();
-    crate::disk::short_names(&names).into_iter().zip(records).collect()
+    crate::disk::dosbox_short_names(&names).into_iter().zip(records).collect()
 }
 
 /// For each record of a directory in the Joliet tree, the record of the
@@ -408,9 +514,10 @@ fn pair(
     primary: &[Record],
     primary_short: &[String],
     joliet: &[Record],
+    joliet_tree: Tree,
 ) -> Vec<Option<usize>> {
     let joliet_names: Vec<&str> = joliet.iter().map(|r| r.name.as_str()).collect();
-    let joliet_short = crate::disk::short_names(&joliet_names);
+    let joliet_short = crate::disk::dosbox_short_names(&joliet_names);
     // The primary records by their data, and by their names and DOS
     // names, so that a directory of thousands of files isn't compared
     // record by record.
@@ -478,7 +585,7 @@ fn pair(
     // The one that shares the most files with it, as a disc that keeps
     // one copy of a file several directories have makes them share some.
     for j in joliet_dirs {
-        let files = data_extents(image, &joliet[j].extent, Tree::Joliet);
+        let files = data_extents(image, &joliet[j].extent, joliet_tree);
         let found = primary_files
             .iter()
             .enumerate()
@@ -494,23 +601,24 @@ fn pair(
     pairs
 }
 
-/// The entries of a directory, from its records in the primary tree
-/// (`tree`) and in Joliet's, either of which may be missing: the primary
-/// tree's with the DOS names programs see them by and the Joliet names of
-/// those Joliet has, then those only Joliet has, with DOS names made from
-/// theirs.
+/// The entries of a directory, from its records in the primary and
+/// Joliet trees, either of which may be missing. Joliet names are the
+/// long names where present. On an ISO 9660 disc with no Joliet tree,
+/// the primary identifiers are the long names instead.
 fn entries(
     image: &CdImage,
     tree: Tree,
     primary: Option<&Extent>,
     joliet: Option<&Extent>,
+    joliet_tree: Tree,
+    use_primary_names: bool,
 ) -> Vec<Entry> {
     let (primary_names, primary): (Vec<String>, Vec<Record>) = primary
         .map_or_else(Vec::new, |dir| dos_entries(image, tree, dir))
         .into_iter()
         .unzip();
-    let joliet = joliet.map_or_else(Vec::new, |dir| read_directory(image, dir, Tree::Joliet));
-    let pairs = pair(image, tree, &primary, &primary_names, &joliet);
+    let joliet = joliet.map_or_else(Vec::new, |dir| read_directory(image, dir, joliet_tree));
+    let pairs = pair(image, tree, &primary, &primary_names, &joliet, joliet_tree);
     let mut joliet_of: Vec<Option<Record>> = (0..primary.len()).map(|_| None).collect();
     let mut only_joliet = Vec::new();
     for (record, paired) in joliet.into_iter().zip(pairs) {
@@ -520,13 +628,13 @@ fn entries(
         }
     }
     // The names made for what only Joliet has don't take the primary
-    // tree's, which are 8.3 names and so stay as they are.
+    // tree's DOS names, whether original 8.3 names or generated aliases.
     let names: Vec<&str> = primary_names
         .iter()
         .map(String::as_str)
         .chain(only_joliet.iter().map(|r| r.name.as_str()))
         .collect();
-    let dos_names = crate::disk::short_names(&names);
+    let dos_names = crate::disk::dosbox_short_names(&names);
     let in_primary = primary.into_iter().zip(joliet_of).map(|(record, joliet)| {
         let joliet_dir = joliet.as_ref().filter(|j| j.is_dir).map(|j| j.extent);
         (record, joliet.map(|j| j.name), true, joliet_dir)
@@ -540,7 +648,13 @@ fn entries(
         .chain(in_joliet)
         .zip(dos_names)
         .map(|((record, long, in_primary, joliet_dir), name)| Entry {
-            long: long.filter(|long| *long != name),
+            long: long.filter(|long| *long != name).or_else(|| {
+                (use_primary_names
+                    && record.name != name
+                    && !record.name.is_empty()
+                    && !record.name.contains(['\\', '/']))
+                .then(|| record.name.clone())
+            }),
             name,
             record,
             in_primary,
@@ -560,23 +674,42 @@ fn root(record: &[u8]) -> Extent {
 pub fn read_volume(image: &CdImage) -> Result<IsoVolume, String> {
     let descriptors = Descriptors::read(image)?;
     let descriptor = Box::new(*descriptors.primary()?);
-    // Padded with spaces, or on some discs with NULs.
-    let label = String::from_utf8_lossy(descriptors.format.label(&descriptor[..]))
-        .trim_matches([' ', '\0'])
-        .to_string();
+    let label = descriptors.label(&descriptor[..]);
+    let win32_label = descriptors.win32_label()?;
     let sectors = descriptors.format.volume_sectors(&descriptor[..]);
     let tree = descriptors.primary_tree();
     let mut files = MemFs::new();
     let root = descriptors.root()?;
     files.insert_dir_record("", root);
+    let joliet_root = descriptors.joliet_root();
+    // Without a Joliet tree, a UDF tree's names are the long ones.
+    let udf_root = (tree == Tree::Primary && joliet_root.is_none())
+        .then(|| udf::root(image))
+        .flatten();
+    let (second_root, second_tree, long_names) = match (joliet_root, udf_root) {
+        (Some(root), _) => (Some(root), Tree::Joliet, LongNames::Joliet),
+        (None, Some((partition, entry))) => {
+            let root = Extent {
+                lba: entry,
+                size: 0,
+                time: 0,
+                date: 0,
+                hidden: false,
+            };
+            (Some(root), Tree::Udf(partition), LongNames::Udf)
+        }
+        (None, None) => (None, Tree::Joliet, LongNames::Primary),
+    };
+    let use_primary_names = tree == Tree::Primary && second_root.is_none();
     let mut visited = HashSet::new();
-    let mut pending = vec![(String::new(), Some(root), descriptors.joliet_root(), 0)];
+    let mut pending = vec![(String::new(), Some(root), second_root, 0)];
     while let Some((path, primary, joliet, depth)) = pending.pop() {
         // A directory loop on a broken disc.
         if !visited.insert((primary.map(|d| d.lba), joliet.map(|d| d.lba))) {
             continue;
         }
-        for entry in entries(image, tree, primary.as_ref(), joliet.as_ref()) {
+        let (primary, second) = (primary.as_ref(), joliet.as_ref());
+        for entry in entries(image, tree, primary, second, second_tree, use_primary_names) {
             let child = if path.is_empty() {
                 entry.name
             } else {
@@ -585,19 +718,37 @@ pub fn read_volume(image: &CdImage) -> Result<IsoVolume, String> {
             let extent = entry.record.extent;
             if entry.record.is_dir {
                 files.insert_dir_record(&child, extent);
+            } else if let Some(data) = &entry.record.scattered {
+                // A file only UDF has whose data is in its File Entry or
+                // in extents apart, read here. One that doesn't read is
+                // left out.
+                let Some(bytes) = udf::contents(image, data, extent.size as u64) else {
+                    continue;
+                };
+                files.insert_node(&child, Node::Bytes(bytes.into()));
             } else {
                 files.insert_node(&child, Node::Extent(extent));
             }
             if let Some(long) = &entry.long {
                 files.set_long_name(&child, long);
             }
-            if entry.record.is_dir && depth < MAX_DEPTH {
-                let primary = entry.in_primary.then_some(extent);
-                pending.push((child, primary, entry.joliet_dir, depth + 1));
+            if entry.record.is_dir {
+                let primary = (entry.in_primary && depth < MAX_DEPTH).then_some(extent);
+                let joliet = entry.joliet_dir.filter(|_| depth < MAX_JOLIET_DEPTH);
+                if primary.is_some() || joliet.is_some() {
+                    pending.push((child, primary, joliet, depth + 1));
+                }
             }
         }
     }
-    Ok(IsoVolume { label, files, sectors, descriptor })
+    Ok(IsoVolume {
+        label,
+        win32_label,
+        files,
+        sectors,
+        descriptor,
+        long_names,
+    })
 }
 
 /// The directory record of the file or directory at a DOS path on the disc
@@ -624,50 +775,239 @@ pub fn find_record(image: &CdImage, path: &str) -> Option<(Format, Vec<u8>)> {
     None
 }
 
+/// The files and directories of the primary tree, as the disc names them,
+/// with their extents: the root's entries, and those of the directories
+/// down to `depth` levels below it, reading at most `max_dirs`
+/// directories. A path's parts are joined by "\\", and a directory's
+/// ends with one ("SYS\\", "SYS\\DEVX.SYS"). `cdrom::protection` looks
+/// for its marks among them.
+pub fn list_tree(image: &CdImage, depth: usize, max_dirs: usize) -> Vec<(String, Extent)> {
+    let Ok(descriptors) = Descriptors::read(image) else {
+        return Vec::new();
+    };
+    let tree = descriptors.primary_tree();
+    let Ok(root) = descriptors.root() else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    let mut pending = std::collections::VecDeque::from([(String::new(), root, 0)]);
+    let mut read = 0;
+    let mut visited = HashSet::new();
+    while let Some((path, dir, level)) = pending.pop_front() {
+        if read >= max_dirs || !visited.insert(dir.lba) {
+            continue;
+        }
+        read += 1;
+        for record in read_directory(image, &dir, tree) {
+            let mut name = format!("{}{}", path, record.name);
+            if record.is_dir {
+                name.push('\\');
+                if level < depth {
+                    pending.push_back((name.clone(), record.extent, level + 1));
+                }
+            }
+            out.push((name, record.extent));
+        }
+    }
+    out
+}
+
 /// A small Joliet disc in 2048-byte sectors, whose trees differ the ways
 /// real discs' do. The primary tree has DOSONLY.BAT, EMPTY.TXT,
 /// LONGNAME.DOC, NSENGLIS.DLL, README.TXT, PROGRAM_\SETUP.INI and
 /// GAMES_\MYGAME\GAME.EXE. Joliet (UCS-2 level 1) has the same files as
 /// "empty.txt", a 71-character name, "nsenglishres.dll", "ReadMe.txt",
 /// "Program Files\setup.ini" and "Games Folder\My Game\game.exe", has
-/// "Only In Joliet.txt" besides, and hasn't DOSONLY.BAT.
+/// "Only In Joliet.txt" besides, and hasn't DOSONLY.BAT. The primary
+/// descriptor's label is "NETSTORM", the Joliet one's "NetStorm Data",
+/// padded with UCS-2 spaces.
 #[cfg(test)]
 pub(crate) fn joliet_disc() -> Vec<u8> {
-    fn both(v: u32, bytes: usize) -> Vec<u8> {
-        let le = v.to_le_bytes();
-        let be = v.to_be_bytes();
-        le[..bytes]
-            .iter()
-            .chain(&be[4 - bytes..])
-            .copied()
-            .collect()
-    }
-    fn record(id: &[u8], lba: u32, size: u32, dir: bool) -> Vec<u8> {
-        let mut r = vec![0u8; 33];
-        r[2..10].copy_from_slice(&both(lba, 4));
-        r[10..18].copy_from_slice(&both(size, 4));
-        r[18..25].copy_from_slice(&[96, 5, 17, 10, 30, 0, 0]);
-        r[25] = if dir { 0x02 } else { 0 };
-        r[28..32].copy_from_slice(&both(1, 2));
-        r[32] = id.len() as u8;
-        r.extend_from_slice(id);
-        if r.len() % 2 == 1 {
-            r.push(0);
-        }
-        r[0] = r.len() as u8;
-        r
-    }
-    fn ucs2(name: &str) -> Vec<u8> {
-        name.encode_utf16().flat_map(u16::to_be_bytes).collect()
-    }
-    let long_doc = "A document name longer than the sixty-four characters Joliet allows.doc";
-    assert_eq!(long_doc.len(), 71);
-    // (sector, parent sector, entries as (identifier, sector, size, is a
-    // directory)).
-    type Dir = (u32, u32, Vec<(Vec<u8>, u32, u32, bool)>);
+    test_iso_disc(0, true)
+}
+
+/// A Joliet disc whose primary tree has the names a remastered disc
+/// can have, without the extensions the files had, as on a "Madness of
+/// Roland" image (SETUP_44 for SETUP.EXE). The primary tree has
+/// SETUP_44, README34, ROLAND.INI, NSENGLIS.DLL, TAKEN.TXT, INSTALL_,
+/// WIN_95.EXE and DATA_1\GAME_01; Joliet has the same files as
+/// "SETUP.EXE", "ReadMe.txt", "ROLAND.INI", "nsenglishres.dll", "Taken
+/// Before.txt", "TAKEN.TXT" (INSTALL_'s data, so another file's DOS
+/// name), "Win-95.exe" (a '-', which ISO 9660's primary names don't
+/// allow, made '_' there) and "Data\GAME.EXE".
+#[cfg(test)]
+pub(crate) fn mangled_joliet_disc() -> Vec<u8> {
     let file = |id: Vec<u8>, lba, size| (id, lba, size, false);
     let dir = |id: Vec<u8>, lba| (id, lba, 2048, true);
-    let dirs: [Dir; 8] = [
+    let primary = |name: &str| name.as_bytes().to_vec();
+    let dirs: Vec<TestDir> = vec![
+        (
+            20,
+            20,
+            vec![
+                dir(primary("DATA_1"), 21),
+                file(primary("INSTALL_;1"), 35, 4),
+                file(primary("NSENGLIS.DLL;1"), 33, 4),
+                file(primary("README34;1"), 31, 4),
+                file(primary("ROLAND.INI;1"), 32, 4),
+                file(primary("SETUP_44;1"), 30, 4),
+                file(primary("TAKEN.TXT;1"), 34, 4),
+                file(primary("WIN_95.EXE;1"), 37, 4),
+            ],
+        ),
+        (21, 20, vec![file(primary("GAME_01;1"), 36, 4)]),
+        (
+            22,
+            22,
+            vec![
+                dir(ucs2("Data"), 23),
+                file(ucs2("nsenglishres.dll;1"), 33, 4),
+                file(ucs2("ReadMe.txt;1"), 31, 4),
+                file(ucs2("ROLAND.INI;1"), 32, 4),
+                file(ucs2("SETUP.EXE;1"), 30, 4),
+                file(ucs2("TAKEN.TXT;1"), 35, 4),
+                file(ucs2("Taken Before.txt;1"), 34, 4),
+                file(ucs2("Win-95.exe;1"), 37, 4),
+            ],
+        ),
+        (23, 22, vec![file(ucs2("GAME.EXE;1"), 36, 4)]),
+    ];
+    let mut disc = test_iso_image(40, &dirs, true);
+    for lba in 30..38 {
+        let at = lba * DATA_SECTOR;
+        disc[at..at + 4].fill(lba as u8);
+    }
+    disc
+}
+
+/// A primary-only ISO 9660 disc with a long directory identifier and
+/// a separate directory whose name matches its 8.3 cutoff.
+#[cfg(test)]
+pub(crate) fn primary_iso_disc() -> Vec<u8> {
+    test_iso_disc(0, false)
+}
+
+/// `primary_iso_disc` with a UDF 1.02 tree over the same files, as a
+/// UDF bridge disc has: no Joliet tree, and long UDF names. Its
+/// partition starts at sector 30, so its logical blocks aren't the
+/// disc's sectors. The root has "nsenglishres.dll" and "ReadMe.txt"
+/// (8-bit names), "B&W.DOC" (a UCS-2 name, LONGNAME.DOC's data),
+/// "Only In UDF.txt" (long_ad), "Inline.txt" (its 6 bytes in its File
+/// Entry), "Split.txt" (2048 bytes of "a" and "xyz", in extents apart)
+/// and "Install Data", whose entries are in its File Entry: "Setup
+/// Defaults.ini", the data of INSTALLDATA\SETUP.INI. A deleted entry
+/// and the parent are left out. Its first partition map has the type
+/// `map_type`: 1 is the one `udf::root` reads.
+#[cfg(test)]
+pub(crate) fn udf_bridge_disc(map_type: u8) -> Vec<u8> {
+    const PARTITION: u32 = 30;
+    let mut disc = primary_iso_disc();
+    disc.resize(300 * DATA_SECTOR, 0);
+    fn put(disc: &mut [u8], lba: u32, at: usize, bytes: &[u8]) {
+        let at = lba as usize * DATA_SECTOR + at;
+        disc[at..at + bytes.len()].copy_from_slice(bytes);
+    }
+    fn tag(disc: &mut [u8], lba: u32, id: u16) {
+        let at = lba as usize * DATA_SECTOR;
+        disc[at..at + 2].copy_from_slice(&id.to_le_bytes());
+        disc[at + 2] = 2;
+        let sum = (0..16)
+            .filter(|&i| i != 4)
+            .fold(0u8, |sum, i| sum.wrapping_add(disc[at + i]));
+        disc[at + 4] = sum;
+    }
+    // The volume recognition sequence after the terminator at 17.
+    put(&mut disc, 18, 0, b"\0BEA01\x01");
+    put(&mut disc, 19, 0, b"\0NSR02\x01");
+    // The anchor, and the sequence at 260: partition, logical volume
+    // and terminator.
+    put(&mut disc, 256, 16, &(3 * 2048u32).to_le_bytes());
+    put(&mut disc, 256, 20, &260u32.to_le_bytes());
+    tag(&mut disc, 256, 2);
+    put(&mut disc, 260, 188, &PARTITION.to_le_bytes());
+    tag(&mut disc, 260, 5);
+    put(&mut disc, 261, 212, &2048u32.to_le_bytes());
+    put(&mut disc, 261, 252, &(270 - PARTITION).to_le_bytes());
+    // One partition map, for partition 0.
+    put(&mut disc, 261, 268, &1u32.to_le_bytes());
+    put(&mut disc, 261, 440, &[map_type, 6, 1, 0, 0, 0]);
+    tag(&mut disc, 261, 6);
+    tag(&mut disc, 262, 8);
+    // The File Set Descriptor, with the root's File Entry at 271.
+    put(&mut disc, 270, 404, &(271 - PARTITION).to_le_bytes());
+    tag(&mut disc, 270, 256);
+    // A File Entry: a directory or a file, its length, a date
+    // (1999-11-10 06:58), and its allocation descriptors of `kind`.
+    let entry = |disc: &mut Vec<u8>, lba: u32, dir: bool, len: u64, kind: u16, ads: &[u8]| {
+        put(disc, lba, 27, &[if dir { 4 } else { 5 }]);
+        put(disc, lba, 34, &kind.to_le_bytes());
+        put(disc, lba, 56, &len.to_le_bytes());
+        put(disc, lba, 84, &[0, 0, 0xCF, 0x07, 11, 10, 6, 58, 0]);
+        put(disc, lba, 172, &(ads.len() as u32).to_le_bytes());
+        put(disc, lba, 176, ads);
+        tag(disc, lba, 261);
+    };
+    let short_ad = |len: u32, lba: u32| {
+        [len.to_le_bytes(), (lba - PARTITION).to_le_bytes()].concat()
+    };
+    // A File Identifier Descriptor for the File Entry at `lba`.
+    let fid = |flags: u8, id: &[u8], lba: u32| {
+        let mut f = vec![0u8; 38];
+        f[0..2].copy_from_slice(&257u16.to_le_bytes());
+        f[18] = flags;
+        f[19] = id.len() as u8;
+        f[24..28].copy_from_slice(&(lba - PARTITION).to_le_bytes());
+        f.extend_from_slice(id);
+        f.resize(f.len().next_multiple_of(4), 0);
+        f
+    };
+    let eight = |name: &str| [&[8u8][..], name.as_bytes()].concat();
+    let sixteen = |name: &str| {
+        let units = name.encode_utf16().flat_map(u16::to_be_bytes);
+        std::iter::once(16u8).chain(units).collect::<Vec<u8>>()
+    };
+    let root: Vec<u8> = [
+        fid(0x0A, &[], 271),
+        fid(0, &eight("nsenglishres.dll"), 273),
+        fid(0, &eight("ReadMe.txt"), 274),
+        fid(0x02, &eight("Install Data"), 275),
+        fid(0, &sixteen("B&W.DOC"), 277),
+        fid(0x04, &eight("Deleted.txt"), 274),
+        fid(0, &eight("Only In UDF.txt"), 278),
+        fid(0, &eight("Inline.txt"), 279),
+        fid(0, &eight("Split.txt"), 283),
+    ]
+    .concat();
+    put(&mut disc, 272, 0, &root);
+    entry(&mut disc, 271, true, root.len() as u64, 0, &short_ad(root.len() as u32, 272));
+    entry(&mut disc, 273, false, 5, 0, &short_ad(5, 30));
+    entry(&mut disc, 274, false, 6, 0, &short_ad(6, 31));
+    let install = [fid(0x0A, &[], 271), fid(0, &eight("Setup Defaults.ini"), 276)].concat();
+    entry(&mut disc, 275, true, install.len() as u64, 3, &install);
+    entry(&mut disc, 276, false, 7, 0, &short_ad(7, 33));
+    entry(&mut disc, 277, false, 4, 0, &short_ad(4, 35));
+    let long_ad = [&8u32.to_le_bytes()[..], &(32 - PARTITION).to_le_bytes(), &[0; 8]].concat();
+    entry(&mut disc, 278, false, 8, 1, &long_ad);
+    entry(&mut disc, 279, false, 6, 3, b"inline");
+    put(&mut disc, 280, 0, &[b'a'; DATA_SECTOR]);
+    put(&mut disc, 282, 0, b"xyz");
+    let split = [short_ad(2048, 280), short_ad(3, 282)].concat();
+    entry(&mut disc, 283, false, 2051, 0, &split);
+    disc
+}
+
+#[cfg(test)]
+fn test_iso_disc(extra: u32, with_joliet: bool) -> Vec<u8> {
+    let long_doc = "A document name longer than the sixty-four characters Joliet allows.doc";
+    assert_eq!(long_doc.len(), 71);
+    let file = |id: Vec<u8>, lba, size| (id, lba, size, false);
+    let dir = |id: Vec<u8>, lba| (id, lba, 2048, true);
+    let primary_dir = if with_joliet {
+        b"PROGRAM_".as_slice()
+    } else {
+        b"INSTALLDATA"
+    };
+    let mut dirs: Vec<TestDir> = vec![
         (
             20,
             20,
@@ -677,7 +1017,7 @@ pub(crate) fn joliet_disc() -> Vec<u8> {
                 dir(b"GAMES_".to_vec(), 24),
                 file(b"LONGNAME.DOC;1".to_vec(), 35, 4),
                 file(b"NSENGLIS.DLL;1".to_vec(), 30, 5),
-                dir(b"PROGRAM_".to_vec(), 21),
+                dir(primary_dir.to_vec(), 21),
                 file(b"README.TXT;1".to_vec(), 31, 6),
             ],
         ),
@@ -701,21 +1041,67 @@ pub(crate) fn joliet_disc() -> Vec<u8> {
         (26, 22, vec![dir(ucs2("My Game"), 27)]),
         (27, 26, vec![file(ucs2("game.exe;1"), 36, 9)]),
     ];
-    let mut disc = vec![0u8; 40 * DATA_SECTOR];
-    for (lba, parent, records) in dirs {
-        let mut sector = record(&[0], lba, 2048, true);
-        sector.extend(record(&[1], parent, 2048, true));
-        for (id, at, size, dir) in records {
-            sector.extend(record(&id, at, size, dir));
+    // Extend Games Folder / My Game in both trees when the test
+    // needs a file below the primary tree's usual depth limit.
+    for (index, is_joliet) in [(3, false), (7, true)] {
+        let name = |s: &str| if is_joliet { ucs2(s) } else { s.as_bytes().to_vec() };
+        let mut parent_index = index;
+        let start = 40 + u32::from(is_joliet) * extra;
+        for lba in start..start + extra {
+            let parent = dirs[parent_index].0;
+            dirs[parent_index].2.push(dir(name("NEST"), lba));
+            parent_index = dirs.len();
+            dirs.push((lba, parent, Vec::new()));
         }
-        let at = lba as usize * DATA_SECTOR;
-        disc[at..at + sector.len()].copy_from_slice(&sector);
+        if extra != 0 {
+            let report = if is_joliet { "Long Report.txt;1" } else { "REPORT.TXT;1" };
+            dirs[parent_index].2.push(file(name(report), 37, 4));
+            if !is_joliet {
+                dirs[parent_index].2.push(file(name("PRIMARY.TXT;1"), 38, 4));
+            }
+        }
     }
+    if !with_joliet {
+        dirs[0].2.push(dir(b"INSTALLD".to_vec(), 28));
+        dirs.push((28, 20, vec![file(b"SETUP.INI;1".to_vec(), 37, 5)]));
+    }
+    let mut disc = test_iso_image(40 + 2 * extra, &dirs, with_joliet);
     for lba in 30..37 {
         let at = lba * DATA_SECTOR;
         disc[at..at + 8].fill(lba as u8);
     }
-    for (lba, kind, root) in [(16, 1, 20), (17, 2, 22), (18, 0xFF, 0)] {
+    if !with_joliet {
+        disc[37 * DATA_SECTOR..37 * DATA_SECTOR + 5].fill(37);
+    }
+    disc
+}
+
+/// A directory of a test disc: its sector, its parent's sector, and its
+/// entries as (identifier, sector, size, is a directory).
+#[cfg(test)]
+type TestDir = (u32, u32, Vec<(Vec<u8>, u32, u32, bool)>);
+
+/// A test disc of `sectors` sectors with the directories `dirs`: the
+/// primary tree's root at sector 20 and, `with_joliet`, the Joliet
+/// tree's at 22. Its files' data is left zero.
+#[cfg(test)]
+fn test_iso_image(sectors: u32, dirs: &[TestDir], with_joliet: bool) -> Vec<u8> {
+    let mut disc = vec![0u8; sectors as usize * DATA_SECTOR];
+    for (lba, parent, records) in dirs {
+        let mut sector = record(&[0], *lba, 2048, true);
+        sector.extend(record(&[1], *parent, 2048, true));
+        for (id, at, size, dir) in records {
+            sector.extend(record(id, *at, *size, *dir));
+        }
+        let at = *lba as usize * DATA_SECTOR;
+        disc[at..at + sector.len()].copy_from_slice(&sector);
+    }
+    let descriptors: &[(usize, u8, u32)] = if with_joliet {
+        &[(16, 1, 20), (17, 2, 22), (18, 0xFF, 0)]
+    } else {
+        &[(16, 1, 20), (17, 0xFF, 0)]
+    };
+    for &(lba, kind, root) in descriptors {
         let d = &mut disc[lba * DATA_SECTOR..(lba + 1) * DATA_SECTOR];
         d[0] = kind;
         d[1..7].copy_from_slice(b"CD001\x01");
@@ -724,14 +1110,52 @@ pub(crate) fn joliet_disc() -> Vec<u8> {
         }
         d[40..72].fill(b' ');
         d[40..48].copy_from_slice(b"NETSTORM");
-        d[80..88].copy_from_slice(&both(40, 4));
+        d[80..88].copy_from_slice(&both(sectors, 4));
         if kind == 2 {
+            d[40..72].copy_from_slice(&ucs2(&format!("{:16}", "NetStorm Data")));
             d[88..91].copy_from_slice(b"%/@");
         }
         d[128..132].copy_from_slice(&both(DATA_SECTOR as u32, 2));
         d[156..190].copy_from_slice(&record(&[0], root, 2048, true));
     }
     disc
+}
+
+/// A number in both byte orders, as ISO 9660 keeps it: `bytes` of it
+/// little-endian, then big-endian.
+#[cfg(test)]
+fn both(v: u32, bytes: usize) -> Vec<u8> {
+    let le = v.to_le_bytes();
+    let be = v.to_be_bytes();
+    le[..bytes]
+        .iter()
+        .chain(&be[4 - bytes..])
+        .copied()
+        .collect()
+}
+
+/// A directory record for a test disc.
+#[cfg(test)]
+fn record(id: &[u8], lba: u32, size: u32, dir: bool) -> Vec<u8> {
+    let mut r = vec![0u8; 33];
+    r[2..10].copy_from_slice(&both(lba, 4));
+    r[10..18].copy_from_slice(&both(size, 4));
+    r[18..25].copy_from_slice(&[96, 5, 17, 10, 30, 0, 0]);
+    r[25] = if dir { 0x02 } else { 0 };
+    r[28..32].copy_from_slice(&both(1, 2));
+    r[32] = id.len() as u8;
+    r.extend_from_slice(id);
+    if r.len() % 2 == 1 {
+        r.push(0);
+    }
+    r[0] = r.len() as u8;
+    r
+}
+
+/// A Joliet identifier: UCS-2, big-endian.
+#[cfg(test)]
+fn ucs2(name: &str) -> Vec<u8> {
+    name.encode_utf16().flat_map(u16::to_be_bytes).collect()
 }
 
 #[cfg(test)]
@@ -744,9 +1168,20 @@ mod tests {
         (image, volume)
     }
 
+    /// Windows 98's CDFS takes a Joliet disc's label from the Joliet
+    /// descriptor, as UCS-2, without its padding; DOS's is the primary
+    /// descriptor's.
+    #[test]
+    fn a_joliet_disc_gives_windows_the_joliet_label() {
+        let (_, volume) = joliet_volume();
+        assert_eq!(volume.label, "NETSTORM");
+        assert_eq!(volume.win32_label, "NetStorm Data");
+    }
+
     #[test]
     fn joliet_names_are_the_long_names() {
         let (_, volume) = joliet_volume();
+        assert_eq!(volume.long_names, LongNames::Joliet);
         let files = &volume.files;
         let long = |path: &str| files.long_name(path);
         // The same file in both trees, by its data, however they name it.
@@ -794,6 +1229,89 @@ mod tests {
             files.resolve(&["Program Files", "missing.txt"]),
             "PROGRAM_\\MISSING.TXT"
         );
+    }
+
+    #[test]
+    fn joliet_files_below_the_ninth_directory_are_visible() {
+        let disc = test_iso_disc(7, true);
+        let image = CdImage::from_memory("deep-joliet.iso", disc.into()).unwrap();
+        let volume = read_volume(&image).unwrap();
+        let mut components = vec!["Games Folder", "My Game"];
+        components.extend(["Nest"; 7]);
+        components.push("Long Report.txt");
+        let path = volume.files.resolve(&components);
+        assert!(matches!(
+            volume.files.file(&path),
+            Some(Node::Extent(e)) if (e.lba, e.size) == (37, 4)
+        ));
+
+        // The paired primary directory is beyond its own walk bound.
+        components.pop();
+        components.push("PRIMARY.TXT");
+        let primary_path = volume.files.resolve(&components);
+        assert!(volume.files.file(&primary_path).is_none());
+    }
+
+    /// Windows 98 SE shows a UDF bridge disc's UDF names when it has no
+    /// Joliet tree (fixtures/probe-cd-udf-names).
+    #[test]
+    fn udf_names_are_the_long_names_without_joliet() {
+        let image = CdImage::from_memory("udf.iso", udf_bridge_disc(1).into()).unwrap();
+        let volume = read_volume(&image).unwrap();
+        let files = &volume.files;
+        let long = |path: &str| files.long_name(path);
+        assert_eq!(long("NSENGLIS.DLL"), Some("nsenglishres.dll"));
+        assert_eq!(long("README.TXT"), Some("ReadMe.txt"));
+        assert_eq!(long("LONGNAME.DOC"), Some("B&W.DOC"));
+        // DOSONLY.BAT isn't in the UDF tree, and the primary tree's
+        // identifiers aren't long names on a disc with a UDF tree.
+        assert_eq!(long("DOSONLY.BAT"), None);
+        let file = |components: &[&str]| files.file(&files.resolve(components));
+        let at = |components: &[&str]| match file(components) {
+            Some(Node::Extent(e)) => Some((e.lba, e.size)),
+            _ => None,
+        };
+        assert_eq!(at(&["B&W.DOC"]), Some((35, 4)));
+        assert_eq!(at(&["Install Data", "Setup Defaults.ini"]), Some((33, 7)));
+        assert_eq!(at(&["Only In UDF.txt"]), Some((32, 8)));
+        assert_eq!(at(&["Deleted.txt"]), None);
+        // Data in the File Entry, and data in extents apart, are read
+        // into memory.
+        let bytes = |components: &[&str]| match file(components) {
+            Some(Node::Bytes(b)) => Some(b.to_vec()),
+            _ => None,
+        };
+        assert_eq!(bytes(&["Inline.txt"]).as_deref(), Some(&b"inline"[..]));
+        let split = bytes(&["Split.txt"]).unwrap();
+        assert_eq!(split.len(), 2051);
+        assert!(split[..2048].iter().all(|&b| b == b'a'));
+        assert_eq!(&split[2048..], b"xyz");
+        // DOS programs still see the primary tree's names.
+        assert!(find_record(&image, "LONGNAME.DOC").is_some());
+        assert_eq!(volume.long_names, LongNames::Udf);
+    }
+
+    /// A UDF tree whose first partition map isn't a type 1 map, such as
+    /// a CD-R's virtual partition, isn't read, and the disc keeps its
+    /// primary identifiers as its long names.
+    #[test]
+    fn a_udf_tree_on_another_partition_map_is_left_alone() {
+        let image = CdImage::from_memory("vat.iso", udf_bridge_disc(2).into()).unwrap();
+        assert!(udf::root(&image).is_none());
+        let volume = read_volume(&image).unwrap();
+        assert_eq!(volume.long_names, LongNames::Primary);
+        assert_eq!(volume.files.long_name("INSTAL~1"), Some("INSTALLDATA"));
+    }
+
+    /// A disc without the recognition sequence is read as before: the
+    /// primary identifiers are the long names.
+    #[test]
+    fn a_disc_without_udf_keeps_its_primary_names() {
+        let image = CdImage::from_memory("iso.iso", primary_iso_disc().into()).unwrap();
+        assert!(udf::root(&image).is_none());
+        let volume = read_volume(&image).unwrap();
+        assert_eq!(volume.long_names, LongNames::Primary);
+        assert_eq!(volume.files.long_name("INSTAL~1"), Some("INSTALLDATA"));
     }
 
     #[test]

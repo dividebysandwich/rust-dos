@@ -1,0 +1,62 @@
+Windows 4.10.2222  A
+metrics cyborder 1 cxborder 1 cydlgframe 3 cxdlgframe 3 cysize 18 cyedge 2 ...
+dlgframe grip: style 54400103
+  style after 54400103 ex 00000100
+  window -3,457 - 643,483 (646x26)
+  client 0,0 - 640,20 (640x20)
+  client origin in window 3,3
+  borders 0 2 2
+  part 0 0,2 - 200,20 (200x18)
+  part 5 562,2 - 625,20 (63x18)
+  font 00000598 h 13 asc 11 desc 2 il 2 el 0
+  text rows 5 to 20: 5:8 6:29 7:28 8:39 9:39 10:42 11:37 12:36 13:40 14:28 15 ...
+  same text again: update region 0
+  other text: update region 0
+plain grip: style 54000103
+  style after 54000103 ex 00000000
+  window 0,460 - 640,480 (640x20)
+  client 0,0 - 640,20 (640x20)
+  client origin in window 0,0
+  borders 0 2 2
+  part 0 0,2 - 200,20 (200x18)
+  part 5 562,2 - 625,20 (63x18)
+  font 000005A0 h 13 asc 11 desc 2 il 2 el 0
+  text rows 6 to 16: 6:6 7:3 8:3 9:14 10:12 11:15 12:9 13:10 14:14 15:1 16:2
+  same text again: update region 0
+  other text: update region 0
+plain: style 50000003
+  style after 50000003 ex 00000000
+  window 0,460 - 640,480 (640x20)
+  client 0,0 - 640,20 (640x20)
+  client origin in window 0,0
+  borders 0 2 2
+  part 0 0,2 - 200,20 (200x18)
+  part 5 562,2 - 640,20 (78x18)
+  font 000005A4 h 13 asc 11 desc 2 il 2 el 0
+  text rows 6 to 16: 6:6 7:3 8:3 9:14 10:12 11:15 12:9 13:10 14:14 15:1 16:2
+  same text again: update region 0
+  other text: update region 0
+border grip: style 54800103
+  style after 54000103 ex 00000000
+  window 0,460 - 640,480 (640x20)
+  client 0,0 - 640,20 (640x20)
+  client origin in window 0,0
+  borders 0 2 2
+  part 0 0,2 - 200,20 (200x18)
+  part 5 562,2 - 625,20 (63x18)
+  font 000005B4 h 13 asc 11 desc 2 il 2 el 0
+  text rows 6 to 16: 6:6 7:3 8:3 9:14 10:12 11:15 12:9 13:10 14:14 15:1 16:2
+  same text again: update region 0
+  other text: update region 0
+dlgframe: style 50400003
+  style after 50400003 ex 00000100
+  window -3,457 - 643,483 (646x26)
+  client 0,0 - 640,20 (640x20)
+  client origin in window 3,3
+  borders 0 2 2
+  part 0 0,2 - 200,20 (200x18)
+  part 5 562,2 - 640,20 (78x18)
+  font 000005C8 h 13 asc 11 desc 2 il 2 el 0
+  text rows 9 to 19: 9:6 10:3 11:3 12:14 13:12 14:15 15:9 16:10 17:14 18:1 19 ...
+  same text again: update region 0
+  other text: update region 0

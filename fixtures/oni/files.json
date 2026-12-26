@@ -1,0 +1,12 @@
+{
+ "args": {
+  "game": {
+   "PROGRAM FILES/ONI/Oni.exe": "0402e0f53c65d226d54bd7e5450fedb4",
+   "PROGRAM FILES/ONI/binkw32.dll": "eea3132239a6b6f5fccb1852bedc8fd1"
+  },
+  "disc": {
+   ".": "4eba5911a154eb0b1aafa17931c38936",
+   "Oni.bin": "02a45b59dc9bad5eba81ff3962eb6f9d"
+  }
+ }
+}

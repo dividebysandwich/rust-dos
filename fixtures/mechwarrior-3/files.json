@@ -1,0 +1,16 @@
+{
+ "args": {
+  "game": {
+   "REGISTRY.REG": "5483a54326a88c132fe4fed724c858eb",
+   "MicroProse/MechWarrior3/Mech3.exe": "704c3139088d694aacabe972c4224574",
+   "MicroProse/MechWarrior3/Mech3Msg.dll": "f7a9c28925ebcde7d06b910bc7cda4be",
+   "MicroProse/MechWarrior3/Uninst.dll": "3a745136d2feb1ce64433d61f60a5bbd"
+  },
+  "disc": {
+   ".": "374a0f704b145767c3a85d86401cdbc4",
+   "MechWarrior 3 (USA) (Track 1).bin": "40f9be729b07eba8925c5382c63d1ea6",
+   "MechWarrior 3 (USA) (Track 2).bin": "ce3a84d210bd0538102d443393f60775",
+   "MechWarrior 3 (USA) (Track 3).bin": "f875d851e5a8afb1aed47222e7a0eb05"
+  }
+ }
+}

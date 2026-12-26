@@ -1,6 +1,6 @@
 //! The version of Windows the built-in Windows is: Windows 95 (the
 //! default), Windows 98 or Windows 98 Second Edition, by the
-//! `win32_version` setting.
+//! `windows_version` setting.
 //!
 //! The setting is read when the first program starts (`start`), and the
 //! processes see that version until the last of them ends, so a change
@@ -14,10 +14,15 @@
 //! GetProcAddress doesn't find them under 95 and a program that imports
 //! one doesn't load, as on Windows 95.
 //!
-//! The desktop's depth, the `win32_depth` setting, is read at the same
-//! time and kept the same way: the adapter's own, 8 bits a pixel with a
-//! system palette (`palette_desktop`), or 16 bits a pixel. So is its
-//! size, the `win32_desktop` setting (`own_size`).
+//! The desktop's depth, the `windows_color_depth` setting, is read at the
+//! same time and kept the same way: the adapter's own, 8 bits a pixel with
+//! a system palette (`palette_desktop`), 16 bits a pixel, or True Color of
+//! 24 or 32 bits a pixel (`screen::desktop_bpp`). So is its size, the
+//! `windows_resolution` setting (`own_size`). Display Properties changes
+//! the depth halfway, for the running programs and as the setting for those
+//! that start later (`sysparams::set_desktop_depth`), and
+//! ChangeDisplaySettings for the running programs until the one that asked
+//! ends (`screen::set_desktop_mode_for`).
 
 use crate::cpu::Cpu;
 
@@ -37,10 +42,10 @@ pub fn current(cpu: &Cpu) -> WindowsVersion {
 /// The version the next program sees: the setting while no program
 /// runs, else the version the running ones see.
 pub fn shown(win32: &super::Win32) -> WindowsVersion {
-    if win32.processes.is_empty() {
-        win32.version
-    } else {
+    if win32.active() {
         win32.os
+    } else {
+        win32.version
     }
 }
 
@@ -53,6 +58,8 @@ crate::state_enum!(crate::config::DesktopDepth {
     crate::config::DesktopDepth::Adapter,
     crate::config::DesktopDepth::Palette,
     crate::config::DesktopDepth::HighColor,
+    crate::config::DesktopDepth::TrueColor24,
+    crate::config::DesktopDepth::TrueColor32,
 });
 
 crate::state_enum!(crate::config::DesktopSize {
@@ -84,18 +91,41 @@ impl crate::savestate::State for OwnSize {
     }
 }
 
+/// The W32 section's version that first keeps the desktop's own depth
+/// beside the one it has (`Win32::own_depth`): in an older one only
+/// Display Properties changed the depth, which makes both the same.
+pub const OWN_DEPTH_SAVED: u16 = 149;
+
+/// A W32 section of `version` was loaded: one older than
+/// `OWN_DEPTH_SAVED` has no own depth, which is the depth it has. What
+/// programs wrote to DR0 to DR3 is in no state, and is 0 after each load.
+pub fn loaded(win32: &mut super::Win32, version: u16) {
+    win32.written_dr = Default::default();
+    if version < OWN_DEPTH_SAVED {
+        *win32.own_depth = win32.desktop_depth;
+    }
+    if version < super::wsock32::ANSWER_BLOCK_SAVED {
+        super::wsock32::restore_answer_blocks(win32);
+    }
+    if version < super::kernel32::console::TITLE_SAVED {
+        super::kernel32::console::restore_titles(win32);
+    }
+    super::ddraw::links::mend(win32, version);
+}
+
 /// The first program starts: the settings become the version the
 /// processes see and the depth and size of their desktop.
 pub fn start(win32: &mut super::Win32) {
     if win32.processes.is_empty() {
         win32.os = win32.version;
         win32.desktop_depth = win32.depth;
+        *win32.own_depth = win32.depth;
         win32.own_size = OwnSize(win32.desktop);
     }
 }
 
-/// The desktop's own size, in pixels: the `win32_desktop` setting's when
-/// the first running program started.
+/// The desktop's own size, in pixels: the `windows_resolution` setting's
+/// when the first running program started.
 pub fn own_size(win32: &super::Win32) -> (u32, u32) {
     win32.own_size.0.size()
 }
@@ -113,7 +143,8 @@ pub fn display_registry_values(win32: &super::Win32) -> String {
     )
 }
 
-/// Whether the desktop has 256 colours from a palette (`win32_depth=8`).
+/// Whether the desktop has 256 colours from a palette
+/// (`windows_color_depth=8`).
 pub fn palette_desktop(cpu: &Cpu) -> bool {
     cpu.bus.win32.desktop_depth == crate::config::DesktopDepth::Palette
 }
@@ -143,28 +174,38 @@ pub struct Info {
 /// The DirectX installed: what the registry gives in
 /// HKLM\Software\Microsoft\DirectX and the version resources of
 /// DirectX's DLLs (verdll.rs) have, both from `file`. The built-in DLLs
-/// are the same under every version of Windows and include DirectX 8's
-/// D3D8.DLL and DINPUT8.DLL, so the DirectX is the 8 a real machine of
-/// that version could have: 8.1 for Windows 98 (its release for the
-/// earlier systems, 4.08.01.0881), and 8.0a for Windows 95, which 8.1
-/// doesn't support (4.08.00.0400, as 8.0's). A registry with the DirectX
-/// Windows came with (6.0 or 6.1) told programs that check it, such as
-/// Black & White, that they can't run, and one with 7 tells those that
-/// need 8 the same, while D3D8 is there.
+/// are the same under every version of Windows and include D3D8.DLL,
+/// DINPUT8.DLL and D3D9.DLL, so the DirectX is the newest a real machine
+/// of that version could have: 9.0c for Windows 98 (4.09.00.0904), and
+/// 8.0a for Windows 95, which 8.1 and 9 don't support (4.08.00.0400, as
+/// 8.0's). A registry with the DirectX Windows came with (6.0 or 6.1)
+/// told programs that check it, such as Black & White, that they can't
+/// run, and one with 8.1 told The Sims 2's setup, which needs 9.0c, the
+/// same.
+///
+/// DirectX 9.0c's redistributable (its DXVER.INF) writes Version
+/// "4.09.00.0904", RC "0" and Debug "0", and nothing in it writes
+/// InstalledVersion, which Windows 98 SE's own registry doesn't have
+/// either (it has Version "4.06.03.0518" and RC "0"). Wine's
+/// loader/wine.inf.in (commit 77360558) writes InstalledVersion
+/// 00 00 00 09 00 00 00 00 with the same Version, which no 9.0c install
+/// on Windows 98 does, so under 98 the value is deleted.
 pub struct DirectX {
     /// The DLLs' file version, and the registry's Version from it.
     pub file: [u16; 4],
+    /// Whether the registry has InstalledVersion.
+    pub has_installed_version: bool,
 }
 
 impl DirectX {
-    /// The registry's Version: "4.08.01.0881".
+    /// The registry's Version: "4.09.00.0904".
     pub fn version(&self) -> String {
         let [a, b, c, d] = self.file;
         format!("{}.{:02}.{:02}.{:04}", a, b, c, d)
     }
 
     /// The registry's InstalledVersion: the major and minor version as
-    /// two big-endian double words, 8 and 1 for 8.1.
+    /// two big-endian double words, 8 and 1 for 8.1, 9 and 0 for 9.0c.
     pub fn installed(&self) -> [u8; 8] {
         [0, 0, 0, self.file[1] as u8, 0, 0, 0, self.file[2] as u8]
     }
@@ -172,16 +213,18 @@ impl DirectX {
 
 static DIRECTX_8_0A: DirectX = DirectX {
     file: [4, 8, 0, 400],
+    has_installed_version: true,
 };
-static DIRECTX_8_1: DirectX = DirectX {
-    file: [4, 8, 1, 881],
+static DIRECTX_9_0C: DirectX = DirectX {
+    file: [4, 9, 0, 904],
+    has_installed_version: false,
 };
 
 /// The DirectX installed under `version`.
 pub fn directx(version: WindowsVersion) -> &'static DirectX {
     match version {
         WindowsVersion::Win95 => &DIRECTX_8_0A,
-        WindowsVersion::Win98 | WindowsVersion::Win98Se => &DIRECTX_8_1,
+        WindowsVersion::Win98 | WindowsVersion::Win98Se => &DIRECTX_9_0C,
     }
 }
 
@@ -238,13 +281,19 @@ pub fn info(version: WindowsVersion) -> &'static Info {
 pub fn registry_values(version: WindowsVersion) -> String {
     let i = info(version);
     let dx = directx(version);
-    let installed: Vec<String> = dx.installed().iter().map(|b| format!("{:02x}", b)).collect();
-    let installed = installed.join(",");
+    let installed = if dx.has_installed_version {
+        let bytes: Vec<String> = dx.installed().iter().map(|b| format!("{:02x}", b)).collect();
+        format!("hex:{}", bytes.join(","))
+    } else {
+        "-".to_string()
+    };
     format!(
         "REGEDIT4\r\n\r\n\
          [HKEY_LOCAL_MACHINE\\Software\\Microsoft\\DirectX]\r\n\
          \"Version\"=\"{}\"\r\n\
-         \"InstalledVersion\"=hex:{}\r\n\r\n\
+         \"InstalledVersion\"={}\r\n\
+         \"RC\"=\"0\"\r\n\
+         \"Debug\"=\"0\"\r\n\r\n\
          [HKEY_LOCAL_MACHINE\\Software\\Microsoft\\Windows\\CurrentVersion]\r\n\
          \"VersionNumber\"=\"{}\"\r\n\
          \"Version\"=\"{}\"\r\n\
@@ -261,7 +310,9 @@ pub fn registry_values(version: WindowsVersion) -> String {
 
 /// The functions of the built-in DLLs that Windows 98 has and Windows
 /// 95 doesn't, by DLL. Microsoft's documentation of each names Windows
-/// 98 as the first of the 9x line to have it.
+/// 98 as the first of the 9x line to have it, or Windows 95 OSR2.5's
+/// KERNEL32 or ADVAPI32 doesn't export it and Windows 98 SE's does
+/// (IsProcessorFeaturePresent, SetThreadExecutionState).
 pub static ONLY_98: &[(&str, &[&str])] = &[
     (
         "USER32.DLL",
@@ -296,7 +347,114 @@ pub static ONLY_98: &[(&str, &[&str])] = &[
             "InterlockedExchangeAdd",
             "TryEnterCriticalSection",
             "GetFileAttributesExA",
+            "GetFileAttributesExW",
             "GetLongPathNameA",
+            "IsProcessorFeaturePresent",
+            "SetThreadExecutionState",
+            // Windows 98's shared stubs that Windows 95 OSR2.5's KERNEL32
+            // (4.00.1111) doesn't export.
+            "ConvertThreadToFiber",
+            "CreateFiber",
+            "DeleteFiber",
+            "SwitchToFiber",
+            "CopyFileExA",
+            "CopyFileExW",
+            "CreateWaitableTimerW",
+            "EnumCalendarInfoExW",
+            "EnumDateFormatsExW",
+            "FindFirstFileExA",
+            "FindFirstFileExW",
+            "GetCPInfoExW",
+            "GetCalendarInfoW",
+            "GetLongPathNameW",
+            "GetProcessPriorityBoost",
+            "GetThreadPriorityBoost",
+            "OpenWaitableTimerW",
+            "ReadDirectoryChangesW",
+            "ReadFileScatter",
+            "SetCalendarInfoW",
+            "SetCriticalSectionSpinCount",
+            "SetProcessAffinityMask",
+            "SetProcessPriorityBoost",
+            "SetThreadIdealProcessor",
+            "SetThreadPriorityBoost",
+            "SignalObjectAndWait",
+            "SwitchToThread",
+            "VirtualAllocEx",
+            "VirtualFreeEx",
+            "WriteFileGather",
+        ],
+    ),
+    (
+        "ADVAPI32.DLL",
+        // Shared stubs too, which Windows 95 OSR2.5's ADVAPI32 doesn't
+        // export (fixtures/probe-advapi32-stubs).
+        &[
+            "BuildExplicitAccessWithNameA",
+            "BuildExplicitAccessWithNameW",
+            "BuildImpersonateExplicitAccessWithNameA",
+            "BuildImpersonateExplicitAccessWithNameW",
+            "BuildImpersonateTrusteeA",
+            "BuildImpersonateTrusteeW",
+            "BuildSecurityDescriptorA",
+            "BuildSecurityDescriptorW",
+            "BuildTrusteeWithNameA",
+            "BuildTrusteeWithNameW",
+            "BuildTrusteeWithSidA",
+            "BuildTrusteeWithSidW",
+            "CancelOverlappedAccess",
+            "ConvertAccessToSecurityDescriptorA",
+            "ConvertAccessToSecurityDescriptorW",
+            "ConvertSecurityDescriptorToAccessA",
+            "ConvertSecurityDescriptorToAccessNamedA",
+            "ConvertSecurityDescriptorToAccessNamedW",
+            "ConvertSecurityDescriptorToAccessW",
+            "DuplicateTokenEx",
+            "GetAccessPermissionsForObjectA",
+            "GetAccessPermissionsForObjectW",
+            "GetAuditedPermissionsFromAclA",
+            "GetAuditedPermissionsFromAclW",
+            "GetCurrentHwProfileA",
+            "GetCurrentHwProfileW",
+            "GetEffectiveRightsFromAclA",
+            "GetEffectiveRightsFromAclW",
+            "GetExplicitEntriesFromAclA",
+            "GetExplicitEntriesFromAclW",
+            "GetMultipleTrusteeA",
+            "GetMultipleTrusteeOperationA",
+            "GetMultipleTrusteeOperationW",
+            "GetMultipleTrusteeW",
+            "GetNamedSecurityInfoA",
+            "GetNamedSecurityInfoExA",
+            "GetNamedSecurityInfoExW",
+            "GetNamedSecurityInfoW",
+            "GetOverlappedAccessResults",
+            "GetSecurityInfo",
+            "GetSecurityInfoExA",
+            "GetSecurityInfoExW",
+            "GetTrusteeNameA",
+            "GetTrusteeNameW",
+            "GetTrusteeTypeA",
+            "GetTrusteeTypeW",
+            "LookupSecurityDescriptorPartsA",
+            "LookupSecurityDescriptorPartsW",
+            "ObjectDeleteAuditAlarmA",
+            "ObjectDeleteAuditAlarmW",
+            "SetEntriesInAccessListA",
+            "SetEntriesInAccessListW",
+            "SetEntriesInAclA",
+            "SetEntriesInAclW",
+            "SetEntriesInAuditListA",
+            "SetEntriesInAuditListW",
+            "SetNamedSecurityInfoA",
+            "SetNamedSecurityInfoExA",
+            "SetNamedSecurityInfoExW",
+            "SetNamedSecurityInfoW",
+            "SetSecurityInfo",
+            "SetSecurityInfoExA",
+            "SetSecurityInfoExW",
+            "TrusteeAccessToObjectA",
+            "TrusteeAccessToObjectW",
         ],
     ),
 ];
@@ -323,6 +481,20 @@ mod tests {
         assert!(exports(Win98, "USER32.DLL", "TrackMouseEvent"));
         for version in [Win95, Win98, Win98Se] {
             assert!(exports(version, "COMCTL32.DLL", "_TrackMouseEvent"));
+        }
+    }
+
+    /// Windows 95 OSR2.5's KERNEL32 exports neither of these, and
+    /// Windows 98 SE's does. Both have QueueUserAPC and PeekNamedPipe.
+    #[test]
+    fn processor_features_and_execution_state_are_windows_98s() {
+        use WindowsVersion::*;
+        for name in ["IsProcessorFeaturePresent", "SetThreadExecutionState"] {
+            assert!(!exports(Win95, "KERNEL32.DLL", name));
+            assert!(exports(Win98Se, "KERNEL32.DLL", name));
+        }
+        for name in ["QueueUserAPC", "PeekNamedPipe"] {
+            assert!(exports(Win95, "KERNEL32.DLL", name));
         }
     }
 
@@ -357,5 +529,24 @@ mod tests {
         bare.load(&mut r).unwrap();
         assert!(r.is_empty());
         assert_eq!(bare, size);
+    }
+
+    /// A W32 section older than `OWN_DEPTH_SAVED` has no own depth: its
+    /// desktop's depth, which only Display Properties changed, is the
+    /// own one. A newer one keeps the own depth it saved.
+    #[test]
+    fn an_older_states_own_depth_is_the_one_it_has() {
+        use crate::config::DesktopDepth;
+        let mut win32 = super::super::Win32 {
+            desktop_depth: DesktopDepth::HighColor,
+            written_dr: [1; 4],
+            ..Default::default()
+        };
+        loaded(&mut win32, OWN_DEPTH_SAVED - 1);
+        assert_eq!(*win32.own_depth, DesktopDepth::HighColor);
+        assert_eq!(win32.written_dr, [0; 4]);
+        win32.desktop_depth = DesktopDepth::Palette;
+        loaded(&mut win32, OWN_DEPTH_SAVED);
+        assert_eq!(*win32.own_depth, DesktopDepth::HighColor);
     }
 }

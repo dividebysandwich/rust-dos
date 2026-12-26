@@ -1,0 +1,118 @@
+{
+ "cycles": 100000,
+ "start_time": "1999-06-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "installed",
+   "how": "copy"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "voodoo3": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.voodoo.opengl",
+    false
+   ],
+   "answers": {
+    "/api/status": [
+     "video.voodoo.triangles",
+     "activity.flips"
+    ]
+   },
+   "audio_peak": true
+  }
+ },
+ "stops": [
+  {
+   "ms": 5000,
+   "shot": "s005",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 93,
+     "y": 326
+    }
+   ]
+  },
+  {
+   "ms": 6000,
+   "shot": "s006",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 93,
+     "y": 326
+    }
+   ]
+  },
+  {
+   "ms": 15000,
+   "shot": "s015",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 93,
+     "y": 326
+    }
+   ]
+  },
+  {
+   "ms": 25000,
+   "shot": "s025",
+   "input": [
+    {
+     "type": "key",
+     "key": "end"
+    }
+   ]
+  },
+  {
+   "ms": 35000,
+   "shot": "s035",
+   "input": [
+    {
+     "type": "key",
+     "key": "end"
+    }
+   ]
+  },
+  {
+   "ms": 45000,
+   "shot": "s045",
+   "input": [
+    {
+     "type": "key",
+     "key": "end"
+    }
+   ]
+  },
+  {
+   "ms": 55000,
+   "shot": "s055",
+   "input": [
+    {
+     "type": "key",
+     "key": "end"
+    }
+   ]
+  },
+  {
+   "ms": 65000,
+   "shot": "s065"
+  },
+  {
+   "ms": 75000,
+   "shot": "s075"
+  }
+ ]
+}

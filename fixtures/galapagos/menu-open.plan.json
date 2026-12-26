@@ -1,0 +1,100 @@
+{
+ "cycles": 150000,
+ "start_time": "1997-11-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "installed",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "svga": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga_s3"
+   ],
+   "answers": {
+    "/api/status": [
+     "video.width",
+     "video.height",
+     "video.scanout.bpp"
+    ]
+   },
+   "audio_peak": true
+  }
+ },
+ "stops": [
+  {
+   "ms": 10000,
+   "shot": "launcher",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 361,
+     "y": 447
+    },
+    {
+     "type": "wait_mode",
+     "width": 640,
+     "height": 400,
+     "label": "level",
+     "timeout_ms": 120000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "level",
+    "ms": 8000,
+    "limit_ms": 200000
+   },
+   "shot": "level",
+   "input": [
+    {
+     "type": "key",
+     "key": "esc"
+    },
+    {
+     "type": "wait_mode",
+     "width": 640,
+     "height": 480,
+     "label": "paused",
+     "timeout_ms": 20000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "paused",
+    "ms": 3000,
+    "limit_ms": 230000
+   },
+   "shot": "paused",
+   "input": [
+    {
+     "type": "key",
+     "key": "o",
+     "mods": [
+      "ctrl"
+     ]
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "paused",
+    "ms": 8000,
+    "limit_ms": 235000
+   },
+   "shot": "open"
+  }
+ ]
+}

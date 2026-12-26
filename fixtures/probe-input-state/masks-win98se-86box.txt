@@ -1,0 +1,6 @@
+posted fresh=0 queue=00080008 read=258 available=0
+paint fresh=0 queue=00200020 read=258 available=0
+timer fresh=0 queue=00100010 read=258 available=0
+send worker=1 wait=0 dispatched=0 after peek=1
+repeat ok=1 immediate=1 queue=00010001 key=1
+done

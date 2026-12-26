@@ -1,0 +1,28 @@
+Windows 98 SE, S3, 640x480. Each line is a clean-room API result.
+
+Offscreen setup/move
+create off: ok=1 dirty=0 [0,0,0,0] p=0 nc=0
+explicit off: ok=1 dirty=0 [0,0,0,0] p=0 nc=0
+update off: ok=1 dirty=0 [0,0,0,0] p=0 nc=0
+move no redraw: ok=1 dirty=0 [0,0,0,0] p=0 nc=0
+update visible: ok=1 dirty=0 [0,0,0,0] p=0 nc=0
+show off: ok=1 dirty=0 [0,0,0,0] p=0 nc=0
+move redraw: ok=1 dirty=1 [0,0,100,100] p=0 nc=1
+move painted: ok=1 dirty=0 [0,0,0,0] p=1 nc=0
+
+Existing and partial damage
+create visible: ok=1 dirty=1 [0,0,100,100] p=0 nc=1
+move off dirty: ok=1 dirty=1 [0,0,0,0] p=0 nc=1
+update moved: ok=1 dirty=0 [0,0,0,0] p=1 nc=0
+move back: ok=1 dirty=0 [0,0,0,0] p=1 nc=0
+initial partial: ok=1 dirty=0 [0,0,0,0] p=1 nc=0
+invalidate clipped: ok=1 dirty=0 [0,0,0,0] p=1 nc=0
+update clipped: ok=1 dirty=0 [0,0,0,0] p=0 nc=0
+
+Shrink probe
+create: ok=1 dirty=1 [150,0,200,100] p=0 nc=1
+shrink: ok=1 dirty=1 [0,0,0,0] p=0 nc=1
+update small: ok=1 dirty=0 [0,0,0,0] p=1 nc=0
+pump small: ok=1 dirty=0 [0,0,0,0] p=1 nc=0
+regrow: ok=1 dirty=0 [0,0,0,0] p=1 nc=0
+update grown: ok=1 dirty=0 [0,0,0,0] p=0 nc=0

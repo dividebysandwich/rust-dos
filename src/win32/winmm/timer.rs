@@ -94,26 +94,46 @@ fn timers(cpu: &mut Cpu) -> &mut Timers {
     &mut cpu.bus.win32.winmm.timers
 }
 
-/// timeGetTime: the milliseconds since the machine started, by the
-/// emulated clock. It reads the clock as GetTickCount does, so an idle
-/// proof follows it (`idle::tick_count`).
+/// timeGetTime: the milliseconds since Windows started, by the emulated
+/// clock. It reads the clock as GetTickCount does, so an idle proof
+/// follows it (`idle::tick_count`). A Win16 task with the shim
+/// `Win31Ticks` gets Windows 3.1's (`idle::win31_mm_tick_count`).
 pub fn time_get_time(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    if win31_ticks(cpu) {
+        return Some(crate::idle::win31_mm_tick_count(cpu));
+    }
     Some(crate::idle::tick_count(cpu))
 }
 
-pub fn now_ms(cpu: &Cpu) -> u32 {
-    (cpu.bus.clock.now_micros() / 1000) as u32
+/// Whether the running task is a Win16 one with the shim `Win31Ticks`.
+fn win31_ticks(cpu: &Cpu) -> bool {
+    crate::win16::has_task_shim(cpu, crate::win32::shims::Shim::Win31Ticks)
 }
 
-/// timeGetSystemTime(mmtime, size): the same in an MMTIME, as
-/// milliseconds.
+/// The milliseconds since Windows started, as GetTickCount counts them
+/// (`idle::windows_millis`).
+pub fn now_ms(cpu: &Cpu) -> u32 {
+    crate::idle::windows_millis(crate::idle::uptime_ms(cpu), cpu.bus.clock.now_micros())
+}
+
+/// timeGetSystemTime(mmtime, size): the same as timeGetTime in an
+/// MMTIME, as milliseconds. Microsoft's timeGetSystemTime reference says
+/// it "works very much like the timeGetTime function" and returns "the
+/// time elapsed since Windows was started" in the MMTIME's `ms`. A task
+/// with the shim `Win31Ticks` gets its timeGetTime's count, though no
+/// probe shows whether Windows 3.1's follows timeGetTime or GetTickCount
+/// (#4042).
 pub fn time_get_system_time(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[at, size] = args else { unreachable!() };
     if size >= 12 && at != 0 {
         if !cpu.bus.guest_probe(at, 8, true) {
             return None;
         }
-        let ms = now_ms(cpu);
+        let ms = if win31_ticks(cpu) {
+            crate::idle::win31_mm_millis(cpu.bus.clock.now_micros())
+        } else {
+            now_ms(cpu)
+        };
         cpu.bus.guest_write_32(at, TIME_MS);
         cpu.bus.guest_write_32(at + 4, ms);
     }
@@ -135,9 +155,25 @@ pub fn time_get_dev_caps(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(TIMERR_NOERROR)
 }
 
+/// The periods timeBeginPeriod asked for and timeEndPeriod hasn't ended.
+pub(crate) fn periods(cpu: &Cpu) -> &[u32] {
+    &cpu.bus.win32.winmm.timers.periods
+}
+
+/// timeBeginPeriod and timeEndPeriod read nothing but their argument,
+/// and change nothing but the periods, which an idle proof follows
+/// (`idle::changes_periods`): Wages of War begins a period and ends it
+/// in every pass of the loop it waits in while a movie plays (#2615).
+fn period_call(cpu: &mut Cpu) {
+    crate::idle::changes_periods(cpu);
+    crate::idle::pure_call(cpu, None);
+    crate::idle::reads_arguments(cpu);
+}
+
 /// timeBeginPeriod(period).
 pub fn time_begin_period(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let period = args[0];
+    period_call(cpu);
     if !(PERIOD_MIN..=PERIOD_MAX).contains(&period) {
         return Some(TIMERR_NOCANDO);
     }
@@ -148,6 +184,7 @@ pub fn time_begin_period(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// timeEndPeriod(period): ends a timeBeginPeriod of the same period.
 pub fn time_end_period(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let period = args[0];
+    period_call(cpu);
     if !(PERIOD_MIN..=PERIOD_MAX).contains(&period) {
         return Some(TIMERR_NOCANDO);
     }

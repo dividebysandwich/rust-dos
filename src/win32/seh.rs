@@ -34,6 +34,7 @@
 use super::call::{self, Call, SEH_FILTER, SEH_HANDLER, SEH_UNWIND};
 use super::memory::{PAGE, PAGE_READWRITE, USER, WRITABLE};
 use super::{Context, ESP, process};
+use crate::bus::Bus;
 use crate::cpu::{Cpu, CpuFlags, Seg};
 use crate::instructions::fpu::control;
 
@@ -89,7 +90,7 @@ const CONTEXT_CONTROL: u32 = 0x1;
 const CONTEXT_INTEGER: u32 = 0x2;
 const CONTEXT_SEGMENTS: u32 = 0x4;
 const CONTEXT_FLOATING_POINT: u32 = 0x8;
-const CONTEXT_DEBUG_REGISTERS: u32 = 0x10;
+pub(crate) const CONTEXT_DEBUG_REGISTERS: u32 = 0x10;
 /// Dr0-Dr3, Dr6 and Dr7, in this order.
 const CTX_DR0: u32 = 0x04;
 const CTX_FLOAT: u32 = 0x1C;
@@ -246,22 +247,55 @@ fn present(cpu: &Cpu, lin: u32, len: u32) -> bool {
             .all(|page| process.memory.reachable(&cpu.bus, page))
 }
 
+/// The running thread's TIB and stack limit, if `address` is in its
+/// stack, below what is committed of it and above its floor, where a page
+/// fault grows the stack (`grow_stack`).
+fn stack_to_grow(bus: &Bus, address: u32) -> Option<(u32, u32)> {
+    let process = bus.win32.processes.get(bus.win32.running)?;
+    let thread = process.current_thread()?;
+    let (bottom, tib) = (thread.stack_bottom(), thread.tib);
+    let limit = process.memory.read_32(bus, tib + TIB_STACK_LIMIT)?;
+    // A created fiber's first committed page guards the stack while
+    // there is room to grow. FS:[8] includes that page.
+    let guard = *thread.fiber_stack && limit > bottom;
+    let end = if guard {
+        limit.checked_add(PAGE)?
+    } else {
+        limit
+    };
+    (bottom..end).contains(&address).then_some((tib, limit))
+}
+
+/// Whether a page fault at `address`, in the page tables at `cr3`, is one
+/// in the running thread's stack that the system's handler takes by
+/// growing the stack. A service's access there (`Bus::guest_physical`)
+/// runs again after it, as the program's own access would.
+pub(crate) fn grows_stack(bus: &Bus, cr3: u32, address: u32) -> bool {
+    let running = bus.win32.processes.get(bus.win32.running);
+    running.is_some_and(|p| cr3 != 0 && p.memory.cr3 == cr3)
+        && stack_to_grow(bus, address).is_some()
+}
+
 /// A page fault at `address` in the running thread's stack, below what is
 /// committed of it and above its floor: commit down to there. Whether it
 /// was one.
 fn grow_stack(cpu: &mut Cpu, address: u32) -> bool {
-    let Some(thread) = process(cpu).current_thread() else {
+    let Some((tib, limit)) = stack_to_grow(&cpu.bus, address) else {
         return false;
     };
-    let (bottom, tib) = (thread.stack_bottom(), thread.tib);
-    let Some(limit) = super::peek_32(cpu, tib + TIB_STACK_LIMIT) else {
-        return false;
-    };
-    if !(bottom..limit).contains(&address) {
-        return false;
-    }
     let from = address & !(PAGE - 1);
     let grown = super::with_process(cpu, |p, bus| {
+        let thread = p.current_thread()?;
+        let bottom = thread.stack_bottom();
+        if *thread.fiber_stack && limit > bottom {
+            let new = (from - PAGE).max(bottom);
+            p.memory.commit(bus, new, limit - new, USER | WRITABLE)?;
+            p.memory.set_protection(bus, limit, PAGE_READWRITE);
+            if new > bottom {
+                p.memory.set_protection(bus, new, super::memory::PAGE_NOACCESS);
+            }
+            return p.memory.write_32(bus, tib + TIB_STACK_LIMIT, new);
+        }
         p.memory.commit(bus, from, limit - from, USER | WRITABLE)?;
         p.memory.write_32(bus, tib + TIB_STACK_LIMIT, from)
     });
@@ -342,7 +376,7 @@ fn fault_exception(
         3 => (BREAKPOINT, vec![0]),
         4 => (INT_OVERFLOW, vec![]),
         5 => (ARRAY_BOUNDS_EXCEEDED, vec![]),
-        6 => (ILLEGAL_INSTRUCTION, vec![]),
+        6 if !missing_privileged(cpu, eip) => (ILLEGAL_INSTRUCTION, vec![]),
         // Writing, as the error code's bit 1 says, and where.
         14 => (ACCESS_VIOLATION, vec![error.unwrap_or(0) >> 1 & 1, cpu.cr2]),
         13 if error.unwrap_or(0) == 0 && privileged(cpu, eip) => (PRIV_INSTRUCTION, vec![]),
@@ -361,16 +395,26 @@ fn code_at(cpu: &Cpu, eip: u32, len: usize) -> Option<Vec<u8>> {
     super::loader::peek(&cpu.bus, &process.memory, eip, len)
 }
 
-/// Whether the instruction at `eip`, which faulted, is one only the
-/// system may run: HLT, IN or OUT, or a move to or from a control
-/// register. CLI and STI go on (`is_interrupt_flag_change`).
-fn privileged(cpu: &Cpu, eip: u32) -> bool {
-    let byte = |at: u32| code_at(cpu, at, 1).map(|b| b[0]);
-    match byte(eip) {
-        Some(0x0F) => matches!(byte(eip.wrapping_add(1)), Some(0x20 | 0x22)),
-        Some(b) => matches!(b, 0xF4 | 0xE4..=0xE7 | 0xEC..=0xEF | 0x6C..=0x6F),
-        None => false,
+/// Whether the instruction at `eip`, which gave #UD, is one only the
+/// system may run that the processor here doesn't have: RDPMC, where the
+/// model has it, and the moves of test registers. Windows 98 raises an
+/// access violation for them (fixtures/probe-ring3-privileged).
+fn missing_privileged(cpu: &Cpu, eip: u32) -> bool {
+    match code_at(cpu, eip, 2).as_deref() {
+        Some([0x0F, 0x24 | 0x26]) => true,
+        Some([0x0F, 0x33]) => cpu.model.has_rdpmc(),
+        _ => false,
     }
+}
+
+/// Whether the instruction at `eip`, which faulted, is one that raises
+/// "privileged instruction": IN, OUT and their string forms, for a port
+/// that the program may not use.
+fn privileged(cpu: &Cpu, eip: u32) -> bool {
+    matches!(
+        code_at(cpu, eip, 1).as_deref(),
+        Some([0xE4..=0xE7 | 0xEC..=0xEF | 0x6C..=0x6F])
+    )
 }
 
 /// The exception code of an FPU error, from the status word's flags.
@@ -404,28 +448,79 @@ fn is_debugger_int(cpu: &Cpu, eip: u32) -> bool {
     code_at(cpu, eip, 2).as_deref() == Some(&[0xCD, 0x68])
 }
 
-/// Whether the instruction at `eip` is CLI or STI. The program runs at
-/// level 3 with IOPL 0, so either is a #GP, which Windows 98's VMM takes
-/// and simulates on the system VM's virtual interrupt flag, as it does
-/// for Win16 code in the same VM: the program goes on after it, with no
-/// exception. SafeDisc 2.30's Windows 9x path (Anachronox) brackets its
-/// writes to the IDT with CLI and STI, and fails its checks when they
-/// raise one. The virtual flag isn't kept here: hardware interrupts
-/// reach the program's process as before.
-fn is_interrupt_flag_change(cpu: &Cpu, eip: u32) -> bool {
-    matches!(code_at(cpu, eip, 1).as_deref(), Some([0xFA | 0xFB]))
+/// Pass over the instruction that `code` starts with, if it is one that
+/// only the system may run and that Windows 98 passes over in a program
+/// (fixtures/probe-ring3-privileged): its length, or None for another. The
+/// program runs at level 3 with IOPL 0, so each is a #GP, which the VMM
+/// takes, and the program goes on after the instruction with no exception:
+///
+/// - CLI and STI, which it simulates on the system VM's virtual interrupt
+///   flag. SafeDisc 2.30's Windows 9x path (Anachronox) brackets its
+///   writes to the IDT with them, and fails its checks when they raise an
+///   exception. The virtual flag isn't kept here: hardware interrupts
+///   reach the program's process, or a task, as before.
+/// - Moves to and from the control registers, INVD and HLT. None does
+///   anything: a read leaves the program's register `gpr` as it was, and
+///   a write the control register. Tomb Raider: The Lost Artifact sets a
+///   bit of CR4 so.
+/// - CLTS, which clears CR0's TS. That isn't set here.
+/// - Moves to and from the debug registers. DR0 to DR3 give what any
+///   thread wrote to them (`Win32::written_dr`), and no thread's context
+///   has it. The others leave both registers as they were, so a write to
+///   DR7 turns no breakpoint on.
+///
+/// The others (WBINVD, INVLPG, RDMSR, WRMSR, RDPMC, LGDT, LIDT, LLDT, LTR,
+/// LMSW) fault there too.
+pub(crate) fn pass_over(cpu: &mut Cpu, code: &[u8], gpr: &mut [u32; 8]) -> Option<u32> {
+    // Operand and address size, segment and REP.
+    let is_prefix = |b: &&u8| {
+        matches!(b, 0x26 | 0x2E | 0x36 | 0x3E | 0x64..=0x67 | 0xF2 | 0xF3)
+    };
+    let prefixes = code.iter().take_while(is_prefix).count();
+    let len = match code[prefixes..] {
+        [0xFA | 0xFB | 0xF4, ..] => 1,
+        [0x0F, 0x06 | 0x08, ..] => 2,
+        // The ModRM byte always names registers, whatever its mod says.
+        [0x0F, 0x20 | 0x22, _, ..] => 3,
+        [0x0F, op @ (0x21 | 0x23), modrm, ..] => {
+            let debug = cpu.bus.win32.written_dr.get_mut(modrm as usize >> 3 & 7);
+            let general = &mut gpr[modrm as usize & 7];
+            match debug {
+                Some(debug) if op == 0x21 => *general = *debug,
+                Some(debug) => *debug = *general,
+                None => {}
+            }
+            3
+        }
+        _ => return None,
+    };
+    Some(prefixes as u32 + len)
 }
 
-/// The length of the instruction at `eip` whose #GP, with the error code
-/// `error`, Windows 98's VMM takes without an exception for the program,
-/// which goes on after it: INT 68h (`is_debugger_int`), CLI or STI
-/// (`is_interrupt_flag_change`).
-fn simulated(cpu: &Cpu, error: Option<u32>, eip: u32) -> Option<u32> {
-    match error? {
-        DEBUGGER_INT_ERROR if is_debugger_int(cpu, eip) => Some(2),
-        0 if is_interrupt_flag_change(cpu, eip) => Some(1),
+/// The longest instruction the processor takes.
+pub(crate) const LONGEST: usize = 15;
+
+/// Go on after the instruction of `ctx` whose fault `vector`, with the
+/// error code `error`, Windows 98's VMM takes without an exception for the
+/// program: INT 68h (`is_debugger_int`) or one that it passes over
+/// (`pass_over`), whose fault is #UD (6) if it names a control register
+/// that the processor doesn't have, such as CR1. False for any other.
+fn simulated(cpu: &mut Cpu, vector: u8, error: Option<u32>, ctx: &mut Context) -> bool {
+    let eip = ctx.eip;
+    let len = match (vector, error) {
+        (13, Some(DEBUGGER_INT_ERROR)) if is_debugger_int(cpu, eip) => Some(2),
+        (13, Some(0)) | (6, _) => {
+            // Up to the end of its page, if the next isn't there.
+            let here = LONGEST.min(0x1000 - (eip as usize & 0xFFF));
+            let code = code_at(cpu, eip, LONGEST).or_else(|| code_at(cpu, eip, here));
+            code.and_then(|code| pass_over(cpu, &code, &mut ctx.gpr))
+        }
         _ => None,
+    };
+    if let Some(len) = len {
+        ctx.eip = eip.wrapping_add(len);
     }
+    len.is_some()
 }
 
 /// The hash `memory::retry` tells the faults of one instruction apart by:
@@ -492,6 +587,10 @@ pub fn fault(cpu: &mut Cpu, vector: u8, error: Option<u32>, mut ctx: Context) {
     // `page_in` holds a page (it told `memory::retry` of the instruction).
     if vector == 14 && error.is_some_and(|e| e & 1 == 0) && super::mapping::fault_in(cpu, cpu.cr2) {
         super::memory::hold(&mut cpu.bus, cpu.cr3, cpu.cr2);
+        // A CD drive's time for the page (`cd_speed`) isn't waited for
+        // (#3729). Dropped now, with the drive done by now, it doesn't put
+        // off where the drive's next read starts (`Bus::drop_cd_time`).
+        cpu.bus.drop_cd_time();
         super::system::enter_user(cpu, &ctx);
         return;
     }
@@ -500,10 +599,16 @@ pub fn fault(cpu: &mut Cpu, vector: u8, error: Option<u32>, mut ctx: Context) {
         super::system::enter_user(cpu, &ctx);
         return;
     }
+    // A selector of the Win16 process's LDT (bit 2 of the error code), an
+    // entry of Windows 9x's one LDT, given to the process now.
     if vector == 13
-        && let Some(len) = simulated(cpu, error, ctx.eip)
+        && let Some(e) = error.filter(|e| e & 7 == 4)
+        && crate::win16::flat::share_selector(cpu, e as u16)
     {
-        ctx.eip = ctx.eip.wrapping_add(len);
+        super::system::enter_user(cpu, &ctx);
+        return;
+    }
+    if simulated(cpu, vector, error, &mut ctx) {
         super::system::enter_user(cpu, &ctx);
         return;
     }

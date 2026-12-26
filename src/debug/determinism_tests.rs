@@ -1105,6 +1105,9 @@ fn settings(dir: &Path) -> rust_dos::config::Settings {
     s.fps_cap = rust_dos::frame_cap::DEFAULT;
     s.powervr = Some(rust_dos::powervr::Chip::Pcx2);
     s.capture_dir = dir.join("capture");
+    // The CD drive reads at 4x (`cd_speed`), so the read of the image's
+    // sector 16 waits for the drive and its head is in the state (`CDTM`).
+    s.disk.cd_speed = rust_dos::diskio::CdSpeed::Rated(4);
     s
 }
 
@@ -1253,6 +1256,7 @@ fn mouse(action: MouseAction, x: i32, y: i32) -> InputEvent {
         button: Some("left".into()),
         coords: Coords::Virtual,
         hold_ms: None,
+        settle_ms: None,
     }
 }
 
@@ -1277,22 +1281,50 @@ fn shift_down() -> InputEvent {
         action: super::KeyAction::Down,
         mods: Vec::new(),
         hold_ms: None,
+        extended: false,
     }
 }
 
+/// What a run does beside the script.
+#[derive(Clone, Copy, PartialEq)]
+enum Extra {
+    None,
+    /// A profile starts at the first stop, as `POST /api/profile` starts
+    /// one (the recompiler's translations are thrown away), and ends at
+    /// the last.
+    Profile,
+    /// A `wait_address` for an address the program never reaches is
+    /// queued after the last stop's input, and is still waiting at the
+    /// end. While it waits, the debugger's hook looks at every
+    /// instruction, which runs the machine on the interpreter.
+    Wait,
+}
+
 /// Run the script in `frames`, as the main loop runs the machine in
-/// deterministic mode, and take the machine's state at each stop. With
-/// `profiled`, a profile starts at the first stop, as `POST /api/profile`
-/// starts one (the recompiler's translations are thrown away), and ends at
-/// the last.
-fn run(name: &str, mut frames: Frames, leak: Leak, profiled: bool) -> Vec<Snapshot> {
+/// deterministic mode, and take the machine's state at each stop, with
+/// `extra` beside it.
+fn run(name: &str, mut frames: Frames, leak: Leak, extra: Extra) -> Vec<Snapshot> {
     let (mut cpu, mut hub, mut mode) = machine(name);
     let mut picture = rust_dos::video::Frame::new(rust_dos::video::SCREEN_WIDTH, rust_dos::video::SCREEN_HEIGHT);
     let mut cursor_visible = true;
     let mut host_frames = 0u8;
     let mut sound = Vec::new();
     let mut snapshots = Vec::new();
-    for (input, until_ms) in script() {
+    // The milliseconds run with the wait under way, so with the hook.
+    let mut hooked_ms = 0u64;
+    let script = script();
+    let steps = script.len();
+    for (step, (mut input, until_ms)) in script.into_iter().enumerate() {
+        // At the end of the last stop's input: a wait holds back the input
+        // queued after it.
+        if extra == Extra::Wait && step == steps - 1 {
+            input.push(InputEvent::WaitAddress {
+                lin: "0FFFFFF0".into(),
+                code: None,
+                timeout_ms: Some(60_000),
+                label: Some("never".into()),
+            });
+        }
         if !input.is_empty() {
             reply(&mut cpu, &mut hub, Cmd::Input { events: input, wait: false });
         }
@@ -1307,6 +1339,14 @@ fn run(name: &str, mut frames: Frames, leak: Leak, profiled: bool) -> Vec<Snapsh
             let target = cpu.bus.clock.icount_at_ns(cpu.bus.clock.now_ns() + frames.next_ms() * 1_000_000);
             let end = mode.frame_end(&cpu, target);
             hub.run_deterministic(&mut cpu, &mut mode, hot, end, |cpu, hub, reached| {
+                // In deterministic mode `begin_batch` leaves a wait for an
+                // address out: `run_deterministic` turns the hook on for
+                // each millisecond that starts with one under way. The
+                // address is never reached, so one under way now was under
+                // way through the millisecond that just ran.
+                if hub.wants_address() {
+                    hooked_ms += 1;
+                }
                 if reached.tick {
                     hub.feed_input(cpu);
                     cpu.bus.apply_freezes();
@@ -1340,7 +1380,7 @@ fn run(name: &str, mut frames: Frames, leak: Leak, profiled: bool) -> Vec<Snapsh
         let snapshot = Snapshot::of(&cpu, &picture, &sound);
         assert_eq!(snapshot.ms, until_ms, "{}: the stop is at the time asked for", name);
         snapshots.push(snapshot);
-        if profiled && snapshots.len() == 1 {
+        if extra == Extra::Profile && snapshots.len() == 1 {
             // At the sampler's top rate, spinning, so that even a short run
             // has samples.
             let start = super::profile::Control {
@@ -1352,7 +1392,11 @@ fn run(name: &str, mut frames: Frames, leak: Leak, profiled: bool) -> Vec<Snapsh
             reply(&mut cpu, &mut hub, Cmd::ProfileControl(start));
         }
     }
-    if profiled {
+    if extra == Extra::Wait {
+        assert!(hub.wants_address(), "{}: the wait is still under way", name);
+        assert!(hooked_ms > 0, "{}: the hook looked at instructions", name);
+    }
+    if extra == Extra::Profile {
         let samples = hub.profile.as_ref().expect("the profile runs").samples();
         assert!(
             samples.counts.keys().any(|&w| rust_dos::profile::Loc(w).cs_eip().is_some()),
@@ -1396,9 +1440,9 @@ fn differences(a: &Snapshot, b: &Snapshot) -> Vec<String> {
 /// apart, so that the host's clock is in another second. They use the same
 /// folder, whose paths the state has.
 fn two_runs(name: &str, leak: Leak) -> (Vec<Snapshot>, Vec<Snapshot>) {
-    let a = run(name, Frames::new(16, 25, 0x5EED), leak, false);
+    let a = run(name, Frames::new(16, 25, 0x5EED), leak, Extra::None);
     std::thread::sleep(std::time::Duration::from_millis(1100));
-    let b = run(name, Frames::new(37, 25, 0xF00D), leak, false);
+    let b = run(name, Frames::new(37, 25, 0xF00D), leak, Extra::None);
     (a, b)
 }
 
@@ -1439,6 +1483,32 @@ fn every_device_ends_alike_whatever_the_host_frames_and_time() {
     assert_eq!(&end.segment[at..at + 12], b"a disc made ", "the folder's file");
 }
 
+/// Where the machine's host folders are doesn't change the run: two runs
+/// from folders at other host paths differ only in the parts that hold
+/// those paths. The tests' folder has the test process's number in it,
+/// and a folder mounted as a CD used to put its files on the disc by a
+/// hash of their host paths, so the CD's seek times, and all that came
+/// after them, changed from one process to another.
+#[test]
+fn every_device_ends_alike_wherever_the_host_folders_are() {
+    let frames = || Frames::new(16, 25, 0x5EED);
+    let a = run("place", frames(), Leak::None, Extra::None);
+    let b = run("place-in-a-folder-with-a-longer-name", frames(), Leak::None, Extra::None);
+    // The paths are in DOS's drives (`DOS.disk`) and in what each drive's
+    // mount gave the machine (`OWNS`, savestate/owners.rs), whose code is
+    // over them, and the headers of both sections have their lengths.
+    let held = ["DOS (", "DOS.disk (", "OWNS ("];
+    let paths = |d: &String| held.iter().any(|part| d.starts_with(part));
+    for (x, y) in a.iter().zip(&b) {
+        let differ: Vec<String> = differences(x, y).into_iter().filter(|d| !paths(d)).collect();
+        assert!(differ.is_empty(), "at {} ms the runs differ in: {}", x.ms, differ.join(", "));
+        assert_eq!(x.executed, y.executed, "at {} ms", x.ms);
+        assert!(x.picture == y.picture, "at {} ms the pictures differ", x.ms);
+        assert!(x.sound == y.sound, "at {} ms the sound differs", x.ms);
+    }
+    assert_eq!(a.len(), b.len());
+}
+
 /// A profile only watches the machine: a run with one started at the first
 /// stop ends each stop as a run without, on the interpreter and (with
 /// `RUST_DOS_CORE=dynamic`, as CI runs the tests a second time) on the
@@ -1448,8 +1518,8 @@ fn every_device_ends_alike_whatever_the_host_frames_and_time() {
 #[test]
 fn a_profile_leaves_the_machine_as_it_would_be() {
     let _one = super::profile::ONE_PROFILE.lock().unwrap_or_else(|e| e.into_inner());
-    let plain = run("profile", Frames::new(16, 25, 0x5EED), Leak::None, false);
-    let profiled = run("profile", Frames::new(16, 25, 0x5EED), Leak::None, true);
+    let plain = run("profile", Frames::new(16, 25, 0x5EED), Leak::None, Extra::None);
+    let profiled = run("profile", Frames::new(16, 25, 0x5EED), Leak::None, Extra::Profile);
     for (x, y) in plain.iter().zip(&profiled) {
         let differ = differences(x, y);
         assert!(differ.is_empty(), "at {} ms the profiled run differs in: {}", x.ms, differ.join(", "));
@@ -1458,6 +1528,29 @@ fn a_profile_leaves_the_machine_as_it_would_be() {
         assert!(x.sound == y.sound, "at {} ms the sound differs", x.ms);
     }
     assert_eq!(plain.len(), profiled.len());
+}
+
+/// A `wait_address` under way runs the machine on the interpreter, as the
+/// debugger's hook looks at every instruction (#3327). The program has to
+/// see the same as without it, so that a plan's waits don't change the
+/// scene they wait in.
+#[test]
+fn a_queued_wait_leaves_the_machine_as_it_would_be() {
+    let plain = run("wait", Frames::new(16, 25, 0x5EED), Leak::None, Extra::None);
+    let waiting = run("wait", Frames::new(16, 25, 0x5EED), Leak::None, Extra::Wait);
+    for (x, y) in plain.iter().zip(&waiting) {
+        let differ = differences(x, y);
+        assert!(
+            differ.is_empty(),
+            "at {} ms the run with a wait differs in: {}",
+            x.ms,
+            differ.join(", ")
+        );
+        assert_eq!(x.executed, y.executed, "at {} ms", x.ms);
+        assert!(x.picture == y.picture, "at {} ms the pictures differ", x.ms);
+        assert!(x.sound == y.sound, "at {} ms the sound differs", x.ms);
+    }
+    assert_eq!(plain.len(), waiting.len());
 }
 
 /// A test that can't fail proves nothing: with the machine's clock the
@@ -1491,14 +1584,18 @@ const ABSENT_SECTIONS: &[(&str, &str)] = &[
     ("IDE", "the IDE channels are a booted system's"),
     ("FDC", "the floppy disk controller is a booted system's"),
     ("SHRD", "shared disks are a booted system's"),
-    ("SBHS", "the SB 2.0's and SB Pro's high-speed mode: the machine's AWE32 has none"),
+    ("SBHS", "a high-speed command's transfer (90h, 91h, 98h, 99h), which the program doesn't start"),
     ("PNP", "the ISA Plug and Play card is a ViBRA16C: the machine's card is an AWE32"),
     ("CMS", "the CMS chips are a Game Blaster's or an SB 2.0's: the machine's card is an AWE32"),
     ("VFX1", "the VFX1 headset is a VR headset's: its tracking is the host's, as the VR pads are"),
     ("W32", "the built-in Windows runs Win32 programs, which the run doesn't start"),
     ("RTCA", "the clock's alarm, which the run's program never enables"),
     ("LOCK", "file region locks (INT 21h AH=5Ch), which the run's program never takes"),
+    ("LABL", "labels SetVolumeLabelA gave drives: the run starts no Win32 program"),
     ("ALIA", "host folders' aliases other than those made afresh: the run makes no long names"),
+    ("ODSC", "the discs of open files that aren't in their drives: the run changes no disc"),
+    ("JOIN", "the discs that joined a drive's own: the run changes no disc"),
+    ("DIMG", "the disk images written to are a booted system's"),
 ];
 
 /// Parts of the save state that the run doesn't change, and why.
@@ -1526,6 +1623,8 @@ const STILL: &[(&str, &str)] = &[
     ("DOS.disk_io", "the disk's speed settings, and the time charged until the next instruction takes it"),
     ("CDHD", "MSCDEX's heads: the run's CD drive is a folder, which has no sectors to seek"),
     ("VCPI", "VCPI's pages and PIC vectors: the run's program uses no DOS extender"),
+    ("MCUR", "the mouse cursor a program defined (INT 33h AX=0009h): the run's program defines none"),
+    ("MTXT", "the mouse's text cursor (INT 33h AX=000Ah): the run's program defines none"),
     ("ENV", "the settings' environment variables"),
     ("SEP", "the SYSENTER MSRs, which only a Pentium II's WRMSR sets"),
     ("SSE", "the SSE registers and MXCSR, which only a Pentium III's instructions set"),
@@ -1534,6 +1633,7 @@ const STILL: &[(&str, &str)] = &[
     ("RC", "RC waiting to come back after a command line it ran, which the run doesn't start"),
     ("ANSI", "the console's ANSI.SYS state: the run's program writes no escape sequences"),
     ("KEYQ", "queued keys INT 09h hasn't taken yet, none left at the stops"),
+    ("GFIX", "the game fixes that applied: no fix is for the run's program"),
 ];
 
 /// The `Bus` fields saved as a section of their own (or in one with the
@@ -1563,6 +1663,8 @@ const SECTION_FIELDS: &[(&str, &str)] = &[
     ("vfx1", "VFX1"),
     ("win32", "W32"),
     ("frame_cap", "PACE"),
+    ("game_fixes_applied", "GFIX"),
+    ("video_cost", "VBUS"),
 ];
 
 /// The tags of the sections the save state's code writes.
@@ -1592,7 +1694,7 @@ fn saved_bus_fields() -> Vec<String> {
 /// run fails here.
 #[test]
 fn the_run_reaches_every_part_of_the_machine() {
-    let snapshots = run("coverage", Frames::new(16, 25, 0xC0FE), Leak::None, false);
+    let snapshots = run("coverage", Frames::new(16, 25, 0xC0FE), Leak::None, Extra::None);
     let (prompt, during) = snapshots.split_first().unwrap();
     let parts: BTreeSet<&str> = snapshots.iter().flat_map(|s| s.parts.iter().map(|(n, _)| n.as_str())).collect();
     let sections: BTreeSet<&str> = parts.iter().map(|p| p.split('.').next().unwrap()).collect();

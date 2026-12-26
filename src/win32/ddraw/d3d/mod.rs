@@ -634,7 +634,7 @@ fn made_ex(object: &Object) -> bool {
 
 /// The vtable whose reference count the interface `vtable` of the
 /// object `id` counts on, if not its own.
-pub fn shares(cpu: &mut Cpu, id: u32, vtable: usize) -> Option<usize> {
+pub fn shares(cpu: &mut Cpu, id: u32, vtable: usize, from: Option<usize>) -> Option<usize> {
     let object = state(cpu).object(id)?;
     if object.d3d.is_some() {
         return object.ifaces.first().map(|i| i.vtable as usize);
@@ -642,7 +642,19 @@ pub fn shares(cpu: &mut Cpu, id: u32, vtable: usize) -> Option<usize> {
     match vtable {
         V_D3D1 | V_D3D2 | V_D3D3 => Some(V_DD1),
         V_D3D7 => Some(V_DD7),
-        V_TEXTURE1 | V_TEXTURE2 => Some(V_SURFACE1),
+        V_TEXTURE1 | V_TEXTURE2 => {
+            // On texture render targets, the first query for each
+            // texture interface fixes its counter, even after Release.
+            // See fixtures/probe-d3drm-device, texture_control.
+            let both = super::surface::DDSCAPS_TEXTURE | super::surface::DDSCAPS_3DDEVICE;
+            if from == Some(super::V_SURFACE4)
+                && object.surface.as_ref().is_some_and(|s| s.caps[0] & both == both)
+            {
+                Some(super::V_SURFACE4)
+            } else {
+                Some(V_SURFACE1)
+            }
+        }
         _ => None,
     }
 }
@@ -704,6 +716,24 @@ pub fn query(
         return None;
     }
     let d3d = object.d3d.as_ref()?;
+    // The v1 interface obtained from a surface is a view of that
+    // surface. A CreateDevice result queried for v1 is independent.
+    // See fixtures/probe-d3d-surface-device, queries 0 through 5.
+    if vtable == V_DEVICE1 && object.creator != 0 {
+        if *iid == IID_DEVICE1 || *iid == IID_DEVICE2 || *iid == IID_DEVICE3 {
+            return Some(Err(super::DDERR_INVALIDPARAMS));
+        }
+        if *iid == com::IID_IUNKNOWN || *iid == super::IID_SURFACE1 || *iid == super::IID_SURFACE4
+        {
+            let view = if *iid == super::IID_SURFACE4 {
+                super::V_SURFACE4
+            } else {
+                V_SURFACE1
+            };
+            let (_, target) = super::this(cpu, object.creator)?;
+            return Some(Err(super::give(cpu, target, view, out)));
+        }
+    }
     let kinds: &[(Guid, usize)] = if d3d.device.is_some() {
         let version = d3d.device.as_ref().map_or(7, |d| d.version);
         if version == 7 {

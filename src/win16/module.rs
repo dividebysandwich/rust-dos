@@ -18,7 +18,12 @@
 //! and SetOwner into the loader's table at the start of that segment,
 //! calls its BootApp with the module and the open file, then its
 //! LoadAppSeg for each segment BootApp didn't load. The loader writes
-//! the segments' handles into the module database.
+//! the segments' handles into the module database. A library's loader
+//! runs before its entry point, and before the loader of a module that
+//! imports from it, whose imports get their addresses then. A program's
+//! runs when its task first runs, which then starts at its entry point
+//! with the stack and automatic data segment the loader allocated
+//! (`task::boot_program`).
 //!
 //! The relocations, the prologues and the self-loading are ported from
 //! Wine's krnl386 ne_segment.c and ne_module.c (LGPL 2.1 or later,
@@ -60,6 +65,32 @@ impl From<LoadError> for String {
     }
 }
 
+/// LoadLibrary and LoadModule with a null parameter block. A Win32
+/// client task has no executable of its own. On Windows 98 SE it
+/// searches beside the caller for both the DLL and its imports. It
+/// takes the requested file name literally, even without an extension.
+/// Its imports still name modules (fixtures/probe-win16-client-dir).
+pub(super) fn load_library(
+    cpu: &mut Cpu,
+    name: &str,
+    inits: &mut Vec<usize>,
+) -> Result<usize, LoadError> {
+    let pid = super::flat::served_pid(cpu);
+    if pid == cpu.bus.win32.win16.pid {
+        return load(cpu, name, &task_dir(cpu), inits);
+    }
+    let dir = cpu
+        .bus
+        .win32
+        .processes
+        .iter()
+        .find(|p| p.id == pid)
+        .and_then(|p| p.modules.first())
+        .map(|m| crate::win32::loader::directory_of(&m.path))
+        .unwrap_or_default();
+    load_named(cpu, name, &dir, inits, true)
+}
+
 /// Load the module `name` (a module name, or a file's name or path) for
 /// a task whose executable is in the directory `dir` (`find_file`): one
 /// loaded already, a system module, or the file found where Windows
@@ -78,8 +109,18 @@ pub fn load(
     dir: &str,
     inits: &mut Vec<usize>,
 ) -> Result<usize, LoadError> {
+    load_named(cpu, name, dir, inits, false)
+}
+
+fn load_named(
+    cpu: &mut Cpu,
+    name: &str,
+    dir: &str,
+    inits: &mut Vec<usize>,
+    literal: bool,
+) -> Result<usize, LoadError> {
     let before = cpu.bus.win32.win16.modules.len();
-    match find_or_load(cpu, name, dir, inits) {
+    match find_or_load(cpu, name, dir, inits, literal) {
         Ok(index) => {
             let handle = cpu.bus.win32.win16.modules[index].handle;
             add_user(cpu, handle);
@@ -104,13 +145,26 @@ fn find_or_load(
     name: &str,
     dir: &str,
     inits: &mut Vec<usize>,
+    literal: bool,
 ) -> Result<usize, LoadError> {
     let file_name = name.rsplit(['\\', '/', ':']).next().unwrap_or(name);
     let (loaded, builtin) = find_loaded(cpu, name);
     if let Some(i) = loaded {
         return Ok(i);
     }
-    if let Some(index) = builtin {
+    // The built-in DISPDIB supplies the raw VGA calls. Keep the existing
+    // search for a native DLL, which can also display supplied bitmaps.
+    // A program's own OLESVR has the conversation with clients that the
+    // built-in one lacks. It is taken wherever `search_paths` finds it,
+    // the system folder included, where Windows has its own.
+    let own_first = |i: usize| ["DISPDIB", "OLESVR"].contains(&builtin::MODULES[i].name);
+    let file = if builtin.is_none_or(own_first) {
+        let expanded = (!literal).then(|| with_extension(name, "DLL"));
+        find_file(cpu, expanded.as_deref().unwrap_or(name), dir, builtin)
+    } else {
+        None
+    };
+    if let Some(index) = builtin.filter(|_| file.is_none()) {
         let image = builtin::image(cpu, index);
         let path = format!(
             "{}\\{}",
@@ -119,7 +173,7 @@ fn find_or_load(
         );
         return load_file(cpu, image, &path, Some(index as u16), dir, inits);
     }
-    let Some((path, file)) = find_file(cpu, name, dir) else {
+    let Some((path, file)) = file else {
         return Err(LoadError::new(
             ERROR_FILE_NOT_FOUND,
             format!("{} can't be found.", file_name),
@@ -154,19 +208,14 @@ fn find_loaded(cpu: &Cpu, name: &str) -> (Option<usize>, Option<usize>) {
     let module_name = builtin.map_or(module_name, |i| {
         builtin::MODULES[i].name.to_ascii_uppercase()
     });
-    let by_file = |m: &Module16| {
-        file_name.contains('.')
-            && m.path
-                .rsplit(['\\', '/', ':'])
-                .next()
-                .is_some_and(|f| f.eq_ignore_ascii_case(file_name))
-    };
+    let by_file = |m: &Module16| file_name.contains('.') && loaded_from(m, file_name);
     // A loaded module is found by the name of the file asked for, with
-    // or without a path, as KERNEL finds it (Wine's
-    // NE_GetModuleByFilename): the base name of a loaded module's file, or
-    // the base name without its extension as a module name. The name
-    // inside the file asked for is never compared, so another file whose
-    // module has a loaded module's name loads as a module of its own.
+    // or without a path, as Windows 98 SE's KERNEL finds it
+    // (fixtures/probe-win16-gdi-bitmap): the base name of a loaded
+    // module's file, its extension included, or the base name without its
+    // extension as a module name. The name inside the file asked for is
+    // never compared, so another file whose module has a loaded module's
+    // name loads as a module of its own.
     // Sierra's setup copies itself to _SETUP.EXE and its resources to
     // SETUPL.DLL, whose modules are all named SETUP, and runs the copy
     // while it waits for it to end.
@@ -192,15 +241,15 @@ fn find_loaded(cpu: &Cpu, name: &str) -> (Option<usize>, Option<usize>) {
 /// without it calls IncExeUsage and returns MyGetInstance, which is the
 /// segment table's DGROUP entry for a SINGLEDATA module and the module's
 /// handle for one without automatic data.) None when the module isn't
-/// loaded, is a library or a system module, or is MULTIPLEDATA, which
-/// `task::create_task` loads, refuses or starts as a new task.
+/// loaded or is MULTIPLEDATA, which `task::create_task` loads or starts
+/// as a new task, and for a library or a system module, which
+/// `loaded_library` takes.
 pub fn loaded_single_instance(cpu: &mut Cpu, path: &str) -> Option<u16> {
     let index = find_loaded(cpu, path).0?;
     let m = &cpu.bus.win32.win16.modules[index];
     // The built-in KERNEL, USER and GDI are programs by their flags, but
     // Windows 98's KRNL386.EXE, USER.EXE and GDI.EXE are libraries (flags
-    // 8301h), which this path doesn't take: `task::create_task` refuses
-    // them, as it does a library (#1987).
+    // 8301h).
     if m.flags & (ne::LIBMODULE | ne::MULTIPLEDATA) != 0 || m.builtin.is_some() {
         return None;
     }
@@ -212,6 +261,31 @@ pub fn loaded_single_instance(cpu: &mut Cpu, path: &str) -> Option<u16> {
     };
     add_user(cpu, handle);
     Some(instance)
+}
+
+/// What LoadModule and WinExec give for the library or system module
+/// `name` that is loaded already: its module counts one user more
+/// (`add_user`), and its instance is given, the handle of its data
+/// segment, with no task started, as Windows 98 SE and Windows for
+/// Workgroups 3.11 do (fixtures/probe-win16-gdi-bitmap), whatever file
+/// the name's folder and extension are of. GDI's segment then has its
+/// bitmaps (`gdi_heap::fill_gdi`). None when no library is loaded by that
+/// name.
+pub fn loaded_library(cpu: &mut Cpu, name: &str) -> Option<u16> {
+    let index = find_loaded(cpu, name).0?;
+    let m = &cpu.bus.win32.win16.modules[index];
+    if m.flags & ne::LIBMODULE == 0 && m.builtin.is_none() {
+        return None;
+    }
+    let (handle, dgroup) = (m.handle, m.dgroup);
+    // A state saved by a build whose GDI had no data segment: a program
+    // that got its module's handle would look for its bitmaps there.
+    if m.builtin.is_some() && m.name == "GDI" && dgroup == 0 {
+        return None;
+    }
+    add_user(cpu, handle);
+    crate::win32::shims::win31::gdi_heap::reached(cpu, dgroup);
+    Some(instance_of(cpu, index))
 }
 
 /// Where Windows 95 and 98 keep the 16-bit DLLs they look for in the
@@ -264,8 +338,17 @@ fn in_system_dir(cpu: &Cpu, name: &str) -> bool {
         })
 }
 
-fn file_name_of(path: &str) -> &str {
+/// The name of the file at `path`, without its drive and directory.
+pub(super) fn file_name_of(path: &str) -> &str {
     path.rsplit(['\\', '/', ':']).next().unwrap_or(path)
+}
+
+/// Whether the module `m` was loaded from a file named `file` (with no
+/// directory), in any case, as KERNEL compares a name with the file in a
+/// module's OFSTRUCT. An empty name, as of a path that ends in a
+/// backslash, names no file.
+pub(super) fn loaded_from(m: &Module16, file: &str) -> bool {
+    !file.is_empty() && file_name_of(&m.path).eq_ignore_ascii_case(file)
 }
 
 /// The directory of the running task's program: where the libraries it
@@ -320,7 +403,7 @@ fn search_paths(cpu: &mut Cpu, name: &str, dir: &str) -> Vec<String> {
 }
 
 /// `name` with the extension `ext` added if its file name has none, as
-/// LoadLibrary adds ".DLL" and LoadModule ".EXE".
+/// for ".DLL" on imported module names and ".EXE" on program names.
 fn with_extension(name: &str, ext: &str) -> String {
     if file_name_of(name).contains('.') {
         name.to_string()
@@ -330,13 +413,26 @@ fn with_extension(name: &str, ext: &str) -> String {
 }
 
 /// The library `name` and its path, found where LoadLibrary looks for it
-/// (`search_paths`), with ".DLL" added to a name without an extension.
-/// Only an NE file is taken.
-fn find_file(cpu: &mut Cpu, name: &str, dir: &str) -> Option<(String, Vec<u8>)> {
-    let name = with_extension(name, "DLL");
-    search_paths(cpu, &name, dir).into_iter().find_map(|path| {
-        let file = cpu.read_program_file(&path)?;
-        ne::is_ne(&file).then(|| (path, file.to_vec()))
+/// (`search_paths`).
+/// Only an NE file is taken. Skip the built-in file `fallback` during
+/// this search, so its SYSTEM entry does not hide a native DLL.
+fn find_file(
+    cpu: &mut Cpu,
+    name: &str,
+    dir: &str,
+    fallback: Option<usize>,
+) -> Option<(String, Vec<u8>)> {
+    search_paths(cpu, name, dir).into_iter().find_map(|path| {
+        let file = cpu.peek_program_file(&path)?;
+        if !ne::is_ne(&file) {
+            // Passed over once its headers show it isn't an NE file: only
+            // they are read.
+            cpu.charge_program_read(&path, crate::diskio::headers_len(&file) as u32);
+            return None;
+        }
+        cpu.charge_program_read(&path, crate::diskio::program_image_len(&file, true) as u32);
+        (!fallback.is_some_and(|i| builtin::of_file(&file) == Some(i)))
+            .then(|| (path, file.to_vec()))
     })
 }
 
@@ -351,7 +447,10 @@ pub(super) fn find_program(cpu: &mut Cpu, name: &str) -> Option<(String, crate::
     let name = with_extension(name, "EXE");
     let dir = task_dir(cpu);
     search_paths(cpu, &name, &dir).into_iter().find_map(|path| {
-        let file = cpu.read_program_file(&path)?;
+        // Its headers show what it is: what loads it reads the rest
+        // (`load`, CreateProcess, the DOS machine's EXEC).
+        let file = cpu.peek_program_file(&path)?;
+        cpu.charge_program_read(&path, crate::diskio::headers_len(&file) as u32);
         Some((path, file))
     })
 }
@@ -394,13 +493,6 @@ fn load_file(
         return Err(bad(format!("{} is an OS/2 program.", file_name)));
     }
     let self_loading = parsed.flags & ne::SELFLOAD != 0;
-    if self_loading && !parsed.is_dll() {
-        return Err(bad(format!(
-            "{} is a program that loads its own segments, which the built-in Windows \
-             doesn't support yet.",
-            file_name
-        )));
-    }
     if self_loading && parsed.segments.first().is_none_or(|s| s.offset == 0) {
         return Err(bad(format!("{} has no loader segment.", file_name)));
     }
@@ -409,6 +501,32 @@ fn load_file(
     // Metal Marines, set the D bit of its selector themselves with DPMI
     // functions 000Bh and 000Ch.
     let name = parsed.name().to_ascii_uppercase();
+    // The game fixes that patch the program's code segments as they load
+    // (`game_fixes::Kind::Win16ProgramAtLoad`).
+    let mut fixes = if builtin.is_none() && cpu.bus.game_fixes {
+        let bus = &cpu.bus;
+        crate::game_fixes::win16_fixes(path, file.len(), |fix| bus.game_fix_enabled(fix))
+    } else {
+        Vec::new()
+    };
+    // Every segment's pieces are checked before any segment is patched.
+    fixes.retain(|&(fix, patches)| {
+        let contents = |n: u8| {
+            let seg = parsed.segments.get(n.checked_sub(1)? as usize)?;
+            if self_loading && n > 1 {
+                return None;
+            }
+            Some((seg.contents(&file).ok()?, seg.size()))
+        };
+        let Some(n) = crate::game_fixes::win16_unshipped(patches, contents) else {
+            return true;
+        };
+        cpu.bus.log_string(&format!(
+            "[game fix] {}: {} ({}): {} not patched: segment {}'s code isn't the game's",
+            fix.name, fix.game, fix.reason, path, n
+        ));
+        false
+    });
 
     // The module database.
     let database = database(&parsed, path);
@@ -439,6 +557,10 @@ fn load_file(
             continue;
         }
         let mut size = seg.size();
+        for (_, patches) in &fixes {
+            let added = crate::game_fixes::win16_added(patches, i as u8 + 1, seg.size());
+            size = (size + added).min(0x1_0000);
+        }
         if parsed.auto_data as usize == i + 1 {
             let mut extra = parsed.heap as u32;
             if parsed.ss_sp.0 == parsed.auto_data || parsed.ss_sp.0 == 0 {
@@ -506,7 +628,7 @@ fn load_file(
     };
     let mut deps = Vec::new();
     for dep in &parsed.module_refs {
-        match find_or_load(cpu, dep, &dir, inits) {
+        match find_or_load(cpu, dep, &dir, inits, false) {
             Ok(i) => deps.push(cpu.bus.win32.win16.modules[i].handle),
             Err(e) => {
                 let message = format!("{} needs {}: {}", file_name, dep, e.message);
@@ -527,10 +649,20 @@ fn load_file(
         if self_loading && i > 0 {
             break;
         }
-        let Ok(data) = seg.data(&file) else {
-            continue;
+        let mut bytes = match seg.contents(&file) {
+            Ok(bytes) => bytes,
+            Err(e) => {
+                // Iterated records that run past the data or expand past
+                // 64 KB: the segment stays zeroed, and the log says why.
+                cpu.bus.log_string(&format!(
+                    "[W16] {}: segment {} not loaded: {}",
+                    name,
+                    i + 1,
+                    e
+                ));
+                continue;
+            }
         };
-        let mut bytes = data.to_vec();
         bytes.resize((segments[i].size as usize).max(bytes.len()), 0);
         let relocations = seg.relocations(&file).unwrap_or_default();
         relocate(
@@ -541,9 +673,47 @@ fn load_file(
             &mut bytes,
             &relocations,
             index,
+            None,
         );
         if !seg.is_data() {
             patch_prologues(&parsed, i as u8 + 1, &mut bytes, dgroup_sel);
+        }
+        for (fix, patches) in &fixes {
+            let selector = |n: u8| Some(segments.get(n.checked_sub(1)? as usize)?.selector);
+            // A function of a module the program imports from, as its
+            // relocations get it.
+            let import = |module: &str, ordinal: u16| {
+                let i = parsed
+                    .module_refs
+                    .iter()
+                    .position(|m| m.eq_ignore_ascii_case(module))?;
+                Some(entry_point(cpu, *deps.get(i)?, ordinal)).filter(|&a| a != 0)
+            };
+            let patched = crate::game_fixes::patch_win16_segment(
+                patches,
+                i as u8 + 1,
+                seg.size(),
+                &mut bytes,
+                selector,
+                import,
+            );
+            if let Some(patched) = patched {
+                let what = if patched {
+                    cpu.bus.game_fix_applied(fix.name);
+                    "patched as it loads"
+                } else {
+                    "not patched: its code isn't the game's"
+                };
+                cpu.bus.log_string(&format!(
+                    "[game fix] {}: {} ({}): {} segment {} {}",
+                    fix.name,
+                    fix.game,
+                    fix.reason,
+                    path,
+                    i + 1,
+                    what
+                ));
+            }
         }
         if let Some(a) = global::get(cpu, segments[i].handle) {
             bytes.truncate(a.size as usize);
@@ -552,6 +722,9 @@ fn load_file(
     }
     if self_loading {
         fill_loader_table(cpu, segments[0].selector);
+    }
+    if builtin.is_some_and(|i| builtin::MODULES[i as usize].name == "KERNEL") {
+        super::thhook::init(cpu, db);
     }
     if parsed.is_dll() && builtin.is_none() {
         inits.push(index);
@@ -601,11 +774,13 @@ fn free_segments(cpu: &mut Cpu, segments: &[Segment16]) {
     }
 }
 
-/// Set the owner of the block `handle`.
+/// Set the owner of the block `handle`, a module or a task that has it as
+/// one it allocated. `global::give` is FarSetOwner's.
 pub(super) fn set_owner(cpu: &mut Cpu, handle: u16, owner: u16) {
     let sel = global::handle_to_sel(handle);
     if let Some(a) = cpu.bus.win32.win16.arena.get_mut(&ldt::index(sel)) {
         a.owner = owner;
+        *a.owner_given = false;
     }
 }
 
@@ -625,23 +800,34 @@ pub fn entry_point(cpu: &Cpu, module: u16, ordinal: u16) -> u32 {
         else {
             return 0;
         };
+        // An entry that the module's code segment, from an older table,
+        // has no stub for: the build that made it didn't have the entry,
+        // so the module doesn't export it, and its program finds it
+        // missing. That goes for a constant and a variable as for a
+        // function, since every entry of the table has a stub's place.
+        let Some(offset) = builtin::stub_offset(m, i) else {
+            return 0;
+        };
         return match apis[i].run {
             builtin::Run::Value(f) => (CONSTANT_SEL as u32) << 16 | f(cpu) as u32,
-            builtin::Run::Data(_) => {
-                let sel = m.segments.get(1).map_or(0, |s| s.selector);
+            // A variable the module's data segment holds. KERNEL's code
+            // segment has room for stubs past its own, so in a state
+            // saved since #1599 a variable appended later still has a
+            // stub's place, but the data segment the older build made
+            // has no room for it, or the module has none.
+            builtin::Run::Data(bytes) => {
                 let offset = builtin::data_offset(builtin::MODULES[b as usize], i);
+                match m.segments.get(1) {
+                    Some(s) if offset as u32 + bytes.len() as u32 <= s.size => {
+                        ((s.selector as u32) << 16) | offset as u32
+                    }
+                    _ => 0,
+                }
+            }
+            _ => {
+                let sel = m.segments.first().map_or(0, |s| s.selector);
                 ((sel as u32) << 16) | offset as u32
             }
-            _ => match builtin::stub_offset(m, i) {
-                Some(offset) => {
-                    let sel = m.segments.first().map_or(0, |s| s.selector);
-                    ((sel as u32) << 16) | offset as u32
-                }
-                // A function the module's code segment, from an older
-                // table, lacks: the module didn't export it, and its
-                // program finds the function missing.
-                None => 0,
-            },
         };
     }
     let parsed = match parsed_of(cpu, m) {
@@ -658,6 +844,22 @@ pub fn entry_point(cpu: &Cpu, module: u16, ordinal: u16) -> u32 {
         Some(ne::Entry::Constant { value, .. }) => (CONSTANT_SEL as u32) << 16 | value as u32,
         _ => 0,
     }
+}
+
+/// EntryAddrProc's answer, which a self-loading module's loader
+/// relocates its segments with (`fill_loader_table`): `entry_point`, or
+/// for an ordinal of a system module that the built-in one lacks, the
+/// stub a relocation to it gets (`relocate`), which ends the program if
+/// it is called. Windows' own modules have those ordinals, and a loader
+/// that gets 0 for one fails to load the segment, as GeoSafari's does.
+pub fn loader_entry_point(cpu: &mut Cpu, module: u16, ordinal: u16) -> u32 {
+    let a = entry_point(cpu, module, ordinal);
+    let builtin = super::module_index(cpu, module)
+        .is_some_and(|i| cpu.bus.win32.win16.modules[i].builtin.is_some());
+    if a == 0 && builtin && ordinal != 0 {
+        return unresolved(cpu, module, &format!("#{}", ordinal));
+    }
+    a
 }
 
 /// The ordinal of the entry point named `name` of the module `module`.
@@ -690,9 +892,28 @@ pub fn parsed_of(cpu: &Cpu, m: &Module16) -> Option<ne::Module> {
     }
 }
 
+/// The W32 section's version that saves `Loaders`.
+pub const LOADERS_SAVED: u16 = 225;
+
+/// What the loaders of self-loading modules leave for later.
+#[derive(Clone, Debug, Default)]
+pub struct Loaders {
+    /// The modules whose loader has started and not ended.
+    running: Vec<u16>,
+    /// The modules with imports still as their file has them (`relocate`),
+    /// each with the library whose loader they wait for.
+    waiting: Vec<(u16, u16)>,
+}
+
+crate::state_fields!(Loaders { running, waiting });
+
 /// Write the relocations `relocations` of a segment, whose bytes are
 /// `bytes`, of the module `parsed` (whose segments are `segments` and
-/// whose imports `deps`).
+/// whose imports `deps`). The imports from a library whose own loader
+/// hasn't run yet have no addresses: they stay as the file has them
+/// until it has, and are written then (`relocate_imports`), with
+/// `booted` that library, the only one whose relocations are written.
+#[allow(clippy::too_many_arguments)]
 fn relocate(
     cpu: &mut Cpu,
     parsed: &ne::Module,
@@ -701,9 +922,32 @@ fn relocate(
     bytes: &mut [u8],
     relocations: &[ne::Relocation],
     index: usize,
+    booted: Option<u16>,
 ) {
     let self_handle = cpu.bus.win32.win16.modules[index].handle;
+    let waiting: Vec<bool> = deps
+        .iter()
+        .map(|&d| waits_for_loader(cpu, d) && d != self_handle)
+        .collect();
     for r in relocations {
+        let from = match &r.target {
+            ne::Target::Ordinal { module, .. } | ne::Target::Name { module, .. } => {
+                (*module as usize).checked_sub(1)
+            }
+            _ => None,
+        };
+        let skip = match booted {
+            Some(library) => from.and_then(|i| deps.get(i)) != Some(&library),
+            None => from.is_some_and(|i| waiting.get(i) == Some(&true)),
+        };
+        if skip {
+            let library = from.and_then(|i| deps.get(i)).copied().unwrap_or(0);
+            let waiting = &mut cpu.bus.win32.win16.loaders.waiting;
+            if booted.is_none() && !waiting.contains(&(self_handle, library)) {
+                waiting.push((self_handle, library));
+            }
+            continue;
+        }
         let address = match &r.target {
             ne::Target::Ordinal { module, ordinal } => {
                 let dep = (*module as usize)
@@ -991,7 +1235,7 @@ pub fn release(cpu: &mut Cpu, handle: u16) {
         let m = &mut cpu.bus.win32.win16.modules[index];
         // The system's own modules stay; the other built-in libraries go
         // when the last user frees them, as DLLs do.
-        if m.builtin.is_some() && SYSTEM_MODULES.contains(&m.name.as_str()) {
+        if is_system(m) {
             m.refs = m.refs.saturating_sub(1).max(1);
             continue;
         }
@@ -1005,6 +1249,23 @@ pub fn release(cpu: &mut Cpu, handle: u16) {
             unload(cpu, index);
         }
     }
+}
+
+/// The handles of the modules `release(handle)` would take away, in the
+/// order it takes them: those whose only user is the one letting go.
+pub fn going(cpu: &Cpu, handle: u16) -> Vec<u16> {
+    let modules = &cpu.bus.win32.win16.modules;
+    users_of(cpu, handle)
+        .into_iter()
+        .map(|index| &modules[index])
+        .filter(|m| !is_system(m) && m.refs <= 1)
+        .map(|m| m.handle)
+        .collect()
+}
+
+/// Whether `m` is one of the system's own modules, which stay loaded.
+fn is_system(m: &Module16) -> bool {
+    m.builtin.is_some() && SYSTEM_MODULES.contains(&m.name.as_str())
 }
 
 /// The W32 section's version that first counts a Win16 module's users
@@ -1049,6 +1310,11 @@ pub(crate) fn recount_users(modules: &mut [Module16]) {
 fn unload(cpu: &mut Cpu, index: usize) {
     free_classes(cpu, index);
     let m = cpu.bus.win32.win16.modules.remove(index);
+    let loaders = &mut cpu.bus.win32.win16.loaders;
+    loaders.running.retain(|&module| module != m.handle);
+    loaders
+        .waiting
+        .retain(|&(importer, library)| importer != m.handle && library != m.handle);
     // The tasks of it that ended hold neither it nor its data segment
     // from now on, whose handles a module loaded later may get.
     for t in &mut cpu.bus.win32.win16.tasks {
@@ -1068,9 +1334,26 @@ fn unload(cpu: &mut Cpu, index: usize) {
         global::free(cpu, s.handle);
     }
     global::free_owned(cpu, m.handle);
+    for a in cpu.bus.win32.win16.arena.values_mut() {
+        if a.resource.is_some_and(|block| block.origin().0 == m.handle) {
+            a.resource.0 = None;
+        }
+    }
     global::free(cpu, m.handle);
     if m.builtin.is_some() && m.name == "COMPOBJ" {
         super::ole2::unloaded(cpu);
+    }
+    if m.builtin.is_some() && m.name == "MSVIDEO" {
+        super::icm::unload(cpu);
+    }
+    if m.builtin.is_some() && m.name == "DISPDIB" {
+        super::dispdib::unload(cpu);
+    }
+    if m.builtin.is_some() && m.name == "OLESVR" {
+        super::olesvr::unload(cpu);
+    }
+    if m.builtin.is_some() && m.name == "WIN87EM" {
+        *cpu.bus.win32.win16.em_control = None;
     }
     if m.resources32 != 0 {
         let pid = cpu.bus.win32.win16.pid;
@@ -1165,7 +1448,7 @@ pub fn new_instance(cpu: &mut Cpu, index: usize) -> u16 {
     let mut segments = m.segments.clone();
     segments[n - 1].handle = handle;
     segments[n - 1].selector = global::handle_to_sel(handle);
-    let mut bytes = seg.data(&m.file).unwrap_or(&[]).to_vec();
+    let mut bytes = seg.contents(&m.file).unwrap_or_default();
     bytes.resize(size as usize, 0);
     let relocations = seg.relocations(&m.file).unwrap_or_default();
     relocate(
@@ -1176,6 +1459,7 @@ pub fn new_instance(cpu: &mut Cpu, index: usize) -> u16 {
         &mut bytes,
         &relocations,
         index,
+        None,
     );
     if let Some(a) = global::get(cpu, handle) {
         super::poke(cpu, a.base, &bytes);
@@ -1278,10 +1562,11 @@ fn write_tables(cpu: &mut Cpu, db: u16, parsed: &ne::Module, segments: &[Segment
 /// database while it runs.
 pub(super) fn segment_selector(cpu: &Cpu, m: &Module16, n: u8) -> Option<u16> {
     let i = (n as usize).checked_sub(1)?;
-    let sel = if m.unbooted && i < m.segments.len() {
-        global::handle_to_sel(db_segment(cpu, m.handle, n as u16).1)
-    } else {
-        m.segments.get(i)?.selector
+    let sel = match m.segments.get(i)?.selector {
+        0 if m.flags & ne::SELFLOAD != 0 => {
+            global::handle_to_sel(db_segment(cpu, m.handle, n as u16).1)
+        }
+        sel => sel,
     };
     (sel != 0).then_some(sel)
 }
@@ -1304,23 +1589,102 @@ fn fill_loader_table(cpu: &mut Cpu, sel: u16) {
 }
 
 /// Whether the module `handle` loads its own segments and its loader
-/// hasn't run yet.
-pub fn needs_boot(cpu: &Cpu, handle: u16) -> bool {
+/// hasn't started yet.
+fn is_unbooted(cpu: &Cpu, handle: u16) -> bool {
     super::module_index(cpu, handle).is_some_and(|i| cpu.bus.win32.win16.modules[i].unbooted)
+}
+
+/// Whether the module `handle` loads its own segments and its loader
+/// hasn't ended yet, so that its functions have no addresses.
+fn waits_for_loader(cpu: &Cpu, handle: u16) -> bool {
+    is_unbooted(cpu, handle) || cpu.bus.win32.win16.loaders.running.contains(&handle)
+}
+
+/// Whether a loader has to run before the module `handle` can: its own,
+/// or that of a library it imports from, directly or not.
+pub fn needs_boot(cpu: &Cpu, handle: u16) -> bool {
+    is_unbooted(cpu, handle) || unbooted_library(cpu, handle).is_some()
+}
+
+/// The first library whose loader hasn't run yet of those the module
+/// `handle` imports from, directly or not, those a library imports from
+/// before it.
+fn unbooted_library(cpu: &Cpu, handle: u16) -> Option<u16> {
+    fn find(cpu: &Cpu, handle: u16, seen: &mut Vec<u16>) -> Option<u16> {
+        if seen.contains(&handle) {
+            return None;
+        }
+        seen.push(handle);
+        let m = &cpu.bus.win32.win16.modules[super::module_index(cpu, handle)?];
+        m.deps
+            .iter()
+            .find_map(|&dep| find(cpu, dep, seen))
+            .or_else(|| m.unbooted.then_some(handle))
+    }
+    find(cpu, handle, &mut Vec::new()).filter(|&library| library != handle)
+}
+
+/// Run the loaders that have to run before the module `module` can
+/// (`needs_boot`): those of the libraries it imports from, one at a time
+/// (`then_library_booted` comes back here after each), then its own.
+/// The libraries' first, since a loader relocates its module's imports:
+/// on Windows 98 GetProcAddress gives a program's BootApp the address of
+/// a function of a self-loading library, and an ordinary program's
+/// import from one is relocated too
+/// (fixtures/probe-win16-self-loading). The libraries' entry points
+/// still run later, at the task's InitTask or LoadLibrary's end.
+///
+/// Then, for a library, `task::call_lib_init` goes on with `then` and
+/// `data`, the context `resume` after it. For a program, `then` goes on
+/// with `data` (`task::then_exec_booted`), or with `then` 0, in a task
+/// that booted it, the program starts at its entry point
+/// (`task::enter_booted`).
+pub fn boot(cpu: &mut Cpu, module: u16, resume: Context, then: u16, data: Vec<u32>) {
+    let Some(library) = unbooted_library(cpu, module) else {
+        run_loader(cpu, module, resume, then, data);
+        return;
+    };
+    let mut chained = vec![module as u32, then as u32];
+    chained.extend(data);
+    run_loader(
+        cpu,
+        library,
+        resume,
+        super::thunk::THEN_LIBRARY_BOOTED,
+        chained,
+    );
+}
+
+/// The loader of a library that a module imports from has run (`boot`):
+/// `data` is that module, and the `then` and data for when it can run.
+pub fn then_library_booted(cpu: &mut Cpu, _: u32, data: &[u32], ctx: &mut Context) -> Option<u32> {
+    let &[module, then, ..] = data else {
+        return Some(ctx.gpr[super::thunk::EAX]);
+    };
+    let (module, then, rest) = (module as u16, then as u16, data[2..].to_vec());
+    if needs_boot(cpu, module) {
+        boot(cpu, module, *ctx, then, rest);
+        return None;
+    }
+    booted(cpu, module, then, rest, ctx)
 }
 
 /// Run the loader of the self-loading module `module`, as KRNL386 does
 /// before its entry point runs: BootApp(module, file) with the module's
 /// file open, then LoadAppSeg(module, file, n) for each segment n the
-/// loader hasn't loaded (`then_boot`). Then `task::call_lib_init` goes
-/// on with `then` and `data`, the context `resume` after it.
+/// loader hasn't loaded (`then_boot`). Then `then` and `data` go on as
+/// `boot` has them.
 ///
 /// Windows loads the segments BootApp leaves when a fault finds one not
 /// present; here, as in Wine, they all load before the entry point.
-pub fn boot(cpu: &mut Cpu, module: u16, resume: Context, then: u16, data: Vec<u32>) {
+fn run_loader(cpu: &mut Cpu, module: u16, resume: Context, then: u16, data: Vec<u32>) {
     let Some(index) = super::module_index(cpu, module) else {
         return;
     };
+    // From here on, so that a library that the loader loads, and that
+    // imports from this module, doesn't start the loader again.
+    cpu.bus.win32.win16.modules[index].unbooted = false;
+    cpu.bus.win32.win16.loaders.running.push(module);
     let m = &cpu.bus.win32.win16.modules[index];
     let (name, path) = (m.name.clone(), m.path.clone());
     let loader = m.segments.first().map_or(0, |s| s.selector);
@@ -1354,19 +1718,54 @@ pub fn boot(cpu: &mut Cpu, module: u16, resume: Context, then: u16, data: Vec<u3
     );
 }
 
-/// The loader of a self-loading module returned (`boot`): `data` is the
+/// The loader of a self-loading module returned (`run_loader`): `data` is the
 /// module, its file, the segment LoadAppSeg loaded (0 after BootApp), and
 /// the `then` and data of the init it is for. LoadAppSeg returns the
 /// segment's handle, which goes into the module database, as Wine has
 /// it. The next segment not loaded loads, or, all done, the file closes,
-/// the module takes its segments from the database, and its init goes
-/// on.
+/// the module takes its segments from the database, and a library's
+/// init goes on, or a program starts.
 pub fn then_boot(cpu: &mut Cpu, value: u32, data: &[u32], ctx: &mut Context) -> Option<u32> {
     let &[module, file, done, then, ..] = data else {
         return Some(ctx.gpr[super::thunk::EAX]);
     };
     let rest = data[4..].to_vec();
     let (module, file, done) = (module as u16, file as u16, done as u16);
+    let program = super::module_index(cpu, module)
+        .is_some_and(|i| cpu.bus.win32.win16.modules[i].flags & ne::LIBMODULE == 0);
+    // A program's BootApp gives its instance, the handle of its automatic
+    // data segment, or an error below 32, which LoadModule gives back
+    // (fixtures/probe-win16-self-loading: 0 gives 8). One that another
+    // module imports from goes on as a library does.
+    let imported = then as u16 == super::thunk::THEN_LIBRARY_BOOTED;
+    if program && !imported && done == 0 && then != 0 && (value as u16) < 32 {
+        let code = match value as u16 {
+            0 => 8,
+            code => code,
+        };
+        cpu.bus.log_string(&format!(
+            "[W16] The loader of module {:04X} failed: BootApp returned {:04X}",
+            module, value as u16
+        ));
+        if file != 0xFFFF {
+            let _ = super::dos::call21(cpu, [0x3E00, file, 0, 0], None);
+        }
+        return super::thunk::THENS[then as usize](cpu, code as u32, &rest, ctx);
+    }
+    if !program
+        && done == 0
+        && (value as u16) < 32
+        && let Some(result) = library_failed(cpu, module, value as u16, then as u16, &rest, ctx)
+    {
+        cpu.bus.log_string(&format!(
+            "[W16] The loader of module {:04X} failed: BootApp returned {:04X}",
+            module, value as u16
+        ));
+        if file != 0xFFFF {
+            let _ = super::dos::call21(cpu, [0x3E00, file, 0, 0], None);
+        }
+        return result;
+    }
     if let Some(index) = super::module_index(cpu, module) {
         let count = cpu.bus.win32.win16.modules[index].segments.len() as u16;
         if done != 0 && value as u16 != 0 {
@@ -1398,12 +1797,109 @@ pub fn then_boot(cpu: &mut Cpu, value: u32, data: &[u32], ctx: &mut Context) -> 
     if file != 0xFFFF {
         let _ = super::dos::call21(cpu, [0x3E00, file, 0, 0], None);
     }
-    super::task::call_lib_init(cpu, module, *ctx, then as u16, rest);
+    booted(cpu, module, then as u16, rest, ctx)
+}
+
+/// The BootApp of the library `module` gave `value`, below 32, before
+/// `then` with `rest`: what the call that needed the library gives, or
+/// None where the library goes on. On Windows 98
+/// (fixtures/probe-win16-self-loading, for 0 and 1) no entry point runs,
+/// and LoadLibrary of the library gives the value. WinExec of a program
+/// that imports from it gives the value too, but 8 for 0, and the program
+/// goes. LoadLibrary of a library that does gives 0 for 0. With 0 the
+/// self-loading library goes, and with 1 it stays.
+///
+/// What the probe didn't try is done the same way: LoadLibrary of a
+/// library that imports from one that gives 1 gives 1, values from 2 to
+/// 31 are taken as 1 is, and a segment that BootApp left alone before it
+/// gave 1 stays unloaded. A Win32 program's LoadLibrary16, ThunkConnect32,
+/// ThunkInitLS, UTRegister and CreateProcess, MCI drivers and OLE servers
+/// weren't tried either: there the library goes on. Of several such
+/// libraries in a row, only the one that failed has its blocks moved.
+#[allow(clippy::option_option)]
+fn library_failed(
+    cpu: &mut Cpu,
+    module: u16,
+    value: u16,
+    then: u16,
+    rest: &[u32],
+    ctx: &mut Context,
+) -> Option<Option<u32>> {
+    use super::thunk::{THEN_EXEC_BOOTED, THEN_LIBRARY_BOOTED, THEN_LIBS, THENS};
+    // The module that was asked for, and the start or load that waits for
+    // it, behind any other loaders'.
+    let (mut asked, mut then, mut rest) = (module, then, rest);
+    while then == THEN_LIBRARY_BOOTED && rest.len() >= 2 {
+        (asked, then, rest) = (rest[0] as u16, rest[1] as u16, &rest[2..]);
+    }
+    // LoadLibrary runs the loaders of the libraries that its own imports
+    // from before that one's (`kernel::then_libs`).
+    let by_load = then == THEN_LIBS;
+    if by_load {
+        asked = rest.first().map_or(asked, |&m| m as u16);
+    } else if then != THEN_EXEC_BOOTED {
+        return None;
+    }
+    if value == 0 {
+        // Its loader can have loaded a library that imports from it, which
+        // keeps it (the probe didn't try that). A module that imports from
+        // it later runs the loader again. LoadLibrary of it gives its
+        // module without doing so.
+        if let Some(index) = super::module_index(cpu, module) {
+            cpu.bus.win32.win16.modules[index].unbooted = true;
+            let running = &mut cpu.bus.win32.win16.loaders.running;
+            running.retain(|&m| m != module);
+        }
+    } else {
+        if let Some(index) = super::module_index(cpu, module) {
+            take_segments(cpu, index);
+            if !by_load && let Some(t) = super::current_task(cpu) {
+                // On Windows 98 a module database has them, and not the
+                // task that called WinExec.
+                let task = cpu.bus.win32.win16.tasks[t].handle;
+                super::task::give_segments(cpu, index, task, module);
+            }
+        }
+        if asked != module {
+            // It stays when the module that imports from it goes.
+            for index in users_of(cpu, module) {
+                cpu.bus.win32.win16.modules[index].refs += 1;
+            }
+        }
+    }
+    if by_load {
+        if value == 0 || asked != module {
+            release(cpu, asked);
+        }
+        return Some(Some(value as u32));
+    }
+    let code = if value == 0 { 8 } else { value as u32 };
+    Some(THENS[then as usize](cpu, code, rest, ctx))
+}
+
+/// The loaders `module` needed have run (`boot`): a library's init goes
+/// on, unless another module's loader waits for it, or a program starts.
+fn booted(cpu: &mut Cpu, module: u16, then: u16, rest: Vec<u32>, ctx: &mut Context) -> Option<u32> {
+    if then == super::thunk::THEN_LIBRARY_BOOTED {
+        return then_library_booted(cpu, 0, &rest, ctx);
+    }
+    let library = super::module_index(cpu, module)
+        .is_none_or(|i| cpu.bus.win32.win16.modules[i].flags & ne::LIBMODULE != 0);
+    if library {
+        super::task::call_lib_init(cpu, module, *ctx, then, rest);
+    } else if then != 0 {
+        let dgroup =
+            super::module_index(cpu, module).map_or(0, |i| cpu.bus.win32.win16.modules[i].dgroup);
+        return super::thunk::THENS[then as usize](cpu, dgroup.max(32) as u32, &rest, ctx);
+    } else {
+        super::task::enter_booted(cpu, ctx);
+    }
     None
 }
 
 /// The self-loading module at `index` takes the segments its loader
 /// loaded from its database, and its automatic data segment's handle.
+/// The modules that import from it get its functions' addresses.
 fn take_segments(cpu: &mut Cpu, index: usize) {
     let db = cpu.bus.win32.win16.modules[index].handle;
     let count = cpu.bus.win32.win16.modules[index].segments.len();
@@ -1425,7 +1921,6 @@ fn take_segments(cpu: &mut Cpu, index: usize) {
         0 => 0,
         n => m.segments.get(n - 1).map_or(0, |s| s.handle),
     };
-    m.unbooted = false;
     let name = m.name.clone();
     if missing.is_empty() {
         cpu.bus
@@ -1435,6 +1930,54 @@ fn take_segments(cpu: &mut Cpu, index: usize) {
             "[W16] The loader of {} didn't load segments {:?}",
             name, missing
         ));
+    }
+    let loaders = &mut cpu.bus.win32.win16.loaders;
+    loaders.running.retain(|&module| module != db);
+    let (now, later) = std::mem::take(&mut loaders.waiting)
+        .into_iter()
+        .partition(|&(_, library)| library == db);
+    loaders.waiting = later;
+    let now: Vec<(u16, u16)> = now;
+    for (importer, _) in now {
+        if let Some(importer) = super::module_index(cpu, importer) {
+            relocate_imports(cpu, importer, db);
+        }
+    }
+}
+
+/// Write the relocations of the module at `index` to the library
+/// `library`, whose loader hadn't run when the module was loaded
+/// (`relocate`). A self-loading module's own loader relocates all but
+/// its first segment.
+fn relocate_imports(cpu: &mut Cpu, index: usize, library: u16) {
+    let m = cpu.bus.win32.win16.modules[index].clone();
+    let Some(parsed) = parsed_of(cpu, &m) else {
+        return;
+    };
+    let loaded = if m.flags & ne::SELFLOAD != 0 {
+        1
+    } else {
+        m.segments.len()
+    };
+    for (seg, s) in parsed.segments.iter().zip(&m.segments).take(loaded) {
+        let relocations = seg.relocations(&m.file).unwrap_or_default();
+        let Some(base) = global::get(cpu, s.handle).map(|a| a.base) else {
+            continue;
+        };
+        let Some(mut bytes) = super::peek(cpu, base, s.size as usize) else {
+            continue;
+        };
+        relocate(
+            cpu,
+            &parsed,
+            &m.segments,
+            &m.deps,
+            &mut bytes,
+            &relocations,
+            index,
+            Some(library),
+        );
+        super::poke(cpu, base, &bytes);
     }
 }
 
@@ -1505,5 +2048,20 @@ mod tests {
         recount_users(&mut modules);
         let counts: Vec<u16> = modules.iter().map(|m| m.refs).collect();
         assert_eq!(counts, [1, 1, 1, 1, 0, 0]);
+    }
+
+    /// A module's file is named by its name and extension in any case,
+    /// without the directory. An empty name, as of a path that ends in a
+    /// backslash, names no file, not even that of a module with no path.
+    #[test]
+    fn a_module_is_loaded_from_its_files_name() {
+        let kernel = Module16 {
+            path: "C:\\WINDOWS\\SYSTEM\\KRNL386.EXE".to_string(),
+            ..module("KERNEL", 0x10, 1, &[])
+        };
+        assert!(loaded_from(&kernel, "krnl386.exe"));
+        assert!(!loaded_from(&kernel, "KRNL386"));
+        let pathless = module("P", 0x20, 1, &[]);
+        assert!(!loaded_from(&pathless, file_name_of("C:\\WINDOWS\\")));
     }
 }

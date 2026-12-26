@@ -1,11 +1,14 @@
 //! The global atom table: GlobalAddAtomA, GlobalFindAtomA,
-//! GlobalDeleteAtom and GlobalGetAtomNameA. A string atom is a number
-//! from C000h up that stands for a name, compared without case, and
-//! lasts until it is deleted as many times as it was added. An integer
-//! atom, below C000h, is its own value: MAKEINTATOM(n), or the name
-//! "#n". Delphi's VCL adds atoms for its window properties when a
-//! program starts. USER32's atoms of window messages, clipboard formats
-//! and classes are a table of their own, as on Windows 9x.
+//! GlobalDeleteAtom and GlobalGetAtomNameA; and each process's local
+//! one, which AddAtomA, FindAtomA, DeleteAtom and GetAtomNameA use in the
+//! same way (QuickTime 2.1's QTOLE32.DLL adds a local atom as it starts).
+//! A string atom is a number from C000h up that stands for a name,
+//! compared without case, and lasts until it is deleted as many times as
+//! it was added. An integer atom, below C000h, is its own value:
+//! MAKEINTATOM(n), or the name "#n". Delphi's VCL adds atoms for its
+//! window properties when a program starts. USER32's atoms of window
+//! messages, clipboard formats and classes are a table of their own, as
+//! on Windows 9x.
 
 use super::{ERROR_INVALID_PARAMETER, set_error, string_at};
 use crate::cpu::Cpu;
@@ -41,8 +44,23 @@ impl Table {
     }
 }
 
-fn table(cpu: &mut Cpu) -> &mut Table {
-    &mut cpu.bus.win32.atoms
+/// The save-state version from which a process keeps its local atoms
+/// (`Process::atoms`).
+pub const LOCAL_SAVED: u16 = 133;
+
+/// Which table a function uses: the global one, or the running
+/// process's local one.
+#[derive(Clone, Copy)]
+enum Scope {
+    Global,
+    Local,
+}
+
+fn table(cpu: &mut Cpu, scope: Scope) -> &mut Table {
+    match scope {
+        Scope::Global => &mut cpu.bus.win32.atoms,
+        Scope::Local => &mut crate::win32::process(cpu).atoms,
+    }
 }
 
 /// What an atom function's name argument is: an integer atom, or a name.
@@ -79,7 +97,11 @@ fn name(cpu: &mut Cpu, at: u32) -> Option<Name> {
 /// counted once more if it is (Program Manager's DDE replies): 0 when
 /// there is no room.
 pub fn add(cpu: &mut Cpu, name: &str) -> u16 {
-    let t = table(cpu);
+    add_in(cpu, Scope::Global, name)
+}
+
+fn add_in(cpu: &mut Cpu, scope: Scope, name: &str) -> u16 {
+    let t = table(cpu, scope);
     let slot = match t.find(name) {
         Some(i) => i,
         None => match t.slots.iter().position(Option::is_none) {
@@ -102,12 +124,16 @@ pub fn add(cpu: &mut Cpu, name: &str) -> u16 {
 /// The name of the atom `atom`, "#" and the number for an integer atom;
 /// None when there is no such atom.
 pub fn name_of(cpu: &mut Cpu, atom: u16) -> Option<String> {
+    name_in(cpu, Scope::Global, atom)
+}
+
+fn name_in(cpu: &mut Cpu, scope: Scope, atom: u16) -> Option<String> {
     if atom == 0 {
         None
     } else if atom < FIRST {
         Some(format!("#{}", atom))
     } else {
-        let slots = &table(cpu).slots;
+        let slots = &table(cpu, scope).slots;
         slots
             .get((atom - FIRST) as usize)
             .and_then(|s| s.as_ref().map(|a| a.name.clone()))
@@ -117,11 +143,20 @@ pub fn name_of(cpu: &mut Cpu, atom: u16) -> Option<String> {
 /// GlobalAddAtomA(name): the atom of `name`, added if it isn't there and
 /// counted once more if it is; 0 when the name isn't one.
 pub(super) fn global_add_atom(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let atom = match name(cpu, args[0]) {
+    add_atom_in(cpu, Scope::Global, args[0])
+}
+
+/// AddAtomA(name): GlobalAddAtomA in the process's local table.
+pub(super) fn add_atom(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    add_atom_in(cpu, Scope::Local, args[0])
+}
+
+fn add_atom_in(cpu: &mut Cpu, scope: Scope, at: u32) -> Option<u32> {
+    let atom = match name(cpu, at) {
         None => 0,
         Some(Name::Integer(n)) => n,
         Some(Name::Text(text)) => {
-            let atom = add(cpu, &text);
+            let atom = add_in(cpu, scope, &text);
             if atom == 0 {
                 set_error(cpu, super::ERROR_NOT_ENOUGH_MEMORY);
             }
@@ -134,10 +169,19 @@ pub(super) fn global_add_atom(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// GlobalFindAtomA(name): the atom of `name`, or 0 with
 /// ERROR_FILE_NOT_FOUND when there is none.
 pub(super) fn global_find_atom(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let atom = match name(cpu, args[0]) {
+    find_atom_in(cpu, Scope::Global, args[0])
+}
+
+/// FindAtomA(name): GlobalFindAtomA in the process's local table.
+pub(super) fn find_atom(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    find_atom_in(cpu, Scope::Local, args[0])
+}
+
+fn find_atom_in(cpu: &mut Cpu, scope: Scope, at: u32) -> Option<u32> {
+    let atom = match name(cpu, at) {
         None => 0,
         Some(Name::Integer(n)) => n,
-        Some(Name::Text(text)) => match table(cpu).find(&text) {
+        Some(Name::Text(text)) => match table(cpu, scope).find(&text) {
             Some(i) => FIRST + i as u16,
             None => {
                 set_error(cpu, ERROR_FILE_NOT_FOUND);
@@ -152,11 +196,20 @@ pub(super) fn global_find_atom(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// out at 0. 0 when it did, or for an integer atom; the atom when there
 /// is no such atom.
 pub(super) fn global_delete_atom(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let atom = args[0] & 0xFFFF;
+    delete_atom_in(cpu, Scope::Global, args[0])
+}
+
+/// DeleteAtom(atom): GlobalDeleteAtom in the process's local table.
+pub(super) fn delete_atom(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    delete_atom_in(cpu, Scope::Local, args[0])
+}
+
+fn delete_atom_in(cpu: &mut Cpu, scope: Scope, atom: u32) -> Option<u32> {
+    let atom = atom & 0xFFFF;
     if atom < FIRST as u32 {
         return Some(0);
     }
-    let slot = table(cpu).slots.get_mut((atom - FIRST as u32) as usize);
+    let slot = table(cpu, scope).slots.get_mut((atom - FIRST as u32) as usize);
     match slot {
         Some(entry @ Some(_)) => {
             let atom = entry.as_mut().unwrap();
@@ -177,8 +230,18 @@ pub(super) fn global_delete_atom(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// number for an integer atom, cut to `size` - 1 characters and ended
 /// with a NUL; its length, or 0 when there is no such atom or no room.
 pub(super) fn global_get_atom_name(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    get_atom_name_in(cpu, Scope::Global, args)
+}
+
+/// GetAtomNameA(atom, buffer, size): GlobalGetAtomNameA in the process's
+/// local table.
+pub(super) fn get_atom_name(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    get_atom_name_in(cpu, Scope::Local, args)
+}
+
+fn get_atom_name_in(cpu: &mut Cpu, scope: Scope, args: &[u32]) -> Option<u32> {
     let (atom, buffer, size) = (args[0] as u16, args[1], args[2]);
-    let Some(text) = name_of(cpu, atom).filter(|_| size > 0) else {
+    let Some(text) = name_in(cpu, scope, atom).filter(|_| size > 0) else {
         set_error(cpu, ERROR_INVALID_PARAMETER);
         return Some(0);
     };

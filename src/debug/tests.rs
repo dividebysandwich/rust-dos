@@ -9,7 +9,12 @@ use rust_dos::keylayout::Layout;
 use serde_json::{Value, json};
 use tokio::sync::oneshot;
 
+mod overrides;
+mod capture;
 mod paging;
+mod swap;
+mod waits;
+mod win9x;
 
 fn mouse_machine(mode: u16, max_x: u16, max_y: u16) -> (Box<Cpu>, DebugHub) {
     let mut cpu = Cpu::new(".".into());
@@ -37,11 +42,40 @@ fn mouse_input(cpu: &mut Cpu, hub: &mut DebugHub, event: Value) -> (u16, u16, u1
 }
 
 #[test]
+fn pad_input_is_the_first_pad_from_its_first_event() {
+    use rust_dos::padmap::input_bit;
+    let (mut cpu, mut hub) = mouse_machine(3, 639, 199);
+    assert_eq!(hub.remote_pad(), None, "no pad before the client sends pad input");
+    let send = |cpu: &mut Cpu, hub: &mut DebugHub, event: Value| {
+        let event = serde_json::from_value(event).unwrap();
+        let sent = reply(cpu, hub, Cmd::Input { events: vec![event], wait: false });
+        hub.process_input(cpu);
+        sent
+    };
+    send(&mut cpu, &mut hub, json!({"type": "pad", "inputs": ["start", "lstick_left"], "action": "down"})).unwrap();
+    let pad = hub.remote_pad().unwrap();
+    assert_eq!(pad.inputs(), input_bit("start").unwrap() | input_bit("lstick_left").unwrap());
+    assert_eq!(pad.axes, [-1.0, 0.0, 0.0, 0.0], "the stick pushed all the way");
+    send(&mut cpu, &mut hub, json!({"type": "pad", "inputs": ["start"], "action": "up"})).unwrap();
+    assert_eq!(hub.remote_pad().unwrap().inputs(), input_bit("lstick_left").unwrap());
+    send(&mut cpu, &mut hub, json!({"type": "pad", "inputs": ["lstick_left"], "action": "up"})).unwrap();
+    assert_eq!(hub.remote_pad().map(|pad| pad.inputs()), Some(0), "a pad at rest stays the first pad");
+    assert!(send(&mut cpu, &mut hub, json!({"type": "pad", "inputs": ["turbo"]})).is_err());
+}
+
+#[test]
 fn screen_mouse_uses_large_absolute_ranges_for_incremental_dragging() {
     // SEAL's polling driver uses eight coordinate units per picture pixel.
     let (mut cpu, mut hub) = mouse_machine(0x12, 5112, 3832);
     assert_eq!(crate::video::frame_size(&cpu.bus), (640, 480));
-    let event = |action, x, y| json!({"type":"mouse", "action":action, "x":x, "y":y, "button":"left", "coords":"screen"});
+    // With no settle_ms, the press that moves the pointer would wait 50 ms
+    // for it to rest, past this one call of process_input.
+    let event = |action, x, y| {
+        json!({
+            "type": "mouse", "action": action, "x": x, "y": y, "button": "left",
+            "coords": "screen", "settle_ms": 0
+        })
+    };
     assert_eq!(mouse_input(&mut cpu, &mut hub, event("down", 260, 74)), (1, 2080, 592));
     assert_eq!(mouse_input(&mut cpu, &mut hub, event("move", 320, 180)), (1, 2560, 1440));
     assert_eq!(mouse_input(&mut cpu, &mut hub, event("up", 320, 180)), (0, 2560, 1440));
@@ -259,6 +293,39 @@ fn a_count_shows_what_is_left_and_a_count_of_0_stops_the_trace() {
 }
 
 /// The reply to a command the hub answers at once.
+/// An unpaced run's frame of a paused machine waits in `wait_for_request`
+/// (`Pacer::wait_for_next_frame`): a request that comes during the wait
+/// ends it at once, and the next `poll` answers it. With none, the wait
+/// lasts its time, also once the server has gone, rather than return at
+/// once and leave the front end spinning.
+#[test]
+fn a_request_ends_the_wait_for_one_and_poll_answers_it() {
+    use std::time::{Duration, Instant};
+    let mut cpu = Cpu::new(".".into());
+    let (mut hub, tx) = DebugHub::for_tests_with_sender(&cpu);
+    let start = Instant::now();
+    hub.wait_for_request(Duration::from_millis(30));
+    assert!(start.elapsed() >= Duration::from_millis(30), "waited {:?}", start.elapsed());
+
+    let (request, mut answer) = hub.request(Cmd::Status { reset_peak: false });
+    let sender = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(20));
+        tx.send(request).unwrap();
+        tx
+    });
+    let start = Instant::now();
+    hub.wait_for_request(Duration::from_secs(60));
+    assert!(start.elapsed() < Duration::from_secs(30), "waited {:?}", start.elapsed());
+    assert!(answer.try_recv().is_err(), "answered before the poll");
+    hub.poll(&mut cpu);
+    assert!(matches!(answer.try_recv().map(|a| a.reply), Ok(Reply::Json(_))));
+
+    drop(sender.join().unwrap());
+    let start = Instant::now();
+    hub.wait_for_request(Duration::from_millis(30));
+    assert!(start.elapsed() >= Duration::from_millis(30), "waited {:?}", start.elapsed());
+}
+
 fn reply(cpu: &mut Cpu, hub: &mut DebugHub, cmd: Cmd) -> Result<Value, (u16, String)> {
     match handle(cpu, hub, cmd) {
         Reply::Json(v) => Ok(v),
@@ -360,7 +427,7 @@ enum Wait {
 
 fn send(cpu: &mut Cpu, hub: &mut DebugHub, cmd: Cmd) -> Sent {
     let wait = match cmd {
-        Cmd::Step { .. } | Cmd::StepOver | Cmd::Run { .. } => Wait::Op,
+        Cmd::Step { .. } | Cmd::StepOver | Cmd::Run { .. } | Cmd::Call(_) => Wait::Op,
         Cmd::WaitPause => Wait::Stop,
         _ => Wait::No,
     };
@@ -690,7 +757,7 @@ fn a_strict_match_save_or_load_is_done_only_while_the_machine_is_paused() {
     let (code, body) = refused.expect("refused with input queued");
     assert_eq!((taken, code), (0, 409));
     assert!(body["error"].as_str().unwrap().contains("queued input"), "{}", body);
-    let _load = send(&mut cpu, &mut hub, Cmd::LoadState { path: "/tmp/x.state".into(), strict_match: true, check_files: false, folders: Vec::new() });
+    let _load = send(&mut cpu, &mut hub, Cmd::LoadState { path: "/tmp/x.state".into(), strict_match: true, check_files: false, folders: Vec::new(), overlays: Vec::new() });
     assert_eq!(take_state_requests(&mut hub).len(), 1, "a load drops the input");
 }
 
@@ -718,7 +785,7 @@ fn a_plain_save_or_load_is_done_running_or_not() {
 
     // Sent with a strict-match save while running: only that save is refused.
     let mut strict = send(&mut cpu, &mut hub, Cmd::SaveState { path: "/tmp/a.state".into(), strict_match: true, check_files: false });
-    let _plain = send(&mut cpu, &mut hub, Cmd::LoadState { path: "/tmp/b.state".into(), strict_match: false, check_files: false, folders: Vec::new() });
+    let _plain = send(&mut cpu, &mut hub, Cmd::LoadState { path: "/tmp/b.state".into(), strict_match: false, check_files: false, folders: Vec::new(), overlays: Vec::new() });
     let taken = take_state_requests(&mut hub);
     assert_eq!(taken.iter().map(|r| (r.load, r.strict_match)).collect::<Vec<_>>(), [(true, false)]);
     assert!(matches!(strict.rx.try_recv().map(|a| a.reply), Ok(Reply::ErrorJson(409, _))));
@@ -730,6 +797,8 @@ fn a_loaded_state_leaves_no_breakpoint_watchpoint_or_stop_from_before() {
     pause(&mut cpu, &mut hub);
     ask(&mut cpu, &mut hub, Cmd::AddBreakpoint { addr: "0100:0000".into(), once: false }, 0).unwrap();
     ask(&mut cpu, &mut hub, Cmd::AddWatchpoint { addr: "0200:0000".into(), len: 2 }, 0).unwrap();
+    let ret = super::overrides::Ret::Near;
+    ask(&mut cpu, &mut hub, Cmd::AddOverride { addr: "0300:0000".into(), ret, pop: 0, code: None, name: None }, 0).unwrap();
     let on = Cmd::BreakOn { exceptions: Some(1), clear_exceptions: None, mode_switch: Some(true), program_start: None, program_exit: Some(true) };
     ask(&mut cpu, &mut hub, on, 0).unwrap();
     hub.temp_breakpoint = Some(super::pm::Spot::Phys(0x1234));
@@ -742,8 +811,9 @@ fn a_loaded_state_leaves_no_breakpoint_watchpoint_or_stop_from_before() {
     assert_eq!(
         cleared,
         serde_json::json!({
-            "breakpoints": 1, "watchpoints": 1, "break_on": ["exceptions", "mode_switch", "program_exit"],
+            "breakpoints": 1, "watchpoints": 1, "overrides": 1, "break_on": ["exceptions", "mode_switch", "program_exit"],
             "run_to": true, "step": false, "pause_waits": 0, "run": false, "input": 1, "held_keys": 1, "until_ms": false,
+            "until_wait": false,
         })
     );
     let queued = entries_of(&hub, "input_queued");
@@ -1019,7 +1089,7 @@ fn session(name: &str, frames: &[u64]) -> (u64, Vec<u8>, Vec<Value>) {
     answer(&mut cpu, &mut hub, sent, 0).unwrap();
     reply(&mut cpu, &mut hub, Cmd::Input { events: vec![ty("DIR"), wait(70), ty("\n")], wait: false }).unwrap();
     go(&mut cpu, &mut hub, &mut mode, 1600);
-    let sent = send(&mut cpu, &mut hub, Cmd::LoadState { path: "s".into(), strict_match: true, check_files: false, folders: Vec::new() });
+    let sent = send(&mut cpu, &mut hub, Cmd::LoadState { path: "s".into(), strict_match: true, check_files: false, folders: Vec::new(), overlays: Vec::new() });
     carry_out_states(&mut cpu, &mut hub, &mut mode, &mut saved);
     answer(&mut cpu, &mut hub, sent, 0).unwrap();
     reply(&mut cpu, &mut hub, Cmd::Input { events: vec![ty("VER\n")], wait: false }).unwrap();
@@ -1096,7 +1166,7 @@ fn deterministic_mode_loads_a_state_only_while_paused_and_refuses_as_a_strict_ma
     // A load while running is refused as it arrives, strict match or
     // not, with the body a refused strict-match save has.
     for strict_match in [false, true] {
-        let mut load = send(&mut cpu, &mut hub, Cmd::LoadState { path: "/tmp/x.state".into(), strict_match, check_files: false, folders: Vec::new() });
+        let mut load = send(&mut cpu, &mut hub, Cmd::LoadState { path: "/tmp/x.state".into(), strict_match, check_files: false, folders: Vec::new(), overlays: Vec::new() });
         let body = refusal(&mut load);
         assert_eq!(body["paused"], false, "{}", body);
         assert_eq!(body["precondition"], "paused", "{}", body);
@@ -1115,15 +1185,15 @@ fn deterministic_mode_loads_a_state_only_while_paused_and_refuses_as_a_strict_ma
     // A load sent while paused, with a resume in the same frame: the
     // machine runs when the front end would load it, so it is refused.
     pause(&mut cpu, &mut hub);
-    let mut load = send(&mut cpu, &mut hub, Cmd::LoadState { path: "/tmp/x.state".into(), strict_match: false, check_files: false, folders: Vec::new() });
+    let mut load = send(&mut cpu, &mut hub, Cmd::LoadState { path: "/tmp/x.state".into(), strict_match: false, check_files: false, folders: Vec::new(), overlays: Vec::new() });
     reply(&mut cpu, &mut hub, Cmd::Resume { until: None, until_ms: None }).unwrap();
     assert!(take_state_requests(&mut hub).is_empty());
     assert_eq!(refusal(&mut load)["paused"], false);
 
     // Paused with nothing pending, both loads are taken.
     pause(&mut cpu, &mut hub);
-    let _plain = send(&mut cpu, &mut hub, Cmd::LoadState { path: "/tmp/x.state".into(), strict_match: false, check_files: false, folders: Vec::new() });
-    let _strict = send(&mut cpu, &mut hub, Cmd::LoadState { path: "/tmp/x.state".into(), strict_match: true, check_files: false, folders: Vec::new() });
+    let _plain = send(&mut cpu, &mut hub, Cmd::LoadState { path: "/tmp/x.state".into(), strict_match: false, check_files: false, folders: Vec::new(), overlays: Vec::new() });
+    let _strict = send(&mut cpu, &mut hub, Cmd::LoadState { path: "/tmp/x.state".into(), strict_match: true, check_files: false, folders: Vec::new(), overlays: Vec::new() });
     assert_eq!(take_state_requests(&mut hub).len(), 2);
 }
 
@@ -1133,7 +1203,7 @@ fn a_strict_match_load_drops_a_pending_until_ms_and_input_waiting_on_emulated_ti
     reply(&mut cpu, &mut hub, Cmd::Resume { until: None, until_ms: Some(5000) }).unwrap();
     run_deterministic(&mut cpu, &mut hub, &mut mode, 10, 16);
     pause(&mut cpu, &mut hub);
-    let status = reply(&mut cpu, &mut hub, Cmd::Status).unwrap();
+    let status = reply(&mut cpu, &mut hub, Cmd::Status { reset_peak: false }).unwrap();
     assert_eq!(status["deterministic"]["until_ms"], 5000, "still pending while paused");
     // Input typed on emulated time: a wait under way and keys after it.
     hub.input_wait_ns = Some(cpu.bus.clock.now_ns() + 500_000_000);
@@ -1143,7 +1213,7 @@ fn a_strict_match_load_drops_a_pending_until_ms_and_input_waiting_on_emulated_ti
     assert_eq!(cleared["until_ms"], true, "{}", cleared);
     assert!(cleared["input"].as_u64().unwrap() > 0, "{}", cleared);
     assert_eq!((hub.stop_at_ns, hub.input_wait_ns), (None, None));
-    let status = reply(&mut cpu, &mut hub, Cmd::Status).unwrap();
+    let status = reply(&mut cpu, &mut hub, Cmd::Status { reset_peak: false }).unwrap();
     assert_eq!(status["deterministic"]["until_ms"], serde_json::Value::Null);
     assert!(!hub.begin_batch(&cpu), "nothing is left to stop the machine");
 
@@ -1170,6 +1240,7 @@ fn underruns_and_frame_times_are_told_in_ms() {
         after: 1323,
         target: 882,
         emulated_ns: 0,
+        dropped: 0,
     });
     host.lap(Phase::Cpu);
     host.pump(Pump {
@@ -1460,7 +1531,7 @@ fn a_strict_match_load_cancels_the_operations_under_way() {
     hub.input.clear();
 
     let input = started_op(&mut cpu, &mut hub, Cmd::Input { events: vec![InputEvent::Wait { ms: 60_000 }], wait: true });
-    let (load, _rx) = hub.request(Cmd::LoadState { path: "/tmp/x.state".into(), strict_match: true, check_files: false, folders: Vec::new() });
+    let (load, _rx) = hub.request(Cmd::LoadState { path: "/tmp/x.state".into(), strict_match: true, check_files: false, folders: Vec::new(), overlays: Vec::new() });
     let load_req = load.req;
     hub.handle(&mut cpu, load);
     let request = hub.next_state_request().expect("taken");
@@ -1534,7 +1605,7 @@ fn a_write_after_a_load_in_the_same_frame_comes_after_it() {
     let shared = std::sync::Arc::new(super::Shared::new(std::time::Instant::now()));
     let mut hub = DebugHub::new(Some(rx), Some(shared), 10);
     hub.announce(&cpu);
-    let (load, _load_rx) = hub.request(Cmd::LoadState { path: "/tmp/x.state".into(), strict_match: false, check_files: false, folders: Vec::new() });
+    let (load, _load_rx) = hub.request(Cmd::LoadState { path: "/tmp/x.state".into(), strict_match: false, check_files: false, folders: Vec::new(), overlays: Vec::new() });
     let (write, mut write_rx) = hub.request(write("0200:0000", &[9], None));
     tx.send(load).unwrap();
     tx.send(write).unwrap();
@@ -1600,6 +1671,34 @@ fn a_quit_cancels_what_is_pending_and_ends_the_journal() {
     assert!(matches!(after_rx.try_recv(), Err(oneshot::error::TryRecvError::Closed)));
 }
 
+/// A save and a speed change the front end hasn't taken when the emulator
+/// turns off are refused, so that their clients aren't left waiting.
+#[test]
+fn a_shutdown_refuses_what_the_front_end_has_not_taken() {
+    let mut cpu = Cpu::new(".".into());
+    cpu.load_shell();
+    let mut hub = DebugHub::for_tests(&cpu);
+    let save = Cmd::SaveState {
+        path: "s".into(),
+        strict_match: false,
+        check_files: false,
+    };
+    let speed = Cmd::Speed {
+        cycles: "5000".into(),
+    };
+    let waiting = [
+        send(&mut cpu, &mut hub, save),
+        send(&mut cpu, &mut hub, speed),
+    ];
+    hub.shutdown(&cpu, super::ShutdownReason::Parent);
+    for mut sent in waiting {
+        let reply = sent.rx.try_recv().map(|a| a.reply);
+        assert!(matches!(reply, Ok(Reply::Error(503, _))));
+    }
+    assert!(hub.next_state_request().is_none());
+    assert!(hub.next_speed_request().is_none());
+}
+
 #[test]
 fn requests_sent_together_take_effect_in_the_order_sent() {
     let mut cpu = Cpu::new(".".into());
@@ -1622,7 +1721,7 @@ fn requests_sent_together_take_effect_in_the_order_sent() {
         (Cmd::Speed { cycles: "5000".into() }, None),
         // Guarded by the state before the first write: refused.
         (write("0200:0000", &[3], None), Some(state)),
-        (Cmd::LoadState { path: "s".into(), strict_match: true, check_files: false, folders: Vec::new() }, None),
+        (Cmd::LoadState { path: "s".into(), strict_match: true, check_files: false, folders: Vec::new(), overlays: Vec::new() }, None),
         // Holds only once the load brought back the 1.
         (write("0200:0000", &[4], Some(&[1])), None),
         (Cmd::Resume { until: None, until_ms: None }, None),
@@ -1808,7 +1907,7 @@ fn log_lines_name_their_request_and_the_journal_s_entry() {
     let dir = crate::test_dir::path("debug-log");
     std::fs::create_dir_all(&dir).unwrap();
     let before = journal_state(&hub).2;
-    let mount = Cmd::Mount { drive: "D".into(), path: dir.display().to_string(), kind: None, label: None, read_only: true, images: Vec::new() };
+    let mount = Cmd::Mount { drive: "D".into(), path: dir.display().to_string(), kind: None, label: None, read_only: true, images: Vec::new(), overlay: None };
     let (request, _rx) = hub.request(mount);
     let req = request.req;
     hub.handle(&mut cpu, request);
@@ -1909,11 +2008,82 @@ fn a_linear_address_disassembles_as_the_running_code() {
 }
 
 #[test]
+fn an_adapter_without_a_dac_answers_present_false() {
+    use crate::video::adapter::Adapter;
+    let (mut cpu, mut hub) = (Cpu::new(".".into()), DebugHub::disabled());
+    let vga = reply(&mut cpu, &mut hub, Cmd::VgaDac).unwrap();
+    assert_eq!(vga["present"], true, "{}", vga);
+    assert_eq!(vga["entries"].as_array().map(Vec::len), Some(256));
+    for adapter in [
+        Adapter::Ega,
+        Adapter::Cga,
+        Adapter::Tandy,
+        Adapter::Pcjr,
+        Adapter::Hercules,
+    ] {
+        *cpu.bus.vga.adapter = adapter;
+        let v = reply(&mut cpu, &mut hub, Cmd::VgaDac).unwrap();
+        assert_eq!(v, json!({"adapter": adapter.name(), "present": false}));
+    }
+}
+
+#[test]
+fn coverage_is_given_to_the_server_to_format() {
+    use super::coverage::{CoverageFilter, CoverageFormat};
+    let (mut cpu, mut hub) = (Cpu::new(".".into()), DebugHub::disabled());
+    // Up to a million entries: the emulator's thread hands them over
+    // rather than building their JSON while the machine waits.
+    let get = Cmd::CoverageGet {
+        filter: CoverageFilter::ALL,
+        format: CoverageFormat::Entries,
+        limit: 10,
+    };
+    assert!(matches!(
+        handle(&mut cpu, &mut hub, get),
+        Reply::Coverage(_)
+    ));
+}
+
+#[test]
+fn deterministic_mode_turns_coverage_on_and_off_only_while_paused() {
+    let (mut cpu, mut hub) = mouse_machine(3, 639, 199);
+    hub.deterministic = Some(rust_dos::deterministic::default_start());
+    let on = || Cmd::CoverageSet {
+        enabled: Some(true),
+        clear: true,
+        cr3: None,
+    };
+    assert_eq!(reply(&mut cpu, &mut hub, on()).unwrap_err().0, 409);
+    hub.pause_at_start(&cpu);
+    reply(&mut cpu, &mut hub, on()).unwrap();
+}
+
+#[test]
 fn status_says_what_draws_the_window() {
     let (mut cpu, mut hub) = (Cpu::new(".".into()), DebugHub::disabled());
     hub.display = "OpenGL 3.3 on a chip (a vendor), Gl330".to_string();
-    let status = reply(&mut cpu, &mut hub, Cmd::Status).unwrap();
+    let status = reply(&mut cpu, &mut hub, Cmd::Status { reset_peak: false }).unwrap();
     assert_eq!(status["display"], "OpenGL 3.3 on a chip (a vendor), Gl330");
+}
+
+#[test]
+fn only_a_status_that_asks_sets_the_audio_peak_back_to_0() {
+    let (mut cpu, mut hub) = (Cpu::new(".".into()), DebugHub::disabled());
+    let mut peak = |cpu: &mut Cpu, reset_peak| {
+        let status = reply(cpu, &mut hub, Cmd::Status { reset_peak }).unwrap();
+        assert_eq!(status["audio"]["peak_reset"], "on_request");
+        status["audio"]["peak"].as_u64().unwrap()
+    };
+    cpu.bus.audio_peak = 1234;
+    // Another reader's plain reads leave it as it is.
+    assert_eq!(peak(&mut cpu, false), 1234);
+    assert_eq!(peak(&mut cpu, false), 1234);
+    // The reset's reply still has the value it clears.
+    assert_eq!(peak(&mut cpu, true), 1234);
+    assert_eq!(cpu.bus.audio_peak, 0);
+    assert_eq!(peak(&mut cpu, false), 0);
+    cpu.bus.audio_peak = 7;
+    assert_eq!(peak(&mut cpu, false), 7);
 }
 
 #[test]
@@ -1957,6 +2127,7 @@ fn ddraw_without_a_program_has_no_surfaces() {
             "pipeline": 0,
             "pipeline_vertices": 0,
         },
+        "copies": {"made": 0, "bytes": 0, "palettes": 0},
         "gl_draws": {
             "card": 0,
             "card_vertices": 0,

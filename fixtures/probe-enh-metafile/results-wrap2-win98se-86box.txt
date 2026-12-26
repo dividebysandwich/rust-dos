@@ -1,0 +1,19 @@
+GetVersion C0000A04, printer "Probe printer"
+wrap2 BitBlt y 65538: 1 err 0 column 1100001111111111
+wrap2 BitBlt y 0x7FFFFFFE: 1 err 0 column 0011111111111111
+wrap2 BitBlt source y 65534: 1 err 0 column 1111001111111111
+wrap2 BitBlt width 65539: 1 err 0 row 0001111111111111
+wrap2 BitBlt height 65539: 1 err 0 column 0001111111111111
+wrap2 StretchBlt y 65538: 1 err 0 column 1100000000111111
+wrap2 StretchBlt width 65544: 1 err 0 row 0000000011111111
+wrap2 StretchBlt height 65544: 1 err 0 column 0000000011111111
+wrap2 StretchBlt source x 65536: 1 err 0 row 1100000000111111
+wrap2 StretchBlt source y 65536: 1 err 0 column 1100000000111111
+wrap2 StretchBlt source width 65538: 1 err 0 row 0000000011111111
+wrap2 StretchBlt source height 65538: 1 err 0 column 0000000011111111
+wrap2 page from nothing: -1 err 0, file 47 bytes sum 6E52D9E8
+wrap2 page from a black monochrome bitmap: 1 err 0, file 49269 bytes sum 24BE2489
+wrap2 page from a window: 0 err 87, file 47655 bytes sum C5BC1511
+wrap2 page from the screen: 0 err 87, file 47655 bytes sum C5BC1511
+wrap2 page from a display DC: 0 err 87, file 47655 bytes sum C5BC1511
+done

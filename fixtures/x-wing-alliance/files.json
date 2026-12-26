@@ -1,0 +1,13 @@
+{
+  "args": {
+    "game": {
+      "Program Files/LucasArts/XWingAlliance/Alliance.EXE": "d0cd4772e28c0b271c9bc4669becb115",
+      "Program Files/LucasArts/XWingAlliance/XWINGALLIANCE.EXE": "237e9dc92a3c0597ae212fc2b526f08b",
+      "Program Files/LucasArts/XWingAlliance/TGSMUSH.DLL": "cbb1770f688d9ed160c03822f7fddc1f",
+      "Program Files/LucasArts/XWingAlliance/MISSIONS/1B0M1FW.TIE": "a0ff6c8fff4f119074174fedb3d5c78f"
+    },
+    "disc1": {
+      ".": "900ea07effab417d4e352f372021c477"
+    }
+  }
+}

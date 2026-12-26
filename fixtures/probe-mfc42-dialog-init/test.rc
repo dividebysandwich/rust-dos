@@ -1,0 +1,69 @@
+#include <windows.h>
+101 DIALOG 0, 0, 160, 90
+STYLE WS_POPUP
+FONT 8, "MS Sans Serif"
+BEGIN
+    COMBOBOX 10, 5, 5, 60, 60, CBS_DROPDOWNLIST
+    LISTBOX 11, 70, 5, 60, 40
+    LTEXT "", 12, 5, 50, 60, 10
+    PUSHBUTTON "?", 0xE146, 5, 70, 20, 12
+END
+102 DIALOG 0, 0, 160, 90
+STYLE WS_POPUP
+FONT 8, "MS Sans Serif"
+BEGIN
+    COMBOBOX 10, 5, 5, 60, 60, CBS_DROPDOWNLIST
+    LISTBOX 11, 70, 5, 60, 40
+    LTEXT "", 12, 5, 50, 60, 10
+END
+// A sorted list box, a sorted combo box and an extended combo box.
+103 DIALOG 0, 0, 160, 90
+STYLE WS_POPUP
+FONT 8, "MS Sans Serif"
+BEGIN
+    COMBOBOX 10, 5, 5, 60, 60, CBS_DROPDOWNLIST | CBS_SORT
+    LISTBOX 11, 70, 5, 60, 40, LBS_SORT
+    CONTROL "", 13, "ComboBoxEx32", CBS_DROPDOWN, 5, 50, 60, 60
+END
+104 DIALOG 0, 0, 160, 90
+STYLE WS_POPUP
+FONT 8, "MS Sans Serif"
+BEGIN
+    COMBOBOX 10, 5, 5, 60, 60, CBS_DROPDOWNLIST
+    LISTBOX 11, 70, 5, 60, 40
+END
+// Control, message, size and data. The first two messages are the 16-bit
+// numbers of CB_ADDSTRING and LB_ADDSTRING.
+101 240
+BEGIN
+    10, 0x403, 4L, "One\0",
+    11, 0x401, 6L, "Three\0",
+    10, 0x143, 4L, "Two\0",
+    11, 0x180, 5L, "Four\0",
+    12, 0x00C, 5L, "Text\0",
+    99, 0x403, 4L, "Not\0",
+    11, 0x403, 4L, "Not\0",
+    10, 0x403, 4L, "End\0",
+    0
+END
+103 240
+BEGIN
+    10, 0x403, 2L, "b\0",
+    10, 0x403, 2L, "a\0",
+    11, 0x401, 2L, "d\0",
+    11, 0x401, 2L, "c\0",
+    13, 0x403, 2L, "e\0",
+    13, 0x143, 2L, "f\0",
+    13, 0x1234, 2L, "g\0",
+    13, 0x401, 2L, "h\0",
+    0
+END
+// 1234h for a control that isn't an extended combo box.
+104 240
+BEGIN
+    11, 0x1234, 2L, "a\0",
+    10, 0x403, 2L, "b\0",
+    10, 0x1234, 2L, "c\0",
+    10, 0x403, 2L, "d\0",
+    0
+END

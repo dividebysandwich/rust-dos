@@ -451,6 +451,220 @@ fn word(cpu: &Cpu, psp: u16, offset: u16) -> u16 {
     cpu.bus.read_16(psp as usize * 16 + offset as usize)
 }
 
+/// A timer tick comes in real mode, and the client's protected-mode
+/// handler for it, on the locked stack, switches to the client's own stack
+/// and chains to the default handler. That takes the tick down to the
+/// BIOS, which calls INT 1Ch, whose protected-mode handler records the
+/// stack it runs on. The DPMI specification (1.0, section 4.3) switches to
+/// the locked stack only for the first interrupt from real mode: the
+/// nested one runs on the stack the client switched to.
+fn nested_tick_program(bits32: bool) -> Vec<u8> {
+    let main = asm16(0x100, |a| {
+        let mut fail = a.create_label();
+        enter(a, bits32, fail)?;
+        // Ticks come only while the real-mode part waits for one.
+        a.cli()?;
+        // The default handler of IRQ 0, as a far pointer of the client's
+        // size at R+12, for the CALL FAR of the tick handler.
+        a.mov(ax, 0x0204)?;
+        a.mov(bl, 8)?;
+        a.int(0x31)?;
+        a.mov(dword_ptr(R + 12), edx)?;
+        if bits32 {
+            a.mov(word_ptr(R + 16), cx)?;
+        } else {
+            a.mov(word_ptr(R + 14), cx)?;
+        }
+        set_pm_tick_handler(a, fail)?;
+        a.mov(ax, 0x0205)?;
+        a.mov(bl, 0x1C)?;
+        a.mov(cx, cs)?;
+        a.mov(edx, CB_PROC as u32)?;
+        a.int(0x31)?;
+        a.jc(fail)?;
+        clear_struct(a, STRUCT)?;
+        a.mov(word_ptr(STRUCT + 0x2A), RM_PART as u32)?;
+        a.mov(ax, word_ptr(RMSEG))?;
+        a.mov(word_ptr(STRUCT + 0x2C), ax)?;
+        a.xor(edi, edi)?;
+        a.mov(di, STRUCT as u32)?;
+        a.xor(cx, cx)?;
+        a.mov(ax, 0x0301)?;
+        a.int(0x31)?;
+        a.jc(fail)?;
+        exit(a, 0x2A)?;
+        a.set_label(&mut fail)?;
+        exit(a, 0xEE)
+    });
+    let tick = asm16(TICK_HANDLER, |a| {
+        a.push(ds)?;
+        a.push(ax)?;
+        a.mov(ds, word_ptr(DSSEL).cs())?;
+        a.mov(word_ptr(R), ss)?;
+        a.mov(dword_ptr(R + 4), esp)?;
+        a.mov(ss, word_ptr(SSSEL))?;
+        a.mov(esp, 0xD000)?;
+        if bits32 {
+            a.pushfd()?;
+            // CALL FAR m16:32 [R+12]
+            a.db(&[0x66, 0xFF, 0x1E])?;
+        } else {
+            a.pushf()?;
+            // CALL FAR m16:16 [R+12]
+            a.db(&[0xFF, 0x1E])?;
+        }
+        a.dw(&[R + 12])?;
+        a.mov(ds, word_ptr(DSSEL).cs())?;
+        a.mov(ss, word_ptr(R))?;
+        a.mov(esp, dword_ptr(R + 4))?;
+        a.pop(ax)?;
+        a.pop(ds)?;
+        if bits32 { a.iretd() } else { a.iret() }
+    });
+    let nested = asm16(CB_PROC, |a| {
+        a.push(ds)?;
+        a.mov(ds, word_ptr(DSSEL).cs())?;
+        a.mov(word_ptr(R + 2), ss)?;
+        a.mov(dword_ptr(R + 8), esp)?;
+        a.pop(ds)?;
+        if bits32 { a.iretd() } else { a.iret() }
+    });
+    // Wait for the nested handler: HLT also ends at other interrupts.
+    let real = asm16(RM_PART, |a| {
+        let mut wait = a.create_label();
+        a.set_label(&mut wait)?;
+        a.sti()?;
+        a.hlt()?;
+        a.cli()?;
+        a.cmp(word_ptr(R + 2).cs(), 0)?;
+        a.je(wait)?;
+        a.retf()
+    });
+    com(&[(0x100, main), (TICK_HANDLER, tick), (CB_PROC, nested), (RM_PART, real)])
+}
+
+#[test]
+fn nested_real_mode_interrupts_run_on_the_stack_the_client_switched_to() {
+    for (name, bits32) in [("nested_tick16", false), ("nested_tick32", true)] {
+        let (mut cpu, psp) = machine(name, &[("T.COM", nested_tick_program(bits32))], "T.COM");
+        assert!(run_to_exit(&mut cpu, 2000), "{name} did not return to DOS");
+        assert_eq!(cpu.errorlevel, 0x2A, "{name}");
+        let client_stack = word(&cpu, psp, SSSEL);
+        assert_ne!(word(&cpu, psp, R), client_stack, "{name}: the tick's stack");
+        assert_eq!(word(&cpu, psp, R + 2), client_stack, "{name}: the nested stack");
+        // Just below the SS:ESP the tick handler went down to real mode
+        // with: D000h less its own frame and the nested handler's.
+        let nested_sp = word(&cpu, psp, R + 8);
+        assert!(
+            (0xD000 - 0x40..0xD000).contains(&nested_sp),
+            "{name}: the nested SP {nested_sp:04X}"
+        );
+    }
+}
+
+/// A #GP goes to the client's exception handler on the locked stack. The
+/// handler switches to the client's own stack and calls real mode, where
+/// a timer tick's INT 1Ch reaches the client's protected-mode handler.
+/// The exception's frame keeps the locked stack in use until the handler
+/// returns, so that nested handler runs on the stack the client switched
+/// to, and the frame the handler returns through stays as it was.
+fn nested_exception_program(bits32: bool) -> Vec<u8> {
+    let size: u16 = if bits32 { 4 } else { 2 };
+    let main = asm16(0x100, |a| {
+        let mut fail = a.create_label();
+        enter(a, bits32, fail)?;
+        a.cli()?;
+        a.mov(ax, 0x0203)?;
+        a.mov(bl, 0x0D)?;
+        a.mov(cx, cs)?;
+        a.xor(edx, edx)?;
+        a.mov(dx, EXC_HANDLER as u32)?;
+        a.int(0x31)?;
+        a.jc(fail)?;
+        a.mov(ax, 0x0205)?;
+        a.mov(bl, 0x1C)?;
+        a.mov(cx, cs)?;
+        a.mov(edx, CB_PROC as u32)?;
+        a.int(0x31)?;
+        a.jc(fail)?;
+        clear_struct(a, STRUCT)?;
+        a.mov(word_ptr(STRUCT + 0x2A), RM_PART as u32)?;
+        a.mov(ax, word_ptr(RMSEG))?;
+        a.mov(word_ptr(STRUCT + 0x2C), ax)?;
+        // A selector that isn't there: #GP, which the handler skips.
+        a.mov(ax, 0x1234)?;
+        a.mov(es, ax)?;
+        a.cmp(word_ptr(EXCCOUNT), 1)?;
+        a.jne(fail)?;
+        exit(a, 0x2A)?;
+        a.set_label(&mut fail)?;
+        exit(a, 0xEE)
+    });
+    let exc = asm16(EXC_HANDLER, |a| {
+        let mut done = a.create_label();
+        a.push(ds)?;
+        a.mov(ds, word_ptr(DSSEL).cs())?;
+        a.mov(word_ptr(R), ss)?;
+        a.mov(dword_ptr(R + 4), esp)?;
+        a.mov(ss, word_ptr(SSSEL))?;
+        a.mov(esp, 0xD000)?;
+        a.push(ds)?;
+        a.pop(es)?;
+        a.xor(edi, edi)?;
+        a.mov(di, STRUCT as u32)?;
+        a.xor(cx, cx)?;
+        a.mov(ax, 0x0301)?;
+        a.int(0x31)?;
+        a.mov(ss, word_ptr(R))?;
+        a.mov(esp, dword_ptr(R + 4))?;
+        a.jc(done)?;
+        a.inc(word_ptr(EXCCOUNT))?;
+        a.set_label(&mut done)?;
+        // On past the 2-byte instruction, through the frame above DS.
+        a.push(bp)?;
+        a.mov(bp, sp)?;
+        if bits32 {
+            a.add(dword_ptr(bp + (4 + 3 * size) as i32), 2)?;
+        } else {
+            a.add(word_ptr(bp + (4 + 3 * size) as i32), 2)?;
+        }
+        a.pop(bp)?;
+        a.pop(ds)?;
+        if bits32 { a.db(&[0x66, 0xCB]) } else { a.retf() }
+    });
+    let nested = asm16(CB_PROC, |a| {
+        a.push(ds)?;
+        a.mov(ds, word_ptr(DSSEL).cs())?;
+        a.mov(word_ptr(R + 2), ss)?;
+        a.pop(ds)?;
+        if bits32 { a.iretd() } else { a.iret() }
+    });
+    // Wait for the nested handler: HLT also ends at other interrupts.
+    let real = asm16(RM_PART, |a| {
+        let mut wait = a.create_label();
+        a.set_label(&mut wait)?;
+        a.sti()?;
+        a.hlt()?;
+        a.cli()?;
+        a.cmp(word_ptr(R + 2).cs(), 0)?;
+        a.je(wait)?;
+        a.retf()
+    });
+    com(&[(0x100, main), (EXC_HANDLER, exc), (CB_PROC, nested), (RM_PART, real)])
+}
+
+#[test]
+fn nested_interrupts_under_an_exception_handler_keep_its_frame() {
+    for (name, bits32) in [("nested_exc16", false), ("nested_exc32", true)] {
+        let (mut cpu, psp) = machine(name, &[("T.COM", nested_exception_program(bits32))], "T.COM");
+        assert!(run_to_exit(&mut cpu, 2000), "{name} did not return to DOS");
+        assert_eq!(cpu.errorlevel, 0x2A, "{name}");
+        let client_stack = word(&cpu, psp, SSSEL);
+        assert_ne!(word(&cpu, psp, R), client_stack, "{name}: the handler's stack");
+        assert_eq!(word(&cpu, psp, R + 2), client_stack, "{name}: the nested stack");
+    }
+}
+
 fn check_services(bits32: bool) {
     check_services_with(bits32, false);
 }
@@ -942,14 +1156,17 @@ fn a_resident_handler_chained_to_the_stub_outlives_the_host() {
 }
 
 /// Where the DOS program keeps things: results (a word each), the "MS-DOS"
-/// entry point, handles and blocks, names, EXEC's parameter block, the DTA
-/// and a buffer DOS reads into directly.
+/// entry point, handles and blocks, the current directory's buffer (with
+/// 8 bytes past its 64), names, EXEC's parameter block, the DTA and a
+/// buffer DOS reads into directly.
 const D: u16 = 0x2200;
 const MSDOS_ENTRY: u16 = 0x2280;
 const HANDLE: u16 = 0x2288;
 const BLOCK_A: u16 = 0x228A;
 const BLOCK_B: u16 = 0x228C;
 const BLOCK_C: u16 = 0x228E;
+const CWD: u16 = 0x2290;
+const CWD_FILL: usize = 72;
 const VENDOR: u16 = 0x2410;
 const CHILD_NAME: u16 = 0x2460;
 const MESSAGE: u16 = 0x2470;
@@ -1167,6 +1384,21 @@ fn dos_program(bits32: bool) -> Vec<u8> {
         a.mov(ah, 0x09)?;
         a.mov(edx, MESSAGE as u32)?;
         a.int(0x21)?;
+        // The current directory into a buffer filled with AAh, which DOS
+        // leaves past the path's NUL.
+        step(a, 39)?;
+        a.push(ds)?;
+        a.pop(es)?;
+        a.mov(di, CWD as u32)?;
+        a.mov(cx, CWD_FILL as u32)?;
+        a.mov(al, 0xAA)?;
+        a.cld()?;
+        a.rep().stosb()?;
+        a.mov(ah, 0x47)?;
+        a.xor(dl, dl)?;
+        a.mov(esi, CWD as u32)?;
+        a.int(0x21)?;
+        a.jc(fail)?;
         exit(a, 0x2A)?;
         a.set_label(&mut fail)?;
         exit(a, 0xEE)
@@ -1219,6 +1451,12 @@ fn check_dos(bits32: bool) {
     assert_eq!((w(D + 54) & 0xFF, w(D + 56)), (0, 0x33));
     let screen: Vec<u8> = (0..4000).step_by(2).map(|i| cpu.bus.read_8(0xB8000 + i)).collect();
     assert!(screen.windows(10).any(|w| w == b"TRANSLATED"));
+    // The current directory, the root: its NUL, and the rest of the
+    // client's buffer as it was, as MS-DOS 6.22 leaves it (#3207).
+    let cwd = psp as usize * 16 + CWD as usize;
+    let mut want = [0xAAu8; CWD_FILL];
+    want[0] = 0;
+    assert_eq!(&cpu.bus.ram()[cwd..cwd + CWD_FILL], &want[..]);
     assert!(!cpu.bus.dpmi.active());
 }
 
@@ -1267,8 +1505,11 @@ fn an_exception_the_client_does_not_handle_ends_it() {
         exit(a, 0xEE)
     });
     let (mut cpu, psp) = machine("abort", &[("T.COM", com(&[(0x100, main)]))], "T.COM");
+    // DOS's memory starts over after it: it may have left that in any state.
+    cpu.bus.write_8(0x600, 0x5A);
     assert!(run_to_exit(&mut cpu, 200), "the program didn't end (step {})", word(&cpu, psp, STEP));
     assert_eq!(cpu.errorlevel, 0xFF);
+    assert_eq!(cpu.bus.read_8(0x600), 0);
     assert!(!cpu.bus.dpmi.active());
 }
 
@@ -1672,6 +1913,9 @@ fn sse_program() -> Vec<u8> {
 /// The mouse event handler of `mouse_program`, real-mode code: it counts
 /// its calls and keeps the event mask and the position it was given.
 const MOUSE_HANDLER: u16 = 0x1200;
+/// The cursor shape and the state buffer of `mouse_selector_program`.
+const MOUSE_SHAPE: u16 = 0x2200;
+const MOUSE_STATE: u16 = 0x2240;
 
 /// A program that installs a real-mode mouse event handler, as
 /// ShadowCaster's does, enters protected mode and waits there with
@@ -1759,6 +2003,179 @@ fn a_real_mode_mouse_handler_runs_while_the_client_is_in_protected_mode() {
     // The motion event, at the new position.
     assert_eq!(word(&cpu, psp, R + 2), 0x0001);
     assert_eq!(word(&cpu, psp, R + 4) as i32, x + 16);
+}
+
+/// A client that gives the mouse driver its pointers by selector, as
+/// Metalizer's setup does its event handler: the cursor's shape (INT 33h
+/// AX=0009h) and the handler (000Ch). It waits in protected mode for the
+/// handler to run, sets it again with AX=0014h, which returns it, saves
+/// and restores the driver's state (0016h, 0017h) around another handler,
+/// and takes the handler away. It ends with a handler set again. Exit code
+/// 2Ah once all of that is done, EEh if the handler never ran.
+fn mouse_selector_program(bits32: bool) -> Vec<u8> {
+    let main = asm16(0x100, |a| {
+        let mut fail = a.create_label();
+        let mut wait = a.create_label();
+        let mut called = a.create_label();
+        a.xor(ax, ax)?;
+        a.int(0x33)?;
+        enter(a, bits32, fail)?;
+        a.push(ds)?;
+        a.pop(es)?;
+        a.mov(ax, 0x0009)?;
+        a.mov(bx, 3)?;
+        a.mov(cx, 5)?;
+        a.mov(edx, MOUSE_SHAPE as u32)?;
+        a.int(0x33)?;
+        a.push(cs)?;
+        a.pop(es)?;
+        a.mov(ax, 0x000C)?;
+        a.mov(cx, 0x0001)?;
+        a.mov(edx, MOUSE_HANDLER as u32)?;
+        a.int(0x33)?;
+        step(a, 4)?;
+        a.mov(edi, 5_000_000)?;
+        a.sti()?;
+        a.set_label(&mut wait)?;
+        a.cmp(word_ptr(R), 0)?;
+        a.jne(called)?;
+        a.dec(edi)?;
+        a.jnz(wait)?;
+        exit(a, 0xEE)?;
+        a.set_label(&mut called)?;
+        // The old handler, in CX and ES:EDX.
+        a.mov(ax, 0x0014)?;
+        a.mov(cx, 0x0002)?;
+        a.mov(edx, MOUSE_HANDLER as u32)?;
+        a.int(0x33)?;
+        a.mov(word_ptr(R + 0x10), cx)?;
+        a.mov(word_ptr(R + 0x12), es)?;
+        a.mov(word_ptr(R + 0x14), dx)?;
+        // The state, with the mask 2 in its first word.
+        a.push(ds)?;
+        a.pop(es)?;
+        a.mov(ax, 0x0016)?;
+        a.mov(edx, MOUSE_STATE as u32)?;
+        a.int(0x33)?;
+        a.mov(ax, word_ptr(MOUSE_STATE))?;
+        a.mov(word_ptr(R + 0x16), ax)?;
+        a.mov(word_ptr(MOUSE_STATE), 0x0004)?;
+        a.push(es)?;
+        a.push(cs)?;
+        a.pop(es)?;
+        a.mov(ax, 0x000C)?;
+        a.mov(cx, 0x0008)?;
+        a.mov(edx, MOUSE_HANDLER as u32 + 1)?;
+        a.int(0x33)?;
+        a.pop(es)?;
+        a.mov(ax, 0x0017)?;
+        a.mov(edx, MOUSE_STATE as u32)?;
+        a.int(0x33)?;
+        // No handler any more; the old one's mask is the restored one.
+        a.xor(cx, cx)?;
+        a.mov(es, cx)?;
+        a.xor(edx, edx)?;
+        a.mov(ax, 0x0014)?;
+        a.int(0x33)?;
+        a.mov(word_ptr(R + 0x18), cx)?;
+        a.mov(word_ptr(R + 0x1A), es)?;
+        a.mov(word_ptr(R + 0x1C), dx)?;
+        // A reset leaves the handler's address.
+        a.push(cs)?;
+        a.pop(es)?;
+        a.mov(ax, 0x000C)?;
+        a.mov(cx, 0x0008)?;
+        a.mov(edx, MOUSE_HANDLER as u32)?;
+        a.int(0x33)?;
+        a.xor(ax, ax)?;
+        a.int(0x33)?;
+        a.mov(ax, 0x0014)?;
+        a.mov(cx, 0x0008)?;
+        a.int(0x33)?;
+        a.mov(word_ptr(R + 0x1E), cx)?;
+        a.mov(word_ptr(R + 0x20), es)?;
+        a.mov(word_ptr(R + 0x22), dx)?;
+        step(a, 5)?;
+        exit(a, 0x2A)?;
+        a.set_label(&mut fail)?;
+        exit(a, 0xEF)
+    });
+    // It finds its data through the client's selector, kept in its code,
+    // and keeps the DS and the flags that it got.
+    let handler = asm16(MOUSE_HANDLER, |a| {
+        a.push(ds)?;
+        a.push(ax)?;
+        a.mov(ax, word_ptr(DSSEL).cs())?;
+        a.mov(ds, ax)?;
+        a.pop(ax)?;
+        a.inc(word_ptr(R))?;
+        a.mov(word_ptr(R + 2), ax)?;
+        a.mov(word_ptr(R + 4), cx)?;
+        a.pop(word_ptr(R + 6))?;
+        a.pushf()?;
+        a.pop(word_ptr(R + 8))?;
+        a.mov(word_ptr(R + 0xA), ss)?;
+        a.mov(ds, word_ptr(R + 6))?;
+        a.xor(bx, bx)?;
+        a.xor(bp, bp)?;
+        if bits32 {
+            a.db(&[0x66, 0xCB])
+        } else {
+            a.retf()
+        }
+    });
+    let mut image = com(&[(0x100, main), (MOUSE_HANDLER, handler)]);
+    let at = (MOUSE_SHAPE - 0x100) as usize;
+    let shape = (0..64).map(|i| i as u8);
+    image[at..at + 64].copy_from_slice(&shape.collect::<Vec<u8>>());
+    image
+}
+
+fn check_mouse_selectors(bits32: bool) {
+    let test = if bits32 { "mouse_sel32" } else { "mouse_sel16" };
+    let files = [("T.COM", mouse_selector_program(bits32))];
+    let (mut cpu, psp) = machine(test, &files, "T.COM");
+    let mut batches = 0;
+    while word(&cpu, psp, STEP) != 4 {
+        cpu.bus.start_batch(cpu.bus.clock.icount + 100_000);
+        run_batch(&mut cpu, &mut NoHook, false);
+        batches += 1;
+        assert!(batches < 200, "the program didn't reach step 4");
+    }
+    let shape = cpu.bus.mouse.graphics_cursor.expect("a cursor shape");
+    assert_eq!((shape.hot_x, shape.hot_y), (3, 5));
+    assert_eq!((shape.screen[0], shape.cursor[15]), (0x0100, 0x3F3E));
+    let x = cpu.bus.mouse.x;
+    cpu.bus.mouse.set_position(x + 16, cpu.bus.mouse.y);
+    cpu.bus.refresh_irq();
+    let ended = run_to_exit(&mut cpu, 2000);
+    let w = |offset: u16| word(&cpu, psp, offset);
+    assert!(ended, "the program didn't end (step {}, {} calls)", w(STEP), w(R));
+    assert_eq!(cpu.errorlevel, 0x2A, "{} handler calls", w(R));
+    // The motion event, at the new position.
+    assert_eq!((w(R), w(R + 2), w(R + 4) as i32), (1, 1, x + 16));
+    // The old handler as the client gave it.
+    assert_eq!((w(R + 0x10), w(R + 0x12), w(R + 0x14)), (1, w(CSSEL), MOUSE_HANDLER));
+    // The state, saved and restored.
+    assert_eq!((w(R + 0x16), w(R + 0x18)), (2, 4));
+    assert_eq!((w(R + 0x1A), w(R + 0x1C)), (w(CSSEL), MOUSE_HANDLER), "the saved handler");
+    assert_eq!((w(R + 0x1E), w(R + 0x20), w(R + 0x22)), (0, w(CSSEL), MOUSE_HANDLER), "a reset");
+    // The client's DS, interrupts on, and a stack of the host's.
+    assert_eq!((w(R + 6), w(R + 8) & 0x200), (w(DSSEL), 0x200));
+    assert_ne!(w(R + 0xA), w(DSSEL));
+    // The client ended with a handler, which the driver has no more.
+    let m = &cpu.bus.mouse;
+    assert_eq!((m.callback_mask, m.callback_cs, m.callback_ip), (0, 0, 0));
+}
+
+#[test]
+fn a_16_bit_client_calls_the_mouse_driver_with_selectors() {
+    check_mouse_selectors(false);
+}
+
+#[test]
+fn a_32_bit_client_calls_the_mouse_driver_with_selectors() {
+    check_mouse_selectors(true);
 }
 
 #[test]

@@ -18,7 +18,15 @@ impl ConfigUi {
     }
 
     pub fn key(&mut self, key: UiKey, host: &mut dyn Host) {
-        if !self.open {
+        self.key_here(key, host);
+        // A key that went to the Games page shows what is installed.
+        self.read_installed(host);
+    }
+
+    fn key_here(&mut self, key: UiKey, host: &mut dyn Host) {
+        // Nothing else while a save or load waits to start: its frame
+        // is up.
+        if !self.open || self.state_job.is_some() {
             return;
         }
         // A key between a rebind's key and its text: that key typed none.
@@ -28,18 +36,31 @@ impl ConfigUi {
         if self.setup.is_some() {
             return self.setup_key(key, host);
         }
+        if self.glide_box.is_some() {
+            return self.glide_box_key(key, host);
+        }
+        if self.outside_box.is_some() {
+            return self.outside_box_key(key, host);
+        }
+        if self.almanac_box.is_some() {
+            return self.almanac_box_key(key, host);
+        }
         if key == UiKey::Overlay {
             self.overlay_key();
         } else if key == UiKey::Help {
             self.toggle_help();
         } else if self.help.is_some() {
             self.help_key(key);
+        } else if self.suggest.is_some() {
+            self.suggest_key(key, host);
         } else if self.confirm_launch.is_some() {
             self.confirm_launch_key(key, host);
         } else if self.chooser.is_some() {
             self.chooser_key(key, host);
         } else if self.browser.is_some() {
             self.browser_key(key, host);
+        } else if self.insert_disc.is_some() {
+            self.insert_disc_key(key, host);
         } else if self.manual.is_some() {
             self.manual_key(key, host);
         } else if self.dialog.is_some() {
@@ -50,6 +71,8 @@ impl ConfigUi {
             self.game_dialog_key(key, host);
         } else if self.autoexec.is_some() {
             self.autoexec_key(key, host);
+        } else if self.pad_editor.is_some() {
+            self.pad_editor_key(key, host);
         } else if self.rooms.is_some() {
             self.rooms_key(key, host);
         } else if self.scenes.is_some() {
@@ -58,6 +81,10 @@ impl ConfigUi {
             self.phonebook_key(key, host);
         } else if self.almanac.is_some() {
             self.almanac_key(key, host);
+        } else if self.disc_game.is_some() {
+            self.disc_game_key(key, host);
+        } else if self.installer_game.is_some() {
+            self.installer_game_key(key, host);
         } else if self.cheats.edit.is_some() {
             self.cheats_edit_key(key, host);
         } else if self.achievements.edit.is_some() {
@@ -78,6 +105,11 @@ impl ConfigUi {
         if self.manual_page_shown() && self.manual_wheel(dy) {
             return;
         }
+        // Down in a field puts the setting at its default, which nobody
+        // asks for with the wheel.
+        if self.edit.is_some() && self.help.is_none() {
+            return;
+        }
         let key = if dy > 0 { UiKey::Up } else { UiKey::Down };
         for _ in 0..dy.unsigned_abs().min(5) {
             self.key(key, host);
@@ -86,6 +118,13 @@ impl ConfigUi {
 
     /// A left click at frame pixel (`x`, `y`).
     pub fn click(&mut self, x: i32, y: i32, host: &mut dyn Host) {
+        self.click_here(x, y, host);
+        // A click on the Games page's tab shows what is installed.
+        self.read_installed(host);
+    }
+
+    fn click_here(&mut self, x: i32, y: i32, host: &mut dyn Host) {
+        let (x, y) = (x.div_euclid(self.zoom as i32), y.div_euclid(self.zoom as i32));
         let hit = self.layout.and_then(|l| l.cell_at(x, y)).and_then(|(col, row)| {
             self.hits
                 .iter()
@@ -104,8 +143,30 @@ impl ConfigUi {
             return;
         }
         let Some((target, into)) = hit else { return };
+        if self.glide_box.is_some() {
+            return self.glide_box_clicked(target, host);
+        }
+        if self.outside_box.is_some() {
+            return self.outside_box_clicked(target, host);
+        }
+        if self.almanac_box.is_some() {
+            return self.almanac_box_clicked(target, host);
+        }
+        // The offer to add what a setup installed takes its keys only: a
+        // tab clicked under it would change the page its Enter selects
+        // the new profile on.
+        if self.suggest.is_some() {
+            if let Target::Key(key) = target {
+                self.key(key, host);
+            }
+            return;
+        }
         if self.chooser.is_some() {
             self.chooser_clicked(target, host);
+            return;
+        }
+        if self.insert_disc.is_some() && self.browser.is_none() {
+            self.insert_disc_clicked(target, host);
             return;
         }
         // The list of manuals' rows.
@@ -125,10 +186,13 @@ impl ConfigUi {
                     && self.browser.is_none()
                     && self.game_dialog.is_none()
                     && self.autoexec.is_none()
+                    && self.pad_editor.is_none()
                     && self.rooms.is_none()
                     && self.scenes.is_none()
                     && self.phonebook.is_none()
                     && self.almanac.is_none()
+                    && self.disc_game.is_none()
+                    && self.installer_game.is_none()
                     && !self.hotkeys_page.busy()
                 {
                     self.edit = None;
@@ -195,12 +259,15 @@ impl ConfigUi {
                 }
             }
             Target::EditorLine(i) => self.autoexec_clicked(i, into),
+            Target::PadRow(i) => self.pad_row_clicked(i, host),
             Target::RoomRow(_) | Target::RoomField(_) | Target::RoomButton(_) | Target::RoomsOnline(_) => {
                 self.room_clicked(target, host)
             }
             Target::SceneRow(_) => self.scene_clicked(target, host),
             Target::PhoneRow(_) => self.phone_clicked(target, host),
             Target::AlmanacRow(_) => self.almanac_clicked(target, host),
+            Target::DiscRow(row) => self.disc_game_clicked(row, host),
+            Target::InstallerField(field) => self.installer_field_clicked(field, host),
             Target::PopupRow(i) => {
                 if let Some(popup) = &mut self.popup {
                     popup.selected = i;
@@ -219,7 +286,10 @@ impl ConfigUi {
             self.confirm_delete = None;
             self.confirm_sc55 = None;
             self.confirm_glide = None;
+            self.confirm_known_good = false;
+            self.run_toggled = false;
             self.hotkeys_page.cancel();
+            self.selected_another();
         }
     }
 
@@ -228,6 +298,7 @@ impl ConfigUi {
         if row != self.row {
             self.row = row;
             self.field = 0;
+            self.selected_another();
         }
     }
 
@@ -258,6 +329,9 @@ impl ConfigUi {
         if self.confirm_glide.is_some() {
             return self.glide_confirm_key(key);
         }
+        if self.confirm_known_good {
+            return self.known_good_confirm_key(key, host);
+        }
         if let Some(row) = Self::navigate(key, self.row, self.row_count(), self.visible) {
             self.select(row);
             return;
@@ -265,9 +339,14 @@ impl ConfigUi {
         let at = PAGES.iter().position(|&p| p == self.page).unwrap_or(0);
         match key {
             UiKey::Esc => self.close(),
-            UiKey::Tab => self.show_page(PAGES[(at + 1) % PAGES.len()]),
-            UiKey::BackTab => self.show_page(PAGES[(at + PAGES.len() - 1) % PAGES.len()]),
+            UiKey::Tab | UiKey::NextPage => self.show_page(PAGES[(at + 1) % PAGES.len()]),
+            UiKey::BackTab | UiKey::PrevPage => {
+                self.show_page(PAGES[(at + PAGES.len() - 1) % PAGES.len()])
+            }
             UiKey::Save => self.save(host),
+            UiKey::Char(' ') | UiKey::RunGame if self.page_can_run() => {
+                self.run_toggled = !self.run_toggled
+            }
             _ if self.page == Page::Drives => self.drives_key(key, host),
             _ if self.page == Page::Games => self.games_key(key, host),
             _ if self.page == Page::States => self.states_key(key, host),
@@ -285,14 +364,34 @@ impl ConfigUi {
             return;
         };
         let shown = contract_home(path, self.home.as_deref());
-        match host.save(&self.settings) {
-            Ok(()) => self.info(format!("Saved to {}", shown)),
+        match host.save(&self.settings, &self.inherited()) {
+            Ok(()) => {
+                self.inherit.clear();
+                self.profile_layer = host.profile_layer();
+                self.info(format!("Saved to {}", shown));
+            }
             Err(e) => self.error(e),
         }
     }
 
     fn setting_key(&mut self, key: UiKey, host: &mut dyn Host) {
         let Some(item) = self.item() else { return };
+        // Enter shows or folds the rare rows, Right shows them and Left
+        // folds them, as a gamepad's A and D-pad do.
+        if item == Item::MoreSettings {
+            let unfolded = self.unfolded.contains(&self.page);
+            match key {
+                UiKey::Enter => self.set_unfolded(!unfolded),
+                UiKey::Right => self.set_unfolded(true),
+                UiKey::Left => self.set_unfolded(false),
+                _ => {}
+            }
+            return;
+        }
+        // Before the rows of several, whose fields it takes together.
+        if matches!(key, UiKey::Char('r' | 'R')) {
+            return self.follow_configuration(item, host);
+        }
         // A row of several: Left and Right go to the field beside, Enter
         // lists its values.
         let fields = item.fields(&self.settings);
@@ -323,6 +422,19 @@ impl ConfigUi {
             (UiKey::Enter, Input::File) if item == Item::Sc55Roms => self.open_browser(Pick::Sc55Roms),
             (UiKey::Enter, Input::File) if item == Item::VrScene => self.open_scenes(),
             (UiKey::Enter, Input::File) => self.open_browser(Pick::SoundFont),
+            (UiKey::Enter, Input::Link) if item == Item::PortableMode => {
+                self.popup = Some(Popup {
+                    item,
+                    choices: vec![self.settings.clone(); 2],
+                    labels: Some(vec![
+                        "Off - use normal settings on restart".into(),
+                        "On - use portable library on restart".into(),
+                    ]),
+                    selected: usize::from(self.portable_default),
+                    scroll: 0,
+                    visible: self.visible,
+                });
+            }
             (UiKey::Enter, Input::Link) if item == Item::Rooms => self.open_rooms(),
             (UiKey::Enter, Input::Link) if item == Item::Phonebook => self.open_phonebook(),
             (UiKey::Enter, Input::Link) if item == Item::AlmanacFetch => {
@@ -349,14 +461,42 @@ impl ConfigUi {
                 }
                 Err(e) => self.error(e),
             },
+            (UiKey::Enter, Input::Link) if item == Item::PadButtons => self.open_running_pad(host),
             (UiKey::Enter, Input::Link) => self.open_autoexec(host),
-            (UiKey::Delete | UiKey::Backspace, _) if item.clear(&mut self.settings) => self.changed(item, host),
+            (UiKey::Delete | UiKey::Backspace, _) | (UiKey::Left, Input::File) => {
+                self.set_default(item, host)
+            }
             _ => {}
         }
     }
 
     fn step(&mut self, item: Item, dir: isize, host: &mut dyn Host) {
         item.step(&mut self.settings, dir, &self.drives, self.frontend);
+        self.chose(item, host);
+    }
+
+    /// Put `item` at its default, which it follows when a later rust-dos
+    /// has another.
+    fn set_default(&mut self, item: Item, host: &mut dyn Host) {
+        if !self.has_default(item) || self.settings.follows_default(&item.keys()) {
+            return;
+        }
+        let choices = item.choices(&self.settings, &self.drives, self.frontend);
+        self.settings = item.at_default(&self.settings, &choices);
+        self.changed(item, host);
+    }
+
+    /// Whether `item` is a setting, which has a default.
+    pub(super) fn has_default(&self, item: Item) -> bool {
+        item.input() != Input::Link
+            && item.fields(&self.settings).is_empty()
+            && !item.keys().is_empty()
+    }
+
+    /// `changed`, after the player picked or typed `item`'s value, which
+    /// they get from then on, also where it equals the default.
+    fn chose(&mut self, item: Item, host: &mut dyn Host) {
+        self.settings.choose(&item.keys());
         self.changed(item, host);
     }
 
@@ -369,21 +509,43 @@ impl ConfigUi {
 
     /// List `item`'s values over the page, the one it has selected.
     fn open_popup(&mut self, item: Item) {
-        let choices = item.choices(&self.settings, &self.drives, self.frontend);
+        let mut choices = item.choices(&self.settings, &self.drives, self.frontend);
         if choices.is_empty() {
             return;
         }
-        // A processor that follows the card is none of the models listed,
-        // which set `cpu`: the model the machine has is selected.
-        let current = |c: &crate::config::Settings| match item {
-            Item::Cpu => c.cpu_model() == self.settings.cpu_model(),
-            _ => *c == self.settings,
-        };
-        let selected = choices.iter().position(current).unwrap_or(0);
+        let home = self.home.as_deref();
+        let mut labels = None;
+        if self.has_default(item) {
+            let keys = item.keys();
+            let default = item.at_default(&self.settings, &choices);
+            for choice in &mut choices {
+                choice.choose(&keys);
+            }
+            // The default first, and not again as a value of its own that
+            // stands for it, such as the desktop's size of the version.
+            choices.retain(|choice| *choice != default);
+            choices.insert(0, default);
+            let label = |(i, choice): (usize, &crate::config::Settings)| {
+                let value = item.value(choice, home);
+                if i == 0 { format!("default ({value})") } else { value }
+            };
+            labels = Some(choices.iter().enumerate().map(label).collect());
+        }
+        let mut current = self.settings.clone();
+        if item == Item::Win32Depth {
+            // A True Color depth the card lacks shows as the card's.
+            current.win32_depth = super::values::win32_depth_shown(&current);
+        }
+        // As the choices have it, also after a program changed the setting
+        // under the choice made here (`sync_win32_depth`).
+        if !current.follows_default(&item.keys()) {
+            current.choose(&item.keys());
+        }
+        let selected = choices.iter().position(|c| *c == current).unwrap_or(0);
         self.popup = Some(Popup {
             item,
             choices,
-            labels: None,
+            labels,
             selected,
             scroll: 0,
             visible: self.visible,
@@ -413,6 +575,23 @@ impl ConfigUi {
                 else {
                     return;
                 };
+                if item == Item::PortableMode {
+                    let enabled = selected == 1;
+                    if enabled == self.portable_default {
+                        return;
+                    }
+                    let Some(marker) = &self.portable_marker else {
+                        return self.error("Cannot find the Rust-DOS program folder");
+                    };
+                    match crate::hostdirs::set_portable_default(marker, enabled) {
+                        Ok(()) => {
+                            self.portable_default = enabled;
+                            self.info("Saved. Restart Rust-DOS to switch. Existing files stay put.");
+                        }
+                        Err(e) => self.error(format!("Cannot switch portable.ini: {e}")),
+                    }
+                    return;
+                }
                 // The hotkeys' profiles, custom ones among them.
                 if item == Item::HotkeyProfile && labels.is_some() {
                     return self.pick_hotkeys(selected, host);
@@ -451,6 +630,10 @@ impl ConfigUi {
 
     /// Hand changed settings to the emulator and say when they take effect.
     pub(super) fn changed(&mut self, item: Item, host: &mut dyn Host) {
+        // A value picked is the game's own, the main configuration's too
+        // (`follow_configuration`).
+        let keys = item.keys();
+        self.inherit.retain(|key| !keys.contains(key));
         // The right button's hold is the only way into this window once
         // the Hotkeys page left settings_window without a key.
         let hold = self.settings.mouse_menu_hold;
@@ -458,11 +641,13 @@ impl ConfigUi {
             self.settings.mouse_menu_hold = true;
             return self.error("Nothing else opens this window: give settings_window a key first");
         }
+        host.settings_chosen(&keys);
         let result = host.apply(&self.settings);
         self.status = None;
         let memory_mb = self.settings.memory_mb();
         let memory_changed = std::mem::replace(&mut self.memory_mb, memory_mb) != memory_mb;
-        // Another CPU or display adapter while `memsize` isn't set.
+        // Another CPU or display adapter, or the built-in Windows turned on
+        // or off, while `memsize` isn't set.
         let memory = (memory_changed && self.settings.memsize.is_none()).then(|| {
             format!("memory's default is now {} MB from the next start (F2 saves it)", memory_mb)
         });
@@ -500,12 +685,20 @@ impl ConfigUi {
         }
         match key {
             UiKey::Esc => self.edit = None,
+            // A gamepad types nothing, and gets here with its Enter.
+            UiKey::Down => {
+                self.edit = None;
+                self.set_default(item, host);
+            }
             UiKey::Enter => {
                 let text = field.text();
                 let mut settings = self.settings.clone();
                 match item.set_text(&mut settings, &text) {
                     Ok(()) => {
                         self.edit = None;
+                        if !text.trim().is_empty() {
+                            settings.choose(&item.keys());
+                        }
                         if settings != self.settings {
                             self.settings = settings;
                             self.changed(item, host);

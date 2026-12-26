@@ -24,8 +24,18 @@ const LOOP: [u8; 3] = [0x90, 0xEB, 0xFD];
 /// A .COM program that counts forever: INC WORD [0200h]; JMP back.
 const COUNT: [u8; 6] = [0xFF, 0x06, 0x00, 0x02, 0xEB, 0xFA];
 
+/// A .COM program that sets mode 13h, writes DAC entry 10h = (00,3F,00)
+/// and entry C8h = (3F,00,00), writes only the red of entry 20h (15h)
+/// (to 0129h), then sets the read index to 30h, reads one component and
+/// runs forever at 0131h: MOV AX,0013h; INT 10h; MOV DX,03C8h; OUTs to
+/// 3C8h and 3C9h; OUT 3C7h,30h; IN AL,3C9h; JMP $.
+const DAC: &str = concat!(
+    "B81300CD10BAC803B010EE42B000EEB03FEEB000EE",
+    "4AB0C8EE42B03FEEB000EEEE4AB020EE42B015EE",
+    "4A4AB030EE4242ECEBFE",
+);
+
 /// How a rig's machine runs.
-#[derive(Clone)]
 struct Options {
     /// Journal entries kept.
     capacity: usize,
@@ -39,11 +49,29 @@ struct Options {
     /// How long the emulator thread lives on after the shutdown, as the
     /// front end does (printing, saving settings).
     linger: Duration,
+    /// How long each save state's save or load takes, as a big state's
+    /// does on a busy host.
+    state_delay: Duration,
+    /// Each save or load waits until this channel's sender is gone (or
+    /// for 30 s, so a test that fails ends).
+    state_hold: Option<mpsc::Receiver<()>>,
+    /// How long a request for a save, a load, a mount, a swap or a sync
+    /// waits.
+    file_timeout: Duration,
 }
 
 impl Default for Options {
     fn default() -> Self {
-        Options { capacity: super::journal::CAPACITY, deterministic: None, frame: 5000, sleep: Duration::from_millis(1), linger: Duration::ZERO }
+        Options {
+            capacity: super::journal::CAPACITY,
+            deterministic: None,
+            frame: 5000,
+            sleep: Duration::from_millis(1),
+            linger: Duration::ZERO,
+            state_delay: Duration::ZERO,
+            state_hold: None,
+            file_timeout: super::FILE_TIMEOUT,
+        }
     }
 }
 
@@ -67,12 +95,20 @@ impl Rig {
     fn with(name: &str, options: Options) -> Self {
         let dir = crate::test_dir::path(&format!("http-{name}"));
         std::fs::create_dir_all(&dir).unwrap();
-        let code: Vec<u8> = (0..PROBE.len()).step_by(2).map(|i| u8::from_str_radix(&PROBE[i..i + 2], 16).unwrap()).collect();
-        std::fs::write(dir.join("PROBE.COM"), code).unwrap();
+        let bytes = |hex: &str| -> Vec<u8> {
+            (0..hex.len())
+                .step_by(2)
+                .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap())
+                .collect()
+        };
+        std::fs::write(dir.join("PROBE.COM"), bytes(PROBE)).unwrap();
+        std::fs::write(dir.join("DAC.COM"), bytes(DAC)).unwrap();
         std::fs::write(dir.join("LOOP.COM"), LOOP).unwrap();
         std::fs::write(dir.join("COUNT.COM"), COUNT).unwrap();
         let (tx, rx) = mpsc::channel();
-        let shared = Arc::new(Shared::with_capacity(Instant::now(), options.capacity));
+        let mut shared = Shared::with_capacity(Instant::now(), options.capacity);
+        shared.file_timeout = options.file_timeout;
+        let shared = Arc::new(shared);
         let addr = super::spawn("127.0.0.1:0".parse().unwrap(), tx, shared.clone()).unwrap();
         let machine_shared = shared.clone();
         let emulator = std::thread::Builder::new()
@@ -203,6 +239,10 @@ fn run_machine(dir: std::path::PathBuf, rx: mpsc::Receiver<super::super::Request
         }
         while let Some(request) = hub.next_state_request() {
             let path = request.path.clone();
+            std::thread::sleep(options.state_delay);
+            if let Some(hold) = &options.state_hold {
+                let _ = hold.recv_timeout(Duration::from_secs(30));
+            }
             let result = if request.load {
                 match states.get(&path) {
                     Some(data) => match rust_dos::savestate::machine::load(&mut cpu, data) {
@@ -287,7 +327,7 @@ fn http(addr: SocketAddr, method: &str, path: &str, headers: &[(&str, &str)], bo
     let mut stream = TcpStream::connect(addr).unwrap();
     stream.set_read_timeout(Some(Duration::from_secs(30))).unwrap();
     let body = body.map(Value::to_string).unwrap_or_default();
-    let mut request = format!("{method} {path} HTTP/1.1\r\nHost: x\r\nConnection: close\r\nContent-Length: {}\r\n", body.len());
+    let mut request = format!("{method} {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\nContent-Length: {}\r\n", body.len());
     if !body.is_empty() {
         request.push_str("Content-Type: application/json\r\n");
     }
@@ -397,7 +437,12 @@ fn other_bodies_with_a_field_they_do_not_have_are_refused() {
     let added = rig.post("/api/breakpoints", json!({"addr": "1234:0100"}));
     assert_eq!(added.status, 200, "{}", added.body);
     assert_eq!(http(rig.addr, "DELETE", "/api/breakpoints?adr=1234:0100", &[], None).status, 400);
+    // So would a Windows 9x process's id given without an address.
+    let process_only = http(rig.addr, "DELETE", "/api/breakpoints?process=FFFEE7A7", &[], None);
+    assert_eq!(process_only.status, 400, "{}", process_only.body);
     assert_eq!(rig.get("/api/breakpoints").json()["breakpoints"].as_array().map(Vec::len), Some(1), "the breakpoint stays");
+    let refused = rig.post("/api/breakpoints", json!({"exception": "0E", "process": "FFFEE7A7"}));
+    assert_eq!(refused.status, 400, "{}", refused.body);
     let refused = rig.post("/api/control/step", json!({"cnt": 5}));
     assert_eq!(refused.status, 400, "{}", refused.body);
     assert_eq!(rig.post("/api/speed", json!({"cycles": "max", "turbo": true})).status, 400);
@@ -541,6 +586,331 @@ fn a_stop_before_the_wait_is_answered_at_once() {
 }
 
 #[test]
+fn the_vga_dac_gives_all_256_entries_and_the_index_state() {
+    let rig = Rig::new("vga-dac");
+    let cs = rig.at_entry("DAC.COM");
+    let run_to = |ip: &str| {
+        let resumed = rig
+            .post(
+                "/api/control/resume",
+                json!({"until": format!("{cs}:{ip}")}),
+            )
+            .json();
+        let wait = format!(
+            "/api/control/wait?after={}&timeout_ms=10000",
+            resumed["seq"]
+        );
+        let stop = rig.get(&wait).json();
+        assert_eq!(stop["paused"], true, "{}", stop);
+        assert_eq!(
+            rig.get("/api/status").json()["cs_ip"],
+            format!("{cs}:{ip}"),
+            "{}",
+            stop
+        );
+    };
+    run_to("0129");
+    let read = rig.get("/api/vga/dac");
+    assert_eq!(read.status, 200, "{}", read.body);
+    let dac = read.json();
+    let entries = dac["entries"].as_array().unwrap();
+    assert_eq!(entries.len(), 256, "{}", dac);
+    assert_eq!(entries[0x10], "003F00");
+    assert_eq!(entries[0xC8], "3F0000", "an entry above 3Fh");
+    assert!(
+        entries[0x20].as_str().unwrap().starts_with("15"),
+        "{}",
+        entries[0x20]
+    );
+    assert_eq!(
+        (dac["present"].as_bool(), dac["bits"].as_u64()),
+        (Some(true), Some(6))
+    );
+    assert_eq!(dac["mask"], "FF");
+    // Entry 20h is half written: the next write to 3C9h is its green.
+    assert_eq!(
+        (dac["state"].as_str(), dac["write_index"].as_str()),
+        (Some("write"), Some("20"))
+    );
+    assert_eq!(dac["component"], 1);
+    // A read index set and one component read: 3C9h reads from 30h next,
+    // its green, as the two share the component.
+    run_to("0131");
+    let dac = rig.get("/api/vga/dac").json();
+    assert_eq!(
+        (dac["state"].as_str(), dac["read_index"].as_str()),
+        (Some("read"), Some("30"))
+    );
+    assert_eq!(
+        (dac["write_index"].as_str(), dac["component"].as_u64()),
+        (Some("20"), Some(1))
+    );
+    // The status keeps its 64 entries.
+    let status = rig.get("/api/status").json();
+    assert_eq!(
+        status["video"]["vga"]["dac"]
+            .as_str()
+            .unwrap()
+            .split(' ')
+            .count(),
+        64
+    );
+}
+
+#[test]
+fn coverage_gives_each_instruction_that_ran_once_with_its_hits() {
+    let rig = Rig::new("coverage");
+    let cs = rig.at_entry("COUNT.COM");
+    let base = u32::from_str_radix(&cs, 16).unwrap() * 16;
+    assert_eq!(rig.get("/api/coverage").json()["enabled"], false);
+    let on = rig.post("/api/coverage", json!({"enabled": true, "clear": true}));
+    assert_eq!(on.status, 200, "{}", on.body);
+    let stepped = rig.post("/api/control/step", json!({"count": 1000}));
+    assert_eq!(stepped.status, 200, "{}", stepped.body);
+    // COUNT.COM is INC WORD [0200h] (4 bytes) at 0100h, then JMP 0100h (2
+    // bytes): two instructions, one run of six bytes.
+    let read = rig.get(&format!("/api/coverage?seg={cs}"));
+    assert_eq!(read.status, 200, "{}", read.body);
+    let cov = read.json();
+    assert_eq!(cov["enabled"], true);
+    // Formatted off the request's task, it still names the request.
+    assert!(cov["req"].is_u64(), "{cov}");
+    let entries = cov["entries"].as_array().unwrap();
+    let starts: Vec<_> = entries
+        .iter()
+        .map(|e| (e["lin"].as_str().unwrap(), e["len"].as_u64().unwrap()))
+        .collect();
+    let (inc, jmp) = (
+        format!("{:08X}", base + 0x100),
+        format!("{:08X}", base + 0x104),
+    );
+    assert_eq!(starts, [(inc.as_str(), 4), (jmp.as_str(), 2)], "{}", cov);
+    let at: Vec<_> = entries
+        .iter()
+        .map(|e| e["cs_ip"].as_str().unwrap())
+        .collect();
+    assert_eq!(at, [format!("{cs}:0100"), format!("{cs}:0104")]);
+    let hits: Vec<u64> = entries
+        .iter()
+        .map(|e| e["hits"].as_u64().unwrap())
+        .collect();
+    assert!(
+        hits[0] >= 400 && hits[0].abs_diff(hits[1]) <= 1,
+        "{:?}",
+        hits
+    );
+    // Everything that ran, the BIOS's interrupt handlers too, counts.
+    let all = rig.get("/api/coverage").json();
+    assert!(all["instructions"].as_u64().unwrap() >= 2, "{}", all);
+    assert_eq!(
+        all["executed"].as_u64(),
+        Some(1000),
+        "the steps' instructions, each once"
+    );
+    let ranges = rig
+        .get(&format!("/api/coverage?seg={cs}&format=ranges"))
+        .json();
+    assert_eq!(
+        ranges["ranges"],
+        json!([{"lin": inc, "len": 6}]),
+        "{}",
+        ranges
+    );
+    // Stopped, it keeps what it has; cleared, it has nothing.
+    rig.post("/api/coverage", json!({"enabled": false}));
+    rig.post("/api/control/step", json!({"count": 10}));
+    assert_eq!(
+        rig.get("/api/coverage").json()["executed"].as_u64(),
+        Some(1000)
+    );
+    assert_eq!(
+        http(rig.addr, "DELETE", "/api/coverage", &[], None).status,
+        200
+    );
+    let cleared = rig.get("/api/coverage").json();
+    let cleared = (
+        cleared["enabled"].as_bool(),
+        cleared["instructions"].as_u64(),
+    );
+    assert_eq!(cleared, (Some(false), Some(0)));
+    assert_eq!(rig.get("/api/coverage?format=bitmap").status, 400);
+    assert_eq!(
+        rig.post("/api/coverage", json!({"enable": true})).status,
+        400
+    );
+}
+
+/// COUNT.COM stepped 10 instructions with coverage on: its code segment,
+/// the linear addresses of its INC and JMP, and `lin=` for its 6 bytes.
+fn count_covered(rig: &Rig) -> (String, String, String, String) {
+    let cs = rig.at_entry("COUNT.COM");
+    rig.post("/api/coverage", json!({"enabled": true, "clear": true}));
+    assert_eq!(
+        rig.post("/api/control/step", json!({"count": 10})).status,
+        200
+    );
+    let base = u32::from_str_radix(&cs, 16).unwrap() * 16;
+    let lin = format!("lin={:X}-{:X}", base + 0x100, base + 0x105);
+    (
+        cs,
+        format!("{:08X}", base + 0x100),
+        format!("{:08X}", base + 0x104),
+        lin,
+    )
+}
+
+#[test]
+fn coverage_pages_a_long_reply_with_limit_and_from() {
+    let rig = Rig::new("coverage-pages");
+    let (_, inc, jmp, lin) = count_covered(&rig);
+    let first = rig.get(&format!("/api/coverage?{lin}&limit=1"));
+    assert_eq!(first.status, 200, "{}", first.body);
+    let first = first.json();
+    assert_eq!(first["entries"][0]["lin"], inc.as_str(), "{}", first);
+    assert_eq!(
+        first["entries"].as_array().map(Vec::len),
+        Some(1),
+        "{}",
+        first
+    );
+    assert_eq!(
+        (first["truncated"].as_bool(), first["next"].as_str()),
+        (Some(true), Some(&*jmp))
+    );
+    let rest = rig
+        .get(&format!("/api/coverage?{lin}&limit=1&from={jmp}"))
+        .json();
+    assert_eq!(rest["entries"][0]["lin"], jmp.as_str(), "{}", rest);
+    assert_eq!(
+        (rest["truncated"].as_bool(), rest["next"].as_str()),
+        (Some(false), None)
+    );
+    assert_eq!(rig.get("/api/coverage?limit=0").status, 400);
+    // A page is at most a million, as the trace's ring is.
+    assert_eq!(rig.get("/api/coverage?limit=1000000").status, 200);
+    let over = rig.get("/api/coverage?limit=1000001");
+    assert_eq!(over.status, 400, "{}", over.body);
+}
+
+#[test]
+fn coverage_filters_by_seg_and_refuses_cs() {
+    let rig = Rig::new("coverage-seg");
+    let (cs, _, _, _) = count_covered(&rig);
+    // `cs` in /api/trace matches CS; this is a window of linear addresses,
+    // so it has another name.
+    assert_eq!(rig.get(&format!("/api/coverage?cs={cs}")).status, 400);
+    let seg = rig.get(&format!("/api/coverage?seg={cs}"));
+    assert_eq!(seg.status, 200, "{}", seg.body);
+    assert_eq!(seg.json()["entries"][0]["cs_ip"], format!("{cs}:0100"));
+    assert_eq!(
+        rig.get(&format!("/api/coverage?seg={cs}&lin=0-FF")).status,
+        400
+    );
+}
+
+#[test]
+fn coverage_gives_linear_addresses_in_8_digits() {
+    let rig = Rig::new("coverage-digits");
+    let (_, inc, _, lin) = count_covered(&rig);
+    let entries = rig.get(&format!("/api/coverage?{lin}")).json();
+    assert_eq!(entries["entries"][0]["lin"], inc.as_str(), "{}", entries);
+    let ranges = rig
+        .get(&format!("/api/coverage?{lin}&format=ranges"))
+        .json();
+    assert_eq!(ranges["ranges"][0]["lin"], inc.as_str(), "{}", ranges);
+}
+
+#[test]
+fn coverage_takes_hex_as_the_other_endpoints_do() {
+    let rig = Rig::new("coverage-hex");
+    let (_, inc, _, _) = count_covered(&rig);
+    // 0x, 0X and an h or H suffix, as pm::parse_hex takes them.
+    for query in [format!("lin=0x{inc}-{inc}h"), format!("lin=0X{inc}-{inc}H")] {
+        let r = rig.get(&format!("/api/coverage?{query}"));
+        assert_eq!(r.status, 200, "{query}: {}", r.body);
+        let lin = r.json()["entries"][0]["lin"]
+            .as_str()
+            .map(|l| u32::from_str_radix(l, 16));
+        assert_eq!(lin, Some(u32::from_str_radix(&inc, 16)), "{query}");
+    }
+}
+
+#[test]
+fn coverage_records_only_the_process_cr3_names() {
+    let rig = Rig::new("coverage-cr3");
+    rig.at_entry("COUNT.COM");
+    // Real mode runs with CR3 0: a filter on another records nothing.
+    let other = rig.post(
+        "/api/coverage",
+        json!({"enabled": true, "clear": true, "cr3": "1000"}),
+    );
+    assert_eq!(other.status, 200, "{}", other.body);
+    assert_eq!(other.json()["cr3"], "00001000", "{}", other.body);
+    rig.post("/api/control/step", json!({"count": 10}));
+    assert_eq!(rig.get("/api/coverage").json()["executed"], 0);
+    // Turned on again without one, it records every process.
+    rig.post("/api/coverage", json!({"enabled": true}));
+    rig.post("/api/control/step", json!({"count": 10}));
+    let all = rig.get("/api/coverage").json();
+    assert_eq!(
+        (&all["executed"], &all["cr3"]),
+        (&json!(10), &Value::Null),
+        "{all}"
+    );
+    let zero = rig.post(
+        "/api/coverage",
+        json!({"enabled": true, "clear": true, "cr3": "0"}),
+    );
+    assert_eq!(zero.status, 200, "{}", zero.body);
+    rig.post("/api/control/step", json!({"count": 10}));
+    assert_eq!(rig.get("/api/coverage").json()["executed"], 10);
+    let bad = rig.post("/api/coverage", json!({"enabled": true, "cr3": "x"}));
+    assert_eq!(bad.status, 400, "{}", bad.body);
+    // It goes with turning it on.
+    assert_eq!(
+        rig.post("/api/coverage", json!({"cr3": "1000"})).status,
+        400
+    );
+    // DELETE stops and clears it, its filter too.
+    let deleted = http(rig.addr, "DELETE", "/api/coverage", &[], None);
+    assert_eq!(deleted.status, 200);
+    assert_eq!(rig.get("/api/coverage").json()["cr3"], Value::Null);
+}
+
+#[test]
+fn coverage_records_a_plain_run() {
+    let rig = Rig::new("coverage-run");
+    let cs = rig.at_entry("COUNT.COM");
+    rig.post("/api/coverage", json!({"enabled": true, "clear": true}));
+    // Nothing else asks for the hook: no step, breakpoint or trace.
+    rig.post("/api/control/resume", json!({}));
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while rig.get("/api/coverage").json()["executed"].as_u64() < Some(10_000) {
+        assert!(
+            Instant::now() < deadline,
+            "coverage counts while the machine runs"
+        );
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    rig.post("/api/control/pause", json!({}));
+    let base = u32::from_str_radix(&cs, 16).unwrap() * 16;
+    let cov = rig
+        .get(&format!(
+            "/api/coverage?lin={:X}-{:X}",
+            base + 0x100,
+            base + 0x105
+        ))
+        .json();
+    let lens: Vec<_> = cov["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["len"].clone())
+        .collect();
+    assert_eq!(lens, [json!(4), json!(2)], "the INC and the JMP: {}", cov);
+}
+
+#[test]
 fn a_superseded_step_answers_with_the_stop_that_ended_the_run() {
     let rig = Rig::new("supersede");
     let cs = rig.at_entry("LOOP.COM");
@@ -604,11 +974,30 @@ fn every_memory_format_has_the_state_seq_and_json_has_the_hex_put_takes() {
     // What it read goes back as it is.
     let again = http(rig.addr, "PUT", "/api/memory", &[("If-State-Seq", &seq)], Some(&json!({"addr": "0200:0000", "hex": body["hex"]})));
     assert_eq!(again.status, 200, "{}", again.body);
+    // The same bytes must survive each representation, including
+    // the nonprinting second byte and the address on the text dump.
+    let revision = again.json()["state_seq"].as_u64().unwrap();
+    let revision_header = revision.to_string();
     for format in ["hex", "base64", "raw", "json"] {
         let r = rig.get(&format!("/api/memory?addr=0200:0000&len=2&format={}", format));
-        assert!(r.header("x-debug-state-seq").is_some(), "{}", format);
-        if format == "base64" {
-            assert_eq!(r.json()["state_seq"].as_u64().map(|s| s.to_string()).as_deref(), r.header("x-debug-state-seq"));
+        assert_eq!(r.status, 200, "{format}, {}", r.body);
+        assert_eq!(
+            r.header("x-debug-state-seq"),
+            Some(revision_header.as_str()),
+            "{format}"
+        );
+        match format {
+            "hex" => assert_eq!(
+                r.body.split_whitespace().collect::<Vec<_>>(),
+                ["0200:0000", "41", "1F", "A."]
+            ),
+            "base64" => assert_eq!(r.json()["base64"], "QR8="),
+            "raw" => assert_eq!(r.body.as_bytes(), b"A\x1F"),
+            "json" => assert_eq!(r.json()["hex"], "41 1F"),
+            _ => unreachable!(),
+        }
+        if matches!(format, "base64" | "json") {
+            assert_eq!(r.json()["state_seq"], revision, "{format}");
         }
     }
     let unknown = rig.get("/api/memory?addr=0&len=2&format=yaml");
@@ -765,6 +1154,118 @@ fn raw_status(addr: SocketAddr, request: &[u8]) -> u16 {
     raw.split(' ').nth(1).and_then(|s| s.parse().ok()).unwrap_or(0)
 }
 
+/// A request with the headers that a browser or a script sends, and the
+/// status it gets.
+fn with_headers(rig: &Rig, line: &str, headers: &str) -> u16 {
+    let headers: String = headers.lines().map(|h| format!("{}\r\n", h.trim())).collect();
+    let end = "Connection: close\r\nContent-Length: 2\r\n\r\n{}";
+    raw_status(rig.addr, format!("{line} HTTP/1.1\r\n{headers}{end}").as_bytes())
+}
+
+/// A web page of another origin can't use the server: the browser says
+/// where a request comes from, and the server reads that.
+#[test]
+fn requests_of_other_web_pages_are_refused_and_change_nothing() {
+    let rig = Rig::new("other-pages");
+    let own = format!("Host: {}", rig.addr);
+    let before = rig.last();
+    for headers in [
+        "Origin: https://example.org\nSec-Fetch-Site: cross-site",
+        "Origin: https://example.org",
+        // Another port of this computer, a sandboxed page, and two at once.
+        "Origin: http://127.0.0.1:1",
+        "Origin: http://localhost:1\nSec-Fetch-Site: same-site",
+        "Origin: null",
+        "Origin: ",
+        "Origin: https://127.0.0.1",
+        "Sec-Fetch-Site: cross-site",
+        "Sec-Fetch-Site: same-site",
+        "Sec-Fetch-Site: same-origin\nSec-Fetch-Site: cross-site",
+    ] {
+        let headers = format!("{own}\n{headers}");
+        for line in ["POST /api/control/pause", "PUT /api/registers", "GET /api/screenshot"] {
+            assert_eq!(with_headers(&rig, line, &headers), 403, "{line}: {headers}");
+        }
+        let two = format!("{headers}\nOrigin: http://{}", rig.addr);
+        assert_eq!(with_headers(&rig, "POST /api/control/pause", &two), 403, "{two}");
+    }
+    // A name can lead here from any web site.
+    for host in ["example.org", "example.org:8086", "localhost.example.org", "127.0.0.1.example.org", "a@127.0.0.1", "", "[::1", "::1", "0.0.0.0:8086", "[::]:8086", "[::ffff:127.0.0.1]:8086"] {
+        let headers = format!("Host: {host}\nOrigin: http://{host}\nSec-Fetch-Site: same-origin");
+        assert_eq!(with_headers(&rig, "POST /api/control/pause", &headers), 403, "{host}");
+        assert_eq!(with_headers(&rig, "GET /api/status", &format!("Host: {host}")), 403, "{host}");
+    }
+    // The server takes the first of two.
+    let two = format!("Host: example.org\n{own}");
+    assert_eq!(with_headers(&rig, "GET /api/status", &two), 403, "two hosts");
+    assert_eq!(raw_status(rig.addr, b"GET /api/status HTTP/1.0\r\n\r\n"), 403, "no Host");
+    let status = rig.get("/api/status").json();
+    assert_eq!(status["paused"], false, "{status}");
+    assert_eq!(rig.last(), before, "nothing was carried out");
+    // Paths and methods that the server doesn't have.
+    let foreign = format!("{own}\nOrigin: null");
+    assert_eq!(with_headers(&rig, "GET /nothing", &foreign), 403);
+    assert_eq!(with_headers(&rig, "DELETE /api/status", &foreign), 403);
+    // The answer says why.
+    let r = http(rig.addr, "GET", "/api/status", &[("Origin", "null")], None);
+    assert!(r.json()["error"].as_str().unwrap().contains("Origin"), "{}", r.body);
+    assert!(r.json()["req"].is_u64(), "{}", r.body);
+}
+
+/// At an address of the network, a browser doesn't say that a frame or a
+/// picture is for another page, so the answers tell it.
+#[test]
+fn no_answer_can_be_framed_or_shown_in_another_page() {
+    let rig = Rig::new("no-frames");
+    for path in ["/ui", "/api/status", "/api/screenshot", "/nothing"] {
+        for headers in [&[][..], &[("Origin", "null")]] {
+            let r = http(rig.addr, "GET", path, headers, None);
+            for (name, value) in [
+                ("X-Frame-Options", "DENY"),
+                ("Content-Security-Policy", "frame-ancestors 'none'"),
+                ("Cross-Origin-Resource-Policy", "same-origin"),
+                ("X-Content-Type-Options", "nosniff"),
+            ] {
+                assert_eq!(r.header(name), Some(value), "{path} {name}");
+            }
+        }
+    }
+}
+
+#[test]
+fn another_page_opens_no_socket_and_the_debugger_page_does() {
+    let rig = Rig::new("other-sockets");
+    let upgrade = "Connection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n";
+    for path in ["/ws/events", "/ws/trace", "/ws/screen", "/ws/heat", "/ws/audio", "/ws/input"] {
+        for (origin, status) in [
+            ("Origin: https://example.org\r\n".to_string(), 403),
+            ("Origin: null\r\n".to_string(), 403),
+            (format!("Origin: http://{}\r\n", rig.addr), 101),
+            (String::new(), 101),
+        ] {
+            let request = format!("GET {path} HTTP/1.1\r\nHost: {}\r\n{origin}{upgrade}", rig.addr);
+            assert_eq!(raw_status(rig.addr, request.as_bytes()), status, "{path} {origin}");
+        }
+    }
+}
+
+#[test]
+fn the_debugger_page_and_scripts_use_the_server_by_address() {
+    let rig = Rig::new("own-pages");
+    for host in ["127.0.0.1:8086", "localhost:8086", "LocalHost", "[::1]:8086", "[::1]", "192.168.1.20:8086"] {
+        // A script, an address typed into the browser, and the page's own.
+        for headers in [
+            format!("Host: {host}"),
+            format!("Host: {host}\nSec-Fetch-Site: none"),
+            format!("Host: {host}\nOrigin: http://{host}\nSec-Fetch-Site: same-origin"),
+        ] {
+            for line in ["GET /ui", "GET /api/status", "POST /api/control/pause"] {
+                assert_eq!(with_headers(&rig, line, &headers), 200, "{line}: {headers}");
+            }
+        }
+    }
+}
+
 #[test]
 fn malformed_requests_get_a_clear_error_and_change_nothing() {
     let rig = Rig::new("malformed");
@@ -775,14 +1276,14 @@ fn malformed_requests_get_a_clear_error_and_change_nothing() {
     assert_eq!(status("/api/status", &[("X-Request-Id", "")]), 400);
     assert_eq!(status("/api/status", &[("X-Request-Id", &"y".repeat(129))]), 400);
     assert_eq!(status("/api/status", &[("X-Request-Id", &"y".repeat(128))]), 200);
-    assert_eq!(raw_status(rig.addr, b"GET /api/status HTTP/1.1\r\nHost: x\r\nConnection: close\r\nX-Request-Id: caf\xc3\xa9\r\n\r\n"), 400);
+    assert_eq!(raw_status(rig.addr, b"GET /api/status HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\nX-Request-Id: caf\xc3\xa9\r\n\r\n"), 400);
     // If-State-Seq values, and the header twice.
     for bad in ["abc", "-1", "1.5", "99999999999999999999", "0x10"] {
         assert_eq!(status("/api/registers", &[("If-State-Seq", bad)]), 400, "{}", bad);
     }
-    let twice = b"GET /api/registers HTTP/1.1\r\nHost: x\r\nConnection: close\r\nIf-State-Seq: 1\r\nIf-State-Seq: 2\r\n\r\n";
+    let twice = b"GET /api/registers HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\nIf-State-Seq: 1\r\nIf-State-Seq: 2\r\n\r\n";
     assert_eq!(raw_status(rig.addr, twice), 400, "two preconditions");
-    let twice = b"GET /api/status HTTP/1.1\r\nHost: x\r\nConnection: close\r\nX-Request-Id: a\r\nX-Request-Id: b\r\n\r\n";
+    let twice = b"GET /api/status HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\nX-Request-Id: a\r\nX-Request-Id: b\r\n\r\n";
     assert_eq!(raw_status(rig.addr, twice), 400, "two request IDs");
     // If-State-Seq where the server answers itself.
     let seq = before.to_string();
@@ -790,7 +1291,7 @@ fn malformed_requests_get_a_clear_error_and_change_nothing() {
         assert_eq!(status(path, &[("If-State-Seq", &seq)]), 400, "{}", path);
     }
     let upgrade = format!(
-        "GET /ws/events HTTP/1.1\r\nHost: x\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nIf-State-Seq: {}\r\n\r\n",
+        "GET /ws/events HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nIf-State-Seq: {}\r\n\r\n",
         seq
     );
     assert_eq!(raw_status(rig.addr, upgrade.as_bytes()), 400, "on a stream");
@@ -815,7 +1316,7 @@ fn malformed_requests_get_a_clear_error_and_change_nothing() {
     }
     // Bodies: not JSON, the wrong shape, too large.
     let put = |body: &str| {
-        let request = format!("PUT /api/memory HTTP/1.1\r\nHost: x\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{}", body.len(), body);
+        let request = format!("PUT /api/memory HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{}", body.len(), body);
         raw_status(rig.addr, request.as_bytes())
     };
     assert_eq!(put("{not json"), 400);
@@ -826,7 +1327,7 @@ fn malformed_requests_get_a_clear_error_and_change_nothing() {
     stream.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
     let mut writer = stream.try_clone().unwrap();
     let sender = std::thread::spawn(move || {
-        let head = "PUT /api/memory HTTP/1.1\r\nHost: x\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: 4194304\r\n\r\n";
+        let head = "PUT /api/memory HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: 4194304\r\n\r\n";
         let _ = writer.write_all(head.as_bytes());
         let chunk = vec![b' '; 64 << 10];
         for _ in 0..64 {
@@ -1290,7 +1791,7 @@ fn clients_that_go_away_mid_wait_leave_nothing_behind() {
     for _ in 0..20 {
         for path in &waits {
             let mut stream = TcpStream::connect(rig.addr).unwrap();
-            stream.write_all(format!("GET {} HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n", path).as_bytes()).unwrap();
+            stream.write_all(format!("GET {} HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n", path).as_bytes()).unwrap();
             sockets.push(stream);
         }
     }
@@ -1298,7 +1799,7 @@ fn clients_that_go_away_mid_wait_leave_nothing_behind() {
     for _ in 0..10 {
         let mut stream = TcpStream::connect(rig.addr).unwrap();
         let body = json!({"count": 1u64 << 40, "timeout_ms": 60000}).to_string();
-        let request = format!("POST /api/control/step HTTP/1.1\r\nHost: x\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{}", body.len(), body);
+        let request = format!("POST /api/control/step HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{}", body.len(), body);
         stream.write_all(request.as_bytes()).unwrap();
         sockets.push(stream);
     }
@@ -1730,6 +2231,7 @@ fn if_state_seq_guards_every_request_the_emulator_carries_out() {
         ("POST", "/api/printer/eject".into(), None),
         ("GET", "/api/gus".into(), None),
         ("GET", "/api/awe32".into(), None),
+        ("GET", "/api/vga/dac".into(), None),
         ("GET", "/api/exceptions".into(), None),
         ("GET", "/api/win32".into(), None),
         ("GET", "/api/win32/ddraw".into(), None),
@@ -1775,7 +2277,7 @@ fn if_state_seq_guards_every_request_the_emulator_carries_out() {
     }
     for path in ["/ws/events", "/ws/trace", "/ws/screen", "/ws/audio", "/ws/input"] {
         let upgrade = format!(
-            "GET {} HTTP/1.1\r\nHost: x\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nIf-State-Seq: {}\r\n\r\n",
+            "GET {} HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nIf-State-Seq: {}\r\n\r\n",
             path, state
         );
         assert_eq!(raw_status(rig.addr, upgrade.as_bytes()), 400, "{}", path);
@@ -2016,4 +2518,74 @@ fn a_profile_finds_the_loop_the_machine_runs() {
     let only = rig.get("/api/profile?zone=cpu&bucket=16").json();
     assert!(only["top"][0]["hottest"].is_string(), "{}", only["top"][0]);
     assert_eq!(rig.post("/api/profile", json!({"enabled": false})).status, 200, "a stopped profile can be stopped");
+}
+
+/// A save or load of a save state that takes longer than the 5 s most
+/// requests wait for the emulator answers when it is done, with its
+/// journal entry already there.
+#[test]
+fn a_save_state_slower_than_the_default_timeout_answers_when_done() {
+    let delay = super::DEFAULT_TIMEOUT + Duration::from_secs(1);
+    let options = Options {
+        state_delay: delay,
+        ..Options::default()
+    };
+    let rig = Rig::with("slow-state", options);
+    for (action, entry) in [("save", "state_saved"), ("load", "state_loaded")] {
+        let start = Instant::now();
+        let path = format!("/api/state/{action}");
+        let done = rig.post(&path, json!({"path": "slow.state"}));
+        assert_eq!(done.status, 200, "{}", done.body);
+        assert!(start.elapsed() >= delay);
+        let req = done.json()["req"].as_u64().unwrap();
+        let told = rig.get(&format!("/api/journal?after=0&type={entry}"));
+        let told = told.json();
+        assert_eq!(told["entries"].as_array().unwrap().len(), 1, "{told}");
+        assert_eq!(told["entries"][0]["cause"], req, "{told}");
+    }
+    rig.until_idle();
+}
+
+/// A command that takes longer than the request for it waits is carried
+/// out all the same, and the 504 names the journal entry that tells when.
+/// The save is held until every request has timed out, and the others
+/// wait behind it.
+#[test]
+fn commands_that_outlast_their_requests_are_told_in_the_journal() {
+    let (release, held) = mpsc::channel();
+    let options = Options {
+        state_hold: Some(held),
+        file_timeout: Duration::from_millis(100),
+        ..Options::default()
+    };
+    let rig = Rig::with("outlasting", options);
+    let mount = crate::test_dir::path("http-outlasting-mount");
+    std::fs::create_dir_all(&mount).unwrap();
+    let state = json!({"path": "slow.state"});
+    let mount = json!({"path": mount.display().to_string()});
+    let requests = [
+        ("/api/state/save", state.clone(), "state_saved"),
+        ("/api/drive/E", mount, "drive_mounted"),
+        ("/api/drive/swap", json!({}), "images_swapped"),
+        ("/api/drive/sync", json!({}), "shared_synced"),
+        ("/api/state/load", state, "state_loaded"),
+    ];
+    let mut waiting = Vec::new();
+    for (path, body, entry) in requests {
+        let late = rig.post(path, body);
+        assert_eq!(late.status, 504, "{path}: {}", late.body);
+        let late = late.json();
+        let error = late["error"].as_str().unwrap();
+        let names = format!("a journal entry of type {entry} ");
+        assert!(error.contains(&names), "{path}: {error}");
+        waiting.push((entry, late["req"].as_u64().unwrap()));
+    }
+    drop(release);
+    for (entry, req) in waiting {
+        let query = format!("/api/journal?after=0&cause={req}&type={entry}&wait=20000");
+        let told = rig.get(&query).json();
+        assert_eq!(told["entries"][0]["type"], entry, "{told}");
+        assert_eq!(told["entries"][0]["cause"], req, "{told}");
+    }
+    rig.until_idle();
 }

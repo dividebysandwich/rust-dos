@@ -8,20 +8,32 @@ use crate::win32::directories::{self, Directories};
 use crate::win32::memory::{Memory, PAGE, PRIVATE, SYSTEM};
 use crate::win32::object;
 use crate::win32::task::{self, Next, Task};
-use crate::win32::{create_process_from, dosvm, launcher, process};
+use crate::win32::{ConsoleLaunch, create_process_from, dosvm, launcher, process};
 
 const ERROR_FILE_NOT_FOUND: u32 = 2;
+const ERROR_BAD_PATHNAME: u32 = 161;
 const ERROR_NOT_ENOUGH_MEMORY: u32 = 8;
 const ERROR_BAD_EXE_FORMAT: u32 = 193;
 const ERROR_NOACCESS: u32 = 998;
+const ERROR_DLL_NOT_FOUND: u32 = 1157;
 
 const CREATE_SUSPENDED: u32 = 4;
+const DETACHED_PROCESS: u32 = 8;
+const CREATE_NEW_CONSOLE: u32 = 16;
 const STARTF_USESHOWWINDOW: u32 = 1;
 const STARTF_USESTDHANDLES: u32 = 0x100;
 const SW_SHOWNORMAL: u16 = 1;
 
 /// STARTUPINFOA's size and fields.
 pub(crate) const STARTUPINFO_SIZE: u32 = 68;
+
+/// Whether `startup`, what a process was started with, gives it standard
+/// handles: STARTF_USESTDHANDLES.
+pub(crate) fn gives_std_handles(startup: &[u8]) -> bool {
+    startup
+        .get(SI_FLAGS as usize..SI_FLAGS as usize + 4)
+        .is_some_and(|f| u32::from_le_bytes(f.try_into().unwrap()) & STARTF_USESTDHANDLES != 0)
+}
 const SI_RESERVED: u32 = 4;
 const SI_DESKTOP: u32 = 8;
 const SI_TITLE: u32 = 12;
@@ -30,6 +42,12 @@ const SI_SHOW_WINDOW: u32 = 48;
 const SI_CB_RESERVED2: u32 = 50;
 const SI_RESERVED2: u32 = 52;
 const SI_STD_INPUT: u32 = 56;
+
+/// The handle number the parent supplied for the given stream.
+pub(crate) fn startup_handle(startup: &[u8], stream: usize) -> u32 {
+    let at = SI_STD_INPUT as usize + stream * 4;
+    u32::from_le_bytes(startup[at..at + 4].try_into().unwrap())
+}
 
 /// The program a command line names first, as Windows finds it with no
 /// application name (`program_in_line`).
@@ -53,7 +71,8 @@ impl ProgramInLine<'_> {
     /// The C runtime skips an unquoted program name up to its first blank
     /// to find WinMain's command line, and would take the rest of the
     /// path for arguments. That line is built anew, so blanks before the
-    /// name go; any other line is given as it is.
+    /// name go; any other line is given as it is. CreateProcessA has
+    /// already dropped the blanks before the name (`spawn_in`).
     pub fn command_line(&self, line: &str) -> String {
         if self.quoted || !self.name.contains([' ', '\t']) {
             return line.to_string();
@@ -67,6 +86,8 @@ impl ProgramInLine<'_> {
 /// the line up to each space or tab in turn, the shortest first, until
 /// one is a program (`find_program`). "C:\Program Files\Game\Game.exe -x"
 /// tries C:\Program, C:\Program Files\Game\Game.exe and stops there.
+/// Blanks before the name are skipped; CreateProcessA has a rule of its
+/// own for a line that has them (`program_after_blanks`).
 pub(super) fn program_in_line<'a>(cpu: &mut Cpu, line: &'a str) -> Option<ProgramInLine<'a>> {
     let line = line.trim_start();
     if let Some(rest) = line.strip_prefix('"') {
@@ -94,6 +115,31 @@ pub(super) fn program_in_line<'a>(cpu: &mut Cpu, line: &'a str) -> Option<Progra
     })
 }
 
+/// The program of a command line that began with blanks, which `line`
+/// no longer has. Windows 98 SE drops them, so the program doesn't see
+/// them in GetCommandLineA, and then takes the name only up to the next
+/// blank: with a blank in front, C:\PRB\A B\CHILD.EXE starts C:\PRB\A.EXE
+/// or nothing. It finds no name in quotes there, such as
+/// "C:\PRB\CHILD.EXE". CreateProcessA, WinExec and ShellExecuteExA of a
+/// file with a registered command do the same, and the first two start a
+/// batch file so too (fixtures/probe-command-line). LEGO
+/// Creator: Knights' Kingdom's setup starts DirectX Media's package with
+/// " dxmedia -NQ -id:legocreator", whose parser takes the text up to the
+/// first blank as its own name.
+fn program_after_blanks<'a>(cpu: &mut Cpu, line: &'a str) -> Option<ProgramInLine<'a>> {
+    let (name, args) = line.split_at(line.find([' ', '\t']).unwrap_or(line.len()));
+    if name.is_empty() || name.contains('"') {
+        return None;
+    }
+    let path = find_program(cpu, name)?;
+    Some(ProgramInLine {
+        path,
+        name,
+        args,
+        quoted: false,
+    })
+}
+
 /// The DOS path of the program `name`, with ".EXE" added if it has no
 /// extension: there if it starts with a drive, a backslash, ".\" or
 /// "..\", else where SearchPathA looks (the running program's directory,
@@ -109,6 +155,47 @@ fn find_program(cpu: &mut Cpu, name: &str) -> Option<String> {
     };
     let found = super::path::search(cpu, None, &name)?;
     Some(cpu.program_path(&super::path::dos_path(&found)))
+}
+
+/// The DOS path of the program `name` that CreateProcessA's
+/// lpApplicationName gives, or the error. Windows 98 SE completes the
+/// name from the current directory alone and adds no extension: a program
+/// of that name in the running program's directory, in the Windows
+/// directories or on PATH isn't found, and nor is NAME for NAME.EXE, or
+/// "C:NAME.EXE" without a path after the drive. A directory gives error 5
+/// and a file without an extension 1157 (fixtures/probe-application-name).
+/// The setup of Sydney 2000 is SETUP.EXE in the CD's root, which goes to
+/// DISK1 and starts the "setup.exe" there.
+fn program_given(cpu: &mut Cpu, name: &str) -> Result<String, u32> {
+    const ERROR_ACCESS_DENIED: u32 = 5;
+    let after_drive = name.as_bytes().get(1..).and_then(|n| n.strip_prefix(b":"));
+    if name.is_empty() || after_drive.is_some_and(|n| !n.starts_with(b"\\") && !n.starts_with(b"/"))
+    {
+        return Err(ERROR_FILE_NOT_FOUND);
+    }
+    let full = super::path::full_path(cpu, name);
+    let path = super::path::dos_path(&full);
+    if !cpu.bus.disk.is_file(&path) {
+        return Err(if crate::win32::kernel32::is_directory(cpu, &full) {
+            ERROR_ACCESS_DENIED
+        } else {
+            ERROR_FILE_NOT_FOUND
+        });
+    }
+    if !has_extension(&path) {
+        return Err(ERROR_DLL_NOT_FOUND);
+    }
+    Ok(cpu.program_path(&path))
+}
+
+/// Whether the file at the DOS path `path` has an extension. CreateProcessA
+/// starts none without one: PLAIN as the program and "PLAIN." in the
+/// command line both give error 1157 for a program that is there
+/// (fixtures/probe-application-name).
+fn has_extension(path: &str) -> bool {
+    let file = path.rsplit('\\').next().unwrap_or(path);
+    file.split_once('.')
+        .is_some_and(|(_, extension)| !extension.is_empty())
 }
 
 /// The environment block at `at`: "NAME=value" strings, each ended by a
@@ -146,6 +233,10 @@ pub(super) fn create_process_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     else {
         unreachable!()
     };
+    if flags & (DETACHED_PROCESS | CREATE_NEW_CONSOLE) == DETACHED_PROCESS | CREATE_NEW_CONSOLE {
+        set_error(cpu, ERROR_INVALID_PARAMETER);
+        return Some(FALSE);
+    }
     let app = match app_at {
         0 => None,
         at => Some(string_at(cpu, at)?),
@@ -180,18 +271,9 @@ pub(super) fn create_process_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if !cpu.bus.guest_probe(info_at, 16, true) {
         return None;
     }
-    let (app, line) = (app.as_deref(), line.as_deref());
+    let (app, line, directory) = (app.as_deref(), line.as_deref(), directory.as_deref());
     let inherit = inherit != 0;
-    let spawned = spawn_in(
-        cpu,
-        app,
-        line,
-        environment,
-        inherit,
-        flags,
-        startup,
-        directory.as_deref(),
-    );
+    let spawned = spawn_in(cpu, app, line, environment, inherit, flags, startup, directory);
     match spawned {
         Ok(info) => {
             for (i, value) in info.into_iter().enumerate() {
@@ -201,6 +283,16 @@ pub(super) fn create_process_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             Some(TRUE)
         }
         Err(code) => {
+            // The call's own line shows only the strings' addresses. The
+            // directory is the cause of ERROR_DIRECTORY, so it goes in too.
+            let quoted = |s: Option<&str>| s.map_or("none".into(), |s| format!("\"{s}\""));
+            cpu.bus.log_string(&format!(
+                "[W32] CreateProcessA failed with error {code}: application {}, \
+                 command line {}, directory {}",
+                quoted(app),
+                quoted(line),
+                quoted(directory),
+            ));
             set_error(cpu, code);
             Some(FALSE)
         }
@@ -212,9 +304,10 @@ pub(super) fn create_process_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// process's, all its handles if `inherit`, and `startup`: a STARTUPINFOA
 /// and after it the C runtime's block that lpReserved2 points to, if
 /// there is one. The handles of the process and its main thread, and
-/// their ids; or the error. A DOS program starts once the service that
-/// called this has returned, and the caller goes on when it has ended
-/// (dosvm.rs).
+/// their ids; or the error. A Win32 program that starts a DOS program
+/// goes on, and the DOS program starts later. A Win16 task's starts once
+/// the service that called this has returned, and the task goes on when
+/// it has ended (dosvm.rs).
 pub(crate) fn spawn(
     cpu: &mut Cpu,
     app: Option<&str>,
@@ -244,32 +337,87 @@ fn spawn_in(
     directory: Option<&str>,
 ) -> Result<[u32; 4], u32> {
     const ERROR_DIRECTORY: u32 = 267;
-    if let Some(directory) = directory
-        && !crate::win32::kernel32::is_directory(cpu, directory)
-    {
-        return Err(ERROR_DIRECTORY);
+    match directory {
+        // tests/win32/data/win98-path-more.txt.
+        Some("") => return Err(super::path::ERROR_BAD_PATHNAME),
+        Some(directory) if !crate::win32::kernel32::is_directory(cpu, directory) => {
+            return Err(ERROR_DIRECTORY);
+        }
+        _ => {}
     }
+    let given = match app {
+        Some(app) => Some((program_given(cpu, app)?, app)),
+        None => None,
+    };
+    let line_decides = given.as_ref().is_some_and(|(path, _)| {
+        let com = path.ends_with(".COM");
+        path.ends_with(".BAT")
+            || com
+                && cpu
+                    .peek_program_file(path)
+                    .is_some_and(|file| dosvm::is_program(path, &file))
+    });
     // The program, its command line and the arguments in that.
-    let (path, line, arguments) = match (app, line) {
+    let (path, line, arguments, launch_name) = match (given, line) {
+        // With a batch file or a DOS .COM, what the line names runs: BAT.BAT
+        // with "ONLY.BAT a" runs ONLY.BAT. "BAT a", "argv0 a" and a line
+        // that begins with a blank give error 2
+        // (fixtures/probe-application-name, lines.c).
+        (Some(_), Some(line)) if line_decides => {
+            let found = if line.starts_with([' ', '\t']) {
+                None
+            } else {
+                program_in_line(cpu, line)
+            };
+            let found = found.ok_or(ERROR_FILE_NOT_FOUND)?;
+            let command_line = found.command_line(line);
+            (found.path, command_line, found.args, found.name)
+        }
         // Given the program, Windows passes the line on as it is.
-        (Some(app), line) => {
-            let path = find_program(cpu, app).ok_or(ERROR_FILE_NOT_FOUND)?;
+        (Some((path, app)), line) => {
             let arguments = line.map_or("", arguments_in);
-            let line = line.map_or_else(|| path.clone(), str::to_string);
-            (path, line, arguments)
+            let line = match line {
+                Some(line) => line.to_string(),
+                // Without a line, the program gets its path, in quotes
+                // if it has a blank (fixtures/probe-command-line).
+                None if path.contains([' ', '\t']) => format!("\"{path}\""),
+                None => path.clone(),
+            };
+            (path, line, arguments, app)
         }
         (None, Some(line)) => {
-            let found = program_in_line(cpu, line).ok_or(ERROR_FILE_NOT_FOUND)?;
-            let command_line = found.command_line(line);
-            (found.path, command_line, found.args)
+            let name_on = line.trim_start_matches([' ', '\t']);
+            if name_on.is_empty() {
+                // A line of blanks only (fixtures/probe-command-line).
+                return Err(ERROR_BAD_PATHNAME);
+            }
+            let found = if name_on.len() == line.len() {
+                program_in_line(cpu, line)
+            } else {
+                program_after_blanks(cpu, name_on)
+            };
+            let found = found.ok_or(ERROR_FILE_NOT_FOUND)?;
+            if !has_extension(&found.path) {
+                return Err(ERROR_DLL_NOT_FOUND);
+            }
+            let command_line = found.command_line(name_on);
+            (found.path, command_line, found.args, found.name)
         }
         (None, None) => return Err(ERROR_INVALID_PARAMETER),
     };
     let environment = environment.unwrap_or_else(|| process(cpu).environment.clone());
-    let file = cpu.read_program_file(&path).ok_or(ERROR_FILE_NOT_FOUND)?;
+    // A Windows program's loader reads its image; a DOS program's
+    // headers show what it is, and the DOS machine's EXEC reads the rest.
+    let file = cpu.peek_program_file(&path).ok_or(ERROR_FILE_NOT_FOUND)?;
+    let read = if dosvm::is_program(&path, &file) {
+        crate::diskio::headers_len(&file)
+    } else {
+        crate::diskio::program_image_len(&file, true)
+    };
+    cpu.charge_program_read(&path, read as u32);
     if dosvm::is_program(&path, &file) {
-        // A DOS program runs in a DOS machine (dosvm.rs), once the
-        // caller's call has returned.
+        // A DOS program runs in a DOS machine (dosvm.rs): a Win16 task's
+        // once the caller's call has returned, a Win32 program's later.
         let spawned = dosvm::spawn(cpu, &path, arguments, &environment, directory)?;
         cpu.almanac.last_program = Some(path);
         return Ok(handles(cpu, spawned.process, spawned.thread));
@@ -282,6 +430,7 @@ fn spawn_in(
             &path,
             &line,
             arguments,
+            launch_name,
             &file,
             environment,
             inherit,
@@ -297,6 +446,7 @@ fn spawn_in(
         &path,
         &line,
         arguments,
+        launch_name,
         &file,
         environment,
         inherit,
@@ -315,6 +465,7 @@ fn spawn_windows(
     path: &str,
     line: &str,
     arguments: &str,
+    launch_name: &str,
     file: &[u8],
     environment: Vec<String>,
     inherit: bool,
@@ -327,7 +478,7 @@ fn spawn_windows(
         // place, as from the DOS prompt (`launcher`). Windows 98's waits
         // for the engine before it ends, so what waits for the launcher
         // waits for the engine here.
-        if let Some((engine, engine_arguments)) = launcher::engine(cpu, &path, file) {
+        if let Some((engine, engine_arguments)) = launcher::engine(cpu, &path, file, arguments) {
             let line = format!("{} {}", engine, engine_arguments);
             let environment = Some(environment);
             let spawned = spawn(
@@ -362,32 +513,53 @@ fn spawn_windows(
     startup[..4].copy_from_slice(&STARTUPINFO_SIZE.to_le_bytes());
     let block = (startup.len() - STARTUPINFO_SIZE as usize) as u16;
     startup[SI_CB_RESERVED2 as usize..][..2].copy_from_slice(&block.to_le_bytes());
-    let inherited: Vec<(u32, u32)> = if inherit {
-        process(cpu).handles.iter().collect()
+    let mut inherited: Vec<(u32, u32)> = if inherit {
+        process(cpu).handles.inheritable().collect()
     } else {
         Vec::new()
     };
-    let std = if field(SI_FLAGS) & STARTF_USESTDHANDLES != 0 {
-        let mut ids = [0; 3];
-        for (i, id) in ids.iter_mut().enumerate() {
-            let handle = field(SI_STD_INPUT + 4 * i as u32);
-            *id = object::resolve(cpu, handle).unwrap_or(0);
-        }
-        // A handle that isn't one is DOS's.
-        let own = process(cpu).std;
-        for (i, id) in ids.iter_mut().enumerate() {
-            if *id == 0 {
-                *id = object::resolve(cpu, own[i]).unwrap_or(0);
-            }
-        }
-        Some(ids)
+    // The objects of the child's standard handles: with
+    // STARTF_USESTDHANDLES, those STARTUPINFO names, and none for one that
+    // isn't open. Without it the parent offers its own. A GUI child
+    // can take pipes but no console handles (`create_process_from`).
+    // Windows 98 SE gives a GUI child none for a NULL handle,
+    // INVALID_HANDLE_VALUE or an unknown handle with the flag
+    // (fixtures/probe-gui-std-handles). A console child falls back
+    // to DOS's handles.
+    // Object 0 is an object like any other, the first program's process,
+    // so it can't stand for none. The Win16 process passes none, though it
+    // has DOS's handles: a Win32 GUI program that a Windows 3.1 task
+    // starts has none on Windows 98 SE (the probe's `win16` run).
+    let separate_console = flags & (DETACHED_PROCESS | CREATE_NEW_CONSOLE) != 0
+        && rust_dos_pe::Headers::parse(file)
+            .is_ok_and(|h| h.subsystem == rust_dos_pe::SUBSYSTEM_CONSOLE);
+    if separate_console {
+        inherited.retain(|&(handle, _)| super::console::console_of(cpu, handle).is_none());
+    }
+    let standards = if field(SI_FLAGS) & STARTF_USESTDHANDLES != 0 {
+        [0, 1, 2].map(|i: u32| field(SI_STD_INPUT + 4 * i))
+    } else if crate::win16::in_win16(cpu) {
+        [0; 3]
     } else {
-        let own = process(cpu).std;
-        let ids = own.map(|h| object::resolve(cpu, h).unwrap_or(0));
-        Some(ids)
+        process(cpu).std
     };
-    let std = std.filter(|ids| ids.iter().all(|&id| object::objects(cpu).get(id).is_some()));
+    // A separate or detached child keeps redirected streams. Only an
+    // inherited console passes down its console standard handles.
+    let std = standards.map(|handle| {
+        if separate_console && super::console::console_of(cpu, handle).is_some() {
+            None
+        } else {
+            object::resolve(cpu, handle)
+        }
+    });
     let suspended = flags & CREATE_SUSPENDED != 0;
+    let console = if flags & DETACHED_PROCESS != 0 {
+        ConsoleLaunch::Detached(field(SI_TITLE))
+    } else if flags & CREATE_NEW_CONSOLE != 0 {
+        ConsoleLaunch::Allocate(field(SI_TITLE), launch_name)
+    } else {
+        ConsoleLaunch::Inherit(field(SI_TITLE), Some(launch_name))
+    };
     let created = create_process_from(
         cpu,
         &path,
@@ -398,6 +570,8 @@ fn spawn_windows(
         std,
         startup,
         suspended,
+        false,
+        console,
     )
     .map_err(|message| {
         cpu.bus.log_string(&format!("[W32] {}", message));
@@ -405,10 +579,30 @@ fn spawn_windows(
     })?;
     // The program Explorer, a game's launcher or its autorun started is
     // the one the settings window asks the almanac about, as one started
-    // from the DOS prompt is (exec.rs's `load_program`).
-    cpu.almanac.last_program = Some(path);
+    // from the DOS prompt is (exec.rs's `load_program`). The built-in
+    // Windows's own programs (dll_files.rs), such as the Explorer or the
+    // Notepad a setup starts as it ends, leave the program before them:
+    // the almanac knows nothing of them.
+    if !cpu.bus.disk.is_system_entry(&path) {
+        cpu.almanac.last_program = Some(path);
+    }
     let parent = process(cpu).id;
     set_parent(cpu, created.process.1, parent);
+    let pid = created.process.1;
+    let mut processes = cpu.bus.win32.processes.iter();
+    let child = processes.find(|p| p.id == pid);
+    let (shows, gui) = child.map_or((false, false), |p| {
+        (
+            crate::win32::shows_console(&cpu.bus.win32, p),
+            p.console.0.is_none(),
+        )
+    });
+    if shows {
+        crate::win32::console_attached(cpu);
+    } else if gui {
+        crate::win32::show_desktop_for(cpu, pid);
+    }
+    cpu.bus.win32.user.input.launched.push(created.process.1);
     Ok(handles(cpu, created.process, created.thread))
 }
 
@@ -448,8 +642,9 @@ fn arguments_in(line: &str) -> &str {
 /// shared 16-bit system, and CreateProcessA gives handles of the task's
 /// own process and thread: the process is signaled when the task ends,
 /// and GetExitCodeProcess gives the task's exit code. The task's window
-/// is shown as `startup` says, or SW_SHOWNORMAL. An OS/2 program, which
-/// isn't one for Windows, can't start.
+/// is shown as `startup` says, or SW_SHOWNORMAL. `spawn_in` starts an
+/// OS/2 program, or an NE file that can't be read, as a DOS program
+/// (`dosvm::is_program`), so neither gets here.
 fn spawn_win16(
     cpu: &mut Cpu,
     path: &str,
@@ -482,6 +677,7 @@ fn spawn_win16(
     // program may then bring to the foreground, as it started the task.
     let win16 = cpu.bus.win32.win16.pid;
     set_parent(cpu, win16, parent);
+    crate::win32::show_desktop_for(cpu, win16);
     Ok(handles(cpu, spawned.process, spawned.thread))
 }
 
@@ -543,6 +739,7 @@ fn exec_result(cpu: &mut Cpu, spawned: Result<[u32; 4], u32>) -> Option<u32> {
             Some(33)
         }
         Err(ERROR_FILE_NOT_FOUND | ERROR_INVALID_PARAMETER) => Some(ERROR_FILE_NOT_FOUND),
+        Err(ERROR_BAD_PATHNAME) => Some(0),
         // WinExec's 0: the system is out of memory or resources.
         Err(ERROR_NOT_ENOUGH_MEMORY) => Some(0),
         Err(_) => Some(ERROR_BAD_FORMAT),
@@ -557,7 +754,8 @@ fn exec_result(cpu: &mut Cpu, spawned: Result<[u32; 4], u32>) -> Option<u32> {
 /// (or 0 for none). The command line is the program's path, a space and
 /// the arguments, as in Wine. Over 31 once it started; else the error:
 /// 2 for a program not found, 11 for one that isn't a program, 0 for
-/// out of memory.
+/// out of memory. DISPDIB.DLL, a 16-bit DLL, loads and gives its
+/// instance handle.
 pub(super) fn load_module(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [name_at, parameters] = args[..] else {
         unreachable!()
@@ -566,6 +764,15 @@ pub(super) fn load_module(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(ERROR_FILE_NOT_FOUND);
     }
     let name = string_at(cpu, name_at)?;
+    // Windows 9x loads a 16-bit DLL this way too. DISPDIB.DLL, in
+    // SYSTEM, registers the "DisplayDibWindow" class, which the built-in
+    // Windows has from the start (`user32::dispdib`). A library takes no
+    // parameters, so the block isn't read for it: it may be -1, as Win16's
+    // LoadLibrary passes it, or 0.
+    let file = name.rsplit(['\\', '/']).next().unwrap_or(&name);
+    if file.eq_ignore_ascii_case(crate::win32::user32::dispdib::DLL) {
+        return Some(crate::win32::user32::dispdib::INSTANCE);
+    }
     let env_at = cpu.bus.guest_read_32(parameters);
     let arguments_at = cpu.bus.guest_read_32(parameters + 4);
     let show_at = cpu.bus.guest_read_32(parameters + 8);
@@ -636,10 +843,12 @@ pub(super) fn open_process(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(object::new_handle(cpu, object))
 }
 
-/// GetStartupInfoA(info): what the parent gave CreateProcessA, or for the
-/// process DOS started, nothing but the standard handles. The C
-/// runtime's block the parent passed is copied to the process heap the
-/// first time.
+/// GetStartupInfoA(info): what the parent gave CreateProcessA, or zeros
+/// for the process DOS started. The standard handles' fields are those
+/// the parent passed, whatever the process's standard handles are, as on
+/// Windows 98 SE, where a GUI program that made a console still reads 0
+/// there (fixtures/probe-gui-std-handles). The C runtime's block the
+/// parent passed is copied to the process heap the first time.
 pub(super) fn get_startup_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let at = args[0];
     let size = STARTUPINFO_SIZE as usize;
@@ -663,14 +872,6 @@ pub(super) fn get_startup_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         info[..4].copy_from_slice(&STARTUPINFO_SIZE.to_le_bytes());
     }
     info.truncate(size);
-    if u32::from_le_bytes(info[SI_FLAGS as usize..][..4].try_into().unwrap()) & STARTF_USESTDHANDLES
-        == 0
-    {
-        for (i, handle) in process.std.into_iter().enumerate() {
-            let at = SI_STD_INPUT as usize + 4 * i;
-            info[at..at + 4].copy_from_slice(&handle.to_le_bytes());
-        }
-    }
     cpu.bus.guest_write_bytes(at, &info);
     if cpu.bus.guest_faulted() {
         return None;

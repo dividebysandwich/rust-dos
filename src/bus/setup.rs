@@ -21,6 +21,7 @@ impl Bus {
             boot: None,
             guest_paging: None,
             guest_fault: None,
+            guest_fault_waits: false,
             keyboard_buffer: VecDeque::new(),
             key_waits: 0,
             kbd: crate::keyboard::KeyboardState::default(),
@@ -33,7 +34,9 @@ impl Bus {
             port_accesses: VecDeque::new(),
             port_log: None,
             profile: None,
+            video_cost: Default::default(),
             config_ui_requested: false,
+            installed: Default::default(),
             exit_requested: false,
             config_dir: None,
             cmos: crate::cmos::Cmos::new(((ram_len >> 10) - 1024) as u32),
@@ -50,11 +53,14 @@ impl Bus {
             ansi_sys: true,
             boot_cdrom: true,
             idle_hint: false,
+            yielded: 0,
+            charged: 0,
             disk_notices: Vec::new(),
             umb: None,
             dos_high: true,
             lpt_dac: None,
             printer: None,
+            spool: None,
             printer_dir: None,
             printer_settings: crate::printer::PrinterSettings { output: crate::printer::PrinterOutput::None, ..Default::default() },
             tandy_sound: crate::sn76489::Sn76489::new(crate::sn76489::Variant::Ncr8496),
@@ -62,6 +68,7 @@ impl Bus {
             cms: None,
             freezes: Vec::new(),
             mixer_changed: false,
+            win32_depth_changed: false,
             frames_drawn: 0,
             activity: crate::autospeed::Activity::new(),
             retraces: 0,
@@ -109,6 +116,7 @@ impl Bus {
             mach64: Default::default(),
             toadforce: None,
             toadforce_memory: crate::toadforce::regs::DEFAULT_MEMORY,
+            toadforce_identity: Default::default(),
             attribute_reset: Default::default(),
             pci: crate::pci::Pci::default(),
             voodoo: None,
@@ -117,7 +125,8 @@ impl Bus {
             hold: None,
             frame_cap: Default::default(),
             notices: Vec::new(),
-            glide_hint: None,
+            glide: Default::default(),
+            file_trouble: Default::default(),
             ide: [None, None],
             fdc: None,
             faked_io: false,
@@ -127,7 +136,10 @@ impl Bus {
             opl: crate::opl::Opl::new(true),
             sb: Some(crate::sb::SoundBlaster::new(crate::sb::SbConfig::default(), 0)),
             game_fixes: true,
+            game_fixes_only: None,
             game_fixes_off: Vec::new(),
+            game_fixes_applied: Vec::new(),
+            read_fixes: std::collections::HashMap::new(),
             isapnp: None,
             dma: crate::dma::Dma::new(),
             mpu: crate::mpu401::Mpu401::new(),
@@ -141,6 +153,8 @@ impl Bus {
             net: crate::net::Net::new(),
             serial: crate::serial::Serial::default(),
             ultrasnd_drive: None,
+            ultrasnd_missing: false,
+            ultrasnd_lacked: None,
             cdaudio: crate::cdrom::audio::CdPlayer::new(),
             disk_io: crate::diskio::DiskIo::default(),
             disknoise: crate::disknoise::DiskNoise::new(),
@@ -148,6 +162,8 @@ impl Bus {
             power_ons: 0,
             setup_requested: false,
             drives_active: 0,
+            disks_in: 0,
+            last_disc_drive: None,
             mscdex: Default::default(),
             audio_out: VecDeque::new(),
             audio_feed: crate::audio::Feed::default(),
@@ -162,8 +178,10 @@ impl Bus {
             audio_underruns: 0,
             host_frames: crate::hostframes::HostFrames::new(),
             service_time: None,
+            host_blocked: Default::default(),
             unhandled_writes: vec![0; 0x10000],
             limited_logs: std::collections::HashMap::new(),
+            warnings: Vec::new(),
             page_gen: vec![0; ram_len >> GEN_SHIFT],
             observe: crate::idle::Observe::default(),
             code_blocks: vec![0; ram_len >> GEN_SHIFT],
@@ -177,7 +195,9 @@ impl Bus {
 
         // The default Ultrasound's software, and the equipment word, hard
         // disk count and DPBs for the drives C:, X: and Z:.
-        let _ = bus.mount_ultrasnd(crate::gus::GusConfig::default().drive);
+        let gus = crate::ultrasnd::installed(crate::gus::GusConfig::default());
+        bus.ultrasnd_missing = gus.drive.is_none();
+        let _ = bus.mount_ultrasnd(gus.drive);
         // The file table, with the standard devices open, and the code the
         // built-in drivers keep in DOS's data segment.
         crate::dos_files::write_table(&mut bus);
@@ -279,16 +299,47 @@ impl Bus {
         crate::dos_data::write_driver_code(self);
     }
 
+    /// Make the RAM `memory_mb` MB (at least 2), keeping what the memory
+    /// that stays holds, and tell the CMOS the new size. The XMS driver,
+    /// the expanded memory manager, the DPMI host, the built-in Windows
+    /// and the BIOS's memory services read the size from the RAM when they
+    /// are called. The caller sees that nothing is held above the new end
+    /// (`Xms::used_end`) and drops the code worked out from the memory.
+    pub fn resize_ram(&mut self, memory_mb: usize) {
+        let len = memory_mb.max(2) << 20;
+        if len == self.ram.len() {
+            return;
+        }
+        // Its size is part of `Bus::banshee_direct`'s answer.
+        crate::voodoo::watch::bump();
+        // A new zeroed block, as `with_memory` makes: the host gives its
+        // pages as they are first written, where `Vec::resize` would write
+        // every new byte, and it is the exact size.
+        let mut ram = vec![0; len];
+        let kept = len.min(self.ram.len());
+        ram[..kept].copy_from_slice(&self.ram[..kept]);
+        self.ram = ram;
+        self.page_gen.resize(len >> GEN_SHIFT, 0);
+        self.code_blocks.resize(len >> GEN_SHIFT, 0);
+        self.cmos.set_extended_kb(((len >> 10) - 1024) as u32);
+        // A booted system's memory is its own DOS's.
+        if self.boot.is_none() {
+            crate::dos_data::memory_changed(self);
+        }
+    }
+
     /// The layout text typed in from the host goes in as: the keyboard's,
     /// or on a booted system, whose BIOS has none but the US one, that.
     pub fn typing_layout(&self) -> &'static crate::keylayout::Layout {
         if self.boot.is_some() { crate::keylayout::Layout::us() } else { self.kbd.layout }
     }
 
-    /// Take the disk speed and noise settings.
+    /// Take the disk speed and noise settings, and how CD drives read the
+    /// first pregap.
     pub fn set_disk_settings(&mut self, settings: crate::diskio::DiskSettings) {
         self.audio_catch_up();
         self.disk_io.settings = settings;
+        self.disk.set_cd_pregap(settings.cd_pregap);
         self.disknoise.set_modes(settings.floppy_disk_noise, settings.hard_disk_noise);
     }
 

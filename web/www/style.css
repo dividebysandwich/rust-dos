@@ -78,7 +78,14 @@ select {
   border-bottom: 1px solid var(--rule);
 }
 
+/* What only a theme shows. */
+.extra { display: none; }
+
+/* The page's name, which opens Theme. */
 .brand {
+  padding: 0;
+  background: none;
+  border: 0;
   font-family: var(--mono);
   font-weight: 700;
   letter-spacing: 0.04em;
@@ -114,9 +121,14 @@ select {
 }
 #screen.smooth { image-rendering: auto; }
 #screen.captured,
-#screen.drawn-pointer { cursor: none; }
+#screen.hidden-pointer { cursor: none; }
 
 #stage:fullscreen { padding: 0; background: #000; }
+
+/* ?embed=1: the screen alone, filling the frame. */
+body.embed { grid-template-rows: minmax(0, 1fr); }
+body.embed > .bar, body.embed > .status { display: none; }
+body.embed #stage { padding: 0; background: #000; }
 
 /* Touch controls: a D-pad and four buttons over the bottom of the
    picture, see-through, out of the way of the rest of it. */
@@ -222,6 +234,10 @@ select {
   background: rgb(15 18 21 / 0.82);
 }
 .overlay p { max-width: 42ch; margin: 0; }
+/* Over the touch controls, which a small screen has in the same place. */
+#start { z-index: 2; }
+.start-box { display: grid; gap: 14px; justify-items: center; max-width: 100%; max-height: 100%; overflow: auto; }
+#start-commands { margin: 0; padding: 0; list-style: none; text-align: left; font-family: var(--mono); overflow-wrap: anywhere; }
 #loading { background: var(--ground); color: var(--muted); font-family: var(--mono); }
 #drop {
   border: 2px dashed var(--accent);
@@ -333,6 +349,7 @@ fieldset {
   border-radius: 4px;
 }
 legend { padding: 0 6px; font-weight: 600; }
+input[type="radio"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 
@@ -378,6 +395,8 @@ textarea {
 
 .warnings { margin: 0; padding-left: 18px; color: var(--danger); }
 .warnings:empty { display: none; }
+#ask-list { margin: 0; padding-left: 18px; max-height: 40vh; overflow: auto; overflow-wrap: anywhere; }
+#ask-list:empty { display: none; }
 
 @media (max-width: 560px) {
   .bar { gap: 6px 12px; }

@@ -107,6 +107,7 @@ pub fn boot(cpu: &mut Cpu, unit: u8) -> Result<(), String> {
     let name = unit_drive(&cpu.bus, unit).map_or("?".to_string(), drive_name);
     cpu.bus.log_string(&format!("[BOOT] Booting from drive {} (unit {:02X}h)", name, unit));
     power_on(cpu, unit);
+    cpu.guest_runs();
     start(cpu, unit, &sector);
     Ok(())
 }
@@ -228,6 +229,7 @@ fn reset_machine(cpu: &mut Cpu) {
     cpu.hle_retry = false;
     cpu.idle = false;
     cpu.pm_latched = false;
+    cpu.code386 = 0;
     cpu.os_idles = false;
     cpu.dynrec.flush();
     cpu.bus.disk.close_all_files();
@@ -309,6 +311,12 @@ pub struct Startup {
     /// name, or None if `[hotkeys]` leaves it without one. Ctrl+F12 unless
     /// the front end says otherwise.
     pub settings_key: Option<String>,
+    /// What C:\AUTOEXEC.BAT couldn't mount (`command::check_mount`).
+    pub refused: Vec<std::path::PathBuf>,
+    /// The key of the list of the hotkeys, which the box names, or None
+    /// where the front end has no such list (the libretro core) or
+    /// `[hotkeys]` leaves it without a key.
+    pub help_key: Option<String>,
 }
 
 impl Default for Startup {
@@ -318,6 +326,8 @@ impl Default for Startup {
             update: None,
             commands: Vec::new(),
             settings_key: Some("Ctrl+F12".to_string()),
+            refused: Vec::new(),
+            help_key: None,
         }
     }
 }
@@ -325,10 +335,47 @@ impl Default for Startup {
 /// What a session runs at its start.
 #[derive(Clone, Debug)]
 pub enum StartupItem {
-    /// Command lines, as if typed at the prompt: the config's [autoexec].
+    /// The player's command lines, as if typed at the prompt: their
+    /// config's [autoexec].
+    HostLines(Vec<String>),
+    /// Command lines that came with a game.
     Lines(Vec<String>),
     /// A batch file, if it's there: C:\AUTOEXEC.BAT.
     BatchFile(String),
+}
+
+/// What a session runs after its `[autoexec]` lines (`Startup::commands`),
+/// which may mount more for it: the system on the disk image mounted with
+/// -boot (`DiskController::boot_drive`), which has an AUTOEXEC.BAT of its
+/// own, or else C:\AUTOEXEC.BAT. `skip` (--no-boot, a game launched)
+/// leaves the disk unbooted. Logs which, and gives a warning for a -boot
+/// drive that isn't a disk image, which then isn't booted.
+pub fn after_autoexec(cpu: &mut Cpu, skip: bool) -> (StartupItem, Option<String>) {
+    let autoexec = StartupItem::BatchFile("C:\\AUTOEXEC.BAT".to_string());
+    let Some(drive) = cpu.bus.disk.boot_drive() else {
+        return (autoexec, None);
+    };
+    let name = drive_name(drive);
+    if skip {
+        cpu.bus.log_string(&format!("[BOOT] Not booting from drive {} at startup", name));
+        return (autoexec, None);
+    }
+    if cpu.bus.disk.bios_image(drive).is_none() {
+        return (autoexec, Some(format!("drive {} can't boot: it isn't a disk image", name)));
+    }
+    cpu.bus.log_string(&format!("[BOOT] Booting from drive {} at startup", name));
+    let line = format!("BOOT -l {}", crate::disk::drive_key(drive));
+    (StartupItem::Lines(vec![line]), None)
+}
+
+/// The line of the box above the first prompt (`Startup::notes`) that
+/// names what drive C: is on the host: its folder, or its disk image.
+/// None for a C: in memory.
+pub fn drive_c_note(disk: &crate::disk::DiskController) -> Option<(String, String)> {
+    let info = disk.drive_info(DRIVE_C)?;
+    let path = info.image.or(info.root)?;
+    let path = std::path::absolute(&path).unwrap_or(path);
+    Some(("Drive C: ".to_string(), crate::mount::display_host_path(&path)))
 }
 
 /// Run the boot sector `sector` of `unit`: at 0000:7C00 with the unit in

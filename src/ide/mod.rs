@@ -9,6 +9,9 @@
 //! written reach the selected device, whose interrupt request is the
 //! channel's while nIEN is clear; a device that isn't there reads 0, and
 //! the soft reset (SRST) resets both.
+//!
+//! DOSBox-X's ide.cpp is under the GPL 2.0 or later: Copyright (C)
+//! 2012-2022 Jonathan Campbell.
 
 pub mod ata;
 pub mod atapi;
@@ -44,6 +47,10 @@ pub struct Env<'a> {
     /// How long a hard disk takes for a sector at `hard_disk_speed`, in
     /// nanoseconds; 0 at the maximum.
     pub hard_disk_ns_per_sector: u64,
+    /// How fast a CD-ROM drive reads (`cd_speed`): its drive is made
+    /// (`CdSpeed::drive`) only for a command that moves its head, not at
+    /// each port access.
+    pub cd_speed: crate::diskio::CdSpeed,
     /// The commands are the BIOS's show for a V86 monitor, which the disks
     /// carry out at once (DOSBox-X's `faked_command`).
     pub faked: bool,
@@ -285,6 +292,14 @@ impl Channel {
     /// The channel `id` without devices.
     pub fn new(id: ChannelId) -> Self {
         Self { id, devices: [None, None], select: 0, nien: false, host_reset: false, pic_line: false }
+    }
+
+    /// The DOS drive of the CD-ROM drive selected, if one is.
+    pub fn selected_cd(&self) -> Option<u8> {
+        match &self.devices[self.select as usize] {
+            Some(Device::Atapi(cd)) => Some(cd.drive),
+            _ => None,
+        }
     }
 
     fn selected(&mut self) -> Option<&mut Device> {

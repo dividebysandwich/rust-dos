@@ -18,12 +18,16 @@
 //! and Microsoft's documentation, as Wine's conformance tests accept
 //! Windows 95's and 98's answers.
 
+pub mod animate;
+pub mod datetime;
 pub mod dpa;
 pub mod gfx;
 pub mod header;
+pub mod hotkey;
 pub mod imagelist;
 pub mod listview;
 pub mod misc;
+pub mod monthcal;
 pub mod mru;
 pub mod progress;
 pub mod propsheet;
@@ -38,7 +42,7 @@ pub mod updown;
 
 use super::stubs::{Api, Conv, Dll};
 use crate::cpu::Cpu;
-use crate::win32::user32::{self, class};
+use crate::win32::user32::{self, class, defwnd};
 use script::{Arg, Ctx, Op, Script};
 use std::collections::BTreeMap;
 
@@ -255,7 +259,85 @@ static APIS: &[Api] = &[
     // COMCTL32 4.70 on: USER32's TrackMouseEvent, which COMCTL32 calls
     // where USER32 has it and makes itself where not (Windows 95).
     stdcall("_TrackMouseEvent", 90, 1, user32::track::track_mouse_event),
+    stdcall("AnimateWndProc", 0, 4, animate::proc_),
+    stdcall("HotkeyWndProc", 0, 4, hotkey::proc_),
+    stdcall("DateTimeWndProc", 0, 4, datetime::proc_),
+    stdcall("MonthCalWndProc", 0, 4, monthcal::proc_),
 ];
+
+/// Take the procedure `ours` into the chain of the window `target`: the
+/// procedure that comes after it, or None without such a window. The
+/// tooltips and the up-down controls have one place in it together, as on
+/// Windows 98 SE (fixtures/probe-comctl32-subclass): the second of them
+/// comes in behind the first, whatever the program put over it since.
+fn join_chain(cpu: &mut Cpu, target: u32, ours: u32) -> Option<u32> {
+    let proc = user32::user(cpu).window(target)?.proc;
+    let st = state(cpu);
+    let there = match st.tooltips.subclassed.get_mut(&target) {
+        Some(tips) => Some(&mut tips.proc),
+        None => st.buddies.get_mut(&target).map(|b| &mut b.proc),
+    };
+    let proc = match there {
+        Some(next) => std::mem::replace(next, ours),
+        None => {
+            if let Some(w) = user32::user(cpu).window_mut(target) {
+                w.proc = ours;
+            }
+            // The program can have put a procedure of ours back into a
+            // window that it had left. One that comes later in the chain
+            // would call itself without end.
+            let own = ["TooltipsSubclassProc", "UpDownBuddyProc"].map(address_of);
+            if own.contains(&proc) {
+                user32::address_of(cpu, "DefWindowProcA")
+            } else {
+                proc
+            }
+        }
+    };
+    Some(proc)
+}
+
+/// Take `ours` out of the chain of `target`, where `next` comes after it:
+/// false if a procedure of the program's is over it, and it stays.
+fn leave_chain(cpu: &mut Cpu, target: u32, ours: u32, next: u32) -> bool {
+    let st = state(cpu);
+    let tips = st.tooltips.subclassed.get_mut(&target).map(|t| &mut t.proc);
+    let buddy = st.buddies.get_mut(&target).map(|b| &mut b.proc);
+    if let Some(proc) = tips.into_iter().chain(buddy).find(|proc| **proc == ours) {
+        *proc = next;
+        return true;
+    }
+    match user32::user(cpu).window_mut(target) {
+        Some(w) if w.proc == ours => {
+            w.proc = next;
+            true
+        }
+        _ => false,
+    }
+}
+
+/// A message for `ours` in a window that it has left, since the program
+/// put it back: Windows 98 SE gives the window another procedure, which
+/// sets the text as DefWindowProc does (fixtures/probe-comctl32-subclass).
+fn left_chain(cpu: &mut Cpu, args: &[u32], ours: u32) -> Option<u32> {
+    let next = user32::address_of(cpu, "DefWindowProcA");
+    if let Some(w) = user32::user(cpu).window_mut(args[0])
+        && w.proc == ours
+    {
+        w.proc = next;
+    }
+    defwnd::def_window_proc(cpu, args)
+}
+
+/// The window `hwnd` is gone, by DestroyWindow or with its thread or
+/// process, which send it no messages: a procedure of COMCTL32's in its
+/// chain goes with it, and the tooltip or the up-down control it was, as
+/// its handle can be another window's soon.
+pub fn window_gone(cpu: &mut Cpu, hwnd: u32) {
+    tooltips::window_gone(cpu, hwnd);
+    updown::window_gone(cpu, hwnd);
+    state(cpu).treeview.edits.remove(&hwnd);
+}
 
 /// COMCTL32's place in `stubs::DLLS`.
 fn dll_index() -> usize {
@@ -315,6 +397,10 @@ pub const PROPSHEET: Module = 13;
 pub const MRU: Module = 14;
 /// COMDLG32's file dialogs, which make their scripts with these.
 pub const FILEDLG: Module = 15;
+pub const ANIMATE: Module = 16;
+pub const HOTKEY: Module = 17;
+pub const DATETIME: Module = 18;
+pub const MONTHCAL: Module = 19;
 
 /// The continuation that paints: the module's `draw`, with the DC
 /// BeginPaint gave.
@@ -338,6 +424,10 @@ pub fn dispatch_then(cpu: &mut Cpu, module: u32, id: u16, c: &mut Ctx) -> Vec<Op
         PROPSHEET => propsheet::then(cpu, id, c),
         MRU => mru::then(cpu, id, c),
         FILEDLG => super::comdlg32::filedlg::then(cpu, id, c),
+        ANIMATE => animate::then(cpu, id, c),
+        HOTKEY => hotkey::then(cpu, id, c),
+        DATETIME => datetime::then(cpu, id, c),
+        MONTHCAL => monthcal::then(cpu, id, c),
         _ => Vec::new(),
     }
 }
@@ -369,7 +459,19 @@ pub struct State {
     pub tab: tab::State,
     pub propsheet: propsheet::State,
     pub mru: mru::State,
+    pub animate: crate::savestate::Since<ANIMATE_SAVED, BTreeMap<u32, animate::Animate>>,
+    pub hotkey: crate::savestate::Since<HOTKEY_SAVED, BTreeMap<u32, hotkey::Hotkey>>,
+    pub datetime: crate::savestate::Since<DATETIME_SAVED, BTreeMap<u32, datetime::DateTime>>,
+    pub monthcal: crate::savestate::Since<DATETIME_SAVED, BTreeMap<u32, monthcal::MonthCal>>,
 }
+
+/// The W32 version that saves the animation controls.
+pub const ANIMATE_SAVED: u16 = 146;
+/// The W32 version that saves the hot key controls.
+pub const HOTKEY_SAVED: u16 = 170;
+/// The W32 version that saves the date and time pickers and the month
+/// calendars.
+pub const DATETIME_SAVED: u16 = 179;
 
 crate::state_fields!(State {
     progress,
@@ -387,6 +489,10 @@ crate::state_fields!(State {
     tab,
     propsheet,
     mru,
+    animate,
+    hotkey,
+    datetime,
+    monthcal,
 });
 
 /// COMCTL32's state.
@@ -395,7 +501,7 @@ pub fn state(cpu: &mut Cpu) -> &mut State {
 }
 
 /// The classes: name, style, window procedure, extra bytes, cursor (an
-/// IDC_ id), background (a COLOR_ index + 1, or 0).
+/// IDC_ id, or 0 for none), background (a COLOR_ index + 1, or 0).
 const CLASSES: &[(&str, u32, &str, u32, u32, u32)] = &[
     (
         "msctls_progress32",
@@ -463,6 +569,14 @@ const CLASSES: &[(&str, u32, &str, u32, u32, u32)] = &[
         0,
     ),
     (
+        "SysAnimate32",
+        class::CS_DBLCLKS,
+        "AnimateWndProc",
+        4,
+        32512,
+        16,
+    ),
+    (
         "SysTabControl32",
         class::CS_DBLCLKS | class::CS_VREDRAW | class::CS_HREDRAW,
         "TabWndProc",
@@ -470,16 +584,17 @@ const CLASSES: &[(&str, u32, &str, u32, u32, u32)] = &[
         32512,
         16,
     ),
+    // Windows 98 SE's class has no cursor and 24 extra bytes
+    // (fixtures/probe-hotkey-control).
+    ("msctls_hotkey32", 0, "HotkeyWndProc", 24, 0, 0),
+    ("SysDateTimePick32", 0, "DateTimeWndProc", 4, 32512, 0),
+    ("SysMonthCal32", 0, "MonthCalWndProc", 4, 32512, 0),
 ];
 
 /// The classes Windows 95's COMCTL32 has that the built-in one doesn't
 /// draw yet: windows that draw their background and nothing else, for
 /// programs that make one they don't depend on.
-const PLACEHOLDERS: &[(&str, u32)] = &[
-    ("SysAnimate32", 0),
-    ("msctls_hotkey32", 0),
-    ("ComboBoxEx32", 0),
-];
+const PLACEHOLDERS: &[(&str, u32)] = &[("ComboBoxEx32", 0)];
 
 /// Register the common controls' classes, with USER32's own: USER32's
 /// `class::register_system` calls this.
@@ -493,7 +608,11 @@ pub fn register_classes(cpu: &mut Cpu) {
             proc,
             wnd_extra: extra,
             instance: DLL.base,
-            cursor: user32::resource::system_cursor(cpu, cursor),
+            cursor: if cursor != 0 {
+                user32::resource::system_cursor(cpu, cursor)
+            } else {
+                0
+            },
             background,
             global: true,
             system: true,

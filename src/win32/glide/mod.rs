@@ -26,6 +26,9 @@
 //!   memory manager, clipped triangles), and `file3df`, the 3DF texture
 //!   files gu3dfGetInfo and gu3dfLoad read.
 //!
+//! * `window`: what Windows and the program's window are told of the mode
+//!   that Glide sets on a Banshee or Voodoo3.
+//!
 //! The process that opened the card (grSstWinOpen) owns it until it
 //! closes it or ends; its end gives the screen back as grSstWinClose
 //! does.
@@ -38,9 +41,11 @@ mod file3df;
 mod glide3;
 mod gu;
 pub mod hw;
+pub mod window;
 
 use super::stubs::Dll;
 use crate::cpu::Cpu;
+use crate::savestate::Since;
 
 pub static DLL: Dll = Dll {
     name: "GLIDE2X.DLL",
@@ -84,6 +89,9 @@ pub struct State {
     pub gu: gu::Gu,
     /// Glide 3's own state.
     pub g3: glide3::State,
+    /// The window that grSstWinOpen made as large as its mode, and the
+    /// mode's size.
+    pub window: Since<{ window::WINDOW_SAVED }, window::Resized>,
 }
 
 crate::state_fields!(State {
@@ -91,7 +99,8 @@ crate::state_fields!(State {
     screen,
     gc,
     gu,
-    g3
+    g3,
+    window
 });
 
 pub fn state(cpu: &mut Cpu) -> &mut State {
@@ -100,12 +109,20 @@ pub fn state(cpu: &mut Cpu) -> &mut State {
 
 /// A process ended: the Voodoo it had open is closed, and the screen is
 /// given back. Its memory, and its views of the card with it, is gone
-/// already.
-pub fn process_ended(cpu: &mut Cpu, pid: u32, _tids: &[u32]) {
-    if state(cpu).owner == pid {
+/// already. So is its copy of GLIDE3X.DLL's data, where 3dfx's library
+/// keeps Glide 3's vertex layout and depth range: if it had the DLL
+/// (`had_glide3`), the next program starts without them, unless another
+/// process has the card open and the state is that process's.
+pub fn process_ended(cpu: &mut Cpu, pid: u32, had_glide3: bool) {
+    let owner = state(cpu).owner;
+    if owner == pid {
         let s = state(cpu);
         s.screen.view = hw::View::default();
         s.screen.pipe_view = hw::View::default();
+        *s.window = Default::default();
         api::close(cpu);
+    }
+    if had_glide3 && (owner == 0 || owner == pid) {
+        state(cpu).g3 = glide3::State::default();
     }
 }

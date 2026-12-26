@@ -8,6 +8,7 @@ use std::rc::Rc;
 
 use crate::cdrom::image::CdImage;
 use crate::cdrom::Extent;
+use crate::cdrom::iso9660::LongNames;
 use crate::diskimage::{self, Chs, DiskImage, ImageKind, MemoryImage};
 use crate::fat::{self, EntryRef, FatVolume};
 use crate::hostfs::{self, File, OpenOptions};
@@ -31,9 +32,11 @@ mod system_files;
 use closed_files::ClosedFiles;
 use host_alias::HostAliases;
 pub(crate) use host_alias::SavedFolder;
-use host_dir::{DirCount, HostDirCache, SearchKey};
-use identity::FileId;
+pub(crate) use state::{FilesOnDiscs, JoinedDiscs, SavedDisc, SavedImage};
+use host_dir::{DirCount, HostDirCache, HostStats, LargeUse, SearchKey, Size};
+use identity::{FileId, moved_path};
 pub use layout::{DriveKind, Fat32Layout, FatLayout, old_space};
+pub use mount::{Discs, Picked};
 pub use locks::{LOCK_VIOLATION, Lock, TASK_OWNER};
 pub use search::NameFilter;
 
@@ -48,6 +51,12 @@ pub const FIRST_FILE: u16 = 3;
 /// The number of entries in the System File Table (FILES=), as DOSBox
 /// has them. At most 128, for `DiskController::sft_dirty`.
 pub const FILES: u16 = 127;
+/// The number of entries a Win32 call can open files in
+/// (`win32_open_call`). Windows 9x's IFSMgr gives Win32 programs file
+/// handles as they need them, and FILES= limits only DOS's opens, so the
+/// entries past `FILES` take a Win32 open once DOS's table is full. They
+/// have no copy in DOS memory, which has room for `FILES` only.
+pub const WIN32_FILES: u16 = 4096;
 
 // Drive numbers are 0-based (0=A:, 2=C:, 25=Z:).
 pub const DRIVE_C: u8 = 2;
@@ -117,6 +126,7 @@ pub fn archive_hard_disk(path: &Path) -> Option<String> {
     if !hostfs::is_file(path) || !crate::archive::is_archive_name(path) {
         return None;
     }
+    let _opening = crate::beside::Opening::as_around();
     let stack = crate::archive::open_variant(path, None).ok()?;
     let image = archive_image(&stack.files())?;
     let ext = image.rsplit_once('.').map(|(_, x)| x.to_ascii_lowercase()).unwrap_or_default();
@@ -129,14 +139,28 @@ pub fn archive_hard_disk(path: &Path) -> Option<String> {
 }
 
 /// The disk or CD image an archive holds, of its files (paths from its
-/// root), to mount instead of the files: its one CUE sheet, else its one
-/// CloneCD descriptor (whose `.img` would count as a second image), else
-/// its one image. None if there are programs beside it.
+/// root), to mount instead of the files (`image_of`). None if there are
+/// programs beside it.
 fn archive_image(files: &[String]) -> Option<String> {
-    let extension = |f: &str| f.rsplit_once('.').map(|(_, x)| x.to_ascii_lowercase()).unwrap_or_default();
-    if files.iter().any(|f| matches!(extension(f).as_str(), "exe" | "com" | "bat")) {
+    if has_programs(files) {
         return None;
     }
+    image_of(files)
+}
+
+/// Whether some of an archive's files (paths from its root) are
+/// programs: .exe, .com or .bat files.
+pub fn has_programs(files: &[String]) -> bool {
+    let extension = |f: &str| f.rsplit_once('.').map(|(_, x)| x.to_ascii_lowercase()).unwrap_or_default();
+    files.iter().any(|f| matches!(extension(f).as_str(), "exe" | "com" | "bat"))
+}
+
+/// The disk or CD image to mount of an archive's files (paths from its
+/// root): its one CUE sheet, else its one CloneCD descriptor (whose
+/// `.img` would count as a second image), else its one image. None if
+/// it has no image, or several.
+pub fn image_of(files: &[String]) -> Option<String> {
+    let extension = |f: &str| f.rsplit_once('.').map(|(_, x)| x.to_ascii_lowercase()).unwrap_or_default();
     let one = |wanted: &dyn Fn(&str) -> bool| -> Option<String> {
         let found: Vec<&String> = files.iter().filter(|f| wanted(f)).collect();
         match found.as_slice() {
@@ -147,6 +171,84 @@ fn archive_image(files: &[String]) -> Option<String> {
     one(&|f| matches!(extension(f).as_str(), "cue" | "ins" | "inst" | "bdn"))
         .or_else(|| one(&|f| extension(f) == "ccd"))
         .or_else(|| one(&|f| crate::mount::is_image_name(Path::new(f))))
+}
+
+/// The images that the pick of a package's loose disc image
+/// (`loose_image`) takes from among a game's files: those whose extension
+/// only images have. Games keep their data in `.bin`, `.img` and `.dsk`
+/// files too.
+const SURE_IMAGES: &[&str] = &["cue", "bdn", "ccd", "mds", "b5t", "b6t", "iso", "chd", "vhd"];
+
+/// GOG's CUE sheets, which count only beside the `.gog` of their name:
+/// InstallShield's scripts and AdLib's instruments are `.ins` files too.
+const GOG_SHEETS: &[&str] = &["ins", "inst"];
+
+/// The disc image of `images` (paths) to mount (`image_of`). Err with the
+/// images when there are several, so that a warning can name them.
+pub fn pick_image(images: &[String]) -> Result<Option<String>, Vec<String>> {
+    if let Some(picked) = image_of(images) {
+        return Ok(Some(picked));
+    }
+    let several: Vec<String> = images
+        .iter()
+        .filter(|p| crate::mount::is_image_name(Path::new(p)))
+        .cloned()
+        .collect();
+    match several.len() {
+        0 | 1 => Ok(None),
+        _ => Err(several),
+    }
+}
+
+/// A game package's one loose disc image, of its files (`/`-separated
+/// paths from its root), for a package whose configuration names no
+/// drives and whose `automount` folder has none (GAME-PACKAGES.md). The
+/// pick looks only at the files with an extension that game data doesn't
+/// use, and GOG's sheets beside their `.gog`, so that a data file is
+/// never taken for an image. A disc can have several of these files, a
+/// rip's `GAME.CUE` beside its `GAME.CCD`, which share a folder and a
+/// name; two discs, or a disc and a hard disk image, are several images.
+/// A Mac's metadata files (`__MACOSX/`, `._GAME.CUE`) don't count. Err
+/// with the images when there are several.
+pub fn loose_image(files: &[String]) -> Result<Option<String>, Vec<String>> {
+    let has = |path: &str, list: &[&str]| {
+        Path::new(path)
+            .extension()
+            .is_some_and(|e| list.iter().any(|s| e.eq_ignore_ascii_case(s)))
+    };
+    let lower: std::collections::BTreeSet<String> =
+        files.iter().map(|p| p.to_ascii_lowercase()).collect();
+    let gog_beside = |path: &str| {
+        let stem = path.rsplit_once('.').map_or(path, |(stem, _)| stem);
+        lower.contains(&format!("{stem}.gog").to_ascii_lowercase())
+    };
+    let mac = |path: &str| {
+        let name = path.rsplit('/').next().unwrap_or(path);
+        path.split('/').any(|part| part.eq_ignore_ascii_case("__MACOSX")) || host_private(name)
+    };
+    let images: Vec<String> = files
+        .iter()
+        .filter(|p| !mac(p))
+        .filter(|p| has(p, SURE_IMAGES) || (has(p, GOG_SHEETS) && gog_beside(p)))
+        .cloned()
+        .collect();
+    let discs: std::collections::BTreeSet<String> = images
+        .iter()
+        .map(|p| p.rsplit_once('.').map_or(p.as_str(), |(stem, _)| stem).to_ascii_lowercase())
+        .collect();
+    if discs.len() > 1 {
+        return Err(images);
+    }
+    pick_image(&images)
+}
+
+/// The kind of drive that `loose_image`'s pick goes in: a hard disk for a
+/// `.vhd`, a CD-ROM drive for the others.
+pub fn loose_image_kind(image: &str) -> DriveKind {
+    match Path::new(image).extension() {
+        Some(e) if e.eq_ignore_ascii_case("vhd") => DriveKind::HardDisk,
+        _ => DriveKind::CdRom,
+    }
 }
 
 pub fn drive_key(drive: u8) -> String {
@@ -272,14 +374,46 @@ pub(crate) fn host_private(name: &str) -> bool {
 }
 
 /// The DOS names of the entries of a directory, given in the order that
-/// numbers them, as DOSBox and Windows make them: names that are 8.3
+/// numbers them, as Windows 98 SE's VFAT makes them: names that are 8.3
 /// already are only uppercased; the others lose their spaces and other
-/// characters DOS doesn't allow, and become the start of the name with a
-/// number, `~N`, counted per prefix: "Day Of The Tentacle.BIN" and ".cue"
-/// are DAYOFT~1.BIN and DAYOFT~2.CUE.
+/// characters DOS doesn't allow, and become the start of the name with
+/// the first number, `~N`, that makes a whole 8.3 name no entry has. So
+/// the number counts per start and extension together: "Day Of The
+/// Tentacle.BIN" and ".cue" are DAYOFT~1.BIN and DAYOFT~1.CUE, and
+/// "DemiseAnim.ocx" beside "DEMISE Internet Server.exe" is DEMISE~1.OCX,
+/// as GetShortPathNameA gives them on Windows 98 SE
+/// (fixtures/probe-host-aliases). `fat::alias` numbers a FAT disk's
+/// the same way, though it turns the characters DOS doesn't allow into
+/// "_" where this drops them.
 pub fn short_names<S: AsRef<str>>(names: &[S]) -> Vec<String> {
     let none = std::collections::HashSet::new();
-    short_names_beside(names, &none, &none)
+    short_names_beside(names, &none, &none, AliasRule::Windows)
+}
+
+/// The DOS names rust-dos gave host folders' entries before it took
+/// Windows' (`short_names`), made to match DOSBox's, which count `~N`
+/// per start of the name whatever the extension: "Day Of The
+/// Tentacle.BIN" and ".cue" are DAYOFT~1.BIN and DAYOFT~2.CUE. eXoDOS's
+/// Ocean Battle starts "Ocean Battle.exe" as OCEANB~3 by this rule. So
+/// rust-dos's names and those of DOSBox's configurations,
+/// so DOSBox's configurations, and programs installed on a host folder
+/// before then, may name files by them: a lookup that finds no entry by
+/// Windows' names tries these next (`Dos::host_entry_named`), and
+/// importing a DOSBox configuration maps them to the host's names
+/// (`import::host_path`). CD-ROM images and folders made into one keep
+/// them for the names of their records.
+pub fn dosbox_short_names<S: AsRef<str>>(names: &[S]) -> Vec<String> {
+    let none = std::collections::HashSet::new();
+    short_names_beside(names, &none, &none, AliasRule::DosBox)
+}
+
+/// How `short_names_beside` numbers the names it makes.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum AliasRule {
+    /// The first number free for the whole 8.3 name (`short_names`).
+    Windows,
+    /// One count for each start of a name (`dosbox_short_names`).
+    DosBox,
 }
 
 /// `short_names` for names new to a folder whose other entries keep their
@@ -291,6 +425,7 @@ fn short_names_beside<S: AsRef<str>>(
     names: &[S],
     live: &std::collections::HashSet<String>,
     held: &std::collections::HashSet<String>,
+    rule: AliasRule,
 ) -> Vec<String> {
     let mut used = live.clone();
     let mut result = vec![String::new(); names.len()];
@@ -309,7 +444,10 @@ fn short_names_beside<S: AsRef<str>>(
     // Windows numbers by when each file was made, which a host folder
     // doesn't keep.
     long.sort_by_key(|&i| names[i].as_ref().starts_with('.'));
-    let mut counters: HashMap<String, u32> = HashMap::new();
+    // The last number each start (and, by Windows' rule, extension)
+    // took: the numbers below it are taken, so the search for a free one
+    // goes on from there.
+    let mut counters: HashMap<(String, String), u32> = HashMap::new();
     for i in long {
         // Windows drops the dots a name starts with: "..foo" is FOO~1,
         // ".a.b" A~1.B.
@@ -319,12 +457,26 @@ fn short_names_beside<S: AsRef<str>>(
             Some((stem, ext)) if !stem.is_empty() => (stem, ext),
             _ => (upper, ""),
         };
-        let mut stem: String = stem.chars().filter(|&c| dos_name_char(c)).collect();
+        // Windows turns the characters that a long name may have and an
+        // 8.3 name may not, + , ; = [ ], into "_" (Microsoft's "How
+        // Windows generates 8.3 file names from long file names", KB
+        // 142982); main's rule dropped them.
+        let clean = |part: &str| -> String {
+            part.chars()
+                .filter_map(|c| match c {
+                    '+' | ',' | ';' | '=' | '[' | ']' if rule == AliasRule::Windows => Some('_'),
+                    c if dos_name_char(c) => Some(c),
+                    _ => None,
+                })
+                .collect()
+        };
+        let mut stem = clean(stem);
         if stem.is_empty() {
             stem = "NONAME".to_string();
         }
-        let ext: String = ext.chars().filter(|&c| dos_name_char(c)).take(3).collect();
-        let counter = counters.entry(stem.chars().take(6).collect()).or_insert(0);
+        let ext: String = clean(ext).chars().take(3).collect();
+        let key_ext = if rule == AliasRule::Windows { ext.clone() } else { String::new() };
+        let counter = counters.entry((stem.chars().take(6).collect(), key_ext)).or_insert(0);
         loop {
             *counter += 1;
             let suffix = format!("~{}", counter);
@@ -375,6 +527,11 @@ pub struct MountOptions {
     /// The launch configuration of an archive's .dosc (its `[variant]`
     /// folder) over the archive (`-variant`).
     pub variant: Option<String>,
+    /// How the CD reads its first pregap's sectors that the image doesn't
+    /// keep (`-pregap`): as a pressed disc's zeros, or failing as sectors
+    /// a drive can't read (`CdImage::set_pregap_unreadable`). None follows
+    /// `cd_pregap` (`DiskController::set_cd_pregap`).
+    pub pregap: Option<crate::diskio::CdPregap>,
 }
 
 impl Default for MountOptions {
@@ -391,6 +548,7 @@ impl Default for MountOptions {
             overlay: None,
             in_place: false,
             variant: None,
+            pregap: None,
         }
     }
 }
@@ -446,6 +604,14 @@ enum Storage {
         /// The sectors of the CD's file system (`IsoVolume::sectors`): 0
         /// for a disc without one, or without a disc.
         sectors: u32,
+        /// The tree whose names Windows 98 shows for the disc
+        /// (`IsoVolume::long_names`): `Primary` without a disc.
+        long_names: LongNames,
+        /// The label the built-in Windows gives for the disc in place of
+        /// DOS's, kept from when it went in (`IsoVolume::win32_label`, or
+        /// "Audio CD" for a disc of audio tracks alone). None without a
+        /// disc, and where the mount names the label.
+        win32_label: Option<String>,
     },
     /// The FAT file system of a floppy or hard disk image.
     Fat(Rc<FatVolume>),
@@ -475,12 +641,19 @@ struct Drive {
     storage: Storage,
     current_dir: String, // DOS directory relative to root (e.g., "GAMES\DOOM")
     label: String,
+    /// The label SetVolumeLabelA gave the drive in place of `label`, ""
+    /// for none, until another disk goes in or the drive is mounted
+    /// again. A state keeps it in a section of its own (LABL).
+    set_label: Option<String>,
     read_only: bool,
-    /// The mount as it was asked for.
+    /// The mount as it was asked for, which the configuration keeps.
     mount: Option<MountSpec>,
     /// The images of a drive mounted from images, and which one is in.
     images: Vec<PathBuf>,
     image: usize,
+    /// The images that `mount` names, while others that joined them
+    /// (`DiskController::set_images`) are among `images` too.
+    own: Option<Vec<PathBuf>>,
     /// Another disk went in since INT 13h last looked (AH=16h).
     media_changed: bool,
     /// For a host folder mounted as a CD, the disc made from it that a
@@ -492,11 +665,22 @@ struct Drive {
     /// The overlay the drive's files are in: a host directory's with
     /// `-overlay`, or an archive's.
     overlay: Option<Overlaid>,
+    /// The files that its images were opened with (beside.rs).
+    beside: Vec<PathBuf>,
+    /// Whether a batch file, a program or a state from elsewhere mounted
+    /// it: its images open only what the machine was given.
+    by_guest: bool,
 }
 
 impl Drive {
     fn writable(&self) -> bool {
         !self.read_only
+    }
+
+    /// The label DOS and the built-in Windows give: the one
+    /// SetVolumeLabelA set, or the one the drive was mounted with.
+    fn shown_label(&self) -> &str {
+        self.set_label.as_deref().unwrap_or(&self.label)
     }
 
     /// The host directory behind the drive, if there is one.
@@ -520,6 +704,56 @@ impl Drive {
     /// directory or archive below; others as they are.
     fn shown(&self, path: PathBuf) -> PathBuf {
         self.overlay.as_ref().and_then(|o| o.shown(&path)).unwrap_or(path)
+    }
+
+    /// `shown` the other way: the path that the drive's images have for
+    /// one as people know it.
+    fn unshown(&self, path: &Path) -> PathBuf {
+        let inner = self.overlay.as_ref().and_then(|o| {
+            let inner = path.strip_prefix(&o.lower).ok()?;
+            Some(o.layer.root().join(inner))
+        });
+        inner.unwrap_or_else(|| path.to_path_buf())
+    }
+
+    /// The images the drive was mounted from, without those that joined
+    /// them.
+    fn own_images(&self) -> &[PathBuf] {
+        self.own.as_deref().unwrap_or(&self.images)
+    }
+
+    /// Whether the drive was mounted from `image` or has it in. One that
+    /// only joined its images leaves for a drive that is mounted from it
+    /// (`DiskController::take_from_others`).
+    fn holds(&self, image: &Path) -> bool {
+        self.own_images().iter().any(|own| own == image)
+            || self.images.get(self.image).is_some_and(|now| now == image)
+    }
+
+    /// The mount that has image `index` in the drive, and the image's
+    /// place in it, as a save state keeps them: the drive's own for an
+    /// image it was mounted from, and a mount of that image alone for one
+    /// that joined. The label a mount names is its own images'.
+    fn mount_of(&self, index: usize) -> (Option<MountSpec>, usize) {
+        let Some((own, image)) = self.own.as_ref().zip(self.images.get(index)) else {
+            return (self.mount.clone(), index);
+        };
+        if let Some(at) = own.iter().position(|i| i == image) {
+            return (self.mount.clone(), at);
+        }
+        let alone = self.mount.clone().map(|mut spec| {
+            spec.path = image.clone();
+            spec.opts.label = None;
+            spec.opts.more_images.clear();
+            spec.opts.variant = None;
+            spec
+        });
+        (alone, 0)
+    }
+
+    /// The options that image `index` is opened with.
+    fn options_of(&self, index: usize) -> MountOptions {
+        self.mount_of(index).0.map(|m| m.opts).unwrap_or_default()
     }
 
     /// The drive's files, if they are held in memory.
@@ -547,6 +781,19 @@ impl Drive {
                 sectors,
                 ..
             } => Some(*sectors),
+            _ => None,
+        }
+    }
+
+    /// For a drive that holds a CD image, the tree whose names Windows
+    /// 98 shows for the disc.
+    fn cd_long_names(&self) -> Option<LongNames> {
+        match &self.storage {
+            Storage::Tree {
+                image: Some(_),
+                long_names,
+                ..
+            } => Some(*long_names),
             _ => None,
         }
     }
@@ -623,6 +870,16 @@ impl OpenFile {
     fn key(&self) -> u64 {
         self.id.key()
     }
+
+    /// Give a host file the guest changed the time of that change by the
+    /// machine's clock (`HostFile::stamp_written`), for a file that goes
+    /// without a close call: a terminating process's FCBs, the files of
+    /// a drive taken away, or every file as the shell is reloaded.
+    fn stamp_written(&self) {
+        if let OpenData::Host(file, Some(_)) = &self.data {
+            file.stamp_written();
+        }
+    }
 }
 
 /// Empty a file a create call opened, which nothing has used yet.
@@ -640,8 +897,10 @@ fn empty_created(open: &OpenFile) {
 
 /// What an open handle reads and writes.
 enum OpenData {
-    /// A host file, and its host path when it was opened for writing:
-    /// writes drop the searches of its folder (`HostDirCache::touched`).
+    /// A host file, and its host path when it was opened for writing, by
+    /// which writes tell the searches of its folder that it changed
+    /// (`HostDirCache::touched`). A rename by the guest moves the path
+    /// along (`written_files_moved`).
     Host(HostFile, Option<PathBuf>),
     /// A file held in memory, and the position, which the handles
     /// duplicated from this one share.
@@ -667,14 +926,79 @@ enum OpenData {
 /// The seeks this leaves out are the ones that move nothing, so the
 /// frontend's handle (`VfsFile` in the libretro crate) makes that seek
 /// itself.
+///
+/// Its length is kept the same way (`len`), for `LEN_TRUST` after it was
+/// asked of the host, while nothing writes to a host file by another
+/// handle or by name (`HOST_WRITES`): MechCommander asks for the size of
+/// a file it writes 9,500 times in 17 ms of a mission's load, which at a
+/// call of the host's each took 25 ms of a host frame (#1359). Another
+/// program's change to the file's length shows within `LEN_TRUST`, as a
+/// change to a folder does (`HostDirCache`).
 struct HostFile {
     file: File,
-    /// Whether anything was written or cut through it: only such a
-    /// handle is kept after the guest closes it (`ClosedFiles`).
+    /// Whether anything was written or cut through it, or the guest made
+    /// it with this handle (`note_made`): only such a handle is kept
+    /// after the guest closes it (`ClosedFiles`), and stamped then.
     wrote: Cell<bool>,
     /// None until it is asked for, and after a call that failed, which
     /// may have left the pointer anywhere.
     pos: Cell<Option<u64>>,
+    /// None until it is asked for, and after a write that may have left
+    /// it anywhere.
+    len: Cell<Option<KnownLen>>,
+    /// Whether the guest wrote to it or cut it since it was opened or its
+    /// time was set, and the time of that change by the machine's clock
+    /// (`hosttime::now`) once it was asked for: the time of its last
+    /// change while it is open, and the one it gets when it is closed
+    /// (`stamp_written`). The host would stamp it with its own clock,
+    /// which a deterministic run doesn't follow (#3206).
+    written: Cell<Written>,
+}
+
+/// The guest's change to a host file (`HostFile::written`).
+#[derive(Clone, Copy)]
+enum Written {
+    /// None since it was opened or its time was set.
+    No,
+    /// One whose time no one asked for yet. The clock is read when the
+    /// time is asked for or the file is closed, not at each write: a
+    /// program may write to a file thousands of times in a frame
+    /// (`HostFile`'s comment), and every write after the time was taken
+    /// comes back here.
+    Since,
+    /// One at this time.
+    At(std::time::SystemTime),
+}
+
+/// A host file's length as `HostFile` keeps it.
+#[derive(Clone, Copy)]
+struct KnownLen {
+    len: u64,
+    /// `HOST_WRITES` when it was known.
+    writes: u64,
+    /// When the host was asked for it.
+    asked: web_time::Instant,
+}
+
+/// How long a host file's length asked of the host is taken as it was
+/// (`HostFile`).
+const LEN_TRUST: std::time::Duration = std::time::Duration::from_secs(1);
+
+thread_local! {
+    /// Counts the guest's writes to host files, and the cuts and changes
+    /// by name, through any handle: a length kept from before one of them
+    /// is asked of the host again (`HostFile::len`).
+    static HOST_WRITES: Cell<u64> = const { Cell::new(0) };
+}
+
+/// The guest wrote to a host file, cut it, or changed one by name: the
+/// lengths kept are asked of the host again, but where the writing handle
+/// keeps its own.
+fn host_file_written() -> u64 {
+    HOST_WRITES.with(|w| {
+        w.set(w.get().wrapping_add(1));
+        w.get()
+    })
 }
 
 impl HostFile {
@@ -683,7 +1007,47 @@ impl HostFile {
             file,
             wrote: Cell::new(false),
             pos: Cell::new(None),
+            len: Cell::new(None),
+            written: Cell::new(Written::No),
         }
+    }
+
+    /// The guest changed the file.
+    fn note_written(&self) {
+        self.wrote.set(true);
+        self.written.set(Written::Since);
+    }
+
+    /// The time of the guest's last change, by the machine's clock, if
+    /// it changed the file (`Written`).
+    fn written_time(&self) -> Option<std::time::SystemTime> {
+        match self.written.get() {
+            Written::No => None,
+            Written::Since => {
+                let at = crate::hosttime::now().into();
+                self.written.set(Written::At(at));
+                Some(at)
+            }
+            Written::At(at) => Some(at),
+        }
+    }
+
+    /// The guest made the file now: it was made and changed at the
+    /// machine's time, not the host's.
+    fn note_made(&self) {
+        self.note_written();
+        if let Some(at) = self.written_time() {
+            let _ = self.file.set_stamp(crate::hostfs::Stamp::Created, at);
+        }
+    }
+
+    /// Give the host file the time of the guest's last change, if it
+    /// changed it: as the guest closes it.
+    fn stamp_written(&self) {
+        if let Some(at) = self.written_time() {
+            let _ = self.file.set_modified(at);
+        }
+        self.written.set(Written::No);
     }
 
     /// Where the next read or write goes.
@@ -707,8 +1071,23 @@ impl HostFile {
         result
     }
 
+    /// The length kept (`KnownLen`), where no write by another handle
+    /// came since and it was asked of the host less than `LEN_TRUST` ago.
     fn len(&self) -> std::io::Result<u64> {
-        self.file.len()
+        let writes = HOST_WRITES.with(Cell::get);
+        if let Some(known) = self.len.get()
+            && known.writes == writes
+            && known.asked.elapsed() < LEN_TRUST
+        {
+            return Ok(known.len);
+        }
+        let len = self.file.len();
+        self.len.set(len.as_ref().ok().map(|&len| KnownLen {
+            len,
+            writes,
+            asked: web_time::Instant::now(),
+        }));
+        len
     }
 
     /// The host's own file systems leave the pointer where it was, even
@@ -717,16 +1096,33 @@ impl HostFile {
     /// seldom cut a file, so that costs nothing that matters.
     fn set_len(&self, len: u64) -> std::io::Result<()> {
         self.pos.set(None);
-        self.wrote.set(true);
+        self.note_written();
+        self.len.set(None);
+        host_file_written();
         self.file.set_len(len)
     }
 
     fn modified(&self) -> Option<std::time::SystemTime> {
-        self.file.modified()
+        self.written_time().or_else(|| self.file.modified())
     }
 
+    /// Set the time of its last change, which the guest's writes after
+    /// it change again.
     fn set_modified(&self, time: std::time::SystemTime) -> std::io::Result<()> {
+        self.written.set(Written::No);
         self.file.set_modified(time)
+    }
+
+    fn stamp(&self, which: crate::hostfs::Stamp) -> Option<std::time::SystemTime> {
+        self.file.stamp(which)
+    }
+
+    fn set_stamp(
+        &self,
+        which: crate::hostfs::Stamp,
+        time: std::time::SystemTime,
+    ) -> std::io::Result<()> {
+        self.file.set_stamp(which, time)
     }
 }
 
@@ -737,9 +1133,26 @@ impl Read for HostFile {
 }
 
 impl Write for HostFile {
+    /// A write that leaves the position known keeps the length known: it
+    /// ends there or further on.
     fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-        self.wrote.set(true);
-        self.moved((&self.file).write(buf))
+        self.note_written();
+        let known = self
+            .len
+            .get()
+            .filter(|known| known.writes == HOST_WRITES.with(Cell::get));
+        let result = self.moved((&self.file).write(buf));
+        let writes = host_file_written();
+        let len = match (known, &result, self.pos.get()) {
+            (Some(known), Ok(_), Some(pos)) => Some(KnownLen {
+                len: known.len.max(pos),
+                writes,
+                ..known
+            }),
+            _ => None,
+        };
+        self.len.set(len);
+        result
     }
 
     fn flush(&mut self) -> std::io::Result<()> {
@@ -799,6 +1212,16 @@ impl FileData {
             }
         }
     }
+
+    /// The file's size in bytes, without reading it.
+    pub fn size(&self) -> std::io::Result<u64> {
+        match self {
+            FileData::Host(path) => hostfs::metadata(path).map(|m| m.len),
+            FileData::Memory(data) => Ok(data.len() as u64),
+            FileData::Image(_, extent) => Ok(extent.size as u64),
+            FileData::Fat(_, entry) => Ok(entry.size as u64),
+        }
+    }
 }
 
 impl FileData {
@@ -806,6 +1229,7 @@ impl FileData {
         match node {
             Node::Bytes(data) => Some(FileData::Memory(data.clone())),
             Node::Extent(extent) => Some(FileData::Image(image?.clone(), *extent)),
+            Node::Fetched(file) => file.data().map(FileData::Memory),
         }
     }
 }
@@ -909,6 +1333,20 @@ pub struct DiskController {
     /// The folder drives the state being loaded takes as mounted from other
     /// host folders, by drive number (a debug server load's `folders`).
     pub folders_from_state: Vec<(u8, PathBuf)>,
+    /// The overlay folders of the drives the state being loaded mounts
+    /// with other ones, by drive number (savestate/overlays.rs).
+    pub overlays_from_state: Vec<(u8, PathBuf)>,
+    /// What a state being loaded keeps of the images its system writes to
+    /// (`saved_images`).
+    pub(crate) images_from_state: Vec<SavedImage>,
+    /// What the state being loaded says of who gave it what.
+    pub(crate) owners_from_state: Option<crate::savestate::owners::Owners>,
+    /// The drives that have another image than the state being loaded
+    /// names, and the file that its system wrote to (`check_image`).
+    other_images: Vec<(u8, Option<PathBuf>)>,
+    /// While a state loads, the drives it replaced, the latest last
+    /// (`put_drives_back`). None at any other time.
+    replaced: Option<Vec<state::Replaced>>,
     /// The disks made of shared host directories that a state being loaded
     /// has, with their manifests, for once the drives are mounted as it
     /// has them (`restore_shared`).
@@ -916,6 +1354,15 @@ pub struct DiskController {
     /// What mounting found to tell the user (a .dosc's patch that can't
     /// be used), for the bus's log (`Bus::mount_drive`).
     pub notes: Vec<String>,
+    /// Warnings about host folders a call couldn't list, for the bus's log
+    /// (`note_listing`).
+    listing_notes: RefCell<Vec<String>>,
+    /// What of the host the machine was given.
+    pub guard: crate::host_guard::HostGuard,
+    /// The state being loaded can be anyone's, such as one that a frontend
+    /// keeps or gets over the network: its drives have to lie in what the
+    /// machine was given.
+    pub foreign_state: bool,
     /// The record of the drives' media a state's header has, kept with
     /// the mounts it was made of (savestate/media.rs).
     pub(crate) media: Cell<Option<crate::savestate::media::Kept>>,
@@ -926,28 +1373,44 @@ pub struct DiskController {
     /// The aliases a state being loaded keeps, for once its drives are
     /// mounted (`load_state`).
     pub(crate) aliases_from_state: Option<Vec<SavedFolder>>,
+    /// The discs of a state's open files that aren't in their drives
+    /// (`saved_discs`), for `load_state` to open the files on.
+    pub(crate) discs_from_state: Option<Vec<SavedDisc>>,
+    /// The discs that joined the drives' own in a state (`saved_joined`),
+    /// for `load_state` to put in.
+    pub(crate) joined_from_state: Vec<JoinedDiscs>,
+    /// The files on discs that were open before a load that failed, for
+    /// the load that goes back: a disc held in memory can't be read again.
+    /// Empty at any other time.
+    pub(crate) held_discs: FilesOnDiscs,
     /// The files shown in directories that the drive doesn't have: the
     /// built-in Windows's DLLs and its NOTEPAD.EXE (system_files.rs).
     system_files: system_files::SystemFiles,
     /// Whether the call running now is a long-name call
     /// (`long_name_call`).
     long_call: bool,
+    /// Whether it is one of INT 21h's, which take "..." for two folders up
+    /// (`fold_dots`).
+    folds_dots: bool,
+    /// How CD drives mounted without `-pregap` read the first pregap
+    /// (`cd_pregap`, `set_cd_pregap`).
+    cd_pregap: crate::diskio::CdPregap,
+    /// Whether the call running now is a Win32 open (`win32_open_call`).
+    win32_open: bool,
 }
 
 impl DiskController {
     /// Creates the controller with C: backed by `root_path` and the virtual
     /// Z: drive. C: and Z: are always present; everything else is mounted.
+    /// The folder isn't created: a C: that isn't there lists as a path
+    /// that isn't found, and a caller that wants the folder makes it
+    /// first, as the start checks `-d` and `[drives] C=` (startup.rs).
     pub fn new(root_path: PathBuf) -> Self {
-        // Ensure root path exists
-        if !hostfs::exists(&root_path) {
-            println!(
-                "[DISK] Warning: Root path {:?} does not exist. Creating it.",
-                root_path
-            );
-            let _ = hostfs::create_dir_all(&root_path);
-        }
-
         let canonical = hostfs::canonicalize(&root_path).unwrap_or_else(|_| root_path.clone());
+        let guard = crate::host_guard::HostGuard::default();
+        guard.set_anywhere(crate::config::host_code().guest_mounts_anywhere);
+        guard.mounted(DRIVE_C, &canonical, &MountOptions::default(), &[]);
+        crate::beside::machine_starts();
 
         // COMMAND.COM on Z:, which programs run to shell out.
         let mut z_files = MemFs::new();
@@ -959,14 +1422,18 @@ impl DiskController {
             storage: Storage::Host(canonical),
             current_dir: String::new(),
             label: DEFAULT_LABEL.to_string(),
+            set_label: None,
             read_only: false,
             mount: Some(MountSpec { drive: DRIVE_C, path: root_path.clone(), opts: MountOptions::default() }),
             images: Vec::new(),
             image: 0,
             media_changed: false,
+            own: None,
             boot_cd: None,
             shared: None,
             overlay: None,
+            beside: Vec::new(),
+            by_guest: false,
         });
         drives[DRIVE_Z as usize] = Some(Self::memory_drive(z_files, DEFAULT_LABEL));
 
@@ -981,14 +1448,28 @@ impl DiskController {
             reverts: Vec::new(),
             copies_from: None,
             folders_from_state: Vec::new(),
+            overlays_from_state: Vec::new(),
+            images_from_state: Vec::new(),
+            owners_from_state: None,
+            replaced: None,
+            other_images: Vec::new(),
             shared_from_state: None,
             notes: Vec::new(),
+            listing_notes: RefCell::default(),
+            guard,
+            foreign_state: false,
             media: Cell::new(None),
             host_dirs: HostDirCache::default(),
             host_aliases: HostAliases::default(),
             aliases_from_state: None,
+            discs_from_state: None,
+            joined_from_state: Vec::new(),
+            held_discs: FilesOnDiscs::default(),
             system_files: Default::default(),
             long_call: false,
+            folds_dots: false,
+            win32_open: false,
+            cd_pregap: Default::default(),
         };
         disk.open_standard_devices();
         disk
@@ -1000,12 +1481,23 @@ impl DiskController {
     /// finds entries by their long names or their DOS names and makes
     /// names with the long name entries they need (`FatVolume::find_long`,
     /// `create_long`). Every function of the built-in Windows's DLLs runs
-    /// as one (`win32::stubs::call`); DOS's INT 21h calls keep to 8.3
-    /// names.
+    /// as one (`win32::stubs::call`), and so do INT 21h's AX=71xxh calls
+    /// (`interrupts::lfn`); DOS's other INT 21h calls keep to 8.3 names.
     pub fn long_name_call<R>(&mut self, call: impl FnOnce(&mut Self) -> R) -> R {
         let was = self.set_long_name_call(true);
         let result = call(self);
         self.set_long_name_call(was);
+        result
+    }
+
+    /// Run `call` as a Win32 open: the files it opens take entries past
+    /// `FILES` once DOS's table is full, up to `WIN32_FILES`. Only the
+    /// built-in Windows's KERNEL32 opens that way, as no DOS handle
+    /// refers to its files.
+    pub fn win32_open_call<R>(&mut self, call: impl FnOnce(&mut Self) -> R) -> R {
+        let was = std::mem::replace(&mut self.win32_open, true);
+        let result = call(self);
+        self.win32_open = was;
         result
     }
 
@@ -1014,6 +1506,17 @@ impl DiskController {
     /// back after it.
     pub fn set_long_name_call(&mut self, on: bool) -> bool {
         std::mem::replace(&mut self.long_call, on)
+    }
+
+    /// Whether names in "..." and longer ones go two folders up and more,
+    /// for INT 21h's long name calls. The command line's own calls don't.
+    pub(crate) fn fold_dots(&mut self, on: bool) {
+        self.folds_dots = on;
+    }
+
+    /// Whether a long-name call runs now.
+    pub fn in_long_name_call(&self) -> bool {
+        self.long_call
     }
 
     /// The name a new entry `name` gets on a host drive, for the call
@@ -1069,17 +1572,23 @@ impl DiskController {
                 files,
                 image: None,
                 sectors: 0,
+                long_names: LongNames::Primary,
+                win32_label: None,
             },
             current_dir: String::new(),
             label: normalize_label(label),
+            set_label: None,
             read_only: true,
             mount: None,
             images: Vec::new(),
             image: 0,
             media_changed: false,
+            own: None,
             boot_cd: None,
             shared: None,
             overlay: None,
+            beside: Vec::new(),
+            by_guest: false,
         }
     }
 }
@@ -1107,5 +1616,7 @@ pub fn dos_to_system_time(time: u16, date: u16) -> Option<std::time::SystemTime>
     Some(local.into())
 }
 
+#[cfg(test)]
+mod given_tests;
 #[cfg(test)]
 mod tests;

@@ -1,0 +1,11 @@
+{
+ "args": {
+  "installed": {
+   "eXo/eXoDOS/!dos/JungleJa/dosbox.conf": "e182f73493fc49075665262bb1121d39",
+   "eXo/eXoDOS/JungleJa/HUGO/run.bat": "54e67e0528bbb9c78b7f2a9aeaf1ae9b",
+   "eXo/eXoDOS/JungleJa/HUGO/EXEC/HUGO.EXE": "1dfc74a80637f7c9314523bbdd03e649",
+   "eXo/eXoDOS/JungleJa/HUGO/EXEC/DOS4GW.EXE": "56fe114d7e41e33d9a03fec28861b9fb",
+   "eXo/eXoDOS/JungleJa/CD/Hugo_CD.iso": "4f77502f164856e51399abe7590ef4e4"
+  }
+ }
+}

@@ -48,6 +48,16 @@ program or driver written for the card depends on the difference:
   the text had it at the blank. Raising it between ticks would take a
   second event path through the processor's loop.
 
+A third was amended to make the card an AGP card, as the emulator
+already charges its memory at AGP's clock:
+
+- Chapter 2: the status register read as 0000h, "no capability list".
+  Its CAP_LIST bit now reads as 1, and the AGP capability it announces,
+  4x with Fast Writes, is at offsets that were reserved and read as 0.
+  No driver or program written for the card reads the status register:
+  the emulator's drivers don't, and rust-dos itself reads only the IDs
+  and the class.
+
 Level 1's rules are Direct3D's, measured on Microsoft's own, where a game
 shows the difference or where following costs nothing. The card's contract
 is with the games that exist: nobody writes new programs for it, so a rule
@@ -75,8 +85,9 @@ ones that differ from what Direct3D was measured or documented to do:
 - `SET_LIGHT` takes any finite numbers. Direct3D 7 refuses some, and its
   device does before the card sees them.
 - Vertex fog's distance is the size of the camera-space z, as on Direct3D 8.
-  Direct3D 7 takes z as it is. Its device's draws go through the same card,
-  and no known game has fogged vertices behind the eye.
+  Direct3D 7 takes z as it is. Its device's draws go through the same card.
+  Fur Fighters' water has fogged vertices behind the eye: with z as it is,
+  one picture in 21 of its first level differs, by up to 12 of 255.
 - Exponential fog with density times distance below 0 gives a factor of 1.
   Direct3D lets the factor pass 1 and keeps its lowest byte, which no
   program can want.
@@ -151,7 +162,7 @@ One function with a type 00h header.
 | 00h | vendor ID | 1234h |
 | 02h | device ID | 7F01h |
 | 04h | command | bit 0 I/O space, bit 1 memory space, both writable; 0003h at power-on |
-| 06h | status | 0000h (no capability list) |
+| 06h | status | 0010h: CAP_LIST, a capability list at 34h |
 | 08h | revision | 00h |
 | 09h | class | 03h, 00h, 00h: VGA-compatible display controller |
 | 10h | BAR 0 | memory, 32-bit, 64 KB: registers |
@@ -160,8 +171,12 @@ One function with a type 00h header.
 | 2Ch | subsystem vendor ID | 1234h |
 | 2Eh | subsystem ID | 5446h |
 | 30h | expansion ROM | 0, not writable |
+| 34h | capabilities pointer | 44h |
 | 3Ch | interrupt line | writable; 11 at power-on |
 | 3Dh | interrupt pin | 01h (INTA#) |
+| 44h | AGP capability identifier | 00200002h: ID 02h, no next item, revision 2.0 |
+| 48h | AGP status | 1F000017h: RQ 32, Fast Writes, 1x, 2x and 4x |
+| 4Ch | AGP command | writable: RQ_DEPTH (bits 31:24), AGP_ENABLE (8), FW_Enable (4) and DATA_RATE (2:0); the other bits read as 0; 0 at power-on |
 
 The other bits of the command register read as 0. The three BARs
 decode while bit 1 is set. A BAR whose base is 0 decodes nothing, and
@@ -191,6 +206,16 @@ a guest sizes it.
 
 The interrupt line register is the guest's to write. The card requests
 IRQ 0 to 15 as it says, and none while it holds a larger value.
+
+The capability is laid out as the AGP Interface Specification,
+Revision 2.0, has it (6.1.6 to 6.1.10, pp. 248 to 251). The card makes
+no AGP requests and has no sideband addressing or addresses over 4 GB,
+and the RQ depth is nominal. What the command register holds changes
+nothing the card does. A reset of the machine keeps it, as it keeps
+the rest of the configuration space (chapter 8), where the AGP
+specification clears it at reset (p. 251). The card sits on bus 0 with the system's other
+PCI devices, where a real AGP card is behind the host's PCI-to-PCI
+bridge on a bus of its own: the emulator has no such bridge (#4132).
 
 The vendor and device IDs aren't registered to this card. A driver that
 finds them reads `ID` and goes on only when it holds 44414F54h.
@@ -361,7 +386,7 @@ don't take them.
 | 5 | `X1R5G5B5` | 2 bytes | red in bits 10 to 14, green 5 to 9, blue 0 to 4 |
 | 6 | `A1R5G5B5` | 2 bytes | the same with alpha in bit 15 |
 | 7 | `A4R4G4B4` | 2 bytes | alpha, red, green, blue in 4 bits each, from bit 12 down |
-| 8 | `A8` | 1 byte | alpha; the colour is white |
+| 8 | `A8` | 1 byte | alpha; the colour is black |
 | 9 | `L8` | 1 byte | luminance; the alpha is opaque |
 | 10 | `A8L8` | 2 bytes | luminance in bits 0 to 7, alpha 8 to 15 |
 | 11 | `DXT1` | 8 bytes a block | 4x4 texels: two `R5G6B5` colours and 2 bits a texel, with one bit of alpha |
@@ -612,11 +637,13 @@ program finished at once. The built-in Windows' DirectDraw flips that
 way, and games draw their next frame into the old front buffer
 straight after Flip: No One Lives Forever clears it to black first.
 Shown until the next blank, that buffer would be a frame half drawn,
-which a machine running Windows doesn't show either: there the display
-driver answers a blit to the surface still shown, or a lock of it,
-with DDERR_WASSTILLDRAWING until the flip has shown, and DirectDraw
-waits with DDBLT_WAIT. Nothing a guest reads depends on which surface
-the screen shows.
+which a machine running Windows doesn't show either: on the ViRGE and
+the Voodoo3, a lock of the surface still shown waits until the flip has
+shown, or fails with DDERR_WASSTILLDRAWING. The ViRGE's driver answers a
+blit to it the same way, and with the Voodoo3's the blit returns at once
+(`fixtures/probe-flip-pending`). The built-in Windows' DirectDraw makes
+Lock of such a buffer wait or fail so too on the ToadForce, and GetDC
+wait. Nothing a guest reads depends on which surface the screen shows.
 
 ## 7. Interrupt
 
@@ -1493,22 +1520,20 @@ limited to 0 to 255.
   that copy goes to `TEMP`.
 
 **Bump mapping.** A stage whose `COLOROP` is `BUMPENVMAP` (22) or
-`BUMPENVMAPLUMINANCE` (23) changes neither `CURRENT` nor `TEMP`, and
-its alpha operation isn't worked out. It samples its texture as any
-stage does, and the sample's red and green bytes, read as signed
-numbers and divided by 128, are du and dv. With the stage's
-`BUMPENVMAT00` to `BUMPENVMAT11`, the stage after it samples its
-texture at coordinates moved by (du * mat00 + dv * mat10, du * mat01
-+ dv * mat11): the offsets are added to the two coordinates once
-they are divided, on a cube map to the coordinates on the face, and
-the level of detail is that of the coordinates unmoved. The colour
-key is looked up at the moved coordinates. With 23, the red, green
-and blue of that sample are multiplied by l = the bump sample's blue
-byte / 255 * `BUMPENVLSCALE` + `BUMPENVLOFFSET`, limited to 0 to 1:
-each becomes c * l + 0.5, rounded down. The stage after is the next
-in number. Where that stage samples no texture, or is itself a bump
-stage, the offsets are dropped. A bump stage without a texture does
-nothing.
+`BUMPENVMAPLUMINANCE` (23) changes neither `CURRENT` nor `TEMP`, and its
+alpha operation isn't worked out. It samples its texture as any stage
+does, and the sample's red and green bytes, less 128 and divided by 128,
+are du and dv. With the stage's `BUMPENVMAT00` to `BUMPENVMAT11`, the
+stage after it samples its texture at coordinates moved by (du * mat00 +
+dv * mat10, du * mat01 + dv * mat11): the offsets are added to the two
+coordinates once they are divided, on a cube map to the coordinates on
+the face, and the level of detail is that of the coordinates unmoved.
+The colour key is looked up at the moved coordinates. With 23, the red,
+green and blue of that sample are multiplied by l = the bump sample's
+blue byte / 255 * `BUMPENVLSCALE` + `BUMPENVLOFFSET`, limited to 0 to 1:
+each becomes c * l + 0.5, rounded down. The stage after is the next in
+number. Where that stage samples no texture, or is itself a bump stage,
+the offsets are dropped. A bump stage without a texture does nothing.
 
 **Blending.** The fragment s and the pixel d, each channel 0 to 255,
 with a factor for each, fs from `SRCBLEND` and fd from `DESTBLEND`,
@@ -1639,17 +1664,28 @@ no texels of another face. The level of detail comes from the
 squared length of the step all three coordinates take for a pixel,
 times the square of the face's width over 2 * m.
 
-**Texels.** A texel is four channels of 8 bits. A field of fewer bits
-is widened by repeating its bits from the top, so its largest value
-becomes 255, in `R5G6B5`, `X1R5G5B5`, `A1R5G5B5`, `A4R4G4B4` and the
-luminance of `L6V5U5`. One bit of alpha is 0 or 255, and a format
-without alpha has 255. `A8` is white with its alpha. `L8` and `A8L8`
-have their luminance as red, green and blue. A `P8` texel is its
-palette word, alpha included. The bump formats have du where red is,
-dv where green is and their luminance where blue is, 255 in `V8U8`,
-with alpha 255. The signed fields of five bits in `L6V5U5` are
-shifted up by three bits and not repeated, so -16 becomes -128 and
-15 becomes 120.
+**Texels.** A texel is four channels of 8 bits. A field of fewer bits is
+widened by repeating its bits from the top, so its largest value becomes
+255, in `R5G6B5`, `X1R5G5B5`, `A1R5G5B5`, `A4R4G4B4` and the luminance
+of `L6V5U5`. One bit of alpha is 0 or 255, and a format without alpha
+has 255. `A8` is black with its alpha, as Direct3D's `D3DFMT_A8` is: a
+probe on Windows (`fixtures/probe-d3d-a8`) draws it black, Direct3D 10
+gives it `DXGI_FORMAT_A8_UNORM`, which reads as black, and Wine's
+Direct3D reads it the same way. A program that takes the colour of such
+a texture, as The Sims 2 does for the shadows under its trees and
+houses, draws black. `L8` and `A8L8` have their luminance as red, green
+and blue. A `P8` texel is its palette word, alpha included. The bump
+formats have du where red is, dv where green is and their luminance
+where blue is, 255 in `V8U8`, with alpha 255. The signed fields of five
+bits in `L6V5U5` are shifted up by three bits and not repeated, so -16
+becomes -128 and 15 becomes 120. Each signed du and dv is kept as its
+value plus 128, so -128 is 0, 0 is 128 and 127 is 255, and the linear
+filter mixes the offsets as the signed numbers they are: mixing their
+two's complement bytes would put -128 halfway between -1 and 1, which
+draws a line wherever the offsets change sign (the sea of Silent Hunter
+II). The `BORDERCOLOR` of a bump texture has du and dv in two's
+complement in its red and green bytes, as a pixel has, and is kept in
+the same way, so the border of 0 moves nothing.
 
 A block of `DXT1` to `DXT5` has two colours of 5-6-5 bits, c0 and
 c1, widened as above to a and b, and 2 bits for each texel that pick

@@ -14,16 +14,21 @@
 //! see (`super::backlog`).
 
 use glow::HasContext;
+use crate::render::overlay;
+use crate::render::program::{Program, compile};
+use crate::render::readback::{self, Scratch};
 use crate::video::Frame;
 use crate::video::shader::Glsl;
 use super::gpu::GpuLink;
 use super::mirror::{
-    AlphaPlanes, Blit, BlitSource, BufferCopy, Command, Convert, Draw, Fill, Frame as Recording,
-    Key, Pixels, Scanout, Snapshot, Surface, Texture, Vertex,
+    AlphaPlanes, Blit, BlitSource, BufferCopy, BufferLoad, Command, Convert, Draw, DrawState, Fill,
+    Frame as Recording, Key, Pixels, Scanout, Snapshot, Surface, Texture, Vertex,
 };
+use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::ffi::c_void;
+use std::ops::Range;
 use std::rc::Rc;
 
 const TRIANGLE_VERT: &str = include_str!("gl/triangle.vert");
@@ -36,10 +41,10 @@ const CLUT_FRAG: &str = include_str!("gl/clut.frag");
 const BANSHEE_FRAG: &str = include_str!("gl/banshee.frag");
 const BLIT_FRAG: &str = include_str!("gl/blit.frag");
 const COPY_FRAG: &str = include_str!("gl/copy.frag");
+const LOAD_FRAG: &str = include_str!("gl/load.frag");
 
 mod uniforms;
-pub(crate) use uniforms::Locations;
-use uniforms::{Banshee, Blit2d, CopyQuad, FillQuad, Quad, Triangle};
+use uniforms::{Banshee, Blit2d, CopyQuad, FillQuad, LoadQuad, Quad, Triangle};
 
 /// Bytes a row of the textures of the card's memory (`CardMemory`) at
 /// most: a page (`tracker::PAGE`).
@@ -76,12 +81,6 @@ const DEPTH_FUNCS: [u32; 8] =
     [glow::NEVER, glow::LESS, glow::EQUAL, glow::LEQUAL, glow::GREATER, glow::NOTEQUAL, glow::GEQUAL, glow::ALWAYS];
 const TEXTURE_MAX_ANISOTROPY: u32 = 0x84FE;
 const MAX_TEXTURE_MAX_ANISOTROPY: u32 = 0x84FF;
-
-/// A linked program and its uniforms.
-pub(crate) struct Program<U> {
-    pub(crate) program: glow::Program,
-    pub(crate) uniforms: U,
-}
 
 /// glTextureBarrier, which glow doesn't offer: what draws wrote before it,
 /// texture fetches of the same texture after it see. Between two of them a
@@ -427,6 +426,11 @@ impl CardMemory {
     /// Copy rows `first..last` into the copy the 2D operations read.
     fn copy_rows(&self, gl: &glow::Context, first: u32, last: u32) {
         let w = self.layout.width() as i32;
+        // A blit between framebuffers keeps to the scissor box, which
+        // the draw before may have left on: with it, the rows outside
+        // the box would keep what an earlier copy saw of them (#3128).
+        // SAFETY: see `VoodooGl`.
+        unsafe { gl.disable(glow::SCISSOR_TEST) };
         for (layer, top, bottom) in self.layout.spans(first, last) {
             let (top, bottom) = (top as i32, bottom as i32);
             let layer = layer as usize;
@@ -455,15 +459,12 @@ impl CardMemory {
         let parts = self.layout.parts(first as u32, (first + rows) as u32);
         // SAFETY: see `VoodooGl`.
         unsafe {
-            gl.pixel_store_i32(glow::PACK_ALIGNMENT, 1);
             for (layer, top, bottom, bytes) in parts {
                 gl.bind_framebuffer(glow::READ_FRAMEBUFFER, Some(self.fbos[layer as usize]));
                 gl.read_buffer(glow::COLOR_ATTACHMENT0);
-                let pixels = glow::PixelPackData::Slice(Some(&mut out[bytes]));
-                let (y, h) = (top as i32, (bottom - top) as i32);
-                gl.read_pixels(0, y, w as i32, h, format, kind, pixels);
+                let rect = (0, top as i32, w as i32, (bottom - top) as i32);
+                readback::read_rows(gl, rect, format, kind, &mut out[bytes]);
             }
-            gl.pixel_store_i32(glow::PACK_ALIGNMENT, 4);
             gl.bind_framebuffer(glow::READ_FRAMEBUFFER, None);
         }
         true
@@ -538,6 +539,9 @@ impl CardMemory {
 struct BansheeGl {
     program: Program<Banshee>,
     blit: Result<Program<Blit2d>, String>,
+    /// The program of `BufferLoad`, there when `blit` is: both draw
+    /// the card's memory into what the renderer has.
+    load: Option<Program<LoadQuad>>,
     memory: CardMemory,
     cursor: glow::Texture,
     clut: glow::Texture,
@@ -555,11 +559,24 @@ impl BansheeGl {
         };
         // All of the card's memory has to fit, not only what it has now.
         MemoryLayout::new(super::banshee::MEMORY as u32, side, layers)?;
-        let program: Program<Banshee> = compile(gl, glsl, QUAD_VERT, BANSHEE_FRAG, &[])?;
-        let blit: Result<Program<Blit2d>, String> = if limits.no_blit {
+        let program: Program<Banshee> = compile(gl, glsl, "3dfx", QUAD_VERT, BANSHEE_FRAG, &[])?;
+        let mut blit: Result<Program<Blit2d>, String> = if limits.no_blit {
             Err("RUST_DOS_GL_NO_BLIT is set".to_string())
         } else {
-            compile(gl, glsl, QUAD_VERT, BLIT_FRAG, &[])
+            compile(gl, glsl, "3dfx", QUAD_VERT, BLIT_FRAG, &[])
+        };
+        let load = match &blit {
+            Ok(_) => match compile::<LoadQuad>(gl, glsl, "3dfx", QUAD_VERT, LOAD_FRAG, &[]) {
+                Ok(load) => Some(load),
+                Err(e) => {
+                    if let Ok(b) = std::mem::replace(&mut blit, Err(e)) {
+                        // SAFETY: see `VoodooGl`.
+                        unsafe { gl.delete_program(b.program) };
+                    }
+                    None
+                }
+            },
+            Err(_) => None,
         };
         // SAFETY: see `VoodooGl`.
         unsafe {
@@ -568,6 +585,10 @@ impl BansheeGl {
                 for (name, unit) in [("u_mem", 0), ("u_buf", 1)] {
                     gl.uniform_1_i32(gl.get_uniform_location(blit.program, name).as_ref(), unit);
                 }
+            }
+            if let Some(load) = &load {
+                gl.use_program(Some(load.program));
+                gl.uniform_1_i32(gl.get_uniform_location(load.program, "u_mem").as_ref(), 0);
             }
             gl.use_program(Some(program.program));
             for (name, unit) in [
@@ -613,6 +634,7 @@ impl BansheeGl {
             Ok(Self {
                 program,
                 blit,
+                load,
                 memory: CardMemory::new(gl, (side, layers))?,
                 cursor,
                 clut,
@@ -627,6 +649,9 @@ impl BansheeGl {
             gl.delete_program(self.program.program);
             if let Ok(blit) = &self.blit {
                 gl.delete_program(blit.program);
+            }
+            if let Some(load) = &self.load {
+                gl.delete_program(load.program);
             }
             self.memory.delete(gl);
             for t in [self.cursor, self.clut] {
@@ -715,6 +740,16 @@ pub struct VoodooGl {
     /// Commands the card handed over before the frame ended
     /// (`run_early`) since the last frame.
     ran_early: bool,
+    /// Where `read_buffer` picks one sample of each block of a scaled
+    /// colour buffer.
+    picked: RefCell<Scratch>,
+    /// Where `read_buffer` resolves a multisampled depth buffer.
+    resolved: RefCell<Scratch>,
+    /// The bytes of the last read, kept for the next.
+    read_bytes: RefCell<Vec<u8>>,
+    /// The pixels drawn over the picture last composed, kept from one
+    /// picture to the next for their room (`draw_over`).
+    over: RefCell<Vec<u8>>,
 }
 
 /// The renderer and its context as the card reaches them between frames
@@ -787,12 +822,12 @@ impl VoodooGl {
             (9, "a_dy1"),
         ];
         let triangle: Program<Triangle> =
-            compile(gl, glsl, TRIANGLE_VERT, TRIANGLE_FRAG, &attributes)?;
-        let fill_program: Program<FillQuad> = compile(gl, glsl, QUAD_VERT, FILL_FRAG, &[])?;
-        let pixels: Program<Quad> = compile(gl, glsl, QUAD_VERT, PIXELS_FRAG, &[])?;
-        let depth_program: Program<Quad> = compile(gl, glsl, QUAD_VERT, DEPTH_FRAG, &[])?;
-        let clut_program: Program<Quad> = compile(gl, glsl, QUAD_VERT, CLUT_FRAG, &[])?;
-        let copy_program: Program<CopyQuad> = compile(gl, glsl, QUAD_VERT, COPY_FRAG, &[])?;
+            compile(gl, glsl, "3dfx", TRIANGLE_VERT, TRIANGLE_FRAG, &attributes)?;
+        let fill_program: Program<FillQuad> = compile(gl, glsl, "3dfx", QUAD_VERT, FILL_FRAG, &[])?;
+        let pixels: Program<Quad> = compile(gl, glsl, "3dfx", QUAD_VERT, PIXELS_FRAG, &[])?;
+        let depth_program: Program<Quad> = compile(gl, glsl, "3dfx", QUAD_VERT, DEPTH_FRAG, &[])?;
+        let clut_program: Program<Quad> = compile(gl, glsl, "3dfx", QUAD_VERT, CLUT_FRAG, &[])?;
+        let copy_program: Program<CopyQuad> = compile(gl, glsl, "3dfx", QUAD_VERT, COPY_FRAG, &[])?;
         // SAFETY: see `VoodooGl`.
         let most = unsafe { gl.get_parameter_i32(glow::MAX_SAMPLES) };
         let samples = samples.clamp(1, most.max(1) as u32);
@@ -821,7 +856,7 @@ impl VoodooGl {
                     let defines =
                         "#extension GL_ARB_sample_shading : require\n#define PER_SAMPLE\n";
                     let fragment = format!("{defines}{TRIANGLE_FRAG}");
-                    compile::<Triangle>(gl, glsl, TRIANGLE_VERT, &fragment, &attributes)
+                    compile::<Triangle>(gl, glsl, "3dfx", TRIANGLE_VERT, &fragment, &attributes)
                 }
             };
             program
@@ -932,6 +967,10 @@ impl VoodooGl {
                 scanout: None,
                 banshee,
                 ran_early: false,
+                picked: RefCell::new(Scratch::colour()),
+                resolved: RefCell::new(Scratch::depth()),
+                read_bytes: RefCell::new(Vec::new()),
+                over: RefCell::new(Vec::new()),
             })
         }
     }
@@ -1001,6 +1040,8 @@ impl VoodooGl {
             gl.delete_vertex_array(self.vao);
             gl.delete_vertex_array(self.quad_vao);
             gl.delete_buffer(self.vbo);
+            self.picked.get_mut().delete(gl);
+            self.resolved.get_mut().delete(gl);
         }
         if let Ok(banshee) = &mut self.banshee {
             banshee.destroy(gl);
@@ -1127,19 +1168,20 @@ impl VoodooGl {
         // SAFETY: see `VoodooGl`.
         unsafe {
             gl.disable(glow::SCISSOR_TEST);
-            gl.pixel_store_i32(glow::PACK_ALIGNMENT, 4);
+            let mut bytes = self.read_bytes.borrow_mut();
             if key.is_some() || alpha {
                 // Only the rows asked for: a game reading the buffer
                 // reads it a band at a time (`lfb_band`).
                 let band = (top as i32 * scale as i32, bottom as i32 * scale as i32);
                 target.resolve_rows(gl, sw, band);
-                let mut rgba = vec![0u8; w * rows * 4];
+                bytes.resize(w * rows * 4, 0);
                 let (width, height) = (w as i32, rows as i32);
                 // A blit without filtering to the card's size takes the
                 // sample at the middle of each block.
                 let picked = if scale > 1 {
                     let Some(picked) = pick(
                         gl,
+                        &mut self.picked.borrow_mut(),
                         target.fbo,
                         (sw, top as i32 * scale as i32),
                         scale as i32,
@@ -1152,39 +1194,32 @@ impl VoodooGl {
                 } else {
                     None
                 };
-                gl.bind_framebuffer(
-                    glow::READ_FRAMEBUFFER,
-                    Some(picked.map_or(target.fbo, |(fbo, _)| fbo)),
-                );
+                gl.bind_framebuffer(glow::READ_FRAMEBUFFER, Some(picked.unwrap_or(target.fbo)));
                 let y = if picked.is_some() { 0 } else { top as i32 };
-                let pixels = glow::PixelPackData::Slice(Some(&mut rgba));
-                gl.read_pixels(0, y, width, height, glow::RGBA, glow::UNSIGNED_BYTE, pixels);
+                let rect = (0, y, width, height);
+                readback::read_rows(gl, rect, glow::RGBA, glow::UNSIGNED_BYTE, &mut bytes);
                 gl.bind_framebuffer(glow::READ_FRAMEBUFFER, None);
-                if let Some((fbo, texture)) = picked {
-                    gl.delete_framebuffer(fbo);
-                    gl.delete_texture(texture);
-                }
                 // The colours are 5-6-5 values widened by repeating their
                 // top bits, which the top bits give back. The alpha planes
                 // hold the alpha in a word of its own (`Row::finish`).
-                for (value, rgba) in out.iter_mut().zip(rgba.as_chunks::<4>().0) {
+                for (value, rgba) in out.iter_mut().zip(bytes.as_chunks::<4>().0) {
                     let [r, g, b, a] = rgba.map(u16::from);
                     *value = if alpha { a } else { (r >> 3) << 11 | (g >> 2) << 5 | b >> 3 };
                 }
             } else {
                 let band = ((top as usize * scale) as i32, (rows * scale) as i32);
-                let Some(depth) = self.read_depth(gl, target, (sw, sh), band) else {
+                if !self.read_depth(gl, target, (sw, sh), band, &mut bytes) {
                     restore(gl);
                     return false;
-                };
+                }
+                let depth = bytes.as_chunks::<4>().0;
                 let middle = |x: usize, y: usize| {
                     (y * scale + scale / 2) * sw as usize + x * scale + scale / 2
                 };
                 // Depth is the card's value over 65535 (`triangle.frag`).
                 for (i, value) in out.iter_mut().enumerate() {
-                    *value = (depth[middle(i % w, i / w)] * 65535.0)
-                        .round()
-                        .clamp(0.0, 65535.0) as u16;
+                    let depth = f32::from_ne_bytes(depth[middle(i % w, i / w)]);
+                    *value = (depth * 65535.0).round().clamp(0.0, 65535.0) as u16;
                 }
             }
             restore(gl);
@@ -1193,8 +1228,9 @@ impl VoodooGl {
     }
 
     /// The depth buffer's values in the band of `height` rows from row
-    /// `y` up of a buffer of size `(w, h)`: with multisampling through a
-    /// framebuffer of one sample a pixel made for the purpose.
+    /// `y` up of a buffer of size `(w, h)`, as floats in `bytes`: with
+    /// multisampling through the depth scratch, one sample a pixel.
+    /// False if they couldn't be read.
     ///
     /// # Safety
     /// See `VoodooGl`.
@@ -1204,40 +1240,17 @@ impl VoodooGl {
         target: &Target,
         (w, h): (i32, i32),
         (y, height): (i32, i32),
-    ) -> Option<Vec<f32>> {
-        let mut depth = vec![0f32; w as usize * height as usize];
+        bytes: &mut Vec<u8>,
+    ) -> bool {
+        bytes.resize(w as usize * height as usize * 4, 0);
         // SAFETY: the caller's.
         unsafe {
-            let resolved = match target.samples {
-                None => None,
+            let from = match target.samples {
+                None => target.fbo,
                 Some((samples, _, _)) => {
-                    let texture = texture(gl, glow::NEAREST).ok()?;
-                    let none = glow::PixelUnpackData::Slice(None);
-                    let format = glow::DEPTH24_STENCIL8 as i32;
-                    gl.tex_image_2d(
-                        glow::TEXTURE_2D,
-                        0,
-                        format,
-                        w,
-                        h,
-                        0,
-                        glow::DEPTH_STENCIL,
-                        glow::UNSIGNED_INT_24_8,
-                        none,
-                    );
-                    let Ok(fbo) = gl.create_framebuffer() else {
-                        gl.delete_texture(texture);
-                        return None;
+                    let Some(resolved) = self.resolved.borrow_mut().bind(gl, (w, h)) else {
+                        return false;
                     };
-                    gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, Some(fbo));
-                    let attach = glow::DEPTH_STENCIL_ATTACHMENT;
-                    gl.framebuffer_texture_2d(
-                        glow::DRAW_FRAMEBUFFER,
-                        attach,
-                        glow::TEXTURE_2D,
-                        Some(texture),
-                        0,
-                    );
                     gl.bind_framebuffer(glow::READ_FRAMEBUFFER, Some(samples));
                     let (top, bottom) = (y, y + height);
                     gl.blit_framebuffer(
@@ -1252,22 +1265,15 @@ impl VoodooGl {
                         glow::DEPTH_BUFFER_BIT,
                         glow::NEAREST,
                     );
-                    Some((fbo, texture))
+                    resolved
                 }
             };
-            gl.bind_framebuffer(
-                glow::READ_FRAMEBUFFER,
-                Some(resolved.map_or(target.fbo, |(fbo, _)| fbo)),
-            );
-            let pixels = glow::PixelPackData::Slice(Some(bytemuck_f32(&mut depth)));
-            gl.read_pixels(0, y, w, height, glow::DEPTH_COMPONENT, glow::FLOAT, pixels);
+            gl.bind_framebuffer(glow::READ_FRAMEBUFFER, Some(from));
+            let rect = (0, y, w, height);
+            readback::read_rows(gl, rect, glow::DEPTH_COMPONENT, glow::FLOAT, bytes);
             gl.bind_framebuffer(glow::FRAMEBUFFER, None);
-            if let Some((fbo, texture)) = resolved {
-                gl.delete_framebuffer(fbo);
-                gl.delete_texture(texture);
-            }
         }
-        Some(depth)
+        true
     }
 
     fn run_commands(&mut self, gl: &glow::Context, commands: &[Command]) {
@@ -1323,6 +1329,10 @@ impl VoodooGl {
                     self.flush_staging(gl, Some(copy.to));
                     self.copy(gl, copy);
                 }
+                Command::Load(load) => {
+                    self.flush_staging(gl, Some(load.to));
+                    self.load(gl, load);
+                }
             }
         }
         let keys: Vec<_> = self.staging.keys().copied().collect();
@@ -1349,8 +1359,9 @@ impl VoodooGl {
         let layout = memory.layout;
         let rows = |(a, b): (u32, u32)| (memory.row(a), memory.row(b.saturating_sub(1)) + 1);
         // What the blit reads, as it was before it: the source, and the
-        // destination only for its key.
-        if blit.dst_key.is_some() {
+        // destination only for its key or a conversion that keeps some
+        // of its pixels.
+        if blit.dst_key.is_some() || blit.convert == Convert::WidenChanged {
             let (first, last) = rows(blit.dst_span());
             memory.copy_rows(gl, first, last);
         }
@@ -1376,6 +1387,7 @@ impl VoodooGl {
             Convert::Widen => 1,
             Convert::Narrow => 2,
             Convert::ClearTop => 3,
+            Convert::WidenChanged => 4,
         };
         let (w, h) = (layout.width() as i32, layout.layer_rows() as i32);
         // SAFETY: see `VoodooGl`.
@@ -1425,6 +1437,44 @@ impl VoodooGl {
                 }
             }
             gl.active_texture(glow::TEXTURE0);
+        }
+    }
+
+    /// A surface in the card's memory into a colour buffer
+    /// (`mirror::BufferLoad`), from the renderer's copy of the memory.
+    fn load(&mut self, gl: &glow::Context, load: &BufferLoad) {
+        let [w, h] = load.size.map(|v| v as f32);
+        let (Some(target), Ok(banshee)) = (self.targets.get(&load.to), &self.banshee) else {
+            return;
+        };
+        let Some(p) = &banshee.load else { return };
+        let fbo = target.draw_fbo();
+        let memory = &banshee.memory;
+        let plane = &load.plane;
+        let i = |v: u32| v as i32;
+        // The colours change, and the alpha planes stay.
+        self.unread.forget();
+        let (sw, sh) = self.scaled();
+        // SAFETY: see `VoodooGl`.
+        unsafe {
+            gl.bind_framebuffer(glow::FRAMEBUFFER, Some(fbo));
+            gl.viewport(0, 0, sw, sh);
+            gl.disable(glow::BLEND);
+            gl.disable(glow::SCISSOR_TEST);
+            gl.disable(glow::DEPTH_TEST);
+            gl.color_mask(true, true, true, false);
+            gl.use_program(Some(p.program));
+            let u = &p.uniforms;
+            u.u_rect.set(gl, [0.0, 0.0, w, h]);
+            u.u_size.set(gl, [self.width as f32, self.height as f32]);
+            u.u_mem_layout.set(gl, memory.layout.uniform(memory.size));
+            u.u_plane.set(gl, [i(plane.start), i(plane.stride), i(plane.bpp)]);
+            u.u_scale.set(gl, self.scale as f32);
+            gl.active_texture(glow::TEXTURE0);
+            gl.bind_texture(glow::TEXTURE_2D_ARRAY, Some(memory.texture));
+            gl.bind_vertex_array(Some(self.quad_vao));
+            gl.draw_arrays(glow::TRIANGLE_STRIP, 0, 4);
+            gl.bind_framebuffer(glow::FRAMEBUFFER, None);
         }
     }
 
@@ -1904,15 +1954,20 @@ impl VoodooGl {
                 gl.active_texture(glow::TEXTURE3);
                 gl.bind_texture(read_target, Some(read));
             }
+            let vertices = if self.scale > 1 || self.samples > 1 {
+                fill_first_pixels(&draw.vertices, s)
+            } else {
+                Cow::Borrowed(&draw.vertices[..])
+            };
             // The runs of triangles to draw, and before each, what makes the
             // pixels drawn since the last barrier or copy readable for the
             // shader to blend with (`Unread`). A draw that doesn't read the
             // buffer is one run, which `unread` notes.
             let runs = if card_blend {
-                self.unread.blend(s.dest, &draw.vertices)
+                self.unread.blend(s.dest, &vertices)
             } else {
-                self.unread.draw(s.dest, &draw.vertices);
-                vec![(0, draw.vertices.len(), None)]
+                self.unread.draw(s.dest, &vertices);
+                vec![(0, vertices.len(), None)]
             };
             let under = |catch: Option<Catch>| {
                 let Some(catch) = catch else { return };
@@ -1947,7 +2002,11 @@ impl VoodooGl {
 
             gl.bind_vertex_array(Some(self.vao));
             gl.bind_buffer(glow::ARRAY_BUFFER, Some(self.vbo));
-            gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, vertex_bytes(&draw.vertices), glow::STREAM_DRAW);
+            gl.buffer_data_u8_slice(
+                glow::ARRAY_BUFFER,
+                vertex_bytes(&vertices),
+                glow::STREAM_DRAW,
+            );
             if constant_depth && depth_write {
                 // The card compares zaColor but stores the interpolated
                 // depth. GL uses gl_FragDepth for both: record which samples
@@ -2081,11 +2140,18 @@ impl VoodooGl {
     }
 
     /// The picture the card shows, with `screen`'s pixels over it where
-    /// they differ from `base` (the settings window, messages): a texture
-    /// and its size, or None if the card shows nothing.
-    pub fn composite(&mut self, gl: &glow::Context, screen: &Frame, base: &Frame) -> Option<(glow::Texture, (u32, u32))> {
+    /// they differ from `base` (the settings window, messages) in the
+    /// rows of `over` (`overlay::band`): a texture and its size, or None
+    /// if the card shows nothing.
+    pub fn composite(
+        &mut self,
+        gl: &glow::Context,
+        screen: &Frame,
+        base: &Frame,
+        over: Range<usize>,
+    ) -> Option<(glow::Texture, (u32, u32))> {
         if self.scanout.is_some() {
-            return self.compose(gl, screen, base);
+            return self.compose(gl, screen, base, over);
         }
         let (w, h) = self.scaled();
         let front = self.targets.get(&self.front?)?;
@@ -2128,6 +2194,7 @@ impl VoodooGl {
                 gl,
                 screen,
                 base,
+                over,
                 self.staging_texture,
                 (self.width, self.height),
             );
@@ -2147,10 +2214,9 @@ impl VoodooGl {
         // SAFETY: see `VoodooGl`.
         unsafe {
             gl.bind_framebuffer(glow::READ_FRAMEBUFFER, Some(target.fbo));
-            gl.pixel_store_i32(glow::PACK_ALIGNMENT, 4);
-            let pixels = glow::PixelPackData::Slice(Some(&mut rgba));
             let (rw, rh) = size_i32((w, h));
-            gl.read_pixels(0, 0, rw, rh, glow::RGBA, glow::UNSIGNED_BYTE, pixels);
+            let rect = (0, 0, rw, rh);
+            readback::read_rows(gl, rect, glow::RGBA, glow::UNSIGNED_BYTE, &mut rgba);
             gl.bind_framebuffer(glow::READ_FRAMEBUFFER, None);
         }
         // The composed picture's first row is the picture's top. Each of
@@ -2183,54 +2249,36 @@ impl VoodooGl {
 
     /// Draw over the picture being composed, of `size` of the card's
     /// pixels, `screen`'s pixels where they differ from `base`, through
-    /// `texture`, as big as the picture.
+    /// `texture`, as big as the picture. Only the band of rows where
+    /// they differ is uploaded and drawn (`overlay::band`).
     fn draw_over(
         &self,
         gl: &glow::Context,
         screen: &Frame,
         base: &Frame,
+        candidates: Range<usize>,
         texture: glow::Texture,
         size: (u32, u32),
     ) {
-        let fits = (screen.width, screen.height) == size && (base.width, base.height) == size;
-        if !fits || screen.rgba == base.rgba {
+        let mut over = self.over.borrow_mut();
+        let Some((first, rows)) = overlay::band(screen, base, size, candidates, &mut over) else {
             return;
-        }
-        let over: Vec<u8> = screen
-            .rgba
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .zip(base.rgba.as_chunks::<4>().0)
-            .flat_map(|(&[r, g, b, _], old)| {
-                if [r, g, b] != old[..3] {
-                    [r, g, b, 0xFF]
-                } else {
-                    [0; 4]
-                }
-            })
-            .collect();
+        };
         let (w, h) = (size.0 as f32, size.1 as f32);
         // SAFETY: see `VoodooGl`.
         unsafe {
             gl.active_texture(glow::TEXTURE0);
             gl.bind_texture(glow::TEXTURE_2D, Some(texture));
             let pixels = glow::PixelUnpackData::Slice(Some(&over));
-            let (nw, nh) = size_i32(size);
-            gl.tex_sub_image_2d(
-                glow::TEXTURE_2D,
-                0,
-                0,
-                0,
-                nw,
-                nh,
-                glow::RGBA,
-                glow::UNSIGNED_BYTE,
-                pixels,
-            );
+            let (nw, top, nh) = (size.0 as i32, first as i32, rows as i32);
+            let (format, kind) = (glow::RGBA, glow::UNSIGNED_BYTE);
+            gl.tex_sub_image_2d(glow::TEXTURE_2D, 0, 0, top, nw, nh, format, kind, pixels);
+            // The texture's other rows hold what was uploaded before:
+            // the quad covers the band alone.
             let p = &self.pixels;
             gl.use_program(Some(p.program));
-            p.uniforms.u_rect.set(gl, [0.0, 0.0, w, h]);
+            let (top, bottom) = (first as f32, (first + rows) as f32);
+            p.uniforms.u_rect.set(gl, [0.0, top, w, bottom]);
             p.uniforms.u_size.set(gl, [w, h]);
             p.uniforms.u_scale.set(gl, self.scale as f32);
             gl.bind_vertex_array(Some(self.quad_vao));
@@ -2249,6 +2297,7 @@ impl VoodooGl {
         gl: &glow::Context,
         screen: &Frame,
         base: &Frame,
+        over: Range<usize>,
     ) -> Option<(glow::Texture, (u32, u32))> {
         let scaled = self.scaled();
         let s = self.scanout.as_deref()?;
@@ -2406,7 +2455,7 @@ impl VoodooGl {
             gl.bind_vertex_array(Some(self.quad_vao));
             gl.draw_arrays(glow::TRIANGLE_STRIP, 0, 4);
             let screen_texture = banshee.screen.as_ref()?.0;
-            self.draw_over(gl, screen, base, screen_texture, (w, h));
+            self.draw_over(gl, screen, base, over, screen_texture, (w, h));
             restore(gl);
             Some((composite.color, size))
         }
@@ -2723,47 +2772,24 @@ fn lut(clut: &[u32; 33]) -> Vec<u8> {
     super::gamma_table(clut).iter().flat_map(|&[r, g, b]| [r, g, b, 0xFF]).collect()
 }
 
-/// A framebuffer with a colour texture of `size`, which gets the band of
-/// `fbo` (a buffer `width` wide, at `scale` times the card's size) from
-/// row `y` up, one sample of each block of `scale` by `scale`: the one
-/// at its middle, as a blit without filtering takes it.
+/// The colour scratch's framebuffer, which gets, in its `size` from the
+/// corner, the band of `fbo` (a buffer `width` wide, at `scale` times the
+/// card's size) from row `y` up, one sample of each block of `scale` by
+/// `scale`: the one at its middle, as a blit without filtering takes it.
 ///
 /// # Safety
 /// See `VoodooGl`.
 unsafe fn pick(
     gl: &glow::Context,
+    scratch: &mut Scratch,
     fbo: glow::Framebuffer,
     (width, y): (i32, i32),
     scale: i32,
     (w, h): (i32, i32),
-) -> Option<(glow::Framebuffer, glow::Texture)> {
+) -> Option<glow::Framebuffer> {
     // SAFETY: the caller's.
     unsafe {
-        let texture = texture(gl, glow::NEAREST).ok()?;
-        let none = glow::PixelUnpackData::Slice(None);
-        gl.tex_image_2d(
-            glow::TEXTURE_2D,
-            0,
-            glow::RGBA8 as i32,
-            w,
-            h,
-            0,
-            glow::RGBA,
-            glow::UNSIGNED_BYTE,
-            none,
-        );
-        let Ok(picked) = gl.create_framebuffer() else {
-            gl.delete_texture(texture);
-            return None;
-        };
-        gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, Some(picked));
-        gl.framebuffer_texture_2d(
-            glow::DRAW_FRAMEBUFFER,
-            glow::COLOR_ATTACHMENT0,
-            glow::TEXTURE_2D,
-            Some(texture),
-            0,
-        );
+        let picked = scratch.bind(gl, (w, h))?;
         gl.bind_framebuffer(glow::READ_FRAMEBUFFER, Some(fbo));
         gl.blit_framebuffer(
             0,
@@ -2777,19 +2803,132 @@ unsafe fn pick(
             glow::COLOR_BUFFER_BIT,
             glow::NEAREST,
         );
-        Some((picked, texture))
+        Some(picked)
     }
 }
 
-/// `values` as the bytes they are, for OpenGL to read into.
-fn bytemuck_f32(values: &mut [f32]) -> &mut [u8] {
-    // SAFETY: any bytes are a valid f32, and the slice covers exactly
-    // the values' memory.
-    unsafe {
-        std::slice::from_raw_parts_mut(
-            values.as_mut_ptr().cast::<u8>(),
-            std::mem::size_of_val(values),
-        )
+/// The triangles `vertices` of a draw with `state`, with what a renderer
+/// that draws a pixel at several points needs for the first pixels the clip
+/// rectangle lets through.
+///
+/// Direct3D has its pixels' centres at whole coordinates, the card half a
+/// pixel further on, so a Direct3D shape from 0 on starts at the centre of
+/// the card's first pixel. The card cuts coordinates off to sixteenths of a
+/// pixel, so where the game's 0 came out a little less, the shape starts a
+/// sixteenth before the centre. The card draws that pixel whole, as its
+/// centre is in the shape. At more than the card's size, or with samples,
+/// the points before the shape aren't in it, and showed what was there
+/// before as a line along the picture's left and top edges.
+///
+/// So each triangle with an edge on those centres, or between them and the
+/// clip rectangle's edge, is followed by a strip from there to the
+/// rectangle's edge, with the values at the centres, which are the ones
+/// the card draws the pixels with. Strips meet where their triangles do,
+/// so shapes that meet have no gap. A triangle that comes from outside the
+/// clip rectangle and ends there, with an edge along the rectangle's, is
+/// left out: the card draws none of it, and the strip of the shape it
+/// meets would blend with it. The other triangles stay as they are.
+///
+/// With the Y origin at the bottom (fbzMode bit 17) the card leaves out a
+/// pixel whose centre is on a shape's upper edge, so there an upper edge
+/// has to be before the centre.
+fn fill_first_pixels<'a>(vertices: &'a [Vertex], state: &DrawState) -> Cow<'a, [Vertex]> {
+    let [left, _, top, _] = state.clip.unwrap_or_default();
+    let border = [left as f32, top as f32];
+    let centre = border.map(|b| b + 0.5);
+    let flipped = state.fbz_mode & (1 << 17) != 0;
+    // The furthest a shape can start for the card to draw the pixel.
+    let last = [centre[0], centre[1] - if flipped { 0.0625 } else { 0.0 }];
+    let near = |v: &Vertex, axis: usize| (v.pos[axis] > border[axis]) & (v.pos[axis] <= last[axis]);
+    // Few draws have a vertex there. A look at each vertex, without a
+    // branch, settles the others.
+    if !vertices
+        .iter()
+        .fold(false, |any, v| any | near(v, 0) | near(v, 1))
+    {
+        return Cow::Borrowed(vertices);
+    }
+    // A triangle's edge there, by its ends: on the first column (`axis` 0)
+    // or the first row (1).
+    let edge = |t: &'a [Vertex; 3], axis: usize| {
+        (0..3).find_map(|i| {
+            let (a, b) = (&t[i], &t[(i + 1) % 3]);
+            (near(a, axis) && near(b, axis)).then_some([a, b])
+        })
+    };
+    let triangles = vertices.as_chunks::<3>().0;
+    if !triangles
+        .iter()
+        .any(|t| edge(t, 0).is_some() || edge(t, 1).is_some())
+    {
+        return Cow::Borrowed(vertices);
+    }
+    let to = |v: Vertex, pos: [f32; 2]| Vertex { pos, ..v };
+    let mut out = Vec::with_capacity(vertices.len() + 18);
+    for t in triangles {
+        let edges = [edge(t, 0), edge(t, 1)];
+        if (0..2).any(|axis| t.iter().all(|v| v.pos[axis] <= last[axis])) {
+            // The card draws none of it. One with only a corner there
+            // stays: it is part of a mesh that goes on past the clip
+            // rectangle, which has no strip to fill the hole it would leave.
+            let along = |axis: usize| edges[axis].is_some_and(|[a, b]| a.pos[axis] == b.pos[axis]);
+            if !along(0) && !along(1) {
+                out.extend_from_slice(t);
+            }
+            continue;
+        }
+        out.extend_from_slice(t);
+        for (axis, ends) in edges.into_iter().enumerate() {
+            let Some(ends) = ends else { continue };
+            let [(a, outer_a), (b, outer_b)] = ends.map(|v| {
+                let mut pos = v.pos;
+                pos[axis] = centre[axis];
+                let values = values_at(t, v, pos);
+                pos[axis] = border[axis];
+                (to(values, v.pos), to(values, pos))
+            });
+            out.extend([a, b, outer_a, outer_a, b, outer_b]);
+        }
+        // The first pixel of all, before both of its centre lines: past the
+        // upper end of the column's edge.
+        if let Some([a, b]) = edges[0] {
+            let v = if a.pos[1] < b.pos[1] { a } else { b };
+            if near(v, 1) {
+                let values = values_at(t, v, centre);
+                let ([left, top], [x, y]) = (border, v.pos);
+                let corners = [[left, top], [x, top], [left, y], [x, y]];
+                let [a, b, c, d] = corners.map(|pos| to(values, pos));
+                out.extend([a, b, c, c, b, d]);
+            }
+        }
+    }
+    Cow::Owned(out)
+}
+
+/// Vertex `v` of the triangle `t`, moved to `pos` with the values the
+/// triangle has there, inside it or not: they are linear across the screen.
+fn values_at(t: &[Vertex; 3], v: &Vertex, pos: [f32; 2]) -> Vertex {
+    let from = |o: [f32; 2], p: [f32; 2]| [p[0] - o[0], p[1] - o[1]].map(f64::from);
+    let cross = |a: [f64; 2], b: [f64; 2]| a[0] * b[1] - a[1] * b[0];
+    let [a, b, c] = t;
+    let (ab, ac, moved) = (from(a.pos, b.pos), from(a.pos, c.pos), from(v.pos, pos));
+    let area = cross(ab, ac);
+    // On the spot, the vertex's own values to the bit. A triangle without
+    // area has no others.
+    if moved == [0.0; 2] || area == 0.0 {
+        return Vertex { pos, ..*v };
+    }
+    let (to_b, to_c) = (cross(moved, ac) / area, cross(ab, moved) / area);
+    let at = |value: &dyn Fn(&Vertex) -> f32| {
+        let [v, a, b, c] = [v, a, b, c].map(|p| f64::from(value(p)));
+        (v + (b - a) * to_b + (c - a) * to_c) as f32
+    };
+    Vertex {
+        pos,
+        color: std::array::from_fn(|i| at(&|p| p.color[i])),
+        zw: std::array::from_fn(|i| at(&|p| p.zw[i])),
+        tex: std::array::from_fn(|unit| std::array::from_fn(|i| at(&|p| p.tex[unit][i]))),
+        ..*v
     }
 }
 
@@ -2888,70 +3027,6 @@ fn target(gl: &glow::Context, (w, h): (i32, i32), samples: u32, depth: Option<De
     }
 }
 
-/// The first lines of a shader `compile` makes: the version's
-/// (`Glsl::preamble`), and on OpenGL ES samplers of high precision. A
-/// fragment shader's samplers are of low precision there by default, whose
-/// values need only reach from -2 to 2, and the shaders scale what they
-/// read by 255.
-fn preamble(glsl: Glsl) -> String {
-    match glsl {
-        Glsl::Es300 => format!("{}precision highp sampler2D;\n", glsl.preamble()),
-        Glsl::Gl130 | Glsl::Gl150 => glsl.preamble().to_string(),
-    }
-}
-
-/// Compile and link a program with its attributes at their locations, and
-/// find its uniforms. The ToadForce's renderer makes its programs with it
-/// too (`toadforce::gl`).
-pub(crate) fn compile<U: Locations>(
-    gl: &glow::Context,
-    glsl: Glsl,
-    vertex: &str,
-    fragment: &str,
-    attributes: &[(u32, &str)],
-) -> Result<Program<U>, String> {
-    // SAFETY: see `VoodooGl`.
-    unsafe {
-        let program = gl.create_program()?;
-        let mut stages = Vec::new();
-        let mut problem = None;
-        for (kind, source) in [(glow::VERTEX_SHADER, vertex), (glow::FRAGMENT_SHADER, fragment)] {
-            let stage = gl.create_shader(kind)?;
-            gl.shader_source(stage, &format!("{}{}", preamble(glsl), source));
-            gl.compile_shader(stage);
-            gl.attach_shader(program, stage);
-            stages.push(stage);
-            if !gl.get_shader_compile_status(stage) {
-                problem = Some(format!("a 3dfx shader doesn't compile: {}", gl.get_shader_info_log(stage)));
-                break;
-            }
-        }
-        if problem.is_none() {
-            for &(index, name) in attributes {
-                gl.bind_attrib_location(program, index, name);
-            }
-            // OpenGL ES has no glBindFragDataLocation: a shader's one
-            // output is at location 0 there.
-            if glsl != Glsl::Es300 {
-                gl.bind_frag_data_location(program, 0, "o_color");
-            }
-            gl.link_program(program);
-            if !gl.get_program_link_status(program) {
-                problem = Some(format!("a 3dfx shader doesn't link: {}", gl.get_program_info_log(program)));
-            }
-        }
-        for stage in stages {
-            gl.detach_shader(program, stage);
-            gl.delete_shader(stage);
-        }
-        if let Some(problem) = problem {
-            gl.delete_program(program);
-            return Err(problem);
-        }
-        Ok(Program { program, uniforms: U::resolve(gl, program) })
-    }
-}
-
 #[cfg(test)]
 pub(crate) mod tests {
     use super::{Catch, RUN_TRIANGLES, Unread, Vertex, buffer_rect, sampling_filters};
@@ -2988,6 +3063,7 @@ pub(crate) mod tests {
             ("copy", COPY_FRAG),
             ("banshee", BANSHEE_FRAG),
             ("blit", BLIT_FRAG),
+            ("load", LOAD_FRAG),
         ];
         for glsl in [Glsl::Gl130, Glsl::Gl150, Glsl::Es300] {
             let mut programs = vec![("triangle", TRIANGLE_VERT, TRIANGLE_FRAG)];
@@ -3004,7 +3080,7 @@ pub(crate) mod tests {
                         .spawn()
                         .unwrap();
                     // As `compile` puts them together.
-                    let source = format!("{}{}", preamble(glsl), source);
+                    let source = format!("{}{}", crate::render::program::preamble(glsl), source);
                     child.stdin.take().unwrap().write_all(source.as_bytes()).unwrap();
                     let output = child.wait_with_output().unwrap();
                     assert!(
@@ -3089,6 +3165,146 @@ pub(crate) mod tests {
                     );
                 }
                 assert_eq!(gl.get_error(), glow::NO_ERROR);
+            }
+        }
+        renderer.destroy(&gl);
+    }
+
+    /// `read_buffer` gives back the 5-6-5 values and the depth that a
+    /// resync put in the buffers, at the card's size, scaled and
+    /// multisampled, read in bands of two heights and then whole, so the
+    /// colour scratch is made, grown twice and reused.
+    #[test]
+    #[ignore = "requires a desktop OpenGL context"]
+    fn read_buffer_gives_back_the_buffers() {
+        use super::*;
+        use crate::voodoo::mirror::Layout;
+        let t = test_context("Read buffer");
+        let gl = t.gl;
+        let (w, h) = (16u32, 12u32);
+        let colour: Vec<u16> = (0..w * h).map(|i| (i * 40503) as u16).collect();
+        let depth: Vec<u16> = (0..w * h).map(|i| (i * 977 + 3) as u16).collect();
+        for (scale, samples) in [(1, 1), (2, 1), (2, 4)] {
+            let mut renderer = VoodooGl::new(&gl, Glsl::Gl150, scale, samples, 1).unwrap();
+            renderer.run(
+                &gl,
+                Recording {
+                    commands: vec![Command::Resync(Box::new(Snapshot {
+                        layout: Layout {
+                            width: w,
+                            height: h,
+                            color: vec![0],
+                            aux: Some(0x10_0000),
+                        },
+                        color: vec![colour.clone()],
+                        aux: Some(depth.clone()),
+                    }))],
+                    front: Some(0),
+                    output: true,
+                    width: w,
+                    height: h,
+                    clut: [0; 33],
+                    scanout: None,
+                },
+            );
+            let case = format!("scale {scale}, {samples} samples");
+            // 3 rows, then 7 and 12 grow the colour scratch, and 3 again
+            // reuses it.
+            for (top, bottom) in [(2, 5), (5, 12), (0, h), (2, 5)] {
+                let rows = (top * w) as usize..(bottom * w) as usize;
+                let mut out = vec![0u16; rows.len()];
+                assert!(renderer.read_buffer(&gl, Some(0), (top, bottom), &mut out), "{case}");
+                let at = format!("{case}, rows {top}..{bottom}");
+                assert_eq!(out, colour[rows.clone()], "colour, {at}");
+                assert!(renderer.read_buffer(&gl, None, (top, bottom), &mut out), "{case}");
+                assert_eq!(out, depth[rows], "depth, {at}");
+            }
+            renderer.destroy(&gl);
+        }
+    }
+
+    /// What is drawn over the picture covers its band of rows, at the
+    /// buffer's scale, and nothing of a band drawn over an earlier
+    /// picture stays: each picture uploads its own band alone.
+    #[test]
+    #[ignore = "requires a desktop OpenGL context"]
+    fn only_this_pictures_band_is_drawn_over_it() {
+        use super::*;
+        use crate::voodoo::mirror::Layout;
+        let t = test_context("Overlay band");
+        let gl = t.gl;
+        let (w, h) = (16u32, 12u32);
+        let colour: Vec<u16> = (0..w * h).map(|i| (i * 40503) as u16).collect();
+        let scale = 2;
+        let mut renderer = VoodooGl::new(&gl, Glsl::Gl150, scale, 1, 1).unwrap();
+        renderer.run(
+            &gl,
+            Recording {
+                commands: vec![Command::Resync(Box::new(Snapshot {
+                    layout: Layout {
+                        width: w,
+                        height: h,
+                        color: vec![0],
+                        aux: None,
+                    },
+                    color: vec![colour],
+                    aux: None,
+                }))],
+                front: Some(0),
+                output: true,
+                width: w,
+                height: h,
+                clut: [0; 33],
+                scanout: None,
+            },
+        );
+        let (sw, sh) = ((w * scale) as usize, (h * scale) as usize);
+        let read = |renderer: &VoodooGl| {
+            let mut out = vec![0u8; sw * sh * 4];
+            // SAFETY: the context and framebuffer belong to this thread.
+            unsafe {
+                let fbo = renderer.composite.as_ref().unwrap().0.fbo;
+                gl.bind_framebuffer(glow::FRAMEBUFFER, Some(fbo));
+                gl.pixel_store_i32(glow::PACK_ALIGNMENT, 1);
+                let pixels = glow::PixelPackData::Slice(Some(&mut out));
+                let (format, kind) = (glow::RGBA, glow::UNSIGNED_BYTE);
+                gl.read_pixels(0, 0, sw as i32, sh as i32, format, kind, pixels);
+                gl.pixel_store_i32(glow::PACK_ALIGNMENT, 4);
+            }
+            out
+        };
+        let base = Frame::new(w, h);
+        // Every row may have something over the picture.
+        let all = 0..h as usize;
+        renderer.composite(&gl, &base, &base, all.clone()).unwrap();
+        let plain = read(&renderer);
+        // Rows `rows` of the screen in another colour, one pixel in.
+        let over = |rows: std::ops::Range<u32>, rgb: [u8; 3]| {
+            let mut screen = base.clone();
+            for y in rows {
+                for x in 1..w - 1 {
+                    let at = ((y * w + x) * 4) as usize;
+                    screen.rgba[at..at + 3].copy_from_slice(&rgb);
+                }
+            }
+            screen
+        };
+        // A box over rows 2 to 9, then a line over row 10 alone.
+        let first = over(2..10, [200, 10, 10]);
+        renderer.composite(&gl, &first, &base, all.clone()).unwrap();
+        let line = over(10..11, [10, 200, 10]);
+        renderer.composite(&gl, &line, &base, all).unwrap();
+        let got = read(&renderer);
+        for y in 0..sh {
+            for x in 0..sw {
+                let at = (y * sw + x) * 4;
+                let (cx, cy) = ((x / scale as usize) as u32, (y / scale as usize) as u32);
+                let want = if cy == 10 && (1..w - 1).contains(&cx) {
+                    &[10, 200, 10][..]
+                } else {
+                    &plain[at..at + 3]
+                };
+                assert_eq!(&got[at..at + 3], want, "({x}, {y})");
             }
         }
         renderer.destroy(&gl);
@@ -3305,6 +3521,247 @@ pub(crate) mod tests {
         }
     }
 
+    /// zaColor's low 16 bits, signed, are added to the depth that is
+    /// compared and stored, by Z and by W: a triangle behind another is
+    /// drawn with a bias of as many steps, and isn't from a step further.
+    /// `the_depth_bias_is_added_to_the_compared_and_stored_depth` in
+    /// `raster.rs` is the software rasterizer's.
+    #[test]
+    #[ignore = "requires a desktop OpenGL context"]
+    fn a_depth_bias_is_added_to_the_compared_and_stored_depth() {
+        use super::*;
+        use crate::voodoo::mirror::{DrawState, Layout};
+        use crate::voodoo::raster::tests::{BIASED_GROUND, DEPTH_BIASES, biased_depth};
+        let t = test_context("Depth bias");
+        let gl = t.gl;
+        // LESSEQUAL, the color and depth writes, and the bias.
+        let fbz_mode = (1 << 4) | (3 << 5) | (1 << 9) | (1 << 10) | (1 << 16);
+        let cases = DEPTH_BIASES.into_iter().flat_map(|bias| {
+            [(false, 0), (false, 1), (true, 0), (true, 1)].map(|(by_w, past)| (by_w, bias, past))
+        });
+        for (by_w, bias, past) in cases {
+            let state = |level: i16| DrawState {
+                dest: 0,
+                fbz_color_path: 0,
+                fbz_mode: fbz_mode | if by_w { 1 << 3 } else { 0 },
+                alpha_mode: 0,
+                fog_mode: 0,
+                za_color: level as u16 as u32,
+                chroma_key: 0,
+                chroma_range: 0,
+                color0: 0,
+                color1: 0,
+                fog_color: 0,
+                stipple: 0,
+                yorigin: 7,
+                clip: None,
+                aux: true,
+                fogblend: [0; 64],
+                fogdelta: [0; 64],
+                send_config: None,
+                tmu: [None; 2],
+            };
+            let draw = |level: i16, steps: i32, color: [f32; 4]| {
+                let zw = biased_depth(steps);
+                let vertices = [[0.0, 0.0], [16.0, 0.0], [0.0, 16.0]].map(|pos| Vertex {
+                    pos,
+                    color,
+                    zw,
+                    ..Vertex::default()
+                });
+                Command::Draw(Box::new(Draw {
+                    state: state(level),
+                    vertices: vertices.to_vec(),
+                }))
+            };
+            let mut renderer = VoodooGl::new(&gl, Glsl::Gl150, 1, 1, 1).unwrap();
+            renderer.run(
+                &gl,
+                Recording {
+                    commands: vec![
+                        Command::Resync(Box::new(Snapshot {
+                            layout: Layout {
+                                width: 8,
+                                height: 8,
+                                color: vec![0, 64],
+                                aux: Some(128),
+                            },
+                            color: vec![vec![0; 64]; 2],
+                            aux: Some(vec![0xFFFF; 64]),
+                        })),
+                        draw(0, 0, [0.0, 255.0, 0.0, 255.0]),
+                        draw(bias, past - bias as i32, [255.0, 0.0, 0.0, 255.0]),
+                    ],
+                    front: Some(0),
+                    output: true,
+                    width: 8,
+                    height: 8,
+                    clut: [0; 33],
+                    scanout: None,
+                },
+            );
+            let target = &renderer.targets[&0];
+            target.resolve(&gl, (8, 8));
+            let (mut pixel, mut depth) = ([0u8; 4], [0u8; 4]);
+            // SAFETY: the context and framebuffer belong to this thread.
+            unsafe {
+                gl.bind_framebuffer(glow::FRAMEBUFFER, Some(target.fbo));
+                let out = glow::PixelPackData::Slice(Some(&mut pixel));
+                gl.read_pixels(2, 2, 1, 1, glow::RGBA, glow::UNSIGNED_BYTE, out);
+                let out = glow::PixelPackData::Slice(Some(&mut depth));
+                gl.read_pixels(2, 2, 1, 1, glow::DEPTH_COMPONENT, glow::FLOAT, out);
+                gl.bind_framebuffer(glow::FRAMEBUFFER, None);
+                assert_eq!(gl.get_error(), glow::NO_ERROR);
+            }
+            let what = format!("by_w={by_w}, bias={bias}, {past} past it");
+            let expected = if past == 0 { [255, 0, 0] } else { [0, 255, 0] };
+            assert_eq!(pixel[..3], expected, "{what}");
+            // Drawn or not, the pixel's depth is the first triangle's.
+            let depth = (f32::from_ne_bytes(depth) * 65535.0).round() as i32;
+            let ground = BIASED_GROUND[by_w as usize];
+            assert_eq!(depth, ground, "{what}: the depth");
+            renderer.destroy(&gl);
+        }
+    }
+
+    /// A pixel's colour and 16-bit depth, after drawing it with Z and W
+    /// `zw` and a colour with only red over `old_depth`. The fog, if
+    /// fogMode turns it on, is white and from `biased_fog_table`.
+    fn biased_pixel(
+        gl: &glow::Context,
+        (fbz_mode, fog_mode, za_color): (u32, u32, u32),
+        zw: [f32; 2],
+        red: f32,
+        old_depth: u16,
+    ) -> ([u8; 3], i32) {
+        use super::*;
+        use crate::voodoo::mirror::{DrawState, Layout};
+        use crate::voodoo::raster::tests::biased_fog_table;
+        let (fogblend, deltas) = biased_fog_table();
+        let state = DrawState {
+            dest: 0,
+            fbz_color_path: 0,
+            fbz_mode,
+            alpha_mode: 0,
+            fog_mode,
+            za_color,
+            chroma_key: 0,
+            chroma_range: 0,
+            color0: 0,
+            color1: 0,
+            fog_color: 0xFF_FFFF,
+            stipple: 0,
+            yorigin: 7,
+            clip: None,
+            aux: true,
+            fogblend,
+            // As `mirror` sends them with the Voodoo2's mask.
+            fogdelta: deltas.map(|d| i16::from(d & 0xFC)),
+            send_config: None,
+            tmu: [None; 2],
+        };
+        let vertices = [[0.0, 0.0], [16.0, 0.0], [0.0, 16.0]].map(|pos| Vertex {
+            pos,
+            color: [red, 0.0, 0.0, 255.0],
+            zw,
+            ..Vertex::default()
+        });
+        let mut renderer = VoodooGl::new(gl, Glsl::Gl150, 1, 1, 1).unwrap();
+        renderer.run(
+            gl,
+            Recording {
+                commands: vec![
+                    Command::Resync(Box::new(Snapshot {
+                        layout: Layout {
+                            width: 8,
+                            height: 8,
+                            color: vec![0, 64],
+                            aux: Some(128),
+                        },
+                        color: vec![vec![0; 64]; 2],
+                        aux: Some(vec![old_depth; 64]),
+                    })),
+                    Command::Draw(Box::new(Draw {
+                        state,
+                        vertices: vertices.to_vec(),
+                    })),
+                ],
+                front: Some(0),
+                output: true,
+                width: 8,
+                height: 8,
+                clut: [0; 33],
+                scanout: None,
+            },
+        );
+        let target = &renderer.targets[&0];
+        target.resolve(gl, (8, 8));
+        let (mut pixel, mut depth) = ([0u8; 4], [0u8; 4]);
+        // SAFETY: the context and framebuffer belong to this thread.
+        unsafe {
+            gl.bind_framebuffer(glow::FRAMEBUFFER, Some(target.fbo));
+            let out = glow::PixelPackData::Slice(Some(&mut pixel));
+            gl.read_pixels(2, 2, 1, 1, glow::RGBA, glow::UNSIGNED_BYTE, out);
+            let out = glow::PixelPackData::Slice(Some(&mut depth));
+            gl.read_pixels(2, 2, 1, 1, glow::DEPTH_COMPONENT, glow::FLOAT, out);
+            gl.bind_framebuffer(glow::FRAMEBUFFER, None);
+            assert_eq!(gl.get_error(), glow::NO_ERROR);
+        }
+        renderer.destroy(gl);
+        let depth = (f32::from_ne_bytes(depth) * 65535.0).round() as i32;
+        ([pixel[0], pixel[1], pixel[2]], depth)
+    }
+
+    /// The W that looks up the fog table has the depth bias, with the
+    /// depth by Z and by W. Without the lower clamp, a lookup's index can
+    /// be out of range, which is undefined in OpenGL. This shows that
+    /// clamp missing only with a driver that limits the index.
+    /// `table_fog_looks_up_the_biased_w` in `raster.rs` is the software
+    /// rasterizer's.
+    #[test]
+    #[ignore = "requires a desktop OpenGL context"]
+    fn table_fog_looks_up_the_biased_w() {
+        use crate::voodoo::raster::tests::FOG_CASES;
+        let t = test_context("Biased table fog");
+        let mut wrong = Vec::new();
+        for by_w in [false, true] {
+            for case in FOG_CASES {
+                let registers = (case.fbz_mode(by_w), 1, case.za_color());
+                let drawn = biased_pixel(&t.gl, registers, case.zw(), 0.0, 0xFFFF);
+                if drawn != ([case.color; 3], i32::from(case.depth[by_w as usize])) {
+                    wrong.push(format!("by_w={by_w}: {drawn:X?}, {case:X?}"));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{} wrong: {wrong:#?}", wrong.len());
+    }
+
+    /// The biased depth is clamped at both ends, by Z and by W, and the
+    /// clamped one is stored and compared: with ALWAYS over the other
+    /// end, and with EQUAL over the same one. OpenGL can clamp a depth
+    /// outside 0 to 1 itself, so this doesn't show that the shader does.
+    /// `the_biased_depth_is_clamped_at_both_ends` in `raster.rs` is the
+    /// software rasterizer's.
+    #[test]
+    #[ignore = "requires a desktop OpenGL context"]
+    fn the_biased_depth_is_clamped_at_both_ends() {
+        use crate::voodoo::raster::tests::CLAMPED_DEPTHS;
+        let t = test_context("Clamped depth bias");
+        let mut wrong = Vec::new();
+        for (by_w, zw, level, end) in CLAMPED_DEPTHS {
+            for (func, old) in [(7, !end), (2, end)] {
+                let fbz_mode = (1 << 4) | (func << 5) | (1 << 9) | (1 << 10) | (1 << 16);
+                let registers = (fbz_mode | (by_w as u32) << 3, 0, level as u16 as u32);
+                let drawn = biased_pixel(&t.gl, registers, zw, 255.0, old);
+                if drawn != ([255, 0, 0], i32::from(end)) {
+                    let what = format!("by_w={by_w}, level={level}, function {func}");
+                    wrong.push(format!("{what}: {drawn:X?}, the end is {end:X}"));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{} wrong: {wrong:#?}", wrong.len());
+    }
+
     /// Replay a saved Glide scene without changing the running game.
     /// RUST_DOS_VOODOO_STATE selects the state; images go under target/tmp.
     /// RUST_DOS_VOODOO_DRIVE_C redirects its C: image to a scratch disk.
@@ -3419,7 +3876,7 @@ pub(crate) mod tests {
                 .flat_map(|&[r, g, b, _]| [r, g, b]).collect();
             let fbo = if banshee {
                 let base = Frame::new(w, h);
-                match renderer.composite(&gl, &base, &base) {
+                match renderer.composite(&gl, &base, &base, 0..h as usize) {
                     Some((_, size)) => {
                         assert_eq!(size, (w, h));
                         renderer.composite.as_ref().map(|(c, _)| c.fbo)
@@ -3564,6 +4021,14 @@ pub(crate) mod tests {
                 card(3 << 18 | VIDPROC_DESKTOP_TILED | VIDPROC_CURSOR, 5, None),
             ),
             (
+                "32 bits, linear, CLUT high, bypassed",
+                card(
+                    3 << 18 | VIDPROC_DESKTOP_CLUT_SEL | VIDPROC_DESKTOP_CLUT_BYPASS,
+                    640,
+                    None,
+                ),
+            ),
+            (
                 "YUYV overlay, scaled, cursor",
                 card(
                     1 << 18
@@ -3678,9 +4143,12 @@ pub(crate) mod tests {
                 renderer.run(&gl, recording.clone());
                 // Something drawn over the picture (a message) goes on top.
                 let base = Frame::new(w as u32, h as u32);
+                // So does a black pixel of Windows' cursor, though `base`,
+                // which doesn't have the card's picture, is black there.
                 let mut screen = base.clone();
                 screen.rgba[..3].copy_from_slice(&[1, 2, 3]);
-                let (_, size) = renderer.composite(&gl, &screen, &base).unwrap();
+                screen.cursor_pixels = vec![(h / 2 * w + w / 2) as u32];
+                let (_, size) = renderer.composite(&gl, &screen, &base, 0..h).unwrap();
                 assert_eq!(size, (w as u32, h as u32));
                 let mut composed = vec![0; w * h * 4];
                 // SAFETY: the context and framebuffer belong to this thread.
@@ -3701,6 +4169,7 @@ pub(crate) mod tests {
             let mut reference = vec![0; w * h * 4];
             v.render(&mut reference, w);
             reference[..3].copy_from_slice(&[1, 2, 3]);
+            reference[(h / 2 * w + w / 2) * 4..][..3].fill(0);
             for (limits, composed) in pictures {
                 let bad: Vec<usize> = (0..w * h)
                     .filter(|&i| composed[i * 4..i * 4 + 3] != reference[i * 4..i * 4 + 3])
@@ -4224,6 +4693,320 @@ pub(crate) mod tests {
             w(bus, 0x00C + 8 * i as u32, (y * 16) as u32);
         }
         w(bus, 0x080, 0);
+    }
+
+    /// A triangle of one colour with its corners in sixteenths of a pixel.
+    fn fine_triangle(bus: &mut crate::bus::Bus, corners: [(i32, i32); 3]) {
+        fine_triangle_alpha(bus, corners, 255);
+    }
+
+    /// `fine_triangle` with alpha `alpha`.
+    fn fine_triangle_alpha(bus: &mut crate::bus::Bus, corners: [(i32, i32); 3], alpha: u32) {
+        for (reg, v) in [(0x020, 123), (0x024, 61), (0x028, 149), (0x030, alpha)] {
+            w(bus, reg, (v << 12) | 0x800);
+        }
+        for reg in [0x040, 0x044, 0x048, 0x050, 0x060, 0x064, 0x068, 0x070] {
+            w(bus, reg, 0);
+        }
+        for (i, (x, y)) in corners.into_iter().enumerate() {
+            w(bus, 0x008 + 8 * i as u32, x as u32);
+            w(bus, 0x00C + 8 * i as u32, y as u32);
+        }
+        w(bus, 0x080, 0);
+    }
+
+    /// Direct3D's shape of the whole screen: from `start` sixteenths into
+    /// the first pixel (8, its middle, or a little less) to the middle of
+    /// the one after the last.
+    fn whole_screen(bus: &mut crate::bus::Bus, start: i32) {
+        let (x0, y0, x1, y1) = (start, start, 640 * 16 + 8, 480 * 16 + 8);
+        fine_triangle(bus, [(x0, y0), (x1, y0), (x0, y1)]);
+        fine_triangle(bus, [(x1, y0), (x1, y1), (x0, y1)]);
+    }
+
+    /// A triangle with an edge on the first pixels' centres, or a little
+    /// before them, gets a strip from there to the clip rectangle's edge,
+    /// with the values at the centres. The triangles stay, and one that only
+    /// touches the centres gets none. One that ends at the centres, of which
+    /// the card draws nothing, is left out.
+    #[test]
+    fn strips_fill_the_first_pixels_before_their_centres() {
+        use super::fill_first_pixels;
+        use crate::voodoo::mirror::Vertex;
+        let vertex = |x: f32, y: f32| Vertex {
+            pos: [x, y],
+            color: [x * 2.0, y * 3.0, 0.0, 255.0],
+            ..Vertex::default()
+        };
+        // Twice the area the triangles cover, and each one's vertices.
+        let area = |vertices: &[Vertex]| -> f32 {
+            let one = |[a, b, c]: &[Vertex; 3]| {
+                let d = |v: &Vertex| [v.pos[0] - a.pos[0], v.pos[1] - a.pos[1]];
+                let (b, c) = (d(b), d(c));
+                (b[0] * c[1] - b[1] * c[0]).abs()
+            };
+            vertices.as_chunks::<3>().0.iter().map(one).sum()
+        };
+        let mut state = first_pixel_state(None);
+        for clip in [None, Some([100, 640, 50, 480])] {
+            state.clip = clip;
+            let (l, t) = clip.map_or((0.0, 0.0), |[l, _, t, _]| (l as f32, t as f32));
+            let v = |x: f32, y: f32| vertex(l + x, t + y);
+            // The square's halves have the column and the row.
+            let square = [
+                [v(0.5, 0.5), v(20.5, 0.5), v(20.5, 10.5)],
+                [v(0.5, 0.5), v(20.5, 10.5), v(0.5, 10.5)],
+            ]
+            .concat();
+            let filled = fill_first_pixels(&square, &state);
+            assert_eq!(filled[..3], square[..3]);
+            assert_eq!(area(&filled), 2.0 * 20.5 * 10.5, "{clip:?}");
+            assert!(filled.iter().all(|v| v.pos[0] >= l && v.pos[1] >= t));
+            // The strip's values are the ones at the centres.
+            for v in filled.iter().filter(|v| v.pos[0] == l) {
+                assert_eq!(v.color[0], (l + 0.5) * 2.0, "{v:?}");
+            }
+            for v in filled.iter().filter(|v| v.pos[1] == t) {
+                assert_eq!(v.color[1], (t + 0.5) * 3.0, "{v:?}");
+            }
+            // A game's edge that isn't quite at 0 at one end: the strip
+            // is as wide as the edge is far in, 7 and 8 sixteenths, over 8
+            // rows, and has the centres' values all the same.
+            let uneven = [v(0.4375, 1.0), v(0.5, 9.0), v(20.5, 9.0)];
+            let filled = fill_first_pixels(&uneven, &state);
+            assert_eq!(filled[..3], uneven);
+            assert_eq!(area(&filled), area(&uneven) + 7.5, "{clip:?}");
+            for v in &filled[3..] {
+                assert_eq!(v.color[0], (l + 0.5) * 2.0, "{v:?}");
+            }
+            // One corner there, on either side, or an edge on the clip
+            // rectangle's.
+            for other in [
+                [v(0.5, 5.0), v(20.5, 0.75), v(20.5, 10.5)],
+                [v(0.5, 5.0), v(-3.0, 1.0), v(-3.0, 9.0)],
+                [v(0.0, 1.0), v(0.0, 9.0), v(20.5, 9.0)],
+            ] {
+                assert_eq!(fill_first_pixels(&other, &state)[..], other, "{clip:?}");
+            }
+            // A shape from outside that ends there.
+            for before in [
+                [v(0.5, 1.0), v(0.5, 9.0), v(-3.0, 9.0)],
+                [v(9.0, 0.5), v(1.0, 0.5), v(9.0, -3.0)],
+            ] {
+                assert!(fill_first_pixels(&before, &state).is_empty(), "{clip:?}");
+            }
+        }
+        // With the Y origin at the bottom the row isn't the card's, unless
+        // the edge is before the centres.
+        state.clip = None;
+        state.fbz_mode |= 1 << 17;
+        let row = |y: f32| [vertex(0.5, y), vertex(20.5, y), vertex(9.0, 10.5)];
+        assert_eq!(fill_first_pixels(&row(0.5), &state)[..], row(0.5));
+        assert_eq!(fill_first_pixels(&row(0.4375), &state).len(), 9);
+    }
+
+    /// The state of a draw without textures, blending or depth.
+    fn first_pixel_state(
+        unit: Option<crate::voodoo::mirror::TexUnit>,
+    ) -> crate::voodoo::mirror::DrawState {
+        crate::voodoo::mirror::DrawState {
+            dest: 0,
+            fbz_color_path: 1 | (1 << 2) | (1 << 27),
+            fbz_mode: 1 << 9,
+            alpha_mode: 0,
+            fog_mode: 0,
+            za_color: 0,
+            chroma_key: 0,
+            chroma_range: 0,
+            color0: 0,
+            color1: 0,
+            fog_color: 0,
+            stipple: 0,
+            yorigin: 7,
+            clip: None,
+            aux: false,
+            fogblend: [0; 64],
+            fogdelta: [0; 64],
+            send_config: None,
+            tmu: [unit, None],
+        }
+    }
+
+    /// A Direct3D shape of the whole screen has no line at its edges at any
+    /// scale, also where it starts a little before 0: its pixels are the
+    /// card's.
+    #[test]
+    #[ignore = "requires a desktop OpenGL context"]
+    fn a_direct3d_shape_fills_the_first_row_and_column() {
+        let t = test_context("First pixels");
+        let settings = [(1, 1), (2, 1), (3, 1), (4, 1), (1, 4), (2, 4)];
+        for ((scale, samples), start) in settings.into_iter().flat_map(|s| [(s, 8), (s, 7)]) {
+            let (software, opengl) = both_pictures_with(
+                &t.gl,
+                |bus| {
+                    draw_scene(bus, 1 << 8, false);
+                    whole_screen(bus, start);
+                },
+                true,
+                scale,
+                None,
+                samples,
+            );
+            assert_eq!(
+                differences(&software, &opengl, scale as usize),
+                (0, vec![]),
+                "{scale}x, {samples} samples, from {start} sixteenths"
+            );
+        }
+    }
+
+    /// The points before the first pixel's centre show the texel at the
+    /// centre, not the other end of a texture that repeats, also where the
+    /// shape starts a sixteenth before it and has that end at its edge.
+    #[test]
+    #[ignore = "requires a desktop OpenGL context"]
+    fn a_repeating_texture_doesnt_show_its_other_end_at_the_edge() {
+        use super::*;
+        use crate::voodoo::mirror::{Layout, Level, TexUnit, Texture};
+        let t = test_context("Repeat");
+        let gl = t.gl;
+        // The first column and row red, the others blue.
+        let argb = (0..64)
+            .map(|i| match (i % 8, i / 8) {
+                (0, _) | (_, 0) => 0xFFFF_0000,
+                _ => 0xFF00_00FF,
+            })
+            .collect();
+        let texture = Texture {
+            id: 1,
+            levels: vec![Level {
+                width: 8,
+                height: 8,
+                argb,
+            }],
+        };
+        let combine = (1 << 12) | (1 << 18) | (1 << 21) | (1 << 27);
+        let unit = TexUnit {
+            texture: 1,
+            mode: (10 << 8) | combine,
+            unfiltered: true,
+            width: 8,
+            height: 8,
+            first_level: 0,
+            lodmin: 0,
+            lodmax: 0,
+            lodbias: 0,
+            lodmask: 1,
+            bilinear_mask: 0xF0,
+            detailmax: 0,
+            detailbias: 0,
+            detailscale: 0,
+        };
+        let state = first_pixel_state(Some(unit));
+        // The card's pixel centres have the texels' first corners.
+        let shape = |start: f32| {
+            [(0.0, 0.0), (8.0, 0.0), (0.0, 8.0)]
+                .into_iter()
+                .chain([(8.0, 0.0), (8.0, 8.0), (0.0, 8.0)])
+                .map(|(x, y): (f32, f32)| Vertex {
+                    pos: [x + start, y + start],
+                    color: [0.0, 0.0, 0.0, 255.0],
+                    tex: [[x + start - 0.5, y + start - 0.5, 1.0]; 2],
+                    grad: [[[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]]; 2],
+                    ..Vertex::default()
+                })
+                .collect::<Vec<_>>()
+        };
+        for (scale, start) in [(2, 0.5), (4, 0.5), (2, 0.4375), (4, 0.4375)] {
+            let mut renderer = VoodooGl::new(&gl, Glsl::Gl150, scale, 1, 1).unwrap();
+            let layout = Layout {
+                width: 8,
+                height: 8,
+                color: vec![0],
+                aux: None,
+            };
+            renderer.run(
+                &gl,
+                Recording {
+                    commands: vec![
+                        Command::Resync(Box::new(Snapshot {
+                            layout,
+                            color: vec![vec![0; 64]],
+                            aux: None,
+                        })),
+                        Command::Texture(Box::new(texture.clone())),
+                        Command::Draw(Box::new(Draw {
+                            state: state.clone(),
+                            vertices: shape(start),
+                        })),
+                    ],
+                    front: Some(0),
+                    output: true,
+                    width: 8,
+                    height: 8,
+                    clut: [0; 33],
+                    scanout: None,
+                },
+            );
+            let target = &renderer.targets[&0];
+            let side = 8 * scale as i32;
+            target.resolve(&gl, (side, side));
+            // The first column and row, away from the red ones' corner.
+            for (x, y) in [(0, side / 2), (side / 2, 0)] {
+                let mut pixel = [0; 4];
+                // SAFETY: the context and framebuffer belong to this thread.
+                unsafe {
+                    gl.bind_framebuffer(glow::FRAMEBUFFER, Some(target.fbo));
+                    let out = glow::PixelPackData::Slice(Some(&mut pixel));
+                    gl.read_pixels(x, y, 1, 1, glow::RGBA, glow::UNSIGNED_BYTE, out);
+                    gl.bind_framebuffer(glow::FRAMEBUFFER, None);
+                    assert_eq!(gl.get_error(), glow::NO_ERROR);
+                }
+                assert_eq!(
+                    pixel[..3],
+                    [255, 0, 0],
+                    "{scale}x from {start} at ({x}, {y})"
+                );
+            }
+            renderer.destroy(&gl);
+        }
+    }
+
+    /// Blended Direct3D shapes that meet at the first row and column leave
+    /// no gap there and blend nowhere twice, whether they meet at a pixel's
+    /// centre or between two, or share a slanted edge, or one of them is
+    /// outside the screen.
+    #[test]
+    #[ignore = "requires a desktop OpenGL context"]
+    fn blended_direct3d_shapes_meet_at_the_first_row_and_column() {
+        let t = test_context("First pixels blended");
+        for (scale, samples) in [(1, 1), (2, 1), (3, 1), (4, 1), (2, 4)] {
+            let draw = |bus: &mut crate::bus::Bus| {
+                draw_scene(bus, 1 << 8, false);
+                w(bus, 0x10C, (1 << 4) | (1 << 8) | (5 << 12));
+                let (e, r, b) = (8, 640 * 16 + 8, 480 * 16 + 8);
+                let (y, x) = (100 * 16 + 3, 200 * 16 + 8);
+                for t in [
+                    [(e, e), (x, e), (e, y)],
+                    [(x, e), (r, y), (e, y)],
+                    [(x, e), (r, e), (r, y)],
+                    [(e, y), (r, y), (e, b)],
+                    [(r, y), (r, b), (e, b)],
+                    // To the left of the screen and above it.
+                    [(e, e), (e, b), (-1600, b)],
+                    [(e, e), (r, e), (r, -1600)],
+                ] {
+                    fine_triangle_alpha(bus, t, 96);
+                }
+                w(bus, 0x10C, 0);
+            };
+            let (software, opengl) = both_pictures_with(&t.gl, draw, true, scale, None, samples);
+            assert_eq!(
+                differences(&software, &opengl, scale as usize),
+                (0, vec![]),
+                "{scale}x, {samples} samples"
+            );
+        }
     }
 
     #[test]

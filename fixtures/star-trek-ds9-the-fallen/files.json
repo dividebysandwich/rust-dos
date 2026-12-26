@@ -1,0 +1,15 @@
+{
+ "args": {
+  "game": {
+   "Program Files/DS9TheFallen/System/DS9.exe": "5d6c42188664df27bd9e08b627b87fab",
+   "Program Files/DS9TheFallen/System/Core.dll": "f26927d45e4d2cfd510a8498427faa4c",
+   "Program Files/DS9TheFallen/System/Engine.dll": "c6a042401a442a0926dd33241910390a",
+   "Program Files/DS9TheFallen/System/Render.dll": "a99b6553f1bd0968bdaeed1deba45291",
+   "Program Files/DS9TheFallen/System/D3DDrv.dll": "5c8984351547708446dd23cdf4951f03",
+   "Program Files/DS9TheFallen/System/WinDrv.dll": "874cccfc5378edd43e6a5b6d28c9a66c"
+  },
+  "disc": {
+   ".": "c468b3d6b0b677db4c6090792b1dd321"
+  }
+ }
+}

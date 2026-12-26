@@ -1,0 +1,42 @@
+DirectDrawCreate 00000000
+IDirect3D 00000000
+  0 F2086B20-259F-11CF-A31A-00AA00B93356 "Ramp Emulation" "Microsoft Direct3D Mono(Ramp) Software Emulation" hw.color=0 sw.color=1
+  1 A4665C60-2673-11CF-A31A-00AA00B93356 "RGB Emulation" "Microsoft Direct3D RGB Software Emulation" hw.color=0 sw.color=2
+  2 84E63DE0-46AA-11CF-816F-0000C020156E "Direct3D HAL" "Microsoft Direct3D Hardware acceleration through Direct3D HAL" hw.color=2 sw.color=0
+ EnumDevices 00000000
+  FindDevice none: hr=00000000 guid=84E63DE0-46AA-11CF-816F-0000C020156E
+  FindDevice sw: hr=00000000 guid=A4665C60-2673-11CF-A31A-00AA00B93356
+  FindDevice mono: hr=00000000 guid=F2086B20-259F-11CF-A31A-00AA00B93356
+IDirect3D2 00000000
+  0 F2086B20-259F-11CF-A31A-00AA00B93356 "Ramp Emulation" "Microsoft Direct3D Mono(Ramp) Software Emulation" hw.color=0 sw.color=1
+  1 A4665C60-2673-11CF-A31A-00AA00B93356 "RGB Emulation" "Microsoft Direct3D RGB Software Emulation" hw.color=0 sw.color=2
+  2 84E63DE0-46AA-11CF-816F-0000C020156E "Direct3D HAL" "Microsoft Direct3D Hardware acceleration through Direct3D HAL" hw.color=2 sw.color=0
+  3 881949A1-D6F3-11D0-89AB-00A0C9054129 "MMX Emulation" "Microsoft Direct3D MMX Software Emulation" hw.color=0 sw.color=2
+ EnumDevices 00000000
+  FindDevice none: hr=00000000 guid=84E63DE0-46AA-11CF-816F-0000C020156E
+  FindDevice sw: hr=00000000 guid=881949A1-D6F3-11D0-89AB-00A0C9054129
+  FindDevice mono: hr=00000000 guid=F2086B20-259F-11CF-A31A-00AA00B93356
+IDirectDraw4 00000000
+IDirect3D3 00000000
+  0 A4665C60-2673-11CF-A31A-00AA00B93356 "RGB Emulation" "Microsoft Direct3D RGB Software Emulation" hw.color=0 sw.color=2
+  1 84E63DE0-46AA-11CF-816F-0000C020156E "Direct3D HAL" "Microsoft Direct3D Hardware acceleration through Direct3D HAL" hw.color=2 sw.color=0
+ EnumDevices 00000000
+  FindDevice none: hr=00000000 guid=84E63DE0-46AA-11CF-816F-0000C020156E
+  FindDevice sw: hr=00000000 guid=A4665C60-2673-11CF-A31A-00AA00B93356
+  FindDevice mono: hr=887600ff guid=-
+  z format flags=400 bits=16
+ EnumZBufferFormats(Ramp) 00000000, 1 formats
+  z format flags=400 bits=16
+  z format flags=4400 bits=32
+ EnumZBufferFormats(RGB) 00000000, 2 formats
+ CreateSurface 00000000
+ IDirect3D3 CreateDevice(Ramp) 80070057
+ IDirect3D3 CreateDevice(RGB) 00000000
+ CreateSurface (1) 00000000
+ IDirect3D2 CreateDevice(Ramp) 00000000
+DirectDrawCreateEx 00000000
+IDirect3D7 00000000
+  0 A4665C60-2673-11CF-A31A-00AA00B93356 "RGB Emulation" "Microsoft Direct3D RGB Software Emulation"
+  1 84E63DE0-46AA-11CF-816F-0000C020156E "Direct3D HAL" "Microsoft Direct3D Hardware acceleration through Direct3D HAL"
+ EnumDevices 00000000
+done

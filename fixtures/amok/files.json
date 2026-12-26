@@ -1,0 +1,20 @@
+{
+ "args": {
+  "disc": {
+   ".": "42e8855386945ee970d8ba8c2b5919bf",
+   "Amok (Track 1).bin": "21d680dbf7f69c5d87c39bbb8e83eae6",
+   "Amok (Track 2).bin": "81ba7bdda8867a58b90b454d5094980f",
+   "Amok (Track 3).bin": "1ba38913e9d6ced3ba5d4ab6784845ee",
+   "Amok (Track 4).bin": "eefab23be342f91b145f7030db3f6f94",
+   "Amok (Track 5).bin": "cab3316b733790ed9b25eeb19148fa48",
+   "Amok (Track 6).bin": "0082deabab55222101ec7c2da730589d",
+   "Amok (Track 7).bin": "090e790a525b25815e54a001272617cb",
+   "Amok (Track 8).bin": "467fc1b231d5438e8313f7988e1a29fc"
+  },
+  "installed": {
+   "DIG.INI": "48f057534ddf2e104aa012a67c35304b",
+   "AMOKTEMP.EXE": null,
+   "WINDOWS": null
+  }
+ }
+}

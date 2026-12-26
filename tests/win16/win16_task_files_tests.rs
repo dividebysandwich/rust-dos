@@ -1,7 +1,8 @@
 //! The file handles of Windows 3.1 tasks: each task has a PDB of its own
 //! with a handle table, a handle number means a file only in the PDB
-//! that opened it, and INT 21h AH=50h switches to another PDB. The
-//! programs are made byte by byte (tests/common/win16).
+//! that opened it, INT 21h AH=50h switches to another PDB, and
+//! SetHandleCount makes a task's table larger. The programs are made
+//! byte by byte (tests/common/win16).
 
 use crate::win16;
 
@@ -13,6 +14,7 @@ const GET_MODULE_HANDLE: u16 = 47;
 const YIELD: u16 = 29;
 const WAIT_EVENT: u16 = 30;
 const WIN_EXEC: u16 = 166;
+const SET_HANDLE_COUNT: u16 = 199;
 
 /// Whether a task ended with the exit code `code`, as the log says.
 fn ended_with(log: &str, code: u8) -> bool {
@@ -264,4 +266,187 @@ fn int_21h_50h_switches_to_another_tasks_pdb_and_its_handles() {
     });
     assert!(ended_with(&log, 1), "{log}");
     assert!(ended_with(&log, 7), "{log}");
+}
+
+/// Open C:\DATA.TXT `count` times with INT 21h AH=3Dh, each handle kept.
+/// The first that fails jumps to the end with `failed` in AL: where its
+/// jump is, for `land`, and where the name's offset goes.
+fn open_data(code: &mut Code, count: u16, failed: u8) -> (usize, u16) {
+    let [lo, hi] = count.to_le_bytes();
+    code.emit(&[0xB9, lo, hi]); // mov cx,count
+    let again = code.here();
+    let name_at = again + 4;
+    code.emit(&[
+        0x51, // push cx
+        0x0E, 0x1F, // push cs; pop ds
+        0xBA, 0xFF, 0xFF, // mov dx,data
+        0xB8, 0x00, 0x3D, // mov ax,3D00h
+        0xCD, 0x21, // int 21h
+        0x59, // pop cx
+        0xB0, failed, // mov al,failed
+    ]);
+    let end = jump(code, 0x72); // jc end
+    let back = again.wrapping_sub(code.here() + 2) as u8;
+    code.emit(&[0xE2, back]); // loop again
+    (end, name_at)
+}
+
+/// Run `code` with a C:\DATA.TXT that holds "Z": the exit code and log.
+fn run_with_data(test: &str, code: &Code) -> (u8, String) {
+    run_with(test, program(code, CODE), |_, base| {
+        fs::write(base.join("DATA.TXT"), b"Z").unwrap();
+    })
+}
+
+#[test]
+fn a_task_has_20_handles_by_default() {
+    // The control: handles 0 to 4 are the standard ones, so a task opens
+    // 15 files, and the 16th open fails with error 4, too many open
+    // files, as the SDK's 20 handles a task says. It ends with 1 when it
+    // did, 2 when one of the 15 failed, 3 when the 16th didn't fail, and
+    // 4 when it failed with another error.
+    let mut code = Code::new();
+    let (first, name_15) = open_data(&mut code, 15, 2);
+    let name_16 = code.here() + 3;
+    code.emit(&[
+        0x0E, 0x1F, // push cs; pop ds
+        0xBA, 0xFF, 0xFF, // mov dx,data
+        0xB8, 0x00, 0x3D, // mov ax,3D00h
+        0xCD, 0x21, // int 21h
+        0xB2, 0x03, // mov dl,3
+    ]);
+    let opened = jump(&mut code, 0x73); // jnc end
+    code.emit(&[
+        0xB2, 0x04, // mov dl,4
+        0x3D, 0x04, 0x00, // cmp ax,4
+    ]);
+    let other = jump(&mut code, 0x75); // jne end
+    code.emit(&[0xB2, 0x01]); // mov dl,1
+    land(&mut code, &[opened, other]);
+    code.emit(&[0x8A, 0xC2]); // mov al,dl
+    land(&mut code, &[first]);
+    code.exit_al();
+    string_at(&mut code, b"C:\\DATA.TXT\0", &[name_15, name_16]);
+
+    let (exit, log) = run_with_data("handles_by_default", &code);
+    assert_eq!(exit, 1, "{log}");
+}
+
+#[test]
+fn set_handle_count_gives_a_task_more_handles() {
+    // SetHandleCount(30) returns 30, and the task then opens 25 files.
+    // It ends with 1 when it did, 2 when SetHandleCount returned another
+    // count, and 3 when an open failed.
+    let mut code = Code::new();
+    code.push(30).call("KERNEL", SET_HANDLE_COUNT).emit(&[
+        0x3D, 0x1E, 0x00, // cmp ax,30
+        0xB0, 0x02, // mov al,2
+    ]);
+    let count = jump(&mut code, 0x75); // jne end
+    let (open, name) = open_data(&mut code, 25, 3);
+    code.emit(&[0xB0, 0x01]); // mov al,1
+    land(&mut code, &[count, open]);
+    code.exit_al();
+    string_at(&mut code, b"C:\\DATA.TXT\0", &[name]);
+
+    let (exit, log) = run_with_data("set_handle_count_30", &code);
+    assert_eq!(exit, 1, "{log}");
+}
+
+#[test]
+fn set_handle_count_keeps_the_files_a_task_has_open() {
+    // Where in the U.S.A. is Carmen Sandiego? (Windows 3.1) has all 20
+    // handles in use when a QuickTime component calls
+    // SetHandleCount(255) for it, and creates its USER.DAT after that.
+    // The task opens 15 files, calls SetHandleCount(255), opens one
+    // more, and reads a byte with its first file's handle, 5. It ends
+    // with 1 when that read DATA.TXT's "Z", 2 when one of the 15 opens
+    // failed, 3 when SetHandleCount didn't return 255, 4 when the 16th
+    // open failed, 5 when the read failed, and 6 when it read something
+    // else.
+    let mut code = Code::new();
+    let (first, name_15) = open_data(&mut code, 15, 2);
+    code.push(255).call("KERNEL", SET_HANDLE_COUNT).emit(&[
+        0x3D, 0xFF, 0x00, // cmp ax,255
+        0xB0, 0x03, // mov al,3
+    ]);
+    let mut ends = vec![first, jump(&mut code, 0x75)]; // jne end
+    let (more, name_16) = open_data(&mut code, 1, 4);
+    ends.push(more);
+    code.emit(&[
+        0x6A, 0x00, // push 0
+        0x16, 0x1F, // push ss; pop ds
+        0x8B, 0xD4, // mov dx,sp
+        0xBB, 0x05, 0x00, // mov bx,5
+        0xB9, 0x01, 0x00, // mov cx,1
+        0xB4, 0x3F, // mov ah,3Fh
+        0xCD, 0x21, // int 21h
+        0x59, // pop cx
+        0xB0, 0x05, // mov al,5
+    ]);
+    ends.push(jump(&mut code, 0x72)); // jc end
+    code.emit(&[
+        0xB0, 0x06, // mov al,6
+        0x80, 0xF9, 0x5A, // cmp cl,'Z'
+    ]);
+    ends.push(jump(&mut code, 0x75)); // jne end
+    code.emit(&[0xB0, 0x01]); // mov al,1
+    land(&mut code, &ends);
+    code.exit_al();
+    string_at(&mut code, b"C:\\DATA.TXT\0", &[name_15, name_16]);
+
+    let (exit, log) = run_with_data("set_handle_count_255", &code);
+    assert_eq!(exit, 1, "{log}");
+}
+
+#[test]
+fn set_handle_count_grows_a_grown_table_again() {
+    // A second SetHandleCount that asks for more than the first moves
+    // the handles from the table the first made to a new one. The task
+    // opens 15 files, calls SetHandleCount(30), opens 10 more, calls
+    // SetHandleCount(40), opens one more, and reads a byte with handle
+    // 25, which only the first larger table had. It ends with 1 when
+    // that read DATA.TXT's "Z", 2 when one of the first 15 opens failed,
+    // 3 when a SetHandleCount returned another count, 4 when a later open
+    // failed, 5 when the read failed, and 6 when it read something else.
+    let mut code = Code::new();
+    let (first, name_15) = open_data(&mut code, 15, 2);
+    code.push(30).call("KERNEL", SET_HANDLE_COUNT).emit(&[
+        0x3D, 0x1E, 0x00, // cmp ax,30
+        0xB0, 0x03, // mov al,3
+    ]);
+    let mut ends = vec![first, jump(&mut code, 0x75)]; // jne end
+    let (more, name_25) = open_data(&mut code, 10, 4);
+    ends.push(more);
+    code.push(40).call("KERNEL", SET_HANDLE_COUNT).emit(&[
+        0x3D, 0x28, 0x00, // cmp ax,40
+        0xB0, 0x03, // mov al,3
+    ]);
+    ends.push(jump(&mut code, 0x75)); // jne end
+    let (last, name_26) = open_data(&mut code, 1, 4);
+    ends.push(last);
+    code.emit(&[
+        0x6A, 0x00, // push 0
+        0x16, 0x1F, // push ss; pop ds
+        0x8B, 0xD4, // mov dx,sp
+        0xBB, 0x19, 0x00, // mov bx,25
+        0xB9, 0x01, 0x00, // mov cx,1
+        0xB4, 0x3F, // mov ah,3Fh
+        0xCD, 0x21, // int 21h
+        0x59, // pop cx
+        0xB0, 0x05, // mov al,5
+    ]);
+    ends.push(jump(&mut code, 0x72)); // jc end
+    code.emit(&[
+        0xB0, 0x06, // mov al,6
+        0x80, 0xF9, 0x5A, // cmp cl,'Z'
+    ]);
+    ends.push(jump(&mut code, 0x75)); // jne end
+    code.emit(&[0xB0, 0x01]); // mov al,1
+    land(&mut code, &ends);
+    code.exit_al();
+    string_at(&mut code, b"C:\\DATA.TXT\0", &[name_15, name_25, name_26]);
+
+    let (exit, log) = run_with_data("set_handle_count_twice", &code);
+    assert_eq!(exit, 1, "{log}");
 }

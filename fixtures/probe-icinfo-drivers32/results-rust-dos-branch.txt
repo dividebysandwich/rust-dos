@@ -1,0 +1,40 @@
+[drivers32] of SYSTEM.INI:
+== as installed
+index 0: type 63646976 handler 64697663 'cvid' flags 00000000 version 00000000 icversion 00000104 name '' description '' driver 'iccvid.dll'
+index 1: type 63646976 handler 31337669 'iv31' flags 00000000 version 00000000 icversion 00000104 name '' description '' driver 'ir32_32.dll'
+index 2: type 63646976 handler 32337669 'iv32' flags 00000000 version 00000000 icversion 00000104 name '' description '' driver 'ir32_32.dll'
+index 3: type 63646976 handler 31347669 'iv41' flags 00000000 version 00000000 icversion 00000104 name '' description '' driver 'ir41_32.ax'
+index 4: type 63646976 handler 30357669 'iv50' flags 00000000 version 00000000 icversion 00000104 name '' description '' driver 'ir50_32.dll'
+index 5: type 63646976 handler 6376736D 'msvc' flags 00000000 version 00000000 icversion 00000104 name '' description '' driver 'msvidc32.dll'
+index 6: none
+ICInfo(vidc, yvu9) = 0
+yvu9: type 63646976 handler 39757679 'yvu9' flags 00000000 version 00000000 icversion 00000104 name '' description '' driver ''
+ICOpen(vidc, yvu9, decompress) = 0
+VIDC.YVU9=iyvu9_32.dll written: 1
+== with VIDC.YVU9 naming a file that isn't there
+index 0: type 63646976 handler 64697663 'cvid' flags 00000000 version 00000000 icversion 00000104 name '' description '' driver 'iccvid.dll'
+index 1: type 63646976 handler 31337669 'iv31' flags 00000000 version 00000000 icversion 00000104 name '' description '' driver 'ir32_32.dll'
+index 2: type 63646976 handler 32337669 'iv32' flags 00000000 version 00000000 icversion 00000104 name '' description '' driver 'ir32_32.dll'
+index 3: type 63646976 handler 31347669 'iv41' flags 00000000 version 00000000 icversion 00000104 name '' description '' driver 'ir41_32.ax'
+index 4: type 63646976 handler 30357669 'iv50' flags 00000000 version 00000000 icversion 00000104 name '' description '' driver 'ir50_32.dll'
+index 5: type 63646976 handler 6376736D 'msvc' flags 00000000 version 00000000 icversion 00000104 name '' description '' driver 'msvidc32.dll'
+index 6: type 63646976 handler 39757679 'yvu9' flags 00000000 version 00000000 icversion 00000104 name '' description '' driver 'iyvu9_32.dll'
+index 7: none
+ICInfo(vidc, yvu9) = 1
+yvu9: type 63646976 handler 39757679 'yvu9' flags 00000000 version 00000000 icversion 00000104 name '' description '' driver 'iyvu9_32.dll'
+ICOpen(vidc, yvu9, decompress) = 0
+VIDC.YVU9=ir32_32.dll written: 1
+== with VIDC.YVU9 naming a file that is there
+index 0: type 63646976 handler 64697663 'cvid' flags 00000000 version 00000000 icversion 00000104 name '' description '' driver 'iccvid.dll'
+index 1: type 63646976 handler 31337669 'iv31' flags 00000000 version 00000000 icversion 00000104 name '' description '' driver 'ir32_32.dll'
+index 2: type 63646976 handler 32337669 'iv32' flags 00000000 version 00000000 icversion 00000104 name '' description '' driver 'ir32_32.dll'
+index 3: type 63646976 handler 31347669 'iv41' flags 00000000 version 00000000 icversion 00000104 name '' description '' driver 'ir41_32.ax'
+index 4: type 63646976 handler 30357669 'iv50' flags 00000000 version 00000000 icversion 00000104 name '' description '' driver 'ir50_32.dll'
+index 5: type 63646976 handler 6376736D 'msvc' flags 00000000 version 00000000 icversion 00000104 name '' description '' driver 'msvidc32.dll'
+index 6: type 63646976 handler 39757679 'yvu9' flags 00000000 version 00000000 icversion 00000104 name '' description '' driver 'ir32_32.dll'
+index 7: none
+ICInfo(vidc, yvu9) = 1
+yvu9: type 63646976 handler 39757679 'yvu9' flags 00000000 version 00000000 icversion 00000104 name '' description '' driver 'ir32_32.dll'
+ICOpen(vidc, yvu9, decompress) = 0
+VIDC.YVU9=(none) written: 1
+done

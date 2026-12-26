@@ -44,6 +44,14 @@ impl DiskController {
         Ok(old_space(spc, free, bps, total))
     }
 
+    /// The work of counting free space since the emulator started: the
+    /// host folders counted, the files statted for their size, and the
+    /// host's own path stats and listings that counting them made.
+    pub fn free_space_work(&self) -> (u64, u64, u64, u64) {
+        let work = self.host_dirs.usage_work.get();
+        (work.folders, work.stats, work.host_stats, work.host_listings)
+    }
+
     /// The free space of `drive` (0 the current one, 1 A:) as AX=7303h
     /// tells it: (sectors per cluster, free clusters, bytes per sector,
     /// total clusters), whatever their size.
@@ -80,9 +88,16 @@ impl DiskController {
         }
         let (spc, bps, total) = d.kind.geometry();
         let (spc, bps, total) = (spc as u32, bps as u32, total as u32);
-        // Clusters of `spc` sectors the folder's files take, up to `cap`.
+        // Clusters of `spc` sectors the folder's files take, up to `cap`. A
+        // disc in a folder too large to count is a full one.
+        let (bytes, step) = match d.kind {
+            DriveKind::CdRom => (LARGE_DISC, LARGE_DISC / bps as u64),
+            _ if windows => (LARGE_HARD_DISK, WINDOWS_FREE_DROP),
+            _ => (LARGE_HARD_DISK, HARD_DISK_FREE_DROP),
+        };
+        let large = LargeUse { bytes, step };
         let used = |spc: u32, cap: u64| {
-            let count = |root: &Path| self.used_clusters(root, spc as u64 * bps as u64, cap);
+            let count = |root: &Path| self.used_clusters(root, spc as u64 * bps as u64, cap, large);
             d.host_root().map_or(0, count)
         };
         Ok(match d.kind {
@@ -96,7 +111,7 @@ impl DiskController {
             // free (`hard_disk_free`), in no more clusters than AH=36h
             // holds, so that it doesn't count in larger clusters
             // (`old_space`) and every 16 KB written shows. The built-in
-            // Windows sees between 1.75 and 3.75 GB free in 4 KB clusters
+            // Windows sees between 2.75 and 3.75 GB free in 4 KB clusters
             // (`windows_hard_disk_free`).
             DriveKind::HardDisk if windows => {
                 let spc = WINDOWS_SECTORS_PER_CLUSTER;
@@ -126,9 +141,12 @@ impl DiskController {
     /// Clusters occupied by the tree under `root` (one per directory plus
     /// each file rounded up), with folders' counts kept between calls
     /// (`HostDirCache::usage`). Stops counting once `cap` is reached so that
-    /// mounting a huge directory as a floppy stays cheap. Symlinks are not
-    /// followed.
-    fn used_clusters(&self, root: &Path, cluster_bytes: u64, cap: u64) -> u64 {
+    /// mounting a huge directory as a floppy stays cheap. Without a cap, a
+    /// tree of more folders or files than `COUNTED_FOLDERS` and
+    /// `COUNTED_FILES` isn't counted again: `large` of it is in use, and
+    /// what the guest changes from then on (`HostDirCache::large_tree`).
+    /// Symlinks are not followed.
+    fn used_clusters(&self, root: &Path, cluster_bytes: u64, cap: u64, large: LargeUse) -> u64 {
         // A file whose handle is kept after the guest closed it
         // (`ClosedFiles`) is still open for writing on the host.
         let kept = self.host_dirs.closed.paths();
@@ -141,17 +159,41 @@ impl DiskController {
             })
             .chain(kept.iter().map(PathBuf::as_path))
             .collect();
+        let large_tree = || {
+            self.host_dirs
+                .large_tree(root, cluster_bytes, large, &writing)
+        };
+        let limited = cap == u64::MAX;
+        if limited && let Some(used) = large_tree() {
+            return used;
+        }
+        let (most_dirs, most_files) = if limited {
+            self.host_dirs.count_limit(root)
+        } else {
+            (u64::MAX, u64::MAX)
+        };
+        let (mut seen_dirs, mut seen_files) = (0, 0);
         let mut used = 0u64;
         let mut pending = vec![root.to_path_buf()];
         while let Some(dir) = pending.pop() {
-            let (clusters, dirs) = self.host_dirs.usage(&dir, cluster_bytes, cap, || {
-                Self::dir_usage(&dir, cluster_bytes, cap, &writing)
+            let left = (most_dirs - seen_dirs, most_files - seen_files);
+            let (clusters, dirs, files) = self.host_dirs.usage(&dir, cluster_bytes, cap, || {
+                Self::dir_usage(&dir, cluster_bytes, cap, left, &writing)
             });
+            seen_dirs += dirs.len() as u64;
+            seen_files += files;
+            if limited && (seen_dirs > most_dirs || seen_files > most_files) {
+                self.host_dirs.found_tree(root, true);
+                return large_tree().unwrap_or(1);
+            }
             used += clusters + dirs.len() as u64;
             if used >= cap {
                 return cap;
             }
             pending.extend(dirs.iter().cloned());
+        }
+        if limited {
+            self.host_dirs.found_tree(root, false);
         }
         used
     }
@@ -163,12 +205,22 @@ impl DiskController {
     /// guest's, or one kept after the guest closed it), are statted: NTFS
     /// may leave what a handle still open wrote out of the size its
     /// listing gives, and the count would then depend on when it was
-    /// taken.
-    fn dir_usage(dir: &Path, cluster_bytes: u64, cap: u64, writing: &[&Path]) -> DirCount {
+    /// taken. It stops at one folder or file more than `left`, the
+    /// numbers of them still counted on the drive: where each file takes
+    /// a stat, one folder of a million files would hold the machine.
+    fn dir_usage(
+        dir: &Path,
+        cluster_bytes: u64,
+        cap: u64,
+        left: (u64, u64),
+        writing: &[&Path],
+    ) -> DirCount {
         let mut clusters = 0u64;
         let mut dirs = Vec::new();
         let mut files = HashMap::new();
         let mut complete = true;
+        let mut stats = 0;
+        let mut seen = 0;
         for entry in hostfs::read_dir(dir).unwrap_or_default() {
             if host_private(&entry.name.to_string_lossy()) {
                 continue;
@@ -178,13 +230,18 @@ impl DiskController {
             } else if let Some(len) = entry
                 .len
                 .filter(|_| !writing.contains(&entry.path.as_path()))
-                .or_else(|| entry.metadata().ok().filter(|m| m.is_file()).map(|m| m.len))
+                .or_else(|| {
+                    stats += 1;
+                    entry.metadata().ok().filter(|m| m.is_file()).map(|m| m.len)
+                })
             {
                 let taken = len.div_ceil(cluster_bytes);
                 clusters += taken;
+                seen += 1;
                 files.insert(entry.name, taken);
             }
-            if clusters + dirs.len() as u64 >= cap {
+            let folders = dirs.len() as u64;
+            if clusters + folders >= cap || folders > left.0 || seen > left.1 {
                 complete = false;
                 break;
             }
@@ -192,7 +249,9 @@ impl DiskController {
         DirCount {
             clusters,
             dirs: dirs.into(),
+            seen,
             files: complete.then_some(files),
+            stats,
         }
     }
 
@@ -287,8 +346,13 @@ impl DiskController {
             return Err(self.missing_error(filename));
         }
         self.check_writable(drive)?;
+        if crate::own_files::protects(&path) {
+            return Err(0x05);
+        }
         if let Ok(meta) = hostfs::metadata(&path) {
-            let want_ro = (attr & 0x01) != 0;
+            // Windows makes files in a read-only directory, which a Unix
+            // folder without the write permission doesn't allow.
+            let want_ro = (attr & 0x01) != 0 && !(cfg!(unix) && meta.is_dir);
             if meta.readonly != want_ro {
                 self.host_dirs.touched(&path);
                 // Ignore permission-set errors on systems where it's not supported.
@@ -350,6 +414,8 @@ impl DiskController {
         if !hostfs::is_dir(&parent_path) {
             return Err(0x03);
         }
+        // A name a recent read lacked is looked for again (`look_again`).
+        self.host_dirs.look_again();
         // Case-insensitive: MKDIR "Foo" should collide with existing "FOO".
         if let Some(existing) = self.find_existing_child(&parent_path, leaf) {
             let full = parent_path.join(existing);
@@ -363,6 +429,10 @@ impl DiskController {
             return Err(0x05);
         }
         let target = parent_path.join(self.entry_name(leaf));
+        if crate::own_files::protects(&target) {
+            return Err(0x05);
+        }
+        self.host_dirs.before_change(&target, || None);
         let created = hostfs::create_dir(&target);
         self.host_dirs.changed();
         self.host_dirs.touched(&target);
@@ -372,6 +442,37 @@ impl DiskController {
 
     /// DOS AH=3Ah: Remove an empty directory.
     pub fn remove_directory(&self, path: &str) -> Result<(), u8> {
+        self.remove_directory_inner(path, true).map(|_| ())
+    }
+
+    /// Remove an empty directory without DOS's per-drive current-directory
+    /// check, for Win32's RemoveDirectoryA (which compares the normalized
+    /// path string against the process's single current directory itself).
+    /// When a non-current drive's remembered current directory was removed
+    /// (or lay beneath it), clears it and returns that drive number.
+    pub fn remove_directory_for_win32(&mut self, path: &str) -> Result<Option<u8>, u8> {
+        let (drive_num, dos_form) =
+            self.long_name_call(|disk| disk.remove_directory_inner(path, false))?;
+        let matches_dir = |current: &str| {
+            current.eq_ignore_ascii_case(&dos_form)
+                || (current.as_bytes().get(dos_form.len()) == Some(&b'\\')
+                    && current.as_bytes()[..dos_form.len()]
+                        .eq_ignore_ascii_case(dos_form.as_bytes()))
+        };
+        let cleared = if drive_num != self.current_drive
+            && self.drive(drive_num).is_some_and(|d| matches_dir(&d.current_dir))
+        {
+            if let Some(d) = self.drives.get_mut(drive_num as usize).and_then(|d| d.as_mut()) {
+                d.current_dir.clear();
+            }
+            Some(drive_num)
+        } else {
+            None
+        };
+        Ok(cleared)
+    }
+
+    fn remove_directory_inner(&self, path: &str, check_current: bool) -> Result<(u8, String), u8> {
         // It has the system files, whether the drive has it or not.
         if self.holds_system_files(path) {
             return Err(0x05);
@@ -390,7 +491,8 @@ impl DiskController {
                 Err(_) => return Err(0x03),
             }
             self.check_writable(drive_num)?;
-            if self.drive(drive_num).is_some_and(|d| canonical_path(&parts) == d.current_dir) {
+            let dos_form = canonical_path(&parts);
+            if check_current && self.drive(drive_num).is_some_and(|d| dos_form == d.current_dir) {
                 return Err(0x10);
             }
             // The root, when it isn't the current directory, stays as on
@@ -398,9 +500,15 @@ impl DiskController {
             if parts.is_empty() {
                 return Err(0x05);
             }
-            return volume.rmdir(&parts);
+            volume.rmdir(&parts)?;
+            return Ok((drive_num, dos_form));
         }
-        let (host_path, dos_form) = self.resolve_names_on(drive_num, rest).ok_or(0x03)?;
+        let Some((host_path, dos_form)) = self.resolve_names_on(drive_num, rest) else {
+            if !check_current {
+                self.check_writable(drive_num)?;
+            }
+            return Err(0x03);
+        };
         if hostfs::is_file(&host_path) {
             return Err(0x05);
         }
@@ -409,21 +517,36 @@ impl DiskController {
         }
         self.check_writable(drive_num)?;
         // DOS error 0x10 = "attempt to remove current directory".
-        if self.drive(drive_num).is_some_and(|d| dos_form.eq_ignore_ascii_case(&d.current_dir)) {
+        if check_current
+            && self.drive(drive_num).is_some_and(|d| dos_form.eq_ignore_ascii_case(&d.current_dir))
+        {
             return Err(0x10);
         }
+        // Never remove a mounted drive's root folder on the host.
+        if dos_form.is_empty() {
+            return Err(0x05);
+        }
+        if crate::own_files::protects(&host_path) {
+            return Err(0x05);
+        }
         self.host_dirs.closed.drop_under(&host_path);
+        self.host_dirs
+            .before_change(&host_path, || Some(Size::Folder));
         let removed = hostfs::remove_dir(&host_path);
+        crate::own_files::forget_folders();
         self.host_dirs.changed();
         self.host_dirs.touched(&host_path);
         if removed.is_ok() {
+            self.host_dirs.removed(&host_path);
             self.host_aliases.removed(&host_path);
             self.host_aliases.touched(&host_path);
         }
-        removed.map_err(|e| match e.kind() {
-            std::io::ErrorKind::NotFound => 0x03,
-            _ => 0x05, // Access denied (e.g. not empty)
-        })
+        removed
+            .map(|()| (drive_num, dos_form))
+            .map_err(|e| match e.kind() {
+                std::io::ErrorKind::NotFound => 0x03,
+                _ => 0x05, // Access denied (e.g. not empty)
+            })
     }
 
     /// Case-insensitive lookup of a child by name in a host directory, by
@@ -437,7 +560,7 @@ impl DiskController {
     /// builds which kept the padding made, rather than make a second
     /// entry beside it that hides it from opens.
     pub(super) fn find_existing_child(&self, parent: &Path, name: &str) -> Option<std::ffi::OsString> {
-        if let (_, Some((host, _))) = self.find_host_entry(parent, name) {
+        if let Ok((_, Some((host, _)))) = self.find_host_entry(parent, name) {
             return Some(host.into());
         }
         let upper = name.to_uppercase();
@@ -611,8 +734,9 @@ impl DiskController {
             let entry = listed.into_iter().nth(search_index).ok_or(0x12)?;
             return Ok((entry, search_index + 1));
         };
-        let slots = self.host_dirs.search(key, search_index, || {
-            self.list_directory(search_spec, search_attr)
+        let slots = self.host_dirs.search(key, search_index, |stats| {
+            let listed = self.list_drive_directory(search_spec, search_attr, None, Some(stats));
+            self.with_system_entries(search_spec, search_attr, listed)
         })?;
         slots
             .iter()
@@ -760,8 +884,77 @@ impl DiskController {
         search_spec: &str,
         search_attr: u16,
     ) -> Result<Vec<DosDirEntry>, u8> {
-        let listed = self.list_drive_directory(search_spec, search_attr, None);
+        let listed = self.list_drive_directory(search_spec, search_attr, None, None);
         self.with_system_entries(search_spec, search_attr, listed)
+    }
+
+    /// `list_directory`, with each entry of a disc held in memory by the
+    /// name an ordinary DOS open finds it by that fits the search: its
+    /// long name where that is an 8.3 name with another extension than
+    /// the DOS name's, such as a remastered disc's Joliet "SETUP.EXE" for
+    /// the primary tree's SETUP_44, else its DOS name. Tab completion
+    /// offers these, so that it finds the programs such a disc has. DIR
+    /// and FindFirst keep the DOS names, as MSCDEX gives them.
+    pub fn list_directory_by_open_names(
+        &self,
+        search_spec: &str,
+        search_attr: u16,
+    ) -> Result<Vec<DosDirEntry>, u8> {
+        let mut entries = self.list_directory(search_spec, search_attr)?;
+        let normalized = search_spec.replace('/', "\\");
+        let Some((drive_num, rest)) = self.split_drive(&normalized) else {
+            return Ok(entries);
+        };
+        let Some(drive) = self.drive(drive_num) else {
+            return Ok(entries);
+        };
+        let Some(files) = drive.tree() else {
+            return Ok(entries);
+        };
+        if !self.opens_long_names(drive) {
+            return Ok(entries);
+        }
+        let (dir_str, pattern) = Self::dir_and_pattern(rest);
+        let dir = self.memory_path(drive, dir_str);
+        // (DOS name, the long name it is opened by), for the entries an
+        // open finds by their long name where that is a whole 8.3 name
+        // that fits the search, not one cut to fit, and where the DOS name
+        // can't stand for the file: its extension isn't the long name's
+        // (SETUP_44 for SETUP.EXE). A DOS name with the long name's
+        // extension (WIN_95.EXE for "Win-95.exe") is the one to offer: a
+        // program run by its long name gets that name in its environment
+        // block (`exec::find_program`), and FindFirst and MSCDEX's
+        // directory entry call look up DOS names only.
+        let extension = |name: &str| {
+            name.rsplit_once('.')
+                .map(|(_, ext)| ext.to_ascii_uppercase())
+        };
+        let opened: HashMap<String, String> = files
+            .found_by_long_name(&dir)
+            .into_iter()
+            .filter_map(|(dos, long)| {
+                let name = fat::canonical_name(&long)?;
+                let whole = name.is_ascii() && name == long.to_ascii_uppercase();
+                let needed = extension(&dos) != extension(&name);
+                (whole && needed && Self::matches_pattern(&name, pattern)).then_some((dos, name))
+            })
+            .collect();
+        if opened.is_empty() {
+            return Ok(entries);
+        }
+        // The whole directory, as the entries offered by their long names
+        // may not fit the search by their DOS names.
+        let prefix = &normalized[..normalized.len() - pattern.len()];
+        let whole = self.list_directory(&format!("{}*.*", prefix), search_attr)?;
+        entries.retain(|e| !opened.contains_key(&e.filename));
+        for mut entry in whole {
+            let Some(name) = opened.get(&entry.filename) else {
+                continue;
+            };
+            entry.filename = name.clone();
+            entries.push(entry);
+        }
+        Ok(entries)
     }
 
     /// `list_directory`, where the caller wants only the entries `wanted`
@@ -775,17 +968,19 @@ impl DiskController {
         search_attr: u16,
         wanted: &NameFilter,
     ) -> Result<Vec<DosDirEntry>, u8> {
-        let listed = self.list_drive_directory(search_spec, search_attr, Some(wanted));
+        let listed = self.list_drive_directory(search_spec, search_attr, Some(wanted), None);
         self.with_system_entries(search_spec, search_attr, listed)
     }
 
     /// The entries of the drive's own matching a search spec, on a host
-    /// drive only those `wanted` takes.
+    /// drive only those `wanted` takes, and as `stats` has them for a
+    /// search that goes on (`HostStats`).
     fn list_drive_directory(
         &self,
         search_spec: &str,
         search_attr: u16,
         wanted: Option<&NameFilter>,
+        mut stats: Option<&mut HostStats>,
     ) -> Result<Vec<DosDirEntry>, u8> {
         let normalized = search_spec.replace('/', "\\");
         let (drive_num, rest) = self.split_drive(&normalized).ok_or(0x03)?;
@@ -795,7 +990,7 @@ impl DiskController {
         // label wherever it looks, as DOS 3 and later do; a disk without
         // a label has none to find.
         let label = || {
-            Some(drive.label.as_str())
+            Some(drive.shown_label())
                 .filter(|label| !label.is_empty())
                 .map(Self::label_entry)
         };
@@ -861,6 +1056,7 @@ impl DiskController {
                 }
                 let (dos_time, dos_date) = match (node, dir_record) {
                     (Some(Node::Extent(extent)), _) => (extent.time, extent.date),
+                    (Some(Node::Fetched(file)), _) => (file.time, file.date),
                     (None, Some(record)) => (record.time, record.date),
                     _ => (MEMORY_TIME, MEMORY_DATE),
                 };
@@ -885,9 +1081,14 @@ impl DiskController {
         }
         let is_host_root = drive.host_root() == Some(host_dir.as_path());
         let media_ro = !drive.writable();
+        let keep = |long: &str, dos: &str| wanted.is_none_or(|w| (w.keep)(long, dos));
 
+        // "." and ".." go where the caller takes them, as the folder's
+        // entries do, so that a search that finds nothing lists nothing
+        // (`find_entries` then reads no long names).
         if !is_host_root {
-            valid_entries.extend(Self::dot_entries(pattern, search_attr, [(0, 0); 2]));
+            let dots = Self::dot_entries(pattern, search_attr, [(0, 0); 2]);
+            valid_entries.extend(dots.filter(|dot| keep(&dot.filename, &dot.filename)));
         }
 
         // The folder may have changed without its time moving
@@ -895,59 +1096,129 @@ impl DiskController {
         // stats every match anyway, so the read adds little. A search for
         // one name looks it up as a path does: the folder is read again
         // when nothing kept has it, unless a recent read hadn't it either.
-        let keep = |long: &str, dos: &str| wanted.is_none_or(|w| (w.keep)(long, dos));
-        let entries = if let Some(name) = wanted.and_then(|w| w.name) {
+        let listed = if wanted.is_some_and(|w| w.name.is_some()) {
             let find = |entries: &[(String, String)]| {
                 entries.iter().any(|(l, d)| keep(l, d)).then_some(())
             };
-            self.find_host_where(&host_dir, name, find).0
+            self.find_host_where(&host_dir, find).map(|(entries, _)| entries)
         } else if pattern.contains(['*', '?']) {
-            let (entries, kept) = self.host_entries(&host_dir);
-            if kept {
-                self.host_dirs.reread(&host_dir, || self.read_host_entries(&host_dir))
-            } else {
-                entries
+            match self.host_entries(&host_dir) {
+                Ok((_, true)) => {
+                    self.host_dirs.reread(&host_dir, || self.read_host_entries(&host_dir))
+                }
+                listed => listed.map(|(entries, _)| entries),
             }
         } else {
             let (name, ext) = Self::pattern_fields(pattern);
             let name = if ext.is_empty() { name } else { format!("{}.{}", name, ext) };
-            self.find_host_entry(&host_dir, &name).0
+            self.find_host_entry(&host_dir, &name).map(|(entries, _)| entries)
         };
+        // A folder the host can't list fails the call instead of listing
+        // as empty: path not found (03h) for a folder gone since, access
+        // denied (05h) where the host refuses it.
+        let entries = listed.map_err(|e| match e.kind() {
+            std::io::ErrorKind::NotFound => 0x03,
+            _ => 0x05,
+        })?;
+        // A search for one name with a "~" that no entry's alias is finds
+        // the entry DOSBox's rule gives that alias, as a path does
+        // (`host_entry_named`), listed by the alias it has.
+        let old_alias;
+        let pattern = if !pattern.contains(['*', '?'])
+            && pattern.contains('~')
+            && !entries.iter().any(|(_, dos)| Self::matches_pattern(dos, pattern))
+            && let Some((_, dos)) = self.host_entry_named(&host_dir, &entries, pattern)
+        {
+            old_alias = dos;
+            old_alias.as_str()
+        } else {
+            pattern
+        };
+        // Files the guest changed through a handle still open, with the
+        // time that handle gives (`written_times`): seldom any.
+        let written = self.written_times();
         for (original_name, final_name) in entries.iter() {
             // The name decides first: a stat per entry is what a listing
             // costs, and a search for one name needs only its own.
             if !Self::matches_pattern(final_name, pattern) || !keep(original_name, final_name) {
                 continue;
             }
-            let Ok(metadata) = hostfs::metadata(host_dir.join(original_name)) else {
+            let ask =
+                || self.stat_host_entry(&host_dir, original_name, final_name, media_ro, &written);
+            let entry = match stats.as_deref_mut() {
+                Some(stats) => stats.entry(original_name, final_name, ask),
+                None => ask(),
+            };
+            let Some(entry) = entry else {
                 continue;
             };
-
-            let is_dir = metadata.is_dir;
-            let is_readonly = media_ro || metadata.readonly;
-            let mut file_attr: u8 = if is_dir { 0x10 } else { 0x20 };
-            if is_readonly {
-                file_attr |= 0x01;
-            }
-
-            if (file_attr as u16 & restricted_bits) & !search_attr != 0 {
+            if (entry.attr as u16 & restricted_bits) & !search_attr != 0 {
                 continue;
             }
-
-            let (dos_time, dos_date) = system_time_to_dos(metadata.modified.unwrap_or(std::time::SystemTime::now()));
-
-            valid_entries.push(DosDirEntry {
-                filename: final_name.clone(),
-                size: metadata.len as u32,
-                is_dir,
-                is_readonly,
-                dos_time,
-                dos_date,
-                attr: file_attr,
-            });
+            valid_entries.push(entry);
         }
 
         Ok(valid_entries)
+    }
+
+    /// The entry `name` of the host folder `dir` as the host has it now,
+    /// listed by the DOS name `dos`, on a drive that is read-only
+    /// (`media_ro`) or not, with the times of the files being written
+    /// (`written_times`). None for one the host won't stat (gone since the
+    /// folder was read, or its access denied), which isn't listed.
+    fn stat_host_entry(
+        &self,
+        dir: &Path,
+        name: &str,
+        dos: &str,
+        media_ro: bool,
+        written: &[(PathBuf, std::time::SystemTime)],
+    ) -> Option<DosDirEntry> {
+        let host_path = dir.join(name);
+        let metadata = match hostfs::metadata(&host_path) {
+            Ok(metadata) => metadata,
+            Err(e) => {
+                if e.kind() != std::io::ErrorKind::NotFound {
+                    self.note_listing(format!(
+                        "[DISK] Warning: {} in the host folder {} can't be read, \
+                         and isn't listed: {}",
+                        name,
+                        crate::mount::display_host_path(dir),
+                        e
+                    ));
+                }
+                return None;
+            }
+        };
+
+        let is_dir = metadata.is_dir;
+        let is_readonly = media_ro || metadata.readonly;
+        let mut attr: u8 = if is_dir { 0x10 } else { 0x20 };
+        if is_readonly {
+            attr |= 0x01;
+        }
+
+        let modified = written
+            .iter()
+            .filter(|(path, _)| *path == host_path)
+            .map(|&(_, at)| at)
+            .max()
+            .or(metadata.modified);
+        // The time now, as `hosttime` has it, where the host gives no
+        // time: `SystemTime::now` panics in the browser, where the server
+        // directories' drives are listed here too.
+        let modified = modified.unwrap_or_else(|| crate::hosttime::now().into());
+        let (dos_time, dos_date) = system_time_to_dos(modified);
+
+        Some(DosDirEntry {
+            filename: dos.to_string(),
+            size: metadata.len as u32,
+            is_dir,
+            is_readonly,
+            dos_time,
+            dos_date,
+            attr,
+        })
     }
 }
 
@@ -1002,17 +1273,30 @@ const HARD_DISK_MIN_FREE: u64 = 0x8000;
 /// before it goes back up: from 65,517 down to `HARD_DISK_MIN_FREE`.
 const HARD_DISK_FREE_DROP: u64 = HARD_DISK_CLUSTERS as u64 - HARD_DISK_MIN_FREE;
 
+/// The bytes in use on a folder hard disk with too many files to count
+/// (`HostDirCache::large_tree`): little of a step of the free space
+/// (`hard_disk_free`, `windows_hard_disk_free`), so that most of the free
+/// space is there to install into, and enough that deleting files makes it
+/// grow.
+const LARGE_HARD_DISK: u64 = 64 << 20;
+
+/// The bytes on a disc made of a folder with too many files to count: a
+/// full CD-ROM of 74 minutes.
+const LARGE_DISC: u64 = 333_000 * 2048;
+
 /// The sectors in a cluster of a folder hard disk as the built-in Windows
 /// sees it: 4 KB, as FAT32 has on the disks of up to 8 GB of the time.
 const WINDOWS_SECTORS_PER_CLUSTER: u32 = 8;
 
 /// The free 4 KB clusters of a hard disk made of a host folder as the
 /// built-in Windows sees it (`windows_free_space`), `used` of them in
-/// use: 3.75 GB less what was written since the last 2 GB, so that free
+/// use: 3.75 GB less what was written since the last 1 GB, so that free
 /// space drops cluster by cluster as files are written and stays above
-/// 1.75 GB, whatever the folder holds. That is room for an install of
-/// 1.6 GB, Omikron's Full one, as a disk of the time had. It stays
-/// below 4 GB, so a program that reads only the low 32 bits of
+/// 2.75 GB, whatever the folder holds. That is room for any install of
+/// up to 2.75 GB, such as Silent Hill 2's 2.2 GB with its films on the
+/// hard disk (#3171) or Need for Speed Underground 2's 2 GB. A larger
+/// one fits only while less of the last 1 GB is in use. It stays below
+/// 4 GB, so a program that reads only the low 32 bits of
 /// GetDiskFreeSpaceExA's numbers still sees it all. GetDiskFreeSpaceA
 /// gives at most 2 GB of it (`old_space`), as Windows 95 and 98 do.
 pub(super) fn windows_hard_disk_free(used: u64) -> u32 {
@@ -1023,9 +1307,9 @@ pub(super) fn windows_hard_disk_free(used: u64) -> u32 {
 /// 3.75 GB in 4 KB clusters (`windows_hard_disk_free`).
 const WINDOWS_FREE_MOST: u64 = 0xF_0000;
 
-/// How far that free space drops before it goes back up, 2 GB in 4 KB
+/// How far that free space drops before it goes back up, 1 GB in 4 KB
 /// clusters (`windows_hard_disk_free`).
-const WINDOWS_FREE_DROP: u64 = 0x8_0000;
+const WINDOWS_FREE_DROP: u64 = 0x4_0000;
 
 /// The sectors in a CD's cluster as Windows 95 and 98 report them, 32 KB
 /// of 2048-byte sectors (`windows_free_space`).

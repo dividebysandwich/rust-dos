@@ -8,8 +8,9 @@
 
 use iced_x86::{Decoder, DecoderOptions, Instruction};
 
+use crate::host_guard::Actor;
 use crate::bus::{Bus, GEN_SHIFT};
-use crate::command::{CommandDispatcher, split_command};
+use crate::command::{CommandDispatcher, split_command, unquote};
 use crate::cpu::{ATTR_DB, CR0_PG, Cpu, CpuFlags, CpuState, Fault, IntSource, SHELL_SEGMENT, Seg};
 use crate::dynrec::{DynState, Run};
 use crate::instr_cache::InstrCache;
@@ -245,6 +246,12 @@ fn run<const HOT: bool, const DYN: bool, const PROF: bool>(cpu: &mut Cpu, fetch:
             }
         }
 
+        // A batch that takes the host long hands over its sound so far.
+        if cpu.bus.audio_feed.looks.wanted() {
+            crate::soundwatch::look(cpu);
+            continue;
+        }
+
         if deliver_interrupts(cpu) {
             if cpu.bus.observe.watching() {
                 crate::idle::interrupted(cpu);
@@ -280,6 +287,23 @@ fn run<const HOT: bool, const DYN: bool, const PROF: bool>(cpu: &mut Cpu, fetch:
                 Shell::Handled => continue,
                 Shell::Reloaded => return StopReason::ShellReloaded,
             }
+        }
+
+        // HLT: the processor stays halted until an interrupt, a debug
+        // exception or a reset (Intel SDM Vol. 2A, HLT). A timer event
+        // that raised none passes the time to the next one, and the
+        // program doesn't go on. A reset the machine's reset button or
+        // the debugger asked for comes now: no instruction ends for
+        // `finish_instruction` to find it after.
+        if cpu.state == CpuState::Halted {
+            if cpu.bus.reset_requested {
+                finish_instruction(cpu);
+            } else if mouse_moved(cpu) {
+                cpu.state = CpuState::Running;
+            } else {
+                cpu.bus.clock.skip_to_deadline();
+            }
+            continue;
         }
 
         // An instruction in an interrupt shadow runs on its own, as the
@@ -352,8 +376,10 @@ fn held(cpu: &mut Cpu) -> bool {
 
 impl Cpu {
     /// Execute one step: service a due timer, deliver a pending hardware
-    /// interrupt, or run one instruction or emulator service trap. The
-    /// shell's command hand-off is left to `run_batch`.
+    /// interrupt, or run one instruction or emulator service trap. A
+    /// halted CPU that takes no interrupt passes the time to the next
+    /// timer event, as `run_batch` passes it. The shell's command hand-off
+    /// is left to `run_batch`.
     pub fn step(&mut self) {
         if self.bus.clock.icount >= self.bus.clock.deadline {
             self.bus.service_timers();
@@ -366,10 +392,17 @@ impl Cpu {
         self.bus.refresh_irq();
         match self.state {
             CpuState::Running => {}
-            // HLT: only an interrupt resumes execution.
+            // HLT: only an interrupt or a reset resumes execution. Without
+            // either, the time goes on to the next timer event, which the
+            // next step services. With no event scheduled (a CPU stepped
+            // by itself, outside a batch) the time stays where it is.
             CpuState::Halted => {
-                if deliver_interrupts(self) {
+                if self.bus.reset_requested {
+                    finish_instruction(self);
+                } else if mouse_moved(self) || deliver_interrupts(self) {
                     self.state = CpuState::Running;
+                } else if self.bus.clock.deadline != u64::MAX {
+                    self.bus.clock.skip_to_deadline();
                 }
                 return;
             }
@@ -450,6 +483,7 @@ fn deliver_pending(cpu: &mut Cpu) -> bool {
     // interrupt still in service.
     if let Some(irq) = cpu.bus.pic_pending_irq() {
         let _profile = profile::zone(profile::Zone::Irq);
+        cpu.interrupts_taken += 1;
         if let Some(p) = &mut cpu.bus.profile {
             p.irqs[irq as usize & 15] += 1;
         }
@@ -460,12 +494,17 @@ fn deliver_pending(cpu: &mut Cpu) -> bool {
             let entry = cpu.ivt_base().wrapping_add(real as u32 * 4);
             if cpu.read_linear_u16(entry) == 0 && cpu.read_linear_u16(entry.wrapping_add(2)) == 0 {
                 // No handler installed — drop the IRQ rather than spinning on it.
+                // The processor took it, which ends a HLT.
                 cpu.bus.pic_drop(irq);
+                if cpu.state == CpuState::Halted {
+                    cpu.state = CpuState::Running;
+                }
                 return true;
             }
         }
+        // Delivery ends a HLT (`Cpu::deliver_interrupt`) and leaves a
+        // program's exit (RebootShell) waiting for the shell.
         cpu.bus.pic_acknowledge(irq);
-        cpu.state = CpuState::Running;
         let (eip, esp) = (cpu.eip(), cpu.esp());
         if let Err(fault) = cpu.deliver_interrupt(vector, IntSource::External, None) {
             cpu.set_eip(eip);
@@ -476,8 +515,17 @@ fn deliver_pending(cpu: &mut Cpu) -> bool {
     }
 
     // Mouse event handler installed with INT 33h AX=000C, called in real
-    // mode (reflected there for a DPMI client in protected mode).
+    // mode (reflected there for a DPMI client in protected mode). The
+    // built-in driver calls it in place of the handler of the IRQ a real
+    // driver unmasks for the mouse, so a call ends a HLT, whatever the
+    // PICs' masks (#4025).
     let called = crate::mouse::deliver_callback(cpu);
+    if called {
+        cpu.interrupts_taken += 1;
+        if cpu.state == CpuState::Halted {
+            cpu.state = CpuState::Running;
+        }
+    }
     cpu.bus.refresh_irq();
     called
 }
@@ -504,7 +552,7 @@ fn shell_services(cpu: &mut Cpu) -> Shell {
     // the next and feed it through the same path as a typed command. The
     // line is echoed at a synthesized prompt, MS-DOS style, unless ECHO is
     // off or it begins with '@'. Ctrl+C ends the batch files.
-    let mut from_batch = false;
+    let mut from_batch = None;
     if cpu.pending_command.is_none() && cpu.batch.is_active() && cpu.shell_wait.is_none() && cpu.at_shell_prompt() {
         if take_ctrl_c(cpu) {
             cpu.batch.clear();
@@ -512,7 +560,7 @@ fn shell_services(cpu: &mut Cpu) -> Shell {
         } else if let Some(line) = cpu.batch.next_line(&cpu.environment) {
             crate::shell::echo_batch_line(cpu, &line);
             cpu.pending_command = Some(line.text);
-            from_batch = true;
+            from_batch = Some(line.by);
             cpu.bus.clock.stall(BATCH_LINE_NS);
         }
     }
@@ -521,19 +569,31 @@ fn shell_services(cpu: &mut Cpu) -> Shell {
     // instruction.)
     if cpu.pending_command.is_some() {
         let cmd = cpu.pending_command.take().unwrap();
-        cpu.bus.disk_io.clear();
+        cpu.bus.clear_disk_time();
+        // The shell may wait at its HLT (PAUSE, CHOICE): the command
+        // runs from here, not after an interrupt.
+        if cpu.state == CpuState::Halted {
+            cpu.state = CpuState::Running;
+        }
         // A batch file a batch line starts takes the place of the one
         // running.
-        cpu.batch.dispatching = from_batch;
+        cpu.batch.dispatching = from_batch.is_some();
+        // Once a program has run, what is typed can be its.
+        let typed = if cpu.guest_ran { Actor::Guest } else { Actor::Host };
+        cpu.actor = from_batch.unwrap_or(typed);
         run_command_line(cpu, &cmd);
         cpu.batch.dispatching = false;
-        if from_batch {
+        if from_batch.is_some() {
             cpu.batch.settle();
         }
         // A program loaded from a slow disk starts once it's read.
-        let disk_time = cpu.bus.disk_io.take_pending();
-        if disk_time > 0 && cpu.state == CpuState::Running {
-            crate::diskio::wait_before(cpu, disk_time);
+        if cpu.state == CpuState::Running {
+            let disk_time = cpu.bus.disk_io.take_pending();
+            if disk_time > 0 {
+                crate::diskio::wait_before(cpu, disk_time);
+            }
+        } else {
+            cpu.bus.clear_disk_time();
         }
         return Shell::Handled;
     }
@@ -580,22 +640,91 @@ pub fn run_command_line(cpu: &mut Cpu, cmd: &str) {
     if stages.len() > 1 {
         return start_pipe(cpu, &stages);
     }
-    let (cmd, redirect) = take_redirections(cmd);
+    // The command that an IF or FOR runs makes the redirections of the line.
+    // For FOR that is what Windows 98 SE does. For IF it is a chosen
+    // departure: there the file after `>` is made before IF looks, so that
+    // `IF NOT EXIST X ECHO Y > X` finds X and writes nothing, and one whose
+    // condition is false still makes the file (fixtures/probe-quoted-names,
+    // [377] to [380]). Here such a line in a player's batch file does what it
+    // says, and a false condition empties no file.
+    let name = split_command(cmd).0;
+    let inner = ["IF", "FOR"].iter().any(|n| name.eq_ignore_ascii_case(n));
+    let (typed, mut redirect) = match inner {
+        true => (cmd.to_string(), Redirections::default()),
+        false => split_redirections(cmd),
+    };
+    let cmd = typed.trim_end().to_string();
     let (command, args) = split_command(&cmd);
-    if command.is_empty() {
+    // What a program gets for its command tail has the blanks at the end
+    // of the line too.
+    let tail = &typed[cmd.len() - args.len()..];
+    if names_nothing(cpu, command, args) {
         return;
     }
 
-    if redirect.output.is_some() {
-        cpu.stdout_capture = Some(Vec::new());
+    // A built-in's output redirected to CON is still the console, as
+    // COMMAND.COM finds with IOCTL: CLS clears it, and DIR /P waits at each
+    // screenful.
+    let to_console = redirect.output.as_ref().is_some_and(|(path, _)| {
+        crate::disk::char_device(path) == Some(crate::disk::CharDevice::Con)
+    });
+    // The output file is the one that the name means now, before a CD or a
+    // change of the drive.
+    let folder = redirect.output.as_ref().and_then(|(path, _)| {
+        by_names_of(cpu, &redirect, |cpu| cpu.bus.disk.qualify_directory(path))
+    });
+    if let Some((path, _)) = &mut redirect.output
+        && crate::disk::char_device(path).is_none()
+        && let Some(folder) = folder
+    {
+        let name = path.rfind(['\\', '/', ':']).map_or(0, |i| i + 1);
+        *path = format!("{}\\{}", folder.trim_end_matches('\\'), &path[name..]);
     }
-    // What a built-in reads (the command line of an IF or FOR passes it
-    // on to the command it runs).
+    // A file to read that isn't there, or one to write that can't be made,
+    // and nothing runs (fixtures/probe-quoted-names).
+    if let Some(path) = &redirect.input
+        && crate::disk::char_device(path).is_none()
+        && by_names_of(cpu, &redirect, |cpu| cpu.bus.disk.file_data(path)).is_none()
+    {
+        crate::video::print_string(cpu, "File not found\r\n");
+        return;
+    }
+    // The output file is made before the command runs and before a program
+    // is looked for, as COMMAND.COM and DOSBox make it: for a program, for
+    // a batch file (whose output still goes to the screen) and for a
+    // command that isn't found, whose message stays on the screen. Wolf
+    // runs `POWER.EXE > C:POWERFL` through COMMAND.COM and opens the file
+    // whether POWER.EXE was there or not.
+    //
+    // Before a built-in, a file that is there keeps what it has until the
+    // output replaces it. COMMAND.COM empties it first, so that
+    // `SORT <LIST.TXT >LIST.TXT` loses the list, which rust-dos has always
+    // sorted in place.
+    let keeps = crate::command::is_builtin(command);
+    if let Some((path, append)) = &redirect.output
+        && !by_names_of(cpu, &redirect, |cpu| create_output(&mut cpu.bus, path, *append || keeps))
+    {
+        crate::video::print_string(cpu, "File creation error\r\n");
+        return;
+    }
+    // What a built-in reads (a CALL passes it on to the command it runs).
     let outer_input = cpu.stdin_redirect.clone();
     if let Some(path) = &redirect.input {
-        cpu.stdin_redirect = redirected_input(cpu, path);
+        cpu.stdin_redirect = by_names_of(cpu, &redirect, |cpu| redirected_input(cpu, path));
     }
-    let builtin = CommandDispatcher::new().dispatch(cpu, command, args);
+    if redirect.output.is_some() && !to_console {
+        cpu.stdout_capture = Some(Vec::new());
+    }
+    // What the command mounts, and what lies beside that, is opened for the
+    // player or for what the machine was given (beside.rs).
+    let _opening = match cpu.actor {
+        Actor::Host => crate::beside::Opening::as_player(),
+        Actor::Guest => crate::beside::Opening::of_given(&cpu.bus.disk.guard),
+    };
+    // A built-in that runs another command line hands on all of it.
+    let given = if crate::command::runs_a_line(command) { tail } else { args };
+    let builtin = CommandDispatcher::new().dispatch(cpu, command, given);
+    cpu.bus.log_listing_notes();
     if builtin
         && redirect.input.is_some()
         && let Some(input) = cpu.stdin_redirect.clone()
@@ -606,30 +735,25 @@ pub fn run_command_line(cpu: &mut Cpu, cmd: &str) {
     if let Some(captured) = cpu.stdout_capture.take()
         && builtin
     {
-        write_redirected(cpu, &redirect, &captured);
+        by_names_of(cpu, &redirect, |cpu| {
+            write_redirected(cpu, &redirect, &captured)
+        });
     }
     if builtin {
         // Built-in command executed. The shell continues.
         return;
     }
 
-    // With `almanac_auto`, the program waits for its settings first.
+    // With `almanac`, the program waits for its settings first.
     let plain = redirect.input.is_none() && redirect.output.is_none();
     if plain && crate::almanac::ask_first(cpu, &cmd, command) {
         return;
     }
-    // The output file is made before the program is looked for, as
-    // COMMAND.COM and DOSBox make it: for a program, for a batch file
-    // (whose output still goes to the screen) and for a command that isn't
-    // found, whose message stays on the screen. Wolf runs
-    // `POWER.EXE > C:POWERFL` through COMMAND.COM and opens the file
-    // whether POWER.EXE was there or not.
-    if let Some((path, append)) = &redirect.output {
-        create_output(&mut cpu.bus, path, *append);
-    }
-    match start(cpu, command, args.trim(), false, false) {
+    match start(cpu, command, tail, false, false) {
         None => bad_command(cpu),
-        Some(Started::Program) => redirect_program(cpu, &redirect),
+        Some(Started::Program) => {
+            by_names_of(cpu, &redirect, |cpu| redirect_program(cpu, &redirect));
+        }
         Some(Started::Batch) => {}
     }
 }
@@ -668,28 +792,32 @@ fn start_pipe(cpu: &mut Cpu, stages: &[String]) {
         return crate::video::print_string(cpu, "Intermediate file error during pipe\r\n");
     };
     // The pipe's redirections go after the command's own, and take their
-    // place.
+    // place. No blank comes before them, as a program's command tail would
+    // have it.
     let lines = (1..stages.len())
         .map(|i| match files.get(i) {
-            Some(output) => format!("{} <{} >{}", stages[i].trim_end(), files[i - 1], output),
-            None => format!("{} <{}", stages[i].trim_end(), files[i - 1]),
+            Some(output) => format!("{}<{}>{}", stages[i], files[i - 1], output),
+            None => format!("{}<{}", stages[i], files[i - 1]),
         })
         .collect();
     // Before the first command runs: a batch file or FOR it starts goes on
     // top, and the pipe on after it.
-    cpu.batch.push_pipe(lines, files.clone());
-    run_command_line(cpu, &format!("{} >{}", stages[0].trim_end(), files[0]));
+    cpu.batch.push_pipe(lines, files.clone(), cpu.actor);
+    run_command_line(cpu, &format!("{}>{}", stages[0], files[0]));
 }
 
 /// `count` new, empty files for a pipe, PIPEn.$$$: in the directory TEMP
 /// (or TMP) names, else at the root of the current drive, else of C:.
-/// None if they can't be made.
+/// None if they can't be made. The directory is in 8.3 names, since a
+/// redirection's name ends at a blank (`split_redirections`), as
+/// `SET TEMP=C:/My Temp` has.
 fn pipe_files(cpu: &mut Cpu, count: usize) -> Option<Vec<String>> {
     let current = crate::disk::drive_letter(cpu.bus.disk.get_current_drive());
     let directories = [cpu.get_env("TEMP"), cpu.get_env("TMP")]
         .into_iter()
         .flatten()
         .filter(|dir| cpu.bus.disk.is_directory(dir))
+        .map(|dir| crate::win32::kernel32::path::short_path(cpu, dir))
         .map(|dir| dir.trim_end_matches('\\').to_string())
         .chain([format!("{}:", current), "C:".to_string()]);
     for directory in directories.collect::<Vec<_>>() {
@@ -715,9 +843,17 @@ fn pipe_files(cpu: &mut Cpu, count: usize) -> Option<Vec<String>> {
     None
 }
 
+/// Run `call`, which opens or makes the files of `redirect`, as a long-name
+/// call if their names are in quotes.
+fn by_names_of<R>(cpu: &mut Cpu, redirect: &Redirections, call: impl FnOnce(&mut Cpu) -> R) -> R {
+    let was = cpu.bus.disk.set_long_name_call(redirect.quoted);
+    let result = call(cpu);
+    cpu.bus.disk.set_long_name_call(was);
+    result
+}
+
 /// What a built-in reads from `<file`: the file, nothing from a device
-/// other than CON (or a file that isn't there), or None, the keyboard,
-/// from CON.
+/// other than CON, or None, the keyboard, from CON.
 fn redirected_input(cpu: &Cpu, path: &str) -> Option<Vec<u8>> {
     match crate::disk::char_device(path) {
         Some(crate::disk::CharDevice::Con) => None,
@@ -733,11 +869,21 @@ pub struct Redirections {
     pub output: Option<(String, bool)>,
     /// `<file`.
     pub input: Option<String>,
+    /// Whether one of the names is in double quotes, which go: the files
+    /// are then found and made by their long names, as COMMAND.COM in
+    /// Windows 98 SE does for `>"My File.txt"`.
+    pub quoted: bool,
 }
 
 /// A command line without its redirections (`>file`, `>>file`, `<file`),
 /// and them. What comes after a '|' is left out (see `split_pipes`).
 pub fn take_redirections(line: &str) -> (String, Redirections) {
+    let (rest, redirect) = split_redirections(line);
+    (rest.trim_end().to_string(), redirect)
+}
+
+/// `take_redirections`, with the blanks at the end of the line.
+fn split_redirections(line: &str) -> (String, Redirections) {
     let mut redirect = Redirections::default();
     let mut rest = String::new();
     let mut chars = line.chars().peekable();
@@ -750,10 +896,28 @@ pub fn take_redirections(line: &str) -> (String, Redirections) {
             }
             '>' | '<' if !quoted => {
                 let append = c == '>' && chars.next_if_eq(&'>').is_some();
-                while chars.next_if(|c| *c == ' ' || *c == '\t').is_some() {}
+                while chars.next_if(|&c| " \t,;=".contains(c)).is_some() {}
+                // The name ends where a command's argument does
+                // (fixtures/probe-quoted-names): `ECHO A>B,C` writes "A,C".
                 let mut name = String::new();
-                while let Some(c) = chars.next_if(|c| !matches!(c, ' ' | '\t' | '<' | '>' | '|')) {
-                    name.push(c);
+                let mut in_quotes = false;
+                let mut name_quoted = false;
+                // COMMAND.COM ends it at a '/' too. Here that separates
+                // folders, as in `ECHO x>C:/GAME/A.TXT`, a line that
+                // players' configurations have.
+                let ends = |c: char| " \t<>|,;=".contains(c);
+                while let Some(c) = chars.next_if(|&c| in_quotes || !ends(c)) {
+                    if c == '"' {
+                        in_quotes = !in_quotes;
+                        name_quoted = true;
+                        redirect.quoted = true;
+                    } else {
+                        name.push(c);
+                    }
+                }
+                // `""` is no name, and redirects nothing.
+                if name.is_empty() && name_quoted {
+                    continue;
                 }
                 if c == '>' {
                     redirect.output = Some((name, append));
@@ -765,7 +929,7 @@ pub fn take_redirections(line: &str) -> (String, Redirections) {
             _ => rest.push(c),
         }
     }
-    (rest.trim_end().to_string(), redirect)
+    (rest, redirect)
 }
 
 /// Where a built-in command's redirected output goes: into the file
@@ -790,6 +954,11 @@ fn write_redirected(cpu: &mut Cpu, redirect: &Redirections, captured: &[u8]) {
         None => {}
     }
     let mut data = Vec::new();
+    // A file another program made since a read that lacked it keeps what
+    // it has (`look_again`).
+    if *append {
+        cpu.bus.disk.look_again();
+    }
     if *append && let Some(file) = cpu.bus.disk.file_data(path) {
         data.extend(file.read().map(|b| b.to_vec()).unwrap_or_default());
         if data.last() == Some(&0x1A) {
@@ -802,13 +971,25 @@ fn write_redirected(cpu: &mut Cpu, redirect: &Redirections, captured: &[u8]) {
     }
 }
 
-/// The file a `>` redirection writes to, made empty, or a `>>` one's,
-/// made if it isn't there. A device (NUL, CON) is left alone.
-fn create_output(bus: &mut Bus, path: &str, append: bool) {
-    let is_device = crate::disk::char_device(path).is_some();
-    if !is_device && (!append || !bus.disk.exists(path)) {
-        let _ = bus.disk.write_whole_file(path, &[], None);
+/// The file a `>` redirection writes to, made empty, or with `keep`, for
+/// a `>>` one, made if it isn't there. A device (NUL, CON) is left alone.
+/// Whether the file could be made.
+fn create_output(bus: &mut Bus, path: &str, keep: bool) -> bool {
+    if crate::disk::char_device(path).is_some() {
+        return true;
     }
+    // A folder's name, and a read-only file, which >> doesn't add to
+    // either.
+    if bus.disk.get_file_attribute(path).is_ok_and(|attribute| attribute & 0x11 != 0) {
+        return false;
+    }
+    // A file another program made since a read that lacked it is there,
+    // and >> leaves it as it is (`look_again`).
+    if keep {
+        bus.disk.look_again();
+    }
+    (keep && bus.disk.exists(path))
+        || bus.disk.write_whole_file(path, &[], None).is_ok()
 }
 
 /// Give a program started from the shell the files its command line
@@ -853,12 +1034,51 @@ enum Started {
 /// the one running, which goes on after it.
 pub fn call(cpu: &mut Cpu, line: &str) {
     let (command, args) = split_command(line);
-    if command.is_empty() || CommandDispatcher::new().dispatch(cpu, command, args) {
+    if names_nothing(cpu, command, args) {
         return;
     }
-    if start(cpu, command, args.trim(), false, true).is_none() {
+    if CommandDispatcher::new().dispatch(cpu, command, args) {
+        return;
+    }
+    if start(cpu, command, args, false, true).is_none() {
         bad_command(cpu);
     }
+}
+
+/// `call` for a built-in that has to know whether the program or batch
+/// file `command` started, with `args` as they follow the name on a line.
+/// It runs no built-in and doesn't ask the almanac. False if there is no
+/// such program, or it can't be loaded.
+pub(crate) fn call_program(cpu: &mut Cpu, command: &str, args: &str) -> bool {
+    start(cpu, command, args, false, true).is_some()
+}
+
+/// The command tail a program gets for `args`, what follows its name on
+/// the command line: all of it as it was typed, blanks too, as COMMAND.COM
+/// of Windows 98 SE gives it (fixtures/probe-dos-command-line). Arguments
+/// that came without what set them off from the name get a blank.
+pub fn command_tail(args: &str) -> Vec<u8> {
+    let mut tail = crate::dosstr::to_bytes(args);
+    if tail.first().is_some_and(|c| !b" \t/=,;".contains(c)) {
+        tail.insert(0, b' ');
+    }
+    tail.truncate(126);
+    tail
+}
+
+/// Whether the command line that `split_command` split into `command`
+/// and `args` has no name to run, and then does what such a line does: a
+/// line of blanks, or one that starts with a switch (`/X`), does nothing,
+/// and so does `""` alone, as on Windows 98. `"" X` names a program that
+/// isn't there.
+fn names_nothing(cpu: &mut Cpu, command: &str, args: &str) -> bool {
+    if !unquote(command).is_empty() {
+        return false;
+    }
+    if !command.is_empty() && !args.trim().is_empty() {
+        bad_command(cpu);
+    }
+    true
 }
 
 /// Say that a command line's program wasn't found: on standard error on
@@ -868,24 +1088,40 @@ pub fn bad_command(cpu: &mut Cpu) {
         console.to_stderr = true;
         console.not_found = true;
     }
+    // On the screen, also for a CALL with its output in a file.
+    let capture = cpu.stdout_capture.take();
     crate::video::print_string(cpu, "Bad command or file name.\r\n");
+    cpu.stdout_capture = capture;
     if let Some(console) = cpu.host_console.as_mut() {
         console.to_stderr = false;
     }
 }
 
-/// `run_program`, and with `call` a batch file on top of the one running.
+/// `run_program`, with `args` as they follow the name on the line, and
+/// with `call` a batch file on top of the one running.
 fn start(cpu: &mut Cpu, command: &str, args: &str, high: bool, call: bool) -> Option<Started> {
+    cpu.bus.disk.look_again();
     let path = find_program(cpu, command)?;
     if path.to_ascii_uppercase().ends_with(".BAT") {
-        return cpu.start_batch_file(&path, command, args, call).then_some(Started::Batch);
+        return cpu
+            .start_batch_file(&path, command, args.trim(), call)
+            .then_some(Started::Batch);
     }
-    if let Some(dispatch) = cpu.secondary.as_mut() {
-        // A secondary COMMAND.COM runs it with EXEC.
-        dispatch.exec = Some((path, args.to_string()));
+    if cpu.secondary.is_some() {
+        // A secondary COMMAND.COM runs it with EXEC, by its full path in
+        // 8.3 names (fixtures/probe-dos-command-line).
+        let short = crate::win32::short_path(cpu, &cpu.program_path(&path));
+        if let Some(dispatch) = cpu.secondary.as_mut() {
+            dispatch.exec = Some((short, args.to_string()));
+        }
         return Some(Started::Program);
     }
-    load_program(cpu, &path, args, high).then_some(Started::Program)
+    crate::shell::plant_transient(cpu);
+    let started = load_program(cpu, &path, args, high);
+    if !started {
+        *cpu.batch.crlf.transient = None;
+    }
+    started.then_some(Started::Program)
 }
 
 /// Where the program or batch file `command` is, as COMMAND.COM looks for
@@ -898,6 +1134,8 @@ fn start(cpu: &mut Cpu, command: &str, args: &str, high: bool, call: bool) -> Op
 /// program under another extension.
 pub fn find_program(cpu: &Cpu, command: &str) -> Option<String> {
     const RUNNABLE: [&str; 3] = [".COM", ".EXE", ".BAT"];
+    // A name from `split_command` may keep its quotes.
+    let command = &*unquote(command);
     let name = command.rsplit(['\\', '/', ':']).next().unwrap_or(command);
     // The extension from its dot on. Names are byte strings turned into
     // chars, so a fixed-length slice from the end can split a char.
@@ -919,15 +1157,21 @@ pub fn find_program(cpu: &Cpu, command: &str) -> Option<String> {
     let is_mz = |p: &str| {
         cpu.bus
             .disk
-            .file_data(p)
+            .program_data(p)
             .and_then(|file| file.read().ok())
             .is_some_and(|b| b.starts_with(b"MZ"))
     };
+    // A name that 8.3 names don't find on a disk image is looked for by
+    // its long name, and runs by its DOS path, as COMMAND.COM in Windows
+    // 95 and 98 runs `"Run Me.exe"`.
     let find = |dir: &str| {
-        names
-            .iter()
-            .map(|n| format!("{}{}", dir, n))
-            .find(|p| cpu.bus.disk.is_file(p) && (!is_scr || is_mz(p)))
+        names.iter().map(|n| format!("{}{}", dir, n)).find_map(|p| {
+            let path = match cpu.bus.disk.is_program_file(&p) {
+                true => p,
+                false => cpu.bus.disk.fat_file_by_long_name(&p)?,
+            };
+            (!is_scr || is_mz(&path)).then_some(path)
+        })
     };
     if let Some(path) = find("") {
         return Some(path);
@@ -941,13 +1185,21 @@ pub fn find_program(cpu: &Cpu, command: &str) -> Option<String> {
     })
 }
 
-/// Load a program from the shell with its command line arguments.
+/// Load a program from the shell with its command line arguments. It is
+/// the program a report to the almanac is about (`last_program`), so the
+/// game fixes the report names (`Bus::game_fixes_applied`) start afresh
+/// with it, before its file loads: those of the programs before it were
+/// for them. A program that doesn't load leaves them as they were.
 fn load_program(cpu: &mut Cpu, filename: &str, args: &str, high: bool) -> bool {
+    let fixes_before = std::mem::take(&mut cpu.bus.game_fixes_applied);
     let loaded = if high { cpu.load_executable_high(filename) } else { cpu.load_executable(filename, None) };
     if !loaded {
+        cpu.bus.game_fixes_applied = fixes_before;
         return false;
     }
-    cpu.almanac.last_program = Some(filename.to_string());
+    // Its full path, as the current folder is another one later.
+    let path = cpu.bus.disk.qualify_path(filename);
+    cpu.almanac.last_program = Some(path.unwrap_or_else(|| filename.to_string()));
     cpu.set_command_tail(cpu.current_psp, args);
     let ax = crate::interrupts::fcb::set_psp_fcbs(&mut cpu.bus, cpu.current_psp, &crate::dosstr::to_bytes(args));
     cpu.set_ax(ax);
@@ -1115,7 +1367,15 @@ fn execute_at<const HOOK: bool, const CHAIN: bool, const PROF: bool>(
         };
         match fetch.cache.get(phys_ip, eip, code32, page_gen) {
             Some(hit) => hit,
-            None => decode_cached(fetch, &mut cpu.bus.code_blocks, phys_ip, eip, code32, page_gen),
+            None => decode_cached(
+                fetch,
+                &mut cpu.bus.code_blocks,
+                &mut cpu.code386,
+                phys_ip,
+                eip,
+                code32,
+                page_gen,
+            ),
         }
     } else {
         match fetch_slow(cpu, lin_ip, phys_ip) {
@@ -1252,17 +1512,22 @@ fn note_instruction(cpu: &Cpu, eip: u32, code32: bool) {
 }
 
 /// Decode the instruction at `phys_ip` into the decoded-instruction
-/// cache, on a miss.
+/// cache, on a miss, and count in `code386` 16-bit code that uses
+/// 32-bit operands or addresses (`Cpu::code386`).
 #[cold]
 #[inline(never)]
 fn decode_cached<'a>(
     fetch: &'a mut Fetch,
     code_blocks: &mut [u8],
+    code386: &mut u32,
     phys_ip: usize,
     eip: u32,
     code32: bool,
     page_gen: u32,
 ) -> crate::instr_cache::Decoded<'a> {
+    if !code32 && crate::cpu::program_386_code(phys_ip, &fetch.ram[phys_ip..phys_ip + 15]) {
+        *code386 = code386.saturating_add(1);
+    }
     let (decoder16, decoder32) = (&mut fetch.decoder16, &mut fetch.decoder32);
     fetch.cache.decode(phys_ip, eip, code32, page_gen, fetch.ram, |slot| {
         let decoder = if code32 { decoder32 } else { decoder16 };
@@ -1336,16 +1601,64 @@ pub(crate) fn finish_instruction(cpu: &mut Cpu) {
     }
 }
 
-/// After an instruction that left the CPU halted or wanting the shell back.
-/// HLT: nothing runs until the next interrupt, so skip ahead to the next
-/// timer event. With nothing scheduled (a CPU stepped outside a batch) it
-/// stays halted until an interrupt arrives.
-#[cold]
-fn halt(cpu: &mut Cpu) {
-    if cpu.state == CpuState::Halted && cpu.bus.clock.deadline != u64::MAX {
-        cpu.state = CpuState::Running;
+/// A HLT that a level 3 program ran and the built-in DPMI host or the
+/// V86 monitor took over. With interrupts on it waits for one, as the
+/// processor's own HLT does. With them off it goes on at the next timer
+/// event, as main did for every HLT: no probe has shown what these hosts
+/// do then, and halting would hang the machine (#4024).
+pub(crate) fn trapped_hlt(cpu: &mut Cpu) {
+    if cpu.get_cpu_flag(CpuFlags::IF) {
+        cpu.state = CpuState::Halted;
+    } else if cpu.bus.clock.deadline != u64::MAX {
         cpu.bus.clock.skip_to_deadline();
     }
+}
+
+/// After an instruction that left the CPU halted or wanting the shell back.
+/// HLT: nothing runs until the next interrupt, so skip ahead to the next
+/// timer event. The CPU stays halted until an interrupt or an exception
+/// is delivered (`Cpu::deliver_interrupt`, and a mouse handler's call in
+/// `deliver_pending`), a reset comes, or the emulator sends it elsewhere
+/// (the shell's command hand-off, the debugger's register writes and
+/// calls). Until then `run` and `Cpu::step` pass the time from one timer
+/// event to the next.
+#[cold]
+fn halt(cpu: &mut Cpu) {
+    if cpu.state != CpuState::Halted {
+        return;
+    }
+    cpu.halt_mouse = mouse_mark(cpu);
+    if cpu.bus.clock.deadline != u64::MAX {
+        cpu.bus.clock.skip_to_deadline();
+    }
+}
+
+/// What the mouse's position, buttons and motion counters were.
+fn mouse_mark(cpu: &Cpu) -> (i32, i32, u8, i16, i16) {
+    let m = &cpu.bus.mouse;
+    (m.x, m.y, m.buttons, m.mickey_x, m.mickey_y)
+}
+
+/// Take the mouse's mark again after a state was loaded. The mark isn't
+/// in the state, and the one the CPU had is the machine's from before,
+/// which would end at once a HLT that the state was saved in.
+pub(crate) fn mark_halt_mouse(cpu: &mut Cpu) {
+    cpu.halt_mouse = mouse_mark(cpu);
+}
+
+/// Whether the mouse moved or a button changed since the CPU halted, with
+/// the built-in driver installed and interrupts on. A real mouse driver
+/// unmasks its mouse's IRQ, which then ends a HLT; the built-in driver
+/// raises none, so the change itself ends it, standing in for a driver
+/// that unmasked its IRQ: the PICs' masks, which DOS leaves on IRQ 12,
+/// don't hold it back (#4025 for a source). With interrupts off the IRQ
+/// wouldn't end it either; a move made then is forgotten (#4031). A booted system has none of the built-in
+/// driver (`bios::boot_ivt`), and its own driver's IRQ ends its HLTs.
+fn mouse_moved(cpu: &Cpu) -> bool {
+    cpu.bus.mouse.installed
+        && cpu.bus.boot.is_none()
+        && cpu.get_cpu_flag(CpuFlags::IF)
+        && mouse_mark(cpu) != cpu.halt_mouse
 }
 
 /// Where the instruction at `eip` (linear address `lin_ip`) is, when it
@@ -1417,9 +1730,9 @@ pub(crate) fn is_service_trap(ram: &[u8], phys_ip: usize) -> bool {
 ///   after it (the Plug and Play BIOS's and APM's entry points).
 /// * `FE 3B vv`: the DPMI host's entry points in the ROM (`dpmi::service`),
 ///   in the modes and at the privilege levels each is for.
-/// * `FE 3E nn nn`: the built-in Windows's (`win32::service`): its DLLs'
-///   functions, and its system's traps in the ROM, the function's id the
-///   word after it.
+/// * `FE 3E nn nn nn`: the built-in Windows's (`win32::service`): its
+///   DLLs' functions, and its system's traps in the ROM, the function's
+///   id the three bytes after it (`win32::trap`).
 ///
 /// Err with the page fault to raise when the trap's last bytes are on a
 /// page that isn't there (`trap_page_missing`).
@@ -1433,7 +1746,9 @@ fn service_trap(cpu: &mut Cpu, ram: &[u8], phys_ip: usize) -> Result<bool, Fault
     }
     if kind == crate::win32::TRAP {
         return match trap_bytes(cpu, ram, phys_ip) {
-            Ok([_, _, lo, hi]) => Ok(win32_trap(cpu, phys_ip, u16::from_le_bytes([lo, hi]))),
+            Ok([_, _, b0, b1, b2]) => {
+                Ok(win32_trap(cpu, phys_ip, crate::win32::trap_id([b0, b1, b2])))
+            }
             Err(missing) => trap_page_missing(cpu, ram, phys_ip, missing),
         };
     }
@@ -1495,7 +1810,7 @@ fn bop(cpu: &mut Cpu, kind: u8, vector: u8) {
     // A loop being proven to change nothing (`idle`) may only use services
     // that work on RAM alone: the others keep state of their own, or reach
     // devices.
-    if cpu.bus.observe.on && !crate::idle::pure_service(cpu, kind, vector) {
+    if *cpu.bus.observe.on && !crate::idle::pure_service(cpu, kind, vector) {
         cpu.bus.observe.opaque();
     }
     let trap = (cpu.cs(), cpu.eip());
@@ -1527,21 +1842,33 @@ fn bop(cpu: &mut Cpu, kind: u8, vector: u8) {
     });
     match kind {
         0x38 => {
-            cpu.bus.disk_io.clear();
+            cpu.bus.clear_disk_time();
             crate::interrupts::enter_hle(cpu, vector);
             crate::interrupts::handle_hle(cpu, vector);
             if let Some(before) = &before
                 && guest_page_fault(cpu, before)
             {
+                cpu.bus.clear_disk_time();
                 return;
             }
             if cpu.pm() {
                 // The service took the caller to protected mode (VCPI's
                 // switch, AX=DE0Ch): its frame is gone with the call.
+                cpu.bus.clear_disk_time();
                 flush_stale_tlb(cpu);
                 return;
             }
-            let disk_time = cpu.bus.disk_io.take_pending();
+            // A service that tries again, an interrupt handler's, and one
+            // that left the CPU stopped don't wait for their disks.
+            let waits = !cpu.hle_retry
+                && !(0x08..=0x0F).contains(&vector)
+                && cpu.state == CpuState::Running;
+            let disk_time = if waits {
+                cpu.bus.disk_io.take_pending()
+            } else {
+                cpu.bus.clear_disk_time();
+                0
+            };
             if cpu.hle_retry {
                 cpu.hle_retry = false;
                 if vector == 0x16 && crate::shell::abandon_input(cpu) {
@@ -1557,7 +1884,7 @@ fn bop(cpu: &mut Cpu, kind: u8, vector: u8) {
                     // its return frame.
                     cpu.set_cpu_flag(CpuFlags::IF, true);
                 }
-            } else if disk_time > 0 && !(0x08..=0x0F).contains(&vector) && cpu.state == CpuState::Running {
+            } else if disk_time > 0 {
                 // Slow disk access: the service returns once it's done.
                 crate::diskio::begin_wait(cpu, vector, disk_time);
             } else {
@@ -1574,11 +1901,28 @@ fn bop(cpu: &mut Cpu, kind: u8, vector: u8) {
         0x3B => crate::dpmi::service(cpu, vector),
         0x39 => {
             cpu.set_ip(cpu.ip().wrapping_add(3));
+            // Only a CD drive's time is waited for here: the hard disk's
+            // and the floppy's that these services charge (a secondary
+            // COMMAND.COM's loads) stay as they were, for their noise.
+            cpu.bus.drop_cd_time();
             crate::interrupts::handle_inline_bop(cpu, vector);
             if let Some(before) = &before
                 && guest_page_fault(cpu, before)
             {
+                cpu.bus.drop_cd_time();
                 return;
+            }
+            // A read of the CD driver's (MSCDEX's) goes on once the drive
+            // has read, with `cd_speed`, as one through INT 2Fh does. The
+            // wait's frame is a real-mode one, so a service that left the
+            // CPU in protected mode doesn't wait.
+            if cpu.state == CpuState::Running && !cpu.pm() {
+                let cd_time = cpu.bus.disk_io.take_cd_pending();
+                if cd_time > 0 {
+                    crate::diskio::wait_before(cpu, cd_time);
+                }
+            } else {
+                cpu.bus.drop_cd_time();
             }
         }
         _ => {
@@ -1644,14 +1988,14 @@ fn trap_bytes<const N: usize>(
 }
 
 /// The trap of the built-in Windows with id `id` (`service_trap`).
-fn win32_trap(cpu: &mut Cpu, phys_ip: usize, id: u16) -> bool {
+fn win32_trap(cpu: &mut Cpu, phys_ip: usize, id: u32) -> bool {
     if !crate::win32::accepts(cpu, phys_ip, id) {
         return false;
     }
     // A proof goes through a service only if it says it changed nothing
     // but RAM and registers (`idle::pure_call`), or it reads the clock,
     // which `idle::clock_read` takes after the call.
-    let observed = cpu.bus.observe.on;
+    let observed = *cpu.bus.observe.on;
     if observed {
         crate::idle::before_service(cpu);
     }
@@ -1664,7 +2008,7 @@ fn win32_trap(cpu: &mut Cpu, phys_ip: usize, id: u16) -> bool {
         let win16 = crate::win16::in_16bit_code(cpu);
         if let Some(p) = &mut cpu.bus.profile {
             let calls = if win16 { &mut p.win16 } else { &mut p.win32 };
-            calls[id as usize] += 1;
+            calls[crate::win32::count_slot(id)] += 1;
         }
     }
     // The program's memory is reached through its page tables, as it
@@ -1675,15 +2019,18 @@ fn win32_trap(cpu: &mut Cpu, phys_ip: usize, id: u16) -> bool {
         (cpu.snapshot(), cpu.bus.port_accesses.len())
     });
     // The built-in Windows doesn't hold a thread back for the time its
-    // file calls would take on the drive: what one charges sets only how
+    // file calls would take on a disk: what one charges sets only how
     // long the drive's noise goes on, so it starts from none and is
-    // dropped when the call is done.
-    cpu.bus.disk_io.clear();
+    // dropped when the call is done. A CD drive's time with `cd_speed` is
+    // the exception (`hold_for_cd`).
+    cpu.bus.clear_disk_time();
     // Timed only for `cycles=max` (`Bus::service_time`). A call made while
     // the execution loop watches is in the watching's time already, which
     // counts as the frame's own work (`Observe::take_watched`).
     let timed = cpu.bus.service_time.is_some() && !cpu.bus.observe.in_watch();
     let started = timed.then(web_time::Instant::now);
+    // The thread a CD drive's time holds (`hold_for_cd`).
+    let caller = crate::win32::thread::caller(&cpu.bus.win32);
     crate::win32::service(cpu, id);
     if let (Some(started), Some(total)) = (started, &mut cpu.bus.service_time) {
         *total += started.elapsed();
@@ -1698,17 +2045,24 @@ fn win32_trap(cpu: &mut Cpu, phys_ip: usize, id: u16) -> bool {
     {
         // The service runs again, and starts its DOS program then.
         crate::win32::dosvm::discard_pending(cpu);
+        cpu.bus.drop_cd_time();
         return true;
     }
     cpu.bus.guest_paging = None;
-    // A DOS program the service started runs now, and the caller goes on
-    // after it once it ends (win32/dosvm.rs).
+    // The thread waits while the CD drive reads what the call read.
+    crate::win32::thread::hold_for_cd(cpu, caller);
+    // A DOS program a Win16 task's service started runs now, and the task
+    // goes on after it ends; a Win32 program's starts later
+    // (win32/dosvm.rs).
     crate::win32::dosvm::start_pending(cpu);
     if reads_clock {
         crate::idle::clock_read(cpu, trap.0, trap.1);
     }
     if std::mem::take(&mut cpu.bus.observe.peeked) {
         crate::idle::message_peeked(cpu, trap.0, trap.1);
+    }
+    if std::mem::take(&mut cpu.bus.observe.yielded) {
+        crate::idle::yield_polled(cpu, trap.0, trap.1);
     }
     if std::mem::take(&mut cpu.bus.observe.polled) {
         crate::idle::service_polled(cpu, trap.0, trap.1);

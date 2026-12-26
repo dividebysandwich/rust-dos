@@ -270,6 +270,25 @@ impl LayoutKey {
         self.colors().chain(aux).map(|b| b.span(self.height))
     }
 
+    /// The bytes of `buffer`'s rows.
+    pub fn bytes(&self, buffer: &BufferKey) -> (u32, u32) {
+        row_bytes(buffer.at / 2, buffer.stride, (0, self.height))
+    }
+
+    /// Whether the auxiliary buffer shares bytes with a colour buffer.
+    /// The rows are as many as the desktop has, so those of a window's
+    /// smaller buffer can reach into the auxiliary buffer after it, and
+    /// the program may have left that at an old address, within a buffer
+    /// it draws into. What such bytes hold can't be told.
+    pub fn aux_overlaps(&self) -> bool {
+        let (first, last) = self.aux.span(self.height);
+        self.aux.is_some()
+            && self
+                .colors()
+                .map(|b| b.span(self.height))
+                .any(|(start, end)| start < last && first < end)
+    }
+
     /// The buffers' rows that bytes `start..end` of the frame buffer may
     /// hold pixels of: the buffer's key (`buffers`) and rows `first..last`.
     pub fn rows_in(&self, start: u32, end: u32) -> Vec<(Option<u32>, u32, u32)> {
@@ -377,6 +396,22 @@ pub enum Command {
     /// A copy between colour buffers in the renderer's pictures of them,
     /// which the card's memory doesn't get until the rows are read back.
     Copy(BufferCopy),
+    /// A surface in the renderer's copy of the memory into its picture of
+    /// a colour buffer, which the card's memory doesn't get until the
+    /// rows are read back.
+    Load(BufferLoad),
+}
+
+/// The pixels of a surface in a Banshee's or Voodoo3's memory, `plane`,
+/// 8 bits a channel from bit 0 on (24 or 32 bits), into colour buffer
+/// `to` (its word offset, as `Draw`'s `dest`), each one's top 5-6-5
+/// bits: `size` pixels across and down from the top left of both. A
+/// Direct3D shadow's load from its surface (`ddraw::d3d::shadow`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BufferLoad {
+    pub to: u32,
+    pub plane: Plane,
+    pub size: [u32; 2],
 }
 
 /// A copy of pixels from colour buffer `from` to colour buffer `to` (word
@@ -465,6 +500,12 @@ pub enum Convert {
     Narrow,
     /// 8 bits a channel as they are, with the byte above them 0.
     ClearTop,
+    /// 8 bits a channel cut to 5-6-5 and widened again (`Widen`), into
+    /// the destination's pixels whose 5-6-5 top bits differ from that
+    /// value; the other pixels, and the byte above the channels, stay.
+    /// Direct3D's store of a 16-bit shadow into its 32-bit surface
+    /// (`ddraw::d3d::shadow`), from the renderer's picture of it.
+    WidenChanged,
 }
 
 /// A colour key: the lowest and highest values in it, and the format's
@@ -615,7 +656,11 @@ const MAX_COMMANDS: usize = 500_000;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 struct TexKey {
     unit: u8,
-    base: u32,
+    /// Where each level starts. With multibase (tLOD bit 24) levels 1, 2
+    /// and 3 to 8 have base registers of their own, so textures that
+    /// share level 0's address can differ in every other level, and a
+    /// unit that holds only the odd levels never reads level 0's.
+    bases: [u32; 9],
     format: u32,
     wmask: i32,
     hmask: i32,
@@ -833,7 +878,11 @@ impl Mirror {
         // The frame buffer writes before a drawing come before it.
         if matches!(
             command,
-            Command::Draw(_) | Command::Fill(_) | Command::Blit(_) | Command::Copy(_)
+            Command::Draw(_)
+                | Command::Fill(_)
+                | Command::Blit(_)
+                | Command::Copy(_)
+                | Command::Load(_)
         ) {
             self.close_rows();
         }
@@ -876,6 +925,11 @@ impl Mirror {
     /// A copy between colour buffers for the renderer to do.
     pub(crate) fn copy(&mut self, copy: BufferCopy) {
         self.push(Command::Copy(copy));
+    }
+
+    /// A load of a colour buffer from a surface for the renderer to do.
+    pub(crate) fn load(&mut self, load: BufferLoad) {
+        self.push(Command::Load(load));
     }
 
     /// Whether commands were dropped since the last call, with the memory
@@ -1051,7 +1105,7 @@ impl Mirror {
         let (first, last) = t.levels();
         let key = TexKey {
             unit: unit as u8,
-            base: t.lodoffset[0],
+            bases: t.lodoffset,
             format: (t.mode >> 8) & 0xF,
             wmask: t.wmask,
             hmask: t.hmask,

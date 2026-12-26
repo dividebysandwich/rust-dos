@@ -196,22 +196,24 @@ impl Layout {
         Some(l)
     }
 
+    /// The x, y and z of the vertex at the start of `bytes`, the rest of
+    /// it not decoded: the first three floats of every layout.
+    pub fn position(bytes: &[u8]) -> [f32; 3] {
+        [0, 4, 8].map(|at| float_at(bytes, at))
+    }
+
     /// The vertex at the start of `bytes`, which has `size` of them.
     pub fn read(&self, bytes: &[u8]) -> Vertex {
-        let f = |at: u32| -> f32 {
-            let at = at as usize;
-            bytes
-                .get(at..at + 4)
-                .map_or(0.0, |b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
-        };
+        let f = |at: u32| float_at(bytes, at as usize);
         let d = |at: u32| -> u32 {
             let at = at as usize;
             bytes
                 .get(at..at + 4)
                 .map_or(0, |b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
         };
+        let [x, y, z] = Layout::position(bytes);
         let mut v = Vertex {
-            position: [f(0), f(4), f(8), if self.rhw { f(12) } else { 1.0 }],
+            position: [x, y, z, if self.rhw { f(12) } else { 1.0 }],
             ..Vertex::default()
         };
         if let Some(at) = self.normal {
@@ -233,6 +235,13 @@ impl Layout {
         }
         v
     }
+}
+
+/// The float at `at` in `bytes`, 0 past their end.
+fn float_at(bytes: &[u8], at: usize) -> f32 {
+    bytes
+        .get(at..at + 4)
+        .map_or(0.0, |b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
 }
 
 /// A vertex as the program gave it.
@@ -374,6 +383,15 @@ impl ViewMap {
         let (y0, y1) = (y(band[3]), y(band[1]));
         [x0.min(x1), x0.max(x1), y0.min(y1), y0.max(y1)]
     }
+
+    /// Use a reported guard band for the side-plane clip codes. Four
+    /// zeros mean no guard band, so the viewport remains the limit.
+    pub(crate) fn set_clip_band(&mut self, band: [f32; 4]) {
+        if band != [0.0; 4] {
+            let sides = self.guard(band);
+            self.bounds[..4].copy_from_slice(&sides);
+        }
+    }
 }
 
 // D3DCLIP_ flags.
@@ -472,8 +490,33 @@ pub struct Fog {
     pub start: f32,
     pub end: f32,
     pub density: f32,
-    /// The distance from the eye, instead of the depth.
-    pub range: bool,
+    pub by: FogBy,
+}
+
+/// What a vertex's fog goes by (`Fog`).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum FogBy {
+    /// The size of its z after the world and view matrices.
+    #[default]
+    Depth,
+    /// That z as it is, below 0 behind the eye.
+    SignedDepth,
+    /// Its distance from the eye.
+    Range,
+    /// The w that the projection matrix gives it.
+    W,
+    /// 0, wherever it is.
+    Zero,
+}
+
+/// The size of the w that `projection` gives a vertex for each unit of
+/// the size of its z in camera space. None where w takes in more than z,
+/// or nothing of it.
+pub fn w_of_depth(projection: &Matrix) -> Option<f32> {
+    let p = projection;
+    let w = p[11].abs();
+    let only_z = [p[3], p[7], p[15]] == [0.0; 3];
+    (only_z && w > 0.0 && w.is_finite()).then_some(w)
 }
 
 /// How much of a color is left after fog of `mode` at `depth`: 1 none
@@ -485,6 +528,20 @@ pub struct Fog {
 /// card or the pipeline fogged the vertex.
 pub fn fog_factor(mode: u32, start: f32, end: f32, density: f32, depth: f32) -> f32 {
     card_geometry::fog_factor(mode, start, end, density, depth)
+}
+
+/// Direct3D 7's D3DFOG_EXP factor of a vertex with a z below 0: above 1,
+/// of which the vertex' color keeps the lowest byte, and 0 of a large one
+/// (`fixtures/probe-d3d-vertex-fog`; the large ones through ProcessVertices
+/// alone).
+fn exp_behind_the_eye(density: f32, depth: f32) -> f32 {
+    // The inverse of the factor as far in front of the eye.
+    let factor = 1.0 / fog_factor(FOG_EXP, 0.0, 0.0, density, -depth);
+    let scaled = (factor * 255.0).round();
+    if scaled >= 2f32.powi(31) {
+        return 0.0;
+    }
+    (scaled as i32 & 0xFF) as f32 / 255.0
 }
 
 /// Geometry blending, Direct3D 8's D3DRS_VERTEXBLEND, which the
@@ -524,6 +581,15 @@ pub const FILL_POINT: u32 = 1;
 pub const FILL_WIREFRAME: u32 = 2;
 pub const SHADE_FLAT: u32 = 1;
 
+/// With texture perspective disabled the Voodoo3 driver clips
+/// before affine interpolation. Already transformed vertices in
+/// vertex and execute buffers keep the guard band instead.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Affine {
+    Viewport,
+    Buffered,
+}
+
 /// What the pipeline does with vertices and primitives: the device's
 /// states as it needs them.
 #[derive(Clone, Debug, PartialEq)]
@@ -554,6 +620,7 @@ pub struct Setup {
     /// other cards limit a depth to their range, so for them the
     /// pipeline cuts.
     pub tl_depth_cut: bool,
+    pub affine: Option<Affine>,
     /// D3DRENDERSTATE_LOCALVIEWER, for the texture coordinates made
     /// of a reflection: the line of sight they throw back is the one
     /// to the vertex with it, and straight ahead without, whether the
@@ -574,6 +641,11 @@ pub struct Setup {
     /// textures at once, `SCREEN_STAGES` at most. The others' are left
     /// out, so a card with two pays for two.
     pub screen_stages: usize,
+    /// Whether `process` makes all eight slots of texture coordinates,
+    /// as ProcessVertices writes them (`for_sets`). A draw reads only
+    /// the first `screen_stages` (`screen`), so without it the others
+    /// are left 0, 0, 0 and 1.
+    pub every_slot: bool,
     /// Geometry blending, if the vertices are blended: `world` is then
     /// the first world matrix only for tweening.
     pub blend: Option<Blend>,
@@ -581,6 +653,16 @@ pub struct Setup {
     /// D3DWRAPCOORD_ bits: a coordinate with its bit goes the shorter
     /// way round between a primitive's vertices (`wrap`).
     pub wrap: [u8; 8],
+}
+
+impl Setup {
+    /// The measured texture and viewport rules are for solid triangles.
+    /// Keep other batches on their original path.
+    pub(super) fn restrict_affine(&mut self, prims: &[Prim]) {
+        if self.affine.is_some() && !prims.iter().all(|p| matches!(p, Prim::Triangle(..))) {
+            self.affine = None;
+        }
+    }
 }
 
 impl Default for Setup {
@@ -596,6 +678,7 @@ impl Default for Setup {
             clip: true,
             guard_band: super::hal::voodoo::VERTEX_BAND,
             tl_depth_cut: true,
+            affine: None,
             local_viewer: true,
             cull: CULL_CCW,
             fill: 3,
@@ -603,6 +686,7 @@ impl Default for Setup {
             coords: std::array::from_fn(Coord::set),
             normalize: false,
             screen_stages: SCREEN_STAGES,
+            every_slot: false,
             blend: None,
             wrap: [0; 8],
         }
@@ -761,12 +845,21 @@ pub enum Part {
 }
 
 impl Setup {
+    /// The slots of texture coordinates `process` makes (`every_slot`).
+    fn made_slots(&self) -> &[Coord] {
+        match self.every_slot {
+            true => &self.coords,
+            false => &self.coords[..self.screen_stages.min(self.coords.len())],
+        }
+    }
+
     /// The setup for ProcessVertices, whose vertices keep their sets:
     /// slot n is set n. A stage that generates its coordinates or has
     /// a texture matrix puts them in the set its index names, where a
     /// draw of the vertices it wrote, which are transformed, finds
     /// them. The first such stage has a set.
     pub fn for_sets(mut self) -> Setup {
+        self.every_slot = true;
         let stages = self.coords;
         self.coords = std::array::from_fn(Coord::set);
         for stage in stages.iter().filter(|c| c.made()) {
@@ -796,7 +889,8 @@ pub struct Processed {
     pub diffuse: [f32; 4],
     /// The specular color, its alpha the fog factor.
     pub specular: [f32; 4],
-    /// The texture coordinates of each slot (`Setup::coords`).
+    /// The texture coordinates of each slot (`Setup::coords`). Those
+    /// past what the setup makes (`Setup::every_slot`) are 0, 0, 0 and 1.
     pub tex: [[f32; 4]; 8],
     /// The planes it is outside of (D3DCLIP_).
     pub code: u32,
@@ -811,10 +905,16 @@ impl Processed {
     /// fog coordinate, which OpenGL's flat shading leaves alone), and a
     /// Voodoo iterates fog through W or Z, never flat.
     fn take_flat_colors(&mut self, provoking: &Processed) {
-        let fog = self.specular[3];
         self.diffuse = provoking.diffuse;
-        self.specular = provoking.specular;
-        self.specular[3] = fog;
+        self.specular = self.flat_specular(provoking);
+    }
+
+    /// The specular color flat shading gives this vertex
+    /// (`take_flat_colors`): the red, green and blue of `provoking`'s,
+    /// and this vertex's own fog factor.
+    fn flat_specular(&self, provoking: &Processed) -> [f32; 4] {
+        let [r, g, b, _] = provoking.specular;
+        [r, g, b, self.specular[3]]
     }
 
     /// Texture wrapping (D3DRENDERSTATE_WRAP0 to WRAP7) between this
@@ -828,9 +928,10 @@ impl Processed {
     /// keeps for that when the coordinates are generated. It is done
     /// here, before clipping, and on a ToadForce by the card for the
     /// vertices it transforms (`toadforce::raster::wrapped`), with the
-    /// same arithmetic.
+    /// same arithmetic. Only the slots a draw makes are wrapped
+    /// (`Setup::made_slots`), as `screen` reads no others.
     fn wrap(&mut self, base: &Processed, setup: &Setup) {
-        for (slot, coord) in setup.coords.iter().enumerate() {
+        for (slot, coord) in setup.made_slots().iter().enumerate() {
             let bits = setup.wrap[coord.set & 7];
             for i in (0..4).filter(|i| bits >> i & 1 != 0) {
                 self.tex[slot][i] =
@@ -873,9 +974,9 @@ impl Processed {
         // they are, come from the straight line. Cut straight, the
         // coordinates of a floor whose near corners lie far past the
         // guard band stretch across what is left of it (Omikron, #280).
-        // The HAL draws every texture in perspective, whatever
-        // D3DRENDERSTATE_TEXTUREPERSPECTIVE says; a cut has to follow it
-        // if it ever draws one without (#838).
+        // A Voodoo3 cuts in perspective even with TEXTUREPERSPECTIVE
+        // off. Only interpolation between the cuts is then affine
+        // (fixtures/probe-voodoo3-rhw).
         let rhw = [self.rhw, o.rhw];
         let perspective = self.tl && o.tl && rhw.iter().all(|w| w.is_finite() && *w > 0.0);
         for i in 0..8 {
@@ -988,10 +1089,11 @@ fn lighting(l: &Lighting, setup: &Setup, world_view: &Matrix) -> card_light::Lig
 
 /// Run `input`, of `layout`, through transform, lighting and fog.
 pub fn process(setup: &Setup, input: &[Vertex], layout: &Layout) -> Vec<Processed> {
+    let coords = setup.made_slots();
     if layout.rhw {
         return input
             .iter()
-            .map(|v| transformed(setup, v, layout))
+            .map(|v| transformed(coords, v, layout))
             .collect();
     }
     let mut placer = Placer::of(setup);
@@ -1006,7 +1108,7 @@ pub fn process(setup: &Setup, input: &[Vertex], layout: &Layout) -> Vec<Processe
     // The normal is worked out for lighting and for the coordinates
     // made from it.
     let lit = setup.lighting.is_some();
-    let normal = lit || setup.coords.iter().any(|c| matches!(c.generate, 1 | 3 | 4));
+    let normal = lit || coords.iter().any(|c| matches!(c.generate, 1 | 3 | 4));
     input
         .iter()
         .map(|v| {
@@ -1022,8 +1124,9 @@ pub fn process(setup: &Setup, input: &[Vertex], layout: &Layout) -> Vec<Processe
             let n = if setup.normalize { normalize(n) } else { n };
             let mut out = Processed {
                 clip,
-                tex: std::array::from_fn(|slot| {
-                    setup.coords[slot].make(layout, v, eye, n, setup.local_viewer)
+                tex: std::array::from_fn(|slot| match coords.get(slot) {
+                    Some(c) => c.make(layout, v, eye, n, setup.local_viewer),
+                    None => [0.0, 0.0, 0.0, 1.0],
                 }),
                 planes: plane_distances(setup, world),
                 ..Processed::default()
@@ -1041,8 +1144,19 @@ pub fn process(setup: &Setup, input: &[Vertex], layout: &Layout) -> Vec<Processe
                 }
             }
             if let Some(f) = &setup.fog {
-                let depth = if f.range { length(eye) } else { eye[2].abs() };
-                out.specular[3] = fog_factor(f.mode, f.start, f.end, f.density, depth);
+                let depth = match f.by {
+                    FogBy::Depth => eye[2].abs(),
+                    FogBy::SignedDepth => eye[2],
+                    FogBy::Range => length(eye),
+                    FogBy::W => clip[3],
+                    FogBy::Zero => 0.0,
+                };
+                out.specular[3] = if f.by == FogBy::SignedDepth && f.mode == FOG_EXP && depth < 0.0
+                {
+                    exp_behind_the_eye(f.density, depth)
+                } else {
+                    fog_factor(f.mode, f.start, f.end, f.density, depth)
+                };
             }
             out.code = codes(setup, &out);
             out
@@ -1127,20 +1241,18 @@ fn plane_distances(setup: &Setup, world: [f32; 4]) -> [f32; 6] {
 /// What the vertices `input` add to the clip status, worked out without
 /// keeping them: the intersection and the union of their clip codes
 /// and, with `want_extents`, their extents as `extents` gives them.
-/// With `rhw` they are transformed already: no codes, and their extents
-/// from where they are on the screen, as `process` makes them. None for
-/// no vertices.
+/// With `rhw` they are transformed already, and `transformed_clip_of`
+/// takes their x, y and z. None for no vertices.
 pub fn clip_of(
     setup: &Setup,
     rhw: bool,
     input: impl IntoIterator<Item = Vertex>,
     want_extents: bool,
 ) -> Option<(u32, u32, Option<[f32; 4]>)> {
-    let mut input = input.into_iter();
-    // Without extents, transformed vertices add only their codes, which
-    // are none: the first one says all, and the others aren't decoded.
-    if rhw && !want_extents {
-        return input.next().map(|_| (0, 0, None));
+    let input = input.into_iter();
+    if rhw {
+        let positions = input.map(|v| [v.position[0], v.position[1], v.position[2]]);
+        return transformed_clip_of(positions, want_extents);
     }
     let mut placer = Placer::of(setup);
     let tween = match setup.blend {
@@ -1149,24 +1261,15 @@ pub fn clip_of(
     };
     let mut out: Option<(u32, u32, Option<[f32; 4]>)> = None;
     for v in input {
-        let mut p = if rhw {
-            // Only where `transformed` puts it counts.
-            Processed {
-                clip: [v.position[0], v.position[1], v.position[2], 1.0],
-                tl: true,
-                ..Processed::default()
-            }
-        } else {
-            let v = match tween {
-                Some(f) => tween_vertex(&v, f),
-                None => v,
-            };
-            let (world, clip) = placer.clip(&v);
-            Processed {
-                clip,
-                planes: plane_distances(setup, world),
-                ..Processed::default()
-            }
+        let v = match tween {
+            Some(f) => tween_vertex(&v, f),
+            None => v,
+        };
+        let (world, clip) = placer.clip(&v);
+        let mut p = Processed {
+            clip,
+            planes: plane_distances(setup, world),
+            ..Processed::default()
         };
         p.code = codes(setup, &p);
         let e = if want_extents {
@@ -1184,6 +1287,43 @@ pub fn clip_of(
         });
     }
     out
+}
+
+/// `clip_of` for transformed vertices at `positions`, their x, y and z,
+/// which is all of them it reads. They add no codes, and with
+/// `want_extents` their extents as `extents` gives them for the vertices
+/// `transformed` makes: from x and y, those with a coordinate that isn't
+/// finite left out (their w is 1). Without extents the first one says
+/// all, and the others aren't read. None for no vertices.
+pub fn transformed_clip_of(
+    positions: impl IntoIterator<Item = [f32; 3]>,
+    want_extents: bool,
+) -> Option<(u32, u32, Option<[f32; 4]>)> {
+    let mut positions = positions.into_iter();
+    let first = positions.next()?;
+    if !want_extents {
+        return Some((0, 0, None));
+    }
+    let positions = std::iter::once(first).chain(positions);
+    Some((0, 0, transformed_extents(positions)))
+}
+
+/// The extents of transformed vertices at `positions`, their x, y and z:
+/// the least and the greatest x, then y. One with a coordinate that isn't
+/// finite is left out.
+pub fn transformed_extents(positions: impl Iterator<Item = [f32; 3]>) -> Option<[f32; 4]> {
+    // The greatest is kept as the least of the negated, so that the four
+    // can be one operation of the processor on four floats.
+    let mut least = [f32::INFINITY; 4];
+    positions.for_each(|[x, y, z]| {
+        if x.is_finite() && y.is_finite() && z.is_finite() {
+            let at = [x, -x, y, -y];
+            least = std::array::from_fn(|i| if least[i] < at[i] { least[i] } else { at[i] });
+        }
+    });
+    let [left, right, top, bottom] = least;
+    // Still infinite if all were left out.
+    left.is_finite().then_some([left, -right, top, -bottom])
 }
 
 /// The rectangle that takes in both `a` and `b`.
@@ -1316,15 +1456,19 @@ pub fn at_clip_coordinates(
 }
 
 /// A transformed vertex, as it is, with its sets in the slots that
-/// take them.
-fn transformed(setup: &Setup, v: &Vertex, layout: &Layout) -> Processed {
+/// take them: those of `coords`, the slots the setup makes
+/// (`Setup::made_slots`).
+fn transformed(coords: &[Coord], v: &Vertex, layout: &Layout) -> Processed {
     Processed {
         clip: [v.position[0], v.position[1], v.position[2], 1.0],
         rhw: v.position[3],
         tl: true,
         diffuse: rgba(v.diffuse.unwrap_or(0xFFFF_FFFF)),
         specular: rgba(v.specular.unwrap_or(0xFF00_0000)),
-        tex: std::array::from_fn(|slot| setup.coords[slot].keep(layout, v)),
+        tex: std::array::from_fn(|slot| match coords.get(slot) {
+            Some(c) => c.keep(layout, v),
+            None => [0.0, 0.0, 0.0, 1.0],
+        }),
         ..Processed::default()
     }
 }
@@ -1482,14 +1626,32 @@ const MAX_PLANES: usize = 12;
 /// The planes a draw clips at (`clip_planes`), kept in place.
 type Planes = FixedVec<Plane, MAX_PLANES>;
 
+fn cuts_viewport(setup: &Setup, tl: bool) -> bool {
+    setup.clip && (setup.affine == Some(Affine::Viewport) || (!tl && setup.affine.is_some()))
+}
+
 /// The planes primitives are clipped at: the near and far planes and
 /// the user's when the setup clips, and the guard band always. A
 /// transformed vertex's near and far planes are z 0 and 1, as Wine's
 /// depth_clamp_test has them on Windows, for a card that limits a
 /// depth to its range (`Setup::tl_depth_cut`).
 fn clip_planes(setup: &Setup, tl: bool) -> Planes {
+    let mut band = setup.guard_band;
+    // With affine sampling the cut itself matters: stretching
+    // from the original off-screen vertex and then scissoring
+    // misses the perspective correction at the viewport edge.
+    if cuts_viewport(setup, tl) {
+        let m = &setup.view_map;
+        band[0] = band[0].max(m.ox + m.bounds[0] * m.sx);
+        band[1] = band[1].max(m.oy - m.bounds[3] * m.sy);
+        band[2] = band[2].min(m.ox + m.bounds[1] * m.sx);
+        band[3] = band[3].min(m.oy - m.bounds[2] * m.sy);
+    }
+    band_planes(setup, tl, band)
+}
+
+fn band_planes(setup: &Setup, tl: bool, band: [f32; 4]) -> Planes {
     let mut planes = Planes::new(Plane::User(0));
-    let band = setup.guard_band;
     if tl {
         if setup.clip && setup.tl_depth_cut {
             planes.push(Plane::Above(2, 0.0));
@@ -1531,7 +1693,8 @@ const MAX_POLYGON: usize = 3 + MAX_PLANES;
 type Polygon = FixedVec<(Processed, bool), MAX_POLYGON>;
 
 /// The two polygons a draw clips its triangles between
-/// (`clip_polygon`), made once for all of them: each is a few kilobytes.
+/// (`clip_polygon`), made once for all of them, when the first needs
+/// clipping: each is a few kilobytes.
 fn clip_scratch() -> [Polygon; 2] {
     [Polygon::new((Processed::default(), false)); 2]
 }
@@ -1581,16 +1744,26 @@ fn clip_polygon<'a>(
             if da >= 0.0 {
                 out.push((a, edge));
                 if db < 0.0 {
-                    out.push((a.lerp(&b, da / (da - db)), false));
+                    out.push((crossing(&a, &b, da, db), false));
                 }
             } else if db >= 0.0 {
-                out.push((a.lerp(&b, da / (da - db)), edge));
+                out.push((crossing(&b, &a, db, da), edge));
             }
         }
         // The references swap, not the polygons.
         std::mem::swap(&mut poly, &mut out);
     }
     Some(poly)
+}
+
+/// Where the edge from `inside`, at `d_in` from the plane, to
+/// `outside`, at `d_out`, crosses it. The crossing is computed from the
+/// corner inside, whichever way round the polygon walks the edge, so
+/// that two triangles that share the edge (the halves of a quad) get
+/// the same vertex there, to the bit, and meet with no gap: an edge
+/// cut from its two ends rounds to two points.
+fn crossing(inside: &Processed, outside: &Processed, d_in: f32, d_out: f32) -> Processed {
+    inside.lerp(outside, d_in / (d_in - d_out))
 }
 
 /// `clip_polygon` with no limit on the vertices, for a triangle that
@@ -1614,10 +1787,10 @@ fn clip_spilled(mut poly: Vec<(Processed, bool)>, planes: &[Plane]) -> Vec<(Proc
             if da >= 0.0 {
                 out.push((a, edge));
                 if db < 0.0 {
-                    out.push((a.lerp(&b, da / (da - db)), false));
+                    out.push((crossing(&a, &b, da, db), false));
                 }
             } else if db >= 0.0 {
-                out.push((a.lerp(&b, da / (da - db)), edge));
+                out.push((crossing(&b, &a, db, da), edge));
             }
         }
         poly = out;
@@ -1651,6 +1824,96 @@ fn finite(p: &Processed) -> bool {
     p.clip.iter().all(|c| c.is_finite())
 }
 
+/// The screen vertices of a draw's vertices that are inside every plane
+/// of their kind, for the triangles `draw` sends whole. Each is made the
+/// first time a triangle asks for it: a vertex no such triangle uses,
+/// or only triangles outside the view volume do, isn't put on the
+/// screen.
+struct Screens {
+    /// The vertex that `slot[0]` stands for.
+    first: usize,
+    /// For each vertex from `first` on, `UNSEEN`, `OUTSIDE`, or where in
+    /// `made` its screen vertex is.
+    slot: Vec<u32>,
+    made: Vec<ScreenVertex>,
+}
+
+impl Screens {
+    const UNSEEN: u32 = u32::MAX;
+    const OUTSIDE: u32 = u32::MAX - 1;
+
+    /// The screen vertices for the triangles of `prims` whose corners
+    /// are all among the `count` vertices, or None if there is no such
+    /// triangle. A draw with fewer corners than vertices can't use them
+    /// all: a Direct3D 1 execute buffer draws each TRIANGLE instruction,
+    /// often of one or two triangles, over the buffer's whole array of
+    /// vertices, so slots for the whole array would cost each draw as
+    /// much as the array, however few its triangles. Its slots run from
+    /// the lowest of those corners to the highest. Any other draw takes
+    /// slots for the whole array, at most three for each of its
+    /// primitives, and doesn't pay for a pass over its triangles to find
+    /// their span.
+    fn for_triangles(prims: &[Prim], count: usize) -> Option<Screens> {
+        if prims.len().saturating_mul(3) >= count {
+            return prims
+                .iter()
+                .any(|p| matches!(p, Prim::Triangle(..)))
+                .then(|| Screens {
+                    first: 0,
+                    slot: vec![Self::UNSEEN; count],
+                    made: Vec::with_capacity(count),
+                });
+        }
+        let mut span: Option<(u32, u32)> = None;
+        let mut triangles = 0;
+        for prim in prims {
+            let Prim::Triangle(idx, ..) = *prim else {
+                continue;
+            };
+            if idx.iter().any(|&i| i as usize >= count) {
+                continue;
+            }
+            let (lo, hi) = (idx[0].min(idx[1]).min(idx[2]), idx[0].max(idx[1]).max(idx[2]));
+            span = Some(span.map_or((lo, hi), |(a, b)| (a.min(lo), b.max(hi))));
+            triangles += 1;
+        }
+        let (lo, hi) = span?;
+        let len = (hi - lo) as usize + 1;
+        Some(Screens {
+            first: lo as usize,
+            slot: vec![Self::UNSEEN; len],
+            made: Vec::with_capacity(len.min(3 * triangles)),
+        })
+    }
+
+    /// The screen vertex of `verts[i]`, if it has a place (`finite`) and
+    /// is inside every plane of `planes`, those of its kind. `i` is a
+    /// corner of a triangle whose corners are all among the vertices
+    /// `for_triangles` was given.
+    fn get(
+        &mut self,
+        setup: &Setup,
+        verts: &[Processed],
+        i: usize,
+        planes: &[Plane],
+    ) -> Option<ScreenVertex> {
+        let at = i - self.first;
+        if self.slot[at] == Self::UNSEEN {
+            let v = &verts[i];
+            self.slot[at] = if finite(v) && planes.iter().all(|p| p.distance(v) >= 0.0) {
+                self.made.push(screen(setup, v));
+                (self.made.len() - 1) as u32
+            } else {
+                Self::OUTSIDE
+            };
+        }
+        match self.slot[at] {
+            Self::OUTSIDE => None,
+            k => Some(self.made[k as usize]),
+        }
+    }
+}
+
 /// Draw the primitives `prims` of the vertices `verts` on `raster`.
 pub fn draw(
     setup: &Setup,
@@ -1661,9 +1924,26 @@ pub fn draw(
     let mut drawn = Drawn::default();
     let planes = clip_planes(setup, false);
     let tl_planes = clip_planes(setup, true);
-    let mut scratch = clip_scratch();
+    // Made by `triangle` when a triangle first needs clipping: most draws
+    // send all their triangles whole, and an execute buffer makes a draw
+    // of every TRIANGLE instruction, of a triangle or two.
+    let mut scratch = None;
     let flat = setup.shade == SHADE_FLAT;
     let wraps = setup.wrap != [0; 8];
+    let outside = view_volume_mask(setup);
+    // A triangle whose corners are of one kind and inside every plane of
+    // their kind goes to the card whole, as `triangle` would send it. It
+    // is sent from the screen vertices of `whole`, each made the first
+    // time a triangle asks for it, so a vertex that several triangles
+    // share is put on the screen once for the draw. Flat shading only
+    // gives such a triangle's corners the colors of its provoking
+    // vertex, which is done on the screen vertices. Wrapping moves a
+    // corner's texture coordinates for its triangle, so with it every
+    // triangle goes through `triangle`.
+    let mut whole = match wraps {
+        true => None,
+        false => Screens::for_triangles(prims, verts.len()),
+    };
     for prim in prims {
         match *prim {
             Prim::Point(i) => {
@@ -1699,6 +1979,33 @@ pub fn draw(
             Prim::Triangle(idx, provoking, edges) => {
                 if idx.iter().any(|&i| i as usize >= verts.len()) {
                     continue;
+                }
+                let [va, vb, vc] = idx.map(|i| &verts[i as usize]);
+                if let Some(whole) = &mut whole
+                    && va.tl == vb.tl
+                    && vb.tl == vc.tl
+                {
+                    // All outside one plane of the view volume: nothing
+                    // to draw, as `triangle` has it, and no corner is put
+                    // on the screen for it.
+                    if !va.tl && va.code & vb.code & vc.code & outside != 0 {
+                        continue;
+                    }
+                    let kind = if va.tl { &tl_planes[..] } else { &planes[..] };
+                    let corners = idx.map(|i| whole.get(setup, verts, i as usize, kind));
+                    if let [Some(a), Some(b), Some(c)] = corners {
+                        let mut tri = [a, b, c];
+                        if flat && let Some(p) = verts.get(provoking as usize) {
+                            let diffuse = color(p.diffuse);
+                            for (s, v) in tri.iter_mut().zip([va, vb, vc]) {
+                                s.diffuse = diffuse;
+                                s.specular = color(v.flat_specular(p));
+                            }
+                        }
+                        let edge = |k: usize| edges >> k & 1 != 0;
+                        screened(setup, &tri, edge, raster, &mut drawn);
+                        continue;
+                    }
                 }
                 let mut tri = idx.map(|i| verts[i as usize]);
                 if wraps {
@@ -1811,15 +2118,26 @@ fn as_tl(setup: &Setup, p: &Processed) -> Processed {
     }
 }
 
+/// The planes of the view volume (D3DCLIP_) a triangle at clip
+/// coordinates isn't drawn for when all its corners are outside one of
+/// them. With no clipping, depth past the near and far planes is
+/// clamped, and only the sides count.
+fn view_volume_mask(setup: &Setup) -> u32 {
+    match setup.clip {
+        true => u32::MAX,
+        false => CLIP_LEFT | CLIP_RIGHT | CLIP_TOP | CLIP_BOTTOM,
+    }
+}
+
 /// Draw the triangle `tri`, clipped at `planes` (those of vertices at
 /// clip coordinates, and those of transformed ones) between the
-/// polygons of `scratch`.
+/// polygons of `scratch`, made the first time a triangle needs them.
 fn triangle(
     setup: &Setup,
     tri: [Processed; 3],
     edges: u8,
     [planes, tl_planes]: [&[Plane]; 2],
-    scratch: &mut [Polygon; 2],
+    scratch: &mut Option<[Polygon; 2]>,
     raster: &mut dyn Rasterizer,
     drawn: &mut Drawn,
 ) {
@@ -1827,11 +2145,8 @@ fn triangle(
         return;
     }
     let (tri, tl) = one_kind(setup, tri);
-    // All outside one plane of the view volume: nothing to draw. With
-    // no clipping, depth past the near and far planes is clamped, and
-    // only the sides count.
-    let sides = CLIP_LEFT | CLIP_RIGHT | CLIP_TOP | CLIP_BOTTOM;
-    let mask = if setup.clip { u32::MAX } else { sides };
+    // All outside one plane of the view volume: nothing to draw.
+    let mask = view_volume_mask(setup);
     if !tl && tri[0].code & tri[1].code & tri[2].code & mask != 0 {
         return;
     }
@@ -1849,13 +2164,24 @@ fn triangle(
         polygon(setup, &corners, raster, drawn);
         return;
     };
-    let planes = &planes[first..];
-    match clip_polygon(&corners, planes, scratch) {
-        Some(poly) => polygon(setup, poly, raster, drawn),
-        None => {
-            let spilled = clip_spilled(corners.to_vec(), planes);
-            polygon(setup, &spilled, raster, drawn)
+    let mut clipped = |planes: &[Plane], raster: &mut dyn Rasterizer, drawn: &mut Drawn| {
+        match clip_polygon(&corners, planes, scratch.get_or_insert_with(clip_scratch)) {
+            Some(poly) => polygon(setup, poly, raster, drawn),
+            None => {
+                let spilled = clip_spilled(corners.to_vec(), planes);
+                polygon(setup, &spilled, raster, drawn)
+            }
         }
+    };
+    let before = drawn.triangles;
+    let area = clipped(&planes[first..], raster, drawn);
+    // GetStats counted triangles surviving the guard band. A viewport
+    // cut can hide one or collapse it onto an edge, losing its winding
+    // and defeating the cull test. Recover the old count in either case.
+    if (before == drawn.triangles || area == 0.0) && cuts_viewport(setup, tl) {
+        drawn.triangles = before;
+        let guard = band_planes(setup, tl, setup.guard_band);
+        clipped(&guard, &mut Counter::default(), drawn);
     }
 }
 
@@ -1900,15 +2226,15 @@ pub fn tl_inside(setup: &Setup) -> impl FnMut([f32; 3]) -> bool {
 }
 
 /// Draw the clipped polygon `poly` of a triangle, as the fill mode says,
-/// unless it is culled.
+/// unless it is culled. Return its signed double area.
 fn polygon(
     setup: &Setup,
     poly: &[(Processed, bool)],
     raster: &mut dyn Rasterizer,
     drawn: &mut Drawn,
-) {
+) -> f32 {
     if poly.len() < 3 {
-        return;
+        return 0.0;
     }
     let mut kept = [ScreenVertex::default(); MAX_POLYGON];
     let spilled: Vec<ScreenVertex>;
@@ -1921,9 +2247,23 @@ fn polygon(
         spilled = poly.iter().map(|(v, _)| screen(setup, v)).collect();
         &spilled[..]
     };
+    screened(setup, screens, |i| poly[i].1, raster, drawn)
+}
+
+/// Draw the polygon of a triangle whose corners are `screens`, on the
+/// screen, as the fill mode says, unless it is culled. `edge` tells
+/// whether the edge from a corner to the next is drawn in wireframe.
+/// Return the signed double area used for culling.
+fn screened(
+    setup: &Setup,
+    screens: &[ScreenVertex],
+    edge: impl Fn(usize) -> bool,
+    raster: &mut dyn Rasterizer,
+    drawn: &mut Drawn,
+) -> f32 {
     let area = area(screens.len(), |i| (screens[i].x, screens[i].y));
     if culled(setup.cull, area) {
-        return;
+        return area;
     }
     match setup.fill {
         FILL_POINT => {
@@ -1934,7 +2274,7 @@ fn polygon(
         }
         FILL_WIREFRAME => {
             for i in 0..screens.len() {
-                if poly[i].1 {
+                if edge(i) {
                     raster.line(&[screens[i], screens[(i + 1) % screens.len()]]);
                     drawn.lines += 1;
                 }
@@ -1947,6 +2287,7 @@ fn polygon(
             drawn.triangles += 1;
         }
     }
+    area
 }
 
 /// The planes all of `verts` are outside of, and those any is: for the
@@ -1961,8 +2302,20 @@ pub fn clip_union(verts: &[Processed]) -> (u32, u32) {
     (intersection, union)
 }
 
+/// How far the extents of vertices that Direct3D transforms reach past
+/// them on each side, in pixels.
+pub const EXTENTS_MARGIN: f32 = 1.0;
+
 /// The bounding rectangle of the vertices on the screen: x from, to, y
-/// from, to.
+/// from, to. Vertices that Direct3D transforms widen it by
+/// `EXTENTS_MARGIN` on each side, and those the program gives
+/// transformed (`tl`) don't. That is what DirectX 7's GetClipStatus
+/// reports on Windows 95 after DrawPrimitive and DrawIndexedPrimitive
+/// of triangles: `tests/win32/data/win95-d3d-clip-extents/` has the
+/// probe (#2889). So the rectangle takes in the pixels a triangle fills
+/// at its edges: The Sims rounds it to whole pixels to know what to
+/// restore under a Sim. ProcessVertices, execute buffers, points and
+/// lines get the same margin, which the probe didn't try.
 pub fn extents(setup: &Setup, verts: &[Processed]) -> Option<[f32; 4]> {
     let mut e: Option<[f32; 4]> = None;
     for v in verts
@@ -1970,14 +2323,16 @@ pub fn extents(setup: &Setup, verts: &[Processed]) -> Option<[f32; 4]> {
         .filter(|v| finite(v) && (v.tl || v.clip[3] > 0.0))
     {
         // Where `screen` puts it, without its colors and coordinates.
-        let [x, y, ..] = if v.tl {
-            v.clip
+        let (x, y, m) = if v.tl {
+            (v.clip[0], v.clip[1], 0.0)
         } else {
-            setup.view_map.screen(v.clip)
+            let [x, y, ..] = setup.view_map.screen(v.clip);
+            (x, y, EXTENTS_MARGIN)
         };
+        let r = [x - m, x + m, y - m, y + m];
         e = Some(match e {
-            None => [x, x, y, y],
-            Some(e) => [e[0].min(x), e[1].max(x), e[2].min(y), e[3].max(y)],
+            None => r,
+            Some(e) => [e[0].min(r[0]), e[1].max(r[1]), e[2].min(r[2]), e[3].max(r[3])],
         });
     }
     e
@@ -2109,6 +2464,28 @@ mod tests {
         assert_eq!(setup.coords[2], Coord::set(2));
     }
 
+    #[test]
+    fn a_draw_makes_the_slots_of_its_screen_stages_and_process_vertices_all() {
+        // Three sets of two coordinates, on vertices to transform and
+        // on transformed ones.
+        for fvf in [FVF_XYZ | 0x300, FVF_XYZRHW | 0x300] {
+            let layout = Layout::of(fvf).unwrap();
+            let mut v = vertex(0.0, 0.0, 0.5);
+            for (set, t) in v.tex.iter_mut().take(3).enumerate() {
+                *t = [0.25 * set as f32, 0.5, 0.0, 1.0];
+            }
+            let draw = Setup {
+                screen_stages: 2,
+                ..Setup::default()
+            };
+            let p = process(&draw, &[v], &layout)[0];
+            assert_eq!(p.tex[1], [0.25, 0.5, 0.0, 1.0], "{fvf:#x}");
+            assert_eq!(p.tex[2], [0.0, 0.0, 0.0, 1.0], "{fvf:#x}");
+            let p = process(&draw.for_sets(), &[v], &layout)[0];
+            assert_eq!(p.tex[2], [0.5, 0.5, 0.0, 1.0], "{fvf:#x}");
+        }
+    }
+
     fn near(a: f32, b: f32) -> bool {
         (a - b).abs() < 1e-4
     }
@@ -2145,6 +2522,32 @@ mod tests {
         assert!(near(s[0], 256.0) && near(s[1], 5.0) && near(s[2], 4.0) && near(s[3], 1.0));
         let s = setup.view_map.screen(out[1].clip);
         assert!(near(s[0], 133.0) && near(s[1], 70.0) && near(s[2], -2.0));
+    }
+
+    /// The extents of a triangle Direct3D transforms reach a pixel past
+    /// its vertices on each side, and those of a transformed one don't:
+    /// what DirectX 7's GetClipStatus reported for the same triangle in
+    /// a 64x64 viewport (`tests/win32/data/win95-d3d-clip-extents/`,
+    /// case f=0.40).
+    #[test]
+    fn untransformed_vertices_extents_reach_a_pixel_further() {
+        let setup = Setup {
+            view_map: ViewMap::dx7(0, 0, 64, 64, 0.0, 1.0),
+            ..Setup::default()
+        };
+        let screen = [[10.4, 10.4], [40.4, 14.4], [20.4, 41.4]];
+        let input: Vec<Vertex> = screen
+            .iter()
+            .map(|&[x, y]| vertex(x / 32.0 - 1.0, 1.0 - y / 32.0, 0.5))
+            .collect();
+        let verts = process(&setup, &input, &Layout::of(FVF_XYZ).unwrap());
+        let e = extents(&setup, &verts).unwrap();
+        let want = [9.4, 41.4, 9.4, 42.4];
+        assert!((0..4).all(|i| near(e[i], want[i])), "{e:?}");
+
+        let positions = screen.map(|[x, y]| [x, y, 0.5]);
+        let (_, _, e) = transformed_clip_of(positions, true).unwrap();
+        assert_eq!(e, Some([10.4, 40.4, 10.4, 41.4]));
     }
 
     #[test]
@@ -2366,6 +2769,20 @@ mod tests {
         assert_eq!(fog_factor(FOG_LINEAR, 10.0, 20.0, 0.0, 15.0), 0.5);
         assert_eq!(fog_factor(FOG_LINEAR, 10.0, 20.0, 0.0, 30.0), 0.0);
         assert_eq!(fog_factor(FOG_EXP, 0.0, 0.0, 0.0, 30.0), 1.0);
+        // Windows 98 SE's values for a z of -100 to -300.
+        for (z, byte) in [
+            (-100.0, 0x7C),
+            (-200.0, 0x38),
+            (-230.0, 0x80),
+            (-300.0, 0x4F),
+        ] {
+            let factor = exp_behind_the_eye(0.004, z);
+            assert_eq!((factor * 255.0).round() as u32, byte, "{z}");
+        }
+        assert_eq!(exp_behind_the_eye(0.0, -30.0), 1.0);
+        // Factors past 32 bits, and one that is infinite.
+        assert_eq!(exp_behind_the_eye(1.0 / 15.0, -300.0), 0.0);
+        assert_eq!(exp_behind_the_eye(1.0, -300.0), 0.0);
     }
 
     /// Linear fog asks the start first and the end second, as
@@ -2488,6 +2905,159 @@ mod tests {
             }
         }
         assert!(cut > 1000, "{cut} cut");
+    }
+
+    #[test]
+    fn two_triangles_that_share_an_edge_get_the_same_crossing_on_it() {
+        // OPENGL32 draws a quad a, b, c, d as the triangles a, b, c and
+        // a, c, d: the first walks the diagonal from c to a and the
+        // second from a to c. Where the diagonal crosses a plane, both
+        // get the same vertex there to the bit, so they meet with no
+        // gap (Quake II's damage flash, #3101).
+        let planes = [
+            (Plane::AboveW(0, -1.5), -1.5f32),
+            (Plane::BelowW(0, 1.5), 1.5),
+            (Plane::AboveW(1, -1.25), -1.25),
+            (Plane::BelowW(1, 1.25), 1.25),
+        ];
+        let mut seed = 0x9E37_79B9_u32;
+        let mut next = move || {
+            seed ^= seed << 13;
+            seed ^= seed >> 17;
+            seed ^= seed << 5;
+            seed as f32 / u32::MAX as f32
+        };
+        let mut scratch = clip_scratch();
+        for n in 0..20_000 {
+            let (plane, k) = planes[n % planes.len()];
+            let axis = n % planes.len() / 2;
+            // A vertex `inside(r)` times its w inside the plane (outside
+            // if below 0), for a random r from 0 to 1, anywhere along the
+            // other axis.
+            let mut vertex = |inside: fn(f32) -> f32| {
+                let inside = inside(next());
+                let w = next() * 4.0 + 0.5;
+                let mut clip = [0.0, 0.0, next(), w];
+                clip[1 - axis] = (next() * 4.0 - 2.0) * w;
+                clip[axis] = (k - k.signum() * inside) * w;
+                Processed {
+                    clip,
+                    diffuse: [next(), next(), next(), next()],
+                    tex: [[next() * 100.0, next() * 100.0, 0.0, 1.0]; 8],
+                    ..Processed::default()
+                }
+            };
+            // b and d inside the plane, a inside and c outside it, or
+            // the other way round.
+            let (b, d) = (vertex(|r| r + 0.1), vertex(|r| r + 0.1));
+            let (mut a, mut c) = (vertex(|r| r + 0.01), vertex(|r| -(r * 50.0 + 0.01)));
+            let a_inside = n % 8 < 4;
+            if !a_inside {
+                std::mem::swap(&mut a, &mut c);
+            }
+            let first = [(a, true), (b, true), (c, true)];
+            let second = [(a, true), (c, true), (d, true)];
+            let one = *clip_polygon(&first, &[plane], &mut scratch).expect("room");
+            let two = clip_polygon(&second, &[plane], &mut scratch).expect("room");
+            // a inside: [a, b, b-c, c-a] and [a, a-c, c-d, d]. a
+            // outside: [a-b, b, c, c-a] and [a-c, c, d, d-a].
+            assert_eq!((one.len(), two.len()), (4, 4), "{n}");
+            let (x1, x2) = (one[3].0, two[if a_inside { 1 } else { 0 }].0);
+            let corners = [a.clip, b.clip, c.clip, d.clip];
+            assert!(!corners.contains(&x1.clip), "{n}");
+            assert_eq!(format!("{x1:?}"), format!("{x2:?}"), "{n}");
+        }
+    }
+
+    #[test]
+    fn a_quad_far_past_the_guard_band_keeps_its_diagonal_whole() {
+        // Quake II's damage flash (#3101): a quad far larger than the
+        // screen, its triangles a, b, c and a, c, d each cut at all
+        // four planes of the guard band, and the diagonal at two of
+        // them or more, each cut from the end the one before left.
+        // What is left of the diagonal has the same two ends, to the
+        // bit, in both polygons, and no other corner is in both.
+        let planes = [
+            Plane::AboveW(0, -1.5),
+            Plane::BelowW(0, 1.5),
+            Plane::AboveW(1, -1.25),
+            Plane::BelowW(1, 1.25),
+        ];
+        let mut scratch = clip_scratch();
+        for n in 0..1000 {
+            let turn = n as f32 * 0.01;
+            let (sin, cos) = turn.sin_cos();
+            let (ox, oy) = ((n % 7) as f32 * 0.1 - 0.3, (n % 5) as f32 * 0.1 - 0.2);
+            // A corner of a square 80 across in normalized device
+            // coordinates, turned and moved a little, at its own w.
+            let corner = |x: f32, y: f32, w: f32, i: f32| {
+                let (cx, cy) = (x * cos - y * sin + ox, x * sin + y * cos + oy);
+                Processed {
+                    clip: [cx * w, cy * w, 0.5, w],
+                    diffuse: [i * 0.3, 0.7 - i * 0.1, 0.1 + i * 0.2, 1.0],
+                    tex: [[i * 13.7 + turn, 5.3 - i * 2.9, 0.0, 1.0]; 8],
+                    ..Processed::default()
+                }
+            };
+            let a = corner(-40.0, -40.0, 1.0 + turn, 0.0);
+            let b = corner(40.0, -40.0, 2.5, 1.0);
+            let c = corner(40.0, 40.0, 0.75 + turn * 0.5, 2.0);
+            let d = corner(-40.0, 40.0, 3.0, 3.0);
+            let first = [(a, true), (b, true), (c, true)];
+            let second = [(a, true), (c, true), (d, true)];
+            let one = *clip_polygon(&first, &planes, &mut scratch).expect("room");
+            let two = clip_polygon(&second, &planes, &mut scratch).expect("room");
+            let key = |v: &Processed| format!("{v:?}");
+            let shared = one
+                .iter()
+                .filter(|s| two.iter().any(|t| key(&s.0) == key(&t.0)))
+                .count();
+            assert_eq!(shared, 2, "{n}");
+        }
+    }
+
+    #[test]
+    fn affine_sampling_starts_at_a_perspective_correct_viewport_cut() {
+        let corner = |x: f32, y: f32, z: f32, rhw: f32, u: f32| {
+            let mut p = Processed {
+                clip: [x, y, z, 1.0],
+                rhw,
+                tl: true,
+                ..Processed::default()
+            };
+            p.tex[0] = [u, 1.0 - u, 0.0, 0.0];
+            p
+        };
+        let verts = [
+            corner(0.0, 0.0, 0.25, 1.0, 0.0),
+            corner(32.0, 0.0, 0.75, 4.0, 1.0),
+            corner(0.0, 32.0, 0.25, 1.0, 0.0),
+        ];
+        let setup = Setup {
+            cull: CULL_NONE,
+            view_map: ViewMap::dx7(0, 0, 16, 64, 0.0, 1.0),
+            affine: Some(Affine::Viewport),
+            clip: true,
+            ..Setup::default()
+        };
+        let mut r = Recorder::default();
+        let prims = assemble(TRIANGLELIST, &[0, 1, 2]).unwrap();
+        draw(&setup, &verts, &prims, &mut r);
+        let check = |v: &ScreenVertex| {
+            assert!(near(v.tex[0][0], 0.8), "{v:?}");
+            assert!(near(v.tex[0][1], 0.2), "{v:?}");
+            assert_eq!((v.rhw, v.z), (2.5, 0.5));
+        };
+        let cut = r.triangles.iter().flatten().find(|v| v.x == 16.0 && v.y == 0.0);
+        check(cut.expect("triangle cut on the viewport edge"));
+
+        let setup = Setup {
+            affine: Some(Affine::Buffered),
+            ..setup
+        };
+        let mut r = Recorder::default();
+        draw(&setup, &verts, &prims, &mut r);
+        assert!(r.triangles.iter().flatten().any(|v| v.x == 32.0));
     }
 
     #[test]
@@ -2892,5 +3462,164 @@ mod tests {
         // And so the highlight's cosine.
         assert!(lit(0.0, -3.0).1 > whole.1);
         assert!(lit(0.0, 3.0).1 < whole.1);
+    }
+
+    /// `draw` sends a triangle whose corners are all inside from the
+    /// screen vertices it made once for the draw: what reaches the card,
+    /// and what it counts, are what `triangle` gives each triangle on its
+    /// own. The vertices are untransformed ones in front of the eye,
+    /// behind it and past the guard band, transformed ones inside and
+    /// outside the guard band, and one with no place, in triangles of
+    /// one kind and of both, at each fill mode and cull mode, with and
+    /// without clipping, shaded smooth and flat, in a draw of all the
+    /// triangles and in one of a few from the middle of the array.
+    #[test]
+    fn whole_triangles_draw_as_triangle_draws_them() {
+        let (near, far) = (1.0f32, 100.0f32);
+        let q = far / (far - near);
+        #[rustfmt::skip]
+        let projection = [
+            0.75, 0.0, 0.0, 0.0,
+            0.0, 1.0, 0.0, 0.0,
+            0.0, 0.0, q, 1.0,
+            0.0, 0.0, -q * near, 0.0,
+        ];
+        let base = Setup {
+            projection,
+            view_map: ViewMap::dx7(0, 0, 640, 480, 0.0, 1.0),
+            ..Setup::default()
+        };
+        let mut input: Vec<Vertex> = (0..36)
+            .map(|k| {
+                let (u, v) = ((k % 6) as f32, (k / 6) as f32);
+                let mut p = vertex(u * 1.5 - 4.0, v - 2.5, 4.0 - u * 0.9 + v * 0.3);
+                p.diffuse = Some(0xFF00_0000 | k * 0x0304_05);
+                p.specular = Some(k * 0x0607_0809);
+                p
+            })
+            .collect();
+        input[7].position[0] = 1.0e6;
+        input[20].position[1] = f32::NAN;
+        let mut verts = process(&base, &input, &Layout::of(FVF_XYZ).unwrap());
+        let tl: Vec<Vertex> = (0..12)
+            .map(|k| {
+                let mut p = vertex(k as f32 * 70.0 - 100.0, (k % 4) as f32 * 150.0, 0.5);
+                p.position[3] = 0.5;
+                p.diffuse = Some(0xFF00_0000 | k * 0x0011_1315);
+                p.specular = Some(k * 0x1503_0201);
+                if k == 5 {
+                    p.position[0] = 1.0e5;
+                }
+                p
+            })
+            .collect();
+        verts.extend(process(&base, &tl, &Layout::of(FVF_XYZRHW).unwrap()));
+        let mut order = Vec::new();
+        for k in (0..30).filter(|k| k % 6 != 5) {
+            order.extend([k, k + 6, k + 1, k + 1, k + 6, k + 7]);
+        }
+        order.extend([36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47]);
+        order.extend([2, 36, 37, 40, 8, 9, 14, 41, 45]);
+        let prims = assemble(TRIANGLELIST, &order).unwrap();
+        // Triangles of each kind that go to the card whole, so that the
+        // comparison covers them.
+        let inside = |v: &Processed| {
+            let planes = clip_planes(&base, v.tl);
+            finite(v) && planes.iter().all(|p| p.distance(v) >= 0.0)
+        };
+        for tl in [false, true] {
+            let whole = prims.iter().any(|prim| {
+                let Prim::Triangle(idx, ..) = *prim else {
+                    return false;
+                };
+                let corners = idx.map(|i| &verts[i as usize]);
+                corners.iter().all(|v| v.tl == tl && inside(v))
+            });
+            assert!(whole, "tl {tl}");
+        }
+        let mut modes = Vec::new();
+        for fill in [3, FILL_POINT, FILL_WIREFRAME] {
+            for cull in [CULL_NONE, CULL_CW, CULL_CCW] {
+                for clip in [true, false] {
+                    for shade in [2, SHADE_FLAT] {
+                        modes.push((fill, cull, clip, shade));
+                    }
+                }
+            }
+        }
+        // A draw of a few triangles in the middle of the array, as an
+        // execute buffer's TRIANGLE instruction makes one, with a triangle
+        // that names a vertex past the array, which isn't drawn. It has
+        // fewer corners than the array has vertices, so its screen
+        // vertices cover only the span of its triangles, where those of
+        // the draw of all the triangles cover the whole array.
+        let mut part = prims[20..26].to_vec();
+        part.push(Prim::Triangle([30, 31, verts.len() as u32], 30, 7));
+        part.extend_from_slice(&prims[prims.len() - 4..]);
+        let mut part_drawn = 0;
+        for (fill, cull, clip, shade) in modes {
+            let setup = Setup {
+                fill,
+                cull,
+                clip,
+                shade,
+                ..base.clone()
+            };
+            for (k, prims) in [&prims[..], &part[..]].into_iter().enumerate() {
+                let mut drawn_once = Recorder::default();
+                let once = draw(&setup, &verts, prims, &mut drawn_once);
+                let mut each = Recorder::default();
+                let mut counted = Drawn::default();
+                let planes = clip_planes(&setup, false);
+                let tl_planes = clip_planes(&setup, true);
+                let mut scratch = None;
+                for prim in prims {
+                    let Prim::Triangle(idx, provoking, edges) = *prim else {
+                        continue;
+                    };
+                    if idx.iter().any(|&i| i as usize >= verts.len()) {
+                        continue;
+                    }
+                    let mut tri = idx.map(|i| verts[i as usize]);
+                    if shade == SHADE_FLAT {
+                        let p = verts[provoking as usize];
+                        tri.iter_mut().for_each(|t| t.take_flat_colors(&p));
+                    }
+                    let planes = [&planes[..], &tl_planes[..]];
+                    triangle(
+                        &setup,
+                        tri,
+                        edges,
+                        planes,
+                        &mut scratch,
+                        &mut each,
+                        &mut counted,
+                    );
+                }
+                let case = format!("draw {k} fill {fill} cull {cull} clip {clip} shade {shade}");
+                assert_eq!(once, counted, "{case}");
+                let any = once.triangles + once.lines + once.points;
+                match k {
+                    0 => assert!(any > 0, "{case}"),
+                    _ => part_drawn += any,
+                }
+                assert_eq!(
+                    format!("{:?}", drawn_once.triangles),
+                    format!("{:?}", each.triangles),
+                    "{case}"
+                );
+                assert_eq!(
+                    format!("{:?}", drawn_once.lines),
+                    format!("{:?}", each.lines),
+                    "{case}"
+                );
+                assert_eq!(
+                    format!("{:?}", drawn_once.points),
+                    format!("{:?}", each.points),
+                    "{case}"
+                );
+            }
+        }
+        assert!(part_drawn > 0, "the partial draw drew nothing");
     }
 }

@@ -3,7 +3,10 @@
 //! variables put in, programs they start run before the next line, and
 //! chaining, CALL, labels and Ctrl+C behave as in DOS.
 
+use crate::fatimage;
+
 use rust_dos::cpu::Cpu;
+use rust_dos::disk::MountOptions;
 use rust_dos::exec::{self, NoHook, StopReason};
 use rust_dos::shell::{self, ShellWait};
 use std::fs;
@@ -52,6 +55,7 @@ fn run_until(cpu: &mut Cpu, ms: u64, stop: impl Fn(&Cpu) -> bool) -> bool {
 }
 
 /// Run until the batch files have ended and the prompt is back.
+#[track_caller]
 fn run_batch_files(cpu: &mut Cpu) {
     assert!(
         run_until(cpu, 10_000, |cpu| !cpu.batch.is_active() && cpu.pending_command.is_none() && cpu.shell_idle()),
@@ -83,6 +87,18 @@ fn parameters_and_variables_are_put_in() {
     let screen = screen(&cpu);
     assert!(screen.contains("GO [one] [two] []\nkeen!"), "{}", screen);
     assert!(cpu.batch.echo, "ECHO is on again after the batch file");
+}
+
+#[test]
+fn a_batch_file_named_in_quotes_has_them_in_its_name() {
+    // Windows 98's COMMAND.COM: `"C:\Program Files\T.BAT" e f` gives
+    // %0 its quotes, `"C:\Program Files\T.BAT"`.
+    let dir = scratch("quoted_name", &[("GO.BAT", b"@echo off\r\necho %0 [%1]\r\n")]);
+    let mut cpu = machine(&dir);
+    cpu.queue_batch_lines(["@\"GO\" one"]);
+    run_batch_files(&mut cpu);
+    let screen = screen(&cpu);
+    assert!(screen.contains("\"GO\" [one]"), "{}", screen);
 }
 
 #[test]
@@ -182,6 +198,65 @@ fn a_typed_batch_file_gets_its_arguments() {
     assert!(screen(&cpu).contains("[hello]"), "{}", screen(&cpu));
 }
 
+/// `win game` in a batch file finds what WIN.COM of Windows for Workgroups
+/// 3.11 does (fixtures/probe-win-program): a GAME.COM, one of the PATH's
+/// too, before a GAME.EXE and then a GAME.BAT. The batch file goes on after
+/// it. A GAME.BAT that runs already isn't started again, which is rust-dos's
+/// own rule, as it would go on for ever. The message for that stays on the
+/// screen when the output is redirected. One that has ended can be started
+/// again.
+#[test]
+fn win_in_a_batch_file_finds_a_program_as_win_com_does() {
+    let calls: &[u8] = b"@echo off\r\nwin game\r\nif errorlevel 4 echo four\r\necho after\r\n";
+    let (three, four) = (exits_with(3), exits_with(4));
+    let bat: &[u8] = b"@echo inside\r\n";
+    let last: &[u8] = b"@win game";
+    let redirected: &[u8] = b"@win game >out.txt\r\n";
+    type Files<'a> = &'a [(&'a str, &'a [u8])];
+    // The files, whether P in the PATH has a GAME.COM, the batch file to
+    // start and what shows up on the screen.
+    let edit: &[u8] = b"@win edit.exe\r\n@echo after\r\n";
+    // The GAME.BAT in SUB isn't the one that runs.
+    let inner: &[u8] = b"@cd sub\r\n@win game\r\n@echo after\r\n";
+    let twice: &[u8] = b"@call game\r\n@win game\r\n@echo after\r\n";
+    let folder: &[u8] = b"@win sub\\game\r\n@echo after\r\n";
+    let cases: [(Files, bool, &str, &[&str]); 12] = [
+        (&[("GO.BAT", edit), ("EDIT.EXE", &four)], false, "GO.BAT", &["after"]),
+        (&[("GAME.BAT", inner)], false, "GAME.BAT", &["inside", "after"]),
+        (&[("GAME.BAT", folder)], false, "GAME.BAT", &["inside", "after"]),
+        (&[("GAME.BAT", calls), ("GAME.EXE", &four)], false, "GAME.BAT", &["four", "after"]),
+        (&[("GAME.BAT", calls), ("GAME.EXE", &four)], true, "GAME.BAT", &["after"]),
+        (&[("GO.BAT", calls), ("GAME.EXE", &four), ("GAME.BAT", bat)], false, "GO.BAT", &[
+            "four", "after",
+        ]),
+        (&[("GO.BAT", calls), ("GAME.BAT", bat)], false, "GO.BAT", &["inside", "after"]),
+        (&[("GO.BAT", twice), ("GAME.BAT", bat)], false, "GO.BAT", &["inside", "inside", "after"]),
+        (&[("GAME.BAT", calls)], false, "GAME.BAT", &["Bad command", "after"]),
+        (&[("GAME.BAT", calls)], false, "C:\\game", &["Bad command", "after"]),
+        (&[("GAME.BAT", last)], false, "GAME.BAT", &["Bad command"]),
+        (&[("GAME.BAT", redirected)], false, "GAME.BAT", &["Bad command"]),
+    ];
+    for (i, (files, in_path, start, expected)) in cases.into_iter().enumerate() {
+        let dir = scratch(&format!("win_game_{i}"), files);
+        std::fs::create_dir_all(dir.join("P")).unwrap();
+        std::fs::create_dir_all(dir.join("SUB")).unwrap();
+        std::fs::write(dir.join("SUB").join("GAME.BAT"), bat).unwrap();
+        if in_path {
+            std::fs::write(dir.join("P").join("GAME.COM"), &three).unwrap();
+        }
+        let mut cpu = machine(&dir);
+        cpu.set_env("PATH", "C:\\P");
+        cpu.bus.win32.enabled = true;
+        cpu.pending_command = Some(start.into());
+        run_batch_files(&mut cpu);
+        let screen = screen(&cpu);
+        for text in ["four", "after", "inside", "Bad command"] {
+            let times = expected.iter().filter(|&&t| t == text).count();
+            assert_eq!(screen.matches(text).count(), times, "case {i}, {text}: {screen}");
+        }
+    }
+}
+
 #[test]
 fn if_errorlevel_tests_the_last_program_s_exit_code() {
     let dir = scratch(
@@ -238,6 +313,26 @@ fn if_compares_strings_and_finds_files() {
     let screen = screen(&cpu);
     assert!(screen.contains("x given\nnot y\nfound\nwild\nmissing\ndir"), "{}", screen);
     assert!(!screen.contains("no parameter"));
+}
+
+#[test]
+fn if_exist_takes_a_quoted_path_with_spaces() {
+    // As COMMAND.COM in Windows 95 and 98 does: the quotes keep the path
+    // one word, and the command after it runs.
+    let dir = scratch(
+        "if-quoted",
+        &[(
+            "T.BAT",
+            b"@echo off\r\nif exist \"Program Files\\Game\\GAME.EXE\" echo found\r\nif not exist \"Program Files\\Game\\NONE.EXE\" echo missing\r\nif exist \"Program Files\\Game\\NUL\" echo dir\r\nif exist \"Program Files\"\\Game\\GAME.EXE echo part\r\n",
+        )],
+    );
+    fs::create_dir_all(dir.join("Program Files").join("Game")).unwrap();
+    fs::write(dir.join("Program Files").join("Game").join("GAME.EXE"), b"").unwrap();
+    let mut cpu = machine(&dir);
+    cpu.pending_command = Some("T".into());
+    run_batch_files(&mut cpu);
+    let screen = screen(&cpu);
+    assert!(screen.contains("found\nmissing\ndir\npart"), "{}", screen);
 }
 
 #[test]
@@ -789,7 +884,13 @@ fn screen_after(name: &str, lines: &[&str]) -> String {
             ("T9.BAT", b"@echo off\r\ncls\r\necho on\r\necho a\r\n"),
         ],
     );
-    let mut cpu = machine(&dir);
+    screen_after_typing(&dir, lines)
+}
+
+/// The screen after typing `lines` at the prompt of a new machine whose C:
+/// is `dir`.
+fn screen_after_typing(dir: &Path, lines: &[&str]) -> String {
+    let mut cpu = machine(dir);
     for line in lines {
         type_line(&mut cpu, format!("{}\r", line).as_bytes());
         let idle = run_until(&mut cpu, 2000, |cpu| {
@@ -868,6 +969,130 @@ fn batch_lines_are_echoed_between_cr_lfs_as_command_com_does() {
     assert_eq!(
         screen_after("crlf_t9", &["t9"]),
         "C:\\>echo a\na\n\nC:\\>\nC:\\>"
+    );
+}
+
+/// A .COM program that writes a byte 16 paragraphs below the end of its
+/// memory, where COMMAND.COM's transient part is, and exits.
+fn writes_at_the_top() -> Vec<u8> {
+    #[rustfmt::skip]
+    let program = vec![
+        0xA1, 0x02, 0x00,                   // MOV AX, [0002h]: its end
+        0x2D, 0x10, 0x00,                   // SUB AX, 16
+        0x8E, 0xC0,                         // MOV ES, AX
+        0x26, 0xC6, 0x06, 0x00, 0x00, 0x00, // MOV BYTE PTR ES:[0], 0
+        0xB8, 0x00, 0x4C, 0xCD, 0x21,       // MOV AX, 4C00h; INT 21h
+    ];
+    program
+}
+
+/// An .EXE program that asks for all the memory there is and exits, as the
+/// probe's NOP.EXE does.
+fn exe_that_exits() -> Vec<u8> {
+    let code = [0xB8, 0x00, 0x4C, 0xCD, 0x21]; // MOV AX, 4C00h; INT 21h
+    let mut exe = vec![0u8; 0x20];
+    exe[0..2].copy_from_slice(b"MZ");
+    exe[2..4].copy_from_slice(&(0x20 + code.len() as u16).to_le_bytes()); // last page
+    exe[4..6].copy_from_slice(&1u16.to_le_bytes()); // pages
+    exe[8..10].copy_from_slice(&2u16.to_le_bytes()); // header paragraphs
+    exe[10..12].copy_from_slice(&0x10u16.to_le_bytes()); // minimum allocation
+    exe[12..14].copy_from_slice(&0xFFFFu16.to_le_bytes()); // maximum
+    exe[16..18].copy_from_slice(&0x100u16.to_le_bytes()); // SP
+    exe.extend_from_slice(&code);
+    exe
+}
+
+/// The screen after typing `lines` at the prompt of a new machine whose C:
+/// holds the programs TOP.COM (`writes_at_the_top`), SUBCMD.COM (which runs
+/// COMMAND /C REM), NOP.COM and NOPX.EXE (which write nothing there) and
+/// batch files that run them.
+fn screen_after_reload(name: &str, lines: &[&str]) -> String {
+    let dir = scratch(
+        name,
+        &[
+            ("TOP.COM", &writes_at_the_top()),
+            ("SUBCMD.COM", &shell_out(" /C REM")),
+            ("NOP.COM", &exits_with(0)),
+            ("NOPX.EXE", &exe_that_exits()),
+            ("X.BAT", b"nopx\r\n"),
+            ("E.BAT", b"subcmd\r\n"),
+            ("M.BAT", b"top\r\n"),
+            ("N.BAT", b"nop\r\n"),
+            ("C.BAT", b"command /c rem\r\n"),
+            ("F.BAT", b"subcmd\r\nnop\r\n"),
+            ("G.BAT", b"top\r\nrem\r\n"),
+            ("H.BAT", b"top\r\n\r\n"),
+            ("I.BAT", b"top\r\n:end\r\n"),
+            ("J.BAT", b"@echo off\r\ntop\r\n"),
+            ("K.BAT", b"top"),
+            ("L.BAT", b"call m\r\n"),
+        ],
+    );
+    screen_after_typing(&dir, lines)
+}
+
+// MS-DOS 6.22's screens, from the same programs and batch files: its
+// COMMAND.COM reloads its transient part after a program that wrote over
+// it or ran another COMMAND.COM, and then echoes the empty line at the end
+// of a batch file with one more CR LF after it, until it reads a line.
+
+#[test]
+fn the_end_of_a_batch_file_after_a_reload_gets_one_more_cr_lf() {
+    // A program that leaves the transient part alone: no CR LF more.
+    assert_eq!(
+        screen_after_reload("reload_none", &["n"]),
+        "C:\\>n\n\nC:\\>nop\n\nC:\\>\nC:\\>"
+    );
+    // Nor does an .EXE program's.
+    assert_eq!(
+        screen_after_reload("reload_exe", &["x"]),
+        "C:\\>x\n\nC:\\>nopx\n\nC:\\>\nC:\\>"
+    );
+    // One that wrote over it, one that ran COMMAND /C (Bilingual
+    // Adventure's interpreter), and COMMAND /C run from the batch file.
+    assert_eq!(
+        screen_after_reload("reload_top", &["m"]),
+        "C:\\>m\n\nC:\\>top\n\nC:\\>\n\nC:\\>"
+    );
+    assert_eq!(
+        screen_after_reload("reload_subcmd", &["e", "nop"]),
+        "C:\\>e\n\nC:\\>subcmd\n\nC:\\>\n\nC:\\>nop\n\nC:\\>"
+    );
+    assert_eq!(
+        screen_after_reload("reload_command", &["c"]),
+        "C:\\>c\n\nC:\\>command /c rem\n\nC:\\>\n\nC:\\>"
+    );
+    // At the prompt, a line typed after the program.
+    assert_eq!(screen_after_reload("reload_typed", &["subcmd"]), "C:\\>subcmd\n\nC:\\>");
+    // A line read after the program: another program, a built-in, an
+    // empty line, a label.
+    assert_eq!(
+        screen_after_reload("reload_then_nop", &["f"]),
+        "C:\\>f\n\nC:\\>subcmd\n\nC:\\>nop\n\nC:\\>\nC:\\>"
+    );
+    assert_eq!(
+        screen_after_reload("reload_then_rem", &["g"]),
+        "C:\\>g\n\nC:\\>top\n\nC:\\>rem\n\nC:\\>\nC:\\>"
+    );
+    assert_eq!(
+        screen_after_reload("reload_then_empty", &["h"]),
+        "C:\\>h\n\nC:\\>top\n\nC:\\>\nC:\\>\nC:\\>"
+    );
+    assert_eq!(
+        screen_after_reload("reload_then_label", &["i"]),
+        "C:\\>i\n\nC:\\>top\n\nC:\\>\nC:\\>"
+    );
+    // With ECHO off the end isn't echoed, and gets none.
+    assert_eq!(screen_after_reload("reload_echo_off", &["j"]), "C:\\>j\nC:\\>");
+    // A file without CR LF after its last line has no empty line to end.
+    assert_eq!(
+        screen_after_reload("reload_no_end", &["k"]),
+        "C:\\>k\n\nC:\\>top\n\nC:\\>"
+    );
+    // A CALLed file's end and its caller's, with no line read between.
+    assert_eq!(
+        screen_after_reload("reload_call", &["l"]),
+        "C:\\>l\n\nC:\\>call m\n\nC:\\>top\n\nC:\\>\n\nC:\\>\n\nC:\\>"
     );
 }
 
@@ -950,6 +1175,35 @@ fn a_batch_file_started_with_a_redirection_makes_its_output_file() {
     assert!(screen.contains("from the batch"), "{}", screen);
 }
 
+/// A secondary COMMAND.COM starts a program from a disk image's folder with
+/// a letter beyond ASCII in its name, and one with such a name of its own.
+/// Windows 98 SE's finds programs by both, shown with Win32 ones
+/// (fixtures/probe-dos-command-line).
+#[test]
+fn command_c_starts_programs_with_a_letter_beyond_ascii_in_their_path() {
+    let dir = scratch("command_c_beyond_ascii", &[]);
+    let hi = prints(b"hi$");
+    let files: [(&str, &[u8]); 2] = [("CAF_.COM", &hi), ("_T\\CHILD.COM", &hi)];
+    let mut bytes = fatimage::image(fatimage::FLOPPY_1440, None, &[], &files);
+    for (name, letter) in [(b"CAF_    COM", 3), (b"_T         ", 0)] {
+        let at = bytes.windows(11).position(|entry| entry == name).unwrap();
+        bytes[at + letter] = 0x90;
+    }
+    let image = fatimage::write(&fatimage::scratch("command_c_beyond_ascii"), "a.img", &bytes);
+    let mut cpu = machine(&dir);
+    cpu.bus.mount_drive(0, &image, MountOptions::default(), true).unwrap();
+    cpu.queue_batch_lines([
+        "@A:",
+        "@COMMAND /C CAF\u{90} >C:\\NAME.TXT",
+        "@CD \u{90}T",
+        "@COMMAND /C CHILD >C:\\FOLDER.TXT",
+    ]);
+    run_batch_files(&mut cpu);
+    for out in ["NAME.TXT", "FOLDER.TXT"] {
+        assert_eq!(fs::read(dir.join(out)).unwrap(), b"hi", "{out}: {}", screen(&cpu));
+    }
+}
+
 /// A .COM program that copies up to 20 bytes of standard input to standard
 /// output.
 const ECHO_IN: [u8; 23] = [
@@ -1003,6 +1257,24 @@ fn pipes_hand_output_to_the_next_command_through_files() {
     assert!(pipe_files(&dir).is_empty(), "the pipes' files are deleted: {:?}", pipe_files(&dir));
 }
 
+/// A pipe's files go to the folder TEMP names, also where a redirection's
+/// name would end in the middle of it: at a '/' or a blank.
+#[test]
+fn a_pipe_takes_a_temp_with_a_slash_and_a_blank() {
+    let dir = scratch("pipe_temp", &[("IN.TXT", b"from a file")]);
+    fs::create_dir(dir.join("My Temp")).unwrap();
+    let mut cpu = machine(&dir);
+    cpu.queue_batch_lines([
+        "@SET TEMP=C:/My Temp",
+        "@TYPE IN.TXT | FIND \"from\" > OUT.TXT",
+        "@ECHO done",
+    ]);
+    run_batch_files(&mut cpu);
+    let out = fs::read(dir.join("OUT.TXT")).unwrap();
+    assert!(out.starts_with(b"from a file"), "{}", screen(&cpu));
+    assert!(pipe_files(&dir.join("My Temp")).is_empty());
+}
+
 #[test]
 fn find_sets_the_errorlevel_and_input_answers_choice() {
     let dir = scratch("find_errorlevel", &[("A.TXT", b"one\r\ntwo\r\n")]);
@@ -1037,7 +1309,7 @@ fn more_shows_a_screenful_at_a_time() {
     assert_eq!(rows[24], "-- More --");
     assert!(cpu.shell_wait.is_some());
 
-    cpu.bus.keyboard_buffer.push_back(0x3920);
+    rust_dos::keyboard::queue_typed_keystroke(&mut cpu, 0x3920);
     run_batch_files(&mut cpu);
     let text = screen(&cpu);
     assert!(
@@ -1197,4 +1469,88 @@ fn a_program_called_mode_on_the_path_runs_instead_of_the_command() {
     cpu.pending_command = Some("T".into());
     run_batch_files(&mut cpu);
     assert_eq!(cpu.errorlevel, 5);
+}
+
+/// With `almanac`, `win game` at the prompt asks the almanac about
+/// the game before it starts, as `game` does.
+#[test]
+fn win_asks_the_almanac_about_the_program_first() {
+    let dir = scratch("win_almanac", &[("GAME.EXE", &exits_with(4))]);
+    let mut cpu = machine(&dir);
+    cpu.bus.win32.enabled = true;
+    cpu.almanac.auto = true;
+    rust_dos::exec::run_command_line(&mut cpu, "win game");
+    let asked = rust_dos::almanac::waiting(&cpu).map(str::to_ascii_uppercase);
+    assert!(asked.is_some_and(|p| p.ends_with("GAME.EXE")), "{}", screen(&cpu));
+}
+
+/// A program that starts with the almanac's settings, while nothing else is
+/// looked up, waits again at its next start. It used to start at once then,
+/// with the player's own settings.
+#[test]
+fn a_program_waits_for_the_almanac_at_each_start() {
+    let dir = scratch("almanac_again", &[("GAME.COM", &exits_with(4))]);
+    let mut cpu = machine(&dir);
+    for start in 1..=2 {
+        cpu.errorlevel = 0;
+        cpu.almanac.auto = true;
+        rust_dos::exec::run_command_line(&mut cpu, "game");
+        assert!(rust_dos::almanac::waiting(&cpu).is_some(), "start {start}");
+        cpu.almanac.answer = Some("with its settings".into());
+        cpu.almanac.auto = false;
+        assert!(!rust_dos::almanac::tick(&mut cpu));
+        run_batch_files(&mut cpu);
+        assert_eq!(cpu.errorlevel, 4, "start {start}");
+    }
+}
+
+/// A '/' after `>` and `<` separates folders, as rust-dos has always had
+/// it. Windows 98 SE ends the name there.
+#[test]
+fn a_redirection_takes_a_path_with_slashes() {
+    let root = scratch("slash_output", &[("LIST.TXT", b"b\r\na\r\n")]);
+    let game = root.join("GAME");
+    fs::create_dir(&game).unwrap();
+    fs::write(game.join("A.TXT"), "a").unwrap();
+    let mut cpu = Cpu::new(root.clone());
+    for line in [
+        "ECHO y>GAME/FOO",
+        "ECHO z>>GAME/A.TXT",
+        "CD GAME",
+        "ECHO x>C:/FOO",
+        "FIND \"a\" <A.TXT >/B",
+        // The list is read before it is written over.
+        "SORT </LIST.TXT >/LIST.TXT",
+    ] {
+        exec::run_command_line(&mut cpu, line);
+    }
+    let read = |path: &str| fs::read_to_string(root.join(path)).unwrap_or_default();
+    assert_eq!([read("FOO"), read("GAME/FOO"), read("GAME/A.TXT")], ["x\r\n", "y\r\n", "az\r\n"]);
+    assert!(read("B").contains("az"), "{}", screen(&cpu));
+    assert_eq!(read("LIST.TXT"), "a\r\nb\r\n");
+    let _ = fs::remove_dir_all(&root);
+}
+
+/// Each command of a FOR makes its own output file
+/// (fixtures/probe-quoted-names, [382], [383]). An IF's is made when the
+/// command runs, unlike Windows 98 SE's ([377] to [380]): a false condition
+/// leaves the file as it is.
+#[test]
+fn for_and_if_leave_the_output_file_to_their_command() {
+    let batch = b"@ECHO OFF\r\n\
+        FOR %%A IN (1 2) DO ECHO %%A>L.TXT\r\n\
+        IF NOT EXIST M.TXT ECHO y>M.TXT\r\n\
+        IF NOT EXIST M.TXT ECHO z>M.TXT\r\n\
+        IF EXIST NONE.TXT ECHO z>N.TXT\r\n\
+        IF EXIST M.TXT ECHO more>>M.TXT\r\n\
+        FOR %%A IN (L.TXT) DO DEL %%A >NONE\\X.TXT\r\n";
+    let root = scratch("for_if_output", &[("T.BAT", batch)]);
+    let mut cpu = machine(&root);
+    cpu.pending_command = Some("T".into());
+    run_batch_files(&mut cpu);
+    let read = |name: &str| fs::read_to_string(root.join(name)).ok();
+    assert_eq!(read("L.TXT").as_deref(), Some("2\r\n"), "{}", screen(&cpu));
+    assert_eq!(read("M.TXT").as_deref(), Some("y\r\nmore\r\n"));
+    assert_eq!(read("N.TXT"), None);
+    let _ = fs::remove_dir_all(&root);
 }

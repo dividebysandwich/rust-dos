@@ -23,8 +23,8 @@ use super::{
 use crate::cpu::Cpu;
 use crate::win32::call::{self, Call, DLL_NOTIFIED, RESOURCE_ENUMERATED};
 use crate::win32::loader::{
-    self, ATTACHED, ERROR_DLL_INIT_FAILED, LOAD_WITH_ALTERED_SEARCH_PATH, Loader, NO_THREAD_CALLS,
-    Wanted,
+    self, ATTACHED, DETACHED, ERROR_DLL_INIT_FAILED, LOAD_WITH_ALTERED_SEARCH_PATH, Loader,
+    NO_THREAD_CALLS, Wanted,
 };
 use crate::win32::{process, running, thread, with_process};
 
@@ -46,6 +46,7 @@ const THEN_EXIT_THREAD: u32 = 3;
 const THEN_EXIT_PROCESS: u32 = 4;
 const THEN_FREE_EXIT: u32 = 5;
 const THEN_DRIVER: u32 = 6;
+const THEN_FREE_SYSTEM: u32 = 7;
 
 /// The W32 version whose processes first keep the modules the outermost
 /// FreeLibrary frees (`Process::unloading`). A state saved before it
@@ -74,7 +75,7 @@ fn chain(then: u32, arg: u32, reason: u32, reserved: u32, bases: &[u32]) -> Vec<
 /// started it returns to.
 fn run_chain(cpu: &mut Cpu, resume: (u32, u32), mut data: Vec<u32>) {
     let reason = data[REASON];
-    let freeing = matches!(data[THEN], THEN_FREE | THEN_FREE_EXIT);
+    let freeing = matches!(data[THEN], THEN_FREE | THEN_FREE_EXIT | THEN_FREE_SYSTEM);
     while data[NEXT] as usize + LIST < data.len() {
         let base = data[LIST + data[NEXT] as usize];
         data[NEXT] += 1;
@@ -97,6 +98,7 @@ fn run_chain(cpu: &mut Cpu, resume: (u32, u32), mut data: Vec<u32>) {
         // it again doesn't tell it a second time.
         if reason == DLL_PROCESS_DETACH {
             module.flags &= !ATTACHED;
+            module.flags |= DETACHED;
         }
         let (entry, reserved) = (module.entry, data[RESERVED]);
         if !call::call(
@@ -165,7 +167,7 @@ fn done(cpu: &mut Cpu, resume: (u32, u32), data: Vec<u32>) {
         THEN_START => cpu.set_eip(arg),
         THEN_LOAD => call::finish(cpu, resume, arg),
         THEN_DRIVER => crate::win32::winmm::driver::loaded(cpu, resume, arg),
-        THEN_FREE | THEN_FREE_EXIT => {
+        THEN_FREE | THEN_FREE_EXIT | THEN_FREE_SYSTEM => {
             let p = process(cpu);
             let bases = p
                 .unloading
@@ -210,6 +212,7 @@ fn done(cpu: &mut Cpu, resume: (u32, u32), data: Vec<u32>) {
 /// entry points: each learns that the process starts, those a DLL
 /// imports from before it, then the program's entry point (in EAX) runs.
 pub(super) fn process_start(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    super::console::apply_startup_title(cpu);
     let entry = cpu.eax();
     let bases: Vec<u32> = process(cpu)
         .modules
@@ -261,7 +264,7 @@ pub(super) fn exit_process(cpu: &mut Cpu, code: u32) {
     let current = win32.processes[p].current;
     for t in 0..win32.processes[p].threads.len() {
         if Some(t) != current {
-            thread::end(win32, p, t, code);
+            thread::end(cpu, p, t, code);
         }
     }
     let bases: Vec<u32> = process(cpu).modules.iter().rev().map(|m| m.base).collect();
@@ -294,6 +297,29 @@ fn load(cpu: &mut Cpu, name: u32, flags: u32) -> Option<u32> {
     load_name(cpu, &name, flags, THEN_LOAD)
 }
 
+/// LoadLibraryExA(name, NULL, flags) for a function of another DLL that
+/// gets the name as a wide string at `name`, such as OLE32's
+/// CoLoadLibrary. Windows 9x has no LoadLibraryW, so the name goes to
+/// the ANSI code page first, as WideCharToMultiByte converts it. The
+/// module's base, or 0 with the error set, returned to the program once
+/// the DLLs' entry points have run; None, with nothing loaded, when a
+/// page of the name isn't there, so that the call runs again.
+pub(in crate::win32) fn load_library_wide(cpu: &mut Cpu, name: u32, flags: u32) -> Option<u32> {
+    if name == 0 {
+        set_error(cpu, ERROR_INVALID_PARAMETER);
+        return Some(0);
+    }
+    let units = super::text::read_wide_string(cpu, name)?;
+    let name = crate::dosstr::from_bytes(&super::text::wide_to_ansi(cpu, &units));
+    load_name(cpu, &name, flags, THEN_LOAD)
+}
+
+/// FreeLibrary(module) for a function of another DLL that frees a
+/// module as FreeLibrary does, such as OLE32's CoFreeLibrary.
+pub(in crate::win32) fn free_library_handle(cpu: &mut Cpu, module: u32) -> Option<u32> {
+    free(cpu, module, THEN_FREE, TRUE)
+}
+
 /// Load the DLL of an installable driver, `name`, for OpenDriver, as
 /// LoadLibrary does: winmm's `driver::loaded` goes on with its base, or
 /// 0, once the DLLs' entry points have run. A DLL whose entry point fails
@@ -304,20 +330,20 @@ pub(in crate::win32) fn load_driver(cpu: &mut Cpu, name: &str) {
     }
 }
 
-/// FreeLibrary for the system, from a call's continuation: the module at
-/// `module` loses a reference, and when the DLLs' entry points have run
-/// `value` returns to `resume`. While the process ends, nothing is freed
-/// (`free`).
+/// FreeLibrary for the system, from a call's continuation or a task's
+/// step: the module at `module` loses a reference, and when the DLLs'
+/// entry points have run `value` returns to `resume`. The last error stays
+/// as it is, also for 0. While the process ends, nothing is freed (`free`).
 pub(in crate::win32) fn free_then(cpu: &mut Cpu, module: u32, resume: (u32, u32), value: u32) {
     if process(cpu).exiting {
         call::finish(cpu, resume, value);
         return;
     }
-    free_module(cpu, module, THEN_FREE, value, resume);
+    free_module(cpu, module, THEN_FREE_SYSTEM, value, resume);
 }
 
-/// The module at `module` loses a reference, and `then` (THEN_FREE or
-/// THEN_FREE_EXIT) goes on with `arg` from `resume`. The outermost free
+/// The module at `module` loses a reference, and `then` (THEN_FREE,
+/// THEN_FREE_EXIT or THEN_FREE_SYSTEM) goes on with `arg` from `resume`. The outermost free
 /// starts a chain that tells the modules whose last reference went that
 /// they are detached, and then unmaps them (`done`). A free made while
 /// that chain runs adds the modules it lets go of to the chain's and
@@ -334,6 +360,11 @@ fn free_module(cpu: &mut Cpu, module: u32, then: u32, arg: u32, resume: (u32, u3
     let mut bases = p.unloading.take().unwrap_or_default();
     loader::release(p, module, &mut bases);
     *p.unloading = Some(bases.clone());
+    // Those without a reference: a load can have taken another one again.
+    let gone = |base: &u32| p.modules.iter().any(|m| m.base == *base && m.refs == 0);
+    let gone: Vec<u32> = bases.iter().copied().filter(gone).collect();
+    let pid = p.id;
+    crate::win32::user32::hook::modules_freed(cpu, pid, &gone);
     if outermost {
         let data = chain(then, arg, DLL_PROCESS_DETACH, 0, &bases);
         run_chain(cpu, resume, data);
@@ -348,7 +379,7 @@ fn free_module(cpu: &mut Cpu, module: u32, then: u32, arg: u32, resume: (u32, u3
 /// those an exception unwound past (`call::unwound_to`).
 fn free_chain_runs(p: &crate::win32::Process) -> bool {
     p.threads.iter().flat_map(|t| &t.calls).any(|c| {
-        c.then == DLL_NOTIFIED && matches!(c.data.get(THEN), Some(&(THEN_FREE | THEN_FREE_EXIT)))
+        c.then == DLL_NOTIFIED && matches!(c.data.get(THEN), Some(&(THEN_FREE | THEN_FREE_EXIT | THEN_FREE_SYSTEM)))
     })
 }
 
@@ -361,7 +392,7 @@ fn freed(cpu: &mut Cpu, resume: (u32, u32), then: u32, arg: u32) {
         exit_thread(cpu, arg);
         return;
     }
-    if arg == 0 {
+    if then == THEN_FREE && arg == 0 {
         set_error(cpu, ERROR_DLL_INIT_FAILED);
     }
     call::finish(cpu, resume, arg);
@@ -370,6 +401,27 @@ fn freed(cpu: &mut Cpu, resume: (u32, u32), then: u32, arg: u32) {
 /// `load` of the name `name`, the chain doing `then` when it is done. The
 /// base, or 0, when no entry point has to run first.
 fn load_name(cpu: &mut Cpu, name: &str, flags: u32, then: u32) -> Option<u32> {
+    let (base, mapped) = map_name(cpu, name, flags);
+    if mapped.is_empty() {
+        return Some(base);
+    }
+    let data = chain(then, base, DLL_PROCESS_ATTACH, 0, &mapped);
+    run_chain(cpu, call::here(cpu), data);
+    None
+}
+
+/// The second half of a load for the system, after `map_name`: the entry
+/// points of the modules it `mapped` run, then `base`, or 0 if one of
+/// them fails, returns to `resume`.
+pub(in crate::win32) fn attach_then(cpu: &mut Cpu, base: u32, mapped: &[u32], resume: (u32, u32)) {
+    let data = chain(THEN_LOAD, base, DLL_PROCESS_ATTACH, 0, mapped);
+    run_chain(cpu, resume, data);
+}
+
+/// Load the module `name` with `flags`, without calling any entry point.
+/// Its base, or 0 with the error set, and the modules it mapped if one
+/// of them has an entry point, which has to run before the load is done.
+pub(in crate::win32) fn map_name(cpu: &mut Cpu, name: &str, flags: u32) -> (u32, Vec<u32>) {
     let importer = process(cpu).name.clone();
     let altered = flags & LOAD_WITH_ALTERED_SEARCH_PATH != 0 && name.contains(['\\', '/', ':']);
     let first_dir = match cpu.bus.disk.qualify_path(name) {
@@ -379,6 +431,7 @@ fn load_name(cpu: &mut Cpu, name: &str, flags: u32, then: u32) -> Option<u32> {
     let result = with_process(cpu, |p, bus| {
         let mut memory = std::mem::take(&mut p.memory);
         let before: Vec<u32> = p.modules.iter().map(|m| m.base).collect();
+        let filter = crate::win32::msvcrt::save_filter(bus, &memory, p);
         let mut l = Loader {
             bus: &mut *bus,
             memory: &mut memory,
@@ -387,11 +440,14 @@ fn load_name(cpu: &mut Cpu, name: &str, flags: u32, then: u32) -> Option<u32> {
             first_dir,
             mapped: Vec::new(),
             raised: Vec::new(),
+            importing: Vec::new(),
+            forwarding: false,
         };
         let result = loader::load_module(&mut l, name, flags, &importer);
         let (mapped, raised) = (l.mapped, l.raised);
         if result.is_err() {
             loader::roll_back(bus, &mut memory, p, &before, &raised);
+            crate::win32::msvcrt::restore_filter(bus, &memory, p, &filter);
         }
         p.memory = memory;
         result.map(|base| (base, mapped))
@@ -405,19 +461,14 @@ fn load_name(cpu: &mut Cpu, name: &str, flags: u32, then: u32) -> Option<u32> {
                 name, e.message
             ));
             set_error(cpu, e.code);
-            return Some(0);
+            return (0, Vec::new());
         }
     };
     let attach = process(cpu)
         .modules
         .iter()
         .any(|m| mapped.contains(&m.base) && m.entry != 0);
-    if !attach {
-        return Some(base);
-    }
-    let data = chain(then, base, DLL_PROCESS_ATTACH, 0, &mapped);
-    run_chain(cpu, call::here(cpu), data);
-    None
+    (base, if attach { mapped } else { Vec::new() })
 }
 
 /// Whether `handle` is one of the process's modules.
@@ -461,6 +512,12 @@ fn free(cpu: &mut Cpu, module: u32, then: u32, arg: u32) -> Option<u32> {
     }
     free_module(cpu, module, then, arg, call::here(cpu));
     None
+}
+
+/// The DOS path of the running process's module at `base`.
+pub(in crate::win32) fn path_of(cpu: &mut Cpu, base: u32) -> Option<String> {
+    let modules = &process(cpu).modules;
+    modules.iter().find(|m| m.base == base).map(|m| m.path.clone())
 }
 
 /// GetModuleFileNameA(module, buffer, size): the module's DOS path, or
@@ -520,12 +577,23 @@ pub(super) fn disable_thread_library_calls(cpu: &mut Cpu, args: &[u32]) -> Optio
 /// The address of the function `args[1]` (a name, or an ordinal below
 /// 10000h) that the module at `args[0]` exports, read from its export
 /// directory in memory as Windows reads it. A forwarded export leads to
-/// the other DLL's, if the process has that DLL.
+/// the other DLL's, if the process has that DLL. Under Windows 98 SE a
+/// DLL mapped as data (LOAD_LIBRARY_AS_DATAFILE) has none to give, and
+/// the call fails with ERROR_INVALID_HANDLE (fixtures/probe-system-imports,
+/// the `dataproc` step).
 pub(super) fn get_proc_address(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[module, name] = args else {
         unreachable!()
     };
-    if !is_module(cpu, module) {
+    let refused = match crate::win32::version::shown(&cpu.bus.win32) {
+        crate::config::WindowsVersion::Win98Se => loader::DATAFILE,
+        _ => 0,
+    };
+    let code = process(cpu)
+        .modules
+        .iter()
+        .any(|m| m.base == module && m.flags & refused == 0);
+    if !code {
         set_error(cpu, ERROR_INVALID_HANDLE);
         return Some(0);
     }
@@ -535,6 +603,20 @@ pub(super) fn get_proc_address(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     let found = with_process(cpu, |p, bus| loader::find_export(bus, p, module, &wanted));
     if found.is_none() {
+        // A program that stops for lack of a function often says nothing,
+        // so the log names what it asked for. Some programs ask for one
+        // Windows 98 lacks each time they need it, and cope, so only the
+        // first few failures of each module and function are logged.
+        if cpu.bus.logs() {
+            let dll = process(cpu)
+                .modules
+                .iter()
+                .find(|m| m.base == module)
+                .map_or_else(String::new, |m| m.name.clone());
+            cpu.bus.log_limited(("GetProcAddress", module, &wanted), || {
+                format!("[W32] GetProcAddress: {dll} has no {wanted}")
+            });
+        }
         set_error(cpu, ERROR_PROC_NOT_FOUND);
     }
     Some(found.unwrap_or(0))
@@ -648,6 +730,22 @@ fn resource_root(cpu: &Cpu, base: u32) -> Option<u32> {
     (rva != 0 && size != 0).then(|| base.wrapping_add(rva))
 }
 
+/// The memory a lookup of a resource in the module `module` (0: the
+/// program) reads, as linear addresses and lengths: the image's headers
+/// up to the data directory's entry for its resources, and its resource
+/// section. None for a module the process hasn't loaded or one with no
+/// resources, whose lookup reads less.
+pub(super) fn resource_reads(cpu: &mut Cpu, module: u32) -> Option<[(u32, u32); 2]> {
+    let base = resource_module(cpu, module)?;
+    let root = resource_root(cpu, base)?;
+    let process = running(cpu)?;
+    let (bus, memory) = (&cpu.bus, &process.memory);
+    let pe = loader::peek_32(bus, memory, base + 0x3C)?;
+    let (_, size) = loader::directory(bus, memory, base, DIR_RESOURCE)?;
+    let headers = pe.checked_add(0x78 + 8 * (DIR_RESOURCE + 1))?;
+    Some([(base, headers), (root, size)])
+}
+
 /// The entries of the resource directory at `dir` in the resource
 /// section at `root`: each one's type, name or language, and what it
 /// leads to (a directory with the top bit, else a data entry), as an
@@ -727,7 +825,8 @@ fn find(cpu: &Cpu, base: u32, kind: &Res, name: &Res, language: u16) -> Result<u
 
 /// Find the resource for FindResourceExA and FindResourceExW, which
 /// FindResourceA and FindResourceW call with the language 0: its HRSRC,
-/// or 0 with the error set.
+/// or 0, with the error set for a bad module or name and the last error
+/// left as it was when the module hasn't got the resource.
 fn find_for(
     cpu: &mut Cpu,
     module: u32,
@@ -743,10 +842,23 @@ fn find_for(
         },
         (Err(error), _) | (_, Err(error)) => Err(error),
     };
+    // Windows 98 SE's FindResourceA leaves the last error as it was when
+    // the module has no such type or name (fixtures/probe-reginstall),
+    // where Windows NT sets these errors. A module without resources and
+    // a language FindResourceExA asks for that the resource lacks end in
+    // the same lookup, so they leave it too; the probe didn't try them.
+    let not_found = [
+        ERROR_RESOURCE_DATA_NOT_FOUND,
+        ERROR_RESOURCE_TYPE_NOT_FOUND,
+        ERROR_RESOURCE_NAME_NOT_FOUND,
+        ERROR_RESOURCE_LANG_NOT_FOUND,
+    ];
     match found {
         Ok(found) => Some(found),
         Err(error) => {
-            set_error(cpu, error);
+            if !not_found.contains(&error) {
+                set_error(cpu, error);
+            }
             Some(0)
         }
     }
@@ -780,11 +892,86 @@ pub(super) fn named_resource_data(
     Some(name.and_then(|name| data_of(cpu, module, &kind, &name)))
 }
 
+/// The data of the resource whose type and name are the names `kind`
+/// and `name` in the module `module`: its address and size, or the error
+/// FindResourceA would set.
+pub(super) fn resource_named(
+    cpu: &mut Cpu,
+    module: u32,
+    kind: &str,
+    name: &str,
+) -> Result<(u32, u32), u32> {
+    let (kind, name) = (Res::Name(kind.to_string()), Res::Name(name.to_string()));
+    data_of(cpu, module, &kind, &name)
+}
+
+/// The data of the resource `name` ("#123" for a number) of the numbered
+/// type `kind` in the module `module`: its address and size, or the error
+/// FindResourceA would set.
+pub(super) fn resource_of_type(
+    cpu: &mut Cpu,
+    module: u32,
+    kind: u16,
+    name: &str,
+) -> Result<(u32, u32), u32> {
+    let number = name.strip_prefix('#').and_then(|n| n.parse().ok());
+    let name = number.map_or_else(|| Res::Name(name.to_string()), Res::Id);
+    data_of(cpu, module, &Res::Id(kind), &name)
+}
+
+/// `named_resource_data` with `name` a Unicode string, or an id.
+pub(super) fn named_resource_data_w(
+    cpu: &mut Cpu,
+    module: u32,
+    kind: &str,
+    name: u32,
+) -> Option<Result<(u32, u32), u32>> {
+    let name = res_arg(cpu, name, Chars::Wide)?;
+    let kind = Res::Name(kind.to_string());
+    Some(name.and_then(|name| data_of(cpu, module, &kind, &name)))
+}
+
+/// The data of the message table (RT_MESSAGETABLE 1) of the module
+/// `module` (0: the program) in `language`, which FormatMessageA reads
+/// with FORMAT_MESSAGE_FROM_HMODULE: its address and size, or the error
+/// FindResourceExA would set. Windows 98 SE picks the table's language
+/// as FindResourceExA does, so a language the table doesn't have, its
+/// primary language alone included, finds none
+/// (`fixtures/probe-format-message-module`). The size stops at the end
+/// of the module's image, so a damaged data entry can't make the caller
+/// copy gigabytes.
+pub(super) fn message_table(cpu: &mut Cpu, module: u32, language: u16) -> Result<(u32, u32), u32> {
+    const RT_MESSAGETABLE: u16 = 11;
+    let kind = Res::Id(RT_MESSAGETABLE);
+    let (at, size) = data_in(cpu, module, &kind, &Res::Id(1), language)?;
+    let base = resource_module(cpu, module).ok_or(ERROR_INVALID_HANDLE)?;
+    let image = process(cpu)
+        .modules
+        .iter()
+        .find(|m| m.base == base)
+        .map_or(0, |m| m.size);
+    let room = (u64::from(base) + u64::from(image)).saturating_sub(u64::from(at));
+    Ok((at, size.min(u32::try_from(room).unwrap_or(u32::MAX))))
+}
+
 fn data_of(cpu: &mut Cpu, module: u32, kind: &Res, name: &Res) -> Result<(u32, u32), u32> {
+    data_in(cpu, module, kind, name, 0)
+}
+
+/// The data of the resource `name` of type `kind` in the module `module`
+/// (0: the program), in the language FindResourceExA picks for
+/// `language`: its address and size, paged in, or the error.
+fn data_in(
+    cpu: &mut Cpu,
+    module: u32,
+    kind: &Res,
+    name: &Res,
+    language: u16,
+) -> Result<(u32, u32), u32> {
     let Some(base) = resource_module(cpu, module) else {
         return Err(ERROR_INVALID_HANDLE);
     };
-    let (at, size) = find(cpu, base, kind, name, 0).and_then(|entry| {
+    let (at, size) = find(cpu, base, kind, name, language).and_then(|entry| {
         data_entry(cpu, entry)
             .map(|(rva, size)| (base.wrapping_add(rva), size))
             .ok_or(ERROR_RESOURCE_DATA_NOT_FOUND)
@@ -796,7 +983,7 @@ fn data_of(cpu: &mut Cpu, module: u32, kind: &Res, name: &Res) -> Result<(u32, u
 }
 
 /// FindResourceA(module, name, type).
-pub(super) fn find_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+pub(in crate::win32) fn find_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     find_for(cpu, args[0], args[2], args[1], 0, Chars::Ansi)
 }
 
@@ -825,7 +1012,7 @@ fn data_entry(cpu: &Cpu, entry: u32) -> Option<(u32, u32)> {
 
 /// LoadResource(module, resource): the address of its data, which is in
 /// the module's image.
-pub(super) fn load_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+pub(in crate::win32) fn load_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let base = resource_module(cpu, args[0]);
     let found = base.zip((args[1] != 0).then(|| data_entry(cpu, args[1])).flatten());
     match found {

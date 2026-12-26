@@ -2,17 +2,17 @@
 //! function, `[W32] caller: DLL.Function(arguments) = result` from
 //! `stubs::call` and its `[W16]` twin from the Win16 modules.
 //!
-//! The `win32_trace` setting picks which calls get one. `all` writes every
-//! call. `collapsed`, the default, keeps a game that polls in a loop from
-//! filling the log: a call site, a return address and a function, gets
+//! The `windows_call_log` setting picks which calls get one. `all` writes
+//! every call. `collapsed`, the default, keeps a game that polls in a loop
+//! from filling the log: a call site, a return address and a function, gets
 //! its first `FIRST_LINES` lines in a `WINDOW` of emulated time, and the
-//! rest of its calls in the window are only counted. The count goes to
-//! the log as one summary line when the window has ended, at the site's
-//! next call or the next sweep of all the sites, whichever comes first,
-//! so a loop that stops still gets its summary. A site whose window
-//! ended with a summary and that is called again at once is still in its
-//! loop, and its next window gets `BUSY_LINES` lines. A call that isn't
-//! written isn't formatted either: it costs a hash lookup.
+//! rest of its calls in the window are only counted. The count goes to the
+//! log as one summary line when the window has ended, at the site's next
+//! call or the next sweep of all the sites, whichever comes first, so a
+//! loop that stops still gets its summary. A site whose window ended with a
+//! summary and that is called again at once is still in its loop, and its
+//! next window gets `BUSY_LINES` lines. A call that isn't written isn't
+//! formatted either: it costs a hash lookup.
 //!
 //! The windows go by the emulated clock, so a run's log is the same
 //! however fast the host is. The counts are the log's bookkeeping, not
@@ -50,7 +50,7 @@ pub struct Call {
     /// for a 16-bit one.
     pub caller: u32,
     /// The function's id, its stub's trap number.
-    pub id: u16,
+    pub id: u32,
     /// The module's name, as the line shows it, and the function's.
     pub module: &'static str,
     pub name: &'static str,
@@ -58,7 +58,7 @@ pub struct Call {
 
 impl Call {
     fn key(&self) -> u64 {
-        (self.caller as u64) << 32 | ((self.kind == Kind::W16) as u64) << 16 | self.id as u64
+        (self.caller as u64) << 32 | ((self.kind == Kind::W16) as u64) << 24 | self.id as u64
     }
 
     /// `[W32] 004D72B6: WINMM.timeGetTime`, the start of its lines.
@@ -292,7 +292,7 @@ mod tests {
         Call {
             kind: Kind::W32,
             caller,
-            id: name.len() as u16,
+            id: name.len() as u32,
             module: "WINMM",
             name,
         }

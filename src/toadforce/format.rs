@@ -25,7 +25,7 @@ pub enum Format {
     A1R5G5B5 = 6,
     /// Alpha, red, green and blue in four bits each, from bit 12 down.
     A4R4G4B4 = 7,
-    /// Alpha alone; the colour is white.
+    /// Alpha alone; the colour is black.
     A8 = 8,
     /// Luminance alone; the alpha is opaque.
     L8 = 9,

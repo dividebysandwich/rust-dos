@@ -1,0 +1,30 @@
+version C0000A04
+A thread returns:
+  other WM_SHOWWINDOW 1 (thread running)
+  other WM_ACTIVATE 1 (thread running)
+  other WM_WINDOWPOSCHANGED 0 (thread running)
+  other WM_SHOWWINDOW 1 (thread running)
+  other WM_WINDOWPOSCHANGED 0 (thread running)
+  made: top -2114369824 kid -2114367964
+  thread ended, code 7
+  after: top 0 visible 0 kid 0
+B ExitThread:
+  other WM_SHOWWINDOW 1 (thread running)
+  other WM_ACTIVATE 1 (thread running)
+  other WM_WINDOWPOSCHANGED 0 (thread running)
+  other WM_SHOWWINDOW 1 (thread running)
+  other WM_WINDOWPOSCHANGED 0 (thread running)
+  made: top -2114364872 kid -2114364780
+  thread ended, code 7
+  after: top 0 visible 0 kid 0
+C TerminateThread:
+  other WM_SHOWWINDOW 1 (thread running)
+  other WM_ACTIVATE 1 (thread running)
+  other WM_WINDOWPOSCHANGED 0 (thread running)
+  other WM_SHOWWINDOW 1 (thread running)
+  other WM_WINDOWPOSCHANGED 0 (thread running)
+  made: top -2114370116 kid -2114370024
+  TerminateThread 1
+  thread ended, code 9
+  after: top 0 visible 0 kid 0
+done

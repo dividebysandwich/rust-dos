@@ -61,7 +61,13 @@
 //!
 //! Wine's quartz is under the LGPL 2.1 or later; what is taken from it
 //! here is its behaviour, with credit to its authors.
+//!
+//! The files' notices: Copyright 2002 Lionel Ulmer, Copyright 2004
+//! Christian Costa (filtergraph.c), Copyright 2003 Robert Shearman,
+//! Copyright 2010 Aric Stewart, CodeWeavers (pin.c), Copyright 2022 Anton
+//! Baskanov (quartz_transform.c).
 
+use super::filters::Member;
 use super::graph::{graph, graph_of};
 use super::sample;
 use super::{
@@ -102,6 +108,7 @@ const PIN_CONNECT: u32 = 3;
 const PIN_RECEIVE_CONNECTION: u32 = 4;
 const PIN_DISCONNECT: u32 = 5;
 const PIN_CONNECTED_TO: u32 = 6;
+const PIN_QUERY_PIN_INFO: u32 = 8;
 const PIN_QUERY_DIRECTION: u32 = 9;
 const PIN_ENUM_MEDIA_TYPES: u32 = 12;
 const PIN_END_OF_STREAM: u32 = 14;
@@ -161,7 +168,7 @@ const BI_BITFIELDS: u32 = 3;
 
 /// AM_MEDIA_TYPE's size, VIDEOINFOHEADER's, and the most of a format
 /// block of the program's that the connection copies.
-const MEDIA_TYPE: usize = 72;
+pub(super) const MEDIA_TYPE: usize = 72;
 const VIDEO_INFO: usize = 88;
 const MAX_FORMAT: usize = 1200;
 
@@ -345,6 +352,99 @@ pub fn has_filters(cpu: &mut Cpu, id: u32) -> bool {
     graph(cpu, id).is_some_and(|g| !g.filters.is_empty() || g.link.is_some())
 }
 
+/// The filters in the graph `id` as EnumFilters gives them, the renderer
+/// before the filters that lead to it. Windows' order comes from its own
+/// filters, which mostly aren't here
+/// (fixtures/probe-dshow-enum-filters). So this is the program's
+/// filters added since RenderFile, the renderer and the decoder that
+/// RenderFile put in, then the program's older filters. Windows 98 SE
+/// gives a renderer that the program put in place of the graph's before
+/// the filters of the file (`tests/win32/data/win98-graph-renderer.txt`).
+pub(super) fn in_graph(cpu: &mut Cpu, id: u32) -> Vec<Member> {
+    let mut own = Vec::new();
+    if super::renderer::present(cpu, id) {
+        own.extend(super::renderer::objects(cpu, id).map(|(f, _)| f));
+    }
+    own.extend(Some(decoder(cpu, id)).filter(|&d| d != 0));
+    let own: Vec<Member> = own.iter().map(|&at| Member { own: true, at }).collect();
+    let Some(g) = graph(cpu, id) else {
+        return Vec::new();
+    };
+    let theirs = g.filters.iter().rev().map(|f| Member {
+        own: false,
+        at: f.iface,
+    });
+    let theirs: Vec<Member> = theirs.collect();
+    let (newer, older) = theirs.split_at((*g.newer as usize).min(theirs.len()));
+    [newer, &own[..], older].concat()
+}
+
+/// The decoder in the graph `id` that the program sees, by its object: the
+/// one connected to the program's pin, or being connected to it, else the
+/// one before the graph's renderer, made the first time the program looks.
+/// 0 for none.
+fn decoder(cpu: &mut Cpu, id: u32) -> u32 {
+    if super::renderer::present(cpu, id) {
+        super::renderer::make_decoder(cpu, id);
+    }
+    graph(cpu, id).map_or(0, |g| {
+        let linked = g.link.as_ref().or(g.connecting.as_ref());
+        linked.map_or(g.shown.decoder, |l| l.decoder)
+    })
+}
+
+/// Whether the object `d` is a decoder in the graph `id`: the one of its
+/// link, or the one before its renderer.
+fn has_decoder(cpu: &mut Cpu, id: u32, d: u32) -> bool {
+    graph(cpu, id)
+        .is_some_and(|g| g.shown.decoder == d || g.link.as_ref().is_some_and(|l| l.decoder == d))
+}
+
+/// IFilterGraph::RemoveFilter of the decoder `d` of the graph `id`: it
+/// leaves the graph with its output pin, which disconnects from the
+/// program's pin or the renderer's. In a graph that isn't stopped it
+/// stays, with VFW_E_NOT_STOPPED, as on Windows 98 SE
+/// (fixtures/probe-dshow-enum-filters). A program that empties its graph
+/// takes out the first filter that EnumFilters gives until there is none,
+/// so a filter that stayed would keep it in that loop.
+fn remove_decoder(cpu: &mut Cpu, id: u32, d: u32) -> Option<u32> {
+    if graph(cpu, id).is_some_and(|g| g.state != STATE_STOPPED) {
+        return Some(VFW_E_NOT_STOPPED);
+    }
+    let pin = super::renderer::remove_decoder(cpu, id, d);
+    if link(cpu, id).is_none_or(|l| l.decoder != d) {
+        decoder_left(cpu, d, pin);
+        return Some(S_OK);
+    }
+    let mut list = List::new(S_OK, THEN_UNLINKED, id, d, 0);
+    disconnect_calls(cpu, &mut list, id);
+    list.start(cpu, 0)
+}
+
+/// The decoder `d` and its output pin `pin`, which the program may still
+/// hold, have left their graph: they have none.
+fn decoder_left(cpu: &mut Cpu, d: u32, pin: u32) {
+    if let Some(Kind::Decoder { d }) = super::kind(cpu, d) {
+        d.graph = 0;
+    }
+    if let Some(Kind::Pin { p }) = super::kind(cpu, pin) {
+        p.graph = 0;
+    }
+}
+
+/// Take a reference on each of the program's filters `them`, then return
+/// `result` from the running method.
+pub(super) fn add_refs(cpu: &mut Cpu, them: &[u32], result: u32) -> Option<u32> {
+    if them.is_empty() {
+        return Some(result);
+    }
+    let mut list = List::new(result, THEN_DONE, 0, 0, 0);
+    for &f in them {
+        list.call(cpu, f, ADD_REF, &[], 0);
+    }
+    list.start(cpu, 0)
+}
+
 /// Whether the graph `id`'s pictures go to a program's filter.
 pub fn linked(cpu: &mut Cpu, id: u32) -> bool {
     graph(cpu, id).is_some_and(|g| g.link.is_some())
@@ -357,6 +457,7 @@ const JOB_CONNECT: u32 = 1;
 const JOB_LIST: u32 = 2;
 const JOB_STREAM: u32 = 3;
 const JOB_SAMPLE: u32 = 4;
+pub(super) const JOB_AMSTREAM: u32 = 5;
 
 /// The DSHOW task's steps (task.rs).
 pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
@@ -365,6 +466,7 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         JOB_LIST => list_step(cpu, t, value),
         JOB_STREAM => stream_step(cpu, t, value),
         JOB_SAMPLE => sample_step(cpu, t, value),
+        JOB_AMSTREAM => super::stream::task_step(cpu, t, value),
         _ => Next::Done(E_FAIL),
     }
 }
@@ -375,11 +477,14 @@ const THEN_STATE: u32 = 1;
 const THEN_ADDED: u32 = 2;
 const THEN_CLOSED: u32 = 3;
 const THEN_UNLINKED: u32 = 4;
+const THEN_JOINED: u32 = 5;
 
 /// A call's flags in a list: the list stops when it fails, with its
-/// HRESULT; the list's result is what it returns.
+/// HRESULT; the list's result is what it returns; the list's result is
+/// S_FALSE when it returns that.
 const STOP_ON_FAIL: u32 = 0x100;
 const TAKE_RESULT: u32 = 0x200;
+const KEEP_FALSE: u32 = 0x400;
 
 /// The variables a list has before its calls: the job, where the next
 /// call is, the result, what is done after, and its three arguments.
@@ -427,7 +532,7 @@ fn list_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         let at = t.var(1) as usize;
         let head = t.var(at);
         t.set(1, (at + 2 + (head & 0xFF) as usize) as u32);
-        if head & TAKE_RESULT != 0 {
+        if head & TAKE_RESULT != 0 || (head & KEEP_FALSE != 0 && value == S_FALSE) {
             t.set(2, value);
         }
         if head & STOP_ON_FAIL != 0 && (value as i32) < 0 {
@@ -451,6 +556,11 @@ fn then(cpu: &mut Cpu, t: &mut Task, failed: bool) -> Next {
     let (result, arg, arg2) = (t.var(2), t.var(4), t.var(5));
     match t.var(3) {
         THEN_STATE => {
+            // A filter that answered S_FALSE to Pause or Run hasn't
+            // completed the move, and so the graph hasn't.
+            if result == S_FALSE {
+                super::graph::gets_ready(cpu, arg);
+            }
             moved(cpu, arg, arg2);
             t.retry(cpu);
             Next::Stop
@@ -461,6 +571,8 @@ fn then(cpu: &mut Cpu, t: &mut Task, failed: bool) -> Next {
             crate::win32::ole32::task_free(cpu, block);
             if !failed && let Some(g) = graph(cpu, arg) {
                 g.filters.push(Filter { iface: arg2, name });
+                *g.newer += 1;
+                super::filters::out_of_sync(cpu, arg);
             }
             Next::Done(result)
         }
@@ -469,8 +581,47 @@ fn then(cpu: &mut Cpu, t: &mut Task, failed: bool) -> Next {
             Next::Done(super::drop_ref(cpu, arg))
         }
         THEN_UNLINKED => {
-            unlink(cpu, arg);
+            let l = take_link(cpu, arg);
+            if arg2 != 0 {
+                // RemoveFilter took the decoder itself out.
+                decoder_left(cpu, l.decoder, l.out_pin);
+            }
+            drop_link(cpu, l);
             Next::Done(result)
+        }
+        THEN_JOINED => {
+            let block = arg2;
+            let [from, to, out, input] = [0, PIN_INFO, 2 * PIN_INFO, 2 * PIN_INFO + 4]
+                .map(|k| cpu.bus.guest_read_32(block + k));
+            crate::win32::ole32::task_free(cpu, block);
+            if failed {
+                return Next::Done(result);
+            }
+            if let Some(g) = graph(cpu, arg) {
+                g.joints.push(Joint {
+                    from,
+                    to,
+                    out,
+                    input,
+                });
+            }
+            // QueryPinInfo's references on the filters go: the joint
+            // names them without one.
+            let mut rest = List::new(result, THEN_DONE, 0, 0, 0);
+            rest.release(cpu, from);
+            rest.release(cpu, to);
+            t.set(3, THEN_DONE);
+            let first = t.vars.len();
+            t.vars.extend_from_slice(&rest.vars[LIST_HEAD..]);
+            if first == t.vars.len() {
+                return Next::Done(result);
+            }
+            // The list goes on at the calls added: `list_step` passes
+            // each one as it returns.
+            let n = (t.var(first) & 0xFF) as usize;
+            let target = t.var(first + 1);
+            let args = t.vars[first + 2..first + 2 + n].to_vec();
+            Next::call(target, &args, 1)
         }
         _ => Next::Done(result),
     }
@@ -479,24 +630,32 @@ fn then(cpu: &mut Cpu, t: &mut Task, failed: bool) -> Next {
 // IFilterGraph's methods for the program's filters.
 
 /// The name the graph gives a filter: the one asked for, or one made
-/// from a number when it is NULL or taken (Wine's filtergraph.c), and
-/// whether it was taken.
+/// from a number when it is NULL or taken, and whether it was taken.
+/// Windows 98 SE's numbers have five digits, from 1 on, and its own
+/// renderer's name is taken too (fixtures/probe-dshow-enum-filters). So is
+/// the decoder's here.
 fn name_for(cpu: &mut Cpu, id: u32, asked: Option<String>) -> (String, bool) {
+    let own = match asked.as_deref() {
+        Some(super::renderer::NAME) => super::renderer::present(cpu, id),
+        Some(DECODER_NAME) => decoder(cpu, id) != 0,
+        _ => false,
+    };
     let Some(g) = graph(cpu, id) else {
         return (String::new(), false);
     };
     let taken = |g: &super::graph::Graph, n: &str| g.filters.iter().any(|f| f.name == n);
     if let Some(name) = &asked
+        && !own
         && !taken(g, name)
     {
         return (name.clone(), false);
     }
     loop {
-        let n = g.name_index;
         g.name_index = g.name_index.wrapping_add(1);
+        let n = g.name_index;
         let name = match &asked {
-            Some(a) => format!("{a} {n:04}"),
-            None => format!("{n:04}"),
+            Some(a) => format!("{a} {n:05}"),
+            None => format!("{n:05}"),
         };
         if !taken(g, &name) {
             return (name, asked.is_some());
@@ -517,7 +676,7 @@ pub fn add_filter(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(E_POINTER);
     }
     if graph(cpu, id).is_some_and(|g| g.filters.iter().any(|f| f.iface == filter)) {
-        // Windows' graph takes a filter in once.
+        // Windows 98 SE lists it twice then, which isn't done here.
         return Some(super::E_INVALIDARG);
     }
     let asked = (name != 0).then(|| crate::win32::dmusic::read_wide(cpu, name, 127));
@@ -562,15 +721,28 @@ pub fn add_filter(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 pub fn remove_filter(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let id = hr!(graph_of(cpu, args[0]));
     let filter = args[1];
+    let own = super::object_of(cpu, filter);
+    if let Some(done) = super::renderer::remove(cpu, id, own) {
+        return Some(done);
+    }
+    if let Some(d) = own
+        && has_decoder(cpu, id, d)
+    {
+        return remove_decoder(cpu, id, d);
+    }
     let Some(g) = graph(cpu, id) else {
         return Some(E_POINTER);
     };
     let Some(k) = g.filters.iter().position(|f| f.iface == filter) else {
         return Some(E_FAIL);
     };
+    if k + *g.newer as usize >= g.filters.len() {
+        *g.newer -= 1;
+    }
     g.filters.remove(k);
     let state = g.state;
     let linked = g.link.as_ref().is_some_and(|l| l.filter == filter);
+    super::filters::out_of_sync(cpu, id);
     let then = if linked { THEN_UNLINKED } else { THEN_DONE };
     let mut list = List::new(S_OK, then, id, 0, 0);
     if state == STATE_RUNNING {
@@ -599,15 +771,145 @@ pub fn find_filter_by_name(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(E_POINTER);
     }
     let name = crate::win32::dmusic::read_wide(cpu, name, 128);
+    if name == super::renderer::NAME {
+        let at = super::renderer::find(cpu, id);
+        if at != 0 {
+            cpu.bus.guest_write_32(out, at);
+            return Some(S_OK);
+        }
+    }
     let found = graph(cpu, id)
         .and_then(|g| g.filters.iter().find(|f| f.name == name))
         .map(|f| f.iface);
     let Some(filter) = found else {
-        return Some(VFW_E_NOT_FOUND);
+        // The decoder, by the name its QueryFilterInfo gives.
+        let d = if name == DECODER_NAME {
+            decoder(cpu, id)
+        } else {
+            0
+        };
+        if d == 0 {
+            return Some(VFW_E_NOT_FOUND);
+        }
+        let at = super::pointer(cpu, d);
+        cpu.bus.guest_write_32(out, at);
+        return Some(if at == 0 { E_OUTOFMEMORY } else { S_OK });
     };
     cpu.bus.guest_write_32(out, filter);
     let mut list = List::new(S_OK, THEN_DONE, id, 0, 0);
     list.call(cpu, filter, ADD_REF, &[], 0);
+    list.start(cpu, 0)
+}
+
+/// IFilterGraph::Disconnect(this, pin): the pin disconnects, alone, as
+/// on Windows, where the graph calls its IPin::Disconnect. The ends of
+/// the graph's renderer (renderer.rs) disconnect themselves.
+pub fn graph_disconnect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let [this, pin] = args[..] else {
+        return Some(super::E_INVALIDARG);
+    };
+    let id = hr!(graph_of(cpu, this));
+    if pin == 0 {
+        return Some(E_POINTER);
+    }
+    let own = super::object_of(cpu, pin);
+    if let Some(result) = super::renderer::disconnect(cpu, id, own) {
+        return Some(result);
+    }
+    // A list skips a call it can't make, which would leave S_OK.
+    if method(cpu, pin, PIN_DISCONNECT).is_none() {
+        return Some(E_POINTER);
+    }
+    let mut list = List::new(S_OK, THEN_DONE, id, 0, 0);
+    list.call(cpu, pin, PIN_DISCONNECT, &[], TAKE_RESULT);
+    list.start(cpu, 0)
+}
+
+/// What IGraphBuilder::Connect returns when it can't connect two pins.
+pub(super) const VFW_E_CANNOT_CONNECT: u32 = 0x8004_0217;
+
+/// IGraphBuilder::Connect(this, out, in). The upstream pin of the
+/// graph's renderer, once it is free, connects to the program's input
+/// pin as RenderFile connects the decoder (`connect_pin`), and the
+/// graph's device opens again without a window. Other pins connect
+/// directly, with the output pin's IPin::Connect, the first thing
+/// Windows' graph tries; it doesn't put filters between them.
+pub fn graph_connect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let [this, out, input] = args[..] else {
+        return Some(super::E_INVALIDARG);
+    };
+    let id = hr!(graph_of(cpu, this));
+    if out == 0 || input == 0 {
+        return Some(E_POINTER);
+    }
+    let upstream = super::renderer::upstream(cpu, id);
+    if upstream == 0 || super::object_of(cpu, out) != Some(upstream) {
+        // A list skips a call it can't make, which would leave S_OK.
+        if method(cpu, out, PIN_CONNECT).is_none() {
+            return Some(E_POINTER);
+        }
+        return connect_direct(cpu, id, out, input);
+    }
+    let Some(g) = graph(cpu, id) else {
+        return Some(E_POINTER);
+    };
+    let (tried, state, path) = (g.connect_tried, g.state, g.file.clone());
+    let linked = linked(cpu, id);
+    if tried {
+        // The connection's calls are done: the device opens without its
+        // window, as RenderFile's does after them.
+        let done = if linked {
+            super::graph::with_calls(cpu, |cpu| super::graph::render_path(cpu, id, path))
+        } else {
+            Some(VFW_E_CANNOT_CONNECT)
+        };
+        if done.is_some()
+            && let Some(g) = graph(cpu, id)
+        {
+            g.connect_tried = false;
+        }
+        return done;
+    }
+    if state != STATE_STOPPED {
+        return Some(VFW_E_NOT_STOPPED);
+    }
+    if linked || super::renderer::upstream_connected(cpu, id, upstream) {
+        return Some(VFW_E_ALREADY_CONNECTED);
+    }
+    connect_pin(cpu, id, upstream, input)
+}
+
+/// PIN_INFO's size: its filter, its direction and its name.
+const PIN_INFO: u32 = 264;
+
+/// IGraphBuilder::Connect of two of the program's pins, `out` and
+/// `input`: the output pin's IPin::Connect, then, when it connects, the
+/// graph keeps the connection as a `Joint` with a reference on each pin,
+/// to undo it when either filter leaves the graph or the graph goes. The
+/// pins' filters come from their QueryPinInfo, into a block of the task
+/// heap that also holds the two pins (`then`, THEN_JOINED).
+fn connect_direct(cpu: &mut Cpu, id: u32, out: u32, input: u32) -> Option<u32> {
+    let block = crate::win32::ole32::task_alloc(cpu, 2 * PIN_INFO + 8);
+    if block == 0 {
+        return Some(E_OUTOFMEMORY);
+    }
+    cpu.bus.guest_write_32(block + 2 * PIN_INFO, out);
+    cpu.bus.guest_write_32(block + 2 * PIN_INFO + 4, input);
+    for at in [block, block + PIN_INFO] {
+        cpu.bus.guest_write_32(at, 0);
+    }
+    let mut list = List::new(S_OK, THEN_JOINED, id, block, 0);
+    list.call(
+        cpu,
+        out,
+        PIN_CONNECT,
+        &[input, 0],
+        TAKE_RESULT | STOP_ON_FAIL,
+    );
+    list.call(cpu, out, PIN_QUERY_PIN_INFO, &[block], 0);
+    list.call(cpu, input, PIN_QUERY_PIN_INFO, &[block + PIN_INFO], 0);
+    list.call(cpu, out, ADD_REF, &[], 0);
+    list.call(cpu, input, ADD_REF, &[], 0);
     list.start(cpu, 0)
 }
 
@@ -776,7 +1078,7 @@ pub fn change_state(cpu: &mut Cpu, id: u32, state: u32) -> Option<()> {
         STATE_RUNNING => {
             if from == STATE_STOPPED {
                 for &f in &filters {
-                    list.call(cpu, f, FILTER_PAUSE, &[], 0);
+                    list.call(cpu, f, FILTER_PAUSE, &[], KEEP_FALSE);
                 }
                 if given != 0 {
                     list.call(cpu, given, ALLOCATOR_COMMIT, &[], 0);
@@ -785,8 +1087,9 @@ pub fn change_state(cpu: &mut Cpu, id: u32, state: u32) -> Option<()> {
             let g = graph(cpu, id)?;
             g.start = now - g.elapsed;
             let start = g.start as u64;
+            let args = [start as u32, (start >> 32) as u32];
             for &f in &filters {
-                list.call(cpu, f, FILTER_RUN, &[start as u32, (start >> 32) as u32], 0);
+                list.call(cpu, f, FILTER_RUN, &args, KEEP_FALSE);
             }
         }
         STATE_PAUSED => {
@@ -794,7 +1097,7 @@ pub fn change_state(cpu: &mut Cpu, id: u32, state: u32) -> Option<()> {
                 g.elapsed = now - g.start;
             }
             for &f in &filters {
-                list.call(cpu, f, FILTER_PAUSE, &[], 0);
+                list.call(cpu, f, FILTER_PAUSE, &[], KEEP_FALSE);
             }
             if from == STATE_STOPPED && given != 0 {
                 list.call(cpu, given, ALLOCATOR_COMMIT, &[], 0);
@@ -1002,13 +1305,19 @@ fn media_of(cpu: &mut Cpu, id: u32, connecting: bool) -> Option<Arc<Media>> {
         return Some(m.clone());
     }
     let file = l.file.clone();
-    let m = Arc::new(read_media(cpu, &file)?);
+    let m = Arc::new(read_media(cpu, &file, media::read_again)?);
     slot(cpu, id, connecting)?.media = Some(m.clone());
     Some(m)
 }
 
-fn read_media(cpu: &mut Cpu, path: &str) -> Option<Media> {
-    let bytes = media::read_file(cpu, path)?;
+/// The media file at `path`, read with `read` (`media::open_file` or
+/// `read_again`).
+fn read_media(
+    cpu: &mut Cpu,
+    path: &str,
+    read: fn(&mut Cpu, &str) -> Option<Vec<u8>>,
+) -> Option<Media> {
+    let bytes = read(cpu, path)?;
     Media::parse(&bytes, true)
 }
 
@@ -1704,7 +2013,13 @@ const V_TARGET_FILTER: usize = 22;
 /// tries it; for Reconnect, the program's allocator the link had, until
 /// it is let go of.
 const V_GIVEN: usize = 23;
-const V_QUEUE: usize = 24;
+/// For IGraphBuilder::Connect, the program's input pin to connect to,
+/// the only one tried, whose filter's outputs aren't rendered after,
+/// and the graph's upstream pin (renderer.rs), the decoder's output pin
+/// the program holds; 0 for RenderFile.
+const V_ONLY: usize = 24;
+const V_UPSTREAM: usize = 25;
+const V_QUEUE: usize = 26;
 
 /// The connection's steps.
 const S_START: u16 = 0;
@@ -1767,6 +2082,19 @@ pub fn connect(cpu: &mut Cpu, id: u32, file: u32) -> Option<u32> {
     vars[0] = JOB_CONNECT;
     vars[V_GRAPH] = id;
     vars[V_FILE] = file;
+    task::start(cpu, task::DSHOW, vars, C_SCRATCH)
+}
+
+/// Connect the decoder of the graph `id`'s file, through its output pin
+/// `upstream` (an object), to the program's input pin `pin` alone, as
+/// connect does: None while the calls are made, after which
+/// IGraphBuilder::Connect runs again with `connect_tried` set.
+fn connect_pin(cpu: &mut Cpu, id: u32, upstream: u32, pin: u32) -> Option<u32> {
+    let mut vars = vec![0u32; V_QUEUE];
+    vars[0] = JOB_CONNECT;
+    vars[V_GRAPH] = id;
+    vars[V_ONLY] = pin;
+    vars[V_UPSTREAM] = upstream;
     task::start(cpu, task::DSHOW, vars, C_SCRATCH)
 }
 
@@ -1834,22 +2162,35 @@ fn connect_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             call_method(cpu, pin, PIN_DISCONNECT, &[], S_AGAIN_DISCONNECTED)
         }
         S_START => {
-            let path = crate::win32::dmusic::read_wide(cpu, t.var(V_FILE), 260);
-            let Some(m) = read_media(cpu, &path).filter(|m| m.frames > 0) else {
+            let path = match t.var(V_FILE) {
+                0 => graph(cpu, id).map_or_else(String::new, |g| g.file.clone()),
+                file => crate::win32::dmusic::read_wide(cpu, file, 260),
+            };
+            let Some(m) = read_media(cpu, &path, media::open_file).filter(|m| m.frames > 0) else {
                 return goto(S_FINISH);
             };
-            let decoder = super::add(
-                cpu,
-                Kind::Decoder {
-                    d: Decoder { graph: id },
-                },
-            );
-            let out_pin = super::add(
-                cpu,
-                Kind::Pin {
-                    p: Pin { graph: id },
-                },
-            );
+            // Connect's output pin is the one the program holds, of the
+            // decoder the program can find through it.
+            let upstream = t.var(V_UPSTREAM);
+            let (decoder, out_pin) = match super::renderer::upstream_decoder(cpu, id, upstream) {
+                Some(decoder) => {
+                    super::hold(cpu, decoder);
+                    super::hold(cpu, upstream);
+                    (decoder, upstream)
+                }
+                None => {
+                    let decoder = super::add(
+                        cpu,
+                        Kind::Decoder {
+                            d: Decoder { graph: id },
+                        },
+                    );
+                    let pin = Kind::Pin {
+                        p: Pin { graph: id },
+                    };
+                    (decoder, super::add(cpu, pin))
+                }
+            };
             let Some(g) = graph(cpu, id) else {
                 return goto(S_FINISH);
             };
@@ -1897,6 +2238,10 @@ fn connect_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 return release_then(t, e, S_NEXT_FILTER);
             }
             t.set(V_PIN, pin);
+            let only = t.var(V_ONLY);
+            if only != 0 && pin != only {
+                return goto(S_SKIP_PIN);
+            }
             cpu.bus.guest_write_32(s + C_DIR, 0xFFFF_FFFF);
             call_method(cpu, pin, PIN_QUERY_DIRECTION, &[s + C_DIR], S_DIRECTION)
         }
@@ -2147,8 +2492,9 @@ fn connect_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             let filter = l.filter;
             g.link = Some(l);
             // Its outputs are rendered next, but after Reconnect, whose
-            // filter's outputs are connected already.
-            if t.var(V_AGAIN) == 0 {
+            // filter's outputs are connected already, and after
+            // IGraphBuilder::Connect, which connects its two pins only.
+            if t.var(V_AGAIN) == 0 && t.var(V_ONLY) == 0 {
                 t.vars.push(filter);
             }
             t.set(V_PIN, 0);
@@ -2541,26 +2887,48 @@ pub fn decoder_get_sync_source(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(put32(cpu, args[1], at).map_or_else(|e| e, |_| S_OK))
 }
 
+/// The output pin of the decoder `this`, by its object, while the graph
+/// has them: its link's, the one of a connection being made, or the one
+/// connected to the graph's renderer. 0 once they have left it.
+fn decoder_pin(cpu: &mut Cpu, this: u32) -> Result<u32, u32> {
+    let id = owner_of(cpu, this)?;
+    let d = super::object_of(cpu, this).ok_or(E_POINTER)?;
+    Ok(graph(cpu, id).map_or(0, |g| {
+        let mut links = [&g.link, &g.connecting].into_iter().flatten();
+        match links.find(|l| l.decoder == d) {
+            Some(l) => l.out_pin,
+            None if g.shown.decoder == d => g.shown.upstream,
+            None => 0,
+        }
+    }))
+}
+
+/// IBaseFilter::EnumPins(this, out): an enumerator of its output pin, the
+/// one the program sees.
+pub fn decoder_enum_pins(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let pin = hr!(decoder_pin(cpu, args[0]));
+    super::renderer::give_pin_enum(cpu, pin, args[1])
+}
+
 /// IBaseFilter::FindPin(this, id, out): "Output", the pin the program
 /// sees. Its input pin is the graph's own.
 pub fn decoder_find_pin(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let id = hr!(owner_of(cpu, args[0]));
+    let pin = hr!(decoder_pin(cpu, args[0]));
     hr!(put32(cpu, args[2], 0));
     if args[1] == 0 {
         return Some(E_POINTER);
     }
     let name = crate::win32::dmusic::read_wide(cpu, args[1], 128);
-    let pin = link(cpu, id).map_or(0, |l| l.out_pin);
     if name != PIN_NAME || pin == 0 {
         return Some(VFW_E_NOT_FOUND);
     }
     let at = super::pointer(cpu, pin);
     cpu.bus.guest_write_32(args[2], at);
-    Some(S_OK)
+    Some(if at == 0 { E_OUTOFMEMORY } else { S_OK })
 }
 
 /// IBaseFilter::QueryFilterInfo(this, info): its name and its graph,
-/// with a reference taken.
+/// with a reference taken, or NULL once RemoveFilter took it out.
 pub fn decoder_query_filter_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let id = hr!(owner_of(cpu, args[0]));
     let info = args[1];
@@ -2608,6 +2976,11 @@ pub fn pin_connect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 pub fn pin_disconnect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (id, l) = hr!(pin_link(cpu, args[0]));
     let Some(l) = l else {
+        // The graph's renderer's upstream pin disconnects from it.
+        let pin = super::object_of(cpu, args[0]);
+        if pin.is_some_and(|p| super::renderer::upstream_connected(cpu, id, p)) {
+            return Some(super::renderer::disconnect(cpu, id, pin).unwrap_or(S_FALSE));
+        }
         return Some(S_FALSE);
     };
     if graph(cpu, id).is_some_and(|g| g.state != STATE_STOPPED) {
@@ -2632,6 +3005,13 @@ pub fn pin_connected_to(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (id, l) = hr!(pin_link(cpu, args[0]));
     hr!(put32(cpu, args[1], 0));
     let Some(l) = l else {
+        // The graph's renderer's upstream pin is connected to its pin.
+        let pin = super::object_of(cpu, args[0]).unwrap_or(0);
+        if super::renderer::upstream_connected(cpu, id, pin) {
+            let at = super::renderer::pin_pointer(cpu, id);
+            cpu.bus.guest_write_32(args[1], at);
+            return Some(if at == 0 { E_OUTOFMEMORY } else { S_OK });
+        }
         return Some(VFW_E_NOT_CONNECTED);
     };
     cpu.bus.guest_write_32(args[1], l.pin);
@@ -2642,12 +3022,16 @@ pub fn pin_connected_to(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// IPin::ConnectionMediaType(this, type): a copy of the connection's.
 pub fn pin_connection_media_type(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (_, l) = hr!(pin_link(cpu, args[0]));
+    let (id, l) = hr!(pin_link(cpu, args[0]));
     let at = args[1];
     if at == 0 || !cpu.bus.guest_probe(at, MEDIA_TYPE, true) {
         return Some(E_POINTER);
     }
     let Some(l) = l else {
+        let pin = super::object_of(cpu, args[0]).unwrap_or(0);
+        if super::renderer::upstream_connected(cpu, id, pin) {
+            return Some(shown_type(cpu, id, at));
+        }
         cpu.bus.guest_fill(at, MEDIA_TYPE, 0);
         return Some(VFW_E_NOT_CONNECTED);
     };
@@ -2655,6 +3039,21 @@ pub fn pin_connection_media_type(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(E_OUTOFMEMORY);
     }
     Some(S_OK)
+}
+
+/// The type of the connection between the graph `id`'s renderer and its
+/// upstream pin, written at `at`: RGB24 pictures of the film's size, our
+/// own choice of the decoder's types.
+pub fn shown_type(cpu: &mut Cpu, id: u32, at: u32) -> u32 {
+    let Some(m) = super::renderer::shown_media(cpu, id) else {
+        cpu.bus.guest_fill(at, MEDIA_TYPE, 0);
+        return VFW_E_NOT_CONNECTED;
+    };
+    let (head, format) = own_type(&m, RGB24);
+    if !write_media_type(cpu, at, &head, &format) {
+        return E_OUTOFMEMORY;
+    }
+    S_OK
 }
 
 /// IPin::QueryPinInfo(this, info): its filter, with a reference taken,
@@ -2675,6 +3074,7 @@ pub fn pin_query_pin_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                 .filter(|l| l.out_pin == id)
                 .map(|l| l.decoder)
         })
+        .or_else(|| super::renderer::upstream_decoder(cpu, graph_id, id))
         .unwrap_or(0);
     let at = if decoder != 0 {
         super::pointer(cpu, decoder)
@@ -2867,3 +3267,30 @@ crate::state_fields!(Link {
 crate::state_fields!(Decoder { graph });
 crate::state_fields!(Pin { graph });
 crate::state_fields!(TypeEnum { graph, pin, next });
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A taken name gets a number of five digits, and so does a filter
+    /// without a name, from 1 on (fixtures/probe-dshow-enum-filters).
+    #[test]
+    fn a_taken_name_gets_the_next_number() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let g = Default::default();
+        let id = super::super::add(&mut cpu, Kind::Graph { g });
+        for (asked, name, renamed) in [
+            (Some("A"), "A", false),
+            (Some("A"), "A 00001", true),
+            (None, "00002", false),
+        ] {
+            let made = name_for(&mut cpu, id, asked.map(String::from));
+            assert_eq!(made, (name.to_string(), renamed));
+            let filter = Filter {
+                name: made.0,
+                ..Filter::default()
+            };
+            graph(&mut cpu, id).expect("a graph").filters.push(filter);
+        }
+    }
+}

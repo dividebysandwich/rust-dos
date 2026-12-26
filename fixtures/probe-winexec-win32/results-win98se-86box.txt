@@ -1,0 +1,38 @@
+== start, GetVersion 070A5F03, own instance 2EEE
+== WinExec("NOTEPAD.EXE", SW_SHOWNORMAL)
+  returned 2EAF after 1217 ms
+  GetModuleUsage 1, GetModuleFileName "C:\WINDOWS\NOTEPAD.EXE", IsTask 0
+  GetExePtr 2EAF, GetModuleHandle("NOTEPAD") 0000
+  task 2CF6 instance 2CF6 module 2C9F name Rundll32
+  task 2D4E instance 2D4E module 2D27 name Systray
+  task 2DBE instance 2DBE module 2D77 name Taskmon
+  task 2DFE instance 2DFE module 2DDF name Scanregw
+  task 2E86 instance 2E86 module 2E67 name Welcome
+  task 2ECE instance 2ECE module 2EAF name Notepad
+  task 2176 instance 2176 module 264F name Explorer
+  task 2686 instance 2686 module 2667 name Mstask
+  task 1AEE instance 1AEE module 1ACF name Mprexe
+  task 00C7 instance 00C7 module 013F name KERNEL32
+  task 1616 instance 1D9E module 15FF name MSGSRV32
+  task 27DE instance 27B6 module 27EF name MMTASK
+  task 2F66 instance 2EEE module 2F47 name W16EXEC
+  a window with GWW_HINSTANCE 2EAF after 1283 ms
+  it: hwnd 016C class Notepad GWW_HINSTANCE 2EAF task 2ECE IsTask(task) 11982
+== WinExec("WINHELP.EXE", SW_SHOWNORMAL)
+  returned 2C26 after 1270 ms
+  GetModuleUsage 1, GetModuleFileName "C:\WINDOWS\WINHELP.EXE", IsTask 0
+  GetExePtr 2C5F, GetModuleHandle("WINHELP") 2C5F
+  task 2BFE instance 2BFE module 2BDF name Winhlp32
+  task 2D4E instance 2D4E module 2D27 name Systray
+  task 2DBE instance 2DBE module 2D77 name Taskmon
+  task 2E86 instance 2E86 module 2E67 name Welcome
+  task 2176 instance 2176 module 264F name Explorer
+  task 2686 instance 2686 module 2667 name Mstask
+  task 1AEE instance 1AEE module 1ACF name Mprexe
+  task 00C7 instance 00C7 module 013F name KERNEL32
+  task 1616 instance 1D9E module 15FF name MSGSRV32
+  task 27DE instance 27B6 module 27EF name MMTASK
+  task 2C56 instance 2C26 module 2C5F name WINHELP
+  task 2F66 instance 2EEE module 2F47 name W16EXEC
+  no window with GWW_HINSTANCE 2C26 in 10 s; windows of class MS_WINHELP:
+== end

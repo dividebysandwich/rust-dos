@@ -1,0 +1,49 @@
+interface=win16
+desktop=640x480 bpp=8 rastercaps=efb9 sizepalette=256
+bench passes=24221 ms=2000
+fail_rgb8_start_past rep=0 calls=20000 ms=58 ns_per_call=2900 returned=0 pixel=0094adff
+fail_rgb8_start_past rep=1 calls=20000 ms=58 ns_per_call=2900 returned=0 pixel=0094adff
+fail_rgb24_start_past rep=0 calls=20000 ms=58 ns_per_call=2900 returned=0 pixel=00000080
+fail_rgb24_start_past rep=1 calls=20000 ms=58 ns_per_call=2900 returned=0 pixel=00000080
+fail_rle8_start_past rep=0 calls=20000 ms=58 ns_per_call=2900 returned=0 pixel=00000080
+fail_rle8_start_past rep=1 calls=20000 ms=59 ns_per_call=2950 returned=0 pixel=00000080
+fail_rgb8_narrower rep=0 calls=20000 ms=66 ns_per_call=3300 returned=0 pixel=00000000
+fail_rgb8_narrower rep=1 calls=20000 ms=65 ns_per_call=3250 returned=0 pixel=00000000
+fail_rgb24_narrower rep=0 calls=20000 ms=65 ns_per_call=3250 returned=0 pixel=00000000
+fail_rgb24_narrower rep=1 calls=20000 ms=65 ns_per_call=3250 returned=0 pixel=00000000
+fail_rle8_narrower rep=0 calls=20000 ms=66 ns_per_call=3300 returned=0 pixel=00000000
+fail_rle8_narrower rep=1 calls=20000 ms=65 ns_per_call=3250 returned=0 pixel=00000000
+fail_rgb8_shorter rep=0 calls=20000 ms=58 ns_per_call=2900 returned=0 pixel=00000000
+fail_rgb8_shorter rep=1 calls=20000 ms=58 ns_per_call=2900 returned=0 pixel=00000000
+fail_rgb24_shorter rep=0 calls=20000 ms=57 ns_per_call=2850 returned=0 pixel=00000000
+fail_rgb24_shorter rep=1 calls=20000 ms=58 ns_per_call=2900 returned=0 pixel=00000000
+fail_rle8_shorter rep=0 calls=20000 ms=59 ns_per_call=2950 returned=0 pixel=00000000
+fail_rle8_shorter rep=1 calls=20000 ms=58 ns_per_call=2900 returned=0 pixel=00000000
+fail_rgb8_bitmap16 rep=0 calls=20000 ms=83 ns_per_call=4150 returned=0 pixel=ffffffff
+fail_rgb8_bitmap16 rep=1 calls=20000 ms=83 ns_per_call=4150 returned=0 pixel=ffffffff
+fail_rgb24_bitmap16 rep=0 calls=20000 ms=82 ns_per_call=4100 returned=0 pixel=ffffffff
+fail_rgb24_bitmap16 rep=1 calls=20000 ms=82 ns_per_call=4100 returned=0 pixel=ffffffff
+fail_rle8_bitmap16 rep=0 calls=20000 ms=83 ns_per_call=4150 returned=0 pixel=ffffffff
+fail_rle8_bitmap16 rep=1 calls=20000 ms=83 ns_per_call=4150 returned=0 pixel=ffffffff
+check_after_sizes rep=0 calls=696 ms=502 ns_per_call=721264 returned=158 pixel=00ffffff
+check_after_sizes rep=1 calls=692 ms=500 ns_per_call=722543 returned=158 pixel=00ffffff
+fail_rgb8_lines8000 rep=0 calls=20000 ms=480 ns_per_call=24000 returned=0 pixel=00ffffff
+fail_rgb8_lines8000 rep=1 calls=20000 ms=480 ns_per_call=24000 returned=0 pixel=00ffffff
+check_after_rgb8_lines8000 rep=0 calls=696 ms=502 ns_per_call=721264 returned=158 pixel=00ffffff
+check_after_rgb8_lines8000 rep=1 calls=696 ms=502 ns_per_call=721264 returned=158 pixel=00ffffff
+fail_rgb24_lines8000 rep=0 calls=20000 ms=136 ns_per_call=6800 returned=0 pixel=00ffffff
+fail_rgb24_lines8000 rep=1 calls=20000 ms=135 ns_per_call=6750 returned=0 pixel=00ffffff
+check_after_rgb24_lines8000 rep=0 calls=696 ms=502 ns_per_call=721264 returned=158 pixel=00ffffff
+check_after_rgb24_lines8000 rep=1 calls=692 ms=500 ns_per_call=722543 returned=158 pixel=00ffffff
+fail_rle8_lines8000 rep=0 calls=20000 ms=477 ns_per_call=23850 returned=0 pixel=00ffffff
+fail_rle8_lines8000 rep=1 calls=20000 ms=477 ns_per_call=23850 returned=0 pixel=00ffffff
+check_after_rle8_lines8000 rep=0 calls=696 ms=502 ns_per_call=721264 returned=158 pixel=00ffffff
+check_after_rle8_lines8000 rep=1 calls=696 ms=502 ns_per_call=721264 returned=158 pixel=00ffffff
+fail_rle8_linesffff rep=0 calls=10500 ms=500 ns_per_call=47619 returned=0 pixel=00ffffff
+fail_rle8_linesffff rep=1 calls=10500 ms=500 ns_per_call=47619 returned=0 pixel=00ffffff
+check_after_rle8_linesffff rep=0 calls=692 ms=500 ns_per_call=722543 returned=158 pixel=00ffffff
+check_after_rle8_linesffff rep=1 calls=692 ms=500 ns_per_call=722543 returned=158 pixel=00ffffff
+enc_runs28_again rep=0 calls=692 ms=500 ns_per_call=722543 returned=158 pixel=00ffffff
+enc_runs28_again rep=1 calls=692 ms=500 ns_per_call=722543 returned=158 pixel=00ffffff
+bench passes=24225 ms=2000
+done

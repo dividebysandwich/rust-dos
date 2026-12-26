@@ -36,6 +36,7 @@ use super::state;
 use crate::cpu::Cpu;
 use crate::fixed_vec::FixedVec;
 use crate::voodoo::banshee::render3d;
+use crate::voodoo::float_triangle::{DX, DY, FloatTriangle, MAX_PARAMS, Param as TriangleParam};
 use crate::voodoo::regs::*;
 
 // --- Glide's values ---
@@ -166,6 +167,10 @@ pub const TEXTUREFILTER_BILINEAR: u32 = 1;
 pub const TEXFMT_8BIT: u32 = 0;
 pub const TEXFMT_YIQ_422: u32 = 1;
 pub const TEXFMT_P_8: u32 = 5;
+/// An 8-bit index into a palette of 6 bits each of alpha, red, green
+/// and blue (Glide 3's GR_TEXFMT_P_8_6666), on the Voodoo2, Banshee and
+/// Voodoo3.
+pub const TEXFMT_P_8_6666: u32 = 6;
 pub const TEXFMT_16BIT: u32 = 8;
 pub const TEXFMT_AYIQ_8422: u32 = 9;
 pub const TEXFMT_RGB_565: u32 = 0xA;
@@ -1674,6 +1679,37 @@ pub fn tex_download_palette(cpu: &mut Cpu, tmu: u32, palette: &[u32; 256], start
     }
 }
 
+/// Entries `start` to `end` of the palette of TEXFMT_P_8_6666 textures,
+/// ARGB each, as the card keeps them: 6 bits of each channel
+/// (GR_TEXTABLE_PALETTE_6666_EXT).
+pub fn tex_download_palette_6666(
+    cpu: &mut Cpu,
+    tmu: u32,
+    palette: &[u32; 256],
+    start: u32,
+    end: u32,
+) {
+    let packed: [u32; 256] = std::array::from_fn(|i| pack_6666(palette[i]));
+    tex_download_palette(cpu, tmu, &packed, start, end);
+}
+
+/// An ARGB color as a 6-6-6-6 palette entry: the top 6 bits of alpha,
+/// red, green and blue in bits 23:18, 17:12, 11:6 and 5:0.
+pub fn pack_6666(argb: u32) -> u32 {
+    let c = |shift: u32| (argb >> (shift + 2)) & 0x3F;
+    c(24) << 18 | c(16) << 12 | c(8) << 6 | c(0)
+}
+
+/// A 6-6-6-6 palette entry as the ARGB the card samples: each 6-bit
+/// channel with its top 2 bits again below it.
+pub fn expand_6666(entry: u32) -> u32 {
+    let c = |shift: u32| {
+        let v = (entry >> shift) & 0x3F;
+        (v << 2) | (v >> 4)
+    };
+    c(18) << 24 | c(12) << 16 | c(6) << 8 | c(0)
+}
+
 /// Rows `t0` to `t1` of mipmap level `lod` of a texture whose largest
 /// level `large_lod` is at `start` of texture unit `tmu`'s memory
 /// (grTexDownloadMipMapLevelPartial). `data` has the rows from `t0`.
@@ -1865,8 +1901,8 @@ fn params(g: &Context) -> u32 {
 }
 
 /// The parameter registers a triangle writes (`param_list`), kept in
-/// place: 12 at most, when every one of `params` is on.
-type ParamList = FixedVec<(Param, usize, u32), 12>;
+/// place.
+type ParamList = FixedVec<(Param, usize, u32), MAX_PARAMS>;
 
 /// The parameter registers a triangle writes, each with the chips it
 /// goes to: (parameter, start register, chips).
@@ -1904,10 +1940,6 @@ fn param_list(p: u32) -> ParamList {
     list
 }
 
-/// The start register's gradients: in X 8 registers on, in Y 16.
-const DX: usize = 8;
-const DY: usize = 16;
-
 /// A float's order as Glide compares Y: by its bits, negative ones
 /// turned round.
 fn y_key(y: f32) -> i32 {
@@ -1921,6 +1953,18 @@ pub fn draw_triangle(cpu: &mut Cpu, a: &Vertex, b: &Vertex, c: &Vertex) -> bool 
     if !active(cpu) {
         return false;
     }
+    let Some(t) = set_up_triangle(cpu, a, b, c) else {
+        return false;
+    };
+    hw::triangle(cpu, &t);
+    gc(cpu).triangles[0] = gc(cpu).triangles[0].wrapping_add(1);
+    true
+}
+
+/// The registers grDrawTriangle writes for a triangle, counted as one
+/// asked for: None if it has no area or is culled.
+#[inline]
+fn set_up_triangle(cpu: &mut Cpu, a: &Vertex, b: &Vertex, c: &Vertex) -> Option<FloatTriangle> {
     gc(cpu).triangles[1] = gc(cpu).triangles[1].wrapping_add(1);
     let mut cull = gc(cpu).cull_mode;
     let (ay, by, cy) = (y_key(a.y), y_key(b.y), y_key(c.y));
@@ -1954,38 +1998,32 @@ pub fn draw_triangle(cpu: &mut Cpu, a: &Vertex, b: &Vertex, c: &Vertex) -> bool 
     let dy_bc = vb.y - vc.y;
     let area = dx_ab * dy_bc - dx_bc * dy_ab;
     if area.to_bits() & 0x7FFF_FFFF == 0 {
-        return false;
+        return None;
     }
     if gc(cpu).cull_mode != CULL_DISABLE {
         let negative = area.to_bits() >> 31;
         if negative == cull & 1 {
-            return false;
+            return None;
         }
     }
     let ooa = 1.0 / area;
-    for (reg, v) in [
-        (FVERTEX_AX, va.x),
-        (FVERTEX_AY, va.y),
-        (FVERTEX_BX, vb.x),
-        (FVERTEX_BY, vb.y),
-        (FVERTEX_CX, vc.x),
-        (FVERTEX_CY, vc.y),
-    ] {
-        hw::write_f(cpu, ALL, reg, v);
-    }
-    let (dx_bc, dy_ab, dx_ab, dy_bc) = (dx_bc * ooa, dy_ab * ooa, dx_ab * ooa, dy_bc * ooa);
     let p = params(gc(cpu));
-    for &(param, reg, chips) in param_list(p).iter() {
+    let list = param_list(p);
+    let mut t = FloatTriangle::new([va.x, va.y, vb.x, vb.y, vc.x, vc.y], area);
+    let (dx_bc, dy_ab, dx_ab, dy_bc) = (dx_bc * ooa, dy_ab * ooa, dx_ab * ooa, dy_bc * ooa);
+    for &(param, start, chips) in list.iter() {
         let (pa, pb, pc) = (va.param(param), vb.param(param), vc.param(param));
         let d_ab = pa - pb;
         let d_bc = pb - pc;
-        hw::write_f(cpu, chips, reg, pa);
-        hw::write_f(cpu, chips, reg + DX, d_ab * dy_bc - d_bc * dy_ab);
-        hw::write_f(cpu, chips, reg + DY, d_bc * dx_ab - d_ab * dx_bc);
+        let dx = d_ab * dy_bc - d_bc * dy_ab;
+        let dy = d_bc * dx_ab - d_ab * dx_bc;
+        t.params.push(TriangleParam {
+            start,
+            chips,
+            values: [pa, dx, dy],
+        });
     }
-    hw::write_f(cpu, ALL, FTRIANGLE_CMD, area);
-    gc(cpu).triangles[0] = gc(cpu).triangles[0].wrapping_add(1);
-    true
+    Some(t)
 }
 
 /// Draw a line (grDrawLine): two triangles half a pixel either side of
@@ -2150,12 +2188,24 @@ pub fn buffer_num_pending(cpu: &Cpu) -> u32 {
     (sst_status(cpu) >> 28) & 7
 }
 
-/// The card's status register (grSstStatus).
+/// The card's status register (grSstStatus). A Voodoo Graphics or
+/// Voodoo2 gives it as it is, with the memory FIFO's free entries in bits
+/// 12-27. A Banshee's or Voodoo3's register has no such field, and 3dfx's
+/// Glide 2 for them (`gsst.c` of the h3 tree) sets those bits, clears
+/// bits 28-31 and puts the pending swaps in bits 28-30, so games that
+/// wait on the FIFO, as Hardcore 4x4 does before each frame, go on.
 pub fn sst_status(cpu: &Cpu) -> u32 {
     if cpu.bus.voodoo.is_none() {
         return 0;
     }
-    hw::read(cpu, STATUS)
+    let status = hw::read(cpu, STATUS);
+    if !hw::banshee(cpu) {
+        return status;
+    }
+    // The card's own bits 28-30 already count the swaps waiting for
+    // their retrace, which is what grBufferNumPending gives: they stay,
+    // and bit 31 (its PCI interrupt) goes.
+    (status | (0xFFFF << 12)) & 0x7FFF_FFFF
 }
 
 /// Whether the card is busy (grSstIsBusy).
@@ -2415,21 +2465,40 @@ pub fn lfb_write_region(
     let row_pixels = lfb_row_pixels(cpu);
     let wide = matches!(format, 4 | 5 | 0xC..=0xE);
     let byte = |at: usize| data.get(at).copied().unwrap_or(0);
+    // Each row goes to the card as one run of whole dwords; a 16-bit
+    // row's pixel left of a dword's start, or right of its last whole
+    // one, as a half on its own.
+    let mut dwords = Vec::with_capacity(w as usize);
     for row in 0..h {
         let src = (row * stride) as usize;
-        let line = (y + row) * row_pixels;
-        for col in 0..w {
-            let pixel = line + x + col;
-            if wide {
-                let at = src + 4 * col as usize;
+        let first = (y + row) * row_pixels + x;
+        dwords.clear();
+        if wide {
+            for col in 0..w as usize {
+                let at = src + 4 * col;
                 let v = u32::from_le_bytes([byte(at), byte(at + 1), byte(at + 2), byte(at + 3)]);
-                hw::lfb_write(cpu, pixel * 4, v, u32::MAX);
-            } else {
-                let at = src + 2 * col as usize;
-                let v = u16::from_le_bytes([byte(at), byte(at + 1)]) as u32;
-                let shift = 16 * (pixel & 1);
-                hw::lfb_write(cpu, (pixel * 2) & !3, v << shift, 0xFFFF << shift);
+                dwords.push(v);
             }
+            hw::lfb_write_run(cpu, first * 4, &dwords);
+            continue;
+        }
+        let pixel = |col: u32| {
+            let at = src + 2 * col as usize;
+            u16::from_le_bytes([byte(at), byte(at + 1)]) as u32
+        };
+        let (mut col, end) = (0, w);
+        if first & 1 != 0 {
+            hw::lfb_write(cpu, (first * 2) & !3, pixel(0) << 16, 0xFFFF_0000);
+            col = 1;
+        }
+        let start = first + col;
+        while col + 1 < end {
+            dwords.push(pixel(col) | pixel(col + 1) << 16);
+            col += 2;
+        }
+        hw::lfb_write_run(cpu, start * 2, &dwords);
+        if col < end {
+            hw::lfb_write(cpu, (first + col) * 2, pixel(col), 0xFFFF);
         }
     }
     hw::write(cpu, ALL, LFB_MODE, g.lfb_mode);
@@ -2676,4 +2745,174 @@ pub fn set_state(cpu: &mut Cpu, bytes: &[u8; STATE_SIZE]) {
         set_delta0(cpu, true);
     }
     render_buffer(cpu, g.render);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::voodoo::float_triangle::tests::{commands, iterators};
+    use crate::voodoo::{Board, Now, Voodoo};
+    use rust_dos_savestate::{State, Writer};
+
+    /// Numbers that repeat from run to run (xorshift).
+    struct Random(u32);
+
+    impl Random {
+        fn next(&mut self) -> u32 {
+            self.0 ^= self.0 << 13;
+            self.0 ^= self.0 >> 17;
+            self.0 ^= self.0 << 5;
+            self.0
+        }
+
+        fn pick<T: Copy>(&mut self, of: &[T]) -> T {
+            of[self.next() as usize % of.len()]
+        }
+
+        /// A value in `0..to`, or one time in 24 an odd one: a zero, a
+        /// denormal, an infinity, a NaN, or a value past what the fixed
+        /// point holds.
+        fn float(&mut self, to: f32) -> f32 {
+            const ODD: [f32; 14] = [
+                0.0,
+                -0.0,
+                f32::from_bits(1),
+                f32::from_bits(0x807F_FFFF),
+                f32::INFINITY,
+                f32::NEG_INFINITY,
+                f32::NAN,
+                f32::from_bits(0xFFA0_0001),
+                f32::MAX,
+                f32::MIN,
+                -300.25,
+                4096.0,
+                524_288.0,
+                2_147_483_648.0,
+            ];
+            if self.next().is_multiple_of(24) {
+                self.pick(&ODD)
+            } else {
+                (self.next() & 0xF_FFFF) as f32 / 0x10_0000 as f32 * to
+            }
+        }
+
+        fn vertex(&mut self) -> Vertex {
+            let mut v = Vertex {
+                x: self.float(64.0),
+                y: self.float(48.0),
+                z: self.float(1.0),
+                r: self.float(255.0),
+                g: self.float(255.0),
+                b: self.float(255.0),
+                ooz: self.float(65535.0),
+                a: self.float(255.0),
+                oow: self.float(1.0),
+                tmu: Default::default(),
+            };
+            for t in &mut v.tmu {
+                *t = TmuVertex {
+                    sow: self.float(256.0),
+                    tow: self.float(256.0),
+                    oow: self.float(1.0),
+                };
+            }
+            v
+        }
+    }
+
+    /// A machine with `board` and Glide attached to it, drawing into
+    /// 64x48 pixels at 1 MB, its depth at 2 MB.
+    fn machine(board: Board, recording: bool) -> Box<Cpu> {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        cpu.bus.voodoo = Some(Voodoo::with_workers(board, 0));
+        assert!(attach(&mut cpu, 64, 48));
+        set_render_target(&mut cpu, 0x10_0000, 128, 64, 48);
+        set_depth_buffer(&mut cpu, 0x20_0000, 128);
+        clip_window(&mut cpu, 0, 0, 64, 48);
+        cpu.bus.voodoo.as_mut().unwrap().set_mirror(recording);
+        cpu
+    }
+
+    /// Modes that make a triangle send every set of parameters in turn,
+    /// in Glide's state and on the card.
+    fn set_modes(cpu: &mut Cpu, r: &mut Random) {
+        const SUBPIXEL: u32 = 1 << 26;
+        let path = r.next() & (ENTEXTUREMAP | SUBPIXEL | 3 << 5 | 3);
+        let depth = r.next() & (ENDEPTHBUFFER | WBUFFER) | r.pick(&[0, 7 << 5]);
+        let fbz = ENRECTCLIP | RGBWRMASK | ZAWRMASK | depth | 1 << 14;
+        let fog = r.next() & (ENFOGGING | FOG_ALPHA | FOG_Z);
+        let g = gc(cpu);
+        g.cc_requires_it_rgb = r.next() & 1 != 0;
+        g.ac_requires_it_alpha = r.next() & 1 != 0;
+        g.tmu_mask = r.next() & 3;
+        g.stw_hint = r.next() & 0x1F;
+        g.cull_mode = r.pick(&[CULL_DISABLE, CULL_NEGATIVE, CULL_POSITIVE]);
+        (g.fbz_color_path, g.fbz_mode, g.fog_mode) = (path, fbz, fog);
+        hw::write(cpu, ALL, FBZ_COLOR_PATH, path);
+        hw::write(cpu, ALL, FBZ_MODE, fbz);
+        hw::write(cpu, ALL, FOG_MODE, fog);
+    }
+
+    /// A triangle handed to the card whole leaves it as its register
+    /// writes do: the fixed point values, the registers and the memory,
+    /// what the OpenGL renderer is told to draw, and the emulated time.
+    /// With each set of parameters, each culling, one and two texture
+    /// units, and odd floats among the vertices.
+    #[test]
+    fn a_whole_triangle_leaves_the_card_as_its_writes_do() {
+        for (board, recording) in [
+            (Board::Banshee, false),
+            (Board::Voodoo3, false),
+            (Board::Voodoo3, true),
+        ] {
+            let mut r = Random(0x1234_5678);
+            let (mut whole, mut written) = (machine(board, recording), machine(board, recording));
+            let mut sets = std::collections::BTreeSet::new();
+            let (mut drawn, mut culled) = (0u64, 0);
+            for batch in 0..400 {
+                let modes = r.0;
+                set_modes(&mut whole, &mut Random(modes));
+                set_modes(&mut written, &mut r);
+                for _ in 0..8 {
+                    let [a, b, c] = std::array::from_fn(|_| r.vertex());
+                    // Set up once for both: Rust leaves the sign of a NaN
+                    // that arithmetic makes open, and the card takes it.
+                    let Some(t) = set_up_triangle(&mut whole, &a, &b, &c) else {
+                        culled += 1;
+                        continue;
+                    };
+                    hw::triangle(&mut whole, &t);
+                    hw::write_triangle(&mut written, &t);
+                    drawn += 1;
+                    sets.insert(params(gc(&mut whole)));
+                    let [x, y] = [&whole, &written].map(|c| c.bus.voodoo.as_ref().unwrap());
+                    assert_eq!(iterators(x), iterators(y), "{a:?} {b:?} {c:?}");
+                    assert_eq!(x.reg, y.reg, "{a:?} {b:?} {c:?}");
+                }
+                if batch % 50 != 49 {
+                    continue;
+                }
+                assert_eq!(whole.bus.clock.now_ns(), written.bus.clock.now_ns());
+                let [x, y] = [&mut whole, &mut written].map(|c| {
+                    let v = c.bus.voodoo.as_mut().unwrap();
+                    let commands = recording.then(|| commands(v));
+                    let mut w = Writer::default();
+                    v.save(&mut w);
+                    (commands, w.buf)
+                });
+                assert!(x.0 == y.0, "{board:?}: the commands to OpenGL");
+                assert!(x.1 == y.1, "{board:?}: the card's state");
+            }
+            // Both ways ran, over most sets of parameters.
+            let count = |c: &Cpu, what: &str| {
+                let v = c.bus.voodoo.as_ref().unwrap();
+                v.describe(Now::default())[what].as_u64().unwrap()
+            };
+            assert!(drawn > 1000 && culled > 500, "{drawn} drawn, {culled} not");
+            assert_eq!(count(&whole, "whole_triangles"), drawn);
+            assert_eq!(count(&written, "whole_triangles"), 0);
+            assert_eq!(count(&written, "write_runs"), drawn);
+            assert!(sets.len() > 40, "{} sets of parameters", sets.len());
+        }
+    }
 }

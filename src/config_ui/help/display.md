@@ -35,6 +35,15 @@ VRR must be on for the display and for windows: in the graphics
 driver's settings, or with *adaptive sync* on in the desktop. Leave this
 **off** with a fixed-rate display.
 
+# Overlay size {#ui-scale}
+
+How many times bigger this window, the messages, the performance
+overlay, the sound visualizer, the gamepad wheel and the on-screen
+keyboard are drawn over the picture. **Auto** draws them bigger when the screen shows the
+picture smaller than it is, as a 1024x768 picture on a 640x480 screen,
+so their text stays readable. **1x** to **4x** fix the size, as far as
+320x200 of the picture is left for them.
+
 # Frame rate cap {#fps-cap}
 
 The most frames a second a Windows or 3dfx game may show, on whichever
@@ -76,7 +85,18 @@ How the picture is blown up to the window's size:
   picture's size it keeps one-pixel strokes crisper than **sharp**.
 - **linear**: smooth, slightly soft pixels.
 
-It has no effect while a CRT shader is on.
+It has no effect while a CRT shader or a pixel art upscaler is on.
+
+# Pixel art upscaler {#upscaler}
+
+Draws the game's picture at twice its size before it is scaled to the
+window:
+
+- **none**: the game's own pixels.
+- **xBRZ 2x**: smooths the jagged diagonal edges of drawn pixel art.
+- **2xSaI**: follows diagonal lines too, with softer pixels.
+
+It goes with any *CRT shader*, which then shows the smoothed picture.
 
 # CRT shader {#shader}
 

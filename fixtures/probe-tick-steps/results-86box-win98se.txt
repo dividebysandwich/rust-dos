@@ -1,0 +1,14 @@
+== start: Windows 4.10 build 2222 platform 1
+(steps are ms:count; 200 counts the steps of 200 ms and more)
+1 none GetTickCount: reads 277665 steps 1:2000
+1 none timeGetTime: reads 277665 steps 1:2000
+2: timeBeginPeriod(50) 0, timeSetEvent 0051000C
+2 game GetTickCount: reads 277632 steps 1:2000
+2 game timeGetTime: reads 277632 steps 1:2000
+2: events 40
+3: timeBeginPeriod(1) 0
+3 period 1 GetTickCount: reads 277548 steps 1:2000
+3 period 1 timeGetTime: reads 277548 steps 1:2000
+4 none again GetTickCount: reads 274158 steps 1:1982 2:1 4:1 5:1 7:1
+4 none again timeGetTime: reads 274158 steps 1:1982 2:1 4:1 5:1 7:1
+== done

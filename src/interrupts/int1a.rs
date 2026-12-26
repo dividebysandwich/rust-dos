@@ -127,7 +127,7 @@ pub fn handle(cpu: &mut Cpu) {
 /// sound multiplexer.
 fn pcjr_or_tandy(cpu: &Cpu) -> bool {
     use crate::video::adapter::Adapter;
-    matches!(cpu.bus.vga.adapter, Adapter::Pcjr | Adapter::Tandy)
+    matches!(*cpu.bus.vga.adapter, Adapter::Pcjr | Adapter::Tandy)
 }
 
 /// INT 1Ah AH=06h: set the alarm to CH hours, CL minutes and DH seconds

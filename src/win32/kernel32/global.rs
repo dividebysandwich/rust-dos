@@ -12,8 +12,8 @@ use super::memory::{self, HEAP_REALLOC_IN_PLACE_ONLY, HEAP_ZERO_MEMORY};
 use super::{ERROR_INVALID_HANDLE, ERROR_INVALID_PARAMETER, FALSE, TRUE, set_error};
 use crate::cpu::Cpu;
 use crate::win32::heap::Moveable;
-use crate::win32::process;
 use crate::win32::shims::Shim;
+use crate::win32::{process, with_process};
 
 /// GlobalAlloc's flags (LocalAlloc's LMEM_ ones have the same values;
 /// its LMEM_DISCARDABLE, F00h, has GMEM_DISCARDABLE's bit in it).
@@ -100,6 +100,78 @@ pub(super) fn global_alloc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     });
     let i = moveables.len() - 1;
     update(cpu, i);
+    Some(handle)
+}
+
+/// The address and size of the block `handle` of the running process, if
+/// it is one, with its lock count and the last error left as they are. A
+/// moveable block that has no memory is one with address and size 0.
+pub(super) fn block_of(cpu: &mut Cpu, handle: u32) -> Option<(u32, u32)> {
+    if handle == 0 {
+        return None;
+    }
+    let heap = heap(cpu);
+    let block = if is_moveable(handle) {
+        let i = moveable(cpu, handle)?;
+        match process(cpu).moveables[i].block {
+            0 => return Some((0, 0)),
+            block => block,
+        }
+    } else {
+        handle
+    };
+    let size = memory::size(cpu, heap, block).ok()?;
+    Some((block, size))
+}
+
+/// The bytes of the block `handle` of the running process, read without a
+/// page fault: None if it isn't a block, or a page of it isn't there.
+pub(super) fn block_bytes(cpu: &mut Cpu, handle: u32) -> Option<Vec<u8>> {
+    let (at, size) = block_of(cpu, handle)?;
+    let mut bytes = vec![0; size as usize];
+    if size != 0 {
+        with_process(cpu, |p, bus| p.memory.read(bus, at, &mut bytes))?;
+    }
+    Some(bytes)
+}
+
+/// A moveable block of the running process with `bytes`, made without
+/// guest accesses, so that it can't page-fault, and with the last error
+/// left as it is: its handle, or None with no block made when there is no
+/// memory for it.
+pub(super) fn moveable_of(cpu: &mut Cpu, bytes: &[u8]) -> Option<u32> {
+    let heap = heap(cpu);
+    let entry = memory::alloc(cpu, heap, HEAP_ZERO_MEMORY, 8).ok()?;
+    let block = match bytes.len() {
+        0 => 0,
+        size => match memory::alloc(cpu, heap, 0, size as u32) {
+            Ok(block) => block,
+            Err(_) => {
+                let _ = memory::free(cpu, heap, entry);
+                return None;
+            }
+        },
+    };
+    let handle = entry + 4;
+    let written = with_process(cpu, |p, bus| {
+        if block != 0 {
+            p.memory.write(bus, block, bytes)?;
+        }
+        p.memory.write(bus, handle, &block.to_le_bytes())
+    });
+    if written.is_none() {
+        if block != 0 {
+            let _ = memory::free(cpu, heap, block);
+        }
+        let _ = memory::free(cpu, heap, entry);
+        return None;
+    }
+    process(cpu).moveables.push(Moveable {
+        handle,
+        block,
+        flags: 0,
+        locks: 0,
+    });
     Some(handle)
 }
 
@@ -329,13 +401,11 @@ pub(super) fn global_unfix(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     global_unlock(cpu, args)
 }
 
-/// GlobalCompact(minimum) and LocalCompact: the largest block there is
-/// room for, which nothing has to move for: what is left of the memory
-/// and the page file's room together, as GlobalAlloc can commit
-/// (`Pool::commit_room`).
-pub(super) fn global_compact(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
-    let room = cpu.bus.win32.pool.as_ref().map_or(0, |p| p.commit_room());
-    Some(room.saturating_mul(crate::win32::memory::PAGE))
+/// GlobalCompact(minimum) and LocalCompact, which do nothing in Win32:
+/// Windows 98 SE's give 0 whatever is free
+/// (fixtures/probe-win32-memory-status).
+pub(super) fn global_compact(_: &mut Cpu, _: &[u32]) -> Option<u32> {
+    Some(0)
 }
 
 /// LocalShrink(handle, size): Win32's local heap doesn't shrink; 0.
@@ -344,9 +414,9 @@ pub(super) fn local_shrink(_: &mut Cpu, _: &[u32]) -> Option<u32> {
 }
 
 /// GlobalMemoryStatus(status): the machine's memory, what the processes
-/// have left of it, the page file and what it has room for, and the
-/// private arena's address space. A program can commit what is left of
-/// the memory and the page file's room together (`Pool::commit_room`).
+/// have left of it, the page file and what is left of that
+/// (`Pool::page_file_left`), the private arena's address space, and the
+/// load (`Pool::memory_load`).
 pub(super) fn global_memory_status(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     const MEMORYSTATUS: u32 = 32;
     let at = args[0];
@@ -354,13 +424,12 @@ pub(super) fn global_memory_status(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let pool = cpu.bus.win32.pool.as_ref();
     let available = pool.map_or(0, |p| p.available());
     let (page_file, page_file_room) = pool.map_or((0, 0), |p| {
-        let f = &p.page_file;
         (
-            f.size * crate::win32::memory::PAGE,
-            f.room() * crate::win32::memory::PAGE,
+            p.page_file.size * crate::win32::memory::PAGE,
+            p.page_file_left() * crate::win32::memory::PAGE,
         )
     });
-    let load = 100 - (available as u64 * 100 / total.max(1) as u64).min(100) as u32;
+    let load = pool.map_or(0, |p| p.memory_load(total));
     let (virtual_total, virtual_free) = crate::win32::with_process(cpu, |p, _| {
         let total = crate::win32::memory::SHARED - crate::win32::memory::PRIVATE;
         let used: u32 = p

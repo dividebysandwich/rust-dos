@@ -1,0 +1,12 @@
+1 WEP
+2 OleRegisterServer
+3 OleRevokeServer
+4 OleBlockServer
+5 OleUnblockServer
+6 OleRegisterServerDoc
+7 OleRevokeServerDoc
+8 OleRenameServerDoc
+9 OleRevertServerDoc
+10 OleSavedServerDoc
+11 OleRevokeObject
+12 OleQueryServerVersion

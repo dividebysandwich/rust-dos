@@ -1,0 +1,12 @@
+Parent task=27D6 instance=26A6 version=070A5F03
+GetProcAddress USER #275 = 17DF:0498
+GetProcAddress GDI #105 = 044F:137F
+GetProcAddress GDI #129 = 044F:2F5C
+GetProcAddress GDI #130 = 044F:2FC4
+GetProcAddress GDI #131 = 044F:5CD0
+Parent WinExec SELFP12 starts
+BootApp task=27D6 ss=26A7 bp=20E6 sslim=293F ds=015F module=27E7 file=02A9
+BootApp MyAlloc seg=0002 dx:ax=28EE:0000 before=0000 flags=5452 minalloc=0044
+BootApp MyAlloc seg=0003 dx:ax=26DE:0000 before=0000 flags=0053 minalloc=0100
+LoadAppSeg seg=0003 file=02A9 task=27D6 ss=26A7 bp=204A handle=26DE sel=26DF lim=00FF read=0020
+LoadAppSeg seg=0002 file=02A9 task=27D6 ss=26A7 bp=204A handle=28EE sel=28EF lim=005F read=0044

@@ -4,6 +4,7 @@
 //! the timer events, and putting it in or taking it out.
 
 use super::{Bus, Hold};
+use crate::voodoo::float_triangle::FloatTriangle;
 use crate::voodoo::lfb::MemoryRun;
 use crate::voodoo::{Board, Effect, Now, Voodoo, WINDOW};
 
@@ -17,6 +18,12 @@ enum RunSource<'a> {
     Bytes(&'a [u8]),
 }
 
+/// Whether a write at `offset` of the window is a Banshee's desktop
+/// start, its init register in BAR0 (`Bus::voodoo_write`).
+fn desktop_start(offset: u32) -> bool {
+    offset < 0x8_0000 && offset & 0xFC == crate::voodoo::banshee::VID_DESKTOP_START_ADDR
+}
+
 impl Bus {
     /// Put in the 3dfx card `board` (None: take it out). A card already
     /// there of the same kind stays as it is.
@@ -25,6 +32,8 @@ impl Bus {
             return;
         }
         self.lower_banshee_irq();
+        // Whether there is a card is part of `banshee_direct`'s answer.
+        crate::voodoo::watch::bump();
         self.voodoo = board.map(Voodoo::new);
         if let Some(v) = &mut self.voodoo {
             v.frame_cap = self.frame_cap.clone();
@@ -207,6 +216,40 @@ impl Bus {
         self.run_to_voodoo(dst, bytes.len(), RunSource::Bytes(bytes))
     }
 
+    /// Write the dword `value` at `addr` as `write_32` does where `addr`
+    /// is in a Voodoo Graphics' or Voodoo2's window, and return true;
+    /// false, having written nothing, elsewhere. Glide's triangle setup
+    /// writes the card's registers a dword at a time from translated code,
+    /// tens of thousands of them a frame, and this goes to the card
+    /// without trying first the places a write there can't reach.
+    pub(crate) fn dword_to_voodoo(&mut self, addr: usize, value: u32) -> bool {
+        if self.voodoo.as_ref().is_none_or(|v| v.banshee.is_some()) {
+            return false;
+        }
+        let Some(offset) = self.voodoo_at(addr) else {
+            return false;
+        };
+        if self.dword_before_voodoo(addr) {
+            return false;
+        }
+        let _profile = self.profile.as_deref().map(|p| p.mem(addr, true));
+        if *self.observe.on {
+            self.observe.mapped_write(addr, self.ram.len());
+        }
+        self.voodoo_write_32(offset, value);
+        true
+    }
+
+    /// Whether `write_32` gives the dword at `addr` to a window it tries
+    /// before the 3dfx card's: the VESA frame buffer, or the S3's,
+    /// Mach64's or ToadForce's registers.
+    fn dword_before_voodoo(&self, addr: usize) -> bool {
+        self.vbe.lfb_offset(addr, 4).is_some()
+            || self.s3_mmio(addr).is_some()
+            || self.mach64_mmio(addr).is_some()
+            || self.toadforce_at(addr).is_some()
+    }
+
     /// `move_to_voodoo` and `write_to_voodoo`: `len` bytes from `src` at
     /// `dst`.
     fn run_to_voodoo(&mut self, dst: usize, len: usize, src: RunSource<'_>) -> bool {
@@ -217,17 +260,13 @@ impl Bus {
             return false;
         };
         let last = dst + len - 4;
-        // `write_32` gives the VESA frame buffer and the S3's and Mach64's
-        // registers the dwords of theirs before the card: a run that
-        // starts or ends in one of them goes a dword at a time.
-        let other = |at: usize| {
-            self.vbe.lfb_offset(at, 4).is_some()
-                || self.s3_mmio(at).is_some()
-                || self.mach64_mmio(at).is_some()
-                || self.toadforce_at(at).is_some()
-        };
+        // A run that starts or ends in a window `write_32` tries before
+        // the card's goes a dword at a time.
         let len32 = len as u32;
-        if self.voodoo_at(last) != Some(first + len32 - 4) || other(dst) || other(last) {
+        if self.voodoo_at(last) != Some(first + len32 - 4)
+            || self.dword_before_voodoo(dst)
+            || self.dword_before_voodoo(last)
+        {
             return false;
         }
         let Some(run) = self
@@ -241,7 +280,7 @@ impl Bus {
             .profile
             .as_deref()
             .map(|p| p.mem_run(dst, true, (len / 4) as u64));
-        if self.observe.on {
+        if *self.observe.on {
             self.observe.mapped_write(dst, self.ram.len());
         }
         if run == MemoryRun::Fifo {
@@ -272,6 +311,7 @@ impl Bus {
             MemoryRun::Linear(addr) => {
                 v.banshee_memory_write(addr, data);
                 self.note_banshee_memory_write(addr, len as u32);
+                self.charge_video_writes(super::Path::Packed, 4, len as u64 / 4);
             }
             MemoryRun::Fifo => {}
         }
@@ -317,7 +357,7 @@ impl Bus {
             .profile
             .as_deref()
             .map(|p| p.mem_run(src, false, data.len().div_ceil(4) as u64));
-        if self.observe.on {
+        if *self.observe.on {
             self.observe.mapped(src, self.ram.len());
         }
         if let Some(v) = &self.voodoo {
@@ -338,7 +378,7 @@ impl Bus {
             .profile
             .as_deref()
             .map(|p| p.mem_run(dst, true, data.len().div_ceil(4) as u64));
-        if self.observe.on {
+        if *self.observe.on {
             self.observe.mapped_write(dst, self.ram.len());
         }
         let _zone = crate::profile::zone(crate::profile::Zone::Voodoo);
@@ -361,7 +401,7 @@ impl Bus {
             .profile
             .as_deref()
             .map(|p| p.mem_run(dst, true, data.len().div_ceil(4) as u64));
-        if self.observe.on {
+        if *self.observe.on {
             self.observe.mapped_write(dst, self.ram.len());
         }
         let _zone = crate::profile::zone(crate::profile::Zone::Voodoo);
@@ -386,21 +426,79 @@ impl Bus {
         }
     }
 
+    /// Dwords written to the card's window one after another, each
+    /// `(offset, value)` as `voodoo_write` writes it with every byte: a
+    /// triangle that Glide sends, or a row of a Voodoo Graphics' or
+    /// Voodoo2's frame buffer (`voodoo_lfb_write_run`), in one call
+    /// instead of one for each dword. The emulated time doesn't move
+    /// between them, so the swap held back and the time are read once,
+    /// and again after a write whose effect (a stall, a hold) the machine
+    /// carries out before the next one, as it would between separate
+    /// writes. Only for the 3D registers and the frame buffer: a
+    /// Banshee's desktop start, which `voodoo_write` looks for, isn't
+    /// among them.
+    pub(crate) fn voodoo_write_run(&mut self, writes: &[(u32, u32)]) {
+        let _profile = crate::profile::zone(crate::profile::Zone::Voodoo);
+        debug_assert!(
+            self.banshee().is_none() || !writes.iter().any(|&(offset, _)| desktop_start(offset)),
+            "a Banshee's desktop start goes through `voodoo_write`"
+        );
+        let mut rest = writes;
+        while !rest.is_empty() {
+            self.voodoo_swap_wait();
+            let now = self.voodoo_now();
+            let Some(v) = &mut self.voodoo else { return };
+            let (done, effect) = v.write_run(rest, now);
+            rest = &rest[done..];
+            self.voodoo_effect(effect);
+        }
+    }
+
+    /// A triangle handed to the card whole, in place of the run of writes
+    /// that makes it: false, with nothing done, where the writes have to
+    /// be made (`Voodoo::float_triangle`). It has no effect the machine
+    /// carries out, as its writes would have none.
+    pub(crate) fn voodoo_float_triangle(&mut self, t: &FloatTriangle) -> bool {
+        let _profile = crate::profile::zone(crate::profile::Zone::Voodoo);
+        self.voodoo.as_mut().is_some_and(|v| v.float_triangle(t))
+    }
+
+    /// Whole dwords of the 3dfx card's frame buffer written from byte
+    /// `offset` of its window on, one after another, as `voodoo_write`
+    /// writes each with every byte: a rectangle that a driver in Rust
+    /// copies in (Glide's grLfbWriteRegion). A Banshee or Voodoo3 takes
+    /// them as its frame buffer's run (`Voodoo::lfb_write_dwords`); the
+    /// older cards, whose frame buffer writes go through the FIFO, as a
+    /// run of writes (`voodoo_write_run`).
+    pub(crate) fn voodoo_lfb_write_run(&mut self, offset: u32, data: &[u32]) {
+        if self.banshee().is_none() {
+            let writes: Vec<(u32, u32)> = (0..)
+                .zip(data)
+                .map(|(i, &value)| (offset.wrapping_add(4 * i), value))
+                .collect();
+            self.voodoo_write_run(&writes);
+            return;
+        }
+        let _profile = crate::profile::zone(crate::profile::Zone::Voodoo);
+        self.voodoo_swap_wait();
+        if let Some(v) = &mut self.voodoo {
+            v.lfb_write_dwords(offset, data);
+        }
+    }
+
     pub(crate) fn voodoo_write(&mut self, offset: u32, value: u32, mask: u32) {
         let _profile = crate::profile::zone(crate::profile::Zone::Voodoo);
         self.voodoo_swap_wait();
         let now = self.voodoo_now();
         let Some(v) = &mut self.voodoo else { return };
+        v.bus_writes += 1;
         let effect = v.write(offset, value, mask, now);
         self.voodoo_effect(effect);
         // A Banshee's desktop start, its init register in BAR0 (and in
         // the I/O BAR, which comes here), while the video processor shows
         // the desktop: a guest driver's page flip. A mode set writes it
         // with the video processor off, which shows nothing new.
-        if offset < 0x8_0000
-            && offset & 0xFC == crate::voodoo::banshee::VID_DESKTOP_START_ADDR
-            && self.banshee().is_some_and(|b| b.extended())
-        {
+        if desktop_start(offset) && self.banshee().is_some_and(|b| b.extended()) {
             self.note_display_start();
         }
     }
@@ -422,6 +520,17 @@ impl Bus {
     /// a swap's retrace among the timer events, the program held until a
     /// swap's turn under the frame rate cap.
     pub(crate) fn voodoo_effect(&mut self, effect: Effect) {
+        // The swap counts from when the program wrote it: a stall the
+        // write sets off is the next frame's wait.
+        if let Some(late) = effect.retrace_swap {
+            let read = crate::autospeed::StatusRead {
+                ns: self.clock.now_ns(),
+                retraces: 0,
+                icount: self.clock.icount,
+                waited: self.clock.stalled + self.clock.idle,
+            };
+            self.activity.swap_made(read, late);
+        }
         if let Some(to) = effect.stall_to {
             self.clock.stall_to(to);
             let now = self.voodoo_now();
@@ -481,9 +590,14 @@ impl Bus {
     }
 
     /// For the debugger: a dword of the card's window without the effects
-    /// of a read by the CPU (which has none but the status's timing).
+    /// of a read by the CPU (which has none but the status's timing, and
+    /// the bus time of a Banshee's memory, which this leaves uncharged:
+    /// `video_bus`).
     pub fn voodoo_peek_32(&self, addr: usize) -> Option<u32> {
         let offset = self.voodoo_at(addr)?;
-        Some(self.voodoo_read_32(offset & !3) >> (8 * (offset & 3)))
+        let reads = self.video_cost.pending_reads();
+        let value = self.voodoo_read_32(offset & !3) >> (8 * (offset & 3));
+        self.video_cost.set_pending_reads(reads);
+        Some(value)
     }
 }

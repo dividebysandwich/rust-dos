@@ -165,7 +165,7 @@ pub fn sh_get_file_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     if flags & SHGFI_ICON != 0 {
         // IDI_APPLICATION's icon, a copy the program destroys.
-        let shared = crate::win32::user32::resource::load_icon(cpu, &[0, 32512])?;
+        let shared = crate::win32::user32::resource::load_shared(cpu, 0, 32512, true)?;
         let copy = crate::win32::user32::resource::copy_icon(cpu, &[shared])?;
         cpu.bus.guest_write_32(info, copy);
         cpu.bus.guest_write_32(info + 4, icon);

@@ -28,7 +28,8 @@ fn wait_ms(bus: &mut Bus, ms: u64) {
 }
 
 /// The make codes of `scan` the keyboard sent since the last call, read
-/// from port 60h as a keyboard handler reads them.
+/// from port 60h as the BIOS's keyboard interrupt reads them: each make
+/// code's keystroke goes into the BIOS's buffer.
 fn makes(bus: &mut Bus, scan: u8) -> usize {
     let mut count = 0;
     loop {
@@ -38,7 +39,9 @@ fn makes(bus: &mut Bus, scan: u8) -> usize {
                 return count;
             }
         }
-        if bus.io_read(0x60) == scan {
+        let byte = bus.io_read(0x60);
+        rust_dos::keyboard::bios_took_scan(bus, byte);
+        if byte == scan {
             count += 1;
         }
     }
@@ -58,8 +61,7 @@ fn a_held_key_repeats_after_half_a_second_at_eleven_a_second() {
     wait_ms(bus, 1000);
     assert_eq!(makes(bus, A), 10);
     // Each repeat types the key again.
-    assert_eq!(bus.keyboard_buffer.len(), 12);
-    assert!(bus.keyboard_buffer.iter().all(|&k| k == 0x1E61));
+    assert_eq!(rust_dos::keyboard::BiosBuffer::keys(bus), [0x1E61; 12]);
     key_event(bus, A, false, false, None);
     assert_eq!(makes(bus, A), 0);
     wait_ms(bus, 1000);

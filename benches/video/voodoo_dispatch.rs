@@ -109,6 +109,9 @@ pub fn lookup(c: &mut Criterion) {
         ("one_unit", 1, [0; 6]),
     ] {
         let state = two_unit_state(regs);
+        // The count the triangle command looks the variant up with: one
+        // where TMU 0 ignores TMU 1, as in first_full and quake_full.
+        let count = raster::units(&state, count);
         group.bench_function(BenchmarkId::from_parameter(name), |b| {
             b.iter(|| black_box(raster::variant(black_box(&state), black_box(count))));
         });

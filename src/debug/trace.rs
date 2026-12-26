@@ -129,7 +129,7 @@ pub fn hex_bytes(bytes: &[u8]) -> String {
 }
 
 /// What the emulator's service trap at the start of `bytes` runs (the
-/// `FE 38..3B vv` and `FE 3E nn nn` kinds of `exec::service_trap`), or
+/// `FE 38..3B vv` and `FE 3E nn nn nn` kinds of `exec::service_trap`), or
 /// None if it holds none.
 /// An interrupt's line gives AX, its function, when `ax` is known. In
 /// protected mode (`pm`) `FE 38` and `FE 39` are the invalid FE /7 opcode
@@ -137,8 +137,8 @@ pub fn hex_bytes(bytes: &[u8]) -> String {
 /// virtual-8086 mode. A built-in Windows trap in 16-bit protected-mode
 /// code (`code32` false) is a Win16 system module's stub.
 pub fn trap_name(bytes: &[u8], ax: Option<u16>, pm: bool, code32: bool) -> Option<String> {
-    if let &[0xFE, rust_dos::win32::TRAP, lo, hi, ..] = bytes {
-        let id = u16::from_le_bytes([lo, hi]);
+    if let &[0xFE, rust_dos::win32::TRAP, b0, b1, b2, ..] = bytes {
+        let id = rust_dos::win32::trap_id([b0, b1, b2]);
         return Some(rust_dos::win32::trap_name(id, pm && !code32));
     }
     let &[0xFE, kind @ 0x38..=0x3B, vv, ..] = bytes else {
@@ -158,15 +158,20 @@ pub fn trap_name(bytes: &[u8], ax: Option<u16>, pm: bool, code32: bool) -> Optio
 }
 
 /// How many bytes the service trap at the start of `bytes` has: the
-/// built-in Windows's have a word after their kind, the others a byte.
+/// built-in Windows's have three bytes of id after their kind, the others
+/// a byte.
 pub fn trap_len(bytes: &[u8]) -> usize {
-    if bytes.get(1) == Some(&rust_dos::win32::TRAP) { 4 } else { 3 }
+    if bytes.get(1) == Some(&rust_dos::win32::TRAP) {
+        rust_dos::win32::TRAP_LEN as usize
+    } else {
+        3
+    }
 }
 
 /// Whether `bytes` start with a service trap that `trap_name` names, in
 /// protected mode (`pm`) or outside it, without building the name.
 fn is_trap(bytes: &[u8], pm: bool) -> bool {
-    matches!(bytes, &[0xFE, rust_dos::win32::TRAP, _, _, ..])
+    matches!(bytes, &[0xFE, rust_dos::win32::TRAP, _, _, _, ..])
         || matches!(bytes, &[0xFE, kind @ 0x38..=0x3B, _, ..] if !(pm && kind <= 0x39))
 }
 
@@ -180,6 +185,24 @@ pub fn disasm_one(bytes: &[u8], ip: u32, code32: bool) -> (usize, String) {
         return (1, "(bad)".to_string());
     }
     (instr.len(), format!("{}", instr))
+}
+
+/// The length of the instruction that `bytes` start with, in 16-bit or
+/// 32-bit code, in protected mode (`pm`) or outside it: a service trap's
+/// as the trace gives it (`trap_len`), 1 for bytes that decode to none.
+/// None if they might be the start of a longer one: fewer than an
+/// instruction's 15 (the next page isn't present yet) that decode to none.
+pub fn instruction_len(bytes: &[u8], code32: bool, pm: bool) -> Option<usize> {
+    if is_trap(bytes, pm) {
+        return Some(trap_len(bytes));
+    }
+    let bitness = if code32 { 32 } else { 16 };
+    let instr = Decoder::new(bitness, bytes, DecoderOptions::NONE).decode();
+    match instr.is_invalid() {
+        false => Some(instr.len()),
+        true if bytes.len() < 15 => None,
+        true => Some(1),
+    }
 }
 
 pub struct TraceRing {
@@ -272,7 +295,7 @@ impl TraceRing {
 
 #[cfg(test)]
 mod tests {
-    use super::{TraceEntry, TraceRing, trap_name};
+    use super::{TraceEntry, TraceRing, instruction_len, trap_name};
 
     fn ring(capacity: usize, pushed: u64) -> TraceRing {
         let mut ring = TraceRing::new(capacity);
@@ -343,35 +366,101 @@ mod tests {
         // protected-mode code and of a built-in DLL in 32-bit code: 0466h
         // is USER's PeekMessage in the one and a 32-bit function in the
         // other.
-        let id = |module: u16, index: u16| (module << 10 | index).to_le_bytes();
-        let [lo, hi] = id(1, 0x66);
+        let id = |module: u32, index: u32| rust_dos::win32::trap(module << 10 | index);
         let pm16 = TraceEntry {
             pm: true,
-            ..code(&[0xFE, 0x3E, lo, hi])
+            ..code(&id(1, 0x66))
         };
-        assert_eq!(pm16.disasm(), (4, "Win16 USER.PeekMessage".to_string()));
+        assert_eq!(pm16.disasm(), (5, "Win16 USER.PeekMessage".to_string()));
         let pm32 = TraceEntry {
             pm: true,
             code32: true,
-            ..code(&[0xFE, 0x3E, lo, hi])
+            ..code(&id(1, 0x66))
         };
         assert_eq!(pm32.disasm().1, rust_dos::win32::trap_name(0x0466, false));
         assert!(pm32.disasm().1.starts_with("Win32 "));
         // KERNEL's last 64 ids, 3C0h on, are functions it doesn't have.
-        let [lo, hi] = id(0, 0x3C0 + 2);
         let missing = TraceEntry {
             pm: true,
-            ..code(&[0xFE, 0x3E, lo, hi])
+            ..code(&id(0, 0x3C0 + 2))
         };
         assert_eq!(missing.disasm().1, "Win16 missing function 2");
         // The system's traps keep their names in any code.
+        let start = [0xFE, 0x3E, 0x00, 0x03, 0xF0];
         assert_eq!(
-            trap_name(&[0xFE, 0x3E, 0x00, 0xF3], None, false, false).as_deref(),
+            trap_name(&start, None, false, false).as_deref(),
             Some("Win32 start")
         );
         assert_eq!(
-            trap_name(&[0xFE, 0x3E, 0x00, 0xF3], None, true, false).as_deref(),
+            trap_name(&start, None, true, false).as_deref(),
             Some("Win32 start")
+        );
+        // An id of DLL index FFh, which no built-in DLL has, and a
+        // missing function's stub are named by all three bytes of their
+        // ids. A new built-in DLL takes the next free index, and FFh is
+        // the last the ids have room for (`win32::MAX_DLLS`), so it stays
+        // free until there are 256 built-in DLLs.
+        let no_dll = TraceEntry {
+            pm: true,
+            code32: true,
+            ..code(&[0xFE, 0x3E, 0x03, 0xF0, 0x0F])
+        };
+        assert_eq!(no_dll.disasm(), (5, "Win32 0FF003h".to_string()));
+        assert_eq!(
+            trap_name(&[0xFE, 0x3E, 0x02, 0x00, 0x10], None, true, true).as_deref(),
+            Some("Win32 missing function 2")
+        );
+    }
+
+    #[test]
+    fn a_trap_s_length_is_the_trace_s() {
+        // As the trace shows them: an interrupt's and a service's three
+        // bytes, a built-in Windows stub's five.
+        assert_eq!(
+            instruction_len(&[0xFE, 0x38, 0x21, 0x90], false, false),
+            Some(3)
+        );
+        assert_eq!(
+            instruction_len(&[0xFE, 0x39, 0x08, 0x90], false, false),
+            Some(3)
+        );
+        assert_eq!(
+            instruction_len(&[0xFE, 0x3A, 0x01, 0x90], false, true),
+            Some(3)
+        );
+        assert_eq!(
+            instruction_len(&[0xFE, 0x3B, 0x31, 0x90], true, true),
+            Some(3)
+        );
+        let win32 = [0xFE, 0x3E, 0x02, 0x00, 0x10, 0x90];
+        assert_eq!(instruction_len(&win32, true, true), Some(5));
+        // In protected mode FE 38 is the invalid opcode it encodes.
+        assert_eq!(
+            instruction_len(
+                &[0xFE, 0x38, 0x21, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+                false,
+                true
+            ),
+            Some(1)
+        );
+        assert_eq!(instruction_len(&[0x90], false, false), Some(1));
+    }
+
+    #[test]
+    fn an_instruction_cut_short_has_no_length_yet() {
+        // The bytes stop where the next page isn't present: a CALL rel16
+        // without its last byte, a trap without its id.
+        assert_eq!(instruction_len(&[0xE8, 0x00], false, false), None);
+        assert_eq!(instruction_len(&[0xFE, 0x3E, 0x02], true, true), None);
+        assert_eq!(instruction_len(&[0xFE, 0x39], false, false), None);
+        // With all 15, bytes that decode to none are one byte long.
+        assert_eq!(
+            instruction_len(
+                &[0x0F, 0x04, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+                false,
+                false
+            ),
+            Some(1)
         );
     }
 

@@ -1,0 +1,298 @@
+version c0000a04
+  copy C:\WP\DIR\F.TXT to C:\WP\DIR\N: 1 error 0
+  move C:\WP\DIR\F.TXT to C:\WP\DIR\N: 1 error 4660
+  copy C:\WP\DIR\F.TXT to C:\WP\A|B: 0 error 161
+  move C:\WP\DIR\F.TXT to C:\WP\A|B: 0 error 161
+  copy C:\WP\DIR\F.TXT to C:\WP\DIR\N*: 0 error 2
+  move C:\WP\DIR\F.TXT to C:\WP\DIR\N*: 0 error 2
+  copy C:\WP\DIR\F.TXT to Q:\N: 0 error 3
+  move C:\WP\DIR\F.TXT to Q:\N: 0 error 5
+  copy C:\WP\DIR\F.TXT to C:\WP\NONE\N: 0 error 3
+  move C:\WP\DIR\F.TXT to C:\WP\NONE\N: 0 error 3
+  copy C:\WP\DIR\MISSING to C:\WP\DIR\N: 0 error 2
+  move C:\WP\DIR\MISSING to C:\WP\DIR\N: 0 error 2
+  copy C:\WP\DIR\MISSING to C:\WP\A|B: 0 error 161
+  move C:\WP\DIR\MISSING to C:\WP\A|B: 0 error 2
+  copy C:\WP\DIR\MISSING to C:\WP\DIR\N*: 0 error 2
+  move C:\WP\DIR\MISSING to C:\WP\DIR\N*: 0 error 2
+  copy C:\WP\DIR\MISSING to Q:\N: 0 error 2
+  move C:\WP\DIR\MISSING to Q:\N: 0 error 2
+  copy C:\WP\DIR\MISSING to C:\WP\NONE\N: 0 error 2
+  move C:\WP\DIR\MISSING to C:\WP\NONE\N: 0 error 2
+  copy C:\WP\NONE\F.TXT to C:\WP\DIR\N: 0 error 3
+  move C:\WP\NONE\F.TXT to C:\WP\DIR\N: 0 error 3
+  copy C:\WP\NONE\F.TXT to C:\WP\A|B: 0 error 161
+  move C:\WP\NONE\F.TXT to C:\WP\A|B: 0 error 3
+  copy C:\WP\NONE\F.TXT to C:\WP\DIR\N*: 0 error 3
+  move C:\WP\NONE\F.TXT to C:\WP\DIR\N*: 0 error 3
+  copy C:\WP\NONE\F.TXT to Q:\N: 0 error 3
+  move C:\WP\NONE\F.TXT to Q:\N: 0 error 3
+  copy C:\WP\NONE\F.TXT to C:\WP\NONE\N: 0 error 3
+  move C:\WP\NONE\F.TXT to C:\WP\NONE\N: 0 error 3
+  copy Q:\F.TXT to C:\WP\DIR\N: 0 error 3
+  move Q:\F.TXT to C:\WP\DIR\N: 0 error 3
+  copy Q:\F.TXT to C:\WP\A|B: 0 error 161
+  move Q:\F.TXT to C:\WP\A|B: 0 error 3
+  copy Q:\F.TXT to C:\WP\DIR\N*: 0 error 3
+  move Q:\F.TXT to C:\WP\DIR\N*: 0 error 3
+  copy Q:\F.TXT to Q:\N: 0 error 3
+  move Q:\F.TXT to Q:\N: 0 error 3
+  copy Q:\F.TXT to C:\WP\NONE\N: 0 error 3
+  move Q:\F.TXT to C:\WP\NONE\N: 0 error 3
+  copy C:\WP\DIR\F* to C:\WP\DIR\N: 0 error 2
+  move C:\WP\DIR\F* to C:\WP\DIR\N: 0 error 2
+  copy C:\WP\DIR\F* to C:\WP\A|B: 0 error 161
+  move C:\WP\DIR\F* to C:\WP\A|B: 0 error 2
+  copy C:\WP\DIR\F* to C:\WP\DIR\N*: 0 error 2
+  move C:\WP\DIR\F* to C:\WP\DIR\N*: 0 error 2
+  copy C:\WP\DIR\F* to Q:\N: 0 error 2
+  move C:\WP\DIR\F* to Q:\N: 0 error 2
+  copy C:\WP\DIR\F* to C:\WP\NONE\N: 0 error 2
+  move C:\WP\DIR\F* to C:\WP\NONE\N: 0 error 2
+  copy C:\WP\A|B to C:\WP\DIR\N: 0 error 161
+  move C:\WP\A|B to C:\WP\DIR\N: 0 error 161
+  copy C:\WP\A|B to C:\WP\A|B: 0 error 161
+  move C:\WP\A|B to C:\WP\A|B: 0 error 161
+  copy C:\WP\A|B to C:\WP\DIR\N*: 0 error 161
+  move C:\WP\A|B to C:\WP\DIR\N*: 0 error 161
+  copy C:\WP\A|B to Q:\N: 0 error 161
+  move C:\WP\A|B to Q:\N: 0 error 161
+  copy C:\WP\A|B to C:\WP\NONE\N: 0 error 161
+  move C:\WP\A|B to C:\WP\NONE\N: 0 error 161
+  attributes C:\WP\*.*\A|B: ffffffff error 161
+  attributes_ex C:\WP\*.*\A|B: 0 error 123
+  mkdir C:\WP\*.*\A|B: 0 error 161
+  rmdir C:\WP\*.*\A|B: 0 error 161
+  delete C:\WP\*.*\A|B: 0 error 161
+  open C:\WP\*.*\A|B: 0 error 161
+  find C:\WP\*.*\A|B: 0 error 161
+  short C:\WP\*.*\A|B: 0 error 161, 
+  long C:\WP\*.*\A|B: 0 error 161, 
+  full C:\WP\*.*\A|B: 0 error 161, 
+  chdir C:\WP\*.*\A|B: 0 error 161, C:\WP
+  search C:\WP\*.*\A|B: 0 error 161, 
+  attributes C:\WP\A|B\*.*: ffffffff error 161
+  attributes_ex C:\WP\A|B\*.*: 0 error 123
+  mkdir C:\WP\A|B\*.*: 0 error 161
+  rmdir C:\WP\A|B\*.*: 0 error 161
+  delete C:\WP\A|B\*.*: 0 error 161
+  open C:\WP\A|B\*.*: 0 error 161
+  find C:\WP\A|B\*.*: 0 error 161
+  short C:\WP\A|B\*.*: 0 error 161, 
+  long C:\WP\A|B\*.*: 0 error 161, 
+  full C:\WP\A|B\*.*: 0 error 161, 
+  chdir C:\WP\A|B\*.*: 0 error 161, C:\WP
+  search C:\WP\A|B\*.*: 0 error 161, 
+  attributes C:\WP\*.*\..\A|B: ffffffff error 161
+  attributes_ex C:\WP\*.*\..\A|B: 0 error 123
+  mkdir C:\WP\*.*\..\A|B: 0 error 161
+  rmdir C:\WP\*.*\..\A|B: 0 error 161
+  delete C:\WP\*.*\..\A|B: 0 error 161
+  open C:\WP\*.*\..\A|B: 0 error 161
+  find C:\WP\*.*\..\A|B: 0 error 161
+  short C:\WP\*.*\..\A|B: 0 error 161, 
+  long C:\WP\*.*\..\A|B: 0 error 161, 
+  full C:\WP\*.*\..\A|B: 0 error 161, 
+  chdir C:\WP\*.*\..\A|B: 0 error 161, C:\WP
+  search C:\WP\*.*\..\A|B: 0 error 161, 
+  attributes C:\WP\A|B\X\...\DIR\OLD: ffffffff error 161
+  attributes_ex C:\WP\A|B\X\...\DIR\OLD: 0 error 161
+  mkdir C:\WP\A|B\X\...\DIR\OLD: 0 error 161
+  rmdir C:\WP\A|B\X\...\DIR\OLD: 0 error 161
+  delete C:\WP\A|B\X\...\DIR\OLD: 0 error 161
+  open C:\WP\A|B\X\...\DIR\OLD: 0 error 161
+  find C:\WP\A|B\X\...\DIR\OLD: 0 error 161
+  short C:\WP\A|B\X\...\DIR\OLD: 0 error 161, 
+  long C:\WP\A|B\X\...\DIR\OLD: 0 error 161, 
+  full C:\WP\A|B\X\...\DIR\OLD: 0 error 161, 
+  chdir C:\WP\A|B\X\...\DIR\OLD: 0 error 161, C:\WP
+  search C:\WP\A|B\X\...\DIR\OLD: 0 error 161, 
+  attributes C:\WP\A|B\X\...\DIR\F.TXT: ffffffff error 161
+  attributes_ex C:\WP\A|B\X\...\DIR\F.TXT: 0 error 161
+  mkdir C:\WP\A|B\X\...\DIR\F.TXT: 0 error 161
+  rmdir C:\WP\A|B\X\...\DIR\F.TXT: 0 error 161
+  delete C:\WP\A|B\X\...\DIR\F.TXT: 0 error 161
+  open C:\WP\A|B\X\...\DIR\F.TXT: 0 error 161
+  find C:\WP\A|B\X\...\DIR\F.TXT: 0 error 161
+  short C:\WP\A|B\X\...\DIR\F.TXT: 0 error 161, 
+  long C:\WP\A|B\X\...\DIR\F.TXT: 0 error 161, 
+  full C:\WP\A|B\X\...\DIR\F.TXT: 0 error 161, 
+  chdir C:\WP\A|B\X\...\DIR\F.TXT: 0 error 161, C:\WP
+  search C:\WP\A|B\X\...\DIR\F.TXT: 0 error 161, 
+  short C:\WP\DIR\OLD\...\DIR\F.TXT: 27 error 161, C:\WP\DIR\OLD\...\DIR\F.TXT
+  long C:\WP\DIR\OLD\...\DIR\F.TXT: 27 error 161, C:\WP\DIR\OLD\...\DIR\F.TXT
+  full C:\WP\DIR\OLD\...\DIR\F.TXT: 15 error 4660, C:\WP\DIR\F.TXT
+  chdir C:\WP\DIR\OLD\...\DIR\F.TXT: 0 error 267, C:\WP
+  search C:\WP\DIR\OLD\...\DIR\F.TXT: 15 error 4660, C:\WP\DIR\F.TXT
+  short C:\WP\DIR\OLD\...\DIR: 21 error 161, C:\WP\DIR\OLD\...\DIR
+  long C:\WP\DIR\OLD\...\DIR: 21 error 161, C:\WP\DIR\OLD\...\DIR
+  full C:\WP\DIR\OLD\...\DIR: 9 error 4660, C:\WP\DIR
+  chdir C:\WP\DIR\OLD\...\DIR: 1 error 4660, C:\WP\DIR
+  search C:\WP\DIR\OLD\...\DIR: 9 error 4660, C:\WP\DIR
+  short C:\WP\...\...\WP: 16 error 161, C:\WP\...\...\WP
+  long C:\WP\...\...\WP: 16 error 161, C:\WP\...\...\WP
+  full C:\WP\...\...\WP: 5 error 4660, C:\WP
+  chdir C:\WP\...\...\WP: 1 error 4660, C:\WP
+  search C:\WP\...\...\WP: 5 error 4660, C:\WP
+  short C:\...\WP: 9 error 161, C:\...\WP
+  long C:\...\WP: 9 error 161, C:\...\WP
+  full C:\...\WP: 5 error 4660, C:\WP
+  chdir C:\...\WP: 1 error 4660, C:\WP
+  search C:\...\WP: 5 error 4660, C:\WP
+  short C:\WP\DIR\MISSING: 0 error 2, 
+  long C:\WP\DIR\MISSING: 0 error 2, 
+  full C:\WP\DIR\MISSING: 17 error 4660, C:\WP\DIR\MISSING
+  chdir C:\WP\DIR\MISSING: 0 error 2, C:\WP
+  search C:\WP\DIR\MISSING: 0 error 2, 
+  short C:\WP\DIR\F.TXT: 15 error 161, C:\WP\DIR\F.TXT
+  long C:\WP\DIR\F.TXT: 15 error 161, C:\WP\DIR\F.TXT
+  full C:\WP\DIR\F.TXT: 15 error 4660, C:\WP\DIR\F.TXT
+  chdir C:\WP\DIR\F.TXT: 0 error 267, C:\WP
+  search C:\WP\DIR\F.TXT: 15 error 4660, C:\WP\DIR\F.TXT
+  short : 0 error 161, 
+  long : 0 error 161, 
+  full : 0 error 161, 
+  chdir : 0 error 161, C:\WP
+  search : 0 error 161, 
+  short .\NONE\F.TXT: 0 error 2, 
+  long .\NONE\F.TXT: 0 error 2, 
+  full .\NONE\F.TXT: 16 error 4660, C:\WP\NONE\F.TXT
+  chdir .\NONE\F.TXT: 0 error 3, C:\WP
+  search .\NONE\F.TXT: 0 error 3, 
+  short ..\NONE\F.TXT: 0 error 2, 
+  long ..\NONE\F.TXT: 0 error 2, 
+  full ..\NONE\F.TXT: 13 error 4660, C:\NONE\F.TXT
+  chdir ..\NONE\F.TXT: 0 error 3, C:\WP
+  search ..\NONE\F.TXT: 0 error 3, 
+  short .\NONE: 0 error 2, 
+  long .\NONE: 0 error 2, 
+  full .\NONE: 10 error 4660, C:\WP\NONE
+  chdir .\NONE: 0 error 2, C:\WP
+  search .\NONE: 0 error 2, 
+  short ..\NONE: 0 error 2, 
+  long ..\NONE: 0 error 2, 
+  full ..\NONE: 7 error 4660, C:\NONE
+  chdir ..\NONE: 0 error 2, C:\WP
+  search ..\NONE: 0 error 2, 
+  short .\DIR\F.TXT: 11 error 161, .\DIR\F.TXT
+  long .\DIR\F.TXT: 11 error 161, .\DIR\F.TXT
+  full .\DIR\F.TXT: 15 error 4660, C:\WP\DIR\F.TXT
+  chdir .\DIR\F.TXT: 0 error 267, C:\WP
+  search .\DIR\F.TXT: 15 error 4660, C:\WP\DIR\F.TXT
+  watch C:\WP\DIR: 1 error 0
+  watch C:\WP\DIR\F.TXT: 0 error 2
+  watch C:\WP\MISSING: 0 error 2
+  watch Q:\: 0 error 5
+  watch Q:: 0 error 5
+  watch \\SERVER\SHARE: 0 error 53
+  watch \\SERVER\SHARE\DIR: 0 error 53
+  watch \\: 0 error 161
+  watch \\SERVER: 0 error 161
+  watch : 0 error 161
+  read C:\WP\DIR\F.TXT: 1 error 4660, bytes 88 fixed 1 code 54463 reserved 5d9a 14fc path C:\WP\DIR\F.TXT
+  read C:\WP\DIR\MISSING: 0 error 2, bytes 5a fixed 5a code 2 reserved 5a5a 5a5a path ZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ
+  read C:\WP\NONE\F.TXT: 0 error 3, bytes 5a fixed 5a code 3 reserved 5a5a 5a5a path ZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ
+  read Q:\F.TXT: 0 error 3, bytes 5a fixed 5a code 3 reserved 5a5a 5a5a path ZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ
+  read C:\WP\DIR\F*: 0 error 2, bytes 5a fixed 5a code 2 reserved 5a5a 5a5a path ZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ
+  read C:\WP\A|B: 0 error 161, bytes 5a fixed 5a code 161 reserved 5a5a 5a5a path ZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ
+  parse C:\WP\DIR\F.TXT: 1 error 4660, bytes 88 fixed f7 code 0 reserved f9bc 3bf path C:\WP\DIR\F.TXT
+  parse C:\WP\DIR\MISSING: 1 error 4660, bytes 88 fixed f7 code 0 reserved f9bc 3bf path C:\WP\DIR\MISSING
+  parse C:\WP\NONE\F.TXT: 1 error 4660, bytes 88 fixed f7 code 0 reserved f9bc 3bf path C:\WP\NONE\F.TXT
+  parse Q:\F.TXT: 1 error 4660, bytes 88 fixed f7 code 0 reserved f9bc 3bf path Q:\F.TXT
+  parse C:\WP\DIR\F*: 1 error 4660, bytes 88 fixed f7 code 0 reserved f9bc 3bf path C:\WP\DIR\F*
+  parse C:\WP\A|B: 0 error 161, bytes 5a fixed 5a code 161 reserved 5a5a 5a5a path ZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ
+  delete C:\WP\DIR\F.TXT: 1 error 4660, bytes 88 fixed f7 code 0 reserved f9bc 3bf path C:\WP\DIR\F.TXT
+  delete C:\WP\DIR\MISSING: 0 error 2, bytes 5a fixed 5a code 2 reserved 5a5a 5a5a path ZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ
+  delete C:\WP\NONE\F.TXT: 0 error 3, bytes 5a fixed 5a code 3 reserved 5a5a 5a5a path ZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ
+  delete Q:\F.TXT: 0 error 3, bytes 5a fixed 5a code 3 reserved 5a5a 5a5a path ZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ
+  delete C:\WP\DIR\F*: 0 error 2, bytes 5a fixed 5a code 2 reserved 5a5a 5a5a path ZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ
+  delete C:\WP\A|B: 0 error 161, bytes 5a fixed 5a code 161 reserved 5a5a 5a5a path ZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ
+  exist C:\WP\DIR\F.TXT: 1 error 4660, bytes 88 fixed 1 code 0 reserved 5d9a 14fd path C:\WP\DIR\F.TXT
+  exist C:\WP\DIR\MISSING: 0 error 2, bytes 5a fixed 5a code 2 reserved 5a5a 5a5a path ZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ
+  exist C:\WP\NONE\F.TXT: 0 error 3, bytes 5a fixed 5a code 3 reserved 5a5a 5a5a path ZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ
+  exist Q:\F.TXT: 0 error 3, bytes 5a fixed 5a code 3 reserved 5a5a 5a5a path ZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ
+  exist C:\WP\DIR\F*: 0 error 2, bytes 5a fixed 5a code 2 reserved 5a5a 5a5a path ZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ
+  exist C:\WP\A|B: 0 error 161, bytes 5a fixed 5a code 161 reserved 5a5a 5a5a path ZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ
+  create C:\WP\DIR\F.TXT: 1 error 4660, bytes 88 fixed 1 code 54463 reserved 5d9a 14fd path C:\WP\DIR\F.TXT
+  create C:\WP\DIR\MISSING: 1 error 4660, bytes 88 fixed 1 code 54463 reserved 5d9a 14fd path C:\WP\DIR\MISSING
+  create C:\WP\NONE\F.TXT: 0 error 3, bytes 5a fixed 5a code 3 reserved 5a5a 5a5a path ZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ
+  create Q:\F.TXT: 0 error 3, bytes 5a fixed 5a code 3 reserved 5a5a 5a5a path ZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ
+  create C:\WP\DIR\F*: 0 error 2, bytes 5a fixed 5a code 2 reserved 5a5a 5a5a path ZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ
+  create C:\WP\A|B: 0 error 161, bytes 5a fixed 5a code 161 reserved 5a5a 5a5a path ZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ
+  LB_DIR C:\WP\DIR\*.*: 5, 6 items
+  DlgDirListA C:\WP\DIR\*.*: 1, 6 items, *.*
+  LB_DIR C:\WP\DIR\NO*: 1, 2 items
+  DlgDirListA C:\WP\DIR\NO*: 1, 4 items, NO*
+  LB_DIR C:\WP\DIR\A|*: 1, 2 items
+  DlgDirListA C:\WP\DIR\A|*: 1, 4 items, A|*
+  LB_DIR C:\WP\A|B\*.*: 1, 2 items
+  DlgDirListA C:\WP\A|B\*.*: 0, 2 items, C:\WP\A|B\*.*
+  LB_DIR C:\WP\NONE\*.*: 1, 2 items
+  DlgDirListA C:\WP\NONE\*.*: 0, 2 items, C:\WP\NONE\*.*
+  LB_DIR C:\WP\DI*\*.*: 1, 2 items
+  DlgDirListA C:\WP\DI*\*.*: 0, 2 items, C:\WP\DI*\*.*
+  LB_DIR Q:\*.*: 1, 2 items
+  DlgDirListA Q:\*.*: 0, 2 items, Q:\*.*
+  LB_DIR 4010 C:\WP\DIR\*.*: 5, 6 items, CB_DIR 5, 6 items
+  LB_DIR 4010 C:\WP\DIR\NO*: 1, 2 items, CB_DIR 1, 2 items
+  LB_DIR 4010 C:\WP\DIR\A|*: 1, 2 items, CB_DIR 1, 2 items
+  LB_DIR 4010 C:\WP\A|B\*.*: 1, 2 items, CB_DIR 1, 2 items
+  LB_DIR 4010 C:\WP\NONE\*.*: 1, 2 items, CB_DIR 1, 2 items
+  LB_DIR 4010 C:\WP\DI*\*.*: 1, 2 items, CB_DIR 1, 2 items
+  LB_DIR 4010 Q:\*.*: 1, 2 items, CB_DIR 1, 2 items
+  LB_DIR 4010 : 1, 2 items, CB_DIR 1, 2 items
+  LB_DIR 10 C:\WP\DIR\*.*: 3, 4 items, CB_DIR 3, 4 items
+  LB_DIR 10 C:\WP\DIR\NO*: -1, 0 items, CB_DIR -1, 0 items
+  LB_DIR 10 C:\WP\DIR\A|*: -1, 0 items, CB_DIR -1, 0 items
+  LB_DIR 10 C:\WP\A|B\*.*: -1, 0 items, CB_DIR -1, 0 items
+  LB_DIR 10 C:\WP\NONE\*.*: -1, 0 items, CB_DIR -1, 0 items
+  LB_DIR 10 C:\WP\DI*\*.*: -1, 0 items, CB_DIR -1, 0 items
+  LB_DIR 10 Q:\*.*: -1, 0 items, CB_DIR -1, 0 items
+  LB_DIR 10 : -1, 0 items, CB_DIR -1, 0 items
+  attributes : ffffffff error 161
+  attributes_ex : 0 error 161
+  set_attributes : 0 error 161
+  mkdir : 0 error 161
+  mkdir_ex to : 0 error 161
+  mkdir_ex like : 0 error 161, C:\WP\DIR\N ffffffff
+  rmdir : 0 error 161
+  delete : 0 error 161
+  open : 0 error 161
+  create_new : 0 error 161
+  create : 0 error 161
+  _lopen : ffffffff error 161
+  _lcreat : ffffffff error 161
+  OpenFile delete : 0 error 161
+  empty OpenFile: 0 error 161, code 161
+  empty OpenFile parse: 0 error 161, code 161
+  empty OpenFile exist: 0 error 161, code 161
+  empty OpenFile create: 0 error 161, code 161
+  search in C:\WP\DIR for : 0 error 2, 
+  search in C:\WP for : 0 error 2, 
+  search in C:\WP\DIR for DIR: 0 error 2, 
+  search in C:\WP for DIR: 9 error 4660, C:\WP\DIR
+  search in C:\WP\DIR for F.TXT: 15 error 4660, C:\WP\DIR\F.TXT
+  search in C:\WP for F.TXT: 0 error 2, 
+  search in C:\WP\DIR for .: 5 error 4660, C:\WP
+  search in C:\WP for .: 5 error 4660, C:\WP
+  search in C:\WP\DIR for MISSING: 17 error 4660, C:\WP\DIR\MISSING
+  search in C:\WP for MISSING: 0 error 2, 
+  find : 0 error 161
+  copy from : 0 error 161
+  move from : 0 error 161
+  copy C:\WP\DIR\F.TXT to : 0 error 161
+  move C:\WP\DIR\F.TXT to : 0 error 161
+  copy C:\WP\DIR\MISSING to : 0 error 161
+  move C:\WP\DIR\MISSING to : 0 error 161
+  copy C:\WP\NONE\F.TXT to : 0 error 161
+  move C:\WP\NONE\F.TXT to : 0 error 3
+  copy C:\WP\A|B to : 0 error 161
+  move C:\WP\A|B to : 0 error 161
+  start : 0 error 161, 
+  start C:\WP\DIR: 1 error 0, C:\WP\DIR
+  start C:\WP\NONE: 0 error 267, 
+  start C:\WP\DIR\F.TXT: 0 error 267, 
+  start C:\WP\*.*\..\DIR: 1 error 0, C:\WP\DIR
+  start DIR: 1 error 0, C:\WP\DIR
+  start Q:\: 0 error 267, 
+done

@@ -1,0 +1,16 @@
+{
+ "args": {
+  "game": {
+   "REGISTRY.REG": "16c560949d0ba60bda37169fcfdca367",
+   "Program Files/Starwave/All This Time/Sting1.exe": "5f4ea9211ae8d83435195658d818ab21",
+   "Program Files/Starwave/All This Time/Sting.asp": "348ac8139454d83809f7921dc36f6610",
+   "Program Files/Starwave/All This Time/ATTSouth.cd": "93ac30313f628e858b82bb384614520a",
+   "Program Files/Starwave/All This Time/PN10ND.DLL": "31ce9172f8d63f0b09d0177542b983d0",
+   "Program Files/Starwave/All This Time/PN10NI11.DLL": "253d9cf7a727e9af250db8cfcd33ed52",
+   "Program Files/Starwave/All This Time/triwait4.ani": "473e07c3f18e2689fba5fafa9e62af6f"
+  },
+  "east": {
+   ".": "915f112caeb6a28bf1bf73aa3cb7fa5d"
+  }
+ }
+}

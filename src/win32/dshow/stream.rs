@@ -16,6 +16,14 @@
 //! the clock passes the end, or without a clock when the pictures run
 //! out.
 //!
+//! The graph GetFilterGraph gives is the stream's own, as the filter
+//! graph manager the stream manages is on Windows (graph.rs): its
+//! IBasicAudio sets the volume and balance the default renderer plays
+//! the sound at, its IMediaControl runs and stops the stream, its
+//! IMediaSeeking and IMediaPosition query and seek the stream, and its
+//! IMediaEventEx gets EC_COMPLETE at the stream's end. Its other
+//! interfaces answer as an empty graph's do.
+//!
 //! A synchronous update blocks the thread until its picture's time. An
 //! asynchronous one (SSUPDATE_ASYNC, or with an event) returns
 //! MS_S_PENDING, and the process's multimedia thread completes it at
@@ -27,18 +35,22 @@
 //! read again when it is next wanted, and not the picture decoder, which
 //! starts again at the key frame before the next picture.
 
+use super::filter::{JOB_AMSTREAM, STATE_RUNNING, STATE_STOPPED, VFW_E_CANNOT_CONNECT};
 use super::{
-    E_INVALIDARG, E_NOINTERFACE, E_NOTIMPL, E_OUTOFMEMORY, E_POINTER, E_UNEXPECTED, FILE_NOT_FOUND,
-    Kind, MSPID_PRIMARY_AUDIO, MSPID_PRIMARY_VIDEO, S_FALSE, S_OK, VFW_E_UNKNOWN_FILE_TYPE, put32,
-    put64,
+    E_INVALIDARG, E_NOINTERFACE, E_NOTIMPL, E_OUTOFMEMORY, E_POINTER, E_UNEXPECTED, Kind,
+    MSPID_PRIMARY_AUDIO, MSPID_PRIMARY_VIDEO, S_FALSE, S_OK, VFW_E_NOT_FOUND, put32, put64,
 };
 use crate::cpu::Cpu;
+use crate::savestate::Since;
 use crate::win32::com::{self, Guid};
 use crate::win32::ddraw::{self, Format as PixelFormat, picture};
 use crate::win32::dsound::device::{Format, WAVE_FORMAT_PCM};
 use crate::win32::gdi32::surface::dib_stride;
+use crate::win32::ole32::stream::method as com_method;
+use crate::win32::task::{self, Next, Task};
 use crate::win32::thread::{self, Wait};
 use crate::win32::winmm::mci::media::{self, Media, Pictures};
+use crate::win32::winmm::mci::video::attenuate;
 use crate::win32::winmm::wave;
 use std::sync::Arc;
 
@@ -78,6 +90,26 @@ const COMPSTAT_ABORT: u32 = 0x4;
 /// 100-nanosecond units (STREAM_TIME) a millisecond.
 const UNITS_MS: u64 = 10_000;
 
+/// The save-state version from which a multimedia stream keeps its
+/// renderer's volume and balance (`Multi::gain`).
+pub const GAIN_SAVED: u16 = 157;
+
+/// The save-state version from which a DirectDraw media stream keeps the
+/// size SetFormat gave it (`Video::size`).
+pub const SIZE_SAVED: u16 = 228;
+
+/// The size of the pictures of a DirectDraw media stream without a film,
+/// until SetFormat gives one (`fixtures/probe-amstream-no-film`).
+const NO_FILM_SIZE: (u32, u32) = (100, 100);
+
+/// The open's errors for which OpenFile returns VFW_E_NOT_FOUND: no such
+/// file or folder, and an invalid name, such as one with a wildcard. The
+/// others, such as a folder's ERROR_ACCESS_DENIED, come as they are
+/// (`fixtures/probe-amstream-no-film`).
+const NOT_FOUND_ERRORS: [u32; 3] = [2, 3, 123];
+/// ERROR_BAD_PATHNAME, which an empty name gives there.
+const E_BAD_PATHNAME: u32 = 0x8007_00A1;
+
 /// A multimedia stream's state, in its `Kind::Multi`.
 #[derive(Clone, Debug, Default)]
 pub struct Multi {
@@ -104,6 +136,10 @@ pub struct Multi {
     pub ended: bool,
     /// The file, which a save state doesn't keep.
     pub media: Option<Arc<Media>>,
+    /// The default renderer's volume and balance, which IBasicAudio of
+    /// the stream's graph sets (graph.rs): hundredths of a decibel, as
+    /// `video::Video::volume` has them.
+    pub gain: Since<GAIN_SAVED, (i32, i32)>,
 }
 
 /// A DirectDraw media stream's state, in its `Kind::Video`.
@@ -120,6 +156,8 @@ pub struct Video {
     pub next: u32,
     /// How many samples it has.
     pub samples: u32,
+    /// The size SetFormat gave, or 0 by 0. A film's is its own.
+    pub size: Since<SIZE_SAVED, (u32, u32)>,
     /// The decoder, which a save state doesn't keep.
     pub pictures: Pictures,
 }
@@ -211,9 +249,11 @@ pub fn create_audio_data(cpu: &mut Cpu, iid: &Guid, out: u32) -> u32 {
     super::give_new(cpu, id, iid, out)
 }
 
-/// The multimedia stream `id` goes: its sound stops, its event goes.
+/// The multimedia stream `id` goes: its sound stops, the graph that ran
+/// it stops, as nothing is left in it to run, and its event goes.
 pub fn close(cpu: &mut Cpu, id: u32) {
     stop_sound(cpu, id);
+    graph_state(cpu, id, STATE_STOPPED);
     let event = multi(cpu, id).map_or((0, 0), |m| std::mem::take(&mut m.end_event));
     super::free_event(cpu, event);
 }
@@ -230,7 +270,7 @@ pub fn let_go(cpu: &mut Cpu, kind: &Kind) {
             }
         }
         Kind::Video { v } => {
-            if v.ddraw != 0 {
+            if v.ddraw != 0 && picture::is_ddraw(cpu, v.ddraw) {
                 ddraw::release(cpu, v.ddraw);
             }
         }
@@ -264,7 +304,12 @@ pub fn let_go(cpu: &mut Cpu, kind: &Kind) {
         | Kind::Clock { .. }
         | Kind::Mapper {}
         | Kind::Device { .. }
-        | Kind::Bag { .. } => {}
+        | Kind::Bag { .. }
+        | Kind::Renderer { .. }
+        | Kind::RendererPin { .. }
+        | Kind::PinEnum { .. }
+        | Kind::RegEnum { .. }
+        | Kind::FilterEnum { .. } => {}
     }
 }
 
@@ -339,7 +384,7 @@ fn media(cpu: &mut Cpu, id: u32) -> Option<Arc<Media>> {
     if file.is_empty() {
         return None;
     }
-    let bytes = media::read_file(cpu, &file)?;
+    let bytes = media::read_again(cpu, &file)?;
     let media = Arc::new(Media::parse(&bytes, true)?);
     multi(cpu, id)?.media = Some(media.clone());
     Some(media)
@@ -370,7 +415,8 @@ fn end_of(m: &Multi, length: u32) -> Option<u64> {
     when(m, length as u64 * UNITS_MS)
 }
 
-/// The end of the multimedia stream `id`: its event is set.
+/// The end of the multimedia stream `id`: its event is set, and the
+/// graph that runs it gets EC_COMPLETE (graph.rs `stream_ended`).
 fn reach_end(cpu: &mut Cpu, id: u32) {
     let Some(m) = multi(cpu, id) else {
         return;
@@ -378,8 +424,11 @@ fn reach_end(cpu: &mut Cpu, id: u32) {
     if std::mem::replace(&mut m.ended, true) {
         return;
     }
-    let event = m.end_event.1;
+    let (event, graph) = (m.end_event.1, m.graph);
     super::set_event(cpu, event);
+    if graph != 0 {
+        super::graph::stream_ended(cpu, graph, id);
+    }
 }
 
 /// The process `pid`'s streams at `now`: asynchronous updates that are
@@ -554,11 +603,18 @@ pub fn get_state(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// stop there.
 pub fn set_state(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let id = hr!(of(cpu, args[0], multi));
-    match args[1] {
-        STREAMSTATE_RUN => hr!(run(cpu, id)),
-        STREAMSTATE_STOP => halt(cpu, id),
+    let state = match args[1] {
+        STREAMSTATE_RUN => {
+            hr!(run(cpu, id));
+            STATE_RUNNING
+        }
+        STREAMSTATE_STOP => {
+            halt(cpu, id);
+            STATE_STOPPED
+        }
         _ => return Some(E_INVALIDARG),
-    }
+    };
+    graph_state(cpu, id, state);
     Some(S_OK)
 }
 
@@ -589,15 +645,139 @@ fn halt(cpu: &mut Cpu, id: u32) {
     reschedule(cpu);
 }
 
-/// The renderer's sound plays from where the running stream `id` is.
+/// The multimedia stream `id` was set to run or stop: its graph moves to
+/// `state` with it, when the graph is the one that runs the stream
+/// (graph.rs `stream_of`). A seek stops and runs the stream again
+/// without this, so a graph paused through IMediaControl stays paused.
+fn graph_state(cpu: &mut Cpu, id: u32, state: u32) {
+    let g = multi(cpu, id).map_or(0, |m| m.graph);
+    if g != 0 {
+        super::graph::stream_moved(cpu, g, id, state);
+    }
+}
+
+/// IMediaControl of the graph of the multimedia stream `id` moves the
+/// stream: Run runs it, and Pause and Stop stop its clock where it is.
+/// The graph's state is then `state`.
+pub(super) fn control(cpu: &mut Cpu, id: u32, state: u32) -> u32 {
+    if state == STATE_RUNNING {
+        if let Err(e) = run(cpu, id) {
+            return e;
+        }
+    } else {
+        halt(cpu, id);
+    }
+    graph_state(cpu, id, state);
+    S_OK
+}
+
+/// The multimedia stream whose graph `graph` is: the one it made, or the
+/// one the program gave Initialize.
+pub(super) fn of_graph(cpu: &mut Cpu, graph: u32) -> Option<u32> {
+    super::state(cpu)
+        .objects
+        .iter()
+        .find(|o| matches!(&o.kind, Kind::Multi { m } if m.graph == graph))
+        .map(|o| o.id)
+}
+
+/// The multimedia stream whose graph `graph` is, if the stream has the
+/// default audio renderer, which IBasicAudio of the graph is then.
+pub(super) fn renderer_of_graph(cpu: &mut Cpu, graph: u32) -> Option<u32> {
+    let id = of_graph(cpu, graph)?;
+    multi(cpu, id).filter(|m| m.renderer)?;
+    Some(id)
+}
+
+/// Whether the multimedia stream `id` reached its end.
+pub(super) fn ended(cpu: &mut Cpu, id: u32) -> bool {
+    multi(cpu, id).is_some_and(|m| m.ended)
+}
+
+/// The media opened on the multimedia stream `id`, if any.
+pub(super) fn stream_media(cpu: &mut Cpu, id: u32) -> Option<Arc<Media>> {
+    media(cpu, id)
+}
+
+/// Current stream time in 100-nanosecond units for the multimedia stream `id`.
+pub(super) fn current_time(cpu: &mut Cpu, id: u32) -> u64 {
+    let now = cpu.bus.clock.now_micros();
+    multi(cpu, id).map_or(0, |m| time_at(m, now))
+}
+
+/// Seeks the multimedia stream `id` to `t` (in 100-nanosecond units),
+/// clamped to the media length so frame and audio byte offsets stay in range.
+pub(super) fn seek_to(cpu: &mut Cpu, id: u32, t: u64) -> Result<(), u32> {
+    let Some(media) = media(cpu, id) else {
+        return Err(MS_E_NOSTREAM);
+    };
+    let max_t = media.length_ms() as u64 * UNITS_MS;
+    let t = t.min(max_t);
+    let running = multi(cpu, id).is_some_and(|m| m.started.is_some());
+    halt(cpu, id);
+    let (event, streams) = {
+        let Some(m) = multi(cpu, id) else {
+            return Err(E_POINTER);
+        };
+        m.pos = t;
+        m.ended = false;
+        (m.end_event.1, m.streams.clone())
+    };
+    super::reset_event(cpu, event);
+    let frame = media.frame_at(t / UNITS_MS);
+    for s in streams {
+        if let Some(v) = video(cpu, s) {
+            v.next = frame;
+        }
+        if let Some(a) = audio(cpu, s)
+            && let Some((f, _)) = &media.audio
+        {
+            a.at = audio_offset(f, t) as u32;
+        }
+    }
+    if running {
+        run(cpu, id)?;
+    }
+    Ok(())
+}
+
+/// The default renderer's volume and balance (`Multi::gain`).
+pub(super) fn gain(cpu: &mut Cpu, id: u32) -> (i32, i32) {
+    multi(cpu, id).map_or((0, 0), |m| *m.gain)
+}
+
+/// The default renderer of the multimedia stream `id` plays at the
+/// volume and balance given: a sound that plays goes on from where the
+/// stream is at them. The values it has already, such as UltraFighters'
+/// put_Volume(0), leave the sound playing as it was.
+pub(super) fn set_gain(cpu: &mut Cpu, id: u32, volume: i32, balance: i32) {
+    let Some(m) = multi(cpu, id) else {
+        return;
+    };
+    if *m.gain == (volume, balance) {
+        return;
+    }
+    *m.gain = (volume, balance);
+    if m.started.is_some() {
+        stop_sound(cpu, id);
+        start_sound(cpu, id);
+    }
+}
+
+/// The renderer's sound plays from where the running stream `id` is, at
+/// its volume and balance. At -10000, silence, there is none to play.
 fn start_sound(cpu: &mut Cpu, id: u32) {
+    let now = cpu.bus.clock.now_micros();
     let Some(m) = multi(cpu, id) else {
         return;
     };
     if !m.renderer || m.started.is_none() {
         return;
     }
-    let pos = m.pos;
+    let (pos, (volume, balance)) = (time_at(m, now), *m.gain);
+    if volume <= -10000 {
+        return;
+    }
     let Some(media) = media(cpu, id) else {
         return;
     };
@@ -608,7 +788,9 @@ fn start_sound(cpu: &mut Cpu, id: u32) {
     if at >= data.len() {
         return;
     }
-    let sound = wave::play_wav(cpu, *f, data[at..].to_vec(), false);
+    let mut samples = data[at..].to_vec();
+    attenuate(f, &mut samples, volume, balance);
+    let sound = wave::play_wav(cpu, *f, samples, false);
     if let Some(m) = multi(cpu, id) {
         m.sound = sound;
     }
@@ -641,56 +823,36 @@ pub fn get_time(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(put64(cpu, args[1], t).map_or_else(|e| e, |_| S_OK))
 }
 
-/// IMultiMediaStream::GetDuration(this, out).
+/// IMultiMediaStream::GetDuration(this, out): S_FALSE and 0 without a
+/// film.
 pub fn get_duration(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let id = hr!(of(cpu, args[0], multi));
     let Some(m) = media(cpu, id) else {
-        return Some(MS_E_NOSTREAM);
+        return Some(put64(cpu, args[1], 0).map_or_else(|e| e, |_| S_FALSE));
     };
     let t = m.length_ms() as u64 * UNITS_MS;
     Some(put64(cpu, args[1], t).map_or_else(|e| e, |_| S_OK))
 }
 
 /// IMultiMediaStream::Seek(this, time (64 bits)): the streams go on from
-/// there.
+/// there. E_NOTIMPL without a film.
 pub fn seek(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let id = hr!(of(cpu, args[0], multi));
+    if media(cpu, id).is_none() {
+        return Some(E_NOTIMPL);
+    }
     let t = (args[2] as u64) << 32 | args[1] as u64;
     let t = (t as i64).max(0) as u64;
-    let Some(media) = media(cpu, id) else {
-        return Some(MS_E_NOSTREAM);
-    };
-    let running = multi(cpu, id).is_some_and(|m| m.started.is_some());
-    halt(cpu, id);
-    let (event, streams) = {
-        let Some(m) = multi(cpu, id) else {
-            return Some(E_POINTER);
-        };
-        m.pos = t;
-        m.ended = false;
-        (m.end_event.1, m.streams.clone())
-    };
-    super::reset_event(cpu, event);
-    let frame = media.frame_at(t / UNITS_MS);
-    for s in streams {
-        if let Some(v) = video(cpu, s) {
-            v.next = frame;
-        }
-        if let Some(a) = audio(cpu, s)
-            && let Some((f, _)) = &media.audio
-        {
-            a.at = audio_offset(f, t) as u32;
-        }
-    }
-    if running {
-        hr!(run(cpu, id));
-    }
-    Some(S_OK)
+    Some(seek_to(cpu, id, t).map_or_else(|e| e, |_| S_OK))
 }
 
-/// IMultiMediaStream::GetEndOfStreamEventHandle(this, out).
+/// IMultiMediaStream::GetEndOfStreamEventHandle(this, out): MS_E_BUSY
+/// while the stream runs (`fixtures/probe-amstream-no-film`).
 pub fn get_end_of_stream_event(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let id = hr!(of(cpu, args[0], multi));
+    if multi(cpu, id).is_some_and(|m| m.started.is_some()) {
+        return Some(MS_E_BUSY);
+    }
     let handle = multi(cpu, id).map_or(0, |m| m.end_event.0);
     Some(put32(cpu, args[1], handle).map_or_else(|e| e, |_| S_OK))
 }
@@ -731,10 +893,15 @@ pub fn get_filter_graph(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     let mut g = multi(cpu, id).map_or(0, |m| m.graph);
     if g == 0 {
-        // The stream keeps the reference the new graph has.
+        // The stream keeps the reference the new graph has, which runs
+        // when the stream does.
         g = super::graph::new(cpu);
-        if let Some(m) = multi(cpu, id) {
+        let running = multi(cpu, id).is_some_and(|m| {
             m.graph = g;
+            m.started.is_some()
+        });
+        if running {
+            graph_state(cpu, id, STATE_RUNNING);
         }
     }
     let Some(at) = super::block(cpu, g, super::GRAPH_BUILDER) else {
@@ -790,7 +957,17 @@ pub fn add_media_stream(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         } else if picture::is_ddraw(cpu, object) {
             hr!(picture::ddraw_interface(cpu, object))
         } else {
-            return Some(E_NOINTERFACE);
+            // A program's COM wrapper around IDirectDraw (such as
+            // Motocross Madness 2's BLADE.DLL): query for IID_IDirectDraw.
+            let Some(qi) = guest_method(cpu, object, COM_QI) else {
+                return Some(E_NOINTERFACE);
+            };
+            return task::start(
+                cpu,
+                task::DSHOW,
+                vec![JOB_AMSTREAM, OP_ADD_VIDEO, id, object, out, qi],
+                20,
+            );
         };
         Kind::Video {
             v: Video {
@@ -832,11 +1009,16 @@ pub fn open_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(MS_E_SOURCEALREADYDEFINED);
     }
     let path = crate::win32::dmusic::read_wide(cpu, file, 260);
-    let Some(bytes) = media::read_file(cpu, &path) else {
-        return Some(FILE_NOT_FOUND);
+    if path.is_empty() {
+        return Some(E_BAD_PATHNAME);
+    }
+    let bytes = match media::try_open_file(cpu, &path) {
+        Ok(bytes) => bytes,
+        Err(e) if NOT_FOUND_ERRORS.contains(&e) => return Some(VFW_E_NOT_FOUND),
+        Err(e) => return Some(0x8007_0000 | e & 0xFFFF),
     };
     let Some(media) = Media::parse(&bytes, true) else {
-        return Some(VFW_E_UNKNOWN_FILE_TYPE);
+        return Some(VFW_E_CANNOT_CONNECT);
     };
     let media = Arc::new(media);
     let Some(m) = multi(cpu, id) else {
@@ -849,6 +1031,7 @@ pub fn open_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     hr!(render_streams(cpu, id, flags));
     if flags & AMMSF_RUN != 0 {
         hr!(run(cpu, id));
+        graph_state(cpu, id, STATE_RUNNING);
     }
     Some(S_OK)
 }
@@ -947,7 +1130,7 @@ pub fn allocate_sample(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if video(cpu, id).is_none() {
         return Some(E_NOTIMPL);
     }
-    Some(new_video_sample(cpu, id, 0, 0, args[2]))
+    new_video_sample(cpu, id, 0, 0, args[2])
 }
 
 /// IMediaStream::SendEndOfStream(this, flags): for streams that write.
@@ -1002,11 +1185,14 @@ pub fn dd_get_format(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// IDirectDrawMediaStream::SetFormat(this, desc, palette): the pixel
 /// format of the samples it makes. The size, if the description has
-/// one, must be the pictures'.
+/// one, must be that of an open film's pictures. Without a film it is the
+/// size of the surfaces made for samples, and a size without a pixel
+/// format brings back the display's (`fixtures/probe-amstream-no-film`).
 pub fn dd_set_format(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let id = hr!(of(cpu, args[0], video));
     let (w, h, format) = hr!(picture::read_desc(cpu, args[1]));
-    if let Some((pw, ph)) = picture_size(cpu, id)
+    let film = picture_size(cpu, id);
+    if let Some((pw, ph)) = film
         && ((w != 0 && w != pw) || (h != 0 && h != ph))
     {
         return Some(MS_E_INCOMPATIBLE);
@@ -1021,6 +1207,17 @@ pub fn dd_set_format(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         if let Some(v) = video(cpu, id) {
             v.format = Some(f);
         }
+    }
+    if film.is_none()
+        && w != 0
+        && h != 0
+        && let Some(v) = video(cpu, id)
+    {
+        if v.samples > 0 {
+            return Some(MS_E_SAMPLEALLOC);
+        }
+        *v.size = (w, h);
+        v.format = format;
     }
     Some(S_OK)
 }
@@ -1042,68 +1239,148 @@ fn ddraw_of(cpu: &mut Cpu, id: u32) -> Result<u32, u32> {
 /// IDirectDrawMediaStream::GetDirectDraw(this, out).
 pub fn dd_get_direct_draw(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let id = hr!(of(cpu, args[0], video));
-    if args[1] == 0 {
+    if args[1] == 0 || !cpu.bus.guest_probe(args[1], 4, true) {
         return Some(E_POINTER);
     }
-    let dd = hr!(ddraw_of(cpu, id));
-    ddraw::add_ref(cpu, dd);
-    Some(put32(cpu, args[1], dd).map_or_else(|e| e, |_| S_OK))
+    let dd = video(cpu, id).map_or(0, |v| v.ddraw);
+    if dd == 0 {
+        return Some(put32(cpu, args[1], 0).map_or_else(|e| e, |_| S_OK));
+    }
+    if picture::is_ddraw(cpu, dd) {
+        ddraw::add_ref(cpu, dd);
+        return Some(put32(cpu, args[1], dd).map_or_else(|e| e, |_| S_OK));
+    }
+    let Some(add_ref) = guest_method(cpu, dd, COM_ADD_REF) else {
+        return Some(E_UNEXPECTED);
+    };
+    task::start(
+        cpu,
+        task::DSHOW,
+        vec![JOB_AMSTREAM, OP_GET_DDRAW, dd, args[1], add_ref],
+        0,
+    )
 }
 
 /// IDirectDrawMediaStream::SetDirectDraw(this, ddraw): before it has
-/// samples.
+/// samples, or a no-op when given the same DirectDraw object.
 pub fn dd_set_direct_draw(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let id = hr!(of(cpu, args[0], video));
-    if video(cpu, id).is_some_and(|v| v.samples > 0) {
+    if let Some(v) = video(cpu, id)
+        && v.samples > 0
+    {
+        let cur = v.ddraw;
+        if picture::same_ddraw(cpu, cur, args[1]) {
+            return Some(S_OK);
+        }
+        if is_guest_ddraw(cpu, cur)
+            && is_guest_ddraw(cpu, args[1])
+            && let (Some(qi_a), Some(qi_b)) = (
+                guest_method(cpu, cur, COM_QI),
+                guest_method(cpu, args[1], COM_QI),
+            )
+        {
+            return task::start(
+                cpu,
+                task::DSHOW,
+                vec![
+                    JOB_AMSTREAM,
+                    OP_COMPARE_DDRAW,
+                    cur,
+                    args[1],
+                    qi_a,
+                    qi_b,
+                    0,
+                    0,
+                ],
+                24,
+            );
+        }
         return Some(MS_E_SAMPLEALLOC);
     }
     let new = if args[1] == 0 {
         0
-    } else {
+    } else if picture::is_ddraw(cpu, args[1]) {
         hr!(picture::ddraw_interface(cpu, args[1]))
+    } else {
+        let Some(add_ref) = guest_method(cpu, args[1], COM_ADD_REF) else {
+            return Some(E_NOINTERFACE);
+        };
+        return task::start(
+            cpu,
+            task::DSHOW,
+            vec![JOB_AMSTREAM, OP_SET_DDRAW, id, args[1], add_ref],
+            0,
+        );
     };
     let old = video(cpu, id).map_or(0, |v| std::mem::replace(&mut v.ddraw, new));
-    if old != 0 {
-        ddraw::release(cpu, old);
-    }
-    Some(S_OK)
+    release_ddraw(cpu, old, S_OK)
 }
 
 /// IDirectDrawMediaStream::CreateSample(this, surface, rect, flags,
 /// out): a sample that draws into the program's surface, at `rect` or
-/// its top left corner, or into one it makes the pictures' size.
+/// its top left corner, or into one it makes the pictures' size. Without
+/// a film it makes one all the same, of SetFormat's size or 100 by 100,
+/// and its updates give the end of the stream: Hell-Copter and Galaga:
+/// Destination Earth use the sample without a look at the results.
 pub fn dd_create_sample(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, surface, rect, _, out] = args[..] else {
         return Some(E_INVALIDARG);
     };
     let id = hr!(of(cpu, this, video));
-    Some(new_video_sample(cpu, id, surface, rect, out))
+    new_video_sample(cpu, id, surface, rect, out)
 }
 
-fn new_video_sample(cpu: &mut Cpu, id: u32, surface: u32, rect_at: u32, out: u32) -> u32 {
+fn new_video_sample(cpu: &mut Cpu, id: u32, surface: u32, rect_at: u32, out: u32) -> Option<u32> {
     if out == 0 {
-        return E_POINTER;
+        return Some(E_POINTER);
     }
     com::write_out(cpu, out, 0);
     let surface = if surface == 0 {
-        let Some(size) = picture_size(cpu, id) else {
-            return MS_E_NOSTREAM;
-        };
+        let size = picture_size(cpu, id).unwrap_or_else(|| {
+            let set = video(cpu, id).map_or((0, 0), |v| *v.size);
+            if set == (0, 0) { NO_FILM_SIZE } else { set }
+        });
         let dd = match ddraw_of(cpu, id) {
             Ok(dd) => dd,
-            Err(e) => return e,
+            Err(e) => return Some(e),
         };
         let format = video(cpu, id).and_then(|v| v.format);
-        match picture::offscreen_surface(cpu, dd, size, format) {
-            Ok(s) => s,
-            Err(e) => return e,
+        if picture::is_ddraw(cpu, dd) {
+            match picture::offscreen_surface(cpu, dd, size, format) {
+                Ok(s) => s,
+                Err(e) => return Some(e),
+            }
+        } else {
+            let Some(create_surf) = guest_method(cpu, dd, COM_DD_CREATE_SURFACE) else {
+                return Some(E_NOINTERFACE);
+            };
+            return task::start(
+                cpu,
+                task::DSHOW,
+                vec![
+                    JOB_AMSTREAM,
+                    OP_CREATE_SURFACE,
+                    id,
+                    dd,
+                    rect_at,
+                    out,
+                    create_surf,
+                    size.0,
+                    size.1,
+                ],
+                112,
+            );
         }
     } else if picture::is_surface(cpu, surface) {
         ddraw::add_ref(cpu, surface);
         surface
     } else {
-        return E_INVALIDARG;
+        return Some(E_INVALIDARG);
     };
+    Some(finish_video_sample(cpu, id, surface, rect_at, out))
+}
+
+fn finish_video_sample(cpu: &mut Cpu, id: u32, surface: u32, rect_at: u32, out: u32) -> u32 {
     let (sw, sh) = picture::surface_size(cpu, surface).unwrap_or((0, 0));
     let rect = if rect_at != 0 && cpu.bus.guest_probe(rect_at, 16, false) {
         [0, 4, 8, 12].map(|k| cpu.bus.guest_read_32(rect_at + k) as i32)
@@ -1647,7 +1924,8 @@ crate::state_fields!(Multi {
     started,
     sound,
     end_event,
-    ended
+    ended,
+    gain
 } skip {
     media
 });
@@ -1656,7 +1934,8 @@ crate::state_fields!(Video {
     ddraw,
     format,
     next,
-    samples
+    samples,
+    size
 } skip {
     pictures
 });
@@ -1678,6 +1957,339 @@ crate::state_fields!(AudioData {
     own,
     format
 });
+
+const COM_QI: u32 = 0;
+const COM_ADD_REF: u32 = 1;
+const COM_RELEASE: u32 = 2;
+const COM_DD_CREATE_SURFACE: u32 = 6;
+
+const OP_ADD_VIDEO: u32 = 1;
+const OP_GET_DDRAW: u32 = 2;
+const OP_SET_DDRAW: u32 = 3;
+const OP_CREATE_SURFACE: u32 = 4;
+const OP_RELEASE_LIST: u32 = 5;
+const OP_COMPARE_DDRAW: u32 = 6;
+
+fn is_guest_ddraw(cpu: &mut Cpu, dd: u32) -> bool {
+    dd != 0 && !picture::is_ddraw(cpu, dd)
+}
+
+fn release_ddraw(cpu: &mut Cpu, dd: u32, ret: u32) -> Option<u32> {
+    if dd == 0 {
+        return Some(ret);
+    }
+    if picture::is_ddraw(cpu, dd) {
+        ddraw::release(cpu, dd);
+        return Some(ret);
+    }
+    task::start(
+        cpu,
+        task::DSHOW,
+        vec![JOB_AMSTREAM, OP_RELEASE_LIST, ret, 4, dd],
+        0,
+    )
+}
+
+fn video_streams_dying_with(cpu: &mut Cpu, id: u32) -> Vec<u32> {
+    let mut out = Vec::new();
+    match super::kind(cpu, id) {
+        Some(Kind::Video { .. }) => out.push(id),
+        Some(Kind::Multi { m }) => {
+            let streams = m.streams.clone();
+            for s in streams {
+                if super::state(cpu).get(s).is_some_and(|o| o.refs == 1)
+                    && matches!(super::kind(cpu, s), Some(Kind::Video { .. }))
+                {
+                    out.push(s);
+                }
+            }
+        }
+        Some(Kind::VideoSample { s }) => {
+            let stream = s.stream;
+            if super::state(cpu).get(stream).is_some_and(|o| o.refs == 1)
+                && matches!(super::kind(cpu, stream), Some(Kind::Video { .. }))
+            {
+                out.push(stream);
+            }
+        }
+        _ => {}
+    }
+    out
+}
+
+/// Whether releasing the last reference on `id` will drop a video stream
+/// holding a program's COM DirectDraw wrapper whose Release must run in
+/// guest code.
+pub(super) fn needs_guest_release(cpu: &mut Cpu, id: u32) -> bool {
+    video_streams_dying_with(cpu, id).into_iter().any(|vid| {
+        let dd = video(cpu, vid).map_or(0, |v| v.ddraw);
+        is_guest_ddraw(cpu, dd)
+    })
+}
+
+/// Drop the last reference on `id` and call Release on any guest COM
+/// DirectDraw wrappers its dying video stream(s) held.
+pub(super) fn release_last(cpu: &mut Cpu, id: u32) -> Option<u32> {
+    let mut guest_dds = Vec::new();
+    for vid in video_streams_dying_with(cpu, id) {
+        let dd = video(cpu, vid).map_or(0, |v| v.ddraw);
+        if is_guest_ddraw(cpu, dd) {
+            if let Some(v) = video(cpu, vid) {
+                v.ddraw = 0;
+            }
+            guest_dds.push(dd);
+        }
+    }
+    let left = super::drop_ref(cpu, id);
+    if guest_dds.is_empty() {
+        return Some(left);
+    }
+    let mut vars = vec![JOB_AMSTREAM, OP_RELEASE_LIST, left, 4];
+    vars.extend(guest_dds);
+    task::start(cpu, task::DSHOW, vars, 0)
+}
+
+fn guest_method(cpu: &mut Cpu, obj: u32, index: u32) -> Option<u32> {
+    com_method(cpu, obj, index).filter(|&p| p != 0)
+}
+
+fn call_guest_release(cpu: &mut Cpu, obj: u32, next_step: u16, fallback: u32) -> Next {
+    if let Some(rel) = guest_method(cpu, obj, COM_RELEASE) {
+        Next::call(rel, &[obj], next_step)
+    } else {
+        Next::Done(fallback)
+    }
+}
+
+/// Continuation steps for AMSTREAM's guest COM calls (`task::DSHOW`,
+/// `JOB_AMSTREAM`).
+pub(super) fn task_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
+    match t.var(1) {
+        OP_ADD_VIDEO => add_video_step(cpu, t, value),
+        OP_GET_DDRAW => get_ddraw_step(cpu, t),
+        OP_SET_DDRAW => set_ddraw_step(cpu, t),
+        OP_CREATE_SURFACE => create_surface_step(cpu, t, value),
+        OP_RELEASE_LIST => release_list_step(cpu, t),
+        OP_COMPARE_DDRAW => compare_ddraw_step(cpu, t, value),
+        _ => Next::Done(E_UNEXPECTED),
+    }
+}
+
+fn add_video_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
+    let (id, object, out, qi) = (t.var(2), t.var(3), t.var(4), t.var(5));
+    match t.step {
+        0 => {
+            ddraw::IID_DD1.write(cpu, t.scratch);
+            cpu.bus.guest_write_32(t.scratch + 16, 0);
+            Next::call(qi, &[object, t.scratch, t.scratch + 16], 1)
+        }
+        1 => {
+            // Win98SE AMSTREAM.DLL queries pStreamObject for IID_IDirectDraw
+            // and still creates the video stream with no DirectDraw if QI fails.
+            let dd = if (value as i32) < 0 {
+                0
+            } else {
+                cpu.bus.guest_read_32(t.scratch + 16)
+            };
+            let Some(streams) = multi(cpu, id).map(|m| m.streams.clone()) else {
+                t.set(6, E_POINTER);
+                return if dd == 0 {
+                    Next::Done(E_POINTER)
+                } else if picture::is_ddraw(cpu, dd) {
+                    ddraw::release(cpu, dd);
+                    Next::Done(E_POINTER)
+                } else {
+                    call_guest_release(cpu, dd, 2, E_POINTER)
+                };
+            };
+            if streams
+                .iter()
+                .any(|&s| purpose(cpu, s) == Some(MSPID_PRIMARY_VIDEO))
+            {
+                t.set(6, MS_E_PURPOSEID);
+                return if dd == 0 {
+                    Next::Done(MS_E_PURPOSEID)
+                } else if picture::is_ddraw(cpu, dd) {
+                    ddraw::release(cpu, dd);
+                    Next::Done(MS_E_PURPOSEID)
+                } else {
+                    call_guest_release(cpu, dd, 2, MS_E_PURPOSEID)
+                };
+            }
+            let stream = super::add(
+                cpu,
+                Kind::Video {
+                    v: Video {
+                        multi: id,
+                        ddraw: dd,
+                        ..Video::default()
+                    },
+                },
+            );
+            if let Some(m) = multi(cpu, id) {
+                m.streams.push(stream);
+            }
+            if out != 0 {
+                let at = super::pointer(cpu, stream);
+                com::write_out(cpu, out, at);
+            }
+            Next::Done(S_OK)
+        }
+        _ => Next::Done(t.var(6)),
+    }
+}
+
+fn get_ddraw_step(cpu: &mut Cpu, t: &mut Task) -> Next {
+    let (dd, out, add_ref) = (t.var(2), t.var(3), t.var(4));
+    match t.step {
+        0 => Next::call(add_ref, &[dd], 1),
+        _ => Next::Done(put32(cpu, out, dd).map_or_else(|e| e, |_| S_OK)),
+    }
+}
+
+fn set_ddraw_step(cpu: &mut Cpu, t: &mut Task) -> Next {
+    let (id, dd, add_ref) = (t.var(2), t.var(3), t.var(4));
+    match t.step {
+        0 => Next::call(add_ref, &[dd], 1),
+        1 => {
+            let err = match video(cpu, id) {
+                None => Some(E_POINTER),
+                Some(v) if v.samples > 0 => {
+                    let cur = v.ddraw;
+                    Some(if picture::same_ddraw(cpu, cur, dd) {
+                        S_OK
+                    } else {
+                        MS_E_SAMPLEALLOC
+                    })
+                }
+                Some(_) => None,
+            };
+            if let Some(err) = err {
+                t.set(5, err);
+                return call_guest_release(cpu, dd, 2, err);
+            }
+            let old = video(cpu, id).map_or(0, |v| std::mem::replace(&mut v.ddraw, dd));
+            if old == 0 {
+                return Next::Done(S_OK);
+            }
+            if picture::is_ddraw(cpu, old) {
+                ddraw::release(cpu, old);
+                return Next::Done(S_OK);
+            }
+            t.set(5, S_OK);
+            call_guest_release(cpu, old, 2, S_OK)
+        }
+        _ => Next::Done(t.var(5)),
+    }
+}
+
+fn create_surface_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
+    let (id, dd, rect_at, out, create_surf, w, h) = (
+        t.var(2),
+        t.var(3),
+        t.var(4),
+        t.var(5),
+        t.var(6),
+        t.var(7),
+        t.var(8),
+    );
+    match t.step {
+        0 => {
+            cpu.bus.guest_write_32(t.scratch, 108);
+            let format = video(cpu, id).and_then(|v| v.format);
+            if let Err(e) = picture::write_offscreen_desc(cpu, t.scratch, (w, h), format) {
+                return Next::Done(e);
+            }
+            Next::call(create_surf, &[dd, t.scratch, t.scratch + 108, 0], 1)
+        }
+        1 => {
+            if (value as i32) < 0 {
+                return Next::Done(value);
+            }
+            let surface = cpu.bus.guest_read_32(t.scratch + 108);
+            if surface == 0 {
+                return Next::Done(E_OUTOFMEMORY);
+            }
+            if !picture::is_surface(cpu, surface) {
+                return call_guest_release(cpu, surface, 2, E_INVALIDARG);
+            }
+            if video(cpu, id).is_none() {
+                ddraw::release(cpu, surface);
+                return Next::Done(E_POINTER);
+            }
+            Next::Done(finish_video_sample(cpu, id, surface, rect_at, out))
+        }
+        _ => Next::Done(E_INVALIDARG),
+    }
+}
+
+fn release_list_step(cpu: &mut Cpu, t: &mut Task) -> Next {
+    let ret = t.var(2);
+    let mut i = t.var(3) as usize;
+    while i < t.vars.len() {
+        let obj = t.vars[i];
+        i += 1;
+        if let Some(rel) = guest_method(cpu, obj, COM_RELEASE) {
+            t.set(3, i as u32);
+            return Next::call(rel, &[obj], 1);
+        }
+    }
+    Next::Done(ret)
+}
+
+/// Compare two distinct guest DirectDraw interface pointers by canonical
+/// `IUnknown` identity, matching Win98SE `AMSTREAM.DLL`'s `SetDirectDraw`
+/// check while samples exist.
+fn compare_ddraw_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
+    let (cur, arg, qi_a, qi_b) = (t.var(2), t.var(3), t.var(4), t.var(5));
+    match t.step {
+        0 => {
+            com::IID_IUNKNOWN.write(cpu, t.scratch);
+            cpu.bus.guest_write_32(t.scratch + 16, 0);
+            cpu.bus.guest_write_32(t.scratch + 20, 0);
+            Next::call(qi_a, &[cur, t.scratch, t.scratch + 16], 1)
+        }
+        1 => {
+            let out_a = if (value as i32) < 0 {
+                0
+            } else {
+                cpu.bus.guest_read_32(t.scratch + 16)
+            };
+            if out_a == 0 {
+                return Next::Done(MS_E_SAMPLEALLOC);
+            }
+            t.set(6, out_a);
+            Next::call(qi_b, &[arg, t.scratch, t.scratch + 20], 2)
+        }
+        2 => {
+            let out_b = if (value as i32) < 0 {
+                0
+            } else {
+                cpu.bus.guest_read_32(t.scratch + 20)
+            };
+            t.set(7, out_b);
+            let out_a = t.var(6);
+            call_guest_release(cpu, out_a, 3, MS_E_SAMPLEALLOC)
+        }
+        3 => {
+            let out_b = t.var(7);
+            if out_b == 0 {
+                return Next::Done(MS_E_SAMPLEALLOC);
+            }
+            let ret = if t.var(6) == out_b {
+                S_OK
+            } else {
+                MS_E_SAMPLEALLOC
+            };
+            call_guest_release(cpu, out_b, 4, ret)
+        }
+        _ => Next::Done(if t.var(6) != 0 && t.var(6) == t.var(7) {
+            S_OK
+        } else {
+            MS_E_SAMPLEALLOC
+        }),
+    }
+}
 
 #[cfg(test)]
 mod tests {

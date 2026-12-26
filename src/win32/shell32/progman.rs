@@ -15,6 +15,7 @@ use super::folders;
 use super::link::{self, LinkData};
 use crate::cpu::Cpu;
 use crate::win32::kernel32::{self, files};
+use crate::win32::user32::group::{self, Change};
 
 /// One command: its name and arguments.
 fn parse(text: &str) -> Option<Vec<(String, Vec<String>)>> {
@@ -109,10 +110,21 @@ fn delete_tree(cpu: &mut Cpu, dir: &str) -> bool {
 /// The program and the arguments of a command line. The program ends
 /// where CreateProcessA finds it does, so an unquoted one can have spaces
 /// in its path; one that isn't there ends at its closing quote, or at the
-/// first space.
+/// first space. Quotes around the whole line can be the DDE string's,
+/// which Windows 3.1 setups put around a command line with arguments:
+/// The Magic School Bus Explores the Solar System adds
+/// `"WINHELP.EXE C:\MSKIDS\MSBSOLAR\README.HLP"`. When the quoted text
+/// isn't a program, the program is looked for in the line inside them.
 fn split_command(cpu: &mut Cpu, line: &str) -> (String, String) {
     let line = line.trim();
     if let Some(found) = kernel32::program_in_line(cpu, line) {
+        return (found.name.to_string(), found.args.trim().to_string());
+    }
+    let inner = line
+        .strip_prefix('"')
+        .and_then(|l| l.strip_suffix('"'))
+        .filter(|l| !l.contains('"'));
+    if let Some(found) = inner.and_then(|l| kernel32::program_in_line(cpu, l)) {
         return (found.name.to_string(), found.args.trim().to_string());
     }
     if let Some(rest) = line.strip_prefix('"') {
@@ -174,7 +186,74 @@ fn add_item(cpu: &mut Cpu, dir: &str, args: &[String]) -> bool {
         ..LinkData::default()
     };
     let target = format!("{}\\{}.lnk", dir, title);
-    files::write_whole(cpu, &target, &link::write(&data)).is_ok()
+    let change = if files::attributes(cpu, &target).is_ok() {
+        Change::Updated
+    } else {
+        Change::Added(&title)
+    };
+    let written = files::write_whole(cpu, &target, &link::write(&data)).is_ok();
+    if written {
+        super::installed::link_written(cpu, &target);
+        group::changed(cpu, dir, change);
+    }
+    written
+}
+
+/// Group windows read their own directory, even when a later DDE
+/// command selected another group. Keep the link's file name as its
+/// identity so changing the selection never changes the target.
+fn links(cpu: &mut Cpu, group: &str) -> Vec<(String, String)> {
+    let (dir, _) = group_folder(cpu, group);
+    files::find(cpu, &dir, "*")
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|entry| {
+            let (title, ext) = entry.name.rsplit_once('.')?;
+            (entry.attributes & 0x10 == 0 && ext.eq_ignore_ascii_case("lnk"))
+                .then(|| (title.to_string(), format!("{dir}\\{}", entry.name)))
+        })
+        .collect()
+}
+
+pub(crate) fn exists(cpu: &mut Cpu, group: &str) -> bool {
+    super::as_shell(cpu, |cpu| {
+        let (dir, _) = group_folder(cpu, group);
+        files::attributes(cpu, &dir).is_ok_and(|a| a & 0x10 != 0)
+    })
+}
+
+/// A large icon for each group item. The caller destroys these icons
+/// after putting them in the image list.
+pub(crate) fn items(cpu: &mut Cpu, group: &str) -> Vec<(Vec<u8>, Option<u32>)> {
+    super::as_shell(cpu, |cpu| {
+        links(cpu, group)
+            .into_iter()
+            .map(|(title, file)| {
+                let icon = kernel32::read_path(cpu, &file)
+                    .ok()
+                    .and_then(|(bytes, _, _)| link::parse(&bytes, crate::win32::nls::ansi(cpu)))
+                    .and_then(|link| {
+                        if link.icon.is_empty() {
+                            super::extract::shortcut_icon(cpu, &link.path, 0)
+                        } else {
+                            super::extract::shortcut_icon(cpu, &link.icon, link.icon_index as i32)
+                        }
+                    });
+                (crate::dosstr::to_bytes(&title), icon)
+            })
+            .collect()
+    })
+}
+
+pub(crate) fn activate(cpu: &mut Cpu, group: &str, name: &[u8]) {
+    super::as_shell(cpu, |cpu| {
+        if let Some((_, file)) = links(cpu, group)
+            .into_iter()
+            .find(|(title, _)| crate::dosstr::to_bytes(title) == name)
+        {
+            super::exec::open_shortcut(cpu, file);
+        }
+    });
 }
 
 /// Run the execute string `text`: the titles of the windows to open,
@@ -209,10 +288,13 @@ pub fn execute(cpu: &mut Cpu, text: &str) -> Option<Vec<String>> {
                 windows.push(shown);
             }
             "deletegroup" => {
-                let (dir, _) = group_folder(cpu, &first);
+                let (dir, shown) = group_folder(cpu, &first);
                 if first.is_empty() || !delete_tree(cpu, &dir) {
                     return None;
                 }
+                // A single transaction can open and delete a group.
+                windows.retain(|title| !title.eq_ignore_ascii_case(&shown));
+                group::deleted(cpu, &dir);
             }
             "additem" => {
                 let dir = cpu.bus.win32.shell.group.clone()?;
@@ -226,6 +308,7 @@ pub fn execute(cpu: &mut Cpu, text: &str) -> Option<Vec<String>> {
                 if files::delete_file(cpu, &path).is_err() {
                     return None;
                 }
+                group::changed(cpu, &dir, Change::Removed(&first));
             }
             "reload" | "exitprogman" => {}
             _ => return None,

@@ -4,7 +4,7 @@
 //! their own, as compressing a page takes a while; the machine hears back
 //! what became of them in `Event`s.
 
-use super::page::Page;
+use super::page::{Page, Picture};
 use super::pdf::PdfWriter;
 use super::{PrinterOutput, PrinterSettings};
 use std::fs::File;
@@ -25,6 +25,8 @@ enum Work {
     /// Bytes for the file of what the program sent (`output=file`).
     Raw(Vec<u8>),
     Page(Box<Page>),
+    /// A page the built-in Windows' printer drew.
+    Picture(Box<Picture>),
     /// The job ends: its document or file closes.
     EndJob,
     /// Everything before it is done.
@@ -96,6 +98,10 @@ impl Output {
         self.send(Work::Page(Box::new(page)));
     }
 
+    pub fn picture(&mut self, picture: Picture) {
+        self.send(Work::Picture(Box::new(picture)));
+    }
+
     pub fn end_job(&mut self) {
         self.send(Work::EndJob);
     }
@@ -165,7 +171,8 @@ impl Sink {
     fn take(&mut self, work: Work) -> Vec<Event> {
         let result = match work {
             Work::Raw(bytes) => self.raw(&bytes).map(|()| Vec::new()),
-            Work::Page(page) => self.page(&page),
+            Work::Page(page) => self.page(&page.picture()),
+            Work::Picture(picture) => self.page(&picture),
             Work::EndJob => self.end_job(),
             Work::Sync(done) => {
                 let _ = done.send(());
@@ -185,7 +192,7 @@ impl Sink {
         file.write_all(bytes).map_err(|e| format!("{}: {}", path.display(), e))
     }
 
-    fn page(&mut self, page: &Page) -> Result<Vec<Event>, String> {
+    fn page(&mut self, page: &Picture) -> Result<Vec<Event>, String> {
         match self.settings.output {
             PrinterOutput::Png => {
                 let path = crate::capture::capture_path(&self.settings.docpath, "print", "png")?;
@@ -195,14 +202,14 @@ impl Sink {
             PrinterOutput::Pdf | PrinterOutput::Printer => {
                 if self.pdf.is_none() {
                     let path = if self.settings.output == PrinterOutput::Printer {
-                        let dir = std::env::temp_dir().join("rust-dos-print");
+                        let dir = crate::hostdirs::temp_dir().join("rust-dos-print");
                         crate::capture::capture_path(&dir, "print", "pdf")?
                     } else {
                         crate::capture::capture_path(&self.settings.docpath, "print", "pdf")?
                     };
                     self.pdf = Some(PdfWriter::create(&path)?);
                 }
-                self.pdf.as_mut().unwrap().add_page(page)?;
+                self.pdf.as_mut().unwrap().add_picture(page)?;
                 // One page a document unless pages go on in one.
                 if self.settings.output == PrinterOutput::Pdf && !self.settings.multipage {
                     return self.end_job();
@@ -236,7 +243,8 @@ impl Sink {
     /// A file written, opened with the `open_with` program if there is one.
     fn saved(&self, path: PathBuf) -> Vec<Event> {
         let mut events = Vec::new();
-        if let Some(program) = self.settings.open_with.as_deref().filter(|p| !p.trim().is_empty())
+        let program = crate::config::host_code().open_with;
+        if let Some(program) = program.as_deref().filter(|p| !p.trim().is_empty())
             && let Err(e) = run_command(program, &path, false)
         {
             events.push(Event::Error(e));
@@ -246,20 +254,19 @@ impl Sink {
     }
 }
 
-/// `page` as a PNG file at `path`, in gray if it has no colours.
-fn save_png(page: &Page, path: &Path) -> Result<(), String> {
+/// `page` as a PNG file at `path`.
+fn save_png(page: &Picture, path: &Path) -> Result<(), String> {
     let err = |e: &dyn std::fmt::Display| format!("{}: {}", path.display(), e);
     let file = File::create(path).map_err(|e| err(&e))?;
     let mut encoder = png::Encoder::new(std::io::BufWriter::new(file), page.width as u32, page.height as u32);
-    let gray = page.is_gray();
+    let gray = page.gray;
     encoder.set_color(if gray { png::ColorType::Grayscale } else { png::ColorType::Rgb });
     encoder.set_depth(png::BitDepth::Eight);
     // The resolution, so viewers and printers know the page's size.
     let per_metre = (page.dpi as f64 / 0.0254).round() as u32;
     encoder.set_pixel_dims(Some(png::PixelDimensions { xppu: per_metre, yppu: per_metre, unit: png::Unit::Meter }));
     let mut writer = encoder.write_header().map_err(|e| err(&e))?;
-    let pixels = if gray { page.to_gray() } else { page.to_rgb() };
-    writer.write_image_data(&pixels).map_err(|e| err(&e))?;
+    writer.write_image_data(&page.pixels).map_err(|e| err(&e))?;
     writer.finish().map_err(|e| err(&e))
 }
 
@@ -269,7 +276,8 @@ fn save_png(page: &Page, path: &Path) -> Result<(), String> {
 fn spool(settings: &PrinterSettings, path: &Path) -> Result<String, String> {
     let printer = settings.device.as_deref().filter(|d| !d.trim().is_empty());
     let target = printer.map_or("the printer".to_string(), |d| format!("printer {}", d));
-    if let Some(command) = settings.print_command.as_deref().filter(|c| !c.trim().is_empty()) {
+    let command = crate::config::host_code().print_command;
+    if let Some(command) = command.as_deref().filter(|c| !c.trim().is_empty()) {
         run_command(command, path, true)?;
         // The command is done with it.
         let _ = std::fs::remove_file(path);
@@ -278,7 +286,8 @@ fn spool(settings: &PrinterSettings, path: &Path) -> Result<String, String> {
     #[cfg(windows)]
     {
         let script = format!("Start-Process -Verb Print -FilePath '{}'", path.display().to_string().replace('\'', "''"));
-        let status = std::process::Command::new("powershell")
+        let powershell = system_program(r"WindowsPowerShell\v1.0\powershell.exe");
+        let status = std::process::Command::new(powershell)
             .args(["-NoProfile", "-NonInteractive", "-Command", &script])
             .status()
             .map_err(|e| format!("Can't start PowerShell to print: {}", e))?;
@@ -311,6 +320,14 @@ fn spool(settings: &PrinterSettings, path: &Path) -> Result<String, String> {
     }
 }
 
+/// The program `name` of Windows' system folder, by its full path: by its
+/// name alone, one in rust-dos's own folder would come first.
+#[cfg(windows)]
+fn system_program(name: &str) -> PathBuf {
+    let windows = std::env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into());
+    PathBuf::from(windows).join("System32").join(name)
+}
+
 /// Run `command` on the file at `path`, through the shell: in place of
 /// `{file}`, or after the command. `wait` waits for it and fails if it
 /// does.
@@ -326,11 +343,17 @@ fn run_command(command: &str, path: &Path, wait: bool) -> Result<(), String> {
         let quoted = if cfg!(windows) { format!("\"{}\"", file) } else { format!("'{}'", file.replace('\'', "'\\''")) };
         let line =
             if command.contains("{file}") { command.replace("{file}", &quoted) } else { format!("{} {}", command, quoted) };
-        let mut shell = if cfg!(windows) {
-            let mut c = std::process::Command::new("cmd");
+        #[cfg(windows)]
+        let mut shell = {
+            let mut c = std::process::Command::new(system_program("cmd.exe"));
             c.args(["/C", &line]);
+            // A program is looked for on PATH, not in the current folder
+            // first, which can be the game's.
+            c.env("NoDefaultCurrentDirectoryInExePath", "1");
             c
-        } else {
+        };
+        #[cfg(not(windows))]
+        let mut shell = {
             let mut c = std::process::Command::new("sh");
             c.args(["-c", &line]);
             c

@@ -9,8 +9,8 @@
 //! compressed texture and the stencil test.
 
 use super::win32_d3d_tests::{
-    Arg, Calls, DONE, Layout, RESULTS, copy, finish, machine, machine_toadforce, peek, peek_f32,
-    program, put_f32s, put32, results, run_until_done,
+    Arg, Calls, DONE, Layout, RESULTS, copy, finish, machine, machine_toadforce,
+    machine_toadforce_on, peek, peek_f32, program, put_f32s, put32, results, run_until_done,
 };
 use iced_x86::code_asm::*;
 
@@ -79,6 +79,102 @@ const USER32: (&str, &[&str]) = ("USER32.DLL", &["CreateWindowExA"]);
 const D3D8: (&str, &[&str]) = ("D3D8.DLL", &["Direct3DCreate8"]);
 const CREATE_WINDOW: usize = 0;
 const DIRECT3D_CREATE8: usize = 1;
+
+fn check_guard_band_caps(test: &str, d3d9: bool) {
+    use super::win32_d3d_tests::machine_with;
+    use rust_dos::voodoo::Board;
+
+    const D3D9: (&str, &[&str]) = ("D3D9.DLL", &["Direct3DCreate9"]);
+    const D3D9_SDK_VERSION: u32 = 32;
+    const D3D9_GET_DEVICE_CAPS: u32 = 14;
+    const D3D9_CREATE_DEVICE: u32 = 16;
+    const CAPS_OUT: u32 = 0x900;
+    let (library, sdk, get_caps, create_device) = if d3d9 {
+        (D3D9, D3D9_SDK_VERSION, D3D9_GET_DEVICE_CAPS, D3D9_CREATE_DEVICE)
+    } else {
+        (D3D8, D3D_SDK_VERSION, D3D8_GET_DEVICE_CAPS, D3D8_CREATE_DEVICE)
+    };
+    let mut d = vec![0u8; DATA_SIZE];
+    d[CLASS as usize..CLASS as usize + 7].copy_from_slice(b"Static\0");
+    for (i, v) in [640, 480, D3DFMT_R5G6B5, 1, 0].into_iter().enumerate() {
+        put32(&mut d, PRESENT + 4 * i as u32, v);
+    }
+    // D3D9 adds MultiSampleQuality before SwapEffect and hDeviceWindow.
+    let swap = PRESENT + if d3d9 { 24 } else { 20 };
+    put32(&mut d, swap, D3DSWAPEFFECT_DISCARD);
+    let (exe, data) = program(&[USER32, library], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        c.api(
+            a,
+            l,
+            CREATE_WINDOW,
+            &[
+                Arg::I(0),
+                Arg::At(CLASS),
+                Arg::At(CLASS),
+                Arg::I(WS_POPUP | WS_VISIBLE),
+                Arg::I(0),
+                Arg::I(0),
+                Arg::I(640),
+                Arg::I(480),
+                Arg::I(0),
+                Arg::I(0),
+                Arg::I(0x40_0000),
+                Arg::I(0),
+            ],
+        )?;
+        a.mov(dword_ptr(l.at(HWND)), eax)?;
+        a.mov(dword_ptr(l.at(swap + 4)), eax)?;
+        c.api(a, l, DIRECT3D_CREATE8, &[Arg::I(sdk)])?;
+        a.mov(dword_ptr(l.at(D3D)), eax)?;
+        c.com(
+            a,
+            l,
+            D3D,
+            get_caps,
+            &[Arg::I(0), Arg::I(D3DDEVTYPE_HAL), Arg::At(CAPS)],
+        )?;
+        c.com(
+            a,
+            l,
+            D3D,
+            create_device,
+            &[
+                Arg::I(0),
+                Arg::I(D3DDEVTYPE_HAL),
+                Arg::Val(HWND),
+                Arg::I(D3DCREATE_SOFTWARE_VERTEXPROCESSING),
+                Arg::At(PRESENT),
+                Arg::At(DEVICE),
+            ],
+        )?;
+        c.com(a, l, DEVICE, DEV_GET_DEVICE_CAPS, &[Arg::At(CAPS_OUT)])?;
+        finish(a, l)
+    });
+    for board in [Board::Banshee, Board::Voodoo3] {
+        let mut cpu = machine_with(test, Some(board), exe.clone());
+        run_until_done(&mut cpu, data);
+        assert_eq!(results(&cpu, data, 5)[2..], [0; 3]);
+        let read_band = |at| [29, 30, 31, 32].map(|i| peek_f32(&cpu, data + at + 4 * i));
+        let expected = if board == Board::Voodoo3 && !d3d9 {
+            [0.0; 4]
+        } else {
+            [-2048.0, -2048.0, 2048.0, 2048.0]
+        };
+        let observed = (read_band(CAPS), read_band(CAPS_OUT));
+        assert_eq!(observed, (expected, expected), "{board:?}: adapter and device");
+    }
+}
+
+#[test]
+fn direct3d_8_reports_voodoo3_guard_band_caps() {
+    check_guard_band_caps("d3d8_guard_band_caps", false);
+}
+
+#[test]
+fn direct3d_9_preserves_voodoo3_guard_band_caps() {
+    check_guard_band_caps("d3d9_guard_band_caps", true);
+}
 
 /// A matrix that turns x into y (90 degrees about z) and moves by `t`.
 fn turn(t: [f32; 3]) -> [f32; 16] {
@@ -366,6 +462,203 @@ const BACK: u32 = 0x20;
 /// D3DLOCKED_RECTs: the texture's and the back buffer's.
 const TEX_LOCKED: u32 = 0x28;
 const BACK_LOCKED: u32 = 0x30;
+fn process_clip_program(usage: u32, offset_viewport: bool) -> (Vec<u8>, u32) {
+    let mut d = vec![0; DATA_SIZE];
+    lockable_present(&mut d);
+    let (viewport, depth) = if offset_viewport {
+        ([8, 4, 48, 48], [0.25, 0.75])
+    } else {
+        ([0, 0, 64, 64], [0.0, 1.0])
+    };
+    for (i, value) in viewport.into_iter().enumerate() {
+        put32(&mut d, VIEW + 4 * i as u32, value);
+    }
+    put_f32s(&mut d, VIEW + 16, &depth);
+    // The clip8.c probe's triangle crosses the eye. The remaining
+    // vertices are beyond a side, the near plane and the far plane.
+    let vertices = [
+        [-0.75, -0.5, 1.0],
+        [0.75, -0.5, 1.0],
+        [0.0, -1.0, -2.0],
+        [2.0, 0.5, 1.0],
+        [0.125, -0.0625, 0.125],
+        [-0.5, 1.0, 6.0],
+        [4_000_000.0, 0.0, 1.0],
+        [599.0, 0.5, 1.0],
+    ];
+    let count = vertices.len() as u32;
+    for (i, position) in vertices.iter().enumerate() {
+        let at = VERTICES + 16 * i as u32;
+        put_f32s(&mut d, at, position);
+        put32(&mut d, at + 12, 0xFFFF_0000);
+    }
+    #[rustfmt::skip]
+    let projection = [
+        1.0, 0.0, 0.0, 0.0,
+        0.0, 1.0, 0.0, 0.0,
+        0.0, 0.0, 16.0 / 15.0, 1.0,
+        0.0, 0.0, -4.0 / 15.0, 0.0,
+    ];
+    put_f32s(&mut d, MATRICES, &projection);
+    program(&[USER32, D3D8], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        create_device(a, l, &mut c, D3DCREATE_SOFTWARE_VERTEXPROCESSING)?;
+        c.com(
+            a, l, D3D, D3D8_GET_DEVICE_CAPS,
+            &[Arg::I(0), Arg::I(D3DDEVTYPE_HAL), Arg::At(CAPS)],
+        )?;
+        c.com(a, l, DEVICE, DEV_GET_DEVICE_CAPS, &[Arg::At(DEVICE_CAPS)])?;
+        c.com(a, l, DEVICE, DEV_SET_VIEWPORT, &[Arg::At(VIEW)])?;
+        c.com(a, l, DEVICE, DEV_SET_TRANSFORM, &[Arg::I(3), Arg::At(MATRICES)])?;
+        for (state, value) in [(136, 1), (D3DRS_LIGHTING, 0), (D3DRS_CULLMODE, 1), (7, 0)] {
+            c.com(a, l, DEVICE, DEV_SET_RENDER_STATE, &[Arg::I(state), Arg::I(value)])?;
+        }
+        for (fvf, size, buffer, usage) in [
+            (0x42, count * 16, SOURCE, 0),
+            (FVF_SCREEN, (count + 1) * 20, DEST, usage),
+        ] {
+            let args = [
+                Arg::I(size),
+                Arg::I(usage),
+                Arg::I(fvf),
+                Arg::I(D3DPOOL_SYSTEMMEM),
+                Arg::At(buffer),
+            ];
+            c.com(a, l, DEVICE, DEV_CREATE_VERTEX_BUFFER, &args)?;
+        }
+        c.com(a, l, SOURCE, VB_LOCK, &[Arg::I(0), Arg::I(0), Arg::At(LOCKED), Arg::I(0)])?;
+        copy(a, l, VERTICES, LOCKED, count * 16)?;
+        c.com(a, l, SOURCE, VB_UNLOCK, &[])?;
+        let stream = |a: &mut CodeAssembler, c: &mut Calls, fvf, buffer, stride| {
+            c.com(a, l, DEVICE, DEV_SET_VERTEX_SHADER, &[Arg::I(fvf)])?;
+            c.com(
+                a, l, DEVICE, DEV_SET_STREAM_SOURCE, &[Arg::I(0), Arg::Val(buffer), Arg::I(stride)],
+            )
+        };
+        stream(a, &mut c, 0x42, SOURCE, 16)?;
+        // Write starting at vertex 1 to exercise a nonzero offset.
+        c.com(
+            a, l, DEVICE, DEV_PROCESS_VERTICES,
+            &[Arg::I(0), Arg::I(1), Arg::I(count), Arg::Val(DEST), Arg::I(0)],
+        )?;
+        let output_bytes = count * 20;
+        c.com(
+            a, l, DEST, VB_LOCK,
+            &[Arg::I(20), Arg::I(output_bytes), Arg::At(LOCKED), Arg::I(0x10)],
+        )?;
+        a.mov(esi, dword_ptr(l.at(LOCKED)))?;
+        a.mov(edi, l.at(VERTICES1) as u32)?;
+        a.mov(ecx, output_bytes)?;
+        a.cld()?;
+        a.rep().movsb()?;
+        c.com(a, l, DEST, VB_UNLOCK, &[])?;
+        c.com(a, l, DEVICE, DEV_GET_BACK_BUFFER, &[Arg::I(0), Arg::I(0), Arg::At(BACK)])?;
+        let samples = [(32, 20), (32, 32), (32, 44), (32, 54), (32, 62)];
+        for (pass, first) in [0, 1].into_iter().enumerate() {
+            if pass == 1 {
+                stream(a, &mut c, FVF_SCREEN, DEST, 20)?;
+            }
+            let clear = [
+                Arg::I(0), Arg::I(0), Arg::I(1), Arg::I(0), Arg::I(1.0f32.to_bits()), Arg::I(0),
+            ];
+            c.com(a, l, DEVICE, DEV_CLEAR, &clear)?;
+            c.com(a, l, DEVICE, DEV_BEGIN_SCENE, &[])?;
+            c.com(a, l, DEVICE, 70, &[Arg::I(4), Arg::I(first), Arg::I(1)])?;
+            c.com(a, l, DEVICE, DEV_END_SCENE, &[])?;
+            read_back_pixels(a, l, &mut c, &samples, PIXELS + 20 * pass as u32)?;
+            c.com(a, l, BACK, 10, &[])?;
+        }
+        a.mov(dword_ptr(l.at(RESULTS + 4 * CALLS)), c.next as i32)?;
+        finish(a, l)
+    })
+}
+
+/// On the Banshee's band of 2048 and on the Voodoo3, which reports no
+/// guard band through Direct3D 8, so that the viewport is the limit.
+#[test]
+fn process_vertices_keeps_the_triangle_crossing_the_eye_clippable() {
+    use super::win32_d3d_tests::machine_with;
+    use rust_dos::voodoo::Board;
+
+    for (board, band) in [
+        (Board::Banshee, [-2048.0, -2048.0, 2048.0, 2048.0]),
+        (Board::Voodoo3, [0.0; 4]),
+    ] {
+        for (shifted, samples) in [
+            (false, [0, 0, 0, 0xF800, 0xF800]),
+            (true, [0, 0, 0xF800, 0, 0]),
+        ] {
+            let usage = if shifted { 0x20 } else { 0 };
+            let (exe, data) = process_clip_program(usage, shifted);
+            let mut cpu = machine_with("d3d8_process_clip", Some(board), exe);
+            check_process_clip(&mut cpu, data, band, shifted);
+            let pixels = |pass: u32| {
+                [0, 4, 8, 12, 16].map(|o| peek(&cpu, data + PIXELS + 20 * pass + o))
+            };
+            assert_eq!(pixels(0), samples, "{board:?}, shifted viewport {shifted}");
+            assert_eq!(pixels(1), samples, "{board:?}, shifted viewport {shifted}");
+        }
+    }
+}
+
+#[test]
+fn process_vertices_uses_the_reported_guard_band() {
+    for shifted in [false, true] {
+        let (exe, data) = process_clip_program(0, shifted);
+        let mut cpu = machine_toadforce("d3d8_process_clip_guard", exe);
+        check_process_clip(&mut cpu, data, [-16384.0, -16384.0, 16384.0, 16384.0], shifted);
+    }
+}
+
+fn check_process_clip(cpu: &mut rust_dos::cpu::Cpu, data: u32, band: [f32; 4], shifted: bool) {
+    run_until_done(cpu, data);
+    let calls = peek(cpu, data + RESULTS + 4 * CALLS);
+    let r = results(cpu, data, calls);
+    assert!(r[2..].iter().all(|&hr| hr == 0), "results: {r:X?}");
+    for at in [CAPS, DEVICE_CAPS] {
+        assert_eq!([29, 30, 31, 32].map(|i| peek_f32(cpu, data + at + 4 * i)), band);
+    }
+
+    let (inside, side) = if shifted {
+        (
+            [[14.0, 40.0, 0.65, 1.0], [50.0, 40.0, 0.65, 1.0]],
+            [80.0, 16.0, 0.65, 1.0],
+        )
+    } else {
+        ([[8.0, 48.0, 0.8, 1.0], [56.0, 48.0, 0.8, 1.0]], [96.0, 16.0, 0.8, 1.0])
+    };
+    // With no guard band, the vertex beside the viewport is clipped:
+    // its clip coordinates (2, 0.5, 0.8, 1) in the homogeneous unit
+    // viewport.
+    let side = if band == [0.0; 4] {
+        [1.5, 0.75, 0.8, 1.0]
+    } else {
+        side
+    };
+    let positions = [
+        inside[0],
+        inside[1],
+        [-1.0, -1.5, -2.4, -2.0],
+        side,
+        [0.125, 0.03125, -2.0 / 15.0, 0.125],
+        [2.75, 3.5, 92.0 / 15.0, 6.0],
+        [2_000_000.5, 0.5, 0.8, 1.0],
+        if shifted && band[2] >= 14_408.0 {
+            [14_408.0, 16.0, 0.65, 1.0]
+        } else {
+            [300.0, 0.75, 0.8, 1.0]
+        },
+    ];
+    for (i, want) in positions.into_iter().enumerate() {
+        let at = data + VERTICES1 + 20 * i as u32;
+        let got = [0, 4, 8, 12].map(|offset| peek_f32(cpu, at + offset));
+        assert!(
+            got.into_iter().zip(want).all(|(g, w)| (g - w).abs() < 0.00001),
+            "vertex {i}, shifted viewport {shifted}: {got:?}, expected {want:?}"
+        );
+    }
+}
+
 /// The pixels the program reads from the back buffer.
 const PIXELS: u32 = 0x40;
 /// The D3DLOCKED_RECT of the locks of a rectangle, the texture that
@@ -721,10 +1014,8 @@ const FVF_CUBE: u32 = 0x1_0104;
 const FVF_WEIGHT: u32 = 0x046;
 const FVF_INDICES: u32 = 0x1046;
 
-/// The D3DPRESENT_PARAMETERS of the ToadForce programs: 640x480 R5G6B5
-/// in full screen, one back buffer that can be locked, and a depth
-/// buffer with a stencil.
-fn toadforce_present(d: &mut [u8]) {
+/// A full screen 640x480 R5G6B5 device with one lockable back buffer.
+fn lockable_present(d: &mut [u8]) {
     d[CLASS as usize..CLASS as usize + 7].copy_from_slice(b"Static\0");
     for (i, v) in [640, 480, D3DFMT_R5G6B5, 1, 0, D3DSWAPEFFECT_DISCARD]
         .iter()
@@ -732,14 +1023,22 @@ fn toadforce_present(d: &mut [u8]) {
     {
         put32(d, PRESENT + 4 * i as u32, *v);
     }
-    put32(d, PRESENT + 32, 1);
-    put32(d, PRESENT + 36, D3DFMT_D24S8);
     put32(d, PRESENT + 40, D3DPRESENTFLAG_LOCKABLE_BACKBUFFER);
 }
 
-/// The start of a ToadForce program: a window, Direct3D 8 and a device
-/// with hardware vertex processing, cleared to blue. Four calls.
-fn toadforce_device(a: &mut CodeAssembler, l: &Layout, c: &mut Calls) -> Result<(), IcedError> {
+/// The ToadForce programs also use a depth buffer with a stencil.
+fn toadforce_present(d: &mut [u8]) {
+    lockable_present(d);
+    put32(d, PRESENT + 32, 1);
+    put32(d, PRESENT + 36, D3DFMT_D24S8);
+}
+
+fn create_device(
+    a: &mut CodeAssembler,
+    l: &Layout,
+    c: &mut Calls,
+    behavior: u32,
+) -> Result<(), IcedError> {
     c.api(
         a,
         l,
@@ -772,11 +1071,17 @@ fn toadforce_device(a: &mut CodeAssembler, l: &Layout, c: &mut Calls) -> Result<
             Arg::I(0),
             Arg::I(D3DDEVTYPE_HAL),
             Arg::Val(HWND),
-            Arg::I(D3DCREATE_HARDWARE_VERTEXPROCESSING),
+            Arg::I(behavior),
             Arg::At(PRESENT),
             Arg::At(DEVICE),
         ],
-    )?;
+    )
+}
+
+/// The start of a ToadForce program: a window, Direct3D 8 and a device
+/// with hardware vertex processing, cleared to blue. Four calls.
+fn toadforce_device(a: &mut CodeAssembler, l: &Layout, c: &mut Calls) -> Result<(), IcedError> {
+    create_device(a, l, c, D3DCREATE_HARDWARE_VERTEXPROCESSING)?;
     let clear = [
         Arg::I(0),
         Arg::I(0),
@@ -798,6 +1103,16 @@ fn toadforce_pixels(
 ) -> Result<(), IcedError> {
     let back = [Arg::I(0), Arg::I(0), Arg::At(BACK)];
     c.com(a, l, DEVICE, DEV_GET_BACK_BUFFER, &back)?;
+    read_back_pixels(a, l, c, read, PIXELS)
+}
+
+fn read_back_pixels(
+    a: &mut CodeAssembler,
+    l: &Layout,
+    c: &mut Calls,
+    read: &[(u32, u32)],
+    pixels: u32,
+) -> Result<(), IcedError> {
     let lock = [Arg::At(BACK_LOCKED), Arg::I(0), Arg::I(0)];
     c.com(a, l, BACK, SURF_LOCK_RECT, &lock)?;
     for (i, &(x, y)) in read.iter().enumerate() {
@@ -805,7 +1120,7 @@ fn toadforce_pixels(
         a.imul_3(eax, eax, y as i32)?;
         a.add(eax, dword_ptr(l.at(BACK_LOCKED + 4)))?;
         a.movzx(eax, word_ptr(eax + 2 * x))?;
-        a.mov(dword_ptr(l.at(PIXELS + 4 * i as u32)), eax)?;
+        a.mov(dword_ptr(l.at(pixels + 4 * i as u32)), eax)?;
     }
     Ok(())
 }
@@ -1535,4 +1850,859 @@ fn the_focus_window_filter_ends_with_its_thread() {
         1,
         "WM_USER after the thread ended"
     );
+}
+
+// The adapter's identity, through Direct3D 8 and DirectDraw 7.
+
+/// Where the identity program keeps its identifiers.
+const ID_D3D8: u32 = 0x1100;
+const ID_DD7: u32 = 0x1600;
+const ID_DD: u32 = 0x40;
+const IID_DD7: u32 = 0x50;
+const D3D8_GET_ADAPTER_IDENTIFIER: u32 = 5;
+const DD7_GET_DEVICE_IDENTIFIER: u32 = 27;
+/// Where the identity program keeps the adapter's DISPLAY_DEVICEA, and
+/// the structure's size.
+const DISPLAY_DEVICE: u32 = 0x1B00;
+const DISPLAY_DEVICE_SIZE: u32 = 424;
+
+/// A program that asks Direct3D 8 for the adapter's identifier,
+/// DirectDraw 7 for the device's and EnumDisplayDevicesA for the
+/// adapter.
+fn identity_program() -> (Vec<u8>, u32) {
+    let mut d = vec![0u8; DATA_SIZE];
+    // IID_IDirectDraw7: 15E65EC0-3B9C-11D2-B92F-00609797EA5B.
+    put32(&mut d, IID_DD7, 0x15E6_5EC0);
+    put32(&mut d, IID_DD7 + 4, 0x11D2_3B9C);
+    put32(&mut d, IID_DD7 + 8, 0x6000_2FB9);
+    put32(&mut d, IID_DD7 + 12, 0x5BEA_9797);
+    put32(&mut d, DISPLAY_DEVICE, DISPLAY_DEVICE_SIZE);
+    let ddraw = ("DDRAW.DLL", &["DirectDrawCreateEx"][..]);
+    let user32 = ("USER32.DLL", &["EnumDisplayDevicesA"][..]);
+    program(&[D3D8, ddraw, user32], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        c.api(a, l, 0, &[Arg::I(D3D_SDK_VERSION)])?;
+        a.mov(dword_ptr(l.at(D3D)), eax)?;
+        let args = [Arg::I(0), Arg::I(0), Arg::At(ID_D3D8)];
+        c.com(a, l, D3D, D3D8_GET_ADAPTER_IDENTIFIER, &args)?;
+        let args = [Arg::I(0), Arg::At(ID_DD), Arg::At(IID_DD7), Arg::I(0)];
+        c.api(a, l, 1, &args)?;
+        c.com(a, l, ID_DD, DD7_GET_DEVICE_IDENTIFIER, &[Arg::At(ID_DD7), Arg::I(0)])?;
+        let args = [Arg::I(0), Arg::I(0), Arg::At(DISPLAY_DEVICE), Arg::I(0)];
+        c.api(a, l, 2, &args)?;
+        a.mov(dword_ptr(l.at(RESULTS + 4 * CALLS)), c.next as i32)?;
+        finish(a, l)
+    })
+}
+
+/// The text at `at`, up to its zero.
+fn text_at(cpu: &rust_dos::cpu::Cpu, at: u32) -> String {
+    let bytes: Vec<u8> = (0..128).flat_map(|i| peek(cpu, at + 4 * i).to_le_bytes()).collect();
+    let end = bytes.iter().position(|&b| b == 0).unwrap();
+    String::from_utf8_lossy(&bytes[..end]).into_owned()
+}
+
+/// The identifiers' driver, description, version (low and high part),
+/// vendor, device, subsystem and revision.
+fn identifier(cpu: &rust_dos::cpu::Cpu, at: u32) -> (String, String, [u32; 6]) {
+    let words = std::array::from_fn(|i| peek(cpu, at + 1024 + 4 * i as u32));
+    (text_at(cpu, at), text_at(cpu, at + 512), words)
+}
+
+/// A ToadForce gives its own identity, the same through Direct3D 8 and
+/// DirectDraw, and with `toadforce_identity=geforce4_mx` an NVIDIA
+/// GeForce4 MX 440's on NVIDIA's driver 4.14.10.8198, whose name
+/// EnumDisplayDevicesA (Windows 98's) gives too.
+#[test]
+fn a_toadforce_reports_its_own_identity_or_its_preset() {
+    use rust_dos::win32::identity::ToadForceIdentity;
+    for identity in ToadForceIdentity::ALL {
+        let (exe, data) = identity_program();
+        let test = format!("d3d8_identity_{}", identity.name());
+        let win98 = rust_dos::config::WindowsVersion::Win98Se;
+        let mut cpu = machine_toadforce_on(&test, exe, win98);
+        cpu.bus.toadforce_identity = identity;
+        run_until_done(&mut cpu, data);
+        let calls = peek(&cpu, data + RESULTS + 4 * CALLS);
+        let r = results(&cpu, data, calls);
+        assert_eq!(r[1..], [0, 0, 0, 1], "{identity:?}: {r:X?}");
+        let d3d8 = identifier(&cpu, data + ID_D3D8);
+        let expected = match identity {
+            ToadForceIdentity::Own => (
+                "display.drv",
+                "ToadForce",
+                [1998, 4 << 16 | 10, 0x1234, 0x7F01, 0x5446_1234, 0],
+            ),
+            ToadForceIdentity::GeForce4Mx => (
+                "nvdisp.drv",
+                "NVIDIA GeForce4 MX 440",
+                [10 << 16 | 8198, 4 << 16 | 14, 0x10DE, 0x0171, 0, 0xA3],
+            ),
+        };
+        assert_eq!((d3d8.0.as_str(), d3d8.1.as_str(), d3d8.2), expected, "{identity:?}");
+        assert_eq!(identifier(&cpu, data + ID_DD7), d3d8, "{identity:?}");
+        // The device identifier GUID, which has the device ID in it.
+        let guid = |at: u32| peek(&cpu, data + at + 1052);
+        assert_eq!(guid(ID_D3D8), 0x11CF_4A29 ^ expected.2[3], "{identity:?}");
+        assert_eq!(guid(ID_DD7), guid(ID_D3D8), "{identity:?}");
+        // DeviceString, at 36: Windows 98's standard driver's name for
+        // the card's own identity, the preset card's otherwise.
+        let string = text_at(&cpu, data + DISPLAY_DEVICE + 36);
+        let expected = match identity {
+            ToadForceIdentity::Own => "Standard PCI Graphics Adapter (VGA)",
+            ToadForceIdentity::GeForce4Mx => "NVIDIA GeForce4 MX 440",
+        };
+        assert_eq!(string, expected, "{identity:?}");
+    }
+}
+
+/// The imports of the programs below that start a DOS program, in this
+/// order: USER32's, DDRAW's or D3D8's, KERNEL32's.
+const DOS_USER32: (&str, &[&str]) = (
+    "USER32.DLL",
+    &[
+        "CreateWindowExA",
+        "PeekMessageA",
+        "IsIconic",
+        "ChangeDisplaySettingsA",
+        "DispatchMessageA",
+        "RegisterClassA",
+        "DefWindowProcA",
+        "SetForegroundWindow",
+    ],
+);
+const DOS_KERNEL32: (&str, &[&str]) = (
+    "KERNEL32.DLL",
+    &["CreateProcessA", "Sleep", "WaitForSingleObject"],
+);
+const DOS_PEEK: usize = 1;
+const DOS_IS_ICONIC: usize = 2;
+const DOS_CHANGE_DISPLAY: usize = 3;
+const DOS_DISPATCH: usize = 4;
+const DOS_REGISTER_CLASS: usize = 5;
+const DOS_DEF_WINDOW_PROC: usize = 6;
+const DOS_SET_FOREGROUND: usize = 7;
+/// The second DLL's one import.
+const DOS_CREATE: usize = 8;
+const DOS_CREATE_PROCESS: usize = 9;
+const DOS_SLEEP: usize = 10;
+const DOS_WAIT: usize = 11;
+// The data of the programs that start a DOS program.
+const DOS_LINE: u32 = 0x800;
+const DOS_STARTUP: u32 = 0x810;
+const DOS_PROCESS: u32 = 0x860;
+const DOS_MSG: u32 = 0x880;
+const DOS_OUT: u32 = 0x8A0;
+const DOS_DEVMODE: u32 = 0x900;
+const DOS_WNDCLASS: u32 = 0xB00;
+const DOS_NAME: u32 = 0xB40;
+/// How many WM_ACTIVATEAPP with wParam FALSE the window's procedure got.
+const DOS_DEACTIVATIONS: u32 = 0xB50;
+/// The lParam of the last WM_DISPLAYCHANGE since the last
+/// WM_ACTIVATEAPP, and its value at the last WM_ACTIVATEAPP(TRUE) and
+/// the last WM_ACTIVATEAPP(FALSE); then the same of its wParam.
+const DOS_DISPLAYED: u32 = 0xB54;
+const DOS_DISPLAYED_AT_RETURN: u32 = 0xB58;
+const DOS_DISPLAYED_AT_LEAVE: u32 = 0xB5C;
+const DOS_DEPTH: u32 = 0xB60;
+const DOS_DEPTH_AT_RETURN: u32 = 0xB64;
+const DOS_DEPTH_AT_LEAVE: u32 = 0xB68;
+
+/// The data of a program that starts C:\D.COM, with a window class.
+fn dos_data() -> Vec<u8> {
+    let mut d = vec![0u8; DATA_SIZE];
+    d[CLASS as usize..CLASS as usize + 7].copy_from_slice(b"Static\0");
+    d[DOS_LINE as usize..DOS_LINE as usize + 9].copy_from_slice(b"C:\\D.COM\0");
+    put32(&mut d, DOS_STARTUP, 68);
+    d
+}
+
+/// A popup the screen's size of a class whose procedure counts the
+/// WM_ACTIVATEAPP messages with wParam FALSE at DOS_DEACTIVATIONS, and
+/// keeps the WM_DISPLAYCHANGE that came before WM_ACTIVATEAPP(TRUE)
+/// (`DOS_DISPLAYED`), its handle at HWND.
+fn dos_counting_window(a: &mut CodeAssembler, l: &Layout, c: &mut Calls) -> Result<(), IcedError> {
+    const WM_ACTIVATEAPP: u32 = 0x1C;
+    const WM_DISPLAYCHANGE: u32 = 0x7E;
+    // The window procedure, whose address the call pushes.
+    let (mut start, mut def) = (a.create_label(), a.create_label());
+    let (mut activate, mut active) = (a.create_label(), a.create_label());
+    a.call(start)?;
+    a.cmp(dword_ptr(esp + 8), WM_DISPLAYCHANGE)?;
+    a.jne(activate)?;
+    a.mov(eax, dword_ptr(esp + 16))?;
+    a.mov(dword_ptr(l.at(DOS_DISPLAYED)), eax)?;
+    a.mov(eax, dword_ptr(esp + 12))?;
+    a.mov(dword_ptr(l.at(DOS_DEPTH)), eax)?;
+    a.jmp(def)?;
+    a.set_label(&mut activate)?;
+    a.cmp(dword_ptr(esp + 8), WM_ACTIVATEAPP)?;
+    a.jne(def)?;
+    a.cmp(dword_ptr(esp + 12), 0)?;
+    a.jne(active)?;
+    a.inc(dword_ptr(l.at(DOS_DEACTIVATIONS)))?;
+    a.mov(eax, dword_ptr(l.at(DOS_DISPLAYED)))?;
+    a.mov(dword_ptr(l.at(DOS_DISPLAYED_AT_LEAVE)), eax)?;
+    a.mov(eax, dword_ptr(l.at(DOS_DEPTH)))?;
+    a.mov(dword_ptr(l.at(DOS_DEPTH_AT_LEAVE)), eax)?;
+    a.mov(dword_ptr(l.at(DOS_DISPLAYED)), 0)?;
+    a.mov(dword_ptr(l.at(DOS_DEPTH)), 0)?;
+    a.jmp(def)?;
+    a.set_label(&mut active)?;
+    a.mov(eax, dword_ptr(l.at(DOS_DISPLAYED)))?;
+    a.mov(dword_ptr(l.at(DOS_DISPLAYED_AT_RETURN)), eax)?;
+    a.mov(eax, dword_ptr(l.at(DOS_DEPTH)))?;
+    a.mov(dword_ptr(l.at(DOS_DEPTH_AT_RETURN)), eax)?;
+    a.mov(dword_ptr(l.at(DOS_DISPLAYED)), 0)?;
+    a.mov(dword_ptr(l.at(DOS_DEPTH)), 0)?;
+    a.set_label(&mut def)?;
+    a.jmp(l.import(DOS_DEF_WINDOW_PROC))?;
+    a.set_label(&mut start)?;
+    a.pop(eax)?;
+    a.mov(dword_ptr(l.at(DOS_WNDCLASS + 4)), eax)?;
+    a.mov(dword_ptr(l.at(DOS_WNDCLASS + 16)), 0x40_0000)?;
+    a.mov(dword_ptr(l.at(DOS_WNDCLASS + 36)), l.at(DOS_NAME) as u32)?;
+    a.push(l.at(DOS_WNDCLASS) as i32)?;
+    a.call(l.import(DOS_REGISTER_CLASS))?;
+    let mut window = [Arg::I(0); 12];
+    window[1] = Arg::At(DOS_NAME);
+    window[2] = Arg::At(DOS_NAME);
+    window[3] = Arg::I(WS_POPUP | WS_VISIBLE);
+    window[6] = Arg::I(640);
+    window[7] = Arg::I(480);
+    window[10] = Arg::I(0x40_0000);
+    c.api(a, l, CREATE_WINDOW, &window)?;
+    a.mov(dword_ptr(l.at(HWND)), eax)
+}
+
+/// CreateProcessA of C:\D.COM, then four looks for messages, which
+/// take the deactivation that its start gives the program's window.
+fn dos_start(a: &mut CodeAssembler, l: &Layout, c: &mut Calls) -> Result<(), IcedError> {
+    let mut child = [Arg::I(0); 10];
+    child[1] = Arg::At(DOS_LINE);
+    child[8] = Arg::At(DOS_STARTUP);
+    child[9] = Arg::At(DOS_PROCESS);
+    c.api(a, l, DOS_CREATE_PROCESS, &child)?;
+    dos_messages(a, l, c)
+}
+
+/// Four looks for messages (PeekMessageA with PM_REMOVE), each message
+/// dispatched.
+fn dos_messages(a: &mut CodeAssembler, l: &Layout, c: &mut Calls) -> Result<(), IcedError> {
+    for _ in 0..4 {
+        let peek = [Arg::At(DOS_MSG), Arg::I(0), Arg::I(0), Arg::I(0), Arg::I(1)];
+        c.api(a, l, DOS_PEEK, &peek)?;
+        let mut none = a.create_label();
+        a.test(eax, eax)?;
+        a.jz(none)?;
+        a.push(l.at(DOS_MSG) as i32)?;
+        a.call(l.import(DOS_DISPATCH))?;
+        a.set_label(&mut none)?;
+    }
+    Ok(())
+}
+
+/// A machine for a program that starts C:\D.COM, which ends at once.
+fn dos_machine(test: &str, exe: Vec<u8>) -> Box<rust_dos::cpu::Cpu> {
+    let mut cpu = machine(test, exe);
+    // A desktop of 256 colours, as in `dosscr.c`'s runs, so that the
+    // programs' modes of 16 bits change the display both ways.
+    cpu.bus.win32.depth = rust_dos::config::DesktopDepth::Palette;
+    // mov ax,4C05h; int 21h
+    let child = [0xB8, 0x05, 0x4C, 0xCD, 0x21];
+    std::fs::write(format!("target/test_win32_d3d/{test}/D.COM"), child).unwrap();
+    cpu
+}
+
+/// The screen's size and the colour of its middle pixel, a frame after
+/// the program's last Present.
+fn dos_screen(cpu: &mut rust_dos::cpu::Cpu) -> ((u32, u32), Vec<u8>) {
+    for _ in 0..40 {
+        cpu.bus.start_batch(cpu.bus.clock.icount + 100_000);
+        rust_dos::exec::run_batch(cpu, &mut rust_dos::exec::NoHook, false);
+    }
+    cpu.bus.sync_display();
+    let (w, h) = rust_dos::video::frame_size(&cpu.bus);
+    let mut frame = rust_dos::video::Frame::new(w, h);
+    rust_dos::video::render_screen(&mut frame, &cpu.bus);
+    let middle = (h / 2 * w + w / 2) as usize * 4;
+    ((w, h), frame.rgba[middle..middle + 3].to_vec())
+}
+
+const DEV_TEST_COOPERATIVE_LEVEL: u32 = 3;
+const DEV_RESET: u32 = 14;
+const DEV_VALIDATE_DEVICE: u32 = 64;
+const D3DCLEAR_TARGET: u32 = 1;
+const D3DERR_DEVICELOST: u32 = 0x8876_0868;
+const D3DERR_DEVICENOTRESET: u32 = 0x8876_0869;
+const D3DERR_DRIVERINTERNALERROR: u32 = 0x8876_0827;
+
+/// A Direct3D 8 device for the window at HWND, from the parameters at
+/// PRESENT.
+fn dos_device(a: &mut CodeAssembler, l: &Layout, c: &mut Calls) -> Result<(), IcedError> {
+    a.mov(eax, dword_ptr(l.at(HWND)))?;
+    a.mov(dword_ptr(l.at(PRESENT + 24)), eax)?;
+    c.api(a, l, DOS_CREATE, &[Arg::I(D3D_SDK_VERSION)])?;
+    a.mov(dword_ptr(l.at(D3D)), eax)?;
+    let create = [
+        Arg::I(0),
+        Arg::I(D3DDEVTYPE_HAL),
+        Arg::Val(HWND),
+        Arg::I(D3DCREATE_SOFTWARE_VERTEXPROCESSING),
+        Arg::At(PRESENT),
+        Arg::At(DEVICE),
+    ];
+    c.com(a, l, D3D, D3D8_CREATE_DEVICE, &create)
+}
+
+fn dos_clear(
+    a: &mut CodeAssembler,
+    l: &Layout,
+    c: &mut Calls,
+    color: u32,
+) -> Result<(), IcedError> {
+    let mut args = [Arg::I(0); 6];
+    args[2] = Arg::I(D3DCLEAR_TARGET);
+    args[3] = Arg::I(color);
+    c.com(a, l, DEVICE, DEV_CLEAR, &args)
+}
+
+fn dos_present(a: &mut CodeAssembler, l: &Layout, c: &mut Calls) -> Result<(), IcedError> {
+    c.com(a, l, DEVICE, DEV_PRESENT, &[Arg::I(0); 4])
+}
+
+/// A full-screen Direct3D 8 program that starts the DOS program C:\D.COM.
+/// Each stage is checked against Windows 98 SE with DirectX 8.0a on a
+/// Voodoo3 (fixtures/probe-dos-child-suspended, `dosscr.c`, cases C and
+/// D). The DOS program takes the activation: the window is minimized and
+/// the device lost, TestCooperativeLevel and Present give
+/// D3DERR_DEVICELOST, Clear succeeds and ValidateDevice fails, also after
+/// the program has ended, while the window stays minimized. Once the
+/// window is restored, which the built-in Windows does in the place of
+/// the player's click on the taskbar, TestCooperativeLevel gives
+/// D3DERR_DEVICENOTRESET, and after Reset the program's picture is on the
+/// screen again. On main every call succeeded after the DOS program and
+/// the screen stayed black in text mode.
+#[test]
+fn a_direct3d_8_device_is_lost_after_a_dos_program() {
+    let mut d = dos_data();
+    for (i, v) in [640, 480, D3DFMT_R5G6B5, 1, 0, D3DSWAPEFFECT_DISCARD]
+        .into_iter()
+        .enumerate()
+    {
+        put32(&mut d, PRESENT + 4 * i as u32, v);
+    }
+    d[DOS_NAME as usize..DOS_NAME as usize + 7].copy_from_slice(b"DosWin\0");
+    let imports = [DOS_USER32, D3D8, DOS_KERNEL32];
+    let (exe, data) = program(&imports, &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        dos_counting_window(a, l, &mut c)?;
+        dos_device(a, l, &mut c)?;
+        dos_clear(a, l, &mut c, 0xFFFF_0000)?;
+        dos_present(a, l, &mut c)?;
+        c.com(a, l, DEVICE, DEV_TEST_COOPERATIVE_LEVEL, &[])?;
+        // 6: CreateProcessA, 7 to 10: the looks for messages.
+        dos_start(a, l, &mut c)?;
+        c.api(a, l, DOS_IS_ICONIC, &[Arg::Val(HWND)])?;
+        c.com(a, l, DEVICE, DEV_TEST_COOPERATIVE_LEVEL, &[])?;
+        // 13: the DOS program runs, and ends.
+        c.api(a, l, DOS_SLEEP, &[Arg::I(10)])?;
+        c.com(a, l, DEVICE, DEV_TEST_COOPERATIVE_LEVEL, &[])?;
+        dos_clear(a, l, &mut c, 0xFFFF_0000)?;
+        dos_present(a, l, &mut c)?;
+        c.com(a, l, DEVICE, DEV_VALIDATE_DEVICE, &[Arg::At(DOS_OUT)])?;
+        // 18 to 21: the activation comes back, and the window's restore.
+        dos_messages(a, l, &mut c)?;
+        c.api(a, l, DOS_IS_ICONIC, &[Arg::Val(HWND)])?;
+        c.com(a, l, DEVICE, DEV_TEST_COOPERATIVE_LEVEL, &[])?;
+        c.com(a, l, DEVICE, DEV_RESET, &[Arg::At(PRESENT)])?;
+        c.com(a, l, DEVICE, DEV_TEST_COOPERATIVE_LEVEL, &[])?;
+        dos_clear(a, l, &mut c, 0xFF00_FF00)?;
+        dos_present(a, l, &mut c)?;
+        finish(a, l)
+    });
+    let mut cpu = dos_machine("d3d8_dos_child", exe);
+    // A desktop of 800x600, so that the size in the desktop's
+    // WM_DISPLAYCHANGE tells its mode from the program's 640x480.
+    cpu.bus.win32.desktop = rust_dos::config::DesktopSize::Svga;
+    run_until_done(&mut cpu, data);
+    let r = results(&cpu, data, 28);
+    let shown = dos_screen(&mut cpu);
+    assert_eq!(
+        r[2..6],
+        [0; 4],
+        "CreateDevice to TestCooperativeLevel: {r:X?}"
+    );
+    assert_eq!(r[6], 1, "CreateProcessA");
+    assert_eq!(r[11], 1, "minimized as the DOS program starts: {r:X?}");
+    assert_eq!(r[12], D3DERR_DEVICELOST, "while it runs: {r:X?}");
+    assert_eq!(r[14], D3DERR_DEVICELOST, "after it: {r:X?}");
+    assert_eq!(r[15], 0, "Clear of a lost device");
+    assert_eq!(r[16], D3DERR_DEVICELOST, "Present of a lost device");
+    assert_eq!(
+        r[17], D3DERR_DRIVERINTERNALERROR,
+        "ValidateDevice of a lost device"
+    );
+    assert_eq!(r[22], 0, "restored: {r:X?}");
+    assert_eq!(r[23], D3DERR_DEVICENOTRESET, "once restored: {r:X?}");
+    assert_eq!(r[24..28], [0; 4], "Reset to Present: {r:X?}");
+    assert_eq!(shown, ((640, 480), vec![0, 255, 0]), "the picture");
+    let order = [
+        DOS_DEPTH_AT_LEAVE,
+        DOS_DISPLAYED_AT_LEAVE,
+        DOS_DEPTH_AT_RETURN,
+        DOS_DISPLAYED_AT_RETURN,
+    ]
+    .map(|at| peek(&cpu, data + at));
+    // The desktop's mode, 800x600 at 8 bits, then the device's, 640x480
+    // at 16. `dosscr.c`'s logs show the same order at a desktop of
+    // 640x480.
+    assert_eq!(
+        order,
+        [8, 600 << 16 | 800, 16, 480 << 16 | 640],
+        "WM_DISPLAYCHANGE before WM_ACTIVATEAPP, each way"
+    );
+}
+
+/// A windowed Direct3D 8 device isn't lost while a DOS program runs, and
+/// is lost, with D3DERR_DEVICENOTRESET, after ChangeDisplaySettings, as
+/// on Windows 98 SE with DirectX 8.0a (fixtures/probe-dos-child-suspended,
+/// `dosscr.c`, cases E and F, and the change of the display after them).
+#[test]
+fn a_windowed_direct3d_8_device_is_lost_only_after_a_change_of_the_display() {
+    const D3DSWAPEFFECT_COPY: u32 = 3;
+    const DM_BITSPERPEL: u32 = 0x4_0000;
+    const DM_PELSWIDTH: u32 = 0x8_0000;
+    const DM_PELSHEIGHT: u32 = 0x10_0000;
+    const MODE_640: u32 = DOS_DEVMODE + 0x100;
+    let mut d = dos_data();
+    let params = [320, 240, D3DFMT_R5G6B5, 1, 0, D3DSWAPEFFECT_COPY, 0, 1];
+    for (i, v) in params.into_iter().enumerate() {
+        put32(&mut d, PRESENT + 4 * i as u32, v);
+    }
+    // DEVMODEAs of 800x600 and 640x480 at 16 bits.
+    for (at, w, h) in [(DOS_DEVMODE, 800, 600), (MODE_640, 640, 480)] {
+        put32(&mut d, at + 36, 156);
+        let fields = DM_BITSPERPEL | DM_PELSWIDTH | DM_PELSHEIGHT;
+        put32(&mut d, at + 40, fields);
+        put32(&mut d, at + 104, 16);
+        put32(&mut d, at + 108, w);
+        put32(&mut d, at + 112, h);
+    }
+    let imports = [DOS_USER32, D3D8, DOS_KERNEL32];
+    let (exe, data) = program(&imports, &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        let mut window = [Arg::I(0); 12];
+        window[1] = Arg::At(CLASS);
+        window[2] = Arg::At(CLASS);
+        window[3] = Arg::I(WS_POPUP | WS_VISIBLE);
+        window[4] = Arg::I(40);
+        window[5] = Arg::I(40);
+        window[6] = Arg::I(320);
+        window[7] = Arg::I(240);
+        window[10] = Arg::I(0x40_0000);
+        c.api(a, l, CREATE_WINDOW, &window)?;
+        a.mov(dword_ptr(l.at(HWND)), eax)?;
+        // 1: the desktop at 800x600x16, as in the probe.
+        c.api(a, l, DOS_CHANGE_DISPLAY, &[Arg::At(DOS_DEVMODE), Arg::I(0)])?;
+        dos_device(a, l, &mut c)?;
+        // 4: CreateProcessA, 5 to 8: the looks for messages, 9: Sleep.
+        dos_start(a, l, &mut c)?;
+        c.api(a, l, DOS_SLEEP, &[Arg::I(10)])?;
+        dos_messages(a, l, &mut c)?;
+        // 14
+        c.com(a, l, DEVICE, DEV_TEST_COOPERATIVE_LEVEL, &[])?;
+        dos_clear(a, l, &mut c, 0xFFFF_0000)?;
+        dos_present(a, l, &mut c)?;
+        c.api(a, l, DOS_CHANGE_DISPLAY, &[Arg::At(MODE_640), Arg::I(0)])?;
+        // 18
+        c.com(a, l, DEVICE, DEV_TEST_COOPERATIVE_LEVEL, &[])?;
+        dos_present(a, l, &mut c)?;
+        c.com(a, l, DEVICE, DEV_RESET, &[Arg::At(PRESENT)])?;
+        c.com(a, l, DEVICE, DEV_TEST_COOPERATIVE_LEVEL, &[])?;
+        finish(a, l)
+    });
+    let mut cpu = dos_machine("d3d8_windowed_dos_child", exe);
+    run_until_done(&mut cpu, data);
+    let r = results(&cpu, data, 22);
+    assert_eq!(r[1], 0, "ChangeDisplaySettings (DISP_CHANGE_SUCCESSFUL)");
+    assert_eq!(r[3], 0, "CreateDevice: {r:X?}");
+    assert_eq!(r[4], 1, "CreateProcessA");
+    assert_eq!(r[14..17], [0; 3], "after the DOS program: {r:X?}");
+    assert_eq!(r[17], 0, "ChangeDisplaySettings");
+    assert_eq!(r[18], D3DERR_DEVICENOTRESET, "after it: {r:X?}");
+    assert_eq!(r[19], D3DERR_DEVICELOST, "Present after it: {r:X?}");
+    assert_eq!(r[20..22], [0; 2], "Reset: {r:X?}");
+}
+
+/// A full-screen DirectDraw program that starts the DOS program C:\D.COM,
+/// checked against Windows 98 SE on an S3 ViRGE and a Voodoo3
+/// (fixtures/probe-dos-child-suspended, `dosscr.c`, cases A and B). The
+/// DOS program takes the activation: the window is minimized and its
+/// surfaces are lost. Restore gives DDERR_WRONGMODE while it stays
+/// minimized, also after the program has ended, as after another
+/// window takes the activation (`probe-ddraw-deactivate`). Once the
+/// window is restored, which the built-in Windows does in the place of
+/// the player's click on the taskbar, Restore succeeds. On main the
+/// screen stayed in text mode and the surfaces were never lost.
+#[test]
+fn a_directdraw_program_is_minimized_by_a_dos_program() {
+    directdraw_across_a_dos_program("ddraw_dos_child", false);
+}
+
+/// A full-screen DirectDraw program that waits for the DOS program it
+/// starts, without looking for messages, gets its deactivation when it
+/// looks after the program, and then the activation back. Windows sends
+/// a thread the messages for its windows when it looks for messages
+/// (SendMessage, Remarks), so the program gets them late there too. The
+/// probe doesn't show this case (it looks every 100 ms). Without the
+/// late deactivation the program got only the activation back, and its
+/// window procedure never saw WM_ACTIVATEAPP with wParam FALSE.
+#[test]
+fn a_directdraw_program_that_waits_for_a_dos_program_is_deactivated_late() {
+    directdraw_across_a_dos_program("ddraw_dos_child_wait", true);
+}
+
+/// The program of the two tests above; with `wait` it waits for the DOS
+/// program with WaitForSingleObject instead of looking for messages.
+fn directdraw_across_a_dos_program(test: &str, wait: bool) {
+    const DDRAW: (&str, &[&str]) = ("DDRAW.DLL", &["DirectDrawCreate"]);
+    const DD: u32 = D3D;
+    const PRIMARY: u32 = DEVICE;
+    const DD_CREATE_SURFACE: u32 = 6;
+    const DD_SET_COOPERATIVE_LEVEL: u32 = 20;
+    const DD_SET_DISPLAY_MODE: u32 = 21;
+    const S_IS_LOST: u32 = 24;
+    const S_RESTORE: u32 = 27;
+    const DDSD: u32 = 0x400;
+    const DDSERR_SURFACELOST: u32 = 0x8876_01C2;
+    const DDERR_WRONGMODE: u32 = 0x8876_024B;
+    let mut d = dos_data();
+    // A primary surface's DDSURFACEDESC: DDSD_CAPS, DDSCAPS_PRIMARYSURFACE.
+    put32(&mut d, DDSD, 108);
+    put32(&mut d, DDSD + 4, 1);
+    put32(&mut d, DDSD + 104, 0x200);
+    d[DOS_NAME as usize..DOS_NAME as usize + 7].copy_from_slice(b"DosWin\0");
+    let imports = [DOS_USER32, DDRAW, DOS_KERNEL32];
+    let (exe, data) = program(&imports, &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        dos_counting_window(a, l, &mut c)?;
+        c.api(a, l, DOS_CREATE, &[Arg::I(0), Arg::At(DD), Arg::I(0)])?;
+        let level = [Arg::Val(HWND), Arg::I(0x11)];
+        c.com(a, l, DD, DD_SET_COOPERATIVE_LEVEL, &level)?;
+        c.com(
+            a,
+            l,
+            DD,
+            DD_SET_DISPLAY_MODE,
+            &[Arg::I(640), Arg::I(480), Arg::I(16)],
+        )?;
+        let create = [Arg::At(DDSD), Arg::At(PRIMARY), Arg::I(0)];
+        c.com(a, l, DD, DD_CREATE_SURFACE, &create)?;
+        // 5: CreateProcessA, 6 to 9: the looks for messages, or the wait
+        // and three calls whose results don't count.
+        if wait {
+            let mut child = [Arg::I(0); 10];
+            child[1] = Arg::At(DOS_LINE);
+            child[8] = Arg::At(DOS_STARTUP);
+            child[9] = Arg::At(DOS_PROCESS);
+            c.api(a, l, DOS_CREATE_PROCESS, &child)?;
+            let infinite = [Arg::Val(DOS_PROCESS), Arg::I(0xFFFF_FFFF)];
+            for _ in 0..4 {
+                c.api(a, l, DOS_WAIT, &infinite)?;
+            }
+        } else {
+            dos_start(a, l, &mut c)?;
+        }
+        c.api(a, l, DOS_IS_ICONIC, &[Arg::Val(HWND)])?;
+        c.com(a, l, PRIMARY, S_IS_LOST, &[])?;
+        c.api(a, l, DOS_SLEEP, &[Arg::I(10)])?;
+        // 13
+        c.com(a, l, PRIMARY, S_RESTORE, &[])?;
+        dos_messages(a, l, &mut c)?;
+        // 18
+        c.api(a, l, DOS_IS_ICONIC, &[Arg::Val(HWND)])?;
+        c.com(a, l, PRIMARY, S_RESTORE, &[])?;
+        c.com(a, l, PRIMARY, S_IS_LOST, &[])?;
+        finish(a, l)
+    });
+    let mut cpu = dos_machine(test, exe);
+    // A desktop of 800x600, so that the size in the desktop's
+    // WM_DISPLAYCHANGE tells its mode from the program's 640x480.
+    cpu.bus.win32.desktop = rust_dos::config::DesktopSize::Svga;
+    run_until_done(&mut cpu, data);
+    let r = results(&cpu, data, 21);
+    assert_eq!(r[1..5], [0; 4], "DirectDrawCreate to CreateSurface: {r:X?}");
+    assert_eq!(r[5], 1, "CreateProcessA");
+    let deactivations = peek(&cpu, data + DOS_DEACTIVATIONS);
+    assert_eq!(deactivations, 1, "WM_ACTIVATEAPP(FALSE): {r:X?}");
+    // The desktop's mode, 800x600 at 8 bits, comes before the
+    // deactivation, as in `dosscr.c`'s logs. A program that waits for
+    // the DOS program gets its late deactivation before that notice
+    // (#4218), so the wait isn't checked here.
+    let left = [DOS_DEPTH_AT_LEAVE, DOS_DISPLAYED_AT_LEAVE].map(|at| peek(&cpu, data + at));
+    if !wait {
+        assert_eq!(
+            left,
+            [8, 600 << 16 | 800],
+            "WM_DISPLAYCHANGE before WM_ACTIVATEAPP(FALSE)"
+        );
+    }
+    if wait {
+        assert_eq!(r[6], 0, "the wait for the DOS program: {r:X?}");
+    } else {
+        assert_eq!(r[10], 1, "minimized as the DOS program starts: {r:X?}");
+        assert_eq!(r[11], DDSERR_SURFACELOST, "while it runs: {r:X?}");
+        let restore = r[13];
+        assert_eq!(restore, DDERR_WRONGMODE, "Restore when minimized: {r:X?}");
+    }
+    assert_eq!(r[18], 0, "restored: {r:X?}");
+    assert_eq!(
+        r[19..21],
+        [0; 2],
+        "Restore and IsLost once restored: {r:X?}"
+    );
+}
+
+/// A program that takes the foreground back after it started a DOS
+/// program, and then sets a DirectDraw mode before the DOS program
+/// starts, as a game that a disc menu starts beside a batch file does.
+/// The DOS program takes the foreground from it as it starts, and when it
+/// ends the program's window is restored and its mode, 800x600 here, set
+/// again, with WM_DISPLAYCHANGE before WM_ACTIVATEAPP(TRUE), as in
+/// `dosscr.c`'s logs. Before, the DOS program took the foreground only at
+/// CreateProcessA: the program that took it later wasn't deactivated, and
+/// its mode was lost to the desktop's.
+#[test]
+fn a_program_that_takes_the_foreground_before_the_dos_program_starts_loses_it() {
+    const DDRAW: (&str, &[&str]) = ("DDRAW.DLL", &["DirectDrawCreate"]);
+    const DD: u32 = D3D;
+    const PRIMARY: u32 = DEVICE;
+    const DD_CREATE_SURFACE: u32 = 6;
+    const DD_SET_COOPERATIVE_LEVEL: u32 = 20;
+    const DD_SET_DISPLAY_MODE: u32 = 21;
+    const S_RESTORE: u32 = 27;
+    const DDSD: u32 = 0x400;
+    let mut d = dos_data();
+    put32(&mut d, DDSD, 108);
+    put32(&mut d, DDSD + 4, 1);
+    put32(&mut d, DDSD + 104, 0x200);
+    d[DOS_NAME as usize..DOS_NAME as usize + 7].copy_from_slice(b"DosWin\0");
+    let imports = [DOS_USER32, DDRAW, DOS_KERNEL32];
+    let (exe, data) = program(&imports, &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        dos_counting_window(a, l, &mut c)?;
+        // 1: CreateProcessA, 2 to 5: the deactivation.
+        dos_start(a, l, &mut c)?;
+        c.api(a, l, DOS_SET_FOREGROUND, &[Arg::Val(HWND)])?;
+        dos_messages(a, l, &mut c)?;
+        // 11
+        c.api(a, l, DOS_CREATE, &[Arg::I(0), Arg::At(DD), Arg::I(0)])?;
+        let level = [Arg::Val(HWND), Arg::I(0x11)];
+        c.com(a, l, DD, DD_SET_COOPERATIVE_LEVEL, &level)?;
+        let mode = [Arg::I(800), Arg::I(600), Arg::I(16)];
+        c.com(a, l, DD, DD_SET_DISPLAY_MODE, &mode)?;
+        let create = [Arg::At(DDSD), Arg::At(PRIMARY), Arg::I(0)];
+        c.com(a, l, DD, DD_CREATE_SURFACE, &create)?;
+        // 15: the DOS program runs, and ends.
+        c.api(a, l, DOS_SLEEP, &[Arg::I(10)])?;
+        dos_messages(a, l, &mut c)?;
+        dos_messages(a, l, &mut c)?;
+        // 24
+        c.api(a, l, DOS_IS_ICONIC, &[Arg::Val(HWND)])?;
+        c.com(a, l, PRIMARY, S_RESTORE, &[])?;
+        finish(a, l)
+    });
+    let mut cpu = dos_machine("ddraw_dos_child_late_foreground", exe);
+    run_until_done(&mut cpu, data);
+    let r = results(&cpu, data, 26);
+    let (size, _) = dos_screen(&mut cpu);
+    assert_eq!(r[1], 1, "CreateProcessA");
+    assert_eq!(r[11..15], [0; 4], "the mode and the surface: {r:X?}");
+    let deactivations = peek(&cpu, data + DOS_DEACTIVATIONS);
+    assert_eq!(deactivations, 2, "WM_ACTIVATEAPP(FALSE): {r:X?}");
+    assert_eq!(r[24..26], [0; 2], "restored, and Restore: {r:X?}");
+    assert_eq!(size, (800, 600), "the program's mode");
+    let displayed = peek(&cpu, data + DOS_DISPLAYED_AT_RETURN);
+    let depth = peek(&cpu, data + DOS_DEPTH_AT_RETURN);
+    let returned = (depth, displayed);
+    assert_eq!(returned, (16, 600 << 16 | 800), "WM_DISPLAYCHANGE before WM_ACTIVATEAPP(TRUE)");
+}
+
+// Render targets on a Voodoo3 and a ToadForce.
+
+const D3D8_CHECK_DEVICE_TYPE: u32 = 9;
+const D3D8_CHECK_DEPTH_STENCIL_MATCH: u32 = 12;
+const FMT_D24X8: u32 = 77;
+const FMT_D16: u32 = 80;
+const D3DUSAGE_RENDERTARGET: u32 = 1;
+const D3DFMT_X8R8G8B8: u32 = 22;
+const D3DFMT_X1R5G5B5: u32 = 24;
+const D3DFMT_A1R5G5B5: u32 = 25;
+const D3DFMT_A4R4G4B4: u32 = 26;
+/// The formats the program asks about, and where it keeps each
+/// texture's pointer.
+const RT_FORMATS: [u32; 6] = [
+    D3DFMT_R5G6B5,
+    D3DFMT_X8R8G8B8,
+    D3DFMT_A8R8G8B8,
+    D3DFMT_X1R5G5B5,
+    D3DFMT_A1R5G5B5,
+    D3DFMT_A4R4G4B4,
+];
+const RT_TEXTURES: u32 = 0x80;
+/// Where CreateRenderTarget writes its X8R8G8B8 surface.
+const RT_SURFACE: u32 = 0x98;
+const DEV_CREATE_RENDER_TARGET: u32 = 25;
+
+/// The program: a device on the HAL in 640x480x16, CheckDeviceType for
+/// a full-screen X8R8G8B8 mode, then for each of RT_FORMATS,
+/// CheckDeviceFormat for a render-target texture and CreateTexture of
+/// one, 256x256 in the default pool, as Devastation makes them.
+fn rt_texture_program(windowed: bool) -> (Vec<u8>, u32) {
+    let mut d = vec![0u8; DATA_SIZE];
+    lockable_present(&mut d);
+    put32(&mut d, PRESENT + 28, windowed as u32);
+    for i in 0..RT_FORMATS.len() as u32 {
+        put32(&mut d, RT_TEXTURES + 4 * i, 0x1234_5678);
+    }
+    put32(&mut d, RT_SURFACE, 0x1234_5678);
+    program(&[USER32, D3D8], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        create_device(a, l, &mut c, D3DCREATE_SOFTWARE_VERTEXPROCESSING)?;
+        let mode = [
+            Arg::I(0),
+            Arg::I(D3DDEVTYPE_HAL),
+            Arg::I(D3DFMT_X8R8G8B8),
+            Arg::I(D3DFMT_X8R8G8B8),
+            Arg::I(0),
+        ];
+        c.com(a, l, D3D, D3D8_CHECK_DEVICE_TYPE, &mode)?;
+        for (i, format) in RT_FORMATS.into_iter().enumerate() {
+            let check = [
+                Arg::I(0),
+                Arg::I(D3DDEVTYPE_HAL),
+                Arg::I(D3DFMT_R5G6B5),
+                Arg::I(D3DUSAGE_RENDERTARGET),
+                Arg::I(D3DRTYPE_TEXTURE),
+                Arg::I(format),
+            ];
+            c.com(a, l, D3D, D3D8_CHECK_DEVICE_FORMAT, &check)?;
+            let create = [
+                Arg::I(256),
+                Arg::I(256),
+                Arg::I(1),
+                Arg::I(D3DUSAGE_RENDERTARGET),
+                Arg::I(format),
+                Arg::I(D3DPOOL_DEFAULT),
+                Arg::At(RT_TEXTURES + 4 * i as u32),
+            ];
+            c.com(a, l, DEVICE, DEV_CREATE_TEXTURE, &create)?;
+        }
+        let target = [
+            Arg::I(64),
+            Arg::I(64),
+            Arg::I(D3DFMT_X8R8G8B8),
+            Arg::I(0),
+            Arg::I(0),
+            Arg::At(RT_SURFACE),
+        ];
+        c.com(a, l, DEVICE, DEV_CREATE_RENDER_TARGET, &target)?;
+        for depth in [FMT_D16, FMT_D24X8] {
+            let check = [
+                Arg::I(0),
+                Arg::I(D3DDEVTYPE_HAL),
+                Arg::I(D3DFMT_R5G6B5),
+                Arg::I(D3DFMT_R5G6B5),
+                Arg::I(depth),
+            ];
+            c.com(a, l, D3D, D3D8_CHECK_DEPTH_STENCIL_MATCH, &check)?;
+        }
+        a.mov(dword_ptr(l.at(RESULTS + 4 * CALLS)), c.next as i32)?;
+        finish(a, l)
+    })
+}
+
+/// Runs the program and checks that the card has a 32-bit mode for
+/// Direct3D only if `targets` has a 32-bit format, that
+/// CheckDeviceFormat takes as render targets exactly the formats in
+/// `targets`, and that CreateTexture and CreateRenderTarget make render
+/// targets of exactly those in `made`, refusing the others with
+/// D3DERR_INVALIDCALL and a cleared pointer.
+fn check_rt_textures(
+    mut cpu: Box<rust_dos::cpu::Cpu>,
+    data: u32,
+    targets: &[u32],
+    made: &[u32],
+) {
+    run_until_done(&mut cpu, data);
+    assert_eq!(peek(&cpu, data + DONE), 1);
+    let calls = peek(&cpu, data + RESULTS + 4 * CALLS);
+    let r = results(&cpu, data, calls);
+    // CreateWindowExA, Direct3DCreate8, CreateDevice, CheckDeviceType,
+    // a pair of CheckDeviceFormat and CreateTexture for each format,
+    // CreateRenderTarget of X8R8G8B8, then CheckDepthStencilMatch for an
+    // R5G6B5 target with D16 and D24X8: a real Voodoo3 refuses D24X8
+    // with D3DERR_INVALIDCALL.
+    assert_eq!(r[2], 0, "CreateDevice: {r:X?}");
+    let wide = targets.contains(&D3DFMT_X8R8G8B8);
+    let mode = if wide { 0 } else { D3DERR_NOTAVAILABLE };
+    assert_eq!(r[3], mode, "CheckDeviceType X8R8G8B8: {r:X?}");
+    let pairs = &r[4..4 + 2 * RT_FORMATS.len()];
+    let target = r[4 + 2 * RT_FORMATS.len()];
+    let surface = peek(&cpu, data + RT_SURFACE);
+    if made.contains(&D3DFMT_X8R8G8B8) {
+        assert_eq!(target, 0, "CreateRenderTarget X8R8G8B8");
+        assert_ne!(surface, 0, "CreateRenderTarget X8R8G8B8");
+    } else {
+        assert_eq!(target, D3DERR_INVALIDCALL, "CreateRenderTarget X8R8G8B8");
+        assert_eq!(surface, 0, "CreateRenderTarget X8R8G8B8");
+    }
+    let matches = &r[5 + 2 * RT_FORMATS.len()..];
+    let d24 = if wide { 0 } else { D3DERR_INVALIDCALL };
+    assert_eq!(matches, [0, d24], "CheckDepthStencilMatch D16, D24X8");
+    for (i, format) in RT_FORMATS.into_iter().enumerate() {
+        let got = (pairs[2 * i], pairs[2 * i + 1]);
+        let texture = peek(&cpu, data + RT_TEXTURES + 4 * i as u32);
+        let check = if targets.contains(&format) { 0 } else { D3DERR_NOTAVAILABLE };
+        assert_eq!(got.0, check, "CheckDeviceFormat {format}");
+        if made.contains(&format) {
+            assert_eq!(got.1, 0, "format {format}");
+            assert_ne!(texture, 0, "format {format}");
+        } else {
+            assert_eq!(got.1, D3DERR_INVALIDCALL, "format {format}");
+            assert_eq!(texture, 0, "format {format}");
+        }
+    }
+}
+
+/// Windows 98 SE's D3D8.DLL on a Voodoo3 takes only R5G6B5 as a render
+/// target and has no 32-bit mode (fixtures/probe-d3d8-rt-texture).
+#[test]
+fn a_voodoo3_renders_only_into_r5g6b5() {
+    let (exe, data) = rt_texture_program(false);
+    let cpu = machine("d3d8_rt_texture_voodoo3", exe);
+    check_rt_textures(cpu, data, &[D3DFMT_R5G6B5], &[D3DFMT_R5G6B5]);
+}
+
+/// A windowed device on a Voodoo3 renders through 16-bit shadows, so it
+/// keeps its render targets of the 32-bit formats a windowed back
+/// buffer takes; Wine's d3d8 tests make such targets on a windowed
+/// device. The probe made no windowed device (#4847).
+#[test]
+fn a_windowed_voodoo3_device_renders_into_its_back_buffer_formats() {
+    let (exe, data) = rt_texture_program(true);
+    let cpu = machine("d3d8_rt_texture_voodoo3_windowed", exe);
+    let made = [D3DFMT_R5G6B5, D3DFMT_X8R8G8B8, D3DFMT_A8R8G8B8];
+    check_rt_textures(cpu, data, &[D3DFMT_R5G6B5], &made);
+}
+
+/// A ToadForce draws into 565 and the 32-bit formats
+/// (docs/toadforce.md, "Render target formats"), and into no other.
+#[test]
+fn a_toadforce_renders_into_565_and_the_32_bit_formats() {
+    let (exe, data) = rt_texture_program(false);
+    let cpu = machine_toadforce("d3d8_rt_texture_toadforce", exe);
+    let targets = [D3DFMT_R5G6B5, D3DFMT_X8R8G8B8, D3DFMT_A8R8G8B8];
+    check_rt_textures(cpu, data, &targets, &targets);
 }

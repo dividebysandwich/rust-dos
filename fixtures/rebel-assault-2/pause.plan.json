@@ -1,0 +1,240 @@
+{
+ "cycles": 100000,
+ "start_time": "1996-01-25 12:00:00",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {
+   "arg": "configured",
+   "how": "copy"
+  },
+  "D": {
+   "arg": [
+    "disc1",
+    "disc2"
+   ],
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "setup": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga_s3"
+   ],
+   "answers": {
+    "/api/status": [
+     "activity.flips"
+    ],
+    "/api/exceptions": [
+     "total"
+    ]
+   },
+   "audio_peak": true
+  }
+ },
+ "stops": [
+  {
+   "ms": 25000,
+   "shot": "launcher",
+   "input": [
+    {
+     "type": "key",
+     "key": "p"
+    }
+   ]
+  },
+  {
+   "ms": 45000,
+   "shot": "intro",
+   "input": [
+    {
+     "type": "key",
+     "key": "esc"
+    }
+   ]
+  },
+  {
+   "ms": 51000,
+   "shot": "intro-film",
+   "input": [
+    {
+     "type": "key",
+     "key": "esc"
+    }
+   ]
+  },
+  {
+   "ms": 56000,
+   "shot": "top-pilots",
+   "input": [
+    {
+     "type": "key",
+     "key": "space"
+    }
+   ]
+  },
+  {
+   "ms": 61000,
+   "shot": "main-menu",
+   "input": [
+    {
+     "type": "key",
+     "key": "up"
+    },
+    {
+     "type": "wait",
+     "ms": 400
+    },
+    {
+     "type": "key",
+     "key": "up"
+    },
+    {
+     "type": "wait",
+     "ms": 400
+    }
+   ]
+  },
+  {
+   "ms": 63000,
+   "shot": "start-game",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "ms": 69000,
+   "shot": "pilots",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "ms": 75000,
+   "shot": "chapters",
+   "input": [
+    {
+     "type": "key",
+     "key": "up"
+    },
+    {
+     "type": "wait",
+     "ms": 400
+    },
+    {
+     "type": "key",
+     "key": "up"
+    },
+    {
+     "type": "wait",
+     "ms": 400
+    },
+    {
+     "type": "key",
+     "key": "up"
+    },
+    {
+     "type": "wait",
+     "ms": 400
+    },
+    {
+     "type": "key",
+     "key": "up"
+    },
+    {
+     "type": "wait",
+     "ms": 400
+    },
+    {
+     "type": "key",
+     "key": "up"
+    },
+    {
+     "type": "wait",
+     "ms": 400
+    },
+    {
+     "type": "key",
+     "key": "up"
+    },
+    {
+     "type": "wait",
+     "ms": 400
+    }
+   ]
+  },
+  {
+   "ms": 79000,
+   "shot": "chapter-1",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "ms": 92000,
+   "shot": "briefing",
+   "input": [
+    {
+     "type": "key",
+     "key": "space"
+    }
+   ]
+  },
+  {
+   "ms": 96000,
+   "shot": "paused",
+   "input": [
+    {
+     "type": "key",
+     "key": "space"
+    }
+   ]
+  },
+  {
+   "ms": 99000,
+   "shot": "after-second-space",
+   "input": [
+    {
+     "type": "key",
+     "key": "space"
+    }
+   ]
+  },
+  {
+   "ms": 102000,
+   "shot": "after-third-space",
+   "input": [
+    {
+     "type": "key",
+     "key": "space"
+    }
+   ]
+  },
+  {
+   "ms": 105000,
+   "shot": "after-fourth-space",
+   "input": [
+    {
+     "type": "key",
+     "key": "esc"
+    }
+   ]
+  },
+  {
+   "ms": 110000,
+   "shot": "after-esc"
+  }
+ ]
+}

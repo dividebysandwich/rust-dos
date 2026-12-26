@@ -1,0 +1,217 @@
+{
+ "cycles": 112500,
+ "start_time": "1998-12-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "empty",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "voodoo3": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.voodoo.opengl",
+    false
+   ],
+   "answers": {
+    "/api/status": [
+     "program",
+     "shell_idle",
+     "process_depth",
+     "last_exit"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 4000,
+   "shot": "s004000",
+   "input": [
+    {
+     "type": "type",
+     "text": "SETUP\n"
+    }
+   ]
+  },
+  {
+   "ms": 16000,
+   "shot": "s016000",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 416,
+     "y": 395
+    }
+   ]
+  },
+  {
+   "ms": 20000,
+   "shot": "s020000",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 416,
+     "y": 395
+    }
+   ]
+  },
+  {
+   "ms": 24000,
+   "shot": "s024000",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 416,
+     "y": 395
+    }
+   ]
+  },
+  {
+   "ms": 28000,
+   "shot": "s028000",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 270,
+     "y": 172
+    }
+   ]
+  },
+  {
+   "ms": 29000,
+   "shot": "s029000",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 416,
+     "y": 395
+    }
+   ]
+  },
+  {
+   "ms": 33000,
+   "shot": "s033000",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 416,
+     "y": 395
+    }
+   ]
+  },
+  {
+   "ms": 37000,
+   "shot": "s037000",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 416,
+     "y": 395
+    }
+   ]
+  },
+  {
+   "ms": 52000,
+   "shot": "s052000"
+  },
+  {
+   "ms": 97000,
+   "shot": "s097000",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 288,
+     "y": 269
+    }
+   ]
+  },
+  {
+   "ms": 102000,
+   "shot": "s102000",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 288,
+     "y": 269
+    }
+   ]
+  },
+  {
+   "ms": 110000,
+   "shot": "s110000",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 288,
+     "y": 336
+    }
+   ]
+  },
+  {
+   "ms": 115000,
+   "shot": "s115000",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 416,
+     "y": 395
+    }
+   ]
+  },
+  {
+   "ms": 123000,
+   "shot": "s123000",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 488,
+     "y": 35
+    }
+   ]
+  },
+  {
+   "ms": 128000,
+   "shot": "s128000"
+  },
+  {
+   "ms": 133000,
+   "shot": "s133000"
+  },
+  {
+   "ms": 138000,
+   "shot": "s138000"
+  },
+  {
+   "ms": 143000,
+   "shot": "s143000"
+  },
+  {
+   "ms": 148000,
+   "shot": "s148000"
+  },
+  {
+   "ms": 153000,
+   "shot": "s153000"
+  }
+ ]
+}

@@ -298,11 +298,21 @@ fn word_and_dword_writes_into_the_bank_window_are_their_bytes() {
             }
         }
         let (p, q) = (&whole.bus.vbe.vram, &bytes.bus.vbe.vram);
+        assert_eq!(p.len(), q.len(), "host_xor {host_xor}");
         let differs = p.iter().zip(q.iter()).position(|(x, y)| x != y);
         assert_eq!(differs, None, "host_xor {host_xor}: first differing byte");
         let rows = |cpu: &Cpu| (cpu.bus.vga.dirty_y_min, cpu.bus.vga.dirty_y_max);
         assert_eq!(rows(&whole), rows(&bytes), "host_xor {host_xor}");
-        assert_eq!(whole.bus.vbe.vram[0x20010 ^ host_xor], 0x55);
+        assert_eq!(p[0x20010 ^ host_xor], 0x55, "host_xor {host_xor}");
+        // The unaligned dword at A3001h spans two four-byte groups.
+        // Swapping the two words of each group leaves holes between
+        // the bytes, which a linear four-byte store would overwrite.
+        let expected = if host_xor == 0 {
+            [0, 4, 3, 2, 1, 0, 0, 0]
+        } else {
+            [3, 2, 0, 4, 0, 0, 1, 0]
+        };
+        assert_eq!(p[0x23000..0x23008], expected, "host_xor {host_xor}");
     }
 }
 
@@ -354,6 +364,49 @@ fn scan_lines_and_display_start() {
     assert_eq!(pixel(&mut cpu, 0, 0), cpu.bus.vga.get_rgb(9));
     assert_eq!(int10(&mut cpu, 0x4F07, 0x0001, 0, 0), 0x004F);
     assert_eq!((cpu.cx(), cpu.dx()), (4, 10));
+}
+
+/// The Offset register (CRTC 13h) holds a VESA mode's line length in
+/// 8-byte units, and a write of it changes the line length, as a
+/// Cirrus GD5434's and an S3 Trio64's BIOSes and cards do
+/// (`data/vesa-offset-register.txt`). Are You Afraid of the Dark makes
+/// its lines 1024 bytes long this way (#3278).
+#[test]
+fn the_offset_register_sets_the_line_length_in_vesa_modes() {
+    let mut cpu = machine();
+    set_mode(&mut cpu, 0x101);
+    let offset = |cpu: &mut Cpu| {
+        cpu.bus.io_write(0x3D4, 0x13);
+        cpu.bus.io_read(0x3D5)
+    };
+    assert_eq!(offset(&mut cpu), 80, "the mode set programs it: 640 bytes over 8");
+
+    // The game's own steps: 640 bytes over the register's 80 is 8 bytes
+    // a unit, and 1024 bytes are 128 of them.
+    cpu.bus.io_write(0x3D4, 0x13);
+    cpu.bus.io_write(0x3D5, 128);
+    assert_eq!(cpu.bus.vbe.pitch, 1024);
+    assert_eq!(int10(&mut cpu, 0x4F06, 0x0001, 0, 0), 0x004F);
+    assert_eq!(cpu.bx(), 1024);
+
+    // Function 06h writes it in turn.
+    assert_eq!(int10(&mut cpu, 0x4F06, 0x0002, 800, 0), 0x004F);
+    assert_eq!(offset(&mut cpu), 100);
+
+    // A pitch past the register's 8 bits keeps its higher units: 2048
+    // bytes are 256 of them, with 0 in the register.
+    set_mode(&mut cpu, 0x117);
+    assert_eq!(cpu.bus.vbe.pitch, 2048);
+    assert_eq!(offset(&mut cpu), 0);
+    cpu.bus.io_write(0x3D4, 0x13);
+    cpu.bus.io_write(0x3D5, 4);
+    assert_eq!(cpu.bus.vbe.pitch, 2080);
+
+    // In a VGA mode the register is the VGA's own.
+    set_mode(&mut cpu, 0x13);
+    cpu.bus.io_write(0x3D4, 0x13);
+    cpu.bus.io_write(0x3D5, 0x50);
+    assert_eq!(cpu.bus.vbe.pitch, 2080);
 }
 
 #[test]

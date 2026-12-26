@@ -12,23 +12,51 @@
 //! functions only those Windows 95 has.
 
 pub mod bitmap;
+mod cjk;
+mod convert;
+#[cfg(test)]
+mod convert_tests;
 pub mod dc;
 pub mod dither;
 pub mod draw;
 #[cfg(test)]
 mod draw_tests;
+pub mod emf;
+#[cfg(test)]
+mod emf_tests;
+#[cfg(test)]
+mod get_bits_tests;
+#[cfg(test)]
+mod high_color_tests;
+#[cfg(test)]
+mod print_tests;
+#[cfg(test)]
+mod set_bits_tests;
 pub mod fnt;
 pub mod font;
 mod fot;
 mod gamma;
+mod japanese;
 pub mod metafile;
+pub mod outlines;
 pub mod palette;
+pub mod print;
+mod raster_charsets;
+pub mod record;
+#[cfg(test)]
+mod record_tests;
 pub mod region;
 pub mod rgn;
+mod sans;
 mod sans8;
+mod small;
+mod system16;
 mod truetype;
 mod ttf;
+mod unhinted;
 pub mod surface;
+pub(crate) mod upload;
+mod upload_costs;
 
 pub use region::{Rect, Region};
 
@@ -40,6 +68,10 @@ use crate::win32::task::{Next, Task};
 
 /// The W32 version whose sections have a bitmap's `masks` and `display`.
 pub const DDB_FORMAT_SAVED: u16 = 104;
+/// The W32 version that added `State::upload_colors`.
+pub const UPLOAD_COLORS_SAVED: u16 = 211;
+/// The W32 version whose sections have a bitmap's `fresh`.
+pub const FRESH_SAVED: u16 = 211;
 
 pub static DLL: Dll = Dll {
     name: "GDI32.DLL",
@@ -91,6 +123,7 @@ pub const OBJ_REGION: u32 = 8;
 pub const OBJ_METAFILE: u32 = 9;
 pub const OBJ_MEMDC: u32 = 10;
 pub const OBJ_EXTPEN: u32 = 11;
+pub const OBJ_ENHMETAFILE: u32 = 13;
 pub const OBJ_COLORSPACE: u32 = 14;
 
 /// Pen styles.
@@ -127,10 +160,51 @@ pub struct Pen {
     pub hatch: u32,
     /// PS_USERSTYLE's dashes.
     pub dashes: Vec<u32>,
+    /// The LOGPEN GetObject gives: lopnStyle, lopnWidth's x and y and
+    /// lopnColor as made, which may differ from the pen drawn (`log`).
+    /// Empty for a stock pen, and for a pen of a state saved before
+    /// version 215, which had no LOGPEN.
+    pub log: Since<{ dc::STRETCHED_SAVED }, Vec<u32>>,
+}
+
+/// The stock NULL_PEN's LOGPEN on Windows 98 SE: 0 wide and white
+/// ("stock NULL_PEN" in
+/// fixtures/probe-enh-metafile/results-extpen-win98se-86box.txt).
+const NULL_PEN_LOG: [u32; 4] = [PS_NULL, 0, 0, 0xFF_FFFF];
+
+impl Pen {
+    /// The LOGPEN GetObject gives. Windows 98 SE gives one for every pen,
+    /// an ExtCreatePen one too (fixtures/probe-enh-metafile, EXTPEN.EXE).
+    /// A pen of a state saved before 215 has none kept, and gets what
+    /// its drawn values give: an ExtCreatePen pen's line style without
+    /// its type, end cap and join, and its width both ways, which is 0
+    /// for a cosmetic one ("ExtCreatePen cosmetic solid: ... width 0,0").
+    pub fn log(&self) -> [u32; 4] {
+        match self.log.0[..] {
+            [style, x, y, color] => [style, x, y, color],
+            _ if self.ext => {
+                let geometric = self.style & PS_TYPE_MASK == PS_GEOMETRIC;
+                let w = if geometric { self.width as u32 } else { 0 };
+                [self.style & PS_STYLE_MASK, w, w, self.color]
+            }
+            _ => [self.style, self.width as u32, 0, self.color],
+        }
+    }
+
+    /// `log`, for the stock object `stock` if the pen is one: the stock
+    /// NULL_PEN of a state saved before 215 has no LOGPEN kept.
+    pub fn log_of(&self, stock: Option<usize>) -> [u32; 4] {
+        if self.log.0.is_empty() && stock == Some(NULL_PEN as usize) {
+            NULL_PEN_LOG
+        } else {
+            self.log()
+        }
+    }
 }
 
 /// A brush's pattern: its pixels as colors, or for a monochrome one as
-/// 0 and 1, which the DC's text and background colors draw.
+/// 0 and 1, which the DC's text and background colors draw. The colors
+/// are `Surface::marked_color`'s.
 #[derive(Clone, Debug, Default)]
 pub struct Pattern {
     pub width: i32,
@@ -170,9 +244,19 @@ pub struct Dib {
     pub top_down: bool,
     pub compression: u32,
     /// The file mapping its bits are in and their offset, if one was
-    /// given.
+    /// given, kept only to let the view go when the bitmap is deleted.
+    /// GetObject gives 0 for both, as Windows 9x does. The program may
+    /// have closed the mapping since, and its number may now be another
+    /// handle's, so `section` is never looked up as a handle.
     pub section: u32,
     pub offset: u32,
+}
+
+impl Bitmap {
+    /// The bytes of all its rows.
+    pub fn row_bytes(&self) -> u32 {
+        self.stride * self.height as u32
+    }
 }
 
 #[derive(Clone, Debug, Default)]
@@ -192,15 +276,24 @@ pub struct Bitmap {
     /// in one from a state saved before bitmaps kept them
     /// (`Bitmap::pixel_masks`).
     pub masks: Since<{ DDB_FORMAT_SAVED }, [u32; 3]>,
-    /// A bitmap of GDI's made at the display's depth: memory DCs take it
-    /// in any mode, as one made before a mode DirectDraw set, or in it,
-    /// is the program's drawing on either side of the change.
+    /// A bitmap of GDI's made at the display's depth, or used while the
+    /// display had its depth (`bitmap::in_display_format`): memory DCs
+    /// take it in any mode, as one made before a mode DirectDraw set, or
+    /// in it, is the program's drawing on either side of the change.
     pub display: Since<{ DDB_FORMAT_SAVED }, bool>,
     pub dib: Option<Dib>,
-    /// The DC it is selected into, or 0.
+    /// The DC it is selected into, or 0. Always 0 for the stock 1x1
+    /// bitmap, which is in every memory DC that has no other.
     pub dc: u32,
     /// SetBitmapDimensionEx's size.
     pub dimension: (i32, i32),
+    /// Which rows, top first, nothing has drawn into yet of a bitmap of
+    /// GDI's made without pixels: Windows 98's first SetDIBits into those
+    /// of one of the display's format takes longer, and a second into
+    /// the same rows doesn't (`upload::first_write_instructions`).
+    /// SetDIBits clears the rows it sets, any other drawing all. Empty
+    /// once none is left, and in a state saved before W32 211.
+    pub fresh: Since<{ FRESH_SAVED }, Vec<bool>>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -237,10 +330,16 @@ pub enum Kind {
     Bitmap { bitmap: Bitmap },
     Palette { palette: Palette },
     Region { region: Region },
-    Dc { dc: dc::Dc },
+    /// Boxed, as a DC is much larger than the other objects.
+    Dc { dc: Box<dc::Dc> },
     ColorSpace { data: Vec<u8> },
     /// A Windows metafile's records, header first (metafile.rs).
     MetaFile { data: Vec<u8> },
+    /// An enhanced metafile's records, header first, and the full path of
+    /// the file it was opened from, if it was (emf.rs).
+    EnhMetaFile { data: Vec<u8>, file: String },
+    /// A metafile DC: the metafile being recorded (record.rs).
+    MetaDc { meta: record::MetaDc },
 }
 
 impl Default for Kind {
@@ -277,6 +376,8 @@ impl Object {
             Kind::Dc { .. } => OBJ_DC,
             Kind::ColorSpace { .. } => OBJ_COLORSPACE,
             Kind::MetaFile { .. } => OBJ_METAFILE,
+            Kind::MetaDc { .. } => OBJ_METADC,
+            Kind::EnhMetaFile { .. } => OBJ_ENHMETAFILE,
         }
     }
 }
@@ -307,6 +408,12 @@ pub struct State {
     /// and the one realized last.
     pub primary_palette: u32,
     pub last_realized: u32,
+    /// The handles of the memory DCs DeleteDC deleted, until their place
+    /// holds an object again: a blit from one fails and counts as its
+    /// memory DC's first stretch, where one from a deleted printer or
+    /// display DC, or a handle that never was a DC, doesn't
+    /// (`draw::blit_marked`).
+    pub deleted_dcs: Since<{ dc::STRETCHED_SAVED }, Vec<u32>>,
     /// The installed font files GDI loaded as it started, then those
     /// AddFontResourceA added, and their fonts.
     pub font_files: Vec<fnt::AddedFile>,
@@ -314,6 +421,14 @@ pub struct State {
     /// palette device (`draw::Translate::kept`). Not saved: a blit
     /// uses it only when it is of the same colors through the same map.
     pub kept_table: Option<Box<draw::KeptTable>>,
+    /// The metafile DCs there may be, None until they are looked for: not
+    /// saved, as the objects have them (`State::metafile_dcs`).
+    pub metafile_dcs: Option<Vec<u32>>,
+    /// The color table of the last DIB SetDIBits or CreateDIBitmap
+    /// converted (`upload::new_table`). Saved, as it decides the time of
+    /// the next upload: a load, as libretro's run-ahead makes each frame,
+    /// would otherwise charge that a new table's.
+    pub upload_colors: Since<{ UPLOAD_COLORS_SAVED }, Option<Vec<u32>>>,
 }
 
 /// The stock objects, by GetStockObject's index; the default bitmap
@@ -364,6 +479,7 @@ impl State {
         };
         self.next = i + 1;
         self.objects[i] = Some(object);
+        self.deleted_dcs.retain(|&h| h != handle(i));
         Some(handle(i))
     }
 
@@ -375,8 +491,37 @@ impl State {
             .filter_map(|(i, o)| Some((handle(i), o.as_ref()?)))
     }
 
+    /// The handles of the metafile DCs that are recording.
+    pub fn metafile_dcs(&mut self) -> Vec<u32> {
+        let known = match self.metafile_dcs.take() {
+            Some(known) => known,
+            None => self.handles().map(|(h, _)| h).collect(),
+        };
+        let open: Vec<u32> = known
+            .into_iter()
+            .filter(|&h| matches!(self.get(h).map(|o| &o.kind), Some(Kind::MetaDc { .. })))
+            .collect();
+        self.metafile_dcs = Some(open.clone());
+        open
+    }
+
+    /// Note that `handle` is a new metafile DC.
+    pub fn metafile_dc_made(&mut self, handle: u32) {
+        let mut open = self.metafile_dcs();
+        if !open.contains(&handle) {
+            open.push(handle);
+        }
+        self.metafile_dcs = Some(open);
+    }
+
     pub fn stock(&self, index: u32) -> u32 {
         handle(index as usize)
+    }
+
+    /// The index GetStockObject gives `handle` for, if it is one of the
+    /// stock objects.
+    pub fn stock_index(&self, handle: u32) -> Option<usize> {
+        slot(handle).filter(|&i| i < STOCK_COUNT && self.objects[i].is_some())
     }
 
     pub fn pen(&self, handle: u32) -> Option<&Pen> {
@@ -467,7 +612,7 @@ pub fn gdi(cpu: &mut Cpu) -> &mut State {
 const ERROR_NOACCESS: u32 = 998;
 
 pub fn set_error(cpu: &mut Cpu, code: u32) {
-    super::process(cpu).last_error = code;
+    super::set_last_error(cpu, code);
 }
 
 fn current_pid(cpu: &Cpu) -> u32 {
@@ -543,6 +688,24 @@ pub fn init(cpu: &mut Cpu) {
     // The stock fonts are in the system locale's character set, Terminal
     // in its OEM one.
     let sys = crate::win32::nls::current(cpu).charset;
+    // The Japanese Windows' Courier and MS Sans Serif are in ANSI_CHARSET,
+    // its DEFAULT_GUI_FONT is MS UI Gothic, and its DEVICE_DEFAULT_FONT has
+    // a fixed pitch (fixtures/probe-japanese-faces).
+    let japanese = sys == crate::win32::nls::SHIFTJIS_CHARSET;
+    let raster = match japanese {
+        true => crate::win32::nls::ANSI_CHARSET,
+        false => sys,
+    };
+    // Courier is Western in the Baltic Windows as well
+    // (fixtures/probe-raster-charsets).
+    let courier = match sys {
+        crate::win32::nls::BALTIC_CHARSET => crate::win32::nls::ANSI_CHARSET,
+        _ => raster,
+    };
+    let gui = match japanese {
+        true => (-12, "MS UI Gothic"),
+        false => (-11, "MS Sans Serif"),
+    };
     let state = gdi(cpu);
     if !state.objects.is_empty() {
         return;
@@ -582,23 +745,31 @@ pub fn init(cpu: &mut Cpu) {
         }),
         Some(pen(PS_SOLID, 0xFFFFFF)),
         Some(pen(PS_SOLID, 0x000000)),
-        // Windows's null pen is 1 wide.
+        // Windows's null pen is 1 wide. GetObject gives it as 0 wide
+        // and white on Windows 98 SE ("stock NULL_PEN" in
+        // fixtures/probe-enh-metafile/results-extpen-win98se-86box.txt).
         Some(Kind::Pen {
             pen: Pen {
                 style: PS_NULL,
                 width: 1,
+                log: Since(NULL_PEN_LOG.to_vec()),
                 ..Pen::default()
             },
         }),
         None,
         Some(font(12, 8, 400, 255, 0x31, "Terminal")),
-        Some(font(12, 9, 400, sys, 0x31, "Courier")),
-        Some(font(12, 9, 400, sys, 0x22, "MS Sans Serif")),
+        Some(font(12, 9, 400, courier, 0x31, "Courier")),
+        Some(font(12, 9, 400, raster, 0x22, "MS Sans Serif")),
         Some(font(16, 7, 700, sys, 0x22, "System")),
-        Some(font(16, 0, 400, sys, 0x00, "")),
+        // DEVICE_DEFAULT_FONT (fixtures/probe-japanese-faces).
+        Some(if japanese {
+            font(16, 0, 400, sys, 1, "")
+        } else {
+            font(0, 0, 0, sys, 1, "Courier New")
+        }),
         None,
         Some(font(16, 8, 400, sys, 0x31, "Fixedsys")),
-        Some(font(-11, 0, 400, sys, 0x00, "MS Sans Serif")),
+        Some(font(gui.0, 0, 400, sys, 0x00, gui.1)),
         None,
         None,
         Some(Kind::Bitmap {
@@ -613,6 +784,11 @@ pub fn init(cpu: &mut Cpu) {
             },
         }),
     ];
+    // GetObject of the dialog fallback font on Windows 98 SE.
+    // Output and clip precisions, then quality.
+    if let Some(Kind::Font { font }) = &mut stock[SYSTEM_FONT as usize] {
+        font.log[24..27].copy_from_slice(&[1, 2, 2]);
+    }
     stock[DEFAULT_PALETTE as usize] = Some(Kind::Palette {
         palette: Palette {
             entries: STATIC_COLORS
@@ -656,6 +832,19 @@ pub fn static_colors() -> &'static [u32; 20] {
     &STATIC_COLORS
 }
 
+/// The color that `color` stands for in the default palette, as Windows 98
+/// SE keeps a system color: PALETTEINDEX's entry (the first for an index
+/// past its end) and PALETTERGB's nearest one
+/// (fixtures/probe-win16-sys-colors).
+pub fn in_default_palette(color: u32) -> u32 {
+    let colors = static_colors();
+    match color >> 24 {
+        1 => *colors.get(color as u16 as usize).unwrap_or(&colors[0]),
+        2 => colors[surface::nearest(colors, color & 0xFF_FFFF) as usize],
+        _ => color & 0xFF_FFFF,
+    }
+}
+
 /// A small TrueType font file of the family `family`, for the tests of
 /// the functions that take one (`ttf::sample` says what it has).
 #[doc(hidden)]
@@ -694,8 +883,11 @@ pub fn delete_object_now(cpu: &mut Cpu, handle: u32) {
     if let Some(i) = slot(handle)
         && let Some(o) = gdi(cpu).objects.get_mut(i)
         && o.as_ref().is_some_and(|o| !o.stock)
+        && let Some(object) = o.take()
+        && let Kind::Bitmap { bitmap } = &object.kind
     {
-        *o = None;
+        crate::win32::shims::win31::gdi_heap::bitmap_freed(cpu, handle);
+        crate::win16::bitmap_freed(cpu, handle, bitmap.row_bytes());
     }
 }
 
@@ -714,10 +906,12 @@ pub fn get_stock_object(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     })
 }
 
-/// GetObjectType(handle).
+/// GetObjectType(handle). An extended pen is OBJ_PEN, as on Windows 98
+/// SE (fixtures/probe-enh-metafile, "its type").
 pub fn get_object_type(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     init(cpu);
     match gdi(cpu).get(args[0]) {
+        Some(o) if o.type_of() == OBJ_EXTPEN => Some(OBJ_PEN),
         Some(o) => Some(o.type_of()),
         None => {
             set_error(cpu, ERROR_INVALID_HANDLE);
@@ -728,11 +922,11 @@ pub fn get_object_type(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// DeleteObject(handle): an object selected into a DC goes when it is
 /// deselected; stock objects stay. A DC goes as DeleteDC deletes it, its
-/// bitmap free to be selected into another. A window DC stays: one of
-/// GetDC's or GetWindowDC's until ReleaseDC, a window's own until the
-/// window goes. Both return TRUE. Windows 98 SE does so for a memory DC,
-/// a window's GetDC DC and the screen's (#2161), and Beetle Crazy Cup's
-/// CD launcher frees the memory DC of every paint with DeleteObject.
+/// bitmap free to be selected into another, and a window DC stays, as
+/// it does for DeleteDC. Both return TRUE. Windows 98 SE does so for a
+/// memory DC, a window's GetDC DC and the screen's (#2161), and Beetle
+/// Crazy Cup's CD launcher frees the memory DC of every paint with
+/// DeleteObject.
 pub fn delete_object(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let handle = args[0];
     let Some(object) = gdi(cpu).get(handle) else {
@@ -744,11 +938,13 @@ pub fn delete_object(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if object.stock {
         return Some(TRUE);
     }
-    if let Kind::Dc { dc } = &object.kind {
-        if dc.kind == dc::WINDOW {
-            return Some(TRUE);
-        }
-        return dc::delete_dc(cpu, &[handle]);
+    if let Kind::Dc { .. } = &object.kind {
+        return Some(dc::delete(cpu, handle, "DeleteObject"));
+    }
+    // Only DeleteEnhMetaFile deletes an enhanced metafile: Windows 98 SE
+    // fails without an error (fixtures/probe-enh-metafile).
+    if let Kind::EnhMetaFile { .. } = &object.kind {
+        return Some(FALSE);
     }
     if dc::selected_anywhere(gdi(cpu), handle) {
         if let Some(o) = gdi(cpu).get_mut(handle) {
@@ -770,8 +966,9 @@ pub fn free(cpu: &mut Cpu, handle: u32) {
     let Some(Some(object)) = gdi(cpu).objects.get_mut(i).map(|o| o.take()) else {
         return;
     };
-    if let Kind::Bitmap { .. } = object.kind {
+    if let Kind::Bitmap { bitmap } = &object.kind {
         crate::win32::shims::win31::gdi_heap::bitmap_freed(cpu, handle);
+        crate::win16::bitmap_freed(cpu, handle, bitmap.row_bytes());
     }
     if let Kind::Palette { .. } = object.kind {
         palette::palette_deleted(cpu, handle);
@@ -785,12 +982,67 @@ pub fn free(cpu: &mut Cpu, handle: u32) {
     }
 }
 
-/// The objects of the process `pid`, which ended, go.
+/// The objects of the process `pid`, which ended, go. A document one of
+/// its printer DCs was printing is aborted first, as AbortDoc does, so
+/// that its pages are written now and the next program's document is
+/// a print job of its own. The DCs of USER's cache it held last stay,
+/// back in the cache, as GetDC hands them to any process: a launcher's
+/// released DC can be the one the program it started draws with.
 pub fn process_ended(cpu: &mut Cpu, pid: u32) {
-    for o in gdi(cpu).objects.iter_mut() {
-        if o.as_ref().is_some_and(|o| o.pid == pid && !o.stock) {
+    let cache: Vec<u32> = gdi(cpu)
+        .objects
+        .iter()
+        .enumerate()
+        .filter_map(|(i, o)| match o {
+            Some(Object {
+                pid: owner,
+                kind: Kind::Dc { dc },
+                ..
+            }) if *owner == pid && dc::is_cache_dc(dc) => Some(handle(i)),
+            _ => None,
+        })
+        .collect();
+    for hdc in cache {
+        dc::return_to_cache(cpu, hdc);
+    }
+    let printing: Vec<u32> = gdi(cpu)
+        .objects
+        .iter()
+        .enumerate()
+        .filter_map(|(i, o)| match o {
+            Some(Object {
+                pid: owner,
+                kind: Kind::Dc { dc },
+                ..
+            }) if *owner == pid && dc.print.as_ref().is_some_and(|p| p.doc.is_some()) => {
+                Some(handle(i))
+            }
+            _ => None,
+        })
+        .collect();
+    for hdc in printing {
+        print::abort_doc(cpu, hdc);
+    }
+    let mut bitmaps = Vec::new();
+    for (i, o) in gdi(cpu).objects.iter_mut().enumerate() {
+        let goes = o.as_ref().is_some_and(|o| {
+            let cache = matches!(&o.kind, Kind::Dc { dc } if dc::is_cache_dc(dc));
+            o.pid == pid && !o.stock && !cache
+        });
+        if goes {
+            if let Some(Object {
+                kind: Kind::Bitmap { bitmap },
+                ..
+            }) = o
+            {
+                bitmaps.push((handle(i), bitmap.row_bytes()));
+            }
             *o = None;
         }
+    }
+    for (bitmap, size) in bitmaps {
+        crate::win32::shims::win31::gdi_heap::bitmap_freed(cpu, bitmap);
+        crate::win16::bitmap_freed(cpu, bitmap, size);
     }
 }
 
@@ -834,32 +1086,20 @@ fn get_object_as(cpu: &mut Cpu, args: &[u32], wide: bool) -> Option<u32> {
         return Some(0);
     };
     let bytes: Vec<u8> = match &object.kind {
-        Kind::Pen { pen } if pen.ext => {
-            let mut b = le(&[
-                pen.style,
-                pen.width as u32,
-                pen.brush_style,
-                pen.color,
-                pen.hatch,
-            ]);
-            b.extend(le(&[pen.dashes.len() as u32]));
-            b.extend(le(&pen.dashes));
-            // An extended pen comes whole or not at all.
-            if at != 0 && (size as usize) < b.len() {
-                return Some(0);
-            }
-            b
-        }
+        // Every pen, an ExtCreatePen one too, is a LOGPEN of 16 bytes on
+        // Windows 98 SE: GetObjectA writes as much of it as the buffer
+        // takes and gives back that many bytes (4 to 16 were probed), and
+        // an EXTLOGPEN's buffer gets the LOGPEN; GetObjectW of a pen fails
+        // with error 120, without a buffer too ("GetObjectA 12: 12 err 0
+        // wrote 12", "GetObjectA 28: 16 err 0 wrote 16", "GetObjectW 16: 0
+        // err 120" for each pen in
+        // fixtures/probe-enh-metafile/results-extpen-win98se-86box.txt).
         Kind::Pen { pen } => {
-            if at != 0 && size < 16 {
+            if wide {
+                set_error(cpu, ERROR_CALL_NOT_IMPLEMENTED);
                 return Some(0);
             }
-            if pen.style & PS_STYLE_MASK == PS_NULL && size == 28 {
-                // An EXTLOGPEN, asked for with its size, comes as one.
-                le(&[pen.style, 0, BS_SOLID, pen.color, 0, 0, 0])
-            } else {
-                le(&[pen.style, pen.width as u32, 0, pen.color])
-            }
+            le(&pen.log_of(gdi(cpu).stock_index(handle)))
         }
         Kind::Brush { brush } => le(&[brush.style, brush.color, brush.hatch]),
         Kind::Font { font } => {
@@ -877,20 +1117,32 @@ fn get_object_as(cpu: &mut Cpu, args: &[u32], wide: bool) -> Option<u32> {
             if let Some(dib) = &bitmap.dib
                 && (size as usize) >= 84
             {
-                // DIBSECTION: the BITMAP, the header, the masks, the
-                // section and its offset.
+                // DIBSECTION: the BITMAP, the header, the masks, then
+                // dshSection and dsOffset, which Windows 95 and 98 set
+                // to 0 even for a DIB section made in a file mapping
+                // (fixtures/probe-dibsection-handle). A program that
+                // closes dshSection after DeleteObject, as Magic: The
+                // Gathering does, would otherwise close a handle it had
+                // closed, which by then may be another of its own.
                 let mut header = dib.header.clone();
                 header.resize(40, 0);
                 b.extend(header);
                 b.extend(le(&dib.masks));
-                b.extend(le(&[dib.section, dib.offset]));
+                b.extend(le(&[0, 0]));
             }
             b
         }
         Kind::Palette { palette } => (palette.entries.len() as u16).to_le_bytes().to_vec(),
         Kind::ColorSpace { data } => data.clone(),
-        Kind::Region { .. } | Kind::Dc { .. } | Kind::MetaFile { .. } => {
+        Kind::Region { .. }
+        | Kind::Dc { .. }
+        | Kind::MetaFile { .. }
+        | Kind::MetaDc { .. } => {
             set_error(cpu, ERROR_INVALID_HANDLE);
+            return Some(0);
+        }
+        Kind::EnhMetaFile { .. } => {
+            set_error(cpu, ERROR_INVALID_PARAMETER);
             return Some(0);
         }
     };
@@ -936,94 +1188,96 @@ pub fn unrealize_object(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
 }
 
-/// CreatePen(style, width, color).
+/// CreatePen(style, width, color). Windows 98 SE makes a new pen of
+/// every style, PS_NULL's too, and GetObject gives the style's low 16
+/// bits, the width and the color as they were passed and a lopnWidth.y of
+/// 0 ("CreatePen null: ... stock-null 0", "CreatePen geometric flat dash:
+/// ... LOGPEN style 00000201 width 3,0", "CreatePen width -3 solid: ...
+/// width -3,0", "CreatePen style 9: ... style 00000009" in
+/// fixtures/probe-enh-metafile/results-extpen-win98se-86box.txt). A pen
+/// of PS_USERSTYLE, PS_ALTERNATE or a style past them draws nothing 3
+/// wide, as PS_NULL ("CreatePen style 7 width 3: pen 1 rows 3 to 5
+/// ...", the same for styles 8, 9, 10 and 15 in
+/// results-pass-win98se-86box.txt). At width 1 the probe drew on white
+/// with a white background, where a pen that draws only its gaps looks
+/// the same, so it settles nothing there. `make_pen` maps these styles
+/// to PS_NULL for every width and target and for each of its callers
+/// (CreatePenIndirect, Win16's CreatePen and CreatePenIndirect, EMF
+/// CREATEPEN and META_CREATEPENINDIRECT records), which only this
+/// CreatePen case at width 3 on a memory DC has shown (#4792).
 pub fn create_pen(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let style = args[0];
-    let style = if style & PS_STYLE_MASK >= PS_USERSTYLE {
-        PS_SOLID
-    } else {
-        style & PS_STYLE_MASK
-    };
-    if style == PS_NULL {
-        init(cpu);
-        return Some(gdi(cpu).stock(NULL_PEN));
-    }
-    let width = args[1] as i32;
+    make_pen(cpu, args[0], args[1], 0, args[2])
+}
+
+/// A pen of CreatePen or CreatePenIndirect, its LOGPEN's lopnWidth.y
+/// `y`.
+fn make_pen(cpu: &mut Cpu, style: u32, width: u32, y: u32, color: u32) -> Option<u32> {
+    let line = style & PS_STYLE_MASK;
     Some(add(
         cpu,
         Kind::Pen {
             pen: Pen {
-                style,
-                width: width.abs(),
-                color: args[2] & 0x03FF_FFFF,
+                style: if line >= PS_USERSTYLE { PS_NULL } else { line },
+                width: (width as i32).abs(),
+                color: color & 0x03FF_FFFF,
+                log: Since(vec![style & 0xFFFF, width, y, color]),
                 ..Pen::default()
             },
         },
     ))
 }
 
-/// CreatePenIndirect(logpen).
+/// CreatePenIndirect(logpen): CreatePen's pen, with the lopnWidth.y it
+/// was given ("CreatePenIndirect 2,7 solid: ... LOGPEN style 00000000
+/// width 2,7").
 pub fn create_pen_indirect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let w = super::user32::read_words(cpu, args[0], 4);
     if cpu.bus.guest_faulted() {
         return None;
     }
-    create_pen(cpu, &[w[0], w[1], w[3]])
+    make_pen(cpu, w[0], w[1], w[2], w[3])
 }
 
-/// ExtCreatePen(style, width, logbrush, count, styles).
+/// ExtCreatePen(style, width, logbrush, count, styles). Windows 98 SE
+/// makes a LOGPEN of it: the line style alone, without its type, end cap
+/// or join, as wide as `width` both ways for a geometric pen and 0 wide
+/// for a cosmetic one, which every type but PS_GEOMETRIC makes, in the
+/// brush's color; dashes passed for another style than PS_USERSTYLE are
+/// ignored. It fails without an error for PS_USERSTYLE, PS_ALTERNATE and
+/// the styles past them, for a brush that isn't BS_SOLID, PS_NULL's pen
+/// too, and for a geometric width below 0 (fixtures/probe-enh-metafile,
+/// results-extpen-win98se-86box.txt: "ExtCreatePen cosmetic userstyle:
+/// no pen, err 0", "geometric alternate", "style 9", "geometric hatched
+/// solid", "hollow brush", "geometric null hatched", "geometric width
+/// -3"; "ExtCreatePen geometric square miter dash: ... LOGPEN style
+/// 00000001 width 4,4", "cosmetic width 2: ... width 0,0", "type 2: ...
+/// width 0,0", "geometric dashes without userstyle: type 1"). A PS_NULL
+/// pen is a new one ("ExtCreatePen geometric null: ... stock-null 0").
+/// The pen keeps its type, end cap and join, which WidenPath uses.
 pub fn ext_create_pen(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (style, width, brush, count, styles) = (args[0], args[1], args[2], args[3], args[4]);
+    let (style, width, brush) = (args[0], args[1], args[2]);
     let b = super::user32::read_words(cpu, brush, 3);
-    let kind = style & PS_TYPE_MASK;
-    let line = style & PS_STYLE_MASK;
-    if line == PS_USERSTYLE && count as i32 <= 0 {
-        // No dashes fails without an error.
-        return Some(0);
-    }
-    let dashes = if line == PS_USERSTYLE && styles != 0 {
-        super::user32::read_words(cpu, styles, count.min(16) as usize)
-    } else {
-        Vec::new()
-    };
     if cpu.bus.guest_faulted() {
         return None;
     }
-    let dashes_wrong = if line == PS_USERSTYLE {
-        // A geometric pen's dashes can't be all 0 or have one below 0.
-        let odd = kind == PS_GEOMETRIC
-            && (dashes.iter().all(|&d| d == 0) || dashes.iter().any(|&d| (d as i32) < 0));
-        count > 16 || styles == 0 || odd
-    } else {
-        count != 0 || styles != 0
-    };
-    if dashes_wrong || kind > PS_GEOMETRIC || line > PS_ALTERNATE {
-        set_error(cpu, ERROR_INVALID_PARAMETER);
+    let line = style & PS_STYLE_MASK;
+    let geometric = style & PS_TYPE_MASK == PS_GEOMETRIC;
+    if line >= PS_USERSTYLE || b[0] != BS_SOLID || geometric && (width as i32) < 0 {
         return Some(0);
     }
-    if line == PS_NULL {
-        return create_pen(cpu, &[PS_NULL, 0, b[1]]);
-    }
-    let bad = if kind == PS_GEOMETRIC {
-        line == PS_ALTERNATE
-    } else {
-        width != 1 || b[0] != BS_SOLID || line == PS_INSIDEFRAME
-    };
-    if bad {
-        set_error(cpu, ERROR_INVALID_PARAMETER);
-        return Some(0);
-    }
+    let width = if geometric { width } else { 0 };
     Some(add(
         cpu,
         Kind::Pen {
             pen: Pen {
                 style,
-                width: (width as i32).abs(),
+                width: width as i32,
                 color: b[1],
                 ext: true,
                 brush_style: b[0],
                 hatch: b[2],
-                dashes,
+                dashes: Vec::new(),
+                log: Since(vec![line, width, width, b[1]]),
             },
         },
     ))
@@ -1189,6 +1443,10 @@ pub const CB_LINE_DDA: u32 = 2;
 /// WM_PALETTECHANGED broadcast to the top-level windows after
 /// RealizePalette: the variables are its result and the window.
 pub const CB_PALETTE_CHANGED: u32 = 3;
+/// EndPage's or EndDoc's call of the printer DC's abort procedure
+/// (print.rs): the procedure, the DC as the parameter, and 1 at
+/// `CB_LIST` for EndDoc.
+pub const CB_ABORT_PROC: u32 = 4;
 
 pub const TASK_CALLBACK: u16 = 14;
 
@@ -1233,6 +1491,16 @@ pub fn callback_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             // LineDDA's callback's result doesn't stop it.
             t.step = 2;
             Next::call(t.var(CB_PROC), &[x as u32, y as u32, t.var(CB_PARAM)], 2)
+        }
+        CB_ABORT_PROC => {
+            let hdc = t.var(CB_PARAM);
+            if at != 0 {
+                let ending = t.var(CB_LIST) != 0;
+                return Next::Done(print::abort_proc_returned(cpu, hdc, ending, value));
+            }
+            t.set(CB_AT, 1);
+            t.step = 2;
+            Next::call(t.var(CB_PROC), &[hdc, 0], 2)
         }
         _ => Next::Done(0),
     }
@@ -1298,7 +1566,7 @@ pub fn not_implemented(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 }
 
 /// The address of `name` in the process's OPENGL32.DLL when that is a
-/// DLL of its own rather than the built-in one (`win32_dlls_replace`,
+/// DLL of its own rather than the built-in one (`windows_replaced_dlls`,
 /// such as 3dfx's Voodoo2 OpenGL driver), unless the call comes from
 /// that DLL itself.
 ///
@@ -1381,8 +1649,8 @@ fn batch_limit(_: &mut Cpu, _: &[u32]) -> Option<u32> {
 static APIS: &[Api] = &[
     // Objects.
     stdcall("GetStockObject", 297, 1, get_stock_object),
-    stdcall("SelectObject", 371, 2, dc::select_object),
-    stdcall("DeleteObject", 176, 1, delete_object),
+    stdcall("SelectObject", 371, 2, record::select_object),
+    stdcall("DeleteObject", 176, 1, record::delete),
     stdcall("GetObjectA", 282, 3, get_object),
     stdcall("GetObjectW", 284, 3, get_object_w),
     stdcall("GetObjectType", 283, 1, get_object_type),
@@ -1410,39 +1678,39 @@ static APIS: &[Api] = &[
     stdcall("CreateICA", 155, 4, dc::create_ic),
     stdcall("CreateCompatibleDC", 137, 1, dc::create_compatible_dc),
     stdcall("DeleteDC", 173, 1, dc::delete_dc),
-    stdcall("SaveDC", 366, 1, dc::save_dc),
-    stdcall("RestoreDC", 364, 2, dc::restore_dc),
-    stdcall("GetDeviceCaps", 250, 2, dc::get_device_caps),
+    stdcall("SaveDC", 366, 1, record::save_dc),
+    stdcall("RestoreDC", 364, 2, record::restore_dc),
+    stdcall("GetDeviceCaps", 250, 2, record::get_device_caps),
     stdcall("ResetDCA", 361, 2, dc::reset_dc),
     stdcall("GetDCOrgEx", 247, 2, dc::get_dc_org_ex),
-    stdcall("SetBkColor", 377, 2, dc::set_bk_color),
+    stdcall("SetBkColor", 377, 2, record::set_bk_color),
     stdcall("GetBkColor", 225, 1, dc::get_bk_color),
-    stdcall("SetBkMode", 378, 2, dc::set_bk_mode),
+    stdcall("SetBkMode", 378, 2, record::set_bk_mode),
     stdcall("GetBkMode", 226, 1, dc::get_bk_mode),
-    stdcall("SetTextColor", 412, 2, dc::set_text_color),
+    stdcall("SetTextColor", 412, 2, record::set_text_color),
     stdcall("GetTextColor", 305, 1, dc::get_text_color),
-    stdcall("SetROP2", 406, 2, dc::set_rop2),
+    stdcall("SetROP2", 406, 2, record::set_rop2),
     stdcall("GetROP2", 292, 1, dc::get_rop2),
-    stdcall("SetPolyFillMode", 405, 2, dc::set_poly_fill_mode),
+    stdcall("SetPolyFillMode", 405, 2, record::set_poly_fill_mode),
     stdcall("GetPolyFillMode", 291, 1, dc::get_poly_fill_mode),
-    stdcall("SetStretchBltMode", 408, 2, dc::set_stretch_blt_mode),
+    stdcall("SetStretchBltMode", 408, 2, record::set_stretch_blt_mode),
     stdcall("GetStretchBltMode", 298, 1, dc::get_stretch_blt_mode),
-    stdcall("SetTextAlign", 410, 2, dc::set_text_align),
+    stdcall("SetTextAlign", 410, 2, record::set_text_align),
     stdcall("GetTextAlign", 301, 1, dc::get_text_align),
-    stdcall("SetMapMode", 395, 2, dc::set_map_mode),
+    stdcall("SetMapMode", 395, 2, record::set_map_mode),
     stdcall("GetMapMode", 274, 1, dc::get_map_mode),
-    stdcall("SetWindowOrgEx", 418, 4, dc::set_window_org_ex),
+    stdcall("SetWindowOrgEx", 418, 4, record::set_window_org),
     stdcall("GetWindowOrgEx", 320, 2, dc::get_window_org_ex),
-    stdcall("SetWindowExtEx", 417, 4, dc::set_window_ext_ex),
+    stdcall("SetWindowExtEx", 417, 4, record::set_window_ext),
     stdcall("GetWindowExtEx", 319, 2, dc::get_window_ext_ex),
-    stdcall("SetViewportOrgEx", 415, 4, dc::set_viewport_org_ex),
+    stdcall("SetViewportOrgEx", 415, 4, record::set_viewport_org),
     stdcall("GetViewportOrgEx", 317, 2, dc::get_viewport_org_ex),
-    stdcall("SetViewportExtEx", 414, 4, dc::set_viewport_ext_ex),
+    stdcall("SetViewportExtEx", 414, 4, record::set_viewport_ext),
     stdcall("GetViewportExtEx", 316, 2, dc::get_viewport_ext_ex),
-    stdcall("OffsetWindowOrgEx", 333, 4, dc::offset_window_org_ex),
-    stdcall("OffsetViewportOrgEx", 332, 4, dc::offset_viewport_org_ex),
-    stdcall("ScaleWindowExtEx", 368, 6, dc::scale_window_ext_ex),
-    stdcall("ScaleViewportExtEx", 367, 6, dc::scale_viewport_ext_ex),
+    stdcall("OffsetWindowOrgEx", 333, 4, record::offset_window_org),
+    stdcall("OffsetViewportOrgEx", 332, 4, record::offset_viewport_org),
+    stdcall("ScaleWindowExtEx", 368, 6, record::scale_window_ext),
+    stdcall("ScaleViewportExtEx", 367, 6, record::scale_viewport_ext),
     stdcall("LPtoDP", 324, 3, dc::lp_to_dp),
     stdcall("DPtoLP", 171, 3, dc::dp_to_lp),
     stdcall("SetGraphicsMode", 389, 2, dc::set_graphics_mode),
@@ -1455,14 +1723,14 @@ static APIS: &[Api] = &[
     stdcall("GetBoundsRect", 227, 3, dc::get_bounds_rect),
     stdcall("SetArcDirection", 374, 2, dc::set_arc_direction),
     stdcall("GetArcDirection", 221, 1, dc::get_arc_direction),
-    stdcall("SetMapperFlags", 396, 2, dc::set_mapper_flags),
+    stdcall("SetMapperFlags", 396, 2, record::set_mapper_flags),
     stdcall("GetNearestColor", 280, 2, dc::get_nearest_color),
     // Clipping.
-    stdcall("SelectClipRgn", 370, 2, dc::select_clip_rgn),
+    stdcall("SelectClipRgn", 370, 2, record::select_clip_rgn),
     stdcall("ExtSelectClipRgn", 205, 3, dc::ext_select_clip_rgn),
-    stdcall("IntersectClipRect", 322, 5, dc::intersect_clip_rect),
-    stdcall("ExcludeClipRect", 200, 5, dc::exclude_clip_rect),
-    stdcall("OffsetClipRgn", 330, 3, dc::offset_clip_rgn),
+    stdcall("IntersectClipRect", 322, 5, record::intersect_clip_rect),
+    stdcall("ExcludeClipRect", 200, 5, record::exclude_clip_rect),
+    stdcall("OffsetClipRgn", 330, 3, record::offset_clip_rgn),
     stdcall("GetClipBox", 241, 2, dc::get_clip_box),
     stdcall("GetClipRgn", 242, 2, dc::get_clip_rgn),
     stdcall("GetRandomRgn", 293, 3, dc::get_random_rgn),
@@ -1472,7 +1740,7 @@ static APIS: &[Api] = &[
     stdcall("GetMetaRgn", 278, 2, dc::get_meta_rgn),
     stdcall("SelectClipPath", 369, 2, draw::select_clip_path),
     // Regions.
-    stdcall("CreateRectRgn", 165, 4, rgn::create_rect_rgn),
+    stdcall("CreateRectRgn", 165, 4, rgn::create_rect_rgn_16),
     stdcall(
         "CreateRectRgnIndirect",
         166,
@@ -1498,34 +1766,34 @@ static APIS: &[Api] = &[
     stdcall("PtInRegion", 353, 3, rgn::pt_in_region),
     stdcall("RectInRegion", 356, 2, rgn::rect_in_region),
     stdcall("SetRectRgn", 407, 5, rgn::set_rect_rgn),
-    stdcall("FillRgn", 209, 3, draw::fill_rgn),
+    stdcall("FillRgn", 209, 3, record::fill_rgn),
     stdcall("FrameRgn", 213, 5, draw::frame_rgn),
-    stdcall("InvertRgn", 323, 2, draw::invert_rgn),
-    stdcall("PaintRgn", 334, 2, draw::paint_rgn),
+    stdcall("InvertRgn", 323, 2, record::invert_rgn),
+    stdcall("PaintRgn", 334, 2, record::paint_rgn),
     // Drawing.
-    stdcall("MoveToEx", 329, 4, draw::move_to_ex),
-    stdcall("LineTo", 326, 3, draw::line_to),
-    stdcall("Polyline", 351, 3, draw::polyline),
+    stdcall("MoveToEx", 329, 4, record::move_to),
+    stdcall("LineTo", 326, 3, record::line_to),
+    stdcall("Polyline", 351, 3, record::polyline),
     stdcall("PolylineTo", 352, 3, draw::polyline_to),
-    stdcall("Polygon", 350, 3, draw::polygon),
-    stdcall("PolyPolygon", 346, 4, draw::poly_polygon),
+    stdcall("Polygon", 350, 3, record::polygon),
+    stdcall("PolyPolygon", 346, 4, record::poly_polygon),
     stdcall("PolyPolyline", 347, 4, draw::poly_polyline),
-    stdcall("Rectangle", 358, 5, draw::rectangle),
-    stdcall("RoundRect", 365, 7, draw::round_rect),
-    stdcall("Ellipse", 182, 5, draw::ellipse),
-    stdcall("Arc", 111, 9, draw::arc),
-    stdcall("Pie", 337, 9, draw::pie),
-    stdcall("Chord", 119, 9, draw::chord),
-    stdcall("PatBlt", 335, 6, draw::pat_blt),
-    stdcall("BitBlt", 114, 9, draw::bit_blt),
-    stdcall("StretchBlt", 423, 11, draw::stretch_blt),
+    stdcall("Rectangle", 358, 5, record::rectangle),
+    stdcall("RoundRect", 365, 7, record::round_rect),
+    stdcall("Ellipse", 182, 5, record::ellipse),
+    stdcall("Arc", 111, 9, record::arc),
+    stdcall("Pie", 337, 9, record::pie),
+    stdcall("Chord", 119, 9, record::chord),
+    stdcall("PatBlt", 335, 6, record::pat_blt),
+    stdcall("BitBlt", 114, 9, record::bit_blt),
+    stdcall("StretchBlt", 423, 11, record::stretch_blt),
     stdcall("MaskBlt", 327, 12, not_implemented),
     stdcall("PlgBlt", 342, 10, not_implemented),
-    stdcall("SetPixel", 402, 4, draw::set_pixel),
-    stdcall("SetPixelV", 404, 4, draw::set_pixel_v),
+    stdcall("SetPixel", 402, 4, record::set_pixel),
+    stdcall("SetPixelV", 404, 4, record::set_pixel_v),
     stdcall("GetPixel", 289, 3, draw::get_pixel),
-    stdcall("FloodFill", 212, 4, draw::flood_fill),
-    stdcall("ExtFloodFill", 204, 5, draw::ext_flood_fill),
+    stdcall("FloodFill", 212, 4, record::flood_fill),
+    stdcall("ExtFloodFill", 204, 5, record::ext_flood_fill),
     stdcall("LineDDA", 325, 6, line_dda),
     stdcall("PolyBezier", 343, 3, draw::poly_bezier),
     stdcall("PolyBezierTo", 344, 3, draw::poly_bezier_to),
@@ -1558,8 +1826,8 @@ static APIS: &[Api] = &[
     stdcall("SetBitmapBits", 375, 3, bitmap::set_bitmap_bits),
     stdcall("GetDIBits", 249, 7, bitmap::get_di_bits),
     stdcall("SetDIBits", 384, 7, bitmap::set_di_bits),
-    stdcall("SetDIBitsToDevice", 385, 12, bitmap::set_di_bits_to_device),
-    stdcall("StretchDIBits", 424, 13, bitmap::stretch_di_bits),
+    stdcall("SetDIBitsToDevice", 385, 12, record::set_di_bits_to_device),
+    stdcall("StretchDIBits", 424, 13, record::stretch_di_bits),
     stdcall("GetDIBColorTable", 248, 4, bitmap::get_dib_color_table),
     stdcall("SetDIBColorTable", 383, 4, bitmap::set_dib_color_table),
     stdcall(
@@ -1591,8 +1859,8 @@ static APIS: &[Api] = &[
         7,
         font::get_text_extent_ex_point,
     ),
-    stdcall("TextOutA", 428, 5, font::text_out),
-    stdcall("ExtTextOutA", 206, 8, font::ext_text_out),
+    stdcall("TextOutA", 428, 5, record::text_out),
+    stdcall("ExtTextOutA", 206, 8, record::ext_text_out),
     stdcall("GetCharWidthA", 235, 4, font::get_char_width),
     stdcall("GetCharWidth32A", 233, 4, font::get_char_width),
     stdcall("GetCharABCWidthsA", 229, 4, font::get_char_abc_widths),
@@ -1604,7 +1872,7 @@ static APIS: &[Api] = &[
         "SetTextCharacterExtra",
         411,
         2,
-        dc::set_text_character_extra,
+        record::set_text_character_extra,
     ),
     stdcall(
         "GetTextCharacterExtra",
@@ -1612,7 +1880,7 @@ static APIS: &[Api] = &[
         1,
         dc::get_text_character_extra,
     ),
-    stdcall("SetTextJustification", 413, 3, dc::set_text_justification),
+    stdcall("SetTextJustification", 413, 3, record::set_text_justification),
     stdcall("GetTextCharset", 303, 1, font::get_text_charset),
     stdcall("GetTextCharsetInfo", 304, 3, font::get_text_charset_info),
     stdcall("AddFontResourceA", 107, 1, font::add_font_resource),
@@ -1623,10 +1891,10 @@ static APIS: &[Api] = &[
         font::create_scalable_font_resource,
     ),
     stdcall("RemoveFontResourceA", 359, 1, font::remove_font_resource),
-    stdcall("GetOutlineTextMetricsA", 285, 3, nothing),
-    stdcall("GetKerningPairsA", 269, 3, nothing),
+    stdcall("GetOutlineTextMetricsA", 285, 3, font::get_outline_text_metrics),
+    stdcall("GetKerningPairsA", 269, 3, font::get_kerning_pairs),
     stdcall("GetFontData", 259, 5, font::get_font_data),
-    stdcall("GetGlyphOutlineA", 263, 7, font::get_font_data),
+    stdcall("GetGlyphOutlineA", 263, 7, font::get_glyph_outline),
     stdcall("TranslateCharsetInfo", 430, 3, font::translate_charset_info),
     stdcall(
         "GetCharacterPlacementA",
@@ -1634,8 +1902,8 @@ static APIS: &[Api] = &[
         6,
         font::get_character_placement,
     ),
-    stdcall("TextOutW", 429, 5, font::text_out_w),
-    stdcall("ExtTextOutW", 207, 8, font::ext_text_out_w),
+    stdcall("TextOutW", 429, 5, record::text_out_w),
+    stdcall("ExtTextOutW", 207, 8, record::ext_text_out_w),
     stdcall(
         "GetTextExtentPoint32W",
         309,
@@ -1669,8 +1937,8 @@ static APIS: &[Api] = &[
     stdcall("SetPaletteEntries", 401, 4, palette::set_palette_entries),
     stdcall("ResizePalette", 363, 2, palette::resize_palette),
     stdcall("AnimatePalette", 110, 4, palette::animate_palette),
-    stdcall("SelectPalette", 372, 3, palette::select_palette),
-    stdcall("RealizePalette", 355, 1, palette::realize_palette),
+    stdcall("SelectPalette", 372, 3, record::select_palette),
+    stdcall("RealizePalette", 355, 1, record::realize_palette),
     stdcall(
         "GetSystemPaletteEntries",
         299,
@@ -1705,13 +1973,13 @@ static APIS: &[Api] = &[
     stdcall("SetICMMode", 390, 2, nothing),
     stdcall("GetDeviceGammaRamp", 251, 2, gamma::get_device_gamma_ramp),
     stdcall("SetDeviceGammaRamp", 386, 2, gamma::set_device_gamma_ramp),
-    stdcall("StartDocA", 420, 2, nothing),
-    stdcall("EndDoc", 184, 1, nothing),
-    stdcall("StartPage", 422, 1, nothing),
-    stdcall("EndPage", 185, 1, nothing),
-    stdcall("AbortDoc", 105, 1, nothing),
-    stdcall("SetAbortProc", 373, 2, nothing),
-    stdcall("Escape", 199, 5, nothing),
+    stdcall("StartDocA", 420, 2, print::start_doc_a),
+    stdcall("EndDoc", 184, 1, print::end_doc_api),
+    stdcall("StartPage", 422, 1, print::start_page_api),
+    stdcall("EndPage", 185, 1, print::end_page_api),
+    stdcall("AbortDoc", 105, 1, print::abort_doc_api),
+    stdcall("SetAbortProc", 373, 2, print::set_abort_proc_api),
+    stdcall("Escape", 199, 5, record::escape_api),
     stdcall("ExtEscape", 203, 6, nothing),
     stdcall("ChoosePixelFormat", 118, 2, choose_pixel_format),
     stdcall("SetPixelFormat", 403, 3, set_pixel_format),
@@ -1729,14 +1997,42 @@ static APIS: &[Api] = &[
     stdcall("StrokePath", 426, 1, draw::stroke_path),
     stdcall("StrokeAndFillPath", 425, 1, draw::stroke_and_fill_path),
     stdcall("FlattenPath", 211, 1, draw::flatten_path),
-    stdcall("WidenPath", 435, 1, draw::flatten_path),
+    stdcall("WidenPath", 435, 1, draw::widen_path),
     stdcall("PathToRegion", 336, 1, draw::path_to_region),
     stdcall("GetPath", 288, 4, draw::get_path),
     stdcall("SetMetaFileBitsEx", 397, 2, metafile::set_meta_file_bits_ex),
     stdcall("GetMetaFileBitsEx", 276, 3, metafile::get_meta_file_bits_ex),
     stdcall("DeleteMetaFile", 175, 1, metafile::delete_meta_file),
-    stdcall("PlayMetaFile", 340, 2, metafile::play_meta_file),
+    stdcall("PlayMetaFile", 340, 2, record::play_meta_file),
     stdcall("GetAspectRatioFilterEx", 222, 2, dc::get_aspect_ratio_filter_ex),
+    stdcall("GetFontLanguageInfo", 260, 1, font::get_font_language_info),
+    // Stubs on Windows 98 SE, which fail with ERROR_CALL_NOT_IMPLEMENTED
+    // for every font and range and leave the buffer as it was
+    // (fixtures/probe-get-char-abc-widths-float). Smart Steps 3rd Grade
+    // calls the A one on its title screen.
+    stdcall("GetCharABCWidthsFloatA", 230, 4, not_implemented),
+    stdcall("GetCharABCWidthsFloatW", 231, 4, not_implemented),
+    // A stub on Windows 98 SE, for every font
+    // (fixtures/probe-get-char-abc-widths-w). Disney's Magic Artist
+    // Studio calls it as it lays out text.
+    stdcall("GetCharABCWidthsW", 232, 4, not_implemented),
+    stdcall("GetEnhMetaFileA", 252, 1, emf::get_enh_meta_file),
+    stdcall("SetEnhMetaFileBits", 387, 2, emf::set_enh_meta_file_bits),
+    stdcall("GetEnhMetaFileBits", 253, 3, emf::get_enh_meta_file_bits),
+    stdcall("GetEnhMetaFileHeader", 256, 3, emf::get_enh_meta_file_header),
+    stdcall("PlayEnhMetaFile", 338, 3, emf::play_enh_meta_file),
+    stdcall("DeleteEnhMetaFile", 174, 1, emf::delete_enh_meta_file),
+    stdcall("CreateMetaFileA", 157, 1, record::create_meta_file),
+    stdcall("CloseMetaFile", 122, 1, record::close_meta_file),
+    stdcall("CopyMetaFileA", 129, 2, record::copy_meta_file),
+    stdcall("CloseEnhMetaFile", 120, 1, record::close_enh_meta_file),
+    stdcall(
+        "GetEnhMetaFilePaletteEntries",
+        257,
+        3,
+        record::get_enh_meta_file_palette_entries,
+    ),
+    stdcall("SetWinMetaFileBits", 416, 4, convert::set_win_meta_file_bits),
 ];
 
 crate::state_fields!(Pen {
@@ -1746,7 +2042,8 @@ crate::state_fields!(Pen {
     ext,
     brush_style,
     hatch,
-    dashes
+    dashes,
+    log
 });
 crate::state_fields!(Pattern {
     width,
@@ -1783,7 +2080,8 @@ crate::state_fields!(Bitmap {
     display,
     dib,
     dc,
-    dimension
+    dimension,
+    fresh
 });
 crate::state_fields!(Palette {
     entries,
@@ -1805,9 +2103,12 @@ crate::state_fields!(State {
     system_owner,
     static_use,
     primary_palette,
-    last_realized
+    last_realized,
+    upload_colors,
+    deleted_dcs
 } skip {
-    kept_table
+    kept_table,
+    metafile_dcs
 });
 super::state_variants!(Kind {
     Pen { pen },
@@ -1819,4 +2120,81 @@ super::state_variants!(Kind {
     Dc { dc },
     ColorSpace { data },
     MetaFile { data },
+    EnhMetaFile { data, file },
+    MetaDc { meta },
 });
+
+#[cfg(test)]
+mod state_tests {
+    use super::*;
+    use crate::savestate::{Reader, State, Writer};
+
+    /// A pen in a W32 section of a version before 215, which had no
+    /// LOGPEN: its fields without `log`.
+    fn pen_before_215(w: &mut Writer, style: u32, width: i32, color: u32) {
+        style.save(w);
+        width.save(w);
+        color.save(w);
+        false.save(w);
+        0u32.save(w);
+        0u32.save(w);
+        Vec::<u32>::new().save(w);
+    }
+
+    /// Pens of a state saved before 215 (at 212, before the Winsock
+    /// stream handles, or at 214, the last version before 215) load
+    /// without a LOGPEN, and the bytes after one are the next pen's: read
+    /// as a LOGPEN, the second pen's style would be the first's LOGPEN
+    /// length.
+    #[test]
+    fn pens_of_a_state_before_215_load_without_a_logpen() {
+        for version in [212, 214] {
+            let mut w = Writer::new();
+            w.section(b"TEST", version, |w| {
+                pen_before_215(w, PS_SOLID, 3, 0x12_3456);
+                pen_before_215(w, PS_DOT, 1, 0xFF);
+            });
+            let mut r = Reader::new(&w.buf);
+            let mut r = r.section_of(b"TEST", &[version, 215]).unwrap();
+            let (mut a, mut b) = (Pen::default(), Pen::default());
+            a.load(&mut r).unwrap();
+            b.load(&mut r).unwrap();
+            assert!(r.is_empty(), "version {version}");
+            assert_eq!(a.log(), [PS_SOLID, 3, 0, 0x12_3456]);
+            assert_eq!(b.log(), [PS_DOT, 1, 0, 0xFF]);
+        }
+    }
+
+    /// The pens of a state before 215 whose LOGPEN differs from their
+    /// drawn values get 98 SE's: the stock NULL_PEN 0 wide and white,
+    /// not the 1 wide and black it draws with, and an ExtCreatePen pen
+    /// its line style alone, as wide both ways ("stock NULL_PEN",
+    /// "ExtCreatePen geometric square miter dash: ... LOGPEN style
+    /// 00000001 width 4,4" in results-extpen-win98se-86box.txt).
+    #[test]
+    fn stock_and_ext_pens_of_a_state_before_215_give_98_ses_logpen() {
+        let null = Pen {
+            style: PS_NULL,
+            width: 1,
+            ..Pen::default()
+        };
+        assert_eq!(null.log_of(Some(NULL_PEN as usize)), [PS_NULL, 0, 0, 0xFF_FFFF]);
+        assert_eq!(null.log_of(None), [PS_NULL, 1, 0, 0]);
+        let ext = Pen {
+            style: PS_GEOMETRIC | PS_DASH | 0x200 | 0x2000,
+            width: 4,
+            color: 0x12_3456,
+            ext: true,
+            ..Pen::default()
+        };
+        assert_eq!(ext.log_of(None), [PS_DASH, 4, 4, 0x12_3456]);
+        let cosmetic = Pen {
+            style: PS_SOLID,
+            width: 1,
+            color: 0x56_3412,
+            ext: true,
+            ..Pen::default()
+        };
+        assert_eq!(cosmetic.log_of(None), [PS_SOLID, 0, 0, 0x56_3412]);
+    }
+}

@@ -1,5 +1,5 @@
-//! The DDE Management Library (DDEML) and the helpers of raw DDE
-//! messages (PackDDElParam and the rest).
+//! The DDE Management Library (DDEML), and the system's state of raw DDE
+//! messages' lParams (ddelparam.rs).
 //!
 //! DDEML's string handles, data handles, instances and conversations
 //! are the system's, kept here. A data handle's bytes are kept here too,
@@ -145,6 +145,9 @@ pub struct State {
     xacts: Since<DDE_SAVED, Vec<Option<Xact>>>,
     /// The id the last asynchronous transaction got.
     last_xact: Since<DDE_SAVED, u32>,
+    /// The entries of raw DDE messages' lParams. They are kept here, as
+    /// this state is the system's, and saved.
+    pub(super) lparams: Since<{ super::ddelparam::LPARAMS_SAVED }, super::ddelparam::Table>,
 }
 
 crate::state_fields!(Instance {
@@ -188,7 +191,8 @@ crate::state_fields!(State {
     data,
     convs,
     xacts,
-    last_xact
+    last_xact,
+    lparams
 });
 
 fn state(cpu: &mut Cpu) -> &mut State {
@@ -220,8 +224,10 @@ fn set_dde_error(cpu: &mut Cpu, id: u32, error: u32) {
     }
 }
 
-/// The process `pid` ended: its instances, and their handles, go.
+/// The process `pid` ended: its instances, and their handles, go, and so
+/// do the DDE lParams it packed and didn't post, or was to read.
 pub fn process_ended(cpu: &mut Cpu, pid: u32) {
+    super::ddelparam::process_ended(cpu, pid);
     let ids: Vec<u32> = state(cpu)
         .instances
         .iter()
@@ -353,17 +359,18 @@ fn string_handle(cpu: &mut Cpu, text: &str) -> u32 {
 
 /// The Unicode string at `at` as ANSI.
 fn wide_at(cpu: &mut Cpu, at: u32) -> Option<String> {
-    let mut bytes = Vec::new();
+    let mut units = Vec::new();
     loop {
-        let p = at + 2 * bytes.len() as u32;
-        if bytes.len() > 0x8000 || !cpu.bus.guest_probe(p, 2, false) {
+        let p = at + 2 * units.len() as u32;
+        if units.len() > 0x8000 || !cpu.bus.guest_probe(p, 2, false) {
             return None;
         }
         match cpu.bus.guest_read_16(p) {
             0 => break,
-            c => bytes.push(if c < 0x100 { c as u8 } else { b'?' }),
+            c => units.push(c),
         }
     }
+    let bytes = crate::win32::nls::ansi(cpu).encode(&units);
     Some(crate::dosstr::from_bytes(&bytes))
 }
 
@@ -1170,7 +1177,7 @@ fn folder_size(cpu: &Cpu) -> (i32, i32) {
 }
 
 /// The open folder window titled `title`, if there is one.
-fn folder_window(cpu: &Cpu, title: &[u8]) -> Option<u32> {
+pub(super) fn folder_window(cpu: &Cpu, title: &[u8]) -> Option<u32> {
     let state = &cpu.bus.win32.user;
     state.top_levels().into_iter().find(|&h| {
         super::class::is_class(state, h, FOLDER_CLASS)
@@ -1225,7 +1232,10 @@ pub fn open_windows(cpu: &mut Cpu, titles: Vec<String>) -> Option<u32> {
 
 /// The task of `open_windows`: variable 0 the number of windows, 1 the
 /// size of the strings (the titles, then the class), the strings after.
-pub fn step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
+pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
+    if t.step != 0 && value != 0 && super::class::is_class(super::user(cpu), value, FOLDER_CLASS) {
+        super::group::opened(cpu, value);
+    }
     let count = t.var(0);
     let n = t.step as u32;
     if n >= count {
@@ -1244,6 +1254,7 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
     }
     let title = cpu.bus.guest_read_asciiz(at, 0x1000);
     if let Some(hwnd) = folder_window(cpu, &title) {
+        super::group::opened(cpu, hwnd);
         let foreground = super::address_of(cpu, "SetForegroundWindow");
         return Next::call(foreground, &[hwnd], t.step + 1);
     }
@@ -1272,105 +1283,4 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
         0,
     ];
     Next::call(create, &args, t.step + 1)
-}
-
-fn is_global(msg: u32) -> bool {
-    matches!(msg, WM_DDE_ACK | WM_DDE_ADVISE | WM_DDE_DATA | WM_DDE_POKE)
-}
-
-/// PackDDElParam(message, low, high): for the messages whose lParam is
-/// two 32-bit values, a global block holding them, as Windows NT and
-/// Windows 98 pack them.
-pub fn pack_dde_lparam(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let [msg, lo, hi] = args[..] else {
-        return Some(0);
-    };
-    if is_global(msg) {
-        const GMEM_DDESHARE: u32 = 0x2000;
-        let block = crate::win32::kernel32::global_alloc(cpu, GMEM_DDESHARE, 8);
-        let at = crate::win32::kernel32::global_address(cpu, block);
-        if at == 0 {
-            return Some(0);
-        }
-        cpu.bus.guest_write_32(at, lo);
-        cpu.bus.guest_write_32(at + 4, hi);
-        return Some(block);
-    }
-    if msg == WM_DDE_EXECUTE {
-        return Some(hi);
-    }
-    Some((lo & 0xFFFF) | hi << 16)
-}
-
-/// The two values in the global block `lparam` that PackDDElParam made,
-/// if it is one.
-pub(super) fn unpacked(cpu: &mut Cpu, lparam: u32) -> Option<(u32, u32)> {
-    let at = if lparam == 0 {
-        0
-    } else {
-        crate::win32::kernel32::global_address(cpu, lparam)
-    };
-    if at == 0 || !cpu.bus.guest_probe(at, 8, false) {
-        return None;
-    }
-    Some((cpu.bus.guest_read_32(at), cpu.bus.guest_read_32(at + 4)))
-}
-
-/// UnpackDDElParam(message, lParam, low, high).
-pub fn unpack_dde_lparam(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let [msg, lparam, lo_out, hi_out] = args[..] else {
-        return Some(0);
-    };
-    let (lo, hi, ok) = if is_global(msg) {
-        match unpacked(cpu, lparam) {
-            Some((lo, hi)) => (lo, hi, true),
-            None => (0, 0, false),
-        }
-    } else if msg == WM_DDE_EXECUTE {
-        (0, lparam, true)
-    } else {
-        (lparam & 0xFFFF, lparam >> 16, true)
-    };
-    for (out, v) in [(lo_out, lo), (hi_out, hi)] {
-        if out != 0 && cpu.bus.guest_probe(out, 4, true) {
-            cpu.bus.guest_write_32(out, v);
-        }
-    }
-    Some(ok as u32)
-}
-
-/// FreeDDElParam(message, lParam): a packed block freed.
-pub fn free_dde_lparam(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    if is_global(args[0]) && args[1] != 0 {
-        crate::win32::kernel32::global_free(cpu, args[1]);
-    }
-    Some(1)
-}
-
-/// ReuseDDElParam(lParam, message in, message out, low, high).
-pub fn reuse_dde_lparam(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let [lparam, msg_in, msg_out, lo, hi] = args[..] else {
-        return Some(0);
-    };
-    if !is_global(msg_in) {
-        return pack_dde_lparam(cpu, &[msg_out, lo, hi]);
-    }
-    if is_global(msg_out) {
-        if lparam == 0 {
-            return Some(0);
-        }
-        let at = crate::win32::kernel32::global_address(cpu, lparam);
-        if at == 0 || !cpu.bus.guest_probe(at, 8, true) {
-            return Some(0);
-        }
-        cpu.bus.guest_write_32(at, lo);
-        cpu.bus.guest_write_32(at + 4, hi);
-        return Some(lparam);
-    }
-    free_dde_lparam(cpu, &[msg_in, lparam]);
-    if msg_out == WM_DDE_EXECUTE {
-        Some(hi)
-    } else {
-        Some((lo & 0xFFFF) | hi << 16)
-    }
 }

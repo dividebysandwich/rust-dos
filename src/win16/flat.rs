@@ -30,10 +30,20 @@
 //! other's writes, as in Windows 95, where the two are one address
 //! space.
 //!
-//! The other direction ("SL01", 16-bit code calling 32-bit code) is
-//! joined as Windows 95 joins it, but its calls fail as Windows 95's
-//! fail when the Win32 side isn't there: the 16-bit function returns
-//! the error value its thunk data has for it.
+//! The other direction ("SL01", 16-bit code calling 32-bit code) runs
+//! as Windows 98 runs it, on the Win32 thread that waits for the 16-bit
+//! code: C16ThkSL01 makes that thread call the target, while the client
+//! task waits in Win16Serve, where it runs the target's own calls of
+//! 16-bit code. With no Win32 thread waiting for the client, or no
+//! ThunkConnect32 of the thread's process, the call fails as Windows
+//! 98's fails with no ThunkConnect32: the 16-bit function returns the
+//! error value its thunk data has for it, its arguments taken off.
+//!
+//! 16-bit code a client runs for a Win32 process can set a selector's
+//! base to an address of that process's own memory, which Windows 9x's
+//! one address space lets it read and write. The selector's base is
+//! then a window of the Win16 process's address space that maps the
+//! process's pages there (`based_window`).
 //!
 //! Win32s's Universal Thunks (universal.rs) run on the same clients.
 
@@ -41,7 +51,7 @@ use super::thunk::{self, EAX, EBX, ECX, EDI, EDX, ESI, ESP};
 use super::{ldt, module};
 use crate::cpu::{Cpu, Seg};
 use crate::dpmi::Context;
-use crate::win32::memory::{PAGE, PRESENT, SHARED, SYSTEM, USER, WRITABLE};
+use crate::win32::memory::{FIRST_USER_PAGE, PAGE, PRESENT, SHARED, SYSTEM, USER, WRITABLE};
 use crate::win32::thread::Wait;
 
 /// What a request of a Win32 thread to its client is.
@@ -58,6 +68,16 @@ pub const CALLBACK_EX: u8 = 4;
 pub const FT_CALL: u8 = 5;
 /// UTRegister's (universal.rs): load a 16-bit DLL and call its UTInit.
 pub const UT_REGISTER: u8 = 6;
+/// ThunkInitLS's: load a 16-bit DLL and look up its thunk data.
+pub const INIT_LS: u8 = 7;
+
+/// The W32 save-state version that added 16-bit code's calls of 32-bit
+/// code (`Link::joined`, `State::backs`) and the windows of selectors
+/// based at a Win32 process's memory (`Alias::based`).
+pub const SL_SAVED: u16 = 126;
+
+/// The W32 version that records what still uses a Win32 alias window.
+pub const ALIAS_USERS_SAVED: u16 = 152;
 
 /// The bytes of a thunk block's header: magic and checksum.
 const HEADER: usize = 8;
@@ -74,9 +94,9 @@ pub struct Client {
     pub pid: u32,
     /// The task's thread.
     pub tid: u32,
-    /// The 16-bit DLLs its ThunkConnect32s and LoadLibrary16s loaded, a
-    /// reference for each call, which go at a FreeLibrary16 or when it
-    /// ends.
+    /// The 16-bit DLLs its ThunkConnect32s, ThunkInitLSs and
+    /// LoadLibrary16s loaded, a reference for each call, which go at a
+    /// FreeLibrary16 or when it ends.
     pub modules: Vec<u16>,
     /// The requests waiting, and the one the task runs.
     pub queue: Vec<Request>,
@@ -85,8 +105,9 @@ pub struct Client {
 
 /// A Win32 thread's request: a call of a 16-bit function (`CALL` from
 /// QT_Thunk, `CALLBACK` and `CALLBACK_EX` from WOW32 and the Universal
-/// Thunks), a ThunkConnect32 (`CONNECT`), a LoadLibrary16 (`LOAD`) or a
-/// UTRegister (`UT_REGISTER`). The thread waits until it is done.
+/// Thunks), a ThunkConnect32 (`CONNECT`), a LoadLibrary16 (`LOAD`), a
+/// UTRegister (`UT_REGISTER`) or a ThunkInitLS (`INIT_LS`). The thread
+/// waits until it is done.
 #[derive(Clone, Debug, Default)]
 pub struct Request {
     pub kind: u8,
@@ -102,12 +123,14 @@ pub struct Request {
     pub sp: u32,
     /// CONNECT: the 32-bit thunk data, the names of the 16-bit DLL and
     /// its thunk data and the directory to look for it in, and the
-    /// module loaded. LOAD: the DLL's name, an empty one and the
-    /// directory, and the module loaded. CALLBACK_EX: where DX:AX
-    /// goes, or 0. FT_CALL: the mask of the arguments mapped.
+    /// module loaded; for SL01 thunk data, `target` is where its table
+    /// of 32-bit targets is (`thunk_connect32`). LOAD: the DLL's name, an
+    /// empty one and the directory, and the module loaded. CALLBACK_EX:
+    /// where DX:AX goes, or 0. FT_CALL: the mask of the arguments mapped.
     /// UT_REGISTER: where the thunk's address goes, the names of the DLL,
     /// an empty one, the directory, UTInit (empty for none) and UTProc,
-    /// and the module loaded.
+    /// and the module loaded. INIT_LS: where the thunk's address goes,
+    /// and the names and the module as CONNECT has them.
     pub data32: u32,
     pub names: Vec<String>,
     pub module: u16,
@@ -118,7 +141,10 @@ pub struct Request {
 
 /// A window of the process `owner`'s address space mapping the pages
 /// at `address` of the process `source`: `pages` of them from `window`.
-/// A MapLS alias has the Win16 selector `selector`.
+/// A MapLS alias has the Win16 selector `selector`. A `based` one is the
+/// window of a selector whose base 16-bit code set to `address`
+/// (`based_window`), and the selector isn't the alias's to free. A
+/// window into the Win16 process has no selector of its own.
 #[derive(Clone, Debug, Default)]
 pub struct Alias {
     pub owner: u32,
@@ -127,17 +153,68 @@ pub struct Alias {
     pub pages: u32,
     pub address: u32,
     pub selector: u16,
+    pub based: crate::savestate::Since<SL_SAVED, bool>,
+    /// Old, untracked windows might have been returned by MapSL and
+    /// stay until the process exits, just as on the build that made
+    /// them. Windows in the Win16 process don't use this field.
+    users: crate::savestate::Since<ALIAS_USERS_SAVED, Option<AliasUsers>>,
+}
+
+#[derive(Clone, Debug, Default)]
+struct AliasUsers {
+    /// MapSL returned a pointer with no known allocation lifetime.
+    flat: bool,
+    /// Bases of global heap allocations referred to by flat pointers.
+    blocks: Vec<u32>,
+    /// Selectors of the owning Win32 process that base here.
+    selectors: Vec<u16>,
+}
+
+impl AliasUsers {
+    fn is_empty(&self) -> bool {
+        !self.flat && self.blocks.is_empty() && self.selectors.is_empty()
+    }
+}
+
+#[derive(Clone, Copy)]
+enum AliasUse {
+    Flat,
+    Block(u32),
+    Selector(u16),
 }
 
 /// A 16-bit to 32-bit thunk's data ThunkConnect16 joined: the 16-bit
-/// block's address.
+/// block's address, and the Win32 processes whose ThunkConnect32 joined
+/// it, with the address of the table of targets in each: (process id,
+/// table).
 #[derive(Clone, Debug, Default)]
 pub struct Link {
     pub data16: u32,
+    pub joined: crate::savestate::Since<SL_SAVED, Vec<(u32, u32)>>,
+}
+
+/// A call of 16-bit code's of a 32-bit target (`call_target`): the
+/// client task whose 16-bit code made it (its thread, 0 once it ended)
+/// waits in Win16Serve, and the Win32 thread `tid` of the process `pid`,
+/// which waited for the client's `request`, runs the target. `ctx` is
+/// that thread's context as it waited, which it waits with again once
+/// the target returns, and the client goes on with the request. `done`
+/// once the target returned, with DX:AX `value`; `error` is the value
+/// the 16-bit code gets if the thread ends first.
+#[derive(Clone, Debug, Default)]
+pub struct Back {
+    pub client: u32,
+    pub pid: u32,
+    pub tid: u32,
+    pub request: Request,
+    pub ctx: Context,
+    pub error: u32,
+    pub done: bool,
+    pub value: u32,
 }
 
 /// Run `f` with the process `pid`'s memory and the bus.
-fn with_memory<T>(
+pub(super) fn with_memory<T>(
     cpu: &mut Cpu,
     pid: u32,
     f: impl FnOnce(&mut crate::win32::memory::Memory, &mut crate::bus::Bus) -> T,
@@ -207,8 +284,16 @@ fn alias(
     let window = with_memory(cpu, owner, |m, bus| {
         let window = m.reserve(None, pages * PAGE, SHARED, SYSTEM)?;
         for (i, entry) in entries.iter().enumerate() {
-            if let Some(e) = entry {
-                m.map(bus, window + i as u32 * PAGE, *e, e & WRITABLE | USER)?;
+            if let Some(e) = entry
+                && m.map(bus, window + i as u32 * PAGE, *e, e & WRITABLE | USER).is_none()
+            {
+                for (j, prior) in entries[..i].iter().enumerate() {
+                    if prior.is_some() {
+                        m.take_entry(bus, window + j as u32 * PAGE);
+                    }
+                }
+                m.unreserve(window);
+                return None;
             }
         }
         Some(window)
@@ -226,6 +311,8 @@ fn alias(
         pages,
         address,
         selector,
+        based: Default::default(),
+        users: Default::default(),
     });
     Some(window + (address & (PAGE - 1)))
 }
@@ -235,17 +322,24 @@ fn alias(
 /// has one, is free again. The pin it took (`alias`, `refresh`) goes
 /// from each page the window maps and its source still has there; a page
 /// the source committed after the window last looked has no pin of its,
-/// and may have another alias's.
+/// and may have another alias's. A MapLS of the Win16 process's own
+/// memory has no window, only its selector (`map_ls_from`).
 fn unalias(cpu: &mut Cpu, i: usize) {
     let a = cpu.bus.win32.win16.aliases.remove(i);
+    let selector = if *a.based { 0 } else { a.selector };
+    if a.pages == 0 {
+        if a.selector != 0 {
+            free_selector(cpu, a.selector);
+        }
+        return;
+    }
     let mapped: Vec<(u32, u32)> = with_memory(cpu, a.owner, |m, bus| {
         let mut mapped = Vec::new();
         for page in 0..a.pages {
             let at = a.window + page * PAGE;
-            if let Some(e) = m.entry(bus, at).filter(|e| e & PRESENT != 0) {
-                mapped.push((page, e & !(PAGE - 1)));
+            if let Some(e) = m.take_entry(bus, at).filter(|e| e & PRESENT != 0) {
+                mapped.push((page, e));
             }
-            m.set_entry(bus, at, 0);
         }
         m.unreserve(a.window);
         mapped
@@ -253,18 +347,45 @@ fn unalias(cpu: &mut Cpu, i: usize) {
     .unwrap_or_default();
     let first = a.address & !(PAGE - 1);
     with_memory(cpu, a.source, |m, bus| {
-        for (page, frame) in mapped {
+        for (page, entry) in mapped {
             let lin = first.wrapping_add(page * PAGE);
             let now = m.entry(bus, lin);
-            if now.is_some_and(|e| e & PRESENT != 0 && e & !(PAGE - 1) == frame) {
+            if now.is_some_and(|e| e & PRESENT != 0 && (e ^ entry) & !(PAGE - 1) == 0) {
                 crate::win32::memory::unpin(bus, m.cr3, lin);
             }
+            pass_dirty(m, bus, lin, entry);
         }
     });
     cpu.tlb.flush();
-    if a.selector != 0 {
-        free_selector(cpu, a.selector);
+    if selector != 0 {
+        free_selector(cpu, selector);
     }
+}
+
+/// A window's entry for the page at `lin` of the process `m` goes: if
+/// 16-bit code wrote the page through it, which set the dirty bit of that
+/// entry only, the page's own entry gets it, also one that the process
+/// has since made read-only or PAGE_NOACCESS.
+fn pass_dirty(m: &crate::win32::memory::Memory, bus: &mut crate::bus::Bus, lin: u32, entry: u32) {
+    use crate::win32::memory::DIRTY;
+    if entry & PRESENT != 0 && entry & DIRTY != 0 {
+        m.note_written(bus, lin, entry & !(PAGE - 1));
+    }
+}
+
+/// Where the windows (`alias`) that cover the page at `lin` of the
+/// process `pid` map it: the process whose page tables have the window,
+/// and the address there. 16-bit code can write there, without the page's
+/// own entry saying so.
+pub fn windows_of(
+    win16: &super::State,
+    pid: u32,
+    lin: u32,
+) -> impl Iterator<Item = (u32, u32)> + '_ {
+    win16.aliases.iter().filter_map(move |a| {
+        let offset = lin.wrapping_sub(a.address & !(PAGE - 1));
+        (a.source == pid && offset / PAGE < a.pages).then(|| (a.owner, a.window + offset))
+    })
 }
 
 /// The `pages` pages from `first` of the process `source`, which an
@@ -288,11 +409,127 @@ fn free_selector(cpu: &mut Cpu, sel: u16) {
     cpu.bus.win32.win16.ldt.free(sel, 1);
 }
 
-/// The address in the process `owner` of `address` of the process
-/// `source`, if an alias without a selector has the whole of `len`
-/// bytes there.
-fn aliased(cpu: &Cpu, owner: u32, source: u32, address: u32, len: u32) -> Option<u32> {
-    cpu.bus.win32.win16.aliases.iter().find_map(|a| {
+// Selectors based at a Win32 process's memory.
+
+/// The base the Win16 selector `sel`, of `limit + 1` bytes, gets when
+/// 16-bit code sets its base to `base` (SetSelectorBase, INT 31h 0007h):
+/// for a client task running a Win32 process's request, an address of
+/// that process's private memory where the Win16 process has no
+/// committed page is a new window of the Win16 process's that maps the
+/// process's pages there, to the end of its region at `base`, as Windows
+/// 9x's one address space lets the 16-bit code reach them. Anything else
+/// stays `base`. Where the Win16 process has committed pages too, it
+/// says so in the log: the two processes' private memory can share
+/// addresses here, where on Windows 9x the Win16 heap is in the shared
+/// arena.
+pub(super) fn based_window(cpu: &mut Cpu, sel: u16, base: u32, limit: u32) -> u32 {
+    let pid = served_pid(cpu);
+    window_in(cpu, pid, sel, base, limit)
+}
+
+/// `based_window` for the memory of the process `pid`. A new limit
+/// (`dpmi::set_limit`) makes the window again in the process the old one
+/// mapped, whichever task sets it.
+pub(super) fn window_in(cpu: &mut Cpu, pid: u32, sel: u16, base: u32, limit: u32) -> u32 {
+    let win16 = cpu.bus.win32.win16.pid;
+    if pid == win16 || base >= SHARED {
+        return base;
+    }
+    let Some(end) = with_memory(cpu, pid, |m, _| m.region(base).map(|r| r.end())).flatten() else {
+        return base;
+    };
+    let len = (limit as u64 + 1).min((end - base) as u64) as u32;
+    let first = base & !(PAGE - 1);
+    let last = base + (len - 1);
+    let shared = with_memory(cpu, win16, |m, bus| {
+        (first..=last).step_by(PAGE as usize).any(|lin| {
+            m.entry(bus, lin)
+                .is_some_and(|e| e & PRESENT != 0 || crate::win32::memory::is_paged(e))
+        })
+    })
+    .unwrap_or(false);
+    if shared {
+        cpu.bus.log_string(&format!(
+            "[W16] Selector {:04X} based at {:08X}: an address that is both \
+             the Win16 process's and process {:X}'s, which stays the Win16 \
+             process's",
+            sel, base, pid
+        ));
+        return base;
+    }
+    let Some(at) = alias(cpu, pid, base, len, win16, sel) else {
+        return base;
+    };
+    if let Some(a) = cpu.bus.win32.win16.aliases.last_mut() {
+        *a.based = true;
+    }
+    at
+}
+
+/// The place in `State::aliases` of a window of the Win16 selector `sel`
+/// (`based_window`).
+fn window_of(cpu: &Cpu, sel: u16) -> Option<usize> {
+    let win16 = &cpu.bus.win32.win16;
+    win16
+        .aliases
+        .iter()
+        .position(|a| *a.based && a.selector | 3 == sel | 3 && a.owner == win16.pid)
+}
+
+/// Whether the selector still has the address recorded by the alias.
+/// A descriptor can be rebased while its old MapLS record remains. One
+/// that isn't present counts too: AllocSelector(0)'s gets its base and
+/// limit before its access rights. A freed one is 0, no alias's address.
+fn in_use(cpu: &Cpu, a: &Alias) -> bool {
+    let at = if a.pages == 0 {
+        a.address
+    } else {
+        a.window + (a.address & (PAGE - 1))
+    };
+    super::win16_ref(cpu).is_some_and(|p| ldt::base_of(ldt::read(cpu, p.system, a.selector)) == at)
+}
+
+/// The base 16-bit code set for the Win16 selector `sel`, if the
+/// selector's base is a window of it (`based_window`).
+pub(super) fn set_base_of(cpu: &Cpu, sel: u16) -> Option<u32> {
+    let win16 = &cpu.bus.win32.win16;
+    let ours = |a: &&Alias| *a.based && a.selector | 3 == sel | 3 && a.owner == win16.pid;
+    win16
+        .aliases
+        .iter()
+        .filter(ours)
+        .find(|a| in_use(cpu, a))
+        .map(|a| a.address)
+}
+
+/// The Win16 selector `sel`'s windows, if it has any, go: its base or
+/// limit changes, or it is freed. The base 16-bit code set for it and
+/// the process whose memory the window mapped, if its base is a window.
+pub(super) fn unbase(cpu: &mut Cpu, sel: u16) -> Option<(u32, u32)> {
+    let mut set = None;
+    while let Some(i) = window_of(cpu, sel) {
+        let a = &cpu.bus.win32.win16.aliases[i];
+        if in_use(cpu, a) {
+            set = Some((a.address, a.source));
+        }
+        unalias(cpu, i);
+    }
+    set
+}
+
+/// Find or make the Win32 window of a range of Win16 bytes and record
+/// its new user. Return both the translated address and the window's
+/// page-aligned beginning. A selector and a flat pointer to the same
+/// range can share a single window and pin.
+fn alias_for(
+    cpu: &mut Cpu,
+    owner: u32,
+    address: u32,
+    len: u32,
+    user: AliasUse,
+) -> Option<(u32, u32)> {
+    let source = cpu.bus.win32.win16.pid;
+    let existing = cpu.bus.win32.win16.aliases.iter().enumerate().find_map(|(i, a)| {
         let first = a.address & !(PAGE - 1);
         let end = first as u64 + (a.pages * PAGE) as u64;
         (a.owner == owner
@@ -300,8 +537,89 @@ fn aliased(cpu: &Cpu, owner: u32, source: u32, address: u32, len: u32) -> Option
             && a.selector == 0
             && address >= first
             && address as u64 + len as u64 <= end)
-            .then(|| a.window + (address - first))
-    })
+            .then(|| (i, a.window + (address - first)))
+    });
+    let (i, at) = match existing {
+        Some(pair) => pair,
+        None => {
+            let at = alias(cpu, source, address, len, owner, 0)?;
+            let aliases = &mut cpu.bus.win32.win16.aliases;
+            let i = aliases.len() - 1;
+            *aliases[i].users = Some(AliasUsers::default());
+            (i, at)
+        }
+    };
+    let a = &mut cpu.bus.win32.win16.aliases[i];
+    if let Some(users) = a.users.as_mut() {
+        match user {
+            AliasUse::Flat => users.flat = true,
+            AliasUse::Block(base) if !users.blocks.contains(&base) => users.blocks.push(base),
+            AliasUse::Selector(sel) if !users.selectors.contains(&sel) => users.selectors.push(sel),
+            _ => {}
+        }
+    }
+    Some((at, a.window))
+}
+
+/// Remove a user from each applicable alias, returning an unused
+/// window's reservation and its pins to their respective processes.
+fn release_users(cpu: &mut Cpu, mut release: impl FnMut(&Alias, &mut AliasUsers)) {
+    for i in (0..cpu.bus.win32.win16.aliases.len()).rev() {
+        let a = &mut cpu.bus.win32.win16.aliases[i];
+        let Some(mut users) = a.users.take() else {
+            continue;
+        };
+        release(a, &mut users);
+        if users.is_empty() {
+            unalias(cpu, i);
+        } else {
+            *a.users = Some(users);
+        }
+    }
+}
+
+/// A global heap allocation is gone (or moved). MapSL pointers to it
+/// are no longer valid, but another allocation may share the same page.
+pub(super) fn release_block(cpu: &mut Cpu, base: u32) {
+    release_users(cpu, |_, users| users.blocks.retain(|&b| b != base));
+}
+
+fn release_selector(cpu: &mut Cpu, pid: u32, sel: u16, keep: Option<u32>) {
+    release_users(cpu, |a, users| {
+        if a.owner == pid && Some(a.window) != keep {
+            users.selectors.retain(|&s| s != sel);
+        }
+    });
+}
+
+/// A new Win32 TIB can take an LDT entry that held a shared Win16
+/// selector. Keep its window if the running thread still has that
+/// selector cached. Installing a TIB doesn't reload the registers, and
+/// the thread can still use the old base until it reloads them.
+pub(crate) fn replace_shared_selector(cpu: &mut Cpu, system: u32, sel: u16) {
+    let win16 = cpu.bus.win32.win16.pid;
+    if win16 == 0 || ldt::index(sel) < ldt::FIRST {
+        return;
+    }
+    let Some(pid) = cpu
+        .bus
+        .win32
+        .processes
+        .iter()
+        .find_map(|p| (p.system == system && p.id != win16).then_some(p.id))
+    else {
+        return;
+    };
+    if cpu.pe()
+        && !cpu.v86()
+        && crate::win32::running(cpu).is_some_and(|p| p.id == pid)
+        && Seg::ALL
+            .iter()
+            .any(|&seg| cpu.seg_cache(seg).selector | 3 == sel | 3)
+    {
+        return;
+    }
+    release_selector(cpu, pid, sel | 7, None);
 }
 
 /// The windows of the aliases of the process `source`'s memory whose
@@ -347,7 +665,8 @@ pub(super) fn refresh(cpu: &mut Cpu, source: u32, sels: &[u16]) {
     // now, or None for a page the source no longer has. A decommitted
     // page lost its pin with its physical page, so a page the window maps
     // anew, or one committed again at the same physical page, is pinned
-    // again; a page the window still maps keeps the pin it has.
+    // again; a page the window still maps keeps the pin it has. The dirty
+    // bit of an entry that changes goes to the page's own (`pass_dirty`).
     let changes: Vec<(u32, Option<u32>)> = with_memory(cpu, source, |m, bus| {
         let mut changes = Vec::new();
         for (a, window) in aliases.iter().zip(&windows) {
@@ -362,10 +681,12 @@ pub(super) fn refresh(cpu: &mut Cpu, source: u32, sels: &[u16]) {
                         pin(bus, m.cr3, lin);
                     }
                     if (e ^ old) & WRITABLE != 0 {
+                        pass_dirty(m, bus, lin, old);
                         changes.push((at, Some(e)));
                     }
                     continue;
                 }
+                pass_dirty(m, bus, lin, old);
                 pin(bus, m.cr3, lin);
                 match m.entry(bus, lin).filter(|e| e & PRESENT != 0) {
                     Some(e) => changes.push((at, Some(e))),
@@ -412,6 +733,15 @@ pub(super) fn map_ls_from(cpu: &mut Cpu, pid: u32, ptr: u32) -> u32 {
         return 0;
     };
     let base = if pid == win16 {
+        // The Win16 process's own memory needs no window, but UnMapLS
+        // finds the selector to free among the aliases.
+        cpu.bus.win32.win16.aliases.push(Alias {
+            owner: win16,
+            source: win16,
+            address: ptr,
+            selector: sel,
+            ..Alias::default()
+        });
         Some(ptr)
     } else {
         alias(cpu, pid, ptr, 0x1_0000, win16, sel)
@@ -461,17 +791,16 @@ pub(super) fn free_tiles(cpu: &mut Cpu, sel: u16, len: u32) {
     }
 }
 
-/// UnMapLS: the selector of a 16:16 pointer MapLS made is free again.
+/// UnMapLS: the selector of a 16:16 pointer MapLS made is free again. A
+/// window of a selector 16-bit code based (`based_window`) isn't
+/// MapLS's, and stays.
 pub fn unmap_ls(cpu: &mut Cpu, segptr: u32) {
     let sel = (segptr >> 16) as u16;
     if sel == 0 {
         return;
     }
-    let aliases = &cpu.bus.win32.win16.aliases;
-    if let Some(i) = aliases
-        .iter()
-        .position(|a| a.selector != 0 && a.selector | 3 == sel | 3)
-    {
+    let mapped = |a: &Alias| a.selector != 0 && !*a.based && a.selector | 3 == sel | 3;
+    if let Some(i) = cpu.bus.win32.win16.aliases.iter().position(mapped) {
         unalias(cpu, i);
     }
 }
@@ -491,16 +820,8 @@ pub(super) fn map_sl_for(cpu: &mut Cpu, pid: u32, segptr: u32) -> u32 {
     if sel == 0 {
         return 0;
     }
-    // A pointer MapLS made for the process's own memory.
-    if let Some(a) = cpu
-        .bus
-        .win32
-        .win16
-        .aliases
-        .iter()
-        .find(|a| a.selector != 0 && a.selector | 3 == sel | 3 && a.source == pid)
-    {
-        return a.address.wrapping_add(offset);
+    if let Some(base) = base_in(cpu, pid, sel) {
+        return base.wrapping_add(offset);
     }
     let win16 = cpu.bus.win32.win16.pid;
     let Some((base, limit, _)) = super::selector_base(cpu, sel) else {
@@ -510,14 +831,150 @@ pub(super) fn map_sl_for(cpu: &mut Cpu, pid: u32, segptr: u32) -> u32 {
         return base.wrapping_add(offset);
     }
     let len = limit.saturating_add(1);
-    let at = match aliased(cpu, pid, win16, base, len) {
-        Some(at) => at,
-        None => match alias(cpu, win16, base, len, pid, 0) {
-            Some(at) => at,
-            None => return 0,
-        },
+    let heap = &cpu.bus.win32.win16.heap;
+    let block = if offset < len {
+        heap.containing_block(base, len).or_else(|| {
+            let (block, exact) = super::global::heap_tile(cpu, sel, base, limit)?;
+            (offset < exact && heap.containing_block(base, exact) == Some(block)).then_some(block)
+        })
+    } else {
+        None
     };
-    at.wrapping_add(offset)
+    let user = block.map_or(AliasUse::Flat, AliasUse::Block);
+    alias_for(cpu, pid, base, len, user).map_or(0, |(at, _)| at.wrapping_add(offset))
+}
+
+/// The original address of a selector whose window still maps `pid`'s
+/// own memory.
+fn base_in(cpu: &Cpu, pid: u32, sel: u16) -> Option<u32> {
+    let win16 = &cpu.bus.win32.win16;
+    win16.aliases.iter().find_map(|a| {
+        (a.owner == win16.pid
+            && a.selector != 0
+            && a.selector | 3 == sel | 3
+            && a.source == pid
+            && in_use(cpu, a))
+        .then_some(a.address)
+    })
+}
+
+// Win16 selectors in Win32 processes.
+
+/// Code of the running Win32 process loaded the Win16 selector `sel`
+/// into a segment register, and its #GP named the selector, as the
+/// process's own LDT has nothing there. Windows 9x has one LDT for every
+/// process, so the 16-bit selectors a thunk hands to 32-bit code work
+/// there: SciTech's PMPRO32.DLL (WinQuake) copies to the block its 16-bit
+/// half got from GlobalDOSAlloc through that block's selector (#3410).
+/// The process's LDT gets the Win16 process's descriptor
+/// (`shared_desc`), and `reshare` keeps it the same from then on. True
+/// when the instruction can run again.
+pub fn share_selector(cpu: &mut Cpu, sel: u16) -> bool {
+    let sel = sel | 7;
+    let win16 = cpu.bus.win32.win16.pid;
+    let Some(p) = crate::win32::running(cpu) else {
+        return false;
+    };
+    let (pid, system, own) = (p.id, p.system, owns_entry(p, sel));
+    if win16 == 0 || pid == win16 || own || !cpu.bus.win32.win16.ldt.is_allocated(sel) {
+        return false;
+    }
+    // A descriptor there already isn't missing: the #GP has another cause.
+    if ldt::read(cpu, system, sel) != 0 {
+        return false;
+    }
+    let Some((desc, _)) = shared_desc(cpu, pid, sel) else {
+        return false;
+    };
+    ldt::write_desc(cpu, system, sel, desc);
+    true
+}
+
+/// Whether the Win32 process `p` has its own descriptor at `sel`'s place
+/// in its LDT: the TIB selector of one of its threads, which run on past
+/// `ldt::FIRST` once it has more than 88 of them.
+fn owns_entry(p: &crate::win32::Process, sel: u16) -> bool {
+    p.threads.iter().any(|t| t.selector | 7 == sel | 7)
+}
+
+/// The descriptor the process `pid` gets for the Win16 selector `sel`:
+/// the Win16 process's, its base where the process sees the same bytes.
+/// User pages in the first megabyte are at the same addresses in both.
+/// A bounded data segment covering BIOS data needs a window because
+/// those low pages are supervisor-only at their original linear
+/// addresses. A flat segment still keeps its base at zero. Other
+/// segments use a window too, the shared arena included, as the Win16
+/// process has its own page tables. A selector whose window still
+/// maps the process's own memory uses that memory's base. The window,
+/// if used, is also returned.
+/// None when the selector isn't present, or when no window of its size
+/// fits in the process: its load then faults as before.
+fn shared_desc(cpu: &mut Cpu, pid: u32, sel: u16) -> Option<(u64, Option<u32>)> {
+    let system = super::win16_ref(cpu)?.system;
+    let desc = ldt::read(cpu, system, sel);
+    if desc & 1 << 47 == 0 {
+        return None;
+    }
+    let (base, limit) = (ldt::base_of(desc), ldt::limit_of(desc));
+    let low = (base as u64 + limit as u64) < 0x10_0000;
+    // The limit describes the end only for an expand-up segment.
+    let data_up = (desc >> 40) & 0x1C == 0x10;
+    let guarded = low && data_up && base < FIRST_USER_PAGE * PAGE;
+    let (at, window) = if !guarded && (low || base == 0) {
+        (base, None)
+    } else if let Some(base) = base_in(cpu, pid, sel) {
+        (base, None)
+    } else {
+        let sel = sel | 7;
+        let (at, window) =
+            alias_for(cpu, pid, base, limit.saturating_add(1), AliasUse::Selector(sel))?;
+        (at, Some(window))
+    };
+    let rest = desc & !(0xFFFF_0000 | 0xFF << 32 | 0xFF << 56);
+    let at = at as u64;
+    let translated = rest | (at & 0xFFFF) << 16 | (at >> 16 & 0xFF) << 32 | (at >> 24) << 56;
+    Some((translated, window))
+}
+
+/// The Win16 selector `sel`'s descriptor changed (`ldt::write_desc`): the
+/// Win32 processes that were given it (`share_selector`) get the new one,
+/// or none once it is freed, as all of them see Windows 9x's one LDT
+/// change. A process loads it again from its LDT when its thread runs
+/// next (`system::load_context`). A process's own descriptor there (a
+/// thread's TIB, `owns_entry`) stays.
+pub(super) fn reshare(cpu: &mut Cpu, sel: u16) {
+    let sel = sel | 7;
+    let win16 = cpu.bus.win32.win16.pid;
+    let processes: Vec<(u32, u32)> = cpu
+        .bus
+        .win32
+        .processes
+        .iter()
+        .filter(|p| p.id != win16 && p.system != 0 && !owns_entry(p, sel))
+        .map(|p| (p.id, p.system))
+        .collect();
+    for (pid, system) in processes {
+        if ldt::read(cpu, system, sel) == 0 {
+            continue;
+        }
+        let allocated = cpu.bus.win32.win16.ldt.is_allocated(sel);
+        let next = if allocated {
+            shared_desc(cpu, pid, sel)
+        } else {
+            None
+        };
+        let keep = next.and_then(|(_, window)| window);
+        release_selector(cpu, pid, sel, keep);
+        // If a window wouldn't fit while the old one was still there,
+        // try again once its now-unused reservation may be free.
+        let next = if next.is_none() && allocated {
+            shared_desc(cpu, pid, sel)
+        } else {
+            next
+        };
+        let desc = next.map_or(0, |(desc, _)| desc);
+        ldt::write_desc(cpu, system, sel, desc);
+    }
 }
 
 // KERNEL32's functions.
@@ -528,6 +985,9 @@ pub(super) fn map_sl_for(cpu: &mut Cpu, pid: u32, segptr: u32) -> u32 {
 /// while the Win16 side loads; it gets 1, or 0 when the two don't join.
 pub fn thunk_connect32(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (data32, name_at, dll16_at, reason) = (args[0], args[1], args[2], args[5]);
+    if reason == 0 {
+        detach(cpu, data32);
+    }
     if reason != 1 {
         return Some(1);
     }
@@ -539,6 +999,14 @@ pub fn thunk_connect32(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     let dll16 = guest_string(cpu, dll16_at);
     let name16 = guest_string(cpu, name_at);
+    // Windows 98 reads target N of a 16-bit to 32-bit thunk at the name
+    // plus the DWORD at the block's +20h, plus 4N: the thunk compiler's
+    // table of targets is before the name, which is in its code.
+    let table = if magic == b"SL01" {
+        name_at.wrapping_add(cpu.bus.guest_read_32(data32.wrapping_add(0x20)))
+    } else {
+        0
+    };
     let pid = running_pid(cpu);
     // The 16-bit DLL is looked for beside the 32-bit DLL that has the
     // thunk data, as well as where LoadLibrary looks.
@@ -565,12 +1033,105 @@ pub fn thunk_connect32(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         Request {
             kind: CONNECT,
             tid,
+            target: table,
             data32,
             names: vec![dll16, name16, dir],
             ..Request::default()
         },
     );
     None
+}
+
+/// ThunkInitLS(thunk, 16-bit thunk data's name, length, 16-bit DLL,
+/// 32-bit DLL), ordinal 43: the older thunk compiler's 32-bit to 16-bit
+/// thunks, which Windows 95's own DLLs use (its COMDLG32.DLL calls it
+/// from its entry point with COMMDLG.DLL and DlgThkConnectionDataLS, and
+/// fails to load when it gets 0). The 16-bit DLL is loaded and its thunk
+/// data looked up, and the calling thread waits meanwhile. Windows 98
+/// SE's returns 0 and leaves the thunk as it was when the DLL can't be
+/// loaded, with the last error the load gives (2 for a DLL that isn't
+/// there), and when the DLL has no export of that name, with the last
+/// error as it was (fixtures/probe-thunkinitls). The built-in 16-bit
+/// DLLs have no such thunk data, so the calls through these thunks
+/// (Common32ThkLS) aren't here: thunk data that is there fails too, with
+/// a line in the log (#3877).
+pub fn thunk_init_ls(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let (thunk, name_at, dll16_at) = (args[0], args[1], args[3]);
+    let dll16 = guest_string(cpu, dll16_at);
+    let name16 = guest_string(cpu, name_at);
+    let pid = running_pid(cpu);
+    // Looked for beside the 32-bit DLL that called it, as ThunkConnect32's
+    // 16-bit DLL is.
+    let dir = crate::win32::running(cpu)
+        .and_then(|p| {
+            p.modules
+                .iter()
+                .find(|m| thunk.wrapping_sub(m.base) < m.size)
+                .map(|m| crate::win32::loader::directory_of(&m.path))
+        })
+        .unwrap_or_default();
+    let Some(tid) = crate::win32::running(cpu)
+        .and_then(|p| p.current_thread())
+        .map(|t| t.id)
+    else {
+        return Some(0);
+    };
+    if ensure_client(cpu, pid).is_none() {
+        return Some(0);
+    }
+    post(
+        cpu,
+        pid,
+        Request {
+            kind: INIT_LS,
+            tid,
+            data32: thunk,
+            names: vec![dll16, name16, dir],
+            ..Request::default()
+        },
+    );
+    None
+}
+
+/// The ThunkInitLS of the client `c`, whose 16-bit DLL is loaded: 0, as
+/// `thunk_init_ls` says, with the reason in the log.
+fn init_ls(cpu: &mut Cpu, c: usize) -> u32 {
+    let Some(request) = cpu.bus.win32.win16.clients.get(c).and_then(|c| c.current.clone())
+    else {
+        return 0;
+    };
+    let (dll, name) = (&request.names[0], &request.names[1]);
+    let found = module::ordinal_of(cpu, request.module, name)
+        .map(|o| module::entry_point(cpu, request.module, o))
+        .is_some_and(|e| e != 0);
+    let why = if found {
+        "the older thunk compiler's 32-bit to 16-bit thunks aren't supported yet"
+    } else {
+        "it has no thunk data of that name"
+    };
+    cpu.bus.log_string(&format!(
+        "[W16] ThunkInitLS with {} and {}: {}",
+        dll, name, why
+    ));
+    0
+}
+
+/// ThunkConnect32 at DLL_PROCESS_DETACH, with the thunk data `data32`:
+/// for SL01 thunk data, the running process's table of targets goes from
+/// the thunk data's link, as its 32-bit DLL is unloaded. The 16-bit
+/// code's calls fail from then on, as with no ThunkConnect32, where they
+/// would otherwise read the table in memory the DLL no longer has.
+fn detach(cpu: &mut Cpu, data32: u32) {
+    if guest_bytes(cpu, data32, 4) != b"SL01" {
+        return;
+    }
+    let pid = running_pid(cpu);
+    // The link's place plus 1, which `connect` wrote there.
+    let l = cpu.bus.guest_read_32(data32.wrapping_add(0x0C)) as usize;
+    let links = &mut cpu.bus.win32.win16.links;
+    if let Some(link) = l.checked_sub(1).and_then(|l| links.get_mut(l)) {
+        link.joined.retain(|&(p, _)| p != pid);
+    }
 }
 
 /// QT_Thunk: call the 16-bit function at EDX with the arguments the
@@ -1015,9 +1576,13 @@ pub fn map_sl_api(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// UnMapSLFixArray(count, array): MapSLFix's segments needn't stay
-/// where they are any more, which they always do.
-pub fn unmap_sl_fix_array(_: &mut Cpu, _: &[u32]) -> Option<u32> {
-    Some(0)
+/// where they are any more, which they always do. It keeps EAX, as
+/// Windows 98's does (Wine's too, written in assembly for that): the
+/// thunk compiler's 32-bit code for a 16-bit to 32-bit thunk calls it
+/// after it has put the target's result in EAX and EDX, and returns that
+/// to the 16-bit code as DX:AX.
+pub fn unmap_sl_fix_array(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    Some(cpu.eax())
 }
 
 /// SMapLS, a register function: EAX mapped as MapLS maps it, EDX the
@@ -1231,6 +1796,9 @@ pub fn serve(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
         );
         return None;
     };
+    if resume_back(cpu, c, tid) {
+        return None;
+    }
     let client = &mut cpu.bus.win32.win16.clients[c];
     if client.current.is_none() && !client.queue.is_empty() {
         let request = client.queue.remove(0);
@@ -1249,6 +1817,36 @@ pub fn serve(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     None
 }
 
+/// If the client `c`, whose task's thread is `tid`, waits for the
+/// 32-bit target its 16-bit code called last (`call_target`), and it
+/// returned: the client goes on with the request it ran, its 16-bit code
+/// with what the target returned. Whether it did.
+fn resume_back(cpu: &mut Cpu, c: usize, tid: u32) -> bool {
+    let win16 = &mut cpu.bus.win32.win16;
+    if win16.clients[c].current.is_some() {
+        return false;
+    }
+    let Some(i) = win16.backs.iter().rposition(|b| b.client == tid) else {
+        return false;
+    };
+    if !win16.backs[i].done {
+        return false;
+    }
+    let back = win16.backs.remove(i);
+    win16.clients[c].current = Some(back.request);
+    match super::task(cpu).frames.pop() {
+        Some(super::Frame::To32 { ctx, .. }) => {
+            thunk::resume16(cpu, ctx, back.value);
+        }
+        _ => crate::win32::fatal(
+            cpu,
+            "16-bit code that called 32-bit code through a flat thunk isn't there",
+            None,
+        ),
+    }
+    true
+}
+
 /// The Win32 thread `tid` goes on, `f` having set its registers, with
 /// `eax` in EAX.
 pub(super) fn finish(cpu: &mut Cpu, tid: u32, eax: u32, f: impl FnOnce(&mut Context)) {
@@ -1257,6 +1855,20 @@ pub(super) fn finish(cpu: &mut Cpu, tid: u32, eax: u32, f: impl FnOnce(&mut Cont
     };
     f(&mut cpu.bus.win32.processes[p].threads[t].ctx);
     crate::win32::thread::end_wait(&mut cpu.bus.win32, (p, t), eax);
+}
+
+/// Set the last error of the Win32 thread `tid`, which waits for a
+/// request, to `code`, in its TIB as SetLastError does.
+fn set_thread_error(cpu: &mut Cpu, tid: u32, code: u32) {
+    let Some((p, t)) = crate::win32::thread::find(&cpu.bus.win32, tid) else {
+        return;
+    };
+    let process = &cpu.bus.win32.processes[p];
+    let (pid, tib) = (process.id, process.threads[t].tib);
+    if tib != 0 {
+        let at = tib + crate::win32::loader::TIB_LAST_ERROR;
+        write(cpu, pid, at, &code.to_le_bytes());
+    }
 }
 
 /// The client `c` is done with its request: the Win32 thread goes on
@@ -1355,17 +1967,24 @@ fn unmap_args(cpu: &mut Cpu, request: &Request) {
     }
 }
 
-/// Load the 16-bit DLL of the ThunkConnect32 `request` on the client
-/// `c`'s task, from Win16Serve, and run the entry points of the modules
-/// that came with it.
+/// Load the 16-bit DLL of the ThunkConnect32 or ThunkInitLS `request` on
+/// the client `c`'s task, from Win16Serve, and run the entry points of
+/// the modules that came with it.
 fn start_connect(cpu: &mut Cpu, c: usize, request: Request) {
     let mut inits = Vec::new();
     let (dll, dir) = (&request.names[0], &request.names[2]);
     let index = match module::load(cpu, dll, dir, &mut inits) {
         Ok(index) => index,
         Err(e) => {
+            let what = match request.kind {
+                INIT_LS => {
+                    set_thread_error(cpu, request.tid, e.code);
+                    "ThunkInitLS"
+                }
+                _ => "ThunkConnect32",
+            };
             cpu.bus
-                .log_string(&format!("[W16] ThunkConnect32: {}", e.message));
+                .log_string(&format!("[W16] {}: {}", what, e.message));
             done(cpu, c, 0);
             return;
         }
@@ -1373,9 +1992,10 @@ fn start_connect(cpu: &mut Cpu, c: usize, request: Request) {
     let handle = cpu.bus.win32.win16.modules[index].handle;
     let client = &mut cpu.bus.win32.win16.clients[c];
     // Each ThunkConnect32 keeps the reference it took, as on Windows 95,
-    // where it holds a LoadLibrary16 of the DLL. A LoadLibrary16 of the
-    // process holds one of its own in the same list, so a FreeLibrary16
-    // can't take this one's away. They all go when the process ends.
+    // where it holds a LoadLibrary16 of the DLL, and so does each
+    // ThunkInitLS, failed or not. A LoadLibrary16 of the process holds
+    // one of its own in the same list, so a FreeLibrary16 can't take this
+    // one's away. They all go when the process ends.
     let attached = client.modules.contains(&handle);
     client.modules.push(handle);
     if let Some(current) = client.current.as_mut() {
@@ -1403,10 +2023,11 @@ fn start_connect(cpu: &mut Cpu, c: usize, request: Request) {
 }
 
 /// The modules `data[1..]` are to have their entry points run, for the
-/// ThunkConnect32, LoadLibrary16 or UTRegister of the client whose
-/// thread is `data[0]`: a ThunkConnect32 then joins the thunk data, a
-/// LoadLibrary16 returns the instance, a UTRegister goes on to the
-/// DLL's UTInit. None when an entry point or UTInit runs first.
+/// ThunkConnect32, ThunkInitLS, LoadLibrary16 or UTRegister of the
+/// client whose thread is `data[0]`: a ThunkConnect32 then joins the
+/// thunk data, a ThunkInitLS looks its thunk data up (`init_ls`), a
+/// LoadLibrary16 returns the instance, a UTRegister goes on to the DLL's
+/// UTInit. None when an entry point or UTInit runs first.
 pub fn then_inits(cpu: &mut Cpu, _: u32, data: &[u32], ctx: &mut Context) -> Option<u32> {
     let tid = data.first().copied().unwrap_or(0);
     if data.len() > 1 {
@@ -1426,6 +2047,9 @@ pub fn then_inits(cpu: &mut Cpu, _: u32, data: &[u32], ctx: &mut Context) -> Opt
             done(cpu, c, instance as u32);
         } else if load.is_some_and(|r| r.kind == UT_REGISTER) {
             return super::universal::loaded(cpu, c, ctx);
+        } else if load.is_some_and(|r| r.kind == INIT_LS) {
+            let value = init_ls(cpu, c);
+            done(cpu, c, value);
         } else {
             let joined = connect(cpu, c);
             done(cpu, c, joined as u32);
@@ -1516,9 +2140,9 @@ fn connect(cpu: &mut Cpu, c: usize) -> bool {
         };
         let at = super::linear(cpu, table16);
         let len = limit.saturating_add(1).saturating_sub(table16 & 0xFFFF);
-        let Some(table) =
-            aliased(cpu, pid, win16, at, len).or_else(|| alias(cpu, win16, at, len, pid, 0))
-        else {
+        // The generated code keeps the flat table address, not a
+        // selector whose rebasing could release the window.
+        let Some((table, _)) = alias_for(cpu, pid, at, len, AliasUse::Flat) else {
             return fail(cpu, "there is no room for its table of targets");
         };
         let qt = request.data32.wrapping_add(word(&data32, 0x1C));
@@ -1534,6 +2158,9 @@ fn connect(cpu: &mut Cpu, c: usize) -> bool {
         let Some(l) = links.iter().position(|l| l.data16 == data16) else {
             return fail(cpu, "its DllEntryPoint didn't call ThunkConnect16");
         };
+        let joined = &mut cpu.bus.win32.win16.links[l].joined;
+        joined.retain(|&(p, _)| p != pid);
+        joined.push((pid, request.target));
         if !write(
             cpu,
             pid,
@@ -1591,7 +2218,10 @@ pub fn thunk_connect16(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         let l = match links.iter().position(|l| l.data16 == data16) {
             Some(l) => l,
             None => {
-                links.push(Link { data16 });
+                links.push(Link {
+                    data16,
+                    ..Link::default()
+                });
                 links.len() - 1
             }
         };
@@ -1607,9 +2237,10 @@ pub fn thunk_connect16(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// to 32-bit thunks go. With EAX a 16:16 pointer, the first time: the
 /// thunk's code there is made to come back here with EAX 0 and EDX its
 /// thunk data, and runs. With EAX 0, a thunk's call of the 32-bit target
-/// CX / 4: that fails, as when no Win32 process joined the thunk, with
-/// the error value the thunk data has for the target, its arguments
-/// taken off.
+/// CX / 4, which runs on the Win32 thread waiting for the client task
+/// (`call_target`). Where there is none, it fails, as when no Win32
+/// process joined the thunk, with the error value the thunk data has for
+/// the target, its arguments taken off.
 pub fn c16_thk_sl01(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     let mut ctx = Context::of(cpu);
     let stub = ctx.gpr[EAX];
@@ -1637,9 +2268,13 @@ pub fn c16_thk_sl01(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     } else {
         (0, 0)
     };
+    if call_target(cpu, &ctx, data16, target, arg_bytes, error) {
+        return None;
+    }
     cpu.bus.log_string(&format!(
         "[W16] 16-bit code called 32-bit code through a flat thunk (target {}), \
-         which the built-in Windows doesn't have: it fails",
+         which fails: no Win32 thread of a process that joined it waits, or \
+         its target or a stack isn't there",
         target
     ));
     let sp = ctx.gpr[ESP] as u16;
@@ -1657,6 +2292,294 @@ pub fn c16_thk_sl01(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     None
 }
 
+/// The bytes of the frame `call_target` makes below the copy of the
+/// 16-bit stack: the return address, the 16-bit BP, and words of
+/// Windows 98's kernel that the frame is filled with 0 for.
+const BACK_FRAME: u32 = 0x20;
+/// The words Windows 98 puts at the start of the copy of the 16-bit
+/// stack, before the far return address.
+const BACK_WORDS: u32 = 0x12;
+/// The most bytes of arguments copied.
+const BACK_ARGS: u32 = 0x400;
+
+/// Call the 32-bit target `n` of the SL01 thunk data at `data16`, which
+/// the 16-bit code whose context is `ctx` calls with `arg_bytes` bytes
+/// of arguments, with `error` the thunk data's error value for it. It
+/// runs on the Win32 thread that waits for the running client task's
+/// request, as Windows 98 runs it on the calling thread, with the
+/// registers Windows 98 gives: EDX the target, ECX 0, EBP and ESP at the
+/// return address, and EBX at a copy of the 16-bit stack, whose far
+/// return address is at +12h and the arguments, as the 16-bit code
+/// pushed them, at +16h (the words before them are 0, the 16-bit flags,
+/// 0, SI, 0, DI, 0, DS, 0). The thread returns to KERNEL32's
+/// `Win16Back`, and the client waits in Win16Serve, running the
+/// target's calls of 16-bit code meanwhile. False, with nothing done,
+/// when no Win32 thread waits for the client, or the thread's process
+/// didn't join the thunk data or has no target `n`.
+///
+/// Our own rules, where Windows 98 wasn't measured: the 16-bit code goes
+/// on with the arguments taken off by the thunk data's count, whatever
+/// the target took off its copy, and the thread's ESP and EBP are put
+/// back as they were (`win16_back`).
+fn call_target(
+    cpu: &mut Cpu,
+    ctx: &Context,
+    data16: u32,
+    n: u32,
+    arg_bytes: u32,
+    error: u32,
+) -> bool {
+    let tid = crate::win32::running(cpu)
+        .and_then(|p| p.current_thread())
+        .map_or(0, |t| t.id);
+    let Some(c) = client_of(cpu, tid) else {
+        return false;
+    };
+    let pid = cpu.bus.win32.win16.clients[c].pid;
+    let Some(request) = cpu.bus.win32.win16.clients[c].current.clone() else {
+        return false;
+    };
+    let table = cpu
+        .bus
+        .win32
+        .win16
+        .links
+        .iter()
+        .find(|l| l.data16 == data16)
+        .and_then(|l| l.joined.iter().find(|j| j.0 == pid))
+        .map(|j| j.1);
+    let Some(table) = table else {
+        return false;
+    };
+    let Some(target) = read(cpu, pid, table.wrapping_add(4 * n), 4)
+        .map(|b| u32::from_le_bytes(b.try_into().unwrap()))
+        .filter(|&t| t != 0)
+    else {
+        return false;
+    };
+    let Some((p, t)) = crate::win32::thread::find(&cpu.bus.win32, request.tid) else {
+        return false;
+    };
+    let thread = &cpu.bus.win32.processes[p].threads[t];
+    if thread.wait.is_none() || thread.exit_code.is_some() {
+        return false;
+    }
+    let waiting = thread.ctx;
+    // The far return address and the arguments: at most `BACK_ARGS`
+    // bytes of them are copied, and the 16-bit code goes on with all of
+    // them taken off, as when the call fails.
+    let copied = arg_bytes.min(BACK_ARGS);
+    let ss = cpu.seg_cache(Seg::SS).base;
+    let sp = ctx.gpr[ESP] as u16;
+    let Some(stack16) = super::peek(cpu, ss.wrapping_add(sp as u32), 4 + copied as usize) else {
+        return false;
+    };
+    let mut frame = vec![0u8; (BACK_FRAME + BACK_WORDS) as usize];
+    let back = crate::win32::kernel32::address_of(cpu, "Win16Back");
+    frame[..4].copy_from_slice(&back.to_le_bytes());
+    frame[4..6].copy_from_slice(&(ctx.gpr[thunk::EBP] as u16).to_le_bytes());
+    let si = ctx.gpr[ESI] as u16;
+    let di = ctx.gpr[EDI] as u16;
+    let ds = ctx.seg[Seg::DS as usize];
+    for (i, word) in [0, ctx.eflags as u16, 0, si, 0, di, 0, ds, 0]
+        .into_iter()
+        .enumerate()
+    {
+        let at = BACK_FRAME as usize + 2 * i;
+        frame[at..at + 2].copy_from_slice(&word.to_le_bytes());
+    }
+    frame.extend_from_slice(&stack16);
+    let esp = thunk::scratch32_below(waiting.gpr[ESP], frame.len() as u32);
+    if !write(cpu, pid, esp, &frame) {
+        return false;
+    }
+    let mut run = waiting;
+    run.eip = target;
+    run.eflags = 0x0202;
+    run.gpr[ESP] = esp;
+    run.gpr[thunk::EBP] = esp;
+    run.gpr[EBX] = esp + BACK_FRAME;
+    run.gpr[ECX] = 0;
+    run.gpr[EDX] = target;
+    cpu.bus.win32.processes[p].threads[t].ctx = run;
+    crate::win32::thread::end_wait(&mut cpu.bus.win32, (p, t), 0);
+    let caller = request.tid;
+    cpu.bus.log_limited(("sl01 call", target), || {
+        format!(
+            "[W16] 16-bit code calls the 32-bit target {} at {:08X} of process {:X}, \
+             on its thread {:X}",
+            n, target, pid, caller
+        )
+    });
+    cpu.bus.win32.win16.clients[c].current = None;
+    cpu.bus.win32.win16.backs.push(Back {
+        client: tid,
+        pid,
+        tid: request.tid,
+        request,
+        ctx: waiting,
+        error,
+        done: false,
+        value: 0,
+    });
+    // The 16-bit code goes on from there once the target returns.
+    let mut caller = *ctx;
+    caller.eip = u16::from_le_bytes([stack16[0], stack16[1]]) as u32;
+    caller.seg[Seg::CS as usize] = u16::from_le_bytes([stack16[2], stack16[3]]);
+    thunk::set_sp(
+        &mut caller,
+        sp.wrapping_add(4).wrapping_add(arg_bytes as u16),
+    );
+    super::task(cpu).frames.push(super::Frame::To32 {
+        ctx: caller,
+        post: thunk::POST_PLAIN,
+        data: Vec::new(),
+    });
+    let fs = crate::win32::process(cpu)
+        .current_thread()
+        .map_or(0, |t| t.selector);
+    let mut serve = Context {
+        eip: crate::win32::kernel32::address_of(cpu, "Win16Serve"),
+        eflags: 0x0202,
+        seg: [
+            crate::win32::system::DATA3,
+            crate::win32::system::CODE3,
+            crate::win32::system::DATA3,
+            crate::win32::system::DATA3,
+            fs,
+            0,
+        ],
+        ..Context::default()
+    };
+    serve.gpr[ESP] = thunk::scratch32(cpu, 0);
+    crate::win32::system::load_context(cpu, &serve);
+    true
+}
+
+/// KERNEL32's `Win16Back`: a 32-bit target 16-bit code called
+/// (`call_target`) returned. The client task goes on with DX:AX its
+/// EDX's and EAX's low words, as on Windows 98, and the thread waits
+/// for the client again as it waited before. If the client ended
+/// meanwhile, the thread goes on as its request failed.
+pub fn win16_back(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    let tid = crate::win32::running(cpu)
+        .and_then(|p| p.current_thread())
+        .map_or(0, |t| t.id);
+    let value = (cpu.edx() & 0xFFFF) << 16 | cpu.eax() & 0xFFFF;
+    // The thread goes on from the context it waited with, so what the
+    // target took off the stack past its return address doesn't matter.
+    // GeoSafari Animals' targets leave with a plain `ret`.
+    let backs = &mut cpu.bus.win32.win16.backs;
+    let Some(i) = backs.iter().rposition(|b| b.tid == tid && !b.done) else {
+        crate::win32::fatal(
+            cpu,
+            "a return to 16-bit code that didn't call this thread",
+            None,
+        );
+        return None;
+    };
+    if backs[i].client == 0 {
+        let back = backs.remove(i);
+        let mut ctx = back.ctx;
+        failed(&back.request, &mut ctx);
+        ctx.gpr[EAX] = 0;
+        crate::win32::system::load_context(cpu, &ctx);
+        return None;
+    }
+    let back = &mut backs[i];
+    back.done = true;
+    back.value = value;
+    let (client, ctx) = (back.client, back.ctx);
+    wake_client(&mut cpu.bus.win32, client);
+    crate::win32::system::load_context(cpu, &ctx);
+    crate::win32::thread::block(cpu, Wait::default());
+    None
+}
+
+/// The client task whose thread is `client` goes on if it waits in
+/// Win16Serve, where it looks for the calls of 32-bit code that are done
+/// (`resume_back`): when it has no request under way, as `post` wakes
+/// it. One that runs another request's 16-bit code may wait there for
+/// something else, which this mustn't end; it finds the call done once
+/// it is back in Win16Serve.
+fn wake_client(win32: &mut crate::win32::Win32, client: u32) {
+    let idle = win32
+        .win16
+        .clients
+        .iter()
+        .any(|c| c.tid == client && c.current.is_none());
+    if idle && let Some(at) = crate::win32::thread::find(win32, client) {
+        crate::win32::thread::end_wait(win32, at, 0);
+    }
+}
+
+/// KERNEL32's K32Thk1632Prolog and K32Thk1632Epilog, which the thunk
+/// compiler's 32-bit code calls before and after a 16-bit to 32-bit
+/// thunk's target, with no arguments. What they do on Windows 98 wasn't
+/// measured (they are thought to let the Win16 lock go for the target
+/// and take it back). Our own rule: the built-in Windows runs the target
+/// on the Win32 thread, which holds no Win16 lock, so they change
+/// nothing, EAX included.
+pub fn k32_thk1632(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    Some(cpu.eax())
+}
+
+/// The Win32 thread `tid` ended: a target 16-bit code called on it that
+/// hasn't returned gives the 16-bit code the thunk data's error value.
+/// One whose client task ended too (`fail_backs`) has no 16-bit code to
+/// go back to, and goes.
+pub fn thread_ended(win32: &mut crate::win32::Win32, tid: u32) {
+    let backs = &mut win32.win16.backs;
+    backs.retain(|b| b.tid != tid || b.done || b.client != 0);
+    let mut clients = Vec::new();
+    for back in backs.iter_mut() {
+        if back.tid == tid && !back.done {
+            back.done = true;
+            back.value = back.error;
+            clients.push(back.client);
+        }
+    }
+    for client in clients {
+        wake_client(win32, client);
+    }
+}
+
+/// A Win32 thread whose `request` failed goes on as its context `ctx`
+/// says: a call's caller back at its return address.
+fn failed(request: &Request, ctx: &mut Context) {
+    if matches!(request.kind, CALL | FT_CALL) {
+        ctx.eip = request.regs.eip;
+        ctx.gpr[ESP] = request.regs.gpr[ESP];
+    }
+}
+
+/// The client task whose thread is `client` ends: the calls of 32-bit
+/// code its 16-bit code made fail. A thread waiting for one of them again
+/// goes on as its request failed, and one still in the target does when
+/// it returns (`win16_back`).
+fn fail_backs(cpu: &mut Cpu, client: u32) {
+    let mut i = 0;
+    while i < cpu.bus.win32.win16.backs.len() {
+        let back = &mut cpu.bus.win32.win16.backs[i];
+        if back.client != client {
+            i += 1;
+            continue;
+        }
+        let request = back.request.clone();
+        if request.kind == FT_CALL {
+            unmap_args(cpu, &request);
+        }
+        let back = &mut cpu.bus.win32.win16.backs[i];
+        if !back.done {
+            back.client = 0;
+            i += 1;
+            continue;
+        }
+        let back = cpu.bus.win32.win16.backs.remove(i);
+        finish(cpu, back.tid, 0, |t| failed(&back.request, t));
+    }
+}
+
 // Processes ending.
 
 /// The Win32 threads that wait for `client`'s requests go on, their
@@ -1666,12 +2589,7 @@ fn fail_requests(cpu: &mut Cpu, client: Client) {
         if request.kind == FT_CALL {
             unmap_args(cpu, &request);
         }
-        finish(cpu, request.tid, 0, |t| {
-            if matches!(request.kind, CALL | FT_CALL) {
-                t.eip = request.regs.eip;
-                t.gpr[ESP] = request.regs.gpr[ESP];
-            }
-        });
+        finish(cpu, request.tid, 0, |t| failed(&request, t));
     }
 }
 
@@ -1682,6 +2600,7 @@ pub fn task_ending(cpu: &mut Cpu, tid: u32) {
     if let Some(c) = client_of(cpu, tid) {
         let client = cpu.bus.win32.win16.clients.remove(c);
         release_modules(cpu, &client);
+        fail_backs(cpu, client.tid);
         fail_requests(cpu, client);
     }
 }
@@ -1703,6 +2622,7 @@ pub fn process_ending(cpu: &mut Cpu, pid: u32) {
         return;
     }
     super::universal::process_ending(cpu, pid);
+    super::task::exec32_ending(cpu, pid);
     while let Some(i) = cpu
         .bus
         .win32
@@ -1715,9 +2635,14 @@ pub fn process_ending(cpu: &mut Cpu, pid: u32) {
     }
     if pid == win16 {
         for client in std::mem::take(&mut cpu.bus.win32.win16.clients) {
+            fail_backs(cpu, client.tid);
             fail_requests(cpu, client);
         }
         return;
+    }
+    cpu.bus.win32.win16.backs.retain(|b| b.pid != pid);
+    for link in cpu.bus.win32.win16.links.iter_mut() {
+        link.joined.retain(|&(p, _)| p != pid);
     }
     let clients = &mut cpu.bus.win32.win16.clients;
     if let Some(c) = clients.iter().position(|c| c.pid == pid) {
@@ -1725,6 +2650,14 @@ pub fn process_ending(cpu: &mut Cpu, pid: u32) {
         super::task::end_client_task(cpu, client.tid);
         release_modules(cpu, &client);
     }
+}
+
+/// Whether every task that runs in the Win16 process is a Win32
+/// process's client: no Windows 3.1 program runs.
+pub fn only_clients(win32: &crate::win32::Win32) -> bool {
+    let win16 = &win32.win16;
+    let mut tasks = win16.tasks.iter().filter(|t| t.exit_code.is_none());
+    tasks.all(|t| win16.clients.iter().any(|c| c.tid == t.tid))
 }
 
 /// The Win16 process's place among the processes if it has nothing left
@@ -1769,6 +2702,404 @@ crate::state_fields!(Alias {
     window,
     pages,
     address,
-    selector
+    selector,
+    based,
+    users
 });
-crate::state_fields!(Link { data16 });
+crate::state_fields!(AliasUsers { flat, blocks, selectors });
+crate::state_fields!(Link { data16, joined });
+crate::state_fields!(Back {
+    client,
+    pid,
+    tid,
+    request,
+    ctx,
+    error,
+    done,
+    value
+});
+
+#[cfg(test)]
+pub(super) mod tests {
+    use super::*;
+    use crate::win16::global;
+    use crate::win32::Process;
+    use crate::win32::memory::{
+        Memory, PAGE_READWRITE, PRIVATE, exhaust_test_pool, init_test_pool, is_pageable,
+    };
+    use crate::win32::system::{LDT_ENTRIES, LDT_OFFSET};
+
+    /// Two processes with LDTs, the first Win16's own.
+    pub(in crate::win16) fn alias_machine() -> Box<Cpu> {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        init_test_pool(&mut cpu.bus);
+        for id in [1, 2] {
+            let mut process = Process::default();
+            process.id = id;
+            process.memory = Memory::new(&mut cpu.bus).unwrap();
+            let pages = (LDT_OFFSET + LDT_ENTRIES * 8).div_ceil(PAGE);
+            process.system = process.memory.pages(&mut cpu.bus, pages).unwrap();
+            cpu.bus.win32.processes.push(process);
+        }
+        cpu.bus.win32.win16.pid = 1;
+        cpu.bus.win32.running = 1;
+        cpu
+    }
+
+    #[test]
+    fn a_shared_bios_selector_reaches_the_data_behind_the_flat_guard() {
+        let mut cpu = alias_machine();
+        let source = cpu.bus.win32.processes[0].system;
+        let client = cpu.bus.win32.processes[1].system;
+        let sel = cpu.bus.win32.win16.ldt.alloc(1).unwrap();
+        let limit = 0xFFFF;
+        let equipment = 0x410;
+        assert!(write(&mut cpu, 1, equipment, &[0x42]));
+        for base in [0, 0x400] {
+            let offset = equipment - base;
+            ldt::write_desc(
+                &mut cpu,
+                source,
+                sel,
+                ldt::segment(base, limit, ldt::ACCESS_DATA),
+            );
+            assert!(share_selector(&mut cpu, sel));
+
+            let desc = ldt::read(&cpu, client, sel);
+            let alias = ldt::base_of(desc);
+            assert_ne!(alias, base);
+            assert_eq!(ldt::limit_of(desc), limit);
+            assert_eq!(read(&mut cpu, 2, alias + offset, 1), Some(vec![0x42]));
+            with_memory(&mut cpu, 2, |memory, bus| {
+                assert_eq!(memory.entry(bus, equipment).unwrap() & USER, 0);
+                assert_eq!(memory.entry(bus, alias).unwrap() & USER, USER);
+            });
+
+            ldt::write_desc(&mut cpu, source, sel, 0);
+            assert_eq!(ldt::read(&cpu, client, sel), 0);
+            assert_eq!(read(&mut cpu, 2, alias + offset, 1), None);
+        }
+    }
+
+    #[test]
+    fn shared_video_and_flat_selectors_keep_their_bases() {
+        let mut cpu = alias_machine();
+        let source = cpu.bus.win32.processes[0].system;
+        let client = cpu.bus.win32.processes[1].system;
+        for (base, limit, big) in [(0xB8000, 0xFFFF, false), (0, u32::MAX, true)] {
+            let sel = cpu.bus.win32.win16.ldt.alloc(1).unwrap();
+            let desc = ldt::segment_sized(base, limit, ldt::ACCESS_DATA, big);
+            ldt::write_desc(&mut cpu, source, sel, desc);
+
+            assert!(share_selector(&mut cpu, sel));
+            assert_eq!(ldt::read(&cpu, client, sel), desc);
+            assert!(cpu.bus.win32.win16.aliases.is_empty());
+        }
+    }
+
+    #[test]
+    fn a_shared_map_ls_selector_uses_its_new_base_after_rebasing() {
+        let mut cpu = alias_machine();
+        let buffer = with_memory(&mut cpu, 2, |memory, bus| {
+            let buffer = memory.reserve(None, 0x1_0000, PRIVATE, SHARED).unwrap();
+            memory.commit_page(bus, buffer, PAGE_READWRITE).unwrap();
+            memory.write(bus, buffer + 0x10, &[0xA5]).unwrap();
+            buffer
+        })
+        .unwrap();
+        let sel = (map_ls_from(&mut cpu, 2, buffer) >> 16) as u16;
+        assert_ne!(sel, 0);
+        assert!(share_selector(&mut cpu, sel));
+        let client = cpu.bus.win32.processes[1].system;
+        assert_eq!(ldt::base_of(ldt::read(&cpu, client, sel)), buffer);
+
+        let win16_buffer = with_memory(&mut cpu, 1, |memory, bus| {
+            let at = memory.reserve(None, 0x1_0000, SHARED, SYSTEM).unwrap();
+            memory.commit_page(bus, at, PAGE_READWRITE).unwrap();
+            at
+        })
+        .unwrap();
+        for (base, value) in [(0x400, 0x42), (win16_buffer, 0x5C)] {
+            assert!(write(&mut cpu, 1, base + 0x10, &[value]));
+            assert!(crate::win16::dpmi::set_base(&mut cpu, sel, base));
+
+            let shared = ldt::base_of(ldt::read(&cpu, client, sel));
+            assert_eq!(read(&mut cpu, 2, shared + 0x10, 1), Some(vec![value]));
+            assert_eq!(
+                map_sl_for(&mut cpu, 2, (sel as u32) << 16 | 0x10),
+                shared + 0x10
+            );
+        }
+    }
+
+    /// AllocSelector(0)'s selector gets its base and limit before it is
+    /// present. In a client's task GetSelectorBase gives the base set, and
+    /// the new limit makes the window again.
+    #[test]
+    fn a_selector_that_isnt_present_yet_keeps_its_window() {
+        use crate::win16::dpmi;
+
+        let mut cpu = alias_machine();
+        cpu.bus.win32.win16.clients.push(Client {
+            pid: 2,
+            ..Client::default()
+        });
+        let buffer = with_memory(&mut cpu, 2, |m, bus| {
+            let at = m.reserve(None, 2 * PAGE, PRIVATE, SHARED).unwrap();
+            for i in 0..2 {
+                m.commit_page(bus, at + i * PAGE, PAGE_READWRITE).unwrap();
+                m.write(bus, at + i * PAGE, &[0xA5]).unwrap();
+            }
+            at
+        })
+        .unwrap();
+        let sel = dpmi::alloc_run(&mut cpu, 0);
+        assert_ne!(sel, 0);
+        assert!(dpmi::set_base(&mut cpu, sel, buffer));
+        assert_eq!(dpmi::base(&cpu, sel), buffer);
+        assert!(dpmi::set_limit(&mut cpu, sel, 2 * PAGE - 1));
+        assert_eq!(dpmi::base(&cpu, sel), buffer);
+        let system = cpu.bus.win32.processes[0].system;
+        let window = ldt::base_of(ldt::read(&cpu, system, sel));
+        assert_ne!(window, buffer);
+        assert_eq!(read(&mut cpu, 1, window + PAGE, 1), Some(vec![0xA5]));
+    }
+
+    /// Rewriting the Win16 selector releases the old Win32 descriptor
+    /// window and its pin, but not a flat pointer MapSL has given out.
+    #[test]
+    fn a_rebased_shared_selector_releases_its_old_window() {
+        let mut cpu = alias_machine();
+        let a = with_memory(&mut cpu, 1, |m, bus| {
+            let a = m.reserve(None, 3 * PAGE, PRIVATE, SHARED).unwrap();
+            for i in 0..3 {
+                let at = a + i * PAGE;
+                m.commit_page(bus, at, PAGE_READWRITE).unwrap();
+                m.write(bus, at, &[(i + 1) as u8]).unwrap();
+            }
+            a
+        })
+        .unwrap();
+        let page_b = a + PAGE;
+        let page_c = a + 2 * PAGE;
+        let source = cpu.bus.win32.processes[0].system;
+        let client = cpu.bus.win32.processes[1].system;
+        let cr3 = cpu.bus.win32.processes[0].memory.cr3;
+        let sel = cpu.bus.win32.win16.ldt.alloc(1).unwrap();
+        let write = |cpu: &mut Cpu, base| {
+            ldt::write_desc(cpu, source, sel, ldt::segment(base, PAGE - 1, ldt::ACCESS_DATA));
+        };
+        write(&mut cpu, a);
+        assert!(share_selector(&mut cpu, sel));
+        assert!(!is_pageable(&cpu.bus, cr3, a));
+
+        write(&mut cpu, page_b);
+        assert!(is_pageable(&cpu.bus, cr3, a), "old window still pins its page");
+        assert!(!is_pageable(&cpu.bus, cr3, page_b));
+        let flat_b = map_sl_for(&mut cpu, 2, (sel as u32) << 16);
+        assert_eq!(flat_b, ldt::base_of(ldt::read(&cpu, client, sel)));
+        write(&mut cpu, page_c);
+        assert!(!is_pageable(&cpu.bus, cr3, page_b), "MapSL pointer was released");
+        let current = ldt::base_of(ldt::read(&cpu, client, sel));
+        assert_eq!(read(&mut cpu, 2, current, 1), Some(vec![3]));
+        assert_eq!(read(&mut cpu, 2, flat_b, 1), Some(vec![2]));
+
+        ldt::write_desc(&mut cpu, source, sel, 0);
+        assert_eq!(ldt::read(&cpu, client, sel), 0);
+        assert!(is_pageable(&cpu.bus, cr3, page_c));
+        assert_eq!(read(&mut cpu, 2, current, 1), None);
+        assert_eq!(read(&mut cpu, 2, flat_b, 1), Some(vec![2]));
+    }
+
+    /// Two allocations on one page can share the window and its pin.
+    /// Returning one cannot unmap the other block's live pointer.
+    #[test]
+    fn a_map_sl_window_releases_its_last_global_heap_block() {
+        let mut cpu = alias_machine();
+        let heap = with_memory(&mut cpu, 1, |m, bus| {
+            crate::win32::heap::Heap::create(m, bus, PAGE, PAGE).unwrap()
+        })
+        .unwrap();
+        cpu.bus.win32.win16.heap = heap;
+        let system = cpu.bus.win32.processes[0].system;
+        let cr3 = cpu.bus.win32.processes[0].memory.cr3;
+        let mut allocated = Vec::new();
+        for value in [7, 9] {
+            let base = global::take_memory(&mut cpu, 32).unwrap();
+            assert!(write(&mut cpu, 1, base, &[value]));
+            let sel = cpu.bus.win32.win16.ldt.alloc(1).unwrap();
+            ldt::write_desc(&mut cpu, system, sel, ldt::segment(base, 31, ldt::ACCESS_DATA));
+            let flat = map_sl_for(&mut cpu, 2, (sel as u32) << 16);
+            assert_ne!(flat, 0);
+            allocated.push((base, flat));
+        }
+        let [(a, flat_a), (b, flat_b)] = allocated[..] else {
+            unreachable!();
+        };
+        assert_eq!(a / PAGE, b / PAGE);
+        assert_eq!(flat_b - flat_a, b - a);
+        assert_eq!(cpu.bus.win32.win16.aliases.len(), 1);
+        assert!(global::give_memory(&mut cpu, a));
+        assert!(!is_pageable(&cpu.bus, cr3, a));
+        assert_eq!(read(&mut cpu, 2, flat_b, 1), Some(vec![9]));
+        assert!(global::give_memory(&mut cpu, b));
+        assert!(is_pageable(&cpu.bus, cr3, b));
+        assert!(cpu.bus.win32.win16.aliases.is_empty());
+        assert_eq!(read(&mut cpu, 2, flat_b, 1), None);
+    }
+
+    /// A page-granular descriptor can reach past the end of its heap
+    /// block. Its real size identifies the owner even when a second
+    /// block uses the same window and outlives it.
+    #[test]
+    fn a_map_sl_window_tracks_a_global_block_with_a_rounded_limit() {
+        let mut cpu = alias_machine();
+        let heap = with_memory(&mut cpu, 1, |m, bus| {
+            crate::win32::heap::Heap::create(m, bus, 0, 0x40_0000).unwrap()
+        })
+        .unwrap();
+        cpu.bus.win32.win16.heap = heap;
+        let cr3 = cpu.bus.win32.processes[0].memory.cr3;
+        assert_ne!(global::alloc(&mut cpu, 0, 32, 0, false), 0);
+        let size = 0x10_0020;
+        let large = global::alloc(&mut cpu, 0, size, 0, false);
+        let (base, limit, _) = super::super::selector_base(&cpu, large).unwrap();
+        assert_ne!(base % PAGE, 0);
+        assert!(limit + 1 > size);
+
+        let neighbor = global::alloc(&mut cpu, 0, 32, 0, false);
+        let (after, _, _) = super::super::selector_base(&cpu, neighbor).unwrap();
+        assert_eq!((base + size - 1) / PAGE, after / PAGE);
+        assert!(write(&mut cpu, 1, after, &[17]));
+        let flat = map_sl_for(&mut cpu, 2, (large as u32) << 16);
+        let flat_neighbor = map_sl_for(&mut cpu, 2, (neighbor as u32) << 16);
+        assert_ne!(flat, 0);
+        assert_eq!(flat_neighbor - flat, after - base);
+
+        assert!(global::free(&mut cpu, large));
+        assert_eq!(read(&mut cpu, 2, flat_neighbor, 1), Some(vec![17]));
+        assert!(global::free(&mut cpu, neighbor));
+        assert!(is_pageable(&cpu.bus, cr3, base));
+        assert!(cpu.bus.win32.win16.aliases.is_empty());
+    }
+
+    /// Most of the window was unmapped. Returning the alias must not
+    /// allocate a page table for a gap in its reservation.
+    #[test]
+    fn a_sparse_alias_does_not_make_new_tables_when_released() {
+        const TABLE_LEN: u32 = 0x40_0000;
+        let mut cpu = alias_machine();
+        let base = with_memory(&mut cpu, 1, |m, bus| {
+            let base = m.reserve(None, 2 * TABLE_LEN, PRIVATE, SHARED).unwrap();
+            m.commit_page(bus, base, PAGE_READWRITE).unwrap();
+            base
+        })
+        .unwrap();
+        let window = alias(&mut cpu, 1, base, 2 * TABLE_LEN, 2, 0).unwrap();
+        let client = Memory::tables(cpu.bus.win32.processes[1].memory.cr3);
+        let hole = window + TABLE_LEN;
+        assert!(client.translate(&cpu.bus, window).is_some());
+        assert!(client.entry_at(&cpu.bus, hole).is_none());
+
+        unalias(&mut cpu, 0);
+        assert!(client.translate(&cpu.bus, window).is_none());
+        assert!(client.entry_at(&cpu.bus, hole).is_none());
+        assert!(is_pageable(&cpu.bus, cpu.bus.win32.processes[0].memory.cr3, base));
+    }
+
+    /// There is already a table for the first page, but we run out of
+    /// tables at the second mapped page, past a hole. Undo the first
+    /// mapping, the reservation and both pins.
+    #[test]
+    fn a_failed_sparse_alias_rolls_back_its_entries_and_pins() {
+        const TWO_TABLES: u32 = 0x80_0000;
+        let mut cpu = alias_machine();
+        let base = with_memory(&mut cpu, 1, |m, bus| {
+            let base = m.reserve(None, TWO_TABLES + PAGE, PRIVATE, SHARED).unwrap();
+            for at in [base, base + TWO_TABLES] {
+                m.commit_page(bus, at, PAGE_READWRITE).unwrap();
+            }
+            base
+        })
+        .unwrap();
+        with_memory(&mut cpu, 2, |m, bus| m.set_entry(bus, SHARED, 0).unwrap()).unwrap();
+        exhaust_test_pool(&mut cpu.bus);
+
+        assert_eq!(alias(&mut cpu, 1, base, TWO_TABLES + PAGE, 2, 0), None);
+        let client = &cpu.bus.win32.processes[1].memory;
+        assert_eq!(client.entry(&cpu.bus, SHARED), Some(0));
+        assert_eq!(client.entry(&cpu.bus, SHARED + TWO_TABLES / 2), None);
+        assert!(client.region(SHARED).is_none());
+        assert!(cpu.bus.win32.win16.aliases.is_empty());
+        let cr3 = cpu.bus.win32.processes[0].memory.cr3;
+        for at in [base, base + TWO_TABLES] {
+            assert!(is_pageable(&cpu.bus, cr3, at));
+        }
+    }
+
+    fn tib_overwrites_shared_selector(cached: bool) {
+        use crate::cpu::{CR0_PE, Descriptor, SegCache};
+
+        let mut cpu = alias_machine();
+        let base = with_memory(&mut cpu, 1, |m, bus| {
+            let base = m.reserve(None, PAGE, PRIVATE, SHARED).unwrap();
+            m.commit_page(bus, base, PAGE_READWRITE).unwrap();
+            base
+        })
+        .unwrap();
+        let source = &cpu.bus.win32.processes[0];
+        let (source_system, cr3) = (source.system, source.memory.cr3);
+        let client_system = cpu.bus.win32.processes[1].system;
+        let sel = cpu.bus.win32.win16.ldt.alloc(1).unwrap();
+        ldt::write_desc(
+            &mut cpu,
+            source_system,
+            sel,
+            ldt::segment(base, PAGE - 1, ldt::ACCESS_DATA),
+        );
+        assert!(share_selector(&mut cpu, sel));
+        assert!(!is_pageable(&cpu.bus, cr3, base));
+        let prior = Descriptor(ldt::read(&cpu, client_system, sel));
+        cpu.cr0 |= CR0_PE;
+        if cached {
+            let cache = SegCache::from_descriptor(sel, prior.base(), prior.limit(), prior.attr());
+            cpu.set_seg_cache(Seg::ES, cache);
+        }
+
+        let tib = PRIVATE + PAGE;
+        crate::win32::system::set_tib(&mut cpu, client_system, sel, tib);
+        assert_eq!(ldt::base_of(ldt::read(&cpu, client_system, sel)), tib);
+        if cached {
+            assert_eq!(cpu.seg_cache(Seg::ES).base, prior.base());
+            assert_eq!(read(&mut cpu, 2, prior.base(), 1), Some(vec![0]));
+            assert!(!is_pageable(&cpu.bus, cr3, base));
+        } else {
+            assert!(cpu.bus.win32.win16.aliases.is_empty());
+            assert!(is_pageable(&cpu.bus, cr3, base));
+            assert_eq!(read(&mut cpu, 2, prior.base(), 1), None);
+        }
+    }
+
+    /// Making enough threads can overwrite a shared LDT entry with a
+    /// TIB. Retire the window if the running thread hasn't cached it.
+    #[test]
+    fn a_new_tib_retires_the_uncached_shared_selector_it_overwrites() {
+        tib_overwrites_shared_selector(false);
+    }
+
+    /// The descriptor's new owner doesn't invalidate a base that is
+    /// still in a segment register of the running thread.
+    #[test]
+    fn a_new_tib_preserves_the_overwritten_selectors_cached_window() {
+        tib_overwrites_shared_selector(true);
+    }
+
+    /// Thunk-compiled 32-bit code returns its target's result in EAX
+    /// across the UnMapSLFixArray call that follows it.
+    #[test]
+    fn unmap_sl_fix_array_keeps_eax() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        cpu.set_eax(0x017D_0B3A);
+        assert_eq!(unmap_sl_fix_array(&mut cpu, &[1, 0x0064_F51C]), Some(0x017D_0B3A));
+    }
+}

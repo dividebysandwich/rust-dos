@@ -37,6 +37,16 @@ const SE_ERR_FNF: u32 = 2;
 const SE_ERR_PNF: u32 = 3;
 const SE_ERR_NOASSOC: u32 = 31;
 const ERROR_BAD_FORMAT: u32 = 11;
+const ERROR_NO_ASSOCIATION: u32 = 1155;
+const SE_ERR_ACCESSDENIED: u32 = 5;
+
+/// Failures of `execute` that ShellExecuteExA and ShellExecuteA report by
+/// different codes (`ex_code`, `plain_code`), under numbers that neither
+/// reports: the extension's type has no key, and the program of the
+/// type's command isn't there.
+const NO_TYPE_KEY: u32 = 6;
+const NO_PROGRAM: u32 = 7;
+
 /// What ShellExecuteA returns once the program started. Windows 95
 /// returns the program's instance handle; tests written on NT want 33,
 /// and programs only compare it with 32.
@@ -217,8 +227,11 @@ fn argify(
     (out, found_file)
 }
 
-/// The file `name` as SearchPathA finds it in `directory` and then the
-/// usual places, ".exe" added if it has no extension.
+/// The file `name` in `directory`, or the current one if it is empty, and
+/// then in the system and Windows directories and on PATH, ".exe" added if
+/// it has no extension. The running program's directory isn't looked in:
+/// a "setup.exe" that goes to another folder and opens "setup.exe" gets
+/// the one there (fixtures/probe-application-name, on Windows 98 SE).
 fn search(cpu: &mut Cpu, directory: &str, name: &str) -> Option<String> {
     let file = name.rsplit(['\\', '/']).next().unwrap_or(name);
     let candidates = if file.contains('.') {
@@ -227,10 +240,7 @@ fn search(cpu: &mut Cpu, directory: &str, name: &str) -> Option<String> {
         vec![name.to_string(), format!("{}.exe", name)]
     };
     for candidate in candidates {
-        let dirs = (!directory.is_empty()).then_some(directory);
-        let found = files::search(cpu, dirs, &candidate)
-            .or_else(|| dirs.and_then(|_| files::search(cpu, None, &candidate)));
-        if let Some(found) = found {
+        if let Some(found) = files::search_from(cpu, directory, &candidate) {
             // The file system drops dots at the end of a name.
             let file = found.rsplit(['\\', '/']).next().unwrap_or(&found);
             if file.trim_end_matches('.').is_empty() {
@@ -278,6 +288,14 @@ fn find_command(
             .filter(|c| !c.is_empty())
             .ok_or(SE_ERR_NOASSOC)?
     };
+    if class != "Folder" && !class_key_exists(cpu, &class) {
+        // A type that Windows has and this registry doesn't: nothing here
+        // opens it.
+        if registry::windows_has_type(&class) {
+            return Err(SE_ERR_NOASSOC);
+        }
+        return Err(NO_TYPE_KEY);
+    }
     let command = class_command(cpu, &class, verb).ok_or(SE_ERR_NOASSOC)?;
     Ok(argify(cpu, &command, path, id_list, args).0)
 }
@@ -287,9 +305,18 @@ fn find_command(
 /// and its directories on every drive are as they were afterwards.
 fn run(cpu: &mut Cpu, line: &str, directory: &str, show: u32) -> Result<u32, u32> {
     let before = Directories::now(cpu);
-    let moved = !directory.is_empty()
-        && is_directory(cpu, directory)
-        && files::change_directory(cpu, directory).is_ok();
+    // With a directory that isn't there the program starts in the root of
+    // its drive, and with a drive that isn't there not at all
+    // (fixtures/probe-application-name, lines.c).
+    let mut directory = directory.to_string();
+    if !directory.is_empty() && !is_directory(cpu, &directory) {
+        directory = files::full_path(cpu, &directory);
+        directory.truncate(3);
+        if !is_directory(cpu, &directory) {
+            return Err(SE_ERR_ACCESSDENIED);
+        }
+    }
+    let moved = !directory.is_empty() && files::change_directory(cpu, &directory).is_ok();
     cpu.bus
         .log_string(&format!("[W32] ShellExecute runs {}", line));
     let started = files::run(cpu, line, show);
@@ -307,7 +334,7 @@ fn run(cpu: &mut Cpu, line: &str, directory: &str, show: u32) -> Result<u32, u32
 /// its arguments and then `parameters`, and its working directory.
 fn link_target(cpu: &mut Cpu, path: &str) -> Option<link::LinkData> {
     let (data, _, _) = crate::win32::kernel32::read_path(cpu, path).ok()?;
-    link::parse(&data)
+    link::parse(&data, crate::win32::nls::ansi(cpu))
 }
 
 /// Carry out `request`: SE_ERR_ code or STARTED, and the process's
@@ -386,10 +413,15 @@ fn execute(cpu: &mut Cpu, mut request: Request) -> (u32, Option<u32>) {
         .as_deref()
         .is_none_or(|v| v.eq_ignore_ascii_case("open"));
     if is_program(&path) && opens {
-        let line = match request.parameters.as_str() {
-            "" => format!("\"{}\"", path),
-            p => format!("\"{}\" {}", path, p),
-        };
+        // A Windows program gets the blank without parameters too, and a
+        // DOS program an empty command tail (fixtures/probe-application-name,
+        // on Windows 98 SE).
+        let dos = request.parameters.is_empty()
+            && cpu
+                .peek_program_file(&path)
+                .is_some_and(|file| crate::win32::dosvm::is_program(&path, &file));
+        let blank = if dos { "" } else { " " };
+        let line = format!("\"{}\"{}{}", path, blank, request.parameters);
         return finish(cpu, &line, &request);
     }
     if extension(&path).is_some_and(|e| e.eq_ignore_ascii_case("lnk"))
@@ -427,7 +459,48 @@ fn execute(cpu: &mut Cpu, mut request: Request) -> (u32, Option<u32>) {
         Ok(line) => line,
         Err(code) => return (code, None),
     };
-    finish(cpu, &line, &request)
+    match finish(cpu, &line, &request) {
+        (SE_ERR_FNF, process) => (NO_PROGRAM, process),
+        result => result,
+    }
+}
+
+/// ShellExecuteExA's hInstApp for the result `code` of `execute`, as
+/// Windows 98 SE and 95 give it (fixtures/probe-shell-execute-errors).
+/// Without SEE_MASK_NOCLOSEPROCESS in `mask`, a file whose type has no
+/// key, whose program is missing, or whose program (or itself) is no
+/// program gives 5. With it the codes are ShellExecuteA's. A bad program
+/// of a class given by name, a URL scheme or a shortcut wasn't probed and
+/// is taken to do the same (#4427).
+fn ex_code(mask: u32, code: u32) -> u32 {
+    match code {
+        NO_TYPE_KEY | NO_PROGRAM | ERROR_BAD_FORMAT if mask & SEE_MASK_NOCLOSEPROCESS == 0 => {
+            SE_ERR_ACCESSDENIED
+        }
+        code => plain_code(code),
+    }
+}
+
+/// What ShellExecuteA returns for the result `code` of `execute`, from the
+/// same probe. For a missing program Windows asks where it is and returns
+/// 1 once that is cancelled; nothing asks here, and 2 says what is wrong.
+fn plain_code(code: u32) -> u32 {
+    match code {
+        NO_TYPE_KEY => SE_ERR_NOASSOC,
+        NO_PROGRAM => SE_ERR_FNF,
+        code => code,
+    }
+}
+
+/// Set the last error that goes with the failure `code`: the code itself,
+/// but ERROR_NO_ASSOCIATION for a type that nothing opens (the same
+/// probe).
+fn set_failure(cpu: &mut Cpu, code: u32) {
+    let error = match code {
+        SE_ERR_NOASSOC => ERROR_NO_ASSOCIATION,
+        code => code,
+    };
+    crate::win32::user32::set_error(cpu, error);
 }
 
 /// A folder opened as Explorer opens it: by the Folder type's command,
@@ -440,10 +513,27 @@ fn open_folder(cpu: &mut Cpu, path: &str, request: &Request) -> (u32, Option<u32
     }
 }
 
-/// A URL opened by the command of its scheme's key.
+/// The common schemes that a fresh Windows 98 SE opens, with Internet
+/// Explorer and the programs that come with it, which aren't here (the
+/// same probe).
+const WINDOWS_SCHEMES: [&str; 14] = [
+    "http", "https", "ftp", "file", "gopher", "mailto", "news", "nntp", "snews", "telnet",
+    "rlogin", "mms", "ldap", "callto",
+];
+
+/// A URL opened by the command of its scheme's key. One whose scheme has
+/// no key gives 5, as on Windows 98 SE, unless Windows would have opened
+/// it.
 fn url(cpu: &mut Cpu, scheme: &str, request: &Request) -> (u32, Option<u32>) {
     let Some(command) = class_command(cpu, scheme, request.verb.as_deref()) else {
-        return (SE_ERR_NOASSOC, None);
+        let known = WINDOWS_SCHEMES
+            .iter()
+            .any(|s| scheme.eq_ignore_ascii_case(s));
+        let code = match known || class_key_exists(cpu, scheme) {
+            true => SE_ERR_NOASSOC,
+            false => SE_ERR_ACCESSDENIED,
+        };
+        return (code, None);
     };
     let file = request.file.clone();
     let parameters = request.parameters.clone();
@@ -469,6 +559,16 @@ fn optional_string(cpu: &mut Cpu, at: u32) -> Option<Option<String>> {
     }
 }
 
+/// Open a shortcut with the shell's usual argument and directory rules.
+pub(super) fn open_shortcut(cpu: &mut Cpu, file: String) {
+    let request = Request {
+        file,
+        show: 1,
+        ..Request::default()
+    };
+    execute(cpu, request);
+}
+
 /// ShellExecuteA(window, verb, file, parameters, directory, show).
 pub fn shell_execute(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [_, verb, file, parameters, directory, show] = args[..] else {
@@ -482,7 +582,11 @@ pub fn shell_execute(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         show,
         ..Request::default()
     };
-    Some(execute(cpu, request).0)
+    let code = plain_code(execute(cpu, request).0);
+    if code <= 32 {
+        set_failure(cpu, code);
+    }
+    Some(code)
 }
 
 /// SHELLEXECUTEINFOA's size and the fields read and written.
@@ -525,12 +629,13 @@ pub fn shell_execute_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     cpu.bus.guest_write_32(at + 56, 0);
     let (code, process) = execute(cpu, request);
+    let code = ex_code(mask, code);
     cpu.bus.guest_write_32(at + 32, code);
     if let Some(process) = process {
         cpu.bus.guest_write_32(at + 56, process);
     }
     if code <= 32 {
-        crate::win32::user32::set_error(cpu, code);
+        set_failure(cpu, code);
     }
     Some((code > 32) as u32)
 }
@@ -564,7 +669,7 @@ pub fn find_executable(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     let line = match find_command(cpu, &path, None, 0, None) {
         Ok(line) => line,
-        Err(code) => return Some(code),
+        Err(code) => return Some(plain_code(code)),
     };
     // The program alone, as CreateProcessA finds it in the line; one that
     // isn't there is what is in the quotes, or before the first space.

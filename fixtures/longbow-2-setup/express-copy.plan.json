@@ -1,0 +1,36 @@
+{
+  "cycles": 30000,
+  "start_time": "1999-06-01 12:00:00",
+  "click_settle_ms": 50,
+  "drives": {
+    "C": {"arg": "blank", "how": "copy"},
+    "D": {"arg": "disc", "how": "read-only", "options": "cdrom"}
+  },
+  "setups": {
+    "installer": {
+      "window": "none",
+      "toadforce_gl": false,
+      "renderer": ["video.adapter", "svga_voodoo3"],
+      "answers": {"/api/status": ["shell_idle"]}
+    }
+  },
+  "stops": [
+    {"ms": 1000, "input": [
+      {"type": "type", "text": "D:\nSETUP.EXE\n"},
+      {"type": "wait_frame", "hash": "766094bd815ba19179450a05",
+       "label": "gameplay-style", "timeout_ms": 90000}
+    ]},
+    {"after": {"wait": "gameplay-style", "ms": 100, "limit_ms": 92000},
+     "shot": "gameplay-style", "input": [
+      {"type": "mouse", "action": "click", "x": 512, "y": 443},
+      {"type": "wait_frame", "hash": "b850f7aa46d406c61e5fc299",
+       "label": "install-type", "timeout_ms": 15000}
+    ]},
+    {"after": {"wait": "install-type", "ms": 100, "limit_ms": 108000},
+     "shot": "install-type", "input": [
+      {"type": "mouse", "action": "click", "x": 512, "y": 443}
+    ]},
+    {"after": {"wait": "install-type", "ms": 520000, "limit_ms": 630000},
+     "shot": "copy-result"}
+  ]
+}

@@ -1,6 +1,6 @@
 [package]
 name = "rust-dos"
-description = "An x86 DOS emulator written in Rust"
+description = "An x86 DOS and Windows 3.x/9x emulator written in Rust"
 authors.workspace = true
 repository.workspace = true
 license.workspace = true
@@ -64,13 +64,14 @@ icon = ["assets/rust-dos.png", "packaging/linux/rust-dos.png"]
 # tests the crates too.
 [workspace]
 members = ["crates/*"]
+exclude = ["vendor/oxisynth", "vendor/soundfont"]
 default-members = ["."]
 
 [workspace.package]
 authors = ["dividebysandwich"]
 repository = "https://github.com/dividebysandwich/rust-dos"
 license = "GPL-2.0-or-later"
-version = "1.9.4"
+version = "1.11.0"
 edition = "2024"
 
 [dependencies]
@@ -89,28 +90,35 @@ rust-dos-ne = { path = "crates/ne" }
 # InstallShield's installer archives, unpacked by `rust-dos unpack` and
 # game profiles' installs (crates/installshield).
 rust-dos-installshield = { path = "crates/installshield" }
+# Selected Inno Setup 5.5/5.6 Unicode GOG installers, unpacked without
+# running their setup executable (crates/inno).
+rust-dos-inno = { path = "crates/inno" }
 # Indeo Video 3 and 5, the codecs of Video for Windows files (MSVFW32's
-# DrawDib and AVIFIL32's AVIStreamGetFrame). Taken from the merge commit
-# of OxideAV/oxideav-indeo#11 in the crate's own repository, the first
-# commit with the Indeo 5 transparency mask (issue 1151), until a release
-# has it: 0.0.6 replaces this line with "=0.0.6". Pinned to one
-# revision: the crate's API changes between 0.0.x versions, and the
-# pictures it decodes go into deterministic runs and the game suite's
-# golden hashes, so a new version comes in only by changing this line,
-# once its pictures are checked.
-oxideav-indeo = { git = "https://github.com/OxideAV/oxideav-indeo", rev = "8c51619f8eac05730bab3f30c3b37e0a98f056c2" }
+# DrawDib and AVIFIL32's AVIStreamGetFrame). A new release comes in only
+# once its pictures are checked: they go into deterministic runs and the
+# game suite's golden hashes.
+oxideav-indeo = "=0.0.7"
 # MPEG-1 video and its Layer II audio, which MCI's MPEGVideo device
 # plays, and the framework's packet and frame types the audio decoder
-# takes. Pinned as oxideav-indeo is. oxideav-indeo's commit above needs
-# oxideav-core 0.1.43.
-oxideav-mpeg12video = "=0.0.13"
+# takes. Pinned to the exact versions: their API changes between 0.0.x
+# versions, and what they decode goes into deterministic runs, so a new
+# release comes in only by changing these lines, once its output is
+# checked.
+oxideav-mpeg12video = "=0.0.14"
 oxideav-mp2 = "=0.0.10"
 oxideav-core = "=0.1.43"
 # Compound files (structured storage), the files OLE32's StgCreateDocfile
 # and StgOpenStorage read and write (src/win32/ole32/storage.rs).
-cfb = "0.16"
+#
+# A range of versions, here and for skrifa, dirs and libloading, is what
+# rust-dos builds with: Linux distributions package one version of a crate,
+# often not the newest (docs/building.md, "For a Linux distribution").
+cfb = ">=0.15, <0.17"
 # The CLSIDs of compound files' storages, as cfb takes them.
 uuid = "1"
+# An XML tokenizer, which MSXML.DLL's DOM builds its documents from
+# (src/win32/msxml/dom.rs). It has no dependencies of its own.
+xmlparser = "0.13"
 # The sound cards, each a crate of its own (crates/).
 rust-dos-opl = { path = "crates/opl" }
 rust-dos-tandy = { path = "crates/tandy" }
@@ -134,9 +142,12 @@ serde_json = "1"
 png = "0.18"
 # The virtual printer's TrueType and OpenType fonts (src/printer/font.rs).
 ab_glyph_rasterizer = "0.1"
-skrifa = { version = "0.46", default-features = false, features = ["std"] }
+skrifa = { version = ">=0.44, <0.47", default-features = false, features = ["std"] }
 # zlib for the ZMBV video codec of the AVI recordings.
 flate2 = "1"
+# MSZIP blocks of cabinets, each of which can refer back to the one
+# before (src/win32/cabinet.rs).
+miniz_oxide = "0.9"
 # Checksums of BPS patches (src/archive/patch.rs).
 crc32fast = "1"
 base64 = "0.23.1"
@@ -148,13 +159,17 @@ sha2 = "0.11"
 # The hashes RetroAchievements knows games by, and signs unlocks with
 # (src/achievements).
 md-5 = "0.11"
+# Authenticode digests of signed programs and cabinets that the built-in
+# WINTRUST.DLL checks (src/win32/wintrust.rs).
+sha1 = "0.10"
 # Compressed audio tracks of CD images (Ogg Vorbis, FLAC, MP3).
 symphonia = { version = "0.6", default-features = false, features = ["ogg", "vorbis", "flac", "mp3", "wav", "pcm"], optional = true }
 # CD images in MAME's compressed CHD files (src/cdrom/chd.rs).
 chd = { version = "0.4", optional = true }
-# The manuals and extras of game profiles (src/manuals): JPEG pictures, and
-# PDF pages rasterized.
-jpeg-decoder = { version = "0.3", default-features = false, optional = true }
+# JPEG pictures: OLE's picture objects (src/win32/oleaut32/picture.rs),
+# the manuals and extras of game profiles (src/manuals) and the VR scene.
+jpeg-decoder = { version = "0.3", default-features = false }
+# The manuals' PDF pages, rasterized.
 hayro = { version = "0.8", optional = true }
 # 7z archives as drives (src/archive/sevenz.rs).
 sevenz-rust2 = { version = "0.24", default-features = false, features = ["bzip2", "deflate", "ppmd"], optional = true }
@@ -167,10 +182,13 @@ sdl3 = { version = "0.22", optional = true }
 glow = { version = "0.18.0", optional = true }
 axum = { version = "0.8", features = ["ws"], optional = true }
 tokio = { version = "1", features = ["rt-multi-thread", "net", "sync", "time", "macros", "io-util"] }
+# This computer's own addresses, which programs in the machine reach only
+# with hostaccess (src/net/outgoing.rs).
+if-addrs = { version = "0.16", features = ["link-local"] }
 # Libraries loaded when wanted, by the VR headset view (src/display/stage).
-libloading = "0.9.0"
+libloading = { version = ">=0.8, <0.10", optional = true }
 # Random tokens, secrets and network addresses (src/net).
-getrandom = "0.3"
+getrandom = "0.4"
 # The TCP of the network card's router to the internet (src/net/nat).
 smoltcp = { version = "0.14", default-features = false, features = ["std", "medium-ip", "proto-ipv4", "socket-tcp"] }
 # The machine-wide run lock (crates/runlock), which the program takes
@@ -215,16 +233,58 @@ libc = "0.2"
 # The dynamic recompiler's executable memory, the console the program
 # leaves when Explorer opened one for it (src/startup.rs), and the process
 # --exit-with-parent watches (src/parent_watch.rs). libc: the C runtime's
-# descriptors 0 to 2, moved off that console's closed handles.
+# descriptors 0 to 2, moved off that console's closed handles. The raw
+# command line, for a path with a backslash before its closing quote
+# (src/args.rs).
 [target.'cfg(windows)'.dependencies]
 libc = "0.2"
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Memory", "Win32_System_Diagnostics_Debug", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Kernel", "Win32_System_LibraryLoader", "Win32_UI_WindowsAndMessaging", "Win32_System_Threading", "Win32_System_Console"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Memory", "Win32_System_Diagnostics_Debug", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Kernel", "Win32_System_LibraryLoader", "Win32_UI_WindowsAndMessaging", "Win32_System_Threading", "Win32_System_Console", "Win32_System_Environment"] }
+
+# The rust-dos program's allocator on Windows and on musl, with the
+# `mimalloc` feature (below).
+[target.'cfg(any(windows, target_env = "musl"))'.dependencies]
+mimalloc = { version = "0.1", optional = true }
 
 [features]
-default = ["sdl", "gl", "vr", "midi", "hostmidi", "cdaudio", "chd", "sevenz", "manuals"]
-# The rust-dos program: its window and sound device, its debug server and
-# its connection to RetroAchievements.
-sdl = ["dep:sdl3", "dep:axum", "dep:ureq", "rust-dos-soundblaster/download", "rust-dos-sc55/download"]
+default = ["sdl", "downloads", "gravis-patches", "gl", "vr", "midi", "hostmidi", "cdaudio", "chd", "sevenz", "manuals", "mimalloc", "cjk-font"]
+# The rust-dos program: its window and sound device, its debug server
+# and its connection to RetroAchievements.
+sdl = ["dep:sdl3", "dep:axum", "dep:ureq"]
+# The settings window's downloads of other companies' files, which
+# rust-dos works without and doesn't come with: the AWE32's ROM, the Sound
+# Canvas's ROMs and 3dfx's GLIDE2X.OVL. Without it, a user puts those files
+# in place by hand.
+downloads = ["sdl", "rust-dos-soundblaster/download", "rust-dos-sc55/download"]
+# The patch set of the Gravis Ultrasound's software, built in for the
+# games that load it and as the General MIDI synthesizer. Without it,
+# users bring their own (src/ultrasnd.rs), and General MIDI plays with
+# the system's SoundFont (src/sound.rs).
+gravis-patches = ["rust-dos-gus/gravis-patches"]
+# What a Linux distribution's package is built with, on its own:
+# `--no-default-features --features distro`. It leaves out `downloads`,
+# `gravis-patches`, and the features that need crates Debian lacks or has
+# only in an older version (docs/building.md, "For a Linux
+# distribution"). `mimalloc` is
+# for distributions with musl, such as Alpine: with glibc, its crate isn't
+# compiled. The check for a newer version is off by default in this build
+# (src/config/settings.rs).
+distro = ["sdl", "gl", "midi", "hostmidi", "cdaudio", "mimalloc", "cjk-font"]
+# mimalloc as the rust-dos program's allocator on Windows and on Linux
+# with musl (src/main.rs); other systems keep their own. On Windows,
+# Rust's allocator takes every block from the process heap, whose calls
+# took 7.7 % of the host's time in Soldier of Fortune II's fights, where
+# the emulator allocates a few dozen small blocks for each draw (#2363).
+# musl's malloc takes one lock for every block (#4324). A build without
+# the feature (`--no-default-features` with the features it wants,
+# leaving this one out) uses the system's allocator, for a system where
+# mimalloc misbehaves.
+mimalloc = ["dep:mimalloc"]
+# The glyphs of the East Asian code pages' characters (GNU Unifont, about
+# 500 KB packed in the program, src/win32/gdi32/cjk.rs), which the
+# built-in Windows draws where the emulated C: has no font of its own for
+# them. Without it, those characters show as the fonts' default
+# character.
+cjk-font = []
 # The window drawn with OpenGL 3: the CRT shaders, and the 3dfx card at
 # higher resolutions. Without it (as on Redox), SDL's renderer draws the
 # picture, without them.
@@ -235,7 +295,7 @@ voodoo-gl = ["dep:glow"]
 # The picture on a screen in a 3D scene: in a window with a camera to fly
 # (--vr-desktop), or in a VR headset through OpenXR (--vr, on Linux and
 # Windows).
-vr = ["gl", "dep:gltf", "dep:glam", "dep:openxr", "dep:ash", "dep:jpeg-decoder"]
+vr = ["gl", "dep:gltf", "dep:glam", "dep:libloading", "dep:openxr", "dep:ash"]
 midi = ["rust-dos-mpu401/midi"]
 # CD audio tracks in Ogg Vorbis, FLAC or MP3 files.
 cdaudio = ["dep:symphonia"]
@@ -245,7 +305,7 @@ chd = ["dep:chd"]
 sevenz = ["dep:sevenz-rust2"]
 # JPEG pictures and PDF documents among games' manuals (PNG and GIF are
 # always read).
-manuals = ["dep:jpeg-decoder", "dep:hayro"]
+manuals = ["dep:hayro"]
 # The MPU-401's MIDI out of the host's MIDI ports (ALSA on Linux, which
 # needs libasound2-dev to build).
 hostmidi = ["rust-dos-mpu401/hostmidi"]
@@ -255,8 +315,10 @@ hostmidi = ["rust-dos-mpu401/hostmidi"]
 # `cargo test-local` turns it on.
 skip-host-network-tests = []
 
-[build-dependencies]
-# Links the program's icon (packaging/windows/rust-dos.rc) into rust-dos.exe.
+# Links the program's icon (packaging/windows/rust-dos.rc) into
+# rust-dos.exe. For a build dependency, Cargo asks the condition of the
+# system that builds, so builds on Linux need none of its crates.
+[target.'cfg(windows)'.build-dependencies]
 embed-resource = "3"
 
 [dev-dependencies]
@@ -278,6 +340,12 @@ tungstenite = "0.29"
 # The benchmarks in benches/ (docs/benchmarks.md). Without its default
 # features: no plots, no rayon.
 criterion = { version = "0.8", default-features = false, features = ["cargo_bench_support"] }
+
+# The instruction-count benchmarks (benches/icount.rs), which run under
+# Valgrind, on Linux only. The gungraun-runner program they start must be
+# the version Cargo.lock has (tools/icount.py installs it).
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+gungraun = "0.20"
 
 # One benchmark file per subsystem, sharing benches/common. Criterion runs
 # them, in place of the built-in harness.
@@ -308,6 +376,19 @@ harness = false
 [[bench]]
 name = "cpu"
 harness = false
+
+[[bench]]
+name = "render"
+harness = false
+
+# Instruction counts, under Valgrind and gungraun-runner (docs/benchmarks.md).
+# Only by name (`--bench icount`): `bench = false` keeps it out of a plain
+# `cargo bench`, `cargo test --benches` and `--all-targets`, which run
+# without them.
+[[bench]]
+name = "icount"
+harness = false
+bench = false
 
 # The tests in tests/, one program for each folder. Every file of a folder
 # is a module of its main.rs, so a group links the library once, where
@@ -356,3 +437,16 @@ path = "tests/program/main.rs"
 [profile.test]
 opt-level = 1
 debug = "line-tables-only"
+
+# `cargo build --profile quick`: release's optimization, compiled
+# incrementally, for rebuilding while you work on a fix. Cargo leaves
+# `incremental` off in release, so there every edit compiles the whole
+# rust-dos crate again. `lto = "off"` leaves out the pass that inlines
+# across the crate's 256 units: with it, a fix of one file made the
+# compiler write all 256 again. Without it the program is slower, about
+# half of release's speed in a 3D game drawn in software. "Choosing a
+# build profile" in docs/llm-debugging.md says when to use which.
+[profile.quick]
+inherits = "release"
+incremental = true
+lto = "off"

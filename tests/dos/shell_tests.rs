@@ -348,9 +348,15 @@ fn tab_completes_file_and_directory_names() {
     let mut cpu = Cpu::new(base.join("c"));
     cpu.load_shell();
 
-    // The built-ins, the programs, then the others by name, and round
-    // again.
-    for (tabs, line) in [(1, "GOTO"), (2, "GO.EXE"), (3, "GAMES"), (4, "GRAPHICS"), (5, "GOTO")] {
+    // The programs here, the built-ins, then the others by name, and
+    // round again.
+    for (tabs, line) in [
+        (1, "GO.EXE"),
+        (2, "GOTO"),
+        (3, "GAMES"),
+        (4, "GRAPHICS"),
+        (5, "GO.EXE"),
+    ] {
         type_keys(&mut cpu, "g");
         type_keys(&mut cpu, &"\t".repeat(tabs));
         type_keys(&mut cpu, "\r");
@@ -666,6 +672,70 @@ fn ctrl_r_searches_the_history_as_text_is_typed() {
 }
 
 #[test]
+fn tab_on_an_empty_line_starts_at_the_first_program() {
+    // C: with two directories and AUTOEXEC.BAT, as in the Duke Nukem 3D
+    // shareware folder.
+    let base = scratch("tab_empty", &["c/DUKE3D", "c/GOODIES"]);
+    fs::write(base.join("c/AUTOEXEC.BAT"), b"").unwrap();
+    let mut cpu = Cpu::new(base.join("c"));
+    cpu.load_shell();
+
+    // As in DOSBox, the programs here come first, not the built-ins.
+    type_keys(&mut cpu, "\t\r");
+    assert_eq!(run_until_command(&mut cpu).as_deref(), Some("AUTOEXEC.BAT"));
+    // The directories and other files stay last.
+    extended_key(&mut cpu, SHIFT_TAB);
+    type_keys(&mut cpu, "\r");
+    assert_eq!(run_until_command(&mut cpu).as_deref(), Some("GOODIES"));
+}
+
+#[test]
+fn first_word_candidates_come_in_dosbox_order() {
+    let base = scratch("tab_order", &["c/BIN", "c/GAMES"]);
+    for file in ["c/GO.EXE", "c/GAME.BAT", "c/GRAPH.TXT", "c/BIN/GAMMA.COM"] {
+        fs::write(base.join(file), b"").unwrap();
+    }
+    let mut cpu = Cpu::new(base.join("c"));
+    cpu.environment.retain(|(n, _)| n != "PATH");
+    cpu.environment.push(("PATH".into(), "C:\\;C:\\BIN".into()));
+    cpu.load_shell();
+
+    // The programs here by name, the built-ins, the programs on the PATH
+    // (GO and GAME, here as well, only once), then the directories and
+    // other files here by name.
+    let (start, names) = rust_dos::cmdline::complete::candidates(&cpu, b"g");
+    assert_eq!(start, 0);
+    assert_eq!(
+        names,
+        ["GAME.BAT", "GO.EXE", "GOTO", "GAMMA", "GAMES", "GRAPH.TXT"]
+    );
+}
+
+#[test]
+fn a_built_in_typed_in_full_stays_first() {
+    let base = scratch("tab_built_in", &["c"]);
+    for file in ["c/CDPLAYER.EXE", "c/DIRT.EXE"] {
+        fs::write(base.join(file), b"").unwrap();
+    }
+    let mut cpu = Cpu::new(base.join("c"));
+    cpu.load_shell();
+
+    // Tab on a built-in's whole name keeps it; the program comes next.
+    type_keys(&mut cpu, "cd\t\r");
+    assert_eq!(run_until_command(&mut cpu).as_deref(), Some("CD"));
+    type_keys(&mut cpu, "cd\t\t\r");
+    assert_eq!(run_until_command(&mut cpu).as_deref(), Some("CDPLAYER.EXE"));
+
+    // No grey rest of a program after it, so Right leaves the line as is.
+    type_keys(&mut cpu, "dir");
+    run_keys(&mut cpu);
+    assert_eq!(last_row_with(&cpu, "C:\\>dir").as_deref(), Some("C:\\>dir"));
+    extended_key(&mut cpu, RIGHT);
+    type_keys(&mut cpu, "\r");
+    assert_eq!(run_until_command(&mut cpu).as_deref(), Some("dir"));
+}
+
+#[test]
 fn tab_completes_commands_programs_on_the_path_and_variables() {
     let base = scratch("tab_commands", &["c/BIN", "c/MEDIA"]);
     fs::write(base.join("c/BIN/MEDIAPLR.EXE"), b"").unwrap();
@@ -711,7 +781,12 @@ fn ctrl_space_lists_the_names_that_fit() {
     let text = screen_text(&cpu);
     let rows: Vec<&str> = text.as_bytes().chunks(80).map(|r| std::str::from_utf8(r).unwrap().trim_end()).collect();
     // The line again, with the suggestion.
-    assert_eq!(&rows[..3], ["C:\\>g", "GOTO    GO.EXE  GAMES", "C:\\>goto"], "{}", text);
+    assert_eq!(
+        &rows[..3],
+        ["C:\\>g", "GO.EXE  GOTO    GAMES", "C:\\>go.exe"],
+        "{}",
+        text
+    );
     assert_eq!(cursor_at(&cpu), (5, 2));
     // Alt+= as well; the line goes on.
     cpu.bus.keyboard_buffer.push_back(0x8300);

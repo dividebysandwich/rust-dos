@@ -349,8 +349,10 @@ fn ioctl_440a_gives_the_sft_flags_and_keeps_ax() {
     // AX=4400h gives a file the same word.
     dos(&mut cpu, 0x4400, h, 0, 0).unwrap();
     assert_eq!(cpu.dx(), 0x0040 | drive);
-    // A device has no driver attributes in the high byte, unlike AX=4400h.
-    dos(&mut cpu, 0x4400, 1, 0, 0).unwrap();
+    // A device has no driver attributes in the high byte, unlike AX=4400h,
+    // which gives its word in AX too, as Windows 98 SE's MS-DOS 7.10 does
+    // (fixtures/probe-vwin32-int21dispatch).
+    assert_eq!(dos(&mut cpu, 0x4400, 1, 0, 0), Ok(0x80D3));
     assert_eq!(cpu.dx(), 0x80D3);
     assert_eq!(dos(&mut cpu, 0x440A, 1, 0, 0xFFFF), Ok(0x440A));
     assert_eq!(cpu.dx(), 0x00D3);
@@ -477,12 +479,11 @@ fn a_process_the_emulator_switches_to_stays_when_the_sda_is_untouched() {
 
 #[test]
 fn a_program_the_shell_starts_after_another_runs_as_itself() {
-    // Starting a program from the shell clears conventional memory below
-    // the first MCB, the SDA with it: what the last DOS call wrote there
-    // is gone, and the program runs as the process the shell made.
+    // The SDA still has the process of the last DOS call as the shell
+    // starts a program, which runs as the process the shell made.
     let mut cpu = machine("sda_next_program");
     let drive = dos(&mut cpu, 0x1900, 0, 0, 0).unwrap() & 0xFF;
-    // An EXE (which the shell loads over cleared memory) of one RET.
+    // An EXE of one RET.
     let mut exe = vec![0u8; 0x21];
     exe[..2].copy_from_slice(b"MZ");
     exe[2] = 0x21; // bytes in the last page
@@ -533,6 +534,50 @@ fn a_psp_a_program_made_ends_back_in_its_parent_at_its_terminate_address() {
     assert_eq!(cpu.bus.read_32(0x22 * 4), 0x5000_0300, "INT 22h as the child had it");
     assert_eq!(refs(&mut cpu, sft), 1, "the child's handle closed, the parent's open");
     assert_eq!(read(&mut cpu, h, 2).unwrap(), b"01");
+}
+
+#[test]
+fn a_psp_made_under_a_made_psp_ends_in_it_at_the_loaders_terminate_address() {
+    // As ACME's Bugfixed runs its parts: its loader makes a PSP with
+    // AH=55h for its first program and sets the PSP's terminate address
+    // to its own code. That program has the loader make a PSP for each
+    // part in the same way, so a part's PSP has the same address as its
+    // maker's. Each ends back there, in its maker.
+    let mut cpu = machine("made_psp_nested");
+    let loader = cpu.current_psp;
+    let terminate = |cpu: &mut Cpu, psp: u16| {
+        let base = psp as usize * 16;
+        cpu.bus.write_16(base + 0x0A, 0x0300);
+        cpu.bus.write_16(base + 0x0C, 0x5000);
+    };
+    cpu.set_sp(0xF000);
+    let first = loader + 0x100;
+    cpu.set_si(first + 0x10);
+    dos(&mut cpu, 0x5500, 0, 0, first).unwrap();
+    terminate(&mut cpu, first);
+    assert_eq!(cpu.current_psp, first);
+    let (ss, sp) = (cpu.ss(), cpu.sp() - 0x40);
+    cpu.set_sp(sp);
+    let second = first + 0x100;
+    cpu.set_si(second + 0x10);
+    cpu.set_bp(0x1234);
+    dos(&mut cpu, 0x5500, 0xABCD, 0, second).unwrap();
+    terminate(&mut cpu, second);
+
+    cpu.set_sp(sp - 0x40);
+    cpu.set_bp(0);
+    let _ = dos(&mut cpu, 0x4C00, 0, 0, 0);
+    assert_ne!(cpu.state, CpuState::RebootShell, "the second part ended at the shell");
+    assert_eq!(cpu.current_psp, first);
+    assert_eq!((cpu.bx(), cpu.dx(), cpu.bp()), (0xABCD, second, 0x1234), "the first part's registers");
+    assert_eq!((cpu.ss(), cpu.sp()), (ss, sp), "on the first part's stack");
+    let frame = ss as usize * 16 + sp as usize;
+    assert_eq!((cpu.bus.read_16(frame), cpu.bus.read_16(frame + 2)), (0x0300, 0x5000), "returning to the loader");
+
+    // The first part ends too, back in the loader.
+    let _ = dos(&mut cpu, 0x4C00, 0, 0, 0);
+    assert_ne!(cpu.state, CpuState::RebootShell, "the first part ended at the shell");
+    assert_eq!(cpu.current_psp, loader);
 }
 
 #[test]

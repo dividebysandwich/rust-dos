@@ -84,6 +84,8 @@ pub(super) fn ctype1(c: u16) -> u16 {
         0..=0x1F | 0x7F..=0x9F => C1_CNTRL,
         0x30..=0x39 => C1_DIGIT,
         0xB2 | 0xB3 | 0xB9 => C1_DIGIT | C1_PUNCT,
+        // The full-width digits of the double-byte code pages.
+        0xFF10..=0xFF19 => C1_DIGIT,
         _ => match char::from_u32(c as u32) {
             Some(ch) if ch.is_alphabetic() => {
                 let mut kind = C1_ALPHA;
@@ -356,6 +358,33 @@ fn read_ansi(cpu: &mut Cpu, page: CodePage, at: u32, len: u32) -> Option<Vec<u16
             .map(|&b| page.char(b as u8))
             .collect(),
     )
+}
+
+/// CompareStringA's comparison of two Unicode strings, for SHLWAPI's
+/// CompareStringWrapW (ordinal 45): the arguments of CompareStringA, with
+/// the lengths in characters.
+pub(crate) fn compare_string_wide(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let &[_, flags, a, a_len, b, b_len] = args else {
+        unreachable!()
+    };
+    if flags & !COMPARE_FLAGS != 0 {
+        set_error(cpu, ERROR_INVALID_FLAGS);
+        return Some(0);
+    }
+    if a == 0 || b == 0 {
+        set_error(cpu, ERROR_INVALID_PARAMETER);
+        return Some(0);
+    }
+    let read = |cpu: &mut Cpu, at, len: u32| {
+        let mut units = read_units(cpu, at, len, 2)?;
+        if (len as i32) < 0 {
+            units.pop();
+        }
+        Some(units)
+    };
+    let a = read(cpu, a, a_len)?;
+    let b = read(cpu, b, b_len)?;
+    Some((compare(flags, &a, &b) as i32 + 2) as u32)
 }
 
 /// CompareStringA: the string `args[2]` (`args[3]` bytes, or -1) against

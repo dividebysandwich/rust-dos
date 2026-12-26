@@ -166,7 +166,7 @@ pub fn item_guid(item: &[u8]) -> Option<Guid> {
 }
 
 /// The long name of a file or folder item.
-fn item_name(item: &[u8]) -> Option<String> {
+pub fn item_name(item: &[u8]) -> Option<String> {
     match item.first() {
         Some(&(PT_FOLDER | PT_VALUE)) if item.len() > 12 => {
             let name = &item[12..];
@@ -178,7 +178,7 @@ fn item_name(item: &[u8]) -> Option<String> {
 }
 
 /// The drive letter of a drive item.
-fn item_drive(item: &[u8]) -> Option<char> {
+pub fn item_drive(item: &[u8]) -> Option<char> {
     match item {
         [PT_DRIVE, letter, b':', ..] if letter.is_ascii_alphabetic() => {
             Some((*letter as char).to_ascii_uppercase())

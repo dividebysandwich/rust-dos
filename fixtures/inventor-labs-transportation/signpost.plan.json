@@ -1,0 +1,138 @@
+{
+  "cycles": 100000,
+  "start_time": "1998-06-25 12:00:00",
+  "drives": {
+    "C": {
+      "arg": "game",
+      "how": "overlay"
+    },
+    "D": {
+      "arg": "disc",
+      "how": "read-only",
+      "options": "cdrom"
+    }
+  },
+  "setups": {
+    "voodoo3": {
+      "window": "none",
+      "toadforce_gl": false,
+      "renderer": [
+        "video.adapter",
+        "svga_voodoo3"
+      ],
+      "answers": {
+        "/api/status": [
+          "program",
+          "activity.presents",
+          "activity.frames_drawn",
+          "video.voodoo.gpu_2d.direct_grants"
+        ]
+      }
+    }
+  },
+  "click_settle_ms": 50,
+  "stops": [
+    {
+      "ms": 5000,
+      "shot": "intro",
+      "input": [
+        {
+          "type": "wait_frame",
+          "label": "menu",
+          "hash": "b4a5aaa161e4b84c4224c5d5",
+          "timeout_ms": 80000
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "menu",
+        "ms": 1200,
+        "limit_ms": 90000
+      },
+      "shot": "menu",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 394,
+          "y": 358
+        },
+        {
+          "type": "wait_frame",
+          "label": "gallery",
+          "hash": "3c9cb77a550b190f8979e2aa",
+          "timeout_ms": 40000
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "gallery",
+        "ms": 1200,
+        "limit_ms": 130000
+      },
+      "shot": "gallery",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 514,
+          "y": 451
+        },
+        {
+          "type": "wait_frame",
+          "label": "wright",
+          "hash": "bf9fa36f6280db8e225b1566",
+          "timeout_ms": 250000
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "wright",
+        "ms": 1000,
+        "limit_ms": 380000
+      },
+      "shot": "wright",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 400,
+          "y": 456
+        },
+        {
+          "type": "wait_frame",
+          "label": "controls",
+          "hash": "1a036947d96e11ddbd0a5b9d",
+          "timeout_ms": 16000
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "controls",
+        "ms": 700,
+        "limit_ms": 400000
+      },
+      "shot": "controls",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 670,
+          "y": 499
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "controls",
+        "ms": 7700,
+        "limit_ms": 410000
+      },
+      "shot": "signpost"
+    }
+  ]
+}

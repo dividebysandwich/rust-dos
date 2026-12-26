@@ -176,6 +176,40 @@ impl Output {
     }
 }
 
+/// Keep PipeWire's client library from printing its own log on the
+/// terminal. SDL tries PipeWire first on Linux, and where its client
+/// configuration is missing the library prints an error such as "can't
+/// load config client.conf" before SDL goes on to PulseAudio or ALSA,
+/// which play the sound: a line that tells a player nothing they can act
+/// on. rust-dos says itself when no driver opens (`no_sound`). A
+/// `PIPEWIRE_DEBUG` the user set is left as it is. Called from the main
+/// thread at startup, before SDL loads the library.
+pub(crate) fn quiet_pipewire() {
+    if cfg!(target_os = "linux") && std::env::var_os("PIPEWIRE_DEBUG").is_none() {
+        // SAFETY: called from the main thread at startup, before the
+        // threads that could read the environment start (as
+        // `run_lock::export`). The one thread that may run already,
+        // --exit-with-parent's watch, reads no environment.
+        unsafe { std::env::set_var("PIPEWIRE_DEBUG", "0") };
+    }
+}
+
+/// What to tell a player whose machine plays no sound because SDL found
+/// no sound device or driver: `error` is SDL's reason.
+fn no_sound(error: &str) -> String {
+    let mut text = format!("[AUDIO] No sound device, so no sound: {}", error);
+    if cfg!(target_os = "linux") {
+        text.push_str(
+            "\n[AUDIO] On Linux, SDL plays through PipeWire, PulseAudio or ALSA, and \
+             none of them opened a device. Check that one of them plays sound on this \
+             computer (the distribution's pipewire-pulse or pulseaudio package), or \
+             name one with SDL_AUDIO_DRIVER=pipewire, pulseaudio or alsa. \
+             PIPEWIRE_DEBUG=E shows PipeWire's own errors.",
+        );
+    }
+    text
+}
+
 /// Open the sound output `settings` choose. `headless` is a run with no
 /// window to go with the sound.
 pub(crate) fn open_output(sdl: &sdl3::Sdl, settings: &Settings, headless: bool) -> Output {
@@ -231,9 +265,9 @@ pub(crate) fn attach(
         }
         Output::Null(error) => {
             if let Some(e) = error {
-                eprintln!("[AUDIO] No sound device, so no sound: {}", e);
-                cpu.bus
-                    .log_string(&format!("[AUDIO] No sound device, so no sound: {}", e));
+                let text = no_sound(&e);
+                eprintln!("{}", text);
+                cpu.bus.log_string(&text);
             }
             cpu.bus.log_string("[AUDIO] Sound output: the null output");
             cpu.bus.audio_device = Some(Box::new(NullAudio::new(settings.audio_buffer)));

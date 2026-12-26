@@ -1,0 +1,59 @@
+{
+ "cycles": 100000,
+ "start_time": "1999-06-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  }
+ },
+ "setups": {
+  "w95": {
+   "window": "none",
+   "toadforce_gl": false,
+   "answers": {
+    "/api/status": [
+     "activity.flips"
+    ]
+   },
+   "renderer": [
+    "video.adapter",
+    "svga"
+   ]
+  }
+ },
+ "stops": [
+  {
+   "ms": 10000,
+   "shot": "s010"
+  },
+  {
+   "ms": 20000,
+   "shot": "s020"
+  },
+  {
+   "ms": 30000,
+   "shot": "s030"
+  },
+  {
+   "ms": 40000,
+   "shot": "s040"
+  },
+  {
+   "ms": 50000,
+   "shot": "s050"
+  },
+  {
+   "ms": 60000,
+   "shot": "s060"
+  },
+  {
+   "ms": 75000,
+   "shot": "s075"
+  },
+  {
+   "ms": 90000,
+   "shot": "s090"
+  }
+ ]
+}

@@ -135,14 +135,17 @@ Takes effect at the DOS prompt.
 What draws the pictures of the 3D cards in the window: a 3dfx card (the
 add-on, or a Voodoo3 or Banshee as the *Video card*) and the ToadForce.
 
-- **Auto**: each card as it draws best by default. A 3dfx card is drawn
-  by Rust-DOS, the ToadForce by your graphics card, through OpenGL,
-  where the window has it.
-- **OpenGL**: your graphics card draws every card. A 3dfx card is drawn
-  at a higher resolution (*3dfx OpenGL size*), with sharper edges and
-  textures; the ToadForce is faster in most games.
+- **Auto**: your graphics card draws every card, through OpenGL, where
+  the window has it, and Rust-DOS on the processor where it hasn't. A
+  3dfx card is drawn at a higher resolution (*3dfx OpenGL size*), with
+  sharper edges and textures; the ToadForce is faster in most games.
+- **OpenGL**: as **Auto**, but OpenGL is tried again on a graphics driver
+  that ended an earlier start while it set OpenGL up, which **Auto**
+  leaves alone. The log says why when the window has no OpenGL.
 - **Software**: Rust-DOS draws every card on the processor, at the
-  card's own resolution, with the card's exact pixels.
+  card's own resolution, with the card's exact pixels. A 3dfx game can
+  run faster this way on a weak graphics chip, or when it reads its
+  picture back often; compare the two on the *Stats* page.
 
 # 3dfx Voodoo Graphics {#voodoo}
 
@@ -168,10 +171,11 @@ graphics card.
 
 # 3dfx OpenGL size in the CRT look {#voodoo-scale-shader}
 
-With *3dfx OpenGL size* above 1x, **On** keeps the CRT look's scanlines,
-mask and glow sized for the card's own lines, as at 1x. **Off** gives a
-scanline to every pixel of the bigger picture, so the lines are finer.
-Only the CRT looks use it, and it isn't shown at 1x.
+With *3dfx OpenGL size* or *ToadForce OpenGL size* above 1x, **On**
+keeps the CRT look's scanlines, mask and glow sized for the card's own
+lines, as at 1x. **Off** gives a scanline to every pixel of the bigger
+picture, so the lines are finer. Only the CRT looks use it, and it isn't
+shown at 1x.
 
 # 3dfx antialiasing {#voodoo-msaa}
 
@@ -221,6 +225,16 @@ The gamma Glide gives the game's 3dfx picture, as the environment
 variables **SST_RGAMMA**, **SST_GGAMMA** and **SST_BGAMMA**: **Off**
 leaves it to the game. A variable you set yourself, with **SET**, is
 yours and stays as you set it. Takes effect at the DOS prompt.
+
+# Another card's GLIDE2X.OVL {#voodoo-glide-file}
+
+Some DOS games bring 3dfx's GLIDE2X.OVL in their folder, and it works with
+one card only: with the Voodoo Graphics' file, a game finds no Voodoo2 and
+usually crashes. **Ask** (the default) stops the game as it opens the wrong
+one and lets you choose. **Use the card's** gives it the right file without
+asking, from Z:, and leaves the game's folder as it is. **Use the game's**
+always lets it have its own. What you choose when asked is kept here for a
+game started from its profile.
 
 # Glide's DOS overlay {#voodoo-overlay}
 
@@ -301,6 +315,17 @@ Windows programs it runs without Windows. **64 MB** holds the screen and
 the surfaces of any game of the time. **128 MB** leaves more room at the
 largest modes; **32 MB** is what the cards of 1999 had.
 
+# ToadForce OpenGL size {#toadforce-scale}
+
+How many times the ToadForce's resolution OpenGL draws full-screen games
+at: **2x** turns 1024x768 into 2048x1536, with smoother edges and more
+detail in the distance. Higher takes more of your graphics card and its
+memory; a size it can't have gets the next lower one, and the log says
+which. A game in a window stays at **1x**, and so do recordings.
+
+The change shows once this window is closed: while it is open, the
+picture is at 1x.
+
 # ToadForce gamma {#toadforce-gamma}
 
 Brightens or darkens what the ToadForce shows in its 16- and 32-bit
@@ -309,6 +334,16 @@ colours come up, which helps a game that looks too dark on today's
 screens; below **1** they go down. **Off** shows the game's colours as
 they are. The game's own pictures and saved states don't change, but
 screenshots and recordings show the setting. Takes effect immediately.
+
+# ToadForce identity {#toadforce-identity}
+
+The card the Windows programs Rust-DOS runs are told they have. Some
+games pick their renderer from the card's maker, and give a card they
+don't know their slow software renderer or none. **GeForce4 MX 440**,
+the default, gives them NVIDIA's card of 2002, which has what the
+ToadForce has. **ToadForce** is the card's own name and IDs. The card's
+features and memory stay the ToadForce's, and a Windows booted from a
+disk image still sees the ToadForce. Takes effect at the DOS prompt.
 
 # Memory {#memsize}
 
@@ -319,8 +354,10 @@ or **128 MB**.
 While it says **(auto)**, the memory follows the processor and the
 display adapter: **16 MB** up to a Pentium, **32 MB** with a Pentium MMX,
 K6-2 or Pentium Pro, **64 MB** with a Pentium II, and **128 MB** with a
-Pentium III or with a ToadForce. A size you set stays whatever they are;
-**Delete** goes back to the default.
+Pentium III or with a ToadForce. With **Built-in Windows** on, or in a
+game profile with `windows=builtin`, it is **64 MB** at least, for DOS
+programs too. A size you set stays whatever they are; **Delete** goes back
+to the default.
 
 How much there can be depends on the processor, as with the motherboards
 of its day: up to **64 MB** with a 386, **128 MB** with a 486, **256 MB**
@@ -360,6 +397,77 @@ as Jazz Jackrabbit) get their memory the modern way. Leave it **on**.
 
 If a protected-mode game crashes at start, turning it **off** is worth a
 try: those games then run as on plain DOS.
+
+# Built-in Windows {#builtin-windows}
+
+Runs Windows 3.1, 95 and 98 programs without a Windows to install: type
+a Windows program's name at the DOS prompt, as for a DOS program, and it
+runs on rust-dos's own Windows. It is the recommended way to run Windows
+games; one that needs a real Windows driver runs on a Windows booted
+from a disk image instead.
+
+- **auto** (the default) starts it when a Windows program runs, with a
+  notice on the screen, and the machine is plain DOS again once that
+  program ends: before and after, `C:\WINDOWS` has none of its files.
+- **on** has it there from the start, with its files in `C:\WINDOWS`.
+- **off** never starts it: a Windows program's DOS stub runs instead and
+  says it needs Windows.
+
+A change takes effect at the DOS prompt.
+
+# Windows version {#windows-version}
+
+The version of Windows the built-in Windows says it is: **95** (the
+default), **98** or **98 SE**. Most games and setups were tested under
+**98 SE**. Under 95 a program that needs a function Windows 98 added
+doesn't start, and its message names this setting. Set it in the
+game's profile to keep it for that game. A change takes effect for the
+next Windows program that starts when none runs.
+
+# Windows language {#windows-locale}
+
+The language edition of Windows 98 the built-in Windows is, by its
+locale: **en-US English (United States)** is the default. A program
+made for another language's Windows, such as a Russian or a Japanese
+game, needs that language here to show its text: its letters are read
+in that language's code page, and the dates, numbers and sorting
+follow it. The keyboard still types the US layout's characters. Set it
+in the game's profile to keep it for that game. A change takes effect
+for the next Windows program that starts when none runs.
+
+# Windows resolution {#windows-resolution}
+
+The size of the built-in Windows' desktop, as Display Properties sets
+it on Windows. **auto** is 800x600. A game whose window is bigger
+than the desktop shows only its top left part: pick a bigger size. A
+game that fills the screen only in a 640x480 window shows inside a
+black border at 800x600: pick **640x480**. Set it in the game's profile
+to keep it for that game. A change takes effect for the next Windows
+program that starts when none runs.
+
+# Windows color depth {#windows-color-depth}
+
+The depth of the built-in Windows' desktop. **auto** is the display
+card's own, True Color on most. A game that says it needs 256 colors,
+or warns that the display is set for more, as The Vampire's Coffin
+does, needs **8-bit**; one that says it needs a 16-bit screen needs
+**16-bit**, and one that needs True Color on a card whose desktop is
+16 bits needs **True Color**, 24 bits on an S3 ViRGE and 32 on the
+other cards. Set it in the game's profile to keep it for that game. A
+change takes effect for the next Windows program that starts at the
+DOS prompt.
+
+Display Properties, which some games open, sets this too: the depth
+picked there shows here and lasts for the run, until you change it
+here or a game's profile sets a depth of its own. Save to keep it,
+for the game that runs if one does.
+
+# Open games after setup {#open-games-after-setup}
+
+After a Windows setup typed at the DOS prompt makes shortcuts, the
+settings window opens at them on the Games page, under *Installed in
+Windows*. With it **off**, nothing opens; the Games page lists them
+either way, and `WIN` at the prompt opens it.
 
 # Reported DOS version {#dos-version}
 
@@ -411,6 +519,17 @@ Slows floppy disks down to the speed of real floppy drives. **maximum**
 loads instantly. Slower speeds are for the feel of it, with the
 *Floppy disk noise*.
 
+# CD-ROM speed {#cd-speed}
+
+Slows CD-ROM drives down to a real drive's speed, from **1x** (150 KB a
+second) to **72x**. **max**, the default, reads at once.
+
+A game made for a slow drive can play its videos, sounds or opening too
+fast with **max**: give it the drive it was made for, such as **2x** for
+a game of 1993, in that game's settings. The drive also takes a real
+one's time to find what it reads, about a third of a second on the
+slowest.
+
 # Joystick {#joystick}
 
 What is plugged into the game port:
@@ -429,6 +548,55 @@ asked.
 
 How far a controller's stick has to move before it counts. Raise it if
 the game drifts in one direction while you don't touch the stick.
+
+# Gamepad {#pad-mode}
+
+What the first game controller is for a game without its own gamepad
+mapping:
+
+- **auto**: keys while the computer has no keyboard, as on a handheld,
+  else the joystick.
+- **the joystick**: the game port's joystick.
+- **keys**: the D-pad and the left stick are the arrow keys, **B**
+  Ctrl, **A** Alt, **Y** Space, **X** Shift, **Start** Enter, **Select**
+  Esc, **L** and **R** Page Up and Page Down, **L2** Tab and **R2**
+  Backspace.
+
+Switch while the game runs: keys in its menus, the joystick in play.
+Many Windows games look for a joystick only when they start. Start those
+with **the joystick**.
+
+# Right stick as mouse {#pad-mouse}
+
+While the gamepad is keys, the right stick moves the mouse, and **L2**
+and **R2** are its right and left buttons in place of Tab and Backspace.
+
+# Map the gamepad's buttons {#pad-buttons}
+
+What each of the pad's buttons, sticks and triggers presses in a game:
+its profile's `[gamepad]` lines. This opens on the game playing; **P** on
+the Games page opens on any game. With no game profile playing, it makes
+one first, as *+ New game* does.
+
+The face buttons go by where they are: **B** the bottom one, **A** the
+right, **X** the top and **Y** the left, whatever letters your pad has
+there. Below the inputs are the action wheel's items, which show around
+the picture while a button bound to the wheel is held.
+
+- **Enter**, then up to four keys on the keyboard, binds the row to them
+  (pressed together). **Enter** ends, **Esc** cancels.
+- **L** lists the rest: mouse moves and buttons, the joystick, the action
+  wheel and every key by name. **Enter** binds the row to one, **Right**
+  adds one. With the pad, **A** opens this list.
+- **W** types what the button does, **Del** clears the row and **R** takes
+  the mapping back to what the profile has.
+- Opened from the keyboard, pressing a button on the pad finds its row;
+  **F** turns that off, so the pad moves through the list.
+- **F2** saves it into the profile, keeping the file's other lines. The
+  game playing uses it at once.
+
+In the libretro core, RetroArch's Controls menu decides which of your
+pad's buttons is which RetroPad button; this maps those to the PC.
 
 # Keyboard layout {#keyboard-layout}
 
@@ -470,6 +638,44 @@ program still sees the press, and a release as the window opens. Moving
 the mouse while holding the button keeps it an ordinary press. Turn it
 **off** for a game that has you hold the right button still.
 
+# Hold Select+Start for settings {#pad-menu-hold}
+
+When **on** (the default), holding a gamepad's **Select** and **Start**
+together for **one second** opens this settings window, and closes it
+again, for a handheld or a TV with only a gamepad. The game sees the two
+buttons until the window opens, and no button of the pad from then
+until every one is let go. In the window, the D-pad or the left stick
+moves, **L** and **R** change the page, and **L2** and **R2** scroll a
+page. The face buttons go by where they are: the **right** one chooses,
+the **bottom** one goes back, the **left** one shows this help, and the
+**top** one saves (F2). Turn it **off** for a game that has you hold
+both buttons.
+
+# Hold Select+R for keyboard {#pad-keyboard-hold}
+
+When **on** (the default), holding a gamepad's **Select** and **R**
+together for **one second** opens an on-screen keyboard over the
+picture, and closes it again, to type with a gamepad alone: a save's
+name, a serial key, a word from the manual, or a key the game's mapping
+doesn't have. While this settings window is open, it types into the
+window's text fields.
+
+The D-pad or the left stick moves over the keys, and the **right** face
+button presses one, holding it down while the button is held. The
+**bottom** button closes the keyboard, the **top** one is Backspace, the
+**left** one Space, and **Start** Enter. **L** latches Shift, and Shift,
+Ctrl, Alt and AltGr on the keyboard stay down for the next key, so
+Ctrl+C takes two presses; AltGr types a key's third character, such as
+a German layout's backslash and @. **R** or the **Fn** key turns to the
+function keys, the cursor block and the keypad, and **L2** moves the
+keyboard between the bottom and the top of the picture. A click or a tap
+on a key presses it too. The keys show what the machine's keyboard
+layout types with them.
+
+The game sees the two buttons until the keyboard opens, and no button of
+the pad while it is open. Turn it **off** for a game that has you hold
+both buttons.
+
 # Game fixes {#game-fixes}
 
 When **on** (the default), Rust-DOS fixes a few games that go wrong on
@@ -482,23 +688,56 @@ programs don't change. **off** runs them all as a real PC would. To
 leave out one fix, name it in `game_fixes_off` in the configuration
 file; CONFIGURATION.md lists them.
 
+A configuration can also list the only fixes it allows, as
+`game_fixes=name,name`, or allow none with `game_fixes=none`. This then
+shows **only listed** or **none**, until you pick **on** or **off**,
+which replaces the list.
+
+# Known-good notice {#known-good-notice}
+
+A game can come with a metadata file that says someone validated that
+it runs well with the configuration it comes with. When this is **on**
+(the default), a notice says so for a moment as such a game starts,
+with the configuration's revision and author. If the configuration
+was changed since, a warning names the first setting that differs
+instead, and the Games page can restore them. Turn it **off** to start
+games without the notice or the warning.
+
 # Pause in settings window {#pause-in-settings}
 
-When **on** (the default), the program pauses while this settings
-window is open, except on the Mixer and Stats pages. Turn it **off** to
-let the program run on behind the window. In a LAN room it always runs
-on, whatever this says, as the other players' games would wait for it.
+**On every page** (the default) pauses the program while this
+settings window is open. **Not on Mixer and Stats** lets it run on
+those two pages, to be heard and measured; **off** lets it run on behind
+the window. On the Mixer and Stats pages, **Space** (a gamepad's
+Start, or the RetroPad's Y) runs a paused program, and pauses a running
+one. In a LAN room it always runs on,
+whatever this says, as the other players' games would wait for it.
 
 # Rewind {#rewind}
 
 When **on**, Rust-DOS keeps the last minutes of play: hold **Alt+F11**
 (rewind's key, if the hotkeys changed it) to go back in time, for
-instance right before you fell into that pit.
+instance right before you fell into that pit. It goes back slowly at
+first and faster the longer you hold it. Let go and the game waits
+there: press Alt+F11 or **Left** (the arrow key, or Left on a gamepad)
+to step back one state, **Right** to step forward one, up to where you
+started, or any other key, mouse button or gamepad button to play on.
+Hold Alt+F11 again to go further back quickly.
 
 # Rewind memory {#rewind-memory}
 
 How much memory rewind may take. More memory rewinds further back. The
-default **256 MB** is plenty for most games.
+default **256 MB** is plenty for most games. A Windows game with a 3D
+card can need more than one state takes: rewind then says so when it is
+turned on, and keeps no states until this is raised.
+
+# Rewind interval {#rewind-interval}
+
+How much of the game passes between the states rewind keeps (**2 s** by
+default). Taking a state is a short pause for the emulator, longer the
+more memory the machine has. If a large game stutters every moment with
+rewind on, a longer interval makes the pauses rarer, and rewind goes
+back in longer steps.
 
 # Capture folder {#capture-dir}
 
@@ -521,7 +760,7 @@ Commands that run each time Rust-DOS starts, before you get the prompt,
 as in a DOS `AUTOEXEC.BAT`. For example, to mount a CD and start a game:
 
 ```
-MOUNT D ~/games/my-game/disc.cue
+MOUNT D ~/game-files/my-game/disc.cue
 C:
 CD GAME
 GAME.EXE
@@ -554,31 +793,51 @@ and **F7** find them again after a restart. When **off**, the history lasts
 only until Rust-DOS quits. A line that begins with a space is never kept.
 The `HISTORY` command lists the lines, and `HISTORY CLEAR` forgets them.
 
-# Check for new versions {#version-check}
+# Portable mode {#portable-mode}
+
+Choose **On** and restart Rust-DOS. A new setup keeps its settings and
+library in `portable-data` beside the program. This saves immediately.
+Existing files stay in place. **Off** restores normal startup, which
+still uses a `rust-dos.conf` beside the program if one exists. Passing
+`--portable` forces portable mode for that run. Use **Games > C** to see
+the current locations.
+
+# Check for updates {#version-check}
 
 When **on**, Rust-DOS asks rust-dos.com at startup whether a newer version
 is out. If there is one, a notification says so over the picture and a line
 under the box above the first DOS prompt names it. Only the version number
 is fetched; nothing about you or your games is sent. **Off** skips the
-check. The change takes effect at the next start.
+check. Press **F2** to save in the base configuration before starting a
+game profile. The change takes effect at the next start.
 
-# Auto-apply Almanac settings {#almanac-auto}
+# Almanac lookups {#almanac-setting}
 
-When **on**, a program started from the DOS prompt (typed, or a batch
-file's line) waits while Rust-DOS asks almanac.rust-dos.com for the
-settings players found best for it. The almanac knows the program by
-its file's name, size and checksums, the only things sent. Settings a
-moderator blessed win over those most reports chose. The program then
-starts with them, and once it has ended your own settings come back.
-Programs the almanac doesn't know start with your settings. The wait
-lasts ten seconds at most, and **Esc** ends it at once. A game launched
-from its profile on the Games page keeps the profile's settings.
-**Off** (the default) never asks.
+As a game starts, Rust-DOS looks it up in almanac.rust-dos.com, which has
+the settings players found best. It sends the program file's name, size and
+checksums, and nothing else. If the almanac has settings that differ from
+yours, Rust-DOS asks whether to use them.
+
+**ask before using its settings** is the default. **use its settings
+without asking** does so for programs started from the DOS prompt; a game
+on the Games page keeps its own. **off** sends nothing. *Fetch settings
+from Almanac* still works then.
+
+A game on the Games page keeps the settings you accept in its profile. A
+program from the prompt plays with them, and your own come back once it has
+ended. **F2** meanwhile saves your own, with what you changed since the
+program started. To keep the almanac's, pick the game in *Fetch settings
+from Almanac*, then press **F2**. Once you have accepted, you are asked
+about a game again only when one of these settings has changed. After *Not
+now* you are asked again the next time you run Rust-DOS.
+
+The start waits three seconds at most, and **Esc** or a click ends the
+wait. Without a connection the game starts with your settings.
 
 Only the emulated machine's settings come from the almanac: the CPU,
-memory, sound cards and the like, never drives, commands or paths.
-Some, such as the memory size, take effect the next time Rust-DOS
-starts.
+memory, sound cards and the like, never drives, commands or paths. Some,
+such as the memory size, take effect the next time Rust-DOS starts. Press
+**F2** to save this setting.
 
 # The Almanac {#almanac}
 
@@ -586,11 +845,16 @@ almanac.rust-dos.com collects players' reports on how games run in
 Rust-DOS and with which settings.
 
 *Fetch settings from Almanac* lists the games the almanac has for the
-program started last (a √ marks those whose version has this very
-file) and those named like it. Type another name and press **Enter** to
-search again. **Enter** on a game puts its settings in place: the ones a
-moderator blessed, or else the ones most reports chose. **F2** saves
-them, into the game's profile while one plays.
+program started last (a √ marks those whose version has this very file)
+and those named like it. Type another name and press **Enter** to search
+again. **Enter** on a game puts its settings in place: the ones a
+moderator blessed, or else the ones most reports chose. **F2** saves them,
+into the game's profile while one plays. Where players gave the game's
+program and installer, the game's profile gets them as its `[launch]` at
+once, unless it says how the game starts already: the next start installs
+the game if it isn't there, and starts it. **Enter** on another game puts
+that game's in place of a `[launch]` that the almanac gave, while the
+comment line in it that says so stays.
 
 *Report settings to Almanac* sends the settings as they are now, with
 how the game played: pick the rating with the arrow keys, fill in the

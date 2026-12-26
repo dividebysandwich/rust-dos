@@ -137,9 +137,10 @@ impl Bus {
         }
     }
 
-    /// Apply the code fixes (`game_fixes`) whose code is in conventional
-    /// memory, as a program resets the DSP.
-    pub(super) fn apply_code_fixes(&mut self) {
+    /// Apply the memory fixes (`game_fixes::Kind::MemoryAtSoundReset`)
+    /// whose code is in conventional memory, as a program resets the DSP
+    /// or the FM chip's timer flags.
+    pub(super) fn apply_memory_fixes(&mut self) {
         let end = self.ram.len().min(0xA0000);
         let found =
             crate::game_fixes::find_code(&self.ram[..end], |fix| self.game_fix_enabled(fix));
@@ -160,12 +161,51 @@ impl Bus {
                 "[game fix] {}: {} ({}): code at {:05X} patched{}",
                 fix.name, fix.game, fix.reason, base, data_note
             ));
+            self.game_fix_applied(fix.name);
+        }
+    }
+
+    /// Notes that the game fix `name` has applied, once
+    /// (`game_fixes_applied`).
+    pub fn game_fix_applied(&mut self, name: &'static str) {
+        if !self.game_fixes_applied.contains(&name) {
+            self.game_fixes_applied.push(name);
         }
     }
 
     /// Whether the `game_fixes` settings let `fix` apply.
     pub fn game_fix_enabled(&self, fix: &crate::game_fixes::Fix) -> bool {
-        crate::game_fixes::enabled(fix, self.game_fixes, &self.game_fixes_off)
+        crate::game_fixes::enabled(
+            fix,
+            self.game_fixes,
+            self.game_fixes_only.as_deref(),
+            &self.game_fixes_off,
+        )
+    }
+
+    /// Log each fix that a `game_fixes` list allows, and that is for the
+    /// program file `file` by its name, that doesn't apply to it as it
+    /// starts at `start` from `path` (`game_fixes::listed_misses`).
+    pub fn log_listed_misses(
+        &mut self,
+        start: crate::game_fixes::Start,
+        path: &str,
+        file: &[u8],
+    ) {
+        let Some(only) = self.game_fixes_only.as_deref().filter(|_| self.game_fixes) else {
+            return;
+        };
+        let is_file = |p: &str| self.disk.is_file(p);
+        let mut misses = crate::game_fixes::listed_misses(start, path, file, is_file, only);
+        misses.retain(|fix| self.game_fix_enabled(fix));
+        for fix in misses {
+            self.log_string(&format!(
+                "[game fix] {}: game_fixes lists it, but {} isn't the file of {} it is for",
+                fix.name,
+                path,
+                fix.game
+            ));
+        }
     }
 
     /// The Sound Blaster's resources now, as a BLASTER string: the base,
@@ -276,5 +316,70 @@ mod tests {
         bus.speaker_high = 0.0;
         bus.speaker_until = frame_tick(bus.audio_frames);
         assert!(bus.audio_quiet(), "and from the start of a frame");
+    }
+
+    /// The speaker's clock moved past frames in one go while it holds a
+    /// level leaves the state, the band-limiting's included, and gives the
+    /// levels that stepping through the frames does: with the data bit
+    /// clear from a clock between two eighths, with the output held high
+    /// from a clock within an eighth, and with the band-limiting still
+    /// taking a step out.
+    #[test]
+    fn holding_the_speaker_matches_stepping_it() {
+        use crate::bus::frame_tick;
+        let setups: [&dyn Fn(&mut Bus); 4] = [
+            &|bus| bus.speaker_take_in(frame_tick(100) + 1.3),
+            &|bus| {
+                bus.speaker_data = true;
+                bus.speaker_take_in(frame_tick(100) + 1.3);
+            },
+            &|bus| {
+                bus.speaker_data = true;
+                bus.speaker_take_in(frame_tick(100) + 0.7);
+                bus.speaker_data = false;
+                bus.speaker_take_in(frame_tick(105) + 0.4);
+            },
+            &|bus| {
+                bus.speaker_data = true;
+                bus.speaker_take_in(frame_tick(50));
+            },
+        ];
+        let state = |bus: &Bus| {
+            let mut mixer = bus.mixer.clone();
+            mixer.speaker_parts = 0;
+            mixer.speaker_parts_held = 0;
+            format!("{} {} {:?}", bus.speaker_high.to_bits(), bus.speaker_until.to_bits(), mixer)
+        };
+        for (i, setup) in setups.iter().enumerate() {
+            let first = bus_frame(*setup);
+            for frames in [1, 2, 30, 500] {
+                let mut stepped = Bus::new(std::path::PathBuf::from("."));
+                let mut held = Bus::new(std::path::PathBuf::from("."));
+                setup(&mut stepped);
+                setup(&mut held);
+                let to = first + frames;
+                let a: Vec<u32> = (first..to).map(|n| stepped.speaker_frame(n).to_bits()).collect();
+                let mut level = None;
+                let b: Vec<u32> = (first..to)
+                    .map(|n| held.speaker_frame_of(n, to, &mut level).to_bits())
+                    .collect();
+                assert_eq!(a, b, "setup {} over {} frames", i, frames);
+                assert_eq!(state(&held), state(&stepped), "setup {} over {} frames", i, frames);
+                assert_eq!(
+                    held.mixer.speaker_parts + held.mixer.speaker_parts_held,
+                    stepped.mixer.speaker_parts
+                );
+                if frames == 500 {
+                    assert!(held.mixer.speaker_parts_held > 0, "setup {} holds", i);
+                }
+            }
+        }
+    }
+
+    /// The mix frame the speaker's clock is in after `setup`.
+    fn bus_frame(setup: &dyn Fn(&mut Bus)) -> u64 {
+        let mut bus = Bus::new(std::path::PathBuf::from("."));
+        setup(&mut bus);
+        crate::bus::part_at(bus.speaker_until) / crate::bus::SPEAKER_PARTS
     }
 }

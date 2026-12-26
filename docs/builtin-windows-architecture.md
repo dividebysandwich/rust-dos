@@ -53,19 +53,21 @@ The built-in Windows builds on what the emulator has:
 
 ## Starting a program
 
-When DOS loads an EXE, `Cpu::load_executable` (`src/cpu/mod.rs`) hands
-it to `win32::prepare` (`src/win32/mod.rs`). With `win32` on, a PE file
-doesn't run its DOS stub: the program starts at a trap in the ROM
-(`START`), which makes its process (`loader.rs`). That takes a block of
-extended memory for the process's pages and tables, maps the built-in
-DLLs and the program where Windows 95 has them, and goes on in
-protected mode at level 3 at the program's entry point (`system.rs`).
-ExitProcess goes back to real mode and ends the DOS process with INT 21h
-AH=4Ch, so the shell or the program that started it goes on. An NE file
-starts as a Win16 task, or, if it is InstallShield's setup launcher, as
-the 32-bit engine it would have started (`launcher.rs`). Under a
-virtual-8086 monitor (EMM386, or a booted Windows' DOS box) the DOS stub
-runs.
+When DOS loads an EXE, `Cpu::load_executable` (`src/cpu/mod.rs`) hands it to
+`win32::prepare` (`src/win32/mod.rs`). With `builtin_windows` on, a PE file
+doesn't run its DOS stub: the program starts at a trap in the ROM (`START`),
+which makes its process (`loader.rs`). That takes a block of extended memory
+for the process's pages and tables, maps the built-in DLLs and the program
+where Windows 95 has them, and goes on in protected mode at level 3 at the
+program's entry point (`system.rs`). ExitProcess goes back to real mode and
+ends the DOS process with INT 21h AH=4Ch, so the shell or the program that
+started it goes on. A Windows 3.1 program (an NE file that the `crates/ne`
+parser can read and that isn't for OS/2) starts as a Win16 task, or, if it
+is InstallShield's setup launcher, as the 32-bit engine it would have
+started (`launcher.rs`). The DOS stub runs instead under a virtual-8086
+monitor of the guest's own (EMM386, or a booted Windows' DOS box), in a DOS
+machine that a Windows program started (`dosvm.rs`), and when real-mode code
+that a Windows program called starts the program.
 
 The state is a `Bus` field, `win32`, kept in save states in a section of
 its own (`W32 `). The parts that need no CPU or bus are workspace crates
@@ -90,7 +92,7 @@ call.rs       calls from the system into the program
 task.rs       USER32 and GDI32 functions that call into the program
 seh.rs        structured exceptions
 registry.rs   the registry
-boot.rs       the session's start: WININIT.INI and RunOnce
+boot.rs       the session's start: TEMP, Program Files, WININIT.INI, RunOnce
 dll_files.rs  the built-in DLLs and NOTEPAD.EXE as files in C:\WINDOWS
 screen.rs     the display adapter as the built-in Windows drives it
 kernel32/ user32/ gdi32/ advapi32.rs ole32/ comctl32/ comdlg32/ shell32/
@@ -127,14 +129,26 @@ DOS header, PE header, sections, an export directory with names and
 ordinals, and a code section of stubs (`stubs.rs`):
 
 ```text
-GetTickCount:  FE 3E 04 00     service trap, function 0004h
+GetTickCount:  FE 3E 04 00 00  service trap, function 000004h
                C3              ret       (no arguments, or cdecl)
-Sleep:         FE 3E 05 00
+Sleep:         FE 3E 05 00 00
                C2 04 00        ret 4     (stdcall, one argument)
 ```
 
 The trap reads the arguments off the guest stack, runs the Rust
 function, sets EAX (and EDX), and execution continues with the `RET`.
+Its id is the three bytes after `FE 3E`, low byte first, in ranges set
+out in `src/win32/mod.rs`:
+
+| Ids | What traps with them |
+|---|---|
+| 000000h to 0FFFFFh | a built-in DLL's function: the DLL's place in `stubs::DLLS` (8 bits, 256 DLLs) above the function's place in its table (12 bits, 4096 functions); a 16-bit system module's functions in 16-bit code |
+| 100000h to 1FFFFFh | the stub of a function a built-in DLL doesn't have yet, by its place among the process's (at most 4096) |
+| F00000h on | the system's traps in the ROM: the kind in the second byte, the IDT's vector or the callback's slot in the low one |
+
+A DLL or a table past what its field holds stops the emulator at
+`stubs::id`, and a process that needs more stubs of missing functions
+than it has room for doesn't load, saying so.
 `FE 3E` is a trap kind of its own next to the DOS and DPMI ones
 (`FE 38` to `FE 3B`); `win32::accepts` takes it only from the stubs of a
 running process, and the system's traps only from the ROM. The places
@@ -158,7 +172,10 @@ the caller's stack and return with ESP and EBP moved, leaving the
 registers and stack as Windows' ten do. It has been code since the DLL
 had it, so no state holds a trap for it, and its Rust function is
 `stubs::never_a_trap`, which ends the program as a call of an unknown
-function does.
+function does. `_chkesp`, which code built with `/GZ` calls with the
+flags of a check of ESP, is code for the same reason as `_ftol`, and
+because it raises its breakpoint in the program's own context, with
+the frame Windows 98 SE's builds.
 
 Code that needs the DLL's variables is `Conv::CodeVars`: its `Fixup`s
 name the places in the code that hold a variable's address, which the
@@ -181,6 +198,89 @@ break exactly these; its code is Apache-2.0 and isn't used, only that
 finding. DirectX objects are COM objects whose vtables are data in the
 stub images, pointing at stubs (`com.rs`).
 
+D3DRM exposes the three Retained Mode root interfaces. Each has a
+separate reference count. QueryInterface for IUnknown returns the
+first, even after its count reached zero while another interface was
+still held. The original interface links to the two newer ones through
+its object ID. All three live in guest memory. See
+`fixtures/probe-d3drm-identity`.
+
+CreateFrame returns the frame interface matching the root version.
+All views of a frame share a count. The parent holds a reference to
+each child. When the parent dies, a surviving child becomes the scene
+root for its descendants. GetScene walks the parent links. See
+`fixtures/probe-d3drm-frames`.
+
+What a frame holds beyond its links and its matrix (colors, material
+mode, visuals, the place in the scene that Windows worked out last) and
+a viewport's projection are in the process's host state,
+`d3drm/scene.rs`, by the object's address. A viewport looks from the
+last place worked out for its camera, which a later change of the
+matrix doesn't move by itself. See `fixtures/probe-d3drm-scene`.
+
+The frame views share a local transform. Frame3 can read the world
+transform or specify a reference frame. A child that outlives its
+parent keeps its world transform. Like Windows, the built-in works out
+the child's local matrix again from that and the parent's last world
+transform, so a parent with a collapsed axis flattens the child too.
+Before changing a frame, reserve guest heap storage for it and its
+descendants, starting at the leaves. New children of a frame with
+storage also get their blocks before attachment. Release can then
+detach even a deep hierarchy without allocating guest memory.
+
+CreateLight and CreateLightRGB return a light with one count shared by
+all its interfaces. A frame retains each light once. Adding it to a
+different frame transfers that reference. The list links live in the
+lights so the layout of older frames stays unchanged. See
+`fixtures/probe-d3drm-frames`.
+
+CreateDeviceFromD3D wraps an immediate-mode device. Each viewport
+keeps a camera and a weak link to the device wrapper. The DLL's
+viewport list lets the last device release clear just that wrapper's
+links. The viewport interfaces share one reference count and one
+application value. See `fixtures/probe-d3drm-device` and
+`fixtures/probe-d3drm-viewport`.
+
+A mesh, a texture or a material is a block of interfaces in guest
+memory. Its reference count, groups, vertices and callbacks are host state
+(`d3drm/visual.rs`). When its last reference goes, a task runs the
+program's destroy callbacks before the block is freed. A viewport's
+Render (`d3drm/render.rs`) lights the vertices itself and draws the
+groups through the program's immediate-mode device, whose transforms,
+viewport and texture it puts back, which is rust-dos's choice. The render
+states stay as the probe's log has them. A texture's pixels go into a
+DirectDraw surface when it is first drawn, after Changed, and when the
+texture quality starts or stops to want mipmaps. They come from the
+program's image, or from the surface that the texture was made from and
+holds references of. A material's highlight goes into the vertices'
+specular color (`d3drm/material.rs` has the object). Pick
+(`d3drm/pick.rs`) looks for the point in the scene itself and draws
+nothing. Update callbacks still report missing calls. See
+`fixtures/probe-d3drm-meshes`, `fixtures/probe-d3drm-render`,
+`fixtures/probe-d3drm-surfaces` and `fixtures/probe-d3drm-objects`.
+
+`d3drm/frame/place.rs` sets a frame's place, turn and motion in another
+frame's space. The scene's fog is worked out for each vertex by its
+distance along the camera's axis, and goes to the device in the alpha of
+the specular color, so a table that the program chose isn't read. See
+`fixtures/probe-d3drm-places`.
+
+A mesh builder (`d3drm/builder.rs`) keeps points, normals and faces apart,
+and CreateMesh makes groups of them, one for each look that faces have.
+Load reads the first mesh of an X file (`d3dxof/mesh.rs`) by the ids of
+the file's templates. The program's function for textures runs as a task.
+A builder among a frame's visuals is drawn from groups of its own, which
+are made again after it changes. See `fixtures/probe-d3drm-builder`.
+
+The viewport and light methods and tables occupy a second read/execute
+section after the data and exports. On restore the loader backs the
+extra page inside the DLL's existing image reservation. When the page
+already holds viewport methods, the loader fills missing light entries
+in its unused tail. The mesh builder's methods and tables, for which that
+page had no room, start a third section on the page behind it, which the
+loader adds in the same way. Earlier code, tables and variables keep
+their guest addresses.
+
 Functions are declared in Rust tables, one entry each: name, ordinal,
 argument count, calling convention, handler. The ordinal is the one the
 export directory gives the function, and it is Windows 98 SE's, so a
@@ -195,6 +295,14 @@ A function Windows 98 doesn't have is numbered after Windows' last
 ordinal, and a function the built-in DLL doesn't have keeps no ordinal
 of Windows': an import of it by ordinal binds to the missing-function
 stub below, as an import by name does.
+
+A missing function is bound to a stub that logs `dll!name` with its
+arguments and ends the program with a message saying which function it
+needed, so the log of a game that fails says what to write next. The
+trace of every call (`trace.rs`, like Wine's `+relay`) goes to the log
+and to the debug server.
+
+### Function tables only grow at their ends
 
 A function's id, which its stub's trap carries, is its DLL's place in
 `DLLS` and its own in the DLL's table, apart from its ordinal, and its
@@ -216,11 +324,34 @@ window hold its addresses for every process. The few KERNEL32 stubs the
 system uses before a process runs are before the first insertion
 (`fixed_address`).
 
-A missing function is bound to a stub that logs `dll!name` with its
-arguments and ends the program with a message saying which function it
-needed, so the log of a game that fails says what to write next. The
-trace of every call (`trace.rs`, like Wine's `+relay`) goes to the log
-and to the debug server.
+A change that adds a function, a variable or a DLL puts it at the end
+of its table (or of `DLLS` or `MODULES`) and records it in
+`stub_tables.txt`. For a small addition, append the matching snapshot
+lines directly. To generate them locally when needed, run this command.
+It writes new lines only after checking that no entry has moved:
+
+```sh
+RUST_DOS_BLESS_STUB_TABLES=1 cargo test --lib stub_tables
+```
+
+A DLL's COM vtables follow its stubs, so a function added to a DLL that
+has some moves them, while the objects of older saved states point at
+the old place. The table test doesn't see that. Such a change also adds
+the counts of functions and vtables before it to `stubs::legacy_layouts`,
+which puts the new stub after the vtables, and the DLL to the list in
+`stub_tables::mend_process` that gives older images the stub.
+
+CI runs these tests in the Linux AArch64 job's early **Check the built-in
+function tables** step. Let that step check routine changes. It names
+missing snapshot lines and misplaced, removed or resized entries in the
+run's summary. It also checks main's `stub_tables.txt`
+(`RUST_DOS_STUB_TABLES_BASE` names the file), which finds an entry put
+into the middle of both the table and the file. If CI reports a failure
+after merge, fix it in a follow-up on main.
+Run `cargo test --lib stub_tables` locally when you need to investigate
+a failure. When main and a branch both add to one table, keep main's
+entries first and the branch's after them in the Rust table and in
+`stub_tables.txt`.
 
 ## Calling the program from Rust
 
@@ -242,6 +373,23 @@ and the step that goes on when it returns, or the value the function
 returns (`task.rs`). The state between steps is on the guest stack and
 in Rust tables of plain data, which the save state covers.
 
+A VxD that a program loads from its file (CreateFileA of
+`\\.\NAME.VXD`) is guest code too, which runs at level 0 (`vxdldr.rs`).
+The loader reads the LE file, puts its objects in the system arena with
+their fixups applied, and links its DDB into VMM's list and a DeviceInfo
+into VXDLDR's. Sys_Dynamic_Device_Init, DIOC_OPEN, each DeviceIoControl,
+DIOC_CLOSEHANDLE and Sys_Dynamic_Device_Exit call its control procedure
+(`system::enter_vxd`), which returns to an `INT 20h` at the start of
+VMM's code. The program's thread waits in the function meanwhile, and
+the step that goes on when the procedure returns is kept in the thread
+(`Thread::vxd_call`), so a state saved while it runs goes on. The VxD's
+calls of VMM's services come through `INT 20h` as from any level 0 code;
+those the built-in Windows has in Rust are listed in
+`RUST_VMM_SERVICES`. An INT 3 in level 0 code goes on with the next
+instruction, with the registers and flags as they were, as Windows 98
+SE does with no debugger loaded (`fixtures/probe-ring0-int3/`); any
+other exception there ends the program.
+
 ## Threads
 
 Guest threads are saved CPU contexts, switched on one host thread
@@ -252,6 +400,14 @@ that another thread sets. A turn ends at the fourth of Windows 98's 5 ms
 timer ticks after it began, an event of the machine's clock of its own,
 as the BIOS's timer interrupt comes only every 55 ms. There are no host
 threads, so the web build works, and runs stay deterministic.
+
+An APC that `QueueUserAPC` queues waits in its thread's list until the
+thread waits alertably (`SleepEx`, `WaitForSingleObjectEx` or
+`WaitForMultipleObjectsEx` with the flag). That wait calls the APCs as
+calls into the program (above), then returns `WAIT_IO_COMPLETION`. A
+thread that already waits alertably stops waiting, and its context goes
+back to the trap of the function it waits in, which runs again and finds
+the APC.
 
 ## Exceptions
 
@@ -287,11 +443,13 @@ against that DLL's results in `undname_vc6.txt`).
   and D: as under the built-in DOS, CD images included (`GetDriveType`
   says CD-ROM, `GetVolumeInformation` gives the label the CD check
   wants).
-- The built-in DOS has no long file names (`INT 21h` AX=71xxh returns
-  7100h, in `src/interrupts/int21.rs`), but its host drives keep the
-  host's names, which are the long ones Windows 95 shows, and KERNEL32
-  uses them (`kernel32/path.rs`). Names on disk images and CDs are 8.3
-  alone.
+- Host drives keep the host's names, which are the long ones Windows 95
+  shows, and KERNEL32 uses them (`kernel32/path.rs`). Names on disk
+  images and CDs are 8.3 alone. While a Windows program runs, `INT 21h`
+  AX=71xxh gives the long file name functions of Windows 95's VFAT on
+  the same names (`src/interrupts/lfn.rs`); a Win16 task's calls go
+  there through the transfer buffer (`src/win16/dos.rs`). The built-in
+  DOS alone answers 7100h, as plain MS-DOS 7 does.
 - The registry is a tree in Rust (`registry.rs`), the system's, shared
   by the processes and kept in save states. It is seeded with the keys
   games read (`HKLM\Software\Microsoft\Windows\CurrentVersion` with
@@ -300,9 +458,16 @@ against that DLL's results in `undname_vc6.txt`).
   `C:\REGISTRY.REG`, a REGEDIT4 file. A program's first registry call
   reads the seed with the file's keys and values over it; changes are
   written back when a key is closed or flushed and when the last process
-  ends. Without a writable C: the registry lasts until then. A game's
-  profile brings its keys as a .reg file, which the same import puts in
-  (`[-key]` and `"name"=-` delete).
+  ends. Setting a value to what it holds is no change, except after a
+  failed save or the load of a save state, until the next save: the file
+  may have other data then. After a close's or a flush's save failed,
+  closing a key tries again only once a value is set, something else
+  changes or a save state is loaded; a flush and the end of the last
+  process always try. After an import or another change that is saved at
+  once failed to save while a process runs, the next close tries too.
+  Without a writable C: the registry lasts until the last process ends.
+  A game's profile brings its keys as a .reg file, which the same import
+  puts in (`[-key]` and `"name"=-` delete).
 - What a setup program leaves for the next boot runs at the start of a
   session, which is the built-in Windows' boot (`boot.rs`): first the
   `[rename]` section of `C:\WINDOWS\WININIT.INI`, whose `NUL=file` lines
@@ -317,26 +482,35 @@ against that DLL's results in `undname_vc6.txt`).
   commands. Both kinds of work are files on drive C:, so work left when
   the emulator was closed runs at the next session.
 - A hard disk that is a host folder has no size of its own, so its free
-  space is made up: between 1.75 and 3.75 GB through
+  space is made up: between 2.75 and 3.75 GB through
   `GetDiskFreeSpaceExA` (`kernel32/win98.rs`), and at most just under 2
   GB through `GetDiskFreeSpaceA` (`kernel32/disk.rs`), as Windows 95 and
   98 give a real disk's space. It drops as files are written. DOS's own
   answer for such a drive is 512 MB to 1 GB, in the 16-bit counts of
   INT 21h AH=36h and a FAT16 disk's 16 KB clusters, too little for some
   setups that check the space they need.
-- `GetVersion` and `GetVersionEx` say Windows 95 (4.0.950, platform 1),
-  or with `win32_version=98` Windows 98 (4.10.1998) and with
-  `win32_version=98se` Windows 98 SE (4.10.2222, " A "), as do the
-  registry's version values and MSVCRT's `_osver`. Under 98 the built-in
-  DLLs also export the functions Windows 98 added that games use
+- `GetVersion` and `GetVersionEx` say Windows 95 (4.0.950, platform 1), or
+  with `windows_version=98` Windows 98 (4.10.1998) and with
+  `windows_version=98se` Windows 98 SE (4.10.2222, " A "), as do the
+  registry's version values and MSVCRT's `_osver`. Internet Explorer's key
+  (`HKLM\Software\Microsoft\Internet Explorer`) follows the setting too,
+  over `C:\REGISTRY.REG`: Windows 95 OSR2.5's Internet Explorer 4
+  (4.72.2106.8) under 95 and Windows 98 SE's Internet Explorer 5
+  (5.00.2614.3500) under 98 SE (`fixtures/probe-ie-version`), and 98 SE's
+  under 98 too, which no probe covers (#4333), all from English editions
+  (#4335). A key a program changed stays, unless it has none of `Version`,
+  `IVer` and `Build`, which gets the seed back, or holds all of the other
+  setting's values and none of the names only this setting's have, which
+  gets this setting's (#4334). Under 95 the built-in Windows still has none
+  of the DLLs that OSR2.5's Internet Explorer 4 brings. Under 98 the
+  built-in DLLs also export the functions Windows 98 added that games use
   (`version.rs` lists them: USER32's monitor functions, `AnimateWindow`,
   `GetCursorInfo`, KERNEL32's `IsDebuggerPresent`,
-  `InterlockedCompareExchange`, `GetFileAttributesExA`,
-  `GetLongPathNameA` and others); under 95 a program that imports one
-  doesn't load, as on Windows 95, and `GetProcAddress` doesn't find it.
-  The setting is read when the first process starts, and kept in save
-  states.
-- The system locale is `win32_locale`'s (`nls.rs`): US English by
+  `InterlockedCompareExchange`, `GetFileAttributesExA`, `GetLongPathNameA`
+  and others); under 95 a program that imports one doesn't load, as on
+  Windows 95, and `GetProcAddress` doesn't find it. The setting is read when
+  the first process starts, and kept in save states.
+- The system locale is `windows_locale`'s (`nls.rs`): US English by
   default, or one of the other European language editions of Windows
   98 (31 locales of code pages 1250 to 1254 and 1257). One table gives
   each locale's id, its ANSI, OEM and Mac code pages, the character set
@@ -352,23 +526,125 @@ against that DLL's results in `undname_vc6.txt`).
   and explicit conversions work for any of them. As with the version,
   the setting is read when the first process starts and kept in save
   states.
-- The built-in DLLs are files in the system directory,
-  `C:\WINDOWS\SYSTEM`, as Windows has its DLLs there: programs and
-  setups that look for a DLL by its file (`CreateFile` or `fopen` for
-  reading, `OpenFile` with `OF_EXIST`, `GetFileAttributes`,
-  `FindFirstFile`) find the ones `LoadLibrary` loads (`dll_files.rs`).
-  Each file is the DLL's PE image: its headers, sections and export
-  directory as it is mapped in a process, with the functions the version
-  of Windows has, and the version resource `GetFileVersionInfo` gives
-  for it. They are there while the built-in Windows is on, and follow
-  the loader's rules: `GLIDE2X.DLL` and `GLIDE3X.DLL` with a 3dfx card
-  alone (`voodoo=true`, or a Banshee or Voodoo3 as the display adapter),
-  `MSIMG32.DLL` from Windows 98 on, and a DLL that `win32_dlls_replace`
-  replaces with one of the folder's not at all. `MSVCRT20.DLL` and
-  `MSVCRT40.DLL` are files of another kind (`forwarders.rs`): no stubs,
-  only an export directory whose every entry forwards to `MSVCRT.DLL`'s
-  function of the same name. The loader loads them as DLL files and
-  follows the forwarders, so they are modules of their own names.
+- The built-in DLLs are files in the system directory, `C:\WINDOWS\SYSTEM`,
+  as Windows has its DLLs there: programs and setups that look for a DLL by
+  its file (`CreateFile` or `fopen` for reading, `OpenFile` with `OF_EXIST`,
+  `GetFileAttributes`, `FindFirstFile`) find the ones `LoadLibrary` loads
+  (`dll_files.rs`). Each file is the DLL's PE image: its headers, sections
+  and export directory as it is mapped in a process, with the functions the
+  version of Windows has, and the version resource `GetFileVersionInfo`
+  gives for it. They are there while the built-in Windows is on, and follow
+  the loader's rules: `GLIDE2X.DLL` and `GLIDE3X.DLL` with a 3dfx card alone
+  (`voodoo=true`, or a Banshee or Voodoo3 as the display adapter),
+  `MSIMG32.DLL`, `SHLWAPI.DLL`, `RICHED20.DLL`, `WININET.DLL`,
+  `SHFOLDER.DLL`, `MSXML.DLL`, `SHDOCVW.DLL`, `SETUPAPI.DLL` and
+  `WINTRUST.DLL` from Windows 98 on (`loader::from_windows_98`), and a DLL
+  that `windows_replaced_dlls` replaces with one of the folder's not at all.
+  `URLMON.DLL`, also from Windows 98 on, has no file: the built-in one lacks
+  most functions, and a setup has to see that it should copy its own, which
+  the loader takes first (`loader::supplied_wins`), as it does an
+  `IPHLPAPI.DLL`. `CTL3D32.DLL` is the same.
+  The MFC42 fallback (`mfc42.rs`) implements a subset of the ANSI runtime
+  for modal dialogs and applications with a main window. Its methods take
+  the object in ECX and use the stdcall return sequence for explicit
+  arguments on the stack. Callbacks set ECX before calling through the
+  program's vtable. Dispatch names stay internal for these ordinal-only
+  exports. Objects and CString headers live in guest memory. Sharing
+  allocations requires the built-in MSVCRT heap, so a configured replacement
+  CRT disables this fallback. The same redistributable's imports apply under
+  all versions. A physical MFC42 DLL beside the application, in the guest
+  system directory or in the configured `windows_dll_folder` folder takes
+  precedence so a setup can supply a fuller runtime.
+
+  The application-name, command parser and modal control paths use
+  the Windows 98 SE ANSI runtime (6.0.8447.0) as their reference on
+  all three profiles. This does not establish what older native DLLs
+  do. USER32.EnableWindow returns the measured nonzero value 8 only
+  on the Windows 98 SE profile.
+
+  CWinApp copies even an empty explicit name. AfxWinMain uses the
+  title resource or executable stem for a null name. The
+  application and module share the string. The ANSI command parser
+  invokes virtual ParseParam for each argument. The default method
+  fills the standard CCommandLineInfo fields. See the name and
+  controls probes in `fixtures/probe-mfc42-*`.
+
+  The modal procedure looks up code-zero commands in the derived
+  message map and its ancestors. This covers button clicks and
+  posted commands, including inclusive ID ranges for signature 12
+  (no arguments). The stock entries call virtual OnOK or OnCancel.
+  Ordinal 4234 exports the same map that a stock CDialog returns
+  from GetMessageMap. DefDlgProc posts Cancel for WM_CLOSE.
+
+  CreateEx and both kinds of dialog attach the object in a CBT hook,
+  before the window's first message (`mfc42/windows.rs`). From then on the
+  object's WindowProc gives each message to virtual OnWndMsg, and what
+  that doesn't handle to virtual DefWindowProc, which calls the window's
+  former procedure. The modal loop is still USER32's, so ContinueModal
+  isn't asked. WM_NOTIFY goes to virtual OnNotify, which offers it to the
+  control and then calls OnCmdMsg. WM_COMMAND goes to virtual OnCommand.
+  It offers the notification to the control's OnChildNotify, then calls
+  virtual OnCmdMsg with the command. CDialog::OnCmdMsg passes a command
+  with an ID from 8000h to EFFFh that its own maps lack to the parent or
+  owner, then to the application, whose stock map has ID_APP_EXIT, or on a
+  worker thread to the object that AfxBeginThread returned. The control's
+  notifications are dropped while UpdateData runs, and a menu command that
+  its update handler disables doesn't run. Colors, scrolling, and the
+  messages of owner-drawn items also go to the control first
+  (`mfc42/messages.rs`). PostNcDestroy is called last, once the object no
+  longer holds a window. See `fixtures/probe-mfc42-routing`,
+  `fixtures/probe-mfc42-commands` and `fixtures/probe-mfc42-window-slots`.
+
+  SetWindowPos accepts the four z-order objects exported by ordinal,
+  including the one LEGO Island uses to size its configuration dialog.
+
+  The modal loop handles posted OK and Cancel commands and the selector's
+  clicks. DDX_Control subclasses the dialog's control until it goes away.
+  A value that DDX_Text or a DDV check refuses shows a box, gives its
+  control the focus and leaves DoDataExchange, as CDataExchange::Fail
+  does without the box. UpdateData then returns FALSE, and a dialog whose
+  first exchange fails closes with -1, or Create returns FALSE
+  (`mfc42/exchange.rs`). The application destroys its CDialog only after
+  DoModal returns. Destroying a still-attached dialog, validation across
+  guest exception handlers and allocation failure through
+  CMemoryException are unsupported. Dialog templates and strings that the
+  application lacks come from the registered extension libraries.
+
+  CImageList and CListCtrl use COMCTL32's image lists and list view
+  (`mfc42/lists.rs`). At WM_NCDESTROY, CListCtrl takes away the image
+  lists that CImageList objects have, before the control destroys its own.
+
+  When InitInstance succeeds, Run invokes the application's idle and
+  message handlers until PumpMessage sees WM_QUIT. The application and
+  its windows can inspect messages before USER32 dispatches them. A
+  creation hook attaches a CWnd before WM_NCCREATE. Its WindowProc
+  looks up handlers in the derived class's message map, then in its base
+  classes' maps. `mapped_message` has every signature, as
+  `fixtures/probe-mfc42-signatures` measured them. Accelerator tables and
+  tooltips are outside this subset.
+
+  Nested window creation shares the thread's creation hook. Child
+  centering uses parent client coordinates. The drawing wrappers expose
+  virtual GetRuntimeClass and the measured class record fields in
+  `fixtures/probe-mfc42-window`. Other virtual drawing calls are
+  unsupported. A temporary CDC restores both handles on lookup after
+  Detach. The temporary classes follow the 6.00 runtime. Their reported
+  identities differ on 4.21.
+
+  The remaining `fixtures/probe-mfc42-*` probes check field offsets,
+  handle ownership and lookup, string buffers, lists, registry-backed
+  integer settings and class registration. The fallback follows the
+  Windows 98 SE runtime's CString capacities and sharing. The older
+  4.21 runtime uses exact capacities and copies some whole strings.
+
+  `CRTDLL.DLL`, `MSVCRT20.DLL` and `MSVCRT40.DLL` are files of another
+  kind (`forwarders.rs`): no stubs, only an export directory whose
+  every entry forwards to `MSVCRT.DLL`'s function of the same name, but
+  for the few whose arguments the older runtime lays out otherwise.
+  `MSVCRT20.DLL` also forwards Visual C++ 2's iostream classes, which
+  the built-in `MSVCRT.DLL` has for it alone (`msvcrt/iostream.rs`).
+  The loader loads them as DLL files and follows the forwarders, so
+  they are modules of their own names.
 
   The files are writable, as Windows' own are, and show as
   FILE_ATTRIBUTE_ARCHIVE. A file of the same name on C: wins: a game
@@ -393,6 +669,17 @@ against that DLL's results in `undname_vc6.txt`).
   window, a multi-line edit control with the file's text. Started by
   WinExec or CreateProcessA, it is a process of its own and stays open
   after the program that started it ends, as on Windows 98.
+  `WRITE.EXE`, and `WORDPAD.EXE` in C:\Program Files\Accessories, are the
+  same program with WordPad's window and an RTF reader; the boot makes
+  that folder on C: (`boot.rs`).
+  From Windows 98 on, `IEXPLORE.EXE` in C:\Program Files\Internet
+  Explorer has Windows 98 SE's version resource and ends at once
+  (`iexplore.rs`), for setups that find the browser through its App
+  Paths key; the boot makes the folder and its PLUGINS folder.
+  `WINHELP.EXE` and `WINHLP32.EXE` are the same message loop around
+  WinHelpMain (`user32/winhelp/program.rs`), which opens the help file
+  the command line names in WinHelpA's viewer; closing the viewer ends
+  the program.
 - The CD-ROM drive takes SCSI commands through WNASPI32.DLL, ASPI for
   Win32, as Windows 98 SE's does (`wnaspi32.rs`). Copy protections read
   their discs that way: SafeDisc 2 loads it to check the CD. On Windows
@@ -403,7 +690,7 @@ against that DLL's results in `undname_vc6.txt`).
   channel: `Atapi::run_packet` runs each packet through its task file
   and data port at once, and its delays pass at once. So the disc
   answers as it does to a booted Windows 98, with the same data and the
-  same sense data, MEDIUM ERROR for a sector whose EDC doesn't match.
+  same sense data, MEDIUM ERROR for a sector the drive can't read.
   ASPI shows one host adapter. Its target 0 is the CD-ROM drive a booted
   system's IDE channel would show: the one it shows stays while it has a
   disc, and it moves to a disc in another CD-ROM drive only when its own
@@ -421,34 +708,69 @@ against that DLL's results in `undname_vc6.txt`).
 
 All output goes through the emulated video hardware (`screen.rs`):
 
-- **GDI and windows**: one desktop in a mode of the display adapter: 640x480
+- **GDI and windows**: one desktop in a mode of the display adapter: 800x600
   at 32 bits a pixel on a VESA card, and at 16 on a Banshee or Voodoo3,
   which use the card's own modes, set through its registers as 3dfx's driver
-  set them. Windows are drawn into it. The fonts are raster fonts drawn from
-  the VGA's ROM glyphs, scaled, with the dialog faces' character widths
-  taken from Windows 98's own raster fonts (`gdi32/font.rs`). MS Sans
-  Serif's 8-point size, the font of menus, dialogs and buttons, is too
-  narrow for a squeezed ROM glyph to stay legible, and has glyphs drawn for
-  it with one-pixel strokes (`gdi32/sans8.rs`): the printable ASCII
-  characters, code page 1252's other letters and its Spanish and French
-  punctuation, the Central European and Baltic letters with a stroke, and
-  the Latin letters with accents built from them. A letter that code page
-  1252 lacks is as wide as its glyph there. The characters code page 437
-  lacks (Central European, Cyrillic, Greek, Turkish and Baltic letters) are
-  drawn from FreeDOS's CPIDOS fonts in the same three sizes, which
-  `tools/gen_cpi_glyphs.py` extracts into `video/assets/CPIDOS_glyphs.bin`.
-  A font's bytes are those of its character set's code page; the raster
-  faces have the system locale's character set, Arial, Times New Roman and
-  Courier New the six of WGL4, and the font mapper weighs the character set
-  over the face as Windows does. `AddFontResourceA` reads the FNT resources
+  set them. Windows are drawn into it. The raster fonts are drawn from the
+  VGA's ROM glyphs, scaled, with the dialog faces' character widths taken
+  from Windows 98's own raster fonts (`gdi32/font.rs`). MS Sans Serif's
+  8-point size, the font of menus, dialogs and buttons, is too narrow for a
+  squeezed ROM glyph to stay legible, and has glyphs drawn for it with
+  one-pixel strokes (`gdi32/sans8.rs`): the printable ASCII characters, code
+  page 1252's other letters and its Spanish and French punctuation, the
+  Central European and Baltic letters with a stroke, and the Latin letters
+  with accents built from them. Greek and Cyrillic letters there take the
+  glyph of the Latin letter they look like, five have one of their own, and
+  the others are drawn from outlines as in the larger sizes. The raster
+  fonts of code pages 1250, 1251, 1253, 1254 and 1257 have the sizes,
+  metrics and widths of Windows 98 SE's own (`gdi32/raster_charsets.rs`,
+  `fixtures/probe-raster-charsets`). MS Sans Serif's sizes over 8 points are
+  drawn from the outlines of the bundled Liberation Sans, one bit a pixel,
+  with columns beside the stems dropped or doubled where Windows' width
+  differs (`gdi32/sans.rs`), and MS Serif's in the same way from Liberation
+  Serif. MS Serif's sizes up to 8 points and Small Fonts at 5 to 7 have
+  glyphs drawn for them (`gdi32/small.rs`); which size a height gets and the
+  widths are Windows' (`fixtures/probe-raster-widths`). The System font's
+  16-pixel size, VGASYS.FON's, is drawn with the glyphs of Wine's System
+  font (`gdi32/system16.rs`, from `tools/gen_system_glyphs.py`), which has
+  VGASYS.FON's widths. The characters code page 437 lacks (Central European,
+  Cyrillic, Greek, Turkish and Baltic letters) are drawn from FreeDOS's
+  CPIDOS fonts in the same three sizes, which `tools/gen_cpi_glyphs.py`
+  extracts into `video/assets/CPIDOS_glyphs.bin`. A font's bytes are those
+  of its character set's code page; the raster faces have the system
+  locale's character set, Arial, Times New Roman and Courier New the six of
+  WGL4, and the font mapper weighs the character set over the face as
+  Windows does. Arial, Times New Roman and Courier New move on by Windows
+  98's widths (`gdi32/truetype.bin`, which `tools/truetype_metrics.py` makes
+  from `gdi32/truetype.txt`) and are drawn from the outlines of Windows' own
+  font files where the machine has them (the `windows_fonts` setting,
+  `gdi32/outlines.rs`), else of the Liberation fonts, which have the same
+  advances (`gdi32/liberation/`). `AddFontResourceA` reads the FNT resources
   of a program's .FON file, or a bare .FNT (`gdi32/fnt.rs`): their faces are
   listed with the built-in ones, a font that names one is drawn with its
   glyphs at the nearest size, and a save state keeps their bytes. With
-  `win32_depth=8` the desktop has 8 bits a pixel, and GDI keeps a system
-  palette in the DAC as Windows does on a 256-colour display: palettes
-  realized in the foreground or the background, `PC_RESERVED` entries for
-  `AnimatePalette`, `SetSystemPaletteUse`, and `WM_PALETTECHANGED` and
-  `WM_QUERYNEWPALETTE` for the windows (`gdi32/palette.rs`).
+  `windows_color_depth=8` the desktop has 8 bits a pixel, and GDI keeps a
+  system palette in the DAC as Windows does on a 256-colour display:
+  palettes realized in the foreground or the background, `PC_RESERVED`
+  entries for `AnimatePalette`, `SetSystemPaletteUse`, and
+  `WM_PALETTECHANGED` and `WM_QUERYNEWPALETTE` for the windows
+  (`gdi32/palette.rs`).
+- **When the desktop is there**: Windows has it from its start. Here a
+  session starts on the DOS screen, and setting the desktop's mode clears
+  that text and the video memory. The first window that shows brings the
+  desktop up, and so do drawing on the screen and a DirectDraw surface in
+  video memory or of the screen (`ddraw/display.rs`, `ensure_mode`). A
+  program for the GUI subsystem that does none of these gets it after one
+  second (`win32::show_desktop_for`), so that a tool that ends by then
+  leaves the prompt's text. It waits while the program, or one started
+  after it, shows a console, which is the DOS screen, or while a DOS
+  program runs, and for a second after that, so that a tool's text stays
+  when the program that ran it ends. A desktop without a window on it
+  also goes when a program gets a console. A console whose program was
+  started with SW_HIDE doesn't count for any of this. Otherwise it goes
+  when the last window and the last such program have gone. It stays
+  while a program has a surface in video memory, which a mode set would
+  clear.
 - **DirectDraw** (`ddraw/`) in exclusive full-screen mode sets the mode
   the game asks for. Surfaces in video memory are in the card's memory,
   which each process that uses DirectDraw has mapped whole, so `Lock`
@@ -543,19 +865,30 @@ what `ddraw/dxt_blt.rs` and `video/dxt.rs` do:
 AVIFIL32.DLL reads AVI files, and MSVFW32.DLL's DrawDib functions
 decompress and draw their frames (`vfw/`). AVIStreamGetFrame decompresses
 a video stream's frames to a DIB of the program's choice, 24 bits a pixel
-by default, from the last key frame on. The codecs are four of those
-Windows 98 installs: Indeo Video 3 and 5, decoded by the `oxideav-indeo`
-crate, Indeo Video Interactive 4, and Cinepak. Indeo 5 key frames match
-FFmpeg's, but for frames that both decoders refuse as damaged, where the
-picture before stays. Indeo 5's frames that depend on earlier ones have
-not been compared with a reference. Cinepak's pictures match FFmpeg's
-exactly, every tenth frame of Wages of War's two Cinepak movies.
-ICInfo lists the four as installed `vidc` codecs, under the drivers
-Windows 98 SE's SYSTEM.INI names, so a program that asks whether Indeo
-4 is there before it plays a movie, as Age of Empires does, finds it.
-ICOpen opens them to decompress, and ICClose closes the handle; a mode
-that compresses or draws finds no codec. Rent-A-Hero opens Indeo 5
-before it starts, to see that it is there.
+by default, from the last key frame on. The codecs are Indeo Video 3 and
+5, decoded by the `oxideav-indeo` crate, Indeo Video Interactive 4,
+Cinepak and Video 1. Indeo 5 key frames match FFmpeg's, but for frames
+that both decoders refuse as damaged, where the picture before stays.
+Indeo 5's frames that depend on earlier ones have not been compared with a
+reference. Cinepak's pictures match FFmpeg's exactly, every tenth frame of
+Wages of War's two Cinepak movies. ICInfo lists them as installed `vidc`
+codecs, under the drivers that Windows 98 SE's SYSTEM.INI names. It lists
+Indeo 4 too, which 98 SE's doesn't: a program that asks whether it is
+there before it plays a movie, as Age of Empires does, finds it. The
+registry has the same keys for them as 98 SE (`MediaResources\icm`), and
+none for Indeo 4. ICOpen opens them to decompress, and ICClose closes the
+handle; a mode that compresses or draws finds no codec. Rent-A-Hero opens
+Indeo 5 before it starts, to see that it is there.
+
+A codec that a program's own setup installs, a DLL that SYSTEM.INI's
+`[drivers32]` names as `VIDC.<FourCC>`, opens with ICOpen and ICLocate
+too (`vfw/driver.rs`), after the built-in ones. It runs as the program's
+code: its DriverProc gets the messages that Windows 98 SE's MSVFW32 sends
+(`fixtures/probe-vfw-installed-codec`). Mayday: Conflict Earth starts its
+campaign only with the one it installs. MCI's AVIVideo device plays films
+with such a codec as well (`winmm/mci/film.rs`): the process's multimedia
+thread calls it for each frame. AVIStreamGetFrame, DrawDib and the
+ICSeqCompress functions use the built-in codecs only.
 
 ## Sound and input
 
@@ -567,18 +900,26 @@ before it starts, to see that it is there.
   (FluidSynth, MT-32, SC-55); MCI CD audio to the CD audio player.
 - **DirectMusic** (DirectX 6.1, `dmusic/`): DMUSIC, DMIME, DMLOADER,
   DMSTYLE, DMBAND and DMCOMPOS, their classes made through OLE32. The
-  loader reads segments (.sgt), MIDI files, DLS collections, bands,
-  styles and chord maps from files, memory or OLE32's streams on global
-  memory and caches them, and the objects load themselves from such
-  streams (IPersistStream::Load); a program's own IStream isn't read. A
-  performance plays segments' sequence, tempo, time signature, system
-  exclusive and band tracks by the emulated clock on the process's
-  multimedia thread, with notifications. Both ports it lists (the
+  performance and the segment also answer to DirectX 7's other IDs of
+  their interfaces (`IID_IDirectMusicPerformance2`,
+  `IID_IDirectMusicSegment2`). The loader reads segments (.sgt), MIDI
+  files, DLS collections, bands, styles and chord maps from files, memory
+  or OLE32's streams on global memory and caches them. The objects load
+  themselves (IPersistStream::Load) and describe what they would load
+  (ParseDescriptor) from any stream, a program's own IStream through its
+  Read. A performance plays segments' sequence, tempo, time signature,
+  system exclusive and band tracks by the emulated clock on the process's
+  multimedia thread, with notifications. A style track's style plays
+  over the chord and command tracks (`dmusic/style.rs`): each measure
+  takes the pattern of the groove level, each part a variation that fits
+  the chord, and the music values become notes of the chord and its
+  scale. The style is found through the loader that loaded the segment,
+  or the IDirectMusicGetLoader of the program's stream it was loaded
+  from. A style's motif (GetMotif) is a segment that plays its pattern
+  over the chord of the primary segment. Both ports it lists (the
   Microsoft Synthesizer and the MIDI mapper) are the MPU-401's
   synthesizer, which plays downloaded DLS instruments by their General
-  MIDI patches. Styles' patterns, chord and command tracks and the
-  composer need the composition engine, which isn't there: they load
-  and play nothing.
+  MIDI patches. The composer isn't there.
 - **Input**: from the emulated 8042 keyboard, the PS/2 mouse and the
   game port, so the frontends, the debug server's input injection and
   key remapping need no changes. DirectInput (`dinput/`) and window
@@ -601,11 +942,13 @@ Windows 98 as Wine's DirectPlay tests recorded it: which players get
 which system messages, in which order, and the sizes of the messages.
 DPLAY.DLL, DirectX 3's, which some games import by ordinal, makes and
 lists DPLAYX's objects and providers, as Wine's does. WS2_32 and WSOCK32
-have no network yet.
+share a virtual UDP network. Their stream handles live in a separate
+table with the owner and notification request, outside UDP delivery.
+They have no TCP transport.
 
 DirectPlay 8 (`dpnet/`, DPNET.DLL) has the peer, the client, the server,
 the lobbied application and the address of DirectX 8, on a machine whose
-service providers can't start, as WinSock opens no sockets (#1248): the
+service providers can't start (#1248). The
 four providers DirectX 8.1 registers are listed only when a program asks
 for every registered one, and hosting, joining and looking for a session
 fail on the device address. The client and the server share the peer's
@@ -627,12 +970,28 @@ registry keys from the profile's `.reg` file.
 
 InstallShield's 16-bit `SETUP.EXE` (InstallShield 5, and InstallShield 3
 releases that ship the 32-bit engine) only unpacks its engine and starts
-it. An NE `SETUP.EXE` with `_INST32I.EX_` beside it is taken for that
-launcher (`launcher.rs`): the files of the archive (a list of PKWARE DCL
-members, read by the installshield crate's `EngineArchive`) go to
-`TEMP`, all but the 16-bit `BOOT16.EXE`, and the engine starts with the
-command line Windows 98 SE's launcher gives it, as a probe program read
-it from the running engine there:
+it. An NE program with `_INST32I.EX_` beside it is taken for that
+launcher (`launcher.rs`) when its module name is `ISSET_SE` and it holds
+the archive's name, as all the launchers checked for #2433 do, whatever
+their file is called. Any other Windows 3.1 program there, such as a
+publisher's own setup program, runs as a Win16 task. So does a launcher
+that a Windows 3.1 program starts (with WinExec, LoadModule or INT 21h
+AH=4Bh).
+
+An NE file that is for OS/2, or that the `crates/ne` parser can't read,
+is never taken for the launcher. It counts as a DOS program, so its DOS
+stub runs, in a DOS machine (`dosvm.rs`) when a Windows program starts
+it. A RunOnce command that names one doesn't start. A DOS program that
+runs in such a machine can't start a Windows program, and nor can
+real-mode code that a Windows program called: the launcher's stub runs
+there too, and nothing is unpacked.
+
+In place of a launcher that DOS, a Win32 program or a RunOnce command
+starts, the files of the archive (a list of PKWARE DCL members, read by
+the installshield crate's `EngineArchive`) go to `TEMP`, all but the
+16-bit `BOOT16.EXE`, and the engine starts with the command line Windows
+98 SE's launcher gives it, as a probe program read it from the running
+engine there:
 
 ```
 C:\WINDOWS\TEMP\_INS0432._MP -fD:\SETUP.INS  -z1 -cx -xC:\WINDOWS\TEMP\
@@ -670,11 +1029,25 @@ checked with a probe program there:
   SetSecurityDescriptorOwner) or FALSE with it (InitializeAcl,
   AllocateAndInitializeSid and the token functions). InstallShield's
   engine writes no registry key when InitializeSecurityDescriptor fails.
-- MPR.DLL with WNetGetConnectionA, which finds no drive redirected.
-- GetTempPathA makes the folder it names when it isn't there, as a
-  game's C: drive has no `C:\WINDOWS\TEMP` until something makes it.
+- MPR.DLL with WNetGetConnectionA, which finds no drive redirected,
+  and WNetGetUserA, which returns the local logon name when called
+  without a resource name.
+- The temporary folders and Program Files are there when the session
+  starts: the boot makes the folders TEMP and TMP name,
+  `C:\WINDOWS\TEMP`, and the folders the registry's ProgramFilesDir and
+  CommonFilesDir name (`C:\Program Files` and its `Common Files`), as
+  Windows has them from its install on and a game's C: drive starts
+  without them. GetTempPathA makes its folder again when it isn't there.
 - GDI32 keeps metafiles (SetMetaFileBitsEx) and plays them
-  (PlayMetaFile): Wise's dialogs draw their pictures from them.
+  (PlayMetaFile): Wise's dialogs draw their pictures from them. It
+  plays enhanced metafiles too (`gdi32/emf.rs`: GetEnhMetaFileA,
+  SetEnhMetaFileBits, PlayEnhMetaFile), as Windows 98 SE does
+  (`fixtures/probe-enh-metafile`): Skipper & Skito: 1,2,3 prints its
+  worksheets from them. It doesn't record those yet (#4197). It does
+  record metafiles (`gdi32/record.rs`: a CreateMetaFile DC, whose drawing
+  calls each add their record) and makes an enhanced metafile of one
+  (`gdi32/convert.rs`: SetWinMetaFileBits), as Windows 98 SE does
+  (`fixtures/probe-metafile-record`).
 
 What an install by these setups differs in from one on Windows 98 is in
 [builtin-windows.md](builtin-windows.md#how-an-install-differs).
@@ -725,6 +1098,10 @@ to the 32-bit function that does the work (`thunk.rs`). Tasks take turns
 as Windows 3.1's do, while the Win32 processes' threads go on around
 them.
 
+Behaviours of Windows 3.1 and Win32s that Windows 98 lacks come from
+compatibility shims, which
+[compatibility-shims.md](compatibility-shims.md) lists.
+
 Selectors come from the LDT from entry 80h on (`ldt.rs`); the entries
 below it are the flat selectors and the threads' TIB selectors. The
 emulator's Windows boots the same way every time, so two instances give
@@ -754,6 +1131,102 @@ The reserved entries stay empty descriptors that no fixed selector
 uses. They are in the LDT's map of entries given out, which a save
 state keeps, so a restored machine has the layout it was saved with.
 
+### Level 0 code in Windows 3.1 programs
+
+Some Windows 3.1 programs run code of their own at level 0, through
+descriptors and call gates they write in the LDT, and expect enhanced mode's
+VMM around them. The built-in Windows is Windows 98's for every program, so
+they get Windows 3.1's VMM only from the shim `Win31Vmm` (`shims/win31.rs`),
+as a game fix or the `windows_shims` setting gives it. A task that starts
+with it gives the Win16 process what Windows for Workgroups 3.11 shows such
+programs, measured there with probes (`tests/win16/data/win31-vmm/`), until
+the process ends, as it is the machine's there (`task::win31_vmm`). Where
+VMM can't be given (a process restored from an older state, or too little
+memory), a task a game fix gives it to doesn't start, and one that has it
+from the setting alone starts without it (`task::bring_win31_vmm`):
+
+- The LDT's alias, a level 3 data selector whose segment is the LDT, at
+  00F7h (`ldt::LDT_ALIAS`). Descriptors written through it take effect at
+  once, call gates included. Windows 3.1 gives it through INT 2Fh AX=168Ah's
+  "MS-DOS" extensions (function 0100h), and its number isn't fixed (00DFh on
+  86Box, 00A7h on qemu); 00F7h is an entry nothing else uses here, and
+  168Ah's entry gives it as Windows 3.1's does (`dos::ms_dos_extensions`).
+- VMM's place at the start of the shared arena: zeroed pages from 80001000h
+  on, and the process's own page directory mapped at 80038000h, where
+  Windows for Workgroups 3.11 on 86Box maps its own among its pages
+  (`loader::commit_win31_vmm`). All are writable and open to level 3, as
+  there. That brings a known problem: a directory entry a task writes maps
+  what it says, so a page mapped twice, or one of another process, can go
+  back to the pool twice, or go out to the page file while another entry
+  still maps it (#3489). VMM's code isn't the built-in Windows', so the
+  pages hold zeros where Windows 3.1 has VMM's data. The place itself,
+  address space alone, is kept free in every Win16 process
+  (`loader::reserve_win31_vmm`), since the program with the shim may start
+  after others.
+- One set of debug registers for all tasks. On Windows for
+  Workgroups 3.11, what one task's level 0 code puts in DR1 (the one
+  probed) is what the other tasks read: one started after it, and one
+  started before that yields. Each task here is a thread, which has
+  its own, so a task that stops running, ends or has its registers set
+  passes them on to the others, and a new task starts with them
+  (`task::share_debug_registers`). The tasks that run a Win32
+  program's 16-bit calls are tasks too and share them; the Win32
+  threads keep their own.
+
+### What Windows 3.1's calls cost
+
+The built-in Windows charges Win16 programs Windows 98 SE's measured
+time for GDI's uploads and blits and for KERNEL's resource functions.
+Two shims of the `win31` set give a task Windows 3.1's instead:
+`Win31DibCosts` for SetDIBits, CreateDIBitmap with CBM_INIT,
+SetDIBitsToDevice and StretchDIBits into the display's format
+(`src/win32/shims/win31/dib_costs.rs`), and `Win31ResourceCosts` for
+FindResource, SizeofResource, LoadResource and LockResource
+(`src/win16/resource.rs`). The same probes ran on Windows for
+Workgroups 3.11 with S3's Windows 3.1 driver, on the 486DX2-66 board
+and Trio64 of the Windows 98 SE results, at 640x480 and 8 bits a pixel
+(`fixtures/probe-gdi-upload/`, `fixtures/probe-gdi-blit/`,
+`fixtures/probe-win16-resource-time/` and `fixtures/probe-win16-ticks/`,
+each README's "Windows for Workgroups 3.11"); the upload and resource
+probes also at 16 and 32 bits a pixel, and on a Pentium II 350 with the
+same card. The resource shim gives the families after the 486 the
+Pentium II's costs; the DIB shim gives each family the costs of the
+machine whose Windows 98 SE time for the call is nearer its own, in the
+ratio of the two. Against Windows 98 SE on the 486:
+
+- SetDIBits of a DIB with 256 colours spends about 7.4 ms a call before the
+  first pixel: each colour of the table is matched to the palette selected
+  in the DC, realized or not, about 29 us a colour, on every call. S3's
+  driver handles DIBs itself (RC_DI_BITMAP, RC_DIBTODEV and RC_STRETCHDIB),
+  so these are its costs and GDI's together. A SetDIBits of 1x1 took 7.47
+  ms, where Windows 98 SE's took 0.25 ms; RLE8 bits of 416x158 took 26.25 ms
+  against 3.59 ms, uncompressed 8-bit bits 4.4 times as long, and 24- and
+  32-bit bits a second a call. A palette of the table's colours in the DC
+  made a SetDIBits through it take 63.9 ms, or 107 ms with a palette unlike
+  the table, where Windows 98 SE took 6.84 ms either way. At 16 and 32 bits
+  a pixel there is no palette to match: the 416x158 frame took 23.75 and
+  24.75 ms whatever the DC held.
+- BitBlt and PatBlt cost the same within 10 us a call and 0.1 to 0.4 us a
+  line; a 416x158 frame to the window took 2.93 ms against 2.89 ms.
+  StretchBlt to twice the size took 6.3 times as long (29.3 ms against
+  4.68 ms, 208x79 to 416x158). SRCINVERT and a copy from a monochrome
+  bitmap took a seventeenth and an eighth of Windows 98's time, but 86Box
+  doesn't time the S3 engine, so these two aren't a real card's.
+- The fixed costs of FindResource, SizeofResource, LoadResource of a
+  resource in memory and LockResource were less than half of Windows 98's;
+  each entry FindResource passes cost the same (0.28 us by number, 3.7 us by
+  name). Loading a non-discardable resource of 8,100 bytes or more again
+  after FreeResource took 7.14 ms and 65 ns a byte, each load alone in
+  `RES16.EXE`'s loop (loaded in turn as an animation does, six of them took
+  5.13 ms a load where alone they took 6.35), where Windows 98 SE read it
+  from its cache in 0.47 ms and 58 ns a byte; one of 4,200 bytes or less
+  took 0.28 to 0.54 ms. With 32-bit file access off, through SMARTDrive
+  alone, the times were the same within 5%, but for LockResource's (7.9 us
+  against 3.5). In `STEP16.EXE`, another module that holds a 16 KB block,
+  the same resources loaded in 0.6 to 1.3 ms, and GlobalAlloc and GlobalFree
+  took as long only from 128 KB. What decides the step is open (#4731).
+- GetTickCount moves in steps of 54.925 ms, as `Win31Ticks` gives it.
+
 ## DOS programs
 
 A Windows program can start a DOS program: WinExec, LoadModule,
@@ -772,23 +1245,46 @@ real mode it keeps for the real-mode code it calls (`realmode.rs`). A
 DOS program starts there as that process's child. Its start is queued
 by the function that starts it, which returns to its caller as on
 Windows (33 from WinExec, handles of a process and a thread from
-CreateProcessA). When the service trap that called the function is
-done, the system calls DOS's EXEC in real mode from a few bytes in the
-ROM (`INT 21h`, then the trap of the return to the system), keeping the
-caller's context in a real-mode frame of its own kind (`Kind::Exec`).
-The program runs full screen, and the Windows programs wait: their
-threads don't switch while the system waits for real-mode code. When
-the program ends, DOS goes back after the INT 21h, the trap returns to
-the system, and the process and thread objects get its exit code and
-are signaled. What Windows 98 keeps apart for each DOS machine is put
-back as it was before the program started: the vector table, DOS's
-current drive and directories, its memory strategy and upper memory
-link, the PICs' masks, the timer's rate, the mouse driver's event
-handler, and the calling thread's FPU and SSE registers. The desktop
-is painted again, and the caller goes on. A program that waits for the
-one it started (WaitForSingleObject, GetExitCodeProcess, GetModuleUsage
-of WinExec's 33, a loop looking for a file the program writes) finds it
-ended, and the files it wrote are on the same drives.
+CreateProcessA). A Win16 task's program starts when the service trap
+that called the function is done. A Win32 program goes on, and its DOS
+program starts at the first of these:
+
+- no Windows thread can run: they all wait, sleep or have ended, and
+  none is held while a CD drive reads for it (`cd_speed`);
+- a second has passed (`START_DELAY`);
+- the session's last Windows program has ended. The session then ends
+  once the DOS program has.
+
+To start it, the system calls DOS's EXEC in real mode from a few bytes
+in the ROM (`INT 21h`, then the trap of the return to the system),
+keeping the context it goes on in afterwards in a real-mode frame of its
+own kind (`Kind::Exec`).
+The program runs full screen, and it and the Windows threads take turns of
+100 ms and 20 ms, which give each about the share of the processor Windows
+98 SE gave them (`fixtures/probe-dos-child-suspended`, `dosturn.c`). At the
+end of the DOS program's turn, between two of its own instructions (not in
+the BIOS's code, a hardware interrupt's handler or a CD drive's wait), the
+system keeps its processor, mode included, the real-mode frames above its
+EXEC and its instance data, gives the Windows programs theirs and goes on
+from the EXEC frame's context as after an interrupt. At the end of their
+turn, or when none of their threads can run, the running thread's context or
+the idle loop's goes in the EXEC frame and the DOS program goes on. The DOS
+program keeps the screen in their turns: the desktop waits for its end,
+DirectDraw's and Glide's mode sets fail, GDI draws into the desktop's video
+memory, which text and VGA modes leave alone, or into a copy of it while the
+program shows a VESA mode. When the program ends, DOS goes back after the
+INT 21h, the trap returns to the system, and the process and thread objects
+get its exit code and are signaled. What Windows 98 keeps apart for each DOS
+machine is put back as it was before the program started: the vector table,
+DOS's current drive and directories, its memory strategy and upper memory
+link, the PICs' masks, the timer's rate, the mouse driver's event handler,
+and the FPU and SSE registers of the thread that ran. The desktop is painted
+again, or the mode DirectDraw or Glide set is set again, with DirectDraw's
+surfaces lost, and the Windows programs go on. A Win32 program that waits
+for the one it started (WaitForSingleObject, GetExitCodeProcess, a loop
+looking for a file the program writes) first finds it running and then
+ended. A Win16 task (GetModuleUsage of WinExec's 33) finds it ended. The
+files it wrote are on the same drives.
 
 Before EXEC, the DOS process's memory block is cut down to what it uses
 (its PSP, its DOS stub and its stack), so the program gets the rest of
@@ -850,10 +1346,26 @@ threads, and a session that holds the machine's own memory.
 
 ## Timing
 
-`GetTickCount`, `timeGetTime`, `QueryPerformanceCounter` (at the PIT's
-1.193182 MHz, as Windows 95 reported) and RDTSC all come from the
-emulated clock, so a game's frame pacing follows `cycles` and is
-deterministic.
+`GetTickCount`, `timeGetTime`, `QueryPerformanceCounter` and RDTSC all
+come from the emulated clock, so a game's frame pacing follows `cycles`
+and is deterministic. The Windows clocks count from the system's start,
+as Microsoft's references for GetTickCount and timeGetTime say, which on
+a real PC is a boot's time before any program runs. Windows 98 SE gave
+its first program 13.2 to 13.6 seconds on the probe machine
+(fixtures/probe-boot-ticks/), and the built-in Windows' clocks start at
+13.58 seconds (`idle::WINDOWS_UPTIME_MS`): GetTickCount, timeGetTime,
+the times of messages, DirectShow's system clock and DirectMusic's
+master clock on one count, and the performance counter 2 ms behind it.
+A save state keeps that start (`idle::Uptime`). One saved by an older
+rust-dos, whose clocks counted from the machine's power-on, loads with
+0 and no lag of the counter, so its clocks go on from what its programs
+last read. `QueryPerformanceFrequency` gives 1193180, as on Windows 98
+SE, while the counter counts the PIT's 1.193182 MHz. Win16 tasks with the shim
+`Win31Ticks` get GetTickCount in steps of a timer tick, and timeGetTime
+and TOOLHELP's TimerCount 4.39 seconds ahead of it, as on the probe's
+Windows for Workgroups 3.11 machine (fixtures/probe-win16-ticks/).
+GetTickCount counts from the machine's power-on there, until a probe
+shows where Windows 3.1's clocks start (#4006).
 
 ## Wine's DLLs as guest code
 
@@ -862,11 +1374,11 @@ on top of the Rust core. The core (KERNEL32, USER32, GDI32, DirectX,
 WinMM) stays in Rust: Wine's versions of those sit on its NT kernel
 interface and on wined3d.
 
-The `win32_dlls` setting names a host folder, such as Wine's
+The `windows_dll_folder` setting names a host folder, such as Wine's
 `i386-windows`, whose DLLs a program may load (CONFIGURATION.md). The
 loader (`loader.rs`) looks there for a DLL that has no built-in DLL and
 isn't on the search path, and reads it as if it were in
-`C:\WINDOWS\SYSTEM`; `win32_dlls_replace` lets the folder's DLL replace
+`C:\WINDOWS\SYSTEM`; `windows_replaced_dlls` lets the folder's DLL replace
 a built-in one of the same name. With the setting, `ucrtbase.dll` and
 `api-ms-win-crt-*.dll` are the built-in MSVCRT, `kernelbase.dll` is
 KERNEL32. The built-in NTDLL.DLL, at BFE40000h, is there with or
@@ -894,7 +1406,7 @@ encodes 16-bit PCM to IMA ADPCM and decodes it back through
 `acmStreamOpen` and `acmStreamConvert`, and the samples match a decoder
 written from the format's definition (`tests/win32/wine_dlls.rs`, which
 runs when WINE_DLLS names the folder). It takes
-`win32_dlls_replace=msacm32`, so that Wine's DLL is what runs: the
+`windows_replaced_dlls=msacm32`, so that Wine's DLL is what runs: the
 built-in MSACM32.DLL would decode IMA ADPCM with its own decoder and
 hand only the encoding to the codec. MSACM32 finds the codec in
 SYSTEM.INI's `[drivers32]` (`msacm.imaadpcm=imaadp32.acm`) and opens
@@ -939,7 +1451,7 @@ Wine's.
     fixed or its result is written into `expected.txt`.
   - A test file is copied once the built-in DLL has the functions it
     calls directly, so the set grows with the DLLs.
-  - They run as Windows 98 SE (`win32_version=98se`), so that the
+  - They run as Windows 98 SE (`windows_version=98se`), so that the
     functions Windows 98 added are there for the tests that use them.
   - `tests/win32/conformance_tests.rs` builds them with MinGW and runs
     each under the built-in Windows: all but msvcrt's as 486 code linked
@@ -969,7 +1481,11 @@ Wine's.
   1.2.3 tests accept 95's, 98's and ME's answers alike, so they show
   that the Windows 98 setting breaks nothing, but not where 98 should
   answer differently from 95. Those differences come from the booted
-  images.
+  images in 86Box. A run of Windows booted in rust-dos settles only
+  single checks of the kinds that `docs/real-behaviour.md` ("Real
+  systems booted in rust-dos") allows, each named with its kind in the
+  notes that go with the run's results, and never a program's whole
+  output.
 - Installer archives: unit tests build InstallShield cabinets,
   InstallShield 3 archives and implode streams with a writer in the
   tests, as the PE tests build programs. A writer and a reader made from
@@ -1000,7 +1516,9 @@ Wine's.
 
 ## Licensing
 
-rust-dos is GPL-2.0-or-later.
+rust-dos's own code is GPL-2.0-or-later. The programs built from it
+include crates under the Apache License 2.0 alone, so as a whole they
+are distributed under GPL-3.0-or-later (THIRD-PARTY-NOTICES).
 
 - Wine's code (LGPL-2.1+) is ported, with its copyright notices kept in
   the files it went into (Direct3D, D3D8, COMCTL32, COMDLG32 and
@@ -1008,16 +1526,16 @@ rust-dos is GPL-2.0-or-later.
   conformance tests are kept under the LGPL with their notices.
 - The refurbished-dinosaurs toolkit's format readers (MIT) and Unshield
   (MIT) are ported into `crates/installshield`. Code from idecomp or
-  pwexplode (GPL-3.0) would make the whole program GPL-3.0, which isn't
-  ours to decide, so their code is not used. The readers implement the
-  same formats from descriptions of them (the toolkit's decision
-  records, blast's format description), and the two tools are run as
-  programs outside the repository: for research into what an archive
-  holds, and to check what the readers extract.
-- retrowin32 (Apache-2.0) is incompatible with GPL-2.0, and Boxedwine
-  (GPL-2.0-only) would make the whole program GPL-2.0-only: neither's
-  code is used. HX DOS Extender has no license file, so it serves as a
-  reference and a test, not a source.
+  pwexplode (GPL-3.0) could not be GPL-2.0-or-later as rust-dos's own
+  code is, so their code is not used. The readers implement the same
+  formats from descriptions of them (the toolkit's decision records,
+  blast's format description), and the two tools are run as programs
+  outside the repository: for research into what an archive holds, and
+  to check what the readers extract.
+- retrowin32's code (Apache-2.0) could not be GPL-2.0-or-later either,
+  and Boxedwine's (GPL-2.0-only) can't be combined with the Apache-2.0
+  crates in the programs: neither's code is used. HX DOS Extender has no
+  license file, so it serves as a reference and a test, not a source.
 - Nothing from Microsoft is used or shipped: no DLLs, fonts or headers
   beyond what Wine's and MinGW's public headers document.
 
@@ -1032,13 +1550,13 @@ rust-dos is GPL-2.0-or-later.
    the program from Rust"), so a save state is possible at any
    instruction.
 4. **Behaviour follows Windows 98 SE**, as probes on a booted image and
-   Wine's tests recorded it, under `win32_version=98se`, and Windows 95's
+   Wine's tests recorded it, under `windows_version=98se`, and Windows 95's
    under the default.
 5. **Copy protections run unchanged.** The built-in Windows provides
    what Windows 98 and the machine provide (KERNEL32's ordinal-only
    exports, VxDCall, SCSI commands through WNASPI32), and a protection
-   reads the disc image as on Windows 98. A protection is never patched,
-   skipped or detected by name. An image that can't pass the check
+   reads the disc image as on Windows 98. A CD's protection is never
+   patched, skipped or detected by name. An image that can't pass the check
    because of how it was made fails it, as on Windows 98.
 6. **Installs come from the game's own installer** where it runs, and
    from unpacking its archives or an installed copy with registry keys

@@ -28,6 +28,9 @@ pub struct Machine {
     pub pacer: Pacer,
     pub dirs: Dirs,
     pub base: Base,
+    /// Whether `base` is the player's own file, and not one that can have
+    /// come with the content.
+    pub own_base: bool,
     pub options: Values,
     pub overlay: Option<Overlay>,
     /// The content's own profile, if it is one or comes with one.
@@ -44,6 +47,12 @@ pub struct Machine {
     pub saved_drives: BTreeMap<u8, MountSpec>,
     /// Messages for the frontend to show.
     pub notices: Vec<String>,
+    /// The hint about too little memory that a program's open message box
+    /// got, which is told once (`rust_dos::win32::memory_hint`).
+    pub memory_hint: Option<rust_dos::win32::memory_hint::Hint>,
+    /// The hint about a file that a program couldn't write, while its
+    /// error box is open (`rust_dos::file_trouble`), told once too.
+    pub file_hint: Option<String>,
     /// A host request closed the running program, so frontend-held input
     /// sequences must be released too.
     pub program_closed: bool,
@@ -62,6 +71,16 @@ pub fn mounted_drives(cpu: &Cpu) -> BTreeMap<u8, MountSpec> {
 }
 
 impl Machine {
+    /// Whether C:'s changes go to the saves folder: a game's, which
+    /// has what a setup installs there.
+    fn c_in_saves(&self) -> bool {
+        let saves = self.dirs.saves();
+        mounted_drives(&self.cpu)
+            .get(&2)
+            .and_then(|c| c.opts.overlay.as_ref())
+            .is_some_and(|overlay| overlay.starts_with(&saves))
+    }
+
     pub fn warn(&mut self, message: &str) {
         self.cpu.bus.log_string(&format!("[CONFIG] Warning: {}", message));
     }
@@ -90,6 +109,38 @@ impl Machine {
         }
     }
 
+    /// Where the player gives the machine more memory, for the hint about
+    /// too little of it. The playing game's profile and the content's own
+    /// configuration go over the core options, so a `memsize` line there
+    /// is the one to change, and with `processor` (the processor takes no
+    /// more memory) a `cpu` line too.
+    pub fn memory_place(&self, processor: bool) -> String {
+        let home = content::home();
+        let sets = |text: &str, file: &Path| {
+            let dir = file.parent().unwrap_or(Path::new("."));
+            let own = config::parse(text, dir, home.as_deref());
+            let says = |key: &str| own.says_default("emulator", key);
+            own.memsize.is_some()
+                || says("memsize")
+                || processor && (own.cpu.is_some() || says("cpu"))
+        };
+        if let Some(game) = &self.game {
+            let file = self.profile_file(&game.id);
+            let text = fs::read_to_string(&file).unwrap_or_default();
+            // With the almanac's settings the core options' memory isn't the
+            // game's (`games::prepare`).
+            if sets(&text, &file) || rust_dos::almanac_note::Note::is_in(&text) {
+                return "the settings window (Ctrl+F12 or L3+R3), save with F2".to_string();
+            }
+        }
+        if let Some(overlay) = self.overlay.as_ref().filter(|o| sets(&o.text, &o.file)) {
+            let name = overlay.file.file_name().unwrap_or_default().to_string_lossy();
+            let keys = if processor { "cpu and memsize" } else { "memsize" };
+            return format!("the content's {name} ({keys})");
+        }
+        "the core options".to_string()
+    }
+
     /// Launch the game `id` from its profile `text`, whose paths are
     /// relative to `dir`: its settings over these, its drives over theirs,
     /// and the commands that start it.
@@ -98,44 +149,133 @@ impl Machine {
             self.end_game(previous);
         }
         let (base, _) = self.base_settings()?;
-        let mut prepared = games::prepare(id, &base, text, dir, content::home().as_deref())?;
+        // Display Properties' pick stays under the profile, which only a
+        // depth line of its own replaces (`hardware::keep_depth_pick`).
+        let mut over = base.clone();
+        let pick = rust_dos::hardware::keep_depth_pick(&self.cpu, &mut over, &self.settings);
+        let mut prepared = games::prepare(id, &over, text, dir, content::home().as_deref())?;
         for warning in &prepared.warnings {
             self.warn(&format!("{}.conf: {}", id, warning));
         }
-        games::overlay_drives(&mut prepared, id, &self.dirs.saves())?;
+        let game_saves = games::overlay_drives(&mut prepared, id, &self.dirs.saves())?;
         let settings = content::frontend_settings(prepared.settings);
         if let Err(e) = self.apply(&settings) {
             self.warn(&e);
         }
+        if let Some(e) = rust_dos::hardware::resize_memory(&mut self.cpu, &settings.memory()) {
+            self.warn(&format!("{}.conf: {}", id, e));
+        }
+        let (lan, problems) = games::start_lan(&mut self.cpu, &settings);
+        for problem in problems {
+            self.warn(&format!("{}.conf: {}", id, problem));
+        }
         let programs_before = self.cpu.programs_loaded;
         let replaced = games::drives_before(&self.cpu);
-        for spec in &prepared.drives {
-            match self.cpu.bus.mount_drive(spec.drive, &spec.path, spec.opts.clone(), true) {
-                Ok(_) => {}
-                Err(e) => self.warn(&format!("{}.conf: drive {}: {}", id, disk::drive_key(spec.drive), e)),
-            }
+        let drives = &prepared.drives;
+        // A .conf loaded as content came with its game.
+        let content = self.profile.as_ref().is_some_and(|own| own.id == id);
+        let near = prepared.near.clone().or(content.then(Vec::new));
+        let failed =
+            games::mount_profile_drives(&mut self.cpu, drives, game_saves, near.as_deref());
+        self.cpu.bus.disk.guard.give_drives(&prepared.boots);
+        if !failed.is_empty() {
+            // A drive that can't be set up ends the start: the game would
+            // run without it. The rest goes back as it was.
+            let text = format!("{}.conf: {}", id, failed.join("; "));
+            self.cpu.bus.log_string(&format!("[CONFIG] {}", text));
+            self.end_game(ActiveGame {
+                to_name: Vec::new(),
+                id: id.to_string(),
+                name: prepared.name,
+                saved: settings,
+                below: base.clone(),
+                base,
+                replaced,
+                programs_before,
+                input: None,
+                pad: None,
+                choose_after: false,
+                installs: false,
+                saves_lock: prepared.saves_lock,
+                lan,
+            });
+            return Err(text);
         }
         self.cpu.bus.config_dir = fs::absolute(dir).ok();
-        let registry = prepared.registry.as_deref();
+        // A .conf loaded as content, or a folder's rust-dos.conf, has its
+        // keys in the .reg beside it with its own name, which comes before
+        // the one named after the profile's id that `prepare` read.
+        let own = match &self.profile {
+            Some(profile) if profile.id == id => {
+                let file = config::registry_path(&profile.file);
+                let mut warnings = Vec::new();
+                let text = config::registry_beside(&profile.file, &mut warnings);
+                for warning in warnings {
+                    self.warn(&warning);
+                }
+                text.map(|text| (file, text))
+            }
+            _ => None,
+        };
+        let (label, registry) = match &own {
+            Some((file, text)) => (file.display().to_string(), Some(text.as_str())),
+            None => (format!("{}.conf", id), prepared.registry.as_deref()),
+        };
         for warning in games::start(&mut self.cpu, &prepared.install, registry) {
-            self.warn(&format!("{}.conf: {}", id, warning));
+            self.warn(&format!("{}: {}", label, warning));
         }
         self.cpu.queue_batch_lines(&prepared.autoexec);
         self.cpu.bus.log_string(&format!("[CONFIG] Launching the game {} ({}.conf)", prepared.name, id));
+        self.show_metadata(&self.profile_file(id), settings.known_good_notice);
         let message = format!("Starting {}", prepared.name);
         let (pad, pad_warnings) = rust_dos::padmap::PadMapping::parse(&prepared.pad);
-        let (input, warnings) = ActiveGame::input_steps(prepared.input.as_deref());
+        let (input, warnings) =
+            ActiveGame::game_keys(prepared.input.as_deref(), prepared.game_command.as_deref());
         let warnings: Vec<String> = warnings.into_iter().chain(pad_warnings).collect();
         for warning in warnings {
             self.warn(&format!("{}.conf: {}", id, warning));
         }
-        self.game = Some(ActiveGame { id: id.to_string(), name: prepared.name, base, saved: settings, replaced, programs_before, input, pad, choose_after: false, saves_lock: prepared.saves_lock });
+        let saved = rust_dos::hardware::profile_started(
+            &mut self.cpu,
+            &settings,
+            &base,
+            pick.is_some(),
+            prepared.own_win32_depth,
+        );
+        self.game = Some(ActiveGame {
+            to_name: Vec::new(),
+            id: id.to_string(),
+            name: prepared.name,
+            saved,
+            below: base.clone(),
+            base,
+            replaced,
+            programs_before,
+            input,
+            pad,
+            choose_after: false,
+            installs: false,
+            saves_lock: prepared.saves_lock,
+            lan,
+        });
         Ok(message)
+    }
+
+    /// As a game starts with the configuration file `conf`: log its
+    /// metadata, and with `notice` have the frontend say that it is
+    /// known-good.
+    pub fn show_metadata(&mut self, conf: &Path, notice: bool) {
+        // No hint to restore: the core's settings window has no restore
+        // row (`Host::restore_known_good`).
+        let meta = rust_dos::metadata::started(&mut self.cpu, conf, notice, None);
+        let notice = meta.filter(|_| notice).and_then(|m| m.notice());
+        self.notices.extend(notice.map(|(title, detail)| format!("{title}: {detail}")));
     }
 
     /// The profile of the game `id`, and its folder.
     fn game_profile(&self, id: &str) -> Result<(String, PathBuf), String> {
         let path = self.profile_file(id);
+        config::rename_in_file(&path);
         let text = fs::read_to_string(&path).map_err(|e| format!("cannot read {}: {}", path.display(), e))?;
         Ok((text, path.parent().unwrap_or(Path::new(".")).to_path_buf()))
     }
@@ -144,9 +284,16 @@ impl Machine {
     pub fn end_game(&mut self, game: ActiveGame) {
         self.cpu.bus.log_string(&format!("[CONFIG] The game {} has ended", game.name));
         self.cpu.bus.config_dir = Some(self.base.dir().to_path_buf());
-        if let Err(e) = self.apply(&game.base) {
+        let mut base = game.base.clone();
+        // Display Properties' pick stays (`hardware::keep_depth_pick`).
+        rust_dos::hardware::keep_depth_pick(&self.cpu, &mut base, &self.settings);
+        if let Err(e) = self.apply(&base) {
             self.warn(&e);
         }
+        if let Some(e) = rust_dos::hardware::resize_memory(&mut self.cpu, &base.memory()) {
+            self.warn(&e);
+        }
+        games::end_lan(&mut self.cpu, &game);
         for e in games::restore_drives(&mut self.cpu, game.replaced) {
             self.warn(&e);
         }
@@ -156,6 +303,14 @@ impl Machine {
     /// The core options changed: the settings they make, under the game's.
     pub fn options_changed(&mut self, options: Values) {
         let memsize_before = self.options.get("memsize").map(str::to_string);
+        // A change of the Windows color depth option sets the depth, which
+        // ends Display Properties' pick, as the settings window's row does.
+        let depth = "windows_color_depth";
+        let depth_set = options.get(depth) != self.options.get(depth);
+        // The warnings of the settings before the change: those it brings,
+        // such as an Ultrasound left out for a port the Sound Blaster has,
+        // are shown, as the frontend's log is out of the player's sight.
+        let warned = self.base_settings().map_or(Vec::new(), |(_, w)| w);
         self.options = options;
         // Each file's renderer replaces the one below it, so the options
         // can't make an error, but a file can have one of its own: one
@@ -165,6 +320,9 @@ impl Machine {
         let new = match self.base_settings() {
             Ok((base, warnings)) => {
                 for warning in warnings {
+                    if !warned.contains(&warning) {
+                        self.notices.push(warning.clone());
+                    }
                     self.warn(&warning);
                 }
                 match self.game.as_ref().map(|g| g.id.clone()) {
@@ -174,14 +332,30 @@ impl Machine {
                         let dir = file.parent().unwrap_or(Path::new(".")).to_path_buf();
                         self.game.as_mut().unwrap().base = base.clone();
                         let home = content::home();
-                        games::prepare(&id, &base, &text, &dir, home.as_deref())
-                            .map(|prepared| content::frontend_settings(prepared.settings))
+                        let text = games::for_settings(&text);
+                        games::prepare(&id, &base, &text, &dir, home.as_deref()).map(|prepared| {
+                            let settings = content::frontend_settings(prepared.settings);
+                            // The options are below the profile: what they
+                            // change isn't for F2 to save into it.
+                            let game = self.game.as_mut().unwrap();
+                            game.below = base;
+                            game.saved = settings.clone();
+                            settings
+                        })
                     }
                     None => Ok(base),
                 }
             }
             Err(e) => Err(e),
         };
+        // Display Properties' pick stays (`hardware::keep_depth_pick`),
+        // unless the Windows color depth option changed.
+        let new = new.map(|mut new| {
+            if !depth_set {
+                rust_dos::hardware::keep_depth_pick(&self.cpu, &mut new, &self.settings);
+            }
+            new
+        });
         match new {
             Ok(new) => match self.apply(&new) {
                 Ok(Some(note)) => self.notices.push(note),
@@ -203,6 +377,8 @@ impl Host for Machine {
     fn apply(&mut self, new: &Settings) -> Result<Option<String>, String> {
         let new = content::frontend_settings(new.clone());
         let old = std::mem::replace(&mut self.settings, new.clone());
+        // The menu shows the options of the cards the machine has.
+        crate::options::machine_changed(&new, &self.options);
         if new.cycles != old.cycles {
             self.pacer.set_speed(new.cycles);
             self.cpu.set_tsc_speed(new.cycles);
@@ -218,37 +394,10 @@ impl Host for Machine {
         if new.auto_busy_os != old.auto_busy_os {
             self.pacer.set_busy_os(new.auto_busy_os);
         }
-        if new.core != old.core {
-            self.cpu.core = new.core;
-        }
-        // Programs look for the host as they start.
-        self.cpu.bus.dpmi.enabled = new.dpmi;
-        self.cpu.bus.win32.enabled = new.win32;
-        self.cpu.bus.ide_hard_disks = new.ide_hard_disks;
-        self.cpu.bus.boot_cdrom = new.boot_cdrom;
-        self.cpu.bus.floppy_controller = new.floppy_controller;
-        if new.dos_version != old.dos_version {
-            rust_dos::dos_data::set_version(&mut self.cpu.bus, new.dos_version);
-        }
+        rust_dos::hardware::apply_running(&mut self.cpu, &new, &old);
         if new.keyboard_layout != old.keyboard_layout {
             self.cpu.bus.kbd.layout = new.keyboard_layout.layout(Layout::us());
         }
-        if new.disk != old.disk {
-            self.cpu.bus.set_disk_settings(new.disk);
-        }
-        if new.mixer != old.mixer {
-            self.cpu.bus.set_mixer(new.mixer);
-        }
-        if new.joystick != old.joystick {
-            self.cpu.bus.set_joystick(new.joystick);
-        }
-        if new.shell != old.shell {
-            rust_dos::cmdline::configure(&mut self.cpu, &new.shell);
-        }
-        if new.composite != old.composite {
-            self.cpu.bus.vga.set_composite(new.composite);
-        }
-        self.cpu.bus.set_voodoo_texture_sampling(new.voodoo.texture_sampling);
         if !self.hardware.differs(&new) {
             return Ok(None);
         }
@@ -286,11 +435,12 @@ impl Host for Machine {
     /// While a game plays, what changed into its profile; else what
     /// changed, and the drives mounted or unmounted since the start, into
     /// rust-dos.conf.
-    fn save(&mut self, settings: &Settings) -> Result<(), String> {
+    fn save(&mut self, settings: &Settings, inherit: &[config::SettingKey]) -> Result<(), String> {
         let home = content::home();
         if let Some(game) = self.game.as_ref() {
             let path = self.profile_file(&game.id);
-            config::save(&path, &game.saved, settings, &[], home.as_deref(), config::Saving::Changes)?;
+            let saving = config::Saving::Profile(inherit);
+            config::save(&path, &game.saved, settings, &[], home.as_deref(), saving)?;
             self.game.as_mut().unwrap().saved = settings.clone();
             return Ok(());
         }
@@ -337,6 +487,12 @@ impl Host for Machine {
         self.game.as_ref().map(|g| g.id.clone())
     }
 
+    fn profile_layer(&self) -> Option<games::ProfileLayer> {
+        let game = self.game.as_ref()?;
+        let bytes = fs::read(self.profile_file(&game.id)).ok()?;
+        Some(game.layer(&String::from_utf8_lossy(&bytes)))
+    }
+
     fn program_running(&self) -> bool {
         !self.cpu.shell_idle() || self.cpu.batch.is_active() || self.cpu.shell_wait.is_some()
     }
@@ -360,19 +516,24 @@ impl Host for Machine {
         self.confirm_launch = None;
         rust_dos::keyboard::release_all(&mut self.cpu.bus);
         self.cpu.bus.joystick.set_pad(0, None);
+        self.cpu.close_program();
+        self.cpu.load_shell();
+        // The game ends once the shell is back: with a program running, the
+        // memory would stay the game's size (`hardware::resize_memory`).
         if let Some(previous) = self.game.take() {
             self.end_game(previous);
         }
-        self.cpu.close_program();
-        self.cpu.load_shell();
     }
 
     fn launch_variant(&mut self, id: &str, variant: Option<&str>, tool: bool) -> Result<String, String> {
         let (text, dir) = self.game_profile(id)?;
-        let text = match variant {
+        let (text, left_out) = match variant {
             Some(variant) => games::variant_profile(&dir, &text, variant)?,
-            None => text,
+            None => (text, Vec::new()),
         };
+        for warning in &left_out {
+            self.warn(&format!("{}.conf: {}", id, warning));
+        }
         let message = self.start_game(id, &text, &dir)?;
         if let Some(game) = self.game.as_mut() {
             game.choose_after = tool;
@@ -380,15 +541,98 @@ impl Host for Machine {
         Ok(message)
     }
 
-    fn game_pad(&self, id: &str) -> Vec<(String, String)> {
-        let Ok((text, dir)) = self.game_profile(id) else { return Vec::new() };
-        let lines = rust_dos::config::parse(&text, &dir, None).game_pad;
-        rust_dos::padmap::PadMapping::parse(&lines).0.map(|m| m.labels()).unwrap_or_default()
+    fn game_pad(&self, id: &str) -> Result<Vec<(String, String)>, String> {
+        let (text, dir) = self.game_profile(id)?;
+        Ok(rust_dos::config::parse(&text, &dir, None).game_pad)
+    }
+
+    fn save_game_pad(&mut self, id: &str, lines: &[(String, String)]) -> Result<PathBuf, String> {
+        let path = self.profile_file(id);
+        config::save_gamepad(&path, lines)?;
+        let saved = format!("[CONFIG] Saved the [gamepad] mapping to {}", path.display());
+        self.cpu.bus.log_string(&saved);
+        // The pad mapper takes the new mapping in the next frame
+        // (`Core::pads`), as it would a new game's.
+        if let Some(game) = self.game.as_mut().filter(|g| g.id == id) {
+            let (pad, warnings) = rust_dos::padmap::PadMapping::parse(lines);
+            for warning in warnings {
+                self.cpu.bus.log_string(&format!("[CONFIG] games/{}.conf: {}", id, warning));
+            }
+            game.pad = pad;
+        }
+        Ok(path)
     }
 
     fn launch_choices(&self, id: &str) -> Option<games::LaunchChoices> {
         let (text, dir) = self.game_profile(id).ok()?;
         games::launch_choices(&dir, &text)
+    }
+
+    fn installed_programs(&self) -> Vec<rust_dos::win32::installed::InstalledGroup> {
+        self.cpu.bus.installed.groups.clone()
+    }
+
+    fn start_installed(
+        &mut self,
+        item: &rust_dos::win32::installed::InstalledItem,
+    ) -> Result<String, String> {
+        if self.program_running() {
+            return Err("A program is running: end it first, then start this one".to_string());
+        }
+        if !self.cpu.bus.win32.enabled {
+            return Err(rust_dos::win32::installed::windows_off(item));
+        }
+        self.cpu.queue_batch_lines(item.launch().commands());
+        Ok(format!("Starting {}", item.title))
+    }
+
+    fn refresh_installed(&mut self) {
+        rust_dos::win32::installed::refresh(&mut self.cpu);
+    }
+
+    /// Not while C:'s changes go to a game's saves (a package or a
+    /// profile playing): the install is that game's, and a profile of
+    /// its own would find none of it (`MainHost::game_saves`).
+    fn can_add_games(&self) -> bool {
+        !self.c_in_saves()
+    }
+
+    fn add_installed_game(
+        &mut self,
+        item: &rust_dos::win32::installed::InstalledItem,
+        settings: &Settings,
+    ) -> Result<(String, String), String> {
+        if self.c_in_saves() {
+            return Err("It is in the saves of the game playing: launch that game".to_string());
+        }
+        let dir = self.dirs.games();
+        let profiles = games::list(&dir);
+        let taken: Vec<String> = profiles.iter().map(|(e, _)| e.id.clone()).collect();
+        let id = games::slug(&item.title, &taken);
+        let base = self.game.as_ref().map_or(&self.saved, |g| &g.base);
+        // The drives are the content's, as for a new game.
+        let home = content::home();
+        let launch = item.launch();
+        let text =
+            games::launch_profile_text(&item.title, base, settings, &[], home.as_deref(), &launch)?;
+        if let Some(game) = games::same_launch(&profiles, &text, &dir, home.as_deref()) {
+            return Ok((
+                game.id.clone(),
+                format!("{} is in your games already", game.name),
+            ));
+        }
+        let path = dir.join(format!("{}.conf", id));
+        fs::create_dir_all(&dir)
+            .and_then(|()| fs::write(&path, text))
+            .map_err(|e| format!("cannot write {}: {}", path.display(), e))?;
+        self.cpu.bus.log_string(&format!(
+            "[CONFIG] Made the game profile {}",
+            path.display()
+        ));
+        Ok((
+            id,
+            format!("{} is in your games: Enter launches it", item.title),
+        ))
     }
 
     fn create_game(&mut self, new: &NewGame, settings: &Settings) -> Result<String, String> {
@@ -406,8 +650,7 @@ impl Host for Machine {
     }
 
     fn delete_game(&mut self, id: &str) -> Result<(), String> {
-        let path = self.dirs.games().join(format!("{}.conf", id));
-        fs::remove_file(&path).map_err(|e| format!("cannot delete {}: {}", path.display(), e))
+        rust_dos::metadata::delete_profile(&self.dirs.games().join(format!("{}.conf", id)))
     }
 
     fn manuals(&self, id: &str) -> Vec<rust_dos::manuals::Manual> {
@@ -442,12 +685,31 @@ impl Host for Machine {
         Ok((id, message))
     }
 
+    fn outside_drives(&self, id: &str) -> Option<rust_dos::outside_drives::OutsideDrives> {
+        let (text, dir) = self.game_profile(id).ok()?;
+        rust_dos::outside_drives::find(id, &text, &dir, content::home().as_deref())
+    }
+
+    fn allow_drives(
+        &mut self,
+        asked: &rust_dos::outside_drives::OutsideDrives,
+    ) -> Result<(), String> {
+        let (text, dir) = self.game_profile(&asked.id)?;
+        let home = content::home();
+        let text = rust_dos::outside_drives::allow(&text, &dir, home.as_deref(), asked);
+        config::replace_file(&self.profile_file(&asked.id), text.as_bytes())
+    }
+
     fn current_directory(&self) -> String {
         games::prompt_directory(&self.cpu)
     }
 
     fn memory(&self) -> &[u8] {
         self.cpu.bus.ram()
+    }
+
+    fn game_fixes_applied(&self) -> Vec<String> {
+        self.cpu.bus.game_fixes_applied.iter().map(|n| n.to_string()).collect()
     }
 
     fn poke(&mut self, addr: usize, bytes: &[u8]) {

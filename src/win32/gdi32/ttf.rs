@@ -18,15 +18,19 @@ use ab_glyph_rasterizer::{Point, Rasterizer, point};
 use skrifa::outline::{DrawSettings, Engine, HintingInstance, HintingOptions, OutlinePen, Target};
 use skrifa::raw::TableProvider;
 use skrifa::raw::tables::os2::SelectionFlags;
+use skrifa::raw::types::Tag;
 use skrifa::string::StringId;
 use skrifa::{FontRef, GlyphId, MetadataProvider, instance::LocationRef, instance::Size};
 
 /// The fonts of a collection read at most.
 const MOST_FONTS: u32 = 16;
-/// The widest a glyph is drawn, in pixels: a row is a u64.
-const MOST_WIDTH: i32 = 64;
 /// The largest size drawn, in pixels to the em.
-const MOST_PPEM: i32 = 255;
+pub(super) const MOST_PPEM: i32 = 255;
+/// The widest a glyph is drawn, in pixels. The built-in fonts go to
+/// 1024 pixels to the em (`truetype::size`), and a width asked for
+/// stretches them across to about three times that, as a printer's page
+/// asks for.
+const MOST_WIDTH: i32 = 4096;
 
 /// A TrueType font of a file: the file's bytes, which a save state
 /// keeps, the font's index in them, and what GDI reads of it.
@@ -40,6 +44,9 @@ pub struct Ttf {
     pub full_name: String,
     pub style: String,
     pub weight: i32,
+    /// Whether the font says it is a bold one, which its weight doesn't
+    /// tell: Arial Black's Regular weighs 900.
+    pub bold: bool,
     pub italic: bool,
     /// The font has a symbol cmap (3,0): its characters are bytes, in
     /// SYMBOL_CHARSET.
@@ -60,7 +67,16 @@ pub struct Ttf {
     box_width: i32,
     /// The glyphs drawn, by `Size::key` and the code page of the bytes.
     pub(super) drawn: RefCell<HashMap<(SizeKey, u16), Rc<super::font::Glyphs>>>,
+    /// The kerning pairs found, by the size across and the code page of
+    /// the bytes (`kerning`).
+    pub(super) kerned: RefCell<HashMap<(i32, u16), KernPairs>>,
 }
+
+/// A kerning pair: the bytes of its two characters, and its amount.
+pub type KernPair = (u8, u8, i32);
+
+/// The kerning pairs of a font at a size, shared.
+pub type KernPairs = Rc<[KernPair]>;
 
 impl std::fmt::Debug for Ttf {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -88,17 +104,39 @@ pub struct Metrics {
     pub max: i32,
 }
 
-/// A glyph drawn: its rows from the cell's top, the leftmost pixel in bit
-/// 0 at `offset` from the pen, and how far it moves on.
+/// A glyph drawn: its rows from the cell's top, `stride` words each, the
+/// leftmost pixel in bit 0 of a row's first word at `offset` from the
+/// pen, and how far it moves on. `clipped` is a glyph wider than
+/// `MOST_WIDTH`, which lost its right part.
 pub struct Drawn {
     pub rows: Vec<u64>,
+    pub stride: usize,
     pub advance: i32,
     pub offset: i32,
+    pub clipped: bool,
 }
 
 /// `v` font units at `ppem` pixels to the em, rounded.
 fn scale(v: i32, ppem: i32, upem: i32) -> i32 {
     (v * ppem + upem / 2).div_euclid(upem)
+}
+
+/// Where the table directory of the font `index` of the collection `data`
+/// starts. None if the file isn't a collection.
+pub fn collection_font(data: &[u8], index: u32) -> Option<usize> {
+    if !data.starts_with(b"ttcf") {
+        return None;
+    }
+    let at = 12 + 4 * index as usize;
+    let start = data.get(at..at + 4)?;
+    Some(u32::from_be_bytes(start.try_into().ok()?) as usize)
+}
+
+/// The bytes of the table `tag` of the font `index` in the file `data`.
+pub fn table(data: &[u8], index: u32, tag: [u8; 4]) -> Option<&[u8]> {
+    let font = FontRef::from_index(data, index).ok()?;
+    let table = font.table_data(Tag::new(&tag))?;
+    Some(table.as_bytes())
 }
 
 impl Ttf {
@@ -109,6 +147,16 @@ impl Ttf {
             .map_while(|i| FontRef::from_index(data, i).ok().map(|_| i))
             .filter_map(|i| Ttf::parse(data.to_vec(), i))
             .collect()
+    }
+
+    /// The first font of the file `data` that `keep` takes. Each font is
+    /// parsed, with its own copy of the bytes, only as it is looked at,
+    /// so a collection (.ttc) of large fonts isn't copied once a font.
+    pub fn first_of_file(data: &[u8], keep: impl Fn(&Ttf) -> bool) -> Option<Ttf> {
+        (0..MOST_FONTS)
+            .map_while(|i| FontRef::from_index(data, i).ok().map(|_| i))
+            .filter_map(|i| Ttf::parse(data.to_vec(), i))
+            .find(keep)
     }
 
     /// The font `index` of the file `data`, or None if it isn't a
@@ -169,6 +217,10 @@ impl Ttf {
             style,
             index,
             weight: os2.as_ref().map_or(400, |o| o.us_weight_class() as i32),
+            bold: os2
+                .as_ref()
+                .is_some_and(|o| o.fs_selection().contains(SelectionFlags::BOLD))
+                || head.mac_style().bits() & 1 != 0,
             italic: os2
                 .as_ref()
                 .is_some_and(|o| o.fs_selection().contains(SelectionFlags::ITALIC))
@@ -187,6 +239,7 @@ impl Ttf {
             average,
             box_width,
             drawn: RefCell::new(HashMap::new()),
+            kerned: RefCell::new(HashMap::new()),
             data,
         })
     }
@@ -200,6 +253,11 @@ impl Ttf {
             self.win_ascent + self.win_descent,
             self.average,
         )
+    }
+
+    /// The em in the font's design units.
+    pub fn units_per_em(&self) -> i32 {
+        self.units_per_em
     }
 
     /// The height in pixels of the font at `ppem` pixels to the em, and
@@ -255,16 +313,58 @@ impl Ttf {
         }
     }
 
+    /// Whether the font has a glyph of the character `c`.
+    pub fn has_char(&self, c: u32) -> bool {
+        FontRef::from_index(&self.data, self.index)
+            .ok()
+            .and_then(|f| f.charmap().map(c))
+            .is_some()
+    }
+
     /// The glyphs of the 256 characters `chars` gives (a byte's Unicode
     /// character, or its byte in a symbol font; None for one the font
     /// draws with its missing glyph) at the size `m`.
     pub fn draw(&self, m: &Metrics, chars: impl Fn(u8) -> Option<u32>) -> Vec<Drawn> {
+        self.draw_chars(m, (0..=255u8).map(chars).collect())
+    }
+
+    /// `draw` for a size narrower across than upward, whose glyphs keep
+    /// their stems: they are hinted at the size upward and then narrowed,
+    /// and a stem that falls between two columns lights the one that it
+    /// covers more of. `cells` are the advances that the bytes get, without
+    /// a bold font's column. Each glyph is in the middle of its own.
+    pub fn draw_condensed(
+        &self,
+        m: &Metrics,
+        chars: impl Fn(u8) -> Option<u32>,
+        cells: impl Fn(u8) -> i32,
+    ) -> Vec<Drawn> {
+        let cells: Vec<i32> = (0..=255u8).map(cells).collect();
+        self.draw_with(m, (0..=255u8).map(chars).collect(), Some(&cells))
+    }
+
+    /// The glyphs of the characters `chars` (None for one the font draws
+    /// with its missing glyph) at the size `m`.
+    pub fn draw_chars(&self, m: &Metrics, chars: Vec<Option<u32>>) -> Vec<Drawn> {
+        self.draw_with(m, chars, None)
+    }
+
+    fn draw_with(
+        &self,
+        m: &Metrics,
+        chars: Vec<Option<u32>>,
+        cells: Option<&[i32]>,
+    ) -> Vec<Drawn> {
+        let condensed = cells.is_some();
         let Ok(font) = FontRef::from_index(&self.data, self.index) else {
-            return (0..256)
+            return chars
+                .iter()
                 .map(|_| Drawn {
                     rows: Vec::new(),
+                    stride: 1,
                     advance: 0,
                     offset: 0,
+                    clipped: false,
                 })
                 .collect();
         };
@@ -272,7 +372,7 @@ impl Ttf {
         let size = Size::new(ppem as f32);
         let outlines = font.outline_glyphs();
         let charmap = font.charmap();
-        let hinting = (x_ppem == ppem && outlines.prefer_interpreter())
+        let hinting = ((x_ppem == ppem || condensed) && outlines.prefer_interpreter())
             .then(|| {
                 let options = HintingOptions {
                     engine: Engine::Interpreter,
@@ -286,9 +386,11 @@ impl Ttf {
             .then(|| font.hdmx().ok()?.record_for_size(ppem as u8))
             .flatten();
         let stretch = x_ppem as f32 / ppem as f32;
-        (0..=255u8)
-            .map(|b| {
-                let id = chars(b)
+        chars
+            .into_iter()
+            .enumerate()
+            .map(|(i, c)| {
+                let id = c
                     .and_then(|c| charmap.map(c))
                     .unwrap_or(GlyphId::NOTDEF);
                 let mut pen = Path::default();
@@ -305,25 +407,151 @@ impl Ttf {
                     .or_else(|| {
                         adjusted
                             .and_then(|a| a.advance_width)
+                            .map(|w| if condensed { w * stretch } else { w })
                             .map(|w| w.round() as i32)
                     })
                     .unwrap_or_else(|| {
                         (metrics.advance_width(id).unwrap_or(0.0) * stretch).round() as i32
                     });
-                let (rows, offset) = pen.fill(stretch, m.ascent, m.height);
-                let rows = if bold {
-                    rows.into_iter().map(|r| r | r << 1).collect()
-                } else {
-                    rows
-                };
+                let cell = cells.map(|c| c[i]);
+                let thin = cell.filter(|_| x_ppem != ppem).map(|width| Cell {
+                    width,
+                    advance: adjusted
+                        .and_then(|a| a.advance_width)
+                        .map_or(advance as f32, |w| w * stretch),
+                    // "_" and the overline that Shift-JIS has for "~".
+                    joins: matches!(c, Some(0x5F | 0xAF | 0x203E)),
+                });
+                let within = thin.is_some();
+                // "_" is lower in the Latin fonts than the cell of the
+                // Japanese faces goes: it takes the cell's last row then.
+                let mut ascent = m.ascent;
+                if cell.is_some() && c == Some(0x5F) {
+                    let low = (ascent as f32 - pen.lowest()).ceil() as i32;
+                    ascent -= (low - m.height).max(0);
+                }
+                let (mut rows, stride, mut offset, clipped) =
+                    pen.fill(stretch, ascent, m.height, thin);
+                if let Some(cell) = cell
+                    && !within
+                {
+                    offset += (cell - advance).div_euclid(2);
+                }
+                let advance = cell.unwrap_or(advance);
+                if bold {
+                    // Each lit pixel lights the one right of it too, the
+                    // last column of a word the first of the next.
+                    for row in rows.chunks_mut(stride) {
+                        let mut carry = 0;
+                        for w in row {
+                            let next = *w >> 63;
+                            *w |= *w << 1 | carry;
+                            carry = next;
+                        }
+                    }
+                }
                 Drawn {
                     rows,
+                    stride,
                     advance: advance + bold as i32,
                     offset,
+                    clipped,
                 }
             })
             .collect()
     }
+
+    /// `kerning_of`, kept by the size and `page`, the code page whose
+    /// characters `chars` gives.
+    pub fn kerning(&self, x_ppem: i32, page: u16, chars: impl Fn(u8) -> Option<u32>) -> KernPairs {
+        self.kerned
+            .borrow_mut()
+            .entry((x_ppem, page))
+            .or_insert_with(|| self.kerning_of(x_ppem, chars).into())
+            .clone()
+    }
+
+    /// The kerning pairs of the font's `kern` table, as GetKerningPairsA
+    /// gives them for the characters `chars` maps the bytes to (as for
+    /// `draw`), in the table's order: the bytes of each pair and its
+    /// amount at `x_ppem` pixels to the em across, rounded to the
+    /// nearest, halves away from 0. Only the table's horizontal pairs of
+    /// format 0 count, which are what Windows reads.
+    ///
+    /// As on Windows 98 SE (fixtures/probe-get-kerning-pairs), a glyph
+    /// that several bytes draw has its pairs once, for the last of them:
+    /// Arial draws the space and the no-break space with one glyph, and
+    /// Windows gives its 105 pairs in code page 1252, those of that
+    /// glyph for A0h alone. Arial's "P." (-264 units) at 128 pixels,
+    /// -16.5, is -17: Windows gives -9 for it at 64 logical units of two
+    /// pixels.
+    fn kerning_of(&self, x_ppem: i32, chars: impl Fn(u8) -> Option<u32>) -> Vec<KernPair> {
+        let Ok(font) = FontRef::from_index(&self.data, self.index) else {
+            return Vec::new();
+        };
+        let Some(table) = font.table_data(Tag::new(b"kern")) else {
+            return Vec::new();
+        };
+        let charmap = font.charmap();
+        let mut byte_of: HashMap<u16, u8> = HashMap::new();
+        for b in 0..=255u8 {
+            if let Some(id) = chars(b).and_then(|c| charmap.map(c)) {
+                byte_of.insert(id.to_u32() as u16, b);
+            }
+        }
+        kern_pairs(table.as_bytes())
+            .into_iter()
+            .filter_map(|(left, right, value)| {
+                let (l, r) = (*byte_of.get(&left)?, *byte_of.get(&right)?);
+                let value = value as i32;
+                let amount = value.signum() * scale(value.abs(), x_ppem, self.units_per_em);
+                Some((l, r, amount))
+            })
+            .collect()
+    }
+}
+
+/// The pairs of glyphs and their amounts in font units of a `kern` table
+/// (version 0, Microsoft's): those of its subtables of format 0 whose
+/// coverage says horizontal, kerning values (not minimums) and not cross
+/// the line. A table cut short gives the pairs before the cut. A pair
+/// takes 6 bytes, so the pairs are at most the table's bytes over 6: a
+/// broken or crafted table whose subtables overlap, each claiming the
+/// rest of the table, could otherwise give billions of them.
+fn kern_pairs(t: &[u8]) -> Vec<(u16, u16, i16)> {
+    let u16_at = |at: usize| t.get(at..at + 2).map(|b| u16::from_be_bytes([b[0], b[1]]));
+    let mut pairs = Vec::new();
+    if u16_at(0) != Some(0) {
+        return pairs;
+    }
+    let most = t.len() / 6;
+    let tables = u16_at(2).unwrap_or(0);
+    let mut at = 4;
+    for _ in 0..tables {
+        let (Some(length), Some(coverage)) = (u16_at(at + 2), u16_at(at + 4)) else {
+            break;
+        };
+        // Bit 0 horizontal, bit 1 minimum values, bit 2 cross-stream;
+        // the high byte is the format.
+        if coverage & 0xFF07 == 0x0001 {
+            let n = u16_at(at + 6).unwrap_or(0) as usize;
+            for i in 0..n {
+                if pairs.len() == most {
+                    return pairs;
+                }
+                let p = at + 14 + 6 * i;
+                let (Some(l), Some(r), Some(v)) = (u16_at(p), u16_at(p + 2), u16_at(p + 4)) else {
+                    break;
+                };
+                pairs.push((l, r, v as i16));
+            }
+        }
+        if length < 6 {
+            break;
+        }
+        at += length as usize;
+    }
+    pairs
 }
 
 /// The family of a font by its PANOSE digits, as a LOGFONT's
@@ -368,6 +596,59 @@ impl Segment {
             Segment::Cubic(p) => p,
         }
     }
+
+    /// The segment as straight lines, eight for a curve.
+    fn lines(&self) -> Vec<[(f32, f32); 2]> {
+        let points = self.points();
+        let steps = if points.len() == 2 { 1 } else { 8 };
+        // De Casteljau's way to the point `i` steps along.
+        let at = |i: i32| {
+            let part = i as f32 / steps as f32;
+            let mut p = points.to_vec();
+            while p.len() > 1 {
+                p = (p.windows(2))
+                    .map(|w| {
+                        let mix = |a: f32, b: f32| a + (b - a) * part;
+                        (mix(w[0].0, w[1].0), mix(w[0].1, w[1].1))
+                    })
+                    .collect();
+            }
+            p[0]
+        };
+        (0..steps).map(|i| [at(i), at(i + 1)]).collect()
+    }
+}
+
+/// Where the line across the pixels at `y` is inside the outline `lines`,
+/// each part from left to right, with their points put in place by `place`.
+fn spans(
+    lines: &[[(f32, f32); 2]],
+    y: f32,
+    place: impl Fn((f32, f32)) -> (f32, f32),
+) -> Vec<(f32, f32)> {
+    let mut crossings: Vec<(f32, i32)> = lines
+        .iter()
+        .filter_map(|&[a, b]| {
+            let (a, b) = (place(a), place(b));
+            if (a.1 <= y) == (b.1 <= y) {
+                return None;
+            }
+            let x = a.0 + (b.0 - a.0) * (y - a.1) / (b.1 - a.1);
+            Some((x, if a.1 <= y { 1 } else { -1 }))
+        })
+        .collect();
+    crossings.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let (mut parts, mut winding, mut from) = (Vec::new(), 0, 0.0);
+    for (x, way) in crossings {
+        if winding == 0 {
+            from = x;
+        }
+        winding += way;
+        if winding == 0 {
+            parts.push((from, x));
+        }
+    }
+    parts
 }
 
 impl OutlinePen for Path {
@@ -401,14 +682,47 @@ impl OutlinePen for Path {
     }
 }
 
+/// Where `Path::fill` puts a narrowed glyph: a cell `width` columns wide,
+/// for a glyph whose own advance is `advance`. One that `joins` the next in
+/// a line takes the whole cell.
+struct Cell {
+    width: i32,
+    advance: f32,
+    joins: bool,
+}
+
 impl Path {
+    /// The lowest point of the outline, up from the baseline; 0 for an
+    /// empty one.
+    fn lowest(&self) -> f32 {
+        let points = self.segments.iter().flat_map(|s| s.points());
+        points.map(|p| p.1).reduce(f32::min).unwrap_or(0.0)
+    }
+
     /// The outline filled one bit a pixel, stretched across by
     /// `stretch`, in a cell `height` rows high whose baseline is `ascent`
     /// rows down: each row's lit pixels from the column `offset` (the
-    /// return's second), lit where the outline covers at least half of
-    /// the pixel. A glyph wider than `MOST_WIDTH` loses its right part.
-    fn fill(&self, stretch: f32, ascent: i32, height: i32) -> (Vec<u64>, i32) {
-        let mut rows = vec![0u64; height.max(0) as usize];
+    /// return's third), lit where the outline covers at least half of
+    /// the pixel. A row is the return's second number of words, with a
+    /// column to spare right of the glyph for a bold font's smear. A
+    /// glyph wider than `MOST_WIDTH` loses its right part, which the
+    /// return's fourth tells.
+    ///
+    /// With `thin`, the glyph is put in the middle of that cell and leaves
+    /// its last column free, unless it joins the next one. Its left and
+    /// right edges are on whole columns, where a "0" with one of them
+    /// between two columns looked like a "D".
+    /// A part of it that crosses the middle of a row without lighting a
+    /// pixel there lights the one at its middle, and a stem half in each of
+    /// two columns doesn't light both.
+    fn fill(
+        &self,
+        stretch: f32,
+        ascent: i32,
+        height: i32,
+        thin: Option<Cell>,
+    ) -> (Vec<u64>, usize, i32, bool) {
+        let height = height.max(0) as usize;
         let all = self.segments.iter().flat_map(|s| s.points());
         let (mut x0, mut x1, mut y0, mut y1) = (f32::MAX, f32::MIN, f32::MAX, f32::MIN);
         for &(x, y) in all {
@@ -416,14 +730,49 @@ impl Path {
             (x0, x1, y0, y1) = (x0.min(x), x1.max(x), y0.min(y), y1.max(y));
         }
         if self.segments.is_empty() || x1 <= x0 || y1 <= y0 {
-            return (rows, 0);
+            return (vec![0; height], 1, 0, false);
         }
+        // Where a point comes across: from its place in the outline.
+        let (from, wide) = (x0, x1 - x0);
+        if let Some(cell) = &thin {
+            let room = (cell.width - 1).max(1) as f32;
+            let columns = wide.round().clamp(1.0, room);
+            let middle = (cell.width as f32 - cell.advance) / 2.0;
+            let edge = (x0 + middle).round().clamp(0.0, room - columns);
+            (x0, x1) = if cell.joins {
+                (0.0, cell.width.max(1) as f32)
+            } else {
+                (edge, edge + columns)
+            };
+        }
+        let (edge, columns) = (x0, x1 - x0);
+        let across = |x: f32| match thin {
+            Some(_) => edge + (x * stretch - from) * columns / wide,
+            None => x * stretch,
+        };
+        let least = if thin.is_some() { 0.56 } else { 0.5 };
         let (left, top) = (x0.floor(), y0.floor());
-        let width = ((x1.ceil() - left) as i32).clamp(1, MOST_WIDTH) as usize;
-        let depth = ((y1.ceil() - top) as i32).clamp(1, 4 * height.max(1)) as usize;
-        let at =
-            |(x, y): (f32, f32)| -> Point { point(x * stretch - left, ascent as f32 - y - top) };
-        let mut r = Rasterizer::new(width, depth);
+        let full = (x1.ceil() - left) as i32;
+        let stride = (full.min(MOST_WIDTH) as usize + 1).div_ceil(64);
+        let mut rows = vec![0u64; height * stride];
+        // The rasterizer keeps its rows in one buffer and sums coverage
+        // across it, so a part of a line right of its last column lands
+        // in the next row and fills that row where the glyph has a gap.
+        // It is as wide as the whole glyph, up to `MOST_WIDTH` columns.
+        let width = full.clamp(1, MOST_WIDTH) as usize;
+        let depth = ((y1.ceil() - top) as i32).clamp(1, 4 * height.max(1) as i32) as usize;
+        // The rasterizer drops the part of a line in its first row that
+        // starts left of its first column, and puts it in the row above's
+        // last column in the other rows. A point on the glyph's left edge
+        // can land there by rounding: the coverage it would have taken
+        // off then carries on through every pixel after it, which turned
+        // Comic Sans MS Bold's "Y" at 13 pixels to the em inside out in
+        // Sorry!'s questions (#2262). A column to the left of the glyph's
+        // keeps such a part in the rasterizer, in its own row.
+        let at = |(x, y): (f32, f32)| -> Point {
+            point(across(x) - left + 1.0, ascent as f32 - y - top)
+        };
+        let mut r = Rasterizer::new(width + 1, depth);
         for s in &self.segments {
             match s {
                 Segment::Line([a, b]) => r.draw_line(at(*a), at(*b)),
@@ -434,13 +783,32 @@ impl Path {
         let top = top as i32;
         r.for_each_pixel_2d(|x, y, coverage| {
             let row = top + y as i32;
-            if coverage >= 0.5
-                && let Some(bits) = usize::try_from(row).ok().and_then(|i| rows.get_mut(i))
+            if coverage >= least
+                && let Some(x) = x.checked_sub(1)
+                && x < MOST_WIDTH as u32
+                && let Ok(row) = usize::try_from(row)
+                && row < height
             {
-                *bits |= 1 << x;
+                let x = x as usize;
+                rows[row * stride + x / 64] |= 1 << (x % 64);
             }
         });
-        (rows, left as i32)
+        if thin.is_some() {
+            let place = |(x, y): (f32, f32)| (across(x) - left, ascent as f32 - y);
+            let lines: Vec<_> = self.segments.iter().flat_map(|s| s.lines()).collect();
+            for (y, row) in rows.chunks_mut(stride).enumerate() {
+                for (from, to) in spans(&lines, y as f32 + 0.5, place) {
+                    let lit = |x: i32| row[x as usize / 64] >> (x % 64) & 1 != 0;
+                    let last = 64 * stride as i32 - 1;
+                    let (first, end) = (from.floor() as i32, to.floor() as i32);
+                    if !(first.clamp(0, last)..=end.clamp(0, last)).any(lit) {
+                        let x = (((from + to) / 2.0).floor() as i32).clamp(0, last);
+                        row[x as usize / 64] |= 1 << (x % 64);
+                    }
+                }
+            }
+        }
+        (rows, stride, left as i32, full > MOST_WIDTH)
     }
 }
 
@@ -628,6 +996,74 @@ pub(super) mod tests {
         sample(family, symbol)
     }
 
+    /// A thin slanted line, as the digit 2 has in Courier New, lights a
+    /// pixel in each row it goes through. In The Tower's fields it had
+    /// gaps, since it covers no pixel by half.
+    #[test]
+    fn a_thin_slanted_line_has_no_gaps() {
+        let mut path = Path::default();
+        path.move_to(0.0, 0.0);
+        path.line_to(7.0, 10.0);
+        path.line_to(7.5, 10.0);
+        path.line_to(0.5, 0.0);
+        path.close();
+        let cell = Cell { width: 7, advance: 6.0, joins: false };
+        let (thin, stride, ..) = path.fill(0.8, 10, 10, Some(cell));
+        assert_eq!(stride, 1);
+        let lit: Vec<u32> = thin.iter().map(|r| r.count_ones()).collect();
+        assert_eq!(lit, [1; 10]);
+        let (plain, ..) = path.fill(0.8, 10, 10, None);
+        assert!(plain.contains(&0));
+    }
+
+    /// Liberation Sans's `kern` table gives pairs of the bytes, scaled to
+    /// the size and rounded, halves away from 0, and Liberation Mono's
+    /// none, as it has no table. A glyph that two bytes draw has its
+    /// pairs for the later one. A subtable of another format, or of
+    /// minimum values, is left out, and a table whose subtables overlap
+    /// gives no more pairs than its bytes hold.
+    #[test]
+    fn kerning_pairs_come_from_the_kern_table() {
+        use super::super::truetype;
+        let sans = Ttf::parse(truetype::outlines(0).to_vec(), 0).unwrap();
+        let upem = sans.units_per_em;
+        let latin = |b: u8| Some(b as u32);
+        let amount = |pairs: &[KernPair], l: u8, r: u8| {
+            pairs.iter().find(|p| (p.0, p.1) == (l, r)).map(|p| p.2)
+        };
+        // The bytes as Latin-1 characters, a code page of their own for
+        // the cache: 96 of the font's pairs are of those, "AV" -152 units.
+        let units = sans.kerning(upem, 1, latin);
+        assert_eq!(units.len(), 96);
+        assert_eq!(amount(&units, b'A', b'V'), Some(-152));
+        assert_eq!(amount(&sans.kerning(16, 1, latin), b'A', b'V'), Some(-1));
+        // "P." is -264 units: -16.5 pixels at 128.
+        assert_eq!(amount(&sans.kerning(128, 1, latin), b'P', b'.'), Some(-17));
+        // With A0h drawn by the space's glyph, as Arial draws it, the
+        // space's pairs are A0h's alone.
+        let shared = sans.kerning(16, 2, |b| Some(if b == 0xA0 { 0x20 } else { b as u32 }));
+        assert_eq!(amount(&shared, 0xA0, b'A'), Some(-1));
+        assert!(shared.iter().all(|p| p.0 != b' ' && p.1 != b' '));
+        let mono = Ttf::parse(truetype::outlines(8).to_vec(), 0).unwrap();
+        assert!(mono.kerning(16, 1, latin).is_empty());
+        // A table of two subtables: format 2, then format 0 of minimums.
+        let mut t = vec![0, 0, 0, 2];
+        t.extend([0, 0, 0, 6, 0x02, 0x01]);
+        t.extend([0, 0, 0, 20, 0x00, 0x03, 0, 1, 0, 6, 0, 0, 0, 0]);
+        t.extend([0, 36, 0, 57, 0xFF, 0x00]);
+        assert!(kern_pairs(&t).is_empty());
+        // The same subtable of kerning values counts.
+        t[15] = 0x01;
+        assert_eq!(kern_pairs(&t), [(36, 57, -256)]);
+        // A thousand subtables of their header alone, each claiming
+        // 65535 pairs, which are the rest of the table.
+        let mut t = vec![0, 0, 0x03, 0xE8];
+        for _ in 0..1000 {
+            t.extend([0xFF, 0xFF, 0, 6, 0, 1]);
+        }
+        assert_eq!(kern_pairs(&t).len(), t.len() / 6);
+    }
+
     #[test]
     fn a_ttf_file_gives_its_family_and_metrics() {
         let f = &Ttf::fonts_of_file(&ttf("Test Face", false))[0];
@@ -673,5 +1109,136 @@ pub(super) mod tests {
     fn bytes_that_arent_ttf_give_no_fonts() {
         assert!(Ttf::fonts_of_file(b"not a font at all").is_empty());
         assert!(Ttf::fonts_of_file(&[]).is_empty());
+    }
+
+    #[test]
+    fn a_line_on_the_left_edge_of_the_first_row_is_kept() {
+        // Comic Sans MS Bold's "Y" at 13 pixels to the em as its hinting
+        // leaves it. The curve on its left edge from (0, 9.16) to
+        // (0.34, 9.77) lies in the glyph's first row, and the rasterizer
+        // worked a part of it out a hair left of 0, dropped it, and drew
+        // the arms inside out (#2262). FreeType draws this outline as the
+        // rows below.
+        let q = [
+            (7.640625, 8.203125),
+            (7.328125, 7.53125),
+            (6.375, 5.34375),
+            (5.59375, 3.5),
+            (5.03125, 2.46875),
+            (4.0625, 0.65625),
+            (4.0, 0.546875),
+            (3.578125, 0.0),
+            (3.03125, 0.0),
+            (2.625, 0.0),
+            (2.328125, 0.21875),
+            (2.0, 0.484375),
+            (2.0, 0.84375),
+            (2.0, 1.15625),
+            (3.28125, 3.4375),
+            (2.828125, 4.140625),
+            (1.984375, 5.5625),
+            (1.34375, 6.59375),
+            (0.125, 8.703125),
+            (0.0, 8.921875),
+            (0.0, 9.15625),
+            (0.0, 9.515625),
+            (0.34375, 9.765625),
+            (0.65625, 10.0),
+            (1.09375, 10.0),
+            (1.59375, 10.0),
+            (2.0, 9.578125),
+        ];
+        let r = [
+            (2.359375, 8.828125),
+            (2.40625, 8.75),
+            (3.203125, 6.984375),
+            (3.71875, 5.859375),
+            (4.109375, 5.203125),
+            (4.578125, 6.171875),
+            (5.453125, 8.125),
+            (5.640625, 8.546875),
+            (6.0, 9.4375),
+            (6.28125, 10.0),
+            (6.953125, 10.0),
+            (7.359375, 10.0),
+            (7.65625, 9.78125),
+            (8.0, 9.53125),
+            (8.0, 9.15625),
+            (8.0, 8.9375),
+            (7.640625, 8.203125),
+        ];
+        let mut p = Path::default();
+        p.move_to(q[0].0, q[0].1);
+        for c in q[1..].chunks(2) {
+            p.quad_to(c[0].0, c[0].1, c[1].0, c[1].1);
+        }
+        p.line_to(r[0].0, r[0].1);
+        for c in r[1..].chunks(2) {
+            p.quad_to(c[0].0, c[0].1, c[1].0, c[1].1);
+        }
+        p.close();
+        let (rows, stride, offset, _) = p.fill(1.0, 14, 18, None);
+        assert_eq!(stride, 1);
+        let drawn: Vec<String> = rows[4..14]
+            .iter()
+            .map(|r| {
+                (0..8)
+                    .map(|i| if r >> i & 1 != 0 { '#' } else { '.' })
+                    .collect()
+            })
+            .collect();
+        let freetype = [
+            "##....##", "###...##", ".##..##.", ".##..##.", "..####..", "...###..", "...###..",
+            "...##...", "..###...", "..##....",
+        ];
+        assert_eq!(offset, 0);
+        assert_eq!(drawn, freetype);
+        assert!(rows[..4].iter().chain(&rows[14..]).all(|&r| r == 0));
+    }
+
+    #[test]
+    fn a_glyph_wider_than_a_word_keeps_its_right_part() {
+        // Two bars 10 pixels wide, 70 apart: the right one is past a
+        // word's 64 columns, so a row takes two words, and the right bar
+        // is drawn in the second at columns 70 to 79. A row of one word
+        // lost it, as Earthworm Jim 3D's text at 192 pixels to the em lost
+        // the right part of each letter.
+        let mut p = Path::default();
+        for x in [0.0, 70.0] {
+            p.move_to(x, 0.0);
+            p.line_to(x + 10.0, 0.0);
+            p.line_to(x + 10.0, 10.0);
+            p.line_to(x, 10.0);
+            p.close();
+        }
+        let (rows, stride, offset, clipped) = p.fill(1.0, 12, 14, None);
+        assert_eq!((stride, offset, clipped), (2, 0, false));
+        let row = |r: usize| &rows[r * stride..][..stride];
+        assert!((0..2).chain(12..14).all(|r| row(r) == [0, 0]));
+        assert!((2..12).all(|r| row(r) == [0x3FF, 0x3FF << 6]), "{rows:x?}");
+    }
+
+    /// The built-in fonts are drawn up to 1024 pixels to the em, and
+    /// wider across: a bar 1500 pixels wide, as a glyph that size is,
+    /// is lit along all its rows, and none of it lands in the rows
+    /// below.
+    #[test]
+    fn a_glyph_wider_than_1020_columns_keeps_its_rows() {
+        let mut p = Path::default();
+        p.move_to(0.0, 0.0);
+        p.line_to(1500.0, 0.0);
+        p.line_to(1500.0, 10.0);
+        p.line_to(0.0, 10.0);
+        p.close();
+        let (rows, stride, offset, clipped) = p.fill(1.0, 12, 14, None);
+        assert_eq!((offset, clipped), (0, false));
+        let lit: Vec<u32> = rows
+            .chunks(stride)
+            .map(|row| row.iter().map(|w| w.count_ones()).sum())
+            .collect();
+        let bar: Vec<u32> = (0..14)
+            .map(|r| if (2..12).contains(&r) { 1500 } else { 0 })
+            .collect();
+        assert_eq!(lit, bar);
     }
 }

@@ -1,0 +1,15 @@
+{
+ "args": {
+  "game": {
+   "DEFAULT.CFG": "9232ee322725d844165b40b4c6016d1c",
+   "DOOM.EXE": "eaac6374f681b0cd026ff75bbacf484a",
+   "DOOM.WAD": "e2e47d6120048e493cc0cdc9583d888d",
+   "DOOM1.WAD": null,
+   "DOOM2.WAD": null,
+   "DOOM2F.WAD": null,
+   "DOOMU.WAD": null,
+   "PLUTONIA.WAD": null,
+   "TNT.WAD": null
+  }
+ }
+}

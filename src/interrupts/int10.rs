@@ -67,7 +67,7 @@ fn text_behind_graphics(cpu: &Cpu) -> bool {
 }
 
 /// Whether the BIOS draws characters as pixels.
-fn char_graphics(cpu: &Cpu) -> bool {
+pub(crate) fn char_graphics(cpu: &Cpu) -> bool {
     pixels::graphics_mode(&cpu.bus) && !text_behind_graphics(cpu)
 }
 
@@ -425,7 +425,8 @@ fn standard_mode(mode: u8) -> Option<(VideoMode, &'static str)> {
 /// `first` to `last` a program asks for (AH=01h): unless the BIOS data
 /// area's video control byte (0487h) turns it off, a CGA's shape (in 8
 /// lines) as the same one in the font's lines (0485h). DOSBox-X's
-/// `INT10_SetCursorShape`, after IBM's VGA BIOS.
+/// `INT10_SetCursorShape`, after IBM's VGA BIOS (int10_char.cpp, under the
+/// GPL 2.0 or later: Copyright (C) 2002-2021 The DOSBox Team).
 fn emulated_cursor(cpu: &mut Cpu, mut first: u8, mut last: u8) -> (u8, u8) {
     let control = cpu.bus.guest_read_8(0x0487);
     if control & 0x08 != 0 {
@@ -477,7 +478,7 @@ pub fn assume_machine_display(cpu: &mut Cpu) {
         return;
     };
     let flags = cpu.bus.guest_read_8(0x0489);
-    let lines = video_bios::text_lines(cpu.bus.vga.adapter, number, flags);
+    let lines = video_bios::text_lines(*cpu.bus.vga.adapter, number, flags);
     cpu.bus.toadforce_mode_set();
     cpu.bus.vbe.reset();
     cpu.bus.video_mode = mode;
@@ -544,7 +545,7 @@ pub fn set_mode(cpu: &mut Cpu, al: u8) {
     // VGA's state as it was before it.
     cpu.bus.toadforce_mode_set();
     cpu.bus.vbe.reset();
-    let adapter = cpu.bus.vga.adapter;
+    let adapter = *cpu.bus.vga.adapter;
     if adapter.is_s3() {
         cpu.bus.s3_program_standard();
     }
@@ -789,7 +790,7 @@ pub fn handle(cpu: &mut Cpu) {
         return;
     }
     let ah = cpu.get_ah();
-    let adapter = cpu.bus.vga.adapter;
+    let adapter = *cpu.bus.vga.adapter;
 
     // What the adapter's BIOS doesn't have returns with the registers as
     // they were, which is how programs tell the adapters apart: the VESA
@@ -925,7 +926,7 @@ pub fn handle(cpu: &mut Cpu) {
             let page = cpu.get_reg8(Register::BH);
             let (col, row) = get_cursor(cpu, page);
             let (char_code, attr) = if char_graphics(cpu) {
-                (pixels::read_char(&cpu.bus, col as usize, row as usize), 0)
+                (pixels::read_char(&mut cpu.bus, page, col as usize, row as usize), 0)
             } else {
                 read_char_at(cpu, col, row, page)
             };
@@ -1043,14 +1044,10 @@ pub fn handle(cpu: &mut Cpu) {
 
             match char_code {
                 0x07 => play_sdl_beep(&mut cpu.bus), // Bell
-                0x08 => {
-                    // Backspace
-                    if col > 0 {
-                        col -= 1;
-                        // Visual erase
-                        write_page_char(cpu, page, col, row, 0x20, 0x07);
-                    }
-                }
+                // Backspace: a column left, in column 0 none. The IBM BIOS
+                // writes nothing, so the cell keeps its character and
+                // attribute.
+                0x08 => col = col.saturating_sub(1),
                 0x0D => {
                     // CR
                     col = 0;
@@ -1060,12 +1057,10 @@ pub fn handle(cpu: &mut Cpu) {
                     row += 1;
                 }
                 _ => {
-                    // Printable, in the attribute the cell has.
-                    let attr = match read_page_char(cpu, page, col, row).1 {
-                        _ if graphics => color,
-                        0 => 0x07,
-                        attr => attr,
-                    };
+                    // Printable, in the attribute the cell has, 00h too
+                    // (the IBM BIOS writes through AH=0Ah, which keeps
+                    // it).
+                    let attr = if graphics { color } else { read_page_char(cpu, page, col, row).1 };
                     write_page_char(cpu, page, col, row, char_code, attr);
                     col += 1;
                 }
@@ -1080,10 +1075,8 @@ pub fn handle(cpu: &mut Cpu) {
             // Handle Scrolling
             let rows = active_rows(cpu);
             if row >= rows {
-                // Scroll entire screen up by 1 line, keeping the bottom
-                // line's attribute (colour 0 in graphics modes).
-                let fill = if graphics { 0 } else { read_page_char(cpu, page, col.min(cols - 1), rows - 1).1 };
-                let fill = if fill == 0 && !graphics { 0x07 } else { fill };
+                // Scroll entire screen up by 1 line.
+                let fill = teletype_scroll_fill(cpu, page, col, cols, rows);
                 scroll_area(cpu, true, 1, fill, 0, 0, rows - 1, cols - 1);
                 row = rows - 1;
             }
@@ -1566,22 +1559,16 @@ pub fn handle(cpu: &mut Cpu) {
                         // Line Feed
                         curr_row += 1;
                     }
-                    0x08 => {
-                        // Backspace
-                        if curr_col > 0 {
-                            curr_col -= 1;
-                            // Visual erase (Space + Light Gray)
-                            // Note: We ignore Page for write_char_at in this simple impl
-                            write_char_at(cpu, curr_col, curr_row, 0x20, 0x07);
-                        }
-                    }
+                    // Backspace: a column left, writing nothing, as AH=0Eh.
+                    0x08 => curr_col = curr_col.saturating_sub(1),
                     0x07 => {
                         // Bell
                         play_sdl_beep(&mut cpu.bus);
                     }
                     _ => {
-                        // Printable Character
-                        write_char_at(cpu, curr_col, curr_row, char_code, char_attr);
+                        // Printable Character, on the page in BH, which
+                        // needn't be the one shown.
+                        write_page_char(cpu, page, curr_col, curr_row, char_code, char_attr);
                         curr_col += 1;
                     }
                 }
@@ -1596,8 +1583,11 @@ pub fn handle(cpu: &mut Cpu) {
                 // Handle Scrolling
                 let rows = active_rows(cpu);
                 if curr_row >= rows {
-                    // Scroll active area up
-                    scroll_area(cpu, true, 1, 0x07, 0, 0, rows - 1, cols - 1);
+                    // Scroll active area up, through the teletype as the
+                    // IBM BIOS does, in the attribute it reads.
+                    let active = active_page(cpu);
+                    let fill = teletype_scroll_fill(cpu, active, curr_col, cols, rows);
+                    scroll_area(cpu, true, 1, fill, 0, 0, rows - 1, cols - 1);
                     curr_row = rows - 1;
                 }
             }
@@ -1722,7 +1712,8 @@ pub fn handle(cpu: &mut Cpu) {
         // DX = Row (Y)
         0x0C => {
             let (x, y, color) = (cpu.cx() as usize, cpu.dx() as usize, cpu.get_al());
-            pixels::put_pixel(&mut cpu.bus, x, y, color);
+            let page = cpu.get_reg8(Register::BH);
+            pixels::put_pixel(&mut cpu.bus, page, x, y, color);
         }
 
         // AH = 0Dh: Read Graphics Pixel
@@ -1731,7 +1722,8 @@ pub fn handle(cpu: &mut Cpu) {
         // DX = Row (Y)
         // Returns: AL = Color Value
         0x0D => {
-            let color = pixels::get_pixel(&cpu.bus, cpu.cx() as usize, cpu.dx() as usize);
+            let (x, y, page) = (cpu.cx() as usize, cpu.dx() as usize, cpu.get_reg8(Register::BH));
+            let color = pixels::get_pixel(&mut cpu.bus, page, x, y);
             cpu.set_reg8(Register::AL, color);
         }
 
@@ -1797,7 +1789,7 @@ fn write_char_at(cpu: &mut Cpu, col: u8, row: u8, char_code: u8, attr: u8) {
 fn write_page_char(cpu: &mut Cpu, page: u8, col: u8, row: u8, char_code: u8, attr: u8) {
     if char_graphics(cpu) {
         // `attr` is the colour, XORed with bit 7.
-        pixels::draw_char(&mut cpu.bus, col as usize, row as usize, char_code, attr);
+        pixels::draw_char(&mut cpu.bus, page, col as usize, row as usize, char_code, attr);
         return;
     }
     if !char_text(cpu) {
@@ -1817,13 +1809,27 @@ fn read_page_char(cpu: &mut Cpu, page: u8, col: u8, row: u8) -> (u8, u8) {
     (cpu.bus.guest_read_8((addr) as u32), cpu.bus.guest_read_8((addr + 1) as u32))
 }
 
+/// The attribute the teletype scrolls the screen up in when the cursor
+/// passes the bottom row: in a text mode the one of the bottom row's cell
+/// in the cursor's column, 00h too, as the IBM BIOS reads it with AH=08h
+/// and passes it to AH=06h; colour 0 in a graphics mode.
+fn teletype_scroll_fill(cpu: &mut Cpu, page: u8, col: u8, cols: u8, rows: u8) -> u8 {
+    if char_graphics(cpu) {
+        return 0;
+    }
+    read_page_char(cpu, page, col.min(cols - 1), rows - 1).1
+}
+
 /// Reads a character and attribute from VRAM (Text Mode)
 fn read_char_at(cpu: &mut Cpu, col: u8, row: u8, page: u8) -> (u8, u8) {
     read_page_char(cpu, page, col, row)
 }
 
-/// Generic Scroll Function (Handles AH=06, AH=07, AH=00, AH=0E)
-/// lines=0 means "Clear Window"
+/// Scroll the window from (`col_start`, `row_start`) to (`col_end`,
+/// `row_end`) of the active page up or down by `lines` rows, filling the
+/// rows that come in with `attr`: INT 10h AH=06h and AH=07h, and the
+/// teletype output of AH=0Eh and AH=13h. A count of 0, or of the
+/// window's height or more, clears the window.
 #[allow(clippy::too_many_arguments)]
 fn scroll_area(
     cpu: &mut Cpu,
@@ -1853,21 +1859,17 @@ fn scroll_area(
     let r_end = (row_end as usize).min(rows.saturating_sub(1));
     let c_start = col_start as usize;
     let c_end = (col_end as usize).min(max_cols - 1);
-    let count = lines as usize;
-
-    // Standard Text Mode Clear/Scroll Logic
-    if count == 0 {
-        for r in r_start..=r_end {
-            for c in c_start..=c_end {
-                write_char_at(cpu, c as u8, r as u8, 0x20, attr);
-            }
-        }
+    if r_start > r_end || c_start > c_end {
         return;
     }
+    // A count of 0, or of the window's height or more, clears the whole
+    // window, and only the window changes (INT 10h AH=06h/07h).
+    let window = r_end - r_start + 1;
+    let count = if lines == 0 { window } else { (lines as usize).min(window) };
 
     if up {
         // Scroll Up (Copy Lower -> Upper)
-        for r in r_start..=(r_end.saturating_sub(count)) {
+        for r in r_start..r_end + 1 - count {
             for c in c_start..=c_end {
                 let (val, at) = read_page_char(cpu, page, c as u8, (r + count) as u8);
 
@@ -1876,7 +1878,7 @@ fn scroll_area(
             }
         }
         // Clear new bottom lines
-        let clear_start = (r_end.saturating_sub(count)) + 1;
+        let clear_start = r_end + 1 - count;
         for r in clear_start..=r_end {
             for c in c_start..=c_end {
                 write_char_at(cpu, c as u8, r as u8, 0x20, attr);

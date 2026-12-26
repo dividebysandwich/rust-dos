@@ -1,0 +1,47 @@
+{
+  "args": {
+    "game": {
+      "PROGRAM FILES/THE ART OF MAGIC/4xm_sdk.dll": "d4f95b35aa8223ccdc3e5676dc0e5576",
+      "PROGRAM FILES/THE ART OF MAGIC/CBDirectShow.dll": "b7b2aee75a8b4609310b9ee8b01f27b4",
+      "PROGRAM FILES/THE ART OF MAGIC/FnxMovie.dll": "25f90174d138b0172ec5813a1f9e4339",
+      "PROGRAM FILES/THE ART OF MAGIC/Magic And Mayhem 2.exe": "4a097cfe88d6e840e39fb97d1218e812",
+      "PROGRAM FILES/THE ART OF MAGIC/MM2.met": "abfab32b6253c1df8b1612f2aa421658",
+      "PROGRAM FILES/THE ART OF MAGIC/mm2cursors.dll": "4d89e5b421b07ab79fb7b9149bf79ba5",
+      "PROGRAM FILES/THE ART OF MAGIC/mm2strings.dll": "69cece176cb1b84c01774e79f781d66a",
+      "PROGRAM FILES/THE ART OF MAGIC/movies/bethesda_logo.4Xm": "edf98fa35470a41e1bb2b2688bb3c67d",
+      "PROGRAM FILES/THE ART OF MAGIC/movies/Campaign_Intro.4Xm": "693b2508b0a05ad92e388485c2860f3b",
+      "PROGRAM FILES/THE ART OF MAGIC/movies/climax_ident.4Xm": "269c181d673db59df62caaea2d23e3c3",
+      "PROGRAM FILES/THE ART OF MAGIC/movies/Intro.4xm": "58f2902fe8e81d12e745efc64ddd8198",
+      "PROGRAM FILES/THE ART OF MAGIC/movies/Outro.4xm": "89032d37097026ca3d4549d32e814945",
+      "PROGRAM FILES/THE ART OF MAGIC/movies/TeamPhoto.4xm": "671b86c66f89636bcedf3c66be41d24e",
+      "PROGRAM FILES/THE ART OF MAGIC/movies/vielogo.4xm": "7e685759fd26dc0075fa5a64f40e5138",
+      "PROGRAM FILES/THE ART OF MAGIC/Mss32.dll": "9941e43d6f6b961b52977db0de8df433",
+      "PROGRAM FILES/THE ART OF MAGIC/pdata/db.bin": "aa9cdbf0d7f9280e8d5a1e8ad7d6dfac",
+      "PROGRAM FILES/THE ART OF MAGIC/pdata/gui.mesh_set_high.bin": "49a6324a966554ccc5c79adeb273609e",
+      "PROGRAM FILES/THE ART OF MAGIC/pdata/gui.mesh_set_low.bin": "49a6324a966554ccc5c79adeb273609e",
+      "PROGRAM FILES/THE ART OF MAGIC/pdata/gui.skinned_set_high.bin": "49a6324a966554ccc5c79adeb273609e",
+      "PROGRAM FILES/THE ART OF MAGIC/pdata/gui.skinned_set_low.bin": "49a6324a966554ccc5c79adeb273609e",
+      "PROGRAM FILES/THE ART OF MAGIC/pdata/logo.mesh_set_high.bin": "05eb414851d1ecd87983daa0d77bf22d",
+      "PROGRAM FILES/THE ART OF MAGIC/pdata/logo.mesh_set_low.bin": "05eb414851d1ecd87983daa0d77bf22d",
+      "PROGRAM FILES/THE ART OF MAGIC/pdata/logo.skinned_set_high.bin": "05eb414851d1ecd87983daa0d77bf22d",
+      "PROGRAM FILES/THE ART OF MAGIC/pdata/logo.skinned_set_low.bin": "05eb414851d1ecd87983daa0d77bf22d",
+      "PROGRAM FILES/THE ART OF MAGIC/pdata/main_menu.mesh_set_high.bin": "179a1da5694ea79a53256c22d37fa383",
+      "PROGRAM FILES/THE ART OF MAGIC/pdata/main_menu.mesh_set_low.bin": "179a1da5694ea79a53256c22d37fa383",
+      "PROGRAM FILES/THE ART OF MAGIC/pdata/main_menu.skinned_set_high.bin": "179a1da5694ea79a53256c22d37fa383",
+      "PROGRAM FILES/THE ART OF MAGIC/pdata/main_menu.skinned_set_low.bin": "179a1da5694ea79a53256c22d37fa383",
+      "PROGRAM FILES/THE ART OF MAGIC/pdata/menus_shared.mesh_set_high.bin": "9002712d6874329a73221e9f730a7a44",
+      "PROGRAM FILES/THE ART OF MAGIC/pdata/menus_shared.mesh_set_low.bin": "9002712d6874329a73221e9f730a7a44",
+      "PROGRAM FILES/THE ART OF MAGIC/pdata/menus_shared.skinned_set_high.bin": "9002712d6874329a73221e9f730a7a44",
+      "PROGRAM FILES/THE ART OF MAGIC/pdata/menus_shared.skinned_set_low.bin": "9002712d6874329a73221e9f730a7a44",
+      "PROGRAM FILES/THE ART OF MAGIC/pdata/progress.mesh_set_high.bin": "7a8c2c0e13ae8e94cc7589b0859d19a0",
+      "PROGRAM FILES/THE ART OF MAGIC/pdata/progress.mesh_set_low.bin": "7a8c2c0e13ae8e94cc7589b0859d19a0",
+      "PROGRAM FILES/THE ART OF MAGIC/pdata/progress.skinned_set_high.bin": "7a8c2c0e13ae8e94cc7589b0859d19a0",
+      "PROGRAM FILES/THE ART OF MAGIC/pdata/progress.skinned_set_low.bin": "7a8c2c0e13ae8e94cc7589b0859d19a0",
+      "PROGRAM FILES/THE ART OF MAGIC/SysMemConfig.dat": "1dbdff56ec9172c7e88aabefd40abec0"
+    },
+    "disc": {
+      ".": "3be2fd9f7a25b5d4c0f038cd3522acd2",
+      "Magic and Mayhem - The Art of Magic.bin": "38be8aa92a601d0343bb820041167423"
+    }
+  }
+}

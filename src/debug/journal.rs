@@ -36,6 +36,7 @@ pub const FEATURES: &[&str] = &[
     "strict_match",
     "check_files",
     "load_folders",
+    "state_overlays",
     "until_ms",
     "write_expect",
     "trace_cursor",
@@ -44,11 +45,30 @@ pub const FEATURES: &[&str] = &[
     "build",
     "memory_json",
     "screen_attrs",
+    // /api/vga/dac: all 256 DAC entries and its index registers.
+    "vga_dac",
+    // /api/coverage: the instructions that ran, with their hits.
+    "coverage",
     // Memory reads, writes, breakpoints and watchpoints on pages in the
     // built-in Windows's page file (`lin:` spots), and /api/win32/page_file.
     "page_file",
     // `fps_cap` in /api/stats: what the frame rate cap did to the frames.
     "fps_cap_stats",
+    // `win32_calls` in /api/stats: the built-in Windows's calls and the
+    // work on their path.
+    "win32_call_stats",
+    // /api/overrides: functions a client runs in the guest's place, calls
+    // back into the guest, and PUT /api/registers/fpu.
+    "overrides",
+    // Input events that wait for the machine (`wait_address`, `wait_text`,
+    // `wait_mode`, `wait_frame`, `wait_poll`), and /api/frame/hash.
+    "input_waits",
+    // POST /api/memory/dump and /api/capture (docs/llm-debugging.md).
+    "address_space_dump",
+    "entry_capture",
+    // /api/win9x, /api/win9x/resolve and breakpoints of a booted Windows
+    // 9x's processes (`lin:ADDR@ID`).
+    "win9x",
 ];
 
 macro_rules! kinds {
@@ -90,12 +110,16 @@ kinds! {
     InputQueued = "input_queued", false;
     InputDelivered = "input_delivered", true;
     InputCleared = "input_cleared", true;
+    WaitMet = "wait_met", false;
     MemoryWritten = "memory_written", true;
     RegistersWritten = "registers_written", true;
     BreakpointSet = "breakpoint_set", false;
     BreakpointRemoved = "breakpoint_removed", false;
     WatchpointSet = "watchpoint_set", false;
     WatchpointRemoved = "watchpoint_removed", false;
+    OverrideSet = "override_set", false;
+    OverrideRemoved = "override_removed", false;
+    OverrideCompleted = "override_completed", true;
     BreakOn = "break_on", false;
     DriveMounted = "drive_mounted", true;
     DriveUnmounted = "drive_unmounted", true;
@@ -162,6 +186,11 @@ pub enum OpKind {
     RebootShell,
     /// Queued input, done once its last event is delivered.
     Input,
+    /// An override's answer, which resumes the machine.
+    Complete,
+    /// A call back into the guest, which ends with the stop at its
+    /// return, or with an earlier one.
+    Call,
 }
 
 impl OpKind {
@@ -174,6 +203,8 @@ impl OpKind {
             OpKind::Reboot => "reboot",
             OpKind::RebootShell => "reboot_shell",
             OpKind::Input => "input",
+            OpKind::Complete => "complete",
+            OpKind::Call => "call",
         }
     }
 }
@@ -581,10 +612,29 @@ mod tests {
     }
 
     #[test]
-    fn every_kind_has_a_name_that_parses_back() {
-        for &k in Kind::ALL {
-            assert_eq!(Kind::parse(k.name()), Some(k));
+    fn every_serialized_entry_type_parses_back_to_its_kind() {
+        for &kind in Kind::ALL {
+            let mut journal = Journal::new(1);
+            let seq = journal.append(kind, stamp(None), Map::new()).unwrap();
+            let entry = journal.get(seq).unwrap().value();
+            let name = entry["type"].as_str().unwrap();
+            assert_eq!(Kind::parse(name), Some(kind), "{entry}");
         }
         assert_eq!(Kind::parse("video_mode"), None);
+    }
+
+    #[test]
+    fn queued_input_moves_the_state_only_when_delivered() {
+        let mut journal = Journal::new(4);
+        for (kind, name, state) in [
+            (Kind::Paused, "paused", 1),
+            (Kind::InputQueued, "input_queued", 1),
+            (Kind::InputDelivered, "input_delivered", 3),
+            (Kind::WaitMet, "wait_met", 3),
+        ] {
+            let seq = journal.append(kind, stamp(None), Map::new()).unwrap();
+            assert_eq!(journal.get(seq).unwrap().value()["type"], name);
+            assert_eq!(journal.state_seq, state, "{name}");
+        }
     }
 }

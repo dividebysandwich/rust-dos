@@ -109,6 +109,24 @@ pub fn adapter(cpu: &Cpu) -> Option<Offer> {
     })
 }
 
+/// Whether this HAL belongs to the Voodoo3 display adapter. The
+/// Banshee and add-on 3dfx boards share `Kind::Voodoo`.
+pub fn is_voodoo3(cpu: &Cpu, kind: Kind) -> bool {
+    kind == Kind::Voodoo && cpu.bus.vga.adapter == crate::video::adapter::Adapter::Voodoo3
+}
+
+/// The guard band (left, top, right, bottom) that the HAL device of
+/// `kind` reports in Direct3D 6, 7 and 8's caps: the description's,
+/// but none on the Voodoo3, whose driver reports zero extents in all
+/// three (#3582). Direct3D 9 keeps the description's until measured.
+pub fn reported_guard_band(cpu: &Cpu, kind: Kind) -> [f32; 4] {
+    if is_voodoo3(cpu, kind) {
+        [0.0; 4]
+    } else {
+        description(kind).guard_band
+    }
+}
+
 /// The lights a card of `kind` has on at once where it transforms and
 /// lights vertices itself, which a card that does has Direct3D 7's T&L
 /// HAL device for, beside the HAL one. None on a card that doesn't.
@@ -439,5 +457,6 @@ pub fn surface_destroyed(cpu: &mut Cpu, id: u32) {
 /// Video memory was lost (a mode was set): the blocks the HALs took
 /// from it are gone, and other surfaces may have them now.
 pub fn video_memory_lost(cpu: &mut Cpu) {
+    voodoo::video_memory_lost(cpu);
     toadforce::video_memory_lost(cpu);
 }

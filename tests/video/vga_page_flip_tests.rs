@@ -91,7 +91,84 @@ fn split_screen_shows_address_0_below_the_line_compare() {
     cpu.bus.io_read(0x3DA);
     cpu.bus.io_write(0x3C0, 0x33); // index 13h, palette access off
     cpu.bus.io_write(0x3C0, 0x04);
+    to_retrace_end(&mut cpu);
     assert_eq!(pixel(&cpu, 2, 10), cpu.bus.vga.get_rgb(7));
+}
+
+/// Run the clock to just past the next end of a vertical retrace (that of
+/// the retrace the clock is in, if it is in one), and let the display
+/// latch what it latches there.
+fn to_retrace_end(cpu: &mut Cpu) {
+    let timing = cpu.bus.vga.timing();
+    let now = cpu.bus.clock.now_ns();
+    let frame = timing.frame_ns();
+    let phase = timing.retrace_end as u64 * timing.line_ns as u64 % frame;
+    let mut end = now - now % frame + phase;
+    if end <= now {
+        end += frame;
+    }
+    cpu.bus.clock.icount = cpu.bus.clock.icount_at_ns(end + 1000);
+    cpu.bus.sync_display();
+}
+
+/// Run the clock into the next vertical retrace, past its start and
+/// before its end.
+fn into_retrace(cpu: &mut Cpu) {
+    let timing = cpu.bus.vga.timing();
+    let start = timing.next_retrace(cpu.bus.clock.now_ns());
+    cpu.bus.clock.icount = cpu.bus.clock.icount_at_ns(start + 1000);
+    cpu.bus.sync_display();
+}
+
+#[test]
+fn the_panning_goes_with_the_start_address_it_was_set_for() {
+    let mut cpu = mode_13h();
+    out(&mut cpu, 0x3C4, 0x04, 0x06); // unchain the planes
+    out(&mut cpu, 0x3C4, 0x02, 0x0F); // write all four planes
+    // Pixel 4 of a row is plane 0's byte 1, pixel 3 plane 3's byte 0.
+    cpu.bus.write_8(0xA0000 + 1, 7);
+    to_retrace_end(&mut cpu);
+    assert_eq!(pixel(&cpu, 4, 0), cpu.bus.vga.get_rgb(7));
+
+    // A scroll of one pixel to the right of a picture panned by 3 pixels:
+    // the Start Address goes up by a byte (4 pixels) and the panning back
+    // to 0, both written during the display, before the retrace. The
+    // picture shows the old pair until the retrace, then the new one, and
+    // never the new panning with the old Start Address.
+    cpu.bus.io_read(0x3DA);
+    cpu.bus.io_write(0x3C0, 0x33);
+    cpu.bus.io_write(0x3C0, 6); // 3 pixels
+    to_retrace_end(&mut cpu);
+    assert_eq!(pixel(&cpu, 1, 0), cpu.bus.vga.get_rgb(7));
+    out(&mut cpu, 0x3D4, 0x0C, 0x00);
+    out(&mut cpu, 0x3D4, 0x0D, 0x01);
+    cpu.bus.io_read(0x3DA);
+    cpu.bus.io_write(0x3C0, 0x33);
+    cpu.bus.io_write(0x3C0, 0);
+    cpu.bus.sync_display();
+    assert_eq!(pixel(&cpu, 1, 0), cpu.bus.vga.get_rgb(7), "before the retrace");
+    // The retrace's start latches the Start Address, its end the panning.
+    into_retrace(&mut cpu);
+    to_retrace_end(&mut cpu);
+    assert_eq!(pixel(&cpu, 0, 0), cpu.bus.vga.get_rgb(7), "after the retrace");
+    // Pixel 3 tells the new pair from the new Start Address with the old
+    // panning, which shows pixel 10 there.
+    assert_eq!(pixel(&cpu, 3, 0), cpu.bus.vga.get_rgb(7), "after the retrace");
+}
+
+#[test]
+fn panning_set_during_the_retrace_shows_in_the_frame_after_it() {
+    let mut cpu = mode_13h();
+    out(&mut cpu, 0x3C4, 0x04, 0x06);
+    out(&mut cpu, 0x3C4, 0x02, 0x0F);
+    cpu.bus.write_8(0xA0000 + 1, 7);
+    into_retrace(&mut cpu);
+    cpu.bus.io_read(0x3DA);
+    cpu.bus.io_write(0x3C0, 0x33);
+    cpu.bus.io_write(0x3C0, 2); // 1 pixel
+    assert_eq!(pixel(&cpu, 4, 0), cpu.bus.vga.get_rgb(7), "in the retrace");
+    to_retrace_end(&mut cpu);
+    assert_eq!(pixel(&cpu, 3, 0), cpu.bus.vga.get_rgb(7));
 }
 
 /// Render into `frame` as the main loop does, and check it shows what a

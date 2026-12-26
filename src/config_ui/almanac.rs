@@ -181,6 +181,7 @@ impl ConfigUi {
                         id,
                         replaced,
                         existing: true,
+                        ..
                     }) => {
                         let done = if replaced { "updated" } else { "added" };
                         let text = format!(
@@ -307,33 +308,70 @@ impl ConfigUi {
         }
     }
 
-    /// Fetching: the settings `c` recommends over these.
-    fn apply_almanac(&mut self, c: &Candidate, host: &mut dyn Host) {
+    /// Fetching: the settings `c` recommends over these, and its
+    /// `[launch]` in the profile of the game playing, if that doesn't say
+    /// how the game starts.
+    pub(super) fn apply_almanac(&mut self, c: &Candidate, host: &mut dyn Host) {
+        let launch = c.recommendation.as_ref().and_then(|r| r.launch.as_ref()?.structured());
         let Some(recommendation) = c.recommendation.as_ref().filter(|_| c.has_settings()) else {
+            let note = match launch.map(|l| host.almanac_save_launch(&l)) {
+                Some(Ok(Some(saved))) => (format!("{}: {}", c.name, saved), false),
+                Some(Err(problem)) => (problem, true),
+                _ => (format!("{} has no settings in the almanac yet", c.name), true),
+            };
             if let Some(view) = &mut self.almanac {
-                view.note = Some((
-                    format!("{} has no settings in the almanac yet", c.name),
-                    true,
-                ));
+                view.note = Some(note);
             }
             return;
         };
         let usable = recommendation.usable();
+        let before = self.settings.clone();
         self.settings = almanac::layer(&self.settings, &usable, self.home.as_deref());
+        // For F2 to save them, also those the program started with.
+        let named = almanac::keys_of(&usable);
+        host.settings_chosen(&named);
+        self.almanac = None;
+        // The reports ran on the default machine. A game's profile says so
+        // when it is saved, and the player's own configuration, where
+        // these settings go without a game, keeps the machine it has.
+        let mut machine = named.clone();
+        if let Some(layer) = &self.profile_layer
+            && recommendation.reported()
+        {
+            machine.extend(&layer.own);
+            self.settings =
+                almanac::machine_of(&self.settings, &machine, self.home.as_deref());
+            host.name_in_profile(&almanac::machine_unnamed(&machine));
+        }
         // The memory these settings give, so the next change made by hand
         // doesn't report the recommendation's CPU's default as its own.
         self.memory_mb = self.settings.memory_mb();
-        self.almanac = None;
-        let about = format!(
-            "{} settings for {} ({})",
-            usable.len(),
-            c.name,
-            recommendation.describe()
-        );
+        let kept = almanac::machine_kept(&self.settings, &machine);
+        let kept = match kept.is_empty() {
+            true => String::new(),
+            false => format!("; your own {} stays", kept.join(", ")),
+        };
+        let source = recommendation.describe();
+        let saved = match launch.map(|l| host.almanac_save_launch(&l)) {
+            Some(Ok(Some(saved))) => format!("; {}", saved),
+            Some(Err(problem)) => format!("; its launch wasn't saved: {}", problem),
+            _ => String::new(),
+        };
+        // The default machine in a game's profile can be a change of its own.
+        let changed =
+            !crate::config::changed_keys(&before, &self.settings, self.home.as_deref()).is_empty();
+        if usable.is_empty() && !changed {
+            return self.info(format!("{} needs no settings ({source}){kept}{saved}", c.name));
+        }
+        let what = match usable.len() {
+            0 => "the default machine".to_string(),
+            n => format!("{n} settings"),
+        };
+        let about = format!("{what} for {} ({source}){kept}", c.name);
         match host.apply(&self.settings) {
             Err(problem) => self.error(problem),
-            Ok(Some(note)) => self.info(format!("Applied {}. {}", about, note)),
-            Ok(None) => self.info(format!("Applied {} (F2 saves them)", about)),
+            Ok(Some(note)) => self.info(format!("Applied {}{}. {}", about, saved, note)),
+            Ok(None) => self.info(format!("Applied {} (F2 saves them){}", about, saved)),
         }
     }
 
@@ -342,13 +380,14 @@ impl ConfigUi {
     /// it has none), the program's file, to `subject`, on a thread of its
     /// own.
     fn send_report(&mut self, subject: Subject, name: String, host: &mut dyn Host) {
-        // The RAM the game ran with: another CPU or display adapter chosen
-        // since the start changes the settings' default, not the machine.
-        let memory_mb = match host.memory().len() >> 20 {
-            0 => self.settings.memory_mb(),
-            mb => mb,
-        };
-        let settings = almanac::report_settings(&self.settings, memory_mb, self.home.as_deref());
+        // A CD drive's `-pregap unreadable` goes as `cd_pregap`.
+        let drives = host.drives();
+        let settings = almanac::with_drives_pregap(
+            &self.settings,
+            drives.iter().filter_map(|d| d.mount.as_ref()).map(|m| &m.opts),
+        );
+        let settings = almanac::report_settings(&settings, self.home.as_deref());
+        let fixes = host.game_fixes_applied();
         let Some(view) = &mut self.almanac else {
             return;
         };
@@ -395,6 +434,7 @@ impl ConfigUi {
                     rating,
                     &settings,
                     &about,
+                    &fixes,
                 );
                 let _ = done.send(Answer::Reported(result, name, unkept));
             });
@@ -640,6 +680,18 @@ fn almanac_subject(c: &Candidate) -> Subject {
     }
 }
 
+#[cfg(test)]
+impl AlmanacView {
+    /// The games the almanac found, as an answer would give them, with
+    /// the cursor on the first.
+    pub(super) fn found(&mut self, candidates: Vec<Candidate>) {
+        self.asking = None;
+        self.candidates = candidates;
+        let lines = ConfigUi::almanac_lines(self);
+        self.selected = lines.iter().position(|l| matches!(l, Line::Game(_))).unwrap_or(0);
+    }
+}
+
 /// What the line `line` of the list is, under it.
 fn about(view: &AlmanacView, line: &Line) -> String {
     let program = view.program.as_ref().and_then(|p| p.files.first());
@@ -697,7 +749,11 @@ fn about(view: &AlmanacView, line: &Line) -> String {
                         .take(8)
                         .map(|s| format!("{}={}", crate::config::renamed(&s.section, &s.key), s.value))
                         .collect();
-                    format!("Settings {}: {}.", r.describe(), shown.join(" "))
+                    if shown.is_empty() {
+                        format!("It needs no settings ({}).", r.describe())
+                    } else {
+                        format!("Settings {}: {}.", r.describe(), shown.join(" "))
+                    }
                 }
                 Some(_) => "No settings reported yet.".to_string(),
                 None => "Its settings couldn't be had.".to_string(),
@@ -708,7 +764,24 @@ fn about(view: &AlmanacView, line: &Line) -> String {
                 }
                 _ => String::new(),
             };
-            format!("{} {}{}", found, what, notes)
+            let starts = match c.recommendation.as_ref().and_then(|r| r.launch.as_ref()) {
+                _ if view.report => String::new(),
+                Some(stored) => match stored.structured() {
+                    Some(l) => match &l.installer {
+                        Some(installer) => {
+                            format!(" It starts with {}, installed by {}.", l.game, installer)
+                        }
+                        None => format!(" It starts with {}.", l.game),
+                    },
+                    None if !stored.custom_notes().is_empty() => format!(
+                        " It starts in a way of its own: {}",
+                        stored.custom_notes().join(" ")
+                    ),
+                    None => String::new(),
+                },
+                None => String::new(),
+            };
+            format!("{} {}{}{}", found, what, starts, notes)
         }
         Line::NewGame => "Adds the game to the almanac by this name, with the program's name and \
                           checksums, and your report. If the almanac has a game of this name \

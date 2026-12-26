@@ -1,0 +1,14 @@
+{
+ "args": {
+  "game": {
+   "Program Files/MDK2/MDK2.exe": "b7225633fe946e6815276911e4323d06",
+   "Program Files/MDK2/mdk2Main.exe": "4b3796c4d9db0b2fe01e388ffb7e635f",
+   "Program Files/MDK2/mdk2main.icd": "55e31c3ef311457a762aa5b792168b04",
+   "Program Files/MDK2/update.ini": "9c5650a6ff1086dc9bd1acacf904cbbf"
+  },
+  "disc": {
+   ".": "2d2d26c08d8145353f876f936508a772",
+   "MDK2 (USA) (En,Fr,De,Es,It).bin": "c6a094241bff609d6e9569ab8034a623"
+  }
+ }
+}

@@ -13,7 +13,7 @@ use rust_dos::cpu::{Cpu, HostConsole};
 use rust_dos::exec::{NoHook, StopReason, run_batch};
 use rust_dos::video::adapter::{Adapter, VideoSetup};
 use rust_dos::video::bios;
-use rust_dos::voodoo::Board;
+use rust_dos::voodoo::{Board, Now};
 use rust_dos_pe::{self as pe, Builder, Imp};
 use std::fs;
 use std::path::PathBuf;
@@ -39,6 +39,15 @@ impl Layout {
     }
 }
 
+/// The functions of USER32.DLL a program imports, after CreateThread.
+const USER: [&str; 5] = [
+    "CreateWindowExA",
+    "GetWindowRect",
+    "GetSystemMetrics",
+    "GetWindowLongA",
+    "ShowWindow",
+];
+
 /// A program importing GLIDE2X.DLL's `GLIDE`, KERNEL32.DLL's ExitProcess
 /// and CreateThread and DDRAW.DLL's DirectDrawCreate, with `data` and the
 /// code `f` makes, and where its data is.
@@ -57,19 +66,30 @@ fn program_of(
     data: &[u8],
     f: impl FnOnce(&mut CodeAssembler, &Layout) -> Result<(), IcedError>,
 ) -> (Vec<u8>, u32) {
-    let mut b = Builder::exe(BASE);
     let glide: Vec<Imp> = names.iter().map(|n| Imp::Name(n)).collect();
     let kernel = [Imp::Name("ExitProcess")];
     let ddraw = [Imp::Name("DirectDrawCreate")];
     let threads = [Imp::Name("CreateThread")];
-    let iat = b
-        .imports(&[
-            (dll, &glide),
-            ("KERNEL32.DLL", &kernel),
-            ("DDRAW.DLL", &ddraw),
-            ("KERNEL32.DLL", &threads),
-        ])
-        .concat();
+    let user = USER.map(Imp::Name);
+    let imports: [(&str, &[Imp]); 5] = [
+        (dll, &glide),
+        ("KERNEL32.DLL", &kernel),
+        ("DDRAW.DLL", &ddraw),
+        ("KERNEL32.DLL", &threads),
+        ("USER32.DLL", &user),
+    ];
+    program_importing(&imports, names, data, f)
+}
+
+/// A program with `imports`, the first of them `names` of a Glide DLL.
+fn program_importing(
+    imports: &[(&str, &[Imp])],
+    names: &'static [&'static str],
+    data: &[u8],
+    f: impl FnOnce(&mut CodeAssembler, &Layout) -> Result<(), IcedError>,
+) -> (Vec<u8>, u32) {
+    let mut b = Builder::exe(BASE);
+    let iat = b.imports(imports).concat();
     let data_rva = b.section(
         ".data",
         data,
@@ -176,6 +196,7 @@ fn run_to_exit(cpu: &mut Cpu) {
     for _ in 0..600 {
         cpu.bus.start_batch(cpu.bus.clock.icount + 100_000);
         if run_batch(cpu, &mut NoHook, false) == StopReason::ShellReloaded {
+            crate::assert_ended_by_itself(cpu);
             return;
         }
     }
@@ -214,6 +235,8 @@ const GLIDE: &[&str] = &[
     "_grDitherMode@4",
     "_grSstControl@4",
     "_grSstWinClose@0",
+    "_grSstStatus@0",
+    "_grLfbWriteRegion@32",
 ];
 
 /// The functions' values the programs use.
@@ -242,6 +265,7 @@ const GR_FOG_DISABLE: u32 = 0;
 const GR_FOG_WITH_TABLE: u32 = 2;
 const GR_BUFFER_FRONTBUFFER: u32 = 0;
 const GR_BUFFER_BACKBUFFER: u32 = 1;
+const GR_BUFFER_AUXBUFFER: u32 = 2;
 const GR_LFB_READ_ONLY: u32 = 0;
 const GR_LFBWRITEMODE_ANY: u32 = 0xFF;
 const GR_MIPMAPLEVELMASK_BOTH: u32 = 3;
@@ -832,6 +856,48 @@ fn without_a_3dfx_card_there_is_no_glide() {
     assert!(printed(&cpu).contains("GLIDE2X.DLL"), "{}", printed(&cpu));
 }
 
+/// A program that opens the card and reads its status (grSstStatus).
+fn status_program() -> (Vec<u8>, u32) {
+    let d = vec![0u8; DATA_SIZE];
+    program(&d, |a, l| {
+        let mut c = Calls { next: 0 };
+        open_card(&mut c, a, l, GR_RESOLUTION_640X480)?;
+        c.call(a, l, "_grSstStatus@0", &[])?;
+        finish(a, l)
+    })
+}
+
+/// grSstStatus's value on `board`, open at 640x480, with no swap waiting.
+fn idle_status(test: &str, board: Board) -> u32 {
+    let (program, data) = status_program();
+    let mut cpu = machine(test, Some(board), program);
+    run_until_done(&mut cpu, data);
+    result(&cpu, data, 3)
+}
+
+#[test]
+fn gr_sst_status_has_the_memory_fifo_free_on_every_card() {
+    // A Voodoo Graphics' status register has the free entries of its
+    // memory FIFO in bits 12-27, and games made for it wait on them
+    // (Hardcore 4x4 loops until at most 4000h are in use). A Banshee's
+    // or Voodoo3's register has no such field, and 3dfx's Glide 2 for
+    // them sets the bits in grSstStatus: `status |= (0xffff << 0xc)` in
+    // the h3 tree's gsst.c, which also clears bits 28-31 and puts the
+    // pending swaps in bits 28-30. The busy bits aren't checked: on a
+    // Banshee or Voodoo3 they show whether the workers have drawn the
+    // clears of grSstWinOpen yet, which depends on the host.
+    for (test, board) in [
+        ("status-voodoo1", Board::Standard),
+        ("status-voodoo2", Board::Voodoo2),
+        ("status-banshee", Board::Banshee),
+        ("status-voodoo3", Board::Voodoo3),
+    ] {
+        let status = idle_status(test, board);
+        assert_eq!(status >> 12 & 0xFFFF, 0xFFFF, "{test}: {status:08X}");
+        assert_eq!(status >> 28, 0, "{test}: {status:08X}");
+    }
+}
+
 /// A program that opens the card, clears and swaps, and ends without
 /// grSstWinClose or grGlideShutdown.
 fn leaving_program() -> (Vec<u8>, u32) {
@@ -915,6 +981,190 @@ fn directdraw_mode(a: &mut CodeAssembler, l: &Layout) -> Result<(), IcedError> {
     a.push(eax)?;
     a.mov(eax, dword_ptr(eax))?;
     a.call(dword_ptr(eax + 4 * SET_DISPLAY_MODE))
+}
+
+/// Call the USER32 function `index` of `USER` with `args`.
+fn user_call(
+    a: &mut CodeAssembler,
+    l: &Layout,
+    index: usize,
+    args: &[i32],
+) -> Result<(), IcedError> {
+    for &arg in args.iter().rev() {
+        a.push(arg)?;
+    }
+    a.call(dword_ptr(l.iat[GLIDE.len() + 3 + index] as u64))
+}
+
+/// Where `window_program` keeps its window's class name, and its
+/// rectangle, the screen's width and the window's extended style at each
+/// step.
+const CLASS: u32 = 0x800;
+const RECTS: u32 = 0x820;
+const WIDTHS: u32 = 0x860;
+const EX_STYLES: u32 = 0x870;
+const WS_EX_TOPMOST: u32 = 8;
+
+/// The calls with which `window_program` closes the card.
+type Close = fn(&mut Calls, &mut CodeAssembler, &Layout) -> Result<u32, IcedError>;
+
+/// A program with a popup window at 10,20 of `size`, which logs the
+/// window's rectangle, SM_CXSCREEN and the window's extended style, tries
+/// to open the card on a window that isn't there, opens it at 640x480,
+/// logs, closes it with `close` and logs again.
+fn window_program(size: (i32, i32), close: Close) -> (Vec<u8>, u32) {
+    const WS_POPUP_VISIBLE: i32 = 0x9000_0000u32 as i32;
+    const GWL_EXSTYLE: i32 = -20;
+    let mut d = vec![0u8; DATA_SIZE];
+    put(&mut d, CLASS, b"STATIC\0");
+    program(&d, |a, l| {
+        let log = |a: &mut CodeAssembler, step: u32| {
+            a.push(l.at(RECTS + 16 * step) as i32)?;
+            a.push(ebx)?;
+            a.call(dword_ptr(l.iat[GLIDE.len() + 4] as u64))?;
+            user_call(a, l, 2, &[0])?;
+            a.mov(dword_ptr(l.at(WIDTHS + 4 * step)), eax)?;
+            a.push(GWL_EXSTYLE)?;
+            a.push(ebx)?;
+            a.call(dword_ptr(l.iat[GLIDE.len() + 6] as u64))?;
+            a.mov(dword_ptr(l.at(EX_STYLES + 4 * step)), eax)
+        };
+        let (class, style) = (l.at(CLASS) as i32, WS_POPUP_VISIBLE);
+        let (w, h) = size;
+        let args = [0, class, class, style, 10, 20, w, h, 0, 0, 0, 0];
+        user_call(a, l, 0, &args)?;
+        a.mov(ebx, eax)?;
+        log(a, 0)?;
+        let mut c = Calls { next: 0 };
+        c.call(a, l, "_grGlideInit@0", &[])?;
+        let none = [0x1234, GR_RESOLUTION_640X480, 0, 0, 0, 2, 0].map(Arg::I);
+        c.call(a, l, "_grSstWinOpen@28", &none)?;
+        open_card(&mut c, a, l, GR_RESOLUTION_640X480)?;
+        log(a, 1)?;
+        close(&mut c, a, l)?;
+        log(a, 2)?;
+        stay(a, l)
+    })
+}
+
+/// On an 800x600 desktop, Glide on a Voodoo3 makes the program's window as
+/// large as its 640x480 mode before grSstWinOpen returns. The window covers
+/// the desktop once Glide is closed, whatever size it had before
+/// (fixtures/probe-glide-screen): with grSstWinClose, also after
+/// grSstControl gave the display back, and with grGlideShutdown alone. It
+/// also does while grSstControl has the display given back, and is as large
+/// as Glide's mode again once Glide takes it. The window is topmost while
+/// Glide's picture shows. A handle that is no window gets no display. On a
+/// Voodoo2 the window and Windows' screen stay as they are.
+#[test]
+fn glide_makes_the_window_as_large_as_a_voodoo3s_mode() {
+    let steps = |test: &str, board: Board, size: (i32, i32), close: Close| {
+        let voodoo2 = matches!(board, Board::Voodoo2);
+        let (program, data) = window_program(size, close);
+        let mut cpu = machine(test, Some(board), program);
+        cpu.bus.win32.desktop = rust_dos::config::DesktopSize::Svga;
+        run_until_done(&mut cpu, data);
+        assert_eq!(result(&cpu, data, 1), voodoo2 as u32, "{test}: no window");
+        [0, 1, 2].map(|step| {
+            let rect = [0, 1, 2, 3].map(|i| peek(&cpu, data + RECTS + 16 * step + 4 * i));
+            let shown = peek(&cpu, data + WIDTHS + 4 * step) == 640;
+            let ex_style = peek(&cpu, data + EX_STYLES + 4 * step);
+            assert_eq!(ex_style & WS_EX_TOPMOST != 0, shown, "{test}: topmost");
+            (rect, peek(&cpu, data + WIDTHS + 4 * step))
+        })
+    };
+    let close: Close = |c, a, l| c.call(a, l, "_grSstWinClose@0", &[]);
+    let shutdown: Close = |c, a, l| c.call(a, l, "_grGlideShutdown@0", &[]);
+    let away: Close = |c, a, l| {
+        c.call(a, l, "_grSstControl@4", &[Arg::I(GR_CONTROL_DEACTIVATE)])?;
+        c.call(a, l, "_grSstWinClose@0", &[])
+    };
+    let off: Close = |c, a, l| c.call(a, l, "_grSstControl@4", &[Arg::I(GR_CONTROL_DEACTIVATE)]);
+    let on_again: Close = |c, a, l| {
+        c.call(a, l, "_grSstControl@4", &[Arg::I(GR_CONTROL_DEACTIVATE)])?;
+        c.call(a, l, "_grSstControl@4", &[Arg::I(GR_CONTROL_ACTIVATE)])
+    };
+    for (test, size, close) in [
+        ("window_v3", (700, 500), close),
+        ("window_v3_small", (300, 200), close),
+        ("window_v3_shutdown", (700, 500), shutdown),
+        ("window_v3_away", (700, 500), away),
+        ("window_v3_off", (700, 500), off),
+    ] {
+        let [first, open, closed] = steps(test, Board::Voodoo3, size, close);
+        let (right, bottom) = (10 + size.0 as u32, 20 + size.1 as u32);
+        assert_eq!(first, ([10, 20, right, bottom], 800), "{test}");
+        assert_eq!(open, ([0, 0, 640, 480], 640), "{test}");
+        assert_eq!(closed, ([0, 0, 800, 600], 800), "{test}");
+    }
+    let [_, open, again] = steps("window_v3_on", Board::Voodoo3, (700, 500), on_again);
+    assert_eq!(open, ([0, 0, 640, 480], 640));
+    assert_eq!(again, open);
+
+    let [first, open, closed] = steps("window_v2", Board::Voodoo2, (700, 500), close);
+    assert_eq!(first, ([10, 20, 710, 520], 800));
+    assert_eq!(open, first);
+    assert_eq!(closed, first);
+}
+
+/// A window minimized while Glide is open keeps its minimized place and
+/// size when Glide closes and gives the 800x600 desktop back, and it is
+/// restored to Glide's 640x480 (fixtures/probe-glide-screen/glmin.c).
+/// Resized to the desktop's 800x600, it covered the lower part of the
+/// desktop with a grey box: GTA 2 minimizes itself like that for its
+/// Options.
+#[test]
+fn closing_glide_leaves_a_minimized_window_as_it_is() {
+    const SW_SHOWMINNOACTIVE: i32 = 7;
+    const SW_RESTORE: i32 = 9;
+    fn show(a: &mut CodeAssembler, l: &Layout, cmd: i32) -> Result<(), IcedError> {
+        a.push(cmd)?;
+        a.push(ebx)?;
+        a.call(dword_ptr(l.iat[GLIDE.len() + 7] as u64))
+    }
+    let shut: Close = |c, a, l| {
+        show(a, l, SW_SHOWMINNOACTIVE)?;
+        c.call(a, l, "_grSstWinClose@0", &[])
+    };
+    let restored: Close = |c, a, l| {
+        show(a, l, SW_SHOWMINNOACTIVE)?;
+        let closed = c.call(a, l, "_grSstWinClose@0", &[])?;
+        show(a, l, SW_RESTORE)?;
+        Ok(closed)
+    };
+    let after = |test: &str, close: Close| {
+        let (program, data) = window_program((300, 200), close);
+        let mut cpu = machine(test, Some(Board::Voodoo3), program);
+        cpu.bus.win32.desktop = rust_dos::config::DesktopSize::Svga;
+        run_until_done(&mut cpu, data);
+        assert_eq!(peek(&cpu, data + WIDTHS + 8), 800, "{test}: the desktop");
+        let topmost = peek(&cpu, data + EX_STYLES + 8) & 0x8;
+        assert_eq!(topmost, 0, "{test}: WS_EX_TOPMOST");
+        [0, 1, 2, 3].map(|i| peek(&cpu, data + RECTS + 32 + 4 * i))
+    };
+    // At the bottom left of Glide's 640x480.
+    assert_eq!(after("window_v3_min", shut), [0, 456, 160, 480]);
+    assert_eq!(after("window_v3_min_restored", restored), [0, 0, 640, 480]);
+}
+
+/// A console program that imports only Glide, and has no USER32.DLL to tell
+/// the windows with, opens and closes a Voodoo3's 640x480 on an 800x600
+/// desktop. A call into USER32's image without the DLL there would fault.
+#[test]
+fn a_program_without_user32_opens_and_closes_a_voodoo3() {
+    let glide: Vec<Imp> = GLIDE.iter().map(|n| Imp::Name(n)).collect();
+    let d = vec![0u8; DATA_SIZE];
+    let imports: [(&str, &[Imp]); 1] = [("GLIDE2X.DLL", &glide)];
+    let (program, data) = program_importing(&imports, GLIDE, &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        open_card(&mut c, a, l, GR_RESOLUTION_640X480)?;
+        c.call(a, l, "_grSstWinClose@0", &[])?;
+        stay(a, l)
+    });
+    let mut cpu = machine("no_user32", Some(Board::Voodoo3), program);
+    cpu.bus.win32.desktop = rust_dos::config::DesktopSize::Svga;
+    run_until_done(&mut cpu, data);
+    assert_eq!(result(&cpu, data, 2), 1, "grSstWinOpen");
 }
 
 /// The end of a grSstControl program: DONE set, and it stays, with the
@@ -1106,6 +1356,97 @@ fn a_small_modes_textures_are_above_the_desktops_picture() {
     assert_eq!(u16::from_le_bytes(texel), 0xF800, "the first texel");
 }
 
+/// The 5-6-5 pixels and the row of 8-8-8 ones that `write_region_program`
+/// writes.
+const REGION: u32 = 0xC00;
+const REGION_WIDE: u32 = 0xC40;
+
+/// A program that clears the back buffer to grey and writes, with
+/// grLfbWriteRegion, two rows of six 5-6-5 pixels from (3, 5), the first
+/// starting in a dword's high half, and three 8-8-8 red ones from
+/// (3, 7). It reads rows 5 to 7 back from x = 2, eight pixels a row.
+fn write_region_program() -> (Vec<u8>, u32) {
+    let mut d = vec![0u8; DATA_SIZE];
+    for i in 0..12 {
+        put(&mut d, REGION + 2 * i, &(0x1000 + i as u16).to_le_bytes());
+    }
+    for i in 0..3 {
+        put32(&mut d, REGION_WIDE + 4 * i, 0x00FF_0000);
+    }
+    program(&d, |a, l| {
+        let mut c = Calls { next: 0 };
+        open_card(&mut c, a, l, GR_RESOLUTION_640X480)?;
+        c.call(a, l, "_grDitherMode@4", &[Arg::I(GR_DITHER_DISABLE)])?;
+        let grey = [Arg::I(0x0080_8080), Arg::I(0), Arg::I(0)];
+        c.call(a, l, "_grBufferClear@12", &grey)?;
+        let write = |at: u32, y: u32, format: u32, w: u32, h: u32, stride: u32| {
+            [
+                Arg::I(GR_BUFFER_BACKBUFFER),
+                Arg::I(3),
+                Arg::I(y),
+                Arg::I(format),
+                Arg::I(w),
+                Arg::I(h),
+                Arg::I(stride),
+                Arg::At(at),
+            ]
+        };
+        c.call(a, l, "_grLfbWriteRegion@32", &write(REGION, 5, 0, 6, 2, 12))?;
+        c.call(
+            a,
+            l,
+            "_grLfbWriteRegion@32",
+            &write(REGION_WIDE, 7, 4, 3, 1, 12),
+        )?;
+        let read = [
+            Arg::I(GR_BUFFER_BACKBUFFER),
+            Arg::I(2),
+            Arg::I(5),
+            Arg::I(8),
+            Arg::I(3),
+            Arg::I(16),
+            Arg::At(PIXELS),
+        ];
+        c.call(a, l, "_grLfbReadRegion@28", &read)?;
+        finish(a, l)
+    })
+}
+
+/// grLfbWriteRegion puts each pixel where it belongs and leaves those
+/// beside the rectangle, on every card: rows that start in the high half
+/// of a dword and end in the low half of one, and 32-bit pixels.
+#[test]
+fn gr_lfb_write_region_writes_the_rectangle() {
+    for (test, board) in [
+        ("write_region_v1", Board::Standard),
+        ("write_region_v2", Board::Voodoo2),
+        ("write_region_v3", Board::Voodoo3),
+    ] {
+        let (program, data) = write_region_program();
+        let mut cpu = machine(test, Some(board), program);
+        run_until_done(&mut cpu, data);
+        assert_eq!(result(&cpu, data, 5), 1, "{test}: the 5-6-5 write");
+        assert_eq!(result(&cpu, data, 6), 1, "{test}: the 8-8-8 write");
+        assert_eq!(result(&cpu, data, 7), 1, "{test}: the read");
+        let row = |y: u32| -> Vec<u16> { (0..8).map(|x| pixel(&cpu, data, 8 * y + x)).collect() };
+        let grey = 0x8410;
+        for y in 0..2 {
+            let mut want = vec![grey];
+            want.extend((0..6).map(|i| 0x1000 + 6 * y as u16 + i));
+            want.push(grey);
+            assert_eq!(row(y), want, "{test}: row {}", 5 + y);
+        }
+        let red = vec![grey, 0xF800, 0xF800, 0xF800, grey, grey, grey, grey];
+        assert_eq!(row(2), red, "{test}: row 7");
+        // The whole dwords went to the card as runs, two in each 5-6-5
+        // row and the three 8-8-8 pixels; the program draws no triangle,
+        // which could be a run too.
+        let card = cpu.bus.voodoo.as_ref().unwrap();
+        let runs = card.describe(Now::default());
+        assert_eq!(runs["run_writes"], 2 * 2 + 3u64, "{test}: the run writes");
+    }
+}
+
 /// The card's fbiInit0 (Voodoo Graphics and Voodoo2): bit 0 takes the
 /// monitor from the VGA.
 fn fbi_init0(cpu: &Cpu) -> u32 {
@@ -1207,6 +1548,9 @@ const GLIDE3: &[&str] = &[
     "_grLfbReadRegion@28",
     "_grSstWinClose@4",
     "_grGlideShutdown@0",
+    "_grDepthRange@8",
+    "_grDepthBufferMode@4",
+    "_grDepthMask@4",
 ];
 
 // Glide 3's values the program uses.
@@ -1216,6 +1560,7 @@ const GR_HARDWARE: u32 = 0xA1;
 const GR_VERSION: u32 = 0xA4;
 const GR_QUERY_ANY: u32 = u32::MAX;
 const GR_PARAM_XY: u32 = 0x01;
+const GR_PARAM_Z: u32 = 0x02;
 const GR_PARAM_W: u32 = 0x03;
 const GR_PARAM_Q: u32 = 0x04;
 const GR_PARAM_PARGB: u32 = 0x30;
@@ -1606,6 +1951,175 @@ fn without_a_3dfx_card_there_is_no_glide3() {
     run_to_exit(&mut cpu);
     assert_eq!(cpu.errorlevel, 1);
     assert!(printed(&cpu).contains("GLIDE3X.DLL"), "{}", printed(&cpu));
+}
+
+/// A program that sets its vertex layout after grSstSelect and before
+/// grSstWinOpen, as Die Hard Trilogy 2 does, then draws a red triangle
+/// and reads a pixel of it into slot 0.
+fn glide3_layout_before_open_program() -> (Vec<u8>, u32) {
+    let mut d = vec![0u8; DATA_SIZE];
+    for (i, at) in [(10.0, 10.0), (70.0, 10.0), (10.0, 70.0)]
+        .into_iter()
+        .enumerate()
+    {
+        put_vertex3(&mut d, i as u32, at, 0xFFFF_0000, 1.0, [0.0; 2]);
+    }
+    program_of("GLIDE3X.DLL", GLIDE3, &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        c.call(a, l, "_grGlideInit@0", &[])?;
+        c.call(a, l, "_grSstSelect@4", &[Arg::I(0)])?;
+        for (param, offset) in [(GR_PARAM_XY, 0), (GR_PARAM_PARGB, 8), (GR_PARAM_Q, 12)] {
+            c.call(
+                a,
+                l,
+                "_grVertexLayout@12",
+                &[Arg::I(param), Arg::I(offset), Arg::I(GR_PARAM_ENABLE)],
+            )?;
+        }
+        c.call(
+            a,
+            l,
+            "_grSstWinOpen@28",
+            &[
+                Arg::I(0),
+                Arg::I(GR_RESOLUTION_640X480),
+                Arg::I(GR_REFRESH_60HZ),
+                Arg::I(GR_COLORFORMAT_ARGB),
+                Arg::I(GR_ORIGIN_UPPER_LEFT),
+                Arg::I(2),
+                Arg::I(1),
+            ],
+        )?;
+        c.call(a, l, "_grDitherMode@4", &[Arg::I(GR_DITHER_DISABLE)])?;
+        c.call(
+            a,
+            l,
+            "_grBufferClear@12",
+            &[Arg::I(0x0080_8080), Arg::I(0), Arg::I(0xFFFF)],
+        )?;
+        c.call(
+            a,
+            l,
+            "_grColorCombine@20",
+            &[
+                Arg::I(GR_COMBINE_FUNCTION_LOCAL),
+                Arg::I(GR_COMBINE_FACTOR_NONE),
+                Arg::I(GR_COMBINE_LOCAL_ITERATED),
+                Arg::I(GR_COMBINE_OTHER_ITERATED),
+                Arg::I(0),
+            ],
+        )?;
+        c.call(a, l, "_grDrawTriangle@12", &[vtx3(0), vtx3(1), vtx3(2)])?;
+        c.pixel(a, l, GR_BUFFER_BACKBUFFER, G3_TRIANGLE, 0)?;
+        c.call(a, l, "_grGlideShutdown@0", &[])?;
+        finish(a, l)
+    })
+}
+
+/// 3dfx's grSstWinOpen keeps the layout grVertexLayout gave the
+/// selected context before it (initGC and assertDefaultState in gsst.c
+/// leave `vData` alone): a triangle drawn with it shows.
+#[test]
+fn glide3_keeps_a_vertex_layout_set_before_grsstwinopen() {
+    let (program, data) = glide3_layout_before_open_program();
+    let mut cpu = machine("glide3_layout_first", Some(Board::Voodoo3), program);
+    run_until_done(&mut cpu, data);
+    assert!(printed(&cpu).is_empty(), "{}", printed(&cpu));
+    assert_ne!(result(&cpu, data, 5), 0, "grSstWinOpen's context");
+    assert_eq!(pixel(&cpu, data, 0), 0xF800, "the triangle");
+}
+
+/// A program that calls grDepthRange(0.25, 0.25) after grSstSelect and
+/// before grSstWinOpen, then draws a triangle in clip coordinates with
+/// a Z of 0 into the depth buffer and reads the depth at one of its
+/// pixels into slot 0.
+fn glide3_depth_range_before_open_program() -> (Vec<u8>, u32) {
+    let mut d = vec![0u8; DATA_SIZE];
+    // (480, 24), (560, 24) and (480, 96) on the screen, W 2, and Z (the
+    // vertex's S) 0.
+    for (i, (x, y)) in [(0.5f32, -0.9f32), (0.75, -0.9), (0.5, -0.6)]
+        .into_iter()
+        .enumerate()
+    {
+        put_vertex3(
+            &mut d,
+            i as u32,
+            (2.0 * x, 2.0 * y),
+            0xFFFF_FF00,
+            2.0,
+            [0.0; 2],
+        );
+    }
+    program_of("GLIDE3X.DLL", GLIDE3, &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        c.call(a, l, "_grGlideInit@0", &[])?;
+        c.call(a, l, "_grSstSelect@4", &[Arg::I(0)])?;
+        let quarter = 0.25f32.to_bits();
+        c.call(a, l, "_grDepthRange@8", &[Arg::I(quarter), Arg::I(quarter)])?;
+        c.call(
+            a,
+            l,
+            "_grSstWinOpen@28",
+            &[
+                Arg::I(0),
+                Arg::I(GR_RESOLUTION_640X480),
+                Arg::I(GR_REFRESH_60HZ),
+                Arg::I(GR_COLORFORMAT_ARGB),
+                Arg::I(GR_ORIGIN_UPPER_LEFT),
+                Arg::I(2),
+                Arg::I(1),
+            ],
+        )?;
+        let layout = [
+            (GR_PARAM_XY, 0),
+            (GR_PARAM_PARGB, 8),
+            (GR_PARAM_W, 12),
+            (GR_PARAM_Z, 16),
+        ];
+        for (param, offset) in layout {
+            c.call(
+                a,
+                l,
+                "_grVertexLayout@12",
+                &[Arg::I(param), Arg::I(offset), Arg::I(GR_PARAM_ENABLE)],
+            )?;
+        }
+        c.call(a, l, "_grCoordinateSpace@4", &[Arg::I(GR_CLIP_COORDS)])?;
+        c.call(
+            a,
+            l,
+            "_grDepthBufferMode@4",
+            &[Arg::I(GR_DEPTHBUFFER_ZBUFFER)],
+        )?;
+        c.call(a, l, "_grDepthMask@4", &[Arg::I(1)])?;
+        c.call(
+            a,
+            l,
+            "_grBufferClear@12",
+            &[Arg::I(0), Arg::I(0), Arg::I(0xFFFF)],
+        )?;
+        c.call(a, l, "_grDrawTriangle@12", &[vtx3(0), vtx3(1), vtx3(2)])?;
+        c.pixel(a, l, GR_BUFFER_AUXBUFFER, G3_CLIPPED, 0)?;
+        c.call(a, l, "_grGlideShutdown@0", &[])?;
+        finish(a, l)
+    })
+}
+
+/// 3dfx's grSstWinOpen keeps the depth range grDepthRange gave the
+/// selected context before it: only grDepthRange writes the viewport's
+/// near and far (distate.c), and initGC and assertDefaultState (gsst.c)
+/// leave them alone. A Z of 0 lands halfway between them, a quarter of
+/// the depth buffer's range, where the default range of 0 to 1 would
+/// put it at half.
+#[test]
+fn glide3_keeps_a_depth_range_set_before_grsstwinopen() {
+    let (program, data) = glide3_depth_range_before_open_program();
+    let mut cpu = machine("glide3_depth_first", Some(Board::Voodoo3), program);
+    run_until_done(&mut cpu, data);
+    assert!(printed(&cpu).is_empty(), "{}", printed(&cpu));
+    assert_ne!(result(&cpu, data, 3), 0, "grSstWinOpen's context");
+    let depth = pixel(&cpu, data, 0);
+    assert!((0x3FFE..=0x4000).contains(&depth), "the depth: {depth:#06X}");
 }
 
 /// GrScreenRefresh_t of each rate, in Hz.

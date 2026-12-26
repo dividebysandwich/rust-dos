@@ -5,12 +5,15 @@
 //! subroutine calls. Glide 3 and 3dfx's Direct3D driver send their work
 //! this way.
 //!
-//! From 86Box's banshee_cmd_write, banshee_write_linear_l (the ring's
-//! write pointers and holes) and the CMDFIFO part of vid_voodoo_fifo.c
-//! (Sarah Walker, PCem; GPLv2), and chapters 12 and 14 of 3dfx's Voodoo3
-//! specification. As with the Voodoo2's (`super::super::cmdfifo`), a
-//! packet runs as soon as its last word is written, so the read pointer
-//! the host polls for room follows its writes.
+//! From 86Box's banshee_cmd_write, banshee_write_linear_l (the ring's write
+//! pointers and holes) and the CMDFIFO part of vid_voodoo_fifo.c (Sarah
+//! Walker, PCem), and chapters 12 and 14 of 3dfx's Voodoo3 specification.
+//! As with the Voodoo2's (`super::super::cmdfifo`), a packet runs as soon
+//! as its last word is written, so the read pointer the host polls for room
+//! follows its writes.
+//!
+//! 86Box's vid_voodoo_banshee.c and vid_voodoo_fifo.c (86Box is under the
+//! GPL 2.0 or later): Copyright 2008-2020 Sarah Walker.
 
 use super::super::{Effect, Now, Voodoo};
 use super::Agp;
@@ -265,7 +268,7 @@ impl Voodoo {
 
     fn fifo_word(&self, addr: u32) -> u32 {
         let ram = &self.fbi.ram;
-        let at = ((addr & self.fbi.mask) >> 1) as usize;
+        let at = ((addr & *self.fbi.mask) >> 1) as usize;
         ram.get(at) as u32 | (ram.get((at + 1) % ram.len()) as u32) << 16
     }
 
@@ -401,11 +404,11 @@ impl Voodoo {
                         if self.workers_queue() {
                             self.catch_up_workers();
                         }
-                        let start = addr & self.fbi.mask;
+                        let start = addr & *self.fbi.mask;
                         self.gpu_sync_bytes(start, 4 * count as usize);
                         for _ in 0..count {
                             let data = self.fifo_take(n);
-                            super::blit2d::write(&self.fbi.ram, addr, 4, data, self.fbi.mask);
+                            super::blit2d::write(&self.fbi.ram, addr, 4, data, *self.fbi.mask);
                             addr += 4;
                         }
                         self.display_dirty = true;

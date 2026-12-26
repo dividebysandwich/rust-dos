@@ -91,10 +91,12 @@ pub struct Counters {
     pub hle: Box<[u64]>,
     /// The other services, by kind and number.
     pub services: [[u64; 256]; SERVICE_KINDS],
-    /// Calls of the built-in Windows's functions and traps, by id.
+    /// Calls of the built-in Windows's functions and traps, by the place
+    /// of their id (`win32::count_slot`).
     pub win32: Box<[u64]>,
     /// Calls of the Win16 system modules' functions from 16-bit code, by
-    /// id: their ids number them apart from the built-in DLLs'.
+    /// the place of their id: their ids number them apart from the
+    /// built-in DLLs'.
     pub win16: Box<[u64]>,
     /// Hardware interrupts delivered, by IRQ line.
     pub irqs: [u64; 16],
@@ -118,8 +120,8 @@ impl Counters {
             port_zone: (0..=0xFFFFu16).map(|p| zone_of(p) as u8).collect(),
             hle: vec![0; 0x10000].into_boxed_slice(),
             services: [[0; 256]; SERVICE_KINDS],
-            win32: vec![0; 0x10000].into_boxed_slice(),
-            win16: vec![0; 0x10000].into_boxed_slice(),
+            win32: vec![0; crate::win32::count_slots()].into_boxed_slice(),
+            win16: vec![0; crate::win32::count_slots()].into_boxed_slice(),
             irqs: [0; 16],
             exceptions: [0; 32],
             mem_reads: Default::default(),

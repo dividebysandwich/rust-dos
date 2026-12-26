@@ -83,6 +83,11 @@ pub struct Kbc {
     /// The keyboard byte the CPU last took from the output buffer, if it
     /// took one since the machine started or a state was loaded.
     keyboard_read: Option<u8>,
+    /// How many of the bytes at the front of `queue` answer a command, the
+    /// controller's or the keyboard's, rather than come from a key.
+    replies: usize,
+    /// The byte in the output buffer answers a command.
+    output_reply: bool,
     /// The keyboard's lights as the system last set them (command ED):
     /// bit 0 Scroll Lock, bit 1 Num Lock, bit 2 Caps Lock.
     pub lights: Option<u8>,
@@ -142,6 +147,8 @@ impl Kbc {
             aux_irq: false,
             held: false,
             keyboard_read: None,
+            replies: 0,
+            output_reply: false,
             lights: None,
             typematic: TYPEMATIC_DEFAULT,
         }
@@ -174,6 +181,7 @@ impl Kbc {
     /// results go straight to the output buffer.
     fn reply(&mut self, byte: u8) {
         self.queue.push_front(byte);
+        self.replies += 1;
         self.held = false;
         self.refill();
     }
@@ -203,6 +211,8 @@ impl Kbc {
         {
             self.output = Some(byte);
             self.output_aux = false;
+            self.output_reply = self.replies > 0;
+            self.replies = self.replies.saturating_sub(1);
             self.last = byte;
             if self.command_byte & CMD_KBD_IRQ != 0 {
                 self.irq = true;
@@ -263,6 +273,12 @@ impl Kbc {
         self.queue.len() + (self.output.is_some() && !self.output_aux) as usize
     }
 
+    /// Whether the output buffer holds a byte a key sent (a scan code, not
+    /// a reply to a command), which the next port 60h read takes.
+    pub fn holds_keyboard_byte(&self) -> bool {
+        self.output.is_some() && !self.output_aux && !self.output_reply
+    }
+
     /// Port 60h read.
     pub fn read_data(&mut self) -> u8 {
         let byte = match self.output.take() {
@@ -293,6 +309,9 @@ impl Kbc {
     /// byte the CPU read before is the running machine's, not the state's.
     pub fn after_load(&mut self) {
         self.keyboard_read = None;
+        // A state doesn't say which bytes answer commands.
+        self.replies = 0;
+        self.output_reply = false;
         self.release();
     }
 
@@ -401,6 +420,7 @@ impl Kbc {
                 let [first, second] = self.keyboard_id().to_le_bytes();
                 self.queue.push_front(second);
                 self.queue.push_front(first);
+                self.replies += 2;
                 self.reply(0xFA);
             }
             // Set the defaults, with the keyboard enabled (F6) or
@@ -413,6 +433,7 @@ impl Kbc {
                 // Reset: ACK, then self test passed, with the defaults.
                 self.typematic = TYPEMATIC_DEFAULT;
                 self.queue.push_front(0xAA);
+                self.replies += 1;
                 self.reply(0xFA);
             }
             _ => self.reply(0xFA),
@@ -424,4 +445,4 @@ impl Kbc {
 crate::state_fields!(Kbc {
     queue, output, last, command_byte, output_port, pending_command, pending_kbd, last_was_command, irq,
     aux, output_aux, aux_irq,
-} skip { held, keyboard_read, lights, typematic });
+} skip { held, keyboard_read, replies, output_reply, lights, typematic });

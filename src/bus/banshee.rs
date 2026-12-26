@@ -23,6 +23,7 @@ impl Bus {
         // The memory through BAR1 where it is in order: only the bytes
         // and what the card does for them.
         if let Some(addr) = v.linear_run(offset, len) {
+            self.charge_video_read(super::Path::Packed, len as usize, 1);
             return v.banshee_linear_load(addr, len);
         }
         if vga_in_bar0(offset, len) {
@@ -98,6 +99,7 @@ impl Bus {
             v.banshee_linear_store(addr, value, len);
         }
         self.note_banshee_memory_write(addr, len);
+        self.charge_video_writes(super::Path::Packed, len as usize, 1);
     }
 
     /// `len` bytes (1, 2 or 4) at physical address `addr`, if they are
@@ -112,9 +114,10 @@ impl Bus {
     pub(crate) fn read_banshee_linear(&self, addr: usize, len: usize) -> Option<u32> {
         let at = self.banshee_linear_at(addr, len)?;
         let _profile = self.profile.as_deref().map(|p| p.mem(addr, false));
-        if self.observe.on {
+        if *self.observe.on {
             self.observe.mapped(addr, self.ram.len());
         }
+        self.charge_video_read(super::Path::Packed, len, 1);
         Some(self.voodoo.as_ref()?.banshee_linear_load(at, len as u32))
     }
 
@@ -128,7 +131,7 @@ impl Bus {
             return false;
         };
         let _profile = self.profile.as_deref().map(|p| p.mem(addr, true));
-        if self.observe.on {
+        if *self.observe.on {
             self.observe.mapped_write(addr, self.ram.len());
         }
         self.banshee_linear_store(at, value, len as u32);
@@ -141,12 +144,14 @@ impl Bus {
     /// move the bytes: the card's own reasons, a proof of an idle loop
     /// that follows every access (`idle`), a VESA frame buffer over the
     /// BAR, or another card whose windows the bus looks at before this
-    /// one's (`banshee_linear_at`).
+    /// one's (`banshee_linear_at`). Every field this reads has its changes
+    /// counted (`voodoo::watch`): the recompiler asks again only when the
+    /// count moved.
     #[cfg_attr(not(dynrec), allow(dead_code))]
     pub(crate) fn banshee_direct(&self) -> Option<(u32, banshee::direct::Direct)> {
         let v = self.voodoo.as_ref()?;
         let b = v.banshee()?;
-        if self.observe.on
+        if *self.observe.on
             || self.s3()
             || self.mach64()
             || self.powervr.is_some()
@@ -160,13 +165,29 @@ impl Bus {
         if (bar1 as usize) < self.ram.len() || end > 0xFFFE_0000 {
             return None;
         }
-        if let Some(lfb) = self.vbe.lfb_base {
+        if let Some(lfb) = *self.vbe.lfb_base {
             let lfb = lfb as u64;
             if lfb < end && (bar1 as u64) < lfb + self.vbe.vram.len() as u64 {
                 return None;
             }
         }
         Some((bar1, direct))
+    }
+
+    /// What translated code may do by itself on the page with byte `at`
+    /// of the card's memory, where `banshee_direct` gave grants
+    /// (`Voodoo::banshee_grant`).
+    #[cfg_attr(not(dynrec), allow(dead_code))]
+    pub(crate) fn banshee_grant(&self, at: u32) -> Option<(u8, u64)> {
+        Some(self.voodoo.as_ref()?.banshee_grant(at))
+    }
+
+    /// The same for every page, which `f` gets from the first.
+    #[cfg_attr(not(dynrec), allow(dead_code))]
+    pub(crate) fn banshee_grants(&self, f: impl FnOnce(&mut dyn Iterator<Item = u8>)) {
+        if let Some(v) = &self.voodoo {
+            v.banshee_grants(f);
+        }
     }
 
     /// Translated code wrote the card's memory by itself.
@@ -181,6 +202,10 @@ impl Bus {
     /// on. What lands in the desktop shown counts for `cycles=auto` as a
     /// write into a VESA frame buffer does: a game under Windows that
     /// copies its frames into the primary surface itself draws them there.
+    /// Translated code counts its writes into the desktop's whole pages
+    /// itself, with offsets from the desktop's first byte (`dynrec::x64`'s
+    /// `card_count`, `JitCtx::card_origin`): what changes here changes
+    /// there.
     #[inline]
     pub(crate) fn note_banshee_memory_write(&mut self, addr: u32, len: u32) {
         let Some(b) = self.banshee().filter(|b| b.extended()) else {
@@ -580,22 +605,23 @@ mod tests {
     }
 
     #[test]
-    fn direct_memory_leaves_the_desktop_and_observed_accesses_to_the_bus() {
+    fn direct_memory_names_the_desktop_and_leaves_observed_accesses_to_the_bus() {
         const BAR1: u32 = crate::voodoo::banshee::INITIAL_BAR1;
         let mut cpu = card_with_a_desktop();
         let bus = &mut cpu.bus;
         let (at, direct) = bus.banshee_direct().expect("a quiet card");
         assert_eq!((at, direct.len), (BAR1, 0x40_0000));
         let (_, span) = bus.banshee().unwrap().desktop_memory();
-        assert_eq!(direct.kept, [(0x8000, 0x8000 + span as u32), (0, 0), (0, 0)]);
+        assert_eq!(direct.shown, (0x8000, 0x8000 + span as u32));
+        assert_eq!(direct.kept, [(0, 0); 2]);
         // A proof of an idle loop follows every access (`idle`).
-        bus.observe.on = true;
+        *bus.observe.on = true;
         assert!(bus.banshee_direct().is_none());
-        bus.observe.on = false;
+        *bus.observe.on = false;
         // The VESA frame buffer comes before the card on the bus.
         let lfb = bus.vbe.lfb_base.replace(BAR1 + 0x1000);
         assert!(bus.banshee_direct().is_none());
-        bus.vbe.lfb_base = lfb;
+        *bus.vbe.lfb_base = lfb;
         assert!(bus.banshee_direct().is_some());
         // The card's memory BARs switched off.
         bus.banshee_mut().unwrap().pci.command = 0x01;

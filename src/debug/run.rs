@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
+use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
@@ -60,10 +61,25 @@ pub(super) fn underruns_json(cpu: &Cpu) -> Value {
             })
         })
         .collect();
+    let look_wait = cpu.bus.audio_feed.looks.longest_wait();
     json!({
         "audio_driver": audio_driver(cpu),
         "events": host.underrun_events(),
         "dry_checks": cpu.bus.audio_underruns,
+        // The pumps that dropped sound that came too late for the queue,
+        // after a slow frame, and how much they dropped.
+        "drops": host.drops().0,
+        "dropped_ms": queue_ms(host.drops().1 as usize),
+        // The batches `soundguard` slowed down for their sound to come in
+        // time, and the emulated time the program lost to it.
+        "held_batches": cpu.bus.audio_feed.held.batches,
+        "held_ms": cpu.bus.audio_feed.held.time.as_millis() as u64,
+        // The longest a look at the sound inside a frame waited after it
+        // was due (`soundwatch`), and how late the helper thread asked for
+        // one at most.
+        "look_wait_ms": look_wait.time.as_secs_f64() * 1000.0,
+        "look_wait_emulated_ns": look_wait.emulated_ns,
+        "look_late_ms": cpu.bus.audio_feed.looks.helper_late().as_secs_f64() * 1000.0,
         // What the queue keeps on top of its target since the host ran it
         // dry (`audio::Feed`); each record's `target_ms` includes it.
         "queue_growth_ms": queue_ms(cpu.bus.audio_feed.extra_frames()),
@@ -101,17 +117,30 @@ impl DebugHub {
     pub fn poll(&mut self, cpu: &mut Cpu) {
         // (A profile from `--profile` runs without the server.)
         self.profile_poll(cpu);
-        let Some(rx) = self.rx.take() else { return };
+        // A call back that returned in the last batch, before any request
+        // sees its stop.
+        self.settle_call_return(cpu);
+        let Some(rx) = self.rx.take() else {
+            // `--input-script` plays without the server too, at the host's
+            // frames unless deterministic mode feeds it (`feed_input`). It
+            // waits while the settings window is open.
+            if self.deterministic.is_none() && !self.divert {
+                self.process_input(cpu);
+            }
+            return;
+        };
         // A save state or speed request is carried out by the front end
         // after this, before any request behind it, so that requests take
         // effect in the order they came: those behind it wait a frame. After
-        // a quit nothing more is carried out.
+        // a quit nothing more is carried out. The request that ended the
+        // front end's wait for one (`wait_for_request`) came first.
         while self.state_requests.is_empty() && self.speed_requests.is_empty() && self.quit.is_none() {
-            let Ok(req) = rx.try_recv() else { break };
+            let Some(req) = self.woken.take().or_else(|| rx.try_recv().ok()) else { break };
             self.handle(cpu, req);
         }
         self.rx = Some(rx);
         self.update_heat(cpu);
+        self.end_stopped_capture();
 
         // Deterministic mode delivers the machine's input at its ticks
         // (`feed_input`); the settings window's goes as it comes.
@@ -131,6 +160,26 @@ impl DebugHub {
                 "frame": {"width": mode.1.0, "height": mode.1.1},
             }));
             self.last_mode = Some(mode);
+        }
+    }
+
+    /// Wait up to `timeout` for the server's next request, which the next
+    /// `poll` takes first. An unpaced run's frame of a paused machine waits
+    /// here (`Pacer::wait_for_next_frame`), so that a script's request is
+    /// taken at once, and the front end sleeps rather than spins while
+    /// none comes. With a request already in hand it returns at once;
+    /// without a server, or once it has gone, it sleeps for `timeout`.
+    pub fn wait_for_request(&mut self, timeout: Duration) {
+        if self.woken.is_some() {
+            return;
+        }
+        let start = Instant::now();
+        match self.rx.as_ref().map(|rx| rx.recv_timeout(timeout)) {
+            Some(Ok(req)) => self.woken = Some(req),
+            Some(Err(mpsc::RecvTimeoutError::Timeout)) => {}
+            None | Some(Err(mpsc::RecvTimeoutError::Disconnected)) => {
+                std::thread::sleep(timeout.saturating_sub(start.elapsed()))
+            }
         }
     }
 
@@ -154,13 +203,17 @@ impl DebugHub {
         // Breakpoints and watchpoints are set between batches.
         let lin_kept = self.kept_spots().any(|s| matches!(s, Spot::Lin { .. }));
         self.lin_kept = lin_kept;
-        if self.lin_kept {
+        if self.lin_kept || self.breakpoints.iter().any(|s| matches!(s, Spot::Process { .. })) {
             self.drop_ended_spots(cpu);
+        } else {
+            self.process_lins.clear();
         }
+        self.stops_armed = self.temp_breakpoint.is_some()
+            || !self.breakpoints.is_empty()
+            || self.overrides.active();
         self.tracing_now
             || self.step_budget.is_some()
-            || self.temp_breakpoint.is_some()
-            || !self.breakpoints.is_empty()
+            || self.stops_armed
             || self.break_exceptions != 0
             || self.break_mode_switch
             || !self.watchpoints.is_empty()
@@ -168,6 +221,12 @@ impl DebugHub {
             || self.break_program_exit
             || self.start_once
             || self.start_breakpoint.is_some()
+            // Deterministic mode looks at this before each millisecond
+            // (`run_deterministic`), so that the hook's runs don't depend
+            // on where the host's frames end.
+            || (self.deterministic.is_none() && self.wants_address())
+            || self.capture.as_ref().is_some_and(|c| c.active())
+            || self.coverage.enabled
             // A `run`'s line waits: the hook runs while the shell's code
             // does, which is where the shell takes batch lines, and a batch
             // run without it ends before the shell takes any while the line
@@ -188,6 +247,10 @@ impl DebugHub {
                 || !rust_dos::win32::has_memory(cpu))
         {
             self.drop_ended_spots(cpu);
+        }
+        // An input script waits for this address.
+        if let Some(w) = &mut self.wait_address {
+            w.check(cpu);
         }
         // Memory the last instruction (or an interrupt handler of the
         // emulator's) changed.
@@ -241,26 +304,8 @@ impl DebugHub {
             self.enter_pause(PauseReason::ProgramStart);
             return true;
         }
-        if !self.skip_bp_once && (self.temp_breakpoint.is_some() || !self.breakpoints.is_empty()) {
-            // The instruction's physical address, and where pages move
-            // its linear one: a breakpoint on such a page is kept by that
-            // (`Spot::Lin`), and hits wherever the page is by now.
-            let here = [Spot::running(cpu), Some(Spot::Phys(phys_ip))];
-            let here = || here.into_iter().flatten();
-            let user = here().find(|s| self.breakpoints.contains(s));
-            let target = here().find(|s| self.temp_breakpoint == Some(*s));
-            if user.is_some() || target.is_some() {
-                if target.is_some() {
-                    self.temp_breakpoint = None;
-                }
-                let once = user.is_some_and(|s| self.once.remove(&s));
-                if let Some(spot) = user.filter(|_| once) {
-                    self.breakpoints.remove(&spot);
-                }
-                self.breakpoint_hit = Some(BreakpointHit { user, once, target });
-                self.enter_pause(PauseReason::Breakpoint);
-                return true;
-            }
+        if self.stops_armed && self.check_stops(cpu, phys_ip) {
+            return true;
         }
         self.skip_bp_once = false;
 
@@ -271,6 +316,23 @@ impl DebugHub {
                 return true;
             }
             self.step_budget = Some(n - 1);
+        }
+
+        // After every stop: an instruction the machine stops at is
+        // recorded once, as it goes on.
+        if let Some(capture) = self.capture.as_deref_mut()
+            && capture.active()
+        {
+            capture.before_exec(cpu);
+        }
+
+        if self.coverage.records(cpu.cr3) {
+            let cs = cpu.seg_cache(crate::cpu::Seg::CS);
+            let code32 = cs.attr & crate::cpu::ATTR_DB != 0;
+            self.coverage.record(cs.base.wrapping_add(cpu.eip()), || {
+                let (bytes, len) = instruction_bytes(cpu, phys_ip, ram);
+                super::trace::instruction_len(&bytes[..len], code32, cpu.pm())
+            });
         }
 
         if self.tracing_now {
@@ -310,6 +372,49 @@ impl DebugHub {
         false
     }
 
+    /// The stops the hook looks for while `stops_armed`: a call back's
+    /// return, then an override, whose stop is the one a breakpoint at its
+    /// entry would make, then the breakpoints and the run-to target.
+    /// Returns true if the machine stopped.
+    fn check_stops(&mut self, cpu: &Cpu, phys_ip: usize) -> bool {
+        if self.overrides.active() {
+            if self.call_returned(cpu) {
+                self.enter_pause(PauseReason::CallReturn);
+                return true;
+            }
+            if !self.skip_bp_once && self.override_fires(cpu, phys_ip) {
+                self.enter_pause(PauseReason::Override);
+                return true;
+            }
+        }
+        if !self.skip_bp_once && (self.temp_breakpoint.is_some() || !self.breakpoints.is_empty()) {
+            // The instruction's physical address, and where pages move
+            // its linear one: a breakpoint on such a page is kept by that
+            // (`Spot::Lin`), and hits wherever the page is by now.
+            let here = [
+                Spot::running(cpu),
+                Some(Spot::Phys(phys_ip)),
+                self.running_process_spot(cpu),
+            ];
+            let here = || here.into_iter().flatten();
+            let user = here().find(|s| self.breakpoints.contains(s));
+            let target = here().find(|s| self.temp_breakpoint == Some(*s));
+            if user.is_some() || target.is_some() {
+                if target.is_some() {
+                    self.temp_breakpoint = None;
+                }
+                let once = user.is_some_and(|s| self.once.remove(&s));
+                if let Some(spot) = user.filter(|_| once) {
+                    self.breakpoints.remove(&spot);
+                }
+                self.breakpoint_hit = Some(BreakpointHit { user, once, target });
+                self.enter_pause(PauseReason::Breakpoint);
+                return true;
+            }
+        }
+        false
+    }
+
     /// Where the breakpoints, the run-to target and the watchpoints are.
     fn kept_spots(&self) -> impl Iterator<Item = Spot> + '_ {
         let watched = self.watchpoints.iter().map(|w| w.spot);
@@ -318,6 +423,7 @@ impl DebugHub {
             .copied()
             .chain(self.temp_breakpoint)
             .chain(watched)
+            .chain(self.overrides.spots())
     }
 
     /// Drop the breakpoints, the run-to target and the watchpoints kept by
@@ -330,13 +436,22 @@ impl DebugHub {
     /// well: the loaded machine has the processes of the moment it was
     /// saved, so a spot in an address space none of them has goes the
     /// same way, and the others stay, as physical ones do.
+    ///
+    /// A breakpoint of a process of a booted Windows 9x goes when the
+    /// process list no longer has its process, while KERNEL32 is found.
     pub(super) fn drop_ended_spots(&mut self, cpu: &Cpu) {
         self.seen_processes_ended = cpu.programs.processes_ended;
+        let has_process = self.breakpoints.iter().any(|s| matches!(s, Spot::Process { .. }));
+        let live = if has_process { self.win9x_live(cpu) } else { None };
+        let process_ended = |s: &Spot| match (*s, &live) {
+            (Spot::Process { id, pdb, .. }, Some(live)) => !live.contains(&(pdb, id)),
+            _ => false,
+        };
         let ended: Vec<Spot> = self
             .breakpoints
             .iter()
             .copied()
-            .filter(|s| s.ended(cpu))
+            .filter(|s| s.ended(cpu) || process_ended(s))
             .collect();
         for spot in ended {
             self.breakpoints.remove(&spot);
@@ -355,8 +470,17 @@ impl DebugHub {
             let fields = json!({"addr": w.spot.name(), "process_ended": true});
             self.record(cpu, Kind::WatchpointRemoved, fields);
         }
+        self.drop_ended_overrides(cpu);
         let lin_kept = self.kept_spots().any(|s| matches!(s, Spot::Lin { .. }));
         self.lin_kept = lin_kept;
+        self.process_lins = self
+            .breakpoints
+            .iter()
+            .filter_map(|s| match *s {
+                Spot::Process { lin, .. } => Some(lin),
+                _ => None,
+            })
+            .collect();
     }
 
     /// Call after the execution batch: delivers pause notifications and
@@ -371,7 +495,11 @@ impl DebugHub {
         if self.shared.is_some() {
             self.tell_programs(cpu);
         }
-        self.flush_stop(cpu);
+        // A call back's return is told once its ESP is back, at the next
+        // poll (`settle_call_return`).
+        if self.pause_hit != Some(PauseReason::CallReturn) {
+            self.flush_stop(cpu);
+        }
 
         if let Some(shared) = &self.shared {
             if shared.trace.receiver_count() > 0 {
@@ -417,6 +545,10 @@ impl DebugHub {
 
     pub(super) fn stats_json(&self, cpu: &Cpu) -> Value {
         let cap = cpu.bus.frame_cap.get().counters();
+        let calls = cpu.bus.win32.call_counts;
+        let (free_folders, free_stats, free_host_stats, free_host_listings) =
+            cpu.bus.disk.free_space_work();
+        let (host_stats, host_listings) = rust_dos::hostfs::host_calls();
         fn dynrec_exits(d: &rust_dos::dynrec::DynStats) -> Value {
             const NAMES: [&str; 16] = [
                 "", "fault", "smc", "panic", "next", "deadline", "stale", "gp0", "limit", "unlinked", "de", "watched",
@@ -458,18 +590,32 @@ impl DebugHub {
             // the instructions now.
             "core": cpu.core.name(),
             "recompiler": cpu.dynamic_active(),
+            // `cycles=auto`: measurements behind right after a state loaded
+            // or the machine entered or left protected mode, which set no
+            // limit on the speed (`FRESH`); limits set from falling behind,
+            // limits a trial ended whole, and trials that failed (`KEPT_UP`).
+            "auto": {
+                "fresh_lags": cpu.bus.activity.fresh_lags,
+                "limits": cpu.bus.activity.limits.0,
+                "limit_lifts": cpu.bus.activity.limits.1,
+                "limit_fails": cpu.bus.activity.limits.2,
+            },
             // The recompiler's counts since start: blocks translated and
             // their instructions (native: into host code; the others call
-            // their interpreter handlers), blocks translated now, their
-            // host code and the links between them, flushes of all of it,
-            // blocks entered from the execution loop and the instructions
-            // the translated code ran, and blocks that stopped at once for
+            // their interpreter handlers), the instructions decoded for
+            // them and the block starts looked at for where they stop
+            // (`Engine::stop_for`), blocks translated now, their host code
+            // and the links between them, flushes of all of it, blocks
+            // entered from the execution loop and the instructions the
+            // translated code ran, and blocks that stopped at once for
             // the timer deadline, or because their code had changed
             // (stale) or changed under them (smc).
             "dynrec": {
                 "blocks": d.blocks,
                 "instructions": d.instructions,
                 "native": d.native,
+                "decoded": d.decoded,
+                "scanned": d.scanned,
                 "live_blocks": d.live_blocks,
                 "code_bytes": d.code_bytes,
                 "links": d.links,
@@ -530,6 +676,13 @@ impl DebugHub {
             // Guest instructions per wall-clock second, as the program sees it.
             "emulated_mips": (st.emulated_mips * 100.0).round() / 100.0,
             "decode_cache_hit_rate": (st.cache_hit_rate * 10000.0).round() / 10000.0,
+            // Frames whose time blocked in the host's file reads and opens
+            // `cycles=auto` left out of its estimate of the host, and that
+            // time in ms, since start (`Pacer::leave_out_blocked`).
+            "host_blocked": {
+                "frames": cpu.bus.host_blocked.frames,
+                "ms": (cpu.bus.host_blocked.time.as_secs_f64() * 1e4).round() / 10.0,
+            },
             "instructions": st.total_executed,
             "fps": (self.fps * 10.0).round() / 10.0,
             // The Stats page's numbers over the last quarter second, and
@@ -550,6 +703,23 @@ impl DebugHub {
                 "render_ms": round(v.render_ms, 100.0),
             })),
             "audio_driver": audio_driver(cpu),
+            // What draws the 3dfx card's 3D now, `opengl` or `software`
+            // (null without a card): the one to name before quoting
+            // `frame`'s numbers.
+            "voodoo_renderer": cpu.bus.voodoo.as_ref().map(|v| v.renderer().name()),
+            // The mixer's work since start: the PC speaker's eighths of a
+            // mix frame taken in one by one, and in blocks while it held a
+            // level; and the Ultrasound synthesizer's voice frames and the
+            // channel gains it set (null when another synthesizer, or
+            // none, takes the MIDI).
+            "audio": {
+                "speaker_parts": cpu.bus.mixer.speaker_parts,
+                "speaker_parts_held": cpu.bus.mixer.speaker_parts_held,
+                "gus_synth": cpu.bus.mpu.gus_synth().map(|s| s.counts()).map(|c| json!({
+                    "voice_frames": c.voice_frames,
+                    "gains": c.gains,
+                })),
+            },
             // The host's frames, from one start of the frame loop to the
             // next, while the machine runs: the last `FRAME_WINDOW` of
             // them, how long they took together in seconds, and in ms the
@@ -563,6 +733,43 @@ impl DebugHub {
                 "p90_ms": millis(f.p90),
                 "p99_ms": millis(f.p99),
             })),
+            // The calls of the system's functions, built-in or missing,
+            // since the program started or a state loaded, those an idle
+            // skip passed over included (`Win32::calls`). Then the work on
+            // the built-in functions' path since the emulator started
+            // (`win32::CallCounts`): the calls made while there were file
+            // mappings and the sweeps of them after a call, and the calls
+            // the log's trace saw and those whose return address it read
+            // apart from their arguments, and the asynchronous reads of
+            // the keyboard and the mouse and those that polled the
+            // devices.
+            "win32_calls": {
+                "calls": cpu.bus.win32.calls,
+                "with_mappings": calls.with_mappings,
+                "mapping_sweeps": calls.mapping_sweeps,
+                "traced": calls.traced,
+                "caller_reads": calls.caller_reads,
+                "device_reads": calls.device_reads,
+                "device_polls": calls.device_polls,
+            },
+            // The work of counting a folder drive's free space since the
+            // emulator started: the host folders listed and counted, and
+            // the files whose size took a stat instead of coming with
+            // their folder's listing, and the host's own path stats and
+            // listings that counting the folders made.
+            "free_space": {
+                "folders": free_folders,
+                "stats": free_stats,
+                "host_stats": free_host_stats,
+                "host_listings": free_host_listings,
+            },
+            // The host's own file calls on the machine's thread since it
+            // started (`hostfs::host_calls`): the paths statted, and the
+            // folders listed. An open file's own stat isn't counted.
+            "host_files": {
+                "stats": host_stats,
+                "listings": host_listings,
+            },
             // What the frame rate cap did to the frames that came to it
             // since the machine started (`frame_cap::Counters`).
             "fps_cap": {
@@ -595,8 +802,17 @@ impl DebugHub {
 
     /// Whether `capture_frame` wants to see the composited frame this frame.
     pub fn wants_frame(&self) -> bool {
-        !self.frame_waiters.is_empty()
-            || self.shared.as_ref().is_some_and(|s| s.screen_subscribers.load(Ordering::Relaxed) > 0)
+        !self.frame_waiters.is_empty() || self.wants_stream()
+    }
+
+    fn wants_stream(&self) -> bool {
+        self.shared.as_ref().is_some_and(|s| s.screen_subscribers.load(Ordering::Relaxed) > 0)
+    }
+
+    /// Whether it wants the frame itself, and not only the window's
+    /// picture of it (`shader=true`), which can come from the GPU's copy.
+    pub fn wants_plain_frame(&self) -> bool {
+        self.frame_waiters.iter().any(|(shader, _, _)| !shader) || self.wants_stream()
     }
 
     pub fn wants_shader_frame(&self) -> bool {
@@ -726,10 +942,25 @@ impl DebugHub {
     /// An operation that already ended (a `run` another control request
     /// superseded, or a pause stopped) is left as it is.
     fn fail_op(&mut self, cpu: &Cpu, op: u64, status: u16, error: &str) {
+        self.fail_op_with(cpu, op, status, error, json!({}));
+    }
+
+    /// `fail_op`, with `extra`'s fields in the `op_failed` entry too.
+    pub(super) fn fail_op_with(
+        &mut self,
+        cpu: &Cpu,
+        op: u64,
+        status: u16,
+        error: &str,
+        extra: Value,
+    ) {
         let pending = self.with_journal(|j| matches!(j.op(op), journal::OpLookup::Found(o) if o.state == OpState::Pending));
         if pending == Some(true) {
             let message = error.to_string();
-            let fields = json!({"status": status, "error": error});
+            let mut fields = json!({"status": status, "error": error});
+            if let Value::Object(extra) = extra {
+                fields.as_object_mut().unwrap().extend(extra);
+            }
             self.append_then(cpu, Kind::OpFailed, Some(op), fields, move |j, seq| j.fail_op(op, Some(seq), status, message));
         }
         if self.current_op == Some(op) {
@@ -757,9 +988,14 @@ impl DebugHub {
         self.flush_stop(cpu);
     }
 
-    /// Pause if emulated time reached a resume's `until_ms`. The
-    /// deterministic front end asks at every emulated millisecond.
+    /// Pause if emulated time reached a resume's `until_ms`, or the time
+    /// after the wait that its `until_wait` names. The deterministic front
+    /// end asks at every emulated millisecond.
     pub fn time_stop(&mut self, cpu: &Cpu) -> bool {
+        if self.wait_stop_due(cpu.bus.clock.now_ns()) {
+            self.enter_pause(PauseReason::Wait);
+            return true;
+        }
         if self.stop_at_ns.is_some_and(|at| cpu.bus.clock.now_ns() >= at) {
             self.stop_at_ns = None;
             self.enter_pause(PauseReason::Time);

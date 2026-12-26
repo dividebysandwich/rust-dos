@@ -1,0 +1,181 @@
+{
+ "cycles": 200000,
+ "start_time": "1999-01-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "voodoo3": {
+   "window": "hidden",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga_voodoo3"
+   ],
+   "audio_peak": true,
+   "answers": {
+    "/api/status": [
+     "activity.flips",
+     "audio.frames",
+     "audio.midi_voices"
+    ],
+    "/api/stats": [
+     "instructions"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 50000,
+   "shot": "menu"
+  },
+  {
+   "ms": 70000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 318,
+     "y": 48
+    }
+   ]
+  },
+  {
+   "ms": 82000,
+   "shot": "play",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 90,
+     "y": 218
+    }
+   ]
+  },
+  {
+   "ms": 92000,
+   "shot": "sorry",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 318,
+     "y": 48
+    }
+   ]
+  },
+  {
+   "ms": 102000,
+   "shot": "classic",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 314,
+     "y": 246
+    }
+   ]
+  },
+  {
+   "ms": 105000,
+   "shot": "red",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 314,
+     "y": 246
+    }
+   ]
+  },
+  {
+   "ms": 108000,
+   "shot": "blue",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 314,
+     "y": 246
+    }
+   ]
+  },
+  {
+   "ms": 111000,
+   "shot": "yellow",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 314,
+     "y": 246
+    }
+   ]
+  },
+  {
+   "ms": 114000,
+   "shot": "green",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 318,
+     "y": 390
+    }
+   ]
+  },
+  {
+   "ms": 134000,
+   "shot": "done",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 552,
+     "y": 218
+    }
+   ]
+  },
+  {
+   "ms": 159000,
+   "shot": "teams",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 320,
+     "y": 281
+    }
+   ]
+  },
+  {
+   "ms": 189000,
+   "shot": "start"
+  },
+  {
+   "ms": 199000,
+   "shot": "game10"
+  },
+  {
+   "ms": 209000,
+   "shot": "game20"
+  },
+  {
+   "ms": 219000,
+   "shot": "game30"
+  },
+  {
+   "ms": 229000,
+   "shot": "game40"
+  }
+ ]
+}

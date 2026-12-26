@@ -99,6 +99,7 @@ fn run(dir: &Path, program: Vec<u8>) -> (u8, u8) {
         }
     }
     assert!(ended, "the program didn't end");
+    crate::assert_ended_by_itself(&cpu);
     (cpu.errorlevel, cpu.bus.kbc.typematic)
 }
 
@@ -161,10 +162,10 @@ fn registry_settings_are_kept_out_of_range() {
     assert_eq!(typematic, 0x00);
 }
 
-/// WIN.INI's values are numbers as GetProfileInt reads them, as Windows
-/// 3.1 does: the digits at the start, 0 for text without any, and -1 as
-/// the largest unsigned value. Out of range, they are kept as the
-/// registry's are.
+/// WIN.INI's values are numbers as Windows 98 SE's GetProfileInt reads
+/// them (fixtures/probe-profile-int): the digits at the start, 0 for
+/// text without any, and -1 as the largest unsigned value. Out of
+/// range, they are kept as the registry's are.
 #[test]
 fn win_ini_settings_are_read_as_get_profile_int_reads_them() {
     let win_ini = "[windows]\r\nKeyboardSpeed=-1\r\nKeyboardDelay=fast\r\n";
@@ -205,7 +206,7 @@ fn spif_updateinifile_keeps_the_setting_for_the_next_start() {
     let (code, typematic) = run(&dir, program(&calls));
     assert_eq!(code, settings(0, 10));
     assert_eq!(typematic, 0x15);
-    let saved = fs::read_to_string(dir.join("REGISTRY.REG")).unwrap();
+    let saved = rust_dos::dosstr::from_bytes(&fs::read(dir.join("REGISTRY.REG")).unwrap());
     let key = "[HKEY_USERS\\.Default\\Control Panel\\Keyboard]\r\n\"KeyboardDelay\"=\"0\"\r\n";
     assert!(saved.contains(key), "{}", saved);
     assert!(!saved.contains("KeyboardSpeed"), "{}", saved);

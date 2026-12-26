@@ -4,7 +4,7 @@
 
 use super::path::{
     ERROR_FILE_NOT_FOUND, ERROR_INVALID_NAME, dos_path, drive_of, find_entries, full_path,
-    has_wildcards, is_root, not_found, path_arg, put_string, trim_slash,
+    has_wildcards, is_root, not_found, path_arg, path_of_entries, put_string, trim_slash,
 };
 use super::{
     ERROR_INVALID_DRIVE, ERROR_INVALID_PARAMETER, ERROR_PATH_NOT_FOUND, FALSE, TRUE, set_error,
@@ -42,20 +42,30 @@ pub(super) fn interlocked_exchange_add(cpu: &mut Cpu, args: &[u32]) -> Option<u3
 
 /// GetDiskFreeSpaceExA(dir, free_to_caller, total, free): in bytes, of
 /// the drive of a directory (the current one with NULL), as 64-bit
-/// numbers; each pointer may be NULL.
+/// numbers; each pointer may be NULL. A folder on one of rust-dos's own
+/// drives held in memory is on no drive a Windows program sees
+/// (`windows_drive_kind`), as for GetDiskFreeSpaceA.
 pub(super) fn get_disk_free_space_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let drive = if args[0] == 0 {
         cpu.bus.disk.get_current_drive()
     } else {
         let dir = string_at(cpu, args[0])?;
         let full = full_path(cpu, &dos_path(&dir));
-        if !cpu.bus.disk.is_directory(trim_slash(&full)) {
+        let drive = full.as_bytes()[0].to_ascii_uppercase().wrapping_sub(b'A');
+        if !cpu.bus.disk.is_directory(trim_slash(&full))
+            || cpu.bus.disk.windows_drive_kind(drive).is_none()
+        {
             set_error(cpu, ERROR_PATH_NOT_FOUND);
             return Some(FALSE);
         }
-        full.as_bytes()[0].to_ascii_uppercase().wrapping_sub(b'A')
+        drive
     };
-    let Ok((sectors, free, bytes, total)) = cpu.bus.disk.windows_free_space(drive + 1) else {
+    let space = cpu
+        .bus
+        .disk
+        .windows_drive_kind(drive)
+        .and_then(|_| cpu.bus.disk.windows_free_space(drive + 1).ok());
+    let Some((sectors, free, bytes, total)) = space else {
         set_error(cpu, ERROR_INVALID_DRIVE);
         return Some(FALSE);
     };
@@ -82,13 +92,16 @@ pub(super) fn get_file_attributes_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32>
         set_error(cpu, ERROR_INVALID_PARAMETER);
         return Some(FALSE);
     }
-    let Some(path) = path_arg(cpu, name)? else {
-        return Some(FALSE);
-    };
-    if has_wildcards(&path) {
+    // Unlike the other calls, it looks at the path as it was given, and for
+    // a wildcard before a bad character
+    // (tests/win32/data/win98-path-more.txt).
+    if name != 0 && has_wildcards(&string_at(cpu, name)?) {
         set_error(cpu, ERROR_INVALID_NAME);
         return Some(FALSE);
     }
+    let Some(path) = path_arg(cpu, name)? else {
+        return Some(FALSE);
+    };
     let full = full_path(cpu, &path);
     let mut words = [0u32; 9];
     if is_root(&full) {
@@ -127,8 +140,10 @@ pub(super) fn get_file_attributes_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32>
 }
 
 /// The long name of the entry `name` of the directory `dir` (a full
-/// path): its own where the drive has no long names.
-fn long_name(cpu: &Cpu, dir: &str, name: &str) -> String {
+/// path): its own where the drive has no long names. The alias DOSBox's
+/// rule gave an entry gives its long name
+/// (`DiskController::old_alias_entry`).
+pub(crate) fn long_name(cpu: &Cpu, dir: &str, name: &str) -> String {
     let names = cpu.bus.disk.long_names(dir).unwrap_or_default();
     names
         .iter()
@@ -138,7 +153,9 @@ fn long_name(cpu: &Cpu, dir: &str, name: &str) -> String {
                 .iter()
                 .find(|(long, _)| long.eq_ignore_ascii_case(name))
         })
-        .map_or(name.to_string(), |(long, _)| long.clone())
+        .cloned()
+        .or_else(|| cpu.bus.disk.old_alias_entry(dir, name))
+        .map_or(name.to_string(), |(long, _)| long)
 }
 
 /// GetLongPathNameA(path, buffer, size): the path of a file or directory
@@ -154,7 +171,7 @@ pub(super) fn get_long_path_name(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     let name = string_at(cpu, name)?;
     if name.is_empty() {
-        set_error(cpu, ERROR_FILE_NOT_FOUND);
+        set_error(cpu, super::path::ERROR_BAD_PATHNAME);
         return Some(0);
     }
     // There is no network: Windows 98 takes no UNC name here, not even
@@ -163,43 +180,13 @@ pub(super) fn get_long_path_name(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         set_error(cpu, ERROR_BAD_NET_NAME);
         return Some(0);
     }
-    if has_wildcards(&name) {
-        set_error(cpu, ERROR_INVALID_NAME);
-        return Some(0);
-    }
-    let path = dos_path(&name);
-    let full = full_path(cpu, &path);
-    if !cpu.bus.disk.exists(trim_slash(&full)) {
-        let code = not_found(cpu, &full);
-        set_error(cpu, code);
-        return Some(0);
-    }
-    let bytes = path.as_bytes();
-    let prefix_len = match bytes {
-        [d, b':', b'\\', ..] if d.is_ascii_alphabetic() => 3,
-        [d, b':', ..] if d.is_ascii_alphabetic() => 2,
-        [b'\\', ..] => 1,
-        _ => 0,
-    };
-    let (prefix, rest) = path.split_at(prefix_len);
-    let start = if prefix.is_empty() { "." } else { prefix };
-    let mut dir = trim_slash(&full_path(cpu, start)).to_string();
-    let mut out = prefix.to_string();
-    let parts: Vec<&str> = rest.split('\\').collect();
-    for (i, part) in parts.iter().enumerate() {
-        let long = match *part {
-            "" | "." | ".." => part.to_string(),
-            _ => long_name(cpu, &dir, part),
-        };
-        out.push_str(&long);
-        if i + 1 < parts.len() {
-            out.push('\\');
-        }
-        if !part.is_empty() {
-            dir = trim_slash(&full_path(cpu, &format!("{}\\{}", dir, part))).to_string();
+    match path_of_entries(cpu, &name, long_name) {
+        Ok(long) => put_string(cpu, buffer, size, &long),
+        Err(code) => {
+            set_error(cpu, code);
+            Some(0)
         }
     }
-    put_string(cpu, buffer, size, &out)
 }
 
 /// Whether `path` names a directory, from the current one, for the

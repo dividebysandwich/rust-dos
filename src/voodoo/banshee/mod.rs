@@ -5,10 +5,10 @@
 //! run Direct3D on the primary display and register its OpenGL ICD.
 //!
 //! The card is a port of 86Box's vid_voodoo_banshee.c and its 2D engine
-//! (Sarah Walker, PCem; GPLv2), checked against 3dfx's Voodoo3
-//! specification (revision 1.0, November 1999) and its programming guide
-//! (revision 1.4a). Its 3D engine is the Voodoo2's (`super`), drawing
-//! into the card's memory where the 3D registers' buffer addresses say.
+//! (Sarah Walker, PCem), checked against 3dfx's Voodoo3 specification
+//! (revision 1.0, November 1999) and its programming guide (revision 1.4a).
+//! Its 3D engine is the Voodoo2's (`super`), drawing into the card's memory
+//! where the 3D registers' buffer addresses say.
 //!
 //! On the PCI bus it is device 1 (vendor 121Ah, device 0005h for the
 //! Voodoo3, 0003h for the Banshee, a VGA-compatible display controller)
@@ -28,6 +28,9 @@
 //! the card's memory holds what the extended modes show, which the video
 //! processor puts on the screen once vgaInit0 bit 12 (extended shift out)
 //! and vidProcCfg bit 0 are set, in the size the CRTC registers give.
+//!
+//! 86Box's vid_voodoo_banshee.c and vid_voodoo_banshee_blitter.c (86Box is
+//! under the GPL 2.0 or later): Copyright 2008-2020 Sarah Walker.
 
 pub mod blit2d;
 pub mod ddc;
@@ -37,7 +40,9 @@ pub mod fifo;
 mod gpu2d;
 pub mod render3d;
 
-use super::{Effect, Now, Voodoo};
+use super::watch::Watched;
+use super::workers::Job;
+use super::{Effect, Now, Place, Voodoo};
 use crate::video::crt::Extension;
 use blit2d::Footprint;
 use std::collections::VecDeque;
@@ -242,14 +247,14 @@ pub struct ModeRegs {
 #[derive(Clone, Debug)]
 pub struct Banshee {
     pub kind: Kind,
-    pub pci: Pci,
+    pub pci: Watched<Pci>,
     /// The init and video registers, by byte offset / 4, as written.
-    pub ext: [u32; 64],
+    pub ext: Watched<[u32; 64]>,
     /// The colour lookup table: 512 entries of 24-bit RGB (two tables).
     pub clut: [u32; 512],
     /// The CRTC registers, mirrored from the VGA's (00h-18h), and the
     /// card's own (19h-3Fh).
-    pub crtc: [u8; 0x40],
+    pub crtc: Watched<[u8; 0x40]>,
     /// The VGA's Miscellaneous Output and Clocking Mode, mirrored.
     pub misc_output: u8,
     pub seq01: u8,
@@ -262,7 +267,7 @@ pub struct Banshee {
     /// The interrupt request the card has up.
     pub irq_up: Option<u8>,
     pub agp: Agp,
-    pub fifo: [fifo::Fifo; 2],
+    pub fifo: Watched<[fifo::Fifo; 2]>,
     pub engine: blit2d::Engine,
     /// The buffer the overlay shows, which a swap sets from
     /// leftOverlayBuf, and the buffers of the swaps waiting for their
@@ -290,17 +295,17 @@ impl Banshee {
     pub fn new(kind: Kind) -> Self {
         let mut b = Self {
             kind,
-            pci: Pci::default(),
-            ext: [0; 64],
+            pci: Watched::new(Pci::default()),
+            ext: Watched::new([0; 64]),
             clut: [0; 512],
-            crtc: [0; 0x40],
+            crtc: Watched::new([0; 0x40]),
             misc_output: 0,
             seq01: 0,
             intr_ctrl: 0,
             vint: None,
             irq_up: None,
             agp: Agp::default(),
-            fifo: Default::default(),
+            fifo: Watched::default(),
             engine: blit2d::Engine::default(),
             overlay_addr: 0,
             overlay_queue: VecDeque::new(),
@@ -314,7 +319,7 @@ impl Banshee {
             let v = (i & 0xFF) as u32;
             *c = v << 16 | v << 8 | v;
         }
-        for fifo in &mut b.fifo {
+        for fifo in b.fifo.iter_mut() {
             fifo.status = 1 << 28;
         }
         b
@@ -673,7 +678,7 @@ impl Banshee {
         ModeRegs {
             vga_init0: self.reg(VGA_INIT0),
             vid_proc_cfg: self.reg(VID_PROC_CFG),
-            crtc: self.crtc,
+            crtc: *self.crtc,
         }
     }
 
@@ -681,7 +686,7 @@ impl Banshee {
     pub fn restore_mode_regs(&mut self, regs: &ModeRegs) {
         self.set_reg(VGA_INIT0, regs.vga_init0);
         self.set_reg(VID_PROC_CFG, regs.vid_proc_cfg);
-        self.crtc = regs.crtc;
+        *self.crtc = regs.crtc;
         self.dirty = true;
     }
 
@@ -704,6 +709,7 @@ impl Banshee {
             "cursor": format!("{:08X}", self.reg(HW_CUR_LOC)),
             "overlay": format!("{:06X}", self.overlay_addr),
             "fifo": self.fifo.iter().map(|f| f.describe()).collect::<Vec<_>>(),
+            "plain_copy_pixels": self.engine.plain_pixels,
         })
     }
 }
@@ -803,9 +809,9 @@ impl Voodoo {
             if self.workers_queue() {
                 self.catch_up_workers();
             }
-            let at = addr & self.fbi.mask;
+            let at = addr & *self.fbi.mask;
             self.gpu_sync(at, at + 4);
-            return blit2d::read(&self.fbi.ram, addr, 4, self.fbi.mask);
+            return blit2d::read(&self.fbi.ram, addr, 4, *self.fbi.mask);
         }
         match offset & 0x1F0_0000 {
             0x000_0000 if offset & 0x8_0000 == 0 => self.banshee_ext_read(offset & 0xFF, now),
@@ -846,6 +852,7 @@ impl Voodoo {
                     && let Some(b) = &self.banshee
                 {
                     self.fbi.yorigin = b.y_origin();
+                    self.raster_changed();
                 }
                 // pciInit0 lets the interrupt out or holds it in.
                 if offset & 0xFC == PCI_INIT0 {
@@ -887,10 +894,11 @@ impl Voodoo {
     /// give, many at once. For a driver in Rust that reads the screen.
     pub fn banshee_memory_read(&self, addr: u32, data: &mut [u8]) {
         if self.workers_queue() {
+            self.read_waits.set(self.read_waits.get() + 1);
             self.catch_up_workers();
         }
         self.gpu_sync_bytes(addr, data.len());
-        let mask = self.fbi.mask;
+        let mask = *self.fbi.mask;
         let start = (addr & mask) as usize;
         if start + data.len() <= self.fbi.ram.bytes() {
             self.fbi.ram.read_bytes(start, data);
@@ -912,8 +920,8 @@ impl Voodoo {
         if self.workers_queue() {
             self.catch_up_workers();
         }
-        self.gpu_sync_bytes(addr, data.len());
-        let mask = self.fbi.mask;
+        self.gpu_sync_bytes_written(addr, data.len());
+        let mask = *self.fbi.mask;
         let start = addr & mask;
         if start as usize + data.len() <= self.fbi.ram.bytes() {
             self.fbi.ram.write_bytes(start as usize, data);
@@ -926,6 +934,13 @@ impl Voodoo {
         self.display_dirty = true;
         let end = (start as u64 + data.len() as u64).min(mask as u64 + 1) as u32;
         self.mirror_memory(start, end);
+        // The next writes of the pages may be only the bytes, as after a
+        // dword's (`banshee_linear_store`): translated code's MMX and SSE
+        // stores come this way (`jit_dev_write_run`).
+        let page = super::tracker::PAGE;
+        for at in (start & !(page - 1)..end).step_by(page as usize) {
+            self.banshee_grant_write(at);
+        }
     }
 
     /// Runs of bytes written into the card's memory, each as
@@ -940,10 +955,10 @@ impl Voodoo {
     /// picture does where it shows them. Past the end of the memory a
     /// run wraps round.
     pub fn banshee_memory_write_runs(&mut self, runs: &[(u32, usize)], data: &[u8]) {
-        let size = self.fbi.mask as usize + 1;
+        let size = *self.fbi.mask as usize + 1;
         let mut split = Vec::with_capacity(runs.len());
         for &(addr, len) in runs {
-            let start = (addr & self.fbi.mask) as usize;
+            let start = (addr & *self.fbi.mask) as usize;
             let here = len.min(size - start);
             split.push((start, here));
             let mut rest = len - here;
@@ -968,7 +983,7 @@ impl Voodoo {
         }
         let mut from = 0;
         for &(start, len) in &split {
-            self.gpu_sync_bytes(start as u32, len);
+            self.gpu_sync_bytes_written(start as u32, len);
             self.fbi.ram.write_bytes(start, &data[from..from + len]);
             from += len;
             self.mirror_memory(start as u32, (start + len) as u32);
@@ -976,16 +991,85 @@ impl Voodoo {
         self.display_dirty = true;
     }
 
+    /// Bytes moved within the card's memory: run `(from, to, len)` moves
+    /// `len` bytes from byte `from` to byte `to`, the runs one after
+    /// another. For a swap of a window's buffers (the built-in OPENGL32's,
+    /// and Direct3D 8's windowed Present, through `present_window`), which
+    /// on the card is a screen-to-screen blit of its 2D engine: it runs in
+    /// its turn after the 3D drawing queued before it, and the CPU goes
+    /// on. So while the render threads still draw, the move is a job of
+    /// their own in that order (`Job::Copy`), not a wait for all of the
+    /// frame's triangles followed by a copy here. Where it lands in what
+    /// the card shows, the picture is then what the jobs up to it drew, as
+    /// after a page flip (`shown_up_to`): the next frame's triangles,
+    /// drawn into the back buffer, go on beside the program.
+    ///
+    /// False, with nothing moved, while the OpenGL renderer draws the
+    /// card's 3D, whose copy of the memory this doesn't move, and for a
+    /// run past the end of the memory.
+    pub fn banshee_memory_copy(&mut self, runs: &[(u32, u32, usize)]) -> bool {
+        if self.banshee.is_none() || self.recording() || self.gpu_behind.get() {
+            return false;
+        }
+        let size = self.fbi.ram.bytes();
+        let fits = |at: u32, len: usize| (at as usize).checked_add(len).is_some_and(|e| e <= size);
+        if !runs.iter().all(|&(from, to, len)| fits(from, len) && fits(to, len)) {
+            return false;
+        }
+        let moves: Vec<(usize, usize, usize)> = runs
+            .iter()
+            .filter(|run| run.2 > 0)
+            .map(|&(from, to, len)| (from as usize, to as usize, len))
+            .collect();
+        let Some(low) = moves.iter().map(|m| m.1).min() else {
+            return true;
+        };
+        let high = moves.iter().map(|m| m.1 + m.2).max().unwrap_or(low);
+        self.card_copies.set(self.card_copies.get() + 1);
+        self.display_dirty = true;
+        if self.workers_queue() && self.pool.busy() {
+            let job = Job::Copy {
+                fb: self.fbi.ram.clone(),
+                runs: moves,
+            };
+            self.submit_outside(job, None);
+            let place = (low as u32, (high - low) as u64);
+            self.note_drawn(Place::Bytes(place.0, place.1));
+            let shown = self
+                .banshee
+                .as_ref()
+                .is_some_and(|b| b.shows_bytes(place.0, Some(place.1)));
+            if shown {
+                let mark = self.swap_mark();
+                self.shown_up_to(mark);
+            }
+            return true;
+        }
+        if self.workers_queue() {
+            self.catch_up_workers();
+        }
+        let mut moved = Vec::new();
+        for (from, to, len) in moves {
+            self.gpu_sync_bytes(from as u32, len);
+            self.gpu_sync_bytes(to as u32, len);
+            moved.resize(len, 0);
+            self.fbi.ram.read_bytes(from, &mut moved);
+            self.fbi.ram.write_bytes(to, &moved);
+            self.mirror_memory(to as u32, (to + len) as u32);
+        }
+        true
+    }
+
     /// A 2D register written: the engine runs commands into the memory.
     /// The bytes a command reads and draws into are brought up to date
     /// first, as for a program's read: the drawing queued before is done,
-    /// and what only the GPU has there is read back and turns hot, so
-    /// that a buffer of the 3D engine's blitted from every frame is drawn
-    /// in software, as one the program reads every frame is. A command
-    /// whose bytes can't be bounded reads back all of the memory without
-    /// it turning hot: the engine reads little of it, and every 3D buffer
-    /// hot would send all the drawing to software for a second. A command
-    /// over hot bytes that the GPU can't draw keeps them hot
+    /// and what only the GPU has there is read back, so that a buffer of
+    /// the 3D engine's with more than a few rows blitted from it a frame
+    /// is drawn in software, as one the program reads is (`gpu_wait`). A
+    /// command whose bytes can't be bounded reads back all of the memory
+    /// without it turning hot: the engine reads little of it, and every
+    /// 3D buffer hot would send all the drawing to software for a second.
+    /// A command over hot bytes that the GPU can't draw keeps them hot
     /// (`banshee_2d_keeps_hot`).
     pub(crate) fn banshee_2d_write(&mut self, reg: u32, data: u32) {
         let Some(b) = &self.banshee else { return };
@@ -1085,9 +1169,18 @@ impl Voodoo {
         if self.workers_queue() && !in_ring {
             self.catch_up_workers();
         }
-        self.gpu_sync(addr & self.fbi.mask, (addr & self.fbi.mask) + 4);
+        // The bytes written, first to last, and whether every byte in
+        // between is written (`gpu_sync_write`).
+        let at = addr & *self.fbi.mask;
+        let (first, last) = (mask.trailing_zeros() / 8, 4 - mask.leading_zeros() / 8);
+        if in_ring || first >= last {
+            self.gpu_sync(at, at + 4);
+        } else {
+            let whole = mask >> (8 * first) == u32::MAX >> (32 - 8 * (last - first));
+            self.gpu_sync_write(at + first, at + last, whole);
+        }
         let ram = &self.fbi.ram;
-        let fbmask = self.fbi.mask;
+        let fbmask = *self.fbi.mask;
         if mask == 0xFFFF_FFFF {
             blit2d::write(ram, addr, 4, data, fbmask);
         } else {
@@ -1107,10 +1200,7 @@ impl Voodoo {
             self.banshee_fifo_written(addr, now, effect);
         } else {
             self.display_dirty = true;
-            // The bytes written, first to last.
-            let addr = addr & fbmask;
-            let (first, last) = (mask.trailing_zeros() / 8, 4 - mask.leading_zeros() / 8);
-            self.mirror_memory(addr + first, addr + last);
+            self.mirror_memory(at + first, at + last);
         }
     }
 }

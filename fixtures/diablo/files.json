@@ -1,0 +1,17 @@
+{
+ "args": {
+  "game": {
+   "Diablo/Diablo.exe": "52d566c0a71aa7174177a729061faf26",
+   "Diablo/DiabloUI.dll": "93d962b47e773b779290eb4ab5dfe27f",
+   "Diablo/Storm.dll": "708bf70961af5e348c47eb584452f259",
+   "Diablo/Smackw32.dll": "88f5adf8046a67645a437240f6922149",
+   "Diablo/diablo.ini": "682e265bb214908e2fb455f1e6208fa8",
+   "Diablo/patch_rt.mpq": "2cc4060223126dfbb241c0c74aafb627",
+   "REGISTRY.REG": "14b5dad1198ee629eadcf80be1519df3"
+  },
+  "disc": {
+   ".": "68a388cd5a7a07867ff726329409677f",
+   "Diablo (USA) (Rerelease) (20001006).bin": "e303cf8e67b98382e673cae096fb234c"
+  }
+ }
+}

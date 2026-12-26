@@ -1,6 +1,7 @@
 //! Opening, reading, writing and closing files, and the SFT entries behind handles.
 
 use super::*;
+use crate::hostfs::Stamp;
 
 impl DiskController {
     // ========================================================================
@@ -41,9 +42,11 @@ impl DiskController {
         }
     }
 
-    /// The lowest unused entry of the file table.
+    /// The lowest unused entry of the file table, or for a Win32 open
+    /// (`win32_open_call`) of the entries past it.
     pub(super) fn free_handle(&self) -> Result<u16, u8> {
-        (FIRST_FILE..FILES)
+        let last = if self.win32_open { WIN32_FILES } else { FILES };
+        (FIRST_FILE..last)
             .find(|h| !self.open_files.contains_key(h))
             .ok_or(0x04) // Too many open files
     }
@@ -54,12 +57,18 @@ impl DiskController {
         self.mark_dirty(sft);
     }
 
+    /// Only the entries in DOS's table have a copy in memory to bring up
+    /// to date: a Win32 open's past it has none (`WIN32_FILES`).
     pub(super) fn mark_dirty(&mut self, sft: u16) {
-        self.sft_dirty |= 1u128.checked_shl(sft as u32).unwrap_or(0);
+        if sft < FILES {
+            self.sft_dirty |= 1 << sft;
+        }
     }
 
     fn mark_moved(&mut self, sft: u16) {
-        self.position_dirty |= 1u128.checked_shl(sft as u32).unwrap_or(0);
+        if sft < FILES {
+            self.position_dirty |= 1 << sft;
+        }
     }
 
     /// The entries whose copy in DOS memory is out of date since the last
@@ -86,8 +95,19 @@ impl DiskController {
 
     /// Open `filename` with access `mode`; `create` makes a missing file,
     /// as the create calls do. Opening alone never creates one: programs
-    /// probe for files by opening them read/write.
+    /// probe for files by opening them read/write. The host's time in it
+    /// counts as blocked (`hostio`).
     pub(super) fn open_or_create(&mut self, filename: &str, mode: u8, owner: u16, create: bool) -> Result<u16, u8> {
+        crate::hostio::timed(|| self.open_or_create_untimed(filename, mode, owner, create))
+    }
+
+    fn open_or_create_untimed(
+        &mut self,
+        filename: &str,
+        mode: u8,
+        owner: u16,
+        create: bool,
+    ) -> Result<u16, u8> {
         // Devices open by name, whatever the directory; there's no file to
         // create.
         if let Some(device) = self.device(filename) {
@@ -140,7 +160,7 @@ impl DiskController {
                 _ => return Err(0x0C),
             }
             let handle = self.free_handle()?;
-            let id = FileId::Named(format!("{}:\\{}", drive_letter(drive), path));
+            let id = FileId::in_memory(drive, d, &path);
             let file = self.opened(data, drive, owner, id, filename, mode);
             self.insert(handle, file);
             return Ok(handle);
@@ -186,7 +206,12 @@ impl DiskController {
         if existing.as_ref().is_some_and(|m| m.is_dir) {
             return Err(0x05);
         }
-        let writable = self.is_writable(drive);
+        // rust-dos's own files are there to read.
+        let protected = (create || mode & 0x03 != 0) && crate::own_files::protects(&path);
+        if create && protected {
+            return Err(0x05);
+        }
+        let writable = self.is_writable(drive) && !protected;
         // The access the host's handle has.
         let (read, write) = match mode & 0x03 {
             0 => (true, false),
@@ -224,6 +249,10 @@ impl DiskController {
         let reused = existing
             .as_ref()
             .and_then(|meta| self.host_dirs.closed.take(&path, read, write, meta));
+        if write && !(missing && !create) {
+            let now = existing.as_ref().map(Size::of);
+            self.host_dirs.before_change(&path, || now);
+        }
         let opened = match reused {
             Some(file) => Ok(file),
             None if missing && !create => Err(std::io::ErrorKind::NotFound.into()),
@@ -248,7 +277,11 @@ impl DiskController {
                     self.file_id(filename)
                 };
                 let written = (writable && mode & 0x03 != 0).then_some(path);
-                let data = OpenData::Host(HostFile::new(file), written);
+                let host = HostFile::new(file);
+                if create && existing.is_none() {
+                    host.note_made();
+                }
+                let data = OpenData::Host(host, written);
                 let file = self.opened(data, drive, owner, id, filename, mode);
                 self.insert(handle, file);
                 Ok(handle)
@@ -281,6 +314,17 @@ impl DiskController {
         volume.create_long(&refs(dir), leaf, 0)
     }
 
+    /// Before a call that makes a file or folder unless one is there looks
+    /// for it (CreateFile's dispositions that create, INT 21h AH=6Ch,
+    /// CopyFile), and before the shell looks for a program to start: a
+    /// name that a read of its folder less than `TRUST` ago lacked is
+    /// looked for on the host again. So a file another program made since
+    /// counts as there, and the call doesn't make it anew, and a program
+    /// copied into the folder just before its name is typed starts.
+    pub fn look_again(&self) {
+        self.host_dirs.look_again();
+    }
+
     /// INT 21h, AH=3Ch: Create File. Opens read/write, creating the file
     /// if missing. A file that was there is emptied as DOS does, but only
     /// when the program first reads, writes, seeks, resizes, stamps or
@@ -298,7 +342,7 @@ impl DiskController {
         let normalized = filename.replace('/', "\\");
         let (drive, _) = self.split_drive(&normalized).ok_or(0x03)?;
         self.check_writable(drive)?;
-        self.host_dirs.creating();
+        self.host_dirs.look_again();
         // A system directory is there already; a system file is made a
         // file of the drive's (`open_or_create`).
         if self.is_system_dir(filename) {
@@ -387,7 +431,7 @@ impl DiskController {
         if ends_in_separator(filename) {
             return Err(0x03);
         }
-        self.host_dirs.creating();
+        self.host_dirs.look_again();
         // A folder (a root among them) is no file to make, as to 3Ch:
         // access denied (05h), where a file there is file exists (50h).
         if self.device(filename).is_none() && self.is_directory(filename) {
@@ -420,7 +464,7 @@ impl DiskController {
         if ends_in_separator(dos_path) {
             return Err(0x03);
         }
-        self.host_dirs.creating();
+        self.host_dirs.look_again();
         // Before the file is replaced: a FAT image's entry may move.
         self.settle_named(dos_path);
         // A system file written becomes a file of the drive's, which
@@ -431,6 +475,11 @@ impl DiskController {
         self.make_system_dirs(dos_path);
         if let Some((drive, volume, parts)) = self.locate_fat(dos_path) {
             self.check_writable(drive)?;
+            // The volume would make the folders on the way too.
+            let folder = parts.split_last().map_or(&[][..], |(_, folder)| folder);
+            if !folder.is_empty() && !self.fat_find(&volume, folder).is_ok_and(|e| e.is_dir()) {
+                return Err(0x03);
+            }
             let (time, date) = stamp.unwrap_or_else(fat::dos_now);
             return if self.long_call {
                 volume.put_file_long(&refs(&parts), data, time, date)
@@ -451,18 +500,33 @@ impl DiskController {
         }
         // A read-only file isn't replaced, even where the host would let
         // us (root on Unix writes files without write permission).
-        if hostfs::metadata(&path).is_ok_and(|m| m.readonly) {
+        let existing = hostfs::metadata(&path).ok();
+        if existing.as_ref().is_some_and(|m| m.readonly) || crate::own_files::protects(&path) {
             return Err(0x05);
         }
         self.host_dirs.closed.drop_under(&path);
-        let written = hostfs::write(&path, data);
+        // Without a time given, the file is dated by the machine's clock,
+        // as on a disk image, where the host would date it by its own
+        // (#3206). A file that wasn't there was made then too.
+        let now: std::time::SystemTime = crate::hosttime::now().into();
+        let when = stamp.map_or(Some(now), |(time, date)| dos_to_system_time(time, date));
+        let was = existing.as_ref().map(Size::of);
+        self.host_dirs.before_change(&path, || was);
+        let written = hostfs::File::create(&path).and_then(|mut file| {
+            file.write_all(data)?;
+            file.flush()?;
+            if existing.is_none() {
+                let _ = file.set_stamp(Stamp::Created, now);
+            }
+            if let Some(when) = when {
+                let _ = file.set_modified(when);
+            }
+            Ok(())
+        });
         self.host_dirs.changed();
         self.host_dirs.touched(&path);
         self.host_aliases.touched(&path);
         written.map_err(|_| 0x05)?;
-        if let Some(when) = stamp.and_then(|(time, date)| dos_to_system_time(time, date)) {
-            let _ = OpenOptions::new().write(true).open(&path).and_then(|f| f.set_modified(when));
-        }
         Ok(())
     }
 
@@ -508,10 +572,17 @@ impl DiskController {
             return Err(self.missing_error(filename));
         }
         self.check_writable(drive)?;
+        if crate::own_files::protects(&path) {
+            return Err(0x05);
+        }
         self.host_dirs.closed.drop_under(&path);
+        self.host_dirs.before_change(&path, || Size::at(&path));
         let removed = hostfs::remove_file(&path);
         self.host_dirs.changed();
         self.host_dirs.touched(&path);
+        if removed.is_ok() {
+            self.host_dirs.removed(&path);
+        }
         self.host_aliases.touched(&path);
         removed.map_err(|_| 0x05)
     }
@@ -575,9 +646,9 @@ impl DiskController {
                 volume.find(&to_parts).ok().and_then(|e| e.at)
             };
             // The entry may have moved to other slots: the handles open on
-            // it (which msvcrt's rename and mmioRename don't refuse) follow
-            // it, or their writes would land in the slots it left, which
-            // may now hold its long name entries.
+            // it (which mmioRename doesn't refuse) follow it, or their
+            // writes would land in the slots it left, which may now hold
+            // its long name entries.
             if let (Some(old), Some(new)) = (found.at, moved_to)
                 && old != new
             {
@@ -626,6 +697,7 @@ impl DiskController {
         // finds the source there as it finds any other file, and fails,
         // as it does on a disk image. It cuts the name to 8.3, and a file
         // of that name is the destination too (`cut_name_taken`).
+        self.host_dirs.look_again();
         let existing = self.find_existing_child(&parent, leaf);
         let recased = self.long_call && existing.as_ref().is_some_and(|e| parent.join(e) == source);
         let itself = recased || self.file_id(to) == source_id;
@@ -637,6 +709,9 @@ impl DiskController {
             return Err(0x05);
         }
         let target = parent.join(self.entry_name(leaf));
+        if [&source, &target].iter().any(|path| crate::own_files::protects_name(path)) {
+            return Err(0x05);
+        }
         self.host_dirs.closed.drop_under(&source);
         self.host_dirs.closed.drop_under(&target);
         // A name no entry has may still be one the host knows: a Windows
@@ -655,6 +730,7 @@ impl DiskController {
         if host_short && hostfs::exists(&aside) {
             return Err(0x05);
         }
+        self.host_dirs.before_change(&source, || Size::at(&source));
         let renamed = if host_short {
             hostfs::rename(&source, &aside).and_then(|()| {
                 hostfs::rename(&aside, &target).inspect_err(|_| {
@@ -666,6 +742,7 @@ impl DiskController {
         };
         self.host_dirs.changed();
         if renamed.is_ok() {
+            crate::own_files::forget_folders();
             let from_leaf = from.rsplit(['\\', '/', ':']).next().unwrap_or(from);
             let from_leaf = self.dos_component(from_leaf);
             self.host_dirs.renamed(&source, &target, &from_leaf, leaf);
@@ -674,6 +751,7 @@ impl DiskController {
             if let (FileId::Host(old), FileId::Host(new)) = (source_id, self.file_id(to)) {
                 self.moved_files(Self::host_files_moved(&old, &new));
             }
+            self.written_files_moved(&source, &target);
             // A folder's entries keep their aliases wherever it goes.
             self.host_aliases.moved(&source, &target);
             self.host_aliases.touched(&source);
@@ -690,7 +768,17 @@ impl DiskController {
         let open = self.open_files.get(&handle).ok_or(0x06)?;
         let modified = match &open.data {
             OpenData::Host(f, _) => f.modified(),
-            OpenData::Memory(..) => return Ok((MEMORY_TIME, MEMORY_DATE)),
+            OpenData::Memory(..) => {
+                // A fetched file has its own date; the others, made in
+                // memory, the drive's.
+                return Ok(match &open.id {
+                    FileId::Named(name) | FileId::Disc(_, name) => match self.virtual_file(name) {
+                        Some(Node::Fetched(file)) => (file.time, file.date),
+                        _ => (MEMORY_TIME, MEMORY_DATE),
+                    },
+                    _ => (MEMORY_TIME, MEMORY_DATE),
+                });
+            }
             OpenData::Image(_, extent, _) => return Ok((extent.time, extent.date)),
             OpenData::Fat { volume, at, .. } => {
                 let entry = volume.reload(*at)?;
@@ -698,11 +786,90 @@ impl DiskController {
             }
             OpenData::Device(_) => None,
         };
-        let t: DateTime<Local> = modified.map_or_else(crate::hosttime::now, DateTime::from);
-        let time = (t.hour() << 11 | t.minute() << 5 | (t.second() / 2)) as u16;
-        let year = (t.year().max(1980) - 1980) as u32;
-        let date = (year << 9 | t.month() << 5 | t.day()) as u16;
+        let (time, date, _) = dos_time(modified);
         Ok((time, date))
+    }
+
+    /// The host files that the guest changed through a handle still open
+    /// (`HostFile::written`), each with the time of its last change by
+    /// the machine's clock: a search lists such a file with the time its
+    /// handle gives, where the host has the time by its own clock until
+    /// the file is closed.
+    pub(super) fn written_times(&self) -> Vec<(PathBuf, std::time::SystemTime)> {
+        self.open_files
+            .values()
+            .filter_map(|open| match &open.data {
+                OpenData::Host(file, Some(at)) => Some((at.clone(), file.written_time()?)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// INT 21h AX=5704h and 5706h: when an open file was last opened, or
+    /// made, as DOS time, DOS date and hundredths of a second (0 to 199,
+    /// in units of 10 ms). A file on a disk image keeps them in its
+    /// directory entry, which has only the date of the last opening, and
+    /// a host file as the host's times. A file with none of its own, in
+    /// memory, in an image's extent, a device, or a host file whose host
+    /// or backend keeps no such time, gives its last change, so that it
+    /// isn't made after it was last changed.
+    pub fn file_stamp(&self, handle: u16, which: Stamp) -> Result<(u16, u16, u8), u8> {
+        let open = self.open_files.get(&handle).ok_or(0x06)?;
+        let at = match &open.data {
+            OpenData::Host(f, _) => f.stamp(which).or_else(|| f.modified()),
+            OpenData::Fat { volume, at, .. } => {
+                let s = volume.stamps(*at)?;
+                let word = |i: usize| u16::from_le_bytes([s[i], s[i + 1]]);
+                return Ok(match which {
+                    Stamp::Accessed => (0, word(5), 0),
+                    Stamp::Created => (word(1), word(3), s[0]),
+                });
+            }
+            _ => {
+                let (time, date) = self.file_time(handle)?;
+                return Ok((time, date, 0));
+            }
+        };
+        let (time, date, hundredths) = dos_time(at);
+        Ok(match which {
+            Stamp::Accessed => (0, date, 0),
+            Stamp::Created => (time, date, hundredths),
+        })
+    }
+
+    /// INT 21h AX=5705h and 5707h: set when an open file was last opened
+    /// (the date only), or made. As with `set_file_time`, a file on a disk
+    /// image keeps them in its directory entry, and a host file opened for
+    /// writing as the host's times, where the host lets them be set.
+    pub fn set_file_stamp(
+        &mut self,
+        handle: u16,
+        which: Stamp,
+        (time, date, hundredths): (u16, u16, u8),
+    ) -> Result<(), u8> {
+        self.settle(handle);
+        match &self.open_files.get(&handle).ok_or(0x06u8)?.data {
+            OpenData::Fat { volume, at, .. } => volume.set_stamps(*at, |s| match which {
+                Stamp::Accessed => s[5..7].copy_from_slice(&date.to_le_bytes()),
+                Stamp::Created => {
+                    s[0] = hundredths;
+                    s[1..3].copy_from_slice(&time.to_le_bytes());
+                    s[3..5].copy_from_slice(&date.to_le_bytes());
+                }
+            }),
+            OpenData::Host(f, Some(_)) => {
+                let time = if which == Stamp::Accessed { 0 } else { time };
+                if let Some(mut t) = dos_to_system_time(time, date) {
+                    if which == Stamp::Created {
+                        t += std::time::Duration::from_millis(u64::from(hundredths) * 10);
+                    }
+                    // A host that refuses keeps the file's own time.
+                    let _ = f.set_stamp(which, t);
+                }
+                Ok(())
+            }
+            _ => Ok(()),
+        }
     }
 
     /// INT 21h AX=5701h: set the time and date of an open file. A file
@@ -716,8 +883,10 @@ impl DiskController {
         self.settle(handle);
         match &self.open_files.get(&handle).ok_or(0x06u8)?.data {
             OpenData::Fat { volume, at, .. } => volume.set_time(*at, time, date),
-            OpenData::Host(f, Some(_)) => {
+            OpenData::Host(f, Some(path)) => {
                 if let Some(t) = dos_to_system_time(time, date) {
+                    // A search's listing has the file's time.
+                    self.host_dirs.touched(path);
                     // A host that refuses keeps the file's own time, as
                     // before.
                     let _ = f.set_modified(t);
@@ -741,6 +910,15 @@ impl DiskController {
         true
     }
 
+    /// How many files that programs have open on `drive` close when the
+    /// drive is mounted again (`close_drive_files`).
+    pub fn files_open_on(&self, drive: u8) -> usize {
+        self.open_files
+            .iter()
+            .filter(|&(&sft, open)| Self::goes_with_drive(sft, open, drive))
+            .count()
+    }
+
     /// A handle (or FCB) that referred to the open file `sft` is closed
     /// (INT 21h AH=3Eh): the file closes with the last of them, but the
     /// standard devices stay. False if it isn't open.
@@ -758,6 +936,7 @@ impl DiskController {
             {
                 self.host_dirs.touched(&path);
                 if file.wrote.get() {
+                    file.stamp_written();
                     self.host_dirs.closed.keep(path, file.file, mode & 0x03 != 1);
                 }
             }
@@ -799,7 +978,9 @@ impl DiskController {
         let gone: Vec<u16> =
             self.open_files.iter().filter(|(_, f)| f.fcb && f.owner == owner).map(|(&sft, _)| sft).collect();
         for sft in gone {
-            self.open_files.remove(&sft);
+            if let Some(open) = self.open_files.remove(&sft) {
+                open.stamp_written();
+            }
             self.forget_locks(sft);
             self.mark_dirty(sft);
         }
@@ -812,14 +993,22 @@ impl DiskController {
     /// booted next writes its disks without the guest's file calls, which
     /// would otherwise close them.
     pub fn close_all_files(&mut self) {
+        for open in self.open_files.values() {
+            open.stamp_written();
+        }
         self.open_files.clear();
         self.host_dirs.closed.clear();
         self.locks.clear();
         self.open_standard_devices();
     }
 
-    // INT 21h, AH=3Fh: Read from File
+    // INT 21h, AH=3Fh: Read from File. The host's time in it counts as
+    // blocked (`hostio`).
     pub fn read_file(&mut self, handle: u16, count: usize) -> Result<Vec<u8>, u16> {
+        crate::hostio::timed(|| self.read_file_untimed(handle, count))
+    }
+
+    fn read_file_untimed(&mut self, handle: u16, count: usize) -> Result<Vec<u8>, u16> {
         self.settle(handle);
         self.mark_moved(handle);
         if let Some(open) = self.open_files.get_mut(&handle) {
@@ -991,6 +1180,17 @@ impl DiskController {
         let _ = self.seek_file(handle, was as i64, 0);
         result
     }
+}
+
+/// A host time (or now, for none) as DOS time, DOS date and hundredths
+/// of a second past the 2-second step of the time (0 to 199).
+fn dos_time(at: Option<std::time::SystemTime>) -> (u16, u16, u8) {
+    let t: DateTime<Local> = at.map_or_else(crate::hosttime::now, DateTime::from);
+    let time = (t.hour() << 11 | t.minute() << 5 | (t.second() / 2)) as u16;
+    let year = (t.year().max(1980) - 1980) as u32;
+    let date = (year << 9 | t.month() << 5 | t.day()) as u16;
+    let hundredths = (t.second() % 2 * 100 + t.timestamp_subsec_millis() / 10) as u8;
+    (time, date, hundredths)
 }
 
 /// The host's time a DOS time and date give as the host's local time,

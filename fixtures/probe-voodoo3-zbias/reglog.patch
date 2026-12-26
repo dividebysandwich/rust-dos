@@ -1,0 +1,134 @@
+diff --git a/src/voodoo/setup.rs b/src/voodoo/setup.rs
+index a619c7fa..63ed69d0 100644
+--- a/src/voodoo/setup.rs
++++ b/src/voodoo/setup.rs
+@@ -17,6 +17,21 @@ fn round_coordinate(value: f32) -> i32 {
+     result + (value - result as f32 > 0.5) as i32
+ }
+ 
++/// LOCAL DIAGNOSTIC: a line in RUST_DOS_LOCAL_VOODOO_LOG's file. Each
++/// line is written at once, as the program is ended from outside.
++pub(super) fn local_log(line: impl FnOnce() -> String) {
++    use std::io::Write;
++    static LOG: std::sync::OnceLock<Option<std::sync::Mutex<std::fs::File>>> = std::sync::OnceLock::new();
++    let log = LOG.get_or_init(|| {
++        let path = std::env::var_os("RUST_DOS_LOCAL_VOODOO_LOG")?;
++        Some(std::sync::Mutex::new(std::fs::File::create_new(path).expect("a new log file")))
++    });
++    if let Some(file) = log {
++        let text = line() + "\n";
++        file.lock().unwrap().write_all(text.as_bytes()).expect("the log");
++    }
++}
++
+ impl Voodoo {
+     /// The word offset of a colour buffer, or None for a reserved choice.
+     pub(super) fn color_buffer(&self, select: u32) -> Option<usize> {
+@@ -124,6 +139,16 @@ impl Voodoo {
+             }
+         }
+ 
++        local_log(|| {
++            let (f, r) = (&self.fbi, &self.reg);
++            format!(
++                "T fbz={:08X} za={:08X} path={:08X} alpha={:08X} fog={:08X} setup={:08X} rgb={},{},{} drgb={},{},{},{},{},{} \
++                 z={},{},{} w={},{},{} a={},{} b={},{} c={},{}",
++                r[FBZ_MODE], r[ZA_COLOR], r[FBZ_COLOR_PATH], r[ALPHA_MODE], r[FOG_MODE], r[S_SETUP_MODE],
++                f.startr, f.startg, f.startb, f.drdx, f.drdy, f.dgdx, f.dgdy, f.dbdx, f.dbdy,
++                f.startz, f.dzdx, f.dzdy, f.startw, f.dwdx, f.dwdy, f.ax, f.ay, f.bx, f.by, f.cx, f.cy
++            )
++        });
+         let Some(dest) = self.color_buffer((self.reg[FBZ_MODE] >> 14) & 3) else { return };
+         self.hold_shown(dest);
+ 
+diff --git a/src/voodoo/tsu.rs b/src/voodoo/tsu.rs
+index 26034bdc..a02dd813 100644
+--- a/src/voodoo/tsu.rs
++++ b/src/voodoo/tsu.rs
+@@ -237,6 +237,15 @@ impl Voodoo {
+                 (t.startt, t.dtdx, t.dtdy) = tc;
+             }
+         }
++        super::setup::local_log(|| {
++            let v = self.svert.map(|v| {
++                format!(
++                    "z={:08X} wb={:08X} w0={:08X} rgba={},{},{},{}",
++                    v.z.to_bits(), v.wb.to_bits(), v.w0.to_bits(), v.r, v.g, v.b, v.a
++                )
++            });
++            format!("S setup={mode:08X} | {} | {} | {}", v[0], v[1], v[2])
++        });
+         self.triangle();
+     }
+ }
+diff --git a/src/win32/ddraw/d3d/hal/voodoo.rs b/src/win32/ddraw/d3d/hal/voodoo.rs
+index d8a33f9c..76771a03 100644
+--- a/src/win32/ddraw/d3d/hal/voodoo.rs
++++ b/src/win32/ddraw/d3d/hal/voodoo.rs
+@@ -290,7 +290,7 @@ pub fn bind(cpu: &mut Cpu, d: &Device, setup: &Setup) -> Option<Card> {
+     api::clip_window(cpu, left, top, right.max(left), bottom.max(top));
+     api::cull_mode(cpu, api::CULL_DISABLE);
+     api::color_mask(cpu, !d.color_off, false);
+-    api::depth_bias_level(cpu, d.depth_bias);
++    api::depth_bias_level(cpu, local_level(d));
+     api::chromakey_mode(cpu, api::CHROMAKEY_DISABLE);
+     // 3dfx's OpenGL driver draws through their Glide 3, whose
+     // grDitherMode on a Banshee or Voodoo3 is its own
+@@ -383,7 +383,8 @@ pub fn bind(cpu: &mut Cpu, d: &Device, setup: &Setup) -> Option<Card> {
+                 api::DEPTHBUFFER_ZBUFFER
+             };
+             api::depth_buffer_mode(cpu, mode);
+-            api::depth_buffer_function(cpu, compare(d.state(RS_ZFUNC)));
++            let func = if local_zbias(d) == "always" { 8 } else { d.state(RS_ZFUNC) };
++            api::depth_buffer_function(cpu, compare(func));
+             api::depth_mask(cpu, d.state(RS_ZWRITEENABLE) != 0);
+         }
+         _ => {
+@@ -395,7 +396,10 @@ pub fn bind(cpu: &mut Cpu, d: &Device, setup: &Setup) -> Option<Card> {
+     // Blending.
+     let mut source = api::BLEND_ONE;
+     if d.state(RS_ALPHABLENDENABLE) != 0 {
+-        let (src, dst) = blend(d.state(RS_SRCBLEND), d.state(RS_DESTBLEND));
++        let (mut src, mut dst) = blend(d.state(RS_SRCBLEND), d.state(RS_DESTBLEND));
++        if local_zbias(d) == "skip" {
++            (src, dst) = (api::BLEND_ZERO, api::BLEND_ONE);
++        }
+         source = src;
+         api::alpha_blend_function(cpu, src, dst, api::BLEND_ONE, api::BLEND_ZERO);
+     } else {
+@@ -540,6 +544,35 @@ pub fn bind(cpu: &mut Cpu, d: &Device, setup: &Setup) -> Option<Card> {
+     Some(card)
+ }
+ 
++/// LOCAL DIAGNOSTIC: choice (a) with RUST_DOS_LOCAL_ZBIAS_A=1.
++fn local_level(d: &Device) -> i16 {
++    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++    if *ON.get_or_init(|| std::env::var("RUST_DOS_LOCAL_ZBIAS_A").is_ok_and(|v| v == "1")) {
++        (d.depth_bias as i32).wrapping_sub(d.state(47) as i32) as i16
++    } else {
++        d.depth_bias
++    }
++}
++
++/// LOCAL DIAGNOSTIC: what RUST_DOS_LOCAL_ZBIAS does with this draw.
++fn local_zbias(d: &Device) -> &'static str {
++    static MODE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
++    let mode = MODE.get_or_init(|| std::env::var("RUST_DOS_LOCAL_ZBIAS").unwrap_or_default());
++    if d.state(47) == 0 || d.state(RS_ALPHABLENDENABLE) == 0 {
++        return "";
++    }
++    let group = match (d.state(RS_SRCBLEND), d.state(RS_DESTBLEND)) {
++        (1, 4) => "mult",
++        (5, 6) => "alpha",
++        _ => return "",
++    };
++    match mode.split_once('-') {
++        Some(("skip", g)) if g == group => "skip",
++        Some(("always", g)) if g == group => "always",
++        _ => "",
++    }
++}
++
+ fn local() -> u32 {
+     api::COMBINE_FUNCTION_LOCAL
+ }

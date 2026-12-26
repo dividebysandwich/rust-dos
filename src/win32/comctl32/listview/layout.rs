@@ -374,7 +374,10 @@ pub(super) fn metrics(cpu: &mut Cpu, hwnd: u32, lv: &ListView, s: &Shape) -> Met
     }
 }
 
-/// LISTVIEW_GetItemBox: item `i`'s box in the client area.
+/// LISTVIEW_GetItemBox: item `i`'s box in the client area. The parent
+/// of an owner-drawn report draws all of it: the rectangle that
+/// LVM_GETITEMRECT gives for LVIR_BOUNDS, from the row's left edge
+/// (fixtures/probe-listview-owner-draw).
 pub(super) fn item_box(cpu: &mut Cpu, hwnd: u32, lv: &ListView, i: i32) -> Rect {
     let o = origin(cpu, hwnd, lv);
     let p = item_origin(cpu, lv, i);
@@ -383,14 +386,16 @@ pub(super) fn item_box(cpu: &mut Cpu, hwnd: u32, lv: &ListView, i: i32) -> Rect 
         s.text.clear();
     }
     let b = metrics(cpu, hwnd, lv, &s).bounds;
-    let full_row = lv.view == LV_VIEW_DETAILS
+    let report = lv.view == LV_VIEW_DETAILS;
+    let owner_draw = report && lv.style & LVS_OWNERDRAWFIXED != 0;
+    let full_row = report
         && lv.ex_style & LVS_EX_FULLROWSELECT != 0
         && header::order_of(cpu, lv.header)
             .first()
             .copied()
             .unwrap_or(0)
             != 0;
-    if full_row {
+    if owner_draw || full_row {
         b.offset(o.0, p.1 + o.1)
     } else {
         b.offset(p.0 + o.0, p.1 + o.1)
@@ -419,6 +424,16 @@ pub(super) fn item_rect(
     }
     let m = metrics(cpu, hwnd, lv, &s);
     let r = match code {
+        // In Explorer the rectangle includes the 8-pixel gutters
+        // and the top padding around the 32 by 32 icon.
+        LVIR_ICON if lv.view == LV_VIEW_ICON && user32::group::is_host(cpu, lv.notify) => {
+            Rect::new(
+                m.icon.left - 8,
+                m.icon.top - ICON_TOP_PADDING,
+                m.icon.right + 8,
+                m.icon.bottom,
+            )
+        }
         LVIR_ICON => m.icon,
         LVIR_LABEL => m.label,
         LVIR_BOUNDS => m.bounds,

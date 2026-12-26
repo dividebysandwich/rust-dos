@@ -41,10 +41,11 @@ pub const EXIT_WATCHED: u32 = 11;
 /// it.
 pub const EXIT_AFTER: u32 = 12;
 /// The instruction starts in the page's last 15 bytes, and with paging the
-/// TLB doesn't hold the next page, which the interpreter's fetch looks up
-/// (and may walk the page tables for), or one that runs on into that page
-/// finds it mapped elsewhere or its bytes there written to: the
-/// instruction didn't run (see `BlockData::in_tail`, `BlockData::crosses`).
+/// TLB doesn't hold its page or the next one, which the interpreter's
+/// fetch looks up (and may walk the page tables for), or has its page
+/// elsewhere now, or an instruction that runs on into the next page finds
+/// that mapped elsewhere or its bytes there written to: the instruction
+/// didn't run (see `BlockData::in_tail`, `BlockData::crosses`).
 pub const EXIT_NEXT_PAGE: u32 = 13;
 /// Done, EIP set, but the block loaded a segment register that is no
 /// longer flat or plain as the blocks it links to were translated for
@@ -61,6 +62,11 @@ pub const EXIT_FAR_ENV: u32 = 15;
 /// guest's arithmetic flags are in the context's `flags`, not yet in the
 /// CPU.
 pub const EXIT_FLAGS: u32 = 1 << 16;
+/// How far from the timer deadline the instruction count may be after a
+/// store the bus charged time for (video memory's, `bus::video_bus`)
+/// before the code asks `jit_smc_check` whether the rest of the block
+/// still fits: a block's most instructions.
+pub const NEAR_DEADLINE: u64 = super::MAX_BLOCK as u64;
 
 /// A memory operand handle at or above this is `SLOW + slot`: the operand
 /// isn't plain RAM in one page, and loads and stores go through
@@ -83,8 +89,9 @@ pub struct JitCtx {
     /// `x64::Thunk`): early in the context, where the code reaches them
     /// with a byte's displacement.
     pub thunks: [usize; THUNKS],
-    /// Set where a store hit the running block's later bytes (x86-64):
-    /// within a byte's displacement too, for the check after each store.
+    /// Set where a store hit the running block's later bytes, or took bus
+    /// time near the timer deadline (`NEAR_DEADLINE`) (x86-64): within a
+    /// byte's displacement too, for the check after each store.
     pub smc: u8,
     /// `jit_revalidate`.
     pub revalidate: usize,
@@ -206,10 +213,15 @@ pub struct JitCtx {
     /// For a write into a page with `PAGE_COUNT`: a ToadForce's counts
     /// of the writes to each page, the generation and the first page's
     /// (null without its host renderer), and the surfaces ahead on the
-    /// host whose written bytes the code notes (`PAGE_NOTE`).
+    /// host whose written bytes the code notes (`PAGE_NOTE_SHIFT`).
     pub card_generation: *mut u64,
     pub card_counts: *mut u64,
     pub card_notes: [NoteSlot; NOTES],
+    /// The offset in the card's memory that `cycles=auto` counts the
+    /// picture's bytes from (`Activity::video_write`'s offsets): 0 for the
+    /// VESA frame buffer, whose offsets are video memory's, the desktop's
+    /// first byte for a Banshee's, whose are the desktop's.
+    pub card_origin: u32,
     /// Whether a write the bus makes into the frame buffer can let the
     /// code write it, wherever it is (`card_state` after it): commands
     /// are queued.
@@ -217,10 +229,18 @@ pub struct JitCtx {
     card_map: Vec<u8>,
     /// What `card_map` was made for.
     card_key: Option<CardKey>,
+    /// The count of changes (`voodoo::watch`) when `card_key` was made
+    /// from a Banshee's answer, which stays while the count does. None
+    /// while `card_key` is another.
+    banshee_epoch: Option<u64>,
 }
 
 /// What `card_state` found: a Banshee's or Voodoo3's memory
 /// (`Bus::banshee_direct`) or the VESA frame buffer (`Bus::lfb_direct`).
+/// There is one, in the `JitCtx`, which `card_state` compares with what
+/// it finds each time: boxing the frame buffer's, which names up to
+/// `lfb::AHEAD` surfaces, would allocate on each call instead.
+#[allow(clippy::large_enum_variant)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum CardKey {
     Banshee(u32, Direct),
@@ -251,12 +271,14 @@ const NO_SLOT: NoteSlot = NoteSlot {
 
 /// What a byte of `JitCtx::card_pages` allows on its page: the code
 /// writes the bytes itself, it reads them itself, and with `PAGE_COUNT`
-/// a write also counts as the VESA frame buffer's writes count (bytes
-/// for `cycles=auto` within a burst, a ToadForce's page counts), with
-/// `PAGE_SHOWN` as bytes of the picture `cycles=auto` knows. Bits 4 to
-/// 6 hold the number (from 1) of the `card_notes` slot whose surface a
-/// write's bytes go into, noted there. `PAGE_RETRY`: a write through the
-/// bus there can let the code write the page (`card_state` after it).
+/// a write also counts as the VESA frame buffer's and a Banshee's
+/// desktop's writes count (bytes for `cycles=auto` within a burst, a
+/// ToadForce's page counts), with `PAGE_SHOWN` as bytes of the picture
+/// `cycles=auto` knows. Bits 4 to 6 hold the number (from 1) of the
+/// `card_notes` slot whose surface a write's bytes go into, noted there.
+/// `PAGE_RETRY`: a write through the bus there can let the code write
+/// the page (`card_state` after it), or in a Banshee's memory a read or
+/// write can let it read or write it (`card_granted`).
 pub const PAGE_WRITE: u8 = 1;
 pub const PAGE_READ: u8 = 2;
 pub const PAGE_COUNT: u8 = 4;
@@ -276,17 +298,42 @@ const _: () = assert!(NOTES < 8);
 /// picture shown (writes to devices and ports and reads of ports, by the
 /// code or by handlers). A Banshee's or Voodoo3's memory comes first
 /// (`Bus::banshee_direct`), then the VESA frame buffer
-/// (`Bus::lfb_direct`). The pages a write does more for than the code
-/// does stay the bus's: a Banshee's desktop shown and command rings
-/// (`Direct::kept`), the frame buffer's picture shown
+/// (`Bus::lfb_direct`). The code counts a write into a Banshee's desktop
+/// shown for `cycles=auto` itself on the desktop's whole pages
+/// (`Direct::shown`), as it does the frame buffer's. The pages a write
+/// does more for than the code does stay the bus's: a Banshee's command
+/// rings (`Direct::kept`), the desktop's partial pages and, while it says
+/// so page by page, the pages whose reads or writes it hasn't said are
+/// only the bytes (`Direct::grants`), the frame buffer's picture shown
 /// (`LfbDirect::shown`) and the partial pages of the one `cycles=auto`
 /// counts, and pages where a ToadForce's host has newer pixels the code
 /// can't note.
+///
+/// The answer for a Banshee or Voodoo3 stays as it was while nothing it
+/// depends on changed: that is, while the count of changes to the fields
+/// `Bus::banshee_direct` reads stays the same (`voodoo::watch`). It is
+/// asked about a million times a second in Quake II, and the fields lie
+/// far apart in the card's and the bus's state, so reading them each
+/// time took 6 % of the emulator's thread. A debug build asks each time
+/// and checks the kept answer.
 pub fn card_state(cpu: &mut Cpu, ctx: &mut JitCtx) {
     if !cfg!(target_arch = "x86_64") {
         return;
     }
-    let key = match cpu.bus.banshee_direct() {
+    let epoch = crate::voodoo::watch::epoch();
+    if ctx.banshee_epoch == Some(epoch) {
+        debug_assert_eq!(
+            ctx.card_key,
+            cpu.bus.banshee_direct().map(|(bar1, direct)| CardKey::Banshee(bar1, direct)),
+            "a field banshee_direct reads changed without moving the count (voodoo::watch)"
+        );
+        return;
+    }
+    let banshee = cpu.bus.banshee_direct();
+    // The answer is kept only while it is a Banshee's: otherwise the
+    // frame buffer's, which the count doesn't cover, is asked for.
+    ctx.banshee_epoch = banshee.is_some().then_some(epoch);
+    let key = match banshee {
         Some((bar1, direct)) => Some(CardKey::Banshee(bar1, direct)),
         None => cpu.bus.lfb_direct().map(CardKey::Lfb),
     };
@@ -312,58 +359,158 @@ pub fn card_state(cpu: &mut Cpu, ctx: &mut JitCtx) {
         Some(CardKey::Banshee(bar1, direct)) => {
             ctx.card_base = direct.base;
             ctx.card_lo = bar1;
+            ctx.card_generation = std::ptr::null_mut();
+            ctx.card_counts = std::ptr::null_mut();
+            ctx.card_notes = [NO_SLOT; NOTES];
+            ctx.card_origin = direct.shown.0;
             make_card_map(ctx, direct.len, 0, &direct.kept);
+            counted_pages(&mut ctx.card_map, direct.shown, DESKTOP);
             ctx.card_retry = false;
+            if direct.grants.is_some() {
+                // Only the pages the card says, and the others may become
+                // so after an access through the bus (`card_granted`).
+                let map = &mut ctx.card_map;
+                cpu.bus.banshee_grants(|grants| {
+                    for (flags, grant) in map.iter_mut().zip(grants.chain(std::iter::repeat(0))) {
+                        *flags = granted(*flags, grant);
+                    }
+                });
+            }
         }
         Some(CardKey::Lfb(direct)) => {
             ctx.card_base = direct.base;
             ctx.card_lo = direct.lo;
             ctx.card_generation = direct.generation;
             ctx.card_counts = direct.counts;
+            ctx.card_origin = 0;
             make_card_map(ctx, direct.len, PAGE_COUNT, &[direct.shown]);
             ctx.card_retry = false;
             // The bytes `cycles=auto` counts as the picture's: on its
             // whole pages the code counts them too, the others are the
             // bus's.
-            let (start, end) = direct.counted;
-            if let Some((first, last)) = page_span(start, end, ctx.card_map.len()) {
-                for (i, flags) in ctx.card_map[first..=last].iter_mut().enumerate() {
-                    let at = ((first + i) << 12) as u64;
-                    if at >= start as u64 && at + 0x1000 <= end as u64 {
-                        *flags |= PAGE_SHOWN;
-                    } else {
-                        *flags &= !PAGE_WRITE;
-                    }
-                }
-            }
+            counted_pages(&mut ctx.card_map, direct.counted, PAGE_SHOWN);
             ctx.card_notes = [NO_SLOT; NOTES];
-            for (i, note) in direct.notes[..direct.ahead].iter().enumerate() {
-                ctx.card_notes[i] = NoteSlot {
-                    start: note.start,
-                    len: note.end.saturating_sub(note.start),
-                    bits: note.bits,
-                    any: note.any,
-                    _pad: 0,
-                };
-                let Some((first, last)) = page_span(note.start, note.end, ctx.card_map.len()) else {
+            // The surfaces with a slot, and the others without.
+            let noted = direct.ahead.min(NOTES);
+            let slotted = direct.notes[..noted].iter().map(|n| (n.start, n.end, Some(n)));
+            let rest = direct.rest[..direct.ahead - noted].iter().map(|&(s, e)| (s, e, None));
+            for (i, (start, end, note)) in slotted.chain(rest).enumerate() {
+                if let Some(note) = note {
+                    ctx.card_notes[i] = NoteSlot {
+                        start,
+                        len: end.saturating_sub(start),
+                        bits: note.bits,
+                        any: note.any,
+                        _pad: 0,
+                    };
+                }
+                let Some((first, last)) = page_span(start, end, ctx.card_map.len()) else {
                     continue;
                 };
                 for page in &mut ctx.card_map[first..=last] {
                     // The bus answers reads with the host's pixels. A
-                    // write is noted where one surface has the page and
-                    // its bits are there.
+                    // write is noted where one surface with a slot has
+                    // the page and its bits are there.
                     *page &= !PAGE_READ;
-                    if note.bits.is_null() {
+                    match note {
+                        // Without a slot, the bus notes its bytes.
+                        None => *page &= !PAGE_WRITE,
                         // The bus's first write there makes them.
-                        *page = *page & !PAGE_WRITE | PAGE_RETRY;
-                    } else if *page >> PAGE_NOTE_SHIFT & 7 != 0 {
-                        *page &= !PAGE_WRITE;
-                    } else {
-                        *page |= (i as u8 + 1) << PAGE_NOTE_SHIFT;
+                        Some(n) if n.bits.is_null() => *page = *page & !PAGE_WRITE | PAGE_RETRY,
+                        Some(_) if *page >> PAGE_NOTE_SHIFT & 7 != 0 => *page &= !PAGE_WRITE,
+                        Some(_) => *page |= (i as u8 + 1) << PAGE_NOTE_SHIFT,
                     }
                 }
             }
         }
+    }
+}
+
+/// What a page whose byte of `card_map` would be `flags` with every page
+/// of a Banshee's memory the code's allows with `grant` from the card
+/// (`Voodoo::banshee_grant`): `PAGE_RETRY` where it allows less.
+fn granted(flags: u8, grant: u8) -> u8 {
+    use crate::voodoo::tracker::{DIRECT_READ, DIRECT_WRITE};
+    let mut allowed = 0;
+    if grant & DIRECT_READ != 0 {
+        allowed |= PAGE_READ;
+    }
+    if grant & DIRECT_WRITE != 0 {
+        allowed |= PAGE_WRITE;
+    }
+    let denied = flags & (PAGE_READ | PAGE_WRITE) & !allowed;
+    if denied != 0 {
+        flags & !denied | PAGE_RETRY
+    } else {
+        flags
+    }
+}
+
+/// A read or write through the bus of the page with physical address
+/// `phys` in a Banshee's memory, which the card lets the code use page by
+/// page (`Direct::grants`): what the card allows there now. A page it
+/// allows nothing more on stays as it is, and a page that lost something
+/// makes the whole map again.
+fn card_granted(cpu: &mut Cpu, ctx: &mut JitCtx, phys: u32) {
+    if card_page(ctx, phys) & PAGE_RETRY == 0 {
+        return;
+    }
+    let Some(CardKey::Banshee(bar1, direct)) = ctx.card_key else {
+        return;
+    };
+    let at = phys.wrapping_sub(bar1);
+    let Some((grant, generation)) = cpu.bus.banshee_grant(at) else {
+        return;
+    };
+    if direct.grants != Some(generation) {
+        card_state(cpu, ctx);
+        return;
+    }
+    let page = at as usize >> 12;
+    // The page as the map has it with every page allowed.
+    let whole = (page as u64 + 1) << 12 <= direct.len as u64;
+    let kept = direct.kept.iter().any(|&(start, end)| {
+        page_span(start, end, ctx.card_map.len()).is_some_and(|(a, b)| (a..=b).contains(&page))
+    });
+    let flags = PAGE_READ | if whole && !kept { PAGE_WRITE } else { 0 };
+    let flags = counted_page(flags, page, direct.shown, ctx.card_map.len(), DESKTOP);
+    if let Some(f) = ctx.card_map.get_mut(page) {
+        *f = granted(flags, grant);
+    }
+}
+
+/// What a write into a Banshee's desktop shown (`Direct::shown`) counts
+/// as on the desktop's whole pages: bytes for `cycles=auto` and the
+/// picture's (`counted_page`).
+const DESKTOP: u8 = PAGE_COUNT | PAGE_SHOWN;
+
+/// What page `page` of a map of `pages` allows with `flags`, given the
+/// bytes (start, end) whose writes count as the picture's for
+/// `cycles=auto`: a Banshee's desktop shown, or the part of the VESA
+/// frame buffer `LfbDirect::counted` names. On their whole pages a write
+/// counts with `add` (`PAGE_SHOWN` and on), which the code does itself
+/// (`x64::card_count`); their partial pages are the bus's to write, which
+/// counts only the bytes in them. Other pages keep `flags`.
+fn counted_page(flags: u8, page: usize, (start, end): (u32, u32), pages: usize, add: u8) -> u8 {
+    let Some((first, last)) = page_span(start, end, pages) else {
+        return flags;
+    };
+    if !(first..=last).contains(&page) {
+        return flags;
+    }
+    let at = (page as u64) << 12;
+    if at >= start as u64 && at + 0x1000 <= end as u64 {
+        flags | add
+    } else {
+        flags & !PAGE_WRITE
+    }
+}
+
+/// `counted_page` for every page of `map`.
+fn counted_pages(map: &mut [u8], counted: (u32, u32), add: u8) {
+    let pages = map.len();
+    for (page, flags) in map.iter_mut().enumerate() {
+        *flags = counted_page(*flags, page, counted, pages, add);
     }
 }
 
@@ -466,6 +613,8 @@ pub const CTX_CARD_GENERATION: i32 = offset_of!(JitCtx, card_generation) as i32;
 pub const CTX_CARD_COUNTS: i32 = offset_of!(JitCtx, card_counts) as i32;
 #[cfg_attr(not(target_arch = "x86_64"), allow(dead_code))]
 pub const CTX_CARD_NOTES: i32 = offset_of!(JitCtx, card_notes) as i32;
+#[cfg_attr(not(target_arch = "x86_64"), allow(dead_code))]
+pub const CTX_CARD_ORIGIN: i32 = offset_of!(JitCtx, card_origin) as i32;
 pub const CTX_VGA_PLANES: i32 = offset_of!(JitCtx, vga_planes) as i32;
 pub const CTX_REVALIDATE: i32 = offset_of!(JitCtx, revalidate) as i32;
 pub const CTX_EXIT: i32 = offset_of!(JitCtx, exit) as i32;
@@ -623,9 +772,11 @@ impl JitCtx {
             card_generation: std::ptr::null_mut(),
             card_counts: std::ptr::null_mut(),
             card_notes: [NO_SLOT; NOTES],
+            card_origin: 0,
             card_retry: false,
             card_map: Vec::new(),
             card_key: None,
+            banshee_epoch: None,
         }
     }
 }
@@ -676,6 +827,7 @@ jit_fn! {
         let writes = data.writes[ix] || port;
         let before = if writes { data.gens_now(&cpu.bus.page_gen) } else { 0 };
         let time = (cpu.bus.clock.deadline, cpu.bus.a20_mask());
+        let stalled = cpu.bus.clock.stalled;
         match catch_unwind(AssertUnwindSafe(|| handler(cpu, instr))) {
             Ok(Ok(())) => {
                 // Only port writes change the VGA's registers, and writes
@@ -690,6 +842,8 @@ jit_fn! {
                         return code;
                     }
                 }
+                // So does an access to video memory (`bus::video_bus`).
+                let timed = timed || cpu.bus.clock.stalled != stalled;
                 if timed && loop_would_act(cpu, time, (data.count() - ix) as u64) {
                     return EXIT_AFTER;
                 }
@@ -1014,22 +1168,43 @@ fn far_goes_on(cpu: &Cpu, ctx: &mut JitCtx, pm: bool, tr: u16, cpl: u8) -> u32 {
     0
 }
 
+/// `jit_fetch`'s results: to the execution loop, check the guard again, and
+/// take the link.
+pub const FETCH_STOP: u32 = 0;
+pub const FETCH_CHECK: u32 = 1;
+pub const FETCH_GO: u32 = 2;
+
 jit_fn! {
     /// A link to another page whose guard found its page not in the TLB
-    /// (the page tables were loaded again since, as a task switch does):
-    /// look the page of the target, at linear address `lin` and EIP `eip`,
-    /// up as the interpreter's instruction fetch there does (`exec::locate`,
-    /// with paging), which it would do next, as nothing comes before it
-    /// (no timer event yet, no interrupt within translated code). 1 where
-    /// that put it in the TLB, for the guard to check again; 0, with
-    /// nothing changed, where the fetch would fault (its #GP or #PF are for
-    /// the interpreter to raise, the execution loop going on there).
-    fn jit_fetch(cpu: *mut Cpu, ctx: *mut JitCtx, lin: u32, eip: u32) -> u32 {
+    /// (the page tables were loaded again since, as a task switch does, or
+    /// another page took its place), or a return's to the block's own page:
+    /// look the page of link `slot`'s target up as the interpreter's
+    /// instruction fetch there does (`exec::locate`, with paging), which it
+    /// would do next, as nothing comes before it (no timer event yet, no
+    /// interrupt within translated code). FETCH_CHECK where that put it in
+    /// the TLB, for the guard to check again; FETCH_GO where the fetch
+    /// looks nothing up, as it stays in the page the code runs in
+    /// (`exec::CodeWindow`); FETCH_STOP, with nothing changed, where the
+    /// fetch would fault (its #GP or #PF are for the interpreter to raise,
+    /// the execution loop going on there).
+    fn jit_fetch(cpu: *mut Cpu, ctx: *mut JitCtx, data: *const BlockData, slot: u32) -> u32 {
         // SAFETY: as in `jit_fallback`.
-        let (cpu, ctx) = unsafe { (&mut *cpu, &mut *ctx) };
+        let (cpu, ctx, data) = unsafe { (&mut *cpu, &mut *ctx, &*data) };
         ctx.calls.fetch += 1;
-        if cpu.bus.clock.icount >= cpu.bus.clock.deadline || eip > cpu.seg_cache(Seg::CS).limit {
-            return 0;
+        let guard = &data.guards[slot as usize];
+        let cs = cpu.seg_cache(Seg::CS);
+        if cpu.bus.clock.icount >= cpu.bus.clock.deadline || guard.eip > cs.limit {
+            return FETCH_STOP;
+        }
+        // (The guard has checked the CS base.)
+        let lin = cs.base.wrapping_add(guard.eip);
+        // The code window is the block's page, but for its last 15 bytes.
+        // The TLB wasn't flushed and CPL is as it was, or the block would
+        // have ended (`block::ends_block`, `far_goes_on`).
+        let base = if std::ptr::eq(data, ctx.far_block) { ctx.far_base } else { cs.base };
+        let own = base.wrapping_add(data.eip) >> 12;
+        if lin >> 12 == own && lin & 0xFFF <= 0xFF0 {
+            return if guard.phys == data.phys & !0xFFF { FETCH_GO } else { FETCH_STOP };
         }
         let cr2 = cpu.cr2;
         match cpu.lin_to_phys(lin, false, cpu.cpl == 3) {
@@ -1039,11 +1214,11 @@ jit_fn! {
                 if lin & 0xFFF > 0xFF0 {
                     crate::exec::next_page_follows(cpu, lin, phys as usize);
                 }
-                1
+                FETCH_CHECK
             }
             Err(_) => {
                 cpu.cr2 = cr2;
-                0
+                FETCH_STOP
             }
         }
     }
@@ -1082,28 +1257,43 @@ fn written(cpu: &Cpu, data: &mut BlockData, ix: usize) -> u32 {
 
 jit_fn! {
     /// A store of instruction `ix` hit the block's later bytes
-    /// (`smc_lo..smc_hi`): 0 if they are still as translated but for the
-    /// watched ones, which their instructions read or check as they run
-    /// (a program that pokes the immediates of its loop just ahead of
-    /// them, as texture mappers do), so the block goes on; else EXIT_SMC.
+    /// (`smc_lo..smc_hi`), or took bus time near the timer deadline
+    /// (`NEAR_DEADLINE`): 0 if the bytes are still as translated but for
+    /// the watched ones, which their instructions read or check as they
+    /// run (a program that pokes the immediates of its loop just ahead of
+    /// them, as texture mappers do), and the rest of the block still ends
+    /// before the deadline, so the block goes on; else EXIT_SMC, or
+    /// EXIT_AFTER where only the time is up. The execution loop then
+    /// takes the deadline at the instruction the interpreter would.
     fn jit_smc_check(cpu: *mut Cpu, ctx: *mut JitCtx, data: *mut BlockData, ix: u32) -> u32 {
         // SAFETY: as in `jit_fallback`.
         let (cpu, ctx, data) = unsafe { (&*cpu, &mut *ctx, &mut *data) };
         ctx.calls.smc_check += 1;
-        written(cpu, data, ix as usize)
+        let ix = ix as usize;
+        let code = written(cpu, data, ix);
+        if code != 0 {
+            return code;
+        }
+        // The count is `lag` behind while the instruction runs.
+        let left = (data.count() - ix) as u64 + data.lag.get(ix).copied().unwrap_or(0) as u64;
+        if cpu.bus.clock.icount + left > cpu.bus.clock.deadline { EXIT_AFTER } else { 0 }
     }
 }
 
 jit_fn! {
     /// The generations of the block's chunks changed: if its bytes are
     /// still as translated (something else in the chunks was written),
-    /// note the new generations and return 0 to run it, else 1.
+    /// note the new generations and return 0 to run it, else 1. A block
+    /// of 386 code (`BlockData::sized386`) counts it again for the
+    /// program that runs it: one that EXEC started again over the same
+    /// bytes begins at 0 (`Cpu::code386`).
     fn jit_revalidate(cpu: *mut Cpu, ctx: *mut JitCtx, data: *mut BlockData) -> u32 {
         // SAFETY: as in `jit_fallback`.
-        let (cpu, ctx, data) = unsafe { (&*cpu, &mut *ctx, &mut *data) };
+        let (cpu, ctx, data) = unsafe { (&mut *cpu, &mut *ctx, &mut *data) };
         ctx.calls.revalidate += 1;
         if data.unchanged_from(cpu.bus.ram(), 0) {
             data.note_gens(&cpu.bus.page_gen);
+            cpu.code386 = cpu.code386.saturating_add(data.sized386);
             0
         } else {
             1
@@ -1218,13 +1408,16 @@ jit_fn! {
 
 jit_fn! {
     /// Write the operand checked into `slot`. Returns 1 if the write hit
-    /// the running block's later bytes (`smc_lo..smc_hi`), else 0.
+    /// the running block's later bytes (`smc_lo..smc_hi`), or took bus
+    /// time near the timer deadline (`NEAR_DEADLINE`, an operand in two
+    /// pages of video memory), else 0.
     fn jit_write(cpu: *mut Cpu, ctx: *mut JitCtx, slot: u32, value: u32) -> u32 {
         // SAFETY: as in `jit_fallback`.
         let (cpu, ctx) = unsafe { (&mut *cpu, &mut *ctx) };
         ctx.calls.slow += 1;
         let _profile = crate::profile::zone(crate::profile::Zone::JitSlowMem);
         let r = ctx.refs[slot as usize & 3];
+        let stalled = cpu.bus.clock.stalled;
         guard(ctx, (), || cpu.mem_write(r, value));
         // (An operand in two pages may be a card's registers.)
         card_state(cpu, ctx);
@@ -1233,7 +1426,8 @@ jit_fn! {
             let p = if i < in_first { r.phys + i } else { r.phys2 + i - in_first };
             (ctx.smc_lo..ctx.smc_hi).contains(&p)
         });
-        hit as u32
+        // The time it took, as `jit_dev_write` returns it.
+        (hit || charged_near_deadline(cpu, stalled)) as u32
     }
 }
 
@@ -1258,7 +1452,10 @@ jit_fn! {
     /// `Uop::FLoad80` (2, from RAM at `arg`), `Uop::FToX80` (3, `desc`'s
     /// low bits the part, which it returns), `Uop::FSqrt` (4),
     /// `Uop::FToSingle` (5, which returns the single), `Uop::FRndint` (6),
-    /// `Uop::FAbs` (7) and `Uop::FTrig` (8 to 11, `FTrigOp::reg_op`).
+    /// `Uop::FAbs` (7), `Uop::FTrig` (8 to 11, `FTrigOp::reg_op`),
+    /// `Uop::FYl2x` (12, `FYL2X_REG_OP`), `Uop::FLoadConst` (13 to 17,
+    /// `FConst::reg_op`) and `Uop::FHandler` (18 to 20,
+    /// `FHandlerOp::reg_op`).
     fn jit_fpu_reg_op(cpu: *mut Cpu, ctx: *mut JitCtx, desc: u32, arg: u32) -> u32 {
         use crate::instructions::fpu::arithmetic;
         let (dst, a, b) = ((desc & 7) as usize, (desc >> 4 & 7) as usize, (desc >> 8 & 7) as usize);
@@ -1300,6 +1497,33 @@ jit_fn! {
                     10 => transcendental::fptan(cpu),
                     _ => transcendental::fsincos(cpu),
                 }
+                0
+            }
+            super::uop::FYL2X_REG_OP => {
+                arithmetic::fyl2x(cpu);
+                0
+            }
+            13..=17 => {
+                use crate::instructions::fpu::data;
+                match desc >> 13 {
+                    13 => data::fldpi(cpu),
+                    14 => data::fldl2e(cpu),
+                    15 => data::fldl2t(cpu),
+                    16 => data::fldlg2(cpu),
+                    _ => data::fldln2(cpu),
+                }
+                0
+            }
+            18 => {
+                arithmetic::f2xm1(cpu);
+                0
+            }
+            19 => {
+                arithmetic::fscale(cpu);
+                0
+            }
+            20 => {
+                crate::instructions::fpu::transcendental::fpatan(cpu);
                 0
             }
             _ => {
@@ -1357,6 +1581,8 @@ jit_fn! {
         // software renderer reads back as it draws: without the bus's
         // way through every window before the card's.
         if let Some(value) = guard(ctx, None, || cpu.bus.read_banshee_linear(p, size as usize)) {
+            // The card may let the code read the page itself now.
+            card_granted(cpu, ctx, phys);
             return value;
         }
         guard(ctx, 0, || match size {
@@ -1370,47 +1596,73 @@ jit_fn! {
 jit_fn! {
     /// Write such an operand, as `Cpu::mem_write` writes it. Returns 1 if
     /// the write hit the running block's later bytes (`smc_lo..smc_hi`),
-    /// else 0.
+    /// or took bus time near the timer deadline (`NEAR_DEADLINE`), else
+    /// 0.
     fn jit_dev_write(cpu: *mut Cpu, ctx: *mut JitCtx, phys: u32, value: u32, size: u32) -> u32 {
         // SAFETY: as in `jit_fallback`.
         let (cpu, ctx) = unsafe { (&mut *cpu, &mut *ctx) };
         ctx.calls.dev += 1;
-        // Pixels into the linear frame buffer, which DirectDraw's own copy
-        // loops write a dword at a time: nothing the VGA's state has, and
-        // nothing in RAM. (A panic in it is the store's, which isn't made
-        // again below.)
-        if guard(ctx, true, || cpu.bus.write_lfb(phys as usize, value, size as usize)) {
-            // A ToadForce ran its queued commands, or noted the first
-            // bytes written into a surface its host drew into: what the
-            // code may do with the frame buffer changed.
-            if ctx.card_retry || card_page(ctx, phys) & PAGE_RETRY != 0 {
-                card_state(cpu, ctx);
-            }
-            return 0;
-        }
-        // Pixels into the VGA's planes, which mode X programs write one or
-        // two at a time. (They can't be in the block's bytes, which are in
-        // RAM.)
-        if cpu.bus.write_planes_plainly(phys as usize, value, size as usize) {
-            return 0;
-        }
-        // Pixels into a Banshee's or Voodoo3's memory, which the same
-        // loops and a software renderer's write a byte, word or dword at
-        // a time: without what a write to its registers would need. (A
-        // panic in it is the store's, as above.)
-        let p = phys as usize;
-        if guard(ctx, true, || cpu.bus.write_banshee_linear(p, value, size as usize)) {
-            return 0;
-        }
-        // Dwords into a 3dfx card's frame buffer through its 3D engine,
-        // or into a Voodoo Graphics' or Voodoo2's window: what they queue
-        // changes what the code may do with a Banshee's memory.
-        if size == 4 && guard(ctx, true, || cpu.bus.write_to_voodoo(p, &value.to_le_bytes())) {
-            card_state(cpu, ctx);
-            return 0;
-        }
-        dev_write(cpu, ctx, phys, value, size)
+        let stalled = cpu.bus.clock.stalled;
+        dev_write_any(cpu, ctx, phys, value, size) | charged_near_deadline(cpu, stalled) as u32
     }
+}
+
+/// `jit_dev_write` without the check of the time it took.
+#[inline(always)]
+fn dev_write_any(cpu: &mut Cpu, ctx: &mut JitCtx, phys: u32, value: u32, size: u32) -> u32 {
+    let p = phys as usize;
+    // Dwords into a Voodoo Graphics' or Voodoo2's window, which
+    // Glide's triangle setup writes tens of thousands of a frame: they
+    // change neither the VGA's planes nor what the code may do with a
+    // frame buffer, and aren't in RAM. (A panic in it is the store's,
+    // which isn't made again below.)
+    if size == 4 && guard(ctx, true, || cpu.bus.dword_to_voodoo(p, value)) {
+        return 0;
+    }
+    // Pixels into the linear frame buffer, which DirectDraw's own copy
+    // loops write a dword at a time: nothing the VGA's state has, and
+    // nothing in RAM. (A panic in it is the store's, as above.)
+    if guard(ctx, true, || cpu.bus.write_lfb(p, value, size as usize)) {
+        // A ToadForce ran its queued commands, or noted the first
+        // bytes written into a surface its host drew into: what the
+        // code may do with the frame buffer changed.
+        if ctx.card_retry || card_page(ctx, phys) & PAGE_RETRY != 0 {
+            card_state(cpu, ctx);
+        }
+        return 0;
+    }
+    // Pixels into the VGA's planes, which mode X programs write one or
+    // two at a time. (They can't be in the block's bytes, which are in
+    // RAM.)
+    if cpu.bus.write_planes_plainly(p, value, size as usize) {
+        return 0;
+    }
+    // Pixels into a Banshee's or Voodoo3's memory, which the same
+    // loops and a software renderer's write a byte, word or dword at
+    // a time: without what a write to its registers would need. (A
+    // panic in it is the store's, as above.)
+    if guard(ctx, true, || cpu.bus.write_banshee_linear(p, value, size as usize)) {
+        // The card may let the code write the page itself now.
+        card_granted(cpu, ctx, phys);
+        return 0;
+    }
+    // Dwords into a Banshee's or Voodoo3's memory that the way above
+    // doesn't take, its 3D engine's frame buffer among them: what they
+    // queue changes what the code may do with the memory.
+    if size == 4 && guard(ctx, true, || cpu.bus.write_to_voodoo(p, &value.to_le_bytes())) {
+        card_state(cpu, ctx);
+        return 0;
+    }
+    dev_write(cpu, ctx, phys, value, size)
+}
+
+/// Whether the bus charged time (`Clock::stalled`) since `stalled` and the
+/// count is within `NEAR_DEADLINE` of the timer deadline: then the code
+/// asks `jit_smc_check` whether the rest of the block still fits.
+#[inline]
+fn charged_near_deadline(cpu: &Cpu, stalled: u64) -> bool {
+    let clock = &cpu.bus.clock;
+    clock.stalled != stalled && clock.icount + NEAR_DEADLINE > clock.deadline
 }
 
 jit_fn! {
@@ -1436,16 +1688,26 @@ jit_fn! {
         // (A panic in it is the store's, which the dwords don't make
         // again.)
         let p = phys as usize;
-        if guard(ctx, true, || cpu.bus.write_to_lfb(p, bytes)) {
+        let stalled = cpu.bus.clock.stalled;
+        let wrote = if guard(ctx, true, || cpu.bus.write_to_lfb(p, bytes)) {
             // As in `jit_dev_write`.
             if ctx.card_retry || card_page(ctx, phys) & PAGE_RETRY != 0 {
                 card_state(cpu, ctx);
             }
-            return 1;
+            true
+        } else {
+            let wrote = guard(ctx, true, || cpu.bus.write_to_voodoo(p, bytes));
+            // (Dwords through a card's 3D engine queue drawing.)
+            card_state(cpu, ctx);
+            if wrote {
+                card_granted(cpu, ctx, phys);
+            }
+            wrote
+        };
+        // The time it took, as `jit_dev_write` returns it.
+        if charged_near_deadline(cpu, stalled) {
+            ctx.smc = 1;
         }
-        let wrote = guard(ctx, true, || cpu.bus.write_to_voodoo(p, bytes));
-        // (Dwords through a card's 3D engine queue drawing.)
-        card_state(cpu, ctx);
         wrote as u32
     }
 }
@@ -1473,7 +1735,33 @@ mod tests {
     };
 
     #[test]
-    fn the_code_writes_a_voodoo3s_memory_but_for_the_desktop_shown() {
+    fn the_codes_dwords_reach_a_voodoo_graphics_registers_as_the_bus_writes_them() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let mut ctx = JitCtx::new(0);
+        cpu.bus.configure_voodoo(Some(crate::voodoo::Board::Max));
+        let base = cpu.bus.voodoo.as_ref().unwrap().base().unwrap();
+        let (cpu_ptr, ctx_ptr) = (&mut *cpu as *mut Cpu, &mut ctx as *mut JitCtx);
+        // fbzMode (110h), which reads back the bits the chip has.
+        assert_eq!(
+            jit_dev_write(cpu_ptr, ctx_ptr, base + 0x110, 0xFFFF_0310, 4),
+            0
+        );
+        assert_eq!(cpu.bus.read_32(base as usize + 0x110), 0x001F_0310);
+        // A misaligned dword, as the bus splits it: the high half of
+        // fbzMode and the low half of the register after it (lfbMode).
+        jit_dev_write(cpu_ptr, ctx_ptr, base + 0x112, 0x0005_0007, 4);
+        assert_eq!(cpu.bus.read_32(base as usize + 0x110) >> 16, 0x0007);
+        // The bus's own way takes a dword outside the window, and every
+        // dword of a Voodoo3, whose memory has ways of its own.
+        assert!(cpu.bus.dword_to_voodoo(base as usize + 0x112, 0x0005_0007));
+        assert!(!cpu.bus.dword_to_voodoo(base as usize - 4, 0));
+        cpu.bus.configure_voodoo(Some(crate::voodoo::Board::Voodoo3));
+        assert!(cpu.bus.voodoo_at(INITIAL_BAR1 as usize).is_some());
+        assert!(!cpu.bus.dword_to_voodoo(INITIAL_BAR1 as usize, 0));
+    }
+
+    #[test]
+    fn the_code_writes_a_voodoo3s_memory_and_counts_the_desktop_shown() {
         if !cfg!(target_arch = "x86_64") {
             return;
         }
@@ -1493,8 +1781,10 @@ mod tests {
         };
         assert_eq!(pages(&ctx), (0..0x400).collect::<Vec<_>>());
         assert_eq!(ctx.card_pages, ctx.card_map.as_ptr());
-        // A desktop shown from 8000h, its rows 16 bytes apart: its pages,
-        // the last one in part, are the bus's to write.
+        // A desktop shown from 8000h, its rows 16 bytes apart: the code
+        // writes its whole page and counts the writes for `cycles=auto`,
+        // from the desktop's first byte; the page it has in part is the
+        // bus's to write.
         cpu.bus.voodoo_write_32(VGA_INIT0, 0x0000_1140);
         cpu.bus.voodoo_write_32(VID_PROC_CFG, 0x0004_0081);
         cpu.bus.voodoo_write_32(VID_DESKTOP_OVERLAY_STRIDE, 0x10);
@@ -1503,21 +1793,134 @@ mod tests {
         let (start, span) = cpu.bus.banshee().unwrap().desktop_memory();
         assert_eq!(start, 0x8000);
         assert!((0x1010..0x1FF0).contains(&span), "{span:#x} bytes");
-        let kept = [8, 9];
         assert_eq!(
             pages(&ctx),
-            (0..0x400).filter(|p| !kept.contains(p)).collect::<Vec<_>>()
+            (0..0x400).filter(|&p| p != 9).collect::<Vec<_>>()
         );
-        // The start moved, as a flip moves it.
+        let counted = |ctx: &JitCtx| -> Vec<usize> {
+            let both = PAGE_COUNT | PAGE_SHOWN;
+            (0..ctx.card_map.len())
+                .filter(|&p| ctx.card_map[p] & both == both)
+                .collect()
+        };
+        assert_eq!(counted(&ctx), [8]);
+        assert_eq!(ctx.card_origin, 0x8000);
+        // The start moved, as a flip moves it, to the memory's last page,
+        // which has all of the desktop there is.
         cpu.bus.voodoo_write_32(VID_DESKTOP_START_ADDR, 0x3F_F000);
         card_state(&mut cpu, &mut ctx);
-        assert_eq!(pages(&ctx), (0..0x3FF).collect::<Vec<_>>());
-        // A recording for the OpenGL renderer hears of every write.
+        assert_eq!(pages(&ctx), (0..0x400).collect::<Vec<_>>());
+        assert_eq!(counted(&ctx), [0x3FF]);
+        assert_eq!(ctx.card_origin, 0x3F_F000);
+        // A recording for the OpenGL renderer hears of every write: the
+        // code reads and writes a page itself once the card says the
+        // page needs nothing else, after an access through the bus.
         cpu.bus.voodoo.as_mut().unwrap().set_mirror(true);
         card_state(&mut cpu, &mut ctx);
-        assert_eq!(ctx.card_len, 0);
+        assert_eq!(ctx.card_len, 0x40_0000 - 3);
+        let open = |ctx: &JitCtx| -> Vec<usize> {
+            let open = |p: &usize| ctx.card_map[*p] & (PAGE_READ | PAGE_WRITE) != 0;
+            (0..ctx.card_map.len()).filter(open).collect()
+        };
+        assert!(open(&ctx).is_empty());
+        assert!(ctx.card_map.iter().all(|&f| f & PAGE_RETRY != 0));
+        let at = INITIAL_BAR1 + 0x2_0004;
+        assert!(cpu.bus.write_banshee_linear(at as usize, 7, 4));
+        card_granted(&mut cpu, &mut ctx, at);
+        assert_eq!(ctx.card_map[0x20], PAGE_READ | PAGE_WRITE);
+        assert_eq!(open(&ctx), [0x20]);
+        // So is the desktop's page, whose writes the code counts.
+        let shown = INITIAL_BAR1 + 0x3F_F004;
+        assert!(cpu.bus.write_banshee_linear(shown as usize, 7, 4));
+        card_granted(&mut cpu, &mut ctx, shown);
+        let desktop = PAGE_COUNT | PAGE_SHOWN;
+        assert_eq!(ctx.card_map[0x3FF], PAGE_READ | PAGE_WRITE | desktop);
+        // The page's writes have to reach the texture units: they go
+        // through the bus again, and the map is made again.
+        let card = cpu.bus.voodoo.as_mut().unwrap();
+        card.banshee_stamp_direct_writes();
+        card_state(&mut cpu, &mut ctx);
+        assert_eq!(ctx.card_map[0x20], PAGE_READ | PAGE_RETRY);
+        assert_eq!(ctx.card_map[0x3FF], PAGE_READ | desktop | PAGE_RETRY);
         cpu.bus.voodoo.as_mut().unwrap().set_mirror(false);
         card_state(&mut cpu, &mut ctx);
-        assert_eq!(ctx.card_len, 0x40_0000 - 3);
+        assert_eq!(pages(&ctx), (0..0x400).collect::<Vec<_>>());
+        assert!(ctx.card_map.iter().all(|&f| f & PAGE_RETRY == 0));
+    }
+
+    /// A Voodoo3's answer stays while the count of changes does, and a
+    /// change to a field of the bus's that `Bus::banshee_direct` reads
+    /// takes it away at the next entry (`voodoo::watch`).
+    #[test]
+    fn a_kept_banshee_answer_goes_when_the_bus_changes() {
+        if !cfg!(target_arch = "x86_64") {
+            return;
+        }
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let mut ctx = JitCtx::new(0);
+        cpu.bus.configure_voodoo(Some(crate::voodoo::Board::Voodoo3));
+        let banshee = |ctx: &JitCtx| matches!(ctx.card_key, Some(CardKey::Banshee(..)));
+        card_state(&mut cpu, &mut ctx);
+        assert!(banshee(&ctx));
+        // Asking moves nothing, so the next entry keeps the answer.
+        let epoch = crate::voodoo::watch::epoch();
+        assert_eq!(ctx.banshee_epoch, Some(epoch));
+        card_state(&mut cpu, &mut ctx);
+        assert_eq!(crate::voodoo::watch::epoch(), epoch);
+        assert!(banshee(&ctx));
+        // A proof of an idle loop follows every access (`idle`).
+        *cpu.bus.observe.on = true;
+        card_state(&mut cpu, &mut ctx);
+        assert!(!banshee(&ctx));
+        assert_eq!(ctx.banshee_epoch, None);
+        *cpu.bus.observe.on = false;
+        card_state(&mut cpu, &mut ctx);
+        assert!(banshee(&ctx));
+        // The VESA frame buffer comes before the card on the bus: one
+        // that starts below BAR1 and runs over it.
+        let Some(CardKey::Banshee(bar1, _)) = ctx.card_key else {
+            unreachable!()
+        };
+        let lfb = cpu.bus.vbe.lfb_base.replace(bar1 - 0x1000);
+        card_state(&mut cpu, &mut ctx);
+        assert!(!banshee(&ctx));
+        *cpu.bus.vbe.lfb_base = lfb;
+        card_state(&mut cpu, &mut ctx);
+        assert!(banshee(&ctx));
+    }
+
+    /// Two machines on one thread share the count of changes
+    /// (`voodoo::watch`): a change on one makes the other ask again, and
+    /// each keeps its own answer.
+    #[test]
+    fn two_machines_on_a_thread_keep_their_own_answers() {
+        if !cfg!(target_arch = "x86_64") {
+            return;
+        }
+        let machine = || {
+            let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+            cpu.bus.configure_voodoo(Some(crate::voodoo::Board::Voodoo3));
+            (cpu, JitCtx::new(0))
+        };
+        let (mut a, mut a_ctx) = machine();
+        let (mut b, mut b_ctx) = machine();
+        let banshee = |ctx: &JitCtx| matches!(ctx.card_key, Some(CardKey::Banshee(..)));
+        card_state(&mut a, &mut a_ctx);
+        card_state(&mut b, &mut b_ctx);
+        assert!(banshee(&a_ctx) && banshee(&b_ctx));
+        // B's change: B loses its answer, A asks again and keeps its own.
+        *b.bus.observe.on = true;
+        card_state(&mut a, &mut a_ctx);
+        assert!(banshee(&a_ctx));
+        assert_eq!(a_ctx.banshee_epoch, Some(crate::voodoo::watch::epoch()));
+        card_state(&mut b, &mut b_ctx);
+        assert!(!banshee(&b_ctx));
+        // A's change doesn't give B an answer its own state rules out.
+        *a.bus.observe.on = true;
+        *a.bus.observe.on = false;
+        card_state(&mut b, &mut b_ctx);
+        assert!(!banshee(&b_ctx));
+        card_state(&mut a, &mut a_ctx);
+        assert!(banshee(&a_ctx));
     }
 }

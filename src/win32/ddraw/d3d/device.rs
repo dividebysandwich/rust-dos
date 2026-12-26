@@ -26,6 +26,7 @@ use super::{
     write_dwords, write_matrix,
 };
 use crate::cpu::Cpu;
+use crate::savestate::Since;
 use crate::win32::com;
 
 /// What a handle names.
@@ -127,6 +128,15 @@ impl std::ops::DerefMut for Device {
     }
 }
 
+/// The W32 save-state version from which a device has the projection
+/// that its table fog follows (`Drawn::fog_column`).
+pub const PROJECTION_SET_SAVED: u16 = 199;
+
+/// The W32 save-state version from which a device has a fog range of its
+/// light states' own (`LIGHT_FOG`) and knows whether its world or view
+/// matrix was set (`Drawn::view_set`).
+pub const LIGHT_FOG_SAVED: u16 = 227;
+
 /// What a device's draws are made from: its states, textures,
 /// transforms, lights and viewport, and the surfaces it draws into.
 #[derive(Clone, Debug, Default)]
@@ -170,6 +180,15 @@ pub struct Drawn {
     pub textures: Vec<u32>,
     /// The transforms, by D3DTRANSFORMSTATETYPE.
     pub transforms: Vec<Matrix>,
+    /// The last column of the projection that SetTransform set last; none
+    /// before it sets one. Before Direct3D 7, table fog follows it
+    /// (`Drawn::fog_by_w`). MultiplyTransform doesn't change it, and nor
+    /// does a matrix that an execute buffer makes the projection.
+    pub fog_column: Since<PROJECTION_SET_SAVED, Option<[f32; 4]>>,
+    /// Whether the program has set the world or the view matrix. Before
+    /// Direct3D 7 a device that fogs vertices by z takes 0 for it until
+    /// then (`fixtures/probe-d3d-vertex-fog`).
+    pub view_set: Since<LIGHT_FOG_SAVED, bool>,
     /// The matrix handles execute buffers made the world, view and
     /// projection transform.
     pub bound: [u32; 3],
@@ -203,6 +222,24 @@ pub struct Drawn {
 }
 
 impl Drawn {
+    /// Whether a card that can fog by z and by w fogs by w, with the
+    /// projection matrix `projection`: where w is the distance from the
+    /// eye, which Direct3D tells from the matrix' last column. Before
+    /// Direct3D 7 the column is `fog_column`'s, and a device fogs by w
+    /// until SetTransform sets a projection, whether Direct3D or the
+    /// program transformed the vertices. Microsoft's reference
+    /// rasterizer does so on Windows 98 SE
+    /// (`fixtures/probe-d3d-table-fog/`).
+    pub fn fog_by_w(&self, projection: &Matrix) -> bool {
+        let p = projection;
+        let column = if self.version < 7 {
+            *self.fog_column
+        } else {
+            Some([p[3], p[7], p[11], p[15]])
+        };
+        column.is_none_or(|c| c != [0.0, 0.0, 0.0, 1.0])
+    }
+
     /// `wrap` and `wrap_uv` from the render states.
     fn derive_wrap(&mut self) {
         let s = |r: u32| self.render.get(r as usize).copied().unwrap_or(0);
@@ -276,6 +313,8 @@ impl crate::savestate::State for Device {
         d.color_off.save(w);
         d.tnl.save(w);
         d.model.save(w);
+        d.fog_column.save(w);
+        d.view_set.save(w);
     }
 
     fn load(&mut self, r: &mut crate::savestate::Reader) -> crate::savestate::Result<()> {
@@ -319,7 +358,35 @@ impl crate::savestate::State for Device {
         d.depth_bias.load(r)?;
         d.color_off.load(r)?;
         d.tnl.load(r)?;
-        d.model.load(r)
+        d.model.load(r)?;
+        d.fog_column.load(r)?;
+        d.view_set.load(r)?;
+        // A state from before has no record of SetTransform. Take the
+        // column of a projection other than the identity, unless an
+        // execute buffer may have set it: IDirect3DDevice has no
+        // SetTransform, and a matrix handle bound to the projection is
+        // taken to mean one did, though SetTransform may have set it
+        // since (#4472). An identity counts as none set.
+        let executed = d.version == 1 || d.bound[2] != 0;
+        if r.version().is_some_and(|v| v < PROJECTION_SET_SAVED) && !executed {
+            let p = d
+                .transforms
+                .get(3)
+                .copied()
+                .unwrap_or(super::pipeline::IDENTITY);
+            if p != super::pipeline::IDENTITY {
+                *d.fog_column = Some([p[3], p[7], p[11], p[15]]);
+            }
+        }
+        // A state from before has the light states' fog range in the
+        // render states, and doesn't say whether a matrix was set.
+        if r.version().is_some_and(|v| v < LIGHT_FOG_SAVED) {
+            *d.view_set = true;
+            for s in LIGHT_FOG {
+                d.light_states[s as usize] = d.render[light_fog_render(s) as usize];
+            }
+        }
+        Ok(())
     }
 }
 
@@ -448,6 +515,16 @@ pub const TA_TEXTURE: u32 = 2;
 pub const TA_TFACTOR: u32 = 3;
 
 pub const TRANSFORMS: usize = 24;
+
+/// D3DLIGHTSTATE_FOGSTART, FOGEND and FOGDENSITY: vertex fog's range
+/// before Direct3D 7, 0 on a new device. Table fog has the render states of
+/// the same names, which these don't change.
+pub const LIGHT_FOG: std::ops::RangeInclusive<u32> = 5..=7;
+
+/// The render state with the name of the light state `s` of `LIGHT_FOG`.
+fn light_fog_render(s: u32) -> u32 {
+    RS_FOGSTART + s - LIGHT_FOG.start()
+}
 
 impl Device {
     pub fn new(version: u32, ddraw: u32, target: u32, target_iface: u32, tmus: u32) -> Device {
@@ -593,11 +670,29 @@ impl Device {
         Stamped::stamp(&self.drawn)
     }
 
+    /// Whether a program has set or read the clip status, so that each
+    /// draw adds its vertices' clip codes and extents to it
+    /// (`states::KEPT`). Its draws then go through the pipeline, which
+    /// works those out.
+    pub fn keeps_clip_status(&self) -> bool {
+        self.clip_status[0] != 0
+    }
+
     pub fn stage(&self, stage: u32, kind: u32) -> u32 {
         self.stages
             .get((stage * 32 + kind) as usize)
             .copied()
             .unwrap_or(0)
+    }
+
+    /// The 32 states of stage `stage`, each as `Device::stage` gives
+    /// it, in one copy.
+    pub fn stage_states(&self, stage: u32) -> [u32; 32] {
+        let at = stage as usize * 32;
+        self.stages
+            .get(at..at + 32)
+            .and_then(|states| states.try_into().ok())
+            .unwrap_or_else(|| std::array::from_fn(|kind| self.stage(stage, kind as u32)))
     }
 
     pub fn state(&self, s: u32) -> u32 {
@@ -700,7 +795,7 @@ pub fn offer_of(cpu: &mut Cpu, id: u32) -> super::hal::Offer {
 /// The depth buffer attached to the surface `id`.
 pub fn z_buffer(cpu: &mut Cpu, id: u32) -> Option<u32> {
     let s = state(cpu).surface(id)?;
-    let list: Vec<u32> = s.attached.iter().map(|a| a.0).collect();
+    let list: Vec<u32> = s.attached.iter().map(|l| l.to()).collect();
     list.into_iter().find(|&a| {
         state(cpu)
             .surface(a)
@@ -732,7 +827,7 @@ pub fn create(
     tnl: bool,
     model: u32,
 ) -> u32 {
-    let Some((_, target)) = super::super::this(cpu, target_iface) else {
+    let Some((view, target)) = super::super::this(cpu, target_iface) else {
         return DDERR_INVALIDPARAMS;
     };
     let offer = match model {
@@ -767,9 +862,21 @@ pub fn create(
         device: Some(device),
         ..D3dObject::default()
     };
+    // Even on failure, add runs the destructor, which drops the
+    // target. Take our own reference before giving out the device.
+    super::super::add_ref(cpu, target_iface);
     match super::add(cpu, dd, object, vtable, out) {
-        Ok(_) => {
-            super::super::add_ref(cpu, target_iface);
+        Ok(id) => {
+            // A HAL or RGB device queried on Surface1 shares its
+            // creator's count. The hold above covers the first
+            // reference. See probe-d3d-surface-device.
+            if version == 1
+                && view == V_SURFACE1
+                && matches!(model, 0 | super::hal::software::MODEL_RGB)
+                && let Some(object) = state(cpu).object_mut(id)
+            {
+                object.creator = target_iface;
+            }
             if model == 0 {
                 super::hal::created(cpu, dd);
             }
@@ -783,7 +890,14 @@ pub fn create(
 /// viewports.
 pub fn destroyed(cpu: &mut Cpu, id: u32, d: Device) {
     let mut held: Vec<u32> = d.textures.iter().copied().filter(|&t| t != 0).collect();
-    held.push(d.target_iface);
+    // A surface-created device drops the target with each Release,
+    // including the last. Older objects without a creator keep the
+    // original single hold until destruction.
+    if d.target_iface != 0
+        && (d.version != 1 || state(cpu).object(id).is_none_or(|o| o.creator == 0))
+    {
+        held.push(d.target_iface);
+    }
     held.extend(d.viewports.iter().map(|v| v.1));
     if d.current.1 != 0 {
         held.push(d.current.1);
@@ -807,6 +921,14 @@ pub fn forget_handles(cpu: &mut Cpu, kind: u32, object: u32) {
         let Some(d) = o.d3d.as_mut().and_then(|d| d.device.as_mut()) else {
             continue;
         };
+        // Built-in DirectDraw tears down a whole flip chain when
+        // its root goes. Stop forwarding references to a destroyed
+        // child before its slot or interface address can be reused.
+        if kind == HANDLE_TEXTURE && d.version == 1 && o.creator != 0 && d.target == object {
+            o.creator = 0;
+            d.target = 0;
+            d.target_iface = 0;
+        }
         for h in d.handles.iter_mut() {
             if h.kind == kind && h.object == object {
                 *h = Handle::default();
@@ -1100,6 +1222,21 @@ pub fn delete_matrix(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(D3D_OK)
 }
 
+/// What drawing by device `id` comes to while a flip holds its target
+/// (`surface::drawing_held`). S3's drivers wait in EndScene, where Windows
+/// gives them the scene. A scene is drawn call by call here, so it waits
+/// before the first.
+pub fn held(cpu: &mut Cpu, id: u32) -> Option<Option<u32>> {
+    let target = get(cpu, id)?.target;
+    surface::drawing_held(cpu, target, true)
+}
+
+/// `held` for a Clear with `flags`: one of the depth buffer alone waits for
+/// no flip (`fixtures/probe-flip-pending`).
+pub fn clear_held(cpu: &mut Cpu, id: u32, flags: u32) -> Option<Option<u32>> {
+    (flags & CLEAR_TARGET != 0).then(|| held(cpu, id))?
+}
+
 /// BeginScene(this).
 pub fn begin_scene(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (_, id) = hr!(device_of(cpu, args[0]));
@@ -1109,7 +1246,12 @@ pub fn begin_scene(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if d.in_scene {
         return Some(D3DERR_SCENE_IN_SCENE);
     }
-    d.in_scene = true;
+    if let Some(held) = held(cpu, id) {
+        return held;
+    }
+    if let Some(d) = get(cpu, id) {
+        d.in_scene = true;
+    }
     Some(D3D_OK)
 }
 
@@ -1256,24 +1398,29 @@ pub fn clear(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if count != 0 && !probe(cpu, rects, count.saturating_mul(16), false) {
         return Some(DDERR_INVALIDPARAMS);
     }
-    let Some(d) = get(cpu, id).cloned() else {
-        return Some(DDERR_INVALIDOBJECT);
-    };
-    if let Some(hr) = missing_buffer(cpu, &d, flags) {
-        return Some(hr);
+    if let Some(held) = clear_held(cpu, id, flags) {
+        return held;
     }
-    let v = &d.viewport;
-    let list = clip_rects(read_rects(cpu, rects, count), [v.x, v.y, v.width, v.height]);
-    if count != 0 && list.is_empty() {
-        return Some(D3D_OK);
-    }
-    let fill = super::hal::Fill {
-        target: (flags & CLEAR_TARGET != 0).then_some(color),
-        depth: (flags & CLEAR_ZBUFFER != 0).then_some(f32::from_bits(z)),
-        stencil: (flags & CLEAR_STENCIL != 0).then_some(stencil),
-    };
-    super::hal::clear(cpu, &d, &list, fill);
-    Some(D3D_OK)
+    // The device is lent, not copied: neither `missing_buffer` nor a
+    // HAL's clear looks it up by its id.
+    let hr = lend(cpu, id, |cpu, d| {
+        if let Some(hr) = missing_buffer(cpu, d, flags) {
+            return hr;
+        }
+        let v = &d.viewport;
+        let list = clip_rects(read_rects(cpu, rects, count), [v.x, v.y, v.width, v.height]);
+        if count != 0 && list.is_empty() {
+            return D3D_OK;
+        }
+        let fill = super::hal::Fill {
+            target: (flags & CLEAR_TARGET != 0).then_some(color),
+            depth: (flags & CLEAR_ZBUFFER != 0).then_some(f32::from_bits(z)),
+            stencil: (flags & CLEAR_STENCIL != 0).then_some(stencil),
+        };
+        super::hal::clear(cpu, d, &list, fill);
+        D3D_OK
+    });
+    Some(hr.unwrap_or(DDERR_INVALIDOBJECT))
 }
 
 /// The error of a Clear (IDirect3DDevice7) or Clear2

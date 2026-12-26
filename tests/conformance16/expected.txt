@@ -4,25 +4,19 @@
 # summary, the checks that failed and the tests skipped (by file and line),
 # or how the program ended before its summary. Write them anew with
 # CONFORMANCE_BLESS=1 cargo test --test win16 win16_conformance_tests::
-gdi/bitmap: bitmap: 2215 tests executed (0 marked as todo, 1 failures), 0 skipped.
-gdi/bitmap: failed bitmap.c:1254
+gdi/bitmap: bitmap: 2219 tests executed (0 marked as todo, 0 failures), 0 skipped.
 gdi/brush: brush: 60 tests executed (0 marked as todo, 0 failures), 0 skipped.
 gdi/clipping: clipping: 89 tests executed (0 marked as todo, 0 failures), 0 skipped.
 gdi/dc: dc: 87 tests executed (0 marked as todo, 0 failures), 2 skipped.
 gdi/dc: skipped dc.c:276
 gdi/dc: skipped dc.c:299
-gdi/font: font: 3016 tests executed (0 marked as todo, 14 failures), 3 skipped.
-gdi/font: failed font.c:451 (x4)
-gdi/font: failed font.c:452 (x4)
-gdi/font: failed font.c:455 (x3)
-gdi/font: failed font.c:460 (x2)
-gdi/font: failed font.c:453
-gdi/font: skipped font.c:572 (x3)
+gdi/font: font: 6231 tests executed (0 marked as todo, 3 failures), 0 skipped.
+gdi/font: failed font.c:617 (x3)
 gdi/gdiobj: gdiobj: 43 tests executed (0 marked as todo, 0 failures), 0 skipped.
 gdi/mapping: mapping: 142 tests executed (0 marked as todo, 0 failures), 0 skipped.
 gdi/palette: palette: 29 tests executed (0 marked as todo, 0 failures), 0 skipped.
 gdi/pen: pen: 190 tests executed (0 marked as todo, 0 failures), 0 skipped.
-kernel/alloc: alloc: 200 tests executed (0 marked as todo, 0 failures), 0 skipped.
+kernel/alloc: alloc: 203 tests executed (0 marked as todo, 0 failures), 0 skipped.
 kernel/atom: atom: 328244 tests executed (0 marked as todo, 0 failures), 0 skipped.
 kernel/dpmi: dpmi: 76 tests executed (0 marked as todo, 0 failures), 0 skipped.
 kernel/file: file: 487243 tests executed (0 marked as todo, 7 failures), 0 skipped.
@@ -33,7 +27,7 @@ kernel/file: failed file.c:433
 kernel/file: failed file.c:447
 kernel/file: failed file.c:449
 kernel/file: failed file.c:466
-kernel/module: module: 142 tests executed (0 marked as todo, 0 failures), 0 skipped.
+kernel/module: module: 144 tests executed (0 marked as todo, 0 failures), 0 skipped.
 kernel/profile: profile: 153 tests executed (0 marked as todo, 0 failures), 0 skipped.
 lzexpand/lzmain: lzmain: 41 tests executed (0 marked as todo, 0 failures), 0 skipped.
 user/class: class: 205 tests executed (0 marked as todo, 0 failures), 0 skipped.
@@ -45,13 +39,7 @@ user/menu: failed menu.c:110
 user/msg: msg: 226 tests executed (0 marked as todo, 3 failures), 0 skipped.
 user/msg: failed msg.c:519 (x3)
 user/text: text: 88 tests executed (0 marked as todo, 0 failures), 0 skipped.
-user/win: win: 559 tests executed (0 marked as todo, 12 failures), 0 skipped.
-user/win: failed win.c:1097
-user/win: failed win.c:1100
-user/win: failed win.c:1108
-user/win: failed win.c:1111
-user/win: failed win.c:95 (x2)
-user/win: failed win.c:277 (x2)
+user/win: win: 561 tests executed (0 marked as todo, 4 failures), 0 skipped.
 user/win: failed win.c:336
 user/win: failed win.c:393
 user/win: failed win.c:664

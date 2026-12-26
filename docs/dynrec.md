@@ -64,11 +64,12 @@ CR2 and tripwire the recompiler never needs to reproduce.
 On x86-64 hosts a block goes on into the page's last 15 bytes, with the
 instructions that end in the page (`BlockData::in_tail`), and may start
 there too, where `locate` found the instruction. There `locate` looks
-the next page up for an instruction, in case it runs on into it, which
-with paging may walk the page tables (setting their Accessed bits and
-filling the TLB). With paging on, the code leaves the block before such
-an instruction (`EXIT_NEXT_PAGE`) unless the TLB holds the next page,
-where the lookup changes nothing, and the interpreter runs it. Code at
+the instruction's page up again, and the next page in case it runs on
+into it, which with paging may walk the page tables (setting their
+Accessed bits and filling the TLB). With paging on, the code leaves the
+block before such an instruction (`EXIT_NEXT_PAGE`) unless the TLB holds
+both pages, and its own where the block's bytes were read from. The
+lookups change nothing then. Otherwise the interpreter runs it. Code at
 the end of a page then runs in blocks and their links rather than in the
 interpreter, where DOS extenders map a program's pages apart from each
 other in physical memory, as through VCPI, and a function that returns
@@ -144,6 +145,25 @@ that code with `if`s runs in fewer, longer blocks:
   a jump in it goes back to (a loop's start), which starts a block of its
   own: otherwise each loop's code would be translated again in the block
   that leads into it.
+
+**Blocks that start inside others.** Execution comes back to the middle
+of a block's code after the interpreter ran up to a timer deadline the
+block didn't fit before, and where Windows switches back to a thread or
+an interrupt returns. A block that starts inside another block of its
+mode stops before the next place a block starts in its page
+(`Engine::stop_for`), so that such blocks divide the code between them.
+Otherwise one would start at almost every instruction of a program's
+busy code, each with up to `MAX_BLOCK` instructions of it: IGI 2's sound
+thread filled the code memory every minute or two that way (#3912).
+Only blocks whose bytes are as they were translated count, not those of
+code that other code was loaded over. A loop that goes back to the new
+block's first instruction keeps its whole code: a loop that the block
+before it runs into starts inside that block, and would otherwise leave
+its own block every time round. The code is decoded once for both: the
+block stopped is the start of the whole one, within the same limits.
+Each page keeps its block starts in order of address, so finding the
+block around a place and the next start looks only at the starts near
+it.
 
 The prologue checks that the whole block fits before the timer deadline,
 however many of its instructions run.
@@ -231,12 +251,17 @@ physical page (`Engine::pokes`). Once a byte has been counted twice
   (`translate::live_immediate`, `Uop::LoadCode`), and never leaves the
   block for it. An MMX shift by a constant whose count is poked (Delta
   Force's terrain loop) reads the count the same way and shifts by it as
-  by a register (`translate::live_shift`). Where the watched bytes are
-  all in the displacement of a memory operand (the Build engine pokes the
-  addresses of each column's palette and texture into the
-  `MOV AL, [EAX+disp32]` of its drawing loops, Unreal's Fire.dll those of
-  its textures into its loads), the address is computed without it and
-  the displacement read from RAM is added (`translate::live_displacement`).
+  by a register (`translate::live_shift`), and so does a shift or rotate
+  of a dword by an immediate (Witchaven's masked columns poke the count
+  of their `SHR EBX, imm8`), whose count of 0 changes nothing, as one
+  by CL does (`translate::live_shift_count`, `uop::Count::Code`). Shifts
+  of bytes and words still leave the block, as a count of their width
+  or more runs through the handler. Where the watched bytes are all in
+  the displacement of a memory operand (the Build engine pokes the addresses
+  of each column's palette and texture into the `MOV AL, [EAX+disp32]`
+  of its drawing loops, Unreal's Fire.dll those of its textures into its
+  loads), the address is computed without it and the displacement read
+  from RAM is added (`translate::live_displacement`).
 - The block's own checks leave the watched bytes out, so it stays valid
   while only they change. That holds for its own stores too: a block that
   pokes the immediates of its later instructions just ahead of running
@@ -328,7 +353,9 @@ compute what the handlers' own doubles do there), as their handlers do:
   chops and the 80 bits round to the same integer (they hold no more
   than the double, or the double is under 2^52 and neither an integer
   nor halfway between two), and leaves the rest to the handler's own
-  `fpu::data::st0_int_bits`;
+  `fpu::data::st0_int_bits`. FISTP stores into a card's memory as well,
+  as two dwords, since games copy their frames into locked surfaces with
+  the pair (MageSlayer); one across a page's end is its handler's;
 - FMUL, FDIV, FDIVR and their popping forms, with a single or ST(i) (a
   division by 0 through `fpu::arithmetic::divided_by_zero`);
 - FADD, FSUB, FSUBR and their popping forms, and FIADD, FISUB and
@@ -338,7 +365,13 @@ compute what the handlers' own doubles do there), as their handlers do:
   infinities, NaNs, denormals, formats a 387 doesn't take, empty
   registers and results outside a double's range to the handlers;
 - FCOM, FCOMP, FCOMPP and the FUCOMs with a single or ST(i), FNSTSW AX,
-  FLDCW and FNSTCW.
+  FLDCW and FNSTCW;
+- FCHS, FABS, FSQRT, FRNDINT, FSIN, FCOS, FPTAN, FSINCOS, FYL2X, F2XM1,
+  FSCALE, FPATAN, FLDPI, FLDL2E, FLDL2T, FLDLG2 and FLDLN2, which call their
+  handlers' code through `helpers::jit_fpu_reg_op` and stay in the block.
+  The root of a double above 0 is taken inline, and on x86-64 so is
+  FRNDINT's rounding to nearest of a register that holds only a double below
+  2^52.
 
 Each starts with an `FpuGuard` operation, which runs the instruction
 through its handler instead where CR0 has EM or TS set (#NM), or a
@@ -522,10 +555,12 @@ first instruction in a block that changes them:
   on pages out of the picture shown: each page's byte says whether the
   code writes it, whether it reads it (the pages of a surface the host
   has newer pixels of stay `jit_dev_read`'s), whether the bytes count
-  as those of the picture `cycles=auto` knows, and which of up to four
-  surfaces ahead on the host notes them. A write that starts a burst,
-  one that spans two words of a surface's bits, and the first into a
-  surface without its bits yet go to the bus.
+  as those of the picture `cycles=auto` knows, and which of up to seven
+  surfaces ahead on the host notes them (the pages of any more are the
+  bus's to write, up to 16, past which all of the frame buffer is). A
+  write that starts a burst, one that spans two words of a surface's
+  bits, and the first into a surface without its bits yet go to the
+  bus.
 
 On x86-64, the four guest registers a block's operations use most (twice
 or more) stay in host registers within it (`x64::Cache`). An instruction
@@ -675,7 +710,8 @@ takes more care:
 
 - **Within the block's page.** The link is taken as it is. The page's
   translation, CS, CPL and A20 only change through instructions that end
-  a block without a link, so the next block is where it was.
+  a block without a link, so the next block is where it was. (One that
+  starts in the page's last 15 bytes checks that by itself, above.)
 - **To another page, and returns.** The link keeps a `Guard`: the CS base,
   the A20 gate and paging when it was made, with paging the target page's
   physical page in the TLB, and for a return its target EIP. The code
@@ -691,6 +727,9 @@ takes more care:
     up as the interpreter's fetch of the target would (`jit_fetch`), which
     comes next where the timer deadline isn't reached yet, and checks
     again; a lookup that would fault is left to the interpreter.
+    A return within the page the code runs in, whose translation a read
+    pushed out of the TLB, looks nothing up, as the interpreter's fetch
+    there doesn't.
   - A return, indirect call or jump to none of the EIPs its links were made to
     looks in the engine's table of places returns went to (`Return`, by
     the EIP's low bits), made as its links are, in the block's mode, and
@@ -790,14 +829,16 @@ batches and compares them after each:
 - the registers, CR0, CR2, CR3 and CPL;
 - the FPU's registers, tags, stack top, status and control words;
 - the instruction counts and exceptions;
-- RAM, video memory, the palette and the debug console.
+- RAM, video memory, the palette and the debug console;
+- the TLB: a translation that only one of them lost shows in a program
+  that changed the page tables without a flush.
 
 The host's time is fixed for both (`hosttime::fix`).
 
 | Test | Checks |
 |---|---|
-| `tests/cpu/dyndiff_tests.rs` | A protected-mode program with a fast timer interrupt |
-| `tests/cpu/dynrec_tests.rs` | Stores into the rest of a block, faults and page faults in the middle of one, interrupt shadows, an interrupt a POPF lets through, a switch to a stack of another width, timer reads, a full code memory, the auto latch, rewriting a linked block, a RET poked into an unrolled loop, immediates poked before each loop, immediates poked into three and into twelve places of a block, bytes poked into sign-extended immediates, displacements of 32, 16 and 8 bits poked before each loop, a ModRM changed under a displacement read from RAM, an immediate, an IMUL's factor and an address a block pokes just ahead of itself, and an address poked with its opcode, the translated FPU instructions on singles of every kind under each rounding mode, on empty registers, without the coprocessor and past a segment's limit, returns and indirect calls to several places, a return to more places than it has links, indirect jumps, flags set in one block and read in the next, stack operations faulting after the instructions before them, REP MOVS and STOS of a few elements, faulting part of the way, over the rest of their block and into the video memory, video memory, ROMs and unmapped addresses read and written with paging off and through the TLB, PUSHAD and POPAD past the stack's limit, a smaller CS limit under a link, conditional jumps within a block and out of it (counts, cached registers, a fault after one), STI ending a full block, and plain writes into the VGA's planes as the map mask and write mode change, far calls, returns and interrupts in real and protected mode going on in translated code, segment loads in big real mode, LAR and stack switches like DOS/4GW's thunks into 16-bit code, a link to a page the TLB lost, and the translated MMX and SSE instructions on singles of every kind under each rounding mode and flush to zero, with exceptions MXCSR unmasks, misaligned operands, MMX registers the FPU left stale, and stores into video memory and a block of RAM with code |
+| `tests/cpu/dyndiff_tests.rs` | A protected-mode program with a fast timer interrupt, two pages that push each other out of the TLB, and that the comparison itself reports a difference between the TLBs |
+| `tests/cpu/dynrec_tests.rs` | Stores into the rest of a block, faults and page faults in the middle of one, interrupt shadows, an interrupt a POPF lets through, a switch to a stack of another width, timer reads, a full code memory, the auto latch, rewriting a linked block, a RET poked into an unrolled loop, immediates poked before each loop, immediates poked into three and into twelve places of a block, the counts of dword shifts poked before each call, bytes poked into sign-extended immediates, displacements of 32, 16 and 8 bits poked before each loop, a ModRM changed under a displacement read from RAM, an immediate, an IMUL's factor and an address a block pokes just ahead of itself, and an address poked with its opcode, the translated FPU instructions on singles of every kind under each rounding mode, on empty registers, without the coprocessor and past a segment's limit, returns and indirect calls to several places, a return to more places than it has links, indirect jumps, flags set in one block and read in the next, stack operations faulting after the instructions before them, REP MOVS and STOS of a few elements, faulting part of the way, over the rest of their block and into the video memory, video memory, ROMs and unmapped addresses read and written with paging off and through the TLB, PUSHAD and POPAD past the stack's limit, a smaller CS limit under a link, conditional jumps within a block and out of it (counts, cached registers, a fault after one), STI ending a full block, and plain writes into the VGA's planes as the map mask and write mode change, far calls, returns and interrupts in real and protected mode going on in translated code, segment loads in big real mode, LAR and stack switches like DOS/4GW's thunks into 16-bit code, a link to a page the TLB lost, and the translated MMX and SSE instructions on singles of every kind under each rounding mode and flush to zero, with exceptions MXCSR unmasks, misaligned operands, MMX registers the FPU left stale, and stores into video memory and a block of RAM with code |
 
 Local DOS programs run in lockstep opt-in, from the git-ignored
 `programs/` directory:
@@ -822,6 +863,10 @@ DYNDIFF_PROGRAMS=Descent:DESCENTR DYNDIFF_BATCHES=9000 \
 which plays from about batch 4500. `DYNDIFF_EMS=1` gives the machines
 expanded memory and upper memory blocks, as the front ends have them by
 default: DOS extenders then switch modes through VCPI, with paging on.
+`DYNDIFF_DPMI=0` takes the built-in DPMI host away, so that a program
+starts the one it brings (CWSDPMI, DOS/4GW). The output says how many
+batches ended with translations in the TLB: with none, the program ran
+without paging, and comparing the TLBs said nothing.
 
 **The whole suite on the recompiler.** `RUST_DOS_CORE=dynamic cargo test`
 runs every test on the recompiler. `Cpu::step` translates one-instruction

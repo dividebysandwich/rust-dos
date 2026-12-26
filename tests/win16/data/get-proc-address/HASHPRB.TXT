@@ -1,0 +1,212 @@
+== start, GetVersion 070A5F03
+1 HASHDLL number 1: 00000000
+1 HASHDLL number 2: 00000000
+1 HASHDLL number 3: 00000000
+1 HASHDLL number 4: 00000000
+1 HASHDLL number 5: 00000000
+1 HASHDLL number 6: 0E570171
+1 HASHDLL number 7: 0E570175
+1 HASHDLL number 8: 00000000
+1 HASHDLL number 9: 00000000
+1 HASHDLL number 10: 00000000
+1 HASHDLL number 11: 00000000
+1 HASHDLL number 12: 00000000
+1 HASHDLL number 13: 00000000
+1 HASHDLL number 14: 00000000
+1 HASHDLL number 15: 00000000
+1 HASHDLL number 16: 00000000
+1 HASHDLL name [NAMED7]: 0E570175, equal to numbers: 7
+1 HASHDLL name [ANON6]: 00000000, equal to numbers: 1 2 3 4 5 8 9 10 11 12 13 14 15 16
+1 HASHDLL name [GetFileVersionInfoSize]: 00000000, equal to numbers: 1 2 3 4 5 8 9 10 11 12 13 14 15 16
+1 HASHDLL name [GetVersion]: 00000000, equal to numbers: 1 2 3 4 5 8 9 10 11 12 13 14 15 16
+1 HASHDLL name [NoSuchName]: 00000000, equal to numbers: 1 2 3 4 5 8 9 10 11 12 13 14 15 16
+1 HASHDLL name [#6]: 0E570171, equal to numbers: 6
+1 HASHDLL name [#7]: 0E570175, equal to numbers: 7
+1 HASHDLL name [#11]: 00000000, equal to numbers: 1 2 3 4 5 8 9 10 11 12 13 14 15 16
+1 HASHDLL name [#3]: 00000000, equal to numbers: 1 2 3 4 5 8 9 10 11 12 13 14 15 16
+1 VER number 1: 1E2F0074
+1 VER number 2: 1E170016
+1 VER number 3: 1E170164
+1 VER number 4: 00000000
+1 VER number 5: 00000000
+1 VER number 6: 1E1707B8
+1 VER number 7: 1E170BB2
+1 VER number 8: 1E17174A
+1 VER number 9: 1E171126
+1 VER number 10: 1E171980
+1 VER number 11: 1E170F32
+1 VER number 12: 00000000
+1 VER number 13: 00000000
+1 VER number 14: 00000000
+1 VER number 15: 00000000
+1 VER number 16: 00000000
+1 VER name [NAMED7]: 00000000, equal to numbers: 4 5 12 13 14 15 16
+1 VER name [ANON6]: 00000000, equal to numbers: 4 5 12 13 14 15 16
+1 VER name [GetFileVersionInfoSize]: 1E1707B8, equal to numbers: 6
+1 VER name [GetVersion]: 00000000, equal to numbers: 4 5 12 13 14 15 16
+1 VER name [NoSuchName]: 00000000, equal to numbers: 4 5 12 13 14 15 16
+1 VER name [#6]: 1E1707B8, equal to numbers: 6
+1 VER name [#7]: 1E170BB2, equal to numbers: 7
+1 VER name [#11]: 1E170F32, equal to numbers: 11
+1 VER name [#3]: 1E170164, equal to numbers: 3
+1 KERNEL number 1: 01479C6E
+1 KERNEL number 2: 01478309
+1 KERNEL number 3: 0157056E
+1 KERNEL number 4: 014F352D
+1 KERNEL number 5: 014F0136
+1 KERNEL number 6: 014F017A
+1 KERNEL number 7: 014F0152
+1 KERNEL number 8: 014F0166
+1 KERNEL number 9: 014F01B0
+1 KERNEL number 10: 014F019C
+1 KERNEL number 11: 014F33C0
+1 KERNEL number 12: 014F01C4
+1 KERNEL number 13: 014F33DB
+1 KERNEL number 14: 014F01D8
+1 KERNEL number 15: 014700C0
+1 KERNEL number 16: 01470121
+1 KERNEL name [NAMED7]: 00000000, equal to numbers:
+1 KERNEL name [ANON6]: 00000000, equal to numbers:
+1 KERNEL name [GetFileVersionInfoSize]: 00000000, equal to numbers:
+1 KERNEL name [GetVersion]: 0157056E, equal to numbers: 3
+1 KERNEL name [NoSuchName]: 00000000, equal to numbers:
+1 KERNEL name [#6]: 014F017A, equal to numbers: 6
+1 KERNEL name [#7]: 014F0152, equal to numbers: 7
+1 KERNEL name [#11]: 014F33C0, equal to numbers: 11
+1 KERNEL name [#3]: 0157056E, equal to numbers: 3
+2 HASHDLL number 1: 00000000
+2 HASHDLL number 2: 00000000
+2 HASHDLL number 3: 00000000
+2 HASHDLL number 4: 00000000
+2 HASHDLL number 5: 00000000
+2 HASHDLL number 6: 0E5F0171
+2 HASHDLL number 7: 0E5F0175
+2 HASHDLL number 8: 00000000
+2 HASHDLL number 9: 00000000
+2 HASHDLL number 10: 00000000
+2 HASHDLL number 11: 00000000
+2 HASHDLL number 12: 00000000
+2 HASHDLL number 13: 00000000
+2 HASHDLL number 14: 00000000
+2 HASHDLL number 15: 00000000
+2 HASHDLL number 16: 00000000
+2 HASHDLL number 250: 00000000
+2 HASHDLL number 999: 00000000
+2 HASHDLL number 0: 00000000
+2 HASHDLL number 65534: 00000000
+2 HASHDLL number 65535: 00000000
+2 HASHDLL name [named7]: 0E5F0175, equal to numbers: 7
+2 HASHDLL name [VERQUERYVALUE]: 00000000, equal to numbers: 1 2 3 4 5 8 9 10 11 12 13 14 15 16 250 999 0 65534 65535
+2 HASHDLL name [#06]: 0E5F0171, equal to numbers: 6
+2 HASHDLL name [#0006]: 0E5F0171, equal to numbers: 6
+2 HASHDLL name [# 6]: 00000000, equal to numbers: 1 2 3 4 5 8 9 10 11 12 13 14 15 16 250 999 0 65534 65535
+2 HASHDLL name [ #6]: 00000000, equal to numbers: 1 2 3 4 5 8 9 10 11 12 13 14 15 16 250 999 0 65534 65535
+2 HASHDLL name [#6 ]: 00000000, equal to numbers: 1 2 3 4 5 8 9 10 11 12 13 14 15 16 250 999 0 65534 65535
+2 HASHDLL name [#6x]: 00000000, equal to numbers: 1 2 3 4 5 8 9 10 11 12 13 14 15 16 250 999 0 65534 65535
+2 HASHDLL name [#x6]: 00000000, equal to numbers: 1 2 3 4 5 8 9 10 11 12 13 14 15 16 250 999 0 65534 65535
+2 HASHDLL name [#0x6]: 00000000, equal to numbers: 1 2 3 4 5 8 9 10 11 12 13 14 15 16 250 999 0 65534 65535
+2 HASHDLL name [#+6]: 00000000, equal to numbers: 1 2 3 4 5 8 9 10 11 12 13 14 15 16 250 999 0 65534 65535
+2 HASHDLL name [#-6]: 00000000, equal to numbers: 1 2 3 4 5 8 9 10 11 12 13 14 15 16 250 999 0 65534 65535
+2 HASHDLL name [##6]: 00000000, equal to numbers: 1 2 3 4 5 8 9 10 11 12 13 14 15 16 250 999 0 65534 65535
+2 HASHDLL name [#]: 00000000, equal to numbers: 1 2 3 4 5 8 9 10 11 12 13 14 15 16 250 999 0 65534 65535
+2 HASHDLL name [#0]: 00000000, equal to numbers: 1 2 3 4 5 8 9 10 11 12 13 14 15 16 250 999 0 65534 65535
+2 HASHDLL name [#00]: 00000000, equal to numbers: 1 2 3 4 5 8 9 10 11 12 13 14 15 16 250 999 0 65534 65535
+2 HASHDLL name [#250]: 00000000, equal to numbers: 1 2 3 4 5 8 9 10 11 12 13 14 15 16 250 999 0 65534 65535
+2 HASHDLL name [#999]: 00000000, equal to numbers: 1 2 3 4 5 8 9 10 11 12 13 14 15 16 250 999 0 65534 65535
+2 HASHDLL name [#65535]: 00000000, equal to numbers: 1 2 3 4 5 8 9 10 11 12 13 14 15 16 250 999 0 65534 65535
+2 HASHDLL name [#65536]: 00000000, equal to numbers: 1 2 3 4 5 8 9 10 11 12 13 14 15 16 250 999 0 65534 65535
+2 HASHDLL name [#65542]: 0E5F0171, equal to numbers: 6
+2 HASHDLL name [#4294967302]: 0E5F0171, equal to numbers: 6
+2 HASHDLL name [6]: 00000000, equal to numbers: 1 2 3 4 5 8 9 10 11 12 13 14 15 16 250 999 0 65534 65535
+2 HASHDLL name []: 00000000, equal to numbers: 1 2 3 4 5 8 9 10 11 12 13 14 15 16 250 999 0 65534 65535
+2 VER number 1: 1E2F0074
+2 VER number 2: 1E170016
+2 VER number 3: 1E170164
+2 VER number 4: 00000000
+2 VER number 5: 00000000
+2 VER number 6: 1E1707B8
+2 VER number 7: 1E170BB2
+2 VER number 8: 1E17174A
+2 VER number 9: 1E171126
+2 VER number 10: 1E171980
+2 VER number 11: 1E170F32
+2 VER number 12: 00000000
+2 VER number 13: 00000000
+2 VER number 14: 00000000
+2 VER number 15: 00000000
+2 VER number 16: 00000000
+2 VER number 250: 00000000
+2 VER number 999: 00000000
+2 VER number 0: 00000000
+2 VER number 65534: 00000000
+2 VER number 65535: 00000000
+2 VER name [named7]: 00000000, equal to numbers: 4 5 12 13 14 15 16 250 999 0 65534 65535
+2 VER name [VERQUERYVALUE]: 1E170F32, equal to numbers: 11
+2 VER name [#06]: 1E1707B8, equal to numbers: 6
+2 VER name [#0006]: 1E1707B8, equal to numbers: 6
+2 VER name [# 6]: 00000000, equal to numbers: 4 5 12 13 14 15 16 250 999 0 65534 65535
+2 VER name [ #6]: 00000000, equal to numbers: 4 5 12 13 14 15 16 250 999 0 65534 65535
+2 VER name [#6 ]: 00000000, equal to numbers: 4 5 12 13 14 15 16 250 999 0 65534 65535
+2 VER name [#6x]: 00000000, equal to numbers: 4 5 12 13 14 15 16 250 999 0 65534 65535
+2 VER name [#x6]: 00000000, equal to numbers: 4 5 12 13 14 15 16 250 999 0 65534 65535
+2 VER name [#0x6]: 00000000, equal to numbers: 4 5 12 13 14 15 16 250 999 0 65534 65535
+2 VER name [#+6]: 00000000, equal to numbers: 4 5 12 13 14 15 16 250 999 0 65534 65535
+2 VER name [#-6]: 00000000, equal to numbers: 4 5 12 13 14 15 16 250 999 0 65534 65535
+2 VER name [##6]: 00000000, equal to numbers: 4 5 12 13 14 15 16 250 999 0 65534 65535
+2 VER name [#]: 00000000, equal to numbers: 4 5 12 13 14 15 16 250 999 0 65534 65535
+2 VER name [#0]: 00000000, equal to numbers: 4 5 12 13 14 15 16 250 999 0 65534 65535
+2 VER name [#00]: 00000000, equal to numbers: 4 5 12 13 14 15 16 250 999 0 65534 65535
+2 VER name [#250]: 00000000, equal to numbers: 4 5 12 13 14 15 16 250 999 0 65534 65535
+2 VER name [#999]: 00000000, equal to numbers: 4 5 12 13 14 15 16 250 999 0 65534 65535
+2 VER name [#65535]: 00000000, equal to numbers: 4 5 12 13 14 15 16 250 999 0 65534 65535
+2 VER name [#65536]: 00000000, equal to numbers: 4 5 12 13 14 15 16 250 999 0 65534 65535
+2 VER name [#65542]: 1E1707B8, equal to numbers: 6
+2 VER name [#4294967302]: 1E1707B8, equal to numbers: 6
+2 VER name [6]: 00000000, equal to numbers: 4 5 12 13 14 15 16 250 999 0 65534 65535
+2 VER name []: 00000000, equal to numbers: 4 5 12 13 14 15 16 250 999 0 65534 65535
+2 KERNEL number 1: 01479C6E
+2 KERNEL number 2: 01478309
+2 KERNEL number 3: 0157056E
+2 KERNEL number 4: 014F352D
+2 KERNEL number 5: 014F0136
+2 KERNEL number 6: 014F017A
+2 KERNEL number 7: 014F0152
+2 KERNEL number 8: 014F0166
+2 KERNEL number 9: 014F01B0
+2 KERNEL number 10: 014F019C
+2 KERNEL number 11: 014F33C0
+2 KERNEL number 12: 014F01C4
+2 KERNEL number 13: 014F33DB
+2 KERNEL number 14: 014F01D8
+2 KERNEL number 15: 014700C0
+2 KERNEL number 16: 01470121
+2 KERNEL number 250: 00000000
+2 KERNEL number 999: 00000000
+2 KERNEL number 0: 00000000
+2 KERNEL number 65534: 00000000
+2 KERNEL number 65535: 00000000
+2 KERNEL name [named7]: 00000000, equal to numbers: 250 999 0 65534 65535
+2 KERNEL name [VERQUERYVALUE]: 00000000, equal to numbers: 250 999 0 65534 65535
+2 KERNEL name [#06]: 014F017A, equal to numbers: 6
+2 KERNEL name [#0006]: 014F017A, equal to numbers: 6
+2 KERNEL name [# 6]: 00000000, equal to numbers: 250 999 0 65534 65535
+2 KERNEL name [ #6]: 00000000, equal to numbers: 250 999 0 65534 65535
+2 KERNEL name [#6 ]: 00000000, equal to numbers: 250 999 0 65534 65535
+2 KERNEL name [#6x]: 00000000, equal to numbers: 250 999 0 65534 65535
+2 KERNEL name [#x6]: 00000000, equal to numbers: 250 999 0 65534 65535
+2 KERNEL name [#0x6]: 00000000, equal to numbers: 250 999 0 65534 65535
+2 KERNEL name [#+6]: 00000000, equal to numbers: 250 999 0 65534 65535
+2 KERNEL name [#-6]: 00000000, equal to numbers: 250 999 0 65534 65535
+2 KERNEL name [##6]: 00000000, equal to numbers: 250 999 0 65534 65535
+2 KERNEL name [#]: 00000000, equal to numbers: 250 999 0 65534 65535
+2 KERNEL name [#0]: 00000000, equal to numbers: 250 999 0 65534 65535
+2 KERNEL name [#00]: 00000000, equal to numbers: 250 999 0 65534 65535
+2 KERNEL name [#250]: 00000000, equal to numbers: 250 999 0 65534 65535
+2 KERNEL name [#999]: 00000000, equal to numbers: 250 999 0 65534 65535
+2 KERNEL name [#65535]: 00000000, equal to numbers: 250 999 0 65534 65535
+2 KERNEL name [#65536]: 00000000, equal to numbers: 250 999 0 65534 65535
+2 KERNEL name [#65542]: 014F017A, equal to numbers: 6
+2 KERNEL name [#4294967302]: 014F017A, equal to numbers: 6
+2 KERNEL name [6]: 00000000, equal to numbers: 250 999 0 65534 65535
+2 KERNEL name []: 00000000, equal to numbers: 250 999 0 65534 65535
+== end

@@ -2,13 +2,17 @@
 //! their resources, tasks, files through DOS, and the profile and
 //! string functions, which go on to KERNEL32's.
 
-use super::builtin::{Api16, Def, cdecl, register, rust, value, win32};
+use super::builtin::{Api16, Def, cdecl, register, rust, value, variable, win32};
 use super::thunk::{self, EBP, EDI, ESI, ESP};
-use super::{Frame, dos, dpmi, global, ldt, local, module, resource, task};
-use crate::cpu::{Cpu, Seg};
+use super::{
+    Frame, MSDOS_MODULE_SENTINEL, dos, dpmi, global, ldt, local, module, resource, shapes, task,
+};
+use crate::cpu::{ATTR_DB, Cpu, Seg};
 use crate::disk::LASTDRIVE;
 use crate::dpmi::Context;
 use crate::win32::advapi32;
+use crate::win32::shims::Shim;
+use crate::win32::shims::win31::gdi_heap;
 use rust_dos_ne as ne;
 
 pub static MODULE: Def = Def {
@@ -95,8 +99,8 @@ static APIS: &[Api16] = &[
     ),
     rust("FindResource", 60, "wrr", find_resource),
     rust("LoadResource", 61, "ww", load_resource),
-    rust("LockResource", 62, "w", global_lock),
-    rust("FreeResource", 63, "w", zero),
+    rust("LockResource", 62, "w", lock_resource),
+    rust("FreeResource", 63, "w", free_resource),
     rust("AccessResource", 64, "ww", access_resource),
     rust("SizeofResource", 65, "ww", sizeof_resource),
     rust("AllocResource", 66, "wwl", alloc_resource),
@@ -131,8 +135,8 @@ static APIS: &[Api16] = &[
     rust("GetExeVersion", 105, "", get_exe_version),
     rust("SetSwapAreaSize", 106, "w", set_swap_area_size),
     rust("SetErrorMode", 107, "w", set_error_mode),
-    rust("GlobalWire", 111, "w", global_lock),
-    rust("GlobalUnWire", 112, "w", global_unlock),
+    rust("GlobalWire", 111, "w", global_wire),
+    rust("GlobalUnWire", 112, "w", global_unwire),
     value("__AHSHIFT", 113, |_| ldt::AHSHIFT),
     value("__AHINCR", 114, |_| ldt::AHINCR),
     rust("OutputDebugString", 115, "p", output_debug_string),
@@ -231,21 +235,21 @@ static APIS: &[Api16] = &[
     rust("GetSelectorLimit", 188, "w", get_selector_limit),
     rust("SetSelectorLimit", 189, "wl", set_selector_limit),
     value("__E000H", 190, |cpu| task::real_selector(cpu, 0xE000)),
-    rust("GlobalPageLock", 191, "w", one),
-    rust("GlobalPageUnlock", 192, "w", zero),
+    rust("GlobalPageLock", 191, "w", global_page_lock),
+    rust("GlobalPageUnlock", 192, "w", global_page_unlock),
     value("__0040H", 193, |cpu| task::real_selector(cpu, 0x0040)),
     value("__F000H", 194, |cpu| task::real_selector(cpu, 0xF000)),
     value("__C000H", 195, |cpu| task::real_selector(cpu, 0xC000)),
     rust("SelectorAccessRights", 196, "www", selector_access_rights),
     rust("GlobalFix", 197, "w", global_fix),
-    rust("GlobalUnfix", 198, "w", zero),
+    rust("GlobalUnfix", 198, "w", global_unfix),
     rust("SetHandleCount", 199, "w", set_handle_count),
     rust("ValidateFreeSpaces", 200, "", zero),
     rust("DebugBreak", 203, "", zero),
     rust("SwapRecording", 204, "w", zero),
     rust("CVWBreak", 205, "", zero),
     rust("AllocSelectorArray", 206, "w", alloc_selector_array),
-    rust("IsDBCSLeadByte", 207, "w", zero),
+    rust("IsDBCSLeadByte", 207, "w", is_dbcs_lead_byte),
     rust("IsTask", 320, "w", is_task),
     rust("IsROMModule", 323, "w", zero),
     rust("LogError", 324, "wS", zero),
@@ -323,11 +327,22 @@ static APIS: &[Api16] = &[
     rust("GetVDMPointer32W", 516, "lw", get_vdm_pointer32w),
     register("CallProc32W", 517, call_proc32w),
     cdecl("_CallProcEx32W", 518, "lll", call_proc_ex32w),
+    rust("SwitchStackTo", 108, "www", switch_stack_to),
+    rust("SwitchStackBack", 109, "", switch_stack_back),
+    // The system's own, after the exported ones, as the table only grows
+    // at its end.
+    register("VddPmApi", 0, super::vdd::call),
+    register("MsDosExtensions", 0, dos::ms_dos_extensions),
+    register("BootTask", 0, boot_task),
+    variable("THHOOK", 332, &[0; super::thhook::SIZE]),
 ];
 
 /// GetWinFlags': protected mode, 386 enhanced mode, a 486 with a
-/// coprocessor.
-const WIN_FLAGS: u32 = 0x0001 | 0x0008 | 0x0020 | 0x0400;
+/// coprocessor, and paging (WF_PAGING), which Windows 95 and 98 always
+/// have in enhanced mode. A setup that installs Win32s, such as
+/// Monopoly CD-ROM's, stops without it ("Win32s requires Virtual
+/// Memory").
+const WIN_FLAGS: u32 = 0x0001 | 0x0008 | 0x0020 | 0x0400 | 0x0800;
 
 fn zero(_: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(0)
@@ -438,16 +453,29 @@ fn current_handle(cpu: &Cpu) -> u16 {
 fn fatal_exit(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let code = args.first().copied().unwrap_or(0) as u16;
     cpu.bus.log_string(&format!("[W16] FatalExit({:X})", code));
-    task::exit(cpu, code);
+    task::exit(cpu, code, &Context::of(cpu));
     None
 }
 
 /// GetVersion: Windows 95's Windows version for 16-bit programs (3.95)
 /// in the low word, and in the high word the DOS version that INT 21h
-/// AH=30h gives.
+/// AH=30h gives. A task with the shim `Win31Version` gets Windows 3.1's,
+/// 3.10 (win32/shims/win31.rs).
 fn get_version(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     let dos = cpu.bus.dos_version;
-    Some((dos.major as u32) << 24 | (dos.minor as u32) << 16 | 0x5F03)
+    let windows = if has_win31_version(cpu) {
+        0x0A03
+    } else {
+        0x5F03
+    };
+    Some((dos.major as u32) << 24 | (dos.minor as u32) << 16 | windows)
+}
+
+/// Whether the running task has the shim `Win31Version`, which gives it
+/// Windows 3.1's version: from GetVersion, and from INT 2Fh AX=1600h
+/// (dos.rs).
+pub(super) fn has_win31_version(cpu: &Cpu) -> bool {
+    super::has_task_shim(cpu, Shim::Win31Version)
 }
 
 // The local heap: DS's.
@@ -556,55 +584,120 @@ fn caller_module(cpu: &mut Cpu) -> Option<u16> {
 }
 
 fn global_realloc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    Some(global::realloc(cpu, args[0] as u16, args[1], args[2] as u16) as u32)
+    let h = shapes::block(cpu, args[0] as u16);
+    let new = global::realloc(cpu, h, args[1], args[2] as u16);
+    Some(shapes::moved(cpu, h, new) as u32)
 }
 
 fn global_free(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let h = args[0] as u16;
-    Some(if h == 0 || global::free(cpu, h) {
+    Some(if h == 0 || shapes::free(cpu, h) || global::free(cpu, h) {
         0
     } else {
         h as u32
     })
 }
 
-/// GlobalLock (and LockResource, GlobalWire): the block's first byte.
+/// GlobalLock: the block's first byte. Only a discardable block counts
+/// GlobalLock and GlobalUnlock, where GlobalWire and GlobalFix count for
+/// every block that isn't discarded (fixtures/probe-win16-globalunwire).
+/// A selector that is no block's, a copy AllocSelector made or a WinG
+/// bitmap's, gives itself (fixtures/probe-win16-task-psp).
 fn global_lock(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let sel = global::lock(cpu, args[0] as u16);
+    let h = shapes::block(cpu, args[0] as u16);
+    gdi_heap::reached(cpu, h);
+    if cpu.bus.win32.win16.ldt.is_allocated(h)
+        && super::selector_base(cpu, h).is_some()
+        && !global::in_block(cpu, h)
+    {
+        return Some(u32::from(h) << 16);
+    }
+    let sel = resource::lock_global(cpu, h);
     Some((sel as u32) << 16)
 }
 
+/// GlobalWire: as GlobalLock's result, but a discarded block gives its
+/// handle for the selector (fixtures/probe-win16-globalunwire).
+fn global_wire(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let h = shapes::block(cpu, args[0] as u16);
+    gdi_heap::reached(cpu, h);
+    let sel = match discarded(cpu, h) {
+        Some(handle) => handle,
+        None => global::lock(cpu, h),
+    };
+    Some((sel as u32) << 16)
+}
+
+/// The handle of the block `h` if it is discarded.
+fn discarded(cpu: &Cpu, h: u16) -> Option<u16> {
+    global::get(cpu, h)
+        .filter(|a| a.base == 0)
+        .map(|a| a.handle)
+}
+
+/// GlobalUnlock: the locks left of a discardable block, and 0 for the rest.
 fn global_unlock(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    Some(global::unlock(cpu, args[0] as u16) as u32)
+    let h = shapes::block(cpu, args[0] as u16);
+    Some(match counts_locks(cpu, h) {
+        true => global::unlock(cpu, h) as u32,
+        false => 0,
+    })
+}
+
+/// Whether GlobalLock, LockSegment and their opposites count for the block
+/// `h`: it is discardable (fixtures/probe-win16-globalunwire).
+fn counts_locks(cpu: &Cpu, h: u16) -> bool {
+    global::flags(cpu, h) & global::GMEM_DISCARDABLE != 0
+}
+
+/// GlobalUnWire: 0 while the block is still locked, and FFFFh once it
+/// isn't. EcoQuest 2 calls it until it gives that. 0 for no block, and the
+/// handle of a discarded one (fixtures/probe-win16-globalunwire).
+fn global_unwire(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let h = shapes::block(cpu, args[0] as u16);
+    if let Some(handle) = discarded(cpu, h) {
+        return Some(handle as u32);
+    }
+    let free = global::get(cpu, h).is_some() && global::unlock(cpu, h) == 0;
+    Some(if free { 0xFFFF } else { 0 })
 }
 
 fn global_size(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    Some(global::size(cpu, args[0] as u16))
+    let h = shapes::block(cpu, args[0] as u16);
+    Some(global::size(cpu, h))
 }
 
 /// GlobalHandle: the handle in AX, the selector in DX.
 fn global_handle(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let h = global::handle_of(cpu, args[0] as u16);
+    let h = shapes::block(cpu, args[0] as u16);
+    gdi_heap::reached(cpu, h);
+    let h = global::handle_of(cpu, h);
     Some(if h == 0 {
         0
     } else {
-        (global::handle_to_sel(h) as u32) << 16 | h as u32
+        (global::handle_to_sel(h) as u32) << 16 | shapes::handle(cpu, h) as u32
     })
 }
 
 fn global_flags(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    Some(global::flags(cpu, args[0] as u16) as u32)
+    let h = shapes::block(cpu, args[0] as u16);
+    Some(global::flags(cpu, h) as u32)
 }
 
-/// LockSegment(-1) is DS's.
+/// LockSegment(selector): the block's handle, or 0 for no block
+/// (fixtures/probe-win16-globalunwire). -1 is DS's.
 fn lock_segment(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let sel = if args[0] as u16 == 0xFFFF {
         cpu.ds()
     } else {
         args[0] as u16
     };
-    global::lock(cpu, global::handle_of(cpu, sel));
-    Some(sel as u32)
+    gdi_heap::reached(cpu, sel);
+    let h = global::handle_of(cpu, sel);
+    if counts_locks(cpu, h) {
+        global::fix(cpu, h);
+    }
+    Some(shapes::handle(cpu, h) as u32)
 }
 
 fn unlock_segment(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -613,44 +706,173 @@ fn unlock_segment(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     } else {
         args[0] as u16
     };
-    global::unlock(cpu, global::handle_of(cpu, sel));
-    Some(sel as u32)
+    let h = global::handle_of(cpu, sel);
+    if counts_locks(cpu, h) {
+        global::unlock(cpu, h);
+    }
+    Some(shapes::handle(cpu, h) as u32)
 }
 
-/// The global heap's free bytes, as GetFreeSpace and GlobalCompact say
-/// them: what is free in its region, and what the process could commit.
+/// What the memory manager says of the machine's memory, in pages, as
+/// TOOLHELP's MemManInfo and DPMI's function 0500h give it on Windows
+/// 98 SE (fixtures/probe-win16-memmaninfo): the fields of both, in
+/// their order, the largest free block's bytes first. The two differ in
+/// the ninth, the swap file's pages: MemManInfo gives as many as the RAM
+/// has (`swap_file_pages`), DPMI all it may grow to (`page_file_pages`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct MemoryInfo {
+    pub largest_free: u32,
+    pub max_pages_available: u32,
+    pub max_pages_lockable: u32,
+    pub total_linear_pages: u32,
+    pub total_unlocked_pages: u32,
+    pub free_pages: u32,
+    pub total_pages: u32,
+    pub free_linear_pages: u32,
+    pub swap_file_pages: u32,
+    pub page_file_pages: u32,
+}
+
+impl MemoryInfo {
+    /// Its fields as MEMMANINFO has them.
+    pub fn fields(&self) -> [u32; 9] {
+        [
+            self.largest_free,
+            self.max_pages_available,
+            self.max_pages_lockable,
+            self.total_linear_pages,
+            self.total_unlocked_pages,
+            self.free_pages,
+            self.total_pages,
+            self.free_linear_pages,
+            self.swap_file_pages,
+        ]
+    }
+
+    /// Its fields as the structure of DPMI's function 0500h has them.
+    pub fn dpmi_fields(&self) -> [u32; 9] {
+        let mut fields = self.fields();
+        fields[8] = self.page_file_pages;
+        fields
+    }
+}
+
+/// The memory as Windows 98 SE reports it to a Win16 program
+/// (fixtures/probe-win16-memmaninfo), from the built-in Windows' pool of
+/// physical pages and its page file. There, with 64 MB and with 128, the
+/// total is the machine's pages, the swap file is as large, and what can
+/// be allocated (MaxPagesAvailable and FreeLinearSpace, and in bytes
+/// LargestFreeBlock) is both together, though the swap file can grow far
+/// past that and GlobalMemoryStatus says so. Here it is that too, or
+/// what a program can commit (`Pool::commit_room`) once that is less.
+/// The linear space is the memory's pages and all those the swap file may
+/// grow to (about 461260 there with 16 to 128 MB), which DPMI 0500h gives
+/// as the swap file's. The lockable and unlocked pages are about as many
+/// as the free ones. The probe's README lists each figure that differs.
+pub fn memory_info(cpu: &Cpu) -> MemoryInfo {
+    let page = crate::win32::memory::PAGE;
+    let total = cpu.bus.ram().len() as u32 / page;
+    // A process's memory comes from the pool, which the built-in
+    // Windows takes before it loads a process (`create_process_from`),
+    // so a Win16 program never runs without one. A machine made for a
+    // unit test may have none, and then only the RAM is known.
+    let Some(pool) = cpu.bus.win32.pool() else {
+        return MemoryInfo {
+            total_pages: total,
+            ..MemoryInfo::default()
+        };
+    };
+    let free = pool.available() / page;
+    let file = pool.page_file.size;
+    let swap = file.min(total);
+    let room = pool.commit_room().min(total + swap);
+    MemoryInfo {
+        largest_free: room.saturating_mul(page),
+        max_pages_available: room,
+        max_pages_lockable: free,
+        total_linear_pages: file.saturating_add(total),
+        total_unlocked_pages: free.saturating_add(pool.page_file.pageable_len() as u32),
+        free_pages: free,
+        total_pages: total,
+        free_linear_pages: room,
+        swap_file_pages: swap,
+        page_file_pages: file,
+    }
+}
+
+/// GetFreeSpace's bytes: what can be allocated, but no more than the
+/// machine's memory, as Windows 98 SE answers with the size of its
+/// memory while as much again is free in its swap file.
 pub fn free_space(cpu: &Cpu) -> u32 {
-    let largest = cpu.bus.win32.win16.heap.largest_free();
-    largest.max(0x0100_0000)
+    let info = memory_info(cpu);
+    info.max_pages_available
+        .min(info.total_pages)
+        .saturating_mul(crate::win32::memory::PAGE)
 }
 
+/// GlobalCompact(minimum): what GetFreeSpace gives, no more than
+/// GlobalAlloc's limit of 16 MB less 64 KB, as Windows 98 SE answers with
+/// 16 MB of RAM and with more (fixtures/probe-win16-memmaninfo).
 fn global_compact(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
-    Some(free_space(cpu))
+    Some(free_space(cpu).min(global::MAX_ALLOC))
 }
 
 fn get_free_space(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(free_space(cpu))
 }
 
+/// GlobalFreeAll(owner): the blocks with that owner go, the running task's
+/// PDB's with 0 (fixtures/probe-win16-task-psp).
 fn global_free_all(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let owner = if args[0] == 0 {
-        current_handle(cpu)
+        super::current_task(cpu).map_or(0, |t| cpu.bus.win32.win16.tasks[t].psp)
     } else {
         args[0] as u16
     };
-    global::free_owned(cpu, owner);
+    global::free_all(cpu, owner);
     Some(0)
 }
 
+/// GlobalFix and GlobalUnfix have no result, but leave the block's handle in
+/// AX (fixtures/probe-win16-globalunwire).
 fn global_fix(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    global::lock(cpu, args[0] as u16);
-    Some(global::handle_to_sel(args[0] as u16) as u32)
+    let h = shapes::block(cpu, args[0] as u16);
+    gdi_heap::reached(cpu, h);
+    global::fix(cpu, h);
+    let h = global::handle_of(cpu, h);
+    Some(shapes::handle(cpu, h) as u32)
+}
+
+fn global_unfix(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let h = shapes::block(cpu, args[0] as u16);
+    global::unlock(cpu, h);
+    let h = global::handle_of(cpu, h);
+    Some(shapes::handle(cpu, h) as u32)
+}
+
+/// GlobalPageLock(selector): the block's page locks, this one included.
+fn global_page_lock(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let h = shapes::block(cpu, args[0] as u16);
+    Some(global::page_lock(cpu, h) as u32)
+}
+
+fn global_page_unlock(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let h = shapes::block(cpu, args[0] as u16);
+    Some(global::page_unlock(cpu, h) as u32)
 }
 
 /// GlobalDosAlloc(bytes): a fixed global block of conventional memory,
-/// its paragraph in the high word and its selector in the low one.
+/// its paragraph in the high word and its selector in the low one. The
+/// block is whole 32-byte units, as GlobalAlloc's are: Windows 98 SE gives
+/// 13 bytes a selector with the limit 1Fh and GlobalSize 20h
+/// (fixtures/probe-win16-globaldosalloc), and Battle Isle: The Andosia
+/// War's thunk DLL writes a request's fields up to offset 19h of such a
+/// block. A request for more than FFFE0h bytes fails: no block of
+/// conventional memory is that large.
 fn global_dos_alloc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let paras = args[0].div_ceil(16).clamp(1, 0xFFFF) as u16;
+    let Ok(paras) = u16::try_from(args[0].max(1).div_ceil(32) * 2) else {
+        return Some(0);
+    };
     let psp = cpu.bus.win32.psp;
     let Ok(seg) = crate::mcb::alloc(&mut cpu.bus, psp, paras) else {
         return Some(0);
@@ -687,7 +909,11 @@ fn global_dos_free(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// free, for the programs that work out USER's and GDI's free percent.
 /// A module without an automatic data segment of its own has DS's.
 fn get_heap_spaces(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let module = super::module_index(cpu, args[0] as u16).map(|i| &cpu.bus.win32.win16.modules[i]);
+    let handle = args[0] as u16;
+    if handle == MSDOS_MODULE_SENTINEL {
+        return Some(0);
+    }
+    let module = super::module_index(cpu, handle).map(|i| &cpu.bus.win32.win16.modules[i]);
     if module.is_some_and(|m| m.builtin.is_some()) {
         return Some(0xFFFF_FFFF);
     }
@@ -703,16 +929,16 @@ fn get_heap_spaces(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 // Selectors.
 
 fn alloc_selector(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    Some(dpmi::alloc_selectors(cpu, 1, args[0] as u16) as u32)
+    Some(dpmi::alloc_run(cpu, args[0] as u16) as u32)
 }
 
 fn alloc_selector_array(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    Some(dpmi::alloc_selectors(cpu, args[0] as u16, 0) as u32)
+    Some(dpmi::alloc_selectors(cpu, args[0] as u16) as u32)
 }
 
 fn free_selector(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let sel = args[0] as u16;
-    Some(if dpmi::free_selector(cpu, sel) {
+    Some(if dpmi::free_run(cpu, sel) {
         0
     } else {
         sel as u32
@@ -753,26 +979,35 @@ fn set_selector_limit(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(0)
 }
 
-/// SelectorAccessRights(sel, set, rights): the access byte and the
-/// flags, or with `set` new ones.
+/// SelectorAccessRights(sel, set, rights): the descriptor's type, with
+/// its S bit, and its G, D and AVL flags, or with `set` new ones. The
+/// present bit and the privilege level aren't in what it gives and stay as
+/// they are, so AllocSelector(0)'s selector isn't there afterwards either.
+/// Nor is the accessed bit, which a present descriptor has afterwards
+/// whatever `rights` say (fixtures/probe-win16-allocselector).
 fn selector_access_rights(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    /// The type and the S bit, and G, D and AVL, as `args` and `attr` have
+    /// them.
+    const RIGHTS: u32 = 0xD01E;
+    const ACCESSED: u32 = 1;
+    const PRESENT: u64 = 1 << 47;
+
     let sel = args[0] as u16;
-    let Some((_, _, attr)) = super::selector_base(cpu, sel) else {
+    if sel & 4 == 0 {
         return Some(0);
-    };
-    if args[1] == 0 {
-        return Some(attr as u32);
     }
-    let rights = args[2] as u16;
-    if let Some((base, limit, _)) = super::selector_base(cpu, sel) {
-        let system = super::win16(cpu).system;
-        let access = rights as u8 | 0x60;
-        ldt::write(
-            cpu,
-            system,
-            sel,
-            crate::dpmi::descriptor(base, limit, access, (rights >> 12) as u8 & 0x4),
-        );
+    let system = super::win16(cpu).system;
+    let desc = ldt::read(cpu, system, sel);
+    if args[1] == 0 {
+        return Some(u32::from(crate::cpu::Descriptor(desc).attr()) & RIGHTS);
+    }
+    // The same bits in the descriptor's high half: the flags are 8 bits up
+    // from the access byte's place there.
+    let place = |rights: u32| u64::from((rights & (RIGHTS | ACCESSED)) << 8) << 32;
+    if desc != 0 || cpu.bus.win32.win16.ldt.is_allocated(sel) {
+        let accessed = if desc & PRESENT != 0 { ACCESSED } else { 0 };
+        let desc = desc & !place(RIGHTS | ACCESSED) | place(args[2] & RIGHTS | accessed);
+        ldt::write(cpu, system, sel, desc);
     }
     Some(0)
 }
@@ -884,6 +1119,17 @@ fn old_yield(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     None
 }
 
+/// WaitForInputIdle returned to WinExec (`exec_result`): the process's
+/// handles close and the caller gets the instance.
+pub(super) fn post_win_exec(cpu: &mut Cpu, _: u32, data: &[u32], _: &mut Context) -> Option<u32> {
+    let [process, thread, instance] = data[..] else {
+        return Some(33);
+    };
+    crate::win32::object::close(cpu, process);
+    crate::win32::object::close(cpu, thread);
+    Some(instance)
+}
+
 /// UserYield16 returned to Yield or to PeekMessage's yield: before the
 /// yield (`data` 0), the task gives up its turn; after it, the task goes
 /// on, its registers as they were.
@@ -948,6 +1194,17 @@ fn post_event(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// GetCurrentTask: the task in AX, the first task in DX.
 fn get_current_task(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    // Only a read of the task list and of which task runs: a proof goes
+    // through it. No service a proof follows starts or ends a task. A
+    // service that lets another thread run, as a Yield or a PeekMessage
+    // that finds nothing can, doesn't call `pure_call` when one does
+    // (`yield_turn`), which ends the proof. A timer event or an
+    // interrupt, where another thread can take over, ends it too. A
+    // message loop of The Magic School Bus Explores the Solar System
+    // calls this in every pass while the Moon's notebook is narrated
+    // (#2436).
+    crate::idle::pure_call(cpu, None);
+    crate::idle::reads_arguments(cpu);
     let first = cpu
         .bus
         .win32
@@ -973,6 +1230,12 @@ fn get_num_tasks(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
             .filter(|t| t.exit_code.is_none())
             .count() as u32,
     )
+}
+
+/// IsDBCSLeadByte(byte): whether `byte` is a lead byte of the system's
+/// ANSI code page.
+fn is_dbcs_lead_byte(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    Some(crate::win32::nls::ansi(cpu).is_lead(args[0] as u8) as u32)
 }
 
 fn is_task(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -1008,15 +1271,20 @@ fn set_error_mode(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(old as u32)
 }
 
-fn set_handle_count(_: &mut Cpu, args: &[u32]) -> Option<u32> {
-    Some(args[0].min(255))
+/// SetHandleCount(count): the task's handle table grows to room for
+/// `count` handles, at most 255, as DOS's memory allows. Returns the
+/// handles it has room for afterwards (dos.rs).
+fn set_handle_count(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    Some(dos::set_handle_count(cpu, args[0] as u16) as u32)
 }
 
 fn set_swap_area_size(_: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(args[0] & 0xFFFF | 0x1000 << 16)
 }
 
-fn output_debug_string(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+/// OutputDebugString(text): the text in the log. MMSYSTEM's
+/// OutputDebugStr is the same function.
+pub(super) fn output_debug_string(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let text = super::string(cpu, args[0]);
     cpu.bus
         .log_string(&format!("[W16] Debug: {}", text.trim_end()));
@@ -1056,7 +1324,7 @@ fn debug_output(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 fn fatal_app_exit(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let text = super::string(cpu, args[1]);
     cpu.bus.log_string(&format!("[W16] FatalAppExit: {}", text));
-    task::exit(cpu, 0xFF);
+    task::exit(cpu, 0xFF, &Context::of(cpu));
     None
 }
 
@@ -1143,12 +1411,224 @@ fn throw(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     None
 }
 
+/// The linear address of the `len` bytes at `offset` of the segment
+/// `sel`, for SwitchStackTo and SwitchStackBack. None unless they are
+/// inside it, and it's an ordinary stack segment: present, at level 3,
+/// writable data that doesn't expand down, and 16-bit. That check is our
+/// own rule, and Windows may do something else.
+fn stack_range(cpu: &Cpu, sel: u16, offset: u32, len: u32) -> Option<u32> {
+    let (base, limit, attr) = super::selector_base(cpu, sel)?;
+    let ordinary = attr & 0xFE == 0xF2 && attr & ATTR_DB == 0;
+    let size = (limit as u64 + 1).min(0x1_0000);
+    (ordinary && offset as u64 + len as u64 <= size).then(|| base.wrapping_add(offset))
+}
+
+/// The memory that SwitchStackTo reads and writes, by linear address.
+struct StackSwitch {
+    /// The old stack's return address and arguments, 10 bytes. The last
+    /// word, the segment argument's, gets BP.
+    frame: u32,
+    /// The new segment's first 16 bytes.
+    head: u32,
+    /// Where the copied bytes come from and go to. A word of 0 follows
+    /// them.
+    copy: Option<(u32, u32)>,
+}
+
+/// SwitchStackTo(segment, pointer, top): the stack goes on in `segment`,
+/// below `pointer`. The caller's SP, without the arguments, is `s` here.
+///
+/// On one copy of Windows 98 (tests/win16/data/switch-stack), BP goes to
+/// s - 2. The segment gets s - 2 at offset 2, the old SS at 4, `top` at
+/// 0Ah, and `pointer` at 0Ch and 0Eh. The old stack from s to BP - 2 goes
+/// to the same distances below `pointer`, with a 0 in place of the word at
+/// BP - 2. BP is `pointer` then, and SP is BP - s below it. The registers
+/// and the memory below SP that Windows also changes stay as they are.
+///
+/// The rest are our own rules, and Windows may do something else:
+/// - With BP at or below `s`, or a copy that would reach the segment's
+///   first 16 bytes, nothing is copied, and SP is `pointer`. The log says
+///   when it's because of the first 16 bytes.
+/// - When a range isn't there (`stack_range`), nothing is written, BP
+///   stays, and SS:SP is segment:pointer.
+fn switch_stack_to(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let (segment, pointer, top) = (args[0] as u16, args[1] as u16, args[2] as u16);
+    let mut ctx = Context::of(cpu);
+    let old = ctx.seg[Seg::SS as usize];
+    let sp = ctx.gpr[ESP] & 0xFFFF;
+    let bp = ctx.gpr[EBP] as u16;
+    // Up to 1_0009h. Above 1_0000h, the arguments aren't all in the
+    // segment, and `stack_switch` gives None.
+    let s = sp + 10;
+    // Through SS as it is loaded, as the arguments were read.
+    let stack = cpu.seg_cache(Seg::SS).base;
+    let ip = cpu.bus.guest_read_16(stack.wrapping_add(sp));
+    let cs_at = stack.wrapping_add((sp + 2) & 0xFFFF);
+    let cs = cpu.bus.guest_read_16(cs_at);
+    if cpu.bus.guest_faulted() {
+        return None;
+    }
+    ctx.eip = ip as u32;
+    ctx.seg[Seg::CS as usize] = cs;
+    ctx.seg[Seg::SS as usize] = segment;
+
+    // BP - s, and the size of the copy with its 0 word.
+    let length = (bp as u32).checked_sub(s).filter(|&length| length != 0);
+    let copied = length
+        .map(|length| (length, length.max(2)))
+        .filter(|&(_, size)| size + 0x10 <= pointer as u32);
+    let Some(to) = stack_switch(cpu, (old, sp), (segment, pointer), copied) else {
+        cpu.bus.log_string(&format!(
+            "[W16] SwitchStackTo({:04X}, {:04X}, {:04X}) from {:04X}:{:04X}, BP {:04X}: \
+             a range it needs isn't there, so it changes only SS:SP",
+            segment, pointer, top, old, s, bp
+        ));
+        thunk::set_sp(&mut ctx, pointer);
+        crate::win32::system::load_context(cpu, &ctx);
+        return None;
+    };
+
+    // Everything is read before anything is written, as the two stacks can
+    // overlap. All the pages have to be there first, so that a page fault
+    // finds nothing written when the call runs again.
+    let mut bytes = Vec::new();
+    if let (Some((_, size)), Some((from, _))) = (copied, to.copy) {
+        bytes.resize(size as usize - 2, 0);
+        cpu.bus.guest_read_bytes(from, &mut bytes);
+        bytes.extend([0, 0]);
+    }
+    let there = cpu.bus.guest_probe(to.frame, 10, true)
+        && cpu.bus.guest_probe(to.head, 0x10, true)
+        && to
+            .copy
+            .is_none_or(|(_, at)| cpu.bus.guest_probe(at, bytes.len(), true));
+    if !there {
+        return None;
+    }
+
+    let saved = (s - 2) as u16;
+    if let Some((_, at)) = to.copy {
+        cpu.bus.guest_write_bytes(at, &bytes);
+    }
+    for (at, word) in [
+        (0x02, saved),
+        (0x04, old),
+        (0x0A, top),
+        (0x0C, pointer),
+        (0x0E, pointer),
+    ] {
+        cpu.bus.guest_write_16(to.head.wrapping_add(at), word);
+    }
+    // A probe can send out a page that an earlier one brought in. BP goes
+    // over the segment argument, so it's written last: until then, a call
+    // that runs again finds its arguments, unless the stacks overlap.
+    if cpu.bus.guest_faulted() {
+        return None;
+    }
+    cpu.bus.guest_write_16(to.frame.wrapping_add(8), bp);
+    if cpu.bus.guest_faulted() {
+        return None;
+    }
+    if length.is_some() && copied.is_none() {
+        cpu.bus.log_string(&format!(
+            "[W16] SwitchStackTo({:04X}, {:04X}, {:04X}) from {:04X}:{:04X}, BP {:04X}: \
+             the copy doesn't fit below the pointer, so nothing is copied",
+            segment, pointer, top, old, s, bp
+        ));
+    }
+
+    let length = copied.map_or(0, |(length, _)| length as u16);
+    thunk::set_sp(&mut ctx, pointer - length);
+    ctx.gpr[EBP] = ctx.gpr[EBP] & 0xFFFF_0000 | pointer as u32;
+    crate::win32::system::load_context(cpu, &ctx);
+    None
+}
+
+/// SwitchStackTo's memory, from the old SS:SP with the return address
+/// there, the new segment and pointer, and BP - s with the size of the
+/// copy. None if any of it isn't there.
+fn stack_switch(
+    cpu: &Cpu,
+    (old, sp): (u16, u32),
+    (segment, pointer): (u16, u16),
+    copied: Option<(u32, u32)>,
+) -> Option<StackSwitch> {
+    let copy = match copied {
+        Some((_, size)) => Some((
+            stack_range(cpu, old, sp + 10, size - 2)?,
+            stack_range(cpu, segment, pointer as u32 - size, size)?,
+        )),
+        None => None,
+    };
+    Some(StackSwitch {
+        frame: stack_range(cpu, old, sp, 10)?,
+        head: stack_range(cpu, segment, 0, 0x10)?,
+        copy,
+    })
+}
+
+/// SwitchStackBack(): back to the stack SwitchStackTo left, with its BP.
+/// AX and DX stay, and the words at offsets 2 and 4 of the segment that is
+/// left become 0, as on one copy of Windows 98
+/// (tests/win16/data/switch-stack).
+///
+/// That the old stack comes from those two words, and BP from that stack,
+/// is an inference: it fits the probe, which doesn't prove it. Our own rule
+/// is that without a stack there (`stack_range`), it only returns. A valid
+/// selector that something else left at offset 4 is taken for a switch's.
+fn switch_stack_back(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    let mut ctx = Context::of(cpu);
+    let ss = ctx.seg[Seg::SS as usize];
+    let sp = ctx.gpr[ESP] & 0xFFFF;
+    let frame = stack_range(cpu, ss, sp, 4);
+    let head = stack_range(cpu, ss, 0, 6);
+    let (Some(frame), Some(head)) = (frame, head) else {
+        cpu.bus.log_string(&format!(
+            "[W16] SwitchStackBack at {:04X}:{:04X}: not on a stack it knows, so it only returns",
+            ss, sp
+        ));
+        return None;
+    };
+    let place = head.wrapping_add(2);
+    let saved = cpu.bus.guest_read_16(place);
+    let old = cpu.bus.guest_read_16(place.wrapping_add(2));
+    if cpu.bus.guest_faulted() {
+        return None;
+    }
+    let Some(bp_at) = stack_range(cpu, old, saved as u32, 2) else {
+        cpu.bus.log_string(&format!(
+            "[W16] SwitchStackBack at {:04X}:{:04X}: no stack at {:04X}:{:04X}, so it only returns",
+            ss, sp, old, saved
+        ));
+        return None;
+    };
+    let bp = cpu.bus.guest_read_16(bp_at);
+    let ip = cpu.bus.guest_read_16(frame);
+    let cs = cpu.bus.guest_read_16(frame.wrapping_add(2));
+    if !cpu.bus.guest_probe(place, 4, true) {
+        return None;
+    }
+    cpu.bus.guest_write_32(place, 0);
+    if cpu.bus.guest_faulted() {
+        return None;
+    }
+    ctx.eip = ip as u32;
+    ctx.seg[Seg::CS as usize] = cs;
+    ctx.seg[Seg::SS as usize] = old;
+    thunk::set_sp(&mut ctx, saved.wrapping_add(2));
+    ctx.gpr[EBP] = ctx.gpr[EBP] & 0xFFFF_0000 | bp as u32;
+    crate::win32::system::load_context(cpu, &ctx);
+    None
+}
+
 // Modules.
 
-/// FarSetOwner(block, owner): the block is the owner's, a task's or a
-/// module's, and goes with it.
+/// FarSetOwner(block, owner): the block's owner is the word `owner`, a
+/// PDB, a task's database or a module. It goes with a PDB's task or a
+/// module, and stays when a task ends whose database it was given to
+/// (fixtures/probe-win16-task-psp).
 fn far_set_owner(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    module::set_owner(cpu, args[0] as u16, args[1] as u16);
+    global::give(cpu, args[0] as u16, args[1] as u16);
     Some(0)
 }
 
@@ -1183,9 +1663,17 @@ fn my_alloc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// EntryAddrProc(module, ordinal): the 16:16 address of the module's
-/// entry point, which a self-loading module's loader relocates with.
+/// entry point, which a self-loading module's loader relocates with
+/// (`module::loader_entry_point`).
 fn entry_addr_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    Some(module::entry_point(cpu, args[0] as u16, args[1] as u16))
+    Some(module::loader_entry_point(cpu, args[0] as u16, args[1] as u16))
+}
+
+/// Where the task of a program that loads its own segments starts: its
+/// loader runs, then the program (`task::boot_program`).
+fn boot_task(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    task::boot_program(cpu);
+    None
 }
 
 fn patch_code_handle(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -1196,9 +1684,8 @@ fn patch_code_handle(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// entry points run; its instance, or an error below 32.
 fn load_library(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let name = super::string(cpu, args[0]);
-    let dir = module::task_dir(cpu);
     let mut inits = Vec::new();
-    let index = match module::load(cpu, &name, &dir, &mut inits) {
+    let index = match module::load_library(cpu, &name, &mut inits) {
         Ok(index) => index,
         Err(e) => {
             cpu.bus
@@ -1235,12 +1722,17 @@ pub fn then_libs(cpu: &mut Cpu, _: u32, data: &[u32], ctx: &mut Context) -> Opti
 }
 
 fn free_library(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    module::release(cpu, args[0] as u16);
+    let handle = args[0] as u16;
+    if super::icm::closes_on_release(cpu, handle) {
+        return super::icm::free_library(cpu, handle, crate::dpmi::Context::of(cpu));
+    }
+    module::release(cpu, handle);
     Some(1)
 }
 
-/// GetModuleHandle(name): a module name's module, or with a selector of
-/// 0 the module of the instance it is.
+/// GetModuleHandle(name): a module name's module, else the module loaded
+/// from a file of that name, or with a selector of 0 the module of the
+/// instance it is.
 fn get_module_handle(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // Only a read of the module table, which no service an idle proof
     // follows changes: a proof goes through it. A program that waits for
@@ -1259,23 +1751,30 @@ fn get_module_handle(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         crate::idle::reads_also(cpu, at, bytes.len() as u32 + 1);
     }
     let name = crate::dosstr::from_bytes(&bytes);
-    let base = name
-        .rsplit(['\\', '/', ':'])
-        .next()
-        .unwrap_or(&name)
-        .split('.')
-        .next()
-        .unwrap_or("")
-        .to_ascii_uppercase();
-    Some(
-        cpu.bus
-            .win32
-            .win16
-            .modules
-            .iter()
-            .find(|m| m.name == base)
-            .map_or(0, |m| m.handle) as u32,
-    )
+    let file = module::file_name_of(&name);
+    // The resident name must match the entire query. The filename
+    // comparison uses the basename of the loaded file.
+    let modules = &cpu.bus.win32.win16.modules;
+    let found = modules
+        .iter()
+        .find(|m| m.name.eq_ignore_ascii_case(&name))
+        .or_else(|| modules.iter().find(|m| module::loaded_from(m, file)));
+    if let Some(module) = found {
+        return Some(module.handle as u32);
+    }
+    // Windows 98 SE gives the sentinel 1 for the bare name MSDOS.
+    if name.eq_ignore_ascii_case("MSDOS") {
+        return Some(u32::from(MSDOS_MODULE_SENTINEL));
+    }
+    // On Windows 98 SE, a failed lookup for TIMER yields the caller's
+    // code selector.
+    if name.eq_ignore_ascii_case("TIMER") {
+        let offset = u32::from(cpu.sp().wrapping_add(2));
+        let at = cpu.seg_cache(Seg::SS).base.wrapping_add(offset);
+        crate::idle::reads_also(cpu, at, 2);
+        return Some(cpu.bus.guest_read_16(at) as u32);
+    }
+    Some(0)
 }
 
 /// GetModuleUsage(module): how many times the module is loaded.
@@ -1283,7 +1782,12 @@ fn get_module_usage(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // A read of the module table, as GetModuleHandle's.
     crate::idle::pure_call(cpu, None);
     crate::idle::reads_arguments(cpu);
-    let index = super::module_index(cpu, args[0] as u16);
+    let handle = args[0] as u16;
+    if task::exec32(cpu, handle).is_some() {
+        // A running Win32 program's module, which its process holds.
+        return Some(1);
+    }
+    let index = super::module_index(cpu, handle);
     Some(index.map_or(0, |i| cpu.bus.win32.win16.modules[i].refs) as u32)
 }
 
@@ -1306,20 +1810,28 @@ fn get_module_file_name(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     } else {
         args[0] as u16
     };
-    let Some(index) = super::module_index(cpu, handle) else {
-        return Some(0);
+    let size = args[2] & 0xFFFF;
+    if handle == MSDOS_MODULE_SENTINEL {
+        // Windows clears the output for the MSDOS sentinel.
+        return Some(copy_string(cpu, args[1], size, b""));
+    }
+    let path = if let Some(alias) = task::exec32(cpu, handle) {
+        crate::dosstr::to_bytes(&alias.path)
+    } else {
+        let Some(index) = super::module_index(cpu, handle) else {
+            return Some(0);
+        };
+        crate::dosstr::to_bytes(&cpu.bus.win32.win16.modules[index].path)
     };
-    let path = crate::dosstr::to_bytes(&cpu.bus.win32.win16.modules[index].path);
-    Some(copy_string(
-        cpu,
-        args[1],
-        args[2] as i32 as u32 & 0xFFFF,
-        &path,
-    ))
+    Some(copy_string(cpu, args[1], size, &path))
 }
 
 fn get_module_name(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let Some(index) = super::module_index(cpu, args[0] as u16) else {
+    let handle = args[0] as u16;
+    if handle == MSDOS_MODULE_SENTINEL {
+        return Some(copy_string(cpu, args[1], args[2], b""));
+    }
+    let Some(index) = super::module_index(cpu, handle) else {
         return Some(0);
     };
     let name = cpu.bus.win32.win16.modules[index].name.clone().into_bytes();
@@ -1327,8 +1839,22 @@ fn get_module_name(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(1)
 }
 
+/// The ordinal that a name such as "#6" gives: # and only decimal
+/// digits, modulo 65536. Windows 98 was measured to do this
+/// (tests/win16/data/get-proc-address). Windows 3.1 wasn't, but Carmen
+/// Sandiego USA's version for it uses such names.
+fn ordinal_in_name(name: &str) -> Option<u16> {
+    let digits = name.strip_prefix('#')?;
+    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    Some(digits.bytes().fold(0u16, |n, b| {
+        n.wrapping_mul(10).wrapping_add(u16::from(b - b'0'))
+    }))
+}
+
 /// GetProcAddress(module, name or ordinal): the entry point's 16:16
-/// address, or 0.
+/// address, or 0. A name can give the ordinal too (`ordinal_in_name`).
 fn get_proc_address(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let module = if args[0] == 0 {
         super::current_task(cpu).map_or(0, |t| cpu.bus.win32.win16.tasks[t].module)
@@ -1339,7 +1865,7 @@ fn get_proc_address(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         Some(args[1] as u16)
     } else {
         let name = super::string(cpu, args[1]);
-        module::ordinal_of(cpu, module, &name)
+        ordinal_in_name(&name).or_else(|| module::ordinal_of(cpu, module, &name))
     };
     Some(ordinal.map_or(0, |o| module::entry_point(cpu, module, o)))
 }
@@ -1351,12 +1877,19 @@ fn get_exe_ptr(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if let Some(t) = super::live_task(win16, h) {
         return Some(win16.tasks[t].module as u32);
     }
+    if let Some(alias) = task::exec32(cpu, h) {
+        return Some(alias.handle as u32);
+    }
     let index = super::module_index(cpu, h);
     Some(index.map_or(0, |i| cpu.bus.win32.win16.modules[i].handle) as u32)
 }
 
 fn get_exp_win_ver(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let index = super::module_index(cpu, args[0] as u16);
+    let handle = args[0] as u16;
+    if handle == MSDOS_MODULE_SENTINEL {
+        return Some(0);
+    }
+    let index = super::module_index(cpu, handle);
     Some(index.map_or(0x030A, |i| cpu.bus.win32.win16.modules[i].expected_version) as u32)
 }
 
@@ -1439,17 +1972,55 @@ fn win_exec(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         Some(n) => (&line[..n], line[n..].trim_start()),
         None => (line, ""),
     };
-    let started = task::exec(cpu, path, arguments, args[1] as u16);
-    exec_result(cpu, started)
+    let ctx = Context::of(cpu);
+    let started = task::exec(cpu, path, arguments, args[1] as u16, ctx, task::EXEC_BY_WIN_EXEC);
+    exec_result(cpu, ctx, started, true)
 }
+
+/// How long WinExec waits for a Win32 program it started to be idle, in
+/// milliseconds: the 10 seconds of Wine's WINOLDAP.
+const EXEC_IDLE_MS: u32 = 10_000;
 
 /// What WinExec and LoadModule give: the instance, or the error below
 /// 32. A task they started runs first, and the caller gets the instance
-/// when the new task yields (`task::after_exec`).
-fn exec_result(cpu: &mut Cpu, started: Result<task::Started, u16>) -> Option<u32> {
+/// when the new task yields (`task::after_exec`). WinExec (`idle`) of a
+/// Win32 program returns once the program waits for input, or after 10
+/// seconds: Wine's WinExec16 starts one through WINOLDAP, a Win16 task
+/// in which USER32's WaitForInputIdle gives the program 10 seconds to
+/// come up. Here the caller waits in WaitForInputIdle itself, and the
+/// other tasks run meanwhile, as a task that waits leaves the Win16
+/// lock free (`task::may_run`). The caller then finds the program's
+/// first window, as a setup that waits for an installer to close needs
+/// (`post_win_exec`). A DOS program takes the same path: it runs to its
+/// end in its DOS machine first (win32/dosvm.rs), and the wait for it
+/// fails at once, as it has no idle event. LoadModule of a Win32
+/// program returns at once: Wine's LoadModule16 doesn't start one (it
+/// returns 21), so nothing says it waits.
+pub(super) fn exec_result(
+    cpu: &mut Cpu,
+    mut ctx: Context,
+    started: Result<task::Started, u16>,
+    idle: bool,
+) -> Option<u32> {
     match started {
+        Ok(task::Started {
+            instance,
+            process: Some((process, thread)),
+            ..
+        }) if idle => {
+            let wait = crate::win32::user32::address_of(cpu, "WaitForInputIdle");
+            let data = vec![process, thread, instance as u32];
+            thunk::call32(
+                cpu,
+                wait,
+                &[process, EXEC_IDLE_MS],
+                thunk::POST_WIN_EXEC,
+                data,
+            );
+            None
+        }
         Ok(started) => {
-            let mut ctx = Context::of(cpu);
+            task::close_process(cpu, &started);
             thunk::set_ax(&mut ctx, started.instance);
             if task::after_exec(cpu, ctx, &started) {
                 None
@@ -1457,6 +2028,9 @@ fn exec_result(cpu: &mut Cpu, started: Result<task::Started, u16>) -> Option<u32
                 Some(started.instance as u32)
             }
         }
+        // The program's loader runs first, in this task, and the caller
+        // goes on after it (`task::then_exec_booted`).
+        Err(task::EXEC_BOOTING) => None,
         Err(code) => Some(code as u32),
     }
 }
@@ -1479,8 +2053,9 @@ fn load_module(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     } else {
         1
     };
-    let started = task::exec(cpu, &path, arguments.trim(), show);
-    exec_result(cpu, started)
+    let ctx = Context::of(cpu);
+    let started = task::exec(cpu, &path, arguments.trim(), show, ctx, task::EXEC_BY_KERNEL);
+    exec_result(cpu, ctx, started, false)
 }
 
 // Resources.
@@ -1489,6 +2064,7 @@ fn find_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let name = resource::res_id(cpu, args[1]);
     let kind = resource::res_id(cpu, args[2]);
     let found = resource::find(cpu, args[0] as u16, &name, &kind);
+    resource::take_find_time(cpu, args[0] as u16, &name, &kind);
     if found == 0 {
         cpu.bus.log_string(&format!(
             "[W16] FindResource: no resource {:?} of type {:?} in {:04X}",
@@ -1502,7 +2078,21 @@ fn load_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(resource::load(cpu, args[0] as u16, args[1] as u16) as u32)
 }
 
+fn lock_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let h = shapes::block(cpu, args[0] as u16);
+    Some((resource::lock(cpu, h) as u32) << 16)
+}
+
+fn free_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let h = args[0] as u16;
+    if shapes::free_resource(cpu, h) {
+        return Some(0);
+    }
+    Some(resource::free(cpu, h) as u32)
+}
+
 fn sizeof_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    resource::take_size_time(cpu);
     Some(resource::size(cpu, args[0] as u16, args[1] as u16))
 }
 
@@ -1843,6 +2433,8 @@ fn get_temp_file_name(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// Windows 3.1 has no DRIVE_CDROM, and Windows 95 and 98 give 16-bit
 /// programs the same. Programs that look for their disc ask MSCDEX
 /// (INT 2Fh AX=150Bh) which of the remote drives is a CD-ROM.
+/// rust-dos's own drives held in memory are 0, as Windows 98 has no such
+/// drives (`windows_drive_kind`), the same as the 32-bit GetDriveTypeA.
 fn get_drive_type(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     const DRIVE_REMOVABLE: u32 = 2;
     const DRIVE_FIXED: u32 = 3;
@@ -1850,7 +2442,7 @@ fn get_drive_type(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     /// IOCTL 4409h's bit for a redirected drive.
     const REMOTE: u16 = 0x1000;
     let drive = args[0] as u16;
-    if drive >= LASTDRIVE as u16 {
+    if drive >= LASTDRIVE as u16 || cpu.bus.disk.windows_drive_kind(drive as u8).is_none() {
         return Some(0);
     }
     let number = drive + 1;
@@ -2038,6 +2630,339 @@ fn call_proc_ex32w(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 mod tests {
     use super::*;
     use crate::win32::user32::message::tests::win16_process;
+
+    /// GlobalFreeAll(0) and of the caller's PDB free the blocks the task
+    /// allocated and those given to its PDB, and leave what it runs on: its
+    /// database, its environment and its stack.
+    #[test]
+    fn global_free_all_leaves_what_the_task_runs_on() {
+        const PDB: u16 = 0x100F;
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        win16_process(&mut cpu, &[1]);
+        let cpu = &mut cpu;
+        // The environment's selector is read from the PDB in memory.
+        crate::win32::memory::init_test_pool(&mut cpu.bus);
+        let memory = crate::win32::memory::Memory::new(&mut cpu.bus).unwrap();
+        cpu.bus.win32.processes[0].memory = memory;
+        let block = |cpu: &mut Cpu, at: u32, owner| {
+            let base = 0x2_0000 + at * 0x1000;
+            global::create_block(cpu, 0, base, 0x1000, owner, false, true).unwrap()
+        };
+        let database = block(cpu, 0, 0);
+        global::give(cpu, database, database);
+        let environment = block(cpu, 1, database);
+        let stack = block(cpu, 2, database);
+        let at = 0x2_0000 + dos::PDB_OFFSET + 0x2C;
+        super::super::write_16(cpu, at, environment);
+        assert_eq!(super::super::read_16(cpu, at), environment);
+        let task = &mut cpu.bus.win32.win16.tasks[0];
+        (task.handle, task.psp, task.stack16) = (database, PDB, (stack, 0));
+        for owner in [0, PDB] {
+            let plain = block(cpu, 3, database);
+            let to_pdb = block(cpu, 4, database);
+            global::give(cpu, to_pdb, PDB);
+            assert_eq!(global_free_all(cpu, &[owner.into()]), Some(0));
+            let there = |h| global::get(cpu, h).is_some();
+            assert_eq!([plain, to_pdb].map(there), [false; 2]);
+            assert_eq!([database, environment, stack].map(there), [true; 3]);
+        }
+    }
+
+    /// GlobalLock gives back a selector that is no block's, and GlobalFree
+    /// refuses it, as on Windows 98 SE (fixtures/probe-win16-task-psp).
+    #[test]
+    fn a_selector_that_is_no_blocks_locks_and_isnt_freed() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        win16_process(&mut cpu, &[1]);
+        let cpu = &mut cpu;
+        let sel = u32::from(dpmi::alloc_selectors(cpu, 1));
+        assert_eq!(global_lock(cpu, &[sel]), Some(sel << 16));
+        assert_eq!(global_free(cpu, &[sel]), Some(sel));
+        assert!(dpmi::free_selector(cpu, sel as u16));
+        assert_eq!(global_lock(cpu, &[sel]), Some(0));
+        // A block's second selector is the block's, which GlobalLock finds
+        // by its first one only.
+        let block = global::create_block(cpu, 0, 0x2_0000, 0x1_8000, 0, false, true).unwrap();
+        let first = u32::from(global::handle_to_sel(block));
+        assert_eq!(global_lock(cpu, &[first]), Some(first << 16));
+        assert_eq!(global_lock(cpu, &[first + 8]), Some(0));
+    }
+
+    /// AllocSelector copies a segment of more than 64 KB as a run of
+    /// selectors, one for each 64 KB, and FreeSelector frees as many as the
+    /// limit of the one it gets says, as Windows 98 SE does
+    /// (fixtures/probe-win16-allocselector). Dark Seed II reads its
+    /// pictures through the fifth.
+    #[test]
+    fn alloc_selector_gives_a_run_for_a_large_segment() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        win16_process(&mut cpu, &[1]);
+        let cpu = &mut cpu;
+        let base = 0x2_0000;
+        let source = dpmi::alloc_selectors(cpu, 1);
+        assert!(dpmi::set_base(cpu, source, base));
+        let shown = |cpu: &Cpu, sel: u32| dpmi::limit(cpu, sel as u16);
+        for (limit, count) in [(0xFFFF, 1), (0x1_0000, 2), (0x4_36F0, 5)] {
+            assert!(dpmi::set_limit(cpu, source, limit));
+            let run = alloc_selector(cpu, &[source as u32]).unwrap();
+            for i in 0..count {
+                let sel = run + 8 * i;
+                assert_eq!(dpmi::base(cpu, sel as u16), base + (i << 16));
+                assert_eq!(shown(cpu, sel), limit - (i << 16));
+            }
+            let next = alloc_selector(cpu, &[source as u32]).unwrap();
+            assert!(next >= run + 8 * count || next + 8 * count <= run);
+            free_selector(cpu, &[next]);
+            assert_eq!(free_selector(cpu, &[run]), Some(0));
+            for i in 0..count {
+                assert_eq!(super::super::selector_base(cpu, (run + 8 * i) as u16), None);
+            }
+        }
+        // With another limit the first takes only what that covers.
+        let run = alloc_selector(cpu, &[source as u32]).unwrap();
+        dpmi::set_limit(cpu, run as u16, 0x1_FFFF);
+        free_selector(cpu, &[run]);
+        assert_eq!(super::super::selector_base(cpu, run as u16 + 8), None);
+        assert_eq!(shown(cpu, run + 16), 0x2_36F0);
+        // Selectors that follow it go with it, whoever has them.
+        let array = alloc_selector_array(cpu, &[3]).unwrap();
+        dpmi::set_limit(cpu, array as u16, 0x1_0000);
+        free_selector(cpu, &[array]);
+        assert_eq!(super::super::selector_base(cpu, array as u16 + 8), None);
+        assert!(super::super::selector_base(cpu, array as u16 + 16).is_some());
+        // But not one the system keeps for a real-mode segment.
+        let pair = alloc_selector_array(cpu, &[2]).unwrap();
+        let real = pair as u16 + 8;
+        cpu.bus.win32.win16.real_selectors.push((0x1234, real));
+        dpmi::set_limit(cpu, pair as u16, 0x1_FFFF);
+        free_selector(cpu, &[pair]);
+        assert!(super::super::selector_base(cpu, real).is_some());
+        // A flat one of 4 GB, whose run would pass the table's end, goes
+        // alone.
+        let pair = alloc_selector_array(cpu, &[2]).unwrap();
+        dpmi::set_limit(cpu, pair as u16, u32::MAX);
+        assert_eq!(free_selector(cpu, &[pair]), Some(0));
+        assert_eq!(super::super::selector_base(cpu, pair as u16), None);
+        assert!(super::super::selector_base(cpu, pair as u16 + 8).is_some());
+        // One marked as not present has its limit still, and is copied as a
+        // run.
+        let absent = crate::dpmi::descriptor(base, 0x1_FFFF, 0x73, 0);
+        let one = alloc_selector_array(cpu, &[1]).unwrap();
+        let system = super::super::win16(cpu).system;
+        ldt::write(cpu, system, one as u16, absent);
+        assert_eq!(shown(cpu, one), 0x1_FFFF);
+        let run = alloc_selector(cpu, &[one]).unwrap();
+        assert_eq!(shown(cpu, run), 0x1_FFFF);
+        assert_eq!(shown(cpu, run + 8), 0xFFFF);
+        dpmi::free_run(cpu, run as u16);
+        dpmi::free_selector(cpu, one as u16);
+        // One that is no segment has no limit, and goes alone.
+        let pair = alloc_selector_array(cpu, &[2]).unwrap();
+        let absent = crate::dpmi::descriptor(base, 0x1_FFFF, 0, 0);
+        ldt::write(cpu, system, pair as u16, absent);
+        assert_eq!(free_selector(cpu, &[pair]), Some(0));
+        assert!(super::super::selector_base(cpu, pair as u16 + 8).is_some());
+        // Nothing to copy: a selector that isn't there until it is made one.
+        let empty = alloc_selector(cpu, &[0]).unwrap();
+        assert_ne!(empty, 0);
+        assert_eq!(super::super::selector_base(cpu, empty as u16), None);
+        set_selector_base(cpu, &[empty, 0x1_2345]);
+        assert_eq!(super::super::selector_base(cpu, empty as u16), None);
+        assert_eq!(get_selector_base(cpu, &[empty]), Some(0x1_2345));
+        // DPMI's function 0006h gives the same base.
+        let mut ctx = Context::default();
+        ctx.gpr[thunk::EAX] = 0x0006;
+        ctx.gpr[thunk::EBX] = empty;
+        ctx.eflags = 1;
+        assert!(dpmi::int31(cpu, &mut ctx));
+        assert_eq!(ctx.eflags & 1, 0);
+        assert_eq!(ctx.gpr[thunk::ECX] << 16 | ctx.gpr[thunk::EDX], 0x1_2345);
+        // SelectorAccessRights doesn't make it one, and it keeps its base.
+        set_selector_limit(cpu, &[empty, 0x678]);
+        selector_access_rights(cpu, &[empty, 1, 0xF2]);
+        assert_eq!(super::super::selector_base(cpu, empty as u16), None);
+        assert_eq!(get_selector_base(cpu, &[empty]), Some(0x1_2345));
+        assert_eq!(selector_access_rights(cpu, &[empty, 0, 0]), Some(0x12));
+        // What it sets and gives in a data segment, and the limit after it.
+        for (set, got, byte, limit) in [
+            (0xF0, 0x10, 0xF1, 0xFFF),
+            (0x70, 0x10, 0xF1, 0xFFF),
+            (0x92, 0x12, 0xF3, 0xFFF),
+            (0x93, 0x12, 0xF3, 0xFFF),
+            (0x40F2, 0x4012, 0xF3, 0xFFF),
+            (0x80F2, 0x8012, 0xF3, 0xFF_FFFF),
+            (0x30F2, 0x1012, 0xF3, 0xFFF),
+            (0xFA, 0x1A, 0xFB, 0xFFF),
+            (0, 0, 0xE1, 0xFFF),
+        ] {
+            let one = alloc_selector_array(cpu, &[1]).unwrap();
+            set_selector_limit(cpu, &[one, 0xFFF]);
+            assert_eq!(selector_access_rights(cpu, &[one, 1, set]), Some(0));
+            assert_eq!(selector_access_rights(cpu, &[one, 0, 0]), Some(got));
+            assert_eq!(dpmi::limit(cpu, one as u16), limit, "{set:X}");
+            let attr = super::super::selector_base(cpu, one as u16).unwrap().2;
+            assert_eq!(attr & 0xFF, byte, "{set:X}");
+            selector_access_rights(cpu, &[one, 1, 0xF2]);
+            free_selector(cpu, &[one]);
+        }
+        // PrestoChangoSelector makes the empty one a segment.
+        let alias = presto_chango_selector(cpu, &[source as u32, empty]);
+        assert_eq!(alias, Some(empty));
+        assert_eq!(shown(cpu, empty), 0x4_36F0);
+    }
+
+    /// GlobalUnWire gives FFFFh once the block isn't locked, which
+    /// EcoQuest 2 waits for, and GlobalUnfix undoes GlobalFix. GlobalLock
+    /// and GlobalUnlock, as LockSegment and UnlockSegment, count only for a
+    /// discardable block. A page lock is in the count too, until
+    /// GlobalPageUnlock takes it back. As on Windows 98 SE
+    /// (fixtures/probe-win16-globalunwire).
+    #[test]
+    fn a_blocks_locks_count_as_on_windows() {
+        let mut cpu = crate::win16::flat::tests::alias_machine();
+        let cpu = &mut cpu;
+        for discardable in [0, global::GMEM_DISCARDABLE] {
+            let flags = global::GMEM_MOVEABLE | discardable;
+            let block = global::create_block(cpu, flags, 0x1_0000, 1024, 0, false, false);
+            let h = block.unwrap() as u32;
+            let count = |cpu: &mut Cpu| global_flags(cpu, &[h]).unwrap() & 0xFF;
+            global_wire(cpu, &[h]);
+            global_fix(cpu, &[h]);
+            global_lock(cpu, &[h]);
+            let locks = (discardable != 0) as u32;
+            assert_eq!(count(cpu), 2 + locks);
+            assert_eq!(lock_segment(cpu, &[h | 1]), Some(h));
+            assert_eq!(count(cpu), 2 + 2 * locks);
+            unlock_segment(cpu, &[h]);
+            assert_eq!(global_unlock(cpu, &[h]), Some(2 * locks));
+            assert_eq!(count(cpu), 2);
+            global_unfix(cpu, &[h]);
+            assert_eq!(count(cpu), 1);
+            global_wire(cpu, &[h]);
+            assert_eq!(global_unwire(cpu, &[h]), Some(0));
+            assert_eq!(global_unwire(cpu, &[h]), Some(0xFFFF));
+            assert_eq!(global_unwire(cpu, &[h]), Some(0xFFFF));
+            global_wire(cpu, &[h]);
+            assert_eq!(global_page_lock(cpu, &[h]), Some(1));
+            assert_eq!(count(cpu), 2);
+            assert_eq!(global_page_unlock(cpu, &[h]), Some(0));
+            assert_eq!(count(cpu), 1);
+            assert_eq!(global_unwire(cpu, &[h]), Some(0xFFFF));
+            // The locks left.
+            for left in [1, 2, 3] {
+                global_lock(cpu, &[h]);
+                assert_eq!(count(cpu), left * locks);
+            }
+            for left in [2, 1, 0, 0] {
+                assert_eq!(global_unlock(cpu, &[h]), Some(left * locks));
+            }
+            // A page lock that GlobalUnWire took from the count.
+            global_page_lock(cpu, &[h]);
+            assert_eq!(global_unwire(cpu, &[h]), Some(0xFFFF));
+            assert_eq!(global_page_unlock(cpu, &[h]), Some(0));
+            assert_eq!(count(cpu), 0xFF);
+            // 255 is none left, and stays, but for a new lock and a page
+            // unlock.
+            assert_eq!(global_unfix(cpu, &[h]), Some(h));
+            assert_eq!(global_fix(cpu, &[h]), Some(h));
+            lock_segment(cpu, &[h | 1]);
+            assert_eq!(global_unwire(cpu, &[h]), Some(0xFFFF));
+            assert_eq!(global_unlock(cpu, &[h]), Some(0));
+            assert_eq!(count(cpu), 0xFF);
+            global_wire(cpu, &[h]);
+            assert_eq!(count(cpu), 0);
+            // 255 page locks are the most: one more gives 0 and adds
+            // nothing.
+            for locks in 1..=255 {
+                assert_eq!(global_page_lock(cpu, &[h]), Some(locks));
+            }
+            assert_eq!(global_page_lock(cpu, &[h]), Some(0));
+            assert_eq!(count(cpu), 255);
+            for left in (0..255).rev() {
+                assert_eq!(global_page_unlock(cpu, &[h]), Some(left));
+            }
+            assert_eq!(count(cpu), 0);
+            // GlobalDiscard goes by the lock count, not the page locks.
+            let discard = |cpu: &mut Cpu| global::realloc(cpu, h as u16, 0, global::GMEM_MOVEABLE);
+            global_page_lock(cpu, &[h]);
+            assert_eq!(discard(cpu), 0);
+            assert_eq!(global_unwire(cpu, &[h]), Some(0xFFFF));
+            assert_eq!(discard(cpu) as u32, h * locks);
+            if discardable != 0 {
+                assert_eq!(global_page_unlock(cpu, &[h]), Some(0));
+                assert_eq!(count(cpu), 0);
+                // None is left for when GlobalReAlloc makes it anew.
+                let block = global::arena_mut(&mut cpu.bus.win32.win16, h as u16);
+                assert_eq!(block.unwrap().page_lock, 0);
+            }
+        }
+        for h in [0, 0x7FF7] {
+            assert_eq!(global_page_lock(cpu, &[h]), Some(0));
+            assert_eq!(global_page_unlock(cpu, &[h]), Some(0));
+        }
+        let flags = global::GMEM_MOVEABLE | global::GMEM_DISCARDABLE;
+        let h = global::alloc(cpu, flags, 0, 0, false) as u32;
+        assert_eq!(global_wire(cpu, &[h]), Some(h << 16));
+        assert_eq!(global_unwire(cpu, &[h]), Some(h));
+        assert_eq!(global_page_lock(cpu, &[h]), Some(0));
+    }
+
+    /// MemManInfo and DPMI 0500h write the fields in MEMMANINFO's order
+    /// after its dwSize: dwLargestFreeBlock, dwMaxPagesAvailable,
+    /// dwMaxPagesLockable, dwTotalLinearSpace, dwTotalUnlockedPages,
+    /// dwFreePages, dwTotalPages, dwFreeLinearSpace, dwSwapFilePages. In
+    /// the last one's place DPMI has all the swap file may grow to.
+    #[test]
+    fn memory_info_fields_are_in_memmaninfos_order() {
+        let info = MemoryInfo {
+            largest_free: 1,
+            max_pages_available: 2,
+            max_pages_lockable: 3,
+            total_linear_pages: 4,
+            total_unlocked_pages: 5,
+            free_pages: 6,
+            total_pages: 7,
+            free_linear_pages: 8,
+            swap_file_pages: 9,
+            page_file_pages: 10,
+        };
+        assert_eq!(info.fields(), [1, 2, 3, 4, 5, 6, 7, 8, 9]);
+        assert_eq!(info.dpmi_fields(), [1, 2, 3, 4, 5, 6, 7, 8, 10]);
+    }
+
+    /// With a pool, the figures hang together as on Windows 98 SE: the
+    /// total is the RAM's pages, the free ones are no more than that,
+    /// the swap file is as large as the RAM, what can be allocated is both
+    /// together, GetFreeSpace is no more than the RAM, and GlobalCompact
+    /// no more than GlobalAlloc's limit. The linear space and DPMI's swap
+    /// file have the page file's full size, 1 GB whatever the RAM is.
+    #[test]
+    fn memory_info_comes_from_the_pool_and_page_file() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let page = crate::win32::memory::PAGE;
+        let ram = cpu.bus.ram().len() as u32;
+        assert_eq!(memory_info(&cpu).total_pages, ram / page);
+        assert_eq!(memory_info(&cpu).free_pages, 0);
+        crate::win32::memory::init_test_pool(&mut cpu.bus);
+        let info = memory_info(&cpu);
+        assert_eq!(info.total_pages, ram / page);
+        assert!(info.free_pages > 0 && info.free_pages <= info.total_pages);
+        assert_eq!(info.swap_file_pages, ram / page);
+        assert_eq!(info.max_pages_available, ram / page * 2);
+        assert_eq!(info.largest_free, info.max_pages_available * page);
+        let file = (1 << 30) / page;
+        assert_eq!(info.total_linear_pages, file + info.total_pages);
+        assert_eq!(info.dpmi_fields()[8], file);
+        assert_eq!(free_space(&cpu), info.total_pages * page);
+        assert_eq!(global_compact(&mut cpu, &[0]), Some(global::MAX_ALLOC));
+
+        // With less RAM than GlobalAlloc's limit, GlobalCompact gives what
+        // GetFreeSpace does.
+        let mut small = Cpu::with_memory(std::path::PathBuf::from("."), 8);
+        crate::win32::memory::init_test_pool(&mut small.bus);
+        assert_eq!(free_space(&small), 8 << 20);
+        assert_eq!(global_compact(&mut small, &[0]), Some(8 << 20));
+    }
 
     /// DirectedYield hands its turn to the task it names, before another
     /// task that is ready, and its caller waits for its turn too: Memphis

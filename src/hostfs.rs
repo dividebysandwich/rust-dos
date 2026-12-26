@@ -16,7 +16,7 @@ use std::cell::RefCell;
 use std::ffi::OsString;
 use std::fs;
 use std::io::{self, Read, Seek, SeekFrom, Write};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf, Prefix};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::SystemTime;
 
@@ -45,6 +45,16 @@ impl Meta {
     }
 }
 
+/// A name in a backend's folder (`Backend::read_dir`): whether it is a
+/// folder, and a file's size where the listing gave it without another
+/// call, as `DirEntry::len` has it.
+#[derive(Clone, Debug)]
+pub struct Listed {
+    pub name: OsString,
+    pub is_dir: bool,
+    pub len: Option<u64>,
+}
+
 /// An entry of a folder.
 #[derive(Clone, Debug)]
 pub struct DirEntry {
@@ -53,11 +63,15 @@ pub struct DirEntry {
     /// Whether it is a folder; a link to one isn't (`metadata` follows
     /// links).
     pub is_dir: bool,
+    /// Whether it is a link, a junction among them.
+    pub is_link: bool,
     /// Its size, where it is a file (not a link) and the listing gave the
     /// size without another call: on Windows, which lists names with
-    /// their sizes. None elsewhere, where `metadata` tells it. NTFS may
-    /// leave out what a handle still open wrote, so for a file open for
-    /// writing `metadata` is the one to ask.
+    /// their sizes, and in an archive, whose entries have them, under an
+    /// overlay too (`Backend::read_dir`). None elsewhere, where
+    /// `metadata` tells it. NTFS may leave out what a handle still open
+    /// wrote, so for a file open for writing `metadata` is the one to
+    /// ask.
     pub len: Option<u64>,
 }
 
@@ -73,6 +87,16 @@ impl DirEntry {
     pub fn metadata(&self) -> io::Result<Meta> {
         metadata(&self.path)
     }
+}
+
+/// A file's time besides its last change, which INT 21h AX=5704h to
+/// 5707h read and set.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stamp {
+    /// When it was last opened.
+    Accessed,
+    /// When it was made.
+    Created,
 }
 
 /// A file the backend opened.
@@ -93,14 +117,21 @@ pub trait Handle: Read + Write + Seek + Send + Sync {
 pub trait Backend {
     fn open(&self, path: &Path, mode: Mode) -> io::Result<Box<dyn Handle>>;
     fn metadata(&self, path: &Path) -> io::Result<Meta>;
-    /// The names in a folder, and which are folders.
-    fn read_dir(&self, path: &Path) -> io::Result<Vec<(OsString, bool)>>;
+    /// The names in a folder, which are folders, and the files' sizes
+    /// where the listing has them.
+    fn read_dir(&self, path: &Path) -> io::Result<Vec<Listed>>;
     fn create_dir(&self, path: &Path) -> io::Result<()>;
     fn remove_file(&self, path: &Path) -> io::Result<()>;
     fn remove_dir(&self, path: &Path) -> io::Result<()>;
     fn rename(&self, from: &Path, to: &Path) -> io::Result<()>;
     fn set_readonly(&self, _path: &Path, _readonly: bool) -> io::Result<()> {
         Err(io::Error::new(io::ErrorKind::Unsupported, "read-only flags aren't kept here"))
+    }
+    /// A time that moves whenever the names in the folder `path` change
+    /// (`folder_time`); None for no folder, and where the backend can't
+    /// tell, as the default says.
+    fn folder_time(&self, _path: &Path) -> Option<SystemTime> {
+        None
     }
 }
 
@@ -147,11 +178,28 @@ pub fn add_layer(backend: Arc<dyn Backend>) -> Layer {
 }
 
 /// The path under a layer's root, `/`-separated, without the root: ""
-/// for the root itself.
+/// for the root itself. One that isn't of names alone, below the root, is
+/// a name that no file has.
 pub fn layer_path(path: &Path) -> String {
     let s = path.to_string_lossy();
     let rest = s.split_once(':').map_or(&*s, |(_, rest)| rest);
-    rest.split(['/', '\\']).filter(|c| !c.is_empty() && *c != ".").collect::<Vec<_>>().join("/")
+    let parts = rest.split(['/', '\\']).filter(|c| !c.is_empty() && *c != ".");
+    let parts: Vec<&str> = parts.collect();
+    match parts.iter().all(|part| is_plain_name(part)) {
+        true => parts.join("/"),
+        false => NO_NAME.to_string(),
+    }
+}
+
+/// A name that no host gives a file.
+pub(crate) const NO_NAME: &str = "\0";
+
+/// Whether `name` is that of a file in a folder: no way out of there, nor
+/// another drive's or a stream's.
+pub(crate) fn is_plain_name(name: &str) -> bool {
+    let mut parts = Path::new(name).components();
+    let one = matches!(parts.next(), Some(std::path::Component::Normal(_)));
+    one && parts.next().is_none() && !(cfg!(windows) && name.contains(':'))
 }
 
 /// Install the backend for paths with a scheme on this thread, or (None)
@@ -191,9 +239,119 @@ pub fn backend_path(path: &Path) -> String {
     }
 }
 
+/// Whether `path` is on a share of another computer (`\\server\share`, also
+/// as `//server/share`, `\\?\UNC\server\share` or WebDAV's
+/// `\\server@SSL\share`), or names a device (`\\.\`), which can lead there.
+pub fn is_share(path: &Path) -> bool {
+    let Some(Component::Prefix(prefix)) = path.components().next() else {
+        return false;
+    };
+    match prefix.kind() {
+        Prefix::Disk(_) | Prefix::VerbatimDisk(_) => false,
+        // A disk of this computer without a letter, as one that is mounted
+        // in a folder can be.
+        Prefix::Verbatim(name) => !name.to_string_lossy().starts_with("Volume{"),
+        _ => true,
+    }
+}
+
+/// The computer and the share that `path` is on.
+pub fn share_of(path: &Path) -> Option<(String, String)> {
+    let Some(Component::Prefix(prefix)) = path.components().next() else {
+        return None;
+    };
+    let (Prefix::UNC(server, share) | Prefix::VerbatimUNC(server, share)) = prefix.kind() else {
+        return None;
+    };
+    let lower = |name: &std::ffi::OsStr| name.to_string_lossy().to_lowercase();
+    Some((lower(server), lower(share)))
+}
+
+/// Whether `path` leads to a share of another computer that `from` isn't
+/// on. A device's path can lead to any.
+pub fn is_other_share(path: &Path, from: &Path) -> bool {
+    is_share(path) && share_of(path).is_none_or(|share| share_of(from) != Some(share))
+}
+
+thread_local! {
+    /// The shares that paths may lead to, while `keep_off_shares` holds.
+    static SHARES: RefCell<Option<Vec<(String, String)>>> = const { RefCell::new(None) };
+    /// The calls for a path on a share.
+    #[cfg(test)]
+    pub(crate) static SHARE_CALLS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+/// While it lives, nothing on another computer is there for this thread,
+/// but for the shares given: only looking for a file on a share signs in
+/// to that computer. For reading what came with a game.
+pub struct OffShares(Option<Vec<(String, String)>>);
+
+/// Stay off shares other than those that `but` and the user's own systems
+/// (os_images.rs) are on (`OffShares`).
+pub fn keep_off_shares(but: &[&Path]) -> OffShares {
+    let own = crate::os_images::dirs();
+    let own = own.iter().filter_map(|dir| share_of(dir));
+    // A drive letter can be a share's, and the host names a file by that.
+    let real = |path: &Path| crate::config::resolved(path).and_then(|real| share_of(&real));
+    let shares = but
+        .iter()
+        .filter_map(|path| share_of(path).or_else(|| real(path)))
+        .chain(own)
+        .collect();
+    OffShares(SHARES.replace(Some(shares)))
+}
+
+impl Drop for OffShares {
+    fn drop(&mut self) {
+        let before = self.0.take();
+        let _ = SHARES.try_with(|shares| *shares.borrow_mut() = before);
+    }
+}
+
+/// The shares that nothing is on (`keep_off_shares`).
+struct NoShare;
+
+fn no_share<T>() -> io::Result<T> {
+    Err(io::Error::new(io::ErrorKind::NotFound, "a path on another computer isn't used"))
+}
+
+impl Backend for NoShare {
+    fn open(&self, _path: &Path, _mode: Mode) -> io::Result<Box<dyn Handle>> {
+        no_share()
+    }
+    fn metadata(&self, _path: &Path) -> io::Result<Meta> {
+        no_share()
+    }
+    fn read_dir(&self, _path: &Path) -> io::Result<Vec<Listed>> {
+        no_share()
+    }
+    fn create_dir(&self, _path: &Path) -> io::Result<()> {
+        no_share()
+    }
+    fn remove_file(&self, _path: &Path) -> io::Result<()> {
+        no_share()
+    }
+    fn remove_dir(&self, _path: &Path) -> io::Result<()> {
+        no_share()
+    }
+    fn rename(&self, _from: &Path, _to: &Path) -> io::Result<()> {
+        no_share()
+    }
+}
+
 /// The backend `path` goes to, if it isn't `std::fs`'s.
 fn backend(path: &Path) -> Option<Arc<dyn Backend>> {
     if !has_scheme(path) {
+        // Paths have a prefix on Windows only.
+        if !cfg!(windows) || !is_share(path) {
+            return None;
+        }
+        let off = |shares: &Vec<_>| !share_of(path).is_some_and(|share| shares.contains(&share));
+        if SHARES.with(|shares| shares.borrow().as_ref().is_some_and(off)) {
+            return Some(Arc::new(NoShare));
+        }
+        #[cfg(test)]
+        SHARE_CALLS.set(SHARE_CALLS.get() + 1);
         return None;
     }
     let s = path.as_os_str().as_encoded_bytes();
@@ -293,7 +451,7 @@ impl File {
         #[cfg(unix)]
         {
             use std::os::unix::fs::MetadataExt;
-            fs::metadata(path)
+            host_metadata(path)
                 .is_ok_and(|there| there.dev() == mine.dev() && there.ino() == mine.ino())
         }
         #[cfg(not(unix))]
@@ -307,6 +465,41 @@ impl File {
         match self {
             File::Std(file) => file.set_modified(time),
             File::Foreign(file) => Self::handle(file).set_modified(time),
+        }
+    }
+
+    /// When the file was last opened, or made (`Stamp`), where the host
+    /// keeps that. None for a backend's file.
+    pub fn stamp(&self, which: Stamp) -> Option<SystemTime> {
+        let File::Std(file) = self else {
+            return None;
+        };
+        let meta = file.metadata().ok()?;
+        match which {
+            Stamp::Accessed => meta.accessed().ok(),
+            Stamp::Created => meta.created().ok(),
+        }
+    }
+
+    /// Set when the file was last opened, or made. Windows and Apple's
+    /// systems let a file's creation time be set; on other hosts, and for
+    /// a backend's file, it keeps its own.
+    pub fn set_stamp(&self, which: Stamp, time: SystemTime) -> io::Result<()> {
+        let File::Std(file) = self else {
+            return Ok(());
+        };
+        match which {
+            Stamp::Accessed => file.set_times(fs::FileTimes::new().set_accessed(time)),
+            #[cfg(any(windows, target_vendor = "apple"))]
+            Stamp::Created => {
+                #[cfg(target_vendor = "apple")]
+                use std::os::darwin::fs::FileTimesExt;
+                #[cfg(windows)]
+                use std::os::windows::fs::FileTimesExt;
+                file.set_times(fs::FileTimes::new().set_created(time))
+            }
+            #[cfg(not(any(windows, target_vendor = "apple")))]
+            Stamp::Created => Ok(()),
         }
     }
 
@@ -438,12 +631,66 @@ fn std_meta(m: fs::Metadata) -> Meta {
     Meta { is_dir: m.is_dir(), len: m.len(), modified: m.modified().ok(), readonly: m.permissions().readonly() }
 }
 
+thread_local! {
+    /// The host's own calls on this thread, as the backends are its own:
+    /// the paths asked about (`metadata`, `folder_time`, `set_readonly`,
+    /// `File::is_at`) and the folders listed (`read_dir`), where no
+    /// backend answers. An open file's own stat (`File::len`) isn't one.
+    static HOST_CALLS: std::cell::Cell<(u64, u64)> = const { std::cell::Cell::new((0, 0)) };
+}
+
+/// The host's calls on this thread so far (`HOST_CALLS`): (stats,
+/// listings).
+pub fn host_calls() -> (u64, u64) {
+    HOST_CALLS.with(|calls| calls.get())
+}
+
+/// `stats` and `listings` more of the host's calls (`HOST_CALLS`).
+fn count_host_calls(stats: u64, listings: u64) {
+    HOST_CALLS.with(|calls| {
+        let (s, l) = calls.get();
+        calls.set((s + stats, l + listings));
+    });
+}
+
+fn host_metadata(path: &Path) -> io::Result<fs::Metadata> {
+    count_host_calls(1, 0);
+    fs::metadata(path)
+}
+
 pub fn metadata(path: impl AsRef<Path>) -> io::Result<Meta> {
     let path = path.as_ref();
     match backend(path) {
         Some(backend) => backend.metadata(path),
-        None => fs::metadata(path).map(std_meta),
+        None => host_metadata(path).map(std_meta),
     }
+}
+
+/// A time that moves whenever the names in the folder `path` change, by
+/// which `disk`'s cache of folder entries tells whether to read a folder
+/// again: a host folder's modification time, or what its backend gives
+/// (`Backend::folder_time`). None for no folder, and for a backend that
+/// can't tell.
+pub fn folder_time(path: impl AsRef<Path>) -> Option<SystemTime> {
+    let path = path.as_ref();
+    match backend(path) {
+        Some(backend) => backend.folder_time(path),
+        None if has_scheme(path) => None,
+        None => host_metadata(path)
+            .ok()
+            .filter(|m| m.is_dir())
+            .and_then(|m| m.modified().ok()),
+    }
+}
+
+/// What `folder_time` gives for `path`, whose metadata is `meta`: for a
+/// host folder, the modification time that `meta` has already, without
+/// asking the host again.
+pub fn folder_time_of(path: &Path, meta: &Meta) -> Option<SystemTime> {
+    if has_scheme(path) {
+        return folder_time(path);
+    }
+    meta.modified.filter(|_| meta.is_dir)
 }
 
 /// The entries of a folder, in no order.
@@ -453,34 +700,39 @@ pub fn read_dir(path: impl AsRef<Path>) -> io::Result<Vec<DirEntry>> {
         Some(backend) => Ok(backend
             .read_dir(path)?
             .into_iter()
-            .filter(|(name, _)| name != "." && name != "..")
-            .map(|(name, is_dir)| DirEntry {
-                path: path.join(&name),
-                name,
-                is_dir,
-                len: None,
+            .filter(|listed| listed.name != "." && listed.name != "..")
+            .map(|listed| DirEntry {
+                path: path.join(&listed.name),
+                name: listed.name,
+                is_dir: listed.is_dir,
+                is_link: false,
+                len: listed.len.filter(|_| !listed.is_dir),
             })
             .collect()),
-        None => Ok(fs::read_dir(path)?
-            .filter_map(Result::ok)
-            .map(|e| {
-                let kind = e.file_type().ok();
-                let is_dir = kind.is_some_and(|t| t.is_dir());
-                // Windows' listing has each file's size: the entry's
-                // metadata costs no call there, and a stat elsewhere.
-                let len = if cfg!(windows) && kind.is_some_and(|t| t.is_file()) {
-                    e.metadata().ok().map(|m| m.len())
-                } else {
-                    None
-                };
-                DirEntry {
-                    name: e.file_name(),
-                    path: e.path(),
-                    is_dir,
-                    len,
-                }
-            })
-            .collect()),
+        None => {
+            count_host_calls(0, 1);
+            Ok(fs::read_dir(path)?
+                .filter_map(Result::ok)
+                .map(|e| {
+                    let kind = e.file_type().ok();
+                    let is_dir = kind.is_some_and(|t| t.is_dir());
+                    // Windows' listing has each file's size: the entry's
+                    // metadata costs no call there, and a stat elsewhere.
+                    let len = if cfg!(windows) && kind.is_some_and(|t| t.is_file()) {
+                        e.metadata().ok().map(|m| m.len())
+                    } else {
+                        None
+                    };
+                    DirEntry {
+                        name: e.file_name(),
+                        path: e.path(),
+                        is_dir,
+                        is_link: kind.is_some_and(|t| t.is_symlink()),
+                        len,
+                    }
+                })
+                .collect())
+        }
     }
 }
 
@@ -612,6 +864,20 @@ fn rename_through(from: &Path, aside: &Path, to: &Path) -> io::Result<()> {
     Ok(())
 }
 
+/// Whether `path` itself is a link.
+pub fn is_link(path: &Path) -> bool {
+    backend(path).is_none() && fs::symlink_metadata(path).is_ok_and(|m| m.is_symlink())
+}
+
+/// Take away what is at `path`, a link itself, for a file of rust-dos's
+/// own to be made there.
+pub fn clear(path: &Path) -> io::Result<()> {
+    match remove_file(path) {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
+        _ => Ok(()),
+    }
+}
+
 /// Copy a file, returning the bytes copied.
 pub fn copy(from: impl AsRef<Path>, to: impl AsRef<Path>) -> io::Result<u64> {
     let (from, to) = (from.as_ref(), to.as_ref());
@@ -676,7 +942,7 @@ pub fn set_readonly(path: impl AsRef<Path>, readonly: bool) -> io::Result<()> {
     if let Some(backend) = backend(path) {
         return backend.set_readonly(path, readonly);
     }
-    let mut permissions = fs::metadata(path)?.permissions();
+    let mut permissions = host_metadata(path)?.permissions();
     #[allow(clippy::permissions_set_readonly_false)]
     permissions.set_readonly(readonly);
     fs::set_permissions(path, permissions)
@@ -697,6 +963,56 @@ pub fn remove_dir_all(path: impl AsRef<Path>) -> io::Result<()> {
 #[cfg(test)]
 pub mod tests {
     use super::*;
+
+    /// Make `name` a link to the folder `to`. False where the host won't.
+    pub(crate) fn link_folder(to: &Path, name: &Path) -> bool {
+        #[cfg(unix)]
+        let made = std::os::unix::fs::symlink(to, name).is_ok();
+        // A junction needs no rights. After a `/` mklink reads an option.
+        #[cfg(windows)]
+        let made = std::process::Command::new("cmd")
+            .args(["/c", "mklink", "/J"])
+            .args([name, to].map(|path| path.display().to_string().replace('/', "\\")))
+            .output()
+            .is_ok_and(|done| done.status.success());
+        made || no_link(name)
+    }
+
+    /// Make the link `name` to the file `to`, there or not, and whether it
+    /// could be: Windows needs a right for it.
+    pub(crate) fn link_file(to: &Path, name: &Path) -> bool {
+        #[cfg(unix)]
+        let made = std::os::unix::fs::symlink(to, name).is_ok();
+        #[cfg(windows)]
+        let made = std::os::windows::fs::symlink_file(to, name).is_ok();
+        made || no_link(name)
+    }
+
+    /// Say in the output, which the test harness would keep from a macro,
+    /// that a test goes no further.
+    fn no_link(name: &Path) -> bool {
+        let test = std::thread::current().name().unwrap_or("a test").to_string();
+        let _ = writeln!(io::stderr(), "SKIPPED {test}: no link {} here", name.display());
+        false
+    }
+
+    /// A disk that Windows mounts in a folder is this computer's.
+    #[cfg(windows)]
+    #[test]
+    fn a_volume_is_no_share() {
+        let volume = r"\\?\Volume{0f8a1c2e-0000-0000-0000-100000000000}\GAMES";
+        for (path, share) in [
+            (volume, false),
+            (r"C:\GAMES", false),
+            (r"\\?\C:\GAMES", false),
+            (r"\\server\share\a", true),
+            (r"\\?\UNC\server\share\a", true),
+            (r"\\?\GLOBALROOT\Device\Mup\server\share", true),
+            (r"\\.\C:\", true),
+        ] {
+            assert_eq!(is_share(Path::new(path)), share, "{path}");
+        }
+    }
 
     /// A backend over a folder: `mem://a/b` is `<root>/a/b`. It can't
     /// rename, as SAF can't, and has no dates.
@@ -752,10 +1068,10 @@ pub mod tests {
             let m = fs::metadata(self.host(path))?;
             Ok(Meta { is_dir: m.is_dir(), len: m.len(), modified: None, readonly: false })
         }
-        fn read_dir(&self, path: &Path) -> io::Result<Vec<(OsString, bool)>> {
+        fn read_dir(&self, path: &Path) -> io::Result<Vec<Listed>> {
             Ok(fs::read_dir(self.host(path))?
                 .filter_map(Result::ok)
-                .map(|e| (e.file_name(), e.path().is_dir()))
+                .map(|e| Listed { name: e.file_name(), is_dir: e.path().is_dir(), len: None })
                 .collect())
         }
         fn create_dir(&self, path: &Path) -> io::Result<()> {

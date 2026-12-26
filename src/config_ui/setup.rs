@@ -6,7 +6,7 @@
 
 use super::draw::{self, Grid, Layout, Rgb};
 use super::{ConfigUi, Host, Input, Item, UiKey, fit};
-use crate::config::Settings;
+use crate::config::{SettingKey, Settings};
 use crate::mixer::Channel;
 use crate::video::Frame;
 
@@ -39,6 +39,7 @@ const CATEGORIES: [Category; 4] = [
             Item::FloppyController,
             Item::HardDiskSpeed,
             Item::FloppyDiskSpeed,
+            Item::CdSpeed,
         ],
     },
     Category {
@@ -104,6 +105,8 @@ pub(super) struct Setup {
     /// The settings as changed here, and as they were.
     pub(super) settings: Settings,
     before: Settings,
+    /// The settings of the rows changed.
+    chosen: Vec<SettingKey>,
     menu: usize,
     /// The page open, and the setting selected on it.
     page: Option<usize>,
@@ -115,7 +118,15 @@ impl ConfigUi {
     /// Open the settings as the BIOS setup, over everything.
     pub fn open_setup(&mut self, settings: &Settings, config_file: Option<std::path::PathBuf>, host: &dyn Host) {
         self.open(settings, config_file, host);
-        self.setup = Some(Setup { settings: settings.clone(), before: settings.clone(), menu: 0, page: None, row: 0, confirm: None });
+        self.setup = Some(Setup {
+            settings: settings.clone(),
+            before: settings.clone(),
+            chosen: Vec::new(),
+            menu: 0,
+            page: None,
+            row: 0,
+            confirm: None,
+        });
     }
 
     pub fn setup_shown(&self) -> bool {
@@ -165,7 +176,10 @@ impl ConfigUi {
                 }
                 UiKey::Esc => setup.confirm = Some(Confirm::Quit),
                 UiKey::Enter => match setup.menu {
-                    LOAD_PREVIOUS => setup.settings = setup.before.clone(),
+                    LOAD_PREVIOUS => {
+                        setup.settings = setup.before.clone();
+                        setup.chosen.clear();
+                    }
                     SAVE => setup.confirm = Some(Confirm::Save),
                     QUIT => setup.confirm = Some(Confirm::Quit),
                     menu => (setup.page, setup.row) = (Some(menu), 0),
@@ -199,6 +213,7 @@ impl ConfigUi {
             && let Some(&item) = items.get(row)
         {
             item.step(&mut setup.settings, dir, &drives, frontend);
+            setup.chosen.extend(item.keys());
         }
     }
 
@@ -207,8 +222,12 @@ impl ConfigUi {
     fn setup_save(&mut self, host: &mut dyn Host) {
         let Some(setup) = self.setup.take() else { return };
         self.settings = setup.settings;
+        self.settings.choose(&setup.chosen);
+        host.settings_chosen(&setup.chosen);
         let _ = host.apply(&self.settings);
-        let _ = host.save(&self.settings);
+        if host.save(&self.settings, &self.inherited()).is_ok() {
+            self.inherit.clear();
+        }
         self.close();
         host.reset_machine();
     }

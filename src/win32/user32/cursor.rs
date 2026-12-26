@@ -94,18 +94,42 @@ impl CursorImage {
 /// picture the one the screen shows. The cursor it replaced.
 ///
 /// A cursor other than the current one starts its animation at its
-/// first step, and setting the current one again, as programs do on
-/// each WM_SETCURSOR, leaves it running. The X server animates Wine's
-/// .ANI cursors that way (render/animcur.c, AnimCurDisplayCursor).
+/// first step. Setting the current one again, as programs do on each
+/// WM_SETCURSOR, changes nothing and returns at once, as SetCursor's
+/// documentation says Windows does: an animation goes on running, as
+/// the X server runs Wine's .ANI cursors (render/animcur.c,
+/// AnimCurDisplayCursor), and the picture isn't built again.
 pub fn set(cpu: &mut Cpu, handle: u32) -> u32 {
+    if user(cpu).input.cursor_handle == handle {
+        return handle;
+    }
+    crate::win16::shapes::cursor_shown(cpu, handle);
     let image = image_of(cpu, handle).unwrap_or_default();
     let now = cpu.bus.clock.now_micros();
     let input = &mut user(cpu).input;
-    if input.cursor_handle != handle {
-        input.cursor_since = Since(now);
-    }
+    input.cursor_since = Since(now);
     input.cursor_image = image;
     std::mem::replace(&mut input.cursor_handle, handle)
+}
+
+/// ShowCursor shows the cursor again. Windows 98 SE then draws what a
+/// 16-bit program wrote into its memory, which it does neither at the
+/// unlock nor as the cursor is set again or moves
+/// (fixtures/probe-win16-cursor-memory, `curshow.c`).
+pub fn shown_again(cpu: &mut Cpu) {
+    let handle = user(cpu).input.cursor_handle;
+    if crate::win16::shapes::cursor_shown(cpu, handle) {
+        refresh(cpu);
+    }
+}
+
+/// The current cursor's picture is built again from its bitmaps, which
+/// SetSystemCursor replaced or `shown_again` found changed, and its
+/// animation goes on running.
+pub fn refresh(cpu: &mut Cpu) {
+    let handle = user(cpu).input.cursor_handle;
+    let image = image_of(cpu, handle).unwrap_or_default();
+    user(cpu).input.cursor_image = image;
 }
 
 /// The picture of the icon or cursor `handle`, with an animated one's
@@ -173,7 +197,8 @@ fn picture(cpu: &mut Cpu, ic: &Icon) -> Option<CursorImage> {
 pub fn shown(win32: &crate::win32::Win32, now: u64) -> Option<(&CursorImage, (i32, i32))> {
     let user = &win32.user;
     let input = &user.input;
-    let shows = win32.active() && user.desktop && input.cursor_count >= 0;
+    let count = super::input::display_cursor_count(win32);
+    let shows = has_screen(win32) && user.desktop && count >= 0;
     let since = now.saturating_sub(*input.cursor_since);
     (shows
         && input.cursor_handle != 0
@@ -182,14 +207,34 @@ pub fn shown(win32: &crate::win32::Win32, now: u64) -> Option<(&CursorImage, (i3
     .then(|| (input.cursor_image.at(since), input.cursor))
 }
 
+/// Whether Windows hides the cursor for a Win32 program while the
+/// desktop, a DirectDraw mode or Glide is on the screen: the program
+/// brought ShowCursor's count below 0, or DirectInput has the mouse
+/// exclusively, which hides it too (`shown`). Windows then shows no
+/// pointer at all: a program that draws its own cursor shows the only
+/// one, where it puts it, which need not be where Windows has the mouse
+/// (Test Drive: Off-Road 3's menus draw it lower, #3557).
+pub fn hidden(win32: &crate::win32::Win32) -> bool {
+    let on_screen = pointer_screen(win32).is_some() || win32.glide_open();
+    let hides = super::input::display_cursor_count(win32) < 0 || win32.dinput.mouse_taken();
+    has_screen(win32) && on_screen && hides
+}
+
 /// The screen the host's pointer spans while the built-in Windows has
 /// the mouse, a Win32 program running with the desktop or a DirectDraw
 /// mode on the screen: Windows' screen (`screen_size`), which the
 /// mouse's range covers and in whose pixels programs get the cursor.
-/// None otherwise, for the DOS driver's virtual screen.
+/// None otherwise, for the DOS driver's virtual screen, also while a DOS
+/// program they started has the screen.
 pub fn pointer_screen(win32: &crate::win32::Win32) -> Option<(i32, i32)> {
     let shows = win32.user.desktop || win32.ddraw.display.mode.0 != 0;
-    (win32.active() && shows).then(|| screen_size(win32))
+    (has_screen(win32) && shows).then(|| screen_size(win32))
+}
+
+/// Whether the Windows programs have the screen: one runs, and no DOS
+/// program they started does, which has the screen to itself.
+fn has_screen(win32: &crate::win32::Win32) -> bool {
+    win32.active() && !crate::win32::dosvm::running(win32)
 }
 
 /// The size of the screen the cursor moves over, in its pixels:
@@ -236,5 +281,45 @@ mod tests {
         assert_eq!(shown, [1, 1, 2, 2, 3, 3, 1]);
         let still = dot(7);
         assert_eq!(still.at(123_456), &still);
+    }
+
+    /// The cursor counts as hidden only while a program runs with the
+    /// desktop, a DirectDraw mode or Glide on the screen and
+    /// ShowCursor's count is below 0.
+    #[test]
+    fn a_program_hides_the_cursor_with_a_count_below_zero() {
+        let mut win32 = crate::win32::Win32::default();
+        win32.user.desktop = true;
+        win32.user.input.set_cursor_count(0, -1);
+        assert!(!hidden(&win32), "no program runs");
+        win32.processes.push(Default::default());
+        assert!(hidden(&win32));
+        win32.user.input.set_cursor_count(0, 0);
+        assert!(!hidden(&win32), "the count is 0");
+        win32.user.input.set_cursor_count(0, -1);
+        win32.user.desktop = false;
+        assert!(!hidden(&win32), "nothing of Windows is on the screen");
+        win32.ddraw.display.mode = (640, 480, 16);
+        assert!(hidden(&win32), "a DirectDraw mode is on the screen");
+        win32.ddraw.display.mode = (0, 0, 0);
+        win32.glide.owner = 1;
+        assert!(hidden(&win32), "Glide is on the screen");
+    }
+
+    /// A DOS program that a Windows program started has the screen and
+    /// the mouse: the DirectDraw or Glide mode that comes back after it
+    /// neither gives the pointer its size nor hides it.
+    #[test]
+    fn a_dos_program_has_the_pointer_to_itself() {
+        let mut win32 = crate::win32::Win32::default();
+        win32.processes.push(Default::default());
+        win32.user.input.set_cursor_count(0, -1);
+        win32.ddraw.display.mode = (800, 600, 16);
+        win32.glide.owner = 1;
+        assert_eq!(pointer_screen(&win32), Some((800, 600)));
+        assert!(hidden(&win32));
+        *win32.dosvm = crate::win32::dosvm::State::test_running();
+        assert_eq!(pointer_screen(&win32), None);
+        assert!(!hidden(&win32));
     }
 }

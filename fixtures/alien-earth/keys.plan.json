@@ -1,0 +1,122 @@
+{
+ "cycles": 112500,
+ "start_time": "1998-10-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "installed",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "toadforce": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.toadforce.renderer",
+    "software"
+   ],
+   "audio_peak": true,
+   "answers": {
+    "/api/status": [
+     "program",
+     "video.width",
+     "video.height",
+     "activity.frames_drawn"
+    ],
+    "/api/stats": [
+     "dynrec.blocks",
+     "dynrec.instructions",
+     "idle_skip.proofs",
+     "idle_skip.skipped",
+     "win32_calls.calls",
+     "win32_calls.with_mappings"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 15000,
+   "shot": "k015"
+  },
+  {
+   "ms": 20000,
+   "shot": "k020",
+   "input": [
+    {
+     "type": "key",
+     "key": "escape"
+    }
+   ]
+  },
+  {
+   "ms": 25000,
+   "shot": "k025"
+  },
+  {
+   "ms": 35000,
+   "shot": "k035"
+  },
+  {
+   "ms": 45000,
+   "shot": "k045",
+   "input": [
+    {
+     "type": "key",
+     "key": "escape"
+    }
+   ]
+  },
+  {
+   "ms": 50000,
+   "shot": "k050"
+  },
+  {
+   "ms": 60000,
+   "shot": "k060"
+  },
+  {
+   "ms": 70000,
+   "shot": "k070",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 400,
+     "y": 210
+    }
+   ]
+  },
+  {
+   "ms": 75000,
+   "shot": "k075"
+  },
+  {
+   "ms": 85000,
+   "shot": "k085"
+  },
+  {
+   "ms": 95000,
+   "shot": "k095",
+   "input": [
+    {
+     "type": "key",
+     "key": "escape"
+    }
+   ]
+  },
+  {
+   "ms": 100000,
+   "shot": "k100"
+  },
+  {
+   "ms": 110000,
+   "shot": "k110"
+  }
+ ]
+}

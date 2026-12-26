@@ -1,0 +1,16 @@
+{
+ "args": {
+  "game": {
+   "Program Files/MYTH II/Myth II.exe": "1057bf78d9bcf12cafa8efeed1737a27",
+   "Program Files/MYTH II/Myth II old.exe": "431ba8ef7bcf9e6e7d84b72ade8c3fc5",
+   "Program Files/MYTH II/PREFERENCES/game 2": "f2a175f604e6370276aac1f3f46b6b3c",
+   "Program Files/MYTH II/PREFERENCES/interface plugin": "3d5a12b3235e79e3a1209f12fb466f55",
+   "Program Files/MYTH II/PREFERENCES/sound": "53639120383620035cb37bd48ee02090",
+   "REGISTRY.REG": "d858abaf9a80241aa62dab1fd2095dca"
+  },
+  "disc": {
+   ".": "47d695523438daa6f73c44ca7a8f72d6",
+   "Myth II - Soulblighter.bin": "45a956438ad9353a96b0f7ac5fd0c1d4"
+  }
+ }
+}

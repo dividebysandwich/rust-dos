@@ -246,13 +246,19 @@ impl ConfigUi {
     /// it is on one of its controls.
     pub fn sound_viz_hit(&self, (x, y): (i32, i32)) -> Option<VizAction> {
         let viz = self.sound_viz.as_ref().filter(|_| !self.open)?;
-        let (x, y) = (usize::try_from(x).ok()?, usize::try_from(y).ok()?);
+        let (x, y) = (usize::try_from(x).ok()? / self.zoom, usize::try_from(y).ok()? / self.zoom);
         viz.hits.iter().find(|((hx, hy, w, h), _)| (*hx..hx + w).contains(&x) && (*hy..hy + h).contains(&y)).map(|&(_, a)| a)
     }
 
     /// Draw the visualizer over the bottom of `frame`, while the window is
     /// closed.
     pub fn draw_sound_viz(&mut self, frame: &mut Frame) {
+        if !self.open {
+            draw::zoomed(frame, self.zoom, |frame| self.draw_viz(frame));
+        }
+    }
+
+    fn draw_viz(&mut self, frame: &mut Frame) {
         if self.open {
             return;
         }

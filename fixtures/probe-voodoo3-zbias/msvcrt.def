@@ -1,0 +1,14 @@
+LIBRARY msvcrt.dll
+EXPORTS
+    fopen
+    fprintf
+    sprintf
+    fflush
+    fclose
+    fputc
+    fwrite
+    pow
+    cos
+    sin
+    memset
+    memcpy

@@ -1,0 +1,115 @@
+{
+ "cycles": 150000,
+ "start_time": "1999-06-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "installed",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "game-voodoo3": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.voodoo.opengl",
+    false
+   ],
+   "answers": {
+    "/api/win32": [
+     "active"
+    ],
+    "/api/status": [
+     "program",
+     "process_depth",
+     "video.voodoo.gpu_2d.direct_grants"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 7000,
+   "shot": "black",
+   "input": [
+    {
+     "type": "key",
+     "key": "space"
+    }
+   ]
+  },
+  {
+   "ms": 10000,
+   "shot": "film",
+   "input": [
+    {
+     "type": "key",
+     "key": "space"
+    }
+   ]
+  },
+  {
+   "ms": 13000,
+   "shot": "appears",
+   "input": [
+    {
+     "type": "key",
+     "key": "space"
+    }
+   ]
+  },
+  {
+   "ms": 16000,
+   "shot": "waits",
+   "input": [
+    {
+     "type": "key",
+     "key": "space"
+    }
+   ]
+  },
+  {
+   "ms": 24000,
+   "shot": "talks"
+  },
+  {
+   "ms": 25000,
+   "shot": "before",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 100,
+     "dy": 100
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    },
+    {
+     "type": "mouse",
+     "action": "down",
+     "button": "left"
+    },
+    {
+     "type": "wait",
+     "ms": 150
+    },
+    {
+     "type": "mouse",
+     "action": "up",
+     "button": "left"
+    }
+   ]
+  },
+  {
+   "ms": 28000,
+   "shot": "clicked"
+  }
+ ]
+}

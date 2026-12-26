@@ -1,0 +1,166 @@
+{
+ "cycles": 150000,
+ "start_time": "1999-06-01 12:00:00",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "voodoo3": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.voodoo.opengl",
+    false
+   ],
+   "audio_peak": true,
+   "answers": {
+    "/api/status": [
+     "program",
+     "video.width",
+     "video.height",
+     "video.voodoo.triangles",
+     "activity.flips"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 8000,
+   "input": [
+    {
+     "type": "type",
+     "text": "ORCONFIG\n"
+    }
+   ]
+  },
+  {
+   "ms": 16000,
+   "shot": "orconfig",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 297,
+     "y": 167
+    }
+   ]
+  },
+  {
+   "ms": 17000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 213,
+     "y": 211
+    }
+   ]
+  },
+  {
+   "ms": 18000,
+   "shot": "orconfig-hw",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 230,
+     "y": 370
+    }
+   ]
+  },
+  {
+   "ms": 32000,
+   "shot": "s032000"
+  },
+  {
+   "ms": 42000,
+   "shot": "s042000"
+  },
+  {
+   "ms": 50000,
+   "shot": "s050000"
+  },
+  {
+   "ms": 52000,
+   "input": [
+    {
+     "type": "key",
+     "key": "esc"
+    }
+   ]
+  },
+  {
+   "ms": 56000,
+   "input": [
+    {
+     "type": "key",
+     "key": "esc"
+    }
+   ]
+  },
+  {
+   "ms": 60000,
+   "input": [
+    {
+     "type": "key",
+     "key": "esc"
+    }
+   ]
+  },
+  {
+   "ms": 64000,
+   "shot": "s064000"
+  },
+  {
+   "ms": 68000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 100,
+     "y": 128
+    }
+   ]
+  },
+  {
+   "ms": 72000,
+   "shot": "s072000"
+  },
+  {
+   "ms": 87000,
+   "shot": "s087000"
+  },
+  {
+   "ms": 100000,
+   "shot": "s100000"
+  },
+  {
+   "ms": 102000,
+   "input": [
+    {
+     "type": "key",
+     "key": "up",
+     "hold_ms": 5000
+    }
+   ]
+  },
+  {
+   "ms": 108000,
+   "shot": "s108000"
+  },
+  {
+   "ms": 112000,
+   "shot": "s112000"
+  }
+ ]
+}

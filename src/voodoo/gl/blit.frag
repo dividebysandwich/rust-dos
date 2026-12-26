@@ -37,8 +37,9 @@ uniform ivec4 u_src;
 uniform ivec4 u_src_rect;
 uniform int u_fill;
 // Mirrored across and down, the conversion (0 none, 1 5-6-5 to 8-8-8,
-// 2 8-8-8 to 5-6-5, 3 8-8-8 with the top byte 0), and the colour
-// buffer's scale.
+// 2 8-8-8 to 5-6-5, 3 8-8-8 with the top byte 0, 4 8-8-8 to 5-6-5 and
+// back into the destination's pixels whose 5-6-5 differs), and the
+// colour buffer's scale.
 uniform ivec4 u_mode;
 // The colour keys: lowest and highest values, and whether there is one;
 // and the format's red, green and blue masks, all 0 to compare whole.
@@ -172,6 +173,15 @@ void main() {
             value = narrow(value);
         } else if (u_mode.z == 3) {
             value &= 0xFFFFFFu;
+        } else if (u_mode.z == 4) {
+            // A pixel whose 5-6-5 is the source's keeps its own, which
+            // may have more bits, and the byte above the channels stays.
+            uint card = narrow(value);
+            uint old = pixel_at(a - uint(k), bpp);
+            if (narrow(old) == card) {
+                discard;
+            }
+            value = (old & 0xFF000000u) | widen(card);
         }
     }
     if (u_dst_key.z != 0 && !keyed(pixel_at(a - uint(k), bpp), u_dst_key, u_dst_masks)) {

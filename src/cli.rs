@@ -23,12 +23,14 @@ pub struct RunOptions {
     /// Instructions per emulated millisecond.
     pub cycles: u32,
     /// The machine's memory in MB, or None for the default of the
-    /// machine's CPU (`config::default_memsize`).
+    /// machine's CPU and `win32` (`config::default_memsize`).
     pub memory_mb: Option<usize>,
     /// Print the text screen at the end if nothing went through DOS's
     /// console: for programs that write to the screen's memory.
     pub screen: bool,
-    /// Win32 console programs run with the built-in Windows.
+    /// The built-in Windows is on from the start (`builtin_windows=true`);
+    /// without it, it starts for the first Windows program
+    /// (`builtin_windows=auto`).
     pub win32: bool,
 }
 
@@ -56,9 +58,10 @@ pub fn run(options: RunOptions) -> i32 {
         eprintln!("rust-dos: {} is not a folder", options.dir.display());
         return ABORTED;
     }
+    use crate::config::Win32Mode;
     let settings = Settings {
         memsize: options.memory_mb,
-        win32: options.win32,
+        win32: if options.win32 { Win32Mode::On } else { Win32Mode::Auto },
         ..Settings::default()
     };
     let mut cpu = Cpu::with_memory(options.dir.clone(), settings.memory_mb());
@@ -71,7 +74,7 @@ pub fn run(options: RunOptions) -> i32 {
     // The command as a batch file of its own, without ECHO, ending the
     // session after it.
     let line = options.command.join(" ");
-    cpu.queue_batch_lines(["@ECHO OFF", line.as_str(), "EXIT"]);
+    cpu.queue_host_lines(["@ECHO OFF", line.as_str(), "EXIT"]);
 
     let input = stdin_reader();
     let mut pending: VecDeque<u16> = VecDeque::new();
@@ -101,7 +104,7 @@ pub fn run(options: RunOptions) -> i32 {
             }
         }
         while let Some(&key) = pending.front() {
-            if !crate::keyboard::queue_keystroke(&mut cpu.bus, key) {
+            if !crate::keyboard::queue_typed_keystroke(&mut cpu, key) {
                 break;
             }
             pending.pop_front();

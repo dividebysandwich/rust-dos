@@ -1,0 +1,88 @@
+{
+ "cycles": 112500,
+ "start_time": "1998-10-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "installed",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "toadforce": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.toadforce.renderer",
+    "software"
+   ],
+   "audio_peak": true,
+   "answers": {
+    "/api/status": [
+     "program",
+     "video.width",
+     "video.height",
+     "activity.frames_drawn"
+    ],
+    "/api/stats": [
+     "dynrec.blocks",
+     "dynrec.instructions",
+     "idle_skip.proofs",
+     "idle_skip.skipped",
+     "win32_calls.calls",
+     "win32_calls.with_mappings"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 15000,
+   "shot": "s015"
+  },
+  {
+   "ms": 25000,
+   "shot": "s025"
+  },
+  {
+   "ms": 35000,
+   "shot": "s035"
+  },
+  {
+   "ms": 45000,
+   "shot": "s045"
+  },
+  {
+   "ms": 55000,
+   "shot": "s055"
+  },
+  {
+   "ms": 65000,
+   "shot": "s065"
+  },
+  {
+   "ms": 75000,
+   "shot": "s075"
+  },
+  {
+   "ms": 85000,
+   "shot": "s085"
+  },
+  {
+   "ms": 95000,
+   "shot": "s095"
+  },
+  {
+   "ms": 105000,
+   "shot": "s105"
+  },
+  {
+   "ms": 115000,
+   "shot": "s115"
+  }
+ ]
+}

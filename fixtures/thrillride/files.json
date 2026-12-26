@@ -1,0 +1,11 @@
+{
+ "args": {
+  "game": {
+   "Sierra/Thrillride/Pinball.exe": "a7729772d8254bb45fb6ff20693850e9",
+   "REGISTRY.REG": "90ffa9d8453ca70c4014e64154dd07c3"
+  },
+  "disc": {
+   ".": "92ef7584785ce2238ec01bb957cfa3e5"
+  }
+ }
+}

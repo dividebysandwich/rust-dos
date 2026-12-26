@@ -1,0 +1,51 @@
+start: screen 640x480, 32 bits
+640x480: fields 00180000 640x480 0 bits, flags 4: CDS_TEST 0, call 0
+640x480: screen 640x480, 32 bits
+0x0: fields 00180000 0x0 0 bits, flags 0: CDS_TEST 0, call 0
+0x0: screen 640x480, 32 bits
+800x600: fields 00180000 800x600 0 bits, flags 4: CDS_TEST 0, call 0
+800x600: screen 800x600, 32 bits
+0x0 again: fields 00180000 0x0 0 bits, flags 0: CDS_TEST 0, call 0
+0x0 again: screen 640x480, 32 bits
+800x600 b: fields 00180000 800x600 0 bits, flags 4: CDS_TEST 0, call 0
+800x600 b: screen 800x600, 32 bits
+0x600: fields 00180000 0x600 0 bits, flags 0: CDS_TEST 0, call 0
+0x600: screen 640x480, 32 bits
+800x600 c: fields 00180000 800x600 0 bits, flags 4: CDS_TEST 0, call 0
+800x600 c: screen 800x600, 32 bits
+800x0: fields 00180000 800x0 0 bits, flags 0: CDS_TEST 0, call 0
+800x0: screen 640x480, 32 bits
+800x600 d: fields 00180000 800x600 0 bits, flags 4: CDS_TEST 0, call 0
+800x600 d: screen 800x600, 32 bits
+bpp 0: fields 00040000 0x0 0 bits, flags 0: CDS_TEST 0, call 0
+bpp 0: screen 640x480, 32 bits
+800x600 e: fields 00180000 800x600 0 bits, flags 4: CDS_TEST 0, call 0
+800x600 e: screen 800x600, 32 bits
+800x600 0 bits: fields 001C0000 800x600 0 bits, flags 0: CDS_TEST 0, call 0
+800x600 0 bits: screen 800x600, 32 bits
+800x600 f: fields 00180000 800x600 0 bits, flags 4: CDS_TEST 0, call 0
+800x600 f: screen 800x600, 32 bits
+no fields: fields 00000000 0x0 0 bits, flags 0: CDS_TEST 0, call 0
+no fields: screen 640x480, 32 bits
+800x600x16: fields 001C0000 800x600 16 bits, flags 4: CDS_TEST 0, call 0
+800x600x16: screen 800x600, 16 bits
+800x600 0 bits b: fields 001C0000 800x600 0 bits, flags 0: CDS_TEST 0, call 0
+800x600 0 bits b: screen 800x600, 32 bits
+800x600x16 b: fields 001C0000 800x600 16 bits, flags 4: CDS_TEST 0, call 0
+800x600x16 b: screen 800x600, 16 bits
+640x480 no depth: fields 00180000 640x480 0 bits, flags 0: CDS_TEST 0, call 0
+640x480 no depth: screen 640x480, 32 bits
+800x600x16 c: fields 001C0000 800x600 16 bits, flags 4: CDS_TEST 0, call 0
+800x600x16 c: screen 800x600, 16 bits
+640 wide x16: fields 000C0000 640x0 16 bits, flags 0: CDS_TEST 0, call 0
+640 wide x16: screen 640x480, 16 bits
+800x600x16 d: fields 001C0000 800x600 16 bits, flags 4: CDS_TEST 0, call 0
+800x600x16 d: screen 800x600, 16 bits
+600 high x16: fields 00140000 0x600 16 bits, flags 0: CDS_TEST 0, call 0
+600 high x16: screen 640x480, 16 bits
+800x600x16 e: fields 001C0000 800x600 16 bits, flags 4: CDS_TEST 0, call 0
+800x600x16 e: screen 800x600, 16 bits
+no fields b: fields 00000000 0x0 0 bits, flags 0: CDS_TEST 0, call 0
+no fields b: screen 640x480, 32 bits
+NULL: screen 640x480, 32 bits
+done

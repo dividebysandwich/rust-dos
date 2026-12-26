@@ -1,0 +1,5 @@
+IMaker typekind=3 flags=1100
+Invoke flags=1 hr=00000000 vt=9 same=1
+Invoke flags=3 hr=00000000 vt=9 same=1
+VariantChangeType VT_UNKNOWN->VT_DISPATCH hr=00000000 vt=9 same=1 qi_dispatch=1
+refs=1

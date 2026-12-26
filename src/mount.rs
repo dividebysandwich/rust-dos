@@ -20,8 +20,14 @@
 //!
 //! A mount spec, as `[drives]` takes it, is the same without the drive:
 //! `<host path> [more images] [type] [-t type] [-label NAME] [-ro]
-//! [-chs C,H,S] [-boot] [-overlay DIR] [-inplace]` where type is `floppy`
-//! (alias `fdd`), `hdd` (alias `dir`) or `cdrom` (alias `iso`).
+//! [-chs C,H,S] [-boot] [-overlay DIR] [-inplace] [-pregap unreadable]`
+//! where type is `floppy` (alias `fdd`), `hdd` (alias `dir`) or `cdrom`
+//! (alias `iso`).
+//!
+//! `-pregap unreadable` says that a CD's first pregap (the two seconds
+//! before sector 0) can't be read: the sectors of it that the image
+//! doesn't keep fail as unreadable sectors. Without it they read as a
+//! pressed disc's sectors of zeros (`CdImage::set_pregap_unreadable`).
 //!
 //! `-overlay DIR` leaves a host directory as it is: what DOS changes on
 //! the drive goes to DIR (`overlay`). A disk image's changes go to a delta
@@ -31,8 +37,10 @@
 //! it (`DiskController::default_delta`), and `-inplace` writes the image
 //! itself.
 
+use crate::host_guard::HostGuard;
 use crate::disk::{DRIVE_Z, DriveKind, LASTDRIVE, MountOptions, NUMBERED_DRIVES, drive_number, numbered_drive};
 use crate::diskimage::Chs;
+use crate::diskio::CdPregap;
 use crate::hostfs;
 use std::cmp::Ordering;
 use std::path::{Component, Path, PathBuf};
@@ -44,8 +52,8 @@ Usage: MOUNT drive directory|archive [-t floppy|hdd|cdrom] [-label NAME] [-ro]\r
        MOUNT drive image [image ...] [-t floppy|hdd|cdrom] [-label NAME] [-ro]\r
                          [-chs C,H,S] [-size 512,S,H,C] [-overlay DIR|-inplace]\r
        MOUNT number image [image ...] [-chs C,H,S] [-ro] [-overlay DIR]\r
-       MOUNT -u drive\r
-       MOUNT             lists the drives\r
+       MOUNT -u drive    unmount a drive (MOUNT alone lists drives)\r
+To change C:, run MOUNT -u C, then MOUNT C \"DOS Files\", then C:\r
 An image can be on a mounted drive (C:\\GAME\\CD.CUE), and a wildcard\r
 (disk*.img) mounts the images that match. Ctrl+F4 puts the next image of a\r
 list in. -pr takes relative paths from the configuration file's folder.\r
@@ -70,7 +78,7 @@ pub(crate) const IMAGE_EXTENSIONS: &[&str] = &[
 ];
 
 /// Whether a path is a disk or CD image's, by its extension.
-pub(crate) fn is_image_name(path: &Path) -> bool {
+pub fn is_image_name(path: &Path) -> bool {
     path.extension()
         .is_some_and(|e| IMAGE_EXTENSIONS.iter().any(|x| e.eq_ignore_ascii_case(x)))
 }
@@ -106,12 +114,53 @@ fn parse_size(value: &str) -> Result<Chs, String> {
 
 /// The options that take a value, and those that don't. A value can start
 /// with a dash (`-label -DISK-`), but can't be one of these.
-const VALUE_OPTIONS: &[&str] = &["-t", "-fs", "-label", "-chs", "-size", "-overlay", "-variant", "-freesize", "-usecd"];
+const VALUE_OPTIONS: &[&str] = &[
+    "-t",
+    "-fs",
+    "-label",
+    "-chs",
+    "-size",
+    "-overlay",
+    "-variant",
+    "-freesize",
+    "-usecd",
+    "-pregap",
+];
 const FLAGS: &[&str] =
     &["-u", "-ro", "-inplace", "-pr", "-boot", "-share", "-noshare", "-ide", "-ioctl", "-noioctl", "-ioctl_dio", "-ioctl_dx", "-ioctl_mci", "-aspi"];
 
 fn is_option(token: &str) -> bool {
     VALUE_OPTIONS.iter().chain(FLAGS).any(|option| token.eq_ignore_ascii_case(option))
+}
+
+/// Rebase paths without opening images or expanding wildcards. Preserve
+/// the mount options, including -fs none, and leave labels alone.
+pub(crate) fn map_paths(value: &str, map: impl Fn(&str) -> Option<String>) -> Option<String> {
+    let mut tokens = tokenize(value).ok()?;
+    let mut changed = false;
+    let mut iter = tokens.iter_mut().peekable();
+    while let Some(token) = iter.next() {
+        let option = token.to_ascii_lowercase();
+        let path = if VALUE_OPTIONS.contains(&option.as_str()) {
+            let arg = iter.next()?;
+            if option != "-overlay" {
+                continue;
+            }
+            arg
+        } else if option == "-ide" {
+            iter.next_if(|arg| !arg.starts_with('-'));
+            continue;
+        } else if option.starts_with('-') {
+            continue;
+        } else {
+            token
+        };
+        if let Some(new) = map(path) {
+            *path = new;
+            changed = true;
+        }
+    }
+    changed.then(|| tokens.iter().map(|s| quote(s)).collect::<Vec<_>>().join(" "))
 }
 
 /// A mount command line taken apart: the words that aren't options (the
@@ -177,6 +226,7 @@ fn missing_value(option: &str) -> String {
         "-chs" | "-size" => "a geometry",
         "-overlay" => "a directory",
         "-variant" => "a launch configuration's name",
+        "-pregap" => "zeros or unreadable",
         _ => "a number",
     };
     format!("{} needs {}", option, value)
@@ -198,6 +248,11 @@ fn option_value(option: &str, value: &str, args: &mut Arguments) -> Result<(), S
         "-variant" => opts.variant = Some(value.to_string()),
         "-chs" => opts.geometry = Some(parse_chs(value)?),
         "-size" => opts.geometry = Some(parse_size(value)?),
+        "-pregap" => {
+            opts.pregap = Some(CdPregap::parse(value).ok_or_else(|| {
+                format!("-pregap takes zeros or unreadable, not '{}'", value)
+            })?)
+        }
         // DOSBox's free space reports and CD-ROM access: taken and ignored.
         _ => {}
     }
@@ -234,6 +289,15 @@ pub struct PathContext<'a> {
     /// current directory) names on a mounted drive, whether or not there is
     /// anything there.
     pub locate: &'a dyn Fn(&str) -> Option<PathBuf>,
+    /// For a batch file's or a program's command, what of the host it may
+    /// reach: nothing else is looked at.
+    pub guard: Option<&'a HostGuard>,
+}
+
+impl PathContext<'_> {
+    fn reaches(&self, path: &Path) -> bool {
+        self.guard.is_none_or(|guard| guard.access(path).is_some())
+    }
 }
 
 /// Split a line into whitespace-separated tokens. Double quotes group text
@@ -362,7 +426,17 @@ pub fn parse_mount_spec(
     if args.overlay_of_drive {
         return Err("-t overlay is for MOUNT; a drive here takes -overlay DIR".to_string());
     }
-    mount_spec(drive, args, &PathContext { base, config_dir: None, home, locate: &|_| None })
+    mount_spec(
+        drive,
+        args,
+        &PathContext {
+            base,
+            config_dir: None,
+            home,
+            locate: &|_| None,
+            guard: None,
+        },
+    )
 }
 
 /// Parse the arguments of a `MOUNT` (or `IMGMOUNT`) command.
@@ -383,8 +457,8 @@ pub fn parse_dos_mount_tokens(tokens: &[String], paths: &PathContext) -> Result<
     let dos_locate = |word: &str| (paths.locate)(&crate::dosstr::from_host_text(word));
     let parsed = parse_mount_tokens(&host, &PathContext { locate: &dos_locate, ..*paths });
     let names_something = |cmd: &MountCmd| match cmd {
-        MountCmd::Mount(spec) => hostfs::exists(&spec.path),
-        MountCmd::Overlay(_, dir) => hostfs::exists(dir),
+        MountCmd::Mount(spec) => paths.reaches(&spec.path) && hostfs::exists(&spec.path),
+        MountCmd::Overlay(_, dir) => paths.reaches(dir) && hostfs::exists(dir),
         _ => true,
     };
     if host == tokens || parsed.as_ref().is_ok_and(names_something) {
@@ -403,6 +477,14 @@ pub fn parse_mount_tokens(tokens: &[String], paths: &PathContext) -> Result<Moun
     }
     if tokens.iter().any(|t| matches!(t.to_ascii_lowercase().as_str(), "/?" | "-?" | "-h" | "--help")) {
         return Ok(MountCmd::Help);
+    }
+    // Only rust-dos itself names a drive's own view (`hostfs::add_layer`).
+    let names_view = |word: &&String| {
+        let path = expand_host_path(word, Path::new(""), None);
+        hostfs::is_layer(Path::new(word)) || hostfs::is_layer(&path)
+    };
+    if let Some(own) = tokens.iter().find(names_view) {
+        return Err(format!("{own} isn't a host path"));
     }
     let mut args = parse_arguments(tokens)?;
     // MOUNT -u d, or MOUNT d -u.
@@ -446,7 +528,8 @@ fn mount_spec(drive: u8, args: Arguments, paths: &PathContext) -> Result<MountSp
     let (first, rest) = words.split_first().ok_or("Missing host directory or disk image")?;
     let mut images = find_paths(first, base, paths)?;
     // The words after an image are more images, or its type.
-    let image = hostfs::is_file(&images[0]) || is_image_name(&images[0]);
+    let file = paths.reaches(&images[0]) && hostfs::is_file(&images[0]);
+    let image = file || is_image_name(&images[0]);
     for word in rest {
         match parse_kind(word) {
             Some(kind) => opts.kind = kind,
@@ -456,6 +539,7 @@ fn mount_spec(drive: u8, args: Arguments, paths: &PathContext) -> Result<MountSp
     }
     let path = images.remove(0);
     if drive_number(drive).is_some()
+        && paths.reaches(&path)
         && let Some(e) = crate::os_images::not_a_disk(first, &path)
     {
         return Err(e);
@@ -473,6 +557,16 @@ fn find_paths(word: &str, base: &Path, paths: &PathContext) -> Result<Vec<PathBu
     let host = expand_host_path(word, base, paths.home);
     let dos = (paths.locate)(word).filter(|p| hostfs::exists(p));
     let found = match dos {
+        Some(dos) if !paths.reaches(&host) => dos,
+        None if !paths.reaches(&host) => {
+            if let Some(os) = crate::os_images::find(word) {
+                return Ok(vec![os]);
+            }
+            if !word.contains(['*', '?']) {
+                return Ok(vec![host]);
+            }
+            return matching_files(word, base, paths);
+        }
         _ if hostfs::is_dir(&host) => host,
         Some(dos) if hostfs::is_file(&dos) || !hostfs::exists(&host) => dos,
         _ if hostfs::exists(&host) || !word.contains(['*', '?']) => host,
@@ -500,6 +594,9 @@ fn matching_files(word: &str, base: &Path, paths: &PathContext) -> Result<Vec<Pa
     let (dir, pattern) = word.split_at(split);
     let name = |path: &PathBuf| path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     for dir in [(paths.locate)(dir), Some(expand_host_path(dir, base, paths.home))].into_iter().flatten() {
+        if !paths.reaches(&dir) {
+            continue;
+        }
         let mut files: Vec<PathBuf> = hostfs::read_dir(&dir)
             .into_iter()
             .flatten()
@@ -601,7 +698,7 @@ pub fn contract_home(path: &Path, home: Option<&Path>) -> String {
 }
 
 /// A token `tokenize` reads back as `s`: quoted if it contains whitespace.
-fn quote(s: &str) -> String {
+pub(crate) fn quote(s: &str) -> String {
     if s.is_empty() || s.contains(char::is_whitespace) {
         format!("\"{}\"", s)
     } else {
@@ -631,6 +728,10 @@ pub fn mount_spec_value(spec: &MountSpec, home: Option<&Path>) -> String {
     }
     if spec.opts.in_place {
         value.push_str(" -inplace");
+    }
+    if let Some(pregap) = spec.opts.pregap {
+        value.push_str(" -pregap ");
+        value.push_str(pregap.name());
     }
     if let Some(chs) = spec.opts.geometry {
         value.push_str(&format!(" -chs {},{},{}", chs.cylinders, chs.heads, chs.sectors));
@@ -751,7 +852,16 @@ mod tests {
     /// Parse a MOUNT line, with relative paths from `cwd` and nothing on
     /// the DOS drives.
     fn mount(line: &str, cwd: &Path) -> Result<MountCmd, String> {
-        parse_mount_command(line, &PathContext { base: cwd, config_dir: None, home: None, locate: &|_| None })
+        parse_mount_command(
+            line,
+            &PathContext {
+                base: cwd,
+                config_dir: None,
+                home: None,
+                locate: &|_| None,
+                guard: None,
+            },
+        )
     }
 
     fn mounted(result: Result<MountCmd, String>) -> MountSpec {
@@ -763,7 +873,7 @@ mod tests {
 
     /// A scratch folder with these empty files in it.
     fn scratch(name: &str, files: &[&str]) -> PathBuf {
-        let dir = PathBuf::from("target/test_mount").join(name);
+        let dir = crate::test_dir::path("mount").join(name);
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         for file in files {
@@ -822,6 +932,17 @@ mod tests {
         assert_eq!(mounted(mount("a disks -t FDD", cwd)).opts.kind, DriveKind::Floppy);
         assert_eq!(mount("c x -t overlay", cwd), Ok(MountCmd::Overlay(2, cwd.join("x"))));
         assert_eq!(mounted(mount("c game -overlay ../saves", cwd)).opts.overlay, Some(PathBuf::from("/saves")));
+        // -pregap says whether a CD's first pregap can be read, and the
+        // [drives] value keeps it. Without it, the drive follows
+        // cd_pregap.
+        let spec = mounted(mount("d cd.cue -t cdrom -pregap unreadable", cwd));
+        assert_eq!(spec.opts.pregap, Some(CdPregap::Unreadable));
+        assert!(mount_spec_value(&spec, None).ends_with(" -pregap unreadable"));
+        let zeros = mounted(mount("d cd.cue -t cdrom -pregap ZEROS", cwd));
+        assert_eq!(zeros.opts.pregap, Some(CdPregap::Zeros));
+        assert!(mount_spec_value(&zeros, None).ends_with(" -pregap zeros"));
+        assert_eq!(mounted(mount("d cd.cue -t cdrom", cwd)).opts.pregap, None);
+        assert!(mount("d cd.cue -pregap maybe", cwd).unwrap_err().contains("zeros or unreadable"));
         // -inplace writes the image itself, and has no overlay folder.
         assert!(mounted(mount("c c.img -inplace", cwd)).opts.in_place);
         assert!(!mounted(mount("c c.img", cwd)).opts.in_place);
@@ -850,7 +971,13 @@ mod tests {
         assert_eq!((spec.path, spec.opts.ide), (cwd.join("hdd.img"), None));
         assert!(mount("d x.iso -freesize", cwd).is_err());
         // -pr: from the configuration file's folder.
-        let paths = PathContext { base: cwd, config_dir: Some(Path::new("/cfg")), home: None, locate: &|_| None };
+        let paths = PathContext {
+            base: cwd,
+            config_dir: Some(Path::new("/cfg")),
+            home: None,
+            locate: &|_| None,
+            guard: None,
+        };
         assert_eq!(mounted(parse_mount_command("c games -pr", &paths)).path, Path::new("/cfg/games"));
         assert_eq!(mounted(parse_mount_command("c games", &paths)).path, Path::new("/w/games"));
     }
@@ -867,7 +994,13 @@ mod tests {
             let rest = p.strip_prefix("C:").unwrap_or(p).trim_start_matches('\\').replace('\\', "/");
             Some(if rest == "DOTT/CD/DAYOFT~2.CUE" { c.join("DOTT/CD/Day Of The Tentacle.cue") } else { c.join(rest) })
         };
-        let paths = PathContext { base: &host, config_dir: None, home: None, locate: &locate };
+        let paths = PathContext {
+            base: &host,
+            config_dir: None,
+            home: None,
+            locate: &locate,
+            guard: None,
+        };
         let parse = |line: &str| mounted(parse_mount_command(line, &paths));
         // As a DOSBox batch file names it, in 8.3 names.
         let spec = parse(r"d C:\DOTT\CD\DAYOFT~2.CUE -t cdrom");
@@ -887,7 +1020,13 @@ mod tests {
             "wildcards",
             &["disk10.img", "Disk2.IMG", "disk1.img", "disk1.txt", "cd/b.cue", "cd/a.cue", "sub/x.img", "sub/y.img/z"],
         );
-        let paths = PathContext { base: &dir, config_dir: None, home: None, locate: &|_| None };
+        let paths = PathContext {
+            base: &dir,
+            config_dir: None,
+            home: None,
+            locate: &|_| None,
+            guard: None,
+        };
         let spec = mounted(parse_mount_command("a disk*.img -t floppy", &paths));
         assert_eq!(spec.path, dir.join("disk1.img"));
         assert_eq!(spec.opts.more_images, [dir.join("Disk2.IMG"), dir.join("disk10.img")]);
@@ -901,7 +1040,13 @@ mod tests {
         // In a folder on a DOS drive.
         let cd = dir.join("cd");
         let locate = |p: &str| p.strip_prefix(r"C:\CD\").map(|rest| cd.join(rest));
-        let paths = PathContext { base: Path::new("/nowhere"), config_dir: None, home: None, locate: &locate };
+        let paths = PathContext {
+            base: Path::new("/nowhere"),
+            config_dir: None,
+            home: None,
+            locate: &locate,
+            guard: None,
+        };
         assert_eq!(mounted(parse_mount_command(r"d C:\CD\*.CUE", &paths)).path, dir.join("cd/a.cue"));
     }
 
@@ -953,6 +1098,15 @@ mod tests {
             },
             MountSpec { drive: 2, path: "/hd/win95.img".into(), opts: MountOptions { boot: true, ..Default::default() } },
             MountSpec { drive: 2, path: "/hd/c.img".into(), opts: MountOptions { in_place: true, ..Default::default() } },
+            MountSpec {
+                drive: 3,
+                path: "/games/cd.cue".into(),
+                opts: MountOptions {
+                    kind: DriveKind::CdRom,
+                    pregap: Some(CdPregap::Unreadable),
+                    ..Default::default()
+                },
+            },
             MountSpec { drive: 3, path: "/home/u/share".into(), opts: MountOptions { share: Some(false), ..Default::default() } },
             MountSpec { drive: 2, path: "/home/u/dos".into(), opts: MountOptions { share: Some(true), ..Default::default() } },
             MountSpec {

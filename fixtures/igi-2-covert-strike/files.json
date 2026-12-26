@@ -1,0 +1,15 @@
+{
+ "args": {
+  "game": {
+   "Program Files/Codemasters/IGI 2/pc/igi2.exe": "4cae0afb8f2ea7d728160e343ed879b8",
+   "Program Files/Codemasters/IGI 2/pc/gconvapi.dll": "82d0352710eb2b7852982cb0ecd5f1cb",
+   "Program Files/Codemasters/IGI 2/pc/mss32.dll": "54b006232856823ce31f8b62b319c924",
+   "Program Files/Codemasters/IGI 2/pc/vqdll.dll": "aaa34da8d8b3ee2ecf689b4ec62878b4"
+  },
+  "disc1": {
+   ".": "5f57aae7be20087581510ae98c40b1e5",
+   "IGI 2 - Covert Strike.bin": "8c83c1e33205608de2bc77f7dd497475",
+   "IGI 2 - Covert Strike (Track 0).bin": "e71b420c641944ae605e1550251f6fea"
+  }
+ }
+}

@@ -32,6 +32,8 @@ pub const MAX_POINT_SIZE: f32 = 1.0;
 
 /// D3DCAPS8's size.
 const SIZE: usize = 53 * 4;
+/// GuardBandLeft, Top, Right and Bottom: D3DCAPS8's words 29 to 32.
+const GUARD_BAND_WORDS: std::ops::Range<usize> = 29..33;
 
 /// The card of the display adapter that Direct3D 8 has its HAL device
 /// on: a ToadForce with level 1, a Banshee or a Voodoo3. None on a
@@ -49,14 +51,27 @@ pub enum Whose {
     Device { behavior: u32 },
 }
 
-/// D3DCAPS8's words, the adapter's or a device's.
-pub fn words(cpu: &Cpu, whose: Whose) -> [u32; 53] {
+fn offer(cpu: &Cpu) -> hal::Offer {
     // `check_device` and `device::create` let only a machine with a card
     // here ask.
-    let offer = hal::adapter(cpu).unwrap_or(hal::Offer {
+    hal::adapter(cpu).unwrap_or(hal::Offer {
         kind: hal::Kind::Voodoo,
         units: 2,
-    });
+    })
+}
+
+/// The guard band D3DCAPS8 reports (left, top, right, bottom), which
+/// `ProcessVertices` clips against too (`hal::reported_guard_band`).
+pub(super) fn guard_band(cpu: &Cpu) -> [f32; 4] {
+    hal::reported_guard_band(cpu, offer(cpu).kind)
+}
+
+/// D3DCAPS8's words, the adapter's or a device's, which Direct3D 9's
+/// caps start from. The guard band here is the HAL description's on
+/// every card: `write` puts `guard_band`'s in its place, and Direct3D 9
+/// keeps the description's until measured (#3582).
+pub fn words(cpu: &Cpu, whose: Whose) -> [u32; 53] {
+    let offer = offer(cpu);
     let (kind, tmus) = (offer.kind, offer.units);
     let card = hal::description(kind);
     // The vertex processing Direct3D does on the processor is a
@@ -131,10 +146,7 @@ pub fn words(cpu: &Cpu, whose: Whose) -> [u32; 53] {
     w[26] = card.texture_aspect;
     w[27] = card.anisotropy;
     w[28] = 65536.0f32.to_bits();
-    // The guard band, as Direct3D 7's HAL has it.
-    for (i, g) in card.guard_band.iter().enumerate() {
-        w[29 + i] = g.to_bits();
-    }
+    w[GUARD_BAND_WORDS].copy_from_slice(&card.guard_band.map(f32::to_bits));
     w[34] = card.stencil;
     // Eight sets of texture coordinates.
     w[35] = 8;
@@ -171,8 +183,9 @@ pub fn words(cpu: &Cpu, whose: Whose) -> [u32; 53] {
     w[47] = 16;
     w[48] = 256;
     // vs.1.1 with 96 constants where Direct3D runs vertex shaders,
-    // which is on the processor: every device of a card that doesn't
-    // transform, and the adapter's caps of one. No pixel shaders.
+    // which is on the processor: a device with software or mixed vertex
+    // processing, and every device and the adapter's caps of a card that
+    // doesn't transform. No pixel shaders.
     if software || !hal::transforms(kind) {
         w[49] = 0xFFFE_0101;
         w[50] = 96;
@@ -185,7 +198,8 @@ pub fn write(cpu: &mut Cpu, at: u32, whose: Whose) -> u32 {
     if at == 0 || !cpu.bus.guest_probe(at, SIZE, true) {
         return D3DERR_INVALIDCALL;
     }
-    let w = words(cpu, whose);
+    let mut w = words(cpu, whose);
+    w[GUARD_BAND_WORDS].copy_from_slice(&guard_band(cpu).map(f32::to_bits));
     for (i, v) in w.iter().enumerate() {
         cpu.bus.guest_write_32(at + 4 * i as u32, *v);
     }

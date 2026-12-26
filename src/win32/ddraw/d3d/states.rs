@@ -11,14 +11,13 @@
 
 use super::super::{DDERR_INVALIDOBJECT, DDERR_INVALIDPARAMS, V_TEXTURE2};
 use super::device::{
-    self, Change, Device, LightSlot, RENDER_STATES, RS_AMBIENT, RS_COLORVERTEX, RS_FOGDENSITY,
-    RS_FOGEND, RS_FOGSTART, RS_FOGVERTEXMODE, RS_TEXTUREADDRESS, RS_TEXTUREADDRESSU,
-    RS_TEXTUREADDRESSV, RS_TEXTUREHANDLE, RS_TEXTUREMAG, RS_TEXTUREMAPBLEND, RS_TEXTUREMIN, STAGES,
-    TA_DIFFUSE, TA_TEXTURE, TOP_ADD, TOP_BLENDTEXTUREALPHA, TOP_MODULATE, TOP_SELECTARG1,
-    TOP_SELECTARG2, TSS_ADDRESS, TSS_ADDRESSU, TSS_ADDRESSV, TSS_ALPHAARG1, TSS_ALPHAARG2,
-    TSS_ALPHAOP, TSS_BORDERCOLOR, TSS_COLORARG1, TSS_COLORARG2, TSS_COLOROP, TSS_LAST,
-    TSS_MAGFILTER, TSS_MAXANISOTROPY, TSS_MINFILTER, TSS_MIPFILTER, TSS_MIPMAPLODBIAS,
-    TSS_TEXCOORDINDEX, Viewport7, device_of, get, version,
+    self, Change, Device, LightSlot, RENDER_STATES, RS_AMBIENT, RS_COLORVERTEX, RS_FOGVERTEXMODE,
+    RS_TEXTUREADDRESS, RS_TEXTUREADDRESSU, RS_TEXTUREADDRESSV, RS_TEXTUREHANDLE, RS_TEXTUREMAG,
+    RS_TEXTUREMAPBLEND, RS_TEXTUREMIN, STAGES, TA_DIFFUSE, TA_TEXTURE, TOP_ADD,
+    TOP_BLENDTEXTUREALPHA, TOP_MODULATE, TOP_SELECTARG1, TOP_SELECTARG2, TSS_ADDRESS, TSS_ADDRESSU,
+    TSS_ADDRESSV, TSS_ALPHAARG1, TSS_ALPHAARG2, TSS_ALPHAOP, TSS_BORDERCOLOR, TSS_COLORARG1,
+    TSS_COLORARG2, TSS_COLOROP, TSS_LAST, TSS_MAGFILTER, TSS_MAXANISOTROPY, TSS_MINFILTER,
+    TSS_MIPFILTER, TSS_MIPMAPLODBIAS, TSS_TEXCOORDINDEX, Viewport7, device_of, get, version,
 };
 use super::pipeline::multiply;
 use super::{
@@ -41,6 +40,16 @@ pub const CHANGE_PLANE: u32 = 9;
 
 fn change(kind: u32, a: u32, b: u32, data: Vec<u32>) -> Change {
     Change { kind, a, b, data }
+}
+
+/// The change that sets a render state.
+pub fn render_change(state: u32, value: u32) -> Change {
+    change(CHANGE_RENDER, state, 0, vec![value])
+}
+
+/// The change that sets a texture stage's state.
+pub fn stage_change(stage: u32, state: u32, value: u32) -> Change {
+    change(CHANGE_STAGE, stage, state, vec![value])
 }
 
 /// Make the change, or record it if a state block is being recorded.
@@ -75,10 +84,23 @@ fn apply(cpu: &mut Cpu, id: u32, c: &Change) {
         }
         CHANGE_TRANSFORM => {
             let at = c.a as usize;
-            if let (Some(d), Ok(m)) = (get(cpu, id), <[u32; 16]>::try_from(&c.data[..]))
-                && d.transforms.get(at).is_some_and(|t| t.map(f32::to_bits) != m)
-            {
-                d.transforms[at] = m.map(f32::from_bits);
+            if let (Some(d), Ok(m)) = (get(cpu, id), <[u32; 16]>::try_from(&c.data[..])) {
+                // SetTransform (`b` 0) gives the projection that table fog
+                // follows before Direct3D 7 (`Drawn::fog_column`), and
+                // MultiplyTransform (1) doesn't.
+                let column = [m[3], m[7], m[11], m[15]].map(f32::from_bits);
+                if at == 3 && c.b == 0 && *d.fog_column != Some(column) {
+                    *d.fog_column = Some(column);
+                }
+                if matches!(at, 1 | 2) && !*d.view_set {
+                    *d.view_set = true;
+                }
+                if d.transforms
+                    .get(at)
+                    .is_some_and(|t| t.map(f32::to_bits) != m)
+                {
+                    d.transforms[at] = m.map(f32::from_bits);
+                }
             }
         }
         CHANGE_VIEWPORT => {
@@ -339,14 +361,12 @@ pub fn set_render_state(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(D3D_OK)
 }
 
-/// The render state a light state is from Direct3D 6 on, if it is one.
+/// The render state that keeps a light state, if one does. Vertex fog's
+/// range has places of its own (`device::LIGHT_FOG`).
 fn light_state_render(s: u32) -> Option<u32> {
     match s {
         2 => Some(RS_AMBIENT),
         4 => Some(RS_FOGVERTEXMODE),
-        5 => Some(RS_FOGSTART),
-        6 => Some(RS_FOGEND),
-        7 => Some(RS_FOGDENSITY),
         8 => Some(RS_COLORVERTEX),
         _ => None,
     }
@@ -443,7 +463,7 @@ pub fn multiply_transform(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let m = read_matrix(cpu, at);
     let old = get(cpu, id).map_or(super::pipeline::IDENTITY, |d| d.transforms[t as usize]);
     let new = multiply(&m, &old).map(f32::to_bits);
-    set(cpu, id, change(CHANGE_TRANSFORM, t, 0, new.to_vec()));
+    set(cpu, id, change(CHANGE_TRANSFORM, t, 1, new.to_vec()));
     Some(D3D_OK)
 }
 
@@ -637,7 +657,22 @@ pub fn get_clip_plane(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(D3D_OK)
 }
 
-/// SetClipStatus(this, status).
+/// What the device keeps in its clip status (its first word) once a
+/// program has set it or read it: D3DCLIPSTATUS_STATUS and
+/// D3DCLIPSTATUS_EXTENTS2. Each draw after that takes its vertices'
+/// clip codes and 2D extents in, unless it passes D3DDP_DONOTUPDATEEXTENTS
+/// (`draw::account`), as DirectX's documentation has it, whatever flags
+/// the program's structure had. The Sims reads the extents of each Sim
+/// it draws, then resets them with the structure GetClipStatus filled,
+/// whose flags were 0 when the flags of the last SetClipStatus decided
+/// what a draw kept: the extents never grew and the game left pieces of
+/// its Sims on the screen (#2882). A device that no program asked keeps
+/// nothing (`Device::keeps_clip_status`), so its draws don't work the
+/// codes and extents out.
+pub const KEPT: u32 = 3;
+
+/// SetClipStatus(this, status): the status and the extents, which the
+/// draws after it add to (`KEPT`).
 pub fn set_clip_status(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, at] = args[..] else {
         return Some(DDERR_INVALIDPARAMS);
@@ -646,14 +681,19 @@ pub fn set_clip_status(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if !probe(cpu, at, 32, false) {
         return Some(DDERR_INVALIDPARAMS);
     }
-    let s = read_dwords::<8>(cpu, at);
+    let mut s = read_dwords::<8>(cpu, at);
+    s[0] = KEPT;
     if let Some(d) = get(cpu, id) {
         d.clip_status = s;
     }
     Some(D3D_OK)
 }
 
-/// GetClipStatus(this, status).
+/// GetClipStatus(this, status): the status and extents the draws since
+/// the last SetClipStatus left, with the flags of what the device
+/// keeps (`KEPT`), which it keeps from now on. A device that kept
+/// nothing until this call starts from an empty rectangle, so that the
+/// draws after it don't grow one that holds the origin.
 pub fn get_clip_status(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, at] = args[..] else {
         return Some(DDERR_INVALIDPARAMS);
@@ -662,7 +702,16 @@ pub fn get_clip_status(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if !probe(cpu, at, 32, true) {
         return Some(DDERR_INVALIDPARAMS);
     }
-    let s = get(cpu, id).map_or([0; 8], |d| d.clip_status);
+    let s = get(cpu, id).map_or([0; 8], |d| {
+        let first = !d.keeps_clip_status();
+        d.clip_status[0] = KEPT;
+        let s = d.clip_status;
+        if first {
+            let (low, high) = (f32::MAX.to_bits(), f32::MIN.to_bits());
+            d.clip_status[2..6].copy_from_slice(&[low, high, low, high]);
+        }
+        s
+    });
     write_dwords(cpu, at, &s);
     Some(D3D_OK)
 }

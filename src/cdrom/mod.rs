@@ -7,7 +7,6 @@ pub mod b6t;
 pub mod ccd;
 #[cfg(feature = "chd")]
 pub mod chd;
-pub mod copylok;
 pub mod cue;
 #[cfg(feature = "cdaudio")]
 pub mod decoded;
@@ -16,7 +15,9 @@ pub mod folder;
 pub mod image;
 pub mod iso9660;
 pub mod mds;
+pub mod protection;
 pub mod timing;
+pub mod udf;
 
 /// Bytes of user data in a data sector.
 pub const DATA_SECTOR: usize = 2048;
@@ -57,6 +58,69 @@ pub fn edc(data: &[u8]) -> u32 {
     })
 }
 
+/// Multiplication by x in GF(2^8) with the polynomial x^8 + x^4 + x^3 +
+/// x^2 + 1 that the sector's ECC uses (ECMA-130, Annex A).
+const ECC_F: [u8; 256] = {
+    let mut table = [0u8; 256];
+    let mut i = 0;
+    while i < 256 {
+        table[i] = ((i << 1) ^ if i & 0x80 != 0 { 0x11D } else { 0 }) as u8;
+        i += 1;
+    }
+    table
+};
+
+/// The inverse of `ECC_F[i] ^ i`, multiplication by x + 1.
+const ECC_B: [u8; 256] = {
+    let mut table = [0u8; 256];
+    let mut i = 0;
+    while i < 256 {
+        table[i ^ ECC_F[i] as usize] = i as u8;
+        i += 1;
+    }
+    table
+};
+
+/// One of the two Reed-Solomon product codes of a Mode 1 sector over the
+/// bytes from its header on (`src`), into `dest`: the P parity (86
+/// columns of 24 bytes) or the Q parity (52 diagonals of 43 bytes).
+fn ecc_code(
+    src: &[u8],
+    major: usize,
+    minor: usize,
+    major_mult: usize,
+    minor_inc: usize,
+    dest: &mut [u8],
+) {
+    let size = major * minor;
+    for m in 0..major {
+        let mut index = (m >> 1) * major_mult + (m & 1);
+        let (mut a, mut b) = (0u8, 0u8);
+        for _ in 0..minor {
+            let byte = src[index];
+            index += minor_inc;
+            if index >= size {
+                index -= size;
+            }
+            a ^= byte;
+            b ^= byte;
+            a = ECC_F[a as usize];
+        }
+        a = ECC_B[(ECC_F[a as usize] ^ b) as usize];
+        dest[m] = a;
+        dest[m + major] = a ^ b;
+    }
+}
+
+/// Store the P and Q parity (ECMA-130, 14.5) of the Mode 1 sector `raw`,
+/// whose header, data and EDC are in place, as a pressed disc keeps them.
+pub fn fill_mode1_ecc(raw: &mut [u8; RAW_SECTOR]) {
+    let (head, p) = raw.split_at_mut(0x81C);
+    ecc_code(&head[12..], 86, 24, 2, 86, &mut p[..172]);
+    let (head, q) = raw.split_at_mut(0x8C8);
+    ecc_code(&head[12..], 52, 43, 86, 88, &mut q[..104]);
+}
+
 /// Whether a drive can't read this whole data sector: its sync and header
 /// make it a Mode 1 or Mode 2 sector, and the EDC stored in it doesn't
 /// match its data. Copy protections master such sectors on purpose and
@@ -88,6 +152,18 @@ pub fn edc_fails(raw: &[u8; RAW_SECTOR]) -> bool {
     }
 }
 
+/// Whether this sector of a data track is one a dumper couldn't read:
+/// all 2352 bytes zero, the sync included. Every sector of a data track
+/// on a disc starts with the sync, so a drive that reads one never
+/// returns this. Dumpers that don't keep unreadable sectors as redumper
+/// does (`edc_fails`) write zeros where the drive gave a read error, so
+/// such a sector of a raw image stands for that error. Copy protections
+/// such as SafeDisc master sectors that fail to read and check that they
+/// do.
+pub fn zero_filled(raw: &[u8; RAW_SECTOR]) -> bool {
+    raw.iter().all(|&b| b == 0)
+}
+
 /// Subchannel as a drive reads it raw, from `linear`, which has each of
 /// P to W's 12 bytes after the one before: byte i holds bit i of every
 /// channel, P's in bit 7.
@@ -115,9 +191,10 @@ pub fn deinterleave_subchannel(raw: &[u8; 96]) -> [u8; 96] {
     linear
 }
 
-/// Minute, second and frame of a sector.
+/// Minute, second and frame of a sector. One of the first track's pregap,
+/// before 00:02:00, has wrapped below 0 and is at 00:00:00 to 00:01:74.
 pub fn lba_to_msf(lba: u32) -> (u8, u8, u8) {
-    let frames = lba + LBA_OFFSET;
+    let frames = lba.wrapping_add(LBA_OFFSET);
     let seconds = frames / FRAMES_PER_SECOND;
     ((seconds / 60) as u8, (seconds % 60) as u8, (frames % FRAMES_PER_SECOND) as u8)
 }
@@ -169,6 +246,24 @@ pub(crate) fn mode1_sector(lba: u32, fill: u8) -> [u8; RAW_SECTOR] {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mode1_ecc_is_a_pressed_disc_s() {
+        // Sector 0 and sector 5 of a pressed CD-ROM, both of zero data,
+        // as a drive read them: the first and last bytes of their EDC,
+        // P parity and Q parity.
+        for (lba, edc, p, q_end) in [
+            (0, [0xC5, 0x13, 0x68, 0x2B], [0x00, 0xF7, 0x00, 0xF5], [0x00, 0xC1, 0x00, 0x12]),
+            (5, [0x13, 0xE0, 0xBA, 0x68], [0x00, 0xF7, 0x06, 0xF5], [0x75, 0xC1, 0x9F, 0x12]),
+        ] {
+            let mut raw = mode1_sector(lba, 0);
+            fill_mode1_ecc(&mut raw);
+            assert_eq!(raw[2064..2068], edc, "EDC of {lba}");
+            assert_eq!(raw[2076..2080], p, "P of {lba}");
+            assert_eq!(raw[0x8C8..0x8CC], [0x00, 0x41, 0x00, 0x00], "Q of {lba}");
+            assert_eq!(raw[RAW_SECTOR - 4..], q_end, "Q's end of {lba}");
+        }
+    }
 
     #[test]
     fn addresses() {
@@ -244,6 +339,16 @@ mod tests {
         raw[15] = 2;
         raw[16..24].fill(0);
         assert!(!edc_fails(&raw), "formless Mode 2");
+    }
+
+    #[test]
+    fn sectors_a_dumper_filled_with_zeros() {
+        assert!(zero_filled(&[0; RAW_SECTOR]));
+        // A sector of zero data still has its sync and header.
+        assert!(!zero_filled(&mode1(0)));
+        let mut raw = [0u8; RAW_SECTOR];
+        raw[RAW_SECTOR - 1] = 1;
+        assert!(!zero_filled(&raw));
     }
 
     /// A sector as redumper writes one it couldn't read into a dump

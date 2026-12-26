@@ -23,6 +23,7 @@
 //!
 //! Vertex and index buffers are blocks of the process's memory.
 
+use super::super::ddraw::d3d::vertexbuffer::Clipped;
 use super::super::ddraw::surface::{
     self as dd_surface, DDPF_ALPHAPIXELS, DDPF_FOURCC, DDPF_RGB, DDPF_ZBUFFER, DDSCAPS_3DDEVICE,
     DDSCAPS_COMPLEX, DDSCAPS_FLIP, DDSCAPS_MIPMAP, DDSCAPS_OFFSCREENPLAIN, DDSCAPS_PRIMARYSURFACE,
@@ -36,7 +37,10 @@ use super::{
     V_INDEXBUFFER8, V_SURFACE8, V_TEXTURE8, V_VERTEXBUFFER8, add, object, of, state,
 };
 use crate::cpu::Cpu;
+use crate::savestate::Since;
 use crate::win32::com::{self, Guid};
+use std::collections::BTreeMap;
+use std::sync::Arc;
 
 // DDPF_ bits of the formats a ToadForce adds.
 const DDPF_ALPHA: u32 = 0x2;
@@ -176,7 +180,12 @@ pub struct Buffer {
     /// buffer's indices.
     pub format: u32,
     pub locks: u32,
+    /// Positions ProcessVertices wrote in homogeneous coordinates, by
+    /// byte offset. Other attributes still come from the buffer's bytes.
+    pub clipped: Since<CLIPPED_VERTICES_SAVED, Arc<BTreeMap<u32, Clipped>>>,
 }
+
+pub const CLIPPED_VERTICES_SAVED: u16 = 171;
 
 /// An additional swap chain: its back buffers and presentation
 /// parameters.
@@ -218,7 +227,8 @@ crate::state_fields!(Buffer {
     usage,
     pool,
     format,
-    locks
+    locks,
+    clipped
 });
 crate::state_fields!(SwapChain {
     backbuffers,
@@ -375,6 +385,8 @@ pub enum Role {
     Target,
     Depth,
     Image,
+    /// Direct3D 9's offscreen plain surface, in the pool it is made in.
+    Offscreen,
     Texture(u32),
     /// A cube texture: its six faces, each with this many levels.
     Cube(u32),
@@ -418,6 +430,7 @@ pub fn make_dd(
         Role::Target => desc.caps[0] = DDSCAPS_3DDEVICE | DDSCAPS_OFFSCREENPLAIN | memory,
         Role::Depth => desc.caps[0] = DDSCAPS_ZBUFFER | memory,
         Role::Image => desc.caps[0] = DDSCAPS_OFFSCREENPLAIN | DDSCAPS_SYSTEMMEMORY,
+        Role::Offscreen => desc.caps[0] = DDSCAPS_OFFSCREENPLAIN | memory,
         Role::Texture(levels) | Role::Cube(levels) => {
             desc.caps[0] = DDSCAPS_TEXTURE | memory;
             if pool == POOL_MANAGED {
@@ -609,6 +622,11 @@ pub fn create_texture(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// `device`, with the DirectDraw surfaces it is and a surface of
 /// Direct3D 8's for each: its id, with a reference for the program.
 /// The pool, the format and the usage are checked here, for both kinds.
+/// A render-target texture is in the default pool and of a format that
+/// CreateRenderTarget takes as a render target (`device_target`):
+/// Windows 98 SE's D3D8.DLL on a Voodoo3 refuses another with
+/// D3DERR_INVALIDCALL and a null pointer on a full-screen device
+/// (`fixtures/probe-d3d8-rt-texture`); a windowed one wasn't probed.
 fn make_texture(
     cpu: &mut Cpu,
     device: u32,
@@ -628,7 +646,8 @@ fn make_texture(
         || is_depth(format)
         || !makes_texture(cpu, format)
         || !whole_blocks(format, w, h)
-        || (usage & USAGE_RENDERTARGET != 0 && pool != POOL_DEFAULT)
+        || (usage & USAGE_RENDERTARGET != 0
+            && (pool != POOL_DEFAULT || !device_target(cpu, device, format)))
     {
         return Err(D3DERR_INVALIDCALL);
     }
@@ -764,6 +783,7 @@ fn create_buffer(
         pool,
         format,
         locks: 0,
+        ..Buffer::default()
     };
     let o = Object {
         device,
@@ -805,7 +825,7 @@ pub fn create_index_buffer(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// A standalone surface of `role`, given at `out`.
 #[allow(clippy::too_many_arguments)]
-fn create_surface(
+pub fn create_surface(
     cpu: &mut Cpu,
     this: u32,
     role: Role,
@@ -839,9 +859,42 @@ fn create_surface(
     D3D_OK
 }
 
-/// Whether `format` can be a render target: 565 and the 32-bit formats,
-/// those through 16-bit shadows.
-pub fn target_format(format: u32) -> bool {
+/// Whether `format` can be a render target or a full-screen back
+/// buffer on the display adapter's card. A Voodoo draws only into 565:
+/// Windows 98 SE's D3D8.DLL on a Voodoo3 refuses the 32-bit formats as
+/// render targets in CheckDeviceFormat, CreateRenderTarget and
+/// CreateTexture, and a 32-bit mode in CheckDeviceType and CreateDevice
+/// (`fixtures/probe-d3d8-rt-texture`). A ToadForce draws into 565 and
+/// the 32-bit formats (docs/toadforce.md, "Render target formats"), and
+/// so does a machine with no card for Direct3D, which has no device.
+pub fn target_format(cpu: &Cpu, format: u32) -> bool {
+    use super::super::ddraw::d3d::hal;
+    match super::caps::card(cpu) {
+        Some(hal::Kind::Voodoo) => format == FMT_R5G6B5,
+        _ => window_format(format),
+    }
+}
+
+/// Whether the device `device` renders into `format`: a format the card
+/// renders into (`target_format`), and on a windowed device also the
+/// formats a windowed back buffer takes (`window_format`), as such a
+/// device renders on a Voodoo through 16-bit shadows. The probe made
+/// only full-screen devices; a windowed one keeps main's render
+/// targets until one is probed (#4847).
+fn device_target(cpu: &mut Cpu, device: u32, format: u32) -> bool {
+    let windowed = super::state(cpu)
+        .object(device)
+        .and_then(|o| o.dev.as_ref())
+        .is_some_and(|d| d.params.get(super::device::PP_WINDOWED).is_some_and(|&w| w != 0));
+    target_format(cpu, format) || (windowed && window_format(format))
+}
+
+/// Whether `format` can be a windowed device's back buffer: 565 and the
+/// 32-bit formats on every card, those on a Voodoo through 16-bit
+/// shadows. A real Voodoo3's windowed CheckDeviceType with a 565
+/// adapter format takes only 565 (#4850); its windowed CreateDevice
+/// wasn't probed (#4847).
+pub fn window_format(format: u32) -> bool {
     matches!(format, FMT_R5G6B5 | FMT_X8R8G8B8 | FMT_A8R8G8B8)
 }
 
@@ -851,7 +904,11 @@ pub fn create_render_target(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, w, h, format, ms, _, out] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    if !target_format(format) || ms > 1 {
+    let device = match device_of(cpu, this) {
+        Ok(device) => device,
+        Err(e) => return Some(e),
+    };
+    if !device_target(cpu, device, format) || ms > 1 {
         com::write_out(cpu, out, 0);
         return Some(D3DERR_INVALIDCALL);
     }
@@ -1101,22 +1158,38 @@ pub fn get_container(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(super::query(cpu, container, &g, out))
 }
 
-/// Write D3DSURFACE_DESC at `at`.
-fn write_surface_desc(cpu: &mut Cpu, at: u32, s: &Surface) -> bool {
+/// Write D3DSURFACE_DESC at `at` for the surface `id`: Direct3D 9's,
+/// which has MultiSampleQuality where Direct3D 8's has Size, for one of
+/// Direct3D 9's.
+fn write_surface_desc(cpu: &mut Cpu, at: u32, id: u32, s: &Surface) -> bool {
     if !cpu.bus.guest_probe(at, 32, true) {
         return false;
     }
+    let nine = state(cpu).object(id).is_some_and(|o| *o.nine);
     let size = ddraw::state(cpu).surface(s.dd).map_or(0, |d| d.size());
-    let words = [
-        s.format,
-        RTYPE_SURFACE,
-        s.usage,
-        s.pool,
-        size,
-        s.multisample,
-        s.width,
-        s.height,
-    ];
+    let words = if nine {
+        [
+            s.format,
+            RTYPE_SURFACE,
+            s.usage,
+            s.pool,
+            s.multisample,
+            0,
+            s.width,
+            s.height,
+        ]
+    } else {
+        [
+            s.format,
+            RTYPE_SURFACE,
+            s.usage,
+            s.pool,
+            size,
+            s.multisample,
+            s.width,
+            s.height,
+        ]
+    };
     for (i, w) in words.iter().enumerate() {
         cpu.bus.guest_write_32(at + 4 * i as u32, *w);
     }
@@ -1128,8 +1201,8 @@ pub fn surface_get_desc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, at] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let (_, s) = hr!(surface_of(cpu, this));
-    if !write_surface_desc(cpu, at, &s) {
+    let (id, s) = hr!(surface_of(cpu, this));
+    if !write_surface_desc(cpu, at, id, &s) {
         return Some(D3DERR_INVALIDCALL);
     }
     Some(D3D_OK)
@@ -1173,6 +1246,14 @@ fn lock_surface(cpu: &mut Cpu, id: u32, at: u32, rect: u32) -> u32 {
     }
     // What the card drew into a 32-bit target's shadow is there.
     ddraw::d3d::shadow::expose(cpu, s.dd);
+    // A lock doesn't fail for a lost device's surface, whose pixels mean
+    // nothing (Microsoft's Direct3D 9 documentation, "Lost Devices",
+    // "Locking Operations").
+    let dd = if dd_surface::lost(cpu, s.dd) {
+        dd_surface::stand_in_memory(cpu, s.dd).unwrap_or(dd)
+    } else {
+        dd
+    };
     let Some(base) = dd_surface::address(cpu, &dd) else {
         return D3DERR_INVALIDCALL;
     };
@@ -1289,7 +1370,7 @@ pub fn get_level_desc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(s) = state(cpu).object(id).and_then(|o| o.surface.clone()) else {
         return Some(D3DERR_INVALIDCALL);
     };
-    if !write_surface_desc(cpu, at, &s) {
+    if !write_surface_desc(cpu, at, id, &s) {
         return Some(D3DERR_INVALIDCALL);
     }
     Some(D3D_OK)
@@ -1361,6 +1442,8 @@ pub fn add_dirty_rect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 // Vertex and index buffers.
 
+const D3DLOCK_DISCARD: u32 = 0x2000;
+
 /// The buffer `this` is: its id and what it has.
 pub fn buffer_of(cpu: &mut Cpu, this: u32) -> Result<(u32, Buffer), u32> {
     let id = this_of(cpu, this)?;
@@ -1372,9 +1455,10 @@ pub fn buffer_of(cpu: &mut Cpu, this: u32) -> Result<(u32, Buffer), u32> {
 }
 
 /// Lock(this, offset, size, out, flags): any number of times, with any
-/// flags.
+/// flags. D3DLOCK_DISCARD drops the positions ProcessVertices kept
+/// (`Buffer::clipped`), as the program fills the buffer anew.
 pub fn buffer_lock(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let [this, offset, _, out, _] = args[..] else {
+    let [this, offset, _, out, flags] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
     let (id, b) = hr!(buffer_of(cpu, this));
@@ -1383,6 +1467,9 @@ pub fn buffer_lock(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     if let Some(b) = object(cpu, id).and_then(|o| o.buffer.as_mut()) {
         b.locks += 1;
+        if flags & D3DLOCK_DISCARD != 0 && !b.clipped.0.is_empty() {
+            b.clipped.0 = Default::default();
+        }
     }
     Some(D3D_OK)
 }

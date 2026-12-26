@@ -1,0 +1,994 @@
+SADEV: SETUPAPI's SetupCopyOEMInfA and SetupDi functions
+[CopyOEMInf]
+ C:\WINDOWS\INF\OTHER\*.*:
+ C:\WINDOWS\INF\OEM*.INF: OEMCPL.INF (2818)
+dxupdate's call: 1, error 0, name "C:\WINDOWS\INF\oem0.inf"
+  file C:\WINDOWS\INF\oem0.inf: 97 bytes, same as its source
+first: 1, error 0, name "C:\WINDOWS\INF\oem0.inf", required 24, component (unchanged)
+  file C:\WINDOWS\INF\oem0.inf: 97 bytes, same as its source
+again: 1, error 0, name "C:\WINDOWS\INF\oem0.inf", required 24, component (unchanged)
+  file C:\WINDOWS\INF\oem0.inf: 97 bytes, same as its source
+NOOVERWRITE: 0, error 50, name "C:\WINDOWS\INF\oem0.inf", required 24, component (unchanged)
+other file, same name: 1, error 0, name "C:\WINDOWS\INF\oem1.inf", required 24, component (unchanged)
+  file C:\WINDOWS\INF\oem1.inf: 132 bytes, same as its source
+no provider: 1, error 0, name "C:\WINDOWS\INF\oem2.inf", required 24, component (unchanged)
+  file C:\WINDOWS\INF\oem2.inf: 47 bytes, same as its source
+SPOST_NONE: 1, error 0, name "C:\WINDOWS\INF\oem0.inf", required 24, component (unchanged)
+  file C:\WINDOWS\INF\oem0.inf: 97 bytes, same as its source
+SPOST_URL: 1, error 0, name "C:\WINDOWS\INF\oem0.inf", required 24, component (unchanged)
+  file C:\WINDOWS\INF\oem0.inf: 97 bytes, same as its source
+media type 7: 0, error 57, name "(unchanged)", required 57005, component (unchanged)
+NULL buffer: 1, error 0, name "(unchanged)", required 24, component (unchanged)
+buffer of 5: 0, error 7a, name "(unchanged)", required 24, component (unchanged)
+missing file: 0, error 2, name "(unchanged)", required 57005, component (unchanged)
+missing folder: 0, error 3, name "(unchanged)", required 57005, component (unchanged)
+relative name: 0, error 2, name "(unchanged)", required 57005, component (unchanged)
+in INF already: 1, error 0, name "C:\WINDOWS\INF\MOTOWN.INF", required 26, component (unchanged)
+  file C:\WINDOWS\INF\MOTOWN.INF: 2048 bytes, 
+the probe's own in INF: 1, error 0, name "C:\WINDOWS\INF\SADEVIN.INF", required 27, component (unchanged)
+  file C:\WINDOWS\INF\SADEVIN.INF: 47 bytes, same as its source
+the same, NOOVERWRITE: 0, error 50, name "C:\WINDOWS\INF\SADEVIN.INF", required 27, component (unchanged)
+ C:\WINDOWS\INF\OTHER\*.*:
+ C:\WINDOWS\INF\OEM*.INF: OEMCPL.INF (2818) oem0.inf (97) oem1.inf (132) oem2.inf (47)
+[GetClassDevs]
+all classes: a handle, error 0
+all classes, present: a handle, error 0
+no class, no flags: INVALID, error 57
+System class: a handle, error 0, 33 devices, first ROOT\PROCESSOR_UPDATE\0000, last PCI\VEN_8086&DEV_7113&SUBSYS_00000000&REV_02\BUS_00&DEV_07&FUNC_03
+System class, present: a handle, error 0, 24 devices, first ROOT\PROCESSOR_UPDATE\0000, last PCI\VEN_8086&DEV_7113&SUBSYS_00000000&REV_02\BUS_00&DEV_07&FUNC_03
+System class with ALLCLASSES: a handle, error 0, 71 devices, first ROOT\NET\0000, last USB\ROOT_HUB\PCI&VEN_8086&DEV_7112&SUBSYS_00000000&REV_01&BUS_00&DEV_07&FUNC_02
+enumerator BIOS, all classes: a handle, error 0, 32 devices, first BIOS\*PNP0303\00, last BIOS\*PNP0400\0E
+enumerator bios, all classes: a handle, error 0, 32 devices, first BIOS\*PNP0303\00, last BIOS\*PNP0400\0E
+enumerator NONE, all classes: a handle, error 0, 0 devices, first , last 
+enumerator BIOS, System class: a handle, error 0, 19 devices, first BIOS\*PNP0200\02, last BIOS\*PNP0C04\06
+all classes, flag 40h: a handle, error 0, 71 devices, first ROOT\NET\0000, last USB\ROOT_HUB\PCI&VEN_8086&DEV_7112&SUBSYS_00000000&REV_01&BUS_00&DEV_07&FUNC_02
+all classes, DEVICEINTERFACE: a handle, error 0, 2 devices, first ROOT\SWENUM\0000, last USB\ROOT_HUB\PCI&VEN_8086&DEV_7112&SUBSYS_00000000&REV_01&BUS_00&DEV_07&FUNC_02
+all classes, PROFILE: a handle, error 0, 71 devices, first ROOT\NET\0000, last USB\ROOT_HUB\PCI&VEN_8086&DEV_7112&SUBSYS_00000000&REV_01&BUS_00&DEV_07&FUNC_02
+all classes, DEFAULT: INVALID, error 57
+[EnumDeviceInfo present]
+ 0 ROOT\NET\0000
+ 1 ROOT\PROCESSOR_UPDATE\0000
+ 2 ROOT\SWENUM\0000
+ 3 ROOT\*PNP0C00\0000
+ 4 ROOT\*PNP0C01\0000
+ 5 ROOT\*PNP0C05\0000
+ 6 ROOT\*PNPB003\0000
+ 7 HTREE\RESERVED\0
+ 8 BIOS\*PNP0303\04
+ 9 BIOS\*PNP0200\01
+ 10 BIOS\*PNP0000\00
+ 11 BIOS\*PNP0100\02
+ 12 BIOS\*PNP0B00\03
+ 13 BIOS\*PNP0800\05
+ 14 BIOS\*PNP0C01\07
+ 15 BIOS\*PNP0C02\08
+ 16 BIOS\*PNP0C02\0B
+ 17 BIOS\*PNP0A03\09
+ 18 BIOS\*PNP0C04\06
+ 19 BIOS\*PNP0501\0C
+ 20 BIOS\*PNP0501\10
+ 21 BIOS\*PNP0700\0D
+ 22 BIOS\*PNP0F13\0A
+ 23 BIOS\*PNP0400\0E
+ 24 ISAPNP\READDATAPORT\0
+ 25 ISAPNP\CTL0025_DEV0000\000388EC
+ 26 ISAPNP\CTL0025_DEV0001\000388EC
+ 27 ISAPNP\CTL0025_DEV0002\000388EC
+ 28 ISAPNP\CTL0025_DEV0003\000388EC
+ 29 PCI\IRQHOLDER\60
+ 30 PCI\IRQHOLDER\61
+ 31 PCI\IRQHOLDER\62
+ 32 PCI\IRQHOLDER\63
+ 33 PCI\VEN_8086&DEV_7190&SUBSYS_00000000&REV_02\BUS_00&DEV_00&FUNC_00
+ 34 PCI\VEN_8086&DEV_7191&SUBSYS_00000000&REV_02\BUS_00&DEV_01&FUNC_00
+ 35 PCI\VEN_8086&DEV_7110&SUBSYS_00000000&REV_02\BUS_00&DEV_07&FUNC_00
+ 36 PCI\VEN_8086&DEV_7111&SUBSYS_00000000&REV_01\BUS_00&DEV_07&FUNC_01
+ 37 PCI\VEN_8086&DEV_7113&SUBSYS_00000000&REV_02\BUS_00&DEV_07&FUNC_03
+ 38 PCI\VEN_8086&DEV_7112&SUBSYS_00000000&REV_01\BUS_00&DEV_07&FUNC_02
+ 39 PCI\VEN_5333&DEV_5631&SUBSYS_56315333&REV_00\BUS_00&DEV_09&FUNC_00
+ 40 ESDI\GENERIC_IDE__DISK_TYPE47_\MF&CHILD0000&PCI&VEN_8086&DEV_7111&SUBSYS_00000000&REV_01&BUS_00&DEV_07&FUNC_0100
+ 41 FLOP\GENERIC_NEC__FLOPPY_DISK_\BIOS&*PNP0700&0D00
+ 42 NETWORK\MSTCP\0000
+ 43 NETWORK\FAMILY\0000
+ 44 MONITOR\BOX0000\PCI_VEN_5333&DEV_5631&SUBSYS_56315333&REV_00_BUS_00&DEV_09&FUNC_00
+ 45 MF\CHILD0000\PCI&VEN_8086&DEV_7111&SUBSYS_00000000&REV_01&BUS_00&DEV_07&FUNC_01
+ 46 MF\CHILD0001\PCI&VEN_8086&DEV_7111&SUBSYS_00000000&REV_01&BUS_00&DEV_07&FUNC_01
+ 47 USB\ROOT_HUB\PCI&VEN_8086&DEV_7112&SUBSYS_00000000&REV_01&BUS_00&DEV_07&FUNC_02
+present: 48, error 103
+[EnumDeviceInfo all]
+0: 1, error 0, class {4d36e972-e325-11ce-...}, devinst set, reserved set: ROOT\NET\0000
+  HARDWAREID size: 1, error 0, type 1, required a
+  HARDWAREID: 1, error 0, type 1, required 400: "*PNP8387||" (10 bytes written)
+  CONFIGFLAGS size: 1, error 0, type 3, required 4
+  CONFIGFLAGS: 1, error 0, type 3, required 4: 10 00 00 00 (4 bytes written)
+  HKLM\Enum\ROOT\NET\0000 HardwareID: 0, type 1, 9 bytes: 2a 50 4e 50 38 33 38 37 00
+  HKLM\Enum\ROOT\NET\0000 ConfigFlags: 0, type 3, 4 bytes: 10 00 00 00
+  COMPATIBLEIDS size: 1, error 0, type 1, required a
+  COMPATIBLEIDS: 1, error 0, type 1, required 400: "*PNP8387||" (10 bytes written)
+  DEVICEDESC size: 1, error 0, type 1, required 10
+  DEVICEDESC: 1, error 0, type 1, required 10: "Dial-Up Adapter|" (16 bytes written)
+  CLASS size: 1, error 0, type 1, required 4
+  CLASS: 1, error 0, type 1, required 4: "Net|" (4 bytes written)
+  CLASSGUID size: 1, error 0, type 1, required 27
+  CLASSGUID: 1, error 0, type 1, required 27: "{4d36e972-e325-11ce-bfc1-08002be10318}|" (39 bytes written)
+  DRIVER size: 1, error 0, type 1, required 9
+  DRIVER: 1, error 0, type 1, required 9: "Net\0000|" (9 bytes written)
+  MFG size: 1, error 0, type 1, required a
+  MFG: 1, error 0, type 1, required a: "Microsoft|" (10 bytes written)
+  HKLM\Enum\ROOT\NET\0000 CompatibleIDs: 0, type 1, 9 bytes: 2a 50 4e 50 38 33 38 37 00
+1: 1, error 0, class {4d36e97d-e325-11ce-...}, devinst set, reserved set: ROOT\PROCESSOR_UPDATE\0000
+  HARDWAREID size: 1, error 0, type 1, required 12
+  HARDWAREID: 1, error 0, type 1, required 400: "PROCESSOR_UPDATE||" (18 bytes written)
+  CONFIGFLAGS size: 1, error 0, type 3, required 4
+  CONFIGFLAGS: 1, error 0, type 3, required 4: 00 00 00 00 (4 bytes written)
+  HKLM\Enum\ROOT\PROCESSOR_UPDATE\0000 HardwareID: 0, type 1, 17 bytes: 50 52 4f 43 45 53 53 4f 52 5f 55 50 44 41 54 45 00
+  HKLM\Enum\ROOT\PROCESSOR_UPDATE\0000 ConfigFlags: 0, type 3, 4 bytes: 00 00 00 00
+  COMPATIBLEIDS size: 0, error d, type 0, required dead
+  COMPATIBLEIDS: 0, error d, type 0, required dead:
+  DEVICEDESC size: 1, error 0, type 1, required 12
+  DEVICEDESC: 1, error 0, type 1, required 12: "Processor support|" (18 bytes written)
+  CLASS size: 1, error 0, type 1, required 7
+  CLASS: 1, error 0, type 1, required 7: "System|" (7 bytes written)
+  CLASSGUID size: 1, error 0, type 1, required 27
+  CLASSGUID: 1, error 0, type 1, required 27: "{4d36e97d-e325-11ce-bfc1-08002be10318}|" (39 bytes written)
+  DRIVER size: 1, error 0, type 1, required c
+  DRIVER: 1, error 0, type 1, required c: "System\0000|" (12 bytes written)
+  MFG size: 1, error 0, type 1, required 1a
+  MFG: 1, error 0, type 1, required 1a: "(Standard system devices)|" (26 bytes written)
+  HKLM\Enum\ROOT\PROCESSOR_UPDATE\0000 CompatibleIDs: 2, type 0, 512 bytes:
+2: 1, error 0, class {4d36e97d-e325-11ce-...}, devinst set, reserved set: ROOT\SWENUM\0000
+  HARDWAREID size: 1, error 0, type 1, required 8
+  HARDWAREID: 1, error 0, type 1, required 400: "SWENUM||" (8 bytes written)
+  CONFIGFLAGS size: 1, error 0, type 3, required 4
+  CONFIGFLAGS: 1, error 0, type 3, required 4: 00 40 00 00 (4 bytes written)
+  HKLM\Enum\ROOT\SWENUM\0000 HardwareID: 0, type 1, 7 bytes: 53 57 45 4e 55 4d 00
+  HKLM\Enum\ROOT\SWENUM\0000 ConfigFlags: 0, type 3, 4 bytes: 00 40 00 00
+  COMPATIBLEIDS size: 0, error d, type 0, required dead
+  COMPATIBLEIDS: 0, error d, type 0, required dead:
+  DEVICEDESC size: 1, error 0, type 1, required 29
+  DEVICEDESC: 1, error 0, type 1, required 29: "Plug and Play Software Device Enumerator|" (41 bytes written)
+  CLASS size: 1, error 0, type 1, required 7
+  CLASS: 1, error 0, type 1, required 7: "SYSTEM|" (7 bytes written)
+  CLASSGUID size: 1, error 0, type 1, required 27
+  CLASSGUID: 1, error 0, type 1, required 27: "{4d36e97d-e325-11ce-bfc1-08002be10318}|" (39 bytes written)
+  DRIVER size: 1, error 0, type 1, required c
+  DRIVER: 1, error 0, type 1, required c: "SYSTEM\0001|" (12 bytes written)
+  MFG size: 1, error 0, type 1, required a
+  MFG: 1, error 0, type 1, required a: "Microsoft|" (10 bytes written)
+  HKLM\Enum\ROOT\SWENUM\0000 CompatibleIDs: 2, type 0, 512 bytes:
+3: 1, error 0, class {4d36e97d-e325-11ce-...}, devinst set, reserved set: ROOT\*PNP0C00\0000
+  HARDWAREID size: 1, error 0, type 1, required a
+  HARDWAREID: 1, error 0, type 1, required 400: "*PNP0C00||" (10 bytes written)
+  CONFIGFLAGS size: 1, error 0, type 3, required 4
+  CONFIGFLAGS: 1, error 0, type 3, required 4: 00 00 00 00 (4 bytes written)
+  HKLM\Enum\ROOT\*PNP0C00\0000 HardwareID: 0, type 1, 9 bytes: 2a 50 4e 50 30 43 30 30 00
+  HKLM\Enum\ROOT\*PNP0C00\0000 ConfigFlags: 0, type 3, 4 bytes: 00 00 00 00
+4: 1, error 0, class {4d36e97d-e325-11ce-...}, devinst set, reserved set: ROOT\*PNP0C01\0000
+  HARDWAREID size: 1, error 0, type 1, required a
+  HARDWAREID: 1, error 0, type 1, required 400: "*PNP0C01||" (10 bytes written)
+  CONFIGFLAGS size: 1, error 0, type 3, required 4
+  CONFIGFLAGS: 1, error 0, type 3, required 4: 00 00 00 00 (4 bytes written)
+  HKLM\Enum\ROOT\*PNP0C01\0000 HardwareID: 0, type 1, 9 bytes: 2a 50 4e 50 30 43 30 31 00
+  HKLM\Enum\ROOT\*PNP0C01\0000 ConfigFlags: 0, type 3, 4 bytes: 00 00 00 00
+5: 1, error 0, class {4d36e97d-e325-11ce-...}, devinst set, reserved set: ROOT\*PNP0C05\0000
+  HARDWAREID size: 1, error 0, type 1, required a
+  HARDWAREID: 1, error 0, type 1, required 400: "*PNP0C05||" (10 bytes written)
+  CONFIGFLAGS size: 1, error 0, type 3, required 4
+  CONFIGFLAGS: 1, error 0, type 3, required 4: 00 00 00 00 (4 bytes written)
+  HKLM\Enum\ROOT\*PNP0C05\0000 HardwareID: 0, type 1, 9 bytes: 2a 50 4e 50 30 43 30 35 00
+  HKLM\Enum\ROOT\*PNP0C05\0000 ConfigFlags: 0, type 3, 4 bytes: 00 00 00 00
+6: 1, error 0, class {4d36e96c-e325-11ce-...}, devinst set, reserved set: ROOT\*PNPB003\0000
+  HARDWAREID size: 1, error 0, type 1, required a
+  HARDWAREID: 1, error 0, type 1, required 400: "*PNPB003||" (10 bytes written)
+  CONFIGFLAGS size: 1, error 0, type 3, required 4
+  CONFIGFLAGS: 1, error 0, type 3, required 4: 00 00 00 00 (4 bytes written)
+  HKLM\Enum\ROOT\*PNPB003\0000 HardwareID: 0, type 1, 9 bytes: 2a 50 4e 50 42 30 30 33 00
+  HKLM\Enum\ROOT\*PNPB003\0000 ConfigFlags: 0, type 3, 4 bytes: 00 00 00 00
+7: 1, error 0, class {00000000-0000-0000-...}, devinst set, reserved set: HTREE\RESERVED\0
+  HARDWAREID size: 0, error d, type 0, required dead
+  HARDWAREID: 0, error d, type 0, required dead:
+  CONFIGFLAGS size: 0, error d, type 0, required dead
+  CONFIGFLAGS: 0, error d, type 0, required dead:
+  HKLM\Enum\HTREE\RESERVED\0 HardwareID: 2, type 0, 512 bytes:
+  HKLM\Enum\HTREE\RESERVED\0 ConfigFlags: 2, type 0, 512 bytes:
+8: 1, error 0, class {4d36e96b-e325-11ce-...}, devinst set, reserved set: BIOS\*PNP0303\00
+  HARDWAREID size: 1, error 0, type 1, required 18
+  HARDWAREID: 1, error 0, type 1, required 400: "BIOS\*PNP0303|*PNP0303||" (24 bytes written)
+  CONFIGFLAGS size: 1, error 0, type 3, required 4
+  CONFIGFLAGS: 1, error 0, type 3, required 4: 00 00 00 00 (4 bytes written)
+  HKLM\Enum\BIOS\*PNP0303\00 HardwareID: 0, type 1, 23 bytes: 42 49 4f 53 5c 2a 50 4e 50 30 33 30 33 2c 2a 50 4e 50 30 33 30 33 00
+  HKLM\Enum\BIOS\*PNP0303\00 ConfigFlags: 0, type 3, 4 bytes: 00 00 00 00
+9: 1, error 0, class {4d36e96b-e325-11ce-...}, devinst set, reserved set: BIOS\*PNP0303\04
+  HARDWAREID size: 1, error 0, type 1, required 18
+  HARDWAREID: 1, error 0, type 1, required 400: "BIOS\*PNP0303|*PNP0303||" (24 bytes written)
+  CONFIGFLAGS size: 1, error 0, type 3, required 4
+  CONFIGFLAGS: 1, error 0, type 3, required 4: 00 00 00 00 (4 bytes written)
+  HKLM\Enum\BIOS\*PNP0303\04 HardwareID: 0, type 1, 23 bytes: 42 49 4f 53 5c 2a 50 4e 50 30 33 30 33 2c 2a 50 4e 50 30 33 30 33 00
+  HKLM\Enum\BIOS\*PNP0303\04 ConfigFlags: 0, type 3, 4 bytes: 00 00 00 00
+10: 1, error 0, class {4d36e96f-e325-11ce-...}, devinst set, reserved set: BIOS\*PNP0F0E\01
+  HARDWAREID size: 1, error 0, type 1, required 18
+  HARDWAREID: 1, error 0, type 1, required 400: "BIOS\*PNP0F0E|*PNP0F0E||" (24 bytes written)
+  CONFIGFLAGS size: 1, error 0, type 3, required 4
+  CONFIGFLAGS: 1, error 0, type 3, required 4: 00 00 00 00 (4 bytes written)
+  HKLM\Enum\BIOS\*PNP0F0E\01 HardwareID: 0, type 1, 23 bytes: 42 49 4f 53 5c 2a 50 4e 50 30 46 30 45 2c 2a 50 4e 50 30 46 30 45 00
+  HKLM\Enum\BIOS\*PNP0F0E\01 ConfigFlags: 0, type 3, 4 bytes: 00 00 00 00
+11: 1, error 0, class {4d36e97d-e325-11ce-...}, devinst set, reserved set: BIOS\*PNP0200\02
+  HARDWAREID size: 1, error 0, type 1, required 18
+  HARDWAREID: 1, error 0, type 1, required 400: "BIOS\*PNP0200|*PNP0200||" (24 bytes written)
+  CONFIGFLAGS size: 1, error 0, type 3, required 4
+  CONFIGFLAGS: 1, error 0, type 3, required 4: 00 00 00 00 (4 bytes written)
+  HKLM\Enum\BIOS\*PNP0200\02 HardwareID: 0, type 1, 23 bytes: 42 49 4f 53 5c 2a 50 4e 50 30 32 30 30 2c 2a 50 4e 50 30 32 30 30 00
+  HKLM\Enum\BIOS\*PNP0200\02 ConfigFlags: 0, type 3, 4 bytes: 00 00 00 00
+12: 1, error 0, class {4d36e97d-e325-11ce-...}, devinst set, reserved set: BIOS\*PNP0200\01
+  HARDWAREID size: 1, error 0, type 1, required 18
+  HARDWAREID: 1, error 0, type 1, required 400: "BIOS\*PNP0200|*PNP0200||" (24 bytes written)
+  CONFIGFLAGS size: 1, error 0, type 3, required 4
+  CONFIGFLAGS: 1, error 0, type 3, required 4: 00 00 00 00 (4 bytes written)
+  HKLM\Enum\BIOS\*PNP0200\01 HardwareID: 0, type 1, 23 bytes: 42 49 4f 53 5c 2a 50 4e 50 30 32 30 30 2c 2a 50 4e 50 30 32 30 30 00
+  HKLM\Enum\BIOS\*PNP0200\01 ConfigFlags: 0, type 3, 4 bytes: 00 00 00 00
+13: 1, error 0, class {4d36e97d-e325-11ce-...}, devinst set, reserved set: BIOS\*PNP0000\03
+  HARDWAREID size: 1, error 0, type 1, required 18
+  HARDWAREID: 1, error 0, type 1, required 400: "BIOS\*PNP0000|*PNP0000||" (24 bytes written)
+  CONFIGFLAGS size: 1, error 0, type 3, required 4
+  CONFIGFLAGS: 1, error 0, type 3, required 4: 00 00 00 00 (4 bytes written)
+  HKLM\Enum\BIOS\*PNP0000\03 HardwareID: 0, type 1, 23 bytes: 42 49 4f 53 5c 2a 50 4e 50 30 30 30 30 2c 2a 50 4e 50 30 30 30 30 00
+  HKLM\Enum\BIOS\*PNP0000\03 ConfigFlags: 0, type 3, 4 bytes: 00 00 00 00
+14: 1, error 0, class {4d36e97d-e325-11ce-...}, devinst set, reserved set: BIOS\*PNP0000\00
+  HARDWAREID size: 1, error 0, type 1, required 18
+  HARDWAREID: 1, error 0, type 1, required 400: "BIOS\*PNP0000|*PNP0000||" (24 bytes written)
+  CONFIGFLAGS size: 1, error 0, type 3, required 4
+  CONFIGFLAGS: 1, error 0, type 3, required 4: 00 00 00 00 (4 bytes written)
+  HKLM\Enum\BIOS\*PNP0000\00 HardwareID: 0, type 1, 23 bytes: 42 49 4f 53 5c 2a 50 4e 50 30 30 30 30 2c 2a 50 4e 50 30 30 30 30 00
+  HKLM\Enum\BIOS\*PNP0000\00 ConfigFlags: 0, type 3, 4 bytes: 00 00 00 00
+15: 1, error 0, class {4d36e97d-e325-11ce-...}, devinst set, reserved set: BIOS\*PNP0100\04
+  HARDWAREID size: 1, error 0, type 1, required 18
+  HARDWAREID: 1, error 0, type 1, required 400: "BIOS\*PNP0100|*PNP0100||" (24 bytes written)
+  CONFIGFLAGS size: 1, error 0, type 3, required 4
+  CONFIGFLAGS: 1, error 0, type 3, required 4: 00 00 00 00 (4 bytes written)
+  HKLM\Enum\BIOS\*PNP0100\04 HardwareID: 0, type 1, 23 bytes: 42 49 4f 53 5c 2a 50 4e 50 30 31 30 30 2c 2a 50 4e 50 30 31 30 30 00
+  HKLM\Enum\BIOS\*PNP0100\04 ConfigFlags: 0, type 3, 4 bytes: 00 00 00 00
+16: 1, error 0, class {4d36e97d-e325-11ce-...}, devinst set, reserved set: BIOS\*PNP0100\02
+  HARDWAREID size: 1, error 0, type 1, required 18
+  HARDWAREID: 1, error 0, type 1, required 400: "BIOS\*PNP0100|*PNP0100||" (24 bytes written)
+  CONFIGFLAGS size: 1, error 0, type 3, required 4
+  CONFIGFLAGS: 1, error 0, type 3, required 4: 00 00 00 00 (4 bytes written)
+  HKLM\Enum\BIOS\*PNP0100\02 HardwareID: 0, type 1, 23 bytes: 42 49 4f 53 5c 2a 50 4e 50 30 31 30 30 2c 2a 50 4e 50 30 31 30 30 00
+  HKLM\Enum\BIOS\*PNP0100\02 ConfigFlags: 0, type 3, 4 bytes: 00 00 00 00
+17: 1, error 0, class {4d36e97d-e325-11ce-...}, devinst set, reserved set: BIOS\*PNP0B00\05
+  HARDWAREID size: 1, error 0, type 1, required 18
+  HARDWAREID: 1, error 0, type 1, required 400: "BIOS\*PNP0B00|*PNP0B00||" (24 bytes written)
+  CONFIGFLAGS size: 1, error 0, type 3, required 4
+  CONFIGFLAGS: 1, error 0, type 3, required 4: 00 00 00 00 (4 bytes written)
+  HKLM\Enum\BIOS\*PNP0B00\05 HardwareID: 0, type 1, 23 bytes: 42 49 4f 53 5c 2a 50 4e 50 30 42 30 30 2c 2a 50 4e 50 30 42 30 30 00
+  HKLM\Enum\BIOS\*PNP0B00\05 ConfigFlags: 0, type 3, 4 bytes: 00 00 00 00
+18: 1, error 0, class {4d36e97d-e325-11ce-...}, devinst set, reserved set: BIOS\*PNP0B00\03
+  HARDWAREID size: 1, error 0, type 1, required 18
+  HARDWAREID: 1, error 0, type 1, required 400: "BIOS\*PNP0B00|*PNP0B00||" (24 bytes written)
+  CONFIGFLAGS size: 1, error 0, type 3, required 4
+  CONFIGFLAGS: 1, error 0, type 3, required 4: 00 00 00 00 (4 bytes written)
+  HKLM\Enum\BIOS\*PNP0B00\03 HardwareID: 0, type 1, 23 bytes: 42 49 4f 53 5c 2a 50 4e 50 30 42 30 30 2c 2a 50 4e 50 30 42 30 30 00
+  HKLM\Enum\BIOS\*PNP0B00\03 ConfigFlags: 0, type 3, 4 bytes: 00 00 00 00
+19: 1, error 0, class {4d36e97d-e325-11ce-...}, devinst set, reserved set: BIOS\*PNP0800\06
+  HARDWAREID size: 1, error 0, type 1, required 18
+  HARDWAREID: 1, error 0, type 1, required 400: "BIOS\*PNP0800|*PNP0800||" (24 bytes written)
+  CONFIGFLAGS size: 1, error 0, type 3, required 4
+  CONFIGFLAGS: 1, error 0, type 3, required 4: 00 00 00 00 (4 bytes written)
+  HKLM\Enum\BIOS\*PNP0800\06 HardwareID: 0, type 1, 23 bytes: 42 49 4f 53 5c 2a 50 4e 50 30 38 30 30 2c 2a 50 4e 50 30 38 30 30 00
+  HKLM\Enum\BIOS\*PNP0800\06 ConfigFlags: 0, type 3, 4 bytes: 00 00 00 00
+20: 1, error 0, class {4d36e97d-e325-11ce-...}, devinst set, reserved set: BIOS\*PNP0800\05
+  HARDWAREID size: 1, error 0, type 1, required 18
+  HARDWAREID: 1, error 0, type 1, required 400: "BIOS\*PNP0800|*PNP0800||" (24 bytes written)
+  CONFIGFLAGS size: 1, error 0, type 3, required 4
+  CONFIGFLAGS: 1, error 0, type 3, required 4: 00 00 00 00 (4 bytes written)
+  HKLM\Enum\BIOS\*PNP0800\05 HardwareID: 0, type 1, 23 bytes: 42 49 4f 53 5c 2a 50 4e 50 30 38 30 30 2c 2a 50 4e 50 30 38 30 30 00
+  HKLM\Enum\BIOS\*PNP0800\05 ConfigFlags: 0, type 3, 4 bytes: 00 00 00 00
+21: 1, error 0, class {4d36e97d-e325-11ce-...}, devinst set, reserved set: BIOS\*PNP0C01\07
+  HARDWAREID size: 1, error 0, type 1, required 18
+  HARDWAREID: 1, error 0, type 1, required 400: "BIOS\*PNP0C01|*PNP0C01||" (24 bytes written)
+  CONFIGFLAGS size: 1, error 0, type 3, required 4
+  CONFIGFLAGS: 1, error 0, type 3, required 4: 00 00 00 00 (4 bytes written)
+  HKLM\Enum\BIOS\*PNP0C01\07 HardwareID: 0, type 1, 23 bytes: 42 49 4f 53 5c 2a 50 4e 50 30 43 30 31 2c 2a 50 4e 50 30 43 30 31 00
+  HKLM\Enum\BIOS\*PNP0C01\07 ConfigFlags: 0, type 3, 4 bytes: 00 00 00 00
+22: 1, error 0, class {4d36e97d-e325-11ce-...}, devinst set, reserved set: BIOS\*PNP0C01\0C
+  HARDWAREID size: 1, error 0, type 1, required 18
+  HARDWAREID: 1, error 0, type 1, required 400: "BIOS\*PNP0C01|*PNP0C01||" (24 bytes written)
+  CONFIGFLAGS size: 1, error 0, type 3, required 4
+  CONFIGFLAGS: 1, error 0, type 3, required 4: 00 00 00 00 (4 bytes written)
+  HKLM\Enum\BIOS\*PNP0C01\0C HardwareID: 0, type 1, 23 bytes: 42 49 4f 53 5c 2a 50 4e 50 30 43 30 31 2c 2a 50 4e 50 30 43 30 31 00
+  HKLM\Enum\BIOS\*PNP0C01\0C ConfigFlags: 0, type 3, 4 bytes: 00 00 00 00
+23: 1, error 0, class {4d36e97d-e325-11ce-...}, devinst set, reserved set: BIOS\*PNP0C02\08
+  HARDWAREID size: 1, error 0, type 1, required 18
+  HARDWAREID: 1, error 0, type 1, required 400: "BIOS\*PNP0C02|*PNP0C02||" (24 bytes written)
+  CONFIGFLAGS size: 1, error 0, type 3, required 4
+  CONFIGFLAGS: 1, error 0, type 3, required 4: 00 00 00 00 (4 bytes written)
+  HKLM\Enum\BIOS\*PNP0C02\08 HardwareID: 0, type 1, 23 bytes: 42 49 4f 53 5c 2a 50 4e 50 30 43 30 32 2c 2a 50 4e 50 30 43 30 32 00
+  HKLM\Enum\BIOS\*PNP0C02\08 ConfigFlags: 0, type 3, 4 bytes: 00 00 00 00
+24: 1, error 0, class {4d36e97d-e325-11ce-...}, devinst set, reserved set: BIOS\*PNP0C02\0B
+  HARDWAREID size: 1, error 0, type 1, required 18
+  HARDWAREID: 1, error 0, type 1, required 400: "BIOS\*PNP0C02|*PNP0C02||" (24 bytes written)
+  CONFIGFLAGS size: 1, error 0, type 3, required 4
+  CONFIGFLAGS: 1, error 0, type 3, required 4: 00 00 00 00 (4 bytes written)
+  HKLM\Enum\BIOS\*PNP0C02\0B HardwareID: 0, type 1, 23 bytes: 42 49 4f 53 5c 2a 50 4e 50 30 43 30 32 2c 2a 50 4e 50 30 43 30 32 00
+  HKLM\Enum\BIOS\*PNP0C02\0B ConfigFlags: 0, type 3, 4 bytes: 00 00 00 00
+25: 1, error 0, class {4d36e97d-e325-11ce-...}, devinst set, reserved set: BIOS\*PNP0A00\09
+  HARDWAREID size: 1, error 0, type 1, required 18
+  HARDWAREID: 1, error 0, type 1, required 400: "BIOS\*PNP0A00|*PNP0A00||" (24 bytes written)
+  CONFIGFLAGS size: 1, error 0, type 3, required 4
+  CONFIGFLAGS: 1, error 0, type 3, required 4: 00 00 00 00 (4 bytes written)
+  HKLM\Enum\BIOS\*PNP0A00\09 HardwareID: 0, type 1, 23 bytes: 42 49 4f 53 5c 2a 50 4e 50 30 41 30 30 2c 2a 50 4e 50 30 41 30 30 00
+  HKLM\Enum\BIOS\*PNP0A00\09 ConfigFlags: 0, type 3, 4 bytes: 00 00 00 00
+26: 1, error 0, class {4d36e97d-e325-11ce-...}, devinst set, reserved set: BIOS\*PNP0A03\0A
+  HARDWAREID size: 1, error 0, type 1, required 18
+  HARDWAREID: 1, error 0, type 1, required 400: "BIOS\*PNP0A03|*PNP0A03||" (24 bytes written)
+  CONFIGFLAGS size: 1, error 0, type 3, required 4
+  CONFIGFLAGS: 1, error 0, type 3, required 4: 00 02 00 00 (4 bytes written)
+  HKLM\Enum\BIOS\*PNP0A03\0A HardwareID: 0, type 1, 23 bytes: 42 49 4f 53 5c 2a 50 4e 50 30 41 30 33 2c 2a 50 4e 50 30 41 30 33 00
+  HKLM\Enum\BIOS\*PNP0A03\0A ConfigFlags: 0, type 3, 4 bytes: 00 02 00 00
+27: 1, error 0, class {4d36e97d-e325-11ce-...}, devinst set, reserved set: BIOS\*PNP0A03\09
+  HARDWAREID size: 1, error 0, type 1, required 18
+  HARDWAREID: 1, error 0, type 1, required 400: "BIOS\*PNP0A03|*PNP0A03||" (24 bytes written)
+  CONFIGFLAGS size: 1, error 0, type 3, required 4
+  CONFIGFLAGS: 1, error 0, type 3, required 4: 00 02 00 00 (4 bytes written)
+  HKLM\Enum\BIOS\*PNP0A03\09 HardwareID: 0, type 1, 23 bytes: 42 49 4f 53 5c 2a 50 4e 50 30 41 30 33 2c 2a 50 4e 50 30 41 30 33 00
+  HKLM\Enum\BIOS\*PNP0A03\09 ConfigFlags: 0, type 3, 4 bytes: 00 02 00 00
+28: 1, error 0, class {4d36e97d-e325-11ce-...}, devinst set, reserved set: BIOS\*PNP0C04\0B
+  HARDWAREID size: 1, error 0, type 1, required 18
+  HARDWAREID: 1, error 0, type 1, required 400: "BIOS\*PNP0C04|*PNP0C04||" (24 bytes written)
+  CONFIGFLAGS size: 1, error 0, type 3, required 4
+  CONFIGFLAGS: 1, error 0, type 3, required 4: 00 00 00 00 (4 bytes written)
+  HKLM\Enum\BIOS\*PNP0C04\0B HardwareID: 0, type 1, 23 bytes: 42 49 4f 53 5c 2a 50 4e 50 30 43 30 34 2c 2a 50 4e 50 30 43 30 34 00
+  HKLM\Enum\BIOS\*PNP0C04\0B ConfigFlags: 0, type 3, 4 bytes: 00 00 00 00
+29: 1, error 0, class {4d36e97d-e325-11ce-...}, devinst set, reserved set: BIOS\*PNP0C04\06
+  HARDWAREID size: 1, error 0, type 1, required 18
+  HARDWAREID: 1, error 0, type 1, required 400: "BIOS\*PNP0C04|*PNP0C04||" (24 bytes written)
+  CONFIGFLAGS size: 1, error 0, type 3, required 4
+  CONFIGFLAGS: 1, error 0, type 3, required 4: 00 00 00 00 (4 bytes written)
+  HKLM\Enum\BIOS\*PNP0C04\06 HardwareID: 0, type 1, 23 bytes: 42 49 4f 53 5c 2a 50 4e 50 30 43 30 34 2c 2a 50 4e 50 30 43 30 34 00
+  HKLM\Enum\BIOS\*PNP0C04\06 ConfigFlags: 0, type 3, 4 bytes: 00 00 00 00
+30: 1, error 0, class {4d36e978-e325-11ce-...}, devinst set, reserved set: BIOS\*PNP0501\0D
+  HARDWAREID size: 1, error 0, type 1, required 18
+  HARDWAREID: 1, error 0, type 1, required 400: "BIOS\*PNP0501|*PNP0501||" (24 bytes written)
+  CONFIGFLAGS size: 1, error 0, type 3, required 4
+  CONFIGFLAGS: 1, error 0, type 3, required 4: 00 00 00 00 (4 bytes written)
+  HKLM\Enum\BIOS\*PNP0501\0D HardwareID: 0, type 1, 23 bytes: 42 49 4f 53 5c 2a 50 4e 50 30 35 30 31 2c 2a 50 4e 50 30 35 30 31 00
+  HKLM\Enum\BIOS\*PNP0501\0D ConfigFlags: 0, type 3, 4 bytes: 00 00 00 00
+31: 1, error 0, class {4d36e978-e325-11ce-...}, devinst set, reserved set: BIOS\*PNP0501\0E
+  HARDWAREID size: 1, error 0, type 1, required 18
+  HARDWAREID: 1, error 0, type 1, required 400: "BIOS\*PNP0501|*PNP0501||" (24 bytes written)
+  CONFIGFLAGS size: 1, error 0, type 3, required 4
+  CONFIGFLAGS: 1, error 0, type 3, required 4: 00 00 00 00 (4 bytes written)
+  HKLM\Enum\BIOS\*PNP0501\0E HardwareID: 0, type 1, 23 bytes: 42 49 4f 53 5c 2a 50 4e 50 30 35 30 31 2c 2a 50 4e 50 30 35 30 31 00
+  HKLM\Enum\BIOS\*PNP0501\0E ConfigFlags: 0, type 3, 4 bytes: 00 00 00 00
+32: 1, error 0, class {4d36e978-e325-11ce-...}, devinst set, reserved set: BIOS\*PNP0501\0C
+  HARDWAREID size: 1, error 0, type 1, required 18
+  HARDWAREID: 1, error 0, type 1, required 400: "BIOS\*PNP0501|*PNP0501||" (24 bytes written)
+  CONFIGFLAGS size: 1, error 0, type 3, required 4
+  CONFIGFLAGS: 1, error 0, type 3, required 4: 00 00 00 00 (4 bytes written)
+  HKLM\Enum\BIOS\*PNP0501\0C HardwareID: 0, type 1, 23 bytes: 42 49 4f 53 5c 2a 50 4e 50 30 35 30 31 2c 2a 50 4e 50 30 35 30 31 00
+  HKLM\Enum\BIOS\*PNP0501\0C ConfigFlags: 0, type 3, 4 bytes: 00 00 00 00
+33: 1, error 0, class {4d36e978-e325-11ce-...}, devinst set, reserved set: BIOS\*PNP0501\10
+  HARDWAREID size: 1, error 0, type 1, required 18
+  HARDWAREID: 1, error 0, type 1, required 400: "BIOS\*PNP0501|*PNP0501||" (24 bytes written)
+  CONFIGFLAGS size: 1, error 0, type 3, required 4
+  CONFIGFLAGS: 1, error 0, type 3, required 4: 00 00 00 00 (4 bytes written)
+  HKLM\Enum\BIOS\*PNP0501\10 HardwareID: 0, type 1, 23 bytes: 42 49 4f 53 5c 2a 50 4e 50 30 35 30 31 2c 2a 50 4e 50 30 35 30 31 00
+  HKLM\Enum\BIOS\*PNP0501\10 ConfigFlags: 0, type 3, 4 bytes: 00 00 00 00
+34: 1, error 0, class {4d36e96a-e325-11ce-...}, devinst set, reserved set: BIOS\*PNP0600\0F
+  HARDWAREID size: 1, error 0, type 1, required 18
+  HARDWAREID: 1, error 0, type 1, required 400: "BIOS\*PNP0600|*PNP0600||" (24 bytes written)
+  CONFIGFLAGS size: 1, error 0, type 3, required 4
+  CONFIGFLAGS: 1, error 0, type 3, required 4: 00 00 00 00 (4 bytes written)
+  HKLM\Enum\BIOS\*PNP0600\0F HardwareID: 0, type 1, 23 bytes: 42 49 4f 53 5c 2a 50 4e 50 30 36 30 30 2c 2a 50 4e 50 30 36 30 30 00
+  HKLM\Enum\BIOS\*PNP0600\0F ConfigFlags: 0, type 3, 4 bytes: 00 00 00 00
+35: 1, error 0, class {4d36e96a-e325-11ce-...}, devinst set, reserved set: BIOS\*PNP0600\10
+  HARDWAREID size: 1, error 0, type 1, required 18
+  HARDWAREID: 1, error 0, type 1, required 400: "BIOS\*PNP0600|*PNP0600||" (24 bytes written)
+  CONFIGFLAGS size: 1, error 0, type 3, required 4
+  CONFIGFLAGS: 1, error 0, type 3, required 4: 00 00 00 00 (4 bytes written)
+  HKLM\Enum\BIOS\*PNP0600\10 HardwareID: 0, type 1, 23 bytes: 42 49 4f 53 5c 2a 50 4e 50 30 36 30 30 2c 2a 50 4e 50 30 36 30 30 00
+  HKLM\Enum\BIOS\*PNP0600\10 ConfigFlags: 0, type 3, 4 bytes: 00 00 00 00
+36: 1, error 0, class {4d36e969-e325-11ce-...}, devinst set, reserved set: BIOS\*PNP0700\13
+  HARDWAREID size: 1, error 0, type 1, required 18
+  HARDWAREID: 1, error 0, type 1, required 400: "BIOS\*PNP0700|*PNP0700||" (24 bytes written)
+  CONFIGFLAGS size: 1, error 0, type 3, required 4
+  CONFIGFLAGS: 1, error 0, type 3, required 4: 00 00 00 00 (4 bytes written)
+  HKLM\Enum\BIOS\*PNP0700\13 HardwareID: 0, type 1, 23 bytes: 42 49 4f 53 5c 2a 50 4e 50 30 37 30 30 2c 2a 50 4e 50 30 37 30 30 00
+  HKLM\Enum\BIOS\*PNP0700\13 ConfigFlags: 0, type 3, 4 bytes: 00 00 00 00
+37: 1, error 0, class {4d36e969-e325-11ce-...}, devinst set, reserved set: BIOS\*PNP0700\0D
+  HARDWAREID size: 1, error 0, type 1, required 18
+  HARDWAREID: 1, error 0, type 1, required 400: "BIOS\*PNP0700|*PNP0700||" (24 bytes written)
+  CONFIGFLAGS size: 1, error 0, type 3, required 4
+  CONFIGFLAGS: 1, error 0, type 3, required 4: 00 00 00 00 (4 bytes written)
+  HKLM\Enum\BIOS\*PNP0700\0D HardwareID: 0, type 1, 23 bytes: 42 49 4f 53 5c 2a 50 4e 50 30 37 30 30 2c 2a 50 4e 50 30 37 30 30 00
+  HKLM\Enum\BIOS\*PNP0700\0D ConfigFlags: 0, type 3, 4 bytes: 00 00 00 00
+38: 1, error 0, class {4d36e96f-e325-11ce-...}, devinst set, reserved set: BIOS\*PNP0F13\0A
+  HARDWAREID size: 1, error 0, type 1, required 18
+  HARDWAREID: 1, error 0, type 1, required 400: "BIOS\*PNP0F13|*PNP0F13||" (24 bytes written)
+  CONFIGFLAGS size: 1, error 0, type 3, required 4
+  CONFIGFLAGS: 1, error 0, type 3, required 4: 00 00 00 00 (4 bytes written)
+  HKLM\Enum\BIOS\*PNP0F13\0A HardwareID: 0, type 1, 23 bytes: 42 49 4f 53 5c 2a 50 4e 50 30 46 31 33 2c 2a 50 4e 50 30 46 31 33 00
+  HKLM\Enum\BIOS\*PNP0F13\0A ConfigFlags: 0, type 3, 4 bytes: 00 00 00 00
+39: 1, error 0, class {4d36e978-e325-11ce-...}, devinst set, reserved set: BIOS\*PNP0400\0E
+  HARDWAREID size: 1, error 0, type 1, required 18
+  HARDWAREID: 1, error 0, type 1, required 400: "BIOS\*PNP0400|*PNP0400||" (24 bytes written)
+  CONFIGFLAGS size: 1, error 0, type 3, required 4
+  CONFIGFLAGS: 1, error 0, type 3, required 4: 00 00 00 00 (4 bytes written)
+  HKLM\Enum\BIOS\*PNP0400\0E HardwareID: 0, type 1, 23 bytes: 42 49 4f 53 5c 2a 50 4e 50 30 34 30 30 2c 2a 50 4e 50 30 34 30 30 00
+  HKLM\Enum\BIOS\*PNP0400\0E ConfigFlags: 0, type 3, 4 bytes: 00 00 00 00
+40: 1, error 0, class {4d36e97d-e325-11ce-...}, devinst set, reserved set: ISAPNP\READDATAPORT\0
+  HARDWAREID size: 1, error 0, type 1, required 15
+  HARDWAREID: 1, error 0, type 1, required 400: "ISAPNP\READDATAPORT||" (21 bytes written)
+  CONFIGFLAGS size: 1, error 0, type 3, required 4
+  CONFIGFLAGS: 1, error 0, type 3, required 4: 00 02 00 00 (4 bytes written)
+  HKLM\Enum\ISAPNP\READDATAPORT\0 HardwareID: 0, type 1, 20 bytes: 49 53 41 50 4e 50 5c 52 45 41 44 44 41 54 41 50 4f 52 54 00
+  HKLM\Enum\ISAPNP\READDATAPORT\0 ConfigFlags: 0, type 3, 4 bytes: 00 02 00 00
+41: 1, error 0, class {4d36e96c-e325-11ce-...}, devinst set, reserved set: ISAPNP\CTL0025_DEV0000\000388EC
+  HARDWAREID size: 1, error 0, type 1, required 21
+  HARDWAREID: 1, error 0, type 1, required 400: "*CTL0031|ISAPNP\CTL0025_DEV0000||" (33 bytes written)
+  CONFIGFLAGS size: 1, error 0, type 3, required 4
+  CONFIGFLAGS: 1, error 0, type 3, required 4: 00 00 00 00 (4 bytes written)
+  HKLM\Enum\ISAPNP\CTL0025_DEV0000\000388EC HardwareID: 0, type 1, 32 bytes: 2a 43 54 4c 30 30 33 31 2c 49 53 41 50 4e 50 5c 43 54 4c 30 30 32 35 5f 44 45 56 30 30 30 30 00
+  HKLM\Enum\ISAPNP\CTL0025_DEV0000\000388EC ConfigFlags: 0, type 3, 4 bytes: 00 00 00 00
+42: 1, error 0, class {4d36e97e-e325-11ce-...}, devinst set, reserved set: ISAPNP\CTL0025_DEV0001\000388EC
+  HARDWAREID size: 1, error 0, type 1, required 21
+  HARDWAREID: 1, error 0, type 1, required 400: "*PNPFFFF|ISAPNP\CTL0025_DEV0001||" (33 bytes written)
+  CONFIGFLAGS size: 1, error 0, type 3, required 4
+  CONFIGFLAGS: 1, error 0, type 3, required 4: 00 00 00 00 (4 bytes written)
+  HKLM\Enum\ISAPNP\CTL0025_DEV0001\000388EC HardwareID: 0, type 1, 32 bytes: 2a 50 4e 50 46 46 46 46 2c 49 53 41 50 4e 50 5c 43 54 4c 30 30 32 35 5f 44 45 56 30 30 30 31 00
+  HKLM\Enum\ISAPNP\CTL0025_DEV0001\000388EC ConfigFlags: 0, type 3, 4 bytes: 00 00 00 00
+43: 1, error 0, class {4d36e97e-e325-11ce-...}, devinst set, reserved set: ISAPNP\CTL0025_DEV0002\000388EC
+  HARDWAREID size: 1, error 0, type 1, required 21
+  HARDWAREID: 1, error 0, type 1, required 400: "*PNPFFFF|ISAPNP\CTL0025_DEV0002||" (33 bytes written)
+  CONFIGFLAGS size: 1, error 0, type 3, required 4
+  CONFIGFLAGS: 1, error 0, type 3, required 4: 00 00 00 00 (4 bytes written)
+  HKLM\Enum\ISAPNP\CTL0025_DEV0002\000388EC HardwareID: 0, type 1, 32 bytes: 2a 50 4e 50 46 46 46 46 2c 49 53 41 50 4e 50 5c 43 54 4c 30 30 32 35 5f 44 45 56 30 30 30 32 00
+  HKLM\Enum\ISAPNP\CTL0025_DEV0002\000388EC ConfigFlags: 0, type 3, 4 bytes: 00 00 00 00
+44: 1, error 0, class {4d36e96c-e325-11ce-...}, devinst set, reserved set: ISAPNP\CTL0025_DEV0003\000388EC
+  HARDWAREID size: 1, error 0, type 1, required 21
+  HARDWAREID: 1, error 0, type 1, required 400: "*CTL7001|ISAPNP\CTL0025_DEV0003||" (33 bytes written)
+  CONFIGFLAGS size: 1, error 0, type 3, required 4
+  CONFIGFLAGS: 1, error 0, type 3, required 4: 00 00 00 00 (4 bytes written)
+  HKLM\Enum\ISAPNP\CTL0025_DEV0003\000388EC HardwareID: 0, type 1, 32 bytes: 2a 43 54 4c 37 30 30 31 2c 49 53 41 50 4e 50 5c 43 54 4c 30 30 32 35 5f 44 45 56 30 30 30 33 00
+  HKLM\Enum\ISAPNP\CTL0025_DEV0003\000388EC ConfigFlags: 0, type 3, 4 bytes: 00 00 00 00
+45: 1, error 0, class {4d36e968-e325-11ce-...}, devinst set, reserved set: PCI\VEN_5333&DEV_8811&SUBSYS_00000000&REV_00\BUS_00&DEV_01&FUNC_00
+  HARDWAREID size: 1, error 0, type 1, required ea
+  HARDWAREID: 1, error 0, type 1, required 400: "PCI\VEN_5333&DEV_8811&SUBSYS_00000000&REV_00|PCI\VEN_5333&DEV_8811&SUBSYS_00000000|PCI\VEN_5333&DEV_8811&REV_00|PCI\VEN_5333&DEV_8811|PCI\VEN_5333&DEV_8811&REV_00&CC_0300|PCI\VEN_5333&DEV_8811&CC_030000|PCI\VEN_5333&DEV_8811&CC_0300||" (234 bytes written)
+  CONFIGFLAGS size: 1, error 0, type 3, required 4
+  CONFIGFLAGS: 1, error 0, type 3, required 4: 00 00 00 00 (4 bytes written)
+  HKLM\Enum\PCI\VEN_5333&DEV_8811&SUBSYS_00000000&REV_00\BUS_00&DEV_01&FUNC_00 HardwareID: 0, type 1, 233 bytes: 50 43 49 5c 56 45 4e 5f 35 33 33 33 26 44 45 56 5f 38 38 31 31 26 53 55 42 53 59 53 5f 30 30 30 30 30 30 30 30 26 52 45 56 5f 30 30 2c 50 43 49 5c 56 45 4e 5f 35 33 33 33 26 44 45 56 5f 38 38
+  HKLM\Enum\PCI\VEN_5333&DEV_8811&SUBSYS_00000000&REV_00\BUS_00&DEV_01&FUNC_00 ConfigFlags: 0, type 3, 4 bytes: 00 00 00 00
+46: 1, error 0, class {4d36e97d-e325-11ce-...}, devinst set, reserved set: PCI\IRQHOLDER\60
+  HARDWAREID size: 1, error 0, type 1, required f
+  HARDWAREID: 1, error 0, type 1, required 400: "PCI\IRQHOLDER||" (15 bytes written)
+  CONFIGFLAGS size: 1, error 0, type 3, required 4
+  CONFIGFLAGS: 1, error 0, type 3, required 4: 00 02 00 00 (4 bytes written)
+  HKLM\Enum\PCI\IRQHOLDER\60 HardwareID: 0, type 1, 14 bytes: 50 43 49 5c 49 52 51 48 4f 4c 44 45 52 00
+  HKLM\Enum\PCI\IRQHOLDER\60 ConfigFlags: 0, type 3, 4 bytes: 00 02 00 00
+47: 1, error 0, class {4d36e97d-e325-11ce-...}, devinst set, reserved set: PCI\IRQHOLDER\61
+  HARDWAREID size: 1, error 0, type 1, required f
+  HARDWAREID: 1, error 0, type 1, required 400: "PCI\IRQHOLDER||" (15 bytes written)
+  CONFIGFLAGS size: 1, error 0, type 3, required 4
+  CONFIGFLAGS: 1, error 0, type 3, required 4: 00 02 00 00 (4 bytes written)
+  HKLM\Enum\PCI\IRQHOLDER\61 HardwareID: 0, type 1, 14 bytes: 50 43 49 5c 49 52 51 48 4f 4c 44 45 52 00
+  HKLM\Enum\PCI\IRQHOLDER\61 ConfigFlags: 0, type 3, 4 bytes: 00 02 00 00
+48: 1, error 0, class {4d36e97d-e325-11ce-...}, devinst set, reserved set: PCI\IRQHOLDER\62
+  HARDWAREID size: 1, error 0, type 1, required f
+  HARDWAREID: 1, error 0, type 1, required 400: "PCI\IRQHOLDER||" (15 bytes written)
+  CONFIGFLAGS size: 1, error 0, type 3, required 4
+  CONFIGFLAGS: 1, error 0, type 3, required 4: 00 02 00 00 (4 bytes written)
+  HKLM\Enum\PCI\IRQHOLDER\62 HardwareID: 0, type 1, 14 bytes: 50 43 49 5c 49 52 51 48 4f 4c 44 45 52 00
+  HKLM\Enum\PCI\IRQHOLDER\62 ConfigFlags: 0, type 3, 4 bytes: 00 02 00 00
+49: 1, error 0, class {4d36e97d-e325-11ce-...}, devinst set, reserved set: PCI\IRQHOLDER\63
+  HARDWAREID size: 1, error 0, type 1, required f
+  HARDWAREID: 1, error 0, type 1, required 400: "PCI\IRQHOLDER||" (15 bytes written)
+  CONFIGFLAGS size: 1, error 0, type 3, required 4
+  CONFIGFLAGS: 1, error 0, type 3, required 4: 00 02 00 00 (4 bytes written)
+  HKLM\Enum\PCI\IRQHOLDER\63 HardwareID: 0, type 1, 14 bytes: 50 43 49 5c 49 52 51 48 4f 4c 44 45 52 00
+  HKLM\Enum\PCI\IRQHOLDER\63 ConfigFlags: 0, type 3, 4 bytes: 00 02 00 00
+50: 1, error 0, class {4d36e97d-e325-11ce-...}, devinst set, reserved set: PCI\VEN_8086&DEV_7190&SUBSYS_00000000&REV_02\BUS_00&DEV_00&FUNC_00
+  HARDWAREID size: 1, error 0, type 1, required ea
+  HARDWAREID: 1, error 0, type 1, required 400: "PCI\VEN_8086&DEV_7190&SUBSYS_00000000&REV_02|PCI\VEN_8086&DEV_7190&SUBSYS_00000000|PCI\VEN_8086&DEV_7190&REV_02|PCI\VEN_8086&DEV_7190|PCI\VEN_8086&DEV_7190&REV_02&CC_0600|PCI\VEN_8086&DEV_7190&CC_060000|PCI\VEN_8086&DEV_7190&CC_0600||" (234 bytes written)
+  CONFIGFLAGS size: 1, error 0, type 3, required 4
+  CONFIGFLAGS: 1, error 0, type 3, required 4: 00 00 00 00 (4 bytes written)
+  HKLM\Enum\PCI\VEN_8086&DEV_7190&SUBSYS_00000000&REV_02\BUS_00&DEV_00&FUNC_00 HardwareID: 0, type 1, 233 bytes: 50 43 49 5c 56 45 4e 5f 38 30 38 36 26 44 45 56 5f 37 31 39 30 26 53 55 42 53 59 53 5f 30 30 30 30 30 30 30 30 26 52 45 56 5f 30 32 2c 50 43 49 5c 56 45 4e 5f 38 30 38 36 26 44 45 56 5f 37 31
+  HKLM\Enum\PCI\VEN_8086&DEV_7190&SUBSYS_00000000&REV_02\BUS_00&DEV_00&FUNC_00 ConfigFlags: 0, type 3, 4 bytes: 00 00 00 00
+51: 1, error 0, class {4d36e97d-e325-11ce-...}, devinst set, reserved set: PCI\VEN_8086&DEV_7191&SUBSYS_00000000&REV_02\BUS_00&DEV_01&FUNC_00
+  HARDWAREID size: 1, error 0, type 1, required ea
+  HARDWAREID: 1, error 0, type 1, required 400: "PCI\VEN_8086&DEV_7191&SUBSYS_00000000&REV_02|PCI\VEN_8086&DEV_7191&SUBSYS_00000000|PCI\VEN_8086&DEV_7191&REV_02|PCI\VEN_8086&DEV_7191|PCI\VEN_8086&DEV_7191&REV_02&CC_0604|PCI\VEN_8086&DEV_7191&CC_060400|PCI\VEN_8086&DEV_7191&CC_0604||" (234 bytes written)
+  CONFIGFLAGS size: 1, error 0, type 3, required 4
+  CONFIGFLAGS: 1, error 0, type 3, required 4: 00 00 00 00 (4 bytes written)
+  HKLM\Enum\PCI\VEN_8086&DEV_7191&SUBSYS_00000000&REV_02\BUS_00&DEV_01&FUNC_00 HardwareID: 0, type 1, 233 bytes: 50 43 49 5c 56 45 4e 5f 38 30 38 36 26 44 45 56 5f 37 31 39 31 26 53 55 42 53 59 53 5f 30 30 30 30 30 30 30 30 26 52 45 56 5f 30 32 2c 50 43 49 5c 56 45 4e 5f 38 30 38 36 26 44 45 56 5f 37 31
+  HKLM\Enum\PCI\VEN_8086&DEV_7191&SUBSYS_00000000&REV_02\BUS_00&DEV_01&FUNC_00 ConfigFlags: 0, type 3, 4 bytes: 00 00 00 00
+52: 1, error 0, class {4d36e97d-e325-11ce-...}, devinst set, reserved set: PCI\VEN_8086&DEV_7110&SUBSYS_00000000&REV_02\BUS_00&DEV_07&FUNC_00
+  HARDWAREID size: 1, error 0, type 1, required ea
+  HARDWAREID: 1, error 0, type 1, required 400: "PCI\VEN_8086&DEV_7110&SUBSYS_00000000&REV_02|PCI\VEN_8086&DEV_7110&SUBSYS_00000000|PCI\VEN_8086&DEV_7110&REV_02|PCI\VEN_8086&DEV_7110|PCI\VEN_8086&DEV_7110&REV_02&CC_0601|PCI\VEN_8086&DEV_7110&CC_060100|PCI\VEN_8086&DEV_7110&CC_0601||" (234 bytes written)
+  CONFIGFLAGS size: 1, error 0, type 3, required 4
+  CONFIGFLAGS: 1, error 0, type 3, required 4: 00 00 00 00 (4 bytes written)
+  HKLM\Enum\PCI\VEN_8086&DEV_7110&SUBSYS_00000000&REV_02\BUS_00&DEV_07&FUNC_00 HardwareID: 0, type 1, 233 bytes: 50 43 49 5c 56 45 4e 5f 38 30 38 36 26 44 45 56 5f 37 31 31 30 26 53 55 42 53 59 53 5f 30 30 30 30 30 30 30 30 26 52 45 56 5f 30 32 2c 50 43 49 5c 56 45 4e 5f 38 30 38 36 26 44 45 56 5f 37 31
+  HKLM\Enum\PCI\VEN_8086&DEV_7110&SUBSYS_00000000&REV_02\BUS_00&DEV_07&FUNC_00 ConfigFlags: 0, type 3, 4 bytes: 00 00 00 00
+53: 1, error 0, class {4d36e96a-e325-11ce-...}, devinst set, reserved set: PCI\VEN_8086&DEV_7111&SUBSYS_00000000&REV_01\BUS_00&DEV_07&FUNC_01
+  HARDWAREID size: 1, error 0, type 1, required ea
+  HARDWAREID: 1, error 0, type 1, required 400: "PCI\VEN_8086&DEV_7111&SUBSYS_00000000&REV_01|PCI\VEN_8086&DEV_7111&SUBSYS_00000000|PCI\VEN_8086&DEV_7111&REV_01|PCI\VEN_8086&DEV_7111|PCI\VEN_8086&DEV_7111&REV_01&CC_0101|PCI\VEN_8086&DEV_7111&CC_010180|PCI\VEN_8086&DEV_7111&CC_0101||" (234 bytes written)
+  CONFIGFLAGS size: 1, error 0, type 3, required 4
+  CONFIGFLAGS: 1, error 0, type 3, required 4: 00 00 00 00 (4 bytes written)
+  HKLM\Enum\PCI\VEN_8086&DEV_7111&SUBSYS_00000000&REV_01\BUS_00&DEV_07&FUNC_01 HardwareID: 0, type 1, 233 bytes: 50 43 49 5c 56 45 4e 5f 38 30 38 36 26 44 45 56 5f 37 31 31 31 26 53 55 42 53 59 53 5f 30 30 30 30 30 30 30 30 26 52 45 56 5f 30 31 2c 50 43 49 5c 56 45 4e 5f 38 30 38 36 26 44 45 56 5f 37 31
+  HKLM\Enum\PCI\VEN_8086&DEV_7111&SUBSYS_00000000&REV_01\BUS_00&DEV_07&FUNC_01 ConfigFlags: 0, type 3, 4 bytes: 00 00 00 00
+54: 1, error 0, class {4d36e97d-e325-11ce-...}, devinst set, reserved set: PCI\VEN_8086&DEV_7113&SUBSYS_00000000&REV_02\BUS_00&DEV_07&FUNC_03
+  HARDWAREID size: 1, error 0, type 1, required ea
+  HARDWAREID: 1, error 0, type 1, required 400: "PCI\VEN_8086&DEV_7113&SUBSYS_00000000&REV_02|PCI\VEN_8086&DEV_7113&SUBSYS_00000000|PCI\VEN_8086&DEV_7113&REV_02|PCI\VEN_8086&DEV_7113|PCI\VEN_8086&DEV_7113&REV_02&CC_0680|PCI\VEN_8086&DEV_7113&CC_068000|PCI\VEN_8086&DEV_7113&CC_0680||" (234 bytes written)
+  CONFIGFLAGS size: 1, error 0, type 3, required 4
+  CONFIGFLAGS: 1, error 0, type 3, required 4: 00 00 00 00 (4 bytes written)
+  HKLM\Enum\PCI\VEN_8086&DEV_7113&SUBSYS_00000000&REV_02\BUS_00&DEV_07&FUNC_03 HardwareID: 0, type 1, 233 bytes: 50 43 49 5c 56 45 4e 5f 38 30 38 36 26 44 45 56 5f 37 31 31 33 26 53 55 42 53 59 53 5f 30 30 30 30 30 30 30 30 26 52 45 56 5f 30 32 2c 50 43 49 5c 56 45 4e 5f 38 30 38 36 26 44 45 56 5f 37 31
+  HKLM\Enum\PCI\VEN_8086&DEV_7113&SUBSYS_00000000&REV_02\BUS_00&DEV_07&FUNC_03 ConfigFlags: 0, type 3, 4 bytes: 00 00 00 00
+55: 1, error 0, class {36fc9e60-c465-11cf-...}, devinst set, reserved set: PCI\VEN_8086&DEV_7112&SUBSYS_00000000&REV_01\BUS_00&DEV_07&FUNC_02
+  HARDWAREID size: 1, error 0, type 1, required ea
+  HARDWAREID: 1, error 0, type 1, required 400: "PCI\VEN_8086&DEV_7112&SUBSYS_00000000&REV_01|PCI\VEN_8086&DEV_7112&SUBSYS_00000000|PCI\VEN_8086&DEV_7112&REV_01|PCI\VEN_8086&DEV_7112|PCI\VEN_8086&DEV_7112&REV_01&CC_0C03|PCI\VEN_8086&DEV_7112&CC_0C0300|PCI\VEN_8086&DEV_7112&CC_0C03||" (234 bytes written)
+  CONFIGFLAGS size: 1, error 0, type 3, required 4
+  CONFIGFLAGS: 1, error 0, type 3, required 4: 00 00 00 00 (4 bytes written)
+  HKLM\Enum\PCI\VEN_8086&DEV_7112&SUBSYS_00000000&REV_01\BUS_00&DEV_07&FUNC_02 HardwareID: 0, type 1, 233 bytes: 50 43 49 5c 56 45 4e 5f 38 30 38 36 26 44 45 56 5f 37 31 31 32 26 53 55 42 53 59 53 5f 30 30 30 30 30 30 30 30 26 52 45 56 5f 30 31 2c 50 43 49 5c 56 45 4e 5f 38 30 38 36 26 44 45 56 5f 37 31
+  HKLM\Enum\PCI\VEN_8086&DEV_7112&SUBSYS_00000000&REV_01\BUS_00&DEV_07&FUNC_02 ConfigFlags: 0, type 3, 4 bytes: 00 00 00 00
+56: 1, error 0, class {4d36e968-e325-11ce-...}, devinst set, reserved set: PCI\VEN_5333&DEV_5631&SUBSYS_56315333&REV_00\BUS_00&DEV_09&FUNC_00
+  HARDWAREID size: 1, error 0, type 1, required b7
+  HARDWAREID: 1, error 0, type 1, required 400: "PCI\VEN_5333&DEV_5631&SUBSYS_56315333&REV_00|PCI\VEN_5333&DEV_5631&SUBSYS_56315333|PCI\VEN_5333&DEV_5631&REV_00&CC_0300|PCI\VEN_5333&DEV_5631&CC_030000|PCI\VEN_5333&DEV_5631&CC_0300||" (183 bytes written)
+  CONFIGFLAGS size: 1, error 0, type 3, required 4
+  CONFIGFLAGS: 1, error 0, type 3, required 4: 00 00 00 00 (4 bytes written)
+  HKLM\Enum\PCI\VEN_5333&DEV_5631&SUBSYS_56315333&REV_00\BUS_00&DEV_09&FUNC_00 HardwareID: 0, type 1, 182 bytes: 50 43 49 5c 56 45 4e 5f 35 33 33 33 26 44 45 56 5f 35 36 33 31 26 53 55 42 53 59 53 5f 35 36 33 31 35 33 33 33 26 52 45 56 5f 30 30 2c 50 43 49 5c 56 45 4e 5f 35 33 33 33 26 44 45 56 5f 35 36
+  HKLM\Enum\PCI\VEN_5333&DEV_5631&SUBSYS_56315333&REV_00\BUS_00&DEV_09&FUNC_00 ConfigFlags: 0, type 3, 4 bytes: 00 00 00 00
+57: 1, error 0, class {4d36e967-e325-11ce-...}, devinst set, reserved set: ESDI\GENERIC_IDE__DISK_TYPE47_\BIOS&*PNP0600&0F00
+  HARDWAREID size: 1, error 0, type 1, required 42
+  HARDWAREID: 1, error 0, type 1, required 400: "GENERIC_IDE__DISK_TYPE47_|GenDisk|ESDI\GENERIC_IDE__DISK_TYPE47_||" (66 bytes written)
+  CONFIGFLAGS size: 1, error 0, type 3, required 4
+  CONFIGFLAGS: 1, error 0, type 3, required 4: 00 00 00 00 (4 bytes written)
+  HKLM\Enum\ESDI\GENERIC_IDE__DISK_TYPE47_\BIOS&*PNP0600&0F00 HardwareID: 0, type 1, 65 bytes: 47 45 4e 45 52 49 43 5f 49 44 45 5f 5f 44 49 53 4b 5f 54 59 50 45 34 37 5f 2c 47 65 6e 44 69 73 6b 2c 45 53 44 49 5c 47 45 4e 45 52 49 43 5f 49 44 45 5f 5f 44 49 53 4b 5f 54 59 50 45 34 37 5f
+  HKLM\Enum\ESDI\GENERIC_IDE__DISK_TYPE47_\BIOS&*PNP0600&0F00 ConfigFlags: 0, type 3, 4 bytes: 00 00 00 00
+58: 1, error 0, class {4d36e967-e325-11ce-...}, devinst set, reserved set: ESDI\GENERIC_IDE__DISK_TYPE47_\MF&CHILD0000&PCI&VEN_8086&DEV_7111&SUBSYS_00000000&REV_01&BUS_00&DEV_07&FUNC_0100
+  HARDWAREID size: 1, error 0, type 1, required 42
+  HARDWAREID: 1, error 0, type 1, required 400: "GENERIC_IDE__DISK_TYPE47_|GenDisk|ESDI\GENERIC_IDE__DISK_TYPE47_||" (66 bytes written)
+  CONFIGFLAGS size: 1, error 0, type 3, required 4
+  CONFIGFLAGS: 1, error 0, type 3, required 4: 00 00 00 00 (4 bytes written)
+  HKLM\Enum\ESDI\GENERIC_IDE__DISK_TYPE47_\MF&CHILD0000&PCI&VEN_8086&DEV_7111&SUBSYS_00000000&REV_01&BUS_00&DEV_07&FUNC_0100 HardwareID: 0, type 1, 65 bytes: 47 45 4e 45 52 49 43 5f 49 44 45 5f 5f 44 49 53 4b 5f 54 59 50 45 34 37 5f 2c 47 65 6e 44 69 73 6b 2c 45 53 44 49 5c 47 45 4e 45 52 49 43 5f 49 44 45 5f 5f 44 49 53 4b 5f 54 59 50 45 34 37 5f
+  HKLM\Enum\ESDI\GENERIC_IDE__DISK_TYPE47_\MF&CHILD0000&PCI&VEN_8086&DEV_7111&SUBSYS_00000000&REV_01&BUS_00&DEV_07&FUNC_0100 ConfigFlags: 0, type 3, 4 bytes: 00 00 00 00
+59: 1, error 0, class {4d36e965-e325-11ce-...}, devinst set, reserved set: SCSI\RUST-DOSCD-ROM__________1\BIOS&*PNP0600&1000
+  HARDWAREID size: 1, error 0, type 1, required 40
+  HARDWAREID: 1, error 0, type 1, required 400: "RUST-DOSCD-ROM__________1|GenCD|SCSI\RUST-DOSCD-ROM__________1||" (64 bytes written)
+  CONFIGFLAGS size: 1, error 0, type 3, required 4
+  CONFIGFLAGS: 1, error 0, type 3, required 4: 00 00 00 00 (4 bytes written)
+  HKLM\Enum\SCSI\RUST-DOSCD-ROM__________1\BIOS&*PNP0600&1000 HardwareID: 0, type 1, 63 bytes: 52 55 53 54 2d 44 4f 53 43 44 2d 52 4f 4d 5f 5f 5f 5f 5f 5f 5f 5f 5f 5f 31 2c 47 65 6e 43 44 2c 53 43 53 49 5c 52 55 53 54 2d 44 4f 53 43 44 2d 52 4f 4d 5f 5f 5f 5f 5f 5f 5f 5f 5f 5f 31 00
+  HKLM\Enum\SCSI\RUST-DOSCD-ROM__________1\BIOS&*PNP0600&1000 ConfigFlags: 0, type 3, 4 bytes: 00 00 00 00
+60: 1, error 0, class {4d36e965-e325-11ce-...}, devinst set, reserved set: SCSI\86BOX___86B_CD00________3\MF&CHILD0001&PCI&VEN_8086&DEV_7111&SUBSYS_00000000&REV_01&BUS_00&DEV_07&FUNC_0100
+  HARDWAREID size: 1, error 0, type 1, required 40
+  HARDWAREID: 1, error 0, type 1, required 400: "86BOX___86B_CD00________3|GenCD|SCSI\86BOX___86B_CD00________3||" (64 bytes written)
+  CONFIGFLAGS size: 1, error 0, type 3, required 4
+  CONFIGFLAGS: 1, error 0, type 3, required 4: 00 00 00 00 (4 bytes written)
+  HKLM\Enum\SCSI\86BOX___86B_CD00________3\MF&CHILD0001&PCI&VEN_8086&DEV_7111&SUBSYS_00000000&REV_01&BUS_00&DEV_07&FUNC_0100 HardwareID: 0, type 1, 63 bytes: 38 36 42 4f 58 5f 5f 5f 38 36 42 5f 43 44 30 30 5f 5f 5f 5f 5f 5f 5f 5f 33 2c 47 65 6e 43 44 2c 53 43 53 49 5c 38 36 42 4f 58 5f 5f 5f 38 36 42 5f 43 44 30 30 5f 5f 5f 5f 5f 5f 5f 5f 33 00
+  HKLM\Enum\SCSI\86BOX___86B_CD00________3\MF&CHILD0001&PCI&VEN_8086&DEV_7111&SUBSYS_00000000&REV_01&BUS_00&DEV_07&FUNC_0100 ConfigFlags: 0, type 3, 4 bytes: 00 00 00 00
+61: 1, error 0, class {00000000-0000-0000-...}, devinst set, reserved set: FLOP\GENERIC_NEC__FLOPPY_DISK_\BIOS&*PNP0700&1300
+  HARDWAREID size: 0, error d, type 0, required dead
+  HARDWAREID: 0, error d, type 0, required dead:
+  CONFIGFLAGS size: 0, error d, type 0, required dead
+  CONFIGFLAGS: 0, error d, type 0, required dead:
+  HKLM\Enum\FLOP\GENERIC_NEC__FLOPPY_DISK_\BIOS&*PNP0700&1300 HardwareID: 2, type 0, 512 bytes:
+  HKLM\Enum\FLOP\GENERIC_NEC__FLOPPY_DISK_\BIOS&*PNP0700&1300 ConfigFlags: 2, type 0, 512 bytes:
+62: 1, error 0, class {4d36e967-e325-11ce-...}, devinst set, reserved set: FLOP\GENERIC_NEC__FLOPPY_DISK_\BIOS&*PNP0700&1310
+  HARDWAREID size: 1, error 0, type 1, required 42
+  HARDWAREID: 1, error 0, type 1, required 400: "GENERIC_NEC__FLOPPY_DISK_|GenDisk|FLOP\GENERIC_NEC__FLOPPY_DISK_||" (66 bytes written)
+  CONFIGFLAGS size: 1, error 0, type 3, required 4
+  CONFIGFLAGS: 1, error 0, type 3, required 4: 00 00 00 00 (4 bytes written)
+  HKLM\Enum\FLOP\GENERIC_NEC__FLOPPY_DISK_\BIOS&*PNP0700&1310 HardwareID: 0, type 1, 65 bytes: 47 45 4e 45 52 49 43 5f 4e 45 43 5f 5f 46 4c 4f 50 50 59 5f 44 49 53 4b 5f 2c 47 65 6e 44 69 73 6b 2c 46 4c 4f 50 5c 47 45 4e 45 52 49 43 5f 4e 45 43 5f 5f 46 4c 4f 50 50 59 5f 44 49 53 4b 5f
+  HKLM\Enum\FLOP\GENERIC_NEC__FLOPPY_DISK_\BIOS&*PNP0700&1310 ConfigFlags: 0, type 3, 4 bytes: 00 00 00 00
+63: 1, error 0, class {4d36e967-e325-11ce-...}, devinst set, reserved set: FLOP\GENERIC_NEC__FLOPPY_DISK_\BIOS&*PNP0700&0D00
+  HARDWAREID size: 1, error 0, type 1, required 42
+  HARDWAREID: 1, error 0, type 1, required 400: "GENERIC_NEC__FLOPPY_DISK_|GenDisk|FLOP\GENERIC_NEC__FLOPPY_DISK_||" (66 bytes written)
+  CONFIGFLAGS size: 1, error 0, type 3, required 4
+  CONFIGFLAGS: 1, error 0, type 3, required 4: 00 00 00 00 (4 bytes written)
+  HKLM\Enum\FLOP\GENERIC_NEC__FLOPPY_DISK_\BIOS&*PNP0700&0D00 HardwareID: 0, type 1, 65 bytes: 47 45 4e 45 52 49 43 5f 4e 45 43 5f 5f 46 4c 4f 50 50 59 5f 44 49 53 4b 5f 2c 47 65 6e 44 69 73 6b 2c 46 4c 4f 50 5c 47 45 4e 45 52 49 43 5f 4e 45 43 5f 5f 46 4c 4f 50 50 59 5f 44 49 53 4b 5f
+  HKLM\Enum\FLOP\GENERIC_NEC__FLOPPY_DISK_\BIOS&*PNP0700&0D00 ConfigFlags: 0, type 3, 4 bytes: 00 00 00 00
+64: 1, error 0, class {4d36e975-e325-11ce-...}, devinst set, reserved set: NETWORK\MSTCP\0000
+  HARDWAREID size: 0, error d, type 0, required dead
+  HARDWAREID: 0, error d, type 0, required dead:
+  CONFIGFLAGS size: 1, error 0, type 3, required 4
+  CONFIGFLAGS: 1, error 0, type 3, required 4: 10 00 00 00 (4 bytes written)
+  HKLM\Enum\NETWORK\MSTCP\0000 HardwareID: 2, type 0, 512 bytes:
+  HKLM\Enum\NETWORK\MSTCP\0000 ConfigFlags: 0, type 3, 4 bytes: 10 00 00 00
+65: 1, error 0, class {4d36e973-e325-11ce-...}, devinst set, reserved set: NETWORK\FAMILY\0000
+  HARDWAREID size: 0, error d, type 0, required dead
+  HARDWAREID: 0, error d, type 0, required dead:
+  CONFIGFLAGS size: 1, error 0, type 3, required 4
+  CONFIGFLAGS: 1, error 0, type 3, required 4: 10 00 00 00 (4 bytes written)
+  HKLM\Enum\NETWORK\FAMILY\0000 HardwareID: 2, type 0, 512 bytes:
+  HKLM\Enum\NETWORK\FAMILY\0000 ConfigFlags: 0, type 3, 4 bytes: 10 00 00 00
+66: 1, error 0, class {4d36e96e-e325-11ce-...}, devinst set, reserved set: MONITOR\DEFAULT_MONITOR\0001
+  HARDWAREID size: 1, error 0, type 1, required 19
+  HARDWAREID: 1, error 0, type 1, required 400: "Monitor\Default_Monitor||" (25 bytes written)
+  CONFIGFLAGS size: 1, error 0, type 3, required 4
+  CONFIGFLAGS: 1, error 0, type 3, required 4: 00 00 00 00 (4 bytes written)
+  HKLM\Enum\MONITOR\DEFAULT_MONITOR\0001 HardwareID: 0, type 1, 24 bytes: 4d 6f 6e 69 74 6f 72 5c 44 65 66 61 75 6c 74 5f 4d 6f 6e 69 74 6f 72 00
+  HKLM\Enum\MONITOR\DEFAULT_MONITOR\0001 ConfigFlags: 0, type 3, 4 bytes: 00 00 00 00
+67: 1, error 0, class {4d36e96e-e325-11ce-...}, devinst set, reserved set: MONITOR\BOX0000\PCI_VEN_5333&DEV_5631&SUBSYS_56315333&REV_00_BUS_00&DEV_09&FUNC_00
+  HARDWAREID size: 1, error 0, type 1, required a
+  HARDWAREID: 1, error 0, type 1, required 400: "*PNP09FF||" (10 bytes written)
+  CONFIGFLAGS size: 1, error 0, type 3, required 4
+  CONFIGFLAGS: 1, error 0, type 3, required 4: 00 00 00 00 (4 bytes written)
+  HKLM\Enum\MONITOR\BOX0000\PCI_VEN_5333&DEV_5631&SUBSYS_56315333&REV_00_BUS_00&DEV_09&FUNC_00 HardwareID: 0, type 1, 9 bytes: 2a 50 4e 50 30 39 46 46 00
+  HKLM\Enum\MONITOR\BOX0000\PCI_VEN_5333&DEV_5631&SUBSYS_56315333&REV_00_BUS_00&DEV_09&FUNC_00 ConfigFlags: 0, type 3, 4 bytes: 00 00 00 00
+68: 1, error 0, class {4d36e96a-e325-11ce-...}, devinst set, reserved set: MF\CHILD0000\PCI&VEN_8086&DEV_7111&SUBSYS_00000000&REV_01&BUS_00&DEV_07&FUNC_01
+  HARDWAREID size: 1, error 0, type 1, required 1d
+  HARDWAREID: 1, error 0, type 1, required 400: "MF\GOODPRIMARY|MF\CHILD0000||" (29 bytes written)
+  CONFIGFLAGS size: 1, error 0, type 3, required 4
+  CONFIGFLAGS: 1, error 0, type 3, required 4: 00 00 00 00 (4 bytes written)
+  HKLM\Enum\MF\CHILD0000\PCI&VEN_8086&DEV_7111&SUBSYS_00000000&REV_01&BUS_00&DEV_07&FUNC_01 HardwareID: 0, type 1, 28 bytes: 4d 46 5c 47 4f 4f 44 50 52 49 4d 41 52 59 2c 4d 46 5c 43 48 49 4c 44 30 30 30 30 00
+  HKLM\Enum\MF\CHILD0000\PCI&VEN_8086&DEV_7111&SUBSYS_00000000&REV_01&BUS_00&DEV_07&FUNC_01 ConfigFlags: 0, type 3, 4 bytes: 00 00 00 00
+69: 1, error 0, class {4d36e96a-e325-11ce-...}, devinst set, reserved set: MF\CHILD0001\PCI&VEN_8086&DEV_7111&SUBSYS_00000000&REV_01&BUS_00&DEV_07&FUNC_01
+  HARDWAREID size: 1, error 0, type 1, required 1f
+  HARDWAREID: 1, error 0, type 1, required 400: "MF\GOODSECONDARY|MF\CHILD0001||" (31 bytes written)
+  CONFIGFLAGS size: 1, error 0, type 3, required 4
+  CONFIGFLAGS: 1, error 0, type 3, required 4: 00 00 00 00 (4 bytes written)
+  HKLM\Enum\MF\CHILD0001\PCI&VEN_8086&DEV_7111&SUBSYS_00000000&REV_01&BUS_00&DEV_07&FUNC_01 HardwareID: 0, type 1, 30 bytes: 4d 46 5c 47 4f 4f 44 53 45 43 4f 4e 44 41 52 59 2c 4d 46 5c 43 48 49 4c 44 30 30 30 31 00
+  HKLM\Enum\MF\CHILD0001\PCI&VEN_8086&DEV_7111&SUBSYS_00000000&REV_01&BUS_00&DEV_07&FUNC_01 ConfigFlags: 0, type 3, 4 bytes: 00 00 00 00
+70: 1, error 0, class {36fc9e60-c465-11cf-...}, devinst set, reserved set: USB\ROOT_HUB\PCI&VEN_8086&DEV_7112&SUBSYS_00000000&REV_01&BUS_00&DEV_07&FUNC_02
+  HARDWAREID size: 1, error 0, type 1, required 1b
+  HARDWAREID: 1, error 0, type 1, required 400: "USB\ROOT_HUB|USB\OTHER_ID||" (27 bytes written)
+  CONFIGFLAGS size: 1, error 0, type 3, required 4
+  CONFIGFLAGS: 1, error 0, type 3, required 4: 00 00 00 00 (4 bytes written)
+  HKLM\Enum\USB\ROOT_HUB\PCI&VEN_8086&DEV_7112&SUBSYS_00000000&REV_01&BUS_00&DEV_07&FUNC_02 HardwareID: 0, type 1, 26 bytes: 55 53 42 5c 52 4f 4f 54 5f 48 55 42 2c 55 53 42 5c 4f 54 48 45 52 5f 49 44 00
+  HKLM\Enum\USB\ROOT_HUB\PCI&VEN_8086&DEV_7112&SUBSYS_00000000&REV_01&BUS_00&DEV_07&FUNC_02 ConfigFlags: 0, type 3, 4 bytes: 00 00 00 00
+end at 71: 0, error 103
+[EnumDeviceInfo arguments]
+cbSize 0: 0, error 6f8
+cbSize 32: 0, error 6f8
+index past the end: 0, error 103
+bad handle: 0, error 6
+INVALID_HANDLE_VALUE: 0, error 6
+[GetDeviceRegistryProperty arguments]
+buffer of 2: 0, error 7a, required 2
+device 0, property 1, buffer of 7 (query 10): 0, error 7a, type 1, required 7, ""
+device 0, property 1, buffer of 9 (query 10): 0, error 7a, type 1, required b, "*PNP838||"
+device 0, property 1, buffer of 10 (query 10): 0, error 7a, type 1, required b, "*PNP8387||"
+device 0, property 1, buffer of 11 (query 10): 1, error 0, type 1, required b, "*PNP8387||"
+device 0, property 1, buffer of 12 (query 10): 1, error 0, type 1, required c, "*PNP8387||"
+device 16, property 1, buffer of 19 (query 24): 0, error 7a, type 1, required 13, ""
+device 16, property 1, buffer of 23 (query 24): 0, error 7a, type 1, required 19, "BIOS\*PNP0100|*PNP010||"
+device 16, property 1, buffer of 24 (query 24): 0, error 7a, type 1, required 19, "BIOS\*PNP0100|*PNP0100||"
+device 16, property 1, buffer of 25 (query 24): 1, error 0, type 1, required 19, "BIOS\*PNP0100|*PNP0100||"
+device 16, property 1, buffer of 26 (query 24): 1, error 0, type 1, required 1a, "BIOS\*PNP0100|*PNP0100||"
+device 0, property 0, buffer of 13 (query 16): 0, error 7a, type 1, required 10, ""
+device 0, property 0, buffer of 15 (query 16): 0, error 7a, type 1, required 10, ""
+device 0, property 0, buffer of 16 (query 16): 1, error 0, type 1, required 10, "Dial-Up Adapter|"
+device 0, property 0, buffer of 17 (query 16): 1, error 0, type 1, required 10, "Dial-Up Adapter|"
+device 0, property 10, buffer of 3 (query 4): 0, error 7a, type 3, required 4, ""
+device 0, property 10, buffer of 4 (query 4): 1, error 0, type 3, required 4, "<10>|||"
+NULL buffer, size 100: 0, error d, required dead
+no type, no required: 1, error 0
+property 1000h: 0, error e0000209
+UI_NUMBER: 0, error d
+cbSize 0: 0, error 57
+[SetDeviceRegistryProperty]
+device ROOT\NET\0000, CONFIGFLAGS 10
+set CONFIGFLAGS | 20h: 1, error 0
+  CONFIGFLAGS size: 1, error 0, type 3, required 4
+  CONFIGFLAGS: 1, error 0, type 3, required 4: 30 00 00 00 (4 bytes written)
+  HKLM\Enum\ROOT\NET\0000 ConfigFlags: 0, type 3, 4 bytes: 30 00 00 00
+set CONFIGFLAGS, 2 bytes: 1, error 0
+  HKLM\Enum\ROOT\NET\0000 ConfigFlags: 0, type 3, 2 bytes: 30 00
+set CONFIGFLAGS, NULL: 0, error d
+  HKLM\Enum\ROOT\NET\0000 ConfigFlags: 0, type 3, 2 bytes: 30 00
+set HARDWAREID, 4 bytes: 1, error 0
+  HKLM\Enum\ROOT\NET\0000 HardwareID: 0, type 7, 2 bytes: 30 2c
+set HARDWAREID, two IDs: 1, error 0
+  HKLM\Enum\ROOT\NET\0000 HardwareID: 0, type 7, 6 bytes: 2a 50 4e 50 41 2c
+  HARDWAREID size: 1, error 0, type 7, required 7
+  HARDWAREID: 1, error 0, type 7, required 400: "*PNPA|||" (8 bytes written)
+set DEVICEDESC: 1, error 0
+  HKLM\Enum\ROOT\NET\0000 DeviceDesc: 0, type 1, 13 bytes: 50 72 6f 62 65 20 64 65 76 69 63 65 00
+set FRIENDLYNAME: 1, error 0
+  HKLM\Enum\ROOT\NET\0000 FriendlyName: 0, type 1, 6 bytes: 50 72 6f 62 65 00
+set MFG: 1, error 0
+set property 1000h: 0, error e0000209
+set, cbSize 0: 0, error 57
+set CLASS: 0, error e0000209
+set CONFIGFLAGS back: 1, error 0
+  HKLM\Enum\ROOT\NET\0000 ConfigFlags: 0, type 3, 4 bytes: 10 00 00 00
+[GetDeviceInstanceId]
+NULL buffer: 0, error 7a, required e
+buffer of 512: 1, error 0, required e, "ROOT\NET\0000"
+buffer of 8: 0, error 7a, required e, "(unch)"
+cbSize 0: 0, error 57
+[DestroyDeviceInfoList]
+the set: 1, error 0
+present: 1, error 0
+the set again: 0, error 6
+INVALID_HANDLE_VALUE: 0, error 6
+[Round 3: CopyOEMInf]
+same size, other bytes: 1, error 0, name "C:\WINDOWS\INF\oem3.inf", required 24, component (unchanged)
+  file C:\WINDOWS\INF\oem3.inf: 97 bytes, same as its source
+delete oem1.inf: 1
+after a gap: 1, error 0, name "C:\WINDOWS\INF\oem1.inf", required 24, component (unchanged)
+  file C:\WINDOWS\INF\oem1.inf: 49 bytes, same as its source
+ C:\WINDOWS\INF\OEM*.INF: OEMCPL.INF (2818) oem0.inf (97) oem1.inf (49) oem2.inf (47) oem3.inf (97)
+copy MOTOWN.INF: 1
+bytes of MOTOWN.INF: 1, error 0, name "C:\WINDOWS\INF\oem4.inf", required 24, component (unchanged)
+  file C:\WINDOWS\INF\oem4.inf: 2048 bytes, 
+relative, in the current folder: 1, error 0, name "C:\WINDOWS\INF\oem0.inf", required 24, component (unchanged)
+  file C:\WINDOWS\INF\oem0.inf: 97 bytes, same as its source
+relative, a name in INF: 0, error 2, name "(unchanged)", required 57005, component (unchanged)
+dot relative: 1, error 0, name "C:\WINDOWS\INF\oem2.inf", required 24, component (unchanged)
+  file C:\WINDOWS\INF\oem2.inf: 47 bytes, same as its source
+INF folder, lower case: 1, error 0, name "C:\WINDOWS\INF\sadevin.inf", required 27, component (unchanged)
+  file C:\WINDOWS\INF\sadevin.inf: 47 bytes, same as its source
+INF folder, short form: 1, error 0, name "C:\WINDOWS\INF\SADEVIN.INF", required 27, component (unchanged)
+  file C:\WINDOWS\INF\SADEVIN.INF: 47 bytes, same as its source
+new INF, buffer of 5: 0, error 7a, name "(unchanged)", required 24, component (unchanged)
+ C:\WINDOWS\INF\OEM*.INF: OEMCPL.INF (2818) oem0.inf (97) oem1.inf (49) oem2.inf (47) oem3.inf (97) oem4.inf (62514) oem5.inf (48)
+new INF, NULL buffer: 1, error 0, name "(unchanged)", required 24, component (unchanged)
+ C:\WINDOWS\INF\OEM*.INF: OEMCPL.INF (2818) oem0.inf (97) oem1.inf (49) oem2.inf (47) oem3.inf (97) oem4.inf (62514) oem5.inf (48) oem6.inf (47)
+new INF, NOOVERWRITE: 1, error 0, name "C:\WINDOWS\INF\oem7.inf", required 24, component (unchanged)
+  file C:\WINDOWS\INF\oem7.inf: 45 bytes, 
+DELETESOURCE: 1, error 0, name "C:\WINDOWS\INF\oem8.inf", required 24, component (unchanged)
+  file C:\WINDOWS\INF\oem8.inf: 45 bytes, 
+  source after: ffffffff
+media type 3: 0, error 57, name "(unchanged)", required 57005, component (unchanged)
+NULL source: 0, error 57, name "(unchanged)", required 57005, component (unchanged)
+not an INF: 1, error 0, name "C:\WINDOWS\INF\oem8.inf", required 24, component (unchanged)
+  file C:\WINDOWS\INF\oem8.inf: 21 bytes, 
+ C:\WINDOWS\INF\OEM*.*: OEMCPL.INF (2818) oem0.inf (97) oem0.PNF (2480) oem1.inf (49) oem1.PNF (2336) oem2.inf (47) oem2.PNF (2328) oem3.inf (97) oem3.PNF (2480) oem4.inf (62514) oem4.PNF (89444) oem5.inf (48) oem6.inf (47) oem6.PNF (2328) oem7.inf (45) oem7.PNF (2320) oem8.inf (21) oem8.PNF (2320)
+ C:\WINDOWS\INF\*.PNF: machine.PNF (43876) Layout.PNF (130832) Layout1.PNF (133804) Layout2.PNF (125592) swenum.PNF (5628) keyboard.PNF (25708) msmouse.PNF (40216) machine2.PNF (48352) mshdc.PNF (34496) msfdc.PNF (7772) netppp.PNF (6960) msports.PNF (12512) sb16awe.PNF (32604) joystick.PNF (17264) diskdrv.PNF (3744) mscdrom.PNF (45804) dxs3.PNF (31940) monitor.PNF (60112) webfdr16.PNF (11556) msdet.PNF (32168) usb.PNF (35072) oem0.PNF (2480) oem1.PNF (2336) oem2.PNF (2328) MOTOWN.PNF (89444) SADEVIN.PNF (2328) oem3.PNF (2480) oem4.PNF (89444) oem6.PNF (2328) oem7.PNF (2320) oem8.PNF (2320)
+[Round 3: folders and registry]
+C:\WINDOWS\INF attributes: 12
+C:\WINDOWS\FONTS attributes: 14
+DevicePath: 0, type 1, "C:\WINDOWS\INF"
+SABOTH.INF, search 3: 1, error 0, path C:\WINDOWS\INF\SABOTH.INF
+SABOTH.INF, search 4: 1, error 0, path C:\WINDOWS\SYSTEM\SABOTH.INF
+SABOTH.INF, search 5: 1, error 0, path C:\WINDOWS\INF\SABOTH.INF
+HKLM\Enum, three levels:
+  Enum\Root\Net\0000
+  Enum\Root\Processor_Update\0000
+  Enum\Root\SwEnum\0000
+  Enum\Root\*PNP0C00\0000
+  Enum\Root\*PNP0C01\0000
+  Enum\Root\*PNP0C05\0000
+  Enum\Root\*PNPB003\0000
+  Enum\HTREE\RESERVED\0
+  Enum\BIOS\*PNP0303\00
+  Enum\BIOS\*PNP0303\04
+  Enum\BIOS\*PNP0F0E\01
+  Enum\BIOS\*PNP0200\02
+  Enum\BIOS\*PNP0200\01
+  Enum\BIOS\*PNP0000\03
+  Enum\BIOS\*PNP0000\00
+  Enum\BIOS\*PNP0100\04
+  Enum\BIOS\*PNP0100\02
+  Enum\BIOS\*PNP0B00\05
+  Enum\BIOS\*PNP0B00\03
+  Enum\BIOS\*PNP0800\06
+  Enum\BIOS\*PNP0800\05
+  Enum\BIOS\*PNP0C01\07
+  Enum\BIOS\*PNP0C01\0C
+  Enum\BIOS\*PNP0C02\08
+  Enum\BIOS\*PNP0C02\0B
+  Enum\BIOS\*PNP0A00\09
+  Enum\BIOS\*PNP0A03\0A
+  Enum\BIOS\*PNP0A03\09
+  Enum\BIOS\*PNP0C04\0B
+  Enum\BIOS\*PNP0C04\06
+  Enum\BIOS\*PNP0501\0D
+  Enum\BIOS\*PNP0501\0E
+  Enum\BIOS\*PNP0501\0C
+  Enum\BIOS\*PNP0501\10
+  Enum\BIOS\*PNP0600\0F
+  Enum\BIOS\*PNP0600\10
+  Enum\BIOS\*PNP0700\13
+  Enum\BIOS\*PNP0700\0D
+  Enum\BIOS\*PNP0F13\0A
+  Enum\BIOS\*PNP0400\0E
+  Enum\ISAPNP\READDATAPORT\0
+  Enum\ISAPNP\CTL0025_DEV0000\000388EC
+  Enum\ISAPNP\CTL0025_DEV0001\000388EC
+  Enum\ISAPNP\CTL0025_DEV0002\000388EC
+  Enum\ISAPNP\CTL0025_DEV0003\000388EC
+  Enum\PCI\VEN_5333&DEV_8811&SUBSYS_00000000&REV_00\BUS_00&DEV_01&FUNC_00
+  Enum\PCI\IRQHOLDER\60
+  Enum\PCI\IRQHOLDER\61
+  Enum\PCI\IRQHOLDER\62
+  Enum\PCI\IRQHOLDER\63
+  Enum\PCI\VEN_8086&DEV_7190&SUBSYS_00000000&REV_02\BUS_00&DEV_00&FUNC_00
+  Enum\PCI\VEN_8086&DEV_7191&SUBSYS_00000000&REV_02\BUS_00&DEV_01&FUNC_00
+  Enum\PCI\VEN_8086&DEV_7110&SUBSYS_00000000&REV_02\BUS_00&DEV_07&FUNC_00
+  Enum\PCI\VEN_8086&DEV_7111&SUBSYS_00000000&REV_01\BUS_00&DEV_07&FUNC_01
+  Enum\PCI\VEN_8086&DEV_7113&SUBSYS_00000000&REV_02\BUS_00&DEV_07&FUNC_03
+  Enum\PCI\VEN_8086&DEV_7112&SUBSYS_00000000&REV_01\BUS_00&DEV_07&FUNC_02
+  Enum\PCI\VEN_5333&DEV_5631&SUBSYS_56315333&REV_00\BUS_00&DEV_09&FUNC_00
+  Enum\ESDI\GENERIC_IDE__DISK_TYPE47_\BIOS&*PNP0600&0F00
+  Enum\ESDI\GENERIC_IDE__DISK_TYPE47_\MF&CHILD0000&PCI&VEN_8086&DEV_7111&SUBSYS_00000000&REV_01&BUS_00&DEV_07&FUNC_0100
+  Enum\SCSI\RUST-DOSCD-ROM__________1\BIOS&*PNP0600&1000
+  Enum\SCSI\86BOX___86B_CD00________3\MF&CHILD0001&PCI&VEN_8086&DEV_7111&SUBSYS_00000000&REV_01&BUS_00&DEV_07&FUNC_0100
+  Enum\FLOP\GENERIC_NEC__FLOPPY_DISK_\BIOS&*PNP0700&1300
+  Enum\FLOP\GENERIC_NEC__FLOPPY_DISK_\BIOS&*PNP0700&1310
+  Enum\FLOP\GENERIC_NEC__FLOPPY_DISK_\BIOS&*PNP0700&0D00
+  Enum\Network\MSTCP\0000
+  Enum\Network\FAMILY\0000
+  Enum\MONITOR\DEFAULT_MONITOR\0001
+  Enum\MONITOR\BOX0000\PCI_VEN_5333&DEV_5631&SUBSYS_56315333&REV_00_BUS_00&DEV_09&FUNC_00
+  Enum\MF\CHILD0000\PCI&VEN_8086&DEV_7111&SUBSYS_00000000&REV_01&BUS_00&DEV_07&FUNC_01
+  Enum\MF\CHILD0001\PCI&VEN_8086&DEV_7111&SUBSYS_00000000&REV_01&BUS_00&DEV_07&FUNC_01
+  Enum\USB\ROOT_HUB\PCI&VEN_8086&DEV_7112&SUBSYS_00000000&REV_01&BUS_00&DEV_07&FUNC_02
+  71 keys
+HKEY_DYN_DATA\Config Manager\Enum:
+  Config Manager\Enum\C29A2210: HTREE\ROOT\0
+  Config Manager\Enum\C29A5770: HTREE\RESERVED\0
+  Config Manager\Enum\C29A5990: ROOT\NET\0000
+  Config Manager\Enum\C29A5AF0: ROOT\PROCESSOR_UPDATE\0000
+  Config Manager\Enum\C29A5C50: ROOT\SWENUM\0000
+  Config Manager\Enum\C29A5DB0: ROOT\*PNP0C00\0000
+  Config Manager\Enum\C29A5F10: ROOT\*PNP0C01\0000
+  Config Manager\Enum\C29A6070: ROOT\*PNP0C05\0000
+  Config Manager\Enum\C29A61D0: ROOT\*PNPB003\0000
+  Config Manager\Enum\C29BC7B0: NETWORK\MSTCP\0000
+  Config Manager\Enum\C29BC9A0: NETWORK\FAMILY\0000
+  Config Manager\Enum\C29A7390: BIOS\*PNP0000\00
+  Config Manager\Enum\C29A7590: BIOS\*PNP0200\01
+  Config Manager\Enum\C29A7A00: BIOS\*PNP0100\02
+  Config Manager\Enum\C29A7C40: BIOS\*PNP0B00\03
+  Config Manager\Enum\C29A7E80: BIOS\*PNP0303\04
+  Config Manager\Enum\C29A8130: BIOS\*PNP0800\05
+  Config Manager\Enum\C29A8310: BIOS\*PNP0C04\06
+  Config Manager\Enum\C29A8550: BIOS\*PNP0C01\07
+  Config Manager\Enum\C29A8820: BIOS\*PNP0C02\08
+  Config Manager\Enum\C29A8B90: BIOS\*PNP0A03\09
+  Config Manager\Enum\C29A4070: BIOS\*PNP0F13\0A
+  Config Manager\Enum\C29A47D0: BIOS\*PNP0C02\0B
+  Config Manager\Enum\C29A8F30: BIOS\*PNP0501\0C
+  Config Manager\Enum\C29A92C0: BIOS\*PNP0700\0D
+  Config Manager\Enum\C29A9560: BIOS\*PNP0400\0E
+  Config Manager\Enum\C29A9880: BIOS\*PNP0501\10
+  Config Manager\Enum\C29AF0B0: PCI\IRQHOLDER\60
+  Config Manager\Enum\C29AF210: PCI\IRQHOLDER\61
+  Config Manager\Enum\C29AF3A0: PCI\IRQHOLDER\62
+  Config Manager\Enum\C29AF530: PCI\IRQHOLDER\63
+  Config Manager\Enum\C29AAB30: PCI\VEN_8086&DEV_7190&SUBSYS_00000000&REV_02\BUS_00&DEV_00&FUNC_00
+  Config Manager\Enum\C29AF7B0: PCI\VEN_8086&DEV_7191&SUBSYS_00000000&REV_02\BUS_00&DEV_01&FUNC_00
+  Config Manager\Enum\C29B0100: PCI\VEN_8086&DEV_7110&SUBSYS_00000000&REV_02\BUS_00&DEV_07&FUNC_00
+  Config Manager\Enum\C29B0300: PCI\VEN_8086&DEV_7111&SUBSYS_00000000&REV_01\BUS_00&DEV_07&FUNC_01
+  Config Manager\Enum\C29B07A0: PCI\VEN_8086&DEV_7112&SUBSYS_00000000&REV_01\BUS_00&DEV_07&FUNC_02
+  Config Manager\Enum\C29B0A80: PCI\VEN_8086&DEV_7113&SUBSYS_00000000&REV_02\BUS_00&DEV_07&FUNC_03
+  Config Manager\Enum\C29B0C20: PCI\VEN_5333&DEV_5631&SUBSYS_56315333&REV_00\BUS_00&DEV_09&FUNC_00
+  Config Manager\Enum\C29B3FD0: ISAPNP\READDATAPORT\0
+  Config Manager\Enum\C29B80B0: ISAPNP\CTL0025_DEV0000\000388EC
+  Config Manager\Enum\C29B8AB0: ISAPNP\CTL0025_DEV0001\000388EC
+  Config Manager\Enum\C29B8CA0: ISAPNP\CTL0025_DEV0002\000388EC
+  Config Manager\Enum\C29B8E90: ISAPNP\CTL0025_DEV0003\000388EC
+  Config Manager\Enum\C29B9DC0: MF\CHILD0000\PCI&VEN_8086&DEV_7111&SUBSYS_00000000&REV_01&BUS_00&DEV_07&FUNC_01
+  Config Manager\Enum\C29B9F40: MF\CHILD0001\PCI&VEN_8086&DEV_7111&SUBSYS_00000000&REV_01&BUS_00&DEV_07&FUNC_01
+  Config Manager\Enum\C29BDD60: ESDI\GENERIC_IDE__DISK_TYPE47_\MF&CHILD0000&PCI&VEN_8086&DEV_7111&SUBSYS_00000000&REV_01&BUS_00&DEV_07&FUNC_0100
+  Config Manager\Enum\C29BB580: USB\ROOT_HUB\PCI&VEN_8086&DEV_7112&SUBSYS_00000000&REV_01&BUS_00&DEV_07&FUNC_02
+  Config Manager\Enum\C29BB190: MONITOR\BOX0000\PCI_VEN_5333&DEV_5631&SUBSYS_56315333&REV_00_BUS_00&DEV_09&FUNC_00
+  Config Manager\Enum\C29BD490: FLOP\GENERIC_NEC__FLOPPY_DISK_\BIOS&*PNP0700&0D00
+  49 keys
+[Round 3: devices]
+present devices with DevInst:
+  0 c29a5990 ROOT\NET\0000
+  1 c29a5af0 ROOT\PROCESSOR_UPDATE\0000
+  2 c29a5c50 ROOT\SWENUM\0000
+  3 c29a5db0 ROOT\*PNP0C00\0000
+  4 c29a5f10 ROOT\*PNP0C01\0000
+  5 c29a6070 ROOT\*PNP0C05\0000
+  6 c29a61d0 ROOT\*PNPB003\0000
+  7 c29a5770 HTREE\RESERVED\0
+  8 c29a7e80 BIOS\*PNP0303\04
+  9 c29a7590 BIOS\*PNP0200\01
+  10 c29a7390 BIOS\*PNP0000\00
+  11 c29a7a00 BIOS\*PNP0100\02
+  12 c29a7c40 BIOS\*PNP0B00\03
+  13 c29a8130 BIOS\*PNP0800\05
+  14 c29a8550 BIOS\*PNP0C01\07
+  15 c29a8820 BIOS\*PNP0C02\08
+  16 c29a47d0 BIOS\*PNP0C02\0B
+  17 c29a8b90 BIOS\*PNP0A03\09
+  18 c29a8310 BIOS\*PNP0C04\06
+  19 c29a8f30 BIOS\*PNP0501\0C
+  20 c29a9880 BIOS\*PNP0501\10
+  21 c29a92c0 BIOS\*PNP0700\0D
+  22 c29a4070 BIOS\*PNP0F13\0A
+  23 c29a9560 BIOS\*PNP0400\0E
+  24 c29b3fd0 ISAPNP\READDATAPORT\0
+  25 c29b80b0 ISAPNP\CTL0025_DEV0000\000388EC
+  26 c29b8ab0 ISAPNP\CTL0025_DEV0001\000388EC
+  27 c29b8ca0 ISAPNP\CTL0025_DEV0002\000388EC
+  28 c29b8e90 ISAPNP\CTL0025_DEV0003\000388EC
+  29 c29af0b0 PCI\IRQHOLDER\60
+  30 c29af210 PCI\IRQHOLDER\61
+  31 c29af3a0 PCI\IRQHOLDER\62
+  32 c29af530 PCI\IRQHOLDER\63
+  33 c29aab30 PCI\VEN_8086&DEV_7190&SUBSYS_00000000&REV_02\BUS_00&DEV_00&FUNC_00
+  34 c29af7b0 PCI\VEN_8086&DEV_7191&SUBSYS_00000000&REV_02\BUS_00&DEV_01&FUNC_00
+  35 c29b0100 PCI\VEN_8086&DEV_7110&SUBSYS_00000000&REV_02\BUS_00&DEV_07&FUNC_00
+  36 c29b0300 PCI\VEN_8086&DEV_7111&SUBSYS_00000000&REV_01\BUS_00&DEV_07&FUNC_01
+  37 c29b0a80 PCI\VEN_8086&DEV_7113&SUBSYS_00000000&REV_02\BUS_00&DEV_07&FUNC_03
+  38 c29b07a0 PCI\VEN_8086&DEV_7112&SUBSYS_00000000&REV_01\BUS_00&DEV_07&FUNC_02
+  39 c29b0c20 PCI\VEN_5333&DEV_5631&SUBSYS_56315333&REV_00\BUS_00&DEV_09&FUNC_00
+  40 c29bdd60 ESDI\GENERIC_IDE__DISK_TYPE47_\MF&CHILD0000&PCI&VEN_8086&DEV_7111&SUBSYS_00000000&REV_01&BUS_00&DEV_07&FUNC_0100
+  41 c29bd490 FLOP\GENERIC_NEC__FLOPPY_DISK_\BIOS&*PNP0700&0D00
+  42 c29bc7b0 NETWORK\MSTCP\0000
+  43 c29bc9a0 NETWORK\FAMILY\0000
+  44 c29bb190 MONITOR\BOX0000\PCI_VEN_5333&DEV_5631&SUBSYS_56315333&REV_00_BUS_00&DEV_09&FUNC_00
+  45 c29b9dc0 MF\CHILD0000\PCI&VEN_8086&DEV_7111&SUBSYS_00000000&REV_01&BUS_00&DEV_07&FUNC_01
+  46 c29b9f40 MF\CHILD0001\PCI&VEN_8086&DEV_7111&SUBSYS_00000000&REV_01&BUS_00&DEV_07&FUNC_01
+  47 c29bb580 USB\ROOT_HUB\PCI&VEN_8086&DEV_7112&SUBSYS_00000000&REV_01&BUS_00&DEV_07&FUNC_02
+first devices of every class with DevInst:
+  0 c29a5990 ROOT\NET\0000
+  1 c29a5af0 ROOT\PROCESSOR_UPDATE\0000
+  2 c29a5c50 ROOT\SWENUM\0000
+  3 c29a5db0 ROOT\*PNP0C00\0000
+  4 c29a5f10 ROOT\*PNP0C01\0000
+  5 c29a6070 ROOT\*PNP0C05\0000
+  6 c29a61d0 ROOT\*PNPB003\0000
+  7 c29a5770 HTREE\RESERVED\0
+PCI, present, no class: INVALID, error 57
+PCI, no flags, no class: INVALID, error 57
+no class, present: INVALID, error 57
+System class, DEFAULT: INVALID, error 57
+System class, DEFAULT|PRESENT: INVALID, error 57
+empty enumerator, all classes: a handle, error 0, 71 devices
+all classes, flag 20h: a handle, error 0, 71 devices
+all classes, flag 80h: a handle, error 0, 71 devices
+all classes, flag 100h: a handle, error 0, 71 devices
+System class, DEVICEINTERFACE: a handle, error 0, 0 devices
+[Round 3: properties]
+device 0: ROOT\NET\0000
+property 3h: 0, error d, type 0, required dead, ""
+property 4h: 0, error d, type 0, required dead, ""
+property 5h: 0, error d, type 0, required dead, ""
+property 6h: 0, error d, type 0, required dead, ""
+property dh: 0, error d, type 0, required dead, ""
+property eh: 0, error d, type 0, required dead, ""
+property fh: 1, error 0, type 3, required 4, "<14>|||"
+property 11h: 0, error d, type 0, required dead, ""
+property 12h: 0, error d, type 0, required dead, ""
+property 13h: 0, error e0000209, type dead, required dead, ""
+property 14h: 0, error e0000209, type dead, required dead, ""
+property 15h: 0, error e0000209, type dead, required dead, ""
+property 16h: 0, error e0000209, type dead, required dead, ""
+property 17h: 0, error e0000209, type dead, required dead, ""
+property 18h: 0, error e0000209, type dead, required dead, ""
+property 19h: 0, error e0000209, type dead, required dead, ""
+property 1ah: 0, error e0000209, type dead, required dead, ""
+property 1bh: 0, error e0000209, type dead, required dead, ""
+property 1ch: 0, error e0000209, type dead, required dead, ""
+property 1dh: 0, error e0000209, type dead, required dead, ""
+property 1eh: 0, error e0000209, type dead, required dead, ""
+property 1fh: 0, error e0000209, type dead, required dead, ""
+device 0 with Capabilities (type 3, 4 bytes): ROOT\NET\0000
+  CAPABILITIES: 1, error 0, type 3, required 4, "<14>|||"
+NULL buffer, size 100: 0, error d, type dead, required dead
+HARDWAREID, buffer of 5 (query 7): 0, error 7a, type 7, required 5, ""
+HARDWAREID, buffer of 1: 0, error 7a, type 7, required 1, ""
+HARDWAREID, buffer of 2: 0, error 7a, type 7, required 2, ""
+Get, bad handle: 0, error 6
+Get, NULL data: 0, error 57
+Set, bad handle: 0, error 6
+InstanceId, bad handle: 0, error 6
+InstanceId, NULL data: 0, error 57
+present set's device 47: USB\ROOT_HUB\PCI&VEN_8086&DEV_7112&SUBSYS_00000000&REV_01&BUS_00&DEV_07&FUNC_02
+  read through the all-classes set: 0, error 57, (unchanged)
+Enum, cbSize 0, past the end: 0, error 103
+[Round 3: Set]
+device 0: ROOT\NET\0000
+  HKLM\Enum\ROOT\NET\0000 Mfg: 0, type 1, 6 bytes: 50 72 6f 62 65 00
+set MFG: 1, error 0
+  HKLM\Enum\ROOT\NET\0000 Mfg: 0, type 1, 10 bytes: 50 72 6f 62 65 20 4d 66 67 00
+  HKLM\Enum\ROOT\NET\0000 FriendlyName: 0, type 1, 6 bytes: 50 72 6f 62 65 00
+set FRIENDLYNAME "Ab" with size 8: 1, error 0
+  HKLM\Enum\ROOT\NET\0000 FriendlyName: 0, type 1, 3 bytes: 41 62 00
+set FRIENDLYNAME of 1200 bytes: 1, error 0
+  its size query: 1200
+set COMPATIBLEIDS, two IDs: 1, error 0
+  HKLM\Enum\ROOT\NET\0000 CompatibleIDs: 0, type 7, 6 bytes: 2a 50 4e 50 43 2c
+COMPATIBLEIDS, buffer of 5 (query 7): 0, error 7a, type 7, required 5, ""
+COMPATIBLEIDS, buffer of 6 (query 7): 0, error 7a, type 7, required 8, "*PNP||"
+COMPATIBLEIDS, buffer of 7 (query 7): 0, error 7a, type 7, required 8, "*PNPC||"
+COMPATIBLEIDS, buffer of 8 (query 7): 1, error 0, type 7, required 8, "*PNPC|||"
+set LOCATION_INFORMATION: 1, error 0
+  HKLM\Enum\ROOT\NET\0000 LocationInformation: 0, type 1, 7 bytes: 53 6c 6f 74 20 31 00
+set SERVICE: 1, error 0
+set UI_NUMBER: 0, error e0000209
+UI_NUMBER after: 0, error d, type 0, required dead, ""
+done

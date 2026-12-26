@@ -5,6 +5,8 @@
 use crate::win16;
 
 use rust_dos::config::DesktopDepth;
+use rust_dos::cpu::CpuModel;
+use rust_dos::win32::shims::{Shim, Shims};
 use win16::{CODE, Code, program, run, run_with};
 
 /// USER's ordinals.
@@ -16,6 +18,12 @@ const SELECT_PALETTE: u16 = 282;
 
 /// GDI's ordinals.
 const CREATE_COMPATIBLE_DC: u16 = 52;
+const CREATE_FONT: u16 = 56;
+const GET_CHAR_ABC_WIDTHS: u16 = 307;
+const GET_OUTLINE_TEXT_METRICS: u16 = 308;
+const GET_GLYPH_OUTLINE: u16 = 309;
+const GET_FONT_DATA: u16 = 311;
+const GET_KERNING_PAIRS: u16 = 332;
 const CREATE_SCALABLE_FONT_RESOURCE: u16 = 310;
 const CREATE_PALETTE: u16 = 360;
 const GDI_SELECT_PALETTE: u16 = 361;
@@ -409,4 +417,949 @@ fn create_scalable_font_resource_takes_an_empty_path_as_none() {
     // The documentation asks for a NULL path or an empty one when the
     // file is named with its full path.
     scalable_truetype("create_scalable_empty_path", b"C:\\SUB\\F.TTF", b"");
+}
+
+#[test]
+fn get_outline_text_metrics_answers_0_for_the_system_font() {
+    // GDI.308, which Authorware's runtime (Civilization II's
+    // Civilopedia) calls for each font it sets up. A new memory DC has
+    // the System font, a raster font, which Windows answers 0 for, for
+    // the size (no buffer) and for a buffer, which it leaves alone.
+    // Exit code 1 when the DC is made, both answer 0 and the buffer's
+    // first word is as it was.
+    let mut code = Code::new();
+    code.push(0)
+        .call("GDI", CREATE_COMPATIBLE_DC)
+        .emit(&[0x8B, 0xF8]) // mov di,ax
+        .emit(&[0x0B, 0xC0, 0x75, 0x06]) // or ax,ax; jnz over the exit
+        .emit(&[0xB0, 0x05])
+        .exit_al();
+    code.emit(&[0x57]).push(0).push(0).push(0); // di, 0, NULL
+    code.call("GDI", GET_OUTLINE_TEXT_METRICS);
+    expect_ax(&mut code, 0, 2);
+    // A buffer in the static data, at 40h: mov word [40h],0BEEFh
+    code.emit(&[0xC7, 0x06, 0x40, 0x00, 0xEF, 0xBE]);
+    code.emit(&[0x57]).push(0x80).emit(&[0x1E]).push(0x40);
+    code.call("GDI", GET_OUTLINE_TEXT_METRICS);
+    expect_ax(&mut code, 0, 3);
+    code.emit(&[0x81, 0x3E, 0x40, 0x00, 0xEF, 0xBE]) // cmp word [40h],0BEEFh
+        .emit(&[0x74, 0x06, 0xB0, 0x04, 0xB4, 0x4C, 0xCD, 0x21]);
+    code.emit(&[0xB0, 0x01]).exit_al();
+    let (exit, log) = run("get_outline_text_metrics", program(&code, CODE));
+    assert_eq!(exit, 1, "{log}");
+}
+
+/// What a program that trusts GetRasterizerCaps goes on to call, in Arial
+/// 24 pixels to the em, as Windows 98 SE answers it
+/// (fixtures/probe-rasterizer-caps). Exit code 1 when all is as there.
+#[test]
+fn a_truetype_font_has_outlines_widths_and_pairs() {
+    let mut code = Code::new();
+    // "Arial" at 40h, and at 50h the identity matrix.
+    for (at, word) in [
+        (0x40u8, 0x7241u16),
+        (0x42, 0x6169),
+        (0x44, 0x006C),
+        (0x52, 1),
+        (0x5E, 1),
+    ] {
+        let [lo, hi] = word.to_le_bytes();
+        code.emit(&[0xC7, 0x06, at, 0x00, lo, hi]); // mov word [at],word
+    }
+    for at in [0x50u8, 0x54, 0x56, 0x58, 0x5A, 0x5C] {
+        code.emit(&[0xC7, 0x06, at, 0x00, 0, 0]);
+    }
+    code.push(0)
+        .call("GDI", CREATE_COMPATIBLE_DC)
+        .emit(&[0x8B, 0xF8, 0x57]); // mov di,ax; push di
+    code.push(-24i16 as u16).push(0).push(0).push(0).push(400);
+    for _ in 0..8 {
+        code.push(0);
+    }
+    code.emit(&[0x1E]).push(0x40).call("GDI", CREATE_FONT);
+    code.emit(&[0x50]).call("GDI", SELECT_OBJECT);
+    // GetCharABCWidths(di, 'A', 'A', 60h): 0, then the box's 15.
+    code.emit(&[0x57]).push(0x41).push(0x41);
+    code.emit(&[0x1E]).push(0x60);
+    code.call("GDI", GET_CHAR_ABC_WIDTHS);
+    expect_ax(&mut code, 1, 2);
+    // GetGlyphOutline(di, 'A', GGO_BITMAP, 70h, 0, NULL, 50h).
+    code.emit(&[0x57])
+        .push(0x41)
+        .push(1)
+        .emit(&[0x1E])
+        .push(0x70);
+    code.push(0)
+        .push(0)
+        .push(0)
+        .push(0)
+        .emit(&[0x1E])
+        .push(0x50);
+    code.call("GDI", GET_GLYPH_OUTLINE);
+    expect_ax(&mut code, 68, 3);
+    code.emit(&[0xA1, 0x72, 0x00]); // mov ax,[72h]: gmBlackBoxY
+    expect_ax(&mut code, 17, 4);
+    code.emit(&[0xA1, 0x62, 0x00, 0x2B, 0x06, 0x70, 0x00]); // B less the box
+    expect_ax(&mut code, 0, 5);
+    // GetFontData(di, "head", 0, NULL, 0), then with a buffer and size 0.
+    let head = |code: &mut Code, buffer: bool| {
+        code.emit(&[0x57]).push(0x6461).push(0x6568).push(0).push(0);
+        if buffer {
+            code.emit(&[0x1E]).push(0x70);
+        } else {
+            code.push(0).push(0);
+        }
+        code.push(0).push(0).call("GDI", GET_FONT_DATA);
+    };
+    head(&mut code, false);
+    expect_ax(&mut code, 54, 6);
+    head(&mut code, true);
+    expect_ax(&mut code, 0, 7);
+    // GetKerningPairs(di, 1, 70h): the first pair starts at A0h.
+    code.emit(&[0x57]).push(1).emit(&[0x1E]).push(0x70);
+    code.call("GDI", GET_KERNING_PAIRS);
+    expect_ax(&mut code, 1, 8);
+    code.emit(&[0xA1, 0x70, 0x00]);
+    expect_ax(&mut code, 0xA0, 9);
+    // GetOutlineTextMetrics(di, 0, NULL): the structure's 72h bytes and
+    // "Arial", "Arial", "Regular" and "Arial".
+    code.emit(&[0x57]).push(0).push(0).push(0);
+    code.call("GDI", GET_OUTLINE_TEXT_METRICS);
+    expect_ax(&mut code, 0x72 + 26, 10);
+    code.emit(&[0xB0, 0x01]).exit_al();
+    let (exit, log) = run("truetype_font_answers", program(&code, CODE));
+    assert_eq!(exit, 1, "{log}");
+}
+
+/// GDI's printing ordinals.
+const PAT_BLT: u16 = 29;
+const ESCAPE: u16 = 38;
+const CREATE_DC: u16 = 53;
+const DELETE_DC: u16 = 68;
+const START_DOC: u16 = 377;
+const END_DOC: u16 = 378;
+const START_PAGE: u16 = 379;
+const END_PAGE: u16 = 380;
+const SET_ABORT_PROC: u16 = 381;
+
+/// Where the printing test's abort procedure counts its calls, in the
+/// program's data segment below its stack.
+const ABORT_CALLS: u16 = 0x10;
+
+/// Escape's codes.
+const NEWFRAME: u16 = 1;
+const STARTDOC: u16 = 10;
+const ENDDOC: u16 = 11;
+
+/// End the program with exit code `fail` unless AX is above 0.
+fn expect_positive(code: &mut Code, fail: u8) {
+    code.emit(&[
+        0x85, 0xC0, // test ax,ax
+        0x7F, 0x06, // jg over the exit
+        0xB0, fail, // mov al,fail
+    ])
+    .exit_al();
+}
+
+/// The program of the printing test: the printer's DC from CreateDC, the
+/// size of its paper from Escape(GETPHYSPAGESIZE) in a POINT of 16-bit
+/// words, a document of one page with a black square at the corner of
+/// its printable area, one printed with Windows 3.0's escapes with the
+/// square further right, a blank one whose abort procedure returns
+/// TRUE and counts its calls, one at EndPage and one at EndDoc as on
+/// Windows 98, and one whose abort procedure returns FALSE at its first
+/// EndPage, which aborts it after that blank page. Exit code 1 when
+/// every call worked, the failing step's otherwise.
+fn printing_program() -> Vec<u8> {
+    let mut code = Code::new();
+    let mut strings = Vec::new();
+    for _ in 0..3 {
+        strings.push(code.here() + 2);
+        code.push_far(0);
+    }
+    code.push(0)
+        .push(0) // no DEVMODE
+        .call("GDI", CREATE_DC)
+        .emit(&[0x8B, 0xF8]); // mov di,ax
+    expect_positive(&mut code, 2);
+    code.emit(&[0x83, 0xEC, 0x04]) // sub sp,4
+        .emit(&[0x8B, 0xF4]) // mov si,sp
+        .emit(&[0x57]) // push di
+        .push(12) // GETPHYSPAGESIZE
+        .push(0)
+        .push(0)
+        .push(0) // no input
+        .emit(&[0x16, 0x56]) // push ss; push si
+        .call("GDI", ESCAPE);
+    expect_positive(&mut code, 3);
+    code.emit(&[0x8B, 0x04]); // mov ax,[si]
+    expect_ax(&mut code, 1700, 4);
+    code.emit(&[0x8B, 0x44, 0x02]); // mov ax,[si+2]
+    expect_ax(&mut code, 2200, 5);
+    // DOCINFO on the stack: its size, the document's name, no output.
+    code.push(0).push(0);
+    let name_at = code.here() + 2;
+    code.push_far(0)
+        .push(10)
+        .emit(&[0x8B, 0xDC]) // mov bx,sp
+        .emit(&[0x57, 0x16, 0x53]) // push di; push ss; push bx
+        .call("GDI", START_DOC);
+    expect_positive(&mut code, 6);
+    code.emit(&[0x57]).call("GDI", START_PAGE);
+    expect_positive(&mut code, 7);
+    code.emit(&[0x57])
+        .push(0)
+        .push(0)
+        .push(100)
+        .push(100)
+        .push(0)
+        .push(0x42) // BLACKNESS
+        .call("GDI", PAT_BLT);
+    code.emit(&[0x57]).call("GDI", END_PAGE);
+    expect_positive(&mut code, 8);
+    code.emit(&[0x57]).call("GDI", END_DOC);
+    expect_positive(&mut code, 9);
+    // Escape(STARTDOC), the page with no StartPage, NEWFRAME, ENDDOC.
+    code.emit(&[0x57]).push(STARTDOC).push(8);
+    let escape_name_at = code.here() + 2;
+    code.push_far(0).push(0).push(0).call("GDI", ESCAPE);
+    expect_positive(&mut code, 10);
+    code.emit(&[0x57])
+        .push(200)
+        .push(0)
+        .push(100)
+        .push(100)
+        .push(0)
+        .push(0x42) // BLACKNESS
+        .call("GDI", PAT_BLT);
+    for (escape, fail) in [(NEWFRAME, 11), (ENDDOC, 12)] {
+        code.emit(&[0x57])
+            .push(escape)
+            .push(0)
+            .push(0)
+            .push(0)
+            .push(0)
+            .push(0)
+            .call("GDI", ESCAPE);
+        expect_positive(&mut code, fail);
+    }
+    // An abort procedure that counts its calls at SS:ABORT_CALLS, in
+    // the program's data segment, and says to go on.
+    code.emit(&[0x57]);
+    let count_proc_at = code.here() + 2;
+    code.push_far(0).call("GDI", SET_ABORT_PROC);
+    expect_positive(&mut code, 18);
+    code.push(0).push(0);
+    let name3_at = code.here() + 2;
+    code.push_far(0)
+        .push(10)
+        .emit(&[0x8B, 0xDC]) // mov bx,sp
+        .emit(&[0x57, 0x16, 0x53]) // push di; push ss; push bx
+        .call("GDI", START_DOC);
+    expect_positive(&mut code, 19);
+    code.emit(&[0x57]).call("GDI", START_PAGE);
+    expect_positive(&mut code, 20);
+    code.emit(&[0x57]).call("GDI", END_PAGE);
+    expect_positive(&mut code, 21);
+    code.emit(&[0x57]).call("GDI", END_DOC);
+    expect_positive(&mut code, 22);
+    let [lo, hi] = ABORT_CALLS.to_le_bytes();
+    code.emit(&[0x36, 0xA1, lo, hi]); // mov ax,[ss:ABORT_CALLS]
+    expect_ax(&mut code, 2, 23);
+    // An abort procedure that says to stop.
+    code.emit(&[0x57]);
+    let proc_at = code.here() + 2;
+    code.push_far(0).call("GDI", SET_ABORT_PROC);
+    expect_positive(&mut code, 13);
+    code.push(0).push(0);
+    let name2_at = code.here() + 2;
+    code.push_far(0)
+        .push(10)
+        .emit(&[0x8B, 0xDC]) // mov bx,sp
+        .emit(&[0x57, 0x16, 0x53]) // push di; push ss; push bx
+        .call("GDI", START_DOC);
+    expect_positive(&mut code, 14);
+    code.emit(&[0x57]).call("GDI", START_PAGE);
+    expect_positive(&mut code, 15);
+    // EndPage returns SP_APPABORT, and the document is gone.
+    code.emit(&[0x57]).call("GDI", END_PAGE);
+    expect_ax(&mut code, 0xFFFE, 16);
+    code.emit(&[0x57]).call("GDI", END_PAGE);
+    expect_ax(&mut code, 0xFFFF, 17);
+    code.emit(&[0x57]).call("GDI", DELETE_DC);
+    code.emit(&[0xB0, 0x01]).exit_al(); // mov al,1
+    let mut texts = Vec::new();
+    let names: [&[u8]; 5] = [
+        b"RUSTDOS\0",
+        b"rust-dos Printer\0",
+        b"LPT1:\0",
+        b"One page\0",
+        b"Escapes\0",
+    ];
+    for s in names {
+        texts.push(code.here());
+        code.emit(s);
+    }
+    for (at, text) in strings.iter().zip(&texts) {
+        code.patch(*at, *text);
+    }
+    code.patch(name_at, texts[3]);
+    code.patch(name2_at, texts[3]);
+    code.patch(name3_at, texts[3]);
+    code.patch(escape_name_at, texts[4]);
+    // The abort procedure: FALSE, its two words taken off.
+    let abort_proc = code.here();
+    code.emit(&[0x31, 0xC0, 0xCA, 0x04, 0x00]); // xor ax,ax; retf 4
+    code.patch(proc_at, abort_proc);
+    // The counting one: TRUE, after one more call.
+    let count_proc = code.here();
+    code.emit(&[0x36, 0xFF, 0x06, lo, hi]) // inc word [ss:ABORT_CALLS]
+        .emit(&[0xB8, 0x01, 0x00, 0xCA, 0x04, 0x00]); // mov ax,1; retf 4
+    code.patch(count_proc_at, count_proc);
+    program(&code, CODE)
+}
+
+/// The Win16 runner drops the machine and joins the printer thread
+/// before returning. Check each whole sheet, in any file order.
+fn printed_squares(test: &str, program: Vec<u8>) -> Vec<Option<usize>> {
+    let mut dir = std::path::PathBuf::new();
+    let (exit, log) = run_with(test, program, |cpu, folder| {
+        dir = configure_printer(cpu, folder, true);
+    });
+    assert_eq!(exit, 1, "{log}");
+    let mut squares = Vec::new();
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_none_or(|e| e != "png") {
+            continue;
+        }
+        let file = std::fs::File::open(&path).unwrap();
+        let decoder = png::Decoder::new(std::io::BufReader::new(file));
+        let mut reader = decoder.read_info().unwrap();
+        let mut pixels = vec![0; reader.output_buffer_size().unwrap()];
+        let info = reader.next_frame(&mut pixels).unwrap();
+        reader.finish().unwrap();
+        assert_eq!((info.width, info.height), (1700, 2200), "{path:?}");
+        assert_eq!(info.color_type, png::ColorType::Grayscale, "{path:?}");
+        assert_eq!(info.bit_depth, png::BitDepth::Eight, "{path:?}");
+
+        // At 200 dpi the quarter-inch margin adds 50 pixels to each
+        // origin. PatBlt draws a 100 by 100 square or leaves a blank
+        // sheet when the program makes no drawing calls.
+        let left = pixels.iter().position(|&p| p == 0).map(|i| i % 1700);
+        let mut marked = [255; 1700];
+        if let Some(x) = left {
+            assert!(matches!(x, 50 | 250), "{path:?} first black pixel at x={x}");
+            marked[x..x + 100].fill(0);
+        }
+        let white = [255; 1700];
+        for (y, row) in pixels.as_chunks::<1700>().0.iter().enumerate() {
+            let expected = if (50..150).contains(&y) {
+                &marked
+            } else {
+                &white
+            };
+            assert!(row == expected, "{path:?} unexpected pixels in row {y}");
+        }
+        squares.push(left);
+    }
+    squares.sort_unstable();
+    squares
+}
+
+#[test]
+fn a_win16_program_prints_on_the_printer() {
+    assert_eq!(
+        printed_squares("print16", printing_program()),
+        [None, None, Some(50), Some(250)]
+    );
+}
+
+/// COMMDLG's ordinals, KERNEL's GlobalLock, and PrintDlg's flags.
+const PRINT_DLG: u16 = 20;
+const COMM_DLG_EXTENDED_ERROR: u16 = 26;
+const GLOBAL_LOCK: u16 = 18;
+const PD_RETURNDC: u16 = 0x0100;
+const PD_RETURNDEFAULT: u16 = 0x0400;
+
+/// End the program with exit code `fail` if AX is 0.
+fn expect_nonzero(code: &mut Code, fail: u8) {
+    code.emit(&[
+        0x85, 0xC0, // test ax,ax
+        0x75, 0x06, // jnz over the exit
+        0xB0, fail, // mov al,fail
+    ])
+    .exit_al();
+}
+
+/// A PRINTDLG of Windows 3.1 (52 bytes) on the stack at SI, zeroed, with
+/// its size and `flags`; then PrintDlg of it.
+fn call_print_dlg(code: &mut Code, flags: u16) {
+    let [lo, hi] = flags.to_le_bytes();
+    code.emit(&[0x83, 0xEC, 0x34]) // sub sp,52
+        .emit(&[0x8B, 0xF4]) // mov si,sp
+        .emit(&[0x16, 0x07]) // push ss; pop es
+        .emit(&[0x8B, 0xFE]) // mov di,si
+        .emit(&[0xB9, 0x1A, 0x00]) // mov cx,26
+        .emit(&[0x31, 0xC0, 0xFC, 0xF3, 0xAB]) // xor ax,ax; cld; rep stosw
+        .emit(&[0xC7, 0x04, 0x34, 0x00]) // mov word [si],52
+        .emit(&[0xC7, 0x44, 0x0C, lo, hi]) // mov word [si+12],flags
+        .emit(&[0x16, 0x56]) // push ss; push si
+        .call("COMMDLG", PRINT_DLG);
+}
+
+/// The program of the PrintDlg test: PrintDlg with PD_RETURNDEFAULT and
+/// PD_RETURNDC gives TRUE, a DEVMODE, a DEVNAMES whose driver is the
+/// printer's own (RUSTDOS, as a Windows 3.1 program gets its printer's
+/// driver), and the printer's DC, which prints a page with a black
+/// square. Exit code 1 when every call worked, the failing step's
+/// otherwise.
+fn print_dlg_program() -> Vec<u8> {
+    let mut code = Code::new();
+    call_print_dlg(&mut code, PD_RETURNDEFAULT | PD_RETURNDC);
+    expect_ax(&mut code, 1, 2);
+    code.emit(&[0x8B, 0x44, 0x06]); // mov ax,[si+6]: hDevMode
+    expect_nonzero(&mut code, 3);
+    code.emit(&[0x8B, 0x44, 0x08]); // mov ax,[si+8]: hDevNames
+    expect_nonzero(&mut code, 4);
+    code.emit(&[0x50]) // push ax
+        .call("KERNEL", GLOBAL_LOCK)
+        .emit(&[0x8E, 0xC2]) // mov es,dx
+        .emit(&[0x8B, 0xD8]) // mov bx,ax
+        .emit(&[0x26, 0x8B, 0x07]) // mov ax,es:[bx]: wDriverOffset
+        .emit(&[0x01, 0xC3]) // add bx,ax
+        .emit(&[0x26, 0x8A, 0x07]) // mov al,es:[bx]
+        .emit(&[0x32, 0xE4]); // xor ah,ah
+    expect_ax(&mut code, b'R' as u16, 5);
+    code.emit(&[0x8B, 0x7C, 0x0A]) // mov di,[si+10]: hDC
+        .emit(&[0x8B, 0xC7]); // mov ax,di
+    expect_nonzero(&mut code, 6);
+    // DOCINFO on the stack: its size, the document's name, no output.
+    code.push(0).push(0);
+    let name_at = code.here() + 2;
+    code.push_far(0)
+        .push(10)
+        .emit(&[0x8B, 0xDC]) // mov bx,sp
+        .emit(&[0x57, 0x16, 0x53]) // push di; push ss; push bx
+        .call("GDI", START_DOC);
+    expect_positive(&mut code, 7);
+    code.emit(&[0x57]).call("GDI", START_PAGE);
+    expect_positive(&mut code, 8);
+    code.emit(&[0x57])
+        .push(0)
+        .push(0)
+        .push(100)
+        .push(100)
+        .push(0)
+        .push(0x42) // BLACKNESS
+        .call("GDI", PAT_BLT);
+    code.emit(&[0x57]).call("GDI", END_PAGE);
+    expect_positive(&mut code, 9);
+    code.emit(&[0x57]).call("GDI", END_DOC);
+    expect_positive(&mut code, 10);
+    code.emit(&[0x57]).call("GDI", DELETE_DC);
+    code.emit(&[0xB0, 0x01]).exit_al(); // mov al,1
+    let name = code.here();
+    code.emit(b"PrintDlg\0");
+    code.patch(name_at, name);
+    program(&code, CODE)
+}
+
+/// The printer's settings for the tests: PNG pictures at 200 dots an
+/// inch on Letter paper, into the folder `prints` of the test's, emptied
+/// first; or no printer.
+fn configure_printer(
+    cpu: &mut rust_dos::cpu::Cpu,
+    folder: &std::path::Path,
+    png: bool,
+) -> std::path::PathBuf {
+    let dir = folder.join("prints");
+    let _ = std::fs::remove_dir_all(&dir);
+    let output = if png {
+        rust_dos::printer::PrinterOutput::Png
+    } else {
+        rust_dos::printer::PrinterOutput::None
+    };
+    let settings = rust_dos::printer::PrinterSettings {
+        output,
+        dpi: 200,
+        paper: rust_dos::printer::Paper::Letter,
+        docpath: dir.clone(),
+        ..Default::default()
+    };
+    cpu.bus.configure_printer(&settings, folder);
+    dir
+}
+
+/// COMMDLG's PrintDlg gives a Windows 3.1 program the default printer
+/// and its DC, which prints.
+#[test]
+fn print_dlg_gives_a_win16_program_the_printer() {
+    assert_eq!(
+        printed_squares("print_dlg16", print_dlg_program()),
+        [Some(50)]
+    );
+}
+
+/// With no printer, COMMDLG's PrintDlg fails, and CommDlgExtendedError
+/// says PDERR_NODEFAULTPRN.
+#[test]
+fn print_dlg_tells_a_win16_program_there_is_no_printer() {
+    let mut code = Code::new();
+    call_print_dlg(&mut code, PD_RETURNDEFAULT | PD_RETURNDC);
+    expect_ax(&mut code, 0, 2);
+    code.call("COMMDLG", COMM_DLG_EXTENDED_ERROR);
+    expect_ax(&mut code, 0x1008, 3);
+    code.emit(&[0xB0, 0x01]).exit_al(); // mov al,1
+    let (exit, log) = run_with("print_dlg16_none", program(&code, CODE), |cpu, folder| {
+        configure_printer(cpu, folder, false);
+    });
+    assert_eq!(exit, 1, "{}", log);
+}
+
+/// A packed DIB lies on the stack, two RGBQUADs and 32 bottom-up rows
+/// of 32 bytes. DIRDIB's DC writes palette index 1 into the last row
+/// for red at (0,0), and leaves that memory with the caller on DeleteDC.
+/// See fixtures/probe-win16-dib-driver.
+#[test]
+fn dirdib_draws_in_the_callers_packed_dib_only_with_the_driver_present() {
+    let mut code = Code::new();
+    code.emit(&[
+        0x81, 0xEC, 0x30, 0x04, // sub sp,1072
+        0x8B, 0xF4, // mov si,sp
+        0x16, 0x07, // push ss; pop es
+        0x8B, 0xFE, // mov di,si
+        0x33, 0xC0, // xor ax,ax
+        0xB9, 0x18, 0x02, // mov cx,536
+        0xFC, 0xF3, 0xAB, // cld; rep stosw
+    ]);
+    for (offset, value) in [(0, 40), (4, 32), (8, 32), (12, 1), (14, 8), (32, 2), (46, 255)] {
+        code.emit(&[0xC7, 0x44, offset, value, 0]); // mov word [si+offset],value
+    }
+    let at = code.here() + 2;
+    code.push_far(0)
+        .push(0)
+        .push(0)
+        .push(0)
+        .push(0)
+        .emit(&[0x16, 0x56]) // push ss; push si
+        .call("GDI", CREATE_DC)
+        .emit(&[0x8B, 0xF8]); // mov di,ax
+    expect_positive(&mut code, 2);
+    let during = code.here() + 2;
+    code.push_far(0).call("KERNEL", 47); // GetModuleHandle
+    expect_positive(&mut code, 15);
+    code.emit(&[0x57]).call("GDI", 462); // IsGDIObject
+    expect_ax(&mut code, 7, 10);
+    code.emit(&[0x57]).push(7).push(9).call("GDI", 51); // CreateCompatibleBitmap
+    expect_positive(&mut code, 11);
+    code.emit(&[0x50, 0x57, 0x50]).call("GDI", 45); // SelectObject
+    expect_ax(&mut code, 0, 12);
+    code.call("GDI", 69); // DeleteObject
+    expect_ax(&mut code, 1, 13);
+    for (cap, value, fail) in [
+        (8, 32, 3),
+        (10, 32, 4),
+        (12, 8, 5),
+        (24, 256, 6),
+        (38, 9913, 14),
+    ] {
+        code.emit(&[0x57]).push(cap).call("GDI", 80); // GetDeviceCaps
+        expect_ax(&mut code, value, fail);
+    }
+    code.emit(&[0x57])
+        .push(0)
+        .push(0)
+        .push(0)
+        .push(255)
+        .call("GDI", 31); // SetPixel
+    expect_ax(&mut code, 255, 7);
+    code.emit(&[0x57]).call("GDI", 68); // DeleteDC
+    expect_ax(&mut code, 1, 8);
+    let after = code.here() + 2;
+    code.push_far(0).call("KERNEL", 47);
+    expect_ax(&mut code, 0, 16);
+    code.emit(&[0x8B, 0x84, 0x10, 0x04]); // mov ax,[si+1040]
+    expect_ax(&mut code, 1, 9);
+    code.emit(&[0xB0, 1]).exit_al();
+    code.patch(at, code.here());
+    code.emit(b"DIRDIB\0");
+    code.patch(during, code.here());
+    code.patch(after, code.here());
+    code.emit(b"DIB\0");
+    let exe = program(&code, CODE);
+    let (exit, log) = run("dirdib_missing", exe.clone());
+    assert_eq!(exit, 2, "{log}");
+    let mut driver = Code::new();
+    driver.emit(&[0xB8, 1, 0, 0xCB]); // LibMain returns TRUE
+    let (exit, log) = run_with("dirdib_empty", exe.clone(), |_, base| {
+        let image = win16::library("DIB", &driver, &[]);
+        std::fs::write(base.join("DIRDIB.DRV"), image).unwrap();
+    });
+    assert_eq!(exit, 2, "{log}");
+    let (exit, log) = run_with("dirdib_present", exe, |_, base| {
+        let exports = [("ENABLE", 0), ("DISABLE", 0), ("BITBLT", 0), ("PIXEL", 0)];
+        let image = win16::library("DIB", &driver, &exports);
+        std::fs::write(base.join("DIRDIB.DRV"), image).unwrap();
+    });
+    assert_eq!(exit, 1, "{log}");
+}
+
+/// USER's GetTickCount and RealizePalette; GDI's CreateCompatibleBitmap,
+/// SetDIBits, CreateDIBitmap and SetDIBitsToDevice.
+const GET_TICK_COUNT: u16 = 13;
+const REALIZE_PALETTE: u16 = 283;
+const CREATE_COMPATIBLE_BITMAP: u16 = 51;
+const SET_DI_BITS: u16 = 440;
+const CREATE_DI_BITMAP: u16 = 442;
+const SET_DI_BITS_TO_DEVICE: u16 = 443;
+const STRETCH_DI_BITS: u16 = 439;
+const CREATE_BITMAP: u16 = 48;
+
+/// Where `dib_cost_program` keeps its count of calls left: an offset in
+/// DS.
+const LEFT: u8 = 0x30;
+
+/// The call `dib_cost_program` times.
+#[derive(Clone, Copy)]
+enum DibCall {
+    /// SetDIBits into a 1x1 bitmap compatible with the screen.
+    Set,
+    /// CreateDIBitmap without CBM_INIT.
+    Create,
+    /// SetDIBitsToDevice to the screen.
+    ToDevice,
+    /// StretchDIBits to the screen at 1:1, SRCCOPY.
+    Stretch,
+    /// SetDIBits of a 1x1 DIB of uncompressed 8-bit bits into a 1x1
+    /// monochrome bitmap from CreateBitmap.
+    SetMono,
+}
+
+/// The colour table of fixtures/probe-gdi-upload's cal.c (`make_table`):
+/// black, white, and a ramp with none of the default palette's colours,
+/// as red, green and blue.
+fn probe_colors() -> Vec<[u8; 3]> {
+    (0..256u32)
+        .map(|i| match i {
+            0 => [0, 0, 0],
+            1 => [255, 255, 255],
+            _ => [i as u8, (i ^ 0x31) as u8, (255 - i) as u8],
+        })
+        .collect()
+}
+
+/// A 1x1 RLE8 DIB with `probe_colors`: its BITMAPINFO and its codes;
+/// with `raw`, of uncompressed 8-bit bits.
+fn probe_dib(raw: bool) -> (Vec<u8>, Vec<u8>) {
+    let codes = if raw {
+        vec![2, 0, 0, 0]
+    } else {
+        vec![1, 2, 0, 0, 0, 1]
+    };
+    let mut info = Vec::new();
+    for v in [40u32, 1, 1] {
+        info.extend(v.to_le_bytes());
+    }
+    info.extend(1u16.to_le_bytes());
+    info.extend(8u16.to_le_bytes());
+    for v in [u32::from(!raw), codes.len() as u32, 0, 0, 0, 0] {
+        info.extend(v.to_le_bytes());
+    }
+    for [r, g, b] in probe_colors() {
+        info.extend([b, g, r, 0]);
+    }
+    (info, codes)
+}
+
+/// A program that makes `call` `times` times on the screen's DC (with a
+/// palette of `probe_colors` selected and realized when `palette`) with
+/// `probe_dib`, and ends with the milliseconds that took (GetTickCount).
+fn dib_cost_program(call: DibCall, palette: bool, times: u8) -> Vec<u8> {
+    let mut code = Code::new();
+    let mut logpal_at = Vec::new();
+    let (mut info_at, mut bits_at) = (Vec::new(), Vec::new());
+    code.push(0).call("USER", GET_DC).emit(&[0x8B, 0xF8]); // mov di,ax: the screen's DC
+    if palette {
+        logpal_at.push(code.here() + 2);
+        code.push_far(0)
+            .call("GDI", CREATE_PALETTE)
+            .emit(&[0x57, 0x50]) // push di; push ax
+            .push(0)
+            .call("USER", SELECT_PALETTE)
+            .emit(&[0x57]) // push di
+            .call("USER", REALIZE_PALETTE);
+    }
+    if matches!(call, DibCall::SetMono) {
+        code.push(1).push(1).push(1).push(1).push_far(0); // 1x1, 1 plane, 1 bit
+        code.call("GDI", CREATE_BITMAP);
+    } else {
+        code.emit(&[0x57]) // push di
+            .push(1)
+            .push(1)
+            .call("GDI", CREATE_COMPATIBLE_BITMAP);
+    }
+    code.emit(&[0x8B, 0xF0]) // mov si,ax
+        .call("USER", GET_TICK_COUNT)
+        .emit(&[0x50]) // push ax
+        .emit(&[0xC7, 0x06, LEFT, 0, times, 0]); // mov word [LEFT],times
+    let top = code.here();
+    match call {
+        DibCall::Set | DibCall::SetMono => {
+            code.emit(&[0x57, 0x56]).push(0).push(1); // hdc, hbm, start, lines
+            far(&mut code, &mut bits_at);
+            far(&mut code, &mut info_at);
+            code.push(0).call("GDI", SET_DI_BITS);
+        }
+        DibCall::Create => {
+            code.emit(&[0x57]); // hdc
+            far(&mut code, &mut info_at);
+            code.push(0).push(0).push(0).push(0); // no CBM_INIT, no bits
+            far(&mut code, &mut info_at);
+            code.push(0).call("GDI", CREATE_DI_BITMAP);
+        }
+        DibCall::ToDevice => {
+            code.emit(&[0x57]); // hdc
+            for v in [0, 0, 1, 1, 0, 0, 0, 1] {
+                code.push(v); // x, y, width, height, source x, y, start, lines
+            }
+            far(&mut code, &mut bits_at);
+            far(&mut code, &mut info_at);
+            code.push(0).call("GDI", SET_DI_BITS_TO_DEVICE);
+        }
+        DibCall::Stretch => {
+            code.emit(&[0x57]); // hdc
+            for v in [0, 0, 1, 1, 0, 0, 1, 1] {
+                code.push(v); // x, y, width, height, source x, y, width, height
+            }
+            far(&mut code, &mut bits_at);
+            far(&mut code, &mut info_at);
+            code.push(0).push(0x00CC).push(0x0020); // DIB_RGB_COLORS, SRCCOPY
+            code.call("GDI", STRETCH_DI_BITS);
+        }
+    }
+    code.emit(&[0xFF, 0x0E, LEFT, 0]); // dec word [LEFT]
+    let back = i8::try_from(i32::from(top) - i32::from(code.here()) - 2).unwrap();
+    code.emit(&[0x75, back as u8]) // jnz top
+        .call("USER", GET_TICK_COUNT)
+        .emit(&[0x59, 0x2B, 0xC1]) // pop cx; sub ax,cx
+        .exit_al();
+    let (info, codes) = probe_dib(matches!(call, DibCall::SetMono));
+    let info_offset = code.here();
+    code.emit(&info);
+    let bits_offset = code.here();
+    code.emit(&codes);
+    let logpal_offset = code.here();
+    code.emit(&0x300u16.to_le_bytes())
+        .emit(&256u16.to_le_bytes());
+    for [r, g, b] in probe_colors() {
+        code.emit(&[r, g, b, 0]);
+    }
+    for (list, offset) in [
+        (info_at, info_offset),
+        (bits_at, bits_offset),
+        (logpal_at, logpal_offset),
+    ] {
+        for at in list {
+            code.patch(at, offset);
+        }
+    }
+    program(&code, CODE)
+}
+
+/// `push_far` of an offset to patch later, where `list` keeps it.
+fn far(code: &mut Code, list: &mut Vec<u16>) {
+    list.push(code.here() + 2);
+    code.push_far(0);
+}
+
+/// The milliseconds `dib_cost_program` took on a 486 at its speed
+/// (13,569 instructions a ms), on a desktop of 256 colours, or of 16 bits
+/// a pixel when `deep`, the program given `shims`.
+fn dib_cost_ms(test: &str, call: DibCall, palette: bool, times: u8, shims: Shims) -> u8 {
+    dib_cost_ms_at(test, call, palette, times, shims, false)
+}
+
+fn dib_cost_ms_at(
+    test: &str,
+    call: DibCall,
+    palette: bool,
+    times: u8,
+    shims: Shims,
+    deep: bool,
+) -> u8 {
+    let (ms, log) = run_with(test, dib_cost_program(call, palette, times), |cpu, _| {
+        cpu.model = CpuModel::I486;
+        cpu.bus.set_cycles_per_ms(13_569);
+        cpu.bus.win32.shims = shims;
+        cpu.bus.win32.depth = if deep {
+            DesktopDepth::HighColor
+        } else {
+            DesktopDepth::Palette
+        };
+    });
+    assert!(!log.contains("unimplemented"), "{log}");
+    ms
+}
+
+/// Windows 3.1's DIB costs (`Shim::Win31DibCosts`).
+const DIB_COSTS: Shims = Shims::of(&[Shim::Win31DibCosts]);
+
+/// On Windows for Workgroups 3.11 a 486DX2-66 took 7.47 ms for a
+/// SetDIBits of a 1x1 RLE8 DIB with 256 colours, matching each colour to
+/// the default palette, where Windows 98 SE took 0.25 ms; with a palette
+/// of the table's colours realized in the DC it compares each with the
+/// palette's entries up to its own, some 44 ms a call
+/// (fixtures/probe-gdi-upload, `486-trio64-w16-wfw311.txt`). On a
+/// desktop of 16 bits a pixel the call took 0.47 ms
+/// (`486-trio64-w16-16-wfw311.txt`). Without the shim the calls take
+/// Windows 98's time, about 1 ms here.
+#[test]
+fn windows_3_1_s_set_dibits_matches_the_colour_table_each_call() {
+    let set = DibCall::Set;
+    let ms = dib_cost_ms("dib_win31_set", set, false, 10, DIB_COSTS);
+    assert!(
+        (72..=78).contains(&ms),
+        "{ms} ms for ten calls with the shim"
+    );
+    let ms = dib_cost_ms("dib_98_set", set, false, 10, Shims::NONE);
+    assert!(ms <= 15, "{ms} ms for ten calls without the shim");
+    let ms = dib_cost_ms("dib_win31_set_palette", set, true, 5, DIB_COSTS);
+    assert!(
+        (214..=226).contains(&ms),
+        "{ms} ms for five calls through the palette"
+    );
+    let ms = dib_cost_ms("dib_98_set_palette", set, true, 5, Shims::NONE);
+    assert!(
+        ms <= 10,
+        "{ms} ms for five calls through the palette without the shim"
+    );
+    let ms = dib_cost_ms_at("dib_win31_set_deep", set, false, 10, DIB_COSTS, true);
+    assert!(
+        (4..=6).contains(&ms),
+        "{ms} ms for ten calls on a desktop of 16 bits a pixel"
+    );
+}
+
+/// Windows for Workgroups 3.11's CreateDIBitmap without CBM_INIT took
+/// 0.12 to 0.55 ms with no bits (`make_dib_empty_` of
+/// `w31-486-trio64-w16-8-wfw311.txt`), and 7.07 ms in other cases of the
+/// same run (`*_create_empty`, #4731); Windows 98's 0.49 ms, which
+/// rust-dos doesn't charge, and the shim adds nothing. Its
+/// SetDIBitsToDevice of RLE8 codes to the window took the conversion's
+/// time and 111 ns a pixel more than the blit.
+#[test]
+fn windows_3_1_s_set_dibits_to_device_converts_and_create_dibitmap_does_not() {
+    let ms = dib_cost_ms("dib_win31_create", DibCall::Create, false, 10, DIB_COSTS);
+    assert!(ms <= 2, "{ms} ms for ten CreateDIBitmap with the shim");
+    let ms = dib_cost_ms("dib_98_create", DibCall::Create, false, 10, Shims::NONE);
+    assert!(ms <= 2, "{ms} ms for ten CreateDIBitmap without the shim");
+    let ms = dib_cost_ms("dib_win31_device", DibCall::ToDevice, false, 10, DIB_COSTS);
+    assert!(
+        (72..=80).contains(&ms),
+        "{ms} ms for ten SetDIBitsToDevice with the shim"
+    );
+    let ms = dib_cost_ms("dib_98_device", DibCall::ToDevice, false, 10, Shims::NONE);
+    assert!(
+        ms <= 15,
+        "{ms} ms for ten SetDIBitsToDevice without the shim"
+    );
+}
+
+/// StretchDIBits converts the DIB as SetDIBits does on Windows for
+/// Workgroups 3.11 and, on a desktop of 256 colours, matches its colour
+/// table to the palette a second time: 15.0 ms for a 16x16 DIB of 256
+/// colours to the window, where SetDIBitsToDevice took 7.60 ms
+/// (`rgb8_part_stretch_window_whole_16x16` and
+/// `rgb8_part_to_window_whole_16x16` of `v-486-trio64-w16-8-wfw311.txt`);
+/// Windows 98's took about 0.3 ms.
+#[test]
+fn windows_3_1_s_stretch_dibits_converts_and_matches_twice() {
+    let call = DibCall::Stretch;
+    let ms = dib_cost_ms("dib_win31_stretch", call, false, 10, DIB_COSTS);
+    assert!(
+        (145..=155).contains(&ms),
+        "{ms} ms for ten StretchDIBits with the shim"
+    );
+    let ms = dib_cost_ms("dib_98_stretch", call, false, 10, Shims::NONE);
+    assert!(ms <= 15, "{ms} ms for ten StretchDIBits without the shim");
+}
+
+/// GDI's BitBlt, StretchBlt and SelectObject (CreateBitmap is above).
+const BIT_BLT: u16 = 34;
+const STRETCH_BLT: u16 = 35;
+const SELECT_OBJECT: u16 = 45;
+
+#[test]
+fn stretch_blt_gives_back_gdi32s_rows_and_widths() {
+    // ROWS16.EXE on Windows 98 SE (fixtures/probe-enh-metafile,
+    // results-rows16-win98se-86box.txt): between two monochrome bitmaps,
+    // "rows16 mono to mono: 4x6 4 ... 5x6 1 ...; BitBlt 4x5 1", the
+    // values Win32's StretchBlt gives, where a BOOL of 1 would lose them.
+    let mut code = Code::new();
+    code.emit(&[0x8B, 0xEC]); // mov bp,sp
+    // Memory DCs at [BP-2] (the source) and [BP-4], each with a
+    // monochrome bitmap of 12 by 12.
+    for at in [0xFE, 0xFC] {
+        push_memory_dc(&mut code);
+        code.push(12)
+            .push(12)
+            .push(1)
+            .push(1)
+            .push(0)
+            .push(0) // no bits
+            .call("GDI", CREATE_BITMAP)
+            .emit(&[0xFF, 0x76, at]) // push word [bp+at]
+            .emit(&[0x50]) // push ax
+            .call("GDI", SELECT_OBJECT);
+    }
+    // 4 by 5 from (1, 1) stretched to `w` by `h`, then copied at its size.
+    for (w, h, answer, fail) in [(4, 6, 4, 2), (5, 6, 1, 3)] {
+        code.emit(&[0xFF, 0x76, 0xFC]) // push word [bp-4]
+            .push(0)
+            .push(0)
+            .push(w)
+            .push(h)
+            .emit(&[0xFF, 0x76, 0xFE]) // push word [bp-2]
+            .push(1)
+            .push(1)
+            .push(4)
+            .push(5)
+            .push(0x00CC)
+            .push(0x0020) // SRCCOPY
+            .call("GDI", STRETCH_BLT);
+        expect_ax(&mut code, answer, fail);
+    }
+    code.emit(&[0xFF, 0x76, 0xFC]) // push word [bp-4]
+        .push(0)
+        .push(0)
+        .push(4)
+        .push(5)
+        .emit(&[0xFF, 0x76, 0xFE]) // push word [bp-2]
+        .push(1)
+        .push(1)
+        .push(0x00CC)
+        .push(0x0020) // SRCCOPY
+        .call("GDI", BIT_BLT);
+    expect_ax(&mut code, 1, 4);
+    code.emit(&[0xB0, 0x01]).exit_al(); // mov al,1
+    let (exit, log) = run("blit_answers16", program(&code, CODE));
+    assert_eq!(exit, 1, "{log}");
+}
+
+/// SetDIBits of uncompressed bits into a monochrome bitmap took Windows
+/// for Workgroups 3.11 0.51 ms for a 1x1 DIB of 256 colours on the 486
+/// (`mono_rgb8_set_1x1` of `v-486-trio64-w16-8-wfw311.txt`), matching
+/// each colour to black or white; Windows 98 SE took 0.27 ms
+/// (`mono_set_rgb8_nodc_1x1` of `m-486-trio64-w16-8.txt`).
+#[test]
+fn windows_3_1_s_set_dibits_into_a_monochrome_bitmap() {
+    let call = DibCall::SetMono;
+    let ms = dib_cost_ms("dib_win31_mono", call, false, 50, DIB_COSTS);
+    assert!(
+        (24..=28).contains(&ms),
+        "{ms} ms for fifty SetDIBits with the shim"
+    );
+    let ms = dib_cost_ms("dib_98_mono", call, false, 50, Shims::NONE);
+    assert!(ms <= 18, "{ms} ms for fifty SetDIBits without the shim");
 }

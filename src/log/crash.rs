@@ -5,14 +5,14 @@
 //! Windows a top-level exception filter writes the exception's code and
 //! the module and offset where it happened, such as an access violation
 //! in a graphics driver's DLL, and lets Windows go on to end the
-//! program. Both write the lines the log still buffers first, so the
+//! program. Both write the lines the log still queues first, so the
 //! reason comes after the last thing the emulator did.
 //!
 //! A run in a window also shows the first crash in a dialog
 //! (`set_dialog`), with the text to report and where to: the program
 //! installs the dialog, which uses nothing of what may have crashed.
 
-use super::Lines;
+use super::Shared;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, Once, TryLockError, Weak};
@@ -21,9 +21,9 @@ use std::sync::{Mutex, Once, TryLockError, Weak};
 pub const REPORT_URL: &str = "https://github.com/dividebysandwich/rust-dos/issues/new";
 
 /// The log that crashes are written to, while it is open: the log file
-/// that owns it writes out what it buffers when it closes. And the
+/// that owns it writes out what it queues when it closes. And the
 /// log's path, for the report.
-static TARGET: Mutex<(Weak<Mutex<Lines>>, Option<PathBuf>)> = Mutex::new((Weak::new(), None));
+static TARGET: Mutex<(Weak<Shared>, Option<PathBuf>)> = Mutex::new((Weak::new(), None));
 
 /// What shows the user a crash's report, if anything does.
 static DIALOG: Mutex<Option<fn(&str)>> = Mutex::new(None);
@@ -54,9 +54,9 @@ pub fn report_text(line: &str, log: Option<&Path>) -> String {
     )
 }
 
-/// Write crashes to `lines`, the log file at `path`, from now on.
-pub(super) fn report_to(lines: Weak<Mutex<Lines>>, path: PathBuf) {
-    *TARGET.lock().unwrap_or_else(|p| p.into_inner()) = (lines, Some(path));
+/// Write crashes to `log`, the log file at `path`, from now on.
+pub(super) fn report_to(log: Weak<Shared>, path: PathBuf) {
+    *TARGET.lock().unwrap_or_else(|p| p.into_inner()) = (log, Some(path));
     static HOOKS: Once = Once::new();
     HOOKS.call_once(|| {
         let previous = std::panic::take_hook();
@@ -71,25 +71,19 @@ pub(super) fn report_to(lines: Weak<Mutex<Lines>>, path: PathBuf) {
     });
 }
 
-/// Add `line` to the log and write the log out. A log that is in use
-/// (the crash came while a line was being written) or not set up is
-/// left as it is: waiting for it could hang the crash.
+/// Add `line` to the log and write the log out. A log that stays in use
+/// (the crash came while a line was being written) or isn't set up is
+/// left as it is: waiting for it could hang the crash
+/// (`Shared::write_crash`).
 fn write(line: &str) {
     let target = match TARGET.try_lock() {
         Ok(target) => target.0.clone(),
         Err(TryLockError::Poisoned(p)) => p.into_inner().0.clone(),
         Err(TryLockError::WouldBlock) => return,
     };
-    let Some(lines) = target.upgrade() else {
-        return;
-    };
-    let mut lines = match lines.try_lock() {
-        Ok(lines) => lines,
-        Err(TryLockError::Poisoned(p)) => p.into_inner(),
-        Err(TryLockError::WouldBlock) => return,
-    };
-    lines.write_line(line);
-    lines.flush();
+    if let Some(log) = target.upgrade() {
+        log.write_crash(line);
+    }
 }
 
 /// Show the report of the crash `line` in the dialog, if there is one

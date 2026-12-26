@@ -1,0 +1,51 @@
+Windows 4.10 build 2222 platform 1
+processor type 486 level 0 revision 0000
+open "Hardware\Description\System\CentralProcessor\0" = 0, handle set
+open "Hardware\Description\System\CentralProcessor\0\" = 0, handle set
+open "Hardware\Description\System\CentralProcessor\0\\" = 1010, handle null
+open "\Hardware\Description\System\CentralProcessor\0" = 2, handle null
+RegEnumValueA(NULL, 0) = 1010
+RegEnumValueA(NULL, 1) = 1010
+RegEnumValueA(NULL, 2) = 1010
+key "Hardware" open 0
+  values end with 259
+  key "Description" open 0
+    values end with 259
+    key "System" open 0
+      values end with 259
+      key "MultifunctionAdapter" open 0
+        values end with 259
+        key "0" open 0
+          value "ComponentInformation" type 3 len 16 = 00 00 00 00 00 00 00 00 00 00 00 00 FF FF FF FF
+          value "ConfigurationData" type 3 len 16 = 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+          value "Identifier" type 1 len 4 = "ISA"
+          values end with 259
+      key "FloatingPointProcessor" open 0
+        values end with 259
+        key "0" open 0
+          values end with 259
+      key "CentralProcessor" open 0
+        values end with 259
+        key "0" open 0
+          value "VendorIdentifier" type 1 len 15 = "planted vendor"
+          value "Identifier" type 1 len 13 = "planted name"
+          value "Update Status" type 4 len 4 = 01 00 00 00
+          value "Planted" type 1 len 5 = "here"
+          values end with 259
+  key "DeviceMap" open 0
+    values end with 259
+    key "SerialComm" open 0
+      value "COM1" type 1 len 5 = "COM1"
+      value "COM2" type 1 len 5 = "COM2"
+      values end with 259
+  key "Planted" open 0
+    value "Planted" type 1 len 5 = "here"
+    values end with 259
+System Properties started, window there
+key "Hardware\Description\System\CentralProcessor\0" open 0
+  value "VendorIdentifier" type 1 len 15 = "planted vendor"
+  value "Identifier" type 1 len 13 = "planted name"
+  value "Update Status" type 4 len 4 = 01 00 00 00
+  value "Planted" type 1 len 5 = "here"
+  values end with 259
+done

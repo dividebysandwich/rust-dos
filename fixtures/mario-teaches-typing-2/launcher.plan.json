@@ -1,0 +1,92 @@
+{
+  "cycles": 150000,
+  "start_time": "1996-06-01 12:00:00",
+  "drives": {
+    "C": {
+      "arg": "game",
+      "how": "overlay"
+    },
+    "D": {
+      "arg": "disc",
+      "how": "read-only",
+      "options": "cdrom"
+    }
+  },
+  "setups": {
+    "game": {
+      "window": "none",
+      "toadforce_gl": false,
+      "renderer": [
+        "video.adapter",
+        "svga_voodoo3"
+      ],
+      "audio_peak": true,
+      "answers": {
+        "/api/status": [
+          "video.width",
+          "video.height",
+          "video.mode"
+        ]
+      }
+    }
+  },
+  "click_settle_ms": 50,
+  "stops": [
+    {"ms": 100,
+     "input": [
+       {"type": "wait_frame", "label": "welcome", "hash": "74753cc6b07c9e243a17f629", "timeout_ms": 30000}]},
+    {"after": {"wait": "welcome", "ms": 500, "limit_ms": 31000},
+     "shot": "welcome",
+     "input": [
+       {"type": "key", "key": "enter"},
+       {"type": "wait_frame", "label": "directory", "hash": "73ecd8ec4ec751549d1b5441", "timeout_ms": 8000}]},
+    {"after": {"wait": "directory", "ms": 500, "limit_ms": 40000},
+     "shot": "directory",
+     "input": [
+       {"type": "key", "key": "enter"},
+       {"type": "wait_frame", "label": "group", "hash": "1d6fe2bc95998d75593e66f4", "timeout_ms": 8000}]},
+    {"after": {"wait": "group", "ms": 500, "limit_ms": 49000},
+     "shot": "group",
+     "input": [
+       {"type": "key", "key": "enter"},
+       {"type": "wait_frame", "label": "ready", "hash": "e17083370a4bf6f3475c3ee5", "timeout_ms": 8000}]},
+    {"after": {"wait": "ready", "ms": 500, "limit_ms": 58000},
+     "shot": "ready",
+     "input": [
+       {"type": "key", "key": "enter"},
+       {"type": "wait_frame", "label": "finish", "hash": "3e0b695bba649705ec1a4495", "timeout_ms": 32000}]},
+    {"after": {"wait": "finish", "ms": 500, "limit_ms": 90000},
+     "shot": "finish",
+     "input": [
+       {"type": "key", "key": "enter"},
+       {"type": "wait_text", "text": "D:\\>", "label": "shell", "timeout_ms": 16000}]},
+    {"after": {"wait": "shell", "ms": 500, "limit_ms": 110000},
+     "shot": "shell",
+     "input": [
+       {"type": "type", "text": "cd mario\n"},
+       {"type": "wait_text", "text": "D:\\MARIO>", "label": "launcher", "timeout_ms": 16000}]},
+    {"after": {"wait": "launcher", "ms": 500, "limit_ms": 120000},
+     "shot": "launcher",
+     "input": [
+       {"type": "type", "text": "runmario\n"},
+       {"type": "wait_mode", "width": 640, "height": 480, "label": "windows", "timeout_ms": 32000}]},
+    {"after": {"wait": "windows", "ms": 11000, "limit_ms": 165000},
+     "shot": "intro",
+     "input": [
+       {"type": "key", "key": "esc"},
+       {"type": "wait_frame", "label": "students", "hash": "fc9225371662447143997069", "timeout_ms": 20000}]},
+    {"after": {"wait": "students", "ms": 500, "limit_ms": 190000},
+     "shot": "students",
+     "input": [
+       {"type": "key", "key": "esc"},
+       {"type": "wait_frame", "label": "confirm", "hash": "df94a76fb027b1ab85c18586", "timeout_ms": 8000}]},
+    {"after": {"wait": "confirm", "ms": 500, "limit_ms": 200000},
+     "shot": "confirm",
+     "input": [
+       {"type": "key", "key": "enter"},
+       {"type": "wait_mode", "label": "dos_mode", "width": 640, "height": 400, "timeout_ms": 40000},
+       {"type": "wait_text", "label": "dos", "text": "D:\\MARIO>", "timeout_ms": 5000}]},
+    {"after": {"wait": "dos", "ms": 1000, "limit_ms": 245000},
+     "shot": "done"}
+  ]
+}

@@ -1,0 +1,16 @@
+engine = JScript 11.0
+getYear in 1899 = 1899
+getYear in 1900 = 0
+getYear in 1998 = 98
+getYear in 1999 = 99
+getYear in 2001 = 2001
+getFullYear of year 98 = 1998
+getDate of day 0 of March 2001 = 28
+December 24, 2001 18:30:00 = 2001/12/24 18:30
+24 Dec 2001 = 2001/12/24 0:0
+12/24/2001 6:30 PM = 2001/12/24 18:30
+12/24/98 = 1998/12/24 0:0
+12-24-2001 = 2001/12/24 0:0
+2001/12/24 = 2001/12/24 0:0
+2001-12-24 = NaN/NaN/NaN NaN:NaN
+bad = NaN/NaN/NaN NaN:NaN

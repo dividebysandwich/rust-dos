@@ -1,0 +1,91 @@
+{
+ "cycles": 150000,
+ "start_time": "1999-06-01 12:00:00",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {
+   "arg": "empty",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "setup": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.voodoo.opengl",
+    false
+   ],
+   "answers": {
+    "/api/status": [
+     "video.width",
+     "video.height",
+     "program"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 20000,
+   "shot": "welcome",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 406,
+     "y": 380
+    }
+   ]
+  },
+  {
+   "ms": 26000,
+   "shot": "directory",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 412,
+     "y": 380
+    }
+   ]
+  },
+  {
+   "ms": 32000,
+   "shot": "shortcut-folder",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 412,
+     "y": 380
+    }
+   ]
+  },
+  {
+   "ms": 38000,
+   "shot": "ready",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 412,
+     "y": 380
+    }
+   ]
+  },
+  {
+   "ms": 60000,
+   "shot": "copying"
+  },
+  {
+   "ms": 95000,
+   "shot": "end"
+  }
+ ]
+}

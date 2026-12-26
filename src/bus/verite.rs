@@ -86,7 +86,7 @@ impl Bus {
     pub(crate) fn verite_moved(&mut self) {
         let base = self.verite.bar0;
         let mapped = base != 0 && base != 0xFF00_0000 && base as usize >= self.ram.len();
-        self.vbe.lfb_base = mapped.then_some(base);
+        *self.vbe.lfb_base = mapped.then_some(base);
         self.verite_board_data();
     }
 

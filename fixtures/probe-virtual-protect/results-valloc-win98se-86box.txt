@@ -1,0 +1,44 @@
+GetVersion c0000a04
+commit 01: ok, error 0
+  01 00750000: VirtualQuery = 28, base 00750000, alloc 00750000, alloc prot 1, size 2000, state 1000, prot 1, type 20000; IsBadReadPtr 1
+  VirtualProtect(4) = 1, old 1
+  01 00750000: VirtualQuery = 28, base 00750000, alloc 00750000, alloc prot 1, size 1000, state 1000, prot 4, type 20000; IsBadReadPtr 0
+reserve 01: ok, error 0
+  01 then 04 00750000: VirtualQuery = 28, base 00750000, alloc 00750000, alloc prot 1, size 1000, state 1000, prot 4, type 20000; IsBadReadPtr 0
+commit 02: ok, error 0
+  02 00750000: VirtualQuery = 28, base 00750000, alloc 00750000, alloc prot 2, size 2000, state 1000, prot 2, type 20000; IsBadReadPtr 0
+  VirtualProtect(4) = 2, old 2
+  02 00750000: VirtualQuery = 28, base 00750000, alloc 00750000, alloc prot 2, size 1000, state 1000, prot 4, type 20000; IsBadReadPtr 0
+reserve 02: ok, error 0
+  02 then 04 00750000: VirtualQuery = 28, base 00750000, alloc 00750000, alloc prot 2, size 1000, state 1000, prot 4, type 20000; IsBadReadPtr 0
+commit 04: ok, error 0
+  04 00750000: VirtualQuery = 28, base 00750000, alloc 00750000, alloc prot 4, size 2000, state 1000, prot 4, type 20000; IsBadReadPtr 0
+  VirtualProtect(4) = 4, old 4
+  04 00750000: VirtualQuery = 28, base 00750000, alloc 00750000, alloc prot 4, size 2000, state 1000, prot 4, type 20000; IsBadReadPtr 0
+reserve 04: ok, error 0
+  04 then 04 00750000: VirtualQuery = 28, base 00750000, alloc 00750000, alloc prot 4, size 1000, state 1000, prot 4, type 20000; IsBadReadPtr 0
+commit 08: failed, error 87
+reserve 08: failed, error 87
+commit 10: ok, error 0
+  10 00750000: VirtualQuery = 28, base 00750000, alloc 00750000, alloc prot 2, size 2000, state 1000, prot 2, type 20000; IsBadReadPtr 0
+  VirtualProtect(4) = 2, old 2
+  10 00750000: VirtualQuery = 28, base 00750000, alloc 00750000, alloc prot 2, size 1000, state 1000, prot 4, type 20000; IsBadReadPtr 0
+reserve 10: ok, error 0
+  10 then 04 00750000: VirtualQuery = 28, base 00750000, alloc 00750000, alloc prot 2, size 1000, state 1000, prot 4, type 20000; IsBadReadPtr 0
+commit 20: ok, error 0
+  20 00750000: VirtualQuery = 28, base 00750000, alloc 00750000, alloc prot 2, size 2000, state 1000, prot 2, type 20000; IsBadReadPtr 0
+  VirtualProtect(4) = 2, old 2
+  20 00750000: VirtualQuery = 28, base 00750000, alloc 00750000, alloc prot 2, size 1000, state 1000, prot 4, type 20000; IsBadReadPtr 0
+reserve 20: ok, error 0
+  20 then 04 00750000: VirtualQuery = 28, base 00750000, alloc 00750000, alloc prot 2, size 1000, state 1000, prot 4, type 20000; IsBadReadPtr 0
+commit 40: ok, error 0
+  40 00750000: VirtualQuery = 28, base 00750000, alloc 00750000, alloc prot 4, size 2000, state 1000, prot 4, type 20000; IsBadReadPtr 0
+  VirtualProtect(4) = 4, old 4
+  40 00750000: VirtualQuery = 28, base 00750000, alloc 00750000, alloc prot 4, size 2000, state 1000, prot 4, type 20000; IsBadReadPtr 0
+reserve 40: ok, error 0
+  40 then 04 00750000: VirtualQuery = 28, base 00750000, alloc 00750000, alloc prot 4, size 1000, state 1000, prot 4, type 20000; IsBadReadPtr 0
+commit 80: failed, error 87
+reserve 80: failed, error 87
+VirtualProtect(10) = 4
+after PAGE_EXECUTE 00750000: VirtualQuery = 28, base 00750000, alloc 00750000, alloc prot 4, size 1000, state 1000, prot 2, type 20000; IsBadReadPtr 0
+done

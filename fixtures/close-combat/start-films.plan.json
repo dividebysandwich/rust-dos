@@ -1,0 +1,64 @@
+{
+ "cycles": 150000,
+ "start_time": "1996-12-01 12:00:00",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "s3": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga_s3"
+   ],
+   "audio_peak": true,
+   "answers": {
+    "/api/status": [
+     "program",
+     "video.width",
+     "video.height"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 6000,
+   "shot": "06s"
+  },
+  {
+   "ms": 10000,
+   "shot": "10s"
+  },
+  {
+   "ms": 16000,
+   "shot": "16s"
+  },
+  {
+   "ms": 25000,
+   "shot": "25s"
+  },
+  {
+   "ms": 40000,
+   "shot": "40s"
+  },
+  {
+   "ms": 60000,
+   "shot": "60s"
+  },
+  {
+   "ms": 75000,
+   "shot": "75s"
+  }
+ ]
+}

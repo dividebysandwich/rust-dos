@@ -1,0 +1,102 @@
+{
+ "cycles": 3000,
+ "start_time": "1991-06-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  }
+ },
+ "setups": {
+  "mars1": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga"
+   ],
+   "answers": {
+    "/api/status": [
+     "program",
+     "video.mode",
+     "video.name"
+    ]
+   }
+  },
+  "mars2": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga"
+   ],
+   "answers": {
+    "/api/status": [
+     "program",
+     "video.mode",
+     "video.name"
+    ]
+   }
+  },
+  "mars3": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga"
+   ],
+   "answers": {
+    "/api/status": [
+     "program",
+     "video.mode",
+     "video.name"
+    ]
+   }
+  },
+  "mars4": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga"
+   ],
+   "answers": {
+    "/api/status": [
+     "program",
+     "video.mode",
+     "video.name"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 4000,
+   "shot": "title",
+   "input": [
+    {
+     "type": "key",
+     "key": "space"
+    }
+   ]
+  },
+  {
+   "ms": 6000,
+   "shot": "menu",
+   "input": [
+    {
+     "type": "key",
+     "key": "j"
+    }
+   ]
+  },
+  {
+   "ms": 8000,
+   "shot": "level"
+  },
+  {
+   "ms": 10000,
+   "shot": "level-2s"
+  }
+ ]
+}

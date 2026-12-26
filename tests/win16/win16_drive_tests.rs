@@ -67,10 +67,11 @@ fn a_hard_disk_is_fixed_and_a_missing_drive_is_0() {
 }
 
 #[test]
-fn a_floppy_is_removable_and_z_is_fixed() {
-    // GetDriveType(A:), a floppy, and GetDriveType(Z:), the drive held in
-    // memory, as the two nibbles of the exit code: 23h. Windows 3.1 has
-    // no DRIVE_RAMDISK, so Z: is fixed, as a RAM drive is.
+fn a_floppy_is_removable_and_z_is_not_there() {
+    // GetDriveType(A:), a floppy, and GetDriveType(Z:), rust-dos's own
+    // drive held in memory, as the two nibbles of the exit code: 20h.
+    // Windows 98 has no Z:, so a 16-bit program is told there is none
+    // (0), as GetDriveTypeA tells a 32-bit one.
     let mut code = Code::new();
     code.push(0) // A:
         .call("KERNEL", GET_DRIVE_TYPE)
@@ -92,7 +93,7 @@ fn a_floppy_is_removable_and_z_is_fixed() {
         };
         cpu.bus.mount_drive(0, &a, opts, false).unwrap();
     });
-    assert_eq!(exit, 0x23, "{log}");
+    assert_eq!(exit, 0x20, "{log}");
 }
 
 /// KERNEL's GetCurrentDirectory: Windows 3.1's PROGMAN.EXE calls it.

@@ -14,16 +14,22 @@ pub mod profile;
 pub mod server;
 pub mod trace;
 pub mod win32;
+pub mod win9x;
 
+mod capture;
+mod coverage;
 mod dispatch;
 mod events;
 mod input;
+mod overrides;
+mod record;
 mod run;
 mod state;
 mod status;
+mod wait;
 
 use std::collections::{HashSet, VecDeque};
-use std::net::SocketAddr;
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc;
@@ -43,6 +49,7 @@ use keys::PcKey;
 pub use pm::{parse_addr, parse_hex};
 use pm::Spot;
 pub(crate) use input::keys_for_char;
+pub use record::{WindowInput, parse_script};
 pub(crate) use status::stop_fields;
 pub use status::{folders_json, regs_json};
 use trace::{TraceEntry, TraceRing};
@@ -53,6 +60,9 @@ const LOG_RING_CAPACITY: usize = 50_000;
 
 /// State shared between the emulator thread and the server thread.
 pub struct Shared {
+    /// How long a request waits for a command that reads or writes big
+    /// files (`server::FILE_TIMEOUT`, less in a test).
+    file_timeout: Duration,
     /// Latest composited frame (the screen with its cursors). Only kept up
     /// to date while a screen stream is subscribed.
     pub frame: Mutex<video::Frame>,
@@ -127,6 +137,7 @@ impl Shared {
 
     pub fn with_capacity(start_time: Instant, capacity: usize) -> Self {
         Self {
+            file_timeout: server::FILE_TIMEOUT,
             frame: Mutex::new(video::Frame::new(video::SCREEN_WIDTH, video::SCREEN_HEIGHT)),
             frame_seq: AtomicU64::new(0),
             screen_subscribers: AtomicUsize::new(0),
@@ -232,6 +243,8 @@ pub enum Reply {
     /// `since`, the page stopped before the newest entry).
     Trace { entries: Vec<TraceEntry>, next: u64, dropped: u64, truncated: bool },
     Bytes { addr: usize, segoff: Option<(u16, u32)>, data: Vec<u8> },
+    /// What code coverage recorded, for the server to format.
+    Coverage(Box<coverage::CoveragePage>),
     Error(u16, String),
     /// An error whose body has fields beside its message (`error`).
     ErrorJson(u16, Value),
@@ -299,13 +312,18 @@ pub struct TraceQuery {
 }
 
 pub enum Cmd {
-    Status,
+    /// `/api/status`. With `reset_peak`, `audio.peak` goes back to 0
+    /// after the reply has its value, so no sound falls between the read
+    /// and the reset. Without it, the peak keeps growing.
+    Status { reset_peak: bool },
     Stats,
     Underruns,
     /// The host's frames after the first `after` (`/api/frames`).
     Frames { after: u64 },
     Screenshot { shader: bool },
     ScreenText,
+    /// The picture's hash, as `wait_frame` compares it.
+    FrameHash,
     TraceQuery(TraceQuery),
     /// `count`: record that many more instructions, then stop.
     TraceControl { enabled: Option<bool>, clear: bool, stream_max: Option<usize>, count: Option<u64> },
@@ -320,6 +338,11 @@ pub enum Cmd {
     /// `until_ms`: pause once emulated time reaches that many
     /// milliseconds since power-on (deterministic mode only).
     Resume { until: Option<String>, until_ms: Option<u64> },
+    /// Resume until the queued wait with this label ends: `after_ms`
+    /// after the millisecond it was met in, or at once if it timed out or
+    /// was dropped from the queue (deterministic mode only). `until_ms`
+    /// stops it first if it comes first.
+    ResumeToWait { label: String, after_ms: u64, until_ms: Option<u64> },
     Step { count: u64 },
     /// Step, but run a call, interrupt, loop or repeated string instruction
     /// through to the instruction after it.
@@ -331,6 +354,8 @@ pub enum Cmd {
     /// The FPU, MMX and SSE registers.
     GetFpu,
     SetRegs(Map<String, Value>),
+    /// Change the x87 FPU's registers.
+    SetFpu(overrides::FpuWrite),
     ReadMem { addr: String, len: usize },
     /// Write `data` at an address; with `expect`, only if the bytes there
     /// match it.
@@ -347,6 +372,21 @@ pub enum Cmd {
     /// Pause when the 1, 2 or 4 bytes at an address change.
     AddWatchpoint { addr: String, len: u8 },
     RemoveWatchpoint(Option<String>),
+    ListOverrides,
+    /// Arm an override at an address: the machine stops there, before the
+    /// instruction, for a client to run the function in its place.
+    AddOverride {
+        addr: String,
+        ret: overrides::Ret,
+        pop: u32,
+        code: Option<Vec<u8>>,
+        name: Option<String>,
+    },
+    RemoveOverride(Option<String>),
+    /// Answer the override the machine is stopped at.
+    CompleteOverride(overrides::Complete),
+    /// Call a guest function from a stop, and stop when it returns.
+    Call(overrides::Call),
     /// Pause after the CPU raises one of these exceptions (bit n = vector
     /// n), or switches between real and protected mode.
     BreakOn {
@@ -374,7 +414,12 @@ pub enum Cmd {
     Exceptions,
     /// The built-in Windows's processes, modules, threads and handles.
     Win32,
-    /// Set the level of the log's trace of its calls (`win32_trace`).
+    /// A booted Windows 95 or 98's processes and their modules.
+    Win9x,
+    /// The module of a booted Windows 9x process (the current one when
+    /// `process` is None) that holds a linear address.
+    Win9xResolve { addr: String, process: Option<String> },
+    /// Set the level of the log's trace of its calls (`windows_call_log`).
     Win32Trace(rust_dos::config::Win32Trace),
     /// DirectDraw's display mode and surfaces.
     Win32Ddraw,
@@ -393,6 +438,16 @@ pub enum Cmd {
     Gus,
     Sound,
     Awe32,
+    /// The VGA DAC: all 256 entries, and its index registers.
+    VgaDac,
+    /// A host gamepad that the front end makes (an SDL virtual gamepad),
+    /// with these inputs held (`padmap::INPUTS` bits); `None` unplugs it.
+    /// The front end carries it out (`next_host_pad_request`).
+    HostPad { held: Option<u32> },
+    /// The host's keyboard holding these keys, by SDL's scan code names,
+    /// with the others let go: key events the front end takes as the
+    /// window's own (`next_host_keys_request`), hotkeys included.
+    HostKeys { held: Vec<String> },
     Drives,
     Mount {
         drive: String,
@@ -401,6 +456,8 @@ pub enum Cmd {
         label: Option<String>,
         read_only: bool,
         images: Vec<String>,
+        /// The folder for the drive's changes (`-overlay DIR`).
+        overlay: Option<String>,
     },
     Unmount { drive: String },
     SwapImages,
@@ -415,9 +472,17 @@ pub enum Cmd {
     /// A `check_files` save records the files on the writable drives,
     /// and a `check_files` load compares them (savestate/media.rs).
     /// A load's `folders` takes the state's folder drives it names (by
-    /// number, 2 for C:) as mounted from those host folders instead.
+    /// number, 2 for C:) as mounted from those host folders instead, and
+    /// its `overlays` puts their overlays in those folders
+    /// (savestate/overlays.rs).
     SaveState { path: String, strict_match: bool, check_files: bool },
-    LoadState { path: String, strict_match: bool, check_files: bool, folders: Vec<(u8, String)> },
+    LoadState {
+        path: String,
+        strict_match: bool,
+        check_files: bool,
+        folders: Vec<(u8, String)>,
+        overlays: Vec<(u8, String)>,
+    },
     /// Change the CPU speed (`cycles`) as the settings window does, which
     /// the front end does (`next_speed_request`).
     Speed { cycles: String },
@@ -433,6 +498,44 @@ pub enum Cmd {
     ProfileStatus,
     /// The profile's report.
     ProfileGet { query: rust_dos::profile::report::Query, format: profile::Format },
+    /// Write the running address space to `dir`, as `name.json` and
+    /// `name.bin`, only the pages in `ranges` if any are given.
+    DumpMemory { dir: String, name: String, ranges: Vec<String> },
+    /// Arm an entry capture (`capture.rs`).
+    CaptureArm(CapturePlan),
+    /// End the entry capture.
+    CaptureDisarm,
+    /// The entry capture's state.
+    CaptureStatus,
+    /// Turn code coverage on or off (`None`: leave it), after forgetting
+    /// what it recorded if `clear`. Turned on, it records only while CR3
+    /// holds `cr3` (its page directory's address), if given; turned off
+    /// and cleared, it forgets that filter too.
+    CoverageSet {
+        enabled: Option<bool>,
+        clear: bool,
+        cr3: Option<u32>,
+    },
+    /// What code coverage recorded, at most `limit` entries or ranges.
+    CoverageGet {
+        filter: coverage::CoverageFilter,
+        format: coverage::CoverageFormat,
+        limit: usize,
+    },
+}
+
+/// An entry capture as `POST /api/capture` asks for it, its addresses
+/// not yet resolved.
+#[derive(Debug)]
+pub struct CapturePlan {
+    pub dir: String,
+    /// Each entry's address and its own limit, if it has one.
+    pub entries: Vec<(String, Option<u32>)>,
+    pub cr3: Option<String>,
+    pub max_per_entry: u32,
+    pub max_total: u64,
+    pub stack_bytes: u32,
+    pub ranges: Vec<String>,
 }
 
 /// A save state to save or load, which the front end carries out
@@ -448,6 +551,9 @@ pub struct StateRequest {
     /// A load's folder drives to take as mounted from other host folders
     /// (see `Cmd::LoadState`).
     pub folders: Vec<(u8, PathBuf)>,
+    /// A load's drives whose overlays go in these folders (see
+    /// `Cmd::LoadState`).
+    pub overlays: Vec<(u8, PathBuf)>,
     ctx: Ctx,
     if_state: Option<u64>,
     reply: oneshot::Sender<Answer>,
@@ -469,6 +575,27 @@ pub struct SpeedRequest {
     pub change: SettingChange,
     ctx: Ctx,
     if_state: Option<u64>,
+    reply: oneshot::Sender<Answer>,
+}
+
+/// A change to the virtual host gamepad (`/api/host/pad`), which the
+/// front end carries out (`DebugHub::next_host_pad_request`) and answers
+/// (`DebugHub::host_pad_done`).
+pub struct HostPadRequest {
+    /// The inputs to hold (`padmap::INPUTS` bits), or `None` to unplug
+    /// the pad.
+    pub held: Option<u32>,
+    ctx: Ctx,
+    reply: oneshot::Sender<Answer>,
+}
+
+/// Keys for the host's keyboard to hold (`/api/host/keys`), which the
+/// front end carries out (`DebugHub::next_host_keys_request`) and answers
+/// (`DebugHub::host_keys_done`).
+pub struct HostKeysRequest {
+    /// The keys, by SDL's scan code names; the others are let go.
+    pub held: Vec<String>,
+    ctx: Ctx,
     reply: oneshot::Sender<Answer>,
 }
 
@@ -514,6 +641,10 @@ pub enum InputEvent {
         #[serde(default)]
         mods: Vec<String>,
         hold_ms: Option<u64>,
+        /// With `scancode`: an extended key (E0h before its scan code),
+        /// as the window's right Ctrl or arrow keys are.
+        #[serde(default)]
+        extended: bool,
     },
     Type {
         text: String,
@@ -524,16 +655,85 @@ pub enum InputEvent {
         action: MouseAction,
         x: Option<i32>,
         y: Option<i32>,
-        dx: Option<i32>,
-        dy: Option<i32>,
+        dx: Option<f64>,
+        dy: Option<f64>,
         button: Option<String>,
         #[serde(default)]
         coords: Coords,
+        hold_ms: Option<u64>,
+        /// How long the pointer rests where the event moved it before a
+        /// `click` or `down` presses the button (`DEFAULT_SETTLE_MS`);
+        /// 0 presses at once.
+        settle_ms: Option<u64>,
+    },
+    /// The debug client's gamepad, the first pad while it has sent one:
+    /// `inputs` are names of `padmap::INPUTS` (`a`, `start`,
+    /// `lstick_left`...), pressed, held down or let go.
+    Pad {
+        inputs: Vec<String>,
+        #[serde(default)]
+        action: KeyAction,
         hold_ms: Option<u64>,
     },
     Wait {
         ms: u64,
     },
+    /// Put the next image in every drive mounted from a list of images,
+    /// or in `drive`'s alone (a letter, or a drive number), as Ctrl+F4
+    /// and `/api/drive/swap` do, at this point of the input: in
+    /// deterministic mode, at an input point.
+    Swap {
+        drive: Option<String>,
+    },
+    /// What a player's Ctrl+F4 does: the next disc of a list or a set, or
+    /// the small window that asks for one. The front end does it, at its
+    /// next look: not at an input point.
+    NextDisc,
+    /// Wait until an instruction at linear address `lin` (CS base plus
+    /// EIP) is about to run, with `code`'s bytes there if given.
+    WaitAddress {
+        lin: String,
+        code: Option<String>,
+        timeout_ms: Option<u64>,
+        label: Option<String>,
+    },
+    /// Wait until the text screen shows `text`, in row `row` if given.
+    WaitText {
+        text: String,
+        row: Option<usize>,
+        timeout_ms: Option<u64>,
+        label: Option<String>,
+    },
+    /// Wait until the video mode or the picture's size changes, or with
+    /// `width` and `height`, until the picture has that size.
+    WaitMode {
+        width: Option<u32>,
+        height: Option<u32>,
+        timeout_ms: Option<u64>,
+        label: Option<String>,
+    },
+    /// Wait until the picture's hash (`/api/frame/hash`) is `hash`.
+    WaitFrame {
+        hash: String,
+        timeout_ms: Option<u64>,
+        label: Option<String>,
+    },
+    /// Wait until the program asks for the keyboard or the mouse.
+    WaitPoll {
+        device: PollDevice,
+        timeout_ms: Option<u64>,
+        label: Option<String>,
+    },
+}
+
+/// What `wait_poll` waits for the program to ask: the keyboard (INT 16h's
+/// read and status calls, or a read of port 60h) or the mouse (any INT
+/// 33h call).
+#[derive(Deserialize, Debug, Clone, Copy, PartialEq)]
+#[serde(rename_all = "snake_case")]
+pub enum PollDevice {
+    Keyboard,
+    Mouse,
 }
 
 #[derive(Deserialize, Debug, Clone, Copy, Default, PartialEq)]
@@ -573,19 +773,44 @@ pub(crate) enum LowInput {
     Char(u8),
     KeyUp { key: PcKey },
     MouseTo { x: i32, y: i32, coords: Coords },
-    MouseRel { dx: i32, dy: i32 },
+    MouseRel { dx: f64, dy: f64 },
     Button { idx: usize, down: bool },
+    /// The debug client's gamepad: the bits of `padmap::INPUTS` going
+    /// down or up.
+    Pad { inputs: u32, down: bool },
+    /// The next image in every drive with a list of images, or in this
+    /// drive's alone (`InputEvent::Swap`).
+    Swap { drive: Option<u8> },
+    /// The front end's Ctrl+F4 (`InputEvent::NextDisc`).
+    NextDisc,
     Wait(Duration),
+    /// A wait for an event in the machine (`wait::Until`).
+    Until(Box<wait::Until>),
+    /// Input from the window while `--record-input` records it in
+    /// deterministic mode: it waits in the queue for the next input point,
+    /// as a script's input does.
+    Window(record::WindowInput),
     /// The end of input request `req`: its events before this one are
     /// delivered (`input_delivered`).
     End { req: u64 },
+    /// The end of the script `--input-script` names.
+    ScriptEnd,
 }
 
 const DEFAULT_HOLD_MS: u64 = 50;
 
+/// How long a `click` or `down` that moves the pointer lets it rest there
+/// before the press: a real mouse is over a button for frames before it
+/// clicks it, and programs that act on a button only once they have seen
+/// the pointer over it (MtG BattleMage's menus, #3035) miss a press that
+/// comes with the move.
+const DEFAULT_SETTLE_MS: u64 = 50;
+
 /// Remote input for the settings window while it is open.
 pub enum UiInput {
-    Key(UiKey),
+    /// A key: what it is in the window, if anything, and the PC key, for
+    /// the gamepad mapping's editor taking keys (`capturing_pad_keys`).
+    Key { window: Option<UiKey>, scan: u8, extended: bool },
     /// A left click at a screenshot (frame) pixel.
     Click(i32, i32),
 }
@@ -611,6 +836,12 @@ enum PauseReason {
     /// A save state was loaded while paused: the machine is stopped in
     /// another state.
     Load,
+    /// At an armed override's entry.
+    Override,
+    /// A call back (`/api/overrides/call`) returned.
+    CallReturn,
+    /// The wait that a resume's `until_wait` named ended, `after_ms` ago.
+    Wait,
 }
 
 impl PauseReason {
@@ -627,6 +858,9 @@ impl PauseReason {
             PauseReason::Startup => "startup",
             PauseReason::Time => "time",
             PauseReason::Load => "load",
+            PauseReason::Override => "override",
+            PauseReason::CallReturn => "call_return",
+            PauseReason::Wait => "wait",
         }
     }
 }
@@ -673,6 +907,9 @@ impl Watch {
 
 pub struct DebugHub {
     rx: Option<mpsc::Receiver<Request>>,
+    /// The request that ended the front end's wait for one
+    /// (`wait_for_request`), which `poll` takes before the channel's.
+    woken: Option<Request>,
     shared: Option<Arc<Shared>>,
 
     pub paused: bool,
@@ -682,6 +919,11 @@ pub struct DebugHub {
     /// Skip the breakpoint check for the first instruction after resuming,
     /// so continuing from a breakpoint doesn't immediately re-trigger it.
     skip_bp_once: bool,
+    /// Whether a breakpoint, the run-to target, an override or a call
+    /// back is set, as `begin_batch` found them: the per-instruction hook
+    /// looks for none of them otherwise. Only requests, which come between
+    /// batches, set them.
+    stops_armed: bool,
     pause_hit: Option<PauseReason>,
     /// The pause request that stopped the machine (reason `request`).
     pause_by: Option<u64>,
@@ -708,6 +950,8 @@ pub struct DebugHub {
     seen_exceptions: u64,
     seen_mode_switches: u64,
     watchpoints: Vec<Watch>,
+    /// Function overrides, and the calls back their clients make.
+    overrides: overrides::Overrides,
     /// The watchpoint that stopped the machine: where it is, its length,
     /// and the value before and after.
     watch_hit: Option<(Spot, u8, u32, u32)>,
@@ -717,6 +961,11 @@ pub struct DebugHub {
     /// process that ends go with it.
     lin_kept: bool,
     seen_processes_ended: u64,
+    /// The linear addresses of the breakpoints kept for a process of a
+    /// booted Windows 9x (`Spot::Process`), as the last batch began, and
+    /// where its KERNEL32 keeps what tells which process is current.
+    process_lins: Vec<u32>,
+    win9x: Option<win9x::Kernel>,
     /// Pause at the entry point of every program DOS starts, and after
     /// every program ends; `start_once` pauses at the next one's only.
     break_program_start: bool,
@@ -752,11 +1001,27 @@ pub struct DebugHub {
     /// What draws the window, as the `[DISPLAY]` log line says: OpenGL's
     /// version, graphics chip and vendor, or SDL's renderer.
     pub display: String,
+    /// The OpenGL the window got (`display_gl`), or None where SDL's
+    /// renderer draws it.
+    pub display_gl: Option<rust_dos::render::context::WindowGl>,
     /// The address the server listens on, port 0 resolved.
     addr: Option<SocketAddr>,
     input_wait_ns: Option<u64>,
+    /// The event an input script waits for (`wait_address` ...), and the
+    /// address of a `wait_address`, which the per-instruction hook looks
+    /// for.
+    waiting: Option<wait::Waiting>,
+    wait_address: Option<wait::AddressWait>,
+    /// `--record-input`: the window's input, written as a script.
+    recorder: Option<record::Recorder>,
+    /// The window's input at the front of the queue, until it goes in.
+    window_pending: Option<record::WindowInput>,
     /// Pause once emulated time reaches this (`until_ms`).
     stop_at_ns: Option<u64>,
+    /// Pause once the wait with this label ends (`until_wait`), and what
+    /// the stop tells of it.
+    wait_stop: Option<wait::WaitStop>,
+    wait_stop_hit: Option<Value>,
     key_stall_frames: u32,
     /// While the settings window is open, remote input goes to it
     /// (`take_ui_input`) instead of to the machine.
@@ -770,6 +1035,12 @@ pub struct DebugHub {
     ui_pointer: (i32, i32),
     /// Ctrl+F12 came in: open or close the settings window.
     hotkey: bool,
+    /// `next_disc` came in: do what Ctrl+F4 does.
+    next_disc: bool,
+    /// Changes to the virtual host gamepad, for the front end.
+    host_pad_requests: Vec<HostPadRequest>,
+    /// Keys for the host's keyboard to hold, for the front end.
+    host_keys_requests: Vec<HostKeysRequest>,
     /// Ctrl+Shift+S came in: show or hide the sound visualizer.
     sound_viz_key: bool,
     /// reboot_shell closed the program: the front end releases its part.
@@ -781,6 +1052,9 @@ pub struct DebugHub {
     remote_mods: u8,
     /// Keys the remote client holds down on the machine.
     remote_held: Vec<PcKey>,
+    /// The debug client's gamepad, once it has sent one: the bits of
+    /// `padmap::INPUTS` it holds (`remote_pad`).
+    remote_pad: Option<u32>,
 
     frame_waiters: Vec<(bool, Ctx, oneshot::Sender<Answer>)>,
     /// The video mode and picture size last reported as an event.
@@ -796,6 +1070,12 @@ pub struct DebugHub {
     heat: Option<heat::Heat>,
     /// The last profile started (`/api/profile`), running or stopped.
     profile: Option<rust_dos::profile::session::Session>,
+    /// The entry capture while it is armed, and the last status of the
+    /// one before.
+    capture: Option<Box<capture::Capture>>,
+    capture_last: Option<Value>,
+    /// The instructions that ran while code coverage was on.
+    coverage: coverage::Coverage,
 }
 
 /// Execution speed, measured over windows of about a second of wall time.
@@ -837,12 +1117,14 @@ impl DebugHub {
     fn new(rx: Option<mpsc::Receiver<Request>>, shared: Option<Arc<Shared>>, trace_capacity: usize) -> Self {
         Self {
             rx,
+            woken: None,
             shared,
             paused: false,
             step_budget: None,
             breakpoints: HashSet::new(),
             temp_breakpoint: None,
             skip_bp_once: false,
+            stops_armed: false,
             pause_hit: None,
             pause_by: None,
             breakpoint_hit: None,
@@ -859,8 +1141,11 @@ impl DebugHub {
             seen_exceptions: 0,
             seen_mode_switches: 0,
             watchpoints: Vec::new(),
+            overrides: overrides::Overrides::default(),
             watch_hit: None,
             lin_kept: false,
+            process_lins: Vec::new(),
+            win9x: None,
             seen_processes_ended: 0,
             break_program_start: false,
             break_program_exit: false,
@@ -881,19 +1166,29 @@ impl DebugHub {
             input_wait_until: None,
             deterministic: None,
             input_wait_ns: None,
+            waiting: None,
+            wait_address: None,
+            recorder: None,
+            window_pending: None,
             stop_at_ns: None,
+            wait_stop: None,
+            wait_stop_hit: None,
             key_stall_frames: 0,
             divert: false,
             rewinding: false,
             ui_input: Vec::new(),
             ui_pointer: (0, 0),
             hotkey: false,
+            host_pad_requests: Vec::new(),
+            host_keys_requests: Vec::new(),
             sound_viz_key: false,
+            next_disc: false,
             closed_program: false,
             state_requests: Vec::new(),
             speed_requests: Vec::new(),
             remote_mods: 0,
             remote_held: Vec::new(),
+            remote_pad: None,
             frame_waiters: Vec::new(),
             last_mode: None,
             frames: 0,
@@ -903,7 +1198,11 @@ impl DebugHub {
             frame_stats: None,
             heat: None,
             profile: None,
+            capture: None,
+            capture_last: None,
+            coverage: coverage::Coverage::default(),
             display: String::new(),
+            display_gl: None,
             addr: None,
         }
     }
@@ -944,6 +1243,13 @@ impl DebugHub {
             }
         }));
 
+        // Listening on every address, it is opened at this computer's own.
+        let open = match addr.ip() {
+            IpAddr::V4(ip) if ip.is_unspecified() => Ipv4Addr::LOCALHOST.into(),
+            IpAddr::V6(ip) if ip.is_unspecified() => Ipv6Addr::LOCALHOST.into(),
+            ip => ip,
+        };
+        let addr = SocketAddr::new(open, addr.port());
         println!("[DEBUG] Debug server listening on http://{}/", addr);
         let mut hub = Self::new(Some(rx), Some(shared), trace_capacity);
         hub.addr = Some(addr);
@@ -977,10 +1283,17 @@ impl DebugHub {
     /// `request` and `handle`.
     #[cfg(test)]
     fn for_tests(cpu: &Cpu) -> Self {
+        Self::for_tests_with_sender(cpu).0
+    }
+
+    /// `for_tests`, and the sender of its channel, as the server holds it.
+    #[cfg(test)]
+    fn for_tests_with_sender(cpu: &Cpu) -> (Self, mpsc::Sender<Request>) {
         let shared = Arc::new(Shared::new(Instant::now()));
-        let mut hub = Self::new(Some(mpsc::channel().1), Some(shared), 1000);
+        let (tx, rx) = mpsc::channel();
+        let mut hub = Self::new(Some(rx), Some(shared), 1000);
         hub.announce(cpu);
-        hub
+        (hub, tx)
     }
 
     /// A request for `cmd` with the next request number, and its answer.

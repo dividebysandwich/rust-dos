@@ -73,7 +73,9 @@ impl Machine {
         if !config.warnings.is_empty() {
             return Err(format!("configuration: {}", config.warnings.join("; ")));
         }
-        let settings = Settings::from_config(&config);
+        let mut settings = Settings::from_config(&config);
+        // The host's fonts never change a golden picture.
+        settings.win32_fonts = config::Win32Fonts::Liberation;
         let CpuSpeed::Fixed(cycles) = settings.cycles else {
             return Err(format!("the speed must be fixed, not {:?}", settings.cycles));
         };
@@ -100,7 +102,7 @@ impl Machine {
         }
         cpu.bus.set_cycles_per_ms(cycles);
         cpu.load_shell();
-        cpu.queue_batch_lines(&config.autoexec);
+        cpu.queue_host_lines(&config.autoexec);
         Ok(Machine {
             cpu,
             ms: 0,
@@ -223,15 +225,12 @@ impl Machine {
     }
 }
 
+/// The hash the debug server's `/api/frame/hash` and `wait_frame` use. A
+/// shot's hash can be waited on unless the screen has blinking text:
+/// their picture shows it in its visible phase, and `picture` in the
+/// phase the machine has.
 pub fn hash_frame(frame: &Frame) -> String {
-    let mut h = Sha256::new();
-    h.update(frame.width.to_le_bytes());
-    h.update(frame.height.to_le_bytes());
-    // Keep the existing visual references independent of pixel padding.
-    for pixel in frame.rgba.as_chunks::<4>().0 {
-        h.update(&pixel[..3]);
-    }
-    hex(&h.finalize()[..12])
+    rust_dos::scenario::hash_frame(frame)
 }
 
 pub fn hash_samples(samples: &[i16]) -> String {

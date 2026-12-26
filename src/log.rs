@@ -9,11 +9,18 @@
 //! to the latest that fill half the room left, behind a line that says
 //! how much was left out, and the log goes on after them. The file stays
 //! one file with its lines in the order they came.
+//!
+//! A thread of its own writes the file. The emulation thread only queues
+//! the lines and asks for them to be written, once a frame and whenever
+//! 8 KB of them wait, so a write that waits for a slow or busy disk
+//! doesn't stop the machine (#2633).
 
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, BufWriter, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, TryLockError};
+use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
 
 mod crash;
 
@@ -23,6 +30,21 @@ pub const FILE_NAME: &str = "rust-dos.log";
 /// Size limit of the log file.
 pub const MAX_BYTES: u64 = 64 << 20;
 
+/// The most bytes of lines the queue holds. A line that takes it past
+/// this has the lines written out at once, waiting for the disk, so a
+/// disk that holds the writer up for long doesn't make the queue grow
+/// without end.
+const QUEUE_LIMIT: usize = 1 << 20;
+
+/// The bytes of queued lines that wake the writer before the frame's
+/// flush: as many as a buffered file held before it wrote them, so a run
+/// that hangs within a frame keeps no more of its lines from the file.
+/// Without the writer, the lines are written at once at this size.
+const WAKE_BYTES: usize = 8 << 10;
+
+/// The name of the thread that writes the file.
+const WRITER: &str = "log writer";
+
 const STOPPED: &str = "[LOG] The log file can't be cut down, not logging more";
 
 /// `<config dir>/rust-dos/rust-dos.log`, e.g.
@@ -31,12 +53,35 @@ pub fn default_path() -> Option<PathBuf> {
     crate::config::user_dir().map(|d| d.join(FILE_NAME))
 }
 
-/// The log file. Its lines are behind a lock that a crash can take too
-/// (`report_crashes`), to write out the lines buffered before it and
-/// then its reason.
+/// The log file. A crash can write to it too (`report_crashes`): the
+/// lines queued before it, then its reason.
 pub struct LogFile {
-    lines: Arc<Mutex<Lines>>,
+    shared: Arc<Shared>,
+    /// The thread that writes the queued lines, if it could be started.
+    writer: Option<JoinHandle<()>>,
     path: PathBuf,
+}
+
+/// What the emulation thread, the writer and a crash share.
+struct Shared {
+    queue: Mutex<Queue>,
+    /// Wakes the writer: lines to write, or the log closes.
+    wake: Condvar,
+    /// The file. Whoever writes to it takes the queued lines while it
+    /// holds the file, so the lines go out in the order they came.
+    file: Mutex<Lines>,
+}
+
+/// The lines logged and not yet written.
+#[derive(Default)]
+struct Queue {
+    lines: Vec<String>,
+    /// Their bytes, with a newline each.
+    bytes: usize,
+    /// Whether the writer is asked to write them.
+    write: bool,
+    /// Whether the log closes: the writer writes what is left and ends.
+    closing: bool,
 }
 
 /// The file and what has been written to it.
@@ -74,18 +119,70 @@ impl LogFile {
             env!("CARGO_PKG_VERSION"),
             chrono::Local::now().format("%Y-%m-%d %H:%M:%S")
         ));
+        let shared = Arc::new(Shared {
+            queue: Mutex::new(Queue::default()),
+            wake: Condvar::new(),
+            file: Mutex::new(lines),
+        });
+        // Without the thread, `flush_soon` writes the lines itself.
+        let writer = {
+            let shared = Arc::clone(&shared);
+            std::thread::Builder::new()
+                .name(WRITER.into())
+                .spawn(move || shared.run_writer())
+                .ok()
+        };
         Ok(LogFile {
-            lines: Arc::new(Mutex::new(lines)),
+            shared,
+            writer,
             path: path.to_path_buf(),
         })
     }
 
+    /// Queue `line`. It is written when the log is next flushed, or by
+    /// the writer once `WAKE_BYTES` are queued, or at once, waiting for
+    /// the disk, when the queue is full.
     pub fn write_line(&mut self, line: &str) {
-        lock(&self.lines).write_line(line);
+        let threaded = self.writer_runs();
+        let mut queue = lock(&self.shared.queue);
+        queue.bytes += line.len() + 1;
+        queue.lines.push(line.to_string());
+        let full = if threaded { QUEUE_LIMIT } else { WAKE_BYTES };
+        if queue.bytes >= full {
+            drop(queue);
+            self.flush();
+        } else if threaded && queue.bytes >= WAKE_BYTES && !queue.write {
+            queue.write = true;
+            self.shared.wake.notify_one();
+        }
     }
 
+    /// Whether the writer thread runs: it may have failed to start, or
+    /// ended in a panic, and then the lines are written here.
+    fn writer_runs(&self) -> bool {
+        self.writer
+            .as_ref()
+            .is_some_and(|writer| !writer.is_finished())
+    }
+
+    /// Write the queued lines to the file and wait until it has them:
+    /// before what may end the program, so they survive it.
     pub fn flush(&mut self) {
-        lock(&self.lines).flush();
+        self.shared.write_out();
+    }
+
+    /// Have the writer write the queued lines, without waiting for it:
+    /// the emulation thread's flush, once a frame.
+    pub fn flush_soon(&mut self) {
+        if !self.writer_runs() {
+            self.flush();
+            return;
+        }
+        let mut queue = lock(&self.shared.queue);
+        if !queue.lines.is_empty() && !queue.write {
+            queue.write = true;
+            self.shared.wake.notify_one();
+        }
     }
 
     /// Have a crash write its reason to this log: a panic's message and
@@ -95,16 +192,112 @@ impl LogFile {
     /// and the reason, if any was printed, went to a console window that
     /// closed with the program.
     pub fn report_crashes(&self) {
-        crash::report_to(Arc::downgrade(&self.lines), self.path.clone());
+        crash::report_to(Arc::downgrade(&self.shared), self.path.clone());
     }
 }
 
-/// The lines, also after a panic while they were locked: a log line is
-/// worth more than what the panic left half written.
-fn lock(lines: &Mutex<Lines>) -> std::sync::MutexGuard<'_, Lines> {
-    lines
+impl Drop for LogFile {
+    /// Write what is queued, and end the writer.
+    fn drop(&mut self) {
+        lock(&self.shared.queue).closing = true;
+        self.shared.wake.notify_one();
+        if let Some(writer) = self.writer.take() {
+            let _ = writer.join();
+        }
+        // What a writer that panicked left.
+        self.shared.write_out();
+    }
+}
+
+impl Shared {
+    /// The writer thread: write the lines whenever asked, until the log
+    /// closes.
+    fn run_writer(&self) {
+        loop {
+            let closing = {
+                let mut queue = lock(&self.queue);
+                while !queue.write && !queue.closing {
+                    queue = self
+                        .wake
+                        .wait(queue)
+                        .unwrap_or_else(|poisoned| poisoned.into_inner());
+                }
+                queue.write = false;
+                queue.closing
+            };
+            self.write_out();
+            if closing {
+                return;
+            }
+        }
+    }
+
+    /// Write the queued lines to the file and flush it.
+    fn write_out(&self) {
+        let mut file = lock(&self.file);
+        let lines = take(&mut lock(&self.queue));
+        for line in &lines {
+            file.write_line(line);
+        }
+        file.flush();
+    }
+
+    /// A crash's `line`: write it after the queued lines, and flush. The
+    /// crash may have come while the file was being written, on this
+    /// thread or by the writer, whose write may wait for the disk. So
+    /// this waits for the file a moment at most, and not at all on the
+    /// writer's own thread, and leaves the log as it is when it can't
+    /// have it. A queue it can't have, held by a thread that crashed
+    /// while it queued a line, keeps its lines: the crash's line is
+    /// written without them, and they follow it if the program goes on.
+    fn write_crash(&self, line: &str) {
+        const CRASH_WAIT: Duration = Duration::from_secs(2);
+        let on_writer = std::thread::current().name() == Some(WRITER);
+        let wait = if on_writer {
+            Duration::ZERO
+        } else {
+            CRASH_WAIT
+        };
+        let Some(mut file) = try_lock_for(&self.file, wait) else {
+            return;
+        };
+        if let Some(mut queue) = try_lock_for(&self.queue, wait) {
+            let lines = take(&mut queue);
+            drop(queue);
+            for line in &lines {
+                file.write_line(line);
+            }
+        }
+        file.write_line(line);
+        file.flush();
+    }
+}
+
+/// The queued lines, which leave the queue.
+fn take(queue: &mut Queue) -> Vec<String> {
+    queue.bytes = 0;
+    std::mem::take(&mut queue.lines)
+}
+
+/// What `mutex` guards, also after a panic while it was locked: a log
+/// line is worth more than what the panic left half written.
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// The same, waiting at most `wait` for it, or None.
+fn try_lock_for<T>(mutex: &Mutex<T>, wait: Duration) -> Option<MutexGuard<'_, T>> {
+    let start = Instant::now();
+    loop {
+        match mutex.try_lock() {
+            Ok(guard) => return Some(guard),
+            Err(TryLockError::Poisoned(poisoned)) => return Some(poisoned.into_inner()),
+            Err(TryLockError::WouldBlock) if start.elapsed() >= wait => return None,
+            Err(TryLockError::WouldBlock) => std::thread::sleep(Duration::from_millis(1)),
+        }
+    }
 }
 
 impl Lines {
@@ -247,6 +440,142 @@ mod tests {
         assert!(text.starts_with("rust-dos "), "{text}");
         assert!(text.ends_with("[DOS] new run\n"), "{text}");
         assert!(!text.contains("old run"), "{text}");
+    }
+
+    /// Run `act` on `log` in a thread of its own while the file waits
+    /// for the disk (it is held, as a write that waits for a slow or busy
+    /// disk holds it): whether `act` came back within `wait`, and the
+    /// log, once the file is free again.
+    fn act_while_the_disk_waits(
+        log: LogFile,
+        wait: Duration,
+        act: fn(&mut LogFile),
+    ) -> (bool, LogFile) {
+        let (done, came_back) = std::sync::mpsc::channel();
+        let shared = Arc::clone(&log.shared);
+        let held = lock(&shared.file);
+        let emulation = std::thread::spawn(move || {
+            let mut log = log;
+            act(&mut log);
+            let _ = done.send(());
+            log
+        });
+        let returned = came_back.recv_timeout(wait).is_ok();
+        drop(held);
+        (returned, emulation.join().unwrap())
+    }
+
+    /// The text of the file at `path` once it ends with `end`, or after
+    /// a few seconds as it is then.
+    fn text_once_it_ends_with(path: &Path, end: &str) -> String {
+        let start = Instant::now();
+        loop {
+            let text = fs::read_to_string(path).unwrap();
+            if text.ends_with(end) || start.elapsed() > Duration::from_secs(5) {
+                return text;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    #[test]
+    fn logging_does_not_wait_for_the_disk() {
+        let path = temp_path("busy-disk");
+        let log = LogFile::create(&path).unwrap();
+        // More than a buffer's worth, as a program whose calls are logged
+        // every second gives.
+        let (returned, log) = act_while_the_disk_waits(log, Duration::from_secs(3), |log| {
+            for i in 0..2000 {
+                log.write_line(&format!(
+                    "[W32] 0041E8D1: USER32.PeekMessageA x{i} more in 1.0 s"
+                ));
+            }
+        });
+        drop(log);
+        let text = fs::read_to_string(&path).unwrap();
+        fs::remove_file(&path).unwrap();
+        assert!(returned, "logging waited for the file");
+        assert!(text.ends_with("x1999 more in 1.0 s\n"), "{text}");
+        assert_eq!(text.lines().count(), 2001);
+    }
+
+    #[test]
+    fn the_frames_flush_does_not_wait_for_the_disk_and_the_lines_follow() {
+        let path = temp_path("flush-soon");
+        let log = LogFile::create(&path).unwrap();
+        let (returned, mut log) = act_while_the_disk_waits(log, Duration::from_secs(3), |log| {
+            log.write_line("[DOS] a frame's line");
+            log.flush_soon();
+        });
+        assert!(returned, "the frame's flush waited for the file");
+        // The writer writes it, with the log still open.
+        let text = text_once_it_ends_with(&path, "[DOS] a frame's line\n");
+        assert!(text.ends_with("[DOS] a frame's line\n"), "{text}");
+        log.write_line("[DOS] the next frame's");
+        log.flush_soon();
+        let text = text_once_it_ends_with(&path, "[DOS] the next frame's\n");
+        assert!(text.ends_with("line\n[DOS] the next frame's\n"), "{text}");
+        drop(log);
+        fs::remove_file(&path).unwrap();
+    }
+
+    #[test]
+    fn a_buffers_worth_of_lines_is_written_before_the_frames_flush() {
+        let path = temp_path("wake");
+        let mut log = LogFile::create(&path).unwrap();
+        // Twice `WAKE_BYTES` of lines, in a frame that hangs before its
+        // flush.
+        let line = format!("[W32] {}", "x".repeat(57));
+        for _ in 0..2 * WAKE_BYTES / 64 {
+            log.write_line(&line);
+        }
+        let start = Instant::now();
+        let mut len = 0;
+        while len < WAKE_BYTES as u64 && start.elapsed() < Duration::from_secs(5) {
+            std::thread::sleep(Duration::from_millis(10));
+            len = fs::metadata(&path).unwrap().len();
+        }
+        drop(log);
+        fs::remove_file(&path).unwrap();
+        assert!(len >= WAKE_BYTES as u64, "{len} bytes written");
+    }
+
+    #[test]
+    fn a_full_queue_waits_for_the_disk() {
+        let path = temp_path("full-queue");
+        let log = LogFile::create(&path).unwrap();
+        // 3 MB of lines, three times what the queue holds.
+        let (returned, log) = act_while_the_disk_waits(log, Duration::from_millis(500), |log| {
+            for i in 0..30_000 {
+                log.write_line(&format!("[W32] {i:05} {}", "x".repeat(88)));
+            }
+        });
+        assert!(!returned, "the queue grew past its limit");
+        drop(log);
+        let text = fs::read_to_string(&path).unwrap();
+        fs::remove_file(&path).unwrap();
+        // Every line, in order.
+        assert_eq!(text.lines().count(), 30_001);
+        let numbers: Vec<&str> = text.lines().skip(1).map(|l| &l[6..11]).collect();
+        assert!(numbers.windows(2).all(|w| w[0] < w[1]), "out of order");
+    }
+
+    #[test]
+    fn the_queued_lines_are_written_in_order_when_the_log_closes() {
+        let path = temp_path("close");
+        let mut log = LogFile::create(&path).unwrap();
+        log.write_line("[DOS] one");
+        log.flush_soon();
+        log.write_line("[DOS] two");
+        log.flush();
+        log.write_line("[DOS] three");
+        drop(log);
+        let text = fs::read_to_string(&path).unwrap();
+        fs::remove_file(&path).unwrap();
+        assert!(
+            text.ends_with("\n[DOS] one\n[DOS] two\n[DOS] three\n"),
+            "{text}"
+        );
     }
 
     #[test]

@@ -1,0 +1,324 @@
+{
+ "cycles": 150000,
+ "start_time": "2000-12-01 12:00:00",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "voodoo3": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.voodoo.opengl",
+    false
+   ],
+   "audio_peak": true,
+   "answers": {
+    "/api/status": [
+     "program",
+     "video.width",
+     "video.height",
+     "video.voodoo.triangles",
+     "activity.flips"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 7000,
+   "shot": "s007000"
+  },
+  {
+   "ms": 8000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 0,
+     "dy": -28
+    }
+   ]
+  },
+  {
+   "ms": 8500,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "down"
+    }
+   ]
+  },
+  {
+   "ms": 8700,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "up"
+    }
+   ]
+  },
+  {
+   "ms": 10000,
+   "shot": "s010000"
+  },
+  {
+   "ms": 11500,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 1,
+     "dy": 0
+    }
+   ]
+  },
+  {
+   "ms": 12000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "down"
+    }
+   ]
+  },
+  {
+   "ms": 12200,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "up"
+    }
+   ]
+  },
+  {
+   "ms": 13500,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 0,
+     "dy": 9
+    }
+   ]
+  },
+  {
+   "ms": 14000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "down"
+    }
+   ]
+  },
+  {
+   "ms": 14200,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "up"
+    }
+   ]
+  },
+  {
+   "ms": 15500,
+   "shot": "s015500",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 0,
+     "dy": -26
+    }
+   ]
+  },
+  {
+   "ms": 16000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "down"
+    }
+   ]
+  },
+  {
+   "ms": 16200,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "up"
+    }
+   ]
+  },
+  {
+   "ms": 17500,
+   "shot": "s017500",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 145,
+     "dy": 34
+    }
+   ]
+  },
+  {
+   "ms": 18000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "down"
+    }
+   ]
+  },
+  {
+   "ms": 18200,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "up"
+    }
+   ]
+  },
+  {
+   "ms": 19000,
+   "shot": "s019000",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 74,
+     "dy": 198
+    }
+   ]
+  },
+  {
+   "ms": 19500,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "down"
+    }
+   ]
+  },
+  {
+   "ms": 19700,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "up"
+    }
+   ]
+  },
+  {
+   "ms": 21000,
+   "shot": "s021000"
+  },
+  {
+   "ms": 21500,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "down"
+    }
+   ]
+  },
+  {
+   "ms": 21700,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "up"
+    }
+   ]
+  },
+  {
+   "ms": 23000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": -220,
+     "dy": -231
+    }
+   ]
+  },
+  {
+   "ms": 23500,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "down"
+    }
+   ]
+  },
+  {
+   "ms": 23700,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "up"
+    }
+   ]
+  },
+  {
+   "ms": 25000,
+   "shot": "s025000",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 214,
+     "dy": 237
+    }
+   ]
+  },
+  {
+   "ms": 25500,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "down"
+    }
+   ]
+  },
+  {
+   "ms": 25700,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "up"
+    }
+   ]
+  },
+  {
+   "ms": 34000,
+   "shot": "s034000"
+  },
+  {
+   "ms": 60000,
+   "shot": "s060000"
+  },
+  {
+   "ms": 120000,
+   "shot": "s120000"
+  },
+  {
+   "ms": 135000,
+   "shot": "s135000"
+  },
+  {
+   "ms": 200000,
+   "shot": "s200000"
+  }
+ ]
+}

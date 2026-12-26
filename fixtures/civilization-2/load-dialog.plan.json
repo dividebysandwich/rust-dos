@@ -1,0 +1,126 @@
+{
+ "cycles": 150000,
+ "start_time": "1996-06-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "game": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga"
+   ],
+   "audio_peak": true,
+   "answers": {
+    "/api/status": [
+     "program",
+     "video.width",
+     "video.height"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 20000,
+   "shot": "s020000",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 207,
+     "y": 282
+    },
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 207,
+     "y": 282
+    }
+   ]
+  },
+  {
+   "ms": 26000,
+   "shot": "s026000",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 119,
+     "y": 300
+    },
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 119,
+     "y": 300
+    }
+   ]
+  },
+  {
+   "ms": 27000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 320,
+     "y": 334
+    },
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 320,
+     "y": 334
+    }
+   ]
+  },
+  {
+   "ms": 130000,
+   "shot": "s130000",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 447,
+     "y": 378
+    },
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 447,
+     "y": 378
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 475,
+     "y": 461
+    },
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 475,
+     "y": 461
+    }
+   ]
+  },
+  {
+   "ms": 136000,
+   "shot": "s136000"
+  }
+ ]
+}

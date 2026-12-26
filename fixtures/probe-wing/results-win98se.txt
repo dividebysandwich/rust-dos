@@ -1,0 +1,102 @@
+# First boot: WinG's files next to the probe, then in SYSTEM
+== start, GetVersion 070A5F03
+display: BITSPIXEL 8 PLANES 1 RASTERCAPS EFB9
+SYSTEM.INI [boot] display.drv=pnpdrvr.drv
+WIN.INI [WinG] before:
+LoadLibrary(WING.DLL) gave 0
+WIN.INI [WinG] after:
+== end
+== start, GetVersion 070A5F03
+display: BITSPIXEL 8 PLANES 1 RASTERCAPS EFB9
+SYSTEM.INI [boot] display.drv=pnpdrvr.drv
+WIN.INI [WinG] before:
+LoadLibrary(WING.DLL) gave 0
+WIN.INI [WinG] after:
+== end
+== start, GetVersion 070A5F03
+display: BITSPIXEL 8 PLANES 1 RASTERCAPS EFB9
+SYSTEM.INI [boot] display.drv=pnpdrvr.drv
+WIN.INI [WinG] before:
+LoadLibrary(WING.DLL) gave 0
+WIN.INI [WinG] after:
+== end
+== start, GetVersion 070A5F03
+display: BITSPIXEL 8 PLANES 1 RASTERCAPS EFB9
+SYSTEM.INI [boot] display.drv=pnpdrvr.drv
+WIN.INI [WinG] before:
+LoadLibrary(WING.DLL) gave 0
+WIN.INI [WinG] after:
+== end
+# Second boot: after the game's own install; 8 bits, then 16 after a restart
+== start, GetVersion 070A5F03
+display: BITSPIXEL 8 PLANES 1 RASTERCAPS EFB9
+SYSTEM.INI [boot] display.drv=pnpdrvr.drv
+WIN.INI [WinG] before:
+WING.DLL loaded from C:\WINDOWS\SYSTEM\WING.DLL
+ordinal 1002 at 2FAF027A
+call 1: returned 1
+  biSize 00000028 biWidth 00000001 biHeight 00000001 (1)
+  biPlanes 0001 biBitCount 0008 biCompression 00000000
+  biSizeImage 00000000 biXPels 00000000 biYPels 00000000
+  biClrUsed 00000000 biClrImportant 00000000 color0 55555555
+call 2: returned 1
+  biSize 00000028 biWidth 00000001 biHeight 00000001 (1)
+  biPlanes 0001 biBitCount 0008 biCompression 00000000
+  biSizeImage 00000000 biXPels 00000000 biYPels 00000000
+  biClrUsed 00000000 biClrImportant 00000000 color0 55555555
+WIN.INI [WinG] after:
+== end
+== start, GetVersion 070A5F03
+display: BITSPIXEL 8 PLANES 1 RASTERCAPS EFB9
+SYSTEM.INI [boot] display.drv=pnpdrvr.drv
+WIN.INI [WinG] before:
+WING.DLL loaded from C:\WINDOWS\SYSTEM\WING.DLL
+ordinal 1002 at 0DFF027A
+call 1: returned 1
+  biSize 00000028 biWidth 00000001 biHeight 00000001 (1)
+  biPlanes 0001 biBitCount 0008 biCompression 00000000
+  biSizeImage 00000000 biXPels 00000000 biYPels 00000000
+  biClrUsed 00000000 biClrImportant 00000000 color0 55555555
+call 2: returned 1
+  biSize 00000028 biWidth 00000001 biHeight 00000001 (1)
+  biPlanes 0001 biBitCount 0008 biCompression 00000000
+  biSizeImage 00000000 biXPels 00000000 biYPels 00000000
+  biClrUsed 00000000 biClrImportant 00000000 color0 55555555
+WIN.INI [WinG] after:
+== end
+== start, GetVersion 070A5F03
+display: BITSPIXEL 16 PLANES 1 RASTERCAPS EEB9
+SYSTEM.INI [boot] display.drv=pnpdrvr.drv
+WIN.INI [WinG] before:
+WING.DLL loaded from C:\WINDOWS\SYSTEM\WING.DLL
+ordinal 1002 at 0E4F027A
+call 1: returned 1
+  biSize 00000028 biWidth 00000001 biHeight 00000001 (1)
+  biPlanes 0001 biBitCount 0008 biCompression 00000000
+  biSizeImage 00000000 biXPels 00000000 biYPels 00000000
+  biClrUsed 00000000 biClrImportant 00000000 color0 55555555
+call 2: returned 1
+  biSize 00000028 biWidth 00000001 biHeight 00000001 (1)
+  biPlanes 0001 biBitCount 0008 biCompression 00000000
+  biSizeImage 00000000 biXPels 00000000 biYPels 00000000
+  biClrUsed 00000000 biClrImportant 00000000 color0 55555555
+WIN.INI [WinG] after:
+== end
+== start, GetVersion 070A5F03
+display: BITSPIXEL 16 PLANES 1 RASTERCAPS EEB9
+SYSTEM.INI [boot] display.drv=pnpdrvr.drv
+WIN.INI [WinG] before:
+WING.DLL loaded from C:\WINDOWS\SYSTEM\WING.DLL
+ordinal 1002 at 0E6F027A
+call 1: returned 1
+  biSize 00000028 biWidth 00000001 biHeight 00000001 (1)
+  biPlanes 0001 biBitCount 0008 biCompression 00000000
+  biSizeImage 00000000 biXPels 00000000 biYPels 00000000
+  biClrUsed 00000000 biClrImportant 00000000 color0 55555555
+call 2: returned 1
+  biSize 00000028 biWidth 00000001 biHeight 00000001 (1)
+  biPlanes 0001 biBitCount 0008 biCompression 00000000
+  biSizeImage 00000000 biXPels 00000000 biYPels 00000000
+  biClrUsed 00000000 biClrImportant 00000000 color0 55555555
+WIN.INI [WinG] after:
+== end

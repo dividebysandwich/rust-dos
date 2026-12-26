@@ -18,6 +18,7 @@
 pub(crate) mod builtin;
 mod ddeml;
 pub(crate) mod comm;
+mod dispdib;
 pub mod dos;
 pub(crate) mod dpmi;
 pub(crate) mod flat;
@@ -29,19 +30,29 @@ mod kernel;
 pub(crate) mod ldt;
 mod local;
 mod lz;
+mod icm;
+mod mcidrv;
 mod message;
 mod misc;
+pub(crate) use misc::bitmap_freed;
+mod notify;
 pub(crate) mod module;
 mod ole2;
 mod ole2disp;
+mod olesvr;
 pub(crate) mod resource;
 mod setupx;
+pub(crate) mod shapes;
+mod storage;
 pub mod task;
+mod thhook;
 pub(crate) mod thunk;
 mod typelib;
 mod typelib_invoke;
 pub(crate) mod universal;
 mod user;
+mod vdd;
+mod vfw;
 
 pub use builtin::{function_name, trap_name};
 
@@ -56,7 +67,8 @@ use std::collections::BTreeMap;
 pub use global::Arena;
 pub use ldt::Ldt;
 pub use misc::{
-    Mmsystem, call_queued16, cancel_timer_calls16, header_data, header16, queue_call16,
+    Mmsystem, call_queued16, cancel_timer_calls16, header_data, header16, interrupt_calls16,
+    queue_call16,
 };
 
 /// The Win16 tasks' state: the system's.
@@ -104,11 +116,14 @@ pub struct State {
     pub atoms: Vec<(String, u16)>,
     /// The transfer buffer's segment, in conventional memory (dos.rs).
     pub tb: u16,
-    /// WinG's bitmaps (misc.rs): each one's handle and the 16:16 pointer
-    /// to its bits.
+    /// The DIB sections, WinG's bitmaps among them, whose bits 16-bit code
+    /// has a pointer to (misc.rs): each one's handle and that 16:16
+    /// pointer.
     pub wing_bitmaps: Vec<(u32, u32)>,
     /// MMSYSTEM's wave headers and callback calls (misc.rs).
     pub mmsystem: Mmsystem,
+    /// The callbacks and open codecs of MSVIDEO.
+    pub icm: crate::savestate::Since<{ icm::SAVED }, icm::Manager>,
     /// The blocks of linear memory DPMI function 0501h gave, by their
     /// addresses (their handles).
     pub dpmi_blocks: Vec<u32>,
@@ -134,17 +149,55 @@ pub struct State {
     pub clients: Vec<flat::Client>,
     pub aliases: Vec<flat::Alias>,
     pub links: Vec<flat::Link>,
+    /// The calls of 32-bit targets 16-bit code made through those thunks
+    /// that are under way (flat.rs).
+    pub backs: crate::savestate::Since<{ flat::SL_SAVED }, Vec<flat::Back>>,
     /// The serial ports open (comm.rs).
     pub comm: Vec<comm::Port>,
     /// What the 16-bit OLE modules keep (ole2.rs).
     pub ole: crate::savestate::Since<{ ole2::OLE16 }, ole2::Ole16>,
+    /// The loaders of self-loading modules that run, and the imports
+    /// that wait for them (module.rs).
+    pub loaders: crate::savestate::Since<{ module::LOADERS_SAVED }, module::Loaders>,
+    /// The 16-bit OLESVR's servers and documents, whose objects are 16:16
+    /// pointers (olesvr.rs).
+    pub olesvr: crate::savestate::Since<
+        { olesvr::OLESVR16_SAVED },
+        crate::win32::olesvr32::Servers,
+    >,
     /// The Universal Thunks and their selectors (universal.rs).
     pub universal: crate::savestate::Since<{ universal::UT_SAVED }, universal::Universal>,
     /// SETUPX's open INF files, LDIDs and copy queue (setupx.rs).
     pub setupx: crate::savestate::Since<{ setupx::SETUPX_SAVED }, setupx::Setupx>,
+    /// TOOLHELP's notification callbacks (notify.rs).
+    pub notifications: crate::savestate::Since<{ notify::NOTIFY_SAVED }, Vec<notify::Notification>>,
     /// The exit code of the last task that ended other than a client's,
     /// which the Win16 process ends with when a client outlived it.
     pub exit_code: u16,
+    /// The Win32 programs that tasks started with WinExec, LoadModule or
+    /// DOS's EXEC and that still run, with their modules' 16-bit handles
+    /// (`task::alias_win32`).
+    pub exec32: crate::savestate::Since<{ task::EXEC32_SAVED }, Vec<task::Exec32>>,
+    /// Whether the process has Windows 3.1's VMM, which a task with the
+    /// shim `Win31Vmm` gave it (`task::win31_vmm`).
+    pub win31_vmm: crate::savestate::Since<{ task::TASK_SHIMS_SAVED }, bool>,
+    /// The thread id of the task that ran last, or 0 before any ran: whose
+    /// debug registers every task gets when Windows 3.1's VMM comes and no
+    /// task runs, the first live task's with 0 (`task::win31_vmm`).
+    pub last_task: crate::savestate::Since<{ task::TASK_SHIMS_SAVED }, u32>,
+    /// The control word a program gave WIN87EM last, which the module has
+    /// one of for all tasks (`misc::fp_math`), or None since it was loaded.
+    pub em_control: crate::savestate::Since<{ misc::EM_CONTROL_SAVED }, Option<u16>>,
+    /// Which command tables the MCI drivers have loaded, from number 1
+    /// (`misc::mci_load_command_resource`).
+    pub mci_tables: crate::savestate::Since<{ misc::MCI_TABLES_SAVED }, Vec<bool>>,
+    /// The global blocks of the icons and cursors that programs locked
+    /// (shapes.rs).
+    pub shapes: crate::savestate::Since<{ shapes::SHAPES_SAVED }, Vec<shapes::Shape>>,
+    /// The linear address of THHOOK's selector table, once KERNEL has
+    /// made it, or 0 (thhook.rs). A state doesn't keep it: it is found
+    /// again after a load.
+    pub thhook_table: u32,
 }
 
 /// A loaded NE module: a program or a DLL, or one of the system's.
@@ -179,11 +232,11 @@ pub struct Module16 {
     /// The header's flags, and the version of Windows it expects.
     pub flags: u16,
     pub expected_version: u16,
-    /// The resources LoadResource loaded: (resource handle, block).
+    /// The resources LoadResource loaded: (resource handle, block), and
+    /// (resource handle, 0) for a PRELOAD resource once it has been read.
     pub loaded: Vec<(u16, u16)>,
-    /// Whether it loads its own segments and its loader hasn't run yet
-    /// (module.rs): its database's segment table has the segments the
-    /// loader made.
+    /// Whether it loads its own segments and its loader hasn't started
+    /// yet (module.rs).
     pub unbooted: bool,
     /// For a system module whose code segment is from an older table, of
     /// a state that was loaded (`builtin::mend_order`): the offset of each
@@ -251,6 +304,12 @@ pub struct Task16 {
         { crate::win32::directories::DIRECTORIES_SAVED },
         Option<crate::win32::directories::Directories>,
     >,
+    /// The compatibility shims it runs with (win32/shims): the Win16
+    /// process's, which the `windows_shims` setting gave it, and those of
+    /// the game fixes for its program's file. Empty for a task that runs
+    /// a Win32 process's 16-bit calls.
+    pub shims:
+        crate::savestate::Since<{ task::TASK_SHIMS_SAVED }, crate::win32::shims::Shims>,
 }
 
 /// A switch between a task's 16-bit and 32-bit code (thunk.rs).
@@ -362,6 +421,75 @@ fn current_tid(cpu: &Cpu) -> Option<u32> {
     crate::win32::running(cpu)?.current_thread().map(|t| t.id)
 }
 
+/// Whether the running thread is a task with the shim `shim`
+/// (`Task16::shims`, win32/shims).
+pub fn has_task_shim(cpu: &Cpu, shim: crate::win32::shims::Shim) -> bool {
+    current_task(cpu).is_some_and(|i| cpu.bus.win32.win16.tasks[i].shims.has(shim))
+}
+
+/// Whether the thread `tid` is a Win16 task that hasn't ended and has
+/// the shim `shim`, as a timer's owner is checked where another thread
+/// runs.
+pub fn thread_has_task_shim(
+    win32: &crate::win32::Win32,
+    tid: u32,
+    shim: crate::win32::shims::Shim,
+) -> bool {
+    win32
+        .win16
+        .tasks
+        .iter()
+        .any(|t| t.tid == tid && t.exit_code.is_none() && t.shims.has(shim))
+}
+
+/// The time stamp `ms`, in milliseconds since Windows started
+/// (`idle::windows_millis`), as the running task finds it: Windows 3.1's
+/// milliseconds at that time of the machine's clock
+/// (`idle::win31_millis`) for a task with the shim `Win31Ticks`, so that
+/// a message's time and GetMessageTime never run ahead of the
+/// GetTickCount it reads (win32/shims/win31.rs), and `ms` for others. A
+/// time before Windows started, such as the 0 GetMessageTime gives before
+/// the first message, is the start of Windows 3.1's count, where going
+/// back past 0 would make it some four billion milliseconds.
+pub fn task_time(cpu: &Cpu, ms: u32) -> u32 {
+    if has_task_shim(cpu, crate::win32::shims::Shim::Win31Ticks) {
+        let machine = ms.saturating_sub(crate::idle::uptime_ms(cpu) as u32);
+        crate::idle::win31_millis(machine as u64 * 1000) as u32
+    } else {
+        ms
+    }
+}
+
+/// A time `ms` that the running task gives back, in a MSG16, in
+/// milliseconds since Windows started (`idle::windows_millis`): for a
+/// task with the shim `Win31Ticks`, whose times are Windows 3.1's
+/// milliseconds, the first millisecond of their tick
+/// (`idle::win31_millis_start`), so that `task_time` gives the task the
+/// same time again, and `ms` for others.
+pub fn task_time32(cpu: &Cpu, ms: u32) -> u32 {
+    if has_task_shim(cpu, crate::win32::shims::Shim::Win31Ticks) {
+        let machine = crate::idle::win31_millis_start(ms as u64);
+        (machine + crate::idle::uptime_ms(cpu)) as u32
+    } else {
+        ms
+    }
+}
+
+/// The milliseconds since Windows started (`idle::windows_millis`), as
+/// the running task's GetTickCount gives them, without the idle
+/// detection's record of a read (`idle::tick_count`): Windows 3.1's for a
+/// task with the shim `Win31Ticks`. A Win16 timer's callback gets this
+/// time, as Windows 3.1's DispatchMessage passes it GetTickCount's
+/// (Microsoft KB Q81592).
+pub fn task_now(cpu: &Cpu) -> u32 {
+    let micros = cpu.bus.clock.now_micros();
+    if has_task_shim(cpu, crate::win32::shims::Shim::Win31Ticks) {
+        crate::idle::win31_millis(micros) as u32
+    } else {
+        crate::idle::windows_millis(crate::idle::uptime_ms(cpu), micros)
+    }
+}
+
 /// The task the running thread is, if it is one.
 pub fn current_task(cpu: &Cpu) -> Option<usize> {
     if !in_win16(cpu) {
@@ -402,6 +530,7 @@ pub fn is_task(win32: &crate::win32::Win32, tid: u32) -> bool {
 pub use ddeml::free_dde_copy;
 pub use kernel::{atom_name, atom_of};
 pub use message::send_message_slot;
+pub use user::dialog_hook32;
 
 /// The bytes of the global block `handle`, as a 16-bit program passes
 /// one in a DDE message: None if it isn't a block that is there.
@@ -445,8 +574,15 @@ pub fn in_16bit_code(cpu: &Cpu) -> bool {
 }
 
 /// Run the system module's function `id`, whose stub 16-bit code called.
-pub fn call(cpu: &mut Cpu, id: u16) {
-    builtin::call(cpu, id);
+/// Their ids fit in 16 bits.
+pub fn call(cpu: &mut Cpu, id: u32) {
+    match u16::try_from(id) {
+        Ok(id) => builtin::call(cpu, id),
+        Err(_) => {
+            let what = format!("a call of the unknown 16-bit function {:06X}h", id);
+            crate::win32::fatal(cpu, &what, None);
+        }
+    }
 }
 
 /// Whether `ctx` is in 16-bit code of the Win16 process.
@@ -589,12 +725,16 @@ pub fn string(cpu: &Cpu, at: u32) -> String {
     crate::dosstr::from_bytes(&string_bytes(cpu, at, 0x1_0000))
 }
 
+const MSDOS_MODULE_SENTINEL: u16 = 1;
+
 /// The module whose handle is `handle`, or whose instance or one of
 /// whose segments' selectors or handles it is, as KERNEL's functions take
 /// any of them for a module.
 pub fn module_index(cpu: &Cpu, handle: u16) -> Option<usize> {
     let win16 = &cpu.bus.win32.win16;
-    if handle == 0 {
+    // The MSDOS sentinel is not a selector. Ignoring its low bit
+    // would match modules whose DGROUP or segment handle is absent.
+    if handle == 0 || handle == MSDOS_MODULE_SENTINEL {
         return None;
     }
     let sel = handle | 1;
@@ -645,10 +785,19 @@ pub fn expects_win3(cpu: &Cpu, pid: u32, instance: u32) -> bool {
 /// no task has that thread. The system's modules don't count, as in
 /// `expects_win3`.
 pub fn task_expects_win3(cpu: &Cpu, tid: u32) -> Option<bool> {
+    let m = task_module(cpu, tid)?;
+    Some(m.builtin.is_none() && m.expected_version < 0x0400)
+}
+
+/// Whether that task's program expects a version of Windows before 3.10.
+pub fn task_expects_win30(cpu: &Cpu, tid: u32) -> bool {
+    task_module(cpu, tid).is_some_and(|m| m.builtin.is_none() && m.expected_version < 0x030A)
+}
+
+fn task_module(cpu: &Cpu, tid: u32) -> Option<&Module16> {
     let win16 = &cpu.bus.win32.win16;
     let task = win16.tasks.iter().find(|t| t.tid == tid)?;
-    let m = win16.modules.iter().find(|m| m.handle == task.module)?;
-    Some(m.builtin.is_none() && m.expected_version < 0x0400)
+    win16.modules.iter().find(|m| m.handle == task.module)
 }
 
 crate::state_fields!(State {
@@ -686,8 +835,21 @@ crate::state_fields!(State {
     exit_code,
     comm,
     ole,
+    loaders,
+    olesvr,
     universal,
-    setupx
+    setupx,
+    notifications,
+    backs,
+    exec32,
+    win31_vmm,
+    last_task,
+    icm,
+    em_control,
+    mci_tables,
+    shapes
+} skip {
+    thhook_table
 });
 crate::state_fields!(Module16 {
     name,
@@ -734,7 +896,8 @@ crate::state_fields!(Task16 {
     yielding,
     vectors,
     inits,
-    directories
+    directories,
+    shims
 });
 crate::win32::state_variants!(Frame {
     To32 { ctx, post, data },

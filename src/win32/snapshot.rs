@@ -3,6 +3,7 @@
 //! plain structs that don't change as the machine runs on and don't
 //! depend on how the built-in Windows keeps them.
 
+use super::ddraw::system_lock;
 use super::object::{Kind, Objects};
 use super::{Context, ESP, Process, Win32, stubs};
 use crate::cpu::{Cpu, Seg};
@@ -10,7 +11,7 @@ use crate::cpu::{Cpu, Seg};
 /// The built-in Windows as it is.
 #[derive(Clone, Debug, Default)]
 pub struct Snapshot {
-    /// Whether PE programs run (the `win32` setting).
+    /// Whether PE programs run (the `builtin_windows` setting).
     pub enabled: bool,
     /// Whether a Win32 program runs.
     pub active: bool,
@@ -139,6 +140,9 @@ pub struct WaitInfo {
     pub timeout_ms: Option<u64>,
     /// The critical section it waits to enter, or 0.
     pub section: u32,
+    /// The thread that holds the system's lock it waits for
+    /// (`ddraw::system_lock`).
+    pub system_lock: Option<u32>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -259,7 +263,14 @@ fn process_info(
                     .collect(),
                 all: w.all,
                 timeout_ms: w.deadline.map(|d| d.saturating_sub(now).div_ceil(1000)),
-                section: w.section,
+                section: match w.section {
+                    system_lock::SECTION => 0,
+                    section => section,
+                },
+                system_lock: match w.section {
+                    system_lock::SECTION => system_lock::holder(win32),
+                    _ => None,
+                },
             });
             ThreadInfo {
                 id: thread.id,
@@ -271,11 +282,14 @@ fn process_info(
                 tib: thread.tib,
                 selector: thread.selector,
                 stack: thread.stack,
-                // The running thread's last error is the process's.
-                last_error: if current {
-                    process.last_error
-                } else {
-                    thread.last_error
+                last_error: match thread.tib {
+                    0 => 0,
+                    tib => super::loader::peek_32(
+                        &cpu.bus,
+                        &process.memory,
+                        tib + super::loader::TIB_LAST_ERROR,
+                    )
+                    .unwrap_or(0),
                 },
                 priority: thread.priority,
                 suspended: thread.suspended,
@@ -414,6 +428,10 @@ pub struct DirectDrawInfo {
     /// the batches the pipeline handed the card and the vertices of
     /// the primitives in them (`hal::toadforce::draw_screen`).
     pub screen_draws: [u64; 4],
+    /// The copies of textures a ToadForce's HAL made and their bytes,
+    /// and the palettes it wrote for textures sampled in place.
+    pub copies: [u64; 2],
+    pub palettes: u64,
     /// OpenGL's draws on a ToadForce by where they were transformed
     /// and lit, each count with its name: those the card took and
     /// their vertices, those it refused, and the processor's by reason

@@ -15,6 +15,7 @@ pub mod font;
 pub mod output;
 pub mod page;
 pub mod pdf;
+pub mod spool;
 
 use escp::Escp;
 use output::{Event, Output};
@@ -542,6 +543,27 @@ mod tests {
         let written = printer.last.clone().unwrap();
         let text = String::from_utf8_lossy(&std::fs::read(&written).unwrap()).to_string();
         assert!(text.contains("/Count 3"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The settings may be a game's: the programs in them aren't run, only
+    /// those of the user's own file (`config::host_code`), which a test
+    /// process has none of.
+    #[test]
+    fn programs_in_the_settings_are_not_run() {
+        let dir = temp_dir("open-with");
+        std::fs::create_dir_all(&dir).unwrap();
+        let ran = dir.join("ran");
+        let mut settings = settings(PrinterOutput::Pdf, &dir);
+        settings.open_with = Some(format!("echo x > \"{}\" &", ran.display()));
+        let mut printer = Printer::new(settings);
+        for &b in b"One" {
+            strobe(&mut printer, b);
+        }
+        assert_eq!(printer.finish().len(), 1);
+        // It would run on its own.
+        std::thread::sleep(std::time::Duration::from_millis(1500));
+        assert!(!ran.exists());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

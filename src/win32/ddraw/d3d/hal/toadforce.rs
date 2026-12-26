@@ -29,25 +29,31 @@
 //! The pipeline keeps the draws the card can't take (`can_transform`):
 //! blended and tweened vertices, clip status and extents the program
 //! reads back, a depth range outside 0 to 1, lights and values the
-//! card's commands lack, and screen vertices, which need no transform.
-//! Execute buffers and ProcessVertices are the pipeline's too. For
-//! those the pipeline has transformed, lit, clipped and culled the
-//! vertices, so the card gets screen vertices with the sets of texture
-//! coordinates the pipeline works out, one for each of the card's four
-//! stages up to the last with a texture (`Card::layout`). `Raster`
-//! collects them into `DRAW` commands and hands the card all of a
-//! batch's at once, which the card draws on its threads.
+//! card's commands lack, vertex fog by a w that isn't so many times z
+//! (Direct3D 5's, with the camera in the projection matrix), vertex fog
+//! of a Direct3D 6 device before its first world or view matrix, and
+//! screen vertices, which need no transform. Execute buffers and
+//! ProcessVertices are the pipeline's too. For those the pipeline has
+//! transformed, lit, clipped and culled the vertices, so the card gets
+//! screen vertices with the sets of texture coordinates the pipeline
+//! works out, one for each of the card's four stages up to the last with
+//! a texture (`Card::layout`). `Raster` collects them into `DRAW`
+//! commands and hands the card all of a batch's at once, which the card
+//! draws on its threads.
 //!
 //! A texture surface in video memory whose format and size the card
 //! takes is sampled where it is: `DEFINE_TEXTURE` names the surface's
 //! block and those of its mipmap levels, and the card reads them when
-//! it draws, so nothing is copied and nothing goes stale. Other
-//! textures (in system memory, palettized, of a size that is no power
-//! of two, or in a format the card lacks) are copied into blocks of
-//! video memory the HAL takes from DirectDraw, as they are when the
-//! card takes their format and as 8-8-8-8 otherwise. A copy is made
-//! again when its surface changed, and the least recently used ones
-//! make room when video memory is full.
+//! it draws, so nothing is copied and nothing goes stale. A palettized
+//! one is sampled there too, as the card's `P8`, through a copy of its
+//! palette in a block of video memory, one block for each set of
+//! entries it was drawn with (`paletted`). Other textures (in system
+//! memory, of a size that is no power of two, or in a format the card
+//! lacks) are copied into blocks of video memory the HAL takes from
+//! DirectDraw, as they are when the card takes their format and as
+//! 8-8-8-8 otherwise. A copy is made again when its surface changed,
+//! and the least recently used ones make room when video memory is
+//! full.
 
 use super::super::super::surface::{
     self, DDPF_ALPHAPIXELS, DDPF_FOURCC, DDPF_PALETTEINDEXED8, DDPF_RGB, DDPF_ZBUFFER, KEY_SRC_BLT,
@@ -60,8 +66,8 @@ use super::super::device::{
     TSS_ALPHAOP, TSS_COLOROP,
 };
 use super::super::pipeline::{
-    self, Blend, Layout, Matrix, Rasterizer, SHADE_FLAT, ScreenVertex, Setup,
-    Vertex, ViewMap,
+    self, Blend, FogBy, Layout, Matrix, Rasterizer, SHADE_FLAT, ScreenVertex, Setup, Vertex,
+    ViewMap,
 };
 use super::{Description, Fill};
 use crate::cpu::Cpu;
@@ -73,6 +79,7 @@ use crate::toadforce::level1::{
 };
 use crate::toadforce::{caps, regs};
 use crate::win32::screen;
+use std::collections::HashMap;
 
 mod direct;
 pub use direct::Source;
@@ -132,13 +139,79 @@ crate::state_fields!(Cached {
     texture
 });
 
+/// The HAL's copies in the order they were made, with the places of
+/// each surface's copies among them. A game keeps hundreds of copies,
+/// and every draw looks up those of its textures: by the surface, it
+/// doesn't go through all of them. A saved state has the copies alone.
+#[derive(Clone, Debug, Default)]
+pub struct Copies {
+    list: Vec<Cached>,
+    /// For each surface with copies, their places in `list`, in order.
+    by_surface: HashMap<u32, Vec<usize>>,
+}
+
+impl Copies {
+    /// The places of the copies of the surface `id`, in order.
+    fn of(&self, id: u32) -> &[usize] {
+        self.by_surface.get(&id).map_or(&[], Vec::as_slice)
+    }
+
+    fn push(&mut self, copy: Cached) {
+        let place = self.list.len();
+        self.by_surface.entry(copy.surface).or_default().push(place);
+        self.list.push(copy);
+    }
+
+    /// Take out the copies `gone` picks, keeping the others in order.
+    /// `cached` asks for a surface's old copies before it makes a new
+    /// one, and a texture copied for the first time has none: a call
+    /// that takes none leaves the places as they are.
+    fn take(&mut self, gone: impl Fn(&Cached) -> bool) -> Vec<Cached> {
+        let taken: Vec<Cached> = self.list.extract_if(.., |c| gone(c)).collect();
+        if !taken.is_empty() {
+            self.index();
+        }
+        taken
+    }
+
+    fn clear(&mut self) {
+        self.list.clear();
+        self.by_surface.clear();
+    }
+
+    /// The places of the copies in `list`. A surface's list of places is
+    /// emptied and filled again, so that letting a copy go doesn't make
+    /// every other surface's list anew.
+    fn index(&mut self) {
+        for places in self.by_surface.values_mut() {
+            places.clear();
+        }
+        for (place, copy) in self.list.iter().enumerate() {
+            self.by_surface.entry(copy.surface).or_default().push(place);
+        }
+        self.by_surface.retain(|_, places| !places.is_empty());
+    }
+}
+
+impl crate::savestate::State for Copies {
+    fn save(&self, w: &mut crate::savestate::Writer) {
+        self.list.save(w);
+    }
+
+    fn load(&mut self, r: &mut crate::savestate::Reader) -> crate::savestate::Result<()> {
+        self.list.load(r)?;
+        self.index();
+        Ok(())
+    }
+}
+
 /// What the HAL keeps between draws.
 #[derive(Clone, Debug, Default)]
 pub struct Hal {
     /// The process whose devices draw: the copies are in its video
     /// memory.
     pub pid: u32,
-    pub textures: Vec<Cached>,
+    pub textures: Copies,
     /// A count of binds, for the least recently used copy.
     pub clock: u32,
     /// What the card has of the HAL's state, as far as the HAL knows,
@@ -157,6 +230,10 @@ pub struct Hal {
     /// batches the pipeline handed the card (`Raster::finish`) and the
     /// vertices of their commands.
     pub screen_draws: [u64; 4],
+    /// The copies made (`cached`) and their bytes, and the palettes
+    /// written for textures sampled in place (`paletted`).
+    pub copies: [u64; 2],
+    pub palettes: u64,
     /// OpenGL's draws by where they were transformed and lit
     /// (`opengl32::tnl::count_names`).
     pub gl_draws: [u64; crate::win32::opengl32::tnl::COUNTS],
@@ -168,7 +245,7 @@ crate::state_fields!(Hal {
     pid,
     textures,
     clock
-} skip { told, binds, logged, taken, screen_draws, gl_draws, scratch });
+} skip { told, binds, logged, taken, screen_draws, copies, palettes, gl_draws, scratch });
 
 /// What the card was told, kept so that its two parts can't come apart.
 mod told {
@@ -203,6 +280,11 @@ mod told {
         /// Whether the HAL told the card anything yet.
         pub(super) fn known(&self) -> bool {
             self.sent.is_some()
+        }
+
+        /// The render target the card has, as far as the HAL knows.
+        pub(super) fn target(&self) -> Option<super::Target> {
+            self.sent.as_ref()?.target
         }
 
         /// The last bind, while the card's state is its.
@@ -273,9 +355,9 @@ pub struct Kept {
     /// Whether the card transforms the vertices.
     lit: bool,
     /// What a bind takes from the pipeline's setup for screen vertices:
-    /// the viewport, and the projection's last column (`RS_FOG_BY_W`).
+    /// the viewport, and what table fog goes by (`RS_FOG_BY_W`).
     view_map: ViewMap,
-    by_w: [f32; 4],
+    by_w: bool,
     /// The whole setup, for vertices the card transforms, and
     /// OpenGL's part of their state.
     setup: Option<Box<Setup>>,
@@ -284,6 +366,9 @@ pub struct Kept {
     /// each: the pixels a copy is of change without the objects' stamp
     /// (`State::surface_drawn`). 0 is no surface.
     copies: [(u32, u32); UNITS as usize],
+    /// The textures sampled in place through a palette's block
+    /// (`paletted`), and the block's start. 0 is no surface.
+    palettes: [(u32, u32); UNITS as usize],
     card: Card,
 }
 
@@ -292,13 +377,6 @@ pub struct Kept {
 /// tests are, so that every draw of every test checks that no input of
 /// a bind changes without its stamp.
 const CHECK_KEPT: bool = cfg!(debug_assertions);
-
-/// The projection's last column, which says whether w is the distance
-/// from the eye.
-fn by_w(setup: &Setup) -> [f32; 4] {
-    let p = &setup.projection;
-    [p[3], p[7], p[11], p[15]]
-}
 
 /// What `stamp` gives for the surface `id` now, 0 for none.
 fn stamp_of(st: &super::super::super::State, id: u32) -> u32 {
@@ -321,7 +399,7 @@ fn kept(cpu: &mut Cpu, d: &Device, setup: &Setup, lit: bool, gl: Option<&Gl>) ->
         && k.pid == pid
         && k.lit == lit
         && k.view_map == setup.view_map
-        && k.by_w == by_w(setup)
+        && k.by_w == d.fog_by_w(&setup.projection)
         && (!lit || k.setup.as_deref() == Some(setup))
         && k.gl.as_deref() == gl
         && k
@@ -331,12 +409,13 @@ fn kept(cpu: &mut Cpu, d: &Device, setup: &Setup, lit: bool, gl: Option<&Gl>) ->
     same.then_some(k.card)
 }
 
-/// A kept bind's draw counts as a use of the copies it draws with, as
-/// the bind it skips would have made it (`cached`): the clock moves on
-/// and the copies have its time. So the least recently used copy that
-/// `room` lets go of, and the clock and times a saved state has, are
-/// the same whether a draw found its bind kept or bound again, as
-/// debug builds do (`CHECK_KEPT`).
+/// A kept bind's draw counts as a use of the copies and the palettes'
+/// blocks it draws with, as the bind it skips would have made it
+/// (`cached`, `paletted`): the clock moves on and they have its time.
+/// So the least recently used copy that `room` or `paletted` lets go
+/// of, and the clock and times a saved state has, are the same whether
+/// a draw found its bind kept or bound again, as debug builds do
+/// (`CHECK_KEPT`).
 fn used_again(cpu: &mut Cpu) {
     let hal = hal(cpu);
     hal.clock = hal.clock.wrapping_add(1);
@@ -344,10 +423,27 @@ fn used_again(cpu: &mut Cpu) {
     let Some(k) = hal.told.kept() else {
         return;
     };
-    let copies = k.copies;
-    for c in hal.textures.iter_mut() {
-        if copies.iter().any(|&(id, _)| id != 0 && id == c.surface) {
-            c.used = clock;
+    let (copies, palettes) = (k.copies, k.palettes);
+    let textures = &mut hal.textures;
+    for (id, _) in copies.into_iter().filter(|&(id, _)| id != 0) {
+        // A surface in two stages has its copy marked twice, to the
+        // same time. The blocks of its palettes (`P8`) are no copy:
+        // `cached` marks only the copy.
+        for &place in textures.by_surface.get(&id).into_iter().flatten() {
+            let c = &mut textures.list[place];
+            if c.texture.format != Format::P8 {
+                c.used = clock;
+            }
+        }
+    }
+    // `paletted` marks the block of the palette it found, and none of
+    // the surface's others.
+    for (id, start) in palettes.into_iter().filter(|&(id, _)| id != 0) {
+        for &place in textures.by_surface.get(&id).into_iter().flatten() {
+            let c = &mut textures.list[place];
+            if c.texture.format == Format::P8 && c.start == start {
+                c.used = clock;
+            }
         }
     }
 }
@@ -360,6 +456,10 @@ pub struct Sent {
     /// The stage states of `states::STAGE`, in its order, a stage after
     /// another.
     stages: Vec<u32>,
+    /// What each stage's states in `stages` were made from: a bind
+    /// whose stage has the same has nothing to work out or send for
+    /// it (`StageInput`).
+    stage_inputs: [Option<StageInput>; caps::STAGES as usize],
     target: Option<Target>,
     viewport: Viewport,
     /// The texture each unit's handle is defined as, and whether the
@@ -371,6 +471,34 @@ pub struct Sent {
     /// draw that wraps nothing, as nearly every draw does, pays one
     /// comparison for the eight of them.
     wrap: [u8; 8],
+}
+
+/// What `stage_value` makes a stage's states of: the device's 32
+/// states of the stage, its Direct3D version, and the bind's
+/// `diffuse_alpha` (for the first stage) and `lit`. A stage's
+/// states are the same for the same input.
+///
+/// OpenGL's draws come with a new device stamp each (OPENGL32 joins
+/// the draws of one state before they reach the HAL), so their binds
+/// are never kept, but most of them change a stage or two, or none:
+/// this is what lets them skip the others.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct StageInput {
+    states: [u32; 32],
+    version: u32,
+    diffuse_alpha: bool,
+    lit: bool,
+}
+
+impl StageInput {
+    fn of(d: &Device, stage: u32, diffuse_alpha: bool, lit: bool) -> StageInput {
+        StageInput {
+            states: d.stage_states(stage),
+            version: d.version,
+            diffuse_alpha: diffuse_alpha && stage == 0,
+            lit,
+        }
+    }
 }
 
 /// What the HAL gives the card for the vertices the card transforms
@@ -404,6 +532,7 @@ impl Sent {
                         .map(move |def| states::stage_reset(def, stage))
                 })
                 .collect(),
+            stage_inputs: [None; caps::STAGES as usize],
             target: None,
             viewport: Viewport::default(),
             textures: Default::default(),
@@ -767,7 +896,7 @@ fn texture_format(f: &DdFormat) -> Option<Format> {
     }
     if f.flags & DDPF_PALETTEINDEXED8 != 0 {
         // A palette is DirectDraw's object, which the card can't read:
-        // these are copied with their colours.
+        // `paletted` gives the card a copy of it.
         return None;
     }
     if f.flags & DDPF_RGB == 0 {
@@ -832,7 +961,16 @@ fn target(cpu: &mut Cpu, d: &Device) -> Option<Target> {
         colour,
         depth: None,
     };
-    if let Some(z) = super::super::device::depth_buffer(cpu, d) {
+    // The target the card has took the checks below when it was set,
+    // and takes them again, as they look at nothing but the target and
+    // the card's memory, whose size doesn't change. Debug builds check
+    // it (`CHECK_KEPT`).
+    let had = hal(cpu).told.target();
+    let z = super::super::device::depth_buffer(cpu, d);
+    if z.is_none() && had == Some(target) && !CHECK_KEPT {
+        return Some(target);
+    }
+    if let Some(z) = z {
         let depth = in_card(cpu, z).and_then(|(offset, pitch)| {
             let s = state(cpu).surface(z)?;
             let format = depth_format(&s.format)?;
@@ -843,14 +981,28 @@ fn target(cpu: &mut Cpu, d: &Device) -> Option<Target> {
             })
         });
         let with = Target { depth, ..target };
+        if depth.is_some() && had == Some(with) && !CHECK_KEPT {
+            return Some(with);
+        }
         // The card has the last word on what it takes.
-        if depth.is_some() && takes(cpu, |w| encode::render_target(w, Some(&with))) {
+        let taken = depth.is_some() && takes(cpu, |w| encode::render_target(w, Some(&with)));
+        // `CHECK_KEPT`: the card takes the target it has again.
+        assert!(
+            taken || depth.is_none() || had != Some(with),
+            "the card's target {with:?} isn't taken again"
+        );
+        if taken {
             target = with;
         } else {
             undrawn(cpu, Undrawn::Depth, z);
         }
     }
-    takes(cpu, |w| encode::render_target(w, Some(&target))).then_some(target)
+    let taken = takes(cpu, |w| encode::render_target(w, Some(&target)));
+    assert!(
+        taken || had != Some(target),
+        "the card's target {target:?} isn't taken again"
+    );
+    taken.then_some(target)
 }
 
 /// Whether the card takes the command `build` writes, as far as its
@@ -863,11 +1015,17 @@ fn takes(cpu: &mut Cpu, build: impl FnOnce(&mut Vec<u32>)) -> bool {
     level1::decode(opcode, &words, memory).is_ok()
 }
 
-/// A state's value for the card: the device's, or the state's reset
-/// value when the device's is none the card takes.
+/// A state's value for the card: the device's, or, when the card
+/// doesn't take the device's value, 1 for a Boolean state and the
+/// state's reset value for any other.
 fn checked(def: &Def, value: u32) -> u32 {
     if def.kind.takes(value) {
         value
+    } else if matches!(def.kind, states::Kind::Bool) {
+        // Direct3D's Boolean render states are BOOLs, which a program
+        // may set to any nonzero value for TRUE, as the software and
+        // Voodoo HALs take them. The card's take only 0 or 1.
+        1
     } else {
         def.reset
     }
@@ -915,7 +1073,10 @@ fn render_value(
         RS_AMBIENTMATERIALSOURCE => source(2),
         RS_EMISSIVEMATERIALSOURCE => source(3),
         RS_FOGVERTEXMODE => setup.fog.map_or(0, |f| f.mode),
-        RS_RANGEFOGENABLE => setup.fog.is_some_and(|f| f.range) as u32,
+        RS_RANGEFOGENABLE => setup.fog.is_some_and(|f| f.by == FogBy::Range) as u32,
+        // The setup has the range in z of a device that fogs by w.
+        RS_FOGSTART if lit => setup.fog.map_or(d.state(def.id), |f| f.start.to_bits()),
+        RS_FOGEND if lit => setup.fog.map_or(d.state(def.id), |f| f.end.to_bits()),
         RS_CLIPPLANEENABLE => (1 << setup.planes.len().min(CLIP_PLANES)) - 1,
         // As many weights as the card's vertices have (`card_layout`).
         RS_VERTEXBLEND => blended(setup).map_or(0, |matrices| matrices.len() as u32 - 1),
@@ -942,12 +1103,7 @@ fn render_value(
         RS_COLORWRITEENABLE => 0xF,
         RS_BLENDOP if d.version != 8 => 1,
         RS_PIXEL_CENTRE => d.opengl as u32,
-        // Table fog goes by w when the projection gives a w that is
-        // the distance from the eye, as Direct3D decides it.
-        RS_FOG_BY_W => {
-            let p = &setup.projection;
-            ([p[3], p[7], p[11], p[15]] != [0.0, 0.0, 0.0, 1.0]) as u32
-        }
+        RS_FOG_BY_W => d.fog_by_w(&setup.projection) as u32,
         // Points come out of the pipeline as the card's own, a pixel
         // each.
         RS_POINTSIZE | RS_POINTSIZE_MIN | RS_POINTSIZE_MAX => def.reset,
@@ -1227,16 +1383,24 @@ fn bind_as(
     let mut cube = false;
     let key = d.state(super::RS_COLORKEYENABLE) != 0;
     let mut copies = [(0, 0); UNITS as usize];
+    let mut palettes = [(0, 0); UNITS as usize];
     for unit in 0..UNITS {
         let surface = (unit < stages)
             .then(|| texture_of(cpu, d, unit as usize))
             .flatten();
         let texture = surface.and_then(|id| {
-            let texture = in_place(cpu, id).or_else(|| {
-                // A copy is of the surface's pixels as they are now.
-                copies[unit as usize] = (id, stamp_of(state(cpu), id));
-                cached(cpu, id, key)
-            });
+            let texture = in_place(cpu, id)
+                .or_else(|| {
+                    let texture = paletted(cpu, id, key)?;
+                    // A kept bind uses the palette's block again.
+                    palettes[unit as usize] = (id, texture.palette.unwrap_or(0));
+                    Some(texture)
+                })
+                .or_else(|| {
+                    // A copy is of the surface's pixels as they are now.
+                    copies[unit as usize] = (id, stamp_of(state(cpu), id));
+                    cached(cpu, id, key)
+                });
             if texture.is_none() {
                 undrawn(cpu, Undrawn::Texture, id);
             }
@@ -1244,8 +1408,8 @@ fn bind_as(
         });
         if unit == 0 {
             first_alpha = surface
-                .and_then(|id| state(cpu).surface(id))
-                .map(|s| s.format.a != 0);
+                .filter(|&id| state(cpu).surface(id).is_some())
+                .map(|id| super::super::texture::has_alpha(cpu, id));
         }
         let (i, handle) = (unit as usize, unit + 1);
         match texture {
@@ -1334,6 +1498,11 @@ fn bind_as(
     }
     let per_stage = states::STAGE.len();
     for stage in 0..caps::STAGES {
+        let input = StageInput::of(d, stage, diffuse_alpha, lit);
+        let known = sent.stage_inputs[stage as usize] == Some(input);
+        if known && !CHECK_KEPT {
+            continue;
+        }
         pairs.clear();
         let have = &mut sent.stages[stage as usize * per_stage..][..per_stage];
         for (have, def) in have.iter_mut().zip(states::STAGE) {
@@ -1343,9 +1512,15 @@ fn bind_as(
                 *have = want;
             }
         }
+        // `CHECK_KEPT`: a stage with the input it had has its states.
+        assert!(
+            !known || pairs.is_empty(),
+            "stage {stage}'s states changed without its input: {pairs:?}"
+        );
         if !pairs.is_empty() {
             encode::stage_state(&mut words, stage, &pairs);
         }
+        sent.stage_inputs[stage as usize] = Some(input);
     }
     drop(profile);
     submit(cpu, &words);
@@ -1374,10 +1549,11 @@ fn bind_as(
         pid,
         lit: asked_lit,
         view_map: setup.view_map,
-        by_w: by_w(setup),
+        by_w: d.fog_by_w(&setup.projection),
         setup: asked_lit.then(|| Box::new(setup.clone())),
         gl: gl.map(|gl| Box::new(gl.clone())),
         copies,
+        palettes,
         card,
     };
     hal(cpu).told.put(sent, Some(bind));
@@ -1395,30 +1571,6 @@ fn texture_of(cpu: &mut Cpu, d: &Device, stage: usize) -> Option<u32> {
     let (_, id) = super::super::super::this(cpu, iface)?;
     state(cpu).surface(id)?;
     Some(id)
-}
-
-/// The surface `id` and the mipmap levels after it that halve each time,
-/// as the card's levels do.
-fn chain(cpu: &mut Cpu, id: u32) -> Vec<u32> {
-    let mut levels = vec![id];
-    let Some((mut w, mut h)) = state(cpu).surface(id).map(|s| (s.width, s.height)) else {
-        return levels;
-    };
-    let mut at = id;
-    while (w > 1 || h > 1)
-        && let Some(next) = super::super::texture::next_level(cpu, at)
-    {
-        (w, h) = ((w / 2).max(1), (h / 2).max(1));
-        let fits = state(cpu)
-            .surface(next)
-            .is_some_and(|l| (l.width, l.height) == (w, h));
-        if !fits {
-            break;
-        }
-        levels.push(next);
-        at = next;
-    }
-    levels
 }
 
 /// The faces of the texture `id`: itself, or the six of a cube map,
@@ -1440,7 +1592,7 @@ fn faces(cpu: &mut Cpu, id: u32) -> Option<Vec<u32>> {
 fn images_of(cpu: &mut Cpu, id: u32) -> Option<Vec<Vec<u32>>> {
     let chains: Vec<Vec<u32>> = faces(cpu, id)?
         .into_iter()
-        .map(|face| chain(cpu, face))
+        .map(|face| super::super::texture::halving_levels(cpu, face))
         .collect();
     let levels = chains.iter().map(Vec::len).min()?;
     Some(
@@ -1456,17 +1608,34 @@ fn images_of(cpu: &mut Cpu, id: u32) -> Option<Vec<Vec<u32>>> {
 /// six of its faces are.
 fn in_place(cpu: &mut Cpu, id: u32) -> Option<Texture> {
     in_card(cpu, id)?;
-    let (width, height, f, key, cube) = {
+    let (f, key) = {
         let s = state(cpu).surface(id)?;
         let key = (s.key_set & 1 << KEY_SRC_BLT != 0).then_some(s.keys[KEY_SRC_BLT].0);
-        let cube = s.caps[1] & surface::DDSCAPS2_CUBEMAP != 0;
-        (s.width, s.height, s.format, key, cube)
+        (s.format, key)
     };
     let format = texture_format(&f)?;
+    let (mut texture, _) = placed(cpu, id, format)?;
+    texture.key = key
+        .filter(|_| format.block_bytes().is_none())
+        .map(|key| key & format.defined_bits());
+    taken(cpu, texture)
+}
+
+/// The surface `id`, in card memory, as a texture of `format` where it
+/// is, with no palette and no key: the levels that are there, and with
+/// them whether all of them are.
+fn placed(cpu: &mut Cpu, id: u32, format: Format) -> Option<(Texture, bool)> {
+    let (width, height, cube) = {
+        let s = state(cpu).surface(id)?;
+        let cube = s.caps[1] & surface::DDSCAPS2_CUBEMAP != 0;
+        (s.width, s.height, cube)
+    };
     let block = format.block_bytes();
     let mut images = Vec::new();
     let mut levels = 0;
-    for (n, level) in images_of(cpu, id)?.into_iter().enumerate() {
+    let all = images_of(cpu, id)?;
+    let count = all.len();
+    for (n, level) in all.into_iter().enumerate() {
         let places: Option<Vec<(u32, u32)>> = level.iter().map(|&s| in_card(cpu, s)).collect();
         let Some(places) = places else {
             break;
@@ -1492,11 +1661,15 @@ fn in_place(cpu: &mut Cpu, id: u32) -> Option<Texture> {
         levels,
         cube,
         palette: None,
-        key: key
-            .filter(|_| block.is_none())
-            .map(|key| key & format.defined_bits()),
+        key: None,
         images,
     };
+    Some((texture, levels as usize == count))
+}
+
+/// `texture` if the card takes its description, which the card is
+/// asked once: `Hal::taken` keeps those it took.
+fn taken(cpu: &mut Cpu, texture: Texture) -> Option<Texture> {
     // The card's check of the command is of the description alone,
     // so one that passed passes again.
     if hal(cpu).taken.contains(&texture) {
@@ -1515,6 +1688,174 @@ fn in_place(cpu: &mut Cpu, id: u32) -> Option<Texture> {
 
 /// The descriptions `Hal::taken` keeps.
 const TAKEN: usize = 64;
+
+/// The 8-bit palettized surface `id` as a texture where it is, in card
+/// memory, sampled through a copy of its palette in a block of card
+/// memory: the card's `P8`. The block has the palette's entries. For a
+/// keyed bind (`key`) it has what a keyed copy (`image`) has, the key's
+/// entries 0 and the others at least 1, and the card's key is the key's
+/// index, so the card draws what it draws from the copy. An unkeyed
+/// copy raises an entry of 0 to 1 as well; the block keeps the entry,
+/// which is what the program gave. A palette that changes goes to
+/// another block; the blocks are kept by their entries, so a program
+/// that swaps a texture's palettes, or loads them again, as Final
+/// Fantasy VIII does each frame, draws from the blocks it had. None
+/// where a copy is needed: a surface in system memory, a size that
+/// isn't a power of two or that the card lacks, a level not in card
+/// memory, a key of more than one entry, which the card's one value
+/// can't be, or a keyed bind whose levels have other keys than the
+/// top one.
+fn paletted(cpu: &mut Cpu, id: u32, key: bool) -> Option<Texture> {
+    in_card(cpu, id)?;
+    let (fits, keys) = {
+        let s = state(cpu).surface(id)?;
+        let f = &s.format;
+        if f.flags & DDPF_PALETTEINDEXED8 == 0 || f.flags & DDPF_FOURCC != 0 || f.bits != 8 {
+            return None;
+        }
+        let fits = s.width.is_power_of_two()
+            && s.height.is_power_of_two()
+            && s.width.max(s.height) <= caps::TEXTURE_MAX;
+        let keys = (key && s.key_set & 1 << KEY_SRC_BLT != 0).then_some(s.keys[KEY_SRC_BLT]);
+        (fits, keys)
+    };
+    if !fits {
+        return None;
+    }
+    // The card keys every level by one index, and a copy (`image`) each
+    // level by its own surface's key: levels keyed otherwise are copied.
+    if let Some(top) = keys {
+        let levels = images_of(cpu, id)?;
+        let st = state(cpu);
+        let same = levels.iter().flatten().all(|&level| {
+            st.surface(level)
+                .is_some_and(|l| l.keys[KEY_SRC_BLT] == top)
+        });
+        if !same {
+            return None;
+        }
+    }
+    let (mut texture, all) = placed(cpu, id, Format::P8)?;
+    if !all {
+        return None;
+    }
+    let pal = super::super::texture::palette_argb(cpu, id);
+    let (pal, key) = keyed_palette(pal, keys)?;
+    texture.key = key;
+    let mut bytes = [0u8; PALETTE_BYTES as usize];
+    for (word, c) in bytes.as_chunks_mut::<4>().0.iter_mut().zip(pal) {
+        *word = c.to_le_bytes();
+    }
+    let variant = hash(
+        pal.iter()
+            .copied()
+            .chain([texture.key.map_or(0, |k| k + 1)]),
+    );
+    let clock = hal(cpu).clock;
+    let start = match palette_block(cpu, id, variant, &bytes) {
+        Some(place) => {
+            let c = &mut hal(cpu).textures.list[place];
+            c.used = clock;
+            c.start
+        }
+        None => {
+            let start = room(cpu, PALETTE_BYTES)?;
+            // The block is one no queued draw samples.
+            screen::write_taken(cpu, start, &bytes);
+            texture.palette = Some(start);
+            // A surface keeps the palettes it was last drawn with.
+            let mine: Vec<u32> = {
+                let t = &hal(cpu).textures;
+                t.of(id)
+                    .iter()
+                    .map(|&place| &t.list[place])
+                    .filter(|c| c.texture.format == Format::P8)
+                    .map(|c| c.used)
+                    .collect()
+            };
+            if mine.len() >= PALETTES_KEPT
+                && let Some(oldest) = mine.into_iter().min()
+            {
+                forget(cpu, |c| {
+                    c.surface == id && c.texture.format == Format::P8 && c.used == oldest
+                });
+            }
+            let h = hal(cpu);
+            h.palettes += 1;
+            h.textures.push(Cached {
+                surface: id,
+                uniqueness: 0,
+                variant,
+                start,
+                used: clock,
+                texture: texture.clone(),
+            });
+            start
+        }
+    };
+    texture.palette = Some(start);
+    taken(cpu, texture)
+}
+
+/// The palette `pal` of a texture sampled in place, and the card's key,
+/// for a bind keyed by the color key's range of entries `keys`, or
+/// unkeyed: what a copy (`image`) has for each entry. A keyed copy's
+/// texels of the key are 0 and its others at least 1, so the entries
+/// are those, and the card keys the key's index. None for a key of more
+/// than one entry, as the card's key is one value. A key above 0xFF
+/// keys no entry, as it keys no texel of a copy.
+fn keyed_palette(
+    mut pal: [u32; 256],
+    keys: Option<(u32, u32)>,
+) -> Option<([u32; 256], Option<u32>)> {
+    let Some((low, high)) = keys else {
+        return Some((pal, None));
+    };
+    let high = high.max(low);
+    if low <= 0xFF && high > low {
+        return None;
+    }
+    for (i, c) in (0u32..).zip(pal.iter_mut()) {
+        *c = if (low..=high).contains(&i) {
+            0
+        } else {
+            (*c).max(1)
+        };
+    }
+    Some((pal, (low <= 0xFF).then_some(low)))
+}
+
+/// The place among the HAL's copies of the surface `id`'s palette block
+/// (`paletted`) with the hash `variant` and the entries `bytes`. The
+/// hash only picks the blocks to look at: sets of entries that differ
+/// only in their alpha have one hash about once in 256, as `hash`
+/// carries no word's high bits into lower ones. Only `paletted` writes
+/// a palette's block, with `write_taken`, and no command draws there,
+/// so video memory has what it wrote, which `peek` reads without having
+/// the card's queue drawn first.
+fn palette_block(
+    cpu: &Cpu,
+    id: u32,
+    variant: u32,
+    bytes: &[u8; PALETTE_BYTES as usize],
+) -> Option<usize> {
+    let textures = &cpu.bus.win32.ddraw.hal_toadforce.textures;
+    let mut block = [0u8; PALETTE_BYTES as usize];
+    textures.of(id).iter().copied().find(|&place| {
+        let c = &textures.list[place];
+        if c.texture.format != Format::P8 || c.variant != variant {
+            return false;
+        }
+        screen::peek(cpu, c.start, &mut block);
+        block == *bytes
+    })
+}
+
+/// The bytes of a `P8` texture's palette: 256 words.
+const PALETTE_BYTES: u32 = 1024;
+
+/// The palettes `paletted` keeps for a surface.
+const PALETTES_KEPT: usize = 64;
 
 fn hash_words(words: &[u32]) -> u32 {
     hash(words.iter().copied())
@@ -1547,20 +1888,25 @@ fn cached(cpu: &mut Cpu, id: u32, key: bool) -> Option<Texture> {
     // texture's has the palette's colors, and a keyed copy the color key.
     let mut variant = key.to_vec();
     if paletted {
-        variant.extend(super::voodoo::palette(cpu, id));
+        variant.extend(super::super::texture::palette_argb(cpu, id));
     }
     let variant = hash_words(&variant);
     let clock = hal(cpu).clock;
-    if let Some(c) = hal(cpu)
-        .textures
-        .iter_mut()
-        .find(|c| c.surface == id && c.uniqueness == uniqueness && c.variant == variant)
-    {
+    let textures = &mut hal(cpu).textures;
+    let found = textures.of(id).iter().copied().find(|&place| {
+        let c = &textures.list[place];
+        c.texture.format != Format::P8 && c.uniqueness == uniqueness && c.variant == variant
+    });
+    if let Some(place) = found {
+        let c = &mut textures.list[place];
         c.used = clock;
         return Some(c.texture.clone());
     }
     forget(cpu, |c| c.surface == id);
     let image = image(cpu, id, key[0] != 0)?;
+    let copies = &mut hal(cpu).copies;
+    copies[0] += 1;
+    copies[1] += image.data.len() as u64;
     let start = room(cpu, image.data.len() as u32)?;
     // The block is one no queued draw samples, so they stay queued.
     screen::write_taken(cpu, start, &image.data);
@@ -1584,24 +1930,22 @@ fn cached(cpu: &mut Cpu, id: u32, key: bool) -> Option<Texture> {
 }
 
 /// What changes when the pixels of the texture `s` do, in any of the
-/// levels and faces made with it: a copy is of all of them.
+/// levels and faces made with it or attached to it: a copy is of all of
+/// them.
 fn stamp(st: &super::super::super::State, s: &surface::Surface) -> u32 {
+    let attached = super::super::texture::attached_stamp(st, s);
     if s.children.is_empty() {
-        return s.uniqueness;
+        return s.uniqueness ^ attached;
     }
     let subs = s.children.iter().filter_map(|&id| st.surface(id));
-    hash(std::iter::once(s.uniqueness).chain(subs.map(|sub| sub.uniqueness)))
+    hash(std::iter::once(s.uniqueness).chain(subs.map(|sub| sub.uniqueness))) ^ attached
 }
 
 /// Drop the copies `gone` picks, and give their blocks back.
 fn forget(cpu: &mut Cpu, gone: impl Fn(&Cached) -> bool) {
     // A kept bind may name one of them.
     hal(cpu).told.drop_kept();
-    let (drop, keep): (Vec<Cached>, Vec<Cached>) = std::mem::take(&mut hal(cpu).textures)
-        .into_iter()
-        .partition(|c| gone(c));
-    hal(cpu).textures = keep;
-    for c in drop {
+    for c in hal(cpu).textures.take(gone) {
         display::free(cpu, c.start);
     }
 }
@@ -1616,7 +1960,7 @@ fn room(cpu: &mut Cpu, len: u32) -> Option<u32> {
         if let Ok(at) = display::alloc_past_queue(cpu, len.max(4)) {
             return Some(at);
         }
-        let textures = &hal(cpu).textures;
+        let textures = &hal(cpu).textures.list;
         let oldest = textures
             .iter()
             .map(|c| c.used)
@@ -1701,7 +2045,7 @@ fn image(cpu: &mut Cpu, id: u32, keyed: bool) -> Option<Image> {
         // The top level alone: the levels below it halve another size.
         levels.truncate(1);
     }
-    let pal = super::voodoo::palette(cpu, id);
+    let pal = super::super::texture::palette_argb(cpu, id);
     let mut images = Vec::new();
     for (n, level) in levels.iter().enumerate() {
         for &face in level {
@@ -1782,7 +2126,7 @@ pub fn process_ended(cpu: &mut Cpu, pid: u32) {
 /// that the surfaces made next, such as an OpenGL context's buffers for
 /// a larger window, can't take from them.
 pub fn surface_destroyed(cpu: &mut Cpu, id: u32) {
-    if hal(cpu).textures.iter().any(|c| c.surface == id) {
+    if !hal(cpu).textures.of(id).is_empty() {
         forget(cpu, |c| c.surface == id);
     }
 }
@@ -1901,7 +2245,7 @@ fn drew(cpu: &mut Cpu, card: &Card) {
         right: right as i32,
         bottom: bottom as i32,
     };
-    screen::drew_rects(cpu, at, pitch, bytes, &[rect]);
+    screen::drew_rects(cpu, at, pitch, bytes, &[rect], true);
 }
 
 // Vertices the card transforms and lights.
@@ -2020,9 +2364,25 @@ fn can_transform(d: &Device, setup: &Setup, layout: &Layout) -> bool {
                 def.is_some_and(|def| def.kind.takes(d.stage(stage, id)))
             })
     });
+    // The card can't fog by the w of a device of Direct3D 3 or 5 where it
+    // isn't so many times z, nor by the 0 that a Direct3D 6 device takes
+    // for z before its first matrix (`FogBy::Zero`). The draws of such a
+    // device that have no fog stay with the pipeline too: the OpenGL
+    // renderer gives a surface the same depths twice only where both draws
+    // go the same way (#1132), and a decal or a second pass is often drawn
+    // without fog.
+    let own_fog = match d.version {
+        0..=2 => pipeline::w_of_depth(&setup.projection).is_none(),
+        3..=6 => !*d.view_set,
+        _ => false,
+    } && d.state(states::RS_FOGVERTEXMODE) != 0
+        && d.state(states::RS_FOGTABLEMODE) == 0;
     let modes = (1..=3).contains(&setup.cull)
         && (1..=3).contains(&setup.fill)
-        && setup.fog.is_none_or(|f| f.mode <= 3)
+        && !own_fog
+        && setup
+            .fog
+            .is_none_or(|f| f.mode <= 3 && matches!(f.by, FogBy::Depth | FogBy::Range))
         && setup
             .lighting
             .as_ref()
@@ -2472,7 +2832,7 @@ pub fn clear(cpu: &mut Cpu, d: &Device, rects: &[[i32; 4]], fill: Fill) {
             })
             .collect();
         let drawn = if drawn.is_empty() { &whole[..] } else { &drawn };
-        screen::drew_rects(cpu, c.offset, c.pitch, c.format.bytes(), drawn);
+        screen::drew_rects(cpu, c.offset, c.pitch, c.format.bytes(), drawn, true);
         surface::changed(cpu, d.target);
     }
     if flags & (level1::CLEAR_DEPTH | level1::CLEAR_STENCIL) != 0
@@ -2487,6 +2847,251 @@ mod tests {
     use super::*;
     use crate::toadforce::command;
     use crate::toadforce::level1::{Command, Indices, Vertices};
+
+    /// A copy of the surface `surface`, told apart by `start`.
+    fn copy(surface: u32, start: u32) -> Cached {
+        Cached {
+            surface,
+            start,
+            ..Cached::default()
+        }
+    }
+
+    /// The `start`s of the copies of `surface`, by `Copies::of`.
+    fn starts(copies: &Copies, surface: u32) -> Vec<u32> {
+        copies.of(surface).iter().map(|&place| copies.list[place].start).collect()
+    }
+
+    /// A device of Direct3D 5 whose fog goes by a w with the camera in it
+    /// leaves the pipeline all its draws, the ones without fog too, so that
+    /// a second pass over a surface meets the depths of the first (#1132).
+    /// So does one of Direct3D 6 before its first world or view matrix. The
+    /// setups here have no fog.
+    #[test]
+    fn a_device_whose_fog_the_card_lacks_has_all_its_draws_in_the_pipeline() {
+        let layout = Layout::of(pipeline::FVF_LVERTEX).unwrap();
+        let set = |version: u32, mode: u32, camera: f32, view_set: bool| {
+            let mut d = Device::new(version, 0, 0, 0, 2);
+            *d.view_set = view_set;
+            d.set_state(states::RS_FOGVERTEXMODE, mode);
+            let mut setup = Setup::default();
+            (setup.projection[11], setup.projection[15]) = (0.5, camera);
+            can_transform(&d, &setup, &layout)
+        };
+        let takes = |version, mode, camera| set(version, mode, camera, true);
+        let linear = pipeline::FOG_LINEAR;
+        assert!(!set(3, linear, 0.0, false));
+        assert!(set(3, pipeline::FOG_NONE, 0.0, false));
+        assert!(set(7, linear, 0.0, false));
+        assert!(takes(2, linear, 0.0));
+        assert!(!takes(2, linear, -50.0));
+        assert!(takes(2, pipeline::FOG_NONE, -50.0));
+        // Direct3D 6 and 7 fog by z.
+        assert!(takes(3, linear, -50.0));
+        assert!(takes(7, linear, -50.0));
+    }
+
+    #[test]
+    fn a_keyed_palette_has_the_keyed_copy_s_entries_and_the_key_s_index() {
+        let mut pal = [0x8012_3456; 256];
+        pal[7] = 0;
+        // Unkeyed: the palette as it is.
+        assert_eq!(keyed_palette(pal, None), Some((pal, None)));
+        // Keyed by entry 3: it is 0, a clear black entry 1, and the card
+        // keys index 3.
+        let (keyed, key) = keyed_palette(pal, Some((3, 3))).unwrap();
+        assert_eq!(
+            (keyed[3], keyed[7], keyed[4], key),
+            (0, 1, 0x8012_3456, Some(3))
+        );
+        // A high value below the low one is the low one.
+        assert_eq!(keyed_palette(pal, Some((3, 1))).unwrap().1, Some(3));
+        // A range of entries: the card can't key it.
+        assert_eq!(keyed_palette(pal, Some((3, 4))), None);
+        // A key above 0xFF keys nothing, and the card keys nothing.
+        let (keyed, key) = keyed_palette(pal, Some((0x105, 0x105))).unwrap();
+        assert_eq!((keyed[5], keyed[7], key), (0x8012_3456, 1, None));
+    }
+
+    /// A copy has the levels that AddAttachedSurface put under its
+    /// texture, as long as each halves and has the format of the top,
+    /// and is out of date when one of them changes or goes.
+    #[test]
+    fn a_copy_has_the_levels_attached_to_its_texture() {
+        use crate::win32::ddraw::d3d::texture::halving_levels;
+        use crate::win32::ddraw::{Object, add_object};
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let ids: Vec<u32> = (0..3)
+            .map(|level| {
+                let s = surface::Surface {
+                    caps: [surface::DDSCAPS_TEXTURE | surface::DDSCAPS_MIPMAP, 0, 0, 0],
+                    width: 4 >> level,
+                    height: 4 >> level,
+                    format: surface::rgb_format(16),
+                    mipmaps: 3 - level,
+                    ..surface::Surface::default()
+                };
+                let object = Object {
+                    surface: Some(s),
+                    ..Object::default()
+                };
+                add_object(&mut cpu, object)
+            })
+            .collect();
+        for (above, level) in [(ids[0], ids[1]), (ids[1], ids[2])] {
+            crate::win32::ddraw::links::add(state(&mut cpu), above, level, 8, false);
+        }
+        assert_eq!(halving_levels(&mut cpu, ids[0]), ids);
+        let before = stamp_of(state(&mut cpu), ids[0]);
+        assert_eq!(stamp_of(state(&mut cpu), ids[0]), before);
+        surface::changed(&mut cpu, ids[2]);
+        let after = stamp_of(state(&mut cpu), ids[0]);
+        assert_ne!(after, before);
+        state(&mut cpu).surface_mut(ids[2]).unwrap().format = surface::rgb_format(32);
+        assert_eq!(halving_levels(&mut cpu, ids[0]), ids[..2]);
+        let top = state(&mut cpu).surface_mut(ids[0]).unwrap();
+        top.attached.clear();
+        top.mipmaps = 1;
+        assert_ne!(stamp_of(state(&mut cpu), ids[0]), after);
+        assert_eq!(halving_levels(&mut cpu, ids[0]), ids[..1]);
+    }
+
+    /// A copy of the texture of `surface` as a converted copy has it.
+    fn converted(surface: u32, start: u32) -> Cached {
+        let mut c = copy(surface, start);
+        c.texture.format = Format::A8R8G8B8;
+        c
+    }
+
+    /// A block of `surface`'s palette, with the hash `variant`.
+    fn palette(surface: u32, start: u32, variant: u32) -> Cached {
+        let mut c = copy(surface, start);
+        c.texture.format = Format::P8;
+        c.variant = variant;
+        c
+    }
+
+    #[test]
+    fn a_palette_s_block_is_found_by_its_entries_as_well_as_its_hash() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        // Two sets of entries with one hash: they differ only in the
+        // top bit of two entries' alpha.
+        let one: [u32; 256] = std::array::from_fn(|i| 0x7F00_0000 | i as u32);
+        let mut two = one;
+        two[3] ^= 0x8000_0000;
+        two[7] ^= 0x8000_0000;
+        let variant = hash(one.iter().copied().chain([0]));
+        assert_eq!(hash(two.iter().copied().chain([0])), variant);
+        let bytes = |pal: [u32; 256]| -> [u8; PALETTE_BYTES as usize] {
+            std::array::from_fn(|i| pal[i / 4].to_le_bytes()[i % 4])
+        };
+        for (start, pal) in [(0x1000, one), (0x2000, two), (0x3000, one)] {
+            cpu.bus.vbe.vram[start..start + 1024].copy_from_slice(&bytes(pal));
+        }
+        let copies = &mut hal(&mut cpu).textures;
+        // A copy with the hash and the bytes is no palette's block.
+        let mut copy = converted(5, 0x3000);
+        copy.variant = variant;
+        copies.push(copy);
+        copies.push(palette(5, 0x1000, variant));
+        copies.push(palette(5, 0x2000, variant));
+        let found = |cpu: &Cpu, pal, variant| {
+            let place = palette_block(cpu, 5, variant, &bytes(pal))?;
+            Some(cpu.bus.win32.ddraw.hal_toadforce.textures.list[place].start)
+        };
+        assert_eq!(found(&cpu, one, variant), Some(0x1000));
+        assert_eq!(found(&cpu, two, variant), Some(0x2000));
+        // Entries no block has, and a hash no block has.
+        let mut three = one;
+        three[0] = 0;
+        assert_eq!(found(&cpu, three, variant), None);
+        assert_eq!(found(&cpu, one, variant ^ 2), None);
+    }
+
+    /// A kept bind marks what the bind it skips would have: the copy of
+    /// a texture it copies, and the block of the palette it samples a
+    /// texture through, not the surface's other blocks.
+    #[test]
+    fn a_kept_bind_uses_its_copies_and_its_palettes_blocks_again() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let h = hal(&mut cpu);
+        h.clock = 10;
+        h.textures.push(converted(5, 0x1000));
+        h.textures.push(palette(5, 0x2000, 1));
+        h.textures.push(palette(6, 0x3000, 1));
+        h.textures.push(palette(6, 0x4000, 1));
+        let mut copies = [(0, 0); UNITS as usize];
+        copies[0] = (5, 1);
+        let mut palettes = [(0, 0); UNITS as usize];
+        palettes[1] = (6, 0x4000);
+        let kept = Kept {
+            device: 0,
+            objects: 0,
+            pid: 0,
+            lit: false,
+            view_map: ViewMap::default(),
+            by_w: false,
+            setup: None,
+            gl: None,
+            copies,
+            palettes,
+            card: Card::default(),
+        };
+        h.told.put(Sent::reset(), Some(kept));
+        used_again(&mut cpu);
+        let used: Vec<(u32, u32)> = hal(&mut cpu)
+            .textures
+            .list
+            .iter()
+            .map(|c| (c.start, c.used))
+            .collect();
+        assert_eq!(used, [(0x1000, 11), (0x2000, 0), (0x3000, 0), (0x4000, 11)]);
+    }
+
+    #[test]
+    fn copies_find_each_surface_s_copies_in_order_after_any_change() {
+        let mut copies = Copies::default();
+        for (surface, start) in [(7, 1), (9, 2), (7, 3), (5, 4), (9, 5)] {
+            copies.push(copy(surface, start));
+        }
+        assert_eq!(starts(&copies, 7), [1, 3]);
+        assert_eq!(starts(&copies, 9), [2, 5]);
+        assert_eq!(starts(&copies, 8), [] as [u32; 0]);
+        let taken = copies.take(|c| c.start == 2 || c.surface == 5);
+        let taken: Vec<u32> = taken.iter().map(|c| c.start).collect();
+        assert_eq!(taken, [2, 4]);
+        assert_eq!(starts(&copies, 7), [1, 3]);
+        assert_eq!(starts(&copies, 9), [5]);
+        assert_eq!(starts(&copies, 5), [] as [u32; 0]);
+        // A saved state has the list, and its places come back with it.
+        let mut w = crate::savestate::Writer::new();
+        crate::savestate::State::save(&copies, &mut w);
+        let mut loaded = Copies::default();
+        loaded.push(copy(1, 99));
+        crate::savestate::State::load(&mut loaded, &mut crate::savestate::Reader::new(&w.buf))
+            .expect("the copies load back");
+        assert_eq!(starts(&loaded, 7), [1, 3]);
+        assert_eq!(starts(&loaded, 9), [5]);
+        assert_eq!(starts(&loaded, 1), [] as [u32; 0]);
+        loaded.clear();
+        assert_eq!(starts(&loaded, 7), [] as [u32; 0]);
+    }
+
+    #[test]
+    fn nonzero_boolean_render_states_enable_the_toadforce_state() {
+        let blend = states::render(states::RS_ALPHABLENDENABLE).unwrap();
+        let z_write = states::render(states::RS_ZWRITEENABLE).unwrap();
+        let src_blend = states::render(states::RS_SRCBLEND).unwrap();
+        for state in [blend, z_write] {
+            assert_eq!(checked(state, 0), 0);
+            assert_eq!(checked(state, 1), 1);
+            assert_eq!(checked(state, 2), 1);
+            assert_eq!(checked(state, 3), 1);
+            assert_eq!(checked(state, u32::MAX), 1);
+        }
+        assert_eq!(checked(src_blend, 5), 5);
+        assert_eq!(checked(src_blend, u32::MAX), src_blend.reset);
+    }
 
     /// The triangles the commands in `words` draw, each as its
     /// vertices' x coordinates, which number the vertices here.

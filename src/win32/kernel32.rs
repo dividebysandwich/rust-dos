@@ -4,10 +4,14 @@
 pub(super) mod atom;
 pub(super) mod change;
 pub(crate) mod comm;
-mod console;
+pub(super) mod console;
+mod device;
 mod disk;
+pub(crate) use disk::{drives, free_space};
 mod env;
+pub(crate) mod fibers;
 mod file;
+pub(crate) use file::{loaded_module, retry_at};
 mod global;
 mod locale;
 pub(crate) mod lz;
@@ -16,29 +20,33 @@ mod memory;
 mod message;
 pub(super) mod module;
 pub(crate) mod path;
+pub(super) mod pipe;
 mod process;
 pub use process::ProgramInLine;
 mod profile;
-pub(in crate::win32) use profile::{
-    parse_int, profile_entries, profile_int, profile_number, profile_values,
-};
-pub(crate) use profile::{profile_value, update_profile};
+pub(in crate::win32) use profile::{profile_entries, profile_int, profile_number, profile_values};
+pub(crate) use profile::{profile_text_value, profile_value, update_profile};
 mod sort;
-mod sync;
+pub(super) mod sync;
+pub(crate) use sync::{past_trap, run_apcs};
+mod system_messages;
 mod text;
 mod threads;
 pub(crate) mod time;
 mod toolhelp;
 mod win98;
 pub use win98::is_directory;
+pub(crate) use win98::long_name;
 pub(crate) mod virtual_memory;
 mod vxd;
 pub(super) use vxd::call_returned as vxd_call_returned;
 
 pub(super) use locale::enum_returned;
+pub(crate) use locale::{NumberStyle, date_text, locale_text, number_text, time_text};
+pub(super) use message::system_text;
 pub(crate) use path::{change_directory, current_directory, find_entries, full_path, matches};
 pub(crate) use process::{spawn, startup_show, startup_showing};
-pub(super) use process::{STARTUPINFO_SIZE, win_exec_step};
+pub(super) use process::{STARTUPINFO_SIZE, gives_std_handles, startup_handle, win_exec_step};
 pub(super) use file::{
     CREATE_ALWAYS, CREATE_NEW, FILE_SHARE_READ, FILE_SHARE_WRITE, GENERIC_READ, GENERIC_WRITE,
     OPEN_ALWAYS, OPEN_EXISTING, TRUNCATE_EXISTING, io_locked, new_file, open_file, open_of,
@@ -95,6 +103,23 @@ const fn code(
     }
 }
 
+/// One of the functions Windows 95 and 98 export as their shared stub
+/// for what they don't implement: `xor eax,eax; mov cl,stub; jmp`. The
+/// stub's tail sets ERROR_CALL_NOT_IMPLEMENTED, takes the low four bits
+/// of `stub` as the number of arguments to pop, and returns by the high
+/// four: -1 for Fh, 1 (ERROR_INVALID_FUNCTION, for the tape functions)
+/// for 1, and 0 (FALSE or NULL) for 0. Eh (120) and Dh (50) are in the
+/// tail too, and no function of either system has them.
+const fn shared(name: &'static str, ordinal: u16, stub: u8) -> Api {
+    let handler: super::stubs::Handler = match stub >> 4 {
+        0 => not_implemented,
+        1 => not_implemented_one,
+        0xF => not_implemented_handle,
+        _ => panic!("no shared stub returns that"),
+    };
+    stdcall(name, ordinal, stub & 0xF, handler)
+}
+
 /// The functions. Append only (see `stubs`).
 static APIS: &[Api] = &[
     // Where the program's entry point returns to: it ends with the
@@ -103,19 +128,31 @@ static APIS: &[Api] = &[
     stdcall("ExitProcess", 248, 1, exit_process),
     stdcall("GetStdHandle", 443, 1, get_std_handle),
     stdcall("WriteFile", 822, 5, file::write_file),
-    stdcall("WriteConsoleA", 813, 5, file::write_file),
+    stdcall("WriteConsoleA", 813, 5, file::write_console),
     stdcall("GetCommandLineA", 329, 0, get_command_line),
     stdcall("GetVersion", 476, 0, get_version),
     stdcall("GetModuleHandleA", 397, 1, get_module_handle),
-    stdcall("GetLastError", 385, 0, get_last_error),
-    stdcall("SetLastError", 724, 1, set_last_error),
+    code("GetLastError", 385, 0, GET_LAST_ERROR, get_last_error),
+    code("SetLastError", 724, 1, SET_LAST_ERROR, set_last_error),
     stdcall("GetTickCount", 470, 0, get_tick_count),
     stdcall("GetEnvironmentVariableA", 365, 3, get_environment_variable),
     stdcall("SetEnvironmentVariableA", 711, 2, set_environment_variable),
     stdcall("TlsAlloc", 770, 0, memory::tls_alloc),
     stdcall("TlsFree", 772, 1, memory::tls_free),
-    stdcall("TlsGetValue", 774, 1, memory::tls_get_value),
-    stdcall("TlsSetValue", 775, 2, memory::tls_set_value),
+    code(
+        "TlsGetValue",
+        774,
+        1,
+        memory::TLS_GET_VALUE,
+        memory::tls_get_value,
+    ),
+    code(
+        "TlsSetValue",
+        775,
+        2,
+        memory::TLS_SET_VALUE,
+        memory::tls_set_value,
+    ),
     stdcall("GetProcessHeap", 422, 0, memory::get_process_heap),
     stdcall("HeapAlloc", 509, 3, memory::heap_alloc),
     stdcall("HeapFree", 513, 3, memory::heap_free),
@@ -391,7 +428,8 @@ static APIS: &[Api] = &[
 
     // Files, directories, paths and the console.
     stdcall("CreateFileA", 185, 7, file::create_file),
-    stdcall("CreateFileW", 188, 7, not_implemented_handle),
+    // Windows 9x's shared stub, which returns NULL.
+    shared("CreateFileW", 188, 0x07),
     stdcall("ReadFile", 638, 5, file::read_file),
     stdcall("SetFilePointer", 719, 4, file::set_file_pointer),
     stdcall("GetFileSize", 375, 2, file::get_file_size),
@@ -846,6 +884,198 @@ static APIS: &[Api] = &[
         5,
         module::enum_resource_languages_w,
     ),
+    // VxD handles: VWIN32's DOS calls (Prince of Persia 3D).
+    stdcall("DeviceIoControl", 218, 8, device::device_io_control),
+    // Where the 32-bit target of a 16-bit to 32-bit flat thunk returns
+    // to (src/win16/flat.rs).
+    stdcall("Win16Back", 0, 0, crate::win16::flat::win16_back),
+    // What the thunk compiler's 32-bit code calls around a 16-bit to
+    // 32-bit thunk's target, which GeoSafari Animals' XOBGLU32.DLL
+    // imports.
+    stdcall("K32Thk1632Prolog", 547, 0, crate::win16::flat::k32_thk1632),
+    stdcall("K32Thk1632Epilog", 546, 0, crate::win16::flat::k32_thk1632),
+    // Installers' check for a disk in a drive (Diablo's).
+    stdcall("SetVolumeLabelA", 751, 2, disk::set_volume_label),
+    stdcall("SetVolumeLabelW", 752, 2, not_implemented),
+    // The local atom table, which QuickTime 2.1's QTOLE32.DLL uses.
+    stdcall("AddAtomA", 50, 1, atom::add_atom),
+    stdcall("FindAtomA", 278, 1, atom::find_atom),
+    stdcall("DeleteAtom", 213, 1, atom::delete_atom),
+    stdcall("GetAtomNameA", 313, 3, atom::get_atom_name),
+    stdcall("GetLargestConsoleWindowSize", 384, 1, console::get_largest_console_window_size),
+    // Windows 9x's stubs: they fail with ERROR_CALL_NOT_IMPLEMENTED and
+    // leave the flags as they were, for any handle, as a probe showed on
+    // Windows 95. Devastation's copy protection asks the first as it
+    // unloads.
+    stdcall("GetHandleInformation", 381, 2, not_implemented),
+    stdcall("SetHandleInformation", 723, 3, not_implemented),
+    // A Unicode stub of Windows 98, made as its GetFileAttributesW is
+    // (which returns -1): it sets ERROR_CALL_NOT_IMPLEMENTED and returns
+    // FALSE. Windows 95 has no GetFileAttributesEx at all
+    // (`version::ONLY_98`).
+    stdcall("GetFileAttributesExW", 372, 3, not_implemented),
+    // The Sims 2's: its MSVC 7.1 runtime asks IsProcessorFeaturePresent
+    // at start-up. Windows 98 SE has it as a stub that fails for every
+    // feature and processor (fixtures/probe-kernel32-win98); Windows 95
+    // has neither it nor SetThreadExecutionState (`version::ONLY_98`).
+    stdcall("IsProcessorFeaturePresent", 541, 1, not_implemented),
+    stdcall("SetThreadExecutionState", 744, 1, threads::set_thread_execution_state),
+    stdcall("QueueUserAPC", 626, 3, threads::queue_user_apc),
+    stdcall("PeekNamedPipe", 614, 6, file::peek_named_pipe),
+    // The rest of Windows 9x's functions that it exports as its shared
+    // stub, which fails the call (`shared`). GetProcAddress finds them,
+    // and a program that imports one loads; F/A-18's imports name one
+    // of them CloseProfileUserMapping, and Soldier of Fortune calls
+    // SetProcessWorkingSetSize until it fails.
+    shared("AddAtomW", 118, 0x01),
+    shared("BackupRead", 127, 0x07),
+    shared("BackupSeek", 128, 0x06),
+    shared("BackupWrite", 129, 0x07),
+    shared("BeginUpdateResourceA", 131, 0x02),
+    shared("BeginUpdateResourceW", 132, 0x02),
+    shared("BuildCommDCBAndTimeoutsW", 135, 0x03),
+    shared("BuildCommDCBW", 136, 0x02),
+    shared("CallNamedPipeW", 138, 0x07),
+    shared("CloseProfileUserMapping", 161, 0x00),
+    shared("CommConfigDialogW", 164, 0x03),
+    shared("ConnectNamedPipe", 168, 0x02),
+    shared("CopyFileExA", 174, 0x06),
+    shared("CopyFileExW", 175, 0x06),
+    shared("CreateDirectoryExW", 180, 0x03),
+    shared("CreateIoCompletionPort", 189, 0x04),
+    shared("CreateMailslotW", 192, 0x04),
+    stdcall("CreateNamedPipeA", 195, 8, create_named_pipe),
+    stdcall("CreateNamedPipeW", 196, 8, create_named_pipe),
+    shared("CreateTapePartition", 204, 0x14),
+    shared("CreateWaitableTimerW", 208, 0x06),
+    shared("DefineDosDeviceW", 212, 0x03),
+    shared("DisconnectNamedPipe", 220, 0x01),
+    shared("EndUpdateResourceA", 223, 0x02),
+    shared("EndUpdateResourceW", 224, 0x02),
+    shared("EnumCalendarInfoExW", 228, 0x04),
+    shared("EnumCalendarInfoW", 229, 0x04),
+    shared("EnumDateFormatsExW", 232, 0x03),
+    shared("EnumDateFormatsW", 233, 0x03),
+    shared("EnumSystemCodePagesW", 241, 0x02),
+    shared("EnumSystemLocalesW", 243, 0x02),
+    shared("EnumTimeFormatsW", 245, 0x03),
+    shared("EraseTape", 246, 0x13),
+    shared("FatalAppExitW", 270, 0x02),
+    shared("FillConsoleOutputCharacterW", 277, 0x05),
+    shared("FindAtomW", 279, 0x01),
+    shared("FindFirstChangeNotificationW", 283, 0x03),
+    shared("FindFirstFileExA", 285, 0xF6),
+    shared("FindFirstFileExW", 286, 0xF6),
+    shared("FoldStringA", 299, 0x05),
+    shared("FoldStringW", 300, 0x05),
+    shared("GetAtomNameW", 314, 0x03),
+    shared("GetBinaryType", 315, 0x02),
+    shared("GetBinaryTypeA", 316, 0x02),
+    shared("GetBinaryTypeW", 317, 0x02),
+    shared("GetCPInfoExW", 320, 0x03),
+    shared("GetCalendarInfoW", 322, 0x06),
+    shared("GetCompressedFileSizeA", 331, 0xF2),
+    shared("GetCompressedFileSizeW", 332, 0xF2),
+    shared("GetConsoleTitleW", 341, 0x02),
+    shared("GetDefaultCommConfigW", 354, 0x03),
+    shared("GetDiskFreeSpaceExW", 358, 0x04),
+    shared("GetLongPathNameW", 393, 0x03),
+    shared("GetNamedPipeHandleStateW", 400, 0x07),
+    shared("GetPrivateProfileIntW", 410, 0x04),
+    shared("GetPrivateProfileStructW", 418, 0x05),
+    shared("GetProcessPriorityBoost", 424, 0x02),
+    shared("GetProcessShutdownParameters", 425, 0x02),
+    shared("GetProfileIntW", 431, 0x03),
+    shared("GetProfileSectionW", 433, 0x03),
+    shared("GetProfileStringW", 435, 0x05),
+    shared("GetSystemTimeAdjustment", 455, 0x03),
+    shared("GetTapeParameters", 457, 0x14),
+    shared("GetTapePosition", 458, 0x15),
+    shared("GetTapeStatus", 459, 0x11),
+    shared("GetThreadPriorityBoost", 467, 0x02),
+    shared("GlobalFindAtomW", 490, 0x01),
+    shared("GlobalGetAtomNameW", 495, 0x03),
+    shared("HeapSetFlags", 516, 0xF2),
+    shared("OpenProfileUserMapping", 604, 0x00),
+    shared("OpenWaitableTimerW", 609, 0x03),
+    shared("PeekConsoleInputW", 613, 0x04),
+    shared("PostQueuedCompletionStatus", 615, 0x04),
+    shared("PrepareTape", 616, 0x13),
+    shared("QueryDosDeviceW", 621, 0x03),
+    shared("QueryNumberOfEventLogRecords", 622, 0x02),
+    shared("QueryOldestEventLogRecord", 623, 0x02),
+    shared("ReadConsoleInputW", 630, 0x04),
+    shared("ReadConsoleOutputCharacterW", 634, 0x05),
+    shared("ReadConsoleOutputW", 635, 0x05),
+    shared("ReadConsoleW", 636, 0x05),
+    shared("ReadDirectoryChangesW", 637, 0x08),
+    shared("ReadFileScatter", 640, 0x05),
+    shared("ScrollConsoleScreenBufferW", 680, 0x05),
+    shared("SetCalendarInfoW", 684, 0x04),
+    shared("SetComputerNameW", 691, 0x01),
+    shared("SetConsoleCP", 693, 0x01),
+    shared("SetConsoleOutputCP", 698, 0x01),
+    shared("SetConsoleTitleW", 702, 0x01),
+    shared("SetCriticalSectionSpinCount", 704, 0x02),
+    shared("SetDefaultCommConfigW", 709, 0x03),
+    shared("SetLocaleInfoW", 727, 0x03),
+    shared("SetProcessAffinityMask", 732, 0x02),
+    shared("SetProcessPriorityBoost", 733, 0x02),
+    shared("SetProcessWorkingSetSize", 735, 0x03),
+    shared("SetSystemTimeAdjustment", 739, 0x02),
+    shared("SetTapeParameters", 740, 0x13),
+    shared("SetTapePosition", 741, 0x16),
+    shared("SetThreadIdealProcessor", 745, 0x02),
+    shared("SetThreadPriorityBoost", 748, 0x02),
+    shared("SignalObjectAndWait", 755, 0x14),
+    shared("SwitchToThread", 762, 0x00),
+    shared("UpdateResourceA", 789, 0x06),
+    shared("UpdateResourceW", 790, 0x06),
+    shared("VerLanguageNameW", 792, 0x03),
+    shared("VirtualAllocEx", 794, 0x05),
+    shared("VirtualFreeEx", 796, 0x04),
+    shared("WaitNamedPipeW", 810, 0x02),
+    shared("WriteConsoleInputW", 815, 0x04),
+    shared("WriteConsoleOutputCharacterW", 819, 0x05),
+    shared("WriteConsoleOutputW", 820, 0x05),
+    shared("WriteConsoleW", 821, 0x05),
+    shared("WriteFileGather", 824, 0x05),
+    shared("WritePrivateProfileSectionW", 826, 0x03),
+    shared("WritePrivateProfileStructW", 830, 0x05),
+    shared("WriteProfileSectionW", 833, 0x02),
+    shared("WriteProfileStringW", 835, 0x03),
+    shared("WriteTapemark", 836, 0x14),
+    // Names that Windows 9x's KERNEL32 gives the code of the functions
+    // above too.
+    stdcall("lstrcat", 848, 2, text::lstrcat_a),
+    stdcall("lstrcmp", 851, 2, text::lstrcmp_a),
+    stdcall("lstrcmpi", 854, 2, text::lstrcmpi_a),
+    stdcall("lstrcpy", 857, 2, text::lstrcpy_a),
+    stdcall("lstrcpyn", 860, 3, text::lstrcpyn_a),
+    stdcall("lstrlen", 863, 1, text::lstrlen_a),
+    stdcall("TlsAllocInternal", 771, 0, memory::tls_alloc),
+    stdcall("TlsFreeInternal", 773, 1, memory::tls_free),
+    // Windows 98's ThunkInitLS, which it exports by ordinal only
+    // (flat.rs).
+    stdcall("ThunkInitLS", 43, 5, flat::thunk_init_ls),
+    stdcall("CreatePipe", 197, 4, pipe::create),
+    stdcall("GetConsoleTitleA", 340, 2, console::get_console_title),
+    stdcall("EnumCalendarInfoA", 226, 4, locale::enum_calendar_info_a),
+    stdcall("ConvertThreadToFiber", 171, 1, fibers::convert),
+    stdcall("CreateFiber", 184, 3, fibers::create),
+    stdcall("DeleteFiber", 215, 1, fibers::delete),
+    stdcall("SwitchToFiber", 761, 1, fibers::switch),
+    // A terminal frame passes control to the existing unhandled path.
+    Api {
+        name: "FiberEndHandler",
+        ordinal: 0,
+        args: 4,
+        conv: Conv::Cdecl,
+        handler: |_, _| Some(1), // ExceptionContinueSearch
+    },
+    stdcall("CreateDirectoryExA", 179, 3, path::create_directory_ex),
+    stdcall("GetPrivateProfileStructA", 417, 5, profile::get_private_profile_struct_a),
+    stdcall("WritePrivateProfileStructA", 829, 5, profile::write_private_profile_struct_a),
 ];
 
 /// DebugBreak: Windows 98's is an INT 3, whose breakpoint exception goes
@@ -879,9 +1109,24 @@ pub fn has_environment_variable(cpu: &mut Cpu, name: &str) -> bool {
     variable(super::process(cpu), name).is_some()
 }
 
-/// Let go of the file mappings no handle or view holds any more. Whether
-/// that changed anything.
+/// The process `pid` ends, and its views of files with it.
+pub(super) fn process_ending(cpu: &mut Cpu, pid: u32) {
+    mapping::process_ending(cpu, pid);
+}
+
+/// Whether a program has a file mapping, apart from the system's own page.
+pub fn programs_have_mappings(cpu: &Cpu) -> bool {
+    mapping::programs_have(&cpu.bus.win32.sections)
+}
+
+/// Let go of the file mappings no handle or view holds any more, when a
+/// mapping's object went, a view was unmapped or a process ended since
+/// the last sweep. Whether that changed anything.
 pub fn sweep_mappings(cpu: &mut Cpu) -> bool {
+    if !mapping::due(cpu) {
+        return false;
+    }
+    cpu.bus.win32.call_counts.mapping_sweeps += 1;
     mapping::sweep(cpu)
 }
 
@@ -924,6 +1169,11 @@ pub fn open_handle(
     Ok(file::new_file(cpu, sft, access, share))
 }
 
+/// The DOS file that the file `handle` is open as.
+pub fn sft_of(cpu: &mut Cpu, handle: u32) -> Option<u16> {
+    file::open_of(cpu, handle).map(|open| open.sft)
+}
+
 /// Up to `n` bytes of the file `handle` from its pointer, or the error.
 pub fn read_file(cpu: &mut Cpu, handle: u32, n: u32) -> Result<Vec<u8>, u32> {
     let open = file::open_of(cpu, handle).ok_or(ERROR_INVALID_HANDLE)?;
@@ -937,7 +1187,9 @@ pub fn read_file(cpu: &mut Cpu, handle: u32, n: u32) -> Result<Vec<u8>, u32> {
 }
 
 /// Write `data` to the file `handle` at its pointer: the count written,
-/// or the error.
+/// or the error. DOS counts a write in 16 bits, so the bytes go to it
+/// `file::CHUNK` at a time, as WriteFile's do, and a short write ends
+/// the loop. No bytes set the file's end at its pointer, as in DOS.
 pub fn write_file(cpu: &mut Cpu, handle: u32, data: &[u8]) -> Result<u32, u32> {
     let open = file::open_of(cpu, handle).ok_or(ERROR_INVALID_HANDLE)?;
     if open.access & file::GENERIC_WRITE == 0 {
@@ -947,9 +1199,23 @@ pub fn write_file(cpu: &mut Cpu, handle: u32, data: &[u8]) -> Result<u32, u32> {
         return Err(crate::disk::LOCK_VIOLATION as u32);
     }
     let (dos, sft) = (open.dos, open.sft);
-    super::dos(cpu, |cpu| crate::interrupts::int21::write_open_file(cpu, dos, sft, data))
-        .map(|n| n as u32)
-        .map_err(|e| e as u32)
+    let write = |cpu: &mut Cpu, bytes: &[u8]| {
+        super::dos(cpu, |cpu| crate::interrupts::int21::write_open_file(cpu, dos, sft, bytes))
+            .map(u32::from)
+            .map_err(u32::from)
+    };
+    if data.is_empty() {
+        return write(cpu, data);
+    }
+    let mut count = 0;
+    for chunk in data.chunks(file::CHUNK as usize) {
+        let done = write(cpu, chunk)?;
+        count += done;
+        if (done as usize) < chunk.len() {
+            break;
+        }
+    }
+    Ok(count)
 }
 
 /// Move the pointer of the file `handle` by `offset` from the start (0),
@@ -960,7 +1226,7 @@ pub fn seek_file(cpu: &mut Cpu, handle: u32, offset: i64, method: u32) -> Result
     let base = match method {
         0 => 0,
         1 => disk.position(open.sft).unwrap_or(0) as i64,
-        2 => disk.sft_entry(open.sft).map_or(0, |e| e.size) as i64,
+        2 => disk.file_size(open.sft).unwrap_or(0) as i64,
         _ => return Err(ERROR_INVALID_PARAMETER),
     };
     let to = base
@@ -1008,11 +1274,38 @@ pub fn read_path(cpu: &mut Cpu, name: &str) -> Result<FileData, u32> {
     path::read_whole(cpu, &full)
 }
 
+/// Called with an offset and a length, reads that many bytes of a file
+/// from the offset: None when the file ends first or the read fails.
+pub type ReadAt<'a> = dyn FnMut(usize, usize) -> Option<Vec<u8>> + 'a;
+
+/// Run `parts` on the file at the Win32 path `name` with a function
+/// that reads parts of it, for a caller that needs only some of a large
+/// file; or the error of opening it, or of a seek or read that failed,
+/// as `read_path` gives it.
+pub fn read_path_parts<R>(
+    cpu: &mut Cpu,
+    name: &str,
+    parts: impl FnOnce(&mut ReadAt) -> R,
+) -> Result<R, u32> {
+    let full = path::dos_path(&path::full_path(cpu, name));
+    path::read_parts(cpu, &full, parts)
+}
+
 /// Whether a handle CreateFileA opened has the file at the Win32 path
 /// `name` open.
 pub fn path_in_use(cpu: &mut Cpu, name: &str) -> bool {
     let full = path::dos_path(&path::full_path(cpu, name));
     path::open_sharing(cpu, &full).is_some()
+}
+
+/// The current location of a file that VerFindFile is installing.
+pub(super) fn find_version_file(
+    cpu: &mut Cpu,
+    name: &str,
+    app: &str,
+    shared: bool,
+) -> Option<String> {
+    path::find_version_file(cpu, name, app, shared)
 }
 
 /// The DOS path of the running program, as GetModuleFileNameA(NULL)
@@ -1045,7 +1338,7 @@ pub fn win16_return_address(cpu: &Cpu) -> u32 {
 
 /// The trap id of the 32-bit slots that call 16-bit procedures
 /// (Win16Thunk).
-pub fn win16_thunk_id() -> u16 {
+pub fn win16_thunk_id() -> u32 {
     let index = APIS
         .iter()
         .position(|a| a.name == "Win16Thunk")
@@ -1062,53 +1355,89 @@ pub fn win16_thunk_id() -> u16 {
 /// function's error.
 pub mod files {
     use super::path;
+    pub(crate) use super::path::note_move;
     use crate::cpu::Cpu;
+    use crate::file_trouble::{self, Asked};
     pub use crate::win32::object::FindEntry;
+
+    /// OpenFile(name, ofstruct, style), for tests elsewhere.
+    #[cfg(test)]
+    pub fn open_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+        super::file::open_file_16(cpu, args)
+    }
 
     /// The full path of `name` as DOS takes it.
     pub fn full_path(cpu: &Cpu, name: &str) -> String {
         path::dos_path(&path::full_path(cpu, name))
     }
 
+    /// `full_path` for a call that takes a path, or the error of a
+    /// character that none has, as `path::path_arg` gives it to the
+    /// program's own calls.
+    fn path_of(cpu: &Cpu, name: &str) -> Result<String, u32> {
+        if name.is_empty() || path::has_bad_characters(cpu, name) {
+            return Err(path::ERROR_BAD_PATHNAME);
+        }
+        Ok(full_path(cpu, name))
+    }
+
     /// CreateDirectoryA.
     pub fn create_directory(cpu: &mut Cpu, name: &str) -> Result<(), u32> {
-        let full = full_path(cpu, name);
-        path::make_directory(cpu, &full)
+        let path = path::dos_path(name);
+        let done = path::make_directory(cpu, &path);
+        file_trouble::note(cpu, Asked::MakeFolder, &path, done)
+    }
+
+    /// CreateDirectoryA of the name at `name` in the program's memory,
+    /// with the last error set if it fails: None if a page isn't there.
+    pub fn create_directory_at(cpu: &mut Cpu, name: u32) -> Option<bool> {
+        path::create_directory(cpu, &[name, 0]).map(|done| done != 0)
     }
 
     /// RemoveDirectoryA.
     pub fn remove_directory(cpu: &mut Cpu, name: &str) -> Result<(), u32> {
-        let full = full_path(cpu, name);
-        path::unmake_directory(cpu, &full)
+        let path = path::dos_path(name);
+        let done = path::unmake_directory(cpu, &path);
+        file_trouble::note(cpu, Asked::RemoveFolder, &path, done)
     }
 
     /// DeleteFileA.
     pub fn delete_file(cpu: &mut Cpu, name: &str) -> Result<(), u32> {
-        let full = full_path(cpu, name);
-        path::delete(cpu, &full)
+        let full = path_of(cpu, name)?;
+        let done = path::delete(cpu, &full);
+        file_trouble::note(cpu, Asked::Delete, &full, done)
     }
 
     /// CopyFileA.
     pub fn copy_file(cpu: &mut Cpu, from: &str, to: &str, fail: bool) -> Result<(), u32> {
-        let (from, to) = (full_path(cpu, from), full_path(cpu, to));
-        path::copy_path(cpu, &from, &to, fail)
+        let (from, to) = (path_of(cpu, from)?, path_of(cpu, to)?);
+        let done = path::copy_path(cpu, &from, &to, fail);
+        path::note_copy(cpu, &from, &to, done);
+        done
     }
 
     /// MoveFileA.
     pub fn move_file(cpu: &mut Cpu, from: &str, to: &str) -> Result<(), u32> {
-        let (from, to) = (full_path(cpu, from), full_path(cpu, to));
-        path::move_path(cpu, &from, &to)
+        let from = path_of(cpu, from)?;
+        let to = match path_of(cpu, to) {
+            Ok(to) => to,
+            // A name that isn't there comes before a bad new one.
+            Err(code) => return Err(path::missing(cpu, &from).unwrap_or(code)),
+        };
+        let done = path::move_path(cpu, &from, &to);
+        path::note_move(cpu, &from, &to, done);
+        done
     }
 
     /// GetFileAttributesA.
     pub fn attributes(cpu: &mut Cpu, name: &str) -> Result<u32, u32> {
-        let full = full_path(cpu, name);
+        let full = path_of(cpu, name)?;
         path::attributes(cpu, &full)
     }
 
     /// SetFileAttributesA with DOS's attributes.
     pub fn set_attributes(cpu: &mut Cpu, name: &str, attr: u32) -> Result<(), u32> {
-        let full = full_path(cpu, name);
+        let full = path_of(cpu, name)?;
         path::set_attributes(cpu, &full, attr)
     }
 
@@ -1123,8 +1452,8 @@ pub mod files {
     /// with a file name or a pattern, all at once; or the error
     /// FindFirstFileA sets.
     pub fn find_spec(cpu: &Cpu, spec: &str) -> Result<Vec<FindEntry>, u32> {
-        if spec.is_empty() {
-            return Err(super::ERROR_PATH_NOT_FOUND);
+        if spec.is_empty() || path::has_bad_characters(cpu, spec) {
+            return Err(path::ERROR_BAD_PATHNAME);
         }
         path::find_path(cpu, &path::dos_path(spec))
     }
@@ -1133,6 +1462,17 @@ pub mod files {
     pub fn read_whole(cpu: &mut Cpu, name: &str) -> Result<Vec<u8>, u32> {
         let full = full_path(cpu, name);
         path::read_whole(cpu, &full).map(|(data, _, _)| data)
+    }
+
+    /// `read_whole`, stopping where `keep` is no longer true of the bytes
+    /// read so far (`path::read_while`).
+    pub fn read_while(
+        cpu: &mut Cpu,
+        name: &str,
+        keep: impl Fn(&[u8]) -> bool,
+    ) -> Result<Vec<u8>, u32> {
+        let full = full_path(cpu, name);
+        path::read_while(cpu, &full, keep).map(|(data, _, _)| data)
     }
 
     /// Whether `name` is a file.
@@ -1172,11 +1512,45 @@ pub mod files {
         crate::win32::object::close(cpu, handle);
     }
 
+    /// Whether the file `handle` was opened with GENERIC_WRITE.
+    pub fn writable(cpu: &mut Cpu, handle: u32) -> bool {
+        super::file::open_of(cpu, handle)
+            .is_some_and(|open| open.access & super::GENERIC_WRITE != 0)
+    }
+
+    /// SetEndOfFile at `size`, for a file opened to write. False if the
+    /// size can't be set.
+    pub fn set_size(cpu: &mut Cpu, handle: u32, size: u32) -> bool {
+        let Some(open) = super::file::open_of(cpu, handle) else {
+            return false;
+        };
+        open.access & super::GENERIC_WRITE != 0
+            && !super::file::resize_locked(cpu, open.sft, size)
+            && cpu.bus.disk.set_file_size(open.sft, size as u64).is_ok()
+    }
+
     /// SearchPathA without an extension: the full path of the file
     /// `name` in `dirs` (separated by semicolons), or where SearchPathA
     /// looks without them.
     pub fn search(cpu: &mut Cpu, dirs: Option<&str>, name: &str) -> Option<String> {
         path::search(cpu, dirs, name)
+    }
+
+    /// `search` in the directories `dirs`, whose names can have a
+    /// semicolon.
+    pub fn search_in(cpu: &Cpu, dirs: &[String], name: &str) -> Option<String> {
+        path::search_in(cpu, dirs, name)
+    }
+
+    /// Where ShellExecuteExA looks for `name`, from `directory`.
+    pub fn search_from(cpu: &mut Cpu, directory: &str, name: &str) -> Option<String> {
+        path::search_from(cpu, directory, name)
+    }
+
+    /// ExpandEnvironmentStringsA of `text` into `room` bytes: the bytes
+    /// it writes there, and the size the whole expansion needs.
+    pub fn expand_into(cpu: &mut Cpu, text: &[u8], room: u32) -> (Vec<u8>, u32) {
+        super::env::expand_into(cpu, text, room)
     }
 
     /// ExpandEnvironmentStringsA.
@@ -1193,6 +1567,12 @@ pub mod files {
     /// SetCurrentDirectoryA.
     pub fn change_directory(cpu: &mut Cpu, name: &str) -> Result<(), u32> {
         path::change_directory(cpu, name)
+    }
+
+    /// GetTempPathA's folder, with a backslash at its end, made if it
+    /// isn't there.
+    pub fn temp_dir(cpu: &mut Cpu) -> String {
+        path::temp_dir(cpu)
     }
 }
 
@@ -1220,6 +1600,14 @@ pub fn resource_data(
     module::resource_data(cpu, module, kind, name)
 }
 
+/// The memory a lookup of a resource in `module` (0: the program)
+/// reads, for an idle proof (`idle::reads_also`): the image's headers and
+/// its resource section. None for a module the process hasn't loaded or
+/// one with no resources.
+pub fn resource_reads(cpu: &mut Cpu, module: u32) -> Option<[(u32, u32); 2]> {
+    module::resource_reads(cpu, module)
+}
+
 /// The data of the resource `name` of the named type `kind` ("WAVE"), as
 /// `resource_data` gives it.
 pub fn named_resource_data(
@@ -1229,6 +1617,51 @@ pub fn named_resource_data(
     name: u32,
 ) -> Option<Result<(u32, u32), u32>> {
     module::named_resource_data(cpu, module, kind, name)
+}
+
+/// CreateFileA(name, access, share, security, disposition, flags,
+/// template) of the file `name`, with the other arguments of `args`, for
+/// SHLWAPI's wrapper of CreateFileW.
+pub fn create_file_named(cpu: &mut Cpu, name: &str, args: &[u32]) -> Option<u32> {
+    file::create_file_named(cpu, name, args)
+}
+
+/// FindResourceW(module, name, type), for SHLWAPI's wrapper of it.
+pub fn find_resource_w(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    module::find_resource_w(cpu, args)
+}
+
+/// The data of the resource `name` ("#123" for a number) of the numbered
+/// type `kind` in `module` (`module::resource_of_type`).
+pub fn resource_of_type(
+    cpu: &mut Cpu,
+    module: u32,
+    kind: u16,
+    name: &str,
+) -> Result<(u32, u32), u32> {
+    module::resource_of_type(cpu, module, kind, name)
+}
+
+/// The data of the resource whose type and name are the names `kind`
+/// and `name` in the module `module`: its address and size, or the error
+/// FindResourceA would set.
+pub fn resource_named(
+    cpu: &mut Cpu,
+    module: u32,
+    kind: &str,
+    name: &str,
+) -> Result<(u32, u32), u32> {
+    module::resource_named(cpu, module, kind, name)
+}
+
+/// `named_resource_data` with `name` a Unicode string, or an id.
+pub fn named_resource_data_w(
+    cpu: &mut Cpu,
+    module: u32,
+    kind: &str,
+    name: u32,
+) -> Option<Result<(u32, u32), u32>> {
+    module::named_resource_data_w(cpu, module, kind, name)
 }
 
 /// IsBadStringPtrA(at, max): whether the string at `at`, up to its 0 or
@@ -1249,15 +1682,34 @@ pub fn global_size(cpu: &mut Cpu, handle: u32) -> u32 {
     global::global_size(cpu, &[handle]).unwrap_or(0)
 }
 
+/// Whether `handle` is a block of the running process: its address and
+/// size (0 and 0 for a moveable block with no memory), with the last
+/// error and its lock count left as they are.
+pub fn global_block(cpu: &mut Cpu, handle: u32) -> Option<(u32, u32)> {
+    global::block_of(cpu, handle)
+}
+
+/// The bytes of the block `handle` of the running process, read without a
+/// page fault, or None.
+pub fn global_bytes(cpu: &mut Cpu, handle: u32) -> Option<Vec<u8>> {
+    global::block_bytes(cpu, handle)
+}
+
+/// A moveable block with `bytes` for the running process, made without a
+/// page fault and with the last error left alone: its handle, or None.
+pub fn global_moveable_of(cpu: &mut Cpu, bytes: &[u8]) -> Option<u32> {
+    global::moveable_of(cpu, bytes)
+}
+
 /// GlobalReAlloc(handle, size, flags) for a built-in DLL: the handle,
 /// or 0.
 pub fn global_realloc(cpu: &mut Cpu, handle: u32, size: u32, flags: u32) -> u32 {
     global::global_realloc(cpu, &[handle, size, flags]).unwrap_or(0)
 }
 
-/// GlobalFree(handle) for a built-in DLL.
-pub fn global_free(cpu: &mut Cpu, handle: u32) {
-    global::global_free(cpu, &[handle]);
+/// GlobalFree(handle) for a built-in DLL: true when it returns NULL.
+pub fn global_free(cpu: &mut Cpu, handle: u32) -> bool {
+    global::global_free(cpu, &[handle]) == Some(0)
 }
 
 /// ANSI text in Unicode, by the system's ANSI code page.
@@ -1268,6 +1720,37 @@ pub fn ansi_to_wide(cpu: &Cpu, bytes: &[u8]) -> Vec<u16> {
 /// Unicode text in the system's ANSI code page, '?' for what it lacks.
 pub fn wide_to_ansi(cpu: &Cpu, units: &[u16]) -> Vec<u8> {
     text::wide_to_ansi(cpu, units)
+}
+
+/// CreateEventA(attributes, manual, initial, name), for SHLWAPI's
+/// wrapper of CreateEventW.
+pub fn create_event_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    sync::create_event(cpu, args)
+}
+
+/// The UTF-16 string at `at` up to its zero, without it. None if a page
+/// isn't there.
+pub fn read_wide_string(cpu: &mut Cpu, at: u32) -> Option<Vec<u16>> {
+    text::read_wide_string(cpu, at)
+}
+
+/// CompareStringA(locale, flags, a, a_len, b, b_len) on Unicode strings,
+/// their lengths in characters, for SHLWAPI's wrapper of CompareStringW.
+pub fn compare_string_wide(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    sort::compare_string_wide(cpu, args)
+}
+
+/// lstrcmpA's comparison of two Unicode strings, without their zeros,
+/// or lstrcmpiA's with `ignore_case`.
+pub fn compare_units(ignore_case: bool, a: &[u16], b: &[u16]) -> std::cmp::Ordering {
+    let flags = if ignore_case { sort::NORM_IGNORECASE } else { 0 };
+    sort::compare(flags, a, b)
+}
+
+/// CompareStringA's comparison of two Unicode strings with `flags`
+/// (NORM_IGNORECASE and the others it takes), for OLEAUT32's VarBstrCmp.
+pub fn sort_compare(flags: u32, a: &[u16], b: &[u16]) -> std::cmp::Ordering {
+    sort::compare(flags, a, b)
 }
 
 /// lstrcmpiA's comparison of two strings of the code page `page`,
@@ -1363,6 +1846,7 @@ const TRUE: u32 = 1;
 const FALSE: u32 = 0;
 const INVALID_HANDLE_VALUE: u32 = 0xFFFF_FFFF;
 /// Error codes (GetLastError).
+const ERROR_INVALID_FUNCTION: u32 = 1;
 const ERROR_PATH_NOT_FOUND: u32 = 3;
 const ERROR_ACCESS_DENIED: u32 = 5;
 const ERROR_INVALID_HANDLE: u32 = 6;
@@ -1377,15 +1861,33 @@ const ERROR_PROC_NOT_FOUND: u32 = 127;
 const ERROR_ENVVAR_NOT_FOUND: u32 = 203;
 
 fn set_error(cpu: &mut Cpu, code: u32) {
-    super::process(cpu).last_error = code;
+    super::set_last_error(cpu, code);
 }
 
-/// A function Windows 95 has only as a stub that fails: most of the
-/// Unicode (W) ones. Programs check for this error to fall back to the
-/// ANSI functions.
+/// A function Windows 9x has only as a stub that fails: most of the
+/// Unicode (W) ones, Windows 98's GetFileAttributesExW among them.
+/// Programs check for this error to fall back to the ANSI functions.
 fn not_implemented(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     set_error(cpu, ERROR_CALL_NOT_IMPLEMENTED);
     Some(FALSE)
+}
+
+/// `not_implemented` for a function that returns an error code, as the
+/// tape functions do: 1, ERROR_INVALID_FUNCTION.
+fn not_implemented_one(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    set_error(cpu, ERROR_CALL_NOT_IMPLEMENTED);
+    Some(1)
+}
+
+/// CreateNamedPipeA and CreateNamedPipeW: the shared stub, which returns
+/// INVALID_HANDLE_VALUE on Windows 98 and NULL on Windows 95.
+fn create_named_pipe(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    set_error(cpu, ERROR_CALL_NOT_IMPLEMENTED);
+    Some(if super::version::is_98(cpu) {
+        INVALID_HANDLE_VALUE
+    } else {
+        0
+    })
 }
 
 /// `not_implemented` for a function that fails with -1:
@@ -1417,13 +1919,19 @@ fn exit_process(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// STD_INPUT_HANDLE, STD_OUTPUT_HANDLE and STD_ERROR_HANDLE (-10, -11
-/// and -12): handles of DOS's handles 0, 1 and 2.
+/// and -12): handles of DOS's handles 0, 1 and 2, or those the parent or
+/// SetStdHandle gave. A GUI program has none unless it was given them or
+/// made them with AllocConsole. For one it doesn't have, the call gives
+/// INVALID_HANDLE_VALUE and leaves the last error as it was, as on
+/// Windows 98 SE (fixtures/probe-gui-std-handles).
 fn get_std_handle(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let process = super::process(cpu);
     match args[0] as i32 {
-        n @ -12..=-10 => Some(process.std[(-10 - n) as usize]),
+        n @ -12..=-10 => match super::process(cpu).std[(-10 - n) as usize] {
+            0 => Some(INVALID_HANDLE_VALUE),
+            handle => Some(handle),
+        },
         _ => {
-            process.last_error = ERROR_INVALID_HANDLE;
+            set_error(cpu, ERROR_INVALID_HANDLE);
             Some(INVALID_HANDLE_VALUE)
         }
     }
@@ -1446,32 +1954,74 @@ fn get_version(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 }
 
 /// The module named `name` (with ".DLL" when it has no extension), or
-/// with NULL the program's. Windows 95 knows modules by their file
-/// names: a directory in `name` doesn't matter.
+/// with NULL the program's. A bare name finds the module of that file
+/// name loaded last, and a path the module loaded from that file, as
+/// Windows 95 does with two X.DLL from two folders (#2681). A path that
+/// no module was loaded from finds the module by its file name.
+///
+/// With NULL, EDX is left pointing at the program's module record, as
+/// Windows 98 SE's KERNEL32 leaves it (`loader::module_record`), which
+/// protections read.
 fn get_module_handle(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if args[0] == 0 {
-        return Some(super::process(cpu).image_base);
+        return Some(module_handle(cpu, None));
     }
     let name = crate::dosstr::from_bytes(&cpu.bus.guest_read_asciiz(args[0], 260));
     if cpu.bus.guest_faulted() {
         return None;
     }
-    let process = super::process(cpu);
-    match process.module(&name) {
-        Some(base) => Some(base),
+    Some(module_handle(cpu, Some(&name)))
+}
+
+/// What GetModuleHandleA gives for the name `name`, or for None the
+/// program's handle.
+pub fn module_handle(cpu: &mut Cpu, name: Option<&str>) -> u32 {
+    let Some(name) = name else {
+        let process = super::process(cpu);
+        let (base, record) = (process.image_base, process.command_line);
+        cpu.set_edx(super::loader::module_record(record));
+        return base;
+    };
+    match super::running_module_named(cpu, name) {
+        Some(base) => base,
         None => {
-            process.last_error = ERROR_MOD_NOT_FOUND;
-            Some(0)
+            set_error(cpu, ERROR_MOD_NOT_FOUND);
+            0
         }
     }
 }
 
+// GetLastError and SetLastError are x86 code that reads and writes the
+// last error at TIB+60h, where Windows 98 SE's TlsGetValue clears it,
+// with no trap. They find the TIB through fs:[18h] as that TlsGetValue
+// does, so a program that has put another selector in FS reads its own
+// memory there. Windows 98 SE's own (4.10.2222) reach the same field
+// without FS: through KERNEL32's pointer to the running thread's
+// database, where it is at +68h (the TIB starts at +8), and with no
+// thread GetLastError returns a value of KERNEL32's own. The handlers
+// below are for states saved when they were traps.
+
+/// GetLastError(): the running thread's last error.
+const GET_LAST_ERROR: &[u8] = &[
+    0x64, 0x8B, 0x15, 0x18, 0x00, 0x00, 0x00, // mov edx, fs:[18h]
+    0x8B, 0x42, 0x60, //                         mov eax, [edx+60h]
+    0xC3, //                                     ret
+];
+
+/// SetLastError(code).
+const SET_LAST_ERROR: &[u8] = &[
+    0x8B, 0x44, 0x24, 0x04, //                   mov eax, [esp+4]
+    0x64, 0x8B, 0x15, 0x18, 0x00, 0x00, 0x00, // mov edx, fs:[18h]
+    0x89, 0x42, 0x60, //                         mov [edx+60h], eax
+    0xC2, 0x04, 0x00, //                         ret 4
+];
+
 fn get_last_error(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
-    Some(super::process(cpu).last_error)
+    Some(super::last_error(cpu))
 }
 
 fn set_last_error(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    super::process(cpu).last_error = args[0];
+    super::set_last_error(cpu, args[0]);
     Some(0)
 }
 
@@ -1495,8 +2045,15 @@ fn set_file_apis_to_ansi(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(0)
 }
 
-/// Milliseconds since the machine started, by its clock.
+/// Milliseconds since Windows started (`idle::windows_millis`), by the
+/// machine's clock. A Win16 task with the shim `Win31Ticks` gets Windows
+/// 3.1's, which move on once a tick of the PC's timer
+/// (win32/shims/win31.rs): USER's GetTickCount and GetCurrentTime, and
+/// SYSTEM.DRV's GetSystemMSecCount, come here.
 fn get_tick_count(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    if crate::win16::has_task_shim(cpu, super::shims::Shim::Win31Ticks) {
+        return Some(crate::idle::win31_tick_count(cpu));
+    }
     Some(crate::idle::tick_count(cpu))
 }
 
@@ -1523,7 +2080,7 @@ fn get_environment_variable(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let name = string_at(cpu, name)?;
     let process = super::process(cpu);
     let Some(value) = super::variable_value(&process.environment, &name) else {
-        process.last_error = ERROR_ENVVAR_NOT_FOUND;
+        set_error(cpu, ERROR_ENVVAR_NOT_FOUND);
         return Some(0);
     };
     let mut bytes = crate::dosstr::to_bytes(value);
@@ -1562,4 +2119,58 @@ fn set_environment_variable(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         (None, None) => {}
     }
     Some(TRUE)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A built-in DLL's write of more than DOS counts in 16 bits reports
+    /// all of it (QuickTime's installer copies QTW32.CPL, 341,504 bytes).
+    #[test]
+    fn write_file_counts_more_than_a_dos_write() {
+        let root = crate::test_dir::path("kernel32-write-wide");
+        std::fs::create_dir_all(&root).unwrap();
+        let mut cpu = Cpu::new(root.clone());
+        cpu.bus.win32.processes.push(Default::default());
+        let data: Vec<u8> = (0..0x1_8001u32).map(|i| (i ^ (i >> 9)) as u8).collect();
+        let handle = open_handle(
+            &mut cpu,
+            "C:\\WIDE.DAT",
+            file::GENERIC_WRITE,
+            0,
+            file::CREATE_ALWAYS,
+        )
+        .unwrap();
+        assert_eq!(write_file(&mut cpu, handle, &data), Ok(data.len() as u32));
+        crate::win32::object::close(&mut cpu, handle);
+        assert_eq!(std::fs::read(root.join("WIDE.DAT")).unwrap(), data);
+    }
+
+    /// On a disk image, DOS's 8.3 calls don't find a long name, and a
+    /// module's path has long names (GetModuleFileNameA). A DOS call's
+    /// 8.3 path is still the module's file (`loaded_module`).
+    #[test]
+    fn a_dos_call_finds_a_module_loaded_by_its_long_name_on_an_image() {
+        let root = crate::test_dir::path("kernel32-loaded-long");
+        std::fs::create_dir_all(&root).unwrap();
+        let mut cpu = Cpu::new(root);
+        let image = crate::diskimage::DiskImage::blank_hard_disk("C.IMG", 8 << 20, None).unwrap();
+        let disk = &mut cpu.bus.disk;
+        disk.mount_disk_image(2, image, Default::default()).unwrap();
+        disk.long_name_call(|d| d.create_directory(r"C:\My Game")).unwrap();
+        let h = disk
+            .long_name_call(|d| d.create_file(r"C:\My Game\Run Me.exe", 0x1000))
+            .unwrap();
+        disk.close_file(h);
+        assert!(!loaded_module(&mut cpu, r"C:\MYGAME~1\RUNME~1.EXE"));
+        let mut process = crate::win32::Process::default();
+        process.modules.push(crate::win32::Module {
+            path: r"C:\My Game\Run Me.exe".into(),
+            ..Default::default()
+        });
+        cpu.bus.win32.processes.push(process);
+        assert!(loaded_module(&mut cpu, r"C:\MYGAME~1\RUNME~1.EXE"));
+        assert!(!loaded_module(&mut cpu, r"C:\MYGAME~1\OTHER.EXE"));
+    }
 }

@@ -1,0 +1,18 @@
+{
+ "args": {
+  "game": {
+   "Program Files/LucasArts/Star Wars Galactic Battlegrounds/Game/Battlegrounds.exe": "f66db11c0de1cff47a3509b45b52a79d",
+   "REGISTRY.REG": "baebafc532f0d0976f35111d366a2177",
+   "WINDOWS/SYSTEM.INI": null
+  },
+  "disc2": {
+   ".": "09b92c141eb1b263d96c27955a1aa2c6",
+   "Star Wars Galactic Battlegrounds (Track 1).bin": "75af67bf4b08b228948a9309b210e183",
+   "Star Wars Galactic Battlegrounds (Track 2).bin": "bc0296b7c2c1c0268919216fd3345a2f"
+  },
+  "disc1": {
+   ".": "a355418286e5252bf83b3b5f869a242c",
+   "Star Wars Galactic Battlegrounds.bin": "205ee2ea4a7453dce9bab058a45c459e"
+  }
+ }
+}

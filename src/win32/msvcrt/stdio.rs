@@ -207,7 +207,7 @@ pub fn ungetc_byte(cpu: &mut Cpu, at: u32, byte: u8) -> bool {
 }
 
 /// Write out what the stream's buffer has. False on an error.
-fn flush(cpu: &mut Cpu, at: u32) -> Option<bool> {
+pub fn flush(cpu: &mut Cpu, at: u32) -> Option<bool> {
     let mut f = load(cpu, at)?;
     let mut ok = true;
     if f.flag & (IOREAD | IOWRT) == IOWRT && f.base != 0 && f.ptr > f.base {
@@ -230,7 +230,7 @@ fn flush(cpu: &mut Cpu, at: u32) -> Option<bool> {
 }
 
 /// Write `data` to the stream: how many bytes went.
-fn write_stream(cpu: &mut Cpu, at: u32, data: &[u8]) -> Option<usize> {
+pub fn write_stream(cpu: &mut Cpu, at: u32, data: &[u8]) -> Option<usize> {
     let mut f = load(cpu, at)?;
     if f.flag & IOREAD != 0 && f.flag & IORW == 0 || f.flag & (IOWRT | IORW) == 0 {
         f.flag |= IOERR;
@@ -510,7 +510,7 @@ pub fn flushall(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 /// The position of the stream's next read or write: its file's, less
 /// what is buffered and not read yet, or more what is buffered and not
 /// written yet. In text mode each line feed was a CR LF in the file.
-fn tell_stream(cpu: &mut Cpu, at: u32) -> Option<Option<u64>> {
+pub fn tell_stream(cpu: &mut Cpu, at: u32) -> Option<Option<u64>> {
     let f = load(cpu, at)?;
     let Some(pos) = io::seek_fd(cpu, f.file, 0, 1) else {
         return Some(None);
@@ -550,7 +550,7 @@ pub fn ftell(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// Move the stream's position: what is written out first, what is read
 /// ahead dropped. 0, or -1.
-fn seek_stream(cpu: &mut Cpu, at: u32, offset: i64, whence: u32) -> Option<u32> {
+pub fn seek_stream(cpu: &mut Cpu, at: u32, offset: i64, whence: u32) -> Option<u32> {
     if whence > 2 {
         set_errno(cpu, EINVAL);
         return Some(EOF);
@@ -1136,9 +1136,45 @@ pub fn vfwprintf(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 // The scanf family.
 
+/// The scanf format at `at`, of 16-bit characters for `wide`. MSVCRT's
+/// scanset reads its characters up to the `]`, past a 0 there too, which
+/// it takes as one of the set's characters, and the format goes on after
+/// the `]` (fixtures/probe-msvcrt-scanset-nul). Heavy Gear II reads its
+/// lists with "%[^\r\n" "\0" "]%n", which needs it. So while the format
+/// ends inside a scanset, the string after its 0 is part of it, as far as
+/// 1024 characters after the format's start and while memory can be read.
+fn scan_format(cpu: &mut Cpu, at: u32, wide: bool) -> Option<Vec<u16>> {
+    let size = if wide { 2 } else { 1 };
+    let mut format = if wide {
+        wstr(cpu, at)?
+    } else {
+        narrow_format(cpu, at)?
+    };
+    while format::open_scanset(&format) && format.len() < 1024 {
+        let next = at.wrapping_add((format.len() as u32 + 1) * size);
+        let more = if wide {
+            wstr(cpu, next)
+        } else {
+            narrow_format(cpu, next)
+        };
+        let Some(more) = more else {
+            // A page the program can't reach ends the format here. One
+            // the system's handler puts there faults, and the call runs
+            // again once it has.
+            if cpu.bus.take_access_violation() {
+                break;
+            }
+            return None;
+        };
+        format.push(0);
+        format.extend(more);
+    }
+    Some(format)
+}
+
 pub fn sscanf(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let text: Vec<u16> = cstr(cpu, args[0])?.into_iter().map(u16::from).collect();
-    let format = narrow_format(cpu, args[1])?;
+    let format = scan_format(cpu, args[1], false)?;
     let mut input = Input::Text {
         chars: text,
         pos: 0,
@@ -1149,7 +1185,7 @@ pub fn sscanf(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 pub fn swscanf(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let text = wstr(cpu, args[0])?;
-    let format = wstr(cpu, args[1])?;
+    let format = scan_format(cpu, args[1], true)?;
     let mut input = Input::Text {
         chars: text,
         pos: 0,
@@ -1179,25 +1215,25 @@ fn scan_stream(cpu: &mut Cpu, file: u32, format: Vec<u16>, args: u32, wide: bool
 }
 
 pub fn fscanf(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let format = narrow_format(cpu, args[1])?;
+    let format = scan_format(cpu, args[1], false)?;
     let at = varargs(cpu, 2);
     scan_stream(cpu, args[0], format, at, false)
 }
 
 pub fn scanf(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let format = narrow_format(cpu, args[0])?;
+    let format = scan_format(cpu, args[0], false)?;
     let at = varargs(cpu, 1);
     scan_stream(cpu, iob(0), format, at, false)
 }
 
 pub fn fwscanf(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let format = wstr(cpu, args[1])?;
+    let format = scan_format(cpu, args[1], true)?;
     let at = varargs(cpu, 2);
     scan_stream(cpu, args[0], format, at, true)
 }
 
 pub fn wscanf(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let format = wstr(cpu, args[0])?;
+    let format = scan_format(cpu, args[0], true)?;
     let at = varargs(cpu, 1);
     scan_stream(cpu, iob(0), format, at, true)
 }

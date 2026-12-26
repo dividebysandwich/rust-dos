@@ -1,0 +1,24 @@
+{
+ "args": {
+  "game": {
+   "ALIEN/ALIEN.EXE": "c52934dfb40859176e4c6aaa75c191b0",
+   "ALIEN/INSTALL.DAT": "bc3282c8b615892a36820dd0abcdda29",
+   "ALIEN/INSTALL1.DAT": "84504732b4e89b10066d64fce77c93c9",
+   "ALIEN/SP_CINEM.BIN": "c581e86c2fbe407133745b58d8a1a5f2",
+   "ALIEN/SOUNDS.BIN": "a78d11b9b4324c53270127a58056d501",
+   "ALIEN/SAVE12.GAM": "7c32b9a48fad99991bc7352964b1dd4a",
+   "ALIEN/XSITS12.GAM": "2ffb146924b4ef6a4ca7c6b01a8264c6",
+   "ALIEN/GAMES.SAV": null,
+   "ALIEN/SAVE0.GAM": null
+  },
+  "disc": {
+   ".": "4b0d5470f1976847a6e36d44b5106e9d",
+   "Alien Logic (Track 1).bin": "dd2cb0a69a9b7a7b796fd3dbdca953d7",
+   "Alien Logic (Track 2).bin": "61be6a056dc54f0cd4e3bb4df9234c0f",
+   "Alien Logic (Track 3).bin": "27c62d7e58eae2aba5817664f1747cca",
+   "Alien Logic (Track 4).bin": "2bea1e6bb64be4b1b46fd25366075877",
+   "Alien Logic (Track 5).bin": "3542e0a13a06da065b4cfd23a560bf14",
+   "Alien Logic (Track 6).bin": "159e1e8727a32362c966c8ae7ddc9f44"
+  }
+ }
+}

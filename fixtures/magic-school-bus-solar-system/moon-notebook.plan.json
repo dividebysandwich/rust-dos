@@ -1,0 +1,177 @@
+{
+ "cycles": 20000,
+ "start_time": "1995-04-11 12:34:56",
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "win98se": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga"
+   ],
+   "answers": {
+    "/api/status": [
+     "video.name",
+     "icount"
+    ],
+    "/api/stats": [
+     "idle_skip.proofs",
+     "idle_skip.failures",
+     "idle_skip.skipped",
+     "idle_skip.arms",
+     "idle_skip.starts",
+     "idle_skip.cut",
+     "idle_skip.backed_off",
+     "idle_skip.costly",
+     "idle_skip.proving",
+     "idle_skip.shaped",
+     "idle_skip.modelled"
+    ]
+   }
+  },
+  "win98se-noskip": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga"
+   ],
+   "answers": {
+    "/api/status": [
+     "video.name",
+     "icount"
+    ],
+    "/api/stats": [
+     "idle_skip.proofs",
+     "idle_skip.failures",
+     "idle_skip.skipped",
+     "idle_skip.arms",
+     "idle_skip.starts",
+     "idle_skip.cut",
+     "idle_skip.backed_off",
+     "idle_skip.costly",
+     "idle_skip.proving",
+     "idle_skip.shaped",
+     "idle_skip.modelled"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 120000,
+   "shot": "s120"
+  },
+  {
+   "ms": 160000,
+   "shot": "s160",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 370,
+     "y": 178
+    }
+   ]
+  },
+  {
+   "ms": 190000,
+   "shot": "s190"
+  },
+  {
+   "ms": 240000,
+   "shot": "s240",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 322,
+     "y": 100
+    }
+   ]
+  },
+  {
+   "ms": 260000,
+   "shot": "s260",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 322,
+     "y": 365
+    }
+   ]
+  },
+  {
+   "ms": 268000,
+   "shot": "s268",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 378,
+     "y": 422
+    }
+   ]
+  },
+  {
+   "ms": 273000,
+   "shot": "s273",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 178,
+     "y": 410
+    }
+   ]
+  },
+  {
+   "ms": 325000,
+   "shot": "s325",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 590,
+     "y": 372
+    }
+   ]
+  },
+  {
+   "ms": 345000,
+   "shot": "s345",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 282,
+     "y": 453
+    }
+   ]
+  },
+  {
+   "ms": 355000,
+   "shot": "s355"
+  },
+  {
+   "ms": 360000,
+   "shot": "s360"
+  },
+  {
+   "ms": 365000,
+   "shot": "s365"
+  }
+ ]
+}

@@ -1,6 +1,6 @@
 //! The job of InstallShield's 16-bit setup launcher, which the built-in
-//! Windows does in its place, whether DOS or a Win32 program starts it
-//! (CreateProcessA).
+//! Windows does in its place, whether DOS, a Win32 program
+//! (CreateProcessA) or a RunOnce command starts it.
 //!
 //! The `SETUP.EXE` of an InstallShield 3 to 5 setup is a Windows 3.1
 //! program ("Setup Launcher") whose job, on Windows 95 and 98, is to start
@@ -29,19 +29,57 @@
 //! there. A launcher's arguments are in a table of strings in it, each
 //! ending in a zero: those with `-x1` and `-q1%04x` give these too.
 //!
+//! The launcher names the setup's folder by its 8.3 names, in `-f` and
+//! `-x1`. InstallShield 5.0/5.1 launchers (`\0 -x1\0`) leave both
+//! unquoted, while InstallShield 5.5 launchers (`\0 -x1"\0`, such as
+//! Battleship: Surface Thunder's, whose 32-bit engine is `_INS5576._MP`)
+//! quote `-x1` as `-x1"<dir>\"` (`tests/win32/data/installshield55-handoff.md`).
+//! The Gungan Frontier's CD launcher starts it
+//! from `D:\Lucas Learning Folder\The Gungan Frontier`, and on Windows 98
+//! SE it gave the engine `-fD:\LUCASL~5\THEGUN~5\SETUP.INS` and
+//! `-x1D:\LUCASL~5\THEGUN~5\`, as the probe in
+//! `tests/win32/data/installshield-handoff.md` shows. A long name with a
+//! space would end an unquoted value at the space, and the engine would
+//! find neither its script nor the setup's files.
+//!
+//! The launcher's own command line goes first, and the setup script finds
+//! what isn't a switch of the engine's in `CMDLINE`. The Sims' CD
+//! launcher starts `_s327.exe 1`, and its script ends with "Please use
+//! the launcher to install" when the engine isn't given the `1`. Its
+//! launcher, run as a Win16 task from a copy of the setup in
+//! `C:\WINDOWS\TEMP\X`, gave the engine this, in `_INS0432.INI` in the
+//! temporary folder, which the engine reads and deletes; the engine takes
+//! the same arguments on its command line too:
+//!
+//! ```text
+//!  1 -fC:\WINDOWS\TEMP\X\SETUP.INS  -z1 -cx -xC:\WINDOWS\TEMP\ -x1C:\WINDOWS\TEMP\X\ -q10009
+//! ```
+//!
+//! A launcher can have any file name, and other 16-bit programs, such as
+//! a publisher's own setup program, can be beside its archive. The
+//! launchers checked for #2433 are all the module `ISSET_SE`, whatever
+//! their file is called, and hold the archive's name. A Windows 3.1
+//! program that lacks either runs itself, as a Win16 task.
+//!
+//! When a Windows 3.1 program starts a launcher (WinExec, LoadModule or
+//! INT 21h AH=4Bh, `win16::task::exec`), the launcher runs itself too, as
+//! a task, and its caller gets the task's instance.
+//!
 //! The archive's 16-bit helper (`BOOT16.EXE`) stays in it. When the
 //! engine has ended, the launcher starts `_ISDEL.EXE` from the setup's
 //! folder to delete the files it unpacked: here they stay in the
 //! temporary folder, as they do when a setup is cut short.
 //!
-//! 64-bit Windows, which runs no Windows 3.1 programs either, recognises
-//! these launchers in the same way and runs a 32-bit one in their place.
+//! 64-bit Windows, which runs no Windows 3.1 programs either, runs a
+//! 32-bit launcher in place of these.
 
 use crate::cpu::Cpu;
 use rust_dos_installshield::{EngineArchive, is_engine_archive};
 
 /// The archive the engine comes in, beside the launcher.
 const ARCHIVE: &str = "_INST32I.EX_";
+/// The launcher's module name, the first of its resident names.
+const MODULE: &str = "ISSET_SE";
 /// The setup's compiled script, beside the launcher.
 const SCRIPT: &str = "SETUP.INS";
 /// The setup's languages, beside the launcher: `Default=` in its
@@ -50,6 +88,9 @@ const LANGUAGES: &str = "SETUP.LID";
 /// The entry of a later launcher's table of arguments that gives the
 /// engine the setup's folder, with the zeros on either side.
 const SOURCE_ARGUMENT: &[u8] = b"\0 -x1\0";
+/// InstallShield 5.5's table entry for the same argument, which quotes
+/// the setup's folder (`-x1"D:\"`).
+const QUOTED_SOURCE_ARGUMENT: &[u8] = b"\0 -x1\"\0";
 /// The entry of a later launcher's table of arguments that gives the
 /// engine the setup's language, with the zeros on either side.
 const LANGUAGE_ARGUMENT: &[u8] = b"\0 -q1%04x\0";
@@ -69,12 +110,42 @@ pub fn is_ne(bytes: &[u8]) -> bool {
     bytes.starts_with(b"MZ") && bytes.get(at..at.saturating_add(2)) == Some(b"NE")
 }
 
-/// Whether `bytes` are a Windows 3.1 program the Win16 layer runs: an NE
-/// file that parses and isn't for OS/2, as Borland's DPMI16 (RTM)
-/// programs are.
+/// The module of the Windows 3.1 program `bytes`, if the Win16 layer runs
+/// it: an NE file that parses and isn't for OS/2, as Borland's DPMI16
+/// (RTM) programs are.
+fn win16_module(bytes: &[u8]) -> Option<rust_dos_ne::Module> {
+    rust_dos_ne::Module::parse(bytes)
+        .ok()
+        .filter(|m| m.target_os != rust_dos_ne::OS_OS2)
+}
+
+/// Whether `bytes` are a Windows 3.1 program the Win16 layer runs
+/// (`win16_module`).
 pub fn is_win16(bytes: &[u8]) -> bool {
-    is_ne(bytes)
-        && rust_dos_ne::Module::parse(bytes).is_ok_and(|m| m.target_os != rust_dos_ne::OS_OS2)
+    win16_module(bytes).is_some()
+}
+
+/// Whether `bytes` are InstallShield's setup launcher: a Windows 3.1
+/// program (`win16_module`) that is the module `ISSET_SE` and holds the
+/// name of the archive it unpacks (in any case, as DOS opens it).
+fn is_launcher(bytes: &[u8]) -> bool {
+    win16_module(bytes).is_some_and(|m| m.name().eq_ignore_ascii_case(MODULE))
+        && bytes
+            .windows(ARCHIVE.len())
+            .any(|w| w.eq_ignore_ascii_case(ARCHIVE.as_bytes()))
+}
+
+/// How a later launcher (5.00.212 on) passes `-x1`, the setup's folder,
+/// to the engine.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum SourceArgument {
+    /// Earlier launchers don't pass `-x1`.
+    #[default]
+    None,
+    /// InstallShield 5.0/5.1 (`\0 -x1\0`): `-x1D:\`.
+    Unquoted,
+    /// InstallShield 5.5 (`\0 -x1"\0`): `-x1"D:\"`.
+    Quoted,
 }
 
 /// What a later launcher (5.00.212 on) adds to the engine's arguments,
@@ -83,7 +154,7 @@ pub fn is_win16(bytes: &[u8]) -> bool {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct LaterArguments {
     /// `-x1`: the setup's folder.
-    pub source: bool,
+    pub source: SourceArgument,
     /// `-q1`: the setup's language, when the setup names one.
     pub language: Option<u16>,
 }
@@ -91,8 +162,15 @@ pub struct LaterArguments {
 impl LaterArguments {
     /// What the launcher `bytes` in `setup_dir` adds.
     fn of(cpu: &mut Cpu, bytes: &[u8], setup_dir: &str) -> Self {
+        let source = if has_argument(bytes, SOURCE_ARGUMENT) {
+            SourceArgument::Unquoted
+        } else if has_argument(bytes, QUOTED_SOURCE_ARGUMENT) {
+            SourceArgument::Quoted
+        } else {
+            SourceArgument::None
+        };
         LaterArguments {
-            source: has_argument(bytes, SOURCE_ARGUMENT),
+            source,
             language: if has_argument(bytes, LANGUAGE_ARGUMENT) {
                 language(cpu, setup_dir)
             } else {
@@ -110,8 +188,14 @@ pub fn engine_arguments(setup_dir: &str, temp: &str, later: LaterArguments) -> S
     let setup_dir = setup_dir.trim_end_matches('\\');
     let temp = temp.trim_end_matches('\\');
     let mut arguments = format!("-f{}\\{}  -z1 -cx -x{}\\", setup_dir, SCRIPT, temp);
-    if later.source {
-        let _ = write!(arguments, " -x1{}\\", setup_dir);
+    match later.source {
+        SourceArgument::None => {}
+        SourceArgument::Unquoted => {
+            let _ = write!(arguments, " -x1{}\\", setup_dir);
+        }
+        SourceArgument::Quoted => {
+            let _ = write!(arguments, " -x1\"{}\\\"", setup_dir);
+        }
     }
     if let Some(language) = later.language {
         let _ = write!(arguments, " -q1{:04x}", language);
@@ -133,13 +217,19 @@ fn language(cpu: &mut Cpu, setup_dir: &str) -> Option<u16> {
     u16::from_str_radix(std::str::from_utf8(&value).ok()?.trim(), 16).ok()
 }
 
-/// When the Windows 3.1 program `bytes`, at the DOS path `path`, is an
-/// InstallShield setup launcher with its engine archive beside it: unpack
-/// the engine into the temporary folder, and return the engine's DOS path
-/// and its arguments, which the built-in Windows starts it with in the
-/// launcher's place.
-pub fn engine(cpu: &mut Cpu, path: &str, bytes: &[u8]) -> Option<(String, String)> {
-    if !is_ne(bytes) {
+/// When the program `bytes`, at the DOS path `path`, is InstallShield's
+/// setup launcher (`is_launcher`) with its engine archive beside it:
+/// unpack the engine into the temporary folder, and return the engine's
+/// DOS path and its arguments, which the built-in Windows starts it with
+/// in the launcher's place. `own_arguments` are the launcher's own, which
+/// go first.
+pub fn engine(
+    cpu: &mut Cpu,
+    path: &str,
+    bytes: &[u8],
+    own_arguments: &str,
+) -> Option<(String, String)> {
+    if !is_launcher(bytes) {
         return None;
     }
     let setup_dir = path
@@ -168,7 +258,7 @@ pub fn engine(cpu: &mut Cpu, path: &str, bytes: &[u8]) -> Option<(String, String
         .files()
         .iter()
         .find(|f| f.name.eq_ignore_ascii_case(ENGINE))?;
-    let temp = temp_directory(cpu)?;
+    let temp = super::boot::temp_directory(cpu)?;
     for file in archive.files() {
         if file.name.eq_ignore_ascii_case(BOOT16) {
             continue;
@@ -199,41 +289,28 @@ pub fn engine(cpu: &mut Cpu, path: &str, bytes: &[u8]) -> Option<(String, String
     );
     let engine = format!("{}\\{}", temp, engine.extract_as.to_ascii_uppercase());
     let later = LaterArguments::of(cpu, bytes, &setup_dir);
-    Some((engine, engine_arguments(&setup_dir, &temp, later)))
+    // The launcher names the setup's folder by its 8.3 names, which have
+    // no spaces to end unquoted `-f` (and unquoted `-x1`) values early.
+    let source = super::kernel32::path::short_path(cpu, &setup_dir);
+    let arguments = engine_arguments(&source, &temp, later);
+    Some((engine, own_first(own_arguments, arguments)))
 }
 
-/// The temporary folder, as the launcher finds it: TEMP's value, or TMP's,
-/// or the Windows folder's TEMP, made when it isn't there. None when it
-/// can't be made.
-fn temp_directory(cpu: &mut Cpu) -> Option<String> {
-    let environment = super::dos_environment(cpu, cpu.current_psp);
-    let variable =
-        |name: &str| super::variable_value(&environment, name).map(|v| v.trim().to_string());
-    let wanted = variable("TEMP")
-        .or_else(|| variable("TMP"))
-        .filter(|v| !v.is_empty())
-        .unwrap_or_else(|| format!("{}\\TEMP", super::loader::WINDOWS_DIR));
-    let disk = &mut cpu.bus.disk;
-    let temp = disk.qualify_path(&wanted)?;
-    let temp = temp.trim_end_matches('\\').to_string();
-    if !disk.is_directory(&temp) {
-        // Each folder on the way, from the root.
-        let mut at = 0;
-        while let Some(next) = temp[at..].find('\\').map(|i| at + i + 1) {
-            let folder = &temp[..next - 1];
-            if folder.len() > 2 && !disk.is_directory(folder) {
-                disk.create_directory(folder).ok()?;
-            }
-            at = next;
-        }
-        disk.create_directory(&temp).ok()?;
+/// The engine's `arguments` with the launcher's own, `own`, before them,
+/// as the launcher gives them. Blanks alone are no arguments.
+pub fn own_first(own: &str, arguments: String) -> String {
+    let own = own.trim();
+    if own.is_empty() {
+        arguments
+    } else {
+        format!("{} {}", own, arguments)
     }
-    Some(temp)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::win32::prepare;
 
     /// A Windows 3.1 program's headers, as small as `is_ne` reads.
     fn ne_program() -> Vec<u8> {
@@ -241,6 +318,39 @@ mod tests {
         bytes[..2].copy_from_slice(b"MZ");
         bytes[0x3C] = 0x40;
         bytes[0x40..0x42].copy_from_slice(b"NE");
+        bytes
+    }
+
+    /// A Windows 3.1 program, the module `module`, whose one segment
+    /// holds `data`.
+    fn module(module: &str, data: &[u8]) -> Vec<u8> {
+        let mut b = rust_dos_ne::Builder::new(module, 0);
+        b.segment(rust_dos_ne::SegmentSpec {
+            data: data.to_vec(),
+            ..Default::default()
+        });
+        b.build()
+    }
+
+    /// The smallest file `is_launcher` takes for a launcher.
+    fn launcher() -> Vec<u8> {
+        module("ISSET_SE", b"_INST32I.EX_\0")
+    }
+
+    /// A launcher marked as a program for OS/2.
+    fn os2_launcher() -> Vec<u8> {
+        let mut bytes = launcher();
+        bytes[0x80 + 0x36] = rust_dos_ne::OS_OS2;
+        bytes
+    }
+
+    /// A launcher whose file ends inside its segment, after the archive's
+    /// name.
+    fn cut_launcher() -> Vec<u8> {
+        let mut data = b"_INST32I.EX_".to_vec();
+        data.resize(80, 0);
+        let mut bytes = module("ISSET_SE", &data);
+        bytes.truncate(bytes.len() - 32);
         bytes
     }
 
@@ -268,7 +378,8 @@ mod tests {
         ]);
         std::fs::write(root.join("SETUP").join("_INST32I.EX_"), &archive).unwrap();
         let mut cpu = Cpu::new(root.clone());
-        let (started, arguments) = engine(&mut cpu, "C:\\SETUP\\SETUP.EXE", &ne_program()).unwrap();
+        let (started, arguments) =
+            engine(&mut cpu, "C:\\SETUP\\SETUP.EXE", &launcher(), "").unwrap();
         assert_eq!(started, "C:\\WINDOWS\\TEMP\\_INS0432._MP");
         assert_eq!(
             arguments,
@@ -282,10 +393,216 @@ mod tests {
         assert_eq!(std::fs::read(temp.join("ZDATA.DLL")).unwrap(), b"helper");
         assert!(!temp.join("_INJ0432._MP").exists());
         // A PE program, or a launcher without its archive, isn't one.
-        let mut pe = ne_program();
-        pe[0x40..0x42].copy_from_slice(b"PE");
-        assert_eq!(engine(&mut cpu, "C:\\SETUP\\SETUP.EXE", &pe), None);
-        assert_eq!(engine(&mut cpu, "C:\\SETUP.EXE", &ne_program()), None);
+        let mut pe = launcher();
+        pe[0x80..0x82].copy_from_slice(b"PE");
+        assert_eq!(engine(&mut cpu, "C:\\SETUP\\SETUP.EXE", &pe, ""), None);
+        assert_eq!(engine(&mut cpu, "C:\\SETUP.EXE", &launcher(), ""), None);
+    }
+
+    /// Another Windows 3.1 program beside the engine archive, such as the
+    /// publisher's SETUP16.EXE of Carmen Sandiego USA (#2433), starts as
+    /// a Win16 task from DOS. A file that is for OS/2 or can't be read
+    /// runs its DOS stub, even with a launcher's module name and the
+    /// archive's name in it. Nothing is unpacked for any of them. A
+    /// launcher under another name, such as that game's _SETUP.EXE, is
+    /// still one, and its engine starts.
+    #[test]
+    fn another_program_beside_the_archive_is_no_launcher() {
+        let root = crate::test_dir::path("is-launcher-other");
+        std::fs::create_dir_all(root.join("SETUP")).unwrap();
+        let archive = rust_dos_installshield::write::engine_archive(&[(
+            "INSTALL.EXE",
+            "_INS0576._MP",
+            &b"MZ engine".repeat(50),
+        )]);
+        std::fs::write(root.join("SETUP").join("_INST32I.EX_"), &archive).unwrap();
+        let mut cpu = Cpu::new(root.clone());
+        cpu.bus.win32.enabled = true;
+        let other = "C:\\SETUP\\SETUP16.EXE";
+        for windows in [
+            module("SETUP16", b"\\_SETUP.EXE\0"),
+            module("SETUP16", b"_INST32I.EX_\0"),
+            module("ISSET_SE", b"_INST16.EX_\0"),
+        ] {
+            assert_eq!(engine(&mut cpu, other, &windows, ""), None);
+            assert!(prepare(&mut cpu, other, &windows));
+            let program = cpu.bus.win32.pending.take().unwrap();
+            assert_eq!((program.path.as_str(), program.win16), (other, true));
+        }
+        for stub in [ne_program(), os2_launcher(), cut_launcher()] {
+            assert_eq!(engine(&mut cpu, other, &stub, ""), None);
+            assert!(!prepare(&mut cpu, other, &stub));
+            assert!(cpu.bus.win32.pending.is_none());
+        }
+        let unpacked = root.join("WINDOWS").join("TEMP").join("_INS0576._MP");
+        assert!(!unpacked.exists());
+        let path = "C:\\SETUP\\_SETUP.EXE";
+        assert!(prepare(&mut cpu, path, &launcher()));
+        let program = cpu.bus.win32.pending.take().unwrap();
+        let started = (program.path.as_str(), program.win16);
+        assert_eq!(started, ("C:\\WINDOWS\\TEMP\\_INS0576._MP", false));
+        assert!(unpacked.exists());
+        // DOS opens the archive by its name in any case.
+        let lower_case = module("ISSET_SE", b"_inst32i.ex_\0");
+        assert!(engine(&mut cpu, path, &lower_case, "").is_some());
+    }
+
+    /// A launcher that a DOS program of a Windows program starts runs its
+    /// DOS stub, and its engine isn't unpacked. Once that program has
+    /// ended, the launcher's engine starts.
+    #[test]
+    fn a_launcher_in_a_dos_machine_runs_its_stub_and_unpacks_nothing() {
+        let root = crate::test_dir::path("is-launcher-dos-machine");
+        std::fs::create_dir_all(&root).unwrap();
+        let archive = rust_dos_installshield::write::engine_archive(&[(
+            "INSTALL.EXE",
+            "_INS0576._MP",
+            &b"MZ engine".repeat(50),
+        )]);
+        std::fs::write(root.join("_INST32I.EX_"), &archive).unwrap();
+        let mut cpu = Cpu::new(root.clone());
+        cpu.bus.win32.enabled = true;
+        let unpacked = root.join("WINDOWS").join("TEMP").join("_INS0576._MP");
+        *cpu.bus.win32.dosvm = crate::win32::dosvm::State::test_running();
+        assert!(!prepare(&mut cpu, "C:\\SETUP.EXE", &launcher()));
+        assert!(cpu.bus.win32.pending.is_none());
+        assert!(!unpacked.exists());
+        *cpu.bus.win32.dosvm = Default::default();
+        assert!(prepare(&mut cpu, "C:\\SETUP.EXE", &launcher()));
+        assert!(unpacked.exists());
+    }
+
+    /// A launcher that real-mode code starts while a Windows program runs,
+    /// with no DOS machine, runs its DOS stub too, and its engine isn't
+    /// unpacked. Once no Windows program runs, the launcher's engine
+    /// starts.
+    #[test]
+    fn a_launcher_started_while_windows_runs_unpacks_nothing() {
+        let root = crate::test_dir::path("is-launcher-real-mode");
+        std::fs::create_dir_all(&root).unwrap();
+        let archive = rust_dos_installshield::write::engine_archive(&[(
+            "INSTALL.EXE",
+            "_INS0576._MP",
+            &b"MZ engine".repeat(50),
+        )]);
+        std::fs::write(root.join("_INST32I.EX_"), &archive).unwrap();
+        let mut cpu = Cpu::new(root.clone());
+        cpu.bus.win32.enabled = true;
+        let unpacked = root.join("WINDOWS").join("TEMP").join("_INS0576._MP");
+        cpu.bus.win32.processes.push(Default::default());
+        assert!(!prepare(&mut cpu, "C:\\SETUP.EXE", &launcher()));
+        assert!(cpu.bus.win32.pending.is_none());
+        assert!(!unpacked.exists());
+        cpu.bus.win32.processes.clear();
+        assert!(prepare(&mut cpu, "C:\\SETUP.EXE", &launcher()));
+        assert!(unpacked.exists());
+    }
+
+    /// The launcher's own command line goes to the engine before its
+    /// arguments: The Sims' CD launcher starts `_s327.exe 1`, and the
+    /// setup script stops unless its CMDLINE has the `1`.
+    #[test]
+    fn the_launchers_own_arguments_go_first() {
+        let root = crate::test_dir::path("is-launcher-own-arguments");
+        std::fs::create_dir_all(root.join("SETUP")).unwrap();
+        let archive = rust_dos_installshield::write::engine_archive(&[(
+            "INSTALL.EXE",
+            "_INS5176._MP",
+            &b"MZ engine".repeat(50),
+        )]);
+        std::fs::write(root.join("SETUP").join("_INST32I.EX_"), &archive).unwrap();
+        let mut cpu = Cpu::new(root.clone());
+        let path = "C:\\SETUP\\_S327.EXE";
+        let (_, arguments) = engine(&mut cpu, path, &launcher(), " 1").unwrap();
+        assert_eq!(
+            arguments,
+            "1 -fC:\\SETUP\\SETUP.INS  -z1 -cx -xC:\\WINDOWS\\TEMP\\"
+        );
+        // Blanks alone are no arguments.
+        let (_, arguments) = engine(&mut cpu, path, &launcher(), "  ").unwrap();
+        assert_eq!(
+            arguments,
+            "-fC:\\SETUP\\SETUP.INS  -z1 -cx -xC:\\WINDOWS\\TEMP\\"
+        );
+        // From DOS, the command tail is in the PSP only after `prepare`,
+        // once the launcher has loaded: the engine gets it as it starts.
+        cpu.bus.win32.enabled = true;
+        cpu.current_psp = 0x1000;
+        cpu.set_command_tail(0x1000, "");
+        assert!(prepare(&mut cpu, path, &launcher()));
+        let program = cpu.bus.win32.pending.take().unwrap();
+        cpu.set_command_tail(0x1000, "1");
+        let line = crate::win32::command_line(&mut cpu, &program);
+        assert_eq!(line, format!("C:\\WINDOWS\\TEMP\\_INS5176._MP 1 {arguments}"));
+        cpu.set_command_tail(0x1000, "");
+        let line = crate::win32::command_line(&mut cpu, &program);
+        assert_eq!(line, format!("C:\\WINDOWS\\TEMP\\_INS5176._MP {arguments}"));
+    }
+
+    /// A setup in folders whose long names have spaces is named by their
+    /// 8.3 names, as Windows 98 SE's launcher names The Gungan Frontier's
+    /// (`tests/win32/data/installshield-handoff.md`): here a host
+    /// folder's.
+    #[test]
+    fn a_later_launcher_keeps_a_spaced_source_path_in_one_argument() {
+        let root = crate::test_dir::path("is-launcher-spaced-source");
+        let setup = root.join("Setup Files").join("Quick Time");
+        std::fs::create_dir_all(&setup).unwrap();
+        let archive = rust_dos_installshield::write::engine_archive(&[(
+            "INSTALL.EXE",
+            "_INS0432._MP",
+            &b"MZ engine".repeat(50),
+        )]);
+        std::fs::write(setup.join("_INST32I.EX_"), archive).unwrap();
+        let mut cpu = Cpu::new(root);
+        let (_, arguments) = engine(
+            &mut cpu,
+            "C:\\Setup Files\\Quick Time\\SETUP.EXE",
+            &launcher_with(&[" -x1"]),
+            "",
+        )
+        .unwrap();
+        assert_eq!(
+            arguments,
+            concat!(
+                "-fC:\\SETUPF~1\\QUICKT~1\\SETUP.INS  -z1 -cx ",
+                "-xC:\\WINDOWS\\TEMP\\ -x1C:\\SETUPF~1\\QUICKT~1\\"
+            )
+        );
+    }
+
+    /// On a CD, the 8.3 names are the disc's ISO 9660 names, and its
+    /// Joliet names are the long ones, as The Gungan Frontier's CD has
+    /// them.
+    #[test]
+    fn a_launcher_on_a_cd_names_the_setup_by_its_iso_names() {
+        let root = crate::test_dir::path("is-launcher-cd-source");
+        std::fs::create_dir_all(&root).unwrap();
+        let archive = rust_dos_installshield::write::engine_archive(&[(
+            "INSTALL.EXE",
+            "_INS0432._MP",
+            &b"MZ engine".repeat(50),
+        )]);
+        let mut files = crate::memfs::MemFs::new();
+        files.insert("LUCASLEA\\THEGUNGA\\_INST32I.EX_", archive);
+        files.set_long_name("LUCASLEA", "Lucas Learning Folder");
+        files.set_long_name("LUCASLEA\\THEGUNGA", "The Gungan Frontier");
+        let mut cpu = Cpu::new(root);
+        cpu.bus.disk.mount_memory(3, files, "gungan").unwrap();
+        let (_, arguments) = engine(
+            &mut cpu,
+            "D:\\Lucas Learning Folder\\The Gungan Frontier\\SETUP.EXE",
+            &launcher_with(&[" -x1"]),
+            "",
+        )
+        .unwrap();
+        assert_eq!(
+            arguments,
+            concat!(
+                "-fD:\\LUCASLEA\\THEGUNGA\\SETUP.INS  -z1 -cx ",
+                "-xC:\\WINDOWS\\TEMP\\ -x1D:\\LUCASLEA\\THEGUNGA\\"
+            )
+        );
     }
 
     #[test]
@@ -300,12 +617,30 @@ mod tests {
         );
         // A later launcher's, as Xenocracy's gave it on Windows 98 SE.
         let later = LaterArguments {
-            source: true,
+            source: SourceArgument::Unquoted,
             language: Some(9),
         };
         assert_eq!(
             engine_arguments("D:", "C:\\WINDOWS\\TEMP", later),
             "-fD:\\SETUP.INS  -z1 -cx -xC:\\WINDOWS\\TEMP\\ -x1D:\\ -q10009"
+        );
+        // InstallShield 5.5's launcher quotes -x1, trimming any trailing
+        // backslash before adding the single one inside the quotes.
+        let quoted = LaterArguments {
+            source: SourceArgument::Quoted,
+            language: Some(9),
+        };
+        assert_eq!(
+            engine_arguments("D:", "C:\\WINDOWS\\TEMP", quoted),
+            "-fD:\\SETUP.INS  -z1 -cx -xC:\\WINDOWS\\TEMP\\ -x1\"D:\\\" -q10009"
+        );
+        let quoted_no_language = LaterArguments {
+            language: None,
+            ..quoted
+        };
+        assert_eq!(
+            engine_arguments("D:\\SETUP\\", "C:\\TEMP\\", quoted_no_language),
+            "-fD:\\SETUP\\SETUP.INS  -z1 -cx -xC:\\TEMP\\ -x1\"D:\\SETUP\\\""
         );
         let no_language = LaterArguments {
             language: None,
@@ -327,9 +662,9 @@ mod tests {
     }
 
     /// A launcher whose table of arguments has `entries`, each ending in
-    /// a zero, after the headers.
+    /// a zero, after the rest of the file.
     fn launcher_with(entries: &[&str]) -> Vec<u8> {
-        let mut bytes = ne_program();
+        let mut bytes = launcher();
         for entry in [" -f", " -z1", " -cx", " -x"].iter().chain(entries) {
             bytes.extend_from_slice(entry.as_bytes());
             bytes.push(0);
@@ -352,7 +687,7 @@ mod tests {
         let later = launcher_with(&[" -x1", " -q1%04x", " -m"]);
         let path = "C:\\SETUP\\SETUP.EXE";
         // Without SETUP.LID there is no language to give.
-        let (_, arguments) = engine(&mut cpu, path, &later).unwrap();
+        let (_, arguments) = engine(&mut cpu, path, &later, "").unwrap();
         assert_eq!(
             arguments,
             "-fC:\\SETUP\\SETUP.INS  -z1 -cx -xC:\\WINDOWS\\TEMP\\ -x1C:\\SETUP\\"
@@ -362,15 +697,15 @@ mod tests {
             "[Languages]\r\nkey0=0007\r\nkey1=0009\r\nDefault=0009\r\ncount=2\r\n",
         )
         .unwrap();
-        let (_, arguments) = engine(&mut cpu, path, &later).unwrap();
+        let (_, arguments) = engine(&mut cpu, path, &later, "").unwrap();
         assert_eq!(
             arguments,
             "-fC:\\SETUP\\SETUP.INS  -z1 -cx -xC:\\WINDOWS\\TEMP\\ -x1C:\\SETUP\\ -q10009"
         );
         // An earlier launcher gives neither, SETUP.LID or not, and only a
         // whole entry counts.
-        for earlier in [&[" -m"][..], &[" -x10", " -q1%04xx"]] {
-            let (_, arguments) = engine(&mut cpu, path, &launcher_with(earlier)).unwrap();
+        for earlier in [&[" -m"][..], &[" -x10", " -x1\"0", " -q1%04xx"]] {
+            let (_, arguments) = engine(&mut cpu, path, &launcher_with(earlier), "").unwrap();
             assert_eq!(
                 arguments,
                 "-fC:\\SETUP\\SETUP.INS  -z1 -cx -xC:\\WINDOWS\\TEMP\\"
@@ -382,10 +717,40 @@ mod tests {
             "[Languages]\r\nkey0=0009\r\nDefault=English\r\ncount=1\r\n",
         )
         .unwrap();
-        let (_, arguments) = engine(&mut cpu, path, &later).unwrap();
+        let (_, arguments) = engine(&mut cpu, path, &later, "").unwrap();
         assert_eq!(
             arguments,
             "-fC:\\SETUP\\SETUP.INS  -z1 -cx -xC:\\WINDOWS\\TEMP\\ -x1C:\\SETUP\\"
+        );
+    }
+
+    /// InstallShield 5.5's launcher (such as Battleship: Surface Thunder's)
+    /// stores ` -x1"` followed by `"` in its argument table instead of
+    /// ` -x1`, and quotes the setup's folder in `-x1"<dir>\"`.
+    #[test]
+    fn an_installshield_55_launcher_quotes_the_source_folder() {
+        let root = crate::test_dir::path("is-launcher-55-quoted-source");
+        let setup = root.join("SETUP");
+        std::fs::create_dir_all(&setup).unwrap();
+        let archive = rust_dos_installshield::write::engine_archive(&[(
+            "INSTALL.EXE",
+            "_INS5576._MP",
+            &b"MZ engine".repeat(50),
+        )]);
+        std::fs::write(setup.join("_INST32I.EX_"), &archive).unwrap();
+        std::fs::write(
+            setup.join("SETUP.LID"),
+            "[Languages]\r\nkey0=0009\r\nDefault=0009\r\ncount=1\r\n",
+        )
+        .unwrap();
+        let mut cpu = Cpu::new(root);
+        let launcher_55 = launcher_with(&[" -x1\"", "\"", " -q1%04x", " -m"]);
+        let (started, arguments) =
+            engine(&mut cpu, "C:\\SETUP\\SETUP.EXE", &launcher_55, "").unwrap();
+        assert_eq!(started, "C:\\WINDOWS\\TEMP\\_INS5576._MP");
+        assert_eq!(
+            arguments,
+            "-fC:\\SETUP\\SETUP.INS  -z1 -cx -xC:\\WINDOWS\\TEMP\\ -x1\"C:\\SETUP\\\" -q10009"
         );
     }
 }

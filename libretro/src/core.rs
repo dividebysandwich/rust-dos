@@ -9,6 +9,7 @@ use std::time::Instant;
 
 use rust_dos::audio;
 use rust_dos::boot::{Startup, StartupItem};
+use rust_dos::config_ui::osk::{self, Osk};
 use rust_dos::config_ui::{ConfigUi, Frontend, UiKey};
 use rust_dos::cpu::Cpu;
 use rust_dos::disk::{DRIVE_C, DriveKind, MountOptions};
@@ -18,6 +19,8 @@ use rust_dos::joystick::{PAD_A, PAD_B, PAD_DOWN, PAD_LEFT, PAD_RIGHT, PAD_UP, PA
 use rust_dos::keyboard;
 use rust_dos::keylayout::Layout;
 use rust_dos::mount::MountSpec;
+use rust_dos::render::cards::CardsGl;
+use rust_dos::render::host::wants_opengl;
 use rust_dos::stats::{FrameTimes, Stats};
 use rust_dos::timer::{PIT_HZ, Pacer};
 use rust_dos::video::{self, Frame};
@@ -36,7 +39,7 @@ pub const FPS: f64 = 60.0;
 pub const MAX_SIZE: (u32, u32) = (1600, 1200);
 /// The settings window: no window of its own to scale, but the host's
 /// files to mount.
-const LIBRETRO: Frontend = Frontend { window: false, host_files: true };
+const LIBRETRO: Frontend = Frontend { window: false, host_files: true, osk: true };
 /// Frames the text cursor shows, then doesn't.
 const BLINK_FRAMES: u64 = 30;
 
@@ -47,24 +50,24 @@ const AUTOINPUT_FAST_FRAMES: u64 = 8;
 pub const DEVICE_GAMEPORT: u32 = RETRO_DEVICE_JOYPAD;
 pub const DEVICE_KEYS: u32 = retro_device_subclass(RETRO_DEVICE_JOYPAD, 0);
 
-/// The keys a gamepad as keyboard presses, by button: the cursor keys,
-/// Ctrl, Alt, Space and Shift (fire and jump in many games), Enter, Esc,
-/// Page Up and Down, Tab and Backspace.
-const PAD_KEYS: [(u32, u8, bool); 14] = [
-    (RETRO_DEVICE_ID_JOYPAD_UP, 0x48, true),
-    (RETRO_DEVICE_ID_JOYPAD_DOWN, 0x50, true),
-    (RETRO_DEVICE_ID_JOYPAD_LEFT, 0x4B, true),
-    (RETRO_DEVICE_ID_JOYPAD_RIGHT, 0x4D, true),
-    (RETRO_DEVICE_ID_JOYPAD_B, 0x1D, false),
-    (RETRO_DEVICE_ID_JOYPAD_A, 0x38, false),
-    (RETRO_DEVICE_ID_JOYPAD_Y, 0x39, false),
-    (RETRO_DEVICE_ID_JOYPAD_X, 0x2A, false),
-    (RETRO_DEVICE_ID_JOYPAD_START, 0x1C, false),
-    (RETRO_DEVICE_ID_JOYPAD_SELECT, 0x01, false),
-    (RETRO_DEVICE_ID_JOYPAD_L, 0x49, true),
-    (RETRO_DEVICE_ID_JOYPAD_R, 0x51, true),
-    (RETRO_DEVICE_ID_JOYPAD_L2, 0x0F, false),
-    (RETRO_DEVICE_ID_JOYPAD_R2, 0x0E, false),
+/// The frontend's buttons in the order of `padmap::INPUTS`.
+const PAD_ORDER: [u32; 16] = [
+    RETRO_DEVICE_ID_JOYPAD_UP,
+    RETRO_DEVICE_ID_JOYPAD_DOWN,
+    RETRO_DEVICE_ID_JOYPAD_LEFT,
+    RETRO_DEVICE_ID_JOYPAD_RIGHT,
+    RETRO_DEVICE_ID_JOYPAD_B,
+    RETRO_DEVICE_ID_JOYPAD_A,
+    RETRO_DEVICE_ID_JOYPAD_X,
+    RETRO_DEVICE_ID_JOYPAD_Y,
+    RETRO_DEVICE_ID_JOYPAD_L,
+    RETRO_DEVICE_ID_JOYPAD_R,
+    RETRO_DEVICE_ID_JOYPAD_L2,
+    RETRO_DEVICE_ID_JOYPAD_R2,
+    RETRO_DEVICE_ID_JOYPAD_L3,
+    RETRO_DEVICE_ID_JOYPAD_R3,
+    RETRO_DEVICE_ID_JOYPAD_SELECT,
+    RETRO_DEVICE_ID_JOYPAD_START,
 ];
 
 /// Where the frontend's disk control is: the drive whose disks it changes,
@@ -85,6 +88,10 @@ pub struct Core {
     pub content: Option<PathBuf>,
     pub disk: DiskControl,
     pub memmap: Published,
+    /// Whether a card of the machine, or of the machine the game's
+    /// profile gives it, draws with the frontend's OpenGL
+    /// (`rust_dos::render::host::wants_opengl`).
+    pub opengl: bool,
     /// The save states' buffer size, once asked for.
     pub state_size: usize,
     stats: Stats,
@@ -102,6 +109,10 @@ pub struct Core {
     shown: Option<(u32, u32)>,
     /// Whether OpenGL drew the 3dfx card's picture last frame.
     voodoo_gl_shown: bool,
+    /// Whether `picture` is the one colour it is while the ToadForce's
+    /// picture comes from the GPU: the next frame drawn from card memory
+    /// draws all of it.
+    toadforce_blank: bool,
     /// The size and aspect the frontend was told, and the largest size.
     geometry: Option<retro_game_geometry>,
     max_size: (u32, u32),
@@ -111,19 +122,28 @@ pub struct Core {
     tick_rem: u64,
     /// The keys the game's profile presses as it starts (autoinput.rs).
     autoinput: Option<rust_dos::autoinput::AutoInput>,
-    /// The game's gamepad mapping at work on the first port as keyboard,
-    /// and its action wheel while it is open.
-    padmap: Option<rust_dos::padmap::PadMapper>,
+    /// The mappings at work on the ports as keyboard: the game's gamepad
+    /// mapping on the first, else the shared keyboard layout
+    /// (`PadMapping::keyboard`), and the action wheel while it is open.
+    padmaps: [Option<rust_dos::padmap::PadMapper>; 2],
+    /// The keyboard layout, without and with the right stick as the mouse.
+    keyboard_pads: [rust_dos::padmap::PadMapping; 2],
     wheel_view: Option<rust_dos::padmap::WheelView>,
+    /// The on-screen keyboard, which the first port's Select and R held
+    /// open (`pad_keyboard_hold`), and whether a touch or a click on it
+    /// holds a key.
+    osk: Osk,
+    osk_click: bool,
+    /// The pointer pressed at the last frame: only a touch or a click
+    /// that starts on a key of the on-screen keyboard presses it.
+    touched: bool,
     frames: u64,
     cursor_visible: bool,
     /// Keys the machine has down, by the frontend's key code.
     held: HashMap<u32, (u8, bool)>,
-    /// The devices in the gamepad ports, their buttons last frame, and
-    /// the keys gamepads as keyboards hold.
+    /// The devices in the gamepad ports, and their buttons last frame.
     pub ports: [u32; 2],
     pads: [u16; 2],
-    pad_keys: [u32; 2],
     mouse_buttons: u8,
     pointer_down: bool,
     exit_sent: bool,
@@ -150,7 +170,9 @@ impl Core {
         initial_image: Option<(usize, PathBuf)>,
     ) -> Result<Box<Core>, String> {
         let fallback = content.as_deref().and_then(Path::parent).map_or_else(|| PathBuf::from("."), Path::to_path_buf);
-        let system = directory(cb, RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY).unwrap_or_else(|| fallback.clone());
+        let system = directory(cb, RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY);
+        let own_folder = system.is_some();
+        let system = system.unwrap_or_else(|| fallback.clone());
         let save = directory(cb, RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY).unwrap_or_else(|| system.clone());
         let dirs = Dirs::new(system, save);
         // The AWE32's ROM, as frontends keep BIOS files.
@@ -160,30 +182,52 @@ impl Core {
         // folder of either.
         rust_dos::sc55::rom::add_search_dir(dirs.sys.clone());
         rust_dos::sc55::rom::add_search_dir(dirs.system.clone());
+        // The user's own Ultrasound software, in an ultrasnd folder.
+        rust_dos::ultrasnd::add_search_dir(dirs.sys.clone());
+        rust_dos::ultrasnd::add_search_dir(dirs.system.clone());
         if let Err(e) = fs::create_dir_all(dirs.drive_c()) {
             cb.log(RETRO_LOG_WARN, &format!("{}: {}", dirs.drive_c().display(), e));
         }
         let base = Base::load(&dirs);
         content::add_os_dirs(&dirs.system);
+        // Without a system folder, the file is in the content's folder, so
+        // it can be the game's. Some frontends give that folder themselves.
+        let real = |path: &Path| fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+        // Every folder is in a drive's root, so that says nothing.
+        let games = content.is_some().then(|| real(&fallback)).filter(|games| games.parent().is_some());
+        let beside_game = games.is_some_and(|games| real(&base.file).starts_with(games));
+        if own_folder && beside_game {
+            cb.log(RETRO_LOG_INFO, &format!("{}: in the game's folder, so its hostaccess, phonebook, print_command, open_with and mt32lib aren't used", base.file.display()));
+        }
+        let own_file = (own_folder && !beside_game).then_some(base.file.as_path());
+        let own_base = own_file.is_some();
+        rust_dos::config::set_host_code(own_file, content::home().as_deref());
+        rust_dos::own_files::protect(std::slice::from_ref(&base.file), &[dirs.games()], &[]);
         let plan = content::plan(content.as_deref(), &dirs, options.boot(), options.boot_os())?;
         let (settings, mut warnings) = content::settings(&base, &options, plan.overlay.as_ref())?;
         let home = content::home();
-        let memory = match &plan.profile {
+        let (memory, opengl) = match &plan.profile {
             Some(p) => {
                 let prepared =
                     rust_dos::games::prepare(&p.id, &settings, &p.text, &p.dir, home.as_deref())?;
-                prepared.settings.memory()
+                let opengl = wants_opengl(&settings) || wants_opengl(&prepared.settings);
+                (prepared.settings.memory(), opengl)
             }
-            None => settings.memory(),
+            None => (settings.memory(), wants_opengl(&settings)),
         };
 
         let mut cpu = Cpu::with_memory(plan.c_root.clone(), memory.mb);
+        // No window to ask in (`glide_box`).
+        cpu.bus.glide.tell = rust_dos::voodoo::overlay::Tell::Notice;
         let log = *cb;
         cpu.bus.log_hook = Some(Box::new(move |line: &str| {
             let level = if line.contains("Warning") { RETRO_LOG_WARN } else { RETRO_LOG_DEBUG };
             log.log(level, line);
         }));
         memory.tell(&mut cpu.bus);
+        // The sources' last seconds, which the settings window's Mixer
+        // page plays over again while the game waits.
+        cpu.bus.mixer.keep_history(true);
         // Printouts go in the core's folder in the save directory.
         cpu.bus.printer_dir = Some(dirs.data.join("printouts"));
         warnings.extend(hardware::configure(&mut cpu, &settings, Layout::us()));
@@ -194,7 +238,7 @@ impl Core {
         // rust-dos.conf's drives, those of the configuration beside the
         // content, then the content's own.
         let content_c = plan.c_root != dirs.drive_c() || plan.mounts.iter().any(|s| s.drive == DRIVE_C);
-        let mut mounts: Vec<(MountSpec, bool)> = base
+        let mounts: Vec<(MountSpec, bool)> = base
             .config()
             .drives
             .into_iter()
@@ -204,13 +248,18 @@ impl Core {
                 (s, replace)
             })
             .collect();
-        if let Some(overlay) = &plan.overlay {
-            mounts.extend(content::overlay_drives(overlay).into_iter().map(|s| (s, true)));
-        }
-        mounts.extend(plan.mounts.iter().cloned().map(|s| (s, true)));
-        for (spec, replace) in mounts {
+        let own = plan.overlay.iter().flat_map(content::overlay_drives);
+        let own: Vec<MountSpec> = own.chain(plan.mounts.iter().cloned()).collect();
+        let theirs = mounts.len();
+        let mounts = mounts.into_iter().chain(own.iter().cloned().map(|s| (s, true)));
+        // A drive that can't be set up stops the start, as the program's
+        // does: a game would otherwise run without its CD and end at once.
+        for (at, (spec, replace)) in mounts.enumerate() {
+            let _off = (at >= theirs).then(|| rust_dos::games::off_other_shares(&own, &[]));
             if let Err(e) = cpu.bus.mount_drive(spec.drive, &spec.path, spec.opts.clone(), replace) {
-                warnings.push(format!("drive {}: {}: {}", rust_dos::disk::drive_key(spec.drive), spec.path.display(), e));
+                let key = rust_dos::disk::drive_key(spec.drive);
+                let path = spec.path.display();
+                return Err(format!("Drive {}: can't be set up from {}: {}", key, path, e));
             }
         }
         cpu.bus.config_dir = Some(base.dir().to_path_buf());
@@ -223,6 +272,7 @@ impl Core {
         cpu.bus.set_cycles_per_ms(settings.cycles.initial_cycles());
 
         let saved_drives = host::mounted_drives(&cpu);
+        options::machine_changed(&settings, &options);
         let blank = Frame::new(video::SCREEN_WIDTH, video::SCREEN_HEIGHT);
         let mut core = Box::new(Core {
             ui: ConfigUi::for_frontend(LIBRETRO),
@@ -234,6 +284,7 @@ impl Core {
                 cpu,
                 dirs,
                 base,
+                own_base,
                 options,
                 overlay: plan.overlay.clone(),
                 profile: plan.profile.clone(),
@@ -242,11 +293,14 @@ impl Core {
                 confirm_launch: None,
                 saved_drives,
                 notices: Vec::new(),
+                memory_hint: None,
+                file_hint: None,
                 program_closed: false,
             },
             content,
             disk: DiskControl { drive: plan.disk_drive, ..DiskControl::default() },
             memmap: Published::default(),
+            opengl,
             state_size: 0,
             stats: Stats::new(),
             last_frame: None,
@@ -256,19 +310,23 @@ impl Core {
             xrgb: Vec::new(),
             shown: None,
             voodoo_gl_shown: false,
+            toadforce_blank: false,
             geometry: None,
             max_size: MAX_SIZE,
             target_ticks: 0,
             tick_rem: 0,
             autoinput: None,
-            padmap: None,
+            padmaps: [None, None],
+            keyboard_pads: [false, true].map(rust_dos::padmap::PadMapping::keyboard),
             wheel_view: None,
+            osk: Osk::default(),
+            osk_click: false,
+            touched: false,
             frames: 0,
             cursor_visible: true,
             held: HashMap::new(),
             ports: [DEVICE_GAMEPORT; 2],
             pads: [0; 2],
-            pad_keys: [0; 2],
             mouse_buttons: 0,
             pointer_down: false,
             exit_sent: false,
@@ -296,20 +354,50 @@ impl Core {
         if fs::is_file(&m.base.file) {
             notes.push(("Config file: ".to_string(), rust_dos::mount::display_host_path(&m.base.file)));
         }
+        notes.extend(rust_dos::boot::drive_c_note(&m.cpu.bus.disk));
         // A reboot runs the commands again, the game a profile starts not.
         let mut commands = vec![
-            StartupItem::Lines(m.base.config().autoexec.clone()),
+            match m.own_base {
+                true => StartupItem::HostLines(m.base.config().autoexec.clone()),
+                false => StartupItem::Lines(m.base.config().autoexec.clone()),
+            },
             StartupItem::BatchFile("C:\\AUTOEXEC.BAT".to_string()),
         ];
         if plan.profile.is_none() {
-            commands.push(StartupItem::Lines(plan.commands.clone()));
+            let mut lines = plan.commands.clone();
+            if let Some(name) = &plan.program {
+                let disk = &m.cpu.bus.disk;
+                let drive = rust_dos::disk::DRIVE_C;
+                lines.extend(rust_dos::launch::program_commands(disk, drive, name));
+            }
+            commands.push(StartupItem::Lines(lines));
         }
-        m.cpu.startup = Startup { notes, update: None, commands, ..Default::default() };
+        m.cpu.startup = Startup {
+            notes,
+            update: None,
+            commands,
+            settings_key: Some("Ctrl+F12 or L3+R3".to_string()),
+            ..Default::default()
+        };
         m.cpu.start_dos();
+        if let Some(overlay) = &plan.overlay {
+            m.show_metadata(&overlay.file, m.settings.known_good_notice);
+        }
         if let Some(profile) = &plan.profile {
             // One with launch configurations offers them first.
             if rust_dos::games::launch_choices(&profile.dir, &profile.text).is_some() {
                 m.choose = Some(profile.id.clone());
+                // The frontend can load a state of the game before that.
+                let home = content::home();
+                let (base, dir) = (&m.settings, &profile.dir);
+                let id = &profile.id;
+                let prepared =
+                    rust_dos::games::prepare(id, base, &profile.text, dir, home.as_deref());
+                if let Ok(mut prepared) = prepared {
+                    rust_dos::games::set_saves_overlays(&mut prepared, id, &m.dirs.saves());
+                    m.cpu.bus.disk.guard.give_drives(&prepared.drives);
+                    m.cpu.bus.disk.guard.give_drives(&prepared.boots);
+                }
             } else if let Err(e) = m.start_game(&profile.id, &profile.text, &profile.dir) {
                 m.warn(&e);
                 m.notices.push(e);
@@ -368,13 +456,18 @@ impl Core {
 
         self.after_batch(cb);
 
-        // The sound of the frame; silence while the machine waits, for the
-        // frontend to go on at its pace.
+        // The sound of the frame; while the machine waits, silence for the
+        // frontend to go on at its pace, or on the settings window's Mixer
+        // page the sources' last seconds played over again.
         let m = &mut self.m;
+        m.cpu.bus.mixer.set_play_preview(self.ui.previews_mixer());
         let mut samples = audio::pump_audio(&mut m.cpu.bus, waiting);
+        let frames = (rust_dos::opl::RATE as f64 / FPS) as usize;
         if waiting || fast {
-            samples = vec![0; (rust_dos::opl::RATE as f64 / FPS) as usize * 2];
-        } else if m.cpu.bus.mixer.muted {
+            let preview = if waiting { m.cpu.bus.mixer.preview(frames) } else { None };
+            samples = preview.unwrap_or_else(|| vec![0; frames * 2]);
+        }
+        if m.cpu.bus.mixer.muted {
             samples.fill(0);
         }
         let audio_start = Instant::now();
@@ -389,6 +482,33 @@ impl Core {
         let m = &mut self.m;
         self.memmap.refresh(&mut m.cpu.bus, cb.env);
         m.notices.extend(m.cpu.bus.printer_notices());
+        // What the machine was kept from on this computer.
+        for (refused, shown) in m.cpu.bus.net.take_refused() {
+            m.cpu.bus.log_string(&format!("[NET] {refused}"));
+            m.notices.extend(shown.then_some(refused));
+        }
+        // The machine's notices, such as the built-in Windows starting on
+        // demand, as the program's OSD shows them.
+        let machine = rust_dos::sound::take_notices(&mut m.cpu, &m.settings.sound);
+        m.notices.extend(machine.into_iter().map(|(title, detail)| format!("{title}: {detail}")));
+        // A program lacks memory: once for each time the hint shows.
+        // Or it uses more than there is, which is told once a session.
+        let hint = rust_dos::win32::memory_hint::shown(&m.cpu);
+        let paging = rust_dos::win32::memory_hint::take_paging(&mut m.cpu);
+        if let Some(hint) = hint.filter(|_| m.memory_hint.is_none()).or(paging) {
+            let (problem, answer) = (hint.problem(), hint.answer());
+            let place = m.memory_place(hint.next.is_none());
+            m.notices.push(format!("{problem}. {answer} in {place}, then restart the game"));
+        }
+        m.memory_hint = hint;
+        // And while its error box is open after it couldn't write a file,
+        // or once it has ended.
+        let file = rust_dos::file_trouble::shown(&m.cpu).map(str::to_string);
+        let news = file.clone().filter(|_| m.file_hint != file);
+        m.file_hint = file;
+        for hint in [news, m.cpu.bus.file_trouble.ended.take()].into_iter().flatten() {
+            m.notices.push(hint.replace('\n', ". "));
+        }
         m.cpu.bus.disk.close_idle_files();
         for notice in m.notices.drain(..) {
             cb.message(&notice);
@@ -442,11 +562,27 @@ impl Core {
         if std::mem::take(&mut self.m.cpu.bus.config_ui_requested) && !self.ui.is_open() {
             self.toggle_settings();
         }
+        // WIN, or a setup typed at the prompt that installed programs and
+        // has ended: the Games page shows them.
+        let setup_list = self.m.settings.win32_setup_list;
+        let open = self.ui.is_open();
+        let request = rust_dos::win32::installed::take_request(&mut self.m.cpu, setup_list, open);
+        // Only the desktop program remembers installs: with the setting
+        // off (`Request::Remember`) there is nothing to do.
+        if let Some(rust_dos::win32::installed::Request::Show(added)) = request {
+            self.toggle_settings();
+            self.ui.show_installed(&mut self.m, &added);
+        }
         // MIXER changed the mixer: the settings have it, to show and save.
         let m = &mut self.m;
         if std::mem::take(&mut m.cpu.bus.mixer_changed) {
             m.settings.mixer = m.cpu.bus.mixer.settings();
             self.ui.sync_mixer(m.settings.mixer);
+        }
+        // Display Properties picked the Windows desktop's depth: the
+        // settings have it, to show and save.
+        if rust_dos::hardware::take_depth_pick(&mut m.cpu, &mut m.settings) {
+            self.ui.sync_win32_depth(m.settings.win32_depth);
         }
         // CONFIG -SET asked for settings: they are applied as the window's
         // are, and the batch file waiting for them goes on.
@@ -538,17 +674,35 @@ impl Core {
             || self.ui.is_open()
             || self.ui.overlay_shown()
             || self.wheel_view.is_some()
+            || self.osk.is_open()
             || self.m.settings.monochrome.phosphor().is_some();
         if let Some(v) = &mut bus.voodoo {
             v.set_software_picture(voodoo_picture);
         }
+        // The GPU draws a ToadForce's triangles where the frontend has
+        // OpenGL, and shows its picture from its own copy unless
+        // something drawn over it mixes with it.
+        let toadforce_renderer = self.m.settings.toadforce_renderer();
+        let dir = Some(self.m.dirs.data.as_path());
+        let scale = self.m.settings.toadforce_scale;
+        crate::gl::with_screen(|s| s.cards.run_toadforce(bus, toadforce_renderer, scale, dir));
+        let toadforce_memory = self.ui.is_open()
+            || self.ui.overlay_shown()
+            || self.wheel_view.is_some()
+            || self.osk.is_open()
+            || self.m.settings.monochrome.phosphor().is_some();
+        let toadforce =
+            crate::gl::with_screen(|s| s.cards.toadforce_picture(bus, !toadforce_memory)).flatten();
         // The CRTC picks up the Start Address the program flipped to at the
         // vertical retraces that passed.
         bus.sync_display();
         let voodoo_settings = self.m.settings.voodoo;
         let renderer = self.m.settings.voodoo_renderer();
-        let voodoo_gl = crate::gl::with_screen(|s| s.run_voodoo(bus, renderer, &voodoo_settings))
-            .unwrap_or(false);
+        let dir = Some(self.m.dirs.data.as_path());
+        let voodoo_gl = crate::gl::with_screen(|s| {
+            s.cards.run_voodoo(bus, renderer, &voodoo_settings, dir)
+        })
+        .is_some_and(|run| run.shown);
         if !voodoo_gl
             && !voodoo_picture
             && let Some(v) = &mut bus.voodoo
@@ -558,12 +712,27 @@ impl Core {
         }
         self.voodoo_gl_shown = voodoo_gl;
         let (width, height) = video::frame_size(bus);
-        if self.picture.resize(width, height) {
+        let resized = self.picture.resize(width, height);
+        if resized {
             bus.vga.mark_dirty_full();
         }
-        if bus.vga.dirty {
-            video::render_screen(&mut self.picture, bus);
-            bus.vga.clear_dirty();
+        if toadforce.is_some() {
+            // Card memory isn't drawn, and what the card drew stays
+            // marked for the frame that is. The machine's picture is one
+            // colour meanwhile, so that the cursors and messages drawn
+            // over it are all that differs from it: those are what is
+            // drawn over the GPU's picture. No cursor has the colour.
+            if resized || !std::mem::replace(&mut self.toadforce_blank, true) {
+                self.picture.fill([1, 2, 3, 0]);
+            }
+        } else {
+            if std::mem::take(&mut self.toadforce_blank) {
+                bus.vga.mark_dirty_full();
+            }
+            if bus.vga.dirty {
+                video::render_screen(&mut self.picture, bus);
+                bus.vga.clear_dirty();
+            }
         }
         self.screen.clone_from(&self.picture);
         video::overlay::draw_cursors(&mut self.screen, bus, self.cursor_visible);
@@ -578,17 +747,26 @@ impl Core {
         let (w, h) = (self.screen.width.max(1) as f64, self.screen.height.max(1) as f64);
         let tall = self.m.settings.aspect.dimensions().map_or(1.0, |(rw, rh)| w * rh as f64 / (rw as f64 * h));
         self.ui.set_display((1.0, tall), false);
+        // The frontend's scale is unknown here: auto leaves the size as it
+        // is, and ui_scale sets it.
+        let size = (self.screen.width as usize, self.screen.height as usize);
+        self.ui.set_zoom(rust_dos::config_ui::zoom(size, (1.0, 1.0), self.m.settings.ui_scale));
         self.ui.draw(&mut self.screen);
         self.ui.draw_overlay(&mut self.screen);
         if let Some(view) = &self.wheel_view {
-            rust_dos::config_ui::wheel::draw(&mut self.screen, view);
+            rust_dos::config_ui::zoomed(&mut self.screen, self.ui.zoom(), |screen| {
+                rust_dos::config_ui::wheel::draw(screen, view)
+            });
         }
+        self.osk.draw(&mut self.screen, self.ui.zoom());
 
         // With the frontend's OpenGL, the picture is drawn into its
         // framebuffer; before it made a context, the last one stays.
         if crate::gl::granted() {
-            let voodoo = voodoo_gl.then_some(&self.picture);
-            let Some((w, h)) = crate::gl::with_screen(|s| s.present(&self.screen, voodoo)) else {
+            let base = (voodoo_gl || toadforce.is_some()).then_some(&self.picture);
+            let presented =
+                crate::gl::with_screen(|s| s.present(&self.screen, base, toadforce.as_ref()));
+            let Some((w, h)) = presented else {
                 cb.video_dupe();
                 return;
             };
@@ -612,9 +790,15 @@ impl Core {
     }
 
     /// The frontend draws with OpenGL for the core (`gl.rs`): the largest
-    /// picture is the 3dfx card's at the OpenGL scale.
+    /// picture is the 3D card's at its OpenGL scale. A ToadForce can have
+    /// a 3dfx card beside it, and either's picture may be the larger. A
+    /// larger mode's comes with a new size (`set_geometry`).
     pub fn hardware_rendering(&mut self) {
-        let scale = self.m.settings.voodoo.scale.max(1);
+        let settings = &self.m.settings;
+        let mut scale = settings.voodoo.scale;
+        if settings.machine.is_toadforce() {
+            scale = scale.max(settings.toadforce_scale);
+        }
         self.max_size = (MAX_SIZE.0.max(800 * scale), MAX_SIZE.1.max(600 * scale));
     }
 
@@ -626,6 +810,14 @@ impl Core {
         }
         self.geometry = Some(geometry);
         if geometry.base_width > self.max_size.0 || geometry.base_height > self.max_size.1 {
+            // The frontend may make its video driver again for the larger
+            // picture, and take its context away within this call, while
+            // the machine is busy and `context_destroy` can't reach it. The
+            // pixels of a ToadForce or a 3dfx card that only the GPU has
+            // are read back into card memory before that, and the next
+            // frame links the card to the renderer of the context there
+            // is then.
+            CardsGl::unlink(&mut self.m.cpu.bus);
             self.max_size = (self.max_size.0.max(geometry.base_width), self.max_size.1.max(geometry.base_height));
             let geometry = self.geometry_now();
             let mut av = retro_system_av_info {
@@ -657,7 +849,7 @@ impl Core {
         self.m.pacer.rebase(&mut self.m.cpu.bus, Instant::now());
         self.m.cpu.bus.vga.mark_dirty_full();
         self.memmap.forget();
-        self.release_input();
+        self.match_held_keys();
     }
 
     // ------------------------------------------------------------------
@@ -674,6 +866,8 @@ impl Core {
             let current = self.m.settings.clone();
             let file = self.m.config_path();
             self.ui.open(&current, Some(file), &self.m);
+            // The Start Menu is read when the Games page shows.
+            self.ui.read_installed(&mut self.m);
         }
     }
 
@@ -714,6 +908,18 @@ impl Core {
 
     /// A key went down or up on the frontend's keyboard.
     pub fn key(&mut self, e: KeyEvent) {
+        // The gamepad mapping's editor takes the PC's keys a button
+        // presses as they are pressed, Enter and Esc ending it, before
+        // the core's own keys: Ctrl+F4 is a key a button can press, not
+        // a disk swap, as in the program.
+        if self.ui.capturing_pad_keys() {
+            if e.down
+                && let Some((scan, extended)) = keys::pc_scan(e.keycode)
+            {
+                self.ui.pad_key_pressed(scan, extended);
+            }
+            return;
+        }
         let ctrl = e.modifiers & RETROKMOD_CTRL != 0;
         let shift = e.modifiers & RETROKMOD_SHIFT != 0;
         if e.down && ctrl && e.keycode == key::F12 {
@@ -771,36 +977,63 @@ impl Core {
         if let Some(mut input) = self.autoinput.take() {
             input.stop(&mut self.m.cpu);
         }
-        if let Some(mut mapper) = self.padmap.take() {
-            mapper.release(&mut self.m.cpu.bus);
+        for mapper in &mut self.padmaps {
+            if let Some(mut mapper) = mapper.take() {
+                mapper.release(&mut self.m.cpu.bus);
+            }
         }
         self.m.cpu.bus.joystick.set_pad(0, None);
+    }
+
+    /// After a state was loaded (RetroArch's rewind loads one each frame):
+    /// the machine holds the keys it was saved with, whose key-ups the
+    /// frontend may never send, as a key let go while rewinding came up
+    /// for an older machine. So it holds what the frontend's keyboard
+    /// holds: the keys the frontend doesn't hold go up, those it holds
+    /// stay down or go down again. The buttons go up as in
+    /// `release_input`; the pads' mappings press what the pads still
+    /// hold at the next frame. No PC has an equivalent: this is the
+    /// core's choice, so that a player who let go of a direction while
+    /// rewinding stops, and one who still holds it goes on.
+    fn match_held_keys(&mut self) {
+        let held: Vec<(u32, (u8, bool))> = self.held.drain().collect();
+        self.release_input();
+        let keys: Vec<(u8, bool)> = held.iter().map(|&(_, key)| key).collect();
+        let bus = &mut self.m.cpu.bus;
+        keyboard::release_all_but(bus, &keys);
+        // A key the machine holds already stays down without a second
+        // make code (`keyboard::key_event`).
+        for (keycode, (scan, extended)) in held {
+            keyboard::key_event(bus, scan, extended, true, None);
+            self.held.insert(keycode, (scan, extended));
+        }
     }
 
     /// Let go of every key and button, so no game is left with Ctrl or a
     /// fire button held down.
     pub fn release_input(&mut self) {
+        // The pads' mappings first: a mouse button one holds is then up
+        // already below, and isn't let go a second time.
+        for mapper in self.padmaps.iter_mut().flatten() {
+            mapper.release(&mut self.m.cpu.bus);
+        }
         let bus = &mut self.m.cpu.bus;
         for (_, (scan, extended)) in self.held.drain() {
             keyboard::key_event(bus, scan, extended, false, None);
         }
-        for keys in self.pad_keys {
-            for (i, &(_, scan, extended)) in PAD_KEYS.iter().enumerate() {
-                if keys & (1 << i) != 0 {
-                    keyboard::key_event(bus, scan, extended, false, None);
-                }
+        // The on-screen keyboard's key too, with the modifiers it took:
+        // they aren't in `held`.
+        for out in self.osk.release_held() {
+            if let osk::Out::Key { scan, extended, down } = out {
+                keyboard::key_event(bus, scan, extended, down, None);
             }
         }
-        self.pad_keys = [0; 2];
         for button in 0..3 {
             if bus.mouse.buttons & (1 << button) != 0 {
                 bus.mouse.button_up(button);
             }
         }
         self.mouse_buttons = 0;
-        if let Some(mapper) = &mut self.padmap {
-            mapper.release(&mut self.m.cpu.bus);
-        }
         self.wheel_view = None;
     }
 
@@ -808,16 +1041,29 @@ impl Core {
     /// window's keys while it is open.
     fn pads(&mut self, cb: &Callbacks) {
         const L3_R3: u16 = 1 << RETRO_DEVICE_ID_JOYPAD_L3 | 1 << RETRO_DEVICE_ID_JOYPAD_R3;
-        // A game with a gamepad mapping plays the first port as keyboard
-        // with it.
-        let mapping = self.m.game.as_ref().and_then(|g| g.pad.clone());
-        if mapping.as_ref() != self.padmap.as_ref().map(|m| m.mapping()) {
-            if let Some(mut old) = self.padmap.take() {
-                old.release(&mut self.m.cpu.bus);
+        // A port as keyboard plays with the game's gamepad mapping on the
+        // first port, and with the keyboard layout otherwise: the first
+        // port's with the right stick as the mouse if `analog_mouse` says
+        // so.
+        let game = self.m.game.as_ref().and_then(|g| g.pad.as_ref());
+        let analog_mouse = self.m.options.analog_mouse();
+        for port in 0..2 {
+            let wanted = match (self.ports[port], port, game) {
+                (DEVICE_KEYS, 0, Some(mapping)) => Some(mapping),
+                (DEVICE_KEYS, _, _) => {
+                    Some(&self.keyboard_pads[(port == 0 && analog_mouse) as usize])
+                }
+                _ => None,
+            };
+            if wanted != self.padmaps[port].as_ref().map(|m| m.mapping()) {
+                if let Some(mut old) = self.padmaps[port].take() {
+                    old.release(&mut self.m.cpu.bus);
+                }
+                self.padmaps[port] = wanted.cloned().map(rust_dos::padmap::PadMapper::new);
             }
-            self.padmap = mapping.map(rust_dos::padmap::PadMapper::new);
         }
         self.wheel_view = None;
+        let mut osk_kept = false;
         for port in 0..2 {
             let device = self.ports[port];
             let buttons = (0..16).filter(|&id| cb.input(port as u32, RETRO_DEVICE_JOYPAD, 0, id) != 0).fold(0u16, |b, id| b | 1 << id);
@@ -830,12 +1076,35 @@ impl Core {
                 analog(RETRO_DEVICE_INDEX_ANALOG_RIGHT, RETRO_DEVICE_ID_ANALOG_X),
                 analog(RETRO_DEVICE_INDEX_ANALOG_RIGHT, RETRO_DEVICE_ID_ANALOG_Y),
             ];
+            // The on-screen keyboard first: while it is open, or a hold of
+            // Select and R has just opened or closed it, the first pad is
+            // its own, and the game and the settings window see none of it.
+            // The second pad rests then too, as it does in the program and
+            // while the settings window is open.
+            if port == 0 {
+                osk_kept = self.osk_pad(buttons, axes);
+            }
+            if osk_kept {
+                if let Some(mapper) = &mut self.padmaps[port] {
+                    mapper.release(&mut self.m.cpu.bus);
+                }
+                if device == DEVICE_GAMEPORT {
+                    self.m.cpu.bus.joystick.set_pad(port, Some(PadState::default()));
+                }
+                continue;
+            }
             if port == 0 && buttons & L3_R3 == L3_R3 && pressed & L3_R3 != 0 {
                 self.toggle_settings();
                 continue;
             }
+            // The gamepad mapping's editor, finding a button's row, has the
+            // first pad's presses: they move nothing else in the window.
+            let found = port == 0 && self.ui.pad_inputs(pad_snapshot(buttons, axes).inputs());
             if self.ui.is_open() {
-                if port == 0 {
+                // Select is half of the hold that opens the on-screen
+                // keyboard: the other buttons do nothing in the window
+                // while it is down.
+                if port == 0 && !found && buttons & (1 << RETRO_DEVICE_ID_JOYPAD_SELECT) == 0 {
                     self.pad_ui(pressed);
                 }
                 if device == DEVICE_GAMEPORT {
@@ -858,65 +1127,71 @@ impl Core {
                     let pad_buttons = map.iter().filter(|(id, _)| buttons & (1 << id) != 0).fold(0, |b, (_, bit)| b | bit);
                     self.m.cpu.bus.joystick.set_pad(port, Some(PadState { axes, buttons: pad_buttons }));
                 }
-                DEVICE_KEYS if port == 0 && self.padmap.is_some() => {
-                    // The frontend's buttons in the mapping's order.
-                    const ORDER: [u32; 16] = [
-                        RETRO_DEVICE_ID_JOYPAD_UP,
-                        RETRO_DEVICE_ID_JOYPAD_DOWN,
-                        RETRO_DEVICE_ID_JOYPAD_LEFT,
-                        RETRO_DEVICE_ID_JOYPAD_RIGHT,
-                        RETRO_DEVICE_ID_JOYPAD_B,
-                        RETRO_DEVICE_ID_JOYPAD_A,
-                        RETRO_DEVICE_ID_JOYPAD_X,
-                        RETRO_DEVICE_ID_JOYPAD_Y,
-                        RETRO_DEVICE_ID_JOYPAD_L,
-                        RETRO_DEVICE_ID_JOYPAD_R,
-                        RETRO_DEVICE_ID_JOYPAD_L2,
-                        RETRO_DEVICE_ID_JOYPAD_R2,
-                        RETRO_DEVICE_ID_JOYPAD_L3,
-                        RETRO_DEVICE_ID_JOYPAD_R3,
-                        RETRO_DEVICE_ID_JOYPAD_SELECT,
-                        RETRO_DEVICE_ID_JOYPAD_START,
-                    ];
-                    let mapped = ORDER.iter().enumerate().filter(|(_, id)| buttons & (1 << **id) != 0).fold(0u32, |b, (i, _)| b | 1 << i);
-                    let snapshot = rust_dos::padmap::PadSnapshot { buttons: mapped, axes, triggers: [0.0; 2] };
+                DEVICE_KEYS => {
+                    let snapshot = pad_snapshot(buttons, axes);
                     if snapshot.inputs() != 0
                         && let Some(mut input) = self.autoinput.take()
                     {
                         input.stop(&mut self.m.cpu);
                     }
-                    let mapper = self.padmap.as_mut().expect("a mapping");
-                    self.wheel_view = mapper.update(&mut self.m.cpu.bus, snapshot.inputs(), snapshot.pointer());
+                    // Scaled as `mouse` scales the frontend's mouse: by its
+                    // speed, to the picture's pixels, and by the settings'
+                    // mouse sensitivity.
+                    let speed = self.m.options.mouse_speed();
+                    let (sx, sy) = video::overlay::frame_motion_to_mouse(
+                        &self.m.cpu.bus,
+                        &self.screen,
+                        (speed, speed),
+                    );
+                    let scale = self.m.settings.mouse_motion(sx, sy);
+                    let mapper =
+                        self.padmaps[port].as_mut().expect("a mapping for a port as keyboard");
+                    mapper.set_stick_mouse_scale(scale);
+                    let wheel = mapper.update(&mut self.m.cpu.bus, &snapshot);
+                    if port == 0 {
+                        self.wheel_view = wheel;
+                    }
                     self.m.cpu.bus.joystick.set_pad(port, mapper.joystick());
                 }
-                DEVICE_KEYS => {
-                    self.m.cpu.bus.joystick.set_pad(port, None);
-                    // The left stick is the cursor keys too.
-                    let mut buttons = buttons;
-                    for (axis, minus, plus) in [
-                        (axes[0], RETRO_DEVICE_ID_JOYPAD_LEFT, RETRO_DEVICE_ID_JOYPAD_RIGHT),
-                        (axes[1], RETRO_DEVICE_ID_JOYPAD_UP, RETRO_DEVICE_ID_JOYPAD_DOWN),
-                    ] {
-                        if axis < -0.5 {
-                            buttons |= 1 << minus;
-                        } else if axis > 0.5 {
-                            buttons |= 1 << plus;
-                        }
-                    }
-                    let analog_mouse = port == 0 && self.m.options.analog_mouse();
-                    let keys = PAD_KEYS.iter().enumerate().fold(0u32, |held, (i, &(id, _, _))| {
-                        let taken = analog_mouse && matches!(id, RETRO_DEVICE_ID_JOYPAD_L2 | RETRO_DEVICE_ID_JOYPAD_R2);
-                        if buttons & (1 << id) != 0 && !taken { held | 1 << i } else { held }
-                    });
-                    let before = std::mem::replace(&mut self.pad_keys[port], keys);
-                    for (i, &(_, scan, extended)) in PAD_KEYS.iter().enumerate() {
-                        let (was, is) = (before & (1 << i) != 0, keys & (1 << i) != 0);
-                        if was != is {
-                            keyboard::key_event(&mut self.m.cpu.bus, scan, extended, is, None);
-                        }
-                    }
-                }
                 _ => self.m.cpu.bus.joystick.set_pad(port, None),
+            }
+        }
+    }
+
+    /// The first port's buttons and sticks on the on-screen keyboard:
+    /// whether it keeps them from the game and the settings window.
+    fn osk_pad(&mut self, buttons: u16, axes: [f32; 4]) -> bool {
+        let target = self.osk_target();
+        self.osk.set_layout(self.m.cpu.bus.kbd.layout);
+        let inputs = pad_snapshot(buttons, axes).inputs();
+        let hold = self.m.settings.pad_keyboard_hold;
+        let outs = self.osk.update(inputs, hold, target, Instant::now());
+        self.osk_out(outs);
+        self.osk.keeps_pad()
+    }
+
+    /// Where a key of the on-screen keyboard goes.
+    fn osk_target(&self) -> osk::Target {
+        if self.ui.is_open() { osk::Target::Ui } else { osk::Target::Machine }
+    }
+
+    /// Carry out what the on-screen keyboard asks for.
+    fn osk_out(&mut self, outs: Vec<osk::Out>) {
+        for out in outs {
+            match out {
+                osk::Out::Key { scan, extended, down } => {
+                    if down && let Some(mut input) = self.autoinput.take() {
+                        // The player takes over from the game's keys.
+                        input.stop(&mut self.m.cpu);
+                    }
+                    keyboard::key_event(&mut self.m.cpu.bus, scan, extended, down, None);
+                }
+                osk::Out::Ui(key) => {
+                    // The pad plays the keyboard: its keys are the pad's
+                    // (`ConfigUi::pad_key`).
+                    self.ui.pad_key(key, &mut self.m);
+                    self.finish_program_close();
+                }
             }
         }
     }
@@ -935,10 +1210,13 @@ impl Core {
             (RETRO_DEVICE_ID_JOYPAD_L, UiKey::BackTab),
             (RETRO_DEVICE_ID_JOYPAD_R, UiKey::Tab),
             (RETRO_DEVICE_ID_JOYPAD_X, UiKey::Save),
+            // Space on the Mixer and Stats pages: runs the game behind
+            // them, or pauses it.
+            (RETRO_DEVICE_ID_JOYPAD_Y, UiKey::RunGame),
         ];
         for (id, key) in map {
             if pressed & (1 << id) != 0 && self.ui.is_open() {
-                self.ui.key(key, &mut self.m);
+                self.ui.pad_key(key, &mut self.m);
             }
         }
     }
@@ -955,7 +1233,11 @@ impl Core {
             .enumerate()
             .filter(|&(_, &id)| mouse(id) != 0)
             .fold(0u8, |b, (i, _)| b | 1 << i);
-        if self.m.options.analog_mouse() && self.ports[0] != RETRO_DEVICE_NONE {
+        // Unless the first port's mapping moves it by the right stick
+        // itself, while the settings window is closed.
+        let stick_mapped = !self.ui.is_open()
+            && self.padmaps[0].as_ref().is_some_and(|m| m.mapping().stick_mouse);
+        if self.m.options.analog_mouse() && self.ports[0] != RETRO_DEVICE_NONE && !stick_mapped {
             let stick = |id| cb.input(0, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_RIGHT, id) as f64 / 32768.0;
             let (x, y) = (stick(RETRO_DEVICE_ID_ANALOG_X), stick(RETRO_DEVICE_ID_ANALOG_Y));
             // A dead zone, then up to 8 pixels a frame.
@@ -970,10 +1252,35 @@ impl Core {
                 buttons |= 2;
             }
         }
+        // A touch or a click on a key of the on-screen keyboard presses
+        // it, and holds it until it is let go; the game and the settings
+        // window don't see it.
+        let pointer = |id| cb.input(0, RETRO_DEVICE_POINTER, 0, id) as i32;
+        let touched = pointer(RETRO_DEVICE_ID_POINTER_PRESSED) != 0;
+        let was_touched = std::mem::replace(&mut self.touched, touched);
+        let touch_began = touched && !was_touched;
+        if self.osk.is_open() || self.osk_click {
+            let (w, h) = (self.screen.width as i32, self.screen.height as i32);
+            let x = (pointer(RETRO_DEVICE_ID_POINTER_X) + 0x7FFF) * w / 0xFFFE;
+            let y = (pointer(RETRO_DEVICE_ID_POINTER_Y) + 0x7FFF) * h / 0xFFFE;
+            let target = self.osk_target();
+            if touch_began && !self.osk_click && self.osk.hit((x, y)) {
+                self.osk_click = true;
+                let outs = self.osk.click((x, y), true, target);
+                self.osk_out(outs);
+                self.pointer_down = true;
+            } else if !touched && self.osk_click {
+                self.osk_click = false;
+                let outs = self.osk.click((x, y), false, target);
+                self.osk_out(outs);
+            }
+            if self.osk_click {
+                buttons &= !1;
+            }
+        }
         let before = std::mem::replace(&mut self.mouse_buttons, buttons);
 
         if self.ui.is_open() {
-            let pointer = |id| cb.input(0, RETRO_DEVICE_POINTER, 0, id) as i32;
             let pressed = pointer(RETRO_DEVICE_ID_POINTER_PRESSED) != 0 || buttons & 1 != 0;
             let was = std::mem::replace(&mut self.pointer_down, pressed);
             if pressed && !was {
@@ -1024,6 +1331,7 @@ impl Core {
         if let Some(drive) = self.disk.drive {
             return self.m.cpu.bus.disk.add_image(drive, path);
         }
+        let _opening = rust_dos::beside::Opening::as_around();
         let kind = rust_dos::diskimage::detect(path, DriveKind::HardDisk)?;
         let (drive, kind) = match kind {
             rust_dos::diskimage::ImageKind::Floppy => (0, DriveKind::Floppy),
@@ -1038,4 +1346,15 @@ impl Core {
         self.disk.drive = Some(drive);
         Ok(())
     }
+}
+
+/// A port's RetroPad buttons (bits by `RETRO_DEVICE_ID_JOYPAD_*`) and
+/// sticks as a host gamepad, its buttons in `padmap::INPUTS`' order.
+fn pad_snapshot(buttons: u16, axes: [f32; 4]) -> rust_dos::padmap::PadSnapshot {
+    let mapped = PAD_ORDER
+        .iter()
+        .enumerate()
+        .filter(|(_, id)| buttons & (1 << **id) != 0)
+        .fold(0u32, |b, (i, _)| b | 1 << i);
+    rust_dos::padmap::PadSnapshot { buttons: mapped, axes, triggers: [0.0; 2] }
 }

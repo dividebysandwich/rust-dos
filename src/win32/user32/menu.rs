@@ -18,8 +18,10 @@
 //! sizes the owner-drawn items of a popup in WM_MEASUREITEM before it
 //! shows, and draws them in WM_DRAWITEM: all of them each time the
 //! popup is drawn, and the two whose selection changed; the loop sends
-//! both. Owner-drawn items of a menu bar are laid out at a fixed size
-//! and not drawn (#1333).
+//! both. The owner-drawn items of a menu bar are measured when it is
+//! painted after they changed, and drawn each time it is painted
+//! (DefWindowProcA's non-client painting, a menu task) and when tracking
+//! changes their selection.
 
 use super::message::{
     Msg, SC_CLOSE, SC_MAXIMIZE, SC_MINIMIZE, SC_MOVE, SC_RESTORE, SC_SIZE, WM_CANCELMODE, WM_CHAR,
@@ -65,6 +67,8 @@ pub const MF_POPUP: u32 = 0x0010;
 pub const MF_MENUBARBREAK: u32 = 0x0020;
 pub const MF_MENUBREAK: u32 = 0x0040;
 pub const MF_HILITE: u32 = 0x0080;
+/// In WM_MENUSELECT's flags.
+const MF_MOUSESELECT: u32 = 0x8000;
 pub const MF_END: u32 = 0x0080;
 pub const MF_OWNERDRAW: u32 = 0x0100;
 pub const MF_BYPOSITION: u32 = 0x0400;
@@ -167,15 +171,22 @@ pub struct Item {
     pub rect: Rect,
     pub tab: i32,
     /// An owner-drawn item's size, as the owner's WM_MEASUREITEM gave
-    /// it before its popup showed.
+    /// it before its popup showed, or before its menu bar was painted.
+    /// (0, 0) for a bar's item that is to be measured again: one that
+    /// changed, or whose bar was set or redrawn (`forget_sizes`).
     pub measured: Since<OWNER_DRAWN, (i32, i32)>,
 }
+
+/// In the `Menu::flags` of a window's system menu bar: GetSystemMenu gave
+/// the program the menu, which it may have changed.
+const COPIED: u32 = 0x8000_0000;
 
 /// A menu.
 #[derive(Clone, Debug, Default)]
 pub struct Menu {
     pub pid: u32,
-    /// MF_POPUP for a popup menu, MF_SYSMENU for a system menu.
+    /// MF_POPUP for a popup menu, MF_SYSMENU for a system menu, and
+    /// COPIED.
     pub flags: u32,
     pub items: Vec<Item>,
     /// Its size as it was laid out last.
@@ -190,8 +201,8 @@ pub struct Menu {
     /// The owner-drawn items waiting for WM_DRAWITEM, in order: each
     /// item's place and the DRAWITEMSTRUCT's itemAction. Drawing the
     /// whole popup queues all of them with ODA_DRAWENTIRE, a change of
-    /// the selection the two items it changed with ODA_SELECT, and
-    /// tracking sends the messages.
+    /// the selection, in a popup or a menu bar, the two items it changed
+    /// with ODA_SELECT, and tracking sends the messages.
     pub od_queue: Since<OWNER_DRAWN, Vec<(u32, u32)>>,
 }
 
@@ -389,14 +400,9 @@ fn info_of(flags: u32, id: u32, raw: u32, text: Option<Vec<u8>>) -> Info {
         info.mask |= MIIM_STRING | MIIM_BITMAP;
         match text {
             None => flags |= MF_SEPARATOR,
-            Some(mut t) => {
-                // A backspace first makes a help item.
-                if t.first() == Some(&8) {
-                    flags |= MF_HELP;
-                    t.remove(0);
-                }
-                info.text = Some(t);
-            }
+            // 08h at its start is kept and makes no help item (Windows 98
+            // SE, fixtures/probe-menu-right-text).
+            Some(t) => info.text = Some(t),
         }
     } else if flags & MF_BITMAP != 0 {
         info.mask |= MIIM_BITMAP | MIIM_STRING;
@@ -518,6 +524,9 @@ fn set_info(state: &mut State, at: (u32, usize), info: &Info) -> Result<(), u32>
     if info.mask & MIIM_BITMAP != 0 {
         it.bitmap = info.bitmap;
     }
+    // A changed item is measured again before its menu bar is painted,
+    // as Windows lays out a changed menu again.
+    *it.measured = (0, 0);
     if it.text.is_none() && it.kind & MFT_OWNERDRAW == 0 && it.bitmap == 0 {
         it.kind |= MFT_SEPARATOR;
     }
@@ -669,8 +678,7 @@ fn parse_template(cpu: &mut Cpu, at: u32) -> Option<u32> {
 
 /// The UTF-16 string at `p`, in the ANSI code page, and what follows it.
 fn read_wide(cpu: &mut Cpu, p: u32) -> (Vec<u8>, u32) {
-    let acp = nls::ansi(cpu);
-    let mut text = Vec::new();
+    let mut units = Vec::new();
     let mut p = p;
     for _ in 0..0x1000 {
         let c = cpu.bus.guest_read_16(p);
@@ -678,9 +686,9 @@ fn read_wide(cpu: &mut Cpu, p: u32) -> (Vec<u8>, u32) {
         if c == 0 || cpu.bus.guest_faulted() {
             break;
         }
-        text.push(acp.byte(c).unwrap_or(b'?'));
+        units.push(c);
     }
-    (text, p)
+    (nls::ansi(cpu).encode(&units), p)
 }
 
 /// The items of a MENU template at `p` into `h`: where they end.
@@ -1222,11 +1230,32 @@ fn item_at(state: &State, h: u32, x: i32, y: i32) -> Option<u32> {
 
 // Windows' menus.
 
+/// Whether WM_NCCALCSIZE gives `hwnd` room for a menu bar: a window
+/// that isn't a child, whose menu has an item. A menu with none takes no
+/// room, as on Windows 98 SE, where SetMenu of an empty menu leaves the
+/// client area as it was, AppendMenu and DrawMenuBar then make it
+/// SM_CYMENU shorter, and DeleteMenu of the item and DrawMenuBar give the
+/// room back (fixtures/probe-empty-menu-bar). Demise's Visual Basic 6
+/// main window has such a menu.
+pub fn shows_bar(state: &State, hwnd: u32) -> bool {
+    get(state, bar_menu(state, hwnd)).is_some_and(|m| !m.items.is_empty())
+}
+
+/// Whether `hwnd` has a menu bar now, to paint and to hit: a menu, and
+/// the room for its bar that the frame was last computed with. Between
+/// AppendMenu or DeleteMenu and the next DrawMenuBar the frame stays as
+/// it was on Windows 98 SE: the item appended to an empty menu has no
+/// bar yet, and the bar of a menu whose last item is deleted is still
+/// there, HTMENU in WM_NCHITTEST (fixtures/probe-empty-menu-bar).
+pub fn has_bar(state: &State, hwnd: u32) -> bool {
+    bar_menu(state, hwnd) != 0 && super::window::has_bar_room(state, hwnd)
+}
+
 /// The menu bar of `hwnd`, if it has one.
 fn bar_menu(state: &State, hwnd: u32) -> u32 {
     state
         .window(hwnd)
-        .filter(|w| w.style & WS_CHILD == 0 && get(state, w.id).is_some())
+        .filter(|w| !super::window::is_child_style(w.style) && get(state, w.id).is_some())
         .map_or(0, |w| w.id)
 }
 
@@ -1241,7 +1270,7 @@ fn frame(w: &Window) -> Rect {
 /// Where the menu bar of `hwnd` is, in its window's coordinates.
 fn bar_rect(state: &State, hwnd: u32) -> Option<Rect> {
     let w = state.window(hwnd)?;
-    if w.style & (WS_CHILD | WS_MINIMIZE) != 0 || w.id == 0 {
+    if w.style & WS_MINIMIZE != 0 || !has_bar(state, hwnd) {
         return None;
     }
     let o = frame(w);
@@ -1251,6 +1280,15 @@ fn bar_rect(state: &State, hwnd: u32) -> Option<Rect> {
         w.rect.width() - o.right,
         -o.top + metric(15),
     ))
+}
+
+/// The title of the menu bar of `hwnd` at the point (`x`, `y`) on the
+/// screen: None when it isn't on the bar, Some(None) past the titles.
+fn title_at(state: &State, hwnd: u32, (x, y): (i32, i32)) -> Option<Option<u32>> {
+    let (wx, wy) = state.window_origin(hwnd);
+    let (x, y) = (x - wx, y - wy);
+    let on_bar = bar_rect(state, hwnd).is_some_and(|r| r.contains(x, y));
+    on_bar.then(|| item_at(state, bar_menu(state, hwnd), x, y))
 }
 
 /// The system menu button of `hwnd` on the screen.
@@ -1300,11 +1338,22 @@ pub fn set_menu(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     if let Some(m) = get_mut(state, h) {
         m.hwnd = hwnd;
+        forget_sizes(m);
     }
     if let Some(w) = state.window_mut(hwnd) {
         w.id = h;
     }
     task::start(cpu, TASK_MENU, vec![K_SET_POS, hwnd], 0)
+}
+
+/// The owner-drawn items of the menu bar `m` are measured again before
+/// it is painted next: Windows lays a bar out again after SetMenu and
+/// DrawMenuBar, sending WM_MEASUREITEM for each of them (Wine's clear
+/// the bar's height for that).
+fn forget_sizes(m: &mut Menu) {
+    for it in &mut m.items {
+        *it.measured = (0, 0);
+    }
 }
 
 /// DrawMenuBar(hwnd).
@@ -1323,6 +1372,7 @@ pub fn draw_menu_bar(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(TRUE);
     };
     m.hwnd = hwnd;
+    forget_sizes(m);
     task::start(cpu, TASK_MENU, vec![K_SET_POS, hwnd], 0)
 }
 
@@ -1339,18 +1389,26 @@ pub fn get_system_menu(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         set_error(cpu, ERROR_INVALID_WINDOW_HANDLE);
         return Some(0);
     };
-    if revert && w.sysmenu != 0 {
+    if revert {
+        // Without a menu of its own, the window has Windows' already, and
+        // tracking of it goes on (fixtures/probe-menu-bar-rebuilt). The
+        // new menu gets other handles than the one that goes.
         let old = w.sysmenu;
-        free(state, old, 0);
-        if let Some(w) = state.window_mut(hwnd) {
-            w.sysmenu = 0;
+        if get(state, old).is_some_and(|m| m.flags & COPIED != 0) {
+            if let Some(w) = state.window_mut(hwnd) {
+                w.sysmenu = 0;
+            }
+            system_bar(cpu, hwnd);
+            free(user(cpu), old, 0);
         }
+        return Some(0);
     }
     let bar = system_bar(cpu, hwnd);
-    let popup = get(user(cpu), bar)
-        .and_then(|m| m.items.first())
-        .map_or(0, |it| it.submenu);
-    Some(if revert { 0 } else { popup })
+    let popup = get_mut(user(cpu), bar).and_then(|m| {
+        m.flags |= COPIED;
+        m.items.first().map(|it| it.submenu)
+    });
+    Some(popup.unwrap_or(0))
 }
 
 /// The system menu of `hwnd`, a menu bar of one popup item, made when
@@ -1503,6 +1561,29 @@ fn split_tab(text: &[u8]) -> (&[u8], Option<&[u8]>) {
     }
 }
 
+/// What `\a` in a resource script's MENUITEM leaves in an item's text: on
+/// a popup menu, what follows ends at the right end of the column that the
+/// text before the tabs is in. The item's width counts the whole text, 08h
+/// included. On a bar, one at the start of the text isn't shown and doesn't
+/// move the item to the right end. So does Windows 98 SE
+/// (fixtures/probe-menu-right-text).
+const ALIGN_RIGHT: u8 = 8;
+
+/// The parts of a popup item's text before a tab that go to the left and,
+/// after an 08h, to the right. One that starts with 08h shows neither.
+fn split_right(text: &[u8]) -> (&[u8], Option<&[u8]>) {
+    match text.iter().position(|&c| c == ALIGN_RIGHT) {
+        Some(0) => (&[], None),
+        Some(i) => (&text[..i], Some(&text[i + 1..])),
+        None => (text, None),
+    }
+}
+
+/// The text of a menu bar's item, as the bar shows it.
+fn bar_text(text: &[u8]) -> &[u8] {
+    text.strip_prefix(&[ALIGN_RIGHT]).unwrap_or(text)
+}
+
 /// Whether a bitmap handle is one of HBMMENU_'s, which aren't drawn.
 fn is_special_bitmap(b: u32) -> bool {
     b <= 11 || b == NONE
@@ -1559,15 +1640,17 @@ fn measure(cpu: &mut Cpu, hdc: u32, it: &Item, bar: bool) -> (i32, i32, i32) {
         let letters = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
         let w = font::text_extent(cpu, hdc, letters).map_or(0, |(w, _)| w);
         let chars = (w / 26 + 1) / 2;
+        // A menu bar's item is as high as the bar, whatever height the
+        // owner asked for.
         return if bar {
-            (2 * chars, 0, bar_h)
+            (it.measured.0.0 + 2 * chars, 0, bar_h)
         } else {
             (it.measured.0.0 + 2 * chars, 0, it.measured.0.1)
         };
     }
     if let Some(text) = &it.text {
         if bar {
-            let (w, _) = text_size(cpu, hdc, text);
+            let (w, _) = text_size(cpu, hdc, bar_text(text));
             return (w + BAR_ITEM_SPACE, 0, bar_h);
         }
         let (left, right) = split_tab(text);
@@ -1624,13 +1707,22 @@ fn layout_bar(cpu: &mut Cpu, h: u32, hwnd: u32, hdc: u32, rect: Rect) {
 }
 
 /// Lay out the menu bar of `hwnd` where it is, measuring on a DC of its
-/// own.
+/// own. A bar stays as it was laid out last while one of its owner-drawn
+/// items has changed: the owner gives that item's size as the bar is
+/// painted next (`bar_step`), and until then the bar is on the screen as
+/// it was. ModifyMenuA in WM_INITMENU makes such an item.
 fn layout_bar_now(cpu: &mut Cpu, hwnd: u32) {
     let state = user(cpu);
     let h = bar_menu(state, hwnd);
     let Some(rect) = bar_rect(state, hwnd).filter(|_| h != 0) else {
         return;
     };
+    let unmeasured = |it: &Item| {
+        it.kind & (MF_OWNERDRAW | MF_SEPARATOR) == MF_OWNERDRAW && *it.measured == (0, 0)
+    };
+    if get(state, h).is_some_and(|m| m.width != 0 && m.items.iter().any(unmeasured)) {
+        return;
+    }
     let Some(mem) = gdi32::dc::create_compatible_dc(cpu, &[0]).filter(|&d| d != 0) else {
         return;
     };
@@ -1727,8 +1819,9 @@ fn draw_item(cpu: &mut Cpu, hdc: u32, it: &Item, bar: bool) {
     if r.is_empty() {
         return;
     }
-    if it.kind & MF_OWNERDRAW != 0 && !bar {
-        // The owner draws it in WM_DRAWITEM (`next_owner_draw`).
+    if it.kind & MF_OWNERDRAW != 0 {
+        // The owner draws it in WM_DRAWITEM (`next_owner_draw`, and
+        // `bar_step` for a menu bar).
         return;
     }
     if it.kind & MF_SEPARATOR != 0 {
@@ -1786,7 +1879,7 @@ fn draw_item(cpu: &mut Cpu, hdc: u32, it: &Item, bar: bool) {
             label(
                 cpu,
                 hdc,
-                text,
+                bar_text(text),
                 r,
                 flags | text::DT_CENTER,
                 color,
@@ -1797,7 +1890,13 @@ fn draw_item(cpu: &mut Cpu, hdc: u32, it: &Item, bar: bool) {
             let (left, right) = split_tab(text);
             let gray = grayed && !hilite;
             let tr = Rect::new(r.left + text_x(), r.top, r.right, r.bottom);
+            let (left, end) = split_right(left);
             label(cpu, hdc, left, tr, flags, color, gray);
+            if let Some(part) = end {
+                // Windows ends it 2 pixels after the column's widest text.
+                let tr = Rect::new(tr.left, r.top, it.tab - TAB_SPACE + 2, r.bottom);
+                label(cpu, hdc, part, tr, flags | text::DT_RIGHT, color, gray);
+            }
             if let Some(right) = right {
                 let tr = Rect::new(it.tab, r.top, r.right, r.bottom);
                 label(cpu, hdc, right, tr, flags, color, gray);
@@ -1838,17 +1937,45 @@ pub fn draw_bar(cpu: &mut Cpu, hwnd: u32, hdc: u32, rect: Rect) {
     });
 }
 
-/// Draw the menu bar of `hwnd` now, on a DC of its own.
-fn redraw_bar(cpu: &mut Cpu, hwnd: u32) {
-    let Some(rect) = bar_rect(user(cpu), hwnd) else {
+/// Draw the items `which` of `hwnd`'s menu bar `h` again, as their
+/// selection changed: Windows draws only those, and has the owner draw
+/// an owner-drawn one with ODA_SELECT, which tracking sends. Nothing when
+/// the window has another bar by now.
+fn redraw_bar_items(cpu: &mut Cpu, hwnd: u32, h: u32, which: &[u32]) {
+    let state = user(cpu);
+    let Some(rect) = bar_rect(state, hwnd).filter(|_| bar_menu(state, hwnd) == h) else {
+        return;
+    };
+    let Some(items) = get(user(cpu), h).map(|m| m.items.clone()) else {
         return;
     };
     let hdc = paint::window_dc(cpu, hwnd, DCX_USESTYLE | DCX_WINDOW, None);
     if hdc == 0 {
         return;
     }
-    draw_bar(cpu, hwnd, hdc, rect);
+    let mut queue = Vec::new();
+    with_font(cpu, hdc, |cpu| {
+        for &i in which {
+            let Some(it) = items.get(i as usize) else {
+                continue;
+            };
+            if it.kind & MF_OWNERDRAW != 0 {
+                queue.push((i, ODA_SELECT));
+            } else {
+                let mut it = it.clone();
+                it.rect = it.rect.intersect(&rect);
+                draw_item(cpu, hdc, &it, true);
+            }
+        }
+    });
     paint::release_dc(cpu, &[hwnd, hdc]);
+    if let Some(m) = get_mut(user(cpu), h) {
+        for q in queue {
+            if !m.od_queue.iter().any(|&(i, _)| i == q.0) {
+                m.od_queue.push(q);
+            }
+        }
+    }
 }
 
 /// Draw the popup menu `h` in its window `hwnd`.
@@ -1960,9 +2087,22 @@ pub fn popup_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 // Tracking.
 
 /// The kinds of the menu tasks: SetMenu's and DrawMenuBar's
-/// SetWindowPos, and tracking.
+/// SetWindowPos, tracking, and painting a menu bar's owner-drawn items.
 const K_SET_POS: u32 = 0;
 const K_TRACK: u32 = 1;
+/// DefWindowProcA's non-client painting of a window whose menu bar has
+/// owner-drawn items (`paint_owner_drawn_bar`).
+const K_BAR: u32 = 2;
+
+/// The calling thread's menu loop, from initialization until tracking ends.
+pub(crate) fn tracking_on_current_thread(cpu: &Cpu) -> bool {
+    task::any_running_on_current_thread(cpu, TASK_MENU, |vars| {
+        vars.first() == Some(&K_TRACK)
+            && vars
+                .get(1 + Track::MODE_WORD)
+                .is_some_and(|mode| mode & M_END == 0)
+    })
+}
 
 /// The steps of tracking: going on with what is to do, and going on after
 /// CreateWindowExA, showing a popup, GetMessageA and WM_MENUCHAR.
@@ -1984,6 +2124,12 @@ const M_SYS: u32 = 0x02;
 const M_END: u32 = 0x04;
 const M_HIDE: u32 = 0x08;
 const M_KEY_START: u32 = 0x10;
+/// A menu bar's first item is still to be selected (`begin`): the one at
+/// the point `x`, `y`, or with M_BY_KEY the one the character `x` names.
+const M_START: u32 = 0x20;
+const M_BY_KEY: u32 = 0x40;
+/// The mouse selects, and WM_MENUSELECT says so (MF_MOUSESELECT).
+const M_MOUSE: u32 = 0x80;
 
 /// Where a menu that opens is: WM_INITMENUPOPUP is to be sent, its
 /// window to be made, to be shown, or it shows.
@@ -1999,6 +2145,26 @@ const L_MEASURE: u32 = 0x100;
 /// MEASUREITEMSTRUCT or DRAWITEMSTRUCT of an owner-drawn item.
 const MSG_SCRATCH: u32 = 32;
 const ITEM_SCRATCH: u32 = 48;
+/// The sizes of MEASUREITEMSTRUCT and DRAWITEMSTRUCT.
+const MEASURE_SIZE: u32 = 24;
+const DRAW_SIZE: u32 = 48;
+
+/// Where an owner-drawn item's structure of `size` bytes goes in
+/// tracking's `room` bytes of scratch space at `scratch`: after the MSG.
+/// Tracking that a state older than `OWNER_DRAWN` saved has the MSG's 32
+/// bytes only, with the caller's return address and arguments right
+/// above them. Its MEASUREITEMSTRUCT goes over the MSG, which tracking
+/// has read by then and GetMessageA fills again, and its DRAWITEMSTRUCT
+/// has no room: None.
+fn item_struct_at(room: u32, scratch: u32, size: u32) -> Option<u32> {
+    if room >= MSG_SCRATCH + size {
+        Some(scratch + MSG_SCRATCH)
+    } else if room >= size {
+        Some(scratch)
+    } else {
+        None
+    }
+}
 
 /// Owner-drawn items: ODT_MENU, and DRAWITEMSTRUCT's action and states.
 const ODT_MENU: u32 = 1;
@@ -2044,9 +2210,25 @@ struct Track {
     /// The owner-drawn item WM_DRAWITEM is drawing: its menu, its place,
     /// the DC lent for it and the menu font selected in that.
     drawing: [u32; 4],
+    /// The bytes of scratch space the task has, from its start to the
+    /// caller's return address: MSG_SCRATCH + ITEM_SCRATCH, or the MSG's
+    /// only in tracking a state older than `OWNER_DRAWN` saved. Not
+    /// saved: each step takes it from the task.
+    room: u32,
 }
 
 impl Track {
+    /// The flag of a WM_MENUSELECT that the mouse caused.
+    fn by_mouse(&self) -> u32 {
+        if self.mode & M_MOUSE != 0 {
+            MF_MOUSESELECT << 16
+        } else {
+            0
+        }
+    }
+
+    const MODE_WORD: usize = 2;
+
     fn encode(&self) -> Vec<u32> {
         let mut v = vec![
             self.owner,
@@ -2100,7 +2282,7 @@ impl Track {
         Track {
             owner: at(0),
             flags: at(1),
-            mode: at(2),
+            mode: at(Self::MODE_WORD),
             result: at(3),
             x: at(4) as i32,
             y: at(5) as i32,
@@ -2109,6 +2291,7 @@ impl Track {
             destroy,
             sends,
             drawing,
+            room: 0,
         }
     }
 
@@ -2152,19 +2335,9 @@ pub fn track_bar(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             return Some(0);
         }
         tr.owner = hwnd;
-        tr.mode = if sys { M_SYS } else { 0 };
+        tr.mode = M_START | M_MOUSE | if sys { M_SYS } else { 0 };
         (tr.x, tr.y) = point_of(lparam);
-        open_top(cpu, &mut tr, top);
-        if !sys {
-            layout_bar_now(cpu, hwnd);
-        }
-        match hit(cpu, &tr, (tr.x, tr.y)) {
-            Some((0, Some(i))) => {
-                select(cpu, &mut tr, 0, i, true, false);
-                show_sub_popup(cpu, &mut tr, 0, false);
-            }
-            _ => end(cpu, &mut tr),
-        }
+        tr.queue(WM_ENTERMENULOOP, 0, 0);
         return start(cpu, tr);
     }
     let ch = lparam & 0xFFFF;
@@ -2193,20 +2366,84 @@ pub fn track_bar(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(0);
     }
     tr.owner = hwnd;
-    tr.mode = if sys { M_SYS } else { 0 };
-    open_top(cpu, &mut tr, top);
+    tr.mode = M_START | M_BY_KEY | if sys { M_SYS } else { 0 };
+    tr.x = ch as i32;
+    tr.queue(WM_ENTERMENULOOP, 0, 0);
+    start(cpu, tr)
+}
+
+/// The owner was told that tracking of its menu bar or system menu
+/// starts. The menu that the window has now opens, and after WM_INITMENU
+/// its first item is selected. So an owner may build its bar anew for
+/// WM_ENTERMENULOOP, as Flight Simulator 2000 does. From then on this
+/// menu is tracked for as long as it exists, even when the window gets
+/// another one (fixtures/probe-menu-bar-rebuilt). M_START goes only once
+/// an item is to be selected: `end` looks at it.
+fn begin(cpu: &mut Cpu, tr: &mut Track) {
+    let by_key = tr.mode & M_BY_KEY != 0;
+    let Some(top) = tr.levels.first().map(|l| l.menu) else {
+        let state = user(cpu);
+        let mut top = bar_menu(state, tr.owner);
+        let minimized = state
+            .window(tr.owner)
+            .is_some_and(|w| w.style & WS_MINIMIZE != 0);
+        // A key goes to the bar that the window got, and F10 to the
+        // system menu when the bar was taken away.
+        if by_key && tr.x != b' ' as i32 && !minimized {
+            if top != 0 {
+                tr.mode &= !M_SYS;
+            } else if tr.x == 0 {
+                tr.mode |= M_SYS;
+            }
+        }
+        if tr.mode & M_SYS != 0 {
+            top = system_bar(cpu, tr.owner);
+        }
+        if get(user(cpu), top).is_some() {
+            open_top(cpu, tr, top);
+        } else if by_key && tr.x == 0 {
+            // F10 with neither sends nothing more.
+            tr.mode |= M_END;
+            let state = user(cpu);
+            if state.input.capture == tr.owner {
+                state.input.capture = 0;
+            }
+        } else {
+            end(cpu, tr);
+        }
+        return;
+    };
+    let sys = tr.mode & M_SYS != 0;
+    tr.mode &= !M_START;
+    if !sys && bar_menu(user(cpu), tr.owner) == top {
+        layout_bar_now(cpu, tr.owner);
+    }
+    if !by_key {
+        match hit(cpu, tr, (tr.x, tr.y)) {
+            Some((0, Some(i))) => {
+                select(cpu, tr, 0, i, true, false);
+                show_sub_popup(cpu, tr, 0, false);
+            }
+            _ => end(cpu, tr),
+        }
+        return;
+    }
+    let ch = tr.x as u32;
+    // The pointer may rest where the menu opens.
+    (tr.x, tr.y) = user(cpu).input.cursor;
     if ch != 0 && ch != b' ' as u32 {
         let found = if sys {
             None
         } else {
-            find_by_key(user(cpu), top, ch)
+            let page = crate::win32::nls::ansi(cpu);
+            find_by_key(user(cpu), page, top, ch)
         };
         match found {
             Some(i) => {
-                select(cpu, &mut tr, 0, i, true, false);
-                let r = exec_focused(cpu, &mut tr, 0);
+                select(cpu, tr, 0, i, true, false);
+                let r = exec_focused(cpu, tr, 0);
                 if r != -2 {
-                    finish(cpu, &mut tr, r);
+                    finish(cpu, tr, r);
                 }
             }
             None => {
@@ -2215,17 +2452,18 @@ pub fn track_bar(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             }
         }
     } else if sys {
-        select(cpu, &mut tr, 0, 0, true, false);
+        select(cpu, tr, 0, 0, true, false);
         if ch == b' ' as u32 {
-            show_sub_popup(cpu, &mut tr, 0, true);
+            show_sub_popup(cpu, tr, 0, true);
         }
     } else {
-        move_selection(cpu, &mut tr, 0, 1);
+        move_selection(cpu, tr, 0, 1);
     }
-    start(cpu, tr)
 }
 
-/// The top menu of the menu bar or system menu is open.
+/// The top menu of the menu bar or system menu is open: WM_INITMENU,
+/// which names the window's bar for the system menu too
+/// (fixtures/probe-menu-bar-rebuilt).
 fn open_top(cpu: &mut Cpu, tr: &mut Track, top: u32) {
     if let Some(m) = get_mut(user(cpu), top) {
         clear_focus(m);
@@ -2236,7 +2474,11 @@ fn open_top(cpu: &mut Cpu, tr: &mut Track, top: u32) {
         state: L_SHOWN,
         ..Level::default()
     });
-    tr.enter(top);
+    let named = match bar_menu(user(cpu), tr.owner) {
+        0 => top,
+        bar => bar,
+    };
+    tr.queue(WM_INITMENU, named, 0);
 }
 
 /// TrackPopupMenu(hmenu, flags, x, y, reserved, hwnd, rect).
@@ -2306,16 +2548,6 @@ fn start(cpu: &mut Cpu, tr: Track) -> Option<u32> {
     task::start(cpu, TASK_MENU, vars, MSG_SCRATCH + ITEM_SCRATCH)
 }
 
-/// Draw a menu open while tracking again, as its selection changed.
-fn redraw_level(cpu: &mut Cpu, tr: &Track, lv: usize) {
-    let l = tr.levels[lv];
-    if l.hwnd != 0 {
-        draw_popup(cpu, l.menu, l.hwnd);
-    } else if lv == 0 && tr.mode & (M_POPUP | M_SYS) == 0 {
-        redraw_bar(cpu, tr.owner);
-    }
-}
-
 /// Select the item `index` (or NONE) of the open menu `lv`, telling the
 /// owner with WM_MENUSELECT when `send`. With nothing selected, `parent`
 /// tells it of the item that opened the menu.
@@ -2356,15 +2588,87 @@ fn select(cpu: &mut Cpu, tr: &mut Track, lv: usize, index: u32, send: bool, pare
         }
     }
     let hwnd = tr.levels[lv].hwnd;
+    let which: Vec<u32> = [before, index].into_iter().filter(|&i| i != NONE).collect();
     if hwnd != 0 {
-        let which: Vec<u32> = [before, index].into_iter().filter(|&i| i != NONE).collect();
         redraw_popup_items(cpu, h, hwnd, &which);
-    } else {
-        redraw_level(cpu, tr, lv);
+    } else if lv == 0 && tr.mode & (M_POPUP | M_SYS) == 0 {
+        redraw_bar_items(cpu, tr.owner, h, &which);
     }
     if send && let Some((wp, lp)) = note {
-        tr.queue(WM_MENUSELECT, wp, lp);
+        tr.queue(WM_MENUSELECT, wp | tr.by_mouse(), lp);
     }
+}
+
+/// Close the menus above `lv` for a key, or as the pointer goes to
+/// another item of the bar: the owner of a menu bar or system menu gets
+/// WM_MENUSELECT for the item that had opened them
+/// (fixtures/probe-menu-bar-rebuilt).
+fn close_noting(cpu: &mut Cpu, tr: &mut Track, lv: usize) {
+    if tr.levels.len() <= lv + 1 {
+        return;
+    }
+    close_above(cpu, tr, lv);
+    let h = tr.levels[lv].menu;
+    if tr.mode & M_POPUP == 0
+        && let Some(m) = get(user(cpu), h)
+        && let Some(it) = m.items.get(m.focus as usize)
+    {
+        let wp = make_wp(m.focus, it.kind | it.state | (m.flags & MF_SYSMENU));
+        tr.queue(WM_MENUSELECT, wp | tr.by_mouse(), h);
+    }
+}
+
+/// Left or Right on the menu bar: the item beside the selected one. Past
+/// either end is the system menu, and from there the bar's first or last
+/// item (fixtures/probe-menu-bar-rebuilt).
+fn move_bar(cpu: &mut Cpu, tr: &mut Track, offset: i64) {
+    let state = user(cpu);
+    let sys = tr.mode & M_SYS != 0;
+    let top = tr.levels[0].menu;
+    let Some(m) = get(state, top) else {
+        return;
+    };
+    let mut i = m.focus as i64 + offset;
+    while (m.items.get(i as usize)).is_some_and(|it| it.kind & MF_SEPARATOR != 0) {
+        i += offset;
+    }
+    let style = state.window(tr.owner).map_or(0, |w| w.style);
+    let next = if m.focus == NONE || !sys && (0..m.items.len() as i64).contains(&i) {
+        0
+    } else if !sys {
+        system_bar(cpu, tr.owner)
+    } else if style & WS_MINIMIZE == 0 {
+        bar_menu(state, tr.owner)
+    } else {
+        0
+    };
+    if get(user(cpu), next).is_none_or(|m| m.items.is_empty()) {
+        move_selection(cpu, tr, 0, offset);
+        return;
+    }
+    change_top(cpu, tr, next);
+    move_selection(cpu, tr, 0, offset);
+}
+
+/// The tracking goes from the menu bar to the system menu `next`, or from
+/// that to the bar `next`, with nothing selected there.
+fn change_top(cpu: &mut Cpu, tr: &mut Track, next: u32) {
+    let sys = tr.mode & M_SYS != 0;
+    let top = tr.levels[0].menu;
+    let mut before = NONE;
+    if let Some(m) = get_mut(user(cpu), top) {
+        before = m.focus;
+        clear_focus(m);
+    }
+    if !sys && before != NONE {
+        redraw_bar_items(cpu, tr.owner, top, &[before]);
+    }
+    if let Some(m) = get_mut(user(cpu), next) {
+        clear_focus(m);
+        m.hwnd = tr.owner;
+    }
+    tr.mode ^= M_SYS;
+    tr.levels[0].menu = next;
 }
 
 /// Select the next item (`offset` 1) or the one before (-1) of the open
@@ -2485,6 +2789,7 @@ fn exec_focused(cpu: &mut Cpu, tr: &mut Track, lv: usize) -> i64 {
             time,
             x,
             y,
+            ..Msg::default()
         };
         super::message::post(cpu, tid, msg);
     }
@@ -2500,17 +2805,23 @@ fn finish(cpu: &mut Cpu, tr: &mut Track, r: i64) {
 }
 
 /// Tracking ends: the popups go, the menu bar is unselected, and the
-/// owner gets WM_MENUSELECT for no menu and WM_EXITMENULOOP.
+/// owner gets WM_MENUSELECT for no menu and WM_EXITMENULOOP. It gets
+/// neither when a key started this and the owner destroyed its bar in
+/// WM_INITMENU (fixtures/probe-menu-bar-rebuilt).
 fn end(cpu: &mut Cpu, tr: &mut Track) {
     if tr.mode & M_END != 0 {
         return;
     }
     tr.mode |= M_END;
     tr.key = 0;
+    let early = M_START | M_BY_KEY;
+    let silent = tr.mode & (early | M_SYS) == early && !tr.levels.is_empty();
     if !tr.levels.is_empty() {
         close_above(cpu, tr, 0);
         let l = tr.levels.pop().unwrap();
+        let mut before = NONE;
         if let Some(m) = get_mut(user(cpu), l.menu) {
+            before = m.focus;
             clear_focus(m);
             if l.hwnd != 0 && m.hwnd == l.hwnd {
                 m.hwnd = 0;
@@ -2518,15 +2829,15 @@ fn end(cpu: &mut Cpu, tr: &mut Track) {
         }
         if l.hwnd != 0 {
             tr.destroy.push(l.hwnd);
-        } else if tr.mode & (M_POPUP | M_SYS) == 0 {
-            redraw_bar(cpu, tr.owner);
+        } else if tr.mode & (M_POPUP | M_SYS) == 0 && before != NONE {
+            redraw_bar_items(cpu, tr.owner, l.menu, &[before]);
         }
     }
     let state = user(cpu);
     if state.input.capture == tr.owner {
         state.input.capture = 0;
     }
-    if state.is_window(tr.owner) {
+    if state.is_window(tr.owner) && !silent {
         tr.queue(WM_MENUSELECT, make_wp(0, 0xFFFF), 0);
         tr.queue(WM_EXITMENULOOP, (tr.mode & M_POPUP != 0) as u32, 0);
     }
@@ -2549,8 +2860,14 @@ fn hit(cpu: &mut Cpu, tr: &Track, (x, y): (i32, i32)) -> Option<(usize, Option<u
             }
         } else if lv == 0 && tr.mode & M_POPUP == 0 {
             let (wx, wy) = state.window_origin(tr.owner);
-            if bar_rect(state, tr.owner).is_some_and(|r| r.contains(x - wx, y - wy)) {
-                return Some((0, item_at(state, l.menu, x - wx, y - wy)));
+            let item = item_at(state, l.menu, x - wx, y - wy);
+            // The window may have lost this bar since: its items count.
+            let within = match bar_menu(state, tr.owner) == l.menu {
+                true => bar_rect(state, tr.owner).is_some_and(|r| r.contains(x - wx, y - wy)),
+                false => item.is_some(),
+            };
+            if within {
+                return Some((0, item));
             }
         }
     }
@@ -2560,12 +2877,44 @@ fn hit(cpu: &mut Cpu, tr: &Track, (x, y): (i32, i32)) -> Option<(usize, Option<u
 /// Select the item `i` of the open menu `lv`, closing what was open under
 /// it.
 fn switch_to(cpu: &mut Cpu, tr: &mut Track, lv: usize, i: u32) {
-    close_above(cpu, tr, lv);
+    if lv == 0 {
+        close_noting(cpu, tr, lv);
+    } else {
+        close_above(cpu, tr, lv);
+    }
     select(cpu, tr, lv, i, true, false);
 }
 
-fn mouse(cpu: &mut Cpu, tr: &mut Track, msg: &Msg) {
-    let found = hit(cpu, tr, (msg.x, msg.y));
+/// A mouse message while tracking; `before` is where the pointer was at
+/// the message before it. A menu window that goes sends WM_MOUSEMOVE to
+/// a pointer that stands still. On a menu bar that selects nothing, so
+/// Right and Left aren't taken back, and nor does a pointer that rests
+/// where a menu opens (fixtures/probe-menu-bar-rebuilt).
+fn mouse(cpu: &mut Cpu, tr: &mut Track, msg: &Msg, before: (i32, i32)) {
+    if msg.message == WM_MOUSEMOVE && tr.mode & M_POPUP == 0 && before == (msg.x, msg.y) {
+        return;
+    }
+    let mut found = hit(cpu, tr, (msg.x, msg.y));
+    // With the system menu selected or open, the pointer selects no title.
+    // On one it takes the selection from the open menu's item, and past
+    // them it does nothing. A click on a title opens its menu
+    // (fixtures/probe-menu-bar-rebuilt).
+    if found.is_none()
+        && tr.mode & M_SYS != 0
+        && let Some(title) = title_at(user(cpu), tr.owner, (msg.x, msg.y))
+    {
+        if msg.message == WM_MOUSEMOVE && (title.is_none() || tr.levels.len() == 1) {
+            return;
+        }
+        if title.is_some() && matches!(msg.message, WM_LBUTTONDOWN | WM_LBUTTONDBLCLK) {
+            tr.mode |= M_MOUSE;
+            close_noting(cpu, tr, 0);
+            let bar = bar_menu(user(cpu), tr.owner);
+            change_top(cpu, tr, bar);
+            found = Some((0, title));
+        }
+    }
+    tr.mode |= M_MOUSE;
     let right = tr.flags & TPM_RIGHTBUTTON != 0;
     match msg.message {
         WM_LBUTTONDOWN | WM_LBUTTONDBLCLK => button_down(cpu, tr, found),
@@ -2599,7 +2948,10 @@ fn button_down(cpu: &mut Cpu, tr: &mut Track, found: Option<(usize, Option<u32>)
         switch_to(cpu, tr, lv, i);
     }
     if tr.levels.len() == lv + 1 {
-        show_sub_popup(cpu, tr, lv, false);
+        // The release that follows belongs to the press that opens it.
+        if show_sub_popup(cpu, tr, lv, false) && lv == 0 && tr.mode & M_POPUP == 0 {
+            tr.mode &= !M_HIDE;
+        }
     }
 }
 
@@ -2639,6 +2991,7 @@ fn button_up(cpu: &mut Cpu, tr: &mut Track, found: Option<(usize, Option<u32>)>)
 fn key(cpu: &mut Cpu, tr: &mut Track, vk: u32, scratch: u32) -> Option<Next> {
     let cur = tr.current();
     let bar = tr.mode & M_POPUP == 0;
+    tr.mode &= !M_MOUSE;
     match vk {
         VK_MENU | VK_F10 => end(cpu, tr),
         VK_HOME | VK_END => {
@@ -2654,9 +3007,9 @@ fn key(cpu: &mut Cpu, tr: &mut Track, vk: u32, scratch: u32) -> Option<Next> {
         }
         VK_LEFT => {
             let prev = cur.saturating_sub(1);
-            close_above(cpu, tr, prev);
+            close_noting(cpu, tr, prev);
             if prev == 0 && bar {
-                move_selection(cpu, tr, 0, -1);
+                move_bar(cpu, tr, -1);
                 if cur > 0 {
                     show_sub_popup(cpu, tr, 0, true);
                 }
@@ -2667,8 +3020,8 @@ fn key(cpu: &mut Cpu, tr: &mut Track, vk: u32, scratch: u32) -> Option<Next> {
                 return None;
             }
             if bar {
-                close_above(cpu, tr, 0);
-                move_selection(cpu, tr, 0, 1);
+                close_noting(cpu, tr, 0);
+                move_bar(cpu, tr, 1);
                 if cur > 0 {
                     show_sub_popup(cpu, tr, 0, true);
                 }
@@ -2676,7 +3029,7 @@ fn key(cpu: &mut Cpu, tr: &mut Track, vk: u32, scratch: u32) -> Option<Next> {
         }
         VK_ESCAPE => {
             if cur > 0 {
-                close_above(cpu, tr, cur - 1);
+                close_noting(cpu, tr, cur - 1);
             } else {
                 end(cpu, tr);
             }
@@ -2692,29 +3045,15 @@ fn key(cpu: &mut Cpu, tr: &mut Track, vk: u32, scratch: u32) -> Option<Next> {
     None
 }
 
-/// The item of `h` whose mnemonic (the character after a single '&') is
-/// `ch`, in either case.
-fn find_by_key(state: &State, h: u32, ch: u32) -> Option<u32> {
-    let up = (ch as u8).to_ascii_uppercase();
+/// The item of `h` whose mnemonic matches `ch`, in either case.
+fn find_by_key(state: &State, page: crate::win32::nls::CodePage, h: u32, ch: u32) -> Option<u32> {
     let m = get(state, h)?;
     m.items
         .iter()
         .position(|it| {
-            let Some(t) = &it.text else {
-                return false;
-            };
-            let mut j = 0;
-            while j + 1 < t.len() {
-                if t[j] == b'&' {
-                    if t[j + 1] == b'&' {
-                        j += 2;
-                        continue;
-                    }
-                    return t[j + 1].to_ascii_uppercase() == up;
-                }
-                j += 1;
-            }
-            false
+            it.text
+                .as_deref()
+                .is_some_and(|t| text::matches_mnemonic(page, t, ch))
         })
         .map(|i| i as u32)
 }
@@ -2733,7 +3072,8 @@ fn character(cpu: &mut Cpu, tr: &mut Track, ch: u32) {
     if ch < 32 {
         return;
     }
-    match find_by_key(user(cpu), tr.levels[cur].menu, ch) {
+    let page = crate::win32::nls::ansi(cpu);
+    match find_by_key(user(cpu), page, tr.levels[cur].menu, ch) {
         Some(i) => {
             select(cpu, tr, cur, i, true, false);
             let r = exec_focused(cpu, tr, cur);
@@ -2772,8 +3112,12 @@ fn menu_char(cpu: &mut Cpu, tr: &mut Track, value: u32) {
 /// A message GetMessageA took while tracking.
 fn got(cpu: &mut Cpu, tr: &mut Track, value: u32, scratch: u32) -> Next {
     let msg = Msg::read(cpu, scratch);
-    tr.x = msg.x;
-    tr.y = msg.y;
+    let before = (tr.x, tr.y);
+    // The pointer's place in another message doesn't count as its move.
+    if (WM_MOUSEMOVE..=WM_MBUTTONDBLCLK).contains(&msg.message) {
+        tr.x = msg.x;
+        tr.y = msg.y;
+    }
     if value == 0 || value == NONE {
         // WM_QUIT ends tracking and stays for the program's loop.
         if msg.message == WM_QUIT {
@@ -2784,7 +3128,7 @@ fn got(cpu: &mut Cpu, tr: &mut Track, value: u32, scratch: u32) -> Next {
     }
     match msg.message {
         WM_CANCELMODE => end(cpu, tr),
-        WM_MOUSEMOVE..=WM_MBUTTONDBLCLK => mouse(cpu, tr, &msg),
+        WM_MOUSEMOVE..=WM_MBUTTONDBLCLK => mouse(cpu, tr, &msg, before),
         WM_KEYDOWN | WM_SYSKEYDOWN => {
             if let Some(next) = key(cpu, tr, msg.wparam, scratch) {
                 return next;
@@ -2871,6 +3215,10 @@ fn reconcile(cpu: &mut Cpu, tr: &mut Track, scratch: u32) -> Next {
             let [hwnd, msg, wp, lp] = tr.sends.remove(0);
             return super::window::send(cpu, hwnd, msg, wp, lp, S_RUN);
         }
+        if tr.mode & (M_START | M_END) == M_START {
+            begin(cpu, tr);
+            continue;
+        }
         if tr.key != 0 && tr.mode & M_END == 0 {
             let h = tr.levels[tr.current()].menu;
             let flags = get(user(cpu), h).map_or(0, |m| m.flags);
@@ -2940,9 +3288,9 @@ fn reconcile(cpu: &mut Cpu, tr: &mut Track, scratch: u32) -> Next {
             }
             continue;
         }
-        if tr.mode & M_END == 0
-            && let Some(next) = next_owner_draw(cpu, tr, scratch)
-        {
+        // The menu bar's item still waits to be drawn unselected when
+        // tracking ends.
+        if let Some(next) = next_owner_draw(cpu, tr, scratch) {
             return next;
         }
         if tr.mode & M_END != 0 {
@@ -2980,13 +3328,13 @@ fn owner_drawn_from(state: &State, h: u32, from: u32) -> Option<u32> {
 /// menu `lv`, which is being measured (L_MEASURE): WM_MEASUREITEM with
 /// a MEASUREITEMSTRUCT in the scratch space. None when all are measured.
 fn measure_next(cpu: &mut Cpu, tr: &mut Track, lv: usize, scratch: u32) -> Option<Next> {
+    let at = item_struct_at(tr.room, scratch, MEASURE_SIZE)?;
     let l = tr.levels[lv];
     let i = owner_drawn_from(user(cpu), l.menu, l.state - L_MEASURE)?;
     let (id, data) = item(user(cpu), (l.menu, i as usize)).map(|it| (it.id, it.data))?;
     // Windows 98 starts the height as the menu font's (13 for 8-point
     // MS Sans Serif), where NT starts it as the dialog base unit's.
     let height = menu_font_height(cpu) as u32;
-    let at = scratch + MSG_SCRATCH;
     for (k, v) in [ODT_MENU, 0, id, 0, height, data].into_iter().enumerate() {
         cpu.bus.guest_write_32(at + 4 * k as u32, v);
     }
@@ -3016,7 +3364,9 @@ fn measured(cpu: &mut Cpu, tr: &Track, scratch: u32) {
     let Some(l) = tr.levels.iter().find(|l| l.state > L_MEASURE) else {
         return;
     };
-    let at = scratch + MSG_SCRATCH;
+    let Some(at) = item_struct_at(tr.room, scratch, MEASURE_SIZE) else {
+        return;
+    };
     let width = cpu.bus.guest_read_32(at + 12) as i32;
     let height = cpu.bus.guest_read_32(at + 16) as i32;
     let pos = (l.menu, (l.state - L_MEASURE - 1) as usize);
@@ -3026,81 +3376,61 @@ fn measured(cpu: &mut Cpu, tr: &Track, scratch: u32) {
 }
 
 /// Have the owner draw the next owner-drawn item waiting in an open
-/// popup (`Menu::od_queue`): WM_DRAWITEM with a DRAWITEMSTRUCT in the
-/// scratch space. As on Windows 98, the DC has the menu font, the menu's
-/// text and background colours, and its origin at the popup's client
-/// area, inside the 3-pixel edge, where rcItem is. None when no item
-/// waits.
+/// popup, or in the menu bar that is tracked (`Menu::od_queue`):
+/// WM_DRAWITEM with a DRAWITEMSTRUCT in the scratch space. None when no
+/// item waits.
 fn next_owner_draw(cpu: &mut Cpu, tr: &mut Track, scratch: u32) -> Option<Next> {
-    for l in tr.levels.clone() {
-        if l.hwnd == 0 || l.state != L_SHOWN {
-            continue;
+    // Each menu, its window, and the menu bar's rectangle for the bar,
+    // whose items are clipped to it as `bar_step` clips them. Whether a
+    // menu is a popup goes by where it shows, not by MF_POPUP, which a
+    // menu from CreateMenu that TrackPopupMenuA shows lacks.
+    let mut menus: Vec<(u32, u32, Option<Rect>)> = tr
+        .levels
+        .iter()
+        .filter(|l| l.hwnd != 0 && l.state == L_SHOWN)
+        .map(|l| (l.menu, l.hwnd, None))
+        .collect();
+    if tr.mode & M_POPUP == 0 {
+        let h = bar_menu(user(cpu), tr.owner);
+        if h != 0 {
+            let bar = bar_rect(user(cpu), tr.owner).unwrap_or_default();
+            menus.push((h, tr.owner, Some(bar)));
         }
-        let Some((i, action)) = get_mut(user(cpu), l.menu).and_then(|m| {
-            (!m.od_queue.is_empty()).then(|| m.od_queue.remove(0))
-        }) else {
+    }
+    let Some(at) = item_struct_at(tr.room, scratch, DRAW_SIZE) else {
+        // No room to draw them in: the items waiting are dropped, so
+        // that none is drawn late when the menu shows next.
+        for (h, _, _) in menus {
+            if let Some(m) = get_mut(user(cpu), h) {
+                m.od_queue.clear();
+            }
+        }
+        return None;
+    };
+    for (h, hwnd, bar) in menus {
+        let Some((i, action)) = get_mut(user(cpu), h)
+            .and_then(|m| (!m.od_queue.is_empty()).then(|| m.od_queue.remove(0)))
+        else {
             continue;
         };
-        let Some(it) = item(user(cpu), (l.menu, i as usize)).cloned() else {
+        let Some(mut it) = item(user(cpu), (h, i as usize)).cloned() else {
             continue;
         };
         if it.kind & MF_OWNERDRAW == 0 {
             continue;
         }
-        let hdc = paint::window_dc(cpu, l.hwnd, DCX_USESTYLE | DCX_WINDOW, None);
-        if hdc == 0 {
+        if let Some(bar) = bar {
+            it.rect = it.rect.intersect(&bar);
+            if it.rect.is_empty() {
+                continue;
+            }
+        }
+        let border = if bar.is_none() { POPUP_BORDER } else { 0 };
+        let Some((hdc, font)) = item_dc(cpu, hwnd, border) else {
             continue;
-        }
-        let log = super::sysparams::sans_serif(cpu, false);
-        let font = gdi32::add(
-            cpu,
-            gdi32::Kind::Font {
-                font: gdi32::Font { log },
-            },
-        );
-        let (fore, back) = (user(cpu).color(COLOR_MENUTEXT), user(cpu).color(COLOR_MENU));
-        gdi32::dc::with(cpu, hdc, |d| {
-            d.attrs.font = font;
-            d.attrs.text_color = fore;
-            d.attrs.bk_color = back;
-            d.attrs.window_org = (-POPUP_BORDER, -POPUP_BORDER);
-        });
-        let mut state = 0;
-        if it.state & MF_CHECKED != 0 {
-            state |= ODS_CHECKED;
-        }
-        if it.state & MF_GRAYED != 0 {
-            state |= ODS_GRAYED | ODS_DISABLED;
-        }
-        if it.state & MF_DISABLED != 0 {
-            state |= ODS_DISABLED;
-        }
-        if it.state & MF_HILITE != 0 {
-            state |= ODS_SELECTED;
-        }
-        if it.state & MFS_DEFAULT != 0 {
-            state |= ODS_DEFAULT;
-        }
-        let r = it.rect.offset(-POPUP_BORDER, -POPUP_BORDER);
-        let words = [
-            ODT_MENU,
-            0,
-            it.id,
-            action,
-            state,
-            l.menu,
-            hdc,
-            r.left as u32,
-            r.top as u32,
-            r.right as u32,
-            r.bottom as u32,
-            it.data,
-        ];
-        let at = scratch + MSG_SCRATCH;
-        for (k, v) in words.into_iter().enumerate() {
-            cpu.bus.guest_write_32(at + 4 * k as u32, v);
-        }
-        tr.drawing = [l.menu, i, hdc, font];
+        };
+        write_draw_item(cpu, at, &it, action, h, hdc, border);
+        tr.drawing = [h, i, hdc, font];
         return Some(super::window::send(
             cpu,
             tr.owner,
@@ -3113,14 +3443,95 @@ fn next_owner_draw(cpu: &mut Cpu, tr: &mut Track, scratch: u32) -> Option<Next> 
     None
 }
 
+/// A DC of the whole window `hwnd` for the owner to draw a menu item in,
+/// and the font selected in it. As on Windows 98, it has the menu font,
+/// the menu's text and background colours, and its origin `border`
+/// pixels in from the window's corner: a popup's client area, inside its
+/// 3-pixel edge, or the window's corner for a menu bar.
+fn item_dc(cpu: &mut Cpu, hwnd: u32, border: i32) -> Option<(u32, u32)> {
+    let hdc = paint::window_dc(cpu, hwnd, DCX_USESTYLE | DCX_WINDOW, None);
+    if hdc == 0 {
+        return None;
+    }
+    let log = super::sysparams::sans_serif(cpu, false);
+    let font = gdi32::add(
+        cpu,
+        gdi32::Kind::Font {
+            font: gdi32::Font { log },
+        },
+    );
+    let (fore, back) = (user(cpu).color(COLOR_MENUTEXT), user(cpu).color(COLOR_MENU));
+    gdi32::dc::with(cpu, hdc, |d| {
+        d.attrs.font = font;
+        d.attrs.text_color = fore;
+        d.attrs.bk_color = back;
+        d.attrs.window_org = (-border, -border);
+    });
+    Some((hdc, font))
+}
+
+/// Write the DRAWITEMSTRUCT of the item `it` of the menu `h` at `at`:
+/// its `action`, its states, the DC and its place in that DC, whose
+/// origin is `border` pixels in.
+fn write_draw_item(cpu: &mut Cpu, at: u32, it: &Item, action: u32, h: u32, hdc: u32, border: i32) {
+    let mut state = 0;
+    if it.state & MF_CHECKED != 0 {
+        state |= ODS_CHECKED;
+    }
+    if it.state & MF_GRAYED != 0 {
+        state |= ODS_GRAYED | ODS_DISABLED;
+    }
+    if it.state & MF_DISABLED != 0 {
+        state |= ODS_DISABLED;
+    }
+    if it.state & MF_HILITE != 0 {
+        state |= ODS_SELECTED;
+    }
+    if it.state & MFS_DEFAULT != 0 {
+        state |= ODS_DEFAULT;
+    }
+    let r = it.rect.offset(-border, -border);
+    let words = [
+        ODT_MENU,
+        0,
+        it.id,
+        action,
+        state,
+        h,
+        hdc,
+        r.left as u32,
+        r.top as u32,
+        r.right as u32,
+        r.bottom as u32,
+        it.data,
+    ];
+    for (k, v) in words.into_iter().enumerate() {
+        cpu.bus.guest_write_32(at + 4 * k as u32, v);
+    }
+}
+
 /// The owner drew the item in WM_DRAWITEM: Windows draws a submenu's
 /// arrow over it, and the DC goes back.
 fn drawn(cpu: &mut Cpu, tr: &mut Track) {
     let [h, i, hdc, font] = std::mem::take(&mut tr.drawing);
+    // The DC is of the popup's window that `next_owner_draw` drew in,
+    // or of the owner's for its menu bar.
+    let popup = tr
+        .levels
+        .iter()
+        .find(|l| l.menu == h && l.hwnd != 0)
+        .map(|l| l.hwnd);
+    let hwnd = popup.unwrap_or(tr.owner);
+    item_drawn(cpu, hwnd, popup.is_some(), h, i, hdc, font);
+}
+
+/// The owner drew the item `i` of the menu `h` on `hdc` of `hwnd`, with
+/// `font` selected: an item of a popup menu (`popup`) that opens a
+/// submenu gets its arrow, and the DC and the font go.
+fn item_drawn(cpu: &mut Cpu, hwnd: u32, popup: bool, h: u32, i: u32, hdc: u32, font: u32) {
     if hdc == 0 {
         return;
     }
-    let hwnd = get(user(cpu), h).map_or(0, |m| m.hwnd);
     // The arrow goes where the item is in the window, whatever origin
     // the owner left the DC with.
     gdi32::dc::with(cpu, hdc, |d| {
@@ -3128,6 +3539,7 @@ fn drawn(cpu: &mut Cpu, tr: &mut Track) {
         d.attrs.viewport_org = (0, 0);
     });
     if let Some(it) = item(user(cpu), (h, i as usize)).cloned()
+        && popup
         && it.kind & MF_POPUP != 0
     {
         let r = it.rect;
@@ -3146,6 +3558,106 @@ fn drawn(cpu: &mut Cpu, tr: &mut Track) {
     gdi32::delete_object(cpu, &[font]);
 }
 
+// The owner-drawn items of a menu bar.
+
+/// The K_BAR task's variables are the window, the region to paint, what
+/// DefWindowProcA returns, the place of the item to look at next, and
+/// the DC and the font lent for the item being drawn. The place has
+/// this bit once the items are measured and drawing them has started.
+const BAR_DRAWING: u32 = 0x8000_0000;
+
+/// Whether `hwnd` shows a menu bar whose owner draws one of its items.
+/// A hidden or minimized window shows no bar, so its owner isn't asked
+/// to draw one.
+pub fn has_owner_drawn_bar(state: &State, hwnd: u32) -> bool {
+    let h = bar_menu(state, hwnd);
+    h != 0
+        && state.is_visible(hwnd)
+        && bar_rect(state, hwnd).is_some()
+        && owner_drawn_from(state, h, 0).is_some()
+}
+
+/// Paint the non-client area of `hwnd`, whose menu bar has owner-drawn
+/// items, where the region `rgn` is, for DefWindowProcA, which returns
+/// `result`. As Windows 98 does, the window is asked the size of each
+/// item that changed since it was measured last (WM_MEASUREITEM), the
+/// frame and the bar are drawn, and the window draws each item in
+/// WM_DRAWITEM with ODA_DRAWENTIRE.
+pub fn paint_owner_drawn_bar(cpu: &mut Cpu, hwnd: u32, rgn: u32, result: u32) -> Option<u32> {
+    let vars = vec![K_BAR, hwnd, rgn, result, 0, 0, 0];
+    task::start(cpu, TASK_MENU, vars, DRAW_SIZE)
+}
+
+/// The steps of the K_BAR task.
+fn bar_step(cpu: &mut Cpu, t: &mut Task) -> Next {
+    let (hwnd, at) = (t.var(1), t.scratch);
+    let h = bar_menu(user(cpu), hwnd);
+    match t.step {
+        S_MEASURED => {
+            let width = cpu.bus.guest_read_32(at + 12) as i32;
+            let height = cpu.bus.guest_read_32(at + 16) as i32;
+            let pos = (h, (t.var(4) - 1) as usize);
+            if let Some(it) = item_mut(user(cpu), pos) {
+                // The height is kept as a popup's is, though the bar's
+                // item is as high as the bar (`measure`). An owner that
+                // leaves the structure as it came still answers with the
+                // font's height, so the item isn't taken for one that
+                // was never measured and asked again at each painting.
+                *it.measured = (width.max(0), height.max(0));
+            }
+        }
+        S_DRAWN => {
+            let i = (t.var(4) & !BAR_DRAWING) - 1;
+            item_drawn(cpu, hwnd, false, h, i, t.var(5), t.var(6));
+            t.vars[5] = 0;
+            t.vars[6] = 0;
+        }
+        _ => {}
+    }
+    if t.var(4) & BAR_DRAWING == 0 {
+        let mut from = t.var(4);
+        while let Some(i) = owner_drawn_from(user(cpu), h, from) {
+            from = i + 1;
+            let Some(it) = item(user(cpu), (h, i as usize)) else {
+                break;
+            };
+            if *it.measured != (0, 0) {
+                continue;
+            }
+            let (id, data) = (it.id, it.data);
+            let height = menu_font_height(cpu) as u32;
+            for (k, v) in [ODT_MENU, 0, id, 0, height, data].into_iter().enumerate() {
+                cpu.bus.guest_write_32(at + 4 * k as u32, v);
+            }
+            t.vars[4] = from;
+            return super::window::send(cpu, hwnd, WM_MEASUREITEM, 0, at, S_MEASURED);
+        }
+        super::defwnd::nc_paint(cpu, hwnd, t.var(2));
+        t.vars[4] = BAR_DRAWING;
+    }
+    let bar = bar_rect(user(cpu), hwnd).unwrap_or_default();
+    let mut from = t.var(4) & !BAR_DRAWING;
+    while let Some(i) = owner_drawn_from(user(cpu), h, from) {
+        from = i + 1;
+        let Some(mut it) = item(user(cpu), (h, i as usize)).cloned() else {
+            break;
+        };
+        it.rect = it.rect.intersect(&bar);
+        if it.rect.is_empty() {
+            continue;
+        }
+        let Some((hdc, font)) = item_dc(cpu, hwnd, 0) else {
+            break;
+        };
+        write_draw_item(cpu, at, &it, ODA_DRAWENTIRE, h, hdc, 0);
+        t.vars[4] = BAR_DRAWING | from;
+        t.vars[5] = hdc;
+        t.vars[6] = font;
+        return super::window::send(cpu, hwnd, WM_DRAWITEM, 0, at, S_DRAWN);
+    }
+    Next::Done(t.var(3))
+}
+
 /// The steps of the menu tasks.
 pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     if t.var(0) == K_SET_POS {
@@ -3162,7 +3674,13 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             _ => Next::Done(TRUE),
         };
     }
+    if t.var(0) == K_BAR {
+        return bar_step(cpu, t);
+    }
     let mut tr = Track::decode(t.vars.get(1..).unwrap_or(&[]));
+    if t.scratch != 0 {
+        tr.room = t.resume.1.wrapping_sub(t.scratch);
+    }
     let next = match t.step {
         S_CREATED => {
             if let Some(lv) = tr.levels.iter().position(|l| l.state == L_SHOW) {
@@ -3261,12 +3779,115 @@ mod tests {
             ..Window::default()
         };
         let hwnd = user(&mut cpu).new_window(w).expect("a window");
+        let r = Rect::new(20, 20, 440, 220);
+        let client = super::super::window::client_for(user(&mut cpu), hwnd, r);
+        user(&mut cpu).window_mut(hwnd).unwrap().client = client;
         layout_bar_now(&mut cpu, hwnd);
         let state = user(&mut cpu);
         let (x, y) = state.window_origin(hwnd);
         let rect = |pos| item(state, (h, pos)).unwrap().rect.offset(x, y);
         assert_eq!(rect(0), Rect::new(24, 43, 52, 61), "File");
         assert_eq!(rect(3), Rect::new(150, 43, 184, 61), "Help");
+    }
+
+    /// An owner-drawn item of a menu bar that ModifyMenuA changes in
+    /// WM_INITMENU, which is measured again only as the bar is painted,
+    /// keeps its place until then, so a click opens the menu under it.
+    #[test]
+    fn a_changed_owner_drawn_bar_item_keeps_its_place_until_painted() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        super::super::init(&mut cpu);
+        let h = new_menu(user(&mut cpu), 0, 0);
+        for id in [1, 2] {
+            let info = info_of(MF_OWNERDRAW, id, 0, None);
+            insert_item(&mut cpu, h, NONE, MF_BYPOSITION, &info);
+        }
+        for it in &mut get_mut(user(&mut cpu), h).unwrap().items {
+            *it.measured = (40, 13);
+        }
+        let r = Rect::new(20, 20, 440, 220);
+        let w = Window {
+            style: WS_CAPTION | WS_SYSMENU | WS_THICKFRAME,
+            rect: r,
+            id: h,
+            ..Window::default()
+        };
+        let hwnd = user(&mut cpu).new_window(w).expect("a window");
+        let client = super::super::window::client_for(user(&mut cpu), hwnd, r);
+        user(&mut cpu).window_mut(hwnd).unwrap().client = client;
+        layout_bar_now(&mut cpu, hwnd);
+        let rects = |cpu: &mut Cpu| [0, 1].map(|pos| item(user(cpu), (h, pos)).unwrap().rect);
+        let before = rects(&mut cpu);
+        assert!(before[0].width() > 40, "laid out as the owner measured it");
+        let info = info_of(MF_OWNERDRAW | MF_GRAYED, 1, 0, None);
+        set_info(user(&mut cpu), (h, 0), &info).unwrap();
+        layout_bar_now(&mut cpu, hwnd);
+        assert_eq!(rects(&mut cpu), before);
+    }
+
+    /// An 08h at the start of a bar item's text stays in the text, isn't
+    /// measured and leaves the item where it is; only MF_HELP moves one to
+    /// the right end. In a popup item it counts for the width (Windows 98
+    /// SE, fixtures/probe-menu-right-text).
+    #[test]
+    fn a_backspace_in_an_items_text_moves_no_bar_item() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        super::super::init(&mut cpu);
+        let hdc = gdi32::dc::create_compatible_dc(&mut cpu, &[0]).unwrap();
+        let mut bar = |flags: u32, last: &[u8]| {
+            let h = new_menu(user(&mut cpu), 0, 0);
+            for (flags, text) in [(0, &b"File"[..]), (flags, last)] {
+                let info = info_of(flags, 1, 0, Some(text.to_vec()));
+                insert_item(&mut cpu, h, NONE, MF_BYPOSITION, &info);
+            }
+            layout_bar(&mut cpu, h, 0, hdc, Rect::new(0, 0, 400, 18));
+            let it = item(user(&mut cpu), (h, 1)).unwrap();
+            (it.rect, it.kind & MF_HELP, it.text.clone().unwrap())
+        };
+        let plain = bar(0, b"Help");
+        let marked = bar(0, b"\x08Help");
+        assert_eq!(marked, (plain.0, 0, b"\x08Help".to_vec()));
+        assert_eq!(bar(MF_HELP, b"Help").0.right, 400);
+        let width = |cpu: &mut Cpu, text: &[u8]| {
+            let it = Item { text: Some(text.to_vec()), ..Item::default() };
+            measure(cpu, hdc, &it, false).0
+        };
+        assert!(width(&mut cpu, b"Pause\x08F3") > width(&mut cpu, b"PauseF3"));
+        assert_eq!(split_right(b"\x08F3"), (&b""[..], None));
+    }
+
+    /// The text after an 08h ends where the column's widest text would, and
+    /// a gap is between it and the item's own: columns 25 to 53 and 83 to
+    /// 93 of the window on Windows 98 SE, its border 3 of them
+    /// (fixtures/probe-menu-right-text).
+    #[test]
+    fn text_after_a_backspace_is_drawn_at_its_columns_right_end() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        super::super::init(&mut cpu);
+        let h = new_menu(user(&mut cpu), MF_POPUP, 0);
+        for text in [&b"Pause\x08F3"[..], b"New Game\x08F2", b"Exit\x08Alt+X"] {
+            let info = info_of(0, 1, 0, Some(text.to_vec()));
+            insert_item(&mut cpu, h, NONE, MF_BYPOSITION, &info);
+        }
+        let (w, height) = layout_popup(&mut cpu, h);
+        let hdc = gdi32::dc::create_compatible_dc(&mut cpu, &[0]).unwrap();
+        let size = [hdc, w as u32, height as u32];
+        let bitmap = gdi32::bitmap::create_compatible_bitmap(&mut cpu, &size).unwrap();
+        gdi32::dc::select_object(&mut cpu, &[hdc, bitmap]);
+        let all = [hdc, 0, 0, w as u32, height as u32, 0x00FF_0062];
+        gdi32::draw::pat_blt(&mut cpu, &all);
+        gdi32::dc::with(&mut cpu, hdc, |d| d.attrs.bk_mode = TRANSPARENT);
+        let it = item(user(&mut cpu), (h, 0)).unwrap().clone();
+        with_font(&mut cpu, hdc, |cpu| draw_item(cpu, hdc, &it, false));
+        let mut dark = |x: i32| {
+            (it.rect.top..it.rect.bottom).any(|y| {
+                gdi32::draw::get_pixel(&mut cpu, &[hdc, x as u32, y as u32]) == Some(0)
+            })
+        };
+        let columns: Vec<i32> = (0..w).filter(|&x| dark(x)).collect();
+        let gap = columns.windows(2).find(|c| c[1] - c[0] >= 6).unwrap();
+        let (first, last) = (columns[0], columns[columns.len() - 1]);
+        assert_eq!((first, gap[0], gap[1], last), (25, 53, 83, 93));
     }
 
     /// Windows 98 SE's File popup from the same window: at (24, 61), 131
@@ -3297,5 +3918,193 @@ mod tests {
         assert_eq!(rect(3), Rect::new(3, 46, 128, 63), "Exit");
         assert_eq!(item(state, (h, 1)).unwrap().tab + 24, 106, "Ctrl+S");
         assert_eq!(text_x(), 22);
+    }
+
+    /// A program that puts back the standard system menu in WM_INITMENU
+    /// (GetSystemMenu with TRUE) still gets it opened by a click on the
+    /// system menu button, unless it had asked for the menu before.
+    #[test]
+    fn a_system_menu_put_back_in_wm_initmenu_opens_by_a_click() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        super::super::init(&mut cpu);
+        let w = Window {
+            style: WS_CAPTION | WS_SYSMENU | WS_THICKFRAME,
+            rect: Rect::new(20, 20, 440, 220),
+            ..Window::default()
+        };
+        let hwnd = user(&mut cpu).new_window(w).expect("a window");
+        let button = sys_button(user(&mut cpu), hwnd).expect("a button");
+        let mut tr = Track {
+            owner: hwnd,
+            mode: M_START | M_MOUSE | M_SYS,
+            result: NONE,
+            x: button.left + 1,
+            y: button.top + 1,
+            ..Track::default()
+        };
+        begin(&mut cpu, &mut tr);
+        let bar = tr.levels[0].menu;
+        assert_eq!(tr.sends, [[hwnd, WM_INITMENU, bar, 0]]);
+        get_system_menu(&mut cpu, &[hwnd, TRUE]);
+        assert_eq!(system_bar(&mut cpu, hwnd), bar, "the same handle");
+        begin(&mut cpu, &mut tr);
+        assert_eq!(tr.mode & (M_START | M_END), 0, "tracking goes on");
+        assert_eq!(tr.levels.len(), 2, "its popup is to open");
+
+        // The program got the menu, so it is another one that goes back.
+        get_system_menu(&mut cpu, &[hwnd, 0]);
+        get_system_menu(&mut cpu, &[hwnd, TRUE]);
+        assert!(get(user(&mut cpu), bar).is_none(), "tracking ends");
+        assert_ne!(system_bar(&mut cpu, hwnd), bar);
+    }
+
+    /// Without the way through the system menu, Right on the last title
+    /// goes to the first, and Left on the first to the last.
+    #[test]
+    fn right_and_left_past_the_bars_ends_go_to_the_system_menu() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        super::super::init(&mut cpu);
+        let state = user(&mut cpu);
+        let bar = new_menu(state, 0, 0);
+        get_mut(state, bar).unwrap().items = vec![Item::default(); 2];
+        let w = Window {
+            id: bar,
+            style: WS_CAPTION | WS_SYSMENU,
+            rect: Rect::new(20, 20, 440, 220),
+            client: Rect::new(24, 70, 436, 216),
+            ..Window::default()
+        };
+        let hwnd = state.new_window(w).expect("a window");
+        let sys = system_bar(&mut cpu, hwnd);
+        let mut tr = Track {
+            owner: hwnd,
+            result: NONE,
+            levels: vec![Level {
+                menu: bar,
+                state: L_SHOWN,
+                ..Level::default()
+            }],
+            ..Track::default()
+        };
+        let mut at = Vec::new();
+        for offset in [1, 1, 1, 1, -1, -1] {
+            move_bar(&mut cpu, &mut tr, offset);
+            let menu = tr.levels[0].menu;
+            at.push((menu, focus(user(&mut cpu), menu)));
+        }
+        let want = [(bar, 0), (bar, 1), (sys, 0), (bar, 0), (sys, 0), (bar, 1)];
+        assert_eq!(at, want);
+        // The pointer stands on the second title, then moves on it.
+        let place = Rect::new(40, 0, 80, 20);
+        let items = &mut get_mut(user(&mut cpu), bar).unwrap().items;
+        items[0].rect = Rect::new(0, 0, 40, 20);
+        items[1].rect = place;
+        select(&mut cpu, &mut tr, 0, 0, false, false);
+        let (wx, wy) = user(&mut cpu).window_origin(hwnd);
+        let shown = bar_rect(user(&mut cpu), hwnd).expect("the bar shows");
+        for it in &mut get_mut(user(&mut cpu), bar).unwrap().items {
+            it.rect.top = shown.top;
+            it.rect.bottom = shown.bottom;
+        }
+        let msg = Msg {
+            message: WM_MOUSEMOVE,
+            x: wx + place.left + 5,
+            y: wy + shown.top + 2,
+            ..Msg::default()
+        };
+        mouse(&mut cpu, &mut tr, &msg, (msg.x, msg.y));
+        assert_eq!(focus(user(&mut cpu), bar), 0, "it stands still");
+        mouse(&mut cpu, &mut tr, &msg, (msg.x + 1, msg.y));
+        assert_eq!(focus(user(&mut cpu), bar), 1);
+        // With the system menu selected, the pointer does nothing on the
+        // bar. A click on a title goes to it, and its menu stays open at
+        // the release, whatever an earlier release left. One past the
+        // titles ends the tracking.
+        let popup = new_menu(user(&mut cpu), 0, 0);
+        let title = &mut get_mut(user(&mut cpu), bar).unwrap().items[1];
+        (title.kind, title.submenu) = (MF_POPUP, popup);
+        tr.mode |= M_HIDE;
+        for (x, down) in [(msg.x, Some(1)), (msg.x + 100, None)] {
+            move_bar(&mut cpu, &mut tr, 1);
+            let msg = Msg { x, ..msg };
+            mouse(&mut cpu, &mut tr, &msg, (x + 1, msg.y));
+            assert_eq!((tr.levels[0].menu, tr.mode & M_END), (sys, 0));
+            assert_eq!(focus(user(&mut cpu), sys), 0);
+            let click = Msg {
+                message: WM_LBUTTONDOWN,
+                ..msg
+            };
+            mouse(&mut cpu, &mut tr, &click, (x, msg.y));
+            assert_eq!(tr.mode & M_END != 0, down.is_none());
+            if let Some(title) = down {
+                assert_eq!(tr.levels[0].menu, bar);
+                assert_eq!(focus(user(&mut cpu), bar), title);
+                let release = Msg {
+                    message: WM_LBUTTONUP,
+                    ..msg
+                };
+                mouse(&mut cpu, &mut tr, &release, (x, msg.y));
+                assert_eq!((tr.mode & M_END, tr.levels.len()), (0, 2));
+                close_above(&mut cpu, &mut tr, 0);
+            }
+        }
+        // A grayed title opens no menu, and its second click ends the
+        // tracking.
+        get_mut(user(&mut cpu), bar).unwrap().items[1].state |= MF_GRAYED;
+        tr.mode &= !(M_END | M_HIDE);
+        tr.levels = vec![Level {
+            menu: bar,
+            state: L_SHOWN,
+            ..Level::default()
+        }];
+        let found = Some((0, Some(1)));
+        for ends in [false, true] {
+            button_down(&mut cpu, &mut tr, found);
+            button_up(&mut cpu, &mut tr, found);
+            assert_eq!(tr.mode & M_END != 0, ends);
+        }
+    }
+
+    /// Tracking from a state older than `OWNER_DRAWN` has scratch space
+    /// for the MSG only: it measures an owner-drawn item over the MSG,
+    /// and draws none, as a DRAWITEMSTRUCT would overwrite the caller's
+    /// return address above the MSG (#1630). Tracking started since
+    /// keeps both after the MSG.
+    #[test]
+    fn owner_drawn_structures_fit_the_scratch_space() {
+        let new = MSG_SCRATCH + ITEM_SCRATCH;
+        let at = |room, size| item_struct_at(room, 0x1000, size);
+        assert_eq!(at(new, MEASURE_SIZE), Some(0x1000 + MSG_SCRATCH));
+        assert_eq!(at(new, DRAW_SIZE), Some(0x1000 + MSG_SCRATCH));
+        assert_eq!(at(MSG_SCRATCH, MEASURE_SIZE), Some(0x1000));
+        assert_eq!(at(MSG_SCRATCH, DRAW_SIZE), None);
+    }
+
+    /// Tracking with no room for a DRAWITEMSTRUCT drops the items waiting
+    /// to be drawn and sends no WM_DRAWITEM (#1630).
+    #[test]
+    fn tracking_without_item_room_sends_no_owner_draw_messages() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        super::super::init(&mut cpu);
+        let h = new_menu(user(&mut cpu), MF_POPUP, 0);
+        let info = info_of(MF_OWNERDRAW, 1, 0, None);
+        insert_item(&mut cpu, h, NONE, MF_BYPOSITION, &info);
+        if let Some(m) = get_mut(user(&mut cpu), h) {
+            *m.od_queue = vec![(0, ODA_SELECT)];
+        }
+        let mut tr = Track {
+            owner: 1,
+            mode: M_POPUP,
+            levels: vec![Level {
+                menu: h,
+                hwnd: 2,
+                state: L_SHOWN,
+                first: 0,
+            }],
+            room: MSG_SCRATCH,
+            ..Track::default()
+        };
+        assert!(next_owner_draw(&mut cpu, &mut tr, 0x1000).is_none());
+        assert!(get(user(&mut cpu), h).unwrap().od_queue.is_empty());
     }
 }

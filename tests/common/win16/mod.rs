@@ -27,6 +27,8 @@ pub struct Code {
     calls: Vec<(u16, u16, u16)>,
     /// Other relocations of the segment.
     fixups: Vec<ne::Relocation>,
+    /// The memory the segment takes: 0 for the length of `bytes`.
+    pub alloc: u32,
 }
 
 impl Code {
@@ -176,7 +178,7 @@ fn build(
     let text = b.segment(ne::SegmentSpec {
         data: code.bytes.clone(),
         flags,
-        alloc: 0,
+        alloc: code.alloc,
         relocations,
     });
     let data = b.segment(ne::SegmentSpec {
@@ -200,7 +202,56 @@ fn build(
     b.build()
 }
 
-fn scratch(name: &str, files: &[(&str, Vec<u8>)]) -> PathBuf {
+/// A library (a DLL) named `name` whose code is `code`, with the flags
+/// `CODE`, its LibMain at the code's first byte, and a data segment of
+/// 100h bytes, its own. The functions at the offsets of `exports` are
+/// ordinals 1, 2 and on, exported by their names, which the code finds
+/// its data segment's selector by itself, through a relocation.
+pub fn library(name: &str, code: &Code, exports: &[(&str, u16)]) -> Vec<u8> {
+    let mut b = ne::Builder::new(name, ne::LIBMODULE | ne::SINGLEDATA);
+    for (i, m) in code.modules.iter().enumerate() {
+        let number = b.import_module(m);
+        assert_eq!(number as usize, i + 1, "the module reference of {m}");
+    }
+    let relocations = code
+        .calls
+        .iter()
+        .map(|&(module, ordinal, offset)| ne::Relocation {
+            source: ne::ADDR_FARPTR,
+            additive: false,
+            offset,
+            target: ne::Target::Ordinal { module, ordinal },
+        })
+        .chain(code.fixups.iter().cloned())
+        .collect();
+    let text = b.segment(ne::SegmentSpec {
+        data: code.bytes.clone(),
+        flags: CODE,
+        alloc: 0,
+        relocations,
+    });
+    let data = b.segment(ne::SegmentSpec {
+        data: Vec::new(),
+        flags: ne::SEG_DATA | 0x0C00,
+        alloc: 0x100,
+        relocations: Vec::new(),
+    });
+    for (i, &(export, offset)) in exports.iter().enumerate() {
+        let entry = ne::Entry::Code {
+            segment: text as u8,
+            offset,
+            flags: ne::ENTRY_EXPORTED,
+            moveable: true,
+        };
+        b.entry(i as u16 + 1, entry);
+        b.export(export, i as u16 + 1, true);
+    }
+    b.auto_data(data, 0, 0);
+    b.entry_point(text, 0);
+    b.build()
+}
+
+pub fn scratch(name: &str, files: &[(&str, Vec<u8>)]) -> PathBuf {
     let base = PathBuf::from("target/test_win16").join(name);
     let _ = fs::remove_dir_all(&base);
     fs::create_dir_all(&base).unwrap();
@@ -234,9 +285,12 @@ pub fn run_command(
     run_machine(test, program, command, args, None, setup)
 }
 
-/// `run`, on a machine with `memory_mb` MB of RAM.
+/// `run`, on a machine with `memory_mb` MB of RAM and a page file of twice
+/// that, so that a program can use up both.
 pub fn run_in_memory(test: &str, program: Vec<u8>, memory_mb: usize) -> (u8, String) {
-    run_machine(test, program, "T.EXE", "", Some(memory_mb), |_, _| {})
+    run_machine(test, program, "T.EXE", "", Some(memory_mb), |cpu, _| {
+        cpu.bus.win32.page_file_bytes = Some((memory_mb as u32) << 21);
+    })
 }
 
 fn run_machine(
@@ -262,6 +316,20 @@ pub fn run_with_prompts(
     run_prompts(test, program, "T.EXE", "", None, prompts, setup)
 }
 
+/// Turn on the built-in Windows in the new machine `cpu`, with a console
+/// and the prompt. Gives the machine's log, a line each.
+pub fn boot(cpu: &mut Cpu) -> Arc<Mutex<Vec<String>>> {
+    cpu.bus.win32.enabled = true;
+    cpu.host_console = Some(HostConsole::default());
+    let lines = Arc::new(Mutex::new(Vec::new()));
+    let sink = lines.clone();
+    cpu.bus.log_hook = Some(Box::new(move |line: &str| {
+        sink.lock().unwrap().push(line.to_string())
+    }));
+    cpu.load_shell();
+    lines
+}
+
 fn run_prompts(
     test: &str,
     program: Vec<u8>,
@@ -277,14 +345,7 @@ fn run_prompts(
         None => Cpu::new(base.clone()),
     };
     setup(&mut cpu, &base);
-    cpu.bus.win32.enabled = true;
-    cpu.host_console = Some(HostConsole::default());
-    let lines = Arc::new(Mutex::new(Vec::new()));
-    let sink = lines.clone();
-    cpu.bus.log_hook = Some(Box::new(move |line: &str| {
-        sink.lock().unwrap().push(line.to_string())
-    }));
-    cpu.load_shell();
+    let lines = boot(&mut cpu);
     assert!(
         rust_dos::exec::run_program(&mut cpu, command, args, false),
         "{command} didn't start"
@@ -302,6 +363,13 @@ fn run_prompts(
     let ended = ended == prompts;
     let log = lines.lock().unwrap().join("\n");
     assert!(ended, "the program didn't end:\n{log}");
+    // A program stopped by a fault, or at a function the built-in Windows
+    // doesn't have, gives 0xFF, which a test can expect of one that ran to
+    // its end. Only the log tells them apart. DOS logs an "ended: " too,
+    // for each process that ends.
+    let says_stopped = |line: &str| line.starts_with("[W") && line.contains(" ended: ");
+    let stopped = cpu.errorlevel == 0xFF && log.lines().any(says_stopped);
+    assert!(!stopped, "the program was stopped:\n{log}");
     (cpu.errorlevel, log)
 }
 

@@ -9,6 +9,7 @@
 //! ends, and can't take "notify".
 
 use super::*;
+use crate::win32::task::{self, Next, Task};
 
 /// What follows a keyword.
 #[derive(Clone, Copy)]
@@ -53,8 +54,11 @@ enum Field {
     CmdShow,
     WindowText,
     Hdc,
+    /// MCI_SETVIDEO's and MCI_SETAUDIO's value.
+    Value,
     /// A value the device works out itself (waveaudio's bytes a second
-    /// and alignment, its input and output).
+    /// and alignment, its input and output), or that rust-dos doesn't
+    /// use (MCI_BREAK's key).
     Ignored,
 }
 
@@ -72,7 +76,14 @@ const OPEN: &[Keyword] = &[
     (&["type"], MCI_OPEN_TYPE, Arg::Str(Field::Type)),
     (&["alias"], MCI_OPEN_ALIAS, Arg::Str(Field::Alias)),
     (&["shareable"], MCI_OPEN_SHAREABLE, Arg::None),
-    // digitalvideo's.
+];
+
+/// OPEN with digitalvideo's own keywords. waveaudio and sequencer don't
+/// know them (fixtures/probe-mciavi-keywords).
+const OPEN_VIDEO: &[Keyword] = &[
+    (&["type"], MCI_OPEN_TYPE, Arg::Str(Field::Type)),
+    (&["alias"], MCI_OPEN_ALIAS, Arg::Str(Field::Alias)),
+    (&["shareable"], MCI_OPEN_SHAREABLE, Arg::None),
     (
         &["style", "child"],
         video::MCI_DGV_OPEN_WS,
@@ -94,6 +105,7 @@ const OPEN: &[Keyword] = &[
         video::MCI_DGV_OPEN_PARENT,
         Arg::Int(Field::Parent),
     ),
+    (&["nostatic"], video::MCI_DGV_OPEN_NOSTATIC, Arg::None),
 ];
 
 const PLAY: &[Keyword] = &[
@@ -120,6 +132,29 @@ const PLAY_VIDEO: &[Keyword] = &[
         video::MCI_MCIAVI_PLAY_FULLSCREEN,
         Arg::None,
     ),
+];
+
+/// digitalvideo's MCI_SETVIDEO: the palette the pictures are drawn
+/// with ("palette handle to"), and whether they show.
+const SETVIDEO: &[Keyword] = &[
+    (
+        &["palette", "handle"],
+        video::MCI_DGV_SETVIDEO_ITEM,
+        Arg::Item(video::MCI_DGV_SETVIDEO_PALHANDLE),
+    ),
+    (
+        &["to"],
+        video::MCI_DGV_SETVIDEO_VALUE,
+        Arg::Int(Field::Value),
+    ),
+    (&["on"], MCI_SET_ON, Arg::None),
+    (&["off"], MCI_SET_OFF, Arg::None),
+];
+
+/// digitalvideo's MCI_SETAUDIO: whether the sound plays.
+const SETAUDIO: &[Keyword] = &[
+    (&["on"], MCI_SET_ON, Arg::None),
+    (&["off"], MCI_SET_OFF, Arg::None),
 ];
 
 /// digitalvideo's MCI_WINDOW: the window, how it shows, its caption.
@@ -189,6 +224,17 @@ const WINDOW: &[Keyword] = &[
 
 /// digitalvideo's MCI_PUT and MCI_WHERE: which rectangle, and MCI_PUT's.
 const PUT: &[Keyword] = &[
+    (&["source"], video::MCI_DGV_PUT_SOURCE, Arg::None),
+    (&["destination"], video::MCI_DGV_PUT_DESTINATION, Arg::None),
+    (&["frame"], 0x0008_0000, Arg::None),
+    (&["video"], 0x0010_0000, Arg::None),
+    (&["window"], video::MCI_DGV_PUT_WINDOW, Arg::None),
+    (&["client"], video::MCI_DGV_PUT_CLIENT, Arg::None),
+    (&["at"], video::MCI_DGV_RECT, Arg::Rect),
+];
+
+/// MPEGVideo's put, which hasn't AVIVideo's "client".
+const PUT_MPEG: &[Keyword] = &[
     (&["source"], video::MCI_DGV_PUT_SOURCE, Arg::None),
     (&["destination"], video::MCI_DGV_PUT_DESTINATION, Arg::None),
     (&["frame"], 0x0008_0000, Arg::None),
@@ -417,11 +463,43 @@ const CAPABILITY: &[Keyword] = &[
     (&["outputs"], MCI_GETDEVCAPS_ITEM, Arg::Item(0x4002)),
 ];
 
+/// MCI_INFO's, of the devices other than AVIVideo.
 const INFO: &[Keyword] = &[
     (&["product"], MCI_INFO_PRODUCT, Arg::None),
     (&["file"], MCI_INFO_FILE, Arg::None),
     (&["upc"], MCI_INFO_MEDIA_UPC, Arg::None),
     (&["identity"], MCI_INFO_MEDIA_IDENTITY, Arg::None),
+];
+
+/// AVIVideo's MCI_INFO keywords, with "version", which has
+/// MCI_INFO_MEDIA_UPC's bit.
+const INFO_AVI: &[Keyword] = &[
+    (&["product"], MCI_INFO_PRODUCT, Arg::None),
+    (&["file"], MCI_INFO_FILE, Arg::None),
+    (&["version"], video::MCI_INFO_VERSION, Arg::None),
+    (&["window", "text"], video::MCI_DGV_INFO_TEXT, Arg::None),
+    (
+        &["usage"],
+        video::MCI_DGV_INFO_ITEM,
+        Arg::Item(video::MCI_DGV_INFO_USAGE),
+    ),
+];
+
+/// Every device's MCI_INFO keywords, which a command is parsed with
+/// before its device is known: `send_string` reads them again with the
+/// device's own.
+const INFO_ANY: &[Keyword] = &[
+    (&["product"], MCI_INFO_PRODUCT, Arg::None),
+    (&["file"], MCI_INFO_FILE, Arg::None),
+    (&["upc"], MCI_INFO_MEDIA_UPC, Arg::None),
+    (&["identity"], MCI_INFO_MEDIA_IDENTITY, Arg::None),
+    (&["version"], video::MCI_INFO_VERSION, Arg::None),
+    (&["window", "text"], video::MCI_DGV_INFO_TEXT, Arg::None),
+    (
+        &["usage"],
+        video::MCI_DGV_INFO_ITEM,
+        Arg::Item(video::MCI_DGV_INFO_USAGE),
+    ),
 ];
 
 const SYSINFO: &[Keyword] = &[
@@ -436,6 +514,16 @@ const CUE: &[Keyword] = &[
     (&["output"], 0x0080_0000, Arg::None),
 ];
 
+/// MCI_BREAK's keywords: "on" and the virtual key that breaks a wait,
+/// "off" for none (MCI_BREAK_KEY and MCI_BREAK_OFF, as Microsoft's
+/// "break command" lists them). WINMM keeps the key itself, which
+/// rust-dos doesn't use (`super::device_command`). Gunman Chronicles
+/// sets it with "break ... on" at every start (#4207).
+const BREAK: &[Keyword] = &[
+    (&["on"], 0x0100, Arg::Int(Field::Ignored)),
+    (&["off"], 0x0400, Arg::None),
+];
+
 /// The verbs: their commands and keywords.
 const VERBS: &[(&str, u32, &[Keyword])] = &[
     ("open", MCI_OPEN, OPEN),
@@ -448,9 +536,9 @@ const VERBS: &[(&str, u32, &[Keyword])] = &[
     ("status", MCI_STATUS, STATUS),
     ("set", MCI_SET, SET),
     ("capability", MCI_GETDEVCAPS, CAPABILITY),
-    ("info", MCI_INFO, INFO),
+    ("info", MCI_INFO, INFO_ANY),
     ("sysinfo", MCI_SYSINFO, SYSINFO),
-    ("break", MCI_BREAK, &[]),
+    ("break", MCI_BREAK, BREAK),
     ("cue", MCI_CUE, CUE),
     ("record", MCI_RECORD, PLAY),
     ("save", MCI_SAVE, &[]),
@@ -462,6 +550,8 @@ const VERBS: &[(&str, u32, &[Keyword])] = &[
     ("where", video::MCI_WHERE, WHERE),
     ("update", video::MCI_UPDATE, UPDATE),
     ("realize", video::MCI_REALIZE, REALIZE),
+    ("setvideo", video::MCI_SETVIDEO, SETVIDEO),
+    ("setaudio", video::MCI_SETAUDIO, SETAUDIO),
     ("spin", MCI_SPIN, &[]),
     ("sound", MCI_SOUND, &[]),
 ];
@@ -593,6 +683,7 @@ fn parse(mut rest: &[String], table: &[Keyword], p: &mut Parms) -> Result<u32, u
             Field::Hwnd => p.hwnd = v,
             Field::CmdShow => p.cmd_show = v,
             Field::Hdc => p.hdc = v,
+            Field::Value => p.value = v,
             Field::Type | Field::Alias | Field::WindowText | Field::Ignored => {}
         };
         match arg {
@@ -651,6 +742,48 @@ fn parse(mut rest: &[String], table: &[Keyword], p: &mut Parms) -> Result<u32, u
     Ok(flags)
 }
 
+/// An open of `name` with a keyword that OPEN lacks: `rest` read with the
+/// device's own keywords. On Windows 98 SE a "new" without its alias and a
+/// device that isn't found come before the keyword's error
+/// (fixtures/probe-mciavi-keywords). Which of the two is first isn't
+/// probed.
+///
+/// waveaudio and sequencer refuse the keywords. cdaudio's error without a
+/// CD drive comes before any keyword's. With a drive it isn't probed, and
+/// rust-dos takes the words.
+fn parse_device_open(name: &str, rest: &[String], p: &mut Parms) -> Result<u32, u32> {
+    // The word after `key`, which isn't itself the value of another.
+    let after = |key: &str| {
+        let mut words = rest.iter();
+        while let Some(word) = words.next() {
+            if word.eq_ignore_ascii_case(key) {
+                return words.next();
+            }
+            if word.eq_ignore_ascii_case("alias") || word.eq_ignore_ascii_case("type") {
+                words.next();
+            }
+        }
+        None
+    };
+    if name.eq_ignore_ascii_case("new") && after("alias").is_none() {
+        return Err(MCIERR_NEW_REQUIRES_ALIAS);
+    }
+    let kind = match after("type") {
+        Some(given) => type_of_name(given),
+        None => match name.split_once('!') {
+            Some((given, _)) => type_of_name(given),
+            None => type_of_name(name).or_else(|| type_of_file(name)),
+        },
+    };
+    match kind {
+        None => Err(MCIERR_INVALID_DEVICE_NAME),
+        Some(MCI_DEVTYPE_WAVEFORM_AUDIO | MCI_DEVTYPE_SEQUENCER) => {
+            Err(MCIERR_UNRECOGNIZED_KEYWORD)
+        }
+        Some(_) => parse(rest, OPEN_VIDEO, p),
+    }
+}
+
 /// The text of what a command returned.
 fn return_text(p: &Parms) -> Option<String> {
     let [b0, b1, b2, b3] = p.ret.to_le_bytes();
@@ -671,7 +804,7 @@ fn return_text(p: &Parms) -> Option<String> {
 }
 
 /// The names of the constants commands return.
-fn constant_name(value: u32) -> Option<&'static str> {
+pub(crate) fn constant_name(value: u32) -> Option<&'static str> {
     Some(match value {
         524 => "not ready",
         525 => "stopped",
@@ -713,12 +846,29 @@ pub fn mci_send_string(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(MCIERR_MISSING_COMMAND_STRING);
     }
     let text = read_string(cpu, at, 1024)?;
-    with_calls(cpu, |cpu| send_string(cpu, &text, ret, size, hwnd))
+    // The bytes the call read, with the NUL that ended them: `read_string`
+    // makes a char of each byte, whose UTF-8 is longer when the byte is
+    // above 7Fh.
+    let command = Some((at, text.chars().count() as u32 + 1));
+    with_calls(cpu, |cpu| {
+        send_string(cpu, &text, command, ret, size, hwnd, 0)
+    })
 }
 
-/// mciSendStringA's work: None when the thread waits for a play, or a
-/// page isn't there.
-fn send_string(cpu: &mut Cpu, text: &str, ret: u32, size: u32, hwnd: u32) -> Option<u32> {
+/// mciSendStringA's work, for the command `text`, read from `command`
+/// (its address and length with the NUL; mciExecute, whose status
+/// returns nothing a loop could poll, gives none): None when the thread
+/// waits for a play, or a page isn't there. The function that sent it
+/// returns `waited` once that play has ended.
+fn send_string(
+    cpu: &mut Cpu,
+    text: &str,
+    command: Option<(u32, u32)>,
+    ret: u32,
+    size: u32,
+    hwnd: u32,
+    waited: u32,
+) -> Option<u32> {
     if ret != 0 && size != 0 {
         if !cpu.bus.guest_probe(ret, 1, true) {
             return None;
@@ -744,9 +894,30 @@ fn send_string(cpu: &mut Cpu, text: &str, ret: u32, size: u32, hwnd: u32) -> Opt
     };
     let mut flags = match parse(&words[2..], table, &mut p) {
         Ok(f) => f,
+        // A keyword that not every open has may be the device's own.
+        Err(MCIERR_UNRECOGNIZED_KEYWORD) if msg == MCI_OPEN => {
+            p = Parms {
+                callback: hwnd,
+                ..Parms::default()
+            };
+            match parse_device_open(name, &words[2..], &mut p) {
+                Ok(f) => f,
+                Err(e) => return Some(e),
+            }
+        }
+        // An info's keywords are its device's, read again once the
+        // device is found, which Windows 98 SE's MCI looks for first
+        // (fixtures/probe-mciavi-info-version). INFO_ANY takes "upc"
+        // and "version" together, which share a bit, for a duplicate.
+        Err(_) if msg == MCI_INFO => 0,
         Err(e) => return Some(e),
     };
     let mut id = 0;
+    // Whether the command went to a device that a command of its own
+    // opened, which the command leaves open, and as it was if the device's
+    // answer is steady. One opened for a command (`auto`) was opened by
+    // it, or may close at its end.
+    let mut was_open = false;
     let error = match msg {
         MCI_SOUND => {
             // The system sounds play silently (wave.rs's PlaySound), and
@@ -775,6 +946,13 @@ fn send_string(cpu: &mut Cpu, text: &str, ret: u32, size: u32, hwnd: u32) -> Opt
                 p.element = name.clone();
             }
             open(cpu, flags, &mut p, false)
+        }
+        MCI_SYSINFO if flags & MCI_SYSINFO_INSTALLNAME != 0 => {
+            if name.eq_ignore_ascii_case("all") {
+                return Some(MCIERR_CANNOT_USE_ALL);
+            }
+            let index = find_name(cpu, name);
+            install_name(cpu, index, flags, &mut p)
         }
         MCI_SYSINFO => {
             let kind = if name.eq_ignore_ascii_case("all") {
@@ -805,18 +983,47 @@ fn send_string(cpu: &mut Cpu, text: &str, ret: u32, size: u32, hwnd: u32) -> Opt
             };
             id = device(cpu, i).id;
             let auto = device(cpu, i).auto;
-            // A play's keywords are the device's: those only digitalvideo
-            // has are unknown to the others.
+            was_open = !auto;
+            // A play's and an info's keywords are the device's: the
+            // play keywords only digitalvideo has are unknown to the
+            // others, and so are the info keywords only MCIAVI has.
+            // MPEGVideo takes the other devices' info keywords, as
+            // MCIQTZ's weren't probed.
             let kind = device(cpu, i).kind;
             let is_video = matches!(kind, video::MCI_DEVTYPE_DIGITAL_VIDEO | video::AVI_VIDEO);
-            if msg == MCI_PLAY
-                && !is_video
-                && let Err(e) = parse(&words[2..], PLAY, &mut Parms::default())
-            {
-                if auto {
-                    close_device(cpu, i);
+            let is_avi = kind == video::AVI_VIDEO;
+            let own = match msg {
+                MCI_PLAY if !is_video => Some(PLAY),
+                MCI_INFO if is_avi => Some(INFO_AVI),
+                MCI_INFO => Some(INFO),
+                video::MCI_PUT if is_video && !is_avi => Some(PUT_MPEG),
+                _ => None,
+            };
+            let check = |table, q: &mut Parms| parse(&words[2..], table, q);
+            if let Some(table) = own {
+                let mut q = Parms::default();
+                match check(table, &mut q) {
+                    // The flags and item of the device's own keywords.
+                    Ok(f) if msg == MCI_INFO => {
+                        flags = f;
+                        p.item = q.item;
+                    }
+                    Ok(_) => {}
+                    Err(e) => {
+                        // MCIAVI takes the other devices' "upc" and
+                        // "identity" as constants it has no use for.
+                        let other = check(INFO, &mut Parms::default());
+                        let e = if msg == MCI_INFO && is_avi && other.is_ok() {
+                            MCIERR_BAD_CONSTANT
+                        } else {
+                            e
+                        };
+                        if auto {
+                            close_device(cpu, i);
+                        }
+                        return Some(e);
+                    }
                 }
-                return Some(e);
             }
             let error = device_command(cpu, i, msg, flags, &mut p);
             // A device opened for the command closes, unless it plays,
@@ -849,8 +1056,24 @@ fn send_string(cpu: &mut Cpu, text: &str, ret: u32, size: u32, hwnd: u32) -> Opt
         }
         write_text(cpu, ret, size, &text)?;
     }
-    if wait_for_play(cpu, id, msg, flags) {
+    if wait_for_play(cpu, id, msg, flags, waited) {
         return None;
+    }
+    // A status of an open device that the device read without changing
+    // anything, with no notification: as for mciSendCommandA's
+    // (`send_command`), the passes of a loop that polls it see the same
+    // answer until an event changes the device. The call read the
+    // command's text, and wrote the answer, which the bus notes. Magic:
+    // The Gathering's intro asks "status movie mode" in such a loop.
+    if msg == MCI_STATUS
+        && was_open
+        && p.steady
+        && flags & MCI_NOTIFY == 0
+        && let Some((at, len)) = command
+    {
+        crate::idle::pure_call(cpu, None);
+        crate::idle::reads_arguments(cpu);
+        crate::idle::reads_also(cpu, at, len);
     }
     Some(0)
 }
@@ -888,186 +1111,71 @@ const MCIERR_MISSING_DEVICE_NAME: u32 = 292;
 const MCIERR_DEVICE_TYPE_REQUIRED: u32 = 287;
 
 /// mciExecute(command): mciSendStringA without a return, TRUE when it
-/// worked.
+/// worked. An error's text comes up in a message box, which has no owner
+/// and is named after the command's device (fixtures/probe-mciexecute).
 pub fn mci_execute(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let text = read_string(cpu, args[0], 1024)?;
-    let error = with_calls(cpu, |cpu| send_string(cpu, &text, 0, 0, 0))?;
-    Some((error == 0) as u32)
+    let error = with_calls(cpu, |cpu| send_string(cpu, &text, None, 0, 0, 0, TRUE))?;
+    if error == 0 {
+        return Some(TRUE);
+    }
+    // The box is USER32's: map it in a program that doesn't import it.
+    if crate::win32::loader::map_builtin_named(cpu, "USER32.DLL").is_none() {
+        return Some(FALSE);
+    }
+    task::start(cpu, task::MCI_EXECUTE, vec![args[0], error], BOX_SCRATCH)
+}
+
+/// The room for `mci_execute`'s two strings, of `BOX_TEXT` bytes each.
+const BOX_SCRATCH: u32 = 2 * BOX_TEXT;
+const BOX_TEXT: u32 = 512;
+const MB_ICONHAND: u32 = 0x10;
+
+/// The task of `mci_execute`'s message box. Its variables are the
+/// command's address and the error.
+pub fn execute_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
+    if t.step != 0 {
+        return Next::Done(FALSE);
+    }
+    let command = read_string(cpu, t.var(0), 1024).unwrap_or_default();
+    let text = errors::error_string(t.var(1)).unwrap_or_default();
+    let (text_at, caption_at) = (t.scratch, t.scratch + BOX_TEXT);
+    let device = device_word(&command);
+    let written = write_text(cpu, text_at, BOX_TEXT, &text)
+        .and_then(|_| write_text(cpu, caption_at, BOX_TEXT, device.unwrap_or("")));
+    if written.is_none() {
+        return Next::Done(FALSE);
+    }
+    // Without one, the box is called "Error".
+    let caption = if device.is_some() { caption_at } else { 0 };
+    let message_box = crate::win32::user32::address_of(cpu, "MessageBoxA");
+    Next::call(message_box, &[0, text_at, caption, MB_ICONHAND], 1)
+}
+
+/// The second word of a command string, its device, as it stands there but
+/// for its quotes: the caption of `mci_execute`'s message box. None if the
+/// quote it starts with isn't closed.
+fn device_word(command: &str) -> Option<&str> {
+    let space = |c: char| c.is_ascii_whitespace();
+    let command = command.trim_start_matches(space);
+    let rest = command.split_once(space).map_or("", |(_, rest)| rest);
+    let rest = rest.trim_start_matches(space);
+    match rest.strip_prefix('"') {
+        Some(quoted) => quoted.split_once('"').map(|(device, _)| device),
+        None => rest.split(space).next(),
+    }
 }
 
 /// mciGetErrorStringA(error, text, size): TRUE when the error has a
-/// text.
+/// text, also when the buffer has no room for it.
 pub fn mci_get_error_string(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[error, at, size] = args else {
         unreachable!()
     };
-    if at == 0 || size == 0 {
+    if at == 0 {
         return Some(FALSE);
     }
-    let text = match error {
-        0..=255 => super::super::error_text(error),
-        _ => error_string(error),
-    };
-    let Some(text) = text else {
-        write_text(cpu, at, size, "")?;
-        return Some(FALSE);
-    };
-    write_text(cpu, at, size, text)?;
-    Some(TRUE)
-}
-
-/// The texts of MCI's errors, as Windows 95 has them.
-fn error_string(error: u32) -> Option<&'static str> {
-    Some(match error {
-        257 => "Invalid device ID. Use the ID given to the device when the device was opened.",
-        259 => "The driver cannot recognize the specified command parameter.",
-        261 => "The driver cannot recognize the specified command.",
-        262 => {
-            "There is a problem with your media device. Make sure it is working correctly \
-             or contact the device manufacturer."
-        }
-        263 => "The specified device is not open or is not recognized by MCI.",
-        264 => {
-            "Not enough memory available for this task. Quit one or more applications to \
-             increase available memory, and then try again."
-        }
-        265 => {
-            "The device name is already being used as an alias by this application. Use a \
-             unique alias."
-        }
-        266 => "There is an undetectable problem in loading the specified device driver.",
-        267 => "No command was specified.",
-        268 => {
-            "The output string was too large to fit in the return buffer. Increase the size \
-             of the buffer."
-        }
-        269 => {
-            "The specified command requires a character-string parameter. Please provide \
-             one."
-        }
-        270 => "The specified integer is invalid for this command.",
-        271 => {
-            "The device driver returned an invalid return type. Check with the device \
-             manufacturer about obtaining a new driver."
-        }
-        272 => {
-            "There is a problem with the device driver. Check with the device manufacturer \
-             about obtaining a new driver."
-        }
-        273 => "The specified command requires a parameter. Please supply one.",
-        274 => "The MCI device you are using does not support the specified command.",
-        275 => "Cannot find the specified file. Make sure the path and filename are correct.",
-        276 => "The device driver is not ready.",
-        277 => "A problem occurred in initializing MCI. Try restarting Windows.",
-        278 => {
-            "There is a problem with the device driver. The driver has closed. Cannot \
-             access error."
-        }
-        279 => "Cannot use 'all' as the device name with the specified command.",
-        280 => {
-            "Errors occurred in more than one device. Specify each command and device \
-             separately to determine which devices caused the error."
-        }
-        281 => "Cannot determine the device type from the given filename extension.",
-        282 => "The specified parameter is out of range for the specified command.",
-        284 => "The specified parameters cannot be used together.",
-        286 => {
-            "Cannot save the specified file. Make sure you have enough disk space or are \
-             still connected to the network."
-        }
-        287 => {
-            "Cannot find the specified device. Make sure it is installed or that the device \
-             name is spelled correctly."
-        }
-        288 => {
-            "The specified device is now being closed. Wait a few seconds, and then try \
-             again."
-        }
-        289 => "The specified alias is already being used in this application. Use a unique alias.",
-        290 => "The specified parameter is invalid for this command.",
-        291 => {
-            "The device driver is already in use. To share it, use the 'shareable' \
-             parameter with each 'open' command."
-        }
-        292 => {
-            "The specified command requires an alias, file, driver, or device name. Please \
-             supply one."
-        }
-        293 => {
-            "The specified value for the time format is invalid. Refer to the MCI \
-             documentation for valid formats."
-        }
-        294 => {
-            "A closing double-quotation mark is missing from the parameter value. Please \
-             supply one."
-        }
-        295 => "A parameter or value was specified twice. Only specify it once.",
-        296 => {
-            "The specified file cannot be played on the specified MCI device. The file may \
-             be corrupt, or not in the correct format."
-        }
-        297 => "A null parameter block was passed to MCI.",
-        298 => "Cannot save an unnamed file. Supply a filename.",
-        299 => "You must specify an alias when using the 'new' parameter.",
-        300 => "Cannot use the 'notify' flag with auto-opened devices.",
-        301 => "Cannot use a filename with the specified device.",
-        302 => {
-            "Cannot carry out the commands in the order specified. Correct the command \
-             sequence, and then try again."
-        }
-        303 => {
-            "Cannot carry out the specified command on an auto-opened device. Wait until \
-             the device is closed, and then try again."
-        }
-        304 => {
-            "The filename is invalid. Make sure the filename is not longer than 8 \
-             characters, followed by a period and an extension."
-        }
-        305 => "Cannot specify extra characters after a string enclosed in quotation marks.",
-        306 => {
-            "The specified device is not installed on the system. Use the Drivers option in \
-             Control Panel to install the device."
-        }
-        307 => {
-            "Cannot access the specified file or MCI device. Try changing directories or \
-             restarting your computer."
-        }
-        308 => {
-            "Cannot access the specified file or MCI device because the application cannot \
-             change directories."
-        }
-        309 => {
-            "Cannot access specified file or MCI device because the application cannot \
-             change drives."
-        }
-        310 => "Specify a device or driver name that is less than 79 characters.",
-        311 => "Specify a device or driver name that is less than 69 characters.",
-        312 => "The specified command requires an integer parameter. Please provide one.",
-        336 => {
-            "The time formats of the 'song pointer' and SMPTE are mutually exclusive. You \
-             can't use them together."
-        }
-        337 => "The specified MIDI port is already in use. Wait until it is free; then try again.",
-        338 => {
-            "The specified MIDI device is not installed on your system. Use the Drivers \
-             option from the Control Panel to install a MIDI device."
-        }
-        339 => {
-            "The current MIDI Mapper setup refers to a MIDI device that is not installed \
-             on the system. Use the MIDI Mapper option from the Control Panel to edit the \
-             setup."
-        }
-        340 => "An error occurred with the specified port.",
-        341 => {
-            "All multimedia timers are being used by other applications. Quit one of these \
-             applications; then try again."
-        }
-        342 => "There is no current MIDI port.",
-        343 => {
-            "There are no MIDI devices installed on your system. Use the Drivers option \
-             from the Control Panel to install a MIDI driver."
-        }
-        350 => "No identity.",
-        _ => return None,
-    })
+    let text = errors::error_string(error);
+    write_text(cpu, at, size, text.as_deref().unwrap_or_default())?;
+    Some(text.is_some() as u32)
 }

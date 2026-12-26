@@ -1,0 +1,73 @@
+cls-probe.c on MS-DOS 6.22 (issue 2792)
+
+Machine: 86Box 6.0, ax6bc board, Pentium II 350, Voodoo 3 3000 PCI (its
+VGA BIOS), booted from MS-DOS 6.22's boot floppy with an empty CONFIG.SYS
+(no ANSI.SYS: INT 2Fh AX=1A00h gives AL=00 below). AUTOEXEC.BAT:
+
+  @ECHO OFF
+  A:
+  for MODE in 3 1 50 6 4 D 12 13:
+    CLSPROBE S MODE
+    CLS
+    CLSPROBE D MODE
+  ECHO control>>R.TXT
+  for MODE in 1 50 6 13:
+    CLSPROBE S MODE
+    CLSPROBE D MODE
+
+The control runs, without CLS, show what S left. R.TXT:
+
+== mode 03: AH=0Fh AL=03 AH=50 BH=00; BDA rows-1=24 cols=80 page=0 cursor row=0 col=0
+  DAC 0 = 00/00/00, BDA 0466h = 20, INT 2Fh AX=1A00h AL=00
+  0000-0F9F cell 20/07 x2000
+  0FA0-3FFF cell 58/1E x6192
+== mode 01: AH=0Fh AL=01 AH=28 BH=00; BDA rows-1=24 cols=40 page=0 cursor row=0 col=0
+  DAC 0 = 00/00/00, BDA 0466h = 20, INT 2Fh AX=1A00h AL=00
+  0000-07CF cell 20/07 x1000
+  07D0-3FFF cell 58/1E x7192
+== mode 50: AH=0Fh AL=03 AH=50 BH=00; BDA rows-1=49 cols=80 page=0 cursor row=0 col=0
+  DAC 0 = 00/00/00, BDA 0466h = 20, INT 2Fh AX=1A00h AL=00
+  0000-1F3F cell 20/07 x4000
+  1F40-3FFF cell 58/1E x4192
+== mode 06: AH=0Fh AL=06 AH=50 BH=00; BDA rows-1=24 cols=80 page=0 cursor row=0 col=0
+  DAC 0 = 00/00/00, BDA 0466h = 3F, INT 2Fh AX=1A00h AL=00
+  0000-3FFF byte 00 x16384
+== mode 04: AH=0Fh AL=04 AH=28 BH=00; BDA rows-1=24 cols=40 page=0 cursor row=0 col=0
+  DAC 0 = 00/00/00, BDA 0466h = 30, INT 2Fh AX=1A00h AL=00
+  0000-3FFF byte 00 x16384
+== mode 0D: AH=0Fh AL=0D AH=28 BH=00; BDA rows-1=24 cols=40 page=0 cursor row=0 col=0
+  DAC 0 = 00/00/00, BDA 0466h = 30, INT 2Fh AX=1A00h AL=00
+  0000-FFFF byte 00 x65536
+== mode 12: AH=0Fh AL=12 AH=50 BH=00; BDA rows-1=29 cols=80 page=0 cursor row=0 col=0
+  DAC 0 = 00/00/00, BDA 0466h = 30, INT 2Fh AX=1A00h AL=00
+  0000-FFFF byte 00 x65536
+== mode 13: AH=0Fh AL=13 AH=28 BH=00; BDA rows-1=24 cols=40 page=0 cursor row=0 col=0
+  DAC 0 = 00/00/00, BDA 0466h = 30, INT 2Fh AX=1A00h AL=00
+  0000-FFFF byte 00 x65536
+control
+== mode 01: AH=0Fh AL=01 AH=28 BH=00; BDA rows-1=24 cols=40 page=0 cursor row=5 col=10
+  DAC 0 = 00/00/00, BDA 0466h = 21, INT 2Fh AX=1A00h AL=00
+  0000-01A3 cell 58/1E x210
+  01A4-01A5 cell 58/4F x1
+  01A6-3FFF cell 58/1E x7981
+== mode 50: AH=0Fh AL=03 AH=50 BH=00; BDA rows-1=49 cols=80 page=0 cursor row=5 col=10
+  DAC 0 = 00/00/00, BDA 0466h = 21, INT 2Fh AX=1A00h AL=00
+  0000-0333 cell 58/1E x410
+  0334-0335 cell 58/4F x1
+  0336-3FFF cell 58/1E x7781
+== mode 06: AH=0Fh AL=06 AH=50 BH=00; BDA rows-1=24 cols=80 page=0 cursor row=5 col=10
+  DAC 0 = 2A/15/3F, BDA 0466h = 21, INT 2Fh AX=1A00h AL=00
+  0000-3FFF byte 5A x16384
+== mode 13: AH=0Fh AL=13 AH=28 BH=00; BDA rows-1=24 cols=40 page=0 cursor row=5 col=10
+  DAC 0 = 2A/15/3F, BDA 0466h = 21, INT 2Fh AX=1A00h AL=00
+  0000-FFFF byte 5A x65536
+
+What it shows:
+- In the text modes (3, 1, and 3 with 50 rows) CLS blanks the rows and
+  columns the BIOS data area gives, in 07h, whatever the attribute at the
+  cursor (4Fh) or elsewhere (1Eh), sets the border to 0 (0466h from 21h
+  to 20h) and puts the cursor home.
+- In the graphics modes (4, 6, 0Dh, 12h, 13h) it sets the mode again: all
+  of the memory read is 00h, the gaps after each CGA half and after the
+  64000 bytes of mode 13h included, and the DAC's colour 0 and the CGA
+  palette register are back to the mode's.

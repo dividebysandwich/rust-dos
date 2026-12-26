@@ -1,0 +1,58 @@
+== start: Windows 4.10 build 2222 platform 1
+mixerGetNumDevs 1
+caps 0 size 30h: result 0 name "SB16 Mixer [220]" destinations 3
+== A: the game's calls
+open A: id 00000000 flags 80000000: result 0 handle 828E110C
+lineinfo A: object 828E110C flags 00000003: result 0 id 00020000 component 1005 name "CD Audio"
+controls A: object 828E110C line 00020000 flags 00000002: result 0 control 0000001F type 50030001 name "CD Audio Volume Level"
+get A: object 828E110C control 0000001F flags 80000000: result 0 value 00008000
+set A: object 828E110C control 0000001F flags 80000000: result 0
+== B: the same with MIXER_OBJECTF_MIXER
+open B: id 00000000 flags 00000000: result 0 handle 828E1D5C
+lineinfo B: object 828E1D5C flags 00000003: result 0 id 00020000 component 1005 name "CD Audio"
+controls B: object 828E1D5C line 00020000 flags 00000002: result 0 control 0000001F type 50030001 name "CD Audio Volume Level"
+get B: object 828E1D5C control 0000001F flags 80000000: result 0 value 00008000
+set B: object 828E1D5C control 0000001F flags 80000000: result 0
+== C: other ids and handles in mixerOpen
+open C1 id 1 mixer: id 00000001 flags 00000000: result 2 handle DEADBEEF
+open C2 id 1 hmixer: id 00000001 flags 80000000: result 2 handle DEADBEEF
+open C3 bogus hmixer: id 00001234 flags 80000000: result 2 handle DEADBEEF
+open C4 bogus mixer: id 00001234 flags 00000000: result 2 handle DEADBEEF
+open C5 -1 hmixer: id FFFFFFFF flags 80000000: result 2 handle DEADBEEF
+open C6 open handle as hmixer: id 828E1D5C flags 80000000: result 0 handle 828E29AC
+close C6: result 0
+open C7 open handle as mixer id: id 828E1D5C flags 00000000: result 0 handle 828E29AC
+close C7: result 0
+open C8 id 0 waveout: id 00000000 flags 10000000: result 0 handle 828E29AC
+open C9 handle 0 hwaveout: id 00000000 flags 90000000: result 5 handle DEADBEEF
+open C10 handle 0 hmidiout: id 00000000 flags B0000000: result 5 handle DEADBEEF
+open C11 id 0 aux: id 00000000 flags 50000000: result 6 handle DEADBEEF
+== D: handle 0 and handles in the other functions
+lineinfo D1 handle 0 hmixer: object 00000000 flags 80000003: result 0 id 00020000 component 1005 name "CD Audio"
+lineinfo D2 id 0 mixer: object 00000000 flags 00000003: result 0 id 00020000 component 1005 name "CD Audio"
+lineinfo D3 bogus hmixer: object 00001234 flags 80000003: result 2 id FFFFFFFF component 1005 name ""
+lineinfo D4 bogus mixer: object 00001234 flags 00000003: result 2 id FFFFFFFF component 1005 name ""
+lineinfo D5 id 1 mixer: object 00000001 flags 00000003: result 2 id FFFFFFFF component 1005 name ""
+lineinfo D6 handle hmixer: object 828E1D5C flags 80000003: result 0 id 00020000 component 1005 name "CD Audio"
+controls D7 handle 0 hmixer: object 00000000 line 00020000 flags 80000002: result 0 control 0000001F type 50030001 name "CD Audio Volume Level"
+controls D8 handle hmixer: object 828E1D5C line 00020000 flags 80000002: result 0 control 0000001F type 50030001 name "CD Audio Volume Level"
+get D9 handle 0 hmixer: object 00000000 control 0000001F flags 80000000: result 0 value 00008000
+get D10 id 0 mixer: object 00000000 control 0000001F flags 00000000: result 0 value 00008000
+get D11 handle as mixer id: object 828E1D5C control 0000001F flags 00000000: result 0 value 00008000
+getid D12 handle hmixer: object 828E1D5C flags 80000000: result 0 id 00000000
+caps D12 handle hmixer: id 828E1D5C: result 0 name "SB16 Mixer [220]"
+getid D13 handle as mixer id: object 828E1D5C flags 00000000: result 0 id 00000000
+caps D13 handle as mixer id: id 828E1D5C: result 0 name "SB16 Mixer [220]"
+getid D14 handle 0 hmixer: object 00000000 flags 80000000: result 0 id 00000000
+caps D14 handle 0 hmixer: id 00000000: result 0 name "SB16 Mixer [220]"
+getid D15 id 0 mixer: object 00000000 flags 00000000: result 0 id 00000000
+caps D15 id 0 mixer: id 00000000: result 0 name "SB16 Mixer [220]"
+getid D16 bogus: object 00001234 flags 80000000: result 2 id FFFFFFFF
+caps D16 bogus: id 00001234: result 2 name ""
+== E: closes
+close 0: result 5
+close bogus: result 5
+close A: result 0
+close B: result 0
+close B again: result 5
+== done

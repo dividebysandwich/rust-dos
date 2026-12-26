@@ -30,6 +30,16 @@
 //! EnumDevicesBySemantics, ConfigureDevices) and device images aren't there
 //! (#378).
 //!
+//! Each object has Unicode interfaces as well, as on Windows:
+//! DirectInputCreateW and QueryInterface give IDirectInputW, 2W and 7W
+//! (IDirectInput8W of DINPUT8), and a device has IDirectInputDeviceW, 2W
+//! and 7W (IDirectInputDevice8W). They are a second block of the object,
+//! made when the program first asks for one, with the same reference
+//! count. Their vtables differ from the ANSI ones only in the methods
+//! that give strings, EnumDevices, EnumObjects, GetDeviceInfo and
+//! GetObjectInfo, whose structures have WCHAR names; a device that a
+//! Unicode interface creates has the Unicode interface.
+//!
 //! ("Sound and input" in docs/builtin-windows-architecture.md.)
 
 mod device;
@@ -44,6 +54,7 @@ use super::com::{
     self, CLASS_E_NOAGGREGATION, E_INVALIDARG, E_NOINTERFACE, E_OUTOFMEMORY, E_POINTER, Guid,
     IID_IUNKNOWN, REGDB_E_CLASSNOTREG, S_FALSE, S_OK,
 };
+use super::registry::{self, HKEY_CLASSES_ROOT, Open, REG_SZ, Registry};
 use super::stubs::{Api, Conv, Dll, Vtable};
 use crate::cpu::Cpu;
 
@@ -128,6 +139,13 @@ static APIS: &[Api] = &[
     method("DID_SendDeviceData", 5, device::send_device_data),
     method("DID_EnumEffectsInFile", 5, device::effects_in_file),
     method("DID_WriteEffectToFile", 5, device::effects_in_file),
+    stdcall("DirectInputCreateW", 2, 4, direct_input_create_w),
+    method("DIW_EnumDevices", 5, enumerate::enum_devices_w),
+    method("DIDW_EnumObjects", 4, enumerate::enum_objects_w),
+    method("DIDW_GetObjectInfo", 4, device::get_object_info_w),
+    method("DIDW_GetDeviceInfo", 2, device::get_device_info_w),
+    stdcall("DllRegisterServer", 5, 0, register_server),
+    stdcall("DllUnregisterServer", 6, 0, unregister_server),
 ];
 
 /// DINPUT8.DLL, DirectX 8.1's, with its exports' ordinals.
@@ -147,8 +165,8 @@ static APIS8: &[Api] = &[
     stdcall("DirectInput8Create", 1, 5, direct_input8_create),
     stdcall("DllCanUnloadNow", 2, 0, dll_can_unload_now),
     stdcall("DllGetClassObject", 3, 3, dll_get_class_object_8),
-    stdcall("DllRegisterServer", 4, 0, dll_register_server),
-    stdcall("DllUnregisterServer", 5, 0, dll_register_server),
+    stdcall("DllRegisterServer", 4, 0, register_server_8),
+    stdcall("DllUnregisterServer", 5, 0, unregister_server_8),
     method("DI8_QueryInterface", 3, di_query_interface),
     method("DI8_AddRef", 1, di_add_ref),
     method("DI8_Release", 1, di_release),
@@ -200,10 +218,14 @@ static APIS8: &[Api] = &[
     method("DID8_BuildActionMap", 4, device::action_map),
     method("DID8_SetActionMap", 4, device::action_map),
     method("DID8_GetImageInfo", 2, device::action_map),
+    method("DI8W_EnumDevices", 5, enumerate::enum_devices_w),
+    method("DID8W_EnumObjects", 4, enumerate::enum_objects_w),
+    method("DID8W_GetObjectInfo", 4, device::get_object_info_w),
+    method("DID8W_GetDeviceInfo", 2, device::get_device_info_w),
 ];
 
-/// DINPUT8's vtables, in the places DINPUT's have: IDirectInput8A and
-/// IDirectInputDevice8A.
+/// DINPUT8's vtables, in the places DINPUT's have: IDirectInput8A,
+/// IDirectInputDevice8A and their Unicode forms.
 static VTABLES8: &[Vtable] = &[
     Vtable {
         name: "IDirectInput8A",
@@ -258,11 +280,65 @@ static VTABLES8: &[Vtable] = &[
             "DID8_GetImageInfo",
         ],
     },
+    Vtable {
+        name: "IDirectInput8W",
+        methods: &[
+            "DI8_QueryInterface",
+            "DI8_AddRef",
+            "DI8_Release",
+            "DI8_CreateDevice",
+            "DI8W_EnumDevices",
+            "DI8_GetDeviceStatus",
+            "DI8_RunControlPanel",
+            "DI8_Initialize",
+            "DI8_FindDevice",
+            "DI8_EnumDevicesBySemantics",
+            "DI8_ConfigureDevices",
+        ],
+    },
+    Vtable {
+        name: "IDirectInputDevice8W",
+        methods: &[
+            "DID8_QueryInterface",
+            "DID8_AddRef",
+            "DID8_Release",
+            "DID8_GetCapabilities",
+            "DID8W_EnumObjects",
+            "DID8_GetProperty",
+            "DID8_SetProperty",
+            "DID8_Acquire",
+            "DID8_Unacquire",
+            "DID8_GetDeviceState",
+            "DID8_GetDeviceData",
+            "DID8_SetDataFormat",
+            "DID8_SetEventNotification",
+            "DID8_SetCooperativeLevel",
+            "DID8W_GetObjectInfo",
+            "DID8W_GetDeviceInfo",
+            "DID8_RunControlPanel",
+            "DID8_Initialize",
+            "DID8_CreateEffect",
+            "DID8_EnumEffects",
+            "DID8_GetEffectInfo",
+            "DID8_GetForceFeedbackState",
+            "DID8_SendForceFeedbackCommand",
+            "DID8_EnumCreatedEffectObjects",
+            "DID8_Escape",
+            "DID8_Poll",
+            "DID8_SendDeviceData",
+            "DID8_EnumEffectsInFile",
+            "DID8_WriteEffectToFile",
+            "DID8_BuildActionMap",
+            "DID8_SetActionMap",
+            "DID8_GetImageInfo",
+        ],
+    },
 ];
 
 /// The tables of methods: IDirectInput7A's, which IDirectInputA's and
 /// IDirectInput2A's are the start of, and IDirectInputDevice7A's, which
-/// IDirectInputDeviceA's and IDirectInputDevice2A's are.
+/// IDirectInputDeviceA's and IDirectInputDevice2A's are; then their
+/// Unicode forms.
 static VTABLES: &[Vtable] = &[
     Vtable {
         name: "IDirectInput7A",
@@ -313,12 +389,63 @@ static VTABLES: &[Vtable] = &[
             "DID_WriteEffectToFile",
         ],
     },
+    Vtable {
+        name: "IDirectInput7W",
+        methods: &[
+            "DI_QueryInterface",
+            "DI_AddRef",
+            "DI_Release",
+            "DI_CreateDevice",
+            "DIW_EnumDevices",
+            "DI_GetDeviceStatus",
+            "DI_RunControlPanel",
+            "DI_Initialize",
+            "DI_FindDevice",
+            "DI_CreateDeviceEx",
+        ],
+    },
+    Vtable {
+        name: "IDirectInputDevice7W",
+        methods: &[
+            "DID_QueryInterface",
+            "DID_AddRef",
+            "DID_Release",
+            "DID_GetCapabilities",
+            "DIDW_EnumObjects",
+            "DID_GetProperty",
+            "DID_SetProperty",
+            "DID_Acquire",
+            "DID_Unacquire",
+            "DID_GetDeviceState",
+            "DID_GetDeviceData",
+            "DID_SetDataFormat",
+            "DID_SetEventNotification",
+            "DID_SetCooperativeLevel",
+            "DIDW_GetObjectInfo",
+            "DIDW_GetDeviceInfo",
+            "DID_RunControlPanel",
+            "DID_Initialize",
+            "DID_CreateEffect",
+            "DID_EnumEffects",
+            "DID_GetEffectInfo",
+            "DID_GetForceFeedbackState",
+            "DID_SendForceFeedbackCommand",
+            "DID_EnumCreatedEffectObjects",
+            "DID_Escape",
+            "DID_Poll",
+            "DID_SendDeviceData",
+            "DID_EnumEffectsInFile",
+            "DID_WriteEffectToFile",
+        ],
+    },
 ];
 
 /// The places of the vtables in `VTABLES`, and of DirectInput 8's in
-/// `VTABLES8`.
+/// `VTABLES8`: the ANSI interfaces, then the Unicode ones at the same
+/// places plus `WIDE`.
 const DIRECT_INPUT: usize = 0;
 const DEVICE: usize = 1;
+const WIDE: usize = 2;
 
 /// DirectInput's results.
 pub const DI_OK: u32 = S_OK;
@@ -336,7 +463,7 @@ pub const DIERR_INPUTLOST: u32 = 0x8007_001E;
 pub const DIERR_ACQUIRED: u32 = 0x8007_00AA;
 pub const DIERR_NOTACQUIRED: u32 = 0x8007_000C;
 pub const DIERR_NOTBUFFERED: u32 = 0x8004_0207;
-pub const E_HANDLE: u32 = 0x8007_0006;
+pub use super::com::E_HANDLE;
 
 /// The versions of DirectInput a program may ask for, as DirectX 7's
 /// DINPUT.DLL takes them: DirectX 3, 5, 5a, 5.2, 6, 6.1 and 7.
@@ -378,6 +505,35 @@ const IID_IDIRECT_INPUT_8A: Guid = Guid::new(
     0x4DA2,
     [0xAA, 0x99, 0x5D, 0x64, 0xED, 0x36, 0x97, 0x00],
 );
+const IID_IDIRECT_INPUT_W: Guid = Guid::new(
+    0x8952_1361,
+    0xAA8A,
+    0x11CF,
+    [0xBF, 0xC7, 0x44, 0x45, 0x53, 0x54, 0, 0],
+);
+const IID_IDIRECT_INPUT_2W: Guid = Guid::new(
+    0x5944_E663,
+    0xAA8A,
+    0x11CF,
+    [0xBF, 0xC7, 0x44, 0x45, 0x53, 0x54, 0, 0],
+);
+const IID_IDIRECT_INPUT_7W: Guid = Guid::new(
+    0x9A4C_B685,
+    0x236D,
+    0x11D3,
+    [0x8E, 0x9D, 0x00, 0xC0, 0x4F, 0x68, 0x44, 0xAE],
+);
+const IID_IDIRECT_INPUT_8W: Guid = Guid::new(
+    0xBF79_8031,
+    0x483A,
+    0x4DA2,
+    [0xAA, 0x99, 0x5D, 0x64, 0xED, 0x36, 0x97, 0x00],
+);
+
+/// The W32 section's version that saves an object's Unicode interface
+/// (`Object::wide`). An older state's objects load without one, and
+/// make it when the program first asks for it.
+pub const WIDE_SAVED: u16 = 116;
 
 /// The one version of DirectInput DirectInput8Create takes.
 const VERSION_8: u32 = 0x800;
@@ -435,8 +591,11 @@ pub static CLASSES8: &[com::Class] = &[
 pub struct Object {
     /// The process it is in.
     pub pid: u32,
-    /// Its interface's block, which all its interfaces are.
+    /// Its ANSI interface's block, which all its ANSI interfaces are.
     pub this: u32,
+    /// Its Unicode interface's block, which all its Unicode interfaces
+    /// are, or 0 before the program asks for one.
+    pub wide: crate::savestate::Since<{ WIDE_SAVED }, u32>,
     pub refs: u32,
     /// The DirectInput version it was made for, or 0 before Initialize.
     pub version: u32,
@@ -515,10 +674,11 @@ fn state(cpu: &mut Cpu) -> &mut State {
     &mut cpu.bus.win32.dinput
 }
 
-/// A mouse device acquired in the foreground, exclusively or not, for
-/// tests of what reads the devices.
+/// A mouse device acquired in the foreground, exclusively or not, on no
+/// window and with an empty data format, for tests of what reads the
+/// devices: its id.
 #[cfg(test)]
-pub fn acquired_mouse(cpu: &mut Cpu, exclusive: bool) {
+pub fn acquired_mouse(cpu: &mut Cpu, exclusive: bool) -> u32 {
     let mut device = device::Device::new(0, objects::MOUSE, (0, 0));
     device.coop = device::DISCL_FOREGROUND
         | if exclusive {
@@ -527,10 +687,11 @@ pub fn acquired_mouse(cpu: &mut Cpu, exclusive: bool) {
             device::DISCL_NONEXCLUSIVE
         };
     device.acquired = true;
+    device.format = Some(objects::Format::default());
     state(cpu).add(Object {
         device: Some(device),
         ..Object::default()
-    });
+    })
 }
 
 fn dll_index() -> usize {
@@ -569,16 +730,16 @@ fn version_of(cpu: &mut Cpu, id: u32) -> u32 {
 }
 
 /// The object whose interface `this` is, if it is one of DINPUT's or
-/// DINPUT8's with the vtable `vtable`: its id.
+/// DINPUT8's with the vtable `vtable` or its Unicode form: its id.
 fn object_of(cpu: &mut Cpu, this: u32, vtable: usize) -> Option<u32> {
     match interface_of(cpu, this)? {
         // A device's interface needs a device: the id in a forged one may
         // be that of the DirectInput object.
         (v, id)
-            if v == vtable
+            if v % WIDE == vtable
                 && state(cpu)
                     .object(id)
-                    .is_some_and(|o| v != DEVICE || o.device.is_some()) =>
+                    .is_some_and(|o| vtable != DEVICE || o.device.is_some()) =>
         {
             Some(id)
         }
@@ -586,22 +747,29 @@ fn object_of(cpu: &mut Cpu, this: u32, vtable: usize) -> Option<u32> {
     }
 }
 
+/// Whether `this` is a Unicode interface.
+fn is_wide(cpu: &mut Cpu, this: u32) -> bool {
+    interface_of(cpu, this).is_some_and(|(v, _)| v >= WIDE)
+}
+
 /// A new object of the running process, with one reference, DINPUT8's
-/// if `eight`: its interface, or None when the heap is full.
+/// if `eight`: its interface, the Unicode one if `wide`, or None when
+/// the heap is full.
 fn new_object(
     cpu: &mut Cpu,
     vtable: usize,
     eight: bool,
     version: u32,
     device: Option<device::Device>,
+    wide: bool,
 ) -> Option<u32> {
     let pid = super::user32::current_pid(cpu);
     let id = state(cpu).add(Object {
         pid,
-        this: 0,
         refs: 1,
         version,
         device,
+        ..Object::default()
     });
     let dll = if eight { dll8_index() } else { dll_index() };
     let Some(this) = com::new_interface(cpu, dll, vtable, id, 0) else {
@@ -611,7 +779,46 @@ fn new_object(
     if let Some(o) = state(cpu).object_mut(id) {
         o.this = this;
     }
-    Some(this)
+    if !wide {
+        return Some(this);
+    }
+    let Some(it) = interface(cpu, id, true) else {
+        // Undone as the failure above is, without `release_object`: a
+        // device's parent hasn't had the reference yet that `destroyed`
+        // would take away.
+        com::free_interface(cpu, this);
+        state(cpu).objects[id as usize - 1] = None;
+        return None;
+    };
+    Some(it)
+}
+
+/// The interface of the object `id`, the Unicode one if `wide`, which is
+/// made when it is first asked for; None when the heap is full.
+fn interface(cpu: &mut Cpu, id: u32, wide: bool) -> Option<u32> {
+    let o = state(cpu).object(id)?;
+    if !wide {
+        return Some(o.this);
+    }
+    if *o.wide != 0 {
+        return Some(*o.wide);
+    }
+    let role = if o.device.is_some() {
+        DEVICE
+    } else {
+        DIRECT_INPUT
+    };
+    let vtable = WIDE + role;
+    let dll = if is_eight(cpu, id) {
+        dll8_index()
+    } else {
+        dll_index()
+    };
+    let it = com::new_interface(cpu, dll, vtable, id, 0)?;
+    if let Some(o) = state(cpu).object_mut(id) {
+        *o.wide = it;
+    }
+    Some(it)
 }
 
 /// Take a reference of the object `id` away: it goes with the last one.
@@ -624,7 +831,7 @@ fn release_object(cpu: &mut Cpu, id: u32) -> u32 {
     if o.refs > 0 {
         return o.refs;
     }
-    let this = o.this;
+    let (this, wide) = (o.this, *o.wide);
     if let Some(d) = state(cpu).objects[id as usize - 1]
         .take()
         .and_then(|o| o.device)
@@ -632,6 +839,9 @@ fn release_object(cpu: &mut Cpu, id: u32) -> u32 {
         device::destroyed(cpu, d);
     }
     com::free_interface(cpu, this);
+    if wide != 0 {
+        com::free_interface(cpu, wide);
+    }
     0
 }
 
@@ -674,19 +884,36 @@ fn check_version(hinst: u32, version: u32, eight: bool) -> Result<(), u32> {
     }
 }
 
-/// Whether `iid` is one of the DirectInput object's interfaces:
-/// IDirectInput8A alone for DirectInput 8's (`eight`).
-fn is_direct_input_iid(iid: &Guid, eight: bool) -> bool {
-    if eight {
-        return [IID_IUNKNOWN, IID_IDIRECT_INPUT_8A].contains(iid);
+/// Whether `iid` is one of the DirectInput object's interfaces, and
+/// whether it is a Unicode one: IDirectInput8A and 8W alone for
+/// DirectInput 8's (`eight`). IUnknown is the ANSI interface, as in
+/// Wine.
+fn direct_input_iid(iid: &Guid, eight: bool) -> Option<bool> {
+    let (ansi, wide): (&[Guid], &[Guid]) = if eight {
+        (
+            &[IID_IUNKNOWN, IID_IDIRECT_INPUT_8A],
+            &[IID_IDIRECT_INPUT_8W],
+        )
+    } else {
+        (
+            &[
+                IID_IUNKNOWN,
+                IID_IDIRECT_INPUT_A,
+                IID_IDIRECT_INPUT_2A,
+                IID_IDIRECT_INPUT_7A,
+            ],
+            &[
+                IID_IDIRECT_INPUT_W,
+                IID_IDIRECT_INPUT_2W,
+                IID_IDIRECT_INPUT_7W,
+            ],
+        )
+    };
+    if ansi.contains(iid) {
+        Some(false)
+    } else {
+        wide.contains(iid).then_some(true)
     }
-    [
-        IID_IUNKNOWN,
-        IID_IDIRECT_INPUT_A,
-        IID_IDIRECT_INPUT_2A,
-        IID_IDIRECT_INPUT_7A,
-    ]
-    .contains(iid)
 }
 
 fn result(r: Result<u32, u32>) -> Option<u32> {
@@ -705,10 +932,151 @@ fn dll_get_class_object_8(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(super::ole32::dll_get_class_object(cpu, DLL8.name, args))
 }
 
-/// DllRegisterServer and DllUnregisterServer: DINPUT8 is written into
-/// the emulator, with nothing to register.
-fn dll_register_server(_: &mut Cpu, _: &[u32]) -> Option<u32> {
-    Some(S_OK)
+/// The classes DINPUT's DllRegisterServer writes, with their names.
+const REGISTERED: [(&str, &str); 2] = [
+    (
+        "{25E609E0-B259-11CF-BFC7-444553540000}",
+        "Microsoft DirectInput",
+    ),
+    (
+        "{25E609E1-B259-11CF-BFC7-444553540000}",
+        "Microsoft DirectInputDevice",
+    ),
+];
+
+/// DINPUT8's.
+const REGISTERED_8: [(&str, &str); 2] = [
+    (
+        "{25E609E4-B259-11CF-BFC7-444553540000}",
+        "Microsoft DirectInput8",
+    ),
+    (
+        "{25E609E5-B259-11CF-BFC7-444553540000}",
+        "Microsoft DirectInputDevice8",
+    ),
+];
+
+const E_UNEXPECTED: u32 = 0x8000_FFFF;
+
+/// What DllUnregisterServer returns when a class's key isn't there:
+/// ERROR_FILE_NOT_FOUND, as an HRESULT of 2.
+const NOT_REGISTERED: u32 = 2;
+
+/// HKEY_CLASSES_ROOT's key in `registry`.
+fn classes_root(registry: &mut Registry) -> Option<u32> {
+    match registry.open(HKEY_CLASSES_ROOT, 0) {
+        Open::Key(key) => Some(key),
+        _ => None,
+    }
+}
+
+/// DllRegisterServer of DINPUT.DLL and DINPUT8.DLL, the same in DirectX
+/// 8.0a and 9.0c on Windows 98 SE (fixtures/probe-dx-register-server):
+/// each class's key under HKEY_CLASSES_ROOT\CLSID with its name, and its
+/// InProcServer32 with the DLL's path and the threading model "Both",
+/// written over what those values held, and the keys' other values and
+/// subkeys left as they are; S_OK.
+fn register(cpu: &mut Cpu, dll: &str, classes: &[(&str, &str)]) -> u32 {
+    let registry = registry::get(cpu);
+    let Some(root) = classes_root(registry) else {
+        return E_UNEXPECTED;
+    };
+    let path = format!("{}\\{dll}", super::loader::SYSTEM_DIR);
+    for (clsid, name) in classes {
+        let (class, _) = registry.create(root, &format!("CLSID\\{clsid}"));
+        registry.set_value(class, "", REG_SZ, sz(name));
+        let (server, _) = registry.create(class, "InProcServer32");
+        registry.set_value(server, "", REG_SZ, sz(&path));
+        registry.set_value(server, "ThreadingModel", REG_SZ, sz("Both"));
+    }
+    S_OK
+}
+
+/// Their DllUnregisterServer, class by class: ERROR_FILE_NOT_FOUND (2)
+/// for a class whose key isn't there; else the class's name, and its
+/// server's path and ThreadingModel, go, whatever they hold, then the
+/// InProcServer32 key if nothing else is left in it, and the class's
+/// key goes with S_OK if nothing is left in it, or stays, and the
+/// class's result is the number of values left in it ORed with the
+/// number of its subkeys (1 for one of each, 7 for three and five). It
+/// returns the last class's result: a missing first class gives S_OK
+/// if the second goes (fixtures/probe-dx-register-server; #4855 lists
+/// the states the probe didn't set up).
+fn unregister(cpu: &mut Cpu, classes: &[(&str, &str)]) -> u32 {
+    let registry = registry::get(cpu);
+    let Some(root) = classes_root(registry) else {
+        return E_UNEXPECTED;
+    };
+    let mut result = S_OK;
+    for (clsid, _) in classes {
+        let class = registry
+            .child(root, "CLSID")
+            .and_then(|all| registry.child(all, clsid));
+        let Some(class) = class else {
+            result = NOT_REGISTERED;
+            continue;
+        };
+        registry.delete_value(class, "");
+        if let Some(server) = registry.child(class, "InProcServer32") {
+            registry.delete_value(server, "");
+            registry.delete_value(server, "ThreadingModel");
+            if registry.is_empty(server) {
+                registry.delete(server);
+            }
+        }
+        let (values, subkeys) = registry.counts(class);
+        result = values | subkeys;
+        if result == 0 {
+            registry.delete(class);
+        }
+    }
+    result
+}
+
+/// The DirectInput classes of Windows 98 SE with DirectX 9.0c, as its
+/// DllRegisterServer writes them, for the registry of a fresh built-in
+/// Windows 98, whose DirectX is 9.0c (fixtures/probe-dx-register-server,
+/// the first DllUnregisterServer of each DLL). What Windows 95 with
+/// DirectX 8.0a has wasn't probed (#4853), so its registry gets none.
+pub fn seed(registry: &mut Registry, windows: super::version::WindowsVersion) {
+    if !windows.is_98() {
+        return;
+    }
+    let Some(root) = classes_root(registry) else {
+        return;
+    };
+    for (classes, dll) in [(&REGISTERED, DLL.name), (&REGISTERED_8, DLL8.name)] {
+        let server = format!("{}\\{dll}", super::loader::SYSTEM_DIR);
+        for (clsid, name) in classes {
+            let (class, _) = registry.create(root, &format!("CLSID\\{clsid}"));
+            registry.set_value(class, "", REG_SZ, sz(name));
+            let (key, _) = registry.create(class, "InProcServer32");
+            registry.set_value(key, "", REG_SZ, sz(&server));
+            registry.set_value(key, "ThreadingModel", REG_SZ, sz("Both"));
+        }
+    }
+}
+
+fn sz(text: &str) -> Vec<u8> {
+    let mut data = text.as_bytes().to_vec();
+    data.push(0);
+    data
+}
+
+fn register_server(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    Some(register(cpu, DLL.name, &REGISTERED))
+}
+
+fn unregister_server(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    Some(unregister(cpu, &REGISTERED))
+}
+
+fn register_server_8(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    Some(register(cpu, DLL8.name, &REGISTERED_8))
+}
+
+fn unregister_server_8(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    Some(unregister(cpu, &REGISTERED_8))
 }
 
 /// CoCreateInstance's DirectInput object, which needs its Initialize.
@@ -722,10 +1090,10 @@ fn create_direct_input_8(cpu: &mut Cpu, iid: &Guid, out: u32) -> u32 {
 }
 
 fn create_uninitialized(cpu: &mut Cpu, iid: &Guid, out: u32, eight: bool) -> u32 {
-    if !is_direct_input_iid(iid, eight) {
+    let Some(wide) = direct_input_iid(iid, eight) else {
         return E_NOINTERFACE;
-    }
-    let Some(this) = new_object(cpu, DIRECT_INPUT, eight, 0, None) else {
+    };
+    let Some(this) = new_object(cpu, DIRECT_INPUT, eight, 0, None, wide) else {
         return E_OUTOFMEMORY;
     };
     if !com::write_out(cpu, out, this) {
@@ -743,6 +1111,21 @@ fn direct_input_create(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         hinst,
         version,
         &IID_IDIRECT_INPUT_A,
+        out,
+        outer,
+        false,
+    ))
+}
+
+/// DirectInputCreateW(hinst, version, out, outer): the same with
+/// IDirectInputW.
+fn direct_input_create_w(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let (hinst, version, out, outer) = (args[0], args[1], args[2], args[3]);
+    Some(create(
+        cpu,
+        hinst,
+        version,
+        &IID_IDIRECT_INPUT_W,
         out,
         outer,
         false,
@@ -782,13 +1165,13 @@ fn create(
     if outer != 0 {
         return CLASS_E_NOAGGREGATION;
     }
-    if !is_direct_input_iid(iid, eight) {
+    let Some(wide) = direct_input_iid(iid, eight) else {
         return E_NOINTERFACE;
-    }
+    };
     if let Err(e) = check_version(hinst, version, eight) {
         return e;
     }
-    match new_object(cpu, DIRECT_INPUT, eight, version, None) {
+    match new_object(cpu, DIRECT_INPUT, eight, version, None, wide) {
         Some(this) => {
             com::write_out(cpu, out, this);
             DI_OK
@@ -821,13 +1204,13 @@ fn di_query_interface(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         if !com::write_out(cpu, out, 0) {
             return Err(E_POINTER);
         }
-        if !is_direct_input_iid(&iid, is_eight(cpu, id)) {
-            return Err(E_NOINTERFACE);
-        }
+        let eight = is_eight(cpu, id);
+        let wide = direct_input_iid(&iid, eight).ok_or(E_NOINTERFACE)?;
+        let it = interface(cpu, id, wide).ok_or(E_OUTOFMEMORY)?;
         if let Some(o) = state(cpu).object_mut(id) {
             o.refs += 1;
         }
-        com::write_out(cpu, out, this);
+        com::write_out(cpu, out, it);
         Ok(S_OK)
     })();
     result(r)
@@ -865,7 +1248,8 @@ fn di_create_device_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// A device of the DirectInput object `this`, with the interface `iid`,
-/// or with the one its CreateDevice gives for None.
+/// or with the one its CreateDevice gives for None: the Unicode one of a
+/// Unicode `this`.
 fn create_device(
     cpu: &mut Cpu,
     this: u32,
@@ -887,17 +1271,13 @@ fn create_device(
         return Err(CLASS_E_NOAGGREGATION);
     }
     let eight = is_eight(cpu, id);
-    let iid = iid.copied().unwrap_or(if eight {
-        device::IID_IDIRECT_INPUT_DEVICE_8A
-    } else {
-        device::IID_IDIRECT_INPUT_DEVICE_A
-    });
-    if !device::is_device_iid(&iid, eight) {
-        return Err(E_NOINTERFACE);
-    }
+    let wide = match iid {
+        Some(iid) => device::device_interface(iid, eight).ok_or(E_NOINTERFACE)?,
+        None => is_wide(cpu, this),
+    };
     let kind = objects::kind_of(cpu, &guid, version).ok_or(DIERR_DEVICENOTREG)?;
-    let device = device::Device::new(id, kind, objects::shape(cpu, kind));
-    let this = new_object(cpu, DEVICE, eight, version, Some(device)).ok_or(E_OUTOFMEMORY)?;
+    let device = device::Device::new(id, kind, objects::shape(cpu, kind, eight));
+    let this = new_object(cpu, DEVICE, eight, version, Some(device), wide).ok_or(E_OUTOFMEMORY)?;
     if let Some(o) = state(cpu).object_mut(id) {
         o.refs += 1;
     }
@@ -971,6 +1351,7 @@ fn di_action_maps(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 crate::state_fields!(Object {
     pid,
     this,
+    wide,
     refs,
     version,
     device
@@ -980,3 +1361,189 @@ crate::state_fields!(State {
     sequence,
     mouse
 });
+
+#[cfg(test)]
+mod registration_tests {
+    use super::*;
+
+    /// The name and InProcServer32 values of `clsid`'s key, or None
+    /// when the key isn't there.
+    fn class(cpu: &mut Cpu, clsid: &str) -> Option<(String, String, String)> {
+        let registry = registry::get(cpu);
+        let root = classes_root(registry).unwrap();
+        let class = registry.find(root, &format!("CLSID\\{clsid}"))?;
+        let server = registry.child(class, "InProcServer32").unwrap();
+        let text = |key, name| {
+            let data = &registry.value(key, name).unwrap().data;
+            String::from_utf8(data.strip_suffix(&[0]).unwrap().to_vec()).unwrap()
+        };
+        Some((
+            text(class, ""),
+            text(server, ""),
+            text(server, "ThreadingModel"),
+        ))
+    }
+
+    /// Set the string value `name` of the key at `path` under
+    /// HKEY_CLASSES_ROOT, made if it isn't there.
+    fn set(cpu: &mut Cpu, path: &str, name: &str, data: &str) {
+        let registry = registry::get(cpu);
+        let root = classes_root(registry).unwrap();
+        let (key, _) = registry.create(root, path);
+        registry.set_value(key, name, REG_SZ, sz(data));
+    }
+
+    /// Delete the key at `path` under HKEY_CLASSES_ROOT.
+    fn delete(cpu: &mut Cpu, path: &str) {
+        let registry = registry::get(cpu);
+        let root = classes_root(registry).unwrap();
+        let key = registry.find(root, path).unwrap();
+        registry.delete(key);
+    }
+
+    /// Whether the key at `path` under HKEY_CLASSES_ROOT is there.
+    fn exists(cpu: &mut Cpu, path: &str) -> bool {
+        let registry = registry::get(cpu);
+        let root = classes_root(registry).unwrap();
+        registry.find(root, path).is_some()
+    }
+
+    /// What fixtures/probe-dx-register-server shows DirectX 9.0c's
+    /// DINPUT.DLL and DINPUT8.DLL do on Windows 98 SE, case by case.
+    #[test]
+    fn registration_writes_and_removes_the_classes() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        cpu.bus.win32.os = super::super::version::WindowsVersion::Win98Se;
+        type Call = fn(&mut Cpu, &[u32]) -> Option<u32>;
+        let dlls: [(Call, Call, &[(&str, &str)], &str); 2] = [
+            (
+                register_server,
+                unregister_server,
+                &REGISTERED,
+                "C:\\WINDOWS\\SYSTEM\\DINPUT.DLL",
+            ),
+            (
+                register_server_8,
+                unregister_server_8,
+                &REGISTERED_8,
+                "C:\\WINDOWS\\SYSTEM\\DINPUT8.DLL",
+            ),
+        ];
+        for (register, unregister, classes, path) in dlls {
+            let check = |cpu: &mut Cpu| {
+                for (clsid, name) in classes {
+                    let want = (name.to_string(), path.to_string(), "Both".to_string());
+                    assert_eq!(class(cpu, clsid), Some(want), "{clsid}");
+                }
+            };
+            let first = format!("CLSID\\{}", classes[0].0);
+            let second = format!("CLSID\\{}", classes[1].0);
+            // DirectX's setup left the classes: the first unregistering
+            // takes them out, a second finds none.
+            check(&mut cpu);
+            assert_eq!(unregister(&mut cpu, &[]), Some(S_OK));
+            for (clsid, _) in classes {
+                assert_eq!(class(&mut cpu, clsid), None, "{clsid}");
+            }
+            assert_eq!(unregister(&mut cpu, &[]), Some(NOT_REGISTERED));
+            for _ in 0..2 {
+                assert_eq!(register(&mut cpu, &[]), Some(S_OK));
+                check(&mut cpu);
+            }
+            // Registering writes over the values it writes and leaves
+            // the others.
+            set(&mut cpu, &first, "", "Probe name");
+            set(&mut cpu, &first, "ProbeValue", "probe");
+            set(&mut cpu, &format!("{first}\\InProcServer32"), "", "C:\\PROBE.DLL");
+            assert_eq!(register(&mut cpu, &[]), Some(S_OK));
+            check(&mut cpu);
+            // Unregistering leaves a key with values or keys it didn't
+            // write, and gives the last class's result: 2 when it is
+            // missing.
+            delete(&mut cpu, &second);
+            assert_eq!(unregister(&mut cpu, &[]), Some(NOT_REGISTERED));
+            assert!(exists(&mut cpu, &first));
+            assert!(!exists(&mut cpu, &format!("{first}\\InProcServer32")));
+            let registry = registry::get(&mut cpu);
+            let root = classes_root(registry).unwrap();
+            let key = registry.find(root, &first).unwrap();
+            assert!(registry.value(key, "").is_none());
+            assert!(registry.value(key, "ProbeValue").is_some());
+            // A missing first class: S_OK once the second goes.
+            delete(&mut cpu, &first);
+            assert_eq!(register(&mut cpu, &[]), Some(S_OK));
+            delete(&mut cpu, &first);
+            assert_eq!(unregister(&mut cpu, &[]), Some(S_OK));
+            assert!(!exists(&mut cpu, &second));
+            // A last class with something of its own stays, and gives
+            // the number of values left in it ORed with its subkeys'.
+            assert_eq!(register(&mut cpu, &[]), Some(S_OK));
+            set(&mut cpu, &format!("{second}\\ProbeKey"), "", "probe");
+            assert_eq!(unregister(&mut cpu, &[]), Some(1));
+            assert!(!exists(&mut cpu, &first));
+            assert!(exists(&mut cpu, &format!("{second}\\ProbeKey")));
+            delete(&mut cpu, &second);
+            assert_eq!(register(&mut cpu, &[]), Some(S_OK));
+            let server = format!("{second}\\InProcServer32");
+            set(&mut cpu, &server, "ProbeValue", "probe");
+            assert_eq!(unregister(&mut cpu, &[]), Some(1));
+            assert!(exists(&mut cpu, &server));
+            delete(&mut cpu, &second);
+            assert_eq!(register(&mut cpu, &[]), Some(S_OK));
+            set(&mut cpu, &server, "ProbeValue", "probe");
+            set(&mut cpu, &second, "ProbeValue", "probe");
+            set(&mut cpu, &format!("{second}\\ProbeKey"), "", "probe");
+            assert_eq!(unregister(&mut cpu, &[]), Some(3));
+            delete(&mut cpu, &second);
+            assert_eq!(register(&mut cpu, &[]), Some(S_OK));
+            for n in 1..=3 {
+                set(&mut cpu, &second, &format!("ProbeValue{n}"), "probe");
+            }
+            for n in 1..=5 {
+                set(&mut cpu, &format!("{second}\\ProbeKey{n}"), "", "probe");
+            }
+            assert_eq!(unregister(&mut cpu, &[]), Some(7));
+            delete(&mut cpu, &second);
+            assert_eq!(register(&mut cpu, &[]), Some(S_OK));
+            set(&mut cpu, &second, "ProbeValue", "probe");
+            set(&mut cpu, &format!("{second}\\ProbeKey"), "", "probe");
+            assert_eq!(unregister(&mut cpu, &[]), Some(1));
+            delete(&mut cpu, &second);
+            // Another server's name, path and threading model go too.
+            assert_eq!(register(&mut cpu, &[]), Some(S_OK));
+            set(&mut cpu, &first, "", "Probe name");
+            set(&mut cpu, &format!("{first}\\InProcServer32"), "", "C:\\PROBE.DLL");
+            assert_eq!(unregister(&mut cpu, &[]), Some(S_OK));
+            assert!(!exists(&mut cpu, &first));
+            assert_eq!(register(&mut cpu, &[]), Some(S_OK));
+            check(&mut cpu);
+        }
+    }
+
+    /// A fresh registry of the built-in Windows 98 SE has the DirectInput
+    /// classes that DirectX 9.0c leaves (fixtures/probe-dx-register-
+    /// server); Windows 95's has none, a choice no probe backs (#4853);
+    /// a saved registry keeps the classes DllUnregisterServer deleted
+    /// deleted.
+    #[test]
+    fn a_fresh_registry_has_the_directinput_classes() {
+        use super::super::version::WindowsVersion;
+        let system = "C:\\WINDOWS\\SYSTEM";
+        let want = |name: &str, file: &str| {
+            Some((name.to_string(), format!("{system}\\{file}"), "Both".to_string()))
+        };
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        cpu.bus.win32.os = WindowsVersion::Win98Se;
+        assert_eq!(class(&mut cpu, REGISTERED[0].0), want("Microsoft DirectInput", "DINPUT.DLL"));
+        assert_eq!(
+            class(&mut cpu, REGISTERED_8[1].0),
+            want("Microsoft DirectInputDevice8", "DINPUT8.DLL")
+        );
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        cpu.bus.win32.os = WindowsVersion::Win95;
+        assert_eq!(class(&mut cpu, REGISTERED[0].0), None);
+        let mut saved = registry::Registry::seeded(Some(""), WindowsVersion::Win98Se);
+        let root = classes_root(&mut saved).unwrap();
+        assert!(saved.find(root, &format!("CLSID\\{}", REGISTERED[0].0)).is_none());
+    }
+}

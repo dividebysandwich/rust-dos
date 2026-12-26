@@ -96,9 +96,51 @@ fn scratch(name: &str, files: &[(&str, Vec<u8>)]) -> PathBuf {
     let _ = fs::remove_dir_all(&base);
     fs::create_dir_all(&base).unwrap();
     for (file, bytes) in files {
-        fs::write(base.join(file), bytes).unwrap();
+        let path = base.join(file);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, bytes).unwrap();
     }
     base
+}
+
+/// A DLL named `name` that exports the function of the code `f` makes as
+/// `export`. `f` gets the address of 16 bytes of data that it can write.
+fn driver_dll(
+    name: &str,
+    export: &str,
+    f: impl FnOnce(&mut CodeAssembler, u64) -> Result<(), IcedError>,
+) -> Vec<u8> {
+    const DLL_BASE: u32 = 0x1000_0000;
+    let mut b = Builder::dll(DLL_BASE, name);
+    let data_rva = b.section(
+        ".data",
+        &[0; 16],
+        pe::SCN_INITIALIZED_DATA | pe::SCN_READ | pe::SCN_WRITE,
+    );
+    let code_rva = b.next_rva();
+    let ip = (DLL_BASE + code_rva) as u64;
+    let mut a = CodeAssembler::new(32).unwrap();
+    f(&mut a, (DLL_BASE + data_rva) as u64).unwrap();
+    // DllMain.
+    let mut main = a.create_label();
+    a.set_label(&mut main).unwrap();
+    a.mov(eax, 1).unwrap();
+    a.ret_1(12).unwrap();
+    let offsets = iced_x86::BlockEncoderOptions::RETURN_NEW_INSTRUCTION_OFFSETS;
+    let assembled = a.assemble_options(ip, offsets).unwrap();
+    let main = (assembled.label_ip(&main).unwrap() - ip) as u32;
+    let code = assembled.inner.code_buffer;
+    let flags = pe::SCN_CODE | pe::SCN_EXECUTE | pe::SCN_READ;
+    assert_eq!(b.section(".text", &code, flags), code_rva);
+    b.export(Some(export), 1, code_rva);
+    b.entry(code_rva + main);
+    b.build()
+}
+
+/// `text` as the wide string a function takes, with its NUL.
+fn wide(text: &str) -> Vec<u8> {
+    let units = text.encode_utf16().chain([0]);
+    units.flat_map(|unit| unit.to_le_bytes()).collect()
 }
 
 /// A machine on `core` with the built-in Windows on, `program` loaded
@@ -133,6 +175,7 @@ fn run_to_exit(cpu: &mut Cpu, batches: usize, mut watch: impl FnMut(&Cpu)) {
         let ended = batch(cpu);
         watch(cpu);
         if ended {
+            crate::assert_ended_by_itself(cpu);
             return;
         }
     }
@@ -631,6 +674,482 @@ fn midi_out_messages_reach_the_mpu_401s_synthesizer() {
     }
 }
 
+/// Set bit `bit` of EBX when the callback was called `count` times.
+fn check_calls(a: &mut CodeAssembler, l: &Layout, count: i32, bit: u32) -> Result<(), IcedError> {
+    a.mov(eax, dword_ptr(l.at(0)))?;
+    check_eax(a, count, bit)
+}
+
+/// A WAVEFORMATEX: PCM, mono, 22050 Hz, 16 bits.
+const PCM: [u32; 5] = [0x1_0001, 22050, 44100, 0x10_0002, 0];
+
+/// What a program's function does before it counts its call.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Function {
+    Counts,
+    /// Longer than its thread's turn.
+    Spins,
+    Sleeps,
+}
+
+/// Calls that give the program's function CALLBACK_FUNCTION's messages,
+/// with how often it was called counted right after each returns. A bit
+/// in the exit code for each count that is right. With `critical` the
+/// caller is time-critical, and bit 3 is midiOutOpen's in place of
+/// midiStreamOpen's.
+fn callbacks_program(function: Function, critical: bool) -> Vec<u8> {
+    const HANDLE: u32 = 0x04;
+    const DEVICE: u32 = 0x08;
+    const FORMAT: u32 = 0x10;
+    const HEADERS: u32 = 0x40;
+    const MIDI_HEADERS: u32 = 0x100;
+    const EVENTS: u32 = 0x200;
+    const SYSEX: u32 = 0x210;
+    const SAMPLES: u32 = 0x400;
+    const FUNCTION: i32 = 0x3_0000;
+    let mut data = vec![0u8; SAMPLES as usize + 44100];
+    let words = |data: &mut [u8], at: u32, words: &[u32]| {
+        for (i, w) in words.iter().enumerate() {
+            put(data, at as usize + 4 * i, &w.to_le_bytes());
+        }
+    };
+    words(&mut data, FORMAT, &PCM);
+    // A note's event in 24 ticks.
+    words(&mut data, EVENTS, &[24, 0, 0x40_3C90]);
+    words(&mut data, SYSEX, &[0x097F_7EF0, 0xF701]);
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.dll", &["Sleep", "ExitProcess"]),
+        (
+            "WINMM.dll",
+            &[
+                "waveOutOpen",
+                "waveOutPrepareHeader",
+                "waveOutWrite",
+                "waveOutReset",
+                "waveOutClose",
+                "midiStreamOpen",
+                "midiOutPrepareHeader",
+                "midiStreamOut",
+                "midiOutReset",
+                "midiStreamStop",
+                "midiStreamClose",
+                "midiOutOpen",
+                "midiOutLongMsg",
+                "midiOutClose",
+            ],
+        ),
+        ("KERNEL32.dll", &["GetTickCount", "SetThreadPriority"]),
+    ];
+    program(imports, &data, |a, l| {
+        let handle = dword_ptr(l.at(HANDLE));
+        if critical {
+            // GetCurrentThread's handle, THREAD_PRIORITY_TIME_CRITICAL.
+            call(a, l.import(17), &[-2, 15])?;
+        }
+        let mut start = a.create_label();
+        a.xor(ebx, ebx)?;
+        // The function's address: what the call after it pushes.
+        a.call(start)?;
+        match function {
+            Function::Counts => {}
+            Function::Spins => {
+                a.push(edi)?;
+                a.call(l.import(16))?;
+                a.lea(edi, dword_ptr(eax + 40))?;
+                let mut again = a.create_label();
+                a.set_label(&mut again)?;
+                a.call(l.import(16))?;
+                a.cmp(eax, edi)?;
+                a.jb(again)?;
+                a.pop(edi)?;
+            }
+            Function::Sleeps => call(a, l.import(0), &[20])?,
+        }
+        a.lock().inc(dword_ptr(l.at(0)))?;
+        a.ret_1(20)?;
+        a.set_label(&mut start)?;
+        a.pop(esi)?;
+        a.push(FUNCTION)?;
+        a.push(0)?;
+        a.push(esi)?;
+        call(
+            a,
+            l.import(2),
+            &[l.at(HANDLE) as i32, -1, l.at(FORMAT) as i32],
+        )?;
+        check_calls(a, l, 1, 0)?;
+        for i in 0..3 {
+            let header = HEADERS + 32 * i;
+            a.mov(dword_ptr(l.at(header)), l.at(SAMPLES) as i32)?;
+            a.mov(dword_ptr(l.at(header + 4)), 44100)?;
+            for import in [3, 4] {
+                a.push(32)?;
+                a.push(l.at(header) as i32)?;
+                a.push(handle)?;
+                a.call(l.import(import))?;
+            }
+        }
+        a.push(handle)?;
+        a.call(l.import(5))?;
+        check_calls(a, l, 4, 1)?;
+        a.push(handle)?;
+        a.call(l.import(6))?;
+        check_calls(a, l, 5, 2)?;
+        a.push(FUNCTION)?;
+        a.push(0)?;
+        a.push(esi)?;
+        call(
+            a,
+            l.import(7),
+            &[l.at(HANDLE) as i32, l.at(DEVICE) as i32, 1],
+        )?;
+        if !critical {
+            check_calls(a, l, 6, 3)?;
+        }
+        // Two buffers each time that the reset, the stop and the close
+        // give back.
+        for (end, count, bit) in [(10, 8, 4), (11, 10, 5), (12, 13, 6)] {
+            for i in 0..2 {
+                let header = MIDI_HEADERS + 64 * i;
+                a.mov(dword_ptr(l.at(header)), l.at(EVENTS) as i32)?;
+                a.mov(dword_ptr(l.at(header + 4)), 12)?;
+                a.mov(dword_ptr(l.at(header + 8)), 12)?;
+                for import in [8, 9] {
+                    a.push(64)?;
+                    a.push(l.at(header) as i32)?;
+                    a.push(handle)?;
+                    a.call(l.import(import))?;
+                }
+            }
+            a.push(handle)?;
+            a.call(l.import(end))?;
+            check_calls(a, l, count, bit)?;
+        }
+        a.push(FUNCTION)?;
+        a.push(0)?;
+        a.push(esi)?;
+        call(a, l.import(13), &[l.at(HANDLE) as i32, 0])?;
+        if critical {
+            check_calls(a, l, 14, 3)?;
+        }
+        a.mov(dword_ptr(l.at(MIDI_HEADERS)), l.at(SYSEX) as i32)?;
+        a.mov(dword_ptr(l.at(MIDI_HEADERS + 4)), 6)?;
+        for import in [8, 14] {
+            a.push(64)?;
+            a.push(l.at(MIDI_HEADERS) as i32)?;
+            a.push(handle)?;
+            a.call(l.import(import))?;
+        }
+        a.push(handle)?;
+        a.call(l.import(15))?;
+        check_calls(a, l, 16, 7)?;
+        a.push(ebx)?;
+        a.call(l.import(1))?;
+        a.int3()
+    })
+}
+
+/// WinMM's calls return after the program's function got their messages,
+/// as on Windows 98 SE (fixtures/probe-winmm-callbacks). Disney's Math
+/// Quest with Aladdin ended with "Too many sound buffers playing" when
+/// WOM_DONE came after waveOutReset, and DX-Ball crashed when MOM_DONE
+/// came after midiStreamClose. A slow function is waited for by the resets
+/// and the closes (bits 1, 2, 4, 6 and 7), and with a time-critical caller
+/// by waveOutOpen and midiOutOpen too (bits 0 and 3), but not by
+/// midiStreamStop (bit 5).
+#[test]
+fn calls_return_after_the_function_got_their_messages() {
+    let functions = [
+        // The bits that count, and what they are.
+        (Function::Counts, false, 0xFF, 0xFF),
+        (Function::Spins, false, 0xD6, 0xD6),
+        (Function::Sleeps, false, 0xD6, 0xD6),
+        (Function::Spins, true, 0xFF, 0xDF),
+        (Function::Sleeps, true, 0xFF, 0xDF),
+    ];
+    for core in CORES {
+        for (function, critical, count, bits) in functions {
+            let files = [("T.EXE", callbacks_program(function, critical))];
+            let mut cpu = machine("callbacks", core, &files, |_| {});
+            run_to_exit(&mut cpu, 20_000, |_| {});
+            let log = printed(&cpu);
+            let got = cpu.errorlevel & count;
+            assert_eq!(got, bits, "{core:?} {function:?} {critical}: {log:?}");
+        }
+    }
+}
+
+/// waveOutReset with three blocks, whose function calls waveOutReset
+/// itself at its first WOM_DONE. The exit code has bit 0 if the inner
+/// reset returned after the calls for the other two, and bit 1 if the
+/// outer one returned after the function did.
+fn reset_in_function_program() -> Vec<u8> {
+    const HANDLE: u32 = 0x04;
+    const DONE: u32 = 0x08;
+    const LEFT: u32 = 0x0C;
+    const FORMAT: u32 = 0x10;
+    const HEADERS: u32 = 0x40;
+    const SAMPLES: u32 = 0x100;
+    let mut data = vec![0u8; SAMPLES as usize + 44100];
+    for (i, w) in PCM.iter().enumerate() {
+        put(&mut data, FORMAT as usize + 4 * i, &w.to_le_bytes());
+    }
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.dll", &["Sleep", "ExitProcess"]),
+        (
+            "WINMM.dll",
+            &[
+                "waveOutOpen",
+                "waveOutPrepareHeader",
+                "waveOutWrite",
+                "waveOutReset",
+            ],
+        ),
+    ];
+    program(imports, &data, |a, l| {
+        let mut start = a.create_label();
+        let mut end = a.create_label();
+        a.xor(ebx, ebx)?;
+        a.call(start)?;
+        // WOM_DONE.
+        a.cmp(dword_ptr(esp + 8), 0x3BD)?;
+        a.jne(end)?;
+        a.inc(dword_ptr(l.at(DONE)))?;
+        a.cmp(dword_ptr(l.at(DONE)), 1)?;
+        a.jne(end)?;
+        a.push(dword_ptr(l.at(HANDLE)))?;
+        a.call(l.import(5))?;
+        a.mov(eax, dword_ptr(l.at(DONE)))?;
+        a.mov(dword_ptr(l.at(LEFT)), eax)?;
+        a.set_label(&mut end)?;
+        a.ret_1(20)?;
+        a.set_label(&mut start)?;
+        a.pop(esi)?;
+        a.push(0x3_0000)?;
+        a.push(0)?;
+        a.push(esi)?;
+        let format = l.at(FORMAT) as i32;
+        call(a, l.import(2), &[l.at(HANDLE) as i32, -1, format])?;
+        for i in 0..3 {
+            let header = HEADERS + 32 * i;
+            a.mov(dword_ptr(l.at(header)), l.at(SAMPLES) as i32)?;
+            a.mov(dword_ptr(l.at(header + 4)), 44100)?;
+            for import in [3, 4] {
+                a.push(32)?;
+                a.push(l.at(header) as i32)?;
+                a.push(dword_ptr(l.at(HANDLE)))?;
+                a.call(l.import(import))?;
+            }
+        }
+        a.push(dword_ptr(l.at(HANDLE)))?;
+        a.call(l.import(5))?;
+        a.mov(eax, dword_ptr(l.at(LEFT)))?;
+        check_eax(a, 3, 0)?;
+        a.mov(eax, dword_ptr(l.at(DONE)))?;
+        check_eax(a, 3, 1)?;
+        a.push(ebx)?;
+        a.call(l.import(1))?;
+        a.int3()
+    })
+}
+
+/// A reset in the function makes the calls for the other blocks before it
+/// returns, as on Windows 98 SE (fixtures/probe-winmm-callbacks).
+#[test]
+fn a_reset_in_the_function_makes_the_calls_that_are_left() {
+    for core in CORES {
+        let files = [("T.EXE", reset_in_function_program())];
+        let mut cpu = machine("reset_in_function", core, &files, |_| {});
+        run_to_exit(&mut cpu, 20_000, |_| {});
+        assert_eq!(cpu.errorlevel, 3, "{core:?}: {:?}", printed(&cpu));
+    }
+}
+
+/// waveOutReset while a timer's function waits for an event that the
+/// caller sets after the reset. The exit code has bit 0 if the function
+/// was still waiting then, bit 1 if the reset gave no error, and bit 2 if
+/// the timer's function went on after the event.
+fn reset_in_timer_program() -> Vec<u8> {
+    const HANDLE: u32 = 0x04;
+    const EVENT: u32 = 0x08;
+    const IN_TIMER: u32 = 0x0C;
+    const FORMAT: u32 = 0x10;
+    const HEADER: u32 = 0x40;
+    const SAMPLES: u32 = 0x100;
+    let mut data = vec![0u8; SAMPLES as usize + 44100];
+    for (i, w) in PCM.iter().enumerate() {
+        put(&mut data, FORMAT as usize + 4 * i, &w.to_le_bytes());
+    }
+    let imports: &[(&str, &[&str])] = &[
+        (
+            "KERNEL32.dll",
+            &[
+                "Sleep",
+                "ExitProcess",
+                "CreateEventA",
+                "SetEvent",
+                "WaitForSingleObject",
+            ],
+        ),
+        (
+            "WINMM.dll",
+            &[
+                "waveOutOpen",
+                "waveOutPrepareHeader",
+                "waveOutWrite",
+                "waveOutReset",
+                "timeSetEvent",
+            ],
+        ),
+    ];
+    program(imports, &data, |a, l| {
+        let mut start = a.create_label();
+        let mut timer = a.create_label();
+        a.xor(ebx, ebx)?;
+        a.call(start)?;
+        a.ret_1(20)?;
+        a.set_label(&mut start)?;
+        a.pop(esi)?;
+        a.call(timer)?;
+        a.inc(dword_ptr(l.at(IN_TIMER)))?;
+        a.push(-1)?;
+        a.push(dword_ptr(l.at(EVENT)))?;
+        a.call(l.import(4))?;
+        a.inc(dword_ptr(l.at(IN_TIMER)))?;
+        a.ret_1(20)?;
+        a.set_label(&mut timer)?;
+        a.pop(edi)?;
+        call(a, l.import(2), &[0, 0, 0, 0])?;
+        a.mov(dword_ptr(l.at(EVENT)), eax)?;
+        a.push(0x3_0000)?;
+        a.push(0)?;
+        a.push(esi)?;
+        let format = l.at(FORMAT) as i32;
+        call(a, l.import(5), &[l.at(HANDLE) as i32, -1, format])?;
+        a.mov(dword_ptr(l.at(HEADER)), l.at(SAMPLES) as i32)?;
+        a.mov(dword_ptr(l.at(HEADER + 4)), 44100)?;
+        for import in [6, 7] {
+            a.push(32)?;
+            a.push(l.at(HEADER) as i32)?;
+            a.push(dword_ptr(l.at(HANDLE)))?;
+            a.call(l.import(import))?;
+        }
+        a.push(0)?;
+        a.push(0)?;
+        a.push(edi)?;
+        call(a, l.import(9), &[5, 1])?;
+        call(a, l.import(0), &[50])?;
+        a.push(dword_ptr(l.at(HANDLE)))?;
+        a.call(l.import(8))?;
+        check_eax(a, 0, 1)?;
+        a.mov(eax, dword_ptr(l.at(IN_TIMER)))?;
+        check_eax(a, 1, 0)?;
+        a.push(dword_ptr(l.at(EVENT)))?;
+        a.call(l.import(3))?;
+        call(a, l.import(0), &[50])?;
+        a.mov(eax, dword_ptr(l.at(IN_TIMER)))?;
+        check_eax(a, 2, 2)?;
+        a.push(ebx)?;
+        a.call(l.import(1))?;
+        a.int3()
+    })
+}
+
+/// A reset doesn't wait for a timer's function that waits: on Windows 98
+/// SE that one runs on another thread than the device's
+/// (fixtures/probe-winmm-callbacks), so the two can't wait for each
+/// other.
+#[test]
+fn a_reset_does_not_wait_for_a_timers_function() {
+    for core in CORES {
+        let files = [("T.EXE", reset_in_timer_program())];
+        let mut cpu = machine("reset_in_timer", core, &files, |_| {});
+        run_to_exit(&mut cpu, 20_000, |_| {});
+        assert_eq!(cpu.errorlevel, 7, "{core:?}: {:?}", printed(&cpu));
+    }
+}
+
+/// waveOutReset and waveOutClose return when the thread of the functions
+/// has ended, as it has while the DLLs' entry points run at the process's
+/// end. Here the function ends it, at WOM_OPEN or at the WOM_DONE that
+/// waveOutReset waits for. The exit code is 2 after both calls.
+#[test]
+fn a_reset_does_not_wait_for_a_thread_that_ended() {
+    const WOM_OPEN: i32 = 0x3BB;
+    const WOM_DONE: i32 = 0x3BD;
+    for core in CORES {
+        for message in [WOM_OPEN, WOM_DONE] {
+            let files = [("T.EXE", ends_its_thread_program(message))];
+            let mut cpu = machine("reset_thread_ended", core, &files, |_| {});
+            run_to_exit(&mut cpu, 20_000, |_| {});
+            let log = printed(&cpu);
+            assert_eq!(cpu.errorlevel, 2, "{core:?} {message:#x}: {log:?}");
+        }
+    }
+}
+
+/// The program of the test above, whose function ends its thread at
+/// `message`.
+fn ends_its_thread_program(message: i32) -> Vec<u8> {
+    const HANDLE: u32 = 0x04;
+    const FORMAT: u32 = 0x10;
+    const HEADER: u32 = 0x40;
+    const SAMPLES: u32 = 0x100;
+    let mut data = vec![0u8; SAMPLES as usize + 44100];
+    for (i, w) in PCM.iter().enumerate() {
+        put(&mut data, FORMAT as usize + 4 * i, &w.to_le_bytes());
+    }
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.dll", &["Sleep", "ExitProcess", "ExitThread"]),
+        (
+            "WINMM.dll",
+            &[
+                "waveOutOpen",
+                "waveOutReset",
+                "waveOutClose",
+                "waveOutPrepareHeader",
+                "waveOutWrite",
+            ],
+        ),
+    ];
+    program(imports, &data, |a, l| {
+        let mut start = a.create_label();
+        a.xor(ebx, ebx)?;
+        a.call(start)?;
+        let mut other = a.create_label();
+        a.cmp(dword_ptr(esp + 8), message)?;
+        a.jne(other)?;
+        a.push(0)?;
+        a.call(l.import(2))?;
+        a.set_label(&mut other)?;
+        a.ret_1(20)?;
+        a.set_label(&mut start)?;
+        a.pop(esi)?;
+        a.push(0x3_0000)?;
+        a.push(0)?;
+        a.push(esi)?;
+        let format = l.at(FORMAT) as i32;
+        call(a, l.import(3), &[l.at(HANDLE) as i32, -1, format])?;
+        a.mov(dword_ptr(l.at(HEADER)), l.at(SAMPLES) as i32)?;
+        a.mov(dword_ptr(l.at(HEADER + 4)), 44100)?;
+        for import in [6, 7] {
+            a.push(32)?;
+            a.push(l.at(HEADER) as i32)?;
+            a.push(dword_ptr(l.at(HANDLE)))?;
+            a.call(l.import(import))?;
+        }
+        call(a, l.import(0), &[50])?;
+        for import in [4, 5] {
+            a.push(dword_ptr(l.at(HANDLE)))?;
+            a.call(l.import(import))?;
+            a.inc(ebx)?;
+        }
+        a.push(ebx)?;
+        a.call(l.import(1))?;
+        a.int3()
+    })
+}
+
 const CD_COMMANDS: [&str; 8] = [
     "open cdaudio alias cd",
     "set cd time format tmsf",
@@ -733,6 +1252,205 @@ fn mci_plays_an_audio_track_of_a_cd_image() {
     }
 }
 
+/// mciExecute shows a command's error in a message box named after the
+/// command's device, and returns FALSE once it is closed; a command that
+/// works shows none (fixtures/probe-mciexecute). A timer's callback notes
+/// the box's caption and text, and ends it.
+#[test]
+fn mci_execute_shows_the_error_in_a_box() {
+    const BAD: u32 = 0x00;
+    const GOOD: u32 = 0x20;
+    const CAPTION: u32 = 0x40;
+    const TEXT: u32 = 0x80;
+    let mut data = vec![0u8; 0x100];
+    put(&mut data, BAD as usize, b"play \"no music\" from 5");
+    put(&mut data, GOOD as usize, b"close all");
+    let imports: &[(&str, &[&str])] = &[
+        (
+            "USER32.dll",
+            &[
+                "SetTimer",
+                "KillTimer",
+                "GetActiveWindow",
+                "GetWindowTextA",
+                "GetDlgItemTextA",
+                "EndDialog",
+            ],
+        ),
+        ("WINMM.dll", &["mciExecute"]),
+        (
+            "KERNEL32.dll",
+            &["GetStdHandle", "WriteFile", "ExitProcess"],
+        ),
+    ];
+    let image = program(imports, &data, |a, l| {
+        let mut boxed = a.create_label();
+        a.call(boxed)?;
+        // The timer's callback, whose address the call pushes.
+        a.push(ebx)?;
+        a.push(dword_ptr(esp + 16))?;
+        a.push(0)?;
+        a.call(l.import(1))?;
+        a.call(l.import(2))?;
+        a.mov(ebx, eax)?;
+        a.push(0x40)?;
+        a.push(l.at(CAPTION) as i32)?;
+        a.push(ebx)?;
+        a.call(l.import(3))?;
+        a.push(0x80)?;
+        a.push(l.at(TEXT) as i32)?;
+        a.push(0xFFFF)?;
+        a.push(ebx)?;
+        a.call(l.import(4))?;
+        a.push(1)?;
+        a.push(ebx)?;
+        a.call(l.import(5))?;
+        a.pop(ebx)?;
+        a.ret_1(16)?;
+        a.set_label(&mut boxed)?;
+        a.pop(eax)?;
+        a.push(eax)?;
+        a.push(100)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.call(l.import(0))?;
+        call(a, l.import(6), &[l.at(BAD) as i32])?;
+        a.mov(esi, eax)?;
+        call(a, l.import(6), &[l.at(GOOD) as i32])?;
+        // 1 for the good command, and 2 if the bad one gave anything.
+        a.lea(esi, dword_ptr(eax + esi * 2))?;
+        call(a, l.import(7), &[STD_OUTPUT_HANDLE])?;
+        a.push(0)?;
+        a.push(l.at(0xFC) as i32)?;
+        a.push(0xC0)?;
+        a.push(l.at(CAPTION) as i32)?;
+        a.push(eax)?;
+        a.call(l.import(8))?;
+        a.push(esi)?;
+        a.call(l.import(9))?;
+        a.int3()
+    });
+    let mut cpu = machine("mci_execute", CORES[0], &[("T.EXE", image)], |_| {});
+    run_to_exit(&mut cpu, 5_000, |_| {});
+    let text = printed(&cpu);
+    assert_eq!(cpu.errorlevel, 1, "{text:?}");
+    assert!(text.starts_with("no music"), "{text:?}");
+    let error = "MMSYSTEM263 This is not a registered MCI device.";
+    assert!(text.contains(error), "{text:?}");
+}
+
+/// mciExecute returns TRUE for a play it waited for, as for any command
+/// that works: it gave the 0 that mciSendStringA returns after the wait.
+#[test]
+fn mci_execute_returns_true_after_a_play_it_waits_for() {
+    // A tenth of a second of silence, in IN.WAV's format.
+    let mut wave = riff_in();
+    wave.truncate(40);
+    wave.extend(1102u32.to_le_bytes());
+    wave.resize(44 + 1102, 0x80);
+    put(&mut wave, 4, &(36 + 1102u32).to_le_bytes());
+    let mut data = vec![0u8; 0x20];
+    put(&mut data, 0, b"play s.wav wait");
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.dll", &["ExitProcess"]),
+        ("WINMM.dll", &["mciExecute"]),
+    ];
+    let image = program(imports, &data, |a, l| {
+        call(a, l.import(1), &[l.at(0) as i32])?;
+        a.push(eax)?;
+        a.call(l.import(0))?;
+        a.int3()
+    });
+    let files = [("T.EXE", image), ("S.WAV", wave)];
+    let mut cpu = machine("mci_execute_wait", CORES[0], &files, |_| {});
+    run_to_exit(&mut cpu, 5_000, |_| {});
+    assert_eq!(cpu.errorlevel, 1);
+}
+
+/// mciExecute's box comes up in a program that doesn't import USER32, as
+/// Windows' WINMM imports it: the call of MessageBoxA faulted. Another
+/// thread ends the program with 5 while the box is open; it would end
+/// with 6 if mciExecute returned.
+#[test]
+fn mci_execute_shows_its_box_without_user32() {
+    let mut data = vec![0u8; 0x20];
+    put(&mut data, 0, b"frobnicate cdaudio");
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.dll", &["CreateThread", "Sleep", "ExitProcess"]),
+        ("WINMM.dll", &["mciExecute"]),
+    ];
+    let image = program(imports, &data, |a, l| {
+        // CreateThread's last three arguments, then its start address,
+        // which the call pushes: the code after it, the thread's.
+        a.push(0)?;
+        a.push(0)?;
+        a.push(0)?;
+        let mut start = a.create_label();
+        a.call(start)?;
+        call(a, l.import(1), &[200])?;
+        call(a, l.import(2), &[5])?;
+        a.int3()?;
+        a.set_label(&mut start)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.call(l.import(0))?;
+        call(a, l.import(3), &[l.at(0) as i32])?;
+        call(a, l.import(2), &[6])?;
+        a.int3()
+    });
+    let files = [("T.EXE", image)];
+    let mut cpu = machine("mci_execute_no_user32", CORES[0], &files, |_| {});
+    run_to_exit(&mut cpu, 5_000, |_| {});
+    assert_eq!(cpu.errorlevel, 5);
+}
+
+/// A play from the data track plays from the next audio track, one with
+/// no audio before its end plays nothing and leaves the position at its
+/// end, and a play or a seek from before 00:02:00 is out of range, as
+/// Windows 98 SE's MCICDA does with Test Drive: Off-Road 3's disc
+/// (#3564's probe). The game picks its menu song from every track, the
+/// data track included.
+#[test]
+fn mci_plays_skip_the_data_track() {
+    const COMMANDS: [&str; 12] = [
+        "open cdaudio alias cd",
+        "set cd time format msf",
+        "play cd from 00:00:00 to 00:02:01",
+        "seek cd to 00:00:00",
+        "set cd time format tmsf",
+        "play cd from 1 to 2",
+        "status cd mode",
+        "status cd position",
+        "play cd from 1",
+        "status cd mode",
+        "status cd position",
+        "close cd",
+    ];
+    for core in CORES {
+        let dir = cdimage::scratch("winmm_cd_data");
+        let iso = cdimage::iso("TESTDISC", &[cdimage::file("A.TXT", b"a")]);
+        let cue = cdimage::mixed_disc(&dir, &iso, 375);
+        let program = cd_program(&COMMANDS);
+        let mut cpu = machine("cd_data", core, &[("T.EXE", program)], |cpu| {
+            let options = MountOptions::default();
+            cpu.bus.mount_drive(3, &cue, options, false).unwrap();
+        });
+        let mut data_played = false;
+        run_to_exit(&mut cpu, 20_000, |cpu| {
+            let player = &cpu.bus.cdaudio;
+            data_played |= player.state() == PlayState::Playing && player.track() == Some(1);
+        });
+        let text = printed(&cpu);
+        // The exit code's low byte: the two calls from 00:00:00 failed.
+        assert_eq!(cpu.errorlevel, 0xF3, "{core:?}: {text:?}");
+        assert!(!data_played, "{core:?}: the drive played the data track");
+        let lines: Vec<&str> = text.lines().collect();
+        // 200 ms is 15 of the 75 frames a second.
+        let want = ["stopped", "02:00:00:00", "playing", "02:00:00:15"];
+        assert_eq!(lines, want, "{core:?}");
+    }
+}
+
 /// A track's length runs to the next track's start, the pregap between
 /// them included, and the last track's and the disc's stop a frame short
 /// of the lead-out, as Windows 98 SE gives them from the table of
@@ -783,6 +1501,52 @@ fn mci_track_lengths_are_windows_98s() {
             want.iter().map(String::as_str).collect::<Vec<_>>(),
             "{core:?}"
         );
+    }
+}
+
+/// A data track after an audio track is left out, with the tracks after
+/// it, as Windows 98 SE leaves out a CD-Extra disc's second session: the
+/// disc has the tracks before it, and ends at its start. A play from the
+/// left-out track, named in TMSF, is out of range, where a listed data
+/// track with no audio after it would play nothing and return 0.
+#[test]
+fn mci_leaves_out_a_data_track_after_audio() {
+    const COMMANDS: [&str; 7] = [
+        "open cdaudio alias cd",
+        "set cd time format msf",
+        "status cd number of tracks",
+        "status cd length",
+        "set cd time format tmsf",
+        "play cd from 3",
+        "close cd",
+    ];
+    for core in CORES {
+        let dir = cdimage::scratch("winmm_cd_extra");
+        let iso = cdimage::iso("TESTDISC", &[cdimage::file("A.TXT", b"a")]);
+        let data = (iso.len() / 2048) as u32;
+        // Five seconds of audio in track 2, then a data track after a
+        // 2-second pregap.
+        let cue = cdimage::mixed_disc(&dir, &iso, 375);
+        fs::write(dir.join("TRACK3.BIN"), cdimage::mode1_2352(&iso)).unwrap();
+        let mut sheet = fs::read_to_string(&cue).unwrap();
+        sheet.push_str(
+            "FILE \"TRACK3.BIN\" BINARY\r\n  TRACK 03 MODE1/2352\r\n    PREGAP 00:02:00\r\n    INDEX 01 00:00:00\r\n",
+        );
+        fs::write(&cue, sheet).unwrap();
+        let mut cpu = machine("cd_extra", core, &[("T.EXE", cd_program(&COMMANDS))], |cpu| {
+            let options = MountOptions::default();
+            cpu.bus.mount_drive(3, &cue, options, false).unwrap();
+        });
+        run_to_exit(&mut cpu, 20_000, |_| {});
+        let text = printed(&cpu);
+        // Every string but the play works.
+        assert_eq!(cpu.errorlevel, 0x5F, "{core:?}: {text:?}");
+        let msf = |s: u32| format!("{:02}:{:02}:{:02}", s / 4500, s / 75 % 60, s % 75);
+        let lines: Vec<&str> = text.lines().collect();
+        // Track 3 starts at data + 150 + 375 + 150; the disc runs to a
+        // frame before it.
+        let length = msf(data + 150 + 375 + 150 - 1);
+        assert_eq!(lines, ["2", length.as_str()], "{core:?}");
     }
 }
 
@@ -843,6 +1607,507 @@ fn mci_seeks_and_plays_a_cd_without_parameters() {
         });
         run_to_exit(&mut cpu, 20_000, |_| {});
         assert_eq!(cpu.errorlevel, 0x3F, "{core:?}: {:?}", printed(&cpu));
+    }
+}
+
+/// What MCIAVI's "info" answers, as Windows 98 SE's did in
+/// fixtures/probe-mciavi-info-version, with the error each command
+/// gives and the text it returns (None: not checked). The Magic School
+/// Bus Explores Inside the Earth stops with "Use Video for Windows 1.1
+/// or greater" unless "info avivideo version" answers. With a file
+/// open, "window text" gives the window's caption (Microsoft's MCI
+/// reference), and MPEGVideo keeps the other devices' keywords.
+#[test]
+fn avivideo_info_answers_as_windows_98s() {
+    const COMMANDS: [(&str, i32, Option<&str>); 18] = [
+        ("info avivideo version", 0, Some("4.03.1998")),
+        ("info avivideo product", 0, Some("Video for Windows")),
+        ("open avivideo alias v", 0, None),
+        ("info v version", 0, Some("4.03.1998")),
+        ("info v file", 274, Some("")),
+        ("info v window text", 274, Some("")),
+        ("info v usage", 274, Some("")),
+        ("info v upc", 290, Some("")),
+        ("info v identity", 290, Some("")),
+        ("close v", 0, Some("")),
+        ("info waveaudio version", 259, Some("")),
+        ("info waveaudio upc version", 259, Some("")),
+        ("open C:\\CLIP.AVI alias c", 0, None),
+        ("info c file", 0, Some("C:\\CLIP.AVI")),
+        ("info c window text", 0, Some("CLIP.AVI")),
+        ("close c", 0, Some("")),
+        ("info mpegvideo version", 259, Some("")),
+        ("info mpegvideo window text", 259, Some("")),
+    ];
+    const RET: u32 = 0x480;
+    const CRLF: u32 = 0x4C0;
+    const BANG: u32 = 0x4C4;
+    const WRITTEN: u32 = 0x4C8;
+    let mut data = vec![0u8; 0x4D0];
+    for (i, (command, _, _)) in COMMANDS.iter().enumerate() {
+        put(&mut data, i * 0x40, command.as_bytes());
+    }
+    put(&mut data, CRLF as usize, b"\r\n");
+    put(&mut data, BANG as usize, b"!");
+    let imports: &[(&str, &[&str])] = &[
+        (
+            "KERNEL32.dll",
+            &["ExitProcess", "GetStdHandle", "WriteFile", "lstrlenA"],
+        ),
+        ("WINMM.dll", &["mciSendStringA"]),
+        // MCIAVI opens with USER32's and GDI32's help.
+        ("USER32.dll", &["GetDesktopWindow"]),
+        ("GDI32.dll", &["GetPixel"]),
+    ];
+    let exe = program(imports, &data, |a, l| {
+        a.xor(ebx, ebx)?;
+        call(a, l.import(1), &[STD_OUTPUT_HANDLE])?;
+        a.mov(edi, eax)?;
+        for (i, &(_, error, _)) in COMMANDS.iter().enumerate() {
+            let args = [l.at(i as u32 * 0x40) as i32, l.at(RET) as i32, 64, 0];
+            call(a, l.import(4), &args)?;
+            // A wrong error counts, and its line starts with '!'.
+            let mut right = a.create_label();
+            a.cmp(eax, error)?;
+            a.je(right)?;
+            a.inc(ebx)?;
+            a.push(0)?;
+            a.push(l.at(WRITTEN) as i32)?;
+            a.push(1)?;
+            a.push(l.at(BANG) as i32)?;
+            a.push(edi)?;
+            a.call(l.import(2))?;
+            a.set_label(&mut right)?;
+            call(a, l.import(3), &[l.at(RET) as i32])?;
+            for (text, len) in [(l.at(RET) as i32, None), (l.at(CRLF) as i32, Some(2))] {
+                a.push(0)?;
+                a.push(l.at(WRITTEN) as i32)?;
+                match len {
+                    Some(n) => a.push(n)?,
+                    None => a.push(eax)?,
+                }
+                a.push(text)?;
+                a.push(edi)?;
+                a.call(l.import(2))?;
+            }
+        }
+        a.push(ebx)?;
+        a.call(l.import(0))?;
+        a.int3()
+    });
+    let files = [("T.EXE", exe), ("CLIP.AVI", avi_clip())];
+    let mut cpu = machine("avinfo", CoreMode::Normal, &files, |_| {});
+    run_to_exit(&mut cpu, 20_000, |_| {});
+    let text = printed(&cpu);
+    assert_eq!(cpu.errorlevel, 0, "{text:?}");
+    let lines: Vec<&str> = text.lines().collect();
+    assert_eq!(lines.len(), COMMANDS.len(), "{text:?}");
+    for (line, (command, _, answer)) in lines.iter().zip(COMMANDS) {
+        if let Some(answer) = answer {
+            assert_eq!(*line, answer, "{command}: {text:?}");
+        }
+    }
+}
+
+/// Where "put ... window at" moves AVIVideo's window, as Windows 98 SE's
+/// MCIAVI did in fixtures/probe-mciavi-put-window: a width or height of 0
+/// keeps the window's own, "where ... window" gives the window's place
+/// on the screen, also for a child, and the put shows the window. Close
+/// Combat puts its films' window "at 237 158 0 0" and showed nothing.
+#[test]
+fn avivideo_put_window_keeps_a_size_of_0() {
+    put_commands(
+        "aviput",
+        "child",
+        &[
+            ("where c window", 0, "10 20 32 32"),
+            ("put c window at 237 158 0 0", 0, ""),
+            ("where c window", 0, "247 178 32 32"),
+            ("put c window at 20 30 0 50", 0, ""),
+            ("where c window", 0, "30 50 32 50"),
+            ("put c window at 40 50 60 0", 0, ""),
+            ("where c window", 0, "50 70 60 50"),
+        ],
+    );
+}
+
+/// "put ... window client" gives AVIVideo's client area the place and
+/// size, and without a rectangle the picture's size where the window is;
+/// "put ... client" alone does nothing. Mayday: Conflict Earth puts its
+/// intro's films with "client". The window is a child with a caption,
+/// whose frame is 3 pixels wide and 22 high at the top, as in the second
+/// group of fixtures/probe-mciavi-put-window's
+/// results-client-win98se-86box.txt.
+#[test]
+fn avivideo_put_window_client_places_the_client_area() {
+    put_commands(
+        "aviputclient",
+        "1086324736",
+        &[
+            ("put c window client at 100 50 64 48", 0, ""),
+            ("where c window", 0, "107 48 70 73"),
+            ("put c window at 20 30 64 48", 0, ""),
+            ("where c window", 0, "30 50 64 48"),
+            ("put c window client at 30 40 0 0", 0, ""),
+            ("where c window", 0, "37 38 64 48"),
+            ("put c client window at 50 60 70 40", 0, ""),
+            ("where c window", 0, "57 58 76 65"),
+            ("put c window client", 0, ""),
+            ("where c window", 0, "57 58 38 57"),
+            ("put c client at 60 70 72 44", 273, ""),
+            ("where c window", 0, "57 58 38 57"),
+        ],
+    );
+}
+
+/// Opens an AVI file of 32 by 32 as `c`, in a window of `style`, and
+/// sends MCI the `commands`, which have to give the errors and answers
+/// beside them. The window's parent is a popup at (10, 20) with no
+/// frame, so its client area starts there. The exit code is the number
+/// of wrong errors, and 100 more if the window isn't visible at the end.
+fn put_commands(test: &str, style: &str, commands: &[(&str, i32, &str)]) {
+    const OPEN_FORMAT: u32 = 0x400;
+    const STATIC: u32 = 0x440;
+    const RET: u32 = 0x480;
+    const CRLF: u32 = 0x4C0;
+    const BANG: u32 = 0x4C4;
+    const WRITTEN: u32 = 0x4C8;
+    const WS_POPUP_VISIBLE: i32 = 0x9000_0000_u32 as i32;
+    const GW_CHILD: i32 = 5;
+    // Each command has 0x40 bytes, the open command the first.
+    assert!(commands.len() < 16 && commands.iter().all(|c| c.0.len() < 0x40));
+    let mut data = vec![0u8; 0x4D0];
+    for (i, (command, _, _)) in commands.iter().enumerate() {
+        put(&mut data, (i + 1) * 0x40, command.as_bytes());
+    }
+    let open = format!("open C:\\CLIP.AVI alias c parent %lu style {style}\0");
+    put(&mut data, OPEN_FORMAT as usize, open.as_bytes());
+    put(&mut data, STATIC as usize, b"Static\0");
+    put(&mut data, CRLF as usize, b"\r\n");
+    put(&mut data, BANG as usize, b"!");
+    let imports: &[(&str, &[&str])] = &[
+        (
+            "KERNEL32.dll",
+            &["ExitProcess", "GetStdHandle", "WriteFile", "lstrlenA"],
+        ),
+        ("WINMM.dll", &["mciSendStringA"]),
+        (
+            "USER32.dll",
+            &["CreateWindowExA", "wsprintfA", "GetWindow", "IsWindowVisible"],
+        ),
+        ("GDI32.dll", &["GetPixel"]),
+    ];
+    let exe = program(imports, &data, |a, l| {
+        a.xor(ebx, ebx)?;
+        call(a, l.import(1), &[STD_OUTPUT_HANDLE])?;
+        a.mov(edi, eax)?;
+        let parent = [0, l.at(STATIC) as i32, 0, WS_POPUP_VISIBLE, 10, 20, 200, 150, 0, 0, 0, 0];
+        call(a, l.import(5), &parent)?;
+        a.mov(esi, eax)?;
+        // The open command, with the parent's handle.
+        a.push(esi)?;
+        a.push(l.at(OPEN_FORMAT) as i32)?;
+        a.push(l.at(0) as i32)?;
+        a.call(l.import(6))?;
+        a.add(esp, 12)?;
+        let errors = [0].into_iter().chain(commands.iter().map(|c| c.1));
+        for (i, error) in errors.enumerate() {
+            let args = [l.at(i as u32 * 0x40) as i32, l.at(RET) as i32, 64, 0];
+            call(a, l.import(4), &args)?;
+            // A wrong error counts, and its line starts with '!'.
+            let mut right = a.create_label();
+            a.cmp(eax, error)?;
+            a.je(right)?;
+            a.inc(ebx)?;
+            a.push(0)?;
+            a.push(l.at(WRITTEN) as i32)?;
+            a.push(1)?;
+            a.push(l.at(BANG) as i32)?;
+            a.push(edi)?;
+            a.call(l.import(2))?;
+            a.set_label(&mut right)?;
+            call(a, l.import(3), &[l.at(RET) as i32])?;
+            for (text, len) in [(l.at(RET) as i32, None), (l.at(CRLF) as i32, Some(2))] {
+                a.push(0)?;
+                a.push(l.at(WRITTEN) as i32)?;
+                match len {
+                    Some(n) => a.push(n)?,
+                    None => a.push(eax)?,
+                }
+                a.push(text)?;
+                a.push(edi)?;
+                a.call(l.import(2))?;
+            }
+        }
+        // The device's window, the parent's child, is visible.
+        a.push(GW_CHILD)?;
+        a.push(esi)?;
+        a.call(l.import(7))?;
+        a.push(eax)?;
+        a.call(l.import(8))?;
+        let mut visible = a.create_label();
+        a.test(eax, eax)?;
+        a.jnz(visible)?;
+        a.add(ebx, 100)?;
+        a.set_label(&mut visible)?;
+        a.push(ebx)?;
+        a.call(l.import(0))?;
+        a.int3()
+    });
+    let files = [("T.EXE", exe), ("CLIP.AVI", avi_clip())];
+    let mut cpu = machine(test, CoreMode::Normal, &files, |_| {});
+    run_to_exit(&mut cpu, 20_000, |_| {});
+    let text = printed(&cpu);
+    assert_eq!(cpu.errorlevel, 0, "{text:?}");
+    let lines: Vec<&str> = text.lines().collect();
+    assert_eq!(lines.len(), commands.len() + 1, "{text:?}");
+    for (line, (command, _, answer)) in lines[1..].iter().zip(commands) {
+        assert_eq!(line, answer, "{command}: {text:?}");
+    }
+}
+
+/// An AVI opens with "nostatic", with its device after "type" and as
+/// "avivideo!FILE", which is how Dark Seed II opens its movies. waveaudio
+/// and sequencer know none of digitalvideo's words, cdaudio finds no drive
+/// before it looks at them, and the errors are those of Windows 98 SE
+/// (fixtures/probe-mciavi-keywords). An alias can be a keyword's name,
+/// which isn't probed.
+#[test]
+fn an_avi_opens_with_nostatic() {
+    const COMMANDS: [(&str, i32); 23] = [
+        ("open C:\\CLIP.AVI type avivideo alias v nostatic", 0),
+        ("close v", 0),
+        ("open avivideo!C:\\CLIP.AVI nostatic alias v", 0),
+        ("play v from 0 to 1 wait", 0),
+        ("close v", 0),
+        ("open new type waveaudio alias w nostatic", 259),
+        ("close w", 263),
+        ("open new type waveaudio alias w style child", 259),
+        ("open new type waveaudio alias w parent 5", 259),
+        ("open new type waveaudio nostatic", 299),
+        ("open new alias w nostatic", 263),
+        ("open C:\\NONE.WAV alias w nostatic", 259),
+        ("open C:\\NONE.XYZ alias w nostatic", 263),
+        ("open C:\\NONE.WAV alias w nostatic style", 259),
+        ("open x type nodevice alias w nostatic", 263),
+        ("open sequencer alias w style child", 259),
+        ("open C:\\CLIP.AVI alias w style child", 347),
+        ("open C:\\CLIP.AVI alias w nostatic nostatic", 295),
+        ("open new type waveaudio alias w nostatic nostatic", 259),
+        ("open cdaudio alias w nostatic", 266),
+        ("open cdaudio alias w style child", 266),
+        ("open C:\\CLIP.AVI alias type nostatic", 0),
+        ("close type", 0),
+    ];
+    let mut data = vec![0u8; 0x40 * COMMANDS.len()];
+    for (i, (command, _)) in COMMANDS.iter().enumerate() {
+        put(&mut data, i * 0x40, command.as_bytes());
+    }
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.dll", &["ExitProcess"]),
+        ("WINMM.dll", &["mciSendStringA"]),
+        // MCIAVI opens with USER32's and GDI32's help.
+        ("USER32.dll", &["GetDesktopWindow"]),
+        ("GDI32.dll", &["GetPixel"]),
+    ];
+    let exe = program(imports, &data, |a, l| {
+        // The exit code is the first command that gives another error,
+        // counted from 1.
+        for (i, &(_, error)) in COMMANDS.iter().enumerate() {
+            call(a, l.import(1), &[l.at(i as u32 * 0x40) as i32, 0, 0, 0])?;
+            let mut right = a.create_label();
+            a.cmp(eax, error)?;
+            a.je(right)?;
+            a.push(i as i32 + 1)?;
+            a.call(l.import(0))?;
+            a.set_label(&mut right)?;
+        }
+        a.push(0)?;
+        a.call(l.import(0))?;
+        a.int3()
+    });
+    let files = [("T.EXE", exe), ("CLIP.AVI", avi_clip())];
+    let mut cpu = machine("avistatic", CoreMode::Normal, &files, |_| {});
+    run_to_exit(&mut cpu, 20_000, |_| {});
+    let wrong = (cpu.errorlevel as usize).checked_sub(1);
+    assert_eq!(wrong.map(|i| COMMANDS[i]), None);
+}
+
+/// What "sysinfo ... installname" answers, as Windows 98 SE's MCI did in
+/// fixtures/probe-mci-sysinfo: an open device's driver name, "all"
+/// refused, and a device type that isn't open refused.
+#[test]
+fn sysinfo_installname_answers_as_windows_98s() {
+    const COMMANDS: [(&str, i32, Option<&str>); 6] = [
+        ("open sequencer", 0, None),
+        ("sysinfo sequencer installname", 0, Some("sequencer")),
+        ("sysinfo all installname", 279, Some("")),
+        ("sysinfo cdaudio installname", 263, Some("")),
+        ("sysinfo sequencer name 1", 0, Some("sequencer")),
+        ("close sequencer", 0, Some("")),
+    ];
+    const RET: u32 = 0x200;
+    const CRLF: u32 = 0x240;
+    const WRITTEN: u32 = 0x248;
+    let mut data = vec![0u8; 0x250];
+    for (i, (command, _, _)) in COMMANDS.iter().enumerate() {
+        put(&mut data, i * 0x40, command.as_bytes());
+    }
+    put(&mut data, CRLF as usize, b"\r\n");
+    let imports: &[(&str, &[&str])] = &[
+        (
+            "KERNEL32.dll",
+            &["ExitProcess", "GetStdHandle", "WriteFile", "lstrlenA"],
+        ),
+        ("WINMM.dll", &["mciSendStringA"]),
+    ];
+    let exe = program(imports, &data, |a, l| {
+        // EBX gets a bit for each command that gives its error.
+        a.xor(ebx, ebx)?;
+        call(a, l.import(1), &[STD_OUTPUT_HANDLE])?;
+        a.mov(edi, eax)?;
+        for (i, &(_, error, _)) in COMMANDS.iter().enumerate() {
+            // An empty answer for each command, then its own.
+            a.mov(dword_ptr(l.at(RET)), 0)?;
+            let args = [l.at(i as u32 * 0x40) as i32, l.at(RET) as i32, 64, 0];
+            call(a, l.import(4), &args)?;
+            check_eax(a, error, i as u32)?;
+            call(a, l.import(3), &[l.at(RET) as i32])?;
+            for (text, len) in [(l.at(RET) as i32, None), (l.at(CRLF) as i32, Some(2))] {
+                a.push(0)?;
+                a.push(l.at(WRITTEN) as i32)?;
+                match len {
+                    Some(n) => a.push(n)?,
+                    None => a.push(eax)?,
+                }
+                a.push(text)?;
+                a.push(edi)?;
+                a.call(l.import(2))?;
+            }
+        }
+        a.push(ebx)?;
+        a.call(l.import(0))?;
+        a.int3()
+    });
+    let mut cpu = machine("sysinfo", CoreMode::Normal, &[("T.EXE", exe)], |_| {});
+    run_to_exit(&mut cpu, 20_000, |_| {});
+    let text = printed(&cpu);
+    assert_eq!(cpu.errorlevel, (1 << COMMANDS.len()) - 1, "{text:?}");
+    let lines: Vec<&str> = text.lines().collect();
+    assert_eq!(lines.len(), COMMANDS.len(), "{text:?}");
+    for (line, (command, _, answer)) in lines.iter().zip(COMMANDS) {
+        if let Some(answer) = answer {
+            assert_eq!(*line, answer, "{command}: {text:?}");
+        }
+    }
+}
+
+/// What mciSendCommandA's MCI_SYSINFO_INSTALLNAME answers, as Windows 98
+/// SE's MCI did in fixtures/probe-mci-sysinfo: an open device's driver
+/// name whatever dwNumber holds, with dwNumber left as it was, a buffer
+/// too small refused, and MCI_ALL_DEVICE_ID and an ID that isn't open
+/// refused. F1 Racing Simulation plays no CD music when the
+/// MCI_SYSINFO_INSTALLNAME of its open cdaudio device fails.
+#[test]
+fn sysinfo_installname_command_answers_as_windows_98s() {
+    const MCI_SYSINFO: i32 = 0x810;
+    const MCI_SYSINFO_INSTALLNAME: i32 = 0x800;
+    // The device ID (None: the open sequencer's), dwNumber, dwRetSize,
+    // the error and the answer.
+    const CALLS: [(Option<i32>, i32, i32, i32, &str); 6] = [
+        (None, 0, 64, 0, "sequencer"),
+        (None, 1, 64, 0, "sequencer"),
+        (None, 5, 64, 0, "sequencer"),
+        (None, 0, 2, 268, ""),
+        (Some(-1), 1, 64, 279, ""),
+        (Some(77), 1, 64, 263, ""),
+    ];
+    const OPEN: u32 = 0x00;
+    const NAME: u32 = 0x20;
+    const PARMS: u32 = 0x40;
+    const RET: u32 = 0x60;
+    const CRLF: u32 = 0xA0;
+    const WRITTEN: u32 = 0xA4;
+    let mut data = vec![0u8; 0xB0];
+    put(&mut data, OPEN as usize, b"open sequencer");
+    put(&mut data, NAME as usize, b"sequencer");
+    put(&mut data, CRLF as usize, b"\r\n");
+    let imports: &[(&str, &[&str])] = &[
+        (
+            "KERNEL32.dll",
+            &["ExitProcess", "GetStdHandle", "WriteFile", "lstrlenA"],
+        ),
+        (
+            "WINMM.dll",
+            &["mciSendStringA", "mciGetDeviceIDA", "mciSendCommandA"],
+        ),
+    ];
+    let exe = program(imports, &data, |a, l| {
+        // EBX counts what goes wrong: the open, a wrong error, a
+        // dwNumber changed.
+        a.xor(ebx, ebx)?;
+        call(a, l.import(1), &[STD_OUTPUT_HANDLE])?;
+        a.mov(edi, eax)?;
+        call(a, l.import(4), &[l.at(OPEN) as i32, 0, 0, 0])?;
+        let mut opened = a.create_label();
+        a.test(eax, eax)?;
+        a.je(opened)?;
+        a.inc(ebx)?;
+        a.set_label(&mut opened)?;
+        call(a, l.import(5), &[l.at(NAME) as i32])?;
+        a.mov(esi, eax)?;
+        for &(id, number, size, error, _) in &CALLS {
+            // An empty answer, and MCI_SYSINFO_PARMSA's dwCallback,
+            // lpstrReturn, dwRetSize, dwNumber and wDeviceType.
+            a.mov(dword_ptr(l.at(RET)), 0)?;
+            a.mov(dword_ptr(l.at(PARMS)), 0)?;
+            a.mov(dword_ptr(l.at(PARMS + 4)), l.at(RET) as i32)?;
+            a.mov(dword_ptr(l.at(PARMS + 8)), size)?;
+            a.mov(dword_ptr(l.at(PARMS + 12)), number)?;
+            a.mov(dword_ptr(l.at(PARMS + 16)), 0)?;
+            a.push(l.at(PARMS) as i32)?;
+            a.push(MCI_SYSINFO_INSTALLNAME)?;
+            a.push(MCI_SYSINFO)?;
+            match id {
+                Some(id) => a.push(id)?,
+                None => a.push(esi)?,
+            }
+            a.call(l.import(6))?;
+            let mut right = a.create_label();
+            a.cmp(eax, error)?;
+            a.je(right)?;
+            a.inc(ebx)?;
+            a.set_label(&mut right)?;
+            let mut kept = a.create_label();
+            a.cmp(dword_ptr(l.at(PARMS + 12)), number)?;
+            a.je(kept)?;
+            a.inc(ebx)?;
+            a.set_label(&mut kept)?;
+            call(a, l.import(3), &[l.at(RET) as i32])?;
+            for (text, len) in [(l.at(RET) as i32, None), (l.at(CRLF) as i32, Some(2))] {
+                a.push(0)?;
+                a.push(l.at(WRITTEN) as i32)?;
+                match len {
+                    Some(n) => a.push(n)?,
+                    None => a.push(eax)?,
+                }
+                a.push(text)?;
+                a.push(edi)?;
+                a.call(l.import(2))?;
+            }
+        }
+        a.push(ebx)?;
+        a.call(l.import(0))?;
+        a.int3()
+    });
+    let mut cpu = machine("sysinfo_cmd", CoreMode::Normal, &[("T.EXE", exe)], |_| {});
+    run_to_exit(&mut cpu, 20_000, |_| {});
+    let text = printed(&cpu);
+    assert_eq!(cpu.errorlevel, 0, "{text:?}");
+    let lines: Vec<&str> = text.lines().collect();
+    assert_eq!(lines.len(), CALLS.len(), "{text:?}");
+    for (line, expected) in lines.iter().zip(CALLS) {
+        assert_eq!(*line, expected.4, "{expected:?}: {text:?}");
     }
 }
 
@@ -1720,6 +2985,150 @@ fn avi_clip_of(colors: &[[u8; 3]; 2], palette: &[[u8; 3]]) -> Vec<u8> {
     out
 }
 
+/// An indexed AVI of one 8-by-4 Video 1 frame, red on the left and
+/// green on the right, with one solid block of each RGB555 color.
+fn rgb555_avi() -> Vec<u8> {
+    fn chunk(tag: &[u8; 4], bytes: &[u8]) -> Vec<u8> {
+        let mut out = tag.to_vec();
+        out.extend_from_slice(&(bytes.len() as u32).to_le_bytes());
+        out.extend_from_slice(bytes);
+        out
+    }
+
+    let mut avih = [0; 56];
+    put(&mut avih, 0, &100_000u32.to_le_bytes());
+    put(&mut avih, 12, &16u32.to_le_bytes());
+    put(&mut avih, 16, &1u32.to_le_bytes());
+    put(&mut avih, 24, &1u32.to_le_bytes());
+    put(&mut avih, 32, &8u32.to_le_bytes());
+    put(&mut avih, 36, &4u32.to_le_bytes());
+    let mut strh = [0; 56];
+    put(&mut strh, 0, b"vidsMSVC");
+    put(&mut strh, 20, &1u32.to_le_bytes());
+    put(&mut strh, 24, &10u32.to_le_bytes());
+    put(&mut strh, 32, &1u32.to_le_bytes());
+    let mut format = [0; 40];
+    put(&mut format, 0, &40u32.to_le_bytes());
+    put(&mut format, 4, &8u32.to_le_bytes());
+    put(&mut format, 8, &4u32.to_le_bytes());
+    put(&mut format, 12, &[1, 0, 16, 0]);
+    put(&mut format, 16, b"CRAM");
+    put(&mut format, 20, &64u32.to_le_bytes());
+    let mut strl = b"strl".to_vec();
+    strl.extend(chunk(b"strh", &strh));
+    strl.extend(chunk(b"strf", &format));
+    let mut hdrl = b"hdrl".to_vec();
+    hdrl.extend(chunk(b"avih", &avih));
+    hdrl.extend(chunk(b"LIST", &strl));
+    let mut movi = b"movi".to_vec();
+    movi.extend(chunk(b"00dc", &[0x00, 0xFC, 0xE0, 0x83, 0, 0]));
+    let idx = *b"00dc\x10\0\0\0\x04\0\0\0\x06\0\0\0";
+    let mut body = b"AVI ".to_vec();
+    body.extend(chunk(b"LIST", &hdrl));
+    body.extend(chunk(b"LIST", &movi));
+    body.extend(chunk(b"idx1", &idx));
+    chunk(b"RIFF", &body)
+}
+
+/// Windows 98 SE's AVIFile gives 16-bit CRAM as RGB555 when the format
+/// pointer is null. An explicit 24-bit request still converts it.
+#[test]
+fn avifile_defaults_to_rgb555_for_16_bit_video_one() {
+    const STREAM: u32 = 12;
+    const WANTED: u32 = 16;
+    let mut data = [0; 56];
+    put(&mut data, 0, b"CLIP.AVI\0");
+    put(&mut data, WANTED as usize, &40u32.to_le_bytes());
+    put(&mut data, 20, &8u32.to_le_bytes());
+    put(&mut data, 24, &4u32.to_le_bytes());
+    put(&mut data, 28, &[1, 0, 24, 0]);
+    let exe = program(
+        &[
+            ("KERNEL32.dll", &["ExitProcess"]),
+            (
+                "AVIFIL32.dll",
+                &[
+                    "AVIFileInit",
+                    "AVIStreamOpenFromFileA",
+                    "AVIStreamGetFrameOpen",
+                    "AVIStreamGetFrame",
+                    "AVIStreamGetFrameClose",
+                    "AVIStreamRelease",
+                    "AVIFileExit",
+                ],
+            ),
+        ],
+        &data,
+        |a, l| {
+            let open_failed = a.create_label();
+            let wrong_default = a.create_label();
+            let wrong_explicit = a.create_label();
+            a.call(l.import(1))?;
+            call(
+                a,
+                l.import(2),
+                &[l.at(STREAM) as i32, l.at(0) as i32, 0x7364_6976, 0, 0, 0],
+            )?;
+            a.test(eax, eax)?;
+            a.jne(open_failed)?;
+            for (wanted, depth, failed) in [
+                (0, 16, wrong_default),
+                (l.at(WANTED) as i32, 24, wrong_explicit),
+            ] {
+                a.push(wanted)?;
+                a.push(dword_ptr(l.at(STREAM)))?;
+                a.call(l.import(3))?;
+                a.test(eax, eax)?;
+                a.je(failed)?;
+                a.mov(esi, eax)?;
+                a.push(0)?;
+                a.push(eax)?;
+                a.call(l.import(4))?;
+                a.test(eax, eax)?;
+                a.je(failed)?;
+                a.cmp(word_ptr(eax + 14), depth)?;
+                a.jne(failed)?;
+                a.cmp(dword_ptr(eax + 16), 0)?;
+                a.jne(failed)?;
+                if depth == 16 {
+                    a.cmp(word_ptr(eax + 40), 0x7C00)?;
+                    a.jne(failed)?;
+                    a.cmp(word_ptr(eax + 48), 0x03E0)?;
+                    a.jne(failed)?;
+                } else {
+                    // The RGB555 colors occupy the top five bits of
+                    // each channel in the explicit 24-bit output.
+                    a.mov(ecx, dword_ptr(eax + 40))?;
+                    a.and(ecx, 0x00F8_F8F8)?;
+                    a.cmp(ecx, 0x00F8_0000)?;
+                    a.jne(failed)?;
+                    a.mov(ecx, dword_ptr(eax + 52))?;
+                    a.and(ecx, 0x00F8_F8F8)?;
+                    a.cmp(ecx, 0x0000_F800)?;
+                    a.jne(failed)?;
+                }
+                a.push(esi)?;
+                a.call(l.import(5))?;
+            }
+            a.push(dword_ptr(l.at(STREAM)))?;
+            a.call(l.import(6))?;
+            a.call(l.import(7))?;
+            call(a, l.import(0), &[0])?;
+            for (mut label, exit) in [(open_failed, 1), (wrong_default, 2), (wrong_explicit, 3)] {
+                a.set_label(&mut label)?;
+                call(a, l.import(0), &[exit])?;
+            }
+            a.int3()
+        },
+    );
+    for core in CORES {
+        let files = [("T.EXE", exe.clone()), ("CLIP.AVI", rgb555_avi())];
+        let mut cpu = machine("avi-rgb555", core, &files, |_| {});
+        run_to_exit(&mut cpu, 1_000, |_| {});
+        assert_eq!(cpu.errorlevel, 0, "{core:?}: {:?}", printed(&cpu));
+    }
+}
+
 /// A file with the .AVI extension opens on AVIVideo, which plays it as
 /// MPEGVideo plays an MPEG-1 file.
 #[test]
@@ -1732,6 +3141,435 @@ fn avivideo_draws_its_frames_in_a_child_window() {
         let mut cpu = machine("avi", core, &files, |_| {});
         run_to_exit(&mut cpu, 20_000, |_| {});
         assert_eq!(cpu.errorlevel, 0xFF, "{core:?}: {:?}", printed(&cpu));
+    }
+}
+
+/// A video codec for `TEST`, whose frames are 32 by 32 pixels of 24 bits,
+/// uncompressed. It opens in ICMODE_DECOMPRESS alone, prefers to give
+/// pictures of another size with the rows from the top, and takes the
+/// film's own size as well.
+fn film_codec_dll() -> Vec<u8> {
+    driver_dll("TESTVID.DRV", "DriverProc", |a, _| {
+        let [mut open, mut format, mut query, mut decompress] = [(); 4].map(|_| a.create_label());
+        let [mut one, mut zero, mut refuse] = [(); 3].map(|_| a.create_label());
+        // DriverProc(id, driver, message, p1, p2).
+        let p1 = dword_ptr(esp + 16);
+        let p2 = dword_ptr(esp + 20);
+        a.mov(eax, dword_ptr(esp + 12))?;
+        a.cmp(eax, 3)?;
+        a.je(open)?;
+        a.cmp(eax, 6)?;
+        a.jbe(one)?;
+        for (message, code) in [
+            (0x400A, format),
+            (0x400B, query),
+            (0x400C, zero),
+            (0x400D, decompress),
+            (0x400E, zero),
+        ] {
+            a.cmp(eax, message)?;
+            a.je(code)?;
+        }
+        a.set_label(&mut refuse)?;
+        a.mov(eax, -1)?;
+        a.ret_1(20)?;
+        a.set_label(&mut one)?;
+        a.mov(eax, 1)?;
+        a.ret_1(20)?;
+        a.set_label(&mut zero)?;
+        a.xor(eax, eax)?;
+        a.ret_1(20)?;
+        // DRV_OPEN: with an ICOPEN, its mode has to be ICMODE_DECOMPRESS.
+        a.set_label(&mut open)?;
+        a.mov(ecx, p2)?;
+        a.jecxz(one)?;
+        a.cmp(dword_ptr(ecx + 16), 2)?;
+        a.jne(zero)?;
+        a.jmp(one)?;
+        // ICM_DECOMPRESS_GET_FORMAT.
+        a.set_label(&mut format)?;
+        a.mov(ecx, p2)?;
+        a.jecxz(zero)?;
+        a.mov(dword_ptr(ecx + 4), 64)?;
+        a.mov(dword_ptr(ecx + 8), -64)?;
+        a.jmp(zero)?;
+        // ICM_DECOMPRESS_QUERY, with or without a format for the picture.
+        a.set_label(&mut query)?;
+        a.mov(ecx, p1)?;
+        a.cmp(dword_ptr(ecx + 16), u32::from_le_bytes(*b"TEST") as i32)?;
+        a.jne(refuse)?;
+        a.mov(ecx, p2)?;
+        a.jecxz(zero)?;
+        for (at, value) in [(4i32, 32), (8, 32), (16, 0)] {
+            a.cmp(dword_ptr(ecx + at), value)?;
+            a.jne(refuse)?;
+        }
+        a.cmp(word_ptr(ecx + 14), 24)?;
+        a.jne(refuse)?;
+        a.jmp(zero)?;
+        // ICM_DECOMPRESS: the ICDECOMPRESS has the frame and the picture.
+        a.set_label(&mut decompress)?;
+        a.mov(edx, p1)?;
+        a.push(esi)?;
+        a.push(edi)?;
+        a.mov(esi, dword_ptr(edx + 8))?;
+        a.mov(edi, dword_ptr(edx + 16))?;
+        a.mov(ecx, 32 * 32 * 3)?;
+        a.rep().movsb()?;
+        a.pop(edi)?;
+        a.pop(esi)?;
+        a.jmp(zero)
+    })
+}
+
+/// AVIVideo plays a film of a codec that SYSTEM.INI names, as Mayday:
+/// Conflict Earth's intro needs of pvez32.drv: it asks the codecs in
+/// ICMODE_DECOMPRESS when none takes the film in ICMODE_FASTDECOMPRESS,
+/// as Windows 98 SE's MCIAVI does (fixtures/probe-vfw-installed-codec),
+/// and asks for the pictures in the film's size.
+#[test]
+fn avivideo_plays_a_film_of_an_installed_codec() {
+    let ini = b"[drivers32]\r\nvidc.test=testvid.drv\r\n";
+    let mut film = avi_clip();
+    // The stream header's fccHandler, and the format's biCompression.
+    for (chunk, at) in [(b"strh", 12), (b"strf", 24)] {
+        let start = film.windows(4).position(|w| w == chunk).unwrap();
+        put(&mut film, start + at, b"TEST");
+    }
+    for core in CORES {
+        let files = [
+            ("T.EXE", video_program("CLIP.AVI", None)),
+            ("CLIP.AVI", film.clone()),
+            ("TESTVID.DRV", film_codec_dll()),
+            ("WINDOWS/SYSTEM.INI", ini.to_vec()),
+        ];
+        let mut cpu = machine("avicodec", core, &files, |_| {});
+        run_to_exit(&mut cpu, 20_000, |_| {});
+        assert_eq!(cpu.errorlevel, 0xFF, "{core:?}: {:?}", printed(&cpu));
+    }
+}
+
+/// OpenDriver tells a DLL whose DriverProc refuses DRV_OPEN that it is
+/// disabled and freed, both with the id 0, before the DLL goes, as
+/// Windows 98 SE does (fixtures/probe-vfw-installed-codec). REFUSE.DRV
+/// writes the messages from DRV_OPEN on, each with its id, to where
+/// DRV_OPEN's second parameter points.
+#[test]
+fn open_driver_frees_a_dll_that_refuses_to_open() {
+    const NAME: u32 = 0x00;
+    const ANSI_NAME: u32 = 0x20;
+    const LOG: u32 = 0x40;
+    let dll = driver_dll("REFUSE.DRV", "DriverProc", |a, log| {
+        let [mut message, mut done] = [(); 2].map(|_| a.create_label());
+        a.mov(eax, dword_ptr(esp + 12))?;
+        a.cmp(eax, 3)?;
+        a.jne(message)?;
+        a.mov(ecx, dword_ptr(esp + 20))?;
+        a.mov(dword_ptr(log), ecx)?;
+        a.set_label(&mut message)?;
+        a.mov(ecx, dword_ptr(log))?;
+        a.jecxz(done)?;
+        a.mov(dword_ptr(ecx), eax)?;
+        a.mov(edx, dword_ptr(esp + 4))?;
+        a.mov(dword_ptr(ecx + 4), edx)?;
+        a.add(dword_ptr(log), 8)?;
+        a.set_label(&mut done)?;
+        // 0 to DRV_OPEN, and 1 to the others.
+        a.xor(edx, edx)?;
+        a.cmp(eax, 3)?;
+        a.setne(dl)?;
+        a.mov(eax, edx)?;
+        a.ret_1(20)
+    });
+    let mut data = vec![0u8; 0x80];
+    put(&mut data, NAME as usize, &wide("REFUSE.DRV"));
+    put(&mut data, ANSI_NAME as usize, b"REFUSE.DRV\0");
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.dll", &["ExitProcess", "GetModuleHandleA"]),
+        ("WINMM.dll", &["OpenDriver"]),
+    ];
+    let exe = program(imports, &data, |a, l| {
+        a.xor(ebx, ebx)?;
+        call(a, l.import(2), &[l.at(NAME) as i32, 0, l.at(LOG) as i32])?;
+        check_eax(a, 0, 0)?;
+        // DRV_OPEN, DRV_DISABLE and DRV_FREE, and nothing after them.
+        let words = [(0, 3), (8, 5), (12, 0), (16, 6), (20, 0), (24, 0)];
+        for (bit, (at, value)) in words.into_iter().enumerate() {
+            a.mov(eax, dword_ptr(l.at(LOG + at)))?;
+            check_eax(a, value, bit as u32 + 1)?;
+        }
+        call(a, l.import(1), &[l.at(ANSI_NAME) as i32])?;
+        check_eax(a, 0, 7)?;
+        a.push(ebx)?;
+        a.call(l.import(0))?;
+        a.int3()
+    });
+    for core in CORES {
+        let files = [("T.EXE", exe.clone()), ("REFUSE.DRV", dll.clone())];
+        let mut cpu = machine("refuse", core, &files, |_| {});
+        run_to_exit(&mut cpu, 1_000, |_| {});
+        assert_eq!(cpu.errorlevel, 0xFF, "{core:?}: {:?}", printed(&cpu));
+    }
+}
+
+/// The last error of a driver that can't be opened, as Windows 98 SE
+/// leaves it (fixtures/probe-vfw-installed-codec): 2 when its file isn't
+/// there, 127 when the DLL has no DriverProc, and as it was when the
+/// DriverProc refuses. IDS.DRV takes DRV_OPEN with the id 3, which the
+/// first driver a program opens has there, and refuses the second one's 4.
+#[test]
+fn open_driver_leaves_why_it_failed() {
+    const GONE: u32 = 0x00;
+    const NO_PROC: u32 = 0x20;
+    let dll = driver_dll("NOPROC.DRV", "Other", |a, _| a.ret());
+    const IDS: u32 = 0x40;
+    let ids = driver_dll("IDS.DRV", "DriverProc", |a, _| {
+        let mut done = a.create_label();
+        a.mov(eax, 1)?;
+        a.cmp(dword_ptr(esp + 12), 3)?;
+        a.jne(done)?;
+        a.cmp(dword_ptr(esp + 4), 3)?;
+        a.sete(al)?;
+        a.set_label(&mut done)?;
+        a.ret_1(20)
+    });
+    let mut data = vec![0u8; 0x60];
+    put(&mut data, IDS as usize, &wide("IDS.DRV"));
+    put(&mut data, GONE as usize, &wide("GONE.DRV"));
+    put(&mut data, NO_PROC as usize, &wide("NOPROC.DRV"));
+    let imports: &[(&str, &[&str])] = &[
+        (
+            "KERNEL32.dll",
+            &["ExitProcess", "GetLastError", "SetLastError"],
+        ),
+        ("WINMM.dll", &["OpenDriver"]),
+    ];
+    let exe = program(imports, &data, |a, l| {
+        a.xor(ebx, ebx)?;
+        for (name, error, bit) in [(GONE, 2, 0), (NO_PROC, 127, 2)] {
+            call(a, l.import(2), &[0])?;
+            call(a, l.import(3), &[l.at(name) as i32, 0, 0])?;
+            check_eax(a, 0, bit)?;
+            a.call(l.import(1))?;
+            check_eax(a, error, bit + 1)?;
+        }
+        call(a, l.import(3), &[l.at(IDS) as i32, 0, 0])?;
+        // 0 for a handle.
+        a.cmp(eax, 1)?;
+        a.sbb(eax, eax)?;
+        check_eax(a, 0, 4)?;
+        call(a, l.import(2), &[0])?;
+        call(a, l.import(3), &[l.at(IDS) as i32, 0, 0])?;
+        check_eax(a, 0, 5)?;
+        a.call(l.import(1))?;
+        check_eax(a, 0, 6)?;
+        a.push(ebx)?;
+        a.call(l.import(0))?;
+        a.int3()
+    });
+    let files = [("T.EXE", exe), ("NOPROC.DRV", dll), ("IDS.DRV", ids)];
+    let mut cpu = machine("driver_errors", CoreMode::Normal, &files, |_| {});
+    run_to_exit(&mut cpu, 1_000, |_| {});
+    assert_eq!(cpu.errorlevel, 0x7F, "{:?}", printed(&cpu));
+}
+
+/// A short AVI with a mark at its end, as Sting opens one. The guest
+/// checks the native time format, the posted message, and whether an
+/// existing mark can be replaced, cancelled or fired again.
+fn avi_signal_program() -> Vec<u8> {
+    const SIGNAL: u32 = 0xE0;
+    const MESSAGE: u32 = 0xF0;
+    const WINDOW: u32 = 0x110;
+    const ID: u32 = 0x114;
+    const MCI_SEEK: i32 = 0x807;
+    const MCI_SEEK_TO_START: i32 = 0x100;
+    const MCI_STATUS_POSITION: i32 = 2;
+    const MCI_STATUS_MODE: i32 = 4;
+    const MCI_MODE_PLAY: i32 = 0x20E;
+    const MCI_SIGNAL: i32 = 0x875;
+    const MM_MCISIGNAL: i32 = 0x3CB;
+    let mut data = vec![0u8; 0x118];
+    put(&mut data, CLIP_NAME as usize, b"C:\\CLIP.AVI\0");
+    put(&mut data, STATIC as usize, b"Static\0");
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.dll", &["Sleep", "ExitProcess"]),
+        ("WINMM.dll", &["mciSendCommandA"]),
+        ("USER32.dll", &["CreateWindowExA", "PeekMessageA", "GetMessageA"]),
+    ];
+    program(imports, &data, |a, l| {
+        let send = |a: &mut CodeAssembler, msg, flags, parms| {
+            a.push(l.at(parms) as i32)?;
+            a.push(flags)?;
+            a.push(msg)?;
+            a.push(dword_ptr(l.at(ID)))?;
+            a.call(l.import(2))
+        };
+        let status = |a: &mut CodeAssembler, item| {
+            a.mov(dword_ptr(l.at(STATUS_PARMS + 8)), item)?;
+            send(a, 0x814, 0x100, STATUS_PARMS)?;
+            a.mov(eax, dword_ptr(l.at(STATUS_PARMS + 4)))
+        };
+        let expect = |a: &mut CodeAssembler, value, code| {
+            let mut ok = a.create_label();
+            a.cmp(eax, value)?;
+            a.je(ok)?;
+            call(a, l.import(1), &[code])?;
+            a.set_label(&mut ok)?;
+            a.nop()
+        };
+        let mark = |a: &mut CodeAssembler, flags, position, user| {
+            a.mov(dword_ptr(l.at(SIGNAL + 4)), position)?;
+            a.mov(dword_ptr(l.at(SIGNAL + 12)), user)?;
+            send(a, MCI_SIGNAL, flags, SIGNAL)
+        };
+        let peek_signal = |a: &mut CodeAssembler| {
+            a.push(1)?;
+            a.push(MM_MCISIGNAL)?;
+            a.push(MM_MCISIGNAL)?;
+            a.push(dword_ptr(l.at(WINDOW)))?;
+            a.push(l.at(MESSAGE) as i32)?;
+            a.call(l.import(4))
+        };
+        let play = |a: &mut CodeAssembler, code| {
+            send(a, 0x806, 2, PLAY_PARMS)?;
+            expect(a, 0, code)?;
+            call(a, l.import(0), &[60])?;
+            peek_signal(a)
+        };
+        call(
+            a,
+            l.import(3),
+            &[0, l.at(STATIC) as i32, 0, i32::MIN, 0, 0, 1, 1, 0, 0, 0, 0],
+        )?;
+        a.mov(dword_ptr(l.at(WINDOW)), eax)?;
+        a.mov(dword_ptr(l.at(SIGNAL)), eax)?;
+        a.mov(dword_ptr(l.at(OPEN_PARMS + 12)), l.at(CLIP_NAME) as i32)?;
+        send(a, 0x803, 0x200, OPEN_PARMS)?;
+        expect(a, 0, 1)?;
+        a.mov(eax, dword_ptr(l.at(OPEN_PARMS + 4)))?;
+        a.mov(dword_ptr(l.at(ID)), eax)?;
+        status(a, 6)?;
+        expect(a, 3, 2)?;
+        status(a, 1)?;
+        expect(a, 12, 3)?;
+        mark(a, 0x5_0000, 12, 0xCAFE)?;
+        expect(a, 0, 4)?;
+        play(a, 5)?;
+        expect(a, 1, 6)?;
+        a.mov(eax, dword_ptr(l.at(MESSAGE + 8)))?;
+        a.sub(eax, dword_ptr(l.at(ID)))?;
+        expect(a, 0, 7)?;
+        a.mov(eax, dword_ptr(l.at(MESSAGE + 12)))?;
+        expect(a, 0xCAFE, 8)?;
+
+        // Seeking back before a delivered mark makes it fire again.
+        // The user value still owns the slot until cancellation.
+        send(a, MCI_SEEK, MCI_SEEK_TO_START, CLOSE_PARMS)?;
+        expect(a, 0, 9)?;
+        play(a, 10)?;
+        expect(a, 1, 11)?;
+        a.mov(eax, dword_ptr(l.at(MESSAGE + 12)))?;
+        expect(a, 0xCAFE, 44)?;
+        mark(a, 0x5_0000, 6, 0x1234)?;
+        expect(a, 0x1_0200, 12)?;
+        mark(a, 0xC_0000, 0, 0x1234)?;
+        expect(a, 302, 13)?;
+        mark(a, 0xC_0000, 0, 0xCAFE)?;
+        expect(a, 0, 14)?;
+
+        // A mark can be expressed in milliseconds and can return its
+        // position rather than the application-supplied value.
+        send(a, MCI_SEEK, MCI_SEEK_TO_START, CLOSE_PARMS)?;
+        expect(a, 0, 15)?;
+        a.mov(dword_ptr(l.at(STATUS_PARMS + 4)), 0)?;
+        send(a, 0x80D, 0x400, STATUS_PARMS)?;
+        expect(a, 0, 16)?;
+        mark(a, 0x11_0000, 200, 0)?;
+        expect(a, 0, 17)?;
+        play(a, 18)?;
+        expect(a, 1, 19)?;
+        a.mov(eax, dword_ptr(l.at(MESSAGE + 12)))?;
+        expect(a, 200, 20)?;
+
+        // Replacing a mark with the same user value is allowed. Cancel
+        // it before play and verify no message is posted.
+        send(a, MCI_SEEK, MCI_SEEK_TO_START, CLOSE_PARMS)?;
+        expect(a, 0, 21)?;
+        mark(a, 0x11_0000, 400, 0)?;
+        expect(a, 0, 22)?;
+        mark(a, 0x8_0000, 0, 0)?;
+        expect(a, 0, 23)?;
+        play(a, 24)?;
+        expect(a, 0, 25)?;
+
+        // Let the pending playback deadline pass while paused. The
+        // silent AVI cannot rely on audio callbacks to wake it up, and
+        // the untimed message wait cannot supply another deadline.
+        send(a, MCI_SEEK, MCI_SEEK_TO_START, CLOSE_PARMS)?;
+        expect(a, 0, 26)?;
+        mark(a, 0x5_0000, 400, 0xBEEF)?;
+        expect(a, 0, 27)?;
+        send(a, 0x806, 0, PLAY_PARMS)?;
+        expect(a, 0, 28)?;
+        call(a, l.import(0), &[60])?;
+        send(a, 0x809, 0, CLOSE_PARMS)?;
+        expect(a, 0, 29)?;
+        call(a, l.import(0), &[600])?;
+        send(a, 0x855, 0, CLOSE_PARMS)?;
+        expect(a, 0, 30)?;
+        a.push(MM_MCISIGNAL)?;
+        a.push(MM_MCISIGNAL)?;
+        a.push(dword_ptr(l.at(WINDOW)))?;
+        a.push(l.at(MESSAGE) as i32)?;
+        a.call(l.import(5))?;
+        expect(a, 1, 31)?;
+        a.mov(eax, dword_ptr(l.at(MESSAGE + 12)))?;
+        expect(a, 0xBEEF, 32)?;
+
+        // Registration behind the active playhead skips this pass.
+        // It still delivers after seeking back before the mark.
+        mark(a, 0xC_0000, 0, 0xBEEF)?;
+        expect(a, 0, 33)?;
+        send(a, MCI_SEEK, MCI_SEEK_TO_START, CLOSE_PARMS)?;
+        expect(a, 0, 34)?;
+        send(a, 0x806, 0, PLAY_PARMS)?;
+        expect(a, 0, 35)?;
+        call(a, l.import(0), &[220])?;
+        status(a, MCI_STATUS_MODE)?;
+        expect(a, MCI_MODE_PLAY, 42)?;
+        status(a, MCI_STATUS_POSITION)?;
+        let mut past_mark = a.create_label();
+        a.cmp(eax, 100)?;
+        a.ja(past_mark)?;
+        call(a, l.import(1), &[43])?;
+        a.set_label(&mut past_mark)?;
+        a.nop()?;
+        mark(a, 0x5_0000, 100, 0xCAFE)?;
+        expect(a, 0, 36)?;
+        call(a, l.import(0), &[400])?;
+        peek_signal(a)?;
+        expect(a, 0, 37)?;
+        send(a, MCI_SEEK, MCI_SEEK_TO_START, CLOSE_PARMS)?;
+        expect(a, 0, 38)?;
+        play(a, 39)?;
+        expect(a, 1, 40)?;
+        a.mov(eax, dword_ptr(l.at(MESSAGE + 12)))?;
+        expect(a, 0xCAFE, 45)?;
+
+        send(a, 0x804, 0, CLOSE_PARMS)?;
+        expect(a, 0, 41)?;
+        call(a, l.import(1), &[0])?;
+        a.int3()
+    })
+}
+
+#[test]
+fn avivideo_posts_and_cancels_position_marks() {
+    for core in CORES {
+        let files = [("T.EXE", avi_signal_program()), ("CLIP.AVI", avi_clip())];
+        let mut cpu = machine("avi-signal", core, &files, |_| {});
+        run_to_exit(&mut cpu, 80_000, |_| {});
+        assert_eq!(cpu.errorlevel, 0, "{core:?}: {:?}", printed(&cpu));
     }
 }
 
@@ -2422,8 +4260,9 @@ fn sound_names_that_are_not_strings_fail_without_a_fault() {
 /// `file` from the program's data for any name, as Encarta 97's does
 /// for its archives (#1991), and sends the MCI command `open`, then
 /// `format` and "status c length". The exit code is the error of `open`
-/// or `format` if one fails; else bit 0 is set, and bit 1 if the length
-/// reads `length`.
+/// or `format` if one fails, with bit 7 set, which no success sets: the
+/// low byte of MCIERR_UNRECOGNIZED_KEYWORD (103h) alone would read as a
+/// success. Else bit 0 is set, and bit 1 if the length reads `length`.
 fn mci_procedure_program(file: &[u8], open: &str, format: &str, length: &str) -> Vec<u8> {
     const MMIO_INSTALLPROC: i32 = 0x10000;
     const MMIOM_READ: i32 = 0;
@@ -2505,14 +4344,16 @@ fn mci_procedure_program(file: &[u8], open: &str, format: &str, length: &str) ->
         let mut done = a.create_label();
         call(a, l.import(2), &[at(OPEN), 0, 0, 0])?;
         a.mov(ebx, eax)?;
+        a.or(ebx, 0x80)?;
         a.test(eax, eax)?;
         a.jnz(done)?;
-        a.or(ebx, 1)?;
+        a.mov(ebx, 1)?;
         call(a, l.import(2), &[at(FORMAT), 0, 0, 0])?;
         let mut formatted = a.create_label();
         a.test(eax, eax)?;
         a.jz(formatted)?;
         a.mov(ebx, eax)?;
+        a.or(ebx, 0x80)?;
         a.jmp(done)?;
         a.set_label(&mut formatted)?;
         call(a, l.import(2), &[at(STATUS), at(REPLY), 32, 0])?;
@@ -2536,7 +4377,8 @@ fn mci_procedure_program(file: &[u8], open: &str, format: &str, length: &str) ->
 /// archive reads through the procedure the program installed for it.
 /// MPEGVideo, ActiveMovie's MCIQTZ, opens its file with DirectShow,
 /// whose file source doesn't use mmio, so the same name isn't found:
-/// the exit code is MCIERR_FILE_NOT_FOUND (275) in its low byte.
+/// the exit code is MCIERR_FILE_NOT_FOUND (275) in its low byte, with
+/// bit 7 set.
 #[test]
 fn mci_opens_a_file_through_the_programs_io_procedure() {
     let wav = short_wav();
@@ -2567,7 +4409,7 @@ fn mci_opens_a_file_through_the_programs_io_procedure() {
             "open SND.PAK+CLIP.AVI type MPEGVideo alias c",
             "set c time format frames",
             "12",
-            (275 & 0xFF) as u8,
+            (275 & 0xFF) as u8 | 0x80,
         ),
     ];
     for (name, file, open, format, length, want) in cases {
@@ -2643,16 +4485,899 @@ fn mci_waveaudio_plays_ms_adpcm_and_counts_the_files_bytes() {
 }
 
 /// WINMM keeps the break key itself and doesn't pass MCI_BREAK to the
-/// driver (Wine's MCI_Break), so MCIWAVE's device takes it too. Encarta
-/// 97 sends it after every open. The clip is 1102 bytes at 11025 bytes a
-/// second, 99 milliseconds.
+/// driver (Microsoft's "MCI_BREAK command"), so MCIWAVE's device takes
+/// it too. Encarta 97 sends it after every open, and Gunman Chronicles
+/// sets a key with "on" at every start (#4207); "off" takes it away. The
+/// clip is 1102 bytes at 11025 bytes a second, 99 milliseconds.
 #[test]
 fn mci_break_works_for_every_device() {
     let open = "open SND.PAK+CLIP.WAV type waveaudio alias c";
+    for command in ["break c", "break c on 27", "break c off"] {
+        for core in CORES {
+            let files = [("T.EXE", mci_procedure_program(&short_wav(), open, command, "99"))];
+            let mut cpu = machine("mci_break", core, &files, |_| {});
+            run_to_exit(&mut cpu, 20_000, |_| {});
+            assert_eq!(cpu.errorlevel, 0x03, "{command} {core:?}: {:?}", printed(&cpu));
+        }
+    }
+}
+
+const MCIWND_CLIP: u32 = 0x00;
+const MCIWND_STATIC: u32 = 0x20;
+const MCIWND_RECT: u32 = 0x30;
+
+/// A program that plays CLIP.AVI (32 by 32, red then blue, 480 ms) in
+/// an MCIWnd window that MCIWndCreateA makes as a child of a window of
+/// its own, and drives it with messages, as Men in Black does. It exits
+/// with a bit for each check: bit 0 for a child of its window, bit 1
+/// for a device id, bit 2 for a client area of 208 by 64 after
+/// MCIWNDM_SETZOOM's 200 (104-px minimum width floor before zoom),
+/// bit 3 for MCIWNDM_GETMODEA's MCI_MODE_PLAY
+/// after MCI_PLAY, bit 4 for a red pixel at (16, 16) 100 ms into the
+/// play, bit 5 for MCI_MODE_STOP once the play has ended, and bit 6 for
+/// the window gone after WM_CLOSE.
+fn mciwnd_program() -> Vec<u8> {
+    const WS_POPUP_VISIBLE: i32 = 0x9000_0000_u32 as i32;
+    // MCIWNDF_NOPLAYBAR, NOMENU, NOERRORDLG and NOOPEN: Men in Black's.
+    const STYLE: i32 = 0xC00A;
+    const WM_CLOSE: i32 = 0x10;
+    const MCI_PLAY: i32 = 0x806;
+    const MCIWNDM_GETDEVICEID: i32 = 0x464;
+    const MCIWNDM_GETMODEA: i32 = 0x46A;
+    const MCIWNDM_SETZOOM: i32 = 0x46C;
+    const MCI_MODE_STOP: i32 = 525;
+    const MCI_MODE_PLAY: i32 = 526;
+    let mut data = vec![0u8; 0x40];
+    put(&mut data, MCIWND_CLIP as usize, b"C:\\CLIP.AVI\0");
+    put(&mut data, MCIWND_STATIC as usize, b"Static\0");
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.dll", &["Sleep", "ExitProcess"]),
+        ("MSVFW32.dll", &["MCIWndCreateA"]),
+        (
+            "USER32.dll",
+            &[
+                "CreateWindowExA",
+                "GetParent",
+                "GetDC",
+                "SendMessageA",
+                "GetClientRect",
+                "IsWindow",
+            ],
+        ),
+        ("GDI32.dll", &["GetPixel"]),
+    ];
+    program(imports, &data, |a, l| {
+        a.xor(ebx, ebx)?;
+        let args = [
+            0,
+            l.at(MCIWND_STATIC) as i32,
+            0,
+            WS_POPUP_VISIBLE,
+            0,
+            0,
+            100,
+            100,
+            0,
+            0,
+            0,
+            0,
+        ];
+        call(a, l.import(3), &args)?;
+        a.mov(esi, eax)?;
+        // MCIWndCreateA(esi, 0, STYLE, "C:\CLIP.AVI"), which is cdecl.
+        a.push(l.at(MCIWND_CLIP) as i32)?;
+        a.push(STYLE)?;
+        a.push(0)?;
+        a.push(esi)?;
+        a.call(l.import(2))?;
+        a.add(esp, 16)?;
+        a.mov(edi, eax)?;
+        a.push(edi)?;
+        a.call(l.import(4))?;
+        a.test(edi, edi)?;
+        let mut no_window = a.create_label();
+        a.je(no_window)?;
+        a.cmp(eax, esi)?;
+        a.jne(no_window)?;
+        a.or(ebx, 1)?;
+        a.set_label(&mut no_window)?;
+        a.nop()?;
+        // SendMessageA(edi, msg, wparam, lparam): the window goes in
+        // the first slot pushed last.
+        let send_to = |a: &mut CodeAssembler, msg: i32, wparam: i32, lparam: i32| {
+            a.push(lparam)?;
+            a.push(wparam)?;
+            a.push(msg)?;
+            a.push(edi)?;
+            a.call(l.import(6))
+        };
+        send_to(a, MCIWNDM_GETDEVICEID, 0, 0)?;
+        let mut no_device = a.create_label();
+        a.test(eax, eax)?;
+        a.je(no_device)?;
+        a.or(ebx, 2)?;
+        a.set_label(&mut no_device)?;
+        a.nop()?;
+        send_to(a, MCIWNDM_SETZOOM, 0, 200)?;
+        a.push(l.at(MCIWND_RECT) as i32)?;
+        a.push(edi)?;
+        a.call(l.import(7))?;
+        a.mov(eax, dword_ptr(l.at(MCIWND_RECT + 8)))?;
+        // The client area is 208 by 64 (Windows 98 SE applies a 104-px
+        // minimum width floor before zoom, fixtures/probe-mciwnd-create).
+        a.shl(eax, 16)?;
+        a.or(eax, dword_ptr(l.at(MCIWND_RECT + 12)))?;
+        check_eax(a, 208 << 16 | 64, 2)?;
+        send_to(a, MCI_PLAY, 0, 0)?;
+        send_to(a, MCIWNDM_GETMODEA, 0, 0)?;
+        check_eax(a, MCI_MODE_PLAY, 3)?;
+        call(a, l.import(0), &[100])?;
+        // GetPixel(GetDC(the MCIWnd window), 16, 16): red.
+        a.push(16)?;
+        a.push(16)?;
+        a.push(edi)?;
+        a.call(l.import(5))?;
+        a.push(eax)?;
+        a.call(l.import(9))?;
+        // Red is 0x0000FF-ish.
+        let mut not_red = a.create_label();
+        a.mov(ecx, eax)?;
+        a.and(ecx, 0xFF)?;
+        a.cmp(ecx, 0xC0)?;
+        a.jb(not_red)?;
+        a.shr(eax, 16)?;
+        a.and(eax, 0xFF)?;
+        a.cmp(eax, 0x40)?;
+        a.jae(not_red)?;
+        a.or(ebx, 1 << 4)?;
+        a.set_label(&mut not_red)?;
+        a.nop()?;
+        call(a, l.import(0), &[600])?;
+        send_to(a, MCIWNDM_GETMODEA, 0, 0)?;
+        check_eax(a, MCI_MODE_STOP, 5)?;
+        send_to(a, WM_CLOSE, 0, 0)?;
+        a.push(edi)?;
+        a.call(l.import(8))?;
+        check_eax(a, 0, 6)?;
+        a.push(ebx)?;
+        a.call(l.import(1))?;
+        a.int3()
+    })
+}
+
+/// MCIWndCreateA makes an MCIWnd window that plays a file through MCI,
+/// as MSVFW32's does: a child of the parent it is given, which the
+/// program drives with the messages of vfw.h's MCIWnd macros (#2559).
+#[test]
+fn mciwnd_plays_an_avi_file_in_a_child_window() {
     for core in CORES {
-        let files = [("T.EXE", mci_procedure_program(&short_wav(), open, "break c", "99"))];
-        let mut cpu = machine("mci_break", core, &files, |_| {});
+        let files = [("T.EXE", mciwnd_program()), ("CLIP.AVI", avi_clip())];
+        let mut cpu = machine("mciwnd", core, &files, |_| {});
         run_to_exit(&mut cpu, 20_000, |_| {});
-        assert_eq!(cpu.errorlevel, 0x03, "{core:?}: {:?}", printed(&cpu));
+        assert_eq!(cpu.errorlevel, 0x7F, "{core:?}: {:?}", printed(&cpu));
+    }
+}
+
+/// Direct CreateWindowExA("MCIWndClass", ..., lpParam = filename) opens the
+/// file on WM_CREATE (keeping the window when a file is missing), and the
+/// window answers MCIWNDM_GET_SOURCE/PUT_SOURCE, GET_DEST/PUT_DEST, and
+/// active/inactive timer messages as Windows 98 SE does
+/// (`fixtures/probe-mciwnd-create`).
+#[test]
+fn mciwnd_create_window_opens_lp_param_and_answers_rects_and_timers() {
+    const WS_POPUP_VISIBLE: i32 = 0x9000_0000_u32 as i32;
+    const CHILD_STYLE: i32 = 0x4400_400A; // WS_CHILD | WS_CLIPSIBLINGS | NOPLAYBAR | NOMENU | NOERRORDLG
+    const MCIWNDM_GETDEVICEID: i32 = 0x0464;
+    const MCIWNDM_SETZOOM: i32 = 0x046C;
+    const MCIWNDM_SETTIMERS: i32 = 0x0481;
+    const MCIWNDM_SETACTIVETIMER: i32 = 0x0482;
+    const MCIWNDM_SETINACTIVETIMER: i32 = 0x0483;
+    const MCIWNDM_GETACTIVETIMER: i32 = 0x0484;
+    const MCIWNDM_GETINACTIVETIMER: i32 = 0x0485;
+    const MCIWNDM_GET_SOURCE: i32 = 0x048C;
+    const MCIWNDM_PUT_SOURCE: i32 = 0x048D;
+    const MCIWNDM_GET_DEST: i32 = 0x048E;
+    const MCIWNDM_PUT_DEST: i32 = 0x048F;
+    const CLIP: u32 = 0x00;
+    const NOPE: u32 = 0x10;
+    const STATIC: u32 = 0x20;
+    const CLASS: u32 = 0x30;
+    const RECT_BUF: u32 = 0x40;
+
+    let mut data = vec![0u8; 0x60];
+    put(&mut data, CLIP as usize, b"C:\\CLIP.AVI\0");
+    put(&mut data, NOPE as usize, b"C:\\NOPE.AVI\0");
+    put(&mut data, STATIC as usize, b"Static\0");
+    put(&mut data, CLASS as usize, b"MCIWndClass\0");
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.dll", &["ExitProcess"]),
+        ("MSVFW32.dll", &["MCIWndRegisterClass"]),
+        ("USER32.dll", &["CreateWindowExA", "SendMessageA", "DestroyWindow"]),
+    ];
+    let exe = program(imports, &data, |a, l| {
+        a.xor(ebx, ebx)?;
+        // Register MCIWndClass (cdecl, 0 args).
+        a.call(l.import(1))?;
+        // Parent Static window -> ESI.
+        let parent_args = [
+            0,
+            l.at(STATIC) as i32,
+            0,
+            WS_POPUP_VISIBLE,
+            0,
+            0,
+            200,
+            200,
+            0,
+            0,
+            0,
+            0,
+        ];
+        call(a, l.import(2), &parent_args)?;
+        a.mov(esi, eax)?;
+
+        // CreateWindowExA("MCIWndClass", ..., lpParam = "C:\\CLIP.AVI") -> EDI.
+        let wnd_args = [
+            0,
+            l.at(CLASS) as i32,
+            0,
+            CHILD_STYLE,
+            0,
+            0,
+            0,
+            0,
+            0, // parent patched via register below
+            0,
+            0,
+            l.at(CLIP) as i32,
+        ];
+        a.push(wnd_args[11])?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(esi)?;
+        for &v in wnd_args[0..8].iter().rev() {
+            a.push(v)?;
+        }
+        a.call(l.import(2))?;
+        a.mov(edi, eax)?;
+
+        let send = |a: &mut CodeAssembler, msg: i32, wp: i32, lp: i32| -> Result<(), IcedError> {
+            a.push(lp)?;
+            a.push(wp)?;
+            a.push(msg)?;
+            a.push(edi)?;
+            a.call(l.import(3))
+        };
+
+        // Bit 0: WM_CREATE opened C:\CLIP.AVI (device ID non-zero).
+        send(a, MCIWNDM_GETDEVICEID, 0, 0)?;
+        let mut no_dev = a.create_label();
+        a.test(eax, eax)?;
+        a.je(no_dev)?;
+        a.or(ebx, 1 << 0)?;
+        a.set_label(&mut no_dev)?;
+        a.nop()?;
+
+        // Helper: fill RECT_BUF with non-zero sentinels before GET_* calls.
+        let poison_rect = |a: &mut CodeAssembler| -> Result<(), IcedError> {
+            a.mov(dword_ptr(l.at(RECT_BUF)), 0x1111_1111)?;
+            a.mov(dword_ptr(l.at(RECT_BUF + 4)), 0x2222_2222)?;
+            a.mov(dword_ptr(l.at(RECT_BUF + 8)), 0x3333_3333)?;
+            a.mov(dword_ptr(l.at(RECT_BUF + 12)), 0x4444_4444)
+        };
+        // Helper: check eax == 0 and RECT_BUF == [left, top, right, bottom]; set `bit` in ebx.
+        let check_rect = |a: &mut CodeAssembler,
+                          rect: [i32; 4],
+                          bit: u32|
+         -> Result<(), IcedError> {
+            let mut bad = a.create_label();
+            a.test(eax, eax)?;
+            a.jne(bad)?;
+            for (i, &val) in rect.iter().enumerate() {
+                a.cmp(dword_ptr(l.at(RECT_BUF + 4 * i as u32)), val)?;
+                a.jne(bad)?;
+            }
+            a.or(ebx, 1 << bit)?;
+            a.set_label(&mut bad)?;
+            a.nop()
+        };
+
+        // Bit 1: MCIWNDM_GET_SOURCE writes (0, 0, 32, 32) and returns 0.
+        poison_rect(a)?;
+        send(a, MCIWNDM_GET_SOURCE, 0, l.at(RECT_BUF) as i32)?;
+        check_rect(a, [0, 0, 32, 32], 1)?;
+
+        // Bit 2: MCIWNDM_GET_DEST writes (0, 0, 104, 32) (104-px minimum autosize width) and returns 0.
+        poison_rect(a)?;
+        send(a, MCIWNDM_GET_DEST, 0, l.at(RECT_BUF) as i32)?;
+        check_rect(a, [0, 0, 104, 32], 2)?;
+
+        // Bit 3: MCIWNDM_PUT_DEST(1, 2, 17, 14) then GET_DEST returns (1, 2, 17, 14).
+        a.mov(dword_ptr(l.at(RECT_BUF)), 1)?;
+        a.mov(dword_ptr(l.at(RECT_BUF + 4)), 2)?;
+        a.mov(dword_ptr(l.at(RECT_BUF + 8)), 17)?;
+        a.mov(dword_ptr(l.at(RECT_BUF + 12)), 14)?;
+        send(a, MCIWNDM_PUT_DEST, 0, l.at(RECT_BUF) as i32)?;
+        let mut put_dest_bad = a.create_label();
+        a.test(eax, eax)?;
+        a.jne(put_dest_bad)?;
+        poison_rect(a)?;
+        send(a, MCIWNDM_GET_DEST, 0, l.at(RECT_BUF) as i32)?;
+        check_rect(a, [1, 2, 17, 14], 3)?;
+        a.set_label(&mut put_dest_bad)?;
+        a.nop()?;
+
+        // Bit 4: MCIWNDM_PUT_SOURCE(2, 2, 10, 8) then GET_SOURCE returns (2, 2, 10, 8).
+        a.mov(dword_ptr(l.at(RECT_BUF)), 2)?;
+        a.mov(dword_ptr(l.at(RECT_BUF + 4)), 2)?;
+        a.mov(dword_ptr(l.at(RECT_BUF + 8)), 10)?;
+        a.mov(dword_ptr(l.at(RECT_BUF + 12)), 8)?;
+        send(a, MCIWNDM_PUT_SOURCE, 0, l.at(RECT_BUF) as i32)?;
+        let mut put_src_bad = a.create_label();
+        a.test(eax, eax)?;
+        a.jne(put_src_bad)?;
+        // Zoom uses the whole 32x32 AVI, even after cropping it.
+        for (zoom, width, height) in [(200, 208, 64), (100, 104, 32)] {
+            send(a, MCIWNDM_SETZOOM, 0, zoom)?;
+            send(a, MCIWNDM_GET_DEST, 0, l.at(RECT_BUF) as i32)?;
+            a.test(eax, eax)?;
+            a.jne(put_src_bad)?;
+            for (offset, expected) in [(0, 0), (4, 0), (8, width), (12, height)] {
+                a.cmp(dword_ptr(l.at(RECT_BUF + offset)), expected)?;
+                a.jne(put_src_bad)?;
+            }
+        }
+        poison_rect(a)?;
+        send(a, MCIWNDM_GET_SOURCE, 0, l.at(RECT_BUF) as i32)?;
+        check_rect(a, [2, 2, 10, 8], 4)?;
+        a.set_label(&mut put_src_bad)?;
+        a.nop()?;
+
+        // Bit 5: default timers are active=500, inactive=2000.
+        send(a, MCIWNDM_GETACTIVETIMER, 0, 0)?;
+        a.shl(eax, 16)?;
+        a.push(eax)?;
+        send(a, MCIWNDM_GETINACTIVETIMER, 0, 0)?;
+        a.pop(ecx)?;
+        a.or(eax, ecx)?;
+        check_eax(a, (500 << 16) | 2000, 5)?;
+
+        // Bit 6: SETACTIVETIMER/SETINACTIVETIMER/SETTIMERS update non-zero intervals
+        // and leave 0 arguments unchanged (fixtures/probe-mciwnd-create).
+        send(a, MCIWNDM_SETACTIVETIMER, 123, 0)?;
+        send(a, MCIWNDM_SETINACTIVETIMER, 456, 0)?;
+        send(a, MCIWNDM_SETACTIVETIMER, 0, 0)?;
+        send(a, MCIWNDM_SETINACTIVETIMER, 0, 0)?;
+        send(a, MCIWNDM_SETTIMERS, 0, 3000)?;
+        send(a, MCIWNDM_SETTIMERS, 222, 0)?;
+        send(a, MCIWNDM_GETACTIVETIMER, 0, 0)?;
+        a.shl(eax, 16)?;
+        a.push(eax)?;
+        send(a, MCIWNDM_GETINACTIVETIMER, 0, 0)?;
+        a.pop(ecx)?;
+        a.or(eax, ecx)?;
+        check_eax(a, (222 << 16) | 3000, 6)?;
+
+        a.push(edi)?;
+        a.call(l.import(4))?;
+
+        // Bit 7: CreateWindowExA with missing file still returns valid HWND with dev=0,
+        // and GET_SOURCE / GET_DEST return an empty rectangle.
+        a.push(l.at(NOPE) as i32)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(esi)?;
+        for &v in wnd_args[0..8].iter().rev() {
+            a.push(v)?;
+        }
+        a.call(l.import(2))?;
+        a.mov(edi, eax)?;
+        let mut no_hwnd = a.create_label();
+        a.test(edi, edi)?;
+        a.je(no_hwnd)?;
+        send(a, MCIWNDM_GETDEVICEID, 0, 0)?;
+        a.test(eax, eax)?;
+        a.jne(no_hwnd)?;
+        poison_rect(a)?;
+        send(a, MCIWNDM_GET_SOURCE, 0, l.at(RECT_BUF) as i32)?;
+        a.test(eax, eax)?;
+        a.jne(no_hwnd)?;
+        for offset in [0, 4, 8, 12] {
+            a.cmp(dword_ptr(l.at(RECT_BUF + offset)), 0)?;
+            a.jne(no_hwnd)?;
+        }
+        poison_rect(a)?;
+        send(a, MCIWNDM_GET_DEST, 0, l.at(RECT_BUF) as i32)?;
+        a.test(eax, eax)?;
+        a.jne(no_hwnd)?;
+        for offset in [0, 4, 8, 12] {
+            a.cmp(dword_ptr(l.at(RECT_BUF + offset)), 0)?;
+            a.jne(no_hwnd)?;
+        }
+        a.or(ebx, 1 << 7)?;
+        a.set_label(&mut no_hwnd)?;
+        a.nop()?;
+
+        a.push(ebx)?;
+        a.call(l.import(0))?;
+        a.int3()
+    });
+    let files = [("T.EXE", exe), ("CLIP.AVI", avi_clip())];
+    let mut cpu = machine("mciwnd_create_open", CORES[0], &files, |_| {});
+    run_to_exit(&mut cpu, 20_000, |_| {});
+    assert_eq!(cpu.errorlevel, 0xFF, "{:?}", printed(&cpu));
+}
+
+/// MCIWndCreateA notifies the parent while creating its control. That
+/// handler can open another MCIWnd on the same thread.
+#[test]
+fn nested_mciwnd_create_keeps_the_outer_movie_opening() {
+    const CLASS: u32 = 0x00;
+    const STATIC: u32 = 0x10;
+    const CLIP: u32 = 0x20;
+    const NESTED_CLIP: u32 = 0x30;
+    const COUNT: u32 = 0x40;
+    const INNER: u32 = 0x44;
+    const OUTER: u32 = 0x48;
+    const CLASS_BUF: u32 = 0x50;
+    const VIDEO_NOTIFIES: u32 = 0x4C;
+    const WM_PARENTNOTIFY: i32 = 0x0210;
+    const WM_CREATE: i32 = 1;
+    const MCIWNDM_GETDEVICEID: i32 = 0x0464;
+    const WS_POPUP: i32 = 0x8000_0000_u32 as i32;
+    const WS_CHILD: i32 = 0x4000_0000;
+    const STYLE: i32 = 0x400A;
+
+    let mut data = vec![0; 0x70];
+    put(&mut data, CLASS as usize, b"MCIWndClass\0");
+    put(&mut data, STATIC as usize, b"Static\0");
+    put(&mut data, CLIP as usize, b"C:\\CLIP.AVI\0");
+    put(&mut data, NESTED_CLIP as usize, b"C:\\NESTED.AVI\0");
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.dll", &["ExitProcess"]),
+        ("MSVFW32.dll", &["MCIWndRegisterClass", "MCIWndCreateA"]),
+        (
+            "USER32.dll",
+            &["CreateWindowExA", "SetWindowLongA", "SendMessageA", "GetClassNameA"],
+        ),
+    ];
+    let exe = program(imports, &data, |a, l| {
+        let open_nested = |a: &mut CodeAssembler| {
+            a.push(l.at(NESTED_CLIP) as i32)?;
+            a.push(0)?;
+            a.push(0)?;
+            a.push(0)?;
+            for value in [32, 32, 0, 0, WS_POPUP | STYLE, 0, l.at(CLASS) as i32, 0] {
+                a.push(value)?;
+            }
+            a.call(l.import(3))
+        };
+        let mut after_proc = a.create_label();
+        let mut return_zero = a.create_label();
+        let mut video_notification = a.create_label();
+        a.call(after_proc)?;
+        // The call above pushes the address of this stdcall WndProc.
+        a.cmp(dword_ptr(esp + 8), WM_PARENTNOTIFY)?;
+        a.jne(return_zero)?;
+        a.cmp(dword_ptr(esp + 12), WM_CREATE)?;
+        a.jne(return_zero)?;
+        // Count any notification from a class other than MCIWnd.
+        a.mov(eax, dword_ptr(esp + 16))?;
+        a.push(32)?;
+        a.push(l.at(CLASS_BUF) as i32)?;
+        a.push(eax)?;
+        a.call(l.import(6))?;
+        a.cmp(dword_ptr(l.at(CLASS_BUF)), i32::from_le_bytes(*b"MCIW"))?;
+        a.jne(video_notification)?;
+        a.inc(dword_ptr(l.at(COUNT)))?;
+        a.cmp(dword_ptr(l.at(COUNT)), 1)?;
+        a.jne(return_zero)?;
+        open_nested(a)?;
+        a.mov(dword_ptr(l.at(INNER)), eax)?;
+        a.jmp(return_zero)?;
+        a.set_label(&mut video_notification)?;
+        a.inc(dword_ptr(l.at(VIDEO_NOTIFIES)))?;
+        a.set_label(&mut return_zero)?;
+        a.xor(eax, eax)?;
+        a.ret_1(16)?;
+
+        a.set_label(&mut after_proc)?;
+        a.pop(ebx)?;
+        a.call(l.import(1))?;
+        call(
+            a,
+            l.import(3),
+            &[0, l.at(STATIC) as i32, 0, WS_POPUP, 0, 0, 320, 240, 0, 0, 0, 0],
+        )?;
+        let mut fail = a.create_label();
+        a.test(eax, eax)?;
+        a.je(fail)?;
+        a.mov(esi, eax)?;
+        a.push(ebx)?;
+        a.push(-4)?;
+        a.push(esi)?;
+        a.call(l.import(4))?;
+        // MCIWndCreateA is cdecl, unlike USER's window creation API.
+        a.push(l.at(CLIP) as i32)?;
+        a.push(WS_CHILD | STYLE)?;
+        a.push(0)?;
+        a.push(esi)?;
+        a.call(l.import(2))?;
+        a.add(esp, 16)?;
+        a.test(eax, eax)?;
+        a.je(fail)?;
+        a.mov(dword_ptr(l.at(OUTER)), eax)?;
+        a.cmp(dword_ptr(l.at(COUNT)), 1)?;
+        a.jne(fail)?;
+        a.cmp(dword_ptr(l.at(VIDEO_NOTIFIES)), 0)?;
+        a.jne(fail)?;
+        for window in [INNER, OUTER] {
+            a.mov(ecx, dword_ptr(l.at(window)))?;
+            a.test(ecx, ecx)?;
+            a.je(fail)?;
+            a.push(0)?;
+            a.push(0)?;
+            a.push(MCIWNDM_GETDEVICEID)?;
+            a.push(ecx)?;
+            a.call(l.import(5))?;
+            a.test(eax, eax)?;
+            a.je(fail)?;
+        }
+        call(a, l.import(0), &[0])?;
+        a.set_label(&mut fail)?;
+        call(a, l.import(0), &[1])?;
+        a.int3()
+    });
+    let files = [
+        ("T.EXE", exe),
+        ("CLIP.AVI", avi_clip()),
+        ("NESTED.AVI", avi_clip()),
+    ];
+    let mut cpu = machine("mciwnd_nested_create", CORES[0], &files, |_| {});
+    run_to_exit(&mut cpu, 20_000, |_| {});
+    assert_eq!(cpu.errorlevel, 0, "{:?}", printed(&cpu));
+}
+
+/// Magic: The Gathering's intro (MTGSHELL) plays a movie in its window
+/// and waits for it in a loop that asks mciSendStringA("status m mode")
+/// and compares the answer with "stopped", with no message pump. The
+/// mode stays "playing" until the multimedia thread finds the play's end
+/// at its time. One machine skips the passes and the other runs them all;
+/// they come out the same after every batch, and leave the loop with the
+/// same answer: "stopped" ('s', 73h). An open or a play that fails ends
+/// the program with 1 or 2.
+#[test]
+fn a_loop_that_polls_a_movies_mode_by_string_is_skipped_until_the_play_ends() {
+    const WS_POPUP_VISIBLE: i32 = 0x9000_0000_u32 as i32;
+    const ANSWER: u32 = 0x80;
+    const OPEN: u32 = 0xC0;
+    let mut data = vec![0u8; 0x100];
+    put(
+        &mut data,
+        0x00,
+        b"open C:\\M.AVI alias m style child parent %d\0",
+    );
+    put(&mut data, 0x40, b"play m\0");
+    put(&mut data, 0x60, b"status m mode\0");
+    put(&mut data, 0xA0, b"Static\0");
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.dll", &["ExitProcess"]),
+        ("WINMM.dll", &["mciSendStringA"]),
+        ("USER32.dll", &["CreateWindowExA", "wsprintfA"]),
+    ];
+    let exe = program(imports, &data, |a, l| {
+        let answer = l.at(ANSWER) as i32;
+        let class = l.at(0xA0) as i32;
+        let window = [0, class, 0, WS_POPUP_VISIBLE, 0, 0, 64, 64, 0, 0, 0, 0];
+        call(a, l.import(2), &window)?;
+        // wsprintfA(OPEN, the command, the window), which is cdecl: the
+        // caller takes its arguments back.
+        a.push(eax)?;
+        call(a, l.import(3), &[l.at(OPEN) as i32, l.at(0x00) as i32])?;
+        a.add(esp, 12)?;
+        let mut failed = a.create_label();
+        a.mov(ebx, 1)?;
+        call(a, l.import(1), &[l.at(OPEN) as i32, 0, 0, 0])?;
+        a.test(eax, eax)?;
+        a.jnz(failed)?;
+        a.mov(ebx, 2)?;
+        call(a, l.import(1), &[l.at(0x40) as i32, 0, 0, 0])?;
+        a.test(eax, eax)?;
+        a.jnz(failed)?;
+        let mut top = a.create_label();
+        a.set_label(&mut top)?;
+        call(a, l.import(1), &[l.at(0x60) as i32, answer, 32, 0])?;
+        a.cmp(byte_ptr(l.at(ANSWER)), b'p' as i32)?;
+        a.je(top)?;
+        a.movzx(ebx, byte_ptr(l.at(ANSWER)))?;
+        a.set_label(&mut failed)?;
+        a.push(ebx)?;
+        a.call(l.import(0))
+    });
+    let files = [("T.EXE", exe), ("M.AVI", avi_clip())];
+    // Each machine takes its BIOS tick count at 46Ch from the host's time,
+    // in whole seconds, as it is made. When a second ends between the two,
+    // the second machine starts 18 ticks later, so the time is fixed.
+    let at = chrono::NaiveDate::from_ymd_opt(1995, 4, 11)
+        .unwrap()
+        .and_hms_opt(12, 34, 56);
+    rust_dos::hosttime::fix(at);
+    let start = |name: &str, core: CoreMode, skip: bool| {
+        machine(name, core, &files, |cpu| cpu.bus.observe.enabled = skip)
+    };
+    let mut plain = start("movie_mode_plain", CoreMode::Normal, false);
+    let mut skipping = start("movie_mode_skipping", CoreMode::Dynamic, true);
+    let run = crate::dyndiff::lockstep(&mut plain, &mut skipping, 3000, 100_000, |_, _| {});
+    if let Err(e) = run {
+        panic!("{e}\n  {:?}", skipping.bus.observe.stats);
+    }
+    let stats = skipping.bus.observe.stats;
+    println!("movie_mode: {stats:?}");
+    assert_eq!(
+        (plain.errorlevel, skipping.errorlevel),
+        (b's', b's'),
+        "the play ended"
+    );
+    assert!(stats.proofs >= 10 && stats.skipped > 200_000, "{stats:?}");
+}
+
+/// The AVIFIL32 functions a player's video code binds with the rest
+/// though it never calls them (Age of Wonders' video package stops when
+/// one is missing): GetProcAddress finds each, counted in the low bits
+/// of the exit code. AVIFileReadData of something that isn't one of
+/// AVIFIL32's files fails with AVIERR_BADHANDLE, as the other AVIFile
+/// functions do, and leaves the size alone: bit 7.
+#[test]
+fn avifil32_has_the_functions_video_code_binds() {
+    const NAMES: [&str; 14] = [
+        "AVIFileReadData",
+        "AVIFileWriteData",
+        "AVIFileEndRecord",
+        "AVIStreamReadData",
+        "AVIStreamWriteData",
+        "AVIStreamCreate",
+        "AVIMakeFileFromStreams",
+        "AVIMakeCompressedStream",
+        "AVISaveOptions",
+        "AVISaveOptionsFree",
+        "AVISaveVA",
+        "AVISave",
+        "AVISaveA",
+        "CreateEditableStream",
+    ];
+    const SLOT: u32 = 0x1F0;
+    const AVIERR_BADHANDLE: u32 = 0x8004_406C;
+    let mut data = [0; 0x200];
+    put(&mut data, 0, b"AVIFIL32.DLL\0");
+    let mut at = 0x10;
+    let mut offsets = Vec::new();
+    for name in NAMES {
+        put(&mut data, at, name.as_bytes());
+        offsets.push(at as u32);
+        at += name.len() + 1;
+    }
+    let exe = program(
+        &[(
+            "KERNEL32.dll",
+            &["ExitProcess", "LoadLibraryA", "GetProcAddress"],
+        )],
+        &data,
+        |a, l| {
+            let mut done = a.create_label();
+            a.xor(ebx, ebx)?;
+            call(a, l.import(1), &[l.at(0) as i32])?;
+            a.mov(esi, eax)?;
+            for &offset in &offsets {
+                a.push(l.at(offset) as i32)?;
+                a.push(esi)?;
+                a.call(l.import(2))?;
+                a.test(eax, eax)?;
+                a.setne(cl)?;
+                a.movzx(ecx, cl)?;
+                a.add(ebx, ecx)?;
+            }
+            a.mov(dword_ptr(l.at(SLOT)), 0x1234)?;
+            a.push(l.at(offsets[0]) as i32)?;
+            a.push(esi)?;
+            a.call(l.import(2))?;
+            a.test(eax, eax)?;
+            a.je(done)?;
+            for arg in [l.at(SLOT) as i32, 0, 0, 0] {
+                a.push(arg)?;
+            }
+            a.call(eax)?;
+            a.cmp(eax, AVIERR_BADHANDLE as i32)?;
+            a.jne(done)?;
+            a.cmp(dword_ptr(l.at(SLOT)), 0x1234)?;
+            a.jne(done)?;
+            a.or(ebx, 0x80)?;
+            a.set_label(&mut done)?;
+            a.push(ebx)?;
+            a.call(l.import(0))?;
+            a.int3()
+        },
+    );
+    for core in CORES {
+        let mut cpu = machine("avifil32-binds", core, &[("T.EXE", exe.clone())], |_| {});
+        run_to_exit(&mut cpu, 1_000, |_| {});
+        assert_eq!(cpu.errorlevel, 0x8E, "{core:?}: {:?}", printed(&cpu));
+    }
+}
+
+#[test]
+fn avifile_open_w_reads_utf16_and_checks_handler_and_sharing() {
+    let log = include_str!("data/avi-open-win98.txt");
+    let wide = log.split_once("\nW\n").unwrap().1;
+    let error_after = |label: &str| {
+        let suffix = wide.split_once(label).unwrap().1;
+        let (code, result) = suffix.lines().next().unwrap().split_once(' ').unwrap();
+        assert_eq!(result, "null");
+        u32::from_str_radix(code, 16).unwrap() as i32
+    };
+    let unknown = error_after("unknown create ");
+    let denied = error_after("first mode 00000010 object\nopen 00000000 object\nsecond ");
+    // File pointer, second pointer, and an unregistered CLSID.
+    let mut data = vec![0; 24];
+    data[8] = 1;
+    for unit in "C:\\café.avi\0".encode_utf16() {
+        data.extend(unit.to_le_bytes());
+    }
+    let empty = data.len() as u32;
+    for unit in "C:\\OUTW.AVI\0".encode_utf16() {
+        data.extend(unit.to_le_bytes());
+    }
+    let exe = program(
+        &[
+            ("KERNEL32.dll", &["ExitProcess"]),
+            (
+                "AVIFIL32.dll",
+                &[
+                    "AVIFileInit",
+                    "AVIFileOpenW",
+                    "AVIFileRelease",
+                    "AVIFileExit",
+                ],
+            ),
+        ],
+        &data,
+        |a, l| {
+            let mut failed = a.create_label();
+            a.call(l.import(1))?;
+            let out = l.at(0) as i32;
+            let name = l.at(24) as i32;
+            // Opening an existing clip for writing must not truncate it.
+            for mode in [1, 2] {
+                call(a, l.import(2), &[out, name, mode, 0])?;
+                a.test(eax, eax)?;
+                a.jne(failed)?;
+                a.push(dword_ptr(l.at(0)))?;
+                a.call(l.import(3))?;
+            }
+            // A failed create must leave the clip readable.
+            call(a, l.import(2), &[out, name, 0x1001, l.at(8) as i32])?;
+            a.cmp(eax, unknown)?;
+            a.jne(failed)?;
+            call(a, l.import(2), &[out, name, 0x10, 0])?;
+            a.test(eax, eax)?;
+            a.jne(failed)?;
+            a.cmp(dword_ptr(l.at(0)), 0)?;
+            a.je(failed)?;
+            call(a, l.import(2), &[l.at(4) as i32, name, 0x40, 0])?;
+            a.cmp(eax, denied)?;
+            a.jne(failed)?;
+            a.push(dword_ptr(l.at(0)))?;
+            a.call(l.import(3))?;
+            call(a, l.import(2), &[out, l.at(empty) as i32, 0x1011, 0])?;
+            a.test(eax, eax)?;
+            a.jne(failed)?;
+            a.push(dword_ptr(l.at(0)))?;
+            a.call(l.import(3))?;
+            a.call(l.import(4))?;
+            call(a, l.import(0), &[0])?;
+            a.set_label(&mut failed)?;
+            call(a, l.import(0), &[1])?;
+            a.int3()
+        },
+    );
+    for core in CORES {
+        let files = [("T.EXE", exe.clone()), ("café.avi", rgb555_avi())];
+        let mut cpu = machine("avi-wide", core, &files, |_| {});
+        run_to_exit(&mut cpu, 1_000, |_| {});
+        assert_eq!(cpu.errorlevel, 0, "{core:?}: {:?}", printed(&cpu));
+        let written = scratch_path("avi-wide").join("OUTW.AVI");
+        assert_eq!(fs::metadata(written).unwrap().len(), 0);
+    }
+}
+
+#[test]
+fn avifile_open_follows_win98_on_existing_files_and_names() {
+    let log = include_str!("data/avi-open-win98.txt");
+    let more = log.split_once("\nX\n").unwrap().1;
+    let code_after = |label: &str| {
+        let suffix = more.split_once(label).unwrap().1;
+        let code = suffix.split(' ').next().unwrap();
+        u32::from_str_radix(code, 16).unwrap() as i32
+    };
+    let unsupported = code_after("\ncreate stream ");
+    let missing = code_after("\nstream missing ");
+    // Output pointers, then an AVISTREAMINFOA for a video stream.
+    let mut data = vec![0; 8];
+    data.extend(0x7364_6976u32.to_le_bytes());
+    data.resize(8 + 140, 0);
+    let cafe = data.len() as u32;
+    data.extend(b"C:\\caf\xe9.avi\0");
+    let don = data.len() as u32;
+    data.extend(b"C:\\DON\x92T.AVI\0");
+    let wide_don = data.len() as u32;
+    for unit in "C:\\DON\u{2019}T.AVI\0".encode_utf16() {
+        data.extend(unit.to_le_bytes());
+    }
+    let absent = data.len() as u32;
+    data.extend(b"C:\\ABSENT.AVI\0");
+    let exe = program(
+        &[
+            ("KERNEL32.dll", &["ExitProcess", "CopyFileA"]),
+            (
+                "AVIFIL32.dll",
+                &[
+                    "AVIFileInit",
+                    "AVIFileOpenW",
+                    "AVIFileOpenA",
+                    "AVIFileRelease",
+                    "AVIFileCreateStreamA",
+                    "AVIStreamOpenFromFileA",
+                    "AVIFileExit",
+                ],
+            ),
+        ],
+        &data,
+        |a, l| {
+            let out = l.at(0) as i32;
+            let other = l.at(4) as i32;
+            a.xor(ebx, ebx)?;
+            a.call(l.import(2))?;
+            // A W name goes through code page 1252: U+2019 is byte 92h.
+            call(a, l.import(1), &[l.at(cafe) as i32, l.at(don) as i32, 0])?;
+            call(a, l.import(3), &[out, l.at(wide_don) as i32, 0, 0])?;
+            check_eax(a, 0, 0)?;
+            a.push(dword_ptr(l.at(0)))?;
+            a.call(l.import(5))?;
+            // A file that was there, opened to write, takes no new stream.
+            call(a, l.import(4), &[out, l.at(cafe) as i32, 2, 0])?;
+            check_eax(a, 0, 1)?;
+            a.push(l.at(8) as i32)?;
+            a.push(other)?;
+            a.push(dword_ptr(l.at(0)))?;
+            a.call(l.import(6))?;
+            check_eax(a, unsupported, 2)?;
+            a.push(dword_ptr(l.at(0)))?;
+            a.call(l.import(5))?;
+            // A create over it, released with no stream, leaves it alone.
+            call(a, l.import(4), &[out, l.at(cafe) as i32, 0x1001, 0])?;
+            check_eax(a, 0, 3)?;
+            a.push(dword_ptr(l.at(0)))?;
+            a.call(l.import(5))?;
+            // The stream wrapper leaves its output alone for a missing file.
+            a.mov(dword_ptr(l.at(4)), 1)?;
+            call(a, l.import(7), &[other, l.at(absent) as i32, 0x7364_6976, 0, 0, 0])?;
+            check_eax(a, missing, 4)?;
+            a.cmp(dword_ptr(l.at(4)), 1)?;
+            let mut changed = a.create_label();
+            a.jne(changed)?;
+            a.or(ebx, 1 << 5)?;
+            a.set_label(&mut changed)?;
+            a.call(l.import(8))?;
+            a.push(ebx)?;
+            a.call(l.import(0))?;
+            a.int3()
+        },
+    );
+    for core in CORES {
+        let files = [("T.EXE", exe.clone()), ("café.avi", rgb555_avi())];
+        let mut cpu = machine("avi-existing", core, &files, |_| {});
+        run_to_exit(&mut cpu, 1_000, |_| {});
+        assert_eq!(cpu.errorlevel, 0x3F, "{core:?}: {:?}", printed(&cpu));
+        let clip = scratch_path("avi-existing").join("café.avi");
+        assert_eq!(fs::read(clip).unwrap(), rgb555_avi());
     }
 }

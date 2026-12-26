@@ -1,0 +1,14 @@
+{
+ "args": {
+  "installed": {
+   "ACM1918.exe": "cdb2040a7d47612a2d2ef81cbf4ef70e",
+   "MOVIES/intro.avi": "869eb2604db919ec56b372918ed2357c",
+   "Drivers/directx6.dll": "3c8f19a0b6987a74e2370e94b0c1af33",
+   "Drivers/mpegaud.dll": "d78019be059292851b8f879cc652c05f",
+   "Drivers/tcpip.dll": "c9be3c65a9709bf69a62bf898be472b6",
+   "Drivers/udp.dll": "94afe088187aac77b50c885466356a27",
+   "Drivers/voodoo.dll": "8124e950d9ae55ce6f957cf07a853c46",
+   "Drivers/zip.dll": "7dfc1af9c1db525cdf22ea66e2217ff8"
+  }
+ }
+}

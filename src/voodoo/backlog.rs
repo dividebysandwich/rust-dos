@@ -20,8 +20,9 @@ use super::mem::Vram;
 use super::mirror::{pixel_at, span};
 use super::raster::{RasterState, Stride, screen_y};
 use super::setup::render_triangle;
-use super::workers::{Job, Word};
+use super::workers::{Buffer, Job, Word};
 use std::collections::{HashMap, VecDeque};
+use std::sync::Arc;
 
 /// Tiles per buffer side.
 const TILES: u32 = 32;
@@ -195,13 +196,22 @@ impl TileLayout {
     /// The buffers at `bases` (word offsets) in `words` of frame buffer,
     /// `width` by `height` pixels in rows of `stride` (`aux_stride` for
     /// the auxiliary buffer).
+    ///
+    /// An auxiliary buffer with rows narrower than the picture has no
+    /// tiles, and is left out: a program that draws without a depth
+    /// buffer leaves a Banshee's auxBufferStride at 0. The jobs that
+    /// touch it are outside the tiles (`elsewhere`), and the others are
+    /// held back as with no auxiliary buffer at all.
     pub fn new(
-        bases: [Option<usize>; 4],
+        mut bases: [Option<usize>; 4],
         (width, height): (u32, u32),
         stride: Stride,
         aux_stride: Stride,
         words: usize,
     ) -> Self {
+        if (width as usize) > aux_stride.pixels() {
+            bases[AUX] = None;
+        }
         let mut prunable = width > 0 && height > 0;
         let mut spans = [(0, 0); 4];
         for (slot, base) in bases.iter().enumerate() {
@@ -409,17 +419,48 @@ pub fn fill_spills(st: &RasterState, x1: i32, y0: i32, y1: i32, height: u32) -> 
 
 /// A triangle with vertices `verts` (in pixels) drawn with `st`.
 pub fn triangle(layout: &TileLayout, st: &RasterState, verts: &[(f32, f32); 3]) -> Access {
+    triangle_access(layout, st, triangle_spot(layout, st, verts))
+}
+
+/// Where a triangle draws in the tiles' picture: the first half of
+/// `triangle`'s work, which tells whether the triangle is pinned. That is
+/// all the OpenGL renderer asks before it takes the triangle
+/// (`Voodoo::gpu_takes`). The tiles it touches and the textures it reads
+/// (`triangle_access`) matter only for a triangle the backlog holds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Spot {
+    /// It writes no buffer.
+    Nothing,
+    /// It may touch memory outside the tiles (`Access::pinned`).
+    Pinned,
+    /// It draws into colour buffer `slot` within the pixels `rect`:
+    /// columns, then buffer rows, as `inside` gives them.
+    Inside {
+        slot: usize,
+        rect: (u32, u32, u32, u32),
+    },
+}
+
+impl Spot {
+    pub fn pinned(self) -> bool {
+        self == Spot::Pinned
+    }
+}
+
+/// Where a triangle with vertices `verts` drawn with `st` lands in the
+/// tiles' picture.
+pub fn triangle_spot(layout: &TileLayout, st: &RasterState, verts: &[(f32, f32); 3]) -> Spot {
     let fbz = st.fbz_mode;
     let (rgb, aux_write) = (fbz & (1 << 9) != 0, fbz & (1 << 10) != 0 && st.aux.is_some());
     if !rgb && !aux_write {
-        return Access::default();
+        return Spot::Nothing;
     }
     if !layout.prunable || verts.iter().any(|v| !v.0.is_finite() || !v.1.is_finite()) {
-        return Access::PINNED;
+        return Spot::Pinned;
     }
-    let Some(slot) = layout.slot(st.dest) else { return Access::PINNED };
-    if elsewhere(layout, st) {
-        return Access::PINNED;
+    let Some(slot) = layout.slot(st.dest) else { return Spot::Pinned };
+    if elsewhere(layout, st, USES_AUX) {
+        return Spot::Pinned;
     }
     // The pixels the scan conversion can reach: its rows and columns are
     // rounded vertex coordinates, with a pixel to spare.
@@ -428,14 +469,29 @@ pub fn triangle(layout: &TileLayout, st: &RasterState, verts: &[(f32, f32); 3]) 
     let clamp = |v: f32| v.clamp(-8192.0, 8192.0) as i32;
     let (mut x0, mut x1) = (clamp(minx.floor()) - 1, clamp(maxx.ceil()) + 2);
     let Some((r0, r1)) = triangle_rows(st, verts) else {
-        return Access::PINNED;
+        return Spot::Pinned;
     };
     if fbz & 1 != 0 {
         let (left, right, _, _) = st.clip();
         x0 = x0.max(left);
         x1 = x1.min(right);
     }
-    let Some(rect) = inside(layout, x0, x1, r0, r1) else { return Access::PINNED };
+    match inside(layout, x0, x1, r0, r1) {
+        Some(rect) => Spot::Inside { slot, rect },
+        None => Spot::Pinned,
+    }
+}
+
+/// What a triangle drawn with `st` does to the tiles, where it lands at
+/// `spot` (`triangle_spot`).
+pub fn triangle_access(layout: &TileLayout, st: &RasterState, spot: Spot) -> Access {
+    let (slot, rect) = match spot {
+        Spot::Nothing => return Access::default(),
+        Spot::Pinned => return Access::PINNED,
+        Spot::Inside { slot, rect } => (slot, rect),
+    };
+    let fbz = st.fbz_mode;
+    let (rgb, aux_write) = (fbz & (1 << 9) != 0, fbz & (1 << 10) != 0 && st.aux.is_some());
     let touched = layout.tiles(rect, false);
     let mut access = Access::default();
     if rgb {
@@ -450,7 +506,9 @@ pub fn triangle(layout: &TileLayout, st: &RasterState, verts: &[(f32, f32); 3]) 
     }
     if st.alpha_mode & (1 << 4) != 0 {
         access.reads[slot] = touched;
-        if st.aux.is_some() {
+        // Blending takes the destination alpha from the alpha planes,
+        // and without them takes FFh (`raster`).
+        if fbz & (1 << 18) != 0 && st.aux.is_some() {
             access.reads[AUX] = touched;
         }
     }
@@ -519,10 +577,35 @@ pub fn fill_rows(st: &RasterState, y0: i32, y1: i32) -> Option<(i32, i32)> {
     buffer_rows(st, y0, y1)
 }
 
+/// The fbzMode bits with which a triangle reads or writes the auxiliary
+/// buffer: the depth test, the depth or alpha write, and the alpha
+/// planes (as blending's destination alpha). Without any of them it
+/// doesn't touch the buffer, wherever it is. The bits are the same on
+/// every card.
+pub(crate) const USES_AUX: u32 = 1 << 4 | 1 << 10 | 1 << 18;
+
+/// The fbzMode bit with which a fastfill writes the auxiliary buffer:
+/// the depth or alpha write. A fastfill tests nothing
+/// (`raster::fastfill_row`), so the other bits of `USES_AUX` don't make
+/// it touch the buffer.
+pub(crate) const FILLS_AUX: u32 = 1 << 10;
+
+/// The fbzMode bits with which `job`, a triangle or a fastfill, touches
+/// the auxiliary buffer.
+pub(crate) fn aux_bits(job: &Job) -> u32 {
+    match job {
+        Job::Fastfill { .. } => FILLS_AUX,
+        _ => USES_AUX,
+    }
+}
+
 /// Whether `st` draws with rows or an auxiliary buffer other than the
-/// layout's, so that its pixels aren't where the tiles say.
-fn elsewhere(layout: &TileLayout, st: &RasterState) -> bool {
+/// layout's, so that its pixels aren't where the tiles say. An auxiliary
+/// buffer it doesn't touch, with none of the fbzMode bits `uses`
+/// (`USES_AUX` or `FILLS_AUX`), doesn't count.
+fn elsewhere(layout: &TileLayout, st: &RasterState, uses: u32) -> bool {
     let aux = st.aux.is_some()
+        && st.fbz_mode & uses != 0
         && (st.aux != layout.bases[AUX] || st.aux_stride != layout.aux_stride);
     st.stride != layout.stride || aux
 }
@@ -620,6 +703,21 @@ impl Footprint {
                     self.texture((start & !1, end.next_multiple_of(2)));
                 }
             }
+            // Later data over the bytes it reads or writes comes after it.
+            // The runs are a rectangle's rows, hundreds of them, so the
+            // bytes read and those written go in as a range each: a range
+            // a row would fill the ranges kept (`FOOTPRINT_TEXTURES`) and
+            // then be merged into them one by one.
+            Job::Copy { runs, .. } => {
+                for side in [0, 1] {
+                    let at = |r: &(usize, usize, usize)| if side == 0 { r.0 } else { r.1 };
+                    let start = runs.iter().map(at).min();
+                    let end = runs.iter().map(|r| at(r) + r.2).max();
+                    if let (Some(start), Some(end)) = (start, end) {
+                        self.texture((start as u64 & !1, (end as u64).next_multiple_of(2)));
+                    }
+                }
+            }
             _ => {}
         }
     }
@@ -628,16 +726,27 @@ impl Footprint {
     pub fn add_writes(&mut self, job: &Job) {
         match job {
             Job::Triangle { st, .. } | Job::Fastfill { st, .. } => {
-                for base in std::iter::once(st.dest).chain(st.aux) {
+                // Each buffer only if the job touches it: a program that
+                // draws without a depth buffer may leave the auxiliary
+                // buffer's address at 0, below every texture, and a fill
+                // of the depth alone has dest 0 (`fastfill`). A triangle
+                // reads its colour buffer to blend, and a fastfill doesn't
+                // read it (`raster::fastfill_row`).
+                let reads = matches!(job, Job::Triangle { .. }) && st.alpha_mode & (1 << 4) != 0;
+                let colour = (st.fbz_mode & (1 << 9) != 0 || reads).then_some(st.dest);
+                let aux = st.aux.filter(|_| st.fbz_mode & aux_bits(job) != 0);
+                for base in colour.into_iter().chain(aux) {
                     self.writes_from = self.writes_from.min(2 * base as u64);
                 }
             }
             Job::Pixels { words, .. } => self.words(words),
             Job::Rows { base, .. } => self.writes_from = self.writes_from.min(2 * *base as u64),
             // They don't reach to the end of the memory: see `add`.
-            Job::Bytes { .. } => {}
+            Job::Bytes { .. } | Job::Copy { .. } => {}
+            // The pool makes these from jobs already added.
+            Job::Meet | Job::Whole(_) => {}
             #[cfg(test)]
-            Job::Panic | Job::Hold(_) => {}
+            Job::Panic | Job::Hold(_) | Job::HoldRow(..) => {}
         }
     }
 
@@ -698,7 +807,7 @@ pub fn fastfill(layout: &TileLayout, st: &RasterState, (x0, x1, y0, y1): (i32, i
         None if !rgb => AUX,
         None => return Access::PINNED,
     };
-    if elsewhere(layout, st) {
+    if elsewhere(layout, st, FILLS_AUX) {
         return Access::PINNED;
     }
     let Some((r0, r1)) = buffer_rows(st, y0, y1) else { return Access::PINNED };
@@ -994,12 +1103,18 @@ impl Backlog {
         }
     }
 
-    /// Frame buffer words written, added to the last job if it has
-    /// words too.
-    pub fn push_words(&mut self, fb: &Vram, new: &[Word]) -> Vec<Job> {
+    /// Frame buffer words written in `buffers`, added to the last job if
+    /// it has words in the same ones.
+    pub fn push_words(
+        &mut self,
+        fb: &Vram,
+        buffers: [Option<Buffer>; 2],
+        new: &[Word],
+    ) -> Vec<Job> {
         let access = words(&self.layout, new);
         self.words += new.len();
-        if matches!(self.jobs.last(), Some((Job::Pixels { .. }, ..))) {
+        let last = self.jobs.last().map(|(job, ..)| job);
+        if matches!(last, Some(Job::Pixels { buffers: b, .. }) if *b == buffers) {
             self.writes.words(new);
             let (mut job, mut last, n) = self.jobs.pop().expect("a last job");
             self.reach(&job, &access);
@@ -1011,7 +1126,12 @@ impl Backlog {
             self.jobs.push((job, last, n));
             return self.overflow();
         }
-        self.push(Job::Pixels { fb: fb.clone(), words: new.to_vec() }, access)
+        let job = Job::Pixels {
+            fb: fb.clone(),
+            buffers,
+            words: new.to_vec(),
+        };
+        self.push(job, access)
     }
 
     fn overflow(&mut self) -> Vec<Job> {
@@ -1208,9 +1328,13 @@ impl Backlog {
                     continue;
                 };
                 let fb = st.fb.clone();
-                let Some(t) = st.tmu[unit].as_mut().filter(|t| t.ram.same(&fb)) else {
+                if !st.tmu[unit].as_ref().is_some_and(|t| t.ram.same(&fb)) {
                     continue;
-                };
+                }
+                // The job's own copy of the state: the triangles that
+                // share it (`setup::KeptRaster`) go on reading the buffer.
+                let st = Arc::make_mut(st);
+                let Some(t) = st.tmu[unit].as_mut() else { continue };
                 let ram = copy
                     .get_or_insert_with(|| {
                         read_back(first, last);
@@ -1545,6 +1669,7 @@ mod tests {
             b.jobs.push((
                 Job::Pixels {
                     fb: Vram::new(16),
+                    buffers: [None; 2],
                     words,
                 },
                 a.clone(),
@@ -1552,6 +1677,10 @@ mod tests {
             ));
         }
         b
+    }
+
+    fn survivors(b: &Backlog) -> Vec<u64> {
+        b.jobs.iter().map(|job| job.2).collect()
     }
 
     #[test]
@@ -1563,11 +1692,11 @@ mod tests {
             write(0, tile(1, 0)),
         ]);
         b.prune();
-        assert_eq!(b.len(), 3, "the triangle in buffer 0 goes, the one in buffer 1 stays");
+        assert_eq!(survivors(&b), [1, 2, 3]);
         assert_eq!(b.pruned, 1);
         assert_eq!(b.jobs[0].1, write(1, tile(0, 0)));
         b.prune();
-        assert_eq!(b.len(), 3, "pruning again must retain the surviving jobs");
+        assert_eq!(survivors(&b), [1, 2, 3], "after pruning again");
         assert_eq!(b.pruned, 1);
     }
 
@@ -1577,9 +1706,14 @@ mod tests {
         // before it stays although a fill kills aux later.
         let mut reader = write(1, tile(0, 0));
         reader.reads[AUX] = tile(0, 0);
-        let mut b = backlog(&[write(AUX, tile(0, 0)), reader, fill(AUX)]);
+        let mut b = backlog(&[write(AUX, tile(0, 0)), reader.clone(), fill(AUX)]);
         b.prune();
-        assert_eq!(b.len(), 3);
+        assert_eq!(survivors(&b), [0, 1, 2]);
+
+        // A depth write outside the reader's tile should disappear.
+        let mut b = backlog(&[write(AUX, tile(1, 0)), reader, fill(AUX)]);
+        b.prune();
+        assert_eq!(survivors(&b), [1, 2]);
     }
 
     #[test]
@@ -1593,7 +1727,7 @@ mod tests {
         viewport.kills[0] = tile(0, 0);
         let mut b = backlog(&[write(0, tile(0, 0)), write(0, tile(1, 0)), blend, viewport]);
         b.prune();
-        assert_eq!(b.len(), 3);
+        assert_eq!(survivors(&b), [1, 2, 3]);
         assert_eq!(b.jobs[0].1, write(0, tile(1, 0)));
     }
 
@@ -1618,7 +1752,7 @@ mod tests {
         ];
         let mut b = backlog(&accesses);
         b.prune();
-        assert_eq!(b.len(), 3);
+        assert_eq!(survivors(&b), [2, 3, 4]);
         assert_eq!(b.jobs[0].1, write(0, tile(6, 5)));
         assert_eq!(b.jobs[1].1, write(1, tile(0, 0)));
     }
@@ -1634,7 +1768,7 @@ mod tests {
         let verts = [(2.0, 2.0), (10.0, 2.0), (2.0, 10.0)];
         let l = layout();
         let triangle = || Job::Triangle {
-            st: st.clone(),
+            st: st.clone().into(),
             p: Default::default(),
             verts,
             texcount: 0,
@@ -1661,6 +1795,7 @@ mod tests {
         b.jobs.push((
             Job::Pixels {
                 fb: Vram::new(16),
+                buffers: [None; 2],
                 words: Vec::new(),
             },
             mark,
@@ -1682,7 +1817,7 @@ mod tests {
         viewport.kills[0] = tile(0, 0);
         let mut b = backlog(&[write(0, tile(0, 0)), write(0, tile(1, 0)), viewport]);
         b.prune();
-        assert_eq!(b.len(), 2);
+        assert_eq!(survivors(&b), [1, 2]);
         assert_eq!(b.jobs[0].1, write(0, tile(1, 0)));
     }
 
@@ -1690,10 +1825,14 @@ mod tests {
     fn pinned_jobs_keep_everything_before_them() {
         let mut b = backlog(&[write(0, tile(0, 0)), Access::PINNED, fill(0)]);
         b.prune();
-        assert_eq!(b.len(), 3, "the pinned job may read the first one's pixels");
+        assert_eq!(
+            survivors(&b),
+            [0, 1, 2],
+            "the pinned job may read the first one's pixels"
+        );
         let mut b = backlog(&[write(0, tile(0, 0)), fill(0), Access::PINNED]);
         b.prune();
-        assert_eq!(b.len(), 2, "but not through a fill before it");
+        assert_eq!(survivors(&b), [1, 2], "a fill comes before the pinned job");
     }
 
     #[test]
@@ -1731,6 +1870,85 @@ mod tests {
     }
 
     #[test]
+    fn an_auxiliary_buffer_without_rows_is_left_out() {
+        // A Banshee drawing without a depth buffer: auxBufferAddr and
+        // auxBufferStride 0, the address of the first colour buffer.
+        let size = 640 * 480;
+        let rows = Stride::linear(640);
+        let bases = [Some(0), Some(size), None, Some(0)];
+        let l = TileLayout::new(bases, (640, 480), rows, Stride::linear(0), 2 * size);
+        assert!(l.prunable);
+        assert_eq!(l.bases[AUX], None);
+        // A triangle that doesn't touch it is in the tiles; one that
+        // writes depth there isn't.
+        let mut st = flipped_state();
+        st.fbz_mode &= !(1 << 17);
+        st.aux = Some(0);
+        st.aux_stride = Stride::linear(0);
+        let verts = [(10.0, 10.0), (100.0, 20.0), (10.0, 20.0)];
+        let access = triangle(&l, &st, &verts);
+        assert!(!access.pinned, "{access:?}");
+        st.fbz_mode |= 1 << 10;
+        assert!(triangle(&l, &st, &verts).pinned);
+        // A colour fill with the depth test on doesn't touch it either: a
+        // fastfill tests nothing. One that fills the depth too does.
+        st.fbz_mode = 1 << 9 | 1 << 4;
+        assert!(!fastfill(&l, &st, (0, 640, 0, 480)).pinned);
+        st.fbz_mode |= 1 << 10;
+        assert!(fastfill(&l, &st, (0, 640, 0, 480)).pinned);
+    }
+
+    #[test]
+    fn a_footprint_leaves_out_an_auxiliary_buffer_the_job_doesnt_touch() {
+        // A program that draws without a depth buffer leaves
+        // auxBufferAddr at 0, below its textures (#2992): a triangle
+        // that doesn't touch it writes from its colour buffer up.
+        let mut st = flipped_state();
+        st.dest = 0x1C_0000;
+        st.aux = Some(0);
+        let job = |st: &RasterState| Job::Triangle {
+            st: st.clone().into(),
+            p: Default::default(),
+            verts: [(0.0, 0.0); 3],
+            texcount: 0,
+        };
+        let mut f = Footprint::default();
+        f.add_writes(&job(&st));
+        assert!(!f.writes(0x38_0000) && f.writes(0x38_0001));
+        st.fbz_mode |= 1 << 10;
+        f.add_writes(&job(&st));
+        assert!(f.writes(1), "a depth write reaches the auxiliary buffer");
+    }
+
+    #[test]
+    fn a_footprint_leaves_out_a_colour_buffer_the_job_doesnt_touch() {
+        // A fill of the depth alone has dest 0, which it doesn't write.
+        let mut st = flipped_state();
+        (st.dest, st.aux) = (0, Some(0x1C_0000));
+        st.fbz_mode = 1 << 10;
+        let fill = |st: &RasterState| Job::Fastfill {
+            st: st.clone().into(),
+            dither: [0; 16],
+            x0: 0,
+            x1: 640,
+            y0: 0,
+            y1: 480,
+        };
+        let mut f = Footprint::default();
+        f.add_writes(&fill(&st));
+        assert!(!f.writes(0x38_0000) && f.writes(0x38_0001));
+        // A triangle that only blends reads its colour buffer.
+        st.alpha_mode = 1 << 4;
+        f.add_writes(&Job::Triangle {
+            st: st.clone().into(),
+            p: Default::default(),
+            verts: [(0.0, 0.0); 3],
+            texcount: 0,
+        });
+        assert!(f.writes(1), "blending reads the colour buffer");
+    }
+
+    #[test]
     fn whole_rows_filled_kill_their_tiles() {
         let l = layout();
         assert_eq!(rows(&l, 640 * 480, (0, 480)), fill(1));
@@ -1752,7 +1970,11 @@ mod tests {
         wide.kept = true;
         let mut b = backlog(&[write(0, tile(0, 0)), wide.clone(), fill(0)]);
         b.prune();
-        assert_eq!(b.len(), 2, "the first job goes, the kept one stays");
+        assert_eq!(
+            survivors(&b),
+            [1, 2],
+            "the first job goes, the kept one stays"
+        );
         assert_eq!(b.jobs[0].1, wide);
     }
 
@@ -1874,6 +2096,7 @@ mod tests {
         };
         f.add(&Job::Pixels {
             fb: Vram::new(16),
+            buffers: [None; 2],
             words: vec![word],
         });
         assert!(f.touches(0x2FFF, 0x3001) && f.touches(0x8FFF, 0x9000));
@@ -1915,12 +2138,14 @@ mod tests {
         }
         let old = t.lodoffset;
         st.tmu[1] = None;
-        // The buffers above the texture, as Glide puts them.
+        // The buffers above the texture, as Glide puts them. It draws
+        // into the colour buffer (fbzMode bit 9).
         (st.dest, st.aux) = (0x1C_0000, Some(0x1E_0000));
+        st.fbz_mode |= 1 << 9;
         let fb = st.fb.clone();
         let p = Default::default();
         let job = Job::Triangle {
-            st,
+            st: st.into(),
             p,
             verts: [(0.0, 0.0); 3],
             texcount: 1,
@@ -1937,6 +2162,7 @@ mod tests {
     fn word_at(fb: &Vram, at: u32) -> Job {
         Job::Pixels {
             fb: fb.clone(),
+            buffers: [None; 2],
             words: vec![Word {
                 row: 0,
                 at,

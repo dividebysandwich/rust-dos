@@ -26,7 +26,7 @@
 //! through INT 20h run in Rust here (`vxd_service`) or as that code.
 
 use super::memory::{Memory, PAGE, SYSTEM, USER, WRITABLE};
-use super::{Context, EAX, ECX, EDI, EDX, ESP, ID_IDT, IDT_TRAPS, ROM_BASE, realmode, vmm};
+use super::{Context, EAX, ECX, EDI, EDX, ESI, ESP, ID_IDT, IDT_TRAPS, ROM_BASE, realmode, vmm, vmmheap};
 use crate::bus::Bus;
 use crate::cpu::{CR0_PE, CR0_PG, CR4_OSFXSR, Cpu, CpuFlags, DescTable, Seg, SegCache, alu};
 use crate::dpmi::descriptor;
@@ -74,11 +74,17 @@ const VXD_LOCATIONS_LEN: u32 = 5 + 9;
 /// built-in Windows had these VxDs, whose block has 0 here, keeps the
 /// empty list it had.
 const DEVICE_LIST: u32 = (VXD_LOCATIONS + VXD_LOCATIONS_LEN).next_multiple_of(4);
+/// The address of VMM's heap (`vmmheap`), 0 until the first allocation
+/// makes it. A state saved before the heap has 0 here.
+const HEAP_ROOT: u32 = DEVICE_LIST + 4;
+pub const HEAP_ROOT_AT: u32 = SYSTEM + HEAP_ROOT;
 /// VMM's code (`vmm`): the routines of the services the built-in Windows
 /// runs as guest code, VMM's service table and the VM's control block.
 /// It ends VMM's locked code object. VMM's data before it stays where a
 /// state saved before VMM had code has it.
-const VMM_CODE: u32 = (DEVICE_LIST + 4).next_multiple_of(16);
+const VMM_CODE: u32 = (HEAP_ROOT + 4).next_multiple_of(16);
+// VMM's code stays where states saved before the heap have it.
+const _: () = assert!(VMM_CODE == (DEVICE_LIST + 4).next_multiple_of(16));
 /// The dynamically loaded VxDs, `VXD_SIZE` bytes each, in load order:
 /// the VxD's locked code object (`VXD_OBJECT_SIZE` bytes: its control
 /// procedure and its DDB), then VXDLDR's DeviceInfo with its ObjectInfo
@@ -105,7 +111,12 @@ const TSS_SEL: u16 = 0x18;
 const LDT_SEL: u16 = 0x20;
 const CODE0: u16 = 0x28;
 const DATA0: u16 = 0x30;
-const GDT_ENTRIES: u32 = 7;
+/// The BIOS data area at level 3, linear 400h to 6FFh, which code
+/// written for real mode loads as segment 40h: The Magic School Bus
+/// Explores the Human Body's setup does. Windows 98 SE has it, with a
+/// limit of 2FFh and access byte F3h (fixtures/probe-win16-selector-0040).
+const BIOS_DATA: u16 = 0x40;
+const GDT_ENTRIES: u32 = 9;
 
 /// The program's selectors, in the LDT where Windows 95 has its flat code
 /// and data segments (0137h and 013Fh), and the thread's TIB after them.
@@ -148,6 +159,7 @@ pub fn build_tables(cpu: &mut Cpu, memory: &mut Memory, phys: u32, tib: u32) -> 
     let gdt = [
         (CODE0, descriptor(0, 0xFFFF_FFFF, ACCESS_CODE0, FLAT)),
         (DATA0, descriptor(0, 0xFFFF_FFFF, ACCESS_DATA0, FLAT)),
+        (BIOS_DATA, descriptor(0x400, 0x2FF, ACCESS_DATA3, 0)),
         (TSS_SEL, descriptor(SYSTEM + TSS, IOPB_END - TSS, 0x8B, 0)),
         (
             LDT_SEL,
@@ -162,7 +174,7 @@ pub fn build_tables(cpu: &mut Cpu, memory: &mut Memory, phys: u32, tib: u32) -> 
     // level 3.
     for vector in 0..256u32 {
         let offset = SYSTEM + HANDLERS + HANDLER_SIZE * vector;
-        let trap = ROM_BASE as u32 + IDT_TRAPS as u32 + 4 * vector;
+        let trap = ROM_BASE as u32 + IDT_TRAPS as u32 + super::TRAP_LEN * vector;
         let mut handler = [0x90u8; HANDLER_SIZE as usize];
         handler[0] = 0xE9;
         handler[1..5].copy_from_slice(&trap.wrapping_sub(offset + 5).to_le_bytes());
@@ -521,11 +533,68 @@ const VMM_GET_VXD_LOCATION_LIST: u32 = 0x0001_013E;
 const VMM_GET_DDB_LIST: u32 = 0x0001_013F;
 const GET_DDB: u32 = 0x0001_0146;
 const VXDLDR_GET_DEVICE_LIST: u32 = 0x0027_0005;
+const GET_THREAD_EXEC_TIME: u32 = 0x0001_0106;
+const GET_CUR_THREAD_HANDLE: u32 = 0x0001_0108;
+const HEAP_ALLOCATE: u32 = 0x0001_004F;
+const HEAP_REALLOCATE: u32 = 0x0001_0050;
+const HEAP_FREE: u32 = 0x0001_0051;
+const HEAP_GET_SIZE: u32 = 0x0001_0052;
+const LIST_CREATE: u32 = 0x0001_009B;
+const LIST_DESTROY: u32 = 0x0001_009C;
+const LIST_ALLOCATE: u32 = 0x0001_009D;
+const LIST_ATTACH: u32 = 0x0001_009E;
+const LIST_ATTACH_TAIL: u32 = 0x0001_009F;
+const LIST_INSERT: u32 = 0x0001_00A0;
+const LIST_REMOVE: u32 = 0x0001_00A1;
+const LIST_DEALLOCATE: u32 = 0x0001_00A2;
+const LIST_GET_FIRST: u32 = 0x0001_00A3;
+const LIST_GET_NEXT: u32 = 0x0001_00A4;
+const LIST_REMOVE_FIRST: u32 = 0x0001_00A5;
+const OUT_DEBUG_STRING: u32 = 0x0001_00C2;
+const VWIN32_GET_CURRENT_PROCESS_HANDLE: u32 = 0x002A_000D;
+
+/// What VWIN32_GetCurrentProcessHandle's handle is XORed with to give
+/// the process's id, which GetCurrentProcessId returns. On Windows 98 SE
+/// the handle is the address of the process's database, above 2 GB, and
+/// the XOR of the two is the same for every process of a boot, as a
+/// level 0 probe showed (tests/win32/data/vmm-heap-lists-win98.txt).
+/// This one makes the built-in Windows' ids (`Win32::new_id`, FFF00000h
+/// and up) handles from 817F0000h, which go down a 64 KB step for each
+/// 64 KB the ids go up: above 2 GB, and multiples of 4 as an address
+/// is. The handle is only a value to programs here: there is no
+/// database at it.
+const PROCESS_OBFUSCATOR: u32 = 0x7E8F_0000;
 
 /// The VMM services of those `vxd_service` runs, which VMM's service
 /// table has a stub for in VMM's code (`vmm`). A VMM service added to
 /// `vxd_service` goes here too.
-const RUST_VMM_SERVICES: [u32; 3] = [VMM_GET_VXD_LOCATION_LIST, VMM_GET_DDB_LIST, GET_DDB];
+const RUST_VMM_SERVICES: [u32; 21] = [
+    VMM_GET_VXD_LOCATION_LIST,
+    VMM_GET_DDB_LIST,
+    GET_DDB,
+    GET_THREAD_EXEC_TIME,
+    GET_CUR_THREAD_HANDLE,
+    HEAP_ALLOCATE,
+    HEAP_REALLOCATE,
+    HEAP_FREE,
+    HEAP_GET_SIZE,
+    LIST_CREATE,
+    LIST_DESTROY,
+    LIST_ALLOCATE,
+    LIST_ATTACH,
+    LIST_ATTACH_TAIL,
+    LIST_INSERT,
+    LIST_REMOVE,
+    LIST_DEALLOCATE,
+    LIST_GET_FIRST,
+    LIST_GET_NEXT,
+    LIST_REMOVE_FIRST,
+    OUT_DEBUG_STRING,
+];
+
+/// The W32 section version that saves the protected-mode CR4 across
+/// real-mode calls (`Win32::pm_cr4`).
+pub(super) const PM_CR4_SAVED: u16 = 212;
 
 /// The most DDBs Get_DDB looks at, so that a list a program has made
 /// circular can't keep it going.
@@ -552,12 +621,31 @@ const DDB_LIST_LIMIT: usize = 1024;
 /// as its search leaves them: all clear for a DDB found by id, ZF and PF
 /// set for one found by name, and SF set when there is none.
 ///
+/// Get_Cur_Thread_Handle returns in EDI the running thread's level 0
+/// handle (`vxdldr::thread_handle`) and changes nothing else.
+///
+/// _GetThreadExecTime, a C service, takes a thread's level 0 handle on
+/// the stack and returns in EAX the milliseconds that thread has run
+/// (`vxdldr::thread_exec_time`).
+///
+/// The heap services take C arguments on the stack and return in EAX
+/// (`vmmheap`): _HeapAllocate(size, flags), _HeapReAllocate(block,
+/// size, flags), _HeapFree(block, flags) and _HeapGetSize(block, flags).
+/// The list services take and return registers (`vmmheap`).
+///
+/// VWIN32_GetCurrentProcessHandle returns in EAX the running process's
+/// level 0 handle: its id XORed with `PROCESS_OBFUSCATOR`.
+///
 /// VXDLDR_GetDeviceList returns in EAX the first of the DeviceInfo
 /// blocks of the VxDs loaded since the start (dynamically loaded), each
 /// linked to the next, and changes nothing else, flags included: Windows
 /// 98 SE's VXDLDR loads the head of the list, as this does from
 /// `DEVICE_LIST`. The built-in Windows has those of `DYNAMIC_VXDS` that
 /// the machine has.
+///
+/// VMM Out_Debug_String (0001_00C2h): logs up to 512 bytes of the
+/// NUL-terminated string at ESI (stopping early at an unmapped page
+/// without faulting) and preserves every register and flag.
 ///
 /// The VMM services here (`RUST_VMM_SERVICES`) are reached through VMM's
 /// service table, whose entries for them are stubs in VMM's code that
@@ -598,6 +686,95 @@ fn vxd_service(cpu: &mut Cpu, service: u32, ctx: &mut Context) -> bool {
         }
         VXDLDR_GET_DEVICE_LIST => {
             ctx.gpr[EAX] = cpu.bus.guest_read_32(SYSTEM + DEVICE_LIST);
+            true
+        }
+        GET_CUR_THREAD_HANDLE => {
+            ctx.gpr[EDI] = super::vxdldr::thread_handle(cpu);
+            true
+        }
+        GET_THREAD_EXEC_TIME => {
+            // Above the return address of the call through the table.
+            let handle = cpu.bus.guest_read_32(ctx.gpr[ESP].wrapping_add(4));
+            ctx.gpr[EAX] = super::vxdldr::thread_exec_time(cpu, handle);
+            true
+        }
+        HEAP_ALLOCATE | HEAP_REALLOCATE | HEAP_FREE | HEAP_GET_SIZE => {
+            // Above the return address of the call through the table.
+            let arg = |cpu: &mut Cpu, n: u32| {
+                let at = ctx.gpr[ESP].wrapping_add(4 * n);
+                cpu.bus.guest_read_32(at)
+            };
+            let (a, b, c) = (arg(cpu, 1), arg(cpu, 2), arg(cpu, 3));
+            ctx.gpr[EAX] = match service {
+                HEAP_ALLOCATE => vmmheap::allocate(cpu, a, b),
+                HEAP_REALLOCATE => vmmheap::reallocate(cpu, a, b, c),
+                HEAP_FREE => vmmheap::free(cpu, a),
+                _ => vmmheap::get_size(cpu, a),
+            };
+            true
+        }
+        VWIN32_GET_CURRENT_PROCESS_HANDLE => {
+            ctx.gpr[EAX] = super::process(cpu).id ^ PROCESS_OBFUSCATOR;
+            true
+        }
+        LIST_CREATE => {
+            vmmheap::list_create(cpu, ctx);
+            true
+        }
+        LIST_DESTROY => {
+            vmmheap::list_destroy(cpu, ctx);
+            true
+        }
+        LIST_ALLOCATE => {
+            vmmheap::list_allocate(cpu, ctx);
+            true
+        }
+        LIST_ATTACH => {
+            vmmheap::list_attach(cpu, ctx);
+            true
+        }
+        LIST_ATTACH_TAIL => {
+            vmmheap::list_attach_tail(cpu, ctx);
+            true
+        }
+        LIST_INSERT => {
+            vmmheap::list_insert(cpu, ctx);
+            true
+        }
+        LIST_REMOVE => {
+            vmmheap::list_remove(cpu, ctx);
+            true
+        }
+        LIST_DEALLOCATE => {
+            vmmheap::list_deallocate(cpu, ctx);
+            true
+        }
+        LIST_GET_FIRST => {
+            vmmheap::list_get_first(cpu, ctx);
+            true
+        }
+        LIST_GET_NEXT => {
+            vmmheap::list_get_next(cpu, ctx);
+            true
+        }
+        LIST_REMOVE_FIRST => {
+            vmmheap::list_remove_first(cpu, ctx);
+            true
+        }
+        OUT_DEBUG_STRING => {
+            // Windows 95/98 DDK `vmm.h` (`VMM__Out_Debug_String`, 0001_00C2h).
+            // Confirmed on retail Windows 98 SE in 86Box without a kernel debugger
+            // (`fixtures/probe-vmm-out-debug-string/results-win98se-86box.txt`):
+            // returns immediately preserving all GPRs and EFLAGS, even when ESI
+            // is unmapped. Log up to 512 bytes safely without faulting/paging in.
+            let bytes = read_debug_string(cpu, ctx.gpr[ESI]);
+            if !bytes.is_empty() {
+                let text = crate::dosstr::from_bytes(&bytes);
+                let trimmed = text.trim_end_matches(['\r', '\n']);
+                if !trimmed.is_empty() {
+                    cpu.bus.log_string(&format!("[VMM] Out_Debug_String: {trimmed}"));
+                }
+            }
             true
         }
         _ => false,
@@ -679,6 +856,30 @@ pub fn set_tib(cpu: &mut Cpu, phys: u32, selector: u16, tib: u32) {
         phys + LDT + (selector & !7) as u32,
         descriptor(tib, PAGE - 1, ACCESS_DATA3, BIG),
     );
+    crate::win16::flat::replace_shared_selector(cpu, phys, selector);
+}
+
+/// Read up to 512 bytes of a NUL-terminated string at linear address `addr`
+/// without paging in or recording a guest fault.
+fn read_debug_string(cpu: &mut Cpu, addr: u32) -> Vec<u8> {
+    let mut out = Vec::new();
+    let mask = cpu.bus.a20_mask();
+    for i in 0..512u32 {
+        let lin = addr.wrapping_add(i);
+        let phys = match cpu.bus.guest_paging {
+            Some(paging) => match crate::cpu::paging::walk_tables(&mut cpu.bus, paging, lin, false) {
+                Ok(walked) => ((walked.page | (lin & 0xFFF)) & mask) as usize,
+                Err(_) => break,
+            },
+            None => (lin & mask) as usize,
+        };
+        let b = cpu.bus.read_8(phys);
+        if b == 0 {
+            break;
+        }
+        out.push(b);
+    }
+    out
 }
 
 /// Put the processor in the program's context `ctx`, from wherever it is:
@@ -694,13 +895,19 @@ pub fn enter_user(cpu: &mut Cpu, ctx: &Context) {
         .map(|t| (t.selector, t.tib))
         .collect();
     let system = process.system;
-    if !cpu.pm() {
+    // Check `pm()` before clearing VM: under `v86mon`, CR0.PE is already 1
+    // while EFLAGS.VM is 1, so `!cpu.pe()` would miss the return to PM.
+    let from_real = !cpu.pm();
+    if from_real {
         cpu.note_mode_switch(true);
     }
     // From virtual-8086 mode under the built-in monitor too.
     cpu.set_cpu_flag(CpuFlags::VM, false);
     cpu.cr3 = cr3;
     cpu.cr0 |= CR0_PE | CR0_PG;
+    if from_real {
+        cpu.cr4 = *cpu.bus.win32.pm_cr4;
+    }
     if cpu.model.has_sse() {
         cpu.cr4 |= CR4_OSFXSR;
     }
@@ -742,8 +949,9 @@ pub fn load_context(cpu: &mut Cpu, ctx: &Context) {
 }
 
 /// Load the segment registers of `ctx`: the flat selectors, the threads'
-/// TIB selectors (`tibs`), and the other selectors of the LDT of the
-/// system block at `system` (a Win16 task's) as their descriptors say.
+/// TIB selectors (`tibs`), and the other selectors of the LDT and the
+/// GDT of the system block at `system` (a Win16 task's) as their
+/// descriptors say.
 fn load_segments(cpu: &mut Cpu, ctx: &Context, tibs: &[(u16, u32)], system: u32) {
     let code = SegCache::from_descriptor(CODE3, 0, 0xFFFF_FFFF, attr(ACCESS_CODE3, FLAT));
     let data = SegCache::from_descriptor(DATA3, 0, 0xFFFF_FFFF, attr(ACCESS_DATA3, FLAT));
@@ -763,26 +971,34 @@ fn load_segments(cpu: &mut Cpu, ctx: &Context, tibs: &[(u16, u32)], system: u32)
                 Some(&(_, tib)) => {
                     SegCache::from_descriptor(selector, tib, PAGE - 1, attr(ACCESS_DATA3, BIG))
                 }
-                None => ldt_segment(cpu, system, seg, selector),
+                None => table_segment(cpu, system, seg, selector),
             },
         };
         cpu.set_seg_cache(seg, cache);
     }
 }
 
-/// The segment `selector` selects in the LDT of the system block at
-/// `system`, if it is a present segment at level 3; else a null one.
+/// The segment `selector` selects in the LDT or the GDT of the system
+/// block at `system`, if it is a present segment at level 3; else a
+/// null one. The GDT's are those of `BIOS_DATA`: a program that holds
+/// 0040h in ES across an INT 10h, as The Magic School Bus Explores the
+/// Human Body's setup does, still has it afterwards.
 ///
-/// A selector freed since the context was saved (its descriptor 0)
+/// A selector freed since the context was saved (its LDT descriptor 0)
 /// comes back as 0 in a data segment register `seg`, as the DPMI host
 /// of Windows zeroes the registers that hold a selector it frees
 /// (`win16::ldt::write` does it for the processor's). The context of an
 /// INT, of a call into 32-bit code or back to 16-bit code, or of
 /// another task was saved before the free, and the selector in it
 /// would fault when the program loads it again (`push es` ... `pop es`).
-fn ldt_segment(cpu: &Cpu, system: u32, seg: Seg, selector: u16) -> SegCache {
+fn table_segment(cpu: &Cpu, system: u32, seg: Seg, selector: u16) -> SegCache {
+    if selector & 4 == 0 {
+        return gdt_segment(cpu, system, selector).map_or(SegCache::null(selector), |desc| {
+            SegCache::from_descriptor(selector, desc.base(), desc.limit(), desc.attr())
+        });
+    }
     let index = selector as u32 >> 3;
-    if selector & 4 == 0 || index >= LDT_ENTRIES || system == 0 {
+    if index >= LDT_ENTRIES || system == 0 {
         return SegCache::null(selector);
     }
     let at = (system + LDT + 8 * index) as usize;
@@ -796,6 +1012,21 @@ fn ldt_segment(cpu: &Cpu, system: u32, seg: Seg, selector: u16) -> SegCache {
         return SegCache::null(selector);
     }
     SegCache::from_descriptor(selector, desc.base(), desc.limit(), desc.attr())
+}
+
+/// The descriptor of `selector` in the GDT of the system block at
+/// `system`, if it is a present segment at level 3: `BIOS_DATA`'s, the
+/// one a program's LAR and LSL see there.
+pub fn gdt_segment(cpu: &Cpu, system: u32, selector: u16) -> Option<crate::cpu::Descriptor> {
+    let index = selector as u32 >> 3;
+    if selector & 4 != 0 || index == 0 || index >= GDT_ENTRIES || system == 0 {
+        return None;
+    }
+    let at = (system + GDT + 8 * index) as usize;
+    let raw = cpu.bus.read_32(at) as u64 | (cpu.bus.read_32(at + 4) as u64) << 32;
+    let desc = crate::cpu::Descriptor(raw);
+    let access = desc.attr() as u8;
+    (access & 0x80 != 0 && access & 0x60 == 0x60 && desc.is_segment()).then_some(desc)
 }
 
 /// The general registers, EIP and the flags of `ctx`.
@@ -832,7 +1063,8 @@ pub fn enter_real(cpu: &mut Cpu, (cs, ip): (u16, u16), (ss, sp): (u16, u16), fla
     } else {
         cpu.cr4
     };
-    if cpu.pe() {
+    if cpu.pm() {
+        *cpu.bus.win32.pm_cr4 = cpu.cr4;
         cpu.note_mode_switch(false);
     }
     cpu.cr0 &= !(CR0_PE | CR0_PG);
@@ -937,8 +1169,9 @@ fn is_irq(cpu: &Cpu, vector: u8) -> bool {
     (0..16).any(|irq| cpu.bus.pic.vector(irq) == vector)
 }
 
-/// A vector's trap in the ROM: an interrupt or exception at level 3, or a
-/// hardware interrupt in a program's level 0 code.
+/// A vector's trap in the ROM: an interrupt or exception at level 3, or
+/// in a program's level 0 code a hardware interrupt, a VxD call (INT
+/// 20h) or an INT 3. Any other exception at level 0 ends the program.
 pub fn idt(cpu: &mut Cpu, vector: u8) {
     let (ctx, error) = match gate_entry(cpu) {
         Some(Entry::User(ctx, error)) => (ctx, error),
@@ -962,9 +1195,16 @@ pub fn idt(cpu: &mut Cpu, vector: u8) {
         // them, from the stubs that are their entries in the table, or
         // when the table has no entry for them (a state saved before VMM
         // had code), and the code goes on after the dword, or for a
-        // VxDJmp at the return address on the stack. For any other, there
-        // being no VxDs, it ends the program, naming the service, as for
-        // VxDCall from level 3, and the INT, 2 bytes before the dword.
+        // VxDJmp at the return address on the stack. For any other, a
+        // service of a VxD a program loaded (`vxdldr`) included, it ends
+        // the program, naming the service, as for VxDCall from level 3,
+        // and the INT, 2 bytes before the dword.
+        // A VxD's control procedure that the built-in Windows called
+        // (`enter_vxd`) returned to the start of VMM's code.
+        Some(Entry::System(ctx)) if vector == 0x20 && ctx.eip == SYSTEM + VMM_CODE + 2 => {
+            super::vxdldr::returned(cpu, ctx);
+            return;
+        }
         Some(Entry::System(mut ctx)) if vector == 0x20 => {
             let service = cpu.bus.guest_read_32(ctx.eip);
             // A stub's call of its service skips the table, whose entry
@@ -982,7 +1222,20 @@ pub fn idt(cpu: &mut Cpu, vector: u8) {
                 enter_user(cpu, &ctx);
                 return;
             }
-            if vxd_service(cpu, service & !0x8000, &mut ctx) {
+            // A C service finds its arguments above a return address, as
+            // a call through the table or a VxDJmp leaves them. A VxDCall
+            // that comes here without the table (it has no entry for the
+            // service, as in a state saved before the service was in it)
+            // has none, so ESP is taken as if it had one, for the service.
+            let direct_call = !stub && service & 0x8000 == 0;
+            if direct_call {
+                ctx.gpr[ESP] = ctx.gpr[ESP].wrapping_sub(4);
+            }
+            let done = vxd_service(cpu, service & !0x8000, &mut ctx);
+            if direct_call {
+                ctx.gpr[ESP] = ctx.gpr[ESP].wrapping_add(4);
+            }
+            if done {
                 if service & 0x8000 != 0 {
                     // VxDJmp: the service returns to the caller's caller,
                     // through the address at the top of the stack.
@@ -1006,6 +1259,15 @@ pub fn idt(cpu: &mut Cpu, vector: u8) {
                 ),
                 Some(&ctx),
             );
+            return;
+        }
+        // INT 3 at level 0 with no debugger loaded: Windows 98 SE goes
+        // on after the INT, in either form (CCh or CD 03), with the
+        // registers and flags as they were, as
+        // fixtures/probe-ring0-int3 shows. Airline Tycoon's VXFLAT.VXD
+        // starts its handler of W32_DEVICEIOCONTROL with one.
+        Some(Entry::System(ctx)) if vector == 3 => {
+            enter_user(cpu, &ctx);
             return;
         }
         _ => {
@@ -1057,9 +1319,223 @@ fn reflect(cpu: &mut Cpu, vector: u8, ctx: Context) {
     realmode::call(cpu, frame, &rm, &[0x0002, seg, off]);
 }
 
+/// The registers a VxD's control procedure is called with, but ESP:
+/// EAX the system control message and the others what it takes.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct ControlRegs {
+    pub eax: u32,
+    pub ebx: u32,
+    pub ecx: u32,
+    pub edx: u32,
+    pub esi: u32,
+    pub edi: u32,
+}
+
+/// The client register structure's size, and where on the level 0 stack
+/// `enter_vxd` puts the words a control procedure is given.
+const CLIENT_REGS_SIZE: u32 = 0x48;
+const CONTROL_DATA_ROOM: u32 = 0x40;
+
+/// Call the VxD control procedure at `control` at level 0 with `regs`,
+/// as VMM sends a system control message: the processor goes there on
+/// the level 0 stack, below the client register structure, with the
+/// system's flat segments and interrupts on, and the procedure returns
+/// to the start of VMM's code (`vmm::VXD_RETURN`), where `idt` hands
+/// its registers to `vxdldr::returned`. `data` (at most 40h bytes) is
+/// copied onto the stack above the return address, and ESI points at
+/// it if it isn't empty: a DIOCParams. The client register structure
+/// gets `client`, the program's context as the call found it, and EBP
+/// points at it, as VMM has it whenever it calls a VxD for a VM: VxDs
+/// read the caller's registers through EBP.
+///
+/// Level 0 code runs to its end without another thread running
+/// (`thread::after_interrupt`), as on Windows 98, so the stack is the
+/// level 0 stack all threads enter by. False, with nothing changed,
+/// when VMM's code doesn't start with the return: the process of a
+/// state saved before it did.
+pub fn enter_vxd(
+    cpu: &mut Cpu,
+    control: u32,
+    regs: ControlRegs,
+    data: &[u32],
+    client: &Context,
+) -> bool {
+    let mut start = [0u8; 6];
+    cpu.bus.guest_read_bytes(SYSTEM + VMM_CODE, &mut start);
+    if start != vmm::VXD_RETURN || 4 * data.len() as u32 > CONTROL_DATA_ROOM {
+        return false;
+    }
+    // Client_Reg_Struc: EDI, ESI, EBP, a reserved dword, EBX, EDX, ECX,
+    // EAX, Client_Error, EIP, CS, EFlags, ESP, SS, ES, DS, FS, GS.
+    let g = |i: usize| client.gpr[i];
+    let s = |seg: Seg| client.seg[seg as usize] as u32;
+    let words = [
+        g(7),
+        g(6),
+        g(5),
+        0,
+        g(3),
+        g(2),
+        g(1),
+        g(0),
+        0,
+        client.eip,
+        s(Seg::CS),
+        client.eflags,
+        g(4),
+        s(Seg::SS),
+        s(Seg::ES),
+        s(Seg::DS),
+        s(Seg::FS),
+        s(Seg::GS),
+    ];
+    debug_assert_eq!(4 * words.len() as u32, CLIENT_REGS_SIZE);
+    for (i, &word) in words.iter().enumerate() {
+        cpu.bus
+            .guest_write_32(SYSTEM + CLIENT_REGS + 4 * i as u32, word);
+    }
+    let block = SYSTEM + CLIENT_REGS - CONTROL_DATA_ROOM;
+    for (i, &word) in data.iter().enumerate() {
+        cpu.bus.guest_write_32(block + 4 * i as u32, word);
+    }
+    let esp = block - 4;
+    cpu.bus.guest_write_32(esp, SYSTEM + VMM_CODE);
+    let mut ctx = Context {
+        gpr: [
+            regs.eax,
+            regs.ecx,
+            regs.edx,
+            regs.ebx,
+            esp,
+            SYSTEM + CLIENT_REGS,
+            regs.esi,
+            regs.edi,
+        ],
+        eip: control,
+        // IF, and the bit that is always set.
+        eflags: 0x0202,
+        seg: [DATA0, CODE0, DATA0, DATA0, 0, 0],
+    };
+    if !data.is_empty() {
+        ctx.gpr[6] = block;
+    }
+    enter_user(cpu, &ctx);
+    true
+}
+
+/// The client register structure's address.
+pub fn client_regs() -> u32 {
+    SYSTEM + CLIENT_REGS
+}
+
+/// Where `enter_vxd` copies the words a control procedure is given.
+pub fn control_data() -> u32 {
+    SYSTEM + CLIENT_REGS - CONTROL_DATA_ROOM
+}
+
+/// The current VM's handle, as Get_Cur_VM_Handle gives it: the head of
+/// VMM's ready queue, which follows the service table in VMM's code.
+/// It is read from the process's memory, because a save state keeps
+/// VMM's code as the build that saved it laid it out, and a build with
+/// another list of Rust services (`RUST_VMM_SERVICES`) has its stubs,
+/// and so the table, the queue and the VM's control block, elsewhere.
+/// A state saved before VMM had code has no queue, and gets this
+/// build's control block.
+pub fn vm_handle(cpu: &mut Cpu) -> u32 {
+    static VM_BLOCK: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    let ddb = SYSTEM + VMM_DDB;
+    let table = cpu.bus.guest_read_32(ddb + DDB_SERVICE_TABLE);
+    let entries = cpu.bus.guest_read_32(ddb + DDB_SERVICE_TABLE_SIZE);
+    let queue = table.wrapping_add(entries.wrapping_mul(4));
+    let signature = u32::from_le_bytes(vmm::compared::READY_QUEUE_SIGNATURE);
+    if table != 0 && cpu.bus.guest_read_32(queue) == signature {
+        return cpu.bus.guest_read_32(queue.wrapping_add(4));
+    }
+    *VM_BLOCK.get_or_init(|| {
+        let rust_services = RUST_VMM_SERVICES.map(|service| service as u16);
+        vmm::build(SYSTEM + VMM_CODE, SYSTEM + CLIENT_REGS, &rust_services).vm_block
+    })
+}
+
+/// Where VXDLDR's list of DeviceInfo blocks starts, the variable
+/// VXDLDR_GetDeviceList reads.
+pub const DEVICE_LIST_AT: u32 = SYSTEM + DEVICE_LIST;
+/// The DDB's fields a loader fills (`vxdldr`).
+pub const DDB_FLAGS_AT: u32 = DDB_FLAGS;
+pub const DDB_NAME_AT: u32 = DDB_NAME;
+pub const DDB_CONTROL_PROC_AT: u32 = DDB_CONTROL_PROC;
+pub const DDB_DEVICE_ID_AT: u32 = DDB_DEVICE_ID;
+/// The flags VXDLDR sets in the DDB of a VxD it loads: bit 15 as it
+/// loads it, and bits 1 and 2 once its initialization succeeded
+/// (`DYNAMIC_DDB_FLAGS`).
+pub const DDB_LOADED: u16 = 0x8000;
+pub const DDB_STARTED: u16 = DYNAMIC_DDB_FLAGS;
+/// DeviceInfo's signature.
+pub const DEVICE_INFO_SIGNATURE_VALUE: u32 = DEVICE_INFO_SIGNATURE;
+
+/// The DDB named `name` (8 bytes, padded with spaces) in VMM's DDB list,
+/// or 0.
+pub fn ddb_named(cpu: &mut Cpu, name: &[u8; 8]) -> u32 {
+    let mut ddb = SYSTEM + VMM_DDB;
+    for _ in 0..DDB_LIST_LIMIT {
+        if ddb == 0 {
+            break;
+        }
+        let mut bytes = [0; 8];
+        cpu.bus.guest_read_bytes(ddb + DDB_NAME, &mut bytes);
+        if bytes.eq_ignore_ascii_case(name) {
+            return ddb;
+        }
+        ddb = cpu.bus.guest_read_32(ddb + DDB_NEXT);
+    }
+    0
+}
+
+/// Put the DDB at `ddb` in VMM's DDB list, after the DDBs of the same or
+/// a lower init order, as VXDLDR does with a VxD it loads, keeping
+/// DDB_Prev (VMM's pointing at the last DDB).
+pub fn link_ddb(cpu: &mut Cpu, ddb: u32) {
+    let order = cpu.bus.guest_read_32(ddb + DDB_INIT_ORDER);
+    let head = SYSTEM + VMM_DDB;
+    let mut before = head;
+    for _ in 0..DDB_LIST_LIMIT {
+        let next = cpu.bus.guest_read_32(before + DDB_NEXT);
+        if next == 0 || cpu.bus.guest_read_32(next + DDB_INIT_ORDER) > order {
+            break;
+        }
+        before = next;
+    }
+    let next = cpu.bus.guest_read_32(before + DDB_NEXT);
+    cpu.bus.guest_write_32(ddb + DDB_NEXT, next);
+    cpu.bus.guest_write_32(ddb + DDB_PREV, before);
+    cpu.bus.guest_write_32(before + DDB_NEXT, ddb);
+    let after = if next == 0 { head } else { next };
+    cpu.bus.guest_write_32(after + DDB_PREV, ddb);
+}
+
+/// Take the DDB at `ddb` out of VMM's DDB list.
+pub fn unlink_ddb(cpu: &mut Cpu, ddb: u32) {
+    let head = SYSTEM + VMM_DDB;
+    let mut before = head;
+    for _ in 0..DDB_LIST_LIMIT {
+        let next = cpu.bus.guest_read_32(before + DDB_NEXT);
+        if next == 0 {
+            return;
+        }
+        if next == ddb {
+            break;
+        }
+        before = next;
+    }
+    let next = cpu.bus.guest_read_32(ddb + DDB_NEXT);
+    cpu.bus.guest_write_32(before + DDB_NEXT, next);
+    let after = if next == 0 { head } else { next };
+    cpu.bus.guest_write_32(after + DDB_PREV, before);
+}
+
 /// The trap ids of the IDT's vectors.
-pub fn idt_id(vector: u8) -> u16 {
-    ID_IDT | vector as u16
+pub fn idt_id(vector: u8) -> u32 {
+    ID_IDT | vector as u32
 }
 
 #[cfg(test)]
@@ -1081,6 +1557,7 @@ mod tests {
     /// system block built as a process's is.
     fn vmm_object() -> Vec<u8> {
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        cpu.bus.set_a20(true);
         cpu.bus.win32.pool = Pool::take(&mut cpu.bus, 0x40_0000);
         let mut memory = Memory::new(&mut cpu.bus).expect("a page directory");
         let phys = memory
@@ -1147,5 +1624,153 @@ mod tests {
                 .position(|bytes| Sha256::digest(bytes)[..] == digest);
             assert_eq!(at, None, "a string of {len} bytes that must be absent");
         }
+    }
+
+    /// Out_Debug_String (VMM service 0001_00C2h) handles both INT 20h call
+    /// (0001_00C2h) and VxDJmp (0001_80C2h), logs without faulting on an
+    /// unmapped ESI, and leaves registers and flags unchanged.
+    #[test]
+    fn out_debug_string_via_int20_preserves_state_and_handles_unmapped_esi() {
+        use super::super::Process;
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        cpu.bus.set_a20(true);
+        cpu.bus.win32.pool = Pool::take(&mut cpu.bus, 0x40_0000);
+        let mut memory = Memory::new(&mut cpu.bus).expect("a page directory");
+        let sys_phys = memory
+            .pages(&mut cpu.bus, SYSTEM_BLOCK_PAGES)
+            .expect("the system block's pages");
+        build_tables(&mut cpu, &mut memory, sys_phys, 0).expect("the system block");
+        let code_lin = 0x0010_0000u32;
+        let code_phys = memory.page(&mut cpu.bus).expect("a code page");
+        memory.map(&mut cpu.bus, code_lin, code_phys, USER | WRITABLE);
+        // Write `INT 20h; dd 0x000100C2; INT 20h; dd 0x000180C2`.
+        let mut bytes = vec![0xCD, 0x20];
+        bytes.extend_from_slice(&OUT_DEBUG_STRING.to_le_bytes());
+        bytes.extend_from_slice(&[0xCD, 0x20]);
+        bytes.extend_from_slice(&(OUT_DEBUG_STRING | 0x8000).to_le_bytes());
+        for (i, b) in bytes.iter().enumerate() {
+            cpu.bus.write_8(code_phys as usize + i, *b);
+        }
+        // Stack page for ring-0 VxD call.
+        let stack_lin = 0x0020_0000u32;
+        let stack_phys = memory.page(&mut cpu.bus).expect("a stack page");
+        memory.map(&mut cpu.bus, stack_lin, stack_phys, USER | WRITABLE);
+        let mut proc = Process::default();
+        proc.memory = memory;
+        proc.system = sys_phys;
+        cpu.bus.win32.processes.push(proc);
+        cpu.bus.win32.running = 0;
+
+        let push_ring0_frame = |cpu: &mut Cpu, eip: u32, esp: u32, eflags: u32| {
+            // In ring-0 trap entry (`gate_entry`), CPU pushes EIP, CS, EFLAGS on ring-0 stack.
+            let sp = esp.wrapping_sub(12);
+            cpu.bus.guest_write_32(sp, eip);
+            cpu.bus.guest_write_32(sp + 4, CODE0 as u32);
+            cpu.bus.guest_write_32(sp + 8, eflags);
+            cpu.set_esp(sp);
+            cpu.cpl = 0;
+        };
+
+        let mut ctx = Context::default();
+        ctx.seg = [DATA0, CODE0, DATA0, DATA0, DATA0, DATA0];
+        ctx.gpr = [0x11, 0x22, 0x33, 0x44, stack_lin + 0x800, 0x66, 0xDEAD_BEEF, 0x88];
+        ctx.eip = code_lin;
+        ctx.eflags = 0x0246;
+        enter_user(&mut cpu, &ctx);
+        cpu.bus.guest_paging = Some(crate::cpu::paging::GuestPaging {
+            cr3: cpu.cr3,
+            user: false,
+            write_protect: false,
+            pse: false,
+        });
+
+        // Call form (0001_00C2h): dispatches through VMM's service table stub.
+        let saved_gpr = [0x11, 0x22, 0x33, 0x44, stack_lin + 0x800, 0x66, 0xDEAD_BEEF, 0x88];
+        push_ring0_frame(&mut cpu, code_lin + 2, stack_lin + 0x800, 0x0246);
+        idt(&mut cpu, 0x20);
+        assert!(!cpu.bus.guest_faulted());
+        // Enter the stub's own INT 20h (2 bytes into the stub).
+        let stub_eip = cpu.eip();
+        assert_ne!(stub_eip, code_lin + 6, "should dispatch via VMM service table");
+        let (sp, fl) = (cpu.esp(), Context::of(&cpu).eflags);
+        push_ring0_frame(&mut cpu, stub_eip + 2, sp, fl);
+        idt(&mut cpu, 0x20);
+        assert!(!cpu.bus.guest_faulted());
+        // The VMM stub ends in `ret` (0xC3), popping the caller's return address.
+        assert_eq!(cpu.eip(), stub_eip + 6);
+        assert_eq!(cpu.bus.guest_read_8(stub_eip + 6), 0xC3);
+        let ret_addr = cpu.bus.guest_read_32(cpu.esp());
+        assert_eq!(ret_addr, code_lin + 6);
+        let after_sp = cpu.esp().wrapping_add(4);
+        assert_eq!(after_sp, saved_gpr[ESP]);
+        assert_eq!(&Context::of(&cpu).gpr[0..4], &saved_gpr[0..4]);
+        assert_eq!(&Context::of(&cpu).gpr[5..8], &saved_gpr[5..8]);
+        assert_eq!(Context::of(&cpu).eflags, 0x0246);
+
+        // VxDJmp form (0001_80C2h): returns to address popped from stack.
+        let ret_target = code_lin + 0x100;
+        let jmp_sp = after_sp.wrapping_sub(4);
+        cpu.bus.guest_write_32(jmp_sp, ret_target);
+        push_ring0_frame(&mut cpu, code_lin + 8, jmp_sp, 0x0246);
+        idt(&mut cpu, 0x20);
+        assert!(!cpu.bus.guest_faulted());
+        let stub_eip = cpu.eip();
+        let (sp, fl) = (cpu.esp(), Context::of(&cpu).eflags);
+        push_ring0_frame(&mut cpu, stub_eip + 2, sp, fl);
+        idt(&mut cpu, 0x20);
+        assert!(!cpu.bus.guest_faulted());
+        assert_eq!(cpu.eip(), stub_eip + 6);
+        assert_eq!(cpu.bus.guest_read_8(stub_eip + 6), 0xC3);
+        assert_eq!(cpu.bus.guest_read_32(cpu.esp()), ret_target);
+        let after = Context::of(&cpu).gpr;
+        assert_eq!(&after[0..4], &saved_gpr[0..4]);
+        assert_eq!(&after[5..8], &saved_gpr[5..8]);
+        assert_eq!(Context::of(&cpu).eflags, 0x0246);
+    }
+
+    #[test]
+    fn cr4_pce_survives_enter_real_and_enter_user_round_trip() {
+        use super::super::Process;
+        use crate::cpu::{CR4_PCE, CpuModel};
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        cpu.model = CpuModel::PentiumII;
+        cpu.bus.win32.psp = 0x1000;
+        cpu.bus.win32.cr4 = 0;
+        *cpu.bus.win32.pm_cr4 = 0;
+        cpu.bus.win32.pool = Pool::take(&mut cpu.bus, 0x40_0000);
+        let mut memory = Memory::new(&mut cpu.bus).expect("a page directory");
+        let sys_phys = memory
+            .pages(&mut cpu.bus, SYSTEM_BLOCK_PAGES)
+            .expect("the system block's pages");
+        build_tables(&mut cpu, &mut memory, sys_phys, 0).expect("the system block");
+        let mut proc = Process::default();
+        proc.memory = memory;
+        proc.system = sys_phys;
+        cpu.bus.win32.processes.push(proc);
+        cpu.bus.win32.running = 0;
+
+        let mut ctx = Context::default();
+        ctx.seg = [DATA0, CODE0, DATA0, DATA0, DATA0, DATA0];
+        ctx.eflags = 0x0246;
+        enter_user(&mut cpu, &ctx);
+        cpu.cr4 = CR4_PCE;
+
+        // Plain real mode round-trip.
+        enter_real(&mut cpu, (0x1000, 0), (0x1000, 0x100), 0x0202);
+        assert_eq!(cpu.cr4, 0, "real mode sees the saved real-mode CR4");
+        enter_user(&mut cpu, &ctx);
+        assert_eq!(cpu.cr4, CR4_PCE, "protected-mode CR4.PCE must survive real mode");
+
+        // Virtual-8086 monitor (`v86mon`, ems=true) round-trip: CR0.PE stays 1
+        // while EFLAGS.VM is 1, so enter_real/enter_user must check `cpu.pm()`.
+        cpu.bus.ems = Some(crate::ems::Ems::new());
+        crate::v86mon::install_rom(&mut cpu.bus);
+        enter_real(&mut cpu, (0x1000, 0), (0x1000, 0x100), 0x0202);
+        assert!(cpu.v86() && !cpu.pm(), "v86mon must be active");
+        assert_eq!(cpu.cr4, 0, "v86mon sees the saved real-mode CR4");
+        // A nested enter_real while in v86mon must not clobber pm_cr4 with 0.
+        enter_real(&mut cpu, (0x1000, 0), (0x1000, 0x100), 0x0202);
+        enter_user(&mut cpu, &ctx);
+        assert_eq!(cpu.cr4, CR4_PCE, "protected-mode CR4.PCE must survive v86mon");
     }
 }

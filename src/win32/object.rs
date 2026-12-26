@@ -97,6 +97,31 @@ pub enum Kind {
         lists: Vec<Vec<Vec<u8>>>,
         next: Vec<u32>,
     },
+    /// A VxD CreateFileA opened for DeviceIoControl (`\\.\VWIN32`):
+    /// its name (kernel32/device.rs), and for a VxD a program loaded
+    /// (vxdldr.rs) whether it goes when its last handle closes
+    /// (FILE_FLAG_DELETE_ON_CLOSE).
+    Vxd {
+        name: String,
+        unload: crate::savestate::Since<{ super::vxdldr::VXD_SAVED }, bool>,
+    },
+    /// Only the read end owns the bytes. Its peer goes away on the last
+    /// close of the write end, leaving the bytes available to drain.
+    PipeRead {
+        writer: Option<u32>,
+        capacity: u32,
+        data: Vec<u8>,
+        head: u32,
+    },
+    /// A blocked WriteFile resumes where it stopped (thread, bytes).
+    PipeWrite {
+        reader: Option<u32>,
+        pending: Vec<(u32, u32)>,
+    },
+    /// A console's title, held by each attached process.
+    Console {
+        title: Vec<u8>,
+    },
 }
 
 /// A file or directory a search found, as WIN32_FIND_DATA has it.
@@ -137,6 +162,11 @@ pub struct Objects {
     /// The DOS file table entries of files whose objects went, which
     /// `close_files` closes.
     pub closed: Vec<u16>,
+    /// Whether a mapping's object went since the file mappings were last
+    /// swept (`kernel32::sweep_mappings`). Another kind's can't let a
+    /// mapping go: the sweep keeps a mapping whose object slot holds
+    /// that mapping, and a slot is used again only once it is empty.
+    pub(crate) went: bool,
 }
 
 impl Objects {
@@ -180,10 +210,25 @@ impl Objects {
         {
             object.refs = object.refs.saturating_sub(1);
             if object.refs == 0 {
-                if let Kind::File { sft, .. } = object.kind {
-                    self.closed.push(sft);
+                match object.kind {
+                    Kind::File { sft, .. } => self.closed.push(sft),
+                    Kind::Mapping { .. } => self.went = true,
+                    _ => {}
                 }
+                // Sever both directions before the slot can be reused.
+                let peer = match object.kind {
+                    Kind::PipeRead { writer, .. } => writer,
+                    Kind::PipeWrite { reader, .. } => reader,
+                    _ => None,
+                };
                 *slot = None;
+                if let Some(peer) = peer.and_then(|id| self.get_mut(id)) {
+                    match &mut peer.kind {
+                        Kind::PipeRead { writer, .. } => *writer = None,
+                        Kind::PipeWrite { reader, .. } => *reader = None,
+                        _ => {}
+                    }
+                }
             }
         }
     }
@@ -202,6 +247,9 @@ impl Objects {
 pub struct Handles {
     /// Each handle's object, by its index.
     handles: Vec<Option<u32>>,
+    /// Pipe handles excluded from ordinary inheritance. Explicit standard
+    /// handles follow STARTF_USESTDHANDLES independently on Windows 98.
+    private: crate::savestate::Since<182, Vec<u32>>,
 }
 
 impl Handles {
@@ -253,8 +301,17 @@ impl Handles {
     /// of. None if there is no such handle.
     pub fn remove(&mut self, handle: u32) -> Option<u32> {
         let id = self.of(handle)?;
+        self.private.retain(|&h| h != handle);
         self.handles[(handle / 4 - 1) as usize] = None;
         Some(id)
+    }
+
+    pub fn exclude_from_inheritance(&mut self, handle: u32) {
+        self.private.push(handle);
+    }
+
+    pub fn inheritable(&self) -> impl Iterator<Item = (u32, u32)> + '_ {
+        self.iter().filter(|(h, _)| !self.private.contains(h))
     }
 
     /// The handles there are, with their objects.
@@ -311,8 +368,17 @@ pub fn close_of(cpu: &mut Cpu, pid: u32, handle: u32) -> bool {
     true
 }
 
-/// Close in DOS the files whose objects went.
+/// Close in DOS the files whose objects went. Inlined, as it runs after
+/// every call of a built-in function and nearly always has none to close.
+#[inline]
 pub fn close_files(bus: &mut crate::bus::Bus) {
+    if !bus.win32.objects.closed.is_empty() {
+        close_listed(bus);
+    }
+}
+
+#[inline(never)]
+fn close_listed(bus: &mut crate::bus::Bus) {
     for sft in std::mem::take(&mut bus.win32.objects.closed) {
         crate::win32::kernel32::comm::file_closed(bus, sft);
         bus.disk.close_file(sft);
@@ -339,6 +405,16 @@ pub fn resolve(cpu: &mut Cpu, handle: u32) -> Option<u32> {
         CURRENT_PROCESS => Some(process.object),
         CURRENT_THREAD => process.current_thread().map(|t| t.object),
         _ => process.handles.of(handle),
+    }
+}
+
+/// Windows 98 SE rejects a wait on either pipe end, even when the pipe
+/// has data or the writer has closed (fixtures/probe-win98-pipe).
+pub fn waitable(cpu: &mut Cpu, handle: u32) -> Option<u32> {
+    let id = resolve(cpu, handle)?;
+    match objects(cpu).get(id)?.kind {
+        Kind::PipeRead { .. } | Kind::PipeWrite { .. } | Kind::Console { .. } => None,
+        _ => Some(id),
     }
 }
 
@@ -377,6 +453,10 @@ crate::win32::state_variants!(Kind {
         signaled
     },
     Snapshot { lists, next },
+    Vxd { name, unload },
+    PipeRead { writer, capacity, data, head },
+    PipeWrite { reader, pending },
+    Console { title },
 });
 crate::state_fields!(FindEntry {
     attributes,
@@ -387,8 +467,8 @@ crate::state_fields!(FindEntry {
     short
 });
 crate::state_fields!(Object { kind, name, refs });
-crate::state_fields!(Objects { objects, closed });
-crate::state_fields!(Handles { handles });
+crate::state_fields!(Objects { objects, closed } skip { went });
+crate::state_fields!(Handles { handles, private });
 
 #[cfg(test)]
 mod tests {

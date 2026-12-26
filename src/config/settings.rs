@@ -1,8 +1,9 @@
 //! The settings in effect, and every setting as the file writes it.
 
 use super::{
-    AspectRatio, Config, DesktopDepth, DesktopSize, DosVersion, Filter, Section, SoundConfig,
-    Win32Locale, Win32Trace, WindowsVersion,
+    AspectRatio, Config, DesktopDepth, DesktopSize, DosVersion, Filter, GlApi, Indeo3Dither,
+    Section, SoundConfig, Win32Fonts, Win32Locale, Win32Mode, Win32Trace, WindowTimers,
+    WindowsVersion,
 };
 use crate::cpu::{CoreMode, CpuModel};
 use crate::diskio::DiskSettings;
@@ -14,21 +15,30 @@ use crate::timer::CpuSpeed;
 use crate::video::adapter::{Adapter, VideoSetup};
 use crate::video::composite::CompositeSettings;
 use crate::video::mono::Monochrome;
-use crate::video::shader::{CrtSettings, Shader};
+use crate::video::shader::{CrtSettings, Shader, Upscaler};
 use std::path::{Path, PathBuf};
 
 /// The settings in effect: the configuration with every value that is not
 /// set filled in with its default.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Settings {
+    /// The settings somebody chose although they equal the default.
+    pub chosen: super::Chosen,
     pub scale: u32,
     pub fullscreen: bool,
     pub aspect: AspectRatio,
     pub vrr: bool,
+    /// How many times bigger the settings window and the overlays are
+    /// drawn, 0 for auto (`ui_scale`, `config_ui::draw::zoom`).
+    pub ui_scale: u8,
     /// The most frames a second a program may show, on any card
     /// (`fps_cap`).
     pub fps_cap: crate::frame_cap::Cap,
     pub filter: Filter,
+    /// The OpenGL the window asks for first (`gl_api`).
+    pub gl_api: GlApi,
+    /// What scales the native picture 2x before the look (`upscaler`).
+    pub upscaler: Upscaler,
     pub shader: Shader,
     /// The CRT look's own settings.
     pub crt: CrtSettings,
@@ -50,9 +60,14 @@ pub struct Settings {
     pub verite: crate::verite::VeriteSettings,
     /// The megabytes of memory a ToadForce has.
     pub toadforce_memory: u32,
+    /// How many times the card's resolution OpenGL draws a ToadForce's
+    /// picture at.
+    pub toadforce_scale: u32,
     /// The gamma a ToadForce's picture is shown with, after the card's
     /// own ramp, or None for none.
     pub toadforce_gamma: Option<f32>,
+    /// The identity the built-in Windows reports for a ToadForce.
+    pub toadforce_identity: crate::win32::identity::ToadForceIdentity,
     /// Where screenshots and recordings go; relative to the working
     /// directory.
     pub capture_dir: PathBuf,
@@ -78,8 +93,8 @@ pub struct Settings {
     /// not exact (`Cpu::fpu_fast`).
     pub fpu_fast: bool,
     /// RAM in MB as `memsize` sets it, or None while it isn't set: the
-    /// machine then has what `default_memsize` gives its CPU and display
-    /// adapter. `memory_mb` is the size either way.
+    /// machine then has what `default_memsize` gives its CPU, its display
+    /// adapter and `win32`. `memory_mb` is the size either way.
     pub memsize: Option<usize>,
     /// Expanded memory (EMS).
     pub ems: bool,
@@ -87,12 +102,13 @@ pub struct Settings {
     pub umb: bool,
     /// The DPMI host for DOS extenders.
     pub dpmi: bool,
-    /// The built-in Windows runs Win32 and Win16 programs (`win32`); see
+    /// When the built-in Windows runs Win32 and Win16 programs
+    /// (`builtin_windows`): on demand, always or never; see
     /// docs/builtin-windows.md.
-    pub win32: bool,
-    /// A host folder of Win32 DLLs (`win32_dlls`) that programs may load
-    /// as guest code when no built-in DLL has the name, or when the
-    /// built-in one is named in `win32_dlls_replace` (lowercase, without
+    pub win32: Win32Mode,
+    /// A host folder of Win32 DLLs (`windows_dll_folder`) that programs may
+    /// load as guest code when no built-in DLL has the name, or when the
+    /// built-in one is named in `windows_replaced_dlls` (lowercase, without
     /// ".dll").
     pub win32_dlls: Option<PathBuf>,
     pub win32_dlls_replace: Vec<String>,
@@ -100,15 +116,23 @@ pub struct Settings {
     pub win32_version: WindowsVersion,
     /// The depth of the built-in Windows' desktop.
     pub win32_depth: DesktopDepth,
-    /// The size of the built-in Windows' desktop.
-    pub win32_desktop: DesktopSize,
+    /// The size of the built-in Windows' desktop, if `windows_resolution`
+    /// sets it: else the version's (`win32_desktop()`).
+    pub win32_desktop: Option<DesktopSize>,
     /// The built-in Windows' system locale.
     pub win32_locale: Win32Locale,
+    /// Where the built-in Windows reads the outlines of Arial, Times New
+    /// Roman and Courier New from.
+    pub win32_fonts: Win32Fonts,
+    /// How the built-in Windows' Indeo 3 codec dithers to 8 bits.
+    pub win32_indeo3_dither: Indeo3Dither,
     /// Which calls of its functions the log gets a line for.
     pub win32_trace: Win32Trace,
     /// The compatibility shims every program it starts gets: a set of
     /// an older Windows' (`win32::shims::SETS`), none by default.
     pub win32_shims: crate::win32::shims::Shims,
+    /// When the window timers of Windows programs come, those that run too.
+    pub window_timers: WindowTimers,
     /// DOS's tables packed below the first MCB, as DOS=HIGH leaves
     /// conventional memory, rather than spread out up to 64 KB.
     pub dos_high: bool,
@@ -134,26 +158,43 @@ pub struct Settings {
     /// The right mouse button held still for one and a half seconds opens the
     /// settings window.
     pub mouse_menu_hold: bool,
-    /// The machine waits while the settings window is open (but for the
-    /// Mixer and Stats pages); never while in a LAN room.
-    pub pause_in_settings: bool,
+    /// A gamepad's Select and Start held together for a second open the
+    /// settings window, and close it; the pad then moves through it.
+    pub pad_menu_hold: bool,
+    /// A gamepad's Select and R held together for a second open the
+    /// on-screen keyboard, and close it (config_ui/osk.rs).
+    pub pad_keyboard_hold: bool,
+    /// Where the machine waits while the settings window is open: on
+    /// every page, on all but the Mixer and Stats pages, or on none;
+    /// never while in a LAN room.
+    pub pause_in_settings: crate::config::PauseInSettings,
+    /// Whether the settings window opens at the programs a setup typed at
+    /// the prompt installed in the built-in Windows.
+    pub win32_setup_list: bool,
     /// Ask rust-dos.com at startup whether there is a newer version; never
     /// in a copy shipped with a game, whose settings window leaves it out.
     pub version_check: crate::version_check::Setting,
-    /// Ask almanac.rust-dos.com for a program's settings as it starts from
-    /// the prompt, and play it with them (almanac.rs).
-    pub almanac_auto: bool,
+    /// Whether the start of a game looks it up in almanac.rust-dos.com
+    /// (almanac.rs, almanac_note.rs).
+    pub almanac: crate::almanac_note::Setting,
     /// Rewind with held Alt+F11, and the memory in MB its states may take.
     pub rewind: bool,
     pub rewind_memory: usize,
+    /// The emulated time between rewind's states, in ms.
+    pub rewind_interval_ms: u32,
     /// Skip the passes of busy-wait loops that change nothing (`idle`).
     pub idle_skip: bool,
     /// Let Windows' idle calls wait for the next event (not exact).
     pub idle_hint: bool,
-    /// Apply the fixes for particular games (`game_fixes`), but for the
-    /// ones named in `game_fixes_off`.
+    /// Apply the fixes for particular games (`game_fixes`): only those of
+    /// `game_fixes_only` when it is a list (from a `game_fixes` list, or
+    /// `none`), and none of those named in `game_fixes_off`.
     pub game_fixes: bool,
+    pub game_fixes_only: Option<Vec<String>>,
     pub game_fixes_off: Vec<String>,
+    /// Show a notice as a game starts with a configuration that its
+    /// metadata calls known-good (`known_good_notice`, metadata.rs).
+    pub known_good_notice: bool,
     pub sound: SoundConfig,
     pub disk: DiskSettings,
     pub mixer: MixerSettings,
@@ -184,12 +225,16 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
+            chosen: super::Chosen::default(),
             scale: 1,
             fullscreen: false,
             aspect: AspectRatio::None,
             vrr: false,
+            ui_scale: 0,
             fps_cap: crate::frame_cap::DEFAULT,
             filter: Filter::Sharp,
+            gl_api: GlApi::Auto,
+            upscaler: Upscaler::None,
             shader: Shader::None,
             crt: CrtSettings::default(),
             monochrome: Monochrome::Off,
@@ -203,8 +248,11 @@ impl Default for Settings {
             powervr_filter: Default::default(),
             verite: Default::default(),
             toadforce_memory: crate::toadforce::regs::DEFAULT_MEMORY >> 20,
+            toadforce_scale: 1,
             toadforce_gamma: None,
-            capture_dir: PathBuf::from("capture"),
+            toadforce_identity: Default::default(),
+            capture_dir: crate::hostdirs::portable()
+                .map_or_else(|| PathBuf::from("capture"), |p| p.data.join("capture")),
             record_ui: false,
             record_shader: false,
             cycles: CpuSpeed::default(),
@@ -217,15 +265,18 @@ impl Default for Settings {
             ems: true,
             umb: true,
             dpmi: true,
-            win32: false,
+            win32: Win32Mode::Auto,
             win32_dlls: None,
             win32_dlls_replace: Vec::new(),
             win32_version: WindowsVersion::Win95,
             win32_depth: DesktopDepth::Adapter,
-            win32_desktop: DesktopSize::Vga,
+            win32_desktop: None,
             win32_locale: Win32Locale::EnUs,
+            win32_fonts: Win32Fonts::Auto,
+            win32_indeo3_dither: Indeo3Dither::Codec,
             win32_trace: Win32Trace::Collapsed,
             win32_shims: crate::win32::shims::Shims::NONE,
+            window_timers: WindowTimers::default(),
             dos_high: true,
             dos_version: DosVersion::default(),
             ansi_sys: true,
@@ -237,15 +288,26 @@ impl Default for Settings {
             mouse_sensitivity: 1.0,
             mouse_capture_messages: true,
             mouse_menu_hold: true,
-            pause_in_settings: true,
-            version_check: crate::version_check::Setting::On,
-            almanac_auto: false,
+            pad_menu_hold: true,
+            pad_keyboard_hold: true,
+            pause_in_settings: crate::config::PauseInSettings::All,
+            win32_setup_list: true,
+            // A Linux distribution brings its users the new versions.
+            version_check: if cfg!(feature = "distro") {
+                crate::version_check::Setting::Off
+            } else {
+                crate::version_check::Setting::On
+            },
+            almanac: crate::almanac_note::Setting::DEFAULT,
             rewind: false,
             rewind_memory: 256,
+            rewind_interval_ms: 2000,
             idle_skip: true,
             idle_hint: false,
             game_fixes: true,
+            game_fixes_only: None,
             game_fixes_off: Vec::new(),
+            known_good_notice: true,
             sound: SoundConfig::default(),
             disk: DiskSettings::default(),
             mixer: MixerSettings::default(),
@@ -297,13 +359,13 @@ impl Settings {
     }
 
     /// What draws for a 3dfx card (`renderer`).
-    pub fn voodoo_renderer(&self) -> crate::voodoo::Renderer {
-        self.renderer.voodoo()
+    pub fn voodoo_renderer(&self) -> super::Renderer {
+        self.renderer
     }
 
     /// What draws a ToadForce's triangles (`renderer`).
-    pub fn toadforce_renderer(&self) -> crate::toadforce::Renderer {
-        self.renderer.toadforce()
+    pub fn toadforce_renderer(&self) -> super::Renderer {
+        self.renderer
     }
 
     /// The guest environment variables every setting asks for. A name two
@@ -317,13 +379,17 @@ impl Settings {
 
     pub fn from_config(config: &Config) -> Self {
         let default = Self::default();
-        Self {
+        let mut settings = Self {
+            chosen: Default::default(),
             scale: config.scale.unwrap_or(default.scale),
             fullscreen: config.fullscreen.unwrap_or(default.fullscreen),
             aspect: config.aspect.unwrap_or(default.aspect),
             vrr: config.vrr.unwrap_or(default.vrr),
+            ui_scale: config.ui_scale.unwrap_or(default.ui_scale),
             fps_cap: config.fps_cap.unwrap_or(default.fps_cap),
             filter: config.filter.unwrap_or(default.filter),
+            gl_api: config.gl_api.unwrap_or(default.gl_api),
+            upscaler: config.upscaler().unwrap_or(default.upscaler),
             shader: config.shader.unwrap_or(default.shader),
             crt: CrtSettings {
                 curvature: config.crt_curvature.unwrap_or(default.crt.curvature),
@@ -357,6 +423,7 @@ impl Settings {
                 gpu_reads: config
                     .voodoo_readback_gpu
                     .unwrap_or(default.voodoo.gpu_reads),
+                glide_file: config.voodoo_glide_file.unwrap_or(default.voodoo.glide_file),
             },
             powervr: config.powervr.unwrap_or(default.powervr),
             powervr_filter: config.powervr_filter.unwrap_or(default.powervr_filter),
@@ -367,7 +434,9 @@ impl Settings {
                 irq: config.verite_irq.unwrap_or(default.verite.irq),
             },
             toadforce_memory: config.toadforce_memory.unwrap_or(default.toadforce_memory),
+            toadforce_scale: config.toadforce_scale.unwrap_or(default.toadforce_scale),
             toadforce_gamma: config.toadforce_gamma.unwrap_or(default.toadforce_gamma),
+            toadforce_identity: config.toadforce_identity.unwrap_or(default.toadforce_identity),
             capture_dir: config.capture_dir.clone().unwrap_or(default.capture_dir),
             record_ui: config.record_ui.unwrap_or(default.record_ui),
             record_shader: config.record_shader.unwrap_or(default.record_shader),
@@ -393,8 +462,13 @@ impl Settings {
             win32_depth: config.win32_depth.unwrap_or(default.win32_depth),
             win32_desktop: config.win32_desktop.unwrap_or(default.win32_desktop),
             win32_locale: config.win32_locale.unwrap_or(default.win32_locale),
+            win32_fonts: config.win32_fonts.clone().unwrap_or(default.win32_fonts),
+            win32_indeo3_dither: config
+                .win32_indeo3_dither
+                .unwrap_or(default.win32_indeo3_dither),
             win32_trace: config.win32_trace.unwrap_or(default.win32_trace),
             win32_shims: config.win32_shims.unwrap_or(default.win32_shims),
+            window_timers: config.window_timers.unwrap_or(default.window_timers),
             dos_high: config.dos_high.unwrap_or(default.dos_high),
             dos_version: config.dos_version.unwrap_or(default.dos_version),
             ansi_sys: config.ansi_sys.unwrap_or(default.ansi_sys),
@@ -405,15 +479,25 @@ impl Settings {
             mouse_sensitivity: config.mouse_sensitivity.unwrap_or(default.mouse_sensitivity),
             mouse_capture_messages: config.mouse_capture_messages.unwrap_or(default.mouse_capture_messages),
             mouse_menu_hold: config.mouse_menu_hold.unwrap_or(default.mouse_menu_hold),
+            pad_menu_hold: config.pad_menu_hold.unwrap_or(default.pad_menu_hold),
+            pad_keyboard_hold: config.pad_keyboard_hold.unwrap_or(default.pad_keyboard_hold),
             pause_in_settings: config.pause_in_settings.unwrap_or(default.pause_in_settings),
+            win32_setup_list: config.win32_setup_list.unwrap_or(default.win32_setup_list),
             version_check: config.version_check.unwrap_or(default.version_check),
-            almanac_auto: config.almanac_auto.unwrap_or(default.almanac_auto),
+            almanac: config
+                .almanac
+                .or((config.almanac_auto == Some(true))
+                    .then_some(crate::almanac_note::Setting::Apply))
+                .unwrap_or(default.almanac),
             rewind: config.rewind.unwrap_or(default.rewind),
             rewind_memory: config.rewind_memory.unwrap_or(default.rewind_memory),
+            rewind_interval_ms: config.rewind_interval.unwrap_or(default.rewind_interval_ms),
             idle_skip: config.idle_skip.unwrap_or(default.idle_skip),
             idle_hint: config.idle_hint.unwrap_or(default.idle_hint),
             game_fixes: config.game_fixes.unwrap_or(default.game_fixes),
+            game_fixes_only: config.game_fixes_only.clone(),
             game_fixes_off: config.game_fixes_off.clone().unwrap_or(default.game_fixes_off),
+            known_good_notice: config.known_good_notice.unwrap_or(default.known_good_notice),
             keyboard_layout: config.keyboard_layout.unwrap_or(default.keyboard_layout),
             sound: config.sound.clone(),
             disk: config.disk,
@@ -429,7 +513,9 @@ impl Settings {
             vr: config.vr.clone(),
             vfx1: config.vfx1,
             hotkeys: config.hotkeys.clone(),
-        }
+        };
+        settings.chosen = super::Chosen::of(&config.named, &settings);
+        settings
     }
 }
 
@@ -447,6 +533,13 @@ impl Settings {
     /// of the display adapter.
     pub fn cpu_model(&self) -> CpuModel {
         self.cpu.unwrap_or_else(|| default_cpu(self.machine))
+    }
+
+    /// The size of the built-in Windows' desktop: `windows_resolution`
+    /// where it is set, else the version's (`DesktopSize::for_version`).
+    pub fn win32_desktop(&self) -> DesktopSize {
+        self.win32_desktop
+            .unwrap_or(DesktopSize::for_version(self.win32_version))
     }
 
     /// Whether `cpu` sets a model the display adapter's games don't run on:
@@ -483,14 +576,23 @@ impl Settings {
     }
 }
 
+/// The least RAM in MB a machine for Windows games has by default: what
+/// most Windows 98 games asked for. Midtown Madness doesn't start with
+/// 16 MB, and has touched 31 MB by its menu.
+const WINDOWS_MEMORY_MB: usize = 64;
+
 /// The RAM in MB of a machine whose `memsize` isn't set, from its CPU and
 /// its display adapter: what a machine of the CPU's years came with. Up to
 /// a Pentium that is `DEFAULT_MEMORY_MB` (16), which runs DOS programs,
 /// some of which fail with more. A Pentium MMX, K6-2 or Pentium Pro has
 /// 32, a Pentium II 64 and a Pentium III 128. A ToadForce, whose games
 /// (2000 to 2002) recommend 128 MB, brings any CPU to 128, or to the most
-/// the CPU takes (`CpuModel::max_memsize`: 64 with a 386).
-pub fn default_memsize(cpu: CpuModel, machine: Adapter) -> usize {
+/// the CPU takes (`CpuModel::max_memsize`: 64 with a 386). A machine that
+/// starts with the built-in Windows on (`builtin_windows=true`, or a
+/// profile's `windows=builtin`) has `WINDOWS_MEMORY_MB` at least. With
+/// `auto` it starts as a DOS machine, and its RAM can't change when a
+/// Windows program is run.
+pub fn default_memsize(cpu: CpuModel, machine: Adapter, win32: Win32Mode) -> usize {
     let by_cpu = match cpu {
         CpuModel::I386 | CpuModel::I486 | CpuModel::Pentium => crate::bus::DEFAULT_MEMORY_MB,
         CpuModel::PentiumMmx | CpuModel::K6_2 | CpuModel::PentiumPro => 32,
@@ -498,16 +600,17 @@ pub fn default_memsize(cpu: CpuModel, machine: Adapter) -> usize {
         CpuModel::PentiumIII => 128,
     };
     let by_card = if machine.is_toadforce() { 128 } else { 0 };
-    by_cpu.max(by_card).min(cpu.max_memsize())
+    let by_system = if win32 == Win32Mode::On { WINDOWS_MEMORY_MB } else { 0 };
+    by_cpu.max(by_card).max(by_system).min(cpu.max_memsize())
 }
 
 impl Settings {
     /// The machine's RAM in MB: `memsize` where it is set, else
-    /// `default_memsize` of the CPU and the display adapter; no more than
-    /// the CPU takes.
+    /// `default_memsize` of the CPU, the display adapter and `win32`; no
+    /// more than the CPU takes.
     pub fn memory_mb(&self) -> usize {
         self.memsize
-            .unwrap_or_else(|| default_memsize(self.cpu_model(), self.machine))
+            .unwrap_or_else(|| default_memsize(self.cpu_model(), self.machine, self.win32))
             .min(self.cpu_model().max_memsize())
     }
 
@@ -518,6 +621,11 @@ impl Settings {
             Some(_) => "memsize".to_string(),
             None if self.machine.is_toadforce() => {
                 format!("the default for a {} with a ToadForce", cpu)
+            }
+            None if default_memsize(self.cpu_model(), self.machine, Win32Mode::Auto)
+                < self.memory_mb() =>
+            {
+                format!("the default for a {} with the built-in Windows on", cpu)
             }
             None => format!("the default for a {}", cpu),
         };
@@ -559,8 +667,11 @@ pub(super) fn entries(settings: &Settings, home: Option<&Path>) -> Vec<(Section,
         (Emulator, "fullscreen", yes_no(settings.fullscreen)),
         (Emulator, "aspect", Some(settings.aspect.name().to_string())),
         (Emulator, "vrr", yes_no(settings.vrr)),
+        (Emulator, "ui_scale", Some(ui_scale_name(settings.ui_scale))),
         (Emulator, "fps_cap", Some(crate::frame_cap::name(settings.fps_cap))),
         (Emulator, "filter", Some(settings.filter.name().to_string())),
+        (Emulator, "gl_api", Some(settings.gl_api.name().to_string())),
+        (Emulator, "upscaler", Some(settings.upscaler.name().to_string())),
         (Emulator, "shader", Some(settings.shader.name().to_string())),
         (Emulator, "crt_curvature", Some(settings.crt.curvature.to_string())),
         (Emulator, "crt_glow", Some(settings.crt.glow.to_string())),
@@ -583,6 +694,7 @@ pub(super) fn entries(settings: &Settings, home: Option<&Path>) -> Vec<(Section,
             "voodoo_readback",
             Some(if settings.voodoo.gpu_reads { "gpu" } else { "exact" }.to_string()),
         ),
+        (Emulator, "voodoo_glide_file", Some(settings.voodoo.glide_file.name().to_string())),
         (Emulator, "voodoo_msaa", Some(match settings.voodoo.msaa {
             1 => "off".to_string(),
             n => n.to_string(),
@@ -599,6 +711,7 @@ pub(super) fn entries(settings: &Settings, home: Option<&Path>) -> Vec<(Section,
         (Emulator, "verite_rom", settings.verite.rom.as_deref().map(|p| contract_home(p, home))),
         (Emulator, "verite_irq", Some(settings.verite.irq.to_string())),
         (Emulator, "toadforce_memory", Some(settings.toadforce_memory.to_string())),
+        (Emulator, "toadforce_scale", Some(settings.toadforce_scale.to_string())),
         (
             Emulator,
             "toadforce_gamma",
@@ -608,6 +721,7 @@ pub(super) fn entries(settings: &Settings, home: Option<&Path>) -> Vec<(Section,
                     .map_or("off".to_string(), |g| g.to_string()),
             ),
         ),
+        (Emulator, "toadforce_identity", Some(settings.toadforce_identity.name().to_string())),
         (Emulator, "capture_dir", Some(contract_home(&settings.capture_dir, home))),
         (Emulator, "record_ui", yes_no(settings.record_ui)),
         (Emulator, "record_shader", yes_no(settings.record_shader)),
@@ -641,23 +755,35 @@ pub(super) fn entries(settings: &Settings, home: Option<&Path>) -> Vec<(Section,
         (Emulator, "ems", yes_no(settings.ems)),
         (Emulator, "umb", yes_no(settings.umb)),
         (Emulator, "dpmi", yes_no(settings.dpmi)),
-        (Emulator, "win32", yes_no(settings.win32)),
-        (Emulator, "win32_dlls", settings.win32_dlls.as_deref().map(|p| contract_home(p, home))),
+        (Emulator, "builtin_windows", Some(settings.win32.name().to_string())),
         (
             Emulator,
-            "win32_dlls_replace",
+            "windows_dll_folder",
+            settings.win32_dlls.as_deref().map(|p| contract_home(p, home)),
+        ),
+        (
+            Emulator,
+            "windows_replaced_dlls",
             Some(settings.win32_dlls_replace.join(",")).filter(|names| !names.is_empty()),
         ),
-        (Emulator, "win32_version", Some(settings.win32_version.name().to_string())),
-        (Emulator, "win32_depth", Some(settings.win32_depth.name().to_string())),
-        (Emulator, "win32_desktop", Some(settings.win32_desktop.name().to_string())),
-        (Emulator, "win32_locale", Some(settings.win32_locale.name().to_string())),
-        (Emulator, "win32_trace", Some(settings.win32_trace.name().to_string())),
+        (Emulator, "open_games_after_setup", yes_no(settings.win32_setup_list)),
+        (Emulator, "windows_version", Some(settings.win32_version.name().to_string())),
+        (Emulator, "windows_color_depth", Some(settings.win32_depth.name().to_string())),
+        (Emulator, "windows_resolution", settings.win32_desktop.map(|d| d.name().to_string())),
+        (Emulator, "windows_locale", Some(settings.win32_locale.name().to_string())),
+        (Emulator, "windows_fonts", Some(settings.win32_fonts.name(home))),
         (
             Emulator,
-            "win32_shims",
+            "windows_indeo3_dither",
+            Some(settings.win32_indeo3_dither.name().to_string()),
+        ),
+        (Emulator, "windows_call_log", Some(settings.win32_trace.name().to_string())),
+        (
+            Emulator,
+            "windows_shims",
             crate::win32::shims::name_of(settings.win32_shims).map(str::to_string),
         ),
+        (Emulator, "window_timers", Some(settings.window_timers.name().to_string())),
         (Emulator, "dos_high", yes_no(settings.dos_high)),
         (Emulator, "dos_version", Some(settings.dos_version.name())),
         (Emulator, "ansi_sys", yes_no(settings.ansi_sys)),
@@ -669,14 +795,26 @@ pub(super) fn entries(settings: &Settings, home: Option<&Path>) -> Vec<(Section,
         (Emulator, "mouse_sensitivity", Some(settings.mouse_sensitivity.to_string())),
         (Emulator, "mouse_capture_messages", yes_no(settings.mouse_capture_messages)),
         (Emulator, "mouse_menu_hold", yes_no(settings.mouse_menu_hold)),
-        (Emulator, "pause_in_settings", yes_no(settings.pause_in_settings)),
+        (Emulator, "pad_menu_hold", yes_no(settings.pad_menu_hold)),
+        (Emulator, "pad_keyboard_hold", yes_no(settings.pad_keyboard_hold)),
+        (Emulator, "pause_in_settings", Some(settings.pause_in_settings.name().to_string())),
         (Emulator, "version_check", Some(settings.version_check.name().to_string())),
-        (Emulator, "almanac_auto", yes_no(settings.almanac_auto)),
+        (Emulator, "almanac", Some(settings.almanac.name().to_string())),
         (Emulator, "rewind", yes_no(settings.rewind)),
         (Emulator, "rewind_memory", Some(settings.rewind_memory.to_string())),
+        (Emulator, "rewind_interval", Some((f64::from(settings.rewind_interval_ms) / 1000.0).to_string())),
         (Emulator, "idle_skip", yes_no(settings.idle_skip)),
         (Emulator, "idle_hint", yes_no(settings.idle_hint)),
-        (Emulator, "game_fixes", yes_no(settings.game_fixes)),
+        (Emulator, "known_good_notice", yes_no(settings.known_good_notice)),
+        (
+            Emulator,
+            "game_fixes",
+            match &settings.game_fixes_only {
+                Some(only) if settings.game_fixes && only.is_empty() => Some("none".to_string()),
+                Some(only) if settings.game_fixes => Some(only.join(",")),
+                _ => yes_no(settings.game_fixes),
+            },
+        ),
         (
             Emulator,
             "game_fixes_off",
@@ -684,6 +822,8 @@ pub(super) fn entries(settings: &Settings, home: Option<&Path>) -> Vec<(Section,
         ),
         (Emulator, "hard_disk_speed", Some(settings.disk.hard_disk_speed.name().to_string())),
         (Emulator, "floppy_disk_speed", Some(settings.disk.floppy_disk_speed.name().to_string())),
+        (Emulator, "cd_pregap", Some(settings.disk.cd_pregap.name().to_string())),
+        (Emulator, "cd_speed", Some(settings.disk.cd_speed.name())),
         (Sound, "sbtype", Some(sound.sb_type_name().to_string())),
         (Sound, "sbbase", Some(format!("{:X}", sb.base))),
         (Sound, "irq", Some(sb.irq.to_string())),
@@ -739,6 +879,8 @@ pub(super) fn entries(settings: &Settings, home: Option<&Path>) -> Vec<(Section,
     entries.extend([
         (Section::Joystick, "joysticktype", Some(settings.joystick.kind.name().to_string())),
         (Section::Joystick, "deadzone", Some(settings.joystick.deadzone.to_string())),
+        (Section::Joystick, "pad", Some(settings.joystick.pad.name().to_string())),
+        (Section::Joystick, "padmouse", on_off(settings.joystick.pad_mouse)),
     ]);
     entries.extend(settings.network.entries().into_iter().map(|(key, value)| (Section::Network, key, value)));
     entries.extend(settings.serial.entries().into_iter().map(|(key, value)| (Section::Serial, key, value)));
@@ -767,11 +909,19 @@ pub fn fix_names(value: &str) -> Vec<String> {
     names(value).filter(|name| !name.is_empty()).collect()
 }
 
-/// The DLL names of a `win32_dlls_replace` list: separated by commas or
+/// The DLL names of a `windows_replaced_dlls` list: separated by commas or
 /// spaces, lowercase, without ".dll".
 pub fn dll_names(value: &str) -> Vec<String> {
     names(value)
         .map(|name| name.strip_suffix(".dll").map(str::to_string).unwrap_or(name))
         .filter(|name| !name.is_empty())
         .collect()
+}
+
+/// `ui_scale`'s value as the configuration writes it.
+pub fn ui_scale_name(scale: u8) -> String {
+    match scale {
+        0 => "auto".to_string(),
+        n => n.to_string(),
+    }
 }

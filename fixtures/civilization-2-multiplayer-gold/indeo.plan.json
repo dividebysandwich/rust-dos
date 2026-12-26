@@ -1,0 +1,77 @@
+{
+ "cycles": 112500,
+ "start_time": "1998-12-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "empty",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "voodoo3": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.voodoo.opengl",
+    false
+   ],
+   "answers": {
+    "/api/status": [
+     "program",
+     "shell_idle",
+     "process_depth",
+     "last_exit"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 4000,
+   "shot": "s004000",
+   "input": [
+    {
+     "type": "type",
+     "text": "MD C:\\WINDOWS\nMD C:\\WINDOWS\\TEMP\nCD WIN_95~1\nIVI_95NT\n"
+    }
+   ]
+  },
+  {
+   "ms": 9000,
+   "shot": "s009000"
+  },
+  {
+   "ms": 14000,
+   "shot": "s014000"
+  },
+  {
+   "ms": 19000,
+   "shot": "s019000"
+  },
+  {
+   "ms": 24000,
+   "shot": "s024000"
+  },
+  {
+   "ms": 29000,
+   "shot": "s029000"
+  },
+  {
+   "ms": 34000,
+   "shot": "s034000"
+  },
+  {
+   "ms": 39000,
+   "shot": "s039000"
+  },
+  {
+   "ms": 44000,
+   "shot": "s044000"
+  }
+ ]
+}

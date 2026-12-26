@@ -1,0 +1,1191 @@
+00 pid FFFEF731 tid FFFD5A8D OLE and DDE probe, Windows 4.10, build 040A08AE, platform 1
+00 pid FFFEF731 tid FFFD5A8D control block at 825C1000
+00 pid FFFEF731 tid FFFD5A8D started "P", pid FFFEFB09
+01 pid FFFEF731 tid FFFD5A8D == case A fixed, no DDESHARE, 64
+01 pid FFFEF731 tid FFFD5A8D poster: handle 0052000C address 0052000C, 64 bytes
+01 pid FFFEFB09 tid FFFEF589 peer: pointer 0052000C readable 1, pattern there 0
+01 pid FFFEFB09 tid FFFEF589 peer: handle 0052000C GlobalFlags 00008000 error 6
+01 pid FFFEFB09 tid FFFEF589 peer: not a block here, not locked
+01 pid FFFEF731 tid FFFD5A8D == case end
+02 pid FFFEF731 tid FFFD5A8D == case A fixed, DDESHARE, 64
+02 pid FFFEF731 tid FFFD5A8D poster: handle 0052000C address 0052000C, 64 bytes
+02 pid FFFEFB09 tid FFFEF589 peer: pointer 0052000C readable 1, pattern there 0
+02 pid FFFEFB09 tid FFFEF589 peer: handle 0052000C GlobalFlags 00008000 error 6
+02 pid FFFEFB09 tid FFFEF589 peer: not a block here, not locked
+02 pid FFFEF731 tid FFFD5A8D == case end
+03 pid FFFEF731 tid FFFD5A8D == case A moveable, no DDESHARE, 64
+03 pid FFFEF731 tid FFFD5A8D poster: handle 0052004E address 0052005C, 64 bytes
+03 pid FFFEFB09 tid FFFEF589 peer: pointer 0052005C readable 1, pattern there 0
+03 pid FFFEFB09 tid FFFEF589 peer: handle 0052004E GlobalFlags 00008000 error 6
+03 pid FFFEFB09 tid FFFEF589 peer: not a block here, not locked
+03 pid FFFEF731 tid FFFD5A8D == case end
+04 pid FFFEF731 tid FFFD5A8D == case A moveable, DDESHARE, 64
+04 pid FFFEF731 tid FFFD5A8D poster: handle 0052004E address 0052005C, 64 bytes
+04 pid FFFEFB09 tid FFFEF589 peer: pointer 0052005C readable 1, pattern there 0
+04 pid FFFEFB09 tid FFFEF589 peer: handle 0052004E GlobalFlags 00008000 error 6
+04 pid FFFEFB09 tid FFFEF589 peer: not a block here, not locked
+04 pid FFFEF731 tid FFFD5A8D == case end
+05 pid FFFEF731 tid FFFD5A8D == case A fixed, no DDESHARE, 100000
+05 pid FFFEF731 tid FFFD5A8D poster: handle 00420078 address 00420078, 100000 bytes
+05 pid FFFEFB09 tid FFFEF589 peer: pointer 00420078 readable 1, pattern there 0
+05 pid FFFEFB09 tid FFFEF589 peer: handle 00420078 GlobalFlags 00008000 error 6
+05 pid FFFEFB09 tid FFFEF589 peer: not a block here, not locked
+05 pid FFFEF731 tid FFFD5A8D == case end
+06 pid FFFEF731 tid FFFD5A8D == case A fixed, DDESHARE, 100000
+06 pid FFFEF731 tid FFFD5A8D poster: handle 00420078 address 00420078, 100000 bytes
+06 pid FFFEFB09 tid FFFEF589 peer: pointer 00420078 readable 1, pattern there 0
+06 pid FFFEFB09 tid FFFEF589 peer: handle 00420078 GlobalFlags 00008000 error 6
+06 pid FFFEFB09 tid FFFEF589 peer: not a block here, not locked
+06 pid FFFEF731 tid FFFD5A8D == case end
+07 pid FFFEF731 tid FFFD5A8D == case A moveable, no DDESHARE, 100000
+07 pid FFFEF731 tid FFFD5A8D poster: handle 0052004E address 0042007C, 100000 bytes
+07 pid FFFEFB09 tid FFFEF589 peer: pointer 0042007C readable 1, pattern there 0
+07 pid FFFEFB09 tid FFFEF589 peer: handle 0052004E GlobalFlags 00008000 error 6
+07 pid FFFEFB09 tid FFFEF589 peer: not a block here, not locked
+07 pid FFFEF731 tid FFFD5A8D == case end
+08 pid FFFEF731 tid FFFD5A8D == case A moveable, DDESHARE, 100000
+08 pid FFFEF731 tid FFFD5A8D poster: handle 0052004E address 0042007C, 100000 bytes
+08 pid FFFEFB09 tid FFFEF589 peer: pointer 0042007C readable 1, pattern there 0
+08 pid FFFEFB09 tid FFFEF589 peer: handle 0052004E GlobalFlags 00008000 error 6
+08 pid FFFEFB09 tid FFFEF589 peer: not a block here, not locked
+08 pid FFFEF731 tid FFFD5A8D == case end
+08 pid FFFEF731 tid FFFD5A8D -- part B, two processes
+09 pid FFFEF731 tid FFFD5A8D == case B1 INITIATE
+09 pid FFFEF731 tid FFFD5A8D poster: atoms C19C C1A1
+09 pid FFFEFB09 tid FFFEF589 peer: application atom C19C "OlePrbApp"
+09 pid FFFEFB09 tid FFFEF589 peer: topic atom C1A1 "OlePrbTopic"
+09 pid FFFEF731 tid FFFD5A8D poster: ACK sent from 000003AC lParam C1A1C19C
+09 pid FFFEF731 tid FFFD5A8D poster: application atom C19C "OlePrbApp"
+09 pid FFFEF731 tid FFFD5A8D poster: topic atom C1A1 "OlePrbTopic"
+09 pid FFFEF731 tid FFFD5A8D == case end
+10 pid FFFEF731 tid FFFD5A8D == case B2 EXECUTE, positive
+10 pid FFFEF731 tid FFFD5A8D poster: data handle 0052004E flags 0000, the peer answers yes
+10 pid FFFEF731 tid FFFD5A8D posts 3E8, lParam 0052004E, PostMessage gave 1 error 0
+10 pid FFFEFB09 tid FFFEF589 peer: message 3E8 lParam 0052000C
+10 pid FFFEFB09 tid FFFEF589 peer: UnpackDDElParam gave 1, low 00000000 high 0052000C
+10 pid FFFEFB09 tid FFFEF589 peer: data handle 0052000C, the poster's 0052004E
+10 pid FFFEFB09 tid FFFEF589 peer: handle 0052000C GlobalFlags 00000000 error 0
+10 pid FFFEFB09 tid FFFEF589 peer: GlobalSize 64 error 0
+10 pid FFFEFB09 tid FFFEF589 peer: GlobalLock 0052000C pattern there 1
+10 pid FFFEFB09 tid FFFEF589 peer: marks 0052000C
+10 pid FFFEFB09 tid FFFEF589 posts 3E4, lParam 30868000, PostMessage gave 1 error 0
+10 pid FFFEF731 tid FFFD5A8D poster: message 3E4 lParam 30868000
+10 pid FFFEF731 tid FFFD5A8D poster: UnpackDDElParam gave 1, low 00008000 high 00003086
+10 pid FFFEF731 tid FFFD5A8D poster: reply 3E4 low 00008000 high 00003086
+10 pid FFFEF731 tid FFFD5A8D poster: mark in 0052004E seen 0
+10 pid FFFEF731 tid FFFD5A8D poster: handle 0052004E GlobalFlags 00000000 error 0
+10 pid FFFEF731 tid FFFD5A8D poster: GlobalSize 64 error 0
+10 pid FFFEF731 tid FFFD5A8D poster: GlobalLock 0052005C pattern there 1
+10 pid FFFEFB09 tid FFFEF589 peer: handle 0052004E GlobalFlags 00008000 error 6
+10 pid FFFEFB09 tid FFFEF589 peer: not a block here, not locked
+10 pid FFFEF731 tid FFFD5A8D poster: handle 0052000C GlobalFlags 00000000 error 0
+10 pid FFFEF731 tid FFFD5A8D poster: GlobalSize 72 error 0
+10 pid FFFEF731 tid FFFD5A8D poster: GlobalLock 0052000C pattern there 0
+10 pid FFFEFB09 tid FFFEF589 peer: handle 0052000C GlobalFlags 00000000 error 0
+10 pid FFFEFB09 tid FFFEF589 peer: GlobalSize 64 error 0
+10 pid FFFEFB09 tid FFFEF589 peer: GlobalLock 0052000C pattern there 1
+10 pid FFFEF731 tid FFFD5A8D poster: GlobalFree of 0052004E gave 00000000 error 0
+10 pid FFFEF731 tid FFFD5A8D poster: handle 0052004E GlobalFlags 00008000 error 6
+10 pid FFFEF731 tid FFFD5A8D poster: not a block here, not locked
+10 pid FFFEFB09 tid FFFEF589 peer: handle 0052004E GlobalFlags 00008000 error 6
+10 pid FFFEFB09 tid FFFEF589 peer: not a block here, not locked
+10 pid FFFEF731 tid FFFD5A8D poster: handle 0052000C GlobalFlags 00000000 error 0
+10 pid FFFEF731 tid FFFD5A8D poster: GlobalSize 72 error 0
+10 pid FFFEF731 tid FFFD5A8D poster: GlobalLock 0052000C pattern there 0
+10 pid FFFEFB09 tid FFFEF589 peer: handle 0052000C GlobalFlags 00000000 error 0
+10 pid FFFEFB09 tid FFFEF589 peer: GlobalSize 64 error 0
+10 pid FFFEFB09 tid FFFEF589 peer: GlobalLock 0052000C pattern there 1
+10 pid FFFEF731 tid FFFD5A8D == case end
+11 pid FFFEF731 tid FFFD5A8D == case B2 EXECUTE, negative
+11 pid FFFEF731 tid FFFD5A8D poster: data handle 0052004E flags 0000, the peer answers no
+11 pid FFFEF731 tid FFFD5A8D posts 3E8, lParam 0052004E, PostMessage gave 1 error 0
+11 pid FFFEFB09 tid FFFEF589 peer: message 3E8 lParam 00520050
+11 pid FFFEFB09 tid FFFEF589 peer: UnpackDDElParam gave 1, low 00000000 high 00520050
+11 pid FFFEFB09 tid FFFEF589 peer: data handle 00520050, the poster's 0052004E
+11 pid FFFEFB09 tid FFFEF589 peer: handle 00520050 GlobalFlags 00000000 error 0
+11 pid FFFEFB09 tid FFFEF589 peer: GlobalSize 64 error 0
+11 pid FFFEFB09 tid FFFEF589 peer: GlobalLock 00520050 pattern there 1
+11 pid FFFEFB09 tid FFFEF589 peer: marks 00520050
+11 pid FFFEFB09 tid FFFEF589 posts 3E4, lParam 30860000, PostMessage gave 1 error 0
+11 pid FFFEF731 tid FFFD5A8D poster: message 3E4 lParam 30860000
+11 pid FFFEF731 tid FFFD5A8D poster: UnpackDDElParam gave 1, low 00000000 high 00003086
+11 pid FFFEF731 tid FFFD5A8D poster: reply 3E4 low 00000000 high 00003086
+11 pid FFFEF731 tid FFFD5A8D poster: mark in 0052004E seen 0
+11 pid FFFEF731 tid FFFD5A8D poster: handle 0052004E GlobalFlags 00000000 error 0
+11 pid FFFEF731 tid FFFD5A8D poster: GlobalSize 64 error 0
+11 pid FFFEF731 tid FFFD5A8D poster: GlobalLock 0052005C pattern there 1
+11 pid FFFEFB09 tid FFFEF589 peer: handle 0052004E GlobalFlags 00008000 error 6
+11 pid FFFEFB09 tid FFFEF589 peer: not a block here, not locked
+11 pid FFFEF731 tid FFFD5A8D poster: handle 00520050 GlobalFlags 00008000 error 6
+11 pid FFFEF731 tid FFFD5A8D poster: not a block here, not locked
+11 pid FFFEFB09 tid FFFEF589 peer: handle 00520050 GlobalFlags 00000000 error 0
+11 pid FFFEFB09 tid FFFEF589 peer: GlobalSize 64 error 0
+11 pid FFFEFB09 tid FFFEF589 peer: GlobalLock 00520050 pattern there 1
+11 pid FFFEF731 tid FFFD5A8D poster: GlobalFree of 0052004E gave 00000000 error 0
+11 pid FFFEF731 tid FFFD5A8D poster: handle 0052004E GlobalFlags 00008000 error 6
+11 pid FFFEF731 tid FFFD5A8D poster: not a block here, not locked
+11 pid FFFEFB09 tid FFFEF589 peer: handle 0052004E GlobalFlags 00008000 error 6
+11 pid FFFEFB09 tid FFFEF589 peer: not a block here, not locked
+11 pid FFFEF731 tid FFFD5A8D poster: handle 00520050 GlobalFlags 00008000 error 6
+11 pid FFFEF731 tid FFFD5A8D poster: not a block here, not locked
+11 pid FFFEFB09 tid FFFEF589 peer: handle 00520050 GlobalFlags 00000000 error 0
+11 pid FFFEFB09 tid FFFEF589 peer: GlobalSize 64 error 0
+11 pid FFFEFB09 tid FFFEF589 peer: GlobalLock 00520050 pattern there 1
+11 pid FFFEF731 tid FFFD5A8D == case end
+12 pid FFFEF731 tid FFFD5A8D == case B3 POKE fRelease, positive
+12 pid FFFEF731 tid FFFD5A8D poster: data handle 0052004E flags 2000, the peer answers yes
+12 pid FFFEF731 tid FFFD5A8D posts 3E7, lParam C19C3086, PostMessage gave 1 error 0
+12 pid FFFEFB09 tid FFFEF589 peer: message 3E7 lParam C19C3086
+12 pid FFFEFB09 tid FFFEF589 peer: UnpackDDElParam gave 1, low 0052000C high 0000C19C
+12 pid FFFEFB09 tid FFFEF589 peer: item atom C19C "OlePrbItem"
+12 pid FFFEFB09 tid FFFEF589 peer: data handle 0052000C, the poster's 0052004E
+12 pid FFFEFB09 tid FFFEF589 peer: handle 0052000C GlobalFlags 00000000 error 0
+12 pid FFFEFB09 tid FFFEF589 peer: GlobalSize 64 error 0
+12 pid FFFEFB09 tid FFFEF589 peer: GlobalLock 0052000C pattern there 1
+12 pid FFFEFB09 tid FFFEF589 peer: marks 0052000C
+12 pid FFFEFB09 tid FFFEF589 peer: ReuseDDElParam gave C19C8000
+12 pid FFFEF731 tid FFFD5A8D poster: message 3E4 lParam C19C8000
+12 pid FFFEF731 tid FFFD5A8D poster: UnpackDDElParam gave 1, low 00008000 high 0000C19C
+12 pid FFFEF731 tid FFFD5A8D poster: reply 3E4 low 00008000 high 0000C19C
+12 pid FFFEF731 tid FFFD5A8D poster: mark in 0052004E seen 0
+12 pid FFFEF731 tid FFFD5A8D poster: handle 0052004E GlobalFlags 00000000 error 0
+12 pid FFFEF731 tid FFFD5A8D poster: GlobalSize 64 error 0
+12 pid FFFEF731 tid FFFD5A8D poster: GlobalLock 0052005C pattern there 1
+12 pid FFFEFB09 tid FFFEF589 peer: handle 0052004E GlobalFlags 00008000 error 6
+12 pid FFFEFB09 tid FFFEF589 peer: not a block here, not locked
+12 pid FFFEF731 tid FFFD5A8D poster: handle 0052000C GlobalFlags 00000000 error 0
+12 pid FFFEF731 tid FFFD5A8D poster: GlobalSize 72 error 0
+12 pid FFFEF731 tid FFFD5A8D poster: GlobalLock 0052000C pattern there 0
+12 pid FFFEFB09 tid FFFEF589 peer: handle 0052000C GlobalFlags 00000000 error 0
+12 pid FFFEFB09 tid FFFEF589 peer: GlobalSize 64 error 0
+12 pid FFFEFB09 tid FFFEF589 peer: GlobalLock 0052000C pattern there 1
+12 pid FFFEFB09 tid FFFEF589 peer: GlobalFree of 0052000C gave 00000000 error 0
+12 pid FFFEF731 tid FFFD5A8D poster: handle 0052004E GlobalFlags 00000000 error 0
+12 pid FFFEF731 tid FFFD5A8D poster: GlobalSize 64 error 0
+12 pid FFFEF731 tid FFFD5A8D poster: GlobalLock 0052005C pattern there 1
+12 pid FFFEFB09 tid FFFEF589 peer: handle 0052004E GlobalFlags 00008000 error 6
+12 pid FFFEFB09 tid FFFEF589 peer: not a block here, not locked
+12 pid FFFEF731 tid FFFD5A8D poster: handle 0052000C GlobalFlags 00000000 error 0
+12 pid FFFEF731 tid FFFD5A8D poster: GlobalSize 72 error 0
+12 pid FFFEF731 tid FFFD5A8D poster: GlobalLock 0052000C pattern there 0
+12 pid FFFEFB09 tid FFFEF589 peer: handle 0052000C GlobalFlags 00008000 error 6
+12 pid FFFEFB09 tid FFFEF589 peer: not a block here, not locked
+12 pid FFFEF731 tid FFFD5A8D == case end
+13 pid FFFEF731 tid FFFD5A8D == case B3 POKE fRelease, negative
+13 pid FFFEF731 tid FFFD5A8D poster: data handle 0052004E flags 2000, the peer answers no
+13 pid FFFEF731 tid FFFD5A8D posts 3E7, lParam C19C3086, PostMessage gave 1 error 0
+13 pid FFFEFB09 tid FFFEF589 peer: message 3E7 lParam C19C3086
+13 pid FFFEFB09 tid FFFEF589 peer: UnpackDDElParam gave 1, low 0052000C high 0000C19C
+13 pid FFFEFB09 tid FFFEF589 peer: item atom C19C "OlePrbItem"
+13 pid FFFEFB09 tid FFFEF589 peer: data handle 0052000C, the poster's 0052004E
+13 pid FFFEFB09 tid FFFEF589 peer: handle 0052000C GlobalFlags 00000000 error 0
+13 pid FFFEFB09 tid FFFEF589 peer: GlobalSize 64 error 0
+13 pid FFFEFB09 tid FFFEF589 peer: GlobalLock 0052000C pattern there 1
+13 pid FFFEFB09 tid FFFEF589 peer: marks 0052000C
+13 pid FFFEFB09 tid FFFEF589 peer: ReuseDDElParam gave C19C0000
+13 pid FFFEF731 tid FFFD5A8D poster: message 3E4 lParam C19C0000
+13 pid FFFEF731 tid FFFD5A8D poster: UnpackDDElParam gave 1, low 00000000 high 0000C19C
+13 pid FFFEF731 tid FFFD5A8D poster: reply 3E4 low 00000000 high 0000C19C
+13 pid FFFEF731 tid FFFD5A8D poster: mark in 0052004E seen 0
+13 pid FFFEF731 tid FFFD5A8D poster: handle 0052004E GlobalFlags 00000000 error 0
+13 pid FFFEF731 tid FFFD5A8D poster: GlobalSize 64 error 0
+13 pid FFFEF731 tid FFFD5A8D poster: GlobalLock 0052005C pattern there 1
+13 pid FFFEFB09 tid FFFEF589 peer: handle 0052004E GlobalFlags 00008000 error 6
+13 pid FFFEFB09 tid FFFEF589 peer: not a block here, not locked
+13 pid FFFEF731 tid FFFD5A8D poster: handle 0052000C GlobalFlags 00000000 error 0
+13 pid FFFEF731 tid FFFD5A8D poster: GlobalSize 72 error 0
+13 pid FFFEF731 tid FFFD5A8D poster: GlobalLock 0052000C pattern there 0
+13 pid FFFEFB09 tid FFFEF589 peer: handle 0052000C GlobalFlags 00000000 error 0
+13 pid FFFEFB09 tid FFFEF589 peer: GlobalSize 64 error 0
+13 pid FFFEFB09 tid FFFEF589 peer: GlobalLock 0052000C pattern there 1
+13 pid FFFEF731 tid FFFD5A8D poster: GlobalFree of 0052004E gave 00000000 error 0
+13 pid FFFEF731 tid FFFD5A8D poster: handle 0052004E GlobalFlags 00008000 error 6
+13 pid FFFEF731 tid FFFD5A8D poster: not a block here, not locked
+13 pid FFFEFB09 tid FFFEF589 peer: handle 0052004E GlobalFlags 00008000 error 6
+13 pid FFFEFB09 tid FFFEF589 peer: not a block here, not locked
+13 pid FFFEF731 tid FFFD5A8D poster: handle 0052000C GlobalFlags 00000000 error 0
+13 pid FFFEF731 tid FFFD5A8D poster: GlobalSize 72 error 0
+13 pid FFFEF731 tid FFFD5A8D poster: GlobalLock 0052000C pattern there 0
+13 pid FFFEFB09 tid FFFEF589 peer: handle 0052000C GlobalFlags 00000000 error 0
+13 pid FFFEFB09 tid FFFEF589 peer: GlobalSize 64 error 0
+13 pid FFFEFB09 tid FFFEF589 peer: GlobalLock 0052000C pattern there 1
+13 pid FFFEF731 tid FFFD5A8D == case end
+14 pid FFFEF731 tid FFFD5A8D == case B3 POKE no fRelease, positive
+14 pid FFFEF731 tid FFFD5A8D poster: data handle 0052004E flags 0000, the peer answers yes
+14 pid FFFEF731 tid FFFD5A8D posts 3E7, lParam C19C3086, PostMessage gave 1 error 0
+14 pid FFFEFB09 tid FFFEF589 peer: message 3E7 lParam C19C3086
+14 pid FFFEFB09 tid FFFEF589 peer: UnpackDDElParam gave 1, low 00520050 high 0000C19C
+14 pid FFFEFB09 tid FFFEF589 peer: item atom C19C "OlePrbItem"
+14 pid FFFEFB09 tid FFFEF589 peer: data handle 00520050, the poster's 0052004E
+14 pid FFFEFB09 tid FFFEF589 peer: handle 00520050 GlobalFlags 00000000 error 0
+14 pid FFFEFB09 tid FFFEF589 peer: GlobalSize 64 error 0
+14 pid FFFEFB09 tid FFFEF589 peer: GlobalLock 00520050 pattern there 1
+14 pid FFFEFB09 tid FFFEF589 peer: marks 00520050
+14 pid FFFEFB09 tid FFFEF589 peer: ReuseDDElParam gave C19C8000
+14 pid FFFEF731 tid FFFD5A8D poster: message 3E4 lParam C19C8000
+14 pid FFFEF731 tid FFFD5A8D poster: UnpackDDElParam gave 1, low 00008000 high 0000C19C
+14 pid FFFEF731 tid FFFD5A8D poster: reply 3E4 low 00008000 high 0000C19C
+14 pid FFFEF731 tid FFFD5A8D poster: mark in 0052004E seen 0
+14 pid FFFEF731 tid FFFD5A8D poster: handle 0052004E GlobalFlags 00000000 error 0
+14 pid FFFEF731 tid FFFD5A8D poster: GlobalSize 64 error 0
+14 pid FFFEF731 tid FFFD5A8D poster: GlobalLock 0052005C pattern there 1
+14 pid FFFEFB09 tid FFFEF589 peer: handle 0052004E GlobalFlags 00008000 error 6
+14 pid FFFEFB09 tid FFFEF589 peer: not a block here, not locked
+14 pid FFFEF731 tid FFFD5A8D poster: handle 00520050 GlobalFlags 00008000 error 6
+14 pid FFFEF731 tid FFFD5A8D poster: not a block here, not locked
+14 pid FFFEFB09 tid FFFEF589 peer: handle 00520050 GlobalFlags 00000000 error 0
+14 pid FFFEFB09 tid FFFEF589 peer: GlobalSize 64 error 0
+14 pid FFFEFB09 tid FFFEF589 peer: GlobalLock 00520050 pattern there 1
+14 pid FFFEF731 tid FFFD5A8D poster: GlobalFree of 0052004E gave 00000000 error 0
+14 pid FFFEF731 tid FFFD5A8D poster: handle 0052004E GlobalFlags 00008000 error 6
+14 pid FFFEF731 tid FFFD5A8D poster: not a block here, not locked
+14 pid FFFEFB09 tid FFFEF589 peer: handle 0052004E GlobalFlags 00008000 error 6
+14 pid FFFEFB09 tid FFFEF589 peer: not a block here, not locked
+14 pid FFFEF731 tid FFFD5A8D poster: handle 00520050 GlobalFlags 00008000 error 6
+14 pid FFFEF731 tid FFFD5A8D poster: not a block here, not locked
+14 pid FFFEFB09 tid FFFEF589 peer: handle 00520050 GlobalFlags 00000000 error 0
+14 pid FFFEFB09 tid FFFEF589 peer: GlobalSize 64 error 0
+14 pid FFFEFB09 tid FFFEF589 peer: GlobalLock 00520050 pattern there 1
+14 pid FFFEF731 tid FFFD5A8D == case end
+15 pid FFFEF731 tid FFFD5A8D == case B3 POKE no fRelease, negative
+15 pid FFFEF731 tid FFFD5A8D poster: data handle 0052004E flags 0000, the peer answers no
+15 pid FFFEF731 tid FFFD5A8D posts 3E7, lParam C19C3086, PostMessage gave 1 error 0
+15 pid FFFEFB09 tid FFFEF589 peer: message 3E7 lParam C19C3086
+15 pid FFFEFB09 tid FFFEF589 peer: UnpackDDElParam gave 1, low 0052000C high 0000C19C
+15 pid FFFEFB09 tid FFFEF589 peer: item atom C19C "OlePrbItem"
+15 pid FFFEFB09 tid FFFEF589 peer: data handle 0052000C, the poster's 0052004E
+15 pid FFFEFB09 tid FFFEF589 peer: handle 0052000C GlobalFlags 00000000 error 0
+15 pid FFFEFB09 tid FFFEF589 peer: GlobalSize 64 error 0
+15 pid FFFEFB09 tid FFFEF589 peer: GlobalLock 0052000C pattern there 1
+15 pid FFFEFB09 tid FFFEF589 peer: marks 0052000C
+15 pid FFFEFB09 tid FFFEF589 peer: ReuseDDElParam gave C19C0000
+15 pid FFFEF731 tid FFFD5A8D poster: message 3E4 lParam C19C0000
+15 pid FFFEF731 tid FFFD5A8D poster: UnpackDDElParam gave 1, low 00000000 high 0000C19C
+15 pid FFFEF731 tid FFFD5A8D poster: reply 3E4 low 00000000 high 0000C19C
+15 pid FFFEF731 tid FFFD5A8D poster: mark in 0052004E seen 0
+15 pid FFFEF731 tid FFFD5A8D poster: handle 0052004E GlobalFlags 00000000 error 0
+15 pid FFFEF731 tid FFFD5A8D poster: GlobalSize 64 error 0
+15 pid FFFEF731 tid FFFD5A8D poster: GlobalLock 0052005C pattern there 1
+15 pid FFFEFB09 tid FFFEF589 peer: handle 0052004E GlobalFlags 00008000 error 6
+15 pid FFFEFB09 tid FFFEF589 peer: not a block here, not locked
+15 pid FFFEF731 tid FFFD5A8D poster: handle 0052000C GlobalFlags 00000000 error 0
+15 pid FFFEF731 tid FFFD5A8D poster: GlobalSize 72 error 0
+15 pid FFFEF731 tid FFFD5A8D poster: GlobalLock 0052000C pattern there 0
+15 pid FFFEFB09 tid FFFEF589 peer: handle 0052000C GlobalFlags 00000000 error 0
+15 pid FFFEFB09 tid FFFEF589 peer: GlobalSize 64 error 0
+15 pid FFFEFB09 tid FFFEF589 peer: GlobalLock 0052000C pattern there 1
+15 pid FFFEF731 tid FFFD5A8D poster: GlobalFree of 0052004E gave 00000000 error 0
+15 pid FFFEF731 tid FFFD5A8D poster: handle 0052004E GlobalFlags 00008000 error 6
+15 pid FFFEF731 tid FFFD5A8D poster: not a block here, not locked
+15 pid FFFEFB09 tid FFFEF589 peer: handle 0052004E GlobalFlags 00008000 error 6
+15 pid FFFEFB09 tid FFFEF589 peer: not a block here, not locked
+15 pid FFFEF731 tid FFFD5A8D poster: handle 0052000C GlobalFlags 00000000 error 0
+15 pid FFFEF731 tid FFFD5A8D poster: GlobalSize 72 error 0
+15 pid FFFEF731 tid FFFD5A8D poster: GlobalLock 0052000C pattern there 0
+15 pid FFFEFB09 tid FFFEF589 peer: handle 0052000C GlobalFlags 00000000 error 0
+15 pid FFFEFB09 tid FFFEF589 peer: GlobalSize 64 error 0
+15 pid FFFEFB09 tid FFFEF589 peer: GlobalLock 0052000C pattern there 1
+15 pid FFFEF731 tid FFFD5A8D == case end
+16 pid FFFEF731 tid FFFD5A8D == case B4 ADVISE, positive
+16 pid FFFEF731 tid FFFD5A8D poster: data handle 0052004E flags 8000, the peer answers yes
+16 pid FFFEF731 tid FFFD5A8D posts 3E2, lParam C19C3086, PostMessage gave 1 error 0
+16 pid FFFEFB09 tid FFFEF589 peer: message 3E2 lParam C19C3086
+16 pid FFFEFB09 tid FFFEF589 peer: UnpackDDElParam gave 1, low 00520050 high 0000C19C
+16 pid FFFEFB09 tid FFFEF589 peer: item atom C19C "OlePrbItem"
+16 pid FFFEFB09 tid FFFEF589 peer: data handle 00520050, the poster's 0052004E
+16 pid FFFEFB09 tid FFFEF589 peer: handle 00520050 GlobalFlags 00000000 error 0
+16 pid FFFEFB09 tid FFFEF589 peer: GlobalSize 64 error 0
+16 pid FFFEFB09 tid FFFEF589 peer: GlobalLock 00520050 pattern there 1
+16 pid FFFEFB09 tid FFFEF589 peer: marks 00520050
+16 pid FFFEFB09 tid FFFEF589 peer: ReuseDDElParam gave C19C8000
+16 pid FFFEF731 tid FFFD5A8D poster: message 3E4 lParam C19C8000
+16 pid FFFEF731 tid FFFD5A8D poster: UnpackDDElParam gave 1, low 00008000 high 0000C19C
+16 pid FFFEF731 tid FFFD5A8D poster: reply 3E4 low 00008000 high 0000C19C
+16 pid FFFEF731 tid FFFD5A8D poster: mark in 0052004E seen 0
+16 pid FFFEF731 tid FFFD5A8D poster: handle 0052004E GlobalFlags 00000000 error 0
+16 pid FFFEF731 tid FFFD5A8D poster: GlobalSize 64 error 0
+16 pid FFFEF731 tid FFFD5A8D poster: GlobalLock 0052005C pattern there 1
+16 pid FFFEFB09 tid FFFEF589 peer: handle 0052004E GlobalFlags 00008000 error 6
+16 pid FFFEFB09 tid FFFEF589 peer: not a block here, not locked
+16 pid FFFEF731 tid FFFD5A8D poster: handle 00520050 GlobalFlags 00008000 error 6
+16 pid FFFEF731 tid FFFD5A8D poster: not a block here, not locked
+16 pid FFFEFB09 tid FFFEF589 peer: handle 00520050 GlobalFlags 00000000 error 0
+16 pid FFFEFB09 tid FFFEF589 peer: GlobalSize 64 error 0
+16 pid FFFEFB09 tid FFFEF589 peer: GlobalLock 00520050 pattern there 1
+16 pid FFFEFB09 tid FFFEF589 peer: GlobalFree of 00520050 gave 00000000 error 0
+16 pid FFFEF731 tid FFFD5A8D poster: handle 0052004E GlobalFlags 00000000 error 0
+16 pid FFFEF731 tid FFFD5A8D poster: GlobalSize 64 error 0
+16 pid FFFEF731 tid FFFD5A8D poster: GlobalLock 0052005C pattern there 1
+16 pid FFFEFB09 tid FFFEF589 peer: handle 0052004E GlobalFlags 00008000 error 6
+16 pid FFFEFB09 tid FFFEF589 peer: not a block here, not locked
+16 pid FFFEF731 tid FFFD5A8D poster: handle 00520050 GlobalFlags 00008000 error 6
+16 pid FFFEF731 tid FFFD5A8D poster: not a block here, not locked
+16 pid FFFEFB09 tid FFFEF589 peer: handle 00520050 GlobalFlags 00008000 error 6
+16 pid FFFEFB09 tid FFFEF589 peer: not a block here, not locked
+16 pid FFFEF731 tid FFFD5A8D == case end
+17 pid FFFEF731 tid FFFD5A8D == case B4 ADVISE, negative
+17 pid FFFEF731 tid FFFD5A8D poster: data handle 0052004E flags 8000, the peer answers no
+17 pid FFFEF731 tid FFFD5A8D posts 3E2, lParam C19C3086, PostMessage gave 1 error 0
+17 pid FFFEFB09 tid FFFEF589 peer: message 3E2 lParam C19C3086
+17 pid FFFEFB09 tid FFFEF589 peer: UnpackDDElParam gave 1, low 0052000C high 0000C19C
+17 pid FFFEFB09 tid FFFEF589 peer: item atom C19C "OlePrbItem"
+17 pid FFFEFB09 tid FFFEF589 peer: data handle 0052000C, the poster's 0052004E
+17 pid FFFEFB09 tid FFFEF589 peer: handle 0052000C GlobalFlags 00000000 error 0
+17 pid FFFEFB09 tid FFFEF589 peer: GlobalSize 64 error 0
+17 pid FFFEFB09 tid FFFEF589 peer: GlobalLock 0052000C pattern there 1
+17 pid FFFEFB09 tid FFFEF589 peer: marks 0052000C
+17 pid FFFEFB09 tid FFFEF589 peer: ReuseDDElParam gave C19C0000
+17 pid FFFEF731 tid FFFD5A8D poster: message 3E4 lParam C19C0000
+17 pid FFFEF731 tid FFFD5A8D poster: UnpackDDElParam gave 1, low 00000000 high 0000C19C
+17 pid FFFEF731 tid FFFD5A8D poster: reply 3E4 low 00000000 high 0000C19C
+17 pid FFFEF731 tid FFFD5A8D poster: mark in 0052004E seen 0
+17 pid FFFEF731 tid FFFD5A8D poster: handle 0052004E GlobalFlags 00000000 error 0
+17 pid FFFEF731 tid FFFD5A8D poster: GlobalSize 64 error 0
+17 pid FFFEF731 tid FFFD5A8D poster: GlobalLock 0052005C pattern there 1
+17 pid FFFEFB09 tid FFFEF589 peer: handle 0052004E GlobalFlags 00008000 error 6
+17 pid FFFEFB09 tid FFFEF589 peer: not a block here, not locked
+17 pid FFFEF731 tid FFFD5A8D poster: handle 0052000C GlobalFlags 00000000 error 0
+17 pid FFFEF731 tid FFFD5A8D poster: GlobalSize 72 error 0
+17 pid FFFEF731 tid FFFD5A8D poster: GlobalLock 0052000C pattern there 0
+17 pid FFFEFB09 tid FFFEF589 peer: handle 0052000C GlobalFlags 00000000 error 0
+17 pid FFFEFB09 tid FFFEF589 peer: GlobalSize 64 error 0
+17 pid FFFEFB09 tid FFFEF589 peer: GlobalLock 0052000C pattern there 1
+17 pid FFFEF731 tid FFFD5A8D poster: GlobalFree of 0052004E gave 00000000 error 0
+17 pid FFFEF731 tid FFFD5A8D poster: handle 0052004E GlobalFlags 00008000 error 6
+17 pid FFFEF731 tid FFFD5A8D poster: not a block here, not locked
+17 pid FFFEFB09 tid FFFEF589 peer: handle 0052004E GlobalFlags 00008000 error 6
+17 pid FFFEFB09 tid FFFEF589 peer: not a block here, not locked
+17 pid FFFEF731 tid FFFD5A8D poster: handle 0052000C GlobalFlags 00000000 error 0
+17 pid FFFEF731 tid FFFD5A8D poster: GlobalSize 72 error 0
+17 pid FFFEF731 tid FFFD5A8D poster: GlobalLock 0052000C pattern there 0
+17 pid FFFEFB09 tid FFFEF589 peer: handle 0052000C GlobalFlags 00000000 error 0
+17 pid FFFEFB09 tid FFFEF589 peer: GlobalSize 64 error 0
+17 pid FFFEFB09 tid FFFEF589 peer: GlobalLock 0052000C pattern there 1
+17 pid FFFEF731 tid FFFD5A8D == case end
+18 pid FFFEF731 tid FFFD5A8D == case B5 REQUEST, data with fRelease and fAckReq
+18 pid FFFEF731 tid FFFD5A8D posts 3E6, lParam C19C0001, PostMessage gave 1 error 0
+18 pid FFFEFB09 tid FFFEF589 peer: message 3E6 lParam C19C0001
+18 pid FFFEFB09 tid FFFEF589 peer: UnpackDDElParam gave 1, low 00000001 high 0000C19C
+18 pid FFFEFB09 tid FFFEF589 peer: item atom C19C "OlePrbItem"
+18 pid FFFEFB09 tid FFFEF589 peer: answers with data 0052004E, flags B000
+18 pid FFFEFB09 tid FFFEF589 posts 3E5, lParam C19C3086, PostMessage gave 1 error 0
+18 pid FFFEF731 tid FFFD5A8D poster: message 3E5 lParam C19C3086
+18 pid FFFEF731 tid FFFD5A8D poster: UnpackDDElParam gave 1, low 00520058 high 0000C19C
+18 pid FFFEF731 tid FFFD5A8D poster: reply 3E5 low 00520058 high 0000C19C
+18 pid FFFEF731 tid FFFD5A8D poster: data handle 00520058, the peer's 0052004E
+18 pid FFFEF731 tid FFFD5A8D poster: handle 00520058 GlobalFlags 00000000 error 0
+18 pid FFFEF731 tid FFFD5A8D poster: GlobalSize 64 error 0
+18 pid FFFEF731 tid FFFD5A8D poster: GlobalLock 00520058 pattern there 1
+18 pid FFFEF731 tid FFFD5A8D poster: marks 00520058
+18 pid FFFEFB09 tid FFFEF589 peer: mark in 0052004E seen 0
+18 pid FFFEF731 tid FFFD5A8D posts 3E4, lParam C19C8000, PostMessage gave 1 error 0
+18 pid FFFEFB09 tid FFFEF589 peer: message 3E4 lParam C19C8000
+18 pid FFFEFB09 tid FFFEF589 peer: UnpackDDElParam gave 1, low 00008000 high 0000C19C
+18 pid FFFEFB09 tid FFFEF589 peer: item atom C19C "OlePrbItem"
+18 pid FFFEFB09 tid FFFEF589 peer: ACK status 8000
+18 pid FFFEF731 tid FFFD5A8D poster: handle 00520058 GlobalFlags 00000000 error 0
+18 pid FFFEF731 tid FFFD5A8D poster: GlobalSize 64 error 0
+18 pid FFFEF731 tid FFFD5A8D poster: GlobalLock 00520058 pattern there 1
+18 pid FFFEFB09 tid FFFEF589 peer: handle 00520058 GlobalFlags 00000000 error 0
+18 pid FFFEFB09 tid FFFEF589 peer: GlobalSize 68 error 0
+18 pid FFFEFB09 tid FFFEF589 peer: GlobalLock 00520058 pattern there 0
+18 pid FFFEF731 tid FFFD5A8D poster: handle 0052004E GlobalFlags 00008000 error 6
+18 pid FFFEF731 tid FFFD5A8D poster: not a block here, not locked
+18 pid FFFEFB09 tid FFFEF589 peer: handle 0052004E GlobalFlags 00000000 error 0
+18 pid FFFEFB09 tid FFFEF589 peer: GlobalSize 64 error 0
+18 pid FFFEFB09 tid FFFEF589 peer: GlobalLock 0052005C pattern there 1
+18 pid FFFEF731 tid FFFD5A8D poster: GlobalFree of 00520058 gave 00000000 error 0
+18 pid FFFEF731 tid FFFD5A8D poster: handle 00520058 GlobalFlags 00008000 error 6
+18 pid FFFEF731 tid FFFD5A8D poster: not a block here, not locked
+18 pid FFFEFB09 tid FFFEF589 peer: handle 00520058 GlobalFlags 00000000 error 0
+18 pid FFFEFB09 tid FFFEF589 peer: GlobalSize 68 error 0
+18 pid FFFEFB09 tid FFFEF589 peer: GlobalLock 00520058 pattern there 0
+18 pid FFFEF731 tid FFFD5A8D poster: handle 0052004E GlobalFlags 00008000 error 6
+18 pid FFFEF731 tid FFFD5A8D poster: not a block here, not locked
+18 pid FFFEFB09 tid FFFEF589 peer: handle 0052004E GlobalFlags 00000000 error 0
+18 pid FFFEFB09 tid FFFEF589 peer: GlobalSize 64 error 0
+18 pid FFFEFB09 tid FFFEF589 peer: GlobalLock 0052005C pattern there 1
+18 pid FFFEF731 tid FFFD5A8D == case end
+19 pid FFFEF731 tid FFFD5A8D == case B5 REQUEST, data with fRelease
+19 pid FFFEF731 tid FFFD5A8D posts 3E6, lParam C19C0001, PostMessage gave 1 error 0
+19 pid FFFEFB09 tid FFFEF589 peer: message 3E6 lParam C19C0001
+19 pid FFFEFB09 tid FFFEF589 peer: UnpackDDElParam gave 1, low 00000001 high 0000C19C
+19 pid FFFEFB09 tid FFFEF589 peer: item atom C19C "OlePrbItem"
+19 pid FFFEFB09 tid FFFEF589 peer: answers with data 0052004E, flags 3000
+19 pid FFFEFB09 tid FFFEF589 posts 3E5, lParam C19C3086, PostMessage gave 1 error 0
+19 pid FFFEF731 tid FFFD5A8D poster: message 3E5 lParam C19C3086
+19 pid FFFEF731 tid FFFD5A8D poster: UnpackDDElParam gave 1, low 00520058 high 0000C19C
+19 pid FFFEF731 tid FFFD5A8D poster: reply 3E5 low 00520058 high 0000C19C
+19 pid FFFEF731 tid FFFD5A8D poster: data handle 00520058, the peer's 0052004E
+19 pid FFFEF731 tid FFFD5A8D poster: handle 00520058 GlobalFlags 00000000 error 0
+19 pid FFFEF731 tid FFFD5A8D poster: GlobalSize 64 error 0
+19 pid FFFEF731 tid FFFD5A8D poster: GlobalLock 00520058 pattern there 1
+19 pid FFFEF731 tid FFFD5A8D poster: marks 00520058
+19 pid FFFEFB09 tid FFFEF589 peer: mark in 0052004E seen 0
+19 pid FFFEF731 tid FFFD5A8D poster: handle 00520058 GlobalFlags 00000000 error 0
+19 pid FFFEF731 tid FFFD5A8D poster: GlobalSize 64 error 0
+19 pid FFFEF731 tid FFFD5A8D poster: GlobalLock 00520058 pattern there 1
+19 pid FFFEFB09 tid FFFEF589 peer: handle 00520058 GlobalFlags 00000000 error 0
+19 pid FFFEFB09 tid FFFEF589 peer: GlobalSize 68 error 0
+19 pid FFFEFB09 tid FFFEF589 peer: GlobalLock 00520058 pattern there 0
+19 pid FFFEF731 tid FFFD5A8D poster: handle 0052004E GlobalFlags 00008000 error 6
+19 pid FFFEF731 tid FFFD5A8D poster: not a block here, not locked
+19 pid FFFEFB09 tid FFFEF589 peer: handle 0052004E GlobalFlags 00000000 error 0
+19 pid FFFEFB09 tid FFFEF589 peer: GlobalSize 64 error 0
+19 pid FFFEFB09 tid FFFEF589 peer: GlobalLock 0052005C pattern there 1
+19 pid FFFEF731 tid FFFD5A8D poster: GlobalFree of 00520058 gave 00000000 error 0
+19 pid FFFEF731 tid FFFD5A8D poster: handle 00520058 GlobalFlags 00008000 error 6
+19 pid FFFEF731 tid FFFD5A8D poster: not a block here, not locked
+19 pid FFFEFB09 tid FFFEF589 peer: handle 00520058 GlobalFlags 00000000 error 0
+19 pid FFFEFB09 tid FFFEF589 peer: GlobalSize 68 error 0
+19 pid FFFEFB09 tid FFFEF589 peer: GlobalLock 00520058 pattern there 0
+19 pid FFFEF731 tid FFFD5A8D poster: handle 0052004E GlobalFlags 00008000 error 6
+19 pid FFFEF731 tid FFFD5A8D poster: not a block here, not locked
+19 pid FFFEFB09 tid FFFEF589 peer: handle 0052004E GlobalFlags 00000000 error 0
+19 pid FFFEFB09 tid FFFEF589 peer: GlobalSize 64 error 0
+19 pid FFFEFB09 tid FFFEF589 peer: GlobalLock 0052005C pattern there 1
+19 pid FFFEF731 tid FFFD5A8D == case end
+20 pid FFFEF731 tid FFFD5A8D == case B5 REQUEST, data with fAckReq
+20 pid FFFEF731 tid FFFD5A8D posts 3E6, lParam C19C0001, PostMessage gave 1 error 0
+20 pid FFFEFB09 tid FFFEF589 peer: message 3E6 lParam C19C0001
+20 pid FFFEFB09 tid FFFEF589 peer: UnpackDDElParam gave 1, low 00000001 high 0000C19C
+20 pid FFFEFB09 tid FFFEF589 peer: item atom C19C "OlePrbItem"
+20 pid FFFEFB09 tid FFFEF589 peer: answers with data 0052004E, flags 9000
+20 pid FFFEFB09 tid FFFEF589 posts 3E5, lParam C19C3086, PostMessage gave 1 error 0
+20 pid FFFEF731 tid FFFD5A8D poster: message 3E5 lParam C19C3086
+20 pid FFFEF731 tid FFFD5A8D poster: UnpackDDElParam gave 1, low 00520058 high 0000C19C
+20 pid FFFEF731 tid FFFD5A8D poster: reply 3E5 low 00520058 high 0000C19C
+20 pid FFFEF731 tid FFFD5A8D poster: data handle 00520058, the peer's 0052004E
+20 pid FFFEF731 tid FFFD5A8D poster: handle 00520058 GlobalFlags 00000000 error 0
+20 pid FFFEF731 tid FFFD5A8D poster: GlobalSize 64 error 0
+20 pid FFFEF731 tid FFFD5A8D poster: GlobalLock 00520058 pattern there 1
+20 pid FFFEF731 tid FFFD5A8D poster: marks 00520058
+20 pid FFFEFB09 tid FFFEF589 peer: mark in 0052004E seen 0
+20 pid FFFEF731 tid FFFD5A8D posts 3E4, lParam C19C8000, PostMessage gave 1 error 0
+20 pid FFFEFB09 tid FFFEF589 peer: message 3E4 lParam C19C8000
+20 pid FFFEFB09 tid FFFEF589 peer: UnpackDDElParam gave 1, low 00008000 high 0000C19C
+20 pid FFFEFB09 tid FFFEF589 peer: item atom C19C "OlePrbItem"
+20 pid FFFEFB09 tid FFFEF589 peer: ACK status 8000
+20 pid FFFEF731 tid FFFD5A8D poster: handle 00520058 GlobalFlags 00000000 error 0
+20 pid FFFEF731 tid FFFD5A8D poster: GlobalSize 64 error 0
+20 pid FFFEF731 tid FFFD5A8D poster: GlobalLock 00520058 pattern there 1
+20 pid FFFEFB09 tid FFFEF589 peer: handle 00520058 GlobalFlags 00000000 error 0
+20 pid FFFEFB09 tid FFFEF589 peer: GlobalSize 68 error 0
+20 pid FFFEFB09 tid FFFEF589 peer: GlobalLock 00520058 pattern there 0
+20 pid FFFEF731 tid FFFD5A8D poster: handle 0052004E GlobalFlags 00008000 error 6
+20 pid FFFEF731 tid FFFD5A8D poster: not a block here, not locked
+20 pid FFFEFB09 tid FFFEF589 peer: handle 0052004E GlobalFlags 00000000 error 0
+20 pid FFFEFB09 tid FFFEF589 peer: GlobalSize 64 error 0
+20 pid FFFEFB09 tid FFFEF589 peer: GlobalLock 0052005C pattern there 1
+20 pid FFFEFB09 tid FFFEF589 peer: GlobalFree of 0052004E gave 00000000 error 0
+20 pid FFFEF731 tid FFFD5A8D poster: handle 00520058 GlobalFlags 00000000 error 0
+20 pid FFFEF731 tid FFFD5A8D poster: GlobalSize 64 error 0
+20 pid FFFEF731 tid FFFD5A8D poster: GlobalLock 00520058 pattern there 1
+20 pid FFFEFB09 tid FFFEF589 peer: handle 00520058 GlobalFlags 00008000 error 6
+20 pid FFFEFB09 tid FFFEF589 peer: not a block here, not locked
+20 pid FFFEF731 tid FFFD5A8D poster: handle 0052004E GlobalFlags 00008000 error 6
+20 pid FFFEF731 tid FFFD5A8D poster: not a block here, not locked
+20 pid FFFEFB09 tid FFFEF589 peer: handle 0052004E GlobalFlags 00008000 error 6
+20 pid FFFEFB09 tid FFFEF589 peer: not a block here, not locked
+20 pid FFFEF731 tid FFFD5A8D == case end
+21 pid FFFEF731 tid FFFD5A8D == case B5 REQUEST, negative
+21 pid FFFEF731 tid FFFD5A8D posts 3E6, lParam C19C0001, PostMessage gave 1 error 0
+21 pid FFFEFB09 tid FFFEF589 peer: message 3E6 lParam C19C0001
+21 pid FFFEFB09 tid FFFEF589 peer: UnpackDDElParam gave 1, low 00000001 high 0000C19C
+21 pid FFFEFB09 tid FFFEF589 peer: item atom C19C "OlePrbItem"
+21 pid FFFEFB09 tid FFFEF589 posts 3E4, lParam C19C0000, PostMessage gave 1 error 0
+21 pid FFFEF731 tid FFFD5A8D poster: message 3E4 lParam C19C0000
+21 pid FFFEF731 tid FFFD5A8D poster: UnpackDDElParam gave 1, low 00000000 high 0000C19C
+21 pid FFFEF731 tid FFFD5A8D poster: reply 3E4 low 00000000 high 0000C19C
+21 pid FFFEF731 tid FFFD5A8D == case end
+22 pid FFFEF731 tid FFFD5A8D == case B6 POKE fRelease, no DDESHARE, positive
+22 pid FFFEF731 tid FFFD5A8D poster: data handle 0052004E flags 2000, the peer answers yes
+22 pid FFFEF731 tid FFFD5A8D posts 3E7, lParam C19C3086, PostMessage gave 1 error 0
+22 pid FFFEFB09 tid FFFEF589 peer: message 3E7 lParam C19C3086
+22 pid FFFEFB09 tid FFFEF589 peer: UnpackDDElParam gave 1, low 00520058 high 0000C19C
+22 pid FFFEFB09 tid FFFEF589 peer: item atom C19C "OlePrbItem"
+22 pid FFFEFB09 tid FFFEF589 peer: data handle 00520058, the poster's 0052004E
+22 pid FFFEFB09 tid FFFEF589 peer: handle 00520058 GlobalFlags 00000000 error 0
+22 pid FFFEFB09 tid FFFEF589 peer: GlobalSize 64 error 0
+22 pid FFFEFB09 tid FFFEF589 peer: GlobalLock 00520058 pattern there 1
+22 pid FFFEFB09 tid FFFEF589 peer: marks 00520058
+22 pid FFFEFB09 tid FFFEF589 peer: ReuseDDElParam gave C19C8000
+22 pid FFFEF731 tid FFFD5A8D poster: message 3E4 lParam C19C8000
+22 pid FFFEF731 tid FFFD5A8D poster: UnpackDDElParam gave 1, low 00008000 high 0000C19C
+22 pid FFFEF731 tid FFFD5A8D poster: reply 3E4 low 00008000 high 0000C19C
+22 pid FFFEF731 tid FFFD5A8D poster: mark in 0052004E seen 0
+22 pid FFFEF731 tid FFFD5A8D poster: handle 0052004E GlobalFlags 00000000 error 0
+22 pid FFFEF731 tid FFFD5A8D poster: GlobalSize 64 error 0
+22 pid FFFEF731 tid FFFD5A8D poster: GlobalLock 0052005C pattern there 1
+22 pid FFFEFB09 tid FFFEF589 peer: handle 0052004E GlobalFlags 00008000 error 6
+22 pid FFFEFB09 tid FFFEF589 peer: not a block here, not locked
+22 pid FFFEF731 tid FFFD5A8D poster: handle 00520058 GlobalFlags 00000000 error 0
+22 pid FFFEF731 tid FFFD5A8D poster: GlobalSize 68 error 0
+22 pid FFFEF731 tid FFFD5A8D poster: GlobalLock 00520058 pattern there 0
+22 pid FFFEFB09 tid FFFEF589 peer: handle 00520058 GlobalFlags 00000000 error 0
+22 pid FFFEFB09 tid FFFEF589 peer: GlobalSize 64 error 0
+22 pid FFFEFB09 tid FFFEF589 peer: GlobalLock 00520058 pattern there 1
+22 pid FFFEFB09 tid FFFEF589 peer: GlobalFree of 00520058 gave 00000000 error 0
+22 pid FFFEF731 tid FFFD5A8D poster: handle 0052004E GlobalFlags 00000000 error 0
+22 pid FFFEF731 tid FFFD5A8D poster: GlobalSize 64 error 0
+22 pid FFFEF731 tid FFFD5A8D poster: GlobalLock 0052005C pattern there 1
+22 pid FFFEFB09 tid FFFEF589 peer: handle 0052004E GlobalFlags 00008000 error 6
+22 pid FFFEFB09 tid FFFEF589 peer: not a block here, not locked
+22 pid FFFEF731 tid FFFD5A8D poster: handle 00520058 GlobalFlags 00000000 error 0
+22 pid FFFEF731 tid FFFD5A8D poster: GlobalSize 68 error 0
+22 pid FFFEF731 tid FFFD5A8D poster: GlobalLock 00520058 pattern there 0
+22 pid FFFEFB09 tid FFFEF589 peer: handle 00520058 GlobalFlags 00008000 error 6
+22 pid FFFEFB09 tid FFFEF589 peer: not a block here, not locked
+22 pid FFFEF731 tid FFFD5A8D == case end
+23 pid FFFEF731 tid FFFD5A8D == case B6 POKE no fRelease, no DDESHARE, positive
+23 pid FFFEF731 tid FFFD5A8D poster: data handle 0052004E flags 0000, the peer answers yes
+23 pid FFFEF731 tid FFFD5A8D posts 3E7, lParam C19C3086, PostMessage gave 1 error 0
+23 pid FFFEFB09 tid FFFEF589 peer: message 3E7 lParam C19C3086
+23 pid FFFEFB09 tid FFFEF589 peer: UnpackDDElParam gave 1, low 00520058 high 0000C19C
+23 pid FFFEFB09 tid FFFEF589 peer: item atom C19C "OlePrbItem"
+23 pid FFFEFB09 tid FFFEF589 peer: data handle 00520058, the poster's 0052004E
+23 pid FFFEFB09 tid FFFEF589 peer: handle 00520058 GlobalFlags 00000000 error 0
+23 pid FFFEFB09 tid FFFEF589 peer: GlobalSize 64 error 0
+23 pid FFFEFB09 tid FFFEF589 peer: GlobalLock 00520058 pattern there 1
+23 pid FFFEFB09 tid FFFEF589 peer: marks 00520058
+23 pid FFFEFB09 tid FFFEF589 peer: ReuseDDElParam gave C19C8000
+23 pid FFFEF731 tid FFFD5A8D poster: message 3E4 lParam C19C8000
+23 pid FFFEF731 tid FFFD5A8D poster: UnpackDDElParam gave 1, low 00008000 high 0000C19C
+23 pid FFFEF731 tid FFFD5A8D poster: reply 3E4 low 00008000 high 0000C19C
+23 pid FFFEF731 tid FFFD5A8D poster: mark in 0052004E seen 0
+23 pid FFFEF731 tid FFFD5A8D poster: handle 0052004E GlobalFlags 00000000 error 0
+23 pid FFFEF731 tid FFFD5A8D poster: GlobalSize 64 error 0
+23 pid FFFEF731 tid FFFD5A8D poster: GlobalLock 0052005C pattern there 1
+23 pid FFFEFB09 tid FFFEF589 peer: handle 0052004E GlobalFlags 00008000 error 6
+23 pid FFFEFB09 tid FFFEF589 peer: not a block here, not locked
+23 pid FFFEF731 tid FFFD5A8D poster: handle 00520058 GlobalFlags 00000000 error 0
+23 pid FFFEF731 tid FFFD5A8D poster: GlobalSize 68 error 0
+23 pid FFFEF731 tid FFFD5A8D poster: GlobalLock 00520058 pattern there 0
+23 pid FFFEFB09 tid FFFEF589 peer: handle 00520058 GlobalFlags 00000000 error 0
+23 pid FFFEFB09 tid FFFEF589 peer: GlobalSize 64 error 0
+23 pid FFFEFB09 tid FFFEF589 peer: GlobalLock 00520058 pattern there 1
+23 pid FFFEF731 tid FFFD5A8D poster: GlobalFree of 0052004E gave 00000000 error 0
+23 pid FFFEF731 tid FFFD5A8D poster: handle 0052004E GlobalFlags 00008000 error 6
+23 pid FFFEF731 tid FFFD5A8D poster: not a block here, not locked
+23 pid FFFEFB09 tid FFFEF589 peer: handle 0052004E GlobalFlags 00008000 error 6
+23 pid FFFEFB09 tid FFFEF589 peer: not a block here, not locked
+23 pid FFFEF731 tid FFFD5A8D poster: handle 00520058 GlobalFlags 00008000 error 6
+23 pid FFFEF731 tid FFFD5A8D poster: not a block here, not locked
+23 pid FFFEFB09 tid FFFEF589 peer: handle 00520058 GlobalFlags 00000000 error 0
+23 pid FFFEFB09 tid FFFEF589 peer: GlobalSize 64 error 0
+23 pid FFFEFB09 tid FFFEF589 peer: GlobalLock 00520058 pattern there 1
+23 pid FFFEF731 tid FFFD5A8D == case end
+24 pid FFFEF731 tid FFFD5A8D == case B7 the poster ends before the peer reads its POKE
+24 pid FFFEF731 tid FFFD5A8D started "K", pid FFFE5821
+24 pid FFFE5821 tid FFFD53C1 posts 3E7, lParam C19C30DE, PostMessage gave 1 error 0
+24 pid FFFE5821 tid FFFD53C1 poker: ends
+24 pid FFFEF731 tid FFFD5A8D poster: the poker has ended, the peer goes on
+24 pid FFFEFB09 tid FFFEF589 peer: message 3E7 lParam C19C30DE
+24 pid FFFEFB09 tid FFFEF589 peer: UnpackDDElParam gave 1, low 00520058 high 0000C19C
+24 pid FFFEFB09 tid FFFEF589 peer: item atom C19C "OlePrbItem"
+24 pid FFFEFB09 tid FFFEF589 peer: data handle 00520058, the poster's 0052004E
+24 pid FFFEFB09 tid FFFEF589 peer: handle 00520058 GlobalFlags 00000000 error 0
+24 pid FFFEFB09 tid FFFEF589 peer: GlobalSize 64 error 0
+24 pid FFFEFB09 tid FFFEF589 peer: GlobalLock 00520058 pattern there 1
+24 pid FFFEFB09 tid FFFEF589 peer: marks 00520058
+24 pid FFFEFB09 tid FFFEF589 peer: ReuseDDElParam gave C19C8000
+24 pid FFFEF731 tid FFFD5A8D poster: replies 16 before, 16 now (the poker's window is gone)
+24 pid FFFEF731 tid FFFD5A8D == case end
+25 pid FFFEF731 tid FFFD5A8D == case B9 the DDElParam functions, one process
+25 pid FFFEF731 tid FFFD5A8D message 3E0: PackDDElParam gave 56781234 error 0
+25 pid FFFEF731 tid FFFD5A8D poster: message 3E0 lParam 56781234
+25 pid FFFEF731 tid FFFD5A8D poster: UnpackDDElParam gave 1, low 00001234 high 00005678
+25 pid FFFEF731 tid FFFD5A8D ReuseDDElParam for an ACK gave 43218000
+25 pid FFFEF731 tid FFFD5A8D poster: message 3E4 lParam 43218000
+25 pid FFFEF731 tid FFFD5A8D poster: UnpackDDElParam gave 1, low 00008000 high 00004321
+25 pid FFFEF731 tid FFFD5A8D FreeDDElParam gave 1 error 0
+25 pid FFFEF731 tid FFFD5A8D freed: handle 43218000 GlobalFlags 00000000 error 87
+25 pid FFFEF731 tid FFFD5A8D freed: GlobalSize 0 error 87
+25 pid FFFEF731 tid FFFD5A8D freed: GlobalLock failed, error 87
+25 pid FFFEF731 tid FFFD5A8D message 3E1: PackDDElParam gave 56781234 error 0
+25 pid FFFEF731 tid FFFD5A8D poster: message 3E1 lParam 56781234
+25 pid FFFEF731 tid FFFD5A8D poster: UnpackDDElParam gave 1, low 00001234 high 00005678
+25 pid FFFEF731 tid FFFD5A8D ReuseDDElParam for an ACK gave 43218000
+25 pid FFFEF731 tid FFFD5A8D poster: message 3E4 lParam 43218000
+25 pid FFFEF731 tid FFFD5A8D poster: UnpackDDElParam gave 1, low 00008000 high 00004321
+25 pid FFFEF731 tid FFFD5A8D FreeDDElParam gave 1 error 0
+25 pid FFFEF731 tid FFFD5A8D freed: handle 43218000 GlobalFlags 00000000 error 87
+25 pid FFFEF731 tid FFFD5A8D freed: GlobalSize 0 error 87
+25 pid FFFEF731 tid FFFD5A8D freed: GlobalLock failed, error 87
+25 pid FFFEF731 tid FFFD5A8D message 3E2: PackDDElParam gave 00000000 error 0
+25 pid FFFEF731 tid FFFD5A8D poster: message 3E2 lParam 00000000
+25 pid FFFEF731 tid FFFD5A8D poster: UnpackDDElParam gave 0, low 0000DEAD high 0000DEAD
+25 pid FFFEF731 tid FFFD5A8D ReuseDDElParam for an ACK gave 43218000
+25 pid FFFEF731 tid FFFD5A8D poster: message 3E4 lParam 43218000
+25 pid FFFEF731 tid FFFD5A8D poster: UnpackDDElParam gave 1, low 00008000 high 00004321
+25 pid FFFEF731 tid FFFD5A8D FreeDDElParam gave 1 error 0
+25 pid FFFEF731 tid FFFD5A8D freed: handle 43218000 GlobalFlags 00000000 error 87
+25 pid FFFEF731 tid FFFD5A8D freed: GlobalSize 0 error 87
+25 pid FFFEF731 tid FFFD5A8D freed: GlobalLock failed, error 87
+25 pid FFFEF731 tid FFFD5A8D message 3E3: PackDDElParam gave 56781234 error 0
+25 pid FFFEF731 tid FFFD5A8D poster: message 3E3 lParam 56781234
+25 pid FFFEF731 tid FFFD5A8D poster: UnpackDDElParam gave 1, low 00001234 high 00005678
+25 pid FFFEF731 tid FFFD5A8D ReuseDDElParam for an ACK gave 43218000
+25 pid FFFEF731 tid FFFD5A8D poster: message 3E4 lParam 43218000
+25 pid FFFEF731 tid FFFD5A8D poster: UnpackDDElParam gave 1, low 00008000 high 00004321
+25 pid FFFEF731 tid FFFD5A8D FreeDDElParam gave 1 error 0
+25 pid FFFEF731 tid FFFD5A8D freed: handle 43218000 GlobalFlags 00000000 error 87
+25 pid FFFEF731 tid FFFD5A8D freed: GlobalSize 0 error 87
+25 pid FFFEF731 tid FFFD5A8D freed: GlobalLock failed, error 87
+25 pid FFFEF731 tid FFFD5A8D message 3E4: PackDDElParam gave 56781234 error 0
+25 pid FFFEF731 tid FFFD5A8D poster: message 3E4 lParam 56781234
+25 pid FFFEF731 tid FFFD5A8D poster: UnpackDDElParam gave 1, low 00001234 high 00005678
+25 pid FFFEF731 tid FFFD5A8D ReuseDDElParam for an ACK gave 43218000
+25 pid FFFEF731 tid FFFD5A8D poster: message 3E4 lParam 43218000
+25 pid FFFEF731 tid FFFD5A8D poster: UnpackDDElParam gave 1, low 00008000 high 00004321
+25 pid FFFEF731 tid FFFD5A8D FreeDDElParam gave 1 error 0
+25 pid FFFEF731 tid FFFD5A8D freed: handle 43218000 GlobalFlags 00000000 error 87
+25 pid FFFEF731 tid FFFD5A8D freed: GlobalSize 0 error 87
+25 pid FFFEF731 tid FFFD5A8D freed: GlobalLock failed, error 87
+25 pid FFFEF731 tid FFFD5A8D message 3E5: PackDDElParam gave 00000000 error 0
+25 pid FFFEF731 tid FFFD5A8D poster: message 3E5 lParam 00000000
+25 pid FFFEF731 tid FFFD5A8D poster: UnpackDDElParam gave 0, low 0000DEAD high 0000DEAD
+25 pid FFFEF731 tid FFFD5A8D ReuseDDElParam for an ACK gave 43218000
+25 pid FFFEF731 tid FFFD5A8D poster: message 3E4 lParam 43218000
+25 pid FFFEF731 tid FFFD5A8D poster: UnpackDDElParam gave 1, low 00008000 high 00004321
+25 pid FFFEF731 tid FFFD5A8D FreeDDElParam gave 1 error 0
+25 pid FFFEF731 tid FFFD5A8D freed: handle 43218000 GlobalFlags 00000000 error 87
+25 pid FFFEF731 tid FFFD5A8D freed: GlobalSize 0 error 87
+25 pid FFFEF731 tid FFFD5A8D freed: GlobalLock failed, error 87
+25 pid FFFEF731 tid FFFD5A8D message 3E6: PackDDElParam gave 56781234 error 0
+25 pid FFFEF731 tid FFFD5A8D poster: message 3E6 lParam 56781234
+25 pid FFFEF731 tid FFFD5A8D poster: UnpackDDElParam gave 1, low 00001234 high 00005678
+25 pid FFFEF731 tid FFFD5A8D ReuseDDElParam for an ACK gave 43218000
+25 pid FFFEF731 tid FFFD5A8D poster: message 3E4 lParam 43218000
+25 pid FFFEF731 tid FFFD5A8D poster: UnpackDDElParam gave 1, low 00008000 high 00004321
+25 pid FFFEF731 tid FFFD5A8D FreeDDElParam gave 1 error 0
+25 pid FFFEF731 tid FFFD5A8D freed: handle 43218000 GlobalFlags 00000000 error 87
+25 pid FFFEF731 tid FFFD5A8D freed: GlobalSize 0 error 87
+25 pid FFFEF731 tid FFFD5A8D freed: GlobalLock failed, error 87
+25 pid FFFEF731 tid FFFD5A8D message 3E7: PackDDElParam gave 00000000 error 0
+25 pid FFFEF731 tid FFFD5A8D poster: message 3E7 lParam 00000000
+25 pid FFFEF731 tid FFFD5A8D poster: UnpackDDElParam gave 0, low 0000DEAD high 0000DEAD
+25 pid FFFEF731 tid FFFD5A8D ReuseDDElParam for an ACK gave 43218000
+25 pid FFFEF731 tid FFFD5A8D poster: message 3E4 lParam 43218000
+25 pid FFFEF731 tid FFFD5A8D poster: UnpackDDElParam gave 1, low 00008000 high 00004321
+25 pid FFFEF731 tid FFFD5A8D FreeDDElParam gave 1 error 0
+25 pid FFFEF731 tid FFFD5A8D freed: handle 43218000 GlobalFlags 00000000 error 87
+25 pid FFFEF731 tid FFFD5A8D freed: GlobalSize 0 error 87
+25 pid FFFEF731 tid FFFD5A8D freed: GlobalLock failed, error 87
+25 pid FFFEF731 tid FFFD5A8D message 3E8: PackDDElParam gave 00005678 error 0
+25 pid FFFEF731 tid FFFD5A8D poster: message 3E8 lParam 00005678
+25 pid FFFEF731 tid FFFD5A8D poster: UnpackDDElParam gave 1, low 00000000 high 00005678
+25 pid FFFEF731 tid FFFD5A8D ReuseDDElParam for an ACK gave 43218000
+25 pid FFFEF731 tid FFFD5A8D poster: message 3E4 lParam 43218000
+25 pid FFFEF731 tid FFFD5A8D poster: UnpackDDElParam gave 1, low 00008000 high 00004321
+25 pid FFFEF731 tid FFFD5A8D FreeDDElParam gave 1 error 0
+25 pid FFFEF731 tid FFFD5A8D freed: handle 43218000 GlobalFlags 00000000 error 87
+25 pid FFFEF731 tid FFFD5A8D freed: GlobalSize 0 error 87
+25 pid FFFEF731 tid FFFD5A8D freed: GlobalLock failed, error 87
+25 pid FFFEF731 tid FFFD5A8D == case end
+26 pid FFFEF731 tid FFFD5A8D == case B10 a packed lParam in a message that isn't DDE's
+26 pid FFFEF731 tid FFFD5A8D poster: packed 00000000
+26 pid FFFEFB09 tid FFFEF589 peer, not a DDE message: message 3E7 lParam 00000000
+26 pid FFFEFB09 tid FFFEF589 peer, not a DDE message: UnpackDDElParam gave 0, low 0000DEAD high 0000DEAD
+26 pid FFFEF731 tid FFFD5A8D == case end
+26 pid FFFEF731 tid FFFD5A8D -- part B, B8, one process
+27 pid FFFEF731 tid FFFD5A8D == case B1 INITIATE
+27 pid FFFEF731 tid FFFD5A8D poster: atoms C1A1 C1A6
+27 pid FFFEF731 tid FFFD5A8D peer: application atom C1A1 "OlePrbApp"
+27 pid FFFEF731 tid FFFD5A8D peer: topic atom C1A6 "OlePrbTopic"
+27 pid FFFEF731 tid FFFD5A8D poster: ACK sent from 000003B4 lParam C1A6C1A1
+27 pid FFFEF731 tid FFFD5A8D poster: application atom C1A1 "OlePrbApp"
+27 pid FFFEF731 tid FFFD5A8D poster: topic atom C1A6 "OlePrbTopic"
+27 pid FFFEF731 tid FFFD5A8D == case end
+28 pid FFFEF731 tid FFFD5A8D == case B2 EXECUTE, positive
+28 pid FFFEF731 tid FFFD5A8D poster: data handle 0052004E flags 0000, the peer answers yes
+28 pid FFFEF731 tid FFFD5A8D posts 3E8, lParam 0052004E, PostMessage gave 1 error 0
+28 pid FFFEF731 tid FFFD5A8D peer: message 3E8 lParam 0052004E
+28 pid FFFEF731 tid FFFD5A8D peer: UnpackDDElParam gave 1, low 00000000 high 0052004E
+28 pid FFFEF731 tid FFFD5A8D peer: data handle 0052004E, the poster's 0052004E
+28 pid FFFEF731 tid FFFD5A8D peer: handle 0052004E GlobalFlags 00000000 error 0
+28 pid FFFEF731 tid FFFD5A8D peer: GlobalSize 64 error 0
+28 pid FFFEF731 tid FFFD5A8D peer: GlobalLock 0052005C pattern there 1
+28 pid FFFEF731 tid FFFD5A8D peer: marks 0052004E
+28 pid FFFEF731 tid FFFD5A8D posts 3E4, lParam 27E68000, PostMessage gave 1 error 0
+28 pid FFFEF731 tid FFFD5A8D poster: message 3E4 lParam 27E68000
+28 pid FFFEF731 tid FFFD5A8D poster: UnpackDDElParam gave 1, low 00008000 high 000027E6
+28 pid FFFEF731 tid FFFD5A8D poster: reply 3E4 low 00008000 high 000027E6
+28 pid FFFEF731 tid FFFD5A8D poster: mark in 0052004E seen 1
+28 pid FFFEF731 tid FFFD5A8D poster: handle 0052004E GlobalFlags 00000000 error 0
+28 pid FFFEF731 tid FFFD5A8D poster: GlobalSize 64 error 0
+28 pid FFFEF731 tid FFFD5A8D poster: GlobalLock 0052005C pattern there 1
+28 pid FFFEF731 tid FFFD5A8D peer: handle 0052004E GlobalFlags 00000000 error 0
+28 pid FFFEF731 tid FFFD5A8D peer: GlobalSize 64 error 0
+28 pid FFFEF731 tid FFFD5A8D peer: GlobalLock 0052005C pattern there 1
+28 pid FFFEF731 tid FFFD5A8D poster: GlobalFree of 0052004E gave 00000000 error 0
+28 pid FFFEF731 tid FFFD5A8D poster: handle 0052004E GlobalFlags 00008000 error 6
+28 pid FFFEF731 tid FFFD5A8D poster: not a block here, not locked
+28 pid FFFEF731 tid FFFD5A8D peer: handle 0052004E GlobalFlags 00008000 error 6
+28 pid FFFEF731 tid FFFD5A8D peer: not a block here, not locked
+28 pid FFFEF731 tid FFFD5A8D == case end
+29 pid FFFEF731 tid FFFD5A8D == case B2 EXECUTE, negative
+29 pid FFFEF731 tid FFFD5A8D poster: data handle 0052004E flags 0000, the peer answers no
+29 pid FFFEF731 tid FFFD5A8D posts 3E8, lParam 0052004E, PostMessage gave 1 error 0
+29 pid FFFEF731 tid FFFD5A8D peer: message 3E8 lParam 0052004E
+29 pid FFFEF731 tid FFFD5A8D peer: UnpackDDElParam gave 1, low 00000000 high 0052004E
+29 pid FFFEF731 tid FFFD5A8D peer: data handle 0052004E, the poster's 0052004E
+29 pid FFFEF731 tid FFFD5A8D peer: handle 0052004E GlobalFlags 00000000 error 0
+29 pid FFFEF731 tid FFFD5A8D peer: GlobalSize 64 error 0
+29 pid FFFEF731 tid FFFD5A8D peer: GlobalLock 0052005C pattern there 1
+29 pid FFFEF731 tid FFFD5A8D peer: marks 0052004E
+29 pid FFFEF731 tid FFFD5A8D posts 3E4, lParam 27E60000, PostMessage gave 1 error 0
+29 pid FFFEF731 tid FFFD5A8D poster: message 3E4 lParam 27E60000
+29 pid FFFEF731 tid FFFD5A8D poster: UnpackDDElParam gave 1, low 00000000 high 000027E6
+29 pid FFFEF731 tid FFFD5A8D poster: reply 3E4 low 00000000 high 000027E6
+29 pid FFFEF731 tid FFFD5A8D poster: mark in 0052004E seen 1
+29 pid FFFEF731 tid FFFD5A8D poster: handle 0052004E GlobalFlags 00000000 error 0
+29 pid FFFEF731 tid FFFD5A8D poster: GlobalSize 64 error 0
+29 pid FFFEF731 tid FFFD5A8D poster: GlobalLock 0052005C pattern there 1
+29 pid FFFEF731 tid FFFD5A8D peer: handle 0052004E GlobalFlags 00000000 error 0
+29 pid FFFEF731 tid FFFD5A8D peer: GlobalSize 64 error 0
+29 pid FFFEF731 tid FFFD5A8D peer: GlobalLock 0052005C pattern there 1
+29 pid FFFEF731 tid FFFD5A8D poster: GlobalFree of 0052004E gave 00000000 error 0
+29 pid FFFEF731 tid FFFD5A8D poster: handle 0052004E GlobalFlags 00008000 error 6
+29 pid FFFEF731 tid FFFD5A8D poster: not a block here, not locked
+29 pid FFFEF731 tid FFFD5A8D peer: handle 0052004E GlobalFlags 00008000 error 6
+29 pid FFFEF731 tid FFFD5A8D peer: not a block here, not locked
+29 pid FFFEF731 tid FFFD5A8D == case end
+30 pid FFFEF731 tid FFFD5A8D == case B3 POKE fRelease, positive
+30 pid FFFEF731 tid FFFD5A8D poster: data handle 0052004E flags 2000, the peer answers yes
+30 pid FFFEF731 tid FFFD5A8D posts 3E7, lParam C19C27E6, PostMessage gave 1 error 0
+30 pid FFFEF731 tid FFFD5A8D peer: message 3E7 lParam C19C27E6
+30 pid FFFEF731 tid FFFD5A8D peer: UnpackDDElParam gave 1, low 005200A0 high 0000C19C
+30 pid FFFEF731 tid FFFD5A8D peer: item atom C19C "OlePrbItem"
+30 pid FFFEF731 tid FFFD5A8D peer: data handle 005200A0, the poster's 0052004E
+30 pid FFFEF731 tid FFFD5A8D peer: handle 005200A0 GlobalFlags 00000000 error 0
+30 pid FFFEF731 tid FFFD5A8D peer: GlobalSize 64 error 0
+30 pid FFFEF731 tid FFFD5A8D peer: GlobalLock 005200A0 pattern there 1
+30 pid FFFEF731 tid FFFD5A8D peer: marks 005200A0
+30 pid FFFEF731 tid FFFD5A8D peer: ReuseDDElParam gave C19C8000
+30 pid FFFEF731 tid FFFD5A8D poster: message 3E4 lParam C19C8000
+30 pid FFFEF731 tid FFFD5A8D poster: UnpackDDElParam gave 1, low 00008000 high 0000C19C
+30 pid FFFEF731 tid FFFD5A8D poster: reply 3E4 low 00008000 high 0000C19C
+30 pid FFFEF731 tid FFFD5A8D poster: mark in 0052004E seen 0
+30 pid FFFEF731 tid FFFD5A8D poster: handle 0052004E GlobalFlags 00000000 error 0
+30 pid FFFEF731 tid FFFD5A8D poster: GlobalSize 64 error 0
+30 pid FFFEF731 tid FFFD5A8D poster: GlobalLock 0052005C pattern there 1
+30 pid FFFEF731 tid FFFD5A8D peer: handle 0052004E GlobalFlags 00000000 error 0
+30 pid FFFEF731 tid FFFD5A8D peer: GlobalSize 64 error 0
+30 pid FFFEF731 tid FFFD5A8D peer: GlobalLock 0052005C pattern there 1
+30 pid FFFEF731 tid FFFD5A8D poster: handle 005200A0 GlobalFlags 00000000 error 0
+30 pid FFFEF731 tid FFFD5A8D poster: GlobalSize 64 error 0
+30 pid FFFEF731 tid FFFD5A8D poster: GlobalLock 005200A0 pattern there 1
+30 pid FFFEF731 tid FFFD5A8D peer: handle 005200A0 GlobalFlags 00000000 error 0
+30 pid FFFEF731 tid FFFD5A8D peer: GlobalSize 64 error 0
+30 pid FFFEF731 tid FFFD5A8D peer: GlobalLock 005200A0 pattern there 1
+30 pid FFFEF731 tid FFFD5A8D peer: GlobalFree of 005200A0 gave 00000000 error 0
+30 pid FFFEF731 tid FFFD5A8D poster: handle 0052004E GlobalFlags 00008000 error 6
+30 pid FFFEF731 tid FFFD5A8D poster: not a block here, not locked
+30 pid FFFEF731 tid FFFD5A8D peer: handle 0052004E GlobalFlags 00008000 error 6
+30 pid FFFEF731 tid FFFD5A8D peer: not a block here, not locked
+30 pid FFFEF731 tid FFFD5A8D poster: handle 005200A0 GlobalFlags 00008000 error 6
+30 pid FFFEF731 tid FFFD5A8D poster: not a block here, not locked
+30 pid FFFEF731 tid FFFD5A8D peer: handle 005200A0 GlobalFlags 00008000 error 6
+30 pid FFFEF731 tid FFFD5A8D peer: not a block here, not locked
+30 pid FFFEF731 tid FFFD5A8D == case end
+31 pid FFFEF731 tid FFFD5A8D == case B3 POKE fRelease, negative
+31 pid FFFEF731 tid FFFD5A8D poster: data handle 0052004E flags 2000, the peer answers no
+31 pid FFFEF731 tid FFFD5A8D posts 3E7, lParam C19C27E6, PostMessage gave 1 error 0
+31 pid FFFEF731 tid FFFD5A8D peer: message 3E7 lParam C19C27E6
+31 pid FFFEF731 tid FFFD5A8D peer: UnpackDDElParam gave 1, low 005200A0 high 0000C19C
+31 pid FFFEF731 tid FFFD5A8D peer: item atom C19C "OlePrbItem"
+31 pid FFFEF731 tid FFFD5A8D peer: data handle 005200A0, the poster's 0052004E
+31 pid FFFEF731 tid FFFD5A8D peer: handle 005200A0 GlobalFlags 00000000 error 0
+31 pid FFFEF731 tid FFFD5A8D peer: GlobalSize 64 error 0
+31 pid FFFEF731 tid FFFD5A8D peer: GlobalLock 005200A0 pattern there 1
+31 pid FFFEF731 tid FFFD5A8D peer: marks 005200A0
+31 pid FFFEF731 tid FFFD5A8D peer: ReuseDDElParam gave C19C0000
+31 pid FFFEF731 tid FFFD5A8D poster: message 3E4 lParam C19C0000
+31 pid FFFEF731 tid FFFD5A8D poster: UnpackDDElParam gave 1, low 00000000 high 0000C19C
+31 pid FFFEF731 tid FFFD5A8D poster: reply 3E4 low 00000000 high 0000C19C
+31 pid FFFEF731 tid FFFD5A8D poster: mark in 0052004E seen 0
+31 pid FFFEF731 tid FFFD5A8D poster: handle 0052004E GlobalFlags 00000000 error 0
+31 pid FFFEF731 tid FFFD5A8D poster: GlobalSize 64 error 0
+31 pid FFFEF731 tid FFFD5A8D poster: GlobalLock 0052005C pattern there 1
+31 pid FFFEF731 tid FFFD5A8D peer: handle 0052004E GlobalFlags 00000000 error 0
+31 pid FFFEF731 tid FFFD5A8D peer: GlobalSize 64 error 0
+31 pid FFFEF731 tid FFFD5A8D peer: GlobalLock 0052005C pattern there 1
+31 pid FFFEF731 tid FFFD5A8D poster: handle 005200A0 GlobalFlags 00000000 error 0
+31 pid FFFEF731 tid FFFD5A8D poster: GlobalSize 64 error 0
+31 pid FFFEF731 tid FFFD5A8D poster: GlobalLock 005200A0 pattern there 1
+31 pid FFFEF731 tid FFFD5A8D peer: handle 005200A0 GlobalFlags 00000000 error 0
+31 pid FFFEF731 tid FFFD5A8D peer: GlobalSize 64 error 0
+31 pid FFFEF731 tid FFFD5A8D peer: GlobalLock 005200A0 pattern there 1
+31 pid FFFEF731 tid FFFD5A8D poster: GlobalFree of 0052004E gave 00000000 error 0
+31 pid FFFEF731 tid FFFD5A8D poster: handle 0052004E GlobalFlags 00008000 error 6
+31 pid FFFEF731 tid FFFD5A8D poster: not a block here, not locked
+31 pid FFFEF731 tid FFFD5A8D peer: handle 0052004E GlobalFlags 00008000 error 6
+31 pid FFFEF731 tid FFFD5A8D peer: not a block here, not locked
+31 pid FFFEF731 tid FFFD5A8D poster: handle 005200A0 GlobalFlags 00008000 error 6
+31 pid FFFEF731 tid FFFD5A8D poster: not a block here, not locked
+31 pid FFFEF731 tid FFFD5A8D peer: handle 005200A0 GlobalFlags 00008000 error 6
+31 pid FFFEF731 tid FFFD5A8D peer: not a block here, not locked
+31 pid FFFEF731 tid FFFD5A8D == case end
+32 pid FFFEF731 tid FFFD5A8D == case B3 POKE no fRelease, positive
+32 pid FFFEF731 tid FFFD5A8D poster: data handle 0052004E flags 0000, the peer answers yes
+32 pid FFFEF731 tid FFFD5A8D posts 3E7, lParam C19C27E6, PostMessage gave 1 error 0
+32 pid FFFEF731 tid FFFD5A8D peer: message 3E7 lParam C19C27E6
+32 pid FFFEF731 tid FFFD5A8D peer: UnpackDDElParam gave 1, low 005200A0 high 0000C19C
+32 pid FFFEF731 tid FFFD5A8D peer: item atom C19C "OlePrbItem"
+32 pid FFFEF731 tid FFFD5A8D peer: data handle 005200A0, the poster's 0052004E
+32 pid FFFEF731 tid FFFD5A8D peer: handle 005200A0 GlobalFlags 00000000 error 0
+32 pid FFFEF731 tid FFFD5A8D peer: GlobalSize 64 error 0
+32 pid FFFEF731 tid FFFD5A8D peer: GlobalLock 005200A0 pattern there 1
+32 pid FFFEF731 tid FFFD5A8D peer: marks 005200A0
+32 pid FFFEF731 tid FFFD5A8D peer: ReuseDDElParam gave C19C8000
+32 pid FFFEF731 tid FFFD5A8D poster: message 3E4 lParam C19C8000
+32 pid FFFEF731 tid FFFD5A8D poster: UnpackDDElParam gave 1, low 00008000 high 0000C19C
+32 pid FFFEF731 tid FFFD5A8D poster: reply 3E4 low 00008000 high 0000C19C
+32 pid FFFEF731 tid FFFD5A8D poster: mark in 0052004E seen 0
+32 pid FFFEF731 tid FFFD5A8D poster: handle 0052004E GlobalFlags 00000000 error 0
+32 pid FFFEF731 tid FFFD5A8D poster: GlobalSize 64 error 0
+32 pid FFFEF731 tid FFFD5A8D poster: GlobalLock 0052005C pattern there 1
+32 pid FFFEF731 tid FFFD5A8D peer: handle 0052004E GlobalFlags 00000000 error 0
+32 pid FFFEF731 tid FFFD5A8D peer: GlobalSize 64 error 0
+32 pid FFFEF731 tid FFFD5A8D peer: GlobalLock 0052005C pattern there 1
+32 pid FFFEF731 tid FFFD5A8D poster: handle 005200A0 GlobalFlags 00000000 error 0
+32 pid FFFEF731 tid FFFD5A8D poster: GlobalSize 64 error 0
+32 pid FFFEF731 tid FFFD5A8D poster: GlobalLock 005200A0 pattern there 1
+32 pid FFFEF731 tid FFFD5A8D peer: handle 005200A0 GlobalFlags 00000000 error 0
+32 pid FFFEF731 tid FFFD5A8D peer: GlobalSize 64 error 0
+32 pid FFFEF731 tid FFFD5A8D peer: GlobalLock 005200A0 pattern there 1
+32 pid FFFEF731 tid FFFD5A8D poster: GlobalFree of 0052004E gave 00000000 error 0
+32 pid FFFEF731 tid FFFD5A8D poster: handle 0052004E GlobalFlags 00008000 error 6
+32 pid FFFEF731 tid FFFD5A8D poster: not a block here, not locked
+32 pid FFFEF731 tid FFFD5A8D peer: handle 0052004E GlobalFlags 00008000 error 6
+32 pid FFFEF731 tid FFFD5A8D peer: not a block here, not locked
+32 pid FFFEF731 tid FFFD5A8D poster: handle 005200A0 GlobalFlags 00008000 error 6
+32 pid FFFEF731 tid FFFD5A8D poster: not a block here, not locked
+32 pid FFFEF731 tid FFFD5A8D peer: handle 005200A0 GlobalFlags 00008000 error 6
+32 pid FFFEF731 tid FFFD5A8D peer: not a block here, not locked
+32 pid FFFEF731 tid FFFD5A8D == case end
+33 pid FFFEF731 tid FFFD5A8D == case B3 POKE no fRelease, negative
+33 pid FFFEF731 tid FFFD5A8D poster: data handle 0052004E flags 0000, the peer answers no
+33 pid FFFEF731 tid FFFD5A8D posts 3E7, lParam C19C27E6, PostMessage gave 1 error 0
+33 pid FFFEF731 tid FFFD5A8D peer: message 3E7 lParam C19C27E6
+33 pid FFFEF731 tid FFFD5A8D peer: UnpackDDElParam gave 1, low 005200A0 high 0000C19C
+33 pid FFFEF731 tid FFFD5A8D peer: item atom C19C "OlePrbItem"
+33 pid FFFEF731 tid FFFD5A8D peer: data handle 005200A0, the poster's 0052004E
+33 pid FFFEF731 tid FFFD5A8D peer: handle 005200A0 GlobalFlags 00000000 error 0
+33 pid FFFEF731 tid FFFD5A8D peer: GlobalSize 64 error 0
+33 pid FFFEF731 tid FFFD5A8D peer: GlobalLock 005200A0 pattern there 1
+33 pid FFFEF731 tid FFFD5A8D peer: marks 005200A0
+33 pid FFFEF731 tid FFFD5A8D peer: ReuseDDElParam gave C19C0000
+33 pid FFFEF731 tid FFFD5A8D poster: message 3E4 lParam C19C0000
+33 pid FFFEF731 tid FFFD5A8D poster: UnpackDDElParam gave 1, low 00000000 high 0000C19C
+33 pid FFFEF731 tid FFFD5A8D poster: reply 3E4 low 00000000 high 0000C19C
+33 pid FFFEF731 tid FFFD5A8D poster: mark in 0052004E seen 0
+33 pid FFFEF731 tid FFFD5A8D poster: handle 0052004E GlobalFlags 00000000 error 0
+33 pid FFFEF731 tid FFFD5A8D poster: GlobalSize 64 error 0
+33 pid FFFEF731 tid FFFD5A8D poster: GlobalLock 0052005C pattern there 1
+33 pid FFFEF731 tid FFFD5A8D peer: handle 0052004E GlobalFlags 00000000 error 0
+33 pid FFFEF731 tid FFFD5A8D peer: GlobalSize 64 error 0
+33 pid FFFEF731 tid FFFD5A8D peer: GlobalLock 0052005C pattern there 1
+33 pid FFFEF731 tid FFFD5A8D poster: handle 005200A0 GlobalFlags 00000000 error 0
+33 pid FFFEF731 tid FFFD5A8D poster: GlobalSize 64 error 0
+33 pid FFFEF731 tid FFFD5A8D poster: GlobalLock 005200A0 pattern there 1
+33 pid FFFEF731 tid FFFD5A8D peer: handle 005200A0 GlobalFlags 00000000 error 0
+33 pid FFFEF731 tid FFFD5A8D peer: GlobalSize 64 error 0
+33 pid FFFEF731 tid FFFD5A8D peer: GlobalLock 005200A0 pattern there 1
+33 pid FFFEF731 tid FFFD5A8D poster: GlobalFree of 0052004E gave 00000000 error 0
+33 pid FFFEF731 tid FFFD5A8D poster: handle 0052004E GlobalFlags 00008000 error 6
+33 pid FFFEF731 tid FFFD5A8D poster: not a block here, not locked
+33 pid FFFEF731 tid FFFD5A8D peer: handle 0052004E GlobalFlags 00008000 error 6
+33 pid FFFEF731 tid FFFD5A8D peer: not a block here, not locked
+33 pid FFFEF731 tid FFFD5A8D poster: handle 005200A0 GlobalFlags 00008000 error 6
+33 pid FFFEF731 tid FFFD5A8D poster: not a block here, not locked
+33 pid FFFEF731 tid FFFD5A8D peer: handle 005200A0 GlobalFlags 00008000 error 6
+33 pid FFFEF731 tid FFFD5A8D peer: not a block here, not locked
+33 pid FFFEF731 tid FFFD5A8D == case end
+34 pid FFFEF731 tid FFFD5A8D == case B4 ADVISE, positive
+34 pid FFFEF731 tid FFFD5A8D poster: data handle 0052004E flags 8000, the peer answers yes
+34 pid FFFEF731 tid FFFD5A8D posts 3E2, lParam C19C27E6, PostMessage gave 1 error 0
+34 pid FFFEF731 tid FFFD5A8D peer: message 3E2 lParam C19C27E6
+34 pid FFFEF731 tid FFFD5A8D peer: UnpackDDElParam gave 1, low 005200A0 high 0000C19C
+34 pid FFFEF731 tid FFFD5A8D peer: item atom C19C "OlePrbItem"
+34 pid FFFEF731 tid FFFD5A8D peer: data handle 005200A0, the poster's 0052004E
+34 pid FFFEF731 tid FFFD5A8D peer: handle 005200A0 GlobalFlags 00000000 error 0
+34 pid FFFEF731 tid FFFD5A8D peer: GlobalSize 64 error 0
+34 pid FFFEF731 tid FFFD5A8D peer: GlobalLock 005200A0 pattern there 1
+34 pid FFFEF731 tid FFFD5A8D peer: marks 005200A0
+34 pid FFFEF731 tid FFFD5A8D peer: ReuseDDElParam gave C19C8000
+34 pid FFFEF731 tid FFFD5A8D poster: message 3E4 lParam C19C8000
+34 pid FFFEF731 tid FFFD5A8D poster: UnpackDDElParam gave 1, low 00008000 high 0000C19C
+34 pid FFFEF731 tid FFFD5A8D poster: reply 3E4 low 00008000 high 0000C19C
+34 pid FFFEF731 tid FFFD5A8D poster: mark in 0052004E seen 0
+34 pid FFFEF731 tid FFFD5A8D poster: handle 0052004E GlobalFlags 00000000 error 0
+34 pid FFFEF731 tid FFFD5A8D poster: GlobalSize 64 error 0
+34 pid FFFEF731 tid FFFD5A8D poster: GlobalLock 0052005C pattern there 1
+34 pid FFFEF731 tid FFFD5A8D peer: handle 0052004E GlobalFlags 00000000 error 0
+34 pid FFFEF731 tid FFFD5A8D peer: GlobalSize 64 error 0
+34 pid FFFEF731 tid FFFD5A8D peer: GlobalLock 0052005C pattern there 1
+34 pid FFFEF731 tid FFFD5A8D poster: handle 005200A0 GlobalFlags 00000000 error 0
+34 pid FFFEF731 tid FFFD5A8D poster: GlobalSize 64 error 0
+34 pid FFFEF731 tid FFFD5A8D poster: GlobalLock 005200A0 pattern there 1
+34 pid FFFEF731 tid FFFD5A8D peer: handle 005200A0 GlobalFlags 00000000 error 0
+34 pid FFFEF731 tid FFFD5A8D peer: GlobalSize 64 error 0
+34 pid FFFEF731 tid FFFD5A8D peer: GlobalLock 005200A0 pattern there 1
+34 pid FFFEF731 tid FFFD5A8D peer: GlobalFree of 005200A0 gave 00000000 error 0
+34 pid FFFEF731 tid FFFD5A8D poster: handle 0052004E GlobalFlags 00008000 error 6
+34 pid FFFEF731 tid FFFD5A8D poster: not a block here, not locked
+34 pid FFFEF731 tid FFFD5A8D peer: handle 0052004E GlobalFlags 00008000 error 6
+34 pid FFFEF731 tid FFFD5A8D peer: not a block here, not locked
+34 pid FFFEF731 tid FFFD5A8D poster: handle 005200A0 GlobalFlags 00008000 error 6
+34 pid FFFEF731 tid FFFD5A8D poster: not a block here, not locked
+34 pid FFFEF731 tid FFFD5A8D peer: handle 005200A0 GlobalFlags 00008000 error 6
+34 pid FFFEF731 tid FFFD5A8D peer: not a block here, not locked
+34 pid FFFEF731 tid FFFD5A8D == case end
+35 pid FFFEF731 tid FFFD5A8D == case B4 ADVISE, negative
+35 pid FFFEF731 tid FFFD5A8D poster: data handle 0052004E flags 8000, the peer answers no
+35 pid FFFEF731 tid FFFD5A8D posts 3E2, lParam C19C27E6, PostMessage gave 1 error 0
+35 pid FFFEF731 tid FFFD5A8D peer: message 3E2 lParam C19C27E6
+35 pid FFFEF731 tid FFFD5A8D peer: UnpackDDElParam gave 1, low 005200A0 high 0000C19C
+35 pid FFFEF731 tid FFFD5A8D peer: item atom C19C "OlePrbItem"
+35 pid FFFEF731 tid FFFD5A8D peer: data handle 005200A0, the poster's 0052004E
+35 pid FFFEF731 tid FFFD5A8D peer: handle 005200A0 GlobalFlags 00000000 error 0
+35 pid FFFEF731 tid FFFD5A8D peer: GlobalSize 64 error 0
+35 pid FFFEF731 tid FFFD5A8D peer: GlobalLock 005200A0 pattern there 1
+35 pid FFFEF731 tid FFFD5A8D peer: marks 005200A0
+35 pid FFFEF731 tid FFFD5A8D peer: ReuseDDElParam gave C19C0000
+35 pid FFFEF731 tid FFFD5A8D poster: message 3E4 lParam C19C0000
+35 pid FFFEF731 tid FFFD5A8D poster: UnpackDDElParam gave 1, low 00000000 high 0000C19C
+35 pid FFFEF731 tid FFFD5A8D poster: reply 3E4 low 00000000 high 0000C19C
+35 pid FFFEF731 tid FFFD5A8D poster: mark in 0052004E seen 0
+35 pid FFFEF731 tid FFFD5A8D poster: handle 0052004E GlobalFlags 00000000 error 0
+35 pid FFFEF731 tid FFFD5A8D poster: GlobalSize 64 error 0
+35 pid FFFEF731 tid FFFD5A8D poster: GlobalLock 0052005C pattern there 1
+35 pid FFFEF731 tid FFFD5A8D peer: handle 0052004E GlobalFlags 00000000 error 0
+35 pid FFFEF731 tid FFFD5A8D peer: GlobalSize 64 error 0
+35 pid FFFEF731 tid FFFD5A8D peer: GlobalLock 0052005C pattern there 1
+35 pid FFFEF731 tid FFFD5A8D poster: handle 005200A0 GlobalFlags 00000000 error 0
+35 pid FFFEF731 tid FFFD5A8D poster: GlobalSize 64 error 0
+35 pid FFFEF731 tid FFFD5A8D poster: GlobalLock 005200A0 pattern there 1
+35 pid FFFEF731 tid FFFD5A8D peer: handle 005200A0 GlobalFlags 00000000 error 0
+35 pid FFFEF731 tid FFFD5A8D peer: GlobalSize 64 error 0
+35 pid FFFEF731 tid FFFD5A8D peer: GlobalLock 005200A0 pattern there 1
+35 pid FFFEF731 tid FFFD5A8D poster: GlobalFree of 0052004E gave 00000000 error 0
+35 pid FFFEF731 tid FFFD5A8D poster: handle 0052004E GlobalFlags 00008000 error 6
+35 pid FFFEF731 tid FFFD5A8D poster: not a block here, not locked
+35 pid FFFEF731 tid FFFD5A8D peer: handle 0052004E GlobalFlags 00008000 error 6
+35 pid FFFEF731 tid FFFD5A8D peer: not a block here, not locked
+35 pid FFFEF731 tid FFFD5A8D poster: handle 005200A0 GlobalFlags 00008000 error 6
+35 pid FFFEF731 tid FFFD5A8D poster: not a block here, not locked
+35 pid FFFEF731 tid FFFD5A8D peer: handle 005200A0 GlobalFlags 00008000 error 6
+35 pid FFFEF731 tid FFFD5A8D peer: not a block here, not locked
+35 pid FFFEF731 tid FFFD5A8D == case end
+36 pid FFFEF731 tid FFFD5A8D == case B5 REQUEST, data with fRelease and fAckReq
+36 pid FFFEF731 tid FFFD5A8D posts 3E6, lParam C19C0001, PostMessage gave 1 error 0
+36 pid FFFEF731 tid FFFD5A8D peer: message 3E6 lParam C19C0001
+36 pid FFFEF731 tid FFFD5A8D peer: UnpackDDElParam gave 1, low 00000001 high 0000C19C
+36 pid FFFEF731 tid FFFD5A8D peer: item atom C19C "OlePrbItem"
+36 pid FFFEF731 tid FFFD5A8D peer: answers with data 0052004E, flags B000
+36 pid FFFEF731 tid FFFD5A8D posts 3E5, lParam C19C27E6, PostMessage gave 1 error 0
+36 pid FFFEF731 tid FFFD5A8D poster: message 3E5 lParam C19C27E6
+36 pid FFFEF731 tid FFFD5A8D poster: UnpackDDElParam gave 1, low 005200A0 high 0000C19C
+36 pid FFFEF731 tid FFFD5A8D poster: reply 3E5 low 005200A0 high 0000C19C
+36 pid FFFEF731 tid FFFD5A8D poster: data handle 005200A0, the peer's 0052004E
+36 pid FFFEF731 tid FFFD5A8D poster: handle 005200A0 GlobalFlags 00000000 error 0
+36 pid FFFEF731 tid FFFD5A8D poster: GlobalSize 64 error 0
+36 pid FFFEF731 tid FFFD5A8D poster: GlobalLock 005200A0 pattern there 1
+36 pid FFFEF731 tid FFFD5A8D poster: marks 005200A0
+36 pid FFFEF731 tid FFFD5A8D peer: mark in 0052004E seen 0
+36 pid FFFEF731 tid FFFD5A8D posts 3E4, lParam C19C8000, PostMessage gave 1 error 0
+36 pid FFFEF731 tid FFFD5A8D peer: message 3E4 lParam C19C8000
+36 pid FFFEF731 tid FFFD5A8D peer: UnpackDDElParam gave 1, low 00008000 high 0000C19C
+36 pid FFFEF731 tid FFFD5A8D peer: item atom C19C "OlePrbItem"
+36 pid FFFEF731 tid FFFD5A8D peer: ACK status 8000
+36 pid FFFEF731 tid FFFD5A8D poster: handle 005200A0 GlobalFlags 00000000 error 0
+36 pid FFFEF731 tid FFFD5A8D poster: GlobalSize 64 error 0
+36 pid FFFEF731 tid FFFD5A8D poster: GlobalLock 005200A0 pattern there 1
+36 pid FFFEF731 tid FFFD5A8D peer: handle 005200A0 GlobalFlags 00000000 error 0
+36 pid FFFEF731 tid FFFD5A8D peer: GlobalSize 64 error 0
+36 pid FFFEF731 tid FFFD5A8D peer: GlobalLock 005200A0 pattern there 1
+36 pid FFFEF731 tid FFFD5A8D poster: handle 0052004E GlobalFlags 00000000 error 0
+36 pid FFFEF731 tid FFFD5A8D poster: GlobalSize 64 error 0
+36 pid FFFEF731 tid FFFD5A8D poster: GlobalLock 0052005C pattern there 1
+36 pid FFFEF731 tid FFFD5A8D peer: handle 0052004E GlobalFlags 00000000 error 0
+36 pid FFFEF731 tid FFFD5A8D peer: GlobalSize 64 error 0
+36 pid FFFEF731 tid FFFD5A8D peer: GlobalLock 0052005C pattern there 1
+36 pid FFFEF731 tid FFFD5A8D poster: GlobalFree of 005200A0 gave 00000000 error 0
+36 pid FFFEF731 tid FFFD5A8D poster: handle 005200A0 GlobalFlags 00008000 error 6
+36 pid FFFEF731 tid FFFD5A8D poster: not a block here, not locked
+36 pid FFFEF731 tid FFFD5A8D peer: handle 005200A0 GlobalFlags 00008000 error 6
+36 pid FFFEF731 tid FFFD5A8D peer: not a block here, not locked
+36 pid FFFEF731 tid FFFD5A8D poster: handle 0052004E GlobalFlags 00008000 error 6
+36 pid FFFEF731 tid FFFD5A8D poster: not a block here, not locked
+36 pid FFFEF731 tid FFFD5A8D peer: handle 0052004E GlobalFlags 00008000 error 6
+36 pid FFFEF731 tid FFFD5A8D peer: not a block here, not locked
+36 pid FFFEF731 tid FFFD5A8D == case end
+37 pid FFFEF731 tid FFFD5A8D == case B5 REQUEST, data with fRelease
+37 pid FFFEF731 tid FFFD5A8D posts 3E6, lParam C19C0001, PostMessage gave 1 error 0
+37 pid FFFEF731 tid FFFD5A8D peer: message 3E6 lParam C19C0001
+37 pid FFFEF731 tid FFFD5A8D peer: UnpackDDElParam gave 1, low 00000001 high 0000C19C
+37 pid FFFEF731 tid FFFD5A8D peer: item atom C19C "OlePrbItem"
+37 pid FFFEF731 tid FFFD5A8D peer: answers with data 0052004E, flags 3000
+37 pid FFFEF731 tid FFFD5A8D posts 3E5, lParam C19C27E6, PostMessage gave 1 error 0
+37 pid FFFEF731 tid FFFD5A8D poster: message 3E5 lParam C19C27E6
+37 pid FFFEF731 tid FFFD5A8D poster: UnpackDDElParam gave 1, low 005200A0 high 0000C19C
+37 pid FFFEF731 tid FFFD5A8D poster: reply 3E5 low 005200A0 high 0000C19C
+37 pid FFFEF731 tid FFFD5A8D poster: data handle 005200A0, the peer's 0052004E
+37 pid FFFEF731 tid FFFD5A8D poster: handle 005200A0 GlobalFlags 00000000 error 0
+37 pid FFFEF731 tid FFFD5A8D poster: GlobalSize 64 error 0
+37 pid FFFEF731 tid FFFD5A8D poster: GlobalLock 005200A0 pattern there 1
+37 pid FFFEF731 tid FFFD5A8D poster: marks 005200A0
+37 pid FFFEF731 tid FFFD5A8D peer: mark in 0052004E seen 0
+37 pid FFFEF731 tid FFFD5A8D poster: handle 005200A0 GlobalFlags 00000000 error 0
+37 pid FFFEF731 tid FFFD5A8D poster: GlobalSize 64 error 0
+37 pid FFFEF731 tid FFFD5A8D poster: GlobalLock 005200A0 pattern there 1
+37 pid FFFEF731 tid FFFD5A8D peer: handle 005200A0 GlobalFlags 00000000 error 0
+37 pid FFFEF731 tid FFFD5A8D peer: GlobalSize 64 error 0
+37 pid FFFEF731 tid FFFD5A8D peer: GlobalLock 005200A0 pattern there 1
+37 pid FFFEF731 tid FFFD5A8D poster: handle 0052004E GlobalFlags 00000000 error 0
+37 pid FFFEF731 tid FFFD5A8D poster: GlobalSize 64 error 0
+37 pid FFFEF731 tid FFFD5A8D poster: GlobalLock 0052005C pattern there 1
+37 pid FFFEF731 tid FFFD5A8D peer: handle 0052004E GlobalFlags 00000000 error 0
+37 pid FFFEF731 tid FFFD5A8D peer: GlobalSize 64 error 0
+37 pid FFFEF731 tid FFFD5A8D peer: GlobalLock 0052005C pattern there 1
+37 pid FFFEF731 tid FFFD5A8D poster: GlobalFree of 005200A0 gave 00000000 error 0
+37 pid FFFEF731 tid FFFD5A8D poster: handle 005200A0 GlobalFlags 00008000 error 6
+37 pid FFFEF731 tid FFFD5A8D poster: not a block here, not locked
+37 pid FFFEF731 tid FFFD5A8D peer: handle 005200A0 GlobalFlags 00008000 error 6
+37 pid FFFEF731 tid FFFD5A8D peer: not a block here, not locked
+37 pid FFFEF731 tid FFFD5A8D poster: handle 0052004E GlobalFlags 00008000 error 6
+37 pid FFFEF731 tid FFFD5A8D poster: not a block here, not locked
+37 pid FFFEF731 tid FFFD5A8D peer: handle 0052004E GlobalFlags 00008000 error 6
+37 pid FFFEF731 tid FFFD5A8D peer: not a block here, not locked
+37 pid FFFEF731 tid FFFD5A8D == case end
+38 pid FFFEF731 tid FFFD5A8D == case B5 REQUEST, data with fAckReq
+38 pid FFFEF731 tid FFFD5A8D posts 3E6, lParam C19C0001, PostMessage gave 1 error 0
+38 pid FFFEF731 tid FFFD5A8D peer: message 3E6 lParam C19C0001
+38 pid FFFEF731 tid FFFD5A8D peer: UnpackDDElParam gave 1, low 00000001 high 0000C19C
+38 pid FFFEF731 tid FFFD5A8D peer: item atom C19C "OlePrbItem"
+38 pid FFFEF731 tid FFFD5A8D peer: answers with data 0052004E, flags 9000
+38 pid FFFEF731 tid FFFD5A8D posts 3E5, lParam C19C27E6, PostMessage gave 1 error 0
+38 pid FFFEF731 tid FFFD5A8D poster: message 3E5 lParam C19C27E6
+38 pid FFFEF731 tid FFFD5A8D poster: UnpackDDElParam gave 1, low 005200A0 high 0000C19C
+38 pid FFFEF731 tid FFFD5A8D poster: reply 3E5 low 005200A0 high 0000C19C
+38 pid FFFEF731 tid FFFD5A8D poster: data handle 005200A0, the peer's 0052004E
+38 pid FFFEF731 tid FFFD5A8D poster: handle 005200A0 GlobalFlags 00000000 error 0
+38 pid FFFEF731 tid FFFD5A8D poster: GlobalSize 64 error 0
+38 pid FFFEF731 tid FFFD5A8D poster: GlobalLock 005200A0 pattern there 1
+38 pid FFFEF731 tid FFFD5A8D poster: marks 005200A0
+38 pid FFFEF731 tid FFFD5A8D peer: mark in 0052004E seen 0
+38 pid FFFEF731 tid FFFD5A8D posts 3E4, lParam C19C8000, PostMessage gave 1 error 0
+38 pid FFFEF731 tid FFFD5A8D peer: message 3E4 lParam C19C8000
+38 pid FFFEF731 tid FFFD5A8D peer: UnpackDDElParam gave 1, low 00008000 high 0000C19C
+38 pid FFFEF731 tid FFFD5A8D peer: item atom C19C "OlePrbItem"
+38 pid FFFEF731 tid FFFD5A8D peer: ACK status 8000
+38 pid FFFEF731 tid FFFD5A8D poster: handle 005200A0 GlobalFlags 00000000 error 0
+38 pid FFFEF731 tid FFFD5A8D poster: GlobalSize 64 error 0
+38 pid FFFEF731 tid FFFD5A8D poster: GlobalLock 005200A0 pattern there 1
+38 pid FFFEF731 tid FFFD5A8D peer: handle 005200A0 GlobalFlags 00000000 error 0
+38 pid FFFEF731 tid FFFD5A8D peer: GlobalSize 64 error 0
+38 pid FFFEF731 tid FFFD5A8D peer: GlobalLock 005200A0 pattern there 1
+38 pid FFFEF731 tid FFFD5A8D poster: handle 0052004E GlobalFlags 00000000 error 0
+38 pid FFFEF731 tid FFFD5A8D poster: GlobalSize 64 error 0
+38 pid FFFEF731 tid FFFD5A8D poster: GlobalLock 0052005C pattern there 1
+38 pid FFFEF731 tid FFFD5A8D peer: handle 0052004E GlobalFlags 00000000 error 0
+38 pid FFFEF731 tid FFFD5A8D peer: GlobalSize 64 error 0
+38 pid FFFEF731 tid FFFD5A8D peer: GlobalLock 0052005C pattern there 1
+38 pid FFFEF731 tid FFFD5A8D peer: GlobalFree of 0052004E gave 00000000 error 0
+38 pid FFFEF731 tid FFFD5A8D poster: handle 005200A0 GlobalFlags 00008000 error 6
+38 pid FFFEF731 tid FFFD5A8D poster: not a block here, not locked
+38 pid FFFEF731 tid FFFD5A8D peer: handle 005200A0 GlobalFlags 00008000 error 6
+38 pid FFFEF731 tid FFFD5A8D peer: not a block here, not locked
+38 pid FFFEF731 tid FFFD5A8D poster: handle 0052004E GlobalFlags 00008000 error 6
+38 pid FFFEF731 tid FFFD5A8D poster: not a block here, not locked
+38 pid FFFEF731 tid FFFD5A8D peer: handle 0052004E GlobalFlags 00008000 error 6
+38 pid FFFEF731 tid FFFD5A8D peer: not a block here, not locked
+38 pid FFFEF731 tid FFFD5A8D == case end
+39 pid FFFEF731 tid FFFD5A8D == case B5 REQUEST, negative
+39 pid FFFEF731 tid FFFD5A8D posts 3E6, lParam C19C0001, PostMessage gave 1 error 0
+39 pid FFFEF731 tid FFFD5A8D peer: message 3E6 lParam C19C0001
+39 pid FFFEF731 tid FFFD5A8D peer: UnpackDDElParam gave 1, low 00000001 high 0000C19C
+39 pid FFFEF731 tid FFFD5A8D peer: item atom C19C "OlePrbItem"
+39 pid FFFEF731 tid FFFD5A8D posts 3E4, lParam C19C0000, PostMessage gave 1 error 0
+39 pid FFFEF731 tid FFFD5A8D poster: message 3E4 lParam C19C0000
+39 pid FFFEF731 tid FFFD5A8D poster: UnpackDDElParam gave 1, low 00000000 high 0000C19C
+39 pid FFFEF731 tid FFFD5A8D poster: reply 3E4 low 00000000 high 0000C19C
+39 pid FFFEF731 tid FFFD5A8D == case end
+40 pid FFFEF731 tid FFFD5A8D == case B6 POKE fRelease, no DDESHARE, positive
+40 pid FFFEF731 tid FFFD5A8D poster: data handle 0052004E flags 2000, the peer answers yes
+40 pid FFFEF731 tid FFFD5A8D posts 3E7, lParam C19C27E6, PostMessage gave 1 error 0
+40 pid FFFEF731 tid FFFD5A8D peer: message 3E7 lParam C19C27E6
+40 pid FFFEF731 tid FFFD5A8D peer: UnpackDDElParam gave 1, low 005200A0 high 0000C19C
+40 pid FFFEF731 tid FFFD5A8D peer: item atom C19C "OlePrbItem"
+40 pid FFFEF731 tid FFFD5A8D peer: data handle 005200A0, the poster's 0052004E
+40 pid FFFEF731 tid FFFD5A8D peer: handle 005200A0 GlobalFlags 00000000 error 0
+40 pid FFFEF731 tid FFFD5A8D peer: GlobalSize 64 error 0
+40 pid FFFEF731 tid FFFD5A8D peer: GlobalLock 005200A0 pattern there 1
+40 pid FFFEF731 tid FFFD5A8D peer: marks 005200A0
+40 pid FFFEF731 tid FFFD5A8D peer: ReuseDDElParam gave C19C8000
+40 pid FFFEF731 tid FFFD5A8D poster: message 3E4 lParam C19C8000
+40 pid FFFEF731 tid FFFD5A8D poster: UnpackDDElParam gave 1, low 00008000 high 0000C19C
+40 pid FFFEF731 tid FFFD5A8D poster: reply 3E4 low 00008000 high 0000C19C
+40 pid FFFEF731 tid FFFD5A8D poster: mark in 0052004E seen 0
+40 pid FFFEF731 tid FFFD5A8D poster: handle 0052004E GlobalFlags 00000000 error 0
+40 pid FFFEF731 tid FFFD5A8D poster: GlobalSize 64 error 0
+40 pid FFFEF731 tid FFFD5A8D poster: GlobalLock 0052005C pattern there 1
+40 pid FFFEF731 tid FFFD5A8D peer: handle 0052004E GlobalFlags 00000000 error 0
+40 pid FFFEF731 tid FFFD5A8D peer: GlobalSize 64 error 0
+40 pid FFFEF731 tid FFFD5A8D peer: GlobalLock 0052005C pattern there 1
+40 pid FFFEF731 tid FFFD5A8D poster: handle 005200A0 GlobalFlags 00000000 error 0
+40 pid FFFEF731 tid FFFD5A8D poster: GlobalSize 64 error 0
+40 pid FFFEF731 tid FFFD5A8D poster: GlobalLock 005200A0 pattern there 1
+40 pid FFFEF731 tid FFFD5A8D peer: handle 005200A0 GlobalFlags 00000000 error 0
+40 pid FFFEF731 tid FFFD5A8D peer: GlobalSize 64 error 0
+40 pid FFFEF731 tid FFFD5A8D peer: GlobalLock 005200A0 pattern there 1
+40 pid FFFEF731 tid FFFD5A8D peer: GlobalFree of 005200A0 gave 00000000 error 0
+40 pid FFFEF731 tid FFFD5A8D poster: handle 0052004E GlobalFlags 00008000 error 6
+40 pid FFFEF731 tid FFFD5A8D poster: not a block here, not locked
+40 pid FFFEF731 tid FFFD5A8D peer: handle 0052004E GlobalFlags 00008000 error 6
+40 pid FFFEF731 tid FFFD5A8D peer: not a block here, not locked
+40 pid FFFEF731 tid FFFD5A8D poster: handle 005200A0 GlobalFlags 00008000 error 6
+40 pid FFFEF731 tid FFFD5A8D poster: not a block here, not locked
+40 pid FFFEF731 tid FFFD5A8D peer: handle 005200A0 GlobalFlags 00008000 error 6
+40 pid FFFEF731 tid FFFD5A8D peer: not a block here, not locked
+40 pid FFFEF731 tid FFFD5A8D == case end
+41 pid FFFEF731 tid FFFD5A8D == case B6 POKE no fRelease, no DDESHARE, positive
+41 pid FFFEF731 tid FFFD5A8D poster: data handle 0052004E flags 0000, the peer answers yes
+41 pid FFFEF731 tid FFFD5A8D posts 3E7, lParam C19C27E6, PostMessage gave 1 error 0
+41 pid FFFEF731 tid FFFD5A8D peer: message 3E7 lParam C19C27E6
+41 pid FFFEF731 tid FFFD5A8D peer: UnpackDDElParam gave 1, low 005200A0 high 0000C19C
+41 pid FFFEF731 tid FFFD5A8D peer: item atom C19C "OlePrbItem"
+41 pid FFFEF731 tid FFFD5A8D peer: data handle 005200A0, the poster's 0052004E
+41 pid FFFEF731 tid FFFD5A8D peer: handle 005200A0 GlobalFlags 00000000 error 0
+41 pid FFFEF731 tid FFFD5A8D peer: GlobalSize 64 error 0
+41 pid FFFEF731 tid FFFD5A8D peer: GlobalLock 005200A0 pattern there 1
+41 pid FFFEF731 tid FFFD5A8D peer: marks 005200A0
+41 pid FFFEF731 tid FFFD5A8D peer: ReuseDDElParam gave C19C8000
+41 pid FFFEF731 tid FFFD5A8D poster: message 3E4 lParam C19C8000
+41 pid FFFEF731 tid FFFD5A8D poster: UnpackDDElParam gave 1, low 00008000 high 0000C19C
+41 pid FFFEF731 tid FFFD5A8D poster: reply 3E4 low 00008000 high 0000C19C
+41 pid FFFEF731 tid FFFD5A8D poster: mark in 0052004E seen 0
+41 pid FFFEF731 tid FFFD5A8D poster: handle 0052004E GlobalFlags 00000000 error 0
+41 pid FFFEF731 tid FFFD5A8D poster: GlobalSize 64 error 0
+41 pid FFFEF731 tid FFFD5A8D poster: GlobalLock 0052005C pattern there 1
+41 pid FFFEF731 tid FFFD5A8D peer: handle 0052004E GlobalFlags 00000000 error 0
+41 pid FFFEF731 tid FFFD5A8D peer: GlobalSize 64 error 0
+41 pid FFFEF731 tid FFFD5A8D peer: GlobalLock 0052005C pattern there 1
+41 pid FFFEF731 tid FFFD5A8D poster: handle 005200A0 GlobalFlags 00000000 error 0
+41 pid FFFEF731 tid FFFD5A8D poster: GlobalSize 64 error 0
+41 pid FFFEF731 tid FFFD5A8D poster: GlobalLock 005200A0 pattern there 1
+41 pid FFFEF731 tid FFFD5A8D peer: handle 005200A0 GlobalFlags 00000000 error 0
+41 pid FFFEF731 tid FFFD5A8D peer: GlobalSize 64 error 0
+41 pid FFFEF731 tid FFFD5A8D peer: GlobalLock 005200A0 pattern there 1
+41 pid FFFEF731 tid FFFD5A8D poster: GlobalFree of 0052004E gave 00000000 error 0
+41 pid FFFEF731 tid FFFD5A8D poster: handle 0052004E GlobalFlags 00008000 error 6
+41 pid FFFEF731 tid FFFD5A8D poster: not a block here, not locked
+41 pid FFFEF731 tid FFFD5A8D peer: handle 0052004E GlobalFlags 00008000 error 6
+41 pid FFFEF731 tid FFFD5A8D peer: not a block here, not locked
+41 pid FFFEF731 tid FFFD5A8D poster: handle 005200A0 GlobalFlags 00008000 error 6
+41 pid FFFEF731 tid FFFD5A8D poster: not a block here, not locked
+41 pid FFFEF731 tid FFFD5A8D peer: handle 005200A0 GlobalFlags 00008000 error 6
+41 pid FFFEF731 tid FFFD5A8D peer: not a block here, not locked
+41 pid FFFEF731 tid FFFD5A8D == case end

@@ -14,6 +14,12 @@
 //! count, as on Windows, and the buffer lives while one of them is above
 //! 0. Releasing the DirectSound object releases its buffers.
 //!
+//! DirectX 8's objects (DirectSoundCreate8, CLSID_DirectSound8) are the
+//! same objects with DirectX 8's vtables: IDirectSound8 adds
+//! VerifyCertification, and their secondary buffers' IDirectSoundBuffer8
+//! adds the effects' methods. The built-in DirectSound has no effects,
+//! so SetFX can only take them away.
+//!
 //! The device is as on Windows 95 with DirectX 5 or 6 and a sound card
 //! without hardware mixing: buffers are mixed in software, at the primary
 //! buffer's format. It has no capture device (capture.rs).
@@ -35,6 +41,10 @@ use super::com::{self, Guid};
 use super::stubs::{Api, Conv, Dll, Vtable};
 use crate::cpu::Cpu;
 use device::Format;
+use std::sync::Arc;
+
+/// The guest-supplied bytes of an extended PCM format, immutable once set.
+type WaveFormat = Arc<Vec<u8>>;
 pub use sound::enum_step;
 
 pub static DLL: Dll = Dll {
@@ -303,6 +313,24 @@ static APIS: &[Api] = &[
     ),
     method("IDirectSoundCapture_GetCaps", 2, capture::get_caps),
     method("IDirectSoundCapture_Initialize", 2, capture::initialize),
+    stdcall("DirectSoundCreate8", 11, 3, sound::direct_sound_create8),
+    stdcall("DirectSoundCaptureCreate8", 12, 3, capture::create),
+    method(
+        "IDirectSound8_VerifyCertification",
+        2,
+        sound::verify_certification,
+    ),
+    method("IDirectSoundBuffer8_SetFX", 4, buffer::set_fx),
+    method(
+        "IDirectSoundBuffer8_AcquireResources",
+        4,
+        buffer::acquire_resources,
+    ),
+    method(
+        "IDirectSoundBuffer8_GetObjectInPath",
+        5,
+        buffer::get_object_in_path,
+    ),
 ];
 
 const QUERY: &str = "DS_QueryInterface";
@@ -433,6 +461,52 @@ static VTABLES: &[Vtable] = &[
             "IDirectSoundCapture_Initialize",
         ],
     },
+    Vtable {
+        name: "IDirectSound8",
+        methods: &[
+            QUERY,
+            ADD_REF,
+            RELEASE,
+            "IDirectSound_CreateSoundBuffer",
+            "IDirectSound_GetCaps",
+            "IDirectSound_DuplicateSoundBuffer",
+            "IDirectSound_SetCooperativeLevel",
+            "IDirectSound_Compact",
+            "IDirectSound_GetSpeakerConfig",
+            "IDirectSound_SetSpeakerConfig",
+            "IDirectSound_Initialize",
+            "IDirectSound8_VerifyCertification",
+        ],
+    },
+    Vtable {
+        name: "IDirectSoundBuffer8",
+        methods: &[
+            QUERY,
+            ADD_REF,
+            RELEASE,
+            "IDirectSoundBuffer_GetCaps",
+            "IDirectSoundBuffer_GetCurrentPosition",
+            "IDirectSoundBuffer_GetFormat",
+            "IDirectSoundBuffer_GetVolume",
+            "IDirectSoundBuffer_GetPan",
+            "IDirectSoundBuffer_GetFrequency",
+            "IDirectSoundBuffer_GetStatus",
+            "IDirectSoundBuffer_Initialize",
+            "IDirectSoundBuffer_Lock",
+            "IDirectSoundBuffer_Play",
+            "IDirectSoundBuffer_SetCurrentPosition",
+            "IDirectSoundBuffer_SetFormat",
+            "IDirectSoundBuffer_SetVolume",
+            "IDirectSoundBuffer_SetPan",
+            "IDirectSoundBuffer_SetFrequency",
+            "IDirectSoundBuffer_Stop",
+            "IDirectSoundBuffer_Unlock",
+            "IDirectSoundBuffer_Restore",
+            "IDirectSoundBuffer8_SetFX",
+            "IDirectSoundBuffer8_AcquireResources",
+            "IDirectSoundBuffer8_GetObjectInPath",
+        ],
+    },
 ];
 
 /// The places of the vtables in `VTABLES`. A buffer's interfaces are at
@@ -440,6 +514,13 @@ static VTABLES: &[Vtable] = &[
 const SOUND: usize = 0;
 const BUFFER: usize = 1;
 const CAPTURE: usize = 6;
+/// DirectX 8's IDirectSound8, which DirectSoundCreate8's objects have in
+/// place of IDirectSound: its methods and VerifyCertification.
+const SOUND8: usize = 7;
+/// IDirectSoundBuffer8, which the secondary buffers of those objects have
+/// in place of IDirectSoundBuffer (at `IFACE_BUFFER`): its methods and
+/// SetFX, AcquireResources and GetObjectInPath.
+const BUFFER8: usize = 8;
 
 /// A buffer's interfaces, by their place in `Buffer::ifaces`.
 const IFACE_BUFFER: usize = 0;
@@ -463,6 +544,8 @@ pub const DSERR_NODRIVER: u32 = dserr(120);
 pub const DSERR_ALREADYINITIALIZED: u32 = dserr(130);
 pub const DSERR_UNINITIALIZED: u32 = dserr(170);
 pub const DSERR_NOAGGREGATION: u32 = com::CLASS_E_NOAGGREGATION;
+pub const DSERR_FXUNAVAILABLE: u32 = dserr(220);
+pub const DSERR_OBJECTNOTFOUND: u32 = dserr(4449);
 
 /// The interfaces' IIDs.
 const fn dx_guid(d1: u32) -> Guid {
@@ -486,6 +569,12 @@ const fn dx5_guid(d1: u32) -> Guid {
     )
 }
 pub const CLSID_DIRECTSOUNDCAPTURE: Guid = dx5_guid(0xB021_0780);
+pub const CLSID_DIRECTSOUNDCAPTURE8: Guid = Guid::new(
+    0xE4BC_AC13,
+    0x7F99,
+    0x4908,
+    [0x9A, 0x8E, 0x74, 0xE3, 0xBF, 0x24, 0xB6, 0xE1],
+);
 pub const IID_IDIRECTSOUNDCAPTURE: Guid = dx5_guid(0xB021_0781);
 pub const IID_IDIRECTSOUNDNOTIFY: Guid = dx5_guid(0xB021_0783);
 pub const IID_IKSPROPERTYSET: Guid = Guid::new(
@@ -493,6 +582,24 @@ pub const IID_IKSPROPERTYSET: Guid = Guid::new(
     0x515C,
     0x11D0,
     [0xA9, 0xAA, 0x00, 0xAA, 0x00, 0x61, 0xBE, 0x93],
+);
+pub const IID_IDIRECTSOUND8: Guid = Guid::new(
+    0xC50A_7E93,
+    0xF395,
+    0x4834,
+    [0x9E, 0xF6, 0x7F, 0xA9, 0x9D, 0xE5, 0x09, 0x66],
+);
+pub const IID_IDIRECTSOUNDBUFFER8: Guid = Guid::new(
+    0x6825_A449,
+    0x7524,
+    0x4D82,
+    [0x92, 0x0F, 0x50, 0xE3, 0x6A, 0xB3, 0xAB, 0x1E],
+);
+pub const CLSID_DIRECTSOUND8: Guid = Guid::new(
+    0x3901_CC3F,
+    0x84B5,
+    0x4FA4,
+    [0xBA, 0x35, 0xAA, 0x81, 0x72, 0xB8, 0xA0, 0x9B],
 );
 pub const CLSID_DIRECTSOUND: Guid = Guid::new(
     0x47D4_D946,
@@ -515,7 +622,22 @@ pub static CLASSES: &[com::Class] = &[
         name: "DirectSoundCapture",
         create: capture::create_instance,
     },
+    com::Class {
+        clsid: CLSID_DIRECTSOUND8,
+        dll: "DSOUND.DLL",
+        name: "DirectSound 8.0",
+        create: sound::create_instance8,
+    },
+    com::Class {
+        clsid: CLSID_DIRECTSOUNDCAPTURE8,
+        dll: "DSOUND.DLL",
+        name: "DirectSoundCapture 8.0",
+        create: capture::create_instance,
+    },
 ];
+
+/// The first W32 state that saves DirectSound 8 and extended formats.
+pub const DIRECTSOUND8_SAVED: u16 = 153;
 
 /// A DirectSound object.
 #[derive(Clone, Debug, Default)]
@@ -525,6 +647,8 @@ pub struct Sound {
     /// Its IDirectSound, and that interface's reference count.
     pub iface: u32,
     pub refs: u32,
+    /// DirectSoundCreate8 or the DirectSound 8 class made this object.
+    pub dx8: crate::savestate::Since<DIRECTSOUND8_SAVED, bool>,
     /// Whether it has a device: DirectSoundCreate's have, CoCreateInstance's
     /// have once Initialize gave them one.
     pub initialized: bool,
@@ -551,6 +675,9 @@ pub struct Buffer {
     pub flags: u32,
     /// A secondary buffer's format (the primary has the device's).
     pub format: Format,
+    /// The WAV format reported by GetFormat for an extensible buffer.
+    /// The mixer uses the equivalent PCM container in `format`.
+    pub wave_format: crate::savestate::Since<DIRECTSOUND8_SAVED, Option<WaveFormat>>,
     /// Its bytes, and its samples' memory: by its id in `State::samples`,
     /// and its address.
     pub size: u32,
@@ -734,7 +861,7 @@ fn query_interface(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(DSERR_INVALIDPARAM);
     };
     Some(match vtable {
-        SOUND => sound::query(cpu, id, &iid, out),
+        SOUND | SOUND8 => sound::query(cpu, id, &iid, out),
         CAPTURE => capture::query(cpu, id, &iid, out),
         _ => buffer::query(cpu, id, &iid, out),
     })
@@ -747,13 +874,13 @@ fn add_ref(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     let ds = state(cpu);
     Some(match vtable {
-        SOUND => ds.sound(id).map_or(0, |i| {
+        SOUND | SOUND8 => ds.sound(id).map_or(0, |i| {
             ds.sounds[i].refs += 1;
             ds.sounds[i].refs
         }),
         CAPTURE => capture::add_ref(ds, id),
         _ => ds.buffer(id).map_or(0, |i| {
-            let kind = vtable - BUFFER;
+            let kind = buffer_kind(vtable);
             ds.buffers[i].refs[kind] += 1;
             ds.buffers[i].refs[kind]
         }),
@@ -767,10 +894,20 @@ fn release(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(0);
     };
     Some(match vtable {
-        SOUND => sound::release(cpu, id),
+        SOUND | SOUND8 => sound::release(cpu, id),
         CAPTURE => capture::release(cpu, id),
-        _ => buffer::release(cpu, id, vtable - BUFFER),
+        _ => buffer::release(cpu, id, buffer_kind(vtable)),
     })
+}
+
+/// Which of a buffer's interfaces (`IFACE_`) one with the vtable `vtable`
+/// is: IDirectSoundBuffer8 is a buffer's IDirectSoundBuffer.
+fn buffer_kind(vtable: usize) -> usize {
+    if vtable == BUFFER8 {
+        IFACE_BUFFER
+    } else {
+        vtable - BUFFER
+    }
 }
 
 /// Whether a buffer plays, so the device is to mix.
@@ -792,9 +929,13 @@ pub fn tick(cpu: &mut Cpu) {
     }
     state(cpu).ticking = true;
     device::catch_up(cpu);
-    let ids: Vec<u32> = state(cpu).buffers.iter().map(|b| b.id).collect();
-    for id in ids {
-        buffer::settle(cpu, id);
+    // By index: a program can have thousands of buffers (MageSlayer has
+    // 2681), too many to search for each one again. Setting events runs
+    // no program code, so no buffer comes or goes meanwhile.
+    for i in 0..state(cpu).buffers.len() {
+        if state(cpu).buffers[i].playing {
+            buffer::settle_at(cpu, i);
+        }
     }
     reschedule(cpu);
     state(cpu).ticking = false;
@@ -829,6 +970,7 @@ crate::state_fields!(Sound {
     pid,
     iface,
     refs,
+    dx8,
     initialized,
     level,
     hwnd,
@@ -858,7 +1000,8 @@ crate::state_fields!(Buffer {
     seen,
     notes,
     params,
-    deferred
+    deferred,
+    wave_format
 });
 crate::state_fields!(Samples {
     id,
@@ -887,3 +1030,93 @@ crate::state_fields!(State {
     ticking,
     mixed
 });
+
+#[cfg(test)]
+mod tests {
+    use super::super::object::{self, Kind};
+    use super::*;
+
+    /// A tick settles each buffer that plays, whatever stands before it in
+    /// the list: a notification passed sets its own event, one not reached
+    /// yet and a stopped buffer's don't, and a buffer that ends stops with
+    /// its stop event.
+    #[test]
+    fn a_tick_settles_every_buffer_that_plays() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let format = Format {
+            tag: device::WAVE_FORMAT_PCM,
+            channels: 1,
+            rate: 22050,
+            bits: 8,
+        };
+        let now = cpu.bus.clock.now_ticks();
+        // 1000 frames each: whether it plays, loops, and the frame it is
+        // at now, with notifications at frame 100, 600 and its stop.
+        let buffers = [
+            (false, true, 700),
+            (true, true, 700),
+            (true, false, 1200),
+            (false, false, 0),
+            (true, false, 300),
+        ];
+        let mut events = Vec::new();
+        for (k, (playing, looping, frame)) in (0u32..).zip(buffers) {
+            let offsets = [100, 600, buffer::DSBPN_OFFSETSTOP];
+            let notes = offsets.map(|offset| {
+                let kind = Kind::Event {
+                    manual: true,
+                    signaled: false,
+                };
+                (offset, object::objects(&mut cpu).add(kind, None))
+            });
+            events.push(notes.map(|(_, event)| event));
+            state(&mut cpu).buffers.push(Buffer {
+                // (Ids aren't places in the list.)
+                id: 90 - k,
+                format,
+                size: 1000,
+                frequency: 22050,
+                playing,
+                looping,
+                tick: now,
+                pos: frame << 32,
+                notes: notes.to_vec(),
+                ..Default::default()
+            });
+        }
+        tick(&mut cpu);
+        let set: Vec<[bool; 3]> = events
+            .iter()
+            .map(|notes| {
+                notes.map(|id| {
+                    let kind = object::objects(&mut cpu).get_mut(id).map(|o| &o.kind);
+                    matches!(kind, Some(Kind::Event { signaled: true, .. }))
+                })
+            })
+            .collect();
+        let none = [false; 3];
+        assert_eq!(
+            set,
+            [
+                none,
+                [true, true, false],
+                [true; 3],
+                none,
+                [true, false, false]
+            ]
+        );
+        let left: Vec<_> = state(&mut cpu)
+            .buffers
+            .iter()
+            .map(|b| (b.playing, b.pos >> 32, b.seen >> 32))
+            .collect();
+        let expected = [
+            (false, 700, 0),
+            (true, 700, 700),
+            (false, 0, 0),
+            (false, 0, 0),
+            (true, 300, 300),
+        ];
+        assert_eq!(left, expected);
+    }
+}

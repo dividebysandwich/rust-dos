@@ -53,8 +53,8 @@ static APIS: &[Api] = &[
 ];
 
 /// WOWGetVDMPointer(address, bytes, protected mode): the flat address of
-/// a 16:16 one, as MapSL makes it. A real-mode segment:offset has none
-/// the program can reach (the first megabyte isn't mapped for it): 0.
+/// a 16:16 one, as MapSL makes it. A real-mode segment:offset gets 0, and
+/// the call is logged: what Windows 98 gives for one hasn't been checked.
 fn get_vdm_pointer(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if args[2] == 0 {
         cpu.bus.log_string(&format!(

@@ -1,0 +1,11 @@
+copy made: 1
+before: GetModuleHandle(COMDLG32.DLL): NULL, file 
+A: copy loaded first: a module, file C:\PRB\COPY\COMDLG32.DLL
+A: GetModuleHandle(COMDLG32.DLL): a module, file C:\PRB\COPY\COMDLG32.DLL
+A: same as GetModuleHandle: 1
+A: FreeLibrary: 1
+after A: GetModuleHandle(COMDLG32.DLL): NULL, file 
+B: system one by name: a module, file C:\WINDOWS\SYSTEM\COMDLG32.DLL
+B: copy while it is loaded: a module, file C:\PRB\COPY\COMDLG32.DLL
+B: same module as the system one: 0
+done

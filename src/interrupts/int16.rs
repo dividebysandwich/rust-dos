@@ -8,6 +8,9 @@ pub fn handle(cpu: &mut Cpu) {
     if keyboard_settings(cpu, ah) {
         return;
     }
+    if matches!(ah, 0x00 | 0x01 | 0x10 | 0x11) {
+        cpu.bus.kbd.polls += 1;
+    }
     if crate::keyboard::bios_keystrokes(&cpu.bus) {
         return booted(cpu, ah);
     }

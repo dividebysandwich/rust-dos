@@ -17,6 +17,7 @@ use rust_dos::cpu::{Cpu, HostConsole};
 use rust_dos::exec::{NoHook, run_batch};
 use rust_dos::video::adapter::{Adapter, VideoSetup};
 use rust_dos::voodoo::Board;
+use rust_dos::win32::identity::ToadForceIdentity;
 use rust_dos_pe::{self as pe, Builder, Imp};
 use std::fs;
 use std::path::PathBuf;
@@ -359,7 +360,7 @@ fn boot(test: &str, adapter: Option<Adapter>, voodoo: Option<Board>, program: Ve
 }
 
 /// The display adapter that draws a test's scene.
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 enum Draws {
     Voodoo3,
     ToadForce,
@@ -670,15 +671,22 @@ fn pixel(cpu: &Cpu, data: u32, x: u32, y: u32) -> [u8; 3] {
 
 #[test]
 fn a_context_draws_a_shaded_triangle_and_reads_it_back() {
-    shaded_triangle(Draws::Voodoo3);
+    shaded_triangle(Draws::Voodoo3, Default::default());
 }
 
 #[test]
 fn a_context_on_a_toadforce_draws_a_shaded_triangle_and_reads_it_back() {
-    shaded_triangle(Draws::ToadForce);
+    shaded_triangle(Draws::ToadForce, Default::default());
 }
 
-fn shaded_triangle(card: Draws) {
+/// With `toadforce_identity=toadforce`, the ToadForce's driver names the
+/// card itself.
+#[test]
+fn a_toadforce_with_its_own_identity_names_itself() {
+    shaded_triangle(Draws::ToadForce, ToadForceIdentity::Own);
+}
+
+fn shaded_triangle(card: Draws, identity: ToadForceIdentity) {
     let (exe, data) = program(&data(), |a, l| {
         let mut c = Calls { next: 0 };
         start(a, l, &mut c)?;
@@ -704,7 +712,9 @@ fn shaded_triangle(card: Draws) {
         read_back(a, l, &mut c)?;
         finish(a, l)
     });
-    let mut cpu = machine_on("triangle", card, exe);
+    let test = format!("triangle_{card:?}_{}", identity.name());
+    let mut cpu = machine_on(&test, card, exe);
+    cpu.bus.toadforce_identity = identity;
     run_until_done(&mut cpu, data);
     let r: Vec<u32> = (0..21)
         .map(|i| peek(&cpu, data + RESULTS + 4 * i))
@@ -720,9 +730,15 @@ fn shaded_triangle(card: Draws) {
     if card == Draws::Voodoo3 {
         assert_eq!(peek_string(&cpu, r[6]), "3Dfx Interactive Inc.");
         assert!(peek_string(&cpu, r[7]).starts_with("3Dfx/Voodoo3"));
-    } else {
+    } else if identity == ToadForceIdentity::Own {
         assert_eq!(peek_string(&cpu, r[6]), "Rust-DOS");
         assert_eq!(peek_string(&cpu, r[7]), "ToadForce/64 MB");
+    } else {
+        // The default identity's names (`toadforce_identity`), with the
+        // processor's extensions the driver uses.
+        assert_eq!(peek_string(&cpu, r[6]), "NVIDIA Corporation");
+        let sse = if cpu.model.has_sse() { "/SSE" } else { "" };
+        assert_eq!(peek_string(&cpu, r[7]), format!("GeForce4 MX 440/AGP{sse}"));
     }
     card_drew(&cpu, card);
     let extensions = peek_string(&cpu, r[8]);
@@ -5409,6 +5425,9 @@ enum Gen {
     Eye,
     /// GL_SPHERE_MAP, of a quad that faces the eye.
     Sphere,
+    /// The same quad from arrays by glDrawArrays, its normals from a
+    /// normal array while the current normal is (1, 0, 0).
+    SphereArrays,
 }
 
 /// Draw the window's quad at z = -0.5, with the texture coordinates
@@ -5429,6 +5448,13 @@ fn texgen_quad(card: Draws, how: Gen) -> (Box<Cpu>, u32, [u32; 2]) {
         );
     }
     put_f32s(&mut d, PLANES, &[0.5, 0.0, 0.0, 0.5, 0.0, 0.5, 0.0, 0.5]);
+    // For the arrays, the quad's corners and then their normals, shorts
+    // straight along z.
+    let normals = VERTICES + 4 * 12;
+    for (i, [x, y]) in (0u32..).zip(corners([-1.0, -1.0, 1.0, 1.0])) {
+        put_f32s(&mut d, VERTICES + 12 * i, &[x, y, -0.5]);
+        put(&mut d, normals + 6 * i, &[0, 0, 0, 0, 0xFF, 0x7F]);
+    }
     let mut results = [0; 2];
     let (exe, data) = program(&d, |a, l| {
         let mut c = Calls { next: 0 };
@@ -5444,7 +5470,7 @@ fn texgen_quad(card: Draws, how: Gen) -> (Box<Cpu>, u32, [u32; 2]) {
         let (mode, plane) = match how {
             Gen::Object => (Some(GL_OBJECT_LINEAR), GL_OBJECT_PLANE),
             Gen::Eye => (None, GL_EYE_PLANE),
-            Gen::Sphere => (Some(GL_SPHERE_MAP), GL_EYE_PLANE),
+            Gen::Sphere | Gen::SphereArrays => (Some(GL_SPHERE_MAP), GL_EYE_PLANE),
         };
         if how == Gen::Object {
             gl(a, l, NEW_LIST, &[Arg::I(1), Arg::I(GL_COMPILE)])?;
@@ -5466,19 +5492,30 @@ fn texgen_quad(card: Draws, how: Gen) -> (Box<Cpu>, u32, [u32; 2]) {
             gl(a, l, CALL_LIST, &[Arg::I(1)])?;
         }
         // Mirrored, the eye's x is the object's turned round.
-        if how != Gen::Sphere {
+        if matches!(how, Gen::Object | Gen::Eye) {
             gl(a, l, SCALEF, &[Arg::F(-1.0), Arg::F(1.0), Arg::F(1.0)])?;
         }
         gl(a, l, PUSH_ATTRIB, &[Arg::I(GL_ENABLE_BIT)])?;
         gl(a, l, ENABLE, &[Arg::I(GL_TEXTURE_GEN_S)])?;
         gl(a, l, ENABLE, &[Arg::I(GL_TEXTURE_GEN_T)])?;
-        gl(a, l, BEGIN, &[Arg::I(GL_QUADS)])?;
-        gl(a, l, TEX_COORD2F, &[Arg::F(0.0), Arg::F(0.0)])?;
-        gl(a, l, NORMAL3F, &[Arg::F(0.0), Arg::F(0.0), Arg::F(1.0)])?;
-        for [x, y] in corners([-1.0, -1.0, 1.0, 1.0]) {
-            gl(a, l, VERTEX3F, &[Arg::F(x), Arg::F(y), Arg::F(-0.5)])?;
+        if how == Gen::SphereArrays {
+            gl(a, l, NORMAL3F, &[Arg::F(1.0), Arg::F(0.0), Arg::F(0.0)])?;
+            gl(a, l, ENABLE_CLIENT_STATE, &[Arg::I(GL_VERTEX_ARRAY)])?;
+            gl(a, l, ENABLE_CLIENT_STATE, &[Arg::I(GL_NORMAL_ARRAY)])?;
+            let vertices = [Arg::I(3), Arg::I(GL_FLOAT), Arg::I(0), Arg::At(VERTICES)];
+            gl(a, l, VERTEX_POINTER, &vertices)?;
+            let normals = [Arg::I(GL_SHORT), Arg::I(0), Arg::At(normals)];
+            gl(a, l, NORMAL_POINTER, &normals)?;
+            gl(a, l, DRAW_ARRAYS, &[GL_QUADS, 0, 4].map(Arg::I))?;
+        } else {
+            gl(a, l, BEGIN, &[Arg::I(GL_QUADS)])?;
+            gl(a, l, TEX_COORD2F, &[Arg::F(0.0), Arg::F(0.0)])?;
+            gl(a, l, NORMAL3F, &[Arg::F(0.0), Arg::F(0.0), Arg::F(1.0)])?;
+            for [x, y] in corners([-1.0, -1.0, 1.0, 1.0]) {
+                gl(a, l, VERTEX3F, &[Arg::F(x), Arg::F(y), Arg::F(-0.5)])?;
+            }
+            gl(a, l, END, &[])?;
         }
-        gl(a, l, END, &[])?;
         c.api(a, l, GET_ERROR, &[])?;
         results[0] = c.next - 1;
         gl(a, l, POP_ATTRIB, &[])?;
@@ -5497,6 +5534,7 @@ fn texgen_quad(card: Draws, how: Gen) -> (Box<Cpu>, u32, [u32; 2]) {
         Gen::Object => "texgen_object",
         Gen::Eye => "texgen_eye",
         Gen::Sphere => "texgen_sphere",
+        Gen::SphereArrays => "texgen_sphere_arrays",
     };
     let mut cpu = machine_on(name, card, exe);
     run_until_done(&mut cpu, data);
@@ -5559,8 +5597,8 @@ fn texgen_eye_linear_on_a_toadforce() {
     texgen_eye_linear(Draws::ToadForce);
 }
 
-fn texgen_sphere_map(card: Draws) {
-    let (cpu, data, [error, _]) = texgen_quad(card, Gen::Sphere);
+fn texgen_sphere_map(card: Draws, how: Gen) {
+    let (cpu, data, [error, _]) = texgen_quad(card, how);
     assert_eq!(peek(&cpu, data + RESULTS + 4 * error), 0, "glGetError");
     // A quad facing the eye throws the lines of sight back turned
     // toward its edges: s and t are below a half on its left and bottom
@@ -5571,12 +5609,24 @@ fn texgen_sphere_map(card: Draws) {
 
 #[test]
 fn texgen_sphere_map_makes_coordinates_from_the_reflection() {
-    texgen_sphere_map(Draws::Voodoo3);
+    texgen_sphere_map(Draws::Voodoo3, Gen::Sphere);
 }
 
 #[test]
 fn texgen_sphere_map_on_a_toadforce() {
-    texgen_sphere_map(Draws::ToadForce);
+    texgen_sphere_map(Draws::ToadForce, Gen::Sphere);
+}
+
+/// With lighting off too: the current normal, (1, 0, 0), would turn
+/// the map round from left to right.
+#[test]
+fn texgen_sphere_map_takes_the_normal_array_without_lighting() {
+    texgen_sphere_map(Draws::Voodoo3, Gen::SphereArrays);
+}
+
+#[test]
+fn texgen_sphere_map_on_a_toadforce_takes_the_normal_array_without_lighting() {
+    texgen_sphere_map(Draws::ToadForce, Gen::SphereArrays);
 }
 
 fn clip_plane_cuts(card: Draws) {

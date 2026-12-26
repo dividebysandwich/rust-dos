@@ -305,6 +305,11 @@ pub fn new_psp(bus: &mut Bus, segment: u16, parent: u16, top: u16, inherit: bool
     bus.guest_write_16(to + 0x16, parent);
 }
 
+/// The handles the JFT of `psp` has room for (its size at 32h).
+pub fn handle_count(bus: &mut Bus, psp: u16) -> u16 {
+    jft(bus, psp).map_or(0, |(_, size)| size)
+}
+
 /// INT 21h AH=67h: room for `count` handles in the JFT of `psp`. A table
 /// that has to grow moves to a memory block of the process's own, which
 /// goes with its other memory when it ends.

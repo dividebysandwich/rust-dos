@@ -1,0 +1,533 @@
+00 pid FFFEF731 tid FFFD5A8D OLE and DDE probe, Windows 4.10, build 040A08AE, platform 1
+00 pid FFFEF731 tid FFFD5A8D control block at 825C1000
+42 pid FFFEF731 tid FFFD5A8D == case C OLESVR32 at BFE40000
+42 pid FFFEF731 tid FFFD5A8D WEP: base + 000010BA
+42 pid FFFEF731 tid FFFD5A8D OleRegisterServer: base + 0000115E
+42 pid FFFEF731 tid FFFD5A8D OleRevokeServer: base + 00001209
+42 pid FFFEF731 tid FFFD5A8D OleBlockServer: base + 0000124E
+42 pid FFFEF731 tid FFFD5A8D OleUnblockServer: base + 00001293
+42 pid FFFEF731 tid FFFD5A8D OleRegisterServerDoc: base + 00001303
+42 pid FFFEF731 tid FFFD5A8D OleRevokeServerDoc: base + 0000140A
+42 pid FFFEF731 tid FFFD5A8D OleRenameServerDoc: base + 00001411
+42 pid FFFEF731 tid FFFD5A8D OleRevertServerDoc: base + 000013BE
+42 pid FFFEF731 tid FFFD5A8D OleSavedServerDoc: base + 00001403
+42 pid FFFEF731 tid FFFD5A8D OleRevokeObject: base + 00001480
+42 pid FFFEF731 tid FFFD5A8D OleQueryServerVersion: base + 000014B3
+42 pid FFFEF731 tid FFFD5A8D ordinal 1: base + 000010BA
+42 pid FFFEF731 tid FFFD5A8D ordinal 2: base + 0000115E
+42 pid FFFEF731 tid FFFD5A8D ordinal 3: base + 00001209
+42 pid FFFEF731 tid FFFD5A8D ordinal 4: base + 0000124E
+42 pid FFFEF731 tid FFFD5A8D ordinal 5: base + 00001293
+42 pid FFFEF731 tid FFFD5A8D ordinal 6: base + 00001303
+42 pid FFFEF731 tid FFFD5A8D ordinal 7: base + 0000140A
+42 pid FFFEF731 tid FFFD5A8D ordinal 8: base + 00001411
+42 pid FFFEF731 tid FFFD5A8D ordinal 9: base + 000013BE
+42 pid FFFEF731 tid FFFD5A8D ordinal 10: base + 00001403
+42 pid FFFEF731 tid FFFD5A8D ordinal 11: base + 00001480
+42 pid FFFEF731 tid FFFD5A8D ordinal 12: base + 000014B3
+42 pid FFFEF731 tid FFFD5A8D == case end
+43 pid FFFEF731 tid FFFD5A8D == case C OLECLI32 at BFE50000
+43 pid FFFEF731 tid FFFD5A8D WEP: base + 000010C2
+43 pid FFFEF731 tid FFFD5A8D OleActivate: base + 00001A79
+43 pid FFFEF731 tid FFFD5A8D OleClone: base + 000016C8
+43 pid FFFEF731 tid FFFD5A8D OleClose: base + 00001B63
+43 pid FFFEF731 tid FFFD5A8D OleCopyFromLink: base + 00001782
+43 pid FFFEF731 tid FFFD5A8D OleCopyToClipboard: base + 0000198A
+43 pid FFFEF731 tid FFFD5A8D OleCreate: base + 00001F55
+43 pid FFFEF731 tid FFFD5A8D OleCreateFromClip: base + 0000204A
+43 pid FFFEF731 tid FFFD5A8D OleCreateFromFile: base + 00002115
+43 pid FFFEF731 tid FFFD5A8D OleCreateFromTemplate: base + 00002234
+43 pid FFFEF731 tid FFFD5A8D OleCreateInvisible: base + 0000223E
+43 pid FFFEF731 tid FFFD5A8D OleCreateLinkFromClip: base + 0000233E
+43 pid FFFEF731 tid FFFD5A8D OleCreateLinkFromFile: base + 00002409
+43 pid FFFEF731 tid FFFD5A8D OleDelete: base + 0000156D
+43 pid FFFEF731 tid FFFD5A8D OleDraw: base + 000019D8
+43 pid FFFEF731 tid FFFD5A8D OleEnumFormats: base + 000014A8
+43 pid FFFEF731 tid FFFD5A8D OleEnumObjects: base + 00002631
+43 pid FFFEF731 tid FFFD5A8D OleEqual: base + 0000191B
+43 pid FFFEF731 tid FFFD5A8D OleExecute: base + 00001B0A
+43 pid FFFEF731 tid FFFD5A8D OleGetData: base + 00001300
+43 pid FFFEF731 tid FFFD5A8D OleGetLinkUpdateOptions: base + 00001B8B
+43 pid FFFEF731 tid FFFD5A8D OleIsDcMeta: base + 000028EA
+43 pid FFFEF731 tid FFFD5A8D OleLoadFromStream: base + 00002556
+43 pid FFFEF731 tid FFFD5A8D OleLockServer: base + 0000268E
+43 pid FFFEF731 tid FFFD5A8D OleObjectConvert: base + 00001B81
+43 pid FFFEF731 tid FFFD5A8D OleQueryBounds: base + 00001DCE
+43 pid FFFEF731 tid FFFD5A8D OleQueryClientVersion: base + 0000272D
+43 pid FFFEF731 tid FFFD5A8D OleQueryCreateFromClip: base + 00002760
+43 pid FFFEF731 tid FFFD5A8D OleQueryLinkFromClip: base + 000027C2
+43 pid FFFEF731 tid FFFD5A8D OleQueryName: base + 00001CCF
+43 pid FFFEF731 tid FFFD5A8D OleQueryOpen: base + 00001E58
+43 pid FFFEF731 tid FFFD5A8D OleQueryOutOfDate: base + 00001E62
+43 pid FFFEF731 tid FFFD5A8D OleQueryProtocol: base + 00001172
+43 pid FFFEF731 tid FFFD5A8D OleQueryReleaseError: base + 00001E76
+43 pid FFFEF731 tid FFFD5A8D OleQueryReleaseMethod: base + 00001E80
+43 pid FFFEF731 tid FFFD5A8D OleQueryReleaseStatus: base + 00001E6C
+43 pid FFFEF731 tid FFFD5A8D OleQuerySize: base + 00001E4E
+43 pid FFFEF731 tid FFFD5A8D OleQueryType: base + 00001D5F
+43 pid FFFEF731 tid FFFD5A8D OleReconnect: base + 00001B77
+43 pid FFFEF731 tid FFFD5A8D OleRegisterClientDoc: base + 000027C9
+43 pid FFFEF731 tid FFFD5A8D OleRelease: base + 0000123F
+43 pid FFFEF731 tid FFFD5A8D OleRename: base + 00001C54
+43 pid FFFEF731 tid FFFD5A8D OleRenameClientDoc: base + 0000286F
+43 pid FFFEF731 tid FFFD5A8D OleRequestData: base + 00001E8A
+43 pid FFFEF731 tid FFFD5A8D OleRevertClientDoc: base + 000028CC
+43 pid FFFEF731 tid FFFD5A8D OleRevokeClientDoc: base + 000028D6
+43 pid FFFEF731 tid FFFD5A8D OleSaveToStream: base + 00001660
+43 pid FFFEF731 tid FFFD5A8D OleSavedClientDoc: base + 000028E0
+43 pid FFFEF731 tid FFFD5A8D OleSetBounds: base + 00001435
+43 pid FFFEF731 tid FFFD5A8D OleSetColorScheme: base + 000014FA
+43 pid FFFEF731 tid FFFD5A8D OleSetData: base + 00001378
+43 pid FFFEF731 tid FFFD5A8D OleSetHostNames: base + 000015BB
+43 pid FFFEF731 tid FFFD5A8D OleSetLinkUpdateOptions: base + 00001C02
+43 pid FFFEF731 tid FFFD5A8D OleSetTargetDevice: base + 000013E0
+43 pid FFFEF731 tid FFFD5A8D OleUnlockServer: base + 000026FD
+43 pid FFFEF731 tid FFFD5A8D OleUpdate: base + 00001B6D
+43 pid FFFEF731 tid FFFD5A8D DefCreate: not exported
+43 pid FFFEF731 tid FFFD5A8D DefCreateFromClip: not exported
+43 pid FFFEF731 tid FFFD5A8D DefCreateFromFile: not exported
+43 pid FFFEF731 tid FFFD5A8D DefCreateFromTemplate: not exported
+43 pid FFFEF731 tid FFFD5A8D DefCreateLinkFromClip: not exported
+43 pid FFFEF731 tid FFFD5A8D DefCreateLinkFromFile: not exported
+43 pid FFFEF731 tid FFFD5A8D DefLoadFromStream: not exported
+43 pid FFFEF731 tid FFFD5A8D ordinal 1: base + 000010C2
+43 pid FFFEF731 tid FFFD5A8D ordinal 2: base + 0000156D
+43 pid FFFEF731 tid FFFD5A8D ordinal 3: base + 00001660
+43 pid FFFEF731 tid FFFD5A8D ordinal 4: base + 00002556
+43 pid FFFEF731 tid FFFD5A8D ordinal 6: base + 000016C8
+43 pid FFFEF731 tid FFFD5A8D ordinal 7: base + 00001782
+43 pid FFFEF731 tid FFFD5A8D ordinal 8: base + 0000191B
+43 pid FFFEF731 tid FFFD5A8D ordinal 9: base + 000027C2
+43 pid FFFEF731 tid FFFD5A8D ordinal 10: base + 00002760
+43 pid FFFEF731 tid FFFD5A8D ordinal 11: base + 0000233E
+43 pid FFFEF731 tid FFFD5A8D ordinal 12: base + 0000204A
+43 pid FFFEF731 tid FFFD5A8D ordinal 13: base + 0000198A
+43 pid FFFEF731 tid FFFD5A8D ordinal 14: base + 00001D5F
+43 pid FFFEF731 tid FFFD5A8D ordinal 15: base + 000015BB
+43 pid FFFEF731 tid FFFD5A8D ordinal 16: base + 000013E0
+43 pid FFFEF731 tid FFFD5A8D ordinal 17: base + 00001435
+43 pid FFFEF731 tid FFFD5A8D ordinal 18: base + 00001DCE
+43 pid FFFEF731 tid FFFD5A8D ordinal 19: base + 000019D8
+43 pid FFFEF731 tid FFFD5A8D ordinal 20: base + 00001E58
+43 pid FFFEF731 tid FFFD5A8D ordinal 21: base + 00001A79
+43 pid FFFEF731 tid FFFD5A8D ordinal 22: base + 00001B6D
+43 pid FFFEF731 tid FFFD5A8D ordinal 23: base + 00001B77
+43 pid FFFEF731 tid FFFD5A8D ordinal 24: base + 00001B8B
+43 pid FFFEF731 tid FFFD5A8D ordinal 25: base + 00001C02
+43 pid FFFEF731 tid FFFD5A8D ordinal 26: base + 000014A8
+43 pid FFFEF731 tid FFFD5A8D ordinal 27: base + 00001B63
+43 pid FFFEF731 tid FFFD5A8D ordinal 28: base + 00001300
+43 pid FFFEF731 tid FFFD5A8D ordinal 29: base + 00001378
+43 pid FFFEF731 tid FFFD5A8D ordinal 30: base + 00001172
+43 pid FFFEF731 tid FFFD5A8D ordinal 31: base + 00001E62
+43 pid FFFEF731 tid FFFD5A8D ordinal 32: base + 00001B81
+43 pid FFFEF731 tid FFFD5A8D ordinal 33: base + 00002234
+43 pid FFFEF731 tid FFFD5A8D ordinal 34: base + 00001F55
+43 pid FFFEF731 tid FFFD5A8D ordinal 35: base + 00001E6C
+43 pid FFFEF731 tid FFFD5A8D ordinal 36: base + 00001E76
+43 pid FFFEF731 tid FFFD5A8D ordinal 37: base + 00001E80
+43 pid FFFEF731 tid FFFD5A8D ordinal 38: base + 00002115
+43 pid FFFEF731 tid FFFD5A8D ordinal 39: base + 00002409
+43 pid FFFEF731 tid FFFD5A8D ordinal 40: base + 0000123F
+43 pid FFFEF731 tid FFFD5A8D ordinal 41: base + 000027C9
+43 pid FFFEF731 tid FFFD5A8D ordinal 42: base + 000028D6
+43 pid FFFEF731 tid FFFD5A8D ordinal 43: base + 0000286F
+43 pid FFFEF731 tid FFFD5A8D ordinal 44: base + 000028CC
+43 pid FFFEF731 tid FFFD5A8D ordinal 45: base + 000028E0
+43 pid FFFEF731 tid FFFD5A8D ordinal 46: base + 00001C54
+43 pid FFFEF731 tid FFFD5A8D ordinal 47: base + 00002631
+43 pid FFFEF731 tid FFFD5A8D ordinal 48: base + 00001CCF
+43 pid FFFEF731 tid FFFD5A8D ordinal 49: base + 000014FA
+43 pid FFFEF731 tid FFFD5A8D ordinal 50: base + 00001E8A
+43 pid FFFEF731 tid FFFD5A8D ordinal 54: base + 0000268E
+43 pid FFFEF731 tid FFFD5A8D ordinal 55: base + 000026FD
+43 pid FFFEF731 tid FFFD5A8D ordinal 56: base + 00001E4E
+43 pid FFFEF731 tid FFFD5A8D ordinal 57: base + 00001B0A
+43 pid FFFEF731 tid FFFD5A8D ordinal 58: base + 0000223E
+43 pid FFFEF731 tid FFFD5A8D ordinal 59: base + 0000272D
+43 pid FFFEF731 tid FFFD5A8D ordinal 60: base + 000028EA
+43 pid FFFEF731 tid FFFD5A8D == case end
+43 pid FFFEF731 tid FFFD5A8D -> OleQueryServerVersion
+43 pid FFFEF731 tid FFFD5A8D <- OleQueryServerVersion gave 4097 (00001001h), last error 0
+43 pid FFFEF731 tid FFFD5A8D -> OleQueryClientVersion
+43 pid FFFEF731 tid FFFD5A8D <- OleQueryClientVersion gave 8193 (00002001h), last error 0
+44 pid FFFEF731 tid FFFD5A8D -- classes registered
+44 pid FFFEF731 tid FFFD5A8D started "D 0", pid FFFD5175
+45 pid FFFD5175 tid FFFD5361 == case D 0
+45 pid FFFD5175 tid FFFD5361 -> OleRegisterServer
+45 pid FFFD5175 tid FFFD5361 <- OleRegisterServer gave 20 (00000014h), last error 0
+45 pid FFFD5175 tid FFFD5361    class OlePrbNone, use 0: handle 00001234
+45 pid FFFD5175 tid FFFD5361 -> OleRegisterServer
+45 pid FFFD5175 tid FFFD5361 <- OleRegisterServer gave 0 (00000000h), last error 0
+45 pid FFFD5175 tid FFFD5361    class OlePrbOne, use 0: handle 30670000
+45 pid FFFD5175 tid FFFD5361 -> OleRegisterServer
+45 pid FFFD5175 tid FFFD5361 <- OleRegisterServer gave 0 (00000000h), last error 0
+45 pid FFFD5175 tid FFFD5361    class OlePrbOne, use 0: handle 289F0000
+45 pid FFFD5175 tid FFFD5361 -> OleRevokeServer
+45 pid FFFD5175 tid FFFD5361 > server Release 0040E010 00000000 00000000
+45 pid FFFD5175 tid FFFD5361 < server Release returns 0
+45 pid FFFD5175 tid FFFD5361 <- OleRevokeServer gave 0 (00000000h), last error 0
+45 pid FFFD5175 tid FFFD5361 -> OleRevokeServer
+45 pid FFFD5175 tid FFFD5361 > server Release 0040E010 00000000 00000000
+45 pid FFFD5175 tid FFFD5361 < server Release returns 0
+45 pid FFFD5175 tid FFFD5361 <- OleRevokeServer gave 0 (00000000h), last error 0
+45 pid FFFD5175 tid FFFD5361 -- the same with SINGLE
+45 pid FFFD5175 tid FFFD5361 -> OleRegisterServer
+45 pid FFFD5175 tid FFFD5361 <- OleRegisterServer gave 0 (00000000h), last error 0
+45 pid FFFD5175 tid FFFD5361    class OlePrbOne, use 1: handle 30670000
+45 pid FFFD5175 tid FFFD5361 -> OleRegisterServer
+45 pid FFFD5175 tid FFFD5361 <- OleRegisterServer gave 0 (00000000h), last error 0
+45 pid FFFD5175 tid FFFD5361    class OlePrbOne, use 1: handle 289F0000
+45 pid FFFD5175 tid FFFD5361 -> OleRevokeServer
+45 pid FFFD5175 tid FFFD5361 > server Release 0040E010 00000000 00000000
+45 pid FFFD5175 tid FFFD5361 < server Release returns 0
+45 pid FFFD5175 tid FFFD5361 <- OleRevokeServer gave 0 (00000000h), last error 0
+45 pid FFFD5175 tid FFFD5361 -> OleRevokeServer
+45 pid FFFD5175 tid FFFD5361 > server Release 0040E010 00000000 00000000
+45 pid FFFD5175 tid FFFD5361 < server Release returns 0
+45 pid FFFD5175 tid FFFD5361 <- OleRevokeServer gave 0 (00000000h), last error 0
+45 pid FFFD5175 tid FFFD5361 == case end
+45 pid FFFEF731 tid FFFD5A8D "D 0" ended with code 0
+45 pid FFFEF731 tid FFFD5A8D started "D 1", pid FFFD5175
+46 pid FFFD5175 tid FFFD5361 == case D 1
+46 pid FFFD5175 tid FFFD5361 -> OleRegisterServer
+46 pid FFFD5175 tid FFFD5361 <- OleRegisterServer gave 0 (00000000h), last error 0
+46 pid FFFD5175 tid FFFD5361    class OlePrbOne, use 0: handle 0CF70000
+46 pid FFFD5175 tid FFFD5361 -- unblock without a block
+46 pid FFFD5175 tid FFFD5361 -> OleUnblockServer
+46 pid FFFD5175 tid FFFD5361 <- OleUnblockServer gave 0 (00000000h), last error 0
+46 pid FFFD5175 tid FFFD5361    the flag is 00000000
+46 pid FFFD5175 tid FFFD5361 -- block, unblock
+46 pid FFFD5175 tid FFFD5361 -> OleBlockServer
+46 pid FFFD5175 tid FFFD5361 <- OleBlockServer gave 0 (00000000h), last error 0
+46 pid FFFD5175 tid FFFD5361 -> OleUnblockServer
+46 pid FFFD5175 tid FFFD5361 <- OleUnblockServer gave 0 (00000000h), last error 0
+46 pid FFFD5175 tid FFFD5361    the flag is 00000000
+46 pid FFFD5175 tid FFFD5361 -- block twice, unblock three times
+46 pid FFFD5175 tid FFFD5361 -> OleBlockServer
+46 pid FFFD5175 tid FFFD5361 <- OleBlockServer gave 0 (00000000h), last error 0
+46 pid FFFD5175 tid FFFD5361 -> OleBlockServer
+46 pid FFFD5175 tid FFFD5361 <- OleBlockServer gave 47 (0000002Fh), last error 0
+46 pid FFFD5175 tid FFFD5361 -> OleUnblockServer
+46 pid FFFD5175 tid FFFD5361 <- OleUnblockServer gave 0 (00000000h), last error 0
+46 pid FFFD5175 tid FFFD5361    the flag is 00000000
+46 pid FFFD5175 tid FFFD5361 -> OleUnblockServer
+46 pid FFFD5175 tid FFFD5361 <- OleUnblockServer gave 0 (00000000h), last error 0
+46 pid FFFD5175 tid FFFD5361    the flag is 00000000
+46 pid FFFD5175 tid FFFD5361 -> OleUnblockServer
+46 pid FFFD5175 tid FFFD5361 <- OleUnblockServer gave 0 (00000000h), last error 0
+46 pid FFFD5175 tid FFFD5361    the flag is 00000000
+46 pid FFFD5175 tid FFFD5361 -> OleRevokeServer
+46 pid FFFD5175 tid FFFD5361 > server Release 0040E010 00000000 00000000
+46 pid FFFD5175 tid FFFD5361 < server Release returns 0
+46 pid FFFD5175 tid FFFD5361 <- OleRevokeServer gave 0 (00000000h), last error 0
+46 pid FFFD5175 tid FFFD5361 == case end
+46 pid FFFEF731 tid FFFD5A8D "D 1" ended with code 0
+47 pid FFFD5175 tid FFFD5361 == case D 2
+47 pid FFFD5175 tid FFFD5361 -> OleRegisterServer
+47 pid FFFD5175 tid FFFD5361 <- OleRegisterServer gave 0 (00000000h), last error 0
+47 pid FFFD5175 tid FFFD5361    class OlePrbOne, use 0: handle 30870000
+47 pid FFFD5175 tid FFFD5361 -> OleRegisterServerDoc
+47 pid FFFD5175 tid FFFD5361 <- OleRegisterServerDoc gave 0 (00000000h), last error 0
+47 pid FFFD5175 tid FFFD5361    document handle 289F0000
+47 pid FFFD5175 tid FFFD5361 -> OleSavedServerDoc
+47 pid FFFD5175 tid FFFD5361 <- OleSavedServerDoc gave 0 (00000000h), last error 0
+47 pid FFFD5175 tid FFFD5361 -> OleRenameServerDoc
+47 pid FFFD5175 tid FFFD5361 <- OleRenameServerDoc gave 0 (00000000h), last error 0
+47 pid FFFD5175 tid FFFD5361 -> OleRevertServerDoc
+47 pid FFFD5175 tid FFFD5361 <- OleRevertServerDoc gave 0 (00000000h), last error 0
+47 pid FFFEF731 tid FFFD5A8D started "D 2", pid FFFD5175
+47 pid FFFD5175 tid FFFD5361 -> OleRevokeServerDoc
+47 pid FFFD5175 tid FFFD5361 > document Release 0040E018 00000000 00000000
+47 pid FFFD5175 tid FFFD5361 < document Release returns 0
+47 pid FFFD5175 tid FFFD5361 > server Release 0040E010 00000000 00000000
+47 pid FFFD5175 tid FFFD5361 < server Release returns 0
+47 pid FFFD5175 tid FFFD5361 <- OleRevokeServerDoc gave 0 (00000000h), last error 0
+47 pid FFFD5175 tid FFFD5361 -> OleRevokeServer
+47 pid FFFD5175 tid FFFD5361 > server Release 0040E010 00000000 00000000
+47 pid FFFD5175 tid FFFD5361 < server Release returns 0
+47 pid FFFD5175 tid FFFD5361 <- OleRevokeServer gave 0 (00000000h), last error 0
+47 pid FFFD5175 tid FFFD5361 == case end
+47 pid FFFEF731 tid FFFD5A8D "D 2" ended with code 0
+47 pid FFFEF731 tid FFFD5A8D started "D 3", pid FFFD5175
+48 pid FFFD5175 tid FFFD5361 == case D 3
+48 pid FFFD5175 tid FFFD5361 -> OleRegisterServer
+48 pid FFFD5175 tid FFFD5361 <- OleRegisterServer gave 0 (00000000h), last error 0
+48 pid FFFD5175 tid FFFD5361    class OlePrbOne, use 0: handle 0CFF0000
+48 pid FFFD5175 tid FFFD5361 -> OleRegisterServerDoc
+48 pid FFFD5175 tid FFFD5361 <- OleRegisterServerDoc gave 0 (00000000h), last error 0
+48 pid FFFD5175 tid FFFD5361    document handle 0CF70000
+48 pid FFFD5175 tid FFFD5361 -- revoke the server with its document open
+48 pid FFFD5175 tid FFFD5361 -> OleRevokeServer
+48 pid FFFD5175 tid FFFD5361 > document Release 0040E018 00000000 00000000
+48 pid FFFD5175 tid FFFD5361 < document Release returns 0
+48 pid FFFD5175 tid FFFD5361 > server Release 0040E010 00000000 00000000
+48 pid FFFD5175 tid FFFD5361 < server Release returns 0
+48 pid FFFD5175 tid FFFD5361 <- OleRevokeServer gave 0 (00000000h), last error 0
+48 pid FFFD5175 tid FFFD5361 -- returned, messages next
+48 pid FFFD5175 tid FFFD5361 == case end
+48 pid FFFEF731 tid FFFD5A8D "D 3" ended with code 0
+48 pid FFFEF731 tid FFFD5A8D started "D 4", pid FFFD5175
+49 pid FFFD5175 tid FFFD5361 == case D 4
+49 pid FFFD5175 tid FFFD5361 -> OleRegisterServer
+49 pid FFFD5175 tid FFFD5361 <- OleRegisterServer gave 0 (00000000h), last error 0
+49 pid FFFD5175 tid FFFD5361    class OlePrbOne, use 0: handle 0D4F0000
+49 pid FFFD5175 tid FFFD5361 -- revoke the server with no document
+49 pid FFFD5175 tid FFFD5361 -> OleRevokeServer
+49 pid FFFD5175 tid FFFD5361 > server Release 0040E010 00000000 00000000
+49 pid FFFD5175 tid FFFD5361 < server Release returns 0
+49 pid FFFD5175 tid FFFD5361 <- OleRevokeServer gave 0 (00000000h), last error 0
+49 pid FFFD5175 tid FFFD5361 -- returned, messages next
+49 pid FFFD5175 tid FFFD5361 == case end
+49 pid FFFEF731 tid FFFD5A8D "D 4" ended with code 0
+49 pid FFFEF731 tid FFFD5A8D started "D 5", pid FFFD5175
+50 pid FFFD5175 tid FFFD5361 == case D 5
+50 pid FFFD5175 tid FFFD5361 -- function 0 with handle 00000000
+50 pid FFFD5175 tid FFFD5361 -> OleRevokeServer
+50 pid FFFD5175 tid FFFD5361 <- OleRevokeServer gave 18 (00000012h), last error 0
+50 pid FFFD5175 tid FFFD5361 == case end
+50 pid FFFEF731 tid FFFD5A8D "D 5" ended with code 0
+51 pid FFFD5175 tid FFFD5361 == case D 6
+51 pid FFFD5175 tid FFFD5361 -- function 0 with handle 00001234
+51 pid FFFD5175 tid FFFD5361 -> OleRevokeServer
+51 pid FFFD5175 tid FFFD5361 FAULT C0000005 at BFE4122A
+51 pid FFFEF731 tid FFFD5A8D started "D 6", pid FFFD5175
+51 pid FFFEF731 tid FFFD5A8D "D 6" ended with code 77
+51 pid FFFEF731 tid FFFD5A8D started "D 7", pid FFFD5175
+52 pid FFFD5175 tid FFFD5361 == case D 7
+52 pid FFFD5175 tid FFFD5361 -> OleRegisterServer
+52 pid FFFD5175 tid FFFD5361 <- OleRegisterServer gave 0 (00000000h), last error 0
+52 pid FFFD5175 tid FFFD5361    class OlePrbOne, use 0: handle 0CFF0000
+52 pid FFFD5175 tid FFFD5361 -> OleRevokeServer
+52 pid FFFD5175 tid FFFD5361 > server Release 0040E010 00000000 00000000
+52 pid FFFD5175 tid FFFD5361 < server Release returns 0
+52 pid FFFD5175 tid FFFD5361 <- OleRevokeServer gave 0 (00000000h), last error 0
+52 pid FFFD5175 tid FFFD5361 -- function 0 with handle 0CFF0000
+52 pid FFFD5175 tid FFFD5361 -> OleRevokeServer
+52 pid FFFD5175 tid FFFD5361 FAULT C0000005 at BFE41226
+52 pid FFFEF731 tid FFFD5A8D "D 7" ended with code 77
+52 pid FFFEF731 tid FFFD5A8D started "D 8", pid FFFD5175
+53 pid FFFD5175 tid FFFD5361 == case D 8
+53 pid FFFD5175 tid FFFD5361 -- function 1 with handle 00000000
+53 pid FFFD5175 tid FFFD5361 -> OleBlockServer
+53 pid FFFD5175 tid FFFD5361 <- OleBlockServer gave 18 (00000012h), last error 0
+53 pid FFFD5175 tid FFFD5361 == case end
+53 pid FFFEF731 tid FFFD5A8D "D 8" ended with code 0
+53 pid FFFEF731 tid FFFD5A8D started "D 9", pid FFFD5175
+54 pid FFFD5175 tid FFFD5361 == case D 9
+54 pid FFFD5175 tid FFFD5361 -- function 1 with handle 00001234
+54 pid FFFD5175 tid FFFD5361 -> OleBlockServer
+54 pid FFFD5175 tid FFFD5361 FAULT C0000005 at BFE4126F
+54 pid FFFEF731 tid FFFD5A8D "D 9" ended with code 77
+54 pid FFFEF731 tid FFFD5A8D started "D 10", pid FFFD5175
+55 pid FFFD5175 tid FFFD537D == case D 10
+55 pid FFFD5175 tid FFFD537D -> OleRegisterServer
+55 pid FFFD5175 tid FFFD537D <- OleRegisterServer gave 0 (00000000h), last error 0
+55 pid FFFD5175 tid FFFD537D    class OlePrbOne, use 0: handle 30870000
+55 pid FFFD5175 tid FFFD537D -> OleRevokeServer
+55 pid FFFD5175 tid FFFD537D > server Release 0040E010 00000000 00000000
+55 pid FFFD5175 tid FFFD537D < server Release returns 0
+55 pid FFFD5175 tid FFFD537D <- OleRevokeServer gave 0 (00000000h), last error 0
+55 pid FFFD5175 tid FFFD537D -- function 1 with handle 30870000
+55 pid FFFD5175 tid FFFD537D -> OleBlockServer
+55 pid FFFD5175 tid FFFD537D FAULT C0000005 at BFE4126B
+55 pid FFFEF731 tid FFFD5A8D "D 10" ended with code 77
+55 pid FFFEF731 tid FFFD5A8D started "D 11", pid FFFD5175
+56 pid FFFD5175 tid FFFD537D == case D 11
+56 pid FFFD5175 tid FFFD537D -- function 2 with handle 00000000
+56 pid FFFD5175 tid FFFD537D -> OleUnblockServer
+56 pid FFFD5175 tid FFFD537D <- OleUnblockServer gave 18 (00000012h), last error 0
+56 pid FFFD5175 tid FFFD537D    the flag is 00001234
+56 pid FFFD5175 tid FFFD537D == case end
+56 pid FFFEF731 tid FFFD5A8D "D 11" ended with code 0
+56 pid FFFEF731 tid FFFD5A8D started "D 12", pid FFFD5175
+57 pid FFFD5175 tid FFFD537D == case D 12
+57 pid FFFD5175 tid FFFD537D -- function 2 with handle 00001234
+57 pid FFFD5175 tid FFFD537D -> OleUnblockServer
+57 pid FFFD5175 tid FFFD537D FAULT C0000005 at BFE412C4
+57 pid FFFEF731 tid FFFD5A8D "D 12" ended with code 77
+57 pid FFFEF731 tid FFFD5A8D started "D 13", pid FFFD5175
+58 pid FFFD5175 tid FFFD537D == case D 13
+58 pid FFFD5175 tid FFFD537D -> OleRegisterServer
+58 pid FFFD5175 tid FFFD537D <- OleRegisterServer gave 0 (00000000h), last error 0
+58 pid FFFD5175 tid FFFD537D    class OlePrbOne, use 0: handle 0D4F0000
+58 pid FFFD5175 tid FFFD537D -> OleRevokeServer
+58 pid FFFD5175 tid FFFD537D > server Release 0040E010 00000000 00000000
+58 pid FFFD5175 tid FFFD537D < server Release returns 0
+58 pid FFFD5175 tid FFFD537D <- OleRevokeServer gave 0 (00000000h), last error 0
+58 pid FFFD5175 tid FFFD537D -- function 2 with handle 0D4F0000
+58 pid FFFD5175 tid FFFD537D -> OleUnblockServer
+58 pid FFFD5175 tid FFFD537D FAULT C0000005 at BFE412C0
+58 pid FFFEF731 tid FFFD5A8D "D 13" ended with code 77
+58 pid FFFEF731 tid FFFD5A8D started "D 14", pid FFFD5175
+59 pid FFFD5175 tid FFFD537D == case D 14
+59 pid FFFD5175 tid FFFD537D -- function 3 with handle 00000000
+59 pid FFFD5175 tid FFFD537D -> OleRegisterServerDoc
+59 pid FFFD5175 tid FFFD537D <- OleRegisterServerDoc gave 18 (00000012h), last error 0
+59 pid FFFD5175 tid FFFD537D    document handle 00001234
+59 pid FFFD5175 tid FFFD537D == case end
+59 pid FFFEF731 tid FFFD5A8D "D 14" ended with code 0
+59 pid FFFEF731 tid FFFD5A8D started "D 15", pid FFFD5175
+60 pid FFFD5175 tid FFFD537D == case D 15
+60 pid FFFD5175 tid FFFD537D -- function 3 with handle 00001234
+60 pid FFFD5175 tid FFFD537D -> OleRegisterServerDoc
+60 pid FFFD5175 tid FFFD537D FAULT C0000005 at BFE41366
+60 pid FFFEF731 tid FFFD5A8D "D 15" ended with code 77
+60 pid FFFEF731 tid FFFD5A8D started "D 16", pid FFFD5175
+61 pid FFFD5175 tid FFFD537D == case D 16
+61 pid FFFD5175 tid FFFD537D -> OleRegisterServer
+61 pid FFFD5175 tid FFFD537D <- OleRegisterServer gave 0 (00000000h), last error 0
+61 pid FFFD5175 tid FFFD537D    class OlePrbOne, use 0: handle 0CFF0000
+61 pid FFFD5175 tid FFFD537D -> OleRevokeServer
+61 pid FFFD5175 tid FFFD537D > server Release 0040E010 00000000 00000000
+61 pid FFFD5175 tid FFFD537D < server Release returns 0
+61 pid FFFD5175 tid FFFD537D <- OleRevokeServer gave 0 (00000000h), last error 0
+61 pid FFFD5175 tid FFFD537D -- function 3 with handle 0CFF0000
+61 pid FFFD5175 tid FFFD537D -> OleRegisterServerDoc
+61 pid FFFD5175 tid FFFD537D FAULT C0000005 at BFE41362
+61 pid FFFEF731 tid FFFD5A8D "D 16" ended with code 77
+61 pid FFFEF731 tid FFFD5A8D started "D 17", pid FFFD5175
+62 pid FFFD5175 tid FFFD537D == case D 17
+62 pid FFFD5175 tid FFFD537D -- function 4 with handle 00000000
+62 pid FFFD5175 tid FFFD537D -> OleRevokeServerDoc
+62 pid FFFD5175 tid FFFD537D <- OleRevokeServerDoc gave 18 (00000012h), last error 0
+62 pid FFFD5175 tid FFFD537D == case end
+62 pid FFFEF731 tid FFFD5A8D "D 17" ended with code 0
+62 pid FFFEF731 tid FFFD5A8D started "D 18", pid FFFD5175
+63 pid FFFD5175 tid FFFD537D == case D 18
+63 pid FFFD5175 tid FFFD537D -- function 4 with handle 00001234
+63 pid FFFD5175 tid FFFD537D -> OleRevokeServerDoc
+63 pid FFFD5175 tid FFFD537D FAULT C0000005 at BFE413DF
+63 pid FFFEF731 tid FFFD5A8D "D 18" ended with code 77
+63 pid FFFEF731 tid FFFD5A8D started "D 19", pid FFFD5175
+64 pid FFFD5175 tid FFFD537D == case D 19
+64 pid FFFD5175 tid FFFD537D -> OleRegisterServer
+64 pid FFFD5175 tid FFFD537D <- OleRegisterServer gave 0 (00000000h), last error 0
+64 pid FFFD5175 tid FFFD537D    class OlePrbOne, use 0: handle 30870000
+64 pid FFFD5175 tid FFFD537D -> OleRegisterServerDoc
+64 pid FFFD5175 tid FFFD537D <- OleRegisterServerDoc gave 0 (00000000h), last error 0
+64 pid FFFD5175 tid FFFD537D    document handle 30670000
+64 pid FFFD5175 tid FFFD537D -> OleRevokeServerDoc
+64 pid FFFD5175 tid FFFD537D > document Release 0040E018 00000000 00000000
+64 pid FFFD5175 tid FFFD537D < document Release returns 0
+64 pid FFFD5175 tid FFFD537D > server Release 0040E010 00000000 00000000
+64 pid FFFD5175 tid FFFD537D < server Release returns 0
+64 pid FFFD5175 tid FFFD537D <- OleRevokeServerDoc gave 0 (00000000h), last error 0
+64 pid FFFD5175 tid FFFD537D -> OleRevokeServer
+64 pid FFFD5175 tid FFFD537D > server Release 0040E010 00000000 00000000
+64 pid FFFD5175 tid FFFD537D < server Release returns 0
+64 pid FFFD5175 tid FFFD537D <- OleRevokeServer gave 0 (00000000h), last error 0
+64 pid FFFD5175 tid FFFD537D -- function 4 with handle 30670000
+64 pid FFFD5175 tid FFFD537D -> OleRevokeServerDoc
+64 pid FFFD5175 tid FFFD537D <- OleRevokeServerDoc gave 18 (00000012h), last error 0
+64 pid FFFD5175 tid FFFD537D == case end
+64 pid FFFEF731 tid FFFD5A8D "D 19" ended with code 0
+64 pid FFFEF731 tid FFFD5A8D started "D 20", pid FFFD5175
+65 pid FFFD5175 tid FFFD537D == case D 20
+65 pid FFFD5175 tid FFFD537D -- function 5 with handle 00000000
+65 pid FFFD5175 tid FFFD537D -> OleSavedServerDoc
+65 pid FFFD5175 tid FFFD537D <- OleSavedServerDoc gave 18 (00000012h), last error 0
+65 pid FFFD5175 tid FFFD537D == case end
+65 pid FFFEF731 tid FFFD5A8D "D 20" ended with code 0
+65 pid FFFEF731 tid FFFD5A8D started "D 21", pid FFFD5175
+66 pid FFFD5175 tid FFFD537D == case D 21
+66 pid FFFD5175 tid FFFD537D -- function 5 with handle 00001234
+66 pid FFFD5175 tid FFFD537D -> OleSavedServerDoc
+66 pid FFFD5175 tid FFFD537D FAULT C0000005 at BFE413DF
+66 pid FFFEF731 tid FFFD5A8D "D 21" ended with code 77
+66 pid FFFEF731 tid FFFD5A8D started "D 22", pid FFFD5175
+67 pid FFFD5175 tid FFFD537D == case D 22
+67 pid FFFD5175 tid FFFD537D -> OleRegisterServer
+67 pid FFFD5175 tid FFFD537D <- OleRegisterServer gave 0 (00000000h), last error 0
+67 pid FFFD5175 tid FFFD537D    class OlePrbOne, use 0: handle 289F0000
+67 pid FFFD5175 tid FFFD537D -> OleRegisterServerDoc
+67 pid FFFD5175 tid FFFD537D <- OleRegisterServerDoc gave 0 (00000000h), last error 0
+67 pid FFFD5175 tid FFFD537D    document handle 0CFF0000
+67 pid FFFD5175 tid FFFD537D -> OleRevokeServerDoc
+67 pid FFFD5175 tid FFFD537D > document Release 0040E018 00000000 00000000
+67 pid FFFD5175 tid FFFD537D < document Release returns 0
+67 pid FFFD5175 tid FFFD537D > server Release 0040E010 00000000 00000000
+67 pid FFFD5175 tid FFFD537D < server Release returns 0
+67 pid FFFD5175 tid FFFD537D <- OleRevokeServerDoc gave 0 (00000000h), last error 0
+67 pid FFFD5175 tid FFFD537D -> OleRevokeServer
+67 pid FFFD5175 tid FFFD537D > server Release 0040E010 00000000 00000000
+67 pid FFFD5175 tid FFFD537D < server Release returns 0
+67 pid FFFD5175 tid FFFD537D <- OleRevokeServer gave 0 (00000000h), last error 0
+67 pid FFFD5175 tid FFFD537D -- function 5 with handle 0CFF0000
+67 pid FFFD5175 tid FFFD537D -> OleSavedServerDoc
+67 pid FFFD5175 tid FFFD537D <- OleSavedServerDoc gave 18 (00000012h), last error 0
+67 pid FFFD5175 tid FFFD537D == case end
+67 pid FFFEF731 tid FFFD5A8D "D 22" ended with code 0
+67 pid FFFEF731 tid FFFD5A8D started "D 23", pid FFFD5175
+68 pid FFFD5175 tid FFFD537D == case D 23
+68 pid FFFD5175 tid FFFD537D -- function 6 with handle 00000000
+68 pid FFFD5175 tid FFFD537D -> OleRevertServerDoc
+68 pid FFFD5175 tid FFFD537D <- OleRevertServerDoc gave 18 (00000012h), last error 0
+68 pid FFFD5175 tid FFFD537D == case end
+68 pid FFFEF731 tid FFFD5A8D "D 23" ended with code 0
+68 pid FFFEF731 tid FFFD5A8D started "D 24", pid FFFD5175
+69 pid FFFD5175 tid FFFD537D == case D 24
+69 pid FFFD5175 tid FFFD537D -- function 6 with handle 00001234
+69 pid FFFD5175 tid FFFD537D -> OleRevertServerDoc
+69 pid FFFD5175 tid FFFD537D FAULT C0000005 at BFE413DF
+69 pid FFFEF731 tid FFFD5A8D "D 24" ended with code 77
+69 pid FFFEF731 tid FFFD5A8D started "D 25", pid FFFD5175
+70 pid FFFD5175 tid FFFD537D == case D 25
+70 pid FFFD5175 tid FFFD537D -> OleRegisterServer
+70 pid FFFD5175 tid FFFD537D <- OleRegisterServer gave 0 (00000000h), last error 0
+70 pid FFFD5175 tid FFFD537D    class OlePrbOne, use 0: handle 0CD70000
+70 pid FFFD5175 tid FFFD537D -> OleRegisterServerDoc
+70 pid FFFD5175 tid FFFD537D <- OleRegisterServerDoc gave 0 (00000000h), last error 0
+70 pid FFFD5175 tid FFFD537D    document handle 0D4F0000
+70 pid FFFD5175 tid FFFD537D -> OleRevokeServerDoc
+70 pid FFFD5175 tid FFFD537D > document Release 0040E018 00000000 00000000
+70 pid FFFD5175 tid FFFD537D < document Release returns 0
+70 pid FFFD5175 tid FFFD537D > server Release 0040E010 00000000 00000000
+70 pid FFFD5175 tid FFFD537D < server Release returns 0
+70 pid FFFD5175 tid FFFD537D <- OleRevokeServerDoc gave 0 (00000000h), last error 0
+70 pid FFFD5175 tid FFFD537D -> OleRevokeServer
+70 pid FFFD5175 tid FFFD537D > server Release 0040E010 00000000 00000000
+70 pid FFFD5175 tid FFFD537D < server Release returns 0
+70 pid FFFD5175 tid FFFD537D <- OleRevokeServer gave 0 (00000000h), last error 0
+70 pid FFFD5175 tid FFFD537D -- function 6 with handle 0D4F0000
+70 pid FFFD5175 tid FFFD537D -> OleRevertServerDoc
+70 pid FFFD5175 tid FFFD537D <- OleRevertServerDoc gave 18 (00000012h), last error 0
+70 pid FFFD5175 tid FFFD537D == case end
+70 pid FFFEF731 tid FFFD5A8D "D 25" ended with code 0
+70 pid FFFEF731 tid FFFD5A8D started "D 26", pid FFFD5175
+71 pid FFFD5175 tid FFFD537D == case D 26
+71 pid FFFD5175 tid FFFD537D -- function 7 with handle 00000000
+71 pid FFFD5175 tid FFFD537D -> OleRenameServerDoc
+71 pid FFFD5175 tid FFFD537D <- OleRenameServerDoc gave 18 (00000012h), last error 0
+71 pid FFFD5175 tid FFFD537D == case end
+71 pid FFFEF731 tid FFFD5A8D "D 26" ended with code 0
+71 pid FFFEF731 tid FFFD5A8D started "D 27", pid FFFD5175
+72 pid FFFD5175 tid FFFD537D == case D 27
+72 pid FFFD5175 tid FFFD537D -- function 7 with handle 00001234
+72 pid FFFD5175 tid FFFD537D -> OleRenameServerDoc
+72 pid FFFD5175 tid FFFD537D FAULT C0000005 at BFE41456
+72 pid FFFEF731 tid FFFD5A8D "D 27" ended with code 77
+72 pid FFFEF731 tid FFFD5A8D started "D 28", pid FFFD5175
+73 pid FFFD5175 tid FFFD537D == case D 28
+73 pid FFFD5175 tid FFFD537D -> OleRegisterServer
+73 pid FFFD5175 tid FFFD537D <- OleRegisterServer gave 0 (00000000h), last error 0
+73 pid FFFD5175 tid FFFD537D    class OlePrbOne, use 0: handle 306F0000
+73 pid FFFD5175 tid FFFD537D -> OleRegisterServerDoc
+73 pid FFFD5175 tid FFFD537D <- OleRegisterServerDoc gave 0 (00000000h), last error 0
+73 pid FFFD5175 tid FFFD537D    document handle 30870000
+73 pid FFFD5175 tid FFFD537D -> OleRevokeServerDoc
+73 pid FFFD5175 tid FFFD537D > document Release 0040E018 00000000 00000000
+73 pid FFFD5175 tid FFFD537D < document Release returns 0
+73 pid FFFD5175 tid FFFD537D > server Release 0040E010 00000000 00000000
+73 pid FFFD5175 tid FFFD537D < server Release returns 0
+73 pid FFFD5175 tid FFFD537D <- OleRevokeServerDoc gave 0 (00000000h), last error 0
+73 pid FFFD5175 tid FFFD537D -> OleRevokeServer
+73 pid FFFD5175 tid FFFD537D > server Release 0040E010 00000000 00000000
+73 pid FFFD5175 tid FFFD537D < server Release returns 0
+73 pid FFFD5175 tid FFFD537D <- OleRevokeServer gave 0 (00000000h), last error 0
+73 pid FFFD5175 tid FFFD537D -- function 7 with handle 30870000
+73 pid FFFD5175 tid FFFD537D -> OleRenameServerDoc
+73 pid FFFD5175 tid FFFD537D <- OleRenameServerDoc gave 18 (00000012h), last error 0
+73 pid FFFD5175 tid FFFD537D == case end
+73 pid FFFEF731 tid FFFD5A8D "D 28" ended with code 0
+73 pid FFFEF731 tid FFFD5A8D started "C 0", pid FFFD5175

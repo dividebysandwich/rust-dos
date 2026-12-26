@@ -1,6 +1,6 @@
 //! 386/486 instructions and prefixes in real-mode (16-bit) code.
 
-use rust_dos::cpu::{Cpu, CpuFlags, CpuModel};
+use rust_dos::cpu::{CoreMode, Cpu, CpuFlags, CpuModel};
 use crate::testrunners;
 use testrunners::run_cpu_code;
 
@@ -23,6 +23,38 @@ fn operand_size_prefix_gives_32_bit_registers_and_immediates() {
     // 66 83 C0 FF -> ADD EAX, -1 (sign-extended imm8)
     run_cpu_code(&mut cpu, &[0x66, 0x83, 0xC0, 0xFF]);
     assert_eq!(cpu.eax(), 0xFFFF_FFFF);
+}
+
+#[test]
+fn sixteen_bit_code_with_32_bit_operands_is_noted_as_386_code() {
+    // `cycles=auto` keeps a real-mode program that runs such code at the
+    // least speed of a protected-mode one (#2836), whichever core runs it.
+    for core in [CoreMode::Normal, CoreMode::Dynamic] {
+        let mut cpu = cpu();
+        cpu.core = core;
+        // B8 34 12 -> MOV AX, 1234h; 2E 8B 07 -> MOV AX, CS:[BX]
+        run_cpu_code(&mut cpu, &[0xB8, 0x34, 0x12, 0x2E, 0x8B, 0x07]);
+        assert_eq!(cpu.code386, 0, "{:?}: 16-bit operands only", core);
+        // 2E 66 8B 07 -> MOV EAX, CS:[BX]
+        run_cpu_code(&mut cpu, &[0x2E, 0x66, 0x8B, 0x07]);
+        assert!(cpu.code386 >= 1, "{:?}: a 32-bit operand", core);
+    }
+    // An address-size prefix alone counts too.
+    let mut cpu = cpu();
+    // 67 8B 03 -> MOV AX, [EBX]
+    run_cpu_code(&mut cpu, &[0x67, 0x8B, 0x03]);
+    assert_eq!(cpu.code386, 1);
+}
+
+#[test]
+fn the_roms_32_bit_code_is_not_the_programs() {
+    // The mouse driver's event handler stub at F000:F200 saves the
+    // 32-bit registers (66 60 -> PUSHAD) for any program, a 1980s game's
+    // too: it doesn't make the game 386 code. Nor does the video BIOS's.
+    let pushad = [0x66, 0x60];
+    assert!(rust_dos::cpu::program_386_code(0x10000, &pushad));
+    assert!(!rust_dos::cpu::program_386_code(0xFF200, &pushad));
+    assert!(!rust_dos::cpu::program_386_code(0xC0000, &pushad));
 }
 
 #[test]
@@ -101,17 +133,51 @@ fn shld_and_shrd() {
 }
 
 #[test]
-fn pushad_popad_round_trip() {
+fn pushad_stores_full_dwords_and_popad_skips_the_saved_sp() {
     let mut cpu = cpu();
-    let values = [0x1111_1111, 0x2222_2222, 0x3333_3333, 0x4444_4444];
-    cpu.set_eax(values[0]);
-    cpu.set_ecx(values[1]);
-    cpu.set_edx(values[2]);
-    cpu.set_ebx(values[3]);
-    // 66 60 -> PUSHAD ; 66 31 C0 -> XOR EAX, EAX ; 66 61 -> POPAD
-    run_cpu_code(&mut cpu, &[0x66, 0x60, 0x66, 0x31, 0xC0, 0x66, 0x61]);
-    assert_eq!([cpu.eax(), cpu.ecx(), cpu.edx(), cpu.ebx()], values);
-    assert_eq!(cpu.sp(), 0x8000);
+    // The stack uses SP for addresses, but PUSHAD saves all of ESP.
+    cpu.set_esp(0x0001_8000);
+    cpu.set_eax(0x1234_5678);
+    cpu.set_ecx(0x2345_6789);
+    cpu.set_edx(0x3456_789A);
+    cpu.set_ebx(0x4567_89AB);
+    cpu.set_ebp(0x5678_9ABC);
+    cpu.set_esi(0x6789_ABCD);
+    cpu.set_edi(0x789A_BCDE);
+    run_cpu_code(&mut cpu, &[0x66, 0x60]);
+    assert_eq!(cpu.esp(), 0x0001_7FE0);
+    let frame = [
+        0x789A_BCDE,
+        0x6789_ABCD,
+        0x5678_9ABC,
+        0x0001_8000,
+        0x4567_89AB,
+        0x3456_789A,
+        0x2345_6789,
+        0x1234_5678,
+    ];
+    for (i, value) in frame.into_iter().enumerate() {
+        assert_eq!(cpu.bus.read_32(0x7FE0 + 4 * i), value, "PUSHAD slot {i}");
+    }
+
+    // Change the saved SP and clear every register POPAD must load.
+    cpu.bus.write_16(0x7FEC, 0xDEAD);
+    cpu.set_ecx(0);
+    cpu.set_edx(0);
+    cpu.set_ebx(0);
+    cpu.set_ebp(0);
+    cpu.set_esi(0);
+    cpu.set_edi(0);
+    // XOR EAX,EAX then POPAD.
+    run_cpu_code(&mut cpu, &[0x66, 0x31, 0xC0, 0x66, 0x61]);
+    assert_eq!(cpu.eax(), 0x1234_5678);
+    assert_eq!(cpu.ecx(), 0x2345_6789);
+    assert_eq!(cpu.edx(), 0x3456_789A);
+    assert_eq!(cpu.ebx(), 0x4567_89AB);
+    assert_eq!(cpu.esp(), 0x0001_8000);
+    assert_eq!(cpu.ebp(), 0x5678_9ABC);
+    assert_eq!(cpu.esi(), 0x6789_ABCD);
+    assert_eq!(cpu.edi(), 0x789A_BCDE);
 }
 
 #[test]

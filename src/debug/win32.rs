@@ -30,8 +30,9 @@ pub fn win32_json(cpu: &mut Cpu) -> Value {
 /// physical pages that may go out to it, and since start the pages of
 /// zeros given a physical page, those read back and those written out;
 /// and the pages of views of files read from their files, those given
-/// back to the pool, and the searches that gave them back. Null before
-/// the built-in Windows has its memory.
+/// back to the pool, the searches that gave them back, and those written
+/// to their files as views went. Null before the built-in Windows has
+/// its memory.
 fn page_file_json(cpu: &Cpu) -> Value {
     rust_dos::win32::page_file_status(&cpu.bus).map_or(Value::Null, |p| {
         json!({
@@ -44,6 +45,7 @@ fn page_file_json(cpu: &Cpu) -> Value {
             "view_reads": p.counts.reads,
             "view_evicted": p.counts.evicted,
             "view_sweeps": p.counts.sweeps,
+            "view_written_back": p.counts.written_back,
         })
     })
 }
@@ -129,6 +131,7 @@ fn thread_json(t: &ThreadInfo) -> Value {
             "all": w.all,
             "timeout_ms": w.timeout_ms,
             "critical_section": (w.section != 0).then(|| hex(w.section)),
+            "system_lock_holder": w.system_lock.map(hex),
         })
     });
     json!({
@@ -188,6 +191,7 @@ pub fn ddraw_json(cpu: &Cpu) -> Value {
             "pipeline": d.screen_draws[2],
             "pipeline_vertices": d.screen_draws[3],
         }),
+        "copies": json!({"made": d.copies[0], "bytes": d.copies[1], "palettes": d.palettes}),
         "gl_draws": d
             .gl_draws
             .iter()

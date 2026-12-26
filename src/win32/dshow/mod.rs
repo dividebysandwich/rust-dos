@@ -32,9 +32,12 @@ macro_rules! hr {
 }
 
 pub mod filter;
+pub mod filters;
 pub mod graph;
 pub mod device;
 pub mod mapper;
+pub mod mapper1;
+pub mod renderer;
 pub mod sample;
 pub mod stream;
 
@@ -163,6 +166,23 @@ pub const CLSID_SYSTEM_CLOCK: Guid = guid(
     0x11CE,
     [0x9F, 0x53, 0x00, 0x20, 0xAF, 0x0B, 0xA7, 0x70],
 );
+pub const CLSID_FILTER_MAPPER: Guid = guid(
+    0xE436_EBB2,
+    0x524F,
+    0x11CE,
+    [0x9F, 0x53, 0x00, 0x20, 0xAF, 0x0B, 0xA7, 0x70],
+);
+pub const IID_IFILTER_MAPPER: Guid = quartz_iid(0x56A8_68A3);
+pub const IID_IENUM_REG_FILTERS: Guid = quartz_iid(0x56A8_68A4);
+pub const IID_IENUM_PINS: Guid = quartz_iid(0x56A8_6892);
+pub const IID_IENUM_FILTERS: Guid = quartz_iid(0x56A8_6893);
+pub const IID_IOVERLAY: Guid = quartz_iid(0x56A8_68A1);
+pub const CLSID_VIDEO_RENDERER: Guid = guid(
+    0x70E1_02B0,
+    0x5556,
+    0x11CE,
+    [0x97, 0xC0, 0x00, 0xAA, 0x00, 0x55, 0x59, 0x5A],
+);
 pub const CLSID_FILTER_MAPPER2: Guid = guid(
     0xCDA4_2200,
     0xBD88,
@@ -180,6 +200,13 @@ pub const CLSID_MPEG_VIDEO_CODEC: Guid = guid(
     0x7BEF,
     0x11CE,
     [0x9B, 0xD9, 0x00, 0x00, 0xE2, 0x02, 0x59, 0x9C],
+);
+pub const TIME_FORMAT_NONE: Guid = guid(0, 0, 0, [0; 8]);
+pub const TIME_FORMAT_FRAME: Guid = guid(
+    0x7B78_5570,
+    0x8C82,
+    0x11CF,
+    [0xBC, 0x0C, 0x00, 0xAA, 0x00, 0xAC, 0x74, 0xF6],
 );
 pub const TIME_FORMAT_MEDIA_TIME: Guid = guid(
     0x7B78_5574,
@@ -248,9 +275,13 @@ pub const E_UNEXPECTED: u32 = 0x8000_FFFF;
 pub const FILE_NOT_FOUND: u32 = 0x8007_0002;
 pub const VFW_E_UNKNOWN_FILE_TYPE: u32 = 0x8004_0240;
 pub const VFW_E_NO_PALETTE_AVAILABLE: u32 = 0x8004_0220;
+pub const VFW_E_IN_FULLSCREEN_MODE: u32 = 0x8004_023B;
 pub const VFW_E_WRONG_STATE: u32 = 0x8004_0227;
 pub const VFW_S_DUPLICATE_NAME: u32 = 0x0004_022D;
+/// IMediaControl's GetState: the graph's move to the state isn't over.
+pub const VFW_S_STATE_INTERMEDIATE: u32 = 0x0004_0237;
 pub const VFW_S_NO_STOP_TIME: u32 = 0x0004_0270;
+pub const VFW_E_ENUM_OUT_OF_SYNC: u32 = 0x8004_0203;
 pub const VFW_E_NOT_CONNECTED: u32 = 0x8004_0209;
 pub const VFW_E_NO_ACCEPTABLE_TYPES: u32 = 0x8004_0207;
 pub const VFW_E_ALREADY_CONNECTED: u32 = 0x8004_0204;
@@ -262,8 +293,11 @@ pub const VFW_E_BUFFERS_OUTSTANDING: u32 = 0x8004_0210;
 pub const VFW_E_NOT_COMMITTED: u32 = 0x8004_0211;
 pub const VFW_E_SIZENOTSET: u32 = 0x8004_0212;
 pub const VFW_E_NOT_FOUND: u32 = 0x8004_0216;
+pub const VFW_E_NO_COLOR_KEY_SET: u32 = 0x8004_021A;
+pub const VFW_E_NOT_OVERLAY_CONNECTION: u32 = 0x8004_021B;
 pub const VFW_E_NOT_STOPPED: u32 = 0x8004_0224;
 pub const VFW_E_TIMEOUT: u32 = 0x8004_022E;
+pub const VFW_E_NO_ADVISE_SET: u32 = 0x8004_0239;
 pub const VFW_E_SAMPLE_TIME_NOT_SET: u32 = 0x8004_0249;
 pub const VFW_E_MEDIA_TIME_NOT_SET: u32 = 0x8004_0251;
 
@@ -316,13 +350,13 @@ static QUARTZ_APIS: &[Api] = &[
     // IGraphBuilder (IFilterGraph's first).
     method("Graph_AddFilter", 3, filter::add_filter),
     method("Graph_RemoveFilter", 2, filter::remove_filter),
-    method("Graph_EnumFilters", 2, e_notimpl),
+    method("Graph_EnumFilters", 2, filters::enum_filters),
     method("Graph_FindFilterByName", 3, filter::find_filter_by_name),
     method("Graph_ConnectDirect", 4, e_notimpl),
     method("Graph_Reconnect", 2, filter::reconnect),
-    method("Graph_Disconnect", 2, e_notimpl),
+    method("Graph_Disconnect", 2, filter::graph_disconnect),
     method("Graph_SetDefaultSyncSource", 1, s_ok),
-    method("Graph_Connect", 3, e_notimpl),
+    method("Graph_Connect", 3, filter::graph_connect),
     method("Graph_Render", 2, e_notimpl),
     method("Graph_RenderFile", 3, graph::render_file),
     method("Graph_AddSourceFilter", 4, e_notimpl),
@@ -381,9 +415,9 @@ static QUARTZ_APIS: &[Api] = &[
     method("Seeking_GetCapabilities", 2, graph::get_capabilities),
     method("Seeking_CheckCapabilities", 2, graph::check_capabilities),
     method("Seeking_IsFormatSupported", 2, graph::is_format_supported),
-    method("Seeking_QueryPreferredFormat", 2, graph::get_time_format),
+    method("Seeking_QueryPreferredFormat", 2, graph::query_preferred_format),
     method("Seeking_GetTimeFormat", 2, graph::get_time_format),
-    method("Seeking_IsUsingTimeFormat", 2, graph::is_format_supported),
+    method("Seeking_IsUsingTimeFormat", 2, graph::is_using_time_format),
     method("Seeking_SetTimeFormat", 2, graph::set_time_format),
     method("Seeking_GetDuration", 2, graph::get_duration),
     method("Seeking_GetStopPosition", 2, graph::get_stop_position),
@@ -529,7 +563,7 @@ static QUARTZ_APIS: &[Api] = &[
     method("Decoder_GetState", 3, filter::decoder_get_state),
     method("Decoder_SetSyncSource", 2, s_ok),
     method("Decoder_GetSyncSource", 2, filter::decoder_get_sync_source),
-    method("Decoder_EnumPins", 2, e_notimpl),
+    method("Decoder_EnumPins", 2, filter::decoder_enum_pins),
     method("Decoder_FindPin", 3, filter::decoder_find_pin),
     method(
         "Decoder_QueryFilterInfo",
@@ -640,6 +674,92 @@ static QUARTZ_APIS: &[Api] = &[
     method("Device_IsSystemMoniker", 2, device::is_system_moniker),
     method("Bag_Read", 4, device::bag_read),
     method("Bag_Write", 3, device::bag_write),
+    method("Mapper1_RegisterFilter", 7, mapper1::register_filter),
+    method(
+        "Mapper1_RegisterFilterInstance",
+        7,
+        mapper1::register_filter_instance,
+    ),
+    method("Mapper1_RegisterPin", 15, mapper1::register_pin),
+    method("Mapper1_RegisterPinType", 14, mapper1::register_pin_type),
+    method("Mapper1_UnregisterFilter", 5, mapper1::unregister_filter),
+    method(
+        "Mapper1_UnregisterFilterInstance",
+        5,
+        mapper1::unregister_filter_instance,
+    ),
+    method("Mapper1_UnregisterPin", 6, mapper1::unregister_pin),
+    method("Mapper1_EnumMatchingFilters", 22, mapper1::enum_matching_filters),
+    // The video renderer a graph shows a film through (renderer.rs): its
+    // IBaseFilter, its input pin's IPin and their enumerator.
+    method("Renderer_GetClassID", 2, renderer::get_class_id),
+    method("Renderer_Stop", 1, s_ok),
+    method("Renderer_Pause", 1, s_ok),
+    method("Renderer_Run", 3, s_ok),
+    method("Renderer_GetState", 3, renderer::get_state),
+    method("Renderer_SetSyncSource", 2, s_ok),
+    method("Renderer_GetSyncSource", 2, renderer::get_sync_source),
+    method("Renderer_EnumPins", 2, renderer::enum_pins),
+    method("Renderer_FindPin", 3, renderer::find_pin),
+    method("Renderer_QueryFilterInfo", 2, renderer::query_filter_info),
+    method("Renderer_JoinFilterGraph", 3, s_ok),
+    method("Renderer_QueryVendorInfo", 2, e_notimpl),
+    method("RendererPin_Connect", 3, e_unexpected),
+    method("RendererPin_ReceiveConnection", 3, e_notimpl),
+    method("RendererPin_Disconnect", 1, renderer::pin_disconnect),
+    method("RendererPin_ConnectedTo", 2, renderer::pin_connected_to),
+    method(
+        "RendererPin_ConnectionMediaType",
+        2,
+        renderer::pin_connection_media_type,
+    ),
+    method("RendererPin_QueryPinInfo", 2, renderer::pin_query_pin_info),
+    method(
+        "RendererPin_QueryDirection",
+        2,
+        renderer::pin_query_direction,
+    ),
+    method("RendererPin_QueryId", 2, renderer::pin_query_id),
+    method("RendererPin_QueryAccept", 2, s_false),
+    method("RendererPin_EnumMediaTypes", 2, e_notimpl),
+    method("RendererPin_QueryInternalConnections", 3, e_notimpl),
+    method("RendererPin_EndOfStream", 1, s_ok),
+    method("RendererPin_BeginFlush", 1, s_ok),
+    method("RendererPin_EndFlush", 1, s_ok),
+    method("RendererPin_NewSegment", 7, s_ok),
+    method("PinEnum_Next", 4, renderer::enum_next),
+    method("PinEnum_Skip", 2, renderer::enum_skip),
+    method("PinEnum_Reset", 1, renderer::enum_reset),
+    method("PinEnum_Clone", 2, renderer::enum_clone),
+    // IFilterMapper::EnumMatchingFilters' IEnumRegFilters.
+    method("RegEnum_Next", 4, mapper1::reg_enum_next),
+    method("RegEnum_Skip", 2, mapper1::reg_enum_skip),
+    method("RegEnum_Reset", 1, mapper1::reg_enum_reset),
+    method("RegEnum_Clone", 2, mapper1::reg_enum_clone),
+    // The IEnumFilters of a graph (filters.rs), and the video renderer's
+    // input pin's IOverlay.
+    method("FilterEnum_Next", 4, filters::enum_next),
+    method("FilterEnum_Skip", 2, filters::enum_skip),
+    method("FilterEnum_Reset", 1, filters::enum_reset),
+    method("FilterEnum_Clone", 2, filters::enum_clone),
+    method("Overlay_GetPalette", 3, renderer::overlay_get_palette),
+    method("Overlay_SetPalette", 3, renderer::overlay_set_palette),
+    method(
+        "Overlay_GetDefaultColorKey",
+        2,
+        renderer::overlay_get_default_color_key,
+    ),
+    method("Overlay_GetColorKey", 2, renderer::overlay_get_color_key),
+    method("Overlay_SetColorKey", 2, renderer::overlay_set_color_key),
+    method("Overlay_GetWindowHandle", 2, renderer::overlay_get_window),
+    method("Overlay_GetClipList", 4, renderer::overlay_get_clip_list),
+    method(
+        "Overlay_GetVideoPosition",
+        3,
+        renderer::overlay_get_video_position,
+    ),
+    method("Overlay_Advise", 3, renderer::overlay_advise),
+    method("Overlay_Unadvise", 1, renderer::overlay_unadvise),
 ];
 
 static QUARTZ_VTABLES: &[Vtable] = &[
@@ -954,6 +1074,98 @@ static QUARTZ_VTABLES: &[Vtable] = &[
         name: "IPropertyBag",
         methods: unknown!["Bag_Read", "Bag_Write"],
     },
+    Vtable {
+        name: "IFilterMapper",
+        methods: unknown![
+            "Mapper1_RegisterFilter",
+            "Mapper1_RegisterFilterInstance",
+            "Mapper1_RegisterPin",
+            "Mapper1_RegisterPinType",
+            "Mapper1_UnregisterFilter",
+            "Mapper1_UnregisterFilterInstance",
+            "Mapper1_UnregisterPin",
+            "Mapper1_EnumMatchingFilters",
+        ],
+    },
+    Vtable {
+        name: "IBaseFilter (video renderer)",
+        methods: unknown![
+            "Renderer_GetClassID",
+            "Renderer_Stop",
+            "Renderer_Pause",
+            "Renderer_Run",
+            "Renderer_GetState",
+            "Renderer_SetSyncSource",
+            "Renderer_GetSyncSource",
+            "Renderer_EnumPins",
+            "Renderer_FindPin",
+            "Renderer_QueryFilterInfo",
+            "Renderer_JoinFilterGraph",
+            "Renderer_QueryVendorInfo",
+        ],
+    },
+    Vtable {
+        name: "IPin (video renderer)",
+        methods: unknown![
+            "RendererPin_Connect",
+            "RendererPin_ReceiveConnection",
+            "RendererPin_Disconnect",
+            "RendererPin_ConnectedTo",
+            "RendererPin_ConnectionMediaType",
+            "RendererPin_QueryPinInfo",
+            "RendererPin_QueryDirection",
+            "RendererPin_QueryId",
+            "RendererPin_QueryAccept",
+            "RendererPin_EnumMediaTypes",
+            "RendererPin_QueryInternalConnections",
+            "RendererPin_EndOfStream",
+            "RendererPin_BeginFlush",
+            "RendererPin_EndFlush",
+            "RendererPin_NewSegment",
+        ],
+    },
+    Vtable {
+        name: "IEnumPins",
+        methods: unknown![
+            "PinEnum_Next",
+            "PinEnum_Skip",
+            "PinEnum_Reset",
+            "PinEnum_Clone",
+        ],
+    },
+    Vtable {
+        name: "IEnumRegFilters",
+        methods: unknown![
+            "RegEnum_Next",
+            "RegEnum_Skip",
+            "RegEnum_Reset",
+            "RegEnum_Clone",
+        ],
+    },
+    Vtable {
+        name: "IEnumFilters",
+        methods: unknown![
+            "FilterEnum_Next",
+            "FilterEnum_Skip",
+            "FilterEnum_Reset",
+            "FilterEnum_Clone",
+        ],
+    },
+    Vtable {
+        name: "IOverlay",
+        methods: unknown![
+            "Overlay_GetPalette",
+            "Overlay_SetPalette",
+            "Overlay_GetDefaultColorKey",
+            "Overlay_GetColorKey",
+            "Overlay_SetColorKey",
+            "Overlay_GetWindowHandle",
+            "Overlay_GetClipList",
+            "Overlay_GetVideoPosition",
+            "Overlay_Advise",
+            "Overlay_Unadvise",
+        ],
+    },
 ];
 
 /// AMSTREAM.DLL's functions. Append only (see `stubs`).
@@ -1147,6 +1359,13 @@ pub const TYPE_ENUM: Iface = Iface(D_QUARTZ, 15);
 pub const MAPPER: Iface = Iface(D_QUARTZ, 16);
 pub const DEVICE_MONIKER: Iface = Iface(D_QUARTZ, 17);
 pub const PROPERTY_BAG: Iface = Iface(D_QUARTZ, 18);
+pub const MAPPER1: Iface = Iface(D_QUARTZ, 19);
+pub const RENDERER: Iface = Iface(D_QUARTZ, 20);
+pub const RENDERER_PIN: Iface = Iface(D_QUARTZ, 21);
+pub const PIN_ENUM: Iface = Iface(D_QUARTZ, 22);
+pub const REG_ENUM: Iface = Iface(D_QUARTZ, 23);
+pub const FILTER_ENUM: Iface = Iface(D_QUARTZ, 24);
+pub const OVERLAY: Iface = Iface(D_QUARTZ, 25);
 pub const MULTI_STREAM: Iface = Iface(D_AMSTREAM, 0);
 pub const DD_STREAM: Iface = Iface(D_AMSTREAM, 1);
 pub const AUDIO_STREAM: Iface = Iface(D_AMSTREAM, 2);
@@ -1179,6 +1398,12 @@ pub static CLASSES: &[com::Class] = &[
         dll: "QUARTZ.DLL",
         name: "System Clock",
         create: sample::create_clock,
+    },
+    com::Class {
+        clsid: CLSID_FILTER_MAPPER,
+        dll: "QUARTZ.DLL",
+        name: "Filter Mapper",
+        create: mapper::create,
     },
     com::Class {
         clsid: CLSID_FILTER_MAPPER2,
@@ -1236,6 +1461,15 @@ pub enum Kind {
     Allocator { a: sample::Allocator },
     MediaSample { s: sample::MediaSample },
     Clock { c: sample::Clock },
+    /// The video renderer of a graph that shows a film in its device's
+    /// window, its input pin, and an enumerator of that pin.
+    Renderer { r: renderer::Renderer },
+    RendererPin { p: renderer::RendererPin },
+    PinEnum { e: renderer::PinEnum },
+    /// IFilterMapper::EnumMatchingFilters' enumerator.
+    RegEnum { e: mapper1::RegEnum },
+    /// IFilterGraph::EnumFilters' enumerator.
+    FilterEnum { e: filters::FilterEnum },
 }
 
 impl Default for Kind {
@@ -1263,6 +1497,11 @@ impl Kind {
                 (IID_IBASIC_VIDEO, BASIC_VIDEO),
                 (IID_IBASIC_AUDIO, BASIC_AUDIO),
                 (IID_IMEDIA_EVENT_SINK, EVENT_SINK),
+                // The graph has the filter mapper's interfaces, as
+                // Windows 98 SE's aggregates a mapper, whose IUnknown is
+                // the graph's (`tests/win32/data/win98-graph-renderer.txt`).
+                (IID_IFILTER_MAPPER2, MAPPER),
+                (IID_IFILTER_MAPPER, MAPPER1),
             ],
             Kind::Decoder { .. } => &[
                 (IID_IBASE_FILTER, DECODER),
@@ -1297,13 +1536,27 @@ impl Kind {
                 (IID_ISTREAM_SAMPLE, AUDIO_SAMPLE),
                 (IID_IAUDIO_STREAM_SAMPLE, AUDIO_SAMPLE),
             ],
-            Kind::Mapper {} => &[(IID_IFILTER_MAPPER2, MAPPER)],
+            Kind::Mapper {} => &[
+                (IID_IFILTER_MAPPER2, MAPPER),
+                (IID_IFILTER_MAPPER, MAPPER1),
+            ],
             Kind::Device { .. } => &[
                 (IID_IMONIKER, DEVICE_MONIKER),
                 (IID_IPERSIST_STREAM, DEVICE_MONIKER),
                 (IID_IPERSIST, DEVICE_MONIKER),
             ],
             Kind::Bag { .. } => &[(device::IID_IPROPERTY_BAG, PROPERTY_BAG)],
+            Kind::Renderer { .. } => &[
+                (IID_IBASE_FILTER, RENDERER),
+                (IID_IMEDIA_FILTER, RENDERER),
+                (IID_IPERSIST, RENDERER),
+                (IID_IVIDEO_WINDOW, VIDEO_WINDOW),
+                (IID_IBASIC_VIDEO, BASIC_VIDEO),
+            ],
+            Kind::RendererPin { .. } => &[(IID_IPIN, RENDERER_PIN), (IID_IOVERLAY, OVERLAY)],
+            Kind::PinEnum { .. } => &[(IID_IENUM_PINS, PIN_ENUM)],
+            Kind::RegEnum { .. } => &[(IID_IENUM_REG_FILTERS, REG_ENUM)],
+            Kind::FilterEnum { .. } => &[(IID_IENUM_FILTERS, FILTER_ENUM)],
             Kind::AudioData { .. } => &[
                 (IID_IAUDIO_DATA, AUDIO_DATA),
                 (IID_IMEMORY_DATA, AUDIO_DATA),
@@ -1398,6 +1651,15 @@ pub fn drop_ref(cpu: &mut Cpu, id: u32) -> u32 {
         }
         Kind::Allocator { .. } => sample::free_allocator(cpu, id),
         Kind::Clock { .. } => sample::close_clock(cpu, id),
+        Kind::PinEnum { e } => {
+            let pin = e.pin;
+            renderer::enum_closed(cpu, pin);
+        }
+        // The renderer's filter lets go of its pin.
+        Kind::Renderer { r } => {
+            let pin = r.pin;
+            drop_ref(cpu, pin);
+        }
         _ => {}
     }
     let s = state(cpu);
@@ -1532,9 +1794,18 @@ pub fn process_ended(cpu: &mut Cpu, pid: u32) {
         })
         .filter(|&e| e != 0)
         .collect();
+    // A film that covered the screen had the mouse pointer hidden.
+    let covered = state(cpu).objects.iter().any(|o| {
+        o.pid == pid
+            && matches!(&o.kind, Kind::Graph { g }
+                if g.full_screen.as_ref().is_some_and(|s| s.on))
+    });
     state(cpu).objects.retain(|o| o.pid != pid);
     for e in events {
         super::object::objects(cpu).release(e);
+    }
+    if covered {
+        graph::show_pointer(cpu);
     }
 }
 
@@ -1555,7 +1826,7 @@ pub fn poll(cpu: &mut Cpu, pid: u32, now: u64) {
 /// or its clocks an advise.
 pub fn next_due(cpu: &Cpu, pid: Option<u32>) -> Option<u64> {
     let s = &cpu.bus.win32.dshow;
-    [stream::next_due(s, pid), sample::next_due(s, pid)]
+    [stream::next_due(s, pid), sample::next_due(s, crate::idle::uptime_ms(cpu), pid)]
         .into_iter()
         .flatten()
         .min()
@@ -1628,6 +1899,10 @@ fn e_notimpl(_: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(E_NOTIMPL)
 }
 
+fn s_false(_: &mut Cpu, _: &[u32]) -> Option<u32> {
+    Some(S_FALSE)
+}
+
 fn e_unexpected(_: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(E_UNEXPECTED)
 }
@@ -1663,10 +1938,16 @@ fn release(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(id) = object_of(cpu, args[0]) else {
         return Some(0);
     };
-    // A graph's last reference: the program's filters in it are told
-    // first, which calls into the program.
-    if state(cpu).get(id).is_some_and(|o| o.refs == 1) && filter::has_filters(cpu, id) {
-        return filter::close(cpu, id);
+    // A graph's last reference: its video window is destroyed, and the
+    // program's filters in it are told before it goes. Both call into
+    // the program (`graph::release_last`).
+    if state(cpu).get(id).is_some_and(|o| o.refs == 1) {
+        if graph::graph(cpu, id).is_some() {
+            return graph::release_last(cpu, id);
+        }
+        if stream::needs_guest_release(cpu, id) {
+            return stream::release_last(cpu, id);
+        }
     }
     Some(drop_ref(cpu, id))
 }
@@ -1724,5 +2005,10 @@ super::state_variants!(Kind {
     Mapper {},
     Device { category, instance },
     Bag { category, instance },
+    Renderer { r },
+    RendererPin { p },
+    PinEnum { e },
+    RegEnum { e },
+    FilterEnum { e },
 });
 crate::state_fields!(State { objects, last_id });

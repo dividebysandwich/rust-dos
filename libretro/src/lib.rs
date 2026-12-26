@@ -20,6 +20,11 @@ mod options;
 mod state;
 mod vfs;
 
+// As the rust-dos program has it on musl (rust-dos's src/main.rs).
+#[cfg(all(target_env = "musl", feature = "mimalloc"))]
+#[global_allocator]
+static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 use std::cell::{Cell, RefCell};
 use std::ffi::{CStr, CString, c_char, c_void};
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -183,6 +188,18 @@ fn set_callbacks(f: impl FnOnce(&mut Callbacks)) {
 
 pub(crate) fn take_keys() -> Vec<KeyEvent> {
     KEYS.with(|keys| std::mem::take(&mut *keys.borrow_mut()))
+}
+
+/// The built-in Windows' version, desktop depth and desktop size the
+/// machine gives the programs that start next, for the tests: what a game
+/// profile's `windows_version`, `windows_color_depth` and
+/// `windows_resolution` set.
+#[doc(hidden)]
+pub fn win32_setup() -> Option<String> {
+    with_core(|core| {
+        let w = &core.m.cpu.bus.win32;
+        format!("{:?} {:?} {:?}", w.version, w.depth, w.desktop)
+    })
 }
 
 /// Run `f` on the machine, if there is one and it isn't busy. A panic in
@@ -486,14 +503,15 @@ pub unsafe extern "C" fn retro_load_game(game: *const retro_game_info) -> bool {
         }
     };
     core.ports = PORTS.with(Cell::get);
-    // The 3dfx card's OpenGL renderer draws with the frontend's OpenGL.
-    if core.m.settings.voodoo_renderer() == rust_dos::voodoo::Renderer::OpenGl {
+    // The 3dfx card's and the ToadForce's OpenGL renderers draw with the
+    // frontend's OpenGL.
+    if core.opengl {
         if gl::request(&cb) {
             core.hardware_rendering();
         } else {
             cb.log(
                 RETRO_LOG_WARN,
-                "The frontend has no OpenGL 3 or OpenGL ES 3 for the 3dfx card: the software renderer draws it",
+                "The frontend has no OpenGL 3 or OpenGL ES 3 for the 3dfx card or the ToadForce: the software renderer draws it",
             );
         }
     }

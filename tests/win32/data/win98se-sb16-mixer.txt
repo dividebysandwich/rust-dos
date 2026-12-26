@@ -1,0 +1,144 @@
+== start: Windows 4.10 build 2222 platform 1
+mixerGetNumDevs 1
+caps: result 0 mid 2 pid 409 version 0425 name "SB16 Mixer [220]" support 00000000 destinations 3
+mixerOpen: result 0
+destination 0: result 0 dest 0 source 4294967295 id FFFF0000 flags 00000001 user 00000000 component 4 channels 2 connections 6 controls 5 short "Vol" name "Volume Control" target 5 device 5 mid 2 pid 404 version 0425 tname "SB16 Aux: Master [220]"
+ controls of FFFF0000: result 0
+ control 0: id 00000015 type 50030002 flags 00000000 items 0 short "Bass" name "Master Bass Level" min 00000000 max 0000FFFF steps 16
+  value: result 0 channels 2 items 0: 00008000 00008000
+ control 1: id 00000016 type 50030003 flags 00000000 items 0 short "Treble" name "Master Treble Level" min 00000000 max 0000FFFF steps 16
+  value: result 0 channels 2 items 0: 00008000 00008000
+ control 2: id 00000019 type 30030000 flags 00000000 items 0 short "Playback Gain" name "Playback Gain Control" min 00000000 max 00000003 steps 4
+  value: result 0 channels 2 items 0: 00000001 00000001
+ control 3: id 00000022 type 50030001 flags 00000000 items 0 short "Master Vol" name "Master Volume Level" min 00000000 max 0000FFFF steps 32
+  value: result 0 channels 2 items 0: 00008000 00008000
+ control 4: id 0000002D type 20010002 flags 00000001 items 0 short "Master Mute" name "Master Mute" min 00000000 max 00000001 steps 0
+  value: result 0 channels 1 items 0: 00000000
+source 0 of 0: result 0 dest 0 source 0 id 00000000 flags 80000000 user 00000000 component 1008 channels 2 connections 0 controls 3 short "Wave" name "Wave" target 1 device 0 mid 2 pid 104 version 0425 tname "SB16 Wave Out [220]"
+ controls of 00000000: result 0
+ control 0: id 00000014 type 10020001 flags 00000000 items 0 short "Wave Meter" name "Wave Output Meter" min FFFF8000 max 00007FFF steps 0
+  value: result 0 channels 2 items 0: 00000000 00000000
+ control 1: id 0000001D type 50030001 flags 00000000 items 0 short "Wave Vol" name "Wave Output Volume Level" min 00000000 max 0000FFFF steps 32
+  value: result 0 channels 2 items 0: 00008000 00008000
+ control 2: id 00000028 type 20010002 flags 00000001 items 0 short "Wave Mute" name "Wave Out Mute" min 00000000 max 00000001 steps 0
+  value: result 0 channels 1 items 0: 00000000
+source 1 of 0: result 0 dest 0 source 1 id 00010000 flags 80000000 user 00000000 component 1004 channels 2 connections 0 controls 1 short "MIDI" name "MIDI" target 3 device 1 mid 2 pid 302 version 0425 tname "Creative Music Synth [220]"
+ controls of 00010000: result 0
+ control 0: id 0000001E type 50030001 flags 00000000 items 0 short "MIDI Vol" name "MIDI Volume Level" min 00000000 max 0000FFFF steps 32
+  value: result 0 channels 2 items 0: 00008000 00008000
+source 2 of 0: result 0 dest 0 source 2 id 00020000 flags 80000000 user 00000000 component 1005 channels 2 connections 0 controls 2 short "CD" name "CD Audio" target 5 device 2 mid 2 pid 401 version 0425 tname "SB16 Aux: CD [220]"
+ controls of 00020000: result 0
+ control 0: id 0000001F type 50030001 flags 00000000 items 0 short "CD Vol" name "CD Audio Volume Level" min 00000000 max 0000FFFF steps 32
+  value: result 0 channels 2 items 0: 00008000 00008000
+ control 1: id 0000002A type 20010002 flags 00000001 items 0 short "CD Mute" name "CD Audio Mute" min 00000000 max 00000001 steps 0
+  value: result 0 channels 1 items 0: 00000000
+source 3 of 0: result 0 dest 0 source 3 id 00030000 flags 80000000 user 00000000 component 1002 channels 2 connections 0 controls 2 short "Line" name "Line-In" target 5 device 3 mid 2 pid 402 version 0425 tname "SB16 Aux: Line-In [220]"
+ controls of 00030000: result 0
+ control 0: id 00000020 type 50030001 flags 00000000 items 0 short "Line Vol" name "Line-In Volume Level" min 00000000 max 0000FFFF steps 32
+  value: result 0 channels 2 items 0: 00008000 00008000
+ control 1: id 0000002B type 20010002 flags 00000001 items 0 short "Line-In Mute" name "Line-In Mute" min 00000000 max 00000001 steps 0
+  value: result 0 channels 1 items 0: 00000001
+source 4 of 0: result 0 dest 0 source 4 id 00040000 flags 80000000 user 00000000 component 1003 channels 1 connections 0 controls 2 short "Mic" name "Microphone" target 5 device 4 mid 2 pid 403 version 0425 tname "SB16 Aux: Mic [220]"
+ controls of 00040000: result 0
+ control 0: id 00000021 type 50030001 flags 00000000 items 0 short "Mic Vol" name "Microphone Volume Level" min 00000000 max 0000FFFF steps 32
+  value: result 0 channels 1 items 0: 00008000
+ control 1: id 0000002C type 20010002 flags 00000001 items 0 short "Mic Mute" name "Microphone Mute" min 00000000 max 00000001 steps 0
+  value: result 0 channels 1 items 0: 00000001
+source 5 of 0: result 0 dest 0 source 5 id 00050000 flags 80000000 user 00000000 component 1007 channels 1 connections 0 controls 2 short "PC Spk" name "PC Speaker" target 5 device 6 mid 2 pid 405 version 0425 tname "SB16 Aux: PC Speaker [220]"
+ controls of 00050000: result 0
+ control 0: id 00000023 type 50030001 flags 00000000 items 0 short "PC Spk Vol" name "PC Speaker Volume Level" min 00000000 max 0000FFFF steps 4
+  value: result 0 channels 1 items 0: 00008000
+ control 1: id 0000002E type 20010002 flags 00000001 items 0 short "PC Spk Mute" name "PC Speaker Mute" min 00000000 max 00000001 steps 0
+  value: result 0 channels 1 items 0: 00000001
+destination 1: result 0 dest 1 source 4294967295 id FFFF0001 flags 00000001 user 00000000 component 7 channels 2 connections 4 controls 3 short "Rec" name "Recording Control" target 2 device 0 mid 2 pid 4 version 0425 tname "SB16 Wave In [220]"
+ controls of FFFF0001: result 0
+ control 0: id 00000000 type 71010001 flags 00000003 items 4 short "Recording Src" name "Recording Input Source" min 00000000 max 00000003 steps 4
+  value: result 0 channels 1 items 4: 00000001 00000001 00000001 00000001
+  items: result 0
+  item 0: param1 00000001 param2 00001004 name "MIDI"
+  item 1: param1 00010001 param2 00001005 name "CD Audio"
+  item 2: param1 00020001 param2 00001002 name "Line-In"
+  item 3: param1 00030001 param2 00001003 name "Microphone"
+ control 1: id 00000012 type 10020001 flags 00000000 items 0 short "Recording Meter" name "Recording Input Meter" min FFFF8000 max 00007FFF steps 0
+  value: result 0 channels 2 items 0: 00000000 00000000
+ control 2: id 00000017 type 30030000 flags 00000000 items 0 short "Recording Gain" name "Recording Gain Control" min 00000000 max 00000003 steps 4
+  value: result 0 channels 2 items 0: 00000001 00000001
+source 0 of 1: result 0 dest 1 source 0 id 00000001 flags 80000001 user 00000000 component 1004 channels 2 connections 0 controls 1 short "MIDI" name "MIDI" target 3 device 1 mid 2 pid 302 version 0425 tname "Creative Music Synth [220]"
+ controls of 00000001: result 0
+ control 0: id 00000002 type 50030001 flags 00000000 items 0 short "MIDI Input" name "MIDI Input Level" min 00000000 max 0000FFFF steps 32
+  value: result 0 channels 2 items 0: 00008000 00008000
+source 1 of 1: result 0 dest 1 source 1 id 00010001 flags 80000001 user 00000000 component 1005 channels 2 connections 0 controls 1 short "CD" name "CD Audio" target 5 device 2 mid 2 pid 401 version 0425 tname "SB16 Aux: CD [220]"
+ controls of 00010001: result 0
+ control 0: id 00000003 type 50030001 flags 00000000 items 0 short "CD Input" name "CD Audio Input Level" min 00000000 max 0000FFFF steps 32
+  value: result 0 channels 2 items 0: 00008000 00008000
+source 2 of 1: result 0 dest 1 source 2 id 00020001 flags 80000001 user 00000000 component 1002 channels 2 connections 0 controls 1 short "Line" name "Line-In" target 5 device 3 mid 2 pid 402 version 0425 tname "SB16 Aux: Line-In [220]"
+ controls of 00020001: result 0
+ control 0: id 00000004 type 50030001 flags 00000000 items 0 short "Line Input" name "Line-In Input Level" min 00000000 max 0000FFFF steps 32
+  value: result 0 channels 2 items 0: 00008000 00008000
+source 3 of 1: result 0 dest 1 source 3 id 00030001 flags 80000001 user 00000000 component 1003 channels 1 connections 0 controls 2 short "Mic" name "Microphone" target 5 device 4 mid 2 pid 403 version 0425 tname "SB16 Aux: Mic [220]"
+ controls of 00030001: result 0
+ control 0: id 00000005 type 50030001 flags 00000000 items 0 short "Mic Input" name "Microphone Input Level" min 00000000 max 0000FFFF steps 32
+  value: result 0 channels 1 items 0: 00008000
+ control 1: id 0000001B type 20010001 flags 00000001 items 0 short "MicGain" name "Microphone Gain Control" min 00000000 max 00000001 steps 0
+  value: result 0 channels 1 items 0: 00000000
+destination 2: result 0 dest 2 source 4294967295 id FFFF0002 flags 00000001 user 00000001 component 8 channels 2 connections 4 controls 3 short "Voice" name "Voice Commands" target 2 device 0 mid 2 pid 4 version 0425 tname "SB16 Wave In [220]"
+ controls of FFFF0002: result 0
+ control 0: id 00000001 type 71010001 flags 00000003 items 4 short "Voice Src" name "Voice Input Source" min 00000000 max 00000003 steps 4
+  value: result 0 channels 1 items 4: 00000001 00000001 00000001 00000001
+  items: result 0
+  item 0: param1 00000002 param2 00001004 name "MIDI"
+  item 1: param1 00010002 param2 00001005 name "CD Audio"
+  item 2: param1 00020002 param2 00001002 name "Line-In"
+  item 3: param1 00030002 param2 00001003 name "Microphone"
+ control 1: id 00000013 type 10020001 flags 00000000 items 0 short "Voice Meter" name "Voice Input Meter" min FFFF8000 max 00007FFF steps 0
+  value: result 0 channels 2 items 0: 00000000 00000000
+ control 2: id 00000018 type 30030000 flags 00000000 items 0 short "Voice Gain" name "Voice Gain Control" min 00000000 max 00000003 steps 4
+  value: result 0 channels 2 items 0: 00000001 00000001
+source 0 of 2: result 0 dest 2 source 0 id 00000002 flags 80000001 user 00000000 component 1004 channels 2 connections 0 controls 1 short "MIDI" name "MIDI" target 3 device 1 mid 2 pid 302 version 0425 tname "Creative Music Synth [220]"
+ controls of 00000002: result 0
+ control 0: id 0000000A type 50030001 flags 00000000 items 0 short "MIDI Input" name "MIDI Input Level" min 00000000 max 0000FFFF steps 32
+  value: result 0 channels 2 items 0: 00008000 00008000
+source 1 of 2: result 0 dest 2 source 1 id 00010002 flags 80000001 user 00000000 component 1005 channels 2 connections 0 controls 1 short "CD" name "CD Audio" target 5 device 2 mid 2 pid 401 version 0425 tname "SB16 Aux: CD [220]"
+ controls of 00010002: result 0
+ control 0: id 0000000B type 50030001 flags 00000000 items 0 short "CD Input" name "CD Audio Input Level" min 00000000 max 0000FFFF steps 32
+  value: result 0 channels 2 items 0: 00008000 00008000
+source 2 of 2: result 0 dest 2 source 2 id 00020002 flags 80000001 user 00000000 component 1002 channels 2 connections 0 controls 1 short "Line" name "Line-In" target 5 device 3 mid 2 pid 402 version 0425 tname "SB16 Aux: Line-In [220]"
+ controls of 00020002: result 0
+ control 0: id 0000000C type 50030001 flags 00000000 items 0 short "Line Input" name "Line-In Input Level" min 00000000 max 0000FFFF steps 32
+  value: result 0 channels 2 items 0: 00008000 00008000
+source 3 of 2: result 0 dest 2 source 3 id 00030002 flags 80000001 user 00000000 component 1003 channels 1 connections 0 controls 2 short "Mic" name "Microphone" target 5 device 4 mid 2 pid 403 version 0425 tname "SB16 Aux: Mic [220]"
+ controls of 00030002: result 0
+ control 0: id 0000000D type 50030001 flags 00000000 items 0 short "Mic Input" name "Microphone Input Level" min 00000000 max 0000FFFF steps 32
+  value: result 0 channels 1 items 0: 00008000
+ control 1: id 0000001C type 20010001 flags 00000001 items 0 short "MicGain" name "Microphone Gain Control" min 00000000 max 00000001 steps 0
+  value: result 0 channels 1 items 0: 00000000
+component 0: result 1024
+component 1: result 1024
+component 2: result 1024
+component 3: result 1024
+component 4: result 0 dest 0 source 4294967295 id FFFF0000 flags 00000001 user 00000000 component 4 channels 2 connections 6 controls 5 short "Vol" name "Volume Control" target 5 device 5 mid 2 pid 404 version 0425 tname "SB16 Aux: Master [220]"
+component 5: result 1024
+component 6: result 1024
+component 7: result 0 dest 1 source 4294967295 id FFFF0001 flags 00000001 user 00000000 component 7 channels 2 connections 4 controls 3 short "Rec" name "Recording Control" target 2 device 0 mid 2 pid 4 version 0425 tname "SB16 Wave In [220]"
+component 8: result 0 dest 2 source 4294967295 id FFFF0002 flags 00000001 user 00000001 component 8 channels 2 connections 4 controls 3 short "Voice" name "Voice Commands" target 2 device 0 mid 2 pid 4 version 0425 tname "SB16 Wave In [220]"
+component 1000: result 1024
+component 1001: result 1024
+component 1002: result 0 dest 0 source 3 id 00030000 flags 80000000 user 00000000 component 1002 channels 2 connections 0 controls 2 short "Line" name "Line-In" target 5 device 3 mid 2 pid 402 version 0425 tname "SB16 Aux: Line-In [220]"
+component 1003: result 0 dest 0 source 4 id 00040000 flags 80000000 user 00000000 component 1003 channels 1 connections 0 controls 2 short "Mic" name "Microphone" target 5 device 4 mid 2 pid 403 version 0425 tname "SB16 Aux: Mic [220]"
+component 1004: result 0 dest 0 source 1 id 00010000 flags 80000000 user 00000000 component 1004 channels 2 connections 0 controls 1 short "MIDI" name "MIDI" target 3 device 1 mid 2 pid 302 version 0425 tname "Creative Music Synth [220]"
+component 1005: result 0 dest 0 source 2 id 00020000 flags 80000000 user 00000000 component 1005 channels 2 connections 0 controls 2 short "CD" name "CD Audio" target 5 device 2 mid 2 pid 401 version 0425 tname "SB16 Aux: CD [220]"
+component 1006: result 1024
+component 1007: result 0 dest 0 source 5 id 00050000 flags 80000000 user 00000000 component 1007 channels 1 connections 0 controls 2 short "PC Spk" name "PC Speaker" target 5 device 6 mid 2 pid 405 version 0425 tname "SB16 Aux: PC Speaker [220]"
+component 1008: result 0 dest 0 source 0 id 00000000 flags 80000000 user 00000000 component 1008 channels 2 connections 0 controls 3 short "Wave" name "Wave" target 1 device 0 mid 2 pid 104 version 0425 tname "SB16 Wave Out [220]"
+component 1009: result 1024
+component 100A: result 1024
+mixerClose: result 0
+auxGetNumDevs 7
+aux 0: result 0 mid 2 pid 406 version 0425 name "SB16 Aux: Wave [220]" technology 32 support 00000003 volume: result 0 80008000 mixer: result 6 FFFFFFFF
+aux 1: result 0 mid 2 pid 407 version 0425 name "SB16 Aux: Midi Synth [220]" technology 64 support 00000003 volume: result 0 80008000 mixer: result 6 FFFFFFFF
+aux 2: result 0 mid 2 pid 401 version 0425 name "SB16 Aux: CD [220]" technology 1 support 00000003 volume: result 0 80008000 mixer: result 0 00000000
+aux 3: result 0 mid 2 pid 402 version 0425 name "SB16 Aux: Line-In [220]" technology 2 support 00000003 volume: result 0 80008000 mixer: result 0 00000000
+aux 4: result 0 mid 2 pid 403 version 0425 name "SB16 Aux: Mic [220]" technology 4 support 00000001 volume: result 0 80008000 mixer: result 0 00000000
+aux 5: result 0 mid 2 pid 404 version 0425 name "SB16 Aux: Master [220]" technology 8 support 00000003 volume: result 0 80008000 mixer: result 0 00000000
+aux 6: result 0 mid 2 pid 405 version 0425 name "SB16 Aux: PC Speaker [220]" technology 16 support 00000001 volume: result 0 80008000 mixer: result 0 00000000
+== done

@@ -1,10 +1,12 @@
-//! COM between processes, as InstallShield 6's setup uses it: a class
-//! the registry names a local server for, started with "-Embedding" when
-//! a client asks for it, whose class object and objects the client calls
-//! through proxies; CoTreatAsClass writing the registry's TreatAs key;
-//! the SAFEARRAY functions its engine imports; and a docfile written
-//! and read back. Each runs on the interpreter and on the dynamic
-//! recompiler. The programs are PE files made with rust-dos-pe's
+//! COM between processes, as InstallShield 6's setup uses it: a class the
+//! registry names a local server for, started with "-Embedding" when a
+//! client asks for it, whose class object and objects the client calls
+//! through proxies; an object of one thread's apartment that another thread
+//! calls through a proxy; CoTreatAsClass writing the registry's TreatAs
+//! key; the SAFEARRAY functions its engine imports; a docfile written and
+//! read back; and a class's active object in the Running Object Table, as
+//! Tiberian Sun registers it. Each runs on the interpreter and on the
+//! dynamic recompiler. The programs are PE files made with rust-dos-pe's
 //! builder, their code assembled with iced.
 
 use iced_x86::code_asm::*;
@@ -104,11 +106,18 @@ fn machine(test: &str, core: CoreMode, program: &[u8]) -> Box<Cpu> {
     cpu
 }
 
-/// Run the machine until the program ends.
+/// Run the machine until the program ends, and fail if a fault ended
+/// it.
 fn run_to_exit(cpu: &mut Cpu) {
     for _ in 0..20_000 {
         cpu.bus.start_batch(cpu.bus.clock.icount + 100_000);
         if run_batch(cpu, &mut NoHook, false) == StopReason::ShellReloaded {
+            // A fault ends the program with the exit code 0xFF, which is
+            // also what a program with all of its checks met gives, so
+            // the message the fault prints is what tells them apart.
+            let text = printed(cpu);
+            assert!(!text.contains(" ended: "), "the program faulted: {text}");
+            crate::assert_ended_by_itself(cpu);
             return;
         }
     }
@@ -411,6 +420,208 @@ fn a_local_server_is_started_and_called_from_another_process() {
     });
     for core in CORES {
         let mut cpu = machine("local_server", core, &code);
+        run_to_exit(&mut cpu);
+        assert_eq!(cpu.errorlevel, 0xFF, "{core:?}: {}", printed(&cpu));
+    }
+}
+
+/// An object of a thread's single-threaded apartment, marshalled with
+/// CoMarshalInterThreadInterfaceInStream and unmarshalled in another
+/// thread, is called through a proxy and its method runs in its own
+/// thread; the thread that made it gets the object itself back. Windows
+/// 98 SE does both (`data/win98-sta-marshal.c` and its `.txt`), and
+/// InstallShield 6's engine relies on the first: its user interface
+/// object makes its windows in the thread that runs its methods, which
+/// gets their messages while the main thread copies files (#1477).
+#[test]
+#[ignore = "its program faults: #4033"]
+fn a_method_of_another_apartments_object_runs_in_its_thread() {
+    const WM_QUIT: i32 = 0x12;
+    // 0x00: IID_IDispatch, 0x40: the object's vtable, 0x60: the object,
+    // 0x70: the stream, 0x74: what the main thread unmarshals, 0x78: the
+    // thread GetTypeInfoCount ran in, 0x7C: the main thread, 0x80: the
+    // object's thread, 0x84: the event the object's thread sets when it
+    // has marshalled the object, 0x88: its id, 0x8C: its handle, 0x90: a
+    // MSG, 0xC0: the main thread's own stream, 0xC4: what it unmarshals
+    // from it, 0xC8: the object's references, 0xCC: those it had when
+    // the proxy's Release returned.
+    let mut data = vec![0u8; 0x100];
+    put(&mut data, 0x00, &guid(0x0002_0400));
+    let imports: &[(&str, &[&str])] = &[
+        (
+            "KERNEL32.dll",
+            &[
+                "ExitProcess",
+                "GetCurrentThreadId",
+                "CreateEventA",
+                "CreateThread",
+                "WaitForSingleObject",
+                "SetEvent",
+            ],
+        ),
+        (
+            "OLE32.dll",
+            &[
+                "CoInitialize",
+                "CoUninitialize",
+                "CoMarshalInterThreadInterfaceInStream",
+                "CoGetInterfaceAndReleaseStream",
+            ],
+        ),
+        (
+            "USER32.dll",
+            &["GetMessageA", "DispatchMessageA", "PostThreadMessageA"],
+        ),
+    ];
+    let code = program(imports, &data.clone(), |a, l| {
+        let tid = l.import(1);
+        let (marshal, unmarshal) = (l.import(8), l.import(9));
+        // The vtable and the thread need the code's addresses: it is
+        // assembled once to learn them, then again with them.
+        let code = |a: &mut CodeAssembler, at: [u32; 6]| -> Result<[CodeLabel; 6], IcedError> {
+            let mut thread = a.create_label();
+            let mut query = a.create_label();
+            let mut add_ref = a.create_label();
+            let mut release = a.create_label();
+            let mut count = a.create_label();
+            let mut not_impl = a.create_label();
+
+            a.xor(ebx, ebx)?;
+            for (i, m) in [1, 2, 3, 4, 5, 5, 5].into_iter().enumerate() {
+                a.mov(l.var(0x40 + 4 * i as u32), at[m] as i32)?;
+            }
+            a.mov(l.var(0x60), l.at(0x40))?;
+            a.mov(l.var(0xC8), 1)?;
+            call(a, l.import(6), &[0])?;
+            a.call(tid)?;
+            a.mov(l.var(0x7C), eax)?;
+            call(a, l.import(2), &[0, 0, 0, 0])?;
+            a.mov(l.var(0x84), eax)?;
+            call(a, l.import(3), &[0, 0, at[0] as i32, 0, 0, l.at(0x88)])?;
+            a.mov(l.var(0x8C), eax)?;
+            a.push(-1)?;
+            a.push(l.var(0x84))?;
+            a.call(l.import(4))?;
+            // Another thread's object: a proxy, whose method runs in the
+            // object's thread.
+            a.push(l.at(0x74))?;
+            a.push(l.at(0))?;
+            a.push(l.var(0x70))?;
+            a.call(unmarshal)?;
+            check_eax(a, 0, 0)?;
+            let mut same = a.create_label();
+            a.mov(eax, l.var(0x74))?;
+            a.cmp(eax, l.at(0x60))?;
+            a.je(same)?;
+            a.test(eax, eax)?;
+            a.je(same)?;
+            a.or(ebx, 1 << 1)?;
+            a.set_label(&mut same)?;
+            call_method(a, l.at(0x74), 3, &[l.at(0x78)])?;
+            check_eax(a, 0, 2)?;
+            let mut elsewhere = a.create_label();
+            a.mov(eax, l.var(0x78))?;
+            a.cmp(eax, l.var(0x80))?;
+            a.jne(elsewhere)?;
+            a.or(ebx, 1 << 3)?;
+            a.set_label(&mut elsewhere)?;
+            // The proxy's last Release waits for the object's thread to
+            // release COM's reference.
+            call_method(a, l.at(0x74), 2, &[])?;
+            a.mov(eax, l.var(0xC8))?;
+            a.mov(l.var(0xCC), eax)?;
+            a.push(0)?;
+            a.push(0)?;
+            a.push(WM_QUIT)?;
+            a.push(l.var(0x88))?;
+            a.call(l.import(12))?;
+            a.push(-1)?;
+            a.push(l.var(0x8C))?;
+            a.call(l.import(4))?;
+            // The thread's own object: the object itself.
+            call(a, marshal, &[l.at(0), l.at(0x60), l.at(0xC0)])?;
+            check_eax(a, 0, 4)?;
+            a.push(l.at(0xC4))?;
+            a.push(l.at(0))?;
+            a.push(l.var(0xC0))?;
+            a.call(unmarshal)?;
+            check_eax(a, 0, 5)?;
+            check_var(a, l.var(0xC4), l.at(0x60), 6)?;
+            call_method(a, l.at(0xC4), 2, &[])?;
+            // Every reference COM took went again, and the proxy's had
+            // when its Release returned: 1 each.
+            let mut late = a.create_label();
+            a.mov(eax, l.var(0xCC))?;
+            a.cmp(eax, 1)?;
+            a.jne(late)?;
+            check_var(a, l.var(0xC8), 1, 7)?;
+            a.set_label(&mut late)?;
+            call(a, l.import(7), &[])?;
+            exit(a, l.import(0))?;
+
+            // The object's thread: its apartment, the object marshalled
+            // for the main thread, then messages until WM_QUIT.
+            a.set_label(&mut thread)?;
+            call(a, l.import(6), &[0])?;
+            a.call(tid)?;
+            a.mov(l.var(0x80), eax)?;
+            call(a, marshal, &[l.at(0), l.at(0x60), l.at(0x70)])?;
+            a.push(l.var(0x84))?;
+            a.call(l.import(5))?;
+            let mut pump = a.create_label();
+            let mut done = a.create_label();
+            a.set_label(&mut pump)?;
+            call(a, l.import(10), &[l.at(0x90), 0, 0, 0])?;
+            a.test(eax, eax)?;
+            a.je(done)?;
+            call(a, l.import(11), &[l.at(0x90)])?;
+            a.jmp(pump)?;
+            a.set_label(&mut done)?;
+            call(a, l.import(7), &[])?;
+            a.xor(eax, eax)?;
+            a.ret_1(4)?;
+
+            // QueryInterface(this, iid, out): this, for IDispatch.
+            a.set_label(&mut query)?;
+            a.mov(eax, dword_ptr(esp + 12))?;
+            a.mov(ecx, dword_ptr(esp + 4))?;
+            a.mov(dword_ptr(eax), ecx)?;
+            a.inc(l.var(0xC8))?;
+            method_returning(a, 0, 12)?;
+            // AddRef(this) and Release(this).
+            a.set_label(&mut add_ref)?;
+            a.inc(l.var(0xC8))?;
+            a.mov(eax, l.var(0xC8))?;
+            a.ret_1(4)?;
+            a.set_label(&mut release)?;
+            a.dec(l.var(0xC8))?;
+            a.mov(eax, l.var(0xC8))?;
+            a.ret_1(4)?;
+            // GetTypeInfoCount(this, out): the thread it runs in.
+            a.set_label(&mut count)?;
+            a.call(tid)?;
+            a.mov(ecx, dword_ptr(esp + 8))?;
+            a.mov(dword_ptr(ecx), eax)?;
+            method_returning(a, 0, 8)?;
+            // GetTypeInfo, GetIDsOfNames and Invoke, which aren't called.
+            a.set_label(&mut not_impl)?;
+            a.int3()?;
+            Ok([thread, query, add_ref, release, count, not_impl])
+        };
+        let labels = code(a, [0; 6])?;
+        let ip = (l.data + data.len() as u32).next_multiple_of(0x1000) as u64;
+        let options = iced_x86::BlockEncoderOptions::RETURN_NEW_INSTRUCTION_OFFSETS;
+        let result = a.assemble_options(ip, options)?;
+        let mut at = [0; 6];
+        for (i, label) in labels.iter().enumerate() {
+            at[i] = result.label_ip(label)? as u32;
+        }
+        a.reset();
+        code(a, at)?;
+        Ok(())
+    });
+    for core in CORES {
+        let mut cpu = machine("apartment_thread", core, &code);
         run_to_exit(&mut cpu);
         assert_eq!(cpu.errorlevel, 0xFF, "{core:?}: {}", printed(&cpu));
     }
@@ -935,6 +1146,319 @@ fn type_info_invoke_calls_a_method_by_its_description() {
     }
 }
 
+/// IMaker of the test library derives from IDispatch but isn't dual.
+/// Windows' ITypeInfo::Invoke gives its Make's [retval], an IMaker*, as
+/// VT_DISPATCH (tests/win32/data/win11-invoke-dispatchable.c), which
+/// InstallShield 6's script needs: it asks VariantChangeType for
+/// VT_DISPATCH of what the engine's objects return.
+#[test]
+fn type_info_invoke_returns_a_dispatchable_interface_as_vt_dispatch() {
+    const VT_DISPATCH: i32 = 9;
+    // 0x00: IMaker's IID, 0x10: the library's file, 0x40: the library,
+    // 0x44: IMaker's ITypeInfo, 0x50: the object, 0x60: its vtable,
+    // 0x90: the DISPPARAMS, with no arguments; the result at 0xE0, the
+    // EXCEPINFO at 0xF0.
+    let mut data = vec![0u8; 0x140];
+    let mut iid = 0x1111_1111_u32.to_le_bytes().to_vec();
+    iid.extend([0x22, 0x22, 0x33, 0x33, 0x44, 0x44, 0, 0, 0, 0, 0, 6]);
+    put(&mut data, 0x00, &iid);
+    put(&mut data, 0x10, &wide("C:\\RDMSFT.TLB"));
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.dll", &["ExitProcess"]),
+        ("OLEAUT32.dll", &["LoadTypeLib"]),
+    ];
+    let code = program(imports, &data.clone(), |a, l| {
+        // The vtable needs the methods' addresses: the code is assembled
+        // once to learn them, then again with them.
+        let code = |a: &mut CodeAssembler, at: [u32; 4]| -> Result<[CodeLabel; 4], IcedError> {
+            let mut query = a.create_label();
+            let mut add_ref = a.create_label();
+            let mut not_impl = a.create_label();
+            let mut make = a.create_label();
+
+            a.xor(ebx, ebx)?;
+            call(a, l.import(1), &[l.at(0x10), l.at(0x40)])?;
+            a.mov(esi, eax)?;
+            call_method(a, l.at(0x40), 6, &[l.at(0), l.at(0x44)])?;
+            a.or(eax, esi)?;
+            check_eax(a, 0, 0)?;
+            // IUnknown's, IDispatch's (never called), then Make.
+            for (i, m) in [0, 1, 1, 2, 2, 2, 2, 3].into_iter().enumerate() {
+                a.mov(l.var(0x60 + 4 * i as u32), at[m] as i32)?;
+            }
+            a.mov(l.var(0x50), l.at(0x60))?;
+            // Make as a method, then as InstallShield's script calls it,
+            // a method or a property's get.
+            for (flags, bit) in [(1, 1), (3, 4)] {
+                a.mov(l.var(0xE0), 0)?;
+                a.mov(l.var(0xE8), 0)?;
+                call_method(
+                    a,
+                    l.at(0x44),
+                    11,
+                    &[
+                        l.at(0x50),
+                        1,
+                        flags,
+                        l.at(0x90),
+                        l.at(0xE0),
+                        l.at(0xF0),
+                        l.at(0x110),
+                    ],
+                )?;
+                check_eax(a, 0, bit)?;
+                check_var(a, l.var(0xE0), VT_DISPATCH, bit + 1)?;
+                check_var(a, l.var(0xE8), l.at(0x50), bit + 2)?;
+            }
+            exit(a, l.import(0))?;
+
+            // QueryInterface(this, iid, out).
+            a.set_label(&mut query)?;
+            a.mov(eax, dword_ptr(esp + 12))?;
+            a.mov(ecx, dword_ptr(esp + 4))?;
+            a.mov(dword_ptr(eax), ecx)?;
+            method_returning(a, 0, 12)?;
+            // AddRef(this) and Release(this).
+            a.set_label(&mut add_ref)?;
+            method_returning(a, 1, 4)?;
+            // IDispatch's methods.
+            a.set_label(&mut not_impl)?;
+            method_returning(a, E_NOTIMPL, 4)?;
+            // Make(this, out): the object itself.
+            a.set_label(&mut make)?;
+            a.mov(ecx, dword_ptr(esp + 8))?;
+            a.mov(eax, dword_ptr(esp + 4))?;
+            a.mov(dword_ptr(ecx), eax)?;
+            method_returning(a, 0, 8)?;
+            Ok([query, add_ref, not_impl, make])
+        };
+        let labels = code(a, [0; 4])?;
+        let ip = (l.data + data.len() as u32).next_multiple_of(0x1000) as u64;
+        let options = iced_x86::BlockEncoderOptions::RETURN_NEW_INSTRUCTION_OFFSETS;
+        let result = a.assemble_options(ip, options)?;
+        let mut at = [0; 4];
+        for (i, label) in labels.iter().enumerate() {
+            at[i] = result.label_ip(label)? as u32;
+        }
+        a.reset();
+        code(a, at)?;
+        Ok(())
+    });
+    for core in CORES {
+        let mut cpu = machine("invoke_dispatchable", core, &code);
+        fs::write(
+            "target/test_win32_com_server/invoke_dispatchable/RDMSFT.TLB",
+            include_bytes!("../../src/win32/oleaut32/testdata/rdtest-msft.tlb"),
+        )
+        .unwrap();
+        run_to_exit(&mut cpu);
+        assert_eq!(cpu.errorlevel, 0x7F, "{core:?}: {}", printed(&cpu));
+    }
+}
+
+/// A property get with no parameters, given an argument, is applied to
+/// the object it returns, as Windows 98 SE's ITypeInfo::Invoke does
+/// (fixtures/probe-invoke-propget, whose type library this is): the
+/// object's Invoke gets DISPID_VALUE with the flags and the arguments,
+/// and its result is the call's. A property that isn't an object gives
+/// DISP_E_NOTACOLLECT. InstallShield 6's script reads `Errors(i)` so.
+#[test]
+fn type_info_invoke_applies_a_property_gets_arguments_to_its_object() {
+    const VT_I4: i32 = 3;
+    const DISP_E_NOTACOLLECT: i32 = 0x8002_0011_u32 as i32;
+    // 0x00: IOuter's IID, 0x10: the library's file, 0x40: the library,
+    // 0x44: IOuter's ITypeInfo, 0x50: the outer object, 0x60: its
+    // vtable, 0x80: the inner object, 0x84: its vtable, 0xC0: the
+    // DISPPARAMS with one argument, 0xD0: the argument (VT_I4 5), 0xE0:
+    // the result, 0xF0: the EXCEPINFO, 0x110: argerr; what the inner
+    // Invoke got: 0x120: the DISPID, 0x124: the flags, 0x128: the IID's
+    // dwords ORed, 0x12C: the locale, 0x130: whether the result was the
+    // caller's (0) or not (1).
+    let mut data = vec![0u8; 0x140];
+    let mut iid = 0x6c1d_6d10_u32.to_le_bytes().to_vec();
+    iid.extend([
+        0x8a, 0x2b, 0x1d, 0x4e, 0x9b, 0x31, 0x5a, 0x77, 0x10, 0x42, 0x13, 0x01,
+    ]);
+    put(&mut data, 0x00, &iid);
+    put(&mut data, 0x10, &wide("C:\\PROPGET.TLB"));
+    put(&mut data, 0xD0, &[3, 0, 0, 0, 0, 0, 0, 0, 5, 0, 0, 0]);
+    put(&mut data, 0x120, &[0xFF; 20]);
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.dll", &["ExitProcess"]),
+        ("OLEAUT32.dll", &["LoadTypeLib"]),
+    ];
+    let code = program(imports, &data.clone(), |a, l| {
+        let code = |a: &mut CodeAssembler, at: [u32; 7]| -> Result<[CodeLabel; 7], IcedError> {
+            let mut query = a.create_label();
+            let mut add_ref = a.create_label();
+            let mut not_impl = a.create_label();
+            let mut get_errors = a.create_label();
+            let mut get_num = a.create_label();
+            let mut get_obj = a.create_label();
+            let mut invoke = a.create_label();
+
+            a.xor(ebx, ebx)?;
+            call(a, l.import(1), &[l.at(0x10), l.at(0x40)])?;
+            a.mov(esi, eax)?;
+            call_method(a, l.at(0x40), 6, &[l.at(0), l.at(0x44)])?;
+            a.or(eax, esi)?;
+            check_eax(a, 0, 0)?;
+            // IOuter: IUnknown's, get_Errors, get_Obj, get_Num, Item.
+            for (i, m) in [0, 1, 1, 3, 6, 4, 2].into_iter().enumerate() {
+                a.mov(l.var(0x60 + 4 * i as u32), at[m] as i32)?;
+            }
+            a.mov(l.var(0x50), l.at(0x60))?;
+            // The inner object: IUnknown's, IDispatch's, then Invoke.
+            for (i, m) in [0, 1, 1, 2, 2, 2, 5].into_iter().enumerate() {
+                a.mov(l.var(0x84 + 4 * i as u32), at[m] as i32)?;
+            }
+            a.mov(l.var(0x80), l.at(0x84))?;
+            a.mov(l.var(0xC0), l.at(0xD0))?;
+            a.mov(l.var(0xC8), 1)?;
+            // Errors(5), as the script asks it: a method or a get.
+            call_method(
+                a,
+                l.at(0x44),
+                11,
+                &[
+                    l.at(0x50),
+                    1,
+                    3,
+                    l.at(0xC0),
+                    l.at(0xE0),
+                    l.at(0xF0),
+                    l.at(0x110),
+                ],
+            )?;
+            check_eax(a, 0, 1)?;
+            check_var(a, l.var(0xE0), VT_I4, 2)?;
+            check_var(a, l.var(0xE8), 105, 3)?;
+            check_var(a, l.var(0x120), 0, 4)?;
+            check_var(a, l.var(0x124), 3, 5)?;
+            // Num(5): a long, not an object.
+            call_method(
+                a,
+                l.at(0x44),
+                11,
+                &[
+                    l.at(0x50),
+                    3,
+                    2,
+                    l.at(0xC0),
+                    l.at(0xE0),
+                    l.at(0xF0),
+                    l.at(0x110),
+                ],
+            )?;
+            check_eax(a, DISP_E_NOTACOLLECT, 6)?;
+            // The exit code has 8 bits: bit 0 now says all those held.
+            let mut partial = a.create_label();
+            a.cmp(ebx, 0x7F)?;
+            a.mov(ebx, 0)?;
+            a.jne(partial)?;
+            a.or(ebx, 1)?;
+            a.set_label(&mut partial)?;
+            // What the inner Invoke got for Errors(5).
+            check_var(a, l.var(0x128), 0, 1)?;
+            check_var(a, l.var(0x12C), 0x409, 2)?;
+            check_var(a, l.var(0x130), 0, 3)?;
+            // Obj(5), an IDispatch*, with no result VARIANT: the inner
+            // Invoke gets one of Invoke's own.
+            a.mov(l.var(0x120), -1)?;
+            call_method(
+                a,
+                l.at(0x44),
+                11,
+                &[l.at(0x50), 2, 2, l.at(0xC0), 0, l.at(0xF0), l.at(0x110)],
+            )?;
+            check_eax(a, 0, 4)?;
+            check_var(a, l.var(0x120), 0, 5)?;
+            check_var(a, l.var(0x130), 1, 6)?;
+            exit(a, l.import(0))?;
+
+            // QueryInterface(this, iid, out).
+            a.set_label(&mut query)?;
+            a.mov(eax, dword_ptr(esp + 12))?;
+            a.mov(ecx, dword_ptr(esp + 4))?;
+            a.mov(dword_ptr(eax), ecx)?;
+            method_returning(a, 0, 12)?;
+            // AddRef(this) and Release(this).
+            a.set_label(&mut add_ref)?;
+            method_returning(a, 1, 4)?;
+            // The methods not called.
+            a.set_label(&mut not_impl)?;
+            method_returning(a, E_NOTIMPL, 4)?;
+            // get_Errors(this, out): a VARIANT with the inner object.
+            a.set_label(&mut get_errors)?;
+            a.mov(ecx, dword_ptr(esp + 8))?;
+            a.mov(dword_ptr(ecx), 9)?;
+            a.mov(dword_ptr(ecx + 8), l.at(0x80))?;
+            method_returning(a, 0, 8)?;
+            // get_Num(this, out): 42.
+            a.set_label(&mut get_num)?;
+            a.mov(ecx, dword_ptr(esp + 8))?;
+            a.mov(dword_ptr(ecx), 42)?;
+            method_returning(a, 0, 8)?;
+            // get_Obj(this, out): the inner object.
+            a.set_label(&mut get_obj)?;
+            a.mov(ecx, dword_ptr(esp + 8))?;
+            a.mov(dword_ptr(ecx), l.at(0x80))?;
+            method_returning(a, 0, 8)?;
+            // Invoke(this, dispid, riid, lcid, flags, params, result,
+            // excepinfo, argerr): the result is 100 plus the argument.
+            a.set_label(&mut invoke)?;
+            a.mov(eax, dword_ptr(esp + 8))?;
+            a.mov(l.var(0x120), eax)?;
+            a.mov(eax, dword_ptr(esp + 20))?;
+            a.mov(l.var(0x124), eax)?;
+            a.mov(ecx, dword_ptr(esp + 12))?;
+            a.mov(eax, dword_ptr(ecx))?;
+            for k in 1..4 {
+                a.or(eax, dword_ptr(ecx + 4 * k))?;
+            }
+            a.mov(l.var(0x128), eax)?;
+            a.mov(eax, dword_ptr(esp + 16))?;
+            a.mov(l.var(0x12C), eax)?;
+            a.xor(eax, eax)?;
+            a.cmp(dword_ptr(esp + 28), l.at(0xE0))?;
+            a.setne(al)?;
+            a.mov(l.var(0x130), eax)?;
+            a.mov(eax, dword_ptr(esp + 24))?;
+            a.mov(eax, dword_ptr(eax))?;
+            a.mov(eax, dword_ptr(eax + 8))?;
+            a.add(eax, 100)?;
+            a.mov(ecx, dword_ptr(esp + 28))?;
+            a.mov(dword_ptr(ecx), VT_I4)?;
+            a.mov(dword_ptr(ecx + 8), eax)?;
+            method_returning(a, 0, 36)?;
+            Ok([
+                query, add_ref, not_impl, get_errors, get_num, invoke, get_obj,
+            ])
+        };
+        let labels = code(a, [0; 7])?;
+        let ip = (l.data + data.len() as u32).next_multiple_of(0x1000) as u64;
+        let options = iced_x86::BlockEncoderOptions::RETURN_NEW_INSTRUCTION_OFFSETS;
+        let result = a.assemble_options(ip, options)?;
+        let mut at = [0; 7];
+        for (i, label) in labels.iter().enumerate() {
+            at[i] = result.label_ip(label)? as u32;
+        }
+        a.reset();
+        code(a, at)?;
+        Ok(())
+    });
+    for core in CORES {
+        let mut cpu = machine("invoke_propget_args", core, &code);
+        fs::write(
+            "target/test_win32_com_server/invoke_propget_args/PROPGET.TLB",
+            include_bytes!("data/propget-win98se.tlb"),
+        )
+        .unwrap();
+        run_to_exit(&mut cpu);
+        assert_eq!(cpu.errorlevel, 0x7F, "{core:?}: {}", printed(&cpu));
+    }
+}
+
 #[test]
 fn an_empty_safearray_grown_by_redim_holds_its_elements() {
     const VT_VARIANT: i32 = 12;
@@ -1070,6 +1594,8 @@ fn destroying_a_static_safearray_zeroes_its_data_in_place() {
 }
 
 const MK_E_UNAVAILABLE: i32 = 0x8004_01E3_u32 as i32;
+const E_INVALIDARG: i32 = 0x8007_0057_u32 as i32;
+const CO_E_NOTINITIALIZED: i32 = 0x8004_01F0_u32 as i32;
 const MK_S_MONIKERALREADYREGISTERED: i32 = 0x0004_01E7;
 const ROTFLAGS_ALLOWANYCLIENT: i32 = 2;
 const MKSYS_ITEMMONIKER: i32 = 4;
@@ -1385,6 +1911,313 @@ fn revoke_releases_the_object_and_register_sets_its_time() {
     });
     for core in CORES {
         let mut cpu = machine("rot_revoke_release", core, &code);
+        run_to_exit(&mut cpu);
+        assert_eq!(cpu.errorlevel, 0xFF, "{core:?}: {}", printed(&cpu));
+    }
+}
+
+#[test]
+fn an_active_object_is_found_by_its_class_until_it_is_revoked() {
+    // As Command & Conquer: Tiberian Sun at its start. The table keeps
+    // the object under the item moniker "!" and the CLSID in braces, as
+    // Windows 98 SE does (fixtures/probe-win32-active-object).
+    //
+    // 0x00: "!", 0x04: the CLSID as text, 0x60: the CLSID, 0x80: a path,
+    // 0xA0: the file moniker that stands for the object, 0xA4: the item
+    // moniker, 0xA8: the table, 0xAC and 0xB0: the cookies, 0xB4: the
+    // object found.
+    let mut data = vec![0u8; 0x100];
+    put(&mut data, 0x00, &wide("!"));
+    put(&mut data, 0x04, &wide("{7E57AC71-0001-0002-0304-05060708090A}"));
+    put(&mut data, 0x60, &[0x71, 0xAC, 0x57, 0x7E, 1, 0, 2, 0]);
+    put(&mut data, 0x68, &[3, 4, 5, 6, 7, 8, 9, 10]);
+    put(&mut data, 0x80, &wide("C:\\A.TXT"));
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.dll", &["ExitProcess"]),
+        (
+            "OLE32.dll",
+            &[
+                "CoInitialize",
+                "CreateFileMoniker",
+                "CreateItemMoniker",
+                "GetRunningObjectTable",
+            ],
+        ),
+        (
+            "OLEAUT32.dll",
+            &[
+                "RegisterActiveObject",
+                "RevokeActiveObject",
+                "GetActiveObject",
+            ],
+        ),
+    ];
+    let code = program(imports, &data, |a, l| {
+        use Arg::{Imm, Var};
+        let (register, revoke, get) = (l.import(5), l.import(6), l.import(7));
+        let clsid = l.at(0x60);
+        a.xor(ebx, ebx)?;
+        // Before CoInitialize: CO_E_NOTINITIALIZED, and `found` as it
+        // was. A failure here, and of a revoke of a cookie the table
+        // doesn't have, is carried by ESI to the end.
+        a.xor(esi, esi)?;
+        a.mov(l.var(0xB4), 1)?;
+        call(a, get, &[clsid, 0, l.at(0xB4)])?;
+        let mut uninit = a.create_label();
+        let mut uninit_bad = a.create_label();
+        a.cmp(eax, CO_E_NOTINITIALIZED)?;
+        a.jne(uninit_bad)?;
+        a.cmp(l.var(0xB4), 1)?;
+        a.je(uninit)?;
+        a.set_label(&mut uninit_bad)?;
+        a.inc(esi)?;
+        a.set_label(&mut uninit)?;
+        // RegisterActiveObject fails as well, before it looks at the
+        // object, which the path stands in for.
+        call(a, register, &[l.at(0x80), clsid, 0, l.at(0xAC)])?;
+        let mut uninit_register = a.create_label();
+        a.cmp(eax, CO_E_NOTINITIALIZED)?;
+        a.je(uninit_register)?;
+        a.inc(esi)?;
+        a.set_label(&mut uninit_register)?;
+        // RevokeActiveObject too, and GetRunningObjectTable, which
+        // writes 0 for the table.
+        call(a, revoke, &[1, 0])?;
+        let mut uninit_revoke = a.create_label();
+        a.cmp(eax, CO_E_NOTINITIALIZED)?;
+        a.je(uninit_revoke)?;
+        a.inc(esi)?;
+        a.set_label(&mut uninit_revoke)?;
+        a.mov(l.var(0xA8), 1)?;
+        call(a, l.import(4), &[0, l.at(0xA8)])?;
+        let mut uninit_table = a.create_label();
+        let mut uninit_table_bad = a.create_label();
+        a.cmp(eax, CO_E_NOTINITIALIZED)?;
+        a.jne(uninit_table_bad)?;
+        a.cmp(l.var(0xA8), 0)?;
+        a.je(uninit_table)?;
+        a.set_label(&mut uninit_table_bad)?;
+        a.inc(esi)?;
+        a.set_label(&mut uninit_table)?;
+        call(a, l.import(1), &[0])?;
+        call(a, l.import(2), &[l.at(0x80), l.at(0xA0)])?;
+        call(a, l.import(3), &[l.at(0), l.at(4), l.at(0xA4)])?;
+        call(a, l.import(4), &[0, l.at(0xA8)])?;
+        // RevokeActiveObject of a cookie the table doesn't have.
+        call(a, revoke, &[0, 0])?;
+        let mut revoke_none = a.create_label();
+        a.cmp(eax, E_INVALIDARG)?;
+        a.je(revoke_none)?;
+        a.inc(esi)?;
+        a.set_label(&mut revoke_none)?;
+        // GetActiveObject(clsid, 0, &found) before it is registered.
+        a.mov(l.var(0xB4), 1)?;
+        call(a, get, &[clsid, 0, l.at(0xB4)])?;
+        check_eax(a, MK_E_UNAVAILABLE, 0)?;
+        // RegisterActiveObject(object, clsid, ACTIVEOBJECT_STRONG,
+        // &cookie), and the table has it under the item moniker.
+        a.push(l.at(0xAC))?;
+        a.push(0)?;
+        a.push(clsid)?;
+        a.push(l.var(0xA0))?;
+        a.call(register)?;
+        check_eax(a, 0, 1)?;
+        call_with(a, l.at(0xA8), 6, &[Var(l.var(0xA4)), Imm(l.at(0xB4))])?;
+        check_same(a, l.var(0xB4), l.var(0xA0), 2)?;
+        call_method(a, l.at(0xB4), 2, &[])?;
+        // GetActiveObject gives the object itself.
+        call(a, get, &[clsid, 0, l.at(0xB4)])?;
+        check_same(a, l.var(0xB4), l.var(0xA0), 3)?;
+        call_method(a, l.at(0xB4), 2, &[])?;
+        // Once more, weakly: the class had an object already.
+        a.push(l.at(0xB0))?;
+        a.push(1)?;
+        a.push(clsid)?;
+        a.push(l.var(0xA0))?;
+        a.call(register)?;
+        check_eax(a, MK_S_MONIKERALREADYREGISTERED, 4)?;
+        // RevokeActiveObject(cookie, 0), then the same cookie again.
+        a.push(0)?;
+        a.push(l.var(0xAC))?;
+        a.call(revoke)?;
+        check_eax(a, 0, 5)?;
+        a.push(0)?;
+        a.push(l.var(0xAC))?;
+        a.call(revoke)?;
+        let mut revoked = a.create_label();
+        a.cmp(eax, E_INVALIDARG)?;
+        a.je(revoked)?;
+        a.xor(ebx, ebx)?;
+        a.set_label(&mut revoked)?;
+        a.push(0)?;
+        a.push(l.var(0xB0))?;
+        a.call(revoke)?;
+        check_eax(a, 0, 6)?;
+        // Gone, and the table's references with it: the program's
+        // Release is the last.
+        call(a, get, &[clsid, 0, l.at(0xB4)])?;
+        let mut gone = a.create_label();
+        a.cmp(eax, MK_E_UNAVAILABLE)?;
+        a.je(gone)?;
+        a.xor(ebx, ebx)?;
+        a.set_label(&mut gone)?;
+        check_var(a, l.var(0xB4), 0, 7)?;
+        call_method(a, l.at(0xA0), 2, &[])?;
+        let mut last = a.create_label();
+        a.test(eax, eax)?;
+        a.je(last)?;
+        a.xor(ebx, ebx)?;
+        a.set_label(&mut last)?;
+        let mut init_ok = a.create_label();
+        a.test(esi, esi)?;
+        a.je(init_ok)?;
+        a.xor(ebx, ebx)?;
+        a.set_label(&mut init_ok)?;
+        // 0 when every check passed: a call of a function the built-in
+        // Windows doesn't have ends the program with FF.
+        a.xor(ebx, 0xFF)?;
+        exit(a, l.import(0))
+    });
+    for core in CORES {
+        let mut cpu = machine("active_object", core, &code);
+        run_to_exit(&mut cpu);
+        assert_eq!(cpu.errorlevel, 0, "{core:?}: {}", printed(&cpu));
+    }
+}
+
+/// An IRecordInfo of a record type of a type library: its size, a
+/// RecordCopy, GetField and PutField by the field's name, PutField
+/// changing a VT_I2 to the field's VT_I4, an array of such records that
+/// keeps it, and a VARIANT of VT_RECORD copied and cleared. The VT_I2 is
+/// -1, so a copy of its bytes without the change (FFFF) fails the check.
+/// The library is the probe's of fixtures/probe-safearray-records,
+/// written by Windows 98 SE's CreateTypeLib2: its type 0 is `Inner`, an
+/// I4 `x` and a BSTR `t` at offsets 0 and 4, with a GUID, which
+/// GetRecordInfoFromTypeInfo needs.
+#[test]
+fn a_record_info_copies_and_changes_a_typelib_record() {
+    const VT_I2: i32 = 2;
+    const VT_I4: i32 = 3;
+    const VT_RECORD: i32 = 36;
+    const INVOKE_PROPERTYPUT: i32 = 4;
+    // 0x00: the library's path, 0x40: ITypeLib, 0x44: ITypeInfo, 0x48:
+    // IRecordInfo, 0x4C: the size, 0x50: a record (3, NULL), 0x60: a
+    // record of zeros, 0x70: the VARIANT GetField fills, 0x80: "x",
+    // 0x90: a VARIANT of VT_I2 -1, 0xA0: "x", 0xB0: the bounds (2 from
+    // 0), 0xB8: the array, 0xBC: its IRecordInfo, 0xC0: a VARIANT of
+    // VT_RECORD of the record, 0xD0: its copy.
+    let mut data = vec![0u8; 0xE0];
+    put(&mut data, 0x00, &wide("C:\\RDTEST.TLB"));
+    put(&mut data, 0x50, &[3, 0, 0, 0, 0, 0, 0, 0]);
+    put(&mut data, 0x80, &wide("x"));
+    put(
+        &mut data,
+        0x90,
+        &[VT_I2 as u8, 0, 0, 0, 0, 0, 0, 0, 0xFF, 0xFF],
+    );
+    put(&mut data, 0xA0, &wide("x"));
+    put(&mut data, 0xB0, &[2, 0, 0, 0, 0, 0, 0, 0]);
+    put(&mut data, 0xC0, &[VT_RECORD as u8]);
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.dll", &["ExitProcess"]),
+        (
+            "OLEAUT32.dll",
+            &[
+                "LoadTypeLib",
+                "GetRecordInfoFromTypeInfo",
+                "SafeArrayCreateEx",
+                "SafeArrayGetRecordInfo",
+                "SafeArrayDestroy",
+                "VariantCopy",
+                "VariantClear",
+            ],
+        ),
+    ];
+    let code = program(imports, &data, |a, l| {
+        a.xor(ebx, ebx)?;
+        call(a, l.import(1), &[l.at(0), l.at(0x40)])?;
+        // ITypeLib::GetTypeInfo(0).
+        call_method(a, l.at(0x40), 4, &[0, l.at(0x44)])?;
+        a.push(l.at(0x48))?;
+        a.push(l.var(0x44))?;
+        a.call(l.import(2))?;
+        check_eax(a, 0, 0)?;
+        // GetSize.
+        call_method(a, l.at(0x48), 8, &[l.at(0x4C)])?;
+        check_var(a, l.var(0x4C), 8, 1)?;
+        // RecordCopy(the record, the zeros).
+        call_method(a, l.at(0x48), 5, &[l.at(0x50), l.at(0x60)])?;
+        check_var(a, l.var(0x60), 3, 2)?;
+        // GetField(the record, "x").
+        call_method(a, l.at(0x48), 10, &[l.at(0x50), l.at(0x80), l.at(0x70)])?;
+        check_var(a, l.var(0x70), VT_I4, 3)?;
+        check_var(a, l.var(0x78), 3, 4)?;
+        // PutField(INVOKE_PROPERTYPUT, the copy, "x", VT_I2 -1).
+        call_method(
+            a,
+            l.at(0x48),
+            12,
+            &[INVOKE_PROPERTYPUT, l.at(0x60), l.at(0xA0), l.at(0x90)],
+        )?;
+        check_var(a, l.var(0x60), -1, 5)?;
+        // SafeArrayCreateEx(VT_RECORD, 1, bounds, the IRecordInfo).
+        a.push(l.var(0x48))?;
+        a.push(l.at(0xB0))?;
+        a.push(1)?;
+        a.push(VT_RECORD)?;
+        a.call(l.import(3))?;
+        a.mov(l.var(0xB8), eax)?;
+        a.mov(eax, l.var(0xB8))?;
+        a.push(l.at(0xBC))?;
+        a.push(eax)?;
+        a.call(l.import(4))?;
+        a.mov(eax, l.var(0xBC))?;
+        a.cmp(eax, l.var(0x48))?;
+        let mut other = a.create_label();
+        a.jne(other)?;
+        // The elements are the record's size.
+        a.mov(eax, l.var(0xB8))?;
+        a.mov(eax, dword_ptr(eax + 4))?;
+        check_eax(a, 8, 6)?;
+        a.set_label(&mut other)?;
+        a.push(l.var(0xB8))?;
+        a.call(l.import(5))?;
+        check_eax(a, 0, 7)?;
+        // VariantCopy of a VARIANT of VT_RECORD copies the record into a
+        // block of its own, and VariantClear lets the copy go. The exit
+        // code has no bits left, so each of these clears bit 7 when it
+        // fails.
+        let mut failed = a.create_label();
+        let mut done = a.create_label();
+        a.mov(l.var(0xC8), l.at(0x50))?;
+        a.mov(eax, l.var(0x48))?;
+        a.mov(l.var(0xCC), eax)?;
+        call(a, l.import(6), &[l.at(0xD0), l.at(0xC0)])?;
+        a.test(eax, eax)?;
+        a.jne(failed)?;
+        a.mov(eax, l.var(0xD8))?;
+        a.cmp(eax, l.at(0x50))?;
+        a.je(failed)?;
+        a.cmp(dword_ptr(eax), 3)?;
+        a.jne(failed)?;
+        call(a, l.import(7), &[l.at(0xD0)])?;
+        a.test(eax, eax)?;
+        a.je(done)?;
+        a.set_label(&mut failed)?;
+        a.and(ebx, 0x7F)?;
+        a.set_label(&mut done)?;
+        // Release the IRecordInfo SafeArrayGetRecordInfo added, and ours.
+        call_method(a, l.at(0xBC), 2, &[])?;
+        call_method(a, l.at(0x48), 2, &[])?;
+        exit(a, l.import(0))
+    });
+    for core in CORES {
+        let mut cpu = machine("record_info", core, &code);
+        fs::write(
+            "target/test_win32_com_server/record_info/RDTEST.TLB",
+            include_bytes!("../../fixtures/probe-safearray-records/r-win98se.tlb"),
+        )
+        .unwrap();
         run_to_exit(&mut cpu);
         assert_eq!(cpu.errorlevel, 0xFF, "{core:?}: {}", printed(&cpu));
     }

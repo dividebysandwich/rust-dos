@@ -229,6 +229,18 @@ pub fn write_driver_code(bus: &mut Bus) {
     crate::mouse::install_entry(bus);
 }
 
+/// Write the drivers' code that isn't there. A state of an older build may
+/// lack it, whose drivers had their code in ROM, and from the prompt on
+/// their addresses lead here.
+pub fn write_missing_driver_code(bus: &mut Bus) {
+    if bus.read_32(address(XMS_ENTRY)) == 0 {
+        crate::xms::install_entry(bus);
+    }
+    if bus.read_32(address(MOUSE_ENTRY)) == 0 {
+        crate::mouse::install_entry(bus);
+    }
+}
+
 /// Write the DOS data segment afresh for the mounted drives: the List of
 /// Lists and its tables, the drive parameter blocks, the current directory
 /// structures and the SDA.
@@ -257,8 +269,8 @@ pub fn write(bus: &mut Bus) {
     bus.write_32(address(DBCS_TABLE), 0);
     write_dosmgr_patches(bus);
     // What the last DOS call wrote into the SDA may be gone (the shell
-    // clears low memory before it starts a program): until the next call
-    // writes it again, nothing in it counts as a program's.
+    // clears low memory after a program that was stopped): until the next
+    // call writes it again, nothing in it counts as a program's.
     bus.sda_written = None;
 }
 
@@ -303,13 +315,22 @@ fn write_list_of_lists(bus: &mut Bus, with_dpb: &[u8]) {
     crate::interrupts::mscdex::install_device(bus, nul);
     crate::ems::install_device(bus, nul);
     bus.write_8(base + 0x43, 3); // 43: boot drive C:
+    memory_changed(bus);
+    bus.write_16(base + 0x68, layout(bus).first_mcb); // 68: where allocations search from
+    bus.write_8(address(DEVICE_RETF), 0xCB); // RETF for the driver entries
+}
+
+/// Bring the List of Lists' words about the machine's memory up to date,
+/// after a change of the settings at the prompt: the extended memory, and
+/// upper memory with its first MCB.
+pub fn memory_changed(bus: &mut Bus) {
+    let base = address(SYSVARS);
     bus.write_16(base + 0x45, extended_kb(bus)); // 45: extended memory
     // 63: whether upper memory is linked; 66: its first MCB, the one
-    // that covers the memory below it; 68: where allocations search from.
+    // that covers the memory below it.
     bus.write_8(base + 0x63, bus.umb.is_some_and(|u| u.linked) as u8);
-    bus.write_16(base + 0x66, if bus.umb.is_some() { crate::mcb::umb_cover_seg(bus) } else { 0xFFFF });
-    bus.write_16(base + 0x68, layout(bus).first_mcb);
-    bus.write_8(address(DEVICE_RETF), 0xCB); // RETF for the driver entries
+    let cover = if bus.umb.is_some() { crate::mcb::umb_cover_seg(bus) } else { 0xFFFF };
+    bus.write_16(base + 0x66, cover);
 }
 
 /// The extended memory DOS records in the List of Lists, in KB: what

@@ -1,0 +1,55 @@
+{
+ "cycles": 150000,
+ "start_time": "1997-12-01 12:00:00",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {
+   "arg": "installed",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "disc-menu": {
+   "window": "hidden",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga_voodoo3"
+   ],
+   "audio_peak": true,
+   "answers": {
+    "/api/status": [
+     "program",
+     "video.name"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 15000,
+   "shot": "menu-15s"
+  },
+  {
+   "ms": 30000,
+   "shot": "menu-30s",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 321,
+     "y": 266
+    }
+   ]
+  },
+  {
+   "ms": 40000,
+   "shot": "menu-40s"
+  }
+ ]
+}

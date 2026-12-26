@@ -1,0 +1,370 @@
+{
+ "cycles": 150000,
+ "start_time": "1998-11-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "s3": {
+   "window": "hidden",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga_s3"
+   ],
+   "audio_peak": true,
+   "answers": {
+    "/api/status": [
+     "audio.cd"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 6000,
+   "shot": "s006000",
+   "input": [
+    {
+     "type": "key",
+     "key": "esc",
+     "hold_ms": 200
+    },
+    {
+     "type": "wait_frame",
+     "hash": "cf19153470253b6fb4a8c439",
+     "label": "menu",
+     "timeout_ms": 20000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 500,
+    "limit_ms": 30000
+   },
+   "shot": "menu",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 320,
+     "y": 385
+    },
+    {
+     "type": "wait_frame",
+     "hash": "1da562ceffa3c5973914a22f",
+     "label": "prefs",
+     "timeout_ms": 20000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "prefs",
+    "ms": 500,
+    "limit_ms": 40000
+   },
+   "shot": "prefs",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 86,
+     "y": 128
+    },
+    {
+     "type": "wait",
+     "ms": 150
+    },
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 86,
+     "y": 128
+    },
+    {
+     "type": "wait",
+     "ms": 150
+    },
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 86,
+     "y": 128
+    },
+    {
+     "type": "wait",
+     "ms": 150
+    },
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 86,
+     "y": 128
+    },
+    {
+     "type": "wait",
+     "ms": 150
+    },
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 86,
+     "y": 128
+    },
+    {
+     "type": "wait",
+     "ms": 150
+    },
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 86,
+     "y": 128
+    },
+    {
+     "type": "wait",
+     "ms": 150
+    },
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 86,
+     "y": 128
+    },
+    {
+     "type": "wait",
+     "ms": 150
+    },
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 86,
+     "y": 128
+    },
+    {
+     "type": "wait",
+     "ms": 150
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "prefs",
+    "ms": 4000,
+    "limit_ms": 45000
+   },
+   "shot": "low"
+  },
+  {
+   "after": {
+    "wait": "prefs",
+    "ms": 7000,
+    "limit_ms": 50000
+   },
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 252,
+     "y": 128
+    },
+    {
+     "type": "wait",
+     "ms": 150
+    },
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 252,
+     "y": 128
+    },
+    {
+     "type": "wait",
+     "ms": 150
+    },
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 252,
+     "y": 128
+    },
+    {
+     "type": "wait",
+     "ms": 150
+    },
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 252,
+     "y": 128
+    },
+    {
+     "type": "wait",
+     "ms": 150
+    },
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 252,
+     "y": 128
+    },
+    {
+     "type": "wait",
+     "ms": 150
+    },
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 252,
+     "y": 128
+    },
+    {
+     "type": "wait",
+     "ms": 150
+    },
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 252,
+     "y": 128
+    },
+    {
+     "type": "wait",
+     "ms": 150
+    },
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 252,
+     "y": 128
+    },
+    {
+     "type": "wait",
+     "ms": 150
+    },
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 252,
+     "y": 128
+    },
+    {
+     "type": "wait",
+     "ms": 150
+    },
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 252,
+     "y": 128
+    },
+    {
+     "type": "wait",
+     "ms": 150
+    },
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 252,
+     "y": 128
+    },
+    {
+     "type": "wait",
+     "ms": 150
+    },
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 252,
+     "y": 128
+    },
+    {
+     "type": "wait",
+     "ms": 150
+    },
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 252,
+     "y": 128
+    },
+    {
+     "type": "wait",
+     "ms": 150
+    },
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 252,
+     "y": 128
+    },
+    {
+     "type": "wait",
+     "ms": 150
+    },
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 252,
+     "y": 128
+    },
+    {
+     "type": "wait",
+     "ms": 150
+    },
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 252,
+     "y": 128
+    },
+    {
+     "type": "wait",
+     "ms": 150
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "prefs",
+    "ms": 12000,
+    "limit_ms": 55000
+   },
+   "shot": "high"
+  },
+  {
+   "after": {
+    "wait": "prefs",
+    "ms": 15000,
+    "limit_ms": 60000
+   },
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 128,
+     "y": 440
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "prefs",
+    "ms": 18000,
+    "limit_ms": 65000
+   },
+   "shot": "menu-after"
+  }
+ ]
+}

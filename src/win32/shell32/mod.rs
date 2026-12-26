@@ -1,18 +1,26 @@
 //! SHELL32.DLL: the shell of Windows 95 (4.00) as setup programs and
 //! games use it. The special folders are on drive C: where Windows 95
 //! keeps them (folders.rs), named by item ID lists (pidl.rs, il.rs).
-//! There is no Explorer: dropped files and icons in files there are
-//! none.
+//! There is no Explorer: dropped files there are none. The icons of
+//! programs and icon files are made into USER's icons (extract.rs).
 
 pub(crate) mod browse;
+pub(crate) mod desk;
+pub mod clips;
 mod exec;
+mod extract;
+pub mod installed;
 mod fileop;
+mod folder;
+pub(in crate::win32) use folder::pretty;
 mod folders;
 mod il;
 mod info;
 mod link;
+pub(crate) use link::SHORTCUT_SAVED;
 mod pidl;
-mod progman;
+pub(crate) mod progman;
+mod shortcut;
 
 use super::com;
 use super::stubs::{Api, Conv, Dll, Vtable};
@@ -26,7 +34,7 @@ pub static DLL: Dll = Dll {
     init: None,
     term: None,
     vtables: VTABLES,
-    resources: None,
+    resources: Some(clips::shell32),
 };
 
 const fn stdcall(
@@ -80,8 +88,8 @@ static APIS: &[Api] = &[
     stdcall("DragQueryFile", 207, 4, null),
     stdcall("DragFinish", 206, 1, nothing),
     stdcall("DragQueryPoint", 211, 2, null),
-    stdcall("ExtractIconA", 229, 3, null),
-    stdcall("ExtractIcon", 712, 3, null),
+    stdcall("ExtractIconA", 229, 3, extract::extract_icon_a),
+    stdcall("ExtractIcon", 712, 3, extract::extract_icon_a),
     stdcall("SHFileOperationA", 272, 1, fileop::sh_file_operation),
     stdcall("SHFileOperation", 271, 1, fileop::sh_file_operation),
     stdcall("SHGetFileInfoA", 282, 5, info::sh_get_file_info),
@@ -166,9 +174,69 @@ static APIS: &[Api] = &[
     stdcall("BrowseDialogProc", 0, 4, browse::dialog_proc),
     stdcall("CommandLineToArgvW", 125, 2, exec::command_line_to_argv),
     stdcall("SHAppBarMessage", 264, 2, sh_app_bar_message),
+    stdcall("SHGetDesktopFolder", 278, 1, folder::sh_get_desktop_folder),
+    stdcall("IShellFolder_QueryInterface", 0, 3, folder::query_interface),
+    stdcall("IShellFolder_AddRef", 0, 1, folder::add_ref),
+    stdcall("IShellFolder_Release", 0, 1, folder::release),
+    stdcall(
+        "IShellFolder_ParseDisplayName",
+        0,
+        7,
+        folder::parse_display_name,
+    ),
+    stdcall("IShellFolder_EnumObjects", 0, 4, folder::enum_objects),
+    stdcall("IShellFolder_BindToObject", 0, 5, folder::bind_to_object),
+    stdcall("IShellFolder_BindToStorage", 0, 5, folder::not_implemented),
+    stdcall("IShellFolder_CompareIDs", 0, 4, folder::compare_ids),
+    stdcall(
+        "IShellFolder_CreateViewObject",
+        0,
+        4,
+        folder::not_implemented,
+    ),
+    stdcall(
+        "IShellFolder_GetAttributesOf",
+        0,
+        4,
+        folder::get_attributes_of,
+    ),
+    stdcall("IShellFolder_GetUIObjectOf", 0, 7, folder::not_implemented),
+    stdcall(
+        "IShellFolder_GetDisplayNameOf",
+        0,
+        4,
+        folder::get_display_name_of,
+    ),
+    stdcall("IShellFolder_SetNameOf", 0, 6, folder::not_implemented),
+    stdcall(
+        "IEnumIDList_QueryInterface",
+        0,
+        3,
+        folder::enum_query_interface,
+    ),
+    stdcall("IEnumIDList_Next", 0, 4, folder::enum_next),
+    stdcall("IEnumIDList_Skip", 0, 2, folder::enum_skip),
+    stdcall("IEnumIDList_Reset", 0, 1, folder::enum_reset),
+    stdcall("IEnumIDList_Clone", 0, 2, folder::enum_clone),
+    stdcall("ExtractIconExA", 231, 5, extract::extract_icon_ex_a),
+    stdcall("ExtractIconEx", 230, 5, extract::extract_icon_ex_a),
+    stdcall("ExtractIconExW", 232, 5, extract::extract_icon_ex_w),
+    stdcall("Control_RunDLL", 148, 4, desk::control_run_dll),
+    stdcall("DisplayDialogProc", 0, 4, desk::dialog_proc),
+    stdcall("IUniformResourceLocatorA_SetURL", 0, 3, shortcut::set_url),
+    stdcall("IUniformResourceLocatorA_GetURL", 0, 2, shortcut::get_url),
+    stdcall(
+        "IUniformResourceLocator_InvokeCommand",
+        0,
+        2,
+        shortcut::invoke_command,
+    ),
+    stdcall("IUniformResourceLocatorW_SetURL", 0, 3, shortcut::set_url_w),
+    stdcall("IUniformResourceLocatorW_GetURL", 0, 2, shortcut::get_url_w),
 ];
 
-/// The vtables, by their places in this list (link.rs's constants).
+/// The vtables, by their places in this list (link.rs's and folder.rs's
+/// constants), which only grows at its end.
 static VTABLES: &[Vtable] = &[
     Vtable {
         name: "IShellLinkA",
@@ -210,6 +278,58 @@ static VTABLES: &[Vtable] = &[
             "IPersistFile_GetCurFile",
         ],
     },
+    Vtable {
+        name: "IShellFolder",
+        methods: &[
+            "IShellFolder_QueryInterface",
+            "IShellFolder_AddRef",
+            "IShellFolder_Release",
+            "IShellFolder_ParseDisplayName",
+            "IShellFolder_EnumObjects",
+            "IShellFolder_BindToObject",
+            "IShellFolder_BindToStorage",
+            "IShellFolder_CompareIDs",
+            "IShellFolder_CreateViewObject",
+            "IShellFolder_GetAttributesOf",
+            "IShellFolder_GetUIObjectOf",
+            "IShellFolder_GetDisplayNameOf",
+            "IShellFolder_SetNameOf",
+        ],
+    },
+    Vtable {
+        name: "IEnumIDList",
+        methods: &[
+            "IEnumIDList_QueryInterface",
+            "IShellFolder_AddRef",
+            "IShellFolder_Release",
+            "IEnumIDList_Next",
+            "IEnumIDList_Skip",
+            "IEnumIDList_Reset",
+            "IEnumIDList_Clone",
+        ],
+    },
+    Vtable {
+        name: "IUniformResourceLocatorA",
+        methods: &[
+            "IShellLinkA_QueryInterface",
+            "IShellLinkA_AddRef",
+            "IShellLinkA_Release",
+            "IUniformResourceLocatorA_SetURL",
+            "IUniformResourceLocatorA_GetURL",
+            "IUniformResourceLocator_InvokeCommand",
+        ],
+    },
+    Vtable {
+        name: "IUniformResourceLocatorW",
+        methods: &[
+            "IShellLinkA_QueryInterface",
+            "IShellLinkA_AddRef",
+            "IShellLinkA_Release",
+            "IUniformResourceLocatorW_SetURL",
+            "IUniformResourceLocatorW_GetURL",
+            "IUniformResourceLocator_InvokeCommand",
+        ],
+    },
 ];
 
 /// The classes CoCreateInstance makes of SHELL32's (com.rs).
@@ -218,6 +338,16 @@ pub static CLASSES: &[com::Class] = &[com::Class {
     dll: "SHELL32.DLL",
     name: "ShellLink",
     create: link::create,
+}];
+
+/// The InternetShortcut class (shortcut.rs). A list of its own at the end
+/// of `com::CLASSES`, so the places of the classes before it, which class
+/// factories in saved states hold, stay as they were.
+pub static URL_CLASSES: &[com::Class] = &[com::Class {
+    clsid: shortcut::CLSID_INTERNET_SHORTCUT,
+    dll: "SHELL32.DLL",
+    name: "InternetShortcut",
+    create: shortcut::create,
 }];
 
 /// SHELL32's state: the system's.
@@ -254,10 +384,29 @@ fn as_shell<R>(cpu: &mut Cpu, work: impl FnOnce(&mut Cpu) -> R) -> R {
     result
 }
 
+/// The path of the special folder `csidl` on disk, as
+/// SHGetSpecialFolderPathA gives it, made if it isn't there; None for a
+/// folder that isn't on disk or isn't known (folders.rs).
+pub fn special_folder_path(cpu: &mut Cpu, csidl: u32) -> Option<String> {
+    folders::path(cpu, csidl)
+}
+
+/// The path of the special folder `csidl` as `special_folder_path` gives
+/// it, without making anything (folders.rs).
+pub fn found_folder_path(cpu: &Cpu, csidl: u32) -> Option<String> {
+    folders::found_path(cpu, csidl)
+}
+
 /// Make the directory `path` and those it is in, where they aren't
 /// (folders.rs).
 pub fn make_directories(cpu: &mut Cpu, path: &str) {
     folders::make_directories(cpu, path);
+}
+
+/// Make the special folder at `path`, read from the Shell Folders key
+/// `key`, and the special folders inside it (`folders::make_folder`).
+pub fn make_folder(cpu: &mut Cpu, key: u32, path: &str) {
+    folders::make_folder(cpu, Some(key), path);
 }
 
 /// The process `pid` ended.
@@ -381,5 +530,12 @@ mod tests {
         let volume = cpu.bus.disk.fat_volume(2).unwrap();
         let link = ["WINDOWS", "STARTM~1", "PROGRAMS", "MYGAME~1", "PLAY.LNK"];
         assert!(volume.find(&link).is_ok());
+
+        // The group deleted in the same transaction must not open.
+        let shown = progman_execute(&mut cpu, "[CreateGroup(Test)][DeleteGroup(Test)]");
+        assert_eq!(shown, Some(Vec::new()));
+        let shown = progman_execute(&mut cpu, "[DeleteGroup(My Game)][CreateGroup(My Game)]");
+        assert_eq!(shown, Some(vec!["My Game".to_string()]));
+        assert!(progman::exists(&mut cpu, "My Game"));
     }
 }

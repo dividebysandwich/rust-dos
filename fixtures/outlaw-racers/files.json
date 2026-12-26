@@ -1,0 +1,14 @@
+{
+ "args": {
+  "game": {
+   "Outlaw Racers/OR.EXE": "4315b9892b3e6d20b9b87fde59c044db",
+   "Outlaw Racers/ORCONFIG.EXE": "2c688fb7bb596d0ea6bc5fee5bb30d19",
+   "Outlaw Racers/config.dat": null,
+   "REGISTRY.REG": "a9ea0d781bcaf58053cbff67a96deb51"
+  },
+  "disc": {
+   ".": "2130a3fc2fa3324e353a32e80291dbc7",
+   "Or_gold.img": "6c5449d07d53a5eb5de39d45fdca3893"
+  }
+ }
+}

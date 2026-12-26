@@ -249,6 +249,12 @@ int wfloat(float w) {
     return float412(uint(w * 4294967296.0));
 }
 
+// A depth, or the W that looks up the fog table, with the depth bias, as
+// `Row::biased` in src/voodoo/raster.rs has it.
+int biased(int d) {
+    return bit(u_fbz, 16) ? clamp(d + ((u_zacolor << 16) >> 16), 0, 0xFFFF) : d;
+}
+
 int depthValue() {
     int d;
     if (!bit(u_fbz, 3)) {
@@ -260,10 +266,7 @@ int depthValue() {
     } else {
         d = float412(uint(v_zw.x * 65536.0));
     }
-    if (bit(u_fbz, 16)) {
-        d = clamp(d + ((u_zacolor << 16) >> 16), 0, 0xFFFF);
-    }
-    return d;
+    return biased(d);
 }
 
 // The pixel's footprint in perspective (8.8) less 2 log2(1/W), as
@@ -355,12 +358,16 @@ ivec4 fetch(sampler2D tex, vec3 stw, float lodbase, vec3 dx, vec3 dy, int mode, 
         // OpenGL's level from the gradients is log2 of the level 0 texels
         // a pixel spans, less the levels before the texture's first:
         // scaled to the card's level, less half a level, as OpenGL rounds
-        // to the nearest level where the card takes the one below.
-        vec2 dx = dFdx(st);
-        vec2 dy = dFdy(st);
-        float span = 0.5 * log2(max(max(dot(dx, dx), dot(dy, dy)), 1e-12));
+        // to the nearest level where the card takes the one below. They are
+        // the triangle's gradients of S and T: the strips of the first
+        // pixels (`fill_first_pixels` in src/voodoo/gl.rs) hold S and T
+        // still across them, so dFdx or dFdy would be 0 there.
+        bool perspective = bit(mode, 0);
+        vec2 across = perspective ? (dx.xy - st * dx.z) / stw.z : dx.xy;
+        vec2 down = perspective ? (dy.xy - st * dy.z) / stw.z : dy.xy;
+        float span = 0.5 * log2(max(max(dot(across, across), dot(down, down)), 1e-12));
         float k = exp2(float(sampled) / 256.0 - 0.498 - span);
-        vec4 c = textureGrad(tex, st / size, dx * k / size, dy * k / size);
+        vec4 c = textureGrad(tex, st / size, across * k / size, down * k / size);
         return ivec4(round(c * 255.0));
     }
     // The level, the next one where the texture hasn't it, and the
@@ -427,10 +434,13 @@ ivec4 combineTexture(int mode, ivec4 local, ivec4 other, int level, ivec3 detail
     } else if (select == 5) {
         ba = level & 0xFF;
     }
-    if (!bit(mode, 17)) {
+    // With trilinear on (bit 30), the reverse blend bits flip at odd
+    // levels, as in raster.rs's texture_combine.
+    bool odd = bit(mode, 30) && ((level >> 8) & 1) != 0;
+    if (bit(mode, 17) == odd) {
         b ^= ivec3(0xFF);
     }
-    if (!bit(mode, 26)) {
+    if (bit(mode, 26) == odd) {
         ba ^= 0xFF;
     }
     c = (c * (b + 1)) >> 8;
@@ -548,7 +558,7 @@ ivec3 fog(ivec3 c, int itera, ivec2 pixel) {
         int blend;
         int source = (u_fog >> 3) & 3;
         if (source == 0) {
-            int w = wfloat(v_zw.y);
+            int w = biased(wfloat(v_zw.y));
             int i = w >> 10;
             // The delta comes masked and signed (`DrawState::fogdelta`).
             int deltaval = u_fogdelta[i] * ((w >> 2) & 0xFF);
@@ -642,7 +652,6 @@ void main() {
     ivec4 iter = ivec4(clampedColor(v_color.r), clampedColor(v_color.g), clampedColor(v_color.b), clampedColor(v_color.a));
 
     // The texture units, TMU 1 first, whose output TMU 0 combines with.
-    // Both are read before any pixel is dropped, for their derivatives.
     int level0 = 0;
     int level1 = 0;
     ivec4 texel0 = ivec4(0);

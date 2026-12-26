@@ -210,6 +210,86 @@ fn a_state_keeps_the_keys_the_bios_never_handled() {
     assert_eq!(queue(&loaded), [0x1E61, 0x1F73]);
 }
 
+/// IRQ 1 for the key's make code goes to a handler: the PIC puts it in
+/// service, the handler reads the make code from port 60h, does `then`
+/// (hands it to the BIOS, or nothing) and sends EOI.
+fn keyboard_irq_handled(cpu: &mut Cpu, then: impl FnOnce(&mut Cpu)) {
+    assert_eq!(cpu.bus.pic.pending(), Some(1));
+    cpu.bus.pic.acknowledge(1);
+    cpu.bus.io_read(0x60);
+    then(cpu);
+    cpu.bus.io_write(0x20, 0x20);
+    cpu.bus.kbc.release();
+    cpu.bus.sync_keyboard_irq();
+}
+
+/// INT 16h AH=01h: the keystroke waiting, if there is one.
+fn int16_peek(cpu: &mut Cpu) -> Option<u16> {
+    cpu.set_ax(0x0100);
+    rust_dos::interrupts::int16::handle(cpu);
+    (!cpu.get_cpu_flag(CpuFlags::ZF)).then(|| cpu.ax())
+}
+
+/// A program whose own INT 09h handler reads the make code and returns
+/// without chaining to the BIOS's leaves no keystroke behind: on a PC only
+/// the BIOS's handler makes keystrokes. The installer of Druid: Daemons of
+/// the Mind takes the path's Enter that way, then starts SETSOUND, whose
+/// INT 16h must find no key, or it takes the music card's first entry
+/// (#2623).
+#[test]
+fn a_key_a_program_s_own_keyboard_handler_took_types_nothing() {
+    use rust_dos::keyboard::{BiosBuffer, bios_took_scan, key_event};
+    let mut cpu = cpu();
+    key_event(&mut cpu.bus, 0x1C, false, true, None);
+    keyboard_irq_handled(&mut cpu, |_| {});
+    key_event(&mut cpu.bus, 0x1C, false, false, None);
+    keyboard_irq_handled(&mut cpu, |_| {});
+
+    // A state saved then knows the make code was read and not handled.
+    let (state, _) = rust_dos::savestate::machine::save_parts(&cpu);
+    let mut loaded = Cpu::new(PathBuf::from("."));
+    rust_dos::savestate::machine::load(&mut loaded, &state).unwrap();
+    assert_eq!(int16_peek(&mut loaded), None, "Enter never reached the BIOS");
+    assert_eq!(int16_peek(&mut cpu), None, "Enter never reached the BIOS");
+
+    // The next key goes through the BIOS's handler: its own keystroke goes
+    // into the BIOS's buffer, not Enter's.
+    key_event(&mut cpu.bus, 0x1E, false, true, None);
+    keyboard_irq_handled(&mut cpu, |cpu| bios_took_scan(&mut cpu.bus, 0x1E));
+    assert_eq!(BiosBuffer::keys(&mut cpu.bus), [0x1E61]);
+    assert_eq!(int16_peek(&mut cpu), Some(0x1E61));
+}
+
+/// A key whose make code a handler read but hasn't passed on yet, while
+/// IRQ 1 is still in service, is still on its way to the BIOS: a timer's
+/// handler that looks at INT 16h then doesn't lose it.
+#[test]
+fn a_key_on_its_way_to_the_bios_stays() {
+    use rust_dos::keyboard::{BiosBuffer, bios_took_scan, key_event};
+    let mut cpu = cpu();
+    key_event(&mut cpu.bus, 0x1E, false, true, None);
+    keyboard_irq_handled(&mut cpu, |cpu| {
+        assert_eq!(int16_peek(cpu), Some(0x1E61), "IRQ 1 still in service");
+        bios_took_scan(&mut cpu.bus, 0x1E);
+    });
+    assert_eq!(BiosBuffer::keys(&mut cpu.bus), [0x1E61]);
+}
+
+/// A keystroke with no make code (a character typed as Alt and the keypad
+/// type it), queued while a key's make code waits, stays when a program's
+/// own handler takes that make code: the taken key's keystroke goes.
+#[test]
+fn a_keystroke_with_no_make_code_stays_when_a_key_before_it_is_taken() {
+    use rust_dos::keyboard::{key_event, queue_keystroke};
+    let mut cpu = cpu();
+    key_event(&mut cpu.bus, 0x1C, false, true, None);
+    assert!(queue_keystroke(&mut cpu.bus, 0x0082));
+    keyboard_irq_handled(&mut cpu, |_| {});
+    key_event(&mut cpu.bus, 0x1C, false, false, None);
+    keyboard_irq_handled(&mut cpu, |_| {});
+    assert_eq!(int16_peek(&mut cpu), Some(0x0082), "Enter never reached the BIOS");
+}
+
 #[test]
 fn keyboard_acknowledges_commands() {
     let mut bus = Bus::new(PathBuf::from("."));
@@ -354,13 +434,53 @@ fn int_15h_block_move_copies_to_extended_memory() {
 }
 
 #[test]
-fn bios_keyboard_buffer_holds_15_keys() {
-    let mut bus = Bus::new(PathBuf::from("."));
-    // A game with its own keyboard handler never reads the BIOS buffer.
+fn repeated_presses_of_the_same_key_fill_all_15_slots() {
+    let mut cpu = cpu();
     for _ in 0..100 {
-        rust_dos::keyboard::deliver_key_down(&mut bus, 0x1E61, false);
+        rust_dos::keyboard::deliver_key_down(&mut cpu.bus, 0x1E61, false);
     }
-    assert_eq!(bus.keyboard_buffer.len(), 15);
+    for i in 1..=15 {
+        assert_eq!(read_key(&mut cpu), Some(0x1E61), "press {i}");
+    }
+    assert_eq!(read_key(&mut cpu), None);
+}
+
+#[test]
+fn a_full_keyboard_buffer_keeps_the_first_15_keys_and_reuses_a_freed_slot() {
+    use rust_dos::keyboard::deliver_key_down;
+
+    let mut cpu = cpu();
+    // A game leaves 100 keys unread. Only the first 15 should fit.
+    let first = [
+        0x1071, 0x1177, 0x1265, 0x1372, 0x1474, 0x1579, 0x1675, 0x1769, 0x186F, 0x1970, 0x1E61,
+        0x1F73, 0x2064, 0x2166, 0x2267,
+    ];
+    for key in first {
+        deliver_key_down(&mut cpu.bus, key, false);
+    }
+    for _ in 0..85 {
+        deliver_key_down(&mut cpu.bus, 0x2D78, false); // x
+    }
+    assert_eq!(read_key(&mut cpu), Some(first[0]));
+    deliver_key_down(&mut cpu.bus, 0x1C0D, false); // Enter
+    for (i, &key) in first.iter().enumerate().skip(1) {
+        assert_eq!(read_key(&mut cpu), Some(key), "key {i}");
+    }
+    assert_eq!(read_key(&mut cpu), Some(0x1C0D));
+    assert_eq!(read_key(&mut cpu), None);
+}
+
+/// Check for a key before reading so an empty buffer never blocks.
+/// The enhanced calls keep the scan and character bytes intact.
+fn read_key(cpu: &mut Cpu) -> Option<u16> {
+    cpu.set_ax(0x1100);
+    rust_dos::interrupts::int16::handle(cpu);
+    if cpu.get_cpu_flag(CpuFlags::ZF) {
+        return None;
+    }
+    cpu.set_ax(0x1000);
+    rust_dos::interrupts::int16::handle(cpu);
+    Some(cpu.ax())
 }
 
 #[test]
@@ -389,11 +509,15 @@ fn bios_translates_shift_ctrl_and_alt_combinations() {
     }
 
     // Delivered keys follow the shift state at 40:17h.
-    let mut bus = Bus::new(PathBuf::from("."));
-    bus.write_8(0x0417, ALT);
-    deliver_key_down(&mut bus, 0x3F00, false);
-    assert_eq!(bus.keyboard_buffer.pop_front(), Some(0x6C00));
-    assert_eq!(bus.kbc.read_data(), 0x3F, "the controller gets the plain make code");
+    let mut cpu = cpu();
+    cpu.bus.write_8(0x0417, ALT);
+    deliver_key_down(&mut cpu.bus, 0x3F00, false);
+    assert_eq!(read_key(&mut cpu), Some(0x6C00));
+    assert_eq!(
+        cpu.bus.kbc.read_data(),
+        0x3F,
+        "the controller gets the plain make code"
+    );
 }
 
 #[test]
@@ -534,7 +658,7 @@ fn keys_type_in_the_keyboard_layout() {
     let press = |cpu: &mut Cpu, scan: u8, extended: bool| {
         key_event(&mut cpu.bus, scan, extended, true, None);
         key_event(&mut cpu.bus, scan, extended, false, None);
-        cpu.bus.keyboard_buffer.pop_front()
+        read_key(cpu)
     };
     assert_eq!(press(&mut cpu, 0x15, false), Some(0x157A), "Z where the US keyboard has Y");
     // AltGr+Q is @, a plain character.
@@ -550,11 +674,11 @@ fn keys_type_in_the_keyboard_layout() {
     // ´ then e is é; ´ then x is both; ´ then space the accent.
     assert_eq!(press(&mut cpu, 0x0D, false), None, "the dead key waits");
     assert_eq!(press(&mut cpu, 0x12, false), Some(0x1282));
-    press(&mut cpu, 0x0D, false);
+    assert_eq!(press(&mut cpu, 0x0D, false), None);
     assert_eq!(press(&mut cpu, 0x2D, false), Some(0x0027));
-    assert_eq!(cpu.bus.keyboard_buffer.pop_front(), Some(0x2D78));
-    // The make code is the key's, whatever it types.
-    assert!(cpu.bus.kbc.read_data() != 0);
+    assert_eq!(read_key(&mut cpu), Some(0x2D78));
+    // The first key typed Z, but its make code is still the US Y key's.
+    assert_eq!(cpu.bus.kbc.read_data(), 0x15);
 }
 
 #[test]

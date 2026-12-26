@@ -9,6 +9,7 @@ use crate::cdimage;
 use cdimage::{file, iso, mixed_disc};
 use rust_dos::bus::Bus;
 use rust_dos::disk::MountOptions;
+use rust_dos::diskio::{CdPregap, DiskSettings};
 use std::fs;
 
 const DATA: u16 = 0x170;
@@ -28,12 +29,17 @@ const ERR: u8 = 0x01;
 /// A machine with a disc of a data track and a 10-sector audio track in
 /// D:, as a booted system has it on the IDE channel.
 fn drive(name: &str) -> (Bus, Vec<u8>) {
+    drive_with(name, MountOptions::default())
+}
+
+/// As `drive`, the disc mounted with `opts`.
+fn drive_with(name: &str, opts: MountOptions) -> (Bus, Vec<u8>) {
     let dir = cdimage::scratch(&format!("ide_{}", name));
     fs::create_dir_all(dir.join("c")).unwrap();
     let mut bus = Bus::new(dir.join("c"));
     let image = iso("TESTDISC", &[file("HELLO.TXT", b"hello"), file("DATA\\BIG.DAT", &[7; 9000])]);
     let cue = mixed_disc(&dir, &image, 10);
-    bus.mount_drive(3, &cue, MountOptions::default(), false).unwrap();
+    bus.mount_drive(3, &cue, opts, false).unwrap();
     bus.set_cycles_per_ms(1000);
     bus.attach_ide();
     (bus, image)
@@ -228,7 +234,17 @@ fn sectors_whose_edc_fails_are_read_errors() {
         let l = lba.to_be_bytes();
         [0xBE, 0, l[0], l[1], l[2], l[3], 0, 0, 1, 0xF8, 0, 0]
     };
-    for cdb in [read_cd(bad), read10(bad, 1), read10(bad - 1, 3)] {
+    // READ CD MSF: the same fields, from one MSF address up to another,
+    // in which sector 0 is at 00:02:00.
+    let read_cd_msf = |lba: u32, count: u32| {
+        let msf = |l: u32| {
+            let f = l + 150;
+            [(f / 75 / 60) as u8, (f / 75 % 60) as u8, (f % 75) as u8]
+        };
+        let (s, e) = (msf(lba), msf(lba + count));
+        [0xB9, 0, 0, s[0], s[1], s[2], e[0], e[1], e[2], 0xF8, 0, 0]
+    };
+    for cdb in [read_cd(bad), read_cd_msf(bad, 1), read10(bad, 1), read10(bad - 1, 3)] {
         assert_eq!(
             packet(&mut bus, cdb, 0xFFFE),
             Err(0x34),
@@ -237,15 +253,17 @@ fn sectors_whose_edc_fails_are_read_errors() {
         );
         assert_eq!(
             sense(&mut bus),
-            (0x03, 0x11, 0x00),
-            "unrecovered read error"
+            (0x03, 0x11, 0x05),
+            "L-EC uncorrectable error"
         );
     }
     // The information field names the sector that failed.
-    packet(&mut bus, read10(bad - 1, 3), 0xFFFE).unwrap_err();
-    let s = packet(&mut bus, [0x03, 0, 0, 0, 18, 0, 0, 0, 0, 0, 0, 0], 18).unwrap();
-    assert_eq!(s[0], 0xF0, "valid, current error");
-    assert_eq!(s[3..7], bad.to_be_bytes());
+    for cdb in [read10(bad - 1, 3), read_cd_msf(bad - 1, 3)] {
+        packet(&mut bus, cdb, 0xFFFE).unwrap_err();
+        let s = packet(&mut bus, [0x03, 0, 0, 0, 18, 0, 0, 0, 0, 0, 0, 0], 18).unwrap();
+        assert_eq!(s[0], 0xF0, "valid, current error");
+        assert_eq!(s[3..7], bad.to_be_bytes(), "{:02X?}", cdb);
+    }
     // The sectors around it read.
     for lba in [bad - 1, bad + 1] {
         assert_eq!(
@@ -254,6 +272,311 @@ fn sectors_whose_edc_fails_are_read_errors() {
         );
         assert_eq!(packet(&mut bus, read_cd(lba), 2352).unwrap().len(), 2352);
         assert_eq!(sense(&mut bus), (0, 0, 0));
+        let raw = packet(&mut bus, read_cd_msf(lba, 1), 2352).unwrap();
+        assert_eq!(raw, packet(&mut bus, read_cd(lba), 2352).unwrap());
+    }
+    // A read past the disc's end fails with no sector to blame: an
+    // unrecovered read error, with no L-EC error and no information
+    // field. Issue #2916 has what a real drive says there.
+    packet(&mut bus, read10(bad + 100, 1), 0xFFFE).unwrap_err();
+    let s = packet(&mut bus, [0x03, 0, 0, 0, 18, 0, 0, 0, 0, 0, 0, 0], 18).unwrap();
+    assert_eq!((s[0], s[2] & 0xF, s[12], s[13]), (0x70, 0x03, 0x11, 0x00));
+    // An ending address that is the starting one reads nothing.
+    let none = read_cd_msf(bad + 1, 0);
+    assert_eq!(packet(&mut bus, none, 2352).unwrap(), Vec::<u8>::new());
+    // One before the starting one is an invalid field (MMC).
+    let mut backwards = read_cd_msf(bad + 1, 0);
+    backwards[3..6].copy_from_slice(&read_cd_msf(bad + 2, 0)[3..6]);
+    assert_eq!(packet(&mut bus, backwards, 2352), Err(0x54), "illegal request, aborted");
+    assert_eq!(sense(&mut bus), (0x05, 0x24, 0x00), "invalid field in CDB");
+    // Any sector type (byte 1 of 0) with only the user data reads the
+    // sector's own: 2048 bytes of a Mode 1 sector, as READ(10) does.
+    let l = (bad + 1).to_be_bytes();
+    let user = [0xBE, 0, l[0], l[1], l[2], l[3], 0, 0, 1, 0x10, 0, 0];
+    let data = packet(&mut bus, user, 0xFFFE).unwrap();
+    assert_eq!(data, packet(&mut bus, read10(bad + 1, 1), 2048).unwrap());
+}
+
+/// The first track's pregap in an image that doesn't keep it, as an LG
+/// BU40N reads a pressed disc's (`data/cd-drive-pregap.md`): LBA -100 to
+/// -1 as Mode 1 sectors of zeros, by READ CD MSF, READ CD and READ(10),
+/// and the 50 sectors before them fail.
+#[test]
+fn the_first_track_s_pregap_that_the_image_doesn_t_keep_reads_as_zeros() {
+    let (mut bus, _) = drive("pregap_zeros");
+    let bcd = |v: u8| ((v / 10) << 4) | (v % 10);
+    for lba in [-100i32, -75, -73, -38, -3, -1] {
+        let msf = |lba: i32| {
+            let f = (lba + 150) as u8;
+            [0, f / 75, f % 75]
+        };
+        let (s, e) = (msf(lba), msf(lba + 1));
+        let read_cd_msf =
+            |fields: u8| [0xB9, 0, 0, s[0], s[1], s[2], e[0], e[1], e[2], fields, 0, 0];
+        let l = lba.to_be_bytes();
+        let read_cd = |fields: u8| [0xBE, 0, l[0], l[1], l[2], l[3], 0, 0, 1, fields, 0, 0];
+        for cdb in [read_cd_msf(0x10), read_cd(0x10), read10(lba as u32, 1)] {
+            assert_eq!(packet(&mut bus, cdb, 0xFFFE), Ok(vec![0; 2048]), "{lba}: {cdb:02X?}");
+        }
+        for cdb in [read_cd_msf(0xF8), read_cd(0xF8)] {
+            let raw = packet(&mut bus, cdb, 0xFFFE).unwrap();
+            assert_eq!(raw.len(), 2352, "{lba}");
+            // The sector's address, Mode 1, zero data and the EDC of it.
+            assert_eq!(raw[12..16], [0, bcd(s[1]), bcd(s[2]), 1], "{lba}");
+            assert!(raw[16..2064].iter().all(|&b| b == 0), "{lba}");
+            let edc = rust_dos::cdrom::edc(&raw[..2064]).to_le_bytes();
+            assert_eq!(raw[2064..2068], edc, "{lba}");
+        }
+    }
+    for lba in [-150i32, -101] {
+        let l = lba.to_be_bytes();
+        let read_cd = [0xBE, 0, l[0], l[1], l[2], l[3], 0, 0, 1, 0x10, 0, 0];
+        assert_eq!(packet(&mut bus, read_cd, 0xFFFE), Err(0x34), "{lba}");
+        assert_eq!(sense(&mut bus), (0x03, 0x02, 0x00), "{lba}");
+    }
+    // A read from the pregap into sector 0 reads both.
+    let across = [0xB9, 0, 0, 0, 1, 74, 0, 2, 1, 0x10, 0, 0];
+    let data = packet(&mut bus, across, 0xFFFE).unwrap();
+    assert_eq!(data.len(), 2 * 2048);
+    assert!(data[..2048].iter().all(|&b| b == 0));
+}
+
+/// `cd_pregap=unreadable` makes a CD drive mounted without `-pregap` fail
+/// the pregap's sectors that its image doesn't keep, set before the mount
+/// or after it, and a drive's own `-pregap` wins over it.
+#[test]
+fn cd_pregap_reaches_the_drives_without_their_own_pregap() {
+    // READ CD of LBA -1, its user data.
+    let read = |bus: &mut Bus| {
+        let cdb = [0xBE, 0, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 1, 0x10, 0, 0];
+        packet(bus, cdb, 0xFFFE).map(|data| data.len())
+    };
+    let unreadable = DiskSettings {
+        cd_pregap: CdPregap::Unreadable,
+        ..Default::default()
+    };
+    // Set after the mount, as the configuration is at startup.
+    let (mut bus, _) = drive("cd_pregap_after");
+    assert_eq!(read(&mut bus), Ok(2048));
+    bus.set_disk_settings(unreadable);
+    assert_eq!(read(&mut bus), Err(0x34));
+    assert_eq!(sense(&mut bus), (0x03, 0x11, 0x05));
+    bus.set_disk_settings(DiskSettings::default());
+    assert_eq!(read(&mut bus), Ok(2048));
+    // Set before the mount.
+    let dir = cdimage::scratch("ide_cd_pregap_before");
+    fs::create_dir_all(dir.join("c")).unwrap();
+    let mut bus = Bus::new(dir.join("c"));
+    bus.set_disk_settings(unreadable);
+    let cue = mixed_disc(&dir, &iso("TESTDISC", &[file("A.TXT", b"a")]), 10);
+    let cdrom = MountOptions {
+        kind: rust_dos::disk::DriveKind::CdRom,
+        ..Default::default()
+    };
+    bus.mount_drive(3, &cue, cdrom, false).unwrap();
+    bus.set_cycles_per_ms(1000);
+    bus.attach_ide();
+    assert_eq!(read(&mut bus), Err(0x34));
+    // A drive mounted with -pregap zeros keeps it.
+    let zeros = MountOptions {
+        pregap: Some(CdPregap::Zeros),
+        ..Default::default()
+    };
+    let (mut bus, _) = drive_with("cd_pregap_own", zeros);
+    bus.set_disk_settings(unreadable);
+    assert_eq!(read(&mut bus), Ok(2048));
+}
+
+/// The first track's pregap of a disc whose pregap can't be read
+/// (`-pregap unreadable`), in an image that doesn't keep it, against an
+/// LG BU40N with a pressed disc (`data/cd-drive-pregap.md`): the drive
+/// fails the 50 sectors before LBA -100 as on any disc, and LBA -100 to
+/// -1 fail as sectors the drive can't read.
+#[test]
+fn the_first_track_s_pregap_that_the_image_doesn_t_keep_fails() {
+    let opts = MountOptions {
+        pregap: Some(CdPregap::Unreadable),
+        ..Default::default()
+    };
+    let (mut bus, _) = drive_with("pregap", opts);
+    let msf = |lba: i32| {
+        let f = (lba + 150) as u32;
+        [(f / 75 / 60) as u8, (f / 75 % 60) as u8, (f % 75) as u8]
+    };
+    // READ CD MSF of one sector, its user data (as the drive was probed)
+    // or the whole sector.
+    let read_cd_msf = |lba: i32, fields: u8| {
+        let (s, e) = (msf(lba), msf(lba + 1));
+        [0xB9, 0, 0, s[0], s[1], s[2], e[0], e[1], e[2], fields, 0, 0]
+    };
+    let read_cd = |lba: i32, fields: u8| {
+        let l = lba.to_be_bytes();
+        [0xBE, 0, l[0], l[1], l[2], l[3], 0, 0, 1, fields, 0, 0]
+    };
+    let info = |bus: &mut Bus| {
+        let s = packet(bus, [0x03, 0, 0, 0, 18, 0, 0, 0, 0, 0, 0, 0], 18).unwrap();
+        (s[0] & 0x80 != 0).then(|| i32::from_be_bytes(s[3..7].try_into().unwrap()))
+    };
+    // LBA -100 to -1: MEDIUM ERROR, L-EC UNCORRECTABLE ERROR, as for a
+    // sector of the disc the drive can't read, naming the sector.
+    for lba in [-100, -73, -38, -3, -1] {
+        for cdb in [
+            read_cd_msf(lba, 0x10),
+            read_cd_msf(lba, 0xF8),
+            read_cd(lba, 0x10),
+            read_cd(lba, 0xF8),
+            read10(lba as u32, 1),
+        ] {
+            assert_eq!(packet(&mut bus, cdb, 0xFFFE), Err(0x34), "{lba}: {cdb:02X?}");
+            assert_eq!(sense(&mut bus), (0x03, 0x11, 0x05), "{lba}: {cdb:02X?}");
+            packet(&mut bus, cdb, 0xFFFE).unwrap_err();
+            assert_eq!(info(&mut bus), Some(lba), "{cdb:02X?}");
+        }
+    }
+    // LBA -150 to -101: READ CD MSF fails with ILLEGAL REQUEST, INVALID
+    // FIELD IN CDB, READ CD by LBA with MEDIUM ERROR, NO SEEK COMPLETE.
+    for lba in [-150, -120, -101] {
+        for fields in [0x10, 0xF8] {
+            assert_eq!(packet(&mut bus, read_cd_msf(lba, fields), 0xFFFE), Err(0x54));
+            assert_eq!(sense(&mut bus), (0x05, 0x24, 0x00), "{lba}");
+            assert_eq!(packet(&mut bus, read_cd(lba, fields), 0xFFFE), Err(0x34));
+            assert_eq!(sense(&mut bus), (0x03, 0x02, 0x00), "{lba}");
+        }
+        assert_eq!(packet(&mut bus, read10(lba as u32, 1), 0xFFFE), Err(0x34));
+        assert_eq!(sense(&mut bus), (0x03, 0x02, 0x00), "{lba}");
+        // The drive doesn't get there, so the subchannel alone (formatted
+        // Q) fails the same way.
+        let (mut msf_q, mut lba_q) = (read_cd_msf(lba, 0), read_cd(lba, 0));
+        msf_q[10] = 2;
+        lba_q[10] = 2;
+        assert_eq!(packet(&mut bus, msf_q, 0xFFFE), Err(0x54), "{lba}");
+        assert_eq!(sense(&mut bus), (0x05, 0x24, 0x00), "{lba}");
+        assert_eq!(packet(&mut bus, lba_q, 0xFFFE), Err(0x34), "{lba}");
+        assert_eq!(sense(&mut bus), (0x03, 0x02, 0x00), "{lba}");
+    }
+    // A read from the pregap into sector 0 fails at its first sector.
+    let across = [0xB9, 0, 0, 0, 1, 74, 0, 2, 1, 0x10, 0, 0];
+    assert_eq!(packet(&mut bus, across, 0xFFFE), Err(0x34));
+    assert_eq!(info(&mut bus), Some(-1));
+    // The subchannel alone reads: each sector's formatted Q says where
+    // it is, track 1's index 0 at 00:01:74, then its index 1 at 00:02:00.
+    let q = [0xB9, 0, 0, 0, 1, 74, 0, 2, 1, 0, 2, 0];
+    let data = packet(&mut bus, q, 0xFFFE).unwrap();
+    assert_eq!(data.len(), 2 * 16);
+    assert_eq!(data[..10], [0x41, 1, 0, 0, 0, 0, 0, 0, 1, 0x74]);
+    assert_eq!(data[16..26], [0x41, 1, 1, 0, 0, 0, 0, 0, 2, 0]);
+}
+
+#[test]
+fn read_cd_of_any_type_reads_each_mode_2_sector_s_own_fields() {
+    let dir = cdimage::scratch("ide_mode2_fields");
+    fs::create_dir_all(dir.join("c")).unwrap();
+    // A Mode 2 track as a 2336-byte image keeps it: the file system in
+    // XA Form 1 sectors (submode 08h), then two Form 2 ones (20h).
+    let image = iso("TESTDISC", &[file("HELLO.TXT", b"hello")]);
+    let form1 = image.len() / 2048;
+    let mut stored = Vec::new();
+    for data in image.chunks(2048) {
+        stored.extend([0, 0, 0x08, 0, 0, 0, 0x08, 0]);
+        stored.extend(data);
+        stored.extend([0; 280]);
+    }
+    for _ in 0..2 {
+        stored.extend([0, 0, 0x20, 0, 0, 0, 0x20, 0]);
+        stored.extend([0x77; 2328]);
+    }
+    fs::write(dir.join("GAME.BIN"), &stored).unwrap();
+    let cue = dir.join("GAME.CUE");
+    fs::write(
+        &cue,
+        "FILE \"GAME.BIN\" BINARY\r\n  TRACK 01 MODE2/2336\r\n    INDEX 01 00:00:00\r\n",
+    )
+    .unwrap();
+    let mut bus = Bus::new(dir.join("c"));
+    bus.mount_drive(3, &cue, MountOptions::default(), false)
+        .unwrap();
+    bus.set_cycles_per_ms(1000);
+    bus.attach_ide();
+    let read_cd = |lba: usize, count: u8, fields: u8| {
+        let l = (lba as u32).to_be_bytes();
+        [0xBE, 0, l[0], l[1], l[2], l[3], 0, 0, count, fields, 0, 0]
+    };
+    let form2 = |i: usize| &stored[(form1 + i) * 2336..(form1 + i + 1) * 2336];
+
+    // User data: 2048 bytes of a Form 1 sector, and of a Form 2 one the
+    // 2328 after its subheader (MMC's Form 2 user data and its EDC).
+    let data = packet(&mut bus, read_cd(16, 1, 0x10), 0xFFFE).unwrap();
+    assert_eq!(data, image[16 * 2048..17 * 2048]);
+    let data = packet(&mut bus, read_cd(form1, 2, 0x10), 0xFFFE).unwrap();
+    assert_eq!(data[..2328], form2(0)[8..]);
+    assert_eq!(data[2328..], form2(1)[8..]);
+    // Subheader and user data: the 2336 bytes the image holds.
+    let data = packet(&mut bus, read_cd(form1 + 1, 1, 0x50), 0xFFFE).unwrap();
+    assert_eq!(data, form2(1));
+    // Header, subheader and user data of Form 1, then zeros for C2
+    // error flags.
+    let data = packet(&mut bus, read_cd(16, 1, 0x72), 0xFFFE).unwrap();
+    assert_eq!(data.len(), 4 + 8 + 2048 + 294);
+    assert_eq!(data[3], 2, "mode 2");
+    assert_eq!(data[4..12], [0, 0, 0x08, 0, 0, 0, 0x08, 0]);
+    assert_eq!(data[12..2060], image[16 * 2048..17 * 2048]);
+    assert!(data[2060..].iter().all(|&b| b == 0));
+    // A read that goes on from Form 1 sectors to Form 2 ones has fields
+    // of another size there: illegal mode for this track.
+    let across = read_cd(form1 - 1, 2, 0x10);
+    assert_eq!(packet(&mut bus, across, 0xFFFE), Err(0x54));
+    assert_eq!(sense(&mut bus), (0x05, 0x64, 0x00));
+}
+
+/// A READ CD of any type that runs into a sector the image keeps without
+/// its sync fails there with a medium error, as a drive that can't find
+/// the sector doesn't read its header: the subheader the image keeps for
+/// it, which says Form 2 here, doesn't make the read one of the wrong
+/// type.
+#[test]
+fn read_cd_of_any_type_fails_at_a_sector_without_its_sync() {
+    let dir = cdimage::scratch("ide_mode2_no_sync");
+    fs::create_dir_all(dir.join("c")).unwrap();
+    // A Mode 2 track of XA Form 1 sectors (submode 08h), the file system
+    // then three more, the middle one kept as 20h bytes alone.
+    let mut image = iso("TESTDISC", &[file("HELLO.TXT", b"hello")]);
+    let bad = image.len() / 2048 + 1;
+    image.extend(vec![0x55; 3 * 2048]);
+    let mut raw = Vec::new();
+    for (lba, data) in image.chunks(2048).enumerate() {
+        let f = lba as u32 + 150;
+        let bcd = |v: u32| (((v / 10) << 4) | (v % 10)) as u8;
+        raw.extend([0, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0]);
+        raw.extend([bcd(f / 75 / 60), bcd(f / 75 % 60), bcd(f % 75), 2]);
+        raw.extend([0, 0, 0x08, 0, 0, 0, 0x08, 0]);
+        raw.extend(data);
+        raw.extend([0u8; 280]);
+    }
+    raw[bad * 2352..(bad + 1) * 2352].fill(0x20);
+    fs::write(dir.join("GAME.BIN"), &raw).unwrap();
+    let cue = dir.join("GAME.CUE");
+    fs::write(
+        &cue,
+        "FILE \"GAME.BIN\" BINARY\r\n  TRACK 01 MODE2/2352\r\n    INDEX 01 00:00:00\r\n",
+    )
+    .unwrap();
+    let mut bus = Bus::new(dir.join("c"));
+    bus.mount_drive(3, &cue, MountOptions::default(), false)
+        .unwrap();
+    bus.set_cycles_per_ms(1000);
+    bus.attach_ide();
+    let read_cd = |lba: usize, count: u8| {
+        let l = (lba as u32).to_be_bytes();
+        [0xBE, 0, l[0], l[1], l[2], l[3], 0, 0, count, 0x10, 0, 0]
+    };
+    // The sector before it reads.
+    let data = packet(&mut bus, read_cd(bad - 1, 1), 0xFFFE).unwrap();
+    assert_eq!(data, image[(bad - 1) * 2048..bad * 2048]);
+    // From there over it: MEDIUM ERROR, L-EC UNCORRECTABLE ERROR, as
+    // when it is read alone.
+    for cdb in [read_cd(bad - 1, 3), read_cd(bad, 1)] {
+        assert_eq!(packet(&mut bus, cdb, 0xFFFE), Err(0x34), "{cdb:02X?}");
+        assert_eq!(sense(&mut bus), (0x03, 0x11, 0x05), "{cdb:02X?}");
     }
 }
 
@@ -267,8 +590,8 @@ fn the_table_of_contents_and_capacity() {
     assert_eq!(&toc[4..12], &[0, 0x14, 1, 0, 0, 0, 0, 0]);
     assert_eq!(&toc[12..16], &[0, 0x10, 2, 0]);
     assert_eq!(u32::from_be_bytes(toc[16..20].try_into().unwrap()), data_sectors + 150);
-    // The lead-out.
-    assert_eq!(toc[21], 0x14);
+    // The lead-out, with the control bits of the last track, audio.
+    assert_eq!(toc[21], 0x10);
     assert_eq!(toc[22], 0xAA);
     let leadout = u32::from_be_bytes(toc[24..28].try_into().unwrap());
     assert_eq!(leadout, data_sectors + 160);
@@ -278,6 +601,37 @@ fn the_table_of_contents_and_capacity() {
     // Cut to the allocation length: the header and one entry.
     let toc = packet(&mut bus, [0x43, 0, 0, 0, 0, 0, 1, 0, 12, 0, 0, 0], 0x324).unwrap();
     assert_eq!(toc.len(), 12);
+    // The full TOC (format 2), as the lead-in's Q subchannel has it: one
+    // session, then points A0 (first track, CD-ROM), A1 (last track) and
+    // A2 (the lead-out), then each track, in minutes, seconds and frames
+    // whether the MSF bit is set or not.
+    let msf = |lba: u32| {
+        let frames = lba + 150;
+        [(frames / 75 / 60) as u8, (frames / 75 % 60) as u8, (frames % 75) as u8]
+    };
+    let entry = |control: u8, point: u8, p: [u8; 3]| {
+        vec![1, 0x10 | control, 0, point, 0, 0, 0, 0, p[0], p[1], p[2]]
+    };
+    let mut full = vec![0, 57, 1, 1];
+    full.extend(entry(4, 0xA0, [1, 0, 0]));
+    full.extend(entry(0, 0xA1, [2, 0, 0]));
+    full.extend(entry(0, 0xA2, msf(leadout)));
+    full.extend(entry(4, 1, [0, 2, 0]));
+    full.extend(entry(0, 2, msf(data_sectors + 150)));
+    for msf_bit in [0, 2] {
+        let toc = packet(&mut bus, [0x43, msf_bit, 2, 0, 0, 0, 0, 0x03, 0x24, 0, 0, 0], 0x324);
+        assert_eq!(toc.unwrap(), full);
+    }
+    // Cut to the allocation length, the header still counting every
+    // descriptor, so that a host can read it alone to learn the length.
+    for allocation in [4, 30] {
+        let cdb = [0x43, 0, 2, 0, 0, 0, 1, 0, allocation, 0, 0, 0];
+        let toc = packet(&mut bus, cdb, 0x324).unwrap();
+        assert_eq!(toc, full[..allocation as usize]);
+    }
+    // The format in the top bits of byte 9, where SFF-8020 put it.
+    let toc = packet(&mut bus, [0x43, 0, 0, 0, 0, 0, 0, 0x03, 0x24, 0x80, 0, 0], 0x324);
+    assert_eq!(toc.unwrap(), full);
     // READ CAPACITY: the last sector, and 2048 bytes a sector.
     let cap = packet(&mut bus, [0x25, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 8).unwrap();
     assert_eq!(u32::from_be_bytes(cap[0..4].try_into().unwrap()), leadout - 1);
@@ -410,6 +764,7 @@ fn a_new_disc_starts_with_an_empty_buffer() {
         player: &mut bus.cdaudio,
         now: 0,
         hard_disk_ns_per_sector: 0,
+        cd_speed: Default::default(),
         faked: false,
         moved: 0,
     };
@@ -538,6 +893,7 @@ fn a_packet_run_at_once_gives_what_the_channel_gives() {
             player: &mut bus.cdaudio,
             now,
             hard_disk_ns_per_sector: 0,
+            cd_speed: Default::default(),
             faked: false,
             moved: 0,
         };
@@ -569,6 +925,7 @@ fn a_packet_run_at_once_sees_a_disc_change_once_its_timers_have_run() {
         player: &mut bus.cdaudio,
         now: 0,
         hard_disk_ns_per_sector: 0,
+        cd_speed: Default::default(),
         faked: false,
         moved: 0,
     };
@@ -601,6 +958,37 @@ fn blindwrite_subchannel_sessions_and_catalog_number() {
     let toc = packet(&mut bus, [0x43, 0, 1, 0, 0, 0, 0, 0, 12, 0, 0, 0], 12).unwrap();
     assert_eq!((toc[2], toc[3], toc[6]), (1, 2, 2));
     assert_eq!(u32::from_be_bytes(toc[8..12].try_into().unwrap()), second);
+    // The full TOC: sessions 1 and 2, each with its points A0, A1 and A2
+    // and its track. Session 1's lead-out starts before session 2.
+    let msf = |lba: u32| {
+        let frames = lba + 150;
+        [(frames / 75 / 60) as u8, (frames / 75 % 60) as u8, (frames % 75) as u8]
+    };
+    let full = packet(&mut bus, [0x43, 0, 2, 0, 0, 0, 0, 0x03, 0x24, 0, 0, 0], 0x324).unwrap();
+    assert_eq!(full[..4], [0, 90, 1, 2]);
+    let entries: Vec<&[u8]> = full[4..].chunks(11).collect();
+    let points: Vec<(u8, u8)> = entries.iter().map(|e| (e[0], e[3])).collect();
+    assert_eq!(
+        points,
+        [(1, 0xA0), (1, 0xA1), (1, 0xA2), (1, 1), (2, 0xA0), (2, 0xA1), (2, 0xA2), (2, 2)]
+    );
+    assert!(entries.iter().all(|e| e[1] == 0x14), "data tracks, ADR 1");
+    // A0 and A1 name the session's track.
+    for (e, track) in [(0, 1), (1, 1), (4, 2), (5, 2)] {
+        assert_eq!(entries[e][8], track);
+    }
+    let lba = |e: &[u8]| (e[8] as u32 * 60 + e[9] as u32) * 75 + e[10] as u32 - 150;
+    assert_eq!(entries[3][8..], [0, 2, 0], "track 1 at 00:02:00");
+    assert!(lba(entries[2]) < second, "session 1's lead-out");
+    assert_eq!(entries[7][8..], msf(second));
+    assert!(lba(entries[6]) > second, "session 2's lead-out");
+    // From session 2 on.
+    let toc = packet(&mut bus, [0x43, 0, 2, 0, 0, 0, 2, 0x03, 0x24, 0, 0, 0], 0x324).unwrap();
+    assert_eq!(toc, [&[0, 46, 1, 2], &full[48..]].concat());
+    // A session the disc doesn't have: ILLEGAL REQUEST, INVALID FIELD IN
+    // CDB.
+    packet(&mut bus, [0x43, 0, 2, 0, 0, 0, 3, 0x03, 0x24, 0, 0, 0], 0x324).unwrap_err();
+    assert_eq!(sense(&mut bus), (0x05, 0x24, 0));
 
     // READ CD of sector 16 with each subchannel selection: the image's.
     // Any sector type, but Mode 1 for its user data alone.

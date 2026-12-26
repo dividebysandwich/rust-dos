@@ -41,7 +41,7 @@ impl Bus {
 
     pub(crate) fn s3_crtc_write(&mut self, index: u8, value: u8) {
         // The ViRGE's engine reset: CR66 bit 1, CR63's on the ViRGE/VX.
-        let reset = match self.vga.adapter {
+        let reset = match *self.vga.adapter {
             Adapter::S3Virge => 0x66,
             Adapter::S3VirgeVx => 0x63,
             _ => 0,
@@ -76,7 +76,7 @@ impl Bus {
     /// put it. Runs after every write to a register it depends on.
     pub(crate) fn s3_settle(&mut self) {
         // The frame buffer, unless it would cover RAM.
-        self.vbe.lfb_base = self.s3_lfb_base().filter(|&base| base as usize >= self.ram.len());
+        *self.vbe.lfb_base = self.s3_lfb_base().filter(|&base| base as usize >= self.ram.len());
         match self.vga.s3.format(&self.vga) {
             Some(format) => {
                 let pitch = self.vga.s3.offset(&self.vga) * 8;
@@ -384,7 +384,9 @@ impl Bus {
     /// (DOSBox-X's `FinishSetMode`): the display end and line offset for
     /// the mode's size, enhanced memory mapping, the pixel format, the
     /// graphics engine's screen, and the linear frame buffer at E0000000h.
-    /// What the display shows follows from them (`s3_settle`).
+    /// What the display shows follows from them (`s3_settle`). DOSBox-X's
+    /// int10_modes.cpp is under the GPL 2.0 or later: Copyright (C)
+    /// 2002-2021 The DOSBox Team.
     pub(crate) fn s3_program_mode(&mut self, mode: &VbeMode) {
         let s3 = &mut self.vga.s3;
         s3.unlock();

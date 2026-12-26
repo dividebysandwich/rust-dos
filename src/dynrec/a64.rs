@@ -2,8 +2,9 @@
 //!
 //! Registers while translated code runs: X19 the CPU, X20 the context
 //! (`JitCtx`), X21 RAM, X22 RAM's code generations, W23 set when a store
-//! hit the block's later bytes, X27 the CPU plus `HI` and X29 the CPU plus
-//! `REGS` (the CPU's fields past X19's offsets' reach), W28 the guest's
+//! hit the block's later bytes or took bus time near the timer deadline
+//! (`NEAR_DEADLINE`), X27 the CPU plus `HI` and X29 the CPU plus `REGS`
+//! (the CPU's fields past X19's offsets' reach), W28 the guest's
 //! arithmetic flags where the code has changed them (see `Gen::dirty`);
 //! W24-W26 hold the operations' temporaries (`uop::T`), which calls keep,
 //! D8 and D9 the FPU instructions' doubles (`uop::X`), which calls keep
@@ -29,6 +30,7 @@ use crate::bus::UPPER_RAM;
 use crate::cpu::Seg;
 use crate::cpu::alu::ShiftOp;
 use crate::cpu::layout;
+use crate::bus::video_bus;
 
 type Asm = VecAssembler<Aarch64Relocation>;
 
@@ -849,11 +851,17 @@ enum Slow {
         lazy: bool,
         join: DynamicLabel,
     },
-    /// Link `slot`'s guard (at `g` in the block) didn't find its page in the
-    /// TLB: if the link is made, `jit_fetch` looks the page up and the
-    /// guard checks again from `back`, else the link's `stub`. X1 is the
-    /// block.
-    Fetch { at: DynamicLabel, back: DynamicLabel, stub: DynamicLabel, slot: usize, g: u32 },
+    /// Link `slot`'s guard didn't find its page in the TLB: if the link is
+    /// made, `jit_fetch` looks the page up and the guard checks again from
+    /// `back`, or a return within the page the code runs in goes on from
+    /// `go`, else the link's `stub`. X1 is the block.
+    Fetch {
+        at: DynamicLabel,
+        back: DynamicLabel,
+        go: DynamicLabel,
+        stub: DynamicLabel,
+        slot: usize,
+    },
     /// A memory operand of `size` bytes at physical address `addr` (a
     /// register) that isn't plain RAM: within a page, its handle is that
     /// address with `DEV_BIT`; else it goes on to `slow`, the `MemRef`.
@@ -888,6 +896,7 @@ struct Merge {
     synced: i32,
     fpu_cr0_checked: bool,
     fpu_known: u8,
+    fpu_doubles: u8,
     /// Set where `to` is translated: where its code starts, the counts
     /// and where the flags are.
     entry: Option<(DynamicLabel, i32, bool)>,
@@ -948,9 +957,11 @@ struct Gen<'a> {
     /// What the code is translated for.
     env: super::Env,
     /// Whether CR0 was checked for FPU instructions, and the registers
-    /// (ST(i) bit i) known not to be empty, see `x64::Gen::fpu_known`.
+    /// (ST(i) bit i) known not to be empty, see `x64::Gen::fpu_known`, and
+    /// to hold a double alone (`known_doubles`).
     fpu_cr0_checked: bool,
     fpu_known: u8,
+    fpu_doubles: u8,
     /// The segment registers (bit `Seg`) instructions in the block loaded
     /// so far: their accesses are checked as if they weren't flat.
     loaded_segs: u8,
@@ -1042,6 +1053,7 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
         env,
         fpu_cr0_checked: false,
         fpu_known: 0,
+        fpu_doubles: 0,
         loaded_segs: 0,
         rep_top: None,
         known: [None; 8],
@@ -1064,6 +1076,7 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
                 g.check_watched();
                 g.fallback(ix as u32);
                 g.fpu_known = 0;
+                g.fpu_doubles = 0;
                 if let Some(seg) = super::block::loaded_segment(&data.instrs[ix]) {
                     g.loaded_segs |= 1 << seg as u8;
                 }
@@ -1076,6 +1089,12 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
                     synced = ix as i32;
                 }
                 g.synced[ix] = synced;
+                // A REP loop that sets flags keeps them in W28 from the
+                // start, as on x86-64.
+                if !g.dirty && super::flags::rep_sets_flags(uops) {
+                    g.field(Access::Ldr32, 28, layout::FLAGS);
+                    g.dirty = true;
+                }
                 g.dirty_at[ix] = g.dirty;
                 g.check_watched();
                 // A register or constant a store takes goes before its
@@ -1099,6 +1118,7 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
                         g.settle_ram();
                     }
                     g.uop(uop);
+                    g.fpu_doubles = known_doubles(g.fpu_doubles, uop);
                 }
                 g.settle_ram();
                 g.end_dirty[ix] = g.dirty;
@@ -1349,7 +1369,39 @@ impl Gen<'_> {
                 _ => dynasm!(self.ops ; .arch aarch64 ; str W(r(src)), [x7, x1]),
             }
         }
+        self.bus_time(video_bus::slot(video_bus::Path::Vga, true, size as usize));
         dynasm!(self.ops ; .arch aarch64 ; b =>back ; slow:);
+    }
+
+    /// What the bus charges for a write at `slot` of video memory's
+    /// charges, as `x64::bus_time` does it: the bus time and the reads'
+    /// not charged yet, with the fraction the last charge left, and W23
+    /// (the check after the store) set where the count comes within
+    /// `NEAR_DEADLINE` of the timer deadline. It changes X3 to X6.
+    fn bus_time(&mut self, slot: usize) {
+        self.field(Access::Ldr32, 3, layout::VIDEO_FRAC);
+        self.field(Access::Ldr64, 4, layout::VIDEO_COST + slot * 8);
+        dynasm!(self.ops ; .arch aarch64 ; add x3, x3, x4);
+        self.field(Access::Ldr64, 4, layout::VIDEO_READS);
+        dynasm!(self.ops ; .arch aarch64 ; add x3, x3, x4 ; movz x4, 0);
+        self.field(Access::Str64, 4, layout::VIDEO_READS);
+        dynasm!(self.ops ; .arch aarch64 ; lsr x5, x3, 16 ; and w3, w3, 0xFFFF);
+        self.field(Access::Str32, 3, layout::VIDEO_FRAC);
+        for off in [layout::STALLED, layout::LAST_WRITE, layout::ICOUNT] {
+            self.field(Access::Ldr64, 4, off);
+            dynasm!(self.ops ; .arch aarch64 ; add x4, x4, x5);
+            self.field(Access::Str64, 4, off);
+        }
+        // X4 is the count now.
+        self.field(Access::Ldr64, 6, layout::DEADLINE);
+        dynasm!(self.ops
+            ; .arch aarch64
+            ; add x4, x4, NEAR_DEADLINE as u32
+            ; cmp x4, x6
+            ; b.ls >fits
+            ; movz w23, 1
+            ; fits:
+        );
     }
 
     /// Store the `size` bytes of `src` into RAM at handle `m`.
@@ -1538,6 +1590,9 @@ impl Gen<'_> {
 
     /// `Uop::FBailPrecise` (see `x64::Gen::fpu_bail_precise`).
     fn fpu_bail_precise(&mut self, regs: u8, when: Precise) {
+        if regs & !self.fpu_doubles == 0 {
+            return;
+        }
         let at = self.ops.new_dynamic_label();
         match when {
             Precise::Directed => {
@@ -1563,18 +1618,48 @@ impl Gen<'_> {
                     ; b.ne >precise_done
                 );
             }
-            Precise::Compare(a, b) => {
-                // Unordered (V set): the handler. W4 = 1 where equal.
-                dynasm!(self.ops
-                    ; .arch aarch64
-                    ; fcmp D(d(a)), D(d(b))
-                    ; b.vs =>at
-                    ; cset w4, eq
-                );
-            }
         }
-        let compare = matches!(when, Precise::Compare(..));
         dynasm!(self.ops ; .arch aarch64 ; precise_regs:);
+        self.fpu_beyond_double(regs, false, at);
+        dynasm!(self.ops ; .arch aarch64 ; precise_done:);
+        self.fpu_bail(at);
+    }
+
+    /// `Uop::FCom`.
+    fn fpu_compare(&mut self, a: X, b: X, regs: u8) {
+        // C0 where less, C3 where equal, C1 and C2 clear. Unordered (V
+        // set) is the handler's.
+        const C0_TO_C3: u32 = 0x4700;
+        let at = self.ops.new_dynamic_label();
+        dynasm!(self.ops
+            ; .arch aarch64
+            ; fcmp D(d(a)), D(d(b))
+            ; b.vs =>at
+            ; cset w4, eq
+            ; cset w6, lt
+        );
+        self.fpu_beyond_double(regs, true, at);
+        self.field(Access::Ldr16, 0, layout::fpu::FLAGS);
+        dynasm!(self.ops
+            ; .arch aarch64
+            ; movz w5, C0_TO_C3
+            ; bic w0, w0, w5
+            ; orr w0, w0, w6, lsl 8
+            ; orr w0, w0, w4, lsl 14
+        );
+        self.field(Access::Str16, 0, layout::fpu::FLAGS);
+        self.fpu_bail(at);
+    }
+
+    /// Go to `at` where one of the registers in `regs` isn't stale and has
+    /// significand bits below a double's 53. For a compare, only where W4
+    /// isn't 0 (the doubles are equal), but also for a format the FPU
+    /// doesn't take. W4 and W6 stay.
+    fn fpu_beyond_double(&mut self, regs: u8, compare: bool, at: DynamicLabel) {
+        let regs = regs & !self.fpu_doubles;
+        if regs == 0 {
+            return;
+        }
         self.field(Access::Ldr64, 1, layout::fpu::TOP);
         for i in (0..8).filter(|i| regs >> i & 1 != 0) {
             self.cpu_addr(2, layout::fpu::STALE);
@@ -1610,7 +1695,11 @@ impl Gen<'_> {
                 ; precise_next:
             );
         }
-        dynasm!(self.ops ; .arch aarch64 ; precise_done:);
+    }
+
+    /// At `at`, the handler runs the FPU instruction, whose operations have
+    /// changed nothing, and the block ends after it.
+    fn fpu_bail(&mut self, at: DynamicLabel) {
         let end = self.end();
         self.slow.push(Slow::Bail { at, end, ix: self.ix, dirty: self.dirty, leave: true });
     }
@@ -2030,9 +2119,13 @@ impl Gen<'_> {
                     dynasm!(self.ops ; .arch aarch64 ; =>at ; movz w23, 0);
                     self.call_for(CTX_SMC_CHECK, ix as u32);
                     dynasm!(self.ops ; .arch aarch64 ; cbz w0, =>back);
-                    self.mov32(0, next);
-                    self.field(Access::Str32, 0, layout::EIP);
-                    self.mov32(0, EXIT_SMC | if dirty { EXIT_FLAGS } else { 0 });
+                    // The call returned EXIT_SMC, or EXIT_AFTER where
+                    // only the time is up.
+                    if dirty {
+                        dynasm!(self.ops ; .arch aarch64 ; orr w0, w0, EXIT_FLAGS);
+                    }
+                    self.mov32(2, next);
+                    self.field(Access::Str32, 2, layout::EIP);
                     if lazy {
                         // The flags after the instruction are a recorded
                         // operation's.
@@ -2040,7 +2133,7 @@ impl Gen<'_> {
                     }
                     dynasm!(self.ops ; .arch aarch64 ; b =>join);
                 }
-                Slow::Fetch { at, back, stub, slot, g } => {
+                Slow::Fetch { at, back, go, stub, slot } => {
                     let off = slot as u32 * 8;
                     dynasm!(self.ops
                         ; .arch aarch64
@@ -2049,10 +2142,8 @@ impl Gen<'_> {
                         ; ldr x2, [x1, DATA_STUBS as u32 + off]
                         ; cmp x0, x2
                         ; b.eq =>stub
-                        ; ldr w3, [x1, g + GUARD_EIP as u32]
-                        ; and w2, w3, 0xFFF
-                        ; ldr w4, [x1, g + GUARD_PAGE as u32]
-                        ; orr w2, w2, w4, lsl 12
+                        ; mov x2, x1
+                        ; movz w3, slot as u32
                         ; mov x0, x19
                         ; mov x1, x20
                         ; ldr x16, [x20, CTX_FETCH as u32]
@@ -2061,8 +2152,10 @@ impl Gen<'_> {
                     self.data_x1();
                     dynasm!(self.ops
                         ; .arch aarch64
-                        ; cbz w0, =>stub
-                        ; b =>back
+                        ; cmp w0, FETCH_CHECK
+                        ; b.eq =>back
+                        ; b.hi =>go
+                        ; b =>stub
                     );
                 }
                 Slow::Dev { at, back, slow, t, addr, size } => {
@@ -2257,7 +2350,10 @@ impl Gen<'_> {
             Uop::AddConst { t, v, size } => {
                 let t = r(t);
                 let (plus, minus) = (v, v.wrapping_neg());
-                if plus < 4096 {
+                if size == 8 {
+                    debug_assert!(v < 4096);
+                    dynasm!(self.ops ; .arch aarch64 ; add XSP(t), XSP(t), plus);
+                } else if plus < 4096 {
                     dynasm!(self.ops ; .arch aarch64 ; add WSP(t), WSP(t), plus);
                 } else if minus < 4096 {
                     dynasm!(self.ops ; .arch aarch64 ; sub WSP(t), WSP(t), minus);
@@ -2380,6 +2476,21 @@ impl Gen<'_> {
             Uop::BailUnlessRam { t } => {
                 let at = self.ops.new_dynamic_label();
                 dynasm!(self.ops ; .arch aarch64 ; tst X(r(t)), NOT_RAM ; b.ne =>at);
+                let end = self.end();
+                self.slow.push(Slow::Bail { at, end, ix: self.ix, dirty: self.dirty, leave: false });
+            }
+            Uop::BailAcrossPages { t } => {
+                let at = self.ops.new_dynamic_label();
+                // (TBZ reaches only 32 KB, and `at` is after the whole
+                // block, with the slow paths of the instructions before.)
+                dynasm!(self.ops
+                    ; .arch aarch64
+                    ; tst X(r(t)), NOT_RAM
+                    ; b.eq >within
+                    ; tst X(r(t)), 1u64 << DEV_BIT
+                    ; b.eq =>at
+                    ; within:
+                );
                 let end = self.end();
                 self.slow.push(Slow::Bail { at, end, ix: self.ix, dirty: self.dirty, leave: false });
             }
@@ -2795,9 +2906,17 @@ impl Gen<'_> {
                 dynasm!(self.ops ; .arch aarch64 ; cbz W(r(t)), =>end ; =>top);
                 self.rep_top = Some(top);
             }
-            Uop::RepEnd { t } => {
+            Uop::RepEnd { t, zf } => {
                 let top = self.rep_top.take().expect("RepStart before RepEnd");
-                dynasm!(self.ops ; .arch aarch64 ; cbnz W(r(t)), =>top);
+                let out = self.ops.new_dynamic_label();
+                // The iteration's comparison left the flags in W28 (ZF is
+                // bit 6).
+                match zf {
+                    Some(true) => dynasm!(self.ops ; .arch aarch64 ; tbz w28, 6, =>out),
+                    Some(false) => dynasm!(self.ops ; .arch aarch64 ; tbnz w28, 6, =>out),
+                    None => {}
+                }
+                dynasm!(self.ops ; .arch aarch64 ; cbnz W(r(t)), =>top ; =>out);
             }
             Uop::FpuGuard { valid } => self.fpu_guard(valid),
             Uop::FBailPrecise { regs, when } => self.fpu_bail_precise(regs, when),
@@ -2806,10 +2925,7 @@ impl Gen<'_> {
                 self.cpu_addr(2, layout::fpu::F64);
                 dynasm!(self.ops ; .arch aarch64 ; ldr D(d(x)), [x2, x1, lsl 3]);
             }
-            Uop::FSet { i, x, canon } => {
-                if canon {
-                    self.fpu_canon(d(x));
-                }
+            Uop::FSet { i, x } => {
                 self.fpu_phys(1, i);
                 self.fpu_store(1, d(x));
             }
@@ -2924,32 +3040,37 @@ impl Gen<'_> {
             }
             Uop::FToSingle { t, x } => {
                 // As x86-64's.
-                self.field(Access::Ldr16, 0, layout::fpu::CONTROL);
+                if self.fpu_doubles & 1 == 0 {
+                    self.field(Access::Ldr16, 0, layout::fpu::CONTROL);
+                    dynasm!(self.ops
+                        ; .arch aarch64
+                        ; tst w0, 0xC00
+                        ; b.ne >single_regs
+                        ; fmov x0, D(d(x))
+                        ; tst w0, 0x0FFF_FFFF
+                        ; b.ne >single_inline
+                        ; single_regs:
+                    );
+                    self.fpu_phys(1, 0);
+                    self.cpu_addr(2, layout::fpu::STALE);
+                    dynasm!(self.ops ; .arch aarch64 ; ldrb w3, [x2, x1] ; cbnz w3, >single_inline);
+                    self.cpu_addr(2, layout::fpu::X80);
+                    dynasm!(self.ops
+                        ; .arch aarch64
+                        ; add x2, x2, x1, lsl 4
+                        ; ldr x0, [x2]
+                        ; tst x0, 0x7FF
+                        ; b.eq >single_inline
+                    );
+                    self.fpu_op(5 << 13, None);
+                    dynasm!(self.ops
+                        ; .arch aarch64
+                        ; mov W(r(t)), w0
+                        ; b >single_done
+                    );
+                }
                 dynasm!(self.ops
                     ; .arch aarch64
-                    ; tst w0, 0xC00
-                    ; b.ne >single_regs
-                    ; fmov x0, D(d(x))
-                    ; tst w0, 0x0FFF_FFFF
-                    ; b.ne >single_inline
-                    ; single_regs:
-                );
-                self.fpu_phys(1, 0);
-                self.cpu_addr(2, layout::fpu::STALE);
-                dynasm!(self.ops ; .arch aarch64 ; ldrb w3, [x2, x1] ; cbnz w3, >single_inline);
-                self.cpu_addr(2, layout::fpu::X80);
-                dynasm!(self.ops
-                    ; .arch aarch64
-                    ; add x2, x2, x1, lsl 4
-                    ; ldr x0, [x2]
-                    ; tst x0, 0x7FF
-                    ; b.eq >single_inline
-                );
-                self.fpu_op(5 << 13, None);
-                dynasm!(self.ops
-                    ; .arch aarch64
-                    ; mov W(r(t)), w0
-                    ; b >single_done
                     ; single_inline:
                     ; fcvt s16, D(d(x))
                     ; fmov W(r(t)), s16
@@ -3039,7 +3160,6 @@ impl Gen<'_> {
             Uop::FAdd { a, b, sub: true } => dynasm!(self.ops ; .arch aarch64 ; fsub D(d(a)), D(d(a)), D(d(b))),
             Uop::FDiv { i, num, den } => {
                 dynasm!(self.ops ; .arch aarch64 ; fdiv d16, D(d(num)), D(d(den)));
-                self.fpu_canon(16);
                 self.fpu_phys(1, i);
                 self.fpu_store(1, 16);
                 // A division by 0 (not a NaN, which compares unordered) is
@@ -3075,6 +3195,20 @@ impl Gen<'_> {
                     // As x86-64's: the registers known in range or out of it.
                     self.fpu_known &= self.fpu_known << 1 | 1;
                 }
+            }
+            Uop::FYl2x => {
+                self.fpu_known >>= 1;
+                self.fpu_op(FYL2X_REG_OP << 13, None);
+            }
+            Uop::FHandler { op } => {
+                if op.pops() {
+                    self.fpu_known >>= 1;
+                }
+                self.fpu_op(op.reg_op() << 13, None);
+            }
+            Uop::FLoadConst { c } => {
+                self.fpu_known = self.fpu_known << 1 | 1;
+                self.fpu_op(c.reg_op() << 13, None);
             }
             Uop::FSqrt => {
                 const C1: u32 = 0x200;
@@ -3123,32 +3257,7 @@ impl Gen<'_> {
                 self.mov32(2, kind);
                 dynasm!(self.ops ; .arch aarch64 ; ldr x16, [x20, (CTX_FPU + 8) as u32] ; blr x16 ; addsub_done:);
             }
-            Uop::FCom { a, b } => {
-                // C0 where less or unordered, C2 where unordered, C3 where
-                // equal or unordered (an unordered FCMP sets C and V). C1
-                // is cleared.
-                const C0_TO_C3: u32 = 0x4700;
-                dynasm!(self.ops
-                    ; .arch aarch64
-                    ; fcmp D(d(a)), D(d(b))
-                    ; cset w1, lt
-                    ; cset w2, vs
-                    ; cset w3, eq
-                    ; orr w3, w3, w2
-                    ; lsl w1, w1, 8
-                    ; orr w1, w1, w2, lsl 10
-                    ; orr w1, w1, w3, lsl 14
-                );
-                self.cpu_addr(2, layout::fpu::FLAGS);
-                dynasm!(self.ops
-                    ; .arch aarch64
-                    ; ldrh w4, [x2]
-                    ; movz w5, C0_TO_C3
-                    ; bic w4, w4, w5
-                    ; orr w4, w4, w1
-                    ; strh w4, [x2]
-                );
-            }
+            Uop::FCom { a, b, regs } => self.fpu_compare(a, b, regs),
             Uop::FStatus { t } => {
                 let t = r(t);
                 self.field(Access::Ldr16, t, layout::fpu::FLAGS);
@@ -3788,12 +3897,20 @@ impl Gen<'_> {
         dynasm!(self.ops ; .arch aarch64 ; mov W(r(t)), w0);
     }
 
-    /// The count of a shift by register `count` (CL) & 31 into W12, and on
-    /// to the instruction's end if it is 0: nothing changes then. The
-    /// guest's flags are in W28 both ways if the shift's are live.
-    fn var_count(&mut self, count: Gpr, set: u32) {
+    /// The count of a shift by `count` (CL, or a byte of RAM) & 31 into
+    /// W12, and on to the instruction's end if it is 0: nothing changes
+    /// then. The guest's flags are in W28 both ways if the shift's are
+    /// live.
+    fn var_count(&mut self, count: Count, set: u32) {
         let end = self.end();
-        self.field(Access::Ldr8, 12, gpr_offset(count));
+        match count {
+            Count::Reg(g) => self.field(Access::Ldr8, 12, gpr_offset(g)),
+            Count::Code(phys) => {
+                self.mov32(12, phys);
+                dynasm!(self.ops ; .arch aarch64 ; ldrb w12, [x21, x12]);
+            }
+            Count::Const(c) => self.mov32(12, c as u32),
+        }
         if set & self.live_after != 0 && !self.dirty {
             self.field(Access::Ldr32, 28, layout::FLAGS);
             self.dirty = true;
@@ -4281,6 +4398,7 @@ impl Gen<'_> {
                 synced: self.synced[self.ix],
                 fpu_cr0_checked: self.fpu_cr0_checked,
                 fpu_known: self.fpu_known,
+                fpu_doubles: self.fpu_doubles,
                 entry: None,
             });
         } else if side {
@@ -4330,6 +4448,7 @@ impl Gen<'_> {
             m.entry = Some((entry, synced, self.dirty));
             self.fpu_cr0_checked &= m.fpu_cr0_checked;
             self.fpu_known &= m.fpu_known;
+            self.fpu_doubles &= m.fpu_doubles;
         }
     }
 
@@ -4547,6 +4666,7 @@ impl Gen<'_> {
         dynasm!(self.ops ; .arch aarch64 ; ldr w3, [x1, g_cs] ; cmp w2, w3 ; b.ne =>stub);
         self.field(Access::Ldr32, 2, layout::A20_MASK);
         dynasm!(self.ops ; .arch aarch64 ; ldr w3, [x1, g_a20] ; cmp w2, w3 ; b.ne =>stub);
+        let go = self.ops.new_dynamic_label();
         self.field(Access::Ldr32, 2, layout::CR0);
         dynasm!(self.ops
             ; .arch aarch64
@@ -4554,10 +4674,10 @@ impl Gen<'_> {
             ; ldr w3, [x1, g_paging]
             ; cmp w2, w3
             ; b.ne =>stub
-            ; cbz w2, >go
+            ; cbz w2, =>go
         );
         let (fetch, back) = (self.ops.new_dynamic_label(), self.ops.new_dynamic_label());
-        self.slow.push(Slow::Fetch { at: fetch, back, stub, slot, g });
+        self.slow.push(Slow::Fetch { at: fetch, back, go, stub, slot });
         dynasm!(self.ops
             ; .arch aarch64
             ; =>back
@@ -4587,7 +4707,7 @@ impl Gen<'_> {
             ; ldr w3, [x1, g_phys]
             ; cmp w5, w3
             ; b.ne =>stub
-            ; go:
+            ; =>go
         );
         self.link_jump(slot);
     }

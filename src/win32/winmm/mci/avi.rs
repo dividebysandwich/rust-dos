@@ -4,9 +4,11 @@
 //! uncompressed DIBs of 8, 16, 24 or 32 bits, 8-bit Microsoft RLE
 //! (BI_RLE8), which MCIAVI decodes itself, or what a Video for Windows
 //! codec decompresses (`vfw::codec`: Indeo 3, 4 and 5, Cinepak and
-//! Microsoft Video 1). Its sound is PCM, or MS or IMA ADPCM, which
-//! ACM's codecs give MCIAVI as PCM. A file of other sound plays without
-//! it.
+//! Microsoft Video 1), or for AVIVideo one that the program installed
+//! (film.rs). Its sound is PCM, or MS or IMA ADPCM, which
+//! ACM's codecs give MCIAVI as PCM, and for MPEGVideo also MPEG-1 Layer
+//! II and MPEG Layer-3, which DirectShow's decoder filters decode
+//! (`audio`). A file of other sound plays without it.
 //!
 //! The sound is read whole when the file opens, to be played as one
 //! sound. The pictures are decoded as they are shown: a decoder goes on
@@ -26,6 +28,7 @@ const VIDS: u32 = u32::from_le_bytes(*b"vids");
 const AUDS: u32 = u32::from_le_bytes(*b"auds");
 const BI_RGB: u32 = 0;
 const BI_RLE8: u32 = 1;
+const BI_BITFIELDS: u32 = 3;
 
 /// The largest picture decoded.
 const MAX_SIZE: u32 = 1024;
@@ -44,9 +47,57 @@ pub struct Video {
     top_down: bool,
     /// An 8-bit picture's colours, as blue, green and red.
     palette: Vec<[u8; 3]>,
+    /// For a film that no codec here decodes, which plays with one that
+    /// the program installed (film.rs): the stream's fccHandler and its
+    /// format as the file has it.
+    installed: Option<(u32, Vec<u8>)>,
+    /// Whether the file has an index, which says what the key frames are.
+    indexed: bool,
 }
 
 impl Video {
+    /// Whether it takes an installed codec to play it.
+    pub fn needs_codec(&self) -> bool {
+        self.installed.is_some()
+    }
+
+    /// The stream's fccHandler, 0 for a film the codecs here decode.
+    pub fn handler(&self) -> u32 {
+        self.installed.as_ref().map_or(0, |i| i.0)
+    }
+
+    /// The stream's BITMAPINFO, empty for such a film.
+    pub fn format_bytes(&self) -> Vec<u8> {
+        self.installed.as_ref().map_or(Vec::new(), |i| i.1.clone())
+    }
+
+    /// The size of its largest frame.
+    pub fn largest_frame(&self) -> u32 {
+        self.chunks.iter().map(|c| c.size).max().unwrap_or(0)
+    }
+
+    /// The bytes of the frame `n`, as far as the file has them, and
+    /// whether it is a key frame.
+    pub fn frame(&self, n: u32) -> (&[u8], bool) {
+        let c = &self.chunks[n as usize];
+        (bytes(&self.data, c), c.flags & AVIIF_KEYFRAME != 0)
+    }
+
+    /// The frame to decode next on the way to `target`, by a codec that
+    /// decoded `at` last. In a file without an index any frame can need
+    /// the one before, so none is left out.
+    pub fn next_frame(&self, at: Option<u32>, target: u32) -> u32 {
+        let key = if self.indexed {
+            key_frame(self, target)
+        } else {
+            0
+        };
+        match at {
+            Some(at) if at < target && at + 1 >= key => at + 1,
+            _ => key,
+        }
+    }
+
     /// The bytes of its frames.
     pub fn bytes(&self) -> usize {
         self.chunks.iter().map(|c| c.size as usize).sum()
@@ -65,6 +116,12 @@ impl Video {
         crate::win32::vfw::cinepak::palette_8(statics, self.format.bits == 8)
     }
 
+    /// Whether its frames are uncompressed 5:5:5 pixels, which `frame`
+    /// widens.
+    pub fn plain_555(&self) -> bool {
+        self.compression == 0 && self.bits == 16
+    }
+
     /// An 8-bit picture's colours, as COLORREFs; none for a picture of
     /// more bits.
     pub fn colors(&self) -> Vec<u32> {
@@ -81,15 +138,28 @@ fn le32(b: &[u8], at: usize) -> Option<u32> {
     Some(u32::from_le_bytes(b.get(at..at + 4)?.try_into().ok()?))
 }
 
+/// WAVEFORMATEX's tags of MPEG-1 Layer I and II sound (MPEG1WAVEFORMAT)
+/// and of MPEG Layer-3 sound (MPEGLAYER3WAVEFORMAT).
+const WAVE_FORMAT_MPEG: u16 = 0x0050;
+const WAVE_FORMAT_MPEGLAYER3: u16 = 0x0055;
+
 /// The bytes of `c` in the file `d`.
 fn bytes<'a>(d: &'a [u8], c: &Chunk) -> &'a [u8] {
     let at = (c.offset as usize).min(d.len());
     &d[at..(at + c.size as usize).min(d.len())]
 }
 
-/// Reads the file `d`: None when it isn't an AVI file, or has no stream
-/// that plays.
+/// Reads the file `d` for MCIAVI: None when it isn't an AVI file, or has
+/// no stream that plays. The emulator's MCIAVI reads through `Media`.
+#[cfg(test)]
 pub fn parse(d: &[u8]) -> Option<Media> {
+    parse_for(d, false)
+}
+
+/// Reads the file `d`, with `directshow` also playing the sound that
+/// DirectShow's decoder filters decode and MCIAVI's ACM codecs don't
+/// (`audio`).
+pub fn parse_for(d: &[u8], directshow: bool) -> Option<Media> {
     let len = u32::try_from(d.len()).ok()?;
     let file = avi::parse(len, &mut |at, n| {
         let at = (at as usize).min(d.len());
@@ -110,9 +180,17 @@ pub fn parse(d: &[u8]) -> Option<Media> {
             BI_RLE8 => bits == 8,
             _ => codec::supported(&format),
         };
-        if plays && (1..=MAX_SIZE).contains(&w) && (1..=MAX_SIZE).contains(&h) {
+        // MCIAVI looks for a codec that the program installed. A stream
+        // without a frame has nothing to decode, and leaves the sound.
+        let coded = compression > BI_BITFIELDS && !s.chunks.is_empty();
+        let installed = (!plays && !directshow && coded)
+            .then(|| (le32(&s.header, 4).unwrap_or(0), f.clone()));
+        if (plays || installed.is_some()) && (1..=MAX_SIZE).contains(&w) && (1..=MAX_SIZE).contains(&h) {
             let mut palette = Vec::new();
-            if bits == 8 {
+            // An installed codec's film without a colour table is drawn as
+            // one of more bits is, in the codec's colours.
+            let table = f.len() > le32(f, 0)? as usize;
+            if bits == 8 && (table || installed.is_none()) {
                 let size = le32(f, 0)? as usize;
                 let used = match le32(f, 32)? {
                     0 => 256,
@@ -135,22 +213,48 @@ pub fn parse(d: &[u8]) -> Option<Media> {
                 format,
                 top_down: height < 0 && compression == BI_RGB,
                 palette,
+                installed,
+                indexed: file.indexed,
             });
         }
     }
     if let Some(s) = file.streams.iter().find(|s| s.kind() == AUDS) {
-        media.audio = audio(d, s);
+        media.audio = audio(d, s, directshow);
     }
     (media.frames > 0 || media.audio.is_some()).then_some(media)
 }
 
 /// The sound of the audio stream `s` of the file `d` as PCM, if it is
-/// PCM or ADPCM: None for another format, or a format too short to say,
-/// which leaves the file's video to play without it.
-fn audio(d: &[u8], s: &avi::Stream) -> Option<(Format, Vec<u8>)> {
+/// PCM or ADPCM, or with `directshow` MPEG-1 Layer II or MPEG Layer-3:
+/// None for another format, or a format too short to say, which leaves
+/// the file's video to play without it.
+///
+/// MCIAVI converts the sound with ACM, and Windows 98 SE has no MPEG
+/// audio ACM codec. DirectShow's graph, which MPEGVideo plays through,
+/// decodes Layer-3 with the MPEG Layer-3 decoder filter, `l3codecx.ax`,
+/// and MPEG-1 sound (`WAVE_FORMAT_MPEG`) with QUARTZ.DLL's MPEG Audio
+/// Decoder, both of which Windows 98 SE installs. Of MPEG-1 sound only
+/// Layer II plays here (`mpeg::decode_audio`): Layer I plays without it
+/// (#4187).
+fn audio(d: &[u8], s: &avi::Stream, directshow: bool) -> Option<(Format, Vec<u8>)> {
     let f = &s.format;
     let data = || -> Vec<u8> { s.chunks.iter().flat_map(|c| bytes(d, c)).copied().collect() };
-    if le16(f, 0)? == WAVE_FORMAT_PCM {
+    let tag = le16(f, 0)?;
+    if directshow && tag == WAVE_FORMAT_MPEGLAYER3 {
+        let (rate, channels, pcm) = super::layer3::decode(data())?;
+        return Some((Format::pcm(rate, 16, channels), pcm));
+    }
+    if directshow && tag == WAVE_FORMAT_MPEG {
+        // Only a stream that starts with a Layer II frame: in Layer I
+        // frames, `decode_audio` would take bytes that look like a Layer
+        // II header for frames, and play noise.
+        let mpeg = data();
+        if !mpeg.get(..2).is_some_and(|h| h[0] == 0xFF && h[1] & 0xFE == 0xFC) {
+            return None;
+        }
+        return super::mpeg::decode_audio(&mpeg);
+    }
+    if tag == WAVE_FORMAT_PCM {
         let format = Format::pcm(le32(f, 4)?, le16(f, 14)?, le16(f, 2)?);
         let plays =
             format.rate > 0 && matches!(format.bits, 8 | 16) && matches!(format.channels, 1 | 2);
@@ -304,6 +408,27 @@ fn goes_on(at: u32, key: u32, n: u32) -> bool {
 /// The rows of a bottom-up DIB, from the top.
 fn flip(dib: &[u8], stride: usize) -> Vec<u8> {
     dib.chunks_exact(stride).rev().flatten().copied().collect()
+}
+
+/// The bottom-up DIB of the header and colours `info`, `size` large, as
+/// 24-bit rows from the top. `read` gives its bits, of the length it is
+/// asked for. None for a depth `uncompressed` doesn't read: the header is
+/// in the program's memory, where anything can write to it.
+pub fn picture_of(
+    info: &[u8],
+    size: (u32, u32),
+    read: &mut dyn FnMut(usize) -> Vec<u8>,
+) -> Option<Vec<u8>> {
+    let video = Video {
+        bits: le16(info, 14)?,
+        palette: codec::Format::parse(info)?.palette,
+        ..Video::default()
+    };
+    if !matches!(video.bits, 8 | 16 | 24 | 32) {
+        return None;
+    }
+    let bits = read(dib_stride(size.0 as i32, video.bits as u32) * size.1 as usize);
+    uncompressed(&video, size, &bits)
 }
 
 /// An uncompressed frame as 24-bit rows from the top.
@@ -478,6 +603,77 @@ pub mod tests {
         out
     }
 
+    /// The format of MPEG-1 Layer-3 stereo at 44100 Hz, 128 kbit/s
+    /// (MPEGLAYER3WAVEFORMAT).
+    fn layer3_format() -> Vec<u8> {
+        let mut wf = vec![0; 30];
+        wf[..2].copy_from_slice(&WAVE_FORMAT_MPEGLAYER3.to_le_bytes());
+        wf[2..4].copy_from_slice(&2u16.to_le_bytes());
+        wf[4..8].copy_from_slice(&44100u32.to_le_bytes());
+        wf[8..12].copy_from_slice(&16000u32.to_le_bytes());
+        wf[12..14].copy_from_slice(&1u16.to_le_bytes());
+        wf[16..18].copy_from_slice(&12u16.to_le_bytes());
+        wf
+    }
+
+    /// `n` frames of MPEG-1 Layer-3 at 44100 Hz, 128 kbit/s, stereo, of
+    /// silence: a header, and side information and main data of zeros,
+    /// 417 bytes a frame.
+    fn layer3_silence(n: usize) -> Vec<u8> {
+        let mut frame = vec![0; 417];
+        frame[..4].copy_from_slice(&[0xFF, 0xFB, 0x90, 0x00]);
+        frame.repeat(n)
+    }
+
+    #[test]
+    fn mpegvideo_plays_layer3_sound_and_mciavi_does_not() {
+        let frames = [(flat(6, 4, [0, 0, 255]), true)];
+        let bih = bitmap_info(6, 4, 24, BI_RGB, &[]);
+        let file = avi_file(&bih, &frames, &layer3_format(), &layer3_silence(20), false);
+        // MCIAVI has no Layer-3 codec: the pictures play without sound.
+        assert!(parse(&file).unwrap().audio.is_none());
+        #[cfg(feature = "cdaudio")]
+        {
+            let (format, pcm) = parse_for(&file, true).unwrap().audio.unwrap();
+            assert_eq!((format.rate, format.bits, format.channels), (44100, 16, 2));
+            // 1152 samples a frame, of two channels of two bytes; the
+            // decoder may leave out a frame at either end.
+            let bytes = pcm.len();
+            assert!((18 * 1152 * 4..=20 * 1152 * 4).contains(&bytes), "{bytes}");
+            assert!(pcm.iter().all(|&b| b == 0));
+        }
+    }
+
+    /// The format of MPEG-1 Layer II stereo at 44100 Hz, 192 kbit/s
+    /// (MPEG1WAVEFORMAT).
+    fn layer2_format() -> Vec<u8> {
+        let mut wf = vec![0; 40];
+        wf[..2].copy_from_slice(&WAVE_FORMAT_MPEG.to_le_bytes());
+        wf[2..4].copy_from_slice(&2u16.to_le_bytes());
+        wf[4..8].copy_from_slice(&44100u32.to_le_bytes());
+        wf[8..12].copy_from_slice(&24000u32.to_le_bytes());
+        wf[12..14].copy_from_slice(&1u16.to_le_bytes());
+        wf[16..18].copy_from_slice(&22u16.to_le_bytes());
+        // fwHeadLayer: ACM_MPEG_LAYER2.
+        wf[18..20].copy_from_slice(&2u16.to_le_bytes());
+        wf
+    }
+
+    #[test]
+    fn mpegvideo_plays_layer2_sound_and_mciavi_does_not() {
+        let frames = [(flat(6, 4, [0, 0, 255]), true)];
+        let bih = bitmap_info(6, 4, 24, BI_RGB, &[]);
+        let sound = super::super::mpeg::tests::audio();
+        let file = avi_file(&bih, &frames, &layer2_format(), &sound, false);
+        // MCIAVI has no MPEG codec: the pictures play without sound.
+        assert!(parse(&file).unwrap().audio.is_none());
+        let (format, pcm) = parse_for(&file, true).unwrap().audio.unwrap();
+        assert_eq!((format.rate, format.bits, format.channels), (44100, 16, 2));
+        // Half a second of the tone, in whole frames of 1152 samples.
+        assert_eq!(pcm.len(), 20 * 1152 * 4);
+        assert!(pcm.iter().any(|&b| b != 0));
+    }
+
     #[test]
     fn an_avi_file_has_its_pictures_and_its_sound() {
         let (red, blue) = ([0, 0, 255], [255, 0, 0]);
@@ -493,6 +689,25 @@ pub mod tests {
         for (n, want) in [(2, blue), (0, red), (1, red)] {
             let rows = p.frame(v, (6, 4), n).unwrap();
             assert_eq!(rows[..3], want, "frame {n}");
+        }
+    }
+
+    /// A film for an installed codec: its frames are decoded from the
+    /// key frame the index gives, and without an index, where every
+    /// frame's flags say it is one, in turn. Its format has no colour
+    /// table, so it has no colours either.
+    #[test]
+    fn an_installed_codecs_film_goes_by_its_index() {
+        let bih = bitmap_info(4, 2, 8, u32::from_le_bytes(*b"TEST"), &[]);
+        let frames = [true, false, true, false].map(|key| (vec![1, 2], key));
+        for (index, late, first) in [(true, 2, 2), (false, 1, 0)] {
+            let file = avi_file(&bih, &frames, &pcm_format(), &[0x80; 10], index);
+            let m = parse(&file).unwrap();
+            let Kind::Avi(v) = &m.video else { panic!() };
+            assert!(v.needs_codec() && v.colors().is_empty());
+            assert_eq!(v.next_frame(Some(0), 3), late, "index: {index}");
+            assert_eq!(v.next_frame(None, 3), first, "index: {index}");
+            assert_eq!(v.next_frame(Some(2), 3), 3, "index: {index}");
         }
     }
 
@@ -602,5 +817,49 @@ pub mod tests {
     fn other_files_are_refused() {
         assert!(parse(b"RIFF\x04\x00\x00\x00WAVE").is_none());
         assert!(parse(&[0, 0, 1, 0xBA]).is_none());
+    }
+
+    /// MCIAVI plays a Cinepak movie of 8 bits as iccvid.dll decodes it:
+    /// its samples are luma and chroma, not indexes of the movie's
+    /// palette, and on a 256-colour desktop its pictures take the
+    /// codec's greys (`codec::iccvid_probe`, #681).
+    #[test]
+    fn an_8_bit_cinepak_movie_plays_as_iccvid_decodes_it() {
+        use crate::win32::vfw::codec::iccvid_probe::{
+            COLOUR, GREY, HEIGHT, WIDTH, format_8, frame, palette, picture,
+        };
+        let (w, h) = (WIDTH, HEIGHT);
+        let cvid = u32::from_le_bytes(*b"cvid");
+        let bih = bitmap_info(w, h, 8, cvid, &format_8().palette);
+        let frames = [(frame(0x26, &GREY), true), (frame(0x22, &COLOUR), true)];
+        let m = parse(&avi_file(&bih, &frames, &pcm_format(), &[0x80; 10], true)).unwrap();
+        let Kind::Avi(v) = &m.video else { panic!() };
+        let stride = 3 * w as usize;
+        let mut p = Pictures::default();
+        for (n, name) in [(0, "grey"), (1, "colour")] {
+            // Rows from the top, where the probe's DIB has them from the
+            // bottom. The colour frame's last two blocks have red or blue
+            // past what iccvid.dll clamps (#2616).
+            let columns = if name == "grey" { 16 } else { 8 };
+            let rows = p.frame(v, (w, h), n).unwrap().to_vec();
+            let windows = picture(&format!("in8 {name} to 24:"));
+            for (ours, theirs) in rows.chunks(stride).zip(windows.chunks(stride).rev()) {
+                assert_eq!(ours[..3 * columns], theirs[..3 * columns], "{name}");
+            }
+            let indexes = p.cinepak_8(v, (w, h), n, 1).unwrap();
+            let windows = picture(&format!("in8 {name} to 8:"));
+            let windows: Vec<u8> = windows
+                .chunks(w as usize)
+                .rev()
+                .flatten()
+                .copied()
+                .collect();
+            assert_eq!(indexes, windows, "{name}");
+        }
+        let statics = crate::win32::gdi32::static_colors();
+        assert_eq!(
+            v.cinepak_palette(statics)[10..246],
+            palette("in8: get_palette")[10..246]
+        );
     }
 }

@@ -972,6 +972,7 @@ fn load_state(cpu: &mut Cpu, hub: &mut DebugHub, state: &[u8]) -> Value {
         strict_match: false,
         check_files: false,
         folders: Vec::new(),
+        overlays: Vec::new(),
     };
     let sent = send(cpu, hub, load);
     let request = hub.next_state_request().expect("a load to carry out");

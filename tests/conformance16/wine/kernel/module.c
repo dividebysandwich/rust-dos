@@ -10,10 +10,10 @@
  * LoadLibraryEx, SetLastError and GetLastError. Added are the module
  * and task functions of Windows 3.1 that programs start with:
  * GetModuleHandle, GetModuleUsage, GetProcAddress by name and by
- * ordinal on KERNEL, USER and GDI, GetVersion, GetWinFlags,
- * GetCurrentTask and GetCurrentPDB, KERNEL's and USER's string
- * functions (lstrcpy and the others, AnsiUpper and the others), Catch
- * and Throw, and WinMain's command line.
+ * ordinal on KERNEL, USER and GDI, GetVersion, GetWinFlags and the
+ * constant __WINFLAGS, GetCurrentTask and GetCurrentPDB, KERNEL's and
+ * USER's string functions (lstrcpy and the others, AnsiUpper and the
+ * others), Catch and Throw, and WinMain's command line.
  *
  * This library is free software; you can redistribute it and/or
  * modify it under the terms of the GNU Lesser General Public
@@ -262,6 +262,9 @@ static void test_GetProcAddress(void)
     }
 }
 
+/* KERNEL's constant: its value is the offset of a far pointer. */
+extern void FAR PASCAL __WINFLAGS(void);
+
 static void test_version(void)
 {
     DWORD version = GetVersion();
@@ -281,6 +284,12 @@ static void test_version(void)
        "GetWinFlags %lx without a processor\n", flags);
     if (flags & WF_ENHANCED)
         ok(flags & (WF_CPU386 | WF_CPU486), "enhanced mode on %lx\n", flags);
+    /* Windows 95 and 98 page in enhanced mode, as Wine's GetWinFlags16
+     * says, and setups that install Win32s stop without WF_PAGING. */
+    ok(flags & WF_PAGING, "GetWinFlags %lx without WF_PAGING\n", flags);
+    /* KERNEL's constant __WINFLAGS has the same flags. */
+    ok(OFFSETOF((void FAR *)__WINFLAGS) == LOWORD(flags),
+       "__WINFLAGS %x, GetWinFlags %lx\n", OFFSETOF((void FAR *)__WINFLAGS), flags);
 }
 
 static void test_task(void)

@@ -1,0 +1,12 @@
+Windows c0000a04
+CoMarshalInterThreadInterfaceInStream: 00000000
+CoGetInterfaceAndReleaseStream: 00000000, another pointer
+GetTypeInfoCount from the main thread: 00000000, ran in the object's thread
+references when the proxy's Release returned: 1
+CoMarshalInterThreadInterfaceInStream: 00000000
+unmarshalled again: 00000000
+references after its CoUninitialize: 1
+GetTypeInfoCount through the proxy then: 80010012
+own object marshalled: 00000000
+own object unmarshalled: 00000000, the object itself
+references left: 1

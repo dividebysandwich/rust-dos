@@ -1,0 +1,19 @@
+Windows 98 SE booted in a full-system rust-dos guest, not built-in
+Windows. Fresh files in the probe's C: root. Supplementary observation,
+not an independent 86Box comparison.
+
+delete missing section: ok=1 err=2 exists=1
+delete missing key: ok=1 err=2 exists=1
+delete section API: ok=1 err=2 exists=1
+write missing file: ok=1 err=2 exists=1
+flush missing file: ok=0 err=4660 exists=0
+delete missing parent: ok=0 err=3 exists=0
+flush existing file: ok=0 err=4660 exists=1
+flush all NULL private: ok=0 err=87 exists=0
+flush all NULL global: ok=0 err=4660 exists=0
+flush empty filename: ok=0 err=4660 exists=0
+C:\RD3512Z\NO.INI: ok=0 err=3 exists=0
+
+The first three files are zero bytes. The positive write is 19 bytes.
+The marker for GetLastError is 4660. On successful writes last error
+is not part of the assertion.

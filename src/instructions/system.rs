@@ -16,7 +16,7 @@ use crate::cpu::seg::{
 };
 use crate::cpu::{
     Access, CR0_AM, CR0_CD, CR0_EM, CR0_ET, CR0_MP, CR0_NE, CR0_NW, CR0_PE, CR0_PG, CR0_TS, CR0_WP, CR4_OSFXSR,
-    CR4_OSXMMEXCPT, CR4_PSE, CR4_TSD, Cpu, CpuFlags, CpuModel, CpuResult, CpuState, DescTable, Descriptor, Fault,
+    CR4_OSXMMEXCPT, CR4_PCE, CR4_PSE, CR4_TSD, Cpu, CpuFlags, CpuModel, CpuResult, CpuState, DescTable, Descriptor, Fault,
     Seg, SegCache,
 };
 
@@ -100,18 +100,21 @@ pub fn load_table(cpu: &mut Cpu, instr: &Instruction, idt: bool) -> CpuResult {
     Ok(())
 }
 
-/// SGDT/SIDT: store a descriptor table register. With a 16-bit operand
-/// size the base's top byte is stored as 0.
+/// SGDT/SIDT: store a descriptor table register, its limit and all 32
+/// bits of its base, with either operand size (Intel SDM Vol. 2B, SGDT
+/// and SIDT, the description and "Operation"). The SGDT page's "IA-32
+/// Architecture Compatibility" paragraph says the 16-bit form stores 0
+/// as the top byte, which those two contradict. Win32s's W32SYS reads
+/// Windows 3.1's GDT, above 80000000h, through the base that a 16-bit
+/// SGDT stores, which works only with the whole base.
+/// fixtures/probe-sgdt-operand-size shows 86Box's Pentium II doing the
+/// same.
 pub fn store_table(cpu: &mut Cpu, instr: &Instruction, idt: bool) -> CpuResult {
     let limit_ref = mem_operand(cpu, instr, 2, Access::Write)?;
     let base_ref = mem_operand_at(cpu, instr, 2, 4, Access::Write)?;
     let table = if idt { cpu.idtr } else { cpu.gdtr };
-    let mut base = table.base;
-    if matches!(instr.code(), Code::Sgdt_m1632_16 | Code::Sidt_m1632_16) {
-        base &= 0x00FF_FFFF;
-    }
     cpu.mem_write(limit_ref, table.limit as u32);
-    cpu.mem_write(base_ref, base);
+    cpu.mem_write(base_ref, table.base);
     Ok(())
 }
 
@@ -167,13 +170,16 @@ fn set_cr0(cpu: &mut Cpu, value: u32) -> CpuResult {
     Ok(())
 }
 
-/// Write CR4 (Pentium). This Pentium has its TSD and PSE bits, and a
-/// Pentium III OSFXSR and OSXMMEXCPT too; the others, among them the
-/// virtual-8086 mode extensions, debugging extensions and machine checks
-/// CPUID doesn't report, are reserved: #GP(0).
+/// Write CR4 (Pentium). This Pentium has its TSD and PSE bits, a Pentium
+/// MMX or P6 PCE too (Intel SDM Vol. 2B `RDPMC`, Vol. 3A §2.5; reserved on
+/// original Pentium and AMD K6-2 per pub. 21850), and a Pentium III OSFXSR
+/// and OSXMMEXCPT too; the others, among them the virtual-8086 mode
+/// extensions, debugging extensions and machine checks CPUID doesn't report,
+/// are reserved: #GP(0).
 fn set_cr4(cpu: &mut Cpu, value: u32) -> CpuResult {
+    let pce = if cpu.model.has_rdpmc() { CR4_PCE } else { 0 };
     let sse = if cpu.model.has_sse() { CR4_OSFXSR | CR4_OSXMMEXCPT } else { 0 };
-    if value & !(CR4_TSD | CR4_PSE | sse) != 0 {
+    if value & !(CR4_TSD | CR4_PSE | pce | sse) != 0 {
         return Err(Fault::gp(0));
     }
     // The translations change with the page size.
@@ -197,7 +203,10 @@ pub fn mov_to_system(cpu: &mut Cpu, instr: &Instruction) -> CpuResult {
             cpu.tlb.flush();
         }
         Register::CR4 if cpu.model >= CpuModel::Pentium => set_cr4(cpu, value)?,
-        r if r.is_dr() => cpu.dr[r as usize - Register::DR0 as usize] = value,
+        r if r.is_dr() => {
+            cpu.general_detect()?;
+            cpu.write_debug_reg(r as usize - Register::DR0 as usize, value)
+        }
         // TR6/TR7 (TLB test registers): accepted and ignored.
         r if r.is_tr() => {}
         _ => return Err(Fault::UD),
@@ -213,7 +222,10 @@ pub fn mov_from_system(cpu: &mut Cpu, instr: &Instruction) -> CpuResult {
         Register::CR2 => cpu.cr2,
         Register::CR3 => cpu.cr3,
         Register::CR4 if cpu.model >= CpuModel::Pentium => cpu.cr4,
-        r if r.is_dr() => cpu.dr[r as usize - Register::DR0 as usize],
+        r if r.is_dr() => {
+            cpu.general_detect()?;
+            cpu.read_debug_reg(r as usize - Register::DR0 as usize)
+        }
         r if r.is_tr() => 0,
         _ => return Err(Fault::UD),
     };
@@ -510,6 +522,9 @@ pub(crate) fn msr_at_level0(cpu: &mut Cpu, write: bool) -> CpuResult {
         return Err(Fault::gp(0));
     }
     if write {
+        // `idle` doesn't compare most of what these registers hold
+        // between passes.
+        cpu.bus.observe.opaque();
         let value = (cpu.edx() as u64) << 32 | cpu.eax() as u64;
         if cpu.model.is_amd() {
             match msr {
@@ -541,7 +556,11 @@ pub(crate) fn msr_at_level0(cpu: &mut Cpu, write: bool) -> CpuResult {
             K6_EFER => cpu.k6.efer,
             K6_STAR => cpu.k6.star,
             K6_WHCR => cpu.k6.whcr,
-            0x10 => cpu.tsc(),
+            0x10 => {
+                // The time, as in `rdtsc`.
+                cpu.bus.observe.time_read();
+                cpu.tsc()
+            }
             0x11..=0x13 => cpu.perf_msrs[msr as usize - 0x11],
             0x8B if cpu.model.has_sse() => P3_MICROCODE_REVISION,
             0x8B => MICROCODE_REVISION,

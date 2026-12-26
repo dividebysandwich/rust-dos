@@ -5,10 +5,10 @@
 //! the function's arguments off the stack:
 //!
 //! ```text
-//! GetVersion:   FE 3E 03 00     service trap, function 0003h
-//!               CB 90 90 90     retf      (no arguments)
-//! IsWindow:     FE 3E 3E 04
-//!               CA 02 00 90     retf 2    (Pascal, one word)
+//! GetVersion:   FE 3E 03 00 00  service trap, function 0003h
+//!               CB 90 90        retf      (no arguments)
+//! IsWindow:     FE 3E 3E 04 00
+//!               CA 02 00        retf 2    (Pascal, one word)
 //! ```
 //!
 //! A function's id is its module's place in `MODULES` and its own in the
@@ -130,6 +130,23 @@ pub const fn win32(
     }
 }
 
+pub const fn win32_cdecl(
+    name: &'static str,
+    ordinal: u16,
+    args: &'static str,
+    dll: &'static str,
+    function: &'static str,
+    ret: u8,
+) -> Api16 {
+    Api16 {
+        name,
+        ordinal,
+        args,
+        conv: Conv16::Cdecl,
+        run: Run::Win32(dll, function, ret),
+    }
+}
+
 pub const fn value(name: &'static str, ordinal: u16, f: fn(&Cpu) -> u16) -> Api16 {
     Api16 {
         name,
@@ -191,12 +208,16 @@ pub static MODULES: &[&Def] = &[
     &super::misc::DISPLAY,
     &super::setupx::MODULE,
     &super::ole2::COMPOBJ,
-    &super::ole2::STORAGE,
+    &super::storage::STORAGE,
     &super::ole2::OLE2,
     &super::ole2::OLE2NLS,
     &super::ole2disp::OLE2DISP,
     &super::typelib::TYPELIB,
     &super::universal::WIN32S16,
+    &super::vfw::AVIFILE,
+    &super::vfw::MSVIDEO,
+    &super::dispdib::MODULE,
+    &super::olesvr::MODULE,
 ];
 
 /// The place in `MODULES` of the module named `name` ("USER",
@@ -218,12 +239,21 @@ pub fn find(name: &str) -> Option<usize> {
         .position(|m| m.name.eq_ignore_ascii_case(base))
 }
 
+/// The trap id of function `api` of the module `module` (its place in
+/// `MODULES`): 6 bits of the module above 10 of the function.
 pub fn id(module: usize, api: usize) -> u16 {
+    assert!(module < 0x40 && api < 0x400, "no 16-bit trap id for {module}, {api}");
     (module << 10 | api) as u16
 }
 
 /// Bytes each function's stub takes.
 pub const STUB: u32 = 8;
+
+/// The bytes of a stub's trap.
+const TRAP_LEN: usize = crate::win32::TRAP_LEN as usize;
+
+// The trap and a RETF that takes the arguments off fit in a stub.
+const _: () = assert!(TRAP_LEN + 3 <= STUB as usize);
 
 /// The stubs at the end of KERNEL's code segment that imports nothing
 /// has go to: one for each such import, calls of which end the program.
@@ -243,15 +273,14 @@ pub const FIRST_MISSING: usize = 0x400 - MISSING;
 
 /// The stub of `api`, whose id is `id`.
 fn stub(id: u16, api: &Api16) -> [u8; STUB as usize] {
-    let [lo, hi] = id.to_le_bytes();
     let mut code = [0x90; STUB as usize];
-    code[..4].copy_from_slice(&[0xFE, crate::win32::TRAP, lo, hi]);
+    code[..TRAP_LEN].copy_from_slice(&crate::win32::trap(id.into()));
     let bytes = arg_bytes(api.args);
     if api.conv == Conv16::Pascal && bytes > 0 {
         let [lo, hi] = bytes.to_le_bytes();
-        code[4..7].copy_from_slice(&[0xCA, lo, hi]);
+        code[TRAP_LEN..TRAP_LEN + 3].copy_from_slice(&[0xCA, lo, hi]);
     } else {
-        code[4] = 0xCB;
+        code[TRAP_LEN] = 0xCB;
     }
     code
 }
@@ -259,8 +288,10 @@ fn stub(id: u16, api: &Api16) -> [u8; STUB as usize] {
 /// The stub with the trap id `id` (in KERNEL's) for an import nothing
 /// has.
 fn missing_stub(id: usize) -> [u8; STUB as usize] {
-    let [lo, hi] = (id as u16).to_le_bytes();
-    [0xFE, crate::win32::TRAP, lo, hi, 0xCB, 0x90, 0x90, 0x90]
+    let mut code = [0x90; STUB as usize];
+    code[..TRAP_LEN].copy_from_slice(&crate::win32::trap(id as u32));
+    code[TRAP_LEN] = 0xCB;
+    code
 }
 
 /// The bytes of arguments the signature `args` says.
@@ -312,6 +343,27 @@ pub fn of_file(file: &[u8]) -> Option<usize> {
         .position(|def| parsed.name() == def.name && *text == description(def))
 }
 
+/// The size of USER's automatic data segment, its DGROUP. USER's
+/// instance is that segment's selector, which Windows gives as the
+/// desktop window's GWW_HINSTANCE. On Windows 3.1 a window's HWND is
+/// the offset of its WND there, and programs written for it read and
+/// write a window's WND at that offset: Civilization II's CIVJUMP.DLL
+/// writes hwndOwner at hwnd+6. Windows 95 kept the WND elsewhere, and
+/// its USER's DGROUP is a data segment where such a write changes no
+/// window (a probe on Windows 95 OSR2.5: limit 21Fh, the write at +6
+/// leaves GetWindow(GW_OWNER) as it was). Here it is 64 KB of zeros, so
+/// every 16-bit HWND is an offset inside it.
+const USER_DGROUP: u32 = 0x1_0000;
+
+/// The size of GDI's automatic data segment, where a program can find its
+/// bitmaps at their handles (`shims::win31::gdi_heap`).
+const GDI_DGROUP: u32 = 0x1_0000;
+
+/// The size of the other system modules' automatic data segments, zeros
+/// here. Windows 98 SE gives each a data segment, whose handle is the
+/// module's instance, but WIN87EM (fixtures/probe-win16-gdi-bitmap).
+const DGROUP: u32 = 0x1000;
+
 /// The NE image of the system module `index`, to build, the values of its
 /// constants from `constant`.
 fn builder(index: usize, constant: impl Fn(fn(&Cpu) -> u16) -> u16) -> ne::Builder {
@@ -349,13 +401,24 @@ fn builder(index: usize, constant: impl Fn(fn(&Cpu) -> u16) -> u16) -> ne::Build
         })
         .copied()
         .collect();
-    if !data.is_empty() {
+    // The module's variables, if it has any, start its DGROUP.
+    let dgroup = match def.name {
+        "WIN87EM" => 0,
+        "USER" => USER_DGROUP,
+        "GDI" => GDI_DGROUP,
+        _ => DGROUP,
+    };
+    if !data.is_empty() || dgroup != 0 {
+        let data_len = data.len() as u32;
         b.segment(ne::SegmentSpec {
             data,
             flags: ne::SEG_DATA,
-            alloc: 0,
+            alloc: dgroup.max(data_len),
             relocations: Vec::new(),
         });
+    }
+    if dgroup != 0 {
+        b.auto_data(2, 0, 0);
     }
     b.description(&description(def));
     b.expected_version(0x030A);
@@ -415,7 +478,10 @@ pub fn function_name(id: u16) -> Option<String> {
 /// for the disassembler and the profiler: "Win16 USER.IsWindow". KERNEL's
 /// ids from `FIRST_MISSING` on are the stubs of functions the built-in
 /// Windows doesn't have (`missing_address`), which `call` numbers from 0.
-pub fn trap_name(id: u16) -> String {
+pub fn trap_name(id: u32) -> String {
+    let Ok(id) = u16::try_from(id) else {
+        return format!("Win16 {id:06X}h");
+    };
     if let Some(name) = function_name(id) {
         return format!("Win16 {name}");
     }
@@ -455,12 +521,12 @@ pub fn stub_address(cpu: &Cpu, module: usize, name: &str) -> Option<u32> {
     Some(((sel as u32) << 16) | stub_offset(m, i)? as u32)
 }
 
-/// The offset of the stub of the function `i` of the system module `m`
-/// in its code segment: its place in the table, or in the order of an
-/// older table that a loaded state's segment has (`mend_order`). None
-/// when that segment has no stub for it: one from an older table lacks
-/// the functions put into the table's middle or appended since
-/// (`stubs_in`).
+/// The offset of the stub of the entry `i` of the system module `m` in
+/// its code segment, which every entry of the table has, constants and
+/// variables too: its place in the table, or in the order of an older
+/// table that a loaded state's segment has (`mend_order`). None when
+/// that segment has no stub for it: one from an older table lacks the
+/// entries put into the table's middle or appended since (`stubs_in`).
 pub fn stub_offset(m: &super::Module16, i: usize) -> Option<u16> {
     match &m.older {
         Some(older) => older.get(i).copied().flatten(),
@@ -542,7 +608,7 @@ pub(crate) fn mend_order(bus: &mut crate::bus::Bus) -> crate::savestate::Result<
                 names: &names,
                 exported,
                 stub: &stub,
-                id: &|api| id(b, api),
+                id: &|api| id(b, api).into(),
                 code: &|_| false,
             })
         };
@@ -561,10 +627,12 @@ pub(crate) fn mend_order(bus: &mut crate::bus::Bus) -> crate::savestate::Result<
         for (slot, &api) in order.iter().enumerate() {
             let at = code + slot as u32 * STUB;
             let (then, now) = (id(b, slot), id(b, api));
-            if let Some(bytes) = crate::win32::loader::peek(bus, &process.memory, at, 4)
-                && tables::rewrites(&bytes, then, now)
+            let len = crate::win32::TRAP_LEN as usize;
+            if let Some(bytes) = crate::win32::loader::peek(bus, &process.memory, at, len)
+                && tables::rewrites(&bytes, then.into(), now.into())
             {
-                process.memory.write(bus, at + 2, &now.to_le_bytes());
+                let now = crate::win32::trap(now.into());
+                process.memory.write(bus, at + 2, &now[2..]);
             }
             offsets[api] = Some((slot as u32 * STUB) as u16);
         }
@@ -610,7 +678,66 @@ pub fn missing_address(cpu: &mut Cpu, name: String) -> u32 {
     ((code.selector as u32) << 16) | ((stubs_in(kernel) + k) as u32 * STUB)
 }
 
-/// Mend the Win16 KERNEL of a state just loaded.
+/// Before the Win16 codec manager, both registration calls trapped as
+/// missing exports. Replace only those complete, unmodified stubs so a
+/// Pascal return pops the caller's arguments even in an older image.
+fn codec_stub(module: usize, i: usize, bytes: &[u8]) -> Option<[u8; STUB as usize]> {
+    let api = &MODULES[module].apis[i];
+    let trap = id(module, i);
+    (matches!(api.ordinal, 201 | 202) && bytes == missing_stub(trap as usize))
+        .then(|| stub(trap, api))
+}
+
+fn mend_codecs(bus: &mut crate::bus::Bus, process: &crate::win32::Process) {
+    let win16 = &bus.win32.win16;
+    let Some(m) = win16.modules.iter().find(|m| m.builtin.is_some() && m.name == "MSVIDEO") else {
+        return;
+    };
+    let module = m.builtin.unwrap() as usize;
+    let Some(code) = m.segments.first() else {
+        return;
+    };
+    let Some(arena) = win16.arena.get(&super::ldt::index(code.selector)) else {
+        return;
+    };
+    let base = arena.base;
+    let mut patches = Vec::new();
+    for (i, api) in MODULES[module].apis.iter().enumerate() {
+        if matches!(api.ordinal, 201 | 202)
+            && let Some(offset) = stub_offset(m, i)
+        {
+            let at = base.wrapping_add(offset as u32);
+            if let Some(bytes) = crate::win32::loader::peek(bus, &process.memory, at, STUB as usize)
+                && let Some(new) = codec_stub(module, i, &bytes)
+            {
+                patches.push((at, new));
+            }
+        }
+    }
+    for (at, bytes) in patches {
+        process.memory.write(bus, at, &bytes);
+    }
+}
+
+#[test]
+fn old_codec_stubs_pop_pascal_arguments_but_guest_edits_survive() {
+    let module = MODULES.iter().position(|m| m.name == "MSVIDEO").unwrap();
+    for (ordinal, pop) in [(201, 18), (202, 10)] {
+        let i = MODULES[module]
+            .apis
+            .iter()
+            .position(|a| a.ordinal == ordinal)
+            .unwrap();
+        let mut old = missing_stub(id(module, i) as usize);
+        let new = codec_stub(module, i, &old).unwrap();
+        assert_eq!(&new[TRAP_LEN..], &[0xCA, pop, 0]);
+        assert_eq!(codec_stub(module, i, &new), None);
+        old[TRAP_LEN + 1] = 0xCC;
+        assert_eq!(codec_stub(module, i, &old), None);
+    }
+}
+
+/// Mend the Win16 KERNEL and MSVIDEO of a state just loaded.
 ///
 /// In a state from before #1599, the stubs for imports nothing has
 /// follow KERNEL's own and trap with the ids of their places, which a
@@ -625,7 +752,10 @@ pub fn missing_address(cpu: &mut Cpu, name: String) -> u32 {
 /// A stub is rewritten only while it has its older id, and a place
 /// filled only while it is zeros, so a state the mended machine saves
 /// loads again as it was.
-pub(crate) fn mend(bus: &mut crate::bus::Bus) -> crate::savestate::Result<()> {
+pub(crate) fn mend(
+    bus: &mut crate::bus::Bus,
+    version: Option<u16>,
+) -> crate::savestate::Result<()> {
     let win16 = &bus.win32.win16;
     let Some(kernel) = win16.modules.iter().find(|m| m.builtin == Some(0)) else {
         return Ok(());
@@ -654,6 +784,9 @@ pub(crate) fn mend(bus: &mut crate::bus::Bus) -> crate::savestate::Result<()> {
         return Ok(());
     };
     let process = std::mem::take(&mut bus.win32.processes[index]);
+    if version.is_some_and(|v| v < super::icm::SAVED) {
+        mend_codecs(bus, &process);
+    }
     let at = |slot: usize| base + slot as u32 * STUB;
     let has = |bus: &crate::bus::Bus, slot: usize, bytes: &[u8]| {
         crate::win32::loader::peek(bus, &process.memory, at(slot), STUB as usize)
@@ -705,7 +838,11 @@ pub fn thunk16_id() -> u16 {
 /// built-in DLL `dll` in the running process, whose image of the DLL may
 /// be from an older table (`stub_tables::stub_address_in`).
 pub fn win32_address(cpu: &Cpu, dll: &str, function: &str) -> Option<u32> {
-    let index = crate::win32::stubs::find_dll(dll)?;
+    address_in(cpu, crate::win32::stubs::find_dll(dll)?, function)
+}
+
+/// `win32_address` of the DLL `index` of `stubs::DLLS`.
+fn address_in(cpu: &Cpu, index: usize, function: &str) -> Option<u32> {
     let api = crate::win32::stubs::DLLS[index]
         .apis
         .iter()
@@ -785,8 +922,8 @@ pub fn call(cpu: &mut Cpu, id: u16) {
         );
         return;
     };
-    cpu.set_eip(cpu.eip().wrapping_add(4));
-    if cpu.bus.observe.on {
+    cpu.set_eip(cpu.eip().wrapping_add(crate::win32::TRAP_LEN));
+    if *cpu.bus.observe.on {
         crate::idle::arguments16(cpu, arg_bytes(api.args) as u32);
     }
     let raw = read_args(cpu, api.args, api.conv);
@@ -814,7 +951,15 @@ pub fn call(cpu: &mut Cpu, id: u16) {
             handler(cpu, &args)
         }
         Run::Win32(dll, function, ret) => {
-            match win32_address(cpu, dll, function) {
+            let Some(index) = super::task::map_dll(cpu, dll) else {
+                crate::win32::fatal(
+                    cpu,
+                    &format!("{}.{} goes on to {}, which isn't there", def.name, api.name, dll),
+                    None,
+                );
+                return;
+            };
+            match address_in(cpu, index, function) {
                 Some(target) => {
                     auto_thunk(cpu, target, api.args, &raw, ret);
                     // Converting no handle, the stub changes nothing but
@@ -860,7 +1005,7 @@ pub fn call(cpu: &mut Cpu, id: u16) {
     let call = crate::win32::trace::Call {
         kind: crate::win32::trace::Kind::W16,
         caller,
-        id,
+        id: id.into(),
         module: def.name,
         name: api.name,
     };
@@ -922,7 +1067,10 @@ fn auto_thunk(cpu: &mut Cpu, target: u32, args: &str, raw: &[u32], ret: u8) {
                     super::linear(cpu, v)
                 }
             }
-            b'i' => super::handles::icon32(v as u16),
+            b'i' => {
+                super::shapes::changed(cpu, v as u16);
+                super::handles::icon32(v as u16)
+            }
             b'm' => super::handles::menu32(v as u16),
             b'a' => super::handles::accel32(v as u16),
             b'n' => super::handles::instance32(cpu, v as u16),

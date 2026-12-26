@@ -64,8 +64,18 @@ pub fn translate(
             u.push(Uop::Sti);
             true
         }
-        Movsb | Movsw | Movsd | Stosb | Stosw | Stosd if system => string(instr, &mut u),
+        // (SSE2's MOVSD and CMPSD share the mnemonics of the string forms.)
+        Movsb | Movsw | Movsd | Stosb | Stosw | Stosd
+            if system && instr.is_string_instruction() =>
+        {
+            string(instr, &mut u)
+        }
         Lodsb | Lodsw | Lodsd if system => lods(instr, &mut u),
+        Cmpsb | Cmpsw | Cmpsd | Scasb | Scasw | Scasd
+            if system && instr.is_string_instruction() =>
+        {
+            compare(instr, &mut u)
+        }
         Rcl if system => rotate_carry(instr, ShiftOp::Rcl, &mut u),
         Rcr if system => rotate_carry(instr, ShiftOp::Rcr, &mut u),
         Enter => enter(instr, stack32, &mut u),
@@ -568,7 +578,10 @@ const CL: Gpr = Gpr { index: ECX, high: false, size: 1 };
 /// Shifts and rotates of a register or memory by an immediate count from 1
 /// to the width less 1, or by CL, which the host's instructions do as the
 /// interpreter does. Counts by CL of the width or more (of a byte or word)
-/// run through the handler.
+/// run through the handler. A dword's immediate count of 0 (after the
+/// mask) goes as a count of CL does, changing nothing, so that a count
+/// the program pokes there later can be read where it is
+/// (`live_shift_count`).
 fn shift(instr: &Instruction, op: ShiftOp, u: &mut Vec<Uop>) -> bool {
     let size = match instr.op0_kind() {
         OpKind::Register => match gpr(instr.op0_register()) {
@@ -583,16 +596,19 @@ fn shift(instr: &Instruction, op: ShiftOp, u: &mut Vec<Uop>) -> bool {
     }
     let shift = if is_imm(instr.op1_kind()) {
         let count = instr.immediate(1) as u32 & 0x1F;
-        if count == 0 || count >= size as u32 * 8 {
+        if count == 0 && size == 4 && dword_shift_by_imm8(instr) {
+            Uop::ShiftVar { op, size, t: T0, count: Count::Const(0) }
+        } else if count == 0 || count >= size as u32 * 8 {
             return false;
+        } else {
+            Uop::Shift { op, size, t: T0, count: count as u8 }
         }
-        Uop::Shift { op, size, t: T0, count: count as u8 }
     } else if instr.op1_register() == Register::CL {
         if size < 4 {
             u.push(Uop::Get { t: T1, r: CL });
             u.push(Uop::Bail { t: T1, mask: 0x1F & !(size as u32 * 8 - 1) });
         }
-        Uop::ShiftVar { op, size, t: T0, count: CL }
+        Uop::ShiftVar { op, size, t: T0, count: Count::Reg(CL) }
     } else {
         return false;
     };
@@ -721,7 +737,7 @@ fn double_shift(instr: &Instruction, left: bool, u: &mut Vec<Uop>) -> bool {
             u.push(Uop::Get { t: T1, r: CL });
             u.push(Uop::Bail { t: T1, mask: 0x10 });
         }
-        Uop::DoubleShiftVar { left, size, dst: T0, src: T1, count: CL }
+        Uop::DoubleShiftVar { left, size, dst: T0, src: T1, count: Count::Reg(CL) }
     } else {
         return false;
     };
@@ -1230,7 +1246,76 @@ fn string(instr: &Instruction, u: &mut Vec<Uop>) -> bool {
         u.push(Uop::Get { t: T0, r: reg(ECX) });
         u.push(Uop::AddConst { t: T0, v: u32::MAX, size: width });
         u.push(Uop::Set { r: reg(ECX), t: T0 });
-        u.push(Uop::RepEnd { t: T0 });
+        u.push(Uop::RepEnd { t: T0, zf: None });
+    }
+    true
+}
+
+/// CMPS or SCAS, with or without REPE or REPNE, an iteration as the
+/// handler does it: the checks (CMPS: the source's, then the
+/// destination's), the elements read in that order and compared, then the
+/// indexes and the count. A REP loop ends where the count runs out or ZF
+/// says (`Uop::RepEnd`); its flags are those of the last comparison, and
+/// with a count of 0 those from before. A fault in the checks leaves the
+/// registers and flags as the iterations before left them.
+fn compare(instr: &Instruction, u: &mut Vec<Uop>) -> bool {
+    let (size, scas) = match instr.code() {
+        Code::Cmpsb_m8_m8 => (1, false),
+        Code::Cmpsw_m16_m16 => (2, false),
+        Code::Cmpsd_m32_m32 => (4, false),
+        Code::Scasb_AL_m8 => (1, true),
+        Code::Scasw_AX_m16 => (2, true),
+        Code::Scasd_EAX_m32 => (4, true),
+        _ => return false,
+    };
+    let a32 = (0..instr.op_count())
+        .any(|i| matches!(instr.op_kind(i), OpKind::MemorySegESI | OpKind::MemoryESEDI));
+    let (reg, width) = if a32 {
+        (Gpr::dword as fn(u8) -> Gpr, 4)
+    } else {
+        (Gpr::word as fn(u8) -> Gpr, 2)
+    };
+    const ESI: u8 = 6;
+    const EDI: u8 = 7;
+    // REPE (F3) goes on while the elements are equal, REPNE (F2) while
+    // they differ.
+    let zf = if instr.has_repe_prefix() {
+        Some(true)
+    } else if instr.has_repne_prefix() {
+        Some(false)
+    } else {
+        None
+    };
+    if zf.is_some() {
+        u.push(Uop::RepStart { t: T0, count: reg(ECX), max: REP_INLINE });
+    }
+    u.push(Uop::Get { t: T1, r: reg(EDI) });
+    if scas {
+        u.push(Uop::MemRef { t: T1, seg: Seg::ES, size, write: false, slot: 0 });
+        u.push(Uop::Load { dst: T1, m: T1, size });
+        u.push(Uop::Get { t: T0, r: Gpr { index: 0, high: false, size } });
+    } else {
+        u.push(Uop::Get { t: T2, r: reg(ESI) });
+        u.push(Uop::MemRef { t: T2, seg: mem_seg(instr), size, write: false, slot: 0 });
+        u.push(Uop::MemRef { t: T1, seg: Seg::ES, size, write: false, slot: 1 });
+        u.push(Uop::Load { dst: T0, m: T2, size });
+        u.push(Uop::Load { dst: T1, m: T1, size });
+    }
+    u.push(Uop::Alu { op: AluOp::Cmp, size, a: T0, b: Src::T(T1) });
+    let step = |i: u8, u: &mut Vec<Uop>| {
+        u.push(Uop::Get { t: T2, r: reg(i) });
+        u.push(Uop::AddDir { t: T2, step: size, size: width });
+        u.push(Uop::Set { r: reg(i), t: T2 });
+    };
+    if !scas {
+        step(ESI, u);
+    }
+    step(EDI, u);
+    if zf.is_some() {
+        u.push(Uop::Get { t: T0, r: reg(ECX) });
+        u.push(Uop::AddConst { t: T0, v: u32::MAX, size: width });
+        u.push(Uop::Set { r: reg(ECX), t: T0 });
+        u.push(Uop::RepEnd { t: T0, zf });
     }
     true
 }
@@ -1727,15 +1812,19 @@ fn far_ret_pm(instr: &Instruction, stack32: bool, u: &mut Vec<Uop>) -> bool {
 /// translated. False, with nothing changed, for forms other than MOV, the
 /// ALU operations and the three-operand IMUL with an immediate (Riverworld
 /// pokes the factors of its transforms into those), and where the watched
-/// bytes take in more than the immediate. An MMX shift by a constant
-/// goes by the count it reads instead (`live_shift`), and an instruction
-/// whose watched bytes are all in its displacement by the displacement it
-/// reads (`live_displacement`).
+/// bytes take in more than the immediate. A shift of a dword or an MMX
+/// shift by a constant goes by the count it reads instead
+/// (`live_shift_count`, `live_shift`), and an instruction whose watched
+/// bytes are all in its displacement by the displacement it reads
+/// (`live_displacement`).
 pub fn live_immediate(instr: &Instruction, phys: u32, watched: &[usize], u: &mut Vec<Uop>) -> bool {
     if let Some((start, size)) = displacement(instr)
         && watched.iter().all(|&w| (start..start + size).contains(&w))
     {
         return live_displacement(instr, phys, start, size, u);
+    }
+    if dword_shift_by_imm8(instr) {
+        return live_shift_count(instr, phys, watched, u);
     }
     if u.iter().any(shift_imm) {
         return live_shift(instr, phys, watched, u);
@@ -1954,6 +2043,56 @@ fn live_displacement(
     };
     u.splice(site + 1..site + 1, [load, add]);
     true
+}
+
+/// `live_immediate` for a shift or rotate of a dword by an immediate,
+/// whose count Witchaven's masked columns poke into their
+/// `SHR EBX, imm8`: the shift reads the count's byte from RAM and goes by
+/// it as by CL (`Uop::ShiftVar`), masked to 5 bits, with nothing changed,
+/// the flags too, for a count of 0. A dword takes every count from 1 to
+/// 31 on the host, so nothing is left to the handler, which would shift
+/// by the count the instruction was decoded with. Bytes and words aren't
+/// read this way: a count of their width or more goes through the
+/// handler (`shift`), so they leave the block where the count changes.
+fn live_shift_count(instr: &Instruction, phys: u32, watched: &[usize], u: &mut [Uop]) -> bool {
+    // The count is the last byte.
+    let start = instr.len() - 1;
+    if watched.iter().any(|&w| w < start) {
+        return false;
+    }
+    // (`shift` gives a count of 0 as a constant one of `ShiftVar`.)
+    let shift = |uop: &Uop| match *uop {
+        Uop::Shift { op, size: 4, t, .. }
+        | Uop::ShiftVar {
+            op,
+            size: 4,
+            t,
+            count: Count::Const(_),
+        } => Some((op, t)),
+        _ => None,
+    };
+    let mut shifts = u.iter().enumerate().filter_map(|(k, uop)| shift(uop).map(|s| (k, s)));
+    let (Some((site, (op, t))), None) = (shifts.next(), shifts.next()) else {
+        return false;
+    };
+    let count = Count::Code(phys + start as u32);
+    u[site] = Uop::ShiftVar { op, size: 4, t, count };
+    true
+}
+
+/// A shift or rotate of a dword by an immediate byte (not the forms by 1,
+/// whose count isn't in their bytes, nor RCL and RCR, which `shift`
+/// doesn't translate).
+fn dword_shift_by_imm8(instr: &Instruction) -> bool {
+    matches!(
+        instr.code(),
+        Code::Rol_rm32_imm8
+            | Code::Ror_rm32_imm8
+            | Code::Shl_rm32_imm8
+            | Code::Sal_rm32_imm8
+            | Code::Shr_rm32_imm8
+            | Code::Sar_rm32_imm8
+    )
 }
 
 /// `live_immediate` for an MMX shift by a constant, whose count Delta

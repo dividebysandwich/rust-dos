@@ -38,7 +38,7 @@ pub fn folder(csidl: u32) -> Option<Folder> {
     Some(match csidl & 0xFF {
         0x00 => Desktop,
         0x01 => Virtual(&[(PT_GUID, pidl::CLSID_INTERNET)]),
-        0x02 | 0x17 => Disk(Some("Programs"), "C:\\WINDOWS\\Start Menu\\Programs"),
+        0x02 | 0x17 => Disk(Some("Programs"), PROGRAMS),
         0x03 => Virtual(&[MY_COMPUTER, (PT_SHELLEXT, pidl::CLSID_CONTROL_PANEL)]),
         0x04 => Virtual(&[MY_COMPUTER, (PT_YAGUID, pidl::CLSID_PRINTERS)]),
         0x05 => Disk(Some("Personal"), "C:\\My Documents"),
@@ -118,17 +118,130 @@ pub fn make_directories(cpu: &mut Cpu, path: &str) {
     }
 }
 
+/// Make the special folder at `path`, and the special folders inside it,
+/// such as StartUp in Programs: Explorer has made them all on Windows,
+/// so a setup that lists the folders in Programs finds StartUp there
+/// (#3042). They are those the current user's Shell Folders key names,
+/// and those `key` names, the Shell Folders key a program read `path`
+/// from: the one under HKEY_LOCAL_MACHINE has the folders that all
+/// users share. Neither key is made: one that isn't there names none.
+/// Whenever Programs is made, it gets the groups Windows Setup makes in
+/// it (`PROGRAM_GROUPS`): as the folder at `path`, as a special folder
+/// inside it (Programs in Start Menu) or as the folder StartUp is in.
+pub fn make_folder(cpu: &mut Cpu, key: Option<u32>, path: &str) {
+    make_directories(cpu, path);
+    let user = {
+        let registry = registry::get(cpu);
+        match registry.open(HKEY_CURRENT_USER, 0) {
+            Open::Key(user) => registry.find(user, SHELL_FOLDERS),
+            _ => None,
+        }
+    };
+    let keys = [user, key.filter(|&k| Some(k) != user)];
+    let registry = &*registry::get(cpu);
+    let inside: Vec<String> = keys
+        .into_iter()
+        .flatten()
+        .flat_map(|k| registry.key(k).values.iter())
+        .filter(|v| v.kind == REG_SZ)
+        .map(|v| v.text())
+        .filter(|p| is_within(p, path) && !is_within(path, p))
+        .collect();
+    let programs = keys
+        .into_iter()
+        .flatten()
+        .find_map(|k| registry.value(k, "Programs").filter(|v| v.kind == REG_SZ))
+        .map(|v| v.text());
+    let groups: Vec<String> = match programs {
+        Some(programs)
+            if std::iter::once(path)
+                .chain(inside.iter().map(String::as_str))
+                .any(|p| is_within(p, &programs)) =>
+        {
+            let programs = programs.trim_end_matches('\\');
+            PROGRAM_GROUPS
+                .iter()
+                .map(|g| format!("{programs}\\{g}"))
+                .collect()
+        }
+        _ => Vec::new(),
+    };
+    for folder in inside.iter().chain(&groups) {
+        make_directories(cpu, folder);
+    }
+}
+
+/// Whether `path` is the folder `dir` or a folder inside it, whatever
+/// the case of its names.
+fn is_within(path: &str, dir: &str) -> bool {
+    let path = path.trim_end_matches('\\');
+    let dir = dir.trim_end_matches('\\');
+    !dir.is_empty()
+        && path.len() >= dir.len()
+        && path.is_char_boundary(dir.len())
+        && path[..dir.len()].eq_ignore_ascii_case(dir)
+        && (path.len() == dir.len() || path.as_bytes()[dir.len()] == b'\\')
+}
+
+/// The groups Windows Setup makes in the Start Menu's Programs, besides
+/// StartUp, in Windows 95 OSR2.5 and Windows 98 SE alike. A setup that
+/// lists the folders in Programs for the player to pick one shows them.
+/// They are made empty. On Windows they hold shortcuts to the accessories
+/// and to the online services' setups, of which the built-in Windows has
+/// only Notepad (user32/notepad.rs), and no program is known to look
+/// inside them.
+const PROGRAM_GROUPS: [&str; 2] = ["Accessories", "Online Services"];
+
 /// The path of the special folder `csidl` on disk, made if it isn't
-/// there; None for folders that aren't on disk or aren't known.
+/// there, with the special folders inside it (`make_folder`); None for
+/// folders that aren't on disk or aren't known.
 pub fn path(cpu: &mut Cpu, csidl: u32) -> Option<String> {
     let path = match folder(csidl)? {
         Folder::Desktop => disk_path(cpu, Some("Desktop"), "C:\\WINDOWS\\Desktop"),
         Folder::Disk(value, default) => disk_path(cpu, value, default),
         Folder::Virtual(_) => return None,
     };
-    make_directories(cpu, &path);
+    make_folder(cpu, None, &path);
     Some(path)
 }
+
+/// The path of the special folder `csidl` as `path` finds it, read
+/// without making the folder or the registry's value; None for folders
+/// that aren't on disk or aren't known.
+pub fn found_path(cpu: &Cpu, csidl: u32) -> Option<String> {
+    let (value, default) = match folder(csidl)? {
+        Folder::Desktop => (Some("Desktop"), "C:\\WINDOWS\\Desktop"),
+        Folder::Disk(value, default) => (value, default),
+        Folder::Virtual(_) => return None,
+    };
+    let found = value.and_then(|value| registry::user_text(cpu, SHELL_FOLDERS, value));
+    Some(
+        found
+            .filter(|path| !path.is_empty())
+            .unwrap_or_else(|| default.to_string()),
+    )
+}
+
+/// The Start Menu's Programs, where the registry says, read without
+/// making the folder or the registry's value as `path` does: for showing
+/// what is in it while no program runs.
+pub fn programs_folder(cpu: &Cpu) -> String {
+    registry::user_text(cpu, SHELL_FOLDERS, "Programs")
+        .filter(|path| !path.is_empty())
+        .unwrap_or_else(|| PROGRAMS.to_string())
+}
+
+/// `programs_folder` of a C: that isn't mounted, from its registry file
+/// `registry` (REGISTRY.REG), if it has one.
+pub fn programs_folder_in(cpu: &Cpu, registry: Option<&[u8]>) -> String {
+    registry
+        .and_then(|bytes| registry::user_text_in(bytes, cpu, SHELL_FOLDERS, "Programs"))
+        .filter(|path| !path.is_empty())
+        .unwrap_or_else(|| PROGRAMS.to_string())
+}
+
+/// Where Windows 95 Setup makes the Start Menu's Programs.
+const PROGRAMS: &str = "C:\\WINDOWS\\Start Menu\\Programs";
 
 /// The desktop's folder on disk.
 pub fn desktop(cpu: &mut Cpu) -> String {

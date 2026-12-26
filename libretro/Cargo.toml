@@ -4,7 +4,7 @@ description = "rust-dos as a libretro core, for RetroArch and the other libretro
 authors = ["dividebysandwich"]
 repository = "https://github.com/dividebysandwich/rust-dos"
 license = "GPL-2.0-or-later"
-version = "1.9.4"
+version = "1.11.0"
 edition = "2024"
 publish = false
 
@@ -18,9 +18,26 @@ crate-type = ["cdylib", "rlib"]
 # Without the window (the `sdl` feature), which the frontend has, and
 # without the host's MIDI ports (`hostmidi`), which would need ALSA. The
 # 3dfx card's OpenGL renderer draws through the frontend's OpenGL.
-rust-dos = { path = "..", default-features = false, features = ["midi", "cdaudio", "chd", "sevenz", "manuals", "voodoo-gl"] }
+rust-dos = { path = "..", default-features = false, features = ["gravis-patches", "midi", "cdaudio", "chd", "sevenz", "manuals", "voodoo-gl"] }
 # The frontend's OpenGL (src/gl.rs), as rust-dos has it.
 glow = "0.18.0"
+
+# The core's allocator on musl (src/lib.rs). A frontend loads the core
+# while it runs, and musl then refuses a library whose thread-local
+# variables use the initial-exec model, mimalloc's default on Linux.
+[target.'cfg(target_env = "musl")'.dependencies]
+mimalloc = { version = "0.1", features = ["local_dynamic_tls"], optional = true }
+
+[features]
+default = ["cjk-font", "mimalloc"]
+# mimalloc as the core's allocator on musl, as the rust-dos program has
+# it there (rust-dos's feature of that name). Other systems' cores keep
+# the system's.
+mimalloc = ["dep:mimalloc"]
+# The glyphs of the East Asian code pages' characters (rust-dos's
+# feature of that name, about 500 KB). A build for a small device can
+# leave them out with --no-default-features.
+cjk-font = ["rust-dos/cjk-font"]
 
 [dev-dependencies]
 # To make a game's zip in the tests.

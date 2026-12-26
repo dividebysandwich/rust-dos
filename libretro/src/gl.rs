@@ -1,22 +1,26 @@
 //! The picture drawn with the frontend's OpenGL (libretro's hardware
-//! rendering), for the 3dfx card's OpenGL renderer (`renderer=opengl`):
-//! the card's picture at `voodoo_scale` times its resolution, as the
-//! rust-dos window draws it (`rust_dos::voodoo::gl`), and every other
-//! picture uploaded as a texture. The frontend makes the context when it
-//! likes (`context_reset`), and may take it away and make another
-//! (`context_destroy`); the card's recording then starts again from its
-//! memory.
+//! rendering): the 3D cards drawn on the GPU as the rust-dos window
+//! draws them, through the same library code (`rust_dos::render::cards`):
+//! the 3dfx card's picture at `voodoo_scale` times its resolution, a
+//! Banshee's or Voodoo3's composed from its desktop, overlay and cursor,
+//! the ToadForce's triangles drawn by the GPU and its picture shown from
+//! the GPU's copy; and every other picture uploaded as a texture. The
+//! frontend makes the context when it likes (`context_reset`), and may
+//! take it away and make another (`context_destroy`); the 3dfx card's
+//! recording then starts again from its memory, and the pixels that only
+//! the GPU has are read back into card memory before the context goes.
 
 use std::cell::{Cell, RefCell};
 use std::ffi::{CString, c_void};
 use std::num::NonZeroU32;
+use std::rc::Rc;
 
 use glow::HasContext;
-use rust_dos::bus::Bus;
+use rust_dos::render::cards::CardsGl;
+use rust_dos::render::host::ToadForcePicture;
 use rust_dos::video::Frame;
 use rust_dos::video::shader::{self, Glsl, Shader};
-use rust_dos::voodoo::gl::{TextureBarrier, VoodooGl};
-use rust_dos::voodoo::{Renderer, VoodooSettings};
+use rust_dos::voodoo::gl::TextureBarrier;
 
 use crate::Callbacks;
 use crate::ffi::*;
@@ -90,7 +94,7 @@ unsafe extern "C" fn context_reset() {
         let barrier = TextureBarrier::load(&gl, address);
         (gl, barrier)
     };
-    let screen = Screen::new(gl, framebuffer, barrier);
+    let screen = Screen::new(Rc::new(gl), framebuffer, barrier);
     if let Err(e) = &screen {
         crate::callbacks().log(RETRO_LOG_ERROR, &format!("The frontend's OpenGL can't draw: {}", e));
     }
@@ -102,8 +106,20 @@ unsafe extern "C" fn context_reset() {
 }
 
 /// The frontend takes its context away: what was made in it goes, while
-/// it is still current.
+/// it is still current. The pixels of a ToadForce or a 3dfx card that
+/// only the GPU has are read back into card memory first
+/// (`CardsGl::unlink`), so the picture and the next frame's draws go on
+/// from them. A context taken away during a frame finds the machine
+/// busy, so the core reads them back before the one call that may do
+/// that (`Core::set_geometry`).
 unsafe extern "C" fn context_destroy() {
+    crate::CORE.with(|cell| {
+        if let Ok(mut core) = cell.try_borrow_mut()
+            && let Some(core) = core.as_mut()
+        {
+            CardsGl::unlink(&mut core.m.cpu.bus);
+        }
+    });
     SCREEN.with(|cell| {
         if let Some(screen) = cell.try_borrow_mut().ok().and_then(|mut s| s.take()) {
             screen.destroy();
@@ -112,26 +128,22 @@ unsafe extern "C" fn context_destroy() {
 }
 
 pub struct Screen {
-    gl: glow::Context,
-    glsl: Glsl,
+    /// The 3D cards on the context, as the program's window has them
+    /// (`rust_dos::render::cards`). Before the functions, which it needs
+    /// to end.
+    pub cards: CardsGl,
+    gl: Rc<glow::Context>,
     framebuffer: retro_hw_get_current_framebuffer_t,
     /// The plain look: a texture over the whole viewport.
     program: glow::Program,
     vao: glow::VertexArray,
     /// The machine's picture when the card's isn't shown.
     texture: glow::Texture,
-    voodoo: Option<VoodooGl>,
-    /// The scale, samples and anisotropy `voodoo` draws with.
-    voodoo_key: Option<(u32, u32, u32)>,
-    /// Why OpenGL can't draw the card, once it couldn't.
-    voodoo_failed: Option<String>,
-    /// The context's texture barrier, for the card's blending.
-    texture_barrier: Option<TextureBarrier>,
 }
 
 impl Screen {
     fn new(
-        gl: glow::Context,
+        gl: Rc<glow::Context>,
         framebuffer: retro_hw_get_current_framebuffer_t,
         texture_barrier: Option<TextureBarrier>,
     ) -> Result<Self, String> {
@@ -139,6 +151,12 @@ impl Screen {
         let glsl = Glsl::for_gl(version.major, version.minor, version.is_embedded)
             .ok_or_else(|| format!("OpenGL {}.{} is older than 3.0", version.major, version.minor))?;
         let program = compile(&gl, glsl)?;
+        // SAFETY: the context is current (`context_reset`).
+        let driver = unsafe {
+            let [version, renderer, vendor] =
+                [glow::VERSION, glow::RENDERER, glow::VENDOR].map(|p| gl.get_parameter_string(p));
+            format!("OpenGL {version} on {renderer} ({vendor}), {glsl:?}")
+        };
         // SAFETY: the context is current (`context_reset`).
         unsafe {
             let vao = gl.create_vertex_array()?;
@@ -154,102 +172,46 @@ impl Screen {
             }
             gl.bind_texture(glow::TEXTURE_2D, None);
             Ok(Screen {
+                cards: CardsGl::new(Rc::clone(&gl), glsl, &driver, texture_barrier),
                 gl,
-                glsl,
                 framebuffer,
                 program,
                 vao,
                 texture,
-                voodoo: None,
-                voodoo_key: None,
-                voodoo_failed: None,
-                texture_barrier,
             })
         }
     }
 
-    fn destroy(mut self) {
-        self.drop_voodoo();
+    fn destroy(self) {
+        let Screen { cards, gl, program, vao, texture, .. } = self;
+        // The cards' renderers delete what they made as they go.
+        drop(cards);
         // SAFETY: the context is current (`context_destroy`).
         unsafe {
-            self.gl.delete_program(self.program);
-            self.gl.delete_vertex_array(self.vao);
-            self.gl.delete_texture(self.texture);
+            gl.delete_program(program);
+            gl.delete_vertex_array(vao);
+            gl.delete_texture(texture);
         }
     }
 
-    fn drop_voodoo(&mut self) {
-        if let Some(voodoo) = self.voodoo.take() {
-            voodoo.destroy(&self.gl);
-        }
-        self.voodoo_key = None;
-    }
-
-    /// With `renderer=opengl`, draw what the 3dfx card recorded;
-    /// true if its picture is the one to show (`present`'s `voodoo`).
-    /// Otherwise the card stops recording, and its picture is drawn in
-    /// software.
-    pub fn run_voodoo(
+    /// Draw the picture into the frontend's framebuffer: with `base`, the
+    /// machine's picture without what is drawn over it, the card's
+    /// picture (`CardsGl::composite`: the ToadForce's `toadforce`, or the
+    /// 3dfx card's) with what `screen` has over it; else `screen`.
+    /// Returns the size drawn.
+    pub fn present(
         &mut self,
-        bus: &mut Bus,
-        renderer: Renderer,
-        settings: &VoodooSettings,
-    ) -> bool {
-        let Some(card) = bus.voodoo.as_mut() else {
-            self.drop_voodoo();
-            return false;
-        };
-        // A Banshee's or Voodoo3's picture is its whole desktop, which the
-        // video processor composes. The core has no compositor for that
-        // (the desktop frontend's is `VoodooGl::compose`), so it draws the
-        // card in software. This is the core's limit, not the card's, so
-        // the check lives here and the desktop frontend has none.
-        if renderer != Renderer::OpenGl
-            || card.banshee.is_some()
-            || self.voodoo_failed.is_some()
-        {
-            card.set_mirror(false);
-            self.drop_voodoo();
-            return false;
-        }
-        // A new card, context, scale or sampling setting: start again from
-        // the card's memory.
-        let key = (settings.scale, settings.msaa, settings.anisotropy);
-        if !card.mirror_attached() || self.voodoo.is_none() || self.voodoo_key != Some(key) {
-            card.set_mirror(false);
-            self.drop_voodoo();
-            match VoodooGl::new(&self.gl, self.glsl, key.0, key.1, key.2) {
-                Ok(mut voodoo) => {
-                    voodoo.set_texture_barrier(self.texture_barrier);
-                    card.set_mirror(true);
-                    self.voodoo = Some(voodoo);
-                    self.voodoo_key = Some(key);
-                }
-                Err(e) => {
-                    bus.log_string(&format!(
-                        "[3DFX] renderer=opengl: {}; the software renderer draws",
-                        e
-                    ));
-                    self.voodoo_failed = Some(e);
-                    return false;
-                }
-            }
-        }
-        let Some(recording) = card.take_mirror() else { return false };
-        let shown = recording.shown();
-        let Some(voodoo) = &mut self.voodoo else { return false };
-        voodoo.set_dither(settings.dither);
-        voodoo.run(&self.gl, recording);
-        shown
-    }
-
-    /// Draw the picture into the frontend's framebuffer: with `voodoo`,
-    /// the machine's picture without what is drawn over it, the 3dfx
-    /// card's picture `run_voodoo` drew with what `screen` has over it;
-    /// else `screen`. Returns the size drawn.
-    pub fn present(&mut self, screen: &Frame, voodoo: Option<&Frame>) -> (u32, u32) {
-        let Screen { gl, framebuffer, program, vao, texture: own, voodoo: card, .. } = self;
-        let composite = voodoo.and_then(|base| card.as_mut()?.composite(gl, screen, base));
+        screen: &Frame,
+        base: Option<&Frame>,
+        toadforce: Option<&ToadForcePicture>,
+    ) -> (u32, u32) {
+        // The core copies the whole picture into `screen` each frame and
+        // tints all of it (`Core::render`), so any row may differ.
+        let rows = 0..screen.height as usize;
+        let composite = base
+            .and_then(|base| self.cards.composite(screen, base, toadforce, rows))
+            .map(|(texture, size, _)| (texture, size));
+        let Screen { gl, framebuffer, program, vao, texture: own, .. } = self;
         // SAFETY: the frontend's context is current while the core runs.
         unsafe {
             let (texture, (w, h)) = match composite {

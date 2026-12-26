@@ -1,0 +1,152 @@
+{
+ "cycles": 200000,
+ "start_time": "1997-01-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "voodoo3": {
+   "window": "hidden",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga_voodoo3"
+   ],
+   "audio_peak": true,
+   "answers": {
+    "/api/status": [
+     "activity.flips",
+     "audio.frames",
+     "audio.midi_voices"
+    ],
+    "/api/stats": [
+     "instructions"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 15000,
+   "input": [
+    {
+     "type": "key",
+     "key": "esc"
+    }
+   ]
+  },
+  {
+   "ms": 20000,
+   "input": [
+    {
+     "type": "key",
+     "key": "esc"
+    }
+   ]
+  },
+  {
+   "ms": 25000,
+   "shot": "title",
+   "input": [
+    {
+     "type": "key",
+     "key": "esc"
+    }
+   ]
+  },
+  {
+   "ms": 28000,
+   "shot": "menu",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "ms": 31000,
+   "shot": "class",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "ms": 33000,
+   "shot": "name",
+   "input": [
+    {
+     "type": "type",
+     "text": "Tester"
+    },
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "ms": 45000,
+   "shot": "town",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 450,
+     "y": 250
+    }
+   ]
+  },
+  {
+   "ms": 50000,
+   "shot": "walk1",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 200,
+     "y": 300
+    }
+   ]
+  },
+  {
+   "ms": 55000,
+   "shot": "walk2",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 400,
+     "y": 150
+    }
+   ]
+  },
+  {
+   "ms": 60000,
+   "shot": "walk3"
+  },
+  {
+   "ms": 65000,
+   "shot": "town65"
+  },
+  {
+   "ms": 70000,
+   "shot": "town70"
+  },
+  {
+   "ms": 75000,
+   "shot": "town75"
+  }
+ ]
+}

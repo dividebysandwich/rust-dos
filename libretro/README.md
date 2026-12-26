@@ -17,6 +17,10 @@ copy:
   the frontend's cores folder (in RetroArch, *Settings → Directory → Cores*);
 * `rust_dos_libretro.info` into its info folder (*Core Info*).
 
+On a Linux distribution with musl instead of glibc (Alpine, postmarketOS),
+take the zip whose name ends in `-musl`: a RetroArch built for musl can't
+load the others.
+
 On Android, take the `-libretro-android-<abi>.zip` for the device
 (`arm64-v8a` on most phones and tablets, `armeabi-v7a` on 32-bit ones,
 `x86_64` for emulators and Chromebooks), copy `rust_dos_libretro_android.so`
@@ -30,6 +34,9 @@ cd libretro
 cargo build --release
 retroarch -L target/release/librust_dos_libretro.so <content>
 ```
+
+On Linux with musl, set `RUSTFLAGS="-C target-feature=-crt-static"` first:
+rustup's Rust links statically there, which can't make a core.
 
 The libretro buildbot builds the core for RetroArch's *Online Updater* from
 [.gitlab-ci.yml](../.gitlab-ci.yml): Windows, Linux, macOS, iOS and tvOS,
@@ -121,21 +128,26 @@ image from that folder by its name.
 
 ## Windows games
 
-Windows 95 and 98 games, and Windows 3.1 programs, usually need no
-operating system image. The core has the built-in Windows: KERNEL32,
-USER32, GDI32, DirectX and the other system DLLs are written into the
-emulator, as its DOS is, so a Windows game starts from the DOS prompt
-like a DOS game, with no Windows files. It is off by default: turn it on
-with `win32=true` in the `[emulator]` section of `rust-dos.conf`, or
-with `windows=builtin` in a game profile's `[game]`, then load the
-game's `.exe`, folder or archive as content. A GOG install whose
-launcher starts a Windows program gets such a profile when it is
-imported. [builtin-windows.md](../docs/builtin-windows.md) says how to
-use it and install a game from its CD,
+Windows 95 and 98 games, and Windows 3.1 programs, usually need no operating
+system image. The core has the built-in Windows: KERNEL32, USER32, GDI32,
+DirectX and the other system DLLs are written into the emulator, as its DOS
+is, so a Windows game starts from the DOS prompt like a DOS game, with no
+Windows files. It starts when a Windows program runs: load the game's
+`.exe`, folder or archive as content. The core option **Built-in Windows**
+(*System*), `builtin_windows` in the `[emulator]` section of `rust-dos.conf`
+and `windows=builtin` in a game profile's `[game]` turn it on from the
+start, or off. A GOG install whose launcher starts a Windows program gets
+such a profile when it is imported. The core options **Windows version**,
+**Windows language**, **Windows resolution** and **Windows color depth** set
+`windows_version`, `windows_locale`, `windows_resolution` and
+`windows_color_depth` ([CONFIGURATION.md](../CONFIGURATION.md#emulator)); a
+change takes effect for the next Windows program that starts when none runs.
+[builtin-windows.md](../docs/builtin-windows.md) says how to use it and
+install a game from its CD,
 [compatibility.md](../docs/compatibility.md#windows-games-on-the-built-in-windows)
 lists the games known to run, and
-[Windows games](../CONFIGURATION.md#windows-games) in CONFIGURATION.md
-has a profile to start from.
+[Windows games](../CONFIGURATION.md#windows-games) in CONFIGURATION.md has a
+profile to start from.
 
 Booting an installed Windows 95 or 98 from an OS image with **Boot OS**
 (see [Content](#content)) is the fallback. Use it for a game the
@@ -158,12 +170,41 @@ Settings come in layers, each over the one before:
    setting to `rust-dos.conf` until it is changed;
 4. the content's own profile or `rust-dos.conf`.
 
+The core options are in five groups: *System*, *Video*, *Audio*, *Input*
+and *Advanced*, which has what few games need: the sound cards' ports,
+IRQs and DMA channels, the ToadForce's memory, gamma and identity, and
+the built-in Windows' color depth. A card's options show only while the
+machine has that card, as the layers above give it or an option just
+changed in the menu does: the ToadForce's with the ToadForce, the 3dfx
+OpenGL options with a 3dfx card, the Vérité's with the Vérité, the Sound
+Blaster's and the Ultrasound's with those cards, and the built-in
+Windows' unless it is off. A frontend without core options of version 2,
+or one that can't call the core back to show and hide them, shows them
+all.
+
+Before 1.11.0 the built-in Windows' options had other keys, which the
+frontend saves their values under: `rust_dos_win32`,
+`rust_dos_win32_version`, `rust_dos_win32_locale`, `rust_dos_win32_desktop`
+and `rust_dos_win32_depth` are now `rust_dos_builtin_windows`,
+`rust_dos_windows_version`, `rust_dos_windows_locale`,
+`rust_dos_windows_resolution` and `rust_dos_windows_color_depth`. A value
+saved under an old key carries over: the core moves it to the new key,
+which the frontend then saves, unless the new key has a value of its own.
+A frontend that can't set an option keeps the value under the old key, and
+the core still reads it from there. The old keys are hidden from the menu.
+A frontend without core options of version 2 starts the new keys at their
+defaults. The core also gives `rust-dos.conf` and the profiles the new
+names of the settings, as
+[CONFIGURATION.md](../CONFIGURATION.md#the-built-in-windows) says.
+
 A SoundFont (`soundfont=`) and MT-32 ROMs (`mt32roms=`) are set in
 `rust-dos.conf`; relative paths are relative to its folder, so they can be put
 beside it. The MT-32 also needs munt's library (`libmt32emu`) on the system.
 The Roland Sound Canvas (`midisynth=sc55`) finds its ROMs in a `sc55-roms`
 folder of the system directory or of its `rust-dos` folder, by their contents
-(zip archives too); the core doesn't download them.
+(zip archives too); the core doesn't download them. An `ultrasnd` folder in
+either, with `ULTRASND.INI` and the `MIDI` folder of your own copy of the
+Ultrasound's software, takes the place of the built-in patches.
 
 The settings window (**Ctrl+F12**, `DOSCONFIG` at the prompt, or **L3+R3** on
 the gamepad) is there too: F2 saves into `rust-dos.conf`, or into the game's
@@ -173,22 +214,53 @@ again.
 
 ## The 3dfx Voodoo with OpenGL
 
-With the core options **3dfx Voodoo** on and **3dfx renderer** set to OpenGL
-(`voodoo_renderer=opengl`), the frontend's OpenGL draws the card's picture,
-as the program's window does: at **3dfx OpenGL scale** times its resolution
+With the core option **3dfx Voodoo** on and **3D renderer** set to Auto
+(the default) or OpenGL, the frontend's OpenGL draws the card's picture, as
+the program's window does: at **3dfx OpenGL scale** times its resolution
 (`voodoo_scale`), with **3dfx OpenGL antialiasing** (`voodoo_msaa`) and
 **3dfx OpenGL dithering** (`voodoo_dither`, the card's dither pattern, on by
 default). That needs RetroArch's `glcore` or `gl` video driver: OpenGL 3, or
 OpenGL ES 3 as RetroArch has on Android. The renderer is picked when content
-is loaded; without such a driver, the software renderer draws the card, as
-it does by default. With OpenGL ES, antialiasing takes the pixels' resolved
-colours where a draw blends, as on a desktop driver without
+is loaded; without such a driver, or with **3D renderer** set to Software,
+the software renderer draws the card. With OpenGL ES, antialiasing takes the
+pixels' resolved colours where a draw blends, as on a desktop driver without
 `GL_ARB_sample_shading`. A Voodoo3 or Banshee (`machine=svga_voodoo3` or
-`svga_banshee`) is always drawn in software in the core: its picture is the
-whole desktop, with the video overlay and the hardware cursor, which the
-OpenGL renderer doesn't draw. Save states and the settings window work as
-with the software renderer; while the settings window or the performance
-overlay is open, the card's picture is the software one.
+`svga_banshee`) is drawn the same way, the core option **3dfx Voodoo**
+aside: the renderer composes its whole desktop, with the video overlay and
+the hardware cursor, and does the card's 2D operations on the GPU, as in
+the program's window. With OpenGL ES, the 2D operations, and the reads of
+any 3dfx card's buffers, stay on the CPU, as ES can't read the buffers
+back. Save states and the settings window work as with the software
+renderer; while the settings window or the performance overlay is open, the
+card's picture is the software one.
+
+## The ToadForce with OpenGL
+
+With `machine=svga_toadforce`, the frontend's OpenGL draws the
+ToadForce's triangles, as the program's window does, unless `renderer` is
+`software` (the core option **3D renderer** set to Software). That
+needs RetroArch's `glcore` or `gl` video driver with desktop OpenGL 3.2;
+the core asks for it when content with a ToadForce is loaded. Without it
+the card draws on the processor, which a 3D game at a high resolution
+doesn't keep up with. A 16- or 32-bit picture is shown from the GPU's
+copy when that has all of it, and is read back into the card's memory
+while the settings window, the performance overlay, the action wheel or
+a monochrome monitor needs it. Other pictures, save states and the
+program's own reads of card memory are read back too, as is everything
+the GPU has before the frontend takes its OpenGL context away.
+
+The core options **ToadForce memory**, **ToadForce OpenGL scale**,
+**ToadForce gamma** and **ToadForce identity** (*Advanced*) set
+`toadforce_memory`, `toadforce_scale`, `toadforce_gamma` and
+`toadforce_identity`.
+
+## Sound cards
+
+The core options under *Advanced* set the Sound Blaster's port, IRQ, DMA
+and high DMA (`sbbase`, `irq`, `dma` and `hdma`) and the Gravis
+Ultrasound's port, IRQ and DMA (`gusbase`, `gusirq` and `gusdma`), for
+a game whose setup only offers other values. A change takes effect when
+no program runs.
 
 ## Controls
 
@@ -218,6 +290,12 @@ are the frontend's own here.
 Save states hold the whole machine, as the program's do, and the frontend
 keeps them; rewind works through them. Files on the host and in disk images
 aren't part of a state.
+
+A state loads only into a machine with the memory it was saved with. The
+core refuses any other, and its message names both sizes: set the core
+option **Memory (restart)** to the state's size and start the content
+again. An older state of a Windows game with no memory size set can have 16
+or 32 MB, where the game now gets 64 MB.
 
 RetroAchievements are the frontend's: the core gives it the MS-DOS memory
 map the DOS achievement sets read, with the game's memory at address 0. The frontend knows DOS games by

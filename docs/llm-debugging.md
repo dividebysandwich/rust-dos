@@ -36,8 +36,8 @@ until curl -sf localhost:8086/api/status >/dev/null; do sleep 0.2; done
   says `run-lock: waiting for ...` on stderr, so a script that polls
   `/api/status` should watch stderr too. `rust-dos-lock status` lists
   the runs holding it with their debug servers.
-- **Build mode:** use a release build. A debug build runs about 5x slower,
-  which changes timing-sensitive behaviour.
+- **Build mode:** use a quick build, or release for anything about speed.
+  "Choosing a build profile" below has the rules.
 - **No window:** `SDL_VIDEO_DRIVER=dummy` needs no window, and without a
   window `audio_output=auto` plays on the null output unless
   `SDL_AUDIO_DRIVER` names a driver. Nothing reaches the speakers, the
@@ -45,10 +45,12 @@ until curl -sf localhost:8086/api/status >/dev/null; do sleep 0.2; done
   still mixed and streamed. A run on a machine with no sound device
   plays on the null output too, with a window or without.
 - **OpenGL without a window:** the dummy video driver has no OpenGL, so
-  `renderer=opengl` falls back to the software rasterizer. To run the
-  OpenGL renderer on the host's GPU, leave `SDL_VIDEO_DRIVER` unset and
-  pass `--hidden`: the window is made with its OpenGL context but never
-  shown.
+  `renderer=auto` (the default) and `renderer=opengl` fall back to the
+  software rasterizer. To run the OpenGL renderer on the host's GPU,
+  leave `SDL_VIDEO_DRIVER` unset and pass `--hidden`: the window is made
+  with its OpenGL context but never shown, and the 3dfx cards and the
+  ToadForce draw with OpenGL by default, with `--deterministic` too. Set
+  `renderer=software` for a run that has to draw them on the CPU.
 - **A smaller OpenGL:** `RUST_DOS_GL_MAX_TEXTURE_SIZE=1024` makes the
   3dfx renderer lay out a Banshee's or Voodoo3's memory as if OpenGL
   allowed textures of no more than 1024 texels a side, and
@@ -92,6 +94,20 @@ until curl -sf localhost:8086/api/status >/dev/null; do sleep 0.2; done
   `mktemp` for every run keeps the loop from reading a port left there by
   an earlier run, or one written by another run of the same script, and
   from failing to find the file before the shell creates it.
+- **Address:** open the server by IP address or as `localhost`:
+  `http://127.0.0.1:<port>/`, or `http://192.168.1.20:<port>/` from
+  another computer when it listens on that address. A computer's name
+  gets 403, in a browser and in scripts, and so do `0.0.0.0` and a
+  request without a `Host` header. If only a name leads there, find its
+  address first, or send `-H 'Host: localhost'` with curl.
+- **Web pages:** the server answers its own page and programs such as
+  curl. It refuses changes and sockets that a browser asks for another
+  web page (403, with the reason in `error`), and no other page can show
+  its pages in a frame. On `127.0.0.1` and `localhost`, a link on another
+  page is refused too: type or paste the address. At other addresses,
+  browsers don't tell where a link or a picture comes from, and those
+  open. A script that sends an `Origin` header has to send the server's
+  own, `http://127.0.0.1:<port>`.
 - **Output:** the emulator log doesn't go to stdout. It goes to
   `rust-dos.log` in the per-user config directory, replaced on every start.
   Read it through `/api/log` instead, which can filter it. When running
@@ -100,6 +116,97 @@ until curl -sf localhost:8086/api/status >/dev/null; do sleep 0.2; done
   a panic's message and place, or on Windows an exception's code and
   module. A run with `--hidden` or the debug server shows no dialog for
   it, so nothing waits for a click.
+
+### Choosing a build profile
+
+**Use quick to find and fix a bug,** in DOS programs and Windows games
+alike. Build with `cargo build --profile quick --bin rust-dos` and run
+`$CARGO_TARGET_DIR/quick/rust-dos`. It is release compiled incrementally:
+no debug assertions, and integer overflow wraps as in release. Rebuilds
+after three small fixes took a tenth to a quarter of release's processor
+time. An edit of code that is used everywhere, such as the bus or the
+CPU, can cost up to a full build, about two thirds of release's. The
+program is slower than release's: a 3D game drawn in software took twice
+the processor time. So a check of the finished fix often needs release.
+
+The first row that fits decides:
+
+| What the build is for | Profile |
+| --- | --- |
+| A debugger with full symbols, or a check for overflows and `debug_assert!`s | dev |
+| Timings, `tools/icount.py`'s counts, and bugs that depend on the host's speed: low frame rates, stutter, crackling sound, underruns, input lag | release |
+| A build of main that other tasks share ("Builds of main" in `docs/comparing-builds.md`) | release |
+| Finding a bug, working on a fix, probes | quick |
+| The game check (step 3 in AGENTS.md) and comparisons of behaviour or pictures, with `--deterministic`, or live at fixed `--cycles` where quick keeps up | quick or release |
+| The same in any other live run, `cycles=auto` included | release |
+
+- **Check that it keeps up** in a live run: with a fixed `--cycles`, read
+  `activity.emulated_ns` from `/api/status` twice, at least five wall
+  seconds apart, in the scene that the bug is in. A menu or a loading
+  screen says nothing about a mission. Under 0.95 of the wall time, the
+  build falls behind, and the program gets other timing than it should,
+  which can hide a sound or timer bug. Switch to release then. If release
+  falls behind too, lower `--cycles` or wait until the machine is less
+  busy, and don't judge sound or timers by that run.
+- **At `cycles=auto` a slow build doesn't show.** `auto` slows the guest
+  down to match the host, so the ratio stays at 1 and the game runs on a
+  slower PC than it would with release. That can hide a bug or make a
+  broken fix look good, so a check of the finished fix at `auto` uses
+  release.
+- **`--deterministic` keeps a slow run in step, but changes what runs:**
+  `cycles` is fixed, input arrives only while the machine is paused, and
+  while OpenGL draws a 3D card the window's frames come at fixed emulated
+  times ("Deterministic comparisons" in `docs/comparing-builds.md`). Use
+  it only when the bug shows under it, and never for a bug in
+  `cycles=auto` pacing or in the timing of live input.
+- **Never take a speed from quick.** A performance bug is measured on
+  release builds, before and after.
+- **A comparison can have quick on one side and release on the other**,
+  such as main's shared release build, with `--deterministic`, or at the
+  same fixed `--cycles` where both keep up. If the two differ where the
+  change doesn't explain it, build both sides with the same profile
+  before you look further.
+- **The first quick build of a worktree is a full one,** and in a target
+  directory without a `quick/` folder it compiles the dependencies too.
+  So is the first one after another worktree used the directory: the
+  compiler keeps its incremental data for one source folder at a time.
+  Neither costs much more than a release build.
+- **The profiles write to different folders,** and the examples in this
+  file use the `release` path. Run the program from the folder you built
+  last. On Windows it needs `SDL3.dll` on `PATH` or beside it, so copy
+  the DLL into `quick/` too.
+- **Only the main crate has it.** `libretro/` and `web/` are workspaces of
+  their own, without this profile.
+- **Dev is slower still.** In a study at commit 48f7931f9 it took 2.7 to
+  4.1 times as long as release in two built-in Windows programs at fixed
+  cycles, and 7 to 12 times the processor time wherever the emulator's
+  own Rust code does the work. Dev panics where release wraps, and runs
+  the code behind `cfg!(debug_assertions)`. A panic that only dev shows
+  is a real bug: file an issue for it. `cargo test` writes a test build
+  to `debug/rust-dos` too, so run dev right after you build it.
+
+**Where these rules come from.** Fixes from main were built again with
+`-j 4` beside other work, so the processor time says more than the time
+on the clock. They are estimates for this choice, from one build each:
+never quote them as timings.
+
+| Build | Time on the clock | Processor time |
+| --- | ---: | ---: |
+| release, all of the workspace's crates | 366 s | 994 s |
+| quick, the first build in the target directory, dependencies included | 339 s | 1,048 s |
+| quick, a full build of the workspace's crates, as after another worktree's | 242 s | 626 s |
+| quick, after #4371's change (one file) | 54 s | 97 s |
+| quick, after #4375's change (one file, 29 lines) | 83 s | 240 s |
+| quick, after #4394's change (three files) | 85 s | 250 s |
+| quick, after a commit that changes no code | 24 to 29 s | 26 to 30 s |
+
+Release compiles the rust-dos crate whole after any edit, which is nearly
+all of its row's time. In mission 1 of G-Police (`fixtures/g-police`,
+built-in Windows 98 SE, software Voodoo3, `--deterministic`), quick with
+and without `lto = "off"` gave the same pictures, guest instruction counts
+and sound peaks at all 18 stops. Without it, the emulator took about as
+much processor time as release. With it, it took twice as much, and the
+150 emulated seconds took about 110 s longer on the clock.
 
 All examples below use `H=localhost:8086` and `J='-H content-type:application/json'`.
 
@@ -123,14 +230,14 @@ curl -s "$H/api/screen/text?format=text"                    # read the screen
   is 640x400, mode 12h and 320x240 "mode X" 640x480). `/api/status` →
   `video.frame` has it.
 - **Capture the display shader** with `/api/screenshot?shader=true`. This
-  explicitly renders and reads back one frame through the active shader,
-  independent of `record_shader`; the default endpoint stays unfiltered.
-  The response uses the filtered output size: the size the window shows
-  the picture at, without the black bars. With `shader=none` it is the
-  picture scaled as the window scales it (`filter`), which shows how
-  evenly its pixels come out at a scale that isn't a whole number. It
-  returns HTTP 409 with the SDL renderer, which has no OpenGL output to
-  read back. For example,
+  explicitly renders and reads back one frame through the active upscaler
+  and shader, independent of `record_shader`; the default endpoint stays
+  unfiltered. The response uses the filtered output size: the size the
+  window shows the picture at, without the black bars. With
+  `upscaler=none` and `shader=none` it is the picture scaled as the window
+  scales it (`filter`), which shows how evenly its pixels come out at a
+  scale that isn't a whole number. It returns HTTP 409 with the SDL
+  renderer, which has no OpenGL output to read back. For example,
   `curl -fsS "$H/api/screenshot?shader=true" -o xbrz.png` saves the
   filtered PNG; add `&format=raw` for RGB24 bytes and size headers.
 - **Find the highlighted item in a text-mode menu.** The text alone doesn't
@@ -149,15 +256,15 @@ curl -s "$H/api/screen/text?format=text"                    # read the screen
   DOS prompt), `cs_ip`, the video mode and `video.adapter` (the display
   adapter `machine` gives programs), `paused`, `input_queue`, and
   `cycles_per_ms`, the current CPU speed. `memory` has the RAM's size (`mb`)
-  and whether it is the default for the CPU and the display adapter
-  (`derived`: true while `memsize` isn't set; after a save state is loaded,
-  while the state's size is the default for its CPU and adapter). `cpu` has
-  the processor's `model` and whether it is the default for the display
-  adapter (`derived`: true while `cpu` isn't set; after a save state is
-  loaded, while the state's model is the default for its adapter). `paused`
-  (with `stop` and `stop_seq`) says whether the debugger has stopped the
-  machine, at a breakpoint or otherwise. `cpu_state` is the processor's own
-  state: `Running`, or `Halted` after HLT until an interrupt. It stays
+  and whether it is the default for the CPU, the display adapter and
+  `builtin_windows` (`derived`: true while `memsize` isn't set; after a save
+  state is loaded, while the state's size is the default for its hardware).
+  `cpu` has the processor's `model` and whether it is the default for the
+  display adapter (`derived`: true while `cpu` isn't set; after a save state
+  is loaded, while the state's model is the default for its adapter).
+  `paused` (with `stop` and `stop_seq`) says whether the debugger has stopped
+  the machine, at a breakpoint or otherwise. `cpu_state` is the processor's
+  own state: `Running`, or `Halted` after HLT until an interrupt. It stays
   `Running` while the machine is paused, so wait for a stop with `paused` or
   the journal's `paused` entry, not with `cpu_state`. `video.name` names the
   picture on the monitor, `video.width`/`height` give its size, and
@@ -189,47 +296,104 @@ curl -s "$H/api/screen/text?format=text"                    # read the screen
   driver's video mode (0 mono, 1 pages, 2 lines), the page select register,
   how often it was written and how often the game read the head tracker
   (`polls`), and whether the shutter glasses' 3D BIOS has its glasses on.
+- **Read the VGA DAC with `/api/vga/dac`** (`features` has `vga_dac`).
+  The status's `video.vga.dac` has only the first 64 entries; this has
+  all 256, as `RRGGBB` of 6 or 8 bits a component (`bits`), which a
+  256-colour mode's palette effects need. It also gives the pixel mask,
+  `read_index` (what a read of 3C9h takes), `write_index` (what a write
+  takes), the `component` the two share, so a half-written entry shows,
+  and `state`, what 3C7h reads. Reading it moves no index, unlike reading
+  3C9h in the guest. An adapter without a DAC (EGA, CGA, Tandy, PCjr,
+  Hercules) answers `"present": false`. A 3dfx Banshee's or Voodoo3's
+  desktop and the ToadForce's 8-bit modes use the card's own palette,
+  which this doesn't show. On an ET4000, 3C6h also reads the Sierra
+  command register (in `video.et4000`), and `mask` is only the pixel
+  mask. A Vérité's RAMDAC writes these entries, but keeps its own
+  index, component and mask, which the fields here don't show.
+- **Check whether the program steers with the mouse with `/api/status`
+  → `mouse.steering`.** True when the program steers with the mouse's
+  motion (it reads the driver's motion, has DirectInput's mouse, or, in
+  the built-in Windows, hid the cursor and holds the capture or keeps
+  putting the cursor back with SetCursorPos). A click on the window then
+  captures the mouse, and with `mouse_autocapture` so does the pointer
+  coming over it.
 - **Check which host GPU draws with `/api/status` → `display`.** It is
-  the log's `[DISPLAY]` line: with OpenGL, its version, the graphics chip
-  (GL_RENDERER) and its vendor (GL_VENDOR), which on a laptop with two
-  chips says which one the driver gave the program; otherwise SDL's
-  renderer and why OpenGL 3 wasn't there.
-- **Check sound with `/api/status` → `audio`.** `driver` says what plays
-  the sound (`wasapi`, `null`, `dummy`...), `muted` whether the mixer's
-  mute (`--mute`, Ctrl+F8) is on, `peak` is the loudest sample since the
-  previous status request (0 means silence), `underruns` counts the video
-  frames that found the output device's queue empty (see `/api/underruns`
-  below), and `sound_blaster` is the card's BLASTER string for where it
-  answers now, after a driver or a Plug and Play configuration moved it
-  (null without a card, or while a ViBRA16C's audio device is inactive).
-  To listen or analyse, record `/ws/audio`: a JSON format header, then
-  s16le stereo PCM at 44.1 kHz
+  the log's `[DISPLAY]` line: with OpenGL, the API and version the window
+  got ("OpenGL 4.6 core", "OpenGL ES 3.0"), the driver's version string,
+  the graphics chip (GL_RENDERER) and its vendor (GL_VENDOR), which on a
+  laptop with two chips says which one the driver gave the program;
+  otherwise SDL's renderer and why OpenGL 3 wasn't there. `display_gl`
+  has the API (`desktop` or `es`), the profile asked for (`core`,
+  `compatibility` or `es`) and the version apart, or null without
+  OpenGL (`gl_api` in CONFIGURATION.md).
+- **Check sound with `/api/status` → `audio`.** `driver` says what plays the
+  sound (`wasapi`, `null`, `dummy`...), `muted` whether the mixer's mute
+  (`--mute`, Ctrl+F8) is on, `peak` is the loudest sample mixed since the
+  last `/api/status?reset_peak=true`, or since power-on (0 means only
+  silence was mixed), `underruns` counts the video frames that found the
+  output device's queue empty (see `/api/underruns` below), and
+  `sound_blaster` is the card's BLASTER string for where it answers now,
+  after a driver or a Plug and Play configuration moved it (null without a
+  card, or while a ViBRA16C's audio device is inactive). To listen or
+  analyse, record `/ws/audio`: a JSON format header, then s16le stereo PCM
+  at 44.1 kHz
   (`curl -s --max-time 3 ws://localhost:8086/ws/audio -o audio.bin`).
   `ultrasound` is the ULTRASND string, and `midi_synth` says what plays the
   MPU-401 (`soundfont`, `gus` or `none`), with its active voices and any
   patches it couldn't load. `cd` shows the CD audio a CD image drive plays
-  through MSCDEX: the drive, `playing`, `paused` or `stopped`, the track
-  and the position (MM:SS:FF), or null when nothing was played; the log
-  has a `[MSCDEX] Play audio` line for each Play request.
-- **Find what ran the sound device dry with `/api/underruns`.** The queue
-  is looked at once a video frame. `dry_checks` counts the looks that found
-  it empty (`audio.underruns` of `/api/status`), and `events` the stretches
-  of them in a row. A dry check fills the queue up to its target, with
-  silence if it has to, so each check after the first in a stretch means
-  the device played all of that and ran out again: three in a row are
-  three gaps with the target's length of sound or silence between them,
-  and one event. A check while the machine is paused or in the settings
-  window counts as neither and ends a stretch. The first check after the
-  start finds the queue empty, so `events` starts at 1.
+  through MSCDEX: the drive, `playing`, `paused` or `stopped`, the track and
+  the position (MM:SS:FF), or null when nothing was played; the log has a
+  `[MSCDEX] Play audio` line for each Play request. A read of
+  `/api/status?reset_peak=true` returns `peak` and then sets it back to 0 in
+  the same step, so no sound falls between the two. Plain reads leave it, so
+  a watcher polling the status doesn't move another reader's window. For a
+  scene's peak, read with `reset_peak=true` at its start and at its end, and
+  let one reader reset it at a time (`fixtures/run.py` does at each stop of
+  a plan). `peak_reset` is `on_request` in a build that works this way.
+  Builds from before the parameter set the peak back to 0 at every read, and
+  their `audio` has no `peak_reset`.
+- **Find what ran the sound device dry with `/api/underruns`.** The queue is
+  looked at once a video frame, and in a protected-mode program at
+  `cycles=auto` also every 10 ms of the host's time in a frame that takes
+  longer. `dry_checks` counts the looks that found it empty
+  (`audio.underruns` of `/api/status`), and `events` the stretches of them
+  in a row. A dry check fills the queue up to its target, with silence if it
+  has to, so each check after the first in a stretch means the device played
+  all of that and ran out again: three in a row are three gaps with the
+  target's length of sound or silence between them, and one event. A check
+  while the machine is paused or in the settings window counts as neither
+  and ends a stretch. The first check after the start finds the queue empty,
+  so `events` starts at 1.
 
-  The first check of a stretch after the device played sound keeps the
-  queue 10 ms longer from then on, up to 60 ms over `blocksize` and
-  `prebuffer`, and a minute without a dry check takes 10 ms of that off
-  again. `queue_growth_ms` is what it keeps on top now (in `/api/status`,
-  `audio.queue_growth_frames`), and each record's `target_ms` includes
-  it. So stalls of the host come with fewer gaps after the first, and a
-  count of dry checks over a run reads a little lower than it did with a
-  fixed queue; compare counts of runs of one build only.
+  The other way the sound breaks up is a skip: a frame after a stall brings
+  sound that leaves more than 83 ms beyond the target queued, or more than
+  150 ms in all, and the oldest of it is dropped. (Two frames' sound beyond
+  the target always stays.) What stays plays up to 0.5% faster, which takes
+  5 ms a second out of the queue. `drops` counts the checks that dropped
+  sound and `dropped_ms` how much (in `/api/status`, `audio.drops` and
+  `audio.dropped_frames`). They leave out what fast forward and `--unpaced`
+  drop: those bring more sound than plays on purpose, and the device gets
+  silence for it. Gaps and skips don't show in `/ws/audio` or recordings,
+  which get the sound before the queue. The log has an `[AUDIO]` line about
+  new gaps and drops at most once a second, and the sound overlay
+  (Ctrl+Shift+A) shows the counts on the picture.
+
+  The first dry check after a frame without one, once the device has played
+  sound, keeps the queue 10 ms longer from then on, up to 60 ms over
+  `blocksize` and `prebuffer`, and a minute without a dry check takes 10 ms
+  of that off again. `queue_growth_ms` is what it keeps on top now (in
+  `/api/status`, `audio.queue_growth_frames`), and each record's `target_ms`
+  includes it. So stalls of the host come with fewer gaps after the first,
+  and a count of dry checks over a run reads a little lower than it did with
+  a fixed queue; compare counts of runs of one build only.
+
+  At `cycles=auto`, `held_batches` counts the frames that ran slower than
+  the speed `auto` set, because the queue was short and the host couldn't
+  run them in time (`src/soundguard.rs`), and `held_ms` the emulated time
+  their programs lost to it. `look_wait_ms` is the longest one of the checks
+  inside a frame waited after it was due, `look_wait_emulated_ns` when that
+  was, and `look_late_ms` how much of such a wait was the helper thread's at
+  most.
 
   `audio_driver` says what the counts ran on. Measure underruns on a real
   sound device, muted (on Windows, `SDL_AUDIO_DRIVER=wasapi` and `--mute`),
@@ -303,8 +467,18 @@ curl -s "$H/api/screen/text?format=text"                    # read the screen
 | Key combination | `key` `{"key":"x","mods":["alt"]}`. Ctrl+letter sends ASCII 1-26. |
 | Hold a key | `key` `{"key":"right","hold_ms":500}`, or `"action":"down"` then later `"up"` |
 | Click | `mouse` `{"action":"click","x":320,"y":200}` |
+| Gamepad | `pad` `{"inputs":["start"]}`, `"action":"down"` then `"up"` to hold |
 | Sequence | `batch` `[{"type":"type","text":"cd game\n"},{"type":"wait","ms":500},{"type":"type","text":"game\n"}]` |
+| Next disc | in a `batch`: `{"type":"swap"}`, or `{"type":"swap","drive":"D"}` for one drive; `{"type":"next_disc"}` for a player's Ctrl+F4 |
 
+- **A click or a press that moves the pointer** (`x` and `y`, or `dx`
+  and `dy`, with `"action":"click"` or `"down"`) leaves it there for
+  `settle_ms` (50 by default) before the button goes down, and a click
+  holds the button for `hold_ms` (50). A real mouse rests over a button
+  for frames before it clicks, and programs that act on a button only
+  after they have seen the pointer over it (MtG BattleMage's menus)
+  ignore a press that comes in the frame of the move. `"settle_ms":0`
+  presses at once.
 - **Mouse coordinates** are pixels of the screenshot by default.
   Pass `"coords":"virtual"` to use the INT 33h driver's own coordinates.
   `"dx"` and `"dy"` instead move by that much, as a captured mouse does:
@@ -323,6 +497,16 @@ curl -s "$H/api/screen/text?format=text"                    # read the screen
   `type` string takes roughly 2 frames per character, or 4 for shifted
   characters.
 - **Unknown key names** return an error that lists all valid names.
+- **A gamepad** plugs in with the first `pad` event and stays the
+  first pad, before the host's controllers and a VR headset's, until
+  rust-dos exits, in deterministic mode too. `inputs` are the names a
+  game's `[gamepad]` mapping uses (`up`, `a`, `l2`, `start`,
+  `lstick_left`...; a stick's direction pushes it all the way), and it
+  plays as a host's pad would: through the game's mapping, as keys with
+  `pad=keys`, or as the game port's joystick. In deterministic mode,
+  `pad=auto` takes the host for one with a keyboard, so the pad is the
+  joystick there on every host, and what it holds stays held while the
+  machine is paused.
 - **Unknown fields** are refused with HTTP 400 naming the field and the
   ones the event has, and nothing in the request is queued:
   `{"key":"o","modifiers":["alt"]}` gets 400 and presses nothing, with
@@ -340,7 +524,199 @@ curl -s "$H/api/screen/text?format=text"                    # read the screen
   `esc`. While it is open the machine is paused, `/api/status` shows
   `"settings_window": true`, screenshots show the window, and keys and
   mouse clicks go to the window instead of the machine. Recordings and
-  Ctrl+F5's screenshots leave it out, unless `record_ui` is on.
+  Ctrl+F5's screenshots leave it out, unless `record_ui` is on. While
+  the gamepad mapping's editor waits for a button's keys, the keys sent
+  are those keys (`leftctrl` too), and `enter` or `esc` ends the wait.
+  Ctrl+F12 still closes the window then.
+- **A host gamepad:** `POST /api/host/pad {"held":["select","start"]}`
+  plugs in an SDL virtual gamepad, as if one were plugged into the PC,
+  and holds the inputs named (`padmap`'s names: `up`, `a`, `l2`,
+  `lstick_left`, `select` and the others of `[gamepad]`), letting go of
+  the rest; `{"held":[]}` lets go of all. `DELETE /api/host/pad` unplugs
+  it. The reply comes once the front end has set the pad, with the
+  inputs held, or with 500 and SDL's error when it can't make one. The
+  front end reads it as it reads a real pad, and puts it before any real
+  one, so it is the pad a game's `[gamepad]` mapping plays and the game
+  port's first (a VR headset's controllers still come before it). Like
+  a real pad, it does nothing while the machine is paused, nor in
+  `--deterministic` runs, and a `[gamepad]` mapping ignores it while the
+  settings window is open. It isn't input to the machine: it doesn't
+  queue, wait or go in recordings, and the machine sees it from the
+  front end's next frame. While it is plugged in, every pad's input
+  reaches the program whether or not its window has the focus (SDL's
+  `SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS`), as a hidden window never has
+  it. Only the program has it, not the libretro core.
+- **The host's keyboard:** `POST /api/host/keys {"held":["Left
+  Alt","F11"]}` holds these keys, by SDL's scan code names (`A`, `Right`,
+  `Left Ctrl`, `Return`, `F11`), and lets go of the others held through
+  here (`{"held":[]}` lets go of all). The window takes their key events
+  at its next frame as if a player typed them, before the real
+  keyboard's: through `[hotkeys]` (Alt+F11's rewind, Alt+F12's fast
+  forward), the settings window and the keys the machine holds, which
+  `/api/input` keys bypass. The keys let go come up first, then the
+  others go down in the order named, each with the modifiers held. The
+  reply comes once the front end has taken them, or is 400 for a name
+  SDL doesn't know. It doesn't queue or wait, and a recording has the
+  keys that reach the machine as the window's. Only the program has it,
+  not the libretro core. They also answer a box that the window opens by
+  itself, such as the one about a game's wrong `GLIDE2X.OVL`; a run with
+  `--hidden` or `--deterministic` has no such box.
+
+### Scripts that wait for the machine
+
+A script keyed to elapsed time breaks when the emulator's timing
+changes: the game reaches its title screen a few milliseconds earlier or
+later, and the keys land somewhere else. An input batch can wait for an
+event in the machine instead, and these waits sit in the batch beside
+`type`, `key`, `mouse` and `wait`:
+
+| Event | Waits until |
+|---|---|
+| `{"type":"wait_address","lin":"0001A2B0","code":"55 8B EC"}` | an instruction at that linear address (CS base plus EIP) is about to run, with these code bytes there (optional) |
+| `{"type":"wait_text","text":"Press any key","row":24}` | the text screen shows the text, in that row (from 0) if `row` is given |
+| `{"type":"wait_mode"}` | the video mode or the picture's size changes |
+| `{"type":"wait_mode","width":800,"height":600}` | the picture is 800 by 600 pixels, the size `/api/frame/hash` gives |
+| `{"type":"wait_frame","hash":"3f0c..."}` | the picture's hash is this one (`/api/frame/hash`) |
+| `{"type":"wait_poll","device":"keyboard"}` | the program asks for the keyboard (INT 16h's read and status calls, a read of port 60h), or with `"mouse"`, calls INT 33h |
+
+```sh
+curl -s $J -XPOST $H/api/input/batch -d '[
+  {"type":"wait_text","text":"Press any key","label":"title"},
+  {"type":"key","key":"space"},
+  {"type":"wait_mode","timeout_ms":20000},
+  {"type":"wait_address","lin":"0002F3A4","code":"E8 5C 01"},
+  {"type":"type","text":"N"}]'
+```
+
+- **Where the events are looked for:** at the points where input is
+  delivered. With `--deterministic` those are every 10 emulated
+  milliseconds, so a script with waits gives the same run every time,
+  whatever the host's speed. An address is caught by the
+  per-instruction hook as it is reached, and the wait ends at the next
+  point. Without the mode the points are the host's frames. The events
+  are never looked for by a client polling over HTTP.
+- **Already there:** `wait_text` and `wait_frame` end at once if the
+  text or the picture is there when the wait starts, and so does a
+  `wait_mode` with a size if the picture has it. A program can change
+  its mode before the input in front of the wait has gone in: a key
+  takes an input point to go down and another to come up. Give the size
+  where it can. `wait_mode` without one, `wait_poll` and `wait_address`
+  wait for something that happens after the wait starts.
+- **Code at the address:** with `code`, the address counts only when
+  those bytes are there as the instruction is about to run: the same
+  address in the shell, or in a loader before the game's code is read
+  in, doesn't end the wait. `lin:` before the address is allowed, as in
+  `fixtures/run.py`'s plans. The hook runs while the wait does, which
+  takes the machine off the recompiler until it ends.
+- **Timeouts:** each wait has `timeout_ms` in emulated time (default
+  60000), counted from the start of the millisecond the wait started in.
+  A wait that times out ends its request as failed: the operation's
+  error starts with `wait_timeout:` and names the wait, its `label` if it
+  has one, and its index in the batch, and the rest of the batch is
+  dropped. The `op_failed` entry and the reply of a waiting request have
+  the wait as `wait`; a `wait_address` that was reached with other code
+  there has `other_code` and `other_code_hits`.
+
+  ```json
+  {"error":"wait_timeout: wait_text 'title' (event 0) not met within 60000 ms",
+   "wait":{"event":"wait_text","text":"Press any key","row":null,"step":0,"timeout_ms":60000,"label":"title"}}
+  ```
+- **The journal** has a `wait_met` entry for each wait that ended, with
+  the wait's fields and `waited_ms`, at the emulated time and
+  instruction count it ended at.
+- **Time waits:** `wait` stays. In deterministic mode it counts from the
+  start of the millisecond it starts in, like the other waits, so a wait
+  of whole input points ends exactly that many points later.
+- **Stopping after a wait:** in deterministic mode,
+  `resume {"until_wait":"title","after_ms":500,"until_ms":60000}`
+  pauses 500 ms (0 by default) after the start of the millisecond in
+  which the queued wait labelled `title` was met, with
+  `"reason":"wait"`. That is the stop a `resume {"until_ms":N}` at the
+  same time makes, so the run is the same as with that stop. If the wait
+  times out, it pauses at once, and so it does if the wait is dropped before
+  it starts: a wait before it in its request timed out, or the queue was
+  cleared. The stop has `wait` with the `label`, `met` (false for a timeout
+  or a drop), `ended_ns`, the emulated time at which it was met, failed or
+  dropped, and `after_ms`. `until_ms` stops it first if that time comes
+  first (`"reason":"time"`). A label that no queued wait or wait under way
+  has is refused with 400: a wait that has ended is in the journal
+  (`wait_met`, `op_failed`). `fixtures/run.py` stops a plan's stop "after" a
+  wait in this way.
+
+To learn the values to wait on, stop the machine where the script should
+wait (`resume {"until_ms":N}`, a breakpoint) and read them:
+`/api/frame/hash` for `wait_frame`, `/api/screen/text` for `wait_text`,
+and `/api/registers` (CS base plus EIP) and
+`/api/memory?addr=lin:ADDR` for `wait_address`.
+
+```sh
+curl -s $H/api/frame/hash
+# {"hash":"3f0c9e1b2a77d0c45e61f0aa","width":640,"height":400,"mode":"Graphics320x200",...}
+```
+
+The hash is SHA-256 over the picture the machine shows, at the mode's
+own size (640x400 for text modes and mode 13h), of which the first 12
+bytes in hex: the width and height as little-endian 32-bit numbers, then
+the red, green and blue of each pixel, row by row. It leaves out what
+the window draws over the picture (the text and mouse cursors, on-screen
+messages), and blinking characters are in their visible phase, so it is
+the same on every host and at any window size or shader. While OpenGL
+draws a 3D card, it is of the picture in the card's memory, which has
+the pixels of the host's GPU: it repeats on that host, and
+`/api/screenshot` can differ from it. The game suite's shots use the
+same hash. It has `mode`, the picture's size and the emulated time
+beside it.
+
+### Scripts from files, and recording the window's input
+
+`--input-script FILE` plays a script from the first input point, as a
+batch sent at the startup pause does. The file is what
+`/api/input/batch` takes: a JSON array of events, or
+`{"events":[...]}`. The log and stderr say when it ended, or why it
+failed.
+
+`--record-input FILE` records the keyboard and mouse input given in the
+window, and writes it as such a script when rust-dos exits: keys as
+`{"type":"key","scancode":30,"action":"down"}` (with `"extended":true`
+for the keys that have E0h before their scan code), the mouse as
+`{"type":"mouse","x":40,"y":16,"coords":"virtual"}` or
+`{"type":"mouse","dx":2.5,"dy":-1.25}` and its buttons, with `wait`
+events between them in emulated milliseconds.
+
+```sh
+rust-dos --deterministic --cycles 10000 -d /path/to/game --record-input session.json
+rust-dos --deterministic --cycles 10000 -d /path/to/game --input-script session.json
+```
+
+- **With `--deterministic` the replay is exact.** The window's input
+  then waits for the next input point, as a script's does, and the
+  recorder writes the waits that make a replay take each event at the
+  point where the recorded run took it. Keys go in one scan code per
+  point and are held back while the program hasn't read the one before,
+  in both runs alike. The replay needs the same configuration,
+  `--cycles` and `--start-time`. Input given while the settings window
+  is open goes to the window and isn't recorded.
+- **When the window lets go of the machine's keys:** as the settings
+  window opens, the machine is paused, the window loses the focus or a
+  state loads, the keys and buttons held are let go at once, and the
+  window's input still waiting for an input point is dropped. The
+  recorder writes the releases, so that the replay doesn't keep Ctrl
+  held after Ctrl+F12. In deterministic mode the recorded run let go
+  between input points and the replay does at the next one, a key a
+  point, so the replay is exact up to there and close after it. A
+  recording across a state load or a rewind doesn't replay: the script
+  has no load.
+- **Without `--deterministic`** the input goes to the machine at once,
+  as it does without the recorder, and the waits are the emulated time
+  between events. A replay in deterministic mode comes close, but its
+  input lands on input points, up to 10 ms from where it was, and the
+  host's timing that the recorded run had isn't there to repeat.
+- **What isn't recorded:** the VR headset's controllers and keyboard,
+  game controllers, and the mouse's wheel.
+- **Editing a recording:** replace a run of input and the `wait` before
+  it with a wait for what the person waited for (`wait_text`,
+  `wait_frame`, `wait_address`), so that the script keeps working when
+  the emulator's timing changes. Learn the values at a stop of a replay.
 
 ## 4. Recipes
 
@@ -388,6 +764,44 @@ curl -s "$H/api/log?limit=50&format=text"
     text replies); with `since` it means the page stopped before the newest
     entry. A full ring of 1,000,000 entries is up to about 230 MB as text
     and 430 MB as JSON.
+- **Which code ran, without the trace:** `POST /api/coverage
+  {"enabled":true,"clear":true}` records each instruction that runs, by
+  linear address (CS base + EIP), with its length and how often it
+  started, until `{"enabled":false}` (`features` has `coverage`). `GET
+  /api/coverage` gives them as `entries` (`{lin, len, hits}`), or with
+  `format=ranges` as runs of the bytes they cover, which is far less
+  than paging the whole trace: a tight loop of 3 million instructions is
+  two entries. `seg=1000` keeps the 64 KB at real-mode segment 1000h,
+  whatever CS ran them, and adds each one's `cs_ip`; `lin=85000-8FFFF`
+  keeps a range of linear addresses: the entries that start in it, or
+  with `format=ranges` the bytes in it that ran, those of an instruction
+  that starts before it and runs into it too. A reply holds at most
+  `limit` (100000, at most 1000000) entries or ranges; with more,
+  `truncated` is true and `next` is the address to pass as `from` for
+  the rest. `DELETE /api/coverage` stops and clears it. In
+  deterministic mode it is turned on or off only while paused (409), as
+  the capture is.
+  - Like the trace, it runs the machine on the interpreter, so a program
+    runs slower while it is on.
+  - Entries are by linear address alone, so Windows processes with code
+    at the same addresses are merged: a launcher and the game it starts
+    are often both at 00400000h. `{"enabled":true,"cr3":"1234000"}`
+    records only while CR3 holds that page directory, as `/api/capture`'s
+    `cr3` does (`system.cr3` in `GET /api/registers` while the process
+    runs). Each `"enabled":true` sets the filter again, so one without
+    `cr3` records every process from then on.
+  - `hits` counts each start of an instruction, so a restart counts too:
+    after a fault (a page fault the system handles), a service that
+    waits (a key through INT 16h or 21h runs its trap again, so one call
+    can be thousands of hits), and a long REP string instruction on video
+    memory stopped at a timer deadline.
+  - An address keeps the length of the first instruction that ran there.
+    One whose bytes go on in a page that isn't present yet is `len` 1
+    until it runs again once the page is in.
+  - Each 4 KB page that code ran on takes 36 KB (`pages` counts them), up
+    to 4096 pages (about 150 MB). Past those, `full` is true and code on
+    new pages isn't recorded: `skipped` counts the instructions run
+    there.
 - **Log markers to look for:**
   - `[TRIPWIRE]`: execution jumped into the interrupt table, almost always
     through a corrupted far pointer. The emulator then reloads the shell.
@@ -395,7 +809,11 @@ curl -s "$H/api/log?limit=50&format=text"
     model.
   - `[BIOS] Unhandled INT xx AH=yy`: a BIOS function the emulator doesn't
     implement.
-  - `[DOS] ...`: file operations and program loading.
+  - `[DOS] ...`: file operations and program loading. `Couldn't create`,
+    `Couldn't open` and the like, from `[W32]` too, have the full path, the
+    error and the reason where it is known (`src/file_trouble.rs`).
+  - `[HINT] ...`: the hint shown to the player when a program that couldn't
+    write a file then gives up.
   - Filter with `?grep=Unhandled` or `?grep=TRIPWIRE`.
 
 ### Stop a program at a specific point
@@ -444,6 +862,13 @@ its entry point.
   `false` turns either off.
 - **How the last program ended:** `/api/status` has `program`, the program
   running (empty at the prompt), and `last_exit`.
+- **Whether the setup went wrong:** `/api/status` has `warnings`, the
+  log's warning lines since the machine was made (`[CONFIG] Warning:
+  ...`, `[DISK] Warning: ...`), the first 100. Check it is empty before
+  trusting a run: a configuration line that couldn't be used is told
+  there. A drive that can't be set up stops the start instead, with the
+  error on stderr. `fixtures/run.py` ends a run on a warning unless
+  `--allow-warning` names it.
 
 Otherwise, find out where the program was loaded. The log says so:
 
@@ -611,7 +1036,14 @@ curl -s "$H/api/journal?after=$S&type=paused&wait=30000"   # long poll for the n
   range). With MMX it adds `mm`, MM0 to MM7 as 16 hex digits (the low 64
   bits of physical registers 0 to 7, whatever the stack top); with SSE,
   `xmm` (each register's `bits` and its four singles, `ps`, low lane
-  first, null for a NaN or an infinity) and `mxcsr`. They are read only.
+  first, null for a NaN or an infinity) and `mxcsr`. MMX and SSE are
+  read only. `PUT /api/registers/fpu` changes the x87 FPU, in this
+  order: `control`, `status` (the whole word, with the stack top in bits
+  11 to 13, as FLDENV loads it), `tag` (11 marks a register empty, any
+  other value valid), `top`, `"pop":N`, `"push":[v,...]` (the last
+  pushed is ST(0)) and `"st":{"1":v}`. A value `v` is 20 hex digits, the
+  register's 80 bits, or a JSON number, taken as a double. The reply is
+  what `GET` gives.
 - **Memory:**
   - Read with `GET /api/memory?addr=B800:0000&len=160`. `format` picks the
     reply: `hex` (the default) is a text dump in DEBUG's layout, `json` is
@@ -664,9 +1096,311 @@ curl -s "$H/api/journal?after=$S&type=paused&wait=30000"   # long poll for the n
   built-in Windows or a 32-bit DOS extender, where the `[W32]` log lines
   give linear addresses. `&bits=16` or `&bits=32` says the size instead.
 
+### Run a function outside the guest (overrides)
+
+A tool that translates a program's functions into code of its own can
+test a translation in the running program: the machine stops at the
+function's entry, the tool computes what the function does from the
+machine's state, and the emulator applies that and goes on at the return
+address. Nothing of the guest's function runs. `/api/overrides` arms
+such entries:
+
+```sh
+curl -s $J -XPOST -d '{"addr":"1A2B:0006","ret":"far","code":"B8 FD 43","name":"rand"}' $H/api/overrides
+```
+
+- **The entry** is kept as a breakpoint is (see [Addresses](#5-addresses)):
+  by physical address, or on a page of a Win32 program's own memory by
+  linear address in its address space. `code` arms it only while the
+  entry holds those bytes, for an address that overlays or the next
+  program loaded there reuse. `ret` is how the function returns: `near`
+  (RET, the default), `far` (RETF) or `none` (the answer sets CS:EIP
+  itself), and `pop` the bytes of arguments it pops (RET n). The return
+  address is as wide as the code's operand size. `GET` lists them with
+  their `hits`, `completed` and `originals`, the answers still `waiting`
+  and the `calls` back under way; `DELETE ?addr=` disarms one, `DELETE`
+  all.
+- **The stop.** At the entry, before its instruction, the machine pauses
+  with `"reason":"override"`, `"override":{"addr","name","ret","pop",
+  "depth"}` and `clock`, the clock's instruction count (see "Time"
+  below). `depth` is the number of calls back under way. A breakpoint at
+  the same entry doesn't stop the machine again: the override's stop is
+  that stop. An input script's `wait_address` for the entry catches the
+  machine as it gets there, before this stop, and the wait ends at the
+  next input point, as any does (see [Scripts that wait for the
+  machine](#scripts-that-wait-for-the-machine)): with `--deterministic`,
+  after the machine goes on. An entry capture (`/api/capture`) records
+  the entry only when the guest's code runs there: a call that runs the
+  original is recorded as the machine goes on from the stop, and one the
+  client answers isn't recorded.
+- **The answer,** `POST /api/overrides/complete`, applies the function's
+  effect as one change: `memory` (a list of `{"addr","hex"}` or
+  `{"addr","base64"}`, as `PUT /api/memory` takes them), `registers`
+  (as `PUT /api/registers`, but a segment register is loaded as MOV
+  loads it in the mode the machine is in), `fpu` (as
+  `PUT /api/registers/fpu`, so a function that returns in ST(0) pushes
+  it), then the return: the return address is popped from SS:ESP as the
+  registers left it, then `pop` bytes. `ret` and `pop` in the answer
+  override the armed ones for this call; with `"ret":"none"` the
+  registers carry `eip` (or `ip`), and `cs` for another segment, loaded
+  as a far jump. A far return is checked as RETF checks it, and a far
+  jump goes only to a code segment, not through a gate or to a task; in
+  protected mode both stay at the current privilege level. If any part
+  fails (an unmapped write, a selector that faults, a return address on
+  an unmapped page) nothing is changed and the reply is 400. The writes
+  don't trigger watchpoints, as the debugger's never do. The machine then
+  resumes, as a `complete` operation, and an override or a breakpoint at
+  the return address stops it there; `"wait":true` replies with the next
+  stop, as `step` does, and `"resume":false` leaves it paused at the
+  return address. The journal has `override_completed` with the writes,
+  the registers and `returned_to`.
+- **The original.** `{"original":true}` runs the guest's code at this
+  call: the machine resumes past the entry's override, as from a
+  breakpoint. A tool can answer some calls and not others. A plain
+  `resume`, `step` or `step_over` from the stop does the same.
+- **Calling the guest back.** A translated function calls others that
+  still run as guest code. From any stop, `POST /api/overrides/call`
+  `{"addr":"1FC3:31E4","far":true,"args":[4660,0,"43FD",3]}` loads
+  `registers` (as the answer does; not CS or the instruction pointer),
+  pushes `args` (numbers or hex strings, each as wide as the target
+  code's operand size, or `bits`) last to first, so the first is next to
+  the return address as in a C call, then the return address: CS:EIP
+  where the machine stopped (and CS before it for a far call). It runs
+  the function and stops when the machine is back at that address with
+  the stack above the return address it pushed:
+  `"reason":"call_return"`, `"call":{"id","depth"}`, ESP put back to
+  what it was before the arguments were pushed (the arguments go, as a C
+  caller drops them), and the function's registers otherwise. A near
+  call goes to an address in the code segment it is made from (an
+  offset, `CS:OFF` or `lin:`), within its limit. With 16-bit pushes an
+  argument or a return offset above FFFFh is refused. An override or a
+  breakpoint at the target stops the machine there. The request waits as
+  `step` does and answers with the first stop: the return, or a stop
+  before it.
+- **Nesting.** Overrides fire inside a call back, with `depth` one more,
+  and a call can be made from their stops, to any depth. The answer to
+  an override is taken only where it stopped, with every call back made
+  since returned (409 otherwise); a call back returns only to the stop it
+  was made from, innermost first. A function that leaves by another way
+  (longjmp, an exception) leaves its call waiting for good; a load or a
+  reboot forgets the calls and the answers waiting.
+- **Time.** While the machine waits for an answer it is paused: emulated
+  time doesn't advance, and with `--deterministic` nothing runs. The
+  answer runs none of the function's instructions, so emulated time
+  would come out behind the original's by the function's own time:
+  `"charge":N` lets N clock counts pass at the return, counted as
+  stalled rather than run (`/api/status` → `activity.clock` is the
+  clock, and the difference of two readings around the original
+  function, without interrupts inside it, is its charge). A hardware
+  interrupt is never taken in the middle of an answer: one that came due
+  during the function's time is taken at the return address, before its
+  first instruction, as one that comes due during a stop. The answer
+  doesn't change the instruction count (`icount`).
+- **Cost.** While an override is armed or a call back is under way the
+  machine runs on the interpreter with the per-instruction hook, as with
+  a breakpoint set. With none, nothing is looked at. A paused machine
+  takes requests once a frame, so each request of a handler costs about
+  a frame of wall time (about 20 ms on Windows): a function called
+  thousands of times a second is slow to run this way.
+
+A handler is a loop over the stops. This one, in Python, answers
+Microsoft C's `rand()` (seed in DS:5C38, `seed = seed * 343FDh +
+269EC3h`, the result the seed's high word with bit 15 clear) and has the
+guest's own long multiply, `__aFlmul`, do the multiply:
+
+```python
+import json, urllib.request
+
+H = "http://127.0.0.1:8086"
+
+def api(method, path, body=None):
+    data = None if body is None else json.dumps(body).encode()
+    r = urllib.request.Request(H + path, data, method=method,
+                               headers={"content-type": "application/json"})
+    with urllib.request.urlopen(r, timeout=600) as resp:
+        return json.load(resp)
+
+def seed_at(ds):
+    hex_bytes = api("GET", f"/api/memory?addr={ds}:5C38&len=4&format=json")["hex"]
+    return int.from_bytes(bytes.fromhex(hex_bytes.replace(" ", "")), "little")
+
+def answer(stop):
+    """Answer an override's stop; returns the next stop."""
+    if stop["override"]["name"] != "rand":
+        return api("POST", "/api/overrides/complete", {"original": True, "wait": True})
+    ds = stop["registers"]["ds"]
+    seed = seed_at(ds)
+    back = api("POST", "/api/overrides/call", {
+        "addr": LMUL, "far": True, "args": [seed & 0xFFFF, seed >> 16, 0x43FD, 3]})
+    while back["reason"] == "override":   # an override inside the call
+        back = answer(back)
+    product = int(back["registers"]["dx"], 16) << 16 | int(back["registers"]["ax"], 16)
+    seed = (product + 0x269EC3) & 0xFFFFFFFF
+    return api("POST", "/api/overrides/complete", {
+        "memory": [{"addr": f"{ds}:5C38", "hex": seed.to_bytes(4, "little").hex(" ")}],
+        "registers": {"ax": (seed >> 16) & 0x7FFF, "dx": seed >> 16},
+        "charge": 14,      # rand's own 14 instructions
+        "wait": True})
+
+api("POST", "/api/overrides", {"addr": RAND, "ret": "far", "code": "B8 FD 43 BA 03 00", "name": "rand"})
+op = api("POST", "/api/control/resume", {"until_ms": 60000})["op"]
+stop = api("GET", f"/api/control/wait?op={op}&timeout_ms=600000")
+while stop["reason"] == "override":
+    stop = answer(stop)
+```
+
+`RAND` and `LMUL` are the functions' addresses in the running program
+(for a DOS program, its load segment, the PSP's segment plus 10h, plus
+the segment in the file). A `while` that sees another stop (a
+breakpoint, `time`) is where the handler hands the machine back to the
+rest of the script.
+
+To check a translation, run the program with `--deterministic` and the
+same `--cycles` with and without the override to the same `until_ms`,
+and compare the memory and registers. The answer above leaves out what a
+faithful one also sets: the flags `AND AH,7Fh` leaves, BX and CX as
+`__aFlmul` leaves them, and the bytes below SP that rand's pushes and
+calls leave (stale, but a later read of uninitialised stack sees them).
+With those set, and `charge` the instructions the original runs, the
+whole state matches. Without the right `charge` the timer interrupts land
+at other points of the program and the runs drift apart.
+### Dump the address space, or capture function entries
+
+These are for a tool that replays guest functions in another CPU
+emulator from the machine's state at their entry, and compares them with
+a translated version. Both write files, so they take a folder on the
+host (`dir`, made if it isn't there), and both are in `features`
+(`address_space_dump`, `entry_capture`).
+
+**A dump** of the running address space:
+
+```sh
+curl -s $J -XPOST -d '{"dir":"D:/work/dump","name":"at-entry"}' $H/api/memory/dump
+```
+
+It writes `at-entry.bin`, every page the address space maps, and
+`at-entry.json`, its index. With paging on, the pages are those the page
+tables of CR3 map (4 KB and 4 MB pages). With paging off, linear memory is
+physical memory: every page of RAM, at least the first megabyte, through
+the A20 gate. Pages of RAM are copied as they are; the others (video
+memory, the ROMs, a card's window) are read as `GET /api/memory` reads
+them, without side effects. `"ranges":["400000-4FFFFF","B8000"]` (linear,
+hex, end included) keeps only the pages that overlap them. The machine
+needn't be paused: the dump is taken between two instructions. The reply
+has the files' paths and the `ranges`, `pages` and `bytes` written.
+
+The index is JSON:
+
+- `format` (`"rust-dos address space"`), `version` (1), `blob` (the
+  `.bin` file's name), `icount` and `emu_ns` (as `/api/status` has them),
+  `paging`, `ranges_kept` (the ranges asked for).
+- `registers`: `eax` to `edi`, `eip`, `eflags`; `segments` (`es`, `cs`,
+  `ss`, `ds`, `fs`, `gs`), `ldtr` and `tr`, each `{selector, base, limit,
+  attr}`, where `attr` is the descriptor's access byte in bits 0-7 and its
+  flags (AVL, D/B, G) in bits 12-15 and `limit` is in bytes; `gdtr` and
+  `idtr` as `{base, limit}`; `cr0`, `cr2`, `cr3`, `cr4`, `cpl`, `a20`;
+  `fpu` with the `control`, `status` and `tag` words and `regs`, the
+  physical registers R0-R7 as 20 hex digits (their 80 bits; MM0-MM7 are
+  their low 64), and `mxcsr` and `xmm` (32 hex digits each). All are JSON
+  numbers but `regs` and `xmm`.
+- `ranges`: runs of pages, lowest linear address first, each `{lin, len,
+  phys, flags, offset}`: the linear address, the length in bytes, the
+  physical address of the first byte, the flags, and where the bytes are
+  in the blob. A run's pages follow each other in linear and in physical
+  memory and have the same flags. `flags`: 1 present (always), 2
+  writable, 4 user, 8 a 4 MB page, 16 not RAM. Writable and user are what
+  the directory and the table entry allow together.
+
+**An entry capture** records the machine at each entry to the functions
+it is given, without stopping it:
+
+```sh
+curl -s $J -XPOST -d '{"dir":"D:/work/cap","cr3":"00A3C000",
+  "entries":["401000",{"addr":"40A2F0","max":20},"lin:4113C0"],
+  "max_per_entry":1000,"max_total":1000000,"stack_bytes":256}' $H/api/capture
+curl -s $H/api/capture        # armed, captures, entries_hit, bytes, stopped
+curl -s -XDELETE $H/api/capture
+```
+
+- `entries` are linear addresses in hex (`lin:` may precede one), or
+  SEG:OFF addresses, which the machine's mode at arming resolves. An
+  entry is taken when the instruction at that linear address is about to
+  run (CS base plus EIP), and with `cr3` only while CR3 names that page
+  directory. `max_per_entry` (default 1000) limits the captures at each
+  entry, or an entry's own `max`; `max_total` (default 1,000,000, at
+  most 4,294,967,295) all of them. Once every entry reached its limit, or
+  the total did, it stops recording and writes its last file at the next
+  frame. An instruction at an entry that faults and runs again after the
+  handler, as a push onto a stack page the system commits on its first
+  touch does, is taken each time it is about to run: the records are
+  then the same call, the later one with what the handler changed.
+- `stack_bytes` (default 256, at most 65536): the bytes from SS:ESP each
+  record copies, or from SS:SP on a 16-bit stack, whose offsets wrap at
+  64 KB. `ranges` limits the memory it follows, as a dump's does.
+- Arming writes a dump of the address space, `base.json` and `base.bin`,
+  and the reply has it as `base`. Each capture then appends a record to
+  `captures.bin`. `DELETE` ends it, and writes `capture.json`: the plan,
+  `captures`, `stopped` (`disarmed`, `max_per_entry`, `max_total`,
+  `state_loaded`, `shutdown`, or `error: ...` when a file couldn't be
+  written) and each entry's `hits`. `GET` after the end has the last
+  capture's status in `last`.
+- While a capture is armed, the machine runs every instruction on the
+  interpreter, as it does with a breakpoint set, which is slower than the
+  recompiler. Nothing changes when none is armed.
+- In deterministic mode it is armed and disarmed only while the machine
+  is paused (409 otherwise), so that two runs of the same plan write the
+  same bytes. A save state's load ends the recording (`state_loaded`):
+  the loaded machine isn't the one the base describes.
+- A breakpoint at an entry stops the machine before the capture there is
+  made, and the capture is made as the machine goes on, so a record and
+  what `GET /api/memory` reads at that stop agree. An override's stop
+  at an entry is the same, but a call the client answers runs none of
+  the guest's code there and isn't recorded (see
+  [overrides](#run-a-function-outside-the-guest-overrides)).
+
+`captures.bin` starts with `RDCAPT01`, the version (1) and the size of a
+record's registers (392), as 32-bit numbers. Then come the records,
+little-endian, each:
+
+| Bytes | Field |
+| --- | --- |
+| 4 | the record's size, after this field |
+| 4 | the capture's number, from 0 |
+| 4 | the entry's linear address |
+| 4 | the captures made at that entry before this one |
+| 8 | `icount`: instructions run before this one |
+| 8 | `emu_ns`: emulated time |
+| 392 | the registers |
+| 4 + n | the stack's length and bytes, from SS:ESP |
+| 4 + 12 m | mapping changes: m times linear address, physical address, flags |
+| 4 + runs | memory runs: a count, then linear address, length and bytes |
+
+The registers: EAX, ECX, EDX, EBX, ESP, EBP, ESI, EDI, EIP and EFLAGS (4
+bytes each); ES, CS, SS, DS, FS, GS, LDTR and TR (12 bytes each: the
+selector and `attr`, 2 bytes each, then base and limit); GDTR and IDTR
+(the base, a 2-byte limit and 2 zero bytes); CR0, CR2, CR3, CR4; CPL, the
+A20 gate (1 open) and 2 zero bytes; the FPU's control, status and tag
+words and 2 zero bytes; R0-R7, 10 bytes each; MXCSR; XMM0-XMM7, 16 bytes
+each.
+
+To get the address space at capture N, start from the base and apply
+records 0 to N in order. A mapping change with flags 0 unmaps the linear
+page; any other maps it anew, and a run of the whole page follows. Then
+write each run's bytes at its linear address. Runs cover the 64-byte
+blocks of RAM written since the record before, at every linear address
+that maps them, and the pages mapped anew, lowest address first. The
+mapping is read again only where the directory or a table was written,
+and wholly when CR3, paging, CR4.PSE or the A20 gate changed; a change to
+an entry's accessed or dirty bit, or to the bits of an entry that isn't
+present, maps nothing anew. Pages that aren't RAM are in the base or in a
+page mapped anew, and aren't followed after that.
+
 ### Switch to another program directory, or mount more drives
 
 `PUT /api/drive/C {"path":"/abs/path"}` remounts C: without restarting.
+With `"overlay":"/abs/up"` the folder stays as it is, and what DOS
+changes on the drive goes to `/abs/up`, as `MOUNT`'s `-overlay` does;
+`GET /api/drive` shows the drive's `overlay`.
 Files open on C: are closed and its current directory resets to `C:\`. Do
 this at the shell prompt, not while a program is running.
 
@@ -678,10 +1412,30 @@ A path to a disk or CD image (`.img`, `.ima`, `.vfd`, `.flp`, `.dsk`, `.cue`,
 what it holds unless `"type"` says; `GET /api/drive` then shows
 `"image":true` and the image's path. `"images":["/abs/disk2.img"]` adds
 more images to the drive, and `POST /api/drive/swap` puts the next one in
-every drive with a list, as Ctrl+F4 does (`images` and `image_index` in
-`GET /api/drive` show which). A: and B: are always floppies, whatever
-`"type"` says, and refuse CD images. `DELETE /api/drive/D` unmounts a drive, and `GET /api/drive` lists
-them. At the DOS prompt, the `MOUNT` and `IMGMOUNT` commands do the same.
+every drive that has several, as Ctrl+F4 does for lists (`images` and
+`image_index` in `GET /api/drive` show which). A: and B: are always
+floppies, whatever `"type"` says, and refuse CD images.
+`DELETE /api/drive/D` unmounts a drive, and `GET /api/drive` lists them.
+At the DOS prompt, the `MOUNT` and `IMGMOUNT` commands do the same.
+
+`/api/drive/swap` runs when the request comes, which in deterministic
+mode is the pause the client sent it in. To change discs at a point of
+a script instead, between its keys and waits, put a `swap` event in the
+batch: `{"type":"swap"}` puts the next image in every drive with a
+list, and `{"type":"swap","drive":"D"}` in that drive alone. It goes in
+at an input point, as the events around it do, so a deterministic run
+that swaps repeats, and it adds an `images_swapped` journal entry with
+the swap's `messages` and its `drive` (null for every drive), whose
+`cause` is the batch's request. A drive with no list changes nothing,
+and a `drive` that isn't a drive letter or number refuses the whole
+batch with 400.
+
+A `swap` changes only drives that have several images: those of a list,
+and those that `next_disc` or the player added. `{"type":"next_disc"}`
+does what a player's Ctrl+F4 does ("Changing discs" in CONFIGURATION.md):
+it finds the other discs of a set, or opens the window that asks for one,
+which then takes keys and clicks as the settings window does. The front
+end does it at its next look, so it isn't for deterministic runs.
 
 ### Save states
 
@@ -691,6 +1445,35 @@ to it. Save before a step that is slow to reach (a menu path, a level) and
 load to try it again. The files are the ones the Ctrl+F1 and Ctrl+F2 slots
 keep; the slots and the settings window's States page load them as a plain
 load does, without a reply to show `differences` in.
+
+A save answers once the file is written or the save has failed, and a load
+once the machine is loaded or the load has failed. That takes as long as
+the state's size and the host make it. A booted system's disks add to it:
+a save also writes their changes, or a copy of a whole disk (an `-inplace`
+mount's, for one), and a load in another run puts them back. A
+`check_files` save also reads the files on the writable drives, and such a
+load those of the drives that the state has a record of. The save or load
+request gives up after 10 minutes, with a 504 that says the emulator may
+still finish. Wait for the reply before stopping the emulator, and give
+your HTTP client a timeout of more than 10 minutes. Meanwhile the
+emulator's loop answers nothing else: a request such as `/api/status` gets
+a 504 once its own limit passes, 5 s for most. The journal can still be
+read. After a save or load request's 504, a `state_saved` (or
+`state_loaded`) journal entry whose `cause` is the reply's `req` tells
+when it has finished; a save or load that fails adds no entry. A client
+that gives up before the reply has no `req`: send an `X-Request-Id`, which
+the entry has as `request_id`.
+
+Mounting a drive, `swap` and `sync` wait as long, with the entries
+`drive_mounted`, `images_swapped` and `shared_synced`. A mount that fails
+adds no entry. `swap` and `sync` add theirs once they run, also when
+something failed, so look in the entry's `messages`. A command that is
+refused before it runs adds none.
+
+Commands are carried out in the order they come, so a `/api/status` sent
+after one of these 504s answers 200 only once the command is over. Try it
+again while it gets a 504 itself. If the journal has no entry for the
+command after that 200, the command failed or was refused.
 
 There are two kinds of save and load:
 
@@ -709,14 +1492,15 @@ There are two kinds of save and load:
 Neither kind keeps the files on the host. A state records which folders
 and images the drives were mounted from, and a load mounts them again,
 but not what is in them: what a program wrote since stays written,
-except for a booted system's disks (see "Booted systems" below). A
-strict-match load checks the paths, that the images are there, and the
-size and start of read-only images. For more, ask for `"check_files":
-true`: a save then also records what is on the writable drives (each
-file's size and SHA-256, and each writable image's SHA-256), and a load
-with it names the files that changed since (see "What counts as the
-same media"). A strict-match load refuses the state then; put the files
-back or load another state.
+except for a booted system's disks (see "Booted systems" below) and a
+folder drive's overlay (see "Overlays" below). A strict-match load
+checks the paths, that the images are there, and the size and start of
+read-only images. For more, ask for `"check_files": true`: a save then
+also records what is on the writable drives (each file's size and
+SHA-256, and each writable image's SHA-256), and a load with it names
+the files that changed since (see "What counts as the same media"). A
+strict-match load refuses the state then; put the files back or load
+another state.
 
 #### Plain save and load
 
@@ -726,20 +1510,18 @@ see "Deterministic runs"). A load puts in the hardware settings the state
 was saved with, then the machine, which mounts the drives as the state had
 them and unmounts the others; a state of another `memsize` brings its memory
 size as well. A booted system's disk comes back from what the state file
-keeps beside it. The changes of a disk with a delta file (a hard disk
-image's, by default; `a.C.rdelta`) go back only over the image they were
-made over, into its delta file; a load over an image that is gone or changed
-is refused. A copy of a whole disk (`a.C.img`, from `-inplace`) goes into
-the image the running machine has in that drive, which keeps it: a load
-never writes the image the state was saved with when this machine mounts
-another (see CONFIGURATION.md's "Booting a disk image"). The speed isn't one
-of the hardware settings: the machine goes on at the speed it runs at
-(`--cycles`, the configuration's, or the last `/api/speed`), whatever the
-state was saved at. A fixed speed and `max` keep their rate, and `auto`
-starts its search from the state's. In deterministic mode the machine takes
-the state's speed instead (see "Deterministic runs"). Breakpoints,
-watchpoints and `break_on` stops stay, and keys held down through
-`/api/input` or the window go up.
+keeps beside it. What the state has of a disk, the changes of a delta file
+(a hard disk image's, by default; `a.C.rdelta`) or a copy of all of it
+(`a.C.img`, from `-inplace`), goes only into the file that the saving run
+wrote to, or into a delta file without changes. With another file behind the
+drive, or changes over an image that is gone or changed, the load is refused
+(see CONFIGURATION.md's "Booting a disk image"). The speed isn't one of the
+hardware settings: the machine goes on at the speed it runs at (`--cycles`,
+the configuration's, or the last `/api/speed`), whatever the state was saved
+at. A fixed speed and `max` keep their rate, and `auto` starts its search
+from the state's. In deterministic mode the machine takes the state's speed
+instead (see "Deterministic runs"). Breakpoints, watchpoints and `break_on`
+stops stay, and keys held down through `/api/input` or the window go up.
 
 When the state's hardware settings, media or deterministic start time
 differ from the running machine's, the state is loaded all the same and
@@ -795,15 +1577,18 @@ A strict-match save or load guarantees:
 
 - **The same hardware and media.** A load is refused with 409, and nothing
   is loaded, when the state's hardware settings or media differ from the
-  running machine's, or the state has no record of its media (a state
-  saved by a rust-dos from before media were recorded). The hardware
-  settings compared are those a state brings: `machine`, `cpu`,
-  `memsize`, `ems`, `umb`, `dos_high`, `monochrome`, the sound cards, and
-  the Voodoo and PowerVR cards, and `cycles` in deterministic mode, the
-  one mode a load brings it in. The deterministic mode counts as well: a
-  state saved with `--deterministic` differs from a machine without it,
-  and the other way round, and two `--start-time`s differ. The reply
-  lists every difference in the words a plain load uses:
+  running machine's, or the state has no record of its media (a state saved
+  by a rust-dos from before media were recorded). The hardware settings
+  compared are those a state brings: `machine`, `cpu`, `memsize`, `ems`,
+  `umb`, `dos_high`, `monochrome`, the sound cards, the Voodoo and PowerVR
+  cards, a ToadForce's `toadforce_identity`, the NE2000 (`ne2000`,
+  `nicbase`, `nicirq`), the built-in Windows (`builtin_windows`), and
+  `cycles` in deterministic mode, the one mode a load brings it in. A state
+  saved before states recorded the NE2000 or `builtin_windows` loads with
+  the machine's, so it isn't compared on them. The deterministic mode counts
+  as well: a state saved with `--deterministic` differs from a machine
+  without it, and the other way round, and two `--start-time`s differ. The
+  reply lists every difference in the words a plain load uses:
 
   ```json
   {
@@ -819,19 +1604,19 @@ A strict-match save or load guarantees:
   Mount or unmount the drives, then load again.
 
 - **A fresh debugger.** A load that goes through clears the breakpoints,
-  watchpoints and `break_on` stops, the target of a step-over or of
-  `resume {"until":...}`, and queued input, and drops a `resume`'s
-  `until_ms` in deterministic mode. The operations under way (a `run`
-  waiting for its program, queued input) are cancelled, and requests still
-  waiting on any of it (`/api/control/wait`, input sent with `wait`) get
-  409 with `{"error":"a save state was loaded"}`. The journal has
-  `state_loaded`, then `debugger_reset` with what was cleared and the
-  operations cancelled, then a `paused` entry with `"reason":"load"` and
-  the loaded machine's registers. Keys held down through
-  `/api/input` or the window are forgotten without a key-up, so the
-  machine keeps the keys and mouse buttons it was saved with. The machine
-  stays paused. The reply's `debugger_reset` says what was cleared; set
-  the breakpoints you need again before resuming:
+  watchpoints, overrides and `break_on` stops, the target of a step-over
+  or of `resume {"until":...}`, and queued input, and drops a `resume`'s
+  `until_ms` and `until_wait` in deterministic mode. The operations under
+  way (a `run` waiting for its program, queued input) are cancelled, and
+  requests still waiting on any of it (`/api/control/wait`, input sent
+  with `wait`) get 409 with `{"error":"a save state was loaded"}`. The
+  journal has `state_loaded`, then `debugger_reset` with what was cleared
+  and the operations cancelled, then a `paused` entry with
+  `"reason":"load"` and the loaded machine's registers. Keys held down
+  through `/api/input` or the window are forgotten without a key-up, so
+  the machine keeps the keys and mouse buttons it was saved with. The
+  machine stays paused. The reply's `debugger_reset` says what was
+  cleared; set the breakpoints you need again before resuming:
 
   ```sh
   curl -s $J -XPOST -d '{"path":"/work/a.state","strict_match":true}' $H/api/state/load
@@ -846,6 +1631,7 @@ A strict-match save or load guarantees:
     "debugger_reset": {
       "breakpoints": 1,
       "watchpoints": 0,
+      "overrides": 0,
       "break_on": [],
       "run_to": false,
       "step": false,
@@ -853,7 +1639,8 @@ A strict-match save or load guarantees:
       "run": false,
       "input": 0,
       "held_keys": 0,
-      "until_ms": false
+      "until_ms": false,
+      "until_wait": false
     }
   }
   ```
@@ -919,7 +1706,9 @@ Each mounted drive is compared by its letter (or number, for a disk
 mounted by number) and:
 
 - its type (`floppy`, `hdd`, `cdrom`) and whether it is read-only;
-- the host folder it shows and its overlay folder or delta file, by path;
+- the host folder it shows and its overlay folder or delta file, by
+  path, except an overlay folder the state keeps a copy of (see
+  "Overlays");
 - the paths of its disk or CD images, the whole swap list in order, each
   CUE sheet followed by the track files it names;
 - that each image is there, and for a read-only image (a CD's, a
@@ -938,13 +1727,15 @@ is loaded with `check_files`, these are compared as well:
   image's delta file.
 
 A booted system's disks are left out, as the state keeps them beside it
-and the load puts them back (see "Booted systems"). A state saved on a
-writable drive leaves its own files out (`a.state`, and `a.C.img`,
-`a.C.rdelta` and the like beside it), but another state file there is a
-file like any other: keep states outside the drives' folders, or the next
-save to them counts as a change. Labels, the files' times and read-only
-folders' contents aren't compared. Z: and X:, which the machine makes
-itself, aren't listed.
+and the load puts them back (see "Booted systems"). On a drive whose
+overlay the state keeps, the load compares the record with the drive as
+it will show it: the folder below with the state's copy of the overlay.
+A state saved on a writable drive leaves its own files out (`a.state`,
+and `a.C.img`, `a.C.rdelta`, `a.C.overlay` and the like beside it), but
+another state file there is a file like any other: keep states outside
+the drives' folders, or the next save to them counts as a change.
+Labels, the files' times and read-only folders' contents aren't
+compared. Z: and X:, which the machine makes itself, aren't listed.
 
 #### Loading a state in another run
 
@@ -968,10 +1759,56 @@ loads the state only onto a copy holding what C: held at the save. The
 reply and the journal's `state_loaded` entry have `folders`, the folders
 taken; the reply's header keeps the folders the state records. A drive
 the state hasn't as a folder drive (none, or one of disk images or with
-an overlay), a path that isn't an existing folder, and a drive named twice
-(`"C"` and `"c"`) are refused with 400 and nothing is loaded, as is a save
-with `folders`. The folder is compared by its canonical path, as a
-mounted drive's is, so a symbolic link to the copy matches it.
+an overlay the state keeps no copy of), a path that isn't an existing
+folder, and a drive named twice (`"C"` and `"c"`) are refused with 400
+and nothing is loaded, as is a save with `folders`. The folder is
+compared by its canonical path, as a mounted drive's is, so a symbolic
+link to the copy matches it. On a drive with an overlay, `folders` names
+the folder below it, and `overlays` (below) where its overlay goes.
+
+#### Overlays
+
+A save through the debug server copies the overlay folder of each
+writable folder drive mounted with `-overlay` (or `"overlay"` on `PUT
+/api/drive`) beside the state, as `a.C.overlay` for `a.state`, with the
+files' modification times and read-only attributes. The header records
+the copy's files, each one's path, size and SHA-256 (`overlay_files`,
+counted in the reply's `overlay_files_recorded`). The state then stands
+alone: copy `a.state` together with `a.C.overlay`, and the folder that
+was the overlay at the save can change or go. A copy of 64 MB or more is
+noted in the log. A save is refused, before anything is written, when a
+copy beside the state would hold a drive's overlay folder, or the state
+is in an overlay folder that it copies. The window's slots (Ctrl+F keys)
+keep a copy only of an overlay that a load put in a new folder of its
+run (below), which goes when the emulator quits: a game's slot loads
+into the game's own overlay folder, with the player's saves.
+
+A load checks the copy against the record, and puts it in the folder
+that `"overlays"` names for the drive, by letter, as an absolute path:
+
+```sh
+curl -s $J -XPOST -d '{"path":"/work/a.state","strict_match":true,"check_files":true,"folders":{"C":"/runs/2/c"},"overlays":{"C":"/runs/2/up"}}' $H/api/state/load
+```
+
+The folder is made if it isn't there, and filled if it is empty. One
+that holds the same files as the copy is taken as it is; one that holds
+other files is refused, and nothing in it is written. So is a folder
+that holds a copy beside the state or is in one, and one that another
+drive's overlay goes to. Without `overlays`, the load puts the copy in a
+new folder of its own run (`rust-dos-overlays-PID-TIME` in the system's
+temporary folder, which goes when the emulator quits). It never writes
+in the folder the state records, which stays only a record. Either way
+the drive is mounted again with that folder as its overlay, the reply
+and the journal's `state_loaded` entry have `overlays` with the folder
+each drive's overlay went to, and the overlay's path isn't compared with
+the running machine's. A copy that isn't beside the state, or that
+changed since the save, is refused with 400 and nothing is loaded; the
+error names the folder.
+
+A state without a copy (saved by an older rust-dos, or a slot) mounts the
+overlay folder it records, as before. `overlays` on such a load takes
+the folder it names as the drive's overlay as it is, which must be an
+existing folder.
 
 #### Replies
 
@@ -979,7 +1816,8 @@ A save replies `{"saved": path, "format", "emulator", "header"}` and a load
 `{"loaded": path, "format", "emulator", "header"}`, with `differences`
 after a plain load that found some, `debugger_reset` after a strict-match
 load, `unchecked` after a `check_files` load of a state without a
-record of the files, and `folders` after a load that took some.
+record of the files, `folders` after a load that took some, and
+`overlays` after a load that put a drive's overlay in another folder.
 
 - `format`: the version of the file's layout.
 - `emulator`: the version of the running rust-dos.
@@ -1000,27 +1838,32 @@ record of the files, and `folders` after a load that took some.
     `files_recorded`, the number of files and folders recorded (the list
     itself stays in the file), a writable image `sha256`, and a writable
     image's delta file `overlay_sha256` (`none` before the first write
-    made the file).
+    made the file). A folder drive whose overlay the state keeps a copy
+    of has `overlay_files_recorded`, the number of the copy's files and
+    folders.
   - `deterministic`: the start time of the mode's clock, only in a state
     saved with `--deterministic`.
 - `differences`: a sentence for each setting, drive, image or file that
   differs.
 - `unchecked`: a sentence for each writable drive whose files a
   `check_files` load couldn't compare, as the state doesn't record them.
-- `debugger_reset`: `breakpoints`, `watchpoints`, `input` (queued input
-  events) and `held_keys` count what was cleared; `break_on` lists the
-  stops that were on (`exceptions`, `mode_switch`, `program_start`,
-  `program_exit`); `run_to` (a step-over's or `resume until` target),
-  `until_ms` and `step` are true if one was set; `pause_waits` counts
-  `/api/control/wait` requests answered with 409. `step` and `run` are
-  always false, as a strict-match load is refused while either is pending.
+- `debugger_reset`: `breakpoints`, `watchpoints`, `overrides`, `input`
+  (queued input events) and `held_keys` count what was cleared;
+  `break_on` lists the stops that were on (`exceptions`, `mode_switch`,
+  `program_start`, `program_exit`); `run_to` (a step-over's or `resume
+  until` target), `until_ms`, `until_wait` and `step` are true if one was
+  set; `pause_waits` counts `/api/control/wait` requests answered with
+  409. `step` and `run` are always false, as a strict-match load is
+  refused while either is pending.
 
 Errors:
 
 - **400** `{"error", "loaded":false, "unchanged":true}`: the load failed (no
   such file, which reads `empty`, a file that isn't a state, a drive of
   the state that can't be mounted, a `folders` drive the state hasn't as
-  a folder drive or a `folders` path that isn't a folder,
+  a folder drive or a `folders` path that isn't a folder, an `overlays`
+  drive without an overlay, a copy of an overlay that is gone or
+  changed, an `overlays` folder that holds other files,
   RetroAchievements hardcore mode) and the machine, its
   settings and its hardware are as they were. A save that can't write its
   file, and a body without `path`, get a 400 with only `error`.
@@ -1034,7 +1877,10 @@ Errors:
 
 `--deterministic` makes two runs of the same program with the same input
 come out the same: the same instructions, memory and pictures at the same
-emulated time, however fast the host is.
+emulated time, however fast the host is. Where OpenGL draws a 3D card, the
+pictures depend on the host's GPU and driver ("OpenGL in a deterministic
+run" in [comparing-builds.md](comparing-builds.md)), and
+`renderer=software` makes them the same everywhere.
 
 ```sh
 SDL_VIDEO_DRIVER=dummy \
@@ -1050,6 +1896,18 @@ curl -s $J -XPOST -d '{"until_ms":8000}' $H/api/control/resume
   `auto` or `max` from the configuration, a game's profile or the
   settings window become 3000 or the speed the machine has, and
   `/api/speed` takes only a number.
+- **Real time or as fast as the host can:** the front end still paces
+  the run to the wall clock, 60 frames a second, so a deterministic run
+  is never faster than real time, and a script that stops the machine
+  often waits a frame or more for each stop, since requests are taken
+  between frames. `--unpaced` runs each frame one input tick (10 ms) of
+  emulated time, or a sixtieth of a second while OpenGL draws a 3D
+  card, and doesn't wait for the next, so the run goes as fast as the
+  host can. It is the same run: the same instructions, memory and
+  pictures at the same emulated times. While the machine is paused, a
+  frame waits for the next request, or a frame's time at most, so a
+  request is taken at once and a paused run doesn't keep a processor
+  busy. The sound is muted, as when fast forwarding.
 - **Clock:** the real-time clock, DOS's date and time, file times and the
   BIOS tick count start at `--start-time` (default 1995-04-11 12:34:56)
   and run with emulated time, as does the creation date of a CD a booted
@@ -1167,6 +2025,66 @@ the mount names the delta file. `-inplace` writes the image itself.
   4Ah READ ID, 0Fh SEEK, 08h SENSE INTERRUPT STATUS. The log's `[FDC]`
   lines name commands it doesn't know.
 
+### Processes of a booted Windows 95 or 98
+
+`GET /api/win9x` lists the Win32 processes of a Windows 95 or 98 booted
+from a disk image, read from KERNEL32's own structures in the guest's
+memory; nothing runs in the guest to help. Each process has its `id`
+(what GetCurrentProcessId returns, as 8 hex digits), `pdb` (the address
+of its process database), `name` and `path` (its EXE), `task` (its
+Win16 task's module name: `MSGSRV32` and `MMTASK` are processes whose
+EXE is KERNEL32), `memory_context`, `parent` (an id), `threads`,
+`exit_code` (null while it runs), `current`, and its `modules`: `name`,
+`path`, `base`, `size` and `entry` (null for none). `current` at the top
+is the id of the process that runs, and `version` says `95` or `98`.
+Before KERNEL32 has started, and with no Windows 9x at all, the reply
+has `"found":false` and the reason in `error`.
+
+```sh
+curl -s $H/api/win9x | jq '.processes[] | {id, name, current}'
+curl -s "$H/api/win9x/resolve?addr=lin:0040212B&process=FFFEE7A7"
+#   {"process":"FFFEE7A7","addr":"0040212B","module":"NOTEPAD.EXE",
+#    "base":"00400000","offset":"0000212B"}
+```
+
+`/api/win9x/resolve` names the module of a process (the current one
+without `process`) that holds an address, and the offset in it.
+
+- **The current process:** every process shares one page directory, so
+  CR3 is the same in all of them; the memory context switch rewrites the
+  page directory's entries below 2 GB in place. What tells the processes
+  apart is KERNEL32's current process, which this reads. In 32-bit code
+  at ring 3 it agrees with the process of the thread's TIB (FS:[30h]).
+- **A breakpoint in one process:**
+  `POST /api/breakpoints {"addr":"lin:0040212B","process":"FFFEE7A7"}`,
+  or `"addr":"lin:0040212B@FFFEE7A7"`. It is kept by linear address and
+  stops only while that process is current, so two copies of a program,
+  with the same code at the same address, stop only the one asked for,
+  and a breakpoint in a DLL every process maps stops only that process's
+  calls. A page that goes out and comes back at another physical page
+  keeps it. The address can be `lin:`, `SEL:OFF` or `MODULE+OFFSET` in
+  that process's modules (`NOTEPAD.EXE+212B`, or without the extension);
+  a physical one gets 400. The lists and stops name it
+  `lin:0040212B@FFFEE7A7`, and `DELETE ?addr=lin:0040212B@FFFEE7A7` (or
+  `?addr=lin:0040212B&process=FFFEE7A7`) removes it. It goes, with a
+  `breakpoint_removed` entry with `process_ended`, when the process list
+  no longer has its process. Watchpoints are kept by physical address
+  only.
+- **Memory:** a stop in the process reads its memory through `lin:`
+  addresses. Another process's memory below 2 GB isn't mapped while it
+  doesn't run, so stop in it first. Windows 9x loads the pages of an
+  image when they are first touched, and often never maps the page with
+  its headers: the module list takes the size and entry point from the
+  copy of the headers KERNEL32 keeps.
+- **What it relies on:** the code of KERNEL32's export
+  GetCurrentProcessId, which gives where the current process is kept and
+  the value ids are made with, and two pointers in KERNEL32's image found
+  by what they point to: the process list and the module table. The
+  comment at the start of `src/debug/win9x.rs` lists the fields it reads.
+  This was checked on Windows 98 SE and Windows 95 OSR2.5. Other builds
+  of KERNEL32 whose GetCurrentProcessId is different code get
+  `"found":false`.
+
 ### The ToadForce card
 
 With `machine=svga_toadforce`, `/api/status` → `video.toadforce` shows
@@ -1226,9 +2144,10 @@ counts what the OpenGL renderer costs and misses:
 - `writes`: the times pixels the processor wrote into a surface the
   GPU had newer pixels of went to the GPU's copy as rectangles, with
   nothing read back. A surface written in parts of pixels or in too
-  many rectangles is read back instead, and counts under `program`.
-  `lock` counts the times the program read such a surface and the
-  card fetched its pixels from the GPU to answer.
+  many rectangles is read back instead, and counts under `program`,
+  unless its pixels were fetched for the program's reads: they fill
+  the rectangles. `lock` counts the times the program read such a
+  surface and the card fetched its pixels from the GPU to answer.
 - `counts`: the renderer's own, null with `software`: `batches` and
   `runs` (draw calls), `transformed_runs` (those of them whose
   vertices the GPU's vertex shader took to the screen, where the card
@@ -1239,20 +2158,26 @@ counts what the OpenGL renderer costs and misses:
   `texture_converts` (images of textures filled from a surface the
   GPU has, with nothing read back), `clears` and `blits` done on the
   GPU, `presents` (frames the window showed from the GPU's surface),
-  the shader `programs` compiled and `failed_programs`, the
+  `overlay_rows` (the rows of those frames given to compare with the
+  machine's picture for what is drawn over it, of which the
+  comparison stops at the first and last that differ), the shader
+  `programs` compiled and `failed_programs`,
+  `program_lookups` (program keys made and looked up: one for each
+  state the card lowers, unless it is declined for another reason
+  than `program failed`, and one more for each run that tests depth
+  and has a vertex outside the depth range) and `texture_lookups`
+  (one for each stage that samples a texture, in each run), the
   `surfaces` and `textures` it holds, the `framebuffers` it keeps for
   its draws, clears and read-backs, `framebuffers_made` (each asked
-  once whether it is complete), and `packed_565` (whether 16-bit
-  targets are the GPU's 5-6-5 format).
+  once whether it is complete), `flushes` (runs of the card's
+  commands whose work went to the GPU at the run's end), and
+  `packed_565` (whether 16-bit targets are the GPU's 5-6-5 format).
 
-A run with `--deterministic` draws the card in software, so that its
-pictures are the same on every host. To compare the two renderers at
-equal emulated times, start the OpenGL run with the environment
-variable `RUST_DOS_TOADFORCE_GL_DETERMINISTIC=1` as well: OpenGL then
-draws in the deterministic run too. The program runs the same in both
-as long as it doesn't act on the pixels it reads, and the frames
-differ only where the renderers do. Check `renderer` before trusting
-identical pictures.
+To compare the two renderers at equal emulated times, run
+`renderer=opengl` and `renderer=software` with `--deterministic`. The
+program runs the same in both as long as it doesn't act on the pixels it
+reads, and the frames differ only where the renderers do. Check
+`renderer` before trusting identical pictures.
 
 Screenshots, `/ws/screen` and recordings show the surface at the
 card's `MODE_START` (in `mode.start`), with either renderer. After a
@@ -1321,15 +2246,35 @@ picture is on the screen instead of the VGA's; `/api/screenshot` then shows
 it), `clock` (the video clock Glide turns on first), `base` (BAR0),
 `width`/`height` and `hz`, the `front` and `back` buffers, `pending_swaps`
 (swaps waiting for the retrace), `fifo_writes` behind them, `triangles`
-drawn, the `fbiInit` registers and `init_enable`, and `opengl` (true while
-`renderer=opengl` draws the window's picture again). While it shows, `fps`
-counts its buffer swaps. With OpenGL (and `--hidden` or a window),
+drawn, the `fbiInit` registers and `init_enable`, `opengl` (true while
+OpenGL draws the window's picture again) and `renderer` (what draws the
+card's 3D now: `opengl`, or `software` with `renderer=software` or where the
+window has neither OpenGL 3 nor OpenGL ES 3.0). `/api/stats` has the same
+value as `voodoo_renderer`. While it shows,
+`fps` counts its buffer swaps. With OpenGL (and `--hidden` or a window),
 `/api/screenshot` and the screen stream are OpenGL's picture, read back at
-the card's resolution; with `--deterministic`, and without OpenGL, they are
-the software rasterizer's. A game that detects no card usually left
-`fbiInit` at their power-on values (`00000410 00201102 80000040 001E4000
-00000001`); one that drew nothing has `triangles` 0.
+the card's resolution, in a `--deterministic` run too, where they leave out
+the messages; without OpenGL they are the software rasterizer's. A game that
+detects no card usually left `fbiInit` at their power-on values (`00000410
+00201102 80000040 001E4000 00000001`); one that drew nothing has `triangles`
+0.
 
+- **Register writes:** `bus_writes` counts the writes that reached the
+  card through the bus one at a time, `write_runs` the runs of writes
+  that came in one call, and `run_writes` the writes in those runs. Each
+  row of the built-in Glide's grLfbWriteRegion is a run, except a 16-bit
+  pixel alone in its dword at either end of the row, which is a bus
+  write of its own. So is each triangle it draws, unless
+  `whole_triangles` counts it: a Banshee or Voodoo3 with no swap waiting
+  takes a triangle whole, with no register writes. A run is split after
+  each write that the machine has to act on first, such as one that
+  waits for a full FIFO. The bus reads the held swap and the emulated
+  time once for a run.
+- **Triangle state:** `raster_states` counts the triangles that made
+  what they draw with (the modes, colours, clip rectangle, fog table
+  and texture units) anew, from the card's creation. The others drew
+  with the state of the triangle before them, as no value of it had
+  changed since.
 - **Read-backs:** with `voodoo_readback=gpu`, `gpu_read_backs` counts the
   times the card's memory was brought up to OpenGL's pictures, and
   `gpu_only_jobs` the triangles and fills left to OpenGL alone. What the
@@ -1371,6 +2316,11 @@ the software rasterizer's. A game that detects no card usually left
   `copy_from_depth`, a depth fill for a `colour_hot` buffer, and
   `no_layout`, `no_colour_buffer`, `renderer` or `blit_refused` where
   OpenGL couldn't take it.
+- **2D on the CPU:** `banshee.plain_copy_pixels` counts the pixels the
+  2D engine copied in the card's memory as plain copies (ROP CCh, no
+  colour key or transparent mono pattern, source and destination in one
+  format of 8, 16 or 32 bits), which it copies a run at a time instead
+  of through the raster operation for each pixel.
 - **Memory:** `/api/mem` reads the card's window (`phys:D0000000`, 16 MB):
   registers at +0, the frame buffer at +400000h (2048 bytes a row of
   16-bit pixels), texture memory at +800000h (write-only; reads give FFh).
@@ -1448,11 +2398,16 @@ protected-mode programs, and with `window_copies` for real-mode ones while
 they read from their drives), `flips` (display start changes), `presents`
 (what the built-in Windows drew on the screen for the program, its blits to
 the primary surface and GDI's drawing, in bursts that are a frame, a copy or
-a window by the same rules), `shown_windows` (the presents that were only a
-window's), `polls` (key checks that found nothing, idle calls),
-`status_reads` (port 3DAh) and `missed_retraces` (vertical retraces that
-began and ended between two reads of 3DAh less than a quarter of a frame
-apart: the program polled for one and an interrupt covered it), with
+a window by the same rules and changed the picture), `repeats` (such bursts
+that changed nothing: the same picture shown again, which `auto` counts as
+frames only where no present came), `shown_windows` (the presents that were
+only a window's), `polls` (key checks that found nothing, idle calls),
+`status_reads` (port 3DAh), `missed_retraces` (vertical retraces that began
+and ended between two reads of 3DAh less than a quarter of a frame apart:
+the program polled for one and an interrupt covered it) and
+`overran_retraces` (retraces that began while a program that had polled its
+way into the one before was still drawing its frame), both counted only
+where instructions ran for half the time between the reads or more, with
 `emulated_ns` to make rates of them. Sample it twice and divide: a game's
 frame rate at a few fixed speeds shows where it stops growing. `presents`
 count only what lands in the picture shown, not the copies to surfaces out
@@ -1461,7 +2416,45 @@ program's own bursts and copies, which may be the same frames drawn in video
 memory before they were shown. Start the emulator with
 `RUST_DOS_AUTO_TRACE=1` to have every measurement and the speed it chose
 printed to stderr, with `longest_frame`, the longest host frame during the
-measurement (`none` in a frontend that doesn't time its frames).
+measurement (`none` in a frontend that doesn't time its frames), and each
+frame of a step up's watch (`[auto] watch from`): how far behind the wall
+clock it left the host, the late frames in a row, whether the pacer dropped
+a backlog, and the frames on time in a row.
+
+`/api/stats` → `auto.fresh_lags` counts the measurements that fell behind
+in the first two after power-on, after a state was loaded or rewound to,
+or after the machine entered or left protected mode (a DOS extender or
+Windows starting, or the program ending). Those set no limit on the
+speed, as what a start does once (opening files, compiling code) says
+nothing of what the host has. A real-mode program started from the DOS
+prompt doesn't start the count over.
+
+A measurement that fell behind sets a limit on the speed, and the limit
+is tried once the host has kept up for a while: after 2 s of emulated
+time at it at first, and after 4, 8 and then 15 s for each trial that
+failed by falling behind again within 15 s. A trial that holds for 15 s
+halves the wait. When the game drew frames at a speed it kept up at, a
+trial after the shortest wait ends the limit and goes back to that
+speed. Otherwise the limit rises halfway to the speed that fell, and
+ends once it reaches the top of the search.
+
+`/api/stats` → `auto.limits` counts the limits set where none was,
+`auto.limit_lifts` the limits that a trial ended, and `auto.limit_fails`
+the trials that failed. In the trace, each measurement's line ends with
+`limit=` (the limit: its `most`, the windows of 0.5 s `left` before its
+trial, and the speed it goes `back` to), `wait=` (the windows the next
+limit waits) and `spans=` (the windows the measurement took), and lines
+starting `[auto] limit at` and `[auto] a trial failed` mark the trials.
+
+A frame in which the host spent 4 ms or more blocked in its own file
+reads and opens (calls of 1 ms or more each: a file it doesn't have in
+its cache) leaves that time out of `auto`'s estimate of the host's speed
+and out of the frame's lag, so it counts as neither a slow host nor lag.
+The next frame catches the time up, as it does any other time behind the
+wall clock, or drops it past 50 ms without counting it as lost.
+`/api/stats` → `host_blocked` counts such frames since start (`frames`)
+and the time left out (`ms`). A program whose count stays at 0 never met
+it.
 
 ### Where the emulator's time goes (profiling)
 
@@ -1551,8 +2544,9 @@ access rights.
 
 ### Win32 programs (the built-in Windows)
 
-With `win32` on, a Win32 console program runs on the built-in Windows
-(`docs/builtin-windows-architecture.md`). `GET /api/win32` shows it:
+With `builtin_windows` on, a Win32 console program runs on the built-in
+Windows (`docs/builtin-windows-architecture.md`). `GET /api/win32` shows
+it:
 
 - `enabled`, `active` (a Win32 program runs) and `pending` (DOS loaded
   one that hasn't started yet).
@@ -1561,22 +2555,24 @@ With `win32` on, a Win32 console program runs on the built-in Windows
   its idle loop when no thread can run, is in the processor).
 - Each process's `modules`: `name`, `base`, `size`, `entry` (DllMain, or
   null) and `builtin` (a built-in DLL; otherwise loaded from a file).
-- Its `threads`: `id`, `state` (`running`, `ready`, `waiting`,
-  `suspended` or `ended`), `cs`, `eip` and `esp`, `tib` and its selector
-  `fs`, `stack`, `last_error`, `priority`, `suspend_count`, `exit_code`
-  and `wait`: the `objects` waited for (with the process's handle of
-  each), whether it waits for `all`, `timeout_ms` left (null for
-  INFINITE) and the `critical_section` it waits to enter. `registers`
-  says where CS:EIP and ESP come from: `cpu` for the running thread,
-  `interrupted` while a hardware interrupt's real-mode handler runs in
-  its place, `saved` for the context kept while another thread runs.
+- Its `threads`: `id`, `state` (`running`, `ready`, `waiting`, `suspended`
+  or `ended`), `cs`, `eip` and `esp`, `tib` and its selector `fs`, `stack`,
+  `last_error`, `priority`, `suspend_count`, `exit_code` and `wait`: the
+  `objects` waited for (with the process's handle of each), whether it waits
+  for `all`, `timeout_ms` left (null for INFINITE), the `critical_section` it
+  waits to enter and the `system_lock_holder`, the thread that has the
+  DirectDraw surface locked that it waits for. `registers` says where CS:EIP
+  and ESP come from: `cpu` for the running thread, `interrupted` while a
+  hardware interrupt's real-mode handler runs in its place, `saved` for the
+  context kept while another thread runs.
 - Its `handles`: `handle`, `object` (its number in the system's table,
   the same in every process), `kind` (`dos`, `event`, `mutex`,
   `semaphore`, `thread`, `process`), `state` (an event's `signaled`, a
   mutex's `owner` and `count`, a thread's `exit_code`...), `name` and
   `refs` (handles of it and the system's holds). `std` lists the handles
   of standard input, output and error.
-- `page_file`, in pages: its `size` (twice the machine's memory), the
+- `page_file`, in pages: its `size` (262144, which is 1 GB; in a state
+  saved before it had that size, twice the machine's memory), the
   committed pages it holds (`used`), the physical pages of programs' own
   memory and modules' images that may go out to it (`pageable`), and
   since start the pages of zeros given a physical page (`zero_ins`, most
@@ -1587,7 +2583,9 @@ With `win32` on, a Win32 console program runs on the built-in Windows
   searches of the views for pages to give back (`view_sweeps`), counted
   whether they found any or not; each gives back at most a batch, so
   many more searches than pages given back means the views have little
-  left to give. Null until the built-in Windows has its memory.
+  left to give; and those written to their files when a view went or was
+  flushed (`view_written_back`). Null until the built-in Windows has its
+  memory.
 - `thread_times`: for each thread that has run (`id`, and `00000000`
   for the idle loop, when no thread could run), the emulated
   microseconds (`us`) and the instructions (`instructions`) it has had
@@ -1618,7 +2616,7 @@ Ids, addresses and exit codes are 8-digit hex strings; handles and
 `last_error` are numbers. Pause the machine first for a view that
 holds still: the threads take turns of 20 ms.
 
-`trace` is the `win32_trace` level: which calls of the built-in
+`trace` is the `windows_call_log` level: which calls of the built-in
 functions get a `[W32]` (or `[W16]`) line in the log. `collapsed`, the
 default, writes the first 3 calls from each call site in a second of
 emulated time and then a line with the count of the rest, such as
@@ -1643,7 +2641,11 @@ card from the program's memory (`direct`, with their vertices in
 vertices to transform that the card doesn't transform itself, execute
 buffers, or screen vertices the direct path declines (lines, points,
 wireframe, flat shading, a clip status the program reads, a vertex
-outside the guard band). `gl_draws` counts OpenGL's draws on a
+outside the guard band). `copies` counts the copies of textures the
+HAL made (`made`, with their `bytes`) and the palettes it wrote for
+palettized textures it samples in place (`palettes`): copies that go
+on rising in a scene that loads nothing are textures made again each
+frame. `gl_draws` counts OpenGL's draws on a
 ToadForce by where they were transformed and lit: `card` (and their
 vertices in `card_vertices`), `refused` (batches the HAL turned down
 at the flush, which weren't drawn) and the processor's by reason
@@ -1790,6 +2792,11 @@ none of its processes has, with the same journal entries after
 `state_loaded`. The pages of images, stacks and views of files are kept
 by physical address.
 
+A booted Windows 95 or 98 has breakpoints of its own kind, kept by
+linear address in one process (`lin:0040212B@FFFEE7A7`); see
+[Processes of a booted Windows 95 or
+98](#processes-of-a-booted-windows-95-or-98).
+
 ## 6. Pitfalls
 
 - **Idle-looking traces.** A program waiting for a key loops between
@@ -1835,9 +2842,10 @@ by physical address.
   second) stays near 1, `frame.fps` is the frames the program draws a second
   (the top-level `fps` counts the window's frames; a frame is a retrace
   after which the picture changed: the program's own drawing, a page flip, a
-  3dfx buffer swap, a blit or flip of DirectDraw's primary surface, or GDI's
-  drawing that changed pixels on the screen, so a repaint of the same pixels
-  counts as none), and `cpu_use` is the percent of the wall time the
+  blit to DirectDraw's primary surface, or GDI's drawing that changed pixels
+  on the screen, so a repaint of the same pixels counts as none; each 3dfx
+  buffer swap is one too, and on a Banshee, Voodoo3 or ToadForce each flip of
+  DirectDraw's primary surface, also when two come before one retrace), and `cpu_use` is the percent of the wall time the
   emulator's main thread works (running the machine and drawing the
   picture), so 100 minus it is that thread's time to spare, on one host
   core. `audio_driver` is what played the sound during the run. Its

@@ -1,0 +1,9 @@
+version C0000A04
+colors: scrollbar C0C0C0 3dhilight FFFFFF 3dface C0C0C0 window FFFFFF
+sysbrush scrollbar: 00000836 size 12 style 0 color C0C0C0 hatch 00005342
+ctlcolor of the control: 00000796 size 12 style 3 color 000000 hatch 00000792
+dc after: text C0C0C0 back FFFFFF
+ctlcolor of the window: 00000796 size 12 style 3 color 000000 hatch 00000792
+window bar track at 424,245: row FFFFFF C0C0C0 FFFFFF C0C0C0 FFFFFF C0C0C0 FFFFFF C0C0C0 column FFFFFF C0C0C0 FFFFFF C0C0C0 FFFFFF C0C0C0 FFFFFF C0C0C0
+control track at 264,87: row C0C0C0 FFFFFF C0C0C0 FFFFFF C0C0C0 FFFFFF C0C0C0 FFFFFF column C0C0C0 FFFFFF C0C0C0 FFFFFF C0C0C0 FFFFFF C0C0C0 FFFFFF
+done

@@ -583,11 +583,14 @@ fn the_head_after_a_failed_read_a_play_a_disc_change_and_a_state() {
     let leadout = audio_start + 10;
 
     // A read that runs into the lead-out stops the head on the last
-    // sector of the disc, and sector numbers past the disc don't move it.
+    // sector of the disc, and sector numbers off the disc don't move it:
+    // here the lead-in's last, before the first track's pregap (-150 to
+    // -1, which is on the disc).
     assert_eq!(read_raw(&mut cpu, leadout - 1, 3), 0x8108);
     assert_eq!(head(&mut cpu, 0), leadout - 1);
-    assert_eq!(read_raw(&mut cpu, u32::MAX, 2), 0x8108);
-    assert_eq!(seek(&mut cpu, u32::MAX), 0x0100);
+    let lead_in = 0u32.wrapping_sub(151);
+    assert_eq!(read_raw(&mut cpu, lead_in, 2), 0x8108);
+    assert_eq!(seek(&mut cpu, lead_in), 0x0100);
     assert_eq!(head(&mut cpu, 1), redbook(leadout - 1));
 
     // A play that ended leaves the head at its end; a read then moves it.
@@ -640,7 +643,7 @@ fn catalog_number_and_track_flags_from_the_sheet() {
         .mount_drive(3, &cue, MountOptions::default(), false)
         .unwrap();
     assert_eq!(ioctl(&mut cpu, 0x03, &[0x0B, 2]), 0x0100);
-    assert_eq!(cpu.bus.read_8(BUFFER + 6), 0x30, "copy permitted, pre-emphasis");
+    assert_eq!(cpu.bus.read_8(BUFFER + 6), 0x31, "copy permitted, pre-emphasis, ADR 1");
     assert_eq!(ioctl(&mut cpu, 0x03, &[0x0E]), 0x0100);
     let upc: Vec<u8> = (2..9).map(|i| cpu.bus.read_8(BUFFER + i)).collect();
     assert_eq!(upc, [0x01, 0x23, 0x45, 0x67, 0x89, 0x01, 0x20]);
@@ -653,9 +656,9 @@ fn table_of_contents() {
     assert_eq!((cpu.bus.read_8(BUFFER + 1), cpu.bus.read_8(BUFFER + 2)), (1, 2));
     assert_eq!(cpu.bus.read_32(BUFFER + 3), redbook(audio_start + 10));
     assert_eq!(ioctl(&mut cpu, 0x03, &[0x0B, 1]), 0x0100);
-    assert_eq!((cpu.bus.read_32(BUFFER + 2), cpu.bus.read_8(BUFFER + 6)), (redbook(0), 0x40));
+    assert_eq!((cpu.bus.read_32(BUFFER + 2), cpu.bus.read_8(BUFFER + 6)), (redbook(0), 0x41));
     assert_eq!(ioctl(&mut cpu, 0x03, &[0x0B, 2]), 0x0100);
-    assert_eq!((cpu.bus.read_32(BUFFER + 2), cpu.bus.read_8(BUFFER + 6)), (redbook(audio_start), 0x00));
+    assert_eq!((cpu.bus.read_32(BUFFER + 2), cpu.bus.read_8(BUFFER + 6)), (redbook(audio_start), 0x01));
     assert_eq!(ioctl(&mut cpu, 0x03, &[0x0B, 3]), 0x8108);
     assert_eq!(ioctl(&mut cpu, 0x03, &[0x08]), 0x0100);
     assert_eq!(cpu.bus.read_32(BUFFER + 1), audio_start + 10);
@@ -684,9 +687,15 @@ fn audio_tracks_play_pause_and_resume() {
     assert_eq!(ioctl(&mut cpu, 0x03, &[0x0C]), 0x0300);
     assert_eq!((cpu.bus.read_8(BUFFER + 1), cpu.bus.read_8(BUFFER + 2)), (0x01, 2));
     assert_eq!(cpu.bus.read_8(BUFFER + 6), 1, "1000 frames is sector 1 of the track");
+    // The device status has bit 10 set while the drive plays, beside the
+    // fixed bits (0314h) and the unlocked door (bit 1).
+    assert_eq!(ioctl(&mut cpu, 0x03, &[0x06]), 0x0300);
+    assert_eq!(cpu.bus.read_32(BUFFER + 1), 0x0716, "audio playing");
 
     // Stop pauses; Resume goes on where it stopped.
     assert_eq!(request(&mut cpu, 0x85, &[]), 0x0100);
+    assert_eq!(ioctl(&mut cpu, 0x03, &[0x06]), 0x0100);
+    assert_eq!(cpu.bus.read_32(BUFFER + 1), 0x0316, "paused: not playing");
     assert!(play_for(&mut cpu, 500).iter().all(|&s| s == (0, 0)));
     assert_eq!(ioctl(&mut cpu, 0x03, &[0x0F]), 0x0100);
     assert_eq!(cpu.bus.read_16(BUFFER + 1), 1, "paused");
@@ -703,6 +712,8 @@ fn audio_tracks_play_pause_and_resume() {
     // Playing to the end of the range ends it.
     play_for(&mut cpu, 10 * 588);
     assert_eq!(request(&mut cpu, 0x0D, &[]), 0x0100, "not busy any more");
+    assert_eq!(ioctl(&mut cpu, 0x03, &[0x06]), 0x0100);
+    assert_eq!(cpu.bus.read_32(BUFFER + 1), 0x0316, "ended: not playing");
 
     // Two stops forget the position: nothing to resume.
     assert_eq!(request(&mut cpu, 0x84, &play), 0x0300);

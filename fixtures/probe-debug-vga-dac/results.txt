@@ -1,0 +1,9 @@
+main, 1.10.1 (dc7da15), release build:
+rust-dos 1.10.1
+status video.vga.dac: 64 entries; [10h] = 003F00, [C8h] = not given
+/api/vga/dac: HTTP 404
+
+166f23ad4, release build:
+rust-dos 1.10.1
+status video.vga.dac: 64 entries; [10h] = 003F00, [C8h] = not given
+/api/vga/dac: 256 entries; [10h] = 003F00, [C8h] = 3F0000; {"adapter": "svga", "bits": 6, "component": 0, "mask": "FF", "present": true, "read_index": "00", "state": "write", "write_index": "C9"}

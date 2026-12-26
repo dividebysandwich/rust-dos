@@ -48,9 +48,15 @@ pub const KIND_FONTENUM: u8 = 3;
 /// A hook procedure (hook.rs): its lParam given as a 16-bit copy, as
 /// `extra` (the hook's kind and data segment) says.
 pub const KIND_HOOK: u8 = 4;
+/// An mmio I/O procedure (misc.rs, `call_io_proc16`): its MMIOINFO given
+/// as a 16-bit copy, and the pointers its messages pass mapped.
+pub const KIND_IOPROC: u8 = 5;
 
 /// Bytes of a slot.
 const SLOT: u32 = 8;
+/// The bytes of a slot's trap, which a 16-bit slot's RETF follows.
+const TRAP_LEN: usize = crate::win32::TRAP_LEN as usize;
+const _: () = assert!(TRAP_LEN + 3 <= SLOT as usize);
 /// How many slots there are room for each way.
 const MAX_SLOTS: u32 = 0x1_0000 / SLOT;
 
@@ -80,6 +86,9 @@ pub static POSTS: &[Post] = &[
     super::message::post_send16_hooks,
     super::message::post_send16_ret,
     super::kernel::post_yield,
+    super::misc::post_mmio_open,
+    super::misc::post_mmio_close,
+    super::kernel::post_win_exec,
 ];
 
 pub const POST_PLAIN: u16 = 0;
@@ -91,6 +100,9 @@ pub const POST_MSG_FILTER: u16 = 5;
 pub const POST_SEND16_HOOKS: u16 = 6;
 pub const POST_SEND16_RET: u16 = 7;
 pub const POST_YIELD: u16 = 8;
+pub const POST_MMIO_OPEN: u16 = 9;
+pub const POST_MMIO_CLOSE: u16 = 10;
+pub const POST_WIN_EXEC: u16 = 11;
 
 /// The thens, by their place. Append only.
 pub static THENS: &[Then] = &[
@@ -112,9 +124,19 @@ pub static THENS: &[Then] = &[
     super::typelib_invoke::then,
     super::message::then_send16,
     super::user::then_dlg_int,
+    super::notify::then_exit,
+    super::ole2::then_blocks,
+    super::misc::then_io_proc,
+    super::ole2::then_server,
+    super::mcidrv::then,
+    super::task::then_exec_booted,
+    super::icm::then,
+    super::module::then_library_booted,
+    super::olesvr::then_released,
 ];
 
-// Place 0 is then_keep, which no call names now.
+// Place 13 is then_block, which no call names now.
+pub const THEN_KEEP: u16 = 0;
 pub const THEN_PROC: u16 = 1;
 pub const THEN_TASK: u16 = 2;
 pub const THEN_MESSAGE: u16 = 3;
@@ -127,11 +149,19 @@ pub const THEN_CALLBACK: u16 = 9;
 pub const THEN_BOOT: u16 = 10;
 pub const THEN_CALLS16: u16 = 11;
 pub const THEN_OLE_METHOD: u16 = 12;
-pub const THEN_OLE_BLOCK: u16 = 13;
 pub const THEN_OLE2DISP: u16 = 14;
 pub const THEN_TYPELIB_INVOKE: u16 = 15;
 pub const THEN_SEND16: u16 = 16;
 pub const THEN_DLG_INT: u16 = 17;
+pub const THEN_NOTIFY_EXIT: u16 = 18;
+pub const THEN_OLE_BLOCKS: u16 = 19;
+pub const THEN_IO_PROC: u16 = 20;
+pub const THEN_OLE_SERVER: u16 = 21;
+pub const THEN_MCI_DRIVER: u16 = 22;
+pub const THEN_EXEC_BOOTED: u16 = 23;
+pub const THEN_LIBRARY_BOOTED: u16 = 25;
+pub const THEN_OLESVR: u16 = 26;
+pub const THEN_ICM: u16 = 24;
 
 fn post_plain(_: &mut Cpu, value: u32, _: &[u32], _: &mut Context) -> Option<u32> {
     Some(value)
@@ -327,7 +357,7 @@ pub fn win16_return(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
         Some(f) => f(cpu, value, &data, &mut ctx),
         None => Some(value),
     };
-    if plain && cpu.bus.observe.on {
+    if plain && *cpu.bus.observe.on {
         // The frame is the emulator's; of the machine, `post_auto` reads
         // only the copies it names (`idle::reads_also`).
         crate::idle::pure_call(cpu, None);
@@ -337,6 +367,17 @@ pub fn win16_return(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     }
     if let Some(value) = result {
         resume16(cpu, ctx, value);
+        // A device that finished a block while the 32-bit code ran
+        // queued its 16-bit callback then. Windows 3.1 calls it at
+        // interrupt time, as the block gets WHDR_DONE, so the task makes
+        // it before its own code can see the block done: WAIL16.DLL
+        // reads timeGetTime until its test block is done, frees the
+        // header, and its callback reads the header (#3745). A call
+        // made changes the queue and where the task goes on, which an
+        // idle proof can't follow.
+        if super::interrupt_calls16(cpu) {
+            crate::idle::not_pure(cpu);
+        }
     }
     None
 }
@@ -464,6 +505,11 @@ pub fn call_return16(cpu: &mut Cpu) {
     if let Some(eax) = result {
         ctx.gpr[EAX] = eax;
         crate::win32::system::load_context(cpu, &ctx);
+        // The task's queued calls are made: a hold for the CD that they
+        // interrupted goes on.
+        if then == THEN_CALLS16 {
+            crate::win32::thread::hold_after_calls(cpu);
+        }
     }
 }
 
@@ -493,13 +539,9 @@ pub fn proc32(cpu: &mut Cpu, target: u32, kind: u8, extra: u32) -> u32 {
         return 0;
     }
     let at = cpu.bus.win32.win16.thunk32_base + SLOT * i;
-    let id = crate::win32::kernel32::win16_thunk_id();
-    let [lo, hi] = id.to_le_bytes();
-    super::poke(
-        cpu,
-        at,
-        &[0xFE, crate::win32::TRAP, lo, hi, 0x90, 0x90, 0x90, 0x90],
-    );
+    let mut slot = [0x90; SLOT as usize];
+    slot[..TRAP_LEN].copy_from_slice(&crate::win32::trap(crate::win32::kernel32::win16_thunk_id()));
+    super::poke(cpu, at, &slot);
     cpu.bus.win32.win16.thunks32.push(Thunk {
         target,
         kind,
@@ -564,14 +606,11 @@ pub fn proc16(cpu: &mut Cpu, target: u32, kind: u8, extra: u32, arg_bytes: u16) 
     if i >= MAX_SLOTS || !commit_slot(cpu, base, i) {
         return 0;
     }
-    let id = super::builtin::thunk16_id();
-    let [lo, hi] = id.to_le_bytes();
     let [n_lo, n_hi] = arg_bytes.to_le_bytes();
-    super::poke(
-        cpu,
-        base + SLOT * i,
-        &[0xFE, crate::win32::TRAP, lo, hi, 0xCA, n_lo, n_hi, 0x90],
-    );
+    let mut slot = [0x90; SLOT as usize];
+    slot[..TRAP_LEN].copy_from_slice(&crate::win32::trap(super::builtin::thunk16_id().into()));
+    slot[TRAP_LEN..TRAP_LEN + 3].copy_from_slice(&[0xCA, n_lo, n_hi]);
+    super::poke(cpu, base + SLOT * i, &slot);
     cpu.bus.win32.win16.thunks16.push(Thunk {
         target,
         kind,
@@ -623,7 +662,7 @@ pub fn init(cpu: &mut Cpu) -> Option<()> {
 /// procedure it stands for runs, with the arguments translated as its
 /// kind says.
 pub fn thunk32_trap(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
-    let slot = cpu.eip().wrapping_sub(4);
+    let slot = cpu.eip().wrapping_sub(crate::win32::TRAP_LEN);
     let Some(thunk) = thunk32_of(cpu, slot) else {
         crate::win32::fatal(cpu, "a call of a thunk that isn't there", None);
         return None;
@@ -632,6 +671,7 @@ pub fn thunk32_trap(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
         KIND_WNDPROC | KIND_DLGPROC => super::message::call_wndproc16(cpu, &thunk),
         KIND_FONTENUM => super::gdi::call_font_enum16(cpu, &thunk),
         KIND_HOOK => super::hook::call_hook16(cpu, &thunk),
+        KIND_IOPROC => super::misc::call_io_proc16(cpu, &thunk),
         _ => call_plain16(cpu, &thunk),
     }
     None
@@ -667,11 +707,11 @@ fn call_plain16(cpu: &mut Cpu, thunk: &Thunk) {
     );
 }
 
-/// KERNEL's `Thunk16`: 16-bit code called a 16-bit slot, at IP - 4. The
-/// 32-bit procedure it stands for runs, with the arguments translated as
-/// its kind says.
+/// KERNEL's `Thunk16`: 16-bit code called a 16-bit slot, at IP less the
+/// trap's length (`win32::TRAP_LEN`). The 32-bit procedure it stands for
+/// runs, with the arguments translated as its kind says.
 pub fn thunk16_trap(cpu: &mut Cpu) {
-    let slot = (cpu.cs() as u32) << 16 | cpu.ip().wrapping_sub(4) as u32;
+    let slot = (cpu.cs() as u32) << 16 | cpu.ip().wrapping_sub(TRAP_LEN as u16) as u32;
     let Some(thunk) = thunk16_of(cpu, slot) else {
         crate::win32::fatal(cpu, "a call of a 16-bit thunk that isn't there", None);
         return;

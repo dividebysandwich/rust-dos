@@ -1,0 +1,237 @@
+C:\MFC42.DLL
+extended class=1
+== a resource
+  WM_INITDIALOG, combo has 0
+  a gets 143 0 "One"=0
+  b gets 180 0 "Three"=0
+  a gets 143 0 "Two"=1
+  b gets 180 0 "Four"=1
+  b gets 143 0 "Not"=0
+  a gets 143 0 "End"=2
+  a gets 364 0 0
+  b gets 364 0 0
+  c gets 364 0 0
+  e146 gets 364 0 0
+  DoDataExchange save=0 combo has 3
+  application OnCmdMsg code=0 extra=0 info=1: 0
+  e146 gets WM_SHOWWINDOW 0
+  OnInitDialog=1 flags=10 result=-1
+  help shown=0
+  combo 0 "One"
+  combo 1 "Two"
+  combo 2 "End"
+  list 0 "Three"
+  list 1 "Four"
+  WM_INITDIALOG handled=1
+DoModal=5
+== no resource
+  WM_INITDIALOG, combo has 0
+  a gets 364 0 0
+  b gets 364 0 0
+  c gets 364 0 0
+  DoDataExchange save=0 combo has 0
+  OnInitDialog=1 flags=10 result=-1
+  WM_INITDIALOG handled=1
+DoModal=5
+== sorted and extended
+  WM_INITDIALOG, combo has 0
+  a gets 143 0 "b"=0
+  a gets 143 0 "a"=0
+  b gets 180 0 "d"=0
+  b gets 180 0 "c"=0
+  d gets 143 0 "e"=0
+  d gets 143 0 "f"=0
+  d gets 180 0 "h"=0
+  a gets 364 0 0
+  b gets 364 0 0
+  d gets 364 0 0
+  DoDataExchange save=0 combo has 2
+  OnInitDialog=1 flags=10 result=-1
+  combo 0 "a"
+  combo 1 "b"
+  extended combo has 0
+  list 0 "c"
+  list 1 "d"
+  WM_INITDIALOG handled=1
+DoModal=5
+== 1234h for another control
+  WM_INITDIALOG, combo has 0
+  a gets 143 0 "b"=0
+  a gets 143 0 "d"=1
+  a gets 364 0 0
+  b gets 364 0 0
+  DoDataExchange save=0 combo has 2
+  OnInitDialog=1 flags=10 result=-1
+  combo 0 "b"
+  combo 1 "d"
+  WM_INITDIALOG handled=1
+DoModal=5
+== a handler of WM_INITDIALOG in the map
+  WM_INITDIALOG, combo has 0
+  the map's handler, combo has 0
+  a gets 143 0 "One"=0
+  b gets 180 0 "Three"=0
+  a gets 143 0 "Two"=1
+  b gets 180 0 "Four"=1
+  b gets 143 0 "Not"=0
+  a gets 143 0 "End"=2
+  a gets 364 0 0
+  b gets 364 0 0
+  c gets 364 0 0
+  e146 gets 364 0 0
+  DoDataExchange save=0 combo has 3
+  application OnCmdMsg code=0 extra=0 info=1: 0
+  e146 gets WM_SHOWWINDOW 0
+  OnInitDialog=1 flags=10 result=-1
+  help shown=0
+  combo 0 "One"
+  combo 1 "Two"
+  combo 2 "End"
+  list 0 "Three"
+  list 1 "Four"
+  WM_INITDIALOG handled=1
+DoModal=5
+== the controls answer -1
+  WM_INITDIALOG, combo has 0
+  a gets 143 0 "One"=0
+  OnInitDialog=0 flags=0 result=-1
+  help shown=1
+  combo 0 "One"
+  WM_INITDIALOG handled=1
+DoModal=-1
+== the object's own data
+  WM_INITDIALOG, combo has 0
+  a gets 143 0 "Own"=0
+  a gets 364 0 0
+  b gets 364 0 0
+  c gets 364 0 0
+  e146 gets 364 0 0
+  DoDataExchange save=0 combo has 1
+  application OnCmdMsg code=0 extra=0 info=1: 0
+  e146 gets WM_SHOWWINDOW 0
+  OnInitDialog=1 flags=10 result=-1
+  help shown=0
+  combo 0 "Own"
+  WM_INITDIALOG handled=1
+DoModal=5
+== the exchange fails
+  WM_INITDIALOG, combo has 0
+  a gets 143 0 "One"=0
+  b gets 180 0 "Three"=0
+  a gets 143 0 "Two"=1
+  b gets 180 0 "Four"=1
+  b gets 143 0 "Not"=0
+  a gets 143 0 "End"=2
+  a gets 364 0 0
+  b gets 364 0 0
+  c gets 364 0 0
+  e146 gets 364 0 0
+  DoDataExchange save=0 combo has 3
+  OnInitDialog=0 flags=0 result=-1
+  help shown=1
+  combo 0 "One"
+  combo 1 "Two"
+  combo 2 "End"
+  list 0 "Three"
+  list 1 "Four"
+  WM_INITDIALOG handled=1
+DoModal=-1
+== the application has help
+  WM_INITDIALOG, combo has 0
+  a gets 143 0 "One"=0
+  b gets 180 0 "Three"=0
+  a gets 143 0 "Two"=1
+  b gets 180 0 "Four"=1
+  b gets 143 0 "Not"=0
+  a gets 143 0 "End"=2
+  a gets 364 0 0
+  b gets 364 0 0
+  c gets 364 0 0
+  e146 gets 364 0 0
+  DoDataExchange save=0 combo has 3
+  application OnCmdMsg code=0 extra=0 info=1: 1
+  OnInitDialog=1 flags=10 result=-1
+  help shown=1
+  combo 0 "One"
+  combo 1 "Two"
+  combo 2 "End"
+  list 0 "Three"
+  list 1 "Four"
+  WM_INITDIALOG handled=1
+DoModal=5
+== a main window without help
+  WM_INITDIALOG, combo has 0
+  a gets 143 0 "One"=0
+  b gets 180 0 "Three"=0
+  a gets 143 0 "Two"=1
+  b gets 180 0 "Four"=1
+  b gets 143 0 "Not"=0
+  a gets 143 0 "End"=2
+  a gets 364 0 0
+  b gets 364 0 0
+  c gets 364 0 0
+  e146 gets 364 0 0
+  DoDataExchange save=0 combo has 3
+  main window OnCmdMsg code=0 extra=0 info=1
+  application OnCmdMsg code=0 extra=0 info=1: 0
+  e146 gets WM_SHOWWINDOW 0
+  OnInitDialog=1 flags=10 result=-1
+  help shown=0
+  combo 0 "One"
+  combo 1 "Two"
+  combo 2 "End"
+  list 0 "Three"
+  list 1 "Four"
+  WM_INITDIALOG handled=1
+DoModal=5
+== a main window with help
+  WM_INITDIALOG, combo has 0
+  a gets 143 0 "One"=0
+  b gets 180 0 "Three"=0
+  a gets 143 0 "Two"=1
+  b gets 180 0 "Four"=1
+  b gets 143 0 "Not"=0
+  a gets 143 0 "End"=2
+  a gets 364 0 0
+  b gets 364 0 0
+  c gets 364 0 0
+  e146 gets 364 0 0
+  DoDataExchange save=0 combo has 3
+  main window OnCmdMsg code=0 extra=0 info=1
+  OnInitDialog=1 flags=10 result=-1
+  help shown=1
+  combo 0 "One"
+  combo 1 "Two"
+  combo 2 "End"
+  list 0 "Three"
+  list 1 "Four"
+  WM_INITDIALOG handled=1
+DoModal=5
+== ExecuteDlgInit of a window
+  a gets 143 0 "Own"=0
+  a gets 364 0 0
+  14 gets 364 0 0
+data=1
+  a gets 364 0 0
+  14 gets 364 0 0
+no data=1
+  a gets 143 0 "One"=1
+  a gets 143 0 "Two"=2
+  a gets 143 0 "End"=3
+  a gets 364 0 0
+  14 gets 364 0 0
+resource 101=1
+  a gets 364 0 0
+  14 gets 364 0 0
+resource 102=1
+  a gets 364 0 0
+  14 gets 364 0 0
+no name=1
+  a gets 143 0 "Own"=4
+data that fails=0
+  combo 0 "Own"
+  combo 1 "One"
+  combo 2 "Two"
+  combo 3 "End"
+  combo 4 "Own"
+done

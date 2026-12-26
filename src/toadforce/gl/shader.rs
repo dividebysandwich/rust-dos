@@ -25,11 +25,11 @@
 //! name them print nothing and two draws that differ in them alone
 //! share a program.
 
+use crate::render::program::Locations;
 use crate::toadforce::level1::states::STAGES;
 use crate::toadforce::raster::combine::{DITHER, Op};
 use crate::toadforce::raster::pipeline::{Arg, DrawState, Fog, Reg, SLOTS, Step};
 use crate::toadforce::raster::sample::Tex;
-use crate::voodoo::gl::Locations;
 use glow::HasContext;
 use std::fmt::Write;
 
@@ -153,6 +153,16 @@ void main() {
 /// it is and not infinitely far, and whether normals are made of
 /// length 1 after `u_normals` took them to camera space. The powers
 /// are the host's `pow`, where the card has its own series.
+///
+/// A slot whose coordinates are made, from the vertex's place or
+/// normal in camera space (`u_tgen`, the `D3DTSS_TCI_` mode), or that
+/// go through a texture matrix (`u_tmat`, of `u_tcount` numbers, 0 for
+/// none), has them as `geometry::coordinates` makes them. `u_tnum` is
+/// the numbers of each slot's set, and `u_tflags` whether normals are
+/// made of length 1 and whether the eye is where it is, for them.
+/// Every draw the host transforms takes its position from `u_all`
+/// here, so passes over the same vertices meet the same depths, as
+/// a game's multipass drawing with an equal depth test expects.
 pub const VERTEX_TNL: &str = "
 uniform vec2 u_scale;
 uniform float u_bias;
@@ -176,6 +186,11 @@ uniform vec4 u_lmisc;
 uniform ivec4 u_lsrc;
 uniform ivec4 u_lflags;
 uniform mat3 u_normals;
+uniform ivec4 u_tgen;
+uniform ivec4 u_tcount;
+uniform ivec4 u_tnum;
+uniform ivec2 u_tflags;
+uniform mat4 u_tmat[4];
 in vec4 a_pos;
 in vec4 a_diffuse;
 in vec4 a_specular;
@@ -285,6 +300,56 @@ void light(vec3 eye, vec3 n, vec4 own_diffuse, vec4 own_specular) {
     v_diffuse = floor(clamp(vec4(d, m_diffuse.a), 0.0, 1.0) * 255.0 + 0.5);
     v_specular = floor(clamp(vec4(s, 1.0), 0.0, 1.0) * 255.0 + 0.5);
 }
+// `geometry::coordinates` for slot `i`, from its set `set`, the
+// vertex at `e` in camera space with the normal `n` there.
+vec4 coordinates(int i, vec4 set, vec3 e, vec3 n) {
+    int g = u_tgen[i];
+    int numbers = u_tnum[i];
+    vec4 c = vec4(0.0);
+    if (g == 0) {
+        for (int k = 0; k < 4; k++) {
+            if (k < numbers) {
+                c[k] = set[k];
+            }
+        }
+    } else if (g == 1) {
+        c = vec4(n, 0.0);
+        numbers = 3;
+    } else if (g == 2) {
+        c = vec4(e, 0.0);
+        numbers = 3;
+    } else {
+        vec3 sight = u_tflags.y != 0 ? unit(e) : vec3(0.0, 0.0, 1.0);
+        vec3 r = sight - 2.0 * dot(n, sight) * n;
+        if (g == 3) {
+            c = vec4(r, 0.0);
+            numbers = 3;
+        } else {
+            float z = 1.0 - r.z;
+            float m = 2.0 * sqrt(r.x * r.x + r.y * r.y + z * z);
+            c = m > 0.0 ? vec4(r.xy / m + 0.5, 0.0, 0.0) : vec4(0.5, 0.5, 0.0, 0.0);
+            numbers = 2;
+        }
+    }
+    int count = u_tcount[i];
+    if (count > 0) {
+        if (numbers < 4) {
+            c[numbers] = 1.0;
+        }
+        c = u_tmat[i] * c;
+        vec4 out_ = vec4(0.0, 0.0, 0.0, 1.0);
+        for (int k = 0; k < 4; k++) {
+            if (k < count) {
+                out_[k] = c[k];
+            }
+        }
+        return out_;
+    }
+    if (numbers < 4) {
+        c.w = 1.0;
+    }
+    return c;
+}
 void main() {
     vec4 c = u_all * vec4(a_pos.xyz, 1.0);
     float w = c.w;
@@ -299,8 +364,9 @@ void main() {
     gl_ClipDistance[1] = u_z.z != 0.0 ? w - c.z : 1.0;
     v_diffuse = a_diffuse.zyxw;
     v_specular = a_specular.zyxw;
+    bool made = u_tgen != ivec4(0) || u_tcount != ivec4(0);
     vec3 e = vec3(0.0);
-    if (u_lights >= 0 || u_vfog.w != 0.0) {
+    if (u_lights >= 0 || u_vfog.w != 0.0 || made) {
         e = (u_eye * vec4(a_pos.xyz, 1.0)).xyz;
     }
     if (u_lights >= 0) {
@@ -329,6 +395,18 @@ void main() {
     v_tex[1] = a_tex1;
     v_tex[2] = a_tex2;
     v_tex[3] = a_tex3;
+    if (made) {
+        vec3 n = u_normals * a_normal;
+        if (u_tflags.x != 0) {
+            n = unit(n);
+        }
+        vec4 sets[4] = vec4[4](a_tex0, a_tex1, a_tex2, a_tex3);
+        for (int i = 0; i < 4; i++) {
+            if (u_tgen[i] != 0 || u_tcount[i] != 0) {
+                v_tex[i] = coordinates(i, sets[i], e, n);
+            }
+        }
+    }
     v_zw = u_z.x * w + u_z.y * c.z;
 }
 ";
@@ -469,18 +547,24 @@ bool tf_keyed(sampler2D k, int level, vec2 at, ivec2 size0, ivec2 mode) {
 ";
 
 /// What a program is made from.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Key {
     /// The draw's steps with what is the host's fixed state taken out.
     pub steps: Vec<Step>,
-    /// A bit for each stage whose texture the host's own filter
-    /// samples (`native`).
-    pub native: u8,
+    pub native: Native,
+    /// The host pixels a side of a cell of the dither's matrix, where
+    /// more than one: a scaled target's (`scale.rs`), else 0.
+    pub cell: u32,
 }
 
-impl Key {
-    pub fn native(&self, stage: usize) -> bool {
-        self.native >> stage & 1 != 0
+/// The stages whose texture the host's own filter samples (`native`),
+/// a bit for each.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct Native(u8);
+
+impl Native {
+    pub fn has(self, stage: usize) -> bool {
+        self.0 >> stage & 1 != 0
     }
 }
 
@@ -491,8 +575,10 @@ pub fn native(tex: &Tex, anisotropic: bool) -> bool {
     tex.texture.cube || (anisotropic && tex.anisotropy > 1)
 }
 
-/// The key of the program that draws `state`, for vertices that have
-/// a depth outside 0 to 1 where `outside` says so.
+/// Make `key` the key of the program that draws `state`, for vertices
+/// that have a depth outside 0 to 1 where `outside` says so. The room
+/// of its list is used again. `cell` is the host pixels a side of one
+/// of the card's, for a state that dithers.
 ///
 /// With the depth test on (`Step::Depth`'s `ranged`) the card leaves
 /// out a pixel whose depth is outside 0 to 1, which the program of
@@ -501,40 +587,42 @@ pub fn native(tex: &Tex, anisotropic: bool) -> bool {
 /// draw, so the vertices nearly every draw has, whose depths are all
 /// inside the range and so are those of their pixels, get the program
 /// without one.
-pub fn key(state: &DrawState, anisotropic: bool, outside: bool) -> Key {
-    let mut native_stages = 0;
+pub fn set_key(
+    key: &mut Key,
+    state: &DrawState,
+    anisotropic: bool,
+    outside: bool,
+    cell: u32,
+) {
+    key.cell = if cell > 1 { cell } else { 0 };
+    key.native = Native::default();
     for (stage, tex) in state.tex.iter().enumerate() {
         if tex.as_ref().is_some_and(|tex| native(tex, anisotropic)) {
-            native_stages |= 1 << stage;
+            key.native.0 |= 1 << stage;
         }
     }
-    Key {
-        steps: steps_key(&state.steps, outside),
-        native: native_stages,
-    }
+    key.steps.clear();
+    key.steps.extend(steps_key(&state.steps, outside));
 }
 
-fn steps_key(steps: &[Step], outside: bool) -> Vec<Step> {
-    steps
-        .iter()
-        .filter_map(|step| match *step {
-            // The tests are the host's state. What the shader does
-            // for the step is drop a depth outside the range, which
-            // only vertices `outside` it can give.
-            Step::Depth { ranged: true, .. } if outside => Some(Step::Depth {
-                func: 0,
-                write: false,
-                stencil: None,
-                ranged: true,
-            }),
-            Step::Depth { .. } => None,
-            Step::Write { .. } => Some(Step::Write {
-                blend: None,
-                mask: 0,
-            }),
-            other => Some(other),
-        })
-        .collect()
+fn steps_key(steps: &[Step], outside: bool) -> impl Iterator<Item = Step> {
+    steps.iter().filter_map(move |step| match *step {
+        // The tests are the host's state. What the shader does
+        // for the step is drop a depth outside the range, which
+        // only vertices `outside` it can give.
+        Step::Depth { ranged: true, .. } if outside => Some(Step::Depth {
+            func: 0,
+            write: false,
+            stencil: None,
+            ranged: true,
+        }),
+        Step::Depth { .. } => None,
+        Step::Write { .. } => Some(Step::Write {
+            blend: None,
+            mask: 0,
+        }),
+        other => Some(other),
+    })
 }
 
 fn reg(reg: Reg) -> &'static str {
@@ -643,7 +731,7 @@ ivec4 mul(ivec4 a, ivec4 b) {
     let mut slots = [false; SLOTS];
     for step in steps {
         if let Step::Sample { stage, slot, .. } = *step
-            && !key.native(stage as usize)
+            && !key.native.has(stage as usize)
             && !std::mem::replace(&mut slots[slot as usize], true)
         {
             let _ = writeln!(
@@ -679,7 +767,7 @@ ivec4 mul(ivec4 a, ivec4 b) {
                 keyed,
                 bumped,
                 ..
-            } if !key.native(stage as usize) => {
+            } if !key.native.has(stage as usize) => {
                 let _ = writeln!(
                     head,
                     "uniform sampler2D u_tex{stage};
@@ -772,11 +860,12 @@ uniform ivec4 u_tb{stage};"
             Step::Bump { stage, luminance } => {
                 let _ = writeln!(head, "uniform vec4 u_bump{stage};");
                 let _ = writeln!(head, "uniform vec2 u_lum{stage};");
-                // The offsets are signed bytes where red and green are.
+                // The offsets are where red and green are, each kept 128
+                // above its signed value.
                 let _ = write!(
                     body,
                     "    {{
-        vec2 d = vec2(tex.rg - 256 * (tex.rg / 128)) / 128.0;
+        vec2 d = vec2(tex.rg - 128) / 128.0;
         bump = vec2(u_bump{stage}.x * d.x + u_bump{stage}.z * d.y,
                     u_bump{stage}.y * d.x + u_bump{stage}.w * d.y);
 "
@@ -880,11 +969,15 @@ uniform ivec4 u_tb{stage};"
             }
             Step::Dither => {
                 let matrix: Vec<String> = DITHER.iter().map(|d| d.to_string()).collect();
+                let cell = match key.cell {
+                    0 => String::new(),
+                    cell => format!(" / {cell}"),
+                };
                 let _ = write!(
                     body,
                     "    {{
         const int matrix[16] = int[16]({});
-        ivec2 p = ivec2(gl_FragCoord.xy) & 3;
+        ivec2 p = ivec2(gl_FragCoord.xy){cell} & 3;
         int d = matrix[p.y * 4 + p.x];
         ivec2 five = min((cur.rb + d / 2) >> 3, 31);
         int six = min((cur.g + d / 4) >> 2, 63);
@@ -936,6 +1029,13 @@ pub struct Uniforms {
     pub lsrc: Option<glow::UniformLocation>,
     pub lflags: Option<glow::UniformLocation>,
     pub normals: Option<glow::UniformLocation>,
+    /// The texture coordinates the host makes: `u_tgen`, `u_tcount`,
+    /// `u_tnum`, `u_tflags` and `u_tmat`.
+    pub tgen: Option<glow::UniformLocation>,
+    pub tcount: Option<glow::UniformLocation>,
+    pub tnum: Option<glow::UniformLocation>,
+    pub tflags: Option<glow::UniformLocation>,
+    pub tmat: Option<glow::UniformLocation>,
     /// The depth bias, as a part of the depth buffer's range.
     pub bias: Option<glow::UniformLocation>,
     pub factor: Option<glow::UniformLocation>,
@@ -981,6 +1081,11 @@ impl Locations for Uniforms {
                 lsrc: at("u_lsrc"),
                 lflags: at("u_lflags"),
                 normals: at("u_normals"),
+                tgen: at("u_tgen"),
+                tcount: at("u_tcount"),
+                tnum: at("u_tnum"),
+                tflags: at("u_tflags"),
+                tmat: at("u_tmat"),
                 bias: at("u_bias"),
                 factor: at("u_factor"),
                 alpha_ref: at("u_alpha_ref"),
@@ -1000,6 +1105,15 @@ impl Locations for Uniforms {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::toadforce::format::{Format, Surface};
+    use crate::toadforce::level1::states::*;
+    use crate::toadforce::level1::{Level1, Target, Texture, Viewport};
+    use crate::toadforce::raster::pipeline;
+
+    /// `steps_key`'s steps as a list, to compare.
+    fn steps_key(steps: &[Step], outside: bool) -> Vec<Step> {
+        super::steps_key(steps, outside).collect()
+    }
 
     #[test]
     fn the_key_leaves_out_what_is_fixed_state() {
@@ -1017,6 +1131,59 @@ mod tests {
         assert_ne!(a, steps_key(&[colours, Step::Dither, write(0xF)], false));
     }
 
+    /// A key's list is used again, and has nothing of the state it was
+    /// made from before: neither its steps nor its native stages.
+    #[test]
+    fn a_key_made_again_is_the_new_states_alone() {
+        let mut l = Level1 {
+            target: Some(Target {
+                colour: Surface {
+                    offset: 0,
+                    pitch: 128,
+                    width: 64,
+                    height: 32,
+                    format: Format::R5G6B5,
+                },
+                depth: None,
+            }),
+            viewport: Viewport {
+                width: 64,
+                height: 32,
+                max_z: 1.0,
+                ..Viewport::default()
+            },
+            ..Level1::default()
+        };
+        let plain = pipeline::lower(&l).unwrap();
+        let cube = Texture {
+            format: Format::A8R8G8B8,
+            width: 1,
+            height: 1,
+            levels: 1,
+            cube: true,
+            images: (0..6).map(|face| (0x8000 + 4 * face, 4)).collect(),
+            ..Texture::default()
+        };
+        l.textures.insert(1, cube);
+        l.bound[0] = 1;
+        l.stages[0][TSS_COLOROP as usize] = OP_SELECT_ARG1;
+        l.stages[0][TSS_COLORARG1 as usize] = ARG_TEXTURE;
+        let textured = pipeline::lower(&l).unwrap();
+
+        let made = |state: &DrawState| {
+            let mut key = Key::default();
+            set_key(&mut key, state, false, false, 1);
+            key
+        };
+        assert!(made(&textured).native.has(0) && !made(&plain).native.has(0));
+        assert!(made(&textured).steps.len() > made(&plain).steps.len());
+        let mut key = Key::default();
+        for state in [&textured, &plain, &textured] {
+            set_key(&mut key, state, false, false, 1);
+            assert_eq!(key, made(state));
+        }
+    }
+
     /// The depth test's range takes a `discard`, which keeps the host
     /// from testing depth early, only for vertices with a depth
     /// outside it: the others have the program of a draw without it.
@@ -1032,7 +1199,8 @@ mod tests {
         let program = |outside: bool| {
             fragment(&Key {
                 steps: steps_key(&steps, outside),
-                native: 0,
+                native: Native::default(),
+                cell: 1,
             })
         };
         assert_eq!(steps_key(&steps, false), steps_key(&steps[1..], true));
@@ -1044,7 +1212,8 @@ mod tests {
     fn a_transforming_programs_fragment_makes_the_linear_inputs() {
         let key = Key {
             steps: vec![Step::Colours { specular: false }],
-            native: 0,
+            native: Native::default(),
+            cell: 1,
         };
         let (plain, tnl) = (fragment(&key), fragment_tnl(&key));
         assert!(plain.contains(LINEAR) && plain.contains(MAIN));
@@ -1073,7 +1242,8 @@ mod tests {
         };
         let source = fragment(&Key {
             steps: vec![step],
-            native: 0,
+            native: Native::default(),
+            cell: 1,
         });
         assert!(source.contains("ivec4 a = tex;"));
         assert!(source.contains("ivec4 b = ivec4((255 - dif).a);"));

@@ -12,7 +12,10 @@
 //! the stream passed its last segment: `tick` (from thread::wake when
 //! time passes) marks its header WHDR_DONE and tells the program with
 //! WOM_DONE, by the callback waveOutOpen was given. The samples stay in
-//! the program's memory, where the device reads them as it plays.
+//! the program's memory, where the device reads them as it plays. The
+//! wave mapper also opens the device for MS ADPCM and IMA ADPCM, as
+//! Windows' mapper does through ACM's codecs: it converts each block to
+//! 16-bit PCM when the program writes it, and keeps those samples.
 //!
 //! PlaySound's sounds (`Sound`) are the data of WAV files, kept here as
 //! they play. `play_wav` plays such data for the rest of WinMM (MCI's
@@ -20,9 +23,11 @@
 
 use super::callback::{self, Callback};
 use crate::cpu::Cpu;
+use crate::savestate::Since;
 use crate::timer::PIT_HZ;
 use crate::win32::dsound::device::{self, Format, Reader, WAVE_FORMAT_PCM};
 use crate::win32::msacm32::adpcm;
+use std::sync::Arc;
 
 /// MMSYSERR_ and WAVERR_ results.
 pub use super::{
@@ -48,7 +53,13 @@ const HDR_LOOPS: u32 = 20;
 
 /// waveOutOpen's flags, and the device ID of the wave mapper.
 const WAVE_FORMAT_QUERY: u32 = 0x1;
+const WAVE_MAPPED: u32 = 0x4;
+const WAVE_FORMAT_DIRECT: u32 = 0x8;
 const WAVE_MAPPER: u32 = 0xFFFF_FFFF;
+
+/// The W32 version whose states hold the ADPCM the wave mapper converts:
+/// `Out::mapped` and `Segment::pcm`.
+pub const MAPPED_SAVED: u16 = 148;
 
 /// The messages a device sends its callback.
 const WOM_OPEN: u32 = 0x3BB;
@@ -62,6 +73,15 @@ const TIME_BYTES: u32 = 0x4;
 
 /// The first handle of an open device; the next ones follow.
 const HANDLE_BASE: u32 = 0x5A00;
+
+/// The W32 version whose saves say which devices were opened as the mapper
+/// (`Out::mapper`).
+pub const MAPPER_SAVED: u16 = 241;
+
+/// Whether `handle` is or was an open device's.
+pub fn was_handle(state: &Wave, handle: u32) -> bool {
+    (HANDLE_BASE + 1..=HANDLE_BASE + state.last_handle).contains(&handle)
+}
 
 /// The sound device's name and product id, as waveOutGetDevCaps gives
 /// them, and the mapper's name.
@@ -86,6 +106,11 @@ pub struct Segment {
     pub pass: u32,
     /// The loop it is in, if it is (by its first block's header), or 0.
     pub group: u32,
+    /// The block's samples as the wave mapper converted them, on a device
+    /// it opened for ADPCM (`Out::mapped`), which the copies a loop makes
+    /// of the block share; empty on a device that reads them from the
+    /// program's memory at `data`.
+    pub pcm: Since<MAPPED_SAVED, Arc<Vec<u8>>>,
 }
 
 /// An open wave output device.
@@ -108,6 +133,13 @@ pub struct Out {
     /// in `segments`, with the BEGINLOOP header's dwLoops.
     pub loop_start: Option<usize>,
     pub loops: u32,
+    /// The ADPCM format the program opened the wave mapper with, which
+    /// the mapper converts each block from, as msacm32's mapper does
+    /// through msadp32.acm and imaadp32.acm; `format` is then the 16-bit
+    /// PCM the device plays.
+    pub mapped: Since<MAPPED_SAVED, Option<adpcm::Format>>,
+    /// Whether it was opened as the wave mapper, which waveOutGetID gives.
+    pub mapper: Since<MAPPER_SAVED, bool>,
 }
 
 impl Out {
@@ -193,7 +225,8 @@ pub fn plays_from(bus: &crate::bus::Bus, pid: u32, lin: u32, len: u32) -> bool {
         .wave
         .outs
         .iter()
-        .filter(|o| o.pid == pid)
+        // The wave mapper's ADPCM devices play their own converted copies.
+        .filter(|o| o.pid == pid && o.mapped.is_none())
         .any(|o| {
             let block = o.format.block() as u64;
             o.segments
@@ -216,6 +249,11 @@ pub fn process_ended(cpu: &mut Cpu, pid: u32) {
     for c in gone {
         c.release(cpu);
     }
+}
+
+/// Whether `handle` is an open wave out device's.
+pub fn is_handle(cpu: &mut Cpu, handle: u32) -> bool {
+    out_of(cpu, handle).is_some()
 }
 
 /// The open device `handle`, by its place.
@@ -341,14 +379,18 @@ pub fn render(bus: &crate::bus::Bus, first: u64, out: &mut [(f32, f32)]) {
                 continue;
             };
             let local = pos - (s.start << 32);
-            let (l, r) = device::interpolate(
-                &mut reader,
-                s.data,
-                &o.format,
-                s.frames as u32,
-                false,
-                local,
-            );
+            let (l, r) = if o.mapped.is_none() {
+                device::interpolate(
+                    &mut reader,
+                    s.data,
+                    &o.format,
+                    s.frames as u32,
+                    false,
+                    local,
+                )
+            } else {
+                interpolate(&s.pcm, &o.format, s.frames, local)
+            };
             frame.0 += l * gl;
             frame.1 += r * gr;
         }
@@ -371,6 +413,24 @@ pub fn render(bus: &crate::bus::Bus, first: u64, out: &mut [(f32, f32)]) {
             frame.1 += r * gr;
         }
     }
+}
+
+/// The samples `data` of `frames` frames in `format` at `pos` (frames,
+/// 32.32), as `device::interpolate` reads them from memory.
+fn interpolate(data: &[u8], format: &Format, frames: u64, pos: u64) -> (f32, f32) {
+    let whole = pos >> 32;
+    if whole >= frames {
+        return (0.0, 0.0);
+    }
+    let i = whole as usize;
+    let next = (i + 1).min(frames as usize - 1);
+    let frac = (pos & 0xFFFF_FFFF) as f32 / 4_294_967_296.0;
+    let (l0, r0) = sample(data, format, i);
+    if frac == 0.0 || next == i {
+        return (l0, r0);
+    }
+    let (l1, r1) = sample(data, format, next);
+    (l0 + (l1 - l0) * frac, r0 + (r1 - r0) * frac)
 }
 
 /// The frame `index` of the samples `data` in `format`, as `Reader::frame`
@@ -399,10 +459,17 @@ pub fn wave_out_get_num_devs(_: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(1)
 }
 
-/// Whether `id` names the device (0, the mapper, or an open device's
-/// handle).
-fn is_device(cpu: &mut Cpu, id: u32) -> bool {
-    id == 0 || id == WAVE_MAPPER || out_of(cpu, id).is_some()
+/// The device that `id`, or the open device's handle, names: 0 or
+/// WAVE_MAPPER, or the error.
+fn device_of(cpu: &mut Cpu, id: u32) -> Result<u32, u32> {
+    if let Some(i) = out_of(cpu, id) {
+        let mapper = *wave(cpu).outs[i].mapper;
+        return Ok(if mapper { WAVE_MAPPER } else { 0 });
+    }
+    match super::device_id(id)? {
+        id @ (0 | WAVE_MAPPER) => Ok(id),
+        id => Err(super::no_device(cpu, id)),
+    }
 }
 
 /// WAVEOUTCAPSA's bytes.
@@ -418,14 +485,20 @@ pub fn wave_out_get_dev_caps_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [id, caps, size] = args[..] else {
         return Some(MMSYSERR_INVALPARAM);
     };
-    if !is_device(cpu, id) {
-        return Some(MMSYSERR_BADDEVICEID);
-    }
+    let mapper = match device_of(cpu, id) {
+        Ok(id) => id == WAVE_MAPPER,
+        Err(MMSYSERR_BADDEVICEID) if caps == 0 => return Some(MMSYSERR_INVALPARAM),
+        // An open MIDI device's handle isn't a bad one ("open MIDI=11" in
+        // fixtures/probe-winmm-device-id).
+        Err(_) if caps == 0 && super::midi::is_handle(cpu, id) => {
+            return Some(MMSYSERR_INVALPARAM);
+        }
+        Err(error) => return Some(error),
+    };
     if caps == 0 {
         return Some(MMSYSERR_INVALPARAM);
     }
     let mut bytes = [0u8; WAVEOUTCAPS_SIZE];
-    let mapper = id == WAVE_MAPPER;
     bytes[0..2].copy_from_slice(&1u16.to_le_bytes()); // MM_MICROSOFT
     let product: u16 = if mapper { 2 } else { DEVICE_PID };
     bytes[2..4].copy_from_slice(&product.to_le_bytes());
@@ -467,15 +540,31 @@ pub fn wave_out_open(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [out, id, at, cb, instance, flags] = args[..] else {
         return Some(MMSYSERR_INVALPARAM);
     };
+    let id = super::device_id_to_open(id);
     if id != 0 && id != WAVE_MAPPER {
         return Some(MMSYSERR_BADDEVICEID);
     }
     let Some((format, align)) = Format::read(cpu, at) else {
         return Some(MMSYSERR_INVALPARAM);
     };
-    if let Err(e) = check_format(&format, align) {
-        return Some(e);
-    }
+    // The device plays PCM. The mapper also takes the ADPCM formats of
+    // Windows' own codecs, and plays them on it as 16-bit PCM.
+    let mapper = (id == WAVE_MAPPER || flags & WAVE_MAPPED != 0) && flags & WAVE_FORMAT_DIRECT == 0;
+    let (format, mapped) = match check_format(&format, align) {
+        Ok(()) => (format, None),
+        Err(e) => match mapper
+            .then(|| crate::win32::msacm32::adpcm_format(cpu, at))
+            .flatten()
+        {
+            Some((adpcm, rate))
+                if check_format(&Format::pcm(rate, 16, adpcm.channels), 2 * adpcm.channels)
+                    .is_ok() =>
+            {
+                (Format::pcm(rate, 16, adpcm.channels), Some(adpcm))
+            }
+            _ => return Some(e),
+        },
+    };
     if flags & WAVE_FORMAT_QUERY != 0 {
         return Some(MMSYSERR_NOERROR);
     }
@@ -498,11 +587,13 @@ pub fn wave_out_open(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         callback: callback.clone(),
         instance,
         tick: now,
+        mapped: Since(mapped),
+        mapper: Since(id == WAVE_MAPPER || flags & WAVE_MAPPED != 0),
         ..Out::default()
     });
     cpu.bus.guest_write_32(out, handle);
     callback::notify(cpu, &callback, handle, WOM_OPEN, instance, 0, 0);
-    Some(MMSYSERR_NOERROR)
+    callback::posted(cpu, &callback, true)
 }
 
 /// The device `handle` tells the 16-bit function at the 16:16 `address`
@@ -533,7 +624,7 @@ pub fn wave_out_close(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let o = wave(cpu).outs.remove(i);
     callback::notify(cpu, &o.callback, o.handle, WOM_CLOSE, o.instance, 0, 0);
     o.callback.release(cpu);
-    Some(MMSYSERR_NOERROR)
+    callback::finished(cpu, &o.callback)
 }
 
 /// The header at `header`, of `size` bytes, can be read and written: its
@@ -610,13 +701,37 @@ pub fn wave_out_write(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if !crate::win32::mapping::read_ahead(&mut cpu.bus, data, length) {
         return None;
     }
+    // The mapper converts an ADPCM block as it is written, into a buffer
+    // of its own that the device plays. Its bytes are copied, so a block
+    // that runs past the memory the program can read fails, before a
+    // stray dwBufferLength takes that much of the host's memory.
+    let pcm = match wave(cpu).outs[i].mapped.0.clone() {
+        Some(adpcm) => {
+            if !cpu.bus.guest_probe(data, length as usize, false) {
+                if cpu.bus.take_access_violation() {
+                    return Some(MMSYSERR_INVALPARAM);
+                }
+                // A page the system puts there: the call runs again after
+                // it.
+                return None;
+            }
+            let mut bytes = vec![0; length as usize];
+            cpu.bus.guest_read_bytes(data, &mut bytes);
+            adpcm.to_pcm(&bytes)
+        }
+        None => Vec::new(),
+    };
     cpu.bus
         .guest_write_32(header + HDR_FLAGS, flags & !WHDR_DONE | WHDR_INQUEUE);
     device::catch_up(cpu);
     let now = cpu.bus.clock.now_ticks();
     let o = &mut wave(cpu).outs[i];
     o.anchor_at(now);
-    let frames = (length / o.format.block()) as u64;
+    let frames = if o.mapped.is_some() {
+        pcm.len() as u64 / o.format.block() as u64
+    } else {
+        (length / o.format.block()) as u64
+    };
     if flags & WHDR_BEGINLOOP != 0 {
         o.loop_start = Some(o.segments.len());
         o.loops = loops;
@@ -634,6 +749,7 @@ pub fn wave_out_write(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         last: true,
         pass: 0,
         group,
+        pcm: Since(Arc::new(pcm)),
     });
     o.end += frames;
     if flags & WHDR_ENDLOOP != 0
@@ -685,7 +801,8 @@ pub fn wave_out_reset(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
     }
     reschedule(cpu);
-    Some(MMSYSERR_NOERROR)
+    let callback = wave(cpu).outs[i].callback.clone();
+    callback::finished(cpu, &callback)
 }
 
 /// waveOutPause(handle).
@@ -772,10 +889,18 @@ pub fn wave_out_get_position(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let o = &wave(cpu).outs[i];
     let frames = o.now(now) >> 32;
     let format = o.format;
+    // The mapper counts the bytes of the program's format: an ADPCM
+    // block's bytes for each block's frames.
+    let bytes = match &*o.mapped {
+        Some(adpcm) => {
+            frames * adpcm.block_align as u64 / adpcm.samples_per_block.max(1) as u64
+        }
+        None => frames * format.block() as u64,
+    };
     let (kind, value) = match cpu.bus.guest_read_32(at) {
         TIME_SAMPLES => (TIME_SAMPLES, frames),
         TIME_MS => (TIME_MS, frames * 1000 / format.rate as u64),
-        _ => (TIME_BYTES, frames * format.block() as u64),
+        _ => (TIME_BYTES, bytes),
     };
     cpu.bus.guest_write_32(at, kind);
     cpu.bus.guest_write_32(at + 4, value as u32);
@@ -784,8 +909,10 @@ pub fn wave_out_get_position(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// waveOutGetVolume(id or handle, out).
 pub fn wave_out_get_volume(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    if !is_device(cpu, args[0]) {
-        return Some(MMSYSERR_INVALHANDLE);
+    match device_of(cpu, args[0]) {
+        Err(MMSYSERR_BADDEVICEID) if args[1] == 0 => return Some(MMSYSERR_INVALPARAM),
+        Err(error) => return Some(error),
+        Ok(_) => {}
     }
     if args[1] == 0 || !cpu.bus.guest_probe(args[1], 4, true) {
         return Some(MMSYSERR_INVALPARAM);
@@ -798,8 +925,8 @@ pub fn wave_out_get_volume(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// waveOutSetVolume(id or handle, volume): the device's, left in the low
 /// word.
 pub fn wave_out_set_volume(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    if !is_device(cpu, args[0]) {
-        return Some(MMSYSERR_INVALHANDLE);
+    if let Err(error) = device_of(cpu, args[0]) {
+        return Some(error);
     }
     device::catch_up(cpu);
     wave(cpu).volume = Some(args[1]);
@@ -808,23 +935,24 @@ pub fn wave_out_set_volume(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// waveOutGetID(handle, out).
 pub fn wave_out_get_id(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    if out_of(cpu, args[0]).is_none() {
+    let Some(i) = out_of(cpu, args[0]) else {
         return Some(MMSYSERR_INVALHANDLE);
-    }
+    };
     if args[1] == 0 || !cpu.bus.guest_probe(args[1], 4, true) {
         return Some(MMSYSERR_INVALPARAM);
     }
-    cpu.bus.guest_write_32(args[1], 0);
+    let mapper = *wave(cpu).outs[i].mapper;
+    cpu.bus
+        .guest_write_32(args[1], if mapper { WAVE_MAPPER } else { 0 });
     Some(MMSYSERR_NOERROR)
 }
 
-/// waveOutMessage(id or handle, message, p1, p2): the driver has no
-/// messages of its own for programs.
+/// waveOutMessage(id or handle, message, p1, p2).
 pub fn wave_out_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    if !is_device(cpu, args[0]) {
-        return Some(MMSYSERR_INVALHANDLE);
+    if out_of(cpu, args[0]).is_some() {
+        return Some(MMSYSERR_NOTSUPPORTED);
     }
-    Some(MMSYSERR_NOTSUPPORTED)
+    Some(super::no_message(cpu, args[0]))
 }
 
 /// waveOutGetPitch, waveOutSetPitch, waveOutGetPlaybackRate and
@@ -915,7 +1043,7 @@ pub fn wave_in_get_num_devs(_: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(0)
 }
 
-/// waveInGetDevCaps and waveInOpen: no device has the ID.
+/// waveInOpen and waveInGetDevCapsW: no device has the ID.
 pub fn wave_in_bad_device(_: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(MMSYSERR_BADDEVICEID)
 }
@@ -1210,7 +1338,8 @@ crate::state_fields!(Segment {
     start,
     last,
     pass,
-    group
+    group,
+    pcm
 });
 crate::state_fields!(Out {
     handle,
@@ -1224,7 +1353,9 @@ crate::state_fields!(Out {
     anchor,
     paused,
     loop_start,
-    loops
+    loops,
+    mapped,
+    mapper
 });
 crate::state_fields!(Sound {
     id,

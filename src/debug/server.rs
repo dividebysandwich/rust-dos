@@ -7,8 +7,11 @@
 //! in JSON object bodies), may carry the client's `X-Request-Id` (echoed,
 //! and copied into the journal entries it causes) and `If-State-Seq`
 //! (carried out only if the machine is still stopped in that state).
+//!
+//! A browser sends requests here for any web page that asks it to, so each
+//! one is checked for the page it comes from first (`own_requests`).
 
-use std::net::SocketAddr;
+use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, mpsc};
 use std::time::Duration;
@@ -17,6 +20,7 @@ use axum::Router;
 use axum::body::Bytes;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{Path, Query, State};
+use axum::http::uri::Authority;
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Redirect, Response};
@@ -37,6 +41,15 @@ const UI: &str = include_str!("ui.html");
 const INPUT_WAIT_TIMEOUT: Duration = Duration::from_secs(120);
 /// The longest a long poll (`wait=`) waits.
 const MAX_WAIT: Duration = Duration::from_secs(600);
+/// How long a request waits for a command that reads or writes files as
+/// big as the machine or its drives: saving or loading a save state,
+/// copying a booted system's changes into its shared folders, and
+/// mounting or swapping images, which can decompress the whole of a
+/// compressed one in an archive (`archive`). The reply can come after
+/// `DEFAULT_TIMEOUT`, because the work takes long or the emulator loop
+/// gets to it late, and a client that takes the timeout for a failure
+/// and stops the emulator loses the file still being written.
+pub(super) const FILE_TIMEOUT: Duration = MAX_WAIT;
 
 #[derive(Clone)]
 struct AppState {
@@ -87,11 +100,14 @@ fn router(state: AppState) -> Router {
         .route("/api/profile", get(profile_get).post(profile_post))
         .route("/api/screenshot", get(screenshot))
         .route("/api/screen/text", get(screen_text))
+        .route("/api/frame/hash", get(frame_hash))
         .route("/api/trace", get(trace_get).post(trace_post))
         .route("/api/log", get(log_get))
         .route("/api/ports", get(ports_get).post(ports_post))
         .route("/api/input", axum::routing::delete(input_clear))
         .route("/api/input/{kind}", post(input_post))
+        .route("/api/host/pad", post(host_pad_post).delete(host_pad_delete))
+        .route("/api/host/keys", post(host_keys_post))
         .route("/api/drive", get(drives))
         .route("/api/drive/swap", post(swap_images))
         .route("/api/drive/sync", post(sync_shared))
@@ -102,11 +118,22 @@ fn router(state: AppState) -> Router {
         .route("/api/control/{action}", post(control))
         .route("/api/control/wait", get(wait_pause))
         .route("/api/registers", get(regs_get).put(regs_put))
-        .route("/api/registers/fpu", get(fpu_get))
+        .route("/api/registers/fpu", get(fpu_get).put(fpu_put))
         .route("/api/memory", get(mem_get).put(mem_put))
+        .route("/api/memory/dump", post(mem_dump))
+        .route("/api/capture", get(capture_get).post(capture_post).delete(capture_delete))
+        .route(
+            "/api/coverage",
+            get(coverage_get)
+                .post(coverage_post)
+                .delete(coverage_delete),
+        )
         .route("/api/disasm", get(disasm))
         .route("/api/breakpoints", get(bp_list).post(bp_add).delete(bp_remove))
         .route("/api/watchpoints", get(wp_list).post(wp_add).delete(wp_remove))
+        .route("/api/overrides", get(ov_list).post(ov_add).delete(ov_remove))
+        .route("/api/overrides/complete", post(ov_complete))
+        .route("/api/overrides/call", post(ov_call))
         .route("/api/ivt", get(ivt))
         .route("/api/gdt", get(gdt))
         .route("/api/ldt", get(ldt))
@@ -121,9 +148,12 @@ fn router(state: AppState) -> Router {
         .route("/api/gus", get(gus))
         .route("/api/sound", get(sound))
         .route("/api/awe32", get(awe32))
+        .route("/api/vga/dac", get(vga_dac))
         .route("/api/exceptions", get(exceptions))
         .route("/api/win32", get(win32).post(win32_post))
         .route("/api/win32/ddraw", get(win32_ddraw))
+        .route("/api/win9x", get(win9x))
+        .route("/api/win9x/resolve", get(win9x_resolve))
         .route("/api/win32/page_file", get(win32_page_file))
         .route("/api/toadforce/capture", post(toadforce_capture))
         .route("/api/win32/ddraw/surface/{id}", get(win32_surface))
@@ -134,8 +164,82 @@ fn router(state: AppState) -> Router {
         .route("/api/heat", get(heat_get))
         .route("/ws/audio", get(ws_audio))
         .route("/ws/input", get(ws_input))
+        .layer(middleware::from_fn(own_requests))
         .layer(middleware::from_fn_with_state(state.clone(), request_ids))
         .with_state(state)
+}
+
+// ---------------------------------------------------------------------------
+// Requests of web pages
+// ---------------------------------------------------------------------------
+
+/// Whether a `Host` value, with or without a port, is `localhost` or an IP
+/// address. A web site can point a name of its own at this computer, and
+/// the browser then takes its page for the server's own. `0.0.0.0`, `[::]`
+/// and IPv4 addresses written as IPv6 lead here too on some systems, but
+/// browsers don't take them for this computer and leave out
+/// `Sec-Fetch-Site`, so they aren't taken.
+fn is_local_host(host: &str) -> bool {
+    let Ok(authority) = host.parse::<Authority>() else { return false };
+    let name = authority.host();
+    let v4 = |n: &str| n.parse::<Ipv4Addr>().is_ok_and(|ip| !ip.is_unspecified());
+    let v6 = |n: &str| {
+        n.parse::<Ipv6Addr>().is_ok_and(|ip| !ip.is_unspecified() && ip.to_ipv4_mapped().is_none())
+    };
+    let bracketed = name.strip_prefix('[').and_then(|n| n.strip_suffix(']'));
+    !host.contains('@')
+        && (name.eq_ignore_ascii_case("localhost") || v4(name) || bracketed.is_some_and(v6))
+}
+
+/// Why a request isn't carried out: it doesn't name this server by address,
+/// or a browser sent it for a page of another origin. Scripts send neither
+/// `Origin` nor `Sec-Fetch-Site`; the debugger page sends its own.
+fn foreign(headers: &HeaderMap) -> Result<(), ApiError> {
+    let refuse = |why: String| Err(ApiError::new(StatusCode::FORBIDDEN, why));
+    let host = headers.get(header::HOST).and_then(|host| host.to_str().ok());
+    let Some(host) = host.filter(|host| is_local_host(host)) else {
+        return refuse(
+            "Host: open the debug server by IP address or as localhost, \
+             such as http://127.0.0.1:8086/"
+                .into(),
+        );
+    };
+    let own = format!("http://{host}");
+    let same = |v: &HeaderValue| v.as_bytes().eq_ignore_ascii_case(own.as_bytes());
+    if !headers.get_all(header::ORIGIN).iter().all(same) {
+        return refuse(format!("Origin: only pages of {own} can use this server"));
+    }
+    let site = headers.get_all("sec-fetch-site");
+    if !site.iter().all(|v| v == "same-origin" || v == "none") {
+        return refuse("Sec-Fetch-Site: a page of another site asked for this".into());
+    }
+    Ok(())
+}
+
+/// Refuse the requests and sockets that a browser opens for other web
+/// pages, before anything reads them. The server has no password, and it
+/// reads and writes the user's files.
+///
+/// At an address of the network, a browser sends no `Sec-Fetch-Site`, and
+/// a link, a frame or a picture has no `Origin` either, so such a GET looks
+/// like a script's. The headers on every answer keep it out of the other
+/// page: it can't be framed there, where clicks meant for that page would
+/// reach the debugger, or shown as a picture.
+async fn own_requests(request: axum::extract::Request, next: Next) -> Response {
+    let mut response = match foreign(request.headers()) {
+        Ok(()) => next.run(request).await,
+        Err(e) => e.into_response(),
+    };
+    let headers = response.headers_mut();
+    for (name, value) in [
+        (header::X_FRAME_OPTIONS, "DENY"),
+        (header::CONTENT_SECURITY_POLICY, "frame-ancestors 'none'"),
+        (header::HeaderName::from_static("cross-origin-resource-policy"), "same-origin"),
+        (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+    ] {
+        headers.insert(name, HeaderValue::from_static(value));
+    }
+    response
 }
 
 // ---------------------------------------------------------------------------
@@ -434,6 +538,25 @@ impl AppState {
         }
     }
 
+    /// `call_json` for a command that is waited for up to `FILE_TIMEOUT`.
+    /// The emulator may still carry it out after the 504, which names its
+    /// journal entry: the one of kind `entry` with this request as its
+    /// cause.
+    async fn call_files(&self, cmd: Cmd, what: &str, entry: Kind) -> ApiResult {
+        let result = self.call_json(cmd, self.shared.file_timeout).await;
+        result.map_err(|e| match e.status {
+            StatusCode::GATEWAY_TIMEOUT => ApiError::new(
+                e.status,
+                format!(
+                    "timed out waiting for the {what}, which the emulator may still carry \
+                     out: a journal entry of type {} caused by this request tells when it has",
+                    entry.name()
+                ),
+            ),
+            _ => e,
+        })
+    }
+
     /// The journal's state now, with what a request did.
     fn meta_now(&self, seq: Option<u64>, op: Option<u64>) -> Meta {
         let j = self.shared.journal.lock().unwrap_or_else(|e| e.into_inner());
@@ -614,7 +737,12 @@ async fn finish_op(s: &AppState, op: u64, seq: Option<u64>, timeout: Duration) -
         OpState::Done => Ok(json_response(StatusCode::OK, json!({"ok": true, "program": entry["program"]}), &meta)),
         OpState::Failed => {
             let (status, error) = end.op.error.clone().unwrap_or((500, "failed".into()));
-            refused(status_of(status), json!({"error": error}))
+            let mut body = json!({"error": error});
+            // An input script's wait that timed out.
+            if let Some(wait) = entry.get("wait") {
+                body["wait"] = wait.clone();
+            }
+            refused(status_of(status), body)
         }
         OpState::Cancelled => match entry["type"].as_str() {
             Some("input_cleared") => Ok(json_response(StatusCode::OK, json!({"ok": false, "cancelled": true}), &meta)),
@@ -787,8 +915,18 @@ async fn op_get(State(s): State<AppState>, Path(req): Path<u64>, Query(q): Query
     Ok(json_ok(&op_json(req, &end)))
 }
 
-async fn status(State(s): State<AppState>) -> ApiResult {
-    s.call_json(Cmd::Status, DEFAULT_TIMEOUT).await
+#[derive(Deserialize)]
+struct StatusQuery {
+    reset_peak: Option<bool>,
+}
+
+async fn status(State(s): State<AppState>, Query(q): Query<StatusQuery>) -> ApiResult {
+    let reset_peak = q.reset_peak.unwrap_or(false);
+    s.call_json(Cmd::Status { reset_peak }, DEFAULT_TIMEOUT).await
+}
+
+async fn frame_hash(State(s): State<AppState>) -> ApiResult {
+    s.call_json(Cmd::FrameHash, DEFAULT_TIMEOUT).await
 }
 
 async fn stats(State(s): State<AppState>) -> ApiResult {
@@ -1200,6 +1338,48 @@ async fn queue_input(s: &AppState, ctx: &Ctx, events: Vec<InputEvent>, wait: boo
     }
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct HostPadBody {
+    /// The inputs held, by `padmap::INPUTS` name; the others are let go.
+    held: Vec<String>,
+}
+
+/// Plug in a host gamepad (an SDL virtual one) if there is none, and hold
+/// these of its inputs. It is a host's pad, as one plugged into the PC:
+/// the game's `[gamepad]` mapping and the game port read it.
+async fn host_pad_post(State(s): State<AppState>, body: Bytes) -> ApiResult {
+    let body: HostPadBody =
+        serde_json::from_slice(&body).map_err(|e| bad(format!("bad body: {e}")))?;
+    let mut held = 0;
+    for name in &body.held {
+        held |= rust_dos::padmap::input_bit(name)
+            .ok_or_else(|| bad(format!("unknown pad input '{name}'")))?;
+    }
+    s.call_json(Cmd::HostPad { held: Some(held) }, DEFAULT_TIMEOUT).await
+}
+
+/// Unplug the virtual host gamepad.
+async fn host_pad_delete(State(s): State<AppState>) -> ApiResult {
+    s.call_json(Cmd::HostPad { held: None }, DEFAULT_TIMEOUT).await
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct HostKeysBody {
+    /// The keys held, by SDL's scan code names; the others are let go.
+    held: Vec<String>,
+}
+
+/// Hold these keys of the host's keyboard, and let go of the others held
+/// through here: the window takes them as a player's, the emulator's
+/// hotkeys (Alt+F11's rewind) included.
+async fn host_keys_post(State(s): State<AppState>, body: Bytes) -> ApiResult {
+    let body: HostKeysBody =
+        serde_json::from_slice(&body).map_err(|e| bad(format!("bad body: {e}")))?;
+    s.call_json(Cmd::HostKeys { held: body.held }, DEFAULT_TIMEOUT).await
+}
+
 async fn input_clear(State(s): State<AppState>) -> ApiResult {
     s.call_json(Cmd::InputClear, DEFAULT_TIMEOUT).await
 }
@@ -1223,18 +1403,30 @@ struct MountBody {
     /// through.
     #[serde(default)]
     images: Vec<String>,
+    /// The folder for the drive's changes (`-overlay DIR`), an absolute
+    /// path.
+    #[serde(default)]
+    overlay: Option<String>,
 }
 
 async fn swap_images(State(s): State<AppState>) -> ApiResult {
-    s.call_json(Cmd::SwapImages, DEFAULT_TIMEOUT).await
+    s.call_files(Cmd::SwapImages, "swap", Kind::ImagesSwapped)
+        .await
 }
 
 async fn sync_shared(State(s): State<AppState>) -> ApiResult {
-    s.call_json(Cmd::SyncShared, DEFAULT_TIMEOUT).await
+    s.call_files(Cmd::SyncShared, "copy", Kind::SharedSynced)
+        .await
 }
 
 async fn mount(State(s): State<AppState>, Path(letter): Path<String>, body: Bytes) -> ApiResult {
     let b: MountBody = from_value(parse_body(&body)?)?;
+    // Relative, it would be the emulator's working directory's.
+    if let Some(overlay) = &b.overlay
+        && !std::path::Path::new(overlay).is_absolute()
+    {
+        return Err(bad(format!("overlay: '{}' isn't an absolute path", overlay)));
+    }
     let cmd = Cmd::Mount {
         drive: letter,
         path: b.path,
@@ -1242,8 +1434,9 @@ async fn mount(State(s): State<AppState>, Path(letter): Path<String>, body: Byte
         label: b.label,
         read_only: b.read_only,
         images: b.images,
+        overlay: b.overlay,
     };
-    s.call_json(cmd, DEFAULT_TIMEOUT).await
+    s.call_files(cmd, "mount", Kind::DriveMounted).await
 }
 
 async fn unmount(State(s): State<AppState>, Path(letter): Path<String>) -> ApiResult {
@@ -1267,22 +1460,27 @@ struct StateBody {
     /// mounted from these host folders instead of the ones it records.
     #[serde(default)]
     folders: Map<String, Value>,
+    /// A load only: drives of the state, by letter, whose overlays go in
+    /// these host folders (savestate/overlays.rs).
+    #[serde(default)]
+    overlays: Map<String, Value>,
 }
 
-/// A load's `folders`: each drive letter's number and its absolute host folder.
-fn state_folders(folders: Map<String, Value>) -> Result<Vec<(u8, String)>, ApiError> {
+/// A load's `folders` or `overlays` (`field`): each drive letter's number
+/// and its absolute host folder.
+fn state_folders(field: &str, folders: Map<String, Value>) -> Result<Vec<(u8, String)>, ApiError> {
     let mut out: Vec<(u8, String)> = Vec::new();
     for (letter, folder) in folders {
         let Some(drive) = crate::mount::parse_drive_letter(&letter) else {
-            return Err(bad(format!("folders: '{}' isn't a drive letter", letter)));
+            return Err(bad(format!("{}: '{}' isn't a drive letter", field, letter)));
         };
         // "C" and "c" would name one drive twice.
         if out.iter().any(|(d, _)| *d == drive) {
-            return Err(bad(format!("folders: drive {} is named twice", letter.to_ascii_uppercase())));
+            return Err(bad(format!("{}: drive {} is named twice", field, letter.to_ascii_uppercase())));
         }
-        let folder = folder.as_str().ok_or_else(|| bad(format!("folders.{}: a host folder's path", letter)))?;
+        let folder = folder.as_str().ok_or_else(|| bad(format!("{}.{}: a host folder's path", field, letter)))?;
         if !std::path::Path::new(folder).is_absolute() {
-            return Err(bad(format!("folders.{}: '{}' isn't an absolute path", letter, folder)));
+            return Err(bad(format!("{}.{}: '{}' isn't an absolute path", field, letter, folder)));
         }
         out.push((drive, folder.to_string()));
     }
@@ -1294,10 +1492,26 @@ async fn state_file(State(s): State<AppState>, Path(action): Path<String>, body:
     let (path, strict_match, check_files) = (b.path, b.strict_match, b.check_files);
     match action.as_str() {
         "save" if !b.folders.is_empty() => Err(bad("folders is for a load: a save records the folders as they are")),
-        "save" => s.call_json(Cmd::SaveState { path, strict_match, check_files }, DEFAULT_TIMEOUT).await,
+        "save" if !b.overlays.is_empty() => Err(bad("overlays is for a load: a save copies the overlays beside the state")),
+        "save" => {
+            let cmd = Cmd::SaveState {
+                path,
+                strict_match,
+                check_files,
+            };
+            s.call_files(cmd, "save", Kind::StateSaved).await
+        }
         "load" => {
-            let folders = state_folders(b.folders)?;
-            s.call_json(Cmd::LoadState { path, strict_match, check_files, folders }, DEFAULT_TIMEOUT).await
+            let folders = state_folders("folders", b.folders)?;
+            let overlays = state_folders("overlays", b.overlays)?;
+            let cmd = Cmd::LoadState {
+                path,
+                strict_match,
+                check_files,
+                folders,
+                overlays,
+            };
+            s.call_files(cmd, "load", Kind::StateLoaded).await
         }
         _ => Err(ApiError::new(StatusCode::NOT_FOUND, format!("unknown action '{}' (save, load)", action))),
     }
@@ -1345,6 +1559,10 @@ struct ControlBody {
     count: Option<u64>,
     until: Option<String>,
     until_ms: Option<u64>,
+    /// `resume`: pause once the queued wait with this label ends,
+    /// `after_ms` after the millisecond it was met in.
+    until_wait: Option<String>,
+    after_ms: Option<u64>,
     timeout_ms: Option<u64>,
     /// `run`: the command line, and whether to stop at the program's entry.
     command: Option<String>,
@@ -1368,7 +1586,19 @@ async fn control(State(s): State<AppState>, Path(action): Path<String>, body: By
     let (cmd, timeout) = match action.as_str() {
         "pause" => return s.call_json(Cmd::Pause, DEFAULT_TIMEOUT).await,
         "resume" | "continue" => {
-            return s.call_json(Cmd::Resume { until: b.until, until_ms: b.until_ms }, DEFAULT_TIMEOUT).await;
+            let until_ms = b.until_ms;
+            let cmd = match (b.until_wait, b.after_ms) {
+                (Some(_), _) if b.until.is_some() => {
+                    return Err(bad("until_wait doesn't go with until"));
+                }
+                (Some(label), after_ms) => {
+                    let after_ms = after_ms.unwrap_or(0);
+                    Cmd::ResumeToWait { label, after_ms, until_ms }
+                }
+                (None, Some(_)) => return Err(bad("after_ms needs until_wait")),
+                (None, None) => Cmd::Resume { until: b.until, until_ms },
+            };
+            return s.call_json(cmd, DEFAULT_TIMEOUT).await;
         }
         "reboot_shell" => return s.call_json(Cmd::RebootShell, DEFAULT_TIMEOUT).await,
         "reboot" => return s.call_json(Cmd::Reboot, DEFAULT_TIMEOUT).await,
@@ -1466,6 +1696,11 @@ async fn regs_get(State(s): State<AppState>) -> ApiResult {
 
 async fn fpu_get(State(s): State<AppState>) -> ApiResult {
     s.call_json(Cmd::GetFpu, DEFAULT_TIMEOUT).await
+}
+
+async fn fpu_put(State(s): State<AppState>, body: Bytes) -> ApiResult {
+    let write = super::overrides::FpuWrite::parse(&parse_body(&body)?).map_err(bad)?;
+    s.call_json(Cmd::SetFpu(write), DEFAULT_TIMEOUT).await
 }
 
 async fn regs_put(State(s): State<AppState>, body: Bytes) -> ApiResult {
@@ -1603,6 +1838,9 @@ async fn bp_list(State(s): State<AppState>) -> ApiResult {
 #[serde(deny_unknown_fields)]
 struct BpBody {
     addr: Option<String>,
+    /// With `addr`: the id of a booted Windows 9x's process the
+    /// breakpoint stops only (`addr@process`).
+    process: Option<String>,
     /// With `addr`: the breakpoint goes once it stops the machine.
     #[serde(default)]
     once: bool,
@@ -1634,8 +1872,12 @@ fn exception_mask(v: &Value) -> Result<u32, ApiError> {
 async fn bp_add(State(s): State<AppState>, body: Bytes) -> ApiResult {
     let b: BpBody = from_value(parse_body(&body)?)?;
     if b.exception.is_some() || b.mode_switch.is_some() || b.program_start.is_some() || b.program_exit.is_some() {
-        if b.once {
-            return Err(bad("once goes with an address breakpoint, not with exception, mode_switch, program_start or program_exit"));
+        if b.once || b.process.is_some() {
+            let field = if b.once { "once" } else { "process" };
+            return Err(bad(format!(
+                "{} goes with an address breakpoint, not with exception, mode_switch, program_start or program_exit",
+                field
+            )));
         }
         let mask = b.exception.as_ref().map(exception_mask).transpose()?;
         let (exceptions, clear_exceptions) = if b.enabled == Some(false) { (None, mask) } else { (mask, None) };
@@ -1649,12 +1891,201 @@ async fn bp_add(State(s): State<AppState>, body: Bytes) -> ApiResult {
         return s.call_json(cmd, DEFAULT_TIMEOUT).await;
     }
     let addr = b.addr.ok_or_else(|| bad("missing 'addr' (or 'exception', 'mode_switch', 'program_start', 'program_exit')"))?;
+    let addr = with_process(addr, b.process)?;
     s.call_json(Cmd::AddBreakpoint { addr, once: b.once }, DEFAULT_TIMEOUT).await
+}
+
+/// `addr@process` for a breakpoint of a Windows 9x process given its
+/// id apart.
+fn with_process(addr: String, process: Option<String>) -> Result<String, ApiError> {
+    match process {
+        Some(_) if addr.contains('@') => Err(bad("the address names its process with @ already")),
+        Some(p) => Ok(format!("{}@{}", addr, p)),
+        None => Ok(addr),
+    }
 }
 
 async fn bp_remove(State(s): State<AppState>, Query(q): Query<BpBody>, body: Bytes) -> ApiResult {
     let b: BpBody = from_value(parse_body(&body)?)?;
-    s.call_json(Cmd::RemoveBreakpoint(q.addr.or(b.addr)), DEFAULT_TIMEOUT).await
+    // Without an address the request removes every breakpoint, so a
+    // process given alone is refused rather than read as "all".
+    let addr = match (q.addr.or(b.addr), q.process.or(b.process)) {
+        (None, Some(_)) => return Err(bad("process goes with addr")),
+        (addr, process) => addr.map(|a| with_process(a, process)).transpose()?,
+    };
+    s.call_json(Cmd::RemoveBreakpoint(addr), DEFAULT_TIMEOUT).await
+}
+
+async fn ov_list(State(s): State<AppState>) -> ApiResult {
+    s.call_json(Cmd::ListOverrides, DEFAULT_TIMEOUT).await
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct OverrideBody {
+    addr: Option<String>,
+    /// near (the default), far or none.
+    ret: Option<String>,
+    /// Bytes of arguments the function pops on return.
+    pop: Option<u32>,
+    /// Hex bytes the entry must hold for the override to fire.
+    code: Option<String>,
+    name: Option<String>,
+}
+
+async fn ov_add(State(s): State<AppState>, body: Bytes) -> ApiResult {
+    let b: OverrideBody = from_value(parse_body(&body)?)?;
+    let addr = b.addr.ok_or_else(|| bad("missing 'addr'"))?;
+    let ret = super::overrides::Ret::parse(b.ret.as_deref().unwrap_or("near")).map_err(bad)?;
+    let code = b.code.as_deref().map(hex_data).transpose()?.filter(|c| !c.is_empty());
+    let cmd = Cmd::AddOverride { addr, ret, pop: b.pop.unwrap_or(0), code, name: b.name };
+    s.call_json(cmd, DEFAULT_TIMEOUT).await
+}
+
+async fn ov_remove(
+    State(s): State<AppState>,
+    Query(q): Query<OverrideBody>,
+    body: Bytes,
+) -> ApiResult {
+    let b: OverrideBody = from_value(parse_body(&body)?)?;
+    s.call_json(Cmd::RemoveOverride(q.addr.or(b.addr)), DEFAULT_TIMEOUT).await
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct OverrideWrite {
+    addr: String,
+    hex: Option<String>,
+    base64: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CompleteBody {
+    /// Run the guest's own code instead.
+    #[serde(default)]
+    original: bool,
+    #[serde(default)]
+    memory: Vec<OverrideWrite>,
+    #[serde(default)]
+    registers: Map<String, Value>,
+    fpu: Option<Value>,
+    ret: Option<String>,
+    pop: Option<u32>,
+    #[serde(default)]
+    charge: u64,
+    resume: Option<bool>,
+    /// Wait for the stop that ends the resumed run, as `step` does.
+    #[serde(default)]
+    wait: bool,
+    timeout_ms: Option<u64>,
+}
+
+async fn ov_complete(State(s): State<AppState>, body: Bytes) -> ApiResult {
+    let b: CompleteBody = from_value(parse_body(&body)?)?;
+    let resume = b.resume.unwrap_or(true);
+    let effects = !b.memory.is_empty()
+        || !b.registers.is_empty()
+        || b.fpu.is_some()
+        || b.ret.is_some()
+        || b.pop.is_some()
+        || b.charge != 0;
+    if b.original && (effects || !resume) {
+        return Err(bad(
+            "original runs the guest's code: it takes no memory, registers, fpu, ret, pop, \
+             charge or resume",
+        ));
+    }
+    if b.wait && !resume {
+        return Err(bad("wait needs the machine to resume"));
+    }
+    let mut memory = Vec::new();
+    for w in b.memory {
+        let data = match (w.hex, w.base64) {
+            (Some(h), None) => hex_data(&h)?,
+            (None, Some(b64)) => base64::engine::general_purpose::STANDARD
+                .decode(b64.trim())
+                .map_err(|e| bad(format!("invalid base64: {}", e)))?,
+            _ => {
+                let error = format!("memory {}: provide exactly one of 'hex' or 'base64'", w.addr);
+                return Err(bad(error));
+            }
+        };
+        memory.push((w.addr, data));
+    }
+    let fpu = b
+        .fpu
+        .as_ref()
+        .map(super::overrides::FpuWrite::parse)
+        .transpose()
+        .map_err(|e| bad(format!("fpu: {e}")))?;
+    let ret = b.ret.as_deref().map(super::overrides::Ret::parse).transpose().map_err(bad)?;
+    let complete = super::overrides::Complete {
+        original: b.original,
+        memory,
+        registers: b.registers,
+        fpu,
+        ret,
+        pop: b.pop,
+        charge: b.charge,
+        resume,
+    };
+    let (reply, meta) = s.call(Cmd::CompleteOverride(complete), DEFAULT_TIMEOUT).await?;
+    let Reply::Json(v) = reply else { return Err(unexpected()) };
+    match meta.op {
+        Some(op) if b.wait => {
+            let timeout = b.timeout_ms.map_or(DEFAULT_TIMEOUT, Duration::from_millis);
+            finish_op(&s, op, meta.seq, timeout).await
+        }
+        _ => Ok(json_response(StatusCode::OK, v, &meta)),
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CallBody {
+    addr: String,
+    #[serde(default)]
+    far: bool,
+    #[serde(default)]
+    args: Vec<Value>,
+    #[serde(default)]
+    registers: Map<String, Value>,
+    bits: Option<u32>,
+    /// false: answer at once (202) with the operation.
+    wait: Option<bool>,
+    timeout_ms: Option<u64>,
+}
+
+async fn ov_call(State(s): State<AppState>, body: Bytes) -> ApiResult {
+    let b: CallBody = from_value(parse_body(&body)?)?;
+    let args = b
+        .args
+        .iter()
+        .map(|v| match v {
+            Value::Number(n) => n
+                .as_u64()
+                .and_then(|n| u32::try_from(n).ok())
+                .ok_or_else(|| bad("args: 32-bit unsigned numbers")),
+            Value::String(h) => super::parse_hex(h).map_err(bad),
+            _ => Err(bad("args: numbers or hex strings")),
+        })
+        .collect::<Result<Vec<u32>, ApiError>>()?;
+    let call = super::overrides::Call {
+        addr: b.addr,
+        far: b.far,
+        args,
+        registers: b.registers,
+        bits: b.bits,
+    };
+    let (Reply::Json(_), meta) = s.call(Cmd::Call(call), DEFAULT_TIMEOUT).await? else {
+        return Err(unexpected());
+    };
+    let op = meta.op.ok_or_else(unexpected)?;
+    if b.wait == Some(false) {
+        return Ok(json_response(StatusCode::ACCEPTED, json!({"ok": true}), &meta));
+    }
+    finish_op(&s, op, meta.seq, b.timeout_ms.map_or(DEFAULT_TIMEOUT, Duration::from_millis)).await
 }
 
 async fn wp_list(State(s): State<AppState>) -> ApiResult {
@@ -1740,6 +2171,10 @@ async fn awe32(State(s): State<AppState>) -> ApiResult {
     s.call_json(Cmd::Awe32, DEFAULT_TIMEOUT).await
 }
 
+async fn vga_dac(State(s): State<AppState>) -> ApiResult {
+    s.call_json(Cmd::VgaDac, DEFAULT_TIMEOUT).await
+}
+
 async fn exceptions(State(s): State<AppState>) -> ApiResult {
     s.call_json(Cmd::Exceptions, DEFAULT_TIMEOUT).await
 }
@@ -1751,7 +2186,7 @@ async fn win32(State(s): State<AppState>) -> ApiResult {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Win32Body {
-    /// The `win32_trace` level: `all`, `collapsed` or `off`.
+    /// The `windows_call_log` level: `all`, `collapsed` or `off`.
     trace: String,
 }
 
@@ -1773,12 +2208,232 @@ struct ToadForceCaptureBody {
     flips: Option<u32>,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DumpBody {
+    /// The folder to write in; made if it isn't there.
+    dir: String,
+    /// The files' name, without the extension ("dump" when left out).
+    name: Option<String>,
+    /// Linear ranges to keep, "START-END" in hex.
+    #[serde(default)]
+    ranges: Vec<String>,
+}
+
+/// Write the running address space and the registers to files.
+async fn mem_dump(State(s): State<AppState>, body: Bytes) -> ApiResult {
+    let b: DumpBody = from_value(parse_body(&body)?)?;
+    if b.dir.is_empty() {
+        return Err(bad("a dir is needed"));
+    }
+    let name = b.name.unwrap_or_else(|| "dump".into());
+    let cmd = Cmd::DumpMemory { dir: b.dir, name, ranges: b.ranges };
+    s.call_json(cmd, s.shared.file_timeout).await
+}
+
+/// An entry to capture: its address, or the address and its own limit.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum CaptureEntry {
+    Addr(String),
+    Limited {
+        addr: String,
+        max: u32,
+    },
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CaptureBody {
+    dir: String,
+    entries: Vec<CaptureEntry>,
+    /// Only where CR3 is this (hex).
+    cr3: Option<String>,
+    max_per_entry: Option<u32>,
+    /// At most `u32::MAX`, the largest number a record can carry.
+    max_total: Option<u32>,
+    stack_bytes: Option<u32>,
+    #[serde(default)]
+    ranges: Vec<String>,
+}
+
+/// The most bytes of stack a capture copies.
+const MAX_STACK_BYTES: u32 = 64 * 1024;
+
+async fn capture_post(State(s): State<AppState>, body: Bytes) -> ApiResult {
+    let b: CaptureBody = from_value(parse_body(&body)?)?;
+    let stack_bytes = b.stack_bytes.unwrap_or(256);
+    if stack_bytes > MAX_STACK_BYTES {
+        return Err(bad(format!("stack_bytes: at most {MAX_STACK_BYTES}")));
+    }
+    let entries = b
+        .entries
+        .into_iter()
+        .map(|e| match e {
+            CaptureEntry::Addr(addr) => (addr, None),
+            CaptureEntry::Limited { addr, max } => (addr, Some(max)),
+        })
+        .collect();
+    let plan = super::CapturePlan {
+        dir: b.dir,
+        entries,
+        cr3: b.cr3,
+        max_per_entry: b.max_per_entry.unwrap_or(1000),
+        max_total: b.max_total.map_or(1_000_000, u64::from),
+        stack_bytes,
+        ranges: b.ranges,
+    };
+    s.call_json(Cmd::CaptureArm(plan), s.shared.file_timeout).await
+}
+
+async fn capture_get(State(s): State<AppState>) -> ApiResult {
+    s.call_json(Cmd::CaptureStatus, DEFAULT_TIMEOUT).await
+}
+
+async fn capture_delete(State(s): State<AppState>) -> ApiResult {
+    s.call_json(Cmd::CaptureDisarm, DEFAULT_TIMEOUT).await
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CoveragePost {
+    enabled: Option<bool>,
+    #[serde(default)]
+    clear: bool,
+    /// Record only while CR3 holds this, hex (with `enabled` true).
+    cr3: Option<String>,
+}
+
+async fn coverage_post(State(s): State<AppState>, body: Bytes) -> ApiResult {
+    let b: CoveragePost = from_value(parse_body(&body)?)?;
+    let cr3 = match b.cr3.as_deref() {
+        Some(_) if b.enabled != Some(true) => return Err(bad("cr3: with \"enabled\": true")),
+        Some(cr3) => Some(
+            super::pm::parse_hex(cr3).map_err(|_| bad("cr3: a page directory's address, hex"))?
+                & !0xFFF,
+        ),
+        None => None,
+    };
+    let cmd = Cmd::CoverageSet {
+        enabled: b.enabled,
+        clear: b.clear,
+        cr3,
+    };
+    s.call_json(cmd, DEFAULT_TIMEOUT).await
+}
+
+async fn coverage_delete(State(s): State<AppState>) -> ApiResult {
+    let cmd = Cmd::CoverageSet {
+        enabled: Some(false),
+        clear: true,
+        cr3: None,
+    };
+    s.call_json(cmd, DEFAULT_TIMEOUT).await
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CoverageQuery {
+    /// A real-mode segment, hex: the 64 KB at it, with CS:IP.
+    seg: Option<String>,
+    /// Linear addresses, hex: `START-END` (END included).
+    lin: Option<String>,
+    /// Where to go on from, hex: a reply's `next`.
+    from: Option<String>,
+    /// The most entries or ranges in the reply.
+    limit: Option<usize>,
+    /// `entries` (the default) or `ranges`.
+    format: Option<String>,
+}
+
+/// How many entries or ranges a coverage reply holds unless asked, and
+/// at most (as many as the trace's ring).
+const COVERAGE_LIMIT: usize = 100_000;
+const COVERAGE_LIMIT_MAX: usize = 1_000_000;
+
+async fn coverage_get(State(s): State<AppState>, Query(q): Query<CoverageQuery>) -> ApiResult {
+    use super::coverage::{CoverageFilter, CoverageFormat};
+    use super::pm::parse_hex;
+    let mut filter = match (q.seg.as_deref(), q.lin.as_deref()) {
+        (Some(_), Some(_)) => return Err(bad("seg or lin, not both")),
+        (Some(seg), None) => match parse_hex(seg) {
+            Ok(seg) if seg <= 0xFFFF => CoverageFilter::segment(seg as u16),
+            _ => return Err(bad("seg: a real-mode segment, hex, as 1234")),
+        },
+        (None, Some(lin)) => match lin
+            .split_once('-')
+            .map(|(a, b)| (parse_hex(a), parse_hex(b)))
+        {
+            Some((Ok(from), Ok(end))) if from <= end => CoverageFilter {
+                from,
+                to: u64::from(end) + 1,
+                seg: None,
+            },
+            _ => return Err(bad("lin: START-END, hex, as 85000-8FFFF")),
+        },
+        (None, None) => CoverageFilter::ALL,
+    };
+    if let Some(from) = q.from.as_deref() {
+        let from =
+            parse_hex(from).map_err(|_| bad("from: a linear address, hex, as a reply's next"))?;
+        filter.from = filter.from.max(from);
+    }
+    let format = match q.format.as_deref() {
+        None | Some("entries") => CoverageFormat::Entries,
+        Some("ranges") => CoverageFormat::Ranges,
+        Some(_) => return Err(bad("format: entries or ranges")),
+    };
+    let limit = match q.limit {
+        Some(0) => return Err(bad("limit: at least 1")),
+        Some(limit) if limit > COVERAGE_LIMIT_MAX => return Err(bad("limit: at most 1000000")),
+        limit => limit.unwrap_or(COVERAGE_LIMIT),
+    };
+    let (Reply::Coverage(page), meta) = s
+        .call(
+            Cmd::CoverageGet {
+                filter,
+                format,
+                limit,
+            },
+            DEFAULT_TIMEOUT,
+        )
+        .await?
+    else {
+        return Err(unexpected());
+    };
+    // Serialized there too, as `trace_get` does: a million entries are
+    // tens of MB of JSON, too long a wait for one of the runtime's two
+    // workers.
+    let req = current_req();
+    tokio::task::spawn_blocking(move || json_response_to(StatusCode::OK, page.json(), &meta, req))
+        .await
+        .map_err(|e| ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))
+}
+
 async fn toadforce_capture(State(s): State<AppState>, body: Bytes) -> ApiResult {
     let b: ToadForceCaptureBody = from_value(parse_body(&body)?)?;
     let cmd = Cmd::ToadForceCapture {
         path: b.path,
         flips: b.flips.unwrap_or(1),
     };
+    s.call_json(cmd, DEFAULT_TIMEOUT).await
+}
+
+async fn win9x(State(s): State<AppState>) -> ApiResult {
+    s.call_json(Cmd::Win9x, DEFAULT_TIMEOUT).await
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Win9xResolveQuery {
+    /// A linear address (`lin:` or `SEL:OFF`), or `MODULE+OFFSET`.
+    addr: String,
+    /// The process's id; the current process when left out.
+    process: Option<String>,
+}
+
+async fn win9x_resolve(State(s): State<AppState>, Query(q): Query<Win9xResolveQuery>) -> ApiResult {
+    let cmd = Cmd::Win9xResolve { addr: q.addr, process: q.process };
     s.call_json(cmd, DEFAULT_TIMEOUT).await
 }
 
@@ -2233,26 +2888,39 @@ REQUESTS AND THE JOURNAL
   Entry types: started, resumed, paused, program_started, program_exited,
   op_failed, input_queued, input_delivered, input_cleared, memory_written,
   registers_written, breakpoint_set, breakpoint_removed, watchpoint_set,
-  watchpoint_removed, break_on, drive_mounted, drive_unmounted,
+  watchpoint_removed, override_set, override_removed, override_completed,
+  break_on, drive_mounted, drive_unmounted,
   images_swapped, shared_synced, state_saved, state_loaded, debugger_reset,
-  speed_changed, fps_cap_changed, settings_window, host_input, shutdown
-  (always last).
+  speed_changed, fps_cap_changed, settings_window, host_input, wait_met,
+  shutdown (always last).
 
 STATUS / SCREEN
   GET  /api/status                         emulator state, CS:IP, video mode, trace fill, fps, speed,
                                            and the journal: seq, first_seq, state_seq, stop, op,
-                                           quiescent, instance
+                                           quiescent, instance. audio.peak is the loudest sample since
+                                           the last ?reset_peak=true, which returns it and then sets
+                                           it back to 0; a plain read leaves it as it is
   GET  /api/stats                          execution speed (MIPS) and decode-cache hit rate, per ~1 s;
                                            frame, per 1/4 s: the Stats page's numbers and emulated_speed
                                            (emulated s per wall s, full speed while near 1); fps the
                                            program draws; cpu_use is the percent of one host core the
-                                           main thread is busy; audio_driver; frame_times: longest
-                                           frame and percentiles over the last 1024 frames, in ms;
+                                           main thread is busy; audio_driver; voodoo_renderer
+                                           (opengl or software, what draws the 3dfx card now);
+                                           frame_times: longest frame and percentiles over the last
+                                           1024 frames, in ms;
                                            fps_cap: the frames through the frame rate cap (shown),
                                            those it held, those late for their turn, the times its
                                            turns started again from a late one (reanchors), and
                                            dropped_ms, the time held frames waited for that
                                            (features has "fps_cap_stats")
+                                           win32_calls: the program's calls of system functions
+                                           (calls), and since the emulator started, the built-in
+                                           ones made with file mappings and the sweeps of them
+                                           after a call, those the log's trace saw and those whose
+                                           return address it read apart from their arguments,
+                                           and the asynchronous reads of the keyboard and the
+                                           mouse (device_reads) and those that read the devices
+                                           first (device_polls) (features has "win32_call_stats")
   GET  /api/underruns                      the sound device's underruns: audio_driver (what played:
                                            never measure on dummy), events (stretches of dry
                                            checks), dry_checks, and the last 32 with the time since
@@ -2281,6 +2949,15 @@ STATUS / SCREEN
                                            mono (MDA/Hercules attributes), and the cursor
                                            of the active display page
                                            (features has "screen_attrs")
+  GET  /api/frame/hash                     the picture's hash, as wait_frame compares it:
+                                           SHA-256 of the unscaled picture without cursors,
+                                           blinking text shown; with width, height, mode
+  GET  /api/vga/dac                        the VGA DAC's 256 entries ("RRGGBB", bits 6 or 8),
+                                           mask, read_index (3C9h reads) and write_index
+                                           (writes), the component they share, state (what
+                                           3C7h reads), adapter; reads move no index;
+                                           "present":false without a DAC (EGA, CGA, ...)
+                                           (features has "vga_dac")
   GET  /api/log[?since_ms=&limit=&grep=&format=text]   emulator log lines, each with its
                                            number n, the journal's last entry "at", and the
                                            request that wrote it ("cause"); the
@@ -2310,13 +2987,33 @@ INPUT  (append ?wait=false to return immediately instead of after delivery)
                          or {"scancode":30, "ascii":97}
   POST /api/input/type   {"text":"dir\n", "delay_ms":0}
   POST /api/input/mouse  {"action":"move|down|up|click", "x":320, "y":200, "dx":0, "dy":0,
-                          "button":"left|right|middle", "coords":"screen|virtual"}
+                          "button":"left|right|middle", "coords":"screen|virtual",
+                          "hold_ms":50, "settle_ms":50}
                          screen coords = pixels of the screenshot (default)
+                         a click or down that moves waits settle_ms before the press
   POST /api/input/wait   {"ms":500}
   POST /api/input/batch  [{"type":"type","text":"cd games\n"},{"type":"wait","ms":300},
                           {"type":"key","key":"f1"}]
                          A field an event doesn't have gets 400 and queues nothing.
+                         {"type":"swap","drive":"D"}: the next image in that drive's
+                         list (every drive's without "drive"), as /api/drive/swap,
+                         at its place in the batch
+                         {"type":"next_disc"}: Ctrl+F4 as a player presses it,
+                         which finds the other discs of a set or opens a
+                         window to pick one (not in deterministic mode)
+                         Waits for the machine, each with "timeout_ms" (60000) and "label":
+                         {"type":"wait_address","lin":"0001A2B0","code":"55 8B EC"}
+                         {"type":"wait_text","text":"Press any key","row":24}
+                         {"type":"wait_mode"}  {"type":"wait_frame","hash":"<24 hex>"}
+                         {"type":"wait_mode","width":800,"height":600}  (that size, or at once)
+                         {"type":"wait_poll","device":"keyboard|mouse"}
+                         A timeout fails the request: "error":"wait_timeout: ..."
   DELETE /api/input      clear pending queued input ("cancelled": the input operations)
+  POST /api/host/pad     {"held":["select","start"]}  plug in an SDL virtual gamepad on
+                         the host and hold these inputs ([gamepad] names), the rest let go
+  DELETE /api/host/pad   unplug it; docs/llm-debugging.md ("A host gamepad")
+  POST /api/host/keys    {"held":["Left Alt","F11"]}  the host's keyboard holds these keys
+                         (SDL scan code names), the rest let go; hotkeys too
 
 EXECUTION CONTROL
   resume, step, step_over, run, reboot and reboot_shell start an operation
@@ -2326,6 +3023,11 @@ EXECUTION CONTROL
   POST /api/control/resume   {"until":"1234:0100"}   (optional temporary breakpoint)
                              {"until_ms":5000}       with --deterministic: pause when
                                                      emulated time reaches 5000 ms
+                             {"until_wait":"title","after_ms":500}
+                                                     with --deterministic: pause 500 ms
+                                                     after the queued wait labelled
+                                                     "title" is met (reason "wait"),
+                                                     or as it times out
   POST /api/control/step     {"count":1}             returns registers after stepping
   POST /api/control/step_over                        step, but run a CALL, INT, LOOP or
                                                      REP string instruction to the next one
@@ -2355,6 +3057,11 @@ EXECUTION CONTROL
   GET  /api/registers        PUT /api/registers {"ax":"1234","flags":"0202"}
   GET  /api/registers/fpu    the x87 words and ST(0)-ST(7), MM0-MM7 with MMX,
                              XMM0-XMM7 and MXCSR with SSE
+  PUT  /api/registers/fpu {"push":[1.5]}   change the x87 FPU, in this order:
+                             "control", "status" (with TOP), "tag", "top",
+                             "pop":N, "push":[v,...] (the last is ST(0)),
+                             "st":{"1":v}; v is 20 hex digits (80 bits) or a
+                             JSON number (a double)
   GET  /api/memory?addr=DS:SI&len=256[&format=hex|json|base64|raw]
                              hex (the default): a text dump; raw: the bytes;
                              json: {"addr","len","hex":"41 1F"}; base64:
@@ -2369,6 +3076,36 @@ EXECUTION CONTROL
                              whole or not at all (400 when a byte is on an unmapped
                              page); a page in the built-in Windows's page file is
                              read and written there and stays there ("page_file")
+  POST /api/memory/dump {"dir":"D:/work","name":"dump","ranges":["400000-4FFFFF"]}
+                             write every page the running address space maps
+                             (the page tables, or flat memory with paging off)
+                             to dir/name.bin, and its ranges and the registers
+                             to dir/name.json; ranges keeps only the pages that
+                             overlap them. Replies with the files and their size
+  GET/POST/DELETE /api/capture  entry capture: POST {"dir":"D:/cap","entries":
+                             ["401000",{"addr":"402000","max":5}],"cr3":"1234000",
+                             "max_per_entry":1000,"max_total":1000000,
+                             "stack_bytes":256,"ranges":[...]} writes a dump
+                             (base.json, base.bin) and records each entry it
+                             reaches to captures.bin, without stopping: the
+                             registers, the stack and the memory written since
+                             the last. GET: armed, captures, bytes, stopped.
+                             DELETE ends it and writes capture.json. Paused only
+                             in deterministic mode (409)
+  GET/POST/DELETE /api/coverage  code coverage: POST {"enabled":true,"clear":true}
+                             records each instruction that runs (on the
+                             interpreter), by linear address, ["cr3":"1234000"]
+                             only while CR3 holds it (turned on without it,
+                             every process); {"enabled":false} stops, keeping
+                             what it has; DELETE stops and clears.
+                             Paused only in deterministic mode (409).
+                             GET[?seg=SEG|lin=START-END][&format=entries|ranges]
+                             [&limit=100000, at most 1000000][&from=LIN]: enabled,
+                             cr3, executed, instructions, pages, full, skipped,
+                             matched, then entries ({lin, len, hits}, starting in
+                             the window, with cs_ip for seg=: the 64 KB at SEG)
+                             or ranges ({lin, len}: runs of the window's bytes
+                             that ran); truncated and next (pass it as from)
   GET  /api/disasm?addr=CS:IP&count=20[&format=json]   json: "lines" and "rows"
                                            ({label, phys, bytes, asm, len, current, breakpoint})
                   a lin: or phys: address decodes as the running code does (32-bit
@@ -2385,6 +3122,31 @@ EXECUTION CONTROL
                   Both are kept by physical address ("1F2A0"), and on a page of a Win32
                   program's own memory, which its page file moves, by linear address
                   in that address space ("lin:00A30100")
+                  {"addr":"lin:00401000","process":"FFFEE7A7"} or "lin:00401000@FFFEE7A7":
+                  a breakpoint in a booted Windows 9x's process (see /api/win9x), kept
+                  by linear address, that stops only while that process is current;
+                  the address can be MODULE+OFFSET ("NOTEPAD.EXE+10CC")
+  GET/POST/DELETE /api/overrides   {"addr":"1234:0100","ret":"near","pop":4,
+                  "code":"55 8B EC","name":"rand"}: stop at that entry, before its
+                  instruction, with reason "override" ({"override":{addr,name,ret,
+                  pop,depth},"clock"}) for a client to run the function; "code" arms
+                  it only while the entry holds those bytes. Kept as breakpoints are
+  POST /api/overrides/complete {"memory":[{"addr":"DS:0100","hex":"01 02"}],
+                  "registers":{"ax":"1234"},"fpu":{...},"charge":N}  apply the
+                  function's effect: the writes, the registers (segments loaded as
+                  MOV loads them), the FPU (as PUT /api/registers/fpu), then the
+                  return ("ret"/"pop" override the override's; "ret":"none" pops
+                  nothing and takes CS:EIP from "registers"); "charge" lets N clock
+                  counts pass. All or nothing (400). Resumes ("resume":false stays
+                  paused at the return); "wait":true waits for the next stop.
+                  {"original":true} runs the guest's code instead
+  POST /api/overrides/call {"addr":"CS:2345","args":[1,"FF"],"far":false,
+                  "registers":{...},"bits":16}  from a stop: push the args (the first
+                  next to the return address) and a return to CS:EIP, run the
+                  function, and stop when it returns there with the stack above
+                  it ("call_return", {"call":{id,depth}}; ESP is put back as before
+                  the call). Waits like step; a stop before the return (an override
+                  inside, a breakpoint) answers first. Calls nest.
   GET  /api/ivt              interrupt vector table (real mode)
   Addresses: SEG:OFF (in protected mode SEL:OFF32 through the GDT/LDT; register
   names like CS:EIP, DS:ESI), lin:ADDR (through the page tables), phys:ADDR or ADDR.
@@ -2412,13 +3174,13 @@ BUILT-IN WINDOWS
                              threads (state, wait objects and timeout, CS:EIP, ESP,
                              TIB, last error, priority, suspend count) and its handles
                              (object kind, state, name, reference count); "trace",
-                             the win32_trace level; "page_file", its size and counts
+                             the windows_call_log level; "page_file", its size and counts
   GET  /api/win32/page_file[?limit=1000]
                              the pages of the running address space that are in the
                              page file, as ranges {"addr","pages","zeros"}; "zeros":
                              pages of zeros with no contents kept there
                              (features has "page_file" when this is there)
-  POST /api/win32 {"trace":"all"}   set the win32_trace level (all, collapsed or off)
+  POST /api/win32 {"trace":"all"}   set the windows_call_log level (all, collapsed or off)
                              until the emulator stops; the reply is GET's
   GET  /api/win32/ddraw      DirectDraw's display mode and surfaces: interfaces (the
                              addresses the log shows), size, pixel format, caps,
@@ -2427,6 +3189,16 @@ BUILT-IN WINDOWS
                              a surface's pixels as PNG (?format=raw: RGB24);
                              ?keyed=true makes what its source blit key matches
                              transparent
+
+BOOTED WINDOWS 95 AND 98
+  GET  /api/win9x            a booted Windows 95 or 98's processes, read from KERNEL32's
+                             structures: id, pdb, name, path, Win16 task, memory context,
+                             parent, threads, whether it is current, and its modules
+                             (name, path, base, size, entry); "found":false and "error"
+                             when no Windows 9x is found (yet)
+  GET  /api/win9x/resolve?addr=lin:00401234[&process=ID]
+                             the module of the process (the current one by default)
+                             that holds the address, and the offset in it
 
 MEMORY HEATMAP
   GET  /api/heat             the address ranges written in about the last second, while
@@ -2452,24 +3224,29 @@ DRIVES
                    .bin); an image's type is found from the image unless
                    given.
                    "images":["disk2.img",...] adds images to step through.
+                   "overlay":"/abs/up" leaves the folder or image as it
+                   is: the drive's changes go to /abs/up (-overlay DIR).
                    Replacing closes that drive's open files; with no options
                    a remount keeps the drive's type and label.
-  POST   /api/drive/swap                           next image in every drive; a booted
+  POST   /api/drive/swap                           next image in every drive
+                   mounted from a list of images (Ctrl+F4); a booted
                    system's CD made from a host folder is made again
   POST   /api/drive/sync                           copy what a booted system changed on
                    the disks of shared host folders into them (no deletions)
-                   mounted from a list of images (Ctrl+F4)
   DELETE /api/drive/D                              unmount (not C: or Z:)
+  A mount, swap or sync answers when it is done, for up to 10 minutes.
 
 SAVE STATES
-  POST   /api/state/save {"path":"/tmp/keen.state"}  save the machine to a file
+  POST   /api/state/save {"path":"/tmp/keen.state"}  save the machine to a file;
+                   answers once it is written, as a load answers once
+                   it is done, for up to 10 minutes
   POST   /api/state/load {"path":"/tmp/keen.state"}  load one: its hardware
                    settings (memsize too), then the machine and its
                    drives. Breakpoints and watchpoints stay. The speed
                    stays this machine's (--cycles, or the last
                    /api/speed), except with --deterministic. A booted
-                   system's disk copy goes into the image this machine
-                   has in the drive, not the one the state names.
+                   system's disk goes only into the file that the saving
+                   run wrote to (else the load fails).
                    "differences" lists the hardware settings, memory
                    size, drives, folders, images, files and deterministic
                    start time that differed from this machine's, if any.
@@ -2483,7 +3260,7 @@ SAVE STATES
                    is refused (409, "differences", nothing loaded) unless
                    the state's hardware settings, media and deterministic
                    start time match this machine's. It clears breakpoints,
-                   watchpoints, break_on stops, run-to targets, queued
+                   watchpoints, overrides, break_on stops, run-to targets, queued
                    input, held keys and an until_ms, cancels the
                    operations under way (409 to their waits), stays
                    paused, and lists what it cleared in "debugger_reset".
@@ -2508,6 +3285,16 @@ SAVE STATES
                    in /abs/copy too, and the load leaves C: mounted from
                    it. 400 for a drive the state hasn't as a folder,
                    a path that isn't a folder, or a drive named twice.
+                   A save copies each folder drive's overlay folder
+                   beside the state (a.C.overlay for a.state): copy them
+                   together. A load puts the copy in a new folder of its
+                   own run, never in the folder the state records, or
+                   with "overlays":{"C":"/abs/up"} in /abs/up, which is
+                   made if it isn't there and must be empty or hold the
+                   same files. "overlays" in the reply says where each
+                   went. 400 for a copy that is gone or changed since the
+                   save, or a folder that holds other files. With a state
+                   that has no copy, "overlays" takes /abs/up as it is.
 
 SPEED
   POST   /api/speed {"cycles":"auto"}   the CPU speed, as `cycles` takes it
@@ -2553,7 +3340,7 @@ mod tests {
         let mut stream = std::net::TcpStream::connect(addr).unwrap();
         // A server that never answers fails the test instead of hanging it.
         stream.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
-        let request = format!("GET {path} HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n");
+        let request = format!("GET {path} HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n\r\n");
         stream.write_all(request.as_bytes()).unwrap();
         let mut response = String::new();
         stream.read_to_string(&mut response).unwrap();
@@ -2602,13 +3389,21 @@ mod tests {
         let addr = super::spawn(addr, tx, Arc::new(Shared::new(std::time::Instant::now()))).unwrap();
         std::thread::spawn(move || {
             for req in rx {
-                let status = matches!(req.cmd, Cmd::Status);
-                let _ = req.reply.send(Answer { reply: Reply::Json(json!({"status": status})), meta: Meta::default() });
+                let (status, reset) = match req.cmd {
+                    Cmd::Status { reset_peak } => (true, reset_peak),
+                    _ => (false, false),
+                };
+                let reply = Reply::Json(json!({"status": status, "reset_peak": reset}));
+                let _ = req.reply.send(Answer { reply, meta: Meta::default() });
             }
         });
         let response = get(addr, "/api/status");
         assert!(response.starts_with("HTTP/1.1 200"), "{response}");
         assert!(response.contains(r#""status":true"#), "{response}");
+        // A plain read leaves the audio peak; only the parameter resets it.
+        assert!(response.contains(r#""reset_peak":false"#), "{response}");
+        let response = get(addr, "/api/status?reset_peak=true");
+        assert!(response.contains(r#""reset_peak":true"#), "{response}");
     }
 
     #[test]

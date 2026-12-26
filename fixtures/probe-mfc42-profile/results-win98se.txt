@@ -1,0 +1,16 @@
+missing=71
+created=1
+bytes=1 value=00000007
+bytes=2 value=00000607
+bytes=3 value=00050607
+bytes=4 value=04050607
+bytes=5 value=0000004f
+present=42
+text=14131 binary=42
+class name=Afx:400000:3
+style=3 cursor=0 brush=0 icon=0 defproc=1
+reuse=1 name=Afx:400000:8
+full name=1
+full style=11 cursor=1 brush=1 icon=1
+repeated=1
+done

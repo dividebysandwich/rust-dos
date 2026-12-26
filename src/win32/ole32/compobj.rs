@@ -9,19 +9,33 @@
 //! didn't initialize COM may use it while another thread of its process
 //! is in the multithreaded apartment.
 //!
-//! Marshalling stays in the process: CoMarshalInterface writes the
-//! interface pointer itself to the stream, holding a reference, and
-//! CoUnmarshalInterface reads it back and queries it for the interface
-//! asked for. The threads share the object directly, with no proxy, so
-//! calls aren't moved to the object's apartment.
+//! CoMarshalInterface exports the interface (rpc.rs) and writes the
+//! export's id to the stream. CoUnmarshalInterface gives a thread of the
+//! object's apartment the object itself. Another thread gets a proxy
+//! when the object is of a single-threaded apartment, as InstallShield
+//! 6's engine has its user interface object made in a thread of its own
+//! and calls it from the thread that copies the files: the methods run
+//! in the object's thread when it next gets messages, as on Windows, so
+//! the windows they make are that thread's and are painted while the
+//! other works. An object of the multithreaded apartment, or of an
+//! interface with no type library or proxy/stub DLL to copy its calls,
+//! is called directly by any thread of its process.
+//!
+//! Wine's compobj.c is under the LGPL 2.1 or later: Copyright 1995 Martin
+//! von Loewis, Copyright 1998 Justin Bradford, Copyright 1999 Francis
+//! Beaudet, Copyright 1999 Sylvain St-Germain, Copyright 2002 Marcus
+//! Meissner, Copyright 2004 Mike Hearn, Copyright 2005-2006 Robert Shearman
+//! (for CodeWeavers).
 
-use super::{CLSCTX_INPROC, calls, state};
+use super::{calls, state};
 use crate::cpu::Cpu;
 use crate::win32::com::{
-    self, CO_E_NOTINITIALIZED, E_INVALIDARG, E_OUTOFMEMORY, Guid, IID_ICLASSFACTORY,
+    self, CO_E_NOTINITIALIZED, E_HANDLE, E_INVALIDARG, E_OUTOFMEMORY, Guid, IID_ICLASSFACTORY,
     REGDB_E_CLASSNOTREG, S_FALSE, S_OK,
 };
+use crate::win32::kernel32;
 use crate::win32::registry::{self, HKEY_CLASSES_ROOT};
+use crate::win32::stubs;
 use crate::win32::task::{Next, Task};
 use crate::win32::user32::{current_pid, current_tid};
 
@@ -126,6 +140,15 @@ pub fn initialized(cpu: &mut Cpu) -> bool {
         || apartments.iter().any(|a| a.pid == pid && a.multithreaded)
 }
 
+/// Whether the thread `tid` is in a single-threaded apartment, which
+/// the calls other threads make to its objects have to go to.
+pub fn single_threaded(cpu: &mut Cpu, tid: u32) -> bool {
+    com_state(cpu)
+        .apartments
+        .iter()
+        .any(|a| a.tid == tid && !a.multithreaded)
+}
+
 /// Whether the running thread is in its process's multithreaded
 /// apartment: it joined it with CoInitializeEx, or it never initialized
 /// COM and the process has one.
@@ -187,7 +210,8 @@ pub fn ole_initialize(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 }
 
 /// CoUninitialize: the last one ends the thread's apartment, revoking
-/// the class objects registered in it.
+/// the class objects registered in it and, for a single-threaded one,
+/// disconnecting the objects it exported (rpc.rs).
 pub fn co_uninitialize(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     let tid = current_tid(cpu);
     let com = com_state(cpu);
@@ -198,13 +222,17 @@ pub fn co_uninitialize(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     if com.apartments[i].count > 0 {
         return Some(0);
     }
-    com.apartments.remove(i);
+    let apartment = com.apartments.remove(i);
     com.ps_classes.retain(|p| p.tid != tid);
-    let (revoked, kept) = std::mem::take(&mut com.registered)
+    let (revoked, kept): (Vec<_>, Vec<_>) = std::mem::take(&mut com.registered)
         .into_iter()
         .partition(|r| r.tid == tid);
     com.registered = kept;
-    release_all(cpu, 0, revoked.iter().map(|r| r.object))
+    let mut objects: Vec<u32> = revoked.iter().map(|r| r.object).collect();
+    if !apartment.multithreaded {
+        objects.extend(super::rpc::apartment_ended(cpu));
+    }
+    release_all(cpu, 0, objects.into_iter())
 }
 
 /// OleUninitialize.
@@ -213,6 +241,136 @@ pub fn ole_uninitialize(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         a.ole = a.ole.saturating_sub(1);
     }
     co_uninitialize(cpu, args)
+}
+
+/// CoDisconnectObject(object, reserved): the object's exports to other
+/// processes go (rpc.rs), and with them COM's references to it, as
+/// Windows drops its stub manager. Windows returns S_OK for an object it
+/// never exported, as for one it did. Wine first asks the object for
+/// IMarshal and leaves the work to its DisconnectObject; objects that
+/// marshal themselves aren't exported here, so that step isn't taken.
+pub fn co_disconnect_object(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let &[object, _reserved] = args else {
+        unreachable!()
+    };
+    if object == 0 {
+        return Some(E_INVALIDARG);
+    }
+    let released = super::rpc::disconnect(cpu, object);
+    release_all(cpu, S_OK, released.into_iter())
+}
+
+/// CoLockObjectExternal(object, lock, last_unlock_releases): a strong
+/// lock on the object, which keeps it alive for its clients, taken or
+/// let go of, as Windows counts them in the object's stub manager. Here
+/// each lock is a reference to the object's export as IUnknown, which
+/// the Running Object Table holds too (rpc.rs `hold`), and the export
+/// counts the locks apart from its other references, so an unlock lets
+/// go of a lock's reference only. The export holds a reference of COM's
+/// to the object. An object with IExternalConnection is told of each
+/// lock: AddConnection(EXTCONN_STRONG, 0) or
+/// ReleaseConnection(EXTCONN_STRONG, 0, last_unlock_releases). Letting
+/// go of the last lock releases its reference only with
+/// `last_unlock_releases`; without it the object stays held until
+/// CoDisconnectObject, or until a later lock's last unlock releases it.
+/// Letting go of a lock the object hasn't got returns S_OK and does
+/// nothing.
+pub fn co_lock_object_external(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let &[object, lock, last_unlock_releases] = args else {
+        unreachable!()
+    };
+    if object == 0 {
+        return Some(E_INVALIDARG);
+    }
+    let (mut add_ref, mut release) = (false, false);
+    if lock != 0 {
+        add_ref = super::rpc::lock(cpu, object);
+    } else {
+        match super::rpc::unlock(cpu, object, last_unlock_releases != 0) {
+            super::rpc::Unlock::NotLocked => return Some(S_OK),
+            super::rpc::Unlock::Unlocked => {}
+            super::rpc::Unlock::Released => release = true,
+        }
+    }
+    let vars = vec![
+        calls::LOCK,
+        object,
+        lock,
+        last_unlock_releases,
+        add_ref as u32,
+        release as u32,
+    ];
+    calls::start(cpu, vars, L_SCRATCH)
+}
+
+/// CoLockObjectExternal's variables: the object, the arguments, and
+/// whether COM's reference to the object is added or released.
+const L_OBJECT: usize = 1;
+const L_LOCK: usize = 2;
+const L_LAST: usize = 3;
+const L_ADD_REF: usize = 4;
+const L_RELEASE: usize = 5;
+/// Its scratch space: IID_IExternalConnection and the interface.
+const L_IID: u32 = 0;
+const L_CONNECTION: u32 = 16;
+const L_SCRATCH: u32 = 20;
+
+/// IID_IExternalConnection, {00000019-0000-0000-C000-000000000046}.
+const IID_IEXTERNALCONNECTION: Guid = Guid::new(0x19, 0, 0, [0xC0, 0, 0, 0, 0, 0, 0, 0x46]);
+/// IExternalConnection's methods by their places.
+const ADD_CONNECTION: u32 = 3;
+const RELEASE_CONNECTION: u32 = 4;
+const EXTCONN_STRONG: u32 = 1;
+
+/// CoLockObjectExternal's steps: COM's AddRef, the object's
+/// IExternalConnection told and released, then COM's Release.
+pub fn lock_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
+    let s = t.scratch;
+    let object = t.var(L_OBJECT);
+    match t.step {
+        0 => match super::method(cpu, object, ADD_REF) {
+            Some(add_ref) if t.var(L_ADD_REF) != 0 => Next::call(add_ref, &[object], 1),
+            _ => Next::call(0, &[], 1),
+        },
+        1 => {
+            let Some(qi) = super::method(cpu, object, QUERY_INTERFACE) else {
+                return Next::call(0, &[], 4);
+            };
+            IID_IEXTERNALCONNECTION.write(cpu, s + L_IID);
+            cpu.bus.guest_write_32(s + L_CONNECTION, 0);
+            Next::call(qi, &[object, s + L_IID, s + L_CONNECTION], 2)
+        }
+        2 => {
+            let connection = cpu.bus.guest_read_32(s + L_CONNECTION);
+            if value & 0x8000_0000 != 0 || connection == 0 {
+                return Next::call(0, &[], 4);
+            }
+            if t.var(L_LOCK) != 0 {
+                match super::method(cpu, connection, ADD_CONNECTION) {
+                    Some(m) => Next::call(m, &[connection, EXTCONN_STRONG, 0], 3),
+                    None => Next::call(0, &[], 3),
+                }
+            } else {
+                let last = t.var(L_LAST);
+                match super::method(cpu, connection, RELEASE_CONNECTION) {
+                    Some(m) => Next::call(m, &[connection, EXTCONN_STRONG, 0, last], 3),
+                    None => Next::call(0, &[], 3),
+                }
+            }
+        }
+        3 => {
+            let connection = cpu.bus.guest_read_32(s + L_CONNECTION);
+            match super::method(cpu, connection, RELEASE) {
+                Some(release) => Next::call(release, &[connection], 4),
+                None => Next::call(0, &[], 4),
+            }
+        }
+        4 => match super::method(cpu, object, RELEASE) {
+            Some(release) if t.var(L_RELEASE) != 0 => Next::call(release, &[object], 5),
+            _ => Next::Done(S_OK),
+        },
+        _ => Next::Done(S_OK),
+    }
 }
 
 /// Call Release on each of `objects`, then return `value`.
@@ -253,6 +411,61 @@ fn wide_at(cpu: &mut Cpu, at: u32) -> String {
         text.push(char::from_u32(c as u32).unwrap_or('?'));
     }
     text
+}
+
+/// OleRegGetMiscStatus(clsid, aspect, out): the OLEMISC bits the
+/// registry gives the class for the aspect, from
+/// HKEY_CLASSES_ROOT\CLSID\{clsid}\MiscStatus, its subkey named by the
+/// aspect in decimal taking the place of its own value. Windows 98 SE
+/// reads each value as strtol reads text in base 10 (leading spaces, a
+/// sign, the digits up to the first other character, clamped to a
+/// LONG), so a value that is no number, or none, is 0. The class not
+/// registered is REGDB_E_CLASSNOTREG; a class with no MiscStatus key
+/// has 0 (fixtures/probe-ole-misc-status).
+pub fn ole_reg_get_misc_status(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let &[clsid, aspect, out] = args else {
+        unreachable!()
+    };
+    if !com::write_out(cpu, out, 0) {
+        return Some(E_INVALIDARG);
+    }
+    let Some(clsid) = Guid::read(cpu, clsid) else {
+        return Some(E_INVALIDARG);
+    };
+    let class = format!("CLSID\\{}", clsid);
+    if !registry::key_exists(cpu, HKEY_CLASSES_ROOT, &class) {
+        return Some(REGDB_E_CLASSNOTREG);
+    }
+    let misc = format!("{class}\\MiscStatus");
+    if !registry::key_exists(cpu, HKEY_CLASSES_ROOT, &misc) {
+        return Some(S_OK);
+    }
+    let for_aspect = format!("{misc}\\{aspect}");
+    let key = if registry::key_exists(cpu, HKEY_CLASSES_ROOT, &for_aspect) {
+        for_aspect
+    } else {
+        misc
+    };
+    let text = class_value(cpu, &key).unwrap_or_default();
+    com::write_out(cpu, out, strtol(&text) as u32);
+    Some(S_OK)
+}
+
+/// The number at the start of `text` as C's strtol reads it in base 10,
+/// clamped to an i32.
+pub(super) fn strtol(text: &str) -> i32 {
+    let t = text.trim_start_matches([' ', '\t', '\n', '\r', '\x0B', '\x0C']);
+    let (negative, digits) = match t.as_bytes().first() {
+        Some(b'-') => (true, &t[1..]),
+        Some(b'+') => (false, &t[1..]),
+        _ => (false, t),
+    };
+    let mut n: i64 = 0;
+    for d in digits.bytes().take_while(u8::is_ascii_digit) {
+        n = (n * 10 + (d - b'0') as i64).min(1 << 32);
+    }
+    let n = if negative { -n } else { n };
+    n.clamp(i32::MIN as i64, i32::MAX as i64) as i32
 }
 
 /// The ProgID's CLSID, as HKEY_CLASSES_ROOT\<ProgID>\CLSID names it.
@@ -642,8 +855,17 @@ pub fn source(cpu: &mut Cpu, clsid: &Guid, context: u32) -> Option<Source> {
     if let Some(r) = found {
         return Some(Source::Registered(r.object));
     }
-    if context & CLSCTX_INPROC != 0
-        && let Some((index, _)) = com::find_class(clsid)
+    // A built-in class is an in-process server's: Windows registers the
+    // DLL that serves it with an InprocServer32 key and no
+    // InprocHandler32, so CLSCTX_INPROC_HANDLER alone doesn't find it.
+    // Windows 98 SE gives REGDB_E_CLASSNOTREG for StdPicture so
+    // (fixtures/probe-std-objects).
+    // DirectPlay 8's NAT helpers are their files' classes, which the
+    // registry names (dpnet/nathelp.rs).
+    if context & CLSCTX_INPROC_SERVER != 0
+        && let Some((index, class)) = com::find_class(clsid)
+        && !crate::win32::dpnet::nathelp::is_nat_class(clsid)
+        && !served_elsewhere(cpu, clsid, class)
     {
         return Some(Source::Builtin(index));
     }
@@ -662,6 +884,30 @@ pub fn source(cpu: &mut Cpu, clsid: &Guid, context: u32) -> Option<Source> {
         }
     }
     None
+}
+
+/// Whether the registry names another DLL than its built-in one as the
+/// in-process server of `class`, which is then made by that DLL, as
+/// Windows makes every class. Only the classes `com::yields_to_registry`
+/// gives go this way: the others are the built-in DLL's whatever a setup
+/// registered (docs/builtin-windows.md, "Runtimes a setup offers").
+///
+/// Such a class is the registry's too while its DLL isn't a built-in one
+/// (`loader::builtin_for`): MSXML.DLL under Windows 95, where a setup's
+/// own MSXML.DLL serves it, as on main, or else nothing does.
+fn served_elsewhere(cpu: &mut Cpu, clsid: &Guid, class: &com::Class) -> bool {
+    if !com::yields_to_registry(class) {
+        return false;
+    }
+    if crate::win32::loader::builtin_for(&cpu.bus, class.dll).is_none() {
+        return true;
+    }
+    let path = format!("CLSID\\{}\\InprocServer32", clsid);
+    let Some(server) = class_value(cpu, &path) else {
+        return false;
+    };
+    let file = server.trim().trim_matches('"').rsplit(['\\', '/']).next().unwrap_or_default();
+    !file.is_empty() && stubs::find_dll(file) != stubs::find_dll(class.dll)
 }
 
 // The task that gets a class object from a registered object or a DLL,
@@ -771,13 +1017,20 @@ pub fn class_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
 }
 
 // Marshalling. The data in the stream: "MEOW" (an OBJREF's signature),
-// 1, the IID, the interface pointer and the marshalling flags.
+// the record's version, the IID, the object and the marshalling flags.
+// The object is the id of its export (rpc.rs) in a record of version 2,
+// which CoMarshalInterface writes, and the interface pointer itself in
+// one of version 1, which a save state can hold.
 const RECORD: u32 = 32;
 const SIGNATURE: u32 = 0x574F_454D;
+const R_VERSION: u32 = 4;
 const R_IID: u32 = 8;
 const R_POINTER: u32 = 24;
 const R_FLAGS: u32 = 28;
+const VERSION_POINTER: u32 = 1;
+const VERSION_EXPORT: u32 = 2;
 const MSHLFLAGS_NORMAL: u32 = 0;
+const CO_E_OBJNOTCONNECTED: u32 = 0x8004_01FD;
 
 const M_STREAM: usize = 1;
 const M_IID: usize = 2;
@@ -787,6 +1040,8 @@ const M_FLAGS: usize = 4;
 /// CoMarshalInterThreadInterfaceInStream).
 const M_REWIND: usize = 5;
 const M_RESULT: usize = 6;
+/// The export the record names.
+const M_EXPORT: usize = 7;
 /// The scratch space: the record, the pointer QueryInterface gives, the
 /// proxy/stub factory, the stub it makes and IID_IPSFactoryBuffer.
 const S_POINTER: u32 = RECORD;
@@ -913,8 +1168,12 @@ pub fn marshal_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             result if result & 0x8000_0000 != 0 => Next::Done(result),
             _ => write_record(cpu, t),
         },
+        8 => write_stream(cpu, t),
         2 => {
-            if value & 0x8000_0000 != 0 || t.var(M_REWIND) == 0 {
+            if value & 0x8000_0000 != 0 {
+                return unexport(cpu, t, value);
+            }
+            if t.var(M_REWIND) == 0 {
                 return Next::Done(value);
             }
             let Some(seek) = super::method(cpu, stream, STREAM_SEEK) else {
@@ -923,25 +1182,48 @@ pub fn marshal_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             // Seek(this, 0 as a LARGE_INTEGER, STREAM_SEEK_SET, NULL).
             Next::call(seek, &[stream, 0, 0, 0, 0], 3)
         }
+        9 => Next::Done(t.var(M_RESULT)),
         _ => Next::Done(S_OK),
     }
 }
 
-/// Write the marshalling record to the stream, the task's step 2 next.
+/// Make the marshalling record, which names the export of the pointer
+/// QueryInterface gave, then write it to the stream (step 2 next).
 fn write_record(cpu: &mut Cpu, t: &mut Task) -> Next {
     let s = t.scratch;
-    let stream = t.var(M_STREAM);
     let iid = Guid::read(cpu, t.var(M_IID)).unwrap_or_default();
     let pointer = cpu.bus.guest_read_32(s + S_POINTER);
+    let (id, release) = super::rpc::marshal(cpu, pointer, &iid);
+    t.set(M_EXPORT, id);
     cpu.bus.guest_write_32(s, SIGNATURE);
-    cpu.bus.guest_write_32(s + 4, 1);
+    cpu.bus.guest_write_32(s + R_VERSION, VERSION_EXPORT);
     cpu.bus.guest_write_bytes(s + R_IID, &iid.0);
-    cpu.bus.guest_write_32(s + R_POINTER, pointer);
+    cpu.bus.guest_write_32(s + R_POINTER, id);
     cpu.bus.guest_write_32(s + R_FLAGS, t.var(M_FLAGS));
+    if release && let Some(method) = super::method(cpu, pointer, RELEASE) {
+        return Next::call(method, &[pointer], 8);
+    }
+    write_stream(cpu, t)
+}
+
+/// Write the record made in the scratch space to the stream.
+fn write_stream(cpu: &mut Cpu, t: &mut Task) -> Next {
+    let stream = t.var(M_STREAM);
     let Some(write) = super::method(cpu, stream, STREAM_WRITE) else {
-        return Next::Done(E_INVALIDARG);
+        return unexport(cpu, t, E_INVALIDARG);
     };
-    Next::call(write, &[stream, s, RECORD, 0], 2)
+    Next::call(write, &[stream, t.scratch, RECORD, 0], 2)
+}
+
+/// The record couldn't be written: the export it names lets go of its
+/// reference, and the marshalling fails with `result`.
+fn unexport(cpu: &mut Cpu, t: &mut Task, result: u32) -> Next {
+    t.set(M_RESULT, result);
+    let object = super::rpc::release_marshal(cpu, t.var(M_EXPORT));
+    match object.and_then(|o| super::method(cpu, o, RELEASE).map(|m| (m, o))) {
+        Some((method, object)) => Next::call(method, &[object], 9),
+        None => Next::Done(result),
+    }
 }
 
 const U_STREAM: usize = 1;
@@ -953,6 +1235,9 @@ const U_MODE: usize = 4;
 const U_RELEASE_STREAM: usize = 5;
 const U_POINTER: usize = 6;
 const U_RESULT: usize = 7;
+/// Whether the caller's reference to the pointer goes once it has been
+/// queried.
+const U_DROP: usize = 8;
 const MODE_UNMARSHAL: u32 = 0;
 const MODE_RELEASE: u32 = 1;
 const S_READ: u32 = RECORD;
@@ -968,8 +1253,22 @@ pub fn co_unmarshal_interface(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if !initialized(cpu) {
         return Some(CO_E_NOTINITIALIZED);
     }
+    if let Some(loading) = load_proxy_stub(cpu, iid) {
+        return loading;
+    }
     let vars = vec![calls::UNMARSHAL, stream, iid, out, MODE_UNMARSHAL, 0];
     calls::start(cpu, vars, MARSHAL_SCRATCH)
+}
+
+/// Load the program's proxy/stub DLL for the interface at `iid`, if it
+/// has one this process hasn't loaded yet; the function then runs
+/// again. Without it, another thread's object of a single-threaded
+/// apartment would get no proxy and be called in the wrong thread. The
+/// interface asked for is the one marshalled, as a rule: one marshalled
+/// as another still gets a proxy only if its DLL is loaded.
+fn load_proxy_stub(cpu: &mut Cpu, iid: u32) -> Option<Option<u32>> {
+    let iid = Guid::read(cpu, iid)?;
+    super::rpc::ndr::load(cpu, &[iid])
 }
 
 /// CoGetInterfaceAndReleaseStream(stream, iid, out).
@@ -979,6 +1278,9 @@ pub fn co_get_interface_and_release_stream(cpu: &mut Cpu, args: &[u32]) -> Optio
     };
     if stream == 0 || out == 0 {
         return Some(E_INVALIDARG);
+    }
+    if let Some(loading) = load_proxy_stub(cpu, iid) {
+        return loading;
     }
     let vars = vec![calls::UNMARSHAL, stream, iid, out, MODE_UNMARSHAL, 1];
     calls::start(cpu, vars, MARSHAL_SCRATCH)
@@ -1003,13 +1305,22 @@ pub fn unmarshal_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         Some(method) => Next::call(method, &[object], step),
         None => Next::call(0, &[], step),
     };
+    // A failure returns `result`. CoGetInterfaceAndReleaseStream
+    // releases the stream then too, as Windows does.
+    let fail = |cpu: &mut Cpu, t: &mut Task, result: u32| {
+        t.set(U_RESULT, result);
+        if t.var(U_RELEASE_STREAM) != 0 {
+            return release(cpu, stream, 4);
+        }
+        Next::Done(result)
+    };
     match t.step {
         0 => {
             if t.var(U_OUT) != 0 {
                 com::write_out(cpu, t.var(U_OUT), 0);
             }
             let Some(read) = super::method(cpu, stream, STREAM_READ) else {
-                return Next::Done(E_INVALIDARG);
+                return fail(cpu, t, E_INVALIDARG);
             };
             cpu.bus.guest_write_32(s + S_READ, 0);
             Next::call(read, &[stream, s, RECORD, s + S_READ], 1)
@@ -1017,27 +1328,49 @@ pub fn unmarshal_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         1 => {
             let read = cpu.bus.guest_read_32(s + S_READ);
             if value & 0x8000_0000 != 0 || read < RECORD {
-                return Next::Done(STG_E_READFAULT);
+                return fail(cpu, t, STG_E_READFAULT);
             }
             if cpu.bus.guest_read_32(s) != SIGNATURE {
-                return Next::Done(E_INVALIDARG);
+                return fail(cpu, t, E_INVALIDARG);
             }
-            let pointer = cpu.bus.guest_read_32(s + R_POINTER);
+            let version = cpu.bus.guest_read_32(s + R_VERSION);
+            let normal = cpu.bus.guest_read_32(s + R_FLAGS) == MSHLFLAGS_NORMAL;
+            let mut pointer = cpu.bus.guest_read_32(s + R_POINTER);
+            // Normal marshalling is for one unmarshal, which takes the
+            // data's reference.
+            let mut drop = normal;
+            if version == VERSION_EXPORT {
+                if t.var(U_MODE) == MODE_RELEASE {
+                    t.set(U_RESULT, S_OK);
+                    return match super::rpc::release_marshal(cpu, pointer) {
+                        Some(object) => release(cpu, object, 4),
+                        None => Next::Done(S_OK),
+                    };
+                }
+                // The object itself in its own apartment, else a proxy
+                // whose calls go to its thread.
+                (pointer, drop) = match super::rpc::unmarshal(cpu, pointer, !normal) {
+                    super::rpc::Unmarshalled::Gone => return fail(cpu, t, CO_E_OBJNOTCONNECTED),
+                    super::rpc::Unmarshalled::Object(object, drop) => (object, drop),
+                    super::rpc::Unmarshalled::Proxy(proxy) => (proxy, true),
+                };
+            } else if version != VERSION_POINTER {
+                return fail(cpu, t, E_INVALIDARG);
+            }
             t.set(U_POINTER, pointer);
+            t.set(U_DROP, drop as u32);
             if t.var(U_MODE) == MODE_RELEASE {
                 t.set(U_RESULT, S_OK);
                 return release(cpu, pointer, 4);
             }
             let Some(qi) = super::method(cpu, pointer, QUERY_INTERFACE) else {
-                return Next::Done(E_INVALIDARG);
+                return fail(cpu, t, E_INVALIDARG);
             };
             Next::call(qi, &[pointer, t.var(U_IID), t.var(U_OUT)], 2)
         }
         2 => {
             t.set(U_RESULT, value);
-            // Normal marshalling is for one unmarshal, which takes the
-            // data's reference.
-            if cpu.bus.guest_read_32(s + R_FLAGS) == MSHLFLAGS_NORMAL {
+            if t.var(U_DROP) != 0 {
                 return release(cpu, t.var(U_POINTER), 3);
             }
             Next::call(0, &[], 3)
@@ -1052,10 +1385,64 @@ pub fn unmarshal_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     }
 }
 
+const MENU_DESCRIPTOR_SIZE: usize = 52;
+
+/// OleCreateMenuDescriptor(combined menu, group widths): a global block
+/// of 52 bytes, as Windows 98 SE makes, for a null or invalid menu too.
+/// It is moveable, so that GlobalFlags finds its handle invalid once it
+/// is freed, as the probe saw. Keep the menu and its six group widths in
+/// the descriptor so they follow the lifetime of the handle. A page of
+/// the widths that isn't there runs the call again before any block is
+/// made.
+pub fn ole_create_menu_descriptor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let &[menu, widths] = args else { unreachable!() };
+    let mut descriptor = [0; MENU_DESCRIPTOR_SIZE];
+    descriptor[..4].copy_from_slice(&menu.to_le_bytes());
+    for (group, bytes) in descriptor[4..28].as_chunks_mut::<4>().0.iter_mut().enumerate() {
+        let width = cpu.bus.guest_read_32(widths.wrapping_add(group as u32 * 4));
+        bytes.copy_from_slice(&width.to_le_bytes());
+    }
+    if cpu.bus.guest_faulted() {
+        return None;
+    }
+    Some(kernel32::global_moveable_of(cpu, &descriptor).unwrap_or(0))
+}
+
+/// OleDestroyMenuDescriptor(descriptor) frees a global block. Windows
+/// 98 SE also frees caller-allocated blocks with data. An invalid
+/// handle or a moveable handle without a block returns E_HANDLE.
+pub fn ole_destroy_menu_descriptor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let handle = args[0];
+    if kernel32::global_block(cpu, handle).is_none_or(|(address, _)| address == 0) {
+        return Some(E_HANDLE);
+    }
+    Some(if kernel32::global_free(cpu, handle) {
+        S_OK
+    } else {
+        E_HANDLE
+    })
+}
+
 /// OleSetMenuDescriptor(menu, frame, active, frame object, active
 /// object): S_OK; the menu's commands aren't sent to the object.
 pub fn ole_set_menu_descriptor(_: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(S_OK)
+}
+
+/// CoLoadLibrary(name, auto free): the DLL at the wide path `name`,
+/// loaded as LoadLibraryEx(name, NULL, LOAD_WITH_ALTERED_SEARCH_PATH)
+/// loads it, so that the DLLs it imports are looked for in its own
+/// folder first. Its module handle, or NULL with the error set. As in
+/// Wine, `auto free` is ignored: CoFreeUnusedLibraries frees nothing.
+pub fn co_load_library(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let flags = crate::win32::loader::LOAD_WITH_ALTERED_SEARCH_PATH;
+    crate::win32::kernel32::module::load_library_wide(cpu, args[0], flags)
+}
+
+/// CoFreeLibrary(module): frees the DLL as FreeLibrary does. It returns
+/// nothing.
+pub fn co_free_library(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    crate::win32::kernel32::module::free_library_handle(cpu, args[0])
 }
 
 crate::state_fields!(Apartment {

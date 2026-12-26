@@ -1,0 +1,23 @@
+C:\WINDOWS\SYSTEM\MFC42.DLL
+raw = null error=0
+constructed = null error=0
+early one only = one error=0
+early app and one = null error=0
+early missing = null error=0
+app only = app error=0
+slot 5 = 4424, command handled = 0
+slot 12 calls = 1, command handled = 0
+both system resources = data error=0
+instance only = app error=0
+data only = data error=0
+app and one = app error=0
+one only = one error=0
+one and two = two error=0
+one and sys = one error=0
+two only = two error=0
+sys only = sys error=0
+missing = app error=0
+named kind = one error=0
+named other = two error=0
+unknown kind = app error=0
+done

@@ -64,6 +64,15 @@ impl Writer {
         Self::default()
     }
 
+    /// A writer that writes into `buf`, emptied first. Its memory is
+    /// kept: a state as long as the one `buf` held needs no more, so
+    /// nothing is copied as it grows, and pages the system has already
+    /// handed out aren't faulted in again.
+    pub fn reusing(mut buf: Vec<u8>) -> Self {
+        buf.clear();
+        Self { buf, ..Self::default() }
+    }
+
     /// A writer that notes where each section and named part starts
     /// (`label`), so that two states can be compared part by part.
     pub fn labelled() -> Self {
@@ -376,6 +385,17 @@ impl<T: State + Default> State for Vec<T> {
     }
 }
 
+/// A boxed value is saved as the value: boxing a field doesn't change the
+/// format.
+impl<T: State> State for Box<T> {
+    fn save(&self, w: &mut Writer) {
+        T::save(self, w);
+    }
+    fn load(&mut self, r: &mut Reader) -> Result<()> {
+        T::load(self, r)
+    }
+}
+
 impl<T: State + Default> State for Box<[T]> {
     fn save(&self, w: &mut Writer) {
         self.len().save(w);
@@ -514,6 +534,26 @@ impl<const V: u16, T: State + Default> State for Until<V, T> {
     fn load(&mut self, r: &mut Reader) -> Result<()> {
         if r.version().is_some_and(|v| v < V) {
             T::default().load(r)?;
+        }
+        Ok(())
+    }
+}
+
+/// A field a section's layout lost in its version `V` whose value a load
+/// of an older section still needs, to put it where the newer layout
+/// keeps it: `Some` with what a section saved in an older version has
+/// there, `None` from a newer one, which has nothing. It saves nothing.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Lost<const V: u16, T>(pub Option<T>);
+
+impl<const V: u16, T: State + Default> State for Lost<V, T> {
+    fn save(&self, _: &mut Writer) {}
+    fn load(&mut self, r: &mut Reader) -> Result<()> {
+        self.0 = None;
+        if r.version().is_some_and(|v| v < V) {
+            let mut value = T::default();
+            value.load(r)?;
+            self.0 = Some(value);
         }
         Ok(())
     }
@@ -689,6 +729,24 @@ mod tests {
         assert_eq!(short.section(b"TEST", 1).err(), Some(StateError::Truncated));
     }
 
+    // A writer given the memory of an older, longer state writes the
+    // same bytes as a new one, none of the old ones left, into that
+    // memory, without growing it.
+    #[test]
+    fn a_reused_writer_writes_only_the_new_state_in_the_old_memory() {
+        let mut old = vec![0xAA; 300];
+        old.reserve(1000);
+        let (capacity, at) = (old.capacity(), old.as_ptr());
+        let mut fresh = Writer::new();
+        let mut reused = Writer::reusing(old);
+        for w in [&mut fresh, &mut reused] {
+            w.section(b"TEST", 1, |w| vec![1u8, 2, 3].save(w));
+        }
+        assert_eq!(reused.buf, fresh.buf);
+        assert_eq!(reused.buf.len(), 4 + 2 + 4 + 8 + 3);
+        assert_eq!((reused.buf.capacity(), reused.buf.as_ptr()), (capacity, at));
+    }
+
     #[test]
     fn maps_write_the_same_bytes_whatever_their_order() {
         let a: HashMap<u32, String> = (0..50).map(|i| (i, i.to_string())).collect();
@@ -745,6 +803,31 @@ mod tests {
         gone.load(&mut new).unwrap();
         a.load(&mut new).unwrap();
         assert_eq!(a, 9);
+        assert!(new.is_empty());
+    }
+
+    #[test]
+    fn a_lost_field_keeps_an_older_sections_value_only() {
+        let mut w = Writer::new();
+        w.section(b"OLD ", 1, |w| {
+            5u32.save(w);
+            7u32.save(w);
+        });
+        w.section(b"NEW ", 2, |w| {
+            Lost::<2, u32>(Some(6)).save(w);
+            9u32.save(w);
+        });
+        let mut r = Reader::new(&w.buf);
+        let (mut lost, mut a) = (Lost::<2, u32>::default(), 0u32);
+        let mut old = r.section_of(b"OLD ", &[1, 2]).unwrap();
+        lost.load(&mut old).unwrap();
+        a.load(&mut old).unwrap();
+        assert_eq!((lost.0, a), (Some(5), 7));
+        assert!(old.is_empty());
+        let mut new = r.section_of(b"NEW ", &[1, 2]).unwrap();
+        lost.load(&mut new).unwrap();
+        a.load(&mut new).unwrap();
+        assert_eq!((lost.0, a), (None, 9));
         assert!(new.is_empty());
     }
 

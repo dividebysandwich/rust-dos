@@ -9,12 +9,33 @@ use crate::disk::{DriveInfo, DriveKind};
 use crate::diskio::{DiskSpeed, NoiseMode};
 use crate::frame_cap::Cap;
 use crate::joystick::{JoystickType, MAX_DEADZONE};
-use crate::mixer::{ChorusPreset, DEFAULT_MIX, MAX_LEVEL, MAX_MIX, ReverbPreset};
+use crate::mixer::{ChorusPreset, MAX_LEVEL, MAX_MIX, ReverbPreset};
 use crate::mount::expand_host_path;
 use crate::sb::SbModel;
 use crate::timer::CpuSpeed;
-use crate::video::shader::{CrtSettings, MAX_AMOUNT, parse_amount};
+use crate::video::shader::{MAX_AMOUNT, parse_amount};
 use std::path::Path;
+
+/// The display card's True Color depth as a `windows_color_depth` value: 24
+/// bits on an S3 ViRGE, 32 on the others (`Adapter::true_color_bits`).
+fn card_true_color(s: &Settings) -> crate::config::DesktopDepth {
+    use crate::config::DesktopDepth;
+    match s.machine.true_color_bits() {
+        24 => DesktopDepth::TrueColor24,
+        _ => DesktopDepth::TrueColor32,
+    }
+}
+
+/// The `windows_color_depth` the Windows color depth row shows: a True
+/// Color depth the card lacks is the card's own, as the built-in Windows
+/// gives it.
+pub(super) fn win32_depth_shown(s: &Settings) -> crate::config::DesktopDepth {
+    use crate::config::DesktopDepth;
+    match s.win32_depth {
+        DesktopDepth::TrueColor24 | DesktopDepth::TrueColor32 => card_true_color(s),
+        depth => depth,
+    }
+}
 
 /// The value `dir` steps away from `current` in `values`, wrapping around.
 pub(super) fn cycle<T: PartialEq + Clone>(values: &[T], current: &T, dir: isize) -> T {
@@ -93,6 +114,8 @@ const CYCLES_AUTO: u32 = u32::MAX;
 const AUTO_FPS: [u32; 13] = [AUTO_FPS_AUTO, 20, 24, 25, 30, 35, 40, 50, 60, 70, 75, 120, 144];
 const AUTO_FPS_AUTO: u32 = 0;
 const REWIND_MEMORY: [usize; 7] = [64, 128, 256, 512, 1024, 2048, 4096];
+/// The emulated time between rewind's states, in ms.
+const REWIND_INTERVAL: [u32; 4] = [500, 1000, 2000, 5000];
 
 /// The memory sizes the slider steps through, as far as the CPU takes
 /// (`CpuModel::max_memsize`).
@@ -107,8 +130,8 @@ fn memsizes(cpu: CpuModel) -> impl DoubleEndedIterator<Item = usize> + Clone {
 }
 
 /// The memory's slider: a square for every step above the least, and
-/// "(auto)" while `memsize` isn't set and the size is the default for
-/// the CPU and the display adapter.
+/// "(auto)" while `memsize` isn't set and the size is the default
+/// (`config::default_memsize`).
 pub(super) fn memsize_bar(s: &Settings) -> String {
     let (mb, steps) = (s.memory_mb(), memsizes(s.cpu_model()));
     let (full, cells) = (steps.clone().filter(|&m| m <= mb).count().saturating_sub(1), steps.count() - 1);
@@ -172,9 +195,16 @@ pub(super) fn add_on_overlay(s: &Settings) -> Option<&'static crate::voodoo::ove
 }
 
 /// Whether the machine's 3dfx card, the add-on or the display adapter,
-/// is drawn again with OpenGL.
+/// is drawn again with OpenGL where the window has it (`auto` or
+/// `opengl`), so that the OpenGL renderer's settings matter.
 pub(super) fn voodoo_opengl(s: &Settings) -> bool {
-    s.voodoo_board().is_some() && s.voodoo_renderer() == crate::voodoo::Renderer::OpenGl
+    s.voodoo_board().is_some() && s.voodoo_renderer() != crate::voodoo::Renderer::Software
+}
+
+/// Whether the machine has a ToadForce whose triangles OpenGL draws where
+/// the window has it (`auto` or `opengl`).
+pub(super) fn toadforce_opengl(s: &Settings) -> bool {
+    s.machine.is_toadforce() && s.toadforce_renderer() != crate::toadforce::Renderer::Software
 }
 
 /// A memory size in KB, as the settings show it.
@@ -241,6 +271,7 @@ impl Item {
             Fullscreen => on_off(|s, on| s.fullscreen = on),
             Aspect => each(s, AspectRatio::ALL, |s, aspect| s.aspect = aspect),
             Vrr => on_off(|s, on| s.vrr = on),
+            UiScale => each(s, 0..=4, |s, scale| s.ui_scale = scale),
             FpsCap => each(s, FPS_CAPS, |s, fps| s.fps_cap = fps),
             VrMode => each(s, crate::vr::VrMode::ALL, |s, mode| s.vr.mode = mode),
             VrControllers => each(s, crate::vr::VrControllers::ALL, |s, c| s.vr.controllers = c),
@@ -270,6 +301,7 @@ impl Item {
                 use crate::config::Filter;
                 each(s, [Filter::Sharp, Filter::Hard, Filter::Linear], |s, f| s.filter = f)
             }
+            Upscaler => each(s, crate::video::shader::Upscaler::ALL, |s, u| s.upscaler = u),
             Shader => each(s, crate::video::shader::Shader::ALL, |s, shader| s.shader = shader),
             Monochrome => each(s, crate::video::mono::Monochrome::ALL, |s, mono| s.monochrome = mono),
             MonitorEffects => each(s, crate::video::power::MonitorEffects::ALL, |s, e| s.monitor_effects = e),
@@ -320,6 +352,9 @@ impl Item {
             }
             VoodooScaleShader => on_off(|s, on| s.voodoo.scale_shader = on),
             VoodooDither => on_off(|s, on| s.voodoo.dither = on),
+            VoodooGlideFile => each(s, crate::voodoo::overlay::GlideFile::ALL, |s, file| {
+                s.voodoo.glide_file = file
+            }),
             VoodooMsaa => each(s, [1, 2, 4, 8], |s, samples| s.voodoo.msaa = samples),
             VoodooAnisotropy => each(s, [1, 2, 4, 8, 16], |s, n| s.voodoo.anisotropy = n),
             VoodooGamma => each(s, gammas(), |s, gamma| s.voodoo.gamma = gamma),
@@ -337,7 +372,12 @@ impl Item {
                 let sizes = crate::toadforce::regs::MEMORY_SIZES.map(|bytes| bytes >> 20);
                 each(s, sizes, |s, megabytes| s.toadforce_memory = megabytes)
             }
+            ToadForceScale => each(s, [1, 2, 3, 4], |s, scale| s.toadforce_scale = scale),
             ToadForceGamma => each(s, gammas(), |s, gamma| s.toadforce_gamma = gamma),
+            ToadForceIdentity => {
+                use crate::win32::identity::ToadForceIdentity;
+                each(s, ToadForceIdentity::ALL, |s, identity| s.toadforce_identity = identity)
+            }
             PowerVrFilter => {
                 use crate::powervr::tsp::Filter;
                 each(s, [Filter::Auto, Filter::Point, Filter::Bilinear], |s, filter| s.powervr_filter = filter)
@@ -346,6 +386,40 @@ impl Item {
             Umb => on_off(|s, on| s.umb = on),
             DosHigh => on_off(|s, on| s.dos_high = on),
             Dpmi => on_off(|s, on| s.dpmi = on),
+            Win32 => {
+                use crate::config::Win32Mode;
+                each(s, [Win32Mode::Auto, Win32Mode::On, Win32Mode::Off], |s, mode| s.win32 = mode)
+            }
+            Win32Version => {
+                use crate::config::WindowsVersion;
+                let versions =
+                    [WindowsVersion::Win95, WindowsVersion::Win98, WindowsVersion::Win98Se];
+                each(s, versions, |s, version| s.win32_version = version)
+            }
+            Win32Locale => {
+                use crate::config::Win32Locale;
+                each(s, Win32Locale::ALL, |s, locale| s.win32_locale = locale)
+            }
+            Win32Desktop => {
+                use crate::config::DesktopSize;
+                let sizes =
+                    [None, Some(DesktopSize::Vga), Some(DesktopSize::Svga), Some(DesktopSize::Xga)];
+                each(s, sizes, |s, size| s.win32_desktop = size)
+            }
+            Win32Depth => {
+                // The depths Display Properties lists: the card has one
+                // True Color depth, which picking writes, also over the
+                // other one from the configuration file.
+                use crate::config::DesktopDepth;
+                let depths = [
+                    DesktopDepth::Adapter,
+                    DesktopDepth::Palette,
+                    DesktopDepth::HighColor,
+                    card_true_color(s),
+                ];
+                each(s, depths, |s, depth| s.win32_depth = depth)
+            }
+            Win32SetupList => on_off(|s, on| s.win32_setup_list = on),
             IdeHardDisks => on_off(|s, on| s.ide_hard_disks = on),
             BootCdrom => on_off(|s, on| s.boot_cdrom = on),
             FloppyController => on_off(|s, on| s.floppy_controller = on),
@@ -365,7 +439,11 @@ impl Item {
             MouseAutocapture => on_off(|s, on| s.mouse_autocapture = on),
             MouseCaptureMessages => on_off(|s, on| s.mouse_capture_messages = on),
             MouseMenuHold => on_off(|s, on| s.mouse_menu_hold = on),
-            PauseInSettings => on_off(|s, on| s.pause_in_settings = on),
+            PadMenuHold => on_off(|s, on| s.pad_menu_hold = on),
+            PadKeyboardHold => on_off(|s, on| s.pad_keyboard_hold = on),
+            PauseInSettings => {
+                each(s, crate::config::PauseInSettings::ALL, |s, pause| s.pause_in_settings = pause)
+            }
             ShellSuggestions => on_off(|s, on| s.shell.autosuggest = on),
             ShellColors => on_off(|s, on| s.shell.colors = on),
             SaveShellHistory => on_off(|s, on| s.shell.save_history = on),
@@ -373,13 +451,29 @@ impl Item {
                 use crate::version_check::Setting;
                 s.version_check = if on { Setting::On } else { Setting::Off };
             }),
-            AlmanacAuto => on_off(|s, on| s.almanac_auto = on),
-            GameFixes => on_off(|s, on| s.game_fixes = on),
+            Almanac => {
+                use crate::almanac_note::Setting;
+                each(s, [Setting::Ask, Setting::Apply, Setting::Off], |s, v| s.almanac = v)
+            }
+            // On or off replaces a `game_fixes` list, which stays among the
+            // values while the settings have it.
+            GameFixes => {
+                let mut choices = on_off(|s, on| {
+                    s.game_fixes = on;
+                    s.game_fixes_only = None;
+                });
+                if s.game_fixes && s.game_fixes_only.is_some() {
+                    choices.push(s.clone());
+                }
+                choices
+            }
+            KnownGoodNotice => on_off(|s, on| s.known_good_notice = on),
             Rewind => on_off(|s, on| s.rewind = on),
             RecordUi => on_off(|s, on| s.record_ui = on),
             RecordShader => on_off(|s, on| s.record_shader = on),
             AutoBusyOs => on_off(|s, on| s.auto_busy_os = on),
             RewindMemory => each(s, REWIND_MEMORY, |s, mb| s.rewind_memory = mb),
+            RewindInterval => each(s, REWIND_INTERVAL, |s, ms| s.rewind_interval_ms = ms),
             SbType => {
                 // A model, or none: the Game Blaster (true) or no card.
                 let models = [
@@ -462,9 +556,12 @@ impl Item {
             MidiPort => each(s, std::iter::once(String::new()).chain(midi_ports()), |s, port| s.sound.midiport = port),
             HardDiskSpeed => each(s, DiskSpeed::ALL, |s, speed| s.disk.hard_disk_speed = speed),
             FloppyDiskSpeed => each(s, DiskSpeed::ALL, |s, speed| s.disk.floppy_disk_speed = speed),
+            CdSpeed => each(s, crate::diskio::CdSpeed::all(), |s, speed| s.disk.cd_speed = speed),
             HardDiskNoise => each(s, NoiseMode::ALL, |s, noise| s.disk.hard_disk_noise = noise),
             FloppyDiskNoise => each(s, NoiseMode::ALL, |s, noise| s.disk.floppy_disk_noise = noise),
             Joystick => each(s, JoystickType::ALL, |s, kind| s.joystick.kind = kind),
+            PadMode => each(s, crate::joystick::PadMode::ALL, |s, mode| s.joystick.pad = mode),
+            PadMouse => on_off(|s, on| s.joystick.pad_mouse = on),
             SpeakerFilter => on_off(|s, on| s.mixer.speaker_filter = on),
             Item::SbFilter => {
                 use crate::mixer::SbFilter as Filter;
@@ -508,12 +605,12 @@ impl Item {
             // Slid, typed, picked from the host's files or edited, and a
             // row of several, whose fields have their own.
             Cycles | AutoFps | CrtCurvature | CrtGlow | Memsize | Volume(_) | ReverbMix | ChorusMix | Deadzone | MouseSensitivity | UltraDir
-            | SoundFont | Mt32Roms | Awe32Rom | Awe32Download | Sc55Roms | Sc55Download | VoodooOverlay | CaptureDir | Autoexec | SbPorts | GusPorts | MacAddr
+            | SoundFont | Mt32Roms | Awe32Rom | Awe32Download | Sc55Roms | Sc55Download | VoodooOverlay | CaptureDir | Autoexec | PadButtons | SbPorts | GusPorts | MacAddr
             | VeriteRom
             | Rooms | Relay | Player | VrScene | VrScreenGlow | VrCenter | VrMarkKeyboard | VrSceneScale | VrSeat(_) | VrSeatTurn | VrResolution
             | VrLatitude | VrWeatherSound | Vfx1ViewSize
             | Lan | LanHost | Room | Password | ModemListen | Phonebook => Vec::new(),
-            AlmanacFetch | AlmanacReport => Vec::new(),
+            PortableMode | AlmanacFetch | AlmanacReport | MoreSettings => Vec::new(),
         }
     }
 
@@ -545,6 +642,9 @@ impl Item {
                 s.auto_fps = (next != AUTO_FPS_AUTO).then_some(next);
             }
             RewindMemory => s.rewind_memory = step_number(&REWIND_MEMORY, s.rewind_memory, dir),
+            RewindInterval => {
+                s.rewind_interval_ms = step_number(&REWIND_INTERVAL, s.rewind_interval_ms, dir)
+            }
             CrtCurvature => s.crt.curvature = step_units(s.crt.curvature, dir, 10, MAX_AMOUNT),
             CrtGlow => s.crt.glow = step_units(s.crt.glow, dir, 10, MAX_AMOUNT),
             VrScreenGlow => {
@@ -584,6 +684,14 @@ impl Item {
                 let r = s.vr.resolution.unwrap_or(100) as isize;
                 let next = if dir > 0 { (r / 10 + 1) * 10 } else { (r - 1) / 10 * 10 };
                 s.vr.resolution = Some(next.clamp(min, max) as u32);
+            }
+            // From the depth the row shows: a 24 or 32 the card lacks is
+            // its True Color.
+            Win32Depth => {
+                let mut current = s.clone();
+                current.win32_depth = win32_depth_shown(s);
+                let choices = self.choices(&current, drives, frontend);
+                *s = cycle(&choices, &current, dir);
             }
             // From the model the machine has, set or not.
             Cpu => {
@@ -713,83 +821,14 @@ impl Item {
         Ok(())
     }
 
-    /// Delete: back to the default. Returns whether that changed anything.
-    pub(super) fn clear(self, s: &mut Settings) -> bool {
-        match self {
-            Item::UltraDir => s.sound.gus.ultradir.take().is_some(),
-            Item::SoundFont => s.sound.soundfont.take().is_some(),
-            Item::VrScene => s.vr.scene.take().is_some(),
-            Item::Mt32Roms => s.sound.mt32roms.take().is_some(),
-            Item::Sc55Roms => s.sound.sc55roms.take().is_some(),
-            Item::Awe32Rom => s.sound.awe32rom.take().is_some(),
-            Item::VeriteRom => s.verite.rom.take().is_some(),
-            Item::MidiPort => !std::mem::take(&mut s.sound.midiport).is_empty(),
-            Item::CaptureDir => {
-                let default = Settings::default().capture_dir;
-                std::mem::replace(&mut s.capture_dir, default.clone()) != default
-            }
-            Item::Volume(channel) => {
-                let changed = s.mixer.level(channel) != 100;
-                s.mixer.set_level(channel, 100);
-                changed
-            }
-            // Not set: the default for the CPU and the display adapter.
-            Item::Memsize => s.memsize.take().is_some(),
-            // Not set: the default for the display adapter.
-            Item::Cpu => {
-                let changed = s.cpu.take().is_some();
-                let most = s.cpu_model().max_memsize();
-                s.memsize = s.memsize.map(|mb| mb.min(most));
-                changed
-            }
-            Item::Deadzone => {
-                let default = crate::joystick::JoystickSettings::default().deadzone;
-                std::mem::replace(&mut s.joystick.deadzone, default) != default
-            }
-            Item::MouseSensitivity => {
-                std::mem::replace(&mut s.mouse_sensitivity, 1.0) != 1.0
-            }
-            Item::CrtCurvature => {
-                let default = CrtSettings::default().curvature;
-                std::mem::replace(&mut s.crt.curvature, default) != default
-            }
-            Item::CrtGlow => {
-                let default = CrtSettings::default().glow;
-                std::mem::replace(&mut s.crt.glow, default) != default
-            }
-            Item::VrScreenGlow => {
-                let default = crate::vr::VrSettings::default().screen_glow;
-                std::mem::replace(&mut s.vr.screen_glow, default) != default
-            }
-            Item::VrSceneScale => {
-                let default = crate::vr::VrSettings::default().scene_scale;
-                std::mem::replace(&mut s.vr.scene_scale, default) != default
-            }
-            Item::VrSeat(axis) => std::mem::take(&mut s.vr.seat[axis as usize]) != 0,
-            Item::VrSeatTurn => std::mem::take(&mut s.vr.seat_turn) != 0,
-            Item::VrLatitude => {
-                let default = crate::vr::VrSettings::default().latitude;
-                std::mem::replace(&mut s.vr.latitude, default) != default
-            }
-            Item::VrWeatherSound => {
-                let default = crate::vr::VrSettings::default().weather_sound;
-                std::mem::replace(&mut s.vr.weather_sound, default) != default
-            }
-            Item::VrResolution => {
-                let default = crate::vr::VrSettings::default().resolution;
-                std::mem::replace(&mut s.vr.resolution, default) != default
-            }
-            Item::ReverbMix => std::mem::replace(&mut s.mixer.reverb_mix, DEFAULT_MIX) != DEFAULT_MIX,
-            Item::ChorusMix => std::mem::replace(&mut s.mixer.chorus_mix, DEFAULT_MIX) != DEFAULT_MIX,
-            Item::MacAddr => s.network.mac.take().is_some(),
-            Item::Relay => std::mem::replace(&mut s.network.relay, crate::net::DEFAULT_RELAY.into()) != crate::net::DEFAULT_RELAY,
-            Item::Player => !std::mem::take(&mut s.network.player).is_empty(),
-            Item::Lan => s.network.lan.take().is_some(),
-            Item::LanHost => s.network.lan_host.take().is_some(),
-            Item::Room => std::mem::replace(&mut s.network.room, crate::net::DEFAULT_ROOM.into()) != crate::net::DEFAULT_ROOM,
-            Item::Password => !std::mem::take(&mut s.network.password).is_empty(),
-            Item::ModemListen => s.serial.modem_listen.take().is_some(),
-            _ => false,
-        }
+    /// `s` with this setting at its default, chosen by nobody. A list's
+    /// value that is the default brings what picking it brings, such as the
+    /// memory a processor takes.
+    pub(super) fn at_default(self, s: &Settings, choices: &[Settings]) -> Settings {
+        let keys = self.keys();
+        let default = Settings::default();
+        let changed = |c: &Settings| crate::config::changed_values(c, &default, None);
+        let picked = choices.iter().find(|c| !changed(c).iter().any(|key| keys.contains(key)));
+        picked.unwrap_or(s).at_default(&keys, crate::hostdirs::home_dir().as_deref())
     }
 }

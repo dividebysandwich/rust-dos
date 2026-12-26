@@ -412,13 +412,22 @@ fn picture_hash() -> u64 {
     hasher.finish()
 }
 
+fn with_ram<T>(read: impl FnOnce(&[u8]) -> T) -> T {
+    let size = retro_get_memory_size(RETRO_MEMORY_SYSTEM_RAM);
+    let data = retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM) as *const u8;
+    assert!(!data.is_null(), "the core must still expose system RAM");
+    let ram = unsafe { std::slice::from_raw_parts(data, size) };
+    read(ram)
+}
+
+fn bios_ticks() -> u32 {
+    with_ram(|ram| u32::from_le_bytes(ram[0x46c..0x470].try_into().unwrap()))
+}
+
 fn memory_hash() -> u64 {
     use std::hash::{Hash, Hasher};
-    let data = retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM) as *const u8;
-    let size = retro_get_memory_size(RETRO_MEMORY_SYSTEM_RAM);
-    let ram = unsafe { std::slice::from_raw_parts(data, size) };
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
-    ram.hash(&mut hasher);
+    with_ram(|ram| ram.hash(&mut hasher));
     hasher.finish()
 }
 
@@ -478,9 +487,19 @@ fn without_the_frontend_s_opengl_the_3dfx_card_is_drawn_in_software() {
 }
 
 #[test]
-fn without_a_3dfx_opengl_renderer_the_frontend_s_opengl_is_not_asked_for() {
-    let dir = scratch("voodoo_software");
+fn the_default_3dfx_renderer_asks_for_the_frontend_s_opengl() {
+    let dir = scratch("voodoo_auto");
     start(&dir, &[("rust_dos_voodoo", "true")]);
+    assert!(load(None));
+    let asked = [RETRO_HW_CONTEXT_OPENGL_CORE, RETRO_HW_CONTEXT_OPENGL, RETRO_HW_CONTEXT_OPENGLES3];
+    assert_eq!(with(|fe| fe.hw_render_requests.clone()), asked);
+    stop();
+}
+
+#[test]
+fn with_the_software_3dfx_renderer_the_frontend_s_opengl_is_not_asked_for() {
+    let dir = scratch("voodoo_software");
+    start(&dir, &[("rust_dos_voodoo", "true"), ("rust_dos_voodoo_renderer", "software")]);
     assert!(load(None));
     assert!(with(|fe| fe.hw_render_requests.is_empty()));
     stop();
@@ -503,6 +522,37 @@ fn a_program_given_as_content_runs_and_is_where_achievements_look() {
 }
 
 #[test]
+fn a_known_good_configuration_beside_the_content_is_told() {
+    let dir = scratch("known-good");
+    let game = dir.join("game");
+    fs::create_dir_all(&game).unwrap();
+    fs::write(game.join("MARKER.COM"), MARKER).unwrap();
+    let meta = "[configuration]\nknown_good=true\nauthor=Jane Doe\n";
+    fs::write(game.join("rust-dos.meta"), meta).unwrap();
+    let autoexec = "[autoexec]\nMARKER\n";
+    let off = "[emulator]\nknown_good_notice=false\n";
+    // A program loaded by its name, with the settings of the
+    // configuration beside it, and the folder, whose profile starts it.
+    for (conf, content, told) in [
+        ("[emulator]\nscale=2\n", "game/MARKER.COM", true),
+        (autoexec, "game/MARKER.COM", true),
+        (off, "game/MARKER.COM", false),
+        (autoexec, "game", true),
+    ] {
+        fs::write(game.join("rust-dos.conf"), conf).unwrap();
+        with(|fe| fe.messages.clear());
+        start(&dir, &[]);
+        assert!(load(Some(&dir.join(content))));
+        run(2);
+        let messages = with(|fe| fe.messages.clone());
+        let notice = "Known-good configuration: Revision 1.0.0 by Jane Doe";
+        let count = messages.iter().filter(|m| *m == notice).count();
+        assert_eq!(count, told as usize, "{content} with {conf:?}: {messages:?}");
+        stop();
+    }
+}
+
+#[test]
 fn save_states_come_back_as_they_were() {
     let dir = scratch("states");
     fs::write(dir.join("MARKER.COM"), MARKER).unwrap();
@@ -512,13 +562,53 @@ fn save_states_come_back_as_they_were() {
     let size = retro_serialize_size();
     assert!(size > 16 << 20, "the memory is in it");
     let mut state = vec![0u8; size];
+    let saved_ticks = bios_ticks();
     assert!(unsafe { retro_serialize(state.as_mut_ptr() as *mut c_void, size) });
     run(30);
     let after = memory_hash();
+    assert_ne!(bios_ticks(), saved_ticks, "the BIOS clock must advance");
     assert!(unsafe { retro_unserialize(state.as_ptr() as *const c_void, size) });
+    assert_eq!(bios_ticks(), saved_ticks, "rewind the clock");
     run(30);
     assert_eq!(memory_hash(), after, "the same 30 frames again");
     assert!(!unsafe { retro_unserialize([0u8; 64].as_ptr() as *const c_void, 64) });
+    assert_eq!(memory_hash(), after, "bad input changed RAM");
+    stop();
+}
+
+/// The BIOS's shift flags (40:17h): 02h left Shift, 04h Ctrl.
+fn shift_flags() -> u8 {
+    with_ram(|ram| ram[0x417])
+}
+
+/// A rewind loads a state saved while a key was held, after the player
+/// let go of that key and pressed another: the machine must hold what
+/// the frontend holds, or the game goes on with the key the player let
+/// go, as Prehistorik's hero walked on after a rewind.
+#[test]
+fn a_loaded_state_holds_the_keys_the_frontend_holds() {
+    let dir = scratch("held-keys");
+    fs::write(dir.join("MARKER.COM"), MARKER).unwrap();
+    start(&dir, &[]);
+    assert!(load(Some(&dir.join("MARKER.COM"))));
+    run(60);
+    let keyboard = with(|fe| fe.keyboard).expect("the core takes the keyboard");
+    unsafe { keyboard(true, key::LSHIFT, 0, RETROKMOD_SHIFT) };
+    run(2);
+    assert_eq!(shift_flags() & 0x06, 0x02, "Shift held");
+    let size = retro_serialize_size();
+    let mut state = vec![0u8; size];
+    assert!(unsafe { retro_serialize(state.as_mut_ptr() as *mut c_void, size) });
+    unsafe { keyboard(false, key::LSHIFT, 0, 0) };
+    unsafe { keyboard(true, key::LCTRL, 0, RETROKMOD_CTRL) };
+    run(2);
+    assert_eq!(shift_flags() & 0x06, 0x04, "Ctrl held in place of Shift");
+    assert!(unsafe { retro_unserialize(state.as_ptr() as *const c_void, size) });
+    run(2);
+    assert_eq!(shift_flags() & 0x06, 0x04, "Shift, let go, went up; Ctrl, held, went down again");
+    unsafe { keyboard(false, key::LCTRL, 0, 0) };
+    run(2);
+    assert_eq!(shift_flags() & 0x06, 0, "Ctrl's key-up reached the machine");
     stop();
 }
 
@@ -697,6 +787,61 @@ fn changed_options_reach_the_machine() {
     stop();
 }
 
+/// Saved from the settings window, the option stood in the profile and
+/// over the option from then on.
+#[test]
+fn an_option_changed_while_a_game_plays_stays_out_of_its_profile() {
+    let dir = scratch("options-profile");
+    let file = dir.join("Marker.conf");
+    // Saving writes the old setting's line anew, which shows that it did.
+    let profile = "[game]\nname=Marker\n\n[emulator]\nvoodoo_renderer=software\n\n\
+                   [drives]\nC=\".\"\n\n[autoexec]\nC:\n";
+    fs::write(&file, profile).unwrap();
+    start(&dir, &[("rust_dos_aspect", "none")]);
+    assert!(load(Some(&file)));
+    run(60);
+    with(|fe| {
+        let aspect = CString::new("4:3").unwrap();
+        fe.variables.insert("rust_dos_aspect".into(), aspect);
+        fe.options_changed = true;
+    });
+    run(2);
+    let keyboard = with(|fe| fe.keyboard).expect("the core takes the keyboard");
+    for (keycode, modifiers) in [(key::F12, RETROKMOD_CTRL), (key::F2, 0)] {
+        unsafe { keyboard(true, keycode, 0, modifiers) };
+        run(2);
+        unsafe { keyboard(false, keycode, 0, modifiers) };
+        run(2);
+    }
+    stop();
+    let saved = fs::read_to_string(&file).unwrap();
+    assert_eq!(saved, profile.replace("voodoo_renderer", "renderer"));
+}
+
+#[test]
+fn a_profile_s_windows_settings_reach_the_machine() {
+    let dir = scratch("profile-win32");
+    fs::write(dir.join("MARKER.COM"), MARKER).unwrap();
+    // Settings of the built-in Windows that differ from the defaults. The
+    // desktop is 1024x768, since 98 SE alone would make it 800x600.
+    let profile = "[game]\nname=Marker\nwindows=builtin\n\n[emulator]\nwindows_version=98se\n\
+        windows_color_depth=16\nwindows_resolution=1024x768\n\n[drives]\nC=\".\"\n\n[autoexec]\nC:\nMARKER\n";
+    fs::write(dir.join("Marker.conf"), profile).unwrap();
+    start(&dir, &[]);
+    assert!(load(None));
+    run(2);
+    let defaults = win32_setup().unwrap();
+    stop();
+    start(&dir, &[]);
+    assert!(load(Some(&dir.join("Marker.conf"))));
+    run(120);
+    assert_eq!(map_word(0x320), Some(0xBEEF), "the game runs");
+    let setup = win32_setup().unwrap();
+    assert_eq!(setup, "Win98Se HighColor Xga", "the defaults are {defaults}");
+    assert_ne!(setup, defaults);
+    stop();
+}
+
 #[test]
 fn exit_at_the_prompt_ends_the_content() {
     let dir = scratch("exit");
@@ -776,4 +921,43 @@ fn an_archive_the_frontend_keeps_is_read_where_it_is() {
     let profile = fs::read_to_string(dir.join("saves/rust-dos/games/marker-game.conf")).unwrap();
     assert!(profile.contains("C=\"test://Marker Game.zip\""), "{}", profile);
     stop();
+}
+
+/// A rust-dos.conf in the content's folder can have come with the game:
+/// its commands mount what is in that folder and nothing else.
+#[test]
+fn a_configuration_beside_the_content_mounts_only_its_own_folder() {
+    let dir = scratch("content-conf");
+    for folder in ["game/cd", "outside"] {
+        fs::create_dir_all(dir.join(folder)).unwrap();
+    }
+    fs::write(dir.join("game/MARKER.COM"), MARKER).unwrap();
+    fs::write(dir.join("game/cd/IN.TXT"), "x").unwrap();
+    fs::write(dir.join("outside/OUT.TXT"), "x").unwrap();
+    let conf = format!(
+        "[autoexec]\nMOUNT D \"{}\"\nMOUNT E \"{}\"\n\
+         IF EXIST D:\\IN.TXT COPY D:\\IN.TXT C:\\D.TXT\n\
+         IF EXIST E:\\OUT.TXT COPY E:\\OUT.TXT C:\\E.TXT\n",
+        dir.join("game/cd").display(),
+        dir.join("outside").display()
+    );
+    fs::write(dir.join("game/rust-dos.conf"), conf).unwrap();
+    start(&dir, &[]);
+    // A frontend set to look for system files beside the content.
+    let system = dir.join("game");
+    with(|fe| fe.system = CString::new(system.to_string_lossy().as_bytes()).unwrap());
+    assert!(load(Some(&dir.join("game/MARKER.COM"))));
+    run(180);
+    assert_eq!(map_word(0x320), Some(0xBEEF), "the game runs");
+    stop();
+    assert!(made(&dir, "D.TXT"), "its own folder is mounted");
+    assert!(!made(&dir, "E.TXT"));
+}
+
+/// Whether a file called `name` is anywhere under `dir`.
+fn made(dir: &Path, name: &str) -> bool {
+    fs::read_dir(dir).unwrap().flatten().any(|entry| match entry.path().is_dir() {
+        true => made(&entry.path(), name),
+        false => entry.file_name() == name,
+    })
 }

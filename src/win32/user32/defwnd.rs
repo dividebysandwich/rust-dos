@@ -117,6 +117,11 @@ fn script(cpu: &mut Cpu, mode: u32, fixed: u32, calls: &[(u32, Vec<u32>)]) -> Op
     task::start(cpu, TASK_DEFWND, vars, 0)
 }
 
+/// Make the calls `calls` one after the other, then return `value`.
+pub fn call_each(cpu: &mut Cpu, value: u32, calls: &[(u32, Vec<u32>)]) -> Option<u32> {
+    script(cpu, R_FIXED, value, calls)
+}
+
 fn send_call(cpu: &Cpu, hwnd: u32, msg: u32, wp: u32, lp: u32) -> (u32, Vec<u32>) {
     send_call_to(address_of(cpu, "SendMessageA"), hwnd, msg, wp, lp)
 }
@@ -145,6 +150,21 @@ fn script_step(_cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         R_LAST_OR if value != 0 => value,
         _ => t.var(2),
     })
+}
+
+/// WM_SHOWWINDOW: an owned window that ShowOwnedPopups tells (lParam
+/// SW_PARENTCLOSING or SW_PARENTOPENING) hides, or shows without being
+/// activated, unless it is so already. The message ShowWindow sends
+/// (lParam 0) does nothing here, as in Wine.
+fn show_window_message(cpu: &mut Cpu, hwnd: u32, wp: u32, lp: u32) -> Option<u32> {
+    let Some(w) = user(cpu).window(hwnd) else {
+        return Some(0);
+    };
+    if lp == 0 || (w.style & WS_VISIBLE != 0) == (wp != 0) || w.owner == 0 {
+        return Some(0);
+    }
+    let cmd = if wp != 0 { window::SW_SHOWNOACTIVATE } else { window::SW_HIDE };
+    script(cpu, R_FIXED, 0, &[call(cpu, "ShowWindow", &[hwnd, cmd])])
 }
 
 /// DefWindowProcA's task.
@@ -196,21 +216,18 @@ pub fn def_window_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             let (x, y) = super::point_of(lp);
             Some(super::input::hit_test(user(cpu), hwnd, x, y))
         }
-        WM_NCPAINT => {
-            nc_paint(cpu, hwnd, wp);
-            Some(0)
-        }
+        WM_NCPAINT => nc_paint_then(cpu, hwnd, wp, 0),
         WM_NCACTIVATE => {
             let state = user(cpu);
             if let Some(w) = state.window_mut(hwnd) {
-                if wp != 0 {
+                if wp & 0xFFFF != 0 {
                     w.flags |= NC_ACTIVE;
                 } else {
                     w.flags &= !NC_ACTIVE;
                 }
             }
             if state.is_visible(hwnd) {
-                nc_paint(cpu, hwnd, 1);
+                return nc_paint_then(cpu, hwnd, 1, TRUE);
             }
             Some(TRUE)
         }
@@ -242,17 +259,21 @@ pub fn def_window_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                 w.text = text;
             }
             if style_of(state, hwnd) & WS_CAPTION == WS_CAPTION && state.is_visible(hwnd) {
-                nc_paint(cpu, hwnd, 1);
+                return nc_paint_then(cpu, hwnd, 1, TRUE);
             }
             Some(TRUE)
         }
         WM_WINDOWPOSCHANGING => {
             let style = style_of(user(cpu), hwnd);
             let flags = cpu.bus.guest_read_32(lp + 24);
-            // As Wine and Windows have it: an overlapped window asks even
-            // when it isn't sized.
-            if (flags & SWP_NOSIZE == 0 && style & WS_THICKFRAME != 0)
-                || style & (WS_POPUP | WS_CHILD) == 0
+            // A window that is sized and has a sizing border or is
+            // overlapped asks WM_GETMINMAXINFO for its limits. With
+            // SWP_NOSIZE none asks: no sequence Wine's msg.c recorded from
+            // Windows has WM_GETMINMAXINFO after a WM_WINDOWPOSCHANGING
+            // with it (WmSWP_FrameChanged_clip, WmShowOverlappedSeq), and
+            // Wine's own DefWindowProc returns first then.
+            if flags & SWP_NOSIZE == 0
+                && (style & WS_THICKFRAME != 0 || style & (WS_POPUP | WS_CHILD) == 0)
             {
                 return task::start(cpu, TASK_DEFWND, vec![K_POS_CHANGING, hwnd, lp], 40);
             }
@@ -338,7 +359,7 @@ pub fn def_window_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         WM_CLOSE => script(cpu, R_FIXED, 0, &[call(cpu, "DestroyWindow", &[hwnd])]),
         WM_MOUSEACTIVATE => {
             let state = user(cpu);
-            if style_of(state, hwnd) & WS_CHILD != 0 {
+            if window::is_child_style(style_of(state, hwnd)) {
                 let parent = state.parent(hwnd);
                 let ask = send_call(cpu, parent, WM_MOUSEACTIVATE, wp, lp);
                 return script(cpu, R_LAST_OR, MA_ACTIVATE, &[ask]);
@@ -361,7 +382,7 @@ pub fn def_window_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             let hit = lp & 0xFFFF;
             let sizing = (super::input::HTLEFT..=HTBOTTOMRIGHT).contains(&hit);
             let parent = state.parent(hwnd);
-            if style_of(state, hwnd) & WS_CHILD != 0 && !sizing && parent != DESKTOP {
+            if window::is_child_style(style_of(state, hwnd)) && !sizing && parent != DESKTOP {
                 return task::start(
                     cpu,
                     TASK_DEFWND,
@@ -409,7 +430,7 @@ pub fn def_window_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
         WM_CONTEXTMENU => {
             let state = user(cpu);
-            if style_of(state, hwnd) & WS_CHILD != 0 {
+            if window::is_child_style(style_of(state, hwnd)) {
                 let parent = state.parent(hwnd);
                 let send = send_call(cpu, parent, msg, wp, lp);
                 return script(cpu, R_FIXED, 0, &[send]);
@@ -450,9 +471,12 @@ pub fn def_window_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             Some(0)
         }
         WM_SYSCHAR => sys_char(cpu, hwnd, wp, lp),
-        WM_SHOWWINDOW | WM_PRINT => Some(0),
+        WM_SHOWWINDOW => show_window_message(cpu, hwnd, wp, lp),
+        WM_PRINT => Some(0),
         WM_CANCELMODE => {
-            user(cpu).input.menu_keys = 0;
+            // An Alt or F10 that is down still opens the menu bar as it is
+            // released, whichever window gets this (S13 to S18 in
+            // fixtures/probe-propsheet-close).
             if user(cpu).input.capture == hwnd {
                 return script(cpu, R_FIXED, 0, &[call(cpu, "ReleaseCapture", &[])]);
             }
@@ -465,7 +489,7 @@ pub fn def_window_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             if icon != 0 {
                 return Some(icon);
             }
-            super::resource::load_icon(cpu, &[0, 32512])
+            super::resource::load_shared(cpu, 0, 32512, true)
         }
         WM_ISACTIVEICON => {
             let state = user(cpu);
@@ -484,7 +508,7 @@ pub fn def_window_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                 _ => 0,
             };
             if w.style & WS_CAPTION == WS_CAPTION && state.is_visible(hwnd) {
-                nc_paint(cpu, hwnd, 1);
+                return nc_paint_then(cpu, hwnd, 1, old);
             }
             Some(old)
         }
@@ -528,9 +552,22 @@ fn clip_box(cpu: &mut Cpu, hdc: u32) -> Rect {
 pub(crate) fn control_color(cpu: &mut Cpu, hwnd: u32, hdc: u32, kind: u32) -> u32 {
     let state = user(cpu);
     if kind == CTLCOLOR_SCROLLBAR {
-        let (text, back) = (state.color(sysparams::COLOR_BTNFACE), state.color(20));
+        let text = state.color(sysparams::COLOR_BTNFACE);
+        let back = state.color(sysparams::COLOR_BTNHIGHLIGHT);
+        let window = state.color(sysparams::COLOR_WINDOW);
         gdi32::dc::set_text_color(cpu, &[hdc, text]);
         gdi32::dc::set_bk_color(cpu, &[hdc, back]);
+        // While the 3D highlight is the window's color, as in the
+        // standard colors, Windows 98 draws the track as a checkerboard
+        // of the two, the gray brush, so that it stands out from a white
+        // window (fixtures/probe-scrollbar-track, #3106). With GDI's
+        // table full, COLOR_SCROLLBAR's solid brush stands in.
+        if back == window {
+            let gray = sysparams::gray_brush(cpu);
+            if gray != 0 {
+                return gray;
+            }
+        }
         return sysparams::brush(cpu, sysparams::COLOR_SCROLLBAR);
     }
     let text = state.color(sysparams::COLOR_WINDOWTEXT);
@@ -617,7 +654,7 @@ fn caption_buttons(state: &State, hwnd: u32) -> Vec<(u32, Rect)> {
         return Vec::new();
     };
     let (style, ex) = (w.style, w.ex_style);
-    if style & WS_CAPTION != WS_CAPTION || style & WS_SYSMENU == 0 {
+    if style & WS_SYSMENU == 0 {
         return Vec::new();
     }
     let Some(cap) = caption_rect(state, hwnd) else {
@@ -643,16 +680,21 @@ fn caption_buttons(state: &State, hwnd: u32) -> Vec<(u32, Rect)> {
 
 /// The caption's rectangle in window coordinates, with the line under
 /// it.
-fn caption_rect(state: &State, hwnd: u32) -> Option<Rect> {
+pub fn caption_rect(state: &State, hwnd: u32) -> Option<Rect> {
     let w = state.window(hwnd)?;
     let (style, ex) = (w.style, w.ex_style);
-    if style & WS_CAPTION != WS_CAPTION {
+    if style & WS_CAPTION != WS_CAPTION && style & WS_MINIMIZE == 0 {
         return None;
     }
+    let minimized_bare = style & WS_CAPTION != WS_CAPTION;
     let r = Rect::new(0, 0, w.rect.width(), w.rect.height());
-    let (fx, fy) = window::frame_size(style, ex);
+    let (fx, fy) = if minimized_bare {
+        (metric(7), metric(8))
+    } else {
+        window::frame_size(style, ex)
+    };
     let mut r = r.inflate(-fx, -fy);
-    if ex & WS_EX_STATICEDGE != 0 {
+    if !minimized_bare && ex & WS_EX_STATICEDGE != 0 {
         r = r.inflate(-metric(5), -metric(6));
     }
     let height = if ex & WS_EX_TOOLWINDOW != 0 {
@@ -660,7 +702,12 @@ fn caption_rect(state: &State, hwnd: u32) -> Option<Rect> {
     } else {
         metric(4)
     };
-    Some(Rect::new(r.left, r.top, r.right, r.top + height))
+    let bottom = if minimized_bare {
+        r.bottom.min(r.top + height)
+    } else {
+        r.top + height
+    };
+    Some(Rect::new(r.left, r.top, r.right, bottom))
 }
 
 /// Draw the caption button `hit` of `hwnd`, up or pushed.
@@ -724,6 +771,36 @@ fn nc_dc(cpu: &mut Cpu, hwnd: u32, rgn: u32) -> u32 {
     paint::window_dc(cpu, hwnd, flags, Some(area))
 }
 
+/// Draw the non-client area of `hwnd` where the region `rgn` is, and
+/// return `result`. The window draws the owner-drawn items of its menu
+/// bar, so for one that has them a menu task sends the messages.
+fn nc_paint_then(cpu: &mut Cpu, hwnd: u32, rgn: u32, result: u32) -> Option<u32> {
+    if super::menu::has_owner_drawn_bar(user(cpu), hwnd) {
+        return super::menu::paint_owner_drawn_bar(cpu, hwnd, rgn, result);
+    }
+    nc_paint(cpu, hwnd, rgn);
+    Some(result)
+}
+
+/// Draw the caption of `hwnd` again, if it has one and is visible, for a
+/// title that changed without WM_SETTEXT. Only the caption is drawn, so
+/// a menu bar with owner-drawn items, which the window draws itself,
+/// stays as it is.
+pub fn paint_caption(cpu: &mut Cpu, hwnd: u32) {
+    let state = user(cpu);
+    if !state.is_visible(hwnd) {
+        return;
+    }
+    let Some(r) = caption_rect(state, hwnd) else {
+        return;
+    };
+    let screen = state.screen_rect(hwnd);
+    let area = Region::from_rect(r.offset(screen.left, screen.top));
+    let rgn = gdi32::rgn::new_region(cpu, area);
+    nc_paint(cpu, hwnd, rgn);
+    gdi32::delete_object_now(cpu, rgn);
+}
+
 /// Draw the non-client area of `hwnd` where the region `rgn` (screen
 /// coordinates; 1 for all) is: WM_NCPAINT.
 pub fn nc_paint(cpu: &mut Cpu, hwnd: u32, rgn: u32) {
@@ -739,15 +816,23 @@ pub fn nc_paint(cpu: &mut Cpu, hwnd: u32, rgn: u32) {
     }
     let (style, ex) = (w.style, w.ex_style);
     let active = w.flags & NC_ACTIVE != 0;
+    let minimized_bare = style & WS_MINIMIZE != 0 && style & WS_CAPTION != WS_CAPTION;
     let m = metric;
     let mut r = Rect::new(0, 0, w.rect.width(), w.rect.height());
-    // The frame.
-    let thick = window::has_thick_frame(style, ex);
-    if thick || window::has_dlg_frame(style, ex) {
+    // The frame. A minimized window without WS_CAPTION (such as a
+    // fullscreen DirectDraw WS_POPUP) still paints a raised fixed frame
+    // and title bar on the built-in desktop instead of a blank black
+    // rectangle (#3520, #4293).
+    let thick = !minimized_bare && window::has_thick_frame(style, ex);
+    if minimized_bare || thick || window::has_dlg_frame(style, ex) {
         r = paint::edge(cpu, hdc, r, EDGE_RAISED, BF_RECT | BF_ADJUST).1;
-        let (fx, fy) = window::frame_size(style, ex);
+        let (fx, fy) = if minimized_bare {
+            (m(7), m(8))
+        } else {
+            window::frame_size(style, ex)
+        };
         let (bx, by) = (fx - m(45), fy - m(46));
-        let color = if !thick {
+        let color = if minimized_bare || !thick {
             sysparams::COLOR_BTNFACE
         } else if active {
             sysparams::COLOR_ACTIVEBORDER
@@ -764,19 +849,29 @@ pub fn nc_paint(cpu: &mut Cpu, hwnd: u32, rgn: u32) {
         fill_band(cpu, hdc, r, inner, sysparams::COLOR_WINDOWFRAME);
         r = inner;
     }
-    if ex & WS_EX_STATICEDGE != 0 {
+    if !minimized_bare && ex & WS_EX_STATICEDGE != 0 {
         r = paint::edge(cpu, hdc, r, BDR_SUNKENOUTER, BF_RECT | BF_ADJUST).1;
     }
     // The caption.
-    if style & WS_CAPTION == WS_CAPTION {
+    if minimized_bare || style & WS_CAPTION == WS_CAPTION {
         let tool = ex & WS_EX_TOOLWINDOW != 0;
         let height = if tool { m(51) } else { m(4) };
-        let cap = Rect::new(r.left, r.top, r.right, r.top + height);
-        r.top += height;
-        // The line under it.
-        let line = Rect::new(cap.left, cap.bottom - 1, cap.right, cap.bottom);
-        paint::fill_color(cpu, hdc, line, sysparams::COLOR_BTNFACE);
-        let bar = Rect::new(cap.left, cap.top, cap.right, cap.bottom - 1);
+        let bar = if minimized_bare {
+            let b = Rect::new(r.left, r.top, r.right, r.bottom.min(r.top + height - 1));
+            if b.bottom < r.bottom {
+                let rest = Rect::new(r.left, b.bottom, r.right, r.bottom);
+                paint::fill_color(cpu, hdc, rest, sysparams::COLOR_BTNFACE);
+            }
+            r.top = r.bottom;
+            b
+        } else {
+            let cap = Rect::new(r.left, r.top, r.right, r.top + height);
+            r.top += height;
+            // The line under it.
+            let line = Rect::new(cap.left, cap.bottom - 1, cap.right, cap.bottom);
+            paint::fill_color(cpu, hdc, line, sysparams::COLOR_BTNFACE);
+            Rect::new(cap.left, cap.top, cap.right, cap.bottom - 1)
+        };
         let color = if active {
             sysparams::COLOR_ACTIVECAPTION
         } else {
@@ -801,29 +896,31 @@ pub fn nc_paint(cpu: &mut Cpu, hwnd: u32, rgn: u32) {
         }
     }
     // The menu bar.
-    if style & WS_CHILD == 0 && w.id != 0 && style & WS_MINIMIZE == 0 {
+    if style & WS_MINIMIZE == 0 && super::menu::has_bar(user(cpu), hwnd) {
         let bar = Rect::new(r.left, r.top, r.right, r.top + m(15));
         r.top += m(15);
         super::menu::draw_bar(cpu, hwnd, hdc, bar);
     }
-    if ex & WS_EX_CLIENTEDGE != 0 {
-        r = paint::edge(cpu, hdc, r, EDGE_SUNKEN, BF_RECT | BF_ADJUST).1;
-    }
-    // The scroll bars, and the box where they meet.
-    let (vs, hs) = (style & WS_VSCROLL != 0, style & WS_HSCROLL != 0);
-    if vs {
-        let bottom = if hs { r.bottom - m(3) } else { r.bottom };
-        let vr = Rect::new(r.right - m(2), r.top, r.right, bottom);
-        super::controls::scrollbar::draw_nc(cpu, hwnd, hdc, 1, vr);
-    }
-    if hs {
-        let right = if vs { r.right - m(2) } else { r.right };
-        let hr = Rect::new(r.left, r.bottom - m(3), right, r.bottom);
-        super::controls::scrollbar::draw_nc(cpu, hwnd, hdc, 0, hr);
-    }
-    if vs && hs {
-        let corner = Rect::new(r.right - m(2), r.bottom - m(3), r.right, r.bottom);
-        paint::fill_color(cpu, hdc, corner, sysparams::COLOR_BTNFACE);
+    if !minimized_bare {
+        if ex & WS_EX_CLIENTEDGE != 0 {
+            r = paint::edge(cpu, hdc, r, EDGE_SUNKEN, BF_RECT | BF_ADJUST).1;
+        }
+        // The scroll bars, and the box where they meet.
+        let (vs, hs) = (style & WS_VSCROLL != 0, style & WS_HSCROLL != 0);
+        if vs {
+            let bottom = if hs { r.bottom - m(3) } else { r.bottom };
+            let vr = Rect::new(r.right - m(2), r.top, r.right, bottom);
+            super::controls::scrollbar::draw_nc(cpu, hwnd, hdc, 1, vr);
+        }
+        if hs {
+            let right = if vs { r.right - m(2) } else { r.right };
+            let hr = Rect::new(r.left, r.bottom - m(3), right, r.bottom);
+            super::controls::scrollbar::draw_nc(cpu, hwnd, hdc, 0, hr);
+        }
+        if vs && hs {
+            let corner = Rect::new(r.right - m(2), r.bottom - m(3), r.right, r.bottom);
+            paint::fill_color(cpu, hdc, corner, sysparams::COLOR_BTNFACE);
+        }
     }
     paint::release_dc(cpu, &[hwnd, hdc]);
 }
@@ -904,9 +1001,13 @@ fn nc_double_click(cpu: &mut Cpu, hwnd: u32, hit: u32, lp: u32) -> Option<u32> {
     let style = style_of(state, hwnd);
     let command = |sc: u32| send_call_to(send, hwnd, WM_SYSCOMMAND, sc, lp);
     match hit {
-        HTCLIENT if style & WS_MINIMIZE != 0 => script(cpu, R_FIXED, 0, &[command(SC_RESTORE)]),
+        // Windows 98 restores a minimized window from a double click on
+        // its caption whether or not it has a maximize box, and leaves it
+        // minimized after one given as HTCLIENT
+        // (fixtures/probe-minimized, #3102).
+        HTCAPTION if style & WS_MINIMIZE != 0 => script(cpu, R_FIXED, 0, &[command(SC_RESTORE)]),
         HTCAPTION if style & WS_MAXIMIZEBOX != 0 => {
-            let sc = if style & (WS_MAXIMIZE | WS_MINIMIZE) != 0 {
+            let sc = if style & WS_MAXIMIZE != 0 {
                 SC_RESTORE
             } else {
                 SC_MAXIMIZE
@@ -1013,8 +1114,15 @@ fn sys_key_down(cpu: &mut Cpu, hwnd: u32, wp: u32, lp: u32) -> Option<u32> {
         let alt = matches!(wp, VK_MENU | VK_LMENU | VK_RMENU);
         input.menu_keys = (alt && input.menu_keys & 1 == 0) as u32;
         if wp == VK_F4 {
-            let top = user(cpu).top_level(hwnd);
-            if super::class::style_of(user(cpu), top) & super::class::CS_NOCLOSE == 0 {
+            // The thread's active window closes, whichever window got the
+            // key, unless its class has CS_NOCLOSE. Without an active
+            // window nothing does (sys_keys in
+            // fixtures/probe-dshow-full-screen).
+            let state = user(cpu);
+            let top = state.activation(state.window_queue(hwnd)).active;
+            if top != 0
+                && super::class::style_of(user(cpu), top) & super::class::CS_NOCLOSE == 0
+            {
                 super::message::post_message(cpu, &[top, WM_SYSCOMMAND, SC_CLOSE, 0]);
             }
         }
@@ -1054,7 +1162,7 @@ fn sys_char(cpu: &mut Cpu, hwnd: u32, wp: u32, lp: u32) -> Option<u32> {
         if wp == u32::from(b'\t') || wp == 0x1B {
             return Some(0);
         }
-        if wp == u32::from(b' ') && style & WS_CHILD != 0 {
+        if wp == u32::from(b' ') && window::is_child_style(style) {
             let parent = state.parent(hwnd);
             return script(
                 cpu,
@@ -1103,17 +1211,20 @@ fn pos_changing_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
             window::send(cpu, hwnd, WM_GETMINMAXINFO, 0, mm, 1)
         }
         _ => {
-            let m = read_words(cpu, mm, 10);
-            let (max_x, max_y) = (m[2] as i32, m[3] as i32);
-            let (min_x, min_y) = (m[6] as i32, m[7] as i32);
-            let p = read_words(cpu, winpos, 7);
-            let (mut cx, mut cy) = (p[4] as i32, p[5] as i32);
-            cx = cx.min(max_x);
-            cy = cy.min(max_y);
-            if style_of(user(cpu), hwnd) & WS_MINIMIZE == 0 {
-                cx = cx.max(min_x);
-                cy = cy.max(min_y);
+            // A window gone by now left no MINMAXINFO to hold it to.
+            if !user(cpu).is_window(hwnd) {
+                return Next::Done(0);
             }
+            // The size is held to the tracking limits, as Wine's
+            // WINPOS_HandleWindowPosChanging holds it. Thrillride sizes
+            // its captioned window so that the caption and menu are off
+            // the screen, and raises ptMaxTrackSize in its
+            // WM_GETMINMAXINFO to let the window be that big. Held to
+            // ptMaxSize, its client area came out short of the screen.
+            let m = read_words(cpu, mm, 10);
+            let p = read_words(cpu, winpos, 7);
+            let minimized = style_of(user(cpu), hwnd) & WS_MINIMIZE != 0;
+            let (cx, cy) = window::tracked_size(&m, p[4] as i32, p[5] as i32, minimized);
             write_words(cpu, winpos + 16, &[cx as u32, cy as u32]);
             Next::Done(0)
         }

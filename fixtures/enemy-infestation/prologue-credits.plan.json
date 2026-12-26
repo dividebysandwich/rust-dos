@@ -1,0 +1,277 @@
+{
+ "cycles": 150000,
+ "start_time": "1999-06-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "installed",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "voodoo3-game": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.voodoo.opengl",
+    false
+   ],
+   "audio_peak": true,
+   "answers": {
+    "/api/status": [
+     "activity.flips",
+     "video.voodoo.gpu_2d.direct_grants"
+    ],
+    "/api/stats": [
+     "dynrec.calls.dev",
+     "dynrec.calls.fallback"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 30000,
+   "input": [
+    {
+     "type": "key",
+     "key": "esc"
+    }
+   ]
+  },
+  {
+   "ms": 36000,
+   "input": [
+    {
+     "type": "key",
+     "key": "esc"
+    },
+    {
+     "type": "wait_mode",
+     "width": 800,
+     "height": 600,
+     "label": "menu",
+     "timeout_ms": 20000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 5500,
+    "limit_ms": 60000
+   },
+   "shot": "menu",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 240,
+     "y": 230
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 8500,
+    "limit_ms": 65000
+   },
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 480,
+     "y": 283
+    },
+    {
+     "type": "wait",
+     "ms": 500
+    },
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 640,
+     "y": 524
+    },
+    {
+     "type": "wait_frame",
+     "hash": "73ffd8d4b10c9888684b0efe",
+     "label": "briefing",
+     "timeout_ms": 20000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "briefing",
+    "ms": 4000,
+    "limit_ms": 70000
+   },
+   "shot": "briefing",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 640,
+     "y": 524
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "briefing",
+    "ms": 34000,
+    "limit_ms": 100000
+   },
+   "shot": "prologue",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 440,
+     "y": 125
+    },
+    {
+     "type": "mouse",
+     "action": "down",
+     "x": 440,
+     "y": 125,
+     "button": "left"
+    },
+    {
+     "type": "wait",
+     "ms": 100
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 530,
+     "y": 180
+    },
+    {
+     "type": "wait",
+     "ms": 100
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 625,
+     "y": 235
+    },
+    {
+     "type": "wait",
+     "ms": 100
+    },
+    {
+     "type": "mouse",
+     "action": "up",
+     "x": 625,
+     "y": 235,
+     "button": "left"
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    },
+    {
+     "type": "key",
+     "key": "f5"
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    },
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 618,
+     "y": 318
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "briefing",
+    "ms": 44000,
+    "limit_ms": 110000
+   },
+   "shot": "fight"
+  },
+  {
+   "after": {
+    "wait": "briefing",
+    "ms": 54000,
+    "limit_ms": 120000
+   },
+   "shot": "fight2",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 37,
+     "y": 581
+    },
+    {
+     "type": "wait",
+     "ms": 700
+    },
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 330,
+     "y": 552
+    },
+    {
+     "type": "wait_frame",
+     "hash": "411311da09e8814be3c89e65",
+     "label": "quit",
+     "timeout_ms": 20000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "quit",
+    "ms": 4500,
+    "limit_ms": 126000
+   },
+   "shot": "menu-again",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 190,
+     "y": 406
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "quit",
+    "ms": 10500,
+    "limit_ms": 132000
+   }
+  },
+  {
+   "after": {
+    "wait": "quit",
+    "ms": 18500,
+    "limit_ms": 140000
+   },
+   "shot": "credits"
+  },
+  {
+   "after": {
+    "wait": "quit",
+    "ms": 28500,
+    "limit_ms": 150000
+   },
+   "shot": "credits2"
+  }
+ ]
+}

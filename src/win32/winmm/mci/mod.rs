@@ -24,6 +24,9 @@
 
 pub mod avi;
 pub mod cdaudio;
+mod errors;
+mod film;
+mod layer3;
 pub mod media;
 pub mod mpeg;
 pub mod sequencer;
@@ -222,6 +225,9 @@ pub struct Parms {
     pub audio: u32,
     pub tempo: u32,
     pub port: u32,
+    /// MCI_DGV_SIGNAL_PARMS's position and application value.
+    pub signal_position: u32,
+    pub signal_value: u32,
     /// MCI_WAVE_SET_PARMS's format.
     pub format_tag: u32,
     pub channels: u32,
@@ -244,17 +250,22 @@ pub struct Parms {
     pub window_text: String,
     pub rect: [i32; 4],
     pub hdc: u32,
+    /// MCI_SETVIDEO's and MCI_SETAUDIO's value, for their `item`.
+    pub value: u32,
     /// Whether a digitalvideo device opens without a window: the device
     /// of a DirectShow graph whose pictures go to the program's own
     /// renderer (dshow/filter.rs), which plays only the sound.
     pub windowless: bool,
+    /// Suppress notifications for an internal child video window.
+    pub no_parent_notify: bool,
     /// What it returns: a number, how it reads, or text.
     pub ret: u32,
     pub ret_kind: Ret,
     pub text: String,
     /// An MCI_STATUS answer the device read without changing anything,
     /// which stays the same until an event outside the program's code
-    /// changes the device (`send_command` lets an idle proof go through
+    /// changes the device (`send_command`, and `string::send_string` for
+    /// a device a command of its own opened, let an idle proof go through
     /// it).
     pub steady: bool,
 }
@@ -309,12 +320,43 @@ pub struct Device {
 /// (`waveaudio::Wav::file_format`).
 pub const PROCEDURE_SAVED: u16 = 99;
 
+/// A device of an installable 16-bit MCI driver, which a Windows 3.1
+/// program opened through MMSYSTEM (win16/mcidrv.rs): its id, taken
+/// from those of `Mci::devices`, its process and the name commands find
+/// it by, and the driver: the handle its DriverProc is given, its
+/// module, DriverProc's 16:16 address and data segment, the id DRV_OPEN
+/// returned, the data of mciSetDriverData and the device type the driver
+/// gave (MCI_OPEN_DRIVER_PARMS's wType). `params` is the rest of its
+/// [mci] line until DRV_OPEN gets it. `open` once MCI_OPEN_DRIVER
+/// succeeded: commands go to the driver only then.
+#[derive(Clone, Debug, Default)]
+pub struct Driver16 {
+    pub id: u32,
+    pub pid: u32,
+    pub name: String,
+    pub handle: u32,
+    pub module: u32,
+    pub proc: u32,
+    pub ds: u32,
+    pub driver_id: u32,
+    pub data: u32,
+    pub kind: u32,
+    pub params: String,
+    pub open: bool,
+}
+
+/// The W32 version whose states keep the 16-bit MCI drivers' devices
+/// (`Mci::drivers16`).
+pub const DRIVERS16_SAVED: u16 = 121;
+
 /// MCI's state.
 #[derive(Clone, Debug, Default)]
 pub struct Mci {
     pub devices: Vec<Device>,
     /// The calls into USER32 the threads' commands make (video.rs).
     pub calls: Vec<video::Calls>,
+    /// The devices of 16-bit installable drivers.
+    pub drivers16: Since<DRIVERS16_SAVED, Vec<Driver16>>,
 }
 
 fn mci(cpu: &mut Cpu) -> &mut Mci {
@@ -322,7 +364,7 @@ fn mci(cpu: &mut Cpu) -> &mut Mci {
 }
 
 /// The device `id` of the running process.
-fn find(cpu: &Cpu, id: u32) -> Option<usize> {
+pub fn find(cpu: &Cpu, id: u32) -> Option<usize> {
     let pid = crate::win32::user32::current_pid(cpu);
     cpu.bus
         .win32
@@ -331,6 +373,35 @@ fn find(cpu: &Cpu, id: u32) -> Option<usize> {
         .devices
         .iter()
         .position(|d| d.id == id && d.pid == pid && d.graph == 0)
+}
+
+/// The devices of 16-bit drivers.
+pub fn drivers16(cpu: &mut Cpu) -> &mut Vec<Driver16> {
+    &mut cpu.bus.win32.winmm.mci.drivers16
+}
+
+/// The lowest device id that no device has, of any process: Windows
+/// numbers the devices of all programs together.
+pub fn free_id(cpu: &Cpu) -> u32 {
+    let mci = &cpu.bus.win32.winmm.mci;
+    let mut id = 1;
+    while mci.devices.iter().any(|d| d.id == id) || mci.drivers16.iter().any(|d| d.id == id) {
+        id += 1;
+    }
+    id
+}
+
+/// The device of a 16-bit driver of the running process that `name`
+/// names.
+pub fn find_driver16_name(cpu: &Cpu, name: &str) -> Option<usize> {
+    let pid = crate::win32::user32::current_pid(cpu);
+    cpu.bus
+        .win32
+        .winmm
+        .mci
+        .drivers16
+        .iter()
+        .position(|d| d.pid == pid && d.name.eq_ignore_ascii_case(name))
 }
 
 /// The device of the running process that `name` names.
@@ -515,9 +586,10 @@ pub fn device_command(cpu: &mut Cpu, i: usize, msg: u32, flags: u32, p: &mut Par
     }
     let kind = device(cpu, i).kind;
     let error = match kind {
-        // WINMM keeps the break key itself (mciSendCommand's MCI_BREAK,
-        // as Wine's MCI_Break does) and never passes it to the driver,
-        // so every device takes it, MCIWAVE's and MCIAVI's included.
+        // WINMM keeps the break key itself and never passes MCI_BREAK
+        // to the driver (Microsoft's "MCI_BREAK command": "MCI supports
+        // this command directly"), so every device takes it, MCIWAVE's
+        // and MCIAVI's included.
         _ if msg == MCI_BREAK => 0,
         MCI_DEVTYPE_CD_AUDIO => cdaudio::command(cpu, i, msg, flags, p),
         MCI_DEVTYPE_SEQUENCER => sequencer::command(cpu, i, msg, flags, p),
@@ -542,16 +614,25 @@ pub fn device_command(cpu: &mut Cpu, i: usize, msg: u32, flags: u32, p: &mut Par
     }
     if playing {
         callback::ensure_thread(cpu);
+    }
+    if playing || msg == video::MCI_SIGNAL {
         super::schedule(cpu);
     }
     0
 }
 
 /// After a command: a play with MCI_WAIT has the thread wait until it
-/// ends. True when the thread waits (the handler returns None).
-pub fn wait_for_play(cpu: &mut Cpu, id: u32, msg: u32, flags: u32) -> bool {
-    if msg != MCI_PLAY || flags & MCI_WAIT == 0 {
+/// ends, and the function that sent it returns `result` then. True when
+/// the thread waits (the handler returns None). Another command with
+/// MCI_WAIT returns once the calls it queued are made.
+pub fn wait_for_play(cpu: &mut Cpu, id: u32, msg: u32, flags: u32, result: u32) -> bool {
+    if flags & MCI_WAIT == 0 {
         return false;
+    }
+    if msg != MCI_PLAY {
+        // A film's codec has decoded the frame, or closed, before the
+        // command returns (fixtures/probe-vfw-installed-codec).
+        return callback::let_thread_run(cpu, result);
     }
     let pid = crate::win32::user32::current_pid(cpu);
     let Some(i) = cpu
@@ -568,11 +649,12 @@ pub fn wait_for_play(cpu: &mut Cpu, id: u32, msg: u32, flags: u32) -> bool {
     let Some(until) = busy_until(cpu, i) else {
         return false;
     };
-    cpu.set_eax(0);
+    cpu.set_eax(result);
     thread::block(
         cpu,
         Wait {
             deadline: Some(until),
+            timeout_result: result,
             ..Wait::default()
         },
     );
@@ -669,7 +751,7 @@ fn open_kind(
     } else {
         type_name(kind).to_string()
     };
-    if find_name(cpu, &name).is_some() {
+    if find_name(cpu, &name).is_some() || find_driver16_name(cpu, &name).is_some() {
         return if flags & MCI_OPEN_ALIAS != 0 {
             MCIERR_DUPLICATE_ALIAS
         } else {
@@ -690,12 +772,10 @@ fn open_kind(
         },
     };
     let pid = crate::win32::user32::current_pid(cpu);
-    let mut id = 1;
-    while cpu.bus.win32.winmm.mci.devices.iter().any(|d| d.id == id) {
-        id += 1;
-    }
+    let id = free_id(cpu);
     let time_format = match kind {
         MCI_DEVTYPE_CD_AUDIO => MCI_FORMAT_MSF,
+        video::AVI_VIDEO => video::MCI_FORMAT_FRAMES,
         _ => MCI_FORMAT_MILLISECONDS,
     };
     mci(cpu).devices.push(Device {
@@ -782,16 +862,47 @@ fn read_element(cpu: &mut Cpu, element: &str) -> Result<Option<Arc<Vec<u8>>>, u3
 }
 
 /// The bytes of the device `i`'s element: those the program's procedure
-/// read when it opened (`read_element`), or the file's.
-pub fn element_bytes(cpu: &mut Cpu, i: usize) -> Result<Arc<Vec<u8>>, u32> {
+/// read when it opened (`read_element`), or the file's, read with `read`
+/// (`media::read_file`, `open_file` or `read_again`), which says what of
+/// it takes a CD drive's time.
+pub fn element_bytes(
+    cpu: &mut Cpu,
+    i: usize,
+    read: fn(&mut Cpu, &str) -> Option<Vec<u8>>,
+) -> Result<Arc<Vec<u8>>, u32> {
     let d = device(cpu, i);
     if let Some(data) = d.procedure_data.as_ref() {
         return Ok(data.clone());
     }
     let element = d.element.clone();
-    media::read_file(cpu, &element)
+    read(cpu, &element)
         .map(Arc::new)
         .ok_or(MCIERR_FILE_NOT_FOUND)
+}
+
+/// MCI_SYSINFO_INSTALLNAME: the name the driver of the open device at
+/// `index` is installed under, such as "cdaudio" or "waveaudio".
+/// Windows 98 SE answers it for an open device whatever dwNumber holds,
+/// and with MCIERR_INVALID_DEVICE_NAME for a device that isn't open
+/// (fixtures/probe-mci-sysinfo). The callers answer MCI_ALL_DEVICE_ID
+/// and "all" with MCIERR_CANNOT_USE_ALL. A 16-bit driver's device
+/// (`Mci::drivers16`) isn't among those `index` comes from, so it gets
+/// MCIERR_INVALID_DEVICE_NAME too (#3863).
+pub fn install_name(cpu: &mut Cpu, index: Option<usize>, flags: u32, p: &mut Parms) -> u32 {
+    let kind = index.map(|i| device(cpu, i).kind);
+    let name = installed()
+        .into_iter()
+        .find(|&(t, _)| Some(t) == kind)
+        .map(|(_, name)| name);
+    let Some(name) = name else {
+        return MCIERR_INVALID_DEVICE_NAME;
+    };
+    p.text = name.to_string();
+    p.ret_kind = Ret::Text;
+    if flags & MCI_NOTIFY != 0 {
+        post(cpu, p.callback, MCI_NOTIFY_SUCCESSFUL, 0);
+    }
+    0
 }
 
 /// MCI_SYSINFO, of all devices (`kind` None) or those of a type: how
@@ -800,16 +911,20 @@ pub fn sysinfo(cpu: &mut Cpu, kind: Option<u32>, flags: u32, p: &mut Parms) -> u
     // By its device type: AVIVideo and MPEGVideo are both digitalvideo.
     let kind = kind.map(device_type);
     let pid = crate::win32::user32::current_pid(cpu);
-    let open: Vec<String> = cpu
-        .bus
-        .win32
-        .winmm
-        .mci
+    let mci = &cpu.bus.win32.winmm.mci;
+    let drivers16 = mci
+        .drivers16
+        .iter()
+        .filter(|d| d.pid == pid && d.open)
+        .map(|d| (d.kind, &d.name));
+    let open: Vec<String> = mci
         .devices
         .iter()
         .filter(|d| d.pid == pid && d.graph == 0)
-        .filter(|d| kind.is_none_or(|k| device_type(d.kind) == k))
-        .map(|d| d.name.clone())
+        .map(|d| (device_type(d.kind), &d.name))
+        .chain(drivers16)
+        .filter(|&(t, _)| kind.is_none_or(|k| t == k))
+        .map(|(_, name)| name.clone())
         .collect();
     let types: Vec<String> = installed()
         .into_iter()
@@ -824,7 +939,7 @@ pub fn sysinfo(cpu: &mut Cpu, kind: Option<u32>, flags: u32, p: &mut Parms) -> u
     if flags & MCI_SYSINFO_QUANTITY != 0 {
         p.ret = list.len() as u32;
         p.ret_kind = Ret::Int;
-    } else if flags & (MCI_SYSINFO_NAME | MCI_SYSINFO_INSTALLNAME) != 0 {
+    } else if flags & MCI_SYSINFO_NAME != 0 {
         let n = p.number as usize;
         let Some(name) = n.checked_sub(1).and_then(|k| list.get(k)) else {
             return MCIERR_OUTOFRANGE;
@@ -850,10 +965,11 @@ pub fn mci_send_command(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// made, the call is made and the function runs again; else what it
 /// returns.
 pub fn with_calls(cpu: &mut Cpu, f: impl FnOnce(&mut Cpu) -> Option<u32>) -> Option<u32> {
+    let stack = cpu.esp();
     match f(cpu) {
         Some(video::NEEDS_CALL) => video::make_call(cpu),
         r => {
-            video::command_done(cpu);
+            video::command_done_at(cpu, stack);
             r
         }
     }
@@ -869,7 +985,11 @@ fn send_command(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let size: u32 = match msg {
         MCI_OPEN | MCI_SYSINFO => 20,
         video::MCI_UPDATE => 24,
-        MCI_STATUS | video::MCI_WINDOW => 16,
+        MCI_STATUS
+        | video::MCI_WINDOW
+        | video::MCI_SETVIDEO
+        | video::MCI_SETAUDIO
+        | video::MCI_SIGNAL => 16,
         MCI_PLAY | MCI_GETDEVCAPS | MCI_INFO => 12,
         MCI_SET | video::MCI_PUT | video::MCI_WHERE => 20,
         MCI_SEEK | MCI_STEP => 8,
@@ -935,6 +1055,10 @@ fn send_command(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
         MCI_SEEK => p.to = r(cpu, 4),
         MCI_STEP => p.number = r(cpu, 4),
+        video::MCI_SIGNAL => {
+            p.signal_position = r(cpu, 4);
+            p.signal_value = r(cpu, 12);
+        }
         video::MCI_WINDOW => {
             p.hwnd = r(cpu, 4);
             p.cmd_show = r(cpu, 8);
@@ -952,6 +1076,12 @@ fn send_command(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             p.track = r(cpu, 12);
         }
         MCI_GETDEVCAPS => p.item = r(cpu, 8),
+        // MCI_DGV_SETVIDEO_PARMS's and MCI_DGV_SETAUDIO_PARMS's item and
+        // value.
+        video::MCI_SETVIDEO | video::MCI_SETAUDIO => {
+            p.item = r(cpu, 4);
+            p.value = r(cpu, 8);
+        }
         MCI_SYSINFO => {
             p.number = r(cpu, 12);
             p.dev_type = r(cpu, 16);
@@ -976,7 +1106,13 @@ fn send_command(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
         _ => {}
     }
-    let error = if msg == MCI_SYSINFO {
+    let error = if msg == MCI_SYSINFO && flags & MCI_SYSINFO_INSTALLNAME != 0 {
+        if is_all(id) {
+            return Some(MCIERR_CANNOT_USE_ALL);
+        }
+        let index = find(cpu, id);
+        install_name(cpu, index, flags, &mut p)
+    } else if msg == MCI_SYSINFO {
         let kind = if is_all(id) {
             None
         } else if let Some(i) = find(cpu, id) {
@@ -1028,7 +1164,7 @@ fn send_command(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
         _ => {}
     }
-    if wait_for_play(cpu, id, msg, flags) {
+    if wait_for_play(cpu, id, msg, flags, 0) {
         return None;
     }
     // A status the device read without changing anything, and with no
@@ -1066,6 +1202,9 @@ pub fn mci_get_device_id(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let name = read_string(cpu, args[0], 260)?;
     if name.eq_ignore_ascii_case("all") {
         return Some(0xFFFF);
+    }
+    if let Some(i) = find_driver16_name(cpu, &name) {
+        return Some(cpu.bus.win32.winmm.mci.drivers16[i].id);
     }
     Some(find_name(cpu, &name).map_or(0, |i| device(cpu, i).id))
 }
@@ -1160,8 +1299,10 @@ pub fn next_due(cpu: &Cpu, pid: Option<u32>) -> Option<u64> {
         .min()
 }
 
-/// A process ended: its devices close.
+/// A process ended: its devices close. Its 16-bit drivers went with its
+/// memory.
 pub fn process_ended(cpu: &mut Cpu, pid: u32) {
+    mci(cpu).drivers16.retain(|d| d.pid != pid);
     while let Some(i) = mci(cpu).devices.iter().position(|d| d.pid == pid) {
         device(cpu, i).pending = None;
         close_device(cpu, i);
@@ -1188,4 +1329,22 @@ crate::state_fields!(Device {
     graph,
     procedure_data
 });
-crate::state_fields!(Mci { devices, calls });
+crate::state_fields!(Driver16 {
+    id,
+    pid,
+    name,
+    handle,
+    module,
+    proc,
+    ds,
+    driver_id,
+    data,
+    kind,
+    params,
+    open
+});
+crate::state_fields!(Mci {
+    devices,
+    calls,
+    drivers16
+});

@@ -1,0 +1,23 @@
+version C0000A04
+own thread, returns 0, with result: returns 1 error DEADBEEF result 0 handled 1
+own thread, returns 0, no result: returns 1 error DEADBEEF result DEADBEEF handled 1
+own thread, returns 42, with result: returns 1 error DEADBEEF result 2A handled 1
+own thread, returns 42, no result: returns 1 error DEADBEEF result DEADBEEF handled 1
+own thread, timeout 0: returns 1 error DEADBEEF result 2A handled 1
+other thread, returns 0, with result: returns 1 error DEADBEEF result 0 handled 1
+other thread, returns 0, no result: returns 0 error DEADBEEF result DEADBEEF handled 1
+other thread, returns 42, with result: returns 1 error DEADBEEF result 2A handled 1
+other thread, returns 42, no result: returns 42 error DEADBEEF result DEADBEEF handled 1
+other thread, SMTO_BLOCK, returns 42: returns 1 error DEADBEEF result 2A handled 1
+other thread, SMTO_ABORTIFHUNG, returns 42: returns 1 error DEADBEEF result 2A handled 1
+other thread, timeout 0: returns 0 error 5B4 result DEADBEEF handled 0
+other thread, timeout 0x7FFFFFFF: returns 1 error DEADBEEF result 2A handled 1
+other thread, timeout 0x80000000: returns 1 error DEADBEEF result 2A handled 1
+other thread, 500 ms handler, timeout 100: returns 0 error 5B4 result DEADBEEF handled 1
+  handled after the wait 1
+SendMessageA other thread, returns 42: 42 handled 1
+destroyed window: returns 0 error 578 result DEADBEEF handled 0
+thread ends unanswered, with result: returns 1 error DEADBEEF result 0 handled 0
+thread ends unanswered, no result: returns 0 error DEADBEEF result DEADBEEF handled 0
+SendMessageA, thread ends unanswered: 0 error DEADBEEF handled 0
+done

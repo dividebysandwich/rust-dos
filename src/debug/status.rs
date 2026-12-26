@@ -1,23 +1,62 @@
 //! Status and JSON views of the machine for replies.
 
 use std::path::PathBuf;
+use std::sync::atomic::Ordering::Relaxed;
 
 use serde_json::{Map, Value, json};
 
 use super::trace::TraceEntry;
 use super::{DebugHub, Need, Reply, Spot, TraceQuery, parse_addr, parse_hex, pm, trace};
-use crate::cpu::{Cpu, CpuFlags};
+use crate::cpu::{Cpu, CpuFlags, CpuState};
 use crate::disk::drive_letter;
 use crate::mount::display_host_path;
 use crate::video::{self, VideoMode};
+
+/// `/api/vga/dac`: the DAC's 256 entries as `RRGGBB` (6 or 8 bits a
+/// component, as `bits` says), and the registers behind ports 3C6h-3C9h.
+/// A read of 3C9h takes `read_index` and a write `write_index`, both at
+/// `component` (0 red, 1 green, 2 blue), which the two share; `state` is
+/// what 3C7h reads, `read` (03h) after a write to 3C7h, else `write`.
+/// Reading these moves no index. An adapter without a DAC (EGA, CGA,
+/// Tandy, PCjr, Hercules) answers `present: false`.
+pub fn vga_dac_json(vga: &video::vga::VgaCard) -> Value {
+    let adapter = vga.adapter.name();
+    if !vga.decodes(0x3C9) {
+        return json!({ "adapter": adapter, "present": false });
+    }
+    let entries: Vec<String> = vga
+        .palette
+        .chunks(3)
+        .take(256)
+        .map(|c| format!("{:02X}{:02X}{:02X}", c[0], c[1], c[2]))
+        .collect();
+    json!({
+        "adapter": adapter,
+        "present": true,
+        "bits": if vga.dac_8bit { 8 } else { 6 },
+        "mask": format!("{:02X}", vga.dac_mask),
+        "state": if vga.dac_state == 3 { "read" } else { "write" },
+        "read_index": format!("{:02X}", vga.dac_read_index),
+        "write_index": format!("{:02X}", vga.dac_write_index),
+        "component": vga.dac_step,
+        "entries": entries,
+    })
+}
 
 /// `audio` of `/api/status`.
 fn audio_json(cpu: &Cpu) -> Value {
     json!({
         "driver": super::run::audio_driver(cpu),
         "muted": cpu.bus.mixer.muted,
+        // Since the last `?reset_peak=true` (Cmd::Status). Builds that set
+        // it back to 0 at every read don't have `peak_reset`.
         "peak": cpu.bus.audio_peak,
+        "peak_reset": "on_request",
         "underruns": cpu.bus.audio_underruns,
+        // Sound that came too late for the queue after a slow frame and
+        // was dropped: the pumps that dropped some, and its frames.
+        "drops": cpu.bus.host_frames.drops().0,
+        "dropped_frames": cpu.bus.host_frames.drops().1,
         "frames": cpu.bus.audio_frames(),
         "queued_frames": cpu.bus.audio_device.as_ref().map_or(0, |d| d.queued_frames()),
         "queue_growth_frames": cpu.bus.audio_feed.extra_frames(),
@@ -76,9 +115,10 @@ impl DebugHub {
                 "emulated_ms": cpu.bus.clock.now_ns() / 1_000_000,
                 "input_tick_ms": rust_dos::deterministic::TICK_MS,
                 "until_ms": self.stop_at_ns.map(|ns| ns / 1_000_000),
+                "until_wait": self.wait_stop.as_ref().map(|s| s.label().to_string()),
             })),
             // What `cycles=auto` goes by, counted since start: emulated
-            // time, the frames the program drew (at most one a retrace),
+            // time, the frames the program drew (`Bus::frames_drawn`),
             // its bursts of writes to video memory the size of a frame,
             // the smaller ones that reach across the screen (copies of
             // what changed) and of those the ones that redraw one window,
@@ -94,6 +134,11 @@ impl DebugHub {
             // how many frames they showed a retrace late (an estimate).
             "activity": {
                 "emulated_ns": cpu.bus.clock.now_ns(),
+                // The clock's instruction count, which emulated time
+                // follows: instructions run, plus counts skipped while
+                // halted and charged for I/O (`charge` of an override's
+                // completion takes the difference of two of these).
+                "clock": cpu.bus.clock.icount,
                 "frames_drawn": cpu.bus.frames_drawn,
                 "bursts": cpu.bus.activity.bursts,
                 "copies": cpu.bus.activity.copies,
@@ -101,10 +146,12 @@ impl DebugHub {
                 "windows": cpu.bus.activity.windows,
                 "flips": cpu.bus.activity.flips,
                 "presents": cpu.bus.activity.presents,
+                "repeats": cpu.bus.activity.repeats,
                 "shown_windows": cpu.bus.activity.shown_windows,
                 "polls": cpu.bus.activity.polls,
                 "status_reads": cpu.bus.activity.status_reads,
                 "missed_retraces": cpu.bus.activity.missed_retraces,
+                "overran_retraces": cpu.bus.activity.overran_retraces,
                 "late_flips": cpu.bus.activity.late_flips,
                 "paced_flips": cpu.bus.activity.paced_flips,
             },
@@ -137,7 +184,8 @@ impl DebugHub {
                     "crtc_mode_control": format!("{:02X}", crtc[0x17]),
                     "crtc": crtc.iter().map(|r| format!("{:02X}", r)).collect::<Vec<_>>().join(" "),
                     "attribute": cpu.bus.vga.attribute_regs.iter().map(|r| format!("{:02X}", r)).collect::<Vec<_>>().join(" "),
-                    // The DAC's first 64 colours, six bits a component.
+                    // The DAC's first 64 colours as it keeps them (6 or
+                    // 8 bits a component); /api/vga/dac has all 256.
                     "dac": cpu.bus.vga.palette[..192].chunks(3).map(|c| format!("{:02X}{:02X}{:02X}", c[0], c[1], c[2])).collect::<Vec<_>>().join(" "),
                 },
                 // The VESA mode, when one is set.
@@ -236,6 +284,11 @@ impl DebugHub {
                 "x": cpu.bus.mouse.x, "y": cpu.bus.mouse.y,
                 "buttons": cpu.bus.mouse.buttons,
                 "visible": cpu.bus.mouse.hide_counter <= 0,
+                // Whether the machine asks the frontend to hide the
+                // host's pointer over the picture
+                // (`video::overlay::hides_host_pointer`). The settings
+                // window and the 3D scene keep the pointer all the same.
+                "hides_host_pointer": crate::video::overlay::hides_host_pointer(&cpu.bus),
                 "event_handler": format!(
                     "{:04X}:{:04X} mask {:04X}",
                     cpu.bus.mouse.callback_cs, cpu.bus.mouse.callback_ip, cpu.bus.mouse.callback_mask
@@ -257,12 +310,31 @@ impl DebugHub {
         // to end did.
         status["program"] = cpu.program.clone().into();
         status["last_exit"] = exit_json(cpu);
+        // The warnings logged since the machine was made, such as a
+        // configuration line that couldn't be used: a script stops on
+        // them (fixtures/run.py).
+        status["warnings"] = cpu.bus.warnings.clone().into();
+        // Whether the program steers with the mouse's motion
+        // (`MouseState::note_steering`), which a click on the window or,
+        // with `mouse_autocapture`, the pointer coming over it captures.
+        let steering = cpu.bus.mouse.moves_by_motion(cpu.bus.clock.now_ns());
+        status["mouse"] = json!({ "steering": steering });
         // What draws the window on the host (the `[DISPLAY]` line). Set
         // apart from the rest, which is at json!'s recursion limit.
         status["display"] = self.display.clone().into();
+        // Its API, profile and version, apart: null without OpenGL.
+        status["display_gl"] = self.display_gl.map_or(Value::Null, |gl| gl.json());
         // Which device scans the picture out, and the bits of its pixels
         // (`Bus::scanout`). Set apart for the same reason.
         status["video"]["scanout"] = json!({"device": shown.device, "bpp": shown.bpp});
+        // The rows of VESA modes the renderer converted, and those it kept
+        // as their pixels hadn't changed, since the program started. The
+        // front end draws them, so the counts can depend on how many
+        // pictures the host drew.
+        status["video"]["vesa_rows"] = json!({
+            "converted": video::VESA_ROWS_CONVERTED.load(Relaxed),
+            "kept": video::VESA_ROWS_KEPT.load(Relaxed),
+        });
         // The frame rate cap in force (`fps_cap`: "auto", a rate, or null
         // for off), which a frame rate measured through the run can't
         // pass, and when the last frame it let through showed. Set apart
@@ -389,6 +461,9 @@ impl DebugHub {
             lin: start.lin.map(|lin| lin.wrapping_add(at as u32)),
             segoff: None,
         };
+        // The listing reads the memory of the Windows 9x process that is
+        // current, so only that process's breakpoints mark its rows.
+        let process = self.win9x.filter(|k| k.holds(cpu)).and_then(|k| k.current_pdb(cpu));
         let mut lines = Vec::new();
         let mut rows = Vec::new();
         let mut at = 0usize;
@@ -409,7 +484,13 @@ impl DebugHub {
                 trace::disasm_one(&bytes, ip, code32)
             };
             let current = p.is_some() && p == cur;
-            let breakpoint = Spot::candidates(cpu, &row(at)).any(|s| self.breakpoints.contains(&s));
+            let lin = row(at).lin;
+            let of_process = |s: &Spot| match *s {
+                Spot::Process { pdb, lin: l, .. } => Some(l) == lin && Some(pdb) == process,
+                _ => false,
+            };
+            let breakpoint = Spot::candidates(cpu, &row(at)).any(|s| self.breakpoints.contains(&s))
+                || self.breakpoints.iter().any(of_process);
             let marker = match (current, breakpoint) {
                 (true, true) => "=>*",
                 (true, false) => "=> ",
@@ -649,6 +730,31 @@ pub(super) fn fpu_json(cpu: &Cpu) -> Value {
 
 pub(super) fn set_regs(cpu: &mut Cpu, map: &Map<String, Value>) -> Result<(), String> {
     // Validate everything first so a bad entry doesn't leave a partial update.
+    let regs = parse_regs(map)?;
+    let at = (cpu.cs(), cpu.eip());
+    for (k, v) in regs {
+        set_reg(cpu, &k, v);
+    }
+    // A new CS:EIP sends a halted CPU there: the code at it runs when the
+    // machine resumes, without waiting for an interrupt. The address it
+    // halted at, written back as it was, leaves it waiting.
+    if (cpu.cs(), cpu.eip()) != at {
+        wake(cpu);
+    }
+    Ok(())
+}
+
+/// End a HLT the machine stopped in, for code the debugger sends it to.
+pub(super) fn wake(cpu: &mut Cpu) {
+    if cpu.state == CpuState::Halted {
+        cpu.state = CpuState::Running;
+    }
+}
+
+/// The registers a `PUT /api/registers` body names, lower case, with their
+/// values, checked: a name it doesn't know or a value too wide for the
+/// register is an error.
+pub(super) fn parse_regs(map: &Map<String, Value>) -> Result<Vec<(String, u32)>, String> {
     let mut updates = Vec::new();
     for (k, v) in map {
         let val = match v {
@@ -669,38 +775,41 @@ pub(super) fn set_regs(cpu: &mut Cpu, map: &Map<String, Value>) -> Result<(), St
         }
         updates.push((key, val));
     }
-    for (k, v) in updates {
-        match k.as_str() {
-            "ax" => cpu.set_ax(v as u16),
-            "bx" => cpu.set_bx(v as u16),
-            "cx" => cpu.set_cx(v as u16),
-            "dx" => cpu.set_dx(v as u16),
-            "si" => cpu.set_si(v as u16),
-            "di" => cpu.set_di(v as u16),
-            "bp" => cpu.set_bp(v as u16),
-            "sp" => cpu.set_sp(v as u16),
-            "eax" => cpu.set_eax(v),
-            "ebx" => cpu.set_ebx(v),
-            "ecx" => cpu.set_ecx(v),
-            "edx" => cpu.set_edx(v),
-            "esi" => cpu.set_esi(v),
-            "edi" => cpu.set_edi(v),
-            "ebp" => cpu.set_ebp(v),
-            "esp" => cpu.set_esp(v),
-            "cs" => cpu.set_cs(v as u16),
-            "ds" => cpu.set_ds(v as u16),
-            "es" => cpu.set_es(v as u16),
-            "ss" => cpu.set_ss(v as u16),
-            "fs" => cpu.set_fs(v as u16),
-            "gs" => cpu.set_gs(v as u16),
-            "ip" => cpu.set_ip(v as u16),
-            "eip" => cpu.set_eip(v),
-            "flags" => cpu.load_flags16(v as u16),
-            "eflags" => cpu.load_eflags(v),
-            _ => unreachable!(),
-        }
+    Ok(updates)
+}
+
+/// Set one register `parse_regs` checked. A segment register is loaded as
+/// real mode (or virtual-8086 mode) loads it.
+pub(super) fn set_reg(cpu: &mut Cpu, k: &str, v: u32) {
+    match k {
+        "ax" => cpu.set_ax(v as u16),
+        "bx" => cpu.set_bx(v as u16),
+        "cx" => cpu.set_cx(v as u16),
+        "dx" => cpu.set_dx(v as u16),
+        "si" => cpu.set_si(v as u16),
+        "di" => cpu.set_di(v as u16),
+        "bp" => cpu.set_bp(v as u16),
+        "sp" => cpu.set_sp(v as u16),
+        "eax" => cpu.set_eax(v),
+        "ebx" => cpu.set_ebx(v),
+        "ecx" => cpu.set_ecx(v),
+        "edx" => cpu.set_edx(v),
+        "esi" => cpu.set_esi(v),
+        "edi" => cpu.set_edi(v),
+        "ebp" => cpu.set_ebp(v),
+        "esp" => cpu.set_esp(v),
+        "cs" => cpu.set_cs(v as u16),
+        "ds" => cpu.set_ds(v as u16),
+        "es" => cpu.set_es(v as u16),
+        "ss" => cpu.set_ss(v as u16),
+        "fs" => cpu.set_fs(v as u16),
+        "gs" => cpu.set_gs(v as u16),
+        "ip" => cpu.set_ip(v as u16),
+        "eip" => cpu.set_eip(v),
+        "flags" => cpu.load_flags16(v as u16),
+        "eflags" => cpu.load_eflags(v),
+        _ => unreachable!(),
     }
-    Ok(())
 }
 
 pub(super) fn screen_text(cpu: &Cpu) -> Reply {
@@ -841,7 +950,7 @@ pub(super) fn drives_json(cpu: &Cpu) -> Value {
         .all_drives()
         .into_iter()
         .map(|info| {
-            let entry = json!({
+            let mut entry = json!({
                 "type": info.kind.name(),
                 "path": info.root.as_ref().or(info.image.as_ref()).map(|p| display_host_path(p)),
                 "image": info.image.is_some(),
@@ -851,6 +960,11 @@ pub(super) fn drives_json(cpu: &Cpu) -> Value {
                 "read_only": info.read_only,
                 "current_dir": info.current_dir,
             });
+            // Where the drive's changes go: an overlay folder, or an
+            // image's delta file.
+            if let Some(overlay) = &info.overlay {
+                entry["overlay"] = display_host_path(overlay).into();
+            }
             (crate::disk::drive_key(info.drive), entry)
         })
         .collect();

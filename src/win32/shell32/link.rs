@@ -9,6 +9,9 @@
 //! working directory, arguments, icon), ANSI as Windows 95 writes them,
 //! and the end of the extra data blocks. Reading takes Unicode strings
 //! too, as later Windows writes them.
+//!
+//! An Internet shortcut (shortcut.rs) is a link object too, with two
+//! more interfaces and its URL.
 
 use super::pidl;
 use crate::cpu::Cpu;
@@ -16,6 +19,8 @@ use crate::win32::com::{
     self, E_INVALIDARG, E_NOINTERFACE, E_OUTOFMEMORY, E_POINTER, Guid, IID_IUNKNOWN, S_FALSE, S_OK,
 };
 use crate::win32::kernel32::{self, files};
+use crate::win32::nls::CodePage;
+use crate::savestate::Since;
 use crate::win32::user32::{current_pid, string_at};
 
 pub const CLSID_SHELL_LINK: Guid = Guid::new(0x0002_1401, 0, 0, [0xC0, 0, 0, 0, 0, 0, 0, 0x46]);
@@ -24,26 +29,46 @@ const IID_IPERSISTFILE: Guid = Guid::new(0x0000_010B, 0, 0, [0xC0, 0, 0, 0, 0, 0
 const IID_IPERSIST: Guid = Guid::new(0x0000_010C, 0, 0, [0xC0, 0, 0, 0, 0, 0, 0, 0x46]);
 
 const E_FAIL: u32 = 0x8000_4005;
-const SW_SHOWNORMAL: u32 = 1;
+pub(super) const SW_SHOWNORMAL: u32 = 1;
 const SLGP_UNCPRIORITY: u32 = 2;
 const MAX_PATH: u32 = 260;
 
 /// The vtables of a link's interfaces, by their places in SHELL32's.
 pub const SHELL_LINK: usize = 0;
 pub const PERSIST_FILE: usize = 1;
+/// An Internet shortcut's IUniformResourceLocatorA and W.
+pub const URL_LOCATOR: usize = 4;
+pub const URL_LOCATOR_W: usize = 5;
+
+/// The place of the vtable `vtable`'s interface in `Link::interfaces`.
+fn slot(vtable: usize) -> Option<usize> {
+    match vtable {
+        SHELL_LINK => Some(0),
+        PERSIST_FILE => Some(1),
+        URL_LOCATOR => Some(2),
+        URL_LOCATOR_W => Some(3),
+        _ => None,
+    }
+}
 
 /// A shell link object.
 #[derive(Clone, Debug, Default)]
 pub struct Link {
     pub pid: u32,
     pub refs: u32,
-    /// Its interfaces' blocks: IShellLinkA's and IPersistFile's, 0
+    /// Its interfaces' blocks: IShellLinkA's and IPersistFile's, and an
+    /// Internet shortcut's IUniformResourceLocatorA's and W's (`slot`), 0
     /// before the program asks for that one.
     pub interfaces: Vec<u32>,
     pub data: LinkData,
     /// The file it was last loaded from or saved to.
     pub file: Option<String>,
+    /// What an Internet shortcut has; None for a shell link.
+    pub shortcut: Since<SHORTCUT_SAVED, Option<super::shortcut::Shortcut>>,
 }
+
+/// The W32 version from which states have Internet shortcuts.
+pub const SHORTCUT_SAVED: u16 = 178;
 
 /// What a link holds, as its file has it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -70,7 +95,8 @@ crate::state_fields!(Link {
     refs,
     interfaces,
     data,
-    file
+    file,
+    shortcut
 });
 crate::state_fields!(LinkData {
     list,
@@ -87,25 +113,38 @@ crate::state_fields!(LinkData {
     size
 });
 
-fn links(cpu: &mut Cpu) -> &mut Vec<Option<Link>> {
+pub(super) fn links(cpu: &mut Cpu) -> &mut Vec<Option<Link>> {
     &mut cpu.bus.win32.shell.links
 }
 
 /// The class's create: a new link, as the interface `iid` at `out`.
 pub fn create(cpu: &mut Cpu, iid: &Guid, out: u32) -> u32 {
-    let vtable = match interface_for(iid) {
+    make(cpu, iid, out, None)
+}
+
+/// A new link object, as the interface `iid` at `out`: an Internet
+/// shortcut if `shortcut` is given.
+pub(super) fn make(
+    cpu: &mut Cpu,
+    iid: &Guid,
+    out: u32,
+    shortcut: Option<super::shortcut::Shortcut>,
+) -> u32 {
+    let vtable = match interface_for(iid, shortcut.is_some()) {
         Some(v) => v,
         None => return E_NOINTERFACE,
     };
+    let slots = if shortcut.is_some() { 4 } else { 2 };
     let link = Link {
         pid: current_pid(cpu),
         refs: 0,
-        interfaces: vec![0, 0],
+        interfaces: vec![0; slots],
         data: LinkData {
             show: SW_SHOWNORMAL,
             ..LinkData::default()
         },
         file: None,
+        shortcut: Since(shortcut),
     };
     let list = links(cpu);
     let id = match list.iter().position(Option::is_none) {
@@ -130,9 +169,12 @@ pub fn create(cpu: &mut Cpu, iid: &Guid, out: u32) -> u32 {
     }
 }
 
-/// The vtable an interface asked for is, if the object has it.
-fn interface_for(iid: &Guid) -> Option<usize> {
-    if *iid == IID_IUNKNOWN || *iid == IID_ISHELLLINKA {
+/// The vtable an interface asked for is, if the object has it: an
+/// Internet shortcut's IUnknown is its IUniformResourceLocatorA.
+fn interface_for(iid: &Guid, shortcut: bool) -> Option<usize> {
+    if shortcut && let Some(vtable) = super::shortcut::interface_for(iid) {
+        Some(vtable)
+    } else if *iid == IID_IUNKNOWN || *iid == IID_ISHELLLINKA {
         Some(SHELL_LINK)
     } else if *iid == IID_IPERSISTFILE || *iid == IID_IPERSIST {
         Some(PERSIST_FILE)
@@ -144,17 +186,18 @@ fn interface_for(iid: &Guid) -> Option<usize> {
 /// The link `id`'s interface of the vtable `vtable`, made if it wasn't,
 /// with a reference added.
 fn interface(cpu: &mut Cpu, id: usize, vtable: usize) -> Option<u32> {
+    let slot = slot(vtable)?;
     let have = links(cpu)
         .get(id)?
         .as_ref()?
         .interfaces
-        .get(vtable)
+        .get(slot)
         .copied()?;
     let this = if have != 0 {
         have
     } else {
         let this = com::new_interface(cpu, super::dll_index(), vtable, id as u32, 0)?;
-        links(cpu)[id].as_mut()?.interfaces[vtable] = this;
+        links(cpu)[id].as_mut()?.interfaces[slot] = this;
         this
     };
     links(cpu)[id].as_mut()?.refs += 1;
@@ -162,11 +205,9 @@ fn interface(cpu: &mut Cpu, id: usize, vtable: usize) -> Option<u32> {
 }
 
 /// The link the interface `this` is of.
-fn link_id(cpu: &mut Cpu, this: u32) -> Option<usize> {
+pub(super) fn link_id(cpu: &mut Cpu, this: u32) -> Option<usize> {
     let (vtable, id) = com::interface_of(cpu, super::dll_index(), this)?;
-    if vtable != SHELL_LINK && vtable != PERSIST_FILE {
-        return None;
-    }
+    slot(vtable)?;
     let id = id as usize;
     links(cpu).get(id)?.as_ref()?;
     Some(id)
@@ -187,7 +228,8 @@ pub fn query_interface(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if out == 0 {
         return Some(E_POINTER);
     }
-    let vtable = Guid::read(cpu, iid).and_then(|g| interface_for(&g));
+    let shortcut = links(cpu)[id].as_ref()?.shortcut.is_some();
+    let vtable = Guid::read(cpu, iid).and_then(|g| interface_for(&g, shortcut));
     match vtable.and_then(|v| interface(cpu, id, v)) {
         Some(it) => {
             com::write_out(cpu, out, it);
@@ -235,7 +277,7 @@ pub fn process_ended(cpu: &mut Cpu, pid: u32) {
 }
 
 /// Copy `text` to the buffer `at` of `size` bytes, cut to fit.
-fn put(cpu: &mut Cpu, at: u32, size: u32, text: &str) -> bool {
+pub(super) fn put(cpu: &mut Cpu, at: u32, size: u32, text: &str) -> bool {
     if at == 0 || size == 0 {
         return false;
     }
@@ -250,7 +292,7 @@ fn put(cpu: &mut Cpu, at: u32, size: u32, text: &str) -> bool {
 }
 
 /// The string at `at`, empty for NULL.
-fn text(cpu: &mut Cpu, at: u32) -> Option<String> {
+pub(super) fn text(cpu: &mut Cpu, at: u32) -> Option<String> {
     if at == 0 {
         return Some(String::new());
     }
@@ -276,6 +318,7 @@ fn set_string(cpu: &mut Cpu, args: &[u32], field: fn(&mut LinkData) -> &mut Stri
         return Some(E_INVALIDARG);
     };
     *field(data(cpu, id)) = value;
+    super::shortcut::changed(cpu, id);
     Some(S_OK)
 }
 
@@ -326,6 +369,7 @@ pub fn set_hotkey(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(E_INVALIDARG);
     };
     data(cpu, id).hotkey = args[1] as u16;
+    super::shortcut::changed(cpu, id);
     Some(S_OK)
 }
 
@@ -346,6 +390,7 @@ pub fn set_show_cmd(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(E_INVALIDARG);
     };
     data(cpu, id).show = args[1];
+    super::shortcut::changed(cpu, id);
     Some(S_OK)
 }
 
@@ -374,6 +419,7 @@ pub fn set_icon_location(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let d = data(cpu, id);
     d.icon = icon;
     d.icon_index = args[2];
+    super::shortcut::changed(cpu, id);
     Some(S_OK)
 }
 
@@ -418,6 +464,9 @@ pub fn set_path(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(id) = link_id(cpu, args[0]) else {
         return Some(E_INVALIDARG);
     };
+    if is_shortcut(cpu, id) {
+        return super::shortcut::set_path(cpu, id, args);
+    }
     let Some(given) = text(cpu, args[1]) else {
         return Some(E_INVALIDARG);
     };
@@ -460,16 +509,24 @@ pub fn get_path(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(E_INVALIDARG);
     };
     let _ = flags & SLGP_UNCPRIORITY;
+    let find = (find != 0 && cpu.bus.guest_probe(find, 320, true)).then_some(find);
+    if let Some(find) = find {
+        cpu.bus.guest_fill(find, 320, 0);
+    }
+    // An Internet shortcut's find data stays all zeros, as on Windows 98
+    // SE (fixtures/probe-internet-shortcut).
+    if is_shortcut(cpu, id) {
+        return super::shortcut::get_path(cpu, id, buffer, size);
+    }
     let path = data(cpu, id).path.clone();
     put(cpu, buffer, size, &path);
-    if find != 0 && cpu.bus.guest_probe(find, 320, true) {
-        cpu.bus.guest_fill(find, 320, 0);
-        if !path.is_empty() {
-            let attributes = files::attributes(cpu, &path).unwrap_or(0);
-            cpu.bus.guest_write_32(find, attributes);
-            let name = path.rsplit('\\').next().unwrap_or("");
-            put(cpu, find + 44, MAX_PATH, name);
-        }
+    if let Some(find) = find
+        && !path.is_empty()
+    {
+        let attributes = files::attributes(cpu, &path).unwrap_or(0);
+        cpu.bus.guest_write_32(find, attributes);
+        let name = path.rsplit('\\').next().unwrap_or("");
+        put(cpu, find + 44, MAX_PATH, name);
     }
     Some(if path.is_empty() { S_FALSE } else { S_OK })
 }
@@ -484,25 +541,38 @@ pub fn resolve(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// IPersist::GetClassID(this, out).
 pub fn get_class_id(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    if link_id(cpu, args[0]).is_none() {
+    let Some(id) = link_id(cpu, args[0]) else {
         return Some(E_INVALIDARG);
-    }
-    if args[1] == 0 || !CLSID_SHELL_LINK.write(cpu, args[1]) {
+    };
+    let class = match is_shortcut(cpu, id) {
+        true => super::shortcut::CLSID_INTERNET_SHORTCUT,
+        false => CLSID_SHELL_LINK,
+    };
+    if args[1] == 0 || !class.write(cpu, args[1]) {
         return Some(E_POINTER);
     }
     Some(S_OK)
 }
 
-/// IsDirty(this): links are saved whenever asked.
+/// IsDirty(this): links are saved whenever asked; an Internet shortcut
+/// is dirty after SetURL or a setter since its last save.
 pub fn is_dirty(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    Some(match link_id(cpu, args[0]) {
-        Some(_) => S_OK,
-        None => E_INVALIDARG,
-    })
+    let Some(id) = link_id(cpu, args[0]) else {
+        return Some(E_INVALIDARG);
+    };
+    match links(cpu)[id].as_ref()?.shortcut.as_ref() {
+        Some(shortcut) if !shortcut.dirty => Some(S_FALSE),
+        _ => Some(S_OK),
+    }
+}
+
+/// Whether the link `id` is an Internet shortcut.
+fn is_shortcut(cpu: &mut Cpu, id: usize) -> bool {
+    links(cpu)[id].as_ref().is_some_and(|l| l.shortcut.is_some())
 }
 
 /// The Unicode string at `at` as ANSI, or None.
-fn wide(cpu: &mut Cpu, at: u32) -> Option<String> {
+pub(super) fn wide(cpu: &mut Cpu, at: u32) -> Option<String> {
     if at == 0 {
         return None;
     }
@@ -517,14 +587,8 @@ fn wide(cpu: &mut Cpu, at: u32) -> Option<String> {
             c => units.push(c),
         }
     }
-    Some(crate::dosstr::from_bytes(&wide_to_ansi(&units)))
-}
-
-fn wide_to_ansi(units: &[u16]) -> Vec<u8> {
-    units
-        .iter()
-        .map(|&c| if c < 0x100 { c as u8 } else { b'?' })
-        .collect()
+    let bytes = crate::win32::nls::ansi(cpu).encode(&units);
+    Some(crate::dosstr::from_bytes(&bytes))
 }
 
 /// IPersistFile::Load(this, file, mode).
@@ -535,11 +599,14 @@ pub fn load(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(file) = wide(cpu, args[1]) else {
         return Some(E_INVALIDARG);
     };
+    if is_shortcut(cpu, id) {
+        return super::shortcut::load(cpu, id, file);
+    }
     let bytes = match kernel32::read_path(cpu, &file) {
         Ok((bytes, ..)) => bytes,
         Err(code) => return Some(hresult(code)),
     };
-    let Some(loaded) = parse(&bytes) else {
+    let Some(loaded) = parse(&bytes, crate::win32::nls::ansi(cpu)) else {
         return Some(E_FAIL);
     };
     let link = links(cpu)[id].as_mut()?;
@@ -570,6 +637,13 @@ pub fn save(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             None => return Some(E_INVALIDARG),
         },
     };
+    if is_shortcut(cpu, id) {
+        // A save to the current file (NULL) ignores `remember` and
+        // leaves the object clean, as IPersistFile::Save's documentation
+        // says.
+        let remember = args[2] != 0 || args[1] == 0;
+        return super::shortcut::save(cpu, id, file, remember);
+    }
     let mut d = data(cpu, id).clone();
     if !d.path.is_empty()
         && let Ok(attributes) = files::attributes(cpu, &d.path)
@@ -581,6 +655,7 @@ pub fn save(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if let Err(code) = files::write_whole(cpu, &file, &bytes) {
         return Some(hresult(code));
     }
+    super::installed::link_written(cpu, &files::full_path(cpu, &file));
     if args[2] != 0 {
         links(cpu)[id].as_mut()?.file = Some(file);
     }
@@ -593,7 +668,9 @@ pub fn save_completed(_: &mut Cpu, _: &[u32]) -> Option<u32> {
 }
 
 /// IPersistFile::GetCurFile(this, out): a copy of the file's name in
-/// the task allocator, or NULL and S_FALSE before one.
+/// the task allocator, or NULL and S_FALSE before one (an Internet
+/// shortcut's "*.url" and S_FALSE, as Windows 98 SE gives in
+/// fixtures/probe-internet-shortcut).
 pub fn get_cur_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(id) = link_id(cpu, args[0]) else {
         return Some(E_INVALIDARG);
@@ -601,15 +678,18 @@ pub fn get_cur_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if args[1] == 0 {
         return Some(E_POINTER);
     }
-    let Some(file) = links(cpu)[id].as_ref()?.file.clone() else {
-        com::write_out(cpu, args[1], 0);
-        return Some(S_FALSE);
+    let (file, result) = match links(cpu)[id].as_ref()? {
+        Link { file: Some(file), .. } => (file.clone(), S_OK),
+        // An Internet shortcut gives the pattern of its files instead.
+        Link { shortcut, .. } if shortcut.is_some() => ("*.url".to_string(), S_FALSE),
+        _ => {
+            com::write_out(cpu, args[1], 0);
+            return Some(S_FALSE);
+        }
     };
-    let units: Vec<u16> = crate::dosstr::to_bytes(&file)
-        .iter()
-        .map(|&b| b as u16)
-        .chain([0])
-        .collect();
+    let bytes = crate::dosstr::to_bytes(&file);
+    let mut units = crate::win32::nls::ansi(cpu).decode(&bytes);
+    units.push(0);
     let at = crate::win32::ole32::task_alloc(cpu, 2 * units.len() as u32);
     if at == 0 {
         com::write_out(cpu, args[1], 0);
@@ -619,7 +699,7 @@ pub fn get_cur_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         cpu.bus.guest_write_16(at + 2 * i as u32, *u);
     }
     com::write_out(cpu, args[1], at);
-    Some(S_OK)
+    Some(result)
 }
 
 /// The header's flags.
@@ -719,8 +799,9 @@ fn c_string(b: &[u8], at: usize) -> String {
     crate::dosstr::from_bytes(&rest[..end])
 }
 
-/// What the .lnk file `b` holds, or None if it isn't one.
-pub fn parse(b: &[u8]) -> Option<LinkData> {
+/// What the .lnk file `b` holds, or None if it isn't one. Its Unicode
+/// strings come out in the ANSI code page `page`.
+pub fn parse(b: &[u8], page: CodePage) -> Option<LinkData> {
     if u32_at(b, 0)? as usize != HEADER_SIZE || b.get(4..20)? != CLSID_SHELL_LINK.0 {
         return None;
     }
@@ -773,7 +854,7 @@ pub fn parse(b: &[u8]) -> Option<LinkData> {
                 .iter()
                 .map(|&c| u16::from_le_bytes(c))
                 .collect();
-            wide_to_ansi(&units)
+            page.encode(&units)
         } else {
             let raw = b.get(at..at + n)?.to_vec();
             at += n;
@@ -823,12 +904,12 @@ mod tests {
             size: 1234,
             ..LinkData::default()
         };
-        assert_eq!(parse(&write(&d)), Some(d));
+        assert_eq!(parse(&write(&d), CodePage::WESTERN), Some(d));
     }
 
     #[test]
     fn something_else_is_not_a_link() {
-        assert_eq!(parse(b"MZ\x90\x00"), None);
-        assert_eq!(parse(&[]), None);
+        assert_eq!(parse(b"MZ\x90\x00", CodePage::WESTERN), None);
+        assert_eq!(parse(&[], CodePage::WESTERN), None);
     }
 }

@@ -1,0 +1,37 @@
+start: GetMessageTime 0, GetMessagePos 0,0, GetTickCount 12584
+first WM_PAINT, PM_NOREMOVE: message 000F time 12694 pt 110,210: GetMessageTime 0, GetMessagePos 0,0, GetTickCount 12694
+first WM_PAINT, PM_REMOVE: message 000F time 12694 pt 110,210: GetMessageTime 0, GetMessagePos 0,0, GetTickCount 12694
+known message: message 0400 time 12696 pt 120,220: GetMessageTime 12696, GetMessagePos 120,220, GetTickCount 12696
+posted at GetTickCount 12696
+posted message, PM_NOREMOVE: message 0401 time 12821 pt 140,240: GetMessageTime 12821, GetMessagePos 140,240, GetTickCount 12821
+posted message, PM_REMOVE: message 0401 time 12821 pt 140,240: GetMessageTime 12821, GetMessagePos 140,240, GetTickCount 12821
+known message: message 0400 time 12821 pt 150,250: GetMessageTime 12821, GetMessagePos 150,250, GetTickCount 12821
+WM_PAINT, PM_NOREMOVE: message 000F time 12931 pt 160,260: GetMessageTime 12821, GetMessagePos 150,250, GetTickCount 12931
+WM_PAINT, PM_REMOVE: message 000F time 12931 pt 160,260: GetMessageTime 12821, GetMessagePos 150,250, GetTickCount 12931
+known message: message 0400 time 12931 pt 170,270: GetMessageTime 12931, GetMessagePos 170,270, GetTickCount 12931
+WM_PAINT by GetMessage: message 000F time 13041 pt 180,280: GetMessageTime 12931, GetMessagePos 170,270, GetTickCount 13041
+known message: message 0400 time 13041 pt 190,290: GetMessageTime 13041, GetMessagePos 190,290, GetTickCount 13041
+SetTimer at GetTickCount 13041
+WM_TIMER, PM_NOREMOVE: message 0113 time 13262 pt 200,300: GetMessageTime 13262, GetMessagePos 200,300, GetTickCount 13262
+WM_TIMER, PM_REMOVE: message 0113 time 13262 pt 200,300: GetMessageTime 13262, GetMessagePos 200,300, GetTickCount 13262
+known message: message 0400 time 13262 pt 210,310: GetMessageTime 13262, GetMessagePos 210,310, GetTickCount 13262
+posted WM_PAINT, PM_NOREMOVE: message 000F time 13486 pt 230,330: GetMessageTime 13486, GetMessagePos 230,330, GetTickCount 13486
+posted WM_PAINT, PM_REMOVE: message 000F time 13486 pt 230,330: GetMessageTime 13486, GetMessagePos 230,330, GetTickCount 13486
+known message: message 0400 time 13486 pt 240,340: GetMessageTime 13486, GetMessagePos 240,340, GetTickCount 13486
+posted WM_QUIT, PM_NOREMOVE: message 0012 time 13706 pt 260,360: GetMessageTime 13706, GetMessagePos 260,360, GetTickCount 13706
+posted WM_QUIT, PM_REMOVE: message 0012 time 13706 pt 260,360: GetMessageTime 13706, GetMessagePos 260,360, GetTickCount 13706
+known message: message 0400 time 13706 pt 270,370: GetMessageTime 13706, GetMessagePos 270,370, GetTickCount 13706
+PostAppMessage WM_QUIT, PM_NOREMOVE: message 0012 time 13926 pt 290,390: GetMessageTime 13926, GetMessagePos 290,390, GetTickCount 13926
+PostAppMessage WM_QUIT, PM_REMOVE: message 0012 time 13926 pt 290,390: GetMessageTime 13926, GetMessagePos 290,390, GetTickCount 13926
+known message: message 0400 time 13926 pt 300,400: GetMessageTime 13926, GetMessagePos 300,400, GetTickCount 13926
+posted message by GetMessage: message 0401 time 14146 pt 320,420: GetMessageTime 14146, GetMessagePos 320,420, GetTickCount 14146
+known message: message 0400 time 14146 pt 330,430: GetMessageTime 14146, GetMessagePos 330,430, GetTickCount 14146
+posted WM_PAINT by GetMessage: message 000F time 14386 pt 350,450: GetMessageTime 14386, GetMessagePos 350,450, GetTickCount 14386
+known message: message 0400 time 14386 pt 360,460: GetMessageTime 14386, GetMessagePos 360,460, GetTickCount 14386
+posted WM_QUIT by GetMessage: message 0012 time 14606 pt 380,479: GetMessageTime 14606, GetMessagePos 380,479, GetTickCount 14606
+known message: message 0400 time 14606 pt 390,479: GetMessageTime 14606, GetMessagePos 390,479, GetTickCount 14606
+WM_QUIT, PM_NOREMOVE: message 0012 time 14716 pt 410,479: GetMessageTime 14606, GetMessagePos 390,479, GetTickCount 14716
+WM_QUIT, PM_REMOVE: message 0012 time 14716 pt 410,479: GetMessageTime 14606, GetMessagePos 390,479, GetTickCount 14716
+known message: message 0400 time 14716 pt 420,479: GetMessageTime 14716, GetMessagePos 420,479, GetTickCount 14716
+WM_QUIT by GetMessage: message 0012 time 14826 pt 440,479: GetMessageTime 14716, GetMessagePos 420,479, GetTickCount 14826
+done

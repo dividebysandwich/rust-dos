@@ -37,11 +37,14 @@
 //!   processor writes there (`Gpu::writing`): card memory has those,
 //!   and the host the rest. Before the host next uses the surface, the
 //!   written pixels go to its copy (`Host::write`), as rectangles of
-//!   whole pixels. A surface written in parts of pixels, or in more
-//!   rectangles than the host takes, is read back around what was
-//!   written instead. A read by the program of bytes the host has
+//!   whole pixels. A read by the program of bytes the host has
 //!   (`Gpu::read`) is answered from the host's pixels, fetched once
-//!   for as long as the host's copy stays as it is. So a program that
+//!   for as long as the host's copy stays as it is. A surface written
+//!   in parts of pixels, or in more rectangles than the host takes,
+//!   goes in a few larger ones, with the fetched pixels between the
+//!   written ones, as a game needs that blends its own display into
+//!   each frame. With nothing fetched it is read back around what was
+//!   written. So a program that
 //!   locks its back buffer and writes all of it, as one with drawn
 //!   backgrounds does every frame, costs one upload, and one that only
 //!   reads costs the read-back a lock used to.
@@ -91,7 +94,7 @@
 //!   has the surface shown (`Gpu::shows`), and draws the window from
 //!   the host's copy when it has. The surface stays ahead. A frame
 //!   somebody needs in card memory (a screenshot, a recording, the
-//!   debugger, a deterministic run) is read back as before.
+//!   debugger) is read back as before.
 //! - **A texture that is a surface.** A draw may sample a texture one
 //!   of whose images is a surface that is ahead (`image_of`): a render
 //!   target sampled, or the face of a cube map drawn into. The card
@@ -281,7 +284,29 @@ pub struct Transform {
     /// The lights the vertices' colours come from, or None for the
     /// colours the vertices have.
     pub lights: Option<Box<Lights>>,
+    /// The texture coordinates the host makes, or None for a draw
+    /// whose slots all take their sets as they are.
+    pub coords: Option<Box<Coords>>,
     pub layout: Layout,
+}
+
+/// How a run the host transforms makes the coordinates of its slots
+/// (`raster::geometry::coordinates`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Coords {
+    /// For each slot, `TEXCOORDINDEX`'s upper half: 0 for the set, or
+    /// what the coordinates are made from.
+    pub generate: [u8; SLOTS],
+    /// For each slot, its texture matrix, row by row, and how many
+    /// coordinates it gives, or None.
+    pub matrices: [Option<([f32; 16], u8)>; SLOTS],
+    /// What takes a normal to camera space, row by row, and whether
+    /// the result is made of length 1.
+    pub normals: [f32; 9],
+    pub normalize: bool,
+    /// `LOCALVIEWER`: reflections are of the line of sight to the
+    /// vertex, and not of one straight ahead.
+    pub local_viewer: bool,
 }
 
 /// The vertices of a run the host transforms.
@@ -489,13 +514,31 @@ pub trait Host {
     fn read_back_rows(&mut self, surface: &Surface, rows: (u32, u32), memory: &mut [u8]) -> bool;
 
     /// Whether the host's copy has every pixel of `surface` as it is
-    /// now: it is ahead, or what card memory holds (by `pages`). The
-    /// screen then shows the surface from the copy, with nothing read
-    /// back. A host that can't show its copies has none.
-    fn shows(&mut self, surface: &Surface, pages: &Pages) -> bool {
-        let _ = (surface, pages);
+    /// now: it is ahead, or what card memory holds (by `pages`), or it
+    /// is made that from `memory`, card memory, now. The screen then
+    /// shows the surface from the copy, with nothing read back. A host
+    /// that can't show its copies has none.
+    fn shows(&mut self, surface: &Surface, memory: &[u8], pages: &Pages) -> bool {
+        let _ = (surface, memory, pages);
         false
     }
+
+    /// The size of the picture the card shows in a mode of its own from
+    /// now on, or None when it shows none. The host may draw surfaces
+    /// of that size with more pixels than the card has. Told again when
+    /// the host is attached and after a saved state was loaded. It has
+    /// no default, so a host that passes the calls on to another passes
+    /// this one on too.
+    fn screen(&mut self, size: Option<(u32, u32)>);
+
+    /// The end of a run of the card's commands: hand the GPU what the
+    /// host has queued for it since the last time, so it draws while
+    /// the emulator runs on. A read of the host's pixels (`read_back`,
+    /// `read_back_rows`) waits for what is queued before it to be
+    /// drawn, and waits less when the GPU began that earlier. It has
+    /// no default, so a host that passes the calls on to another (the
+    /// window's link to its renderer) passes this one on too.
+    fn submit(&mut self);
 
     /// Drop every copy: card memory is all there is, as after a saved
     /// state was loaded.
@@ -778,8 +821,9 @@ impl Decline {
 }
 
 /// The most rectangles of written pixels the card hands a host for one
-/// surface (`Host::write`). A surface written in more is read back
-/// around them.
+/// surface (`Host::write`). A surface written in more goes in a few
+/// larger ones when its pixels were fetched (`Written::around`), and is
+/// read back around what was written otherwise.
 const WRITTEN_RECTS: usize = 1024;
 
 /// A surface that is ahead on the host, for translated code that writes
@@ -913,6 +957,66 @@ impl Written {
         }
         (rects.len() <= WRITTEN_RECTS).then_some(rects)
     }
+
+    /// The pixels of `surface` around the written ones: for each group
+    /// of rows with written bytes, down to the next row with none, a
+    /// rectangle from the leftmost written pixel of them to the
+    /// rightmost.
+    fn around(&self, surface: &Surface) -> Vec<Rect> {
+        let bytes = surface.format.bytes();
+        let mut rects: Vec<Rect> = Vec::new();
+        for y in 0..surface.height {
+            let row = y * surface.pitch;
+            let (mut from, mut to) = (u32::MAX, 0);
+            self.runs(row, row + surface.width * bytes, |first, end| {
+                from = from.min(first);
+                to = end;
+            });
+            if to == 0 {
+                continue;
+            }
+            let (left, right) = ((from - row) / bytes, (to - row).div_ceil(bytes));
+            match rects.last_mut().filter(|r| r.top + r.height == y) {
+                Some(rect) => {
+                    let right = right.max(rect.left + rect.width);
+                    rect.left = rect.left.min(left);
+                    rect.width = right - rect.left;
+                    rect.height += 1;
+                }
+                None => rects.push(Rect {
+                    left,
+                    top: y,
+                    width: right - left,
+                    height: 1,
+                }),
+            }
+        }
+        rects
+    }
+
+    /// Fill the bytes of `rects` of `surface` that weren't written in
+    /// `memory`, card memory, with those of `fetched`, which has the
+    /// host's pixels of the surface at the same offsets.
+    fn fill(&self, surface: &Surface, rects: &[Rect], fetched: &[u8], memory: &mut [u8]) {
+        let bytes = surface.format.bytes();
+        for rect in rects {
+            for y in rect.top..rect.top + rect.height {
+                let row = y * surface.pitch;
+                let mut at = row + rect.left * bytes;
+                let end = at + rect.width * bytes;
+                let mut copy = |from: u32, to: u32| {
+                    let from = (surface.offset + from) as usize;
+                    let to = (surface.offset + to) as usize;
+                    memory[from..to].copy_from_slice(&fetched[from..to]);
+                };
+                self.runs(at, end, |first, after| {
+                    copy(at, first);
+                    at = after;
+                });
+                copy(at, end);
+            }
+        }
+    }
 }
 
 /// A surface that is ahead on the host.
@@ -987,6 +1091,23 @@ struct ReadBacks {
     rows: u64,
     /// The bytes of pixels read, whole surfaces and rows.
     bytes: u64,
+}
+
+/// Copy the pixels of `rects` of `surface` from `from` to `to`, which
+/// both have them where card memory does.
+fn put_rects<'a>(
+    surface: &Surface,
+    rects: impl Iterator<Item = &'a Rect>,
+    from: &[u8],
+    to: &mut [u8],
+) {
+    for rect in rects {
+        let len = (rect.width * surface.format.bytes()) as usize;
+        for y in rect.top..rect.top + rect.height {
+            let at = surface.at(rect.left, y);
+            to[at..at + len].copy_from_slice(&from[at..at + len]);
+        }
+    }
 }
 
 /// The host's pixels of surfaces that are ahead, fetched for the
@@ -1093,9 +1214,19 @@ impl Gpu {
         !self.ahead.is_empty()
     }
 
+    /// Whether the host may have pixels card memory hasn't among the
+    /// `len` bytes at `offset`: a surface that is ahead has some of them.
+    #[inline]
+    pub fn ahead_over(&self, offset: u32, len: u32) -> bool {
+        let end = offset.saturating_add(len);
+        self.ahead
+            .iter()
+            .any(|a| overlap((offset, end), range(&a.surface)))
+    }
+
     /// The surfaces that are ahead, as translated code notes its writes
-    /// into them itself (`Bus::lfb_direct`), in the order `writing`
-    /// goes through them.
+    /// into them itself (`Bus::lfb_direct`, the first `lfb::NOTES` of
+    /// them), in the order `writing` goes through them.
     pub fn notes(&mut self) -> impl Iterator<Item = Note> + '_ {
         self.ahead.iter_mut().map(|a| {
             let (start, end) = range(&a.surface);
@@ -1218,9 +1349,10 @@ impl Gpu {
             fetched,
             ..
         } = self;
-        fetched.get_mut().of.clear();
+        let of = &mut fetched.get_mut().of;
         let Some(host) = host.get_mut() else {
             ahead.clear();
+            of.clear();
             return;
         };
         ahead.retain_mut(|a| {
@@ -1246,6 +1378,8 @@ impl Gpu {
                 // The host's copy isn't what card memory holds.
                 pages.wrote(bytes.0, bytes.1 - bytes.0);
             }
+            // What was fetched of the others is still the host's.
+            of.retain(|s| !overlap(self::range(s), bytes));
             let s = &a.surface;
             read_backs.surfaces += 1;
             read_backs.bytes += u64::from(s.width * s.height * s.format.bytes());
@@ -1324,9 +1458,20 @@ impl Gpu {
             return None;
         }
         let mut copy = memory.to_vec();
+        self.settle_into(memory, &mut copy);
+        Some(copy)
+    }
+
+    /// `settled` into `copy`, which holds `memory`'s bytes: a save state
+    /// writes card memory first and has the host's pixels put in its
+    /// own bytes, so no copy of the memory is made for it.
+    pub fn settle_into(&self, memory: &[u8], copy: &mut [u8]) {
+        if self.ahead.is_empty() {
+            return;
+        }
         if let Some(host) = self.host.borrow_mut().as_mut() {
             for a in &self.ahead {
-                host.read_back(&a.surface, &mut copy, None);
+                host.read_back(&a.surface, copy, None);
                 if !a.written.any {
                     continue;
                 }
@@ -1337,14 +1482,17 @@ impl Gpu {
                 });
             }
         }
-        Some(copy)
     }
 
     /// `surface` is ahead on the host, which has one copy for it and
     /// its views: the list keeps the largest. Nothing of them is
     /// written: `push` came first. The host changed the copy, so card
-    /// memory has none of its rows any more.
+    /// memory has none of its rows any more, and what was fetched of it
+    /// is old.
     fn mark(&mut self, surface: Surface) {
+        let bytes = range(&surface);
+        let of = &mut self.fetched.get_mut().of;
+        of.retain(|s| !overlap(range(s), bytes));
         if let Some(a) = self.ahead.iter_mut().find(|a| within(&surface, &a.surface)) {
             a.back.clear();
             a.row_reads = 0;
@@ -1432,16 +1580,20 @@ impl Gpu {
 
     /// Before the host uses its copies: what the processor wrote of
     /// the surfaces that are ahead goes to them (`Host::write`). One
-    /// the host doesn't write is read back around what was written.
+    /// the host doesn't write is read back around what was written. The
+    /// host then changes the bytes `changed`: pixels fetched of them for
+    /// the program's reads go.
     #[inline]
-    fn push(&mut self, memory: &mut [u8]) {
+    fn push(&mut self, memory: &mut [u8], changed: &[(u32, u32)]) {
         if self.ahead.iter().any(|a| a.written.any) {
-            self.push_written(memory);
+            self.push_written(memory, changed);
         }
+        let of = &mut self.fetched.get_mut().of;
+        of.retain(|s| !changed.iter().any(|&c| overlap(range(s), c)));
     }
 
     #[cold]
-    fn push_written(&mut self, memory: &mut [u8]) {
+    fn push_written(&mut self, memory: &mut [u8], changed: &[(u32, u32)]) {
         let Gpu {
             host,
             ahead,
@@ -1449,7 +1601,7 @@ impl Gpu {
             writes,
             ..
         } = self;
-        fetched.get_mut().of.clear();
+        let Fetched { bytes: pixels, of } = fetched.get_mut();
         let mut left = Vec::new();
         for a in ahead {
             if !a.written.any {
@@ -1463,10 +1615,29 @@ impl Gpu {
                 a.written.clear();
                 continue;
             }
-            let wrote = match (rects, host.get_mut().as_mut()) {
-                (Some(rects), Some(host)) => host.write(&a.surface, &rects, memory),
+            // Too many rectangles, or parts of pixels: with the host's
+            // pixels fetched, for the program's reads, a few larger
+            // rectangles have the pixels around the written ones too.
+            let rects = rects.or_else(|| {
+                of.contains(&a.surface).then(|| {
+                    let rects = a.written.around(&a.surface);
+                    a.written.fill(&a.surface, &rects, pixels, memory);
+                    rects
+                })
+            });
+            let wrote = match (&rects, host.get_mut().as_mut()) {
+                (Some(rects), Some(host)) => host.write(&a.surface, rects, memory),
                 _ => false,
             };
+            // The pixels fetched of it stay the host's with those written
+            // put in, unless the host changes them next. Of a view of it
+            // that was fetched too, they go.
+            let bytes = range(&a.surface);
+            let kept = wrote && !changed.iter().any(|&c| overlap(bytes, c));
+            of.retain(|s| kept && *s == a.surface || !overlap(range(s), bytes));
+            if of.contains(&a.surface) {
+                put_rects(&a.surface, rects.iter().flatten(), memory, pixels);
+            }
             if wrote {
                 a.written.clear();
                 *writes += 1;
@@ -1506,10 +1677,10 @@ impl Gpu {
     /// that samples its bytes stays ahead, and the host fills the
     /// image from its copy.
     pub fn draw(&mut self, batch: &Batch, reads: &[(u32, u32)], memory: &mut [u8]) {
-        self.push(memory);
-        self.fetched.get_mut().of.clear();
         let colour = batch.target.colour;
         let depth = batch.target.depth_surface();
+        let target = [range(&colour), depth.map_or((0, 0), |d| range(&d))];
+        self.push(memory, &target);
         let own = |s: &Surface| related(s, &colour) || depth.is_some_and(|d| related(s, &d));
         let drawn = |r: (u32, u32)| {
             overlap(r, range(&colour)) || depth.is_some_and(|d| overlap(r, range(&d)))
@@ -1555,8 +1726,7 @@ impl Gpu {
         if !self.attached() {
             return false;
         }
-        self.push(memory);
-        self.fetched.get_mut().of.clear();
+        self.push(memory, &[range(&clear.surface)]);
         self.settle_others(&clear.surface, false, memory, Cause::Clear);
         let Some(host) = self.host.get_mut() else {
             return false;
@@ -1575,9 +1745,9 @@ impl Gpu {
     /// from its own copy (`Host::shows`). The frame's read-back of the
     /// picture (`take_presents`) is then left out.
     pub fn shows(&mut self, surface: &Surface, memory: &mut [u8]) -> bool {
-        self.push(memory);
+        self.push(memory, &[]);
         let shows = match self.host.get_mut() {
-            Some(host) => host.shows(surface, &self.pages),
+            Some(host) => host.shows(surface, memory, &self.pages),
             None => false,
         };
         self.presents = shows;
@@ -1604,8 +1774,7 @@ impl Gpu {
         if !self.ahead.iter().any(|a| fills(dst, &a.surface)) {
             return false;
         }
-        self.push(memory);
-        self.fetched.get_mut().of.clear();
+        self.push(memory, &[range(dst)]);
         self.settle_others(dst, true, memory, Cause::Blit);
         let Some(host) = self.host.get_mut() else {
             return false;
@@ -1635,8 +1804,7 @@ impl Gpu {
         if !self.has_ahead(dst) && !self.has_ahead(src) {
             return false;
         }
-        self.push(memory);
-        self.fetched.get_mut().of.clear();
+        self.push(memory, &[range(dst)]);
         self.settle_others(dst, true, memory, Cause::Blit);
         self.settle_others(src, true, memory, Cause::Blit);
         let Some(host) = self.host.get_mut() else {
@@ -1649,6 +1817,21 @@ impl Gpu {
                 true
             }
             None => false,
+        }
+    }
+
+    /// The card shows a picture of `size` from now on (`Host::screen`).
+    pub fn screen(&mut self, size: Option<(u32, u32)>) {
+        if let Some(host) = self.host.get_mut() {
+            host.screen(size);
+        }
+    }
+
+    /// The end of a run of the card's commands, its draws handed to the
+    /// host (`Host::submit`).
+    pub fn submit(&mut self) {
+        if let Some(host) = self.host.get_mut() {
+            host.submit();
         }
     }
 

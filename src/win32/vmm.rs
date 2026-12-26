@@ -58,6 +58,7 @@ const SYSTEM_VM_STATUS: u32 = 0x1A62;
 /// The places in the code that other code refers to.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Label {
+    VxdReturn,
     GetCurVmHandle,
     EnableVmInts,
     SimulateIret,
@@ -165,7 +166,15 @@ pub struct VmmCode {
     /// DDB.
     pub service_table: u32,
     pub services: u32,
+    /// The VM's control block, the current VM's handle.
+    pub vm_block: u32,
 }
+
+/// Where VMM's code starts with the place a VxD's control procedure,
+/// which the built-in Windows calls (`system::enter_vxd`), returns to:
+/// `int 20h` and a dword 0, which the built-in Windows answers by going
+/// back to the program (`system::idt`).
+pub const VXD_RETURN: [u8; 6] = [0xCD, 0x20, 0, 0, 0, 0];
 
 /// VMM's code and data, to go at `base` in the system arena, the client
 /// register structure being at `client`. `rust_services` are the VMM
@@ -181,6 +190,8 @@ pub fn build(base: u32, client: u32, rust_services: &[u16]) -> VmmCode {
         labels: Vec::new(),
         fixups: Vec::new(),
     };
+    c.label(Label::VxdReturn);
+    c.emit(&VXD_RETURN);
     get_cur_vm_handle(&mut c);
     enable_vm_ints(&mut c);
     simulate_iret(&mut c);
@@ -202,6 +213,7 @@ pub fn build(base: u32, client: u32, rust_services: &[u16]) -> VmmCode {
     VmmCode {
         service_table: c.address(Label::ServiceTable),
         services,
+        vm_block: c.address(Label::VmBlock),
         bytes: c.bytes,
     }
 }

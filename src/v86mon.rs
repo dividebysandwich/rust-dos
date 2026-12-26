@@ -40,7 +40,7 @@ use iced_x86::{Code, Decoder, DecoderOptions, Mnemonic, OpKind, Register};
 
 /// The monitor's part of the ROM, as linear (and physical) addresses.
 const ROM: u32 = 0xF0000;
-const GDT: u32 = 0xF4000;
+pub(crate) const GDT: u32 = 0xF4000;
 /// The VCPI's protected-mode entry point (vcpi.rs).
 pub const VCPI_ENTRY: u16 = 0x4040;
 /// Where the IDT's gates lead: an IRETD the processor never reaches, as
@@ -347,20 +347,20 @@ fn emulate(cpu: &mut Cpu, instr: &iced_x86::Instruction) -> Emulated {
         }
         Code::Mov_r32_dr => {
             let n = instr.op1_register() as usize - Register::DR0 as usize;
-            let value = cpu.dr[n & 7];
+            let value = cpu.read_debug_reg(n);
             cpu.set_reg(instr.op0_register(), value);
             Emulated::Done
         }
         Code::Mov_dr_r32 => {
             let n = instr.op0_register() as usize - Register::DR0 as usize;
-            cpu.dr[n & 7] = cpu.reg(instr.op1_register());
+            cpu.write_debug_reg(n, cpu.reg(instr.op1_register()));
             Emulated::Done
         }
         _ => match instr.mnemonic() {
             // The processor waits for an interrupt, which the monitor
             // reflects; its HLT idles the machine as real mode's does.
             Mnemonic::Hlt => {
-                cpu.state = CpuState::Halted;
+                crate::exec::trapped_hlt(cpu);
                 Emulated::Done
             }
             Mnemonic::Clts => {

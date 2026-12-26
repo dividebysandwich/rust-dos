@@ -1,0 +1,157 @@
+diff --git a/src/voodoo/mod.rs b/src/voodoo/mod.rs
+index 7438471bb..01c9c2741 100644
+--- a/src/voodoo/mod.rs
++++ b/src/voodoo/mod.rs
+@@ -2664,6 +2664,8 @@ impl Voodoo {
+         v["held_copies"] = self.held_copies.into();
+         v["held_keeps"] = self.held_keeps.into();
+         v["held_conversions"] = self.held_conversions.get().into();
++        // Probe only (#2428).
++        v["order_probe"] = self.pool.order_probe();
+         v
+     }
+ }
+diff --git a/src/voodoo/workers.rs b/src/voodoo/workers.rs
+index 1481320ba..8d6f61eab 100644
+--- a/src/voodoo/workers.rs
++++ b/src/voodoo/workers.rs
+@@ -508,6 +508,11 @@ impl Pool {
+         }
+     }
+ 
++    /// Probe only: what the record counted.
++    pub fn order_probe(&self) -> serde_json::Value {
++        self.pending.lock().unwrap().record.json()
++    }
++
+     /// Give out what is pending, without waiting for it to be drawn.
+     pub fn give_out(&self) {
+         if self.workers == 0 {
+diff --git a/src/voodoo/workers/order.rs b/src/voodoo/workers/order.rs
+index a1d4724d8..6e12aed3c 100644
+--- a/src/voodoo/workers/order.rs
++++ b/src/voodoo/workers/order.rs
+@@ -287,6 +287,48 @@ pub struct Record {
+     /// Triangles looked at in full, for the tests.
+     #[cfg(test)]
+     pub(super) full: u64,
++    /// Probe only.
++    counts: Counts,
++}
++
++/// Probe only: what the record decided. Nothing reads it but `json`.
++#[derive(Default)]
++struct Counts {
++    /// For triangles, fastfills, frame buffer writes, SGRAM fills and
++    /// texture bytes: how many went out queued, after a meeting and alone
++    /// (`Turn`).
++    jobs: [[u64; 3]; 5],
++    /// Triangles the shortcut let through, those whose texels alone were
++    /// looked at, and those looked at in full.
++    shortcut: u64,
++    texels: u64,
++    full: u64,
++    /// Meetings for a full record (more buffers than it keeps), for
++    /// another memory, and ranges of texels joined past `TEXTURES`.
++    meet_full: u64,
++    meet_memory: u64,
++    joined: u64,
++}
++
++impl Record {
++    /// Probe only: the counts.
++    pub fn json(&self) -> serde_json::Value {
++        let c = &self.counts;
++        let [triangles, fastfills, pixels, rows, bytes] = c.jobs;
++        serde_json::json!({
++            "triangles": triangles,
++            "fastfills": fastfills,
++            "pixels": pixels,
++            "rows": rows,
++            "bytes": bytes,
++            "shortcut": c.shortcut,
++            "texels": c.texels,
++            "full": c.full,
++            "meet_full": c.meet_full,
++            "meet_memory": c.meet_memory,
++            "joined": c.joined,
++        })
++    }
+ }
+ 
+ impl Record {
+@@ -301,6 +343,23 @@ impl Record {
+     /// How `job` goes out after the jobs recorded, with what it uses added
+     /// to the record.
+     pub fn turn(&mut self, job: &Job) -> Turn {
++        let turn = self.decide(job);
++        let kind = match job {
++            Job::Triangle { .. } => Some(0),
++            Job::Fastfill { .. } => Some(1),
++            Job::Pixels { .. } => Some(2),
++            Job::Rows { .. } => Some(3),
++            Job::Bytes { .. } => Some(4),
++            _ => None,
++        };
++        if let Some(kind) = kind {
++            self.counts.jobs[kind][turn as usize] += 1;
++        }
++        turn
++    }
++
++    /// `turn`, whose result the probe counts.
++    fn decide(&mut self, job: &Job) -> Turn {
+         let fb = match job {
+             Job::Triangle { st, .. } | Job::Fastfill { st, .. } => &st.fb,
+             Job::Pixels { fb, .. } | Job::Rows { fb, .. } => fb,
+@@ -322,7 +381,10 @@ impl Record {
+             self.memory = memory;
+         }
+         match self.turn_in(job, fb) {
+-            Turn::Queued if moved => Turn::Meet,
++            Turn::Queued if moved => {
++                self.counts.meet_memory += 1;
++                Turn::Meet
++            }
+             turn => turn,
+         }
+     }
+@@ -384,6 +446,7 @@ impl Record {
+     fn triangle(&mut self, st: &RasterState, verts: &[(f32, f32); 3], size: u64) -> Turn {
+         let state = State::of(st);
+         if self.last.as_ref() == Some(&state) {
++            self.counts.shortcut += 1;
+             return Turn::Queued;
+         }
+         self.texels.clear();
+@@ -402,12 +465,14 @@ impl Record {
+         {
+             self.insert_texels();
+             self.last = Some(state);
++            self.counts.texels += 1;
+             return Turn::Queued;
+         }
+         #[cfg(test)]
+         {
+             self.full += 1;
+         }
++        self.counts.full += 1;
+         let used = state.buffers;
+         let in_rows = |right| within_rows(used.iter().flatten().map(|u| u.0), right);
+         let reach = reach(st, verts);
+@@ -484,6 +549,7 @@ impl Record {
+         if self.insert(uses) {
+             return if meet { Turn::Meet } else { Turn::Queued };
+         }
++        self.counts.meet_full += 1;
+         self.clear();
+         self.insert(uses);
+         Turn::Meet
+@@ -524,6 +590,7 @@ impl Record {
+                 let i = (0..self.textures.len() - 1).min_by_key(gap).unwrap_or(0);
+                 self.textures[i].1 = self.textures[i + 1].1;
+                 self.textures.remove(i + 1);
++                self.counts.joined += 1;
+             }
+         }
+     }

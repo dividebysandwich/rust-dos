@@ -6,9 +6,9 @@
 use super::super::ddraw::d3d::shadow;
 use super::super::ddraw::surface::{self as dd_surface, Surface as DdSurface};
 use super::super::ddraw::{self, Format};
-use super::device::{dd_surface_of, this_device};
+use super::device::{self, dd_surface_of, this_id};
 use super::resource::{self, FMT_A8R8G8B8};
-use super::{D3D_OK, D3DERR_INVALIDCALL, state};
+use super::{D3D_OK, D3DERR_DEVICELOST, D3DERR_INVALIDCALL, state};
 use crate::cpu::Cpu;
 use crate::voodoo::mirror::{Blit, BlitSource, Convert, Plane};
 use crate::win32::gdi32::Rect;
@@ -43,6 +43,46 @@ pub fn to_argb(f: &Format, raw: u32) -> u32 {
     a << 24 | channel(raw, f.r) << 16 | channel(raw, f.g) << 8 | channel(raw, f.b)
 }
 
+/// An ARGB pixel in the format `f`: each channel's top bits.
+pub fn from_argb(f: &Format, argb: u32) -> u32 {
+    let put = |v: u32, mask: u32| {
+        if mask == 0 {
+            return 0;
+        }
+        let bits = mask.count_ones();
+        let v = if bits >= 8 { v << (bits - 8) } else { v >> (8 - bits) };
+        (v << mask.trailing_zeros()) & mask
+    };
+    put(argb >> 24, f.a) | put(argb >> 16 & 0xFF, f.r) | put(argb >> 8 & 0xFF, f.g)
+        | put(argb & 0xFF, f.b)
+}
+
+/// Fill the rectangle `r` of the surface `id` of Direct3D's with the
+/// ARGB color `argb`, in the surface's format: false if that isn't one
+/// of RGB (DDPF_RGB) pixels.
+pub fn fill_rect(cpu: &mut Cpu, id: u32, r: &Rect, argb: u32) -> bool {
+    let Some((dd_id, s)) = dd(cpu, id) else {
+        return false;
+    };
+    if s.format.flags & 0x40 == 0 {
+        return false;
+    }
+    let bpp = s.bytes_per_pixel();
+    if !(2..=4).contains(&bpp) {
+        return false;
+    }
+    shadow::expose(cpu, dd_id);
+    let raw = from_argb(&s.format, argb).to_le_bytes();
+    let w = (r.right - r.left).max(0) as usize;
+    let row: Vec<u8> = (0..w).flat_map(|_| raw[..bpp as usize].to_vec()).collect();
+    for y in r.top..r.bottom {
+        let at = y as u32 * s.pitch + r.left as u32 * bpp;
+        dd_surface::write_bytes(cpu, &s, at, &row);
+    }
+    changed(cpu, id);
+    true
+}
+
 /// The pixels of the rectangle `r` of the surface `s`, as ARGB.
 fn read_argb(cpu: &mut Cpu, s: &DdSurface, r: &Rect) -> Vec<u32> {
     let bpp = s.bytes_per_pixel();
@@ -65,14 +105,14 @@ fn read_argb(cpu: &mut Cpu, s: &DdSurface, r: &Rect) -> Vec<u32> {
 }
 
 /// The DirectDraw surface of the surface `id` of Direct3D 8's.
-fn dd(cpu: &mut Cpu, id: u32) -> Option<(u32, DdSurface)> {
+pub fn dd(cpu: &mut Cpu, id: u32) -> Option<(u32, DdSurface)> {
     let dd = dd_surface_of(cpu, id);
     let s = ddraw::state(cpu).surface(dd)?.clone();
     Some((dd, s))
 }
 
 /// The surface `id` of Direct3D 8's changed: its texture with it.
-fn changed(cpu: &mut Cpu, id: u32) {
+pub fn changed(cpu: &mut Cpu, id: u32) {
     let dd = dd_surface_of(cpu, id);
     dd_surface::changed(cpu, dd);
     let container = state(cpu).object(id).map_or(0, |o| o.container);
@@ -148,7 +188,11 @@ pub fn copy_rects(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, src, rects_at, count, dst, points_at] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    hr!(this_device(cpu, this));
+    let device = hr!(this_id(cpu, this));
+    // A lost device's copy fails (`device::lost`).
+    if device::lost(cpu, device) {
+        return Some(D3DERR_DEVICELOST);
+    }
     let (src_id, s8) = hr!(resource::surface_of(cpu, src));
     let (dst_id, d8) = hr!(resource::surface_of(cpu, dst));
     if src_id == dst_id || s8.format != d8.format || s8.locked || d8.locked {
@@ -218,7 +262,7 @@ pub fn update_texture(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, src, dst] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    hr!(this_device(cpu, this));
+    hr!(this_id(cpu, this));
     let (_, st) = hr!(resource::texture_of(cpu, src));
     let (_, dt) = hr!(resource::texture_of(cpu, dst));
     if st.pool != resource::POOL_SYSTEMMEM || dt.pool != resource::POOL_DEFAULT {
@@ -260,7 +304,7 @@ pub fn get_front_buffer(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, dst] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let (_, dev) = hr!(this_device(cpu, this));
+    let (_, front) = hr!(device::read(cpu, this, |d| d.front));
     let (dst_id, d8) = hr!(resource::surface_of(cpu, dst));
     if d8.format != FMT_A8R8G8B8 || d8.locked {
         return Some(D3DERR_INVALIDCALL);
@@ -272,8 +316,8 @@ pub fn get_front_buffer(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if d.width < w || d.height < h {
         return Some(D3DERR_INVALIDCALL);
     }
-    let pixels: Vec<u32> = if dev.front != 0
-        && let Some(s) = ddraw::state(cpu).surface(dev.front).cloned()
+    let pixels: Vec<u32> = if front != 0
+        && let Some(s) = ddraw::state(cpu).surface(front).cloned()
     {
         let r = Rect::new(0, 0, s.width as i32, s.height as i32);
         read_argb(cpu, &s, &r)
@@ -287,6 +331,12 @@ pub fn get_front_buffer(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                     let c = system[i as usize];
                     0xFF00_0000 | (c & 0xFF) << 16 | c & 0xFF00 | (c >> 16) & 0xFF
                 })
+                .collect()
+        } else if screen::desktop(cpu).bpp == 16 {
+            raw.as_chunks::<2>()
+                .0
+                .iter()
+                .map(|p| 0xFF00_0000 | screen::from_565(u16::from_le_bytes(*p)))
                 .collect()
         } else {
             raw.as_chunks::<4>()
@@ -352,12 +402,13 @@ pub fn present_window(cpu: &mut Cpu, back: u32, src: Option<Rect>, dst: Option<R
         return;
     }
     if present_on_gpu(cpu, back, &src, &dst, &rects, pitch, bytes)
+        || present_on_card(cpu, &s, back, &src, &dst, &rects, pitch, bytes)
         || ddraw::toadforce::present(cpu, &s, &src, &dst, &rects)
     {
-        // The renderer, or the ToadForce, drew the desktop in the
-        // card's memory itself, not through `screen::write`, which
-        // counts it.
-        screen::drew_rects(cpu, 0, pitch, bytes, &rects);
+        // The renderer, the Banshee's render threads or the ToadForce
+        // drew the desktop in the card's memory itself, not through
+        // `screen::write`, which counts it.
+        screen::drew_rects(cpu, 0, pitch, bytes, &rects, true);
         return;
     }
     let pixels = read_argb(cpu, &s, &src);
@@ -391,6 +442,52 @@ pub fn present_window(cpu: &mut Cpu, back: u32, src: Option<Rect>, dst: Option<R
             screen::write(cpu, y as u32 * pitch + r.left as u32 * bytes, &row);
         }
     }
+}
+
+/// `present_window` in a Banshee's or Voodoo3's memory, without the CPU:
+/// the rows of the rectangle `src` of the back buffer `back` (the surface
+/// `s`) moved onto `dst` of the desktop, `pitch` bytes a row and `bytes` a
+/// pixel, where `rects` are, as the card's screen-to-screen blit moves
+/// them (`Voodoo::banshee_memory_copy`). The move goes to the render
+/// threads after the frame's triangles, so the program goes on with the
+/// next frame while they finish this one. False, with nothing done,
+/// where the copy isn't a move of bytes: a stretch, or a back buffer of
+/// another format than the desktop's 5-6-5, or one outside the card's
+/// memory.
+#[allow(clippy::too_many_arguments)]
+fn present_on_card(
+    cpu: &mut Cpu,
+    s: &DdSurface,
+    back: u32,
+    src: &Rect,
+    dst: &Rect,
+    rects: &[Rect],
+    pitch: u32,
+    bytes: u32,
+) -> bool {
+    let f = &s.format;
+    let rgb565 = (f.bits, f.r, f.g, f.b, f.a) == (16, 0xF800, 0x07E0, 0x001F, 0);
+    let same_size = src.right - src.left == dst.right - dst.left
+        && src.bottom - src.top == dst.bottom - dst.top;
+    if bytes != 2 || !rgb565 || !same_size {
+        return false;
+    }
+    let Some((at, stride)) = dd_surface::card_memory(cpu, back) else {
+        return false;
+    };
+    let mut runs = Vec::new();
+    for r in rects {
+        let len = (r.right - r.left) as usize * 2;
+        for y in r.top..r.bottom {
+            let (sx, sy) = (r.left - dst.left + src.left, y - dst.top + src.top);
+            let from = at + sy as u32 * stride + sx as u32 * 2;
+            runs.push((from, y as u32 * pitch + r.left as u32 * 2, len));
+        }
+    }
+    cpu.bus
+        .voodoo
+        .as_mut()
+        .is_some_and(|v| v.banshee_memory_copy(&runs))
 }
 
 /// `present_window` on the GPU, when the OpenGL renderer has the card's

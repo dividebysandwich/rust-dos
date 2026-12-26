@@ -1,0 +1,18 @@
+version C0000A04 screen 640x480
+normal: rect 50,50 300x200 iconic 0 visible 1 minpos -1,-1 normal 50,50 300x200
+normal: at 200,150 window is ours 1, pixel C0C0C0, desktop 808000
+minimized: rect 3000,3000 160x24 iconic 1 visible 1 minpos 3000,3000 normal 50,50 300x200
+minimized: middle 3080,3012 is off the screen
+moved down 38: rect 3000,3000 160x24 iconic 1 visible 1 minpos 3000,3000 normal 50,50 300x200
+moved down 38: middle 3080,3012 is off the screen
+moved onto the screen: rect 3000,3000 160x24 iconic 1 visible 1 minpos 3000,3000 normal 50,50 300x200
+moved onto the screen: middle 3080,3012 is off the screen
+moved below the screen: rect 3000,3000 160x24 iconic 1 visible 1 minpos 3000,3000 normal 50,50 300x200
+moved below the screen: middle 3080,3012 is off the screen
+SetWindowPos 100,100: rect 3000,3000 160x24 iconic 1 visible 1 minpos 3000,3000 normal 50,50 300x200
+SetWindowPos 100,100: middle 3080,3012 is off the screen
+restored: rect 50,50 300x200 iconic 0 visible 1 minpos 3000,3000 normal 50,50 300x200
+restored: at 200,150 window is ours 1, pixel C0C0C0, desktop 808000
+minimized again: rect 3000,3000 160x24 iconic 1 visible 1 minpos 3000,3000 normal 50,50 300x200
+minimized again: middle 3080,3012 is off the screen
+done

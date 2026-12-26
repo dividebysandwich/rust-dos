@@ -154,6 +154,16 @@ impl Adapter {
         }
     }
 
+    /// The adapter's name as the built-in Windows gives it: DirectDraw's
+    /// GetDeviceIdentifier, Direct3D 8's GetAdapterIdentifier and the
+    /// DeviceDesc of its key under HKLM\Enum. That is the settings
+    /// window's name without its " (3D)". It is Latin-1 text, which
+    /// `dosstr::to_bytes` makes the ANSI code page's bytes.
+    pub fn windows_name(self) -> &'static str {
+        let name = self.describe();
+        name.strip_suffix(" (3D)").unwrap_or(name)
+    }
+
     /// Whether the BIOS has the VESA extensions (INT 10h AH=4Fh).
     pub fn has_vbe(self) -> bool {
         matches!(self, Adapter::Svga | Adapter::Et4000 | Adapter::Verite)
@@ -208,6 +218,15 @@ impl Adapter {
     /// Whether the adapter is a ViRGE, with the ViRGE's engines.
     pub fn is_virge(self) -> bool {
         matches!(self, Adapter::S3Virge | Adapter::S3VirgeVx)
+    }
+
+    /// The bits a pixel of the built-in Windows' True Color desktop on
+    /// this card: 24 (packed) on an S3 ViRGE, whose VESA BIOS has that
+    /// instead of 32, and 32 on the others. 3dfx's Banshee and Voodoo3
+    /// driver lists desktops of 8, 16 and 32 bits a pixel, and no 24,
+    /// though the card can show one; the ToadForce has no 24-bit format.
+    pub fn true_color_bits(self) -> u32 {
+        if self.is_virge() { 24 } else { 32 }
     }
 
     /// Whether the BIOS has the VGA's functions: the display combination

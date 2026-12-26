@@ -6,6 +6,12 @@
 //! `draw_triangle` and `setup_and_draw_triangle` (voodoo_2.cpp), with
 //! the culling of 86Box's `voodoo_triangle_setup` and vertex slots
 //! (vid_voodoo_setup.c and vid_voodoo_reg.c).
+//!
+//! MAME's 3dfx Voodoo emulation: Copyright Aaron Giles, under the BSD
+//! 3-clause licence, whose text is in voodoo/mod.rs.
+//!
+//! 86Box's vid_voodoo_setup.c and vid_voodoo_reg.c (86Box is under the GPL
+//! 2.0 or later): Copyright 2008-2020 Sarah Walker.
 
 use super::regs::*;
 use super::Voodoo;

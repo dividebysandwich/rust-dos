@@ -182,7 +182,7 @@ const TANDY_BIOS_NAME: &[u8] = b"!BIOS ROM version 02.00.00\r\nCompatibility Sof
 /// the video memory at the top of 640 KB on a Tandy, and the total memory
 /// (BDA 0415h), which a Tandy's or PCjr's BIOS keeps and others leave 0.
 pub fn set_machine_id(bus: &mut Bus) {
-    let adapter = bus.vga.adapter;
+    let adapter = *bus.vga.adapter;
     let model = match adapter {
         Adapter::Tandy => 0xFF,
         Adapter::Pcjr => 0xFD,
@@ -736,14 +736,15 @@ pub fn windows_keyboard(bus: &mut Bus, on: bool) {
 
 /// Put the default vectors back where they point into memory the shell
 /// takes back: conventional or upper memory outside `keep` (the memory of
-/// resident programs, whose hooks must survive). DOS itself never puts
-/// vectors back when a program ends, only INT 22h-24h from the PSP. The
-/// shell does for these because it clears the memory a program leaves,
-/// and a frontend can stop a program before it unhooks, so such a vector
-/// would call into zeroed or reused memory. A vector that points at the
-/// BIOS's or the video BIOS's ROM still leads to code and stays, as in
-/// DOS: Rob Northen's CDPATCH moves DOS's INT 21h entry (F000:1030) to
-/// INT 6Fh and chains to it from its own INT 21h hook.
+/// resident programs, whose hooks must survive). DOS leaves INT 01h, 03h
+/// and 04h at the code of a program that has ended
+/// (fixtures/probe-dos-load-memory). The shell puts vectors back because a
+/// frontend can stop a program before it unhooks, and the next program is
+/// loaded over that memory, so such a vector would call into something
+/// else. A vector that points at the BIOS's or the video BIOS's ROM still
+/// leads to code and stays, as in DOS: Rob Northen's CDPATCH moves DOS's
+/// INT 21h entry (F000:1030) to INT 6Fh and chains to it from its own
+/// INT 21h hook.
 pub fn restore_ivt(bus: &mut Bus, keep: &[std::ops::Range<usize>]) {
     let upper = crate::mcb::UMB_START as usize * 16..crate::mcb::UMB_END as usize * 16;
     for (vector, &entry) in default_ivt().iter().enumerate() {
