@@ -366,7 +366,8 @@ fn store_routine(ops: &mut Asm, size: u8) {
         ; cmp w5, 0
         ; csel w6, w6, wzr, ne
         ; add w7, w6, w5
-        ; stp w6, w7, [x20, CTX_SMC_LO]
+        ; str w6, [x20, CTX_SMC_LO as u32]
+        ; str w7, [x20, CTX_SMC_HI as u32]
         ; mov x0, x19
         ; mov x1, x20
         ; movz w4, s
@@ -376,7 +377,8 @@ fn store_routine(ops: &mut Asm, size: u8) {
         ; cmp w5, 0
         ; csel w6, w6, wzr, ne
         ; add w7, w6, w5
-        ; stp w6, w7, [x20, CTX_SMC_LO]
+        ; str w6, [x20, CTX_SMC_LO as u32]
+        ; str w7, [x20, CTX_SMC_HI as u32]
         ; mov x0, x19
         ; mov x1, x20
         ; and w2, w2, 3
