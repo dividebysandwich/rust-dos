@@ -3552,6 +3552,34 @@ fn the_vertices_the_host_transforms_agree() {
             assert_eq!(declined, 0, "{name}");
         }
     }
+    // Flat triangles, whose corners have one colour in the second draw
+    // and not in the first: the host transforms the second only.
+    let flat = |rig: &mut Rig| {
+        rig.clear(3, 0xFF10_2030, 1.0, 0, &[]);
+        rig.states(&[(RS_LIGHTING, 0), (RS_ZENABLE, 1), (RS_SHADEMODE, 1)]);
+        let t = rig.texels(TEXTURE, Format::A8R8G8B8, 8, 1, false, pattern);
+        rig.texture(0, 1, &t);
+        filter(rig, 0, 1, 1, 0);
+        perspective(rig, 0.25, 0.3, 4.0);
+        for (left, colours) in [(-2.0, [0xFFFF_4020, 0xFF20_FF40]), (0.2, [0xFFC0_A080; 2])] {
+            let words: Vec<u32> = (0..6u32)
+                .flat_map(|i| {
+                    let (x, y) = ((i % 2) as f32, (i / 2) as f32);
+                    let colour = colours[(i % 2) as usize];
+                    unlit([left + 1.6 * x, y - 1.0, 0.4 * x], colour, x, y)
+                })
+                .collect();
+            rig.run(|w| encode::draw(w, 5, FVF_UNLIT, 6, &words));
+        }
+    };
+    let declined = bench.compare("flat", Format::A8R8G8B8, Some(Format::D16), bound, flat);
+    assert_eq!(declined, 0, "flat");
+    let mut rig = Rig::new(Format::A8R8G8B8, Some(Format::D16));
+    rig.card.set_host(Some(bench.host()), &mut rig.memory);
+    flat(&mut rig);
+    rig.card.settle(&mut rig.memory, None);
+    let counts = &rig.card.describe(Rig::live())["host"]["counts"];
+    assert_eq!(counts["transformed_runs"], 1, "{counts}");
     // The host did transform them: the three draws, each in a
     // command list of its own.
     let mut rig = Rig::new(Format::A8R8G8B8, Some(Format::D16));
