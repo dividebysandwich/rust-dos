@@ -5,7 +5,7 @@ use std::any::Any;
 use std::mem::offset_of;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-use super::block::{BlockData, Guard, Return};
+use super::block::{BlockData, Guard, LINKS, RETURN_LINK, RETURN_MISS, Return};
 use crate::cpu::{Access, Cpu, Fault, MemRef, Seg};
 use crate::bus::lfb::{LfbDirect, NOTES};
 use crate::voodoo::banshee::direct::Direct;
@@ -175,6 +175,8 @@ pub struct JitCtx {
     pub dev: [usize; 3],
     /// `jit_fetch`.
     pub fetch: usize,
+    /// `jit_return`, for ARM64 code.
+    pub returned: usize,
     /// `jit_smc_check`.
     pub smc_check: usize,
     /// `jit_lazy_flags`, and the operation it works the flags out from (see
@@ -661,6 +663,8 @@ pub const CTX_FPU: i32 = offset_of!(JitCtx, fpu) as i32;
 #[cfg_attr(not(target_arch = "x86_64"), allow(dead_code))]
 pub const CTX_DEV: i32 = offset_of!(JitCtx, dev) as i32;
 pub const CTX_FETCH: i32 = offset_of!(JitCtx, fetch) as i32;
+#[cfg_attr(target_arch = "x86_64", allow(dead_code))]
+pub const CTX_RETURN: i32 = offset_of!(JitCtx, returned) as i32;
 pub const CTX_SMC_CHECK: i32 = offset_of!(JitCtx, smc_check) as i32;
 /// On x86-64, a memory operand handle with this bit set is the physical
 /// address (its low dword) of an operand within one page that isn't plain
@@ -748,6 +752,7 @@ impl JitCtx {
                 jit_dev_write_run as *const () as usize,
             ],
             fetch: jit_fetch as *const () as usize,
+            returned: jit_return as *const () as usize,
             smc_check: jit_smc_check as *const () as usize,
             lazy_fn: jit_lazy_flags as *const () as usize,
             lazy: [0; 3],
@@ -1219,6 +1224,45 @@ jit_fn! {
                 FETCH_STOP
             }
         }
+    }
+}
+
+jit_fn! {
+    /// Where the code goes on from the block for `eip`, a return's, where
+    /// the engine's table of such places (`Return`) doesn't lead there: the
+    /// address of the block one of the block's own links to such places
+    /// leads to, if its guard holds (as `x64::Gen::returned` checks it),
+    /// else the exit code to leave with.
+    fn jit_return(cpu: *mut Cpu, ctx: *mut JitCtx, data: *const BlockData, eip: u32) -> u64 {
+        let exit = |slot: usize| (EXIT_UNLINKED | (slot as u32) << 8) as u64;
+        for slot in RETURN_LINK..LINKS {
+            loop {
+                // SAFETY: as in `jit_fallback`; not kept over `jit_fetch`.
+                let (now, mode, block) = unsafe { (&*cpu, (*ctx).mode, &*data) };
+                let guard = &block.guards[slot];
+                if (guard.eip, guard.mode) != (eip, mode) {
+                    break;
+                }
+                let code = block.links[slot];
+                if code == block.stubs[slot] || guard.cs_base != now.seg_cache(Seg::CS).base {
+                    return exit(slot);
+                }
+                if guard.paging == 0 {
+                    return code as u64;
+                }
+                match now.tlb.lookup(guard.page, now.cpl == 3) {
+                    Some(phys) if phys == guard.phys => return code as u64,
+                    Some(_) => return exit(slot),
+                    None => {}
+                }
+                match jit_fetch(cpu, ctx, data, slot as u32) {
+                    FETCH_CHECK => {}
+                    FETCH_GO => return code as u64,
+                    _ => return exit(slot),
+                }
+            }
+        }
+        exit(RETURN_MISS)
     }
 }
 

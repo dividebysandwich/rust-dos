@@ -779,6 +779,10 @@ takes more care:
     its places in the table with it. So a function called from more
     places in turn than its return has links goes back to each without
     the execution loop.
+    On ARM64 the table comes first, through a routine the blocks share
+    (`a64::return_routine`): the check of four links in each block that
+    returns took 440 bytes. The block's own links, for places that take
+    each other's entry in the table, are looked at in Rust (`jit_return`).
   - A return after a segment load in its block may have links to blocks of
     more than one mode at the same EIP, as the load leaves the segments
     flat or not: it takes only the one made in the mode it is in

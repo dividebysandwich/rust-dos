@@ -23,7 +23,7 @@ use dynasmrt::aarch64::Aarch64Relocation;
 use dynasmrt::{DynamicLabel, DynasmApi, DynasmLabelApi, VecAssembler, dynasm};
 use iced_x86::ConditionCode;
 
-use super::block::{BlockData, LINKS, RETURN_BITS, RETURN_LINK, RETURN_MISS, SIDE_LINK};
+use super::block::{BlockData, LINKS, RETURN_BITS, SIDE_LINK};
 use super::helpers::*;
 use super::uop::*;
 use crate::bus::UPPER_RAM;
@@ -128,9 +128,26 @@ enum Thunk {
     Store1,
     Store2,
     Store4,
+    /// `return_routine` without paging, and with it at CPL 0 to 2 and 3.
+    Return,
+    ReturnPaged,
+    ReturnUser,
+    /// `return_miss_routine`.
+    ReturnMiss,
 }
 
 impl Thunk {
+    /// The routine for a block's returns under the environment `bits`.
+    fn returned(bits: u32) -> Thunk {
+        if bits & super::ENV_PAGING == 0 {
+            Thunk::Return
+        } else if bits & super::ENV_USER == 0 {
+            Thunk::ReturnPaged
+        } else {
+            Thunk::ReturnUser
+        }
+    }
+
     fn load(size: u8) -> Thunk {
         match size {
             1 => Thunk::Load1,
@@ -152,7 +169,7 @@ impl Thunk {
         CTX_THUNKS as u32 + 8 * self as u32
     }
 }
-const _: () = assert!(Thunk::Store4 as usize + 1 <= THUNKS);
+const _: () = assert!(Thunk::ReturnMiss as usize + 1 <= THUNKS);
 
 pub type Enter = unsafe extern "C" fn(*mut crate::cpu::Cpu, *mut JitCtx, *const u8) -> u64;
 
@@ -210,6 +227,11 @@ pub fn trampoline() -> Trampoline {
         routine(Thunk::load(size), &|ops| load_routine(ops, size));
         routine(Thunk::store(size), &|ops| store_routine(ops, size));
     }
+    let tlb = CTX_TLB as u32;
+    routine(Thunk::Return, &|ops| return_routine(ops, None));
+    routine(Thunk::ReturnPaged, &|ops| return_routine(ops, Some(tlb)));
+    routine(Thunk::ReturnUser, &|ops| return_routine(ops, Some(tlb + 8)));
+    routine(Thunk::ReturnMiss, &return_miss_routine);
     Trampoline { bytes: ops.finalize().expect("trampoline"), enter, exit, addsub, thunks }
 }
 
@@ -257,6 +279,82 @@ fn paged_routine(ops: &mut Asm) {
         ; mov x0, x19
         ; mov x1, x20
         ; ldr x16, [x20, CTX_MEMREF as u32]
+        ; br x16
+    );
+}
+
+/// `Thunk::Return` and on: X16 = the code of the block at EIP W0 from the
+/// engine's table of places returns went to (`Return`), where its entry
+/// holds: made in the mode the context has, under this CS base and, with
+/// paging (`set`: where the context has the TLB's set of the privilege
+/// level), for the physical page the TLB has now. (The mode has the A20
+/// gate, paging and CPL.) Else it returns past the caller's jump to X16.
+fn return_routine(ops: &mut Asm, set: Option<u32>) {
+    let g = RETURN_GUARD;
+    const _: () = assert!(GUARD_EIP + 4 == GUARD_CS_BASE && GUARD_PAGE + 4 == GUARD_PHYS);
+    dynasm!(ops
+        ; .arch aarch64
+        ; and w2, w0, (1 << RETURN_BITS) - 1
+        ; ldr x3, [x20, CTX_RETURNS as u32]
+        ; add w2, w2, w2, lsl 2
+        ; add x2, x3, x2, lsl 3
+        ; ldp w4, w5, [x2, g + GUARD_EIP]
+        ; ldr w7, [x2, RETURN_MODE as u32]
+        ; ldr w8, [x20, CTX_MODE as u32]
+    );
+    field(ops, Access::Ldr32, 6, seg_field(Seg::CS, layout::SEG_BASE));
+    dynasm!(ops
+        ; .arch aarch64
+        ; cmp w4, w0
+        ; ccmp w5, w6, 0, eq
+        ; ccmp w7, w8, 0, eq
+        ; b.ne >miss
+    );
+    if let Some(set) = set {
+        dynasm!(ops
+            ; .arch aarch64
+            ; ldp w4, w5, [x2, g + GUARD_PAGE]
+            ; ldr x6, [x20, set]
+            ; and w3, w4, (layout::TLB_SET - 1) as u32
+            ; add w4, w4, 1
+            ; add x6, x6, x3, lsl TLB_ENTRY_SHIFT
+            ; ldp w3, w7, [x6, layout::TLB_READ_TAG as i32]
+            ; cmp w3, w4
+            ; ccmp w7, w5, 0, eq
+            ; b.ne >miss
+        );
+    }
+    dynasm!(ops
+        ; .arch aarch64
+        ; ldr x16, [x2, RETURN_CODE as u32]
+        ; ret
+        ; miss:
+        ; add x30, x30, 4
+        ; ret
+    );
+}
+
+/// `Thunk::ReturnMiss`: to EIP W0 from the block in X1 where the table
+/// didn't lead there: through a link of the block's own (`jit_return`), or
+/// back to the execution loop with EIP set.
+fn return_miss_routine(ops: &mut Asm) {
+    field(ops, Access::Str32, 0, layout::EIP);
+    dynasm!(ops
+        ; .arch aarch64
+        ; str x1, [sp, -16]!
+        ; mov w3, w0
+        ; mov x2, x1
+        ; mov x0, x19
+        ; mov x1, x20
+        ; ldr x16, [x20, CTX_RETURN as u32]
+        ; blr x16
+        ; ldr x1, [sp], 16
+        // An exit code, or where the code is.
+        ; lsr x2, x0, 16
+        ; cbz x2, >exit
+        ; br x0
+        ; exit:
+        ; ldr x16, [x20, CTX_EXIT as u32]
         ; br x16
     );
 }
@@ -1230,7 +1328,6 @@ struct Gen<'a> {
     stubs: [Option<DynamicLabel>; LINKS],
     sites: Vec<(u8, u32)>,
     /// The way out of a return to none of the places its links lead to.
-    return_miss: Option<DynamicLabel>,
     /// The EIP each link to a known one leads to, which its stub puts into
     /// the CPU (`leave`).
     link_eip: [Option<u32>; LINKS],
@@ -1382,7 +1479,6 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
         link,
         stubs: [None; LINKS],
         sites: Vec::new(),
-        return_miss: None,
         link_eip: [None; LINKS],
         ix: 0,
         live: plan.live,
@@ -2265,16 +2361,12 @@ impl Gen<'_> {
         self.data_x1();
         self.exit();
         // The links' stubs: back to the execution loop to be linked, with
-        // the EIP a link to a known one leads to in the CPU (a return has
-        // put its own there, and has the block in X1).
-        let misses = self.return_miss.map(|miss| (RETURN_MISS, miss));
-        for (k, stub) in self.stubs.into_iter().enumerate().filter_map(|(k, s)| Some((k, s?))).chain(misses) {
+        // the EIP the link leads to in the CPU.
+        for (k, stub) in self.stubs.into_iter().enumerate().filter_map(|(k, s)| Some((k, s?))) {
             dynasm!(self.ops ; .arch aarch64 ; =>stub);
-            if let Some(&Some(eip)) = self.link_eip.get(k) {
-                self.mov32(0, eip);
-                self.field(Access::Str32, 0, layout::EIP);
-                self.data_x1();
-            }
+            self.mov32(0, self.link_eip[k].expect("a link's EIP"));
+            self.field(Access::Str32, 0, layout::EIP);
+            self.data_x1();
             mov32(&mut self.ops, 0, EXIT_UNLINKED | (k as u32) << 8);
             self.exit();
         }
@@ -2974,16 +3066,16 @@ impl Gen<'_> {
             }
             Uop::Exit { eip: Src::Imm(target) } => self.leave(Some(target), 0, true),
             Uop::Exit { eip: Src::T(t) } => {
-                self.field(Access::Str32, r(t), layout::EIP);
                 self.flags_back();
                 if self.link {
-                    // A return or indirect call: through its link to
-                    // where it goes, if it has one.
+                    // A return or indirect call.
                     self.counts();
-                    self.data_x1();
-                    self.check_flat(t);
-                    self.returned(t, false);
+                    if self.loaded_segs != 0 {
+                        self.mode_now();
+                    }
+                    self.returned(t);
                 } else {
+                    self.field(Access::Str32, r(t), layout::EIP);
                     let tail = self.tail;
                     dynasm!(self.ops ; .arch aarch64 ; b =>tail);
                 }
@@ -4804,9 +4896,6 @@ impl Gen<'_> {
                 debug_assert!(self.link_eip[slot].is_none_or(|e| e == eip));
                 self.link_eip[slot] = Some(eip);
                 let near = self.data.in_page(eip);
-                if self.loaded_segs != 0 || !near {
-                    self.data_x1();
-                }
                 if self.loaded_segs != 0 {
                     self.mov32(r(T0), eip);
                     self.check_flat(T0);
@@ -4814,6 +4903,7 @@ impl Gen<'_> {
                 if near {
                     self.link_jump(slot);
                 } else {
+                    self.data_x1();
                     self.guarded(slot);
                 }
             }
@@ -4828,11 +4918,7 @@ impl Gen<'_> {
     /// After a segment load in the block, where the segments aren't flat
     /// as the block's environment has them, the links a return takes to
     /// EIP `t` in the mode they are in now (see `x64::Gen::check_flat`).
-    /// X1 is the block; the CPU's EIP is set where it goes there.
     fn check_flat(&mut self, t: T) {
-        if self.loaded_segs == 0 {
-            return;
-        }
         let same = self.ops.new_dynamic_label();
         self.mov32(2, self.env.bits & super::ENV_FLAT_ALL);
         dynasm!(self.ops
@@ -4840,18 +4926,24 @@ impl Gen<'_> {
             ; ldr w0, [x20, CTX_FLAT as u32]
             ; cmp w0, w2
             ; b.eq =>same
-            ; ldr w3, [x20, CTX_MODE as u32]
         );
+        self.mode_now();
+        self.returned(t);
+        dynasm!(self.ops ; .arch aarch64 ; =>same);
+    }
+
+    /// Give the context's mode the segments' bits as they are after a
+    /// segment load in the block.
+    fn mode_now(&mut self) {
         self.mov32(4, !super::ENV_FLAT_ALL);
         dynasm!(self.ops
             ; .arch aarch64
+            ; ldr w0, [x20, CTX_FLAT as u32]
+            ; ldr w3, [x20, CTX_MODE as u32]
             ; and w3, w3, w4
             ; orr w3, w3, w0
             ; str w3, [x20, CTX_MODE as u32]
         );
-        self.field(Access::Str32, r(t), layout::EIP);
-        self.returned(t, true);
-        dynasm!(self.ops ; .arch aarch64 ; =>same);
     }
 
     /// Bring the counts up to date for leaving the block after the
@@ -4869,81 +4961,27 @@ impl Gen<'_> {
     fn far_returned(&mut self) {
         self.field(Access::Ldr32, r(T0), layout::EIP);
         self.counts();
-        self.data_x1();
-        self.returned(T0, true);
+        self.returned(T0);
     }
 
-    /// Leave through the return (or indirect call) link to EIP `t`, if
-    /// there is one (see `guarded`), else to the execution loop, to be
-    /// linked. X1 is the block. With `far`, the blocks may be another
-    /// mode's, which the context has (see `x64::Gen::returned`).
-    fn returned(&mut self, t: T, far: bool) {
-        let miss = *self.return_miss.get_or_insert_with(|| self.ops.new_dynamic_label());
-        for slot in RETURN_LINK..LINKS {
-            let next = self.ops.new_dynamic_label();
-            let g_eip = DATA_GUARDS as u32 + slot as u32 * GUARD_SIZE as u32 + GUARD_EIP as u32;
-            dynasm!(self.ops ; .arch aarch64 ; ldr w2, [x1, g_eip] ; cmp W(r(t)), w2 ; b.ne =>next);
-            // After a segment load too: `check_flat` has links made to blocks
-            // of other modes. (Without `far`, the context's mode is still
-            // the block's.)
-            if far || self.loaded_segs != 0 {
-                let g_mode = DATA_GUARDS as u32 + slot as u32 * GUARD_SIZE as u32 + GUARD_MODE as u32;
-                dynasm!(self.ops
-                    ; .arch aarch64
-                    ; ldr w2, [x20, CTX_MODE as u32]
-                    ; ldr w3, [x1, g_mode]
-                    ; cmp w2, w3
-                    ; b.ne =>next
-                );
-            }
-            self.guarded(slot);
-            dynasm!(self.ops ; .arch aarch64 ; =>next);
-        }
-        // The engine's place for the EIP (see `Return`), made in this
-        // block's mode, with its guard checked as a link's (see
-        // `x64::Gen::returned`: the mode has the A20 gate, paging and
-        // CPL the guard was made under).
-        let g = RETURN_GUARD as u32;
+    /// Leave for EIP `t`, where a return, an indirect call or a far transfer
+    /// goes: to the block the engine's table of such places has for it, else
+    /// the way `jit_return` finds (`return_routine`). Its mode is the
+    /// context's, which is the block's but after a far transfer or a segment
+    /// load. The jump is the block's own, for the host to predict by where it
+    /// is.
+    fn returned(&mut self, t: T) {
+        let routine = Thunk::returned(self.env.bits).slot();
         dynasm!(self.ops
             ; .arch aarch64
-            ; and w2, W(r(t)), (1 << RETURN_BITS) - 1
-            ; add w2, w2, w2, lsl 2
-            ; ldr x3, [x20, CTX_RETURNS as u32]
-            ; add x2, x3, x2, lsl 3
-            ; ldr w3, [x2, g + GUARD_EIP as u32]
-            ; cmp W(r(t)), w3
-            ; b.ne =>miss
-            ; ldr w3, [x2, RETURN_MODE as u32]
-        );
-        if far {
-            dynasm!(self.ops ; .arch aarch64 ; ldr w4, [x20, CTX_MODE as u32]);
-        } else {
-            self.mov32(4, self.env.bits);
-        }
-        dynasm!(self.ops ; .arch aarch64 ; cmp w3, w4 ; b.ne =>miss);
-        self.field(Access::Ldr32, 3, seg_field(Seg::CS, layout::SEG_BASE));
-        dynasm!(self.ops
-            ; .arch aarch64
-            ; ldr w4, [x2, g + GUARD_CS_BASE as u32]
-            ; cmp w3, w4
-            ; b.ne =>miss
-        );
-        if self.env.bits & super::ENV_PAGING != 0 {
-            dynasm!(self.ops ; .arch aarch64 ; ldr w4, [x2, g + GUARD_PAGE as u32]);
-            self.page_entry();
-            dynasm!(self.ops
-                ; .arch aarch64
-                ; b.ne =>miss
-                ; ldr w3, [x2, g + GUARD_PHYS as u32]
-                ; cmp w5, w3
-                ; b.ne =>miss
-            );
-        }
-        dynasm!(self.ops
-            ; .arch aarch64
-            ; ldr x16, [x2, RETURN_CODE as u32]
+            ; mov w0, W(r(t))
+            ; ldr x16, [x20, routine]
+            ; blr x16
             ; br x16
         );
+        // The routine comes back here where the table leads elsewhere.
+        self.data_x1();
+        dynasm!(self.ops ; .arch aarch64 ; ldr x16, [x20, Thunk::ReturnMiss.slot()] ; br x16);
     }
 
     /// Leave through link `slot` to another page, if fetching its target
@@ -4995,16 +5033,9 @@ impl Gen<'_> {
     }
 
     /// The jump of link `slot`: to its stub, until the engine makes it a
-    /// link (`patch_link`). A return's links are made again for each place
-    /// it goes to in turn: they jump where the block's `links` says (X1 is
-    /// the block), as rewriting code that just ran is slow.
+    /// link (`patch_link`).
     fn link_jump(&mut self, slot: usize) {
         let stub = *self.stubs[slot].get_or_insert_with(|| self.ops.new_dynamic_label());
-        if slot >= RETURN_LINK {
-            let at = DATA_LINKS as u32 + slot as u32 * 8;
-            dynasm!(self.ops ; .arch aarch64 ; ldr x16, [x1, at] ; br x16);
-            return;
-        }
         dynasm!(self.ops ; .arch aarch64 ; b =>stub);
         self.sites.push((slot as u8, self.ops.offset().0 as u32 - 4));
     }

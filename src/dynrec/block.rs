@@ -90,7 +90,7 @@ pub const RETURN_BITS: u32 = 14;
 /// lead elsewhere (a function called from many places in turn) goes there
 /// without the execution loop where its guard holds as a link's would,
 /// in the same mode (`Key::mode`, which no block has where `mode` is
-/// `u32::MAX`).
+/// `u32::MAX`). The ARM64 code looks here before its own links.
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct Return {
