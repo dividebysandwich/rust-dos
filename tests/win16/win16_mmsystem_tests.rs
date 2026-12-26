@@ -1580,6 +1580,41 @@ fn a_multimedia_timers_message_comes_before_a_wm_timer_due_with_it() {
     assert!((9..=10).contains(&exit), "{exit}\n{log}");
 }
 
+/// A multimedia timer's function runs while a message box waits, though
+/// the box's loop is USER32's own and, without an owner to send
+/// WM_ENTERIDLE to, runs none of the task's 16-bit code. The function
+/// posts WM_QUIT, which ends the box with its default button, IDOK (1). A
+/// call left in the queue would leave the box open, or its loop asking
+/// for ever: the harness's "didn't end".
+#[test]
+fn a_multimedia_timers_function_runs_while_a_message_box_waits() {
+    const WM_QUIT: u16 = 0x12;
+    let mut code = Code::new();
+    code.call("KERNEL", GET_CURRENT_TASK)
+        .emit(&[0xA3, lo(FIRST), hi(FIRST)]); // mov [FIRST],ax
+    let callback_at = set_timer(&mut code, 100, 0, 99); // once
+    code.push(0); // no owner
+    let text_at = code.here() + 2;
+    code.push_far(0);
+    let caption_at = code.here() + 2;
+    code.push_far(0)
+        .push(0) // MB_OK
+        .call("USER", MESSAGE_BOX)
+        .exit_al();
+    // The timer's function: PostAppMessage(task, WM_QUIT, 0, 0).
+    let callback = code.here();
+    code.emit(&[0x36, 0xFF, 0x36, lo(FIRST), hi(FIRST)]); // push word ss:[FIRST]
+    code.push(WM_QUIT).push(0).push(0).push(0).call("USER", 116);
+    code.emit(&[0xCA, 0x10, 0x00]); // retf 10h
+    let text = code.here();
+    code.emit(b"Waiting\0");
+    code.patch(callback_at, callback);
+    code.patch(text_at, text);
+    code.patch(caption_at, text);
+    let (exit, log) = run("time_set_event_box", program(&code, CODE));
+    assert_eq!(exit, 1, "{log}");
+}
+
 const MCI_SEND_COMMAND: u16 = 701;
 
 /// The commands and flags the MCI tests send, and what they get.

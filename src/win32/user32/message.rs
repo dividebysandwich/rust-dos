@@ -1622,7 +1622,16 @@ const GET_ORIGINAL: usize = GET_ASKED + 1 + ASKED_MAX as usize * 7;
 const WAITS: u32 = 0x8000_0000;
 
 /// GetMessageA(msg, hwnd, min, max).
+///
+/// A Win16 task first makes the calls queued for it, as Windows makes them
+/// at interrupt time, and then the function runs again from its start. So
+/// a multimedia timer's call that came due with a window timer, which
+/// ended the task's wait here, runs before the WM_TIMER is taken, and what
+/// it posts comes first (fixtures/probe-timer-phase).
 pub fn get_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if crate::win16::call_queued16(cpu) {
+        return None;
+    }
     let &[msg, hwnd, min, max] = args else {
         unreachable!()
     };
@@ -1638,8 +1647,12 @@ pub fn get_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     )
 }
 
-/// PeekMessageA(msg, hwnd, min, max, flags).
+/// PeekMessageA(msg, hwnd, min, max, flags). A Win16 task makes its
+/// queued calls first, as in `get_message`.
 pub fn peek_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if crate::win16::call_queued16(cpu) {
+        return None;
+    }
     let &[msg, hwnd, min, max, flags] = args else {
         unreachable!()
     };
@@ -2283,18 +2296,6 @@ pub fn get_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 }
                 let flags = t.var(GET_FLAGS);
                 let remove = flags & PM_REMOVE != 0;
-                // A multimedia timer's call that came due with a window
-                // timer runs first, as at interrupt time on Windows, and
-                // what it posts comes before the WM_TIMER
-                // (fixtures/probe-timer-phase). WM_NULL lets the task make
-                // the call (`win16::queue_call16`).
-                if flags & WAITS != 0
-                    && f == Filter::default()
-                    && crate::win16::call_waits16(cpu)
-                    && user(cpu).queue_mut(tid).posted.is_empty()
-                {
-                    post_thread_message(cpu, &[tid, WM_NULL, 0, 0]);
-                }
                 let asked = asked(t);
                 let taken = take_message(cpu, tid, f, remove, asked.as_deref());
                 if t.var(GET_RETAIN) != 0 {

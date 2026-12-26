@@ -1993,9 +1993,7 @@ pub type MmCall = [u32; 7];
 /// (`interrupt_calls16`, `win32::timer`, `thunk::win16_return`), when it
 /// asks for a message (`call_queued16`), or before the MMSYSTEM
 /// function it is in returns (`return_after_calls`). A task that waits
-/// is given WM_NULL, so that it asks, and so is one whose wait in
-/// GetMessage has just ended (`call_waits16`); one that has ended makes
-/// no calls.
+/// is given WM_NULL, so that it asks; one that has ended makes no calls.
 pub fn queue_call16(cpu: &mut Cpu, tid: u32, function: u32, args: [u32; 5]) {
     let Some((p, t)) = crate::win32::thread::find(&cpu.bus.win32, tid) else {
         return;
@@ -2056,16 +2054,6 @@ fn make_call16(cpu: &mut Cpu, resume: Context) -> bool {
         Vec::new(),
     );
     true
-}
-
-/// Whether the running task has a queued call that it would make as soon
-/// as it goes back to its 16-bit code.
-pub fn call_waits16(cpu: &mut Cpu) -> bool {
-    let Some(i) = next_call16(cpu) else {
-        return false;
-    };
-    let tid = cpu.bus.win32.win16.mmsystem.calls[i][0];
-    !crate::win32::thread::cd_hold_makes_calls(cpu, tid)
 }
 
 /// The place in the queue of the call `make_call16` would make next for
@@ -2180,8 +2168,17 @@ const CALL_FRAME: usize = 10;
 
 /// The running task, as it asks for a message, makes the calls queued
 /// for it (`queue_call16`), and asks again when they are made. False
-/// when there are none.
+/// when there are none, or when the running thread isn't a task's.
+///
+/// USER's GetMessage and PeekMessage start with this, and so do
+/// USER32's: a wait in GetMessageA starts over there as it ends, and
+/// USER32's own loops, which track a menu or a scroll bar or run a
+/// message box, ask there. None of the task's 16-bit code may run in
+/// those loops, so nothing else would make the calls.
 pub fn call_queued16(cpu: &mut Cpu) -> bool {
+    if next_call16(cpu).is_none() {
+        return false;
+    }
     let mut resume = Context::of(cpu);
     resume.eip = resume.eip.wrapping_sub(crate::win32::TRAP_LEN);
     make_call16(cpu, resume)
