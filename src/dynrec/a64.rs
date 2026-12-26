@@ -981,6 +981,27 @@ pub struct Code {
     /// offset in the code (see `patch_link`).
     pub sites: Vec<(u8, u32)>,
     pub lag: Box<[u8]>,
+    /// Where the code has the sum of its chunks' generations
+    /// (`BlockData::sum_at`, `sum_in_w3`).
+    pub sum: Option<usize>,
+}
+
+/// The two instructions that set W3 to a sum of generations.
+fn sum_in_w3(sum: u32) -> [u32; 2] {
+    // MOVZ W3, #lo; MOVK W3, #hi, LSL #16.
+    [0x5280_0003 | (sum & 0xFFFF) << 5, 0x72A0_0003 | (sum >> 16) << 5]
+}
+
+/// Put `sum` into a block's code (`BlockData::sum_at`).
+///
+/// # Safety
+/// As `codemem::patch_running`, with `sum_in_w3`'s instructions at `at`.
+pub unsafe fn patch_sum(at: usize, sum: u32) {
+    let mut bytes = [0; 8];
+    for (to, word) in bytes.chunks_exact_mut(4).zip(sum_in_w3(sum)) {
+        to.copy_from_slice(&word.to_le_bytes());
+    }
+    unsafe { super::codemem::patch_running(at as *mut u8, &bytes) };
 }
 
 /// Point the link jump at `site` (`Code::sites`), a B, at `to`: the code
@@ -1058,7 +1079,7 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
         rep_top: None,
         known: [None; 8],
     };
-    g.prologue(items);
+    let sum = g.prologue(items);
     let mut synced = 0;
     for (ix, item) in items.iter().enumerate() {
         g.ix = ix;
@@ -1201,7 +1222,7 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
     let stubs = g.stubs.map(|s| s.map(|l| g.ops.labels().resolve_dynamic(l).expect("stub").0));
     let lag = g.synced.iter().enumerate().map(|(ix, &synced)| (ix as i32 - synced) as u8).collect();
     let sites = std::mem::take(&mut g.sites);
-    Code { bytes: g.ops.finalize().expect("block"), stubs, sites, lag }
+    Code { bytes: g.ops.finalize().expect("block"), stubs, sites, lag, sum }
 }
 
 impl Gen<'_> {
@@ -1905,7 +1926,8 @@ impl Gen<'_> {
         );
     }
 
-    fn prologue(&mut self, items: &[Option<Vec<Uop>>]) {
+    /// Returns where the sum of the chunks' generations is in the code.
+    fn prologue(&mut self, items: &[Option<Vec<Uop>>]) -> Option<usize> {
         let data = self.data;
         let n = data.count() as u32;
         let (deadline, revalidate, limit, body) = (self.deadline, self.revalidate, self.limit, self.body);
@@ -1940,10 +1962,22 @@ impl Gen<'_> {
                 ; add w0, w0, w3
             );
         }
-        self.data_x1();
+        // The sum they had is in the code where that can be changed later:
+        // the block's data and its address would each take a load from a
+        // cache line of their own.
+        let sum = if self.env.patch {
+            let at = self.ops.offset().0;
+            for word in sum_in_w3(data.gen_sum) {
+                self.ops.push_u32(word);
+            }
+            Some(at)
+        } else {
+            self.data_x1();
+            dynasm!(self.ops ; .arch aarch64 ; ldr w3, [x1, DATA_GEN_SUM as u32]);
+            None
+        };
         dynasm!(self.ops
             ; .arch aarch64
-            ; ldr w3, [x1, DATA_GEN_SUM as u32]
             ; cmp w0, w3
             ; b.ne =>revalidate
             ; =>body
@@ -1951,6 +1985,7 @@ impl Gen<'_> {
         if items.iter().flatten().flatten().any(|u| matches!(u, Uop::Store { .. })) {
             dynasm!(self.ops ; .arch aarch64 ; movz w23, 0);
         }
+        sum
     }
 
     /// Run instruction `ix` through its handler.
@@ -1991,9 +2026,19 @@ impl Gen<'_> {
         dynasm!(self.ops ; .arch aarch64 ; =>limit ; movz w0, EXIT_LIMIT);
         self.data_x1();
         self.exit();
+        dynasm!(self.ops ; .arch aarch64 ; =>revalidate);
+        if self.env.patch {
+            // The sum in the code may be an old one (`SUM_PATCHES`).
+            self.data_x1();
+            dynasm!(self.ops
+                ; .arch aarch64
+                ; ldr w3, [x1, DATA_GEN_SUM as u32]
+                ; cmp w0, w3
+                ; b.eq =>body
+            );
+        }
         dynasm!(self.ops
             ; .arch aarch64
-            ; =>revalidate
             ; mov x0, x19
             ; mov x1, x20
             ; ldr x2, =>lit
