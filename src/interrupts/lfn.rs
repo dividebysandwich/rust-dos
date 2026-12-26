@@ -145,11 +145,11 @@ fn refused(cpu: &mut Cpu, al: u8) -> Option<u32> {
     if to.is_empty() {
         return Some(3);
     }
-    if !on_a_drive(cpu, &to) {
-        return Some(5);
-    }
     if let Some(code) = of_name(cpu, &to) {
         return Some(code);
+    }
+    if !on_a_drive(cpu, &to) {
+        return Some(5);
     }
     if !cpu.bus.disk.exists(full) {
         return Some(path::not_found(cpu, full));

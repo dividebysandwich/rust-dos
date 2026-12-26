@@ -828,6 +828,12 @@ pub(super) fn search_path(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         let extension = string_at(cpu, extension)?;
         add_extension(&mut name, &extension);
     }
+    if name.is_empty() && dirs.is_some() {
+        // In a folder an empty name is a file that isn't there
+        // (tests/conformance/wine/kernel32/path.c, "win9x").
+        set_error(cpu, ERROR_FILE_NOT_FOUND);
+        return Some(0);
+    }
     if name.is_empty() || has_bad_characters(cpu, &name) {
         set_error(cpu, ERROR_BAD_PATHNAME);
         return Some(0);

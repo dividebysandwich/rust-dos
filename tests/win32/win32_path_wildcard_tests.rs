@@ -57,6 +57,8 @@ const NONE: u32 = 0xFFFF_FFFF;
 /// One line of the log.
 struct Call {
     line: &'static str,
+    /// Whether it is from the second probe.
+    in_more: bool,
     /// What the probe calls the function, and the name it gave it.
     function: &'static str,
     name: &'static str,
@@ -73,8 +75,9 @@ struct Call {
 
 fn calls() -> Vec<Call> {
     let mut calls = Vec::new();
-    let lines = LOG.lines().chain(MORE.lines());
-    for line in lines.filter(|line| line.starts_with("  ")) {
+    let first = LOG.lines().map(|line| (line, false));
+    let lines = first.chain(MORE.lines().map(|line| (line, true)));
+    for (line, in_more) in lines.filter(|(line, _)| line.starts_with("  ")) {
         // The first name in C:\ is another one on each machine. The list
         // boxes and OpenFile's structure aren't these calls'.
         let other = ["BOOTLOG.TXT", "LB_DIR", "DlgDirListA", ", bytes ", "  start "];
@@ -106,6 +109,7 @@ fn calls() -> Vec<Call> {
         let attributes = |hex: &str| u32::from_str_radix(hex, 16).unwrap();
         calls.push(Call {
             line,
+            in_more,
             function,
             name,
             from,
@@ -250,7 +254,11 @@ fn path_calls_match_win98se_probe() {
             "full" => ("GetFullPathNameA", vec![name, size, text, room], ""),
             "short" => ("GetShortPathNameA", vec![name, text, size], ""),
             "long" => ("GetLongPathNameA", vec![name, text, size], ""),
-            "search" => ("SearchPathA", vec![root, name, 0, size, text, room], ""),
+            // The second probe gave it no folders to look in.
+            "search" => {
+                let dirs = if c.in_more { 0 } else { root };
+                ("SearchPathA", vec![dirs, name, 0, size, text, room], "")
+            }
             "chdir" => ("SetCurrentDirectoryA", vec![name], ""),
             other => panic!("{other} in the log"),
         };

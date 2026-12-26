@@ -1196,7 +1196,7 @@ pub(super) fn open_file_16(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         unreachable!()
     };
     let name = string_at(cpu, name)?;
-    if path::has_bad_characters(cpu, &name) {
+    if name.is_empty() || path::has_bad_characters(cpu, &name) {
         set_error(cpu, ERROR_BAD_PATHNAME);
         cpu.bus.guest_write_16(of + 2, ERROR_BAD_PATHNAME as u16);
         return Some(HFILE_ERROR);
