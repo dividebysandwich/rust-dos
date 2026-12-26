@@ -707,6 +707,19 @@ paging on, that address comes from the entry's `read_tag` or `write_tag`
 and `phys`.) In each case they make the handle of an operand that isn't in
 plain RAM (`DEV_BIT`) out of line.
 
+ARM64's code checks several accesses at constant distances from the same
+value, such as a routine's locals at `[esp+n]` or the fields of a vertex,
+as one range (`dynrec/ranges.rs`, `a64::Gen::ranged`). The first access
+looks up the TLB entry of the range's first byte, whose tag must be the
+page of its last, for writing if one of the accesses writes. The range's
+address in RAM then stays in a register for the others. Where that check
+fails, the register is 0, and each access makes its own check, in a routine
+of the trampoline: the check of a range never faults and never sets an
+Accessed or Dirty bit, and an access that faults does so in its turn. After
+every call, of Rust or of one of the trampoline's routines, the registers
+are 0 as well, since it may have changed the TLB or what a page is. A store
+still looks up whether its 64 bytes have code.
+
 A link to another page checks the TLB's translation of its target, but not
 the A20 gate and paging, which are as when the link was made.
 

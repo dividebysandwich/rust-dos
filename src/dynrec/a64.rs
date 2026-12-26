@@ -25,6 +25,7 @@ use iced_x86::ConditionCode;
 
 use super::block::{BlockData, LINKS, RETURN_BITS, RETURN_LINK, RETURN_MISS, SIDE_LINK};
 use super::helpers::*;
+use super::ranges::Operand;
 use super::uop::*;
 use crate::bus::UPPER_RAM;
 use crate::cpu::Seg;
