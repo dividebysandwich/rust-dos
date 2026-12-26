@@ -97,16 +97,37 @@ static const struct {
     {"24 bits twice the size", 24, 0, OWN, TWICE},
     {"16 bits", 16, 0, OWN, WHOLE},
     {"32 bits", 32, 0, OWN, WHOLE},
+    {"16 bits top-down", 16, 1, OWN, WHOLE},
+    {"16 bits at (1, 1)", 16, 0, OWN, PLACED},
+    {"16 bits twice the size", 16, 0, OWN, TWICE},
     {"8 bits", 8, 0, OWN, WHOLE},
+    {"8 bits top-down", 8, 1, OWN, WHOLE},
     {"8 bits at (1, 1)", 8, 0, OWN, PLACED},
     {"8 bits twice the size", 8, 0, OWN, TWICE},
-    {"8 bits, a cube's palette", 8, 0, CUBE, WHOLE},
+    {"8 bits, the cube's palette", 8, 0, CUBE, WHOLE},
 };
 
 static FILE *out;
 static BYTE pixels[2 * W * 2 * H * 4 + 4096];
 static BI8 cube, target;
 static BITMAPINFOHEADER source;
+
+/* The file that IV50 opens, and its version. */
+static void version(void)
+{
+    static BYTE info[8192];
+    char path[MAX_PATH] = "";
+    VS_FIXEDFILEINFO *v;
+    UINT n;
+    HIC ic = ICOpen(mmioFOURCC('v', 'i', 'd', 'c'), mmioFOURCC('I', 'V', '5', '0'), ICMODE_DECOMPRESS);
+    if (GetModuleHandleA("IR50_32.DLL"))
+        GetModuleFileNameA(GetModuleHandleA("IR50_32.DLL"), path, sizeof path);
+    fprintf(out, "Windows %08lx, IV50 opens %s", GetVersion(), path);
+    if (GetFileVersionInfoA(path, 0, sizeof info, info) && VerQueryValueA(info, "\\", (void **)&v, &n))
+        fprintf(out, ", file version %08lx %08lx", v->dwFileVersionMS, v->dwFileVersionLS);
+    fputc('\n', out);
+    ICClose(ic);
+}
 
 /* One row of pixels as runs: how many, and their value. */
 static void row(const BYTE *p, int width, int bytes)
@@ -287,13 +308,19 @@ int main(int argc, char **argv)
     source.biPlanes = 1;
     source.biBitCount = 24;
     source.biCompression = mmioFOURCC('I', 'V', '5', '0');
+    /* 40 greys, a cube of 6 levels from white down to black, which comes
+     * last, and one of the colours of `colours` twice. */
     for (i = 0; i < 256; ++i) {
-        int n = i % 216;
+        int n = 255 - i;
         cube.c[i].rgbRed = (BYTE)(n / 36 * 51);
         cube.c[i].rgbGreen = (BYTE)(n / 6 % 6 * 51);
         cube.c[i].rgbBlue = (BYTE)(n % 6 * 51);
-        if (i >= 216) cube.c[i].rgbRed = cube.c[i].rgbGreen = cube.c[i].rgbBlue = (BYTE)((i - 216) * 6 + 3);
+        if (i < 40) cube.c[i].rgbRed = cube.c[i].rgbGreen = cube.c[i].rgbBlue = (BYTE)(i * 6 + 3);
     }
+    cube.c[5].rgbRed = cube.c[200].rgbRed = 0x4B;
+    cube.c[5].rgbGreen = cube.c[200].rgbGreen = 0x93;
+    cube.c[5].rgbBlue = cube.c[200].rgbBlue = 0x93;
+    version();
     cube.h.biSize = sizeof cube.h;
     cube.h.biWidth = W;
     cube.h.biHeight = H;

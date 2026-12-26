@@ -2333,17 +2333,18 @@ mod tests {
         bytes.map(|b| b.trim().parse().unwrap()).collect()
     }
 
-    /// Row 17 of the bottom-up picture in the results of
+    /// Row 17 of the output's memory in the results of
     /// fixtures/probe-indeo5-transparent for the case `case`, after its
     /// first frame and after `inter`: runs of pixels, and their values.
     fn probe_rows(case: &str) -> [Vec<u32>; 2] {
         let results = include_str!(
             "../../../fixtures/probe-indeo5-transparent/results-win98se-86box.txt"
         );
-        let mut lines = results.lines().skip_while(|l| *l != format!("{case}: open 1"));
+        let start = format!("{case}: open 1");
+        let mut lines = results.lines().skip_while(|l| *l != start);
         std::array::from_fn(|_| {
-            let row = lines.find_map(|l| l.trim().strip_prefix("row 17: ")).unwrap();
-            let runs = row.split(' ').map(|run| {
+            let row = lines.find_map(|l| l.trim().strip_prefix("row 17: "));
+            let runs = row.unwrap().split(' ').map(|run| {
                 let (count, value) = run.split_once('x').unwrap();
                 let value = u32::from_str_radix(value, 16).unwrap();
                 vec![value; count.parse().unwrap()]
@@ -2363,44 +2364,65 @@ mod tests {
         const OUTPUT: u32 = 0x8_1000;
         const FRAME: u32 = 0x8_2000;
         const BITS: u32 = 0x9_0000;
-        let cases = [24, 16, 8].map(|d| [(d, "colour"), (d, "no_colour")]);
-        for (depth, first) in cases.into_iter().flatten() {
+        // The case in the probe, its depth, the output's height and size.
+        let cases = [
+            ("24 bits", 24, 64, 1),
+            ("24 bits top-down", 24, -64, 1),
+            ("24 bits twice the size", 24, 128, 2),
+            ("16 bits", 16, 64, 1),
+            ("16 bits top-down", 16, -64, 1),
+            ("8 bits", 8, 64, 1),
+            ("8 bits top-down", 8, -64, 1),
+            ("8 bits twice the size", 8, 128, 2),
+        ];
+        let cases = cases.map(|case| [("colour", case), ("no_colour", case)]);
+        for (first, (case, depth, height, zoom)) in cases.into_iter().flatten() {
             let mut cpu = Cpu::new(std::path::PathBuf::from("."));
             let cpu = &mut cpu;
             cpu.bus.win32.processes.push(Default::default());
             let hic = open(cpu, IV50);
-            let windows = probe_rows(&format!("{first}, {depth} bits"));
+            let windows = probe_rows(&format!("{first}, {case}"));
             for (name, windows) in [first, "inter"].into_iter().zip(windows) {
                 let data = probe_frame(name);
-                for (at, bits, fourcc, size) in [
-                    (INPUT, 24, IV50, data.len() as u32),
-                    (OUTPUT, depth, 0, 0),
-                ] {
-                    let info = [40, 64, 64, 1 | bits << 16, fourcc, size, 0, 0, 0, 0];
-                    cpu.bus.guest_write_bytes(at, &info.map(u32::to_le_bytes).concat());
+                let source = [40, 64, 64, 1 | 24 << 16, IV50, data.len() as u32];
+                let output = [40, 64 * zoom, height as u32, 1 | depth << 16, 0, 0];
+                for (at, info) in [(INPUT, source), (OUTPUT, output)] {
+                    let bytes = info.map(u32::to_le_bytes).concat();
+                    cpu.bus.guest_write_bytes(at, &bytes);
                 }
                 cpu.bus.guest_write_bytes(FRAME, &data);
                 let frame = Frame {
                     flags: 0,
                     data: FRAME,
                 };
-                let r = decompress_picture(cpu, hic, IV50, INPUT, frame, OUTPUT, BITS, None);
+                let at = Some(Place {
+                    left: 0,
+                    top: 0,
+                    zoom,
+                });
+                let r = decompress_picture(cpu, hic, IV50, INPUT, frame, OUTPUT, BITS, at);
                 assert_eq!(r, ICERR_OK);
                 let bytes = depth as usize / 8;
-                let mut row = vec![0; 64 * bytes];
-                cpu.bus.guest_read_bytes(BITS + 17 * row.len() as u32, &mut row);
+                let mut row = vec![0; 64 * zoom as usize * bytes];
+                let row_17 = BITS + 17 * row.len() as u32;
+                cpu.bus.guest_read_bytes(row_17, &mut row);
                 let value = |p: &[u8]| p.iter().rev().fold(0, |v, &b| v << 8 | u32::from(b));
                 let ours: Vec<u32> = row.chunks(bytes).map(value).collect();
-                // Which pixels are transparent. The DLL dithers the others
-                // in 24 and 16 bits, and rust-dos doesn't.
-                let part = match (name, depth) {
-                    (_, 8) => 0..64,
-                    ("inter", _) => 40..64,
-                    _ => 0..24,
+                let z = zoom as usize;
+                let transparent = match name {
+                    "inter" => 40 * z..64 * z,
+                    _ => 0..24 * z,
                 };
-                assert_eq!(ours[part.clone()], windows[part.clone()], "{first} {depth} {name}");
-                let of = |x: &usize| ours[*x] == windows[part.start];
-                assert_eq!((0..64).filter(of).count(), 24, "{first} {depth} {name}");
+                let what = format!("{first}, {case}, {name}");
+                let colour = windows[transparent.start];
+                assert!(windows[transparent.clone()].iter().all(|&v| v == colour));
+                assert_eq!(ours[transparent.clone()], windows[transparent], "{what}");
+                // The rest is the picture. The DLL dithers it in 24 and 16
+                // bits, and rust-dos doesn't.
+                assert_eq!(ours.iter().filter(|&&v| v == colour).count(), 24 * z, "{what}");
+                if depth == 8 {
+                    assert_eq!(ours, windows, "{what}");
+                }
             }
         }
     }

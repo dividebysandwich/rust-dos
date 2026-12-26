@@ -305,13 +305,19 @@ mod tests {
         );
         let (_, own) = results.split_once("indexes of its own palette\n").unwrap();
         let (own, given) = own.split_once("indexes of the cube\n").unwrap();
-        // The probe's palette: a cube of 6 levels, then 40 greys.
-        let cube: Vec<u32> = (0..256)
+        // The probe's palette: 40 greys, a cube of 6 levels with black at
+        // its end, and one colour twice.
+        let mut cube: Vec<u32> = (0..256)
             .map(|i| match i {
-                0..216 => (i / 36 | (i / 6 % 6) << 8 | (i % 6) << 16) * 51,
-                _ => ((i - 216) * 6 + 3) * 0x01_0101,
+                0..40 => (i * 6 + 3) * 0x01_0101,
+                _ => {
+                    let n = 255 - i;
+                    (n / 36 | (n / 6 % 6) << 8 | (n % 6) << 16) * 51
+                }
             })
             .collect();
+        cube[5] = 0x93_934B;
+        cube[200] = 0x93_934B;
         let statics = crate::win32::gdi32::static_colors();
         let differ = |list: &str, given: Option<&[u32]>| -> Vec<(String, u8)> {
             let words: Vec<&str> = list.lines().take(16).flat_map(str::split_whitespace).collect();

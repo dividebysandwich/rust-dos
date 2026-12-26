@@ -1,3 +1,4 @@
+Windows c0000a04, IV50 opens C:\WINDOWS\SYSTEM\IR50_32.DLL, file version 00050402 000f0029
 colour, 24 bits: open 1
   BEGIN 0
   colour: 0
@@ -158,6 +159,82 @@ no_colour, 32 bits: open 1
     row 17: 64xeeeeeeee
     left 24 columns: 1536xeeeeeeee
     right 24 columns: 1536xeeeeeeee
+colour, 16 bits top-down: open 1
+  BEGIN 0
+  colour: 0
+    bytes still EE: 112 of 8192
+    row 0: 24x64ab 1x3dcb 1x41ec 1x41cb 1x41ec 1x3dcb 1x41ec 1x41cb 1x41ec 1x4a52 1x4e72 1x4a52 1x4a72 1x4a52 1x4e72 1x4a52 1x4a72 1x56b6 3x5ad6 1x56b6 3x5ad6 1x5230 1x5651 1x5230 1x5651 1x5230 1x5651 1x5230 1x5651 1x41ad 1x45cd 1x45ad 1x45cd 1x41ad 1x45cd 1x45ad 1x45cd
+    row 17: 24x64ab 1x3dee 1x39ef 1x3def 1x39ce 1x3dee 1x39ef 1x3def 1x39ce 1x5630 1x5231 1x5651 1x5230 1x5630 1x5231 1x5651 1x5230 2x62b4 1x66b4 3x62b4 1x66b4 1x62b4 1x524f 1x4e4f 1x524f 1x4e4f 1x524f 1x4e4f 1x524f 1x4e4f 1x41cb 2x41ec 1x3dcb 1x41cb 2x41ec 1x3dcb
+    left 24 columns: 1536x64ab
+    right 24 columns: 16x56b6 96x5ad6 112x5230 48x5651 32x41ad 80x45cd 16x45ad 16x56d6 16x5630 16x5231 48x5294 48x56b5 32x4e10 32x5210 64x49ee 16x4e0f 32x49ef 16x5694 16x52b5 16x4def 8x6294 8x66b5 32x62b4 8x62b5 56x4e4f 8x526f 24x524f 16x3dcb 32x41ec 16x41cb 8x66b4 8x5a72 32x5e93 8x5e72 24x4a2e 8x45ed 16x4a0d 40x460d 8x5e73 8x5a73 8x4e2e 8x4a2f 16x5eb2 40x5ed3 64x4a52 16x4e72 8x4a72 24x39ce 24x3def 8x5eb3 8x3dee 8x39ef 32x5691 16x5ab2 24x4631 56x4210 8x4230 8x5a91 8x5ab1 8x4a31 8x4652
+  inter: 0
+    bytes still EE: 0 of 8192
+    row 0: 1x4210 1x4230 3x4210 1x4230 3x4210 1x4230 3x4210 1x4230 3x4210 1x4230 3x4210 1x4230 3x4210 1x4230 3x4210 1x4230 3x4210 1x4230 3x4210 1x4230 2x4210 24x64ab
+    row 17: 40x4210 24x64ab
+    left 24 columns: 1344x4210 192x4230
+    right 24 columns: 1536x64ab
+no_colour, 16 bits top-down: open 1
+  BEGIN 0
+  no_colour: 0
+    bytes still EE: 112 of 8192
+    row 0: 24x0000 1x3dcb 1x41ec 1x41cb 1x41ec 1x3dcb 1x41ec 1x41cb 1x41ec 1x4a52 1x4e72 1x4a52 1x4a72 1x4a52 1x4e72 1x4a52 1x4a72 1x56b6 3x5ad6 1x56b6 3x5ad6 1x5230 1x5651 1x5230 1x5651 1x5230 1x5651 1x5230 1x5651 1x41ad 1x45cd 1x45ad 1x45cd 1x41ad 1x45cd 1x45ad 1x45cd
+    row 17: 24x0000 1x3dee 1x39ef 1x3def 1x39ce 1x3dee 1x39ef 1x3def 1x39ce 1x5630 1x5231 1x5651 1x5230 1x5630 1x5231 1x5651 1x5230 2x62b4 1x66b4 3x62b4 1x66b4 1x62b4 1x524f 1x4e4f 1x524f 1x4e4f 1x524f 1x4e4f 1x524f 1x4e4f 1x41cb 2x41ec 1x3dcb 1x41cb 2x41ec 1x3dcb
+    left 24 columns: 1536x0000
+    right 24 columns: 16x56b6 96x5ad6 112x5230 48x5651 32x41ad 80x45cd 16x45ad 16x56d6 16x5630 16x5231 48x5294 48x56b5 32x4e10 32x5210 64x49ee 16x4e0f 32x49ef 16x5694 16x52b5 16x4def 8x6294 8x66b5 32x62b4 8x62b5 56x4e4f 8x526f 24x524f 16x3dcb 32x41ec 16x41cb 8x66b4 8x5a72 32x5e93 8x5e72 24x4a2e 8x45ed 16x4a0d 40x460d 8x5e73 8x5a73 8x4e2e 8x4a2f 16x5eb2 40x5ed3 64x4a52 16x4e72 8x4a72 24x39ce 24x3def 8x5eb3 8x3dee 8x39ef 32x5691 16x5ab2 24x4631 56x4210 8x4230 8x5a91 8x5ab1 8x4a31 8x4652
+  inter: 0
+    bytes still EE: 0 of 8192
+    row 0: 1x4210 1x4230 3x4210 1x4230 3x4210 1x4230 3x4210 1x4230 3x4210 1x4230 3x4210 1x4230 3x4210 1x4230 3x4210 1x4230 3x4210 1x4230 3x4210 1x4230 2x4210 24x0000
+    row 17: 40x4210 24x0000
+    left 24 columns: 1344x4210 192x4230
+    right 24 columns: 1536x0000
+colour, 16 bits at (1, 1): open 1
+  EX_BEGIN 0
+  colour: 0
+    bytes still EE: 1168 of 9248
+    row 0: 68xeeee
+    row 17: 1xeeee 24x64ab 1x49ef 2x49ee 1x4def 1x49ef 2x49ee 1x4def 2x5270 1x5250 1x5670 2x5270 1x5250 1x5670 1x5691 1x5a91 1x5691 1x5ab1 1x5691 1x5a91 1x5691 1x5ab1 1x4652 1x4a31 1x4631 1x4a52 1x4652 1x4a31 1x4631 1x4a52 8x4210 3xeeee
+  inter: 0
+    bytes still EE: 1056 of 9248
+    row 0: 68xeeee
+    row 17: 1xeeee 40x4210 24x64ab 3xeeee
+no_colour, 16 bits at (1, 1): open 1
+  EX_BEGIN 0
+  no_colour: 0
+    bytes still EE: 1168 of 9248
+    row 0: 68xeeee
+    row 17: 1xeeee 24x0000 1x49ef 2x49ee 1x4def 1x49ef 2x49ee 1x4def 2x5270 1x5250 1x5670 2x5270 1x5250 1x5670 1x5691 1x5a91 1x5691 1x5ab1 1x5691 1x5a91 1x5691 1x5ab1 1x4652 1x4a31 1x4631 1x4a52 1x4652 1x4a31 1x4631 1x4a52 8x4210 3xeeee
+  inter: 0
+    bytes still EE: 1056 of 9248
+    row 0: 68xeeee
+    row 17: 1xeeee 40x4210 24x0000 3xeeee
+colour, 16 bits twice the size: open 1
+  EX_BEGIN 0
+  colour: 0
+    bytes still EE: 448 of 32768
+    row 0: 48x64ab 3x460d 1x4a0d 3x460d 1x4a0d 3x460d 1x4a0d 3x460d 1x4a0d 2x4e73 1x4a73 3x4e73 1x4a73 3x4e73 1x4a73 3x4e73 1x4a73 1x4e73 1x52b5 1x5694 1x5294 1x56b5 1x52b5 1x5694 1x5294 1x56b5 1x52b5 1x5694 1x5294 1x56b5 1x52b5 1x5694 1x5294 1x56b5 1x5230 1x5210 1x4e10 2x5230 1x5210 1x4e10 2x5230 1x5210 1x4e10 2x5230 1x5210 1x4e10 1x5230 1x49ef 2x49ee 1x4def 1x49ef 2x49ee 1x4def 1x49ef 2x49ee 1x4def 1x49ef 2x49ee 1x4def
+    row 17: 48x64ab 1x41ec 1x3dcb 1x41ec 1x41cb 1x41ec 1x3dcb 1x41ec 1x41cb 1x41ec 1x3dcb 1x41ec 1x41cb 1x41ec 1x3dcb 1x41ec 1x41cb 1x4e72 1x4a52 1x4a72 1x4a52 1x4e72 1x4a52 1x4a72 1x4a52 1x4e72 1x4a52 1x4a72 1x4a52 1x4e72 1x4a52 1x4a72 1x4a52 1x5ad6 1x56b6 3x5ad6 1x56b6 3x5ad6 1x56b6 3x5ad6 1x56b6 2x5ad6 1x5651 1x5230 1x5651 1x5230 1x5651 1x5230 1x5651 1x5230 1x5651 1x5230 1x5651 1x5230 1x5651 1x5230 1x5651 1x5230 1x45cd 1x41ad 1x45cd 1x45ad 1x45cd 1x41ad 1x45cd 1x45ad 1x45cd 1x41ad 1x45cd 1x45ad 1x45cd 1x41ad 1x45cd 1x45ad
+    left 24 columns: 6144x64ab
+    right 24 columns: 64x52b5 64x5694 192x5294 192x56b5 448x5230 128x5210 128x4e10 128x49ef 256x49ee 64x4def 64x4e0f 384x5ad6 64x56d6 64x5231 64x5630 192x5651 320x45cd 128x41ad 64x56b6 64x45ad 128x5691 32x5a91 32x5ab1 32x4652 32x4a31 96x4631 256x4a52 224x4210 64x5ab2 32x4230 160x5ed3 32x5eb3 64x4e72 32x39ef 32x3dee 96x39ce 96x3def 64x5eb2 32x4a72 128x5e93 32x5e73 32x5a73 32x4a2f 32x4e2e 96x4a2e 224x4e4f 160x460d 64x4a0d 32x5a72 32x5e72 32x45ed 128x62b4 32x66b4 96x524f 128x41ec 64x41cb 64x3dcb 32x66b5 32x6294 32x62b5 32x526f
+  inter: 0
+    bytes still EE: 0 of 32768
+    row 0: 80x4210 48x64ab
+    row 17: 1x4230 3x4210 1x4230 3x4210 1x4230 3x4210 1x4230 3x4210 1x4230 3x4210 1x4230 3x4210 1x4230 3x4210 1x4230 3x4210 1x4230 3x4210 1x4230 3x4210 1x4230 3x4210 1x4230 3x4210 1x4230 3x4210 1x4230 3x4210 1x4230 3x4210 1x4230 3x4210 1x4230 3x4210 1x4230 3x4210 1x4230 3x4210 1x4230 3x4210 48x64ab
+    left 24 columns: 5376x4210 768x4230
+    right 24 columns: 6144x64ab
+no_colour, 16 bits twice the size: open 1
+  EX_BEGIN 0
+  no_colour: 0
+    bytes still EE: 448 of 32768
+    row 0: 48x0000 3x460d 1x4a0d 3x460d 1x4a0d 3x460d 1x4a0d 3x460d 1x4a0d 2x4e73 1x4a73 3x4e73 1x4a73 3x4e73 1x4a73 3x4e73 1x4a73 1x4e73 1x52b5 1x5694 1x5294 1x56b5 1x52b5 1x5694 1x5294 1x56b5 1x52b5 1x5694 1x5294 1x56b5 1x52b5 1x5694 1x5294 1x56b5 1x5230 1x5210 1x4e10 2x5230 1x5210 1x4e10 2x5230 1x5210 1x4e10 2x5230 1x5210 1x4e10 1x5230 1x49ef 2x49ee 1x4def 1x49ef 2x49ee 1x4def 1x49ef 2x49ee 1x4def 1x49ef 2x49ee 1x4def
+    row 17: 48x0000 1x41ec 1x3dcb 1x41ec 1x41cb 1x41ec 1x3dcb 1x41ec 1x41cb 1x41ec 1x3dcb 1x41ec 1x41cb 1x41ec 1x3dcb 1x41ec 1x41cb 1x4e72 1x4a52 1x4a72 1x4a52 1x4e72 1x4a52 1x4a72 1x4a52 1x4e72 1x4a52 1x4a72 1x4a52 1x4e72 1x4a52 1x4a72 1x4a52 1x5ad6 1x56b6 3x5ad6 1x56b6 3x5ad6 1x56b6 3x5ad6 1x56b6 2x5ad6 1x5651 1x5230 1x5651 1x5230 1x5651 1x5230 1x5651 1x5230 1x5651 1x5230 1x5651 1x5230 1x5651 1x5230 1x5651 1x5230 1x45cd 1x41ad 1x45cd 1x45ad 1x45cd 1x41ad 1x45cd 1x45ad 1x45cd 1x41ad 1x45cd 1x45ad 1x45cd 1x41ad 1x45cd 1x45ad
+    left 24 columns: 6144x0000
+    right 24 columns: 64x52b5 64x5694 192x5294 192x56b5 448x5230 128x5210 128x4e10 128x49ef 256x49ee 64x4def 64x4e0f 384x5ad6 64x56d6 64x5231 64x5630 192x5651 320x45cd 128x41ad 64x56b6 64x45ad 128x5691 32x5a91 32x5ab1 32x4652 32x4a31 96x4631 256x4a52 224x4210 64x5ab2 32x4230 160x5ed3 32x5eb3 64x4e72 32x39ef 32x3dee 96x39ce 96x3def 64x5eb2 32x4a72 128x5e93 32x5e73 32x5a73 32x4a2f 32x4e2e 96x4a2e 224x4e4f 160x460d 64x4a0d 32x5a72 32x5e72 32x45ed 128x62b4 32x66b4 96x524f 128x41ec 64x41cb 64x3dcb 32x66b5 32x6294 32x62b5 32x526f
+  inter: 0
+    bytes still EE: 0 of 32768
+    row 0: 80x4210 48x0000
+    row 17: 1x4230 3x4210 1x4230 3x4210 1x4230 3x4210 1x4230 3x4210 1x4230 3x4210 1x4230 3x4210 1x4230 3x4210 1x4230 3x4210 1x4230 3x4210 1x4230 3x4210 1x4230 3x4210 1x4230 3x4210 1x4230 3x4210 1x4230 3x4210 1x4230 3x4210 1x4230 3x4210 1x4230 3x4210 1x4230 3x4210 1x4230 3x4210 1x4230 3x4210 48x0000
+    left 24 columns: 5376x4210 768x4230
+    right 24 columns: 6144x0000
 colour, 8 bits: open 1
   BEGIN 0
   colour: 0
@@ -185,6 +262,34 @@ no_colour, 8 bits: open 1
     row 0: 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 24x00
     row 17: 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 24x00
     left 24 columns: 768x56 768x57
+    right 24 columns: 1536x00
+colour, 8 bits top-down: open 1
+  BEGIN 0
+  colour: 0
+    bytes still EE: 0 of 4096
+    row 0: 24xc5 1x56 1x48 1x56 1x7f 1x56 1x48 1x56 1x7f 1x58 1x57 1x58 1x57 1x58 1x57 1x58 1x57 8x59 1x58 1x57 1x90 1x81 1x58 1x57 1x90 1x81 2x56 1x8e 1x7f 2x56 1x8e 1x7f
+    row 17: 24xc5 1x56 1x55 3x56 1x55 2x56 1x90 1x57 1x58 1x57 1x90 1x57 1x58 1x57 1x91 3x59 1x91 3x59 1x90 1x57 1x4a 1x57 1x90 1x57 1x4a 1x57 1x8e 1x55 1x48 1x56 1x8e 1x55 1x48 1x56
+    left 24 columns: 1536xc5
+    right 24 columns: 248x59 240x58 352x57 32x90 48x81 216x56 60x8e 12x7f 48x55 80x8f 28x82 24x80 36x91 16x83 32x49 20x48 20x4a 4x47 20x4b
+  inter: 0
+    bytes still EE: 0 of 4096
+    row 0: 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 24xc5
+    row 17: 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 24xc5
+    left 24 columns: 768x57 768x56
+    right 24 columns: 1536xc5
+no_colour, 8 bits top-down: open 1
+  BEGIN 0
+  no_colour: 0
+    bytes still EE: 0 of 4096
+    row 0: 24x00 1x56 1x48 1x56 1x7f 1x56 1x48 1x56 1x7f 1x58 1x57 1x58 1x57 1x58 1x57 1x58 1x57 8x59 1x58 1x57 1x90 1x81 1x58 1x57 1x90 1x81 2x56 1x8e 1x7f 2x56 1x8e 1x7f
+    row 17: 24x00 1x56 1x55 3x56 1x55 2x56 1x90 1x57 1x58 1x57 1x90 1x57 1x58 1x57 1x91 3x59 1x91 3x59 1x90 1x57 1x4a 1x57 1x90 1x57 1x4a 1x57 1x8e 1x55 1x48 1x56 1x8e 1x55 1x48 1x56
+    left 24 columns: 1536x00
+    right 24 columns: 248x59 240x58 352x57 32x90 48x81 216x56 60x8e 12x7f 48x55 80x8f 28x82 24x80 36x91 16x83 32x49 20x48 20x4a 4x47 20x4b
+  inter: 0
+    bytes still EE: 0 of 4096
+    row 0: 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 24x00
+    row 17: 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 24x00
+    left 24 columns: 768x57 768x56
     right 24 columns: 1536x00
 colour, 8 bits at (1, 1): open 1
   EX_BEGIN 0
@@ -234,36 +339,36 @@ no_colour, 8 bits twice the size: open 1
     row 17: 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 1x56 1x57 48x00
     left 24 columns: 3072x56 3072x57
     right 24 columns: 6144x00
-colour, 8 bits, a cube's palette: open 1
+colour, 8 bits, the cube's palette: open 1
   SET_PALETTE 0
   BEGIN 0
   colour: 0
-    bytes still EE: 128 of 4096
-    row 0: 24x98 1xf0 1x7a 1xef 1x7a 1xf0 1x7a 1xef 1x7a 1xf4 1xf0 1xf3 1xf0 1xf4 1xf0 1xf3 1xf0 1xf5 1xf2 1xf5 1xf2 1xf5 1xf2 1xf5 1xf2 1xa5 1x80 1x81 1x7a 1xa5 1x80 1x81 1x7a 1xf0 1x7a 1xef 1x7a 1xf0 1x7a 1xef 1x7a
-    row 17: 24x98 1x7a 1xee 1x7a 1xed 1x7a 1xee 1x7a 1xed 1x80 1xf2 1x80 1x81 1x80 1xf2 1x80 1x81 1x80 1xf4 1x80 1xf3 1x80 1xf4 1x80 1xf3 1x7a 1x5d 1x7a 1x5d 1x7a 1x5d 1x7a 1x5d 1x7a 1x5d 1x7a 1x5d 1x7a 1x5d 1x7a 1x5d
-    left 24 columns: 1536x98
-    right 24 columns: 64xf5 64xf2 176xa5 136x80 56x81 248x7a 80xf0 72xef 40x82 72x9e 72xee 48xed 64xf7 48xf4 16x7b 32x88 32x79 32xec 32xeb 32xf3 48x5d 8xea 16xf6 16x55 8x57 8xa6 16xa4
+    bytes still EE: 0 of 4096
+    row 0: 24x67 1x18 1x85 1x17 1x85 1x18 1x85 1x17 1x85 1x1c 1x18 1x1b 1x18 1x1c 1x18 1x1b 1x18 1x1d 1x1a 1x1d 1x1a 1x1d 1x1a 1x1d 1x1a 1x5a 1x7f 1x19 1x85 1x5a 1x7f 1x19 1x85 1x18 1x85 1x17 1x85 1x18 1x85 1x17 1x85
+    row 17: 24x67 1x85 1x16 1x85 1x15 1x85 1x16 1x85 1x15 1x7f 1x1a 1x7f 1x19 1x7f 1x1a 1x7f 1x19 1x7f 1x1c 1x7f 1x1b 1x7f 1x1c 1x7f 1x1b 1x85 1xa2 1x85 1xa2 1x85 1xa2 1x85 1xa2 1x85 1xa2 1x85 1xa2 1x85 1xa2 1x85 1xa2
+    left 24 columns: 1536x67
+    right 24 columns: 64x1d 64x1a 176x5a 136x7f 56x19 248x85 80x18 72x17 40x7d 72x61 72x16 48x15 64x1f 48x1c 16x84 32x77 32x86 32x14 32x13 32x1b 40xa2 8x12 16x1e 16x05 16xaa 8x59 16x5b
   inter: 0
     bytes still EE: 0 of 4096
-    row 0: 1xf0 1xed 1xef 1xec 1xf0 1xed 1xef 1xec 1xf0 1xed 1xef 1xec 1xf0 1xed 1xef 1xec 1xf0 1xed 1xef 1xec 1xf0 1xed 1xef 1xec 1xf0 1xed 1xef 1xec 1xf0 1xed 1xef 1xec 1xf0 1xed 1xef 1xec 1xf0 1xed 1xef 1xec 24x98
-    row 17: 1x7a 1x5d 1x7a 1x5d 1x7a 1x5d 1x7a 1x5d 1x7a 1x5d 1x7a 1x5d 1x7a 1x5d 1x7a 1x5d 1x7a 1x5d 1x7a 1x5d 1x7a 1x5d 1x7a 1x5d 1x7a 1x5d 1x7a 1x5d 1x7a 1x5d 1x7a 1x5d 1x7a 1x5d 1x7a 1x5d 1x7a 1x5d 1x7a 1x5d 24x98
-    left 24 columns: 192xf0 192xed 192xef 192xec 384x7a 384x5d
-    right 24 columns: 1536x98
-no_colour, 8 bits, a cube's palette: open 1
+    row 0: 1x18 1x15 1x17 1x14 1x18 1x15 1x17 1x14 1x18 1x15 1x17 1x14 1x18 1x15 1x17 1x14 1x18 1x15 1x17 1x14 1x18 1x15 1x17 1x14 1x18 1x15 1x17 1x14 1x18 1x15 1x17 1x14 1x18 1x15 1x17 1x14 1x18 1x15 1x17 1x14 24x67
+    row 17: 1x85 1xa2 1x85 1xa2 1x85 1xa2 1x85 1xa2 1x85 1xa2 1x85 1xa2 1x85 1xa2 1x85 1xa2 1x85 1xa2 1x85 1xa2 1x85 1xa2 1x85 1xa2 1x85 1xa2 1x85 1xa2 1x85 1xa2 1x85 1xa2 1x85 1xa2 1x85 1xa2 1x85 1xa2 1x85 1xa2 24x67
+    left 24 columns: 192x18 192x15 192x17 192x14 384x85 384xa2
+    right 24 columns: 1536x67
+no_colour, 8 bits, the cube's palette: open 1
   SET_PALETTE 0
   BEGIN 0
   no_colour: 0
-    bytes still EE: 128 of 4096
-    row 0: 24x00 1xf0 1x7a 1xef 1x7a 1xf0 1x7a 1xef 1x7a 1xf4 1xf0 1xf3 1xf0 1xf4 1xf0 1xf3 1xf0 1xf5 1xf2 1xf5 1xf2 1xf5 1xf2 1xf5 1xf2 1xa5 1x80 1x81 1x7a 1xa5 1x80 1x81 1x7a 1xf0 1x7a 1xef 1x7a 1xf0 1x7a 1xef 1x7a
-    row 17: 24x00 1x7a 1xee 1x7a 1xed 1x7a 1xee 1x7a 1xed 1x80 1xf2 1x80 1x81 1x80 1xf2 1x80 1x81 1x80 1xf4 1x80 1xf3 1x80 1xf4 1x80 1xf3 1x7a 1x5d 1x7a 1x5d 1x7a 1x5d 1x7a 1x5d 1x7a 1x5d 1x7a 1x5d 1x7a 1x5d 1x7a 1x5d
-    left 24 columns: 1536x00
-    right 24 columns: 64xf5 64xf2 176xa5 136x80 56x81 248x7a 80xf0 72xef 40x82 72x9e 72xee 48xed 64xf7 48xf4 16x7b 32x88 32x79 32xec 32xeb 32xf3 48x5d 8xea 16xf6 16x55 8x57 8xa6 16xa4
+    bytes still EE: 0 of 4096
+    row 0: 24xff 1x18 1x85 1x17 1x85 1x18 1x85 1x17 1x85 1x1c 1x18 1x1b 1x18 1x1c 1x18 1x1b 1x18 1x1d 1x1a 1x1d 1x1a 1x1d 1x1a 1x1d 1x1a 1x5a 1x7f 1x19 1x85 1x5a 1x7f 1x19 1x85 1x18 1x85 1x17 1x85 1x18 1x85 1x17 1x85
+    row 17: 24xff 1x85 1x16 1x85 1x15 1x85 1x16 1x85 1x15 1x7f 1x1a 1x7f 1x19 1x7f 1x1a 1x7f 1x19 1x7f 1x1c 1x7f 1x1b 1x7f 1x1c 1x7f 1x1b 1x85 1xa2 1x85 1xa2 1x85 1xa2 1x85 1xa2 1x85 1xa2 1x85 1xa2 1x85 1xa2 1x85 1xa2
+    left 24 columns: 1536xff
+    right 24 columns: 64x1d 64x1a 176x5a 136x7f 56x19 248x85 80x18 72x17 40x7d 72x61 72x16 48x15 64x1f 48x1c 16x84 32x77 32x86 32x14 32x13 32x1b 40xa2 8x12 16x1e 16x05 16xaa 8x59 16x5b
   inter: 0
     bytes still EE: 0 of 4096
-    row 0: 1xf0 1xed 1xef 1xec 1xf0 1xed 1xef 1xec 1xf0 1xed 1xef 1xec 1xf0 1xed 1xef 1xec 1xf0 1xed 1xef 1xec 1xf0 1xed 1xef 1xec 1xf0 1xed 1xef 1xec 1xf0 1xed 1xef 1xec 1xf0 1xed 1xef 1xec 1xf0 1xed 1xef 1xec 24x00
-    row 17: 1x7a 1x5d 1x7a 1x5d 1x7a 1x5d 1x7a 1x5d 1x7a 1x5d 1x7a 1x5d 1x7a 1x5d 1x7a 1x5d 1x7a 1x5d 1x7a 1x5d 1x7a 1x5d 1x7a 1x5d 1x7a 1x5d 1x7a 1x5d 1x7a 1x5d 1x7a 1x5d 1x7a 1x5d 1x7a 1x5d 1x7a 1x5d 1x7a 1x5d 24x00
-    left 24 columns: 192xf0 192xed 192xef 192xec 384x7a 384x5d
-    right 24 columns: 1536x00
+    row 0: 1x18 1x15 1x17 1x14 1x18 1x15 1x17 1x14 1x18 1x15 1x17 1x14 1x18 1x15 1x17 1x14 1x18 1x15 1x17 1x14 1x18 1x15 1x17 1x14 1x18 1x15 1x17 1x14 1x18 1x15 1x17 1x14 1x18 1x15 1x17 1x14 1x18 1x15 1x17 1x14 24xff
+    row 17: 1x85 1xa2 1x85 1xa2 1x85 1xa2 1x85 1xa2 1x85 1xa2 1x85 1xa2 1x85 1xa2 1x85 1xa2 1x85 1xa2 1x85 1xa2 1x85 1xa2 1x85 1xa2 1x85 1xa2 1x85 1xa2 1x85 1xa2 1x85 1xa2 1x85 1xa2 1x85 1xa2 1x85 1xa2 1x85 1xa2 24xff
+    left 24 columns: 192x18 192x15 192x17 192x14 384x85 384xa2
+    right 24 columns: 1536xff
 indexes of its own palette
   03276f 27  03db03 fa  274bb7 37  27ff4b fa  4b6fff 3a  6f0393 dc  6fb727 11  9327db a8
   93db6f 13  b76f03 7f  b7ffb7 16  db934b 82  ff03ff fd  ffb793 bd  034b27 1a  03dbdb fe
@@ -282,20 +387,20 @@ indexes of its own palette
   03ff6f fa  279303 0e  4b03b7 a6  4bb74b 11  6f27ff 71  6fdb93 21  936f27 7f  93ffdb 23
   b7936f 82  db2703 b6  dbb7b7 5a  ff4b4b b9  ffdbff a3  036f93 06  270327 51  2793db 39
 indexes of the cube
-  03276f 08  03db03 18  274bb7 2e  27ff4b 43  4b6fff 35  6f0393 4b  6fb727 61  9327db 76
-  93db6f 86  b76f03 9c  b7ffb7 b2  db934b a3  ff03ff b9  ffb793 cf  034b27 07  03dbdb 1c
-  276f6f 32  4b0303 24  4b93b7 3a  6f274b 4f  6fb7ff 65  934b93 75  93ff27 8b  b76fdb a0
-  db036f 92  dbb703 a8  ff27b7 be  ffdb4b cd  034bff 0b  03ff93 21  279327 37  4b03db 28
-  4bb76f 3e  6f4b03 4e  6fdbb7 64  936f4b 79  93ffff 8f  b79393 a5  db2727 97  dbb7db fa
-  ff4b6f bc  ffff03 d2  036fb7 10  27034b 25  2793ff 3b  4b2793 2d  4bdb27 3d  6f4bdb 52
-  6fff6f 68  939303 7e  b703b7 94  b7b74b a9  db27ff 9b  dbdb93 ab  ff6f27 c1  ffffdb d6
-  03936f 14  272703 2a  27b7b7 40  4b4b4b e4  4bdbff 41  6f6f93 57  930327 6d  9393db 82
-  b7276f 98  b7db03 a8  db4bb7 9a  dbff4b af  ff6fff c5  030393 03  03b727 19  2727db 2e
-  27db6f 3e  4b6f03 30  4bffb7 46  6f934b 5b  9303ff 71  93b793 87  b74b27 97  b7dbdb fa
-  db6f6f 9e  ff0303 b4  ff93b7 ca  03274b 07  03b7ff 1d  274b93 2d  27ff27 43  4b6fdb 34
-  6f036f 4a  6fb703 60  9327b7 76  93db4b 85  b74bff 9b  b7ff93 b1  db9327 a3  ff03db b8
-  ffb76f ce  034b03 06  03dbb7 1c  276f4b 31  27ffff 47  4b9393 39  6f2727 4f  6fb7db 64
-  934b6f 74  93ff03 8a  b76fb7 a0  db034b 91  db93ff a7  ff2793 bd  ffdb27 cd  034bdb 0a
-  03ff6f 20  279303 36  4b03b7 28  4bb74b 3d  6f27ff 53  6fdb93 63  936f27 79  93ffdb 8e
-  b7936f a4  db2703 96  dbb7b7 f8  ff4b4b bb  ffdbff d1  036f93 0f  270327 25  2793db 3a
+  03276f f7  03db03 e7  274bb7 d1  27ff4b bc  4b6fff ca  6f0393 b4  6fb727 9e  9327db 89
+  93db6f 79  b76f03 63  b7ffb7 4d  db934b 5c  ff03ff 46  ffb793 30  034b27 f8  03dbdb e3
+  276f6f cd  4b0303 db  4b93b7 c5  6f274b b0  6fb7ff 9a  934b93 8a  93ff27 74  b76fdb 5f
+  db036f 6d  dbb703 57  ff27b7 41  ffdb4b 32  034bff f4  03ff93 de  279327 c9  4b03db d7
+  4bb76f c1  6f4b03 b1  6fdbb7 9b  936f4b 86  93ffff 70  b79393 5a  db2727 68  dbb7db 22
+  ff4b6f 43  ffff03 2d  036fb7 ef  27034b da  2793ff c4  4b2793 d2  4bdb27 c2  6f4bdb ad
+  6fff6f 97  939303 81  b703b7 6b  b7b74b 56  db27ff 64  dbdb93 54  ff6f27 3e  ffffdb 29
+  03936f eb  272703 d5  27b7b7 bf  4b4b4b 0c  4bdbff be  6f6f93 a8  930327 92  9393db 7d
+  b7276f 67  b7db03 57  db4bb7 65  dbff4b 50  ff6fff 3a  030393 fc  03b727 e6  2727db d1
+  27db6f c1  4b6f03 cf  4bffb7 b9  6f934b a4  9303ff 8e  93b793 78  b74b27 68  b7dbdb 22
+  db6f6f 61  ff0303 4b  ff93b7 35  03274b f8  03b7ff e2  274b93 d2  27ff27 bc  4b6fdb cb
+  6f036f b5  6fb703 9f  9327b7 89  93db4b 7a  b74bff 64  b7ff93 4e  db9327 5c  ff03db 47
+  ffb76f 31  034b03 f9  03dbb7 e3  276f4b ce  27ffff b8  4b9393 05  6f2727 b0  6fb7db 9b
+  934b6f 8b  93ff03 75  b76fb7 5f  db034b 6e  db93ff 58  ff2793 42  ffdb27 32  034bdb f5
+  03ff6f df  279303 c9  4b03b7 d7  4bb74b c2  6f27ff ac  6fdb93 9c  936f27 86  93ffdb 71
+  b7936f 5b  db2703 69  dbb7b7 20  ff4b4b 44  ffdbff 2e  036f93 f0  270327 da  2793db c5
 done
