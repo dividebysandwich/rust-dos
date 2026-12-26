@@ -9,10 +9,11 @@
 //! W24-W26 hold the operations' temporaries (`uop::T`), which calls keep,
 //! D8-D15 the FPU instructions' doubles (`uop::X`) and FPU registers'
 //! (`values`), which calls keep too, and X0-X17 and D16-D21 are scratch
-//! (X18, the platform's register, is never touched). The guest's registers stay in the CPU. AArch64 has
-//! neither the parity nor the auxiliary carry flag, so the code computes
-//! the guest's flags the way `cpu::alu` defines them, with a parity table
-//! in the context, and only those that are live (see `flags`).
+//! (X18, the platform's register, is never touched). The guest's registers
+//! stay in the CPU. AArch64 has neither the parity nor the auxiliary carry
+//! flag, so the code computes the guest's flags the way `cpu::alu` defines
+//! them, with a parity table in the context, and only those that are live
+//! (see `flags`).
 
 // dynasm converts the registers it is given at run time with `into`, and
 // checks the bit field operands it is given with comparisons that are
