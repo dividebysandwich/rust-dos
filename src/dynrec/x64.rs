@@ -4460,8 +4460,8 @@ impl Gen<'_> {
         );
         if chop {
             // The exact sum chopped at 53 bits, and that chopped at 24. The
-            // result stays normal: below 2^-969 every sum of doubles is
-            // exact, and above it a step down can't leave the normals.
+            // result stays normal: below 2^-1021 every sum of doubles is
+            // exact, and from there a step down can't leave the normals.
             if p24 {
                 // With any of its low 29 bits set, the double sum and the
                 // exact one have the same 24 bits.

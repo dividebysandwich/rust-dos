@@ -437,9 +437,10 @@ On x86-64 hosts a block has the common case of its sums inline
 at 24 or 53 bits as the block was translated: registers that hold doubles
 alone, and a sum that is a zero or a normal double. A chopped sum steps the
 double sum down by one where the exact sum is nearer to zero, and at 24
-bits then clears the low 29 bits. That takes no branch on the operands'
-values, since a game's sums go either way. Each sum checks that the control
-word still asks for that rounding, and calls the routine otherwise.
+bits then clears the low 29 bits. The step takes no branch, since a game's
+sums go either way. At 24 bits a branch skips it where any of those 29 bits
+is set, as it can't change the result there. Each sum checks that the
+control word still asks for that rounding, and calls the routine otherwise.
 
 #### Fast mode
 
