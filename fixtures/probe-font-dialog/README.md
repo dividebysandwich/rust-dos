@@ -97,7 +97,12 @@ last bytes are 0.
 - After a hook returns 0 to WM_INITDIALOG, the first box has the focus;
   on Windows the dialog itself has it.
 - A 16-bit program's hook isn't called, as with the file dialog, and
-  neither program's own template (CF_ENABLETEMPLATE) is used.
+  neither program's own template (CF_ENABLETEMPLATE) is used. With a hook
+  Windows shows a 16-bit program a narrower dialog (401 pixels and not
+  466); here it is as wide as without one.
+- WM_CHOOSEFONT_SETLOGFONT and WM_CHOOSEFONT_SETFLAGS, which a program's
+  hook can send the dialog, do nothing but leave a line in the log. The
+  probe doesn't send them, so what Windows does with them isn't known.
 - In a 16-bit program's dialog the TrueType mark is colored where
   Windows' is black, the style has bits of the 32-bit one, and the list
   of scripts leaves out an empty item that Windows adds in one case.
