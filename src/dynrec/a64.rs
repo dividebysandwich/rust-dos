@@ -98,6 +98,8 @@ const CPU: u8 = 19;
 const HIB: u8 = 27;
 const REGSB: u8 = 29;
 const _: () = assert!(layout::fpu::X80 + 128 - REGS < 4096 && layout::fpu::TAGS - REGS < 4096);
+// A load of a double has its offset in steps of 8.
+const _: () = assert!((layout::fpu::F64 - REGS).is_multiple_of(8));
 
 /// The way in from Rust: `enter(cpu, ctx, code)` saves the registers Rust
 /// expects kept, sets up the fixed ones and branches to `code`; translated
@@ -909,6 +911,7 @@ struct Merge {
     fpu_cr0_checked: bool,
     fpu_known: u8,
     fpu_doubles: u8,
+    fpu_top: Option<u8>,
     /// Set where `to` is translated: where its code starts, the counts
     /// and where the flags are.
     entry: Option<(DynamicLabel, i32, bool)>,
@@ -935,6 +938,7 @@ struct Gen<'a> {
     deadline: DynamicLabel,
     revalidate: DynamicLabel,
     limit: DynamicLabel,
+    other_top: DynamicLabel,
     body: DynamicLabel,
     slow: Vec<Slow>,
     /// After a memory reference: its handle, and where its slow paths come
@@ -974,6 +978,11 @@ struct Gen<'a> {
     fpu_cr0_checked: bool,
     fpu_known: u8,
     fpu_doubles: u8,
+    /// The FPU's stack top where the code being generated runs, if known:
+    /// the one the block was translated for (`BlockData::fpu_top`), and
+    /// what its operations made of it. `Cpu::fpu_top` always holds it too,
+    /// so code that doesn't know it reads it there.
+    fpu_top: Option<u8>,
     /// The segment registers (bit `Seg`) instructions in the block loaded
     /// so far: their accesses are checked as if they weren't flat.
     loaded_segs: u8,
@@ -1022,12 +1031,15 @@ pub const FPU: bool = true;
 /// Not those of MMX and SSE instructions, which go through their
 /// handlers.
 pub const SIMD: bool = false;
+/// Whether its blocks can be for one stack top (`BlockData::fpu_top`).
+pub const KNOWN_TOP: bool = true;
 
 pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: super::Env) -> Code {
     let mut ops = Asm::new(0);
     let n = data.count();
     let mut labels = || ops.new_dynamic_label();
     let (data_lit, tail, deadline, revalidate, limit, body) = (labels(), labels(), labels(), labels(), labels(), labels());
+    let other_top = labels();
     let fail_tail = labels();
     let plan = super::flags::plan(items, &data.targets());
     let mut g = Gen {
@@ -1043,6 +1055,7 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
         deadline,
         revalidate,
         limit,
+        other_top,
         body,
         slow: Vec::new(),
         ram_back: None,
@@ -1066,6 +1079,7 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
         fpu_cr0_checked: false,
         fpu_known: 0,
         fpu_doubles: 0,
+        fpu_top: data.fpu_top,
         loaded_segs: 0,
         rep_top: None,
         known: [None; 8],
@@ -1089,6 +1103,7 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
                 g.fallback(ix as u32);
                 g.fpu_known = 0;
                 g.fpu_doubles = 0;
+                g.fpu_top = None;
                 if let Some(seg) = super::block::loaded_segment(&data.instrs[ix]) {
                     g.loaded_segs |= 1 << seg as u8;
                 }
@@ -1202,6 +1217,8 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
     for merge in std::mem::take(&mut g.merges) {
         g.jump_in(merge);
     }
+    // (What the slow paths run for is long past.)
+    g.fpu_top = None;
     g.epilogue();
     let data_ptr = data as *const BlockData as u64;
     dynasm!(g.ops
@@ -1438,8 +1455,54 @@ impl Gen<'_> {
         }
     }
 
+    /// ST(i)'s physical number, where the stack top is known.
+    fn fpu_reg(&self, i: u8) -> Option<usize> {
+        self.fpu_top.map(|top| (top + i & 7) as usize)
+    }
+
+    /// The operation moves the stack top by `n` (-1 for a push), and
+    /// stores it in the CPU: the new one, where it is known.
+    fn fpu_move_top(&mut self, n: i8) -> Option<usize> {
+        self.fpu_top = self.fpu_top.map(|top| top.wrapping_add_signed(n) & 7);
+        self.fpu_reg(0)
+    }
+
+    /// D`x` = the double of the register with physical number `p`.
+    fn fpu_ldr(&mut self, x: u8, p: usize) {
+        let at = (layout::fpu::F64 - REGS + 8 * p) as u32;
+        dynasm!(self.ops ; .arch aarch64 ; ldr D(x), [x29, at]);
+    }
+
+    /// That register's double = D`x`.
+    fn fpu_str(&mut self, x: u8, p: usize) {
+        let at = (layout::fpu::F64 - REGS + 8 * p) as u32;
+        dynasm!(self.ops ; .arch aarch64 ; str D(x), [x29, at]);
+    }
+
+    /// Store `value` in the CPU's byte at `off`. W4 is changed.
+    fn set_byte(&mut self, off: usize, value: u32) {
+        let reg = if value == 0 { 31 } else { 4 };
+        if value != 0 {
+            dynasm!(self.ops ; .arch aarch64 ; movz w4, value);
+        }
+        self.field(Access::Str8, reg, off);
+    }
+
+    /// Store the known stack top `p` in the CPU. W4 is changed.
+    fn set_top(&mut self, p: usize) {
+        let reg = if p == 0 { 31 } else { 4 };
+        if p != 0 {
+            dynasm!(self.ops ; .arch aarch64 ; movz w4, p as u32);
+        }
+        self.field(Access::Str64, reg, layout::fpu::TOP);
+    }
+
     /// W`reg` = ST(i)'s physical number.
     fn fpu_phys(&mut self, reg: u8, i: u8) {
+        if let Some(p) = self.fpu_reg(i) {
+            dynasm!(self.ops ; .arch aarch64 ; movz W(reg), p as u32);
+            return;
+        }
         self.field(Access::Ldr64, reg, layout::fpu::TOP);
         if i != 0 {
             dynasm!(self.ops ; .arch aarch64 ; add WSP(reg), WSP(reg), i as u32 ; and WSP(reg), W(reg), 7);
@@ -1530,14 +1593,27 @@ impl Gen<'_> {
         let (at, odd, store, back) = (label(), label(), label(), label());
         self.field(Access::Ldr8, 4, layout::fpu::CONTROL + 1);
         dynasm!(self.ops ; .arch aarch64 ; cmp w4, rounding ; b.ne =>at);
-        self.field(Access::Ldr64, 1, layout::fpu::TOP);
-        // The physical registers of a and b in X1 (ST(0)), X3 and X5: not
-        // empty, and their doubles their values, as `narrow_operand` takes
-        // them.
+        // The physical registers of a and b in X1 (ST(0)), X3 and X5, unless
+        // they are known: not empty, and their doubles their values, as
+        // `narrow_operand` takes them.
+        if self.fpu_top.is_none() {
+            self.field(Access::Ldr64, 1, layout::fpu::TOP);
+        }
         let [a, b, dst] = regs;
         let mut phys = [1u8; 2];
         for (k, i) in [a, b].into_iter().enumerate() {
             if i == 8 {
+                continue;
+            }
+            if let Some(p) = self.fpu_reg(i) {
+                if self.fpu_known >> i & 1 == 0 {
+                    self.field(Access::Ldr8, 4, layout::fpu::TAGS + p);
+                    dynasm!(self.ops ; .arch aarch64 ; cmp w4, FPU_EMPTY ; b.eq =>at);
+                }
+                if self.fpu_doubles >> i & 1 == 0 {
+                    self.field(Access::Ldr8, 4, layout::fpu::STALE + p);
+                    dynasm!(self.ops ; .arch aarch64 ; cbz w4, =>at);
+                }
                 continue;
             }
             if i != 0 {
@@ -1562,12 +1638,22 @@ impl Gen<'_> {
                 );
             }
         }
-        self.cpu_addr(2, layout::fpu::F64);
+        if self.fpu_top.is_none() {
+            self.cpu_addr(2, layout::fpu::F64);
+        }
         let mut from = [17u8, 18];
         for (k, i) in [a, b].into_iter().enumerate() {
             match value {
                 Some((x, _)) if i == 8 => from[k] = d(x),
-                _ => dynasm!(self.ops ; .arch aarch64 ; ldr D(from[k]), [x2, X(phys[k]), lsl 3]),
+                _ => match self.fpu_reg(i) {
+                    Some(p) => self.fpu_ldr(from[k], p),
+                    None => {
+                        dynasm!(self.ops
+                            ; .arch aarch64
+                            ; ldr D(from[k]), [x2, X(phys[k]), lsl 3]
+                        );
+                    }
+                },
             }
         }
         if sub {
@@ -1633,8 +1719,17 @@ impl Gen<'_> {
         }
         // ST(dst), which is a or b: the double alone.
         let to = if dst == a { phys[0] } else { phys[1] };
-        dynasm!(self.ops ; .arch aarch64 ; =>store ; str x7, [x2, X(to), lsl 3]);
-        if self.fpu_doubles >> dst & 1 == 0 {
+        dynasm!(self.ops ; .arch aarch64 ; =>store);
+        let known = self.fpu_reg(dst);
+        match known {
+            Some(p) => self.field(Access::Str64, 7, layout::fpu::F64 + 8 * p),
+            None => dynasm!(self.ops ; .arch aarch64 ; str x7, [x2, X(to), lsl 3]),
+        }
+        if self.fpu_doubles >> dst & 1 != 0 {
+            // (Its 80 bits were to be made from the double before.)
+        } else if let Some(p) = known {
+            self.set_byte(layout::fpu::STALE + p, 1);
+        } else {
             self.cpu_addr(2, layout::fpu::STALE);
             dynasm!(self.ops
                 ; .arch aarch64
@@ -1672,8 +1767,14 @@ impl Gen<'_> {
     /// minus, with `sub`), of `regs` = [a, b, dst] (8 for the double in D16):
     /// W0 is 0 where it did, else the handler's call is to follow.
     fn fpu_addsub(&mut self, regs: [u8; 3], sub: bool) {
-        self.field(Access::Ldr64, 4, layout::fpu::TOP);
+        if self.fpu_top.is_none() {
+            self.field(Access::Ldr64, 4, layout::fpu::TOP);
+        }
         for (reg, i) in regs.into_iter().enumerate() {
+            if let (Some(p), 0..8) = (self.fpu_reg(i), i) {
+                dynasm!(self.ops ; .arch aarch64 ; movz W(reg as u8), p as u32);
+                continue;
+            }
             match i {
                 8 => dynasm!(self.ops ; .arch aarch64 ; movz W(reg as u8), 8),
                 0 => dynasm!(self.ops ; .arch aarch64 ; mov W(reg as u8), w4),
@@ -1740,11 +1841,16 @@ impl Gen<'_> {
             self.field(Access::Ldr32, 0, layout::CR0);
             dynasm!(self.ops ; .arch aarch64 ; tst w0, EM_TS ; b.ne =>at);
         }
-        if tags != 0 {
+        if tags != 0 && self.fpu_top.is_none() {
             self.field(Access::Ldr64, 1, layout::fpu::TOP);
             self.cpu_addr(2, layout::fpu::TAGS);
         }
         for i in (0..8).filter(|i| tags >> i & 1 != 0) {
+            if let Some(p) = self.fpu_reg(i as u8) {
+                self.field(Access::Ldr8, 3, layout::fpu::TAGS + p);
+                dynasm!(self.ops ; .arch aarch64 ; cmp w3, FPU_EMPTY ; b.eq =>at);
+                continue;
+            }
             dynasm!(self.ops
                 ; .arch aarch64
                 ; add w3, w1, i
@@ -1832,22 +1938,27 @@ impl Gen<'_> {
         if regs == 0 {
             return;
         }
-        self.field(Access::Ldr64, 1, layout::fpu::TOP);
+        if self.fpu_top.is_none() {
+            self.field(Access::Ldr64, 1, layout::fpu::TOP);
+        }
         for i in (0..8).filter(|i| regs >> i & 1 != 0) {
-            self.cpu_addr(2, layout::fpu::STALE);
-            dynasm!(self.ops
-                ; .arch aarch64
-                ; add w3, w1, i
-                ; and w3, w3, 7
-                ; ldrb w0, [x2, x3]
-                ; cbnz w0, >precise_next
-            );
-            self.cpu_addr(2, layout::fpu::X80);
-            dynasm!(self.ops
-                ; .arch aarch64
-                ; add x2, x2, x3, lsl 4
-                ; ldr x0, [x2]
-            );
+            if let Some(p) = self.fpu_reg(i as u8) {
+                self.field(Access::Ldr8, 0, layout::fpu::STALE + p);
+                dynasm!(self.ops ; .arch aarch64 ; cbnz w0, >precise_next);
+                self.cpu_addr(2, layout::fpu::X80 + 16 * p);
+            } else {
+                self.cpu_addr(2, layout::fpu::STALE);
+                dynasm!(self.ops
+                    ; .arch aarch64
+                    ; add w3, w1, i
+                    ; and w3, w3, 7
+                    ; ldrb w0, [x2, x3]
+                    ; cbnz w0, >precise_next
+                );
+                self.cpu_addr(2, layout::fpu::X80);
+                dynasm!(self.ops ; .arch aarch64 ; add x2, x2, x3, lsl 4);
+            }
+            dynasm!(self.ops ; .arch aarch64 ; ldr x0, [x2]);
             if compare {
                 // As x86-64's.
                 dynasm!(self.ops
@@ -2102,6 +2213,11 @@ impl Gen<'_> {
             ; cmp w0, w1
             ; b.lo =>limit
         );
+        if let Some(top) = data.fpu_top {
+            let other = self.other_top;
+            self.field(Access::Ldr8, 0, layout::fpu::TOP);
+            dynasm!(self.ops ; .arch aarch64 ; cmp w0, top as u32 ; b.ne =>other);
+        }
         self.mov32(2, data.chunk_first * 4);
         dynasm!(self.ops ; .arch aarch64 ; ldr w0, [x22, x2]);
         for _ in data.chunk_first + 1..=data.chunk_last {
@@ -2176,6 +2292,12 @@ impl Gen<'_> {
         );
         self.data_x1();
         self.exit();
+        if self.data.fpu_top.is_some() {
+            let other = self.other_top;
+            dynasm!(self.ops ; .arch aarch64 ; =>other ; movz w0, EXIT_TOP);
+            self.data_x1();
+            self.exit();
+        }
         // The links' stubs: back to the execution loop to be linked (X1 is
         // the block, from `leave`).
         let misses = self.return_miss.map(|miss| (RETURN_MISS, miss));
@@ -3098,11 +3220,20 @@ impl Gen<'_> {
             Uop::FpuGuard { valid } => self.fpu_guard(valid),
             Uop::FBailPrecise { regs, when } => self.fpu_bail_precise(regs, when),
             Uop::FGet { x, i } => {
+                if let Some(p) = self.fpu_reg(i) {
+                    self.fpu_ldr(d(x), p);
+                    return;
+                }
                 self.fpu_phys(1, i);
                 self.cpu_addr(2, layout::fpu::F64);
                 dynasm!(self.ops ; .arch aarch64 ; ldr D(d(x)), [x2, x1, lsl 3]);
             }
             Uop::FSet { i, x } => {
+                if let Some(p) = self.fpu_reg(i) {
+                    self.fpu_str(d(x), p);
+                    self.set_byte(layout::fpu::STALE + p, 1);
+                    return;
+                }
                 self.fpu_phys(1, i);
                 self.fpu_store(1, d(x));
             }
@@ -3110,6 +3241,13 @@ impl Gen<'_> {
                 self.fpu_known = self.fpu_known << 1 | 1;
                 if canon {
                     self.fpu_canon(d(x));
+                }
+                if let Some(p) = self.fpu_move_top(-1) {
+                    self.set_top(p);
+                    self.fpu_str(d(x), p);
+                    self.set_byte(layout::fpu::STALE + p, 1);
+                    self.set_byte(layout::fpu::TAGS + p, FPU_VALID);
+                    return;
                 }
                 self.field(Access::Ldr64, 1, layout::fpu::TOP);
                 dynasm!(self.ops ; .arch aarch64 ; sub w1, w1, 1 ; and w1, w1, 7);
@@ -3119,12 +3257,41 @@ impl Gen<'_> {
             }
             Uop::FPop { n } => {
                 self.fpu_known >>= n;
+                if self.fpu_top.is_some() {
+                    for i in 0..n {
+                        let p = self.fpu_reg(i).expect("known top");
+                        self.set_byte(layout::fpu::TAGS + p, FPU_EMPTY);
+                    }
+                    let top = self.fpu_move_top(n as i8).expect("known top");
+                    self.set_top(top);
+                    return;
+                }
                 self.field(Access::Ldr64, 1, layout::fpu::TOP);
                 for _ in 0..n {
                     self.fpu_tag(1, FPU_EMPTY);
                     dynasm!(self.ops ; .arch aarch64 ; add w1, w1, 1 ; and w1, w1, 7);
                 }
                 self.field(Access::Str64, 1, layout::fpu::TOP);
+            }
+            Uop::FCopy { dst, src } if self.fpu_top.is_some() => {
+                let from = self.fpu_reg(src).expect("known top");
+                let to = match dst {
+                    Some(dst) => self.fpu_reg(dst).expect("known top"),
+                    None => {
+                        self.fpu_known = self.fpu_known << 1 | 1;
+                        let to = self.fpu_move_top(-1).expect("known top");
+                        self.set_top(to);
+                        to
+                    }
+                };
+                self.set_byte(layout::fpu::TAGS + to, FPU_VALID);
+                self.fpu_ldr(16, from);
+                self.fpu_str(16, to);
+                self.field(Access::Ldr8, 4, layout::fpu::STALE + from);
+                self.field(Access::Str8, 4, layout::fpu::STALE + to);
+                self.cpu_addr(1, layout::fpu::X80 + 16 * from);
+                self.cpu_addr(2, layout::fpu::X80 + 16 * to);
+                dynasm!(self.ops ; .arch aarch64 ; ldr q16, [x1] ; str q16, [x2]);
             }
             Uop::FCopy { dst, src } => {
                 // W1 the source's physical number, W3 the destination's.
@@ -3146,6 +3313,35 @@ impl Gen<'_> {
             }
             Uop::FXch { i, fast } => {
                 const C1: u32 = 0x200;
+                if let (Some(p), Some(q)) = (self.fpu_reg(0), self.fpu_reg(i)) {
+                    self.fpu_ldr(16, p);
+                    self.fpu_ldr(17, q);
+                    self.fpu_str(17, p);
+                    self.fpu_str(16, q);
+                    let (stale_p, stale_q) = (layout::fpu::STALE + p, layout::fpu::STALE + q);
+                    if fast {
+                        self.set_byte(stale_p, 1);
+                        self.field(Access::Str8, 4, stale_q);
+                    } else {
+                        self.field(Access::Ldr8, 4, stale_p);
+                        self.field(Access::Ldr8, 5, stale_q);
+                        self.field(Access::Str8, 5, stale_p);
+                        self.field(Access::Str8, 4, stale_q);
+                        self.cpu_addr(1, layout::fpu::X80 + 16 * p);
+                        self.cpu_addr(2, layout::fpu::X80 + 16 * q);
+                        dynasm!(self.ops
+                            ; .arch aarch64
+                            ; ldr q16, [x1]
+                            ; ldr q17, [x2]
+                            ; str q17, [x1]
+                            ; str q16, [x2]
+                        );
+                    }
+                    self.field(Access::Ldr16, 4, layout::fpu::FLAGS);
+                    dynasm!(self.ops ; .arch aarch64 ; movz w5, C1 ; bic w4, w4, w5);
+                    self.field(Access::Str16, 4, layout::fpu::FLAGS);
+                    return;
+                }
                 // W1 ST(0)'s physical number, W3 ST(i)'s: the registers
                 // swap through the scratch ones.
                 self.field(Access::Ldr64, 1, layout::fpu::TOP);
@@ -3295,6 +3491,7 @@ impl Gen<'_> {
                 // As x86-64's: D16 the double, rounded to nearest, X3 the
                 // significand and W5 the sign and exponent.
                 self.fpu_known = self.fpu_known << 1 | 1;
+                self.fpu_move_top(-1);
                 dynasm!(self.ops
                     ; .arch aarch64
                     ; ldr x0, [x21, X(r(m))]
@@ -3363,22 +3560,26 @@ impl Gen<'_> {
             Uop::FTrig { op } => {
                 self.fpu_op(op.reg_op() << 13, None);
                 if op.pushes() {
+                    self.fpu_top = None;
                     // As x86-64's: the registers known in range or out of it.
                     self.fpu_known &= self.fpu_known << 1 | 1;
                 }
             }
             Uop::FYl2x => {
                 self.fpu_known >>= 1;
+                self.fpu_top = None;
                 self.fpu_op(FYL2X_REG_OP << 13, None);
             }
             Uop::FHandler { op } => {
                 if op.pops() {
                     self.fpu_known >>= 1;
+                    self.fpu_top = None;
                 }
                 self.fpu_op(op.reg_op() << 13, None);
             }
             Uop::FLoadConst { c } => {
                 self.fpu_known = self.fpu_known << 1 | 1;
+                self.fpu_move_top(-1);
                 self.fpu_op(c.reg_op() << 13, None);
             }
             Uop::FSqrt => {
@@ -3411,6 +3612,7 @@ impl Gen<'_> {
             }
             Uop::FLoad80 { m } => {
                 self.fpu_known = self.fpu_known << 1 | 1;
+                self.fpu_move_top(-1);
                 self.fpu_op(2 << 13, Some(m));
             }
             Uop::FAddValue { kind, x } => {
@@ -3427,6 +3629,14 @@ impl Gen<'_> {
             Uop::FStatus { t } => {
                 let t = r(t);
                 self.field(Access::Ldr16, t, layout::fpu::FLAGS);
+                if let Some(top) = self.fpu_reg(0) {
+                    dynasm!(self.ops
+                        ; .arch aarch64
+                        ; movz w1, top as u32
+                        ; bfi W(t), w1, 11, 3
+                    );
+                    return;
+                }
                 self.field(Access::Ldr64, 1, layout::fpu::TOP);
                 dynasm!(self.ops
                     ; .arch aarch64
@@ -4565,6 +4775,7 @@ impl Gen<'_> {
                 fpu_cr0_checked: self.fpu_cr0_checked,
                 fpu_known: self.fpu_known,
                 fpu_doubles: self.fpu_doubles,
+                fpu_top: self.fpu_top,
                 entry: None,
             });
         } else if side {
@@ -4615,6 +4826,9 @@ impl Gen<'_> {
             self.fpu_cr0_checked &= m.fpu_cr0_checked;
             self.fpu_known &= m.fpu_known;
             self.fpu_doubles &= m.fpu_doubles;
+            if m.fpu_top != self.fpu_top {
+                self.fpu_top = None;
+            }
         }
     }
 

@@ -1734,6 +1734,8 @@ pub const SEGMENTS: bool = true;
 pub const FPU: bool = true;
 /// And those of MMX and SSE instructions.
 pub const SIMD: bool = true;
+/// Its blocks run with any stack top of the FPU (`BlockData::fpu_top`).
+pub const KNOWN_TOP: bool = false;
 
 /// Point the link jump at `site` (`Code::sites`) at `to`.
 pub fn patch_link(mem: &mut super::codemem::CodeMemory, site: *const u8, to: *const u8) {

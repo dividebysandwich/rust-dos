@@ -518,13 +518,13 @@ fn hle_json(c: &rust_dos::profile::Counters, top: usize, per_s: &dyn Fn(u64) -> 
 
 /// The recompiler's counts in the window, and its pages.
 fn dynrec_json(a: &Totals, b: &Totals, c: &rust_dos::profile::Counters, top: usize) -> Value {
-    const EXITS: [&str; 16] = [
+    const EXITS: [&str; 17] = [
         "", "fault", "smc", "panic", "next", "deadline", "stale", "gp0", "limit", "unlinked", "de", "watched", "after",
-        "next_page", "env", "far_env",
+        "next_page", "env", "far_env", "stack_top",
     ];
     let (x, y) = (&a.dynrec, &b.dynrec);
     let d = |p: u64, q: u64| q.saturating_sub(p);
-    let exits: Map<String, Value> = (1..16)
+    let exits: Map<String, Value> = (1..17)
         .filter(|&k| d(x.exits[k], y.exits[k]) > 0)
         .map(|k| (EXITS[k].to_string(), json!(d(x.exits[k], y.exits[k]))))
         .collect();
