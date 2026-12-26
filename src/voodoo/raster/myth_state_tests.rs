@@ -88,7 +88,7 @@ fn triangles_whose_tmu_0_ignores_tmu_1_draw_the_same_with_one_unit() {
             0x8422_130F,
         ],
         [
-            0x94391,
+            0x14B91,
             0x0C00_2401,
             0x0004_4410,
             0,
