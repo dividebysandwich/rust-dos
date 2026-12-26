@@ -317,6 +317,7 @@ pub fn given(spec: &Spec, args: &[u32], array: Option<&[u8]>) -> Option<Given> {
     let mut v = [0.0; 4];
     match (t, array) {
         (Type::F, Some(bytes)) => {
+            let bytes = bytes.get(..spec.bytes())?;
             for (v, b) in v[..n].iter_mut().zip(bytes.as_chunks::<4>().0) {
                 *v = f32::from_le_bytes(*b);
             }
@@ -501,3 +502,23 @@ attribute!(raster_pos4i, RasterPos, 4, I, false);
 attribute!(raster_pos4iv, RasterPos, 4, I, true);
 attribute!(raster_pos4s, RasterPos, 4, S, false);
 attribute!(raster_pos4sv, RasterPos, 4, S, true);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Fewer bytes than a call's values take give nothing, for floats as
+    /// for the other types: a display list whose copied bytes are missing
+    /// makes no vertex at the origin of them.
+    #[test]
+    fn a_short_array_gives_nothing() {
+        for name in ["glVertex3fv", "glVertex3dv", "glColor4ubv"] {
+            let spec = spec(name).expect(name);
+            let bytes = vec![0; spec.bytes()];
+            assert!(given(&spec, &[0], Some(&bytes)).is_some(), "{name}");
+            for len in [0, bytes.len() - 1] {
+                assert_eq!(given(&spec, &[0], Some(&bytes[..len])), None, "{name}");
+            }
+        }
+    }
+}
