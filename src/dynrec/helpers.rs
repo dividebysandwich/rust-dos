@@ -142,8 +142,8 @@ pub struct JitCtx {
     pub after: u8,
     /// Bytes of RAM.
     pub ram_len: u64,
-    /// The TLB's entries.
-    pub tlb: *const u8,
+    /// The TLB's entries: the supervisor's set and the user's.
+    pub tlb: [*const u8; 2],
     /// The engine's places returns went to (`Return`).
     pub returns: *const Return,
     /// The bytes of the running block after the instruction that stores,
@@ -677,10 +677,6 @@ pub const DATA_GUARDS: i32 = offset_of!(BlockData, guards) as i32;
 pub const GUARD_SIZE: i32 = std::mem::size_of::<Guard>() as i32;
 pub const GUARD_EIP: i32 = offset_of!(Guard, eip) as i32;
 pub const GUARD_CS_BASE: i32 = offset_of!(Guard, cs_base) as i32;
-#[cfg_attr(not(target_arch = "aarch64"), allow(dead_code))]
-pub const GUARD_A20: i32 = offset_of!(Guard, a20) as i32;
-#[cfg_attr(not(target_arch = "aarch64"), allow(dead_code))]
-pub const GUARD_PAGING: i32 = offset_of!(Guard, paging) as i32;
 pub const GUARD_PAGE: i32 = offset_of!(Guard, page) as i32;
 pub const GUARD_PHYS: i32 = offset_of!(Guard, phys) as i32;
 pub const GUARD_MODE: i32 = offset_of!(Guard, mode) as i32;
@@ -722,7 +718,7 @@ impl JitCtx {
             far_target: (0, 0, 0),
             after: 0,
             ram_len: 0,
-            tlb: std::ptr::null(),
+            tlb: [std::ptr::null(); 2],
             returns: std::ptr::null(),
             smc_lo: 0,
             smc_hi: 0,
@@ -1192,6 +1188,8 @@ jit_fn! {
         let (cpu, ctx, data) = unsafe { (&mut *cpu, &mut *ctx, &*data) };
         ctx.calls.fetch += 1;
         let guard = &data.guards[slot as usize];
+        // (The block's environment has both, so its code doesn't check them.)
+        debug_assert_eq!((guard.a20, guard.paging), (cpu.bus.a20_mask(), 1));
         let cs = cpu.seg_cache(Seg::CS);
         if cpu.bus.clock.icount >= cpu.bus.clock.deadline || guard.eip > cs.limit {
             return FETCH_STOP;
