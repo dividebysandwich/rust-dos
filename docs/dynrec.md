@@ -599,14 +599,15 @@ first instruction in a block that changes them:
   bits, and the first into a surface without its bits yet go to the
   bus.
 
-On x86-64, the four guest registers a block's operations use most (twice
-or more) stay in host registers within it (`x64::Cache`). An instruction
-loads those it uses from the `Cpu` as it starts, if they aren't there
-yet, so where they are doesn't change within it; the changed ones go back
-into the `Cpu` where the block leaves and before a handler's call, after
-which they are loaded again, and those loaded where an instruction stops
-the block (it changes none before it may fault). The slow paths keep them
-around their calls into Rust.
+The four guest registers a block's operations use most (twice or more)
+stay in host registers within it (`cache.rs`). An instruction loads those
+it uses from the `Cpu` as it starts, if they aren't there yet, so where
+they are doesn't change within it; the changed ones go back into the `Cpu`
+where the block leaves and before a handler's call, after which they are
+loaded again, and those loaded where an instruction stops the block (it
+changes none before it may fault). On x86-64, the slow paths keep them
+around their calls into Rust; on ARM64, `Gen::call` keeps the loaded ones
+in the trampoline's frame during every call.
 
 Registers while translated code runs:
 
@@ -623,7 +624,7 @@ Registers while translated code runs:
 | the operations' temporaries | R8–R10 (saved around calls) | W24–W26 (kept by calls) |
 | an FPU instruction's doubles and the FPU registers' | XMM6–XMM14 (loaded again after calls), XMM2–XMM5 and XMM15 scratch | D8–D15 (kept by calls), D16–D21 scratch |
 | an MMX or SSE instruction's operands | XMM0, XMM1 (XMM2 scratch) | |
-| the guest registers the block uses most | R11, RSI, RDI (saved around calls), R15 (kept by calls) | |
+| the guest registers the block uses most | R11, RSI, RDI (saved around calls), R15 (kept by calls) | X13–X15, X17 (saved around calls) |
 
 On x86-64, calls into Rust use the System V convention, which Rust offers
 on every x86-64 host, Windows included; on ARM64 the platform's own. ARM64
