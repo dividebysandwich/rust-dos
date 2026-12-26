@@ -33,6 +33,8 @@ mod translate;
 #[cfg(dynrec)]
 mod uop;
 #[cfg(all(dynrec, target_arch = "x86_64"))]
+mod values;
+#[cfg(all(dynrec, target_arch = "x86_64"))]
 mod x64;
 #[cfg(all(dynrec, target_arch = "aarch64"))]
 mod a64;

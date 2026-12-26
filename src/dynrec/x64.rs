@@ -19,6 +19,7 @@ use iced_x86::ConditionCode;
 use super::block::{BlockData, LINKS, RETURN_LINK, RETURN_MISS, SIDE_LINK};
 use super::helpers::*;
 use super::uop::*;
+use super::values::Values;
 use crate::bus::UPPER_RAM;
 use crate::cpu::Seg;
 use crate::cpu::alu::ShiftOp;
@@ -1487,7 +1488,9 @@ fn seg_field(seg: Seg, field: usize) -> i32 {
     (layout::SEG + seg as usize * layout::SEG_SIZE + field) as i32
 }
 
-/// Code emitted after the block's instructions, reached from them.
+/// Code emitted after the block's instructions, reached from them. Where it
+/// calls into Rust and goes on in the block, it loads the host registers
+/// that hold FPU registers there again (`values`, `Gen::load_values`).
 enum Slow {
     /// A memory operand the inline checks didn't take: from `at`, through
     /// `jit_memref`; from `dev`, an operand that isn't plain RAM, with its
@@ -1495,8 +1498,18 @@ enum Slow {
     /// address in EAX for one of the TLB's `thunk`s: if it is within one
     /// page (one the TLB holds), its handle is that address with
     /// `DEV_BIT`, else it takes `jit_memref` too.
-    MemRef { at: DynamicLabel, dev: DynamicLabel, back: DynamicLabel, t: T, desc: u32, fail: DynamicLabel, addr: u8, thunk: Thunk },
-    Load { at: DynamicLabel, back: DynamicLabel, dst: T, m: T, size: u8 },
+    MemRef {
+        at: DynamicLabel,
+        dev: DynamicLabel,
+        back: DynamicLabel,
+        t: T,
+        desc: u32,
+        fail: DynamicLabel,
+        addr: u8,
+        thunk: Thunk,
+        values: Values,
+    },
+    Load { at: DynamicLabel, back: DynamicLabel, dst: T, m: T, size: u8, values: Values },
     /// Where a memory reference's slow paths come back to before a load or
     /// store that takes its handle as RAM's (`Gen::ram_back`): to `slow`
     /// with one that isn't, else to the RAM access at `ram`.
@@ -1504,7 +1517,16 @@ enum Slow {
     /// A store through `thunk` (`Thunk::Store1` and on): one that isn't to
     /// plain RAM, or one into a block of RAM with code (`Bus::code_blocks`),
     /// its generations bumped and a store into the rest of the block noted.
-    Store { at: DynamicLabel, back: DynamicLabel, m: T, src: T, thunk: Thunk, lo: u32, hi: u32 },
+    Store {
+        at: DynamicLabel,
+        back: DynamicLabel,
+        m: T,
+        src: T,
+        thunk: Thunk,
+        lo: u32,
+        hi: u32,
+        values: Values,
+    },
     /// `Uop::VStore` of XMM`x`'s low `size` bytes at a handle with
     /// `DEV_BIT`: into the VESA linear frame buffer or a 3dfx card's
     /// memory in one call where they all go there (`Thunk::StoreRun8`),
@@ -1517,6 +1539,7 @@ enum Slow {
         size: u8,
         lo: u32,
         hi: u32,
+        values: Values,
     },
     /// An instruction's fault with an exit code of its own (#GP(0), #DE).
     Fault { at: DynamicLabel, code: u32, fail: DynamicLabel },
@@ -1533,6 +1556,7 @@ enum Slow {
         dirty: bool,
         lazy: bool,
         join: DynamicLabel,
+        values: Values,
     },
     /// Link `slot`'s guard didn't find its page in the TLB: if the link is
     /// made, `jit_fetch` looks the page up and the guard checks again from
@@ -1569,7 +1593,14 @@ enum Slow {
     Bail { at: DynamicLabel, end: DynamicLabel, ix: usize, dirty: bool, wb: u8, reload: u8, leave: bool },
     /// A sum `Gen::fpu_sum` doesn't have inline: through the trampoline's
     /// routine (`Gen::fpu_sum_call`), then on at `back`.
-    FpuSum { at: DynamicLabel, back: DynamicLabel, regs: [u8; 3], sub: bool, value: Option<(X, u32)> },
+    FpuSum {
+        at: DynamicLabel,
+        back: DynamicLabel,
+        regs: [u8; 3],
+        sub: bool,
+        value: Option<(X, u32)>,
+        values: Values,
+    },
 }
 
 /// A conditional jump the block goes on after (`block::SIDE_EXITS`): its
@@ -1698,6 +1729,13 @@ struct Gen<'a> {
     /// Whether an SSE instruction of the block has checked CR4's OSFXSR,
     /// which doesn't change within it.
     osfxsr_checked: bool,
+    /// The host registers that hold FPU registers' doubles, per instruction
+    /// those as it ends, and per operation the registers read after it.
+    values: Values,
+    values_end: Vec<Values>,
+    values_live: Vec<Vec<u8>>,
+    /// `values_live` after the operation being translated.
+    values_after: u8,
 }
 
 /// A translated block's code, where its links' stubs are in it, and how
@@ -1747,7 +1785,8 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
     let (tail, deadline, revalidate, body) =
         (ops.new_dynamic_label(), ops.new_dynamic_label(), ops.new_dynamic_label(), ops.new_dynamic_label());
     let (limit, fail_tail) = (ops.new_dynamic_label(), ops.new_dynamic_label());
-    let plan = super::flags::plan(items, &data.targets());
+    let targets = data.targets();
+    let plan = super::flags::plan(items, &targets);
     let mut g = Gen {
         ops,
         data,
@@ -1792,12 +1831,17 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
         fpu_known: 0,
         fpu_doubles: 0,
         osfxsr_checked: false,
+        values: Values::default(),
+        values_end: vec![Values::default(); n],
+        values_live: super::values::live_after(items, |ix| targets[ix]),
+        values_after: 0,
     };
     g.prologue();
     let mut synced = 0;
     for (ix, item) in items.iter().enumerate() {
         g.ix = ix;
         g.merge_here(synced);
+        g.values.next_instruction();
         g.known = [None; 8];
         match item {
             None => {
@@ -1817,6 +1861,7 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
                 g.fallback(ix as i32);
                 g.fpu_known = 0;
                 g.fpu_doubles = 0;
+                g.values.forget();
                 g.cache.loaded = 0;
                 if let Some(seg) = super::block::loaded_segment(&data.instrs[ix]) {
                     g.loaded_segs |= 1 << seg as u8;
@@ -1863,14 +1908,17 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
                     let uop = &uops[k];
                     g.live_after = g.live[ix][k];
                     g.record_now = g.record[ix][k];
+                    g.values_after = g.values_live[ix][k];
                     if !matches!(*uop, Uop::Load { m, .. } | Uop::Store { m, .. } if g.ram_back.is_some_and(|(t, _)| t == m)) {
                         g.settle_ram();
                     }
                     g.uop(uop);
                     g.fpu_doubles = known_doubles(g.fpu_doubles, uop);
+                    g.values.keep(g.values_after);
                 }
                 g.settle_ram();
                 g.end_dirty[ix] = g.dirty;
+                g.values_end[ix] = g.values;
                 if let Some(end) = g.end.take() {
                     dynasm!(g.ops ; .arch x64 ; =>end);
                 }
@@ -1911,6 +1959,7 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
                         dirty,
                         lazy,
                         join,
+                        values: g.values,
                     });
                 }
             }
@@ -2196,7 +2245,7 @@ impl Gen<'_> {
         }
         for slow in std::mem::take(&mut self.slow) {
             match slow {
-                Slow::MemRef { at, dev, back, t, desc, fail, addr, thunk } => {
+                Slow::MemRef { at, dev, back, t, desc, fail, addr, thunk, values } => {
                     let tail = self.ops.new_dynamic_label();
                     dynasm!(self.ops
                         ; .arch x64
@@ -2248,6 +2297,10 @@ impl Gen<'_> {
                         ; test rax, rax
                         ; js >fault
                         ; mov Rq(r(t)), rax
+                    );
+                    self.load_values(values);
+                    dynasm!(self.ops
+                        ; .arch x64
                         ; jmp =>back
                         ; fault:
                         ; mov eax, EXIT_FAULT as i32
@@ -2263,7 +2316,7 @@ impl Gen<'_> {
                         ; jmp =>ram
                     );
                 }
-                Slow::Load { at, back, dst, m, size } => {
+                Slow::Load { at, back, dst, m, size, values } => {
                     dynasm!(self.ops
                         ; .arch x64
                         ; =>at
@@ -2271,8 +2324,9 @@ impl Gen<'_> {
                         ; mov ecx, size as i32
                         ; call QWORD [BYTE r12 + Thunk::Load.slot()]
                         ; mov Rd(r(dst)), eax
-                        ; jmp =>back
                     );
+                    self.load_values(values);
+                    dynasm!(self.ops ; .arch x64 ; jmp =>back);
                 }
                 Slow::Fetch { at, back, go, stub, slot } => {
                     let off = slot as i32 * 8;
@@ -2313,6 +2367,7 @@ impl Gen<'_> {
                     dirty,
                     lazy,
                     join,
+                    values,
                 } => {
                     dynasm!(self.ops
                         ; .arch x64
@@ -2321,7 +2376,13 @@ impl Gen<'_> {
                         ; mov ecx, ix as i32
                         ; call QWORD [BYTE r12 + Thunk::SmcCheck.slot()]
                         ; test eax, eax
-                        ; jz =>back
+                        ; jnz >leave
+                    );
+                    self.load_values(values);
+                    dynasm!(self.ops
+                        ; .arch x64
+                        ; jmp =>back
+                        ; leave:
                         ; mov DWORD [rbx + EIP], next as i32
                     );
                     // The call returned EXIT_SMC, or EXIT_AFTER where only
@@ -2381,9 +2442,10 @@ impl Gen<'_> {
                         ; jmp =>back
                     );
                 }
-                Slow::FpuSum { at, back, regs, sub, value } => {
+                Slow::FpuSum { at, back, regs, sub, value, values } => {
                     dynasm!(self.ops ; .arch x64 ; =>at);
                     self.fpu_sum_call(regs, sub, value);
+                    self.load_values(values);
                     dynasm!(self.ops ; .arch x64 ; jmp =>back);
                 }
                 Slow::Bail { at, end, ix, dirty, wb, reload, leave } => {
@@ -2419,6 +2481,7 @@ impl Gen<'_> {
                         dynasm!(self.ops ; .arch x64 ; mov ebp, DWORD [rbx + FLAGS]);
                     }
                     self.load_cached(reload);
+                    self.load_values(self.values_end[ix]);
                     let fail_tail = self.fail_tail;
                     dynasm!(self.ops
                         ; .arch x64
@@ -2428,9 +2491,11 @@ impl Gen<'_> {
                         ; jmp =>fail_tail
                     );
                 }
-                Slow::Store { at, back, m, src, thunk, lo, hi } => {
+                Slow::Store { at, back, m, src, thunk, lo, hi, values } => {
                     dynasm!(self.ops ; .arch x64 ; =>at);
-                    self.thunk_store(thunk, m, src, lo, hi, back);
+                    self.thunk_store(thunk, m, src, lo, hi);
+                    self.load_values(values);
+                    dynasm!(self.ops ; .arch x64 ; jmp =>back);
                 }
                 Slow::VStore {
                     at,
@@ -2440,6 +2505,7 @@ impl Gen<'_> {
                     size,
                     lo,
                     hi,
+                    values,
                 } => {
                     // The calls into Rust don't keep the XMM registers, so
                     // the bytes go on the stack first (16 keeps it
@@ -2475,8 +2541,9 @@ impl Gen<'_> {
                         ; .arch x64
                         ; done:
                         ; add rsp, 16
-                        ; jmp =>back
                     );
+                    self.load_values(values);
+                    dynasm!(self.ops ; .arch x64 ; jmp =>back);
                 }
             }
         }
@@ -2569,15 +2636,14 @@ impl Gen<'_> {
     }
 
     /// A store's slow path: ECX the value, RDX the handle and RAX the
-    /// block's bytes after the instruction for `thunk`, then on at `back`.
-    fn thunk_store(&mut self, thunk: Thunk, m: T, src: T, lo: u32, hi: u32, back: DynamicLabel) {
+    /// block's bytes after the instruction for `thunk`.
+    fn thunk_store(&mut self, thunk: Thunk, m: T, src: T, lo: u32, hi: u32) {
         self.rest_into_rax(lo, hi);
         dynasm!(self.ops
             ; .arch x64
             ; mov rdx, Rq(r(m))
             ; mov ecx, Rd(r(src))
             ; call QWORD [BYTE r12 + thunk.slot()]
-            ; jmp =>back
         );
     }
 
@@ -2750,7 +2816,7 @@ impl Gen<'_> {
                     _ => dynasm!(self.ops ; .arch x64 ; mov Rd(d), DWORD [r13 + Rq(m_)]),
                 }
                 dynasm!(self.ops ; .arch x64 ; =>back);
-                self.slow.push(Slow::Load { at, back, dst, m, size });
+                self.slow.push(Slow::Load { at, back, dst, m, size, values: self.values });
             }
             Uop::Store { m, src, size } => {
                 let (at, back) = (self.ops.new_dynamic_label(), self.ops.new_dynamic_label());
@@ -2771,7 +2837,8 @@ impl Gen<'_> {
                 self.store_ram(m, src, size);
                 dynasm!(self.ops ; .arch x64 ; =>back);
                 let (lo, hi) = self.rest();
-                self.slow.push(Slow::Store { at, back, m, src, thunk: Thunk::store(size), lo, hi });
+                let (thunk, values) = (Thunk::store(size), self.values);
+                self.slow.push(Slow::Store { at, back, m, src, thunk, lo, hi, values });
             }
             Uop::Alu { op, size, a, b } => self.alu(op, size, a, b),
             Uop::Unary { op, size, t } => self.unary(op, size, t),
@@ -3206,12 +3273,25 @@ impl Gen<'_> {
                 dynasm!(self.ops ; .arch x64 ; test Rd(r(t)), Rd(r(t)) ; jnz =>top ; =>out);
             }
             Uop::FpuGuard { valid } => self.fpu_guard(valid),
-            Uop::FBailPrecise { regs, when } => self.fpu_bail_precise(regs, when),
+            Uop::FBailPrecise { regs, when } => {
+                let when = match when {
+                    Precise::Int(x) => Precise::Int(self.values.x(x)),
+                    when => when,
+                };
+                self.fpu_bail_precise(regs, when);
+            }
             Uop::FGet { x, i } => {
-                self.fpu_phys(RAX, i);
-                dynasm!(self.ops ; .arch x64 ; movsd Rx(x.0), QWORD [rbx + rax * 8 + FPU_F64]);
+                if self.values.st(i).is_none() {
+                    self.fpu_phys(RAX, i);
+                    let host = self.values.free();
+                    dynasm!(self.ops ; .arch x64 ; movsd Rx(host), QWORD [rbx + rax * 8 + FPU_F64]);
+                    self.values.set_st(i, host, false);
+                }
+                self.values.x_from_st(x, i);
             }
             Uop::FSet { i, x } => {
+                self.values.st_from_x(i, x);
+                let x = self.values.x(x);
                 self.fpu_phys(RAX, i);
                 dynasm!(self.ops
                     ; .arch x64
@@ -3221,6 +3301,9 @@ impl Gen<'_> {
             }
             Uop::FPush { x, canon } => {
                 self.fpu_known = self.fpu_known << 1 | 1;
+                self.values.push();
+                self.values.st_from_x(0, x);
+                let x = self.values.x(x);
                 if canon {
                     self.fpu_canon(x.0);
                 }
@@ -3237,6 +3320,7 @@ impl Gen<'_> {
             }
             Uop::FPop { n } => {
                 self.fpu_known >>= n;
+                self.values.pop(n);
                 dynasm!(self.ops ; .arch x64 ; mov eax, DWORD [rbx + FPU_TOP]);
                 for _ in 0..n {
                     dynasm!(self.ops
@@ -3256,9 +3340,19 @@ impl Gen<'_> {
                     ; lea ecx, [rax + src as i32]
                     ; and ecx, 7
                 );
+                // The double's host register, ST(src)'s where it has one.
+                let from = self.values.st(src);
+                if from.is_none() {
+                    let host = self.values.free();
+                    self.values.set_st(src, host, false);
+                }
+                let host = self.values.st(src).expect("set above");
+                let single = self.values.st_single(src);
                 if dst.is_none() {
                     self.fpu_known = self.fpu_known << 1 | 1;
+                    self.values.push();
                 }
+                self.values.set_st(dst.unwrap_or(0), host, single);
                 match dst {
                     Some(dst) => dynasm!(self.ops
                         ; .arch x64
@@ -3274,10 +3368,12 @@ impl Gen<'_> {
                         ; mov BYTE [rbx + rdx + FPU_TAGS], FPU_VALID
                     ),
                 }
+                if from.is_none() {
+                    dynasm!(self.ops ; .arch x64 ; movsd Rx(host), QWORD [rbx + rcx * 8 + FPU_F64]);
+                }
                 dynasm!(self.ops
                     ; .arch x64
-                    ; movsd xmm2, QWORD [rbx + rcx * 8 + FPU_F64]
-                    ; movsd QWORD [rbx + rdx * 8 + FPU_F64], xmm2
+                    ; movsd QWORD [rbx + rdx * 8 + FPU_F64], Rx(host)
                     ; movzx eax, BYTE [rbx + rcx + FPU_STALE]
                     ; mov BYTE [rbx + rdx + FPU_STALE], al
                     ; shl ecx, 4
@@ -3294,11 +3390,19 @@ impl Gen<'_> {
                     ; mov eax, DWORD [rbx + FPU_TOP]
                     ; lea ecx, [rax + i as i32]
                     ; and ecx, 7
-                    ; movsd xmm2, QWORD [rbx + rax * 8 + FPU_F64]
-                    ; movsd xmm3, QWORD [rbx + rcx * 8 + FPU_F64]
-                    ; movsd QWORD [rbx + rax * 8 + FPU_F64], xmm3
-                    ; movsd QWORD [rbx + rcx * 8 + FPU_F64], xmm2
                 );
+                for (st, phys) in [(0, RAX), (i, RCX)] {
+                    if self.values.st(st).is_none() {
+                        let host = self.values.free();
+                        dynasm!(self.ops ; .arch x64 ; movsd Rx(host), QWORD [rbx + Rq(phys) * 8 + FPU_F64]);
+                        self.values.set_st(st, host, false);
+                    }
+                }
+                self.values.exchange(i);
+                for (st, phys) in [(0, RAX), (i, RCX)] {
+                    let host = self.values.st(st).expect("loaded above");
+                    dynasm!(self.ops ; .arch x64 ; movsd QWORD [rbx + Rq(phys) * 8 + FPU_F64], Rx(host));
+                }
                 if fast {
                     dynasm!(self.ops
                         ; .arch x64
@@ -3323,10 +3427,22 @@ impl Gen<'_> {
                 }
                 dynasm!(self.ops ; .arch x64 ; and WORD [rbx + FPU_FLAGS], !C1);
             }
-            Uop::FFromT { x, t, kind } => match kind {
-                FKind::Single => dynasm!(self.ops ; .arch x64 ; movd Rx(x.0), Rd(r(t)) ; cvtss2sd Rx(x.0), Rx(x.0)),
-                FKind::Int => dynasm!(self.ops ; .arch x64 ; pxor Rx(x.0), Rx(x.0) ; cvtsi2sd Rx(x.0), Rd(r(t))),
-            },
+            Uop::FFromT { x, t, kind } => {
+                let host = self.values.free();
+                self.values.set_x(x, host, kind == FKind::Single);
+                match kind {
+                    FKind::Single => dynasm!(self.ops
+                        ; .arch x64
+                        ; movd Rx(host), Rd(r(t))
+                        ; cvtss2sd Rx(host), Rx(host)
+                    ),
+                    FKind::Int => dynasm!(self.ops
+                        ; .arch x64
+                        ; pxor Rx(host), Rx(host)
+                        ; cvtsi2sd Rx(host), Rd(r(t))
+                    ),
+                }
+            }
             Uop::FToX80 { t, part } => {
                 // From the 80 bits where they aren't stale, else the
                 // handlers'.
@@ -3346,7 +3462,15 @@ impl Gen<'_> {
                 self.fpu_op(3 << 13 | part as i32, None);
                 dynasm!(self.ops ; .arch x64 ; mov Rd(r(t)), eax ; x80_done:);
             }
+            Uop::FToSingle { t, x } if self.values.single(x) => {
+                // FLD of a single and FST of it with nothing done to it: the
+                // conversion back is exact under every rounding, as is one
+                // of a NaN, which FLD made quiet.
+                let x = self.values.x(x);
+                dynasm!(self.ops ; .arch x64 ; cvtsd2ss xmm2, Rx(x.0) ; movd Rd(r(t)), xmm2);
+            }
             Uop::FToSingle { t, x } => {
+                let x = self.values.x(x);
                 // Rounding to nearest, a double with bits set among its
                 // low 28 rounds as the 80 bits it was rounded from would:
                 // neither is a single or halfway between two. Under
@@ -3370,12 +3494,12 @@ impl Gen<'_> {
                         ; test WORD [rbx + rax + FPU_X80], 0x7FF
                         ; jz >single_inline
                     );
+                    let values = self.values;
                     self.fpu_op(5 << 13, None);
-                    dynasm!(self.ops
-                        ; .arch x64
-                        ; mov Rd(r(t)), eax
-                        ; jmp >single_done
-                    );
+                    dynasm!(self.ops ; .arch x64 ; mov Rd(r(t)), eax);
+                    self.values = values;
+                    self.load_values(values);
+                    dynasm!(self.ops ; .arch x64 ; jmp >single_done);
                 }
                 dynasm!(self.ops
                     ; .arch x64
@@ -3421,6 +3545,9 @@ impl Gen<'_> {
                 );
             }
             Uop::FLoad64 { x, m, canon } => {
+                let host = self.values.free();
+                self.values.set_x(x, host, false);
+                let x = X(host);
                 dynasm!(self.ops ; .arch x64 ; movsd Rx(x.0), QWORD [r13 + Rq(r(m))]);
                 if canon {
                     self.fpu_canon(x.0);
@@ -3428,13 +3555,16 @@ impl Gen<'_> {
             }
             Uop::FPushInt64 { m } => {
                 self.fpu_known = self.fpu_known << 1 | 1;
+                let host = self.values.free();
+                self.values.push();
+                self.values.set_st(0, host, false);
                 dynasm!(self.ops
                     ; .arch x64
                     ; mov rax, QWORD [r13 + Rq(r(m))]
                     // The double, rounded to nearest as `F80::get_f64`
                     // rounds the 80 bits.
-                    ; pxor xmm2, xmm2
-                    ; cvtsi2sd xmm2, rax
+                    ; pxor Rx(host), Rx(host)
+                    ; cvtsi2sd Rx(host), rax
                     // EDX the sign as the 80 bits' bit 15 of their top
                     // word, RAX the magnitude (i64::MIN's is 2^63).
                     ; mov rdx, rax
@@ -3455,7 +3585,7 @@ impl Gen<'_> {
                     ; dec ecx
                     ; and ecx, 7
                     ; mov QWORD [rbx + FPU_TOP], rcx
-                    ; movsd QWORD [rbx + rcx * 8 + FPU_F64], xmm2
+                    ; movsd QWORD [rbx + rcx * 8 + FPU_F64], Rx(host)
                     ; mov BYTE [rbx + rcx + FPU_STALE], 0
                     ; mov BYTE [rbx + rcx + FPU_TAGS], FPU_VALID
                     ; shl ecx, 4
@@ -3464,27 +3594,40 @@ impl Gen<'_> {
                 );
             }
             Uop::FToHalf { t, x, high } => {
+                let x = self.values.x(x);
                 dynasm!(self.ops ; .arch x64 ; movq rax, Rx(x.0));
                 if high {
                     dynasm!(self.ops ; .arch x64 ; shr rax, 32);
                 }
                 dynasm!(self.ops ; .arch x64 ; mov Rd(r(t)), eax);
             }
-            Uop::FToInt { t, x, size } => self.fpu_to_int(t, x, size),
-            Uop::FToInt64 { lo, hi, x } => self.fpu_to_int64(lo, hi, x),
-            Uop::FMul { a, b } => dynasm!(self.ops ; .arch x64 ; mulsd Rx(a.0), Rx(b.0)),
-            Uop::FAdd { a, b, sub: false } => dynasm!(self.ops ; .arch x64 ; addsd Rx(a.0), Rx(b.0)),
-            Uop::FAdd { a, b, sub: true } => dynasm!(self.ops ; .arch x64 ; subsd Rx(a.0), Rx(b.0)),
+            Uop::FToInt { t, x, size } => self.fpu_to_int(t, self.values.x(x), size),
+            Uop::FToInt64 { lo, hi, x } => self.fpu_to_int64(lo, hi, self.values.x(x)),
+            Uop::FMul { a, b } => {
+                let (a, b) = self.fpu_operands(a, b);
+                dynasm!(self.ops ; .arch x64 ; mulsd Rx(a), Rx(b));
+            }
+            Uop::FAdd { a, b, sub } => {
+                let (a, b) = self.fpu_operands(a, b);
+                if sub {
+                    dynasm!(self.ops ; .arch x64 ; subsd Rx(a), Rx(b));
+                } else {
+                    dynasm!(self.ops ; .arch x64 ; addsd Rx(a), Rx(b));
+                }
+            }
             Uop::FDiv { i, num, den } => {
+                let (num, den) = (self.values.x(num), self.values.x(den));
+                let host = self.values.free();
+                self.values.set_st(i, host, false);
                 dynasm!(self.ops
                     ; .arch x64
-                    ; movsd xmm2, Rx(num.0)
-                    ; divsd xmm2, Rx(den.0)
+                    ; movapd Rx(host), Rx(num.0)
+                    ; divsd Rx(host), Rx(den.0)
                 );
                 self.fpu_phys(RAX, i);
                 dynasm!(self.ops
                     ; .arch x64
-                    ; movsd QWORD [rbx + rax * 8 + FPU_F64], xmm2
+                    ; movsd QWORD [rbx + rax * 8 + FPU_F64], Rx(host)
                     ; mov BYTE [rbx + rax + FPU_STALE], 1
                     // A division by 0 (not a NaN, which compares unordered)
                     // is finished by the handler.
@@ -3493,6 +3636,7 @@ impl Gen<'_> {
                     ; jne >fdiv_done
                     ; jp >fdiv_done
                 );
+                let values = self.values;
                 self.save_for_call();
                 dynasm!(self.ops
                     ; .arch x64
@@ -3502,6 +3646,8 @@ impl Gen<'_> {
                     ; call QWORD [r12 + CTX_FPU + 24]
                 );
                 self.restore_after_call();
+                self.values = values;
+                self.load_values(values);
                 dynasm!(self.ops ; .arch x64 ; fdiv_done:);
             }
             Uop::FAddSt { dst, a, b, sub } => self.fpu_sum([a, b, dst], sub, None),
@@ -3554,7 +3700,11 @@ impl Gen<'_> {
                     ; jmp >frndint_done
                     ; frndint_other:
                 );
+                self.values.set_st(0, 0, false);
+                let values = self.values;
                 self.fpu_op(6 << 13, None);
+                self.values = values;
+                self.load_values(values);
                 dynasm!(self.ops ; .arch x64 ; frndint_done:);
             }
             Uop::FAbs => self.fpu_op(7 << 13, None),
@@ -3585,20 +3735,29 @@ impl Gen<'_> {
                 // The root inline where the double is above 0, else (a
                 // zero, a negative value or a NaN) the handler's.
                 self.fpu_phys(RAX, 0);
+                let from = self.values.st(0);
+                let host = self.values.free();
+                let from = from.unwrap_or_else(|| {
+                    dynasm!(self.ops ; .arch x64 ; movsd Rx(host), QWORD [rbx + rax * 8 + FPU_F64]);
+                    host
+                });
+                self.values.set_st(0, host, false);
                 dynasm!(self.ops
                     ; .arch x64
-                    ; movsd xmm2, QWORD [rbx + rax * 8 + FPU_F64]
                     ; xorpd xmm3, xmm3
-                    ; ucomisd xmm2, xmm3
+                    ; ucomisd Rx(from), xmm3
                     ; jbe >fsqrt_other
-                    ; sqrtsd xmm2, xmm2
-                    ; movsd QWORD [rbx + rax * 8 + FPU_F64], xmm2
+                    ; sqrtsd Rx(host), Rx(from)
+                    ; movsd QWORD [rbx + rax * 8 + FPU_F64], Rx(host)
                     ; mov BYTE [rbx + rax + FPU_STALE], 1
                     ; and WORD [rbx + FPU_FLAGS], !C1
                     ; jmp >fsqrt_done
                     ; fsqrt_other:
                 );
+                let values = self.values;
                 self.fpu_op(4 << 13, None);
+                self.values = values;
+                self.load_values(values);
                 dynasm!(self.ops ; .arch x64 ; fsqrt_done:);
             }
             Uop::FLoad80 { m } => {
@@ -3613,9 +3772,9 @@ impl Gen<'_> {
                     SUB_VALUE => (0, 8, true),
                     _ => (8, 0, true),
                 };
-                self.fpu_sum([a, b, 0], sub, Some((x, kind)));
+                self.fpu_sum([a, b, 0], sub, Some((self.values.x(x), kind)));
             }
-            Uop::FCom { a, b, regs } => self.fpu_compare(a, b, regs),
+            Uop::FCom { a, b, regs } => self.fpu_compare(self.values.x(a), self.values.x(b), regs),
             Uop::FStatus { t } => {
                 let t = r(t);
                 dynasm!(self.ops
@@ -3679,7 +3838,12 @@ impl Gen<'_> {
                     }
                 }
             }
-            Uop::VSet { dst, x } => self.vset(dst, x.0),
+            Uop::VSet { dst, x } => {
+                if let Vr::Mm(_) = dst {
+                    self.values.forget();
+                }
+                self.vset(dst, x.0);
+            }
             Uop::VStore { m, x, size } => {
                 let (at, back) = (self.ops.new_dynamic_label(), self.ops.new_dynamic_label());
                 let (m_, x) = (r(m), x.0);
@@ -3699,6 +3863,7 @@ impl Gen<'_> {
                     size,
                     lo,
                     hi,
+                    values: self.values,
                 });
             }
             Uop::EnterMmx => {
@@ -3709,6 +3874,7 @@ impl Gen<'_> {
                     ; mov QWORD [rbx + FPU_TAGS], 0
                 );
                 self.fpu_known = 0xFF;
+                self.values.forget();
             }
             Uop::Emms => {
                 let empty = 0x0101_0101_0101_0101 * FPU_EMPTY as i64;
@@ -3802,6 +3968,20 @@ impl Gen<'_> {
                 }
             }
         }
+    }
+
+    /// The host registers of an operation a = a OP b: a's own, or a copy
+    /// where an ST(i) read later is in the same one.
+    fn fpu_operands(&mut self, a: X, b: X) -> (u8, u8) {
+        let (mut from, b) = (self.values.x(a).0, self.values.x(b).0);
+        self.values.keep(self.values_after);
+        if self.values.shared(from, None) {
+            let host = self.values.free();
+            dynasm!(self.ops ; .arch x64 ; movapd Rx(host), Rx(from));
+            from = host;
+        }
+        self.values.set_x(a, from, false);
+        (from, b)
     }
 
     /// `reg` (RAX or RCX) = ST(i)'s physical number.
@@ -4419,10 +4599,29 @@ impl Gen<'_> {
                 dynasm!(self.ops ; .arch x64 ; cmp BYTE [rbx + Rq(p) + FPU_STALE], 0 ; je =>at);
             }
         }
-        if a == 8 {
-            dynasm!(self.ops ; .arch x64 ; movapd xmm2, Rx(x));
+        // The operands that are in host registers, and where the sum is
+        // made: rounded to 53 bits to nearest, it is the result as it is,
+        // in the host register that ST(dst) gets (a's own where nothing
+        // else is in it).
+        let (in_a, in_b) = (self.values_of(a), self.values_of(b));
+        let read = self.values_after >> dst & 1 != 0;
+        let direct = read && !chop && !p24;
+        let host = if !read {
+            0
+        } else if let Some(host) = in_a.filter(|&h| direct && Some(h) != in_b && !self.value_kept(h, dst)) {
+            host
         } else {
-            dynasm!(self.ops ; .arch x64 ; movsd xmm2, QWORD [rbx + Rq(phys[0]) * 8 + FPU_F64]);
+            self.values.free()
+        };
+        let left = if direct { host } else { 2 };
+        if a == 8 {
+            dynasm!(self.ops ; .arch x64 ; movapd Rx(left), Rx(x));
+        } else if let Some(host) = in_a {
+            if host != left {
+                dynasm!(self.ops ; .arch x64 ; movapd Rx(left), Rx(host));
+            }
+        } else {
+            dynasm!(self.ops ; .arch x64 ; movsd Rx(left), QWORD [rbx + Rq(phys[0]) * 8 + FPU_F64]);
         }
         // The routine adds b with its sign turned for a difference, which
         // is the same IEEE operation, signs of zeros included.
@@ -4430,23 +4629,25 @@ impl Gen<'_> {
             // The operands stay in XMM2 and XMM3, for `chop_sum`.
             if b == 8 {
                 dynasm!(self.ops ; .arch x64 ; movapd xmm3, Rx(x));
+            } else if let Some(host) = in_b {
+                dynasm!(self.ops ; .arch x64 ; movapd xmm3, Rx(host));
             } else {
                 dynasm!(self.ops ; .arch x64 ; movsd xmm3, QWORD [rbx + Rq(phys[1]) * 8 + FPU_F64]);
             }
             dynasm!(self.ops ; .arch x64 ; movapd xmm4, xmm2);
         }
-        match (b == 8, sub) {
+        match (if b == 8 { Some(x) } else { in_b }, sub) {
             _ if chop && sub => dynasm!(self.ops ; .arch x64 ; subsd xmm4, xmm3),
             _ if chop => dynasm!(self.ops ; .arch x64 ; addsd xmm4, xmm3),
-            (true, false) => dynasm!(self.ops ; .arch x64 ; addsd xmm2, Rx(x)),
-            (true, true) => dynasm!(self.ops ; .arch x64 ; subsd xmm2, Rx(x)),
-            (false, false) => dynasm!(self.ops ; .arch x64 ; addsd xmm2, QWORD [rbx + Rq(phys[1]) * 8 + FPU_F64]),
-            (false, true) => dynasm!(self.ops ; .arch x64 ; subsd xmm2, QWORD [rbx + Rq(phys[1]) * 8 + FPU_F64]),
+            (Some(b), false) => dynasm!(self.ops ; .arch x64 ; addsd Rx(left), Rx(b)),
+            (Some(b), true) => dynasm!(self.ops ; .arch x64 ; subsd Rx(left), Rx(b)),
+            (None, false) => dynasm!(self.ops ; .arch x64 ; addsd Rx(left), QWORD [rbx + Rq(phys[1]) * 8 + FPU_F64]),
+            (None, true) => dynasm!(self.ops ; .arch x64 ; subsd Rx(left), QWORD [rbx + Rq(phys[1]) * 8 + FPU_F64]),
         }
         // A zero sum is exact and the host's sign is the one rounding to
         // nearest and chopping give; any other sum but a normal double is
         // the routine's.
-        let sum = if chop { 4 } else { 2 };
+        let sum = if chop { 4 } else { left };
         dynasm!(self.ops
             ; .arch x64
             ; movq rdx, Rx(sum)
@@ -4508,9 +4709,27 @@ impl Gen<'_> {
             ; =>store
             ; mov QWORD [rbx + Rq(d) * 8 + FPU_F64], rdx
             ; mov BYTE [rbx + Rq(d) + FPU_STALE], 1
-            ; =>back
         );
-        self.slow.push(Slow::FpuSum { at, back, regs, sub, value });
+        if read && !direct {
+            dynasm!(self.ops ; .arch x64 ; movq Rx(host), rdx);
+        }
+        dynasm!(self.ops ; .arch x64 ; =>back);
+        self.values.set_st(dst, host, false);
+        self.values.keep(self.values_after);
+        self.slow.push(Slow::FpuSum { at, back, regs, sub, value, values: self.values });
+    }
+
+    /// The host register of `fpu_sum`'s operand ST(i), if it is in one.
+    fn values_of(&self, i: u8) -> Option<u8> {
+        if i == 8 { None } else { self.values.st(i) }
+    }
+
+    /// Whether an ST(i) read after a sum goes to ST(dst), other than that,
+    /// is in host register `host`.
+    fn value_kept(&self, host: u8, dst: u8) -> bool {
+        let mut values = self.values;
+        values.keep(self.values_after);
+        values.shared(host, Some(dst))
     }
 
     /// The double sum in RDX and XMM4 (rounded to nearest) of XMM2 and XMM3,
@@ -4638,6 +4857,7 @@ impl Gen<'_> {
             dynasm!(self.ops ; .arch x64 ; cmp Rd(t_), i32::MIN ; jne >toint_done);
         }
         dynasm!(self.ops ; .arch x64 ; toint_slow:);
+        let values = self.values;
         self.save_for_call();
         if x.0 != 0 {
             dynasm!(self.ops ; .arch x64 ; movsd xmm0, Rx(x.0));
@@ -4650,7 +4870,10 @@ impl Gen<'_> {
             ; call QWORD [r12 + CTX_FPU + 16]
         );
         self.restore_after_call();
-        dynasm!(self.ops ; .arch x64 ; mov Rd(t_), eax ; toint_done:);
+        dynasm!(self.ops ; .arch x64 ; mov Rd(t_), eax);
+        self.values = values;
+        self.load_values(values);
+        dynasm!(self.ops ; .arch x64 ; toint_done:);
     }
 
     /// `Uop::FToInt64`. A register that holds no more than its double
@@ -4751,9 +4974,28 @@ impl Gen<'_> {
         );
     }
 
+    /// Load the host registers in `values` that hold FPU registers again,
+    /// after a call into Rust, which doesn't keep them. RAX and RCX are
+    /// changed.
+    fn load_values(&mut self, values: Values) {
+        for (k, (i, host)) in values.reloads().enumerate() {
+            if k == 0 {
+                dynasm!(self.ops ; .arch x64 ; mov eax, DWORD [rbx + FPU_TOP]);
+            }
+            let phys = if i == 0 { RAX } else { RCX };
+            if i != 0 {
+                dynasm!(self.ops ; .arch x64 ; lea ecx, [rax + i as i32] ; and ecx, 7);
+            }
+            dynasm!(self.ops ; .arch x64 ; movsd Rx(host), QWORD [rbx + Rq(phys) * 8 + FPU_F64]);
+        }
+    }
+
     /// Keep the temporaries and the cached guest registers around a call
-    /// into Rust, which doesn't keep them (16 bytes aligned).
+    /// into Rust, which doesn't keep them (16 bytes aligned). The FPU
+    /// registers in host registers are forgotten: where only some runs
+    /// make the call, the caller may load them again (`load_values`).
     fn save_for_call(&mut self) {
+        self.values.forget();
         push_live(&mut self.ops);
     }
 
@@ -5083,7 +5325,8 @@ impl Gen<'_> {
         self.ram_back = Some((t, back));
         let desc = memref_desc(seg, size, write, slot);
         let fail = self.fail();
-        self.slow.push(Slow::MemRef { at, dev, back, t, desc, fail, addr, thunk: Thunk::Dev });
+        let (thunk, values) = (Thunk::Dev, self.values);
+        self.slow.push(Slow::MemRef { at, dev, back, t, desc, fail, addr, thunk, values });
     }
 
     /// Where a memory reference's slow paths come back to, if it is still
@@ -5849,6 +6092,7 @@ impl Gen<'_> {
         if !self.merges.iter().any(|m| m.to == ix) {
             return;
         }
+        self.values.forget();
         let entry = self.ops.new_dynamic_label();
         dynasm!(self.ops ; .arch x64 ; =>entry);
         for m in self.merges.iter_mut().filter(|m| m.to == ix) {
