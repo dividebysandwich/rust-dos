@@ -135,6 +135,13 @@ pub fn trampoline() -> Trampoline {
         ; ldr x21, [x20, CTX_RAM as u32]
         ; ldr x22, [x20, CTX_PAGE_GEN as u32]
     );
+    // Blocks start with the guest's flags in W28.
+    if layout::FLAGS < 4096 {
+        dynasm!(ops ; .arch aarch64 ; ldr w28, [x19, layout::FLAGS as u32]);
+    } else {
+        mov32(&mut ops, 9, layout::FLAGS as u32);
+        dynasm!(ops ; .arch aarch64 ; ldr w28, [x19, x9]);
+    }
     mov32(&mut ops, 9, HI as u32);
     dynasm!(ops ; .arch aarch64 ; add x27, x19, x9);
     mov32(&mut ops, 9, REGS as u32);
@@ -1048,7 +1055,9 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
         lazy_start: plan.lazy_start,
         lazy_end: plan.lazy_end,
         join: vec![None; n],
-        dirty: false,
+        // Blocks start with the flags in W28, from the trampoline or the
+        // block before.
+        dirty: true,
         dirty_at: vec![false; n],
         env,
         fpu_cr0_checked: false,
@@ -1984,11 +1993,13 @@ impl Gen<'_> {
     fn epilogue(&mut self) {
         let (deadline, revalidate, limit, body, lit) =
             (self.deadline, self.revalidate, self.limit, self.body, self.data_lit);
-        // The prologue's ways out: nothing ran.
-        dynasm!(self.ops ; .arch aarch64 ; =>deadline ; movz w0, EXIT_DEADLINE);
+        // The prologue's ways out: nothing ran, and the flags are in W28.
+        dynasm!(self.ops ; .arch aarch64 ; =>deadline);
+        self.mov32(0, EXIT_DEADLINE | EXIT_FLAGS);
         self.data_x1();
         self.exit();
-        dynasm!(self.ops ; .arch aarch64 ; =>limit ; movz w0, EXIT_LIMIT);
+        dynasm!(self.ops ; .arch aarch64 ; =>limit);
+        self.mov32(0, EXIT_LIMIT | EXIT_FLAGS);
         self.data_x1();
         self.exit();
         dynasm!(self.ops
@@ -2000,16 +2011,16 @@ impl Gen<'_> {
             ; ldr x16, [x20, CTX_REVALIDATE as u32]
             ; blr x16
             ; cbz w0, =>body
-            ; movz w0, EXIT_STALE
         );
+        self.mov32(0, EXIT_STALE | EXIT_FLAGS);
         self.data_x1();
         self.exit();
-        // The links' stubs: back to the execution loop to be linked (X1 is
-        // the block, from `leave`).
+        // The links' stubs: back to the execution loop to be linked, with
+        // the flags in W28 (X1 is the block, from `leave`).
         let misses = self.return_miss.map(|miss| (RETURN_MISS, miss));
         for (k, stub) in self.stubs.into_iter().enumerate().filter_map(|(k, s)| Some((k, s?))).chain(misses) {
             dynasm!(self.ops ; .arch aarch64 ; =>stub);
-            mov32(&mut self.ops, 0, EXIT_UNLINKED | (k as u32) << 8);
+            self.mov32(0, EXIT_UNLINKED | EXIT_FLAGS | (k as u32) << 8);
             self.exit();
         }
         // An instruction stopped the block: the exit code gets its index,
@@ -2709,11 +2720,11 @@ impl Gen<'_> {
             }
             Uop::FarExit => {
                 let (stop, fail) = (self.ops.new_dynamic_label(), self.fail());
-                self.flags_back();
                 dynasm!(self.ops ; .arch aarch64 ; ldrb w0, [x20, CTX_AFTER as u32] ; cbnz w0, =>stop);
                 if self.link {
                     self.far_returned();
                 } else {
+                    self.flags_back();
                     let tail = self.tail;
                     dynasm!(self.ops ; .arch aarch64 ; b =>tail);
                 }
@@ -2742,14 +2753,15 @@ impl Gen<'_> {
             Uop::Exit { eip: Src::Imm(target) } => self.leave(Some(target), 0, true),
             Uop::Exit { eip: Src::T(t) } => {
                 self.field(Access::Str32, r(t), layout::EIP);
-                self.flags_back();
                 if self.link {
                     // A return or indirect call: through its link to
                     // where it goes, if it has one.
+                    self.flags_w28();
                     self.counts();
                     self.check_flat(t);
                     self.returned(t, false);
                 } else {
+                    self.flags_back();
                     let tail = self.tail;
                     dynasm!(self.ops ; .arch aarch64 ; b =>tail);
                 }
@@ -3528,6 +3540,14 @@ impl Gen<'_> {
                 ; orr w8, w8, w6
             );
             self.field(Access::Str32, 8, layout::FLAGS);
+        }
+    }
+
+    /// The guest's flags in W28, where a block leaves for another one.
+    fn flags_w28(&mut self) {
+        if !self.dirty {
+            self.field(Access::Ldr32, 28, layout::FLAGS);
+            self.dirty = true;
         }
     }
 
@@ -4382,10 +4402,8 @@ impl Gen<'_> {
 
     fn exit_if(&mut self, cond: Cond, taken: u32, next: u32, commit: Option<(Gpr, T)>) {
         let yes = self.ops.new_dynamic_label();
-        // A jump the block goes on after leaves where taken, after the
-        // block's code, which puts the flags back there. Else they go back
-        // into the CPU for both ways out; the condition reads them where
-        // they were.
+        // The condition reads the flags where they are. A jump the block
+        // goes on after leaves where taken, after the block's code.
         let in_w28 = self.dirty;
         let side = self.ix + 1 < self.data.count();
         if let Some(to) = self.data.target(self.ix) {
@@ -4403,9 +4421,6 @@ impl Gen<'_> {
             });
         } else if side {
             self.sides.push(Side { at: yes, ix: self.ix, taken, commit, dirty: self.dirty, loaded_segs: self.loaded_segs });
-        } else {
-            self.flags_back();
-            self.dirty = false;
         }
         match cond {
             Cond::Flags(cc) => self.condition(cc, yes, in_w28),
@@ -4429,7 +4444,9 @@ impl Gen<'_> {
         if side {
             return;
         }
+        let dirty = self.dirty;
         self.leave(Some(next), 1, true);
+        self.dirty = dirty;
         dynasm!(self.ops ; .arch aarch64 ; =>yes);
         self.taken(taken, commit, 0);
     }
@@ -4499,7 +4516,12 @@ impl Gen<'_> {
             self.mov32(0, eip);
             self.field(Access::Str32, 0, layout::EIP);
         }
-        self.flags_back();
+        // Blocks start with the flags in W28: they stay there through a link.
+        if self.link && eip.is_some() {
+            self.flags_w28();
+        } else {
+            self.flags_back();
+        }
         self.counts();
         if let (true, Some(eip)) = (self.link, eip) {
             self.mov32(r(T0), eip);
@@ -4558,6 +4580,7 @@ impl Gen<'_> {
     /// the block where the code can't go on.)
     fn far_returned(&mut self) {
         self.field(Access::Ldr32, r(T0), layout::EIP);
+        self.flags_w28();
         self.counts();
         self.returned(T0, true);
     }
