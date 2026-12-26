@@ -755,6 +755,8 @@ pub struct ToadForceGl {
     /// The framebuffers made for `framebuffers`, each asked once
     /// whether it is complete (`attach`).
     framebuffers_made: u64,
+    /// Host time spent compiling programs, which the program waits for.
+    compile_time: Cell<std::time::Duration>,
     /// The colour and the depth buffer attached last (`attach`), and how
     /// often they were others than the time before. A GPU that draws in
     /// tiles stores and loads the whole picture at each.
@@ -887,6 +889,7 @@ impl ToadForceGl {
                 converts: 0,
                 clears: 0,
                 framebuffers_made: 0,
+                compile_time: Cell::default(),
                 attached: None,
                 target_changes: 0,
                 reads: 0,
@@ -1737,6 +1740,7 @@ impl ToadForceGl {
             let (key, caps) = (&programs.key, self.caps);
             (shader::vertex(key, caps), shader::fragment(key, caps))
         };
+        let started = std::time::Instant::now();
         let made = compile::<Uniforms>(
             &self.gl,
             self.glsl,
@@ -1745,6 +1749,8 @@ impl ToadForceGl {
             &fragment,
             &shader::ATTRIBUTES,
         );
+        self.compile_time
+            .set(self.compile_time.get() + started.elapsed());
         // `compile` leaves the program in use.
         // SAFETY: the caller's.
         unsafe { self.gl.use_program(None) };
@@ -1778,6 +1784,7 @@ impl ToadForceGl {
             let (key, caps) = (&programs.key, self.caps);
             (shader::vertex_tnl(key, caps), shader::fragment_tnl(key, caps))
         };
+        let started = std::time::Instant::now();
         let made = compile_with::<Uniforms>(
             &self.gl,
             self.glsl,
@@ -1787,6 +1794,8 @@ impl ToadForceGl {
             &fragment,
             &shader::ATTRIBUTES_TNL,
         );
+        self.compile_time
+            .set(self.compile_time.get() + started.elapsed());
         // `compile` leaves the program in use.
         // SAFETY: the caller's.
         unsafe { self.gl.use_program(None) };
@@ -2881,6 +2890,7 @@ impl Host for ToadForceGl {
             "presents": self.presents,
             "overlay_rows": self.overlay_rows,
             "framebuffers_made": self.framebuffers_made,
+            "compile_ms": self.compile_time.get().as_millis() as u64,
             "flushes": self.flushes,
             "framebuffers": self.framebuffers.len(),
             "packed_565": self.packed,
