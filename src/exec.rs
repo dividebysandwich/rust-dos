@@ -1712,8 +1712,10 @@ fn locate(cpu: &mut Cpu, fetch: &mut Fetch, eip: u32, lin_ip: u32, cs_limit: u32
 }
 
 /// Whether the bytes at `phys_ip` are those of an emulator service trap
-/// (FE /7 with a register operand), which no block starts with: programs
-/// that poll the keyboard through the BIOS get here millions of times.
+/// (FE /7 with a register operand): programs that poll the keyboard
+/// through the BIOS get here millions of times. No block starts with one,
+/// but for the built-in Windows's in a 32-bit program's code
+/// (`dynrec::trap_for_interpreter`).
 #[inline(always)]
 pub(crate) fn is_service_trap(ram: &[u8], phys_ip: usize) -> bool {
     matches!(ram.get(phys_ip..phys_ip + 2), Some(&[0xFE, 0x38..=0x3B | crate::win32::TRAP]))

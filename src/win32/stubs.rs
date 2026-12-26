@@ -18,8 +18,9 @@
 //! A few functions are x86 code instead (`Conv::Code`), as Windows has
 //! them: the code goes after the stubs and vtables, the export points at
 //! it, and the function's stub jumps to it. Called many times a frame, a
-//! trap leaves translated code for the interpreter on every call, where
-//! code of the DLL's own is translated with the program's.
+//! trap runs Rust code that reads its arguments and checks what changed on
+//! every call (`dynrec::helpers::win32_call`), where code of the DLL's own
+//! is translated with the program's.
 
 use super::{API_BITS, MAX_APIS, MAX_DLLS, TRAP_LEN};
 use crate::cpu::Cpu;

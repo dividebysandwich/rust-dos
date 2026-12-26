@@ -13,7 +13,9 @@
 //! may change what the execution loop checks between instructions:
 //! whether an interrupt can be delivered, the mode, CS, SS, the page
 //! tables or CR0, I/O ports (and with them the timer deadline), or where
-//! execution goes on.
+//! execution goes on. A trap into the built-in Windows is an instruction
+//! of a 32-bit program's block (`win32_trap`), which stops after it only
+//! where the function changed any of these (`helpers::win32_call`).
 
 use iced_x86::{
     Decoder, DecoderError, DecoderOptions, FlowControl, Instruction, InstructionInfoFactory,
