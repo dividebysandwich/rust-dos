@@ -8045,6 +8045,431 @@ fn retained_lamp(
     c.com(a, l, RM_LAMP, 12, &[Arg::Val(LIGHT)])
 }
 
+/// Windows 98 SE, fixtures/probe-d3drm-user: Render and Tick call the
+/// function of each of the program's own visuals, in the order that the
+/// frame has them, first to ask whether it can be seen and then to draw it.
+/// The function gets the program's viewport. One that says no isn't called
+/// again, and the mesh between them is drawn all the same.
+#[test]
+fn retained_user_visuals_are_called_in_turn_like_windows() {
+    const FIRST: u32 = 0x70;
+    const SECOND: u32 = 0x74;
+    const NONE: u32 = 0x78;
+    const IMMEDIATE: u32 = 0x7c;
+    const COUNT: u32 = 0x80;
+    const SEEN: u32 = 0x84;
+    const FUNCTION: u32 = 0x88;
+    const VIEWPORT: u32 = 0xa00;
+    const LOG: u32 = 0xb00;
+    const BAD_VALUE: u32 = 0x8876_0316;
+    let mut count = 0;
+    let (exe, base) = retained_program(|a, l, c| {
+        // int function(visual, arg, reason, device, viewport), in cdecl.
+        let mut after = a.create_label();
+        let mut no = a.create_label();
+        // The call leaves the function's address on the stack.
+        a.call(after)?;
+        a.mov(ecx, dword_ptr(l.at(COUNT)))?;
+        a.mov(edx, dword_ptr(esp + 8))?;
+        a.shl(edx, 8)?;
+        a.or(edx, dword_ptr(esp + 12))?;
+        a.shl(edx, 1)?;
+        a.mov(eax, dword_ptr(esp + 20))?;
+        a.cmp(eax, dword_ptr(l.at(RM_PORT)))?;
+        a.sete(al)?;
+        a.movzx(eax, al)?;
+        a.or(edx, eax)?;
+        a.mov(dword_ptr(ecx * 4 + l.at(LOG)), edx)?;
+        a.inc(dword_ptr(l.at(COUNT)))?;
+        a.xor(eax, eax)?;
+        a.cmp(dword_ptr(esp + 12), 0)?;
+        a.jne(no)?;
+        // The second one can't be seen.
+        a.cmp(dword_ptr(esp + 8), 1)?;
+        a.jne(no)?;
+        a.inc(eax)?;
+        a.set_label(&mut no)?;
+        a.ret()?;
+        a.set_label(&mut after)?;
+        a.pop(esi)?;
+        a.mov(dword_ptr(l.at(FUNCTION)), esi)?;
+
+        retained_scene(a, l, c)?;
+        c.com(a, l, RM_SCENE, 41, &[Arg::Val(RM_MESH)])?;
+        let make = |a: &mut CodeAssembler, c: &mut Calls, arg, out| {
+            let args = [Arg::Val(FUNCTION), Arg::I(arg), Arg::At(out)];
+            c.com(a, l, ROOT2, 22, &args)
+        };
+        make(a, c, 1, FIRST)?;
+        make(a, c, 2, SECOND)?;
+        c.com(a, l, ROOT2, 22, &[Arg::I(0), Arg::I(0), Arg::At(NONE)])?;
+        for visual in [FIRST, RM_MESH, SECOND] {
+            c.com(a, l, RM_SCENE, 18, &[Arg::Val(visual)])?;
+        }
+        retained_lamp(a, l, c, 0)?;
+        retained_look(a, l, c, SEEN)?;
+        c.com(a, l, ROOT2, 34, &[Arg::I(1f32.to_bits())])?;
+        c.com(a, l, RM_PORT, 38, &[Arg::At(IMMEDIATE)])?;
+        // IDirect3DViewport::GetViewport.
+        a.mov(dword_ptr(l.at(VIEWPORT)), 44)?;
+        c.com(a, l, IMMEDIATE, 4, &[Arg::At(VIEWPORT)])?;
+        count = c.next;
+        Ok(())
+    });
+    let mut cpu = machine("retained_user_visuals", exe);
+    run_until_done(&mut cpu, base);
+    let r = &results(&cpu, base, count)[10..];
+    let failed: Vec<u32> = r.iter().copied().filter(|&r| r != 0).collect();
+    assert_eq!(failed, [BAD_VALUE], "{r:X?}");
+    assert_eq!(peek(&cpu, base + NONE), 0);
+    // Argument, reason and whether the viewport is the program's.
+    let read = |at: u32, count: u32| -> Vec<u32> {
+        (0..count).map(|i| peek(&cpu, base + at + 4 * i)).collect()
+    };
+    let calls = read(LOG, peek(&cpu, base + COUNT));
+    let once = [0x201, 0x203, 0x401];
+    assert_eq!(calls, [once, once].concat(), "{calls:X?}");
+    assert_eq!(peek(&cpu, base + SEEN), 0xffff);
+    let area = read(VIEWPORT, 11);
+    let floats = [80f32, 80., 1., 0.5, 0., 1.].map(f32::to_bits);
+    let expected = [&[44, 0, 0, 160, 80][..], &floats].concat();
+    assert_eq!(area, expected, "{area:X?}");
+}
+
+/// Windows 98 SE, faces-win98se.txt in fixtures/probe-d3drm-builder: a face
+/// that is in a mesh builder can't be added again (88760310), its corners
+/// have the numbers of the builder's points, and a color that it gets then
+/// is the one it is drawn with, also after the program gave it up.
+#[test]
+fn retained_faces_live_in_their_builder_like_windows() {
+    const FACE: u32 = 0x70;
+    const BUILDER: u32 = 0x74;
+    const SEEN: u32 = 0x78;
+    let mut count = 0;
+    let (exe, base) = retained_program(|a, l, c| {
+        retained_scene(a, l, c)?;
+        c.com(a, l, RM_SCENE, 41, &[Arg::Val(RM_MESH)])?;
+        c.com(a, l, ROOT2, 6, &[Arg::At(BUILDER)])?;
+        c.com(a, l, ROOT2, 7, &[Arg::At(FACE)])?;
+        for corner in [[-1f32, -1., 10.], [0., 1., 10.], [1., -1., 10.]] {
+            c.com(a, l, FACE, 11, &corner.map(|v| Arg::I(v.to_bits())))?;
+        }
+        c.com(a, l, FACE, 13, &[1f32, 0., 0.].map(|v| Arg::I(v.to_bits())))?;
+        c.com(a, l, BUILDER, 22, &[Arg::Val(FACE)])?;
+        c.com(a, l, BUILDER, 22, &[Arg::Val(FACE)])?;
+        c.com(a, l, BUILDER, 45, &[])?;
+        c.com(a, l, FACE, 27, &[Arg::I(2)])?;
+        c.com(a, l, FACE, 14, &[Arg::I(0xffff_ffff)])?;
+        c.com(a, l, FACE, 2, &[])?;
+        c.com(a, l, RM_SCENE, 18, &[Arg::Val(BUILDER)])?;
+        retained_lamp(a, l, c, 0)?;
+        retained_look(a, l, c, SEEN)?;
+        count = c.next;
+        Ok(())
+    });
+    let mut cpu = machine("retained_faces", exe);
+    run_until_done(&mut cpu, base);
+    let r = &results(&cpu, base, count)[10..];
+    let other: Vec<u32> = r.iter().copied().filter(|&r| r != 0).collect();
+    assert_eq!(other, [0x8876_0310, 1, 2], "{r:X?}");
+    assert_eq!(peek(&cpu, base + SEEN), 0xffff);
+}
+
+/// Windows 98 SE, upright-win98se.txt in fixtures/probe-d3drm-user:
+/// IDirect3DRM leaves a bitmap's lowest line first, and IDirect3DRM2 puts
+/// the top one first. Adidas Power Soccer 98 loads its stadium's boards
+/// with the second, and they stood on their heads.
+#[test]
+fn retained_bitmaps_are_upright_with_the_second_version_like_windows() {
+    const ROOT: u32 = 0x40;
+    const NAME: u32 = 0x70;
+    const TEXTURE: u32 = 0x78;
+    let mut count = 0;
+    let (exe, base) = retained_program(|a, l, c| {
+        for (i, part) in [*b"B.BM", *b"P\0\0\0"].into_iter().enumerate() {
+            let at = l.at(NAME + 4 * i as u32);
+            a.mov(dword_ptr(at), u32::from_le_bytes(part) as i32)?;
+        }
+        for root in [ROOT, ROOT2] {
+            c.com(a, l, root, 23, &[Arg::At(NAME), Arg::At(TEXTURE)])?;
+            c.com(a, l, TEXTURE, 24, &[])?;
+        }
+        count = c.next;
+        Ok(())
+    });
+    let mut cpu = machine("retained_bitmaps", exe);
+    // Four by two with 8 bits, the lowest line first.
+    let mut file = b"BM".to_vec();
+    for word in [0, 0, 54 + 1024, 40, 4, 2, 0x0008_0001u32] {
+        file.extend(word.to_le_bytes());
+    }
+    file.extend([0; 24 + 1024]);
+    file.extend([1, 2, 3, 4, 5, 6, 7, 8]);
+    fs::write("target/test_win32_d3d/retained_bitmaps/B.BMP", file).unwrap();
+    run_until_done(&mut cpu, base);
+    let r = results(&cpu, base, count);
+    let [loaded, first, again, second] = r[r.len() - 4..] else {
+        unreachable!()
+    };
+    assert_eq!([loaded, again], [0, 0], "{r:X?}");
+    let lines = [first, second].map(|image| {
+        let pixels = peek(&cpu, image + 28);
+        [peek(&cpu, pixels), peek(&cpu, pixels + 4)]
+    });
+    let [low, top] = [0x0403_0201, 0x0807_0605];
+    assert_eq!(lines, [[low, top], [top, low]], "{lines:X?}");
+}
+
+/// Windows 98 SE, rest-win98se.txt in fixtures/probe-d3drm-user: Render
+/// holds the device and the viewport while a user visual's function runs, so
+/// one that gives the program's own references up gets a count of 1. Windows
+/// ends in a fault after that. rust-dos draws the mesh after it. A Tick
+/// without a viewport gives 0 (ticks-win98se.txt).
+#[test]
+fn retained_user_visuals_can_give_up_the_viewport() {
+    const VISUAL: u32 = 0x70;
+    const SEEN: u32 = 0x74;
+    const FUNCTION: u32 = 0x78;
+    const LEFT: u32 = 0x80;
+    let mut count = 0;
+    let (exe, base) = retained_program(|a, l, c| {
+        // int function(visual, arg, reason, device, viewport), in cdecl.
+        let mut after = a.create_label();
+        let mut yes = a.create_label();
+        // The call leaves the function's address on the stack.
+        a.call(after)?;
+        a.cmp(dword_ptr(esp + 12), 0)?;
+        a.je(yes)?;
+        for (i, argument) in [20, 16].into_iter().enumerate() {
+            a.mov(eax, dword_ptr(esp + argument))?;
+            a.push(eax)?;
+            a.mov(eax, dword_ptr(eax))?;
+            a.call(dword_ptr(eax + 4 * 2))?;
+            a.mov(dword_ptr(l.at(LEFT + 4 * i as u32)), eax)?;
+        }
+        a.set_label(&mut yes)?;
+        a.mov(eax, 1)?;
+        a.ret()?;
+        a.set_label(&mut after)?;
+        a.pop(esi)?;
+        a.mov(dword_ptr(l.at(FUNCTION)), esi)?;
+
+        retained_scene(a, l, c)?;
+        c.com(a, l, RM_SCENE, 41, &[Arg::Val(RM_MESH)])?;
+        let args = [Arg::Val(FUNCTION), Arg::I(1), Arg::At(VISUAL)];
+        c.com(a, l, ROOT2, 22, &args)?;
+        for visual in [VISUAL, RM_MESH] {
+            c.com(a, l, RM_SCENE, 18, &[Arg::Val(visual)])?;
+        }
+        retained_lamp(a, l, c, 0)?;
+        retained_look(a, l, c, SEEN)?;
+        c.com(a, l, DEVICE, DEV2_BEGIN_SCENE, &[])?;
+        c.com(a, l, DEVICE, DEV2_END_SCENE, &[])?;
+        c.com(a, l, ROOT2, 34, &[Arg::I(1f32.to_bits())])?;
+        count = c.next;
+        Ok(())
+    });
+    let mut cpu = machine("retained_user_releases", exe);
+    run_until_done(&mut cpu, base);
+    let r = &results(&cpu, base, count)[10..];
+    assert!(r.iter().all(|&r| r == 0), "{r:X?}");
+    assert_eq!([0, 4].map(|i| peek(&cpu, base + LEFT + i)), [1, 1]);
+    assert_eq!(peek(&cpu, base + SEEN), 0xffff);
+}
+
+/// Windows 98 SE, changes-win98se.txt in fixtures/probe-d3drm-user: Render
+/// goes through a frame's visuals by their number, so the mesh after one
+/// that takes itself away isn't drawn in this Render, but it is in the next
+/// one. A value of 1 from RENDER is no error. An error ends the Render,
+/// without the meshes and visuals after it. That the Render still gives 0 is
+/// rust-dos's own: Windows gives 88760311 after such a mesh.
+#[test]
+fn retained_user_visuals_change_the_scene_like_windows() {
+    const FIRST: u32 = 0x70;
+    const SECOND: u32 = 0x74;
+    const ANSWER: u32 = 0x78;
+    const COUNT: u32 = 0x80;
+    const SEEN: u32 = 0x84;
+    const FUNCTION: u32 = 0x88;
+    const SEEN_NEXT: u32 = 0x8c;
+    const LOG: u32 = 0xb00;
+    const DELETE_VISUAL: u32 = 41;
+    let mut count = 0;
+    let (exe, base) = retained_program(|a, l, c| {
+        // int function(visual, arg, reason, device, viewport), in cdecl.
+        let mut after = a.create_label();
+        let mut yes = a.create_label();
+        let mut second = a.create_label();
+        // The call leaves the function's address on the stack.
+        a.call(after)?;
+        a.mov(ecx, dword_ptr(l.at(COUNT)))?;
+        a.mov(edx, dword_ptr(esp + 8))?;
+        a.shl(edx, 4)?;
+        a.or(edx, dword_ptr(esp + 12))?;
+        a.mov(dword_ptr(ecx * 4 + l.at(LOG)), edx)?;
+        a.inc(dword_ptr(l.at(COUNT)))?;
+        a.cmp(dword_ptr(esp + 12), 0)?;
+        a.je(yes)?;
+        a.cmp(dword_ptr(esp + 8), 1)?;
+        a.jne(second)?;
+        // IDirect3DRMFrame::DeleteVisual(this visual).
+        a.push(dword_ptr(esp + 4))?;
+        a.mov(eax, dword_ptr(l.at(RM_SCENE)))?;
+        a.push(eax)?;
+        a.mov(eax, dword_ptr(eax))?;
+        a.call(dword_ptr(eax + 4 * DELETE_VISUAL))?;
+        a.set_label(&mut yes)?;
+        a.mov(eax, 1)?;
+        a.ret()?;
+        a.set_label(&mut second)?;
+        a.mov(eax, dword_ptr(l.at(ANSWER)))?;
+        a.ret()?;
+        a.set_label(&mut after)?;
+        a.pop(esi)?;
+        a.mov(dword_ptr(l.at(FUNCTION)), esi)?;
+
+        retained_scene(a, l, c)?;
+        c.com(a, l, RM_SCENE, DELETE_VISUAL, &[Arg::Val(RM_MESH)])?;
+        for (arg, out) in [(1, FIRST), (2, SECOND)] {
+            let args = [Arg::Val(FUNCTION), Arg::I(arg), Arg::At(out)];
+            c.com(a, l, ROOT2, 22, &args)?;
+        }
+        for visual in [FIRST, RM_MESH, SECOND, SECOND] {
+            c.com(a, l, RM_SCENE, 18, &[Arg::Val(visual)])?;
+        }
+        retained_lamp(a, l, c, 0)?;
+        a.mov(dword_ptr(l.at(ANSWER)), 1)?;
+        retained_look(a, l, c, SEEN)?;
+        a.mov(dword_ptr(l.at(ANSWER)), 0x8000_4005u32)?;
+        retained_look(a, l, c, SEEN_NEXT)?;
+        count = c.next;
+        Ok(())
+    });
+    let mut cpu = machine("retained_user_changes", exe);
+    run_until_done(&mut cpu, base);
+    let r = &results(&cpu, base, count)[10..];
+    assert!(r.iter().all(|&r| r == 0), "{r:X?}");
+    let calls: Vec<u32> = (0..peek(&cpu, base + COUNT))
+        .map(|i| peek(&cpu, base + LOG + 4 * i))
+        .collect();
+    let first = [0x10, 0x11, 0x20, 0x21, 0x20, 0x21];
+    assert_eq!(calls, [&first[..], &[0x20, 0x21]].concat(), "{calls:X?}");
+    assert_eq!(peek(&cpu, base + SEEN), 0);
+    assert_eq!(peek(&cpu, base + SEEN_NEXT), 0xffff);
+}
+
+/// A viewport still names its camera after that is gone. A Tick that took it
+/// for a scene would write a matrix's address into its freed block.
+#[test]
+fn a_retained_tick_leaves_a_camera_released_too_often() {
+    const CAMERA: u32 = 0x70;
+    const PORT: u32 = 0x74;
+    const BLOCK: u32 = 0x78;
+    const BEFORE: u32 = 0xa00;
+    const AFTER: u32 = 0xa80;
+    // A frame's five interfaces, up to its references.
+    const WORDS: u32 = 10;
+    let mut count = 0;
+    let (exe, base) = retained_program(|a, l, c| {
+        let copy = |a: &mut CodeAssembler, to: u32| -> Result<(), IcedError> {
+            a.mov(esi, dword_ptr(l.at(BLOCK)))?;
+            for i in 0..WORDS {
+                a.mov(eax, dword_ptr(esi + 4 * i))?;
+                a.mov(dword_ptr(l.at(to + 4 * i)), eax)?;
+            }
+            Ok(())
+        };
+        retained_scene(a, l, c)?;
+        c.com(a, l, ROOT2, 4, &[Arg::I(0), Arg::At(CAMERA)])?;
+        a.mov(eax, dword_ptr(l.at(CAMERA)))?;
+        a.mov(dword_ptr(l.at(BLOCK)), eax)?;
+        let mut args = vec![Arg::Val(WRAPPER), Arg::Val(CAMERA)];
+        args.extend([0, 0, 160, 80].map(Arg::I));
+        args.push(Arg::At(PORT));
+        c.com(a, l, ROOT2, 20, &args)?;
+        // The program's reference and the viewport's.
+        c.com(a, l, CAMERA, 2, &[])?;
+        c.com(a, l, CAMERA, 2, &[])?;
+        copy(a, BEFORE)?;
+        c.com(a, l, ROOT2, 34, &[Arg::I(0)])?;
+        c.com(a, l, ROOT2, 34, &[Arg::I(0)])?;
+        copy(a, AFTER)?;
+        count = c.next;
+        Ok(())
+    });
+    let mut cpu = machine("retained_gone_camera", exe);
+    run_until_done(&mut cpu, base);
+    let r = &results(&cpu, base, count)[10..];
+    let n = r.len();
+    assert_eq!(r[n - 4..], [1, 0, 0, 0], "{r:X?}");
+    let [before, after]: [Vec<u32>; 2] = [BEFORE, AFTER]
+        .map(|from| (0..WORDS).map(|i| peek(&cpu, base + from + 4 * i)).collect());
+    assert_eq!(before, after);
+}
+
+/// Windows 98 SE, rest-win98se.txt in fixtures/probe-d3drm-user: a Tick
+/// moves a scene that no viewport shows too.
+#[test]
+fn a_retained_tick_moves_every_scene_like_windows() {
+    const HIDDEN: u32 = 0x70;
+    const UNDER: u32 = 0x74;
+    const PLACE: u32 = 0xa00;
+    let mut count = 0;
+    let (exe, base) = retained_program(|a, l, c| {
+        retained_scene(a, l, c)?;
+        c.com(a, l, ROOT2, 4, &[Arg::I(0), Arg::At(HIDDEN)])?;
+        c.com(a, l, ROOT2, 4, &[Arg::Val(HIDDEN), Arg::At(UNDER)])?;
+        let velocity = [0f32, 3., 0., 0., 0.].map(|v| Arg::I(v.to_bits()));
+        c.com(a, l, UNDER, 66, &velocity)?;
+        c.com(a, l, ROOT2, 34, &[Arg::I(2f32.to_bits())])?;
+        c.com(a, l, UNDER, 24, &[Arg::I(0), Arg::At(PLACE)])?;
+        count = c.next;
+        Ok(())
+    });
+    let mut cpu = machine("retained_hidden_scene", exe);
+    run_until_done(&mut cpu, base);
+    let r = &results(&cpu, base, count)[10..];
+    assert!(r.iter().all(|&r| r == 0), "{r:X?}");
+    assert_eq!(peek(&cpu, base + PLACE), 6f32.to_bits());
+}
+
+/// Windows 98 SE, rest-win98se.txt in fixtures/probe-d3drm-user, "textured":
+/// the texture of the last mesh stays on the device after a Render, and
+/// its handle is the value of the render state for it. A mesh without a
+/// texture takes it away.
+#[test]
+fn a_retained_texture_stays_on_the_device_like_windows() {
+    const NAME: u32 = 0x70;
+    const TEXTURE: u32 = 0x78;
+    const HANDLES: u32 = 0xa00;
+    const SEEN: u32 = 0xa20;
+    const GET_RENDER_STATE: u32 = 22;
+    let mut count = 0;
+    let (exe, base) = retained_program(|a, l, c| {
+        a.mov(dword_ptr(l.at(NAME)), i32::from_le_bytes(*b"B.PP"))?;
+        a.mov(dword_ptr(l.at(NAME + 4)), i32::from_le_bytes(*b"M\0\0\0"))?;
+        retained_scene(a, l, c)?;
+        c.com(a, l, ROOT2, 23, &[Arg::At(NAME), Arg::At(TEXTURE)])?;
+        for (i, texture) in [Arg::Val(TEXTURE), Arg::I(0)].into_iter().enumerate() {
+            c.com(a, l, RM_MESH, 21, &[Arg::I(0), texture])?;
+            retained_look(a, l, c, SEEN)?;
+            let args = [Arg::I(1), Arg::At(HANDLES + 4 * i as u32)];
+            c.com(a, l, DEVICE, GET_RENDER_STATE, &args)?;
+        }
+        count = c.next;
+        Ok(())
+    });
+    let mut cpu = machine("retained_last_texture", exe);
+    let mut file = b"P6\n8 8\n255\n".to_vec();
+    file.extend([200; 192]);
+    fs::write("target/test_win32_d3d/retained_last_texture/B.PPM", file).unwrap();
+    run_until_done(&mut cpu, base);
+    let r = &results(&cpu, base, count)[10..];
+    assert!(r.iter().all(|&r| r == 0), "{r:X?}");
+    let [textured, plain] = [0, 4].map(|i| peek(&cpu, base + HANDLES + i));
+    assert!(textured != 0 && plain == 0, "{textured:X} {plain:X}");
+}
+
 // Windows 98 SE, fixtures/probe-d3drm-objects/shine-win98se.txt, "diffuse
 // alone": ten point lights turn a group of a tenth of white nearly white.
 // They don't stop at the group's own color, as ambient ones do.
