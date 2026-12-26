@@ -395,22 +395,22 @@ fn polygon<V: std::borrow::Borrow<ScreenVertex>>(
     if state.values.z_bias == 0 {
         return;
     }
-    // The bias is the triangle's own, also for its edges and corners.
-    let slope = Prim::slope(corners);
+    // The bias is the triangle's own, also for its edges and corners. A
+    // triangle that queued nothing needs none.
     match queue {
-        Queue::Software(prims) => {
-            let bias = state.bias(slope);
+        Queue::Software(prims) if prims.len() > queued => {
+            let bias = state.bias(Prim::slope(corners));
             prims[queued..].iter_mut().for_each(|p| p.bias = bias);
         }
         // The host takes the part of the slope from what it fills by
         // itself, and would take that of a line's squares here.
-        Queue::Host(vertices, _) if matches!(shape.fill, 1 | 2) => {
-            let share = (state.bias_factor() as f64 * slope) as f32;
+        Queue::Host(vertices, _) if matches!(shape.fill, 1 | 2) && vertices.len() > queued => {
+            let share = (state.bias_factor() as f64 * Prim::slope(corners)) as f32;
             for v in &mut vertices[queued..] {
                 v.place[2] = v.place[2].min((v.place[2] - share).max(0.0));
             }
         }
-        Queue::Host(..) => {}
+        _ => {}
     }
 }
 

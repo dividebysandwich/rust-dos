@@ -631,8 +631,9 @@ pub struct Setup {
     /// How far D3DRENDERSTATE_ZBIAS brings a triangle drawn as its edges
     /// or its corners nearer: a depth, and how many times the triangle's
     /// slope. The pipeline takes it from those for a ToadForce, which
-    /// draws them as lines and points, and moves neither by the state. 0
-    /// and 0 for the other cards and for filled triangles.
+    /// draws them as lines and points, and moves neither by the state.
+    /// From a triangle it fills, the card takes the bias itself. 0 and 0
+    /// for the other cards.
     pub edge_bias: (f32, f32),
     pub shade: u32,
     /// What each of a processed vertex's eight slots of texture
@@ -2293,9 +2294,11 @@ fn screened(
         return area;
     }
     let nearer: Vec<ScreenVertex>;
-    let screens = match setup.edge_bias {
-        (0.0, 0.0) => screens,
-        (depth, factor) => {
+    let screens = match setup.fill {
+        // Every other value fills the triangle, 0 too, and the card takes
+        // the bias from one it fills.
+        FILL_POINT | FILL_WIREFRAME if setup.edge_bias != (0.0, 0.0) => {
+            let (depth, factor) = setup.edge_bias;
             let by = depth + factor * slope(screens);
             let moved = |v: &ScreenVertex| ScreenVertex {
                 z: v.z.min((v.z - by).max(0.0)),
@@ -2304,6 +2307,7 @@ fn screened(
             nearer = screens.iter().map(moved).collect();
             &nearer[..]
         }
+        _ => screens,
     };
     match setup.fill {
         FILL_POINT => {
@@ -2418,6 +2422,17 @@ mod tests {
             &mut r,
         );
         assert_eq!(r.lines[0].map(|v| v.z), [0.5, 0.5 + 16.0 / 1024.0]);
+        // A fill mode that is none of Direct3D's fills the triangle, and
+        // the card takes the bias from it: here it would come off twice.
+        let filled = Setup { fill: 0, ..setup };
+        let mut r = Recorder::default();
+        draw(
+            &filled,
+            &verts,
+            &assemble(TRIANGLELIST, &[0, 1, 2]).unwrap(),
+            &mut r,
+        );
+        assert_eq!(r.triangles[0].map(|v| v.z), verts.map(|v| v.clip[2]));
     }
 
     #[derive(Default)]

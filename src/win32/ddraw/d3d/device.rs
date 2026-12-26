@@ -205,10 +205,11 @@ pub struct Drawn {
     pub handles: Vec<Handle>,
     /// What OpenGL (`win32::opengl32`) draws with that Direct3D 7
     /// hasn't: the scissor box (left, top, right, bottom on the
-    /// target), the depth bias in steps of the 16-bit depth buffer, and
-    /// whether the color buffer is left as it is (glColorMask), for a
-    /// card that writes all of a color or none of it. A card that masks
-    /// each channel takes OpenGL's mask from RS_COLORWRITEENABLE.
+    /// target), the depth bias in steps of the 16-bit depth buffer (above
+    /// 0 away from the eye, where RS_ZBIAS goes towards it), and whether
+    /// the color buffer is left as it is (glColorMask), for a card that
+    /// writes all of a color or none of it. A card that masks each channel
+    /// takes OpenGL's mask from RS_COLORWRITEENABLE.
     pub scissor: Option<[u32; 4]>,
     pub depth_bias: i16,
     pub color_off: bool,

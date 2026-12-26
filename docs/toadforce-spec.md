@@ -1573,21 +1573,20 @@ Direct3D 9's reference rasteriser).
 
 **Depth and stencil.** Depth is kept as 16 bits in a `D16` buffer and 24
 bits in the others, where it is in bits 8 to 31 of a pixel and the stencil
-value in bits 0 to 7. A fragment's depth is z times the largest value,
-rounded to nearest, less what `ZBIAS` takes off a triangle's ("Render
-states"), and not below 0. (Direct3D 7's software rasteriser cuts the
-fraction off, which puts a z of 0.5 one step nearer than half the range; the
-nearest value is within half a step of z everywhere.)
-The depth test compares it with the pixel's by `ZFUNC` and passes always
-with `ZENABLE` 0 or no depth buffer; with the test on, a fragment whose z is
-outside 0 to 1 is dropped before both tests ("Values at a pixel"). The
-stencil test, with `STENCILENABLE` and a `D24S8` buffer, compares
-`STENCILREF` with the pixel's stencil value by `STENCILFUNC`, both under
-`STENCILMASK`. The stencil value then changes by `STENCILFAIL` when the
-stencil test fails, `STENCILZFAIL` when it passes and the depth test fails,
-and `STENCILPASS` when both pass, in the bits `STENCILWRITEMASK` names. A
-fragment that passes both is drawn, and writes its depth with
-`ZWRITEENABLE`.
+value in bits 0 to 7. A fragment's depth is z times the largest value, less
+what `ZBIAS` takes off a triangle's ("Render states"), rounded to nearest
+and not below 0. (Direct3D 7's software rasteriser cuts the fraction off,
+which puts a z of 0.5 one step nearer than half the range; the nearest value
+is within half a step of z everywhere.) The depth test compares it with the
+pixel's by `ZFUNC` and passes always with `ZENABLE` 0 or no depth buffer;
+with the test on, a fragment whose z is outside 0 to 1 is dropped before
+both tests ("Values at a pixel"). The stencil test, with `STENCILENABLE` and
+a `D24S8` buffer, compares `STENCILREF` with the pixel's stencil value by
+`STENCILFUNC`, both under `STENCILMASK`. The stencil value then changes by
+`STENCILFAIL` when the stencil test fails, `STENCILZFAIL` when it passes and
+the depth test fails, and `STENCILPASS` when both pass, in the bits
+`STENCILWRITEMASK` names. A fragment that passes both is drawn, and writes
+its depth with `ZWRITEENABLE`.
 
 **Textures.** A coordinate of 0 is a texture's left or top edge and 1 its
 right or bottom edge, so a texel's centre is half a texel in. A stage's
@@ -1816,17 +1815,17 @@ has the state. 256 to 261 are the card's own.
   "Blending" says what each is.
 - `ZBIAS` brings triangles nearer, and leaves lines and points where they
   are. With a bias of n, a triangle's fragments are nearer by n steps of the
-  depth buffer and n / 4 of the triangle's slope, together rounded to whole
-  steps. The slope is the larger of `abs(dz/dx)` and `abs(dz/dy)`, the
-  changes of its depth from a pixel to the next across and down. That of a
-  triangle the planes cut is the largest piece's, and one with no area has
-  none. A triangle drawn as its edges or its corners (`FILLMODE`) takes its
-  bias with it. This is what a GPU of today does through its driver
-  (`fixtures/probe-d3d7-zbias`), and the rule is the one Direct3D 9
-  documents for the states that replaced this one, which gives them no fixed
-  numbers. Direct3D 7 leaves the scale to the driver, and its software
-  rasteriser ignores the state (measured, with 16 and with 24 bits of
-  depth). What a GeForce4's driver did in its time isn't known here.
+  depth buffer and n / 4 of the triangle's slope, both taken off before the
+  depth is rounded to a step. The slope is the larger of `abs(dz/dx)` and
+  `abs(dz/dy)`, the changes of its depth from a pixel to the next across and
+  down. That of a triangle the planes cut is the largest piece's, and one
+  with no area has none. A triangle drawn as its edges or its corners
+  (`FILLMODE`) takes its bias with it. This is what a GPU of today does
+  through its driver (`fixtures/probe-d3d7-zbias`), and the rule is the one
+  Direct3D 9 documents for the states that replaced this one, which gives
+  them no fixed numbers. Direct3D 7 leaves the scale to the driver, and its
+  software rasteriser ignores the state (measured, with 16 and with 24 bits
+  of depth). What a GeForce4's driver did in its time isn't known here.
 - `WRAP0` to `WRAP7` have bit 0 for a set's first coordinate to bit 3
   for its fourth ("Wrapping").
 - `PIXEL_CENTRE`: 0 puts pixel centres at whole coordinates (Direct3D

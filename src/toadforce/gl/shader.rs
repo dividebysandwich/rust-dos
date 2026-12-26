@@ -75,11 +75,11 @@ pub const ATTRIBUTES_TNL: [(u32, &str); 4 + SLOTS] = [
 /// perspective correction, as `setup.rs` does; depth goes linearly
 /// over the screen there, which the host's own depth does.
 ///
-/// The depth bias is taken from the depth here, as a part of the
-/// buffer's range, and the host rounds the result to the buffer's
-/// steps: the steps `span.rs` takes from the rounded depth. The host's
-/// own polygon offset counts in a unit of the host's choosing, which
-/// isn't a step of a 16-bit buffer on every host.
+/// The steps of the depth bias are taken from the depth here, as a part
+/// of the buffer's range, and the host rounds the result to the buffer's
+/// steps, as `span.rs` does. The host's own polygon offset counts in a
+/// unit of the host's choosing, which isn't a step of a 16-bit buffer on
+/// every host.
 pub const VERTEX: &str = "
 uniform vec2 u_scale;
 uniform float u_bias;

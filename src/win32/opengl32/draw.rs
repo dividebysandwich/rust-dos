@@ -534,8 +534,11 @@ fn applied_in(
         stages.push((s, TSS_ALPHAOP, TOP_DISABLE));
     }
 
-    // Polygon offset: the units, and the factor as if the slope were
-    // one step, as the card adds one bias to a whole triangle.
+    // Polygon offset in one number, which is all the device has for it:
+    // the units, and the factor as if the slope were one step. A
+    // ToadForce takes a number below 0 as a `ZBIAS`, which has a part of
+    // the slope of its own (`DrawState::bias`), so units alone bring a
+    // steep triangle nearer there than OpenGL does.
     let depth_bias = if on(CAP_POLYGON_OFFSET_FILL) {
         (c.offset[0] + c.offset[1]).round().clamp(-32768.0, 32767.0) as i16
     } else {

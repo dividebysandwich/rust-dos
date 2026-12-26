@@ -1087,15 +1087,18 @@ pub fn depth_value(format: Format, z: f32) -> u32 {
 /// times at most 24 of the steps), and so is that plus a half for
 /// every product of a half and above, while a product below a half
 /// stays below 1 when a half is added.
+///
+/// `bias` steps come off the depth before it is rounded, so a part of a
+/// step counts. A depth below 0 is 0, as the cast gives it.
 #[inline]
-pub fn depth_value_unit(format: Format, z: f32) -> u32 {
+pub fn depth_value_unit(format: Format, z: f32, bias: f64) -> u32 {
     debug_assert!((0.0..=1.0).contains(&z));
     let steps = if format == Format::D16 {
         0xFFFF
     } else {
         0xFF_FFFF
     };
-    (z as f64 * steps as f64 + 0.5) as u32
+    (z as f64 * steps as f64 + 0.5 - bias) as u32
 }
 
 /// What `CLEAR` writes to a pixel of a depth buffer of `format`, and

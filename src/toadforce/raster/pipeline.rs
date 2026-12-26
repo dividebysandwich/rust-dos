@@ -272,20 +272,14 @@ impl DrawState {
         self.bias_steps().0 as f32 / 4.0
     }
 
-    /// What a triangle's pixels have taken from their depth values,
-    /// where its depth changes by `slope` of the buffer's range from a
-    /// pixel to the next (`setup::Prim::slope`). In whole steps, and at
-    /// most the range, so a triangle too steep for either comes to the
-    /// front of it. A slope that is no number counts as none.
-    pub fn bias(&self, slope: f64) -> u32 {
+    /// What a triangle's pixels have taken from their depths, in steps
+    /// of the depth buffer, where the triangle's depth changes by `slope`
+    /// of the buffer's range from a pixel to the next
+    /// (`setup::Prim::slope`). It needn't be whole: a pixel's depth is
+    /// rounded after it (`fixtures/probe-d3d7-zbias`, with 16 bits).
+    pub fn bias(&self, slope: f64) -> f64 {
         let (steps, most) = self.bias_steps();
-        let more = (self.bias_factor() as f64 * slope * most as f64).round();
-        let bias = steps.saturating_add(more as u32).min(most);
-        // Where a pixel has its depth, as `z_bias`.
-        match self.target.depth.map(|d| d.format) {
-            Some(Format::D16) => bias,
-            _ => bias << 8,
-        }
+        steps as f64 + self.bias_factor() as f64 * slope * most as f64
     }
 }
 

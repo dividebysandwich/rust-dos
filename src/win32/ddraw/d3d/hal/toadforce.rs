@@ -3109,6 +3109,29 @@ mod tests {
         assert_eq!(checked(src_blend, u32::MAX), src_blend.reset);
     }
 
+    /// OpenGL's polygon offset is above 0 away from the eye, and `ZBIAS`
+    /// towards it: an offset below 0 brings a decal nearer, and one above 0
+    /// brings nothing nearer.
+    #[test]
+    fn a_polygon_offset_below_0_is_a_zbias_and_one_above_0_is_none() {
+        let zbias = states::render(states::RS_ZBIAS).unwrap();
+        for (state, offset, card) in [
+            (0, -3, 3),
+            (0, 3, 0),
+            (0, -4000, 16),
+            (0, i16::MIN, 16),
+            (0, i16::MAX, 0),
+            (2, 0, 2),
+            (u32::MAX, 0, 16),
+        ] {
+            let mut d = Device::new(7, 0, 0, 0, 2);
+            d.set_state(states::RS_ZBIAS, state);
+            d.depth_bias = offset;
+            let value = render_value(&d, zbias, &Setup::default(), None, false, None);
+            assert_eq!(value, card, "ZBIAS {state}, offset {offset}");
+        }
+    }
+
     /// The triangles the commands in `words` draw, each as its
     /// vertices' x coordinates, which number the vertices here.
     fn triangles(words: &[u32]) -> Vec<[u32; 3]> {

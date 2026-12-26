@@ -341,7 +341,7 @@ impl<'a> Ctx<'a> {
             }
             // A depth that is no number is the nearest.
             let z = if z.is_nan() { 0.0 } else { z.clamp(0.0, 1.0) };
-            let new = (depth_value_unit(d.format, z) << shift).saturating_sub(p.bias) & z_mask;
+            let new = depth_value_unit(d.format, z, p.bias) << shift;
             let old = self.mem.pixel(at, bytes);
             let z_passes = combine::compare(func, new, old & z_mask);
             let mut out = old;

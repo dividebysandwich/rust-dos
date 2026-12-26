@@ -613,7 +613,11 @@ fn the_depth_tests_rounding_is_depth_values() {
     for (format, steps) in [(Format::D16, 0xFFFFu32), (Format::D24S8, 0xFF_FFFF)] {
         let check = |z: f32| {
             if (0.0..=1.0).contains(&z) {
-                assert_eq!(depth_value_unit(format, z), depth_value(format, z), "{format:?} {z:e}");
+                assert_eq!(
+                    depth_value_unit(format, z, 0.0),
+                    depth_value(format, z),
+                    "{format:?} {z:e}"
+                );
             }
         };
         for k in 0..steps {

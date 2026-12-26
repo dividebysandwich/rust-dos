@@ -356,13 +356,19 @@ fn the_depth_test_keeps_the_nearer_fragment() {
     assert_eq!((rig.px(1, 1), rig.depth(1, 1)), (0x11, 0x3FFD));
 }
 
-/// How many steps nearer a depth bias of `bias` draws the pixel at (8, 8)
-/// in a buffer of `depth`, where the depth changes by `slope` (across and
-/// down, in 1 / 2^24 of the range a pixel). `kind` is a triangle (0), a
-/// line (1), a point (2), and a triangle's edge (3) and corner (4).
+/// `nearer_at` a depth of half the range.
 fn nearer_by(depth: Format, bias: u32, slope: (f32, f32), kind: u32) -> i64 {
+    nearer_at(0.0, depth, bias, slope, kind)
+}
+
+/// How many steps nearer a depth bias of `bias` draws the pixel at (8, 8)
+/// in a buffer of `depth`, where the depth is half the range and `past`,
+/// and changes by `slope` across and down, all in 1 / 2^24 of the range.
+/// `kind` is a triangle (0), a line (1), a point (2), and a triangle's
+/// edge (3) and corner (4).
+fn nearer_at(past: f32, depth: Format, bias: u32, slope: (f32, f32), kind: u32) -> i64 {
     let at = |x: f32, y: f32| {
-        let z = 0.5 + ((x - 8.0) * slope.0 + (y - 8.0) * slope.1) / 16777216.0;
+        let z = 0.5 + (past + (x - 8.0) * slope.0 + (y - 8.0) * slope.1) / 16777216.0;
         vertex_z(x, y, z, 0xFF00_00AA, 0.0, 0.0)
     };
     let (primitive, fill, vertices) = match kind {
@@ -432,6 +438,18 @@ fn a_depth_bias_goes_by_the_triangles_slope() {
         let got = nearer_by(Format::D24S8, 4, (4096.0, 1024.0), kind);
         assert!((got - steps).abs() <= 1, "kind {kind}: {got}");
     }
+}
+
+/// A depth bias comes off the depth before that is rounded, so a part of a
+/// step isn't lost: the probe's triangles with a slope of 64 / 2^24 are
+/// 4.25 steps of 16 bits nearer with a `ZBIAS` of 4. A quarter of the
+/// depths go 5 steps, and the others 4.
+#[test]
+fn a_depth_bias_keeps_its_part_of_a_step() {
+    let steps: Vec<i64> = (0..16)
+        .map(|k| nearer_at(16.0 * k as f32 + 8.0, Format::D16, 4, (64.0, 0.0), 0))
+        .collect();
+    assert_eq!(steps, [[5; 4], [4; 4], [4; 4], [4; 4]].concat());
 }
 
 /// A screen vertex's depth is the program's own, and nothing cuts a
