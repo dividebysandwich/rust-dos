@@ -534,6 +534,8 @@ static void left(void) {
   verbose = 1;
   frame("the one after it");
 }
+/* states.c has a WinMain of its own. */
+#ifndef PARTS
 int WINAPI WinMain(HINSTANCE a, HINSTANCE b, LPSTR c, int d) {
   HRESULT (WINAPI *make)(IDirect3DRM **);
   HRESULT hr;
@@ -557,3 +559,4 @@ int WINAPI WinMain(HINSTANCE a, HINSTANCE b, LPSTR c, int d) {
   line("done");
   ExitProcess(0);
 }
+#endif

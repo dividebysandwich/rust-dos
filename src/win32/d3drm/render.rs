@@ -440,6 +440,12 @@ impl Scene {
     /// Draw the meshes and textures of `range`.
     fn draw(&self, cpu: &mut Cpu, range: std::ops::Range<usize>) {
         let (view, shown) = (&self.view, &self.shown[range]);
+        if shown.is_empty() {
+            return;
+        }
+        for (state, value) in STATES {
+            set_state(cpu, view.device, state, value);
+        }
         let clip = leaves_out(cpu, view).then(|| pipeline::multiply(&view.view, &view.projection));
         let seen = seen(cpu, clip.as_ref(), shown);
         for (shown, seen) in shown.iter().zip(seen) {
@@ -470,6 +476,8 @@ impl Scene {
             }
             swap(cpu, &mut group);
         }
+        // Also after a frame that is drawn without it.
+        set_state(cpu, view.device, d3d::RS_ZENABLE, 1);
     }
 
     /// Clear for a Tick: where the last one drew and where this one will.
@@ -684,16 +692,10 @@ crate::state_fields!(Saved {
     in_scene
 });
 
-/// The render states that every render leaves on the device, as the
-/// probe's log has them.
-const STATES: [(u32, u32); 6] = [
-    (d3d::RS_ZENABLE, 1),
-    (d3d::RS_ZWRITEENABLE, 1),
-    (d3d::RS_TEXTUREMAPBLEND, 2),
-    (d3d::RS_CULLMODE, 3),
-    (d3d::RS_ZFUNC, 4),
-    (d3d::RS_FOGENABLE, 0),
-];
+/// The states that a mesh sets besides those of its group (`prepare`). The
+/// cull mode and the texture's blend are the program's: a render never sets
+/// them (states-win98se.txt in fixtures/probe-d3drm-user).
+const STATES: [(u32, u32); 2] = [(d3d::RS_ZWRITEENABLE, 1), (d3d::RS_ZFUNC, 4)];
 const RS_ALPHABLEND: u32 = 27;
 const RS_COLORKEY: u32 = 41;
 
@@ -717,16 +719,7 @@ fn begin(cpu: &mut Cpu, view: &View) -> Option<Saved> {
     if saved.texture != 0 {
         ddraw::add_ref(cpu, saved.texture);
     }
-    set_up(cpu, view);
-    Some(saved)
-}
-
-/// Give the device what a render draws with: at its start, and after each
-/// of the program's functions.
-fn set_up(cpu: &mut Cpu, view: &View) {
-    for (state, value) in STATES {
-        set_state(cpu, view.device, state, value);
-    }
+    set_state(cpu, view.device, d3d::RS_FOGENABLE, 0);
     // Only this mode sets the factors. In the others see-through groups go
     // by those the device has: the program's, those of an earlier mode, or
     // a new device's, which draw them solid (modes-win98se.txt in
@@ -742,6 +735,15 @@ fn set_up(cpu: &mut Cpu, view: &View) {
         // though, and then the fog goes by its own numbers.
         set_state(cpu, view.device, d3d::RS_FOGVERTEXMODE, pipeline::FOG_NONE);
     }
+    set_up(cpu, view);
+    Some(saved)
+}
+
+/// Give the device the viewport and the matrices that a render draws with:
+/// at its start, and after each of the program's functions. What such a
+/// function leaves of the fog and the other states counts for the rest of
+/// the render, but for those that each mesh sets.
+fn set_up(cpu: &mut Cpu, view: &View) {
     let Some(d) = d3d::get(cpu, view.device) else {
         return;
     };
@@ -768,8 +770,6 @@ fn end(cpu: &mut Cpu, view: &View, saved: Option<Saved>) {
     if view.fog.is_some() {
         set_state(cpu, view.device, d3d::RS_FOGVERTEXMODE, saved.fog_mode);
     }
-    // Also after a frame that is drawn without it.
-    set_state(cpu, view.device, d3d::RS_ZENABLE, 1);
     states::set_stage_texture(cpu, view.device, 0, saved.texture);
     if saved.texture != 0 {
         ddraw::release(cpu, saved.texture);
