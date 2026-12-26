@@ -316,6 +316,7 @@ impl MainHost<'_, '_> {
             eprintln!("[CONFIG] {}", text);
             self.cpu.bus.log_string(&format!("[CONFIG] {}", text));
             self.end_game(games::ActiveGame {
+                to_name: Vec::new(),
                 id: id.to_string(),
                 name: prepared.name,
                 saved: prepared.settings,
@@ -372,6 +373,7 @@ impl MainHost<'_, '_> {
         self.saved.show_metadata(meta, prepared.settings.known_good_notice);
         self.saved.report_sources(self.cpu, Some(id));
         *self.game = Some(ActiveGame {
+            to_name: Vec::new(),
             id: id.to_string(),
             name: prepared.name,
             saved,
@@ -1145,6 +1147,12 @@ impl Host for MainHost<'_, '_> {
             let saving = config::Saving::Profile(inherit);
             config::save(&path, &game.saved, settings, &[], home.as_deref(), saving)?;
             game.saved = settings.clone();
+            game.to_name.retain(|key| !inherit.contains(key));
+            if !game.to_name.is_empty() {
+                config::name_defaults(&path, settings, &game.to_name)?;
+                // Only now: a write that fails leaves them to the next save.
+                game.to_name.clear();
+            }
             return Ok(());
         }
         save_config(self.cpu, self.saved, settings)
@@ -1152,6 +1160,12 @@ impl Host for MainHost<'_, '_> {
 
     fn almanac_answer(&mut self, answer: config_ui::AlmanacAnswer) {
         *self.almanac_said = Some(answer);
+    }
+
+    fn name_in_profile(&mut self, keys: &[config::SettingKey]) {
+        if let Some(game) = &mut self.game {
+            game.to_name.extend_from_slice(keys);
+        }
     }
 
     fn settings_chosen(&mut self, keys: &[config::SettingKey]) {

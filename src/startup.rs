@@ -719,6 +719,15 @@ pub(crate) fn apply_args(settings: &mut Settings, args: &Args) -> Result<(), Str
     if let Some(identity) = args.toadforce_identity {
         settings.toadforce_identity = identity;
     }
+    // Chosen also where they equal the default (`--cycles auto`), which a
+    // report to the almanac says.
+    let given = [
+        (args.cycles.is_some(), ("emulator", "cycles")),
+        (args.core.is_some(), ("emulator", "core")),
+        (args.fps_cap.is_some(), ("emulator", "fps_cap")),
+    ];
+    let given = given.into_iter().filter_map(|(is, key)| is.then_some(key));
+    settings.choose(&given.collect::<Vec<_>>());
     Ok(())
 }
 
@@ -1285,6 +1294,18 @@ mod tests {
         assert_eq!(args(&["--fullscreen"]).fullscreen_choice(), Some(true));
         assert_eq!(args(&["--windowed"]).fullscreen_choice(), Some(false));
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// `--cycles auto` over a file's `cycles=3000`: a report has it, though
+    /// it is the default.
+    #[test]
+    fn an_option_that_equals_the_default_is_chosen() {
+        let file = crate::config::parse("[emulator]\ncycles=3000\n", Path::new(""), None);
+        let mut settings = Settings::from_config(&file);
+        apply_args(&mut settings, &args(&["--cycles", "auto"])).unwrap();
+        let sent = rust_dos::almanac::report_settings(&settings, None);
+        assert_eq!(sent["emulator"]["cycles"], "auto");
+        assert_eq!(sent["emulator"].len(), 1);
     }
 
     #[test]

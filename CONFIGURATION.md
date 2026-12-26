@@ -2759,8 +2759,7 @@ writes uses the new names. The `rust-dos run` option `--win32` is now
   settings window of an earlier rust-dos saved `windows_resolution=640x480`
   into the configuration file with the other settings, which keeps the
   desktop at 640x480: remove the line, or set the row to *auto*, to start at
-  800x600. The almanac leaves out a recommended 640x480 beside Windows 95:
-  reports sent it as Windows 95's default until 800x600 became the default.
+  800x600.
 * `windows_fonts` is where the built-in Windows reads the outlines of
   Arial, Times New Roman and Courier New, each regular, bold, italic and
   bold italic. `auto` (the default) reads Windows' own font files where
@@ -3030,16 +3029,22 @@ writes uses the new names. The `rust-dos run` option `--win32` is now
   game](#shipping-rust-dos-with-a-game).
 * `almanac` (*Almanac lookups* on the settings window's Emulator page)
   looks a game up in almanac.rust-dos.com as it starts, by its program
-  file's name, size and checksums, which is all that is sent. If the
-  almanac has settings for it that differ from yours, Rust-DOS asks whether
-  to use them. For a game with a [game profile](#game-profiles) they go
-  into the profile. A program started from the prompt plays with them, and
-  your own come back once it has ended; the next time it gets them without
-  asking. A moderator's blessed settings win over the ones most reports
-  chose. Only the machine's settings (CPU, memory, sound cards and the
-  like), the [frame rate cap](#frame-rate-cap) and what draws the 3D cards
-  (OpenGL or software) come from it, never drives, commands or paths. The
-  values:
+  file's name, size and checksums, which is all that is sent. If the almanac
+  has settings for it that differ from yours, Rust-DOS asks whether to use
+  them. For a game with a [game profile](#game-profiles) they go into the
+  profile. A program started from the prompt plays with them, and your own
+  come back once it has ended; the next time it gets them without asking. A
+  moderator's blessed settings win over the ones most reports chose. Only
+  the machine's settings (CPU, memory, sound cards and the like), the [frame
+  rate cap](#frame-rate-cap) and what draws the 3D cards (OpenGL or
+  software) come from it, never drives, commands or paths. What the almanac
+  doesn't name stays as your configuration has it. The display adapter, the
+  processor and the memory (`machine`, `cpu`, `memsize`) are the exception:
+  if a game's reports don't name one of them, the game starts with its
+  default, unless the game's own profile sets it. Your files keep what they
+  have. *Fetch settings from Almanac* while a game plays writes such a
+  setting into its profile as `default` when you save. Without a game it
+  leaves your own in use, and says so. The values:
   * `ask` (the default) asks before the settings are used.
   * `apply` uses them for programs from the prompt without asking, which
     counts as your yes if you choose `ask` later. Games with a profile keep
@@ -3052,18 +3057,19 @@ writes uses the new names. The `rust-dos run` option `--win32` is now
     game](#shipping-rust-dos-with-a-game).
 
   The game waits three seconds at most for the answer, and Esc or a click
-  ends the wait: the game isn't looked up again in that run then. Without
-  an answer it starts with your settings, only the log says so, and nothing
+  ends the wait: the game isn't looked up again in that run then. Without an
+  answer it starts with your settings, only the log says so, and nothing
   more is asked in that run. What was answered is kept, so a game is looked
-  up again only when one of the settings that the almanac gave has changed,
-  or a week after the almanac didn't know it. A game with [known-good
-  settings](#known-good-settings) that it still has isn't looked up, nor is
-  a program from the prompt while your configuration file has its own. A
-  game whose profile has no `[launch]` section is looked up from its second
-  start on, by the program it ran last. One whose profile only runs its
-  installer so far isn't looked up. Of a packaged game's ways to start, only
-  the default one is looked up, and none if the package's `rust-dos.conf`
-  has `almanac=off` or the older `almanac_auto=false`.
+  up again only when one of the settings that the almanac gave has changed
+  (for a program from the prompt, your own `machine`, `cpu` and `memsize`
+  count too), or a week after the almanac didn't know it. A game with
+  [known-good settings](#known-good-settings) that it still has isn't looked
+  up, nor is a program from the prompt while your configuration file has its
+  own. A game whose profile has no `[launch]` section is looked up from its
+  second start on, by the program it ran last. One whose profile only runs
+  its installer so far isn't looked up. Of a packaged game's ways to start,
+  only the default one is looked up, and none if the package's
+  `rust-dos.conf` has `almanac=off` or the older `almanac_auto=false`.
 
   Answers are kept in the `[almanac]` section of the game's profile, and for
   programs from the prompt in the file `almanac-answers` in your
@@ -6853,7 +6859,10 @@ starts. The settings sent are the ones Rust-DOS would start the game
 with: the configuration file's (or `--config`'s), the options given
 before `report` (`--cycles`, `--core`, `--fps-cap`), and with
 `--game NAME` the game profile's over them. As from the settings window,
-only the machine's settings go: no drives, paths or commands. A CD
+only the machine's settings go: no drives, paths or commands. Of these,
+the report has the ones that you, the profile or the almanac chose, and
+says that the game ran with the defaults besides ([a setting's value, its
+default, or nothing](#a-settings-value-its-default-or-nothing)). A CD
 drive's `-pregap unreadable` goes as `cd_pregap=unreadable`.
 
 ```sh
@@ -6971,17 +6980,19 @@ there gets its files even before its launcher folder is made.
 is the folder the game installs to, and with `package`, the folder's
 `rust-dos.conf`, is read before it is replaced (which takes `--force`). Its
 settings go over the almanac's, so what was set for the game by hand stays,
-and so do its `[game]` lines other than `name`, `year` and `publisher`. A
-`[launch]` section in it stays, after its `[autoexec]` lines, with
-`--installer`, `--game-folder`, `--args` and `--exit` put over it; one that
-can't be read stops `make-config`. `--game-program` replaces the section,
-except its `patch` lines and, for the same installer, its `installer_args`.
-Else its `[autoexec]` becomes a `[launch]` when it ends in the usual
-pattern: an `IF NOT EXIST` test of the game's program (its path in quotes or
-not) that runs the installer, with or without arguments, the `C:` and `CD`
-lines to the program, the program itself (or `CALL` of a batch file), and an
-optional `EXIT`. A program outside the folder that a `CD` line went to, such
-as `..\CDRUN PREH.SQZ` after `CD PREH`, gives `[launch]` that folder as its
+and so do its `[game]` lines other than `name`, `year` and `publisher`. Only
+a `machine`, `cpu` or `memsize` of `default` makes way for a value that the
+almanac, or the profile for a Windows game, has. A `[launch]` section in it
+stays, after its `[autoexec]` lines, with `--installer`, `--game-folder`,
+`--args` and `--exit` put over it; one that can't be read stops
+`make-config`. `--game-program` replaces the section, except its `patch`
+lines and, for the same installer, its `installer_args`. Else its
+`[autoexec]` becomes a `[launch]` when it ends in the usual pattern: an `IF
+NOT EXIST` test of the game's program (its path in quotes or not) that runs
+the installer, with or without arguments, the `C:` and `CD` lines to the
+program, the program itself (or `CALL` of a batch file), and an optional
+`EXIT`. A program outside the folder that a `CD` line went to, such as
+`..\CDRUN PREH.SQZ` after `CD PREH`, gives `[launch]` that folder as its
 `folder`, so the game runs where the lines ran it. The lines before that
 pattern, such as `SET TEMP=C:\`, stay in `[autoexec]`, with `--game-program`
 too. Commands that start the game in another way, from a CD's menu program,
