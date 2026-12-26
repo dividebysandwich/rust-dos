@@ -3045,7 +3045,8 @@ pub(super) fn wing_bits(cpu: &mut Cpu, bitmap: u32) -> u32 {
         return 0;
     };
     // The same one each time, also when the program freed the selector with
-    // FreeSelector, as on Windows 98 SE (fixtures/probe-win16-task-psp).
+    // FreeSelector: GetObject still gives it on Windows 98 SE
+    // (fixtures/probe-win16-task-psp).
     let made = &cpu.bus.win32.win16.wing_bitmaps;
     if let Some(b) = made.iter().find(|b| b.0 & 0xFFFF == bitmap & 0xFFFF) {
         return b.1;
@@ -3059,8 +3060,10 @@ pub(super) fn wing_bits(cpu: &mut Cpu, bitmap: u32) -> u32 {
     };
     // A block whose selector the program freed with FreeSelector is still
     // in the arena, and its end would free the selector again.
-    for i in 0..ldt::tiles(size) {
-        cpu.bus.win32.win16.arena.remove(&(ldt::index(sel) + i));
+    for index in ldt::index(sel)..ldt::index(sel) + ldt::tiles(size) {
+        if cpu.bus.win32.win16.arena.remove(&index).is_some() {
+            super::thhook::note(cpu, index);
+        }
     }
     let system = super::win16(cpu).system;
     ldt::set_block(cpu, system, sel, bits, size, ldt::ACCESS_DATA, false);
@@ -3071,12 +3074,11 @@ pub(super) fn wing_bits(cpu: &mut Cpu, bitmap: u32) -> u32 {
 
 /// GDI freed the bitmap `handle`, of `size` bytes: the selectors of its
 /// bits, if it had any, go with it, so that a later bitmap with that
-/// handle doesn't get them (#5263). They go whoever has them by then: on
-/// Windows 98 SE one that the program freed with FreeSelector, and got
-/// again from AllocSelector, was freed (fixtures/probe-win16-task-psp).
-/// The size says how many they are, as a program can change their limits.
-/// At the end of the Win16 process GDI frees what is left
-/// after the process and its global heap are gone.
+/// handle doesn't get them (#5263). On Windows 98 SE one that the program
+/// freed with FreeSelector, and got again from AllocSelector, went too
+/// (fixtures/probe-win16-task-psp). The size says how many they are, as a
+/// program can change their limits. At the end of the Win16 process GDI
+/// frees what is left after the process and its global heap are gone.
 pub(crate) fn bitmap_freed(cpu: &mut Cpu, handle: u32, size: u32) {
     let made = &mut cpu.bus.win32.win16.wing_bitmaps;
     let Some(i) = made.iter().position(|b| b.0 & 0xFFFF == handle & 0xFFFF) else {
@@ -3085,8 +3087,11 @@ pub(crate) fn bitmap_freed(cpu: &mut Cpu, handle: u32, size: u32) {
     let (_, bits) = made.remove(i);
     if super::win16_ref(cpu).is_some() {
         let sel = (bits >> 16) as u16;
+        // A block that GlobalAlloc gave the selector after FreeSelector
+        // goes as a whole, so that none is left without its selector.
+        super::global::free(cpu, sel);
         for i in 0..ldt::tiles(size) {
-            super::dpmi::free_selector(cpu, sel + i * ldt::AHINCR);
+            super::dpmi::free_unless_real(cpu, sel + i * ldt::AHINCR);
         }
         // It is still in the table in a state saved while the selectors
         // were a block of the heap (`global::mend_wing_blocks`).
@@ -3280,6 +3285,36 @@ mod tests {
     use crate::cpu::CpuFlags;
     use crate::f80::F80;
     use crate::instructions::fpu::control::{fninit, set_status_word, status_word, tag_word};
+    use crate::win32::user32::message::tests::win16_process;
+
+    /// DeleteObject frees every selector of a WinG bitmap of more than 64
+    /// KB, whatever limit the program set, and no other one. A block that
+    /// got the selector after FreeSelector goes whole.
+    #[test]
+    fn a_deleted_wing_bitmaps_selectors_go_by_its_size() {
+        const SIZE: u32 = 640 * 480;
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        win16_process(&mut cpu, &[1]);
+        let cpu = &mut cpu;
+        for limit in [0, SIZE - 1, 0xF_FFFF] {
+            let sel = super::super::dpmi::alloc_selectors(cpu, 5);
+            let next = super::super::dpmi::alloc_selectors(cpu, 1);
+            assert!(super::super::dpmi::set_limit(cpu, sel, limit));
+            cpu.bus.win32.win16.wing_bitmaps = vec![(0x40, u32::from(sel) << 16)];
+            bitmap_freed(cpu, 0x40, SIZE);
+            let left = |i: u16| cpu.bus.win32.win16.ldt.is_allocated(sel + 8 * i);
+            assert_eq!([0, 1, 2, 3, 4].map(left), [false; 5]);
+            assert!(cpu.bus.win32.win16.ldt.is_allocated(next));
+            super::super::dpmi::free_selector(cpu, next);
+        }
+
+        let block = super::super::global::create_block(cpu, 0, 0x2_0000, 64, 0, false, true);
+        let sel = super::super::global::handle_to_sel(block.unwrap());
+        cpu.bus.win32.win16.wing_bitmaps = vec![(0x40, u32::from(sel) << 16)];
+        bitmap_freed(cpu, 0x40, 64);
+        assert!(super::super::global::get(cpu, sel).is_none());
+        assert!(!cpu.bus.win32.win16.ldt.is_allocated(sel));
+    }
 
     /// What Windows 98 SE's WIN87EM did (fixtures/probe-win16-win87em).
     const WINDOWS_98: &str =

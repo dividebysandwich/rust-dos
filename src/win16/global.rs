@@ -14,6 +14,7 @@ use super::{State, resource, win16};
 use crate::cpu::{Cpu, Seg};
 use crate::dpmi::Context;
 use crate::savestate::Since;
+use crate::win32::shims::win31::gdi_heap;
 use rust_dos_ne as ne;
 
 /// GlobalAlloc's flags.
@@ -86,6 +87,13 @@ pub(super) fn arena_mut(state: &mut State, handle: u16) -> Option<&mut Arena> {
         .arena
         .get_mut(&ldt::index(sel))
         .filter(|a| a.size != 0)
+}
+
+/// Whether `sel` is one of a block's selectors, the first or a later one.
+pub fn in_block(cpu: &Cpu, sel: u16) -> bool {
+    let index = ldt::index(sel);
+    let before = cpu.bus.win32.win16.arena.range(..=index).next_back();
+    before.is_some_and(|(&first, a)| index - first < a.selectors.max(1))
 }
 
 /// The block whose handle or selector is `handle`.
@@ -546,18 +554,20 @@ pub fn free_owned(cpu: &mut Cpu, owner: u16) {
 }
 
 /// GlobalFreeAll(owner): `free_owned`, but for what the tasks run on,
-/// which are blocks of the heap here: their databases, their environments
-/// and the stack that is running. A program goes on after GlobalFreeAll(0)
+/// which are blocks of the heap here: their databases, their environments,
+/// their stacks and the views of GDI's heap (`gdi_heap`). A program goes on after GlobalFreeAll(0)
 /// on Windows 98 SE, with its database and its open files
-/// (fixtures/probe-win16-task-psp).
+/// (fixtures/probe-win16-task-psp). Keeping the others, and the PDB, is
+/// rust-dos's own choice (#5419).
 pub fn free_all(cpu: &mut Cpu, owner: u16) {
     if owner == 0 {
         return;
     }
     let state = &cpu.bus.win32.win16;
-    let mut kept = vec![ldt::index(Context::of(cpu).seg[Seg::SS as usize])];
+    let mut kept = gdi_heap::blocks(cpu);
+    kept.push(ldt::index(Context::of(cpu).seg[Seg::SS as usize]));
     for t in state.tasks.iter().filter(|t| t.exit_code.is_none()) {
-        kept.push(ldt::index(t.handle));
+        kept.extend([t.handle, t.stack16.0].map(ldt::index));
         if let Some(a) = arena(state, t.handle) {
             let environment = super::read_16(cpu, a.base + PDB_OFFSET + 0x2C);
             kept.push(ldt::index(environment));
@@ -737,8 +747,8 @@ pub fn heap_places(cpu: &Cpu) -> Vec<HeapPlace> {
 fn describe(cpu: &Cpu, a: &Arena) -> HeapItem {
     let state = &cpu.bus.win32.win16;
     let sel = handle_to_sel(a.handle);
-    // TOOLHELP gives the task for the blocks its PDB owns, whatever the
-    // low bits of the word are (fixtures/probe-win16-task-psp).
+    // TOOLHELP gives the task for the blocks its PDB owns, also when bit 0
+    // of the word is clear (fixtures/probe-win16-task-psp).
     let word = owner_word(state, a);
     let task = state
         .tasks

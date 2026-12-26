@@ -16,7 +16,7 @@ remaining task-exit case mentioned in #5263 (closed by #5261).
   `C:\PRB\TPSPCHD.EXE` via `WinExec`, waits up to 20 seconds until
   `!IsTask(chd_task)` after the child sets window property `chd_done`
   (`exited=1` in the log), claims 16 dummy
-  `GlobalAlloc(GMEM_FIXED, 32)` blocks to rule out LIFO selector reuse,
+  `GlobalAlloc(GMEM_FIXED, 32)` blocks (difference 2 below),
   and checks `GlobalSize`, `GlobalHandle`, `TOOLHELP.GlobalEntryHandle`,
   `GetObject`, `WinGGetDIBPointer`, sentinel bytes, and `DeleteObject`.
   It then runs a 3-stage check on `chd_hbm2` (`DE AD BE EF`):
@@ -134,7 +134,8 @@ remaining task-exit case mentioned in #5263 (closed by #5261).
     (diagnostic `sel_check`: `verr=0 lsl_ok=0 lsl_lim=0 gsel_lim=0
     bad_rd=1`; `pad3_alloc_postdel: ok_count=16 hit_wsel2=0`).
 - **A block's owner is the word `FarSetOwner` wrote, or the PDB of the
-  task that allocated it** (`results-ends-win98se-86box.txt`):
+  task that allocated it,** or the module for a `GMEM_DDESHARE` one
+  (`h_dde`). In `results-ends-win98se-86box.txt`:
   - `GlobalFreeAll(0)` and `GlobalFreeAll(GetCurrentPDB())` free the
     caller's plain blocks and those given to its PDB, and keep the one
     given to its task database. The task database stays: it is its own
@@ -167,16 +168,21 @@ remaining task-exit case mentioned in #5263 (closed by #5261).
 1. `chd_dibptr_postdel`: Windows 98 SE returns a pointer after
    `DeleteObject(chd_hbm)` (`nonzero=1 bi_size=40`). rust-dos returns 0,
    a choice of its own (`fixtures/probe-win16-wing-palette`).
-2. `pad3_alloc_postdel`: rust-dos gives the freed selector to one of the
-   next 16 allocations (`hit_wsel2=1`), where Windows 98 SE doesn't.
+2. `pad3_alloc_postdel`: `hit_wsel2` says whether the handle of one of the
+   next 16 allocations is the freed selector. On Windows 98 SE a fixed
+   block's handle is its selector less one
+   (`fixtures/probe-win16-globalunwire`), so the `hit_wsel` fields can't
+   be 1 there and say nothing. `selectors_reused` in the second log
+   compares the selectors themselves.
 3. `TPSEC40 compatible`: rust-dos keeps the GDI objects of a 16-bit
    program marked for Windows 4.0 (#5414).
 4. After `GlobalFreeAll(0)` or of its PDB a task keeps its PDB here, and
    its environment, which is a block of the heap here and not on Windows.
-   A choice of its own, so that DOS calls go on working.
+   A choice of its own (#5419).
 
 `GlobalFreeAll(GetCurrentTask())` isn't in the probes, since a program
 that called it didn't come back from it in a trial on Windows 98 SE.
 rust-dos keeps the task's database. What the probes don't cover either: a
 task that switched its PDB with INT 21h AH=50h, one that ends by a fault,
-and the end of a Win32 process that called 16-bit code (#5415).
+and the end of a Win32 process that called 16-bit code (#5415), and the
+neighbouring cases in #5419.
