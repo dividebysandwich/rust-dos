@@ -2435,9 +2435,10 @@ mod tests {
     /// The frames of a film between one ICM_DECOMPRESS_BEGIN and END in
     /// fixtures/probe-indeo5-transparent: masks of a part of the picture
     /// and of nothing, a key frame without a colour or without
-    /// transparency, and a palette given on the way. The three calls with no
-    /// data or with ICDECOMPRESS_NULLFRAME are left out: the DLL answers
-    /// them otherwise (#3960), and they change nothing after them here.
+    /// transparency, and a palette given on the way. The two calls with no
+    /// data are left out, and the frame that the probe sent with
+    /// ICDECOMPRESS_NULLFRAME, which the DLL decodes, goes without it here:
+    /// rust-dos answers those otherwise (#3960).
     #[test]
     fn an_indeo_5_film_with_transparency_goes_on_like_windows() {
         let results = include_str!(
@@ -2446,6 +2447,7 @@ mod tests {
         const CUBE: &str = "colour after SET_PALETTE of the cube";
         let frames = [
             ("colour", "colour"),
+            ("part, ICDECOMPRESS_NULLFRAME", "part"),
             ("null", "null"),
             ("no_colour", "no_colour"),
             ("plain", "plain"),
@@ -2486,7 +2488,7 @@ mod tests {
                 let pixels = read_pixels(cpu, bits, 64 * 64, depth);
                 // Its line has the answer and the first pixel, and each
                 // line after it rows and their runs.
-                let left_out = |l: &&str| l.contains("no data") || l.contains("NULLFRAME");
+                let left_out = |l: &&str| l.contains("no data");
                 while lines.next_if(left_out).is_some() {
                     while lines.next_if(|l| l.starts_with("    rows ")).is_some() {}
                 }
