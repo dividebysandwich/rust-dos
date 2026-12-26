@@ -3451,6 +3451,38 @@ fn direct3d_on_a_voodoo3_dithers_2x2_without_the_subtraction() {
     }
 }
 
+/// Layers that add nothing leave a dithered picture as it is on the
+/// Voodoo3, whose driver sets no dither subtraction. Read back with zeros
+/// for the low bits a 5-6-5 pixel lacks, each layer darkened it, and the
+/// clear corners of Team Apache's smoke showed as squares.
+#[test]
+fn a_layer_that_adds_nothing_darkens_nothing_on_the_voodoo3() {
+    const RS_DITHERENABLE: u32 = 26;
+    let mut steps = vec![
+        Step::State(RS_DITHERENABLE, 1),
+        Step::State(RS_ALPHABLENDENABLE, 1),
+        Step::State(RS_SRCBLEND, 5),
+        Step::State(RS_DESTBLEND, 2),
+    ];
+    for _ in 0..40 {
+        steps.push(Step::Draw(quad(0.0, 0.0, 32.0, 64.0, 0.5, 0x5500_0000)));
+    }
+    let scene = Scene {
+        api: Api::D3D7,
+        card: None,
+        clear: 0xFF88_A0D0,
+        zbuffer: None,
+        texture: None,
+        texture_alpha: false,
+        texture_system: false,
+        steps,
+    };
+    let p = draw_scene("nothing_added", &scene);
+    for (y, x) in (28..32).flat_map(|y| (12..16).map(move |x| (y, x))) {
+        assert_eq!(rgb(&p, x, y), rgb(&p, x + 32, y), "({x}, {y})");
+    }
+}
+
 #[test]
 fn vertex_fog_and_table_fog_mix_in_the_fog_color() {
     let fogged = |alpha: u32, x0: f32, x1: f32| {

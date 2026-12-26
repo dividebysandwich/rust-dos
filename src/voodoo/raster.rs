@@ -658,6 +658,12 @@ impl<'a> Row<'a> {
                 dr = ((dr << 1) + 15 - dith) >> 1;
                 dg = ((dg << 2) + 15 - dith) >> 2;
                 db = ((db << 1) + 15 - dith) >> 1;
+            } else {
+                // Without it, the missing low bits repeat the high ones.
+                // The specification says so of the texture units and the
+                // 2D engine and nothing of the blend. Zeros would have a
+                // layer that adds nothing darken a dithered picture.
+                (dr, dg, db) = (dr | dr >> 5, dg | dg >> 6, db | db >> 5);
             }
             let scale = |c: i32, f: i32| (c * f) >> 8;
             (r, g, b) = match (am >> 8) & 15 {
