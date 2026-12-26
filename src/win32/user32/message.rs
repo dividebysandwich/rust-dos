@@ -2225,6 +2225,18 @@ pub fn get_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 }
                 let flags = t.var(GET_FLAGS);
                 let remove = flags & PM_REMOVE != 0;
+                // A multimedia timer's call that came due with a window
+                // timer runs first, as at interrupt time on Windows, and
+                // what it posts comes before the WM_TIMER
+                // (fixtures/probe-timer-phase). WM_NULL lets the task make
+                // the call (`win16::queue_call16`).
+                if flags & WAITS != 0
+                    && f == Filter::default()
+                    && crate::win16::call_waits16(cpu)
+                    && user(cpu).queue_mut(tid).posted.is_empty()
+                {
+                    post_thread_message(cpu, &[tid, WM_NULL, 0, 0]);
+                }
                 let asked = asked(t);
                 let taken = take_message(cpu, tid, f, remove, asked.as_deref());
                 if t.var(GET_RETAIN) != 0 {

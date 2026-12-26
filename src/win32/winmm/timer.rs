@@ -2,7 +2,8 @@
 //! clock, and timeSetEvent's timers, which call a function of the
 //! program's or set an event once or every so many milliseconds.
 //!
-//! A timer's times are by the emulated clock, in microseconds. A
+//! A timer's times are by the emulated clock, in microseconds. The first
+//! comes at a whole millisecond, as on Windows 98 (`first_due`). A
 //! periodic timer's next time is its last one and a period, whenever
 //! the call was made, so it keeps its period without drift; one that
 //! fell behind catches up a call at a time. Timers of a process are
@@ -250,6 +251,19 @@ pub fn time_set_event16(cpu: &mut Cpu, args: &[u32], tid: u32) -> Option<u32> {
 /// The highest id a timer has: ids are 1 to FFFFh.
 const ID_MAX: u32 = 0xFFFF;
 
+/// When a timer of `delay` milliseconds set at `now` (microseconds of the
+/// machine's clock) is first due: at the start of a millisecond, the one
+/// in which timeGetTime has moved on by `delay`, wherever in its own
+/// millisecond the timer was set. So it is on Windows for Workgroups 3.11
+/// and, after timeBeginPeriod(1), on Windows 98 SE
+/// (fixtures/probe-timer-phase). Window timers can come at whole
+/// milliseconds too, and then both are due at once now and then. Bad Mojo
+/// needs that: its films end when QuickTime's work, which such a timer
+/// starts, finds a WM_TIMER waiting.
+fn first_due(now: u64, delay: u32) -> u64 {
+    (now / 1000 + u64::from(delay)) * 1000
+}
+
 /// A timer of the running process due in `delay` milliseconds that does
 /// `action`: its id, or 0 when the process's multimedia thread can't be
 /// made or every id is in use. Ids go up to FFFFh and then start again,
@@ -278,7 +292,7 @@ fn add(cpu: &mut Cpu, delay: u32, periodic: bool, action: Action) -> u32 {
         id,
         pid,
         period,
-        next: now + period,
+        next: first_due(now, delay),
         periodic,
         action,
     });

@@ -1526,6 +1526,60 @@ fn a_timers_function_is_called_by_its_task() {
     assert_eq!(exit, 1, "{log}");
 }
 
+/// A multimedia timer's call that comes due with a window timer runs
+/// first, and the message it posts is taken while the WM_TIMER waits, as
+/// on Windows 98 SE and 3.11 (fixtures/probe-timer-phase). Bad Mojo's
+/// films never ended without that. A call each millisecond posts 401h,
+/// and with `window_timers=win98` a timer of 10 ms comes every 55. The
+/// exit code is how often a WM_TIMER waited as the program had taken
+/// 401h, by the tenth.
+#[test]
+fn a_multimedia_timers_message_comes_before_a_wm_timer_due_with_it() {
+    const MESSAGE: u16 = MSG + 2;
+    let mut code = Code::new();
+    set(&mut code, SECOND, 0);
+    code.call("KERNEL", 36) // GetCurrentTask
+        .emit(&[0xA3, lo(FIRST), hi(FIRST)]); // mov [FIRST],ax
+    // SetTimer(NULL, 0, 10, NULL)
+    code.push(0).push(0).push(10).push(0).push(0).call("USER", 10);
+    let callback_at = set_timer(&mut code, 1, 1, 99); // TIME_PERIODIC
+    code.emit(&[0xBE, 10, 0]); // mov si,10
+    let next = code.here();
+    // GetMessage(&msg, NULL, 0, 0)
+    code.emit(&[0x1E]).push(MSG).push(0).push(0).push(0).call("USER", 108);
+    code.emit(&[0x81, 0x3E, lo(MESSAGE), hi(MESSAGE), 0x13, 0x01]) // cmp [MESSAGE],113h
+        .emit(&[0x75, 0x0D]) // jne to the check for 401h
+        .emit(&[0x4E]) // dec si
+        .emit(&[0x75, 0x07]) // jnz over the exit
+        .emit(&[0xA0, lo(SECOND), hi(SECOND)]) // mov al,[SECOND]
+        .exit_al();
+    let again = code.here();
+    let back = next.wrapping_sub(again + 3);
+    code.emit(&[0xE9, lo(back), hi(back)]); // jmp next
+    let to_again = |code: &Code| (again as i32 - (code.here() as i32 + 2)) as i8 as u8;
+    code.emit(&[0x81, 0x3E, lo(MESSAGE), hi(MESSAGE), 0x01, 0x04]); // cmp [MESSAGE],401h
+    let jump = to_again(&code);
+    code.emit(&[0x75, jump]); // jne again
+    // PeekMessage(&msg, NULL, WM_TIMER, WM_TIMER, PM_NOREMOVE)
+    code.emit(&[0x1E]).push(MSG).push(0).push(0x113).push(0x113).push(0);
+    code.call("USER", PEEK_MESSAGE).emit(&[0x85, 0xC0]); // test ax,ax
+    let jump = to_again(&code);
+    code.emit(&[0x74, jump]) // jz again
+        .emit(&[0xFF, 0x06, lo(SECOND), hi(SECOND)]); // inc word [SECOND]
+    let jump = to_again(&code);
+    code.emit(&[0xEB, jump]); // jmp again
+    // The timer's function: PostAppMessage(task, 401h, 0, 0).
+    let callback = code.here();
+    code.emit(&[0x36, 0xFF, 0x36, lo(FIRST), hi(FIRST)]); // push word ss:[FIRST]
+    code.push(0x401).push(0).push(0).push(0).call("USER", 116);
+    code.emit(&[0xCA, 0x10, 0x00]); // retf 10h
+    code.patch(callback_at, callback);
+    let (exit, log) = run_with("time_set_event_first", program(&code, CODE), |cpu, _| {
+        cpu.bus.win32.window_timers = rust_dos::config::WindowTimers::Win98;
+    });
+    assert!((9..=10).contains(&exit), "{exit}\n{log}");
+}
+
 const MCI_SEND_COMMAND: u16 = 701;
 
 /// The commands and flags the MCI tests send, and what they get.

@@ -654,6 +654,16 @@ fn next_ready(win32: &Win32, after: Option<At>) -> Option<At> {
     next_where(win32, after, |at| can_run(win32, at))
 }
 
+/// The thread that runs after the idle loop: of those that can, the first
+/// in order of the highest priority, as on Windows. The multimedia thread
+/// so makes a timer's call before a thread that the same millisecond woke
+/// takes its WM_TIMER (fixtures/probe-timer-phase).
+fn first_ready(win32: &Win32) -> Option<At> {
+    let first = next_ready(win32, None)?;
+    let mine = win32.processes[first.0].threads[first.1].priority;
+    higher(win32, mine).or(Some(first))
+}
+
 /// Whether the thread `at` can run: it is ready, and the Win16 lock lets
 /// it.
 fn can_run(win32: &Win32, (p, t): At) -> bool {
@@ -845,7 +855,7 @@ fn idle(cpu: &mut Cpu) {
 /// next interrupt.
 pub fn idle_trap(cpu: &mut Cpu) {
     wake(cpu);
-    match next_ready(&cpu.bus.win32, None) {
+    match first_ready(&cpu.bus.win32) {
         Some(at) => enter(cpu, at),
         None if super::dosvm::resume_idle(cpu) => {}
         None if super::dosvm::start_idle(cpu) => {}
@@ -868,7 +878,7 @@ pub fn after_interrupt(cpu: &mut Cpu, ctx: Context) {
     let now = cpu.bus.clock.now_micros();
     let win32 = &mut cpu.bus.win32;
     match current(win32) {
-        None => match next_ready(win32, None) {
+        None => match first_ready(win32) {
             Some(at) => enter(cpu, at),
             None => super::system::enter_user(cpu, &ctx),
         },

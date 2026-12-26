@@ -291,6 +291,78 @@ fn a_periodic_timer_fires_once_a_period_of_emulated_time() {
     }
 }
 
+const PLACE_START: u32 = 0x00;
+const PLACE_CALLED: u32 = 0x08;
+const PLACE_NOW: u32 = 0x10;
+
+/// A one-shot timer of 10 ms set half a millisecond after timeGetTime
+/// moved on. The exit code is the time from there to its call, in units
+/// of 119 counts of QueryPerformanceCounter's 1193180 a second, 0.1 ms.
+fn timer_place_program() -> Vec<u8> {
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.dll", &["QueryPerformanceCounter", "Sleep", "ExitProcess"]),
+        ("WINMM.dll", &["timeSetEvent", "timeGetTime"]),
+    ];
+    program(imports, &[0; 0x20], |a, l| {
+        // The callback's address in EBP, which the CALL over it pushes.
+        let mut start = a.create_label();
+        a.call(start)?;
+        a.push(l.at(PLACE_CALLED) as i32)?;
+        a.call(l.import(0))?;
+        a.ret_1(20)?;
+        a.set_label(&mut start)?;
+        a.pop(ebp)?;
+        a.call(l.import(4))?;
+        a.mov(esi, eax)?;
+        let mut same = a.create_label();
+        a.set_label(&mut same)?;
+        a.call(l.import(4))?;
+        a.cmp(eax, esi)?;
+        a.je(same)?;
+        a.push(l.at(PLACE_START) as i32)?;
+        a.call(l.import(0))?;
+        let mut early = a.create_label();
+        a.set_label(&mut early)?;
+        a.push(l.at(PLACE_NOW) as i32)?;
+        a.call(l.import(0))?;
+        a.mov(eax, dword_ptr(l.at(PLACE_NOW)))?;
+        a.sub(eax, dword_ptr(l.at(PLACE_START)))?;
+        a.cmp(eax, 597)?;
+        a.jb(early)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(ebp)?;
+        a.push(1)?;
+        a.push(10)?;
+        a.call(l.import(3))?;
+        call(a, l.import(1), &[50])?;
+        a.mov(eax, dword_ptr(l.at(PLACE_CALLED)))?;
+        a.sub(eax, dword_ptr(l.at(PLACE_START)))?;
+        a.xor(edx, edx)?;
+        a.mov(ecx, 119)?;
+        a.div(ecx)?;
+        a.push(eax)?;
+        a.call(l.import(2))?;
+        a.int3()
+    })
+}
+
+/// timeSetEvent's calls come at the start of a millisecond, as on Windows
+/// 98 SE and 3.11 (fixtures/probe-timer-phase), and not the delay after
+/// the moment the timer was set, half a millisecond later here. Bad
+/// Mojo's films never ended when they came in the middle of one.
+#[test]
+fn a_multimedia_timer_comes_as_a_millisecond_starts() {
+    for core in CORES {
+        let mut cpu = machine("timer_place", core, &[("T.EXE", timer_place_program())], |_| {});
+        run_to_exit(&mut cpu, 20_000, |_| {});
+        // The spin that sees the first millisecond start and the switch to
+        // the timer's thread take some of the time: 0.3 ms at most.
+        let code = cpu.errorlevel;
+        assert!((97..=103).contains(&code), "{core:?}: {code} tenths of a millisecond");
+    }
+}
+
 const SPIN_FLAG: u32 = 0x00;
 const SPIN_START: u32 = 0x04;
 const SPIN_TICKS: u32 = 0x08;
