@@ -67,21 +67,29 @@ pub(super) unsafe fn caps(gl: &glow::Context, glsl: Glsl) -> Result<Caps, String
     })
 }
 
-/// Whether the host has a framebuffer of a colour and a larger depth
-/// buffer.
+/// Whether the host has framebuffers of a colour and a depth buffer of two
+/// sizes, either one the larger, in every pair of the renderer's formats
+/// (`ToadForceGl::formats`): a driver may take one pair and refuse another.
 ///
 /// # Safety
 ///
 /// The context is current.
 unsafe fn mixed(gl: &glow::Context) -> bool {
     let kind = glow::TEXTURE_2D;
+    let (rgba, rgb) = ((glow::RGBA8, glow::RGBA), (glow::RGB565, glow::RGB));
+    let colours = [
+        (rgba, glow::UNSIGNED_BYTE),
+        (rgb, glow::UNSIGNED_SHORT_5_6_5),
+    ];
+    let d16 = (glow::DEPTH_COMPONENT16, glow::DEPTH_COMPONENT);
+    let d24 = (glow::DEPTH24_STENCIL8, glow::DEPTH_STENCIL);
+    let depths = [
+        (d16, glow::UNSIGNED_SHORT, glow::DEPTH_ATTACHMENT),
+        (d24, glow::UNSIGNED_INT_24_8, glow::DEPTH_STENCIL_ATTACHMENT),
+    ];
     // SAFETY: the caller's, and the objects are made and deleted here.
     unsafe {
-        let Ok(buffer) = gl.create_framebuffer() else {
-            return false;
-        };
-        gl.bind_framebuffer(glow::FRAMEBUFFER, Some(buffer));
-        let attach = |point: u32, side: i32, internal: u32, order: u32, bytes: u32| {
+        let attach = |point: u32, side: i32, (internal, order): (u32, u32), bytes: u32| {
             let texture = gl.create_texture().ok()?;
             let (internal, none) = (internal as i32, glow::PixelUnpackData::Slice(None));
             gl.bind_texture(kind, Some(texture));
@@ -92,22 +100,46 @@ unsafe fn mixed(gl: &glow::Context) -> bool {
             gl.framebuffer_texture_2d(glow::FRAMEBUFFER, point, kind, Some(texture), 0);
             Some(texture)
         };
-        let (rgba, bytes) = (glow::RGBA, glow::UNSIGNED_BYTE);
-        let (depth, packed) = (glow::DEPTH_STENCIL, glow::UNSIGNED_INT_24_8);
-        let (colour_point, depth_point) = (glow::COLOR_ATTACHMENT0, glow::DEPTH_STENCIL_ATTACHMENT);
-        let made = [
-            attach(colour_point, 4, glow::RGBA8, rgba, bytes),
-            attach(depth_point, 8, glow::DEPTH24_STENCIL8, depth, packed),
-        ];
-        let status = gl.check_framebuffer_status(glow::FRAMEBUFFER);
-        gl.bind_framebuffer(glow::FRAMEBUFFER, None);
-        gl.bind_texture(kind, None);
-        gl.delete_framebuffer(buffer);
-        for texture in made.into_iter().flatten() {
-            gl.delete_texture(texture);
+        let mut all = true;
+        for (colour, bytes) in colours {
+            for (depth, packed, point) in depths {
+                for (side, other) in [(4, 8), (8, 4)] {
+                    let Ok(buffer) = gl.create_framebuffer() else {
+                        return false;
+                    };
+                    gl.bind_framebuffer(glow::FRAMEBUFFER, Some(buffer));
+                    let made = [
+                        attach(glow::COLOR_ATTACHMENT0, side, colour, bytes),
+                        attach(point, other, depth, packed),
+                    ];
+                    let status = gl.check_framebuffer_status(glow::FRAMEBUFFER);
+                    all &= status == glow::FRAMEBUFFER_COMPLETE;
+                    gl.bind_framebuffer(glow::FRAMEBUFFER, None);
+                    gl.bind_texture(kind, None);
+                    gl.delete_framebuffer(buffer);
+                    for texture in made.into_iter().flatten() {
+                        gl.delete_texture(texture);
+                    }
+                }
+            }
         }
-        status == glow::FRAMEBUFFER_COMPLETE
+        all
     }
+}
+
+/// The line for the log that says what an OpenGL ES driver has.
+fn class(caps: Caps, anisotropic: bool) -> String {
+    let has = |has: bool| if has { "yes" } else { "no" };
+    format!(
+        "[TOADFORCE] OpenGL ES: depth clamp and clip distances {}, border colours {}, \
+         anisotropic filtering {}, colour and depth buffers of two sizes {}, parts of a \
+         depth buffer {}",
+        has(caps.clamp),
+        has(caps.border),
+        has(anisotropic),
+        has(caps.mixed),
+        has(caps.parts),
+    )
 }
 
 /// A batch's depth buffer that `stand_in` replaced: its texture, that of
@@ -639,6 +671,13 @@ impl ToadForceGl {
             gl.framebuffer_texture_2d(glow::FRAMEBUFFER, point, kind, Some(texture), 0);
             self.es.colours = Some((buffer, texture, size));
             Some(buffer)
+        }
+    }
+
+    /// Put what the driver has into the log, on OpenGL ES.
+    pub(super) fn note_class(&self) {
+        if self.caps.es {
+            self.note(class(self.caps, self.anisotropy > 0.0));
         }
     }
 

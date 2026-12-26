@@ -1154,7 +1154,8 @@ Desktop OpenGL draws as described above. On OpenGL ES 3.0, which the GPU
 drivers of ARM handhelds have, the renderer finds out what the driver has
 when it starts (`gl::shader::Caps`), and does the rest another way
 (`src/toadforce/gl/es.rs`). `/api/status` counts what costs time
-(`counts.gles`, `docs/llm-debugging.md`).
+(`counts.gles`, `docs/llm-debugging.md`), and the log has a line of what
+the driver has (`[TOADFORCE] OpenGL ES: ...`).
 
 | Desktop OpenGL | On OpenGL ES | Cost |
 |---|---|---|

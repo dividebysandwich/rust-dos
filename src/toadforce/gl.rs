@@ -873,6 +873,7 @@ impl ToadForceGl {
                 notes: RefCell::default(),
             }
         };
+        host.note_class();
         if host.packed
             && let Some(fault) = host.packed_fault()
         {
