@@ -318,8 +318,10 @@ pub struct Palette {
     /// before the first realization, and in a state saved before W32 254.
     pub screen: crate::savestate::Since<{ palette::SCREEN_SAVED }, Vec<u8>>,
     /// Whether `screen` still holds: no realization in the foreground
-    /// changed anything, and no other palette became the primary one, since
-    /// the palette was realized. Realizing it in the background then does nothing.
+    /// changed anything or came after the last realized palette was lost
+    /// (`palette::LAST_LOST`), and no other palette became the primary one,
+    /// since the palette was realized. Realizing it in the background then
+    /// does nothing.
     pub placed: crate::savestate::Since<{ palette::SCREEN_SAVED }, bool>,
 }
 
@@ -437,6 +439,7 @@ pub struct State {
     /// and the one realized last. The first keeps the handle of a palette
     /// that was deleted (`palette::palette_deleted`).
     pub primary_palette: u32,
+    /// `palette::LAST_LOST` once that one was deleted or got new colors.
     pub last_realized: u32,
     /// The handles of the memory DCs DeleteDC deleted, until their place
     /// holds an object again: a blit from one fails and counts as its

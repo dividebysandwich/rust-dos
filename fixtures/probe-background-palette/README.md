@@ -128,12 +128,14 @@ What `bgpal3` and `bgpal4` add:
 - ResizePalette to fewer entries leaves both tables as they are.
 - Realizing the palette in front again without a change leaves the entries
   of those behind, also of deleted ones: a third one gets other entries. But
-  if the last palette realized was deleted, all entries behind are free, so
-  any number of them can follow each other there. Another palette behind
-  that is still alive loses its entries too, and gets new ones when it is
-  realized again. The windows get WM_PALETTECHANGED then if any entry in
-  front is PC_RESERVED, whatever flags the deleted one had, though
-  RealizePalette returns 0 (`bgpal4`).
+  if the last palette realized was deleted or got new colours from
+  SetPaletteEntries, all entries behind are free then, so any number of them
+  can follow each other there. If the next one is realized behind first,
+  nothing is freed, and the entries run out ("deleted, the next behind, then
+  front"). Another palette behind that is still alive loses its entries too,
+  and gets new ones when it is realized again. The windows get
+  WM_PALETTECHANGED then if any entry in front is PC_RESERVED, whatever
+  flags the deleted one had, though RealizePalette returns 0 (`bgpal4`).
 - A PC_EXPLICIT entry n behind counts as RGB(n, 0, 0) for a DIB's colours,
   as in front (`bgpal4`).
 - After a mode of 16 bits and back, none of 64 palettes got the old handle
@@ -148,17 +150,19 @@ What `bgpal3` and `bgpal4` add:
   has, and a static colour does too (`bgpal4`). A pixel of a 24-bit DIB goes
   by the nearest colour to the middle of its cell of 8 by 8 by 8.
 - GetNearestColor of PALETTEINDEX and PALETTERGB is always the palette's own
-  colour, and of an index past its end the first one.
+  colour, and of an index past its end the first one. A PC_EXPLICIT entry
+  gives the colour the system palette has there.
 - An entry without flags shares the entry of an earlier one of its colour
   that isn't PC_RESERVED. An entry with a flag shares none.
 - Drawn with a palette that was never realized, everything is entry 0.
 
-The built-in Windows has both tables (`src/win32/gdi32/palette.rs`), and
-the unit tests there have the logs' numbers. It differs in this: only the
-next palette gets a deleted palette's handle, not another object, also after
-another 8-bit mode; a palette that was never realized draws with the
-nearest colours; AnimatePalette behind shows at once; with a palette in
-front, a DIB's colour can take a static colour too; and brushes, pens, text
-and copies of a DDB drawn with a palette behind keep its own entries when a
-third one was realized behind since. On Windows 98 SE they go by the last
-realized one's entries then ("two behind with the same colours", "second").
+The built-in Windows has both tables (`src/win32/gdi32/palette.rs`), and the
+unit tests there have the logs' numbers. It differs in this: only the next
+palette gets a deleted palette's handle, not another object, also after
+another 8-bit mode; a palette that was never realized draws with the nearest
+colours; AnimatePalette behind shows at once; with a palette in front, a
+DIB's colour can take a static colour too; and brushes, pens, text and
+copies of a DDB drawn with a palette behind go by its own entries while
+these hold, and by the DDB's table after, also when a third one was realized
+behind since. On Windows 98 SE they go by the last realized one's entries
+then ("two behind with the same colours", "second").

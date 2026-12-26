@@ -218,6 +218,43 @@ static void last_goes(BYTE f, int reserved)
     DeleteObject(d);
 }
 
+/* One picture after another behind: the last palette realized goes, the
+   next one is realized behind, and only then the one in front again. Or the
+   last one realized stays, and is unrealized or gets new colours. */
+static void next_picture(int how)
+{
+    static const char *names[] = {"deleted, the next behind, then front",
+                                  "last one unrealized, then front",
+                                  "last one with new colours, then front"};
+    HPALETTE a, b, c;
+    int i;
+    a = begin(names[how], 100, 0);
+    b = make(50, 0x44, 0, 0);
+    step("first, behind", 'w', owner, b, 50, 0);
+    for (i = 0; i < 3; i++) {
+        if (how == 0) {
+            DeleteObject(b);
+            b = make(50, 0x55 + 0x11 * i, 0, 0);
+            step("next, behind", 'w', owner, b, 50, 0);
+        } else if (how == 1) {
+            UnrealizeObject(b);
+        } else {
+            int k;
+            for (k = 0; k < 50; k++)
+                color(&lp.e[k], k, 0x55 + 0x11 * i, 0);
+            SetPaletteEntries(b, 0, 50, lp.e);
+        }
+        step("old, front again", 'w', dialog, a, 100, 0);
+        if (how)
+            step("again, behind", 'w', owner, b, 50, 0);
+    }
+    c = make(60, 0x33, 0, 0);
+    step("last, behind", 'w', other, c, 60, 0);
+    DeleteObject(a);
+    DeleteObject(b);
+    DeleteObject(c);
+}
+
 /* One goes that was behind: with which flags do the windows hear of it when
    the one in front is realized again? With `before`, that one is realized
    once more before the deletion, so it is the last one realized. */
@@ -327,6 +364,9 @@ void __stdcall start(void)
     last_goes(0, 0);
     last_goes(5, 0);
     last_goes(0, 10);
+    next_picture(0);
+    next_picture(1);
+    next_picture(2);
     told(0, 1, 0);
     told(1, 0, 0);
     told(0, 4, 0);
