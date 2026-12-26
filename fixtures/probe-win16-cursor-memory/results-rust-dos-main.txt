@@ -1,0 +1,13 @@
+CreateCursor: handle yes, flags 0000, size 0
+  LockResource gives null
+  destroyed: flags 0000
+LoadCursor of the program's: handle yes, flags 0000, size 0
+  LockResource gives null
+  loaded again: the same
+CreateIcon, 1 bit: handle yes, flags 0000, size 0
+  LockResource gives null
+LoadCursor of IDC_ARROW: handle yes, flags 0000, size 0
+  LockResource gives null
+LoadIcon of IDI_HAND: handle yes, flags 0000, size 0
+  LockResource gives null
+done

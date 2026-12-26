@@ -350,7 +350,8 @@ impl ConfigUi {
 
     /// Mark the rows of `items` shown in the grid rows `content` whose
     /// values, in the columns `cols`, aren't the main configuration's: in
-    /// a colour of their own, and in words where there is room.
+    /// a colour of their own, and in words where there is room. The others
+    /// that nobody chose say so.
     pub(super) fn draw_origins(
         &self,
         g: &mut Grid,
@@ -358,10 +359,8 @@ impl ConfigUi {
         items: &[Item],
         cols: (usize, usize),
     ) {
-        if self.profile_layer.is_none() {
-            return;
-        }
         let (start, end) = cols;
+        let unchosen = self.settings.unchosen();
         let origins = self.origins(items).into_iter().enumerate();
         for ((i, origin), row) in origins.skip(self.scroll).zip(content) {
             // The value being typed has the columns to itself.
@@ -369,12 +368,20 @@ impl ConfigUi {
                 continue;
             }
             let (color, word) = match origin {
-                Origin::Main => continue,
+                Origin::Main => {
+                    let mut keys = items[i].keys().into_iter();
+                    if !self.has_default(items[i]) || !keys.all(|key| unchosen.contains(&key)) {
+                        continue;
+                    }
+                    (draw::DIM, "default")
+                }
                 Origin::Game => (draw::OWN, "this game"),
                 Origin::Unsaved => (draw::NOTE, "not saved"),
             };
             // A small picture's rows have no columns for the value.
-            g.recolor(start, row, end.saturating_sub(start), draw::BRIGHT, color);
+            if origin != Origin::Main {
+                g.recolor(start, row, end.saturating_sub(start), draw::BRIGHT, color);
+            }
             let at = end.saturating_sub(WORD);
             if at > start && g.blank(at - 1, row, WORD + 1) {
                 g.text_to(at, row, word, color, end);

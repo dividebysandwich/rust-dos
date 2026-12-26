@@ -38,7 +38,7 @@ const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 250;
+const WIN32_VERSION: u16 = 251;
 /// The W32 versions this rust-dos loads: 136 to 184 and 189 through its
 /// own (138's
 /// have no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of
@@ -184,12 +184,14 @@ const WIN32_VERSION: u16 = 250;
 /// `window_timers=win98` such a message is new once more after the load.
 /// The window that was active before the active one is missing through 249
 /// (`user32::input::FRONTS_SAVED`).
+/// The memory of the cursors that Win16 programs locked is missing through
+/// 250 (`win16::shapes::SHAPES_SAVED`).
 /// A state saved before 136 holds the built-in Windows' stubs in RAM
 /// with traps of 16-bit ids (`FE 3E lo hi`), which this one reads as
 /// 24-bit ones (`win32::trap`): the program would call other functions
 /// than its own, so the state doesn't load. States without a Windows
 /// program running have no W32 section and load as they did.
-const WIN32_LOADS: [u16; 109] = [
+const WIN32_LOADS: [u16; 110] = [
     136,
     137,
     138,
@@ -298,6 +300,7 @@ const WIN32_LOADS: [u16; 109] = [
     247,
     248,
     249,
+    250,
     WIN32_VERSION,
 ];
 const NET_VERSION: u16 = 2;
@@ -1786,6 +1789,7 @@ mod tests {
         (248, 0x0D50_1C0F_F4C6_DBAD), // the threads that may come back in front
         (249, 0xA8FA_8E9A_1395_1740), // when a window timer's seen message is new again
         (250, 0xF7C2_B0ED_08EA_9A2E), // the window that was active before
+        (251, 0x8E1F_5527_20A8_8031), // the memory of Win16's cursors
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

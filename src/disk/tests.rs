@@ -4889,8 +4889,13 @@ fn a_long_name_call_finds_and_makes_long_names_on_a_disk_image() {
         assert!(!disk.exists(r"D:\My Saves"));
     });
 
-    // A whole-file write, as CopyFileA's, makes long names on its way.
+    // A whole-file write, as CopyFileA's, makes a long name, in a folder
+    // that is there: it makes none, as on a host folder.
     disk.long_name_call(|disk| {
+        let missing = disk.write_whole_file(r"D:\New Folder\Copied file.txt", b"copy", None);
+        assert_eq!(missing, Err(0x03));
+        assert!(!disk.exists(r"D:\New Folder"));
+        disk.create_directory(r"D:\New Folder").unwrap();
         disk.write_whole_file(r"D:\New Folder\Copied file.txt", b"copy", None)
             .unwrap();
         let data = disk.file_data(r"D:\new folder\copied FILE.TXT").unwrap();

@@ -105,6 +105,11 @@ impl ConfigUi {
         if self.manual_page_shown() && self.manual_wheel(dy) {
             return;
         }
+        // Down in a field puts the setting at its default, which nobody
+        // asks for with the wheel.
+        if self.edit.is_some() && self.help.is_none() {
+            return;
+        }
         let key = if dy > 0 { UiKey::Up } else { UiKey::Down };
         for _ in 0..dy.unsigned_abs().min(5) {
             self.key(key, host);
@@ -458,13 +463,40 @@ impl ConfigUi {
             },
             (UiKey::Enter, Input::Link) if item == Item::PadButtons => self.open_running_pad(host),
             (UiKey::Enter, Input::Link) => self.open_autoexec(host),
-            (UiKey::Delete | UiKey::Backspace, _) if item.clear(&mut self.settings) => self.changed(item, host),
+            (UiKey::Delete | UiKey::Backspace, _) | (UiKey::Left, Input::File) => {
+                self.set_default(item, host)
+            }
             _ => {}
         }
     }
 
     fn step(&mut self, item: Item, dir: isize, host: &mut dyn Host) {
         item.step(&mut self.settings, dir, &self.drives, self.frontend);
+        self.chose(item, host);
+    }
+
+    /// Put `item` at its default, which it follows when a later rust-dos
+    /// has another.
+    fn set_default(&mut self, item: Item, host: &mut dyn Host) {
+        if !self.has_default(item) || self.settings.follows_default(&item.keys()) {
+            return;
+        }
+        let choices = item.choices(&self.settings, &self.drives, self.frontend);
+        self.settings = item.at_default(&self.settings, &choices);
+        self.changed(item, host);
+    }
+
+    /// Whether `item` is a setting, which has a default.
+    pub(super) fn has_default(&self, item: Item) -> bool {
+        item.input() != Input::Link
+            && item.fields(&self.settings).is_empty()
+            && !item.keys().is_empty()
+    }
+
+    /// `changed`, after the player picked or typed `item`'s value, which
+    /// they get from then on, also where it equals the default.
+    fn chose(&mut self, item: Item, host: &mut dyn Host) {
+        self.settings.choose(&item.keys());
         self.changed(item, host);
     }
 
@@ -477,23 +509,43 @@ impl ConfigUi {
 
     /// List `item`'s values over the page, the one it has selected.
     fn open_popup(&mut self, item: Item) {
-        let choices = item.choices(&self.settings, &self.drives, self.frontend);
+        let mut choices = item.choices(&self.settings, &self.drives, self.frontend);
         if choices.is_empty() {
             return;
         }
-        // A processor that follows the card is none of the models listed,
-        // which set `cpu`: the model the machine has is selected.
-        let current = |c: &crate::config::Settings| match item {
-            Item::Cpu => c.cpu_model() == self.settings.cpu_model(),
+        let home = self.home.as_deref();
+        let mut labels = None;
+        if self.has_default(item) {
+            let keys = item.keys();
+            let default = item.at_default(&self.settings, &choices);
+            for choice in &mut choices {
+                choice.choose(&keys);
+            }
+            // The default first, and not again as a value of its own that
+            // stands for it, such as the desktop's size of the version.
+            choices.retain(|choice| *choice != default);
+            choices.insert(0, default);
+            let label = |(i, choice): (usize, &crate::config::Settings)| {
+                let value = item.value(choice, home);
+                if i == 0 { format!("default ({value})") } else { value }
+            };
+            labels = Some(choices.iter().enumerate().map(label).collect());
+        }
+        let mut current = self.settings.clone();
+        if item == Item::Win32Depth {
             // A True Color depth the card lacks shows as the card's.
-            Item::Win32Depth => c.win32_depth == super::values::win32_depth_shown(&self.settings),
-            _ => *c == self.settings,
-        };
-        let selected = choices.iter().position(current).unwrap_or(0);
+            current.win32_depth = super::values::win32_depth_shown(&current);
+        }
+        // As the choices have it, also after a program changed the setting
+        // under the choice made here (`sync_win32_depth`).
+        if !current.follows_default(&item.keys()) {
+            current.choose(&item.keys());
+        }
+        let selected = choices.iter().position(|c| *c == current).unwrap_or(0);
         self.popup = Some(Popup {
             item,
             choices,
-            labels: None,
+            labels,
             selected,
             scroll: 0,
             visible: self.visible,
@@ -633,12 +685,20 @@ impl ConfigUi {
         }
         match key {
             UiKey::Esc => self.edit = None,
+            // A gamepad types nothing, and gets here with its Enter.
+            UiKey::Down => {
+                self.edit = None;
+                self.set_default(item, host);
+            }
             UiKey::Enter => {
                 let text = field.text();
                 let mut settings = self.settings.clone();
                 match item.set_text(&mut settings, &text) {
                     Ok(()) => {
                         self.edit = None;
+                        if !text.trim().is_empty() {
+                            settings.choose(&item.keys());
+                        }
                         if settings != self.settings {
                             self.settings = settings;
                             self.changed(item, host);

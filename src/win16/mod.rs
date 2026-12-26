@@ -42,6 +42,7 @@ mod ole2disp;
 mod olesvr;
 pub(crate) mod resource;
 mod setupx;
+pub(crate) mod shapes;
 mod storage;
 pub mod task;
 mod thhook;
@@ -190,6 +191,9 @@ pub struct State {
     /// Which command tables the MCI drivers have loaded, from number 1
     /// (`misc::mci_load_command_resource`).
     pub mci_tables: crate::savestate::Since<{ misc::MCI_TABLES_SAVED }, Vec<bool>>,
+    /// The global blocks of the icons and cursors that programs locked
+    /// (shapes.rs).
+    pub shapes: crate::savestate::Since<{ shapes::SHAPES_SAVED }, Vec<shapes::Shape>>,
     /// The linear address of THHOOK's selector table, once KERNEL has
     /// made it, or 0 (thhook.rs). A state doesn't keep it: it is found
     /// again after a load.
@@ -841,7 +845,8 @@ crate::state_fields!(State {
     last_task,
     icm,
     em_control,
-    mci_tables
+    mci_tables,
+    shapes
 } skip {
     thhook_table
 });

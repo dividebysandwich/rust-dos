@@ -1514,6 +1514,11 @@ impl DiskController {
         self.folds_dots = on;
     }
 
+    /// Whether a long-name call runs now.
+    pub fn in_long_name_call(&self) -> bool {
+        self.long_call
+    }
+
     /// The name a new entry `name` gets on a host drive, for the call
     /// running now (`new_entry_name`).
     fn entry_name(&self, name: &str) -> String {
