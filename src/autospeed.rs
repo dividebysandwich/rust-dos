@@ -304,6 +304,12 @@ const AT_REFRESH: f64 = 0.95;
 /// what those lose, while none of it shows in the smoothed frame rate.
 const HOLD_WINDOWS: u32 = 30;
 const DROPPED: f64 = 0.8;
+/// Measurements running for which a hold's frame rate is over the one it
+/// holds, both smoothed and in the reading itself, before that ends it. The
+/// smoothed rate alone stays up for some measurements after a rise is over.
+/// Heretic draws half as many frames again for five of them when the player
+/// looks at the sky, and needs no more speed.
+const RISEN: u32 = 2 * JUDGED;
 /// A step down that lost frames costs them for all of `SETTLE_DOWN_NS` and
 /// the measurements after it, so each one doubles the hold after it, up to
 /// this many times, until the scene changes. That hold tries more when it
@@ -1525,6 +1531,12 @@ fn short_of(fps: f64) -> f64 {
     fps * (1.0 - 1.0 / frames)
 }
 
+/// What one reading of a program that draws `fps` can be off by: a frame
+/// (`short_of`).
+fn a_frame(fps: f64) -> f64 {
+    fps - short_of(fps)
+}
+
 /// A measurement's start: the counts as they were.
 #[derive(Clone, Copy, Debug)]
 struct Mark {
@@ -1725,6 +1737,27 @@ struct Paced {
 /// retrace now and then at any speed (#1757).
 fn kind(m: &Measurement) -> usize {
     usize::from(m.polling > 0.0)
+}
+
+/// A hold that ended because its scene got lighter (`RISEN`).
+#[derive(Clone, Copy, Debug)]
+struct Lighter {
+    /// The speed and the frame rate it held.
+    speed: u32,
+    fps: f64,
+    /// The frame rate it ended at. Only one more than `AGREE` over this
+    /// ends another hold, so that a program whose frame rate swings by
+    /// itself doesn't send the speed up each time.
+    rate: f64,
+    /// Measurements until this is forgotten.
+    left: u32,
+    /// Measurements running at more speed that drew `fps` again, or None
+    /// where they don't take the speed back: once they did, or once a step
+    /// up drew more. In the first case, a `speed` that draws fewer is a
+    /// heavier scene's, and going back again each time would swing it. In
+    /// the second, the frame rate follows the speed, so `fps` at more speed
+    /// is a heavier scene's too.
+    back: Option<u32>,
 }
 
 /// Where the search for the speed is.
@@ -2105,6 +2138,12 @@ pub struct AutoSpeed {
     /// and the probes missed in this scene, up to `MOST_PROBE_BACKOFFS`.
     probe_wait: u32,
     probe_misses: u32,
+    /// Measurements running in which a hold's frame rate was over the one it
+    /// holds: smoothed by more than `AGREE`, and the reading by more than a
+    /// frame.
+    risen: u32,
+    /// The last hold that ended for that, until it is forgotten.
+    lighter: Option<Lighter>,
     /// Where the search stopped is in doubt, and a probe may try more
     /// (`PROBE_STEP`). Set where the step up that stopped it drew fewer
     /// frames than the speed below it by more than `SAME` and the search
@@ -2345,6 +2384,8 @@ impl AutoSpeed {
             least_held: None,
             probe_wait: 0,
             probe_misses: 0,
+            risen: 0,
+            lighter: None,
             unsure: false,
             loaded: false,
             lagged: None,
@@ -2713,6 +2754,8 @@ impl AutoSpeed {
         self.least_held = None;
         self.probe_wait = 0;
         self.probe_misses = 0;
+        self.risen = 0;
+        self.lighter = None;
         self.unsure = false;
         self.paced = Paced::default();
         if self.even_at.is_none() {
@@ -3782,6 +3825,10 @@ impl AutoSpeed {
             };
         };
         self.count_down_floor();
+        self.lighter = self.lighter.and_then(|l| {
+            let left = l.left.checked_sub(1).filter(|&left| left > 0)?;
+            Some(Lighter { left, ..l })
+        });
         // The flips' pacing at this speed, over the measurements since it
         // was set, and whether too many frames came late (`UNEVEN`). Not
         // from measurements behind: the host's hitches move the flips. A
@@ -3842,6 +3889,7 @@ impl AutoSpeed {
         }
         // Hold at `speed`, which is known to draw `fps`.
         let hold_drawing = |this: &mut Self, fps: f64, speed: u32, left: u32, more: bool| {
+            this.risen = 0;
             this.step = Step::Hold {
                 fps,
                 left,
@@ -3970,6 +4018,35 @@ impl AutoSpeed {
         // More frames per instruction than at `(speed, fps)`: another scene
         // (`LOADS`).
         let lighter = |(speed, rate): (u32, f64)| fps / rate > c / speed as f64 * (1.0 + AGREE);
+        // The scene of the hold that ended for a lighter one is back, with
+        // its frame rate: so is its speed, but for a floor set since. Taken
+        // for a heavier scene than the lighter one, it would send the speed
+        // up. The record is this scene's now: the lighter one's would take
+        // the speed back up, while this one, if `speed` draws fewer frames
+        // than here, brings it back here. Probes and steps for evenness
+        // judge their frames themselves.
+        let judging = matches!(self.step, Step::Probed { .. } | Step::Evened { .. });
+        if let Some(l) = &mut self.lighter
+            && let Some(back) = l.back
+        {
+            let same = (fps - l.fps).abs() <= a_frame(l.fps);
+            let same = same && current > l.speed && !judging && !lagged;
+            let back = if same { back + 1 } else { 0 };
+            l.back = (back < SEEN_TWICE).then_some(back);
+            if back >= SEEN_TWICE {
+                let (speed, held) = (l.speed, l.fps);
+                let floor = self.floor.map_or(0, |(floor, _)| floor);
+                self.held = Some(Record {
+                    fps: held,
+                    at: current,
+                    climbed: 0,
+                });
+                self.least_held = None;
+                self.fell = None;
+                let speed = clamp(speed.max(floor) as f64).min(current);
+                return hold_drawing(self, held, speed, HOLD_WINDOWS, false);
+            }
+        }
         match self.step {
             Step::Start => up(self, FIRST_STEP, here),
             Step::Raised {
@@ -3979,6 +4056,9 @@ impl AutoSpeed {
             }
             Step::Raised { from, fps: before, below } if current > from => {
                 if fps / before >= (c / from as f64).powf(FOLLOWS) {
+                    if let Some(l) = &mut self.lighter {
+                        l.back = None;
+                    }
                     up(self, FIRST_STEP, (from, before))
                 } else if c <= from as f64 * FINE_STEP * 1.01 {
                     // A small step that gained nothing: where it came
@@ -4179,6 +4259,41 @@ impl AutoSpeed {
                         let more = c * (m.refresh / fps).clamp(FINE_STEP, FIRST_STEP);
                         return (more.round() as u32).clamp(base, most.min(host_top));
                     }
+                    return up(self, FIRST_STEP, here);
+                }
+                // More frames at the same speed: a lighter scene (`lighter`),
+                // where more speed may draw more again. IGI 2 held at 30
+                // frames a second in a forest, and stayed at that speed
+                // while the trees thinned out and it drew 37 to 54, with
+                // the host able to run up to a fifth more (#5436).
+                // The step up isn't judged against a load's frames
+                // (`LOADS`), as a probe isn't.
+                let rose = |rate: f64| recent > rate * (1.0 + AGREE);
+                let risen = rose(held) && fps > held + a_frame(held);
+                self.risen = if risen { self.risen + 1 } else { 0 };
+                if self.risen >= RISEN
+                    && self.lighter.is_none_or(|l| rose(l.rate))
+                    && self.lagged.is_none()
+                    && m.pace >= KEPT_UP
+                    && !lost
+                    && !waits
+                    && !was_loaded
+                    && m.io < LOADS
+                    && current < top
+                    && recent.max(fps) < m.refresh * AT_REFRESH
+                {
+                    self.risen = 0;
+                    self.lighter = Some(Lighter {
+                        speed: current,
+                        fps: held,
+                        rate: recent,
+                        left: FLOOR_WINDOWS,
+                        back: Some(0),
+                    });
+                    // The least speed of the scene before: kept, it would
+                    // stop floors at the speeds this one goes up to
+                    // (`lost_frames`).
+                    self.least_held = None;
                     return up(self, FIRST_STEP, here);
                 }
                 if c < least {
@@ -8469,6 +8584,168 @@ mod tests {
             dipped: 0,
         };
         auto
+    }
+
+    #[test]
+    fn a_hold_ends_when_its_scene_gets_lighter() {
+        // IGI 2's walk out of a forest (#5436), as a trace recorded it at
+        // 372,903: the host's estimate and the frames a second.
+        let walk = [
+            (462_354, 37.5),
+            (460_494, 34.3),
+            (462_789, 36.4),
+            (465_781, 33.3),
+            (435_825, 37.5),
+            (445_623, 37.5),
+            (460_806, 33.3),
+            (431_370, 40.6),
+            (457_791, 36.4),
+            (432_612, 37.5),
+            (436_931, 37.5),
+            (433_382, 37.5),
+            (457_062, 37.5),
+            (459_588, 37.5),
+        ];
+        let at = |fps| Measurement {
+            refresh: 60.0,
+            ..drawing(fps)
+        };
+        let mut auto = past_start(holding(30.1));
+        let ended = walk
+            .iter()
+            .position(|&(host, fps)| auto.decide(372_903, &at(fps), true, host) > 372_903);
+        assert_eq!(ended, Some(12), "{:?}", auto.step);
+
+        // A frame rate that stays, one that rises for a moment, one whose
+        // rise is over as the smoothed rate would count it long enough, and
+        // one at the display's rate, a reading short of it included, don't
+        // end it. (The moment's frame rate is the hold's record, which tries
+        // a small step for it.)
+        for risen in [0, 5, RISEN] {
+            let mut auto = past_start(holding(30.1));
+            let mut speed = 372_903;
+            for i in 0..20 {
+                let fps = if i < risen { 45.0 } else { 30.0 };
+                speed = auto.decide(speed, &at(fps), true, 450_000);
+                assert!(auto.lighter.is_none(), "{i}: {:?}", auto.lighter);
+            }
+        }
+        let mut auto = past_start(holding(30.1));
+        for i in 0..20 {
+            let fps = if i == 14 { 56.0 } else { 59.9 };
+            assert_eq!(auto.decide(372_903, &at(fps), true, 450_000), 372_903);
+        }
+        // Nor do a load's frames.
+        let load = Measurement {
+            io: LOADS,
+            ..at(45.0)
+        };
+        let mut auto = past_start(holding(30.1));
+        for _ in 0..20 {
+            assert_eq!(auto.decide(372_903, &load, true, 450_000), 372_903);
+        }
+        // Nor does it end at a limit set where the host fell behind.
+        let mut auto = past_start(holding(30.1));
+        auto.lagged = limit(400_000, LAGGED_WINDOWS);
+        for _ in 0..20 {
+            assert_eq!(auto.decide(372_903, &at(40.0), true, 450_000), 372_903);
+        }
+    }
+
+    #[test]
+    fn a_frame_rate_that_swings_by_itself_ends_one_hold() {
+        // 30 and 45 frames a second in turn, eight seconds each, at any
+        // speed. The first rise ends the hold, and once the 30 are back so
+        // is its speed, which stays: the 45 are no record for this scene to
+        // climb after. The rises after it end none.
+        let mut auto = past_start(holding(30.0));
+        auto.unsure = false;
+        let mut speed = 100_000;
+        let mut speeds = Vec::new();
+        let mut ended = 0;
+        for i in 0..FLOOR_WINDOWS {
+            let was = auto.lighter.map_or(0, |l| l.left);
+            let m = Measurement {
+                refresh: 60.0,
+                ..drawing(if i / 16 % 2 == 0 { 30.0 } else { 45.0 })
+            };
+            speed = auto.decide(speed, &m, true, 400_000);
+            speeds.push(speed);
+            ended += usize::from(auto.lighter.is_some_and(|l| l.left > was));
+        }
+        assert_eq!(ended, 1, "{:?}", speeds);
+        let risen = speeds.iter().position(|&s| s > 100_000).expect("a rise");
+        assert!((16..32).contains(&risen), "{:?}", speeds);
+        assert!(speeds[33..48].iter().all(|&s| s == 100_000), "{:?}", speeds);
+    }
+
+    #[test]
+    fn a_heavier_scene_with_the_ended_holds_frame_rate_keeps_the_speed() {
+        // Frames that follow the speed, as IGI 2's do: 30 a second at
+        // 372,903, a quarter more for 30 measurements, and then a scene that
+        // draws 30 only at the 450,000 the host has. Taken for the first
+        // scene, it went back to 372,903 and up again every six measurements.
+        let mut auto = past_start(holding(30.0));
+        auto.unsure = false;
+        let mut speed = 372_903;
+        let mut speeds = Vec::new();
+        for i in 0..60 {
+            let per_cycle = match i {
+                0..=1 => 30.0 / 372_903.0,
+                2..=31 => 37.5 / 372_903.0,
+                _ => 30.0 / 450_000.0,
+            };
+            let m = Measurement {
+                refresh: 60.0,
+                ..drawing(speed as f64 * per_cycle)
+            };
+            speed = auto.decide(speed, &m, true, 450_000);
+            speeds.push(speed);
+        }
+        assert!(speeds[12..].iter().all(|&s| s == 450_000), "{:?}", speeds);
+    }
+
+    /// A hold at 100,000 and 30 frames a second, which a scene that draws 45
+    /// has just ended.
+    fn lightened() -> AutoSpeed {
+        let m = Measurement {
+            refresh: 60.0,
+            ..drawing(45.0)
+        };
+        let mut auto = past_start(holding(30.0));
+        auto.unsure = false;
+        let mut speed = 100_000;
+        for _ in 0..HOLD_WINDOWS {
+            speed = auto.decide(speed, &m, true, 400_000);
+            if auto.lighter.is_some() {
+                break;
+            }
+        }
+        assert!(speed > 100_000 && auto.lighter.is_some(), "{speed}");
+        auto
+    }
+
+    #[test]
+    fn a_lighter_scene_that_ended_a_hold_gets_floors_of_its_own() {
+        // The scene before held at 100,000. A step down to 200,000 that
+        // loses frames in this one leaves a floor, twice that speed or not.
+        let mut auto = lightened();
+        auto.lost_frames(200_000, FINE_STEP, 400_000);
+        assert!(auto.floor.is_some(), "{:?}", auto.least_held);
+    }
+
+    #[test]
+    fn a_new_search_forgets_the_hold_a_lighter_scene_ended() {
+        // A state loaded after a hold at 100,000 and 30 frames a second
+        // ended: a program that draws 30 at 400,000 isn't sent to 100,000.
+        let at = |fps| Measurement {
+            refresh: 60.0,
+            ..drawing(fps)
+        };
+        let mut auto = lightened();
+        auto.reset();
+        assert_eq!(auto.decide(200_000, &at(30.0), true, 400_000), 400_000);
+        assert_eq!(auto.decide(400_000, &at(30.0), true, 400_000), 400_000);
     }
 
     #[test]
