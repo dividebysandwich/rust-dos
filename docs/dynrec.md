@@ -680,20 +680,25 @@ translated code.
 The code generators leave out what the environment makes unnecessary:
 the limit checks and base of flat segments, the TLB lookup with paging
 off, the A20 mask with the gate open, and then the check for an operand
-in two pages, whose RAM is contiguous. With paging on, they look the page
-up in the TLB's set for the CPL, whose 32-byte entries (in the `Cpu`) they
-index with the linear address shifted and masked. They compare the entry's
-tag for their code with the page of the operand's last byte, which an
-entry of the first byte's page never holds for an operand in two pages,
-nor one of a page that isn't plain RAM (`TlbEntry::jit_read` and
-`jit_write`), and add the entry's difference between the physical and
-linear page to the address. A link to another page checks the TLB's
-translation of its target, but not the A20 gate and paging, which are as
-when the link was made.
-With paging off, both check that the operand is in plain RAM with two
-range checks, extended memory first in 32-bit code and conventional memory
-first in 16-bit code, and make the handle of one that isn't (`DEV_BIT`)
-out of line.
+in two pages, whose RAM is contiguous.
+
+With paging on and the A20 gate open, they look the page up in the TLB's
+set for the CPL, whose 32-byte entries (in the `Cpu`) they index with the
+linear address shifted and masked. They compare the entry's tag for their
+code with the page of the operand's last byte, which an entry of the first
+byte's page never holds for an operand in two pages, nor one of a page
+that isn't plain RAM (`TlbEntry::jit_read` and `jit_write`), and add the
+entry's difference between the physical and linear page to the address.
+
+With paging off or the gate closed, they check that the operand is in
+plain RAM with two range checks of its physical address, extended memory
+first in 32-bit code and conventional memory first in 16-bit code. (With
+paging on, that address comes from the entry's `read_tag` or `write_tag`
+and `phys`.) In each case they make the handle of an operand that isn't in
+plain RAM (`DEV_BIT`) out of line.
+
+A link to another page checks the TLB's translation of its target, but not
+the A20 gate and paging, which are as when the link was made.
 
 ### Linking
 
