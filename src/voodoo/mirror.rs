@@ -692,6 +692,19 @@ struct LastTexture {
     frame: u64,
 }
 
+/// What the state of the last `Draw` recorded was made from: a triangle
+/// with the same goes into that `Draw`, if nothing was recorded after it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct DrawnFrom {
+    /// The raster state, by the number the card gives each it makes
+    /// (`Voodoo::raster_states`).
+    made: u64,
+    stipple: u32,
+    /// Each unit's write count (`Tmu::writes`), 0 for a unit there isn't:
+    /// the textures' texels.
+    writes: [u32; 2],
+}
+
 /// Where the OpenGL renderer keeps the alpha planes, which the card keeps
 /// in its one auxiliary buffer (`Row::finish`): in the alpha of the
 /// colour buffer drawn into, so of one colour buffer at a time. The
@@ -786,6 +799,8 @@ pub struct Mirror {
     open: Vec<Pixels>,
     last_open: usize,
     last_texture: [Option<LastTexture>; 2],
+    /// What the last triangle was recorded with.
+    last_draw: Option<DrawnFrom>,
     /// Each unit's look-up table as hashed last: its change count
     /// (`Tmu::lookup_key`) and the hash of its colours.
     lookups: [(u64, u64); 2],
@@ -815,6 +830,7 @@ impl Mirror {
             open: Vec::new(),
             last_open: 0,
             last_texture: [None; 2],
+            last_draw: None,
             lookups: [(0, 0); 2],
             alpha: AlphaPlanes::default(),
             alpha_lost: false,
@@ -868,6 +884,7 @@ impl Mirror {
     /// Forget the decoded textures: the TMUs start over.
     pub(crate) fn forget_textures(&mut self) {
         self.last_texture = [None; 2];
+        self.last_draw = None;
         self.lookups = [(0, 0); 2];
         for (_, cached) in self.textures.drain() {
             self.commands.push(Command::FreeTexture(cached.id));
@@ -946,10 +963,12 @@ impl Mirror {
     }
 
     /// A triangle the software rasterizer draws with `st` and `p`, from
-    /// `verts` (in pixels), with `texcount` texture units.
+    /// `verts` (in pixels), with `texcount` texture units. `made` is
+    /// another number for every other `st` (`Voodoo::raster_states`).
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn triangle(
         &mut self,
+        made: u64,
         st: &RasterState,
         p: &TriParams,
         verts: [(f32, f32); 3],
@@ -957,22 +976,13 @@ impl Mirror {
         tmus: &[Tmu],
         stipple: u32,
     ) {
-        let mut tmu = [None, None];
-        for (unit, slot) in tmu.iter_mut().enumerate().take(texcount) {
-            if let Some(t) = &st.tmu[unit]
-                && t.lodmin < 8 << 8
-            {
-                *slot = Some(self.texture(unit, t, &tmus[unit]));
-            }
-        }
-        let state = draw_state(st, stipple, tmu);
         let flip = st.fbz_mode & (1 << 17) != 0;
         let (ax, ay) = ((p.ax >> 4) as f64, (p.ay >> 4) as f64);
         let number = |d: i64| (d as f64 / 4_294_967_296.0) as f32;
         let grad = p.tmu.map(|q| {
             [[q.dsdx, q.dtdx, q.dwdx], [q.dsdy, q.dtdy, q.dwdy]].map(|d| d.map(number))
         });
-        let vertices = verts.map(|(x, y)| {
+        let vertex = |(x, y): (f32, f32)| {
             // The card iterates from vertex A's pixel, sampling each pixel
             // at its top left corner; here the values are at the vertex.
             let (dx, dy) = (x as f64 - 0.5 - ax, y as f64 - 0.5 - ay);
@@ -997,17 +1007,49 @@ impl Mirror {
                 lod: p.tmu.map(|q| q.lodbase as f32),
                 grad,
             }
-        });
+        };
+        let add = |vertices: &mut Vec<Vertex>| {
+            vertices.reserve(3);
+            for v in verts {
+                vertices.push(vertex(v));
+            }
+        };
+        // Most triangles go on with the draw of the one before, whose
+        // state is then known to be the same without making it.
+        let from = DrawnFrom {
+            made,
+            stipple,
+            writes: std::array::from_fn(|unit| tmus.get(unit).map_or(0, |t| t.writes)),
+        };
+        if self.open.is_empty()
+            && self.last_draw == Some(from)
+            && let Some(Command::Draw(draw)) = self.commands.last_mut()
+        {
+            add(&mut draw.vertices);
+            return;
+        }
+        let mut tmu = [None, None];
+        for (unit, slot) in tmu.iter_mut().enumerate().take(texcount) {
+            if let Some(t) = &st.tmu[unit]
+                && t.lodmin < 8 << 8
+            {
+                *slot = Some(self.texture(unit, t, &tmus[unit]));
+            }
+        }
+        let state = draw_state(st, stipple, tmu);
         // LFB writes between identical draws must stay between them,
         // not be replayed after a merged draw.
         self.close_rows();
         if let Some(Command::Draw(draw)) = self.commands.last_mut()
             && draw.state == state
         {
-            draw.vertices.extend(vertices);
-            return;
+            add(&mut draw.vertices);
+        } else {
+            let mut vertices = Vec::new();
+            add(&mut vertices);
+            self.push(Command::Draw(Box::new(Draw { state, vertices })));
         }
-        self.push(Command::Draw(Box::new(Draw { state, vertices: vertices.to_vec() })));
+        self.last_draw = Some(from);
     }
 
     /// A fastfill of rows `y0..y1` (as triangles count them), columns
