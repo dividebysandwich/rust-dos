@@ -1176,7 +1176,8 @@ fn app_activation(cpu: &mut Cpu, target: u32, args: &[u32]) -> Option<Option<u32
         WM_ACTIVATEAPP if wp != 0 && deactivated && iconic => Some(Some(0)),
         // Not for a window that becomes its queue's active one behind another
         // program's, whose WM_ACTIVATEAPP comes too (user32's
-        // `focus_step`): the display stays that program's.
+        // `focus_step`): the display stays that program's until this one is
+        // in front. No probe has tried it on Windows.
         WM_ACTIVATEAPP if wp != 0 && deactivated && in_front => {
             if let Some(d) = ddraw(cpu, id) {
                 *d.deactivated = false;

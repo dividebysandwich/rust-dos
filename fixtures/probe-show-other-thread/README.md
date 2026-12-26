@@ -23,7 +23,7 @@ writes
 
 `results-win98se-86box.txt` is its log from Windows 98 SE in 86Box, on
 `tools/guest_probe.py`'s machine with a Voodoo3 and a 640x480 desktop. All
-63 cases are alike for another process and another thread.
+63 cases end alike for another process and another thread.
 
 ## A minimized window restored or maximized
 
@@ -71,8 +71,8 @@ to 37).
 
 It returns TRUE at once, for a hidden window too, and the window's thread
 does as with its own ShowWindow when it next looks for messages (43 to 51).
-The window may come in front if the caller could bring it there: a program
-in front brings back the minimized window of the one that started it (63).
+A program in front brings back the minimized window of the one that started
+it so (63). No case has a caller that is behind another program.
 That is also so where the window's thread is the caller, and where it
 sleeps: the window stays as it was until then (50 and 51). A window that
 comes in front is activated first (47).

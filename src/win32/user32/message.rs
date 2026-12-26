@@ -260,9 +260,9 @@ pub struct Sent {
 pub const SENT_WIN16: u32 = 3;
 
 /// The `kind` of a ShowWindowAsync: `wparam` is the command, and `lparam`
-/// whether the caller may take the foreground (`input::show_for_front`).
-/// The window's thread calls ShowWindow with it as it takes it
-/// (`handle_sent`).
+/// whether the caller may take the foreground (`input::show_for_front`), or,
+/// while the window's thread is in the ShowWindow it calls for it
+/// (`handle_sent`), whether that right goes as it returns (`finish_sent`).
 const SENT_SHOW: u32 = 4;
 
 impl Sent {
@@ -1159,13 +1159,12 @@ fn handle_sent(cpu: &mut Cpu, step: u16) -> Option<Next> {
     let (call, args) = if let Some(cb) = q.callbacks.pop_front() {
         q.in_send.push(None);
         (cb.proc, [cb.hwnd, cb.message, cb.data, cb.result])
-    } else if let Some(show) = q.sent.pop_front_if(|s| s.kind == SENT_SHOW) {
-        // No window procedure handles it: InSendMessage is FALSE.
-        q.in_send.push(None);
-        if show.lparam != 0 {
-            super::input::show_for_front(cpu, show.hwnd, show.wparam);
-        }
-        (show_window, [show.hwnd, show.wparam, 0, 0])
+    } else if let Some(mut show) = q.sent.pop_front_if(|s| s.kind == SENT_SHOW) {
+        let args = [show.hwnd, show.wparam, 0, 0];
+        let front = show.lparam != 0 && super::input::show_for_front(cpu, show.wparam);
+        show.lparam = front as u32;
+        user(cpu).queue_mut(me).in_send.push(Some(show));
+        (show_window, args)
     } else {
         let mut sent = q.sent.pop_front()?;
         let mut args = [sent.hwnd, sent.message, sent.wparam, sent.lparam];
@@ -1267,6 +1266,7 @@ fn finish_sent(cpu: &mut Cpu, result: u32) -> bool {
                 q.changed |= QS_SENDMESSAGE;
             }
         }
+        SENT_SHOW if sent.lparam != 0 => super::input::shown_for_front(cpu),
         _ => {}
     }
     thread::wake(cpu);
@@ -1307,8 +1307,9 @@ pub fn send_message_timeout(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// next looks for messages, also where that is the caller. TRUE, whether
 /// the window was visible or not (Windows 98 SE,
 /// fixtures/probe-show-other-thread, 43 to 51). A client task's window (one
-/// that 16-bit code a Win32 process called made, flat.rs) is shown at once:
-/// between calls its thread waits in Win16Serve, which takes no message.
+/// that 16-bit code a Win32 process called made, flat.rs) is shown at once,
+/// with ShowWindow's result: between calls its thread waits in Win16Serve,
+/// which takes no message.
 pub fn show_window_async(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (hwnd, cmd) = (args[0], args[1]);
     let Some(tid) = user(cpu).window(hwnd).map(|w| w.tid) else {
@@ -3306,12 +3307,12 @@ pub fn get_message_extra_info(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 }
 
 /// InSendMessage: whether the thread handles a message another thread
-/// sent.
+/// sent, which a ShowWindowAsync isn't.
 pub fn in_send_message(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     let tid = current_tid(cpu);
     let in_send = user(cpu)
         .queue(tid)
-        .is_some_and(|q| q.in_send.last().is_some_and(Option::is_some));
+        .is_some_and(|q| matches!(q.in_send.last(), Some(Some(s)) if s.kind != SENT_SHOW));
     Some(in_send as u32)
 }
 
@@ -4861,6 +4862,34 @@ pub(crate) mod tests {
         assert_eq!(in_send_message(&mut cpu, &[]), Some(TRUE));
         finish_sent(&mut cpu, 2);
         assert_eq!(in_send_message(&mut cpu, &[]), Some(FALSE));
+    }
+
+    /// The thread that shows a window for ShowWindowAsync's caller, which
+    /// may take the foreground, may too until that ShowWindow returns,
+    /// whether it used that or not. What it had before stays, and a command
+    /// that activates nothing gives nothing.
+    #[test]
+    fn a_window_shown_for_another_thread_may_come_in_front_once() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        process_with_threads(&mut cpu, &[1, 7]);
+        let me = current_tid(&cpu);
+        for (cmd, had, during) in [(9, false, true), (9, true, true), (4, false, false)] {
+            *user(&mut cpu).input.closed_front = if had { vec![me] } else { vec![] };
+            user(&mut cpu).queue_mut(me).sent.push_back(Sent {
+                from: 7,
+                hwnd: 0x418,
+                wparam: cmd,
+                lparam: 1,
+                kind: SENT_SHOW,
+                ..Sent::default()
+            });
+            assert!(handle_sent(&mut cpu, 1).is_some());
+            assert_eq!(in_send_message(&mut cpu, &[]), Some(FALSE));
+            let turn = |cpu: &mut Cpu| user(cpu).input.closed_front.contains(&me);
+            assert_eq!(turn(&mut cpu), during);
+            finish_sent(&mut cpu, 1);
+            assert_eq!(turn(&mut cpu), had);
+        }
     }
 
     #[test]

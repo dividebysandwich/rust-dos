@@ -1782,10 +1782,13 @@ impl Input {
     /// its program nor one whose input it shares (cases `G`, `H`, `J` and
     /// `L` of fixtures/probe-second-window). The Win16 tasks have one queue,
     /// so one task's right would be every task's, and no probe ran one.
-    fn give_front(&mut self, own: u32) {
-        if own != 0 && own != WIN16_QUEUE && !self.closed_front.contains(&own) {
+    /// Whether it hadn't been given that already.
+    fn give_front(&mut self, own: u32) -> bool {
+        let new = own != 0 && own != WIN16_QUEUE && !self.closed_front.contains(&own);
+        if new {
             self.closed_front.push(own);
         }
+        new
     }
 
     /// The thread whose own queue is `own` has used up what `closed_front`
@@ -2114,27 +2117,28 @@ pub(super) fn may_take_foreground(cpu: &Cpu) -> bool {
     owner == 0 || running.is_some_and(|p| p.id == owner || started_by(p.parent))
 }
 
-/// The running thread is about to show its window `hwnd` with ShowWindow's
-/// `cmd` for another one, which called ShowWindowAsync and may take the
-/// foreground (`may_take_foreground`). If that activates the window, it
-/// comes in front as if the caller had shown it: on Windows 98 SE a program
+/// The running thread is about to show a window with ShowWindow's `cmd` for
+/// another one, which called ShowWindowAsync and may take the foreground
+/// (`may_take_foreground`). A command that activates the window brings it in
+/// front then, as where the caller had shown it: on Windows 98 SE a program
 /// in front brings the one that started it back so
-/// (fixtures/probe-show-other-thread, 63).
-pub(super) fn show_for_front(cpu: &mut Cpu, hwnd: u32, cmd: u32) {
-    let state = user(cpu);
-    let style = state.window(hwnd).map_or(0, |w| w.style);
-    let away = style & WS_VISIBLE == 0 || style & WS_MINIMIZE != 0;
-    let activates = match cmd & 0xFFFF {
-        window::SW_SHOWNORMAL | window::SW_SHOW | window::SW_RESTORE | window::SW_SHOWDEFAULT => {
-            away
-        }
-        window::SW_SHOWMAXIMIZED => true,
-        _ => false,
-    };
-    if activates && style & WS_CHILD == 0 {
-        let own = current_own_queue(cpu);
-        user(cpu).input.give_front(own);
-    }
+/// (fixtures/probe-show-other-thread, 63). Whether that gave the thread a
+/// right it didn't have, which `shown_for_front` takes back.
+pub(super) fn show_for_front(cpu: &mut Cpu, cmd: u32) -> bool {
+    use window::{SW_RESTORE, SW_SHOW, SW_SHOWDEFAULT, SW_SHOWMAXIMIZED, SW_SHOWNORMAL};
+    let own = current_own_queue(cpu);
+    let activates = matches!(
+        cmd & 0xFFFF,
+        SW_SHOWNORMAL | SW_SHOWMAXIMIZED | SW_SHOW | SW_RESTORE | SW_SHOWDEFAULT
+    );
+    activates && user(cpu).input.give_front(own)
+}
+
+/// The ShowWindow of `show_for_front` returned: what is left of its right
+/// goes, where the window was in view already or refused to be restored.
+pub(super) fn shown_for_front(cpu: &mut Cpu) {
+    let own = current_own_queue(cpu);
+    user(cpu).input.use_closed_front(own);
 }
 
 /// Whether the running thread may bring its own window `hwnd` in front
@@ -3953,7 +3957,7 @@ pub fn capture_to_cancel(state: &State, queue: u32, first: bool) -> Option<u32> 
 /// the caller's comes first, also where one of the window's thread or of a
 /// third thread was active before (fixtures/probe-show-other-thread, 38
 /// and 39): the one active before, below another too (52), else the top
-/// one.
+/// one, which no case there tries.
 pub fn other_window(cpu: &Cpu, hwnd: u32, how: u32) -> u32 {
     let state = &cpu.bus.win32.user;
     let caller = current_queue(cpu);
@@ -6683,8 +6687,8 @@ mod tests {
 
     /// Thread 10 minimizes thread 11's window in front. Of 10's two windows
     /// the one that was active before comes in front, though the other is
-    /// over it, and else the top one (fixtures/probe-show-other-thread,
-    /// `process 52`).
+    /// over it (fixtures/probe-show-other-thread, `process 52`), and else
+    /// the top one.
     #[test]
     fn a_window_another_thread_minimizes_leaves_the_front_to_the_one_before() {
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
