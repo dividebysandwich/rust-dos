@@ -17,6 +17,11 @@ copy:
   the frontend's cores folder (in RetroArch, *Settings → Directory → Cores*);
 * `rust_dos_libretro.info` into its info folder (*Core Info*).
 
+On Linux with a glibc older than 2.39, such as Ubuntu 22.04 and the systems
+of many ARM handhelds, take the zip whose name ends in `-compat`. The others
+don't load there, and RetroArch's log says ``version `GLIBC_2.39' not
+found``. The zips for Linux need a 64-bit RetroArch.
+
 On a Linux distribution with musl instead of glibc (Alpine, postmarketOS),
 take the zip whose name ends in `-musl`: a RetroArch built for musl can't
 load the others.
