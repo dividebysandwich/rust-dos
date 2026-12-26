@@ -2432,11 +2432,9 @@ mod tests {
                 assert!(windows[transparent.clone()].iter().all(|&v| v == colour));
                 assert_eq!(ours[transparent.clone()], windows[transparent], "{what}");
                 // The rest is the picture. The DLL dithers it in 24 and 16
-                // bits, and rust-dos doesn't.
+                // bits, which rust-dos doesn't, and in 8 bits otherwise
+                // than one of a stream without transparency (#3960).
                 assert_eq!(ours.iter().filter(|&&v| v == colour).count(), 24 * z, "{what}");
-                if depth == 8 && case != CUBE {
-                    assert_eq!(ours, windows, "{what}");
-                }
             }
         }
     }

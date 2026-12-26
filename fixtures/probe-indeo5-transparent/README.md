@@ -82,6 +82,10 @@ What Windows 98 SE's codec does:
   234 to 245 or at the static entries, 0 to 9 and 246 to 255: the 128 indexes
   are the same, though those others are among the 128 colours. With another
   at 100 it counts as given.
+- The opaque pixels of these streams in 8 bits aren't those of the dither
+  that `fixtures/probe-indeo5-8-bit` found for streams without transparency:
+  at rows 0 and 17 of `colour`, bottom-up and top-down, `indeo5.rs`'s model
+  of that gives another index for a large part of them (#3960).
 - SET_PALETTE in the middle of a film counts from the next frame on, without
   another BEGIN.
 - GET_PALETTE's colours at 234 to 245 weren't those of
