@@ -79,6 +79,7 @@
 
 mod attrib;
 mod clip;
+pub(crate) mod direct;
 mod draw;
 mod exports;
 mod imm;

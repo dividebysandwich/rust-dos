@@ -187,7 +187,9 @@ impl BlockData {
     /// instruction at the physical address `stop`, where another block
     /// starts, unless it is a loop that goes back to its first instruction.
     /// None if no block can start there: the interpreter runs that
-    /// instruction itself. `decoded` counts the instructions decoded.
+    /// instruction itself. With `traps`, a block may hold the built-in
+    /// Windows's traps (`win32_trap`). `decoded` counts the instructions
+    /// decoded.
     #[allow(clippy::too_many_arguments)]
     pub fn build(
         at: &At,
@@ -198,11 +200,12 @@ impl BlockData {
         tail: bool,
         next: Option<u32>,
         stop: Option<u32>,
+        traps: bool,
         side: impl Fn(&Instruction) -> bool,
         decoded: &mut u64,
     ) -> Option<BlockData> {
         let next = next.filter(|_| tail);
-        let code = Decoded::new(at, ram, max, watch, tail, next, &side);
+        let code = Decoded::new(at, ram, max, watch, tail, next, traps, &side);
         *decoded += code.instrs.len() as u64;
         if code.instrs.is_empty() {
             return None;
@@ -405,6 +408,11 @@ impl BlockData {
 /// change something the execution loop checks between instructions.
 pub fn ends_block(instr: &Instruction) -> bool {
     use Mnemonic::*;
+    // The block goes on after a call of the built-in Windows that changed
+    // nothing the execution loop checks (`helpers::win32_call`).
+    if win32_trap(instr) {
+        return false;
+    }
     if instr.flow_control() != FlowControl::Next {
         return true;
     }
@@ -427,6 +435,19 @@ pub fn ends_block(instr: &Instruction) -> bool {
         // level, stop it as a call and a return.)
         _ => false,
     }
+}
+
+/// Whether `instr`, of a block, is a trap into the built-in Windows
+/// (`win32::trap`), whose bytes the processor has no instruction for: the
+/// only ones without one that a block holds.
+pub fn win32_trap(instr: &Instruction) -> bool {
+    instr.is_invalid()
+}
+
+/// Whether `code`, the bytes up to the page's end, starts with a whole
+/// trap into the built-in Windows.
+pub fn is_win32_trap(code: &[u8]) -> bool {
+    code.len() >= crate::win32::TRAP_LEN as usize && code[..2] == [0xFE, crate::win32::TRAP]
 }
 
 /// Whether the block can go on after `instr`, which ends it, if its code
@@ -461,6 +482,7 @@ struct Decoded {
 impl Decoded {
     /// Decode from `at` as `BlockData::build` says, but for `stop`, the
     /// limits on backward jumps and `SIDE_EXITS` (`within`).
+    #[allow(clippy::too_many_arguments)]
     fn new(
         at: &At,
         ram: &[u8],
@@ -468,6 +490,7 @@ impl Decoded {
         watch: Option<&[u8]>,
         tail: bool,
         next: Option<u32>,
+        traps: bool,
         side: &impl Fn(&Instruction) -> bool,
     ) -> Decoded {
         // Linear and physical addresses are the same within a page.
@@ -502,7 +525,9 @@ impl Decoded {
                 let buf = &buf[..here + PAGE_TAIL as usize];
                 instr = Decoder::with_ip(bitness, buf, eip as u64, DecoderOptions::NONE).decode();
             }
-            if instr.is_invalid() || instr.mnemonic() == Mnemonic::Hlt {
+            if traps && is_win32_trap(&page[off as usize..]) {
+                instr.set_len(crate::win32::TRAP_LEN as usize);
+            } else if instr.is_invalid() || instr.mnemonic() == Mnemonic::Hlt {
                 break;
             }
             let ends = ends_block(&instr);

@@ -107,6 +107,7 @@ mod win32_show_erase_tests;
 mod win32_shims_tests;
 mod win32_small_icon_tests;
 mod win32_tests;
+mod win32_translated_call_tests;
 mod win32_universal_thunk_tests;
 mod win32_vwin32_tests;
 mod win32_wait_speed_tests;

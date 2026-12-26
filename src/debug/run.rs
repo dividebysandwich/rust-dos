@@ -580,6 +580,8 @@ impl DebugHub {
                 "load_seg": c.load_seg,
                 "lar": c.lar,
                 "smc_check": c.smc_check,
+                "win32": c.win32,
+                "win32_left": c.win32_left,
                 "fpu": c.fpu,
             })
         }

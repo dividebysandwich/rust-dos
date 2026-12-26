@@ -210,7 +210,7 @@ struct Group {
 pub struct Shared {
     groups: Vec<Group>,
     last_group: u32,
-    compiling: u32,
+    pub(super) compiling: u32,
     depth: u32,
     replaying: Option<u16>,
 }

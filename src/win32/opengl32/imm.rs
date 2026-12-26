@@ -9,7 +9,7 @@
 //! what a call of it gives.
 
 use super::texture::GL_TEXTURE0;
-use super::{CAP_COLOR_MATERIAL, GL_INVALID_ENUM, UNITS, ctx, error, signed_unit};
+use super::{CAP_COLOR_MATERIAL, Context, GL_INVALID_ENUM, UNITS, ctx, error, signed_unit};
 use crate::cpu::Cpu;
 
 /// What a function sets.
@@ -145,36 +145,42 @@ fn set(cpu: &mut Cpu, kind: Kind, n: usize, t: Type, array: bool, args: &[u32]) 
     let Some(v) = values(cpu, args, skip, n, t, array, kind) else {
         return;
     };
-    match kind {
-        Kind::Vertex => super::draw::vertex(cpu, position(n, v)),
-        Kind::RasterPos => super::raster::raster_pos(cpu, position(n, v)),
-        Kind::Color => {
-            if let Some(c) = ctx(cpu) {
-                c.color = color(n, v);
-                // The material properties glColorMaterial tracks follow
-                // the current color (section 2.13.3).
-                if c.caps & CAP_COLOR_MATERIAL != 0 {
-                    // Unstamped: the card's state leaves out the
-                    // colours the vertices give, and is made again
-                    // when glColorMaterial or its enable changes.
-                    super::Stamped::unstamped(&mut c.lighting).track(c.color);
-                }
-            }
-        }
-        Kind::Normal => {
-            if let Some(c) = ctx(cpu) {
-                c.normal = [v[0], v[1], v[2]];
-            }
-        }
+    let given = match kind {
+        Kind::Vertex => return super::draw::vertex(cpu, position(n, v)),
+        Kind::RasterPos => return super::raster::raster_pos(cpu, position(n, v)),
+        Kind::Color => Given::Color(color(n, v)),
+        Kind::Normal => Given::Normal([v[0], v[1], v[2]]),
         Kind::TexCoord | Kind::MultiTexCoord => {
             let Some(unit) = unit(kind, args) else {
                 error(cpu, GL_INVALID_ENUM);
                 return;
             };
-            if let Some(c) = ctx(cpu) {
-                c.tex_coord[unit] = tex_coord(n, v);
+            Given::TexCoord(unit, tex_coord(n, v))
+        }
+    };
+    if let Some(c) = ctx(cpu) {
+        take(c, given);
+    }
+}
+
+/// Put what a call gave in the context `c`.
+#[inline]
+pub(super) fn take(c: &mut Context, given: Given) {
+    match given {
+        Given::Vertex(position) => super::draw::add_vertex(c, position),
+        Given::Color(color) => {
+            c.color = color;
+            // The material properties glColorMaterial tracks follow the
+            // current color (section 2.13.3).
+            if c.caps & CAP_COLOR_MATERIAL != 0 {
+                // Unstamped: the card's state leaves out the colours the
+                // vertices give, and is made again when glColorMaterial or
+                // its enable changes.
+                super::Stamped::unstamped(&mut c.lighting).track(c.color);
             }
         }
+        Given::Normal(normal) => c.normal = normal,
+        Given::TexCoord(unit, coords) => c.tex_coord[unit] = coords,
     }
 }
 
@@ -228,6 +234,11 @@ impl Spec {
     pub fn pointer(&self) -> Option<usize> {
         self.array
             .then_some((self.kind == Kind::MultiTexCoord) as usize)
+    }
+
+    /// The bytes its values take in memory.
+    pub fn bytes(&self) -> usize {
+        self.n * self.t.size() as usize
     }
 
     /// How many argument words the function has.
