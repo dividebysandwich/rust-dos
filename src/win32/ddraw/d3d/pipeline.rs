@@ -628,6 +628,13 @@ pub struct Setup {
     pub local_viewer: bool,
     pub cull: u32,
     pub fill: u32,
+    /// How far D3DRENDERSTATE_ZBIAS brings a triangle drawn as its edges
+    /// or its corners nearer: a depth, and how many times the triangle's
+    /// slope. The pipeline takes it from those for a ToadForce, which
+    /// draws them as lines and points, and moves neither by the state.
+    /// From a triangle it fills, the card takes the bias itself. 0 and 0
+    /// for the other cards.
+    pub edge_bias: (f32, f32),
     pub shade: u32,
     /// What each of a processed vertex's eight slots of texture
     /// coordinates holds. For a draw, slot n is stage n's coordinates
@@ -682,6 +689,7 @@ impl Default for Setup {
             local_viewer: true,
             cull: CULL_CCW,
             fill: 3,
+            edge_bias: (0.0, 0.0),
             shade: 2,
             coords: std::array::from_fn(Coord::set),
             normalize: false,
@@ -2250,6 +2258,26 @@ fn polygon(
     screened(setup, screens, |i| poly[i].1, raster, drawn)
 }
 
+/// The larger change of the polygon's depth from a pixel to the next, across
+/// or down. It is that of its largest triangle; 0 for one with no area.
+fn slope(screens: &[ScreenVertex]) -> f32 {
+    let side = |i: usize| {
+        let (a, b) = (&screens[0], &screens[i]);
+        let across = b.x as f64 - a.x as f64;
+        (across, b.y as f64 - a.y as f64, b.z as f64 - a.z as f64)
+    };
+    let mut largest = (0.0, 0.0);
+    for i in 1..screens.len().saturating_sub(1) {
+        let ((x1, y1, z1), (x2, y2, z2)) = (side(i), side(i + 1));
+        let area = x1 * y2 - x2 * y1;
+        if area.abs() > largest.0 {
+            let (dx, dy) = ((z1 * y2 - z2 * y1) / area, (z2 * x1 - z1 * x2) / area);
+            largest = (area.abs(), dx.abs().max(dy.abs()));
+        }
+    }
+    largest.1 as f32
+}
+
 /// Draw the polygon of a triangle whose corners are `screens`, on the
 /// screen, as the fill mode says, unless it is culled. `edge` tells
 /// whether the edge from a corner to the next is drawn in wireframe.
@@ -2265,6 +2293,22 @@ fn screened(
     if culled(setup.cull, area) {
         return area;
     }
+    let nearer: Vec<ScreenVertex>;
+    let screens = match setup.fill {
+        // Every other value fills the triangle, 0 too, and the card takes
+        // the bias from one it fills.
+        FILL_POINT | FILL_WIREFRAME if setup.edge_bias != (0.0, 0.0) => {
+            let (depth, factor) = setup.edge_bias;
+            let by = depth + factor * slope(screens);
+            let moved = |v: &ScreenVertex| ScreenVertex {
+                z: crate::toadforce::raster::nearer(v.z, by),
+                ..*v
+            };
+            nearer = screens.iter().map(moved).collect();
+            &nearer[..]
+        }
+        _ => screens,
+    };
     match setup.fill {
         FILL_POINT => {
             for v in screens {
@@ -2341,6 +2385,55 @@ pub fn extents(setup: &Setup, verts: &[Processed]) -> Option<[f32; 4]> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A triangle drawn as its edges comes nearer by the bias's depth and
+    /// its share of the slope (`fixtures/probe-d3d7-zbias`), where a line of
+    /// the program's own stays.
+    #[test]
+    fn a_triangles_edges_come_nearer_by_its_slope() {
+        let at = |x: f32, y: f32| Processed {
+            tl: true,
+            clip: [x, y, 0.5 + x / 1024.0 - y / 256.0, 1.0],
+            rhw: 1.0,
+            ..Processed::default()
+        };
+        let verts = [at(0.0, 0.0), at(16.0, 0.0), at(0.0, 16.0)];
+        let setup = Setup {
+            cull: CULL_NONE,
+            fill: FILL_WIREFRAME,
+            edge_bias: (0.125, 4.0),
+            ..Setup::default()
+        };
+        let mut r = Recorder::default();
+        draw(
+            &setup,
+            &verts,
+            &assemble(TRIANGLELIST, &[0, 1, 2]).unwrap(),
+            &mut r,
+        );
+        let nearer = 0.125 + 4.0 / 256.0;
+        let depths: Vec<f32> = r.lines.iter().map(|l| l[0].z).collect();
+        assert_eq!(depths, verts.map(|v| v.clip[2] - nearer));
+        let mut r = Recorder::default();
+        draw(
+            &setup,
+            &verts,
+            &assemble(LINELIST, &[0, 1]).unwrap(),
+            &mut r,
+        );
+        assert_eq!(r.lines[0].map(|v| v.z), [0.5, 0.5 + 16.0 / 1024.0]);
+        // A fill mode that is none of Direct3D's fills the triangle, and
+        // the card takes the bias from it: here it would come off twice.
+        let filled = Setup { fill: 0, ..setup };
+        let mut r = Recorder::default();
+        draw(
+            &filled,
+            &verts,
+            &assemble(TRIANGLELIST, &[0, 1, 2]).unwrap(),
+            &mut r,
+        );
+        assert_eq!(r.triangles[0].map(|v| v.z), verts.map(|v| v.clip[2]));
+    }
 
     #[derive(Default)]
     struct Recorder {

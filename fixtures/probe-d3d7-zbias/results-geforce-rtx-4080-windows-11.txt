@@ -1,0 +1,608 @@
+zbias7
+  NVIDIA GeForce RTX 4080, nvldumd.dll 0.0.0.0
+  EnumZBufferFormats 00000000, 6 formats
+  depth 16 bits, z mask 0000FFFF, stencil 0
+    ZBIAS  0:  z 0.25 passes to 207/2^24 (0.809/2^16)  z 0.5 passes to 15/2^24 (0.059/2^16)  z 0.75 passes to 79/2^24 (0.309/2^16)
+    ZBIAS  1:  z 0.25 passes to 463/2^24 (1.809/2^16)  z 0.5 passes to 271/2^24 (1.059/2^16)  z 0.75 passes to 335/2^24 (1.309/2^16)
+    ZBIAS  2:  z 0.25 passes to 719/2^24 (2.809/2^16)  z 0.5 passes to 527/2^24 (2.059/2^16)  z 0.75 passes to 591/2^24 (2.309/2^16)
+    ZBIAS  3:  z 0.25 passes to 975/2^24 (3.809/2^16)  z 0.5 passes to 783/2^24 (3.059/2^16)  z 0.75 passes to 847/2^24 (3.309/2^16)
+    ZBIAS  4:  z 0.25 passes to 1231/2^24 (4.809/2^16)  z 0.5 passes to 1039/2^24 (4.059/2^16)  z 0.75 passes to 1103/2^24 (4.309/2^16)
+    ZBIAS  8:  z 0.25 passes to 2255/2^24 (8.809/2^16)  z 0.5 passes to 2063/2^24 (8.059/2^16)  z 0.75 passes to 2127/2^24 (8.309/2^16)
+    ZBIAS 15:  z 0.25 passes to 4047/2^24 (15.809/2^16)  z 0.5 passes to 3855/2^24 (15.059/2^16)  z 0.75 passes to 3919/2^24 (15.309/2^16)
+    ZBIAS 16:  z 0.25 passes to 4303/2^24 (16.809/2^16)  z 0.5 passes to 4111/2^24 (16.059/2^16)  z 0.75 passes to 4175/2^24 (16.309/2^16)
+    ZBIAS 17:  z 0.25 passes to 4559/2^24 (17.809/2^16)  z 0.5 passes to 4367/2^24 (17.059/2^16)  z 0.75 passes to 4431/2^24 (17.309/2^16)
+    ZBIAS 32:  z 0.25 passes to 8399/2^24 (32.809/2^16)  z 0.5 passes to 8207/2^24 (32.059/2^16)  z 0.75 passes to 8271/2^24 (32.309/2^16)
+    ZBIAS -1:  z 0.25 near 0 far 0  z 0.5 near 0 far 0  z 0.75 near 0 far 0
+  depth 32 bits, z mask FFFFFF00, stencil 0
+    ZBIAS  0:  z 0.25 passes to 0/2^24 (0.000/2^16)  z 0.5 passes to 1/2^24 (0.004/2^16)  z 0.75 passes to 0/2^24 (0.000/2^16)
+    ZBIAS  1:  z 0.25 passes to 1/2^24 (0.004/2^16)  z 0.5 passes to 2/2^24 (0.008/2^16)  z 0.75 passes to 1/2^24 (0.004/2^16)
+    ZBIAS  2:  z 0.25 passes to 2/2^24 (0.008/2^16)  z 0.5 passes to 3/2^24 (0.012/2^16)  z 0.75 passes to 2/2^24 (0.008/2^16)
+    ZBIAS  3:  z 0.25 passes to 3/2^24 (0.012/2^16)  z 0.5 passes to 4/2^24 (0.016/2^16)  z 0.75 passes to 3/2^24 (0.012/2^16)
+    ZBIAS  4:  z 0.25 passes to 4/2^24 (0.016/2^16)  z 0.5 passes to 5/2^24 (0.020/2^16)  z 0.75 passes to 4/2^24 (0.016/2^16)
+    ZBIAS  8:  z 0.25 passes to 8/2^24 (0.031/2^16)  z 0.5 passes to 9/2^24 (0.035/2^16)  z 0.75 passes to 8/2^24 (0.031/2^16)
+    ZBIAS 15:  z 0.25 passes to 15/2^24 (0.059/2^16)  z 0.5 passes to 16/2^24 (0.062/2^16)  z 0.75 passes to 15/2^24 (0.059/2^16)
+    ZBIAS 16:  z 0.25 passes to 16/2^24 (0.062/2^16)  z 0.5 passes to 17/2^24 (0.066/2^16)  z 0.75 passes to 16/2^24 (0.062/2^16)
+    ZBIAS 17:  z 0.25 passes to 17/2^24 (0.066/2^16)  z 0.5 passes to 18/2^24 (0.070/2^16)  z 0.75 passes to 17/2^24 (0.066/2^16)
+    ZBIAS 32:  z 0.25 passes to 32/2^24 (0.125/2^16)  z 0.5 passes to 33/2^24 (0.129/2^16)  z 0.75 passes to 32/2^24 (0.125/2^16)
+    ZBIAS -1:  z 0.25 near 0 far 0  z 0.5 near 0 far 0  z 0.75 near 0 far 0
+  depth 32 bits, z mask FFFFFF00, stencil 8
+    ZBIAS  0:  z 0.25 passes to 0/2^24 (0.000/2^16)  z 0.5 passes to 1/2^24 (0.004/2^16)  z 0.75 passes to 0/2^24 (0.000/2^16)
+    ZBIAS  1:  z 0.25 passes to 1/2^24 (0.004/2^16)  z 0.5 passes to 2/2^24 (0.008/2^16)  z 0.75 passes to 1/2^24 (0.004/2^16)
+    ZBIAS  2:  z 0.25 passes to 2/2^24 (0.008/2^16)  z 0.5 passes to 3/2^24 (0.012/2^16)  z 0.75 passes to 2/2^24 (0.008/2^16)
+    ZBIAS  3:  z 0.25 passes to 3/2^24 (0.012/2^16)  z 0.5 passes to 4/2^24 (0.016/2^16)  z 0.75 passes to 3/2^24 (0.012/2^16)
+    ZBIAS  4:  z 0.25 passes to 4/2^24 (0.016/2^16)  z 0.5 passes to 5/2^24 (0.020/2^16)  z 0.75 passes to 4/2^24 (0.016/2^16)
+    ZBIAS  8:  z 0.25 passes to 8/2^24 (0.031/2^16)  z 0.5 passes to 9/2^24 (0.035/2^16)  z 0.75 passes to 8/2^24 (0.031/2^16)
+    ZBIAS 15:  z 0.25 passes to 15/2^24 (0.059/2^16)  z 0.5 passes to 16/2^24 (0.062/2^16)  z 0.75 passes to 15/2^24 (0.059/2^16)
+    ZBIAS 16:  z 0.25 passes to 16/2^24 (0.062/2^16)  z 0.5 passes to 17/2^24 (0.066/2^16)  z 0.75 passes to 16/2^24 (0.062/2^16)
+    ZBIAS 17:  z 0.25 passes to 17/2^24 (0.066/2^16)  z 0.5 passes to 18/2^24 (0.070/2^16)  z 0.75 passes to 17/2^24 (0.066/2^16)
+    ZBIAS 32:  z 0.25 passes to 32/2^24 (0.125/2^16)  z 0.5 passes to 33/2^24 (0.129/2^16)  z 0.75 passes to 32/2^24 (0.125/2^16)
+    ZBIAS -1:  z 0.25 near 0 far 0  z 0.5 near 0 far 0  z 0.75 near 0 far 0
+  depth 32 bits, z mask 00FFFFFF, stencil 8
+    ZBIAS  0:  z 0.25 passes to 0/2^24 (0.000/2^16)  z 0.5 passes to 1/2^24 (0.004/2^16)  z 0.75 passes to 0/2^24 (0.000/2^16)
+    ZBIAS  1:  z 0.25 passes to 1/2^24 (0.004/2^16)  z 0.5 passes to 2/2^24 (0.008/2^16)  z 0.75 passes to 1/2^24 (0.004/2^16)
+    ZBIAS  2:  z 0.25 passes to 2/2^24 (0.008/2^16)  z 0.5 passes to 3/2^24 (0.012/2^16)  z 0.75 passes to 2/2^24 (0.008/2^16)
+    ZBIAS  3:  z 0.25 passes to 3/2^24 (0.012/2^16)  z 0.5 passes to 4/2^24 (0.016/2^16)  z 0.75 passes to 3/2^24 (0.012/2^16)
+    ZBIAS  4:  z 0.25 passes to 4/2^24 (0.016/2^16)  z 0.5 passes to 5/2^24 (0.020/2^16)  z 0.75 passes to 4/2^24 (0.016/2^16)
+    ZBIAS  8:  z 0.25 passes to 8/2^24 (0.031/2^16)  z 0.5 passes to 9/2^24 (0.035/2^16)  z 0.75 passes to 8/2^24 (0.031/2^16)
+    ZBIAS 15:  z 0.25 passes to 15/2^24 (0.059/2^16)  z 0.5 passes to 16/2^24 (0.062/2^16)  z 0.75 passes to 15/2^24 (0.059/2^16)
+    ZBIAS 16:  z 0.25 passes to 16/2^24 (0.062/2^16)  z 0.5 passes to 17/2^24 (0.066/2^16)  z 0.75 passes to 16/2^24 (0.062/2^16)
+    ZBIAS 17:  z 0.25 passes to 17/2^24 (0.066/2^16)  z 0.5 passes to 18/2^24 (0.070/2^16)  z 0.75 passes to 17/2^24 (0.066/2^16)
+    ZBIAS 32:  z 0.25 passes to 32/2^24 (0.125/2^16)  z 0.5 passes to 33/2^24 (0.129/2^16)  z 0.75 passes to 32/2^24 (0.125/2^16)
+    ZBIAS -1:  z 0.25 near 0 far 0  z 0.5 near 0 far 0  z 0.75 near 0 far 0
+  depth 32 bits, z mask 00FFFFFF, stencil 0
+    ZBIAS  0:  z 0.25 passes to 0/2^24 (0.000/2^16)  z 0.5 passes to 1/2^24 (0.004/2^16)  z 0.75 passes to 0/2^24 (0.000/2^16)
+    ZBIAS  1:  z 0.25 passes to 1/2^24 (0.004/2^16)  z 0.5 passes to 2/2^24 (0.008/2^16)  z 0.75 passes to 1/2^24 (0.004/2^16)
+    ZBIAS  2:  z 0.25 passes to 2/2^24 (0.008/2^16)  z 0.5 passes to 3/2^24 (0.012/2^16)  z 0.75 passes to 2/2^24 (0.008/2^16)
+    ZBIAS  3:  z 0.25 passes to 3/2^24 (0.012/2^16)  z 0.5 passes to 4/2^24 (0.016/2^16)  z 0.75 passes to 3/2^24 (0.012/2^16)
+    ZBIAS  4:  z 0.25 passes to 4/2^24 (0.016/2^16)  z 0.5 passes to 5/2^24 (0.020/2^16)  z 0.75 passes to 4/2^24 (0.016/2^16)
+    ZBIAS  8:  z 0.25 passes to 8/2^24 (0.031/2^16)  z 0.5 passes to 9/2^24 (0.035/2^16)  z 0.75 passes to 8/2^24 (0.031/2^16)
+    ZBIAS 15:  z 0.25 passes to 15/2^24 (0.059/2^16)  z 0.5 passes to 16/2^24 (0.062/2^16)  z 0.75 passes to 15/2^24 (0.059/2^16)
+    ZBIAS 16:  z 0.25 passes to 16/2^24 (0.062/2^16)  z 0.5 passes to 17/2^24 (0.066/2^16)  z 0.75 passes to 16/2^24 (0.062/2^16)
+    ZBIAS 17:  z 0.25 passes to 17/2^24 (0.066/2^16)  z 0.5 passes to 18/2^24 (0.070/2^16)  z 0.75 passes to 17/2^24 (0.066/2^16)
+    ZBIAS 32:  z 0.25 passes to 32/2^24 (0.125/2^16)  z 0.5 passes to 33/2^24 (0.129/2^16)  z 0.75 passes to 32/2^24 (0.125/2^16)
+    ZBIAS -1:  z 0.25 near 0 far 0  z 0.5 near 0 far 0  z 0.75 near 0 far 0
+  depth 24 bits, z mask 00FFFFFF, stencil 0
+    ZBIAS  0:  z 0.25 passes to 0/2^24 (0.000/2^16)  z 0.5 passes to 1/2^24 (0.004/2^16)  z 0.75 passes to 0/2^24 (0.000/2^16)
+    ZBIAS  1:  z 0.25 passes to 1/2^24 (0.004/2^16)  z 0.5 passes to 2/2^24 (0.008/2^16)  z 0.75 passes to 1/2^24 (0.004/2^16)
+    ZBIAS  2:  z 0.25 passes to 2/2^24 (0.008/2^16)  z 0.5 passes to 3/2^24 (0.012/2^16)  z 0.75 passes to 2/2^24 (0.008/2^16)
+    ZBIAS  3:  z 0.25 passes to 3/2^24 (0.012/2^16)  z 0.5 passes to 4/2^24 (0.016/2^16)  z 0.75 passes to 3/2^24 (0.012/2^16)
+    ZBIAS  4:  z 0.25 passes to 4/2^24 (0.016/2^16)  z 0.5 passes to 5/2^24 (0.020/2^16)  z 0.75 passes to 4/2^24 (0.016/2^16)
+    ZBIAS  8:  z 0.25 passes to 8/2^24 (0.031/2^16)  z 0.5 passes to 9/2^24 (0.035/2^16)  z 0.75 passes to 8/2^24 (0.031/2^16)
+    ZBIAS 15:  z 0.25 passes to 15/2^24 (0.059/2^16)  z 0.5 passes to 16/2^24 (0.062/2^16)  z 0.75 passes to 15/2^24 (0.059/2^16)
+    ZBIAS 16:  z 0.25 passes to 16/2^24 (0.062/2^16)  z 0.5 passes to 17/2^24 (0.066/2^16)  z 0.75 passes to 16/2^24 (0.062/2^16)
+    ZBIAS 17:  z 0.25 passes to 17/2^24 (0.066/2^16)  z 0.5 passes to 18/2^24 (0.070/2^16)  z 0.75 passes to 17/2^24 (0.066/2^16)
+    ZBIAS 32:  z 0.25 passes to 32/2^24 (0.125/2^16)  z 0.5 passes to 33/2^24 (0.129/2^16)  z 0.75 passes to 32/2^24 (0.125/2^16)
+    ZBIAS -1:  z 0.25 near 0 far 0  z 0.5 near 0 far 0  z 0.75 near 0 far 0
+  end
+zbias7 64 0
+  NVIDIA GeForce RTX 4080, nvldumd.dll 0.0.0.0
+  EnumZBufferFormats 00000000, 6 formats
+  depth 16 bits, z mask 0000FFFF, stencil 0
+    ZBIAS  0:  z 0.25 passes to 207/2^24 (0.809/2^16)  z 0.5 passes to 15/2^24 (0.059/2^16)  z 0.75 passes to 79/2^24 (0.309/2^16)
+    ZBIAS  1:  z 0.25 passes to 479/2^24 (1.871/2^16)  z 0.5 passes to 287/2^24 (1.121/2^16)  z 0.75 passes to 351/2^24 (1.371/2^16)
+    ZBIAS  2:  z 0.25 passes to 751/2^24 (2.934/2^16)  z 0.5 passes to 559/2^24 (2.184/2^16)  z 0.75 passes to 623/2^24 (2.434/2^16)
+    ZBIAS  3:  z 0.25 passes to 1023/2^24 (3.996/2^16)  z 0.5 passes to 831/2^24 (3.246/2^16)  z 0.75 passes to 895/2^24 (3.496/2^16)
+    ZBIAS  4:  z 0.25 passes to 1295/2^24 (5.059/2^16)  z 0.5 passes to 1103/2^24 (4.309/2^16)  z 0.75 passes to 1167/2^24 (4.559/2^16)
+    ZBIAS  8:  z 0.25 passes to 2383/2^24 (9.309/2^16)  z 0.5 passes to 2191/2^24 (8.559/2^16)  z 0.75 passes to 2255/2^24 (8.809/2^16)
+    ZBIAS 15:  z 0.25 passes to 4287/2^24 (16.746/2^16)  z 0.5 passes to 4095/2^24 (15.996/2^16)  z 0.75 passes to 4159/2^24 (16.246/2^16)
+    ZBIAS 16:  z 0.25 passes to 4559/2^24 (17.809/2^16)  z 0.5 passes to 4367/2^24 (17.059/2^16)  z 0.75 passes to 4431/2^24 (17.309/2^16)
+    ZBIAS 17:  z 0.25 passes to 4831/2^24 (18.871/2^16)  z 0.5 passes to 4639/2^24 (18.121/2^16)  z 0.75 passes to 4703/2^24 (18.371/2^16)
+    ZBIAS 32:  z 0.25 passes to 8911/2^24 (34.809/2^16)  z 0.5 passes to 8719/2^24 (34.059/2^16)  z 0.75 passes to 8783/2^24 (34.309/2^16)
+    ZBIAS -1:  z 0.25 near 0 far 0  z 0.5 near 0 far 0  z 0.75 near 0 far 0
+  depth 32 bits, z mask FFFFFF00, stencil 8
+    ZBIAS  0:  z 0.25 passes to 0/2^24 (0.000/2^16)  z 0.5 passes to 1/2^24 (0.004/2^16)  z 0.75 passes to 0/2^24 (0.000/2^16)
+    ZBIAS  1:  z 0.25 passes to 17/2^24 (0.066/2^16)  z 0.5 passes to 18/2^24 (0.070/2^16)  z 0.75 passes to 17/2^24 (0.066/2^16)
+    ZBIAS  2:  z 0.25 passes to 34/2^24 (0.133/2^16)  z 0.5 passes to 35/2^24 (0.137/2^16)  z 0.75 passes to 34/2^24 (0.133/2^16)
+    ZBIAS  3:  z 0.25 passes to 51/2^24 (0.199/2^16)  z 0.5 passes to 52/2^24 (0.203/2^16)  z 0.75 passes to 51/2^24 (0.199/2^16)
+    ZBIAS  4:  z 0.25 passes to 68/2^24 (0.266/2^16)  z 0.5 passes to 69/2^24 (0.270/2^16)  z 0.75 passes to 68/2^24 (0.266/2^16)
+    ZBIAS  8:  z 0.25 passes to 136/2^24 (0.531/2^16)  z 0.5 passes to 137/2^24 (0.535/2^16)  z 0.75 passes to 136/2^24 (0.531/2^16)
+    ZBIAS 15:  z 0.25 passes to 255/2^24 (0.996/2^16)  z 0.5 passes to 256/2^24 (1.000/2^16)  z 0.75 passes to 255/2^24 (0.996/2^16)
+    ZBIAS 16:  z 0.25 passes to 272/2^24 (1.062/2^16)  z 0.5 passes to 273/2^24 (1.066/2^16)  z 0.75 passes to 272/2^24 (1.062/2^16)
+    ZBIAS 17:  z 0.25 passes to 289/2^24 (1.129/2^16)  z 0.5 passes to 290/2^24 (1.133/2^16)  z 0.75 passes to 289/2^24 (1.129/2^16)
+    ZBIAS 32:  z 0.25 passes to 544/2^24 (2.125/2^16)  z 0.5 passes to 545/2^24 (2.129/2^16)  z 0.75 passes to 544/2^24 (2.125/2^16)
+    ZBIAS -1:  z 0.25 near 0 far 0  z 0.5 near 0 far 0  z 0.75 near 0 far 0
+  end
+zbias7 1024 0
+  NVIDIA GeForce RTX 4080, nvldumd.dll 0.0.0.0
+  EnumZBufferFormats 00000000, 6 formats
+  depth 16 bits, z mask 0000FFFF, stencil 0
+    ZBIAS  0:  z 0.25 passes to 207/2^24 (0.809/2^16)  z 0.5 passes to 15/2^24 (0.059/2^16)  z 0.75 passes to 79/2^24 (0.309/2^16)
+    ZBIAS  1:  z 0.25 passes to 719/2^24 (2.809/2^16)  z 0.5 passes to 527/2^24 (2.059/2^16)  z 0.75 passes to 591/2^24 (2.309/2^16)
+    ZBIAS  2:  z 0.25 passes to 1231/2^24 (4.809/2^16)  z 0.5 passes to 1039/2^24 (4.059/2^16)  z 0.75 passes to 1103/2^24 (4.309/2^16)
+    ZBIAS  3:  z 0.25 passes to 1743/2^24 (6.809/2^16)  z 0.5 passes to 1551/2^24 (6.059/2^16)  z 0.75 passes to 1615/2^24 (6.309/2^16)
+    ZBIAS  4:  z 0.25 passes to 2255/2^24 (8.809/2^16)  z 0.5 passes to 2063/2^24 (8.059/2^16)  z 0.75 passes to 2127/2^24 (8.309/2^16)
+    ZBIAS  8:  z 0.25 passes to 4303/2^24 (16.809/2^16)  z 0.5 passes to 4111/2^24 (16.059/2^16)  z 0.75 passes to 4175/2^24 (16.309/2^16)
+    ZBIAS 15:  z 0.25 passes to 7887/2^24 (30.809/2^16)  z 0.5 passes to 7695/2^24 (30.059/2^16)  z 0.75 passes to 7759/2^24 (30.309/2^16)
+    ZBIAS 16:  z 0.25 passes to 8399/2^24 (32.809/2^16)  z 0.5 passes to 8207/2^24 (32.059/2^16)  z 0.75 passes to 8271/2^24 (32.309/2^16)
+    ZBIAS 17:  z 0.25 passes to 8911/2^24 (34.809/2^16)  z 0.5 passes to 8719/2^24 (34.059/2^16)  z 0.75 passes to 8783/2^24 (34.309/2^16)
+    ZBIAS 32:  z 0.25 passes to 16591/2^24 (64.809/2^16)  z 0.5 passes to 16399/2^24 (64.059/2^16)  z 0.75 passes to 16463/2^24 (64.309/2^16)
+    ZBIAS -1:  z 0.25 near 0 far 0  z 0.5 near 0 far 0  z 0.75 near 0 far 0
+  depth 32 bits, z mask FFFFFF00, stencil 8
+    ZBIAS  0:  z 0.25 passes to 0/2^24 (0.000/2^16)  z 0.5 passes to 1/2^24 (0.004/2^16)  z 0.75 passes to 0/2^24 (0.000/2^16)
+    ZBIAS  1:  z 0.25 passes to 257/2^24 (1.004/2^16)  z 0.5 passes to 258/2^24 (1.008/2^16)  z 0.75 passes to 257/2^24 (1.004/2^16)
+    ZBIAS  2:  z 0.25 passes to 514/2^24 (2.008/2^16)  z 0.5 passes to 515/2^24 (2.012/2^16)  z 0.75 passes to 514/2^24 (2.008/2^16)
+    ZBIAS  3:  z 0.25 passes to 771/2^24 (3.012/2^16)  z 0.5 passes to 772/2^24 (3.016/2^16)  z 0.75 passes to 771/2^24 (3.012/2^16)
+    ZBIAS  4:  z 0.25 passes to 1028/2^24 (4.016/2^16)  z 0.5 passes to 1029/2^24 (4.020/2^16)  z 0.75 passes to 1028/2^24 (4.016/2^16)
+    ZBIAS  8:  z 0.25 passes to 2056/2^24 (8.031/2^16)  z 0.5 passes to 2057/2^24 (8.035/2^16)  z 0.75 passes to 2056/2^24 (8.031/2^16)
+    ZBIAS 15:  z 0.25 passes to 3855/2^24 (15.059/2^16)  z 0.5 passes to 3856/2^24 (15.062/2^16)  z 0.75 passes to 3855/2^24 (15.059/2^16)
+    ZBIAS 16:  z 0.25 passes to 4112/2^24 (16.062/2^16)  z 0.5 passes to 4113/2^24 (16.066/2^16)  z 0.75 passes to 4112/2^24 (16.062/2^16)
+    ZBIAS 17:  z 0.25 passes to 4369/2^24 (17.066/2^16)  z 0.5 passes to 4370/2^24 (17.070/2^16)  z 0.75 passes to 4369/2^24 (17.066/2^16)
+    ZBIAS 32:  z 0.25 passes to 8224/2^24 (32.125/2^16)  z 0.5 passes to 8225/2^24 (32.129/2^16)  z 0.75 passes to 8224/2^24 (32.125/2^16)
+    ZBIAS -1:  z 0.25 near 0 far 0  z 0.5 near 0 far 0  z 0.75 near 0 far 0
+  end
+zbias7 16384 0
+  NVIDIA GeForce RTX 4080, nvldumd.dll 0.0.0.0
+  EnumZBufferFormats 00000000, 6 formats
+  depth 16 bits, z mask 0000FFFF, stencil 0
+    ZBIAS  0:  z 0.25 passes to 207/2^24 (0.809/2^16)  z 0.5 passes to 15/2^24 (0.059/2^16)  z 0.75 passes to 79/2^24 (0.309/2^16)
+    ZBIAS  1:  z 0.25 passes to 4559/2^24 (17.809/2^16)  z 0.5 passes to 4367/2^24 (17.059/2^16)  z 0.75 passes to 4431/2^24 (17.309/2^16)
+    ZBIAS  2:  z 0.25 passes to 8911/2^24 (34.809/2^16)  z 0.5 passes to 8719/2^24 (34.059/2^16)  z 0.75 passes to 8783/2^24 (34.309/2^16)
+    ZBIAS  3:  z 0.25 passes to 13263/2^24 (51.809/2^16)  z 0.5 passes to 13071/2^24 (51.059/2^16)  z 0.75 passes to 13135/2^24 (51.309/2^16)
+    ZBIAS  4:  z 0.25 passes to 17615/2^24 (68.809/2^16)  z 0.5 passes to 17423/2^24 (68.059/2^16)  z 0.75 passes to 17487/2^24 (68.309/2^16)
+    ZBIAS  8:  z 0.25 passes to 35023/2^24 (136.809/2^16)  z 0.5 passes to 34831/2^24 (136.059/2^16)  z 0.75 passes to 34895/2^24 (136.309/2^16)
+    ZBIAS 15:  z 0.25 passes to 65487/2^24 (255.809/2^16)  z 0.5 passes to 65295/2^24 (255.059/2^16)  z 0.75 passes to 65359/2^24 (255.309/2^16)
+    ZBIAS 16:  z 0.25 passes to 69839/2^24 (272.809/2^16)  z 0.5 passes to 69647/2^24 (272.059/2^16)  z 0.75 passes to 69711/2^24 (272.309/2^16)
+    ZBIAS 17:  z 0.25 passes to 74191/2^24 (289.809/2^16)  z 0.5 passes to 73999/2^24 (289.059/2^16)  z 0.75 passes to 74063/2^24 (289.309/2^16)
+    ZBIAS 32:  z 0.25 passes to 139471/2^24 (544.809/2^16)  z 0.5 passes to 139279/2^24 (544.059/2^16)  z 0.75 passes to 139343/2^24 (544.309/2^16)
+    ZBIAS -1:  z 0.25 near 0 far 0  z 0.5 near 0 far 0  z 0.75 near 0 far 0
+  depth 32 bits, z mask FFFFFF00, stencil 8
+    ZBIAS  0:  z 0.25 passes to 0/2^24 (0.000/2^16)  z 0.5 passes to 1/2^24 (0.004/2^16)  z 0.75 passes to 0/2^24 (0.000/2^16)
+    ZBIAS  1:  z 0.25 passes to 4097/2^24 (16.004/2^16)  z 0.5 passes to 4098/2^24 (16.008/2^16)  z 0.75 passes to 4097/2^24 (16.004/2^16)
+    ZBIAS  2:  z 0.25 passes to 8194/2^24 (32.008/2^16)  z 0.5 passes to 8195/2^24 (32.012/2^16)  z 0.75 passes to 8194/2^24 (32.008/2^16)
+    ZBIAS  3:  z 0.25 passes to 12291/2^24 (48.012/2^16)  z 0.5 passes to 12292/2^24 (48.016/2^16)  z 0.75 passes to 12291/2^24 (48.012/2^16)
+    ZBIAS  4:  z 0.25 passes to 16388/2^24 (64.016/2^16)  z 0.5 passes to 16389/2^24 (64.020/2^16)  z 0.75 passes to 16388/2^24 (64.016/2^16)
+    ZBIAS  8:  z 0.25 passes to 32776/2^24 (128.031/2^16)  z 0.5 passes to 32777/2^24 (128.035/2^16)  z 0.75 passes to 32776/2^24 (128.031/2^16)
+    ZBIAS 15:  z 0.25 passes to 61455/2^24 (240.059/2^16)  z 0.5 passes to 61456/2^24 (240.062/2^16)  z 0.75 passes to 61455/2^24 (240.059/2^16)
+    ZBIAS 16:  z 0.25 passes to 65552/2^24 (256.062/2^16)  z 0.5 passes to 65553/2^24 (256.066/2^16)  z 0.75 passes to 65552/2^24 (256.062/2^16)
+    ZBIAS 17:  z 0.25 passes to 69649/2^24 (272.066/2^16)  z 0.5 passes to 69650/2^24 (272.070/2^16)  z 0.75 passes to 69649/2^24 (272.066/2^16)
+    ZBIAS 32:  z 0.25 passes to 131104/2^24 (512.125/2^16)  z 0.5 passes to 131105/2^24 (512.129/2^16)  z 0.75 passes to 131104/2^24 (512.125/2^16)
+    ZBIAS -1:  z 0.25 near 0 far 0  z 0.5 near 0 far 0  z 0.75 near 0 far 0
+  end
+zbias7 4096 0
+  NVIDIA GeForce RTX 4080, nvldumd.dll 0.0.0.0
+  EnumZBufferFormats 00000000, 6 formats
+  depth 16 bits, z mask 0000FFFF, stencil 0
+    ZBIAS  0:  z 0.25 passes to 207/2^24 (0.809/2^16)  z 0.5 passes to 15/2^24 (0.059/2^16)  z 0.75 passes to 79/2^24 (0.309/2^16)
+    ZBIAS  1:  z 0.25 passes to 1487/2^24 (5.809/2^16)  z 0.5 passes to 1295/2^24 (5.059/2^16)  z 0.75 passes to 1359/2^24 (5.309/2^16)
+    ZBIAS  2:  z 0.25 passes to 2767/2^24 (10.809/2^16)  z 0.5 passes to 2575/2^24 (10.059/2^16)  z 0.75 passes to 2639/2^24 (10.309/2^16)
+    ZBIAS  3:  z 0.25 passes to 4047/2^24 (15.809/2^16)  z 0.5 passes to 3855/2^24 (15.059/2^16)  z 0.75 passes to 3919/2^24 (15.309/2^16)
+    ZBIAS  4:  z 0.25 passes to 5327/2^24 (20.809/2^16)  z 0.5 passes to 5135/2^24 (20.059/2^16)  z 0.75 passes to 5199/2^24 (20.309/2^16)
+    ZBIAS  8:  z 0.25 passes to 10447/2^24 (40.809/2^16)  z 0.5 passes to 10255/2^24 (40.059/2^16)  z 0.75 passes to 10319/2^24 (40.309/2^16)
+    ZBIAS 15:  z 0.25 passes to 19407/2^24 (75.809/2^16)  z 0.5 passes to 19215/2^24 (75.059/2^16)  z 0.75 passes to 19279/2^24 (75.309/2^16)
+    ZBIAS 16:  z 0.25 passes to 20687/2^24 (80.809/2^16)  z 0.5 passes to 20495/2^24 (80.059/2^16)  z 0.75 passes to 20559/2^24 (80.309/2^16)
+    ZBIAS 17:  z 0.25 passes to 21967/2^24 (85.809/2^16)  z 0.5 passes to 21775/2^24 (85.059/2^16)  z 0.75 passes to 21839/2^24 (85.309/2^16)
+    ZBIAS 32:  z 0.25 passes to 41167/2^24 (160.809/2^16)  z 0.5 passes to 40975/2^24 (160.059/2^16)  z 0.75 passes to 41039/2^24 (160.309/2^16)
+    ZBIAS -1:  z 0.25 near 0 far 0  z 0.5 near 0 far 0  z 0.75 near 0 far 0
+  depth 32 bits, z mask FFFFFF00, stencil 8
+    ZBIAS  0:  z 0.25 passes to 0/2^24 (0.000/2^16)  z 0.5 passes to 1/2^24 (0.004/2^16)  z 0.75 passes to 0/2^24 (0.000/2^16)
+    ZBIAS  1:  z 0.25 passes to 1025/2^24 (4.004/2^16)  z 0.5 passes to 1026/2^24 (4.008/2^16)  z 0.75 passes to 1025/2^24 (4.004/2^16)
+    ZBIAS  2:  z 0.25 passes to 2050/2^24 (8.008/2^16)  z 0.5 passes to 2051/2^24 (8.012/2^16)  z 0.75 passes to 2050/2^24 (8.008/2^16)
+    ZBIAS  3:  z 0.25 passes to 3075/2^24 (12.012/2^16)  z 0.5 passes to 3076/2^24 (12.016/2^16)  z 0.75 passes to 3075/2^24 (12.012/2^16)
+    ZBIAS  4:  z 0.25 passes to 4100/2^24 (16.016/2^16)  z 0.5 passes to 4101/2^24 (16.020/2^16)  z 0.75 passes to 4100/2^24 (16.016/2^16)
+    ZBIAS  8:  z 0.25 passes to 8200/2^24 (32.031/2^16)  z 0.5 passes to 8201/2^24 (32.035/2^16)  z 0.75 passes to 8200/2^24 (32.031/2^16)
+    ZBIAS 15:  z 0.25 passes to 15375/2^24 (60.059/2^16)  z 0.5 passes to 15376/2^24 (60.062/2^16)  z 0.75 passes to 15375/2^24 (60.059/2^16)
+    ZBIAS 16:  z 0.25 passes to 16400/2^24 (64.062/2^16)  z 0.5 passes to 16401/2^24 (64.066/2^16)  z 0.75 passes to 16400/2^24 (64.062/2^16)
+    ZBIAS 17:  z 0.25 passes to 17425/2^24 (68.066/2^16)  z 0.5 passes to 17426/2^24 (68.070/2^16)  z 0.75 passes to 17425/2^24 (68.066/2^16)
+    ZBIAS 32:  z 0.25 passes to 32800/2^24 (128.125/2^16)  z 0.5 passes to 32801/2^24 (128.129/2^16)  z 0.75 passes to 32800/2^24 (128.125/2^16)
+    ZBIAS -1:  z 0.25 near 0 far 0  z 0.5 near 0 far 0  z 0.75 near 0 far 0
+  end
+zbias7 0 4096
+  NVIDIA GeForce RTX 4080, nvldumd.dll 0.0.0.0
+  EnumZBufferFormats 00000000, 6 formats
+  depth 16 bits, z mask 0000FFFF, stencil 0
+    ZBIAS  0:  z 0.25 passes to 207/2^24 (0.809/2^16)  z 0.5 passes to 15/2^24 (0.059/2^16)  z 0.75 passes to 79/2^24 (0.309/2^16)
+    ZBIAS  1:  z 0.25 passes to 1487/2^24 (5.809/2^16)  z 0.5 passes to 1295/2^24 (5.059/2^16)  z 0.75 passes to 1359/2^24 (5.309/2^16)
+    ZBIAS  2:  z 0.25 passes to 2767/2^24 (10.809/2^16)  z 0.5 passes to 2575/2^24 (10.059/2^16)  z 0.75 passes to 2639/2^24 (10.309/2^16)
+    ZBIAS  3:  z 0.25 passes to 4047/2^24 (15.809/2^16)  z 0.5 passes to 3855/2^24 (15.059/2^16)  z 0.75 passes to 3919/2^24 (15.309/2^16)
+    ZBIAS  4:  z 0.25 passes to 5327/2^24 (20.809/2^16)  z 0.5 passes to 5135/2^24 (20.059/2^16)  z 0.75 passes to 5199/2^24 (20.309/2^16)
+    ZBIAS  8:  z 0.25 passes to 10447/2^24 (40.809/2^16)  z 0.5 passes to 10255/2^24 (40.059/2^16)  z 0.75 passes to 10319/2^24 (40.309/2^16)
+    ZBIAS 15:  z 0.25 passes to 19407/2^24 (75.809/2^16)  z 0.5 passes to 19215/2^24 (75.059/2^16)  z 0.75 passes to 19279/2^24 (75.309/2^16)
+    ZBIAS 16:  z 0.25 passes to 20687/2^24 (80.809/2^16)  z 0.5 passes to 20495/2^24 (80.059/2^16)  z 0.75 passes to 20559/2^24 (80.309/2^16)
+    ZBIAS 17:  z 0.25 passes to 21967/2^24 (85.809/2^16)  z 0.5 passes to 21775/2^24 (85.059/2^16)  z 0.75 passes to 21839/2^24 (85.309/2^16)
+    ZBIAS 32:  z 0.25 passes to 41167/2^24 (160.809/2^16)  z 0.5 passes to 40975/2^24 (160.059/2^16)  z 0.75 passes to 41039/2^24 (160.309/2^16)
+    ZBIAS -1:  z 0.25 near 0 far 0  z 0.5 near 0 far 0  z 0.75 near 0 far 0
+  depth 32 bits, z mask FFFFFF00, stencil 8
+    ZBIAS  0:  z 0.25 passes to 0/2^24 (0.000/2^16)  z 0.5 passes to 1/2^24 (0.004/2^16)  z 0.75 passes to 0/2^24 (0.000/2^16)
+    ZBIAS  1:  z 0.25 passes to 1025/2^24 (4.004/2^16)  z 0.5 passes to 1026/2^24 (4.008/2^16)  z 0.75 passes to 1025/2^24 (4.004/2^16)
+    ZBIAS  2:  z 0.25 passes to 2050/2^24 (8.008/2^16)  z 0.5 passes to 2051/2^24 (8.012/2^16)  z 0.75 passes to 2050/2^24 (8.008/2^16)
+    ZBIAS  3:  z 0.25 passes to 3075/2^24 (12.012/2^16)  z 0.5 passes to 3076/2^24 (12.016/2^16)  z 0.75 passes to 3075/2^24 (12.012/2^16)
+    ZBIAS  4:  z 0.25 passes to 4100/2^24 (16.016/2^16)  z 0.5 passes to 4101/2^24 (16.020/2^16)  z 0.75 passes to 4100/2^24 (16.016/2^16)
+    ZBIAS  8:  z 0.25 passes to 8200/2^24 (32.031/2^16)  z 0.5 passes to 8201/2^24 (32.035/2^16)  z 0.75 passes to 8200/2^24 (32.031/2^16)
+    ZBIAS 15:  z 0.25 passes to 15375/2^24 (60.059/2^16)  z 0.5 passes to 15376/2^24 (60.062/2^16)  z 0.75 passes to 15375/2^24 (60.059/2^16)
+    ZBIAS 16:  z 0.25 passes to 16400/2^24 (64.062/2^16)  z 0.5 passes to 16401/2^24 (64.066/2^16)  z 0.75 passes to 16400/2^24 (64.062/2^16)
+    ZBIAS 17:  z 0.25 passes to 17425/2^24 (68.066/2^16)  z 0.5 passes to 17426/2^24 (68.070/2^16)  z 0.75 passes to 17425/2^24 (68.066/2^16)
+    ZBIAS 32:  z 0.25 passes to 32800/2^24 (128.125/2^16)  z 0.5 passes to 32801/2^24 (128.129/2^16)  z 0.75 passes to 32800/2^24 (128.125/2^16)
+    ZBIAS -1:  z 0.25 near 0 far 0  z 0.5 near 0 far 0  z 0.75 near 0 far 0
+  end
+zbias7 4096 4096
+  NVIDIA GeForce RTX 4080, nvldumd.dll 0.0.0.0
+  EnumZBufferFormats 00000000, 6 formats
+  depth 16 bits, z mask 0000FFFF, stencil 0
+    ZBIAS  0:  z 0.25 passes to 207/2^24 (0.809/2^16)  z 0.5 passes to 15/2^24 (0.059/2^16)  z 0.75 passes to 79/2^24 (0.309/2^16)
+    ZBIAS  1:  z 0.25 passes to 1487/2^24 (5.809/2^16)  z 0.5 passes to 1295/2^24 (5.059/2^16)  z 0.75 passes to 1359/2^24 (5.309/2^16)
+    ZBIAS  2:  z 0.25 passes to 2767/2^24 (10.809/2^16)  z 0.5 passes to 2575/2^24 (10.059/2^16)  z 0.75 passes to 2639/2^24 (10.309/2^16)
+    ZBIAS  3:  z 0.25 passes to 4047/2^24 (15.809/2^16)  z 0.5 passes to 3855/2^24 (15.059/2^16)  z 0.75 passes to 3919/2^24 (15.309/2^16)
+    ZBIAS  4:  z 0.25 passes to 5327/2^24 (20.809/2^16)  z 0.5 passes to 5135/2^24 (20.059/2^16)  z 0.75 passes to 5199/2^24 (20.309/2^16)
+    ZBIAS  8:  z 0.25 passes to 10447/2^24 (40.809/2^16)  z 0.5 passes to 10255/2^24 (40.059/2^16)  z 0.75 passes to 10319/2^24 (40.309/2^16)
+    ZBIAS 15:  z 0.25 passes to 19407/2^24 (75.809/2^16)  z 0.5 passes to 19215/2^24 (75.059/2^16)  z 0.75 passes to 19279/2^24 (75.309/2^16)
+    ZBIAS 16:  z 0.25 passes to 20687/2^24 (80.809/2^16)  z 0.5 passes to 20495/2^24 (80.059/2^16)  z 0.75 passes to 20559/2^24 (80.309/2^16)
+    ZBIAS 17:  z 0.25 passes to 21967/2^24 (85.809/2^16)  z 0.5 passes to 21775/2^24 (85.059/2^16)  z 0.75 passes to 21839/2^24 (85.309/2^16)
+    ZBIAS 32:  z 0.25 passes to 41167/2^24 (160.809/2^16)  z 0.5 passes to 40975/2^24 (160.059/2^16)  z 0.75 passes to 41039/2^24 (160.309/2^16)
+    ZBIAS -1:  z 0.25 near 0 far 0  z 0.5 near 0 far 0  z 0.75 near 0 far 0
+  depth 32 bits, z mask FFFFFF00, stencil 8
+    ZBIAS  0:  z 0.25 passes to 0/2^24 (0.000/2^16)  z 0.5 passes to 1/2^24 (0.004/2^16)  z 0.75 passes to 0/2^24 (0.000/2^16)
+    ZBIAS  1:  z 0.25 passes to 1025/2^24 (4.004/2^16)  z 0.5 passes to 1026/2^24 (4.008/2^16)  z 0.75 passes to 1025/2^24 (4.004/2^16)
+    ZBIAS  2:  z 0.25 passes to 2050/2^24 (8.008/2^16)  z 0.5 passes to 2051/2^24 (8.012/2^16)  z 0.75 passes to 2050/2^24 (8.008/2^16)
+    ZBIAS  3:  z 0.25 passes to 3075/2^24 (12.012/2^16)  z 0.5 passes to 3076/2^24 (12.016/2^16)  z 0.75 passes to 3075/2^24 (12.012/2^16)
+    ZBIAS  4:  z 0.25 passes to 4100/2^24 (16.016/2^16)  z 0.5 passes to 4101/2^24 (16.020/2^16)  z 0.75 passes to 4100/2^24 (16.016/2^16)
+    ZBIAS  8:  z 0.25 passes to 8200/2^24 (32.031/2^16)  z 0.5 passes to 8201/2^24 (32.035/2^16)  z 0.75 passes to 8200/2^24 (32.031/2^16)
+    ZBIAS 15:  z 0.25 passes to 15375/2^24 (60.059/2^16)  z 0.5 passes to 15376/2^24 (60.062/2^16)  z 0.75 passes to 15375/2^24 (60.059/2^16)
+    ZBIAS 16:  z 0.25 passes to 16400/2^24 (64.062/2^16)  z 0.5 passes to 16401/2^24 (64.066/2^16)  z 0.75 passes to 16400/2^24 (64.062/2^16)
+    ZBIAS 17:  z 0.25 passes to 17425/2^24 (68.066/2^16)  z 0.5 passes to 17426/2^24 (68.070/2^16)  z 0.75 passes to 17425/2^24 (68.066/2^16)
+    ZBIAS 32:  z 0.25 passes to 32800/2^24 (128.125/2^16)  z 0.5 passes to 32801/2^24 (128.129/2^16)  z 0.75 passes to 32800/2^24 (128.125/2^16)
+    ZBIAS -1:  z 0.25 near 0 far 0  z 0.5 near 0 far 0  z 0.75 near 0 far 0
+  end
+zbias7 -4096 2048
+  NVIDIA GeForce RTX 4080, nvldumd.dll 0.0.0.0
+  EnumZBufferFormats 00000000, 6 formats
+  depth 16 bits, z mask 0000FFFF, stencil 0
+    ZBIAS  0:  z 0.25 passes to 207/2^24 (0.809/2^16)  z 0.5 passes to 15/2^24 (0.059/2^16)  z 0.75 passes to 79/2^24 (0.309/2^16)
+    ZBIAS  1:  z 0.25 passes to 1487/2^24 (5.809/2^16)  z 0.5 passes to 1295/2^24 (5.059/2^16)  z 0.75 passes to 1359/2^24 (5.309/2^16)
+    ZBIAS  2:  z 0.25 passes to 2767/2^24 (10.809/2^16)  z 0.5 passes to 2575/2^24 (10.059/2^16)  z 0.75 passes to 2639/2^24 (10.309/2^16)
+    ZBIAS  3:  z 0.25 passes to 4047/2^24 (15.809/2^16)  z 0.5 passes to 3855/2^24 (15.059/2^16)  z 0.75 passes to 3919/2^24 (15.309/2^16)
+    ZBIAS  4:  z 0.25 passes to 5327/2^24 (20.809/2^16)  z 0.5 passes to 5135/2^24 (20.059/2^16)  z 0.75 passes to 5199/2^24 (20.309/2^16)
+    ZBIAS  8:  z 0.25 passes to 10447/2^24 (40.809/2^16)  z 0.5 passes to 10255/2^24 (40.059/2^16)  z 0.75 passes to 10319/2^24 (40.309/2^16)
+    ZBIAS 15:  z 0.25 passes to 19407/2^24 (75.809/2^16)  z 0.5 passes to 19215/2^24 (75.059/2^16)  z 0.75 passes to 19279/2^24 (75.309/2^16)
+    ZBIAS 16:  z 0.25 passes to 20687/2^24 (80.809/2^16)  z 0.5 passes to 20495/2^24 (80.059/2^16)  z 0.75 passes to 20559/2^24 (80.309/2^16)
+    ZBIAS 17:  z 0.25 passes to 21967/2^24 (85.809/2^16)  z 0.5 passes to 21775/2^24 (85.059/2^16)  z 0.75 passes to 21839/2^24 (85.309/2^16)
+    ZBIAS 32:  z 0.25 passes to 41167/2^24 (160.809/2^16)  z 0.5 passes to 40975/2^24 (160.059/2^16)  z 0.75 passes to 41039/2^24 (160.309/2^16)
+    ZBIAS -1:  z 0.25 near 0 far 0  z 0.5 near 0 far 0  z 0.75 near 0 far 0
+  depth 32 bits, z mask FFFFFF00, stencil 8
+    ZBIAS  0:  z 0.25 passes to 0/2^24 (0.000/2^16)  z 0.5 passes to 1/2^24 (0.004/2^16)  z 0.75 passes to 0/2^24 (0.000/2^16)
+    ZBIAS  1:  z 0.25 passes to 1025/2^24 (4.004/2^16)  z 0.5 passes to 1026/2^24 (4.008/2^16)  z 0.75 passes to 1025/2^24 (4.004/2^16)
+    ZBIAS  2:  z 0.25 passes to 2050/2^24 (8.008/2^16)  z 0.5 passes to 2051/2^24 (8.012/2^16)  z 0.75 passes to 2050/2^24 (8.008/2^16)
+    ZBIAS  3:  z 0.25 passes to 3075/2^24 (12.012/2^16)  z 0.5 passes to 3076/2^24 (12.016/2^16)  z 0.75 passes to 3075/2^24 (12.012/2^16)
+    ZBIAS  4:  z 0.25 passes to 4100/2^24 (16.016/2^16)  z 0.5 passes to 4101/2^24 (16.020/2^16)  z 0.75 passes to 4100/2^24 (16.016/2^16)
+    ZBIAS  8:  z 0.25 passes to 8200/2^24 (32.031/2^16)  z 0.5 passes to 8201/2^24 (32.035/2^16)  z 0.75 passes to 8200/2^24 (32.031/2^16)
+    ZBIAS 15:  z 0.25 passes to 15375/2^24 (60.059/2^16)  z 0.5 passes to 15376/2^24 (60.062/2^16)  z 0.75 passes to 15375/2^24 (60.059/2^16)
+    ZBIAS 16:  z 0.25 passes to 16400/2^24 (64.062/2^16)  z 0.5 passes to 16401/2^24 (64.066/2^16)  z 0.75 passes to 16400/2^24 (64.062/2^16)
+    ZBIAS 17:  z 0.25 passes to 17425/2^24 (68.066/2^16)  z 0.5 passes to 17426/2^24 (68.070/2^16)  z 0.75 passes to 17425/2^24 (68.066/2^16)
+    ZBIAS 32:  z 0.25 passes to 32800/2^24 (128.125/2^16)  z 0.5 passes to 32801/2^24 (128.129/2^16)  z 0.75 passes to 32800/2^24 (128.125/2^16)
+    ZBIAS -1:  z 0.25 near 0 far 0  z 0.5 near 0 far 0  z 0.75 near 0 far 0
+  end
+zbias7 3072 4096
+  NVIDIA GeForce RTX 4080, nvldumd.dll 0.0.0.0
+  EnumZBufferFormats 00000000, 6 formats
+  depth 16 bits, z mask 0000FFFF, stencil 0
+    ZBIAS  0:  z 0.25 passes to 207/2^24 (0.809/2^16)  z 0.5 passes to 15/2^24 (0.059/2^16)  z 0.75 passes to 79/2^24 (0.309/2^16)
+    ZBIAS  1:  z 0.25 passes to 1487/2^24 (5.809/2^16)  z 0.5 passes to 1295/2^24 (5.059/2^16)  z 0.75 passes to 1359/2^24 (5.309/2^16)
+    ZBIAS  2:  z 0.25 passes to 2767/2^24 (10.809/2^16)  z 0.5 passes to 2575/2^24 (10.059/2^16)  z 0.75 passes to 2639/2^24 (10.309/2^16)
+    ZBIAS  3:  z 0.25 passes to 4047/2^24 (15.809/2^16)  z 0.5 passes to 3855/2^24 (15.059/2^16)  z 0.75 passes to 3919/2^24 (15.309/2^16)
+    ZBIAS  4:  z 0.25 passes to 5327/2^24 (20.809/2^16)  z 0.5 passes to 5135/2^24 (20.059/2^16)  z 0.75 passes to 5199/2^24 (20.309/2^16)
+    ZBIAS  8:  z 0.25 passes to 10447/2^24 (40.809/2^16)  z 0.5 passes to 10255/2^24 (40.059/2^16)  z 0.75 passes to 10319/2^24 (40.309/2^16)
+    ZBIAS 15:  z 0.25 passes to 19407/2^24 (75.809/2^16)  z 0.5 passes to 19215/2^24 (75.059/2^16)  z 0.75 passes to 19279/2^24 (75.309/2^16)
+    ZBIAS 16:  z 0.25 passes to 20687/2^24 (80.809/2^16)  z 0.5 passes to 20495/2^24 (80.059/2^16)  z 0.75 passes to 20559/2^24 (80.309/2^16)
+    ZBIAS 17:  z 0.25 passes to 21967/2^24 (85.809/2^16)  z 0.5 passes to 21775/2^24 (85.059/2^16)  z 0.75 passes to 21839/2^24 (85.309/2^16)
+    ZBIAS 32:  z 0.25 passes to 41167/2^24 (160.809/2^16)  z 0.5 passes to 40975/2^24 (160.059/2^16)  z 0.75 passes to 41039/2^24 (160.309/2^16)
+    ZBIAS -1:  z 0.25 near 0 far 0  z 0.5 near 0 far 0  z 0.75 near 0 far 0
+  depth 32 bits, z mask FFFFFF00, stencil 8
+    ZBIAS  0:  z 0.25 passes to 0/2^24 (0.000/2^16)  z 0.5 passes to 1/2^24 (0.004/2^16)  z 0.75 passes to 0/2^24 (0.000/2^16)
+    ZBIAS  1:  z 0.25 passes to 1025/2^24 (4.004/2^16)  z 0.5 passes to 1026/2^24 (4.008/2^16)  z 0.75 passes to 1025/2^24 (4.004/2^16)
+    ZBIAS  2:  z 0.25 passes to 2050/2^24 (8.008/2^16)  z 0.5 passes to 2051/2^24 (8.012/2^16)  z 0.75 passes to 2050/2^24 (8.008/2^16)
+    ZBIAS  3:  z 0.25 passes to 3075/2^24 (12.012/2^16)  z 0.5 passes to 3076/2^24 (12.016/2^16)  z 0.75 passes to 3075/2^24 (12.012/2^16)
+    ZBIAS  4:  z 0.25 passes to 4100/2^24 (16.016/2^16)  z 0.5 passes to 4101/2^24 (16.020/2^16)  z 0.75 passes to 4100/2^24 (16.016/2^16)
+    ZBIAS  8:  z 0.25 passes to 8200/2^24 (32.031/2^16)  z 0.5 passes to 8201/2^24 (32.035/2^16)  z 0.75 passes to 8200/2^24 (32.031/2^16)
+    ZBIAS 15:  z 0.25 passes to 15375/2^24 (60.059/2^16)  z 0.5 passes to 15376/2^24 (60.062/2^16)  z 0.75 passes to 15375/2^24 (60.059/2^16)
+    ZBIAS 16:  z 0.25 passes to 16400/2^24 (64.062/2^16)  z 0.5 passes to 16401/2^24 (64.066/2^16)  z 0.75 passes to 16400/2^24 (64.062/2^16)
+    ZBIAS 17:  z 0.25 passes to 17425/2^24 (68.066/2^16)  z 0.5 passes to 17426/2^24 (68.070/2^16)  z 0.75 passes to 17425/2^24 (68.066/2^16)
+    ZBIAS 32:  z 0.25 passes to 32800/2^24 (128.125/2^16)  z 0.5 passes to 32801/2^24 (128.129/2^16)  z 0.75 passes to 32800/2^24 (128.125/2^16)
+    ZBIAS -1:  z 0.25 near 0 far 0  z 0.5 near 0 far 0  z 0.75 near 0 far 0
+  end
+zbias7 4096 -4096
+  NVIDIA GeForce RTX 4080, nvldumd.dll 0.0.0.0
+  EnumZBufferFormats 00000000, 6 formats
+  depth 16 bits, z mask 0000FFFF, stencil 0
+    ZBIAS  0:  z 0.25 passes to 207/2^24 (0.809/2^16)  z 0.5 passes to 15/2^24 (0.059/2^16)  z 0.75 passes to 79/2^24 (0.309/2^16)
+    ZBIAS  1:  z 0.25 passes to 1487/2^24 (5.809/2^16)  z 0.5 passes to 1295/2^24 (5.059/2^16)  z 0.75 passes to 1359/2^24 (5.309/2^16)
+    ZBIAS  2:  z 0.25 passes to 2767/2^24 (10.809/2^16)  z 0.5 passes to 2575/2^24 (10.059/2^16)  z 0.75 passes to 2639/2^24 (10.309/2^16)
+    ZBIAS  3:  z 0.25 passes to 4047/2^24 (15.809/2^16)  z 0.5 passes to 3855/2^24 (15.059/2^16)  z 0.75 passes to 3919/2^24 (15.309/2^16)
+    ZBIAS  4:  z 0.25 passes to 5327/2^24 (20.809/2^16)  z 0.5 passes to 5135/2^24 (20.059/2^16)  z 0.75 passes to 5199/2^24 (20.309/2^16)
+    ZBIAS  8:  z 0.25 passes to 10447/2^24 (40.809/2^16)  z 0.5 passes to 10255/2^24 (40.059/2^16)  z 0.75 passes to 10319/2^24 (40.309/2^16)
+    ZBIAS 15:  z 0.25 passes to 19407/2^24 (75.809/2^16)  z 0.5 passes to 19215/2^24 (75.059/2^16)  z 0.75 passes to 19279/2^24 (75.309/2^16)
+    ZBIAS 16:  z 0.25 passes to 20687/2^24 (80.809/2^16)  z 0.5 passes to 20495/2^24 (80.059/2^16)  z 0.75 passes to 20559/2^24 (80.309/2^16)
+    ZBIAS 17:  z 0.25 passes to 21967/2^24 (85.809/2^16)  z 0.5 passes to 21775/2^24 (85.059/2^16)  z 0.75 passes to 21839/2^24 (85.309/2^16)
+    ZBIAS 32:  z 0.25 passes to 41167/2^24 (160.809/2^16)  z 0.5 passes to 40975/2^24 (160.059/2^16)  z 0.75 passes to 41039/2^24 (160.309/2^16)
+    ZBIAS -1:  z 0.25 near 0 far 0  z 0.5 near 0 far 0  z 0.75 near 0 far 0
+  depth 32 bits, z mask FFFFFF00, stencil 8
+    ZBIAS  0:  z 0.25 passes to 0/2^24 (0.000/2^16)  z 0.5 passes to 1/2^24 (0.004/2^16)  z 0.75 passes to 0/2^24 (0.000/2^16)
+    ZBIAS  1:  z 0.25 passes to 1025/2^24 (4.004/2^16)  z 0.5 passes to 1026/2^24 (4.008/2^16)  z 0.75 passes to 1025/2^24 (4.004/2^16)
+    ZBIAS  2:  z 0.25 passes to 2050/2^24 (8.008/2^16)  z 0.5 passes to 2051/2^24 (8.012/2^16)  z 0.75 passes to 2050/2^24 (8.008/2^16)
+    ZBIAS  3:  z 0.25 passes to 3075/2^24 (12.012/2^16)  z 0.5 passes to 3076/2^24 (12.016/2^16)  z 0.75 passes to 3075/2^24 (12.012/2^16)
+    ZBIAS  4:  z 0.25 passes to 4100/2^24 (16.016/2^16)  z 0.5 passes to 4101/2^24 (16.020/2^16)  z 0.75 passes to 4100/2^24 (16.016/2^16)
+    ZBIAS  8:  z 0.25 passes to 8200/2^24 (32.031/2^16)  z 0.5 passes to 8201/2^24 (32.035/2^16)  z 0.75 passes to 8200/2^24 (32.031/2^16)
+    ZBIAS 15:  z 0.25 passes to 15375/2^24 (60.059/2^16)  z 0.5 passes to 15376/2^24 (60.062/2^16)  z 0.75 passes to 15375/2^24 (60.059/2^16)
+    ZBIAS 16:  z 0.25 passes to 16400/2^24 (64.062/2^16)  z 0.5 passes to 16401/2^24 (64.066/2^16)  z 0.75 passes to 16400/2^24 (64.062/2^16)
+    ZBIAS 17:  z 0.25 passes to 17425/2^24 (68.066/2^16)  z 0.5 passes to 17426/2^24 (68.070/2^16)  z 0.75 passes to 17425/2^24 (68.066/2^16)
+    ZBIAS 32:  z 0.25 passes to 32800/2^24 (128.125/2^16)  z 0.5 passes to 32801/2^24 (128.129/2^16)  z 0.75 passes to 32800/2^24 (128.125/2^16)
+    ZBIAS -1:  z 0.25 near 0 far 0  z 0.5 near 0 far 0  z 0.75 near 0 far 0
+  end
+zbias7 4096 1024 1
+  NVIDIA GeForce RTX 4080, nvldumd.dll 0.0.0.0
+  EnumZBufferFormats 00000000, 6 formats
+  depth 16 bits, z mask 0000FFFF, stencil 0
+    ZBIAS  0:  z 0.25 passes to 207/2^24 (0.809/2^16)  z 0.5 passes to 15/2^24 (0.059/2^16)  z 0.75 passes to 79/2^24 (0.309/2^16)
+    ZBIAS  1:  z 0.25 passes to 207/2^24 (0.809/2^16)  z 0.5 passes to 15/2^24 (0.059/2^16)  z 0.75 passes to 79/2^24 (0.309/2^16)
+    ZBIAS  2:  z 0.25 passes to 207/2^24 (0.809/2^16)  z 0.5 passes to 15/2^24 (0.059/2^16)  z 0.75 passes to 79/2^24 (0.309/2^16)
+    ZBIAS  3:  z 0.25 passes to 207/2^24 (0.809/2^16)  z 0.5 passes to 15/2^24 (0.059/2^16)  z 0.75 passes to 79/2^24 (0.309/2^16)
+    ZBIAS  4:  z 0.25 passes to 207/2^24 (0.809/2^16)  z 0.5 passes to 15/2^24 (0.059/2^16)  z 0.75 passes to 79/2^24 (0.309/2^16)
+    ZBIAS  8:  z 0.25 passes to 207/2^24 (0.809/2^16)  z 0.5 passes to 15/2^24 (0.059/2^16)  z 0.75 passes to 79/2^24 (0.309/2^16)
+    ZBIAS 15:  z 0.25 passes to 207/2^24 (0.809/2^16)  z 0.5 passes to 15/2^24 (0.059/2^16)  z 0.75 passes to 79/2^24 (0.309/2^16)
+    ZBIAS 16:  z 0.25 passes to 207/2^24 (0.809/2^16)  z 0.5 passes to 15/2^24 (0.059/2^16)  z 0.75 passes to 79/2^24 (0.309/2^16)
+    ZBIAS 17:  z 0.25 passes to 207/2^24 (0.809/2^16)  z 0.5 passes to 15/2^24 (0.059/2^16)  z 0.75 passes to 79/2^24 (0.309/2^16)
+    ZBIAS 32:  z 0.25 passes to 207/2^24 (0.809/2^16)  z 0.5 passes to 15/2^24 (0.059/2^16)  z 0.75 passes to 79/2^24 (0.309/2^16)
+    ZBIAS -1:  z 0.25 passes to 207/2^24 (0.809/2^16)  z 0.5 passes to 15/2^24 (0.059/2^16)  z 0.75 passes to 79/2^24 (0.309/2^16)
+  depth 32 bits, z mask FFFFFF00, stencil 8
+    ZBIAS  0:  z 0.25 passes to 0/2^24 (0.000/2^16)  z 0.5 passes to 1/2^24 (0.004/2^16)  z 0.75 passes to 0/2^24 (0.000/2^16)
+    ZBIAS  1:  z 0.25 passes to 0/2^24 (0.000/2^16)  z 0.5 passes to 1/2^24 (0.004/2^16)  z 0.75 passes to 0/2^24 (0.000/2^16)
+    ZBIAS  2:  z 0.25 passes to 0/2^24 (0.000/2^16)  z 0.5 passes to 1/2^24 (0.004/2^16)  z 0.75 passes to 0/2^24 (0.000/2^16)
+    ZBIAS  3:  z 0.25 passes to 0/2^24 (0.000/2^16)  z 0.5 passes to 1/2^24 (0.004/2^16)  z 0.75 passes to 0/2^24 (0.000/2^16)
+    ZBIAS  4:  z 0.25 passes to 0/2^24 (0.000/2^16)  z 0.5 passes to 1/2^24 (0.004/2^16)  z 0.75 passes to 0/2^24 (0.000/2^16)
+    ZBIAS  8:  z 0.25 passes to 0/2^24 (0.000/2^16)  z 0.5 passes to 1/2^24 (0.004/2^16)  z 0.75 passes to 0/2^24 (0.000/2^16)
+    ZBIAS 15:  z 0.25 passes to 0/2^24 (0.000/2^16)  z 0.5 passes to 1/2^24 (0.004/2^16)  z 0.75 passes to 0/2^24 (0.000/2^16)
+    ZBIAS 16:  z 0.25 passes to 0/2^24 (0.000/2^16)  z 0.5 passes to 1/2^24 (0.004/2^16)  z 0.75 passes to 0/2^24 (0.000/2^16)
+    ZBIAS 17:  z 0.25 passes to 0/2^24 (0.000/2^16)  z 0.5 passes to 1/2^24 (0.004/2^16)  z 0.75 passes to 0/2^24 (0.000/2^16)
+    ZBIAS 32:  z 0.25 passes to 0/2^24 (0.000/2^16)  z 0.5 passes to 1/2^24 (0.004/2^16)  z 0.75 passes to 0/2^24 (0.000/2^16)
+    ZBIAS -1:  z 0.25 passes to 0/2^24 (0.000/2^16)  z 0.5 passes to 1/2^24 (0.004/2^16)  z 0.75 passes to 0/2^24 (0.000/2^16)
+  end
+zbias7 4096 1024 2
+  NVIDIA GeForce RTX 4080, nvldumd.dll 0.0.0.0
+  EnumZBufferFormats 00000000, 6 formats
+  depth 16 bits, z mask 0000FFFF, stencil 0
+    ZBIAS  0:  z 0.25 passes to 207/2^24 (0.809/2^16)  z 0.5 passes to 15/2^24 (0.059/2^16)  z 0.75 passes to 79/2^24 (0.309/2^16)
+    ZBIAS  1:  z 0.25 passes to 207/2^24 (0.809/2^16)  z 0.5 passes to 15/2^24 (0.059/2^16)  z 0.75 passes to 79/2^24 (0.309/2^16)
+    ZBIAS  2:  z 0.25 passes to 207/2^24 (0.809/2^16)  z 0.5 passes to 15/2^24 (0.059/2^16)  z 0.75 passes to 79/2^24 (0.309/2^16)
+    ZBIAS  3:  z 0.25 passes to 207/2^24 (0.809/2^16)  z 0.5 passes to 15/2^24 (0.059/2^16)  z 0.75 passes to 79/2^24 (0.309/2^16)
+    ZBIAS  4:  z 0.25 passes to 207/2^24 (0.809/2^16)  z 0.5 passes to 15/2^24 (0.059/2^16)  z 0.75 passes to 79/2^24 (0.309/2^16)
+    ZBIAS  8:  z 0.25 passes to 207/2^24 (0.809/2^16)  z 0.5 passes to 15/2^24 (0.059/2^16)  z 0.75 passes to 79/2^24 (0.309/2^16)
+    ZBIAS 15:  z 0.25 passes to 207/2^24 (0.809/2^16)  z 0.5 passes to 15/2^24 (0.059/2^16)  z 0.75 passes to 79/2^24 (0.309/2^16)
+    ZBIAS 16:  z 0.25 passes to 207/2^24 (0.809/2^16)  z 0.5 passes to 15/2^24 (0.059/2^16)  z 0.75 passes to 79/2^24 (0.309/2^16)
+    ZBIAS 17:  z 0.25 passes to 207/2^24 (0.809/2^16)  z 0.5 passes to 15/2^24 (0.059/2^16)  z 0.75 passes to 79/2^24 (0.309/2^16)
+    ZBIAS 32:  z 0.25 passes to 207/2^24 (0.809/2^16)  z 0.5 passes to 15/2^24 (0.059/2^16)  z 0.75 passes to 79/2^24 (0.309/2^16)
+    ZBIAS -1:  z 0.25 passes to 207/2^24 (0.809/2^16)  z 0.5 passes to 15/2^24 (0.059/2^16)  z 0.75 passes to 79/2^24 (0.309/2^16)
+  depth 32 bits, z mask FFFFFF00, stencil 8
+    ZBIAS  0:  z 0.25 passes to 0/2^24 (0.000/2^16)  z 0.5 passes to 1/2^24 (0.004/2^16)  z 0.75 passes to 0/2^24 (0.000/2^16)
+    ZBIAS  1:  z 0.25 passes to 0/2^24 (0.000/2^16)  z 0.5 passes to 1/2^24 (0.004/2^16)  z 0.75 passes to 0/2^24 (0.000/2^16)
+    ZBIAS  2:  z 0.25 passes to 0/2^24 (0.000/2^16)  z 0.5 passes to 1/2^24 (0.004/2^16)  z 0.75 passes to 0/2^24 (0.000/2^16)
+    ZBIAS  3:  z 0.25 passes to 0/2^24 (0.000/2^16)  z 0.5 passes to 1/2^24 (0.004/2^16)  z 0.75 passes to 0/2^24 (0.000/2^16)
+    ZBIAS  4:  z 0.25 passes to 0/2^24 (0.000/2^16)  z 0.5 passes to 1/2^24 (0.004/2^16)  z 0.75 passes to 0/2^24 (0.000/2^16)
+    ZBIAS  8:  z 0.25 passes to 0/2^24 (0.000/2^16)  z 0.5 passes to 1/2^24 (0.004/2^16)  z 0.75 passes to 0/2^24 (0.000/2^16)
+    ZBIAS 15:  z 0.25 passes to 0/2^24 (0.000/2^16)  z 0.5 passes to 1/2^24 (0.004/2^16)  z 0.75 passes to 0/2^24 (0.000/2^16)
+    ZBIAS 16:  z 0.25 passes to 0/2^24 (0.000/2^16)  z 0.5 passes to 1/2^24 (0.004/2^16)  z 0.75 passes to 0/2^24 (0.000/2^16)
+    ZBIAS 17:  z 0.25 passes to 0/2^24 (0.000/2^16)  z 0.5 passes to 1/2^24 (0.004/2^16)  z 0.75 passes to 0/2^24 (0.000/2^16)
+    ZBIAS 32:  z 0.25 passes to 0/2^24 (0.000/2^16)  z 0.5 passes to 1/2^24 (0.004/2^16)  z 0.75 passes to 0/2^24 (0.000/2^16)
+    ZBIAS -1:  z 0.25 passes to 0/2^24 (0.000/2^16)  z 0.5 passes to 1/2^24 (0.004/2^16)  z 0.75 passes to 0/2^24 (0.000/2^16)
+  end
+zbias7 4096 1024 3
+  NVIDIA GeForce RTX 4080, nvldumd.dll 0.0.0.0
+  EnumZBufferFormats 00000000, 6 formats
+  depth 16 bits, z mask 0000FFFF, stencil 0
+    ZBIAS  0:  z 0.25 passes to 207/2^24 (0.809/2^16)  z 0.5 passes to 15/2^24 (0.059/2^16)  z 0.75 passes to 79/2^24 (0.309/2^16)
+    ZBIAS  1:  z 0.25 passes to 1487/2^24 (5.809/2^16)  z 0.5 passes to 1295/2^24 (5.059/2^16)  z 0.75 passes to 1359/2^24 (5.309/2^16)
+    ZBIAS  2:  z 0.25 passes to 2767/2^24 (10.809/2^16)  z 0.5 passes to 2575/2^24 (10.059/2^16)  z 0.75 passes to 2639/2^24 (10.309/2^16)
+    ZBIAS  3:  z 0.25 passes to 4047/2^24 (15.809/2^16)  z 0.5 passes to 3855/2^24 (15.059/2^16)  z 0.75 passes to 3919/2^24 (15.309/2^16)
+    ZBIAS  4:  z 0.25 passes to 5327/2^24 (20.809/2^16)  z 0.5 passes to 5135/2^24 (20.059/2^16)  z 0.75 passes to 5199/2^24 (20.309/2^16)
+    ZBIAS  8:  z 0.25 passes to 10447/2^24 (40.809/2^16)  z 0.5 passes to 10255/2^24 (40.059/2^16)  z 0.75 passes to 10319/2^24 (40.309/2^16)
+    ZBIAS 15:  z 0.25 passes to 19407/2^24 (75.809/2^16)  z 0.5 passes to 19215/2^24 (75.059/2^16)  z 0.75 passes to 19279/2^24 (75.309/2^16)
+    ZBIAS 16:  z 0.25 passes to 20687/2^24 (80.809/2^16)  z 0.5 passes to 20495/2^24 (80.059/2^16)  z 0.75 passes to 20559/2^24 (80.309/2^16)
+    ZBIAS 17:  z 0.25 passes to 21967/2^24 (85.809/2^16)  z 0.5 passes to 21775/2^24 (85.059/2^16)  z 0.75 passes to 21839/2^24 (85.309/2^16)
+    ZBIAS 32:  z 0.25 passes to 41167/2^24 (160.809/2^16)  z 0.5 passes to 40975/2^24 (160.059/2^16)  z 0.75 passes to 41039/2^24 (160.309/2^16)
+    ZBIAS -1:  z 0.25 near 0 far 0  z 0.5 near 0 far 0  z 0.75 near 0 far 0
+  depth 32 bits, z mask FFFFFF00, stencil 8
+    ZBIAS  0:  z 0.25 passes to 0/2^24 (0.000/2^16)  z 0.5 passes to 1/2^24 (0.004/2^16)  z 0.75 passes to 0/2^24 (0.000/2^16)
+    ZBIAS  1:  z 0.25 passes to 1025/2^24 (4.004/2^16)  z 0.5 passes to 1026/2^24 (4.008/2^16)  z 0.75 passes to 1025/2^24 (4.004/2^16)
+    ZBIAS  2:  z 0.25 passes to 2050/2^24 (8.008/2^16)  z 0.5 passes to 2051/2^24 (8.012/2^16)  z 0.75 passes to 2050/2^24 (8.008/2^16)
+    ZBIAS  3:  z 0.25 passes to 3075/2^24 (12.012/2^16)  z 0.5 passes to 3076/2^24 (12.016/2^16)  z 0.75 passes to 3075/2^24 (12.012/2^16)
+    ZBIAS  4:  z 0.25 passes to 4100/2^24 (16.016/2^16)  z 0.5 passes to 4101/2^24 (16.020/2^16)  z 0.75 passes to 4100/2^24 (16.016/2^16)
+    ZBIAS  8:  z 0.25 passes to 8200/2^24 (32.031/2^16)  z 0.5 passes to 8201/2^24 (32.035/2^16)  z 0.75 passes to 8200/2^24 (32.031/2^16)
+    ZBIAS 15:  z 0.25 passes to 15375/2^24 (60.059/2^16)  z 0.5 passes to 15376/2^24 (60.062/2^16)  z 0.75 passes to 15375/2^24 (60.059/2^16)
+    ZBIAS 16:  z 0.25 passes to 16400/2^24 (64.062/2^16)  z 0.5 passes to 16401/2^24 (64.066/2^16)  z 0.75 passes to 16400/2^24 (64.062/2^16)
+    ZBIAS 17:  z 0.25 passes to 17425/2^24 (68.066/2^16)  z 0.5 passes to 17426/2^24 (68.070/2^16)  z 0.75 passes to 17425/2^24 (68.066/2^16)
+    ZBIAS 32:  z 0.25 passes to 32800/2^24 (128.125/2^16)  z 0.5 passes to 32801/2^24 (128.129/2^16)  z 0.75 passes to 32800/2^24 (128.125/2^16)
+    ZBIAS -1:  z 0.25 near 0 far 0  z 0.5 near 0 far 0  z 0.75 near 0 far 0
+  end
+zbias7 4096 1024 4
+  NVIDIA GeForce RTX 4080, nvldumd.dll 0.0.0.0
+  EnumZBufferFormats 00000000, 6 formats
+  depth 16 bits, z mask 0000FFFF, stencil 0
+    ZBIAS  0:  z 0.25 passes to 207/2^24 (0.809/2^16)  z 0.5 passes to 15/2^24 (0.059/2^16)  z 0.75 passes to 79/2^24 (0.309/2^16)
+    ZBIAS  1:  z 0.25 passes to 1487/2^24 (5.809/2^16)  z 0.5 passes to 1295/2^24 (5.059/2^16)  z 0.75 passes to 1359/2^24 (5.309/2^16)
+    ZBIAS  2:  z 0.25 passes to 2767/2^24 (10.809/2^16)  z 0.5 passes to 2575/2^24 (10.059/2^16)  z 0.75 passes to 2639/2^24 (10.309/2^16)
+    ZBIAS  3:  z 0.25 passes to 4047/2^24 (15.809/2^16)  z 0.5 passes to 3855/2^24 (15.059/2^16)  z 0.75 passes to 3919/2^24 (15.309/2^16)
+    ZBIAS  4:  z 0.25 passes to 5327/2^24 (20.809/2^16)  z 0.5 passes to 5135/2^24 (20.059/2^16)  z 0.75 passes to 5199/2^24 (20.309/2^16)
+    ZBIAS  8:  z 0.25 passes to 10447/2^24 (40.809/2^16)  z 0.5 passes to 10255/2^24 (40.059/2^16)  z 0.75 passes to 10319/2^24 (40.309/2^16)
+    ZBIAS 15:  z 0.25 passes to 19407/2^24 (75.809/2^16)  z 0.5 passes to 19215/2^24 (75.059/2^16)  z 0.75 passes to 19279/2^24 (75.309/2^16)
+    ZBIAS 16:  z 0.25 passes to 20687/2^24 (80.809/2^16)  z 0.5 passes to 20495/2^24 (80.059/2^16)  z 0.75 passes to 20559/2^24 (80.309/2^16)
+    ZBIAS 17:  z 0.25 passes to 21967/2^24 (85.809/2^16)  z 0.5 passes to 21775/2^24 (85.059/2^16)  z 0.75 passes to 21839/2^24 (85.309/2^16)
+    ZBIAS 32:  z 0.25 passes to 41167/2^24 (160.809/2^16)  z 0.5 passes to 40975/2^24 (160.059/2^16)  z 0.75 passes to 41039/2^24 (160.309/2^16)
+    ZBIAS -1:  z 0.25 near 0 far 0  z 0.5 near 0 far 0  z 0.75 near 0 far 0
+  depth 32 bits, z mask FFFFFF00, stencil 8
+    ZBIAS  0:  z 0.25 passes to 0/2^24 (0.000/2^16)  z 0.5 passes to 1/2^24 (0.004/2^16)  z 0.75 passes to 0/2^24 (0.000/2^16)
+    ZBIAS  1:  z 0.25 passes to 1025/2^24 (4.004/2^16)  z 0.5 passes to 1026/2^24 (4.008/2^16)  z 0.75 passes to 1025/2^24 (4.004/2^16)
+    ZBIAS  2:  z 0.25 passes to 2050/2^24 (8.008/2^16)  z 0.5 passes to 2051/2^24 (8.012/2^16)  z 0.75 passes to 2050/2^24 (8.008/2^16)
+    ZBIAS  3:  z 0.25 passes to 3075/2^24 (12.012/2^16)  z 0.5 passes to 3076/2^24 (12.016/2^16)  z 0.75 passes to 3075/2^24 (12.012/2^16)
+    ZBIAS  4:  z 0.25 passes to 4100/2^24 (16.016/2^16)  z 0.5 passes to 4101/2^24 (16.020/2^16)  z 0.75 passes to 4100/2^24 (16.016/2^16)
+    ZBIAS  8:  z 0.25 passes to 8200/2^24 (32.031/2^16)  z 0.5 passes to 8201/2^24 (32.035/2^16)  z 0.75 passes to 8200/2^24 (32.031/2^16)
+    ZBIAS 15:  z 0.25 passes to 15375/2^24 (60.059/2^16)  z 0.5 passes to 15376/2^24 (60.062/2^16)  z 0.75 passes to 15375/2^24 (60.059/2^16)
+    ZBIAS 16:  z 0.25 passes to 16400/2^24 (64.062/2^16)  z 0.5 passes to 16401/2^24 (64.066/2^16)  z 0.75 passes to 16400/2^24 (64.062/2^16)
+    ZBIAS 17:  z 0.25 passes to 17425/2^24 (68.066/2^16)  z 0.5 passes to 17426/2^24 (68.070/2^16)  z 0.75 passes to 17425/2^24 (68.066/2^16)
+    ZBIAS 32:  z 0.25 passes to 32800/2^24 (128.125/2^16)  z 0.5 passes to 32801/2^24 (128.129/2^16)  z 0.75 passes to 32800/2^24 (128.125/2^16)
+    ZBIAS -1:  z 0.25 near 0 far 0  z 0.5 near 0 far 0  z 0.75 near 0 far 0
+  end
+zbias7 1024 4096 3
+  NVIDIA GeForce RTX 4080, nvldumd.dll 0.0.0.0
+  EnumZBufferFormats 00000000, 6 formats
+  depth 16 bits, z mask 0000FFFF, stencil 0
+    ZBIAS  0:  z 0.25 passes to 207/2^24 (0.809/2^16)  z 0.5 passes to 15/2^24 (0.059/2^16)  z 0.75 passes to 79/2^24 (0.309/2^16)
+    ZBIAS  1:  z 0.25 passes to 1487/2^24 (5.809/2^16)  z 0.5 passes to 1295/2^24 (5.059/2^16)  z 0.75 passes to 1359/2^24 (5.309/2^16)
+    ZBIAS  2:  z 0.25 passes to 2767/2^24 (10.809/2^16)  z 0.5 passes to 2575/2^24 (10.059/2^16)  z 0.75 passes to 2639/2^24 (10.309/2^16)
+    ZBIAS  3:  z 0.25 passes to 4047/2^24 (15.809/2^16)  z 0.5 passes to 3855/2^24 (15.059/2^16)  z 0.75 passes to 3919/2^24 (15.309/2^16)
+    ZBIAS  4:  z 0.25 passes to 5327/2^24 (20.809/2^16)  z 0.5 passes to 5135/2^24 (20.059/2^16)  z 0.75 passes to 5199/2^24 (20.309/2^16)
+    ZBIAS  8:  z 0.25 passes to 10447/2^24 (40.809/2^16)  z 0.5 passes to 10255/2^24 (40.059/2^16)  z 0.75 passes to 10319/2^24 (40.309/2^16)
+    ZBIAS 15:  z 0.25 passes to 19407/2^24 (75.809/2^16)  z 0.5 passes to 19215/2^24 (75.059/2^16)  z 0.75 passes to 19279/2^24 (75.309/2^16)
+    ZBIAS 16:  z 0.25 passes to 20687/2^24 (80.809/2^16)  z 0.5 passes to 20495/2^24 (80.059/2^16)  z 0.75 passes to 20559/2^24 (80.309/2^16)
+    ZBIAS 17:  z 0.25 passes to 21967/2^24 (85.809/2^16)  z 0.5 passes to 21775/2^24 (85.059/2^16)  z 0.75 passes to 21839/2^24 (85.309/2^16)
+    ZBIAS 32:  z 0.25 passes to 41167/2^24 (160.809/2^16)  z 0.5 passes to 40975/2^24 (160.059/2^16)  z 0.75 passes to 41039/2^24 (160.309/2^16)
+    ZBIAS -1:  z 0.25 near 0 far 0  z 0.5 near 0 far 0  z 0.75 near 0 far 0
+  depth 32 bits, z mask FFFFFF00, stencil 8
+    ZBIAS  0:  z 0.25 passes to 0/2^24 (0.000/2^16)  z 0.5 passes to 1/2^24 (0.004/2^16)  z 0.75 passes to 0/2^24 (0.000/2^16)
+    ZBIAS  1:  z 0.25 passes to 1025/2^24 (4.004/2^16)  z 0.5 passes to 1026/2^24 (4.008/2^16)  z 0.75 passes to 1025/2^24 (4.004/2^16)
+    ZBIAS  2:  z 0.25 passes to 2050/2^24 (8.008/2^16)  z 0.5 passes to 2051/2^24 (8.012/2^16)  z 0.75 passes to 2050/2^24 (8.008/2^16)
+    ZBIAS  3:  z 0.25 passes to 3075/2^24 (12.012/2^16)  z 0.5 passes to 3076/2^24 (12.016/2^16)  z 0.75 passes to 3075/2^24 (12.012/2^16)
+    ZBIAS  4:  z 0.25 passes to 4100/2^24 (16.016/2^16)  z 0.5 passes to 4101/2^24 (16.020/2^16)  z 0.75 passes to 4100/2^24 (16.016/2^16)
+    ZBIAS  8:  z 0.25 passes to 8200/2^24 (32.031/2^16)  z 0.5 passes to 8201/2^24 (32.035/2^16)  z 0.75 passes to 8200/2^24 (32.031/2^16)
+    ZBIAS 15:  z 0.25 passes to 15375/2^24 (60.059/2^16)  z 0.5 passes to 15376/2^24 (60.062/2^16)  z 0.75 passes to 15375/2^24 (60.059/2^16)
+    ZBIAS 16:  z 0.25 passes to 16400/2^24 (64.062/2^16)  z 0.5 passes to 16401/2^24 (64.066/2^16)  z 0.75 passes to 16400/2^24 (64.062/2^16)
+    ZBIAS 17:  z 0.25 passes to 17425/2^24 (68.066/2^16)  z 0.5 passes to 17426/2^24 (68.070/2^16)  z 0.75 passes to 17425/2^24 (68.066/2^16)
+    ZBIAS 32:  z 0.25 passes to 32800/2^24 (128.125/2^16)  z 0.5 passes to 32801/2^24 (128.129/2^16)  z 0.75 passes to 32800/2^24 (128.125/2^16)
+    ZBIAS -1:  z 0.25 near 0 far 0  z 0.5 near 0 far 0  z 0.75 near 0 far 0
+  end
+zbias7 1024 4096 4
+  NVIDIA GeForce RTX 4080, nvldumd.dll 0.0.0.0
+  EnumZBufferFormats 00000000, 6 formats
+  depth 16 bits, z mask 0000FFFF, stencil 0
+    ZBIAS  0:  z 0.25 passes to 207/2^24 (0.809/2^16)  z 0.5 passes to 15/2^24 (0.059/2^16)  z 0.75 passes to 79/2^24 (0.309/2^16)
+    ZBIAS  1:  z 0.25 passes to 1487/2^24 (5.809/2^16)  z 0.5 passes to 1295/2^24 (5.059/2^16)  z 0.75 passes to 1359/2^24 (5.309/2^16)
+    ZBIAS  2:  z 0.25 passes to 2767/2^24 (10.809/2^16)  z 0.5 passes to 2575/2^24 (10.059/2^16)  z 0.75 passes to 2639/2^24 (10.309/2^16)
+    ZBIAS  3:  z 0.25 passes to 4047/2^24 (15.809/2^16)  z 0.5 passes to 3855/2^24 (15.059/2^16)  z 0.75 passes to 3919/2^24 (15.309/2^16)
+    ZBIAS  4:  z 0.25 passes to 5327/2^24 (20.809/2^16)  z 0.5 passes to 5135/2^24 (20.059/2^16)  z 0.75 passes to 5199/2^24 (20.309/2^16)
+    ZBIAS  8:  z 0.25 passes to 10447/2^24 (40.809/2^16)  z 0.5 passes to 10255/2^24 (40.059/2^16)  z 0.75 passes to 10319/2^24 (40.309/2^16)
+    ZBIAS 15:  z 0.25 passes to 19407/2^24 (75.809/2^16)  z 0.5 passes to 19215/2^24 (75.059/2^16)  z 0.75 passes to 19279/2^24 (75.309/2^16)
+    ZBIAS 16:  z 0.25 passes to 20687/2^24 (80.809/2^16)  z 0.5 passes to 20495/2^24 (80.059/2^16)  z 0.75 passes to 20559/2^24 (80.309/2^16)
+    ZBIAS 17:  z 0.25 passes to 21967/2^24 (85.809/2^16)  z 0.5 passes to 21775/2^24 (85.059/2^16)  z 0.75 passes to 21839/2^24 (85.309/2^16)
+    ZBIAS 32:  z 0.25 passes to 41167/2^24 (160.809/2^16)  z 0.5 passes to 40975/2^24 (160.059/2^16)  z 0.75 passes to 41039/2^24 (160.309/2^16)
+    ZBIAS -1:  z 0.25 near 0 far 0  z 0.5 near 0 far 0  z 0.75 near 0 far 0
+  depth 32 bits, z mask FFFFFF00, stencil 8
+    ZBIAS  0:  z 0.25 passes to 0/2^24 (0.000/2^16)  z 0.5 passes to 1/2^24 (0.004/2^16)  z 0.75 passes to 0/2^24 (0.000/2^16)
+    ZBIAS  1:  z 0.25 passes to 1025/2^24 (4.004/2^16)  z 0.5 passes to 1026/2^24 (4.008/2^16)  z 0.75 passes to 1025/2^24 (4.004/2^16)
+    ZBIAS  2:  z 0.25 passes to 2050/2^24 (8.008/2^16)  z 0.5 passes to 2051/2^24 (8.012/2^16)  z 0.75 passes to 2050/2^24 (8.008/2^16)
+    ZBIAS  3:  z 0.25 passes to 3075/2^24 (12.012/2^16)  z 0.5 passes to 3076/2^24 (12.016/2^16)  z 0.75 passes to 3075/2^24 (12.012/2^16)
+    ZBIAS  4:  z 0.25 passes to 4100/2^24 (16.016/2^16)  z 0.5 passes to 4101/2^24 (16.020/2^16)  z 0.75 passes to 4100/2^24 (16.016/2^16)
+    ZBIAS  8:  z 0.25 passes to 8200/2^24 (32.031/2^16)  z 0.5 passes to 8201/2^24 (32.035/2^16)  z 0.75 passes to 8200/2^24 (32.031/2^16)
+    ZBIAS 15:  z 0.25 passes to 15375/2^24 (60.059/2^16)  z 0.5 passes to 15376/2^24 (60.062/2^16)  z 0.75 passes to 15375/2^24 (60.059/2^16)
+    ZBIAS 16:  z 0.25 passes to 16400/2^24 (64.062/2^16)  z 0.5 passes to 16401/2^24 (64.066/2^16)  z 0.75 passes to 16400/2^24 (64.062/2^16)
+    ZBIAS 17:  z 0.25 passes to 17425/2^24 (68.066/2^16)  z 0.5 passes to 17426/2^24 (68.070/2^16)  z 0.75 passes to 17425/2^24 (68.066/2^16)
+    ZBIAS 32:  z 0.25 passes to 32800/2^24 (128.125/2^16)  z 0.5 passes to 32801/2^24 (128.129/2^16)  z 0.75 passes to 32800/2^24 (128.125/2^16)
+    ZBIAS -1:  z 0.25 near 0 far 0  z 0.5 near 0 far 0  z 0.75 near 0 far 0
+  end
+zbias7 1024 4096 0 1
+  NVIDIA GeForce RTX 4080, nvldumd.dll 0.0.0.0
+  EnumZBufferFormats 00000000, 6 formats
+  depth 16 bits, z mask 0000FFFF, stencil 0
+    ZBIAS  0:  z 0.25 passes to 207/2^24 (0.809/2^16)  z 0.5 passes to 15/2^24 (0.059/2^16)  z 0.75 passes to 79/2^24 (0.309/2^16)
+    ZBIAS  1:  z 0.25 passes to 1487/2^24 (5.809/2^16)  z 0.5 passes to 1295/2^24 (5.059/2^16)  z 0.75 passes to 1359/2^24 (5.309/2^16)
+    ZBIAS  2:  z 0.25 passes to 2767/2^24 (10.809/2^16)  z 0.5 passes to 2575/2^24 (10.059/2^16)  z 0.75 passes to 2639/2^24 (10.309/2^16)
+    ZBIAS  3:  z 0.25 passes to 4047/2^24 (15.809/2^16)  z 0.5 passes to 3855/2^24 (15.059/2^16)  z 0.75 passes to 3919/2^24 (15.309/2^16)
+    ZBIAS  4:  z 0.25 passes to 5327/2^24 (20.809/2^16)  z 0.5 passes to 5135/2^24 (20.059/2^16)  z 0.75 passes to 5199/2^24 (20.309/2^16)
+    ZBIAS  8:  z 0.25 passes to 10447/2^24 (40.809/2^16)  z 0.5 passes to 10255/2^24 (40.059/2^16)  z 0.75 passes to 10319/2^24 (40.309/2^16)
+    ZBIAS 15:  z 0.25 passes to 19407/2^24 (75.809/2^16)  z 0.5 passes to 19215/2^24 (75.059/2^16)  z 0.75 passes to 19279/2^24 (75.309/2^16)
+    ZBIAS 16:  z 0.25 passes to 20687/2^24 (80.809/2^16)  z 0.5 passes to 20495/2^24 (80.059/2^16)  z 0.75 passes to 20559/2^24 (80.309/2^16)
+    ZBIAS 17:  z 0.25 passes to 21967/2^24 (85.809/2^16)  z 0.5 passes to 21775/2^24 (85.059/2^16)  z 0.75 passes to 21839/2^24 (85.309/2^16)
+    ZBIAS 32:  z 0.25 passes to 41167/2^24 (160.809/2^16)  z 0.5 passes to 40975/2^24 (160.059/2^16)  z 0.75 passes to 41039/2^24 (160.309/2^16)
+    ZBIAS -1:  z 0.25 near 0 far 0  z 0.5 near 0 far 0  z 0.75 near 0 far 0
+  depth 32 bits, z mask FFFFFF00, stencil 8
+    ZBIAS  0:  z 0.25 passes to 0/2^24 (0.000/2^16)  z 0.5 passes to 1/2^24 (0.004/2^16)  z 0.75 passes to 0/2^24 (0.000/2^16)
+    ZBIAS  1:  z 0.25 passes to 1025/2^24 (4.004/2^16)  z 0.5 passes to 1026/2^24 (4.008/2^16)  z 0.75 passes to 1025/2^24 (4.004/2^16)
+    ZBIAS  2:  z 0.25 passes to 2050/2^24 (8.008/2^16)  z 0.5 passes to 2051/2^24 (8.012/2^16)  z 0.75 passes to 2050/2^24 (8.008/2^16)
+    ZBIAS  3:  z 0.25 passes to 3075/2^24 (12.012/2^16)  z 0.5 passes to 3076/2^24 (12.016/2^16)  z 0.75 passes to 3075/2^24 (12.012/2^16)
+    ZBIAS  4:  z 0.25 passes to 4100/2^24 (16.016/2^16)  z 0.5 passes to 4101/2^24 (16.020/2^16)  z 0.75 passes to 4100/2^24 (16.016/2^16)
+    ZBIAS  8:  z 0.25 passes to 8200/2^24 (32.031/2^16)  z 0.5 passes to 8201/2^24 (32.035/2^16)  z 0.75 passes to 8200/2^24 (32.031/2^16)
+    ZBIAS 15:  z 0.25 passes to 15375/2^24 (60.059/2^16)  z 0.5 passes to 15376/2^24 (60.062/2^16)  z 0.75 passes to 15375/2^24 (60.059/2^16)
+    ZBIAS 16:  z 0.25 passes to 16400/2^24 (64.062/2^16)  z 0.5 passes to 16401/2^24 (64.066/2^16)  z 0.75 passes to 16400/2^24 (64.062/2^16)
+    ZBIAS 17:  z 0.25 passes to 17425/2^24 (68.066/2^16)  z 0.5 passes to 17426/2^24 (68.070/2^16)  z 0.75 passes to 17425/2^24 (68.066/2^16)
+    ZBIAS 32:  z 0.25 passes to 32800/2^24 (128.125/2^16)  z 0.5 passes to 32801/2^24 (128.129/2^16)  z 0.75 passes to 32800/2^24 (128.125/2^16)
+    ZBIAS -1:  z 0.25 near 0 far 0  z 0.5 near 0 far 0  z 0.75 near 0 far 0
+  end
+zbias7 1024 4096 0 2
+  NVIDIA GeForce RTX 4080, nvldumd.dll 0.0.0.0
+  EnumZBufferFormats 00000000, 6 formats
+  depth 16 bits, z mask 0000FFFF, stencil 0
+    ZBIAS  0:  z 0.25 is over what is -208/2^24 (-0.812/2^16) nearer  z 0.5 is over what is -16/2^24 (-0.062/2^16) nearer  z 0.75 is over what is -80/2^24 (-0.312/2^16) nearer
+    ZBIAS  1:  z 0.25 is over what is 1088/2^24 (4.250/2^16) nearer  z 0.5 is over what is 1024/2^24 (4.000/2^16) nearer  z 0.75 is over what is 1216/2^24 (4.750/2^16) nearer
+    ZBIAS  2:  z 0.25 is over what is 2368/2^24 (9.250/2^16) nearer  z 0.5 is over what is 2304/2^24 (9.000/2^16) nearer  z 0.75 is over what is 2496/2^24 (9.750/2^16) nearer
+    ZBIAS  3:  z 0.25 is over what is 3648/2^24 (14.250/2^16) nearer  z 0.5 is over what is 3584/2^24 (14.000/2^16) nearer  z 0.75 is over what is 3776/2^24 (14.750/2^16) nearer
+    ZBIAS  4:  z 0.25 is over what is 4928/2^24 (19.250/2^16) nearer  z 0.5 is over what is 4864/2^24 (19.000/2^16) nearer  z 0.75 is over what is 5056/2^24 (19.750/2^16) nearer
+    ZBIAS  8:  z 0.25 is over what is 10048/2^24 (39.250/2^16) nearer  z 0.5 is over what is 9984/2^24 (39.000/2^16) nearer  z 0.75 is over what is 10176/2^24 (39.750/2^16) nearer
+    ZBIAS 15:  z 0.25 is over what is 19008/2^24 (74.250/2^16) nearer  z 0.5 is over what is 18944/2^24 (74.000/2^16) nearer  z 0.75 is over what is 19136/2^24 (74.750/2^16) nearer
+    ZBIAS 16:  z 0.25 is over what is 20288/2^24 (79.250/2^16) nearer  z 0.5 is over what is 20224/2^24 (79.000/2^16) nearer  z 0.75 is over what is 20416/2^24 (79.750/2^16) nearer
+    ZBIAS 17:  z 0.25 is over what is 21568/2^24 (84.250/2^16) nearer  z 0.5 is over what is 21504/2^24 (84.000/2^16) nearer  z 0.75 is over what is 21696/2^24 (84.750/2^16) nearer
+    ZBIAS 32:  z 0.25 is over what is 40768/2^24 (159.250/2^16) nearer  z 0.5 is over what is 40704/2^24 (159.000/2^16) nearer  z 0.75 is over what is 40896/2^24 (159.750/2^16) nearer
+    ZBIAS -1:  z 0.25 near -2 far 0  z 0.5 near -2 far 0  z 0.75 near -2 far 0
+  depth 32 bits, z mask FFFFFF00, stencil 8
+    ZBIAS  0:  z 0.25 is over what is -1/2^24 (-0.004/2^16) nearer  z 0.5 is over what is -2/2^24 (-0.008/2^16) nearer  z 0.75 is over what is -1/2^24 (-0.004/2^16) nearer
+    ZBIAS  1:  z 0.25 is over what is 1024/2^24 (4.000/2^16) nearer  z 0.5 is over what is 1024/2^24 (4.000/2^16) nearer  z 0.75 is over what is 1024/2^24 (4.000/2^16) nearer
+    ZBIAS  2:  z 0.25 is over what is 2049/2^24 (8.004/2^16) nearer  z 0.5 is over what is 2049/2^24 (8.004/2^16) nearer  z 0.75 is over what is 2049/2^24 (8.004/2^16) nearer
+    ZBIAS  3:  z 0.25 is over what is 3074/2^24 (12.008/2^16) nearer  z 0.5 is over what is 3074/2^24 (12.008/2^16) nearer  z 0.75 is over what is 3074/2^24 (12.008/2^16) nearer
+    ZBIAS  4:  z 0.25 is over what is 4099/2^24 (16.012/2^16) nearer  z 0.5 is over what is 4099/2^24 (16.012/2^16) nearer  z 0.75 is over what is 4099/2^24 (16.012/2^16) nearer
+    ZBIAS  8:  z 0.25 is over what is 8199/2^24 (32.027/2^16) nearer  z 0.5 is over what is 8199/2^24 (32.027/2^16) nearer  z 0.75 is over what is 8199/2^24 (32.027/2^16) nearer
+    ZBIAS 15:  z 0.25 is over what is 15374/2^24 (60.055/2^16) nearer  z 0.5 is over what is 15374/2^24 (60.055/2^16) nearer  z 0.75 is over what is 15374/2^24 (60.055/2^16) nearer
+    ZBIAS 16:  z 0.25 is over what is 16399/2^24 (64.059/2^16) nearer  z 0.5 is over what is 16399/2^24 (64.059/2^16) nearer  z 0.75 is over what is 16399/2^24 (64.059/2^16) nearer
+    ZBIAS 17:  z 0.25 is over what is 17424/2^24 (68.062/2^16) nearer  z 0.5 is over what is 17424/2^24 (68.062/2^16) nearer  z 0.75 is over what is 17424/2^24 (68.062/2^16) nearer
+    ZBIAS 32:  z 0.25 is over what is 32799/2^24 (128.121/2^16) nearer  z 0.5 is over what is 32799/2^24 (128.121/2^16) nearer  z 0.75 is over what is 32799/2^24 (128.121/2^16) nearer
+    ZBIAS -1:  z 0.25 near -2 far 0  z 0.5 near -2 far 0  z 0.75 near -2 far 0
+  end
+zbias7 1024 4096 3 2
+  NVIDIA GeForce RTX 4080, nvldumd.dll 0.0.0.0
+  EnumZBufferFormats 00000000, 6 formats
+  depth 16 bits, z mask 0000FFFF, stencil 0
+    ZBIAS  0:  z 0.25 is over what is -208/2^24 (-0.812/2^16) nearer  z 0.5 is over what is -16/2^24 (-0.062/2^16) nearer  z 0.75 is over what is -80/2^24 (-0.312/2^16) nearer
+    ZBIAS  1:  z 0.25 is over what is 1088/2^24 (4.250/2^16) nearer  z 0.5 is over what is 1024/2^24 (4.000/2^16) nearer  z 0.75 is over what is 1216/2^24 (4.750/2^16) nearer
+    ZBIAS  2:  z 0.25 is over what is 2368/2^24 (9.250/2^16) nearer  z 0.5 is over what is 2304/2^24 (9.000/2^16) nearer  z 0.75 is over what is 2496/2^24 (9.750/2^16) nearer
+    ZBIAS  3:  z 0.25 is over what is 3648/2^24 (14.250/2^16) nearer  z 0.5 is over what is 3584/2^24 (14.000/2^16) nearer  z 0.75 is over what is 3776/2^24 (14.750/2^16) nearer
+    ZBIAS  4:  z 0.25 is over what is 4928/2^24 (19.250/2^16) nearer  z 0.5 is over what is 4864/2^24 (19.000/2^16) nearer  z 0.75 is over what is 5056/2^24 (19.750/2^16) nearer
+    ZBIAS  8:  z 0.25 is over what is 10048/2^24 (39.250/2^16) nearer  z 0.5 is over what is 9984/2^24 (39.000/2^16) nearer  z 0.75 is over what is 10176/2^24 (39.750/2^16) nearer
+    ZBIAS 15:  z 0.25 is over what is 19008/2^24 (74.250/2^16) nearer  z 0.5 is over what is 18944/2^24 (74.000/2^16) nearer  z 0.75 is over what is 19136/2^24 (74.750/2^16) nearer
+    ZBIAS 16:  z 0.25 is over what is 20288/2^24 (79.250/2^16) nearer  z 0.5 is over what is 20224/2^24 (79.000/2^16) nearer  z 0.75 is over what is 20416/2^24 (79.750/2^16) nearer
+    ZBIAS 17:  z 0.25 is over what is 21568/2^24 (84.250/2^16) nearer  z 0.5 is over what is 21504/2^24 (84.000/2^16) nearer  z 0.75 is over what is 21696/2^24 (84.750/2^16) nearer
+    ZBIAS 32:  z 0.25 is over what is 40768/2^24 (159.250/2^16) nearer  z 0.5 is over what is 40704/2^24 (159.000/2^16) nearer  z 0.75 is over what is 40896/2^24 (159.750/2^16) nearer
+    ZBIAS -1:  z 0.25 near -2 far 0  z 0.5 near -2 far 0  z 0.75 near -2 far 0
+  depth 32 bits, z mask FFFFFF00, stencil 8
+    ZBIAS  0:  z 0.25 is over what is -1/2^24 (-0.004/2^16) nearer  z 0.5 is over what is -2/2^24 (-0.008/2^16) nearer  z 0.75 is over what is -1/2^24 (-0.004/2^16) nearer
+    ZBIAS  1:  z 0.25 is over what is 1024/2^24 (4.000/2^16) nearer  z 0.5 is over what is 1024/2^24 (4.000/2^16) nearer  z 0.75 is over what is 1024/2^24 (4.000/2^16) nearer
+    ZBIAS  2:  z 0.25 is over what is 2049/2^24 (8.004/2^16) nearer  z 0.5 is over what is 2049/2^24 (8.004/2^16) nearer  z 0.75 is over what is 2049/2^24 (8.004/2^16) nearer
+    ZBIAS  3:  z 0.25 is over what is 3074/2^24 (12.008/2^16) nearer  z 0.5 is over what is 3074/2^24 (12.008/2^16) nearer  z 0.75 is over what is 3074/2^24 (12.008/2^16) nearer
+    ZBIAS  4:  z 0.25 is over what is 4099/2^24 (16.012/2^16) nearer  z 0.5 is over what is 4099/2^24 (16.012/2^16) nearer  z 0.75 is over what is 4099/2^24 (16.012/2^16) nearer
+    ZBIAS  8:  z 0.25 is over what is 8199/2^24 (32.027/2^16) nearer  z 0.5 is over what is 8199/2^24 (32.027/2^16) nearer  z 0.75 is over what is 8199/2^24 (32.027/2^16) nearer
+    ZBIAS 15:  z 0.25 is over what is 15374/2^24 (60.055/2^16) nearer  z 0.5 is over what is 15374/2^24 (60.055/2^16) nearer  z 0.75 is over what is 15374/2^24 (60.055/2^16) nearer
+    ZBIAS 16:  z 0.25 is over what is 16399/2^24 (64.059/2^16) nearer  z 0.5 is over what is 16399/2^24 (64.059/2^16) nearer  z 0.75 is over what is 16399/2^24 (64.059/2^16) nearer
+    ZBIAS 17:  z 0.25 is over what is 17424/2^24 (68.062/2^16) nearer  z 0.5 is over what is 17424/2^24 (68.062/2^16) nearer  z 0.75 is over what is 17424/2^24 (68.062/2^16) nearer
+    ZBIAS 32:  z 0.25 is over what is 32799/2^24 (128.121/2^16) nearer  z 0.5 is over what is 32799/2^24 (128.121/2^16) nearer  z 0.75 is over what is 32799/2^24 (128.121/2^16) nearer
+    ZBIAS -1:  z 0.25 near -2 far 0  z 0.5 near -2 far 0  z 0.75 near -2 far 0
+  end
+zbias7 1024 4096 4 2
+  NVIDIA GeForce RTX 4080, nvldumd.dll 0.0.0.0
+  EnumZBufferFormats 00000000, 6 formats
+  depth 16 bits, z mask 0000FFFF, stencil 0
+    ZBIAS  0:  z 0.25 is over what is -208/2^24 (-0.812/2^16) nearer  z 0.5 is over what is -16/2^24 (-0.062/2^16) nearer  z 0.75 is over what is -80/2^24 (-0.312/2^16) nearer
+    ZBIAS  1:  z 0.25 is over what is 1088/2^24 (4.250/2^16) nearer  z 0.5 is over what is 1024/2^24 (4.000/2^16) nearer  z 0.75 is over what is 1216/2^24 (4.750/2^16) nearer
+    ZBIAS  2:  z 0.25 is over what is 2368/2^24 (9.250/2^16) nearer  z 0.5 is over what is 2304/2^24 (9.000/2^16) nearer  z 0.75 is over what is 2496/2^24 (9.750/2^16) nearer
+    ZBIAS  3:  z 0.25 is over what is 3648/2^24 (14.250/2^16) nearer  z 0.5 is over what is 3584/2^24 (14.000/2^16) nearer  z 0.75 is over what is 3776/2^24 (14.750/2^16) nearer
+    ZBIAS  4:  z 0.25 is over what is 4928/2^24 (19.250/2^16) nearer  z 0.5 is over what is 4864/2^24 (19.000/2^16) nearer  z 0.75 is over what is 5056/2^24 (19.750/2^16) nearer
+    ZBIAS  8:  z 0.25 is over what is 10048/2^24 (39.250/2^16) nearer  z 0.5 is over what is 9984/2^24 (39.000/2^16) nearer  z 0.75 is over what is 10176/2^24 (39.750/2^16) nearer
+    ZBIAS 15:  z 0.25 is over what is 19008/2^24 (74.250/2^16) nearer  z 0.5 is over what is 18944/2^24 (74.000/2^16) nearer  z 0.75 is over what is 19136/2^24 (74.750/2^16) nearer
+    ZBIAS 16:  z 0.25 is over what is 20288/2^24 (79.250/2^16) nearer  z 0.5 is over what is 20224/2^24 (79.000/2^16) nearer  z 0.75 is over what is 20416/2^24 (79.750/2^16) nearer
+    ZBIAS 17:  z 0.25 is over what is 21568/2^24 (84.250/2^16) nearer  z 0.5 is over what is 21504/2^24 (84.000/2^16) nearer  z 0.75 is over what is 21696/2^24 (84.750/2^16) nearer
+    ZBIAS 32:  z 0.25 is over what is 40768/2^24 (159.250/2^16) nearer  z 0.5 is over what is 40704/2^24 (159.000/2^16) nearer  z 0.75 is over what is 40896/2^24 (159.750/2^16) nearer
+    ZBIAS -1:  z 0.25 near -2 far 0  z 0.5 near -2 far 0  z 0.75 near -2 far 0
+  depth 32 bits, z mask FFFFFF00, stencil 8
+    ZBIAS  0:  z 0.25 is over what is -1/2^24 (-0.004/2^16) nearer  z 0.5 is over what is -2/2^24 (-0.008/2^16) nearer  z 0.75 is over what is -1/2^24 (-0.004/2^16) nearer
+    ZBIAS  1:  z 0.25 is over what is 1024/2^24 (4.000/2^16) nearer  z 0.5 is over what is 1024/2^24 (4.000/2^16) nearer  z 0.75 is over what is 1024/2^24 (4.000/2^16) nearer
+    ZBIAS  2:  z 0.25 is over what is 2049/2^24 (8.004/2^16) nearer  z 0.5 is over what is 2049/2^24 (8.004/2^16) nearer  z 0.75 is over what is 2049/2^24 (8.004/2^16) nearer
+    ZBIAS  3:  z 0.25 is over what is 3074/2^24 (12.008/2^16) nearer  z 0.5 is over what is 3074/2^24 (12.008/2^16) nearer  z 0.75 is over what is 3074/2^24 (12.008/2^16) nearer
+    ZBIAS  4:  z 0.25 is over what is 4099/2^24 (16.012/2^16) nearer  z 0.5 is over what is 4099/2^24 (16.012/2^16) nearer  z 0.75 is over what is 4099/2^24 (16.012/2^16) nearer
+    ZBIAS  8:  z 0.25 is over what is 8199/2^24 (32.027/2^16) nearer  z 0.5 is over what is 8199/2^24 (32.027/2^16) nearer  z 0.75 is over what is 8199/2^24 (32.027/2^16) nearer
+    ZBIAS 15:  z 0.25 is over what is 15374/2^24 (60.055/2^16) nearer  z 0.5 is over what is 15374/2^24 (60.055/2^16) nearer  z 0.75 is over what is 15374/2^24 (60.055/2^16) nearer
+    ZBIAS 16:  z 0.25 is over what is 16399/2^24 (64.059/2^16) nearer  z 0.5 is over what is 16399/2^24 (64.059/2^16) nearer  z 0.75 is over what is 16399/2^24 (64.059/2^16) nearer
+    ZBIAS 17:  z 0.25 is over what is 17424/2^24 (68.062/2^16) nearer  z 0.5 is over what is 17424/2^24 (68.062/2^16) nearer  z 0.75 is over what is 17424/2^24 (68.062/2^16) nearer
+    ZBIAS 32:  z 0.25 is over what is 32799/2^24 (128.121/2^16) nearer  z 0.5 is over what is 32799/2^24 (128.121/2^16) nearer  z 0.75 is over what is 32799/2^24 (128.121/2^16) nearer
+    ZBIAS -1:  z 0.25 near -2 far 0  z 0.5 near -2 far 0  z 0.75 near -2 far 0
+  end

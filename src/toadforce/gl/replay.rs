@@ -491,7 +491,7 @@ pub fn replay(bench: &Bench, rec: &Recording) {
                     state: {
                         let v = &st.values;
                         format!(
-                            "factor {:?} alpha_ref {} fog {:?} {} {} {} z_bias {} half_centre {} \
+                            "factor {:?} alpha_ref {} fog {:?} {} {} {} bias {:?} half_centre {} \
                              cull {} flat {} clip {:?}",
                             v.factor,
                             v.alpha_ref,
@@ -499,7 +499,7 @@ pub fn replay(bench: &Bench, rec: &Recording) {
                             v.fog_start,
                             v.fog_end,
                             v.fog_density,
-                            v.z_bias,
+                            v.bias,
                             st.shape.half_centre,
                             st.shape.cull,
                             st.shape.flat,

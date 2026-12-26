@@ -440,6 +440,11 @@ fn setup_of(
         local_viewer: s(RS_LOCALVIEWER) != 0,
         cull: s(RS_CULLMODE),
         fill: s(RS_FILLMODE),
+        edge_bias: if super::hal::transforms(kind) && s(RS_FILLMODE) != 3 {
+            super::hal::toadforce::edge_bias(cpu, d)
+        } else {
+            (0.0, 0.0)
+        },
         shade: s(RS_SHADEMODE),
         coords: std::array::from_fn(|stage| {
             let stage = stage as u32;
