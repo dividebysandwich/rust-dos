@@ -29,7 +29,9 @@ All three load 3dfx's DLLs themselves. Build them with OpenWatcom:
 `results-more-win98se-voodoo3-86box.txt` and
 `results-min-win98se-voodoo3-86box.txt` are Windows 98 SE's logs, with
 3dfx's driver in 86Box, on `tools/guest_probe.py`'s machine with
-`Video.gfxcard=voodoo3_3k_pci`:
+`Video.gfxcard=voodoo3_3k_pci`. `results-min-rust-dos.txt` is rust-dos's log
+of `glmin.c` on its built-in Windows with a Voodoo3 (build of 356b40e41).
+The logs show:
 
 - While Glide is open, GetSystemMetrics, GetDeviceCaps, the desktop window
   and EnumDisplaySettings give Glide's mode, of 16 bits, and the cursor
