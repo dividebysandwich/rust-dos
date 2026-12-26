@@ -2640,6 +2640,10 @@ mod tests {
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
         win16_process(&mut cpu, &[1]);
         let cpu = &mut cpu;
+        // The environment's selector is read from the PDB in memory.
+        crate::win32::memory::init_test_pool(&mut cpu.bus);
+        let memory = crate::win32::memory::Memory::new(&mut cpu.bus).unwrap();
+        cpu.bus.win32.processes[0].memory = memory;
         let block = |cpu: &mut Cpu, at: u32, owner| {
             let base = 0x2_0000 + at * 0x1000;
             global::create_block(cpu, 0, base, 0x1000, owner, false, true).unwrap()
@@ -2648,7 +2652,9 @@ mod tests {
         global::give(cpu, database, database);
         let environment = block(cpu, 1, database);
         let stack = block(cpu, 2, database);
-        super::super::write_16(cpu, 0x2_0000 + dos::PDB_OFFSET + 0x2C, environment);
+        let at = 0x2_0000 + dos::PDB_OFFSET + 0x2C;
+        super::super::write_16(cpu, at, environment);
+        assert_eq!(super::super::read_16(cpu, at), environment);
         let task = &mut cpu.bus.win32.win16.tasks[0];
         (task.handle, task.psp, task.stack16) = (database, PDB, (stack, 0));
         for owner in [0, PDB] {
