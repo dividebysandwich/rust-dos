@@ -309,6 +309,8 @@ enum Arg {
     /// The program's timer procedure that sends the Font dialog its
     /// messages (`timer_font`), then presses OK.
     Font,
+    /// As `Font`, with IDABORT in place of OK.
+    FontAbort,
     /// The program's window procedure that counts the WM_COMMAND messages
     /// it gets and keeps the last one's wParam and lParam at RECORD, and
     /// passes every message on to DefWindowProcA.
@@ -545,13 +547,14 @@ fn timer_once(l: &Layout, at: u32) -> Vec<u8> {
     a.assemble(at as u64).unwrap()
 }
 
-/// The timer procedure of `Arg::Font`, at `at`: it stores a value of its
+/// The timer procedure of `Arg::Font`, or of `Arg::FontAbort`, whose button
+/// is `button`, at `at`: it stores a value of its
 /// own in DWL_USER of the Font dialog, gives the LOGFONTA the dialog was
 /// started with another character set, sends the dialog
 /// WM_CHOOSEFONT_SETLOGFONT with the LOGFONTA at FONT_SET and
 /// WM_CHOOSEFONT_SETFLAGS with FONT_FLAGS, whose answer it keeps at
-/// FONT_ANSWER, then presses OK.
-fn timer_font(l: &Layout, at: u32) -> Vec<u8> {
+/// FONT_ANSWER, then presses the button.
+fn timer_font(l: &Layout, at: u32, button: i32) -> Vec<u8> {
     const DWL_USER: i32 = 8;
     let mut a = CodeAssembler::new(32).unwrap();
     a.push(ebx).unwrap();
@@ -576,7 +579,7 @@ fn timer_font(l: &Layout, at: u32) -> Vec<u8> {
     }
     a.mov(dword_ptr(l.at(FONT_ANSWER)), eax).unwrap();
     a.push(0).unwrap();
-    a.push(1).unwrap();
+    a.push(button).unwrap();
     a.push(WM_COMMAND as i32).unwrap();
     a.push(ebx).unwrap();
     a.call(import(l, "PostMessageA")).unwrap();
@@ -696,7 +699,9 @@ fn program_with(
     let once = ok + code.len() as u32;
     code.extend(timer_once(&l, once));
     let font = ok + code.len() as u32;
-    code.extend(timer_font(&l, font));
+    code.extend(timer_font(&l, font, 1));
+    let font_abort = ok + code.len() as u32;
+    code.extend(timer_font(&l, font_abort, 3));
     let main_rva = code_rva + code.len() as u32;
     let mut a = CodeAssembler::new(32).unwrap();
     for (i, Call(name, args)) in calls.iter().enumerate() {
@@ -718,6 +723,7 @@ fn program_with(
                 Arg::Look => a.push(look as i32).unwrap(),
                 Arg::Once => a.push(once as i32).unwrap(),
                 Arg::Font => a.push(font as i32).unwrap(),
+                Arg::FontAbort => a.push(font_abort as i32).unwrap(),
                 Arg::Mem(o) => a.push(dword_ptr(l.at(o))).unwrap(),
             }
         }
@@ -2488,6 +2494,7 @@ const LF_CHARSET: u32 = 23;
 const LF_OUT_PRECISION: u32 = 24;
 const LF_FACE: u32 = 28;
 const CFERR_MAXLESSTHANMIN: u32 = 0x2002;
+const CDERR_DIALOGFAILURE: u32 = 0xFFFF;
 const WM_CHOOSEFONT_SETLOGFONT: u32 = 0x0465;
 const WM_CHOOSEFONT_SETFLAGS: u32 = 0x0466;
 /// Where `font_dialog` has its LOGFONTA, and the one `Arg::Font` sends: of
@@ -2592,6 +2599,22 @@ fn choose_font_takes_its_messages() {
     assert_eq!(peek(&cpu, lf + LF_WEIGHT), 400);
     assert_eq!(peek(&cpu, lf + LF_ITALIC), 0, "nor another character set");
     assert_eq!(peek_str(&cpu, lf + LF_FACE), "Arial");
+}
+
+/// IDABORT ends the dialog with an error, as on Windows 98 SE ("IDABORT" in
+/// fixtures/probe-font-dialog). The style that WM_CHOOSEFONT_SETLOGFONT gave
+/// is in the program's LOGFONTA already ("LOGFONT set, asked at once"), and
+/// nothing else is.
+#[test]
+fn choose_font_fails_with_idabort_and_keeps_the_style() {
+    let flags = CF_SCREENFONTS | CF_INITTOLOGFONTSTRUCT;
+    let (cpu, [cf, lf, _], r) = font_dialog("font_abort", flags, Arg::FontAbort);
+    assert_eq!((r[0], r[1]), (0, CDERR_DIALOGFAILURE));
+    assert_eq!(peek(&cpu, cf + CF_POINTS), 0);
+    assert_eq!(peek(&cpu, lf) as i32, -16);
+    assert_eq!(peek(&cpu, lf + LF_WEIGHT), 400);
+    assert_eq!(peek(&cpu, lf + LF_ITALIC) & 0xFF, 0);
+    assert_eq!(peek(&cpu, lf + LF_OUT_PRECISION), 0);
 }
 
 /// Limits the wrong way round give an error and no dialog.

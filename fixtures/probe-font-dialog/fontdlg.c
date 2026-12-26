@@ -46,6 +46,8 @@ struct run {
     int font;          /* which of fonts[] the LOGFONT starts as, -1 none */
     int min, max;
     const char *steps; /* see step() */
+    const char *style; /* lpszStyle, "Bold" for NULL */
+    int place;         /* see owners() */
 };
 
 static HINSTANCE self;
@@ -55,7 +57,8 @@ static const char *at;
 static BOOL shown;
 static CHOOSEFONT cf;
 static char buf[4096];
-static LOGFONT fonts[8];
+static LOGFONT fonts[24], given;
+static BOOL eats;
 
 static void line(const char *text)
 {
@@ -180,6 +183,58 @@ static void picture(void)
     ReleaseDC(NULL, screen);
 }
 
+/* How many pixels of each color the window `id` has. */
+static void colors(UINT id)
+{
+    COLORREF seen[12], c;
+    int count[12], n = 0, i, x, y, used;
+    RECT r;
+    HWND w = GetDlgItem(dlg, id);
+    HDC screen = GetDC(NULL);
+    GetWindowRect(w, &r);
+    if (id == 0x470) {
+        r.top += 23;
+        r.left += 2;
+        r.right = r.left + 20;
+        r.bottom = r.top + 91;
+    }
+    for (y = r.top; y < r.bottom; ++y)
+        for (x = r.left; x < r.right; ++x) {
+            c = GetPixel(screen, x, y);
+            for (i = 0; i < n && seen[i] != c; ++i)
+                ;
+            if (i == n && n < 12) {
+                seen[n] = c;
+                count[n++] = 0;
+            }
+            if (i < 12)
+                ++count[i];
+        }
+    ReleaseDC(NULL, screen);
+    used = wsprintf(buf, "  colors of %X:", id);
+    for (i = 0; i < n; ++i)
+        used += wsprintf(buf + used, " %06lX*%d", seen[i], count[i]);
+    line(buf);
+}
+
+/* The dialog's owner: 0 the window at 20,20, 1 the same at 0,0, 2 at
+ * 60,250, 3 none. Also where its client area and the work area are. */
+static HWND owners(int place)
+{
+    POINT at;
+    RECT area;
+    at.x = at.y = 0;
+    SetWindowPos(owner, NULL, place == 1 ? 0 : place == 2 ? 60 : 20,
+        place == 1 ? 0 : place == 2 ? 250 : 20, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+    ClientToScreen(owner, &at);
+    SetRectEmpty(&area);
+    SystemParametersInfo(0x30, 0, &area, 0);
+    wsprintf(buf, "  owner %d: client at %d,%d, work area %d,%d to %d,%d", place, (int)at.x,
+        (int)at.y, (int)area.left, (int)area.top, (int)area.right, (int)area.bottom);
+    line(buf);
+    return place == 3 ? NULL : owner;
+}
+
 static void windows(void)
 {
 #ifdef _WIN32
@@ -210,6 +265,15 @@ static DWORD hex(const char *text)
  *   V v         set the flags to these, hexadecimal (WM_CHOOSEFONT_SETFLAGS):
  *               as lParam, and in a CHOOSEFONT that lParam points to, as the
  *               documentation has it
+ *   T           give the program's LOGFONT this lfCharSet, hexadecimal
+ *   Q           write the program's LOGFONT and flags as they are now
+ *   K           double-click the font (CBN_DBLCLK only)
+ *   E e         choose a font, telling the dialog only CBN_SELCHANGE, or
+ *               only CBN_SELENDOK
+ *   I           post WM_COMMAND with this hexadecimal id
+ *   Y           have the hook answer 1 to WM_COMMAND from now on
+ *   p           count the colors of this window's pixels; of 470, those of
+ *               the first 20 columns of its list
  *   U           put a value of our own in DWL_USER, as a hook can
  *   D           write the dialog's windows
  *   L           write the lists
@@ -217,8 +281,9 @@ static DWORD hex(const char *text)
  *   O X         OK, Cancel */
 static void step(void)
 {
-    static const char kinds[] = "FSZCRfsz";
-    static const UINT ids[] = {0x470, 0x471, 0x472, 0x473, 0x474, 0x470, 0x471, 0x472};
+    static const char kinds[] = "FSZCRfszKEe";
+    static const UINT ids[] = {0x470, 0x471, 0x472, 0x473, 0x474, 0x470, 0x471, 0x472, 0x470,
+        0x470, 0x470};
     char kind = *at++, text[64];
     int n = 0, k;
     UINT id = 0;
@@ -254,6 +319,34 @@ static void step(void)
 #endif
         for (n = 0; text[n]; ++n)
             SendMessage(c, WM_CHAR, (BYTE)text[n], 1);
+        if (!n)
+            SendMessage(c, WM_CHAR, 8, 1);
+        break;
+    case 'K':
+        COMMAND(dlg, id, CBN_DBLCLK, c);
+        break;
+    case 'E': case 'e':
+        i = (int)SendMessage(c, CB_FINDSTRINGEXACT, (WPARAM)-1, (LPARAM)(LPSTR)text);
+        SendMessage(c, CB_SETCURSEL, (WPARAM)i, 0);
+        COMMAND(dlg, id, kind == 'E' ? CBN_SELCHANGE : CBN_SELENDOK, c);
+        break;
+    case 'T':
+        given.lfCharSet = (BYTE)hex(text);
+        break;
+    case 'Q':
+        wsprintf(buf, "  now flags %08lX, points %d, color %06lX, type %04X, style \"%s\"", cf.Flags,
+            (int)cf.iPointSize, cf.rgbColors, (UINT)cf.nFontType, (LPSTR)cf.lpszStyle);
+        line(buf);
+        font("now", &given);
+        break;
+    case 'I':
+        PostMessage(dlg, WM_COMMAND, (WPARAM)hex(text), 0);
+        break;
+    case 'Y':
+        eats = TRUE;
+        break;
+    case 'p':
+        colors((UINT)hex(text));
         break;
     case 'B':
         c = GetDlgItem(dlg, (UINT)hex(text));
@@ -263,13 +356,15 @@ static void step(void)
     case 'G': {
         LOGFONT lf;
         zero(&lf, sizeof lf);
-        SendMessage(dlg, GETLOGFONT, 0, (LPARAM)(LOGFONT FAR *)&lf);
+        i = SendMessage(dlg, GETLOGFONT, 0, (LPARAM)(LOGFONT FAR *)&lf);
+        wsprintf(buf, "  answered %ld", (long)i);
+        line(buf);
         font("asked:", &lf);
         break;
     }
     case 'W': {
         static LOGFONT lf;
-        lf = fonts[text[0] - '0'];
+        lf = fonts[(int)hex(text)];
         i = SendMessage(dlg, SETLOGFONT, 0, (LPARAM)(LOGFONT FAR *)&lf);
         wsprintf(buf, "  answered %ld", (long)i);
         line(buf);
@@ -330,6 +425,9 @@ void CALL tick(HWND w, UINT msg, UINT id, DWORD now)
         line(buf);
         for (; s; s = GetWindow(s, GW_HWNDNEXT)) {
             GetWindowText(s, text, sizeof text);
+            /* An icon's name is FFh and its number. */
+            if ((BYTE)text[0] == 0xFF)
+                wsprintf(text, "icon %X", (UINT)(BYTE)text[1] | (UINT)(BYTE)text[2] << 8);
             wsprintf(buf, "    %X \"%s\"", (UINT)GetDlgCtrlID(s), (LPSTR)text);
             line(buf);
         }
@@ -343,14 +441,20 @@ void CALL tick(HWND w, UINT msg, UINT id, DWORD now)
         GetWindowText(dlg, text, sizeof text);
         GetWindowRect(dlg, &r);
         GetClientRect(dlg, &c);
-        wsprintf(buf, "  dialog \"%s\": style %08lX at %d,%d size %dx%d client %dx%d focus %X",
-            (LPSTR)text, GetWindowLong(dlg, GWL_STYLE), (int)r.left, (int)r.top,
+        wsprintf(buf, "  dialog \"%s\": style %08lX %08lX at %d,%d size %dx%d client %dx%d focus %X",
+            (LPSTR)text, GetWindowLong(dlg, GWL_STYLE), GetWindowLong(dlg, GWL_EXSTYLE), (int)r.left, (int)r.top,
             (int)(r.right - r.left), (int)(r.bottom - r.top), (int)c.right, (int)c.bottom,
             (UINT)GetDlgCtrlID(GetFocus()));
         line(buf);
         if (all)
             windows();
         lists();
+        if (cf.Flags & CF_ENABLEHOOK) {
+            HWND f = GetFocus();
+            wsprintf(buf, "  the focus is %s", (LPSTR)(f == dlg ? "the dialog's"
+                : f == owner ? "the owner's" : f ? "a control's" : "nobody's"));
+            line(buf);
+        }
     } else {
         step();
     }
@@ -365,10 +469,13 @@ UINT CALL hook(HWND w, UINT msg, WPARAM wp, LPARAM lp)
             (int)SendDlgItemMessage(w, 0x470, CB_GETCOUNT, 0, 0));
     else if (msg == WM_COMMAND && LOWORD(wp) <= IDCANCEL)
         wsprintf(text, "  hook: WM_COMMAND %d", (int)LOWORD(wp));
+    else if (msg == WM_MEASUREITEM || msg == WM_SETFONT || msg == WM_ACTIVATE
+        || msg == WM_SETFOCUS || msg == WM_SHOWWINDOW)
+        wsprintf(text, "  hook: message %X", msg);
     else
         return 0;
     line(text);
-    return 0;
+    return eats && msg == WM_COMMAND;
 }
 
 LRESULT CALL owner_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp)
@@ -429,7 +536,7 @@ static const struct run runs[] = {
     {"a font given but not to start from", SCREEN, 2, 0, 0, "O"},
     {"boxes from the font, no effects", SCREEN | INIT, 2, 0, 0, "O"},
     {"typed size 10.5", SCREEN | INIT, 1, 0, 0, "z10.5|O|X"},
-    {"no size", SCREEN | CF_LIMITSIZE | INIT, 1, 12, 14, "z8|O|L|X"},
+    {"limits 12 to 14, typed 8", SCREEN | CF_LIMITSIZE | INIT, 1, 12, 14, "z8|O|L|X"},
     {"typed font arial black", SCREEN | INIT, 1, 0, 0, "farial black|L|O"},
     {"typed style italic", SCREEN | INIT, 1, 0, 0, "sitalic|L|O"},
     {"scripts", SCREEN | INIT, 1, 0, 0,
@@ -452,8 +559,109 @@ static const struct run runs[] = {
     {"flags set, TrueType", SCREEN | INIT, 1, 0, 0, "V40041|L|FCourier New|L|FCourier|L|O"},
     {"flags set, limits", SCREEN | INIT, 1, 10, 12, "V2041|L|FCourier New|L|z14|O|X"},
     {"flags set, must exist", SCREEN | INIT, 1, 0, 0, "V10041|fNothing|O|L|X"},
+    {"asked at once", SCREEN | CF_EFFECTS, 2, 0, 0, "Q|X"},
+    {"asked after a refusal", SCREEN | INIT | CF_FORCEFONTEXIST | CF_EFFECTS | CF_USESTYLE, 1, 0, 0,
+        "CBlue|SItalic|z14|Q|fNothing|O|Q|X"},
+    {"font and style unknown, must exist", SCREEN | INIT | CF_FORCEFONTEXIST, 1, 0, 0,
+        "fNothing|sHeavy|O|X"},
+    {"800h", SCREEN | 0x800L, 0, 0, 0, "X"},
+    {"scalable", SCREEN | CF_SCALABLEONLY, 0, 0, 0, "X"},
+    {"no vertical fonts", SCREEN | 0x01000000L, 0, 0, 0, "X"},
+    {"WYSIWYG", SCREEN | CF_WYSIWYG, 0, 0, 0, "X"},
+    {"inactive fonts", SCREEN | 0x02000000L, 0, 0, 0, "X"},
+    {"ANSI only", SCREEN | CF_ANSIONLY, 0, 0, 0, "X"},
+    {"both", CF_BOTH | INIT, 1, 0, 0, "L|O"},
+    {"printer fonts", CF_PRINTERFONTS | INIT, 1, 0, 0, "L|O|X"},
+    {"LOGFONT set, Greek", SCREEN | INIT, 1, 0, 0, "W7|L|O"},
+    {"LOGFONT set, weights", SCREEN | INIT, 1, 0, 0, "W8|L|W9|L|WA|L|WB|L|O"},
+    {"weight 500", SCREEN | INIT, 8, 0, 0, "O"},
+    {"weight 600", SCREEN | INIT, 9, 0, 0, "O"},
+    {"weight 800", SCREEN | INIT, 10, 0, 0, "O"},
+    {"weight 900", SCREEN | INIT, 11, 0, 0, "O"},
+    {"Arial Black, 900", SCREEN | INIT, 12, 0, 0, "L|O"},
+    {"Arial Black, 400", SCREEN | INIT, 13, 0, 0, "L|O"},
+    {"System, 400", SCREEN | INIT, 14, 0, 0, "L|O"},
+    {"flags set, no simulations", SCREEN | INIT, 1, 0, 0, "V1041|FMS Sans Serif|L|O"},
+    {"flags set, no script", SCREEN | INIT, 1, 0, 0, "V800041|FTimes New Roman|L|O"},
+    {"flags set, style by name", SCREEN | INIT, 1, 0, 0, "VC1|SItalic|O"},
+    {"flags set, effects off", SCREEN | INIT | CF_EFFECTS, 2, 0, 0, "V41|CBlue|O"},
+    {"flags set, the same", SCREEN | INIT, 1, 0, 0, "V41|FCourier|L|O"},
+    {"flags set, 20000000h kept", SCREEN | INIT, 1, 0, 0, "V20000041|FCourier|L|O"},
+    {"the character set changed", SCREEN | INIT | SELECTSCRIPT, 1, 0, 0,
+        "TA1|FTimes New Roman|L|O"},
+    {"one script, DEFAULT_CHARSET", SCREEN | INIT | SELECTSCRIPT, 15, 0, 0, "L|O|X"},
+    {"one script, OEM_CHARSET", SCREEN | INIT | SELECTSCRIPT, 16, 0, 0, "L|O|X"},
+    {"one script, Japanese", SCREEN | INIT | SELECTSCRIPT, 17, 0, 0, "L|O|X"},
+    {"DEFAULT_CHARSET", SCREEN | INIT, 15, 0, 0, "L|O"},
+    {"OEM_CHARSET", SCREEN | INIT, 16, 0, 0, "L|O"},
+    {"Greek", SCREEN | INIT, 7, 0, 0, "L|O"},
+    {"Italic, then System", SCREEN | INIT, 1, 0, 0, "SItalic|FSystem|L|FArial|L|O"},
+    {"Regular, then System", SCREEN | INIT, 1, 0, 0, "SRegular|FSystem|L|FArial|L|O"},
+    {"Greek, then MS Sans Serif", SCREEN | INIT, 1, 0, 0,
+        "RGreek|FMS Sans Serif|L|FArial|L|O"},
+    {"limits 12 to 14, size cleared", SCREEN | CF_LIMITSIZE | INIT, 1, 12, 14, "z|O|X"},
+    {"limits 14 to 20 from 12", SCREEN | CF_LIMITSIZE | INIT, 1, 14, 20, "O|X"},
+    {"limits 14 to 20, not started", SCREEN | CF_LIMITSIZE, 1, 14, 20, "O|X"},
+    {"Helv", SCREEN | INIT, 18, 0, 0, "L|O|X"},
+    {"Tms Rmn", SCREEN | INIT, 19, 0, 0, "L|O|X"},
+    {"typed font helv", SCREEN | INIT, 1, 0, 0, "fhelv|L|O|X"},
+    {"style Italic by name", SCREEN | CF_USESTYLE, 1, 0, 0, "Q|L|X", "Italic"},
+    {"style bold by name", SCREEN | CF_USESTYLE | INIT, 5, 0, 0, "L|O|X", "bold"},
+    {"style Heavy by name", SCREEN | CF_USESTYLE | INIT, 5, 0, 0, "L|O|X", "Heavy"},
+    {"no style by name", SCREEN | CF_USESTYLE | INIT, 5, 0, 0, "L|O|X", ""},
+    {"height -18", SCREEN | INIT, 20, 0, 0, "O"},
+    {"height -2000", SCREEN | INIT, 21, 0, 0, "O|X"},
+    {"height -1", SCREEN | INIT, 22, 0, 0, "O|X"},
+    {"typed size -5", SCREEN | INIT, 1, 0, 0, "z-5|O|X"},
+    {"typed size with spaces", SCREEN | INIT, 1, 0, 0, "z 12|O|z12 |O|X"},
+    {"typed size 1638", SCREEN | INIT, 1, 0, 0, "z1638|O|X"},
+    {"raster fonts", SCREEN | INIT, 1, 0, 0,
+        "FMS Serif|L|FSmall Fonts|L|FFixedsys|L|FTerminal|L|O"},
+    {"a double click", SCREEN | INIT, 1, 0, 0, "K|X"},
+    {"only CBN_SELCHANGE", SCREEN | INIT, 1, 0, 0, "EMS Sans Serif|L|O"},
+    {"only CBN_SELENDOK", SCREEN | INIT, 1, 0, 0, "eMS Sans Serif|L|O"},
+    {"nothing selected, then chosen", SCREEN | INIT | CF_NOFACESEL | CF_NOSTYLESEL
+        | CF_NOSIZESEL, 1, 0, 0, "FArial|SBold|Z14|O"},
+    {"limits the wrong way, not started", SCREEN | CF_LIMITSIZE, 1, 14, 10, "X"},
+    {"asked with the size x", SCREEN | INIT, 1, 0, 0, "zx|G|X"},
+    {"IDABORT", SCREEN | INIT, 1, 0, 0, "I3|X"},
+    {"no script selected, windows", SCREEN | INIT | 0x00800000L, 1, 0, 0,
+        "D|FTimes New Roman|L|D|O"},
+    {"the hook takes OK", SCREEN | INIT | CF_ENABLEHOOK, 1, 0, 0, "Y|O|I3|X"},
+    {"what is written when", SCREEN | INIT | CF_EFFECTS, 1, 0, 0,
+        "FCourier New|Q|SItalic|Q|RGreek|Q|Z14|Q|CBlue|Q|B411|Q|FSystem|Q|sRegular|Q|G|Q|X"},
+    {"what is written when, not started", SCREEN, 1, 0, 0,
+        "FCourier New|Q|SItalic|Q|RGreek|Q|Z14|Q|sHeavy|Q|FSystem|Q|L|X"},
+    {"LOGFONT set, asked at once", SCREEN | INIT, 1, 0, 0, "W8|Q|FSystem|L|Q|FArial|L|Q|X"},
+    {"typed style italic, then System", SCREEN | INIT, 1, 0, 0,
+        "sitalic|Q|FSystem|L|FArial|L|X"},
+    {"typed style Heavy, then System", SCREEN | INIT, 1, 0, 0, "sHeavy|FSystem|L|FArial|L|X"},
+    {"no style selected, then Arial", SCREEN | INIT | CF_NOSTYLESEL, 1, 0, 0,
+        "FTimes New Roman|L|FSystem|L|O"},
+    {"both, other fonts", CF_BOTH | INIT, 1, 0, 0, "FCourier|L|FMS Sans Serif|L|FSymbol|L|O"},
+    {"both, no font", CF_BOTH, 1, 0, 0, "L|X"},
+    {"both, raster font's own style", CF_BOTH | INIT, 1, 0, 0,
+        "FCourier|SRegular|L|SItalic|L|sHeavy|L|O"},
+    {"style bold by name, other font", SCREEN | INIT | CF_USESTYLE, 5, 0, 0,
+        "FTimes New Roman|L|Q|X"},
+    {"no script, then flags set", SCREEN | INIT | 0x00800000L, 1, 0, 0,
+        "V41|FTimes New Roman|L|O"},
+    {"limits 10 to 14, size cleared", SCREEN | INIT | CF_LIMITSIZE, 1, 10, 14, "z|O|X"},
+    {"a plus before the size", SCREEN | INIT, 1, 0, 0, "z+13|O|X"},
+    {"only a minus as the size", SCREEN | INIT, 1, 0, 0, "z-|O|X"},
+    {"only a space as the size", SCREEN | INIT, 1, 0, 0, "z |O|X"},
+    {"a space after the size", SCREEN | INIT, 1, 0, 0, "z13 |O|X"},
+    {"a letter after the size", SCREEN | INIT, 1, 0, 0, "z13x|O|X"},
+    {"flags set, no script, windows", SCREEN | INIT, 1, 0, 0, "V800041|D|FSystem|L|O"},
+    {"the hook's windows", SCREEN | INIT | CF_ENABLEHOOK, 1, 0, 0, "D|L|X"},
+    {"colors, no font", SCREEN, 0, 0, 0, "p444|p470|X"},
+    {"colors, Arial", SCREEN | INIT, 1, 0, 0, "p444|p470|X"},
+    {"owner at 0,0", SCREEN, 0, 0, 0, "X", NULL, 1},
+    {"owner at 60,250", SCREEN, 0, 0, 0, "X", NULL, 2},
+    {"no owner", SCREEN, 0, 0, 0, "X", NULL, 3},
+    {"owner at 60,250, a font", SCREEN | INIT, 1, 0, 0, "X", NULL, 2},
 #ifdef _WIN32
-    /* COMMDLG faults on it. */
+    /* A 16-bit program ends there. */
     {"no LOGFONT", SCREEN | INIT, -1, 0, 0, "O"},
 #endif
     {"DWL_USER used", SCREEN | INIT, 1, 0, 0, "U|FCourier New|L|O|X"},
@@ -471,11 +679,12 @@ static void result(BOOL ok, LOGFONT FAR *lf)
 static void probe(void)
 {
     static WNDCLASS wc;
-    static LOGFONT lf;
     static char style[64];
+    static const char *const others[] = {"", "Arial", "Arial Black", "System", "Helv", "Tms Rmn"};
     int i;
     BOOL ok;
     UINT t;
+    HWND from;
     FARPROC timer = (FARPROC)tick, hooked = (FARPROC)hook;
 #ifndef _WIN32
     timer = MakeProcInstance(timer, self);
@@ -519,14 +728,27 @@ static void probe(void)
     fonts[2].lfPitchAndFamily = 34;
     fonts[3] = fonts[1];
     lstrcpy(fonts[3].lfFaceName, "Nowhere");
+    for (i = 8; i < 24; ++i) {
+        /* The height, the weight, the character set and the name. */
+        static const int rest[16][4] = {{-16, 500, 0, 1}, {-16, 600, 0, 1}, {-16, 800, 0, 1},
+            {-16, 900, 0, 1}, {-16, 900, 0, 2}, {-16, 400, 0, 2}, {-13, 400, 0, 3},
+            {-16, 400, 1, 1}, {-16, 400, 255, 1}, {-16, 400, 128, 1}, {-13, 400, 0, 4},
+            {-13, 400, 0, 5}, {-18, 400, 0, 1}, {-2000, 400, 0, 1}, {-1, 400, 0, 1}, {0, 0, 0, 0}};
+        fonts[i].lfHeight = rest[i - 8][0];
+        fonts[i].lfWeight = rest[i - 8][1];
+        fonts[i].lfCharSet = (BYTE)rest[i - 8][2];
+        lstrcpy(fonts[i].lfFaceName, others[rest[i - 8][3]]);
+    }
     for (i = 0; i < sizeof runs / sizeof runs[0]; ++i) {
         line(runs[i].name);
-        lf = fonts[runs[i].font < 0 ? 0 : runs[i].font];
-        lstrcpy(style, "Bold");
+        from = owners(runs[i].place);
+        eats = FALSE;
+        given = fonts[runs[i].font < 0 ? 0 : runs[i].font];
+        lstrcpy(style, runs[i].style ? runs[i].style : "Bold");
         zero(&cf, sizeof cf);
         cf.lStructSize = sizeof cf;
-        cf.hwndOwner = owner;
-        cf.lpLogFont = runs[i].font < 0 ? NULL : &lf;
+        cf.hwndOwner = from;
+        cf.lpLogFont = runs[i].font < 0 ? NULL : &given;
         cf.Flags = runs[i].flags;
         cf.lpfnHook = (void FAR *)hooked;
         cf.hInstance = self;
@@ -540,17 +762,24 @@ static void probe(void)
         t = SetTimer(NULL, 0, 250, (void FAR *)timer);
         ok = ChooseFont(&cf);
         KillTimer(NULL, t);
-        result(ok, &lf);
+        result(ok, &given);
     }
     line("a wrong size");
     cf.Flags = SCREEN;
     cf.lStructSize = 4;
-    result(ChooseFont(&cf), &lf);
+    result(ChooseFont(&cf), &given);
     line("a hook that is none");
     cf.lStructSize = sizeof cf;
     cf.Flags = SCREEN | CF_ENABLEHOOK;
     cf.lpfnHook = NULL;
-    result(ChooseFont(&cf), &lf);
+    result(ChooseFont(&cf), &given);
+    for (i = 0x10; i <= 0x40; i += 0x10) {
+        wsprintf(buf, "a message box with the icon %X", i);
+        line(buf);
+        t = SetTimer(NULL, 0, 250, (void FAR *)timer);
+        MessageBox(owner, "text", "Font", i);
+        KillTimer(NULL, t);
+    }
     line("done");
 }
 

@@ -121,6 +121,7 @@ pub const HWND_BOTTOM: u32 = 1;
 pub const MB_OK: u32 = 0;
 pub const MB_YESNO: u32 = 4;
 pub const MB_ICONEXCLAMATION: u32 = 0x30;
+pub const MB_ICONASTERISK: u32 = 0x40;
 pub const IDYES: u32 = 6;
 
 // The dialogs' scripts' scratch space: a buffer for strings and the text

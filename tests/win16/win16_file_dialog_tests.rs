@@ -372,12 +372,14 @@ const CHOOSE_FONT: u16 = 15;
 
 /// A program that calls ChooseFont for Times New Roman, 19 pixels high,
 /// and presses OK. It ends with the sum of iPointSize, lfOutPrecision and
-/// lfHeight, a byte each, or with ! if ChooseFont gave 0.
-fn font_program() -> Code {
+/// lfHeight, a byte each, or with ! if ChooseFont gave 0. A timer presses
+/// OK, or with `hooked` the program's hook as it gets WM_INITDIALOG.
+fn font_program(hooked: bool) -> Code {
     // A CHOOSEFONT of Windows 3.1 (46 bytes) and its LOGFONT (50).
     let mut image = [0u8; 96];
     image[0] = 46;
-    image[14] = 0x41; // CF_SCREENFONTS | CF_INITTOLOGFONTSTRUCT
+    // CF_SCREENFONTS, CF_INITTOLOGFONTSTRUCT and CF_ENABLEHOOK.
+    image[14] = if hooked { 0x49 } else { 0x41 };
     image[46..48].copy_from_slice(&(-19i16).to_le_bytes());
     image[54..56].copy_from_slice(&400u16.to_le_bytes());
     image[64..79].copy_from_slice(b"Times New Roman");
@@ -395,9 +397,16 @@ fn font_program() -> Code {
         .emit(&[0x8D, 0x46, 46]) // lea ax,[bp+46]
         .emit(&[0x89, 0x46, 0x08]) // lpLogFont
         .emit(&[0x8C, 0x56, 0x0A]);
-    code.push(0).push(0).push(100);
-    let callback_at = code.here() + 2;
-    code.push_far(0).call("USER", SET_TIMER);
+    let callback_at = if hooked {
+        // mov word [bp+26],callback; mov [bp+28],cs: lpfnHook
+        code.emit(&[0xC7, 0x46, 26, 0, 0, 0x8C, 0x4E, 28]);
+        code.here() - 5
+    } else {
+        code.push(0).push(0).push(100);
+        let at = code.here() + 2;
+        code.push_far(0).call("USER", SET_TIMER);
+        at
+    };
     code.emit(&[0x16, 0x55]) // push ss; push bp
         .call("COMMDLG", CHOOSE_FONT)
         .emit(&[0x85, 0xC0, 0x75, 0x04]) // test ax,ax; jnz to the sum
@@ -406,20 +415,30 @@ fn font_program() -> Code {
         .emit(&[0x02, 0x46, 60]) // add al,[bp+60]: lfOutPrecision
         .emit(&[0x02, 0x46, 46]) // add al,[bp+46]: lfHeight
         .exit_al();
-    // The callback: KillTimer(NULL, id), then OK to the dialog.
+    // The callback: KillTimer(NULL, id), then OK to the dialog. The hook
+    // skips that for another message than WM_INITDIALOG, and returns 0.
     let callback = code.here();
-    code.emit(&[0x55, 0x89, 0xE5]) // push bp; mov bp,sp
-        .push(0)
-        .emit(&[0xFF, 0x76, 0x0A]) // push word [bp+10]: id
-        .call("USER", KILL_TIMER)
-        .call("USER", GET_ACTIVE_WINDOW)
-        .emit(&[0x50]) // push ax
-        .push(WM_COMMAND)
+    code.emit(&[0x55, 0x89, 0xE5]); // push bp; mov bp,sp
+    if hooked {
+        // cmp word [bp+12],110h; je over the next; xor ax,ax; pop bp;
+        // retf 10; push word [bp+14]: hwnd
+        code.emit(&[0x81, 0x7E, 12, 0x10, 0x01, 0x74, 0x06])
+            .emit(&[0x31, 0xC0, 0x5D, 0xCA, 0x0A, 0x00])
+            .emit(&[0xFF, 0x76, 14]);
+    } else {
+        code.push(0)
+            .emit(&[0xFF, 0x76, 0x0A]) // push word [bp+10]: id
+            .call("USER", KILL_TIMER)
+            .call("USER", GET_ACTIVE_WINDOW)
+            .emit(&[0x50]); // push ax
+    }
+    code.push(WM_COMMAND)
         .push(IDOK)
         .push(0)
         .push(0)
         .call("USER", POST_MESSAGE)
-        .emit(&[0x5D, 0xCA, 0x0A, 0x00]); // pop bp; retf 10
+        // xor ax,ax; pop bp; retf 10
+        .emit(&[0x31, 0xC0, 0x5D, 0xCA, 0x0A, 0x00]);
     let image_here = code.here();
     code.emit(&image);
     code.patch(image_at, image_here);
@@ -432,6 +451,17 @@ fn font_program() -> Code {
 /// (Deja Vu's and Mordor's font settings, #5048).
 #[test]
 fn a_win16_program_chooses_a_font() {
-    let (sum, log) = run_with("choose_font", program(&font_program(), CODE), |_, _| {});
+    let code = font_program(false);
+    let (sum, log) = run_with("choose_font", program(&code, CODE), |_, _| {});
+    assert_eq!(sum, 140u8.wrapping_add(3).wrapping_sub(19), "{log}");
+}
+
+/// A 16-bit program's hook gets the Font dialog's messages, WM_INITDIALOG
+/// among them ("hook" in fixtures/probe-font-dialog). Only the hook closes
+/// the dialog here.
+#[test]
+fn a_win16_programs_hook_gets_the_font_dialogs_messages() {
+    let code = font_program(true);
+    let (sum, log) = run_with("choose_font_hook", program(&code, CODE), |_, _| {});
     assert_eq!(sum, 140u8.wrapping_add(3).wrapping_sub(19), "{log}");
 }

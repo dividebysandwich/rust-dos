@@ -1440,8 +1440,8 @@ fn drive_type(_: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(if args[0] < 2 { 2 } else { 3 })
 }
 
-// COMMDLG: the 16-bit structures as the 32-bit ones; hooks and templates
-// of 16-bit code are left out.
+// COMMDLG: the 16-bit structures as the 32-bit ones; templates of 16-bit
+// code are left out, and so are hooks but for ChooseFont's.
 
 /// OFN_ENABLEHOOK, OFN_ENABLETEMPLATE and OFN_ENABLETEMPLATEHANDLE.
 const HOOK_FLAGS: u32 = 0xE0;

@@ -10,15 +10,19 @@
 //! the window (`BLOCK`), so a state saved while the dialog is open has it.
 //! DWL_USER stays free for the program's hook.
 //!
-//! A Win32 program's hook (CF_ENABLEHOOK) sees every message before the
-//! dialog does. The program's templates aren't used, nor a 16-bit
-//! program's hook. Fonts for the printer (CF_PRINTERFONTS) are the
-//! screen's.
+//! The program's hook (CF_ENABLEHOOK), 32-bit or 16-bit, sees each message
+//! before the dialog does, but for WM_INITDIALOG, which it gets once the
+//! dialog has filled its lists. The program's templates aren't used. Fonts
+//! for the printer (CF_PRINTERFONTS) are the screen's.
+//!
+//! The style chosen last is kept in the program's LOGFONTA, lfWeight and
+//! lfItalic, where Windows writes it at once: another font's lists open
+//! with the style that these ask for.
 
 use super::filedlg::{
     ATOM_BUTTON, ATOM_COMBOBOX, ATOM_STATIC, B_TEMPLATE, B_TEXT, B_TEXT2, CB_ADDSTRING,
     CB_INSERTSTRING, CB_RESETCONTENT, CB_SETCURSEL, DS_3DLOOK, DS_MODALFRAME, FONT_FIRST, IDCANCEL,
-    IDOK, MB_ICONEXCLAMATION, MB_OK, ODS_FOCUS, ODS_SELECTED, Ops, TEXT_SIZE, Template, WS_CAPTION,
+    IDOK, MB_ICONASTERISK, MB_OK, ODS_FOCUS, ODS_SELECTED, Ops, TEXT_SIZE, Template, WS_CAPTION,
     WS_GROUP, WS_POPUP, WS_SYSMENU, WS_TABSTOP, WS_VISIBLE, WS_VSCROLL, item, rect_in,
     write_string,
 };
@@ -36,7 +40,6 @@ use crate::win32::user32::controls::{button, combobox};
 use crate::win32::user32::message::{
     WM_COMMAND, WM_DRAWITEM, WM_INITDIALOG, WM_MEASUREITEM, WM_PAINT, WM_SETTEXT,
 };
-use crate::win32::user32::window::{SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER};
 
 // CHOOSEFONTA's fields: 60 bytes.
 const CF_SIZE: u32 = 60;
@@ -52,7 +55,11 @@ const C_SIZE_MIN: u32 = 52;
 const C_SIZE_MAX: u32 = 56;
 /// LOGFONTA's size.
 const LF_SIZE: usize = 60;
-/// The size of its name, and of the buffer a program gives for a style's.
+const LF_WEIGHT: u32 = 16;
+const LF_ITALIC: u32 = 20;
+const LF_CHARSET: u32 = 23;
+/// The size of its name, and of a style's in an ENUMLOGFONT, which is what
+/// a program's buffer for one is taken to have.
 const LF_FACESIZE: usize = 32;
 
 // The flags (CF_*).
@@ -67,6 +74,9 @@ const CF_USESTYLE: u32 = 0x0000_0080;
 const CF_EFFECTS: u32 = 0x0000_0100;
 const CF_APPLY: u32 = 0x0000_0200;
 const CF_ANSIONLY: u32 = 0x0000_0400;
+/// CF_NOVECTORFONTS, or CF_NOOEMFONTS: Windows 98 leaves out only the
+/// fonts of the OEM character set.
+const CF_NOOEMFONTS: u32 = 0x0000_0800;
 const CF_NOSIMULATIONS: u32 = 0x0000_1000;
 const CF_LIMITSIZE: u32 = 0x0000_2000;
 const CF_FIXEDPITCHONLY: u32 = 0x0000_4000;
@@ -99,6 +109,7 @@ const CFERR_MAXLESSTHANMIN: u32 = 0x2002;
 const CDERR_DIALOGFAILURE: u32 = 0xFFFF;
 
 // The controls.
+const IDABORT: u32 = 3;
 const PSH_APPLY: u32 = 0x0402;
 const PSH_HELP: u32 = 0x040E;
 const CHX_STRIKEOUT: u32 = 0x0410;
@@ -239,11 +250,42 @@ impl Dlg {
         }
     }
 
-    /// The dialog `dlg`'s, None before it has its block.
+    /// The dialog `dlg`'s. Before WM_INITDIALOG its window has no property
+    /// yet, and the block is the parameter it is being made with.
     fn of(cpu: &mut Cpu, dlg: u32) -> Option<Dlg> {
         let window = user32::user(cpu).window(dlg)?;
-        let at = window.props.iter().find(|p| p.0 == BLOCK)?.1;
+        let at = match window.props.iter().find(|p| p.0 == BLOCK) {
+            Some(p) => p.1,
+            None => user32::dialog::creation_param(cpu, dlg)?,
+        };
         Some(Dlg::read(cpu, at))
+    }
+
+    /// The program's LOGFONTA, or the one made of a 16-bit program's: 0 for
+    /// none.
+    fn logfont(&self, cpu: &mut Cpu) -> u32 {
+        cpu.bus.guest_read_32(self.choose + C_LOGFONT)
+    }
+
+    /// Keep the weight and the slant (lfItalic) of the style chosen in the
+    /// program's LOGFONTA.
+    fn keep_style(&self, cpu: &mut Cpu, weight: i32, italic: u8) {
+        let logfont = self.logfont(cpu);
+        if logfont != 0 {
+            cpu.bus.guest_write_32(logfont + LF_WEIGHT, weight as u32);
+            cpu.bus.guest_write_8(logfont + LF_ITALIC, italic);
+            write_back(cpu, self.at);
+        }
+    }
+
+    /// Set the flags the program sees, with `missing` for what isn't
+    /// chosen: the new flags.
+    fn set_missing(&mut self, cpu: &mut Cpu, missing: u32) -> u32 {
+        self.flags &= !(CF_NOFACESEL | CF_NOSTYLESEL | CF_NOSIZESEL);
+        self.flags |= missing;
+        cpu.bus.guest_write_32(self.choose + C_FLAGS, self.flags);
+        write_back(cpu, self.at);
+        self.flags
     }
 
     fn set_font(&mut self, cpu: &mut Cpu, font: Option<ListedFont>) {
@@ -279,10 +321,15 @@ fn offered(cpu: &mut Cpu, at: u32) -> Vec<ListedFont> {
     }
     let script = cpu.bus.guest_read_32(at + block::SCRIPT);
     if script & block::ONE_SCRIPT != 0 {
-        // Only the fonts of that character set, in it.
+        // Only the fonts of that character set, in it. DEFAULT_CHARSET
+        // stands for all fonts, each in its first one.
         let charset = script as u8;
         for f in &mut fonts {
-            f.charsets.retain(|&c| c == charset);
+            if charset == nls::DEFAULT_CHARSET {
+                f.charsets.truncate(1);
+            } else {
+                f.charsets.retain(|&c| c == charset);
+            }
         }
         fonts.retain(|f| !f.charsets.is_empty());
     }
@@ -291,6 +338,7 @@ fn offered(cpu: &mut Cpu, at: u32) -> Vec<ListedFont> {
         (flags & (CF_TTONLY | CF_SCALABLEONLY) == 0 || f.truetype)
             && (flags & CF_FIXEDPITCHONLY == 0 || f.pitch_family & PITCH == FIXED_PITCH)
             && (flags & CF_ANSIONLY == 0 || f.charsets.iter().any(text))
+            && (flags & CF_NOOEMFONTS == 0 || f.charsets != [nls::OEM_CHARSET])
     });
     fonts
 }
@@ -313,6 +361,15 @@ impl Style {
         simulated: false,
         kind: REGULAR_FONTTYPE,
     };
+
+    /// lfItalic for it.
+    fn slant(self) -> u8 {
+        match self.italic {
+            true if self.simulated => 1,
+            true => REAL_ITALIC,
+            false => 0,
+        }
+    }
 
     fn to_data(self) -> u32 {
         let flags = (self.italic as u32) | (self.simulated as u32) << 1;
@@ -366,11 +423,10 @@ fn styles(font: Option<&ListedFont>, simulate: bool) -> Vec<(String, Style)> {
         let mut found = false;
         for s in font.styles.iter().filter(own) {
             found = true;
+            // Of the style's weight, not of the font's: 400 for Arial Black.
             let style = Style {
-                weight: s.weight,
-                italic,
                 simulated: false,
-                kind,
+                ..made
             };
             if !list.iter().any(|(n, _)| *n == s.name) {
                 list.push((s.name.clone(), style));
@@ -393,15 +449,15 @@ fn styles(font: Option<&ListedFont>, simulate: bool) -> Vec<(String, Style)> {
     list
 }
 
-/// The style of `list` for a LOGFONT's weight and slant: the one of that
-/// weight, else the bold one from 600 on, else the first.
+/// The style of `list` for a LOGFONT's weight and slant: a bold one from
+/// 600 on. In a list without it one of the same slant, else the first.
 fn style_for(list: &[(String, Style)], weight: i32, italic: bool) -> Option<&(String, Style)> {
     let bold = |s: &Style| s.kind & BOLD_FONTTYPE != 0;
-    let exact = |(_, s): &&(String, Style)| (s.weight, s.italic) == (weight, italic);
-    let near = |(_, s): &&(String, Style)| (bold(s), s.italic) == (weight >= 600, italic);
+    let same = |(_, s): &&(String, Style)| (bold(s), s.italic) == (weight >= 600, italic);
+    let slant = |(_, s): &&(String, Style)| s.italic == italic;
     list.iter()
-        .find(exact)
-        .or_else(|| list.iter().find(near))
+        .find(same)
+        .or_else(|| list.iter().find(slant))
         .or(list.first())
 }
 
@@ -430,10 +486,12 @@ fn within(tenths: i32, (min, max): (i32, i32)) -> bool {
 }
 
 /// A size as the user typed it, in tenths of a point; None if it is no
-/// whole number.
+/// whole number. Windows takes spaces before it and a minus, and no space
+/// after it.
 fn tenths(size: &str) -> Option<i32> {
-    let size = size.trim();
-    if size.is_empty() || !size.bytes().all(|b| b.is_ascii_digit()) {
+    let size = size.trim_start_matches(' ');
+    let digits = size.strip_prefix('-').unwrap_or(size);
+    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
         return None;
     }
     size.parse::<i32>().ok()?.checked_mul(10)
@@ -500,18 +558,24 @@ fn start(cpu: &mut Cpu, at: u32) -> Option<u32> {
         };
         let flags = flags | CF_SHOWN_16 | hooked;
         cpu.bus.guest_write_32(choose + C_FLAGS, flags);
+        write_back(cpu, at);
     }
     if error != 0 {
         set_extended_error(cpu, error);
         return finish(cpu, at, 0);
     }
-    if flags & CF_TEMPLATES != 0 || win16 && flags & CF_ENABLEHOOK != 0 {
+    if flags & CF_TEMPLATES != 0 {
         cpu.bus.log_string(&format!(
-            "[W32] ChooseFont: the program's template or 16-bit hook isn't used (flags {:08X})",
+            "[W32] ChooseFont: the program's template isn't used (flags {:08X})",
             flags
         ));
     }
-    if flags & CF_ENABLEHOOK != 0 && !win16 {
+    if flags & CF_ENABLEHOOK != 0 {
+        let hook = if win16 {
+            crate::win16::dialog_hook32(cpu, hook)
+        } else {
+            hook
+        };
         cpu.bus.guest_write_32(at + block::HOOK, hook);
     }
     cpu.bus.guest_write_32(at + block::FLAGS, flags);
@@ -521,7 +585,7 @@ fn start(cpu: &mut Cpu, at: u32) -> Option<u32> {
         let charset = match logfont {
             0 => 0,
             _ if flags & CF_INITTOLOGFONTSTRUCT == 0 => 0,
-            _ => cpu.bus.guest_read_8(logfont + 23) as u32,
+            _ => cpu.bus.guest_read_8(logfont + LF_CHARSET) as u32,
         };
         cpu.bus
             .guest_write_32(at + block::SCRIPT, charset | block::ONE_SCRIPT);
@@ -536,7 +600,7 @@ fn start(cpu: &mut Cpu, at: u32) -> Option<u32> {
             lf[16..20].copy_from_slice(&400i32.to_le_bytes());
             cpu.bus.guest_write_bytes(logfont, &lf);
         }
-        o.message_box(cpu, owner, text, "Fonts", MB_OK | MB_ICONEXCLAMATION);
+        o.message_box(cpu, owner, text, "Fonts", MB_OK | MB_ICONASTERISK);
         o.then(T_NO_FONTS, &[at]);
         return o.run(cpu, 0, 0);
     }
@@ -569,7 +633,7 @@ fn template(flags: u32, win16: bool) -> Vec<u32> {
     } else {
         (266, 32, 214)
     };
-    let mut t = Template::new(style, (15, 51, width, 196), "Font");
+    let mut t = Template::new(style, (13, 54, width, 196), "Font");
     let v = WS_VISIBLE;
     let when = |flag: u32| if flags & flag != 0 { v } else { WS_DISABLED };
     let effects = when(CF_EFFECTS);
@@ -577,6 +641,11 @@ fn template(flags: u32, win16: bool) -> Vec<u32> {
     let lists = v | WS_TABSTOP | WS_VSCROLL | CBS_SIMPLE | CBS_HASSTRINGS | CBS_DISABLENOSCROLL;
     let owner_drawn = CBS_OWNERDRAWFIXED | CBS_HASSTRINGS;
     let fonts = lists | owner_drawn | CBS_AUTOHSCROLL | CBS_SORT;
+    let off = if flags & CF_NOSCRIPTSEL != 0 {
+        WS_DISABLED
+    } else {
+        0
+    };
     let drop = CBS_DROPDOWNLIST | CBS_AUTOHSCROLL | owner_drawn | WS_VSCROLL | WS_TABSTOP;
     let button = WS_GROUP | WS_TABSTOP;
     let check = BS_AUTOCHECKBOX | WS_TABSTOP;
@@ -605,7 +674,7 @@ fn template(flags: u32, win16: bool) -> Vec<u32> {
         (centered, (118, 111, 77, 23), STC_SAMPLE, ATOM_STATIC, "AaBbYyZz"),
         (v | SS_NOPREFIX, (7, 176, 196, 20), STC_DESCRIPTION, ATOM_STATIC, ""),
         (label, (110, 147, 30, 9), STC_SCRIPT, ATOM_STATIC, "Sc&ript:"),
-        (v | drop, (110, 157, 94, 100), CMB_SCRIPT, ATOM_COMBOBOX, ""),
+        (v | off | drop, (110, 157, 94, 100), CMB_SCRIPT, ATOM_COMBOBOX, ""),
     ];
     for (style, rect, id, class, title) in items {
         t.item(style, rect, id, class, title);
@@ -619,19 +688,6 @@ pub fn proc_(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [hwnd, msg, wp, lp] = args[..] else {
         return Some(0);
     };
-    if msg == WM_MEASUREITEM {
-        // Also while the dialog is being made.
-        // The height of a box's text area (item -1) is 2 pixels more than
-        // the rows' in the lists that always show, 1 in the others.
-        let id = cpu.bus.guest_read_32(lp + 4);
-        let height = match cpu.bus.guest_read_32(lp + 8) {
-            u32::MAX if matches!(id, CMB_FONT | CMB_SIZE) => ROW + 2,
-            u32::MAX => ROW + 1,
-            _ => ROW,
-        };
-        cpu.bus.guest_write_32(lp + 16, height);
-        return Some(1);
-    }
     if msg == WM_INITDIALOG {
         if let Some(window) = user32::user(cpu).window_mut(hwnd) {
             window.props.push((BLOCK.to_string(), lp));
@@ -691,10 +747,11 @@ pub fn then(cpu: &mut Cpu, id: u16, c: &mut Ctx) -> Vec<Op> {
 
 /// The dialog's own handling of a message: the ops to run, and what it
 /// returns.
-fn own(cpu: &mut Cpu, dlg: u32, d: Dlg, msg: u32, wp: u32, lp: u32) -> (Ops, u32) {
+fn own(cpu: &mut Cpu, dlg: u32, mut d: Dlg, msg: u32, wp: u32, lp: u32) -> (Ops, u32) {
     let mut o = Ops::new();
     let result = match msg {
-        WM_DRAWITEM => draw_item(cpu, lp),
+        WM_MEASUREITEM => measure_item(cpu, lp),
+        WM_DRAWITEM => draw_item(cpu, lp, d.win16),
         WM_COMMAND => command(cpu, dlg, d, wp, &mut o),
         WM_PAINT => {
             let begin = user32::address_of(cpu, "BeginPaint");
@@ -710,13 +767,20 @@ fn own(cpu: &mut Cpu, dlg: u32, d: Dlg, msg: u32, wp: u32, lp: u32) -> (Ops, u32
                 _ => (lp, LF_SIZE),
             };
             if to != 0 && cpu.bus.guest_probe(to, size, true) {
-                let mut lf = Chosen::read(cpu, dlg, &d).logfont.to_vec();
+                let chosen = Chosen::read(cpu, dlg, &d);
+                d.set_missing(cpu, chosen.missing);
+                let mut lf = chosen.logfont;
                 if d.win16 {
                     lf = logfont16(&lf);
                 }
                 cpu.bus.guest_write_bytes(to, &lf);
+                // With something not chosen the message goes on to the
+                // dialog manager, which takes it as DM_SETDEFID and
+                // answers 1.
+                (chosen.missing == 0) as u32
+            } else {
+                1
             }
-            1
         }
         WM_CHOOSEFONT_SETLOGFONT => {
             set_logfont(cpu, dlg, &d, lp, &mut o);
@@ -726,16 +790,27 @@ fn own(cpu: &mut Cpu, dlg: u32, d: Dlg, msg: u32, wp: u32, lp: u32) -> (Ops, u32
             // lParam has the flags, not a pointer to a CHOOSEFONTA as the
             // documentation says, and the answer is the old ones.
             cpu.bus.guest_write_32(d.choose + C_FLAGS, lp);
-            let cf16 = far(cpu, d.at + block::CHOOSE16);
-            if cf16 != 0 {
-                cpu.bus.guest_write_32(cf16 + C16_FLAGS, lp);
-            }
+            write_back(cpu, d.at);
             o.user(cpu, "SetWindowLongA", &[dlg, DWL_MSGRESULT, d.flags]);
             1
         }
         _ => 0,
     };
     (o, result)
+}
+
+/// WM_MEASUREITEM, also while the dialog is being made. The height of a
+/// box's text area (item -1) is 2 pixels more than the rows' in the lists
+/// that always show, 1 in the others.
+fn measure_item(cpu: &mut Cpu, lp: u32) -> u32 {
+    let id = cpu.bus.guest_read_32(lp + 4);
+    let height = match cpu.bus.guest_read_32(lp + 8) {
+        u32::MAX if matches!(id, CMB_FONT | CMB_SIZE) => ROW + 2,
+        u32::MAX => ROW + 1,
+        _ => ROW,
+    };
+    cpu.bus.guest_write_32(lp + 16, height);
+    1
 }
 
 /// The text of the combo box `id`: that of the item selected, or else
@@ -792,8 +867,8 @@ fn fill(cpu: &mut Cpu, o: &mut Ops, dlg: u32, id: u32, items: &[(String, u32)], 
     }
 }
 
-/// Fill the lists that depend on the font chosen, keeping the style and
-/// the size by their text and the script by its character set.
+/// Fill the lists that depend on the font chosen, with the style and the
+/// size selected by their text and the script by its character set.
 fn fill_for_font(
     cpu: &mut Cpu,
     o: &mut Ops,
@@ -803,22 +878,26 @@ fn fill_for_font(
 ) {
     let font = d.font.as_ref();
     let list = styles(font, d.flags & CF_NOSIMULATIONS == 0);
-    let found = list.iter().any(|(name, _)| name == style);
-    let style = match list.first() {
-        Some((first, _)) if !found && !style.is_empty() => first.clone(),
-        _ => style.to_string(),
-    };
+    let shown = list.iter().find(|(name, _)| name == style);
+    describe(cpu, o, dlg, d, shown.map(|&(_, s)| s));
     let list: Vec<_> = list.into_iter().map(|(n, s)| (n, s.to_data())).collect();
-    fill(cpu, o, dlg, CMB_STYLE, &list, &style);
+    fill(cpu, o, dlg, CMB_STYLE, &list, style);
 
     let limits = limits(cpu, d.choose);
     let list = sizes(font, limits);
     let list: Vec<_> = list.iter().map(|n| (n.to_string(), *n as u32)).collect();
     fill(cpu, o, dlg, CMB_SIZE, &list, size);
 
-    if d.flags & CF_NOSCRIPTSEL != 0 {
+    // The script's box stays as it was opened without CF_NOSCRIPTSEL when
+    // the program sets that later.
+    if cpu.bus.guest_read_32(d.at + block::FLAGS) & CF_NOSCRIPTSEL != 0 {
         let none = [("(none)".to_string(), nls::DEFAULT_CHARSET as u32)];
         return fill(cpu, o, dlg, CMB_SCRIPT, &none, "");
+    }
+    // COMMDLG's keeps its scripts once WM_CHOOSEFONT_SETFLAGS has taken
+    // its own flag away.
+    if d.win16 && d.flags & CF_SHOWN_16 == 0 {
+        return;
     }
     let sets: &[u8] = font.map_or(&[], |f| &f.charsets);
     let script = |&c: &u8| (script_name(c).to_string(), c as u32);
@@ -829,6 +908,33 @@ fn fill_for_font(
     let pick = kept.map_or("", script_name);
     fill(cpu, o, dlg, CMB_SCRIPT, &list, pick);
     set_sample(cpu, o, dlg, kept);
+}
+
+/// The line under the lists. It tells how the font prints, for a program
+/// that asks for the screen's fonts and the printer's (CF_BOTH).
+fn describe(cpu: &mut Cpu, o: &mut Ops, dlg: u32, d: &Dlg, style: Option<Style>) {
+    let text = match (&d.font, style) {
+        _ if d.flags & CF_BOTH != CF_BOTH => "",
+        (Some(_), Some(s)) if s.simulated => {
+            "This font style is imitated for the display. The closest matching \
+             style will be used for printing."
+        }
+        (Some(f), Some(_)) if f.truetype && d.win16 => {
+            "This is a TrueType font. This same font will be used on both your \
+             screen and your printer."
+        }
+        (Some(f), Some(_)) if f.truetype => {
+            "This is a TrueType font. This same font will be used on both your \
+             printer and your screen."
+        }
+        (Some(_), Some(_)) => {
+            "This is a screen font.  The closest matching printer font will be \
+             used for printing."
+        }
+        _ => "",
+    };
+    let line = item(cpu, dlg, STC_DESCRIPTION);
+    o.send_text(cpu, line, WM_SETTEXT, 0, text);
 }
 
 /// The sample's text for a script, in its character set's bytes.
@@ -864,17 +970,6 @@ fn script_name(charset: u8) -> &'static str {
 /// then the hook's WM_INITDIALOG, with the CHOOSEFONTA.
 fn init(cpu: &mut Cpu, dlg: u32, at: u32) -> Ops {
     let mut o = Ops::new();
-    // The client area, not the window, is at the template's place, unlike
-    // other dialogs' (fixtures/probe-font-dialog).
-    let window = user32::user(cpu).screen_rect(dlg);
-    let frame = rect_in(cpu, dlg, dlg);
-    let (x, y) = (window.left + frame.left, window.top + frame.top);
-    let flags = SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE;
-    o.user(
-        cpu,
-        "SetWindowPos",
-        &[dlg, 0, x as u32, y as u32, 0, 0, flags],
-    );
     let mut d = Dlg::read(cpu, at);
     let logfont = cpu.bus.guest_read_32(d.choose + C_LOGFONT);
     let mut lf = vec![0u8; LF_SIZE];
@@ -909,7 +1004,15 @@ fn init(cpu: &mut Cpu, dlg: u32, at: u32) -> Ops {
     };
     let style = match by_name {
         _ if d.flags & CF_NOSTYLESEL != 0 => String::new(),
-        Some(name) => name,
+        // As the list has it, whatever its case; none for one that isn't
+        // there.
+        Some(name) => {
+            let named = list.iter().find(|(n, _)| n.eq_ignore_ascii_case(&name));
+            if let Some((_, style)) = named {
+                d.keep_style(cpu, style.weight, style.slant());
+            }
+            named.map_or(String::new(), |(n, _)| n.clone())
+        }
         None => {
             let found = style_for(&list, weight, italic);
             found.map_or(String::new(), |(name, _)| name.clone())
@@ -925,6 +1028,7 @@ fn init(cpu: &mut Cpu, dlg: u32, at: u32) -> Ops {
         lf[20] = shown.is_some_and(|(_, s)| s.italic) as u8;
         if logfont != 0 {
             cpu.bus.guest_write_bytes(logfont, &lf);
+            write_back(cpu, at);
         }
     }
     let size = match lf_height {
@@ -948,10 +1052,20 @@ fn init(cpu: &mut Cpu, dlg: u32, at: u32) -> Ops {
         fill(cpu, &mut o, dlg, CMB_COLOR, &list, pick);
     }
     if d.hook != 0 {
-        o.call(d.hook, &[dlg, WM_INITDIALOG, 0, d.choose].map(Arg::V));
+        let choose = program_choose(cpu, &d);
+        o.call(d.hook, &[dlg, WM_INITDIALOG, 0, choose].map(Arg::V));
         o.0.push(Op::Return(Arg::Last));
     }
     o
+}
+
+/// The address of the program's structure as the program has it: a 16-bit
+/// program's far pointer.
+fn program_choose(cpu: &mut Cpu, d: &Dlg) -> u32 {
+    match cpu.bus.guest_read_32(d.at + block::CHOOSE16) {
+        0 => d.choose,
+        far => far,
+    }
 }
 
 /// What the dialog's controls say.
@@ -977,7 +1091,14 @@ impl Chosen {
         if data.is_none() {
             missing |= CF_NOSTYLESEL;
         }
-        let style = data.map_or(Style::REGULAR, Style::of_data);
+        // With none selected the font's first, but for COMMDLG's.
+        let style = match data {
+            Some(data) => Style::of_data(data),
+            None if d.win16 => Style::REGULAR,
+            None => styles(font, d.flags & CF_NOSIMULATIONS == 0)
+                .first()
+                .map_or(Style::REGULAR, |&(_, s)| s),
+        };
         let size = chosen_text(cpu, dlg, CMB_SIZE);
         let points = if size.is_empty() {
             missing |= CF_NOSIZESEL;
@@ -985,25 +1106,31 @@ impl Chosen {
         } else {
             tenths(&size)
         };
-        if points == Some(0) {
+        if matches!(points, None | Some(0)) {
             missing |= CF_NOSIZESEL;
         }
         let height = height(points.unwrap_or(0));
         let charset = match chosen_data(cpu, dlg, CMB_SCRIPT) {
-            _ if font.is_none() => 0,
-            Some(charset) => charset as u8,
-            None => nls::DEFAULT_CHARSET,
+            _ if font.is_some() && d.flags & CF_NOSCRIPTSEL != 0 => nls::DEFAULT_CHARSET,
+            Some(charset) if font.is_some() => charset as u8,
+            // What the program gave.
+            _ => match d.logfont(cpu) {
+                0 => 0,
+                logfont => cpu.bus.guest_read_8(logfont + LF_CHARSET),
+            },
         };
         let pitch = font.map_or(0, |f| f.pitch_family);
         let mut lf = font::logfont(height, 0, style.weight, charset, pitch, "");
         let mut face = font.map_or(Vec::new(), |f| bytes(&f.name));
+        let unknown = d.win16 && missing & CF_NOSTYLESEL != 0;
+        if unknown {
+            // Windows 98's COMMDLG has no font of an unknown style, only the
+            // name in the box.
+            face = bytes(&chosen_text(cpu, dlg, CMB_FONT));
+        }
         face.truncate(LF_FACESIZE - 1);
         lf[28..28 + face.len()].copy_from_slice(&face);
-        lf[20] = match style.italic {
-            true if style.simulated => 1,
-            true => REAL_ITALIC,
-            false => 0,
-        };
+        lf[20] = style.slant();
         lf[21] = checked(cpu, dlg, CHX_UNDERLINE) as u8;
         lf[22] = checked(cpu, dlg, CHX_STRIKEOUT) as u8;
         let mut kind = style.kind;
@@ -1021,8 +1148,7 @@ impl Chosen {
                 PRINTER_FONTTYPE
             };
         }
-        if d.win16 && missing & CF_NOSTYLESEL != 0 {
-            // Windows 98's COMMDLG has no font of an unknown style.
+        if unknown {
             lf[24..28].fill(0);
             kind = SIMULATED_FONTTYPE | SCREEN_FONTTYPE;
         }
@@ -1039,7 +1165,12 @@ impl Chosen {
 fn command(cpu: &mut Cpu, dlg: u32, mut d: Dlg, wp: u32, o: &mut Ops) -> u32 {
     let (id, code) = (wp & 0xFFFF, wp >> 16);
     match (id, code) {
-        (IDOK, _) => ok(cpu, dlg, &d, o),
+        (IDOK, _) => ok(cpu, dlg, &mut d, o),
+        // The dialog fails, though a 16-bit program gets no error for it.
+        (IDABORT, _) => {
+            let result = if d.win16 { 0 } else { u32::MAX };
+            o.user(cpu, "EndDialog", &[dlg, result]);
+        }
         (IDCANCEL, _) => {
             o.user(cpu, "EndDialog", &[dlg, 0]);
         }
@@ -1047,11 +1178,7 @@ fn command(cpu: &mut Cpu, dlg: u32, mut d: Dlg, wp: u32, o: &mut Ops) -> u32 {
             let help = user32::class::atom(user32::user(cpu), "commdlg_help") as u32;
             let owner = cpu.bus.guest_read_32(d.choose + C_OWNER);
             if owner != 0 {
-                // A 16-bit owner gets its own structure's far pointer.
-                let choose = match cpu.bus.guest_read_32(d.at + block::CHOOSE16) {
-                    0 => d.choose,
-                    far => far,
-                };
+                let choose = program_choose(cpu, &d);
                 o.send(cpu, owner, help, dlg, choose);
             }
         }
@@ -1089,7 +1216,17 @@ fn command(cpu: &mut Cpu, dlg: u32, mut d: Dlg, wp: u32, o: &mut Ops) -> u32 {
             set_sample(cpu, o, dlg, charset);
             show_sample(cpu, dlg, &d);
         }
-        (CMB_STYLE | CMB_SIZE | CMB_COLOR, CBN_SELCHANGE) | (CHX_STRIKEOUT | CHX_UNDERLINE, 0) => {
+        (CMB_STYLE, CBN_SELCHANGE) => {
+            let style = chosen_data(cpu, dlg, CMB_STYLE).map(Style::of_data);
+            if let Some(style) = style {
+                d.keep_style(cpu, style.weight, style.slant());
+                let missing = d.flags & (CF_NOFACESEL | CF_NOSIZESEL);
+                d.set_missing(cpu, missing);
+            }
+            describe(cpu, o, dlg, &d, style);
+            show_sample(cpu, dlg, &d);
+        }
+        (CMB_SIZE | CMB_COLOR, CBN_SELCHANGE) | (CHX_STRIKEOUT | CHX_UNDERLINE, 0) => {
             show_sample(cpu, dlg, &d)
         }
         _ => return 0,
@@ -1108,9 +1245,27 @@ fn font_chosen(cpu: &mut Cpu, dlg: u32, d: &mut Dlg, o: &mut Ops) {
     show_sample(cpu, dlg, d);
 }
 
-/// Fill the other lists for the font chosen, with what they show kept.
+/// Fill the other lists for the font chosen: the size and the script stay,
+/// and the style is the one the program's LOGFONTA asks for, where the
+/// style chosen last is, not a style only typed. With CF_NOSTYLESEL none is
+/// selected.
 fn refill(cpu: &mut Cpu, dlg: u32, d: &Dlg, o: &mut Ops) {
-    let style = chosen_text(cpu, dlg, CMB_STYLE);
+    let logfont = d.logfont(cpu);
+    let style = if d.flags & CF_NOSTYLESEL != 0 {
+        String::new()
+    } else {
+        let (weight, italic) = if logfont != 0 {
+            let weight = cpu.bus.guest_read_32(logfont + LF_WEIGHT) as i32;
+            (weight, cpu.bus.guest_read_8(logfont + LF_ITALIC) != 0)
+        } else {
+            let shown = chosen_data(cpu, dlg, CMB_STYLE);
+            let shown = shown.map_or(Style::REGULAR, Style::of_data);
+            (shown.weight, shown.italic)
+        };
+        let list = styles(d.font.as_ref(), d.flags & CF_NOSIMULATIONS == 0);
+        let found = style_for(&list, weight, italic);
+        found.map_or(String::new(), |(name, _)| name.clone())
+    };
     let size = chosen_text(cpu, dlg, CMB_SIZE);
     let charset = chosen_data(cpu, dlg, CMB_SCRIPT).map(|c| c as u8);
     fill_for_font(cpu, o, dlg, d, (&style, &size, charset));
@@ -1130,10 +1285,10 @@ fn show_sample(cpu: &mut Cpu, dlg: u32, d: &Dlg) {
 /// OK: refuse a size that is no number or outside the limits, then write
 /// what is chosen into the program's structures, refuse a font or a style
 /// that isn't there if the program asks for that, and end the dialog.
-fn ok(cpu: &mut Cpu, dlg: u32, d: &Dlg, o: &mut Ops) {
+fn ok(cpu: &mut Cpu, dlg: u32, d: &mut Dlg, o: &mut Ops) {
     // Refuse what is in the box `id`, which then gets the focus.
     let mut refuse = |cpu: &mut Cpu, id: u32, text: &str| {
-        o.message_box(cpu, dlg, text, "Font", MB_OK | MB_ICONEXCLAMATION);
+        o.message_box(cpu, dlg, text, "Font", MB_OK | MB_ICONASTERISK);
         let combo = item(cpu, dlg, id);
         o.user(cpu, "SetFocus", &[combo]);
     };
@@ -1152,9 +1307,7 @@ fn ok(cpu: &mut Cpu, dlg: u32, d: &Dlg, o: &mut Ops) {
         cpu.bus.guest_write_bytes(logfont, &chosen.logfont);
     }
     cpu.bus.guest_write_32(d.choose + C_POINTS, points as u32);
-    let mut flags = d.flags & !(CF_NOFACESEL | CF_NOSTYLESEL | CF_NOSIZESEL);
-    flags |= chosen.missing;
-    cpu.bus.guest_write_32(d.choose + C_FLAGS, flags);
+    let flags = d.set_missing(cpu, chosen.missing);
     if flags & CF_FORCEFONTEXIST != 0 {
         let how = if d.win16 { "Click" } else { "Choose" };
         if flags & CF_NOFACESEL != 0 {
@@ -1191,7 +1344,7 @@ fn ok(cpu: &mut Cpu, dlg: u32, d: &Dlg, o: &mut Ops) {
 
 /// WM_DRAWITEM: a row of a list, its DRAWITEMSTRUCT at `lp`: the mark of
 /// a TrueType font or the color before the text.
-fn draw_item(cpu: &mut Cpu, lp: u32) -> u32 {
+fn draw_item(cpu: &mut Cpu, lp: u32, win16: bool) -> u32 {
     let word = |cpu: &mut Cpu, i: u32| cpu.bus.guest_read_32(lp + 4 * i);
     let (id, index) = (word(cpu, 1), word(cpu, 2) as i32);
     let (state, combo, hdc) = (word(cpu, 4), word(cpu, 5), word(cpu, 6));
@@ -1208,7 +1361,7 @@ fn draw_item(cpu: &mut Cpu, lp: u32) -> u32 {
     let indent = match id {
         CMB_FONT => {
             if data != 0 {
-                truetype_mark(cpu, hdc, r.left + 3, r.top);
+                truetype_mark(cpu, hdc, r.left + 3, r.top, win16);
             }
             20
         }
@@ -1242,9 +1395,15 @@ const DT_NOPREFIX: u32 = 0x0800;
 const EDGE_SUNKEN: u32 = 0x000A;
 const BF_RECT: u32 = 0x000F;
 
-/// The mark of a TrueType font: two letters T, one over the other.
-fn truetype_mark(cpu: &mut Cpu, hdc: u32, x: i32, y: i32) {
-    for (dx, dy, color) in [(0, 0, 0x80_8000), (4, 3, 0x80_0080)] {
+/// The mark of a TrueType font: two letters T, one over the other, gray
+/// and black in a 16-bit program's dialog.
+fn truetype_mark(cpu: &mut Cpu, hdc: u32, x: i32, y: i32, win16: bool) {
+    let (back, front) = if win16 {
+        (0x80_8080, 0x00_0000)
+    } else {
+        (0x80_8000, 0x80_0080)
+    };
+    for (dx, dy, color) in [(0, 0, back), (4, 3, front)] {
         for (l, t, w, h) in [
             (0, 0, 8, 1),
             (0, 1, 1, 2),
@@ -1264,12 +1423,14 @@ fn set_logfont(cpu: &mut Cpu, dlg: u32, d: &Dlg, lp: u32, o: &mut Ops) {
     if d.win16 || lp == 0 || !cpu.bus.guest_probe(lp, LF_SIZE, false) {
         return;
     }
-    let weight = cpu.bus.guest_read_32(lp + 16) as i32;
-    let italic = cpu.bus.guest_read_8(lp + 20) != 0;
+    let weight = cpu.bus.guest_read_32(lp + LF_WEIGHT) as i32;
+    let italic = cpu.bus.guest_read_8(lp + LF_ITALIC);
+    d.keep_style(cpu, weight, italic);
     let list = styles(d.font.as_ref(), d.flags & CF_NOSIMULATIONS == 0);
-    if let Some((name, _)) = style_for(&list, weight, italic) {
+    if let Some((name, style)) = style_for(&list, weight, italic != 0) {
         let combo = item(cpu, dlg, CMB_STYLE);
         o.send_text(cpu, combo, CB_SELECTSTRING, u32::MAX, name);
+        describe(cpu, o, dlg, d, Some(*style));
         show_sample(cpu, dlg, d);
     }
 }
@@ -1410,29 +1571,36 @@ fn logfont16(b: &[u8]) -> Vec<u8> {
     lf
 }
 
+/// Write what the dialog has changed back into a 16-bit program's
+/// structures. Nothing to do for a Win32 program, whose own it uses.
+fn write_back(cpu: &mut Cpu, at: u32) {
+    let cf16 = far(cpu, at + block::CHOOSE16);
+    if cf16 == 0 {
+        return;
+    }
+    let choose = cpu.bus.guest_read_32(at + block::CHOOSE);
+    let logfont = cpu.bus.guest_read_32(choose + C_LOGFONT);
+    let lf16 = far(cpu, cf16 + C16_LOGFONT);
+    if logfont != 0 && lf16 != 0 {
+        let mut b = [0u8; LF_SIZE];
+        cpu.bus.guest_read_bytes(logfont, &mut b);
+        cpu.bus.guest_write_bytes(lf16, &logfont16(&b));
+    }
+    for (from, to) in [(C_FLAGS, C16_FLAGS), (C_COLOR, C16_COLOR)] {
+        let v = cpu.bus.guest_read_32(choose + from);
+        cpu.bus.guest_write_32(cf16 + to, v);
+    }
+    for (from, to) in [(C_POINTS, C16_POINTS), (C_TYPE, C16_TYPE)] {
+        let v = cpu.bus.guest_read_16(choose + from);
+        cpu.bus.guest_write_16(cf16 + to, v);
+    }
+}
+
 /// The dialog of the block at `at` is over, or didn't start: what it wrote
 /// goes back into a 16-bit program's structures, and the block goes. Its
 /// result, `result`.
 fn finish(cpu: &mut Cpu, at: u32, result: u32) -> Option<u32> {
-    let cf16 = far(cpu, at + block::CHOOSE16);
-    if cf16 != 0 {
-        let choose = cpu.bus.guest_read_32(at + block::CHOOSE);
-        let logfont = cpu.bus.guest_read_32(choose + C_LOGFONT);
-        let lf16 = far(cpu, cf16 + C16_LOGFONT);
-        if logfont != 0 && lf16 != 0 {
-            let mut b = [0u8; LF_SIZE];
-            cpu.bus.guest_read_bytes(logfont, &mut b);
-            cpu.bus.guest_write_bytes(lf16, &logfont16(&b));
-        }
-        for (from, to) in [(C_FLAGS, C16_FLAGS), (C_COLOR, C16_COLOR)] {
-            let v = cpu.bus.guest_read_32(choose + from);
-            cpu.bus.guest_write_32(cf16 + to, v);
-        }
-        for (from, to) in [(C_POINTS, C16_POINTS), (C_TYPE, C16_TYPE)] {
-            let v = cpu.bus.guest_read_16(choose + from);
-            cpu.bus.guest_write_16(cf16 + to, v);
-        }
-    }
+    write_back(cpu, at);
     kernel32(cpu, "GlobalFree", &[at])?;
     Some(result)
 }
@@ -1490,11 +1658,15 @@ mod tests {
             named(&[("Bold", 0x0100), ("Bold Italic", 0x8300)])
         );
         assert_eq!(styles(Some(&system), false).len(), 1);
+        // System after Arial in Italic, as in "Italic, then System" there.
+        let list = styles(Some(&system), true);
+        assert_eq!(style_for(&list, 400, true).unwrap().0, "Bold Italic");
     }
 
     /// Arial Black is a Regular of the weight 900: Windows 98 lists the
     /// four styles for it and gives A7xx for its Bold Italic
-    /// (fixtures/probe-font-dialog). Each style's weight finds it again.
+    /// (fixtures/probe-font-dialog). A weight picks its style as for any
+    /// other font, and Regular gives 400.
     #[test]
     fn a_heavy_regular_font_is_no_bold_one() {
         let list = styles(Some(&font(&[("Regular", 900, false)], &[])), true);
@@ -1502,7 +1674,9 @@ mod tests {
         assert_eq!(names, ["Regular", "Italic", "Bold", "Bold Italic"]);
         assert_eq!(list[3].1.kind, 0x8700);
         let found = |weight, italic| style_for(&list, weight, italic).unwrap().0.as_str();
-        assert_eq!(found(900, false), "Regular");
+        assert_eq!(found(900, false), "Bold");
+        assert_eq!(found(500, false), "Regular");
+        assert_eq!(list[0].1.weight, 400);
         assert_eq!(found(700, true), "Bold Italic");
         assert_eq!(found(0, false), "Regular");
         assert_eq!(found(600, false), "Bold");
@@ -1523,6 +1697,9 @@ mod tests {
         assert_eq!(tenths("0").map(|t| (t, height(t))), Some((0, -13)));
         assert_eq!(tenths("x"), None);
         assert_eq!(tenths("10.5"), None);
+        assert_eq!(tenths(" 12"), Some(120));
+        assert_eq!(tenths("13 "), None);
+        assert_eq!(tenths("-5").map(|t| (t, height(t))), Some((-50, 7)));
     }
 
     #[test]
