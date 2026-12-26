@@ -938,8 +938,15 @@ fn win32_call(cpu: &mut Cpu, ctx: &mut JitCtx, data: &mut BlockData, ix: usize) 
     let gens = data.gens_now(&cpu.bus.page_gen);
     let time = (cpu.bus.clock.deadline, cpu.bus.a20_mask());
     let (epoch, cs_base) = (cpu.tlb.epoch, cpu.seg_cache(Seg::CS).base);
+    // The interpreter counts an instruction as executed before it runs,
+    // which a switch of threads reads (`win32::thread::charge`). The block
+    // counts its instructions as it is left.
+    let ran = ix as u64 + 1;
+    cpu.executed = cpu.executed.wrapping_add(ran);
     let run = || crate::exec::win32_trap(cpu, phys, id);
-    match catch_unwind(AssertUnwindSafe(run)) {
+    let result = catch_unwind(AssertUnwindSafe(run));
+    cpu.executed = cpu.executed.wrapping_sub(ran);
+    match result {
         Ok(true) => {}
         Ok(false) => {
             // No trap of the running process's: the invalid opcode it is.
