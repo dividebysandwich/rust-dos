@@ -1174,6 +1174,10 @@ pub fn timer(cpu: &mut Cpu) {
     }
     desktop_tick(cpu);
     user32::saver::tick(cpu);
+    // The multimedia threads with work due are woken before a thread is
+    // chosen: one that last found no timer waits without a deadline, and
+    // its call would come only at the end of the running thread's turn.
+    winmm::schedule(cpu);
     if in_program(cpu) {
         thread::preempt(cpu);
         // A Win16 task's callback that the work queued, such as a wave
