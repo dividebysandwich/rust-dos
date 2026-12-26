@@ -435,6 +435,17 @@ impl Codec {
     /// The last picture as a bottom-up 24-bit DIB, if it is `width` by
     /// `height`.
     pub fn picture(&self, width: u32, height: u32) -> Option<Vec<u8>> {
+        let mut dib = self.whole_picture(width, height)?;
+        if let Some((colour, mask)) = self.indeo_5_transparency(width, height) {
+            fill_transparent(&mut dib, colour, &mask, width as usize);
+        }
+        Some(dib)
+    }
+
+    /// `picture`, but with an Indeo 5 stream's transparent pixels as the
+    /// picture has them. ir50_32.dll gives them so in its YUV outputs
+    /// (fixtures/probe-indeo5-transparent).
+    pub fn whole_picture(&self, width: u32, height: u32) -> Option<Vec<u8>> {
         let size = (width as usize, height as usize);
         match self.0.as_ref()? {
             Decoder::Indeo3(d, _) => {
@@ -452,11 +463,7 @@ impl Codec {
                     return None;
                 }
                 let planes = [(y.data, y.stride), (u.data, u.stride), (v.data, v.stride)];
-                let mut dib = yuv_dib(planes, size, d.chroma_ratio()?)?;
-                if let Some((colour, mask)) = self.indeo_5_transparency(width, height) {
-                    fill_transparent(&mut dib, colour, &mask, size.0);
-                }
-                Some(dib)
+                yuv_dib(planes, size, d.chroma_ratio()?)
             }
             Decoder::Indeo4(d) => {
                 let p = d.picture()?;
@@ -886,12 +893,7 @@ mod tests {
         let mut codec = Codec::new(&format(IV50, 16, 8));
         codec.decode(&IV50_TRANSPARENT).unwrap();
         let dib = codec.picture(16, 8).unwrap();
-        let Some(Decoder::Indeo5(d)) = &codec.0 else {
-            unreachable!()
-        };
-        let (y, u, v) = (d.y().unwrap(), d.u().unwrap(), d.v().unwrap());
-        let planes = [(y.data, y.stride), (u.data, u.stride), (v.data, v.stride)];
-        let plain = yuv_dib(planes, (16, 8), 4).unwrap();
+        let plain = codec.whole_picture(16, 8).unwrap();
         // The top row is the DIB's last: its first two pixels take the
         // colour, and every other pixel is the picture's.
         let top = 7 * 48;

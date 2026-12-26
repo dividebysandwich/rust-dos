@@ -877,7 +877,8 @@ transparency, such as most of Rent-A-Hero's, the pictures differ from
 FFmpeg's. For Rent-A-Hero's, the crate's README says that its planes are
 IR50_32.DLL's, but for a few pixels that the driver doesn't set. A
 transparent pixel takes the stream's transparency colour, or black without
-one, as the driver writes it, and in 8 bits the nearest index
+one, as the driver writes it, in 8 bits the nearest index, and keeps the
+picture's own values in the YUV formats of DirectShow
 (`fixtures/probe-indeo5-transparent`): Rent-A-Hero keys that colour out.
 Cinepak's pictures match FFmpeg's exactly, every tenth frame of Wages of
 War's two Cinepak movies. ICInfo lists them as installed `vidc` codecs,

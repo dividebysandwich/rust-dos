@@ -369,6 +369,38 @@ no_colour, 8 bits, the cube's palette: open 1
     row 17: 1x85 1xa2 1x85 1xa2 1x85 1xa2 1x85 1xa2 1x85 1xa2 1x85 1xa2 1x85 1xa2 1x85 1xa2 1x85 1xa2 1x85 1xa2 1x85 1xa2 1x85 1xa2 1x85 1xa2 1x85 1xa2 1x85 1xa2 1x85 1xa2 1x85 1xa2 1x85 1xa2 1x85 1xa2 1x85 1xa2 24xff
     left 24 columns: 192x18 192x15 192x17 192x14 384x85 384xa2
     right 24 columns: 1536xff
+colour, YUY2 of 16 bits
+  QUERY 0 BEGIN 0 DECOMPRESS 0
+    row 0: 4x8c8f7a8f 3x8ca87aa8 1x89a877a8 4x868f748f 3x86767476 1x83767a76 4x808f808f 3x80a880a8 1x86a87da8 4x8c8f7a8f 4x8c767a76
+no_colour, YUY2 of 16 bits
+  QUERY 0 BEGIN 0 DECOMPRESS 0
+    row 0: 4x8c8f7a8f 3x8ca87aa8 1x89a877a8 4x868f748f 3x86767476 1x83767a76 4x808f808f 3x80a880a8 1x86a87da8 4x8c8f7a8f 4x8c767a76
+colour, UYVY of 16 bits
+  QUERY 0 BEGIN 0 DECOMPRESS 0
+    row 0: 4x8f8c8f7a 3xa88ca87a 1xa889a877 4x8f868f74 3x76867674 1x7683767a 4x8f808f80 3xa880a880 1xa886a87d 4x8f8c8f7a 4x768c767a
+no_colour, UYVY of 16 bits
+  QUERY 0 BEGIN 0 DECOMPRESS 0
+    row 0: 4x8f8c8f7a 3xa88ca87a 1xa889a877 4x8f868f74 3x76867674 1x7683767a 4x8f808f80 3xa880a880 1xa886a87d 4x8f8c8f7a 4x768c767a
+colour, YV12 of 12 bits
+  QUERY 0 BEGIN 0 DECOMPRESS 0
+    row 0: 8x8f 8xa8 8x8f 8x76 8x8f 8xa8 8x8f 8x76
+    first chroma plane, row 0: 7x8c 1x89 7x86 1x83 7x80 1x86 8x8c
+    second chroma plane, row 0: 7x7a 1x77 7x74 1x7a 7x80 1x7d 8x7a
+no_colour, YV12 of 12 bits
+  QUERY 0 BEGIN 0 DECOMPRESS 0
+    row 0: 8x8f 8xa8 8x8f 8x76 8x8f 8xa8 8x8f 8x76
+    first chroma plane, row 0: 7x8c 1x89 7x86 1x83 7x80 1x86 8x8c
+    second chroma plane, row 0: 7x7a 1x77 7x74 1x7a 7x80 1x7d 8x7a
+colour, YVU9 of 9 bits
+  QUERY -2 BEGIN -2 DECOMPRESS -100
+    row 0: 64xee
+    first chroma plane, row 0: 16xee
+    second chroma plane, row 0: 16xee
+no_colour, YVU9 of 9 bits
+  QUERY -2 BEGIN -2 DECOMPRESS -100
+    row 0: 64xee
+    first chroma plane, row 0: 16xee
+    second chroma plane, row 0: 16xee
 indexes of its own palette
   03276f 27  03db03 fa  274bb7 37  27ff4b fa  4b6fff 3a  6f0393 dc  6fb727 11  9327db a8
   93db6f 13  b76f03 7f  b7ffb7 16  db934b 82  ff03ff fd  ffb793 bd  034b27 1a  03dbdb fe
@@ -403,4 +435,55 @@ indexes of the cube
   934b6f 8b  93ff03 75  b76fb7 5f  db034b 6e  db93ff 58  ff2793 42  ffdb27 32  034bdb f5
   03ff6f df  279303 c9  4b03b7 d7  4bb74b c2  6f27ff ac  6fdb93 9c  936f27 86  93ffdb 71
   b7936f 5b  db2703 69  dbb7b7 20  ff4b4b 44  ffdbff 2e  036f93 f0  270327 da  2793db c5
+indexes of its own palette, given back
+  03276f 27  03db03 fa  274bb7 37  27ff4b fa  4b6fff 3a  6f0393 dc  6fb727 11  9327db a8
+  93db6f 13  b76f03 7f  b7ffb7 16  db934b 82  ff03ff fd  ffb793 bd  034b27 1a  03dbdb fe
+  276f6f 1d  4b0303 7b  4b93b7 2c  6f274b 8b  6fb7ff 3d  934b93 9b  93ff27 13  b76fdb 9d
+  db036f c5  dbb703 fb  ff27b7 d4  ffdb4b 84  034bff 38  03ff93 fe  279327 0f  4b03db 6f
+  4bb76f 1f  6f4b03 7d  6fdbb7 21  936f4b 80  93ffff 31  b79393 58  db2727 b7  dbb7db f5
+  ff4b6f c7  ffff03 fb  036fb7 2a  27034b 96  2793ff 3a  4b2793 61  4bdb27 11  6f4bdb 71
+  6fff6f 13  939303 03  b703b7 df  b7b74b 4a  db27ff e2  dbdb93 4d  ff6f27 b9  ffffdb f6
+  03936f 06  272703 43  27b7b7 2c  4b4b4b 54  4bdbff 2f  6f6f93 f1  930327 c2  9393db 66
+  b7276f c5  b7db03 fb  db4bb7 d4  dbff4b 4c  ff6fff e6  030393 6c  03b727 0f  2727db 6f
+  27db6f 11  4b6f03 46  4bffb7 21  6f934b 48  9303ff a8  93b793 58  b74b27 b7  b7dbdb 08
+  db6f6f 82  ff0303 f9  ff93b7 ca  03274b 26  03b7ff fe  274b93 2a  27ff27 fa  4b6fdb 39
+  6f036f 98  6fb703 03  9327b7 9b  93db4b 13  b74bff aa  b7ff93 15  db9327 81  ff03db fd
+  ffb76f 84  034b03 0b  03dbb7 fe  276f4b 1c  27ffff fe  4b9393 1f  6f2727 8a  6fb7db 2e
+  934b6f 8d  93ff03 fb  b76fb7 9d  db034b c4  db93ff 9f  ff2793 c7  ffdb27 fb  034bdb 37
+  03ff6f fa  279303 0e  4b03b7 a6  4bb74b 11  6f27ff 71  6fdb93 21  936f27 7f  93ffdb 23
+  b7936f 82  db2703 b6  dbb7b7 5a  ff4b4b b9  ffdbff a3  036f93 06  270327 51  2793db 39
+indexes of its own palette, given back with others at 234 to 245
+  03276f 27  03db03 fa  274bb7 37  27ff4b fa  4b6fff 3a  6f0393 dc  6fb727 11  9327db a8
+  93db6f 13  b76f03 7f  b7ffb7 16  db934b 82  ff03ff fd  ffb793 bd  034b27 1a  03dbdb fe
+  276f6f 1d  4b0303 7b  4b93b7 2c  6f274b 8b  6fb7ff 3d  934b93 9b  93ff27 13  b76fdb 9d
+  db036f c5  dbb703 fb  ff27b7 d4  ffdb4b 84  034bff 38  03ff93 fe  279327 0f  4b03db 6f
+  4bb76f 1f  6f4b03 7d  6fdbb7 21  936f4b 80  93ffff 31  b79393 58  db2727 b7  dbb7db f5
+  ff4b6f c7  ffff03 fb  036fb7 2a  27034b 96  2793ff 3a  4b2793 61  4bdb27 11  6f4bdb 71
+  6fff6f 13  939303 03  b703b7 df  b7b74b 4a  db27ff e2  dbdb93 4d  ff6f27 b9  ffffdb f6
+  03936f 06  272703 43  27b7b7 2c  4b4b4b 54  4bdbff 2f  6f6f93 f1  930327 c2  9393db 66
+  b7276f c5  b7db03 fb  db4bb7 d4  dbff4b 4c  ff6fff e6  030393 6c  03b727 0f  2727db 6f
+  27db6f 11  4b6f03 46  4bffb7 21  6f934b 48  9303ff a8  93b793 58  b74b27 b7  b7dbdb 08
+  db6f6f 82  ff0303 f9  ff93b7 ca  03274b 26  03b7ff fe  274b93 2a  27ff27 fa  4b6fdb 39
+  6f036f 98  6fb703 03  9327b7 9b  93db4b 13  b74bff aa  b7ff93 15  db9327 81  ff03db fd
+  ffb76f 84  034b03 0b  03dbb7 fe  276f4b 1c  27ffff fe  4b9393 1f  6f2727 8a  6fb7db 2e
+  934b6f 8d  93ff03 fb  b76fb7 9d  db034b c4  db93ff 9f  ff2793 c7  ffdb27 fb  034bdb 37
+  03ff6f fa  279303 0e  4b03b7 a6  4bb74b 11  6f27ff 71  6fdb93 21  936f27 7f  93ffdb 23
+  b7936f 82  db2703 b6  dbb7b7 5a  ff4b4b b9  ffdbff a3  036f93 06  270327 51  2793db 39
+indexes of its own palette, given back with others at 3 and 250
+  03276f 27  03db03 fa  274bb7 37  27ff4b fa  4b6fff 3a  6f0393 dc  6fb727 11  9327db a8
+  93db6f 13  b76f03 7f  b7ffb7 16  db934b 82  ff03ff fd  ffb793 bd  034b27 1a  03dbdb fe
+  276f6f 1d  4b0303 7b  4b93b7 2c  6f274b 8b  6fb7ff 3d  934b93 9b  93ff27 13  b76fdb 9d
+  db036f c5  dbb703 fb  ff27b7 d4  ffdb4b 84  034bff 38  03ff93 fe  279327 0f  4b03db 6f
+  4bb76f 1f  6f4b03 7d  6fdbb7 21  936f4b 80  93ffff 31  b79393 58  db2727 b7  dbb7db f5
+  ff4b6f c7  ffff03 fb  036fb7 2a  27034b 96  2793ff 3a  4b2793 61  4bdb27 11  6f4bdb 71
+  6fff6f 13  939303 03  b703b7 df  b7b74b 4a  db27ff e2  dbdb93 4d  ff6f27 b9  ffffdb f6
+  03936f 06  272703 43  27b7b7 2c  4b4b4b 54  4bdbff 2f  6f6f93 f1  930327 c2  9393db 66
+  b7276f c5  b7db03 fb  db4bb7 d4  dbff4b 4c  ff6fff e6  030393 6c  03b727 0f  2727db 6f
+  27db6f 11  4b6f03 46  4bffb7 21  6f934b 48  9303ff a8  93b793 58  b74b27 b7  b7dbdb 08
+  db6f6f 82  ff0303 f9  ff93b7 ca  03274b 26  03b7ff fe  274b93 2a  27ff27 fa  4b6fdb 39
+  6f036f 98  6fb703 03  9327b7 9b  93db4b 13  b74bff aa  b7ff93 15  db9327 81  ff03db fd
+  ffb76f 84  034b03 0b  03dbb7 fe  276f4b 1c  27ffff fe  4b9393 1f  6f2727 8a  6fb7db 2e
+  934b6f 8d  93ff03 fb  b76fb7 9d  db034b c4  db93ff 9f  ff2793 c7  ffdb27 fb  034bdb 37
+  03ff6f fa  279303 0e  4b03b7 a6  4bb74b 11  6f27ff 71  6fdb93 21  936f27 7f  93ffdb 23
+  b7936f 82  db2703 b6  dbb7b7 5a  ff4b4b b9  ffdbff a3  036f93 06  270327 51  2793db 39
 done

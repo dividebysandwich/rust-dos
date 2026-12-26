@@ -5,9 +5,9 @@
  * 200, green 40 and blue 90, or it has none. `inter` depends on the frame
  * before it, changes nothing but the mask, and has the right 24 pixels
  * transparent. Each case (`cases`) opens a decompressor of its own. After
- * them comes the index in 8 bits for 128 transparency colours, in the
- * codec's own palette and in one it was given. The log is argv[1], or
- * C:\IR50TR.TXT. README.md says what each line holds. */
+ * them come YUV outputs, and the index in 8 bits for 128 transparency
+ * colours, in the codec's own palette and in four it was given. The log is
+ * argv[1], or C:\IR50TR.TXT. README.md says what each line holds. */
 #include <windows.h>
 #include <vfw.h>
 #include <stdio.h>
@@ -203,19 +203,55 @@ static LRESULT decode(HIC ic, int c, const BYTE *frame, DWORD size)
     }
 }
 
-/* The indexes for other transparency colours. Colour i has the digits of
- * i * 37 + 11 in base 8 as its red, green and blue, times 36, plus 3. */
+/* Transparency colour i, red in the low byte: the digits of i * 37 + 11 in
+ * base 8, times 36, plus 3. */
+static DWORD colour_of(int i)
+{
+    int n = (i * 37 + 11) % 512;
+    return (n / 64 * 36 + 3) | (n / 8 % 8 * 36 + 3) << 8 | (DWORD)(n % 8 * 36 + 3) << 16;
+}
+
+static void set_entry(BI8 *p, int entry, DWORD c)
+{
+    p->c[entry].rgbRed = (BYTE)c;
+    p->c[entry].rgbGreen = (BYTE)(c >> 8);
+    p->c[entry].rgbBlue = (BYTE)(c >> 16);
+}
+
+/* The indexes for other transparency colours, with one of these palettes
+ * given to the codec: none, the cube, the codec's own from GET_PALETTE, that
+ * with the first 12 of the colours at 234 to 245, and with the next two at
+ * 3 and 250. */
+static const char *const palettes[] = {
+    "its own palette",
+    "the cube",
+    "its own palette, given back",
+    "its own palette, given back with others at 234 to 245",
+    "its own palette, given back with others at 3 and 250",
+};
+
 static void colours(int given)
 {
     static BYTE copy[4096];
+    static BI8 palette;
+    HIC ic = ICOpen(mmioFOURCC('v', 'i', 'd', 'c'), mmioFOURCC('I', 'V', '5', '0'), ICMODE_DECOMPRESS);
     int i, bit;
-    fprintf(out, given ? "indexes of the cube\n" : "indexes of its own palette\n");
+    fprintf(out, "indexes of %s\n", palettes[given]);
+    palette = cube;
+    if (given > 1) ICSendMessage(ic, ICM_DECOMPRESS_GET_PALETTE, (DWORD_PTR)&source, (DWORD_PTR)&palette);
+    if (given == 3)
+        for (i = 0; i < 12; ++i) set_entry(&palette, 234 + i, colour_of(i));
+    if (given == 4) {
+        set_entry(&palette, 3, colour_of(12));
+        set_entry(&palette, 250, colour_of(13));
+    }
+    if (given) ICSendMessage(ic, ICM_DECOMPRESS_SET_PALETTE, (DWORD_PTR)&palette, 0);
+    source.biSizeImage = sizeof colour;
+    target = cube;
     for (i = 0; i < 128; ++i) {
-        int n = (i * 37 + 11) % 512;
-        DWORD c = (n / 64 * 36 + 3) | (n / 8 % 8 * 36 + 3) << 8 | (DWORD)(n % 8 * 36 + 3) << 16;
+        DWORD c = colour_of(i);
         ICDECOMPRESS d;
         long r;
-        HIC ic = ICOpen(mmioFOURCC('v', 'i', 'd', 'c'), mmioFOURCC('I', 'V', '5', '0'), ICMODE_DECOMPRESS);
         memset(copy, 0, sizeof copy);
         memcpy(copy, colour, sizeof colour);
         /* The colour's 24 bits start 73 bits into the frame. */
@@ -223,9 +259,6 @@ static void colours(int given)
             BYTE m = (BYTE)(1 << (73 + bit) % 8), *p = copy + (73 + bit) / 8;
             *p = (BYTE)(c >> bit & 1 ? *p | m : *p & ~m);
         }
-        source.biSizeImage = sizeof colour;
-        target = cube;
-        if (given) ICSendMessage(ic, ICM_DECOMPRESS_SET_PALETTE, (DWORD_PTR)&cube, 0);
         ICSendMessage(ic, ICM_DECOMPRESS_BEGIN, (DWORD_PTR)&source, (DWORD_PTR)&target);
         memset(&d, 0, sizeof d);
         d.lpbiInput = &source;
@@ -238,8 +271,51 @@ static void colours(int given)
         if (r || pixels[0] != pixels[W * H - W + 23]) fprintf(out, " (%ld, %02x)", r, pixels[W * H - W + 23]);
         if (i % 8 == 7) fputc('\n', out);
         ICSendMessage(ic, ICM_DECOMPRESS_END, 0, 0);
-        ICClose(ic);
     }
+    ICClose(ic);
+}
+
+/* A YUV output of the frame's size: the answers, and the first row of each
+ * plane, in units of 4 bytes for a packed one. */
+static void yuv(DWORD fourcc, int bits, const char *name, const BYTE *frame, DWORD size)
+{
+    static BYTE copy[4096];
+    int packed = bits == 16, chroma = fourcc == mmioFOURCC('Y', 'V', 'U', '9') ? W / 4 : W / 2;
+    ICDECOMPRESS d;
+    HIC ic = ICOpen(mmioFOURCC('v', 'i', 'd', 'c'), mmioFOURCC('I', 'V', '5', '0'), ICMODE_DECOMPRESS);
+    memset(copy, 0, sizeof copy);
+    memcpy(copy, frame, size);
+    source.biSizeImage = size;
+    memset(&target, 0, sizeof target);
+    target.h.biSize = sizeof target.h;
+    target.h.biWidth = W;
+    target.h.biHeight = H;
+    target.h.biPlanes = 1;
+    target.h.biBitCount = (WORD)bits;
+    target.h.biCompression = fourcc;
+    target.h.biSizeImage = W * H * bits / 8;
+    fprintf(out, "%s, %.4s of %d bits\n", name, (const char *)&fourcc, bits);
+    fprintf(out, "  QUERY %ld", (long)ICSendMessage(ic, ICM_DECOMPRESS_QUERY, (DWORD_PTR)&source, (DWORD_PTR)&target));
+    fprintf(out, " BEGIN %ld", (long)ICSendMessage(ic, ICM_DECOMPRESS_BEGIN, (DWORD_PTR)&source, (DWORD_PTR)&target));
+    memset(&d, 0, sizeof d);
+    d.lpbiInput = &source;
+    d.lpInput = copy;
+    d.lpbiOutput = &target.h;
+    d.lpOutput = pixels;
+    memset(pixels, 0xEE, sizeof pixels);
+    fprintf(out, " DECOMPRESS %ld\n", (long)ICSendMessage(ic, ICM_DECOMPRESS, (DWORD_PTR)&d, sizeof d));
+    fprintf(out, "    row 0:");
+    if (packed) row(pixels, W / 2, 4);
+    else {
+        row(pixels, W, 1);
+        fprintf(out, "    first chroma plane, row 0:");
+        row(pixels + W * H, chroma, 1);
+        fprintf(out, "    second chroma plane, row 0:");
+        row(pixels + W * H + chroma * chroma, chroma, 1);
+    }
+    ICSendMessage(ic, ICM_DECOMPRESS_END, 0, 0);
+    ICClose(ic);
+    fflush(out);
 }
 
 static void run(int c, const char *name, const BYTE *first, DWORD size)
@@ -332,8 +408,19 @@ int main(int argc, char **argv)
         run(i, "colour", colour, sizeof colour);
         run(i, "no_colour", no_colour, sizeof no_colour);
     }
-    colours(0);
-    colours(1);
+    {
+        static const struct {
+            const char *fourcc;
+            int bits;
+        } formats[] = {{"YUY2", 16}, {"UYVY", 16}, {"YV12", 12}, {"YVU9", 9}};
+        for (i = 0; i < 4; ++i) {
+            const char *f = formats[i].fourcc;
+            DWORD fourcc = mmioFOURCC(f[0], f[1], f[2], f[3]);
+            yuv(fourcc, formats[i].bits, "colour", colour, sizeof colour);
+            yuv(fourcc, formats[i].bits, "no_colour", no_colour, sizeof no_colour);
+        }
+    }
+    for (i = 0; i < 5; ++i) colours(i);
     fprintf(out, "done\n");
     fclose(out);
     return 0;

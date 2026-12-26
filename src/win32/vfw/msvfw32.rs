@@ -1186,7 +1186,9 @@ const PC_NOCOLLAPSE: u8 = 4;
 /// 5, changes nothing: IR41.DLL and ir50_32.dll write the same indexes.
 /// ir50_32.dll goes by the 224 colours it writes: a palette that differs
 /// from its own only at 234 to 245 changes nothing either, and one that
-/// differs at one of the 224 is another (fixtures/probe-indeo5-8-bit).
+/// differs at one of the 224 is another (fixtures/probe-indeo5-8-bit). So it
+/// is for transparent pixels, which can take the static colours too
+/// (fixtures/probe-indeo5-transparent).
 /// Another is kept (`State::palettes`). Indeo 4's frames are dithered to it
 /// by a model of what ir41_32.dll does (`indeo4::palette::Dither`); Indeo
 /// 3's and Indeo 5's go out here as the nearest of its colours, where
@@ -2360,58 +2362,77 @@ mod tests {
     /// back.
     #[test]
     fn transparent_indeo_5_pixels_are_windows() {
-        const INPUT: u32 = 0x8_0000;
-        const OUTPUT: u32 = 0x8_1000;
-        const FRAME: u32 = 0x8_2000;
-        const BITS: u32 = 0x9_0000;
-        // The case in the probe, its depth, the output's height and size.
+        const CUBE: &str = "8 bits, the cube's palette";
+        // The case in the probe, its depth, whether its output is
+        // top-down, its zoom, and how far from the left it puts the frame.
         let cases = [
-            ("24 bits", 24, 64, 1),
-            ("24 bits top-down", 24, -64, 1),
-            ("24 bits twice the size", 24, 128, 2),
-            ("16 bits", 16, 64, 1),
-            ("16 bits top-down", 16, -64, 1),
-            ("8 bits", 8, 64, 1),
-            ("8 bits top-down", 8, -64, 1),
-            ("8 bits twice the size", 8, 128, 2),
+            ("24 bits", 24, false, 1, 0),
+            ("24 bits top-down", 24, true, 1, 0),
+            ("24 bits at (1, 1)", 24, false, 1, 1),
+            ("24 bits twice the size", 24, false, 2, 0),
+            ("16 bits", 16, false, 1, 0),
+            ("16 bits top-down", 16, true, 1, 0),
+            ("16 bits at (1, 1)", 16, false, 1, 1),
+            ("16 bits twice the size", 16, false, 2, 0),
+            ("8 bits", 8, false, 1, 0),
+            ("8 bits top-down", 8, true, 1, 0),
+            ("8 bits at (1, 1)", 8, false, 1, 1),
+            ("8 bits twice the size", 8, false, 2, 0),
+            (CUBE, 8, false, 1, 0),
         ];
         let cases = cases.map(|case| [("colour", case), ("no_colour", case)]);
-        for (first, (case, depth, height, zoom)) in cases.into_iter().flatten() {
-            let mut cpu = Cpu::new(std::path::PathBuf::from("."));
-            let cpu = &mut cpu;
-            cpu.bus.win32.processes.push(Default::default());
+        let mut cpu = crate::win32::test_machine::spinning("indeo-5-transparent");
+        let cpu = &mut *cpu;
+        let memory = crate::win32::kernel32::alloc_pages(cpu, 0x2_0000).unwrap();
+        let [input, output, frame, palette, bits] =
+            [0, 0x1000, 0x2000, 0x3000, 0x4000].map(|at| memory + at);
+        for (first, (case, depth, top_down, zoom, left)) in cases.into_iter().flatten() {
+            let side = 64 * zoom + 4 * left;
+            let height = if top_down { side.wrapping_neg() } else { side };
             let hic = open(cpu, IV50);
+            if case == CUBE {
+                let mut info = [40, 64, 64, 1 | 8 << 16, 0, 0, 0, 0, 256, 0].to_vec();
+                // RGBQUADs have blue in the low byte.
+                let swap = |c: u32| c.swap_bytes() >> 8;
+                info.extend(super::super::indeo5::tests::probe_cube().into_iter().map(swap));
+                let bytes: Vec<u8> = info.into_iter().flat_map(u32::to_le_bytes).collect();
+                cpu.bus.guest_write_bytes(palette, &bytes);
+                assert_eq!(decompress_set_palette(cpu, hic, IV50, palette), ICERR_OK);
+            }
             let windows = probe_rows(&format!("{first}, {case}"));
             for (name, windows) in [first, "inter"].into_iter().zip(windows) {
                 let data = probe_frame(name);
-                let source = [40, 64, 64, 1 | 24 << 16, IV50, data.len() as u32];
-                let output = [40, 64 * zoom, height as u32, 1 | depth << 16, 0, 0];
-                for (at, info) in [(INPUT, source), (OUTPUT, output)] {
-                    let bytes = info.map(u32::to_le_bytes).concat();
+                let from = [40, 64, 64, 1 | 24 << 16, IV50, data.len() as u32];
+                let to = [40, side, height, 1 | depth << 16, 0, 0];
+                for (at, info) in [(input, from), (output, to)] {
+                    let mut bytes = info.map(u32::to_le_bytes).concat();
+                    bytes.resize(40, 0);
                     cpu.bus.guest_write_bytes(at, &bytes);
                 }
-                cpu.bus.guest_write_bytes(FRAME, &data);
-                let frame = Frame {
+                cpu.bus.guest_write_bytes(frame, &data);
+                let given = Frame {
                     flags: 0,
-                    data: FRAME,
+                    data: frame,
                 };
+                // The rectangle's top at 1 is a row above the bottom.
                 let at = Some(Place {
-                    left: 0,
-                    top: 0,
+                    left,
+                    top: 3 * left,
                     zoom,
                 });
-                let r = decompress_picture(cpu, hic, IV50, INPUT, frame, OUTPUT, BITS, at);
+                cpu.bus.guest_write_bytes(bits, &vec![0xEE; (side * side * 3) as usize]);
+                let r = decompress_picture(cpu, hic, IV50, input, given, output, bits, at);
                 assert_eq!(r, ICERR_OK);
                 let bytes = depth as usize / 8;
-                let mut row = vec![0; 64 * zoom as usize * bytes];
-                let row_17 = BITS + 17 * row.len() as u32;
+                let mut row = vec![0; (side as usize * bytes).next_multiple_of(4)];
+                let row_17 = bits + 17 * row.len() as u32;
                 cpu.bus.guest_read_bytes(row_17, &mut row);
                 let value = |p: &[u8]| p.iter().rev().fold(0, |v, &b| v << 8 | u32::from(b));
-                let ours: Vec<u32> = row.chunks(bytes).map(value).collect();
-                let z = zoom as usize;
+                let ours: Vec<u32> = row.chunks(bytes).map(value).take(side as usize).collect();
+                let (z, left) = (zoom as usize, left as usize);
                 let transparent = match name {
-                    "inter" => 40 * z..64 * z,
-                    _ => 0..24 * z,
+                    "inter" => left + 40 * z..left + 64 * z,
+                    _ => left..left + 24 * z,
                 };
                 let what = format!("{first}, {case}, {name}");
                 let colour = windows[transparent.start];
@@ -2420,7 +2441,7 @@ mod tests {
                 // The rest is the picture. The DLL dithers it in 24 and 16
                 // bits, and rust-dos doesn't.
                 assert_eq!(ours.iter().filter(|&&v| v == colour).count(), 24 * z, "{what}");
-                if depth == 8 {
+                if depth == 8 && case != CUBE {
                     assert_eq!(ours, windows, "{what}");
                 }
             }

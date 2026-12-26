@@ -77,6 +77,8 @@ mod ntdll;
 pub(crate) mod object;
 #[cfg(test)]
 mod ordinals;
+#[cfg(test)]
+pub(crate) mod test_machine;
 pub(crate) mod ole32;
 pub(crate) mod oleaut32;
 mod oledlg;

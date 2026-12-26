@@ -4,11 +4,12 @@
 //! Windows' default static colours (the first ten and the last ten) and 236
 //! colours of its own between them, biClrUsed 256 and biClrImportant 0, for
 //! an output of 8, 16, 24 or 32 bits, after a header of 40 bytes or 108.
-//! The first 224 have PC_NOCOLLAPSE, the 12 after them don't, and it never
-//! writes those 12. Whether it takes the statics from the system palette
-//! as it stands wasn't probed; rust-dos's are the defaults. Civilization II:
-//! Test of Time asks for the palette before its films and gives it back
-//! with ICM_DECOMPRESS_SET_PALETTE (#3942).
+//! The first 224 have PC_NOCOLLAPSE, the 12 after them don't, and its
+//! dither never writes those 12. Whether it takes the statics from the
+//! system palette as it stands wasn't probed; rust-dos's are the defaults.
+//! Civilization II: Test of Time asks for the palette before its films and
+//! gives it back with ICM_DECOMPRESS_SET_PALETTE (#3942). Transparent
+//! pixels don't go through the dither (`transparent_index`).
 //!
 //! The DLL writes indexes of its own colours to an 8-bit output,
 //! whatever the output's colour table holds, and the same after
@@ -58,7 +59,7 @@
 pub const FIRST: usize = 10;
 
 /// How many of the codec's colours, from `FIRST`, have PC_NOCOLLAPSE:
-/// those it writes.
+/// those it writes for a picture (`transparent_index` has the others).
 pub const WRITTEN: usize = 224;
 
 /// The codec's colours, as COLORREFs, at `FIRST`.
@@ -107,7 +108,9 @@ pub fn palette_8(statics: &[u32; 20]) -> [u32; 256] {
 /// (`given`, COLORREFs), or of the codec's own. In that one the 12 entries
 /// before the last ten don't count: the DLL compares with other colours
 /// there, which it took for 2 of the 128 colours of
-/// fixtures/probe-indeo5-transparent.
+/// fixtures/probe-indeo5-transparent. Its own palette given back is its
+/// own there too, also with other colours at the static entries or at
+/// those 12.
 pub fn transparent_index(given: Option<&[u32]>, statics: &[u32; 20], colour: [u8; 3]) -> u8 {
     if let Some(given) = given {
         return super::codec::nearest(given, colour);
@@ -222,7 +225,7 @@ fn indexes_of<const RATIO: usize>([luma, u, v]: [Plane; 3], zoom: usize) -> Vec<
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
 
     /// The colours' chroma points and levels as the probe showed them:
@@ -294,6 +297,24 @@ mod tests {
         assert_eq!(out[16..24], [88, 87, 88, 87, 88, 87, 88, 87]);
     }
 
+    /// The palette that fixtures/probe-indeo5-transparent gives the codec:
+    /// 40 greys, a cube of 6 levels with black at its end, and one colour
+    /// twice.
+    pub fn probe_cube() -> Vec<u32> {
+        let mut cube: Vec<u32> = (0..256)
+            .map(|i| match i {
+                0..40 => (i * 6 + 3) * 0x01_0101,
+                _ => {
+                    let n = 255 - i;
+                    ((n / 36) | ((n / 6 % 6) << 8) | ((n % 6) << 16)) * 51
+                }
+            })
+            .collect();
+        cube[5] = 0x93_934B;
+        cube[200] = 0x93_934B;
+        cube
+    }
+
     /// The index of a transparency colour is Windows': all 128 colours
     /// of fixtures/probe-indeo5-transparent in a palette the program gave,
     /// and in the codec's own all but the two that the DLL gives one of the
@@ -305,19 +326,7 @@ mod tests {
         );
         let (_, own) = results.split_once("indexes of its own palette\n").unwrap();
         let (own, given) = own.split_once("indexes of the cube\n").unwrap();
-        // The probe's palette: 40 greys, a cube of 6 levels with black at
-        // its end, and one colour twice.
-        let mut cube: Vec<u32> = (0..256)
-            .map(|i| match i {
-                0..40 => (i * 6 + 3) * 0x01_0101,
-                _ => {
-                    let n = 255 - i;
-                    (n / 36 | (n / 6 % 6) << 8 | (n % 6) << 16) * 51
-                }
-            })
-            .collect();
-        cube[5] = 0x93_934B;
-        cube[200] = 0x93_934B;
+        let cube = probe_cube();
         let statics = crate::win32::gdi32::static_colors();
         let differ = |list: &str, given: Option<&[u32]>| -> Vec<(String, u8)> {
             let words: Vec<&str> = list.lines().take(16).flat_map(str::split_whitespace).collect();
@@ -335,6 +344,15 @@ mod tests {
         assert_eq!(differ(given, Some(&cube)), []);
         let hidden = [("dbb7db".to_string(), 245), ("6f6f93".to_string(), 241)];
         assert_eq!(differ(own, None), hidden);
+        // The codec's own palette given back, as it is and with others at
+        // 234 to 245 or at two static entries, is its own.
+        let given_back = results.split("indexes of its own palette, given back");
+        let lists: Vec<_> = given_back.skip(1).collect();
+        assert_eq!(lists.len(), 3);
+        for list in lists {
+            let list = list.split_once('\n').unwrap().1;
+            assert_eq!(differ(list, None), hidden);
+        }
     }
 
     /// Checks the model against a dump of fixtures/probe-indeo5-8-bit

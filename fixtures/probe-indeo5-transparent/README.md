@@ -27,10 +27,18 @@ still EEh, rows 0 and 17 of the output's memory as runs (`24xc8285a` is 24
 pixels of C8285Ah), and how often each value stands in the left and the
 right 24 columns. Then it decodes `colour` to 8 bits with 128 other
 transparency colours, first with the codec's own palette and then after
-ICM_DECOMPRESS_SET_PALETTE of a palette with 40 greys and then a 6x6x6 cube,
-whose black is the last colour, 255, and which has the colour 4B9393h
-twice, at 5 and 200. It logs each colour (red, green, blue) with the index
-its pixels got.
+ICM_DECOMPRESS_SET_PALETTE of each of these:
+
+- 40 greys and then a 6x6x6 cube, whose black is the last colour, 255, with
+  the colour 4B9393h twice, at 5 and 200;
+- the codec's own palette from ICM_DECOMPRESS_GET_PALETTE;
+- the same with 12 of the transparency colours at 234 to 245;
+- the same with two of them at the static entries 3 and 250.
+
+It logs each colour (red, green, blue) with the index its pixels got.
+Before that it decodes `colour` and `no_colour` to YUY2, UYVY, YV12 and
+YVU9, with the answers of QUERY, BEGIN and DECOMPRESS and the first row of
+each plane.
 
 `build.sh` builds `IR50TR.EXE` with MinGW-w64. `tools/guest_probe.py` ran
 it on Windows 98 SE in 86Box as `C:\IR50TR.EXE`:
@@ -56,10 +64,14 @@ What Windows 98 SE's codec does:
   out: 126 of the 128 colours. The other two got indexes 241 (for 6F6F93h)
   and 245 (for DBB7DBh), whose colours in the palette that GET_PALETTE gives
   aren't near. So it doesn't go by the colours it gives for 234 to 245.
+- The codec's own palette given back gives the same 128 indexes as without
+  SET_PALETTE, also with other colours at 234 to 245 or at the two static
+  entries: the DLL doesn't look at those.
+- In YUY2, UYVY and YV12 transparent pixels keep the picture's own values,
+  the same with and without a transparency colour. It refuses YVU9.
 - It refuses 32 bits: BEGIN answers -2 and DECOMPRESS -100, as in
   `fixtures/probe-indeo5-8-bit`.
 
 The unit tests `transparent_indeo_5_pixels_are_windows` and
 `transparent_colours_take_the_indexes_of_windows` read the frames and the
-log from here. What the DLL writes for transparent pixels to a YUV output
-wasn't probed (#1161); rust-dos gives Indeo 5 no YUV output.
+log from here.
