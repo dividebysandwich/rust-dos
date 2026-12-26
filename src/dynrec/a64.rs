@@ -2564,17 +2564,11 @@ impl Gen<'_> {
             Uop::Copy { dst, src } => dynasm!(self.ops ; .arch aarch64 ; mov W(r(dst)), W(r(src))),
             Uop::AddConst { t, v, size } => {
                 let t = r(t);
-                let (plus, minus) = (v, v.wrapping_neg());
                 if size == 8 {
                     debug_assert!(v < 4096);
-                    dynasm!(self.ops ; .arch aarch64 ; add XSP(t), XSP(t), plus);
-                } else if plus < 4096 {
-                    dynasm!(self.ops ; .arch aarch64 ; add WSP(t), WSP(t), plus);
-                } else if minus < 4096 {
-                    dynasm!(self.ops ; .arch aarch64 ; sub WSP(t), WSP(t), minus);
+                    dynasm!(self.ops ; .arch aarch64 ; add XSP(t), XSP(t), v);
                 } else {
-                    self.mov32(9, v);
-                    dynasm!(self.ops ; .arch aarch64 ; add W(t), W(t), w9);
+                    self.add_const(t, v);
                 }
                 if size == 2 {
                     dynasm!(self.ops ; .arch aarch64 ; uxth W(t), W(t));
@@ -2620,15 +2614,17 @@ impl Gen<'_> {
             }
             Uop::Ea { t, base, index, scale, disp, a32 } => {
                 let t = r(t);
-                self.mov32(t, disp);
-                if let Some(b) = base {
-                    self.load_w9(b);
-                    dynasm!(self.ops ; .arch aarch64 ; add W(t), W(t), w9);
+                match base {
+                    Some(b) => self.load_gpr(t, b),
+                    None => self.mov32(t, disp),
                 }
                 if let Some(i) = index {
-                    self.load_w9(i);
+                    self.load_gpr(9, i);
                     let shift = scale.trailing_zeros();
                     dynasm!(self.ops ; .arch aarch64 ; add W(t), W(t), w9, lsl shift);
+                }
+                if base.is_some() {
+                    self.add_const(t, disp);
                 }
                 if !a32 {
                     dynasm!(self.ops ; .arch aarch64 ; uxth W(t), W(t));
@@ -3514,14 +3510,28 @@ impl Gen<'_> {
         self.field(access, reg, gpr_offset(g));
     }
 
-    /// W9 = the register, zero-extended.
-    fn load_w9(&mut self, g: Gpr) {
+    /// W`t` += v. W9 is changed.
+    fn add_const(&mut self, t: u8, v: u32) {
+        let minus = v.wrapping_neg();
+        if v == 0 {
+        } else if v < 4096 {
+            dynasm!(self.ops ; .arch aarch64 ; add WSP(t), WSP(t), v);
+        } else if minus < 4096 {
+            dynasm!(self.ops ; .arch aarch64 ; sub WSP(t), WSP(t), minus);
+        } else {
+            self.mov32(9, v);
+            dynasm!(self.ops ; .arch aarch64 ; add W(t), W(t), w9);
+        }
+    }
+
+    /// W`to` = the register, zero-extended.
+    fn load_gpr(&mut self, to: u8, g: Gpr) {
         let access = match g.size {
             4 => Access::Ldr32,
             2 => Access::Ldr16,
             _ => Access::Ldr8,
         };
-        self.field(access, 9, gpr_offset(g));
+        self.field(access, to, gpr_offset(g));
     }
 
     fn value_w0(&mut self, src: Src) {
