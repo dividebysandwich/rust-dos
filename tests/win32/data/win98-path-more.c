@@ -137,6 +137,21 @@ static void empty(void) {
   line("  _lcreat : %lx error %lu", r, e);
   reset(); f = OpenFile("", &of, OF_DELETE); r = f != HFILE_ERROR; e = GetLastError();
   line("  OpenFile delete : %lx error %lu", r, e);
+  {
+    static struct { char *tag; UINT how; } kinds[] = {{"", OF_READ}, {" parse", OF_PARSE}, {" exist", OF_EXIST}, {" create", OF_CREATE}};
+    static char *names[] = {"", "DIR", "F.TXT", ".", "MISSING"};
+    static char text[300], *part;
+    for (i = 0; i < 4; i++) {
+      reset(); f = OpenFile("", &of, kinds[i].how); r = f != HFILE_ERROR; e = GetLastError();
+      line("  empty OpenFile%s: %lx error %lu, code %u", kinds[i].tag, r, e, of.nErrCode);
+    }
+    for (i = 0; i < 5; i++) {
+      reset(); text[0] = 0; r = SearchPathA("C:\\WP\\DIR", names[i], NULL, 300, text, &part); e = GetLastError();
+      line("  search in C:\\WP\\DIR for %s: %lu error %lu, %s", names[i], r, e, text);
+      reset(); text[0] = 0; r = SearchPathA("C:\\WP", names[i], NULL, 300, text, &part); e = GetLastError();
+      line("  search in C:\\WP for %s: %lu error %lu, %s", names[i], r, e, text);
+    }
+  }
   reset(); h = FindFirstFileA("", &found); e = GetLastError(); if (h != INVALID_HANDLE_VALUE) FindClose(h);
   line("  find : %d error %lu", h != INVALID_HANDLE_VALUE, e);
   reset(); r = CopyFileA("", "C:\\WP\\DIR\\N", FALSE); say("copy from", "", r, NULL);

@@ -80,7 +80,7 @@ fn calls() -> Vec<Call> {
     for (line, in_more) in lines.filter(|(line, _)| line.starts_with("  ")) {
         // The first name in C:\ is another one on each machine. The list
         // boxes and OpenFile's structure aren't these calls'.
-        let other = ["BOOTLOG.TXT", "LB_DIR", "DlgDirListA", ", bytes ", "  start "];
+        let other = ["BOOTLOG.TXT", "LB_DIR", "DlgDirListA", ", bytes ", "  start ", "empty OpenFile", "for MISSING"];
         if other.iter().any(|other| line.contains(other)) {
             continue;
         }
@@ -99,7 +99,7 @@ fn calls() -> Vec<Call> {
             "OpenFile parse" => result == "0",
             _ => result != "0" && result != "ffffffff",
         };
-        let gives_text = matches!(
+        let gives_text = function.starts_with("search in ") || matches!(
             function,
             "OpenFile" | "OpenFile parse" | "find" | "full" | "short" | "long" | "search" | "chdir"
         );
@@ -259,6 +259,8 @@ fn path_calls_match_win98se_probe() {
                 let dirs = if c.in_more { 0 } else { root };
                 ("SearchPathA", vec![dirs, name, 0, size, text, room], "")
             }
+            "search in C:\\WP\\DIR for" => ("SearchPathA", vec![dir, name, 0, size, text, room], ""),
+            "search in C:\\WP for" => ("SearchPathA", vec![root, name, 0, size, text, room], ""),
             "chdir" => ("SetCurrentDirectoryA", vec![name], ""),
             other => panic!("{other} in the log"),
         };

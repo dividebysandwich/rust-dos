@@ -713,14 +713,23 @@ pub(super) fn search(cpu: &mut Cpu, dirs: Option<&str>, name: &str) -> Option<St
     search_in(cpu, &dirs, name)
 }
 
-/// The full path of the file or folder that SearchPathA finds for `name`
-/// (`search_in`, tests/win32/data/win98-path-more.txt).
+/// The full path of the file or folder `name` that SearchPathA finds, in
+/// the first of its directories that has it
+/// (tests/win32/data/win98-path-more.txt).
 fn search_any(cpu: &mut Cpu, dirs: Option<&str>, name: &str) -> Option<String> {
-    if let Some(full) = search(cpu, dirs, name) {
-        return Some(full);
+    let found = |cpu: &Cpu, full: &String| {
+        cpu.bus.disk.is_file(&dos_path(full)) || super::is_directory(cpu, full)
+    };
+    if names_directory(name) {
+        return Some(full_path(cpu, name)).filter(|full| found(cpu, full));
     }
-    let full = names_directory(name).then(|| full_path(cpu, name))?;
-    super::is_directory(cpu, &full).then_some(full)
+    let dirs: Vec<String> = match dirs {
+        Some(dirs) => dirs.split(';').map(str::to_string).collect(),
+        None => search_directories(cpu),
+    };
+    let dirs = dirs.iter().filter(|dir| !dir.is_empty());
+    dirs.map(|dir| full_path(cpu, &format!("{}\\{name}", dir.trim_end_matches('\\'))))
+        .find(|full| found(cpu, full))
 }
 
 /// The full path of the file `name` in the first of the directories
@@ -830,7 +839,7 @@ pub(super) fn search_path(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     if name.is_empty() && dirs.is_some() {
         // In a folder an empty name is a file that isn't there
-        // (tests/conformance/wine/kernel32/path.c, "win9x").
+        // (tests/win32/data/win98-path-more.txt).
         set_error(cpu, ERROR_FILE_NOT_FOUND);
         return Some(0);
     }

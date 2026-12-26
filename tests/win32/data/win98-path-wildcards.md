@@ -72,7 +72,7 @@ python tools/guest_probe.py --kind windows --image w98se.img \
 ```
 
 The one that ran has the SHA-256
-4794b2b28a04b51437e194834eb9dcd477c44f6d61edb60edafbdb0a49d6c639.
+d6aa91a9b56d49a967ab19d13fe6db8c0d529573354d8859ccd4c441e884bb39.
 
 - CopyFileA checks both names for a bad character first (161), then the
   file to copy, then the new name. MoveFileA checks the name to move
@@ -82,9 +82,9 @@ The one that ran has the SHA-256
   character in the path. The other calls give 161 then.
 - `...` goes no higher than the root. GetShortPathNameA and
   GetLongPathNameA take it and keep it in what they give.
-- An empty name gives 161 from every call. From MoveFileA it does as the
-  new name of a file that isn't there too, but 3 comes first if that file's
-  folder is missing.
+- An empty name gives 161 from every call, but 2 from SearchPathA with a
+  folder to look in. From MoveFileA it does as the new name of a file that
+  isn't there too, but 3 comes first if that file's folder is missing.
 - SetCurrentDirectoryA gives 267 for a file. CreateProcessA gives 161 for
   an empty folder to start in, and 267 for one that isn't there.
 - SearchPathA finds folders as well as files.
