@@ -582,6 +582,8 @@ impl DebugHub {
                 "smc_check": c.smc_check,
                 "win32": c.win32,
                 "win32_left": c.win32_left,
+                "win32_direct": c.win32_direct,
+                "win32_declined": c.win32_declined,
                 "fpu": c.fpu,
             })
         }

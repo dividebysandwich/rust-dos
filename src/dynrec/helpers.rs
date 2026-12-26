@@ -944,9 +944,10 @@ jit_fn! {
             (data.phys_of(ix) as u32, data.eips[ix])
         };
         if crate::win32::opengl32::direct::call(cpu, &mut ctx.ready, what >> 8, phys, eip) {
-            ctx.calls.win32 += 1;
+            ctx.calls.win32_direct += 1;
             return 0;
         }
+        ctx.calls.win32_declined += 1;
         win32_call(cpu, ctx, data, ix)
     }
 }

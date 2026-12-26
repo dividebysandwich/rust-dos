@@ -150,6 +150,11 @@ this way can't change (the running process's stub pages, the thread's
 context, the list, the trace, the proof and the log) is asked once and
 kept in `JitCtx::ready`. It is forgotten each time translated code is
 entered, and before each call that goes through `win32_trap`.
+`/api/stats` counts the calls done this way (`dynrec.calls.win32_direct`)
+and those of the same functions left to `win32_trap` (`win32_declined`).
+A page that only the function reads isn't in the TLB, so such a call is
+left to it each time: reading it here would fill the TLB where the
+interpreter doesn't.
 
 Because of this, whether an interrupt can be delivered never changes
 inside a block, or in a chain of linked blocks: the execution loop has

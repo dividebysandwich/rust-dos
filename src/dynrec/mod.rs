@@ -99,6 +99,11 @@ pub struct Calls {
     /// of them after which the block stopped.
     pub win32: u64,
     pub win32_left: u64,
+    /// OpenGL's calls done without that (`helpers::jit_direct`), and
+    /// those of the same functions that it left to `win32_call`, which
+    /// `win32` counts too.
+    pub win32_direct: u64,
+    pub win32_declined: u64,
 }
 
 /// Counts for the statistics.
