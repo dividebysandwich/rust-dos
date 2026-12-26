@@ -645,6 +645,11 @@ fn closing_a_program_resets_every_drive_to_its_root_and_c() {
     assert_eq!(disk.get_current_drive(), DRIVE_C);
     assert_eq!(disk.get_current_directory_of(DRIVE_C).as_deref(), Some(""));
     assert_eq!(disk.get_current_directory_of(3).as_deref(), Some(""));
+
+    // An empty C: has nothing to start in.
+    disk.empty_drive_c();
+    disk.reset_current_directories();
+    assert_eq!(disk.get_current_drive(), DRIVE_Z);
 }
 
 #[test]

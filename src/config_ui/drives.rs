@@ -4,10 +4,20 @@
 use super::browser::{Browser, IMAGES, MT32_ROMS, SOUNDFONTS};
 use super::dialog::{self, Event, MountDialog};
 use super::item::Item;
-use super::{ConfigUi, Host, Pick, UiKey, bootable, shareable};
+use super::{ConfigUi, Host, Pick, UiKey, bootable, draw, fit, shareable};
 use crate::disk::{DRIVE_C, DriveInfo, DriveKind, Picked, drive_number, numbered_unit};
-use crate::mount::{contract_home, display_host_path, expand_host_path};
+use crate::mount::{MountSpec, contract_home, display_host_path, expand_host_path};
 use std::path::Path;
+
+/// What takes a drive away from under a program that runs, once the player
+/// has said yes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Pull {
+    Unmount(u8),
+    /// What the dialog asks for: the drive `from` as `to`. With `boot`,
+    /// the machine boots from it then.
+    Move { from: u8, to: u8, boot: bool },
+}
 
 impl ConfigUi {
     pub(super) fn drives_key(&mut self, key: UiKey, host: &mut dyn Host) {
@@ -16,18 +26,29 @@ impl ConfigUi {
             // The row after "+ Mount a drive".
             (UiKey::Enter, None) if self.row == self.drives.len() + 1 => self.open_image_dialog(),
             (UiKey::Insert, _) | (UiKey::Enter, None) => self.new_drive(host),
+            (UiKey::Enter, Some(info)) if dialog::is_empty_c(&info) => {
+                self.status = None;
+                self.dialog = Some(MountDialog::for_empty_c(&self.drives));
+            }
             (UiKey::Enter, Some(info)) if info.kind == DriveKind::Virtual => {
                 self.info(format!("{} is built into Rust-DOS", dialog::drive_title(info.drive)));
             }
             (UiKey::Enter, Some(info)) if !self.frontend.host_files => self.choose_image(Some(info.drive), host),
             (UiKey::Enter, Some(info)) => {
                 self.status = None;
-                self.dialog = Some(MountDialog::change(&info, self.home.as_deref()));
+                self.dialog = Some(MountDialog::change(&info, &self.drives, self.home.as_deref()));
             }
-            (UiKey::Delete, Some(info)) if info.kind == DriveKind::Virtual || info.drive == DRIVE_C => {
+            (UiKey::Delete, Some(info)) if dialog::is_empty_c(&info) => {
+                self.info("Drive C: is already empty");
+            }
+            // The browser's C: is the page's, which keeps it.
+            (UiKey::Delete, Some(info))
+                if info.kind == DriveKind::Virtual
+                    || (info.drive == DRIVE_C && !self.frontend.host_files) =>
+            {
                 self.error(format!("{} can't be unmounted", dialog::drive_title(info.drive)));
             }
-            (UiKey::Delete, Some(info)) => self.unmount(info.drive, host),
+            (UiKey::Delete, Some(info)) => self.unmount(info.drive, false, host),
             (UiKey::Char('b' | 'B'), Some(info)) if bootable(&info) => self.boot(info.drive, host),
             (UiKey::Char('b' | 'B'), Some(info)) => {
                 self.error(format!("{} can't be booted: it isn't a disk image", dialog::drive_title(info.drive)));
@@ -158,14 +179,76 @@ impl ConfigUi {
         self.row = self.row.min(self.row_count().saturating_sub(1));
     }
 
-    fn unmount(&mut self, drive: u8, host: &mut dyn Host) {
+    /// How long a change to the drives lasts, for the message.
+    fn lasts(host: &dyn Host) -> &'static str {
+        match host.active_game() {
+            Some(_) => "it lasts until the game ends",
+            None => "F2 keeps it for the next start",
+        }
+    }
+
+    /// Unmount `drive`. A hard disk goes from under a program that runs only
+    /// once the player is `sure`; discs are changed while programs run.
+    fn unmount(&mut self, drive: u8, sure: bool, host: &mut dyn Host) {
+        let hard_disk = |d: &DriveInfo| d.drive == drive && d.kind == DriveKind::HardDisk;
+        if !sure && self.drives.iter().any(hard_disk) && host.program_running() {
+            self.pull = Some(Pull::Unmount(drive));
+            return;
+        }
         match host.unmount(drive) {
             Ok(()) => {
                 self.dialog = None;
                 self.refresh_drives(host, None);
-                self.info(format!("{} has been unmounted", dialog::drive_title(drive)));
+                self.info(match drive {
+                    DRIVE_C => {
+                        let lasts = Self::lasts(host);
+                        format!("C: is empty. Enter picks what C: is; {lasts}")
+                    }
+                    _ => format!("{} has been unmounted", dialog::drive_title(drive)),
+                });
             }
             Err(e) => self.error(e),
+        }
+    }
+
+    /// The answer to whether a drive goes from under the program that runs.
+    pub(super) fn pull_key(&mut self, key: UiKey, host: &mut dyn Host) {
+        match key {
+            UiKey::Enter | UiKey::Char('y' | 'Y') => match self.pull.take() {
+                Some(Pull::Unmount(drive)) => self.unmount(drive, true, host),
+                Some(Pull::Move { boot, .. }) => self.submit(boot, true, host),
+                None => {}
+            },
+            UiKey::Esc | UiKey::Char('n' | 'N') => self.pull = None,
+            _ => {}
+        }
+    }
+
+    pub(super) fn draw_pull(&self, g: &mut draw::Grid, content: std::ops::Range<usize>) {
+        let (drive, question, keys) = match self.pull {
+            Some(Pull::Unmount(drive)) => (
+                drive,
+                "Unmount it all the same?".to_string(),
+                "Enter or Y: unmount it    Esc or N: leave it",
+            ),
+            Some(Pull::Move { from, to, .. }) => (
+                from,
+                format!("Make it {} all the same?", dialog::drive_choice(to)),
+                "Enter or Y: move it    Esc or N: leave it",
+            ),
+            None => return,
+        };
+        let running = format!(
+            "A program is running, and it may need {}",
+            dialog::drive_choice(drive)
+        );
+        let end = g.cols - 3;
+        for (row, text, color) in [
+            (2, running.as_str(), draw::BRIGHT),
+            (3, question.as_str(), draw::BRIGHT),
+            (5, keys, draw::DIM),
+        ] {
+            g.text_to(3, content.start + row, &fit(text, end - 3), color, end);
         }
     }
 
@@ -180,68 +263,125 @@ impl ConfigUi {
             Event::Browse => self.open_browser(Pick::MountPath),
             Event::BrowseOverlay => self.open_browser(Pick::OverlayPath),
             Event::Unmount => {
-                let drive = dialog.drive;
-                self.unmount(drive, host);
-            }
-            event @ (Event::Submit | Event::Boot) => {
-                let cwd = std::env::current_dir().unwrap_or_default();
-                let replace = dialog.existing;
-                let spec = match dialog.spec(&cwd, self.home.as_deref()) {
-                    Ok(spec) => spec,
-                    Err(e) => return self.error(e),
-                };
-                let (drive, boots) = (spec.drive, spec.opts.boot);
-                let was_boot = self.drives.iter().any(|d| d.drive == drive && d.mount.as_ref().is_some_and(|m| m.opts.boot));
-                // Only whether it boots at startup changed, or it boots
-                // now as it is: the drive (a booted system's disk, maybe)
-                // isn't mounted again.
-                let message = if (boots != was_boot || event == Event::Boot) && dialog.same_mount(&spec) {
-                    if boots != was_boot
-                        && let Err(e) = host.set_boot(drive, boots)
-                    {
-                        return self.error(e);
-                    }
-                    self.dialog = None;
-                    self.refresh_drives(host, Some(drive));
-                    if boots {
-                        format!("{} boots when Rust-DOS starts; F2 saves it", dialog::drive_title(drive))
-                    } else {
-                        format!("{} doesn't boot at startup any more; F2 saves it", dialog::drive_title(drive))
-                    }
-                } else {
-                    match host.mount(spec, replace) {
-                        Ok(path) => {
-                            self.dialog = None;
-                            self.refresh_drives(host, Some(drive));
-                            let kind = self.drives.get(self.row).map_or("", |d| d.kind.name());
-                            let shown = contract_home(&path, self.home.as_deref());
-                            let boot = if boots { ", booting at startup once saved (F2)" } else { "" };
-                            let note = self.booted_note(drive);
-                            match drive {
-                                // Many look for a setting of its folder.
-                                DRIVE_C => format!(
-                                    "Drive C: is mounted; F2 keeps it for the next start: {kind} {shown}{boot}{note}"
-                                ),
-                                _ => format!(
-                                    "{} is mounted as {} {}{}{}",
-                                    dialog::drive_title(drive),
-                                    kind,
-                                    shown,
-                                    boot,
-                                    note
-                                ),
-                            }
-                        }
-                        Err(e) => return self.error(e),
-                    }
-                };
-                if event == Event::Boot {
-                    self.boot(drive, host);
-                } else {
-                    self.info(message);
+                if let Some(drive) = dialog.from {
+                    self.unmount(drive, false, host);
                 }
             }
+            event @ (Event::Submit | Event::Boot) => self.submit(event == Event::Boot, false, host),
         }
+    }
+
+    /// Mount what the dialog asks for, and with `boot_now` boot from it. A
+    /// mounted drive goes to another letter from under a program that runs
+    /// only once the player is `sure`.
+    fn submit(&mut self, boot_now: bool, sure: bool, host: &mut dyn Host) {
+        let Some(dialog) = &self.dialog else { return };
+        let cwd = std::env::current_dir().unwrap_or_default();
+        let from = dialog.from;
+        let spec = match dialog.spec(&cwd, self.home.as_deref()) {
+            Ok(spec) => spec,
+            Err(e) => return self.error(e),
+        };
+        let (drive, boots) = (spec.drive, spec.opts.boot);
+        let was_boot = self.drives.iter().any(|d| {
+            d.drive == from.unwrap_or(drive) && d.mount.as_ref().is_some_and(|m| m.opts.boot)
+        });
+        let (same, only_moves) = (dialog.same_mount(&spec), dialog.only_moves(&spec));
+        let message = if let Some(from) = from.filter(|&from| from != drive) {
+            if !sure && host.program_running() {
+                self.pull = Some(Pull::Move { from, to: drive, boot: boot_now });
+                return;
+            }
+            if let Err(e) = self.move_drive(from, spec, was_boot, only_moves, host) {
+                return self.error(e);
+            }
+            self.dialog = None;
+            let lasts = Self::lasts(host);
+            let (was, now) = (dialog::drive_choice(from), dialog::drive_choice(drive));
+            match from {
+                // The empty C: is what the player goes on with.
+                DRIVE_C => {
+                    self.refresh_drives(host, Some(DRIVE_C));
+                    format!("C: is now {now}. Enter picks what C: is; {lasts}")
+                }
+                _ => {
+                    self.refresh_drives(host, Some(drive));
+                    format!("{was} is now {now}; {lasts}{}", self.booted_note(drive))
+                }
+            }
+        // Only whether it boots at startup changed, or it boots now as it
+        // is: the drive (a booted system's disk, maybe) isn't mounted
+        // again.
+        } else if (boots != was_boot || boot_now) && same {
+            if boots != was_boot
+                && let Err(e) = host.set_boot(drive, boots)
+            {
+                return self.error(e);
+            }
+            self.dialog = None;
+            self.refresh_drives(host, Some(drive));
+            if boots {
+                format!("{} boots when Rust-DOS starts; F2 saves it", dialog::drive_title(drive))
+            } else {
+                format!("{} doesn't boot at startup any more; F2 saves it", dialog::drive_title(drive))
+            }
+        } else {
+            match host.mount(spec, from.is_some()) {
+                Ok(path) => {
+                    self.dialog = None;
+                    self.refresh_drives(host, Some(drive));
+                    let kind = self.drives.get(self.row).map_or("", |d| d.kind.name());
+                    let shown = contract_home(&path, self.home.as_deref());
+                    let boot = if boots { ", booting at startup once saved (F2)" } else { "" };
+                    let note = self.booted_note(drive);
+                    let title = dialog::drive_title(drive);
+                    match drive {
+                        // Many look for a setting of its folder.
+                        DRIVE_C => {
+                            let lasts = Self::lasts(host);
+                            format!("{title} is mounted; {lasts}: {kind} {shown}{boot}{note}")
+                        }
+                        _ => format!("{title} is mounted as {kind} {shown}{boot}{note}"),
+                    }
+                }
+                Err(e) => return self.error(e),
+            }
+        };
+        if boot_now {
+            self.boot(drive, host);
+        } else {
+            self.info(message);
+        }
+    }
+
+    /// The drive `from` as `spec` has it, on another letter. It moves as it
+    /// is, with its discs, and is mounted again only if `spec` changes more
+    /// than its letter (not `only_moves`). Where that fails, it goes back.
+    fn move_drive(
+        &mut self,
+        from: u8,
+        spec: MountSpec,
+        was_boot: bool,
+        only_moves: bool,
+        host: &mut dyn Host,
+    ) -> Result<(), String> {
+        let (to, boots) = (spec.drive, spec.opts.boot);
+        host.remount(from, to)?;
+        // A folder on A: is a floppy whatever its mount says, and elsewhere
+        // what the mount says.
+        let stays = |d: &DriveInfo| d.drive == to && d.kind == spec.opts.kind;
+        let changed = if only_moves && host.drives().iter().any(stays) {
+            match boots != was_boot {
+                true => host.set_boot(to, boots),
+                false => Ok(()),
+            }
+        } else {
+            host.mount(spec, true).map(drop)
+        };
+        changed.inspect_err(|_| {
+            let _ = host.remount(to, from);
+            self.refresh_drives(host, None);
+        })
     }
 
     pub(super) fn open_browser(&mut self, pick: Pick) {

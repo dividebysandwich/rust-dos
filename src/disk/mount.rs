@@ -123,7 +123,7 @@ impl DiskController {
         if drive == DRIVE_Z || opts.kind == DriveKind::Virtual {
             return Err(format!("Drive {} is reserved", name));
         }
-        if self.is_mounted(drive) && !replace {
+        if !self.is_free(drive) && !replace {
             return Err(format!("Drive {} is already mounted", name));
         }
         // A: and B: are floppies whatever the type asked for, but a CD
@@ -1252,6 +1252,47 @@ impl DiskController {
     pub fn empty_drive_c(&mut self) {
         self.release_drive_files(DRIVE_C);
         self.set_drive(DRIVE_C, Some(Self::memory_drive(MemFs::new(), "")));
+    }
+
+    /// Whether nothing is mounted on `drive`: it isn't there, or it is an
+    /// empty C: (`empty_drive_c`), which a mount takes the place of.
+    pub fn is_free(&self, drive: u8) -> bool {
+        let kind = self.drive_kind(drive);
+        kind.is_none() || (drive == DRIVE_C && kind == Some(DriveKind::Virtual))
+    }
+
+    /// The drives on other letters than `spec`'s that have one of its
+    /// images. An image can be on one drive only, so `spec` can't be mounted
+    /// until they are gone. One in an archive could be, but the two drives
+    /// would keep their changes in two delta files (`diskdelta::place`), so
+    /// each would miss what was saved on the other.
+    pub fn others_with(&self, spec: &MountSpec) -> Vec<u8> {
+        let images = std::iter::once(&spec.path).chain(&spec.opts.more_images);
+        let images: Vec<(PathBuf, Option<String>)> = images
+            .filter_map(|image| match hostfs::exists(image) {
+                true => Some((hostfs::canonicalize(image).ok()?, None)),
+                false => {
+                    let (archive, inner) = crate::archive::split(image)?;
+                    Some((hostfs::canonicalize(&archive).ok()?, Some(inner)))
+                }
+            })
+            .collect();
+        let has = |d: &Drive| {
+            images.iter().any(|(path, inner)| match inner {
+                Some(inner) => d.holds_of_archive(path, inner),
+                None if d.overlay.as_ref().is_some_and(|o| o.lower == *path) => {
+                    let _opening = Opening::as_around();
+                    let variant = spec.opts.variant.as_deref();
+                    let stack = crate::archive::open_variant(path, variant).ok();
+                    let inner = stack.and_then(|stack| archive_image(&stack.files()));
+                    inner.is_some_and(|inner| d.holds_of_archive(path, &inner))
+                }
+                None => d.holds(path),
+            })
+        };
+        (0..DRIVE_SLOTS)
+            .filter(|&drive| drive != spec.drive && self.drive(drive).is_some_and(has))
+            .collect()
     }
 
     /// Put `new` in place of what `drive` is. While a state loads, the drive

@@ -652,15 +652,31 @@ impl Bus {
         }
     }
 
+    /// Why `drive` can't go from under a booted system: it is one of its
+    /// hard disks, a shared directory or an image.
+    fn booted_disk(&self, drive: u8) -> Result<(), String> {
+        self.shared_in_use(drive)?;
+        let hard_disk = self.disk.drive_kind(drive) == Some(DriveKind::HardDisk);
+        match crate::boot::drive_unit(self, drive) {
+            Some(unit) if self.boot.is_some() && hard_disk => Err(format!(
+                "Drive {} is the booted system's hard disk {:02X}h; shut it down first",
+                crate::disk::drive_name(drive),
+                unit
+            )),
+            _ => Ok(()),
+        }
+    }
+
     /// MOUNT -u C leaves the same empty drive as REMOUNT C. Only the
-    /// shell allows this, and it switches away from C: if it was current.
-    pub(crate) fn shell_unmount(&mut self, drive: u8) -> Result<(), String> {
+    /// player allows this, at the prompt, in the settings window or in the
+    /// configuration, and it switches away from C: if it was current.
+    pub fn shell_unmount(&mut self, drive: u8) -> Result<(), String> {
         use crate::disk::{DRIVE_C, DRIVE_Z, DriveKind};
 
         if drive != DRIVE_C {
             return self.unmount_drive(drive);
         }
-        self.shared_in_use(drive)?;
+        self.booted_disk(drive)?;
         if self.disk.drive_kind(drive) == Some(DriveKind::Virtual) {
             return Err("Drive C: is already empty".to_string());
         }
@@ -688,17 +704,18 @@ impl Bus {
 
     /// The drive `from` as `to` (REMOUNT): the same
     /// folder or images, with their changes where they went. C:, which
-    /// stays, is left empty.
+    /// stays, is left empty, and an empty C: can be `to`.
     pub fn remount_drive(&mut self, from: u8, to: u8) -> Result<std::path::PathBuf, String> {
         if from == to {
             return Err("The drives are the same".to_string());
         }
-        if self.disk.is_mounted(to) {
+        if !self.disk.is_free(to) {
             return Err(format!("Drive {}: is already mounted", crate::disk::drive_letter(to)));
         }
         let spec = self.disk.drive_info(from).and_then(|info| info.mount).ok_or("Drive not mounted, or not from the host")?;
-        self.shared_in_use(from)?;
+        self.booted_disk(from)?;
         let joined = self.disk.joined(from);
+        let image = self.disk.images(from).map_or(0, |(_, at)| at);
         let current = self.disk.get_current_drive() == from;
         let by_guest = self.disk.is_by_guest(from);
         if from == crate::disk::DRIVE_C {
@@ -709,14 +726,20 @@ impl Bus {
         let mounted = self.mount_drive(to, &spec.path, spec.opts.clone(), false);
         if mounted.is_err() {
             // Back where it was.
-            let _ = self.mount_drive(from, &spec.path, spec.opts, from == crate::disk::DRIVE_C);
-        } else if current {
-            self.disk.set_current_drive(to);
+            let _ = self.mount_drive(from, &spec.path, spec.opts, false);
         }
-        self.disk.set_by_guest(if mounted.is_ok() { to } else { from }, by_guest);
-        if let Some(joined) = joined
-            && let Err(e) = self.rejoin_discs(if mounted.is_ok() { to } else { from }, joined)
-        {
+        let now = if mounted.is_ok() { to } else { from };
+        if current {
+            self.disk.set_current_drive(now);
+        }
+        self.disk.set_by_guest(now, by_guest);
+        // The disc that was in: of those that joined, or of the mount's own.
+        let disc = match joined {
+            Some(joined) => self.rejoin_discs(now, joined),
+            None if image > 0 => self.select_image(now, image).map(drop),
+            None => Ok(()),
+        };
+        if let Err(e) = disc {
             self.log_string(&format!("[DISK] {}", e));
         }
         self.cdaudio.stop_drive(from);
