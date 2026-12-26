@@ -8358,10 +8358,8 @@ fn retained_user_visuals_change_the_scene_like_windows() {
     assert_eq!(peek(&cpu, base + SEEN_NEXT), 0xffff);
 }
 
-/// Windows 98 SE, rest-win98se.txt in fixtures/probe-d3drm-user: a Tick
-/// moves a scene that no viewport shows too.
-/// The viewport still names its camera then, and a Tick would give that
-/// frame's freed block memory for a matrix.
+/// A viewport still names its camera after that is gone. A Tick that took it
+/// for a scene would write a matrix's address into its freed block.
 #[test]
 fn a_retained_tick_leaves_a_camera_released_too_often() {
     const CAMERA: u32 = 0x70;
@@ -8409,6 +8407,8 @@ fn a_retained_tick_leaves_a_camera_released_too_often() {
     assert_eq!(before, after);
 }
 
+/// Windows 98 SE, rest-win98se.txt in fixtures/probe-d3drm-user: a Tick
+/// moves a scene that no viewport shows too.
 #[test]
 fn a_retained_tick_moves_every_scene_like_windows() {
     const HIDDEN: u32 = 0x70;

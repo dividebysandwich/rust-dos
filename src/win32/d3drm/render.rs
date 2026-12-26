@@ -888,6 +888,7 @@ impl Scene {
     fn note(&self, cpu: &mut Cpu, at: u32, shown: &[Shown]) {
         let clip = pipeline::multiply(&self.view.view, &self.view.projection);
         let whole = self.whole();
+        let culls = leaves_out(cpu, &self.view);
         for shown in shown {
             let part = scene::state(cpu, |s| {
                 if let Some(texture) = s.textures.get(&shown.mesh) {
@@ -900,14 +901,14 @@ impl Scene {
                         let [x, y, z] = [x, y, z].map(f32::to_bits);
                         [x, y, z, 0, 0, 0, 0, 0, 0]
                     });
-                    if Bounds::of(&ends).hidden(&self.view.projection, &IDENTITY) {
+                    if culls && Bounds::of(&ends).hidden(&self.view.projection, &IDENTITY) {
                         return None;
                     }
                     return on_screen(&corners, &self.view.projection, &IDENTITY, whole);
                 }
                 let mesh = s.meshes.get_mut(&shown.mesh)?;
                 let group = mesh.groups.get_mut(shown.group)?;
-                if group.bounds().hidden(&clip, &shown.place) {
+                if culls && group.bounds().hidden(&clip, &shown.place) {
                     return None;
                 }
                 let at = |v: &visual::Vertex| [v[0], v[1], v[2]].map(f32::from_bits);
