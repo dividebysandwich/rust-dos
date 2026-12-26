@@ -42,8 +42,12 @@ such service, so there the Win16 program counts whole milliseconds.
   `../probe-win16-ticks`, run by `../probe-gdi-upload/run_board.py` with
   the depth 0 and `PROBE_LOG=PHASE.TXT`.
 - `phase32-rust-dos-branch.txt`: the built-in Windows 98 SE of the branch
-  that added this probe, with `window_timers=win98`. Its calls come 10.87
-  ms after a step too, and it needs no `timeBeginPeriod(1)` for that.
+  that added this probe, with its default `window_timers=fast`. The probe
+  waits in a loop that calls nothing, and there a one-shot timer's call
+  comes only at the end of the program's turn, 18 ms after a step for a
+  delay of 10 (#5449). The periodic timers and the test
+  `a_multimedia_timer_comes_as_a_millisecond_ends`, whose program sleeps,
+  show the place: 0.13 ms before a step.
 
 ## Results
 
