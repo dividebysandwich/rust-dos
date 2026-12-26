@@ -144,19 +144,21 @@ fn sample((data, width, height, stride): Plane, x: usize, y: usize) -> i32 {
     data.get(y * stride + x).map_or(128, |&s| i32::from(s))
 }
 
-/// The chroma of `plane` (a quarter of the luma's size each way) the DLL
-/// takes for the source pixel at `x` and `y`.
-fn chroma(plane: Plane, x: usize, y: usize) -> i32 {
-    let (bx, by) = (x / 4, y / 4);
+/// The chroma the DLL takes for the source pixel at `x` and `y`, of
+/// `plane`, each sample of which stands for `ratio` pixels each way. The
+/// probe's streams have 4; 2, a stream with half-size chroma, goes by the
+/// same rule here.
+fn chroma(plane: Plane, ratio: usize, x: usize, y: usize) -> i32 {
+    let (bx, by) = (x / ratio, y / ratio);
     let across = |row: usize| {
         let c = sample(plane, bx, row);
-        if x % 4 >= 2 {
+        if x % ratio >= ratio / 2 {
             (c + sample(plane, bx + 1, row)) >> 1
         } else {
             c
         }
     };
-    if y % 4 >= 2 {
+    if y % ratio >= ratio / 2 {
         (across(by) + across(by + 1)) >> 1
     } else {
         across(by)
@@ -171,10 +173,11 @@ fn doubled_luma(plane: Plane, ox: usize, oy: usize) -> i32 {
     (top + bottom) >> 1
 }
 
-/// A YVU9 picture as ir50_32.dll writes it in 8 bits at `zoom` (1 or 2)
-/// times its size: rows of indexes of its own palette from the top.
-/// Each plane is its samples, width, height and stride.
-pub fn indexes(luma: Plane, u: Plane, v: Plane, zoom: usize) -> Vec<u8> {
+/// A picture as ir50_32.dll writes it in 8 bits at `zoom` (1 or 2) times
+/// its size: rows of indexes of its own palette from the top. Its luma, U
+/// and V planes are each its samples, width, height and stride, and a
+/// chroma sample stands for `ratio` pixels each way.
+pub fn indexes([luma, u, v]: [Plane; 3], ratio: usize, zoom: usize) -> Vec<u8> {
     let z = zoom.clamp(1, 2);
     let (w, h) = (z * luma.1, z * luma.2);
     let mut out = vec![0; w * h];
@@ -187,7 +190,7 @@ pub fn indexes(luma: Plane, u: Plane, v: Plane, zoom: usize) -> Vec<u8> {
             } else {
                 sample(luma, sx, sy)
             };
-            let (cu, cv) = (chroma(u, sx, sy), chroma(v, sx, sy));
+            let (cu, cv) = (chroma(u, ratio, sx, sy), chroma(v, ratio, sx, sy));
             *o = index(y, cu, cv, oy % 4, ox % 4);
         }
     }
@@ -216,7 +219,7 @@ mod tests {
     #[test]
     fn grey_takes_the_grey_point_by_the_luma_matrix() {
         let (luma, c) = ([144u8; 16], [128u8]);
-        let out = indexes((&luma, 4, 4, 4), (&c, 1, 1, 1), (&c, 1, 1, 1), 1);
+        let out = indexes([(&luma, 4, 4, 4), (&c, 1, 1, 1), (&c, 1, 1, 1)], 4, 1);
         #[rustfmt::skip]
         let expected = [
             87, 88, 87, 88,
@@ -236,7 +239,7 @@ mod tests {
     #[test]
     fn a_picture_takes_the_averaged_chroma() {
         let (luma, u, v) = ([16u8; 32], [96u8, 160], [128u8, 128]);
-        let out = indexes((&luma, 8, 4, 8), (&u, 2, 1, 2), (&v, 2, 1, 2), 1);
+        let out = indexes([(&luma, 8, 4, 8), (&u, 2, 1, 2), (&v, 2, 1, 2)], 4, 1);
         assert_eq!([out[0], out[2], out[4], out[6]], [66, 80, 94, 94]);
     }
 
@@ -246,10 +249,10 @@ mod tests {
     fn chroma_averages_with_the_next_block() {
         let u = [0u8, 200];
         let plane = (&u[..], 2, 1, 2);
-        assert_eq!(chroma(plane, 1, 0), 0);
-        assert_eq!(chroma(plane, 2, 0), 100);
+        assert_eq!(chroma(plane, 4, 1, 0), 0);
+        assert_eq!(chroma(plane, 4, 2, 0), 100);
         // The last block averages with itself.
-        assert_eq!(chroma(plane, 6, 3), 200);
+        assert_eq!(chroma(plane, 4, 6, 3), 200);
     }
 
     /// At twice the size, a grey of Y 144 fills 8 by 8 with the
@@ -258,7 +261,7 @@ mod tests {
     #[test]
     fn doubled_output_goes_by_the_output_place() {
         let (luma, c) = ([144u8; 16], [128u8]);
-        let out = indexes((&luma, 4, 4, 4), (&c, 1, 1, 1), (&c, 1, 1, 1), 2);
+        let out = indexes([(&luma, 4, 4, 4), (&c, 1, 1, 1), (&c, 1, 1, 1)], 4, 2);
         assert_eq!(out.len(), 64);
         assert_eq!(out[..8], [87, 88, 87, 88, 87, 88, 87, 88]);
         assert_eq!(out[16..24], [88, 87, 88, 87, 88, 87, 88, 87]);
@@ -302,12 +305,8 @@ mod tests {
             };
             let (yp, up, vp) = (plane(&yd, &y), plane(&ud, &u), plane(&vd, &v));
             for (zoom, case) in [(1, '1'), (2, '5')] {
-                let out = indexes(
-                    (&yp.0, yp.1, yp.2, yp.1),
-                    (&up.0, up.1, up.2, up.1),
-                    (&vp.0, vp.1, vp.2, vp.1),
-                    zoom,
-                );
+                let planes = [&yp, &up, &vp].map(|p| (&p.0[..], p.1, p.2, p.1));
+                let out = indexes(planes, 4, zoom);
                 let dll = picture(&format!("{case}{frame:03X}")).unwrap();
                 let (w, h) = (zoom * yp.1, zoom * yp.2);
                 for row in 0..h {
