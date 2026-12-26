@@ -432,6 +432,15 @@ sum on 80 bits leaves bits a double hasn't and sends them to the
 handlers. The routine checks the control word on every call, so one
 block serves threads that run with different control words.
 
+On x86-64 hosts a block has the common case of its sums inline
+(`x64::Gen::fpu_sum`) where the control word rounded to nearest or chopped
+at 24 or 53 bits as the block was translated: registers that hold doubles
+alone, and a sum that is a zero or a normal double. A chopped sum steps the
+double sum down by one where the exact sum is nearer to zero, and at 24
+bits then clears the low 29 bits. That takes no branch on the operands'
+values, since a game's sums go either way. Each sum checks that the control
+word still asks for that rounding, and calls the routine otherwise.
+
 #### Fast mode
 
 `fpu=fast` (`Cpu::fpu_fast`, off by default; `RUST_DOS_FPU=fast` sets it
