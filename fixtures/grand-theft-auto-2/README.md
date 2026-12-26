@@ -36,3 +36,23 @@ Recognition" on. The disc's readme names no later patch.
 
 ### Results
 
+A quick build of 356b40e41. On main (d41add52a) only the last picture
+differs, with the grey box:
+`e4a3eefdba017e81134f3527ad425e23`.
+
+| Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers | Audio peak |
+|---|---|---|---|---|---|
+| 1 | 1007710 | 0 | none | `280b23911c25f29fa94c55b7754e08e3` | 0 |
+| manager+1000 | 1010000010 | 363067 | `233a8434d19504cb377784c2393d9d29` | `bd443c216a8cda1c1b94cb38642d1eb2` | 0 |
+| manager+2000 | 2010000010 | 652625 | none | `bd443c216a8cda1c1b94cb38642d1eb2` | 0 |
+| manager+3000 | 3010000010 | 682693 | `fe45fa752b81bd8cdb4271164c7e30a5` | `bd443c216a8cda1c1b94cb38642d1eb2` | 0 |
+| film+3000 | 21070000003 | 2161286190 | `92b71224a8ffbbb6e85359219ba62ca0` | `c24c0e5bf455807b852ea1602fa17cdf` | 21702 |
+| menu+1000 | 22150000003 | 2321278571 | `db0a4455d2f98ee8b68c027ac071bb5d` | `c036f0aa782bf0692ae8ea89f2d05184` | 9479 |
+| menu+2000 | 23150000003 | 2471114783 | `2bdbdd53158aebb55c0ab7b45984fee7` | `f9a5a12470caa32140ae0ac5d55afad4` | 19247 |
+| menu+7000 | 28150000003 | 3220554758 | `cd0411daa7d5da0c1f5dea849da8c752` | `620ef5263775b9b2b3595090b9c068de` | 2568 |
+
+| Wait | Event | Emulated time (ns) | Instructions | Waited (ms) |
+|---|---|---|---|---|
+| manager | wait_frame | 10000010 | 360761 | 0 |
+| film | wait_mode | 18070000003 | 1712215934 | 14949 |
+| menu | wait_frame | 21150000003 | 2171395741 | 0 |
