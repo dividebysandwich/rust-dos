@@ -30,6 +30,18 @@ impl Object {
     pub(in crate::win32::d3drm) fn held(&self) -> Vec<u32> {
         self.own.held()
     }
+
+    /// The size of what it has itself (`Builder::words`).
+    pub(in crate::win32::d3drm) fn words(&self) -> usize {
+        self.own.words()
+    }
+}
+
+/// Whether a list with that many has room for as many again. `room` goes
+/// through every face there is, so it is only asked each time that a list
+/// has doubled, and not for the few corners that most faces have.
+fn room(cpu: &mut Cpu, count: usize) -> bool {
+    count < 64 || !count.is_power_of_two() || visual::room(cpu, 12 * count)
 }
 
 /// CreateFace(out).
@@ -109,8 +121,8 @@ pub(in crate::win32::d3drm) fn add(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if alone(cpu, face) != Some(true) {
         return Some(FACE_USED);
     }
-    let words = scene::state(cpu, |s| s.faces.get(&face).map_or(0, |f| f.own.words()));
-    if !visual::room(cpu, words) {
+    let count = scene::state(cpu, |s| s.builders.get(&base).map_or(0, |b| b.faces.len()));
+    if !room(cpu, count) {
         return Some(E_OUTOFMEMORY);
     }
     // The references of its look that the builder has already.
@@ -183,10 +195,8 @@ pub(in crate::win32::d3drm) fn add_vertex(cpu: &mut Cpu, args: &[u32]) -> Option
     let Some(alone) = alone(cpu, args[0]) else {
         return Some(D3DRMERR_BADVALUE);
     };
-    // `room` goes through every face there is, so it is only asked each time
-    // that the list has doubled, for as much again.
     let count = with(cpu, args[0], |b, _| b.points.len()).unwrap_or(0);
-    if count.is_power_of_two() && !visual::room(cpu, 6 * count) {
+    if !room(cpu, count) {
         return Some(E_OUTOFMEMORY);
     }
     let done = change(cpu, args[0], |b, i| {
@@ -200,9 +210,17 @@ pub(in crate::win32::d3drm) fn add_vertex(cpu: &mut Cpu, args: &[u32]) -> Option
         b.normals.push(before);
         let new = [b.points.len() as u32 - 1, b.normals.len() as u32 - 1];
         b.faces[i].corners.push(new);
+        let across = b.across(&b.faces[i]);
         if alone {
-            let across = b.across(&b.faces[i]);
             b.normals.fill(across);
+        } else if before == [0.0; 3] {
+            // Its first three corners inside a builder: until then it faces
+            // nowhere, and they all get the way that it faces now.
+            for [_, normal] in b.faces[i].corners.clone() {
+                if let Some(normal) = b.normals.get_mut(normal as usize) {
+                    *normal = across;
+                }
+            }
         }
     });
     Some(done.map_or(D3DRMERR_BADVALUE, |()| 0))
@@ -216,6 +234,10 @@ pub(in crate::win32::d3drm) fn add_indexed(cpu: &mut Cpu, args: &[u32]) -> Optio
         None => return Some(D3DRMERR_BADVALUE),
         Some(true) => return Some(super::super::NOT_FOUND),
         Some(false) => {}
+    }
+    let count = with(cpu, args[0], |b, i| b.faces[i].corners.len()).unwrap_or(0);
+    if !room(cpu, count) {
+        return Some(E_OUTOFMEMORY);
     }
     let done = change(cpu, args[0], |b, i| {
         let there = (point as usize) < b.points.len() && (normal as usize) < b.normals.len();

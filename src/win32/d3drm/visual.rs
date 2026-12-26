@@ -895,11 +895,12 @@ impl Mesh {
     }
 }
 
-/// Whether the meshes and mesh builders can take that many words more.
+/// Whether the meshes, mesh builders and faces can take that many words more.
 pub(super) fn room(cpu: &mut Cpu, words: usize) -> bool {
     let used: usize = scene::state(cpu, |s| {
         let meshes: usize = s.meshes.values().map(Mesh::words).sum();
-        meshes + s.builders.values().map(|b| b.words()).sum::<usize>()
+        let faces: usize = s.faces.values().map(|f| f.words()).sum();
+        meshes + faces + s.builders.values().map(|b| b.words()).sum::<usize>()
     });
     used + words <= MOST_IN_ALL
 }

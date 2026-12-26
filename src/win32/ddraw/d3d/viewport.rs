@@ -81,6 +81,11 @@ pub fn view_map(cpu: &mut Cpu, id: u32) -> Option<ViewMap> {
     })
 }
 
+/// The device that the viewport `id` was added to last, or 0.
+pub fn device(cpu: &mut Cpu, id: u32) -> u32 {
+    get(cpu, id).map_or(0, |v| v.device)
+}
+
 /// Whether the viewport `id` is on the device `device`.
 pub fn is_on(cpu: &mut Cpu, id: u32, device: u32) -> bool {
     get(cpu, id).is_some_and(|v| v.device == device)
@@ -127,11 +132,14 @@ pub fn set_area(cpu: &mut Cpu, id: u32, area: [u32; 4], most: [f32; 2]) {
     }
 }
 
-/// Take the viewport `id` from its device, which gives its reference up.
-pub fn take_from_device(cpu: &mut Cpu, id: u32) {
-    let Some(device) = get(cpu, id).map(|v| std::mem::take(&mut v.device)) else {
-        return;
-    };
+/// Take the viewport `id` from the device `device`, which gives its
+/// references up. The viewport can be on another device too.
+pub fn take_from_device(cpu: &mut Cpu, id: u32, device: u32) {
+    if let Some(v) = get(cpu, id)
+        && v.device == device
+    {
+        v.device = 0;
+    }
     let Some(d) = super::device::get(cpu, device) else {
         return;
     };

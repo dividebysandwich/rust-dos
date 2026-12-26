@@ -8065,11 +8065,10 @@ fn retained_user_visuals_are_called_in_turn_like_windows() {
     let mut count = 0;
     let (exe, base) = retained_program(|a, l, c| {
         // int function(visual, arg, reason, device, viewport), in cdecl.
-        let mut function = a.create_label();
         let mut after = a.create_label();
         let mut no = a.create_label();
-        a.jmp(after)?;
-        a.set_label(&mut function)?;
+        // The call leaves the function's address on the stack.
+        a.call(after)?;
         a.mov(ecx, dword_ptr(l.at(COUNT)))?;
         a.mov(edx, dword_ptr(esp + 8))?;
         a.shl(edx, 8)?;
@@ -8092,7 +8091,7 @@ fn retained_user_visuals_are_called_in_turn_like_windows() {
         a.set_label(&mut no)?;
         a.ret()?;
         a.set_label(&mut after)?;
-        a.lea(esi, dword_ptr(function))?;
+        a.pop(esi)?;
         a.mov(dword_ptr(l.at(FUNCTION)), esi)?;
 
         retained_scene(a, l, c)?;
@@ -8190,11 +8189,10 @@ fn retained_user_visuals_can_give_up_the_viewport_like_windows() {
     let mut count = 0;
     let (exe, base) = retained_program(|a, l, c| {
         // int function(visual, arg, reason, device, viewport), in cdecl.
-        let mut function = a.create_label();
         let mut after = a.create_label();
         let mut yes = a.create_label();
-        a.jmp(after)?;
-        a.set_label(&mut function)?;
+        // The call leaves the function's address on the stack.
+        a.call(after)?;
         a.cmp(dword_ptr(esp + 12), 0)?;
         a.je(yes)?;
         for (i, argument) in [20, 16].into_iter().enumerate() {
@@ -8208,7 +8206,7 @@ fn retained_user_visuals_can_give_up_the_viewport_like_windows() {
         a.mov(eax, 1)?;
         a.ret()?;
         a.set_label(&mut after)?;
-        a.lea(esi, dword_ptr(function))?;
+        a.pop(esi)?;
         a.mov(dword_ptr(l.at(FUNCTION)), esi)?;
 
         retained_scene(a, l, c)?;
@@ -8253,12 +8251,11 @@ fn retained_user_visuals_change_the_scene_like_windows() {
     let mut count = 0;
     let (exe, base) = retained_program(|a, l, c| {
         // int function(visual, arg, reason, device, viewport), in cdecl.
-        let mut function = a.create_label();
         let mut after = a.create_label();
         let mut yes = a.create_label();
         let mut second = a.create_label();
-        a.jmp(after)?;
-        a.set_label(&mut function)?;
+        // The call leaves the function's address on the stack.
+        a.call(after)?;
         a.mov(ecx, dword_ptr(l.at(COUNT)))?;
         a.mov(edx, dword_ptr(esp + 8))?;
         a.shl(edx, 4)?;
@@ -8282,7 +8279,7 @@ fn retained_user_visuals_change_the_scene_like_windows() {
         a.mov(eax, dword_ptr(l.at(ANSWER)))?;
         a.ret()?;
         a.set_label(&mut after)?;
-        a.lea(esi, dword_ptr(function))?;
+        a.pop(esi)?;
         a.mov(dword_ptr(l.at(FUNCTION)), esi)?;
 
         retained_scene(a, l, c)?;

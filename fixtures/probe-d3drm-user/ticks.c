@@ -114,6 +114,10 @@ static void others(void) {
       tick_at(tag, (float)k, 0);
     }
   }
+  LOG("SetBufferCount=%08lx", IDirect3DRMDevice2_SetBufferCount(rdev, 2));
+  for (i = 0; i < 4; ++i) tick_at("2 buffers, in the middle", 0, 0);
+  LOG("ForceUpdate=%08lx", IDirect3DRMViewport_ForceUpdate(view, 10, 20, 110, 90));
+  for (i = 0; i < 4; ++i) tick_at("2 buffers, after ForceUpdate of a part", 0, 0);
   LOG("SetBufferCount=%08lx", IDirect3DRMDevice2_SetBufferCount(rdev, 1));
   tick_at("in the middle", 0, 0);
   tick_at("again", 0, 0);

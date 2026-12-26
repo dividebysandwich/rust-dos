@@ -137,25 +137,67 @@ pub(super) fn clear(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     d3d::lend(cpu, view.device, |cpu, d| {
         hal::clear(cpu, d, &[[x, y, x + w, y + h]], fill);
     });
-    if scene::state(cpu, |s| s.drawn.contains_key(&at)) {
+    // What a Clear of only one of the two leaves is the next Tick's.
+    let both = CLEAR_TARGET | CLEAR_DEPTH;
+    if flags & both == both && scene::state(cpu, |s| s.drawn.contains_key(&at)) {
         next_buffer(cpu, at);
     }
     Some(0)
 }
 
-/// The next Clear or Tick of the viewport `at` clears all of it: its place
-/// changed, or ForceUpdate asked for that.
+/// The next Tick clears all of the viewport `at`: its place or the number of
+/// the device's buffers changed.
 pub(super) fn clear_all(cpu: &mut Cpu, at: u32) {
     scene::state(cpu, |s| s.drawn.remove(&at));
 }
+
+/// The most rectangles that are kept for one buffer. One around all of them
+/// takes their place then.
+const MOST_RECTS: usize = 64;
+/// With more buffers than this, a Tick clears the whole viewport.
+const MOST_BUFFERS: usize = 8;
 
 /// Count `rect` as drawn in the viewport `at`, for the next Tick.
 pub(super) fn touch(cpu: &mut Cpu, at: u32, rect: [i32; 4]) {
     scene::state(cpu, |s| {
         if let Some(last) = s.drawn.get_mut(&at).and_then(|all| all.last_mut()) {
-            last.push(cells(rect));
+            keep(last, cells(rect));
         }
     });
+}
+
+/// Count `rect` as something that the very next Tick has to clear, however
+/// many buffers there are.
+pub(super) fn touch_next(cpu: &mut Cpu, at: u32, rect: [i32; 4]) {
+    let device = viewport::device_of(cpu, at);
+    scene::state(cpu, |s| {
+        let buffers = s.buffers.get(&device).copied().unwrap_or(1) as usize;
+        let Some(all) = s.drawn.get_mut(&at) else {
+            return;
+        };
+        if let Some(i) = all.len().checked_sub(buffers) {
+            keep(&mut all[i], cells(rect));
+        }
+    });
+}
+
+/// Add a rectangle that isn't in one of `all` already.
+fn keep(all: &mut Vec<[i32; 4]>, new: [i32; 4]) {
+    if all.iter().any(|&old| cut(new, old) == Some(new)) {
+        return;
+    }
+    all.push(new);
+    if all.len() > MOST_RECTS {
+        let around = all.drain(..).reduce(|a, b| {
+            [
+                a[0].min(b[0]),
+                a[1].min(b[1]),
+                a[2].max(b[2]),
+                a[3].max(b[3]),
+            ]
+        });
+        all.extend(around);
+    }
 }
 
 /// What was drawn in the buffer that the viewport `at` draws in next: by as
@@ -166,6 +208,9 @@ fn next_buffer(cpu: &mut Cpu, at: u32) -> Option<Vec<[i32; 4]>> {
     scene::state(cpu, |s| {
         let buffers = s.buffers.get(&device).copied().unwrap_or(1) as usize;
         let all = s.drawn.entry(at).or_default();
+        if buffers > MOST_BUFFERS {
+            all.clear();
+        }
         let old = all.len().checked_sub(buffers).map(|i| {
             let mut gone = all.drain(..=i);
             gone.next_back().unwrap_or_default()
@@ -322,6 +367,7 @@ pub(super) fn tick(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
     }
     task::reach(cpu, 0, CALLBACK_ARGUMENTS);
+    hold(cpu, &views);
     if cpu.bus.guest_faulted() {
         return None;
     }
@@ -365,8 +411,18 @@ const V_CLEARS: usize = 6;
 const V_NEXT: usize = 7;
 const V_VIEWS: usize = 8;
 
+/// Bring in the viewports and their devices before `start` counts them.
+fn hold(cpu: &mut Cpu, views: &[(u32, u32)]) {
+    for &(at, _) in views {
+        viewport::hold(cpu, at);
+        let device = viewport::device_of(cpu, at);
+        device::hold(cpu, device);
+    }
+}
+
 fn start(cpu: &mut Cpu, clears: bool, views: Vec<(u32, u32)>) -> Option<u32> {
     task::reach(cpu, 0, CALLBACK_ARGUMENTS);
+    hold(cpu, &views);
     if cpu.bus.guest_faulted() {
         return None;
     }
@@ -2189,6 +2245,20 @@ mod tests {
             assert_eq!(cleared(h, x, y), Some(to), "{h} at {x} {y}");
         }
         assert_eq!(cleared(0.5, 20.0, 0.0), None);
+    }
+
+    /// A program that draws on without a Tick, or many groups, don't make the
+    /// list of what the next one clears longer and longer.
+    #[test]
+    fn a_ticks_rectangles_stay_few() {
+        let mut all = Vec::new();
+        for i in 0..1000 {
+            super::keep(&mut all, [32 * i, 0, 32 * i + 32, 32]);
+            super::keep(&mut all, [32 * i, 0, 32 * i + 32, 32]);
+        }
+        assert!(all.len() <= super::MOST_RECTS);
+        let ends = all.iter().fold([i32::MAX, 0], |e, r| [e[0].min(r[0]), e[1].max(r[2])]);
+        assert_eq!(ends, [0, 32000]);
     }
 
     /// user-win98se.txt has 2.0 for both on a target of 640x480, where a

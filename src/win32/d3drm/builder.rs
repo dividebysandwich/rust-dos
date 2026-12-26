@@ -333,7 +333,8 @@ pub(super) fn create(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // Each root gives its own version of the interface.
     let version = com::interface_of(cpu, dll_index(), args[0]).map_or(0, |(table, _)| table);
     let builder = Builder {
-        // The first one's has no perspective correction (faces-win98se.txt).
+        // The first one's has no perspective correction, and the third
+        // one's has (faces-win98se.txt). The second isn't in the logs.
         perspective: u32::from(version != 0),
         ..Builder::default()
     };
@@ -818,7 +819,7 @@ pub(super) fn add_faces(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(D3DRMERR_BADVALUE);
     };
     if out != 0 {
-        // The array of the new faces needs faces that are objects.
+        // The array of the new faces isn't written yet.
         let what = "MeshBuilder_AddFaces with an array of the faces";
         return crate::win32::not_written(cpu, super::DLL.name, what, com::E_NOTIMPL);
     }

@@ -1,0 +1,109 @@
+screen=00000000
+device=00000000
+viewport=00000000
+quarters of 2, 24 bit: 00000000 a texture
+  2x2 aspect 1x1 depth 4 rgb 0 bytes 1 masks ff ff ff 0 palette 2 buffer2 0
+  first row 10 00 00 00 00 00 00 00, second 00 00 00 00 00 00 00 94, color 0 ff 00 00 01, color 1 00 ff 00 01, color 2 10 00 00 a0
+  set=00000000
+  mesh f800 f800 f800 f800 f800 f800 f800 0000 0000
+  CreateTexture=00000000
+  its image f800 f800 f800 f800 f800 f800 f800 0000 0000
+quarters of 4, 24 bit: 00000000 a texture
+  4x4 aspect 1x1 depth 4 rgb 0 bytes 2 masks ff ff ff 0 palette 4 buffer2 0
+  first row 00 11 00 11 22 33 22 33, second 00 11 22 33 22 33 04 03, color 0 ff 00 00 01, color 1 00 ff 00 01, color 2 00 00 ff 01
+  set=00000000
+  mesh ffff f800 07e0 001f ffff 07e0 001f 0000 0000
+  CreateTexture=00000000
+  its image ffff f800 07e0 001f ffff 07e0 001f 0000 0000
+quarters of 16, 24 bit: 00000000 a texture
+  16x16 aspect 1x1 depth 4 rgb 0 bytes 8 masks ff ff ff 0 palette 4 buffer2 0
+  first row 00 00 00 00 11 11 11 11, second 00 00 00 00 11 11 11 11, color 0 ff 00 00 01, color 1 00 ff 00 01, color 2 00 00 ff 01
+  set=00000000
+  mesh ffff f800 07e0 001f ffff 07e0 001f 0000 0000
+  CreateTexture=00000000
+  its image ffff f800 07e0 001f ffff 07e0 001f 0000 0000
+quarters of 256, 24 bit: 00000000 a texture
+  256x256 aspect 1x1 depth 4 rgb 0 bytes 128 masks ff ff ff 0 palette 4 buffer2 0
+  first row 00 00 00 00 00 00 00 00, second 00 00 00 00 00 00 00 00, color 0 ff 00 00 01, color 1 00 ff 00 01, color 2 00 00 ff 01
+  set=00000000
+  mesh ffff f800 07e0 001f ffff 07e0 001f 0000 0000
+  CreateTexture=00000000
+  its image ffff f800 07e0 001f ffff 07e0 001f 0000 0000
+quarters of 16, 32 bit: 00000000 a texture
+  16x16 aspect 1x1 depth 4 rgb 0 bytes 8 masks ff ff ff 0 palette 4 buffer2 0
+  first row 00 00 00 00 11 11 11 11, second 00 00 00 00 11 11 11 11, color 0 ff 00 00 01, color 1 00 ff 00 01, color 2 00 00 ff 01
+  set=00000000
+  mesh ffff f800 07e0 001f ffff 07e0 001f 0000 0000
+  CreateTexture=00000000
+  its image ffff f800 07e0 001f ffff 07e0 001f 0000 0000
+quarters of 16, 4 bit: 00000000 a texture
+  16x16 aspect 1x1 depth 4 rgb 0 bytes 8 masks ff ff ff 0 palette 16 buffer2 0
+  first row 00 00 00 00 11 11 11 11, second 00 00 00 00 11 11 11 11, color 0 ff 00 00 01, color 1 00 ff 00 01, color 2 00 00 ff 01
+  set=00000000
+  mesh ffff f800 07e0 001f ffff 07e0 001f 0000 0000
+  CreateTexture=00000000
+  its image ffff f800 07e0 001f ffff 07e0 001f 0000 0000
+quarters of 4, 8 bit: 00000000 a texture
+  4x4 aspect 1x1 depth 8 rgb 0 bytes 4 masks ff ff ff 0 palette 256 buffer2 0
+  first row 00 00 01 01 00 00 01 01, second 00 00 01 01 02 02 03 03, color 0 ff 00 00 01, color 1 00 ff 00 01, color 2 00 00 ff 01
+  set=00000000
+  mesh ffff f800 07e0 001f ffff 07e0 001f 0000 0000
+  CreateTexture=00000000
+  its image ffff f800 07e0 001f ffff 07e0 001f 0000 0000
+quarters of 16, 8 bit: 00000000 a texture
+  16x16 aspect 1x1 depth 8 rgb 0 bytes 16 masks ff ff ff 0 palette 256 buffer2 0
+  first row 00 00 00 00 00 00 00 00, second 00 00 00 00 00 00 00 00, color 0 ff 00 00 01, color 1 00 ff 00 01, color 2 00 00 ff 01
+  set=00000000
+  mesh ffff f800 07e0 001f ffff 07e0 001f 0000 0000
+  CreateTexture=00000000
+  its image ffff f800 07e0 001f ffff 07e0 001f 0000 0000
+quarters of 256, 8 bit: 00000000 a texture
+  256x256 aspect 1x1 depth 8 rgb 0 bytes 256 masks ff ff ff 0 palette 256 buffer2 0
+  first row 00 00 00 00 00 00 00 00, second 00 00 00 00 00 00 00 00, color 0 ff 00 00 01, color 1 00 ff 00 01, color 2 00 00 ff 01
+  set=00000000
+  mesh ffff f800 07e0 001f ffff 07e0 001f 0000 0000
+  CreateTexture=00000000
+  its image ffff f800 07e0 001f ffff 07e0 001f 0000 0000
+quarters of 16, 24 bit: 00000000 a texture
+  16x16 aspect 1x1 depth 4 rgb 0 bytes 8 masks ff ff ff 0 palette 4 buffer2 0
+  first row 00 00 00 00 11 11 11 11, second 00 00 00 00 11 11 11 11, color 0 ff 00 00 01, color 1 00 ff 00 01, color 2 00 00 ff 01
+  CreateMeshBuilder=00000000
+  CreateFace=00000000
+  SetTexture=00000000
+  SetTextureCoordinates=00000000
+  SetTextureCoordinates=00000000
+  SetTextureCoordinates=00000000
+  SetTextureCoordinates=00000000
+  AddFace=00000000
+  face ffff f800 07e0 001f ffff 07e0 001f 0000 0000
+  CreateMesh=00000000
+  its mesh ffff f800 07e0 001f ffff 07e0 001f 0000 0000
+quarters of 256, 8 bit: 00000000 a texture
+  256x256 aspect 1x1 depth 8 rgb 0 bytes 256 masks ff ff ff 0 palette 256 buffer2 0
+  first row 00 00 00 00 00 00 00 00, second 00 00 00 00 00 00 00 00, color 0 ff 00 00 01, color 1 00 ff 00 01, color 2 00 00 ff 01
+  CreateMeshBuilder=00000000
+  CreateFace=00000000
+  SetTexture=00000000
+  SetTextureCoordinates=00000000
+  SetTextureCoordinates=00000000
+  SetTextureCoordinates=00000000
+  SetTextureCoordinates=00000000
+  AddFace=00000000
+  face ffff f800 07e0 001f ffff 07e0 001f 0000 0000
+  CreateMesh=00000000
+  its mesh ffff f800 07e0 001f ffff 07e0 001f 0000 0000
+quarters of 256, 8 bit: 00000000 a texture
+  256x256 aspect 1x1 depth 8 rgb 0 bytes 256 masks ff ff ff 0 palette 256 buffer2 0
+  first row 00 00 00 00 00 00 00 00, second 00 00 00 00 00 00 00 00, color 0 ff 00 00 01, color 1 00 ff 00 01, color 2 00 00 ff 01
+  CreateMeshBuilder=00000000
+  CreateFace=00000000
+  AddFace=00000000
+  SetTexture=00000000
+  SetTextureCoordinates=00000000
+  SetTextureCoordinates=00000000
+  SetTextureCoordinates=00000000
+  SetTextureCoordinates=00000000
+  face, late ffff f800 07e0 001f ffff 07e0 001f 0000 0000
+  CreateMesh=00000000
+  its mesh ffff f800 07e0 001f ffff 07e0 001f 0000 0000
+done

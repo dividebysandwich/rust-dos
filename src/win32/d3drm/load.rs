@@ -146,10 +146,12 @@ fn bitmap(bytes: &[u8]) -> Result<Picture, u32> {
             })
         }
         24 | 32 => {
-            let bytes = bits as usize / 8;
+            // Windows doesn't skip what fills up a line to 4 bytes, so a
+            // picture whose width isn't a multiple of 4 comes out slanted
+            // (upright-win98se.txt).
             let colors = pixels
-                .chunks_exact(line)
-                .flat_map(|line| line.chunks_exact(bytes).take(width as usize))
+                .chunks_exact(bits as usize / 8)
+                .take((width * height) as usize)
                 .map(|c| [c[2], c[1], c[0]]);
             Ok(of_colors([width, height], colors))
         }
@@ -272,12 +274,13 @@ mod tests {
         assert_eq!((picture.depth, picture.pitch), (4, 4));
         assert_eq!(picture.palette.len(), 16);
 
-        // Three bytes a pixel, blue first, and the second line's padding.
+        // Three bytes a pixel, blue first. What fills up the first line is
+        // taken for the start of the second one.
         let lines = [0xF0, 0x41, 0x42, 0, 0xF1, 0x41, 0x42, 0];
         let picture = read(&file(1, 2, 24, &lines)).unwrap();
         assert_eq!((picture.depth, picture.pitch), (4, 1));
         assert_eq!(picture.pixels, [0, 1]);
-        let colors = [[0x42, 0x41, 0xF0, 1], [0x42, 0x41, 0xF1, 1]];
+        let colors = [[0x42, 0x41, 0xF0, 1], [0x41, 0xF1, 0, 1]];
         assert_eq!(picture.palette, colors);
 
         assert_eq!(read(&file(1, -1, 8, &[0; 4])), Err(BAD_TYPE));

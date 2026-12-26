@@ -641,7 +641,7 @@ pub(super) fn force_update(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if x1 > x2 || y1 > y2 || x2 > w || y2 > h {
         return Some(BAD_VALUE);
     }
-    super::render::touch(cpu, at, [x1, y1, x2, y2].map(|v| v as i32));
+    super::render::touch_next(cpu, at, [x1, y1, x2, y2].map(|v| v as i32));
     Some(0)
 }
 
@@ -748,7 +748,8 @@ pub(super) fn immediate(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// Take the immediate mode viewport of `at` from its device and give it up.
 fn drop_immediate(cpu: &mut Cpu, at: u32) {
     if let Some(made) = super::scene::state(cpu, |s| s.immediate.remove(&at)) {
-        d3d::viewport::take_from_device(cpu, made);
+        let device = d3d::viewport::device(cpu, made);
+        d3d::viewport::take_from_device(cpu, made, device);
         let held = ddraw::iface(cpu, made, ddraw::V_VIEWPORT1);
         ddraw::release(cpu, held);
     }

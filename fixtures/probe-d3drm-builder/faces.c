@@ -160,6 +160,8 @@ static void added(void) {
   LOG("without corners=%08lx", ADD_FACE(o, e)); inside(o3);
   corners(e, one, 2);
   tell("two corners in there", e); inside(o3); mesh_of(o3);
+  corners(e, one + 6, 1);
+  tell("and a third", e); inside(o3); mesh_of(o3);
   corners(f, one, 3); IDirect3DRMFace_SetColorRGB(f, 1, 0, 0);
   corners(g, two, 3); IDirect3DRMFace_SetColorRGB(g, 0, 1, 0);
   corners(h, up, 3); IDirect3DRMFace_SetColorRGB(h, 1, 0, 0);

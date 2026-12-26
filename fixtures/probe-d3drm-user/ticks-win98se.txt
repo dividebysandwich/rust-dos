@@ -100,6 +100,16 @@ SetBufferCount=00000000
 3 buffers, at 2: (192,192)-(480,288) row 192 352 416 480 column 192 288
 3 buffers, at 3: (256,192)-(544,288) row 256 416 480 544 column 192 288
 SetBufferCount=00000000
+2 buffers, in the middle: (0,0)-(640,480) row 0 640 column 0 480
+2 buffers, in the middle: (288,192)-(480,288) row 288 480 column 192 288
+2 buffers, in the middle: (256,192)-(416,288) row 256 416 column 192 288
+2 buffers, in the middle: (256,192)-(416,288) row 256 416 column 192 288
+ForceUpdate=00000000
+2 buffers, after ForceUpdate of a part: (0,0)-(416,288) row column
+2 buffers, after ForceUpdate of a part: (256,192)-(416,288) row 256 416 column 192 288
+2 buffers, after ForceUpdate of a part: (256,192)-(416,288) row 256 416 column 192 288
+2 buffers, after ForceUpdate of a part: (256,192)-(416,288) row 256 416 column 192 288
+SetBufferCount=00000000
 in the middle: (0,0)-(640,480) row 0 640 column 0 480
 again: (256,192)-(416,288) row 256 416 column 192 288
 ForceUpdate=00000000

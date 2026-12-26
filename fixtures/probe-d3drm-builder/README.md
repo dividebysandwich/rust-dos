@@ -243,6 +243,8 @@ On the built-in Windows `builder.exe`, `unlit.exe`, `again.exe`, `odd.exe`,
   same.
 - A texture is only loaded through the program's function. Without one,
   Windows reads `one.bmp`, and rust-dos logs that it doesn't.
+- GetBox of a builder that has faces but no points gives zeros. On Windows
+  its lower corner is 1e30 and its upper one -1e30.
 - GetVertexIndex and GetTextureCoordinateIndex give the number of the corner
   in a face without a builder.
 - Windows holds a reference of a texture or a material for each face, and

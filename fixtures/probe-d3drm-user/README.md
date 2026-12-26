@@ -16,8 +16,9 @@ i686-w64-mingw32-gcc-win32 -O1 -ffloat-store -mwindows -o "$build/user.exe" user
 rust-dos-lock shared --name user-probe -- python "$root/tools/guest_probe.py" --kind windows --image $image --86box $box --set Video.gfxcard=voodoo3_3k_pci --put "$build/user.exe=C:\USERV.EXE" --run 'C:\USERV.EXE' --log 'C:\USER.TXT' --done done --work $work --out "$build/user.txt"
 ```
 
-`states.c`, `changes.c` and `ticks.c` are built and run in the same way,
-with the logs `C:\STATES.TXT`, `C:\CHANGES.TXT` and `C:\TICKS.TXT`.
+`states.c`, `changes.c`, `ticks.c` and `upright.c` are built and run in the
+same way, with the logs `C:\STATES.TXT`, `C:\CHANGES.TXT`, `C:\TICKS.TXT`
+and `C:\UPRIGHT.TXT`.
 `changes-win98se.txt` ends in the last case of its probe, a Render of the
 scene from the function of a visual in it: Windows didn't go on after that,
 in two runs. With `-DBUILTIN`, `user.c` leaves out AddUpdateCallback, which
@@ -84,6 +85,12 @@ LoadTexture:
   colors come: with 4 bits a pixel up to 16 colors, the first one in the low
   half, and with 8 up to 256. With more they get 32 bits: blue, green, red
   and 255.
+- In a bitmap of 24 bits, the bytes that fill up a line to a multiple of 4
+  count as the start of the next line (`upright-win98se.txt`). So one whose
+  width isn't a multiple of 4 comes out slanted.
+- The first line of an image is drawn where the second texture coordinate is
+  0, on a mesh as well as on a face. That is the lowest line of a bitmap, so
+  LoadTexture's bitmaps are upside down where a program counts from the top.
 - An image of 4 bits is drawn with the pixel in the low half of a byte
   first, also that of a bitmap, where it is the second one.
 - The texture's name is the file's as it was given. Loading it again reads
@@ -107,7 +114,8 @@ before there is a device it ends in a fault. What it clears is in
   first two Ticks clear everything. With 3 it is the third one back. The
   second Tick after SetBufferCount(3) cleared a part that an older one had
   left.
-- After ForceUpdate of a part, that part too.
+- After ForceUpdate of a part, the next Tick clears that part too, also
+  with 2 buffers, and the ones after it don't.
 
 ## What rust-dos does
 

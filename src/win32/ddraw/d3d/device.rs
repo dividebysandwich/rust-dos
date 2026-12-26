@@ -1074,7 +1074,7 @@ pub fn delete_viewport(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if !d.viewports.iter().any(|v| v.0 == vid) {
         return Some(DDERR_INVALIDPARAMS);
     }
-    super::viewport::take_from_device(cpu, vid);
+    super::viewport::take_from_device(cpu, vid, id);
     Some(D3D_OK)
 }
 
