@@ -2761,9 +2761,9 @@ pub const FIXES: &[Fix] = &[
         name: "bad-mojo-win31-ticks",
         game: "Bad Mojo",
         reason: "its films end when QuickTime's work, which a multimedia timer starts every \
-                 35 ms, finds a WM_TIMER of the game waiting: its timer of 50 ms, counted from \
-                 when each message is taken, can miss the other for ever, where Windows 3.1's \
-                 ticks of 54.925 ms soon meet it, so the screen stays black",
+                 35 ms, finds a WM_TIMER of the game waiting: the two can miss each other for \
+                 ever, as on Windows 98 SE, whose ticks are 55 ms apart, so the screen stays \
+                 black, where Windows 3.1's ticks of 54.925 ms soon meet the other timer",
         kind: Kind::Shims {
             program: "BADMOJO.EXE",
             size: 511_760,

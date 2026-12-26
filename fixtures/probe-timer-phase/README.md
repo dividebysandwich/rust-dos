@@ -47,37 +47,50 @@ such service, so there the Win16 program counts whole milliseconds.
 
 ## Results
 
-- **timeSetEvent's calls come at a fixed place in a millisecond**, in
-  both kinds of program and wherever in its millisecond the timer was
-  set. In the call timeGetTime has moved on by the delay exactly (1, 10
-  and 35 ms), on Windows 98 SE after `timeBeginPeriod(1)`.
-  - On Windows for Workgroups 3.11 the call comes as that millisecond
-    starts: 10.02 ms after a step for a delay of 10 ms.
-  - On Windows 98 SE it comes as that millisecond ends, 0.12 or 0.13 ms
-    before timeGetTime's next step: 10.87 or 10.88 ms after a step.
-- Without `timeBeginPeriod(1)`, Windows 98 SE looks at its timers every 5
-  ms: a delay of 10 ms takes 14, one of 35 takes 39, and a periodic timer
-  of 1 ms makes five calls at once every 5 ms. rust-dos's clocks always
-  move on by 1 ms (`../probe-tick-steps`, #3704), so its timers go by
-  the milliseconds of `timeBeginPeriod(1)`. On 3.11 the resolution given
-  to timeSetEvent does the same: with 0 or 10 instead of 1, a delay of 10
-  ms took 18.
-- A periodic timer of 35 ms keeps its period on both, whatever its first
-  call waited for.
-- **WM_TIMER comes at ticks**, 55 ms apart on Windows 98 SE and 54.925 on
-  3.11, as `../probe-window-timers` and `../probe-win16-ticks` found. On
-  98 SE they too come just before timeGetTime's step, by 0.06 to 0.08 ms,
-  so a multimedia call due with one goes first.
+After `timeBeginPeriod(1)`:
+
+- **In a timeSetEvent call, timeGetTime has moved on by the delay** (1, 10
+  and 35 ms), on both systems, in both kinds of program and wherever in
+  its millisecond the timer was set. One reading of the 60 on Windows 98
+  SE was 3 instead of 1.
+- **On Windows for Workgroups 3.11 the call comes as that millisecond
+  starts**: 10.02 ms after a step for a delay of 10 ms.
+- **On Windows 98 SE it comes as that millisecond ends**, 0.12 or 0.13 ms
+  before timeGetTime's next step: 10.87 or 10.88 ms after a step. A few
+  calls came some milliseconds late.
+- A periodic timer keeps its period on both, whatever its first call
+  waited for.
+
+Without it:
+
+- Windows 98 SE looks at its timers every 5 ms: a delay of 10 ms, set just
+  after a step, takes 14, one of 35 takes 39, and a periodic timer of 1 ms
+  makes five calls at once every 5 ms.
+- On 3.11 a timer with the resolution 1 comes some 0.1 to 0.3 ms from the
+  start of the millisecond, and one of 10 ms with the resolution 0 or 10
+  takes 18.
+- rust-dos's clocks always move on by 1 ms (`../probe-tick-steps`, #3704),
+  so its timers always go by the milliseconds of `timeBeginPeriod(1)`.
+
+Window timers:
+
+- **WM_TIMER comes at ticks**, 55 ms apart on Windows 98 SE, 0.06 to 0.08
+  ms before timeGetTime's step. On 3.11 the ticks are 54.925 ms apart
+  (`../probe-win16-ticks`). The log's steps of 54.00 ms there are the
+  clock's fault: VTD's and timeGetTime lose some 0.9 ms a tick while no
+  multimedia timer runs, as the 146 timers in 8 s show.
 - **A WM_TIMER is often waiting when the message that a multimedia
   timer's call posted is taken**, in the 16-bit program: with a timer of
   50 ms and a chain of 35, 22 times in 8 s on Windows 98 SE and 4 times
-  on 3.11. Both came due at once, and the call ran first.
-- That depends on the two periods. After `timeBeginPeriod(1)`, the chain
-  of 35 ms and Windows 98 SE's ticks of 55 meet only when they start a
-  multiple of 5 ms apart, and in the run here they never did. On 3.11 the
-  ticks of 54.925 ms move against the milliseconds, so the two meet every
-  few seconds however they start. Bad Mojo was made for that, so its game
-  fix gives it 3.11's ticks (`bad-mojo-win31-ticks`).
-- The 32-bit program's chains show nothing ("0 taken"): its timer's
-  function runs on a thread of its own, and what it posts to no window
-  goes to that thread.
+  on 3.11. So the call is made before the program can take a WM_TIMER due
+  with it.
+- That depends on the two periods. After `timeBeginPeriod(1)`, which
+  QuickTime asks for in Bad Mojo, the chain of 35 ms and Windows 98 SE's
+  ticks of 55 meet only when they start a multiple of 5 ms apart, and in
+  the run here they never did in 8 s. On 3.11 the ticks of 54.925 ms move
+  against the milliseconds, so the two met 3 times. That is why the game
+  fix `bad-mojo-win31-ticks` gives the game 3.11's ticks.
+- The 32-bit program's chains show nothing on Windows 98 SE ("0 taken"):
+  PostMessage succeeded in the timer's function, but the program never
+  got the message. Why isn't known, so nothing here shows the order of a
+  call and a WM_TIMER in a 32-bit program. Event timers weren't tried.

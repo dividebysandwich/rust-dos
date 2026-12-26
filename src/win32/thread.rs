@@ -655,9 +655,11 @@ fn next_ready(win32: &Win32, after: Option<At>) -> Option<At> {
 }
 
 /// The thread that runs after the idle loop: of those that can, the first
-/// in order of the highest priority, as on Windows. The multimedia thread
-/// so makes a timer's call before a thread that the same millisecond woke
-/// takes its WM_TIMER (fixtures/probe-timer-phase).
+/// in order of the highest priority, as Microsoft's "Scheduling
+/// Priorities" says ("the system assigns time slices in a round-robin
+/// fashion to all threads with the highest priority"). So the multimedia
+/// thread makes a timer's call before a thread that the same moment woke
+/// takes its WM_TIMER.
 fn first_ready(win32: &Win32) -> Option<At> {
     let first = next_ready(win32, None)?;
     let mine = win32.processes[first.0].threads[first.1].priority;

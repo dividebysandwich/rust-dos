@@ -251,23 +251,27 @@ pub fn time_set_event16(cpu: &mut Cpu, args: &[u32], tid: u32) -> Option<u32> {
 /// The highest id a timer has: ids are 1 to FFFFh.
 const ID_MAX: u32 = 0xFFFF;
 
-/// How long before a millisecond starts Windows 98 SE makes a timer's
-/// call, in microseconds: timeGetTime moves on only after the calls.
+/// How long before timeGetTime's next step Windows 98 SE makes a timer's
+/// call, in microseconds: 120 to 130 on the probe's machine.
 const BEFORE_STEP: u64 = 130;
 
 /// When a timer of `delay` milliseconds set at `now` (microseconds of the
 /// machine's clock) is first due. In its call timeGetTime has moved on by
-/// `delay`, wherever in its own millisecond the timer was set
-/// (fixtures/probe-timer-phase):
+/// `delay`, wherever in its own millisecond the timer was set. After
+/// timeBeginPeriod(1) (fixtures/probe-timer-phase) the call comes
 ///
-/// - on Windows 98 SE after timeBeginPeriod(1), at the end of that
-///   millisecond, just before timeGetTime's next step;
+/// - on Windows 98 SE at the end of that millisecond, just before
+///   timeGetTime's next step;
 /// - on Windows for Workgroups 3.11 (`win31`, a task with the shim
-///   `Win31Ticks`), as that millisecond starts, so up to 1 ms before the
+///   `Win31Ticks`) as that millisecond starts, so up to 1 ms before the
 ///   delay is over.
 ///
-/// 3.1's window timers come as a millisecond starts too, so now and then
-/// both are due at once. Bad Mojo needs that: its films end when
+/// Without timeBeginPeriod(1), and with a coarse resolution on 3.11, the
+/// calls come later there. Here every timer goes by single milliseconds.
+///
+/// rust-dos counts 3.1's ticks from a whole millisecond
+/// (`idle::win31_tick_start`), so such a task's window timers and these
+/// are due at once now and then. Bad Mojo needs that: its films end when
 /// QuickTime's work, which such a timer starts, finds a WM_TIMER waiting.
 fn first_due(now: u64, delay: u32, win31: bool) -> u64 {
     let start = (now / 1000 + u64::from(delay)) * 1000;

@@ -1532,8 +1532,8 @@ fn a_timers_function_is_called_by_its_task() {
 /// on Windows for Workgroups 3.11 (fixtures/probe-timer-phase), whose
 /// ticks the program gets. Bad Mojo's films never ended without that. A
 /// call each millisecond posts 401h, and a timer of 10 ms comes at every
-/// tick, 55 ms apart. The exit code is how often a WM_TIMER waited as the
-/// program had taken 401h, by the tenth.
+/// tick, 54.925 ms apart. The exit code is how often a WM_TIMER waited as
+/// the program had taken 401h, by the tenth.
 #[test]
 fn a_multimedia_timers_message_comes_before_a_wm_timer_due_with_it() {
     const MESSAGE: u16 = MSG + 2;
