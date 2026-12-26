@@ -81,47 +81,50 @@ pub fn view_map(cpu: &mut Cpu, id: u32) -> Option<ViewMap> {
     })
 }
 
-/// The viewport of Retained Mode for the part `area` of the target of the
-/// device `device`: the viewport `old`, or a new one on the device if that
-/// is gone. Its id. The scales and the most of y are what Windows 98 SE
-/// gives it (fixtures/probe-d3drm-user).
-pub fn of_area(cpu: &mut Cpu, device: u32, old: u32, area: [u32; 4]) -> u32 {
-    let there = get(cpu, old).is_some_and(|v| v.device == device);
-    let id = if there {
-        old
-    } else {
-        let owner = super::super::state(cpu).object(device).map_or(0, |o| o.owner);
-        let made = super::D3dObject {
-            viewport: Some(Viewport {
-                version: 1,
-                device,
-                ..Viewport::default()
-            }),
-            ..super::D3dObject::default()
-        };
-        let object = super::super::Object {
-            owner,
-            d3d: Some(made),
-            ..super::super::Object::default()
-        };
-        let id = super::super::add_object(cpu, object);
-        let iface = super::super::iface(cpu, id, super::super::V_VIEWPORT1);
-        super::super::add_ref(cpu, iface);
-        if let Some(d) = super::device::get(cpu, device) {
-            d.viewports.push((id, iface));
-        }
-        id
+/// Whether the viewport `id` is on the device `device`.
+pub fn is_on(cpu: &mut Cpu, id: u32, device: u32) -> bool {
+    get(cpu, id).is_some_and(|v| v.device == device)
+}
+
+/// A new viewport on the device `device`, for Retained Mode. Its id.
+pub fn add_to(cpu: &mut Cpu, device: u32) -> u32 {
+    let owner = super::super::state(cpu).object(device).map_or(0, |o| o.owner);
+    let made = super::D3dObject {
+        viewport: Some(Viewport {
+            version: 1,
+            device,
+            ..Viewport::default()
+        }),
+        ..super::D3dObject::default()
     };
+    let object = super::super::Object {
+        owner,
+        d3d: Some(made),
+        ..super::super::Object::default()
+    };
+    let id = super::super::add_object(cpu, object);
+    let iface = super::super::iface(cpu, id, super::super::V_VIEWPORT1);
+    super::super::add_ref(cpu, iface);
+    if let Some(d) = super::device::get(cpu, device) {
+        d.viewports.push((id, iface));
+    }
+    id
+}
+
+/// Give the viewport `id` the part `area` of its target, whose longer side
+/// goes from -1 to 1, and the other from -`most` to `most`. These are the
+/// numbers Windows 98 SE gives Retained Mode's
+/// (fixtures/probe-d3drm-user).
+pub fn set_area(cpu: &mut Cpu, id: u32, area: [u32; 4], most: [f32; 2]) {
     let [x, y, width, height] = area;
-    let half = (width as f32 / 2.0).to_bits();
-    let most = height as f32 / width.max(1) as f32;
+    let half = (width.max(height) as f32 / 2.0).to_bits();
+    let [most_x, most_y] = most.map(f32::to_bits);
     if let Some(v) = get(cpu, id) {
         let (one, zero) = (1.0f32.to_bits(), 0.0f32.to_bits());
-        v.data = [x, y, width, height, half, half, one, most.to_bits(), zero, one];
+        v.data = [x, y, width, height, half, half, most_x, most_y, zero, one];
         v.v2 = false;
         v.set = true;
     }
-    id
 }
 
 /// Take the viewport `id` from its device, which gives its reference up.

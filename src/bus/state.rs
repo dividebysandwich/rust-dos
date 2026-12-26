@@ -1794,7 +1794,7 @@ mod tests {
         (249, 0xA8FA_8E9A_1395_1740), // when a window timer's seen message is new again
         (250, 0xF7C2_B0ED_08EA_9A2E), // the window that was active before
         (251, 0x8E1F_5527_20A8_8031), // the memory of Win16's cursors
-        (253, 0xFCA9_F0F7_01A9_9AFD), // Retained Mode's user visuals and loaded textures
+        (253, 0xB2DF_629E_12D9_BC9B), // Retained Mode's user visuals and loaded textures
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

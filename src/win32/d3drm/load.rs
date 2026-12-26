@@ -18,7 +18,8 @@ const FROM_FILE: u8 = 1;
 #[derive(Debug, PartialEq)]
 struct Picture {
     size: [u32; 2],
-    /// Bits a pixel, always with a palette.
+    /// Bits a pixel. They are blue, green, red and 255 with 32, and else a
+    /// place in the palette.
     depth: u32,
     pitch: u32,
     palette: Vec<Color>,
@@ -54,19 +55,24 @@ pub(super) fn texture(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let at = |place: usize| block + place as u32;
     let [colors, pixels] = [visual::IMAGE_SIZE, visual::IMAGE_SIZE + palette].map(at);
     let [width, height] = picture.size;
+    let colored = picture.palette.is_empty();
+    let masks = match colored {
+        true => [0xff_0000, 0xff00, 0xff],
+        false => [0xff; 3],
+    };
     let words = [
         width,
         height,
         1,
         1,
         picture.depth,
-        0,
+        colored as u32,
         picture.pitch,
         pixels,
         0,
-        0xff,
-        0xff,
-        0xff,
+        masks[0],
+        masks[1],
+        masks[2],
         0,
         picture.palette.len() as u32,
         colors,
@@ -102,7 +108,7 @@ fn read(bytes: &[u8]) -> Result<Picture, u32> {
 
 /// A bitmap keeps the order of its lines, the lowest one first. One of 4 or
 /// 8 bits keeps its bytes too, padding included, though the image says that
-/// a line has none. One of 24 or 32 bits gets a palette.
+/// a line has none. For one of 24 or 32 bits see `of_colors`.
 fn bitmap(bytes: &[u8]) -> Result<Picture, u32> {
     let word = |at: usize| -> Result<u32, u32> {
         let word = bytes.get(at..at + 4).ok_or(BAD_FILE)?;
@@ -145,14 +151,7 @@ fn bitmap(bytes: &[u8]) -> Result<Picture, u32> {
                 .chunks_exact(line)
                 .flat_map(|line| line.chunks_exact(bytes).take(width as usize))
                 .map(|c| [c[2], c[1], c[0]]);
-            let (palette, pixels) = indexed(colors);
-            Ok(Picture {
-                size: [width, height],
-                depth: 8,
-                pitch: width,
-                palette,
-                pixels,
-            })
+            Ok(of_colors([width, height], colors))
         }
         _ => Err(BAD_FILE),
     }
@@ -161,8 +160,7 @@ fn bitmap(bytes: &[u8]) -> Result<Picture, u32> {
 /// The longest side that is read.
 const MOST: u32 = 4096;
 
-/// A PPM file of bytes ("P6"). With 16 colors or fewer it takes 4 bits a
-/// pixel, the first one in the low half.
+/// A PPM file of bytes ("P6").
 fn ppm(bytes: &[u8]) -> Option<Picture> {
     let mut at = 2;
     let mut number = || {
@@ -185,49 +183,60 @@ fn ppm(bytes: &[u8]) -> Option<Picture> {
     }
     let size = 3 * width as usize * height as usize;
     let colors = bytes.get(at + 1..)?.get(..size)?;
-    let (mut palette, mut pixels) = indexed(colors.chunks_exact(3).map(|c| [c[0], c[1], c[2]]));
+    let colors = colors.chunks_exact(3).map(|c| [c[0], c[1], c[2]]);
+    Some(of_colors([width, height], colors))
+}
+
+/// The picture of these colors, line after line. Up to 256 of them make a
+/// palette, in the order they come: 16 or fewer take 4 bits a pixel, the
+/// first one in the low half. With more, each pixel is its own color.
+fn of_colors(size: [u32; 2], colors: impl Iterator<Item = [u8; 3]> + Clone) -> Picture {
+    let width = size[0];
+    let Some((palette, mut pixels)) = indexed(colors.clone()) else {
+        return Picture {
+            size,
+            depth: 32,
+            pitch: 4 * width,
+            palette: Vec::new(),
+            pixels: colors.flat_map(|[r, g, b]| [b, g, r, 0xff]).collect(),
+        };
+    };
     let few = palette.len() <= 16;
     if few {
-        let used = palette.len();
         pixels = pixels
             .chunks_exact(width as usize)
             .flat_map(|line| line.chunks(2))
             .map(|two| two[0] | two.get(1).map_or(0, |next| next << 4))
             .collect();
-        palette.truncate(used);
     }
-    Some(Picture {
-        size: [width, height],
+    Picture {
+        size,
         depth: if few { 4 } else { 8 },
         pitch: if few { width.div_ceil(2) } else { width },
         palette,
         pixels,
-    })
+    }
 }
 
 /// The palette of `colors` in the order they come, and each one's place
-/// there. After 256 of them the nearest one stands for another. What Windows
-/// does then isn't in the log.
-fn indexed(colors: impl Iterator<Item = [u8; 3]>) -> (Vec<Color>, Vec<u8>) {
+/// there. None with more than 256.
+fn indexed(colors: impl Iterator<Item = [u8; 3]>) -> Option<(Vec<Color>, Vec<u8>)> {
     let mut palette: Vec<Color> = Vec::new();
     let mut known = std::collections::HashMap::new();
-    let pixels = colors.map(|color| {
-        *known.entry(color).or_insert_with(|| {
-            let [r, g, b] = color;
-            if palette.len() < 256 {
-                palette.push([r, g, b, FROM_FILE]);
-                return (palette.len() - 1) as u8;
+    let mut pixels = Vec::new();
+    for color in colors {
+        let next = palette.len();
+        let index = *known.entry(color).or_insert(next);
+        if index == next {
+            if next == 256 {
+                return None;
             }
-            let far = |c: &Color| {
-                let part = |i: usize| i32::from(c[i]).abs_diff(i32::from(color[i])).pow(2);
-                part(0) + part(1) + part(2)
-            };
-            let nearest = (0..256).min_by_key(|&i| far(&palette[i]));
-            nearest.unwrap_or(0) as u8
-        })
-    });
-    let pixels = pixels.collect();
-    (palette, pixels)
+            let [r, g, b] = color;
+            palette.push([r, g, b, FROM_FILE]);
+        }
+        pixels.push(index as u8);
+    }
+    Some((palette, pixels))
 }
 
 #[cfg(test)]
@@ -266,7 +275,7 @@ mod tests {
         // Three bytes a pixel, blue first, and the second line's padding.
         let lines = [0xF0, 0x41, 0x42, 0, 0xF1, 0x41, 0x42, 0];
         let picture = read(&file(1, 2, 24, &lines)).unwrap();
-        assert_eq!((picture.depth, picture.pitch), (8, 1));
+        assert_eq!((picture.depth, picture.pitch), (4, 1));
         assert_eq!(picture.pixels, [0, 1]);
         let colors = [[0x42, 0x41, 0xF0, 1], [0x42, 0x41, 0xF1, 1]];
         assert_eq!(picture.palette, colors);
@@ -276,6 +285,30 @@ mod tests {
             assert_eq!(read(&file(1, 1, bits, &[0; 4])), Err(BAD_FILE));
         }
         assert_eq!(read(b"nothing known"), Err(BAD_FILE));
+    }
+
+    /// changes-win98se.txt in fixtures/probe-d3drm-user, the pictures of 1
+    /// to 1024 colors.
+    #[test]
+    fn the_number_of_colors_decides_the_depth() {
+        for (count, depth) in [(1, 4), (16, 4), (17, 8), (256, 8), (257, 32), (1024, 32)] {
+            let mut file = b"P6\n32 32\n255\n".to_vec();
+            file.extend((0..1024u32).flat_map(|i| {
+                let c = i % count;
+                [(c * 7) as u8, c as u8, (c >> 8) as u8]
+            }));
+            let picture = read(&file).unwrap();
+            assert_eq!(
+                (picture.depth, picture.pitch),
+                (depth, 4 * depth),
+                "{count}"
+            );
+            let colors = if count > 256 { 0 } else { count as usize };
+            assert_eq!(picture.palette.len(), colors, "{count}");
+            if count > 256 {
+                assert_eq!(picture.pixels[..8], [0, 0, 0, 255, 0, 1, 7, 255]);
+            }
+        }
     }
 
     #[test]

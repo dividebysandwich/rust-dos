@@ -8137,6 +8137,87 @@ fn retained_user_visuals_are_called_in_turn_like_windows() {
     assert_eq!(area, expected, "{area:X?}");
 }
 
+/// Windows 98 SE, changes-win98se.txt in fixtures/probe-d3drm-user: Render
+/// goes through a frame's visuals by their number, so the mesh after one
+/// that takes itself away isn't drawn in this Render, but it is in the next
+/// one. A value of 1 from RENDER is no error. An error ends the Render,
+/// without the meshes and visuals after it.
+#[test]
+fn retained_user_visuals_change_the_scene_like_windows() {
+    const FIRST: u32 = 0x70;
+    const SECOND: u32 = 0x74;
+    const ANSWER: u32 = 0x78;
+    const COUNT: u32 = 0x80;
+    const SEEN: u32 = 0x84;
+    const FUNCTION: u32 = 0x88;
+    const SEEN_NEXT: u32 = 0x8c;
+    const LOG: u32 = 0xb00;
+    const DELETE_VISUAL: u32 = 41;
+    let mut count = 0;
+    let (exe, base) = retained_program(|a, l, c| {
+        // int function(visual, arg, reason, device, viewport), in cdecl.
+        let mut function = a.create_label();
+        let mut after = a.create_label();
+        let mut yes = a.create_label();
+        let mut second = a.create_label();
+        a.jmp(after)?;
+        a.set_label(&mut function)?;
+        a.mov(ecx, dword_ptr(l.at(COUNT)))?;
+        a.mov(edx, dword_ptr(esp + 8))?;
+        a.shl(edx, 4)?;
+        a.or(edx, dword_ptr(esp + 12))?;
+        a.mov(dword_ptr(ecx * 4 + l.at(LOG)), edx)?;
+        a.inc(dword_ptr(l.at(COUNT)))?;
+        a.cmp(dword_ptr(esp + 12), 0)?;
+        a.je(yes)?;
+        a.cmp(dword_ptr(esp + 8), 1)?;
+        a.jne(second)?;
+        // IDirect3DRMFrame::DeleteVisual(this visual).
+        a.push(dword_ptr(esp + 4))?;
+        a.mov(eax, dword_ptr(l.at(RM_SCENE)))?;
+        a.push(eax)?;
+        a.mov(eax, dword_ptr(eax))?;
+        a.call(dword_ptr(eax + 4 * DELETE_VISUAL))?;
+        a.set_label(&mut yes)?;
+        a.mov(eax, 1)?;
+        a.ret()?;
+        a.set_label(&mut second)?;
+        a.mov(eax, dword_ptr(l.at(ANSWER)))?;
+        a.ret()?;
+        a.set_label(&mut after)?;
+        a.lea(esi, dword_ptr(function))?;
+        a.mov(dword_ptr(l.at(FUNCTION)), esi)?;
+
+        retained_scene(a, l, c)?;
+        c.com(a, l, RM_SCENE, DELETE_VISUAL, &[Arg::Val(RM_MESH)])?;
+        for (arg, out) in [(1, FIRST), (2, SECOND)] {
+            let args = [Arg::Val(FUNCTION), Arg::I(arg), Arg::At(out)];
+            c.com(a, l, ROOT2, 22, &args)?;
+        }
+        for visual in [FIRST, RM_MESH, SECOND, SECOND] {
+            c.com(a, l, RM_SCENE, 18, &[Arg::Val(visual)])?;
+        }
+        retained_lamp(a, l, c, 0)?;
+        a.mov(dword_ptr(l.at(ANSWER)), 1)?;
+        retained_look(a, l, c, SEEN)?;
+        a.mov(dword_ptr(l.at(ANSWER)), 0x8000_4005u32)?;
+        retained_look(a, l, c, SEEN_NEXT)?;
+        count = c.next;
+        Ok(())
+    });
+    let mut cpu = machine("retained_user_changes", exe);
+    run_until_done(&mut cpu, base);
+    let r = &results(&cpu, base, count)[10..];
+    assert!(r.iter().all(|&r| r == 0), "{r:X?}");
+    let calls: Vec<u32> = (0..peek(&cpu, base + COUNT))
+        .map(|i| peek(&cpu, base + LOG + 4 * i))
+        .collect();
+    let first = [0x10, 0x11, 0x20, 0x21, 0x20, 0x21];
+    assert_eq!(calls, [&first[..], &[0x20, 0x21]].concat(), "{calls:X?}");
+    assert_eq!(peek(&cpu, base + SEEN), 0);
+    assert_eq!(peek(&cpu, base + SEEN_NEXT), 0xffff);
+}
+
 // Windows 98 SE, fixtures/probe-d3drm-objects/shine-win98se.txt, "diffuse
 // alone": ten point lights turn a group of a tenth of white nearly white.
 // They don't stop at the group's own color, as ambient ones do.

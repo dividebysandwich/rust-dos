@@ -713,7 +713,8 @@ pub(super) fn device_of(cpu: &mut Cpu, at: u32) -> u32 {
 
 /// GetDirect3DViewport(out): the immediate mode viewport with the same part
 /// of the target, for the program's own drawing. It is made the first time
-/// that one is asked for, and stays with the device.
+/// that one is asked for, and stays with the device. What the program sets
+/// in it counts until the next Render (`renew`).
 pub(super) fn immediate(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some((_, at)) = object(cpu, args[0]) else {
         return Some(D3DRMERR_BADVALUE);
@@ -725,9 +726,25 @@ pub(super) fn immediate(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(BAD_VALUE);
     };
     let old = super::scene::state(cpu, |s| s.immediate.get(&at).copied());
-    let made = d3d::viewport::of_area(cpu, view.device, old.unwrap_or(0), view.area);
-    super::scene::state(cpu, |s| s.immediate.insert(at, made));
+    let made = match old.filter(|&old| d3d::viewport::is_on(cpu, old, view.device)) {
+        Some(old) => old,
+        None => {
+            let made = d3d::viewport::add_to(cpu, view.device);
+            d3d::viewport::set_area(cpu, made, view.area, view.most());
+            super::scene::state(cpu, |s| s.immediate.insert(at, made));
+            made
+        }
+    };
     Some(ddraw::give(cpu, made, ddraw::V_VIEWPORT1, args[1]))
+}
+
+/// A Render of the viewport `at` brings its immediate mode viewport up to
+/// date.
+pub(super) fn renew(cpu: &mut Cpu, at: u32, view: &super::render::View) {
+    let made = super::scene::state(cpu, |s| s.immediate.get(&at).copied());
+    if let Some(made) = made.filter(|&made| d3d::viewport::is_on(cpu, made, view.device)) {
+        d3d::viewport::set_area(cpu, made, view.area, view.most());
+    }
 }
 
 /// The block of a viewport's camera.

@@ -70,9 +70,9 @@ pub(in crate::win32) struct State {
     /// The textures read from files: the block with the image, and the
     /// name.
     pub(super) loaded: Since<USERS_SAVED, BTreeMap<u32, (u32, Vec<u8>)>>,
-    /// What a viewport's Render puts back at its end, while it calls the
-    /// program's functions.
-    pub(super) drawing: Since<USERS_SAVED, BTreeMap<u32, render::Saved>>,
+    /// The renders that call one of the program's functions, by the number
+    /// that their tasks have (`render::free_id`).
+    pub(super) drawing: Since<USERS_SAVED, BTreeMap<u32, render::Drawing>>,
     /// The immediate mode viewports' ids (`viewport::immediate`).
     pub(super) immediate: Since<USERS_SAVED, BTreeMap<u32, u32>>,
     /// Where the last Tick drew in a viewport.
