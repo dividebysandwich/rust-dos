@@ -11,8 +11,10 @@ The probe has a main window and a dialog that it owns. In each case an old
 palette of 236 colours, or of 100, is realized in the main window in front.
 Then the dialog comes to the front, the old palette is deleted or kept, and
 a new one of 236 other colours is realized in the main window behind it,
-in the dialog, and in the main window again. One case realizes a third
-palette behind. The palettes' entries have no flags, PC_NOCOLLAPSE (4),
+in the dialog, and in the main window again. In one case the new palette
+has the old one's colours, in one a third palette is realized behind, and
+in one the old palette is deleted only after the new one was realized
+behind it. The palettes' entries have no flags, PC_NOCOLLAPSE (4),
 PC_RESERVED (1), or both (5).
 
 After each step the log has what RealizePalette returned; "shows", how many
@@ -34,22 +36,27 @@ What Windows 98 SE shows:
   place, though its window is behind: all its colours go into entries 10 to
   245, and the windows get WM_PALETTECHANGED. A third palette realized
   behind it gets none.
+- That is so only for a palette whose realization does something. The new
+  palette realized behind the old one, and realized again once that one was
+  deleted ("deleted after the first", "again"), was the one realized last:
+  RealizePalette returns 0 and none of its colours show.
 - While the old palette is there, the new one behind it draws none of its
   colours, or, where the old one has 100, the 136 that fit in the free
   entries.
 - Its map, as a DDB has it, is entries 10 to 245 in order in every case,
   also where the old palette has them as PC_RESERVED. Once it is in front
   all its colours are there.
+- So the screen goes by another table than a DDB. With 100 colours in
+  front, "shows" is 0 while 136 are drawn: the colours in the free entries
+  110 to 245 aren't the ones that the map has there. They are the first 136
+  (#2136, whose probe read which ones they are).
+- What RealizePalette returns is how many entries of the palette moved in
+  the screen's table, where an entry that wasn't in it yet counts as being
+  at 0. A PC_RESERVED one that gets no free entry is at 0, and any other at
+  the nearest colour of the static ones and of those that aren't
+  PC_RESERVED. That gives the 19, 155 and 255 behind another palette, and
+  the 64, 157, 213, 235 and 236 when palettes change places. The first
+  realization in front returns 256, all of them.
 
-What the built-in Windows does otherwise:
-
-- RealizePalette behind another palette returns 256, where Windows 98 SE
-  returns 19, 155 or 255, and in front afterwards it returns how many
-  entries show another colour, where Windows 98 SE returns 213 or 235 in
-  some cases.
-- Behind an old palette of 100 colours without PC_RESERVED, the new one
-  has its last 136 colours in the free entries. On Windows 98 SE its first
-  136 are there: "map" doesn't have them at 110 to 245, so the screen goes
-  by a table of its own that differs from the DDB's (#2136).
-- Behind 100 PC_RESERVED ones it has its first 136 in the free entries, but
-  a DDB has them there too, and still once it is in front.
+The built-in Windows has both tables (`src/win32/gdi32/palette.rs`), and
+the unit tests there have the log's numbers.

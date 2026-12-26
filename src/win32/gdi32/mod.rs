@@ -301,7 +301,8 @@ pub struct Palette {
     /// The entries: red, green, blue and flags.
     pub entries: Vec<[u8; 4]>,
     /// On a desktop of 256 colours, the system palette's index of each
-    /// entry, from when it was last realized; empty before.
+    /// entry once the palette is in the foreground, which bitmaps drawn
+    /// through it hold; empty before it was first realized.
     pub mapping: Vec<u8>,
     /// Which entries had no entry of the system palette left when the
     /// palette was mapped, and share the entry of their nearest color
@@ -310,6 +311,12 @@ pub struct Palette {
     /// with `mapping`, and in a state saved before W32 105, where the
     /// first of the entries sharing one gives it its color.
     pub nearest: crate::savestate::Since<{ palette::NEAREST_SAVED }, Vec<bool>>,
+    /// The system palette's index each entry got on the screen when the
+    /// palette was last realized: `mapping`'s in the foreground, others in
+    /// the background (`palette::show_behind`). It stays when the mapping
+    /// goes, as RealizePalette counts from it (`last_screen_entry`). Empty
+    /// before the first realization, and in a state saved before W32 253.
+    pub screen: crate::savestate::Since<{ palette::SCREEN_SAVED }, Vec<u8>>,
 }
 
 impl Palette {
@@ -318,6 +325,23 @@ impl Palette {
     pub fn clear_mapping(&mut self) {
         self.mapping.clear();
         self.nearest.clear();
+    }
+
+    /// The system palette's index that the entry `k` has on the screen;
+    /// none while the palette has no mapping.
+    pub fn screen_entry(&self, k: usize) -> Option<usize> {
+        self.mapping.get(k)?;
+        self.last_screen_entry(k)
+    }
+
+    /// The index the entry `k` got on the screen at the last realization,
+    /// also once UnrealizeObject or new colors took the mapping. A state
+    /// saved before W32 253 has only the mapping, by which palettes in the
+    /// background showed their colors too then.
+    pub fn last_screen_entry(&self, k: usize) -> Option<usize> {
+        let known = !self.screen.is_empty();
+        let table = if known { &self.screen.0 } else { &self.mapping };
+        table.get(k).map(|&i| i as usize)
     }
 }
 
@@ -2086,7 +2110,8 @@ crate::state_fields!(Bitmap {
 crate::state_fields!(Palette {
     entries,
     mapping,
-    nearest
+    nearest,
+    screen
 });
 crate::state_fields!(Object {
     kind,
