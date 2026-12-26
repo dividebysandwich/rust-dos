@@ -1906,7 +1906,7 @@ impl ToadForceGl {
             for level in 0..texture.levels {
                 for face in 0..texture.faces() {
                     let image = (level * texture.faces() + face) as usize;
-                    let version = copies[image].map(|(version, _, _)| version);
+                    let version = copies[image].map(|(version, _)| version);
                     if !all && !stale[image] && version == t.sources[image] {
                         continue;
                     }

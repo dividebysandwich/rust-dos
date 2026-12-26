@@ -12,12 +12,13 @@
 //! one of whose extensions the renderer uses none.
 
 use super::shader::Caps;
-use super::{ToadForceGl, pack_565, span};
+use super::{ToadForceGl, pack_565, span, widen_565};
 use crate::toadforce::format::{Format, Rect, Surface};
 use crate::toadforce::gpu::Cause;
 use crate::toadforce::level1::encode;
 use crate::toadforce::level1::states::*;
 use crate::toadforce::level1::*;
+use crate::toadforce::raster::texel;
 use crate::toadforce::regs;
 use crate::toadforce::{Live, ToadForce};
 use crate::video::crt::CrtTiming;
