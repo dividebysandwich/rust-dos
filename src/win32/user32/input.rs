@@ -64,7 +64,7 @@ pub const CLOSED_FRONT_SAVED: u16 = 248;
 const WM_CAPTURECHANGED: u32 = 0x0215;
 
 const WA_INACTIVE: u32 = 0;
-const WA_ACTIVE: u32 = 1;
+pub(super) const WA_ACTIVE: u32 = 1;
 
 const MK_LBUTTON: u32 = 0x01;
 const MK_RBUTTON: u32 = 0x02;
@@ -1782,10 +1782,13 @@ impl Input {
     /// its program nor one whose input it shares (cases `G`, `H`, `J` and
     /// `L` of fixtures/probe-second-window). The Win16 tasks have one queue,
     /// so one task's right would be every task's, and no probe ran one.
-    fn give_front(&mut self, own: u32) {
-        if own != 0 && own != WIN16_QUEUE && !self.closed_front.contains(&own) {
+    /// Returns whether this call gave it that.
+    fn give_front(&mut self, own: u32) -> bool {
+        let new = own != 0 && own != WIN16_QUEUE && !self.closed_front.contains(&own);
+        if new {
             self.closed_front.push(own);
         }
+        new
     }
 
     /// The thread whose own queue is `own` has used up what `closed_front`
@@ -2089,7 +2092,7 @@ fn activation_pending(state: &State, queue: u32) -> bool {
 /// its parent took the input is let through. Whether Windows 98 passes
 /// the permission further down, and when it decides, waits for a probe
 /// (#2168).
-fn may_take_foreground(cpu: &Cpu) -> bool {
+pub(super) fn may_take_foreground(cpu: &Cpu) -> bool {
     let queue = current_queue(cpu);
     let pid = super::current_pid(cpu);
     let user = &cpu.bus.win32.user;
@@ -2112,6 +2115,31 @@ fn may_take_foreground(cpu: &Cpu) -> bool {
     let running = crate::win32::running(cpu);
     let started_by = |parent: u32| parent != 0 && (parent == owner || parent == input.last_input);
     owner == 0 || running.is_some_and(|p| p.id == owner || started_by(p.parent))
+}
+
+/// The running thread is about to show a window with ShowWindow's `cmd` for
+/// another one, which called ShowWindowAsync and may take the foreground
+/// (`may_take_foreground`). A command that activates the window brings it in
+/// front then, as where the caller had shown it: on Windows 98 SE a program
+/// in front brings the one that started it back so
+/// (fixtures/probe-show-other-thread, 63). Whether that gave the thread a
+/// right it didn't have, which `shown_for_front` takes back.
+pub(super) fn show_for_front(cpu: &mut Cpu, cmd: u32) -> bool {
+    use window::{SW_RESTORE, SW_SHOW, SW_SHOWDEFAULT, SW_SHOWMAXIMIZED, SW_SHOWNORMAL};
+    let own = current_own_queue(cpu);
+    let activates = matches!(
+        cmd & 0xFFFF,
+        SW_SHOWNORMAL | SW_SHOWMAXIMIZED | SW_SHOW | SW_RESTORE | SW_SHOWDEFAULT
+    );
+    activates && user(cpu).input.give_front(own)
+}
+
+/// The ShowWindow of `show_for_front` returned: what is left of its right
+/// goes, where the window was in view already or refused to be restored.
+/// So does one that a window closed in the middle of it gave the thread.
+pub(super) fn shown_for_front(cpu: &mut Cpu) {
+    let own = current_own_queue(cpu);
+    user(cpu).input.use_closed_front(own);
 }
 
 /// Whether the running thread may bring its own window `hwnd` in front
@@ -2595,6 +2623,13 @@ impl State {
         q.is_some_and(|q| q.activation[0] == EV_LEFT)
     }
 
+    /// Whether the thread `tid` has a window to activate as it comes in
+    /// front, and then one to show (ShowWindowAsync).
+    pub(super) fn shows_next(&self, tid: u32) -> bool {
+        let q = self.queues.iter().find(|q| q.tid == tid);
+        q.is_some_and(|q| matches!(q.activation[0], EV_ACTIVATE | EV_SELECT) && q.shows())
+    }
+
     /// The thread `tid` ended, and with it what joined it to others.
     pub(super) fn part_from_all(&mut self, tid: u32) {
         self.retie(|ties| ties.retain(|t| t.0 != tid && t.1 != tid));
@@ -2795,7 +2830,14 @@ fn focus_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                         && state.window_queue(top) == queue
                 });
                 if hwnd != 0 && top != active(cpu) && activatable {
-                    let args = [top, F_NOFOCUS | launcher_foreground(cpu, top), 0];
+                    let mut flags = F_NOFOCUS | launcher_foreground(cpu, top);
+                    // Behind, a queue without an active window has its
+                    // windows hear that their program is active, too
+                    // (fixtures/probe-show-other-thread, `own 9`).
+                    if active(cpu) == 0 && user(cpu).input.foreground != queue {
+                        flags |= F_SWITCHED;
+                    }
+                    let args = [top, flags, 0];
                     return Next::call(address_of(cpu, "ActivateInQueue"), &args, 1);
                 }
                 t.step = 1;
@@ -3761,13 +3803,43 @@ fn restore_minimized_disabled_click(cpu: &mut Cpu, hwnd: u32, time: u32, x: i32,
 /// the first other top-level window that can be, becomes active. In the
 /// foreground that may be another thread's window, whose queue the
 /// foreground then goes to; a queue in the background keeps to its own
-/// windows.
+/// windows. SW_MINIMIZE calls it for another thread's window too. If that
+/// is in front, a window of the caller's comes in front (`other_window`),
+/// and the window's thread hears that it isn't active any more when it next
+/// looks for messages (fixtures/probe-show-other-thread, 12 and 13). With
+/// no window to take its place none is in front, where Windows has the
+/// taskbar (40).
 pub fn activate_other_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (hwnd, how) = (args[0], args[1]);
     let queue = current_queue(cpu);
     let next = other_window(cpu, hwnd, how);
     let state = user(cpu);
     let target = state.window_queue(next);
+    let of = state.window_queue(hwnd);
+    if how == MINIMIZED && of != queue && of != 0 {
+        if state.input.foreground != of {
+            // Another window came in front meanwhile. The queue's own
+            // deactivation, which it may still have to do, stands.
+            return Some(0);
+        }
+        if target == of {
+            post_activation(cpu, of, EV_SELECT, next, 0);
+            return Some(0);
+        }
+        if target == queue {
+            return start_switch(cpu, 0, None, Some([next, F_FOREGROUND, 0]));
+        }
+        let from_tid = state.window(hwnd).map_or(0, |w| w.tid);
+        let to_tid = state.window(next).map_or(0, |w| w.tid);
+        state.input.foreground = target;
+        if next == 0 {
+            activated_in_front(state, 0);
+        } else {
+            post_activation(cpu, target, EV_ACTIVATE, next, from_tid);
+        }
+        post_activation(cpu, of, EV_DEACTIVATE, 0, to_tid);
+        return Some(0);
+    }
     // A window gives its thread nothing if another of the thread's takes its
     // place (`l`, `j`, `q` and `I` of fixtures/probe-second-window), and nor
     // does a dialog or a message box that ends and goes to its owner, of
@@ -3876,16 +3948,24 @@ pub fn capture_to_cancel(state: &State, queue: u32, first: bool) -> Option<u32> 
     (lost && capture != 0 && state.window_queue(capture) == queue).then_some(capture)
 }
 
-/// The window ActivateOtherWindow activates when `hwnd`, the running
-/// thread's active window, goes, or 0 for none. A popup that hides or is
+/// The window ActivateOtherWindow activates when `hwnd`, its queue's
+/// active window, goes, or 0 for none. A popup that hides or is
 /// destroyed goes to its owner. Any other window goes to the one active
 /// before it, of any program, even when it has an owner. If that can't be
 /// active any more, it goes to the top one in the Z order, or, as it is
 /// destroyed, to the next one under it (fixtures/probe-capture-hidden,
-/// `nextwin.c`).
+/// `nextwin.c`). As SW_MINIMIZE minimizes another thread's window, one of
+/// the caller's comes first, also where one of the window's thread or of a
+/// third thread was active before (fixtures/probe-show-other-thread, 38
+/// and 39): the one active before, below another too (52), else the top
+/// one, which no case there tries.
 pub fn other_window(cpu: &Cpu, hwnd: u32, how: u32) -> u32 {
-    let queue = current_queue(cpu);
     let state = &cpu.bus.win32.user;
+    let caller = current_queue(cpu);
+    let queue = match state.window_queue(hwnd) {
+        of if of != 0 && how == MINIMIZED => of,
+        _ => caller,
+    };
     let foreground = state.input.foreground == queue;
     let usable = |h: u32| {
         h != hwnd && can_activate(state, h) && (foreground || state.window_queue(h) == queue)
@@ -3896,6 +3976,15 @@ pub fn other_window(cpu: &Cpu, hwnd: u32, how: u32) -> u32 {
             && (foreground || state.window_queue(h) == queue)
     };
     let before = before_active(state, hwnd, how);
+    if queue != caller && foreground {
+        let mine = |h: u32| state.window_queue(h) == caller && usable(h);
+        if let Some(h) = before.filter(|&h| mine(h)) {
+            return h;
+        }
+        if let Some(&h) = state.top_levels().iter().find(|&&h| mine(h)) {
+            return h;
+        }
+    }
     let owner = next_owner(state, hwnd, how, usable_min);
     let mut tops = state.top_levels();
     if how == DESTROYED
@@ -6564,6 +6653,59 @@ mod tests {
         });
         state.input.foreground = 10;
         (hwnds[0], hwnds[1])
+    }
+
+    /// Thread 10 minimizes thread 11's window in front. With no window to
+    /// take its place, 11's queue gives the foreground up all the same, and
+    /// 10's active window stays as it is. Where the foreground left the
+    /// queue meanwhile, the deactivation it has to do stays, also with
+    /// another window of 11's to activate.
+    #[test]
+    fn a_window_another_thread_minimizes_leaves_the_front() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let (mine, theirs) = two_threads_with_windows(&mut cpu);
+        user(&mut cpu).input.foreground = 11;
+        assert_eq!(activate_other_window(&mut cpu, &[theirs, MINIMIZED]), Some(0));
+        let state = user(&mut cpu);
+        assert_eq!(state.input.foreground, 0);
+        assert_eq!(state.queue_mut(11).activation, [EV_DEACTIVATE, 0, 0, 11]);
+        assert_eq!(state.activation(10).active, mine);
+
+        let second = window::Window {
+            style: WS_VISIBLE,
+            ..state.window(theirs).unwrap().clone()
+        };
+        let second = state.new_window(second).expect("a window");
+        state.window_mut(DESKTOP).unwrap().children = vec![second];
+        state.input.foreground = 10;
+        let deactivate = [EV_DEACTIVATE, 0, 10, 11];
+        state.queue_mut(11).activation = deactivate;
+        assert_eq!(activate_other_window(&mut cpu, &[theirs, MINIMIZED]), Some(0));
+        let state = user(&mut cpu);
+        assert_eq!(state.input.foreground, 10);
+        assert_eq!(state.queue_mut(11).activation, deactivate);
+    }
+
+    /// Thread 10 minimizes thread 11's window in front. Of 10's two windows
+    /// the one that was active before comes in front, though the other is
+    /// over it (fixtures/probe-show-other-thread, `process 52`), and else
+    /// the top one.
+    #[test]
+    fn a_window_another_thread_minimizes_leaves_the_front_to_the_one_before() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let (mine, theirs) = two_threads_with_windows(&mut cpu);
+        let state = user(&mut cpu);
+        for hwnd in [mine, theirs] {
+            state.window_mut(hwnd).unwrap().style = WS_VISIBLE;
+        }
+        let top = state.window(mine).unwrap().clone();
+        let top = state.new_window(top).expect("a window");
+        state.window_mut(DESKTOP).unwrap().children = vec![top, theirs, mine];
+        state.input.foreground = 11;
+        *state.input.fronts = [theirs, mine];
+        assert_eq!(other_window(&cpu, theirs, MINIMIZED), mine);
+        *user(&mut cpu).input.fronts = [theirs, 0];
+        assert_eq!(other_window(&cpu, theirs, MINIMIZED), top);
     }
 
     /// The attaching thread's queue had the foreground and the other one no

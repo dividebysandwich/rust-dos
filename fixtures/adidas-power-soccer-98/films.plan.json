@@ -1,0 +1,151 @@
+{
+ "cycles": 200000,
+ "start_time": "1999-06-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "voodoo3": {
+   "window": "none",
+   "renderer": [
+    "video.voodoo.opengl",
+    false
+   ],
+   "audio_peak": true,
+   "answers": {
+    "/api/status": [
+     "program",
+     "video.width",
+     "video.height"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 4000,
+   "input": [
+    {
+     "type": "type",
+     "text": "C:\nCD \"\\Program Files\\Psygnosis\\adidas Power Soccer 98\"\nSPAPS98\n"
+    }
+   ]
+  },
+  {
+   "ms": 8000,
+   "shot": "film008"
+  },
+  {
+   "ms": 10000,
+   "shot": "film010"
+  },
+  {
+   "ms": 12000,
+   "shot": "film012"
+  },
+  {
+   "ms": 14000,
+   "shot": "film014"
+  },
+  {
+   "ms": 16000,
+   "shot": "film016"
+  },
+  {
+   "ms": 18000,
+   "shot": "film018"
+  },
+  {
+   "ms": 20000,
+   "shot": "film020"
+  },
+  {
+   "ms": 22000,
+   "shot": "film022"
+  },
+  {
+   "ms": 24000,
+   "shot": "film024"
+  },
+  {
+   "ms": 26000,
+   "shot": "film026"
+  },
+  {
+   "ms": 28000,
+   "shot": "film028"
+  },
+  {
+   "ms": 30000,
+   "shot": "film030"
+  },
+  {
+   "ms": 32000,
+   "shot": "film032"
+  },
+  {
+   "ms": 34000,
+   "shot": "film034"
+  },
+  {
+   "ms": 36000,
+   "shot": "film036"
+  },
+  {
+   "ms": 38000,
+   "shot": "film038"
+  },
+  {
+   "ms": 40000,
+   "shot": "film040"
+  },
+  {
+   "ms": 42000,
+   "shot": "film042"
+  },
+  {
+   "ms": 44000,
+   "shot": "film044"
+  },
+  {
+   "ms": 46000,
+   "shot": "film046"
+  },
+  {
+   "ms": 48000,
+   "shot": "film048"
+  },
+  {
+   "ms": 50000,
+   "shot": "film050"
+  },
+  {
+   "ms": 52000,
+   "shot": "film052"
+  },
+  {
+   "ms": 54000,
+   "shot": "film054"
+  },
+  {
+   "ms": 56000,
+   "shot": "film056"
+  },
+  {
+   "ms": 58000,
+   "shot": "film058"
+  },
+  {
+   "ms": 60000,
+   "shot": "film060"
+  }
+ ]
+}

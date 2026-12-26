@@ -3288,6 +3288,13 @@ pub fn is_empty(cpu: &mut Cpu, hwnd: u32) -> bool {
         .is_some_and(|w| w.control.edit.len() == 0)
 }
 
+/// The text of the edit `hwnd`.
+pub fn text_of(cpu: &mut Cpu, hwnd: u32) -> Vec<u8> {
+    user(cpu)
+        .window(hwnd)
+        .map_or_else(Vec::new, |w| w.control.edit.text.clone())
+}
+
 /// Where the selection of the edit `hwnd` ends.
 pub fn selection_end(cpu: &mut Cpu, hwnd: u32) -> u32 {
     user(cpu).window(hwnd).map_or(0, |w| {

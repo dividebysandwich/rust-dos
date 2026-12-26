@@ -6496,7 +6496,7 @@ Exhibit B - "Incompatible With Secondary Licenses" Notice
   defined by the Mozilla Public License, v. 2.0.
 
 ------------------------------------------------------------------------
-Crates: oxideav-core 0.1.42, oxideav-indeo 0.0.5 (vendor/oxideav-indeo), oxideav-mp2 0.0.10, oxideav-mpeg12video 0.0.13
+Crates: oxideav-core 0.1.43, oxideav-indeo 0.0.7, oxideav-mp2 0.0.10, oxideav-mpeg12video 0.0.14
 Licence: MIT
 
 MIT License

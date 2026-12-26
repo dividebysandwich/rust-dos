@@ -9,6 +9,7 @@
 
 use crate::cdimage;
 use iced_x86::code_asm::*;
+use rust_dos::config::WindowsVersion;
 use rust_dos::cpu::{Cpu, HostConsole};
 use rust_dos::disk::MountOptions;
 use rust_dos::exec::{NoHook, StopReason, run_batch};
@@ -66,6 +67,16 @@ pub(crate) fn run_program(
     exe: Vec<u8>,
     setup: impl FnOnce(&PathBuf),
 ) -> (Box<Cpu>, PathBuf) {
+    run_program_on(WindowsVersion::default(), name, exe, setup)
+}
+
+/// `run_program` on that version of Windows.
+pub(crate) fn run_program_on(
+    version: WindowsVersion,
+    name: &str,
+    exe: Vec<u8>,
+    setup: impl FnOnce(&PathBuf),
+) -> (Box<Cpu>, PathBuf) {
     let base = PathBuf::from(format!("target/test_win32_rmdir_{name}"));
     let cd = PathBuf::from(format!("target/test_win32_rmdir_{name}_cd"));
     let _ = fs::remove_dir_all(&base);
@@ -84,6 +95,7 @@ pub(crate) fn run_program(
     setup(&base);
     let mut cpu = Cpu::new(base.clone());
     cpu.bus.win32.enabled = true;
+    cpu.bus.win32.version = version;
     cpu.host_console = Some(HostConsole::default());
     cpu.bus
         .mount_drive(3, &cue, MountOptions::default(), false)

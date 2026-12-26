@@ -601,9 +601,17 @@ fn global_free(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// GlobalLock: the block's first byte. Only a discardable block counts
 /// GlobalLock and GlobalUnlock, where GlobalWire and GlobalFix count for
 /// every block that isn't discarded (fixtures/probe-win16-globalunwire).
+/// A selector that is no block's, a copy AllocSelector made or a WinG
+/// bitmap's, gives itself (fixtures/probe-win16-task-psp).
 fn global_lock(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let h = shapes::block(cpu, args[0] as u16);
     gdi_heap::reached(cpu, h);
+    if cpu.bus.win32.win16.ldt.is_allocated(h)
+        && super::selector_base(cpu, h).is_some()
+        && !global::in_block(cpu, h)
+    {
+        return Some(u32::from(h) << 16);
+    }
     let sel = resource::lock_global(cpu, h);
     Some((sel as u32) << 16)
 }
@@ -813,13 +821,15 @@ fn get_free_space(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(free_space(cpu))
 }
 
+/// GlobalFreeAll(owner): the blocks with that owner go, the running task's
+/// PDB's with 0 (fixtures/probe-win16-task-psp).
 fn global_free_all(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let owner = if args[0] == 0 {
-        current_handle(cpu)
+        super::current_task(cpu).map_or(0, |t| cpu.bus.win32.win16.tasks[t].psp)
     } else {
         args[0] as u16
     };
-    global::free_owned(cpu, owner);
+    global::free_all(cpu, owner);
     Some(0)
 }
 
@@ -1613,10 +1623,12 @@ fn switch_stack_back(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 
 // Modules.
 
-/// FarSetOwner(block, owner): the block is the owner's, a task's or a
-/// module's, and goes with it.
+/// FarSetOwner(block, owner): the block's owner is the word `owner`, a
+/// PDB, a task's database or a module. It goes with a PDB's task or a
+/// module, and stays when a task ends whose database it was given to
+/// (fixtures/probe-win16-task-psp).
 fn far_set_owner(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    module::set_owner(cpu, args[0] as u16, args[1] as u16);
+    global::give(cpu, args[0] as u16, args[1] as u16);
     Some(0)
 }
 
@@ -2618,6 +2630,63 @@ fn call_proc_ex32w(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 mod tests {
     use super::*;
     use crate::win32::user32::message::tests::win16_process;
+
+    /// GlobalFreeAll(0) and of the caller's PDB free the blocks the task
+    /// allocated and those given to its PDB, and leave what it runs on: its
+    /// database, its environment and its stack.
+    #[test]
+    fn global_free_all_leaves_what_the_task_runs_on() {
+        const PDB: u16 = 0x100F;
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        win16_process(&mut cpu, &[1]);
+        let cpu = &mut cpu;
+        // The environment's selector is read from the PDB in memory.
+        crate::win32::memory::init_test_pool(&mut cpu.bus);
+        let memory = crate::win32::memory::Memory::new(&mut cpu.bus).unwrap();
+        cpu.bus.win32.processes[0].memory = memory;
+        let block = |cpu: &mut Cpu, at: u32, owner| {
+            let base = 0x2_0000 + at * 0x1000;
+            global::create_block(cpu, 0, base, 0x1000, owner, false, true).unwrap()
+        };
+        let database = block(cpu, 0, 0);
+        global::give(cpu, database, database);
+        let environment = block(cpu, 1, database);
+        let stack = block(cpu, 2, database);
+        let at = 0x2_0000 + dos::PDB_OFFSET + 0x2C;
+        super::super::write_16(cpu, at, environment);
+        assert_eq!(super::super::read_16(cpu, at), environment);
+        let task = &mut cpu.bus.win32.win16.tasks[0];
+        (task.handle, task.psp, task.stack16) = (database, PDB, (stack, 0));
+        for owner in [0, PDB] {
+            let plain = block(cpu, 3, database);
+            let to_pdb = block(cpu, 4, database);
+            global::give(cpu, to_pdb, PDB);
+            assert_eq!(global_free_all(cpu, &[owner.into()]), Some(0));
+            let there = |h| global::get(cpu, h).is_some();
+            assert_eq!([plain, to_pdb].map(there), [false; 2]);
+            assert_eq!([database, environment, stack].map(there), [true; 3]);
+        }
+    }
+
+    /// GlobalLock gives back a selector that is no block's, and GlobalFree
+    /// refuses it, as on Windows 98 SE (fixtures/probe-win16-task-psp).
+    #[test]
+    fn a_selector_that_is_no_blocks_locks_and_isnt_freed() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        win16_process(&mut cpu, &[1]);
+        let cpu = &mut cpu;
+        let sel = u32::from(dpmi::alloc_selectors(cpu, 1));
+        assert_eq!(global_lock(cpu, &[sel]), Some(sel << 16));
+        assert_eq!(global_free(cpu, &[sel]), Some(sel));
+        assert!(dpmi::free_selector(cpu, sel as u16));
+        assert_eq!(global_lock(cpu, &[sel]), Some(0));
+        // A block's second selector is the block's, which GlobalLock finds
+        // by its first one only.
+        let block = global::create_block(cpu, 0, 0x2_0000, 0x1_8000, 0, false, true).unwrap();
+        let first = u32::from(global::handle_to_sel(block));
+        assert_eq!(global_lock(cpu, &[first]), Some(first << 16));
+        assert_eq!(global_lock(cpu, &[first + 8]), Some(0));
+    }
 
     /// AllocSelector copies a segment of more than 64 KB as a run of
     /// selectors, one for each 64 KB, and FreeSelector frees as many as the

@@ -281,13 +281,15 @@ pub fn reboot_dos(cpu: &mut Cpu) {
     cpu.resident_upper.clear();
     cpu.program.clear();
     cpu.errorlevel = 0;
-    // DOS starts on C:\, in the root of every drive.
+    // DOS starts in the root of every drive, on C:, or on Z: while C: is
+    // empty, as at the first start.
     for drive in 0..crate::disk::LASTDRIVE {
         if cpu.bus.disk.is_mounted(drive) {
             cpu.bus.disk.set_current_directory(&format!("{}:\\", crate::disk::drive_letter(drive)));
         }
     }
-    cpu.bus.disk.set_current_drive(DRIVE_C);
+    let start = cpu.bus.disk.start_drive();
+    cpu.bus.disk.set_current_drive(start);
     cpu.reset_to_real_mode();
     crate::instructions::fpu::control::fninit(cpu);
     let mode = if cpu.bus.vga.setup().mono() { 0x07 } else { 0x03 };
@@ -369,9 +371,15 @@ pub fn after_autoexec(cpu: &mut Cpu, skip: bool) -> (StartupItem, Option<String>
 }
 
 /// The line of the box above the first prompt (`Startup::notes`) that
-/// names what drive C: is on the host: its folder, or its disk image.
+/// names what drive C: is on the host: its folder, or its disk image. An
+/// empty C: is one that the configuration has so, with a line that may
+/// have been left without its path: the note says that, and what fills it.
 /// None for a C: in memory.
 pub fn drive_c_note(disk: &crate::disk::DiskController) -> Option<(String, String)> {
+    if disk.is_free(DRIVE_C) {
+        let empty = "empty (C= in [drives]). Settings > Drives > C: fills it";
+        return Some(("Drive C: ".to_string(), empty.to_string()));
+    }
     let info = disk.drive_info(DRIVE_C)?;
     let path = info.image.or(info.root)?;
     let path = std::path::absolute(&path).unwrap_or(path);

@@ -1101,22 +1101,10 @@ const RASTERS: &[Raster] = &[
     },
 ];
 
-/// The raster size of the face `fi` a font gets, if the face has any, and
-/// how many times higher it is drawn. As on Windows, a raster font is
-/// never drawn at a height in between: the size is the highest one no
-/// higher than `device_height` (in its characters for a negative one), or
-/// else the lowest, and it is drawn a whole number of times higher when
-/// the height asked for is near enough to a multiple of it. MS Serif, Small
-/// Fonts, Courier and Fixedsys follow `nearest_size`, which their sizes
-/// showed (fixtures/probe-raster-widths). Fixedsys has a size of its own in
-/// SHIFTJIS_CHARSET. The sizes are those of the code page `page`'s own
-/// font where there is one (`raster`).
-fn raster_of(
-    fi: usize,
-    charset: u8,
-    page: CodePage,
-    device_height: i32,
-) -> Option<(usize, i32)> {
+/// The raster sizes (in RASTERS) that the face `fi` has in the character
+/// set `charset`: those of the code page `page`'s own font where there is
+/// one (`raster`). Fixedsys has a size of its own in SHIFTJIS_CHARSET.
+fn raster_sizes(fi: usize, charset: u8, page: CodePage) -> Vec<usize> {
     let japanese = charset == nls::SHIFTJIS_CHARSET;
     let of = |r: &Raster| {
         r.face == fi && (fi != FIXEDSYS_FACE || japanese == (r.height == FIXEDSYS_JAPANESE))
@@ -1126,6 +1114,24 @@ fn raster_of(
     if sizes.iter().any(own) {
         sizes.retain(own);
     }
+    sizes
+}
+
+/// The raster size of the face `fi` a font gets, if the face has any, and
+/// how many times higher it is drawn. As on Windows, a raster font is
+/// never drawn at a height in between: the size is the highest one no
+/// higher than `device_height` (in its characters for a negative one), or
+/// else the lowest, and it is drawn a whole number of times higher when
+/// the height asked for is near enough to a multiple of it. MS Serif, Small
+/// Fonts, Courier and Fixedsys follow `nearest_size`, which their sizes
+/// showed (fixtures/probe-raster-widths). The sizes are `raster_sizes`'.
+fn raster_of(
+    fi: usize,
+    charset: u8,
+    page: CodePage,
+    device_height: i32,
+) -> Option<(usize, i32)> {
+    let sizes = raster_sizes(fi, charset, page);
     if fi != SANS_FACE && fi != SYSTEM_FACE {
         let heights = sizes
             .iter()
@@ -2984,12 +2990,6 @@ fn realize_file(
     let glyphs = file_glyphs(f, x_scale, y_scale, made_bold);
     let height = f.height * y_scale;
     let ascent = f.ascent * y_scale;
-    // dfPitchAndFamily's bit 0 says the pitch is variable.
-    let pitch = if f.pitch_family & 1 != 0 {
-        VARIABLE_PITCH
-    } else {
-        FIXED_PITCH
-    };
     Some(Realized {
         face: Cow::Owned(f.face.clone()),
         height,
@@ -3006,7 +3006,7 @@ fn realize_file(
         underline: log.underline || f.underline,
         strike: log.strike || f.strike,
         charset: f.charset,
-        pitch_family: f.pitch_family & FF_FAMILY | pitch,
+        pitch_family: file_pitch(f),
         page: sys.code_page(f.charset),
         csb: nls::charset(f.charset).map_or(0, |c| c.csb),
         average: f.average * x_scale + made_bold as i32,
@@ -3015,6 +3015,17 @@ fn realize_file(
         glyphs,
         kern: None,
     })
+}
+
+/// lfPitchAndFamily of the file's font `f`: bit 0 of its dfPitchAndFamily
+/// says that the pitch is variable, where a LOGFONT has FIXED_PITCH.
+fn file_pitch(f: &Fnt) -> u8 {
+    let pitch = if f.pitch_family & 1 != 0 {
+        VARIABLE_PITCH
+    } else {
+        FIXED_PITCH
+    };
+    f.pitch_family & FF_FAMILY | pitch
 }
 
 /// The glyphs of the file's font `f` drawn `x_scale` times wider and
@@ -5571,6 +5582,166 @@ fn added_face_has(files: &[AddedFile], name: &str, charset: Option<u8>) -> bool 
     })
 }
 
+/// A font GDI has, as a list of them to choose from needs it
+/// (`listed_fonts`).
+#[derive(Clone, Debug)]
+pub struct ListedFont {
+    /// The name a LOGFONT has for it, a char for each of its bytes
+    /// (`dosstr`).
+    pub name: String,
+    pub truetype: bool,
+    /// As a LOGFONT has them.
+    pub pitch_family: u8,
+    /// Its styles that are fonts of their own.
+    pub styles: Vec<ListedStyle>,
+    pub charsets: Vec<u8>,
+    /// A raster font's sizes in points, lowest first; none for a TrueType
+    /// font, which has every size.
+    pub points: Vec<i32>,
+}
+
+/// A style of a `ListedFont`.
+#[derive(Clone, Debug)]
+pub struct ListedStyle {
+    /// A char for each byte, as `ListedFont::name`.
+    pub name: String,
+    pub weight: i32,
+    /// Whether it is a bold font. A TrueType font says so itself, not by
+    /// its weight: Arial Black's one style, of the weight 900, is a
+    /// Regular that a Bold is made of (fixtures/probe-font-dialog).
+    pub bold: bool,
+    pub italic: bool,
+}
+
+/// The name of the face `face` as a LOGFONT has it: the bytes a program
+/// gets (`face_bytes`), as many as fit, a char for each (`dosstr`).
+fn listed_name(face: &str) -> String {
+    let name = face_bytes(face);
+    crate::dosstr::from_bytes(&name[..name.len().min(31)])
+}
+
+/// The name of a style that has none of its own.
+fn style_name(bold: bool, italic: bool) -> &'static str {
+    match (bold, italic) {
+        (false, false) => "Regular",
+        (true, false) => "Bold",
+        (false, true) => "Italic",
+        (true, true) => "Bold Italic",
+    }
+}
+
+/// The fonts GDI has, those of the files added included, each face once,
+/// in no particular order. A face that a file added has is that file's
+/// (`added_face_has`).
+pub fn listed_fonts(cpu: &mut Cpu) -> Vec<ListedFont> {
+    let sys = System::of(cpu);
+    listed(&sys, &gdi(cpu).font_files)
+}
+
+/// `listed_fonts` of the system `sys` with the files `files` added.
+fn listed(sys: &System, files: &[AddedFile]) -> Vec<ListedFont> {
+    // A raster font's size: its characters' height at 96 pixels an inch.
+    let points = |height: i32, internal: i32| ((height - internal) * 72 + 48) / 96;
+    let mut list: Vec<ListedFont> = Vec::new();
+    for i in faces_named(sys, None) {
+        let face = &FACES[i];
+        if added_face_has(files, face.name, None) {
+            continue;
+        }
+        let charsets = sys.sets(i);
+        let truetype = face.truetype.is_some() || matches!(face.charset, Sets::Japanese(_));
+        let mut sizes: Vec<i32> = Vec::new();
+        if !truetype {
+            for &charset in &charsets {
+                let page = sys.code_page(charset);
+                for r in raster_sizes(i, charset, page) {
+                    let r = raster(r, page);
+                    sizes.push(points(r.height, r.internal));
+                }
+            }
+        }
+        let style = |&s: &usize| {
+            let (bold, italic) = (s & 1 != 0 || face.weight >= 600, s & 2 != 0);
+            ListedStyle {
+                name: style_name(bold, italic).into(),
+                weight: if s & 1 != 0 { 700 } else { face.weight },
+                bold,
+                italic,
+            }
+        };
+        list.push(ListedFont {
+            name: listed_name(face.name),
+            truetype,
+            pitch_family: face.pitch_family,
+            styles: enum_styles(i, true).iter().map(style).collect(),
+            charsets,
+            points: sizes,
+        });
+    }
+    for t in added_fonts_truetype(files) {
+        let name = listed_name(&t.face);
+        let style = ListedStyle {
+            name: crate::dosstr::from_bytes(t.style.as_bytes()),
+            weight: t.weight,
+            bold: t.bold,
+            italic: t.italic,
+        };
+        match list.iter_mut().find(|l| l.name.eq_ignore_ascii_case(&name)) {
+            Some(l) => l.styles.push(style),
+            None => list.push(ListedFont {
+                name,
+                truetype: true,
+                pitch_family: t.pitch_family,
+                styles: vec![style],
+                charsets: truetype_charsets(t),
+                points: Vec::new(),
+            }),
+        }
+    }
+    for f in added_fonts(files) {
+        let name = listed_name(&f.face);
+        let found = list.iter().position(|l| l.name.eq_ignore_ascii_case(&name));
+        let at = found.unwrap_or_else(|| {
+            list.push(ListedFont {
+                name,
+                truetype: false,
+                pitch_family: file_pitch(f),
+                styles: Vec::new(),
+                charsets: Vec::new(),
+                points: Vec::new(),
+            });
+            list.len() - 1
+        });
+        let l = &mut list[at];
+        // A TrueType font of the same name is the one used.
+        if l.truetype {
+            continue;
+        }
+        l.points.push(points(f.height, f.internal));
+        if !l.charsets.contains(&f.charset) {
+            l.charsets.push(f.charset);
+        }
+        let (bold, italic) = (f.weight >= 600, f.italic);
+        if !l
+            .styles
+            .iter()
+            .any(|s| (s.bold, s.italic) == (bold, italic))
+        {
+            l.styles.push(ListedStyle {
+                name: style_name(bold, italic).into(),
+                weight: f.weight,
+                bold,
+                italic,
+            });
+        }
+    }
+    for l in &mut list {
+        l.points.sort_unstable();
+        l.points.dedup();
+    }
+    list
+}
+
 /// The faces in the order Windows 98 SE lists them in
 /// (fixtures/probe-rasterizer-caps): MS Serif comes before MS Sans Serif,
 /// the Japanese faces before Arial, and Courier New before Times New
@@ -7766,5 +7937,69 @@ mod tests {
         };
         let files = [file("A.FON"), file("a.fon"), file("B.FON")];
         assert_eq!(added_fonts(&files).count(), 2);
+    }
+
+    /// The Font dialog offers a raster face the sizes it has: the Japanese
+    /// Windows' Fixedsys, of 14 points, isn't another Windows'.
+    #[test]
+    fn a_raster_face_lists_its_own_sizes() {
+        let points = |sys: &System, name: &str| {
+            let list = listed(sys, &[]);
+            list.iter().find(|f| f.name == name).unwrap().points.clone()
+        };
+        assert_eq!(points(&System::WESTERN, "Fixedsys"), [9]);
+        assert_eq!(points(&japanese(), "Fixedsys"), [9, 14]);
+        // As Windows 98 SE lists them (fixtures/probe-font-dialog).
+        let sans = points(&System::WESTERN, "MS Sans Serif");
+        assert_eq!(sans, [8, 10, 12, 14, 18, 24]);
+        assert_eq!(points(&System::WESTERN, "System"), [10]);
+    }
+
+    /// A Japanese face is listed by its Shift-JIS name, the one a LOGFONT
+    /// has, so each is told from the others and found again.
+    #[test]
+    fn japanese_faces_are_listed_by_the_bytes_of_their_names() {
+        let list = listed(&japanese(), &[]);
+        for face in &japanese::FACES {
+            let name = crate::dosstr::from_bytes(face.shift_jis);
+            let listed = list.iter().filter(|f| f.name == name).count();
+            assert_eq!(listed, 1, "{}", face.name);
+        }
+    }
+
+    /// A raster font of a file has the pitch a LOGFONT gives it, and not
+    /// its header's bit, which is set where the pitch varies; and a long
+    /// name is cut to what a LOGFONT holds.
+    #[test]
+    fn an_added_raster_face_is_listed_as_a_logfont_has_it() {
+        let long = "A face whose name is longer than a LOGFONT's";
+        let files = [AddedFile {
+            name: "A.FON".into(),
+            fonts: vec![added("Varied", 400), added("Varied", 700), added(long, 400)],
+            truetype: Vec::new(),
+        }];
+        let list = listed(&System::WESTERN, &files);
+        let varied = list.iter().find(|f| f.name == "Varied").unwrap();
+        assert_eq!(varied.pitch_family, FF_SWISS | VARIABLE_PITCH);
+        let styles: Vec<_> = varied.styles.iter().map(|s| s.name.as_str()).collect();
+        assert_eq!(styles, ["Regular", "Bold"]);
+        assert!(list.iter().any(|f| f.name == long[..31]));
+    }
+
+    /// A TrueType font is bold where its file says so: a Regular of the
+    /// weight 900, as Arial Black is, isn't.
+    #[test]
+    fn an_added_truetype_font_says_itself_that_it_is_bold() {
+        let bytes = super::super::ttf::tests::ttf("Heavy", false);
+        let mut heavy = Ttf::fonts_of_file(&bytes).remove(0);
+        heavy.weight = 900;
+        let files = [AddedFile {
+            name: "HEAVY.TTF".into(),
+            fonts: Vec::new(),
+            truetype: vec![Rc::new(heavy)],
+        }];
+        let list = listed(&System::WESTERN, &files);
+        let style = &list.iter().find(|f| f.name == "Heavy").unwrap().styles[0];
+        assert_eq!((style.weight, style.bold), (900, false));
     }
 }
