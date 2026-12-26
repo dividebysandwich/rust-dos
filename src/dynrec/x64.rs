@@ -5248,7 +5248,8 @@ impl Gen<'_> {
             let desc = memref_desc(seg, size, write, slot);
             let fail = self.fail();
             let thunk = Thunk::dev_tlb(set != 0, write);
-            self.slow.push(Slow::MemRef { at, dev, back, t, desc, fail, addr: RAX, thunk });
+            let (addr, values) = (RAX, self.values);
+            self.slow.push(Slow::MemRef { at, dev, back, t, desc, fail, addr, thunk, values });
             return;
         }
         if paging || !a20 {

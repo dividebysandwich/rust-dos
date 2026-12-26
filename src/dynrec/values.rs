@@ -90,9 +90,11 @@ impl Values {
                 .find(|&i| self.st[i] != 0 && !self.x.contains(&self.st[i]));
             // (Two `X`s and eight ST(i) in nine registers.)
             let host = self.st[i.expect("an ST(i) of its own")];
-            for i in (0..8).filter(|&i| self.st[i] == host) {
-                self.st[i] = 0;
-                self.st_single &= !(1 << i);
+            for i in 0..8 {
+                if self.st[i] == host {
+                    self.st[i] = 0;
+                    self.st_single &= !(1 << i);
+                }
             }
         }
     }
@@ -216,7 +218,11 @@ pub fn live_after(items: &[Option<Vec<Uop>>], target: impl Fn(usize) -> bool) ->
             let mut after: Vec<u8> = uops
                 .iter()
                 .rev()
-                .map(|uop| std::mem::replace(&mut live, live_before(live, uop)))
+                .map(|uop| {
+                    let after = live;
+                    live = live_before(after, uop);
+                    after
+                })
                 .collect();
             after.reverse();
             if target(ix) {
