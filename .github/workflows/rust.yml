@@ -381,10 +381,13 @@ jobs:
       # on both code generators, at opt-level 1. The macOS and Windows
       # jobs, at opt-level 0, run its default of 131,072. Not on the
       # dynamic step below: the test sets both cores itself.
+      # FPU_SEQUENCES: its random sequences of FPU instructions, 150 by
+      # default.
       - name: Run tests
         if: matrix.full
         env:
           FPU_SUM_ROUNDS: "32"
+          FPU_SEQUENCES: "2000"
         run: cargo nextest run --workspace --locked --profile ci
 
       # nextest doesn't run documentation tests.
