@@ -3410,6 +3410,47 @@ fn a_srccolor_source_factor_multiplies_by_the_target_on_the_voodoo3() {
     assert_rgb(&p, 48, 30, [0, 0, 255], 0);
 }
 
+/// 3dfx's Direct3D driver for the Voodoo3 (4.11.01.1151 and
+/// 4.12.01.0666) dithers with the 2x2 matrix and leaves the alpha
+/// blending dither subtraction off, for each blend and with none, as
+/// the card's fbzMode reads on Windows 98 SE (fixtures/probe-d3d-dither).
+/// With the 4x4 matrix and the subtraction, layers of faint smoke drove
+/// green up and left blue as it was, a rainbow (Team Apache, #2090).
+#[test]
+fn direct3d_on_a_voodoo3_dithers_2x2_without_the_subtraction() {
+    const RS_DITHERENABLE: u32 = 26;
+    let (dither, dither_2x2, subtract) = (1 << 8, 1 << 11, 1 << 19);
+    let bits = dither | dither_2x2 | subtract;
+    for (name, state, blend, src, dest, want) in [
+        ("opaque", 1, 0, 2, 1, dither | dither_2x2),
+        ("mixed", 1, 1, 5, 6, dither | dither_2x2),
+        ("added", 1, 1, 5, 2, dither | dither_2x2),
+        ("off", 0, 1, 5, 2, 0),
+    ] {
+        let scene = Scene {
+            api: Api::D3D7,
+            card: None,
+            clear: BLUE,
+            zbuffer: None,
+            texture: None,
+            texture_alpha: false,
+            texture_system: false,
+            steps: vec![
+                Step::State(RS_DITHERENABLE, state),
+                Step::State(RS_ALPHABLENDENABLE, blend),
+                Step::State(RS_SRCBLEND, src),
+                Step::State(RS_DESTBLEND, dest),
+                Step::Draw(quad(0.0, 0.0, 64.0, 64.0, 0.5, 0x5511_1111)),
+            ],
+        };
+        let (exe, data) = scene_program(&scene);
+        let mut cpu = machine_with(&format!("dither_{name}"), scene.card, exe);
+        run_until_done(&mut cpu, data);
+        let fbz = cpu.bus.voodoo.as_ref().expect("a Voodoo3").reg[0x110 / 4];
+        assert_eq!(fbz & bits, want, "{name}: {fbz:08X}");
+    }
+}
+
 #[test]
 fn vertex_fog_and_table_fog_mix_in_the_fog_color() {
     let fogged = |alpha: u32, x0: f32, x1: f32| {
