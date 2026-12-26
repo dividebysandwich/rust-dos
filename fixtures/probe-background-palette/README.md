@@ -34,11 +34,20 @@ what GetNearestColor says of a PALETTEINDEX and of the same colour as RGB,
 and what a DDB holds. `0-35@210` means that the entries 0 to 35 draw as 210
 to 245.
 
+`bgpal3.c`, which includes `bgpal2.c`, logs what those two leave open: what
+gets the deleted palette's handle, a palette deleted while a DC has it, a
+program that ends with its palette in front, UnrealizeObject,
+SetPaletteEntries and ResizePalette behind free entries, repeated colours
+with every flag, and more ways to draw: PALETTERGB brushes ("palrgb"), pens,
+text and its background, a 24-bit DIB, an 8-bit DIB whose colours are one
+off the palette's ("diboff"), and a DDB copied to the window ("blt").
+
 Built with `build.cmd` (Visual Studio 2019 Build Tools, x86).
 
-`results-win98se-86box.txt` and `results-bgpal2-win98se-86box.txt` are from
-Windows 98 SE (4.10.2222 A) in 86Box 6.0 on the standard machine of
-`tools/guest_probe.py`, with the driver Windows has for the S3 ViRGE.
+`results-win98se-86box.txt`, `results-bgpal2-win98se-86box.txt` and
+`results-bgpal3-win98se-86box.txt` are from Windows 98 SE (4.10.2222 A) in
+86Box 6.0 on the standard machine of `tools/guest_probe.py`, with the driver
+Windows has for the S3 ViRGE.
 
 What Windows 98 SE shows:
 
@@ -79,9 +88,7 @@ What `bgpal2` adds:
   them again returns 0 and changes nothing, until a palette is realized in
   front.
 - After SetPaletteEntries, a palette behind takes further free entries, and
-  those it had stay taken: of 50 new colours 36 fit. The count starts from
-  entry 0 again, so it is 36 with PC_RESERVED, where the others are at 0,
-  and 50 without, where they are at their nearest colour.
+  those it had stay taken: of 50 new colours 36 fit.
 - In the window behind, DIBs of both kinds and brushes draw with the
   screen's table, also where it has entry 0. SetPixel puts the entry of the
   other table there, as a DDB has it. GetNearestColor of a PALETTEINDEX is
@@ -90,5 +97,45 @@ What `bgpal2` adds:
   in front too. A colour that the palette in front has is shared on the
   screen, but not in the DDB's table.
 
+What `bgpal3` adds:
+
+- The next object made gets the deleted palette's handle, whatever it is. A
+  brush takes it, and the palette made after it is behind; once the brush
+  is gone, the next palette is in front. The one with the handle is in front
+  in each of the DCs above. Realized in a memory DC it sends no
+  WM_PALETTECHANGED.
+- After a mode of 16 bits and back neither of the next two palettes made is
+  in front. After another 8-bit mode the second one is, which has the
+  handle.
+- DeleteObject of a palette that a DC has returns TRUE and does nothing,
+  also once the DC is released. Another DeleteObject then deletes it.
+- After a program with its palette in front ended, deleted or not, the
+  entries are free: the next palette takes them all. With flags 5 no window
+  gets WM_PALETTECHANGED for it, and without flags they do. I don't know
+  why.
+- RealizePalette counts an entry that lost its place too: UnrealizeObject
+  with PC_RESERVED entries gives 50, 50, 36 and 0, as each time the palette
+  takes further free entries until there are none. Without flags it finds
+  its own colours and counts 0. SetPaletteEntries sets the entries it
+  changes to 0 in the screen's table, which the count starts from.
+- ResizePalette to fewer entries leaves both tables as they are.
+- Realizing the palette in front again without a change leaves those behind
+  as they are.
+- Pens, text, its background, PALETTERGB brushes and copies of a DDB go by
+  the screen's table like the brushes do. After another palette was realized
+  in front, all of these go by the DDB's table, and DIBs still by the
+  screen's old one.
+- A DIB's colour that the palette doesn't have draws as the nearest one it
+  has. A pixel of a 24-bit DIB goes by the nearest colour to the middle of
+  its cell of 8 by 8 by 8.
+- GetNearestColor of PALETTEINDEX and PALETTERGB is always the palette's own
+  colour, and of an index past its end the first one.
+- An entry without flags shares the entry of an earlier one of its colour
+  that isn't PC_RESERVED. An entry with a flag shares none.
+- Drawn with a palette that was never realized, everything is entry 0.
+
 The built-in Windows has both tables (`src/win32/gdi32/palette.rs`), and
-the unit tests there have the logs' numbers.
+the unit tests there have the logs' numbers. It differs in this: only the
+next palette gets a deleted palette's handle, not another object, also after
+another 8-bit mode; and a palette that was never realized draws with the
+nearest colours.

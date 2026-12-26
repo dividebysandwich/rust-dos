@@ -368,7 +368,7 @@ pub fn value_for(cpu: &mut Cpu, canvas_dc: &Dc, s: &Surface, color: u32) -> u32 
     value_through(cpu, canvas_dc, s, color, None)
 }
 
-/// `value_for` of a pen's or brush's color: on the screen of a palette
+/// `value_for` of a pen's, brush's or text's color: on the screen of a palette
 /// device a PALETTEINDEX or PALETTERGB color whose entry shows another
 /// color draws the nearest color shown (`DeviceMap::index_drawn`), where
 /// SetPixel's takes the entry (EMF16.EXE, "pens and SetPixel of

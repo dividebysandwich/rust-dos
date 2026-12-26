@@ -317,9 +317,9 @@ pub struct Palette {
     /// goes, as RealizePalette counts from it (`last_screen_entry`). Empty
     /// before the first realization, and in a state saved before W32 253.
     pub screen: crate::savestate::Since<{ palette::SCREEN_SAVED }, Vec<u8>>,
-    /// Whether `screen` still holds: no palette was realized in the
-    /// foreground, and no other became the primary one, since the palette
-    /// was realized. Realizing it in the background then does nothing.
+    /// Whether `screen` still holds: no realization in the foreground
+    /// changed anything, and no other palette became the primary one, since
+    /// the palette was realized. Realizing it in the background then does nothing.
     pub placed: crate::savestate::Since<{ palette::SCREEN_SAVED }, bool>,
 }
 
@@ -954,7 +954,7 @@ pub fn get_object_type(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// DeleteObject(handle): an object selected into a DC goes when it is
-/// deselected; stock objects stay. A DC goes as DeleteDC deletes it, its
+/// deselected, but a palette stays; stock objects stay. A DC goes as DeleteDC deletes it, its
 /// bitmap free to be selected into another, and a window DC stays, as
 /// it does for DeleteDC. Both return TRUE. Windows 98 SE does so for a
 /// memory DC, a window's GetDC DC and the screen's (#2161), and Beetle
@@ -980,6 +980,12 @@ pub fn delete_object(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(FALSE);
     }
     if dc::selected_anywhere(gdi(cpu), handle) {
+        // Windows 98 SE keeps a palette that a DC has, also once the DC is
+        // released, until another DeleteObject
+        // (fixtures/probe-background-palette, "deleted while selected").
+        if gdi(cpu).palette(handle).is_some() {
+            return Some(TRUE);
+        }
         if let Some(o) = gdi(cpu).get_mut(handle) {
             o.deleted = true;
         }

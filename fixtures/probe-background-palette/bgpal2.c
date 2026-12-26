@@ -294,6 +294,10 @@ static HPALETTE begin(const char *what, int n, BYTE flags)
     ReleaseDC(owner, dc);
     p = make(n, 0x11, flags, 0);
     step("old, front", 'w', owner, p, n, 0);
+#ifdef BGPAL3
+    wsprintfA(buf, "  filler %04x\r\n", (UINT)z);
+    put(buf);
+#endif
     DeleteObject(z);
     front(dialog);
     return p;
@@ -316,6 +320,7 @@ static void mode(int bpp, int w, int h)
     pump();
 }
 
+#ifndef BGPAL3
 static void cases(BYTE f)
 {
     HPALETTE a, b, c;
@@ -471,3 +476,4 @@ void __stdcall start(void)
     CloseHandle(out);
     ExitProcess(0);
 }
+#endif

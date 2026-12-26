@@ -13,25 +13,23 @@
 //!
 //! - An entry with PC_EXPLICIT is the system palette's entry its low
 //!   word names.
-//! - In the foreground (the primary palette, the one GDISelectPalette
-//!   last selected with wBkg FALSE, as USER's SelectPalette does on a
-//!   palette device for a DC of the foreground window without
-//!   bForceBackground), every entry but the static ones is the
-//!   palette's to take, whichever palette took it before. An entry
-//!   without PC_RESERVED or PC_NOCOLLAPSE takes the static entry of its
-//!   color if there is one, and the others take entries from the bottom
-//!   up, in order, each getting the palette's color, where entries of the
-//!   same color without those flags share one; the entries it
-//!   doesn't use are then free. A free entry that keeps another
-//!   palette's color, or one a palette in the background holds, isn't
-//!   shared. Windows 95 OSR2.5 and 98 SE do this (#2139's probes): a
-//!   palette realized in the foreground after another one, kept or
-//!   deleted, with free entries above it and a palette in the
-//!   background holding some, takes the entries from 10 up. #2024's
-//!   probe on Windows 95 OSR2.5, which read the mapping from the DDBs
-//!   a 16-bit program made, saw the free entries taken first; the same
-//!   steps in a Win32 program that read the system palette gave 10 up
-//!   (#2136).
+//! - In the foreground (the primary palette, the one GDISelectPalette last
+//!   selected with wBkg FALSE, as USER's SelectPalette does on a palette
+//!   device for a DC of the foreground window without bForceBackground),
+//!   every entry but the static ones is the palette's to take, whichever
+//!   palette took it before. An entry without PC_RESERVED or PC_NOCOLLAPSE
+//!   takes the static entry of its color if there is one, and the others take
+//!   entries from the bottom up, in order, each getting the palette's color,
+//!   where entries of the same color without those flags share one, or the
+//!   entry of an earlier one that isn't PC_RESERVED; the entries it doesn't
+//!   use are then free. A free entry that keeps another palette's color, or
+//!   one a palette in the background holds, isn't shared. Windows 95 OSR2.5
+//!   and 98 SE do this (#2139's probes): a palette realized in the foreground
+//!   after another one, kept or deleted, with free entries above it and a
+//!   palette in the background holding some, takes the entries from 10 up.
+//!   #2024's probe on Windows 95 OSR2.5, which read the mapping from the DDBs
+//!   a 16-bit program made, saw the free entries taken first; the same steps
+//!   in a Win32 program that read the system palette gave 10 up (#2136).
 //! - In the background a palette has two tables. Its mapping is the one it
 //!   will have in the foreground, by the same rules, and SetPixel and a DDB
 //!   drawn through it take that, so the DDB shows its colors then. Windows
@@ -42,21 +40,24 @@
 //! - The other table is what the screen shows of it for now (`show_behind`,
 //!   `Palette::screen`): DIBs, PALETTEINDEX brushes and text in a window go
 //!   by it. In order, an entry without PC_RESERVED or PC_NOCOLLAPSE shares
-//!   a static entry of its color, or another palette's that isn't
-//!   PC_RESERVED, and the others take the free entries, whose colors change
-//!   to theirs. Once none is left, an entry shows the nearest color it can
-//!   share, and a PC_RESERVED one has entry 0 (Windows 98 SE, the same
-//!   probe).
-//! - That table holds until a palette is realized in the foreground or
-//!   another one becomes the primary one: realizing the palette in the
-//!   background again does nothing until then (`Palette::placed`). New
-//!   colors take free entries too, and the entries it had stay taken (the
-//!   same probe, "new, other colours").
+//!   a static entry of its color, or another one that isn't PC_RESERVED,
+//!   and the others take the free entries, whose colors change to theirs.
+//!   Once none is left, an entry shows the nearest color it can share, and
+//!   a PC_RESERVED one has entry 0 (Windows 98 SE, the same probe).
+//! - That table holds until a realization in the foreground changes
+//!   something or another palette becomes the primary one: realizing the
+//!   palette in the background again does nothing until then
+//!   (`Palette::placed`). After that, brushes, text and blits of DDBs go by
+//!   the mapping, and DIBs still by the table (the same probe, "behind
+//!   another now"). New colors take free entries too, and the entries the
+//!   palette had stay taken (the same probe, "new, other colours").
 //! - The primary palette is known by its handle. Once it is deleted, the
 //!   next palette made gets that handle and with it the foreground,
 //!   whichever window's DC it is realized in, or a memory DC. One made
 //!   before that stays in the background (the same probe, "made before the
-//!   old one is deleted" and "made after").
+//!   old one is deleted" and "made after"). On Windows 98 SE another object
+//!   made first gets the handle, such as a brush, which this doesn't model.
+//!   A mode of more colours ends it (`display_left_palette`).
 //! - A PC_RESERVED entry is its palette's alone, and AnimatePalette
 //!   changes it, where the screen has it.
 //! - When no entry is left for the mapping, the entry of the nearest color
@@ -79,7 +80,7 @@
 //!
 //! RealizePalette returns how many of the palette's entries have another
 //! entry of the system palette on the screen than at its last realization,
-//! counting from entry 0 for one that had none, or got new colors from
+//! counting from entry 0 for one that had none, or got a new color from
 //! SetPaletteEntries since. A realization in the
 //! foreground that maps from scratch counts them all. So a palette in the
 //! background still counts none after UnrealizeObject where it gets the
@@ -293,9 +294,10 @@ pub struct DeviceMap {
     /// Which of the logical palette's entries have PC_EXPLICIT: their
     /// `logical` color is the index they name.
     explicit: Vec<bool>,
-    /// The entries that a palette in the background has on the screen,
-    /// where they hold (`on_screen`, `Palette::placed`).
+    /// The entries that a palette in the background got on the screen
+    /// (`on_screen`), and whether they hold (`Palette::placed`).
     behind: Option<Vec<u8>>,
+    placed: bool,
     hpal: u32,
 }
 
@@ -335,6 +337,7 @@ impl DeviceMap {
             shown: None,
             explicit,
             behind: None,
+            placed: false,
             hpal,
         }
     }
@@ -366,6 +369,17 @@ impl DeviceMap {
         let Some(shown) = &self.shown else {
             return v;
         };
+        if let Some(behind) = &self.behind {
+            // As Windows 98 SE shows it (fixtures/probe-background-palette,
+            // "blt").
+            let k = self.map.iter().position(|&m| m as u32 == v);
+            return match k {
+                Some(k) if self.placed && self.explicit.get(k) != Some(&true) => {
+                    behind[k] as u32
+                }
+                _ => v,
+            };
+        }
         let here = shown.get(v as usize).map(|&(c, _)| c);
         let mut first = None;
         for (k, &m) in self.map.iter().enumerate() {
@@ -395,10 +409,13 @@ impl DeviceMap {
         if !self.default && self.hpal != state.primary_palette && !self.logical.is_empty() {
             let system = &state.system_palette;
             self.shown = Some((0..256).map(|i| (rgb(system[i]), i as u8)).collect());
-            self.behind = state
-                .palette(self.hpal)
-                .filter(|p| *p.placed && p.screen.len() == self.logical.len())
-                .map(|p| p.screen.0.clone());
+            if let Some(p) = state.palette(self.hpal)
+                && p.mapping.len() == self.logical.len()
+                && p.screen.len() == self.logical.len()
+            {
+                self.behind = Some(p.screen.0.clone());
+                self.placed = *p.placed;
+            }
         }
         self
     }
@@ -406,21 +423,24 @@ impl DeviceMap {
     /// The index `i` of a DIB_PAL_COLORS table: the logical palette's
     /// entry, or its first one past its end
     /// (fixtures/probe-dib-explicit-palette). In the background on the
-    /// screen, the entry it has there (fixtures/probe-background-palette,
-    /// "dibpal").
+    /// screen, the entry it got there, also where that no longer holds
+    /// (fixtures/probe-background-palette, "dibpal").
     pub fn index(&self, i: usize) -> u32 {
         let map = self.behind.as_ref().unwrap_or(&self.map);
         let entry = map.get(i).or(map.first());
         entry.map_or(0, |&e| e as u32)
     }
 
-    /// GetNearestColor of a PALETTEINDEX or PALETTERGB `color` for a palette
-    /// in the background on the screen: the palette's own color, also where
-    /// the screen doesn't show it (Windows 98 SE,
-    /// fixtures/probe-background-palette, "nearest"). None for any other
-    /// palette and a PC_EXPLICIT entry.
-    pub fn color_behind(&self, color: u32) -> Option<u32> {
-        self.behind.as_ref()?;
+    /// GetNearestColor of a PALETTEINDEX or PALETTERGB `color`: the
+    /// palette's own color, whether the screen shows it or not, and its
+    /// first one past its end. Windows 98 SE does so with a palette in
+    /// front, behind and never realized, in a window's DC and in a memory
+    /// DC (fixtures/probe-background-palette, "nearest"). None for the
+    /// default palette and a PC_EXPLICIT entry.
+    pub fn own_color(&self, color: u32) -> Option<u32> {
+        if self.default || self.logical.is_empty() {
+            return None;
+        }
         let k = match color >> 24 {
             1 => (color & 0xFFFF) as usize,
             2 => super::surface::nearest(&self.logical, color & 0xFF_FFFF) as usize,
@@ -431,17 +451,17 @@ impl DeviceMap {
     }
 
     /// PALETTEINDEX(`i`) as drawn: on the screen with the palette in the
-    /// background (`on_screen`), the entry it has there, or where that no
-    /// longer holds and its entry shows another color, the nearest of the
-    /// colors shown. Windows 95 OSR2.5 and 98 SE draw so
-    /// in a window with PALETTEINDEX and PALETTERGB brushes and pens when
-    /// a palette in front has taken every free entry, and SetPixel there
-    /// puts the entry (fixtures/probe-enh-metafile, EMF16.EXE, "four
-    /// colours in the background"). A PC_EXPLICIT entry draws the
-    /// system palette's entry it names: its `logical` color is that
-    /// index, not a color to look for. That is main's behaviour, which
-    /// no probe or document here shows for 98 SE (#4792). An index past
-    /// the palette's end draws its first entry
+    /// background (`on_screen`), the entry it has there, or its entry in the
+    /// mapping once that no longer holds. For a palette not realized yet
+    /// whose entry shows another color, the nearest of the colors shown.
+    /// Windows 95 OSR2.5 and 98 SE draw so in a window with PALETTEINDEX and
+    /// PALETTERGB brushes and pens when a palette in front has taken every
+    /// free entry, and SetPixel there puts the entry
+    /// (fixtures/probe-enh-metafile, EMF16.EXE, "four colours in the
+    /// background"). A PC_EXPLICIT entry draws the system palette's entry it
+    /// names: its `logical` color is that index, not a color to look for.
+    /// That is main's behaviour, which no probe or document here shows for 98
+    /// SE (#4792). An index past the palette's end draws its first entry
     /// (fixtures/probe-mono-mask-palette, "a palette of 16 entries").
     pub fn index_drawn(&self, i: usize) -> u32 {
         match self.map.len() {
@@ -452,7 +472,7 @@ impl DeviceMap {
                     return self.map[k] as u32;
                 }
                 if let Some(behind) = &self.behind {
-                    return behind[k] as u32;
+                    return if self.placed { behind[k] } else { self.map[k] } as u32;
                 }
                 self.through_screen(self.logical[k], self.map[k], self.logical[k])
             }
@@ -499,10 +519,11 @@ impl DeviceMap {
     /// pixel's index in its color table: where the logical palette has
     /// the same color at the same index, that entry, so a DIB whose
     /// table is the palette keeps its indices even where colors repeat.
-    /// On the screen with the palette in the background (`on_screen`), a
-    /// color of the palette takes the entry it has there
-    /// (fixtures/probe-background-palette, "dibrgb"), and the other colors
-    /// the nearest of the system palette's colors.
+    /// On the screen with the palette in the background (`on_screen`), the
+    /// palette's entry so chosen gives the one it got there
+    /// (fixtures/probe-background-palette, "dibrgb" and "diboff"). For a
+    /// palette not realized yet, the other colors take the nearest of the
+    /// system palette's colors.
     pub fn blit_color(&self, color: u32, hint: Option<u32>) -> u32 {
         if let Some(i) = hint
             && self.logical.get(i as usize) == Some(&color)
@@ -512,20 +533,17 @@ impl DeviceMap {
                 None => self.through_screen(color, self.map[i as usize], color),
             };
         }
-        if let Some(behind) = &self.behind
-            && let Some(k) = self.logical.iter().position(|&c| c == color)
-        {
-            return behind[k] as u32;
-        }
-        if let Some(shown) = &self.shown {
+        if let (Some(shown), None) = (&self.shown, &self.behind) {
             return nearest_of(shown, color) as u32;
         }
         let mut best = (u32::MAX, 0);
         let candidates = self
             .logical
             .iter()
-            .zip(&self.map)
-            .map(|(&c, &i)| (c, i))
+            .zip(self.behind.as_ref().unwrap_or(&self.map))
+            .zip(&self.explicit)
+            .filter(|&(_, &explicit)| self.behind.is_none() || !explicit)
+            .map(|((&c, &i), _)| (c, i))
             .chain(self.statics.iter().copied());
         for (c, i) in candidates {
             let d = distance(c, color);
@@ -603,10 +621,10 @@ impl DeviceMap {
             return self.solid(color);
         }
         let middle = (cell(0) + 4) | (cell(8) + 4) << 8 | (cell(16) + 4) << 16;
-        // Not measured for deep DIBs on the screen in the background: the
-        // cell's middle takes the nearest color shown, as `blit_color`
-        // takes a color.
-        if let Some(shown) = &self.shown {
+        // For a palette in the background that wasn't realized yet, which
+        // wasn't measured, the cell's middle takes the nearest color shown,
+        // as `blit_color` takes a color.
+        if let (Some(shown), None) = (&self.shown, &self.behind) {
             return nearest_of(shown, middle) as u32;
         }
         let mut best = (u32::MAX, 0);
@@ -616,7 +634,9 @@ impl DeviceMap {
                 best = (d, i);
             }
         }
-        self.map[best.1] as u32
+        // On the screen in the background, the entry it got there
+        // (fixtures/probe-background-palette, "dib24").
+        self.behind.as_ref().unwrap_or(&self.map)[best.1] as u32
     }
 }
 
@@ -855,7 +875,11 @@ fn palette_of(colors: &[u32]) -> Kind {
 /// (`gdi32::add_system`): the end of the process running when it is
 /// made leaves it, and its maker deletes it.
 pub fn system_palette_of(cpu: &mut Cpu, colors: &[u32]) -> u32 {
-    super::add_system(cpu, palette_of(colors))
+    let handle = add_palette(cpu, palette_of(colors));
+    if let Some(o) = gdi(cpu).get_mut(handle) {
+        o.pid = 0;
+    }
+    handle
 }
 
 /// GetPaletteEntries(hpal, start, count, entries): how many it copied,
@@ -930,13 +954,19 @@ pub fn set_palette_entries(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         for (i, w) in words.iter().enumerate() {
             palette.entries[start + i] = entry_of(*w);
         }
-        palette.screen.clear();
+        // RealizePalette counts these from entry 0.
+        for i in palette.screen.iter_mut().take(end).skip(start) {
+            *i = 0;
+        }
     }
     forget_mapping(cpu, handle);
     Some(words.len() as u32)
 }
 
-/// ResizePalette(hpal, entries).
+/// ResizePalette(hpal, entries). A palette made smaller keeps the entries
+/// it had: Windows 98 SE's RealizePalette returns 0 then, and it draws with
+/// the same ones (fixtures/probe-background-palette, "resized to 40"). One
+/// made larger maps from scratch, which wasn't probed.
 pub fn resize_palette(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let n = args[1] as usize;
     if n == 0 || n > 0x1000 {
@@ -947,6 +977,13 @@ pub fn resize_palette(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             kind: Kind::Palette { palette },
             ..
         }) => {
+            if n <= palette.entries.len() {
+                palette.entries.truncate(n);
+                palette.mapping.truncate(n);
+                palette.nearest.truncate(n);
+                palette.screen.truncate(n);
+                return Some(TRUE);
+            }
             palette.entries.resize(n, [0; 4]);
             palette.clear_mapping();
             unrealize(cpu, args[0]);
@@ -961,11 +998,15 @@ pub fn resize_palette(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// A palette is deleted: it is no longer the one realized last. The primary
 /// one's handle stays the primary one, for the next palette that gets it
-/// (`add_palette`).
+/// (`add_palette`), unless the display has more than 256 colours.
 pub fn palette_deleted(cpu: &mut Cpu, handle: u32) {
+    let on_palette = palette_device(cpu);
+    let state = gdi(cpu);
+    if state.primary_palette == handle && !on_palette {
+        state.primary_palette = 0;
+    }
     // Its entries stay taken until the next foreground realization, but
     // no longer as its own.
-    let state = gdi(cpu);
     for o in state.system_owner.iter_mut().filter(|o| **o == handle) {
         *o = 0;
     }
@@ -981,6 +1022,18 @@ pub fn palette_ended(cpu: &mut Cpu, handle: u32) {
     palette_deleted(cpu, handle);
     let state = gdi(cpu);
     if state.primary_palette == handle {
+        state.primary_palette = 0;
+    }
+}
+
+/// The display went from 256 colours to more: the handle of a primary
+/// palette that was deleted is no longer the primary one's. On Windows 98 SE
+/// neither of the next two palettes made is in front after a mode of 16 bits
+/// a pixel and back (fixtures/probe-background-palette, "deleted, 16 bits
+/// and back, then made").
+pub fn display_left_palette(cpu: &mut Cpu) {
+    let state = gdi(cpu);
+    if state.primary_palette != 0 && state.get(state.primary_palette).is_none() {
         state.primary_palette = 0;
     }
 }
@@ -1116,9 +1169,8 @@ pub fn gdi_select_palette(cpu: &mut Cpu, hdc: u32, handle: u32, background: bool
     if !background && gdi(cpu).primary_palette != handle {
         // A palette realized last in the background is realized again,
         // in the foreground.
-        // The others look for entries again: a launcher's palette behind a
-        // game's counts one entry though nothing was realized in between
-        // (fixtures/probe-ddraw-exclusive-palette, "launcher realizes").
+        // The others look for entries again at their next realization. No
+        // probe shows whether they do before this one is realized.
         gdi(cpu).primary_palette = handle;
         displace(gdi(cpu));
         unrealize(cpu, handle);
@@ -1198,39 +1250,27 @@ fn map_entries(
 ) -> (Vec<u8>, Vec<bool>) {
     let mut mapping = vec![0u8; entries.len()];
     let mut nearest = vec![false; entries.len()];
-    // Which entries of the system palette this mapping took, and the color
-    // each has with the palette in the foreground.
+    // Which entries of the system palette this mapping took, the color each
+    // has with the palette in the foreground, and which of them another
+    // entry of the same color can share.
     let mut assigned = [false; 256];
     let mut given: Vec<u32> = system.iter().map(|&e| rgb(e)).collect();
-    // The entries that take an entry of their own, in order.
-    let mut pending = Vec::new();
+    let mut sharable: [bool; 256] = std::array::from_fn(|i| uses[i] == USE_STATIC);
+    // An entry that shares none takes one of the system palette from the
+    // bottom up, all but the static ones, free or not and whichever palette
+    // took them, its PC_RESERVED ones included.
+    let mut left = (0..256).filter(|&i| uses[i] != USE_STATIC);
     for (k, &e) in entries.iter().enumerate() {
         if e[3] & PC_EXPLICIT != 0 {
             mapping[k] = e[0];
             continue;
         }
-        // An entry without the flags takes a static one of its color.
-        let same = if e[3] & (PC_RESERVED | PC_NOCOLLAPSE) != 0 {
-            None
-        } else {
-            (0..256).find(|&i| uses[i] == USE_STATIC && rgb(system[i]) == rgb(e))
-        };
-        match same {
-            Some(i) => mapping[k] = i as u8,
-            None => pending.push(k),
-        }
-    }
-    // The others take entries of the system palette from the bottom up, all
-    // but the static ones, free or not and whichever palette took them, its
-    // PC_RESERVED ones included.
-    let mut left = (0..256).filter(|&i| uses[i] != USE_STATIC);
-    let mut taken_for = std::collections::HashMap::new();
-    for k in pending {
-        let color = rgb(entries[k]);
-        let shares = collapse && entries[k][3] & (PC_RESERVED | PC_NOCOLLAPSE) == 0;
-        if shares && let Some(&i) = taken_for.get(&color) {
-            mapping[k] = i;
-            nearest[k] = true;
+        let color = rgb(e);
+        if e[3] & (PC_RESERVED | PC_NOCOLLAPSE) == 0
+            && let Some(i) = (0..256).find(|&i| sharable[i] && given[i] == color)
+        {
+            mapping[k] = i as u8;
+            nearest[k] = assigned[i];
             continue;
         }
         let Some(i) = left.next() else {
@@ -1249,9 +1289,7 @@ fn map_entries(
         mapping[k] = i as u8;
         assigned[i] = true;
         given[i] = color;
-        if shares {
-            taken_for.insert(color, i as u8);
-        }
+        sharable[i] = collapse && e[3] & PC_RESERVED == 0;
     }
     (mapping, nearest)
 }
@@ -1399,7 +1437,7 @@ fn realize_handle(cpu: &mut Cpu, hpal: u32, collapse: bool) -> (u32, bool) {
     state.system_use = uses;
     state.system_owner = owners;
     state.system_palette = system;
-    if primary {
+    if primary && (changed != 0 || recolored) {
         displace(state);
     }
     if let Some(super::Object {
@@ -1848,13 +1886,190 @@ mod tests {
             let dib = |i| map.blit_color(probe_color(i, 0x44), None);
             assert_eq!(drawn(&dib), want, "dibrgb, flags {flags}");
             assert_eq!(map.map, (10..60).collect::<Vec<u8>>(), "ddb, flags {flags}");
-            assert_eq!(map.color_behind(0x0100_0030), Some(0x5A_4430));
-            assert_eq!(map.color_behind(0x5A_4430), None);
+            assert_eq!(map.own_color(0x0100_0030), Some(0x5A_4430));
+            assert_eq!(map.own_color(0x0100_0032), Some(0x5A_4400));
+            assert_eq!(map.own_color(0x5A_4430), None);
             let system = system_colors(cpu);
             for (at, tag) in [(110, 0x77), (160, 0x33), (210, 0x44)] {
                 assert_eq!(system[at], probe_color(0, tag), "flags {flags}");
             }
             assert_eq!(count(cpu, hdc, new, true), 50, "flags {flags}");
+        }
+    }
+
+    /// "UnrealizeObject behind 100 colours", "some new colours behind 100"
+    /// and "drawn without realizing" of bgpal3.c in the same probe: what
+    /// RealizePalette returns, and the entries that each way of drawing uses
+    /// while the palette's place on the screen holds and after another
+    /// palette was realized in front.
+    #[test]
+    fn a_palette_behind_counts_and_draws_as_the_probe_logs() {
+        for (flags, unrealized, new_colors, fits) in
+            [(5u8, [50, 50, 36, 0], 50, 136), (0, [0; 4], 5, 150)]
+        {
+            let (mut cpu, hdc) = palette_machine();
+            let cpu = &mut cpu;
+            let make = |cpu: &mut Cpu, n: usize, tag: u32| {
+                let entry = |i| entry_of(probe_color(i, tag) | (flags as u32) << 24);
+                let palette = Palette {
+                    entries: (0..n).map(entry).collect(),
+                    ..Palette::default()
+                };
+                add_palette(cpu, Kind::Palette { palette })
+            };
+            let old = make(cpu, 100, 0x11);
+            count(cpu, hdc, old, true);
+            let new = make(cpu, 50, 0x77);
+            assert_eq!(count(cpu, hdc, new, false), 50);
+            let counts = [(); 4].map(|_| {
+                super::super::unrealize_object(cpu, &[new]);
+                count(cpu, hdc, new, false)
+            });
+            assert_eq!(counts, unrealized, "flags {flags}");
+
+            let (mut cpu, hdc) = palette_machine();
+            let cpu = &mut cpu;
+            let old = make(cpu, 100, 0x11);
+            count(cpu, hdc, old, true);
+            let new = make(cpu, 50, 0x77);
+            count(cpu, hdc, new, false);
+            // The one in front realized again without a change.
+            select(cpu, hdc, old);
+            assert_eq!(realize(cpu, hdc), (0, false));
+            assert_eq!(count(cpu, hdc, new, false), 0, "flags {flags}");
+            for i in 0..5 {
+                let color = probe_color(i, 0x44) | (flags as u32) << 24;
+                cpu.bus.guest_write_32(0x8_0000 + 4 * i as u32, color);
+            }
+            set_palette_entries(cpu, &[new, 10, 5, 0x8_0000]);
+            assert_eq!(count(cpu, hdc, new, false), new_colors, "flags {flags}");
+            let screen = gdi(cpu).palette(new).unwrap().screen.0.clone();
+            assert_eq!(resize_palette(cpu, &[new, 40]), Some(TRUE));
+            assert_eq!(count(cpu, hdc, new, false), 0, "resized, flags {flags}");
+            let resized = gdi(cpu).palette(new).unwrap();
+            assert_eq!(resized.screen.0, screen[..40]);
+            assert_eq!(resized.mapping, (10..50).collect::<Vec<u8>>());
+
+            let (mut cpu, hdc) = palette_machine();
+            let cpu = &mut cpu;
+            let old = make(cpu, 100, 0x11);
+            count(cpu, hdc, old, true);
+            let new = make(cpu, 150, 0x77);
+            assert_eq!(count(cpu, hdc, new, false), fits, "flags {flags}");
+            let lost = if flags == 0 { 245 } else { 0 };
+            let behind: Vec<u32> = (110..246).chain([lost; 14]).collect();
+            let mapped: Vec<u32> = (10..160).collect();
+            let drawn = |f: &dyn Fn(usize) -> u32| (0..150).map(f).collect::<Vec<u32>>();
+            for third in [false, true] {
+                if third {
+                    let third = make(cpu, 120, 0x33);
+                    count(cpu, hdc, third, true);
+                }
+                let map = DeviceMap::new(cpu, new).on_screen(cpu);
+                let case = format!("flags {flags}, another in front {third}");
+                let entry = if third { &mapped } else { &behind };
+                assert_eq!(drawn(&|i| map.index_drawn(i)), *entry, "brush, {case}");
+                assert_eq!(drawn(&|i| map.bitmap_value(i as u32 + 10)), *entry, "blt, {case}");
+                assert_eq!(drawn(&|i| map.index(i)), behind, "dibpal, {case}");
+                let off = |i| map.blit_color(probe_color(i, 0x77) + 0x1_0000, None);
+                assert_eq!(drawn(&off), behind, "diboff, {case}");
+                assert_eq!(map.deep_color(probe_color(7, 0x77)), 114, "dib24, {case}");
+                assert_eq!(map.deep_color(probe_color(8, 0x77)), 122, "dib24, {case}");
+            }
+        }
+    }
+
+    /// An entry without flags shares an earlier one of its color that isn't
+    /// PC_RESERVED, and an entry with a flag shares none (Windows 98 SE, "50
+    /// entries, flags ..., repeats ..." in the same probe). DirectDraw's
+    /// palettes share none.
+    #[test]
+    fn repeated_colours_share_by_their_flags() {
+        let plain: Vec<u8> = (10..60).collect();
+        let shared = |two: &[u8], rest: std::ops::Range<u8>| {
+            let mut want: Vec<u8> = (10..31).collect();
+            want.extend([30; 4]);
+            want.extend(31..36);
+            want.extend(two);
+            want.extend(rest);
+            want
+        };
+        for (flags, repeats, want) in [
+            (0, 0, shared(&[12; 3], 36..53)),
+            (4, 0, shared(&[12; 3], 36..53)),
+            (1, 0, shared(&[36; 3], 37..54)),
+            (1, 1, plain.clone()),
+            (4, 4, plain.clone()),
+            (5, 5, plain.clone()),
+            (0, 4, plain.clone()),
+            (0, 1, plain.clone()),
+        ] {
+            let (mut cpu, hdc) = palette_machine();
+            let cpu = &mut cpu;
+            let entry = |i| {
+                let (color, flags) = match i {
+                    20..25 => (20, repeats),
+                    30..33 => (2, repeats),
+                    _ => (i, flags),
+                };
+                entry_of(probe_color(color, 0x77) | flags << 24)
+            };
+            let entries: Vec<[u8; 4]> = (0..50).map(entry).collect();
+            let palette = Palette {
+                entries: entries.clone(),
+                ..Palette::default()
+            };
+            let hpal = add_palette(cpu, Kind::Palette { palette });
+            let mapping = realize_handle(cpu, hdc, hpal, true);
+            assert_eq!(mapping, want, "flags {flags}, repeats {repeats}");
+            let ddraw = realize_entries(cpu, 0, &entries);
+            assert_eq!(gdi(cpu).palette(ddraw).unwrap().mapping, plain);
+        }
+    }
+
+    /// DeleteObject of a palette that a DC has leaves it: its handle is
+    /// still the primary palette's, so a new one stays behind, until another
+    /// DeleteObject once no DC has it. And a mode of more colours ends the
+    /// place of a deleted one (Windows 98 SE, the same probe, "deleted while
+    /// selected, then released" and "deleted, 16 bits and back").
+    #[test]
+    fn a_selected_palette_isnt_deleted_and_a_deep_mode_ends_its_place() {
+        use crate::config::DesktopDepth;
+        use crate::win32::user32::{init, sysparams};
+        let (mut cpu, hdc) = palette_machine();
+        let cpu = &mut cpu;
+        init(cpu);
+        let a = reserved_palette(cpu, colors(a_color, 0..236).into_iter());
+        realize_handle(cpu, hdc, a, true);
+        assert_eq!(super::super::delete_object(cpu, &[a]), Some(TRUE));
+        let b = reserved_palette(cpu, colors(b_color, 0..236).into_iter());
+        assert_eq!(count(cpu, hdc, b, false), 0);
+        assert!(gdi(cpu).palette(a).is_some(), "released");
+        super::super::delete_object(cpu, &[a]);
+        let c = reserved_palette(cpu, colors(t_color, 0..60).into_iter());
+        assert_eq!(c, a);
+        select(cpu, hdc, c);
+        assert_eq!(realize(cpu, hdc), (60, true));
+        for deleted_first in [true, false] {
+            let a = reserved_palette(cpu, colors(a_color, 0..236).into_iter());
+            realize_handle(cpu, hdc, a, true);
+            if deleted_first {
+                delete(cpu, hdc, a);
+            }
+            for depth in [DesktopDepth::TrueColor32, DesktopDepth::Palette] {
+                let old = sysparams::display_mode(cpu);
+                cpu.bus.win32.desktop_depth = depth;
+                sysparams::display_changed(cpu, old);
+                if !deleted_first && depth == DesktopDepth::TrueColor32 {
+                    delete(cpu, hdc, a);
+                }
+            }
+            for _ in 0..2 {
+                let b = reserved_palette(cpu, colors(b_color, 0..236).into_iter());
+                select(cpu, hdc, b);
+                assert!(!realize(cpu, hdc).1, "deleted first: {deleted_first}");
+            }
+            assert_eq!(system_colors(cpu)[10..246], colors(a_color, 0..236));
         }
     }
 
@@ -1890,16 +2105,17 @@ mod tests {
         assert_eq!(system_colors(cpu)[56], old[46]);
     }
 
-    /// Another palette selected in the foreground makes the ones behind look
-    /// for entries again: "launcher realizes" counts 1 and "launcher realizes
-    /// again", behind the game's palette, EBh (Windows 98 SE,
-    /// fixtures/probe-ddraw-exclusive-palette).
+    /// A palette that was in front counts 1 behind the default palette, and
+    /// EBh behind another one: the counts of "launcher realizes" and
+    /// "launcher realizes again" on Windows 98 SE
+    /// (fixtures/probe-ddraw-exclusive-palette), where a game set a mode and
+    /// showed its window in between.
     #[test]
     fn a_palette_no_longer_in_front_looks_for_entries_again() {
         let (mut cpu, hdc) = palette_machine();
         let cpu = &mut cpu;
         let ramp = |cpu: &mut Cpu, unit: u32| {
-            let entry = |v: u32| entry_of(v * unit | (PC_NOCOLLAPSE as u32) << 24);
+            let entry = |v: u32| entry_of((v * unit) | ((PC_NOCOLLAPSE as u32) << 24));
             let palette = Palette {
                 entries: (10..246).map(entry).collect(),
                 ..Palette::default()
@@ -2038,7 +2254,7 @@ mod tests {
         let (mut cpu, hdc) = palette_machine();
         let cpu = &mut cpu;
         let ramp = |cpu: &mut Cpu, unit: u32| {
-            let entry = |v: u32| entry_of(v * unit | (PC_NOCOLLAPSE as u32) << 24);
+            let entry = |v: u32| entry_of((v * unit) | ((PC_NOCOLLAPSE as u32) << 24));
             let entries = (10..246).map(entry).collect();
             let palette = Palette {
                 entries,
