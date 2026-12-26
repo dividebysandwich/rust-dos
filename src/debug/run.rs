@@ -11,7 +11,7 @@ use super::journal::{Kind, OpState};
 use super::status::at_idle_prompt;
 use super::trace::TraceEntry;
 use super::{Answer, BreakpointHit, DebugHub, PauseReason, Reply, Spot, heat, journal};
-use crate::cpu::Cpu;
+use crate::cpu::{Cpu, CpuFlags, CpuState, Seg};
 use crate::video;
 
 /// `x` as a JSON number, to one `places`th.
@@ -211,6 +211,11 @@ impl DebugHub {
         self.stops_armed = self.temp_breakpoint.is_some()
             || !self.breakpoints.is_empty()
             || self.overrides.active();
+        // The hook may not see the machine go on from there.
+        if !self.stops_armed {
+            self.resumed.clear();
+            self.went_on = None;
+        }
         self.tracing_now
             || self.step_budget.is_some()
             || self.stops_armed
@@ -304,10 +309,13 @@ impl DebugHub {
             self.enter_pause(PauseReason::ProgramStart);
             return true;
         }
-        if self.stops_armed && self.check_stops(cpu, phys_ip) {
+        if self.went_on.is_some() {
+            self.after_going_on(cpu);
+        }
+        let resumed = !self.resumed.is_empty() && self.goes_on(cpu);
+        if self.stops_armed && self.check_stops(cpu, phys_ip, resumed) {
             return true;
         }
-        self.skip_bp_once = false;
 
         if let Some(n) = self.step_budget {
             if n == 0 {
@@ -375,19 +383,20 @@ impl DebugHub {
     /// The stops the hook looks for while `stops_armed`: a call back's
     /// return, then an override, whose stop is the one a breakpoint at its
     /// entry would make, then the breakpoints and the run-to target.
-    /// Returns true if the machine stopped.
-    fn check_stops(&mut self, cpu: &Cpu, phys_ip: usize) -> bool {
+    /// With `resumed` the machine goes on from this instruction, and only
+    /// the return counts. Returns true if the machine stopped.
+    fn check_stops(&mut self, cpu: &Cpu, phys_ip: usize, resumed: bool) -> bool {
         if self.overrides.active() {
             if self.call_returned(cpu) {
                 self.enter_pause(PauseReason::CallReturn);
                 return true;
             }
-            if !self.skip_bp_once && self.override_fires(cpu, phys_ip) {
+            if !resumed && self.override_fires(cpu, phys_ip) {
                 self.enter_pause(PauseReason::Override);
                 return true;
             }
         }
-        if !self.skip_bp_once && (self.temp_breakpoint.is_some() || !self.breakpoints.is_empty()) {
+        if !resumed && (self.temp_breakpoint.is_some() || !self.breakpoints.is_empty()) {
             // The instruction's physical address, and where pages move
             // its linear one: a breakpoint on such a page is kept by that
             // (`Spot::Lin`), and hits wherever the page is by now.
@@ -974,10 +983,90 @@ impl DebugHub {
         self.pause_hit = Some(reason);
     }
 
-    pub(super) fn resume(&mut self) {
+    pub(super) fn resume(&mut self, cpu: &Cpu) {
         if self.paused {
             self.paused = false;
-            self.skip_bp_once = true;
+            // A halted processor stopped at no instruction: whatever wakes
+            // it goes to one that may have a breakpoint.
+            if cpu.state != CpuState::Halted {
+                self.stop_here(cpu);
+                self.resumed.push(Resumed::at(cpu));
+            }
+        }
+    }
+
+    /// The machine resumes at CS:EIP to stop at a breakpoint there.
+    pub(super) fn stop_here(&mut self, cpu: &Cpu) {
+        let here = Resumed::at(cpu);
+        self.forget_resumes(|r| r.is(&here));
+    }
+
+    /// A stop was asked for at `spot`: it counts there too where a handler
+    /// comes back to it. The other places the machine resumed at stay.
+    pub(super) fn stop_added(&mut self, cpu: &Cpu, spot: Spot) {
+        self.forget_resumes(|r| match spot {
+            Spot::Lin { cr3, lin } => (r.cr3, r.lin) == (cr3, lin),
+            // (Its processes share one CR3.)
+            Spot::Process { lin, .. } => r.lin == lin,
+            // (Where its page isn't mapped now, the offset in it tells.)
+            Spot::Phys(phys) => match cpu.peek_translate(r.lin) {
+                Some(p) if r.cr3 == cpu.cr3 => p as usize == phys,
+                _ => r.lin as usize & 0xFFF == phys & 0xFFF,
+            },
+        });
+    }
+
+    /// The instruction the machine just went on from is one of them until
+    /// the hook has seen whether it faulted, which a stop can come before.
+    fn forget_resumes(&mut self, which: impl Fn(&Resumed) -> bool) {
+        self.resumed.retain(|r| !which(r));
+        self.went_on.take_if(|(r, _)| which(r));
+    }
+
+    /// Whether the machine is about to run the instruction it resumed at.
+    /// An interrupt that came first runs its handler, whose breakpoints
+    /// count, and the handler's IRET comes back here.
+    #[cold]
+    fn goes_on(&mut self, cpu: &Cpu) -> bool {
+        // A task that ended, or a handler on another stack that doesn't
+        // return, would keep its place forever.
+        let here = Resumed::at(cpu);
+        self.resumed
+            .retain(|r| here.at_ns.saturating_sub(r.at_ns) <= RESUMED_KEPT_NS);
+        let back = self.resumed.iter().any(|r| r.is(&here));
+        if back {
+            self.went_on = Some((here, cpu.exceptions));
+        }
+        // An interrupt's frame, and all its handler does, is below the
+        // stack the instruction was left with. Anything else that runs
+        // with that stack or a higher one is past it: the handler didn't
+        // go back. (One that moves to a stack higher in the segment, or a
+        // thread that has one, makes the instruction stop once more.)
+        let mask = super::overrides::sp_mask(cpu);
+        self.resumed.retain(|r| {
+            let popped = here.sp.wrapping_sub(r.sp) & mask;
+            r.same_run(&here) && (!r.same_stack(&here) || popped > mask / 2)
+        });
+        back
+    }
+
+    /// The instruction the machine went on from has run, or it faulted: its
+    /// handler then goes back to it, as after a page came in, and that
+    /// isn't another stop (#1112). (A processor sets the resume flag in a
+    /// fault's frame for this.)
+    #[cold]
+    fn after_going_on(&mut self, cpu: &Cpu) {
+        const DEBUG: u8 = 1;
+        let Some((resumed, exceptions)) = self.went_on.take() else {
+            return;
+        };
+        let new = cpu.exceptions.wrapping_sub(exceptions) as usize;
+        let faulted = cpu.exception_log.iter().rev().take(new);
+        if faulted
+            .into_iter()
+            .any(|e| e.vector != DEBUG && (e.cs, e.eip) == (resumed.cs, resumed.eip))
+        {
+            self.resumed.push(resumed);
         }
     }
 
@@ -1005,10 +1094,114 @@ impl DebugHub {
     }
 }
 
+/// How long the machine has, in its own time, to come back to an
+/// instruction it resumed at: a second.
+const RESUMED_KEPT_NS: u64 = 1_000_000_000;
+
+/// Where the machine resumed: its instruction and its stack, which tell a
+/// return to it from another pass of a loop or a nested call. (On a
+/// processor the resume flag does this: an interrupt saves it in its
+/// frame and clears it, and IRET brings it back.)
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Resumed {
+    cs: u16,
+    eip: u32,
+    /// The instruction's linear address.
+    lin: u32,
+    ss: u16,
+    /// SS's base: tasks with an LDT each can have the same selector for
+    /// stacks at different places.
+    ss_base: u32,
+    /// ESP, or SP on a 16-bit stack.
+    sp: u32,
+    cr3: u32,
+    /// FS's base: a thread's own block on Windows. Two copies of a program
+    /// on Windows 9x share the page tables, and can have the same stack.
+    fs: u32,
+    /// The programs and processes that had ended: another one can be loaded
+    /// at the same place.
+    ended: u64,
+    /// The machine's starts: a boot sector starts again at the same place,
+    /// with the same stack.
+    power_ons: u32,
+    /// Whether a system booted from a disk had the machine: the built-in
+    /// DOS comes back when that turns it off.
+    booted: bool,
+    /// When it was there, in the machine's time.
+    at_ns: u64,
+}
+
+impl Resumed {
+    fn at(cpu: &Cpu) -> Resumed {
+        Resumed {
+            cs: cpu.cs(),
+            eip: cpu.eip(),
+            lin: cpu.seg_cache(Seg::CS).base.wrapping_add(cpu.eip()),
+            ss: cpu.ss(),
+            ss_base: cpu.seg_cache(Seg::SS).base,
+            sp: cpu.esp() & super::overrides::sp_mask(cpu),
+            cr3: cpu.cr3,
+            fs: cpu.seg_cache(Seg::FS).base,
+            ended: cpu
+                .programs
+                .ended
+                .wrapping_add(cpu.programs.processes_ended),
+            power_ons: cpu.bus.power_ons,
+            booted: cpu.bus.boot.is_some(),
+            at_ns: cpu.bus.clock.now_ns(),
+        }
+    }
+
+    /// Whether the two are the same place, whenever the machine was there.
+    fn is(&self, other: &Resumed) -> bool {
+        let place = |r: &Resumed| (r.cs, r.eip, r.lin, r.sp, r.fs);
+        place(self) == place(other) && self.same_stack(other) && self.same_run(other)
+    }
+
+    /// Whether the stack was the same segment in the same address space,
+    /// so that their stack pointers compare.
+    fn same_stack(&self, other: &Resumed) -> bool {
+        let stack = |r: &Resumed| (r.ss, r.ss_base, r.cr3);
+        stack(self) == stack(other)
+    }
+
+    /// Whether the same programs ran at both: after one ended, or the
+    /// machine started again, nothing comes back.
+    fn same_run(&self, other: &Resumed) -> bool {
+        let run = |r: &Resumed| (r.ended, r.power_ons, r.booted);
+        run(self) == run(other)
+    }
+}
+
+/// Whether a halted processor may go on: a reset waits, or interrupts are
+/// on and the PICs would let one through, now or when a device asks.
+/// (Movement of the host's mouse also ends a HLT, which a step doesn't
+/// wait for.)
+pub(super) fn can_wake(cpu: &Cpu) -> bool {
+    // IRQ 2 is the second PIC's, not a device's.
+    let open = || (0..16).any(|irq| irq != 2 && cpu.bus.pic.would_take(irq));
+    cpu.bus.reset_requested
+        || (cpu.get_cpu_flag(CpuFlags::IF) && (cpu.bus.interrupt_requested() || open()))
+}
+
 impl crate::exec::ExecHook for DebugHub {
     #[inline]
     fn before_exec(&mut self, cpu: &Cpu, phys_ip: usize, ram: &[u8]) -> bool {
         self.check_before_exec(cpu, phys_ip, ram)
+    }
+
+    /// The HLT was a step's last instruction, or no interrupt or reset can
+    /// end it for the rest of them.
+    fn while_halted(&mut self, cpu: &Cpu) -> bool {
+        if self
+            .step_budget
+            .is_some_and(|left| left == 0 || !can_wake(cpu))
+        {
+            self.step_budget = None;
+            self.enter_pause(PauseReason::Step);
+            return true;
+        }
+        false
     }
 
     /// A program that ended stops the machine before the shell goes on to

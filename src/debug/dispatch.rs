@@ -394,6 +394,9 @@ impl DebugHub {
                     None => None,
                 };
                 self.take_over();
+                if let Some(spot) = target {
+                    self.stop_added(cpu, spot);
+                }
                 self.temp_breakpoint = target;
                 self.stop_at_ns = until_ms.map(|ms| ms.saturating_mul(1_000_000));
                 self.start_op(cpu, OpKind::Resume, json!({"until": until, "until_ms": until_ms}));
@@ -535,7 +538,9 @@ impl DebugHub {
                 None => spot_at(cpu, &addr),
             } {
                 Ok(spot) => {
-                    self.breakpoints.insert(spot);
+                    if self.breakpoints.insert(spot) {
+                        self.stop_added(cpu, spot);
+                    }
                     if once {
                         self.once.insert(spot);
                     } else {
@@ -838,6 +843,10 @@ fn changes_machine(cmd: &Cmd) -> bool {
 /// repeated string instruction). None for the others, which a single step
 /// does.
 fn step_over_target(cpu: &Cpu) -> Option<Spot> {
+    // Halted, it isn't about to run the instruction at CS:EIP.
+    if cpu.state == crate::cpu::CpuState::Halted {
+        return None;
+    }
     let cs = cpu.seg_cache(crate::cpu::Seg::CS);
     let code32 = cs.attr & crate::cpu::ATTR_DB != 0;
     let eip = cpu.eip();
