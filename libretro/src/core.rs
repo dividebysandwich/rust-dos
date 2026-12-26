@@ -14,13 +14,14 @@ use rust_dos::config_ui::{ConfigUi, Frontend, UiKey};
 use rust_dos::cpu::Cpu;
 use rust_dos::disk::{DRIVE_C, DriveKind, MountOptions};
 use rust_dos::exec::{self, NoHook};
+use rust_dos::frontend_dirs;
 use rust_dos::hardware::{self, Hardware};
 use rust_dos::joystick::{PAD_A, PAD_B, PAD_DOWN, PAD_LEFT, PAD_RIGHT, PAD_UP, PAD_X, PAD_Y, PadState};
 use rust_dos::keyboard;
 use rust_dos::keylayout::Layout;
 use rust_dos::mount::MountSpec;
 use rust_dos::render::cards::CardsGl;
-use rust_dos::render::host::wants_opengl;
+use rust_dos::render::host::{Card, no_opengl, wants_opengl};
 use rust_dos::stats::{FrameTimes, Stats};
 use rust_dos::timer::{PIT_HZ, Pacer};
 use rust_dos::video::{self, Frame};
@@ -174,6 +175,11 @@ impl Core {
     ) -> Result<Box<Core>, String> {
         let fallback = content.as_deref().and_then(Path::parent).map_or_else(|| PathBuf::from("."), Path::to_path_buf);
         let system = directory(cb, RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY);
+        // What paths in the configurations can start with. RetroArch says
+        // nothing of the second while it isn't set in its settings.
+        let roms = directory(cb, RETRO_ENVIRONMENT_GET_FILE_BROWSER_START_DIRECTORY);
+        frontend_dirs::set(frontend_dirs::SYSTEM, system.clone());
+        frontend_dirs::set(frontend_dirs::ROMS, roms);
         let own_folder = system.is_some();
         let system = system.unwrap_or_else(|| fallback.clone());
         let save = directory(cb, RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY).unwrap_or_else(|| system.clone());
@@ -691,6 +697,12 @@ impl Core {
             || self.m.settings.monochrome.phosphor().is_some();
         if let Some(v) = &mut bus.voodoo {
             v.set_software_picture(voodoo_picture);
+        }
+        // The frontend refused the OpenGL the core asked for as the
+        // content was loaded.
+        if self.opengl && !crate::gl::granted() {
+            no_opengl(bus, Card::ToadForce, self.m.settings.toadforce_renderer());
+            no_opengl(bus, Card::Voodoo, self.m.settings.voodoo_renderer());
         }
         // The GPU draws a ToadForce's triangles where the frontend has
         // OpenGL, and shows its picture from its own copy unless

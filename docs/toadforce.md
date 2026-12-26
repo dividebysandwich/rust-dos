@@ -1161,15 +1161,19 @@ the driver has (`[TOADFORCE] OpenGL ES: ...`).
 | Reads of depth and stencil | the depth drawn into a colour buffer as bytes, and the stencil added a bit at a time by eight more triangles with the stencil test | nine triangles and a colour buffer's read (`depth_reads`) |
 | Copies within one surface | through a second texture | a second copy (`copies_within`) |
 | A colour and a depth buffer of two sizes | as on desktop where the driver has them, which it is asked once. ANGLE on Direct3D 11 refuses them: the batch then draws with a depth buffer of the colour buffer's size, copied there and back | two copies for each such batch (`stand_in_depths`) |
-| Writes and copies of a part of a depth buffer, and copies that make one larger | as on desktop where they work, which the renderer tries when it starts, since ANGLE on Direct3D 11 puts wrong depths there and reports no error. Elsewhere the whole buffer is read, changed on the processor and written | a read and a write of the buffer (`patched_depths`) |
+| Writes of depth and stencil, whole or a part, and copies of a part or into a larger buffer | as on desktop where they work, which the renderer tries when it starts, since ANGLE on Direct3D 11 gets some wrong and reports no error: older versions lose the stencil of every write, newer ones misplace parts and enlarged copies. Elsewhere the pixels are drawn: the depth through `gl_FragDepth`, and the stencil a bit at a time with its write mask. The depth goes to the GPU as the single-precision number nearest to it and comes back as the same step. A copy is read first | a pass for the depth, one for each bit of the stencil that not all pixels share, and for a copy a read (`drawn_depths`) |
 | Border colours | OpenGL ES 3.2 or `GL_EXT_texture_border_clamp`. Otherwise the shader samples a 2D texture that has one. A cube map with one is declined with either: OpenGL ES filters across the edges of its faces and ignores the address modes, so no sample gets the border (3.8.9.1 of the OpenGL ES 3.0.6 specification) | a cube map's draws in software |
 | A texture's bias of the level of detail | the third argument of the shader's `texture` | none |
 
-A driver whose depth and stencil buffers don't come back as they were
-written, which the renderer tries when it starts, gets the software
-renderer. Every draw the renderer declines, a program's lock of a depth
-buffer and a saved state go through such a read, and each would have wrong
-depths with nothing to show it.
+The software renderer draws where the renderer finds, as it starts, that
+the driver gives depth and stencil buffers back wrong, or takes them
+neither uploaded nor drawn. Every draw the renderer declines, a program's
+lock of a depth buffer and a saved state go through card memory, and each
+would have wrong depths with nothing to show it. A message on the screen
+tells the user, with the reason, as wherever OpenGL can't draw the card
+(`render::host::draws_in_software`, which the 3dfx cards share). No driver
+with such reads is known. For one, the depth could be read without sampling
+it, a bit at a time with the depth test.
 
 ### Scaling the picture
 
@@ -1430,15 +1434,17 @@ does this once a frame from the main loop:
   has.
 - With `software`, or in a window drawn by SDL's renderer, a card that
   has a link loses it, and its memory holds every pixel from then on.
-  `opengl` says once in the log why OpenGL doesn't draw; `auto` says
-  nothing.
+- Where the setting asks for OpenGL and the processor draws, the log and a
+  message on the screen say why, once for a machine
+  (`render::host::draws_in_software`). With `auto` in a window drawn by
+  SDL's renderer, or in a libretro frontend without OpenGL, only the log
+  does (`render::host::no_opengl`).
 - Setting the renderer up compiles shaders and draws a test on the
   driver, and a driver that crashes there ends the program. The setup
   leaves the file `toadforce-opengl-setup` in rust-dos's directory,
   holding the version and the OpenGL driver's description, until the
   frame after it (`setup_guard.rs`). A start that finds it with
-  the same key draws in software with `auto` and logs why; `opengl`
-  tries again.
+  the same key draws in software with `auto`; `opengl` tries again.
 - The renderer ends with the window, before the context does. A card
   that lives longer keeps a link that takes no draw, so it draws in
   software. The emulator's own order ends the machine first.

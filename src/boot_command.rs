@@ -95,7 +95,8 @@ pub(crate) fn images_named<'a>(
         };
         let whole = |path: &PathBuf| path.is_absolute() && on_a_drive(path) != Some(true);
         let home = crate::hostdirs::home_dir();
-        let host = |word: String| match word.starts_with('~') {
+        let by_name = |word: &str| word.starts_with('~') || crate::frontend_dirs::split(word).is_some();
+        let host = |word: String| match by_name(&word) {
             true => crate::mount::expand_host_path(&word, Path::new(""), home.as_deref()),
             false => PathBuf::from(word),
         };

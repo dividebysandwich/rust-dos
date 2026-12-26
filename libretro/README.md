@@ -199,7 +199,9 @@ names of the settings, as
 
 A SoundFont (`soundfont=`) and MT-32 ROMs (`mt32roms=`) are set in
 `rust-dos.conf`; relative paths are relative to its folder, so they can be put
-beside it. The MT-32 also needs munt's library (`libmt32emu`) on the system.
+beside it, and a path can start with one of
+[RetroArch's folders](#the-same-configuration-on-windows-and-android). The
+MT-32 also needs munt's library (`libmt32emu`) on the system.
 The Roland Sound Canvas (`midisynth=sc55`) finds its ROMs in a `sc55-roms`
 folder of the system directory or of its `rust-dos` folder, by their contents
 (zip archives too); the core doesn't download them. An `ultrasnd` folder in
@@ -212,27 +214,117 @@ profile while one plays. Hardware changes wait for the program running to end,
 as in the program; the memory size (`memsize`) changes when the content starts
 again.
 
+### The same configuration on Windows and Android
+
+RetroArch's folders are in different places on a PC and on a phone. A path
+in a configuration can start with the folder's name instead, and the core
+puts in the folder that this RetroArch has:
+
+| Name | The folder, in RetroArch's *Settings → Directory* |
+|---|---|
+| `${RETROARCH_SYSTEM}` | *System/BIOS* |
+| `${RETROARCH_ROMS}` | *File Browser*: set it to your ROMs folder on each device. While it isn't set, a line that uses the name does nothing, and the log says so |
+
+The name comes first in the path, in capitals, and `/` works on every
+system. Take these folders, the same on both devices:
+
+```
+system/                    RetroArch's System/BIOS folder
+    awe32.raw
+    FatBoy-v0.790.sf2
+    MT32_CONTROL.ROM
+    MT32_PCM.ROM
+    sc55-roms/             the Sound Canvas's ROMs
+    rust-dos/
+        rust-dos.conf      your settings for every game
+roms/                      RetroArch's File Browser folder
+    dos/
+        Monkey Island.zip
+        Monkey Island.conf
+    Manuals/
+        Monkey Island.pdf
+```
+
+**For every game**, name the files once in `system/rust-dos/rust-dos.conf`.
+The games' own configurations then don't have to:
+
+```ini
+[sound]
+awe32rom=${RETROARCH_SYSTEM}/awe32.raw
+soundfont=${RETROARCH_SYSTEM}/FatBoy-v0.790.sf2
+mt32roms=${RETROARCH_SYSTEM}
+sc55roms=${RETROARCH_SYSTEM}/sc55-roms
+```
+
+`awe32rom` and `sc55roms` can be left out here: the core looks for
+`awe32.raw` and a `sc55-roms` folder in the system folder by itself.
+
+**For one game**, a [game profile](../CONFIGURATION.md#game-profiles) such as
+`roms/dos/Monkey Island.conf`, which you load as the content, can pick
+another synthesizer, SoundFont or manual. Its settings go over those of
+`rust-dos.conf`:
+
+```ini
+[game]
+name=The Secret of Monkey Island
+manual=${RETROARCH_ROMS}/Manuals/Monkey Island.pdf|Manual
+
+[sound]
+midisynth=soundfont
+soundfont=${RETROARCH_SYSTEM}/FatBoy-v0.790.sf2
+
+[drives]
+C="Monkey Island.zip"
+
+[autoexec]
+C:
+MONKEY
+```
+
+`Monkey Island.zip` has no folder in front, so it is the one beside the
+`.conf`. The names work in `[drives]` too, here for a CD:
+
+```ini
+[drives]
+C="Monkey Island.zip"
+D="${RETROARCH_ROMS}/dos/Monkey Island.cue"
+```
+
+In `[drives]`, a path with a space needs quotes. In `[sound]` and `[game]`,
+paths have none, with a space or without.
+
+**In a package**, the `rust-dos.conf` inside a game's folder or archive can
+use the names for `soundfont`, `awe32rom`, `mt32roms`, `sc55roms` and
+`manual` only, and for files in these folders. Everything else in it stays in
+the game's own folder
+([Configurations that come with a
+game](../CONFIGURATION.md#configurations-that-come-with-a-game)).
+
+The program for Windows, Linux and macOS has none of these folders. It
+leaves out a line with one of the names, and prints a warning.
+
 ## The 3dfx Voodoo with OpenGL
 
-With the core option **3dfx Voodoo** on and **3D renderer** set to Auto
-(the default) or OpenGL, the frontend's OpenGL draws the card's picture, as
-the program's window does: at **3dfx OpenGL scale** times its resolution
+With the core option **3dfx Voodoo** on and **3D renderer** set to Auto (the
+default) or OpenGL, the frontend's OpenGL draws the card's picture, as the
+program's window does: at **3dfx OpenGL scale** times its resolution
 (`voodoo_scale`), with **3dfx OpenGL antialiasing** (`voodoo_msaa`) and
 **3dfx OpenGL dithering** (`voodoo_dither`, the card's dither pattern, on by
 default). That needs RetroArch's `glcore` or `gl` video driver: OpenGL 3, or
 OpenGL ES 3 as RetroArch has on Android. The renderer is picked when content
 is loaded; without such a driver, or with **3D renderer** set to Software,
-the software renderer draws the card. With OpenGL ES, antialiasing takes the
-pixels' resolved colours where a draw blends, as on a desktop driver without
-`GL_ARB_sample_shading`. A Voodoo3 or Banshee (`machine=svga_voodoo3` or
-`svga_banshee`) is drawn the same way, the core option **3dfx Voodoo**
-aside: the renderer composes its whole desktop, with the video overlay and
-the hardware cursor, and does the card's 2D operations on the GPU, as in
-the program's window. With OpenGL ES, the 2D operations, and the reads of
-any 3dfx card's buffers, stay on the CPU, as ES can't read the buffers
-back. Save states and the settings window work as with the software
-renderer; while the settings window or the performance overlay is open, the
-card's picture is the software one.
+the software renderer draws the card. A message says so where **3D
+renderer** is OpenGL and there is no such driver. With OpenGL ES,
+antialiasing takes the pixels' resolved colours where a draw blends, as on a
+desktop driver without `GL_ARB_sample_shading`. A Voodoo3 or Banshee
+(`machine=svga_voodoo3` or `svga_banshee`) is drawn the same way, the core
+option **3dfx Voodoo** aside: the renderer composes its whole desktop, with
+the video overlay and the hardware cursor, and does the card's 2D operations
+on the GPU, as in the program's window. With OpenGL ES, the 2D operations,
+and the reads of any 3dfx card's buffers, stay on the CPU, as ES can't read
+the buffers back. Save states and the settings window work as with the
+software renderer; while the settings window or the performance overlay is
+open, the card's picture is the software one.
 
 ## The ToadForce with OpenGL
 
@@ -242,13 +334,13 @@ ToadForce's triangles, as the program's window does, unless `renderer` is
 needs RetroArch's `glcore` or `gl` video driver with desktop OpenGL 3.2 or
 OpenGL ES 3.0, as RetroArch has on Android; the core asks for it when
 content with a ToadForce is loaded. Without it the card draws on the
-processor, which a 3D game at a high resolution doesn't keep up with. A
-16- or 32-bit picture is shown from the GPU's copy when that has all of
-it, and is read back into the card's memory while the settings window, the
-performance overlay, the action wheel or a monochrome monitor needs it.
-Other pictures, save states and the program's own reads of card memory are
-read back too, as is everything the GPU has before the frontend takes its
-OpenGL context away.
+processor, which a 3D game at a high resolution doesn't keep up with, and a
+message says so where **3D renderer** is OpenGL. A 16- or 32-bit picture is
+shown from the GPU's copy when that has all of it, and is read back into the
+card's memory while the settings window, the performance overlay, the action
+wheel or a monochrome monitor needs it. Other pictures, save states and the
+program's own reads of card memory are read back too, as is everything the
+GPU has before the frontend takes its OpenGL context away.
 
 The core options **ToadForce memory**, **ToadForce OpenGL scale**,
 **ToadForce gamma** and **ToadForce identity** (*Advanced*) set
