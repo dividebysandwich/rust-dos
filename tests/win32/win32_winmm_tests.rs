@@ -347,22 +347,19 @@ fn timer_place_program() -> Vec<u8> {
     })
 }
 
-/// timeSetEvent's calls come at the start of a millisecond, as on Windows
-/// for Workgroups 3.11 (fixtures/probe-timer-phase), and not the delay
-/// after the moment the timer was set, half a millisecond later here. Bad
-/// Mojo's films never ended when they came in the middle of one. Windows
-/// 98 SE's calls don't depend on that moment either, but come some 0.87 ms
-/// later than here, just before timeGetTime's next step: it would give 108
-/// or 109.
+/// timeSetEvent's first call comes just before timeGetTime's step that
+/// ends the delay, as on Windows 98 SE after timeBeginPeriod(1)
+/// (fixtures/probe-timer-phase), and not the delay after the moment the
+/// timer was set, which is 10.5 ms here.
 #[test]
-fn a_multimedia_timer_comes_as_a_millisecond_starts() {
+fn a_multimedia_timer_comes_as_a_millisecond_ends() {
     for core in CORES {
         let mut cpu = machine("timer_place", core, &[("T.EXE", timer_place_program())], |_| {});
         run_to_exit(&mut cpu, 20_000, |_| {});
         // The spin that sees the first millisecond start and the switch to
-        // the timer's thread take some of the time: 0.3 ms at most.
+        // the timer's thread take some of the time: 0.2 ms at most.
         let code = cpu.errorlevel;
-        assert!((97..=103).contains(&code), "{core:?}: {code} tenths of a millisecond");
+        assert!((107..=110).contains(&code), "{core:?}: {code} tenths of a millisecond");
     }
 }
 

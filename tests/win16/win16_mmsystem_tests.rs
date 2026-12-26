@@ -3,6 +3,7 @@
 //! byte by byte (tests/common/win16).
 
 use crate::win16;
+use rust_dos::win32::shims::{Shim, Shims};
 use rust_dos_ne as ne;
 
 use win16::{CODE, Code, program, run, run_with};
@@ -1528,11 +1529,11 @@ fn a_timers_function_is_called_by_its_task() {
 
 /// A multimedia timer's call that comes due with a window timer runs
 /// first, and the message it posts is taken while the WM_TIMER waits, as
-/// on Windows 98 SE and 3.11 (fixtures/probe-timer-phase). Bad Mojo's
-/// films never ended without that. A call each millisecond posts 401h,
-/// and with `window_timers=win98` a timer of 10 ms comes every 55. The
-/// exit code is how often a WM_TIMER waited as the program had taken
-/// 401h, by the tenth.
+/// on Windows for Workgroups 3.11 (fixtures/probe-timer-phase), whose
+/// ticks the program gets. Bad Mojo's films never ended without that. A
+/// call each millisecond posts 401h, and a timer of 10 ms comes at every
+/// tick, 55 ms apart. The exit code is how often a WM_TIMER waited as the
+/// program had taken 401h, by the tenth.
 #[test]
 fn a_multimedia_timers_message_comes_before_a_wm_timer_due_with_it() {
     const MESSAGE: u16 = MSG + 2;
@@ -1575,7 +1576,7 @@ fn a_multimedia_timers_message_comes_before_a_wm_timer_due_with_it() {
     code.emit(&[0xCA, 0x10, 0x00]); // retf 10h
     code.patch(callback_at, callback);
     let (exit, log) = run_with("time_set_event_first", program(&code, CODE), |cpu, _| {
-        cpu.bus.win32.window_timers = rust_dos::config::WindowTimers::Win98;
+        cpu.bus.win32.shims = Shims::of(&[Shim::Win31Ticks]);
     });
     assert!((9..=10).contains(&exit), "{exit}\n{log}");
 }

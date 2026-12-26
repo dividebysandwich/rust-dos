@@ -41,22 +41,20 @@ such service, so there the Win16 program counts whole milliseconds.
   OEM) on MS-DOS 6.22 in 86Box 6.0, the 486DX2-66 of
   `../probe-win16-ticks`, run by `../probe-gdi-upload/run_board.py` with
   the depth 0 and `PROBE_LOG=PHASE.TXT`.
-- `phase16-rust-dos-branch.txt` and `phase32-rust-dos-branch.txt`: the
-  built-in Windows of the branch that added this probe, with
-  `window_timers=win98`, and `phase16-rust-dos-main.txt` that of main
-  before it, with the same setting.
+- `phase32-rust-dos-branch.txt`: the built-in Windows 98 SE of the branch
+  that added this probe, with `window_timers=win98`. Its calls come 10.87
+  ms after a step too, and it needs no `timeBeginPeriod(1)` for that.
 
 ## Results
 
-- **timeSetEvent's calls come as a millisecond starts**, on both systems
-  and in both kinds of program, wherever in its millisecond the timer was
-  set. timeGetTime has then moved on by the delay exactly: 1, 10 and 35 ms
-  for those delays, on Windows for Workgroups 3.11 in each case and on
-  Windows 98 SE after `timeBeginPeriod(1)`.
-- On Windows 98 SE, timeGetTime moves on only after the calls of its
-  millisecond, some 0.06 to 0.13 ms later. So the time from a step that
-  the program sees to the call is nearly 1 ms more than the delay there
-  (10.93 ms for 10), and as long as the delay on 3.11 (10.02 ms).
+- **timeSetEvent's calls come at a fixed place in a millisecond**, in
+  both kinds of program and wherever in its millisecond the timer was
+  set. In the call timeGetTime has moved on by the delay exactly (1, 10
+  and 35 ms), on Windows 98 SE after `timeBeginPeriod(1)`.
+  - On Windows for Workgroups 3.11 the call comes as that millisecond
+    starts: 10.02 ms after a step for a delay of 10 ms.
+  - On Windows 98 SE it comes as that millisecond ends, 0.12 or 0.13 ms
+    before timeGetTime's next step: 10.87 or 10.88 ms after a step.
 - Without `timeBeginPeriod(1)`, Windows 98 SE looks at its timers every 5
   ms: a delay of 10 ms takes 14, one of 35 takes 39, and a periodic timer
   of 1 ms makes five calls at once every 5 ms. rust-dos's clocks always
@@ -67,14 +65,19 @@ such service, so there the Win16 program counts whole milliseconds.
 - A periodic timer of 35 ms keeps its period on both, whatever its first
   call waited for.
 - **WM_TIMER comes at ticks**, 55 ms apart on Windows 98 SE and 54.925 on
-  3.11, as `../probe-window-timers` and `../probe-win16-ticks` found.
+  3.11, as `../probe-window-timers` and `../probe-win16-ticks` found. On
+  98 SE they too come just before timeGetTime's step, by 0.06 to 0.08 ms,
+  so a multimedia call due with one goes first.
 - **A WM_TIMER is often waiting when the message that a multimedia
-  timer's call posted is taken**: with a timer of 50 ms and a chain of 35,
-  22 times in 8 s on Windows 98 SE and 4 times on 3.11. Both came due at
-  once, and the call ran first.
+  timer's call posted is taken**, in the 16-bit program: with a timer of
+  50 ms and a chain of 35, 22 times in 8 s on Windows 98 SE and 4 times
+  on 3.11. Both came due at once, and the call ran first.
 - That depends on the two periods. After `timeBeginPeriod(1)`, the chain
   of 35 ms and Windows 98 SE's ticks of 55 meet only when they start a
   multiple of 5 ms apart, and in the run here they never did. On 3.11 the
   ticks of 54.925 ms move against the milliseconds, so the two meet every
   few seconds however they start. Bad Mojo was made for that, so its game
   fix gives it 3.11's ticks (`bad-mojo-win31-ticks`).
+- The 32-bit program's chains show nothing ("0 taken"): its timer's
+  function runs on a thread of its own, and what it posts to no window
+  goes to that thread.
