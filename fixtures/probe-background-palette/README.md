@@ -24,22 +24,31 @@ entries); "draws", how many of its colours come out right when a DIB is
 drawn in the window; and "changed", how many WM_PALETTECHANGED messages the
 two windows got.
 
+`bgpal2.c` logs more of the same: the palettes' handles, whose colours the
+system palette's entries 10 to 245 hold after each step (the set, 11, 77,
+33 or 44, and the colour's number; ee is the filler before each case), and
+in some steps the entries that the palette's colours draw as in the window
+behind: with a DIB of DIB_PAL_COLORS ("dibpal") and of DIB_RGB_COLORS
+("dibrgb"), with SetPixel and with solid brushes of PALETTEINDEX colours,
+what GetNearestColor says of a PALETTEINDEX and of the same colour as RGB,
+and what a DDB holds. `0-35@210` means that the entries 0 to 35 draw as 210
+to 245.
+
 Built with `build.cmd` (Visual Studio 2019 Build Tools, x86).
 
-`results-win98se-86box.txt` is from Windows 98 SE (4.10.2222 A) in 86Box
-6.0 on the standard machine of `tools/guest_probe.py`, with the driver
-Windows has for the S3 ViRGE.
+`results-win98se-86box.txt` and `results-bgpal2-win98se-86box.txt` are from
+Windows 98 SE (4.10.2222 A) in 86Box 6.0 on the standard machine of
+`tools/guest_probe.py`, with the driver Windows has for the S3 ViRGE.
 
 What Windows 98 SE shows:
 
-- Once the palette in front was deleted, the next one realized takes its
-  place, though its window is behind: all its colours go into entries 10 to
+- Once the palette in front was deleted, the new one made after that is in
+  front, though its window is behind: all its colours go into entries 10 to
   245, and the windows get WM_PALETTECHANGED. A third palette realized
-  behind it gets none.
-- That is so only for a palette whose realization does something. The new
-  palette realized behind the old one, and realized again once that one was
-  deleted ("deleted after the first", "again"), was the one realized last:
-  RealizePalette returns 0 and none of its colours show.
+  behind it gets none. `bgpal2.c` shows why: it has the deleted one's
+  handle.
+- The new palette that was made before the old one was deleted ("deleted
+  after the first") stays behind.
 - While the old palette is there, the new one behind it draws none of its
   colours, or, where the old one has 100, the 136 that fit in the free
   entries.
@@ -58,5 +67,28 @@ What Windows 98 SE shows:
   the 64, 157, 213, 235 and 236 when palettes change places. The first
   realization in front returns 256, all of them.
 
+What `bgpal2` adds:
+
+- The palette in front is known by its handle. A new palette made before
+  the old one was deleted stays behind, in the window's DC with and without
+  bForceBackground, in GetDC(NULL), in a memory DC and in another window.
+  The next palette made gets the old one's handle, and is in front, also
+  where it isn't the next one realized. A change of the display's mode
+  makes no difference to the palette made before.
+- Two palettes behind each keep the free entries they got, and realizing
+  them again returns 0 and changes nothing, until a palette is realized in
+  front.
+- After SetPaletteEntries, a palette behind takes further free entries, and
+  those it had stay taken: of 50 new colours 36 fit. The count starts from
+  entry 0 again, so it is 36 with PC_RESERVED, where the others are at 0,
+  and 50 without, where they are at their nearest colour.
+- In the window behind, DIBs of both kinds and brushes draw with the
+  screen's table, also where it has entry 0. SetPixel puts the entry of the
+  other table there, as a DDB has it. GetNearestColor of a PALETTEINDEX is
+  the palette's own colour, though the screen doesn't show it.
+- Entries of the same colour without flags share one entry in both tables,
+  in front too. A colour that the palette in front has is shared on the
+  screen, but not in the DDB's table.
+
 The built-in Windows has both tables (`src/win32/gdi32/palette.rs`), and
-the unit tests there have the log's numbers.
+the unit tests there have the logs' numbers.

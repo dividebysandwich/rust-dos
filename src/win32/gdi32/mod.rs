@@ -317,6 +317,10 @@ pub struct Palette {
     /// goes, as RealizePalette counts from it (`last_screen_entry`). Empty
     /// before the first realization, and in a state saved before W32 253.
     pub screen: crate::savestate::Since<{ palette::SCREEN_SAVED }, Vec<u8>>,
+    /// Whether `screen` still holds: no palette was realized in the
+    /// foreground, and no other became the primary one, since the palette
+    /// was realized. Realizing it in the background then does nothing.
+    pub placed: crate::savestate::Since<{ palette::SCREEN_SAVED }, bool>,
 }
 
 impl Palette {
@@ -325,6 +329,7 @@ impl Palette {
     pub fn clear_mapping(&mut self) {
         self.mapping.clear();
         self.nearest.clear();
+        self.placed.0 = false;
     }
 
     /// The system palette's index that the entry `k` has on the screen;
@@ -428,8 +433,9 @@ pub struct State {
     pub system_owner: Vec<u32>,
     /// SetSystemPaletteUse's setting: SYSPAL_STATIC or SYSPAL_NOSTATIC.
     pub static_use: u32,
-    /// The palette realized in the foreground (USER's primary palette)
-    /// or `palette::DELETED_PALETTE`, and the one realized last.
+    /// The palette realized in the foreground (USER's primary palette),
+    /// and the one realized last. The first keeps the handle of a palette
+    /// that was deleted (`palette::palette_deleted`).
     pub primary_palette: u32,
     pub last_realized: u32,
     /// The handles of the memory DCs DeleteDC deleted, until their place
@@ -489,9 +495,12 @@ impl State {
     /// A new object's handle, or None when there are too many.
     pub fn add(&mut self, object: Object) -> Option<u32> {
         let len = self.objects.len();
+        // The place of a deleted primary palette is the next palette's
+        // (`palette::add_palette`), unless there is no other.
+        let kept = slot(self.primary_palette).filter(|&i| i < len && self.objects[i].is_none());
         let free = (0..len)
             .map(|i| (self.next + i) % len.max(1))
-            .find(|&i| i >= STOCK_COUNT && self.objects[i].is_none());
+            .find(|&i| i >= STOCK_COUNT && self.objects[i].is_none() && Some(i) != kept);
         let i = match free {
             Some(i) if len >= 256 => i,
             _ if len < MAX_OBJECTS => {
@@ -499,7 +508,7 @@ impl State {
                 len
             }
             Some(i) => i,
-            None => return None,
+            None => kept?,
         };
         self.next = i + 1;
         self.objects[i] = Some(object);
@@ -1048,6 +1057,7 @@ pub fn process_ended(cpu: &mut Cpu, pid: u32) {
         print::abort_doc(cpu, hdc);
     }
     let mut bitmaps = Vec::new();
+    let mut palettes = Vec::new();
     for (i, o) in gdi(cpu).objects.iter_mut().enumerate() {
         let goes = o.as_ref().is_some_and(|o| {
             let cache = matches!(&o.kind, Kind::Dc { dc } if dc::is_cache_dc(dc));
@@ -1061,8 +1071,18 @@ pub fn process_ended(cpu: &mut Cpu, pid: u32) {
             {
                 bitmaps.push((handle(i), bitmap.row_bytes()));
             }
+            if let Some(Object {
+                kind: Kind::Palette { .. },
+                ..
+            }) = o
+            {
+                palettes.push(handle(i));
+            }
             *o = None;
         }
+    }
+    for palette in palettes {
+        palette::palette_ended(cpu, palette);
     }
     for (bitmap, size) in bitmaps {
         crate::win32::shims::win31::gdi_heap::bitmap_freed(cpu, bitmap);
@@ -2111,7 +2131,8 @@ crate::state_fields!(Palette {
     entries,
     mapping,
     nearest,
-    screen
+    screen,
+    placed
 });
 crate::state_fields!(Object {
     kind,

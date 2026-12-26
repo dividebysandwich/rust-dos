@@ -188,8 +188,8 @@ const WIN32_VERSION: u16 = 253;
 /// 250 (`win16::shapes::SHAPES_SAVED`).
 /// Which blocks have an owner that FarSetOwner gave them is missing
 /// through 251 (`win16::global::OWNER_GIVEN_SAVED`).
-/// The system palette's entries that a palette has on the screen are
-/// missing through 252 (`gdi32::palette::SCREEN_SAVED`).
+/// The system palette's entries that a palette has on the screen, and
+/// whether they still hold, are missing through 252 (`gdi32::palette::SCREEN_SAVED`).
 /// A state saved before 136 holds the built-in Windows' stubs in RAM
 /// with traps of 16-bit ids (`FE 3E lo hi`), which this one reads as
 /// 24-bit ones (`win32::trap`): the program would call other functions
@@ -1800,7 +1800,7 @@ mod tests {
         (250, 0xF7C2_B0ED_08EA_9A2E), // the window that was active before
         (251, 0x8E1F_5527_20A8_8031), // the memory of Win16's cursors
         (252, 0xA77B_FE17_478D_034E), // the owners FarSetOwner gave blocks
-        (253, 0x8D41_6A4A_4BEF_4A6A), // the entries a palette has on the screen
+        (253, 0xCFBF_3A9E_E8EB_95BD), // the entries a palette has on the screen
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.
