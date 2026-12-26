@@ -3,6 +3,7 @@
 //! played back, in deterministic mode.
 
 use super::*;
+use crate::cpu::CoreMode;
 use crate::debug::WindowInput;
 
 fn batch(events: Value) -> Cmd {
@@ -39,7 +40,19 @@ const SLOW_END: u32 = 15;
 /// Send `script` at the startup pause and run to `until_ms` in host frames
 /// of `frame_ms`, with SLOW.COM on C: beside PROBE.COM.
 fn scripted(name: &str, script: Value, until_ms: u64, frame_ms: u64) -> (Box<Cpu>, DebugHub) {
+    let core = Cpu::new(".".into()).core;
+    scripted_on(core, name, script, until_ms, frame_ms)
+}
+
+fn scripted_on(
+    core: CoreMode,
+    name: &str,
+    script: Value,
+    until_ms: u64,
+    frame_ms: u64,
+) -> (Box<Cpu>, DebugHub) {
     let (mut cpu, mut hub, mut mode) = deterministic_machine(name);
+    cpu.core = core;
     std::fs::write(
         crate::test_dir::path(&format!("det-{name}")).join("SLOW.COM"),
         SLOW,
@@ -123,6 +136,24 @@ fn a_wait_for_an_address_ends_once_the_program_runs_there() {
     assert_eq!(entries_of(&hub, "input_delivered").len(), 1);
     assert!(!hub.wants_address(), "the hook no longer looks for it");
     assert_eq!(cpu.programs.started, 1);
+}
+
+#[test]
+fn a_wait_started_within_a_host_frame_sees_every_instruction() {
+    // SLOW's INT 21h, inside the block that starts at its MOV AX, which
+    // runs once, in the host frame that the wait starts in.
+    let int21 = slow_end() + 3;
+    let met = [CoreMode::Normal, CoreMode::Dynamic].map(|core| {
+        let script = json!([
+            {"type": "type", "text": "SLOW\n"},
+            {"type": "wait_address", "lin": format!("{:X}", int21), "code": "CD 21"},
+        ]);
+        let name = format!("address-{core:?}");
+        let (_, hub) = scripted_on(core, &name, script, 2000, 2000);
+        let met = entries_of(&hub, "wait_met").pop();
+        met.expect("the wait ended")["icount"].as_u64()
+    });
+    assert_eq!(met[0], met[1]);
 }
 
 #[test]

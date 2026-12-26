@@ -284,6 +284,110 @@ fn the_index_registers_read_back() {
 }
 
 #[test]
+fn a_saved_register_switch_reaches_the_next_retrace_exactly_once() {
+    use rust_dos::savestate::machine as state;
+    use rust_dos::video::VideoMode::{Text80x25Color, Vga640x480};
+
+    let mut cpu = machine(0x12);
+    cpu.bus.sync_display();
+    let settled = state::save(&cpu);
+    // Select text through the attribute controller while graphics is
+    // still displayed. A save must leave the switch for the retrace.
+    cpu.bus.io_read(0x3DA);
+    cpu.bus.io_write(0x3C0, 0x10);
+    cpu.bus.io_write(0x3C0, 0x0C);
+    cpu.bus.io_write(0x3D4, 0x01);
+    cpu.bus.io_write(0x3D5, 0x4F);
+    let pending = state::save(&cpu);
+    let advance = |cpu: &mut Cpu| {
+        assert_eq!(cpu.bus.video_mode, Vga640x480);
+        cpu.bus.clock.icount = cpu.bus.clock.icount_at_ms(25);
+        cpu.bus.sync_display();
+        assert_eq!(cpu.bus.video_mode, Text80x25Color);
+        assert!(!cpu.bus.vga.mode_switched);
+        cpu.bus.clock.icount = cpu.bus.clock.icount_at_ms(50);
+        cpu.bus.sync_display();
+        assert_eq!(cpu.bus.video_mode, Text80x25Color);
+    };
+    advance(&mut cpu);
+    state::load(&mut cpu, &pending).unwrap();
+    advance(&mut cpu);
+    let mut fresh = machine(0x12);
+    state::load(&mut fresh, &pending).unwrap();
+    advance(&mut fresh);
+    assert!(picture(&mut cpu).rgba == picture(&mut fresh).rgba);
+
+    // A truncated load can consume the video sections before it
+    // fails. The original pending change must still happen.
+    state::load(&mut cpu, &pending).unwrap();
+    assert!(state::load(&mut cpu, &settled[..settled.len() - 1]).is_err());
+    advance(&mut cpu);
+
+    // A settled save has the same layout as an older state. Loading
+    // it over an unfinished switch must cancel that switch.
+    state::load(&mut cpu, &pending).unwrap();
+    assert!(cpu.bus.vga.mode_switched);
+    state::load(&mut cpu, &settled).unwrap();
+    assert!(!cpu.bus.vga.mode_switched);
+    cpu.bus.clock.icount = cpu.bus.clock.icount_at_ms(25);
+    cpu.bus.sync_display();
+    assert_eq!(cpu.bus.video_mode, Vga640x480);
+}
+
+#[test]
+fn a_missing_or_rejected_mode_marker_never_leaks_a_switch() {
+    use rust_dos::savestate::{StateError, machine as state};
+    use rust_dos::video::VideoMode::Vga640x480;
+
+    let mut cpu = machine(0x12);
+    cpu.bus.sync_display();
+    let settled = state::save(&cpu);
+    cpu.bus.io_read(0x3DA);
+    cpu.bus.io_write(0x3C0, 0x10);
+    cpu.bus.io_write(0x3C0, 0x0C);
+    let (pending, parts) = state::save_parts(&cpu);
+    let marker = parts.iter().find(|(name, _)| name == "VMSW").unwrap();
+    let at = marker.1.start;
+    let mut legacy = pending.clone();
+    legacy.drain(marker.1.clone());
+
+    // An older state captured between the register write and the
+    // retrace cannot say that the change was pending. Its destination
+    // must give the same answer whether or not a switch was waiting.
+    for old in [&pending, &settled] {
+        state::load(&mut cpu, old).unwrap();
+        state::load(&mut cpu, &legacy).unwrap();
+        cpu.bus.clock.icount = cpu.bus.clock.icount_at_ms(25);
+        cpu.bus.sync_display();
+        assert_eq!(cpu.bus.video_mode, Vga640x480);
+    }
+
+    state::load(&mut cpu, &settled).unwrap();
+    let before = state::save(&cpu);
+    let with_marker = pending.clone();
+    let mut newer = pending;
+    newer[at + 4..at + 6].copy_from_slice(&u16::MAX.to_le_bytes());
+    assert!(matches!(
+        state::load(&mut cpu, &newer),
+        Err(StateError::Mismatch(_))
+    ));
+    assert!(state::save(&cpu) == before);
+    // The marker holds nothing. One that says it does is refused, and
+    // the machine keeps what it had. Its length ends its header.
+    let mut filled = with_marker;
+    filled[at + 6] = 1;
+    filled.insert(marker.1.end, 0);
+    assert!(matches!(
+        state::load(&mut cpu, &filled),
+        Err(StateError::Invalid(_))
+    ));
+    assert!(state::save(&cpu) == before);
+    cpu.bus.clock.icount = cpu.bus.clock.icount_at_ms(25);
+    cpu.bus.sync_display();
+    assert_eq!(cpu.bus.video_mode, Vga640x480);
+}
+
+#[test]
 fn text_and_graphics_switched_through_the_registers_show_at_the_retrace() {
     let mut cpu = machine(0x12);
     let attribute = |cpu: &mut Cpu, index: u8, value: u8| {

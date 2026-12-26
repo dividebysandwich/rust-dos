@@ -16,6 +16,7 @@ const CORE_VERSION: u16 = 11;
 const CORE_LOADS: [u16; 3] = [9, 10, CORE_VERSION];
 const VIDEO_VERSION: u16 = 2;
 const PANNING_VERSION: u16 = 1;
+const MODE_SWITCH_VERSION: u16 = 1;
 const SOUND_VERSION: u16 = 5;
 /// The SOUN versions this rust-dos loads: its own, and 4, which has no
 /// right OPL2 of a dual OPL2 (`Opl::save_right`): on a machine with one,
@@ -613,6 +614,11 @@ impl Bus {
         // The panning the display latched, in a section of its own so
         // states saved before it load.
         w.section(b"PANL", PANNING_VERSION, |w| vga.save_panning(w));
+        // A mode change through the registers is pending until the
+        // next retrace. Leave settled states in their original layout.
+        if vga.mode_switched {
+            w.section(b"VMSW", MODE_SWITCH_VERSION, |_| {});
+        }
         // That plane 2 holds the text modes' font, in a section only when
         // it does, so states saved before it load with the ROM's fonts.
         if vga.font_loaded {
@@ -1142,6 +1148,12 @@ impl Bus {
         } else {
             vga.panning_from_register();
         }
+        // Older saves have no pending switch. In particular, a switch
+        // queued on the machine being replaced must not survive a load.
+        vga.mode_switched = r.next_is(b"VMSW");
+        if vga.mode_switched && !r.section(b"VMSW", MODE_SWITCH_VERSION)?.is_empty() {
+            return Err(StateError::Invalid("extra VGA mode switch data".into()));
+        }
         vga.font_loaded = r.next_is(b"FONT");
         if vga.font_loaded {
             r.section(b"FONT", FONT_VERSION)?;
@@ -1514,6 +1526,9 @@ impl Bus {
         self.sb_irq = self.sb_irq_now();
         self.refresh_irq();
         self.vga.after_load();
+        // Whether the program has drawn is the state's, whatever the cards
+        // below work out again.
+        let drawn = self.vga.drawn;
         // A Banshee's video timing, which its swaps wait on, isn't in the
         // state: it comes from its VGA core's registers.
         if self.banshee().is_some() {
@@ -1524,6 +1539,7 @@ impl Bus {
             awe.after_load();
         }
         self.verite_after_load();
+        self.vga.drawn = drawn;
         // The mouse's mickeys count for the state's picture and range.
         crate::mouse::update_mickey_scale(self);
         // The built-in DLLs' files are of the version of Windows the

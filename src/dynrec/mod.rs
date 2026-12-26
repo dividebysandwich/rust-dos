@@ -14,7 +14,7 @@
 #[cfg(dynrec)]
 use crate::cpu::CpuModel;
 use crate::cpu::{Cpu, Fault};
-use crate::exec::At;
+use crate::exec::{At, PageOffsets};
 
 #[cfg(dynrec)]
 mod block;
@@ -278,9 +278,26 @@ pub struct DynState {
     /// Bytes of host code to reserve, if not `CODE_SIZE`.
     code_size: Option<usize>,
     stats: DynStats,
+    /// Where in a page no block may hold an instruction (`stop_at`).
+    stop_offsets: PageOffsets,
 }
 
 impl DynState {
+    /// Leave the instructions at these offsets of any page to the
+    /// interpreter, for a hook that has to see them
+    /// (`ExecHook::stop_offsets`). The blocks that hold one at an offset
+    /// that wasn't there before go.
+    pub fn stop_at(&mut self, offsets: PageOffsets) {
+        if offsets == self.stop_offsets {
+            return;
+        }
+        #[cfg(dynrec)]
+        if let Some(engine) = &mut self.engine {
+            engine.stop_at(offsets, &mut self.stats);
+        }
+        self.stop_offsets = offsets;
+    }
+
     /// Forget all translated code.
     pub fn flush(&mut self) {
         #[cfg(dynrec)]
@@ -334,7 +351,10 @@ impl DynState {
                 return Run::Interpret;
             }
             match engine::Engine::new(cpu.model, cpu.bus.ram().len() as u32, self.code_size.unwrap_or(CODE_SIZE)) {
-                Ok(engine) => self.engine = Some(Box::new(engine)),
+                Ok(mut engine) => {
+                    engine.stop_at(self.stop_offsets, &mut self.stats);
+                    self.engine = Some(Box::new(engine));
+                }
                 Err(e) => {
                     cpu.bus.log_string(&format!("[DYNREC] No memory for translated code ({}), interpreting", e));
                     self.unavailable = true;
@@ -546,6 +566,9 @@ mod engine {
         /// runs the instructions up to it, and translating a block at each
         /// would fill the memory with blocks that start anywhere.
         stepping_to: Option<u64>,
+        /// Where in a page no block holds an instruction
+        /// (`DynState::stop_at`).
+        stop_offsets: PageOffsets,
         /// The CPU model the blocks' handlers were chosen for, and the size
         /// of the RAM their code was translated for.
         model: CpuModel,
@@ -593,6 +616,7 @@ mod engine {
                 pokes: HashMap::new(),
                 starts: HashMap::new(),
                 stepping_to: None,
+                stop_offsets: PageOffsets::NONE,
                 model,
                 ram_len,
                 perf_map: std::env::var_os("RUST_DOS_PERF_MAP").and_then(|_| {
@@ -615,6 +639,26 @@ mod engine {
             stats.flushes += 1;
             stats.live_blocks = 0;
             stats.code_bytes = 0;
+        }
+
+        /// Hold no instruction at `offsets` in a block from now on: the
+        /// blocks that do go, unless the offset was there before.
+        pub fn stop_at(&mut self, offsets: PageOffsets, stats: &mut DynStats) {
+            let new = offsets.without(&self.stop_offsets);
+            self.stop_offsets = offsets;
+            if new.is_empty() {
+                return;
+            }
+            for index in 0..self.blocks.len() {
+                let holds = self.blocks[index].as_ref().is_some_and(|block| {
+                    // SAFETY: owned by the block, and not in use.
+                    let data = unsafe { block.data.as_ref() };
+                    (0..data.count()).any(|ix| new.has(data.phys_of(ix)))
+                });
+                if holds {
+                    self.retire(index as u32, stats);
+                }
+            }
         }
 
         /// Calls of Rust from translated code.
@@ -647,7 +691,9 @@ mod engine {
             if let Some(found) = self.lookup(key) {
                 return Some(found);
             }
-            if self.stepping_to == Some(cpu.bus.clock.deadline) {
+            if self.stepping_to == Some(cpu.bus.clock.deadline)
+                || self.stop_offsets.has(key.phys as usize)
+            {
                 return None;
             }
             // Writes to the instruction's blocks must bump their generations
@@ -710,7 +756,17 @@ mod engine {
             };
             let decoded = &mut stats.decoded;
             let mut data = BlockData::build(
-                at, ram, page_gen, max, pokes, backend::TAIL, next, stop, side, decoded,
+                at,
+                ram,
+                page_gen,
+                max,
+                pokes,
+                backend::TAIL,
+                next,
+                stop,
+                &self.stop_offsets,
+                side,
+                decoded,
             )?;
             // 16-bit code with 32-bit operands or addresses was written
             // for a 386 (`Cpu::code386`), as the interpreter counts where

@@ -727,7 +727,7 @@ impl Core {
         let (width, height) = video::frame_size(bus);
         let resized = self.picture.resize(width, height);
         if resized {
-            bus.vga.mark_dirty_full();
+            bus.vga.request_repaint();
         }
         if toadforce.is_some() {
             // Card memory isn't drawn, and what the card drew stays
@@ -740,7 +740,7 @@ impl Core {
             }
         } else {
             if std::mem::take(&mut self.toadforce_blank) {
-                bus.vga.mark_dirty_full();
+                bus.vga.request_repaint();
             }
             if bus.vga.dirty {
                 video::render_screen(&mut self.picture, bus);
@@ -860,7 +860,7 @@ impl Core {
         self.target_ticks = self.m.cpu.bus.clock.now_ticks();
         self.tick_rem = 0;
         self.m.pacer.rebase(&mut self.m.cpu.bus, Instant::now());
-        self.m.cpu.bus.vga.mark_dirty_full();
+        self.m.cpu.bus.vga.request_repaint();
         self.memmap.forget();
         self.match_held_keys();
     }

@@ -1889,7 +1889,7 @@ impl Machine {
         bus.sync_display();
         let (width, height) = video::frame_size(bus);
         if self.picture.resize(width, height) {
-            bus.vga.mark_dirty_full();
+            bus.vga.request_repaint();
         }
         let base_rows = if bus.vga.dirty {
             let rows = video::render_screen_rows(&mut self.picture, bus);

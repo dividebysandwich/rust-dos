@@ -321,7 +321,7 @@ impl CardsGl {
         // gone, goes.
         if bus.toadforce_hosted() {
             bus.toadforce_set_host(None);
-            bus.vga.mark_dirty_full();
+            bus.vga.request_repaint();
             return true;
         }
         false
@@ -379,7 +379,7 @@ impl CardsGl {
     pub fn unlink(bus: &mut Bus) {
         if bus.toadforce_hosted() {
             bus.toadforce_set_host(None);
-            bus.vga.mark_dirty_full();
+            bus.vga.request_repaint();
         }
         if let Some(card) = bus.voodoo.as_mut()
             && card.gpu_linked()

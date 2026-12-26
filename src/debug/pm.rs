@@ -250,6 +250,14 @@ impl Spot {
         })
     }
 
+    /// Its offset in its page, the same in linear and physical memory.
+    pub fn page_offset(&self) -> usize {
+        match *self {
+            Spot::Phys(phys) => phys & 0xFFF,
+            Spot::Lin { lin, .. } | Spot::Process { lin, .. } => lin as usize & 0xFFF,
+        }
+    }
+
     /// The linear spot of the instruction about to run, where pages move.
     #[inline]
     pub fn running(cpu: &Cpu) -> Option<Spot> {
