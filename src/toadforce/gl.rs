@@ -218,6 +218,10 @@ struct Textures {
     free: Vec<usize>,
     /// How many times `index` was looked in for a draw.
     lookups: u64,
+    /// The surfaces that no texture kept reads bytes of, except as its
+    /// own image (`ToadForceGl::drop_textures`): most draws are into the
+    /// surfaces of the one before, and only a new texture can read them.
+    apart: Vec<Surface>,
 }
 
 impl Textures {
@@ -235,6 +239,7 @@ impl Textures {
         self.slots[slot] = Some(texels);
         let before = self.index.insert(texture, slot);
         debug_assert!(before.is_none(), "the texture had a slot");
+        self.apart.clear();
         slot
     }
 
@@ -1268,6 +1273,12 @@ impl ToadForceGl {
     ///
     /// The context is current.
     unsafe fn drop_textures(&mut self, surfaces: &[Surface]) {
+        /// The surfaces `apart` has at most: a frame's targets, with
+        /// room for a few drawn to be sampled.
+        const APART: usize = 16;
+        if surfaces.iter().all(|s| self.textures.apart.contains(s)) {
+            return;
+        }
         let gl = &*self.gl;
         let keep = |texture: &Texture, t: &Texels| {
             surfaces.iter().all(|s| {
@@ -1279,6 +1290,15 @@ impl ToadForceGl {
         // SAFETY: the textures are this context's.
         self.textures
             .retain(keep, |t| unsafe { delete_texels(gl, &t) });
+        let apart = &mut self.textures.apart;
+        if apart.len() + surfaces.len() > APART {
+            apart.clear();
+        }
+        for s in surfaces {
+            if !apart.contains(s) {
+                apart.push(*s);
+            }
+        }
     }
 
     /// The host's copy `at` has new pixels, which card memory hasn't.
