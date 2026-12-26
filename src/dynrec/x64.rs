@@ -3388,12 +3388,16 @@ impl Gen<'_> {
                     ; cvtss2sd xmm3, xmm2
                     ; cmp ecx, 0x800
                     ; je >single_up
-                    ; cmp ecx, 0x400
-                    ; je >single_down
-                    // Toward zero: down from a positive single, up from a
-                    // negative one.
-                    ; test Rd(r(t)), Rd(r(t))
-                    ; js >single_up
+                    ; jb >single_down
+                    // Toward zero: one less where the single is further
+                    // from zero than the value. Both have one sign, so
+                    // their bits compare as their sizes do. (A quiet NaN's
+                    // single has no more of its payload.)
+                    ; movq rax, Rx(x.0)
+                    ; movq rcx, xmm3
+                    ; cmp rax, rcx
+                    ; sbb Rd(r(t)), 0
+                    ; jmp >single_done
                     ; single_down:
                     // The nearest single above the value (not a NaN): the
                     // next one down.
@@ -4365,22 +4369,25 @@ impl Gen<'_> {
 
     /// `Uop::FAddSt` (`value` None) and `Uop::FAddValue` (the double in X
     /// and the kind): ST(dst) = ST(a) + ST(b), or - with `sub`, 8 for the
-    /// value. Where the control word rounds to nearest at 24 or 53 bits as
-    /// it did when the block was translated (`Env::fpu_control`), the code
-    /// has the trampoline's sum (`narrow_addsub`) inline for its common
-    /// case: both operands registers that aren't empty and whose doubles
-    /// are their values (stale), or the value, and a sum that is 0 or a
-    /// normal double, rounded at 24 bits where that keeps it normal. It
+    /// value. Where the control word rounds to nearest or chops at 24 or 53
+    /// bits as it did when the block was translated (`Env::fpu_control`),
+    /// the code has the trampoline's sum (`narrow_addsub`) inline for its
+    /// common case: both operands registers that aren't empty and whose
+    /// doubles are their values (stale), or the value, and a sum that is 0
+    /// or a normal double, rounded at 24 bits where that keeps it normal. It
     /// computes what the routine computes for that case, step for step,
     /// and calls the routine (`fpu_sum_call`, after the block's code) for
     /// anything else, before it has changed anything: the control word is
     /// checked on every sum, so a block runs right under any control word.
     fn fpu_sum(&mut self, regs: [u8; 3], sub: bool, value: Option<(X, u32)>) {
         let cw = self.env.fpu_control;
-        // Precision 24 (0) or 53 (2) bits, rounding to nearest (0).
-        let p24 = match cw >> 8 & 0xF {
-            0 => true,
-            2 => false,
+        // Precision 24 (0) or 53 (2) bits, rounding to nearest (0) or
+        // toward zero (0xC).
+        let (p24, chop) = match cw >> 8 & 0xF {
+            0 => (true, false),
+            2 => (false, false),
+            0xC => (true, true),
+            0xE => (false, true),
             _ => return self.fpu_sum_call(regs, sub, value),
         };
         let [a, b, dst] = regs;
@@ -4419,17 +4426,30 @@ impl Gen<'_> {
         }
         // The routine adds b with its sign turned for a difference, which
         // is the same IEEE operation, signs of zeros included.
+        if chop {
+            // The operands stay in XMM2 and XMM3, for `chop_sum`.
+            if b == 8 {
+                dynasm!(self.ops ; .arch x64 ; movapd xmm3, Rx(x));
+            } else {
+                dynasm!(self.ops ; .arch x64 ; movsd xmm3, QWORD [rbx + Rq(phys[1]) * 8 + FPU_F64]);
+            }
+            dynasm!(self.ops ; .arch x64 ; movapd xmm4, xmm2);
+        }
         match (b == 8, sub) {
+            _ if chop && sub => dynasm!(self.ops ; .arch x64 ; subsd xmm4, xmm3),
+            _ if chop => dynasm!(self.ops ; .arch x64 ; addsd xmm4, xmm3),
             (true, false) => dynasm!(self.ops ; .arch x64 ; addsd xmm2, Rx(x)),
             (true, true) => dynasm!(self.ops ; .arch x64 ; subsd xmm2, Rx(x)),
             (false, false) => dynasm!(self.ops ; .arch x64 ; addsd xmm2, QWORD [rbx + Rq(phys[1]) * 8 + FPU_F64]),
             (false, true) => dynasm!(self.ops ; .arch x64 ; subsd xmm2, QWORD [rbx + Rq(phys[1]) * 8 + FPU_F64]),
         }
         // A zero sum is exact and the host's sign is the one rounding to
-        // nearest gives; any other sum but a normal double is the routine's.
+        // nearest and chopping give; any other sum but a normal double is
+        // the routine's.
+        let sum = if chop { 4 } else { 2 };
         dynasm!(self.ops
             ; .arch x64
-            ; movq rdx, xmm2
+            ; movq rdx, Rx(sum)
             ; mov rcx, rdx
             ; shl rcx, 1
             ; jz =>store
@@ -4438,7 +4458,20 @@ impl Gen<'_> {
             ; cmp ecx, 0x7FD
             ; ja =>at
         );
-        if p24 {
+        if chop {
+            // The exact sum chopped at 53 bits, and that chopped at 24. The
+            // result stays normal: below 2^-1021 every sum of doubles is
+            // exact, and from there a step down can't leave the normals.
+            if p24 {
+                // With any of its low 29 bits set, the double sum and the
+                // exact one have the same 24 bits.
+                dynasm!(self.ops ; .arch x64 ; test edx, 0x1FFF_FFFF ; jnz >cut);
+            }
+            self.chop_sum(sub);
+            if p24 {
+                dynasm!(self.ops ; .arch x64 ; cut: ; and rdx, -0x2000_0000);
+            }
+        } else if p24 {
             // As `narrow_addsub`'s `p24` and `round24` to nearest. Nothing
             // becomes a single: the precision control cuts the significand
             // to 24 bits and keeps the 80 bits' exponent, so the result is
@@ -4478,6 +4511,42 @@ impl Gen<'_> {
             ; =>back
         );
         self.slow.push(Slow::FpuSum { at, back, regs, sub, value });
+    }
+
+    /// The double sum in RDX and XMM4 (rounded to nearest) of XMM2 and XMM3,
+    /// or their difference with `sub`, chopped instead: its neighbour
+    /// toward zero where the exact sum is nearer to zero. RCX, R10, XMM2,
+    /// XMM3 and XMM5 are changed (RAX is ST(0)'s number).
+    fn chop_sum(&mut self, sub: bool) {
+        // What the sum left out, as `narrow_addsub`'s `error` has it, with
+        // part = sum - a: (a - (sum - part)) + (b - part), and for a
+        // difference (a - (sum - part)) - (b + part).
+        dynasm!(self.ops ; .arch x64 ; movapd xmm5, xmm4 ; subsd xmm5, xmm2);
+        if sub {
+            dynasm!(self.ops ; .arch x64 ; addsd xmm3, xmm5);
+        } else {
+            dynasm!(self.ops ; .arch x64 ; subsd xmm3, xmm5);
+        }
+        dynasm!(self.ops ; .arch x64 ; subsd xmm5, xmm4 ; addsd xmm2, xmm5);
+        if sub {
+            dynasm!(self.ops ; .arch x64 ; subsd xmm2, xmm3);
+        } else {
+            dynasm!(self.ops ; .arch x64 ; addsd xmm2, xmm3);
+        }
+        // Less one where that isn't 0 (RCX all ones) and its sign isn't
+        // the sum's (R10 negative): no branch, as games' sums go either
+        // way.
+        dynasm!(self.ops
+            ; .arch x64
+            ; movq r10, xmm2
+            ; lea rcx, [r10 + r10]
+            ; xor r10, rdx
+            ; neg rcx
+            ; sbb rcx, rcx
+            ; and r10, rcx
+            ; sar r10, 63
+            ; add rdx, r10
+        );
     }
 
     /// The sum of `fpu_sum` through the trampoline's routine, and where it

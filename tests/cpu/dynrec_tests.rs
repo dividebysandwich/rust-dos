@@ -7591,10 +7591,10 @@ fn sums_at_precisions(hint: u32, controls: &[u32; 4]) -> Rig {
 fn fpu_sums_round_to_the_control_words_precision_on_both_cores() {
     // The other roundings, which the cores compare and nothing more. The
     // loop is translated under each control word that has its sums
-    // inline in the recompiler's code (to nearest at 53 and 24 bits) and
-    // under one that has none, and runs under all of them: the code
-    // checks the control word on each sum.
-    for hint in [0x027F, 0x007F, 0x037F] {
+    // inline in the recompiler's code (to nearest and chopped at 53 and 24
+    // bits) and under one that has none, and runs under all of them: the
+    // code checks the control word on each sum.
+    for hint in [0x027F, 0x007F, 0x0E7F, 0x0C7F, 0x037F] {
         for controls in &PRECISIONS[1..] {
             sums_at_precisions(hint, controls);
         }
@@ -7638,18 +7638,18 @@ fn fpu_sums_round_to_the_control_words_precision_on_both_cores() {
 }
 
 #[test]
-fn fpu_sums_translated_to_nearest_take_the_routine_where_they_must() {
+fn fpu_sums_translated_inline_take_the_routine_where_they_must() {
     // A block translated under a control word whose sums the recompiler
-    // has inline (to nearest at 53 or 24 bits): a sum of empty registers,
+    // has inline (at 53 or 24 bits): a sum of empty registers,
     // control words changed in the block to round down and to 64 bits,
     // a register with 80 bits that its double doesn't hold, and the
     // control word put back. Each result is stored as 80 bits (FST has no
     // 80-bit form: FLD ST(0) and FSTP store a copy).
     let (input, output) = (DATA, DATA + 0x100);
-    for hint in [0x027Fu16, 0x007F] {
+    for hint in [0x027Fu16, 0x007F, 0x0E7F, 0x0C7F] {
         let (mut a, mut b) = twins(|rig| {
             rig.write16(input, hint);
-            rig.write16(input + 2, hint | 0x400);
+            rig.write16(input + 2, hint & 0x3FF | 0x400);
             rig.write16(input + 4, 0x037F);
             // 1 + 2^-52 and 0.1.
             rig.write32(input + 8, 1);
@@ -7701,19 +7701,20 @@ fn fpu_sums_translated_to_nearest_take_the_routine_where_they_must() {
     }
 }
 
-/// The sums the recompiler's code has inline (translated to nearest at 24
-/// and 53 bits, `Gen::fpu_sum`) against the interpreter's exact handlers,
-/// on random operands and on operands built at the edges of that code's
-/// tests. Each pair is added and subtracted in ten forms (registers with
-/// ST(0) or ST(1) as the destination, FSUBP, and a double, a single and a
-/// dword integer from memory), and each result is stored as 80 bits, with
-/// the status word of the pair. Each machine runs on its own, and then the
-/// stored bytes are compared. `FPU_SUM_ROUNDS` sets the rounds of 32768
-/// pairs for each control word: 1 by default (65536 pairs, each kind of
-/// built operand hundreds of times or more), and 32 (two million pairs) in
-/// the Linux jobs' "Run tests" step of .github/workflows/rust.yml.
+/// The sums the recompiler's code has inline (translated to nearest and
+/// chopped at 24 and 53 bits, `Gen::fpu_sum`) against the interpreter's
+/// exact handlers, on random operands and on operands built at the edges
+/// of that code's tests. Each pair is added and subtracted in ten forms
+/// (registers with ST(0) or ST(1) as the destination, FSUBP, and a double,
+/// a single and a dword integer from memory), and each result is stored as
+/// 80 bits, the first two as singles too, with the status word of the pair.
+/// Each machine runs on its own, and then the stored bytes are compared.
+/// `FPU_SUM_ROUNDS` sets the rounds of 32768 pairs for each control word:
+/// 1 by default (131072 pairs, each kind of built operand hundreds of times
+/// or more), and 32 (four million pairs) in the Linux jobs' "Run tests" step
+/// of .github/workflows/rust.yml.
 #[test]
-fn fpu_sums_translated_to_nearest_match_the_handlers_on_millions_of_operands() {
+fn fpu_sums_translated_inline_match_the_handlers_on_millions_of_operands() {
     let rounds: u64 = std::env::var("FPU_SUM_ROUNDS")
         .map_or(1, |r| r.parse().expect("FPU_SUM_ROUNDS is a number"));
     assert!(rounds > 0, "FPU_SUM_ROUNDS is 0");
@@ -7723,7 +7724,7 @@ fn fpu_sums_translated_to_nearest_match_the_handlers_on_millions_of_operands() {
     // Above the first megabyte, in plain RAM: below it the buffers would
     // reach the video memory and the ROMs.
     let (control, input, output) = (0x10_0000, 0x11_0000, 0x20_0000);
-    for hint in [0x027Fu16, 0x007F] {
+    for hint in [0x027Fu16, 0x007F, 0x0E7F, 0x0C7F] {
         for round in 0..rounds {
             let mut rng = SplitMix(0x4118_0000 ^ u64::from(hint) << 32 ^ round);
             let operands: Vec<(u64, u64, u32, u32)> =
@@ -7757,9 +7758,11 @@ fn fpu_sums_translated_to_nearest_match_the_handlers_on_millions_of_operands() {
                         a.fld(qword_ptr(esi))?;
                         a.fld(qword_ptr(esi + 8))?;
                         a.fadd_2(st0, st1)?;
+                        a.fst(dword_ptr(edi + 102))?;
                         a.fstp(tword_ptr(edi))?;
                         a.fld(qword_ptr(esi + 8))?;
                         a.fsub_2(st0, st1)?;
+                        a.fst(dword_ptr(edi + 106))?;
                         a.fstp(tword_ptr(edi + 10))?;
                         a.fld(qword_ptr(esi + 8))?;
                         a.fsubr_2(st0, st1)?;
@@ -7824,8 +7827,9 @@ fn fpu_sums_translated_to_nearest_match_the_handlers_on_millions_of_operands() {
             let mut wrong = Vec::new();
             for (k, &(x, y, single, int)) in operands.iter().enumerate() {
                 let at = (output + OUT * k as u32) as usize;
-                for form in 0..11 {
-                    let (from, len) = (at + 10 * form, if form == 10 { 2 } else { 10 });
+                // The ten results, the status word, and the two singles.
+                for (form, len) in [10; 10].into_iter().chain([2, 8]).enumerate() {
+                    let from = at + if form == 11 { 102 } else { 10 * form };
                     if p[from..from + len] != q[from..from + len] && wrong.len() < 10 {
                         wrong.push(format!(
                             "control {hint:04X} round {round} pair {k} form {form}: {:016X} {:016X} \
@@ -7858,7 +7862,7 @@ impl SplitMix {
 }
 
 /// Two doubles, a single and a dword integer for
-/// `fpu_sums_translated_to_nearest_match_the_handlers_on_millions_of_operands`:
+/// `fpu_sums_translated_inline_match_the_handlers_on_millions_of_operands`:
 /// random ones, and pairs whose sums sit where the inline code decides
 /// (at a single's rounding halfway point and next to it, at a double's,
 /// at the ends of the normal range, zeros, cancellation, and the values
