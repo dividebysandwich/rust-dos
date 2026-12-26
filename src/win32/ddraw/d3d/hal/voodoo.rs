@@ -326,20 +326,18 @@ pub fn bind(cpu: &mut Cpu, d: &Device, setup: &Setup) -> Option<Card> {
     let level = bias_level(d.state(RS_ZBIAS)).wrapping_add(d.depth_bias);
     api::depth_bias_level(cpu, level);
     api::chromakey_mode(cpu, api::CHROMAKEY_DISABLE);
-    // 3dfx's OpenGL driver draws through their Glide 3, whose
-    // grDitherMode on a Banshee or Voodoo3 is its own
-    // (`api::glide3_dither_mode`). What their Direct3D driver for those
-    // cards set isn't known (#2090); it dithers as the Voodoo2's Glide.
+    // On a Banshee or Voodoo3, 3dfx's OpenGL and Direct3D drivers set
+    // the dithering their Glide 3 does (`api::glide3_dither_mode`): the
+    // 2x2 matrix without the alpha blending dither subtraction. Their
+    // Direct3D driver does for every kind of draw with DITHERENABLE
+    // (fixtures/probe-d3d-dither reads the card's fbzMode on Windows 98
+    // SE). On a Voodoo Graphics or Voodoo2 it is Glide 2's.
     let dither = if d.state(RS_DITHERENABLE) != 0 {
         api::DITHER_4X4
     } else {
         api::DITHER_DISABLE
     };
-    if d.opengl {
-        api::glide3_dither_mode(cpu, dither);
-    } else {
-        api::dither_mode(cpu, dither);
-    }
+    api::glide3_dither_mode(cpu, dither);
 
     // Fog: the table by W, or the vertices' through W, the card's W
     // being free while depth is by Z. With depth by W the vertices' fog
