@@ -10,34 +10,65 @@ its own process, and calls ShowWindow on it from the main thread: minimized
 and brought to the front first, minimized behind the main window, in front,
 behind and hidden, each with the commands that apply. In a third round
 (`own`) the window's own thread makes the same calls. SetWindowPos on a
-minimized window is there too. It logs the messages that the window and the
-main window get, with `!` where another thread sent them, and the window in
-front, the window thread's active window and focus, and the window's size
-before and after. It writes `C:\SHOWOTH.TXT`. Build it with OpenWatcom:
+minimized window and ShowWindowAsync are there too, and windows that answer
+WM_ACTIVATE themselves, are disabled or have the capture. It logs the
+messages that the window and the main window get, with `!` where another
+thread sent them, and the window in front, the window thread's active
+window and focus, and the window's size before and after. It writes
+`C:\SHOWOTH.TXT`. Build it with OpenWatcom:
 
     wcl386 -bt=nt -l=nt_win showoth.c user32.lib gdi32.lib
 
 `results-win98se-86box.txt` is its log from Windows 98 SE in 86Box, on
-`tools/guest_probe.py`'s machine with a Voodoo3 and a 640x480 desktop. The
-cases end alike for another process and another thread:
+`tools/guest_probe.py`'s machine with a Voodoo3 and a 640x480 desktop. All
+51 cases are alike for another process and another thread.
 
-- A minimized window that is restored or maximized has the focus afterwards
-  (1 to 8, 10 and 11), with WM_ACTIVATE and WM_SETFOCUS after its WM_SIZE,
-  before ShowWindow returns. The window itself gets it, also where its child
-  had the focus before it was minimized (3).
-- SW_SHOWNOACTIVATE leaves it behind the main window, and still makes it its
-  thread's active window with the focus (9).
-- SW_MINIMIZE of the window in front brings the main window in front, and
-  the window's thread has no active window and no focus then (12 and 13).
-- SW_SHOWMINIMIZED and SW_SHOWMINNOACTIVE leave the window in front, active
-  and with the focus as it was (14 to 16), and so does SW_HIDE (17 and 18).
-- SetWindowPos leaves a minimized window's size as it is (21 and 22).
+## A minimized window restored or maximized
 
-When the window's own thread calls ShowWindow, SW_SHOWMINIMIZED and
-SW_SHOWMINNOACTIVE take the focus away, and SW_HIDE brings another window in
-front.
+After its WM_SIZE it is sent WM_ACTIVATE with WA_ACTIVE, whichever command
+restores it and whatever is active by then (1 to 11, 25 to 37).
 
-rust-dos does all but the last of these, SetWindowPos (#3336). It differs in
-when the messages come: another thread's window gets its WM_SETFOCUS when
-its thread next looks for messages, which can be after ShowWindow has
-returned, and without the second WM_ACTIVATE.
+- **Another thread's window** gets the focus from DefWindowProc, which
+  answers that message with SetFocus. So it has none where the window
+  procedure returns 0 for it (25 to 28), and a child that the procedure
+  gives the focus keeps it (29 to 31).
+- **The caller's own window** gets SetFocus before the message, also where
+  a child had the focus already (`own 29`) and where the procedure answers
+  the message itself (`own 25` to `own 28`).
+- Either way the window becomes its queue's active one, behind the front
+  where the command is SW_SHOWNOACTIVATE (9), and in the place of another
+  window of its thread that was active (32 and 33). With SW_SHOWNOACTIVATE
+  behind, its thread's windows get WM_ACTIVATEAPP with TRUE.
+- A disabled window gets the message and no focus (36 and 37).
+
+## A window in front minimized or hidden
+
+- SW_MINIMIZE from another thread brings the caller's window in front, also
+  where another window of the window's thread, or one of a third thread,
+  was active before (12, 13, 38 and 39). The window's thread has no active
+  window and no focus then. With the caller's window hidden, the shell's
+  comes in front (40). From its own thread the window active before does
+  (`own 38` and `own 39`).
+- Its window with the capture gets WM_CANCELMODE from its own thread, just
+  before that deactivates it (41).
+- SW_SHOWMINIMIZED and SW_SHOWMINNOACTIVE from another thread leave the
+  window in front, active and with the focus as it was (14 to 16), and so
+  does SW_HIDE, which leaves the capture too (17, 18 and 42). From its own
+  thread the first two take the focus away, and SW_HIDE brings another
+  window in front.
+
+## ShowWindowAsync
+
+It returns TRUE at once, for a hidden window too, and the window's thread
+does as with its own ShowWindow when it next looks for messages (43 to 51).
+That is also so where the window's thread is the caller, and where it
+sleeps: the window stays as it was until then (50 and 51). A window that
+comes in front is activated first (47).
+
+## SetWindowPos
+
+It leaves a minimized window's size as it is (21 and 22).
+
+## What rust-dos does
+
+LOGTEXT

@@ -2350,7 +2350,8 @@ pub fn show_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 let queue = state.window_queue(hwnd);
                 let first = t.var(S_CANCEL) != 0;
                 if let Some(capture) = super::input::capture_to_cancel(state, queue, first) {
-                    if state.window(capture).is_some_and(|w| w.tid != current_tid(cpu)) {
+                    let tid = state.window(capture).map_or(0, |w| w.tid);
+                    if tid != current_tid(cpu) {
                         let args = [capture, WM_CANCELMODE, 0, 0];
                         return Next::call(address_of(cpu, "SendNotifyMessageA"), &args, t.step);
                     }
