@@ -2183,8 +2183,8 @@ costs and misses:
   into a colour buffer to be read), `copies_within` (copies in one
   surface, which go through a second texture), `checked_runs` (runs
   whose vertices the processor compared with the ends of the depth
-  range) and `edge_runs` (runs whose shader writes the clamped depth,
-  which turns the GPU's early depth test off for them), and
+  range) and `edge_runs` (runs with triangles whose shader writes the
+  clamped depth, which turns the GPU's early depth test off for them), and
   whether it draws into a colour and a depth buffer of two sizes
   (`mixed_sizes`), with the batches whose depth buffer was copied to one
   of the colour buffer's size and back where it doesn't

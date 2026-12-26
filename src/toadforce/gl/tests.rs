@@ -3959,6 +3959,127 @@ fn the_ends_of_the_depth_range_agree() {
     }
 }
 
+/// A second pass over a part of the first one's triangles, drawn where the
+/// depths are equal, covers them whole. The first pass has triangles past
+/// the near and the far plane, for which a host without a depth clamp has
+/// a shader that writes the depth.
+#[test]
+#[ignore = "requires a desktop OpenGL context"]
+fn a_second_pass_over_some_triangles_meets_their_depths() {
+    const SECOND_PASS: u32 = 0xFF20_FF40;
+    bench!(bench, "toadforce passes");
+    let bound = Bound {
+        depth: 32,
+        ..CLOSE
+    };
+    let corner = |x: f32, y: f32, z: f32, colour| unlit([x, y, z], colour, 0.0, 0.0);
+    let floor = [
+        corner(-6.0, -1.5, -30.0, 0xFF80_8080),
+        corner(6.0, -1.5, -30.0, 0xFF80_8080),
+        corner(6.0, -1.5, 60.0, 0xFF80_8080),
+    ];
+    let wall = |colour| {
+        [
+            corner(-2.0, -1.0, 0.0, colour),
+            corner(2.0, -1.0, 0.0, colour),
+            corner(2.5, 6.0, 20.0, colour),
+        ]
+    };
+    for (min_z, max_z, bias) in [(0.0, 1.0, 0), (0.2, 0.6, 0), (0.0, 1.0, 16)] {
+        let scene = |rig: &mut Rig| {
+            rig.clear(7, 0xFF10_2030, 1.0, 0, &[]);
+            let viewport = Viewport {
+                x: 0,
+                y: 0,
+                width: SIZE,
+                height: SIZE,
+                min_z,
+                max_z,
+            };
+            rig.run(|w| encode::viewport(w, &viewport));
+            rig.states(&[
+                (RS_ZENABLE, 1),
+                (RS_ZWRITEENABLE, 1),
+                (RS_ZFUNC, 4),
+                (RS_ZBIAS, bias),
+                (RS_LIGHTING, 0),
+            ]);
+            perspective(rig, 0.5, 0.4, 3.0);
+            let draw = |rig: &mut Rig, vertices: &[[u32; 6]]| {
+                let words: Vec<u32> = vertices.iter().flatten().copied().collect();
+                let count = vertices.len() as u32;
+                rig.run(|w| encode::draw(w, 4, FVF_UNLIT, count, &words));
+            };
+            draw(rig, &[floor, wall(0xFFFF_2020)].concat());
+            rig.states(&[(RS_ZFUNC, 3)]);
+            draw(rig, &wall(SECOND_PASS));
+        };
+        let name = format!("two passes, depths {min_z} to {max_z}, bias {bias}");
+        let depth = Some(Format::D24S8);
+        let declined = bench.compare(&name, Format::A8R8G8B8, depth, bound, scene);
+        assert_eq!(declined, 0, "{name}");
+        // It is there to be seen, and the host transformed both.
+        let mut rig = Rig::new(Format::A8R8G8B8, depth);
+        rig.card.set_host(Some(bench.host()), &mut rig.memory);
+        scene(&mut rig);
+        rig.card.settle(&mut rig.memory, None);
+        let surface = rig.surface(COLOUR);
+        let pixels = (0..SIZE).flat_map(|y| (0..SIZE).map(move |x| (x, y)));
+        let second = pixels
+            .filter(|&(x, y)| {
+                let at = surface.at(x, y);
+                rig.memory[at..at + 4] == SECOND_PASS.to_le_bytes()
+            })
+            .count();
+        assert!(second > 200, "{name}: {second} pixels of the second pass");
+        let counts = &rig.card.describe(Rig::live())["host"]["counts"];
+        assert_eq!(counts["transformed_runs"], 2, "{name}: {counts}");
+    }
+}
+
+/// A cube map whose second level the host's own filter sampled, and whose
+/// first one is drawn into and sampled after that. The filter moved the
+/// texture's base level, and OpenGL ES has no complete framebuffer for the
+/// levels before it.
+#[test]
+#[ignore = "requires a desktop OpenGL context"]
+fn a_level_before_the_base_one_is_drawn_into() {
+    bench!(bench, "toadforce base level");
+    bench.sampled("a level before the base one", 1, true, |rig| {
+        let format = rig.format;
+        let cube = rig.texels(TEXTURE, format, 16, 2, true, pattern);
+        let screen = rig.target(COLOUR);
+        rig.clear(CLEAR_COLOUR | CLEAR_DEPTH, 0xFF20_2020, 1.0, 0, &[]);
+        rig.states(&[(RS_ZENABLE, 0)]);
+        rig.texture(0, 1, &cube);
+        filter(rig, 0, 1, 1, 0);
+        rig.stage(
+            0,
+            &[(TSS_ADDRESSU, 3), (TSS_ADDRESSV, 3), (TSS_MAXMIPLEVEL, 1)],
+        );
+        rig.draw(&cube_quad(0));
+        // Into each face's first level.
+        for face in 0..6 {
+            let (offset, pitch) = cube.image(0, face);
+            let level = Target {
+                colour: Surface {
+                    offset,
+                    pitch,
+                    width: 16,
+                    height: 16,
+                    format,
+                },
+                depth: None,
+            };
+            rig.run(|w| encode::render_target(w, Some(&level)));
+            rig.clear(CLEAR_COLOUR, 0xFF10_4000 + face * 0x20_0818, 1.0, 0, &[]);
+        }
+        rig.run(|w| encode::render_target(w, Some(&screen)));
+        rig.stage(0, &[(TSS_MAXMIPLEVEL, 0)]);
+        rig.draw(&cube_quad(0));
+    });
+}
+
 /// Coordinates and depths from vertices with 1 / w far from 1, and from a
 /// picture drawn over the target with 1 / w of 1, a texel to a pixel.
 ///

@@ -234,8 +234,8 @@ pub(super) struct Es {
     depths: Vec<(DepthKey, glow::Texture)>,
     /// For the status: the depth buffers read, the copies in one texture,
     /// the runs whose vertices were looked at for the edges of the depth
-    /// range, the runs drawn with a program that clamps and cuts, and the
-    /// batches with a depth buffer that stands in.
+    /// range, the runs with triangles past them, and the batches with a
+    /// depth buffer that stands in.
     depth_reads: u64,
     copies_within: u64,
     checked: u64,
@@ -268,46 +268,85 @@ impl Es {
     }
 }
 
-/// Whether every vertex of `words`, laid out as `t` says, is between the
-/// near and the far plane with a depth inside the buffer's range once
-/// `bias` is taken off: every pixel of the triangles is then too.
-fn inside(t: &gpu::Transform, bias: f32, words: &[u32]) -> bool {
+/// Whether `vertex`, laid out as `t` says, is between the near and the far
+/// plane with a depth inside the buffer's range once `bias` is taken off.
+fn inside(t: &gpu::Transform, bias: f32, vertex: &[u32]) -> bool {
     let m = &t.all;
-    words.chunks_exact(t.layout.words as usize).all(|vertex| {
-        let [x, y, z] = [0, 1, 2].map(|i| f32::from_bits(vertex[i]));
-        let [depth, w] = [2, 3].map(|c| x * m[c] + y * m[4 + c] + z * m[8 + c] + m[12 + c]);
-        // The depth in the buffer, times w.
-        let at = (t.z[0] - bias) * w + t.z[1] * depth;
-        w > 0.0 && (0.0..=w).contains(&depth) && (0.0..=w).contains(&at)
-    })
+    let [x, y, z] = [0, 1, 2].map(|i| f32::from_bits(vertex[i]));
+    let [depth, w] = [2, 3].map(|c| x * m[c] + y * m[4 + c] + z * m[8 + c] + m[12 + c]);
+    // The depth in the buffer, times w.
+    let at = (t.z[0] - bias) * w + t.z[1] * depth;
+    w > 0.0 && (0.0..=w).contains(&depth) && (0.0..=w).contains(&at)
 }
 
 impl ToadForceGl {
-    /// Whether the host, which has no depth clamp and no clip distances,
-    /// would draw `run` of `batch` otherwise than the card: some of its
-    /// pixels may have a depth to clamp, or be past the near or the far
-    /// plane where the host's own isn't the same.
-    pub(super) fn at_the_edge(&mut self, run: &gpu::Run, batch: &Batch) -> bool {
+    /// Give `piece` the triangles `whole` of `run` of `batch` in order, as
+    /// few parts, each with whether the host, which has no depth clamp and
+    /// no clip distances, would draw them otherwise than the card: some of
+    /// a triangle's pixels may have a depth to clamp, or be past the near
+    /// or the far plane where the host's own isn't the same.
+    ///
+    /// Each triangle is asked by itself. The program for those writes
+    /// depths a step or two from the host's own, so a second pass over a
+    /// part of the first one's triangles, which draws at equal depths, has
+    /// to take the same program for each.
+    pub(super) fn at_the_edge(
+        &mut self,
+        run: &gpu::Run,
+        batch: &Batch,
+        whole: Triangles,
+        mut piece: impl FnMut(Triangles, bool),
+    ) {
         let bias = depth_bias(&run.state);
-        let edge = match &run.geometry {
+        // For each triangle whether a vertex of it is outside.
+        let mut edges: Vec<bool> = Vec::new();
+        match &run.geometry {
             None => {
-                let vertices = &batch.vertices[run.vertices.clone()];
-                !vertices
-                    .iter()
-                    .all(|v| (0.0..=1.0).contains(&(v.place[2] - bias)))
+                let depth = |v: &gpu::Vertex| (0.0..=1.0).contains(&(v.place[2] - bias));
+                let vertices = &batch.vertices[whole.vertices.clone()];
+                if !vertices.iter().all(depth) {
+                    let triangles = vertices.as_chunks::<3>().0;
+                    edges.extend(triangles.iter().map(|t| !t.iter().all(depth)));
+                }
             }
             Some(geometry) => {
                 let t = &geometry.transform;
                 // The host cuts at the depths 0 and 1: the card's planes.
-                if t.z == [0.0, 1.0] && t.far && bias == 0.0 {
-                    return false;
+                if !(t.z == [0.0, 1.0] && t.far && bias == 0.0) {
+                    self.es.checked += 1;
+                    let words = &batch.words[geometry.words.clone()];
+                    let vertices = words.chunks_exact(t.layout.words as usize);
+                    let within: Vec<bool> = vertices.map(|v| inside(t, bias, v)).collect();
+                    if !within.iter().all(|&within| within) {
+                        let indices = &batch.indices[whole.indices.clone()];
+                        let triangles = indices.as_chunks::<3>().0;
+                        let all =
+                            |t: &[u32; 3]| t.iter().all(|&i| within.get(i as usize) == Some(&true));
+                        edges.extend(triangles.iter().map(|t| !all(t)));
+                    }
                 }
-                self.es.checked += 1;
-                !inside(t, bias, &batch.words[geometry.words.clone()])
             }
+        }
+        if !edges.contains(&true) {
+            piece(whole, false);
+            return;
+        }
+        self.es.edge += 1;
+        // The range of the triangles `from` to `to` in `of`.
+        let part = |of: &Range<usize>, from: usize, to: usize| match of.is_empty() {
+            true => of.clone(),
+            false => of.start + 3 * from..of.start + 3 * to,
         };
-        self.es.edge += edge as u64;
-        edge
+        let mut from = 0;
+        for alike in edges.chunk_by(|a, b| a == b) {
+            let to = from + alike.len();
+            let triangles = Triangles {
+                vertices: part(&whole.vertices, from, to),
+                indices: part(&whole.indices, from, to),
+            };
+            piece(triangles, alike[0]);
+            from = to;
+        }
     }
 
     /// Note the size in host pixels of `texture`, which `allocate` made,

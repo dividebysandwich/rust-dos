@@ -77,6 +77,7 @@ use shader::{Caps, Uniforms};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::num::NonZeroU32;
+use std::ops::Range;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -602,6 +603,27 @@ fn vertices(
         }
     }
     all.len()
+}
+
+/// Triangles of a run, as `gpu::Run::vertices` or as
+/// `gpu::Geometry::indices` has them. The other one is empty.
+struct Triangles {
+    vertices: Range<usize>,
+    indices: Range<usize>,
+}
+
+/// Triangles of a run that one program draws.
+struct Piece {
+    /// The run's number in its batch.
+    run: usize,
+    /// Its vertices in the batch's buffer (`vertices`), and its triangles
+    /// in `Batch::indices` for a run the host transforms.
+    first: i32,
+    count: i32,
+    indices: Range<usize>,
+    /// The program's `shader::Special`.
+    outside: bool,
+    edge: bool,
 }
 
 /// What the shader takes from a depth of `state`, as a part of the
@@ -1920,6 +1942,7 @@ impl ToadForceGl {
         shape: &Shape,
         scale: u32,
         geometry: &gpu::Geometry,
+        indices: Range<usize>,
     ) {
         let gl = &*self.gl;
         let t = &geometry.transform;
@@ -1962,9 +1985,9 @@ impl ToadForceGl {
             }
             gl.draw_elements(
                 glow::TRIANGLES,
-                geometry.indices.len() as i32,
+                indices.len() as i32,
                 glow::UNSIGNED_INT,
-                4 * geometry.indices.start as i32,
+                4 * indices.start as i32,
             );
             if self.caps.clamp {
                 gl.disable(glow::CLIP_DISTANCE0);
@@ -2915,12 +2938,10 @@ impl Host for ToadForceGl {
             // Every run's vertices in one buffer.
             let mut bytes = std::mem::take(&mut self.vertex_bytes);
             bytes.clear();
-            let mut firsts = Vec::with_capacity(batch.runs.len());
+            // The triangles that one program draws, in the runs' order.
+            let mut pieces = Vec::with_capacity(batch.runs.len());
             let mut first = 0;
-            for run in batch.runs {
-                let from = &batch.vertices[run.vertices.clone()];
-                let size = [colour.width, colour.height];
-                let count = vertices(&run.state.shape, scale, size, from, &mut bytes);
+            for (number, run) in batch.runs.iter().enumerate() {
                 // Whether the shader leaves out a depth outside 0 to 1
                 // (`shader::set_key`): only a vertex outside it makes one.
                 // A pixel's depth goes linearly between those of the
@@ -2930,10 +2951,32 @@ impl Host for ToadForceGl {
                     .steps
                     .iter()
                     .any(|step| matches!(step, Step::Depth { ranged: true, .. }));
-                let outside =
-                    ranged && from.iter().any(|v| v.place[2] < 0.0 || v.place[2] > 1.0);
-                firsts.push((first as i32, count as i32, outside));
-                first += count;
+                let mut piece = |triangles: Triangles, edge| {
+                    let from = &batch.vertices[triangles.vertices];
+                    let size = [colour.width, colour.height];
+                    let count = vertices(&run.state.shape, scale, size, from, &mut bytes);
+                    let outside =
+                        ranged && from.iter().any(|v| v.place[2] < 0.0 || v.place[2] > 1.0);
+                    pieces.push(Piece {
+                        run: number,
+                        first: first as i32,
+                        count: count as i32,
+                        indices: triangles.indices,
+                        outside,
+                        edge,
+                    });
+                    first += count;
+                };
+                let whole = Triangles {
+                    vertices: run.vertices.clone(),
+                    indices: run.geometry.as_ref().map_or(0..0, |g| g.indices.clone()),
+                };
+                // A host without `Caps::clamp` has the shader do it for
+                // the triangles with pixels it would clamp or cut.
+                match self.caps.clamp {
+                    true => piece(whole, false),
+                    false => self.at_the_edge(run, batch, whole, piece),
+                }
             }
             gl.bind_vertex_array(Some(self.array));
             gl.bind_buffer(glow::ARRAY_BUFFER, Some(self.buffer));
@@ -2952,83 +2995,90 @@ impl Host for ToadForceGl {
                 gl.bind_buffer(glow::ARRAY_BUFFER, Some(self.buffer));
             }
             let mut rest = &slots[..];
-            for (run, (first, count, outside)) in batch.runs.iter().zip(firsts) {
+            let mut left = &pieces[..];
+            for (number, run) in batch.runs.iter().enumerate() {
+                let mine = left.iter().take_while(|p| p.run == number).count();
+                let (pieces, later) = left.split_at(mine);
+                left = later;
                 let state = &*run.state;
                 let textures = state.tex.iter().flatten().count();
                 let (mine, others) = rest.split_at(textures);
                 rest = others;
                 let geometry = run.geometry.as_ref().filter(|g| !g.indices.is_empty());
-                if (count == 0 && geometry.is_none()) || !self.fixed(state, scale) {
+                let none = pieces.iter().all(|piece| piece.count == 0);
+                if (none && geometry.is_none()) || !self.fixed(state, scale) {
                     continue;
                 }
-                // `declines` compiled the program without the range's
-                // `discard`. The one with it is compiled when a run
-                // first needs it; were it to fail, the run is drawn
-                // without, with its pixels outside the range.
-                let mut number = self.program(state);
+                let ordinary = self.program(state);
                 // The same for the one whose dither has a cell for each
                 // block of a scaled target.
                 let dithered =
                     scale > 1 && state.steps.iter().any(|s| matches!(s, Step::Dither));
-                // A host without `Caps::clamp` has the shader do it for
-                // the runs with pixels it would clamp or cut.
-                let edge = !self.caps.clamp && self.at_the_edge(run, batch);
-                if outside || dithered || edge {
-                    let filters = self.filters();
-                    let special = shader::Special {
-                        outside,
-                        edge,
-                        cell: if dithered { scale } else { 1 },
-                    };
-                    // `compiled` borrows the keys too.
-                    let mut keys = self.keys.borrow_mut();
-                    let special = keys.find(state, filters, special);
-                    drop(keys);
-                    let made = match geometry {
-                        Some(_) => self.compiled_tnl(special),
-                        None => self.compiled(special),
-                    };
-                    if made {
-                        number = special;
-                    }
-                }
-                // The same for both keys.
-                let native = self.keys.borrow().list[number].key.native;
+                // The same for every key of the state.
+                let native = self.keys.borrow().list[ordinary].key.native;
                 let sampled = state.tex.iter().enumerate();
                 let sampled = sampled.filter_map(|(stage, tex)| Some((stage, tex.as_ref()?)));
                 for ((stage, tex), &slot) in sampled.zip(mine) {
                     self.bind(stage, slot, tex, native.has(stage));
                 }
-                let made = match geometry {
-                    Some(_) => self.compiled_tnl(number),
-                    None => self.compiled(number),
-                };
-                if !made {
-                    continue;
-                }
-                let keys = self.keys.borrow();
-                let programs = &keys.list[number];
-                let program = match geometry {
-                    Some(_) => &programs.tnl,
-                    None => &programs.screen,
-                };
-                let Some(Some(program)) = program else {
-                    continue;
-                };
-                gl.use_program(Some(program.program));
-                // A write without a blend into a 5-6-5 target.
-                let plain = state
-                    .steps
-                    .iter()
-                    .any(|step| matches!(step, Step::Write { blend: None, .. }));
-                let pack = plain && colour.format == Format::R5G6B5;
-                Self::uniforms(&gl, &program.uniforms, state, pack);
-                match geometry {
-                    Some(geometry) => {
-                        self.transformed += 1;
-                        self.draw_geometry(&program.uniforms, &state.shape, scale, geometry);
+                self.transformed += geometry.is_some() as u64;
+                for piece in pieces {
+                    // `declines` compiled the program without the range's
+                    // `discard`. The one with it is compiled when a run
+                    // first needs it; were it to fail, the run is drawn
+                    // without, with its pixels outside the range.
+                    let mut number = ordinary;
+                    if piece.outside || dithered || piece.edge {
+                        let filters = self.filters();
+                        let special = shader::Special {
+                            outside: piece.outside,
+                            edge: piece.edge,
+                            cell: if dithered { scale } else { 1 },
+                        };
+                        // `compiled` borrows the keys too.
+                        let mut keys = self.keys.borrow_mut();
+                        let special = keys.find(state, filters, special);
+                        drop(keys);
+                        let made = match geometry {
+                            Some(_) => self.compiled_tnl(special),
+                            None => self.compiled(special),
+                        };
+                        if made {
+                            number = special;
+                        }
                     }
-                    None => gl.draw_arrays(glow::TRIANGLES, first, count),
+                    let made = match geometry {
+                        Some(_) => self.compiled_tnl(number),
+                        None => self.compiled(number),
+                    };
+                    if !made {
+                        continue;
+                    }
+                    let keys = self.keys.borrow();
+                    let programs = &keys.list[number];
+                    let program = match geometry {
+                        Some(_) => &programs.tnl,
+                        None => &programs.screen,
+                    };
+                    let Some(Some(program)) = program else {
+                        continue;
+                    };
+                    gl.use_program(Some(program.program));
+                    // A write without a blend into a 5-6-5 target.
+                    let plain = state
+                        .steps
+                        .iter()
+                        .any(|step| matches!(step, Step::Write { blend: None, .. }));
+                    let pack = plain && colour.format == Format::R5G6B5;
+                    let (uniforms, shape) = (&program.uniforms, &state.shape);
+                    Self::uniforms(&gl, uniforms, state, pack);
+                    match geometry {
+                        Some(geometry) => {
+                            let indices = piece.indices.clone();
+                            self.draw_geometry(uniforms, shape, scale, geometry, indices);
+                        }
+                        None => gl.draw_arrays(glow::TRIANGLES, piece.first, piece.count),
+                    }
                 }
             }
             if let Some(stood) = &stood {
