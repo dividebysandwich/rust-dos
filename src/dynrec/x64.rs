@@ -1710,7 +1710,7 @@ pub struct Code {
     pub sites: Vec<(u8, u32)>,
     pub lag: Box<[u8]>,
     /// (The ARM64 code's `BlockData::sum_at`.)
-    pub sum: Option<usize>,
+    pub sum: Option<[usize; 2]>,
 }
 
 /// Translate a block: each instruction's operations (`items[ix]`), or a

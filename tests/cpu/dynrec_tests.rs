@@ -84,10 +84,10 @@ fn a_store_into_the_rest_of_its_block_is_seen() {
 fn a_block_whose_neighbour_is_written_many_times_still_sees_new_code() {
     // Each pass writes a dword just before the loop's code, in its first 64
     // bytes, so the block finds its bytes' chunk written every time: more
-    // often than its code's own copy of the sum is brought up to date
+    // often than the sum in its code is changed before the code loads it
     // (`block::SUM_PATCHES`). Another block makes its ADD a SUB on the
-    // third pass, while the copy is still kept. In the second round it makes
-    // it an ADD again at the count of 50, long after.
+    // third pass, while the code still has the sum. In the second round it
+    // makes it an ADD again at the count of 50, long after.
     let (data, lp) = (CODE + 0x100, CODE + 0x104);
     let (mut a, mut b) = twins(|rig| {
         rig.load(
@@ -137,7 +137,7 @@ fn a_block_whose_neighbour_is_written_many_times_still_sees_new_code() {
         .wrapping_sub(sum(50, 100))
         .wrapping_add(sum(1, 49));
     assert_eq!(b.cpu.eax(), expected);
-    // The copy in the loop's code was written the last time long before.
+    // The loop's code has loaded the sum since long before.
     if AVAILABLE && cfg!(target_arch = "aarch64") {
         let calls = b.cpu.dynrec.calls().unwrap();
         assert!(calls.sums_left > 0 && calls.sum_patches >= 8 * calls.sums_left, "{calls:?}");

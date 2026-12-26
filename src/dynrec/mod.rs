@@ -95,8 +95,8 @@ pub struct Calls {
     pub smc_check: u64,
     /// The FPU handlers' code (`helpers::fpu_helper`).
     pub fpu: u64,
-    /// Sums written into blocks' code (`BlockData::sum_at`), and blocks
-    /// whose code got its last one (`block::SUM_PATCHES`).
+    /// Changes of the sum in blocks' code (`BlockData::sum_at`), and blocks
+    /// whose code loads it since the last one (`block::SUM_PATCHES`).
     pub sum_patches: u64,
     pub sums_left: u64,
 }
@@ -826,7 +826,10 @@ mod engine {
                 data.sites = code.sites.into_boxed_slice();
                 data.id = index;
                 data.lag = code.lag;
-                data.sum_at = code.sum.map_or(0, |at| base as usize + at);
+                if let Some([at, lit]) = code.sum {
+                    data.sum_at = base as usize + at;
+                    data.sum_lit = base as usize + lit;
+                }
                 if let Some(page) = cpu.bus.profile.as_mut().and_then(|p| p.code_page(data.phys)) {
                     page.translated += 1;
                 }

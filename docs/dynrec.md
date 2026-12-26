@@ -184,11 +184,11 @@ Each block's prologue checks three things:
    (see [Poked code](#poked-code)).
    On ARM64 hosts that let code be written in place, the block's code has
    the sum it compares with as a constant in two instructions, which
-   `BlockData::note_gens` changes with `gen_sum`, the first 8 times
-   (`block::SUM_PATCHES`). After that the constant stays behind, and the
-   way to `jit_revalidate` compares with `gen_sum` first: a program that
-   keeps writing beside its code doesn't make the host fetch changed code
-   each time.
+   `BlockData::note_gens` changes whenever `gen_sum` changes. The 8th time
+   (`block::SUM_PATCHES`) it makes them load `gen_sum` from the block's
+   data, as the code does on the other hosts, and they stay so: a program
+   that keeps writing beside its code doesn't make the host fetch changed
+   code each time.
 
 If any check fails, the block stops before its first instruction.
 
