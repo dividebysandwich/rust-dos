@@ -88,7 +88,7 @@ fn calls() -> Vec<Call> {
             ", bytes ",
             "  start ",
             "empty OpenFile",
-            "for MISSING",
+            "DIR for MISSING",
             "MISSING to : ",
         ];
         if other.iter().any(|other| line.contains(other)) {
