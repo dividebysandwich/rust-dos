@@ -304,8 +304,8 @@ const WIN32_LOADS: [u16; 111] = [
     248,
     249,
     250,
+    251,
     WIN32_VERSION,
-    252,
 ];
 const NET_VERSION: u16 = 2;
 const SERIAL_VERSION: u16 = 2;
