@@ -13,8 +13,9 @@ remaining task-exit case mentioned in #5263 (closed by #5261).
   `TOOLHELP.DLL` and `WING.DLL`, keeps `WING.DLL` resident across child
   exit, creates surviving parent negative controls (`neg_par_norm`,
   `neg_par_pdb_fix`, `neg_par_hbm`, `neg_par_hbm_nodc`), launches
-  `C:\PRB\TPSPCHD.EXE` via `WinExec`, waits until `!IsTask(chd_task)`
-  after the child sets window property `chd_done`, claims 16 dummy
+  `C:\PRB\TPSPCHD.EXE` via `WinExec`, waits up to 20 seconds until
+  `!IsTask(chd_task)` after the child sets window property `chd_done`
+  (`exited=1` in the log), claims 16 dummy
   `GlobalAlloc(GMEM_FIXED, 32)` blocks to rule out LIFO selector reuse,
   and checks `GlobalSize`, `GlobalHandle`, `TOOLHELP.GlobalEntryHandle`,
   `GetObject`, `WinGGetDIBPointer`, sentinel bytes, and `DeleteObject`.
@@ -49,95 +50,25 @@ remaining task-exit case mentioned in #5263 (closed by #5261).
 
 ## Where it ran
 
-- **Windows 98 SE (`4.10.2222`, English), booted inside rust-dos**
-  (`results-win98se-booted.txt`, Run 5):
-  - rust-dos build: unmodified base commit `8bed4d440` (local `quick`
-    build, `builtin_windows=false` boot path).
-  - Guest image: fresh disposable copy of a previously installed
-    Windows 98 SE image (not a fresh reinstall for this probe; original
-    left untouched), mounted with `C=<copy> -boot -inplace`.
-  - WinG 1.0 runtime files (`WING.DLL`, `WING32.DLL`, `WINGDE.DLL`,
-    `WINGDIB.DRV`, `WINGPAL.WND`, `DVA.386`, from a game installation,
-    not committed) placed in `C:\WINDOWS\SYSTEM`; `WIN.INI` set to
-    `run=C:\PRB\TPSPPRB.EXE`.
-  - Configuration: `cpu=pentium_ii`, `machine=svga_voodoo3`,
-    `memsize=128`, `builtin_windows=false`, `cycles=25000`,
-    `game_fixes=false`, `version_check=false`.
-  - Boot log lines proving real Windows answered:
-    `[MAIN] Processing Command: BOOT -l C` and
-    `[BOOT] Booting from drive C: (unit 80h)` (the log echoes
-    `memsize=128`, `cpu=pentium_ii`, and `[3DFX]`;
-    `builtin_windows=false`, `game_fixes=false`, and `cycles=25000`
-    come from the config file).
-  - Not run in 86Box for this probe (86Box and its ROM set were not
-    installed on the investigation host).
-- **rust-dos built-in Windows, `main` baseline (`8bed4d440`)**:
-  `results-rust-dos-main.txt` (`builtin_windows=true`,
-  `windows_version=98se`, `windows_color_depth=8`, `game_fixes=false`).
-  Not evidence of real Windows behaviour.
-- **rust-dos built-in Windows, branch**: `results-rust-dos-branch.txt`
-  (same settings as `main` baseline, built from this branch's `src/`
-  diff, commit `74a108d8f`). Not evidence of real Windows behaviour.
+- **Windows 98 SE** (`4.10.2222`, English) on 86Box 6.0, the standard
+  machine of `tools/guest_probe.py`: `results-win98se-86box.txt`. WinG
+  1.0's files (`WING.DLL`, `WING32.DLL`, `WINGDE.DLL`, `WINGDIB.DRV`,
+  `WINGPAL.WND` and `DVA.386`, from a game's disc, not committed) were
+  copied to `C:\WINDOWS\SYSTEM`:
 
-## Justification under `docs/real-behaviour.md` ("Real systems booted in rust-dos")
+  ```
+  python tools/guest_probe.py --kind windows --image w98se.img \
+      --put tpspprb.exe='C:\PRB\TPSPPRB.EXE' \
+      --put tpspchd.exe='C:\PRB\TPSPCHD.EXE' \
+      --put wing.dll='C:\WINDOWS\SYSTEM\WING.DLL' (and the other five) \
+      --run 'C:\PRB\TPSPPRB.EXE' --log 'C:\PRB\TPSPPRB.TXT' \
+      --done done --out results-win98se-86box.txt
+  ```
 
-Claims relied upon as OS evidence fall within the five allowed
-categories for Windows' own code running on real Windows 98 SE booted
-inside rust-dos:
-
-- **Categories 1 & 2 (API return values and Windows' own tables):**
-  `GlobalAlloc`, `GlobalFree`, `GlobalLock`/`GlobalUnlock`,
-  `GlobalSize`, `GlobalHandle`, `KERNEL.FarSetOwner`, `GetCurrentTask`,
-  `GetCurrentPDB`, `TOOLHELP` `GlobalEntryHandle`, `GetObject` on a
-  DIB section, `DeleteObject`, `WING.DLL`'s `WinGCreateDC`,
-  `WinGCreateBitmap`, and `WinGGetDIBPointer`, `LoadLibrary` /
-  `FreeLibrary`, `GetModuleHandle`, `GetModuleUsage`, `WinExec`, and
-  `IsTask`.
-- **Category 3 (probe-driven window properties):** `SetProp`/`GetProp`
-  and `PostMessage(hwnd, WM_USER + 1, 0, 0)` on `"TpspPrbWnd"`.
-- **Category 4 (DIB section pixels read via the DIB's own pointer or
-  `GetDIBits`):** sentinel bytes `A5 5A 3C C3` read from `chd_hbm` via
-  `WinGGetDIBPointer` after child exit, and `DE AD BE EF` read from
-  `chd_hbm2` via both `GetDIBits` and the DIB's own selector
-  `chd_wsel2` before and after `FreeLibrary(wing)`.
-- **Category 5 (probe output file on the booted image disk):**
-  `C:\PRB\TPSPPRB.TXT`, read back offline with `tools/fat_image.py`,
-  ending with `done`.
-
-Diagnostic-only checks (excluded from formal real-CPU evidence under
-`docs/real-behaviour.md`):
-
-- `VERR`, `LSL`, `GetSelectorLimit`, and `IsBadReadPtr` are used as
-  safety guards and diagnostics (`ctrl_live_gmem`, `ctrl_freed_gmem`,
-  `chd_wsel2_prewing`, `chd_wsel2_postwing`, `chd_wsel2_postdel`).
-  Under "Real systems booted in rust-dos", segment checks (`VERR`,
-  `LSL`) depend on rust-dos's CPU implementation, so they do **not**
-  serve as standalone proof of hardware fault/segment behaviour.
-  Crucially, post-`FreeLibrary(wing)` pixel survival is settled
-  independently by the unconditional `pad2_alloc_postwing: ok_count=16
-  hit_wsel2=0`, `GetObject`, and `GetDIBits: lines=3 px=DEADBEEF`
-  checks (none of which invoke `VERR`, `LSL`, or `IsBadReadPtr`),
-  corroborated by the actual far-pointer dereference
-  `chd_hbm2_postwing_read: ok=1 px=DEADBEEF` (which ran behind the
-  diagnostic safety guard `v=1 && brd=0` to avoid faulting if freed).
-  Post-`DeleteObject` selector freeing saw `pad3_alloc_postdel:
-  hit_wsel2=0` on Windows 98 SE (so freeing on `DeleteObject` follows
-  `#5261`, while `chd_wsel2_postdel` reporting `verr=0 lsl_ok=0
-  bad_rd=1` is noted as diagnostic only).
-
-Why none of the excluded areas decides the OS-evidence claims:
-
-- **No timing / scheduling dependency:** child writes all properties
-  before setting `chd_done` and exiting; parent inspects only after
-  `chd_done` is set and `!IsTask(chd_task)` returns true (`mod_use=0`
-  in Run 5).
-- **No machine-size, device, display-compatible bitmap, BIOS, or DOS
-  call dependency:** explicit 8bpp DIB sections only; no
-  `CreateCompatibleBitmap`, `GlobalMemoryStatus`, `GetSystemInfo`, or
-  mouse/keyboard injection.
-- **No game fixes:** `game_fixes=false`.
-- **Not code changed by this pull request:** the booted run used
-  unmodified `8bed4d440` with `builtin_windows=false`.
+- **rust-dos**, on its built-in Windows 98 SE at 256 colours:
+  `results-rust-dos-main.txt` is main without this change, and
+  `results-rust-dos-branch.txt` is with it. These aren't evidence of what
+  Windows does.
 
 ## What Windows 98 SE does
 
@@ -147,13 +78,16 @@ Why none of the excluded areas decides the OS-evidence claims:
     owner=child_task` -> `gsize=0 entry=0`.
   - `h_pdb_fix` (4608 B, `GMEM_FIXED`): `found=1 gf_pdb=1
     owner=child_task` -> `gsize=0 entry=0`.
-  - `h_pdb_fix2` (4864 B, `GMEM_FIXED`): `found=1 gf_pdb=1
-    owner=child_task` -> reused as `gsize=96 owner=other gf_pdb=0`.
-  - `h_pdb_mov` (5120 B, `GMEM_MOVEABLE`): `found=1 gf_pdb=1
-    owner=child_task` -> reused as `gsize=128 owner=other gf_pdb=0`.
+  - `h_pdb_fix2` (4864 B, `GMEM_FIXED`): the same.
+  - `h_pdb_mov` (5120 B, `GMEM_MOVEABLE`): the same.
   - `h_to_par` (6144 B, `GMEM_MOVEABLE`, reassigned to `parent_pdb`):
     survived intact (`gsize=6144 gf_pdb=1 owner=parent_task px=7172`),
     proving cleanup is by owner PDB, not creator.
+- **A block given to the child's task database stays:** `h_task`
+  (5632 B, `FarSetOwner(h, GetCurrentTask())`) has `gf_pdb=0
+  owner=child_task` before the exit. After it, with the task gone, it is
+  still allocated with the same owner and bytes (`gsize=5632 gf_pdb=0
+  owner=child_task px=8182`).
 - **WinG 1.0 bitmap selectors are NOT in the KERNEL global arena and
   survive both child task exit and `FreeLibrary(wing)`:**
   - `before chd_wsel`, `after neg_par_wsel`, `after neg_par_wsel_nodc`,
@@ -181,22 +115,16 @@ Why none of the excluded areas decides the OS-evidence claims:
   `neg_par_pdb_fix` (7680 B), `neg_par_hbm` (`getobj=14`),
   `neg_par_hbm_nodc` (`getobj=14`).
 
-## Separate behaviours kept out of scope for this change
+## Where rust-dos differs
 
-1. `h_task` (`FarSetOwner(h, GetCurrentTask())`, 5632 B): on Windows
-   98 SE, `before h_task` reports `gf_pdb=0 owner=child_task`, and
-   `after h_task` stays alive (`gsize=5632 gf_pdb=0 owner=child_task
-   px=8182`). Built-in Windows assigns default `GlobalAlloc` ownership
-   to `task.handle` (TDB) rather than `task.psp` (PDB) and sets
-   `GF_PDB_OWNER` for both, so it frees `h_task` on task exit.
-2. WinG bitmap selector arena visibility: built-in Windows backs WinG
-   bitmaps with global arena entries (`gsize=200 entry=1`) rather than
-   non-arena LDT selectors (`gsize=0 entry=0` on Windows 98 SE).
-3. `chd_dibptr_postdel`: Windows 98 SE returns an earlier call's
-   pointer after `DeleteObject(chd_hbm)` (`nonzero=1 bi_size=40`), as
-   already noted in `fixtures/probe-win16-wing-palette`; built-in
-   Windows intentionally returns `0`.
-4. Post-`DeleteObject` LDT reuse order (`pad3_alloc_postdel`):
-   built-in Windows reused `chd_wsel2` immediately (`hit_wsel2=1`);
-   Windows 98 SE did not within 16 `GlobalAlloc(GMEM_FIXED, 32)` calls
-   (`hit_wsel2=0`).
+1. WinG bitmap selectors: rust-dos keeps them as blocks of the global
+   heap that nothing owns (`gsize=200 entry=1 owner=zero`), so TOOLHELP
+   finds them. Windows 98 SE has them outside it (`gsize=0 entry=0`).
+2. `chd_dibptr_postdel`: Windows 98 SE returns an earlier call's pointer
+   after `DeleteObject(chd_hbm)` (`nonzero=1 bi_size=40`). rust-dos
+   returns 0 (`fixtures/probe-win16-wing-palette`).
+3. `pad3_alloc_postdel`: rust-dos gives the freed selector to one of the
+   next 16 allocations (`hit_wsel2=1`), where Windows 98 SE doesn't.
+
+The probe doesn't cover `GlobalFreeAll(0)`, or a task that ends after
+INT 21h AH=50h switched it to another PDB.

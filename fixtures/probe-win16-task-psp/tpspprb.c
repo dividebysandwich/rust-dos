@@ -233,6 +233,7 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show) {
     WORD par_wsel = 0, par_wsel_nodc = 0;
     UINT exec_ret;
     unsigned int i, waited = 0;
+    DWORD wait_from;
     BOOL exited = FALSE;
     OFSTRUCT of;
     char line[200];
@@ -327,10 +328,13 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show) {
 
     exec_ret = WinExec("C:\\PRB\\TPSPCHD.EXE", SW_SHOWNORMAL);
 
-    /* Wait on our own posted WM_USER+1 (or chd_done prop) and child exit. */
-    for (i = 0; i < 5000U; i++) {
+    /* Wait on our own posted WM_USER+1 (or chd_done prop) and child exit,
+     * for up to 20 s: IsTask can stay TRUE for thousands of polls after the
+     * child's module is gone. */
+    wait_from = GetTickCount();
+    for (i = 0; GetTickCount() - wait_from < 20000UL; i++) {
         MSG msg;
-        waited = i + 1;
+        waited = 1;
         if (!chd_msg_seen && !GetProp(hwnd, "chd_done")) {
             if (GetMessage(&msg, NULL, 0, 0)) {
                 TranslateMessage(&msg);
@@ -360,7 +364,7 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show) {
             wing ? 1U : 0U, par_hbm ? 1U : 0U, par_wsel ? 1U : 0U,
             wing_use_before, wing_use_during, wing_use_after);
     say(line);
-    sprintf(line, "child_run: exec_ok=%u chd_done=%u exited=%u polls=%u is_task=%u mod_use=%u chd_fso=%u chd_wing=%u",
+    sprintf(line, "child_run: exec_ok=%u chd_done=%u exited=%u polled=%u is_task=%u mod_use=%u chd_fso=%u chd_wing=%u",
             exec_ret >= 32 ? 1U : 0U, GetProp(hwnd, "chd_done") ? 1U : 0U,
             exited ? 1U : 0U, waited,
             chd_task ? (IsTask((HTASK)chd_task) ? 1U : 0U) : 0U,

@@ -881,15 +881,13 @@ fn notify_register_tells_a_task_end_in_the_ending_task() {
     assert_eq!(status, 0, "check {status} failed:\n{log}");
 }
 
-/// Remaining task-exit case from #5263: on Windows 98 SE
-/// (fixtures/probe-win16-task-psp, booted inside rust-dos), blocks
-/// reassigned to a task's PDB with FarSetOwner(h, GetCurrentPDB()) are
-/// freed when that non-last task ends, so repeated children allocating
-/// more than the LDT's 8,064 free entries in total do not exhaust
-/// selectors. Between runs the parent claims 8 small selectors so LIFO
-/// LDT reuse cannot give the next child's TDB the dead child's PSP
-/// selector (which would otherwise let `free_owned(task.handle)` mask the
-/// leak on the next child's exit).
+/// On Windows 98 SE (fixtures/probe-win16-task-psp), blocks reassigned to a
+/// task's PDB with FarSetOwner(h, GetCurrentPDB()) are freed when that
+/// non-last task ends, so repeated children allocating more than the LDT's
+/// 8,064 free entries in total do not exhaust selectors. Between runs the
+/// parent claims 8 small selectors so LIFO LDT reuse cannot give the next
+/// child's TDB the dead child's PSP selector (which would otherwise let
+/// `free_owned(task.handle)` mask the leak on the next child's exit).
 #[test]
 fn a_task_s_end_frees_blocks_owned_by_its_pdb() {
     const YIELD: u16 = 29;

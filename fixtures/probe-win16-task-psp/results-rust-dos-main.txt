@@ -1,6 +1,6 @@
 version 05005F03
 setup: par_fso=1 toolhelp=1 wing_parent=1 par_hbm=1 par_wsel=1 wing_use=1/2/1
-child_run: exec_ok=1 chd_done=1 exited=1 polls=1 is_task=0 mod_use=0 chd_fso=1 chd_wing=1
+child_run: exec_ok=1 chd_done=1 exited=1 polled=1 is_task=0 mod_use=0 chd_fso=1 chd_wing=1
 alias_check: chd_task_eq_par=0 chd_pdb_eq_par=0 chd_task_eq_chd_pdb=0 chd_hbm_nz=1 chd_wsel_nz=1 chd_hbm2_nz=1 chd_wsel2_nz=1
 before h_norm: found=1 gf_pdb=1 owner=child_task size_nz=1
 before h_pdb_fix: found=1 gf_pdb=1 owner=child_task size_nz=1

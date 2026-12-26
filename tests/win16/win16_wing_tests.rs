@@ -342,12 +342,12 @@ fn wing_get_dib_pointer_writes_the_header() {
     assert_eq!(exit, 1, "{log}");
 }
 
-/// On Windows 98 SE (fixtures/probe-win16-task-psp, booted inside
-/// rust-dos), an undeleted WinG bitmap and its bits selector stay alive
-/// across non-last child task exit (surviving 16 dummy GlobalAlloc
-/// claims with intact pixels). DeleteObject then returns 1 and makes
-/// GetObject return 0; freeing the selector on DeleteObject and returning
-/// 0 from WinGGetDIBPointer follow #5261's safe behaviour in rust-dos.
+/// On Windows 98 SE (fixtures/probe-win16-task-psp), an undeleted WinG
+/// bitmap and its bits selector stay alive across non-last child task exit
+/// (surviving 16 dummy GlobalAlloc claims with intact pixels). DeleteObject
+/// then returns 1 and makes GetObject return 0; freeing the selector on
+/// DeleteObject and returning 0 from WinGGetDIBPointer follow #5261's safe
+/// behaviour in rust-dos.
 #[test]
 fn a_task_s_end_keeps_an_undeleted_wing_bitmap_selector_until_delete() {
     const GLOBAL_SIZE: u16 = 20;
@@ -519,12 +519,11 @@ fn a_task_s_end_keeps_an_undeleted_wing_bitmap_selector_until_delete() {
     );
 }
 
-/// Companion check grounded in fixtures/probe-win16-task-psp (Run 5,
-/// Windows 98 SE booted inside unmodified rust-dos 8bed4d440): when the
-/// child exits and WING.DLL unloads (parent does not import WING), an
-/// undeleted WinG bitmap's selector stays valid and readable (surviving
-/// 16 dummy GlobalAlloc claims with intact DE AD BE EF pixels) until
-/// DeleteObject frees it (#5261).
+/// On Windows 98 SE (fixtures/probe-win16-task-psp), when the child exits
+/// and WING.DLL unloads (parent does not import WING), an undeleted WinG
+/// bitmap's selector stays valid and readable (surviving 16 dummy
+/// GlobalAlloc claims with intact DE AD BE EF pixels) until DeleteObject
+/// frees it (#5261).
 #[test]
 fn wing_unload_keeps_an_undeleted_wing_bitmap_selector_until_delete() {
     const GLOBAL_SIZE: u16 = 20;

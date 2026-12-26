@@ -1,6 +1,6 @@
 version 070A5F03
 setup: par_fso=1 toolhelp=1 wing_parent=1 par_hbm=1 par_wsel=1 wing_use=1/2/1
-child_run: exec_ok=1 chd_done=1 exited=1 polls=1 is_task=0 mod_use=0 chd_fso=1 chd_wing=1
+child_run: exec_ok=1 chd_done=1 exited=1 polled=1 is_task=0 mod_use=0 chd_fso=1 chd_wing=1
 alias_check: chd_task_eq_par=0 chd_pdb_eq_par=0 chd_task_eq_chd_pdb=0 chd_hbm_nz=1 chd_wsel_nz=1 chd_hbm2_nz=1 chd_wsel2_nz=1
 before h_norm: found=1 gf_pdb=1 owner=child_task size_nz=1
 before h_pdb_fix: found=1 gf_pdb=1 owner=child_task size_nz=1
@@ -15,9 +15,9 @@ after h_norm: nonzero=1 gsize=0 ghandle_nz=0 entry=0 gf_pdb=0 owner=zero esize=0
 mark: after_h_pdb_fix
 after h_pdb_fix: nonzero=1 gsize=0 ghandle_nz=0 entry=0 gf_pdb=0 owner=zero esize=0
 mark: after_h_pdb_fix2
-after h_pdb_fix2: nonzero=1 gsize=96 ghandle_nz=1 entry=1 gf_pdb=0 owner=other esize=96
+after h_pdb_fix2: nonzero=1 gsize=0 ghandle_nz=0 entry=0 gf_pdb=0 owner=zero esize=0
 mark: after_h_pdb_mov
-after h_pdb_mov: nonzero=1 gsize=128 ghandle_nz=1 entry=1 gf_pdb=0 owner=other esize=128
+after h_pdb_mov: nonzero=1 gsize=0 ghandle_nz=0 entry=0 gf_pdb=0 owner=zero esize=0
 mark: after_h_to_par
 after h_to_par: nonzero=1 gsize=6144 ghandle_nz=1 entry=1 gf_pdb=1 owner=parent_task esize=6144
 h_to_par_bytes: px=7172
