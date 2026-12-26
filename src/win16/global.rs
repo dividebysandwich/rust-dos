@@ -60,7 +60,9 @@ pub struct Arena {
     /// GetCurrentTask gives) rather than its PDB. `owner` is the task's
     /// handle for the blocks the task allocates too, which are its PDB's
     /// on Windows. Such a block isn't GF_PDB_OWNER and stays when the
-    /// task ends (`free_task_owned`).
+    /// task ends (`free_task_owned`), with the handle as its owner. The
+    /// LDT gives that selector out again soon, so a later task's PDB or a
+    /// module can have it: the block isn't theirs.
     pub database_owned: Since<{ DATABASE_OWNED_SAVED }, bool>,
 }
 
@@ -527,18 +529,21 @@ pub fn handle_of(cpu: &Cpu, sel: u16) -> u16 {
     arena(&cpu.bus.win32.win16, sel).map_or(0, |a| a.handle)
 }
 
-/// Free the blocks `owner` owns, as a module's end does.
+/// Free the blocks `owner` owns, as a module's end and GlobalFreeAll do:
+/// those given to a task's database only while a task has that handle
+/// (`Arena::database_owned`).
 pub fn free_owned(cpu: &mut Cpu, owner: u16) {
     if owner == 0 {
         return;
     }
+    let database = super::live_task(&cpu.bus.win32.win16, owner).is_some();
     let handles: Vec<u16> = cpu
         .bus
         .win32
         .win16
         .arena
         .values()
-        .filter(|a| a.owner == owner && a.size != 0)
+        .filter(|a| a.size != 0 && a.owner == owner && (database || !*a.database_owned))
         .map(|a| a.handle)
         .collect();
     for h in handles {
@@ -558,7 +563,8 @@ pub fn give(cpu: &mut Cpu, handle: u16, owner: u16) {
 /// Free the blocks of the ending task whose database is `tdb` and whose
 /// PDB is `psp`: those it allocated and those FarSetOwner gave its PDB.
 /// One that FarSetOwner gave its database stays allocated, as on Windows
-/// 98 SE (`h_task` in fixtures/probe-win16-task-psp).
+/// 98 SE (`h_task` in fixtures/probe-win16-task-psp), and so does an
+/// ended task's whose database had a selector that this task has now.
 pub fn free_task_owned(cpu: &mut Cpu, tdb: u16, psp: u16) {
     let handles: Vec<u16> = cpu
         .bus
@@ -566,7 +572,7 @@ pub fn free_task_owned(cpu: &mut Cpu, tdb: u16, psp: u16) {
         .win16
         .arena
         .values()
-        .filter(|a| a.size != 0 && (a.owner == psp || a.owner == tdb && !*a.database_owned))
+        .filter(|a| a.size != 0 && !*a.database_owned && (a.owner == tdb || a.owner == psp))
         .map(|a| a.handle)
         .collect();
     for h in handles {
@@ -705,11 +711,11 @@ fn describe(cpu: &Cpu, a: &Arena) -> HeapItem {
     let sel = handle_to_sel(a.handle);
     // A task's block may have its PSP as the owner (those FarSetOwner gave
     // to GetCurrentPDB's answer); TOOLHELP gives the task for both. An
-    // ended task's were freed and may be another's now.
-    let task = state
-        .tasks
-        .iter()
-        .find(|t| t.exit_code.is_none() && (t.handle == a.owner || t.psp == a.owner));
+    // ended task's were freed and may be another's now. A task database's
+    // block has the database as its owner, also after the task ended.
+    let task = state.tasks.iter().find(|t| {
+        !*a.database_owned && t.exit_code.is_none() && (t.handle == a.owner || t.psp == a.owner)
+    });
     let (kind, data) = kind_of(cpu, a);
     HeapItem {
         address: a.base,
@@ -718,7 +724,7 @@ fn describe(cpu: &Cpu, a: &Arena) -> HeapItem {
         lock: a.lock as u16,
         page_lock: a.page_lock as u16,
         owner: task.map_or(a.owner, |t| t.handle),
-        pdb_owner: task.is_some() && !*a.database_owned,
+        pdb_owner: task.is_some(),
         flags: a.flags,
         heap_present: state.local_heaps.iter().any(|h| h.sel | 3 == sel | 3),
         kind,
@@ -797,3 +803,64 @@ crate::state_fields!(Arena {
     resource,
     database_owned
 });
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::win16::Task16;
+    use crate::win16::flat::tests::alias_machine;
+
+    /// A block FarSetOwner gave to a task's database stays once the task
+    /// has ended, also when something else has the database's selector: as
+    /// a later task whose PDB has it ends, and as a module whose database
+    /// has it is unloaded. TOOLHELP keeps giving the ended task as the
+    /// block's owner.
+    #[test]
+    fn a_task_databases_block_isnt_the_next_owners_of_its_selector() {
+        // Selectors past those the blocks below get.
+        const DATABASE: u16 = 0x1007;
+        const PDB: u16 = 0x100F;
+        const LATER: u16 = 0x1017;
+        let mut cpu = alias_machine();
+        let cpu = &mut *cpu;
+        let block = |cpu: &mut Cpu, owner| {
+            create_block(cpu, GMEM_FIXED, 0x1_0000, 1024, owner, false, true).unwrap()
+        };
+        let shown = |cpu: &Cpu, h| heap_item(cpu, h).map(|i| (i.owner, i.pdb_owner));
+        cpu.bus.win32.win16.tasks = vec![Task16 {
+            handle: DATABASE,
+            psp: PDB,
+            ..Task16::default()
+        }];
+        let given = block(cpu, DATABASE);
+        give(cpu, given, DATABASE);
+        assert_eq!(shown(cpu, given), Some((DATABASE, false)));
+        cpu.bus.win32.win16.tasks[0].exit_code = Some(0);
+        free_task_owned(cpu, DATABASE, PDB);
+        assert_eq!(shown(cpu, given), Some((DATABASE, false)));
+
+        // A later task, whose PDB has the selector.
+        cpu.bus.win32.win16.tasks.push(Task16 {
+            handle: LATER,
+            psp: DATABASE,
+            ..Task16::default()
+        });
+        let own = block(cpu, LATER);
+        let to_pdb = block(cpu, LATER);
+        give(cpu, to_pdb, DATABASE);
+        assert_eq!(shown(cpu, own), Some((LATER, true)));
+        assert_eq!(shown(cpu, to_pdb), Some((LATER, true)));
+        assert_eq!(shown(cpu, given), Some((DATABASE, false)));
+        cpu.bus.win32.win16.tasks[1].exit_code = Some(0);
+        free_task_owned(cpu, LATER, DATABASE);
+        assert_eq!(shown(cpu, own), None);
+        assert_eq!(shown(cpu, to_pdb), None);
+        assert_eq!(shown(cpu, given), Some((DATABASE, false)));
+
+        // A module, whose database has it.
+        let segment = block(cpu, DATABASE);
+        free_owned(cpu, DATABASE);
+        assert_eq!(shown(cpu, segment), None);
+        assert_eq!(shown(cpu, given), Some((DATABASE, false)));
+    }
+}
