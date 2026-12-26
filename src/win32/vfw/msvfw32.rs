@@ -2359,7 +2359,10 @@ mod tests {
     /// back.
     #[test]
     fn transparent_indeo_5_pixels_are_windows() {
-        const [INPUT, OUTPUT, FRAME, BITS]: [u32; 4] = [0x8_0000, 0x8_1000, 0x8_2000, 0x9_0000];
+        const INPUT: u32 = 0x8_0000;
+        const OUTPUT: u32 = 0x8_1000;
+        const FRAME: u32 = 0x8_2000;
+        const BITS: u32 = 0x9_0000;
         let cases = [24, 16, 8].map(|d| [(d, "colour"), (d, "no_colour")]);
         for (depth, first) in cases.into_iter().flatten() {
             let mut cpu = Cpu::new(std::path::PathBuf::from("."));

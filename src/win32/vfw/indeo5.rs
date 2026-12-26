@@ -110,12 +110,12 @@ pub fn palette_8(statics: &[u32; 20]) -> [u32; 256] {
 /// fixtures/probe-indeo5-transparent.
 pub fn transparent_index(given: Option<&[u32]>, statics: &[u32; 20], colour: [u8; 3]) -> u8 {
     if let Some(given) = given {
-        return nearest(given, colour);
+        return super::codec::nearest(given, colour);
     }
     let mut own = palette_8(statics);
     // The first of the nearest counts, so a copy of entry 0 never does.
     own[FIRST + WRITTEN..246].fill(own[0]);
-    nearest(&own, colour)
+    super::codec::nearest(&own, colour)
 }
 
 /// The luma thresholds, by row and column of the pixel's place.
