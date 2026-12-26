@@ -663,8 +663,8 @@ pub struct Caps {
     /// It draws into a colour and a depth buffer of two sizes. OpenGL ES
     /// allows them, and a driver may refuse them all the same.
     pub mixed: bool,
-    /// It writes and copies a part of a depth buffer
-    /// (`ToadForceGl::check_depths`).
+    /// It writes and copies a part of a depth buffer, and copies one into
+    /// a larger one (`ToadForceGl::check_depths`).
     pub parts: bool,
 }
 

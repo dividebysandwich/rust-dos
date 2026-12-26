@@ -18,10 +18,12 @@
 //!   refuses them. A program that draws a small texture with the top left
 //!   part of the screen's depth buffer has them: `stand_in` gives such a
 //!   draw a depth buffer of the colour buffer's size.
-//! - **A part of a depth buffer.** A driver may leave out such a write or
-//!   copy and report no error, as ANGLE on Direct3D 11 seems to.
-//!   `check_depths` tries both when the renderer starts, and where one is
-//!   missing `patch` reads the whole buffer and writes it all back.
+//! - **A part of a depth buffer, and one made larger.** ANGLE on Direct3D
+//!   11 reports no error and gets three things wrong: a write to a part
+//!   away from the top left corner, a copy of a part with stencil, and a
+//!   copy that makes a whole buffer larger. `check_depths` tries them when
+//!   the renderer starts, and where one goes wrong `patch` reads the whole
+//!   buffer and writes it all back.
 
 use super::scale::Part;
 use super::*;
@@ -395,11 +397,14 @@ impl ToadForceGl {
         scales: (u32, u32),
     ) -> bool {
         // It copies parts of a buffer without stencil.
+        let larger = scales.0 != scales.1;
         let refused = |&[_, _, (w, h)]: &[(u32, u32); 3]| {
             self.refuses(from, format, (w * scales.0, h * scales.0))
                 || self.refuses(to, format, (w * scales.1, h * scales.1))
         };
-        if self.caps.parts || format == Format::D16 || !rects.iter().any(refused) {
+        let depth = format.in_mask(super::super::caps::DEPTH_FORMATS);
+        let parts = format != Format::D16 && rects.iter().any(refused);
+        if self.caps.parts || !depth || !(larger || parts) {
             return false;
         }
         let Some((width, height)) = self.sides(from) else {
@@ -682,7 +687,7 @@ impl ToadForceGl {
     /// Find out on OpenGL ES whether depth and stencil come back as they
     /// were written and whether the host writes and copies parts of a
     /// depth buffer (`Caps::parts`), and put what the driver has into the
-    /// log. A driver that leaves out such a write reports no error, so
+    /// log. A driver that gets such a write wrong reports no error, so
     /// this does some and reads the result.
     pub(super) fn check_depths(&mut self) {
         if !self.caps.es {
@@ -709,7 +714,8 @@ impl ToadForceGl {
 
     /// Whether a depth buffer of `format` reads back as it was written
     /// whole, and whether it does once the host cleared a part of it,
-    /// wrote another and copied a third from a second buffer.
+    /// wrote another and copied a third from a second buffer, and that
+    /// one whole into one of twice its size.
     ///
     /// # Safety
     ///
@@ -744,6 +750,12 @@ impl ToadForceGl {
                     }
                 })
         };
+        // The second buffer's, each with a depth of its own: a pixel from
+        // a wrong place shows.
+        let own = |at: u32| match format {
+            Format::D16 => second + 16 * at,
+            _ => second + (at << 12),
+        };
         let area = (SIDE as i32, (0, SIDE));
         let mut got = Vec::new();
         // SAFETY: the caller's, and the textures are made and deleted
@@ -760,7 +772,12 @@ impl ToadForceGl {
             let (to, _) = self.allocate(&surface, 1);
             let (from, _) = self.allocate(&surface, 1);
             write(&self.gl, to, all, first);
-            write(&self.gl, from, all, second);
+            let data: Vec<u8> = (0..LEN as u32).flat_map(|at| pixels(own(at), 1)).collect();
+            let data = glow::PixelUnpackData::Slice(Some(&data));
+            let side = SIDE as i32;
+            self.gl.bind_texture(glow::TEXTURE_2D, Some(from));
+            self.gl
+                .tex_sub_image_2d(glow::TEXTURE_2D, 0, 0, 0, side, side, order, kind, data);
             let mut want = [first; LEN];
             let whole = self.read_depth(to, format, area, &mut got) && same(&got, &want);
             // The two buffers drawn into, as a game's are, before their
@@ -789,15 +806,45 @@ impl ToadForceGl {
                         (1..=3, 3..=4) => third,
                         // The copy's first row is of the cleared part.
                         (4..=6, 5) => farthest,
-                        (4..=6, 6..=7) => second,
+                        // From (2, 1) of the second buffer.
+                        (4..=6, 6..=7) => own((y - 4) * SIDE + x - 2),
                         _ => first,
                     };
                     want[(y * SIDE + x) as usize] = value;
                 }
             }
             let parts = self.read_depth(to, format, area, &mut got) && same(&got, &want);
-            self.delete_copies(&[to, from]);
-            (whole, parts)
+            let twice = Surface {
+                pitch: 8 * SIDE,
+                width: 2 * SIDE,
+                height: 2 * SIDE,
+                ..surface
+            };
+            let (large, _) = self.allocate(&twice, 1);
+            self.blit(
+                format,
+                (from, large),
+                &[[(0, 0), (0, 0), (SIDE, SIDE)]],
+                (1, 2),
+            );
+            // Each quarter of what it has on its own.
+            let read = self.read_depth(large, format, (2 * SIDE as i32, (0, 2 * SIDE)), &mut got);
+            let larger = read
+                && (0..4).all(|corner| {
+                    let (left, top) = (corner % 2, corner / 2);
+                    let at = |i: u32| (2 * (i / SIDE) + top) * 2 * SIDE + 2 * (i % SIDE) + left;
+                    let picked = (0..LEN as u32).flat_map(|i| {
+                        let start = at(i) as usize * bytes;
+                        got[start..start + bytes].iter().copied()
+                    });
+                    let picked: Vec<u8> = picked.collect();
+                    let from: Vec<u32> = (0..LEN as u32)
+                        .map(|i| if i < 2 * SIDE { farthest } else { own(i) })
+                        .collect();
+                    same(&picked, from.as_slice().try_into().unwrap())
+                });
+            self.delete_copies(&[to, from, large]);
+            (whole, parts && larger)
         }
     }
 

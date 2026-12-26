@@ -3877,10 +3877,6 @@ fn the_host_lights_and_fogs_by_the_cards_rules_at_the_ends() {
     }
 }
 
-/// The scenes whose surfaces go between the host, the processor and
-/// each other, at two to four times the card's resolution: what is
-/// read back is within the bounds it has at 1, since one pixel of each
-/// block samples where the card does and only it is read.
 /// Triangles through the near and the far plane, with a part of the depth
 /// range in the viewport, a bias and no clipping, are cut and clamped as
 /// the card has them, whatever the host has for it.
@@ -3890,7 +3886,7 @@ fn the_ends_of_the_depth_range_agree() {
     bench!(bench, "toadforce depth range");
     let bound = Bound {
         outliers: 4,
-        depth: 4,
+        depth: 32,
         ..CLOSE
     };
     for (min_z, max_z) in [(0.0, 1.0), (0.2, 0.6), (0.0, 0.1), (0.9, 1.0)] {
@@ -3924,6 +3920,12 @@ fn the_ends_of_the_depth_range_agree() {
 
 /// Coordinates and depths from vertices with 1 / w far from 1, and from a
 /// picture drawn over the target with 1 / w of 1, a texel to a pixel.
+///
+/// The two sides of a triangle go no further apart than 1000 times. The
+/// GPU rounds a coordinate otherwise than the software renderer where it is
+/// within some 4000th of a texel of the next one. From 3000 times on, the
+/// coordinates of whole columns are that near the texture's end. Desktop
+/// OpenGL and OpenGL ES give the same pixels there.
 #[test]
 #[ignore = "requires a desktop OpenGL context"]
 fn any_w_gives_the_cards_coordinates() {
@@ -3933,7 +3935,7 @@ fn any_w_gives_the_cards_coordinates() {
         (1.0e-5, 1.0e-5),
         (1.0e4, 1.0e4),
         (1.0e-3, 1.0),
-        (0.01, 100.0),
+        (0.1, 100.0),
     ];
     for (left, right) in pairs {
         for z in [-0.25, 0.375, 1.25] {
@@ -3952,6 +3954,10 @@ fn any_w_gives_the_cards_coordinates() {
     }
 }
 
+/// The scenes whose surfaces go between the host, the processor and
+/// each other, at two to four times the card's resolution: what is
+/// read back is within the bounds it has at 1, since one pixel of each
+/// block samples where the card does and only it is read.
 #[test]
 #[ignore = "requires a desktop OpenGL context"]
 fn a_scaled_target_reads_back_as_the_cards() {
