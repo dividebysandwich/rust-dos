@@ -541,9 +541,7 @@ impl DeviceMap {
             .logical
             .iter()
             .zip(self.behind.as_ref().unwrap_or(&self.map))
-            .zip(&self.explicit)
-            .filter(|&(_, &explicit)| self.behind.is_none() || !explicit)
-            .map(|((&c, &i), _)| (c, i))
+            .map(|(&c, &i)| (c, i))
             .chain(self.statics.iter().copied().filter(|_| self.behind.is_none()));
         for (c, i) in candidates {
             let d = distance(c, color);
@@ -1006,8 +1004,8 @@ pub fn palette_deleted(cpu: &mut Cpu, handle: u32) {
     if state.primary_palette == handle && !on_palette {
         state.primary_palette = 0;
     }
-    // Its entries stay taken until the next foreground realization, but
-    // no longer as its own.
+    // Its entries stay taken until the next foreground realization, also
+    // one that changes nothing, but no longer as its own.
     for o in state.system_owner.iter_mut().filter(|o| **o == handle) {
         *o = 0;
     }
@@ -1355,11 +1353,23 @@ fn realize_handle(cpu: &mut Cpu, hpal: u32, collapse: bool) -> (u32, bool) {
     }
     state.last_realized = hpal;
     // Nothing changed since it was realized. In front too that leaves the
-    // palettes behind their entries (Windows 98 SE,
-    // fixtures/probe-background-palette, "the one in front realized again").
+    // palettes behind their entries, and frees those of deleted ones; the
+    // windows are told when some of these were PC_RESERVED (Windows 98 SE,
+    // fixtures/probe-background-palette, "the one in front realized again"
+    // and "deleted behind, the one in front realized again").
     let primary = hpal == state.primary_palette;
     if kept && *palette.placed && (!primary || palette.screen.0 == palette.mapping) {
-        return (0, false);
+        let mut told = false;
+        if primary {
+            state.system_owner.resize(256, 0);
+            for (used, &owner) in state.system_use.iter_mut().zip(&state.system_owner) {
+                if owner == 0 && *used != USE_STATIC {
+                    told |= *used == USE_RESERVED;
+                    *used = USE_FREE;
+                }
+            }
+        }
+        return (0, told);
     }
     let mut uses = std::mem::take(&mut state.system_use);
     let mut owners = std::mem::take(&mut state.system_owner);
@@ -2395,6 +2405,61 @@ mod tests {
         let map = DeviceMap::new(cpu, hpal).on_screen(cpu);
         assert_eq!(system_colors(cpu)[100], a_color(90));
         assert_eq!(map.index_drawn(1), 100);
+    }
+
+    /// A DIB's colors through a palette of PC_EXPLICIT entries behind: entry
+    /// n counts as RGB(n, 0, 0) (Windows 98 SE,
+    /// fixtures/probe-background-palette, "explicit, behind").
+    #[test]
+    fn a_dibs_colors_behind_find_explicit_entries_as_shades_of_red() {
+        let (mut cpu, hdc) = palette_machine();
+        let cpu = &mut cpu;
+        realize_colors(cpu, hdc, &colors(a_color, 0..236), true);
+        let entries = (0..256u32).map(|i| entry_of(i | (PC_EXPLICIT as u32) << 24));
+        let palette = Palette {
+            entries: entries.collect(),
+            ..Palette::default()
+        };
+        let hpal = add(cpu, Kind::Palette { palette });
+        select(cpu, hdc, hpal);
+        realize(cpu, hdc);
+        let map = DeviceMap::new(cpu, hpal).on_screen(cpu);
+        let drawn = [0xFF_FFFF, 0xFF, 0, 0xC0_C0C0, 0x01_01FE, 0x5A_7703];
+        let drawn = drawn.map(|color| map.blit_color(color, None));
+        assert_eq!(drawn, [255, 255, 0, 192, 254, 3]);
+    }
+
+    /// A program that shows picture after picture behind the palette in
+    /// front, each with a palette of its own that it deletes: realizing the
+    /// one in front frees the entries, though nothing changed there (Windows
+    /// 98 SE, the same probe, "deleted behind, the one in front realized
+    /// again").
+    #[test]
+    fn the_front_palette_realized_again_frees_deleted_ones_entries() {
+        for flags in [PC_RESERVED, 0] {
+            let (mut cpu, hdc) = palette_machine();
+            let cpu = &mut cpu;
+            let make = |cpu: &mut Cpu, colors: Vec<u32>| {
+                let entry = |c| entry_of(c | (flags as u32) << 24);
+                let entries = colors.into_iter().map(entry).collect();
+                let palette = Palette {
+                    entries,
+                    ..Palette::default()
+                };
+                add_palette(cpu, Kind::Palette { palette })
+            };
+            let front = make(cpu, colors(a_color, 0..100));
+            realize_handle(cpu, hdc, front, true);
+            for _ in 0..6 {
+                let behind = make(cpu, colors(b_color, 0..50));
+                select(cpu, hdc, behind);
+                assert_eq!(realize(cpu, hdc), (50, false), "flags {flags}");
+                assert_eq!(system_colors(cpu)[110..160], colors(b_color, 0..50));
+                select(cpu, hdc, front);
+                super::super::delete_object(cpu, &[behind]);
+                assert_eq!(realize(cpu, hdc), (0, flags != 0), "flags {flags}");
+            }
+        }
     }
 
     /// A blit from an 8-bit bitmap to a monochrome one sets the pixels

@@ -127,7 +127,12 @@ What `bgpal3` and `bgpal4` add:
   changes to 0 in the screen's table, which the count starts from.
 - ResizePalette to fewer entries leaves both tables as they are.
 - Realizing the palette in front again without a change leaves those behind
-  as they are: a third one gets other entries (`bgpal4`).
+  as they are: a third one gets other entries (`bgpal4`). It frees the
+  entries of palettes that were deleted, so any number of them can follow
+  each other behind. If those were PC_RESERVED the windows get
+  WM_PALETTECHANGED, though RealizePalette returns 0.
+- A PC_EXPLICIT entry n behind counts as RGB(n, 0, 0) for a DIB's colours,
+  as in front (`bgpal4`).
 - After a mode of 16 bits and back, none of 64 palettes got the old handle
   (`bgpal4`).
 - AnimatePalette of a palette behind shows in the system palette only once

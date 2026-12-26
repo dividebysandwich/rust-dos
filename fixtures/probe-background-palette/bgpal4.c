@@ -113,6 +113,53 @@ static void again(BYTE f)
     DeleteObject(d);
 }
 
+/* A palette behind goes, and the one in front is realized again without a
+   change: are its entries free for the next one behind? */
+static void gone(BYTE f)
+{
+    HPALETTE a, b, filler;
+    int i;
+    a = begin("deleted behind, the one in front realized again", 100, f);
+    for (i = 0; i < 4; i++) {
+        b = make(50, 0x44 + 0x11 * i, f, 0);
+        step("new, behind", 'w', owner, b, 50, 0);
+        DeleteObject(b);
+        filler = make(8, 0x22, f, 0);
+        step("old, front again", 'w', dialog, a, 100, 0);
+        DeleteObject(filler);
+    }
+    DeleteObject(a);
+}
+
+/* Entries with PC_EXPLICIT, in front and behind: the colours of a DIB. */
+static void explicits(void)
+{
+    HPALETTE a, b;
+    int i;
+    a = begin("explicit entries", 100, 0);
+    lp.n = 256;
+    for (i = 0; i < 256; i++) {
+        lp.e[i].peRed = (BYTE)i;
+        lp.e[i].peGreen = lp.e[i].peBlue = 0;
+        lp.e[i].peFlags = PC_EXPLICIT;
+    }
+    b = CreatePalette((LOGPALETTE *)&lp);
+    step("explicit, behind", 'w', owner, b, 256, 0);
+    statics(owner, b);
+    step("explicit, front", 'w', dialog, b, 256, 0);
+    statics(dialog, b);
+    for (i = 0; i < 100; i++)
+        color(&lp.e[i], i, 0x77, 0);
+    lp.n = 200;
+    DeleteObject(b);
+    b = CreatePalette((LOGPALETTE *)&lp);
+    step("old, front again", 'w', dialog, a, 100, 0);
+    step("half explicit, behind", 'w', owner, b, 200, 0);
+    statics(owner, b);
+    DeleteObject(a);
+    DeleteObject(b);
+}
+
 /* After a mode of 16 bits, make palettes until one has the deleted one's
    handle, and realize that behind. */
 static void deep(BYTE f)
@@ -163,6 +210,9 @@ void __stdcall start(void)
     selected(0);
     again(5);
     again(0);
+    gone(5);
+    gone(0);
+    explicits();
     deep(5);
     deep(0);
     put("done\r\n");
