@@ -4110,7 +4110,7 @@ fn marks_on_the_ground_are_seen_whole() {
         };
         draw(rig, &squares((-3200.0, -2400.0), 50.0, 24, 0xFF80_6040));
         rig.states(&[(RS_ZWRITEENABLE, 0), (RS_ZFUNC, compare), (RS_ZBIAS, bias)]);
-        draw(rig, &squares((-2763.7, -1853.3), 7.3, 9, MARK));
+        draw(rig, &squares((-2763.7, -1897.1), 7.3, 15, MARK));
         rig.states(&[(RS_ZBIAS, 0)]);
     };
     let marks = |host: bool, compare: u32, bias: u32| {

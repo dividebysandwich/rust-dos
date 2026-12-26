@@ -378,7 +378,7 @@ fn nearer_at(past: f32, depth: Format, bias: &[(u32, u32)], slope: (f32, f32), k
         3 => (4, 2, vec![at(0.0, 8.0), at(63.0, 8.0), at(20.0, 60.0)]),
         _ => (4, 1, vec![at(8.0, 8.0), at(63.0, 8.0), at(20.0, 60.0)]),
     };
-    let [without, with] = [&[][..], bias].map(|bias| {
+    let [without, with] = [&[(RS_ZBIAS, 0)][..], bias].map(|bias| {
         let mut rig = Rig::new(Format::X8R8G8B8, Some(depth));
         rig.clear(CLEAR_COLOUR | CLEAR_DEPTH, 0, 1.0, 0);
         rig.states(&[(RS_ZENABLE, 1), (RS_ZFUNC, 8), (RS_ZWRITEENABLE, 1)]);
