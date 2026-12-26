@@ -4706,9 +4706,9 @@ fn a_window_another_thread_restores_gets_the_focus() {
             a.push(10)?;
             a.call(f("Sleep"))
         };
-        // 200 ms, in which both threads look for messages.
+        // 50 ms, in which both threads look for messages.
         let settle = |a: &mut CodeAssembler| -> Result<(), IcedError> {
-            for _ in 0..20 {
+            for _ in 0..5 {
                 look(a)?;
             }
             Ok(())
