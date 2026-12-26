@@ -649,6 +649,10 @@ impl Voodoo {
         if mirror.is_none_or(|m| m.layout().is_none()) {
             return;
         }
+        // The layout the queued writes go by, from before a unit's read back
+        // can end the recording.
+        let queued = !self.words.get_mut().is_empty();
+        let layout = if queued { self.mirror_layout() } else { None };
         for t in st.tmu.iter().take(texcount.min(self.tmu.len())) {
             // A unit whose lodmin is 8 or more reads no texels (`raster`),
             // as Glide leaves one it doesn't use: its stale base address
@@ -694,9 +698,7 @@ impl Voodoo {
             // drawn first, and the recording decodes it again.
             let changed = self.gpu.get_mut().tracker.take_changed(start, end);
             let words = !self.words.get_mut().is_empty()
-                && self
-                    .mirror_layout()
-                    .is_some_and(|key| key.overlaps(start, end));
+                && layout.as_ref().is_some_and(|key| key.overlaps(start, end));
             if changed || words || drawn_2d {
                 if words || self.outstanding.get() || !self.backlog.get_mut().is_empty() {
                     self.catch_up_workers();
@@ -1893,7 +1895,11 @@ fn drawn_bytes(
     // alpha planes there (whose alpha it may blend with without writing
     // it), or a fastfill writes it (`fastfill_row`, which tests nothing):
     // a job that doesn't leaves it to whatever reads it.
-    let aux = if st.fbz_mode & aux_bits != 0 { bytes(&key.aux) } else { None };
+    let aux = if st.fbz_mode & aux_bits != 0 {
+        bytes(&key.aux)
+    } else {
+        None
+    };
     Some([color, aux])
 }
 
