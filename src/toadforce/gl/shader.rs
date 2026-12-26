@@ -664,6 +664,9 @@ pub struct Caps {
     /// It writes and copies a part of a depth buffer, and copies one into
     /// a larger one (`ToadForceGl::check_depths`).
     pub parts: bool,
+    /// Without `parts`: it still copies a part of a buffer that has no
+    /// stencil, as ANGLE on Direct3D 11 does.
+    pub copies: bool,
 }
 
 impl Caps {
@@ -674,6 +677,7 @@ impl Caps {
         border: true,
         mixed: true,
         parts: true,
+        copies: true,
     };
 
     /// The `#extension` lines of `vertex_tnl`.
@@ -1414,6 +1418,7 @@ mod tests {
             border: false,
             mixed: true,
             parts: true,
+            copies: true,
         };
         for (edge, clamp) in [(false, false), (true, false), (false, true)] {
             let (key, caps) = (key(edge), es(clamp));

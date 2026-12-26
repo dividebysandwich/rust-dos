@@ -379,6 +379,7 @@ impl Bench {
                     border: false,
                     mixed: false,
                     parts: false,
+                    copies: false,
                 };
                 ToadForceGl::with_caps(gl, self.glsl(), least)
             }
@@ -397,9 +398,6 @@ impl Bench {
         host.set_scale(self.scale.get());
         for note in host.take_notes() {
             println!("{note}");
-        }
-        if self.gles.is_some() {
-            assert_eq!(host.es_status()["depth_reads_right"], true);
         }
         Box::new(host)
     }
@@ -2293,6 +2291,22 @@ fn the_states_the_host_declines_are_drawn_in_software() {
         rig.stage(0, &states);
         rig.draw(&cube_quad(1));
     });
+    // A border on a cube map, which OpenGL ES never samples.
+    let es = bench.gles.is_some() as u64;
+    declines("border on a cube map", es, &|rig| {
+        let t = rig.texels(TEXTURE, Format::R5G6B5, 8, 1, true, pattern);
+        rig.texture(0, 1, &t);
+        filter(rig, 0, 1, 1, 0);
+        rig.stage(
+            0,
+            &[
+                (TSS_ADDRESSU, 4),
+                (TSS_ADDRESSV, 4),
+                (TSS_BORDERCOLOR, 0x80FF_8040),
+            ],
+        );
+        rig.draw(&cube_quad(1));
+    });
     // `SRCALPHASAT` for the destination.
     declines("SRCALPHASAT for the destination", 1, &|rig| {
         rig.clear(CLEAR_COLOUR, 0x6020_4060, 1.0, 0, &[]);
@@ -3901,7 +3915,7 @@ fn the_ends_of_the_depth_range_agree() {
     for (min_z, max_z) in [(0.0, 1.0), (0.2, 0.6), (0.0, 0.1), (0.9, 1.0)] {
         for (bias, clipping) in [(0, 1), (1, 1), (16, 1), (0, 0), (16, 0)] {
             let name = format!("depths {min_z} to {max_z}, bias {bias}, clipping {clipping}");
-            bench.compare(&name, Format::A8R8G8B8, Some(Format::D24S8), bound, |rig| {
+            let scene = |rig: &mut Rig| {
                 rig.clear(7, 0xFF10_2030, 1.0, 0, &[]);
                 let viewport = Viewport {
                     x: 0,
@@ -3922,7 +3936,25 @@ fn the_ends_of_the_depth_range_agree() {
                 ]);
                 perspective(rig, 0.5, 0.4, 3.0);
                 in_space(rig);
-            });
+            };
+            let depth = Some(Format::D24S8);
+            let declined = bench.compare(&name, Format::A8R8G8B8, depth, bound, scene);
+            assert_eq!(declined, 0, "{name}");
+            // The host took the three draws' vertices as they were, so its
+            // planes cut them. One without the clamp needs the shader of
+            // `Special::edge` for the floor, unless the depths 0 and 1
+            // are the card's planes.
+            let mut rig = Rig::new(Format::A8R8G8B8, depth);
+            rig.card.set_host(Some(bench.host()), &mut rig.memory);
+            scene(&mut rig);
+            rig.card.settle(&mut rig.memory, None);
+            let counts = &rig.card.describe(Rig::live())["host"]["counts"];
+            assert_eq!(counts["transformed_runs"], 3, "{name}: {counts}");
+            if counts["gles"]["clamp_and_clip"] == false {
+                let planes = (min_z, max_z, bias) == (0.0, 1.0, 0);
+                let edge = counts["gles"]["edge_runs"] != 0;
+                assert_eq!(edge, !planes, "{name}: {counts}");
+            }
         }
     }
 }

@@ -24,7 +24,8 @@
 //!   away from the top left corner, a copy of a part with stencil, and a
 //!   copy that makes a whole buffer larger. `check_depths` tries them when
 //!   the renderer starts, and where one goes wrong `patch` reads the whole
-//!   buffer and writes it all back.
+//!   buffer and writes it all back. On a driver that doesn't give a whole
+//!   buffer back as it was written the renderer doesn't start.
 
 use super::scale::Part;
 use super::*;
@@ -69,6 +70,7 @@ pub(super) unsafe fn caps(gl: &glow::Context, glsl: Glsl) -> Result<Caps, String
         mixed: unsafe { mixed(gl) },
         // `check_depths` finds out, once the renderer is there.
         parts: true,
+        copies: true,
     })
 }
 
@@ -133,19 +135,29 @@ unsafe fn mixed(gl: &glow::Context) -> bool {
 }
 
 /// The line for the log that says what an OpenGL ES driver has.
-fn class(caps: Caps, anisotropic: bool, reads: bool) -> String {
+fn class(caps: Caps, anisotropic: bool) -> String {
     let has = |has: bool| if has { "yes" } else { "no" };
     format!(
         "[TOADFORCE] OpenGL ES: depth clamp and clip distances {}, border colours {}, \
          anisotropic filtering {}, colour and depth buffers of two sizes {}, parts of a \
-         depth buffer {}, depth and stencil read back right {}",
+         depth buffer {}",
         has(caps.clamp),
         has(caps.border),
         has(anisotropic),
         has(caps.mixed),
         has(caps.parts),
-        has(reads),
     )
+}
+
+/// What `depths_of` found of the depth buffers of one format.
+struct Found {
+    /// One comes back as it was written and cleared.
+    whole: bool,
+    /// The host writes and copies a part of one right, and copies one into
+    /// a larger one.
+    parts: bool,
+    /// It copies a part right, whatever its writes do.
+    copies: bool,
 }
 
 /// A batch's depth buffer that `stand_in` replaced: its texture, that of
@@ -231,8 +243,6 @@ pub(super) struct Es {
     stood_in: u64,
     /// The depth buffers read and written whole for a part (`patch`).
     patched: u64,
-    /// `check_depths` got back what it wrote to whole depth buffers.
-    reads: bool,
 }
 
 impl Es {
@@ -407,14 +417,14 @@ impl ToadForceGl {
         rects: &[[(u32, u32); 3]],
         scales: (u32, u32),
     ) -> bool {
-        // It copies parts of a buffer without stencil.
         let larger = scales.0 != scales.1;
         let refused = |&[_, _, (w, h)]: &[(u32, u32); 3]| {
             self.refuses(from, format, (w * scales.0, h * scales.0))
                 || self.refuses(to, format, (w * scales.1, h * scales.1))
         };
         let depth = format.in_mask(super::super::caps::DEPTH_FORMATS);
-        let parts = format != Format::D16 && rects.iter().any(refused);
+        let copies = format == Format::D16 && self.caps.copies;
+        let parts = !copies && rects.iter().any(refused);
         if self.caps.parts || !depth || !(larger || parts) {
             return false;
         }
@@ -708,43 +718,57 @@ impl ToadForceGl {
         }
     }
 
-    /// Find out on OpenGL ES whether depth and stencil come back as they
-    /// were written and whether the host writes and copies parts of a
-    /// depth buffer (`Caps::parts`), and put what the driver has into the
-    /// log. A driver that gets such a write wrong reports no error, so
-    /// this does some and reads the result.
-    pub(super) fn check_depths(&mut self) {
+    /// Find out on OpenGL ES whether the host writes and copies parts of a
+    /// depth buffer (`Caps::parts`, `Caps::copies`), and put what the
+    /// driver has into the log. A driver that gets such a write wrong
+    /// reports no error, so this does some and reads the result.
+    ///
+    /// An error where depth and stencil don't come back as they were
+    /// written. The host would draw then, but whatever goes through card
+    /// memory (a draw it declines, a program's lock, a saved state) would
+    /// have wrong depths and no sign of it, where the software renderer
+    /// has the right picture.
+    pub(super) fn check_depths(&mut self) -> Result<(), String> {
         if !self.caps.es {
-            return;
+            return Ok(());
         }
         let formats = [Format::D16, Format::D24S8];
         // SAFETY: the context is current (see the module comment).
-        let found = formats.map(|format| unsafe {
+        let [sixteen, stencil] = formats.map(|format| unsafe {
             self.enter();
             let found = self.depths_of(format);
             self.leave();
             found
         });
-        self.es.reads = found.iter().all(|&(whole, _)| whole);
-        // A part goes through a read where the host refuses it, which is
-        // no way round where the reads are wrong.
-        if self.es.reads {
-            self.caps.parts &= found.iter().all(|&(_, parts)| parts);
+        if !(sixteen.whole && stencil.whole) {
+            let problem = "the OpenGL ES driver doesn't give depth and stencil buffers back as \
+                           they were written";
+            // What went wrong on the way, such as a shader's error: the
+            // notes go with the renderer.
+            let notes = self.take_notes();
+            let why = notes.first().map(|n| n.trim_start_matches("[TOADFORCE] "));
+            return Err(match why {
+                Some(why) => format!("{problem} ({why})"),
+                None => problem.to_string(),
+            });
         }
+        self.caps.parts &= sixteen.parts && stencil.parts;
+        self.caps.copies &= sixteen.copies;
         // Neither the check nor its reads are the card's.
         self.es.depth_reads = 0;
-        self.note(class(self.caps, self.anisotropy > 0.0, self.es.reads));
+        self.note(class(self.caps, self.anisotropy > 0.0));
+        Ok(())
     }
 
-    /// Whether a depth buffer of `format` reads back as it was written
-    /// whole, and whether it does once the host cleared a part of it,
-    /// wrote another and copied a third from a second buffer, and that
-    /// one whole into one of twice its size.
+    /// Whether depth buffers of `format` read back as they were written
+    /// whole and as the host cleared a part of them, and whether one does
+    /// once the host wrote a second part of it and copied a third from
+    /// another buffer, and that one whole into one of twice its size.
     ///
     /// # Safety
     ///
     /// The context is current, in the state `enter` leaves.
-    unsafe fn depths_of(&mut self, format: Format) -> (bool, bool) {
+    unsafe fn depths_of(&mut self, format: Format) -> Found {
         const SIDE: u32 = 8;
         const LEN: usize = (SIDE * SIDE) as usize;
         let surface = Surface {
@@ -762,17 +786,18 @@ impl ToadForceGl {
         };
         let pixels = |value: u32, count: usize| value.to_le_bytes()[..bytes].repeat(count);
         // Within a step of the depth, and with the same stencil.
+        let close = |got: &[u8], want: u32| {
+            let mut word = [0; 4];
+            word[..bytes].copy_from_slice(got);
+            let got = u32::from_le_bytes(word);
+            match format {
+                Format::D16 => got.abs_diff(want) <= 1,
+                _ => (got >> 8).abs_diff(want >> 8) <= 1 && got & 0xFF == want & 0xFF,
+            }
+        };
         let same = |got: &[u8], want: &[u32; LEN]| {
-            got.len() == LEN * bytes
-                && got.chunks_exact(bytes).zip(want).all(|(got, &want)| {
-                    let mut word = [0; 4];
-                    word[..bytes].copy_from_slice(got);
-                    let got = u32::from_le_bytes(word);
-                    match format {
-                        Format::D16 => got.abs_diff(want) <= 1,
-                        _ => (got >> 8).abs_diff(want >> 8) <= 1 && got & 0xFF == want & 0xFF,
-                    }
-                })
+            let mut pixels = got.chunks_exact(bytes).zip(want);
+            got.len() == LEN * bytes && pixels.all(|(got, &want)| close(got, want))
         };
         // The second buffer's, each with a depth of its own: a pixel from
         // a wrong place shows.
@@ -837,7 +862,12 @@ impl ToadForceGl {
                     want[(y * SIDE + x) as usize] = value;
                 }
             }
-            let parts = self.read_depth(to, format, area, &mut got) && same(&got, &want);
+            let read = self.read_depth(to, format, area, &mut got);
+            let parts = read && same(&got, &want);
+            // The copy by itself: a host may copy a part right and write
+            // one wrong.
+            let mut copy = (5..SIDE).flat_map(|y| (4..7).map(move |x| (y * SIDE + x) as usize));
+            let copies = read && copy.all(|at| close(&got[at * bytes..(at + 1) * bytes], want[at]));
             let twice = Surface {
                 pitch: 8 * SIDE,
                 width: 2 * SIDE,
@@ -851,6 +881,11 @@ impl ToadForceGl {
                 &[[(0, 0), (0, 0), (SIDE, SIDE)]],
                 (1, 2),
             );
+            // What the second buffer has since the clear.
+            let cleared: [u32; LEN] = std::array::from_fn(|i| match i as u32 {
+                i if i < 2 * SIDE => farthest,
+                i => own(i),
+            });
             // Each quarter of what it has on its own.
             let read = self.read_depth(large, format, (2 * SIDE as i32, (0, 2 * SIDE)), &mut got);
             let larger = read
@@ -862,13 +897,17 @@ impl ToadForceGl {
                         got[start..start + bytes].iter().copied()
                     });
                     let picked: Vec<u8> = picked.collect();
-                    let from: Vec<u32> = (0..LEN as u32)
-                        .map(|i| if i < 2 * SIDE { farthest } else { own(i) })
-                        .collect();
-                    same(&picked, from.as_slice().try_into().unwrap())
+                    same(&picked, &cleared)
                 });
+            // Read last, so that the copies above were from a buffer that
+            // was drawn into and not sampled since.
+            let drawn = self.read_depth(from, format, area, &mut got) && same(&got, &cleared);
             self.delete_copies(&[to, from, large]);
-            (whole, parts && larger)
+            Found {
+                whole: whole && drawn,
+                parts: parts && larger,
+                copies,
+            }
         }
     }
 
@@ -888,7 +927,6 @@ impl ToadForceGl {
             "mixed_sizes": self.caps.mixed,
             "stand_in_depths": self.es.stood_in,
             "depth_parts": self.caps.parts,
-            "depth_reads_right": self.es.reads,
             "patched_depths": self.es.patched,
         })
     }

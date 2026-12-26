@@ -2142,7 +2142,7 @@ costs and misses:
     `texture sampled both ways`, `first level with two filters`,
     `linear magnify, point minify, mipped`, `key with linear mip`,
     `texture with two samplings`, `SRCALPHASAT destination` and, on
-    OpenGL ES without border colours, `cube map with a border`.
+    OpenGL ES, `cube map with a border`.
 - `writes`: the times pixels the processor wrote into a surface the
   GPU had newer pixels of went to the GPU's copy as rectangles, with
   nothing read back. A surface written in parts of pixels or in too
@@ -2191,8 +2191,6 @@ costs and misses:
   (`stand_in_depths`), and whether it writes and copies parts of depth
   buffers and copies one into a larger one (`depth_parts`), with the times
   one was read and written whole for that (`patched_depths`).
-  `depth_reads_right` is whether depth and stencil came back as written
-  when the renderer tried it at its start.
 
 To compare the two renderers at equal emulated times, run
 `renderer=opengl` and `renderer=software` with `--deterministic`. The

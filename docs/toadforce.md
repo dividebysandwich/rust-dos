@@ -669,7 +669,7 @@ section covers names that section.
 - **A batch the host can't draw.** When the host has no complete
   framebuffer for a target, the batch being drawn is lost, and the
   software renderer draws from the next one on. Only a host whose
-  driver lacks a format OpenGL 3.2 requires gets there.
+  driver lacks a format OpenGL 3.2 or OpenGL ES 3.0 requires gets there.
 - **Direct3D's rules.** On a 16-bit target the card dithers before the
   blend ("After the cascade"), so blended layers band slightly more
   than on a card that dithers after it. Direct3D's two cubic
@@ -914,7 +914,7 @@ A module of its own (`src/toadforce/raster/`), which draws into card memory
 with span workers of the Voodoo renderer's kind: up to four threads on
 interleaved rows, so the picture doesn't depend on the thread count. It is
 what `renderer=software`, the tests, the web build, and hosts without
-OpenGL 3.2 use.
+OpenGL 3.2 or OpenGL ES 3.0 use.
 
 It is slow next to a GPU, and the card's definition accepts that (rule 7),
 but speed work on it is still wanted: every check that has to give the same
@@ -1086,6 +1086,8 @@ It declines these states, which the software renderer draws:
 
 - bump offsets on a cube map: they move the coordinates on the face the
   direction picked, and the host's cube sampler takes a direction;
+- on OpenGL ES, a cube map with a border address mode ("OpenGL ES"
+  below);
 - with the host's own filter (a cube map, and an anisotropic sample
   where the host has the filter: `shader::native`), what that filter
   does another way than the card: `MAXMIPLEVEL` above 0 with different
@@ -1166,8 +1168,14 @@ the driver has (`[TOADFORCE] OpenGL ES: ...`).
 | Copies within one surface | through a second texture | a second copy (`copies_within`) |
 | A colour and a depth buffer of two sizes | as on desktop where the driver has them, which it is asked once. ANGLE on Direct3D 11 refuses them: the batch then draws with a depth buffer of the colour buffer's size, copied there and back | two copies for each such batch (`stand_in_depths`) |
 | Writes and copies of a part of a depth buffer, and copies that make one larger | as on desktop where they work, which the renderer tries when it starts, since ANGLE on Direct3D 11 puts wrong depths there and reports no error. Elsewhere the whole buffer is read, changed on the processor and written | a read and a write of the buffer (`patched_depths`) |
-| Border colours | OpenGL ES 3.2 or `GL_EXT_texture_border_clamp`. Otherwise the shader samples a 2D texture that has one, and a cube map with one is declined | a cube map's draws in software |
+| Border colours | OpenGL ES 3.2 or `GL_EXT_texture_border_clamp`. Otherwise the shader samples a 2D texture that has one. A cube map with one is declined with either: OpenGL ES filters across the edges of its faces and ignores the address modes, so no sample gets the border (3.8.9.1 of the OpenGL ES 3.0.6 specification) | a cube map's draws in software |
 | A texture's bias of the level of detail | the third argument of the shader's `texture` | none |
+
+A driver whose depth and stencil buffers don't come back as they were
+written, which the renderer tries when it starts, gets the software
+renderer. Every draw the renderer declines, a program's lock of a depth
+buffer and a saved state go through such a read, and each would have wrong
+depths with nothing to show it.
 
 ### Scaling the picture
 

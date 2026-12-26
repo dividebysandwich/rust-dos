@@ -794,7 +794,7 @@ pub enum Decline {
     SrcAlphaSatDestination,
     /// The state's shader didn't compile.
     ProgramFailed,
-    /// A cube map with a border colour, on a host without one.
+    /// A cube map with a border colour, which OpenGL ES never samples.
     CubeBorder,
 }
 

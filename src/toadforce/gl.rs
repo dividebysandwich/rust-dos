@@ -873,7 +873,7 @@ impl ToadForceGl {
                 notes: RefCell::default(),
             }
         };
-        host.check_depths();
+        host.check_depths()?;
         if host.packed
             && let Some(fault) = host.packed_fault()
         {
@@ -2142,6 +2142,14 @@ impl ToadForceGl {
                 gl.color_mask(true, true, true, true);
                 gl.use_program(Some(self.convert.program));
                 gl.bind_vertex_array(Some(self.plain));
+                // OpenGL ES has no complete framebuffer for a level before
+                // the base one (4.4.4.1), which the host's filter may have
+                // moved (`bind`).
+                if self.caps.es && last > 0 && matches!(t.sampling, Some(Set::Native(_))) {
+                    gl.bind_texture(kind, Some(t.gl));
+                    gl.tex_parameter_i32(kind, glow::TEXTURE_BASE_LEVEL, 0);
+                    t.sampling = None;
+                }
             }
             for &(to, level, (w, h), (copy, scale), kept) in &converts {
                 let colour = glow::COLOR_ATTACHMENT0;
@@ -2726,7 +2734,11 @@ impl Host for ToadForceGl {
                     if !native {
                         continue;
                     }
-                    if !filters.border && shader::bordered(tex) {
+                    // OpenGL ES samples a cube map across the edges of its
+                    // faces whatever the address modes are, so no sample
+                    // gets the border colour (3.8.9.1 in version 3.0.6 of
+                    // its specification), with the border's extension too.
+                    if cube && self.caps.es && shader::bordered(tex) {
                         return Some(Decline::CubeBorder);
                     }
                     // With `MAXMIPLEVEL` the software renderer still
