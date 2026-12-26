@@ -1004,7 +1004,11 @@ impl VoodooGl {
             }
         };
         if made.reads.is_some() {
+            let started = std::time::Instant::now();
             made.read_problem = made.check_reads(gl).err();
+            if let Some(reads) = &mut made.reads {
+                reads.tried = started.elapsed();
+            }
         }
         Ok(made)
     }
@@ -3373,7 +3377,8 @@ pub(crate) mod tests {
         ];
         let mut model = Model::default();
         model.apply(&commands);
-        for (most, scale, samples) in [(None, 1, 1), (Some(256), 2, 1), (None, 2, 4)] {
+        let cases = [(None, 1, 1), (None, 2, 4), (Some(512), 1, 1), (Some(256), 2, 1)];
+        for (most, scale, samples) in cases {
             let limits = Limits {
                 max_texture_size: most,
                 ..Limits::default()
@@ -3389,8 +3394,12 @@ pub(crate) mod tests {
                 let mut out = vec![0; len as usize];
                 assert!(renderer.read_memory(gl, at, &mut out), "{case}");
                 let expected = &model.memory[at as usize..(at + len) as usize];
-                let differ = out.iter().zip(expected).filter(|(a, b)| a != b).count();
-                assert_eq!(differ, 0, "bytes from {at:X}h, {case}");
+                let differ = |page: &usize| {
+                    let at = page * 0x1000;
+                    out[at..at + 0x1000] != expected[at..at + 0x1000]
+                };
+                let pages: Vec<usize> = (0..out.len() / 0x1000).filter(differ).collect();
+                assert_eq!(pages, [0; 0], "pages from {at:X}h, {case}");
             }
             for key in [Some(0x7_0000), Some(0x7_8000), None] {
                 let mut out = vec![0; (w * h) as usize];

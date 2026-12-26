@@ -53,6 +53,13 @@ impl HostSlot {
         }
     }
 
+    /// Why the renderer, which was made, draws nothing any more
+    /// (`ToadForceGl::problem`).
+    pub fn problem(&self) -> Option<&'static str> {
+        let host = self.host.borrow();
+        host.as_ref().and_then(ToadForceGl::problem)
+    }
+
     /// A link to the renderer for a ToadForce (`Bus::toadforce_set_host`,
     /// which has the renderer drop the copies it has once the card's
     /// pixels are in card memory), made on `gl`, the current context,

@@ -21,6 +21,8 @@ pub(super) struct Reads {
     depths: Program<Uniforms>,
     vao: glow::VertexArray,
     packed: RefCell<Scratch>,
+    /// How long `VoodooGl::check_reads` took, for the log.
+    pub tried: std::time::Duration,
 }
 
 impl Reads {
@@ -50,6 +52,7 @@ impl Reads {
                 depths,
                 vao,
                 packed: RefCell::new(Scratch::colour()),
+                tried: std::time::Duration::ZERO,
             })
         }
     }
@@ -167,6 +170,11 @@ impl VoodooGl {
     /// buffers itself.
     pub fn read_problem(&self) -> Option<&str> {
         self.read_problem.as_deref()
+    }
+
+    /// How long it took to try the reads on OpenGL ES (`check_reads`).
+    pub fn reads_tried(&self) -> Option<std::time::Duration> {
+        Some(self.reads.as_ref()?.tried)
     }
 
     /// Write a few pixels, depths and bytes of memory the way a program's

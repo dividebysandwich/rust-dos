@@ -2190,9 +2190,10 @@ costs and misses:
   whether it draws into a colour and a depth buffer of two sizes
   (`mixed_sizes`), with the batches whose depth buffer was copied to one
   of the colour buffer's size and back where it doesn't
-  (`stand_in_depths`), and whether it writes and copies parts of depth
-  buffers and copies one into a larger one (`depth_parts`), with the times
-  one was read and written whole for that (`patched_depths`).
+  (`stand_in_depths`), whether a depth buffer takes what is uploaded to
+  it (`depth_uploads`), and whether parts of one do and copies of a part or
+  into a larger one are right (`depth_parts`), with the writes that were
+  drawn where they aren't (`drawn_depths`).
 
 To compare the two renderers at equal emulated times, run
 `renderer=opengl` and `renderer=software` with `--deterministic`. The

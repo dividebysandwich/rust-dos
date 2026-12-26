@@ -921,6 +921,13 @@ impl ToadForceGl {
         self.notes.take()
     }
 
+    /// Why the software renderer draws everything from now on, once the
+    /// host had no framebuffer for a target of the card's (`attach`).
+    pub fn problem(&self) -> Option<&'static str> {
+        self.broken
+            .then_some("the graphics driver has no framebuffer for the card's target")
+    }
+
     /// Whether `R5G6B5` targets are in the host's 5-6-5 format.
     pub fn packed(&self) -> bool {
         self.packed
@@ -1425,15 +1432,13 @@ impl ToadForceGl {
             unsafe { self.put_changed(at, &all_of(&surface), memory, u64::MAX) };
             self.hold_all(at);
         } else {
-            let (_, format, kind) = self.formats(surface.format);
             let pixels = self.texture_rows(&surface, &all_of(&surface), memory);
-            let (w, h) = (surface.width as i32, surface.height as i32);
-            let gl = &*self.gl;
+            let whole = (0, 0, surface.width, surface.height);
+            let texture = self.copies[at].texture;
             // SAFETY: the caller's.
             unsafe {
-                gl.bind_texture(glow::TEXTURE_2D, Some(self.copies[at].texture));
-                let data = glow::PixelUnpackData::Slice(Some(&pixels));
-                gl.tex_sub_image_2d(glow::TEXTURE_2D, 0, 0, 0, w, h, format, kind, data);
+                self.gl.bind_texture(glow::TEXTURE_2D, Some(texture));
+                self.write_part(texture, surface.format, whole, &pixels);
             }
         }
         self.uploads += 1;
