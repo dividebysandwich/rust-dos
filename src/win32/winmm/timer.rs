@@ -3,13 +3,14 @@
 //! program's or set an event once or every so many milliseconds.
 //!
 //! A timer's times are by the emulated clock, in microseconds. The first
-//! comes at a whole millisecond, as on Windows 98 (`first_due`). A
-//! periodic timer's next time is its last one and a period, whenever
-//! the call was made, so it keeps its period without drift; one that
-//! fell behind catches up a call at a time. Timers of a process are
-//! looked at on its multimedia thread (`poll`), which makes the calls
-//! one after another as Windows 95's timer thread did: a callback slower
-//! than the period delays the next one, and doesn't run twice at once.
+//! comes at a whole millisecond, as on Windows for Workgroups 3.11
+//! (`first_due`). A periodic timer's next time is its last one and a
+//! period, whenever the call was made, so it keeps its period without
+//! drift; one that fell behind catches up a call at a time. Timers of a
+//! process are looked at on its multimedia thread (`poll`), which makes
+//! the calls one after another as Windows 95's timer thread did: a
+//! callback slower than the period delays the next one, and doesn't run
+//! twice at once.
 //!
 //! A Windows 3.1 program's timers (MMSYSTEM's timeSetEvent) are the same
 //! timers, whose function its task calls (`Action::Call16`). Their ids
@@ -255,11 +256,17 @@ const ID_MAX: u32 = 0xFFFF;
 /// machine's clock) is first due: at the start of a millisecond, the one
 /// in which timeGetTime has moved on by `delay`, wherever in its own
 /// millisecond the timer was set. So it is on Windows for Workgroups 3.11
-/// and, after timeBeginPeriod(1), on Windows 98 SE
-/// (fixtures/probe-timer-phase). Window timers can come at whole
-/// milliseconds too, and then both are due at once now and then. Bad Mojo
-/// needs that: its films end when QuickTime's work, which such a timer
-/// starts, finds a WM_TIMER waiting.
+/// (fixtures/probe-timer-phase), where the call can come up to 1 ms before
+/// the delay is over.
+///
+/// On Windows 98 SE after timeBeginPeriod(1), timeGetTime reads the same
+/// in the call, but the call comes some 0.87 ms into that millisecond,
+/// just before timeGetTime's next step, when the whole delay is over. Here
+/// a Windows 98 program's timers come at 3.11's moment too.
+///
+/// Window timers can come at whole milliseconds too, and then both are due
+/// at once now and then. Bad Mojo needs that: its films end when
+/// QuickTime's work, which such a timer starts, finds a WM_TIMER waiting.
 fn first_due(now: u64, delay: u32) -> u64 {
     (now / 1000 + u64::from(delay)) * 1000
 }

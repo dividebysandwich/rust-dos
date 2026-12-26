@@ -348,9 +348,12 @@ fn timer_place_program() -> Vec<u8> {
 }
 
 /// timeSetEvent's calls come at the start of a millisecond, as on Windows
-/// 98 SE and 3.11 (fixtures/probe-timer-phase), and not the delay after
-/// the moment the timer was set, half a millisecond later here. Bad
-/// Mojo's films never ended when they came in the middle of one.
+/// for Workgroups 3.11 (fixtures/probe-timer-phase), and not the delay
+/// after the moment the timer was set, half a millisecond later here. Bad
+/// Mojo's films never ended when they came in the middle of one. Windows
+/// 98 SE's calls don't depend on that moment either, but come some 0.87 ms
+/// later than here, just before timeGetTime's next step: it would give 108
+/// or 109.
 #[test]
 fn a_multimedia_timer_comes_as_a_millisecond_starts() {
     for core in CORES {
