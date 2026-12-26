@@ -50,6 +50,7 @@ do:
 | Run a game in a real Windows 98 | [Tutorial: a Windows 98 image](TUTORIALS.md#a-windows-game-on-a-windows-98-image-with-its-cd-image), then [docs/win9x-howto.md](docs/win9x-howto.md) |
 | Find out why a game profile looks almost empty, or doesn't start its game | [Tutorial: a profile that looks almost empty](TUTORIALS.md#a-profile-looks-almost-empty-or-doesnt-start-the-game) |
 | Find out what a particular game needs | [almanac.rust-dos.com](https://almanac.rust-dos.com), then [docs/compatibility.md](docs/compatibility.md) |
+| Share the settings a game runs well with | [When a game runs well](#when-a-game-runs-well) below |
 | Look up a setting, a command or a key | [Documentation](#documentation) below |
 | Build Rust-DOS from source, for what main has that no release has yet | [docs/building.md](docs/building.md) |
 
@@ -205,6 +206,16 @@ there saves them to the file. A game's own settings go in a game profile
 in the `games` folder, so they don't change the others' ([where the files
 go](TUTORIALS.md#where-the-files-go)). The
 [tutorials](TUTORIALS.md) have whole configurations to copy.
+
+### When a game runs well
+
+Send its settings to [almanac.rust-dos.com](https://almanac.rust-dos.com),
+so the next player can fetch them. While the game runs, press
+**Ctrl+F12** and choose *Report settings to Almanac* on the Emulator
+page. There is nothing to copy by hand, and your drives, paths and
+commands stay with you. The settings in a configuration file can be sent
+too, on the website or from the command line: [sharing your
+settings](docs/compatibility.md#sharing-your-settings).
 
 ### When a game doesn't run
 
