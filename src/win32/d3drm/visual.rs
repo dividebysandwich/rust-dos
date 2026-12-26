@@ -322,7 +322,8 @@ fn of_class(
 }
 
 /// The block of the mesh, texture, mesh builder or user visual `this` is an
-/// interface of. Render asks this for each visual, so its vtable is looked up once.
+/// interface of. Render asks this for each visual, so its vtable is looked
+/// up once.
 pub(super) fn object(cpu: &mut Cpu, this: u32) -> Option<u32> {
     let (table, base) = com::interface_of(cpu, dll_index(), this)?;
     let of = |&first: &usize| (first..first + views_of(first)).contains(&table);

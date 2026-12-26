@@ -264,7 +264,7 @@ pub(in crate::win32) fn step(cpu: &mut Cpu, task: &mut Task, answer: u32) -> Nex
                 scene.clear(cpu, at);
             }
             if let Some(saved) = begin(cpu, &scene.view) {
-                scene::state(cpu, |s| s.drawing.entry(at).or_insert(saved));
+                scene::state(cpu, |s| _ = s.drawing.entry(at).or_insert(saved));
             }
             0
         }
@@ -483,7 +483,8 @@ impl Scene {
             None => scene::state(cpu, |s| s.drawn.remove(&at)),
         };
         if let Some(rect) = union(now, last) {
-            let root = frame::top(cpu, viewport::camera_of(cpu, at));
+            let camera = viewport::camera_of(cpu, at);
+            let root = frame::top(cpu, camera);
             let color = scene::with(cpu, root, |f| f.background);
             let fill = hal::Fill {
                 target: Some(0xff00_0000 | color),

@@ -104,7 +104,7 @@ fn read(bytes: &[u8]) -> Result<Picture, u32> {
 /// 8 bits keeps its bytes too, padding included, though the image says that
 /// a line has none. One of 24 or 32 bits gets a palette.
 fn bitmap(bytes: &[u8]) -> Result<Picture, u32> {
-    let word = |at: usize| {
+    let word = |at: usize| -> Result<u32, u32> {
         let word = bytes.get(at..at + 4).ok_or(BAD_FILE)?;
         Ok(u32::from_le_bytes(word.try_into().expect("4 bytes")))
     };
