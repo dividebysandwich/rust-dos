@@ -64,9 +64,8 @@ this:
 
 - joyGetPos gives 6 for the ids past 15.
 - joyGetThreshold leaves the UINT alone where it fails.
-- For the ids 0 to 15 joyGetPos fails and still writes the 8 bytes of
-  JOYINFO, with what happened to be in memory. The log has how many of them
-  changed.
+- For the ids 0 to 15 joyGetPos fails and still writes JOYINFO, with what
+  happened to be in memory. The log has how many of its 8 bytes changed.
 - JOYCAPS has the 54 bytes of Windows 3.1.
 
 The driver's caps have values with no meaning to see where a joystick's

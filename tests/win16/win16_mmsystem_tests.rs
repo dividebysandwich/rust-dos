@@ -391,6 +391,13 @@ fn a_16_bit_program_uses_a_joystick() {
     expect(&mut code, CAPS + 50, 10, true, 9);
     expect(&mut code, CAPS + 52, 1000, true, 10);
     expect(&mut code, CAPS + 54, 0xEEEE, true, 11);
+    // The driver's own caps, for the id -1.
+    code.push(0xFFFF)
+        .emit(&[0x1E]) // push ds
+        .push(CAPS)
+        .push(54)
+        .call("MMSYSTEM", JOY_GET_DEV_CAPS);
+    expect_ax(&mut code, 0, 12);
     joy_capture(&mut code, 0);
     expect_ax(&mut code, 0, 5);
     code.push(0).call("MMSYSTEM", JOY_RELEASE_CAPTURE);

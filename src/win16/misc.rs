@@ -1603,7 +1603,7 @@ fn joy_get_dev_caps(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         caps,
         MM,
         "joyGetDevCapsA",
-        &[args[0], out, size],
+        &[device32(args[0]), out, size],
         vec![P_JOY_CAPS, caps, args[1], args[2]],
     )
 }
@@ -1654,8 +1654,8 @@ fn wave_out_get_id(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     )
 }
 
-/// The 32-bit device id of a 16-bit one: WAVE_MAPPER, MIDI_MAPPER and
-/// AUX_MAPPER, FFFFh, are -1 in Win32. WINMM has no aux mapper, and
+/// The 32-bit device id of a 16-bit one: WAVE_MAPPER, MIDI_MAPPER,
+/// AUX_MAPPER and the joystick driver's, FFFFh, are -1 in Win32. WINMM has no aux mapper, and
 /// answers -1 as a bad id. A device's handle stays as it is: WINMM's
 /// handles are below FFFFh, so that 16-bit programs can hold them.
 fn device32(id: u32) -> u32 {
