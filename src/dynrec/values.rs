@@ -17,7 +17,7 @@ const FIRST: u8 = 6;
 const LAST: u8 = 14;
 
 /// The host registers that hold ST(i)'s doubles and the operations' `X`s.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
 pub struct Values {
     /// Per ST(i), its host register, or 0.
     st: [u8; 8],
@@ -27,17 +27,6 @@ pub struct Values {
     /// The ST(i) and the `X`s (bit i) whose value is a single.
     st_single: u8,
     x_single: u8,
-}
-
-impl Default for Values {
-    fn default() -> Self {
-        Values {
-            st: [0; 8],
-            x: [0; 2],
-            st_single: 0,
-            x_single: 0,
-        }
-    }
 }
 
 impl Values {
