@@ -61,5 +61,9 @@ colour's own 5-6-5 value in each pixel.
 
 A freshly installed driver has the setting on 1, Automatic, in both
 versions. The other two weren't measured. `IDirect3DDevice7` was measured
-with 4.12.01.0666 alone, as DirectX 6.1 has none. Nor were a Banshee,
-and a Voodoo Graphics or Voodoo2, whose Direct3D drivers are others.
+with 4.12.01.0666 alone, as DirectX 6.1 has none.
+
+This probe hasn't run on a Banshee, or on a Voodoo Graphics or Voodoo2,
+whose Direct3D drivers are others. The Voodoo2's set bits 8 and 11 and
+left bit 19 off in all six states of a saved scene of Omikron, which
+rust-dos ran with 3dfx's driver (V10 to V15 in `src/voodoo/raster.rs`).

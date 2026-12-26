@@ -6,16 +6,17 @@ use super::*;
 type State = ([u32; 6], usize, Option<usize>, Option<usize>);
 
 /// The registers of Rage Rally's triangles with the most area in a race
-/// at Goldstone (the built-in Direct3D HAL on a Voodoo3), as the card has
-/// them: fbzMode, fbzColorPath, alphaMode, fogMode and the textureMode of
-/// TMU 0 and TMU 1, with the full variant that draws them, if any, and the
-/// combine variant for their colour path. TMU 0 ignores TMU 1 in all of
-/// them, so they draw with one unit; TMU 1's mode isn't in the capture
-/// and stands here as the HAL's.
+/// at Goldstone (the built-in Direct3D HAL on a Voodoo3): fbzMode,
+/// fbzColorPath, alphaMode, fogMode and the textureMode of TMU 0 and
+/// TMU 1, with the full variant that draws them, if any, and the combine
+/// variant for their colour path. TMU 0 ignores TMU 1 in all of them, so
+/// they draw with one unit. They are the card's in the game, but for
+/// fbzMode's dither bits (2x2, no subtraction) and TMU 1's mode, which
+/// isn't in the capture: those are as the HAL sets them.
 const RACE: [State; 12] = [
     (
         [
-            0x94771,
+            0x14F71,
             0x0C00_2405,
             0x0004_0400,
             0x19,
@@ -28,7 +29,7 @@ const RACE: [State; 12] = [
     ),
     (
         [
-            0x94771,
+            0x14F71,
             0x0C00_2405,
             0x0004_0409,
             0x19,
@@ -40,14 +41,14 @@ const RACE: [State; 12] = [
         Some(VariantId::C5 as usize),
     ),
     (
-        [0x94371, 0x0400_0000, 0x0104_5119, 0, 0, 0],
+        [0x14B71, 0x0400_0000, 0x0104_5119, 0, 0, 0],
         0,
         Some(VariantId::V22 as usize),
         None,
     ),
     (
         [
-            0x94771,
+            0x14F71,
             0x0C58_2405,
             0x0004_0400,
             0,
@@ -60,7 +61,7 @@ const RACE: [State; 12] = [
     ),
     (
         [
-            0x94371,
+            0x14B71,
             0x0C58_2405,
             0x0104_5119,
             0x19,
@@ -73,7 +74,7 @@ const RACE: [State; 12] = [
     ),
     (
         [
-            0x94371,
+            0x14B71,
             0x0C00_2405,
             0x0104_5119,
             0,
@@ -86,7 +87,7 @@ const RACE: [State; 12] = [
     ),
     (
         [
-            0x94371,
+            0x14B71,
             0x0C00_2405,
             0x0104_5119,
             0,
@@ -99,7 +100,7 @@ const RACE: [State; 12] = [
     ),
     (
         [
-            0x94771,
+            0x14F71,
             0x0C58_2405,
             0x0004_0400,
             0x19,
@@ -112,7 +113,7 @@ const RACE: [State; 12] = [
     ),
     (
         [
-            0x94771,
+            0x14F71,
             0x0C58_2405,
             0x0104_0400,
             0,
@@ -125,7 +126,7 @@ const RACE: [State; 12] = [
     ),
     (
         [
-            0x94351,
+            0x14B51,
             0x0C58_0004,
             0x0004_4410,
             0x19,
@@ -138,7 +139,7 @@ const RACE: [State; 12] = [
     ),
     (
         [
-            0x94371,
+            0x14B71,
             0x0C58_2405,
             0x0104_4119,
             0,
@@ -151,7 +152,7 @@ const RACE: [State; 12] = [
     ),
     (
         [
-            0x94351,
+            0x14B51,
             0x0C58_0004,
             0x0104_4410,
             0,

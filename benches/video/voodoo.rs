@@ -135,7 +135,7 @@ pub fn pipelines(c: &mut Criterion) {
             [0x0008_4321, 0x0C00_0035, alpha, 0, texture, 0x0422_10C0],
         );
     }
-    // The built-in Windows' Direct3D HAL on a Voodoo3, additive with 4x4
+    // The built-in Windows' Direct3D HAL on a Voodoo3, additive with 2x2
     // dither, as in Omikron's first dialogue: V16 with TMU 0's bilinear
     // RGB565 texture and a depth test, and V19 untextured. The clip and
     // RGB write bits are added, which the variants leave free.
@@ -143,13 +143,13 @@ pub fn pipelines(c: &mut Criterion) {
         c,
         "video/voodoo/hal-add",
         2,
-        [0x0009_0331, 0x0000_2401, 0x0004_4410, 0, 0x0C26_1A0F, 0x0422_10C0],
+        [0x0001_0B31, 0x0000_2401, 0x0004_4410, 0, 0x0C26_1A0F, 0x0422_10C0],
     );
     pipeline(
         c,
         "video/voodoo/hal-add-untextured",
         0,
-        [0x0008_0301, 0, 0x0004_4410, 0, 0, 0],
+        [0x0000_0B01, 0, 0x0004_4410, 0, 0, 0],
     );
     // Hardcore 4x4's race state through the pipeline the rasterizer picks
     // for it, the scenario `benches/icount.rs` counts.

@@ -662,7 +662,12 @@ impl<'a> Row<'a> {
                 // Without it, the missing low bits repeat the high ones.
                 // The specification says so of the texture units and the
                 // 2D engine and nothing of the blend. Zeros would have a
-                // layer that adds nothing darken a dithered picture.
+                // layer that adds nothing darken a dithered picture. With
+                // these it leaves red and blue as they were under the 2x2
+                // matrix, and green but for 16 of the 256 pairs of a
+                // value and a step of the matrix, which drift over
+                // several layers: down from 12-15 to 11, up from 32-35
+                // to 36 and from 48-55 to 56, at one step in four.
                 (dr, dg, db) = (dr | dr >> 5, dg | dg >> 6, db | db >> 5);
             }
             let scale = |c: i32, f: i32| (c * f) >> 8;
@@ -1348,7 +1353,8 @@ macro_rules! variants {
 // combine sets zero_other). V16 and V17 are its textured states with the
 // most area in Omikron's first dialogue, with two alpha blends, and V18 and
 // V19 the same blends untextured; C4 covers its other blends, fog modes,
-// filtering and texel formats.
+// filtering and texel formats. V16-V22 have the dithering that the HAL sets
+// for Direct3D: the 2x2 matrix (bit 11) without the subtraction (bit 19).
 //
 // V20-V22 and C5-C7 are Rage Rally on the same HAL with the texture's
 // alpha: fbzColorPath 0x0C00_2405 (the texel times the iterated colour),
@@ -1388,13 +1394,13 @@ variants! {
     V13: 2, full[0x10910, 0x0000_2401, 0x0000_040E, 0x41, 0x0000_0507, 0x0824_1507];
     V14: 2, full[0x10910, 0x0000_2401, 0x0000_441E, 0, 0x0000_0507, 0x0824_1507];
     V15: 0, full[0x10900, 0, 0x0000_601E, 0, 0, 0];
-    V16: 1, full[0x90110, 0x0000_2401, 0x0004_4410, 0, 0x0C26_1A0F, 0];
-    V17: 1, full[0x90110, 0x0000_2401, 0x0004_6010, 0, 0x0C26_1A0F, 0];
-    V18: 0, full[0x80100, 0, 0x0004_6010, 0, 0, 0];
-    V19: 0, full[0x80100, 0, 0x0004_4410, 0, 0, 0];
-    V20: 1, full[0x90110, 0x0C00_2405, 0x0004_0400, 0x19, 0x0C26_1B0F, 0];
-    V21: 1, full[0x90110, 0x0C00_2405, 0x0004_0409, 0x19, 0x0C26_1B0F, 0];
-    V22: 0, full[0x90110, 0, 0x0104_5119, 0, 0, 0];
+    V16: 1, full[0x10910, 0x0000_2401, 0x0004_4410, 0, 0x0C26_1A0F, 0];
+    V17: 1, full[0x10910, 0x0000_2401, 0x0004_6010, 0, 0x0C26_1A0F, 0];
+    V18: 0, full[0x00900, 0, 0x0004_6010, 0, 0, 0];
+    V19: 0, full[0x00900, 0, 0x0004_4410, 0, 0, 0];
+    V20: 1, full[0x10910, 0x0C00_2405, 0x0004_0400, 0x19, 0x0C26_1B0F, 0];
+    V21: 1, full[0x10910, 0x0C00_2405, 0x0004_0409, 0x19, 0x0C26_1B0F, 0];
+    V22: 0, full[0x10910, 0, 0x0104_5119, 0, 0, 0];
     V23: 1, full[0x90118, 0x0D42_2429, 0x0004_0400, 0x01, 0x8C26_150F, 0];
     V24: 1, full[0x90118, 0x0D42_2429, 0x0004_0400, 0, 0x8C26_150F, 0];
     V25: 0, full[0x90118, 0x0542_610A, 0x0004_5110, 0, 0, 0];
