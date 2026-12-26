@@ -618,7 +618,6 @@ pub const CTX_CARD_ORIGIN: i32 = offset_of!(JitCtx, card_origin) as i32;
 pub const CTX_VGA_PLANES: i32 = offset_of!(JitCtx, vga_planes) as i32;
 pub const CTX_REVALIDATE: i32 = offset_of!(JitCtx, revalidate) as i32;
 pub const CTX_EXIT: i32 = offset_of!(JitCtx, exit) as i32;
-#[cfg_attr(not(target_arch = "x86_64"), allow(dead_code))]
 pub const CTX_THUNKS: i32 = offset_of!(JitCtx, thunks) as i32;
 /// The number of `JitCtx::thunks`.
 pub const THUNKS: usize = 13;
@@ -1341,8 +1340,15 @@ fn guard<R>(ctx: &mut JitCtx, fallback: R, f: impl FnOnce() -> R) -> R {
 /// size, whether it is written, and the slot.
 pub fn memref_desc(seg: Seg, size: u8, write: bool, slot: u8) -> u32 {
     debug_assert!(size <= 16);
-    seg as u32 | (size as u32) << 4 | (write as u32) << 9 | (slot as u32) << 10
+    seg as u32
+        | (size as u32) << MEMREF_SIZE_SHIFT
+        | (write as u32) << MEMREF_WRITE_BIT
+        | (slot as u32) << 10
 }
+
+/// Where `memref_desc` has the size (5 bits) and the write.
+pub const MEMREF_SIZE_SHIFT: u32 = 4;
+pub const MEMREF_WRITE_BIT: u32 = 9;
 
 jit_fn! {
     /// Check a memory operand at seg:off as `Cpu::mem_ref` does. Returns
