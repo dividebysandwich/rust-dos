@@ -360,19 +360,29 @@ macro_rules! bench {
 }
 
 impl Bench {
+    /// The shaders' language on the bench's context.
+    fn glsl(&self) -> Glsl {
+        match self.gles {
+            Some(_) => Glsl::Es300,
+            None => Glsl::Gl150,
+        }
+    }
+
     pub(super) fn host(&self) -> Box<ToadForceGl> {
         let gl = Rc::clone(&self.gl);
         let host = match self.gles.as_deref() {
-            None => ToadForceGl::new(gl, Glsl::Gl150),
+            None => ToadForceGl::new(gl, self.glsl()),
             Some("3.0") => {
                 let least = Caps {
                     es: true,
                     clamp: false,
                     border: false,
+                    mixed: false,
+                    parts: false,
                 };
-                ToadForceGl::with_caps(gl, Glsl::Es300, least)
+                ToadForceGl::with_caps(gl, self.glsl(), least)
             }
-            Some(_) => ToadForceGl::new(gl, Glsl::Es300),
+            Some(_) => ToadForceGl::new(gl, self.glsl()),
         };
         let mut host = host.unwrap();
         if self.gles.as_deref() == Some("3.0") {
@@ -494,7 +504,11 @@ impl Bench {
             }
             None => assert!(outliers <= bound.outliers, "{name}: colour"),
         }
-        assert!(depth_largest <= bound.depth, "{name}: depth");
+        // A depth the shader writes (`shader::Special::edge`) comes from two
+        // interpolated numbers: a step or two of 24 bits more.
+        let written = self.gles.as_deref() == Some("3.0") && depth != Some(Format::D16);
+        let most = bound.depth + if written { 2 } else { 0 };
+        assert!(depth_largest <= most, "{name}: depth");
         assert_eq!(stencil_differing, 0, "{name}: stencil");
         declined
     }
@@ -4085,7 +4099,7 @@ fn detailed(picture: &[[u8; 4]], scale: u32) -> Vec<(u32, u32)> {
 fn wedge(bench: &Bench, slot: &mut super::HostSlot, format: Format, scale: u32) -> Rig {
     let mut rig = Rig::new(format, Some(Format::D16));
     rig.show(SIZE, SIZE);
-    let link = slot.link(&bench.gl, Glsl::Gl150, scale).unwrap();
+    let link = slot.link(&bench.gl, bench.glsl(), scale).unwrap();
     rig.card.set_host(Some(link), &mut rig.memory);
     draw_wedge(&mut rig);
     rig

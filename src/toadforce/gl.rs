@@ -1428,12 +1428,16 @@ impl ToadForceGl {
     ///
     /// The context is current.
     unsafe fn blit(
-        &self,
+        &mut self,
         format: Format,
         textures: (glow::Texture, glow::Texture),
         rects: &[[(u32, u32); 3]],
         scales: (u32, u32),
     ) {
+        // SAFETY: the caller's.
+        if !self.caps.parts && unsafe { self.blit_parts(format, textures, rects, scales) } {
+            return;
+        }
         let gl = &*self.gl;
         let (from, to) = textures;
         let depth = format.in_mask(super::caps::DEPTH_FORMATS);
@@ -2877,6 +2881,13 @@ impl Host for ToadForceGl {
             {
                 self.scaling.half_centre = run.state.shape.half_centre;
             }
+            let mut stood = None;
+            if !self.caps.mixed
+                && let Some(own) = depth
+            {
+                stood = self.stand_in(target, own, (colour.width * scale, colour.height * scale));
+                depth = Some((stood.as_ref().map_or(own.0, |s| s.by), own.1));
+            }
             if !self.attach(target, depth) {
                 self.slots = slots;
                 self.leave();
@@ -3004,6 +3015,9 @@ impl Host for ToadForceGl {
                     None => gl.draw_arrays(glow::TRIANGLES, first, count),
                 }
             }
+            if let Some(stood) = &stood {
+                self.put_back(stood);
+            }
             self.slots = slots;
             self.prune();
             self.leave();
@@ -3050,7 +3064,6 @@ impl Host for ToadForceGl {
             return None;
         }
         let colour = self.colour(surface.format);
-        let (_, format, kind) = self.formats(surface.format);
         self.clears += 1;
         // SAFETY: the context is current (see the module comment), and
         // every object used is this host's.
@@ -3071,10 +3084,9 @@ impl Host for ToadForceGl {
                     let bytes = &clear.value.to_le_bytes()[..surface.format.bytes() as usize];
                     let pixels =
                         bytes.repeat((rect.width * rect.height * scale * scale) as usize);
-                    let data = glow::PixelUnpackData::Slice(Some(&pixels));
-                    let [x, y, w, h] = [rect.left, rect.top, rect.width, rect.height]
-                        .map(|v| (v * scale) as i32);
-                    gl.tex_sub_image_2d(glow::TEXTURE_2D, 0, x, y, w, h, format, kind, data);
+                    let [x, y, w, h] =
+                        [rect.left, rect.top, rect.width, rect.height].map(|v| v * scale);
+                    self.write_part(texture, surface.format, (x, y, w, h), &pixels);
                 }
                 self.leave();
                 return Some(written);
@@ -3319,7 +3331,6 @@ impl Host for ToadForceGl {
             scale,
             ..
         } = self.copies[at];
-        let (_, format, kind) = self.formats(surface.format);
         self.writes += 1;
         if scale > 1 {
             // SAFETY: the context is current (see the module comment).
@@ -3342,11 +3353,8 @@ impl Host for ToadForceGl {
             self.gl.bind_texture(glow::TEXTURE_2D, Some(texture));
             for rect in rects {
                 let pixels = self.texture_rows(&surface, rect, memory);
-                let data = glow::PixelUnpackData::Slice(Some(&pixels));
-                let (x, y) = (rect.left as i32, rect.top as i32);
-                let (w, h) = (rect.width as i32, rect.height as i32);
-                let gl = &*self.gl;
-                gl.tex_sub_image_2d(glow::TEXTURE_2D, 0, x, y, w, h, format, kind, data);
+                let part = (rect.left, rect.top, rect.width, rect.height);
+                self.write_part(texture, surface.format, part, &pixels);
             }
             self.leave();
         }

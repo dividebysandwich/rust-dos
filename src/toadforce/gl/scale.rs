@@ -678,33 +678,24 @@ impl ToadForceGl {
         pixels: &[u8],
     ) {
         let (texture, scale) = to;
-        let (_, layout, kind) = self.formats(format);
         if scale == 1 {
-            let gl = &*self.gl;
             // The bytes of a pixel as the texture takes it.
             let bytes = pixels.len() / (size.0 * size.1).max(1) as usize;
             // SAFETY: the caller's.
-            unsafe { gl.bind_texture(glow::TEXTURE_2D, Some(texture)) };
+            unsafe { self.gl.bind_texture(glow::TEXTURE_2D, Some(texture)) };
             for &(left, top, w, h) in parts {
                 let at = (top * size.0 + left) as usize * bytes;
                 let part = &pixels[at..at + (w * h) as usize * bytes];
-                let data = glow::PixelUnpackData::Slice(Some(part));
-                let (x, y) = ((place.0 + left) as i32, (place.1 + top) as i32);
-                let (w, h) = (w as i32, h as i32);
+                let to = (place.0 + left, place.1 + top, w, h);
                 // SAFETY: the caller's.
-                unsafe {
-                    gl.tex_sub_image_2d(glow::TEXTURE_2D, 0, x, y, w, h, layout, kind, data);
-                }
+                unsafe { self.write_part(texture, format, to, part) };
             }
             return;
         }
         // SAFETY: the caller's.
         unsafe {
             let staging = self.staging(format, size);
-            let (w, h) = (size.0 as i32, size.1 as i32);
-            let data = glow::PixelUnpackData::Slice(Some(pixels));
-            self.gl
-                .tex_sub_image_2d(glow::TEXTURE_2D, 0, 0, 0, w, h, layout, kind, data);
+            self.write_part(staging, format, (0, 0, size.0, size.1), pixels);
             let rects: Vec<_> = parts
                 .iter()
                 .map(|&(x, y, w, h)| [(x, y), (place.0 + x, place.1 + y), (w, h)])
@@ -745,6 +736,12 @@ impl ToadForceGl {
             self.scaling.staging.insert(internal, (texture, size));
             texture
         }
+    }
+
+    /// The size of `texture`, if it is a staging texture.
+    pub(super) fn staging_size(&self, texture: glow::Texture) -> Option<(u32, u32)> {
+        let mut staging = self.scaling.staging.values();
+        staging.find(|(t, _)| *t == texture).map(|(_, size)| *size)
     }
 
     unsafe fn delete_staging(&mut self) {

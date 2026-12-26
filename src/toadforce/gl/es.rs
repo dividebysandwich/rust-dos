@@ -14,7 +14,14 @@
 //!   most draws that is the card's near and far plane, or no vertex is
 //!   near either. The others get a program that clamps and cuts itself
 //!   (`at_the_edge`, `shader::Special::edge`).
+//! - **A colour and a depth buffer of two sizes.** ANGLE on Direct3D 11
+//!   refuses them. A program that draws a small texture with the top left
+//!   part of the screen's depth buffer has them: `stand_in` gives such a
+//!   draw a depth buffer of the colour buffer's size.
+//! - **A part of a depth buffer.** ANGLE on Direct3D 11 writes and copies
+//!   nothing then: `patch` reads the whole buffer and writes it all back.
 
+use super::scale::Part;
 use super::*;
 
 /// The channels of `pixels`, four bytes each, from red to alpha where they
@@ -53,7 +60,64 @@ pub(super) unsafe fn caps(gl: &glow::Context, glsl: Glsl) -> Result<Caps, String
         border: (version.major, version.minor) >= (3, 2)
             || has("GL_EXT_texture_border_clamp")
             || has("GL_OES_texture_border_clamp"),
+        // SAFETY: the caller's.
+        mixed: unsafe { mixed(gl) },
+        // SAFETY: the caller's.
+        parts: !unsafe { gl.get_parameter_string(glow::RENDERER) }.contains("Direct3D"),
     })
+}
+
+/// Whether the host has a framebuffer of a colour and a larger depth
+/// buffer.
+///
+/// # Safety
+///
+/// The context is current.
+unsafe fn mixed(gl: &glow::Context) -> bool {
+    let kind = glow::TEXTURE_2D;
+    // SAFETY: the caller's, and the objects are made and deleted here.
+    unsafe {
+        let Ok(buffer) = gl.create_framebuffer() else {
+            return false;
+        };
+        gl.bind_framebuffer(glow::FRAMEBUFFER, Some(buffer));
+        let attach = |point: u32, side: i32, internal: u32, order: u32, bytes: u32| {
+            let texture = gl.create_texture().ok()?;
+            let (internal, none) = (internal as i32, glow::PixelUnpackData::Slice(None));
+            gl.bind_texture(kind, Some(texture));
+            gl.tex_image_2d(kind, 0, internal, side, side, 0, order, bytes, none);
+            for filter in [glow::TEXTURE_MIN_FILTER, glow::TEXTURE_MAG_FILTER] {
+                gl.tex_parameter_i32(kind, filter, glow::NEAREST as i32);
+            }
+            gl.framebuffer_texture_2d(glow::FRAMEBUFFER, point, kind, Some(texture), 0);
+            Some(texture)
+        };
+        let (rgba, bytes) = (glow::RGBA, glow::UNSIGNED_BYTE);
+        let (depth, packed) = (glow::DEPTH_STENCIL, glow::UNSIGNED_INT_24_8);
+        let (colour_point, depth_point) = (glow::COLOR_ATTACHMENT0, glow::DEPTH_STENCIL_ATTACHMENT);
+        let made = [
+            attach(colour_point, 4, glow::RGBA8, rgba, bytes),
+            attach(depth_point, 8, glow::DEPTH24_STENCIL8, depth, packed),
+        ];
+        let status = gl.check_framebuffer_status(glow::FRAMEBUFFER);
+        gl.bind_framebuffer(glow::FRAMEBUFFER, None);
+        gl.bind_texture(kind, None);
+        gl.delete_framebuffer(buffer);
+        for texture in made.into_iter().flatten() {
+            gl.delete_texture(texture);
+        }
+        status == glow::FRAMEBUFFER_COMPLETE
+    }
+}
+
+/// A batch's depth buffer that `stand_in` replaced: its texture, that of
+/// the one drawn into, their format, and the size both have of the batch
+/// in host pixels.
+pub(super) struct StoodIn {
+    of: glow::Texture,
+    pub(super) by: glow::Texture,
+    format: Format,
+    size: (u32, u32),
 }
 
 /// A triangle over every pixel (`CONVERT_VERTEX`). With `u_bit` 0 it
@@ -111,13 +175,20 @@ pub(super) struct Es {
     depth: Option<Option<Program<DepthUniforms>>>,
     /// The colour buffer it draws into.
     colours: Option<(glow::Framebuffer, glow::Texture, (i32, i32))>,
+    /// The depth buffers of `stand_in`, by their internal format and size,
+    /// the last used last.
+    depths: Vec<((u32, (u32, u32)), glow::Texture)>,
     /// For the status: the depth buffers read, the copies in one texture,
     /// the runs whose vertices were looked at for the edges of the depth
-    /// range, and the runs drawn with a program that clamps and cuts.
+    /// range, the runs drawn with a program that clamps and cuts, and the
+    /// batches with a depth buffer that stands in.
     depth_reads: u64,
     copies_within: u64,
     checked: u64,
     edge: u64,
+    stood_in: u64,
+    /// The depth buffers read and written whole for a part (`patch`).
+    patched: u64,
 }
 
 impl Es {
@@ -134,6 +205,9 @@ impl Es {
             }
             if let Some((buffer, texture, _)) = self.colours.take() {
                 gl.delete_framebuffer(buffer);
+                gl.delete_texture(texture);
+            }
+            for (_, texture) in self.depths.drain(..) {
                 gl.delete_texture(texture);
             }
         }
@@ -180,6 +254,210 @@ impl ToadForceGl {
         };
         self.es.edge += edge as u64;
         edge
+    }
+
+    /// The size in host pixels of `texture`, a copy's, a staging texture
+    /// or a depth buffer of `stand_in`.
+    fn sides(&self, texture: glow::Texture) -> Option<(u32, u32)> {
+        let copy = self.copies.iter().find(|c| c.texture == texture);
+        let copy = copy.map(|c| (c.surface.width * c.scale, c.surface.height * c.scale));
+        let stood = || self.es.depths.iter().find(|(_, t)| *t == texture);
+        copy.or_else(|| stood().map(|((_, size), _)| *size))
+            .or_else(|| self.staging_size(texture))
+    }
+
+    /// Whether the host can't write or copy `size` host pixels of
+    /// `texture`, a surface of `format`, since that is a part of a depth
+    /// buffer (`Caps::parts`).
+    fn refuses(&self, texture: glow::Texture, format: Format, size: (u32, u32)) -> bool {
+        !self.caps.parts
+            && format.in_mask(super::super::caps::DEPTH_FORMATS)
+            && self.sides(texture) != Some(size)
+    }
+
+    /// Have `change` change the pixels of the depth buffer `texture` of
+    /// `format`, given with the bytes of a row, on the processor.
+    ///
+    /// # Safety
+    ///
+    /// The context is current, in the state `enter` leaves.
+    unsafe fn patch(
+        &mut self,
+        texture: glow::Texture,
+        format: Format,
+        change: impl FnOnce(&mut [u8], usize),
+    ) {
+        let Some((w, h)) = self.sides(texture) else {
+            return;
+        };
+        self.es.patched += 1;
+        let mut pixels = Vec::new();
+        // SAFETY: the caller's.
+        unsafe {
+            if !self.read_depth(texture, format, (w as i32, (0, h)), &mut pixels) {
+                return;
+            }
+            change(&mut pixels, (w * format.bytes()) as usize);
+            let (_, order, kind) = self.formats(format);
+            let gl = &*self.gl;
+            gl.bind_texture(glow::TEXTURE_2D, Some(texture));
+            let data = glow::PixelUnpackData::Slice(Some(&pixels));
+            let (w, h) = (w as i32, h as i32);
+            gl.tex_sub_image_2d(glow::TEXTURE_2D, 0, 0, 0, w, h, order, kind, data);
+        }
+    }
+
+    /// Write `pixels`, as a texture of `format` takes them, to the host
+    /// pixels of `rect` of `texture`, which is bound.
+    ///
+    /// # Safety
+    ///
+    /// The context is current, in the state `enter` leaves.
+    pub(super) unsafe fn write_part(
+        &mut self,
+        texture: glow::Texture,
+        format: Format,
+        (left, top, width, height): Part,
+        pixels: &[u8],
+    ) {
+        if self.refuses(texture, format, (width, height)) {
+            let len = (width * format.bytes()) as usize;
+            let left = (left * format.bytes()) as usize;
+            // SAFETY: the caller's.
+            unsafe {
+                self.patch(texture, format, |all, row| {
+                    let rows = all.chunks_exact_mut(row).skip(top as usize);
+                    for (to, from) in rows.zip(pixels.chunks_exact(len)) {
+                        to[left..left + len].copy_from_slice(from);
+                    }
+                });
+            }
+            return;
+        }
+        let (_, order, kind) = self.formats(format);
+        let data = glow::PixelUnpackData::Slice(Some(pixels));
+        let [x, y, w, h] = [left, top, width, height].map(|v| v as i32);
+        // SAFETY: the caller's.
+        unsafe {
+            self.gl
+                .tex_sub_image_2d(glow::TEXTURE_2D, 0, x, y, w, h, order, kind, data);
+        }
+    }
+
+    /// `ToadForceGl::blit` of `rects` where the host refuses it: false
+    /// where it doesn't.
+    ///
+    /// # Safety
+    ///
+    /// The context is current.
+    pub(super) unsafe fn blit_parts(
+        &mut self,
+        format: Format,
+        (from, to): (glow::Texture, glow::Texture),
+        rects: &[[(u32, u32); 3]],
+        scales: (u32, u32),
+    ) -> bool {
+        // It copies parts of a buffer without stencil.
+        let refused = |&[_, _, (w, h)]: &[(u32, u32); 3]| {
+            self.refuses(from, format, (w * scales.0, h * scales.0))
+                || self.refuses(to, format, (w * scales.1, h * scales.1))
+        };
+        if self.caps.parts || format == Format::D16 || !rects.iter().any(refused) {
+            return false;
+        }
+        let Some((width, height)) = self.sides(from) else {
+            return false;
+        };
+        let mut source = Vec::new();
+        // SAFETY: the caller's.
+        unsafe {
+            if !self.read_depth(from, format, (width as i32, (0, height)), &mut source) {
+                return false;
+            }
+            let bytes = format.bytes() as usize;
+            let times = scales.1 / scales.0;
+            self.patch(to, format, |all, row| {
+                for &[src, dst, (w, h)] in rects {
+                    let src = (src.0 * scales.0, src.1 * scales.0);
+                    let dst = (dst.0 * scales.1, dst.1 * scales.1);
+                    for y in 0..h * scales.1 {
+                        for x in 0..w * scales.1 {
+                            let (sx, sy) = (src.0 + x / times, src.1 + y / times);
+                            let at = (sy * width + sx) as usize * bytes;
+                            let to = (dst.1 + y) as usize * row + (dst.0 + x) as usize * bytes;
+                            all[to..to + bytes].copy_from_slice(&source[at..at + bytes]);
+                        }
+                    }
+                }
+            });
+        }
+        true
+    }
+
+    /// For a host without `Caps::mixed`: a depth buffer of the size of the
+    /// colour buffer `colour`, with the pixels that the depth buffer
+    /// `depth` has for a batch of `size` host pixels. None where `depth`
+    /// has that size itself. `put_back` takes what the batch leaves in it.
+    ///
+    /// # Safety
+    ///
+    /// The context is current, in the state `enter` leaves.
+    pub(super) unsafe fn stand_in(
+        &mut self,
+        colour: glow::Texture,
+        (of, format): (glow::Texture, Format),
+        size: (u32, u32),
+    ) -> Option<StoodIn> {
+        /// The most depth buffers kept.
+        const MOST: usize = 4;
+        let wanted = self.sides(colour)?;
+        if self.sides(of)? == wanted {
+            return None;
+        }
+        self.es.stood_in += 1;
+        let key = (self.formats(format).0, wanted);
+        let had = self.es.depths.iter().position(|(k, _)| *k == key);
+        let (_, by) = match had {
+            Some(at) => self.es.depths.remove(at),
+            None => {
+                if self.es.depths.len() == MOST {
+                    let (_, old) = self.es.depths.remove(0);
+                    // SAFETY: the caller's, and the texture is the
+                    // renderer's own.
+                    unsafe { self.delete_copies(&[old]) };
+                }
+                let surface = Surface {
+                    offset: 0,
+                    pitch: 4 * wanted.0,
+                    width: wanted.0,
+                    height: wanted.1,
+                    format,
+                };
+                // SAFETY: the caller's.
+                (key, unsafe { self.allocate(&surface, 1) }.0)
+            }
+        };
+        self.es.depths.push((key, by));
+        // SAFETY: the caller's.
+        unsafe { self.blit(format, (of, by), &[[(0, 0), (0, 0), size]], (1, 1)) };
+        Some(StoodIn {
+            of,
+            by,
+            format,
+            size,
+        })
+    }
+
+    /// Put what a batch left in the depth buffer that stood in back into
+    /// its own.
+    ///
+    /// # Safety
+    ///
+    /// The context is current.
+    pub(super) unsafe fn put_back(&mut self, stood: &StoodIn) {
+        let rect = [(0, 0), (0, 0), stood.size];
+        // SAFETY: the caller's.
+        unsafe { self.blit(stood.format, (stood.by, stood.of), &[rect], (1, 1)) };
     }
 
     /// Copy `size` of the card's pixels from `src` to `dst` of one texture
@@ -304,6 +582,14 @@ impl ToadForceGl {
                 out.resize(bytes, 0);
                 readback::read_rows(&gl, rect, order, kind, out);
             }
+            for state in [glow::STENCIL_TEST, glow::BLEND, glow::SCISSOR_TEST] {
+                gl.disable(state);
+            }
+            gl.color_mask(true, true, true, true);
+            gl.depth_mask(true);
+            gl.stencil_mask(0xFF);
+            gl.use_program(None);
+            gl.bind_framebuffer(glow::FRAMEBUFFER, None);
         }
         true
     }
@@ -369,6 +655,10 @@ impl ToadForceGl {
             "copies_within": self.es.copies_within,
             "checked_runs": self.es.checked,
             "edge_runs": self.es.edge,
+            "mixed_sizes": self.caps.mixed,
+            "stand_in_depths": self.es.stood_in,
+            "depth_parts": self.caps.parts,
+            "patched_depths": self.es.patched,
         })
     }
 }

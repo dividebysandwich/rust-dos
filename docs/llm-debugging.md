@@ -2184,7 +2184,13 @@ costs and misses:
   surface, which go through a second texture), `checked_runs` (runs
   whose vertices the processor compared with the ends of the depth
   range) and `edge_runs` (runs whose shader clamps the depth or drops
-  pixels, which turns the GPU's early depth test off for them).
+  pixels, which turns the GPU's early depth test off for them), and
+  whether it draws into a colour and a depth buffer of two sizes
+  (`mixed_sizes`), with the batches whose depth buffer was copied to one
+  of the colour buffer's size and back where it doesn't
+  (`stand_in_depths`), and whether it writes parts of depth buffers
+  (`depth_parts`), with the times one was read and written whole for that
+  (`patched_depths`).
 
 To compare the two renderers at equal emulated times, run
 `renderer=opengl` and `renderer=software` with `--deterministic`. The

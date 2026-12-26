@@ -660,6 +660,12 @@ pub struct Caps {
     pub clamp: bool,
     /// Its textures have a border colour.
     pub border: bool,
+    /// It draws into a colour and a depth buffer of two sizes. OpenGL ES
+    /// allows them, and a driver may refuse them all the same.
+    pub mixed: bool,
+    /// It writes and copies a part of a depth buffer. Direct3D 11 does
+    /// that for whole ones only, and ANGLE leaves out what it refuses.
+    pub parts: bool,
 }
 
 impl Caps {
@@ -668,6 +674,8 @@ impl Caps {
         es: false,
         clamp: true,
         border: true,
+        mixed: true,
+        parts: true,
     };
 
     /// The `#extension` lines of `vertex_tnl`.
@@ -1406,6 +1414,8 @@ mod tests {
             es: true,
             clamp,
             border: false,
+            mixed: true,
+            parts: true,
         };
         for (edge, clamp) in [(false, false), (true, false), (false, true)] {
             let (key, caps) = (key(edge), es(clamp));
