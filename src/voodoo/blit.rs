@@ -1790,8 +1790,11 @@ mod tests {
         assert_eq!(gpu_only(&v), before + 1, "on the GPU after one wait");
         v.lfb_read(100 << 9 | 5);
         let before = gpu_only(&v);
+        let drawn = |v: &Voodoo| v.describe(Now::default())["software_jobs"].clone();
+        let too = drawn(&v)["read"].as_u64().unwrap();
         fill(&mut v, 0x00F8_0000);
         assert_eq!(gpu_only(&v), before, "drawn in software");
+        assert_eq!(drawn(&v)["read"], too + 1, "as the game reads it");
         log.borrow_mut().clear();
         assert_eq!(v.lfb_read(100 << 9 | 5) & 0xFFFF, 0xF800);
         let reads = log
@@ -1816,6 +1819,34 @@ mod tests {
         }
         fill(&mut v, 0x0000_00F8);
         assert_eq!(gpu_only(&v), before + 1, "back on the GPU");
+    }
+
+    /// The status says why jobs are drawn in software beside OpenGL: no
+    /// link to the renderer, and then its reads left alone.
+    #[test]
+    fn jobs_drawn_twice_are_counted_by_why() {
+        let mut v = glide_card(2);
+        v.set_mirror(true);
+        v.set_software_picture(false);
+        let status = |v: &Voodoo| v.describe(Now::default());
+        let count = |v: &Voodoo, why: &str| status(v)["software_jobs"][why].as_u64().unwrap();
+        glide_frames(&mut v, 1);
+        let unlinked = count(&v, "no_link");
+        assert!(unlinked > 0);
+        assert!(status(&v)["gpu_link_problem"].is_null());
+        v.set_gpu_link_problem(Some("no program".to_string()));
+        assert_eq!(status(&v)["gpu_link_problem"], "no program");
+        let log: std::rc::Rc<std::cell::RefCell<Vec<String>>> = std::rc::Rc::default();
+        v.set_gpu_link(Some(Box::new(Renderer(std::rc::Rc::clone(&log)))));
+        glide_frames(&mut v, 1);
+        let exact = count(&v, "exact");
+        assert!(exact > 0);
+        v.set_gpu_reads(true);
+        glide_frames(&mut v, 1);
+        assert_eq!(
+            (count(&v, "no_link"), count(&v, "exact")),
+            (unlinked, exact)
+        );
     }
 
     #[test]

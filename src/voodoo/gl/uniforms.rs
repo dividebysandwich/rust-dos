@@ -146,6 +146,11 @@ locations!(CopyQuad {
     u_size: [f32; 2],
     u_offset: [i32; 2]
 });
+locations!(Reads {
+    u_rect: [f32; 4],
+    u_size: [f32; 2],
+    u_from: [i32; 2]
+});
 locations!(LoadQuad {
     u_rect: [f32; 4],
     u_size: [f32; 2],

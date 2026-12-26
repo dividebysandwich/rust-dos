@@ -2310,6 +2310,18 @@ detects no card usually left `fbiInit` at their power-on values (`00000410
   have: alpha written with another colour buffer, by the CPU or by the
   blitter, or a depth test against them. From then on every job is drawn
   in software too, and `released_jobs` grows with `triangles`.
+  `gpu_read_ms` is the host time the reads took, the drawing they waited
+  for included.
+- **Drawn twice:** `software_jobs` counts the triangles and fills the
+  software rasterizer drew though OpenGL draws them too, by why:
+  `no_link` (OpenGL can't give back what it drew, and `gpu_link_problem`
+  says why, or it isn't set up yet), `exact` (`voodoo_readback=exact`),
+  `alpha` (`gpu_alpha`), `picture` (a screenshot, a recording or the
+  settings window wants the software picture), `read` (the program reads
+  that buffer often, so it stays with software for a while) and `place`
+  (the job reaches outside the buffers OpenGL draws). A game that should
+  be OpenGL's alone and still keeps the `3dfx` threads busy shows its
+  reason here.
 - **Held pictures:** on a Banshee or Voodoo3, a program that draws into
   the buffer shown while a swap waits for its retrace holds the picture
   until the swap shows. With the software picture, `held_keeps` counts

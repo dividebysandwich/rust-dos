@@ -24,6 +24,7 @@ use super::raster::RasterState;
 use super::tracker::{PAGE, Tracker};
 use super::workers::{Buffer, Job, Word};
 use super::{NONE, Voodoo};
+use std::cell::Cell;
 
 /// The bytes of the memory a job left to the renderer draws into, a range
 /// for each buffer (`gpu_job_bytes`): the colour buffers and the auxiliary
@@ -155,6 +156,11 @@ pub struct Gpu {
     /// The program's waits for the GPU's 3D (`Voodoo::gpu_wait`).
     waits: Waits,
     link: Option<Box<dyn GpuLink>>,
+    /// Why the front end gives the card no link (`set_gpu_link_problem`).
+    link_problem: Option<String>,
+    /// Host time the card stood still for what the renderer read back,
+    /// its drawing before that included.
+    read_time: std::time::Duration,
     /// Pages read back from the GPU, for `/api/status`.
     read_back: u64,
     /// 2D operations done on the GPU.
@@ -270,7 +276,40 @@ pub(crate) const HOT_FRAMES: u32 = 60;
 /// (`gpu_tick`).
 const HOT_MS: u64 = 1000;
 
+/// The jobs drawn here as well as by the renderer, by why
+/// (`Voodoo::gpu_drawn_too`).
+#[derive(Default)]
+pub(crate) struct DrawnToo([Cell<u64>; TOO.len()]);
+
+/// Why, in the order the card asks: there is no link to the renderer
+/// (`gpu_link_problem` has the reason, if it is one that lasts), reads get
+/// the software rasterizer's pixels (`voodoo_readback=exact`), the
+/// renderer lacks alpha planes a triangle read, the display wants the
+/// picture from the card's memory, the program reads the buffer often
+/// (`gpu_wait`), or the job doesn't stay in the renderer's buffers.
+const TOO: [&str; 6] = ["no_link", "exact", "alpha", "picture", "read", "place"];
+
+impl DrawnToo {
+    pub fn describe(&self) -> serde_json::Value {
+        let counts = TOO.iter().zip(&self.0);
+        counts
+            .map(|(why, count)| (why.to_string(), count.get().into()))
+            .collect::<serde_json::Map<_, _>>()
+            .into()
+    }
+}
+
 impl Gpu {
+    /// Why the card has no link, if the front end can't give it one.
+    pub fn link_problem(&self) -> Option<&str> {
+        self.link_problem.as_deref()
+    }
+
+    /// Host milliseconds spent waiting for the renderer's reads.
+    pub fn read_ms(&self) -> u64 {
+        self.read_time.as_millis() as u64
+    }
+
     pub fn new(bytes: usize) -> Self {
         Self {
             tracker: Tracker::new(bytes),
@@ -293,6 +332,36 @@ impl Voodoo {
             eprintln!("[3DFX] the OpenGL renderer let go of the card: {pages} pages read back");
         }
         gpu.link = link;
+    }
+
+    /// Why the front end gives the card no link to the renderer while
+    /// that draws, or None: for `/api/status`.
+    pub fn set_gpu_link_problem(&mut self, problem: Option<String>) {
+        self.gpu.get_mut().link_problem = problem;
+    }
+
+    /// A job is drawn here while the renderer draws it too: count why.
+    /// `placed` says that the backlog could place it in its tiles, `hot`
+    /// that it draws where the program reads (`gpu_job_hot`).
+    pub(crate) fn gpu_drawn_too(&self, placed: bool, hot: bool) {
+        if !self.recording() {
+            return;
+        }
+        let why = if self.gpu.borrow().link.is_none() {
+            0
+        } else if !self.gpu_reads {
+            1
+        } else if self.gpu_alpha() {
+            2
+        } else if self.banshee.is_some() && self.software_picture {
+            3
+        } else if placed && hot {
+            4
+        } else {
+            5
+        };
+        let count = &self.gpu_too.0[why];
+        count.set(count.get() + 1);
     }
 
     /// Whether the card has a link to the renderer (`set_gpu_link`).
@@ -927,6 +996,7 @@ impl Voodoo {
             return;
         };
         let _zone = crate::profile::zone(crate::profile::Zone::VoodooReadBack);
+        let started = std::time::Instant::now();
         link.run(commands);
         let height = key.height;
         // The rows asked for, buffer by buffer: the buffer's key in the
@@ -981,6 +1051,7 @@ impl Voodoo {
                 }
             }
         }
+        gpu.read_time += started.elapsed();
         // Read back whole, the memory has what the renderer can give: the
         // rest is in no buffer it has.
         if range.is_none() {
@@ -1564,6 +1635,7 @@ impl Voodoo {
         let mut gpu = self.gpu.borrow_mut();
         let gpu = &mut *gpu;
         let runs = gpu.tracker.take_gpu(start, end, hot);
+        let started = std::time::Instant::now();
         let _zone = crate::profile::zone(crate::profile::Zone::VoodooReadBack);
         let mut bytes = Vec::new();
         for (a, b) in runs {
@@ -1581,6 +1653,7 @@ impl Voodoo {
                 eprintln!("[3DFX] the OpenGL renderer went with pages only it had");
             }
         }
+        gpu.read_time += started.elapsed();
     }
 
     /// For `/api/status`: the 2D operations done on the GPU, and the
