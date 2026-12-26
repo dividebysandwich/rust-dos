@@ -921,6 +921,13 @@ impl ToadForceGl {
         self.notes.take()
     }
 
+    /// Why the software renderer draws everything from now on, once the
+    /// host had no framebuffer for a target of the card's (`attach`).
+    pub fn problem(&self) -> Option<&'static str> {
+        self.broken
+            .then_some("the graphics driver has no framebuffer for the card's target")
+    }
+
     /// Whether `R5G6B5` targets are in the host's 5-6-5 format.
     pub fn packed(&self) -> bool {
         self.packed

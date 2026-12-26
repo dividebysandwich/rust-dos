@@ -20,7 +20,7 @@ use rust_dos::keyboard;
 use rust_dos::keylayout::Layout;
 use rust_dos::mount::MountSpec;
 use rust_dos::render::cards::CardsGl;
-use rust_dos::render::host::wants_opengl;
+use rust_dos::render::host::{Card, no_opengl, wants_opengl};
 use rust_dos::stats::{FrameTimes, Stats};
 use rust_dos::timer::{PIT_HZ, Pacer};
 use rust_dos::video::{self, Frame};
@@ -691,6 +691,12 @@ impl Core {
             || self.m.settings.monochrome.phosphor().is_some();
         if let Some(v) = &mut bus.voodoo {
             v.set_software_picture(voodoo_picture);
+        }
+        // The frontend refused the OpenGL the core asked for as the
+        // content was loaded.
+        if self.opengl && !crate::gl::granted() {
+            no_opengl(bus, Card::ToadForce, self.m.settings.toadforce_renderer());
+            no_opengl(bus, Card::Voodoo, self.m.settings.voodoo_renderer());
         }
         // The GPU draws a ToadForce's triangles where the frontend has
         // OpenGL, and shows its picture from its own copy unless

@@ -141,7 +141,7 @@ add-on, or a Voodoo3 or Banshee as the *Video card*) and the ToadForce.
   sharper edges and textures; the ToadForce is faster in most games.
 - **OpenGL**: as **Auto**, but OpenGL is tried again on a graphics driver
   that ended an earlier start while it set OpenGL up, which **Auto**
-  leaves alone. The log says why when the window has no OpenGL.
+  leaves alone. When the window has no OpenGL, a message says so.
 - **Software**: Rust-DOS draws every card on the processor, at the
   card's own resolution, with the card's exact pixels. A 3dfx game can
   run faster this way on a weak graphics chip, or when it reads its

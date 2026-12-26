@@ -483,7 +483,16 @@ fn without_the_frontend_s_opengl_the_3dfx_card_is_drawn_in_software() {
         assert_eq!((fe.width, fe.height), (640, 400));
         assert!(fe.pixels.iter().any(|&p| p != 0), "something on the screen");
     });
+    // The setting asks for OpenGL, so the screen says once why it isn't
+    // drawn with that.
+    assert_eq!(told_of_the_cpu(), 1, "{:?}", with(|fe| fe.messages.clone()));
     stop();
+}
+
+/// How many messages say that the CPU draws the 3dfx card.
+fn told_of_the_cpu() -> usize {
+    let told = |m: &&String| m.starts_with("The CPU draws the 3dfx card's 3D");
+    with(|fe| fe.messages.iter().filter(told).count())
 }
 
 #[test]
@@ -493,6 +502,9 @@ fn the_default_3dfx_renderer_asks_for_the_frontend_s_opengl() {
     assert!(load(None));
     let asked = [RETRO_HW_CONTEXT_OPENGL_CORE, RETRO_HW_CONTEXT_OPENGL, RETRO_HW_CONTEXT_OPENGLES3];
     assert_eq!(with(|fe| fe.hw_render_requests.clone()), asked);
+    // It settles for the CPU, which only the log says.
+    run(2);
+    assert_eq!(told_of_the_cpu(), 0, "{:?}", with(|fe| fe.messages.clone()));
     stop();
 }
 

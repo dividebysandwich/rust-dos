@@ -260,6 +260,10 @@ impl CardsGl {
                 bus.log_string(&note);
             }
             let hosted = bus.toadforce_hosted() && self.toadforce.linked();
+            // The renderer is there, but gave up in a draw.
+            if let Some(problem) = self.toadforce.problem().filter(|_| hosted) {
+                draws_in_software(bus, Card::ToadForce, renderer, problem, true);
+            }
             if hosted && self.toadforce.scale().0 == scale {
                 return false;
             }
@@ -274,7 +278,6 @@ impl CardsGl {
                 match setup_guard::begin(dir, SETUP_MARK, &self.setup_key, force) {
                     setup_guard::Begin::Go(guard) => self.toadforce_guard = guard,
                     setup_guard::Begin::Crashed => {
-                        bus.log_string(&format!("[TOADFORCE] {SETUP_CRASHED}"));
                         self.toadforce.refuse(SETUP_CRASHED.to_string());
                     }
                 }

@@ -67,14 +67,34 @@ pub fn draws_in_software(
         renderer.name()
     ));
     if shown {
-        // A driver's own words, such as a shader's errors, are for the
-        // log.
-        let short = problem.lines().next().unwrap_or_default();
-        let short = short.split(" (").next().unwrap_or_default();
+        let short = in_short(problem);
         bus.notices.push((
             format!("The CPU draws the {name}'s 3D"),
             format!("Games run slower that way. OpenGL can't draw it: {short}"),
         ));
+    }
+}
+
+/// `problem` without its details, for the screen: a status in brackets, or
+/// a driver's own words after a colon, such as a shader's errors. The log
+/// has them.
+fn in_short(problem: &str) -> &str {
+    let ends = ["\n", " (", ": "];
+    let end = ends.into_iter().filter_map(|end| problem.find(end)).min();
+    &problem[..end.unwrap_or(problem.len())]
+}
+
+/// `draws_in_software` for a frontend that has no OpenGL 3, where the
+/// machine has `card` and the setting `renderer` has OpenGL draw it. `auto`
+/// settles for the CPU there, and only the log says so. Called every frame.
+pub fn no_opengl(bus: &mut Bus, card: Card, renderer: Renderer) {
+    let wanted = match card {
+        Card::Voodoo => bus.voodoo.is_some() && voodoo_on_gl(renderer),
+        Card::ToadForce => bus.toadforce() && toadforce_on_gl(renderer),
+    };
+    if wanted {
+        let shown = renderer == Renderer::OpenGl;
+        draws_in_software(bus, card, renderer, "there is no OpenGL 3 here", shown);
     }
 }
 
@@ -126,6 +146,21 @@ mod tests {
             assert!(detail.ends_with(": no depth"), "{detail}");
             assert!(told(card, Renderer::Auto, false).is_empty());
             assert!(told(card, Renderer::OpenGl, true).is_empty());
+        }
+    }
+
+    /// The screen has none of a driver's own words: a shader's errors can be
+    /// many lines of them.
+    #[test]
+    fn a_driver_s_words_are_for_the_log() {
+        let shader = "a ToadForce shader doesn't compile";
+        for details in [
+            "",
+            ": 0(12) : error C1008: x",
+            " (0x8CDD)",
+            "\n0:3: 'x': error",
+        ] {
+            assert_eq!(in_short(&format!("{shader}{details}")), shader);
         }
     }
 

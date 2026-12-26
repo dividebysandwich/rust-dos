@@ -22,9 +22,7 @@ use crate::video::{self, Frame};
 use gl::{GlScreen, NoGl};
 use rust_dos::bus::Bus;
 use rust_dos::config_ui::Layer;
-use rust_dos::render::host::{
-    Card, ToadForcePicture, draws_in_software, toadforce_on_gl, voodoo_on_gl,
-};
+use rust_dos::render::host::{Card, ToadForcePicture, no_opengl};
 use rust_dos::toadforce::Renderer as Renderer3d;
 use rust_dos::voodoo::{Renderer, VoodooSettings};
 use sdl3::VideoSubsystem;
@@ -50,13 +48,6 @@ pub fn display_size(width: u32, height: u32, aspect: AspectRatio) -> (u32, u32) 
     } else {
         ((height_scaled.div_ceil(u64::from(ratio_height))) as u32, height)
     }
-}
-
-/// Say that the CPU draws `card`, since the window has no OpenGL. `auto`
-/// settles for that, and only the log says it.
-fn no_opengl(bus: &mut Bus, card: Card, renderer: Renderer) {
-    let shown = renderer == Renderer::OpenGl;
-    draws_in_software(bus, card, renderer, "there is no OpenGL 3 here", shown);
 }
 
 /// A coordinate in logical pixels (`logical` of them across the picture)
@@ -447,9 +438,7 @@ impl<'a> Display<'a> {
                 run.shown
             }
             Output::Sdl { .. } => {
-                if voodoo_on_gl(renderer) && bus.voodoo.is_some() {
-                    no_opengl(bus, Card::Voodoo, renderer);
-                }
+                no_opengl(bus, Card::Voodoo, renderer);
                 false
             }
         }
@@ -468,11 +457,7 @@ impl<'a> Display<'a> {
                 let dir = rust_dos::config::user_dir();
                 self.redraw |= gl.cards().run_toadforce(bus, renderer, scale, dir.as_deref());
             }
-            Output::Sdl { .. } => {
-                if toadforce_on_gl(renderer) && bus.toadforce() {
-                    no_opengl(bus, Card::ToadForce, renderer);
-                }
-            }
+            Output::Sdl { .. } => no_opengl(bus, Card::ToadForce, renderer),
         }
     }
 
