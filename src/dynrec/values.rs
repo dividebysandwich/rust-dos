@@ -188,7 +188,93 @@ pub fn live_before(after: u8, uop: &Uop) -> u8 {
         | Uop::EnterMmx
         | Uop::Emms
         | Uop::VSet { dst: Vr::Mm(_), .. } => 0,
-        _ => after,
+        // These don't change the registers, or make the block forget its
+        // host registers where they do (a handler's call on a slow path).
+        // Listed, so that a new operation has to be given its place: one
+        // that calls code which may change the FPU goes above, and its
+        // translation has to forget the host registers (`Values::forget`).
+        Uop::Get { .. }
+        | Uop::Set { .. }
+        | Uop::Const { .. }
+        | Uop::LoadCode { .. }
+        | Uop::Copy { .. }
+        | Uop::AddConst { .. }
+        | Uop::SarConst { .. }
+        | Uop::AddDir { .. }
+        | Uop::AddShifted { .. }
+        | Uop::Extend { .. }
+        | Uop::Ea { .. }
+        | Uop::MemRef { .. }
+        | Uop::Load { .. }
+        | Uop::Store { .. }
+        | Uop::Alu { .. }
+        | Uop::Unary { .. }
+        | Uop::Bswap { .. }
+        | Uop::Shift { .. }
+        | Uop::DoubleShift { .. }
+        | Uop::ShiftVar { .. }
+        | Uop::DoubleShiftVar { .. }
+        | Uop::Bail { .. }
+        | Uop::BailUnlessRam { .. }
+        | Uop::BailAcrossPages { .. }
+        | Uop::Imul { .. }
+        | Uop::MulWide { .. }
+        | Uop::DivWide { .. }
+        | Uop::Flag { .. }
+        | Uop::FlagsFrom { .. }
+        | Uop::SetCond { .. }
+        | Uop::CondMove { .. }
+        | Uop::BitOp { .. }
+        | Uop::BitScan { .. }
+        | Uop::CheckLimit { .. }
+        | Uop::CheckIopl
+        | Uop::CheckV86Iopl
+        | Uop::GetFlags { .. }
+        | Uop::GetSeg { .. }
+        | Uop::CsReal
+        | Uop::LoadCsReal { .. }
+        | Uop::FarRetPm { .. }
+        | Uop::FarCallCheck { .. }
+        | Uop::FarCallLoad { .. }
+        | Uop::FarExit
+        | Uop::Spill { .. }
+        | Uop::Unspill { .. }
+        | Uop::Exit { .. }
+        | Uop::LoadSeg { .. }
+        | Uop::SsLoaded { .. }
+        | Uop::Lar { .. }
+        | Uop::In { .. }
+        | Uop::Out { .. }
+        | Uop::LoadFlags { .. }
+        | Uop::FlagsLoaded
+        | Uop::Sti
+        | Uop::ExitIf { .. }
+        | Uop::RepStart { .. }
+        | Uop::RepEnd { .. }
+        | Uop::FpuGuard { .. }
+        | Uop::FBailPrecise { .. }
+        | Uop::FFromT { .. }
+        | Uop::FLoad64 { .. }
+        | Uop::FToHalf { .. }
+        | Uop::FToSingle { .. }
+        | Uop::FToX80 { .. }
+        | Uop::FToInt { .. }
+        | Uop::FToInt64 { .. }
+        | Uop::FMul { .. }
+        | Uop::FAdd { .. }
+        | Uop::FCom { .. }
+        | Uop::FStatus { .. }
+        | Uop::FGetControl { .. }
+        | Uop::FSetControl { .. }
+        | Uop::SimdGuard { .. }
+        | Uop::BailMisaligned { .. }
+        | Uop::BailUnlessStorable { .. }
+        | Uop::VLoad { .. }
+        | Uop::VOp { .. }
+        | Uop::VFloat { .. }
+        | Uop::VToT { .. }
+        | Uop::VSet { .. }
+        | Uop::VStore { .. } => after,
     }
 }
 
