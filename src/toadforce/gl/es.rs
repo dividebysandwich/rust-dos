@@ -205,6 +205,9 @@ impl Locations for DepthUniforms {
     }
 }
 
+/// The internal format and the size of a depth buffer of `stand_in`.
+type DepthKey = (u32, (u32, u32));
+
 /// What the renderer has for OpenGL ES alone.
 #[derive(Default)]
 pub(super) struct Es {
@@ -215,9 +218,8 @@ pub(super) struct Es {
     sizes: HashMap<glow::Texture, (u32, u32)>,
     /// The colour buffer it draws into.
     colours: Option<(glow::Framebuffer, glow::Texture, (i32, i32))>,
-    /// The depth buffers of `stand_in`, by their internal format and size,
-    /// the last used last.
-    depths: Vec<((u32, (u32, u32)), glow::Texture)>,
+    /// The depth buffers of `stand_in`, the last used last.
+    depths: Vec<(DepthKey, glow::Texture)>,
     /// For the status: the depth buffers read, the copies in one texture,
     /// the runs whose vertices were looked at for the edges of the depth
     /// range, the runs drawn with a program that clamps and cuts, and the

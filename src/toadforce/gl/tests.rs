@@ -3891,7 +3891,7 @@ fn the_host_lights_and_fogs_by_the_cards_rules_at_the_ends() {
 fn the_ends_of_the_depth_range_agree() {
     bench!(bench, "toadforce depth range");
     // The planes cut the triangles at corners that a GPU rounds in its own
-    // way. That is up to 14 steps of 24 bits with NVIDIA's OpenGL and 16
+    // way. That is up to 14 steps of 24 bits with NVIDIA's OpenGL and 18
     // with ANGLE; 32 are an eighth of a step of a 16-bit buffer.
     let bound = Bound {
         outliers: 4,
