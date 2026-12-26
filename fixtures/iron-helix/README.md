@@ -57,3 +57,6 @@ it lists every file in `c:\helix`; at 156 s the screen is the empty
 desktop, the game's window back at 0 by 0. With #3789's and #3790's
 fixes: the type box shows "Helix Files" and lists no file there, and
 at 156 s the game is back, maximized, on deck 4.
+
+The dialog is wider since its font is the one Windows gives a program made
+for Windows 3.x, so the click on Cancel is at 478, 112.
