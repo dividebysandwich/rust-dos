@@ -155,6 +155,25 @@ const PLANES: &str = "    gl_ClipDistance[0] = c.z;
     gl_ClipDistance[1] = u_z.z != 0.0 ? w - c.z : 1.0;
 ";
 
+/// How `VERTEX_TNL` sets the depth times w.
+const DEPTH_SET: &str = "    v_zw = u_z.x * w + u_z.y * c.z;
+";
+
+/// The same for a shader that writes the depth. In a perspective
+/// projection clip z is w times a number, the same for every vertex, and
+/// another number. With the first apart (`v_level`), what goes with
+/// perspective correction hardly changes over a triangle. Interpolated in
+/// one, the depth of a triangle that goes from the eye to the far plane is
+/// hundreds of steps of 24 bits off, more than a depth bias.
+const DEPTH_APART: &str = "    vec3 z_of = vec3(u_all[0].z, u_all[1].z, u_all[2].z);
+    vec3 w_of = vec3(u_all[0].w, u_all[1].w, u_all[2].w);
+    float len = dot(w_of, w_of);
+    float along = len > 0.0 ? dot(z_of, w_of) / len : 0.0;
+    float rest = dot(z_of - along * w_of, a_pos.xyz) + (u_all[3].z - along * u_all[3].w);
+    v_level = u_z.x + u_z.y * along;
+    v_zw = u_z.y * rest;
+";
+
 /// `VERTEX_TNL` for a host's `caps`. Without `caps.clamp` it has no clip
 /// distances: the host's own planes cut where they are the card's
 /// (`es::Planes`), and for a key with `edge` they don't cut at a depth,
@@ -175,11 +194,14 @@ pub fn vertex_tnl(key: &Key, caps: Caps) -> String {
     let cut = PLANES
         .replacen("gl_ClipDistance[0]", "v_cut.x", 1)
         .replacen("gl_ClipDistance[1]", "v_cut.y", 1);
-    let text = VERTEX_TNL.replacen(PLANES, &cut, 1).replacen(
-        "out float v_zw;\n",
-        "out float v_zw;\nout vec2 v_cut;\n",
-        1,
-    );
+    let text = VERTEX_TNL
+        .replacen(PLANES, &cut, 1)
+        .replacen(
+            "out float v_zw;\n",
+            "out float v_zw;\nflat out float v_level;\nout vec2 v_cut;\n",
+            1,
+        )
+        .replacen(DEPTH_SET, DEPTH_APART, 1);
     at_the_end(&text, "    gl_Position.z = 0.0;\n")
 }
 
@@ -514,7 +536,13 @@ pub fn fragment_tnl(key: &Key, caps: Caps) -> String {
     if !key.edge {
         return text;
     }
-    let text = text.replacen(LINEAR_TNL, "in float v_zw;\nin vec2 v_cut;\n", 1);
+    let text = text
+        .replacen(
+            LINEAR_TNL,
+            "in float v_zw;\nflat in float v_level;\nin vec2 v_cut;\n",
+            1,
+        )
+        .replacen("float v_z = v_zw * v_q;", "float v_z = v_level + v_zw * v_q;", 1);
     at_the_end(&text, "    if (v_cut.x < 0.0 || v_cut.y < 0.0) discard;\n")
 }
 
@@ -1431,6 +1459,11 @@ mod tests {
             }
             assert!(!screen[1].contains("discard"));
             assert_eq!(tnl[1].contains("discard"), edge);
+            for text in &tnl {
+                assert_eq!(text.contains("v_level"), edge);
+            }
+            assert_eq!(tnl[0].contains(DEPTH_APART), edge);
+            assert_eq!(tnl[1].contains("v_level + v_zw * v_q"), edge);
             assert_eq!(tnl[0].contains("gl_ClipDistance"), clamp);
             assert_eq!(!caps.extensions().is_empty(), clamp);
         }

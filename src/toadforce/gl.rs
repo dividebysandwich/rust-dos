@@ -1225,6 +1225,9 @@ impl ToadForceGl {
             // SAFETY: the texture is this context's.
             unsafe { gl.delete_texture(texture) };
         }
+        for &texture in textures {
+            self.sized(texture, None);
+        }
     }
 
     /// Drop the textures that share a byte with `surfaces`, copies the

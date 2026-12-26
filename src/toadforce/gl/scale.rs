@@ -524,6 +524,7 @@ impl ToadForceGl {
                 gl.tex_parameter_i32(glow::TEXTURE_2D, filter, glow::NEAREST as i32);
             }
             gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MAX_LEVEL, 0);
+            self.sized(texture, Some((surface.width * got, surface.height * got)));
             (texture, got)
         }
     }
@@ -724,6 +725,7 @@ impl ToadForceGl {
             if let Some((old, had)) = had {
                 size = (size.0.max(had.0), size.1.max(had.1));
                 self.gl.delete_texture(old);
+                self.sized(old, None);
             }
             let surface = Surface {
                 offset: 0,
@@ -736,12 +738,6 @@ impl ToadForceGl {
             self.scaling.staging.insert(internal, (texture, size));
             texture
         }
-    }
-
-    /// The size of `texture`, if it is a staging texture.
-    pub(super) fn staging_size(&self, texture: glow::Texture) -> Option<(u32, u32)> {
-        let mut staging = self.scaling.staging.values();
-        staging.find(|(t, _)| *t == texture).map(|(_, size)| *size)
     }
 
     unsafe fn delete_staging(&mut self) {

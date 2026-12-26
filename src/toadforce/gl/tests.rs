@@ -395,6 +395,12 @@ impl Bench {
             host.anisotropy = 0.0;
         }
         host.set_scale(self.scale.get());
+        for note in host.take_notes() {
+            println!("{note}");
+        }
+        if self.gles.is_some() {
+            assert_eq!(host.es_status()["depth_reads_right"], true);
+        }
         Box::new(host)
     }
 

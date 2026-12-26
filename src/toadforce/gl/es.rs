@@ -210,6 +210,8 @@ pub(super) struct Es {
     /// `DEPTH`, made for the first read, or None where the host doesn't
     /// compile it.
     depth: Option<Option<Program<DepthUniforms>>>,
+    /// The size in host pixels of each texture of `allocate`.
+    sizes: HashMap<glow::Texture, (u32, u32)>,
     /// The colour buffer it draws into.
     colours: Option<(glow::Framebuffer, glow::Texture, (i32, i32))>,
     /// The depth buffers of `stand_in`, by their internal format and size,
@@ -295,14 +297,20 @@ impl ToadForceGl {
         edge
     }
 
-    /// The size in host pixels of `texture`, a copy's, a staging texture
-    /// or a depth buffer of `stand_in`.
+    /// Note the size in host pixels of `texture`, which `allocate` made,
+    /// or with None that it is gone. Desktop OpenGL asks for none.
+    pub(super) fn sized(&mut self, texture: glow::Texture, size: Option<(u32, u32)>) {
+        if self.caps.es {
+            match size {
+                Some(size) => self.es.sizes.insert(texture, size),
+                None => self.es.sizes.remove(&texture),
+            };
+        }
+    }
+
+    /// The size in host pixels of `texture`, one of `allocate`'s.
     fn sides(&self, texture: glow::Texture) -> Option<(u32, u32)> {
-        let copy = self.copies.iter().find(|c| c.texture == texture);
-        let copy = copy.map(|c| (c.surface.width * c.scale, c.surface.height * c.scale));
-        let stood = || self.es.depths.iter().find(|(_, t)| *t == texture);
-        copy.or_else(|| stood().map(|((_, size), _)| *size))
-            .or_else(|| self.staging_size(texture))
+        self.es.sizes.get(&texture).copied()
     }
 
     /// Whether the host can't write or copy `size` host pixels of
@@ -559,7 +567,12 @@ impl ToadForceGl {
         let (top, end) = (rows.0 as i32, rows.1 as i32);
         // SAFETY: the caller's, and the objects are the renderer's own.
         unsafe {
-            let Some(buffer) = self.colours((width, end)) else {
+            // The stencil is read with the depth buffer attached.
+            let whole = match format {
+                Format::D16 => None,
+                _ => self.sides(texture).filter(|_| !self.caps.mixed),
+            };
+            let Some(buffer) = self.colours((width, end), whole) else {
                 return false;
             };
             let Some(Some(program)) = &self.es.depth else {
@@ -636,22 +649,30 @@ impl ToadForceGl {
         true
     }
 
-    /// The framebuffer of a colour buffer of `size` or larger, or None
-    /// where the host has none.
+    /// The framebuffer of a colour buffer of `size` or larger, or of just
+    /// `whole`, the size of a depth buffer to attach where the host lacks
+    /// `Caps::mixed`. None where the host has none.
     ///
     /// # Safety
     ///
     /// The context is current.
-    unsafe fn colours(&mut self, size: (i32, i32)) -> Option<glow::Framebuffer> {
+    unsafe fn colours(
+        &mut self,
+        size: (i32, i32),
+        whole: Option<(u32, u32)>,
+    ) -> Option<glow::Framebuffer> {
         let gl = &*self.gl;
-        let mut size = size;
+        let whole = whole.map(|(w, h)| (w as i32, h as i32));
+        let mut size = whole.unwrap_or(size);
         // SAFETY: the caller's, and the objects are the renderer's own.
         unsafe {
             if let Some((buffer, texture, had)) = self.es.colours {
-                if had.0 >= size.0 && had.1 >= size.1 {
+                if had == size || whole.is_none() && had.0 >= size.0 && had.1 >= size.1 {
                     return Some(buffer);
                 }
-                size = (size.0.max(had.0), size.1.max(had.1));
+                if whole.is_none() {
+                    size = (size.0.max(had.0), size.1.max(had.1));
+                }
                 gl.delete_framebuffer(buffer);
                 gl.delete_texture(texture);
                 self.es.colours = None;
