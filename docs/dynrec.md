@@ -514,16 +514,16 @@ first instruction in a block that changes them:
   through `jit_memref`, which runs the real `Cpu::mem_ref`. It returns
   the physical address when the operand turns out to be plain RAM, so the
   loads and stores after it are direct as well.
-- An operand within one page that isn't plain RAM (video memory, a
-  frame buffer, a card's registers, the ROMs, nothing at all) is its
-  physical address too, marked as one the bus must access
-  (`helpers::DEV_BIT`): the code finds it without a call with paging off
-  (and, looking up a page the TLB holds as `Cpu::lin_to_phys` does, with
-  paging on), and its loads and stores each call `jit_dev_read` or `jit_dev_write`, which read and write it as
-  `Cpu::mem_read` and `mem_write` do. Where writes to the VGA's
-  graphics window are plain ones into its planes, as mode X programs
-  write every pixel (Doom's columns and spans), the code writes them
-  itself: the context has the planes the map mask selects
+- An operand within one page that isn't plain RAM (video memory, a frame
+  buffer, a card's registers, the ROMs, nothing at all) is its physical
+  address too, marked as one the bus must access (`helpers::DEV_BIT`):
+  the code finds it without a call with paging off (and, looking up a
+  page the TLB holds as `Cpu::lin_to_phys` does, with paging on), and
+  its loads and stores each call `jit_dev_read` or `jit_dev_write`,
+  which read and write it as `Cpu::mem_read` and `mem_write` do. Where
+  writes to the VGA's graphics window are plain ones into its planes, as
+  mode X programs write every pixel (Doom's columns and spans), the code
+  writes them itself: the context has the planes the map mask selects
   (`helpers::vga_state`, `Bus::plain_planes`), found where the code is
   entered and again after each port access, handler and device write in
   it, and the code counts the write in the bus's `Activity` as
