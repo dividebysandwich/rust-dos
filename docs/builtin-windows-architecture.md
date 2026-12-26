@@ -867,20 +867,24 @@ and draw their frames (`vfw/`). AVIStreamGetFrame decompresses a video
 stream's frames to a DIB of the program's choice, 24 bits a pixel by
 default, from the last key frame on. The codecs are Indeo Video 3 and 5,
 decoded by the `oxideav-indeo` crate, Indeo Video Interactive 4, Cinepak and
-Video 1. Indeo 3's pictures and those of Indeo 5 films with one luma band
-match FFmpeg's, key frames and the frames that depend on them, but for
-frames that both decoders refuse as damaged, where the picture before stays.
-In Indeo 5 films with four luma bands, such as most of Rent-A-Hero's, the
-luma differs from FFmpeg's. The crate's authors found theirs equal to
-IR50_32.DLL's there. Cinepak's pictures match FFmpeg's exactly, every tenth
-frame of Wages of War's two Cinepak movies. ICInfo lists them as installed
-`vidc` codecs, under the drivers that Windows 98 SE's SYSTEM.INI names. It
-lists Indeo 4 too, which 98 SE's doesn't: a program that asks whether it is
-there before it plays a movie, as Age of Empires does, finds it. The
-registry has the same keys for them as 98 SE (`MediaResources\icm`), and
-none for Indeo 4. ICOpen opens them to decompress, and ICClose closes the
-handle; a mode that compresses or draws finds no codec. Rent-A-Hero opens
-Indeo 5 before it starts, to see that it is there.
+Video 1. Indeo 3's pictures match FFmpeg's, but in one of A Fork in the
+Tale's films, which restarts its frame numbers: FFmpeg's go wrong there from
+the fifth frame on. Indeo 5's match in films with one luma band and no
+transparency, key frames and the frames that depend on them, but for one
+frame of Call to Power's `GW00A.avi`. A frame that both decoders refuse as
+damaged leaves the picture before. In films with four luma bands or with
+transparency, such as most of Rent-A-Hero's, the pictures differ from
+FFmpeg's. For Rent-A-Hero's, the crate's README says that its planes are
+IR50_32.DLL's, but for a few pixels that the driver doesn't set. Cinepak's
+pictures match FFmpeg's exactly, every tenth frame of Wages of War's two
+Cinepak movies. ICInfo lists them as installed `vidc` codecs, under the
+drivers that Windows 98 SE's SYSTEM.INI names. It lists Indeo 4 too, which
+98 SE's doesn't: a program that asks whether it is there before it plays a
+movie, as Age of Empires does, finds it. The registry has the same keys for
+them as 98 SE (`MediaResources\icm`), and none for Indeo 4. ICOpen opens
+them to decompress, and ICClose closes the handle; a mode that compresses or
+draws finds no codec. Rent-A-Hero opens Indeo 5 before it starts, to see
+that it is there.
 
 A codec that a program's own setup installs, a DLL that SYSTEM.INI's
 `[drivers32]` names as `VIDC.<FourCC>`, opens with ICOpen and ICLocate

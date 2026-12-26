@@ -145,20 +145,20 @@ fn sample((data, width, height, stride): Plane, x: usize, y: usize) -> i32 {
 }
 
 /// The chroma the DLL takes for the source pixel at `x` and `y`, of
-/// `plane`, each sample of which stands for `ratio` pixels each way. The
+/// `plane`, each sample of which stands for `RATIO` pixels each way. The
 /// probe's streams have 4; 2, a stream with half-size chroma, goes by the
-/// same rule here.
-fn chroma(plane: Plane, ratio: usize, x: usize, y: usize) -> i32 {
-    let (bx, by) = (x / ratio, y / ratio);
+/// same rule here. It is a constant since this runs for each pixel.
+fn chroma<const RATIO: usize>(plane: Plane, x: usize, y: usize) -> i32 {
+    let (bx, by) = (x / RATIO, y / RATIO);
     let across = |row: usize| {
         let c = sample(plane, bx, row);
-        if x % ratio >= ratio / 2 {
+        if x % RATIO >= RATIO / 2 {
             (c + sample(plane, bx + 1, row)) >> 1
         } else {
             c
         }
     };
-    if y % ratio >= ratio / 2 {
+    if y % RATIO >= RATIO / 2 {
         (across(by) + across(by + 1)) >> 1
     } else {
         across(by)
@@ -176,8 +176,15 @@ fn doubled_luma(plane: Plane, ox: usize, oy: usize) -> i32 {
 /// A picture as ir50_32.dll writes it in 8 bits at `zoom` (1 or 2) times
 /// its size: rows of indexes of its own palette from the top. Its luma, U
 /// and V planes are each its samples, width, height and stride, and a
-/// chroma sample stands for `ratio` pixels each way.
-pub fn indexes([luma, u, v]: [Plane; 3], ratio: usize, zoom: usize) -> Vec<u8> {
+/// chroma sample stands for `ratio` pixels each way, 2 or 4.
+pub fn indexes(planes: [Plane; 3], ratio: usize, zoom: usize) -> Vec<u8> {
+    match ratio {
+        2 => indexes_of::<2>(planes, zoom),
+        _ => indexes_of::<4>(planes, zoom),
+    }
+}
+
+fn indexes_of<const RATIO: usize>([luma, u, v]: [Plane; 3], zoom: usize) -> Vec<u8> {
     let z = zoom.clamp(1, 2);
     let (w, h) = (z * luma.1, z * luma.2);
     let mut out = vec![0; w * h];
@@ -190,7 +197,7 @@ pub fn indexes([luma, u, v]: [Plane; 3], ratio: usize, zoom: usize) -> Vec<u8> {
             } else {
                 sample(luma, sx, sy)
             };
-            let (cu, cv) = (chroma(u, ratio, sx, sy), chroma(v, ratio, sx, sy));
+            let (cu, cv) = (chroma::<RATIO>(u, sx, sy), chroma::<RATIO>(v, sx, sy));
             *o = index(y, cu, cv, oy % 4, ox % 4);
         }
     }
@@ -249,10 +256,13 @@ mod tests {
     fn chroma_averages_with_the_next_block() {
         let u = [0u8, 200];
         let plane = (&u[..], 2, 1, 2);
-        assert_eq!(chroma(plane, 4, 1, 0), 0);
-        assert_eq!(chroma(plane, 4, 2, 0), 100);
+        assert_eq!(chroma::<4>(plane, 1, 0), 0);
+        assert_eq!(chroma::<4>(plane, 2, 0), 100);
         // The last block averages with itself.
-        assert_eq!(chroma(plane, 4, 6, 3), 200);
+        assert_eq!(chroma::<4>(plane, 6, 3), 200);
+        // With half-size chroma a block is 2 wide.
+        let half = [0, 1, 2, 3].map(|x| chroma::<2>(plane, x, 0));
+        assert_eq!(half, [0, 100, 200, 200]);
     }
 
     /// At twice the size, a grey of Y 144 fills 8 by 8 with the
