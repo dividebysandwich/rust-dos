@@ -9,8 +9,10 @@
 //! calibrate (Carrier Command steers its cursor with the joystick) see the
 //! stick where it is whatever the emulated CPU's speed. It also trips once
 //! that many 2.5 µs have passed in emulated time, as on the real thing, for
-//! games that wait and read the port once. The buttons are the high four
-//! bits, low while pressed.
+//! games that wait and read the port once. No two axes of a controller take
+//! the same number of reads (`apart`), for programs that tell the axes
+//! apart by which bit drops. The buttons are the high four bits, low while
+//! pressed.
 
 use crate::mouse::{BUTTON_LEFT, BUTTON_RIGHT, MouseState};
 
@@ -197,9 +199,42 @@ pub const TRIP_RANGE: u32 = 440;
 /// Emulated time per read until a trip, the read period of a 4.77 MHz PC.
 const TRIP_READ_NS: u64 = 2500;
 
+/// How many reads later each axis trips than the one before it (A x, A y,
+/// B x, B y) when all are at the same place. On a card, axes at the same
+/// place needn't trip together: its four one-shots "reset independently"
+/// (IBM Game Control Adapter, 6361493, "Interface"), and the NE558 that
+/// holds them has a timing error of 2% typically (Fairchild NE558 rev.
+/// 1.0.1, "Timing Error", for 1 µF), 11 µs for a centred stick. Grand
+/// Theft Auto's launcher counts on it: it takes no count from bits that
+/// drop at the same read, and would see a pad at rest, whose axes are all
+/// exactly centred, as no stick at all. That the gap is always there, its
+/// size (the smallest that works), the same over the whole travel, and
+/// the order of the axes are this emulator's choices, so that runs repeat.
+const AXIS_APART: u32 = 1;
+
 /// The reads until an axis at `pos` (-1 to 1) trips.
 fn trip(pos: f32) -> u32 {
     TRIP_MIN + ((pos.clamp(-1.0, 1.0) + 1.0) / 2.0 * TRIP_RANGE as f32).round() as u32
+}
+
+/// A controller's `trips` (A x, A y, B x, B y), no two alike: each
+/// `AXIS_APART` later than the one before it, and later still while an
+/// axis before it has that read. The second step departs from the card,
+/// where no axis changes another's time. Without it, an axis a read or two
+/// away from another one would trip with it: a stick pushed up that leans
+/// 1% to the right has its x where joystick B rests, and the program would
+/// miss it for as long as it is held there.
+fn apart(mut trips: [Option<u32>; 4]) -> [Option<u32>; 4] {
+    for axis in 1..trips.len() {
+        let (before, rest) = trips.split_at_mut(axis);
+        if let Some(trip) = &mut rest[0] {
+            *trip += axis as u32 * AXIS_APART;
+            while before.contains(&Some(*trip)) {
+                *trip += 1;
+            }
+        }
+    }
+    trips
 }
 
 /// What the game port answers from, `JoystickType::Auto` resolved.
@@ -366,7 +401,11 @@ impl GamePort {
         let elapsed_ns = self.armed_at_ns.map_or(u64::MAX, |armed_at_ns| now_ns.saturating_sub(armed_at_ns));
         let count = self.read_count;
         self.read_count = count.saturating_add(1);
-        let (trips, buttons) = self.state(mouse);
+        let (mut trips, buttons) = self.state(mouse);
+        // (The mouse is where the program put its pointer: it stays exact.)
+        if self.layout() != Layout::Mouse {
+            trips = apart(trips);
+        }
         let mut value = 0xF0 & !(buttons << 4);
         for (bit, trip) in trips.iter().enumerate() {
             if trip.is_some_and(|t| count < t && elapsed_ns < u64::from(t) * TRIP_READ_NS) {
