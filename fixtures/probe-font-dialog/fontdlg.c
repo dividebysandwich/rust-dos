@@ -33,6 +33,12 @@ void *memset(void *at, int value, size_t n)
 #endif
 
 #define GETLOGFONT (WM_USER + 1)
+#define SETLOGFONT (WM_USER + 101)
+#define SETFLAGS (WM_USER + 102)
+#define SELECTSCRIPT 0x00400000L
+#ifndef DWL_USER
+#define DWL_USER 8
+#endif
 
 struct run {
     const char *name;
@@ -49,6 +55,7 @@ static const char *at;
 static BOOL shown;
 static CHOOSEFONT cf;
 static char buf[4096];
+static LOGFONT fonts[8];
 
 static void line(const char *text)
 {
@@ -173,12 +180,38 @@ static void picture(void)
     ReleaseDC(NULL, screen);
 }
 
+static void windows(void)
+{
+#ifdef _WIN32
+    EnumChildWindows(dlg, child, 0);
+#else
+    FARPROC p = MakeProcInstance((FARPROC)child, self);
+    EnumChildWindows(dlg, (WNDENUMPROC)p, 0);
+    FreeProcInstance(p);
+#endif
+}
+
+static DWORD hex(const char *text)
+{
+    DWORD v = 0;
+    for (; *text; ++text)
+        v = v * 16 + (*text <= '9' ? *text - '0' : *text - 'A' + 10);
+    return v;
+}
+
 /* One step: a letter and its text, up to a bar.
  *   F S Z C R   choose the item in the font, style, size, color or script
  *               list, as a click does
  *   f z s       type the text into that box, over what is there
  *   B           click the button with this hexadecimal id
  *   G           ask for the LOGFONT (WM_CHOOSEFONT_GETLOGFONT)
+ *   W           set the LOGFONT to fonts[] of this number
+ *               (WM_CHOOSEFONT_SETLOGFONT)
+ *   V v         set the flags to these, hexadecimal (WM_CHOOSEFONT_SETFLAGS):
+ *               as lParam, and in a CHOOSEFONT that lParam points to, as the
+ *               documentation has it
+ *   U           put a value of our own in DWL_USER, as a hook can
+ *   D           write the dialog's windows
  *   L           write the lists
  *   P           write the picture
  *   O X         OK, Cancel */
@@ -223,9 +256,7 @@ static void step(void)
             SendMessage(c, WM_CHAR, (BYTE)text[n], 1);
         break;
     case 'B':
-        for (n = 0; text[n]; ++n)
-            id = id * 16 + (text[n] <= '9' ? text[n] - '0' : text[n] - 'A' + 10);
-        c = GetDlgItem(dlg, id);
+        c = GetDlgItem(dlg, (UINT)hex(text));
         PostMessage(c, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(4, 4));
         PostMessage(c, WM_LBUTTONUP, 0, MAKELPARAM(4, 4));
         break;
@@ -236,6 +267,37 @@ static void step(void)
         font("asked:", &lf);
         break;
     }
+    case 'W': {
+        static LOGFONT lf;
+        lf = fonts[text[0] - '0'];
+        i = SendMessage(dlg, SETLOGFONT, 0, (LPARAM)(LOGFONT FAR *)&lf);
+        wsprintf(buf, "  answered %ld", (long)i);
+        line(buf);
+        break;
+    }
+    case 'V':
+    case 'v': {
+        static CHOOSEFONT other;
+        LPARAM lp = (LPARAM)hex(text);
+        if (kind == 'v') {
+            other = cf;
+            other.Flags = hex(text);
+            lp = (LPARAM)(CHOOSEFONT FAR *)&other;
+        }
+        i = SendMessage(dlg, SETFLAGS, 0, lp);
+        wsprintf(buf, "  answered %08lX, the program's flags %s", (long)i,
+            (LPSTR)(cf.Flags == (DWORD)lp ? "are lParam" : "aren't lParam"));
+        line(buf);
+        break;
+    }
+    case 'U':
+        i = SetWindowLong(dlg, DWL_USER, 0x1234);
+        wsprintf(buf, "  it was %d", i != 0);
+        line(buf);
+        break;
+    case 'D':
+        windows();
+        break;
     case 'L':
         lists();
         break;
@@ -286,15 +348,8 @@ void CALL tick(HWND w, UINT msg, UINT id, DWORD now)
             (int)(r.right - r.left), (int)(r.bottom - r.top), (int)c.right, (int)c.bottom,
             (UINT)GetDlgCtrlID(GetFocus()));
         line(buf);
-        if (all) {
-#ifdef _WIN32
-            EnumChildWindows(dlg, child, 0);
-#else
-            FARPROC p = MakeProcInstance((FARPROC)child, self);
-            EnumChildWindows(dlg, (WNDENUMPROC)p, 0);
-            FreeProcInstance(p);
-#endif
-        }
+        if (all)
+            windows();
         lists();
     } else {
         step();
@@ -328,7 +383,6 @@ LRESULT CALL owner_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp)
     return DefWindowProc(w, msg, wp, lp);
 }
 
-static LOGFONT fonts[7];
 
 #define SCREEN CF_SCREENFONTS
 #define INIT CF_INITTOLOGFONTSTRUCT
@@ -381,15 +435,28 @@ static const struct run runs[] = {
     {"scripts", SCREEN | INIT, 1, 0, 0,
         "RHebrew|L|RArabic|L|RGreek|L|RTurkish|L|RBaltic|L|RCentral European|L|RCyrillic|L|O"},
     {"no simulations", SCREEN | INIT | CF_NOSIMULATIONS, 1, 0, 0, "FMS Sans Serif|L|O"},
-    {"the font's script only", SCREEN | INIT | 0x00400000L, 1, 0, 0, "O"},
+    {"the font's script only", SCREEN | INIT | SELECTSCRIPT, 1, 0, 0, "O"},
     {"another color", SCREEN | CF_EFFECTS | INIT, 1, 0x1234, 0, "O"},
     {"System, 16 high", SCREEN | INIT, 4, 0, 0, "O"},
     {"Arial, 20 high", SCREEN | INIT, 5, 0, 0, "O"},
     {"MS Sans Serif, 13 high", SCREEN | INIT, 6, 0, 0, "O"},
+    {"style by name, no font given", SCREEN | CF_USESTYLE, 2, 0, 0, "X"},
+    {"one script, Greek", SCREEN | INIT | SELECTSCRIPT, 7, 0, 0, "FTimes New Roman|L|O"},
+    {"one script, Greek, no font given", SCREEN | SELECTSCRIPT, 7, 0, 0, "FTimes New Roman|L|O"},
+    {"the largest limit", SCREEN | CF_LIMITSIZE | INIT, 1, 8, (int)(~0U >> 1), "z1639|O|X"},
+    {"LOGFONT set", SCREEN | INIT, 1, 0, 0, "W4|L|W5|L|O"},
+    {"LOGFONT set, effects", SCREEN | CF_EFFECTS | INIT, 1, 0, 0, "W2|L|G|O"},
+    {"LOGFONT set, an unknown font", SCREEN | INIT, 1, 0, 0, "W3|L|O|X"},
+    {"flags set by a pointer", SCREEN | INIT, 1, 0, 0, "v141|X"},
+    {"flags set, effects", SCREEN | INIT, 1, 0, 0, "V141|D|L|O"},
+    {"flags set, TrueType", SCREEN | INIT, 1, 0, 0, "V40041|L|FCourier New|L|FCourier|L|O"},
+    {"flags set, limits", SCREEN | INIT, 1, 10, 12, "V2041|L|FCourier New|L|z14|O|X"},
+    {"flags set, must exist", SCREEN | INIT, 1, 0, 0, "V10041|fNothing|O|L|X"},
 #ifdef _WIN32
     /* COMMDLG faults on it. */
     {"no LOGFONT", SCREEN | INIT, -1, 0, 0, "O"},
 #endif
+    {"DWL_USER used", SCREEN | INIT, 1, 0, 0, "U|FCourier New|L|O|X"},
 };
 
 static void result(BOOL ok, LOGFONT FAR *lf)
@@ -424,6 +491,10 @@ static void probe(void)
     owner = CreateWindow("FontOwner", "owner", WS_OVERLAPPEDWINDOW | WS_VISIBLE, 20, 20, 560, 400,
         NULL, NULL, self, NULL);
     /* fonts[0] is empty. */
+    fonts[7].lfHeight = -16;
+    fonts[7].lfWeight = FW_NORMAL;
+    fonts[7].lfCharSet = 161;
+    lstrcpy(fonts[7].lfFaceName, "Arial");
     /* The height of the cell, not of the letters. */
     fonts[4].lfHeight = 16;
     fonts[4].lfWeight = FW_BOLD;

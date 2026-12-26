@@ -2492,9 +2492,8 @@ fn choose_font_ok_gives_the_font() {
 }
 
 /// Cancel leaves a LOGFONTA the dialog started from as it was, and one it
-/// didn't with what it showed first: 10 points, no face ("plain" there),
-/// and the weight of the style shown. That it is the one CF_USESTYLE names
-/// without CF_INITTOLOGFONTSTRUCT isn't probed.
+/// didn't with what it showed first: 10 points, no face, and the weight of
+/// the style CF_USESTYLE names ("style by name, no font given" there).
 #[test]
 fn choose_font_cancel_gives_no_font() {
     let flags = CF_SCREENFONTS | CF_INITTOLOGFONTSTRUCT;

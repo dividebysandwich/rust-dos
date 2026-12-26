@@ -137,8 +137,10 @@ const CBS_DISABLENOSCROLL: u32 = 0x0800;
 const CB_SETEDITSEL: u32 = 0x0142;
 const CB_SETITEMDATA: u32 = 0x0151;
 const CB_FINDSTRINGEXACT: u32 = 0x0158;
+const CB_SELECTSTRING: u32 = 0x014D;
 const CBN_SELCHANGE: u32 = 1;
 const CBN_EDITCHANGE: u32 = 5;
+const DWL_MSGRESULT: u32 = 0;
 const WM_CHOOSEFONT_GETLOGFONT: u32 = 0x0401;
 const WM_CHOOSEFONT_SETLOGFONT: u32 = 0x0465;
 const WM_CHOOSEFONT_SETFLAGS: u32 = 0x0466;
@@ -192,7 +194,10 @@ mod block {
     pub const FACE_SIZE: u32 = 64;
     pub const OWN_CHOOSE: u32 = 160;
     pub const OWN_LOGFONT: u32 = 220;
-    pub const SIZE: u32 = 280;
+    /// The flags the dialog started with, which its list of fonts keeps
+    /// when WM_CHOOSEFONT_SETFLAGS sets others.
+    pub const FLAGS: u32 = 280;
+    pub const SIZE: u32 = 284;
     /// Set in SCRIPT beside a character set, which can be 0.
     pub const ONE_SCRIPT: u32 = 0x100;
 }
@@ -267,8 +272,7 @@ fn named(fonts: &[ListedFont], name: &[u8]) -> Option<ListedFont> {
 fn offered(cpu: &mut Cpu, at: u32) -> Vec<ListedFont> {
     const PITCH: u8 = 0x03;
     const FIXED_PITCH: u8 = 0x01;
-    let choose = cpu.bus.guest_read_32(at + block::CHOOSE);
-    let flags = cpu.bus.guest_read_32(choose + C_FLAGS);
+    let flags = cpu.bus.guest_read_32(at + block::FLAGS);
     let mut fonts = font::listed_fonts(cpu);
     if flags & CF_BOTH == 0 {
         fonts.clear();
@@ -510,9 +514,15 @@ fn start(cpu: &mut Cpu, at: u32) -> Option<u32> {
     if flags & CF_ENABLEHOOK != 0 && !win16 {
         cpu.bus.guest_write_32(at + block::HOOK, hook);
     }
-    if flags & CF_SELECTSCRIPT != 0 && logfont != 0 {
-        // Kept from here on, since the dialog writes into the LOGFONTA.
-        let charset = cpu.bus.guest_read_8(logfont + 23) as u32;
+    cpu.bus.guest_write_32(at + block::FLAGS, flags);
+    if flags & CF_SELECTSCRIPT != 0 {
+        // Kept from here on, since the dialog writes into the LOGFONTA. One
+        // that isn't to start from counts as cleared: ANSI_CHARSET.
+        let charset = match logfont {
+            0 => 0,
+            _ if flags & CF_INITTOLOGFONTSTRUCT == 0 => 0,
+            _ => cpu.bus.guest_read_8(logfont + 23) as u32,
+        };
         cpu.bus
             .guest_write_32(at + block::SCRIPT, charset | block::ONE_SCRIPT);
     }
@@ -708,11 +718,20 @@ fn own(cpu: &mut Cpu, dlg: u32, d: Dlg, msg: u32, wp: u32, lp: u32) -> (Ops, u32
             }
             1
         }
-        WM_CHOOSEFONT_SETLOGFONT | WM_CHOOSEFONT_SETFLAGS => {
-            cpu.bus.log_string(&format!(
-                "[W32] ChooseFont: the dialog's message {msg:04X} isn't supported"
-            ));
+        WM_CHOOSEFONT_SETLOGFONT => {
+            set_logfont(cpu, dlg, &d, lp, &mut o);
             0
+        }
+        WM_CHOOSEFONT_SETFLAGS => {
+            // lParam has the flags, not a pointer to a CHOOSEFONTA as the
+            // documentation says, and the answer is the old ones.
+            cpu.bus.guest_write_32(d.choose + C_FLAGS, lp);
+            let cf16 = far(cpu, d.at + block::CHOOSE16);
+            if cf16 != 0 {
+                cpu.bus.guest_write_32(cf16 + C16_FLAGS, lp);
+            }
+            o.user(cpu, "SetWindowLongA", &[dlg, DWL_MSGRESULT, d.flags]);
+            1
         }
         _ => 0,
     };
@@ -1157,9 +1176,9 @@ fn ok(cpu: &mut Cpu, dlg: u32, d: &Dlg, o: &mut Ops) {
     }
     cpu.bus
         .guest_write_16(d.choose + C_TYPE, chosen.kind as u16);
-    if flags & CF_EFFECTS != 0
-        && let Some(color) = chosen_data(cpu, dlg, CMB_COLOR)
-    {
+    if flags & CF_EFFECTS != 0 {
+        // None if the flag was set after the start, with no colors listed.
+        let color = chosen_data(cpu, dlg, CMB_COLOR).unwrap_or(u32::MAX);
         cpu.bus.guest_write_32(d.choose + C_COLOR, color);
     }
     let style = cpu.bus.guest_read_32(d.choose + C_STYLE);
@@ -1236,6 +1255,22 @@ fn truetype_mark(cpu: &mut Cpu, hdc: u32, x: i32, y: i32) {
             let part = Rect::sized(x + dx + l, y + dy + t, w, h);
             gfx::fill_rgb(cpu, hdc, part, color);
         }
+    }
+}
+
+/// WM_CHOOSEFONT_SETLOGFONT: only the style follows the LOGFONTA at `lp`,
+/// not the font, the size or the effects. COMMDLG's does nothing.
+fn set_logfont(cpu: &mut Cpu, dlg: u32, d: &Dlg, lp: u32, o: &mut Ops) {
+    if d.win16 || lp == 0 || !cpu.bus.guest_probe(lp, LF_SIZE, false) {
+        return;
+    }
+    let weight = cpu.bus.guest_read_32(lp + 16) as i32;
+    let italic = cpu.bus.guest_read_8(lp + 20) != 0;
+    let list = styles(d.font.as_ref(), d.flags & CF_NOSIMULATIONS == 0);
+    if let Some((name, _)) = style_for(&list, weight, italic) {
+        let combo = item(cpu, dlg, CMB_STYLE);
+        o.send_text(cpu, combo, CB_SELECTSTRING, u32::MAX, name);
+        show_sample(cpu, dlg, d);
     }
 }
 
