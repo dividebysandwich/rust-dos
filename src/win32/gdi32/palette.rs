@@ -37,17 +37,19 @@
 //!   last had. Another palette's PC_RESERVED entry isn't shared. The
 //!   others take every entry but the static ones, in order, whether
 //!   free or not, skipping those this realization already gave a color,
-//!   and only a free one gets the palette's color: the others show
-//!   their own until the palette is realized in the foreground, where it
-//!   keeps those entries (see below), so a DDB made from it in the
-//!   background shows its colors then. Windows 95 does this (checked on
-//!   Windows 95 OSR2.5 with a Voodoo 3's driver, through the DDBs a
-//!   16-bit program made), and so does Windows 98 SE, also where another
-//!   palette's PC_RESERVED entries are in the way
-//!   (fixtures/probe-background-palette); neither maps a background
-//!   palette to the nearest colors. What the screen shows of it in the
-//!   background goes by another table there, in which it has the free
-//!   entries first (#2136).
+//!   and other palettes' PC_RESERVED ones last. Only a free one gets the
+//!   palette's color: the others show their own until the palette is
+//!   realized in the foreground, where it keeps those entries (see
+//!   below), so a DDB made from it in the background shows its colors
+//!   then. Windows 95 does this (checked on Windows 95 OSR2.5 with a
+//!   Voodoo 3's driver, through the DDBs a 16-bit program made); it
+//!   doesn't map a background palette to the nearest colors. Windows 98
+//!   SE has two tables (fixtures/probe-background-palette): a DDB goes
+//!   by one that has the entries from 10 up, PC_RESERVED ones of another
+//!   palette included, and the screen in the background by one that has
+//!   the free entries first (#2136). This one table takes the free ones
+//!   before PC_RESERVED ones, so that a palette behind them shows the
+//!   colors that fit (#2139's probe).
 //! - Once the primary palette is deleted, the next palette realized
 //!   takes its place, whichever window's DC it is in: it is realized in
 //!   the foreground, and the one after it in the background again
@@ -1218,9 +1220,13 @@ fn realize_handle(cpu: &mut Cpu, hpal: u32) -> (u32, bool) {
     }
     // The order in which the other entries take entries of the system
     // palette, from the bottom up: all but the static ones, whichever
-    // palette took them, free or not.
+    // palette took them, free or not. In the background, other palettes'
+    // PC_RESERVED ones come last.
     let open = |i: usize| uses[i] != USE_STATIC && !assigned[i];
-    let order: Vec<usize> = (0..256).filter(|&i| open(i)).collect();
+    let mut order: Vec<usize> = (0..256).filter(|&i| open(i)).collect();
+    if !primary {
+        order.sort_by_key(|&i| uses[i] == USE_RESERVED && owners[i] != hpal);
+    }
     let mut order = order.into_iter();
     for k in pending {
         let e = palette.entries[k];
@@ -1687,7 +1693,7 @@ mod tests {
         assert_eq!(realize_handle(cpu, hdc, a, true)[0], 10);
         let default = gdi(cpu).stock(DEFAULT_PALETTE);
         select(cpu, hdc, default);
-        super::super::delete_object_now(cpu, a);
+        super::super::free(cpu, a);
         let b = reserved_palette(cpu, colors(b_color, 0..236).into_iter());
         select(cpu, hdc, b);
         assert_eq!(realize(cpu, hdc), (236, true));

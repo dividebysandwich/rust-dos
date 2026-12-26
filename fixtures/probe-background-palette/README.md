@@ -48,6 +48,9 @@ What the built-in Windows does otherwise:
   returns 19, 155 or 255, and in front afterwards it returns how many
   entries show another colour, where Windows 98 SE returns 213 or 235 in
   some cases.
-- Behind an old palette of 100 colours, the new one has its last 136
-  colours in the free entries. On Windows 98 SE the screen gets its first
-  136 there, by a table of its own that differs from the DDB's (#2136).
+- Behind an old palette of 100 colours without PC_RESERVED, the new one
+  has its last 136 colours in the free entries. On Windows 98 SE its first
+  136 are there: "map" doesn't have them at 110 to 245, so the screen goes
+  by a table of its own that differs from the DDB's (#2136).
+- Behind 100 PC_RESERVED ones it has its first 136 in the free entries, but
+  a DDB has them there too, and still once it is in front.
