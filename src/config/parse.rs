@@ -80,7 +80,7 @@ fn unknown_fixes<'a>(
 /// Parse config text. Relative drive paths resolve against `base_dir`.
 pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
     let host_path = |value: &str| {
-        if crate::hostdirs::portable().is_some() {
+        if crate::hostdirs::portable().is_some() || crate::frontend_dirs::split(value).is_some() {
             return crate::mount::expand_host_path(value, base_dir, home);
         }
         match (value.strip_prefix("~/"), home) {
@@ -161,6 +161,15 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                     continue;
                 };
                 let (key, value) = (key.trim(), value.trim());
+                let is_path = || {
+                    let lower = key.to_ascii_lowercase();
+                    let key = super::current_name(section, &lower);
+                    section == Section::Drives || super::portable::is_host_path(section, key, value)
+                };
+                if let Some(problem) = crate::frontend_dirs::missing(value).filter(|_| is_path()) {
+                    warn(format!("{key}: {problem}"));
+                    continue;
+                }
 
                 if section == Section::Emulator {
                     // A line under an old name (`OLD_NAMES`) sets the

@@ -6,7 +6,8 @@
 //! (`config::own_file`), and some settings are read from there only
 //! (own.rs). Of every other one, the host paths of a package, an import or
 //! a `rust-dos.conf` found in the current folder have to lie in its own
-//! folder (`confine`).
+//! folder (`confine`), except for a few files that are only read, which can
+//! also be in a folder of the libretro core's frontend (`from_frontend`).
 
 use super::Section;
 use crate::disk::DriveKind;
@@ -195,6 +196,9 @@ fn check(
                 .any(|path| !within(path, &roots))
         };
         let (_, value) = key_value(raw.trim()).filter(|_| is_path(section, key))?;
+        if from_frontend(section, key, value) {
+            return None;
+        }
         homes.iter().any(leads_out).then(|| value.to_string())
     };
     // BOOT mounts the images it names.
@@ -359,6 +363,7 @@ fn whole_path(section: Section, raw: &str, base: &Path) -> Option<String> {
     let whole = Path::new(value).is_absolute() || hostfs::has_scheme(Path::new(value));
     // `~name` is a name in the current folder; only these are the user's.
     let in_home = value == "~" || value.starts_with("~/") || value.starts_with("~\\");
+    let in_home = in_home || crate::frontend_dirs::split(value).is_some();
     if !from_current || value.is_empty() || in_home || whole {
         return None;
     }
@@ -433,7 +438,24 @@ fn outside_path(key: &str, value: &str, outside: &dyn Fn(&str) -> bool) -> Optio
         _ => value,
     };
     let path = path.trim().trim_matches('"');
-    (!path.is_empty() && outside(path)).then(|| path.to_string())
+    let refused = !path.is_empty() && !from_frontend(Section::Game, key, path) && outside(path);
+    refused.then(|| path.to_string())
+}
+
+/// Whether `path`, of the setting `key`, is one that a game's configuration
+/// may have though it is outside the game's folder: a SoundFont, a synth's
+/// ROMs or a manual in a folder of the frontend's (`frontend_dirs`), written
+/// with that folder's name. Those are only read. `mt32lib` isn't among them,
+/// as a library runs.
+fn from_frontend(section: Section, key: &str, path: &str) -> bool {
+    let read = matches!(
+        (section, key),
+        (
+            Section::Sound,
+            "awe32rom" | "soundfont" | "mt32roms" | "sc55roms"
+        ) | (Section::Game, "manual")
+    );
+    read && crate::frontend_dirs::holds(path)
 }
 
 /// Whether the setting `key`, outside `[drives]` and `[game]`, names a file
@@ -596,6 +618,50 @@ mod tests {
         };
         let kept = "D=../game/CD/disc.iso iso -label other -t cdrom -ide 2m";
         assert_eq!((notes(kept), notes("D=iso -t cdrom")), (0, 1));
+    }
+
+    /// A game's own configuration may name a SoundFont, ROMs and a manual in
+    /// a folder of the frontend's, by that folder's name, and nothing else
+    /// there, nor anything above it.
+    #[test]
+    fn a_frontend_s_folder_is_for_files_that_are_read() {
+        let dir = scratch("frontend");
+        let game = dir.join("game");
+        let system = dir.join("system");
+        fs::create_dir_all(&system).unwrap();
+        crate::frontend_dirs::set("RETROARCH_TEST_CONFINE", Some(system.clone()));
+        let confined = |section: &str, line: &str| {
+            let text = format!("[{section}]\n{line}\n");
+            confine(&text, &game, &game, &[], None)
+        };
+        let kept = [
+            ("sound", "soundfont=${RETROARCH_TEST_CONFINE}/sf/General.sf2"),
+            ("sound", "awe32rom=${RETROARCH_TEST_CONFINE}/awe32.raw"),
+            ("sound", "mt32roms=${RETROARCH_TEST_CONFINE}"),
+            ("sound", "sc55roms=${RETROARCH_TEST_CONFINE}/sc55"),
+            ("game", "manual=${RETROARCH_TEST_CONFINE}/Manuals/game.pdf|Rules"),
+        ];
+        for (section, line) in kept {
+            let confined = confined(section, line);
+            assert!(confined.notes.is_empty(), "{:?}", confined.notes);
+            // The name stays, for the same file on another computer.
+            assert_eq!(confined.text, format!("[{section}]\n{line}\n"));
+        }
+        let whole = format!("soundfont={}", system.join("a.sf2").display());
+        let refused = [
+            ("sound", "soundfont=${RETROARCH_TEST_CONFINE}/../other/a.sf2"),
+            ("sound", "soundfont=${RETROARCH_TEST_CONFINE}/x/../../other/a.sf2"),
+            ("sound", "mt32lib=${RETROARCH_TEST_CONFINE}/libmt32emu.so"),
+            ("sound", &whole),
+            ("game", "manual=${RETROARCH_TEST_CONFINE}/../other/game.pdf"),
+            ("game", "launcher=${RETROARCH_TEST_CONFINE}/other.conf"),
+            ("drives", "E=${RETROARCH_TEST_CONFINE}"),
+            ("emulator", "capture_dir=${RETROARCH_TEST_CONFINE}"),
+            ("printer", "docpath=${RETROARCH_TEST_CONFINE}"),
+        ];
+        for (section, line) in refused {
+            assert_eq!(confined(section, line).notes.len(), 1, "{line}");
+        }
     }
 
     /// The settings that name host files and folders are held to the
