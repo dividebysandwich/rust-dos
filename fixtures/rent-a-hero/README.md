@@ -24,7 +24,7 @@ and of the first disc.
   by itself, without any input.
 - **What it reaches:** Indeo 5 films with transparency, which the game lays
   over other films with a source colour key (#1151). They are the hero on
-  the glider, from 128 s to 212 s. Before the fix each is a grey box with
+  the glider, at the stops from 134 s to 218 s. Before the fix each is a grey box with
   green bands at its edges.
 - **Limits:** the stops are at fixed times, with no waits, so a build that
   runs the intro faster or slower shows other pictures.
