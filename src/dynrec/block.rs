@@ -142,8 +142,8 @@ pub struct BlockData {
     pub next_gen: u32,
     /// Where the block's code compares with a copy of `gen_sum` of its own,
     /// that copy's address, else 0: `note_gens` writes it there as well, the
-    /// first `SUM_PATCHES` times (`sum_patches` counts them). A copy left
-    /// behind makes the code compare with `gen_sum` itself.
+    /// first `SUM_PATCHES` times it changes (`sum_patches` counts them). A
+    /// copy left behind makes the code compare with `gen_sum` itself.
     pub sum_at: usize,
     pub sum_patches: u32,
     /// The instructions, their EIPs and handlers, and whether each may
@@ -299,8 +299,15 @@ impl BlockData {
 
     /// Note the generations now, the bytes being as translated.
     pub fn note_gens(&mut self, page_gen: &[u32]) {
-        self.gen_sum = self.gens_now(page_gen);
         self.next_gen = self.next_gen_now(page_gen);
+        let sum = self.gens_now(page_gen);
+        if sum == self.gen_sum {
+            // Nothing was written: `jit_smc_check` also asks after a store
+            // that took bus time near the timer deadline. The code's copy
+            // stays as it is, and doesn't use up one of its changes.
+            return;
+        }
+        self.gen_sum = sum;
         #[cfg(target_arch = "aarch64")]
         if self.sum_at != 0 && self.sum_patches < SUM_PATCHES {
             self.sum_patches += 1;

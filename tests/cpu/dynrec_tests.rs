@@ -9387,6 +9387,13 @@ fn plain_plane_writes_in_translated_code_are_the_interpreters() {
     assert_eq!(a.cpu.bus.vga.vram_graphics, b.cpu.bus.vga.vram_graphics);
     let video = |c: &rust_dos::cpu::Cpu| (c.bus.activity.video_bytes, c.bus.activity.bursts);
     assert_eq!(video(&a.cpu).0, video(&b.cpu).0);
+    if AVAILABLE {
+        // Near the end of a batch the stores have the code ask whether the
+        // rest of the block still fits. Nothing was written beside the
+        // code, so that leaves the sum in it alone (`BlockData::sum_at`).
+        let calls = b.cpu.dynrec.calls().unwrap();
+        assert!(calls.smc_check > 0 && calls.sum_patches == 0, "{calls:?}");
+    }
 }
 
 #[test]
