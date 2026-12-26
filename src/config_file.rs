@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use crate::args::Args;
 use crate::config::{self, Settings};
 use crate::cpu::Cpu;
-use crate::disk::{DRIVE_SLOTS, DriveKind};
+use crate::disk::{DRIVE_C, DRIVE_SLOTS, DriveKind};
 use crate::games;
 use crate::mount::{self, MountCmd, MountSpec};
 use rust_dos::games::GameEntry;
@@ -103,9 +103,10 @@ pub(crate) fn mounted_drives(cpu: &Cpu) -> BTreeMap<u8, MountSpec> {
         .collect()
 }
 
-/// The drives the startup commands (`[autoexec]` and C:\AUTOEXEC.BAT)
-/// mount with MOUNT or IMGMOUNT, in the configuration file in `config_dir`.
-fn startup_mounts(cpu: &Cpu, saved: &Saved) -> Vec<MountSpec> {
+/// The MOUNT and IMGMOUNT commands among the startup commands (`[autoexec]`
+/// and C:\AUTOEXEC.BAT) that mount or unmount a drive, in the configuration
+/// file in `config_dir`.
+fn startup_mounts(cpu: &Cpu, saved: &Saved) -> Vec<MountCmd> {
     let config_dir = config_dir(saved.file.as_deref());
     let cwd = std::env::current_dir().unwrap_or_default();
     let home = rust_dos::hostdirs::home_dir();
@@ -134,8 +135,10 @@ fn startup_mounts(cpu: &Cpu, saved: &Saved) -> Vec<MountSpec> {
             Ok(MountCmd::Mount(spec)) => {
                 // One that AUTOEXEC.BAT can't mount isn't mounted at the
                 // next start either.
-                Some(spec).filter(|spec| !guest || !cpu.startup.refused.contains(&spec.path))
+                let there = !guest || !cpu.startup.refused.contains(&spec.path);
+                there.then_some(MountCmd::Mount(spec))
             }
+            Ok(unmount @ MountCmd::Unmount(_)) => Some(unmount),
             _ => None,
         }
     };
@@ -146,29 +149,56 @@ fn startup_mounts(cpu: &Cpu, saved: &Saved) -> Vec<MountSpec> {
 /// The drive letters the startup commands mount (`startup_mounts`), for
 /// the configuration `saved` was read from.
 pub(crate) fn startup_mount_drives(cpu: &Cpu, saved: &Saved) -> Vec<u8> {
-    startup_mounts(cpu, saved).iter().map(|spec| spec.drive).collect()
+    let drive = |command: &MountCmd| match command {
+        MountCmd::Mount(spec) => Some(spec.drive),
+        _ => None,
+    };
+    startup_mounts(cpu, saved).iter().filter_map(drive).collect()
 }
 
 /// The drives that changed since the configuration file was read or last
-/// saved, but for those the startup commands mount.
+/// saved, but for those the startup commands mount. None is a drive that
+/// isn't there any more, or an empty C:.
 pub(crate) fn drive_changes(cpu: &Cpu, saved: &Saved) -> Vec<config::DriveChange> {
     let current = mounted_drives(cpu);
     let startup = startup_mounts(cpu, saved);
     let same_place = |a: &MountSpec, b: &MountSpec| {
         a.drive == b.drive && std::fs::canonicalize(&a.path).ok() == std::fs::canonicalize(&b.path).ok()
     };
+    let mounts = |command: &MountCmd, spec: &MountSpec| {
+        matches!(command, MountCmd::Mount(startup) if same_place(startup, spec))
+    };
     let mut changes = Vec::new();
     for drive in 0..DRIVE_SLOTS {
         let (before, now) = (saved.drives.get(&drive), current.get(&drive));
         match now {
             _ if before == now => {}
+            // A startup command empties it again anyway.
+            None if drive == DRIVE_C && startup.contains(&MountCmd::Unmount(drive)) => {}
             None => changes.push((drive, None)),
             // A startup command mounts it again anyway.
-            Some(spec) if before.is_none() && startup.iter().any(|s| same_place(s, spec)) => {}
-            Some(spec) => changes.push((drive, Some(spec.clone()))),
+            Some(spec) if before.is_none() && startup.iter().any(|s| mounts(s, spec)) => {}
+            Some(spec) => changes.push((drive, Some(from_anywhere(spec)))),
         }
     }
     changes
+}
+
+/// `spec` with whole paths: those of `-d` and of the C: that a start
+/// without one has are from the current folder, and the file's are from
+/// its own.
+fn from_anywhere(spec: &MountSpec) -> MountSpec {
+    let mut spec = spec.clone();
+    let opts = &mut spec.opts;
+    for path in std::iter::once(&mut spec.path).chain(&mut opts.more_images).chain(&mut opts.overlay) {
+        // `./` too: `absolute` leaves out what isn't needed.
+        if path.is_relative()
+            && let Ok(whole) = std::path::absolute(&path)
+        {
+            *path = whole;
+        }
+    }
+    spec
 }
 
 /// Save every setting, and the drives that changed since the file was read
@@ -463,6 +493,37 @@ mod tests {
         }
         assert_eq!(startup_mount_drives(&cpu, &saved), [5]);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The C: that a start without one has is the current folder, given as
+    /// a relative path. As D: it is saved by its whole path, since the
+    /// file's paths are from the file's folder, and C: as empty, unless
+    /// `[autoexec]` empties it.
+    #[test]
+    fn c_moved_to_d_is_saved_as_the_folder_it_is() {
+        // A folder of the repository, which isn't written to.
+        let whole = std::path::absolute("src").unwrap();
+        let mut cpu = Cpu::new("src".into());
+        let mut saved = Saved {
+            file: None,
+            launcher: None,
+            own_title: None,
+            title: None,
+            known_good: None,
+            almanac: None,
+            autoexec: Vec::new(),
+            foreign: false,
+            settings: Settings::default(),
+            drives: mounted_drives(&cpu),
+        };
+        cpu.bus.remount_drive(2, 3).unwrap();
+        let changes = drive_changes(&cpu, &saved);
+        let drives: Vec<_> =
+            changes.iter().map(|(d, spec)| (*d, spec.as_ref().map(|s| s.path.clone()))).collect();
+        assert_eq!(drives, [(2, None), (3, Some(whole))]);
+        saved.autoexec = vec!["MOUNT -u C".to_string()];
+        let changes = drive_changes(&cpu, &saved);
+        assert_eq!(changes.iter().map(|(d, _)| *d).collect::<Vec<_>>(), [3]);
     }
 
     /// A long folder leaves the drive's letter in the box's one line.

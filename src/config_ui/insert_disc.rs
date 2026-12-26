@@ -102,6 +102,7 @@ impl ConfigUi {
         self.outside_box = None;
         self.suggest = None;
         self.confirm_launch = None;
+        self.pull = None;
         self.chooser = None;
         self.browser = None;
         self.popup = None;

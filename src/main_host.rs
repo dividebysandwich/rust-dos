@@ -1081,7 +1081,11 @@ impl Host for MainHost<'_, '_> {
     }
 
     fn unmount(&mut self, drive: u8) -> Result<(), String> {
-        self.cpu.bus.unmount_drive(drive)
+        rust_dos::command::unmount_in_window(self.cpu, drive)
+    }
+
+    fn remount(&mut self, from: u8, to: u8) -> Result<(), String> {
+        rust_dos::command::remount_in_window(self.cpu, from, to)
     }
 
     fn drives(&self) -> Vec<DriveInfo> {
