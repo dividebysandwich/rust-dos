@@ -3,7 +3,8 @@
 
 use crate::win16;
 
-use win16::{CODE, Code, program, run};
+use std::fs;
+use win16::{CODE, Code, program, program_named, run, run_with};
 
 const WING_RECOMMEND_DIB_FORMAT: u16 = 1002;
 const WING_CREATE_BITMAP: u16 = 1003;
@@ -339,4 +340,378 @@ fn wing_get_dib_pointer_writes_the_header() {
     code.emit(&[0xB0, 0x01]).exit_al();
     let (exit, log) = run("wing16_dib_pointer", program(&code, CODE));
     assert_eq!(exit, 1, "{log}");
+}
+
+/// On Windows 98 SE (fixtures/probe-win16-task-psp), a WinG bitmap that a
+/// task didn't delete keeps its selector and its pixels after the task
+/// ends, and 16 GlobalAllocs don't get the selector. It isn't a block of
+/// the global heap. DeleteObject frees it. That WinGGetDIBPointer then
+/// gives 0 is rust-dos's own choice (`wing_bits`).
+#[test]
+fn a_task_s_end_keeps_an_undeleted_wing_bitmap_selector_until_delete() {
+    const GLOBAL_LOCK: u16 = 18;
+    const GLOBAL_SIZE: u16 = 20;
+    const GLOBAL_HANDLE: u16 = 21;
+    const YIELD: u16 = 29;
+    const GET_MODULE_HANDLE: u16 = 47;
+    const WIN_EXEC: u16 = 166;
+    const DELETE_OBJECT: u16 = 69;
+
+    const BITS: u16 = INFO + 0x40;
+    const SEL: u16 = INFO + 0x60;
+    const HBM: u16 = INFO + 0x62;
+    const PATH: u16 = INFO + 0x80;
+    const GOT: u16 = INFO + 0xA0;
+
+    let mut child = Code::new();
+    let header: [u16; 24] = [
+        40, 0, 37, 0, 5, 0, 1, 8, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0,
+    ];
+    for (i, value) in header.into_iter().enumerate() {
+        set_word(&mut child, INFO + 2 * i as u16, value);
+    }
+    set_word(&mut child, BITS + 2, 0);
+    child
+        .push(0)
+        .emit(&[0x1E])
+        .push(INFO)
+        .emit(&[0x1E])
+        .push(BITS);
+    child.call("WING", WING_CREATE_BITMAP);
+    child.emit(&[0x8B, 0xF0]); // mov si,ax
+    child
+        .emit(&[0x0B, 0xC0, 0x75, 0x06]) // or ax,ax; jne over fail 2
+        .emit(&[0xB0, 2, 0xB4, 0x4C, 0xCD, 0x21]);
+    child
+        .emit(&[0x83, 0x3E, lo(BITS + 2), hi(BITS + 2), 0]) // cmp word [BITS+2],0
+        .emit(&[0x75, 0x06]) // jne over fail 3
+        .emit(&[0xB0, 3, 0xB4, 0x4C, 0xCD, 0x21]);
+    // Write sentinel pixels A5h 5Ah to bits[0..2].
+    child
+        .emit(&[0x8E, 0x06, lo(BITS + 2), hi(BITS + 2)]) // mov es,[BITS+2]
+        .emit(&[0x26, 0xC7, 0x06, 0x00, 0x00, 0xA5, 0x5A]); // mov word es:[0],5AA5h
+    child
+        .emit(&[0xA1, lo(BITS + 2), hi(BITS + 2)]) // mov ax,[BITS+2]
+        .emit(&[0xA3, lo(SEL), hi(SEL)]) // mov [SEL],ax
+        .emit(&[0x89, 0x36, lo(HBM), hi(HBM)]); // mov [HBM],si
+    for (i, word) in [0x554Fu16, 0x2E54, 0x4942, 0x004E].into_iter().enumerate() {
+        set_word(&mut child, PATH + 2 * i as u16, word);
+    }
+    child
+        .emit(&[0x31, 0xC9]) // xor cx,cx
+        .emit(&[0xBA, lo(PATH), hi(PATH)]) // mov dx,PATH
+        .emit(&[0xB4, 0x3C, 0xCD, 0x21]) // mov ah,3Ch; int 21h
+        .emit(&[0x73, 0x06]) // jnc over fail 4
+        .emit(&[0xB0, 4, 0xB4, 0x4C, 0xCD, 0x21]);
+    child
+        .emit(&[0x89, 0xC3]) // mov bx,ax
+        .emit(&[0xB9, 0x04, 0x00]) // mov cx,4
+        .emit(&[0xBA, lo(SEL), hi(SEL)]) // mov dx,SEL
+        .emit(&[0xB4, 0x40, 0xCD, 0x21]) // mov ah,40h; int 21h
+        .emit(&[0x73, 0x06]) // jnc over fail 5
+        .emit(&[0xB0, 5, 0xB4, 0x4C, 0xCD, 0x21]);
+    child
+        .emit(&[0xB4, 0x3E, 0xCD, 0x21]) // mov ah,3Eh; int 21h
+        .emit(&[0x73, 0x06]) // jnc over fail 6
+        .emit(&[0xB0, 6, 0xB4, 0x4C, 0xCD, 0x21]);
+    // Exit without calling DeleteObject(hbm).
+    child.emit(&[0xB0, 7]).exit_al();
+    let child = program_named("CHILD", &child, CODE);
+
+    let mut code = Code::new();
+    let path_at = code.here() + 2;
+    code.push_far(0).push(1).call("KERNEL", WIN_EXEC);
+    code.emit(&[0x3D, 0x20, 0x00, 0x73, 0x06]) // cmp ax,32; jae over fail 2
+        .emit(&[0xB0, 2, 0xB4, 0x4C, 0xCD, 0x21]);
+    let wait = code.here();
+    let name_at = code.here() + 2;
+    code.push_far(0).call("KERNEL", GET_MODULE_HANDLE).emit(&[
+        0x0B, 0xC0, // or ax,ax
+        0x74, 0x07, // jz over call Yield + jmp wait
+    ]);
+    code.call("KERNEL", YIELD);
+    let back = wait.wrapping_sub(code.here() + 2) as u8;
+    code.emit(&[0xEB, back]); // jmp wait
+    for (i, word) in [0x554Fu16, 0x2E54, 0x4942, 0x004E].into_iter().enumerate() {
+        set_word(&mut code, PATH + 2 * i as u16, word);
+    }
+    code.emit(&[0xB8, 0x00, 0x3D]) // mov ax,3D00h
+        .emit(&[0xBA, lo(PATH), hi(PATH)]) // mov dx,PATH
+        .emit(&[0xCD, 0x21]) // int 21h
+        .emit(&[0x73, 0x06]) // jnc over fail 3
+        .emit(&[0xB0, 3, 0xB4, 0x4C, 0xCD, 0x21]);
+    code.emit(&[0x89, 0xC3]) // mov bx,ax
+        .emit(&[0xB9, 0x04, 0x00]) // mov cx,4
+        .emit(&[0xBA, lo(SEL), hi(SEL)]) // mov dx,SEL
+        .emit(&[0xB4, 0x3F, 0xCD, 0x21]) // mov ah,3Fh; int 21h
+        .emit(&[0x73, 0x06]) // jnc over fail 4
+        .emit(&[0xB0, 4, 0xB4, 0x4C, 0xCD, 0x21]);
+    code.emit(&[0x3D, 0x04, 0x00]); // cmp ax,4
+    or_fail(&mut code, 4);
+    code.emit(&[0xB4, 0x3E, 0xCD, 0x21]) // mov ah,3Eh; int 21h
+        .emit(&[0x73, 0x06]) // jnc over fail 5
+        .emit(&[0xB0, 5, 0xB4, 0x4C, 0xCD, 0x21]);
+    // 1. Claim 16 dummy blocks; none may reuse the child's WinG selector.
+    code.emit(&[0xBF, 0x10, 0x00]); // mov di,16
+    let pad_loop = code.here();
+    code.push(0).push(0).push(32).call("KERNEL", GLOBAL_ALLOC);
+    code.emit(&[0x0B, 0xC0, 0x75, 0x06, 0xB0, 6, 0xB4, 0x4C, 0xCD, 0x21]);
+    code.emit(&[0x3B, 0x06, lo(SEL), hi(SEL)]) // cmp ax,[SEL]
+        .emit(&[0x75, 0x06]) // jne over fail 7
+        .emit(&[0xB0, 7, 0xB4, 0x4C, 0xCD, 0x21]);
+    code.emit(&[0x4F]); // dec di
+    let back_pad = pad_loop.wrapping_sub(code.here() + 2) as u8;
+    code.emit(&[0x75, back_pad]); // jnz pad_loop
+    // 2. GetObject(hbm, 14, &got) returns the same selector in bmBits.
+    code.emit(&[0xFF, 0x36, lo(HBM), hi(HBM)])
+        .push(14)
+        .emit(&[0x1E])
+        .push(GOT);
+    code.call("GDI", GET_OBJECT);
+    code.emit(&[0x3D, 14, 0]);
+    or_fail(&mut code, 8);
+    code.emit(&[0xA1, lo(GOT + 12), hi(GOT + 12)])
+        .emit(&[0x3B, 0x06, lo(SEL), hi(SEL)]);
+    or_fail(&mut code, 9);
+    // 3. WinGGetDIBPointer(hbm, NULL) gives the exact same selector:0 and pixels.
+    code.emit(&[0xFF, 0x36, lo(HBM), hi(HBM)]).push(0).push(0);
+    code.call("WING", WING_GET_DIB_POINTER);
+    code.emit(&[0x0B, 0xC0]); // or ax,ax (offset must be 0)
+    or_fail(&mut code, 10);
+    code.emit(&[0x3B, 0x16, lo(SEL), hi(SEL)]); // cmp dx,[SEL]
+    or_fail(&mut code, 11);
+    code.emit(&[0x8E, 0xC2]) // mov es,dx
+        .emit(&[0x26, 0x81, 0x3E, 0x00, 0x00, 0xA5, 0x5A]); // cmp word es:[0],5AA5h
+    or_fail(&mut code, 12);
+    // 4. The selector isn't a block of the global heap.
+    code.emit(&[0xFF, 0x36, lo(SEL), hi(SEL)]); // push word [SEL]
+    code.call("KERNEL", GLOBAL_SIZE);
+    code.emit(&[0x0B, 0xC2]); // or ax,dx
+    or_fail(&mut code, 14);
+    code.emit(&[0xFF, 0x36, lo(SEL), hi(SEL)]); // push word [SEL]
+    code.call("KERNEL", GLOBAL_HANDLE);
+    code.emit(&[0x0B, 0xC2]); // or ax,dx
+    or_fail(&mut code, 15);
+    code.emit(&[0xFF, 0x36, lo(SEL), hi(SEL)]); // push word [SEL]
+    code.call("KERNEL", GLOBAL_LOCK); // the selector itself
+    code.emit(&[0x3B, 0x16, lo(SEL), hi(SEL)]); // cmp dx,[SEL]
+    or_fail(&mut code, 18);
+    // 5. DeleteObject frees the selector and invalidates WinGGetDIBPointer.
+    code.emit(&[0xFF, 0x36, lo(HBM), hi(HBM)]); // push word [HBM]
+    code.call("GDI", DELETE_OBJECT);
+    code.emit(&[0x0B, 0xC0, 0x75, 0x06]) // or ax,ax; jne over fail 13
+        .emit(&[0xB0, 13, 0xB4, 0x4C, 0xCD, 0x21]);
+    code.emit(&[0x0F, 0x00, 0x26, lo(SEL), hi(SEL)]) // verr [SEL]
+        .emit(&[0x75, 0x06]) // jne over fail 17
+        .emit(&[0xB0, 17, 0xB4, 0x4C, 0xCD, 0x21]);
+    code.emit(&[0xFF, 0x36, lo(HBM), hi(HBM)]).push(0).push(0);
+    code.call("WING", WING_GET_DIB_POINTER);
+    code.emit(&[0x0B, 0xC2]); // or ax,dx
+    or_fail(&mut code, 16);
+    code.emit(&[0xB0, 0x01]).exit_al();
+    let child_path = code.here();
+    code.emit(b"C:\\CHILD.EXE\0");
+    let child_name = code.here();
+    code.emit(b"CHILD\0");
+    code.patch(path_at, child_path);
+    code.patch(name_at, child_name);
+
+    let (exit, log) = run_with("wing16_task_end", program(&code, CODE), |_, base| {
+        fs::write(base.join("CHILD.EXE"), child).unwrap();
+    });
+    assert_eq!(exit, 1, "{log}");
+    assert!(
+        log.lines()
+            .any(|l| l.starts_with("[W16] Task") && l.contains("ended with exit code 7")),
+        "{log}"
+    );
+}
+
+/// A WinG bitmap that a task didn't delete keeps its selector and its
+/// pixels until DeleteObject, when the task's end unloads WING.DLL too:
+/// here nothing else has it loaded. On Windows 98 SE
+/// (fixtures/probe-win16-task-psp) they stay after the task ended and the
+/// parent then unloaded WING.DLL.
+#[test]
+fn wing_unload_keeps_an_undeleted_wing_bitmap_selector_until_delete() {
+    const GLOBAL_SIZE: u16 = 20;
+    const GLOBAL_HANDLE: u16 = 21;
+    const YIELD: u16 = 29;
+    const GET_MODULE_HANDLE: u16 = 47;
+    const WIN_EXEC: u16 = 166;
+    const DELETE_OBJECT: u16 = 69;
+
+    const BITS: u16 = INFO + 0x40;
+    const SEL: u16 = INFO + 0x60;
+    const HBM: u16 = INFO + 0x62;
+    const PATH: u16 = INFO + 0x80;
+    const GOT: u16 = INFO + 0xA0;
+
+    let mut child = Code::new();
+    let header: [u16; 24] = [
+        40, 0, 19, 0, 3, 0, 1, 8, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0,
+    ];
+    for (i, value) in header.into_iter().enumerate() {
+        set_word(&mut child, INFO + 2 * i as u16, value);
+    }
+    set_word(&mut child, BITS + 2, 0);
+    child
+        .push(0)
+        .emit(&[0x1E])
+        .push(INFO)
+        .emit(&[0x1E])
+        .push(BITS);
+    child.call("WING", WING_CREATE_BITMAP);
+    child.emit(&[0x8B, 0xF0]); // mov si,ax
+    child
+        .emit(&[0x0B, 0xC0, 0x75, 0x06]) // or ax,ax; jne over fail 2
+        .emit(&[0xB0, 2, 0xB4, 0x4C, 0xCD, 0x21]);
+    child
+        .emit(&[0x83, 0x3E, lo(BITS + 2), hi(BITS + 2), 0]) // cmp word [BITS+2],0
+        .emit(&[0x75, 0x06]) // jne over fail 3
+        .emit(&[0xB0, 3, 0xB4, 0x4C, 0xCD, 0x21]);
+    // Write sentinel pixels DE AD BE EF to bits[0..4].
+    child
+        .emit(&[0x8E, 0x06, lo(BITS + 2), hi(BITS + 2)]) // mov es,[BITS+2]
+        .emit(&[0x26, 0xC7, 0x06, 0x00, 0x00, 0xDE, 0xAD]) // mov word es:[0],ADDEh
+        .emit(&[0x26, 0xC7, 0x06, 0x02, 0x00, 0xBE, 0xEF]); // mov word es:[2],EFBEh
+    child
+        .emit(&[0xA1, lo(BITS + 2), hi(BITS + 2)]) // mov ax,[BITS+2]
+        .emit(&[0xA3, lo(SEL), hi(SEL)]) // mov [SEL],ax
+        .emit(&[0x89, 0x36, lo(HBM), hi(HBM)]); // mov [HBM],si
+    for (i, word) in [0x554Fu16, 0x2E54, 0x4942, 0x004E].into_iter().enumerate() {
+        set_word(&mut child, PATH + 2 * i as u16, word);
+    }
+    child
+        .emit(&[0x31, 0xC9, 0xBA, lo(PATH), hi(PATH), 0xB4, 0x3C, 0xCD, 0x21])
+        .emit(&[0x73, 0x06, 0xB0, 4, 0xB4, 0x4C, 0xCD, 0x21]);
+    child
+        .emit(&[
+            0x89,
+            0xC3,
+            0xB9,
+            0x04,
+            0x00,
+            0xBA,
+            lo(SEL),
+            hi(SEL),
+            0xB4,
+            0x40,
+            0xCD,
+            0x21,
+        ])
+        .emit(&[0x73, 0x06, 0xB0, 5, 0xB4, 0x4C, 0xCD, 0x21]);
+    child
+        .emit(&[0xB4, 0x3E, 0xCD, 0x21])
+        .emit(&[0x73, 0x06, 0xB0, 6, 0xB4, 0x4C, 0xCD, 0x21]);
+    child.emit(&[0xB0, 7]).exit_al();
+    let child = program_named("CHILD", &child, CODE);
+
+    // Parent intentionally does NOT import WING so child exit unloads WING.
+    let mut code = Code::new();
+    let path_at = code.here() + 2;
+    code.push_far(0).push(1).call("KERNEL", WIN_EXEC);
+    code.emit(&[
+        0x3D, 0x20, 0x00, 0x73, 0x06, 0xB0, 2, 0xB4, 0x4C, 0xCD, 0x21,
+    ]);
+    let wait = code.here();
+    let name_at = code.here() + 2;
+    code.push_far(0)
+        .call("KERNEL", GET_MODULE_HANDLE)
+        .emit(&[0x0B, 0xC0, 0x74, 0x07]);
+    code.call("KERNEL", YIELD);
+    let back = wait.wrapping_sub(code.here() + 2) as u8;
+    code.emit(&[0xEB, back]);
+    // Confirm WING has unloaded.
+    let wing_name_at = code.here() + 2;
+    code.push_far(0).call("KERNEL", GET_MODULE_HANDLE);
+    code.emit(&[0x0B, 0xC0]);
+    or_fail(&mut code, 3);
+    for (i, word) in [0x554Fu16, 0x2E54, 0x4942, 0x004E].into_iter().enumerate() {
+        set_word(&mut code, PATH + 2 * i as u16, word);
+    }
+    code.emit(&[0xB8, 0x00, 0x3D, 0xBA, lo(PATH), hi(PATH), 0xCD, 0x21])
+        .emit(&[0x73, 0x06, 0xB0, 4, 0xB4, 0x4C, 0xCD, 0x21]);
+    code.emit(&[
+        0x89,
+        0xC3,
+        0xB9,
+        0x04,
+        0x00,
+        0xBA,
+        lo(SEL),
+        hi(SEL),
+        0xB4,
+        0x3F,
+        0xCD,
+        0x21,
+    ])
+    .emit(&[0x73, 0x06, 0xB0, 5, 0xB4, 0x4C, 0xCD, 0x21]);
+    code.emit(&[0x3D, 0x04, 0x00]);
+    or_fail(&mut code, 5);
+    code.emit(&[0xB4, 0x3E, 0xCD, 0x21])
+        .emit(&[0x73, 0x06, 0xB0, 6, 0xB4, 0x4C, 0xCD, 0x21]);
+    // Claim 16 dummy blocks; none may reuse the unloaded WING bitmap's selector.
+    code.emit(&[0xBF, 0x10, 0x00]); // mov di,16
+    let pad_loop = code.here();
+    code.push(0).push(0).push(32).call("KERNEL", GLOBAL_ALLOC);
+    code.emit(&[0x0B, 0xC0, 0x75, 0x06, 0xB0, 7, 0xB4, 0x4C, 0xCD, 0x21]);
+    code.emit(&[0x3B, 0x06, lo(SEL), hi(SEL)])
+        .emit(&[0x75, 0x06, 0xB0, 8, 0xB4, 0x4C, 0xCD, 0x21]);
+    code.emit(&[0x4F]);
+    let back_pad = pad_loop.wrapping_sub(code.here() + 2) as u8;
+    code.emit(&[0x75, back_pad]);
+    // GetObject still returns the same selector in bmBits.
+    code.emit(&[0xFF, 0x36, lo(HBM), hi(HBM)])
+        .push(14)
+        .emit(&[0x1E])
+        .push(GOT);
+    code.call("GDI", GET_OBJECT);
+    code.emit(&[0x3D, 14, 0]);
+    or_fail(&mut code, 9);
+    code.emit(&[0xA1, lo(GOT + 12), hi(GOT + 12)])
+        .emit(&[0x3B, 0x06, lo(SEL), hi(SEL)]);
+    or_fail(&mut code, 10);
+    // Direct read via SEL still returns DE AD BE EF.
+    code.emit(&[0x8E, 0x06, lo(SEL), hi(SEL)]) // mov es,[SEL]
+        .emit(&[0x26, 0x81, 0x3E, 0x00, 0x00, 0xDE, 0xAD]);
+    or_fail(&mut code, 11);
+    code.emit(&[0x26, 0x81, 0x3E, 0x02, 0x00, 0xBE, 0xEF]);
+    or_fail(&mut code, 12);
+    // The selector isn't a block of the global heap.
+    code.emit(&[0xFF, 0x36, lo(SEL), hi(SEL)])
+        .call("KERNEL", GLOBAL_SIZE);
+    code.emit(&[0x0B, 0xC2]);
+    or_fail(&mut code, 14);
+    code.emit(&[0xFF, 0x36, lo(SEL), hi(SEL)])
+        .call("KERNEL", GLOBAL_HANDLE);
+    code.emit(&[0x0B, 0xC2]);
+    or_fail(&mut code, 15);
+    // DeleteObject frees the selector.
+    code.emit(&[0xFF, 0x36, lo(HBM), hi(HBM)])
+        .call("GDI", DELETE_OBJECT);
+    code.emit(&[0x0B, 0xC0, 0x75, 0x06, 0xB0, 13, 0xB4, 0x4C, 0xCD, 0x21]);
+    code.emit(&[0x0F, 0x00, 0x26, lo(SEL), hi(SEL)]) // verr [SEL]
+        .emit(&[0x75, 0x06]) // jne over fail 17
+        .emit(&[0xB0, 17, 0xB4, 0x4C, 0xCD, 0x21]);
+    code.emit(&[0xB0, 0x01]).exit_al();
+    let child_path = code.here();
+    code.emit(b"C:\\CHILD.EXE\0");
+    let child_name = code.here();
+    code.emit(b"CHILD\0");
+    let wing_name = code.here();
+    code.emit(b"WING\0");
+    code.patch(path_at, child_path);
+    code.patch(name_at, child_name);
+    code.patch(wing_name_at, wing_name);
+
+    let (exit, log) = run_with("wing16_unload", program(&code, CODE), |_, base| {
+        fs::write(base.join("CHILD.EXE"), child).unwrap();
+    });
+    assert_eq!(exit, 1, "{log}");
+    assert!(
+        log.lines()
+            .any(|l| l.starts_with("[W16] Task") && l.contains("ended with exit code 7")),
+        "{log}"
+    );
 }
