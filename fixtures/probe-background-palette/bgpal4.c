@@ -131,6 +131,48 @@ static void gone(BYTE f)
     DeleteObject(a);
 }
 
+/* Two palettes behind have the same colours, and the first one goes. */
+static void shared(void)
+{
+    HPALETTE a, b, c, d;
+    a = begin("two behind with the same colours, the first deleted", 100, 0);
+    b = make(50, 0x77, 0, 0);
+    c = make(50, 0x77, 0, 0);
+    d = make(120, 0x33, 0, 0);
+    step("first, behind", 'w', owner, b, 50, 0);
+    step("second, behind", 'w', other, c, 50, 0);
+    DeleteObject(b);
+    step("old, front again", 'w', dialog, a, 100, 0);
+    step("third, behind", 'w', owner, d, 120, 0);
+    look("second", other, c, 50);
+    step("second again", 'w', other, c, 50, 0);
+    DeleteObject(a);
+    DeleteObject(c);
+    DeleteObject(d);
+}
+
+/* One goes that was behind: with which flags do the windows hear of it when
+   the one in front is realized again? With `before`, that one is realized
+   once more before the deletion, so it is the last one realized. */
+static void told(BYTE front_flags, BYTE behind_flags, int before)
+{
+    char buf[80];
+    HPALETTE a, b, c;
+    wsprintfA(buf, "%s behind with flags %d", before ? "last in front," : "gone,",
+              behind_flags);
+    a = begin(buf, 100, front_flags);
+    b = make(50, 0x77, behind_flags, 0);
+    c = make(50, 0x33, behind_flags, 0);
+    step("new, behind", 'w', owner, b, 50, 0);
+    if (before)
+        step("old, front again", 'w', dialog, a, 100, 0);
+    DeleteObject(b);
+    step("old, front again", 'w', dialog, a, 100, 0);
+    step("third, behind", 'w', owner, c, 50, 0);
+    DeleteObject(a);
+    DeleteObject(c);
+}
+
 /* Entries with PC_EXPLICIT, in front and behind: the colours of a DIB. */
 static void explicits(void)
 {
@@ -212,6 +254,14 @@ void __stdcall start(void)
     again(0);
     gone(5);
     gone(0);
+    shared();
+    told(0, 1, 0);
+    told(1, 0, 0);
+    told(0, 4, 0);
+    told(4, 4, 0);
+    told(1, 1, 0);
+    told(0, 0, 1);
+    told(5, 5, 1);
     explicits();
     deep(5);
     deep(0);

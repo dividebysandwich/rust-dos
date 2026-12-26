@@ -23,23 +23,23 @@ a memory DC has it, then another is selected, flags 5
   its type 0005
   new, behind (0bea): realize 0, changed 0 by none
     system 10-245=11:0 (1)
-  third, behind (0c12): realize 0, changed 0 by none
+  third, behind (0bfe): realize 0, changed 0 by none
     system 10-245=11:0 (1)
 a window's DC has it, then another is selected, flags 5
   old, front (0bea): realize 236, changed 3 by owner
     system 10-245=11:0 (1)
-  filler 0c12
+  filler 0bfe
   DeleteObject 0001
   its type 0005
   deselected 0bea
   its type 0005
   its type 0005
-  new, behind (0c12): realize 0, changed 0 by none
+  new, behind (0bfe): realize 0, changed 0 by none
     system 10-245=11:0 (1)
   third, behind (0c02): realize 0, changed 0 by none
     system 10-245=11:0 (1)
 a memory DC's saved state has it, then DeleteDC, flags 5
-  old, front (0c12): realize 236, changed 3 by owner
+  old, front (0bfe): realize 236, changed 3 by owner
     system 10-245=11:0 (1)
   filler 0c02
   DeleteObject 0001
@@ -270,25 +270,129 @@ deleted behind, the one in front realized again, flags 0
     system 10-109=11:0 110-159=77:0 160-245=ee:150 (3)
   old, front again (0c22): realize 0, changed 0 by none
     system 10-109=11:0 110-159=77:0 160-245=ee:150 (3)
-explicit entries, flags 0
+two behind with the same colours, the first deleted, flags 0
   old, front (08a2): realize 100, changed 3 by owner
     system 10-109=11:0 110-245=ee:100 (2)
   filler 0c22
-  explicit, behind (0c22): realize 255, changed 0 by none
-    system 10-109=11:0 110-245=ee:100 (2)
-  static colours ffffff@255 0000ff@255 000000@0 c0c0c0@192 fefefe@254 0101fe@254 5a7703@3 5a3303@3
-  explicit, front (0c22): realize 0, changed 0 by none
-    system 10-109=11:0 110-245=ee:100 (2)
-  static colours ffffff@255 0000ff@255 000000@0 c0c0c0@192 fefefe@254 0101fe@254 5a7703@3 5a3303@3
+  first, behind (0c22): realize 50, changed 0 by none
+    system 10-109=11:0 110-159=77:0 160-245=ee:150 (3)
+  second, behind (0c16): realize 50, changed 0 by none
+    system 10-109=11:0 110-159=77:0 160-245=ee:150 (3)
   old, front again (08a2): realize 0, changed 0 by none
+    system 10-109=11:0 110-159=77:0 160-245=ee:150 (3)
+  third, behind (09ce): realize 120, changed 0 by none
+    system 10-109=11:0 110-159=77:0 160-245=33:0 (3)
+  second
+    dibpal 0-49@110 (1)
+    dibrgb 0-49@110 (1)
+    pixel  0-49@10 (1)
+    brush  0-49@160 (1)
+    nearest 0:5a7700/808000 12:5a770c/808000 24:5a7718/808000 36:5a7724/808000 48:5a7730/808000
+    palrgb 0-49@160 (1)
+    pen    0-49@160 (1)
+    textbk 0-49@160 (1)
+    text   0-49@160 (1)
+    dib24  0-0@114 1-1@114 2-2@114 3-3@114 4-4@114 5-5@114 6-6@114 7-7@114 8-8@122 9-9@122 10-10@122 11-11@122 (50)
+    diboff 0-49@110 (1)
+    blt    0-49@160 (1)
+    nearest in a memory DC 5a7731
+    nearest palrgb 5a7731/5a7731 past the end 5a7700
+    ddb    0-49@10 (1)
+  second again (0c16): realize 0, changed 0 by none
+    system 10-109=11:0 110-159=77:0 160-245=33:0 (3)
+gone, behind with flags 1, flags 0
+  old, front (0c16): realize 100, changed 3 by owner
     system 10-109=11:0 110-245=ee:100 (2)
-  half explicit, behind (0c22): realize 200, changed 0 by none
+  filler 09ce
+  new, behind (09ce): realize 50, changed 0 by none
+    system 10-109=11:0 110-159=77:0 160-245=ee:150 (3)
+  old, front again (0c16): realize 0, changed 0 by none
+    system 10-109=11:0 110-159=77:0 160-245=ee:150 (3)
+  third, behind (08a2): realize 50, changed 0 by none
+    system 10-109=11:0 110-159=33:0 160-245=ee:150 (3)
+gone, behind with flags 0, flags 1
+  old, front (0c16): realize 100, changed 3 by owner
+    system 10-109=11:0 110-245=ee:100 (2)
+  filler 08a2
+  new, behind (08a2): realize 50, changed 0 by none
+    system 10-109=11:0 110-159=77:0 160-245=ee:150 (3)
+  old, front again (0c16): realize 0, changed 3 by dialog
+    system 10-109=11:0 110-159=77:0 160-245=ee:150 (3)
+  third, behind (09ce): realize 50, changed 0 by none
+    system 10-109=11:0 110-159=33:0 160-245=ee:150 (3)
+gone, behind with flags 4, flags 0
+  old, front (0c16): realize 100, changed 3 by owner
+    system 10-109=11:0 110-245=ee:100 (2)
+  filler 09ce
+  new, behind (09ce): realize 50, changed 0 by none
+    system 10-109=11:0 110-159=77:0 160-245=ee:150 (3)
+  old, front again (0c16): realize 0, changed 0 by none
+    system 10-109=11:0 110-159=77:0 160-245=ee:150 (3)
+  third, behind (08a2): realize 50, changed 0 by none
+    system 10-109=11:0 110-159=33:0 160-245=ee:150 (3)
+gone, behind with flags 4, flags 4
+  old, front (0c16): realize 100, changed 3 by owner
+    system 10-109=11:0 110-245=ee:100 (2)
+  filler 08a2
+  new, behind (08a2): realize 50, changed 0 by none
+    system 10-109=11:0 110-159=77:0 160-245=ee:150 (3)
+  old, front again (0c16): realize 0, changed 0 by none
+    system 10-109=11:0 110-159=77:0 160-245=ee:150 (3)
+  third, behind (09ce): realize 50, changed 0 by none
+    system 10-109=11:0 110-159=33:0 160-245=ee:150 (3)
+gone, behind with flags 1, flags 1
+  old, front (0c16): realize 100, changed 3 by owner
+    system 10-109=11:0 110-245=ee:100 (2)
+  filler 09ce
+  new, behind (09ce): realize 50, changed 0 by none
+    system 10-109=11:0 110-159=77:0 160-245=ee:150 (3)
+  old, front again (0c16): realize 0, changed 3 by dialog
+    system 10-109=11:0 110-159=77:0 160-245=ee:150 (3)
+  third, behind (08a2): realize 50, changed 0 by none
+    system 10-109=11:0 110-159=33:0 160-245=ee:150 (3)
+last in front, behind with flags 0, flags 0
+  old, front (0c16): realize 100, changed 3 by owner
+    system 10-109=11:0 110-245=ee:100 (2)
+  filler 08a2
+  new, behind (08a2): realize 50, changed 0 by none
+    system 10-109=11:0 110-159=77:0 160-245=ee:150 (3)
+  old, front again (0c16): realize 0, changed 0 by none
+    system 10-109=11:0 110-159=77:0 160-245=ee:150 (3)
+  old, front again (0c16): realize 0, changed 0 by none
+    system 10-109=11:0 110-159=77:0 160-245=ee:150 (3)
+  third, behind (09ce): realize 50, changed 0 by none
+    system 10-109=11:0 110-159=77:0 160-209=33:0 210-245=ee:200 (4)
+last in front, behind with flags 5, flags 5
+  old, front (0c16): realize 100, changed 3 by owner
+    system 10-109=11:0 110-245=ee:100 (2)
+  filler 09ce
+  new, behind (09ce): realize 50, changed 0 by none
+    system 10-109=11:0 110-159=77:0 160-245=ee:150 (3)
+  old, front again (0c16): realize 0, changed 0 by none
+    system 10-109=11:0 110-159=77:0 160-245=ee:150 (3)
+  old, front again (0c16): realize 0, changed 0 by none
+    system 10-109=11:0 110-159=77:0 160-245=ee:150 (3)
+  third, behind (08a2): realize 50, changed 0 by none
+    system 10-109=11:0 110-159=77:0 160-209=33:0 210-245=ee:200 (4)
+explicit entries, flags 0
+  old, front (0c16): realize 100, changed 3 by owner
+    system 10-109=11:0 110-245=ee:100 (2)
+  filler 08a2
+  explicit, behind (08a2): realize 255, changed 0 by none
+    system 10-109=11:0 110-245=ee:100 (2)
+  static colours ffffff@255 0000ff@255 000000@0 c0c0c0@192 fefefe@254 0101fe@254 5a7703@3 5a3303@3
+  explicit, front (08a2): realize 0, changed 0 by none
+    system 10-109=11:0 110-245=ee:100 (2)
+  static colours ffffff@255 0000ff@255 000000@0 c0c0c0@192 fefefe@254 0101fe@254 5a7703@3 5a3303@3
+  old, front again (0c16): realize 0, changed 0 by none
+    system 10-109=11:0 110-245=ee:100 (2)
+  half explicit, behind (08a2): realize 200, changed 0 by none
     system 10-109=11:0 110-209=77:0 210-245=ee:200 (3)
   static colours ffffff@209 0000ff@199 000000@100 c0c0c0@209 fefefe@209 0101fe@199 5a7703@113 5a3303@113
 deleted, 16 bits and back, until its handle comes, flags 5
-  old, front (08a2): realize 236, changed 3 by owner
+  old, front (0c16): realize 236, changed 3 by owner
     system 10-245=11:0 (1)
-  filler 0c22
+  filler 08a2
   mode 640x480x16: 0
   mode 640x480x8: 0
   palettes made 0040

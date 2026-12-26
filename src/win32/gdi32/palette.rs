@@ -1334,6 +1334,33 @@ fn show_behind(
     screen
 }
 
+/// The primary palette is realized with nothing changed: the entries that
+/// deleted palettes left are free again, but for those a palette behind still
+/// shares. Whether there were any: the windows get WM_PALETTECHANGED for them
+/// if the primary palette has a PC_RESERVED entry, whatever the deleted ones
+/// had (Windows 98 SE, fixtures/probe-background-palette, "deleted behind",
+/// "two behind with the same colours" and "gone, behind with flags").
+fn free_deleted(state: &mut super::State) -> bool {
+    let mut kept = [false; 256];
+    for o in state.objects.iter().flatten() {
+        if let Kind::Palette { palette } = &o.kind
+            && *palette.placed
+        {
+            palette.screen.iter().for_each(|&i| kept[i as usize] = true);
+        }
+    }
+    state.system_owner.resize(256, 0);
+    let mut freed = false;
+    for (i, used) in state.system_use.iter_mut().enumerate() {
+        let left = !matches!(*used, USE_FREE | USE_STATIC) && state.system_owner[i] == 0;
+        if left && !kept[i] {
+            *used = USE_FREE;
+            freed = true;
+        }
+    }
+    freed
+}
+
 /// Realize the palette `hpal`, as `realize` does a DC's. With `collapse`,
 /// its entries of the same color share one (`map_entries`).
 fn realize_handle(cpu: &mut Cpu, hpal: u32, collapse: bool) -> (u32, bool) {
@@ -1353,23 +1380,13 @@ fn realize_handle(cpu: &mut Cpu, hpal: u32, collapse: bool) -> (u32, bool) {
     }
     state.last_realized = hpal;
     // Nothing changed since it was realized. In front too that leaves the
-    // palettes behind their entries, and frees those of deleted ones; the
-    // windows are told when some of these were PC_RESERVED (Windows 98 SE,
-    // fixtures/probe-background-palette, "the one in front realized again"
-    // and "deleted behind, the one in front realized again").
+    // palettes behind their entries (Windows 98 SE,
+    // fixtures/probe-background-palette, "the one in front realized again").
     let primary = hpal == state.primary_palette;
     if kept && *palette.placed && (!primary || palette.screen.0 == palette.mapping) {
-        let mut told = false;
-        if primary {
-            state.system_owner.resize(256, 0);
-            for (used, &owner) in state.system_use.iter_mut().zip(&state.system_owner) {
-                if owner == 0 && *used != USE_STATIC {
-                    told |= *used == USE_RESERVED;
-                    *used = USE_FREE;
-                }
-            }
-        }
-        return (0, told);
+        let freed = primary && free_deleted(state);
+        let reserved = palette.entries.iter().any(|e| e[3] & PC_RESERVED != 0);
+        return (0, freed && reserved);
     }
     let mut uses = std::mem::take(&mut state.system_use);
     let mut owners = std::mem::take(&mut state.system_owner);
@@ -1460,8 +1477,9 @@ fn realize_handle(cpu: &mut Cpu, hpal: u32, collapse: bool) -> (u32, bool) {
 /// RealizePalette(hdc): how many entries of its palette moved on the
 /// screen (see the module's comment). On a screen without a palette, none.
 /// When the primary palette moved entries or changed colors in a window's
-/// DC, the top-level windows get WM_PALETTECHANGED. The printer (print.rs),
-/// which has no palette, leaves the system palette as it is.
+/// DC, or freed those of a deleted palette (`free_deleted`), the top-level
+/// windows get WM_PALETTECHANGED. The printer (print.rs), which has no
+/// palette, leaves the system palette as it is.
 pub fn realize_palette(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let hdc = args[0];
     let Some(hwnd) = gdi(cpu).dc(hdc).map(|d| d.window()) else {
@@ -2450,16 +2468,42 @@ mod tests {
             };
             let front = make(cpu, colors(a_color, 0..100));
             realize_handle(cpu, hdc, front, true);
-            for _ in 0..6 {
-                let behind = make(cpu, colors(b_color, 0..50));
+            for i in 0..6 {
+                let picture = colors(b_color, 10 * i..10 * i + 50);
+                let behind = make(cpu, picture.clone());
                 select(cpu, hdc, behind);
                 assert_eq!(realize(cpu, hdc), (50, false), "flags {flags}");
-                assert_eq!(system_colors(cpu)[110..160], colors(b_color, 0..50));
+                assert_eq!(system_colors(cpu)[110..160], picture);
                 select(cpu, hdc, front);
                 super::super::delete_object(cpu, &[behind]);
                 assert_eq!(realize(cpu, hdc), (0, flags != 0), "flags {flags}");
             }
         }
+    }
+
+    /// Two palettes behind share their entries, and the one that took them is
+    /// deleted: the other one keeps them (the same probe, "two behind with the
+    /// same colours, the first deleted").
+    #[test]
+    fn a_palette_keeps_the_entries_it_shares_with_a_deleted_one() {
+        let (mut cpu, hdc) = palette_machine();
+        let cpu = &mut cpu;
+        let front = add(cpu, palette_of(&colors(a_color, 0..100)));
+        realize_handle(cpu, hdc, front, true);
+        let first = add(cpu, palette_of(&colors(b_color, 0..50)));
+        let second = add(cpu, palette_of(&colors(b_color, 0..50)));
+        for hpal in [first, second] {
+            select(cpu, hdc, hpal);
+            assert_eq!(realize(cpu, hdc), (50, false));
+        }
+        super::super::delete_object(cpu, &[first]);
+        select(cpu, hdc, front);
+        assert_eq!(realize(cpu, hdc), (0, false));
+        let third = add(cpu, palette_of(&colors(t_color, 0..60)));
+        select(cpu, hdc, third);
+        realize(cpu, hdc);
+        assert_eq!(system_colors(cpu)[110..160], colors(b_color, 0..50));
+        assert_eq!(system_colors(cpu)[160..220], colors(t_color, 0..60));
     }
 
     /// A blit from an 8-bit bitmap to a monochrome one sets the pixels

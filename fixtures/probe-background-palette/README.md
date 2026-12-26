@@ -128,9 +128,11 @@ What `bgpal3` and `bgpal4` add:
 - ResizePalette to fewer entries leaves both tables as they are.
 - Realizing the palette in front again without a change leaves those behind
   as they are: a third one gets other entries (`bgpal4`). It frees the
-  entries of palettes that were deleted, so any number of them can follow
-  each other behind. If those were PC_RESERVED the windows get
-  WM_PALETTECHANGED, though RealizePalette returns 0.
+  entries of palettes that were deleted, but for those another one behind
+  shares, so any number of them can follow each other behind. It frees none
+  if it was also the last one realized. The windows get WM_PALETTECHANGED
+  for the freed ones if the palette in front has PC_RESERVED entries,
+  whatever flags the deleted ones had, though RealizePalette returns 0.
 - A PC_EXPLICIT entry n behind counts as RGB(n, 0, 0) for a DIB's colours,
   as in front (`bgpal4`).
 - After a mode of 16 bits and back, none of 64 palettes got the old handle
@@ -154,4 +156,5 @@ The built-in Windows has both tables (`src/win32/gdi32/palette.rs`), and
 the unit tests there have the logs' numbers. It differs in this: only the
 next palette gets a deleted palette's handle, not another object, also after
 another 8-bit mode; a palette that was never realized draws with the
-nearest colours; and AnimatePalette behind shows at once.
+nearest colours; AnimatePalette behind shows at once; and with a palette in
+front, a DIB's colour can take a static colour too.
