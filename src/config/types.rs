@@ -411,6 +411,8 @@ impl Win32Fonts {
             Some(Self::Liberation)
         } else if s.is_empty() {
             None
+        } else if crate::frontend_dirs::split(s).is_some() {
+            Some(Self::Folder(expand_host_path(s, base_dir, home)))
         } else {
             Some(Self::Folder(match (s.strip_prefix("~/"), home) {
                 (Some(rest), Some(h)) => crate::mount::home_join(h, rest),

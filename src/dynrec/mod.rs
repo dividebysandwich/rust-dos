@@ -19,6 +19,8 @@ use crate::exec::At;
 #[cfg(dynrec)]
 mod block;
 #[cfg(dynrec)]
+mod cache;
+#[cfg(dynrec)]
 mod codemem;
 #[cfg(dynrec)]
 mod flags;
