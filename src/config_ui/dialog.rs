@@ -196,6 +196,9 @@ pub struct MountDialog {
     /// `cd_pregap`. That says what one disc holds, so it is kept as the
     /// drive's other images are, while the path stays as it was.
     pregap: Option<crate::diskio::CdPregap>,
+    /// The launch configuration over a game's archive (`-variant`), kept
+    /// while the path stays as it was.
+    variant: Option<String>,
     /// The mount it changes, and the kind of drive that made: the mount of
     /// an image needn't name it.
     current: Option<MountSpec>,
@@ -236,6 +239,7 @@ impl MountDialog {
             share: None,
             in_place: false,
             pregap: None,
+            variant: None,
             current: None,
             current_kind: Self::default_kind(drive),
         }
@@ -270,6 +274,7 @@ impl MountDialog {
             share: opts.share,
             in_place: opts.in_place,
             pregap: opts.pregap,
+            variant: opts.variant,
             current: info.mount.clone(),
             current_kind: info.kind,
         }
@@ -501,7 +506,7 @@ impl MountDialog {
                 share: self.share,
                 in_place: self.in_place && overlay.is_none(),
                 overlay,
-                variant: None,
+                variant: self.variant.clone().filter(|_| unchanged),
                 pregap: self.pregap.filter(|_| unchanged && self.kind == DriveKind::CdRom),
             },
         })
@@ -748,6 +753,21 @@ mod tests {
         assert_eq!(spec.opts.pregap, Some(CdPregap::Unreadable));
         d.path = TextField::new("/other.cue");
         assert_eq!(d.spec(Path::new("/"), None).unwrap().opts.pregap, None);
+    }
+
+    /// A game's archive with one of its launch configurations over it moves
+    /// with that, and another archive is mounted without it.
+    #[test]
+    fn a_launch_configuration_stays_with_its_archive() {
+        let mut info = drive(2, DriveKind::HardDisk);
+        info.mount.as_mut().unwrap().opts.variant = Some("MIDI".into());
+        let mut d = MountDialog::change(&info, &[], None);
+        d.step(Field::Drive, 1);
+        let spec = d.spec(Path::new("/"), None).unwrap();
+        assert!(spec.drive == 3 && d.only_moves(&spec));
+        assert_eq!(spec.opts.variant.as_deref(), Some("MIDI"));
+        d.path = TextField::new("/other.dosz");
+        assert_eq!(d.spec(Path::new("/"), None).unwrap().opts.variant, None);
     }
 
     #[test]

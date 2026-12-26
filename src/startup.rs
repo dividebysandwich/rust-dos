@@ -162,7 +162,7 @@ pub(crate) fn create_cpu(
         rust_dos::games::off_other_shares(&drives, std::slice::from_ref(dir))
     });
     set_up_c(&mut cpu, drive_c)?;
-    mount_other_drives(&mut cpu, config)?;
+    mount_other_drives(&mut cpu, config, args.dir.is_some())?;
     drop(off);
     // The log has it too, but a write that doesn't reach the image should
     // be told where the user sees it.
@@ -214,7 +214,13 @@ fn set_up_c(cpu: &mut Cpu, drive_c: &DriveC) -> Result<(), String> {
 /// wrong would otherwise start without the drive and end at once (Lands
 /// of Lore's LOLCD.EXE with exit code 1), with a line in the log alone
 /// to say why. A path that isn't there is told with the line to change.
-fn mount_other_drives(cpu: &mut Cpu, config: &config::Config) -> Result<(), String> {
+/// With C: from -d (`given_c`), the line of a drive that has the same image
+/// is left out: F2 writes one where the player gave that C: another letter.
+fn mount_other_drives(
+    cpu: &mut Cpu,
+    config: &config::Config,
+    given_c: bool,
+) -> Result<(), String> {
     let others: Vec<_> =
         config.drives.iter().filter(|s| s.drive != disk::DRIVE_C).cloned().collect();
     let file = config.source.clone().unwrap_or_else(|| PathBuf::from("the configuration"));
@@ -222,6 +228,11 @@ fn mount_other_drives(cpu: &mut Cpu, config: &config::Config) -> Result<(), Stri
     for spec in &others {
         let key = disk::drive_key(spec.drive);
         let path = spec.path.display();
+        if given_c && cpu.bus.disk.others_with(spec).contains(&disk::DRIVE_C) {
+            let warning = format!("drive {key}: is left out, as -d has {path} as C:");
+            cpu.bus.log_string(&format!("[CONFIG] Warning: {warning}"));
+            continue;
+        }
         cpu.bus
             .mount_drive(spec.drive, &spec.path, spec.opts.clone(), false)
             .map_err(|e| format!("Drive {}: can't be set up from {}: {}", key, path, e))?;
@@ -1194,7 +1205,7 @@ mod tests {
         let nothing = drive_c(&args(&[]), &config).unwrap();
         let mut cpu = crate::cpu::Cpu::new(nothing.root.clone());
         super::set_up_c(&mut cpu, &nothing).unwrap();
-        super::mount_other_drives(&mut cpu, &config).unwrap();
+        super::mount_other_drives(&mut cpu, &config, false).unwrap();
         let disk = &cpu.bus.disk;
         assert_eq!(disk.drive_kind(DRIVE_C), Some(DriveKind::Virtual));
         assert_eq!(disk.get_current_drive(), DRIVE_Z);
@@ -1202,8 +1213,33 @@ mod tests {
         // The box above the prompt says so.
         let (_, note) = rust_dos::boot::drive_c_note(disk).unwrap();
         assert!(note.starts_with("empty (C= in [drives])"), "{note}");
+        // A reboot starts DOS there again.
+        rust_dos::boot::reboot_dos(&mut cpu);
+        assert_eq!(cpu.bus.disk.get_current_drive(), DRIVE_Z);
         let c = drive_c(&args(&["-d", base.to_str().unwrap()]), &config).unwrap();
         assert!(!c.empty && c.root == base);
+        std::fs::remove_dir_all(&base).unwrap();
+    }
+
+    /// -d's disk image as C:, moved to D: and saved there: the next start
+    /// with the same -d has it as C:, and doesn't stop at the line for D:.
+    #[test]
+    fn a_disk_from_the_command_line_can_be_saved_on_another_letter() {
+        use crate::disk::DRIVE_C;
+        let base = scratch("moved-disk");
+        let spec = rust_dos::makeimg::ImageSpec { size_mb: Some(4), ..Default::default() };
+        let plan = rust_dos::makeimg::plan(&spec).unwrap();
+        let image = base.join("dos.img");
+        rust_dos::makeimg::write(&image, &plan, false).unwrap();
+        let config = crate::config::parse("[drives]\nC=\nD=dos.img\n", &base, None);
+        let given = drive_c(&args(&["-d", image.to_str().unwrap()]), &config).unwrap();
+        let mut cpu = crate::cpu::Cpu::new(given.root.clone());
+        super::set_up_c(&mut cpu, &given).unwrap();
+        super::mount_other_drives(&mut cpu, &config, true).unwrap();
+        assert!(!cpu.bus.disk.is_free(DRIVE_C) && cpu.bus.disk.is_free(3));
+        // Two lines of the file for one image are a mistake.
+        assert!(super::mount_other_drives(&mut cpu, &config, false).is_err());
+        drop(cpu);
         std::fs::remove_dir_all(&base).unwrap();
     }
 
@@ -1360,7 +1396,7 @@ mod tests {
         // the user's own rust-dos.log where no --log is given, and set
         // the process's crash hooks.
         let mut cpu = crate::cpu::Cpu::with_memory(game.clone(), 4);
-        let error = super::mount_other_drives(&mut cpu, &config).expect_err("an error");
+        let error = super::mount_other_drives(&mut cpu, &config, false).expect_err("an error");
         assert!(error.contains("The CD-ROM drive D:"), "{error}");
         assert!(error.contains("LOLCD.iso"), "{error}");
         std::fs::remove_dir_all(&base).unwrap();

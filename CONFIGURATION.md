@@ -5276,11 +5276,14 @@ to** a folder for the changes (`-overlay DIR`), which leaves the disk as
 it is.
 
 `[autoexec]` in your own `rust-dos.conf` can mount any folder too, with
-`REMOUNT C D` and then `MOUNT C C:\`. The file `C:\AUTOEXEC.BAT` can
-mount only what is in the drives that are there already: any DOS program
-can write that file, and could give itself the rest of your disk at the
-next start ([What programs can mount](#what-programs-can-mount)). DOS
-programs can't write to your `rust-dos.conf`.
+`REMOUNT C D` and then `MOUNT C C:\`. Use either those or the lines under
+`[drives]`: **F2** saves the drives there, and from then on the commands
+in `[autoexec]` find both letters taken and only print errors. The file
+`C:\AUTOEXEC.BAT` can mount only what is in the drives that are there
+already: any DOS program can write that file, and could give itself the
+rest of your disk at the next start ([What programs can
+mount](#what-programs-can-mount)). DOS programs can't write to your
+`rust-dos.conf`.
 
 ### CD images
 

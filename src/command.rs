@@ -1702,7 +1702,9 @@ fn mount(cpu: &mut Cpu, spec: MountSpec) {
         Err(e) => {
             let e = not_mounted(cpu, &spec, e);
             print_host_text(cpu, &format!("{}\r\n", e));
-            if spec.drive == DRIVE_C && !replace && crate::hostfs::is_dir(&spec.path) {
+            // An empty C: has nothing to unmount: something else is wrong.
+            let in_use = spec.drive == DRIVE_C && !cpu.bus.disk.is_free(DRIVE_C);
+            if in_use && !replace && crate::hostfs::is_dir(&spec.path) {
                 print_string(
                     cpu,
                     "Run MOUNT -u C, then MOUNT C with the full host path, then C:\r\n\

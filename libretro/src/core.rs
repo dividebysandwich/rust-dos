@@ -75,6 +75,9 @@ const PAD_ORDER: [u32; 16] = [
 #[derive(Debug, Default)]
 pub struct DiskControl {
     pub drive: Option<u8>,
+    /// What is mounted there, by which `Core::disk_drive` finds the drive
+    /// once it has another letter.
+    pub path: Option<PathBuf>,
     pub ejected: bool,
     pub pending: Option<usize>,
     /// Places `add_image_index` made for images yet to come.
@@ -259,6 +262,11 @@ impl Core {
         // does: a game would otherwise run without its CD and end at once.
         for (at, (spec, replace)) in mounts.enumerate() {
             let _off = (at >= theirs).then(|| rust_dos::games::off_other_shares(&own, &[]));
+            // rust-dos.conf can have the content's image too, on the letter
+            // that the player gave it.
+            if at >= theirs {
+                rust_dos::games::make_way(&mut cpu, &spec, &own[..at - theirs]);
+            }
             if let Err(e) = cpu.bus.mount_drive(spec.drive, &spec.path, spec.opts.clone(), replace) {
                 let key = rust_dos::disk::drive_key(spec.drive);
                 let path = spec.path.display();
@@ -334,6 +342,8 @@ impl Core {
             pointer_down: false,
             exit_sent: false,
         });
+        // What is mounted there now, before anything moves it.
+        core.disk_drive();
         core.boot(&plan);
         if let (Some(drive), Some((index, path))) = (core.disk.drive, initial_image) {
             let matches = core.m.cpu.bus.disk.images(drive).and_then(|(list, _)| list.get(index).cloned());
@@ -1319,10 +1329,28 @@ impl Core {
     // Disk control
     // ------------------------------------------------------------------
 
+    /// The disk control's drive, by the letter that it has now: the settings
+    /// window and REMOUNT can give it another, which it loses as a game
+    /// ends. Another image that was mounted in its place counts as it.
+    pub fn disk_drive(&mut self) -> Option<u8> {
+        let drive = self.disk.drive?;
+        let mounted = host::mounted_drives(&self.m.cpu);
+        let was = self.disk.path.as_ref();
+        if mounted.get(&drive).map(|spec| &spec.path) == was {
+            return Some(drive);
+        }
+        let moved = mounted.iter().find(|(_, spec)| Some(&spec.path) == was);
+        let drive = moved.map_or(drive, |(&to, _)| to);
+        self.disk.drive = Some(drive);
+        if let Some(spec) = mounted.get(&drive) {
+            self.disk.path = Some(spec.path.clone());
+        }
+        Some(drive)
+    }
+
     /// The images of the disk control's drive, and which is in.
-    pub fn disk_images(&self) -> (Vec<PathBuf>, usize) {
-        self.disk
-            .drive
+    pub fn disk_images(&mut self) -> (Vec<PathBuf>, usize) {
+        self.disk_drive()
             .and_then(|d| self.m.cpu.bus.disk.images(d))
             .map_or((Vec::new(), 0), |(list, i)| (list.to_vec(), i))
     }
@@ -1331,7 +1359,7 @@ impl Core {
     /// put it in the drive it suits: A: for a floppy, the CD-ROM drive (or
     /// D:) for a CD.
     pub fn add_disk_image(&mut self, path: &Path) -> Result<(), String> {
-        if let Some(drive) = self.disk.drive {
+        if let Some(drive) = self.disk_drive() {
             return self.m.cpu.bus.disk.add_image(drive, path);
         }
         let _opening = rust_dos::beside::Opening::as_around();
@@ -1347,6 +1375,7 @@ impl Core {
         let opts = MountOptions { kind, ..MountOptions::default() };
         self.m.cpu.bus.mount_drive(drive, path, opts, true)?;
         self.disk.drive = Some(drive);
+        self.disk.path = Some(path.to_path_buf());
         Ok(())
     }
 }

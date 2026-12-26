@@ -1261,6 +1261,20 @@ impl DiskController {
         kind.is_none() || (drive == DRIVE_C && kind == Some(DriveKind::Virtual))
     }
 
+    /// The drives on other letters than `spec`'s that have one of its
+    /// images. An image can be on one drive only, so `spec` can't be mounted
+    /// until they are gone.
+    pub fn others_with(&self, spec: &MountSpec) -> Vec<u8> {
+        let images: Vec<PathBuf> = std::iter::once(&spec.path)
+            .chain(&spec.opts.more_images)
+            .filter_map(|image| hostfs::canonicalize(image).ok())
+            .collect();
+        let has = |d: &Drive| images.iter().any(|image| d.holds(image));
+        (0..DRIVE_SLOTS)
+            .filter(|&drive| drive != spec.drive && self.drive(drive).is_some_and(has))
+            .collect()
+    }
+
     /// Put `new` in place of what `drive` is. While a state loads, the drive
     /// from before stays whole (`replaced`), for a load that fails.
     fn set_drive(&mut self, drive: u8, new: Option<Drive>) {

@@ -83,6 +83,15 @@ impl ConfigUi {
         self.visible = content.len();
         if self.suggest.is_some() {
             self.draw_suggest(&mut g, content.clone());
+        } else if let Some(pending) = &self.confirm_launch {
+            // It takes the keys before a dialog that was open.
+            let game = self.games.iter().find(|game| game.id == pending.id);
+            let name = game.map_or(pending.id.as_str(), |game| game.name.as_str());
+            let question = format!("Close the running program and start {name}?");
+            let keys = "Enter or Y: close it and start    Esc or N: keep it running";
+            let (top, end) = (content.start, cols - 3);
+            g.text_to(3, top + 2, &fit(&question, cols - 6), draw::BRIGHT, end);
+            g.text_to(3, top + 4, keys, draw::DIM, end);
         } else if chooser {
             self.draw_chooser(&mut g, content.clone());
         } else if self.pull.is_some() {
@@ -121,12 +130,6 @@ impl ConfigUi {
             self.draw_glide_question(&mut g, content.clone());
         } else if self.confirm_known_good {
             self.draw_known_good_question(&mut g, content.clone());
-        } else if self.confirm_launch.is_some() {
-            if let Some(pending) = &self.confirm_launch {
-                let name = self.games.iter().find(|game| game.id == pending.id).map_or(pending.id.as_str(), |game| game.name.as_str());
-                g.text_to(3, content.start + 2, &fit(&format!("Close the running program and start {}?", name), cols - 6), draw::BRIGHT, cols - 3);
-                g.text_to(3, content.start + 4, "Enter or Y: close it and start    Esc or N: keep it running", draw::DIM, cols - 3);
-            }
         } else if self.page == Page::Drives {
             self.draw_drives(&mut g, content.clone());
         } else if self.page == Page::Games {
@@ -892,6 +895,8 @@ impl ConfigUi {
         let overlay_key = self.hotkey(crate::hotkeys::Action::PerformanceOverlay);
         let mut hints: Vec<(&str, &str, UiKey)> = if self.help.is_some() {
             vec![("\u{2191}\u{2193}", "Scroll", Down), ("Esc", "Close", Esc)]
+        } else if self.confirm_launch.is_some() {
+            vec![("Enter", "Close and start", Enter), ("Esc", "Keep running", Esc)]
         } else if let Some(chooser) = &self.chooser {
             if chooser.has_categories() {
                 vec![("Enter", "Start", Enter), ("\u{2190}\u{2192}", "Option", Right), ("Esc", "Cancel", Esc)]
@@ -942,8 +947,6 @@ impl ConfigUi {
                 ("Enter", view.enter_hint(), Enter),
                 ("Esc", "Cancel", Esc),
             ]
-        } else if self.confirm_launch.is_some() {
-            vec![("Enter", "Close and start", Enter), ("Esc", "Keep running", Esc)]
         } else if self.confirm_delete.is_some() {
             vec![("Enter", if self.confirm_reset { "Reset" } else { "Delete" }, Enter), ("Esc", "Keep", Esc)]
         } else if self.confirm_sc55.is_some() || self.confirm_glide.is_some() {

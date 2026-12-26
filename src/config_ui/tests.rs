@@ -4275,6 +4275,36 @@ fn a_disc_is_picked_from_those_beside_the_one_in_the_drive() {
     assert!(!ui.awaiting_launch_confirmation());
     ui.confirm_game_launch("doom");
     assert!(ui.insert_disc.is_none() && ui.awaiting_launch_confirmation());
+
+    // Nor is the question about a drive that a program may need.
+    host.running = true;
+    let mut ui = opened(&host);
+    ui.show_page(Page::Drives);
+    ui.key(UiKey::Delete, &mut host);
+    assert!(ui.pull.is_some());
+    ui.show_insert_disc(3, &host);
+    assert!(ui.pull.is_none() && ui.insert_disc.is_some());
+}
+
+/// A game dropped onto the window while it asks about a drive or has a
+/// dialog open: what shows is the question that Enter answers.
+#[test]
+fn a_launch_s_question_shows_over_what_was_open() {
+    let mut host = FakeHost::new();
+    host.running = true;
+    let mut ui = opened(&host);
+    ui.show_page(Page::Drives);
+    ui.key(UiKey::Enter, &mut host);
+    ui.dialog.as_mut().unwrap().focus = Field::Drive;
+    keys(&mut ui, &mut host, &[UiKey::Right, UiKey::Enter]);
+    assert!(ui.pull.is_some());
+    ui.confirm_game_launch("doom");
+    assert!(ui.pull.is_none());
+    ui.draw(&mut Frame::new(640, 400));
+    assert!(!ui.hits.iter().any(|hit| matches!(hit.target, Target::Field(_))));
+    ui.key(UiKey::Enter, &mut host);
+    assert_eq!(host.launched, ["doom"]);
+    assert!(host.remounts.is_empty());
 }
 
 #[test]

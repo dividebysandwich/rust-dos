@@ -281,13 +281,15 @@ pub fn reboot_dos(cpu: &mut Cpu) {
     cpu.resident_upper.clear();
     cpu.program.clear();
     cpu.errorlevel = 0;
-    // DOS starts on C:\, in the root of every drive.
+    // DOS starts in the root of every drive, on C:, or on Z: while C: is
+    // empty, as at the first start.
     for drive in 0..crate::disk::LASTDRIVE {
         if cpu.bus.disk.is_mounted(drive) {
             cpu.bus.disk.set_current_directory(&format!("{}:\\", crate::disk::drive_letter(drive)));
         }
     }
-    cpu.bus.disk.set_current_drive(DRIVE_C);
+    let start = cpu.bus.disk.start_drive();
+    cpu.bus.disk.set_current_drive(start);
     cpu.reset_to_real_mode();
     crate::instructions::fpu::control::fninit(cpu);
     let mode = if cpu.bus.vga.setup().mono() { 0x07 } else { 0x03 };
