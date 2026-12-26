@@ -392,6 +392,21 @@ mod tests {
         assert_eq!(error(runtime.block_on(connect([debug], true))), refused);
     }
 
+    /// A TCP and a UDP socket on one port of 127.0.0.1. The port that TCP
+    /// gets can be taken or reserved for UDP, so it tries others then.
+    fn tcp_and_udp() -> (TcpListener, UdpSocket) {
+        let mut tried = Vec::new();
+        loop {
+            let tcp = TcpListener::bind("127.0.0.1:0").unwrap();
+            match UdpSocket::bind(tcp.local_addr().unwrap()) {
+                Ok(udp) => return (tcp, udp),
+                Err(e) => assert!(tried.len() < 50, "no port for both: {e}"),
+            }
+            // Held until the end, so that no try gets the same port again.
+            tried.push(tcp);
+        }
+    }
+
     /// The router's connections and packets and the modem's calls come here.
     #[test]
     #[cfg_attr(
@@ -404,11 +419,10 @@ mod tests {
             .build()
             .unwrap();
         runtime.block_on(async {
-            let server = TcpListener::bind("127.0.0.1:0").unwrap();
+            let (server, listener) = tcp_and_udp();
             server.set_nonblocking(true).unwrap();
-            let to = server.local_addr().unwrap();
-            let listener = UdpSocket::bind(to).unwrap();
             listener.set_nonblocking(true).unwrap();
+            let to = server.local_addr().unwrap();
             let (tx, mut events) = tokio::sync::mpsc::unbounded_channel();
             let mut next = async || events.recv().await.unwrap();
             let told =
