@@ -1281,6 +1281,7 @@ impl DiskController {
             images.iter().any(|(path, inner)| match inner {
                 Some(inner) => d.holds_of_archive(path, inner),
                 None if d.overlay.as_ref().is_some_and(|o| o.lower == *path) => {
+                    let _opening = Opening::as_around();
                     let variant = spec.opts.variant.as_deref();
                     let stack = crate::archive::open_variant(path, variant).ok();
                     let inner = stack.and_then(|stack| archive_image(&stack.files()));

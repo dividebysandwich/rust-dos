@@ -2432,6 +2432,7 @@ pub fn restore_drives(cpu: &mut Cpu, mut before: Vec<DriveBefore>) -> Vec<String
     // The player's first: a batch file has the others from those.
     before.sort_by_key(|before| (before.by_guest, std::cmp::Reverse(before.drive)));
     let guard = cpu.bus.disk.guard.clone();
+    let mounts: Vec<MountSpec> = before.iter().filter_map(|b| b.mount.clone()).collect();
     for DriveBefore { drive, mount: spec, by_guest, joined } in before {
         let _opening = match by_guest {
             true => Opening::of_given(&guard),
@@ -2445,7 +2446,13 @@ pub fn restore_drives(cpu: &mut Cpu, mut before: Vec<DriveBefore>) -> Vec<String
         }
         let result = match spec {
             Some(spec) => {
-                make_way(cpu, &spec, &[]);
+                // The player can have had one archive on two letters.
+                let mut back = mounts.clone();
+                back.retain(|mount| {
+                    let info = cpu.bus.disk.drive_info(mount.drive);
+                    info.and_then(|info| info.mount).as_ref() == Some(mount)
+                });
+                make_way(cpu, &spec, &back);
                 match cpu.bus.mount_drive(drive, &spec.path, spec.opts, true) {
                     Ok(_) => joined.map_or(Ok(()), |joined| cpu.bus.rejoin_discs(drive, joined)),
                     Err(e) => Err(e),
@@ -3071,13 +3078,16 @@ mod tests {
         let image = std::fs::read(dir.join("hd.img")).unwrap();
         let zip = crate::archive::zip::tests::zip(&[("hd.img", &image, false)]);
         std::fs::write(dir.join("disk.zip"), zip).unwrap();
+        // Read beside the archive, so it has to be said for whom.
+        let dosc = crate::archive::zip::tests::zip(&[("NOTE.TXT", b"note", false)]);
+        std::fs::write(dir.join("disk.dosc"), dosc).unwrap();
         let drives = |lines: &str| config::parse(&format!("[drives]\n{lines}"), &dir, None).drives;
         let save = |cpu: &mut Cpu, name: &str| {
             let file = cpu.bus.disk.create_file(name, 0x100).unwrap();
             assert!(cpu.bus.disk.close_file(file));
         };
         // By the archive, and by the image in it.
-        for (at, path) in ["disk.zip", "disk.zip/HD.IMG"].into_iter().enumerate() {
+        for (at, path) in ["disk.zip", "disk.zip/hd.img"].into_iter().enumerate() {
             let mut cpu = Cpu::new(dir.join("home"));
             let own = drives(&format!("E=disk.zip -overlay changes{at}\n"));
             assert_eq!(mount_profile_drives(&mut cpu, &own, None, None), Vec::<String>::new());
@@ -3089,6 +3099,26 @@ mod tests {
             save(&mut cpu, "D:\\GAME.SAV");
             assert_eq!(restore_drives(&mut cpu, before), Vec::<String>::new());
             assert!(cpu.bus.disk.is_free(3) && cpu.bus.disk.exists("E:\\GAME.SAV"), "{path}");
+        }
+        // The player's archive on two letters is on both again, whichever
+        // of them the game had.
+        std::fs::create_dir_all(dir.join("other")).unwrap();
+        for game in ["D=other\n", "E=other\n", "D=disk.zip\n", "F=disk.zip -overlay changes2\n"] {
+            let mut cpu = Cpu::new(dir.join("home"));
+            let own = drives("D=disk.zip\nE=disk.zip -overlay changes2\n");
+            for spec in &own {
+                let opts = spec.opts.clone();
+                cpu.bus.mount_drive(spec.drive, &spec.path, opts, false).unwrap();
+            }
+            let before = drives_before(&cpu);
+            let failed = mount_profile_drives(&mut cpu, &drives(game), None, None);
+            assert_eq!(failed, Vec::<String>::new());
+            assert_eq!(restore_drives(&mut cpu, before), Vec::<String>::new());
+            for spec in &own {
+                let info = cpu.bus.disk.drive_info(spec.drive);
+                assert_eq!(info.and_then(|info| info.mount).as_ref(), Some(spec), "{game}");
+            }
+            assert!(cpu.bus.disk.is_free(5), "{game}");
         }
     }
 
