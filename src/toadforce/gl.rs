@@ -5,14 +5,13 @@
 //! - **Targets.** Each surface the card draws into has a host texture:
 //!   8 bits a channel for every colour format (see `Colour`), and the
 //!   host's 16-bit depth or 24-bit depth with stencil for the depth
-//!   formats. A texture is filled from card
-//!   memory when the card's pages say its copy is stale, and read back
-//!   into the card's own bytes. One that is ahead of card memory is
-//!   never filled from it. Row 0 of the surface is row 0 of the
-//!   texture, so the host's window coordinates are the card's and
-//!   nothing is turned over. A surface that is the top left part of
-//!   another (`gpu::within`) has no texture of its own: the two are
-//!   one texture, of the larger.
+//!   formats. A texture is filled from card memory when the card's
+//!   pages say its copy is stale, and read back into the card's own
+//!   bytes. One that is ahead of card memory is never filled from it.
+//!   Row 0 of the surface is row 0 of the texture, so the host's
+//!   window coordinates are the card's and nothing is turned over. A
+//!   surface that is the top left part of another (`gpu::within`) has
+//!   no texture of its own: the two are one texture, of the larger.
 //! - **Textures** are decoded by the software renderer's decoders
 //!   (`texture.rs`) and kept as 8 bits a channel, by the texture's
 //!   description and the stamps of the memory it was read from. The
@@ -62,7 +61,6 @@ use super::gpu::{self, Batch, Clear, Decline, Host, Pages, Stamp};
 use super::level1::Texture;
 use super::raster::pipeline::{self, Blend, DrawState, Shape, Step, Values};
 use super::raster::sample::{Address, Filter, Mip, Tex};
-use super::raster::span;
 use super::raster::texel::{self, Rgba};
 use super::raster::vertex::ScreenVertex;
 use crate::render::overlay;
@@ -897,8 +895,96 @@ impl ToadForceGl {
             }
         };
         host.check_depths()?;
+        host.try_draw()?;
         host.forget();
         Ok(host)
+    }
+
+    /// Draw a blended triangle into a small 16-bit target from card
+    /// memory, and read it back. The setup is marked while this runs
+    /// (`crate::setup_guard`): a driver that crashes as it compiles one of
+    /// the card's programs, draws with it or reads a target does so here,
+    /// and the next start leaves it alone. An error where the host has no
+    /// framebuffer for the target.
+    fn try_draw(&mut self) -> Result<(), String> {
+        const SIDE: u32 = 4;
+        let colour = Surface {
+            offset: 0,
+            pitch: SIDE * 2,
+            width: SIDE,
+            height: SIDE,
+            format: Format::R5G6B5,
+        };
+        let target = super::level1::Target {
+            colour,
+            depth: None,
+        };
+        // One triangle over every pixel.
+        let far = 2.0 * SIDE as f32;
+        let vertices = [(0.0, 0.0), (far, 0.0), (0.0, far)].map(|(x, y)| {
+            let corner = ScreenVertex {
+                x,
+                y,
+                ..ScreenVertex::default()
+            };
+            gpu::Vertex::of(&corner, &[])
+        });
+        // `SRCALPHA` and `INVSRCALPHA`, added.
+        let blend = Blend {
+            src: 5,
+            dst: 6,
+            op: 1,
+        };
+        let state = DrawState {
+            steps: vec![
+                Step::Colours { specular: false },
+                Step::Write {
+                    blend: Some(blend),
+                    mask: 0xF,
+                },
+            ],
+            values: Values::default(),
+            target,
+            clip: [0, 0, SIDE as i32, SIDE as i32],
+            tex: Default::default(),
+            sets: Vec::new(),
+            coords: Vec::new(),
+            wrap: [0; pipeline::SLOTS],
+            shape: Shape {
+                half_centre: false,
+                cull: 1,
+                fill: 3,
+                flat: false,
+                flat_last: false,
+                last_pixel: false,
+                point_size: 1.0,
+                point_min: 1.0,
+                point_max: 1.0,
+                point_sprite: false,
+            },
+            specular: false,
+            serial: false,
+            program: pipeline::HostProgram::default(),
+        };
+        let runs = [gpu::Run {
+            state: Arc::new(state),
+            vertices: 0..3,
+            geometry: None,
+        }];
+        let batch = Batch {
+            target,
+            runs: &runs,
+            vertices: &vertices,
+            words: &[],
+            indices: &[],
+        };
+        let mut memory = vec![0u8; (SIDE * SIDE * 2) as usize];
+        self.draw(&batch, &memory, &Pages::default());
+        self.read_back(&colour, &mut memory, None);
+        match self.problem() {
+            Some(problem) => Err(problem.to_string()),
+            None => Ok(()),
+        }
     }
 
     /// Keep `line` for the log. What the renderer notes is what it chose

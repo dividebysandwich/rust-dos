@@ -1097,8 +1097,8 @@ fn a_toadforce_draws_through_the_windows_host_renderer() {
     assert_eq!(pixel(&cpu), 0xFF_0000);
     let status = cpu.bus.toadforce_status().unwrap();
     assert_eq!(status["host"]["read_backs"], 1, "{}", status["host"]);
-    // One batch more than the renderer's test of the host's formats
-    // drew when it was made.
+    // One batch more than the renderer's test of the driver drew when
+    // it was made.
     let batches = |status: &serde_json::Value| status["host"]["counts"]["batches"].as_u64();
     assert_eq!(batches(&status), batches(&made).map(|n| n + 1));
 

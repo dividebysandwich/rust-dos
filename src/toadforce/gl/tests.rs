@@ -12,13 +12,13 @@
 //! one of whose extensions the renderer uses none.
 
 use super::shader::Caps;
-use super::{ToadForceGl, pack_565, span, widen_565};
+use super::{ToadForceGl, pack_565, widen_565};
 use crate::toadforce::format::{Format, Rect, Surface};
 use crate::toadforce::gpu::Cause;
 use crate::toadforce::level1::encode;
 use crate::toadforce::level1::states::*;
 use crate::toadforce::level1::*;
-use crate::toadforce::raster::texel;
+use crate::toadforce::raster::{span, texel};
 use crate::toadforce::regs;
 use crate::toadforce::{Live, ToadForce};
 use crate::video::crt::CrtTiming;
@@ -715,7 +715,7 @@ fn a_draw_looks_its_program_and_textures_up_once() {
         let counts = &rig.card.describe(Rig::live())["host"]["counts"];
         ["program_lookups", "texture_lookups"].map(|name| counts[name].as_u64().unwrap())
     };
-    // A new host has drawn already, to test its 5-6-5 targets.
+    // A new host has drawn already (`ToadForceGl::try_draw`).
     let mut start = counted(&rig);
     let lookups = |rig: &Rig, start: [u64; 2]| {
         let now = counted(rig);
@@ -1684,17 +1684,26 @@ fn every_16_bit_pixel_comes_back_as_it_went_up() {
         let scene = |rig: &mut Rig| {
             let first = part << 12;
             let pixels: Vec<u8> = (first..=first | 0xFFF).flat_map(u16::to_le_bytes).collect();
-            poke(rig, COLOUR, &pixels);
+            // A row at a time: there are bytes between the rows that are
+            // no pixels.
+            let surface = rig.surface(COLOUR);
+            let len = (SIZE * 2) as usize;
+            for (y, row) in (0..).zip(pixels.chunks_exact(len)) {
+                poke(rig, surface.at(0, y) as u32, row);
+            }
             rig.states(&[
                 (RS_ALPHABLENDENABLE, 1),
                 (RS_SRCBLEND, 2),
                 (RS_DESTBLEND, 2),
             ]);
-            rig.draw(&quad(0.0, 0.0, SIZE as f32, 0, 1.0));
+            // Over the first column and row too.
+            rig.draw(&quad(-1.0, -1.0, 66.0, 0, 1.0));
             // The software renderer's own pixels are checked as well.
             rig.card.settle(&mut rig.memory, None);
-            let at = rig.surface(COLOUR).at(0, 0);
-            assert!(rig.memory[at..at + pixels.len()] == pixels, "part {part}");
+            for (y, row) in (0..).zip(pixels.chunks_exact(len)) {
+                let at = surface.at(0, y);
+                assert!(rig.memory[at..at + len] == *row, "part {part}, row {y}");
+            }
         };
         let declined = bench.compare("565 values", Format::R5G6B5, None, exact, scene);
         assert_eq!(declined, 0);

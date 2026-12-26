@@ -1008,10 +1008,9 @@ draw them (see "Between the card and the host renderer").
   the target holds such a colour as the card's bits widened, and only
   blended layers are wider than the card's. The host's own 565 format
   (`GL_RGB565`) isn't used. It takes half the memory bandwidth, but it
-  rounds each layer (see "The software renderer" above), and drivers differ
-  in how: a GeForce RTX 4080 cuts a blend's result off where the card
-  rounds it, and ANGLE replaces the format with an 8-bit one on Macs with
-  AMD GPUs.
+  rounds each layer (see "After the cascade"), and drivers differ in how: a
+  GeForce RTX 4080 cuts a blend's result off where the card rounds it, and
+  ANGLE replaces the format with an 8-bit one on Macs with AMD GPUs.
 - **The visible surface** is shown from its host texture without
   passing through card memory.
 - **`BLT` and `FILL`** between surfaces that are current on the GPU run
@@ -1157,7 +1156,7 @@ the driver has (`[TOADFORCE] OpenGL ES: ...`).
 |---|---|---|
 | `noperspective` inputs | the values times w go with perspective correction, and the shader multiplies them by `gl_FragCoord.w` | one multiplication for each coordinate set |
 | Depth clamp and clip distances | `GL_EXT_depth_clamp` and `GL_EXT_clip_cull_distance` where the driver has both. Otherwise the GPU's own cut at the depths 0 and 1 is the card's near and far plane for a draw with the viewport's whole depth range and no bias. For another draw the processor compares the vertices with the planes, and only the triangles that reach past them get a shader that has the GPU cut there and writes the clamped depth. That is decided for each triangle, so that a second pass over it finds its depths | none for most draws, two products for each vertex of the others, and no early depth test for those past a plane (`edge_runs`) |
-| Pixels from blue on | red and blue swapped on the processor, for 32-bit surfaces and every texture | one pass over what is uploaded or read |
+| Pixels from blue on | red and blue swapped on the processor, for every colour surface and every texture | one pass over what is uploaded or read |
 | Reads of depth and stencil | the depth drawn into a colour buffer as bytes, and the stencil added a bit at a time by eight more triangles with the stencil test | nine triangles and a colour buffer's read (`depth_reads`) |
 | Copies within one surface | through a second texture | a second copy (`copies_within`) |
 | A colour and a depth buffer of two sizes | as on desktop where the driver has them, which it is asked once. ANGLE on Direct3D 11 refuses them: the batch then draws with a depth buffer of the colour buffer's size, copied there and back | two copies for each such batch (`stand_in_depths`) |
