@@ -155,8 +155,8 @@ pub struct Env {
     /// entered.
     pub profile: Option<u64>,
     /// The FPU's control word as the block is translated. It picks which
-    /// rounding of a sum the x86-64 code has inline (`x64::Gen::fpu_sum`),
-    /// and isn't part of the block's key: the code checks the control word
+    /// rounding of a sum the code has inline (`x64::Gen::fpu_sum`), and
+    /// isn't part of the block's key: the code checks the control word
     /// as it runs, and takes the exact routine where it differs.
     pub fpu_control: u16,
 }

@@ -828,6 +828,18 @@ enum Slow {
     /// A store into a block of RAM with code: the code generations bumped
     /// and a store into the block's later bytes (`lo..hi`) noted.
     CodeStore { at: DynamicLabel, back: DynamicLabel, m: T, src: T, size: u8, lo: u32, hi: u32 },
+    /// A sum the inline code leaves to the trampoline's routine
+    /// (`Gen::fpu_sum`): from `at`, or from `odd` where the double sum in X7
+    /// is no normal double, which goes on at `store` if it is 0.
+    FpuSum {
+        at: DynamicLabel,
+        odd: DynamicLabel,
+        store: DynamicLabel,
+        back: DynamicLabel,
+        regs: [u8; 3],
+        sub: bool,
+        value: Option<(X, u32)>,
+    },
     /// An instruction's fault with an exit code of its own (#GP(0), #DE).
     Fault { at: DynamicLabel, code: u32, fail: DynamicLabel },
     /// The instruction is done, and the block stops after it, at `next`,
@@ -1496,6 +1508,166 @@ impl Gen<'_> {
         }
     }
 
+    /// `Uop::FAddSt` (`value` None) and `Uop::FAddValue` (the double in X
+    /// and the kind): ST(dst) = ST(a) + ST(b), or - with `sub`, 8 for the
+    /// value. The common case of `x64::Gen::fpu_sum` inline, under the same
+    /// control words: both operands registers that aren't empty and whose
+    /// doubles are their values, or the value, and a sum that is 0 or a
+    /// normal double. The routine (`fpu_sum_call`, after the block's code)
+    /// does the rest, before anything has changed.
+    fn fpu_sum(&mut self, regs: [u8; 3], sub: bool, value: Option<(X, u32)>) {
+        // Precision 24 (0) or 53 (2) bits, rounding to nearest (0) or
+        // toward zero (0xC).
+        let rounding = (self.env.fpu_control >> 8) as u32;
+        let (p24, chop) = match rounding & 0xF {
+            0 => (true, false),
+            2 => (false, false),
+            0xC => (true, true),
+            0xE => (false, true),
+            _ => return self.fpu_sum_call(regs, sub, value),
+        };
+        let mut label = || self.ops.new_dynamic_label();
+        let (at, odd, store, back) = (label(), label(), label(), label());
+        self.field(Access::Ldr8, 4, layout::fpu::CONTROL + 1);
+        dynasm!(self.ops ; .arch aarch64 ; cmp w4, rounding ; b.ne =>at);
+        self.field(Access::Ldr64, 1, layout::fpu::TOP);
+        // The physical registers of a and b in X1 (ST(0)), X3 and X5: not
+        // empty, and their doubles their values, as `narrow_operand` takes
+        // them.
+        let [a, b, dst] = regs;
+        let mut phys = [1u8; 2];
+        for (k, i) in [a, b].into_iter().enumerate() {
+            if i == 8 {
+                continue;
+            }
+            if i != 0 {
+                phys[k] = 3 + 2 * k as u8;
+                dynasm!(self.ops ; .arch aarch64 ; add WSP(phys[k]), w1, i as u32 ; and WSP(phys[k]), W(phys[k]), 7);
+            }
+            if self.fpu_known >> i & 1 == 0 {
+                self.cpu_addr(2, layout::fpu::TAGS);
+                dynasm!(self.ops
+                    ; .arch aarch64
+                    ; ldrb w4, [x2, X(phys[k])]
+                    ; cmp w4, FPU_EMPTY
+                    ; b.eq =>at
+                );
+            }
+            if self.fpu_doubles >> i & 1 == 0 {
+                self.cpu_addr(2, layout::fpu::STALE);
+                dynasm!(self.ops
+                    ; .arch aarch64
+                    ; ldrb w4, [x2, X(phys[k])]
+                    ; cbz w4, =>at
+                );
+            }
+        }
+        self.cpu_addr(2, layout::fpu::F64);
+        let mut from = [17u8, 18];
+        for (k, i) in [a, b].into_iter().enumerate() {
+            match value {
+                Some((x, _)) if i == 8 => from[k] = d(x),
+                _ => dynasm!(self.ops ; .arch aarch64 ; ldr D(from[k]), [x2, X(phys[k]), lsl 3]),
+            }
+        }
+        if sub {
+            dynasm!(self.ops ; .arch aarch64 ; fsub d19, D(from[0]), D(from[1]));
+        } else {
+            dynasm!(self.ops ; .arch aarch64 ; fadd d19, D(from[0]), D(from[1]));
+        }
+        // A zero sum is exact, with the sign that rounding to nearest and
+        // chopping give; any other but a normal double is the routine's, and
+        // so is one that rounding up to 24 bits may take out of them.
+        let last = if p24 && !chop { 0x7FC } else { 0x7FD };
+        dynasm!(self.ops
+            ; .arch aarch64
+            ; fmov x7, d19
+            ; ubfx x6, x7, 52, 11
+            ; sub w6, w6, 1
+            ; cmp w6, last
+            ; b.hi =>odd
+        );
+        if chop {
+            // The exact sum chopped at 53 bits: one less where it is nearer
+            // to zero than the double sum. And that chopped at 24, which is
+            // the same without the step where any of the low 29 bits is set.
+            if p24 {
+                dynasm!(self.ops ; .arch aarch64 ; tst w7, 0x1FFF_FFFF ; b.ne >cut);
+            }
+            if from[0] != 17 {
+                dynasm!(self.ops ; .arch aarch64 ; fmov d17, D(from[0]));
+            }
+            if sub {
+                dynasm!(self.ops ; .arch aarch64 ; fneg d18, D(from[1]));
+            } else if from[1] != 18 {
+                dynasm!(self.ops ; .arch aarch64 ; fmov d18, D(from[1]));
+            }
+            sum_error(&mut self.ops);
+            dynasm!(self.ops
+                ; .arch aarch64
+                ; asr x6, x6, 63
+                ; cmp x10, 0
+                ; csel x6, x6, xzr, ne
+                ; add x7, x7, x6
+            );
+            if p24 {
+                dynasm!(self.ops ; .arch aarch64 ; cut: ; and x7, x7, 0xFFFF_FFFF_E000_0000);
+            }
+        } else if p24 {
+            // As `narrow_addsub`'s `p24` and `round24` to nearest: a sum of
+            // 24 bits as it is, one halfway between two of them by the
+            // routine, others up from a half.
+            dynasm!(self.ops
+                ; .arch aarch64
+                ; tst w7, 0x1FFF_FFFF
+                ; b.eq =>store
+                ; tst w7, 0x0FFF_FFFF
+                ; b.eq =>at
+                ; ubfx x6, x7, 29, 1
+                ; add x7, x7, x6
+                ; movz w6, 0x0FFF, lsl 16
+                ; movk w6, 0xFFFF
+                ; add x7, x7, x6
+                ; and x7, x7, 0xFFFF_FFFF_E000_0000
+            );
+        }
+        // ST(dst), which is a or b: the double alone.
+        let to = if dst == a { phys[0] } else { phys[1] };
+        dynasm!(self.ops ; .arch aarch64 ; =>store ; str x7, [x2, X(to), lsl 3]);
+        if self.fpu_doubles >> dst & 1 == 0 {
+            self.cpu_addr(2, layout::fpu::STALE);
+            dynasm!(self.ops
+                ; .arch aarch64
+                ; movz w4, 1
+                ; strb w4, [x2, X(to)]
+            );
+        }
+        dynasm!(self.ops ; .arch aarch64 ; =>back);
+        self.slow.push(Slow::FpuSum { at, odd, store, back, regs, sub, value });
+    }
+
+    /// The sum of `fpu_sum` through the trampoline's routine, and where it
+    /// has none, through `jit_fpu_reg_op` or `jit_fpu_addsub_value`.
+    fn fpu_sum_call(&mut self, regs: [u8; 3], sub: bool, value: Option<(X, u32)>) {
+        if let Some((x, _)) = value {
+            dynasm!(self.ops ; .arch aarch64 ; fmov d16, D(d(x)));
+        }
+        self.fpu_addsub(regs, sub);
+        dynasm!(self.ops ; .arch aarch64 ; cbz w0, >addsub_done);
+        match value {
+            None => {
+                let [a, b, dst] = regs.map(|r| r as u32);
+                self.fpu_op(dst | a << 4 | b << 8 | (sub as u32) << 12, None);
+            }
+            Some((x, kind)) => {
+                dynasm!(self.ops ; .arch aarch64 ; fmov d0, D(d(x)) ; mov x0, x19 ; mov x1, x20);
+                self.mov32(2, kind);
+                dynasm!(self.ops ; .arch aarch64 ; ldr x16, [x20, (CTX_FPU + 8) as u32] ; blr x16);
+            }
+        }
+        dynasm!(self.ops ; .arch aarch64 ; addsub_done:);
+    }
+
     /// Call the trampoline's `fpu_addsub` for ST(dst) = ST(a) + ST(b) (or
     /// minus, with `sub`), of `regs` = [a, b, dst] (8 for the double in D16):
     /// W0 is 0 where it did, else the handler's call is to follow.
@@ -2096,6 +2268,11 @@ impl Gen<'_> {
                         ; mov W(r(dst)), w0
                         ; b =>back
                     );
+                }
+                Slow::FpuSum { at, odd, store, back, regs, sub, value } => {
+                    dynasm!(self.ops ; .arch aarch64 ; =>odd ; lsl x6, x7, 1 ; cbz x6, =>store ; =>at);
+                    self.fpu_sum_call(regs, sub, value);
+                    dynasm!(self.ops ; .arch aarch64 ; b =>back);
                 }
                 Slow::Fault { at, code, fail } => {
                     dynasm!(self.ops ; .arch aarch64 ; =>at ; movz w0, code ; b =>fail);
@@ -3179,13 +3356,7 @@ impl Gen<'_> {
                     ; fdiv_done:
                 );
             }
-            Uop::FAddSt { dst, a, b, sub } => {
-                self.fpu_addsub([a, b, dst], sub);
-                dynasm!(self.ops ; .arch aarch64 ; cbz w0, >addsub_done);
-                let desc = dst as u32 | (a as u32) << 4 | (b as u32) << 8 | (sub as u32) << 12;
-                self.fpu_op(desc, None);
-                dynasm!(self.ops ; .arch aarch64 ; addsub_done:);
-            }
+            Uop::FAddSt { dst, a, b, sub } => self.fpu_sum([a, b, dst], sub, None),
             Uop::FChs => self.fpu_op(1 << 13, None),
             Uop::FRndint => self.fpu_op(6 << 13, None),
             Uop::FAbs => self.fpu_op(7 << 13, None),
@@ -3250,12 +3421,7 @@ impl Gen<'_> {
                     SUB_VALUE => (0, 8, true),
                     _ => (8, 0, true),
                 };
-                dynasm!(self.ops ; .arch aarch64 ; fmov d16, D(d(x)));
-                self.fpu_addsub([a, b, 0], sub);
-                dynasm!(self.ops ; .arch aarch64 ; cbz w0, >addsub_done);
-                dynasm!(self.ops ; .arch aarch64 ; fmov d0, D(d(x)) ; mov x0, x19 ; mov x1, x20);
-                self.mov32(2, kind);
-                dynasm!(self.ops ; .arch aarch64 ; ldr x16, [x20, (CTX_FPU + 8) as u32] ; blr x16 ; addsub_done:);
+                self.fpu_sum([a, b, 0], sub, Some((x, kind)));
             }
             Uop::FCom { a, b, regs } => self.fpu_compare(a, b, regs),
             Uop::FStatus { t } => {
