@@ -144,13 +144,19 @@ pub fn free_interface(cpu: &mut Cpu, this: u32) {
 /// The interface `this` is, if it is one of the DLL `dll`'s: its vtable's
 /// place in the DLL's list, and the object's id.
 pub fn interface_of(cpu: &mut Cpu, dll: usize, this: u32) -> Option<(usize, u32)> {
-    if this == 0 || !cpu.bus.guest_probe(this, HEADER as usize, false) {
+    if this == 0 {
         return None;
     }
-    crate::idle::reads_also(cpu, this, 8);
-    let vtable = cpu.bus.guest_read_32(this);
-    let index = vtable_index(dll, vtable)?;
-    Some((index, cpu.bus.guest_read_32(this + 4)))
+    // Every method call comes here, so the header is read in one access,
+    // which looks its page up once.
+    let mut header = [0; HEADER as usize];
+    cpu.bus.guest_read_bytes(this, &mut header);
+    if cpu.bus.guest_faulted() {
+        return None;
+    }
+    crate::idle::reads_also(cpu, this, HEADER);
+    let [vtable, id] = [0, 4].map(|at| u32::from_le_bytes(header[at..at + 4].try_into().unwrap()));
+    Some((vtable_index(dll, vtable)?, id))
 }
 
 /// The place in the DLL `dll`'s list of its vtable at `address`, if

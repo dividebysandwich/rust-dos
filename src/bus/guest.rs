@@ -9,6 +9,45 @@
 use super::Bus;
 use crate::cpu::paging::walk_tables;
 
+/// Where a range of a program's memory is in RAM (`Bus::guest_ram_pages`).
+/// It holds until the next access to the program's memory, which may send
+/// one of these pages out to the page file.
+pub struct GuestPages {
+    /// Where the range starts in its first page, and its length.
+    pub(crate) first: usize,
+    pub(crate) len: usize,
+    /// The physical address of each page.
+    pub(crate) pages: Vec<usize>,
+}
+
+impl GuestPages {
+    /// The bytes of the range from `offset` on that are one after the
+    /// other in `ram`, which is the bus's: to the range's end, or to a
+    /// page that is somewhere else.
+    pub fn run<'a>(&self, ram: &'a [u8], offset: usize) -> &'a [u8] {
+        let at = self.first + offset;
+        let (page, within) = (at / 0x1000, at % 0x1000);
+        let mut last = page;
+        while last + 1 < self.pages.len() && self.pages[last + 1] == self.pages[last] + 0x1000 {
+            last += 1;
+        }
+        let len = ((last + 1) * 0x1000).min(self.first + self.len) - at;
+        &ram[self.pages[page] + within..][..len]
+    }
+
+    /// Fill `data` with the bytes from `offset` on.
+    pub fn read(&self, ram: &[u8], offset: usize, data: &mut [u8]) {
+        let mut done = 0;
+        while done < data.len() {
+            let at = self.first + offset + done;
+            let from = self.pages[at / 0x1000] + at % 0x1000;
+            let len = (0x1000 - at % 0x1000).min(data.len() - done);
+            data[done..done + len].copy_from_slice(&ram[from..from + len]);
+            done += len;
+        }
+    }
+}
+
 impl Bus {
     /// The physical address of the linear address `lin` of a BIOS service,
     /// or None when the page tables have no page for the access there (the
@@ -157,6 +196,25 @@ impl Bus {
             data[offset..offset + run].copy_from_slice(&self.ram[addr..addr + run]);
         }
         true
+    }
+
+    /// Where the `len` bytes at `lin` are in RAM, if every byte of them
+    /// is in plain RAM, which reading changes nothing of: for a service
+    /// that reads a few of many bytes, or looks through them once,
+    /// without a copy of them all. None too where a page went out to the
+    /// page file meanwhile, as it may be one of these.
+    pub fn guest_ram_pages(&mut self, lin: u32, len: usize) -> Option<GuestPages> {
+        let first = (lin & 0xFFF) as usize;
+        let mut pages = Vec::with_capacity((first + len).div_ceil(0x1000));
+        let outs = self.win32.paging.outs;
+        for (offset, run) in Self::page_runs(lin, len) {
+            let addr = self.guest_physical(lin.wrapping_add(offset as u32), false)?;
+            if !self.is_plain_ram(addr, run) {
+                return None;
+            }
+            pages.push(addr & !0xFFF);
+        }
+        (self.win32.paging.outs == outs).then_some(GuestPages { first, len, pages })
     }
 
     /// Whether the `len` bytes at `lin` can be read, or written with
