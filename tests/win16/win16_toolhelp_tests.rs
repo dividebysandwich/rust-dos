@@ -903,7 +903,8 @@ fn a_task_s_end_frees_blocks_owned_by_its_pdb() {
     let alloc_loop = child.here();
     child.push(0).push(0).push(32); // GlobalAlloc(GMEM_FIXED, 32)
     child.call("KERNEL", GLOBAL_ALLOC);
-    child.emit(&[0x0B, 0xC0, 0x75, 0x06]) // or ax,ax; jne over fail 2
+    child
+        .emit(&[0x0B, 0xC0, 0x75, 0x06]) // or ax,ax; jne over fail 2
         .emit(&[0xB0, 2, 0xB4, 0x4C, 0xCD, 0x21]);
     child.emit(&[0x50, 0x57]); // push ax; push di
     child.call("KERNEL", FAR_SET_OWNER);
@@ -953,9 +954,10 @@ fn a_task_s_end_frees_blocks_owned_by_its_pdb() {
     code.patch(path_at, path);
     code.patch(name_at, name);
 
-    let (status, log) = win16::run_with("toolhelp_pdb_task_end", program(&code, CODE), |_, base| {
-        std::fs::write(base.join("CHILD.EXE"), child).unwrap();
-    });
+    let (status, log) =
+        win16::run_with("toolhelp_pdb_task_end", program(&code, CODE), |_, base| {
+            std::fs::write(base.join("CHILD.EXE"), child).unwrap();
+        });
     let child_ok = log
         .lines()
         .filter(|l| l.starts_with("[W16] Task") && l.contains("ended with exit code 7"))
@@ -1001,9 +1003,31 @@ fn a_task_s_end_frees_its_pdb_s_blocks_and_keeps_the_others() {
     let mut child = Code::new();
     // Read parent PDB from C:\PAR.BIN (DS:PAR_PATH).
     write_cstr(&mut child, PAR_PATH, b"C:\\PAR.BIN\0");
-    child.emit(&[0xBA, lo(PAR_PATH), hi(PAR_PATH), 0xB8, 0x00, 0x3D, 0xCD, 0x21]);
+    child.emit(&[
+        0xBA,
+        lo(PAR_PATH),
+        hi(PAR_PATH),
+        0xB8,
+        0x00,
+        0x3D,
+        0xCD,
+        0x21,
+    ]);
     child.emit(&[0x73, 0x06, 0xB0, 2, 0xB4, 0x4C, 0xCD, 0x21]);
-    child.emit(&[0x89, 0xC3, 0xB9, 0x02, 0x00, 0xBA, lo(PAR_PDB), hi(PAR_PDB), 0xB4, 0x3F, 0xCD, 0x21]);
+    child.emit(&[
+        0x89,
+        0xC3,
+        0xB9,
+        0x02,
+        0x00,
+        0xBA,
+        lo(PAR_PDB),
+        hi(PAR_PDB),
+        0xB4,
+        0x3F,
+        0xCD,
+        0x21,
+    ]);
     child.emit(&[0x73, 0x06, 0xB0, 3, 0xB4, 0x4C, 0xCD, 0x21]);
     child.emit(&[0xB4, 0x3E, 0xCD, 0x21]);
 
@@ -1011,19 +1035,31 @@ fn a_task_s_end_frees_its_pdb_s_blocks_and_keeps_the_others() {
     child.emit(&[0x8B, 0xF8]); // mov di,ax (child_pdb)
 
     // h_pdb_fix: GMEM_FIXED, FarSetOwner(..., child_pdb)
-    child.push(0).push(0).push(0x100).call("KERNEL", GLOBAL_ALLOC);
+    child
+        .push(0)
+        .push(0)
+        .push(0x100)
+        .call("KERNEL", GLOBAL_ALLOC);
     child.emit(&[0x0B, 0xC0, 0x75, 0x06, 0xB0, 4, 0xB4, 0x4C, 0xCD, 0x21]);
     store_ax(&mut child, H_FIX);
     child.emit(&[0x50, 0x57]).call("KERNEL", FAR_SET_OWNER);
 
     // h_pdb_mov: GMEM_MOVEABLE, FarSetOwner(..., child_pdb)
-    child.push(GMEM_MOVEABLE).push(0).push(0x100).call("KERNEL", GLOBAL_ALLOC);
+    child
+        .push(GMEM_MOVEABLE)
+        .push(0)
+        .push(0x100)
+        .call("KERNEL", GLOBAL_ALLOC);
     child.emit(&[0x0B, 0xC0, 0x75, 0x06, 0xB0, 5, 0xB4, 0x4C, 0xCD, 0x21]);
     store_ax(&mut child, H_MOV);
     child.emit(&[0x50, 0x57]).call("KERNEL", FAR_SET_OWNER);
 
     // h_to_par: GMEM_MOVEABLE, FarSetOwner(..., parent_pdb)
-    child.push(GMEM_MOVEABLE).push(0).push(0x100).call("KERNEL", GLOBAL_ALLOC);
+    child
+        .push(GMEM_MOVEABLE)
+        .push(0)
+        .push(0x100)
+        .call("KERNEL", GLOBAL_ALLOC);
     child.emit(&[0x0B, 0xC0, 0x75, 0x06, 0xB0, 6, 0xB4, 0x4C, 0xCD, 0x21]);
     store_ax(&mut child, H_TO_PAR);
     child.emit(&[0x50]);
@@ -1046,9 +1082,32 @@ fn a_task_s_end_frees_its_pdb_s_blocks_and_keeps_the_others() {
 
     // Write H_FIX to CHILD_TASK (12 bytes) to C:\OUT.BIN (DS:OUT_PATH).
     write_cstr(&mut child, OUT_PATH, b"C:\\OUT.BIN\0");
-    child.emit(&[0xBA, lo(OUT_PATH), hi(OUT_PATH), 0x31, 0xC9, 0xB4, 0x3C, 0xCD, 0x21]);
+    child.emit(&[
+        0xBA,
+        lo(OUT_PATH),
+        hi(OUT_PATH),
+        0x31,
+        0xC9,
+        0xB4,
+        0x3C,
+        0xCD,
+        0x21,
+    ]);
     child.emit(&[0x73, 0x06, 0xB0, 8, 0xB4, 0x4C, 0xCD, 0x21]);
-    child.emit(&[0x89, 0xC3, 0xB9, 0x0C, 0x00, 0xBA, lo(H_FIX), hi(H_FIX), 0xB4, 0x40, 0xCD, 0x21]);
+    child.emit(&[
+        0x89,
+        0xC3,
+        0xB9,
+        0x0C,
+        0x00,
+        0xBA,
+        lo(H_FIX),
+        hi(H_FIX),
+        0xB4,
+        0x40,
+        0xCD,
+        0x21,
+    ]);
     child.emit(&[0x73, 0x06, 0xB0, 9, 0xB4, 0x4C, 0xCD, 0x21]);
     child.emit(&[0xB4, 0x3E, 0xCD, 0x21]);
     child.emit(&[0xB0, 7]).exit_al();
@@ -1062,18 +1121,45 @@ fn a_task_s_end_frees_its_pdb_s_blocks_and_keeps_the_others() {
 
     // Write C:\PAR.BIN (DS:PAR_PATH).
     write_cstr(&mut code, PAR_PATH, b"C:\\PAR.BIN\0");
-    code.emit(&[0xBA, lo(PAR_PATH), hi(PAR_PATH), 0x31, 0xC9, 0xB4, 0x3C, 0xCD, 0x21]);
+    code.emit(&[
+        0xBA,
+        lo(PAR_PATH),
+        hi(PAR_PATH),
+        0x31,
+        0xC9,
+        0xB4,
+        0x3C,
+        0xCD,
+        0x21,
+    ]);
     code.emit(&[0x73, 0x06, 0xB0, 1, 0xB4, 0x4C, 0xCD, 0x21]);
-    code.emit(&[0x89, 0xC3, 0xB9, 0x02, 0x00, 0xBA, lo(PAR_PDB), hi(PAR_PDB), 0xB4, 0x40, 0xCD, 0x21]);
+    code.emit(&[
+        0x89,
+        0xC3,
+        0xB9,
+        0x02,
+        0x00,
+        0xBA,
+        lo(PAR_PDB),
+        hi(PAR_PDB),
+        0xB4,
+        0x40,
+        0xCD,
+        0x21,
+    ]);
     code.emit(&[0x73, 0x06, 0xB0, 2, 0xB4, 0x4C, 0xCD, 0x21]);
     code.emit(&[0xB4, 0x3E, 0xCD, 0x21]);
 
     let path_at = code.here() + 2;
     code.push_far(0).push(1).call("KERNEL", WIN_EXEC);
-    code.emit(&[0x3D, 0x20, 0x00, 0x73, 0x06, 0xB0, 3, 0xB4, 0x4C, 0xCD, 0x21]);
+    code.emit(&[
+        0x3D, 0x20, 0x00, 0x73, 0x06, 0xB0, 3, 0xB4, 0x4C, 0xCD, 0x21,
+    ]);
     let wait = code.here();
     let name_at = code.here() + 2;
-    code.push_far(0).call("KERNEL", GET_MODULE_HANDLE).emit(&[0x0B, 0xC0, 0x74, 0x07]);
+    code.push_far(0)
+        .call("KERNEL", GET_MODULE_HANDLE)
+        .emit(&[0x0B, 0xC0, 0x74, 0x07]);
     code.call("KERNEL", YIELD);
     let back_wait = wait as i32 - (code.here() as i32 + 2);
     assert!((-128..=127).contains(&back_wait));
@@ -1081,9 +1167,31 @@ fn a_task_s_end_frees_its_pdb_s_blocks_and_keeps_the_others() {
 
     // Read H_FIX to CHILD_TASK from C:\OUT.BIN (DS:OUT_PATH).
     write_cstr(&mut code, OUT_PATH, b"C:\\OUT.BIN\0");
-    code.emit(&[0xBA, lo(OUT_PATH), hi(OUT_PATH), 0xB8, 0x00, 0x3D, 0xCD, 0x21]);
+    code.emit(&[
+        0xBA,
+        lo(OUT_PATH),
+        hi(OUT_PATH),
+        0xB8,
+        0x00,
+        0x3D,
+        0xCD,
+        0x21,
+    ]);
     code.emit(&[0x73, 0x06, 0xB0, 4, 0xB4, 0x4C, 0xCD, 0x21]);
-    code.emit(&[0x89, 0xC3, 0xB9, 0x0C, 0x00, 0xBA, lo(H_FIX), hi(H_FIX), 0xB4, 0x3F, 0xCD, 0x21]);
+    code.emit(&[
+        0x89,
+        0xC3,
+        0xB9,
+        0x0C,
+        0x00,
+        0xBA,
+        lo(H_FIX),
+        hi(H_FIX),
+        0xB4,
+        0x3F,
+        0xCD,
+        0x21,
+    ]);
     code.emit(&[0x73, 0x06, 0xB0, 5, 0xB4, 0x4C, 0xCD, 0x21]);
     expect_ax(&mut code, 12, 5);
     code.emit(&[0xB4, 0x3E, 0xCD, 0x21]);
@@ -1137,9 +1245,13 @@ fn a_task_s_end_frees_its_pdb_s_blocks_and_keeps_the_others() {
     code.patch(path_at, path);
     code.patch(name_at, name);
 
-    let (status, log) = win16::run_with("toolhelp_pdb_owner_matrix", program(&code, CODE), |_, base| {
-        std::fs::write(base.join("CHILD.EXE"), child).unwrap();
-    });
+    let (status, log) = win16::run_with(
+        "toolhelp_pdb_owner_matrix",
+        program(&code, CODE),
+        |_, base| {
+            std::fs::write(base.join("CHILD.EXE"), child).unwrap();
+        },
+    );
     assert_eq!(status, 0, "check {status} failed:\n{log}");
     assert!(
         log.lines()

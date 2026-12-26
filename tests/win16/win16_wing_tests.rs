@@ -371,35 +371,47 @@ fn a_task_s_end_keeps_an_undeleted_wing_bitmap_selector_until_delete() {
         set_word(&mut child, INFO + 2 * i as u16, value);
     }
     set_word(&mut child, BITS + 2, 0);
-    child.push(0).emit(&[0x1E]).push(INFO).emit(&[0x1E]).push(BITS);
+    child
+        .push(0)
+        .emit(&[0x1E])
+        .push(INFO)
+        .emit(&[0x1E])
+        .push(BITS);
     child.call("WING", WING_CREATE_BITMAP);
     child.emit(&[0x8B, 0xF0]); // mov si,ax
-    child.emit(&[0x0B, 0xC0, 0x75, 0x06]) // or ax,ax; jne over fail 2
+    child
+        .emit(&[0x0B, 0xC0, 0x75, 0x06]) // or ax,ax; jne over fail 2
         .emit(&[0xB0, 2, 0xB4, 0x4C, 0xCD, 0x21]);
-    child.emit(&[0x83, 0x3E, lo(BITS + 2), hi(BITS + 2), 0]) // cmp word [BITS+2],0
+    child
+        .emit(&[0x83, 0x3E, lo(BITS + 2), hi(BITS + 2), 0]) // cmp word [BITS+2],0
         .emit(&[0x75, 0x06]) // jne over fail 3
         .emit(&[0xB0, 3, 0xB4, 0x4C, 0xCD, 0x21]);
     // Write sentinel pixels A5h 5Ah to bits[0..2].
-    child.emit(&[0x8E, 0x06, lo(BITS + 2), hi(BITS + 2)]) // mov es,[BITS+2]
+    child
+        .emit(&[0x8E, 0x06, lo(BITS + 2), hi(BITS + 2)]) // mov es,[BITS+2]
         .emit(&[0x26, 0xC7, 0x06, 0x00, 0x00, 0xA5, 0x5A]); // mov word es:[0],5AA5h
-    child.emit(&[0xA1, lo(BITS + 2), hi(BITS + 2)]) // mov ax,[BITS+2]
+    child
+        .emit(&[0xA1, lo(BITS + 2), hi(BITS + 2)]) // mov ax,[BITS+2]
         .emit(&[0xA3, lo(SEL), hi(SEL)]) // mov [SEL],ax
         .emit(&[0x89, 0x36, lo(HBM), hi(HBM)]); // mov [HBM],si
     for (i, word) in [0x554Fu16, 0x2E54, 0x4942, 0x004E].into_iter().enumerate() {
         set_word(&mut child, PATH + 2 * i as u16, word);
     }
-    child.emit(&[0x31, 0xC9]) // xor cx,cx
+    child
+        .emit(&[0x31, 0xC9]) // xor cx,cx
         .emit(&[0xBA, lo(PATH), hi(PATH)]) // mov dx,PATH
         .emit(&[0xB4, 0x3C, 0xCD, 0x21]) // mov ah,3Ch; int 21h
         .emit(&[0x73, 0x06]) // jnc over fail 4
         .emit(&[0xB0, 4, 0xB4, 0x4C, 0xCD, 0x21]);
-    child.emit(&[0x89, 0xC3]) // mov bx,ax
+    child
+        .emit(&[0x89, 0xC3]) // mov bx,ax
         .emit(&[0xB9, 0x04, 0x00]) // mov cx,4
         .emit(&[0xBA, lo(SEL), hi(SEL)]) // mov dx,SEL
         .emit(&[0xB4, 0x40, 0xCD, 0x21]) // mov ah,40h; int 21h
         .emit(&[0x73, 0x06]) // jnc over fail 5
         .emit(&[0xB0, 5, 0xB4, 0x4C, 0xCD, 0x21]);
-    child.emit(&[0xB4, 0x3E, 0xCD, 0x21]) // mov ah,3Eh; int 21h
+    child
+        .emit(&[0xB4, 0x3E, 0xCD, 0x21]) // mov ah,3Eh; int 21h
         .emit(&[0x73, 0x06]) // jnc over fail 6
         .emit(&[0xB0, 6, 0xB4, 0x4C, 0xCD, 0x21]);
     // Exit without calling DeleteObject(hbm).
@@ -536,29 +548,54 @@ fn wing_unload_keeps_an_undeleted_wing_bitmap_selector_until_delete() {
         set_word(&mut child, INFO + 2 * i as u16, value);
     }
     set_word(&mut child, BITS + 2, 0);
-    child.push(0).emit(&[0x1E]).push(INFO).emit(&[0x1E]).push(BITS);
+    child
+        .push(0)
+        .emit(&[0x1E])
+        .push(INFO)
+        .emit(&[0x1E])
+        .push(BITS);
     child.call("WING", WING_CREATE_BITMAP);
     child.emit(&[0x8B, 0xF0]); // mov si,ax
-    child.emit(&[0x0B, 0xC0, 0x75, 0x06]) // or ax,ax; jne over fail 2
+    child
+        .emit(&[0x0B, 0xC0, 0x75, 0x06]) // or ax,ax; jne over fail 2
         .emit(&[0xB0, 2, 0xB4, 0x4C, 0xCD, 0x21]);
-    child.emit(&[0x83, 0x3E, lo(BITS + 2), hi(BITS + 2), 0]) // cmp word [BITS+2],0
+    child
+        .emit(&[0x83, 0x3E, lo(BITS + 2), hi(BITS + 2), 0]) // cmp word [BITS+2],0
         .emit(&[0x75, 0x06]) // jne over fail 3
         .emit(&[0xB0, 3, 0xB4, 0x4C, 0xCD, 0x21]);
     // Write sentinel pixels DE AD BE EF to bits[0..4].
-    child.emit(&[0x8E, 0x06, lo(BITS + 2), hi(BITS + 2)]) // mov es,[BITS+2]
+    child
+        .emit(&[0x8E, 0x06, lo(BITS + 2), hi(BITS + 2)]) // mov es,[BITS+2]
         .emit(&[0x26, 0xC7, 0x06, 0x00, 0x00, 0xDE, 0xAD]) // mov word es:[0],ADDEh
         .emit(&[0x26, 0xC7, 0x06, 0x02, 0x00, 0xBE, 0xEF]); // mov word es:[2],EFBEh
-    child.emit(&[0xA1, lo(BITS + 2), hi(BITS + 2)]) // mov ax,[BITS+2]
+    child
+        .emit(&[0xA1, lo(BITS + 2), hi(BITS + 2)]) // mov ax,[BITS+2]
         .emit(&[0xA3, lo(SEL), hi(SEL)]) // mov [SEL],ax
         .emit(&[0x89, 0x36, lo(HBM), hi(HBM)]); // mov [HBM],si
     for (i, word) in [0x554Fu16, 0x2E54, 0x4942, 0x004E].into_iter().enumerate() {
         set_word(&mut child, PATH + 2 * i as u16, word);
     }
-    child.emit(&[0x31, 0xC9, 0xBA, lo(PATH), hi(PATH), 0xB4, 0x3C, 0xCD, 0x21])
+    child
+        .emit(&[0x31, 0xC9, 0xBA, lo(PATH), hi(PATH), 0xB4, 0x3C, 0xCD, 0x21])
         .emit(&[0x73, 0x06, 0xB0, 4, 0xB4, 0x4C, 0xCD, 0x21]);
-    child.emit(&[0x89, 0xC3, 0xB9, 0x04, 0x00, 0xBA, lo(SEL), hi(SEL), 0xB4, 0x40, 0xCD, 0x21])
+    child
+        .emit(&[
+            0x89,
+            0xC3,
+            0xB9,
+            0x04,
+            0x00,
+            0xBA,
+            lo(SEL),
+            hi(SEL),
+            0xB4,
+            0x40,
+            0xCD,
+            0x21,
+        ])
         .emit(&[0x73, 0x06, 0xB0, 5, 0xB4, 0x4C, 0xCD, 0x21]);
-    child.emit(&[0xB4, 0x3E, 0xCD, 0x21])
+    child
+        .emit(&[0xB4, 0x3E, 0xCD, 0x21])
         .emit(&[0x73, 0x06, 0xB0, 6, 0xB4, 0x4C, 0xCD, 0x21]);
     child.emit(&[0xB0, 7]).exit_al();
     let child = program_named("CHILD", &child, CODE);
@@ -567,10 +604,14 @@ fn wing_unload_keeps_an_undeleted_wing_bitmap_selector_until_delete() {
     let mut code = Code::new();
     let path_at = code.here() + 2;
     code.push_far(0).push(1).call("KERNEL", WIN_EXEC);
-    code.emit(&[0x3D, 0x20, 0x00, 0x73, 0x06, 0xB0, 2, 0xB4, 0x4C, 0xCD, 0x21]);
+    code.emit(&[
+        0x3D, 0x20, 0x00, 0x73, 0x06, 0xB0, 2, 0xB4, 0x4C, 0xCD, 0x21,
+    ]);
     let wait = code.here();
     let name_at = code.here() + 2;
-    code.push_far(0).call("KERNEL", GET_MODULE_HANDLE).emit(&[0x0B, 0xC0, 0x74, 0x07]);
+    code.push_far(0)
+        .call("KERNEL", GET_MODULE_HANDLE)
+        .emit(&[0x0B, 0xC0, 0x74, 0x07]);
     code.call("KERNEL", YIELD);
     let back = wait.wrapping_sub(code.here() + 2) as u8;
     code.emit(&[0xEB, back]);
@@ -584,8 +625,21 @@ fn wing_unload_keeps_an_undeleted_wing_bitmap_selector_until_delete() {
     }
     code.emit(&[0xB8, 0x00, 0x3D, 0xBA, lo(PATH), hi(PATH), 0xCD, 0x21])
         .emit(&[0x73, 0x06, 0xB0, 4, 0xB4, 0x4C, 0xCD, 0x21]);
-    code.emit(&[0x89, 0xC3, 0xB9, 0x04, 0x00, 0xBA, lo(SEL), hi(SEL), 0xB4, 0x3F, 0xCD, 0x21])
-        .emit(&[0x73, 0x06, 0xB0, 5, 0xB4, 0x4C, 0xCD, 0x21]);
+    code.emit(&[
+        0x89,
+        0xC3,
+        0xB9,
+        0x04,
+        0x00,
+        0xBA,
+        lo(SEL),
+        hi(SEL),
+        0xB4,
+        0x3F,
+        0xCD,
+        0x21,
+    ])
+    .emit(&[0x73, 0x06, 0xB0, 5, 0xB4, 0x4C, 0xCD, 0x21]);
     code.emit(&[0x3D, 0x04, 0x00]);
     or_fail(&mut code, 5);
     code.emit(&[0xB4, 0x3E, 0xCD, 0x21])
@@ -601,7 +655,10 @@ fn wing_unload_keeps_an_undeleted_wing_bitmap_selector_until_delete() {
     let back_pad = pad_loop.wrapping_sub(code.here() + 2) as u8;
     code.emit(&[0x75, back_pad]);
     // GetObject still returns the same selector in bmBits.
-    code.emit(&[0xFF, 0x36, lo(HBM), hi(HBM)]).push(14).emit(&[0x1E]).push(GOT);
+    code.emit(&[0xFF, 0x36, lo(HBM), hi(HBM)])
+        .push(14)
+        .emit(&[0x1E])
+        .push(GOT);
     code.call("GDI", GET_OBJECT);
     code.emit(&[0x3D, 14, 0]);
     or_fail(&mut code, 9);
@@ -615,12 +672,15 @@ fn wing_unload_keeps_an_undeleted_wing_bitmap_selector_until_delete() {
     code.emit(&[0x26, 0x81, 0x3E, 0x02, 0x00, 0xBE, 0xEF]);
     or_fail(&mut code, 12);
     // DeleteObject frees the selector.
-    code.emit(&[0xFF, 0x36, lo(HBM), hi(HBM)]).call("GDI", DELETE_OBJECT);
+    code.emit(&[0xFF, 0x36, lo(HBM), hi(HBM)])
+        .call("GDI", DELETE_OBJECT);
     code.emit(&[0x0B, 0xC0, 0x75, 0x06, 0xB0, 13, 0xB4, 0x4C, 0xCD, 0x21]);
-    code.emit(&[0xFF, 0x36, lo(SEL), hi(SEL)]).call("KERNEL", GLOBAL_SIZE);
+    code.emit(&[0xFF, 0x36, lo(SEL), hi(SEL)])
+        .call("KERNEL", GLOBAL_SIZE);
     code.emit(&[0x0B, 0xC2]);
     or_fail(&mut code, 14);
-    code.emit(&[0xFF, 0x36, lo(SEL), hi(SEL)]).call("KERNEL", GLOBAL_HANDLE);
+    code.emit(&[0xFF, 0x36, lo(SEL), hi(SEL)])
+        .call("KERNEL", GLOBAL_HANDLE);
     code.emit(&[0x0B, 0xC2]);
     or_fail(&mut code, 15);
     code.emit(&[0xB0, 0x01]).exit_al();
