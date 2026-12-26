@@ -730,18 +730,18 @@ takes more care:
     A return within the page the code runs in, whose translation a read
     pushed out of the TLB, looks nothing up, as the interpreter's fetch
     there doesn't.
-  - A return, indirect call or jump to none of the EIPs its links were made to
-    leaves to have one made while it has a link not made yet. Its next
-    times there then take that link, which is shorter than the way
-    through the table below. With all four made, it looks in the engine's table of places returns went to (`Return`, by
-    the EIP's low bits), made as its links are, in the block's mode, and
-    goes there where the guard holds. Otherwise it
-    leaves through a stub of its own (`RETURN_MISS`), and the execution
-    loop links one it hasn't made yet, or else the one after the one it
-    made last, and puts the place in the table. A block that goes takes
-    its places in the table with it. So a function called from more
-    places in turn than its return has links goes back to each without
-    the execution loop.
+  - A return, indirect call or jump to none of the EIPs its links were made
+    to leaves to have one made while it has a link not made yet. Its next
+    times there then take that link, which is shorter than the way through
+    the table below. With all four made, it looks in the engine's table of
+    places returns went to (`Return`, by the EIP's low bits), made as its
+    links are, in the block's mode, and goes there where the guard holds.
+    Otherwise it leaves through a stub of its own (`RETURN_MISS`), and the
+    execution loop links one it hasn't made yet, or else the one after the
+    one it made last, and puts the place in the table. A block that goes
+    takes its places in the table with it. So a function called from more
+    places in turn than its return has links goes back to each without the
+    execution loop.
   - After a chain that crossed pages, the execution loop's code window is
     moved to the page the last instruction was in, as the interpreter's
     would have been (`CodeWindow::moved`).
