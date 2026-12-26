@@ -2067,6 +2067,16 @@ fn status_says_what_draws_the_window() {
 }
 
 #[test]
+fn status_gives_the_mouse_with_its_steering_beside_the_rest() {
+    let (mut cpu, mut hub) = mouse_machine(3, 639, 199);
+    (cpu.bus.mouse.callback_cs, cpu.bus.mouse.callback_ip) = (0x1234, 0x5678);
+    cpu.bus.mouse.callback_mask = 0x1F;
+    let status = reply(&mut cpu, &mut hub, Cmd::Status { reset_peak: false }).unwrap();
+    assert_eq!(status["mouse"]["steering"], false);
+    assert_eq!(status["mouse"]["event_handler"], "1234:5678 mask 001F");
+}
+
+#[test]
 fn only_a_status_that_asks_sets_the_audio_peak_back_to_0() {
     let (mut cpu, mut hub) = (Cpu::new(".".into()), DebugHub::disabled());
     let mut peak = |cpu: &mut Cpu, reset_peak| {
