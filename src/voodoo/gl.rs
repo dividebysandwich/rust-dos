@@ -2246,16 +2246,41 @@ impl VoodooGl {
         // SAFETY: see `VoodooGl`.
         unsafe {
             gl.disable(glow::BLEND);
-            self.clip(gl, Some([l, r, t, b]));
+            // A clear of all of the buffer and all of its planes is free
+            // on a GPU that draws in tiles, which loads the tiles for any
+            // other: without a clip, with the alpha while it holds no
+            // alpha planes (`AlphaPlanes`), and the depth buffer's
+            // stencil, which the draws that use it clear themselves.
+            let all = l == 0 && t == 0 && r >= self.width && b >= self.height;
+            self.clip(gl, (!all).then_some([l, r, t, b]));
+            let alpha = self.alpha.owner.is_none();
             let own = self.targets.get(&fill.dest);
             let Some(target) = own.or_else(|| self.targets.values().next()) else {
                 return;
             };
             let own = own.is_some();
             gl.bind_framebuffer(glow::FRAMEBUFFER, Some(target.draw_fbo()));
-            if let Some(pattern) =
-                fill.pattern.as_deref().filter(|_| self.dither && fill.color.is_some())
-            {
+            let pattern = fill
+                .pattern
+                .as_deref()
+                .filter(|_| self.dither && fill.color.is_some());
+            let depth = fill
+                .aux
+                .filter(|_| !fill.alpha_planes && self.depth.is_some());
+            if let Some(aux) = depth {
+                gl.depth_mask(true);
+                gl.clear_depth(aux as f64 / 65535.0);
+                gl.clear_stencil(0);
+                gl.clear(glow::DEPTH_BUFFER_BIT | glow::STENCIL_BUFFER_BIT);
+            }
+            if let Some(pattern) = pattern {
+                if all {
+                    // The dithered colour covers it, but its tiles would be
+                    // loaded.
+                    gl.color_mask(true, true, true, alpha);
+                    gl.clear_color(0.0, 0.0, 0.0, 1.0);
+                    gl.clear(glow::COLOR_BUFFER_BIT);
+                }
                 // The colour as the card dithers it, through the clip.
                 gl.color_mask(true, true, true, false);
                 gl.disable(glow::DEPTH_TEST);
@@ -2271,26 +2296,17 @@ impl VoodooGl {
                 gl.bind_vertex_array(Some(self.quad_vao));
                 gl.draw_arrays(glow::TRIANGLE_STRIP, 0, 4);
             } else if let Some(color) = fill.color {
-                gl.color_mask(true, true, true, false);
+                gl.color_mask(true, true, true, alpha);
                 let c = |shift: u32| ((color >> shift) & 0xFF) as f32 / 255.0;
                 gl.clear_color(c(16), c(8), c(0), 1.0);
                 gl.clear(glow::COLOR_BUFFER_BIT);
             }
-            if let Some(aux) = fill.aux {
-                // The alpha planes go into the alpha of the colour buffer
-                // the fill is for (`AlphaPlanes`), and of no other.
-                if fill.alpha_planes {
-                    if !own {
-                        return;
-                    }
-                    gl.color_mask(false, false, false, true);
-                    gl.clear_color(0.0, 0.0, 0.0, (aux & 0xFF) as f32 / 255.0);
-                    gl.clear(glow::COLOR_BUFFER_BIT);
-                } else if self.depth.is_some() {
-                    gl.depth_mask(true);
-                    gl.clear_depth(aux as f64 / 65535.0);
-                    gl.clear(glow::DEPTH_BUFFER_BIT);
-                }
+            // The alpha planes go into the alpha of the colour buffer the
+            // fill is for (`AlphaPlanes`), and of no other.
+            if let Some(aux) = fill.aux.filter(|_| fill.alpha_planes && own) {
+                gl.color_mask(false, false, false, true);
+                gl.clear_color(0.0, 0.0, 0.0, (aux & 0xFF) as f32 / 255.0);
+                gl.clear(glow::COLOR_BUFFER_BIT);
             }
         }
     }
