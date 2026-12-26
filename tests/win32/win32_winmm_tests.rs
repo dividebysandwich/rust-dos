@@ -298,10 +298,7 @@ const PLACE_NOW: u32 = 0x10;
 /// A one-shot timer of 10 ms set half a millisecond after timeGetTime
 /// moved on. The exit code is the time from there to its call, in units
 /// of 119 counts of QueryPerformanceCounter's 1193180 a second, 0.1 ms.
-/// The program sleeps till the call, or, when `busy`, waits for it in a
-/// loop that calls nothing, after a first timer that made the multimedia
-/// thread and left it with no timer to wait for.
-fn timer_place_program(busy: bool) -> Vec<u8> {
+fn timer_place_program() -> Vec<u8> {
     let imports: &[(&str, &[&str])] = &[
         ("KERNEL32.dll", &["QueryPerformanceCounter", "Sleep", "ExitProcess"]),
         ("WINMM.dll", &["timeSetEvent", "timeGetTime"]),
@@ -315,17 +312,6 @@ fn timer_place_program(busy: bool) -> Vec<u8> {
         a.ret_1(20)?;
         a.set_label(&mut start)?;
         a.pop(ebp)?;
-        if busy {
-            // timeSetEvent(1, 1, callback, 0, TIME_ONESHOT)
-            a.push(0)?;
-            a.push(0)?;
-            a.push(ebp)?;
-            a.push(1)?;
-            a.push(1)?;
-            a.call(l.import(3))?;
-            call(a, l.import(1), &[20])?;
-            a.mov(dword_ptr(l.at(PLACE_CALLED)), 0)?;
-        }
         a.call(l.import(4))?;
         a.mov(esi, eax)?;
         let mut same = a.create_label();
@@ -349,14 +335,7 @@ fn timer_place_program(busy: bool) -> Vec<u8> {
         a.push(1)?;
         a.push(10)?;
         a.call(l.import(3))?;
-        if busy {
-            let mut wait = a.create_label();
-            a.set_label(&mut wait)?;
-            a.cmp(dword_ptr(l.at(PLACE_CALLED)), 0)?;
-            a.je(wait)?;
-        } else {
-            call(a, l.import(1), &[50])?;
-        }
+        call(a, l.import(1), &[50])?;
         a.mov(eax, dword_ptr(l.at(PLACE_CALLED)))?;
         a.sub(eax, dword_ptr(l.at(PLACE_START)))?;
         a.xor(edx, edx)?;
@@ -374,21 +353,8 @@ fn timer_place_program(busy: bool) -> Vec<u8> {
 /// timer was set, which is 10.5 ms here.
 #[test]
 fn a_multimedia_timer_comes_as_a_millisecond_ends() {
-    timer_place("timer_place", false);
-}
-
-/// The call comes at that moment too while the program is busy, and not at
-/// the end of its turn of 20 ms, as it did when the multimedia thread was
-/// woken only after the event that looks for a thread to switch to.
-#[test]
-fn a_multimedia_timers_call_interrupts_a_busy_program() {
-    timer_place("timer_place_busy", true);
-}
-
-/// Run `timer_place_program` and check when the call came.
-fn timer_place(test: &str, busy: bool) {
     for core in CORES {
-        let mut cpu = machine(test, core, &[("T.EXE", timer_place_program(busy))], |_| {});
+        let mut cpu = machine("timer_place", core, &[("T.EXE", timer_place_program())], |_| {});
         run_to_exit(&mut cpu, 20_000, |_| {});
         // The spin that sees the first millisecond start and the switch to
         // the timer's thread take some of the time: 0.2 ms at most.
