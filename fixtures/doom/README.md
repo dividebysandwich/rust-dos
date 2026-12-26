@@ -361,7 +361,7 @@ moves it. It reaches the game port (`GamePort::read` in
 
 ### Results
 
-The branch `fix/gameport-axes-apart` at e4eabb24a (quick profile, on
+The branch `fix/gameport-axes-apart` at b0e091d27 (quick profile, on
 Windows). Main at 30ff6bb17 (release) gives the same picture at every
 stop, with other instruction counts:
 

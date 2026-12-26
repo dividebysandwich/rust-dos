@@ -36,8 +36,8 @@ sound card and the controls are as the setup left them.
 
 ### Results
 
-The branch `fix/gameport-axes-apart` at e4eabb24a (quick profile, on
-Windows), two runs, identical:
+The branch `fix/gameport-axes-apart` at b0e091d27 (quick profile, on
+Windows):
 
 | Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers |
 |---|---|---|---|---|
