@@ -796,6 +796,29 @@ fn a_draw_looks_its_program_and_textures_up_once() {
     assert_eq!(lookups(&rig, start), [1, 2]);
 }
 
+/// A state gets the program it draws with and no other: a compile holds
+/// the program up, for over 100 ms on some hosts.
+#[test]
+#[ignore = "requires a desktop OpenGL context"]
+fn a_state_gets_only_the_program_it_draws_with() {
+    bench!(bench, "toadforce programs");
+    let mut rig = Rig::new(Format::X8R8G8B8, Some(Format::D16));
+    rig.card.set_host(Some(bench.host()), &mut rig.memory);
+    let counted = |rig: &Rig| {
+        let counts = &rig.card.describe(Rig::live())["host"]["counts"];
+        ["programs", "transforming_programs"].map(|name| counts[name].as_u64().unwrap())
+    };
+    let [screen, transforming] = counted(&rig);
+    rig.clear(3, 0xFF10_2030, 1.0, 0, &[]);
+    rig.states(&[(RS_LIGHTING, 0), (RS_ZENABLE, 1)]);
+    perspective(&mut rig, 0.25, 0.3, 4.0);
+    in_space(&mut rig);
+    assert_eq!(counted(&rig), [screen, transforming + 1]);
+    // Vertices on the screen need the other one.
+    rig.draw(&quad_z(4.0, 4.0, 20.0, 0xFFFF_FFFF, 0.5));
+    assert_eq!(counted(&rig), [screen + 1, transforming + 1]);
+}
+
 /// A texture that goes gives its slot to the next, and the others keep
 /// theirs.
 #[test]

@@ -573,7 +573,6 @@ impl Renderer {
         } else {
             gpu.declines(&state)
         };
-        let hosted = attached && declined.is_none();
         // A host that transforms takes the vertices of filled triangles as
         // the program gave them, smooth ones and flat ones whose corners
         // have one colour (`even`): the card neither transforms them nor
@@ -591,7 +590,8 @@ impl Renderer {
             }
         };
         if let Some(setup) = &geometry
-            && hosted
+            && attached
+            && declined.is_none()
             && plain
             && state.wrap == [0; pipeline::SLOTS]
             && setup.hostable()
@@ -601,6 +601,13 @@ impl Renderer {
         {
             return Ok(self.host_geometry(draw, state, transform, memory, gpu));
         }
+        // The host's program for vertices on the screen, which takes long
+        // to compile on some, isn't asked for by a state it transforms.
+        let declined = match declined {
+            None if attached && !gpu.draws(&state) => Some(Decline::ProgramFailed),
+            declined => declined,
+        };
+        let hosted = attached && declined.is_none();
         self.vertices.clear();
         self.lit.clear();
         match &geometry {

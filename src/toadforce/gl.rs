@@ -1723,7 +1723,7 @@ impl ToadForceGl {
     }
 
     /// Whether the host has the program of key `number` (`keys`),
-    /// compiled now if it is new. `declines` asks first, so a state whose
+    /// compiled now if it is new. `draws` asks first, so a state whose
     /// program doesn't compile goes to the software renderer from its
     /// first draw on, and no draw the host took is left undrawn.
     ///
@@ -2842,12 +2842,12 @@ impl Host for ToadForceGl {
                 _ => {}
             }
         }
+        None
+    }
+
+    fn draws(&self, state: &DrawState) -> bool {
         // SAFETY: the context is current (see the module comment).
-        if unsafe { self.compiled(self.program(state)) } {
-            None
-        } else {
-            Some(Decline::ProgramFailed)
-        }
+        !self.broken && unsafe { self.compiled(self.program(state)) }
     }
 
     fn transforms(&self, state: &DrawState) -> bool {

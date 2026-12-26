@@ -402,6 +402,13 @@ pub trait Host {
     /// A draw it refuses goes to the software renderer.
     fn declines(&self, state: &DrawState) -> Option<Decline>;
 
+    /// Whether it has what draws triangles with `state`, which it doesn't
+    /// decline, from vertices the card took to the screen. Asked only for
+    /// such a draw, as it may compile a program.
+    fn draws(&self, _state: &DrawState) -> bool {
+        true
+    }
+
     /// Whether it takes the vertices of a draw with `state`, which it
     /// doesn't decline, to the screen itself (`Run::geometry`).
     fn transforms(&self, _state: &DrawState) -> bool {
@@ -1281,6 +1288,12 @@ impl Gpu {
             Some(host) => host.declines(state),
             None => Some(Decline::NoHost),
         }
+    }
+
+    /// Whether the host can draw triangles with `state`, which it
+    /// doesn't decline, from vertices on the screen (`Host::draws`).
+    pub fn draws(&self, state: &DrawState) -> bool {
+        self.host.borrow().as_ref().is_some_and(|h| h.draws(state))
     }
 
     /// Whether the host takes the vertices of a draw with `state`
