@@ -156,6 +156,8 @@ pub struct CodeMemory {
     /// The size of a piece (the last one can be smaller).
     piece: usize,
     pieces: Vec<Piece>,
+    /// Bytes in use in all of them.
+    used: usize,
     /// Bytes at the start that `clear` keeps (the trampoline).
     kept: usize,
     /// The pages can't be writable and executable at once. (On Apple
@@ -169,7 +171,15 @@ impl CodeMemory {
     pub fn new(size: usize, piece: usize) -> io::Result<Self> {
         let (base, toggle) = map(size)?;
         let piece = piece.min(size);
-        let mut mem = CodeMemory { base, size, piece, pieces: Vec::new(), kept: 0, toggle };
+        let mut mem = CodeMemory {
+            base,
+            size,
+            piece,
+            pieces: Vec::new(),
+            used: 0,
+            kept: 0,
+            toggle,
+        };
         mem.clear();
         Ok(mem)
     }
@@ -178,9 +188,10 @@ impl CodeMemory {
     /// each other, for `write` to fill. None if there is none.
     pub fn place(&mut self, hot: usize, cold: usize) -> Option<(*const u8, *const u8)> {
         let (hot, cold) = (hot.next_multiple_of(ALIGN), cold.next_multiple_of(ALIGN));
-        let (hot, cold) = self.pieces.iter_mut().find_map(|p| p.place(hot, cold))?;
+        let (hot_at, cold_at) = self.pieces.iter_mut().find_map(|p| p.place(hot, cold))?;
+        self.used += hot + cold;
         // SAFETY: inside the mapping (or just behind it, for no bytes).
-        unsafe { Some((self.base.add(hot), self.base.add(cold))) }
+        unsafe { Some((self.base.add(hot_at), self.base.add(cold_at))) }
     }
 
     /// Fill `bytes.len()` bytes at `at`, which `place` gave.
@@ -218,8 +229,10 @@ impl CodeMemory {
             return;
         }
         let at = code as usize - self.base as usize;
+        let len = len.next_multiple_of(ALIGN);
         debug_assert!(at >= self.kept);
-        self.pieces[at / self.piece].remove(at, len.next_multiple_of(ALIGN));
+        self.used -= len;
+        self.pieces[at / self.piece].remove(at, len);
     }
 
     /// Keep what has been added so far through `clear`.
@@ -236,11 +249,18 @@ impl CodeMemory {
             .map(|start| Piece::new(start, (start + self.piece).min(self.size) & !(ALIGN - 1)))
             .collect();
         self.pieces[0].top += self.kept;
+        self.used = self.kept;
     }
 
-    /// Bytes in use.
+    /// Bytes in use. (The engine asks after each block it translates or
+    /// drops: `place` and `remove` keep count, as adding up the pieces
+    /// reads all of them.)
     pub fn used(&self) -> usize {
-        self.pieces.iter().map(Piece::used).sum()
+        debug_assert_eq!(
+            self.used,
+            self.pieces.iter().map(Piece::used).sum::<usize>()
+        );
+        self.used
     }
 
     /// Make `len` bytes at `at` writable (or executable again).
