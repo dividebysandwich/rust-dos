@@ -6,7 +6,7 @@
 //! The 3dfx cards keep their buffers at twice the card's size here (the
 //! `scale` of 2), so each read first picks one sample of each block of
 //! 2 by 2. The ToadForce keeps its copies at the card's size: a 5-6-5
-//! copy in 8 bits a channel (`keep_wide`) and an X8R8G8B8 copy.
+//! copy in 8 bits a channel and an X8R8G8B8 copy.
 //!
 //! These need an OpenGL 3.3 context, made on a hidden window. They time
 //! the GPU's driver too, so they say little on a host whose GPU is busy.
@@ -129,7 +129,6 @@ fn toadforce(c: &mut Criterion, gl: &Rc<glow::Context>) {
         (Format::X8R8G8B8, 4, "xrgb"),
     ] {
         let mut host = ToadForceGl::new(Rc::clone(gl), Glsl::Gl150).unwrap();
-        host.keep_wide();
         let surface = Surface {
             offset: 0,
             pitch: WIDTH * bytes,

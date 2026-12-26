@@ -12,12 +12,13 @@
 //! one of whose extensions the renderer uses none.
 
 use super::shader::Caps;
-use super::{ToadForceGl, pack_565, span};
+use super::{ToadForceGl, pack_565, widen_565};
 use crate::toadforce::format::{Format, Rect, Surface};
 use crate::toadforce::gpu::Cause;
 use crate::toadforce::level1::encode;
 use crate::toadforce::level1::states::*;
 use crate::toadforce::level1::*;
+use crate::toadforce::raster::{span, texel};
 use crate::toadforce::regs;
 use crate::toadforce::{Live, ToadForce};
 use crate::video::crt::CrtTiming;
@@ -330,8 +331,6 @@ pub(super) struct Bench {
     gl: Rc<glow::Context>,
     /// `TOADFORCE_TEST_GLES`.
     gles: Option<String>,
-    /// Keep 5-6-5 targets in 8 bits a channel.
-    wide: std::cell::Cell<bool>,
     /// Make hosts as on a GPU without anisotropic filtering, so the
     /// shader samples an anisotropic texture (`shader::native`).
     flat: std::cell::Cell<bool>,
@@ -352,7 +351,6 @@ macro_rules! bench {
         let $bench = Bench {
             gl: Rc::new(context.gl),
             gles,
-            wide: std::cell::Cell::new(false),
             flat: std::cell::Cell::new(false),
             scale: std::cell::Cell::new(1),
         };
@@ -389,9 +387,6 @@ impl Bench {
         let mut host = host.unwrap();
         if self.gles.as_deref() == Some("3.0") {
             host.anisotropy = 0.0;
-        }
-        if self.wide.get() {
-            host.keep_wide();
         }
         if self.flat.get() {
             host.anisotropy = 0.0;
@@ -490,11 +485,10 @@ impl Bench {
         }
         let mean = sum as f64 / (2 * SIZE * SIZE) as f64;
         println!(
-            "{name} ({format:?}{}): {differing} pixels differ, largest {largest}, \
+            "{name} ({format:?}): {differing} pixels differ, largest {largest}, \
              mean {mean:.3}, {outliers} over {}; depth {depth_differing} differ, \
              largest {depth_largest}; stencil {stencil_differing} differ; {declined} declined; \
              {transformed} transformed",
-            if self.wide.get() { ", 8-bit" } else { "" },
             bound.channel,
         );
         if let Some((x, y, a, b)) = first {
@@ -567,6 +561,18 @@ fn a_read_back_packs_each_pixel_as_the_rasteriser_does() {
     assert_eq!(packed, expected.flatten().collect::<Vec<u8>>());
 }
 
+#[test]
+fn a_16_bit_pixel_goes_up_as_the_rasteriser_reads_it() {
+    let pixels: Vec<u8> = (0..=u16::MAX).flat_map(u16::to_le_bytes).collect();
+    let wide = widen_565(&pixels);
+    let expected = (0..=u16::MAX).flat_map(|p| texel::decode(Format::R5G6B5, u32::from(p)));
+    assert!(expected.eq(wide.iter().copied()));
+    // And comes back as it was.
+    let mut back = Vec::new();
+    pack_565(&wide, &mut back);
+    assert!(back == pixels);
+}
+
 /// A run of commands that drew ends with a flush, so the GPU starts on
 /// the draws while the program runs on. A run that gave the GPU nothing
 /// has none, and nor has one whose last host work was a read-back,
@@ -631,10 +637,6 @@ fn triangles_without_textures_agree() {
     // SAFETY: the bench's context is current.
     let renderer = unsafe { bench.gl.get_parameter_string(glow::RENDERER) };
     println!("the host's renderer: {renderer}");
-    println!(
-        "5-6-5 targets in the host's format: {}",
-        bench.host().packed()
-    );
     let gouraud = |rig: &mut Rig| {
         rig.clear(1, 0xFF10_2030, 1.0, 0, &[]);
         // Whole coordinates: centres on the edges, by the fill rule.
@@ -713,7 +715,7 @@ fn a_draw_looks_its_program_and_textures_up_once() {
         let counts = &rig.card.describe(Rig::live())["host"]["counts"];
         ["program_lookups", "texture_lookups"].map(|name| counts[name].as_u64().unwrap())
     };
-    // A new host has drawn already, to test its 5-6-5 targets.
+    // A new host has drawn already (`ToadForceGl::try_draw`).
     let mut start = counted(&rig);
     let lookups = |rig: &Rig, start: [u64; 2]| {
         let now = counted(rig);
@@ -839,13 +841,12 @@ fn depth_tests_and_the_bias_agree() {
     }
 }
 
-/// The bound of a blend into a target of `format`: one in 255, a step
-/// of a 5-6-5 target in the host's format, and a few steps of one the
-/// host keeps in 8 bits, whose layers are rounded only when read back.
-fn blended(bench: &Bench, format: Format) -> Bound {
-    let wide = format == Format::R5G6B5 && !bench.host().packed();
+/// The bound of a blend into a target of `format`: one in 255, and a few
+/// steps of a 5-6-5 target, which the host keeps in 8 bits a channel and
+/// whose layers are rounded only when read back.
+fn blended(format: Format) -> Bound {
     Bound {
-        channel: if wide { 3 } else { 1 },
+        channel: if format == Format::R5G6B5 { 3 } else { 1 },
         ..CLOSE
     }
 }
@@ -885,7 +886,7 @@ fn blends_and_write_masks_agree() {
         rig.draw(&q);
     };
     for format in [Format::A8R8G8B8, Format::X8R8G8B8, Format::R5G6B5] {
-        let bound = blended(&bench, format);
+        let bound = blended(format);
         for (src, dst) in pairs {
             let name = format!("blend {src} {dst}");
             let scene = |rig: &mut Rig| {
@@ -1282,28 +1283,21 @@ fn the_shader_samples_as_the_card_does() {
     // A filtered texture into a dithered 5-6-5 target, where a sample
     // one of 255 off is a step of the target at the pixels whose
     // dither it tips over.
-    for wide in [false, true] {
-        if !wide && !bench.host().packed() {
-            continue;
-        }
-        bench.wide.set(wide);
-        for dither in [0, 1] {
-            let name = format!("565 filtered, dither {dither}");
-            let scene = |rig: &mut Rig| {
-                let t = rig.texels(TEXTURE, Format::A8R8G8B8, 32, 6, false, ramp(32));
-                rig.texture(0, 1, &t);
-                filter(rig, 0, 2, 2, 2);
-                rig.states(&[(RS_DITHERENABLE, dither)]);
-                rig.clear(CLEAR_COLOUR, 0xFF10_1010, 1.0, 0, &[]);
-                rig.draw(&whole_quad(0.0, 0.0, 48.0, 1.0));
-                rig.draw(&whole_quad(48.0, 0.0, 16.0, 1.0));
-                rig.draw(&whole_quad(0.0, 48.0, 64.0, 2.0));
-            };
-            let declined = bench.compare(&name, Format::R5G6B5, None, exact, scene);
-            assert_eq!(declined, 0, "{name}");
-        }
+    for dither in [0, 1] {
+        let name = format!("565 filtered, dither {dither}");
+        let scene = |rig: &mut Rig| {
+            let t = rig.texels(TEXTURE, Format::A8R8G8B8, 32, 6, false, ramp(32));
+            rig.texture(0, 1, &t);
+            filter(rig, 0, 2, 2, 2);
+            rig.states(&[(RS_DITHERENABLE, dither)]);
+            rig.clear(CLEAR_COLOUR, 0xFF10_1010, 1.0, 0, &[]);
+            rig.draw(&whole_quad(0.0, 0.0, 48.0, 1.0));
+            rig.draw(&whole_quad(48.0, 0.0, 16.0, 1.0));
+            rig.draw(&whole_quad(0.0, 48.0, 64.0, 2.0));
+        };
+        let declined = bench.compare(&name, Format::R5G6B5, None, exact, scene);
+        assert_eq!(declined, 0, "{name}");
     }
-    bench.wide.set(false);
 }
 
 /// The corners of a square whose coordinates are directions on the
@@ -1658,29 +1652,92 @@ fn sixteen_bit_targets_agree() {
             rig.draw(&quad(10.0 + 6.0 * i as f32, 30.0, 30.0, 0x60FF_C040, 1.0));
         }
     };
-    // In the host's format where it passes the host's test, and in 8
-    // bits a channel as on a host where it doesn't.
-    for wide in [false, true] {
-        if !wide && !bench.host().packed() {
-            println!("the host's 5-6-5 format doesn't pass: only 8 bits a channel compared");
-            continue;
-        }
-        bench.wide.set(wide);
-        for dither in [0, 1] {
-            for blend in [0, 1] {
-                let bound = match blend {
-                    0 => CLOSE,
-                    _ => blended(&bench, Format::R5G6B5),
-                };
-                let name = format!("565 dither {dither} blend {blend}");
-                let scene = |rig: &mut Rig| scene(rig, dither, blend);
-                assert_eq!(
-                    bench.compare(&name, Format::R5G6B5, Some(Format::D16), bound, scene),
-                    0
-                );
-            }
+    for dither in [0, 1] {
+        for blend in [0, 1] {
+            let bound = match blend {
+                0 => CLOSE,
+                _ => blended(Format::R5G6B5),
+            };
+            let name = format!("565 dither {dither} blend {blend}");
+            let scene = |rig: &mut Rig| scene(rig, dither, blend);
+            assert_eq!(
+                bench.compare(&name, Format::R5G6B5, Some(Format::D16), bound, scene),
+                0
+            );
         }
     }
+}
+
+/// Would catch a 16-bit pixel that changes on its way to the host and
+/// back: every value there is goes up, gets a layer that adds nothing,
+/// and is read back.
+#[test]
+#[ignore = "requires a desktop OpenGL context"]
+fn every_16_bit_pixel_comes_back_as_it_went_up() {
+    bench!(bench, "toadforce 565 values");
+    let exact = Bound {
+        channel: 0,
+        outliers: 0,
+        ..CLOSE
+    };
+    for part in 0..16u16 {
+        let scene = |rig: &mut Rig| {
+            let first = part << 12;
+            let pixels: Vec<u8> = (first..=first | 0xFFF).flat_map(u16::to_le_bytes).collect();
+            // A row at a time: there are bytes between the rows that are
+            // no pixels.
+            let surface = rig.surface(COLOUR);
+            let len = (SIZE * 2) as usize;
+            for (y, row) in (0..).zip(pixels.chunks_exact(len)) {
+                poke(rig, surface.at(0, y) as u32, row);
+            }
+            rig.states(&[
+                (RS_ALPHABLENDENABLE, 1),
+                (RS_SRCBLEND, 2),
+                (RS_DESTBLEND, 2),
+            ]);
+            // Over the first column and row too.
+            rig.draw(&quad(-1.0, -1.0, 66.0, 0, 1.0));
+            // The software renderer's own pixels are checked as well.
+            rig.card.settle(&mut rig.memory, None);
+            for (y, row) in (0..).zip(pixels.chunks_exact(len)) {
+                let at = surface.at(0, y);
+                assert!(rig.memory[at..at + len] == *row, "part {part}, row {y}");
+            }
+        };
+        let declined = bench.compare("565 values", Format::R5G6B5, None, exact, scene);
+        assert_eq!(declined, 0);
+    }
+}
+
+/// Would catch a host that rounds each layer to a 16-bit target's bits:
+/// 32 layers that each add 1 of 255 then add nothing at all, and smoke
+/// of many faint layers takes on false colours.
+#[test]
+#[ignore = "requires a desktop OpenGL context"]
+fn faint_layers_add_up_on_a_16_bit_target() {
+    bench!(bench, "toadforce faint layers");
+    let mut rig = Rig::new(Format::R5G6B5, None);
+    rig.card.set_host(Some(bench.host()), &mut rig.memory);
+    rig.clear(CLEAR_COLOUR, 0xFF80_8080, 1.0, 0, &[]);
+    rig.states(&[
+        (RS_ALPHABLENDENABLE, 1),
+        (RS_SRCBLEND, 2),
+        (RS_DESTBLEND, 2),
+    ]);
+    for _ in 0..32 {
+        rig.draw(&quad(0.0, 0.0, 32.0, 0x0001_0101, 1.0));
+    }
+    rig.card.settle(&mut rig.memory, None);
+    let surface = rig.surface(COLOUR);
+    let fields = |x: u32| {
+        let at = surface.at(x, 16);
+        let pixel = u16::from_le_bytes([rig.memory[at], rig.memory[at + 1]]);
+        [pixel >> 11, pixel >> 5 & 63, pixel & 31]
+    };
+    // 32 of 255 are 3.9 steps of 31 and 7.9 of 63.
+    let (cleared, layered) = (fields(48), fields(16));
+    assert_eq!(layered, [cleared[0] + 4, cleared[1] + 8, cleared[2] + 4]);
 }
 
 #[test]
@@ -1809,48 +1866,41 @@ fn written_between_draws(rig: &mut Rig) {
 fn what_the_program_writes_into_a_target_goes_to_the_hosts_copy() {
     bench!(bench, "toadforce written");
     for format in [Format::A8R8G8B8, Format::X8R8G8B8, Format::R5G6B5] {
-        for wide in [false, true] {
-            if format == Format::R5G6B5 && !wide && !bench.host().packed() {
-                println!("the host's 5-6-5 format doesn't pass: only 8 bits a channel compared");
-                continue;
-            }
-            bench.wide.set(wide);
-            let name = format!("written {format:?} wide {wide}");
-            let scene = written_between_draws;
-            let declined = bench.compare(&name, format, Some(Format::D16), CLOSE, scene);
-            assert_eq!(declined, 0, "{name}");
-            // Nothing came back to card memory on the way, and what
-            // the program wrote is what it reads.
-            let mut hosted = Rig::new(format, Some(Format::D16));
-            hosted.card.set_host(Some(bench.host()), &mut hosted.memory);
-            written_between_draws(&mut hosted);
-            let status = hosted.card.describe(Rig::live());
-            assert_eq!(status["host"]["read_backs"], 0, "{name}: {status}");
-            assert!(
-                status["host"]["writes"].as_u64() >= Some(2),
-                "{name}: {status}"
-            );
-            // A read of the program's is answered from the host's
-            // pixels, fetched once, and is what a read-back brings.
-            let surface = hosted.surface(COLOUR);
-            let places = [(4, 4), (40, 14), (10, 60), (25, 41), (50, 30)];
-            let read = |rig: &Rig, x, y| {
-                let at = surface.at(x, y);
-                let ahead = rig.card.read_ahead(at as u32, format.bytes(), &rig.memory);
-                ahead.unwrap_or_else(|| {
-                    let mut word = [0; 4];
-                    let bytes = format.bytes() as usize;
-                    word[..bytes].copy_from_slice(&rig.memory[at..at + bytes]);
-                    u32::from_le_bytes(word)
-                })
-            };
-            let before = places.map(|(x, y)| read(&hosted, x, y));
-            let status = hosted.card.describe(Rig::live());
-            assert_eq!(status["host"]["read_backs_for"]["lock"], 1, "{name}");
-            hosted.card.settle(&mut hosted.memory, None);
-            let after = places.map(|(x, y)| read(&hosted, x, y));
-            assert_eq!(before, after, "{name}");
-        }
+        let name = format!("written {format:?}");
+        let scene = written_between_draws;
+        let declined = bench.compare(&name, format, Some(Format::D16), CLOSE, scene);
+        assert_eq!(declined, 0, "{name}");
+        // Nothing came back to card memory on the way, and what
+        // the program wrote is what it reads.
+        let mut hosted = Rig::new(format, Some(Format::D16));
+        hosted.card.set_host(Some(bench.host()), &mut hosted.memory);
+        written_between_draws(&mut hosted);
+        let status = hosted.card.describe(Rig::live());
+        assert_eq!(status["host"]["read_backs"], 0, "{name}: {status}");
+        assert!(
+            status["host"]["writes"].as_u64() >= Some(2),
+            "{name}: {status}"
+        );
+        // A read of the program's is answered from the host's
+        // pixels, fetched once, and is what a read-back brings.
+        let surface = hosted.surface(COLOUR);
+        let places = [(4, 4), (40, 14), (10, 60), (25, 41), (50, 30)];
+        let read = |rig: &Rig, x, y| {
+            let at = surface.at(x, y);
+            let ahead = rig.card.read_ahead(at as u32, format.bytes(), &rig.memory);
+            ahead.unwrap_or_else(|| {
+                let mut word = [0; 4];
+                let bytes = format.bytes() as usize;
+                word[..bytes].copy_from_slice(&rig.memory[at..at + bytes]);
+                u32::from_le_bytes(word)
+            })
+        };
+        let before = places.map(|(x, y)| read(&hosted, x, y));
+        let status = hosted.card.describe(Rig::live());
+        assert_eq!(status["host"]["read_backs_for"]["lock"], 1, "{name}");
+        hosted.card.settle(&mut hosted.memory, None);
+        let after = places.map(|(x, y)| read(&hosted, x, y));
+        assert_eq!(before, after, "{name}");
     }
 }
 
@@ -1866,56 +1916,49 @@ fn band(s: &Surface, first: u32, end: u32) -> (u32, u32) {
 fn a_read_of_some_rows_brings_them_as_a_whole_read_back_does() {
     bench!(bench, "toadforce rows");
     for format in [Format::A8R8G8B8, Format::X8R8G8B8, Format::R5G6B5] {
-        for wide in [false, true] {
-            if format == Format::R5G6B5 && !wide && !bench.host().packed() {
-                println!("the host's 5-6-5 format doesn't pass: only 8 bits a channel compared");
-                continue;
-            }
-            bench.wide.set(wide);
-            let name = format!("rows {format:?} wide {wide}");
-            let hosted = || {
-                let mut rig = Rig::new(format, Some(Format::D16));
-                rig.card.set_host(Some(bench.host()), &mut rig.memory);
-                written_between_draws(&mut rig);
-                rig
-            };
-            let mut whole = hosted();
-            whole.card.settle(&mut whole.memory, None);
-            let mut rig = hosted();
-            let colour = rig.surface(COLOUR);
-            let depth = Surface {
-                offset: DEPTH,
-                pitch: SIZE * 2,
-                width: SIZE,
-                height: SIZE,
-                format: Format::D16,
-            };
-            // Bands of the colour buffer, over what the program wrote
-            // and beside it, and one of the depth buffer: each brings
-            // its rows as the whole read-back does, the bytes between
-            // the rows left as they were, and nothing else comes back.
-            let bands = [(colour, 5, 13), (colour, 40, 44), (depth, 30, 38)];
-            for (s, first, end) in bands {
-                let bytes = band(&s, first, end);
-                rig.card.settle_rows(&mut rig.memory, bytes, Cause::Driver);
-                let span = bytes.0 as usize..bytes.1 as usize;
-                assert!(rig.memory[span.clone()] == whole.memory[span], "{name}");
-            }
-            assert!(rig.card.ahead(), "{name}");
-            let before = band(&colour, 0, 5);
-            let span = before.0 as usize..before.1 as usize;
-            assert!(rig.memory[span.clone()] != whole.memory[span], "{name}");
-            let status = rig.card.describe(Rig::live());
-            let rows = &status["host"]["read_back_rows"];
-            assert_eq!(status["host"]["read_backs"], 0, "{name}: {status}");
-            let counts = (&rows["reads"], &rows["rows"]);
-            assert_eq!(counts, (&3.into(), &20.into()), "{name}");
-            let bytes = 12 * SIZE * format.bytes() + 8 * SIZE * 2;
-            assert_eq!(rows["bytes"], bytes, "{name}");
-            // The rest comes back whole, the same.
-            rig.card.settle(&mut rig.memory, None);
-            assert!(rig.memory == whole.memory, "{name}");
+        let name = format!("rows {format:?}");
+        let hosted = || {
+            let mut rig = Rig::new(format, Some(Format::D16));
+            rig.card.set_host(Some(bench.host()), &mut rig.memory);
+            written_between_draws(&mut rig);
+            rig
+        };
+        let mut whole = hosted();
+        whole.card.settle(&mut whole.memory, None);
+        let mut rig = hosted();
+        let colour = rig.surface(COLOUR);
+        let depth = Surface {
+            offset: DEPTH,
+            pitch: SIZE * 2,
+            width: SIZE,
+            height: SIZE,
+            format: Format::D16,
+        };
+        // Bands of the colour buffer, over what the program wrote
+        // and beside it, and one of the depth buffer: each brings
+        // its rows as the whole read-back does, the bytes between
+        // the rows left as they were, and nothing else comes back.
+        let bands = [(colour, 5, 13), (colour, 40, 44), (depth, 30, 38)];
+        for (s, first, end) in bands {
+            let bytes = band(&s, first, end);
+            rig.card.settle_rows(&mut rig.memory, bytes, Cause::Driver);
+            let span = bytes.0 as usize..bytes.1 as usize;
+            assert!(rig.memory[span.clone()] == whole.memory[span], "{name}");
         }
+        assert!(rig.card.ahead(), "{name}");
+        let before = band(&colour, 0, 5);
+        let span = before.0 as usize..before.1 as usize;
+        assert!(rig.memory[span.clone()] != whole.memory[span], "{name}");
+        let status = rig.card.describe(Rig::live());
+        let rows = &status["host"]["read_back_rows"];
+        assert_eq!(status["host"]["read_backs"], 0, "{name}: {status}");
+        let counts = (&rows["reads"], &rows["rows"]);
+        assert_eq!(counts, (&3.into(), &20.into()), "{name}");
+        let bytes = 12 * SIZE * format.bytes() + 8 * SIZE * 2;
+        assert_eq!(rows["bytes"], bytes, "{name}");
+        // The rest comes back whole, the same.
+        rig.card.settle(&mut rig.memory, None);
+        assert!(rig.memory == whole.memory, "{name}");
     }
 }
 
@@ -2174,31 +2217,24 @@ fn frame_on_the_host(rig: &mut Rig, minified: bool) {
 fn surfaces_stay_on_the_host_through_a_frame() {
     bench!(bench, "toadforce frame");
     for format in [Format::A8R8G8B8, Format::X8R8G8B8, Format::R5G6B5] {
-        for wide in [false, true] {
-            if format == Format::R5G6B5 && !wide && !bench.host().packed() {
-                println!("the host's 5-6-5 format doesn't pass: only 8 bits a channel compared");
-                continue;
-            }
-            bench.wide.set(wide);
-            let name = format!("frame {format:?} wide {wide}");
-            let declined = bench.compare(&name, format, Some(Format::D16), CLOSE, on_the_host);
-            assert_eq!(declined, 0, "{name}");
-            // Nothing of it came back to card memory on the way.
-            let mut hosted = Rig::new(format, Some(Format::D16));
-            hosted.card.set_host(Some(bench.host()), &mut hosted.memory);
-            // The host's test of its 5-6-5 format copied some.
-            let before = hosted.card.describe(Rig::live());
-            let before = &before["host"]["counts"]["surface_uploads"];
-            on_the_host(&mut hosted);
-            let status = hosted.card.describe(Rig::live());
-            assert_eq!(status["host"]["read_backs"], 0, "{name}: {status}");
-            let host = &status["host"]["counts"];
-            assert_eq!(&host["surface_uploads"], before, "{name}: {status}");
-            assert!(
-                host["texture_converts"].as_u64() >= Some(7),
-                "{name}: {status}"
-            );
-        }
+        let name = format!("frame {format:?}");
+        let declined = bench.compare(&name, format, Some(Format::D16), CLOSE, on_the_host);
+        assert_eq!(declined, 0, "{name}");
+        // Nothing of it came back to card memory on the way.
+        let mut hosted = Rig::new(format, Some(Format::D16));
+        hosted.card.set_host(Some(bench.host()), &mut hosted.memory);
+        // What setting the host up copied doesn't count.
+        let before = hosted.card.describe(Rig::live());
+        let before = &before["host"]["counts"]["surface_uploads"];
+        on_the_host(&mut hosted);
+        let status = hosted.card.describe(Rig::live());
+        assert_eq!(status["host"]["read_backs"], 0, "{name}: {status}");
+        let host = &status["host"]["counts"];
+        assert_eq!(&host["surface_uploads"], before, "{name}: {status}");
+        assert!(
+            host["texture_converts"].as_u64() >= Some(7),
+            "{name}: {status}"
+        );
     }
 }
 
@@ -2487,9 +2523,6 @@ fn replay_a_capture() {
     };
     let rec = crate::toadforce::capture::Recording::read(std::path::Path::new(&path)).unwrap();
     bench!(bench, "replay");
-    if std::env::var("TOADFORCE_CAPTURE_WIDE").is_ok() {
-        bench.wide.set(true);
-    }
     super::replay::replay(&bench, &rec);
 }
 
@@ -3255,15 +3288,8 @@ fn fills_and_copies_have_the_bytes_the_processor_writes() {
         ..CLOSE
     };
     for format in [Format::A8R8G8B8, Format::X8R8G8B8, Format::R5G6B5] {
-        for wide in [false, true] {
-            if format == Format::R5G6B5 && !wide && !bench.host().packed() {
-                println!("the host's 5-6-5 format doesn't pass: only 8 bits a channel compared");
-                continue;
-            }
-            bench.wide.set(wide);
-            let name = format!("fills and copies {format:?} wide {wide}");
-            bench.compare(&name, format, None, exact, fills_and_copies);
-        }
+        let name = format!("fills and copies {format:?}");
+        bench.compare(&name, format, None, exact, fills_and_copies);
     }
 }
 
@@ -4220,21 +4246,15 @@ fn a_scaled_target_reads_back_as_the_cards() {
     for scale in [2, 3, 4] {
         bench.scale.set(scale);
         for format in [Format::A8R8G8B8, Format::X8R8G8B8, Format::R5G6B5] {
-            for wide in [false, true] {
-                if format == Format::R5G6B5 && !wide && !bench.host().packed() {
-                    continue;
-                }
-                bench.wide.set(wide);
-                for depth in [Format::D16, Format::D24S8] {
-                    for (name, scene, software) in scenes {
-                        // It writes 16-bit depths itself.
-                        if name == "written" && depth != Format::D16 {
-                            continue;
-                        }
-                        let name = format!("{name} at {scale}, {depth:?}, wide {wide}");
-                        let declined = bench.compare(&name, format, Some(depth), CLOSE, scene);
-                        assert_eq!(declined, software, "{name}");
+            for depth in [Format::D16, Format::D24S8] {
+                for (name, scene, software) in scenes {
+                    // It writes 16-bit depths itself.
+                    if name == "written" && depth != Format::D16 {
+                        continue;
                     }
+                    let name = format!("{name} at {scale}, {depth:?}");
+                    let declined = bench.compare(&name, format, Some(depth), CLOSE, scene);
+                    assert_eq!(declined, software, "{name}");
                 }
             }
         }
