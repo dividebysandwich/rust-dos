@@ -133,7 +133,7 @@ pub fn machine_text(settings: &Settings) -> String {
     } else {
         hardware.toadforce_identity = baseline.toadforce_identity;
     }
-    crate::config::update_text("", &baseline, &hardware, &[], None)
+    crate::config::values_text(&baseline, &hardware)
 }
 
 /// `settings` with the hardware settings `text` (see `machine_text`) has.

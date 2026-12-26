@@ -50,7 +50,7 @@ fn win32_is_auto_true_or_false() {
     let warning = "invalid builtin_windows 'sometimes' (auto, true or false)";
     assert!(bad.warnings.iter().any(|w| w.contains(warning)), "{:?}", bad.warnings);
     let pairs = [
-        (Win32Mode::Auto, Win32Mode::Off, "builtin_windows=auto"),
+        (Win32Mode::Auto, Win32Mode::Off, "builtin_windows=default"),
         (Win32Mode::On, Win32Mode::Off, "builtin_windows=true"),
         (Win32Mode::Off, Win32Mode::On, "builtin_windows=false"),
     ];
@@ -650,8 +650,7 @@ fn a_cpu_unset_for_a_toadforce_leaves_the_saved_file() {
     let settings = |text: &str| Settings::from_config(&parse(text, Path::new("/cfg"), None));
     // A file the settings window of an earlier rust-dos saved has
     // cpu=486. When the window unsets it on a change to a ToadForce, the
-    // saved file's line is commented out and the file gives the card's
-    // default.
+    // saved file's line says `default`, which is the card's.
     let original = "[emulator]\nmachine=svga\ncpu=486\n";
     let file = settings(original);
     assert!(!file.cpu_below_card());
@@ -659,7 +658,7 @@ fn a_cpu_unset_for_a_toadforce_leaves_the_saved_file() {
     assert!(changed.cpu_below_card());
     let changed = Settings { cpu: None, ..changed };
     let text = complete_text(original, Path::new("/cfg"), &file, &changed, &[], None);
-    assert!(text.contains("#cpu=486") && !text.contains("\ncpu="), "{text}");
+    assert!(text.contains("\ncpu=default\n") && !text.contains("cpu=486"), "{text}");
     assert_eq!(settings(&text).cpu_model(), CpuModel::PentiumIII);
 }
 
@@ -1068,8 +1067,9 @@ fn a_game_fixes_list_allows_only_its_fixes() {
     let text = "[emulator]\ngame_fixes=none\ngame_fixes=true\n";
     assert_eq!(Settings::from_config(&parse(text, Path::new("/cfg"), None)).game_fixes_only, None);
     // A value that names no fix is no list: a warning, and every fix, as
-    // without the line. Only `none` allows no fix.
-    for value in ["", ",", "\"\""] {
+    // without the line. Only `none` allows no fix. (An empty value is the
+    // default, `default_word`.)
+    for value in [",", "\"\""] {
         let text = format!("[emulator]\ngame_fixes={value}\n");
         let config = parse(&text, Path::new("/cfg"), None);
         assert!(config.errors.is_empty(), "{value}: {:?}", config.errors);
@@ -1778,6 +1778,7 @@ fn changed_settings() -> Settings {
         pit2_gate_at_start: true,
     };
     Settings {
+        chosen: Chosen::default(),
         scale: 3,
         fullscreen: true,
         aspect: AspectRatio::FourThree,
@@ -2217,9 +2218,29 @@ fn save_replaces_the_file() {
     fs::write(&path, "# my settings\n[emulator]\nscale=2\n").unwrap();
     save(&path, &before, &settings, &[], None, Saving::All).unwrap();
     let text = fs::read_to_string(&path).unwrap();
-    assert!(text.starts_with("# my settings\n[emulator]\nscale=3\nfullscreen=false\n"), "{}", text);
-    assert!(text.contains("\n[mixer]\nmaster=100\n"), "{}", text);
+    assert!(text.starts_with("# my settings\n[emulator]\nscale=3\nfullscreen=default\n"), "{}", text);
+    assert!(text.contains("\n[mixer]\nmaster=default\n"), "{}", text);
     assert_eq!(Settings::from_config(&parse(&text, &base, None)), settings);
+}
+
+/// The other lines kept the default's values, so the next start took the
+/// value just picked for one of those too (`Config::as_main`).
+#[test]
+fn a_change_saved_into_a_file_1_11_0_wrote_whole_is_a_choice() {
+    let path = scratch("save-whole").join(FILE_NAME);
+    fs::write(&path, include_str!("whole-1.11.0.conf")).unwrap();
+    let read = || {
+        let text = fs::read_to_string(&path).unwrap();
+        Settings::from_config(&parse(&text, path.parent().unwrap(), None).as_main(""))
+    };
+    let before = read();
+    let mut settings = before.clone();
+    settings.choose(&[("emulator", "cycles")]);
+    assert_ne!(settings, before);
+    save(&path, &before, &settings, &[], None, Saving::Changes).unwrap();
+    assert_eq!(read(), settings);
+    let text = fs::read_to_string(&path).unwrap();
+    assert!(text.contains("\ncycles=auto\n") && text.contains("\ncore=default\n"), "{text}");
 }
 
 #[test]
@@ -2238,34 +2259,17 @@ fn saving_all_fills_in_every_setting() {
     // Every setting has a line, the lines that were there stay as they
     // were written, and the command line's speed isn't kept.
     for (section, key, _) in entries(&settings, Some(home)) {
-        // (The file's SoundFont; no Ultrasound directory, MT-32 or
-        // Sound Canvas, LAN password, RetroAchievements account,
-        // printer paths and programs, Win32 DLL folder or game fixes left
-        // out of its own, and no memsize or cpu, which stay the defaults
-        // for the display adapter and the CPU, or windows_resolution, which
-        // stays the Windows version's.)
-        // (Nor the hotkeys' actions, which follow the profile.)
-        let action = section == Section::Hotkeys && key != "profile";
-        let wanted = !action && !matches!(
-            key,
-            "memsize" | "cpu" | "ultradir" | "awe32rom" | "mt32roms" | "mt32lib" | "sc55roms" | "midiport" | "password" | "username" | "token"
-                | "verite_rom"
-                | "windows_resolution"
-                | "windows_dll_folder"
-                | "windows_replaced_dlls"
-                | "game_fixes_off"
-                | "docpath" | "fontpath" | "device" | "print_command" | "open_with" | "scene"
-        );
+        // Paths, names and colours at their default have none (the file has
+        // a SoundFont).
+        let wanted = key == "soundfont" || !super::chosen::default_is_empty(section, key);
         assert_eq!(has_key(&saved.lines().map(str::to_string).collect::<Vec<_>>(), section, key), wanted, "{}\n{}", key, saved);
     }
-    assert!(saved.starts_with("[emulator]\nscale = 2\ncycles=max\nfullscreen=false\n"), "{}", saved);
+    assert!(saved.starts_with("[emulator]\nscale = 2\ncycles=max\nfullscreen=default\n"), "{}", saved);
     assert!(saved.contains("shader=aperture\n") && saved.contains("gus=false\n"), "{}", saved);
     assert!(saved.contains("soundfont=sf/gm.sf2\n"), "{}", saved);
-    assert!(saved.contains("\n[joystick]\njoysticktype=auto\ndeadzone=10\npad=auto\npadmouse=off\n\n[network]\nipx=auto\n"), "{}", saved);
-    assert!(saved.contains("\nroom=lobby\n\n[serial]\nserial1=mouse\n"), "{}", saved);
-    assert!(saved.contains("\nmodemtelnet=off\n\n[printer]\noutput=pdf\n"), "{}", saved);
-    assert!(saved.contains("\ntimeout=3000\n\n[achievements]\nenabled=false\nhardcore=false\n\n[shell]\nautosuggest=true\n"), "{}", saved);
-    assert!(saved.contains("\nsuggestion_color=darkgray\n\n[vr]\nmode=off\ncontrollers=both\nspatial_audio=true\nscreen_fit=auto\nquality=auto\nscreen_glow=100\nscene_scale=100\nseat_right=0\nseat_up=0\nseat_forward=0\nseat_turn=0\ngraphics=auto\nresolution=auto\nambient_occlusion=auto\nmsaa=auto\nrefresh=auto\nfoveation=auto\nkeyboard=off\ntime=now\ntime_speed=1\nlatitude=48\nweather=clear\nweather_sound=70\nlightning=true\n\n[vfx1]\nenabled=false\nport=260\nstereo=auto\nswap_eyes=false\nview_size=36\nsteer=false\nstereo_bios=true\n\n[hotkeys]\nprofile=rust-dos\n\n[autoexec]\nDIR\n"), "{}", saved);
+    assert!(saved.contains("\n[joystick]\njoysticktype=default\ndeadzone=default\n"), "{}", saved);
+    assert!(saved.contains("\n[printer]\noutput=default\n"), "{}", saved);
+    assert!(saved.ends_with("\n[autoexec]\nDIR\n"), "{}", saved);
     let config = parse(&saved, Path::new("/cfg"), Some(home));
     assert!(config.warnings.is_empty(), "{:?}", config.warnings);
     assert_eq!(Settings::from_config(&config), Settings { cycles: CpuSpeed::Max, ..settings.clone() });
@@ -2391,11 +2395,12 @@ fn an_auto_desktop_size_stands_over_a_set_one() {
     assert_eq!(settings.win32_desktop, None);
     assert_eq!(settings.win32_desktop(), DesktopSize::Svga);
     // A profile without the line, over a configuration with 640x480:
-    // picking auto writes it, so it stands over the file's size.
+    // the version's own size writes `default`, which stands over the
+    // file's size.
     let base = Settings { win32_desktop: Some(DesktopSize::Vga), ..Settings::default() };
     let picked = Settings { win32_desktop: None, ..base.clone() };
     let profile = update_text("[game]\nname=Test\n", &base, &picked, &[], None);
-    assert!(profile.contains("windows_resolution=auto"), "{profile}");
+    assert!(profile.contains("windows_resolution=default"), "{profile}");
     let text = format!("[emulator]\nwindows_resolution=640x480\n\n{profile}");
     let settings = Settings::from_config(&parse(&text, Path::new("/cfg"), None));
     assert_eq!(settings.win32_desktop(), DesktopSize::Svga, "{text}");
@@ -2501,8 +2506,8 @@ fn win32_fonts_takes_auto_liberation_or_a_folder() {
     assert_eq!(fonts("w98"), folder(Path::new("/cfg").join("w98")));
     let absolute = std::env::temp_dir().join("w98 fonts");
     assert_eq!(fonts(&format!("\"{}\"", absolute.display())), folder(absolute));
-    let (empty, warnings) = fonts("");
-    assert_eq!((empty, warnings.len()), (Win32Fonts::Auto, 1));
+    // An empty value is a path's default.
+    assert_eq!(fonts(""), (Win32Fonts::Auto, vec![]));
     let home = Some(Path::new("/home/u"));
     assert_eq!(
         Win32Fonts::Folder(PathBuf::from("/home/u/fonts")).name(home),
@@ -2558,7 +2563,7 @@ fn the_old_name_of_the_frame_rate_cap_is_written_under_the_new_one() {
     let none = Settings { fps_cap: crate::frame_cap::Cap::Off, ..before.clone() };
     assert!(update_text(text, &before, &none, &[], None).contains("  fps_cap = off\n"));
     let auto = Settings { fps_cap: crate::frame_cap::Cap::Auto, ..before.clone() };
-    assert!(update_text(text, &before, &auto, &[], None).contains("  fps_cap = auto\n"));
+    assert!(update_text(text, &before, &auto, &[], None).contains("  fps_cap = default\n"));
 }
 
 /// The memory of a machine whose `memsize` isn't set, for every CPU,
@@ -2658,18 +2663,17 @@ fn memsize_set_wins_over_the_default() {
 #[test]
 fn saving_keeps_an_unset_memsize_unset() {
     use crate::cpu::CpuModel;
-    let lines = |text: &str| text.lines().map(str::to_string).collect::<Vec<_>>();
     let text = "[emulator]\ncpu=pentium_ii\n";
     let file = Settings::from_config(&parse(text, Path::new("/cfg"), None));
     assert_eq!((file.memsize, file.memory_mb()), (None, 64));
     assert_eq!(entries(&file, None).into_iter().find(|e| e.1 == "memsize").unwrap().2, None);
 
-    // Every setting written, another CPU chosen: no memsize line, and the
-    // file read again gives the new CPU's default.
+    // Every setting written, another CPU chosen: memsize is `default`,
+    // and the file read again gives the new CPU's.
     let changed = Settings { cpu: Some(CpuModel::PentiumIII), ..file.clone() };
     let saved = complete_text(text, Path::new("/cfg"), &file, &changed, &[], None);
     assert!(saved.contains("cpu=pentium_iii\n"), "{}", saved);
-    assert!(!has_key(&lines(&saved), Section::Emulator, "memsize"), "{}", saved);
+    assert!(saved.contains("\nmemsize=default\n"), "{}", saved);
     let again = Settings::from_config(&parse(&saved, Path::new("/cfg"), None));
     assert_eq!((again.memsize, again.memory_mb()), (None, 128));
     // So with only the changes written, and with settings written from
@@ -2677,15 +2681,15 @@ fn saving_keeps_an_unset_memsize_unset() {
     assert_eq!(update_text(text, &file, &changed, &[], None), "[emulator]\ncpu=pentium_iii\n");
     assert!(!update_text("", &Settings::default(), &changed, &[], None).contains("memsize"));
 
-    // A memsize the window set is written, and Delete in the window
-    // comments its line out again.
+    // A memsize the window set is written, and Delete in the window makes
+    // it `default` again.
     let set = Settings { memsize: Some(32), ..changed.clone() };
     let with_line = complete_text(&saved, Path::new("/cfg"), &changed, &set, &[], None);
     assert!(with_line.contains("\nmemsize=32\n"), "{}", with_line);
     let set_again = Settings::from_config(&parse(&with_line, Path::new("/cfg"), None));
     assert_eq!((set_again.memsize, set_again.memory_mb()), (Some(32), 32));
     let cleared = complete_text(&with_line, Path::new("/cfg"), &set, &changed, &[], None);
-    assert!(cleared.contains("\n#memsize=32\n"), "{}", cleared);
+    assert!(cleared.contains("\nmemsize=default\n"), "{}", cleared);
     assert_eq!(Settings::from_config(&parse(&cleared, Path::new("/cfg"), None)).memory_mb(), 128);
 
     // A line of the file's own stays, also when it says what the default
@@ -2881,7 +2885,8 @@ fn the_last_windows_line_wins_under_either_name() {
 fn the_windows_settings_are_saved_under_their_new_names() {
     let text = "[emulator]\nwin32_version = 95\nwin32_trace=all\nscale=2\n";
     let before = Settings::from_config(&parse(text, Path::new("/cfg"), None));
-    let after = Settings { win32_version: WindowsVersion::Win98Se, ..before.clone() };
+    let mut after = Settings { win32_version: WindowsVersion::Win98Se, ..before.clone() };
+    after.choose(&[("emulator", "windows_version")]);
     let saved = update_text(text, &before, &after, &[], None);
     assert_eq!(saved, "[emulator]\nwindows_version = 98se\nwin32_trace=all\nscale=2\n");
     // What it writes reads back as what was saved.

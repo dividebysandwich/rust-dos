@@ -475,6 +475,11 @@ impl DiskController {
         self.make_system_dirs(dos_path);
         if let Some((drive, volume, parts)) = self.locate_fat(dos_path) {
             self.check_writable(drive)?;
+            // The volume would make the folders on the way too.
+            let folder = parts.split_last().map_or(&[][..], |(_, folder)| folder);
+            if !folder.is_empty() && !self.fat_find(&volume, folder).is_ok_and(|e| e.is_dir()) {
+                return Err(0x03);
+            }
             let (time, date) = stamp.unwrap_or_else(fat::dos_now);
             return if self.long_call {
                 volume.put_file_long(&refs(&parts), data, time, date)

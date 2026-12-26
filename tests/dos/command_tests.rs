@@ -226,7 +226,7 @@ fn unmount_c_releases_the_old_folder_before_mounting_another() {
     assert_eq!(run(&mut cpu, "MOUNT -u C"), "Drive C: has been unmounted");
     assert_eq!(run(&mut cpu, "CD"), "Z:\\");
     assert!(cpu.bus.disk.read_file(handle, 1).is_err());
-    assert_eq!(run(&mut cpu, "TYPE C:\\MARK.TXT"), "File not found");
+    assert_eq!(run(&mut cpu, "TYPE C:\\MARK.TXT"), "File not found - C:\\MARK.TXT");
     assert!(run(&mut cpu, &mount).starts_with("Drive C: is mounted"));
     run(&mut cpu, "C:");
     assert_eq!(run(&mut cpu, "TYPE MARK.TXT"), "replacement");
@@ -561,7 +561,7 @@ fn type_reads_drive_qualified_paths() {
         .unwrap();
 
     assert_eq!(run(&mut cpu, "TYPE D:\\SUB\\A.TXT"), "line one\nline two");
-    assert_eq!(run(&mut cpu, "TYPE D:\\SUB\\NONE.TXT"), "File not found");
+    assert_eq!(run(&mut cpu, "TYPE D:\\SUB\\NONE.TXT"), "File not found - D:\\SUB\\NONE.TXT");
 }
 
 #[test]
@@ -916,12 +916,22 @@ fn copy_copies_files_to_names_and_directories() {
     assert_eq!(fs::read(base.join("c/sub/A.BAK")).unwrap(), b"alpha");
     // Joining, as text up to the end of file mark.
     assert_eq!(run(&mut cpu, "COPY A.TXT+B.TXT AB.TXT"), "A.TXT\nB.TXT\n        1 file(s) copied");
-    assert_eq!(fs::read(base.join("c/AB.TXT")).unwrap(), b"alphabeta");
+    assert_eq!(fs::read(base.join("c/AB.TXT")).unwrap(), b"alphabeta\x1A");
     assert_eq!(run(&mut cpu, "COPY A.TXT A.TXT"), "File cannot be copied onto itself\n        0 file(s) copied");
     assert_eq!(fs::read(base.join("c/A.TXT")).unwrap(), b"alpha");
     assert_eq!(run(&mut cpu, "COPY NONE.TXT X.TXT"), "File not found - NONE.TXT\n        0 file(s) copied");
     assert!(!base.join("c/X.TXT").try_exists().unwrap());
     assert_eq!(run(&mut cpu, "COPY A.TXT CON"), "alpha        1 file(s) copied");
+    // Joined files get no end of file mark on the screen, an arrow there.
+    assert_eq!(
+        run(&mut cpu, "COPY A.TXT+B.TXT CON"),
+        "A.TXT\nB.TXT\nalphabeta        1 file(s) copied"
+    );
+    // Files to join that aren't there are passed over without a word.
+    assert_eq!(
+        run(&mut cpu, "COPY NONE.TXT+NIL.TXT X.TXT"),
+        "        0 file(s) copied"
+    );
 }
 
 #[test]
@@ -938,7 +948,7 @@ fn del_ren_md_rd_and_vol() {
         let new = base.join("c").join(format!("{stem}.BAK"));
         assert_eq!(fs::read(new).unwrap(), old.as_bytes(), "{stem}");
     }
-    assert_eq!(run(&mut cpu, "REN NONE.X Y.X"), "Duplicate file name or file not found");
+    assert_eq!(run(&mut cpu, "REN NONE.X Y.X"), "File not found - NONE.X");
     run(&mut cpu, "DEL *.BAK");
     for name in ["ONE.BAK", "TWO.BAK"] {
         assert!(!base.join("c").join(name).try_exists().unwrap(), "{name}");
@@ -1020,6 +1030,7 @@ fn del_takes_a_quoted_path() {
     fs::write(base.join("c/WINDOWS/TEMP/EBU70BB.EXE"), "x").unwrap();
     fs::write(base.join("c/Program Files/Old File.txt"), "x").unwrap();
     fs::write(base.join("c/Program Files/Two Words.txt"), "x").unwrap();
+    fs::write(base.join("c/Program Files/Slash one.txt"), "x").unwrap();
     fs::write(base.join("c/KEEP.TXT"), "x").unwrap();
     let mut cpu = Cpu::new(base.join("c"));
 
@@ -1031,7 +1042,129 @@ fn del_takes_a_quoted_path() {
     // /P is taken before the quoted name and after it.
     assert_eq!(run(&mut cpu, r#"DEL /P "\Program Files\Two Words.txt" /P"#), "");
     assert!(!base.join("c/Program Files/Two Words.txt").exists());
-    assert!(base.join("c/KEEP.TXT").exists());
+    // A '/' in quotes stands for a '\', and REN moves the file by it.
+    assert_eq!(run(&mut cpu, r#"DEL "C:/Program Files/Slash one.txt""#), "");
+    assert!(!base.join("c/Program Files/Slash one.txt").exists());
+    assert_eq!(
+        run(&mut cpu, r#"REN "KEEP.TXT" "WINDOWS/KEEP.TXT""#),
+        ""
+    );
+    assert!(base.join("c/WINDOWS/KEEP.TXT").exists());
+    assert_eq!(run(&mut cpu, r#"REN "WINDOWS/KEEP.TXT" "NONE/KEEP.TXT""#), "Path not found");
+}
+
+/// DEL never asks, so /Q ("don't ask"), which a player's `[autoexec]` can
+/// have from `cmd.exe`, has a meaning here. Windows 98 SE refuses it.
+#[test]
+fn del_takes_q_and_deletes() {
+    let base = scratch("del_q", &["c/OLD"]);
+    for name in ["OLD/A.TMP", "OLD/B.TMP", "C.TMP", "D.TMP", "KEEP.TXT"] {
+        fs::write(base.join("c").join(name), "x").unwrap();
+    }
+    let mut cpu = Cpu::new(base.join("c"));
+    assert_eq!(run(&mut cpu, r"DEL OLD\*.* /Q"), "");
+    assert_eq!(run(&mut cpu, "DEL /q *.TMP"), "");
+    let left = |name: &str| base.join("c").join(name).exists();
+    assert!(!left("OLD/A.TMP") && !left("OLD/B.TMP") && !left("C.TMP") && !left("D.TMP"));
+    assert!(left("KEEP.TXT"));
+    assert_eq!(run(&mut cpu, "DEL KEEP.TXT /S"), "Invalid switch - /S");
+    assert!(left("KEEP.TXT"));
+}
+
+/// Lines with a '/' in a name that isn't in quotes, which rust-dos has
+/// always taken for a folder's. Windows 98 SE starts a switch there. Each
+/// line has the files it may change, and all others stay.
+#[test]
+fn a_slash_in_a_name_separates_folders() {
+    #[rustfmt::skip]
+    const LINES: &[(&str, &[&str], &[&str])] = &[
+        // The line, what goes, and what comes.
+        ("MD C:/GAME/NEW", &[], &["GAME/NEW/"]),
+        ("MD /NEW", &[], &["NEW/"]),
+        ("RD GAME/EMPTY", &["GAME/EMPTY/"], &[]),
+        ("RD /GONE", &["GONE/"], &[]),
+        ("RD GONE /Q", &["GONE/"], &[]),
+        ("RD /Q GONE", &["GONE/"], &[]),
+        ("MD /A", &[], &[]),
+        ("RD GONE /S", &[], &[]),
+        ("RD /S/Q GONE", &[], &[]),
+        ("DEL C:/GAME/A.TXT", &["GAME/A.TXT"], &[]),
+        ("DEL GAME/A.TXT", &["GAME/A.TXT"], &[]),
+        ("DEL GAME/P", &["GAME/P"], &[]),
+        ("DEL GAME/*.TXT", &["GAME/A.TXT", "GAME/B.TXT"], &[]),
+        // As a switch, this would empty the folder.
+        ("DEL GAME/Q", &[], &[]),
+        ("DEL \"GAME\"/Q", &[], &[]),
+        ("DEL GAME/", &["GAME/A.TXT", "GAME/B.TXT", "GAME/C.DAT", "GAME/P"], &[]),
+        ("DEL A.TXT/P", &[], &[]),
+        ("DEL /GAME", &[], &[]),
+        ("DEL GAME /S", &[], &[]),
+        ("DEL A.TXT B.TXT", &[], &[]),
+        ("DEL /F/Q A.TXT", &["A.TXT"], &[]),
+        ("DEL A.TXT /F", &["A.TXT"], &[]),
+        ("REN GAME/A.TXT Z.TXT", &["GAME/A.TXT"], &["GAME/Z.TXT"]),
+        ("REN A.TXT GAME/Z.TXT", &[], &[]),
+        ("REN A.TXT /Z.TXT", &[], &[]),
+        ("COPY A.TXT GAME/Z.TXT", &[], &["GAME/Z.TXT"]),
+        ("COPY A.TXT GAME/Z", &[], &["GAME/Z"]),
+        ("COPY C:/GAME/A.TXT /B X.TXT/B", &[], &["GAME/X.TXT"]),
+        ("COPY A.TXT/B GAME/Z.TXT /Q", &[], &["GAME/Z.TXT"]),
+        ("COPY A.TXT /GAME/Z.TXT", &[], &[]),
+        ("COPY A.TXT GAME /QUIET", &[], &[]),
+        ("TYPE GAME/A.TXT", &[], &[]),
+    ];
+    const FILES: [&str; 6] = ["A.TXT", "B.TXT", "GAME/A.TXT", "GAME/B.TXT", "GAME/C.DAT", "GAME/P"];
+    let list = |cpu: &mut Cpu, folder: &str| {
+        let entries = cpu.bus.disk.list_directory(&format!("{folder}*.*"), 0x10).unwrap();
+        let entries = entries.into_iter().filter(|e| !e.filename.starts_with('.'));
+        let name = |dir: bool, name: String| format!("{name}{}", if dir { "/" } else { "" });
+        entries.map(|e| name(e.is_dir, e.filename)).collect::<Vec<_>>()
+    };
+    for on_image in [false, true] {
+        for (n, &(line, gone, new)) in LINES.iter().enumerate() {
+            let base = scratch(&format!("slash_{on_image}_{n}"), &["c"]);
+            let mut cpu = Cpu::new(base.join("c"));
+            if on_image {
+                let image = DiskImage::blank_hard_disk("slash.img", 16 << 20, None).unwrap();
+                cpu.bus.mount_disk_image(3, image, MountOptions::default()).unwrap();
+                rust_dos::exec::run_command_line(&mut cpu, "D:");
+            }
+            for folder in ["GAME", r"GAME\EMPTY", "GONE"] {
+                cpu.bus.disk.create_directory(folder).unwrap();
+            }
+            for file in FILES {
+                let path = file.replace('/', "\\");
+                cpu.bus.disk.write_whole_file(&path, file.as_bytes(), None).unwrap();
+            }
+            // A path from the root, from another folder.
+            if line.contains("C:/") || matches!(line, "MD /NEW" | "RD /GONE" | "DEL /GAME") {
+                cpu.bus.disk.set_current_directory("GAME");
+            }
+            let printed = run(&mut cpu, &line.replace("C:", if on_image { "D:" } else { "C:" }));
+            let mut files = list(&mut cpu, r"\");
+            files.extend(list(&mut cpu, r"\GAME\").iter().map(|f| format!("GAME/{f}")));
+            files.sort();
+            let mut wanted = [&FILES[..], &["GAME/", "GONE/", "GAME/EMPTY/"], new].concat();
+            wanted.retain(|file| !gone.contains(file));
+            wanted.sort();
+            assert_eq!(files, wanted, "{line} (image: {on_image}): {printed}");
+            for file in FILES.iter().filter(|file| !gone.contains(file)) {
+                let data = cpu.bus.disk.file_data(&format!("\\{}", file.replace('/', "\\")));
+                assert_eq!(data.unwrap().read().unwrap(), file.as_bytes(), "{line}: {file}");
+            }
+            // What a copy or a new name holds.
+            let from = if line.contains("GAME/A.TXT") { "GAME/A.TXT" } else { "A.TXT" };
+            for file in new.iter().filter(|file| !file.ends_with('/')) {
+                let data = cpu.bus.disk.file_data(&format!("\\{}", file.replace('/', "\\")));
+                assert_eq!(data.unwrap().read().unwrap(), from.as_bytes(), "{line}: {file}");
+            }
+            if line.starts_with("TYPE") {
+                assert_eq!(printed, "GAME/A.TXT");
+            } else if gone.is_empty() && new.is_empty() {
+                assert!(!printed.is_empty(), "{line}");
+            }
+        }
+    }
 }
 
 /// CLS puts the cursor at the top left, and what is printed next starts
