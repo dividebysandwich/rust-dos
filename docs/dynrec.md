@@ -402,7 +402,10 @@ before they are written (`values::live_after`), and only those are kept.
   convert it back without looking at the rounding: that is exact, and a
   NaN is quiet since FLD.
 
-ARM64's code loads each double from the `Cpu`.
+On ARM64 calls into Rust keep the host registers (D8 to D15), so nothing
+is loaded again after them. What makes a block forget them is the same.
+A sum's routine takes its operands from the `Cpu` and gives back the
+result, which goes to a host register from there.
 
 Memory operands are checked as the handlers check them, before anything
 changes. Operands of 8 and 10 bytes and the other instructions go
@@ -618,7 +621,7 @@ Registers while translated code runs:
 | the TLB's entries | in the `Cpu`, from RBX | |
 | the guest's arithmetic flags | EBP | W28 |
 | the operations' temporaries | R8–R10 (saved around calls) | W24–W26 (kept by calls) |
-| an FPU instruction's doubles and the FPU registers' | XMM6–XMM14 (loaded again after calls), XMM2–XMM5 and XMM15 scratch | D8, D9 (kept by calls) |
+| an FPU instruction's doubles and the FPU registers' | XMM6–XMM14 (loaded again after calls), XMM2–XMM5 and XMM15 scratch | D8–D15 (kept by calls), D16–D21 scratch |
 | an MMX or SSE instruction's operands | XMM0, XMM1 (XMM2 scratch) | |
 | the guest registers the block uses most | R11, RSI, RDI (saved around calls), R15 (kept by calls) | |
 
