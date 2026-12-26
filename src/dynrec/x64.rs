@@ -1711,6 +1711,18 @@ pub struct Code {
     pub lag: Box<[u8]>,
 }
 
+/// The code memory is one piece, and all of a block's code is hot.
+pub const PIECE: usize = usize::MAX;
+
+impl Code {
+    /// The bytes of the hot and the cold code (see `a64::Code::parts`).
+    pub fn parts(&self) -> (usize, usize) {
+        (self.bytes.len(), 0)
+    }
+
+    pub fn place(&mut self, _delta: usize) {}
+}
+
 /// Translate a block: each instruction's operations (`items[ix]`), or a
 /// call of its interpreter handler (None). With `link`, exits to a known
 /// EIP in the block's page go through its links.
