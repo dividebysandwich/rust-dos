@@ -787,7 +787,7 @@ impl GlScreen {
             attr.set_share_with_current_context(false);
             context
         };
-        let made = (|| {
+        let made = (|| -> Result<_, String> {
             let context = make(&self.window)?;
             // SAFETY: the context is alive while `ForThread` is used.
             let raw = unsafe { context.raw() };

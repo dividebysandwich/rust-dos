@@ -149,7 +149,7 @@ enum State {
     /// Being compiled.
     Asked,
     /// The program, and when it last drew (`Variants::draws`).
-    Ready(Program<Triangle>, u64),
+    Ready(Box<Program<Triangle>>, u64),
     /// The driver refused it.
     Failed,
 }
@@ -273,7 +273,7 @@ impl Variants {
         self.pending -= 1;
         self.compiled += 1;
         let state = match program {
-            Ok(program) => State::Ready(program, self.draws),
+            Ok(program) => State::Ready(Box::new(program), self.draws),
             Err(e) => {
                 if !self.keys.values().any(|s| matches!(s, State::Failed)) {
                     eprintln!("[VOODOO] drawing without the shader made for a mode: {e}");
@@ -296,7 +296,7 @@ impl Variants {
     }
 
     /// Give the programs back to OpenGL.
-    pub fn delete(mut self, gl: &glow::Context) {
+    pub fn delete(self, gl: &glow::Context) {
         // Those still being compiled go with the thread's context.
         while let Ok((_, program)) = self.made.1.try_recv() {
             if let Ok(program) = program {
