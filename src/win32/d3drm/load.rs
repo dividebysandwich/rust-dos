@@ -41,7 +41,10 @@ pub(super) fn texture(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Ok(bytes) = d3dxof::read_file(cpu, &name) else {
         return Some(FILE_NOT_FOUND);
     };
-    let picture = match read(&bytes) {
+    // The later versions turn a bitmap over. The first one leaves it as it
+    // is in the file.
+    let version = com::interface_of(cpu, super::dll_index(), this).map_or(0, |(table, _)| table);
+    let picture = match read(&bytes, version > 0) {
         Ok(picture) => picture,
         Err(error) => return Some(error),
     };
@@ -98,18 +101,19 @@ pub(super) fn texture(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     made
 }
 
-fn read(bytes: &[u8]) -> Result<Picture, u32> {
+fn read(bytes: &[u8], over: bool) -> Result<Picture, u32> {
     match bytes {
-        [b'B', b'M', ..] => bitmap(bytes),
+        [b'B', b'M', ..] => bitmap(bytes, over),
         [b'P', b'6', ..] => ppm(bytes).ok_or(BAD_FILE),
         _ => Err(BAD_FILE),
     }
 }
 
-/// A bitmap keeps the order of its lines, the lowest one first. One of 4 or
-/// 8 bits keeps its bytes too, padding included, though the image says that
-/// a line has none. For one of 24 or 32 bits see `of_colors`.
-fn bitmap(bytes: &[u8]) -> Result<Picture, u32> {
+/// A bitmap has its lowest line first, and its image too unless it is
+/// turned `over`. Windows doesn't skip what fills up the file's lines to 4
+/// bytes: the next line of the image starts there. For the image of 24 or
+/// 32 bits see `of_colors`.
+fn bitmap(bytes: &[u8], over: bool) -> Result<Picture, u32> {
     let word = |at: usize| -> Result<u32, u32> {
         let word = bytes.get(at..at + 4).ok_or(BAD_FILE)?;
         Ok(u32::from_le_bytes(word.try_into().expect("4 bytes")))
@@ -123,10 +127,10 @@ fn bitmap(bytes: &[u8]) -> Result<Picture, u32> {
     if width == 0 || height == 0 || width > MOST || height > MOST {
         return Err(BAD_FILE);
     }
-    let line = (width * bits).div_ceil(32) as usize * 4;
-    let all = line * height as usize;
+    let pitch = (width * bits).div_ceil(8);
+    let all = (pitch * height) as usize;
     let pixels = bytes.get(from..).and_then(|rest| rest.get(..all));
-    let pixels = pixels.ok_or(BAD_FILE)?;
+    let pixels = lines(pixels.ok_or(BAD_FILE)?, pitch, over);
     match bits {
         4 | 8 => {
             let count = 1usize << bits;
@@ -140,23 +144,28 @@ fn bitmap(bytes: &[u8]) -> Result<Picture, u32> {
             Ok(Picture {
                 size: [width, height],
                 depth: bits,
-                pitch: (width * bits).div_ceil(8),
+                pitch,
                 palette,
-                pixels: pixels.to_vec(),
+                pixels,
             })
         }
         24 | 32 => {
-            // Windows doesn't skip what fills up a line to 4 bytes, so a
-            // picture whose width isn't a multiple of 4 comes out slanted
-            // (upright-win98se.txt).
             let colors = pixels
                 .chunks_exact(bits as usize / 8)
-                .take((width * height) as usize)
                 .map(|c| [c[2], c[1], c[0]]);
             Ok(of_colors([width, height], colors))
         }
         _ => Err(BAD_FILE),
     }
+}
+
+/// The lines of an image, the last one first if it is turned `over`.
+fn lines(pixels: &[u8], pitch: u32, over: bool) -> Vec<u8> {
+    if !over {
+        return pixels.to_vec();
+    }
+    let lines = pixels.chunks_exact(pitch as usize);
+    lines.rev().flatten().copied().collect()
 }
 
 /// The longest side that is read.
@@ -191,7 +200,8 @@ fn ppm(bytes: &[u8]) -> Option<Picture> {
 
 /// The picture of these colors, line after line. Up to 256 of them make a
 /// palette, in the order they come: 16 or fewer take 4 bits a pixel, the
-/// first one in the low half. With more, each pixel is its own color.
+/// first one in the low half. More take 8, and lines of 4, 8, 12 bytes and
+/// so on. With more than 256, each pixel is its own color.
 fn of_colors(size: [u32; 2], colors: impl Iterator<Item = [u8; 3]> + Clone) -> Picture {
     let width = size[0];
     let Some((palette, mut pixels)) = indexed(colors.clone()) else {
@@ -210,11 +220,22 @@ fn of_colors(size: [u32; 2], colors: impl Iterator<Item = [u8; 3]> + Clone) -> P
             .flat_map(|line| line.chunks(2))
             .map(|two| two[0] | two.get(1).map_or(0, |next| next << 4))
             .collect();
+    } else if width % 4 != 0 {
+        let fill = [0; 3];
+        let fill = &fill[..(4 - width % 4) as usize];
+        pixels = pixels
+            .chunks_exact(width as usize)
+            .flat_map(|line| line.iter().chain(fill).copied())
+            .collect();
     }
     Picture {
         size,
         depth: if few { 4 } else { 8 },
-        pitch: if few { width.div_ceil(2) } else { width },
+        pitch: if few {
+            width.div_ceil(2)
+        } else {
+            width.next_multiple_of(4)
+        },
         palette,
         pixels,
     }
@@ -262,32 +283,74 @@ mod tests {
 
     #[test]
     fn bitmaps_become_what_windows_makes_of_them() {
-        // Ten pixels and two bytes of padding, which stay.
+        // Ten pixels and two bytes that fill up the line, which the second
+        // line of the image starts with.
         let lines: Vec<u8> = (0..24).collect();
-        let picture = read(&file(10, 2, 8, &lines)).unwrap();
+        let picture = read(&file(10, 2, 8, &lines), false).unwrap();
         assert_eq!((picture.depth, picture.pitch), (8, 10));
-        assert_eq!(picture.pixels, lines);
+        assert_eq!(picture.pixels, lines[..20]);
         assert_eq!(picture.palette.len(), 256);
         assert_eq!(picture.palette[1], [3, 254, 1, 1]);
 
-        let picture = read(&file(8, 1, 4, &[0x01, 0x23, 0x45, 0x67])).unwrap();
+        let picture = read(&file(8, 1, 4, &[0x01, 0x23, 0x45, 0x67]), false).unwrap();
         assert_eq!((picture.depth, picture.pitch), (4, 4));
         assert_eq!(picture.palette.len(), 16);
 
         // Three bytes a pixel, blue first. What fills up the first line is
         // taken for the start of the second one.
         let lines = [0xF0, 0x41, 0x42, 0, 0xF1, 0x41, 0x42, 0];
-        let picture = read(&file(1, 2, 24, &lines)).unwrap();
+        let picture = read(&file(1, 2, 24, &lines), false).unwrap();
         assert_eq!((picture.depth, picture.pitch), (4, 1));
         assert_eq!(picture.pixels, [0, 1]);
         let colors = [[0x42, 0x41, 0xF0, 1], [0x41, 0xF1, 0, 1]];
         assert_eq!(picture.palette, colors);
 
-        assert_eq!(read(&file(1, -1, 8, &[0; 4])), Err(BAD_TYPE));
+        assert_eq!(read(&file(1, -1, 8, &[0; 4]), false), Err(BAD_TYPE));
         for bits in [1, 16] {
-            assert_eq!(read(&file(1, 1, bits, &[0; 4])), Err(BAD_FILE));
+            assert_eq!(read(&file(1, 1, bits, &[0; 4]), false), Err(BAD_FILE));
         }
-        assert_eq!(read(b"nothing known"), Err(BAD_FILE));
+        assert_eq!(read(b"nothing known", false), Err(BAD_FILE));
+    }
+
+    /// upright-win98se.txt in fixtures/probe-d3drm-user, the "numbered"
+    /// pictures of IDirect3DRM2: 3 by 4 with 8 and 24 bits, 6 by 4 with 4,
+    /// and a PPM file, which stays as it is.
+    #[test]
+    fn later_versions_turn_bitmaps_over_like_windows() {
+        let eight = [
+            0x30, 0x31, 0x32, 0, 0x20, 0x21, 0x22, 0, 0x10, 0x11, 0x12, 0, 0, 1, 2, 0,
+        ];
+        let picture = read(&file(3, 4, 8, &eight), true).unwrap();
+        let bytes = [
+            0x11, 0x12, 0, 0x22, 0, 0x10, 0, 0x20, 0x21, 0x30, 0x31, 0x32,
+        ];
+        assert_eq!(picture.pixels, bytes);
+
+        let picture = read(&file(6, 4, 4, &[1, 0x23, 0x45, 0].repeat(4)), true).unwrap();
+        let bytes = [0x23, 0x45, 0, 0x45, 0, 1, 0, 1, 0x23, 1, 0x23, 0x45];
+        assert_eq!(picture.pixels, bytes);
+
+        let line = |y: u8| {
+            let mut line: Vec<u8> = (0..3).flat_map(|x| [y + x, 0x41, 0x42]).collect();
+            line.extend([0; 3]);
+            line
+        };
+        let lines = [0x30, 0x20, 0x10, 0].map(line).concat();
+        let picture = read(&file(3, 4, 24, &lines), true).unwrap();
+        assert_eq!((picture.depth, picture.pitch), (4, 2));
+        let bytes = [0x10, 0x02, 0x23, 0x04, 0x52, 0x06, 0x87, 0x09];
+        assert_eq!(picture.pixels, bytes);
+        assert_eq!(picture.palette[0], [0x42, 0x41, 0x11, 1]);
+
+        // Eighteen colors, in lines of 4 bytes.
+        let lines: Vec<u8> = (0..72).map(|i| i / 4).collect();
+        let picture = read(&file(3, 6, 32, &lines), true).unwrap();
+        assert_eq!((picture.depth, picture.pitch), (8, 4));
+        assert_eq!(picture.pixels[..8], [0, 1, 2, 0, 3, 4, 5, 0]);
+        assert_eq!(picture.palette[0], [15, 15, 15, 1]);
+
+        let ppm = b"P6\n1 2\n255\n\x01\x02\x03\x04\x05\x06";
+        assert_eq!(read(ppm, true), read(ppm, false));
     }
 
     /// changes-win98se.txt in fixtures/probe-d3drm-user, the pictures of 1
@@ -300,7 +363,7 @@ mod tests {
                 let c = i % count;
                 [(c * 7) as u8, c as u8, (c >> 8) as u8]
             }));
-            let picture = read(&file).unwrap();
+            let picture = read(&file, false).unwrap();
             assert_eq!(
                 (picture.depth, picture.pitch),
                 (depth, 4 * depth),
@@ -318,7 +381,7 @@ mod tests {
     fn a_ppm_of_few_colors_takes_4_bits_a_pixel() {
         let mut file = b"P6\n4 2\n255\n".to_vec();
         file.extend(0..24);
-        let picture = read(&file).unwrap();
+        let picture = read(&file, false).unwrap();
         assert_eq!((picture.depth, picture.pitch), (4, 2));
         assert_eq!(picture.pixels, [0x10, 0x32, 0x54, 0x76]);
         assert_eq!(picture.palette.len(), 8);

@@ -8175,6 +8175,51 @@ fn retained_faces_live_in_their_builder_like_windows() {
     assert_eq!(peek(&cpu, base + SEEN), 0xffff);
 }
 
+/// Windows 98 SE, upright-win98se.txt in fixtures/probe-d3drm-user:
+/// IDirect3DRM leaves a bitmap's lowest line first, and IDirect3DRM2 puts
+/// the top one first. Adidas Power Soccer 98 loads its stadium's boards
+/// with the second, and they stood on their heads.
+#[test]
+fn retained_bitmaps_are_upright_with_the_second_version_like_windows() {
+    const ROOT: u32 = 0x40;
+    const NAME: u32 = 0x70;
+    const TEXTURE: u32 = 0x78;
+    let mut count = 0;
+    let (exe, base) = retained_program(|a, l, c| {
+        for (i, part) in [*b"B.BM", *b"P\0\0\0"].into_iter().enumerate() {
+            let at = l.at(NAME + 4 * i as u32);
+            a.mov(dword_ptr(at), u32::from_le_bytes(part) as i32)?;
+        }
+        for root in [ROOT, ROOT2] {
+            c.com(a, l, root, 23, &[Arg::At(NAME), Arg::At(TEXTURE)])?;
+            c.com(a, l, TEXTURE, 24, &[])?;
+        }
+        count = c.next;
+        Ok(())
+    });
+    let mut cpu = machine("retained_bitmaps", exe);
+    // Four by two with 8 bits, the lowest line first.
+    let mut file = b"BM".to_vec();
+    for word in [0, 0, 54 + 1024, 40, 4, 2, 0x0008_0001u32] {
+        file.extend(word.to_le_bytes());
+    }
+    file.extend([0; 24 + 1024]);
+    file.extend([1, 2, 3, 4, 5, 6, 7, 8]);
+    fs::write("target/test_win32_d3d/retained_bitmaps/B.BMP", file).unwrap();
+    run_until_done(&mut cpu, base);
+    let r = results(&cpu, base, count);
+    let [loaded, first, again, second] = r[r.len() - 4..] else {
+        unreachable!()
+    };
+    assert_eq!([loaded, again], [0, 0], "{r:X?}");
+    let lines = [first, second].map(|image| {
+        let pixels = peek(&cpu, image + 28);
+        [peek(&cpu, pixels), peek(&cpu, pixels + 4)]
+    });
+    let [low, top] = [0x0403_0201, 0x0807_0605];
+    assert_eq!(lines, [[low, top], [top, low]], "{lines:X?}");
+}
+
 /// Windows 98 SE, user-win98se.txt in fixtures/probe-d3drm-user: Render
 /// holds the device and the viewport while a user visual's function runs.
 /// One that gives the program's own references up gets a count of 1, the

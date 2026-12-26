@@ -78,19 +78,20 @@ LoadTexture:
 - 88760313 for a file that isn't there or an empty name, 88760316 without a
   name or a place, 8876030F for a bitmap that starts at the top, and
   88760314 for bitmaps of 1 and 16 bits and for files of another kind.
-- Bitmaps keep their lines' order, the lowest first. Those of 4 and 8 bits
-  keep their bytes with the padding, though the image says that a line has
-  none. The compression in the header doesn't count.
+- With IDirect3DRM, bitmaps keep their lines' order, the lowest first. With
+  IDirect3DRM2 and IDirect3DRM3 the image has the top one first
+  (`upright-win98se.txt`). PPM files have it first with each of them. The
+  first line of an image is drawn where the second texture coordinate is 0,
+  so the first version draws a bitmap upside down where a program counts
+  from the top. The file's name, its size field and the device's settings
+  don't change that.
+- What fills up a line of a bitmap to a multiple of 4 bytes counts as the
+  start of the image's next line, with each number of bits. The compression
+  in the header doesn't count.
 - Bitmaps of 24 and 32 bits and PPM files get a palette in the order the
   colors come: with 4 bits a pixel up to 16 colors, the first one in the low
-  half, and with 8 up to 256. With more they get 32 bits: blue, green, red
-  and 255.
-- In a bitmap of 24 bits, the bytes that fill up a line to a multiple of 4
-  count as the start of the next line (`upright-win98se.txt`). So one whose
-  width isn't a multiple of 4 comes out slanted.
-- The first line of an image is drawn where the second texture coordinate is
-  0, on a mesh as well as on a face. That is the lowest line of a bitmap, so
-  LoadTexture's bitmaps are upside down where a program counts from the top.
+  half, and with 8 up to 256, in lines of a multiple of 4 bytes. With more
+  they get 32 bits: blue, green, red and 255.
 - An image of 4 bits is drawn with the pixel in the low half of a byte
   first, also that of a bitmap, where it is the second one.
 - The texture's name is the file's as it was given. Loading it again reads
