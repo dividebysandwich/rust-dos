@@ -1,0 +1,349 @@
+Windows c0000a04
+  mode 640x480x8: 0
+in the owner's DC: made before the old one is deleted, flags 5
+  old, front (0bfe): realize 236, changed 3 by owner
+    system 10-245=11:0 (1)
+  new, behind (0c02): realize 0, changed 0 by none
+    system 10-245=11:0 (1)
+  third, behind (0bfe): realize 236, changed 3 by owner
+    system 10-245=33:0 (1)
+  new again (0c02): realize 0, changed 0 by none
+    system 10-245=33:0 (1)
+bForceBackground: made before the old one is deleted, flags 5
+  old, front (0c02): realize 236, changed 3 by owner
+    system 10-245=11:0 (1)
+  new, behind (0bfe): realize 0, changed 0 by none
+    system 10-245=11:0 (1)
+  third, behind (0c02): realize 236, changed 3 by owner
+    system 10-245=33:0 (1)
+  new again (0bfe): realize 0, changed 0 by none
+    system 10-245=33:0 (1)
+in GetDC(NULL): made before the old one is deleted, flags 5
+  old, front (0bfe): realize 236, changed 3 by owner
+    system 10-245=11:0 (1)
+  new, behind (0c02): realize 0, changed 0 by none
+    system 10-245=11:0 (1)
+  third, behind (0bfe): realize 236, changed 3 by owner
+    system 10-245=33:0 (1)
+  new again (0c02): realize 0, changed 0 by none
+    system 10-245=33:0 (1)
+in a memory DC: made before the old one is deleted, flags 5
+  old, front (0c02): realize 236, changed 3 by owner
+    system 10-245=11:0 (1)
+  new, behind (0bfe): realize 0, changed 0 by none
+    system 10-245=11:0 (1)
+  third, behind (0c02): realize 236, changed 3 by owner
+    system 10-245=33:0 (1)
+  new again (0bfe): realize 0, changed 0 by none
+    system 10-245=33:0 (1)
+in another window: made before the old one is deleted, flags 5
+  old, front (0bfe): realize 236, changed 3 by owner
+    system 10-245=11:0 (1)
+  new, behind (0c02): realize 0, changed 0 by none
+    system 10-245=11:0 (1)
+  third, behind (0bfe): realize 236, changed 3 by owner
+    system 10-245=33:0 (1)
+  new again (0c02): realize 0, changed 0 by none
+    system 10-245=33:0 (1)
+made after the old one is deleted, flags 5
+  old, front (0c02): realize 236, changed 3 by owner
+    system 10-245=11:0 (1)
+  new, behind (0c02): realize 236, changed 3 by owner
+    system 10-245=77:0 (1)
+another palette gets the old one's handle, flags 5
+  old, front (0bfe): realize 236, changed 3 by owner
+    system 10-245=11:0 (1)
+  new, behind (0c02): realize 0, changed 0 by none
+    system 10-245=11:0 (1)
+  the other, behind (0bfe): realize 236, changed 3 by owner
+    system 10-245=33:0 (1)
+realized behind, then the old one is deleted, flags 5
+  old, front (0c02): realize 236, changed 3 by owner
+    system 10-245=11:0 (1)
+  new, behind (0bfe): realize 0, changed 0 by none
+    system 10-245=11:0 (1)
+  new again (0bfe): realize 0, changed 0 by none
+    system 10-245=11:0 (1)
+  third, behind (0c02): realize 236, changed 3 by owner
+    system 10-245=33:0 (1)
+  new again (0bfe): realize 0, changed 0 by none
+    system 10-245=33:0 (1)
+the same, UnrealizeObject before it, flags 5
+  old, front (0bfe): realize 236, changed 3 by owner
+    system 10-245=11:0 (1)
+  new, behind (0c02): realize 0, changed 0 by none
+    system 10-245=11:0 (1)
+  new again (0c02): realize 0, changed 0 by none
+    system 10-245=11:0 (1)
+deleted while selected, flags 5
+  old, front (0bfe): realize 236, changed 3 by owner
+    system 10-245=11:0 (1)
+  DeleteObject TRUE
+  new, behind (0c02): realize 0, changed 0 by none
+    system 10-245=11:0 (1)
+  new, front (0c02): realize 236, changed 3 by dialog
+    system 10-245=77:0 (1)
+two behind 100 colours, flags 5
+  old, front (0c02): realize 100, changed 3 by owner
+    system 10-109=11:0 110-245=ee:100 (2)
+  new, behind (0bfe): realize 50
+    dibpal 0-49@110 (1)
+    dibrgb 0-49@110 (1)
+    pixel  0-49@10 (1)
+    brush  0-49@110 (1)
+    nearest 0:5a7700/808000 12:5a770c/808000 24:5a7718/808000 36:5a7724/808000 48:5a7730/808000
+    ddb    0-49@10 (1)
+    changed 0 by none
+    system 10-109=11:0 110-159=77:0 160-245=ee:150 (3)
+  third, behind (0c12): realize 50, changed 0 by none
+    system 10-109=11:0 110-159=77:0 160-209=33:0 210-245=ee:200 (4)
+  new again (0bfe): realize 0, changed 0 by none
+    system 10-109=11:0 110-159=77:0 160-209=33:0 210-245=ee:200 (4)
+  third again (0c12): realize 0, changed 0 by none
+    system 10-109=11:0 110-159=77:0 160-209=33:0 210-245=ee:200 (4)
+  new, other colours (0bfe): realize 36
+    dibpal 0-35@210 36-36@0 37-37@0 38-38@0 39-39@0 40-40@0 41-41@0 42-42@0 43-43@0 44-44@0 45-45@0 46-46@0 (15)
+    dibrgb 0-35@210 36-36@0 37-37@0 38-38@0 39-39@0 40-40@0 41-41@0 42-42@0 43-43@0 44-44@0 45-45@0 46-46@0 (15)
+    pixel  0-49@10 (1)
+    brush  0-35@210 36-36@0 37-37@0 38-38@0 39-39@0 40-40@0 41-41@0 42-42@0 43-43@0 44-44@0 45-45@0 46-46@0 (15)
+    nearest 0:5a4400/808000 12:5a440c/808000 24:5a4418/808000 36:5a4424/808000 48:5a4430/808000
+    ddb    0-49@10 (1)
+    changed 0 by none
+    system 10-109=11:0 110-159=77:0 160-209=33:0 210-245=44:0 (4)
+  third again (0c12): realize 0, changed 0 by none
+    system 10-109=11:0 110-159=77:0 160-209=33:0 210-245=44:0 (4)
+  new, front (0bfe): realize 50, changed 3 by dialog
+    system 10-59=44:0 60-109=11:50 110-159=77:0 160-209=33:0 210-245=44:0 (5)
+236 behind 100 colours, flags 5
+  old, front (0bfe): realize 100, changed 3 by owner
+    system 10-109=11:0 110-245=ee:100 (2)
+  new, behind (0c12): realize 136
+    dibpal 0-135@110 136-136@0 137-137@0 138-138@0 139-139@0 140-140@0 141-141@0 142-142@0 143-143@0 144-144@0 145-145@0 146-146@0 (101)
+    dibrgb 0-135@110 136-136@0 137-137@0 138-138@0 139-139@0 140-140@0 141-141@0 142-142@0 143-143@0 144-144@0 145-145@0 146-146@0 (101)
+    pixel  0-235@10 (1)
+    brush  0-135@110 136-136@0 137-137@0 138-138@0 139-139@0 140-140@0 141-141@0 142-142@0 143-143@0 144-144@0 145-145@0 146-146@0 (101)
+    nearest 0:5a7700/808000 59:5a773b/808000 118:5a7776/808080 177:5a77b1/808080
+    ddb    0-235@10 (1)
+    changed 0 by none
+    system 10-109=11:0 110-245=77:0 (2)
+236 behind 236 colours, flags 5
+  old, front (0bfe): realize 236, changed 3 by owner
+    system 10-245=11:0 (1)
+  new, behind (0c12): realize 0
+    dibpal 0-0@0 1-1@0 2-2@0 3-3@0 4-4@0 5-5@0 6-6@0 7-7@0 8-8@0 9-9@0 10-10@0 11-11@0 (236)
+    dibrgb 0-0@0 1-1@0 2-2@0 3-3@0 4-4@0 5-5@0 6-6@0 7-7@0 8-8@0 9-9@0 10-10@0 11-11@0 (236)
+    pixel  0-235@10 (1)
+    brush  0-0@0 1-1@0 2-2@0 3-3@0 4-4@0 5-5@0 6-6@0 7-7@0 8-8@0 9-9@0 10-10@0 11-11@0 (236)
+    nearest 0:5a7700/808000 59:5a773b/808000 118:5a7776/808080 177:5a77b1/808080
+    ddb    0-235@10 (1)
+    changed 0 by none
+    system 10-245=11:0 (1)
+shared and repeated colours behind 100, flags 5
+  old, front (0bfe): realize 100, changed 3 by owner
+    system 10-109=11:0 110-245=ee:100 (2)
+  new, behind (0c12): realize 50
+    dibpal 0-49@110 (1)
+    dibrgb 0-49@110 (1)
+    pixel  0-49@10 (1)
+    brush  0-49@110 (1)
+    nearest 0:5a1132/800000 12:5a770c/808000 24:5a7714/808000 36:5a7724/808000 48:5a7730/808000
+    ddb    0-49@10 (1)
+    changed 0 by none
+    system 10-109=11:0 110-114=11:50 115-130=77:5 131-131=77:20 132-132=77:20 133-133=77:20 134-134=77:20 135-159=77:25 160-245=ee:150 (9)
+  new, front (0c12): realize 50
+    dibpal 0-49@10 (1)
+    dibrgb 0-49@10 (1)
+    pixel  0-49@10 (1)
+    brush  0-49@10 (1)
+    nearest 0:5a1132/800000 12:5a770c/808000 24:5a7714/808000 36:5a7724/808000 48:5a7730/808000
+    ddb    0-49@10 (1)
+    changed 3 by dialog
+    system 10-14=11:50 15-30=77:5 31-31=77:20 32-32=77:20 33-33=77:20 34-34=77:20 35-59=77:25 60-109=11:50 110-114=11:50 115-130=77:5 131-131=77:20 132-132=77:20 (16)
+deleted, then 16 bits and back, flags 5
+  old, front (0bfe): realize 236, changed 3 by owner
+    system 10-245=11:0 (1)
+  mode 640x480x16: 0
+  mode 640x480x8: 0
+  new, behind (0c12): realize 0, changed 0 by none
+    system 10-245=11:0 (1)
+deleted, then another 8-bit mode, flags 5
+  old, front (0c0e): realize 236, changed 3 by owner
+    system 10-245=11:0 (1)
+  mode 800x600x8: 0
+  new, behind (0c12): realize 0, changed 0 by none
+    system 10-245=11:0 (1)
+  mode 640x480x8: 0
+in the owner's DC: made before the old one is deleted, flags 0
+  old, front (0c12): realize 236, changed 3 by owner
+    system 10-245=11:0 (1)
+  new, behind (0c02): realize 236, changed 0 by none
+    system 10-245=11:0 (1)
+  third, behind (0c12): realize 236, changed 3 by owner
+    system 10-245=33:0 (1)
+  new again (0c02): realize 56, changed 0 by none
+    system 10-245=33:0 (1)
+bForceBackground: made before the old one is deleted, flags 0
+  old, front (0c02): realize 236, changed 3 by owner
+    system 10-245=11:0 (1)
+  new, behind (0c12): realize 236, changed 0 by none
+    system 10-245=11:0 (1)
+  third, behind (0c02): realize 236, changed 3 by owner
+    system 10-245=33:0 (1)
+  new again (0c12): realize 56, changed 0 by none
+    system 10-245=33:0 (1)
+in GetDC(NULL): made before the old one is deleted, flags 0
+  old, front (0c12): realize 236, changed 3 by owner
+    system 10-245=11:0 (1)
+  new, behind (0c02): realize 236, changed 0 by none
+    system 10-245=11:0 (1)
+  third, behind (0c12): realize 236, changed 3 by owner
+    system 10-245=33:0 (1)
+  new again (0c02): realize 56, changed 0 by none
+    system 10-245=33:0 (1)
+in a memory DC: made before the old one is deleted, flags 0
+  old, front (0c02): realize 236, changed 3 by owner
+    system 10-245=11:0 (1)
+  new, behind (0c12): realize 236, changed 0 by none
+    system 10-245=11:0 (1)
+  third, behind (0c02): realize 236, changed 3 by owner
+    system 10-245=33:0 (1)
+  new again (0c12): realize 56, changed 0 by none
+    system 10-245=33:0 (1)
+in another window: made before the old one is deleted, flags 0
+  old, front (0c12): realize 236, changed 3 by owner
+    system 10-245=11:0 (1)
+  new, behind (0c02): realize 236, changed 0 by none
+    system 10-245=11:0 (1)
+  third, behind (0c12): realize 236, changed 3 by owner
+    system 10-245=33:0 (1)
+  new again (0c02): realize 56, changed 0 by none
+    system 10-245=33:0 (1)
+made after the old one is deleted, flags 0
+  old, front (0c02): realize 236, changed 3 by owner
+    system 10-245=11:0 (1)
+  new, behind (0c02): realize 236, changed 3 by owner
+    system 10-245=77:0 (1)
+another palette gets the old one's handle, flags 0
+  old, front (0c12): realize 236, changed 3 by owner
+    system 10-245=11:0 (1)
+  new, behind (0c02): realize 236, changed 0 by none
+    system 10-245=11:0 (1)
+  the other, behind (0c12): realize 236, changed 3 by owner
+    system 10-245=33:0 (1)
+realized behind, then the old one is deleted, flags 0
+  old, front (0c02): realize 236, changed 3 by owner
+    system 10-245=11:0 (1)
+  new, behind (0c12): realize 236, changed 0 by none
+    system 10-245=11:0 (1)
+  new again (0c12): realize 0, changed 0 by none
+    system 10-245=11:0 (1)
+  third, behind (0c02): realize 236, changed 3 by owner
+    system 10-245=33:0 (1)
+  new again (0c12): realize 56, changed 0 by none
+    system 10-245=33:0 (1)
+the same, UnrealizeObject before it, flags 0
+  old, front (0c12): realize 236, changed 3 by owner
+    system 10-245=11:0 (1)
+  new, behind (0c02): realize 236, changed 0 by none
+    system 10-245=11:0 (1)
+  new again (0c02): realize 0, changed 0 by none
+    system 10-245=11:0 (1)
+deleted while selected, flags 0
+  old, front (0c12): realize 236, changed 3 by owner
+    system 10-245=11:0 (1)
+  DeleteObject TRUE
+  new, behind (0c02): realize 236, changed 0 by none
+    system 10-245=11:0 (1)
+  new, front (0c02): realize 223, changed 3 by dialog
+    system 10-245=77:0 (1)
+two behind 100 colours, flags 0
+  old, front (0c02): realize 100, changed 3 by owner
+    system 10-109=11:0 110-245=ee:100 (2)
+  new, behind (0c12): realize 50
+    dibpal 0-49@110 (1)
+    dibrgb 0-49@110 (1)
+    pixel  0-49@10 (1)
+    brush  0-49@110 (1)
+    nearest 0:5a7700/808000 12:5a770c/808000 24:5a7718/808000 36:5a7724/808000 48:5a7730/808000
+    ddb    0-49@10 (1)
+    changed 0 by none
+    system 10-109=11:0 110-159=77:0 160-245=ee:150 (3)
+  third, behind (0c0e): realize 50, changed 0 by none
+    system 10-109=11:0 110-159=77:0 160-209=33:0 210-245=ee:200 (4)
+  new again (0c12): realize 0, changed 0 by none
+    system 10-109=11:0 110-159=77:0 160-209=33:0 210-245=ee:200 (4)
+  third again (0c0e): realize 0, changed 0 by none
+    system 10-109=11:0 110-159=77:0 160-209=33:0 210-245=ee:200 (4)
+  new, other colours (0c12): realize 50
+    dibpal 0-35@210 36-36@245 37-37@245 38-38@245 39-39@245 40-40@245 41-41@245 42-42@245 43-43@245 44-44@245 45-45@245 46-46@245 (15)
+    dibrgb 0-35@210 36-36@245 37-37@245 38-38@245 39-39@245 40-40@245 41-41@245 42-42@245 43-43@245 44-44@245 45-45@245 46-46@245 (15)
+    pixel  0-49@10 (1)
+    brush  0-35@210 36-36@245 37-37@245 38-38@245 39-39@245 40-40@245 41-41@245 42-42@245 43-43@245 44-44@245 45-45@245 46-46@245 (15)
+    nearest 0:5a4400/808000 12:5a440c/808000 24:5a4418/808000 36:5a4424/808000 48:5a4430/808000
+    ddb    0-49@10 (1)
+    changed 0 by none
+    system 10-109=11:0 110-159=77:0 160-209=33:0 210-245=44:0 (4)
+  third again (0c0e): realize 0, changed 0 by none
+    system 10-109=11:0 110-159=77:0 160-209=33:0 210-245=44:0 (4)
+  new, front (0c12): realize 50, changed 3 by dialog
+    system 10-59=44:0 60-109=11:50 110-159=77:0 160-209=33:0 210-245=44:0 (5)
+236 behind 100 colours, flags 0
+  old, front (0c12): realize 100, changed 3 by owner
+    system 10-109=11:0 110-245=ee:100 (2)
+  new, behind (0c0e): realize 236
+    dibpal 0-135@110 136-136@245 137-137@245 138-138@245 139-139@245 140-140@245 141-141@245 142-142@245 143-143@245 144-144@245 145-145@245 146-146@245 (101)
+    dibrgb 0-135@110 136-136@245 137-137@245 138-138@245 139-139@245 140-140@245 141-141@245 142-142@245 143-143@245 144-144@245 145-145@245 146-146@245 (101)
+    pixel  0-235@10 (1)
+    brush  0-135@110 136-136@245 137-137@245 138-138@245 139-139@245 140-140@245 141-141@245 142-142@245 143-143@245 144-144@245 145-145@245 146-146@245 (101)
+    nearest 0:5a7700/808000 59:5a773b/808000 118:5a7776/808080 177:5a77b1/808080
+    ddb    0-235@10 (1)
+    changed 0 by none
+    system 10-109=11:0 110-245=77:0 (2)
+236 behind 236 colours, flags 0
+  old, front (0c12): realize 236, changed 3 by owner
+    system 10-245=11:0 (1)
+  new, behind (0c0e): realize 236
+    dibpal 0-0@6 1-1@6 2-2@6 3-3@6 4-4@6 5-5@6 6-6@6 7-7@6 8-8@6 9-9@6 10-10@6 11-11@6 (224)
+    dibrgb 0-0@6 1-1@6 2-2@6 3-3@6 4-4@6 5-5@6 6-6@6 7-7@6 8-8@6 9-9@6 10-10@6 11-11@6 (224)
+    pixel  0-235@10 (1)
+    brush  0-0@6 1-1@6 2-2@6 3-3@6 4-4@6 5-5@6 6-6@6 7-7@6 8-8@6 9-9@6 10-10@6 11-11@6 (224)
+    nearest 0:5a7700/808000 59:5a773b/808000 118:5a7776/808080 177:5a77b1/808080
+    ddb    0-235@10 (1)
+    changed 0 by none
+    system 10-245=11:0 (1)
+shared and repeated colours behind 100, flags 0
+  old, front (0c12): realize 100, changed 3 by owner
+    system 10-109=11:0 110-245=ee:100 (2)
+  new, behind (0c0e): realize 50
+    dibpal 0-4@60 5-20@110 21-21@125 22-22@125 23-23@125 24-49@125 (6)
+    dibrgb 0-4@60 5-20@110 21-21@125 22-22@125 23-23@125 24-49@125 (6)
+    pixel  0-20@10 21-21@30 22-22@30 23-23@30 24-49@30 (5)
+    brush  0-4@60 5-20@110 21-21@125 22-22@125 23-23@125 24-49@125 (6)
+    nearest 0:5a1132/800000 12:5a770c/808000 24:5a7714/808000 36:5a7724/808000 48:5a7730/808000
+    ddb    0-20@10 21-21@30 22-22@30 23-23@30 24-49@30 (5)
+    changed 0 by none
+    system 10-109=11:0 110-125=77:5 126-150=77:25 151-245=ee:141 (4)
+  new, front (0c0e): realize 50
+    dibpal 0-20@10 21-21@30 22-22@30 23-23@30 24-49@30 (5)
+    dibrgb 0-20@10 21-21@30 22-22@30 23-23@30 24-49@30 (5)
+    pixel  0-20@10 21-21@30 22-22@30 23-23@30 24-49@30 (5)
+    brush  0-20@10 21-21@30 22-22@30 23-23@30 24-49@30 (5)
+    nearest 0:5a1132/800000 12:5a770c/808000 24:5a7714/808000 36:5a7724/808000 48:5a7730/808000
+    ddb    0-20@10 21-21@30 22-22@30 23-23@30 24-49@30 (5)
+    changed 3 by dialog
+    system 10-14=11:50 15-30=77:5 31-55=77:25 56-109=11:46 110-125=77:5 126-150=77:25 151-245=ee:141 (7)
+deleted, then 16 bits and back, flags 0
+  old, front (0c12): realize 236, changed 3 by owner
+    system 10-245=11:0 (1)
+  mode 640x480x16: 0
+  mode 640x480x8: 0
+  new, behind (0c0e): realize 236, changed 0 by none
+    system 10-245=11:0 (1)
+deleted, then another 8-bit mode, flags 0
+  old, front (0c22): realize 236, changed 3 by owner
+    system 10-245=11:0 (1)
+  mode 800x600x8: 0
+  new, behind (0c0e): realize 236, changed 0 by none
+    system 10-245=11:0 (1)
+  mode 640x480x8: 0
+done

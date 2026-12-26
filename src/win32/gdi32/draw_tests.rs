@@ -288,8 +288,8 @@ fn a_bitmap_made_in_free_entries_shows_through_a_background_palette() {
     // Each next to one of the other palette's, which has no green.
     let colors: Vec<u32> = (0..63).map(|k| other[200 - k] | 0x100).collect();
     let (_, mem, hpal) = toolbar_bitmap(cpu, screen, &colors);
-    // The palette's colors fill the free entries it maps to.
-    assert_eq!(palette::system_colors(cpu)[11], colors[1]);
+    // The palette's colors fill the free entries, which start at 11.
+    assert_eq!(palette::system_colors(cpu)[11..74], colors);
     let front = logical_palette(cpu, &other);
     palette::gdi_select_palette(cpu, screen, front, false);
     palette::realize(cpu, screen);
