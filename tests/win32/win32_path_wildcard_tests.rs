@@ -79,8 +79,18 @@ fn calls() -> Vec<Call> {
     let lines = first.chain(MORE.lines().map(|line| (line, true)));
     for (line, in_more) in lines.filter(|(line, _)| line.starts_with("  ")) {
         // The first name in C:\ is another one on each machine. The list
-        // boxes and OpenFile's structure aren't these calls'.
-        let other = ["BOOTLOG.TXT", "LB_DIR", "DlgDirListA", ", bytes ", "  start ", "empty OpenFile", "for MISSING"];
+        // boxes and OpenFile's structure aren't these calls'. The probe's
+        // OF_CREATE had made MISSING before the last of its lines.
+        let other = [
+            "BOOTLOG.TXT",
+            "LB_DIR",
+            "DlgDirListA",
+            ", bytes ",
+            "  start ",
+            "empty OpenFile",
+            "for MISSING",
+            "MISSING to : ",
+        ];
         if other.iter().any(|other| line.contains(other)) {
             continue;
         }

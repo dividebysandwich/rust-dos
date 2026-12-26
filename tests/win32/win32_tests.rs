@@ -10037,6 +10037,10 @@ fn a_windows_program_given_a_missing_current_directory_does_not_start() {
     let code = start_programs_in("child_win32_no_dir", "T.EXE", line, none, files, &[]);
     // ERROR_DIRECTORY's low byte (267, 10Bh).
     assert_eq!(code, 0x0B);
+    // ERROR_BAD_PATHNAME for an empty name (161, win98-path-more.txt).
+    let files = vec![("C.EXE", child_program())];
+    let code = start_programs_in("child_win32_empty_dir", "T.EXE", line, Some(""), files, &[]);
+    assert_eq!(code, 0xA1);
     let mut code = win16::Code::new();
     code.emit(&[0xB0, 0x07]).exit_al(); // mov al,7
     let files = vec![("C.EXE", win16::program(&code, win16::CODE))];

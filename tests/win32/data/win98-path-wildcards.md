@@ -83,8 +83,7 @@ d6aa91a9b56d49a967ab19d13fe6db8c0d529573354d8859ccd4c441e884bb39.
 - `...` goes no higher than the root. GetShortPathNameA and
   GetLongPathNameA take it and keep it in what they give.
 - An empty name gives 161 from every call, but 2 from SearchPathA with a
-  folder to look in. From MoveFileA it does as the new name of a file that
-  isn't there too, but 3 comes first if that file's folder is missing.
+  folder to look in. MoveFileA looks for the file to move first.
 - SetCurrentDirectoryA gives 267 for a file. CreateProcessA gives 161 for
   an empty folder to start in, and 267 for one that isn't there.
 - SearchPathA finds folders as well as files.
@@ -101,4 +100,6 @@ d6aa91a9b56d49a967ab19d13fe6db8c0d529573354d8859ccd4c441e884bb39.
 
 The same test replays the lines about one call and its paths. OpenFile's
 structure, the list boxes and the programs that CreateProcessA starts
-aren't in it. NULL for a new name isn't in the probe: it ended there.
+aren't in it. Nor are the lines about `MISSING` with an empty name or in
+SearchPathA's folders: OF_CREATE had made that file by then. NULL for a new
+name isn't in the probe: it ended there.

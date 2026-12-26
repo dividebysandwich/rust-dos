@@ -1376,11 +1376,8 @@ pub(super) fn move_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(FALSE);
     };
     // A name to move that isn't there comes before a bad new one, which it
-    // doesn't for CopyFileA. An empty new name comes between a missing
-    // folder and a missing file (tests/win32/data/win98-path-more.txt).
-    let empty = args[1] != 0 && string_at(cpu, args[1])?.is_empty();
+    // doesn't for CopyFileA (tests/win32/data/win98-path-more.txt).
     let gone = missing(cpu, &from);
-    let gone = gone.filter(|&code| !empty || code == ERROR_PATH_NOT_FOUND);
     if let Some(code) = gone.filter(|_| args[1] != 0) {
         note_move(cpu, &from, "", Err(code));
         set_error(cpu, code);

@@ -46,7 +46,7 @@ python tools/guest_probe.py --kind windows --image w98se.img \
 - A name on the network gives 5, but 18 from 714Eh, 53 from 7160h and 3 from
   713Bh.
 - 7156h checks both names for these errors before it looks for the file. A
-  new name that is a folder, `...` included, gives 5.
+  new name that ends in `..` or `...` gives 5.
 - 716Ch gives 5 for a folder, and 3 for a file in a folder that isn't there.
 
 The unit test in `src/interrupts/lfn.rs` makes the same calls in rust-dos
