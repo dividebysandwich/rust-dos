@@ -19,13 +19,14 @@
 //!   refuses them. A program that draws a small texture with the top left
 //!   part of the screen's depth buffer has them: `stand_in` gives such a
 //!   draw a depth buffer of the colour buffer's size.
-//! - **A part of a depth buffer, and one made larger.** ANGLE on Direct3D
-//!   11 reports no error and gets three things wrong: a write to a part
-//!   away from the top left corner, a copy of a part with stencil, and a
-//!   copy that makes a whole buffer larger. `check_depths` tries them when
-//!   the renderer starts, and where one goes wrong `patch` reads the whole
-//!   buffer and writes it all back. On a driver that doesn't give a whole
-//!   buffer back as it was written the renderer doesn't start.
+//! - **Writes of depth and stencil.** ANGLE on Direct3D 11 reports no error
+//!   and gets some wrong: older versions lose the stencil of every upload,
+//!   and newer ones misplace a write to a part away from the top left
+//!   corner, a copy of a part with stencil, and a copy that makes a whole
+//!   buffer larger. `check_depths` tries them when the renderer starts, and
+//!   `draw_depth` draws the pixels where an upload goes wrong. Only a
+//!   driver that a buffer can't be read from, or that gets the drawn ones
+//!   wrong too, has no OpenGL renderer.
 
 use super::scale::Part;
 use super::*;
@@ -69,6 +70,7 @@ pub(super) unsafe fn caps(gl: &glow::Context, glsl: Glsl) -> Result<Caps, String
         // SAFETY: the caller's.
         mixed: unsafe { mixed(gl) },
         // `check_depths` finds out, once the renderer is there.
+        uploads: true,
         parts: true,
         copies: true,
     })
@@ -139,25 +141,75 @@ fn class(caps: Caps, anisotropic: bool) -> String {
     let has = |has: bool| if has { "yes" } else { "no" };
     format!(
         "[TOADFORCE] OpenGL ES: depth clamp and clip distances {}, border colours {}, \
-         anisotropic filtering {}, colour and depth buffers of two sizes {}, parts of a \
-         depth buffer {}",
+         anisotropic filtering {}, colour and depth buffers of two sizes {}, uploads of a \
+         depth buffer {}, parts of one {}",
         has(caps.clamp),
         has(caps.border),
         has(anisotropic),
         has(caps.mixed),
+        has(caps.uploads),
         has(caps.parts),
     )
 }
 
-/// What `depths_of` found of the depth buffers of one format.
-struct Found {
-    /// One comes back as it was written and cleared.
-    whole: bool,
-    /// The host writes and copies a part of one right, and copies one into
-    /// a larger one.
-    parts: bool,
-    /// It copies a part right, whatever its writes do.
-    copies: bool,
+/// The side of the depth buffers `check_depths` tries, in pixels.
+const SIDE: u32 = 8;
+
+/// A square depth buffer of `format` and `side` pixels a side.
+fn square(format: Format, side: u32) -> Surface {
+    Surface {
+        offset: 0,
+        pitch: 4 * side,
+        width: side,
+        height: side,
+        format,
+    }
+}
+
+/// A pixel that `check_depths` writes at (`x`, `y`), as card memory has it:
+/// no two alike, so that one from a wrong place shows.
+fn own(format: Format, x: u32, y: u32) -> u32 {
+    let at = y * SIDE + x;
+    match format {
+        Format::D16 => 0x2345 + 0x311 * at,
+        _ => (0x23_4567 + 0x3_1101 * at) << 8 | (0x5A ^ 4 * at),
+    }
+}
+
+/// What it writes there after that, with every bit of `own` the other way.
+fn other(format: Format, x: u32, y: u32) -> u32 {
+    let word = !own(format, x, y);
+    match format {
+        Format::D16 => word & 0xFFFF,
+        _ => word,
+    }
+}
+
+/// The bytes of the pixels of `part` that `value` gives.
+fn pixels(format: Format, part: Part, value: impl Fn(u32, u32) -> u32) -> Vec<u8> {
+    let (left, top, width, height) = part;
+    let bytes = format.bytes() as usize;
+    let mut out = Vec::new();
+    for y in top..top + height {
+        for x in left..left + width {
+            out.extend_from_slice(&value(x, y).to_le_bytes()[..bytes]);
+        }
+    }
+    out
+}
+
+/// Whether the pixel at (`x`, `y`) is in `part`.
+fn within((left, top, width, height): Part, x: u32, y: u32) -> bool {
+    (left..left + width).contains(&x) && (top..top + height).contains(&y)
+}
+
+/// Whether a pixel is within a step of depth of the one wanted, with the
+/// same stencil.
+fn close(format: Format, got: u32, want: u32) -> bool {
+    match format {
+        Format::D16 => got.abs_diff(want) <= 1,
+        _ => (got >> 8).abs_diff(want >> 8) <= 1 && got & 0xFF == want & 0xFF,
+    }
 }
 
 /// A batch's depth buffer that `stand_in` replaced: its texture, that of
@@ -217,6 +269,45 @@ impl Locations for DepthUniforms {
     }
 }
 
+/// Triangles over the pixels of a depth buffer that `u_source` has, which
+/// begin at `u_at`. The red number is the depth, as the depth buffer has it
+/// from 0 to 1, and the green one the stencil's bits. Another `u_bit` than 0
+/// leaves out the pixels without that one.
+const WRITE: &str = "
+uniform sampler2D u_source;
+uniform ivec2 u_at;
+uniform int u_bit;
+void main() {
+    vec2 pixel = texelFetch(u_source, ivec2(gl_FragCoord.xy) - u_at, 0).rg;
+    if (u_bit != 0 && (int(pixel.g) & u_bit) == 0) {
+        discard;
+    }
+    gl_FragDepth = pixel.r;
+}
+";
+
+/// Where `WRITE`'s uniforms are.
+struct WriteUniforms {
+    at: Option<glow::UniformLocation>,
+    bit: Option<glow::UniformLocation>,
+}
+
+impl Locations for WriteUniforms {
+    fn resolve(gl: &glow::Context, program: glow::Program) -> Self {
+        // SAFETY: the program was linked on this context, which is
+        // current.
+        unsafe {
+            gl.use_program(Some(program));
+            let source = gl.get_uniform_location(program, "u_source");
+            gl.uniform_1_i32(source.as_ref(), SCRATCH_UNIT as i32);
+            WriteUniforms {
+                at: gl.get_uniform_location(program, "u_at"),
+                bit: gl.get_uniform_location(program, "u_bit"),
+            }
+        }
+    }
+}
+
 /// The internal format and the size of a depth buffer of `stand_in`.
 type DepthKey = (u32, (u32, u32));
 
@@ -226,6 +317,10 @@ pub(super) struct Es {
     /// `DEPTH`, made for the first read, or None where the host doesn't
     /// compile it.
     depth: Option<Option<Program<DepthUniforms>>>,
+    /// `WRITE`, made for the first write by drawing, likewise.
+    write: Option<Option<Program<WriteUniforms>>>,
+    /// The texture `WRITE` draws from, and its size.
+    source: Option<(glow::Texture, (u32, u32))>,
     /// The size in host pixels of each texture of `allocate`.
     sizes: HashMap<glow::Texture, (u32, u32)>,
     /// The colour buffer it draws into.
@@ -241,8 +336,8 @@ pub(super) struct Es {
     checked: u64,
     edge: u64,
     stood_in: u64,
-    /// The depth buffers read and written whole for a part (`patch`).
-    patched: u64,
+    /// The writes to depth buffers done by drawing (`draw_depth`).
+    drawn: u64,
 }
 
 impl Es {
@@ -256,6 +351,12 @@ impl Es {
         unsafe {
             if let Some(Some(program)) = self.depth.take() {
                 gl.delete_program(program.program);
+            }
+            if let Some(Some(program)) = self.write.take() {
+                gl.delete_program(program.program);
+            }
+            if let Some((texture, _)) = self.source.take() {
+                gl.delete_texture(texture);
             }
             if let Some((buffer, texture, _)) = self.colours.take() {
                 gl.delete_framebuffer(buffer);
@@ -365,45 +466,154 @@ impl ToadForceGl {
         self.es.sizes.get(&texture).copied()
     }
 
-    /// Whether the host can't write or copy `size` host pixels of
-    /// `texture`, a surface of `format`, since that is a part of a depth
-    /// buffer (`Caps::parts`).
+    /// Whether `size` host pixels of `texture`, a surface of `format`, are a
+    /// part of a depth buffer that the host gets wrong (`Caps::parts`).
     fn refuses(&self, texture: glow::Texture, format: Format, size: (u32, u32)) -> bool {
         !self.caps.parts
             && format.in_mask(super::super::caps::DEPTH_FORMATS)
             && self.sides(texture) != Some(size)
     }
 
-    /// Have `change` change the pixels of the depth buffer `texture` of
-    /// `format`, given with the bytes of a row, on the processor.
+    /// Write `pixels`, as card memory has them, to the host pixels of the
+    /// rectangle of `texture`, a depth buffer of `format`, by drawing them.
+    /// The depth goes through as the single-precision number nearest to it,
+    /// which a host rounds back to the same step. The stencil takes a pass
+    /// for each bit that some of the pixels have and others don't. False
+    /// where the host can't.
     ///
     /// # Safety
     ///
     /// The context is current, in the state `enter` leaves.
-    unsafe fn patch(
+    pub(super) unsafe fn draw_depth(
         &mut self,
         texture: glow::Texture,
         format: Format,
-        change: impl FnOnce(&mut [u8], usize),
-    ) {
-        let Some((w, h)) = self.sides(texture) else {
-            return;
-        };
-        self.es.patched += 1;
-        let mut pixels = Vec::new();
-        // SAFETY: the caller's.
-        unsafe {
-            if !self.read_depth(texture, format, (w as i32, (0, h)), &mut pixels) {
-                return;
-            }
-            change(&mut pixels, (w * format.bytes()) as usize);
-            let (_, order, kind) = self.formats(format);
-            let gl = &*self.gl;
-            gl.bind_texture(glow::TEXTURE_2D, Some(texture));
-            let data = glow::PixelUnpackData::Slice(Some(&pixels));
-            let (w, h) = (w as i32, h as i32);
-            gl.tex_sub_image_2d(glow::TEXTURE_2D, 0, 0, 0, w, h, order, kind, data);
+        (left, top, width, height): Part,
+        pixels: &[u8],
+    ) -> bool {
+        if width == 0 || height == 0 {
+            return true;
         }
+        self.es.drawn += 1;
+        if self.es.write.is_none() {
+            let gl = &self.gl;
+            let made =
+                compile::<WriteUniforms>(gl, self.glsl, "ToadForce", CONVERT_VERTEX, WRITE, &[]);
+            let made = made.map_err(|e| self.note(format!("[TOADFORCE] {e}")));
+            self.es.write = Some(made.ok());
+        }
+        // The stencil's bits that every pixel has, and those that any has.
+        let (mut all, mut any) = (!0, 0);
+        let mut source = Vec::with_capacity((width * height) as usize * 8);
+        for pixel in pixels.chunks_exact(format.bytes() as usize) {
+            let (depth, stencil) = match *pixel {
+                [a, b] => (u16::from_le_bytes([a, b]) as f64 / 65535.0, 0),
+                [stencil, a, b, c] => {
+                    let depth = u32::from_le_bytes([a, b, c, 0]);
+                    (depth as f64 / 16777215.0, stencil)
+                }
+                _ => return false,
+            };
+            (all, any) = (all & stencil, any | stencil);
+            source.extend((depth as f32).to_ne_bytes());
+            source.extend((stencil as f32).to_ne_bytes());
+        }
+        let gl = Rc::clone(&self.gl);
+        // SAFETY: the caller's, and the objects are the renderer's own.
+        unsafe {
+            if !self.source((width, height)) {
+                return false;
+            }
+            let Some(Some(program)) = &self.es.write else {
+                return false;
+            };
+            let [x, y, w, h] = [left, top, width, height].map(|v| v as i32);
+            let data = glow::PixelUnpackData::Slice(Some(&source));
+            let (order, kind) = (glow::RG, glow::FLOAT);
+            gl.tex_sub_image_2d(glow::TEXTURE_2D, 0, 0, 0, w, h, order, kind, data);
+            self.attach_depth(texture, format);
+            gl.viewport(x, y, w, h);
+            gl.enable(glow::SCISSOR_TEST);
+            gl.scissor(x, y, w, h);
+            gl.disable(glow::STENCIL_TEST);
+            gl.disable(glow::BLEND);
+            // Without the test a host writes no depth.
+            gl.enable(glow::DEPTH_TEST);
+            gl.depth_func(glow::ALWAYS);
+            gl.depth_mask(true);
+            gl.use_program(Some(program.program));
+            gl.bind_vertex_array(Some(self.plain));
+            gl.uniform_2_i32(program.uniforms.at.as_ref(), x, y);
+            gl.uniform_1_i32(program.uniforms.bit.as_ref(), 0);
+            gl.draw_arrays(glow::TRIANGLES, 0, 3);
+            if format != Format::D16 {
+                gl.depth_mask(false);
+                gl.stencil_mask(0xFF);
+                gl.clear_stencil(all as i32);
+                gl.clear(glow::STENCIL_BUFFER_BIT);
+                gl.clear_stencil(0);
+                gl.enable(glow::STENCIL_TEST);
+                gl.stencil_func(glow::ALWAYS, 0xFF, 0xFF);
+                gl.stencil_op(glow::KEEP, glow::KEEP, glow::REPLACE);
+                for bit in (0..8).map(|bit| 1u32 << bit) {
+                    if (any & !all) as u32 & bit != 0 {
+                        gl.stencil_mask(bit);
+                        gl.uniform_1_i32(program.uniforms.bit.as_ref(), bit as i32);
+                        gl.draw_arrays(glow::TRIANGLES, 0, 3);
+                    }
+                }
+                gl.stencil_op(glow::KEEP, glow::KEEP, glow::KEEP);
+            }
+            for state in [glow::DEPTH_TEST, glow::STENCIL_TEST, glow::SCISSOR_TEST] {
+                gl.disable(state);
+            }
+            gl.depth_func(glow::LESS);
+            gl.depth_mask(true);
+            gl.stencil_mask(0xFF);
+            gl.use_program(None);
+            gl.bind_framebuffer(glow::FRAMEBUFFER, None);
+            // As a write by upload leaves it.
+            gl.bind_texture(glow::TEXTURE_2D, Some(texture));
+        }
+        true
+    }
+
+    /// Bind the texture that `draw_depth` draws from, of at least `size`.
+    /// False where the host has none.
+    ///
+    /// # Safety
+    ///
+    /// The context is current, in the state `enter` leaves.
+    unsafe fn source(&mut self, size: (u32, u32)) -> bool {
+        let gl = &*self.gl;
+        let mut size = size;
+        // SAFETY: the caller's, and the texture is the renderer's own.
+        unsafe {
+            if let Some((texture, had)) = self.es.source {
+                if had.0 >= size.0 && had.1 >= size.1 {
+                    gl.bind_texture(glow::TEXTURE_2D, Some(texture));
+                    return true;
+                }
+                size = (size.0.max(had.0), size.1.max(had.1));
+                gl.delete_texture(texture);
+                self.es.source = None;
+            }
+            let Ok(texture) = gl.create_texture() else {
+                return false;
+            };
+            gl.bind_texture(glow::TEXTURE_2D, Some(texture));
+            let (w, h) = (size.0 as i32, size.1 as i32);
+            let none = glow::PixelUnpackData::Slice(None);
+            let (inside, order, kind) = (glow::RG32F as i32, glow::RG, glow::FLOAT);
+            gl.tex_image_2d(glow::TEXTURE_2D, 0, inside, w, h, 0, order, kind, none);
+            // Such a texture has no filter but the nearest texel.
+            for filter in [glow::TEXTURE_MIN_FILTER, glow::TEXTURE_MAG_FILTER] {
+                gl.tex_parameter_i32(glow::TEXTURE_2D, filter, glow::NEAREST as i32);
+            }
+            gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MAX_LEVEL, 0);
+        }
+        self.es.source = Some((texture, size));
+        true
     }
 
     /// Write `pixels`, as a texture of `format` takes them, to the host
@@ -419,28 +629,14 @@ impl ToadForceGl {
         (left, top, width, height): Part,
         pixels: &[u8],
     ) {
-        if self.refuses(texture, format, (width, height)) {
-            let len = (width * format.bytes()) as usize;
-            let left = (left * format.bytes()) as usize;
+        let depth = format.in_mask(super::super::caps::DEPTH_FORMATS);
+        if depth && !self.caps.uploads || self.refuses(texture, format, (width, height)) {
             // SAFETY: the caller's.
-            unsafe {
-                self.patch(texture, format, |all, row| {
-                    let rows = all.chunks_exact_mut(row).skip(top as usize);
-                    for (to, from) in rows.zip(pixels.chunks_exact(len)) {
-                        to[left..left + len].copy_from_slice(from);
-                    }
-                });
-            }
+            unsafe { self.draw_depth(texture, format, (left, top, width, height), pixels) };
             return;
         }
-        let (_, order, kind) = self.formats(format);
-        let data = glow::PixelUnpackData::Slice(Some(pixels));
-        let [x, y, w, h] = [left, top, width, height].map(|v| v as i32);
         // SAFETY: the caller's.
-        unsafe {
-            self.gl
-                .tex_sub_image_2d(glow::TEXTURE_2D, 0, x, y, w, h, order, kind, data);
-        }
+        unsafe { self.upload_part(texture, format, (left, top, width, height), pixels) };
     }
 
     /// `ToadForceGl::blit` of `rects` where the host refuses it: false
@@ -467,31 +663,34 @@ impl ToadForceGl {
         if self.caps.parts || !depth || !(larger || parts) {
             return false;
         }
-        let Some((width, height)) = self.sides(from) else {
+        let Some((width, _)) = self.sides(from) else {
             return false;
         };
+        // The rows of `from` that the rectangles have.
+        let rows = rects.iter().map(|&[src, _, (_, h)]| (src.1, src.1 + h));
+        let top = rows.clone().map(|r| r.0).min().unwrap_or(0) * scales.0;
+        let end = rows.map(|r| r.1).max().unwrap_or(0) * scales.0;
         let mut source = Vec::new();
         // SAFETY: the caller's.
         unsafe {
-            if !self.read_depth(from, format, (width as i32, (0, height)), &mut source) {
+            if !self.read_depth(from, format, (width as i32, (top, end)), &mut source) {
                 return false;
             }
             let bytes = format.bytes() as usize;
             let times = scales.1 / scales.0;
-            self.patch(to, format, |all, row| {
-                for &[src, dst, (w, h)] in rects {
-                    let src = (src.0 * scales.0, src.1 * scales.0);
-                    let dst = (dst.0 * scales.1, dst.1 * scales.1);
-                    for y in 0..h * scales.1 {
-                        for x in 0..w * scales.1 {
-                            let (sx, sy) = (src.0 + x / times, src.1 + y / times);
-                            let at = (sy * width + sx) as usize * bytes;
-                            let to = (dst.1 + y) as usize * row + (dst.0 + x) as usize * bytes;
-                            all[to..to + bytes].copy_from_slice(&source[at..at + bytes]);
-                        }
+            for &[src, dst, (w, h)] in rects {
+                let (w, h) = (w * scales.1, h * scales.1);
+                let mut pixels = Vec::with_capacity((w * h) as usize * bytes);
+                for y in 0..h {
+                    let row = (src.1 * scales.0 + y / times - top) * width + src.0 * scales.0;
+                    for x in 0..w {
+                        let at = (row + x / times) as usize * bytes;
+                        pixels.extend_from_slice(&source[at..at + bytes]);
                     }
                 }
-            });
+                let to_part = (dst.0 * scales.1, dst.1 * scales.1, w, h);
+                self.draw_depth(to, format, to_part, &pixels);
+            }
         }
         true
     }
@@ -757,31 +956,29 @@ impl ToadForceGl {
         }
     }
 
-    /// Find out on OpenGL ES whether the host writes and copies parts of a
-    /// depth buffer (`Caps::parts`, `Caps::copies`), and put what the
-    /// driver has into the log. A driver that gets such a write wrong
-    /// reports no error, so this does some and reads the result.
+    /// Find out on OpenGL ES how depth buffers are written: by uploads
+    /// (`Caps::uploads`), whole and in parts (`Caps::parts`), and by copies
+    /// (`Caps::copies`), or by drawing (`draw_depth`), and put what the
+    /// driver has into the log. A driver that gets a write wrong reports no
+    /// error, so this does some and reads the result.
     ///
-    /// An error where depth and stencil don't come back as they were
-    /// written. The host would draw then, but whatever goes through card
-    /// memory (a draw it declines, a program's lock, a saved state) would
-    /// have wrong depths and no sign of it, where the software renderer
-    /// has the right picture.
+    /// An error where a depth buffer can't be read, or takes depth and
+    /// stencil in no way. The host would draw then, but whatever goes
+    /// through card memory (a draw it declines, a program's lock, a saved
+    /// state) would have wrong depths and no sign of it, where the software
+    /// renderer has the right picture.
     pub(super) fn check_depths(&mut self) -> Result<(), String> {
         if !self.caps.es {
             return Ok(());
         }
-        let formats = [Format::D16, Format::D24S8];
         // SAFETY: the context is current (see the module comment).
-        let [sixteen, stencil] = formats.map(|format| unsafe {
+        let found = unsafe {
             self.enter();
-            let found = self.depths_of(format);
+            let found = self.try_depths();
             self.leave();
             found
-        });
-        if !(sixteen.whole && stencil.whole) {
-            let problem = "the OpenGL ES driver doesn't give depth and stencil buffers back as \
-                           they were written";
+        };
+        if let Err(problem) = found {
             // What went wrong on the way, such as a shader's error: the
             // notes go with the renderer.
             let notes = self.take_notes();
@@ -791,83 +988,172 @@ impl ToadForceGl {
                 None => problem.to_string(),
             });
         }
-        self.caps.parts &= sixteen.parts && stencil.parts;
-        self.caps.copies &= sixteen.copies;
         // Neither the check nor its reads are the card's.
-        self.es.depth_reads = 0;
+        (self.es.depth_reads, self.es.drawn) = (0, 0);
         self.note(class(self.caps, self.anisotropy > 0.0));
         Ok(())
     }
 
-    /// Whether depth buffers of `format` read back as they were written
-    /// whole and as the host cleared a part of them, and whether one does
-    /// once the host wrote a second part of it and copied a third from
-    /// another buffer, and that one whole into one of twice its size.
+    /// `check_depths`' look at the driver, into `caps`.
     ///
     /// # Safety
     ///
     /// The context is current, in the state `enter` leaves.
-    unsafe fn depths_of(&mut self, format: Format) -> Found {
-        const SIDE: u32 = 8;
-        const LEN: usize = (SIDE * SIDE) as usize;
-        let surface = Surface {
-            offset: 0,
-            pitch: 4 * SIDE,
-            width: SIDE,
-            height: SIDE,
-            format,
-        };
-        let bytes = format.bytes() as usize;
-        // Depths apart from each other, and stencils with every bit.
-        let [first, second, third] = match format {
-            Format::D16 => [0x2345, 0x6789, 0xABCD],
-            _ => [0x2345_675A, 0x6789_ABA5, 0xABCD_EF3C],
-        };
-        let pixels = |value: u32, count: usize| value.to_le_bytes()[..bytes].repeat(count);
-        // Within a step of the depth, and with the same stencil.
-        let close = |got: &[u8], want: u32| {
-            let mut word = [0; 4];
-            word[..bytes].copy_from_slice(got);
-            let got = u32::from_le_bytes(word);
-            match format {
-                Format::D16 => got.abs_diff(want) <= 1,
-                _ => (got >> 8).abs_diff(want >> 8) <= 1 && got & 0xFF == want & 0xFF,
+    unsafe fn try_depths(&mut self) -> Result<(), &'static str> {
+        let formats = [Format::D16, Format::D24S8];
+        // SAFETY: the caller's.
+        unsafe {
+            // Whatever else is found is read.
+            if !formats.iter().all(|&format| self.clears_read(format)) {
+                return Err("the OpenGL ES driver gives depth and stencil back wrong");
             }
-        };
-        let same = |got: &[u8], want: &[u32; LEN]| {
-            let mut pixels = got.chunks_exact(bytes).zip(want);
-            got.len() == LEN * bytes && pixels.all(|(got, &want)| close(got, want))
-        };
-        // The second buffer's, each with a depth of its own: a pixel from
-        // a wrong place shows.
-        let own = |at: u32| match format {
-            Format::D16 => second + 16 * at,
-            _ => second + (at << 12),
-        };
-        let area = (SIDE as i32, (0, SIDE));
-        let mut got = Vec::new();
+            if !formats.iter().all(|&f| self.takes(f, false)) {
+                self.caps.uploads = false;
+            }
+            for format in formats {
+                let (parts, copies) = self.copies_of(format);
+                self.caps.parts &= parts;
+                if format == Format::D16 {
+                    self.caps.copies &= copies;
+                }
+            }
+            let draws = !self.caps.uploads || !self.caps.parts;
+            if draws && !formats.iter().all(|&f| self.takes(f, true)) {
+                return Err("the OpenGL ES driver takes no depth and stencil right");
+            }
+        }
+        Ok(())
+    }
+
+    /// Whether what the host cleared parts of a depth buffer of `format` to
+    /// is read as that, in its place. Nothing is written another way.
+    ///
+    /// # Safety
+    ///
+    /// The context is current, in the state `enter` leaves.
+    unsafe fn clears_read(&mut self, format: Format) -> bool {
+        let side = SIDE as i32;
+        let half = side / 2;
+        // Depths that are exact in single precision, and stencils that
+        // together have every bit set and clear.
+        let parts = [
+            (0, 0, 0.25, 0x5A),
+            (half, 0, 0.5, 0xA5),
+            (0, half, 0.75, 0x00),
+            (half, half, 1.0, 0xFF),
+        ];
+        // SAFETY: the caller's, and the texture is made and deleted here.
+        unsafe {
+            let (texture, _) = self.allocate(&square(format, SIDE), 1);
+            self.attach_depth(texture, format);
+            let gl = &*self.gl;
+            gl.enable(glow::SCISSOR_TEST);
+            gl.depth_mask(true);
+            gl.stencil_mask(0xFF);
+            for (x, y, depth, stencil) in parts {
+                gl.scissor(x, y, half, half);
+                gl.clear_depth_f32(depth);
+                gl.clear_stencil(stencil);
+                gl.clear(glow::DEPTH_BUFFER_BIT | glow::STENCIL_BUFFER_BIT);
+            }
+            gl.clear_depth_f32(1.0);
+            gl.clear_stencil(0);
+            gl.disable(glow::SCISSOR_TEST);
+            gl.bind_framebuffer(glow::FRAMEBUFFER, None);
+            let want = |x: u32, y: u32| {
+                let part = (y / (SIDE / 2) * 2 + x / (SIDE / 2)) as usize;
+                let (_, _, depth, stencil) = parts[part];
+                match format {
+                    Format::D16 => (depth * 65535.0).round() as u32,
+                    _ => ((depth as f64 * 16777215.0).round() as u32) << 8 | stencil as u32,
+                }
+            };
+            let right = self.has(texture, format, SIDE, want);
+            self.delete_copies(&[texture]);
+            right
+        }
+    }
+
+    /// Whether a depth buffer of `format` has the pixels written to all of
+    /// it: uploaded, or `drawn`, and then to a part of it too. Whether an
+    /// upload gets a part right is `copies_of`'s to find.
+    ///
+    /// # Safety
+    ///
+    /// The context is current, in the state `enter` leaves.
+    unsafe fn takes(&mut self, format: Format, drawn: bool) -> bool {
+        let part = (1, 3, 3, 2);
+        let whole = (0, 0, SIDE, SIDE);
+        let all = pixels(format, whole, |x, y| own(format, x, y));
+        // SAFETY: the caller's, and the texture is made and deleted here.
+        unsafe {
+            let (texture, _) = self.allocate(&square(format, SIDE), 1);
+            let right = if drawn {
+                let some = pixels(format, part, |x, y| other(format, x, y));
+                self.draw_depth(texture, format, whole, &all)
+                    && self.draw_depth(texture, format, part, &some)
+                    && self.has(texture, format, SIDE, |x, y| match within(part, x, y) {
+                        true => other(format, x, y),
+                        false => own(format, x, y),
+                    })
+            } else {
+                self.upload_part(texture, format, whole, &all);
+                self.has(texture, format, SIDE, |x, y| own(format, x, y))
+            };
+            self.delete_copies(&[texture]);
+            right
+        }
+    }
+
+    /// Upload `pixels`, as a texture of `format` takes them, to a part of
+    /// `texture`, whatever `caps` say.
+    ///
+    /// # Safety
+    ///
+    /// The context is current, in the state `enter` leaves.
+    unsafe fn upload_part(
+        &mut self,
+        texture: glow::Texture,
+        format: Format,
+        (left, top, width, height): Part,
+        pixels: &[u8],
+    ) {
+        let (_, order, kind) = self.formats(format);
+        let data = glow::PixelUnpackData::Slice(Some(pixels));
+        let [x, y, w, h] = [left, top, width, height].map(|v| v as i32);
+        // SAFETY: the caller's.
+        unsafe {
+            self.gl.bind_texture(glow::TEXTURE_2D, Some(texture));
+            self.gl
+                .tex_sub_image_2d(glow::TEXTURE_2D, 0, x, y, w, h, order, kind, data);
+        }
+    }
+
+    /// Whether a depth buffer of `format` that was drawn into has what the
+    /// host writes to a part of it (with `Caps::uploads` alone) and copies
+    /// to another from a second buffer, and one of twice its size what the
+    /// host copies there; and whether the copy of a part is right,
+    /// whatever the rest is.
+    ///
+    /// # Safety
+    ///
+    /// The context is current, in the state `enter` leaves.
+    unsafe fn copies_of(&mut self, format: Format) -> (bool, bool) {
+        if !self.caps.parts {
+            return (false, false);
+        }
+        let written = (1, 3, 3, 2);
+        let copied = (4, 5, 3, 3);
         // SAFETY: the caller's, and the textures are made and deleted
         // here.
         unsafe {
-            let (_, order, kind) = self.formats(format);
-            let write = |gl: &glow::Context, texture, [x, y, w, h]: [i32; 4], value: u32| {
-                let data = pixels(value, (w * h) as usize);
-                let data = glow::PixelUnpackData::Slice(Some(&data));
-                gl.bind_texture(glow::TEXTURE_2D, Some(texture));
-                gl.tex_sub_image_2d(glow::TEXTURE_2D, 0, x, y, w, h, order, kind, data);
-            };
-            let all = [0, 0, SIDE as i32, SIDE as i32];
-            let (to, _) = self.allocate(&surface, 1);
-            let (from, _) = self.allocate(&surface, 1);
-            write(&self.gl, to, all, first);
-            let data: Vec<u8> = (0..LEN as u32).flat_map(|at| pixels(own(at), 1)).collect();
-            let data = glow::PixelUnpackData::Slice(Some(&data));
-            let side = SIDE as i32;
-            self.gl.bind_texture(glow::TEXTURE_2D, Some(from));
-            self.gl
-                .tex_sub_image_2d(glow::TEXTURE_2D, 0, 0, 0, side, side, order, kind, data);
-            let mut want = [first; LEN];
-            let whole = self.read_depth(to, format, area, &mut got) && same(&got, &want);
+            let surfaces = [SIDE, SIDE, 2 * SIDE].map(|side| square(format, side));
+            let [to, from, large] = surfaces.map(|surface| self.allocate(&surface, 1).0);
+            let whole = (0, 0, SIDE, SIDE);
+            let first = pixels(format, whole, |_, _| own(format, 0, 0));
+            self.write_part(to, format, whole, &first);
+            let second = pixels(format, whole, |x, y| own(format, x, y));
+            self.write_part(from, format, whole, &second);
             // The two buffers drawn into, as a game's are, before their
             // parts are written: rows 0 and 1 the farthest depth.
             for texture in [to, from] {
@@ -884,70 +1170,75 @@ impl ToadForceGl {
                 gl.disable(glow::SCISSOR_TEST);
                 gl.bind_framebuffer(glow::FRAMEBUFFER, None);
             }
-            write(&self.gl, to, [1, 3, 3, 2], third);
-            self.blit(format, (from, to), &[[(2, 1), (4, 5), (3, 3)]], (1, 1));
-            let farthest = if format == Format::D16 { 0xFFFF } else { !0 };
-            for y in 0..SIDE {
-                for x in 0..SIDE {
-                    let value = match (x, y) {
-                        (_, 0..=1) => farthest,
-                        (1..=3, 3..=4) => third,
-                        // The copy's first row is of the cleared part.
-                        (4..=6, 5) => farthest,
-                        // From (2, 1) of the second buffer.
-                        (4..=6, 6..=7) => own((y - 4) * SIDE + x - 2),
-                        _ => first,
-                    };
-                    want[(y * SIDE + x) as usize] = value;
-                }
+            let some = pixels(format, written, |x, y| other(format, x, y));
+            let wrote = self.caps.uploads;
+            if wrote {
+                self.upload_part(to, format, written, &some);
             }
-            let read = self.read_depth(to, format, area, &mut got);
-            let parts = read && same(&got, &want);
+            self.blit(format, (from, to), &[[(2, 1), (4, 5), (3, 3)]], (1, 1));
+            let farthest: u32 = if format == Format::D16 { 0xFFFF } else { !0 };
+            // What the second buffer has since the clear.
+            let cleared = |x: u32, y: u32| if y < 2 { farthest } else { own(format, x, y) };
+            // What the first one has, from the copy where that is.
+            let want = |x: u32, y: u32| match (x, y) {
+                _ if within(copied, x, y) => cleared(x - 2, y - 4),
+                _ if wrote && within(written, x, y) => other(format, x, y),
+                (_, 0..=1) => farthest,
+                _ => own(format, 0, 0),
+            };
+            let parts = self.has(to, format, SIDE, want);
             // The copy by itself: a host may copy a part right and write
             // one wrong.
-            let mut copy = (5..SIDE).flat_map(|y| (4..7).map(move |x| (y * SIDE + x) as usize));
-            let copies = read && copy.all(|at| close(&got[at * bytes..(at + 1) * bytes], want[at]));
-            let twice = Surface {
-                pitch: 8 * SIDE,
-                width: 2 * SIDE,
-                height: 2 * SIDE,
-                ..surface
-            };
-            let (large, _) = self.allocate(&twice, 1);
-            self.blit(
-                format,
-                (from, large),
-                &[[(0, 0), (0, 0), (SIDE, SIDE)]],
-                (1, 2),
-            );
-            // What the second buffer has since the clear.
-            let cleared: [u32; LEN] = std::array::from_fn(|i| match i as u32 {
-                i if i < 2 * SIDE => farthest,
-                i => own(i),
-            });
-            // Each quarter of what it has on its own.
-            let read = self.read_depth(large, format, (2 * SIDE as i32, (0, 2 * SIDE)), &mut got);
-            let larger = read
-                && (0..4).all(|corner| {
-                    let (left, top) = (corner % 2, corner / 2);
-                    let at = |i: u32| (2 * (i / SIDE) + top) * 2 * SIDE + 2 * (i % SIDE) + left;
-                    let picked = (0..LEN as u32).flat_map(|i| {
-                        let start = at(i) as usize * bytes;
-                        got[start..start + bytes].iter().copied()
-                    });
-                    let picked: Vec<u8> = picked.collect();
-                    same(&picked, &cleared)
-                });
-            // Read last, so that the copies above were from a buffer that
-            // was drawn into and not sampled since.
-            let drawn = self.read_depth(from, format, area, &mut got) && same(&got, &cleared);
+            let copies = self.has_part(to, format, SIDE, copied, want);
+            let twice = [(0, 0), (0, 0), (SIDE, SIDE)];
+            self.blit(format, (from, large), &[twice], (1, 2));
+            let larger = self.has(large, format, 2 * SIDE, |x, y| cleared(x / 2, y / 2));
             self.delete_copies(&[to, from, large]);
-            Found {
-                whole: whole && drawn,
-                parts: parts && larger,
-                copies,
-            }
+            (parts && larger, copies)
         }
+    }
+
+    /// Whether `texture`, a square depth buffer of `format` and `side`
+    /// pixels a side, has at each pixel what `want` says (`close`).
+    ///
+    /// # Safety
+    ///
+    /// The context is current, in the state `enter` leaves.
+    unsafe fn has(
+        &mut self,
+        texture: glow::Texture,
+        format: Format,
+        side: u32,
+        want: impl Fn(u32, u32) -> u32,
+    ) -> bool {
+        // SAFETY: the caller's.
+        unsafe { self.has_part(texture, format, side, (0, 0, side, side), want) }
+    }
+
+    /// `has`, looking at the pixels of `part` alone.
+    ///
+    /// # Safety
+    ///
+    /// The context is current, in the state `enter` leaves.
+    unsafe fn has_part(
+        &mut self,
+        texture: glow::Texture,
+        format: Format,
+        side: u32,
+        part: Part,
+        want: impl Fn(u32, u32) -> u32,
+    ) -> bool {
+        let bytes = format.bytes() as usize;
+        let mut got = Vec::new();
+        // SAFETY: the caller's.
+        let read = unsafe { self.read_depth(texture, format, (side as i32, (0, side)), &mut got) };
+        read && got.len() == (side * side) as usize * bytes
+            && got.chunks_exact(bytes).enumerate().all(|(at, got)| {
+                let (x, y) = (at as u32 % side, at as u32 / side);
+                let mut word = [0; 4];
+                word[..bytes].copy_from_slice(got);
+                !within(part, x, y) || close(format, u32::from_le_bytes(word), want(x, y))
+            })
     }
 
     /// The status of what is here, or null on desktop OpenGL.
@@ -966,7 +1257,8 @@ impl ToadForceGl {
             "mixed_sizes": self.caps.mixed,
             "stand_in_depths": self.es.stood_in,
             "depth_parts": self.caps.parts,
-            "patched_depths": self.es.patched,
+            "depth_uploads": self.caps.uploads,
+            "drawn_depths": self.es.drawn,
         })
     }
 }

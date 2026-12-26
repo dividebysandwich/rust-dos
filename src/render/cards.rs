@@ -66,8 +66,6 @@ pub struct CardsGl {
     voodoo_guard: Option<SetupGuard>,
     /// The ToadForce's renderer, made the first time a card asks for one.
     toadforce: HostSlot,
-    /// Whether the log said why OpenGL doesn't draw the ToadForce.
-    toadforce_said: bool,
     /// The mark that the ToadForce's renderer is being set up, kept to
     /// the frame after.
     toadforce_guard: Option<SetupGuard>,
@@ -93,7 +91,6 @@ impl CardsGl {
             gpu_2d_said: false,
             voodoo_guard: None,
             toadforce: HostSlot::default(),
-            toadforce_said: false,
             toadforce_guard: None,
         }
     }
@@ -309,13 +306,8 @@ impl CardsGl {
         } else {
             None
         };
-        // `auto` settles for the software renderer without a word.
-        if let Some(problem) = problem.filter(|_| renderer == Renderer::OpenGl)
-            && !std::mem::replace(&mut self.toadforce_said, true)
-        {
-            bus.log_string(&format!(
-                "[TOADFORCE] renderer=opengl: {problem}; the software renderer draws"
-            ));
+        if let Some(problem) = problem {
+            bus.toadforce_in_software(renderer.name(), &problem);
         }
         // A link to a renderer that doesn't draw, or to a context that is
         // gone, goes.

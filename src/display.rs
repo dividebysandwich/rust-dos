@@ -116,9 +116,6 @@ pub struct Display<'a> {
     /// copy at the next `present` (`show_toadforce`), with the card's
     /// gamma ramp.
     toadforce_picture: Option<ToadForcePicture>,
-    /// Why SDL's renderer doesn't draw the ToadForce with OpenGL, once
-    /// said.
-    toadforce_said: bool,
     /// The layer over the picture last shown (a manual's page), by its
     /// generation.
     layer_shown: Option<u64>,
@@ -252,7 +249,6 @@ impl<'a> Display<'a> {
             voodoo_said: false,
             voodoo_shown: false,
             toadforce_picture: None,
-            toadforce_said: false,
             layer_shown: None,
             refresh_hz: None,
             #[cfg(feature = "vr")]
@@ -474,14 +470,10 @@ impl<'a> Display<'a> {
                 self.redraw |= gl.cards().run_toadforce(bus, renderer, scale, dir.as_deref());
             }
             Output::Sdl { .. } => {
-                // `auto` settles for the software renderer without a word.
-                if bus.toadforce()
-                    && renderer == Renderer3d::OpenGl
-                    && !std::mem::replace(&mut self.toadforce_said, true)
-                {
-                    bus.log_string(
-                        "[TOADFORCE] renderer=opengl: there is no OpenGL 3 here; the software renderer draws",
-                    );
+                // `auto` settles for the software renderer without a word
+                // where the window has no OpenGL.
+                if bus.toadforce() && renderer == Renderer3d::OpenGl {
+                    bus.toadforce_in_software(renderer.name(), "there is no OpenGL 3 here");
                 }
             }
         }

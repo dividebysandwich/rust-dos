@@ -497,6 +497,9 @@ pub struct Bus {
     pub disknoise: crate::disknoise::DiskNoise,
     /// The monitor's sounds (`monitor_effects`).
     pub monitor_noise: crate::monitor_noise::MonitorNoise,
+    /// Whether the user was told that the CPU draws a ToadForce's triangles
+    /// (`toadforce_in_software`).
+    pub toadforce_told: bool,
     /// Bumped each time the machine is reset or a system it boots starts:
     /// the monitor's power effects show a power on.
     pub power_ons: u32,

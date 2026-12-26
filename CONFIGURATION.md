@@ -1823,8 +1823,8 @@ the log says which.
 
 If Rust-DOS crashes while it sets up the OpenGL renderer, which happens
 inside your graphics driver, the next start with `auto` on the same
-driver and Rust-DOS version uses the software renderer and says so in
-the log. Updating the driver, or starting with
+driver and Rust-DOS version uses the software renderer and says so on
+the screen and in the log. Updating the driver, or starting with
 `toadforce_renderer=opengl`, tries OpenGL again. The mark it keeps for
 that is the file `toadforce-opengl-setup` next to `rust-dos.log`.
 
@@ -1843,11 +1843,12 @@ pictures are those of `software` to within a step or two of a color
 channel where textures are filtered or a 16-bit screen is blended.
 `software` draws every pixel on the processor, the same on every
 computer: use it when a picture looks wrong with OpenGL, and report
-the game. `auto` and `opengl` differ where OpenGL isn't there (`auto`
-draws on the processor without a word, and `opengl` says so in the log
-first) and after a crash in the driver (above). Drawing on the processor is
-too slow for some games at their usual resolutions: choose a lower one in
-the game there.
+the game. Where OpenGL can't draw the card, the processor does, and a
+message on the screen says so once and gives the reason, as the log does.
+`auto` and `opengl` differ where the window has no OpenGL at all (`auto`
+draws on the processor without a word) and after a crash in the driver
+(above). Drawing on the processor is too slow for some games at their
+usual resolutions: choose a lower one in the game there.
 
 ### Direct3D on an S3 ViRGE
 

@@ -661,6 +661,9 @@ pub struct Caps {
     /// It draws into a colour and a depth buffer of two sizes. OpenGL ES
     /// allows them, and a driver may refuse them all the same.
     pub mixed: bool,
+    /// A whole depth buffer takes the depth and the stencil uploaded to it
+    /// (`ToadForceGl::check_depths`). Without it both are drawn.
+    pub uploads: bool,
     /// It writes and copies a part of a depth buffer, and copies one into
     /// a larger one (`ToadForceGl::check_depths`).
     pub parts: bool,
@@ -676,6 +679,7 @@ impl Caps {
         clamp: true,
         border: true,
         mixed: true,
+        uploads: true,
         parts: true,
         copies: true,
     };

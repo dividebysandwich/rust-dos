@@ -378,6 +378,7 @@ impl Bench {
                     clamp: false,
                     border: false,
                     mixed: false,
+                    uploads: false,
                     parts: false,
                     copies: false,
                 };
@@ -3894,6 +3895,74 @@ fn the_host_lights_and_fogs_by_the_cards_rules_at_the_ends() {
         rig.card.settle(&mut rig.memory, None);
         let counts = &rig.card.describe(Rig::live())["host"]["counts"];
         assert_eq!(counts["transformed_runs"], runs, "wrap {wrap}: {counts}");
+    }
+}
+
+/// The depth and the stencil that the renderer draws where an upload goes
+/// wrong (`draw_depth`) are read back as the same bits: every step of 16
+/// bits, and steps over the whole range of 24 with every stencil. A part of
+/// a buffer leaves the rest alone.
+#[test]
+#[ignore = "requires a desktop OpenGL context"]
+fn drawn_depths_come_back_as_the_same_bits() {
+    bench!(bench, "toadforce drawn depths");
+    if bench.gles.is_none() {
+        // Desktop OpenGL's uploads and reads need no other way.
+        return;
+    }
+    const SIDE: u32 = 256;
+    let mut host = bench.host();
+    for format in [Format::D16, Format::D24S8] {
+        let surface = Surface {
+            offset: 0,
+            pitch: 4 * SIDE,
+            width: SIDE,
+            height: SIDE,
+            format,
+        };
+        // The odd factor takes every stencil by every part of the range.
+        let word = |i: u32| match format {
+            Format::D16 => i,
+            _ => (i * 256 + (i * 37) % 256) << 8 | (i * 7 + i / 256) & 0xFF,
+        };
+        let bytes = format.bytes() as usize;
+        let mut want: Vec<u8> = (0..SIDE * SIDE)
+            .flat_map(|i| word(i).to_le_bytes().into_iter().take(bytes))
+            .collect();
+        let whole = (0, 0, SIDE, SIDE);
+        let mut got = Vec::new();
+        let mut differing = |host: &mut ToadForceGl, texture, want: &[u8], name: &str| {
+            // SAFETY: the bench's context is current, entered below.
+            let read =
+                unsafe { host.read_depth(texture, format, (SIDE as i32, (0, SIDE)), &mut got) };
+            assert!(read && got.len() == want.len(), "{name}");
+            let pairs = got.chunks_exact(bytes).zip(want.chunks_exact(bytes));
+            let wrong = pairs.clone().filter(|(got, want)| got != want).count();
+            let first = pairs.enumerate().find(|(_, (got, want))| got != want);
+            println!("{name} {format:?}: {wrong} pixels differ, first {first:02X?}");
+            wrong
+        };
+        // SAFETY: the bench's context is current, and the texture is made
+        // and deleted here.
+        unsafe {
+            host.enter();
+            let (texture, _) = host.allocate(&surface, 1);
+            assert!(host.draw_depth(texture, format, whole, &want));
+            assert_eq!(differing(&mut host, texture, &want, "whole"), 0);
+            // A part, with the pixels of another.
+            let (left, top, width, height) = (37, 101, 90, 55);
+            let part: Vec<u8> = (0..width * height)
+                .flat_map(|i| word(65535 - i).to_le_bytes().into_iter().take(bytes))
+                .collect();
+            assert!(host.draw_depth(texture, format, (left, top, width, height), &part));
+            for (y, row) in part.chunks_exact(width as usize * bytes).enumerate() {
+                let at = ((top + y as u32) * SIDE + left) as usize * bytes;
+                want[at..at + row.len()].copy_from_slice(row);
+            }
+            assert_eq!(differing(&mut host, texture, &want, "a part"), 0);
+            host.delete_copies(&[texture]);
+            host.leave();
+        }
     }
 }
 
