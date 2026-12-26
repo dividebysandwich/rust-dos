@@ -26,8 +26,7 @@ Built with `build.cmd` (Visual Studio 2019 Build Tools, x86).
 
 `results-win98se-86box.txt` is from Windows 98 SE (4.10.2222 A) in 86Box
 6.0 on the standard machine of `tools/guest_probe.py`, with the driver
-Windows has for the S3 ViRGE. `results-rust-dos.txt` is from the built-in
-Windows with this change.
+Windows has for the S3 ViRGE.
 
 What Windows 98 SE shows:
 
