@@ -2376,15 +2376,15 @@ impl Gen<'_> {
                         ; mov ecx, ix as i32
                         ; call QWORD [BYTE r12 + Thunk::SmcCheck.slot()]
                         ; test eax, eax
-                        ; jnz >leave
                     );
-                    self.load_values(values);
-                    dynasm!(self.ops
-                        ; .arch x64
-                        ; jmp =>back
-                        ; leave:
-                        ; mov DWORD [rbx + EIP], next as i32
-                    );
+                    if values.reloads().next().is_none() {
+                        dynasm!(self.ops ; .arch x64 ; jz =>back);
+                    } else {
+                        dynasm!(self.ops ; .arch x64 ; jnz >leave);
+                        self.load_values(values);
+                        dynasm!(self.ops ; .arch x64 ; jmp =>back ; leave:);
+                    }
+                    dynasm!(self.ops ; .arch x64 ; mov DWORD [rbx + EIP], next as i32);
                     // The call returned EXIT_SMC, or EXIT_AFTER where only
                     // the time is up.
                     if dirty {
