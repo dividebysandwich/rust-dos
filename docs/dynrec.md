@@ -580,6 +580,13 @@ which they are loaded again, and those loaded where an instruction stops
 the block (it changes none before it may fault). The slow paths keep them
 around their calls into Rust.
 
+A block's slow paths for its memory operands are short: they put the
+operand in a few registers and call a routine of the trampoline (`Thunk`
+in both generators), which finds a page in the TLB, writes the VGA's
+planes, or calls into Rust. The routines are there once, on neighbouring
+cache lines, so the blocks take less of the processor's instruction
+cache.
+
 Registers while translated code runs:
 
 | Holds | x86-64 | ARM64 |
