@@ -981,6 +981,8 @@ pub struct Code {
     /// offset in the code (see `patch_link`).
     pub sites: Vec<(u8, u32)>,
     pub lag: Box<[u8]>,
+    /// (The x86-64 code's `BlockData::sum_at`.)
+    pub sum: Option<usize>,
 }
 
 /// Point the link jump at `site` (`Code::sites`), a B, at `to`: the code
@@ -1201,7 +1203,7 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
     let stubs = g.stubs.map(|s| s.map(|l| g.ops.labels().resolve_dynamic(l).expect("stub").0));
     let lag = g.synced.iter().enumerate().map(|(ix, &synced)| (ix as i32 - synced) as u8).collect();
     let sites = std::mem::take(&mut g.sites);
-    Code { bytes: g.ops.finalize().expect("block"), stubs, sites, lag }
+    Code { bytes: g.ops.finalize().expect("block"), stubs, sites, lag, sum: None }
 }
 
 impl Gen<'_> {
