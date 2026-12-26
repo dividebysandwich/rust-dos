@@ -81,8 +81,9 @@ fn an_unarmed_connected_joystick_is_already_discharged() {
 
 #[test]
 fn axes_at_the_same_place_trip_one_at_a_time() {
-    // The four timers of a real card reset independently, and no two are
-    // alike to within a read. Grand Theft Auto's launcher counts on it.
+    // The four timers of a real card reset independently, so axes at the
+    // same place needn't trip together. Grand Theft Auto's launcher counts
+    // on it.
     for (kind, second) in [(JoystickType::FourAxis, false), (JoystickType::TwoAxis, true)] {
         for (x, y) in [(0.0, 0.0), (-1.0, -1.0), (1.0, 1.0), (-1.0, 0.0), (0.0, 1.0)] {
             let mut bus = bus_with(kind);
