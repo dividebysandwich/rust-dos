@@ -49,19 +49,21 @@ remaining task-exit case mentioned in #5263 (closed by #5261).
   under three names, it is the parent, `TPSECHD.EXE`, the child, which
   expects Windows 3.0 as Open Watcom's linker marks it, and
   `TPSEC40.EXE`, the same child, which `mark40.py` marks for Windows 4.0.
-  The parent never loads `WING.DLL`, so the child's end is the end of its
-  last user. Its tests:
-  - what stays after each child: a fixed and a moveable block given to its
-    own task database, a block given to the parent's, a WinG bitmap, one
-    that is still selected in a WinG DC, and a bitmap of
-    `CreateCompatibleBitmap` whose pointer `WinGGetDIBPointer` gave;
-  - `GlobalFree` of a WinG bitmap's selector;
+  The parent never loads `WING.DLL`. Its tests:
+  - what stays after a child that unloads `WING.DLL` as its last user,
+    after one that leaves it loaded, and after the 4.0 child: blocks of
+    each kind of owner, a WinG bitmap, one that is still selected in a
+    WinG DC, one of 640 by 480, which takes five selectors, and a bitmap
+    of `CreateCompatibleBitmap` whose pointer `WinGGetDIBPointer` gave;
+  - the calls that take a block's handle, with a WinG bitmap's selector,
+    one from `AllocSelector` and a freed one;
+  - `GlobalFree` and `FreeSelector` of a WinG bitmap's selector;
   - blocks given to a free selector that the PDB or the module of a later
     task then gets. `given7` has the selector's low bits set in its owner
     and `given6` has bit 0 clear. The digits add 1 for a block that is
     there, 2 for `GF_PDB_OWNER` and 4 for the owner asked about;
   - `GlobalFreeAll` (KERNEL ordinal 26) of an ended task's handle, and in
-    a child of 0 and of its PDB.
+    each child of 0 and of its PDB, with what the child then has.
 
 `build.sh` and `build.cmd` build the programs with Open Watcom 2.0
 (`2026-10-01-Build`, `wcl -q -bt=windows -l=windows -zW -ml`).
@@ -135,20 +137,27 @@ remaining task-exit case mentioned in #5263 (closed by #5261).
   task that allocated it** (`results-ends-win98se-86box.txt`):
   - `GlobalFreeAll(0)` and `GlobalFreeAll(GetCurrentPDB())` free the
     caller's plain blocks and those given to its PDB, and keep the one
-    given to its task database.
+    given to its task database. The task database stays: it is its own
+    owner. An open file can still be read and closed. The PDB's own
+    selector is freed, and `GetCurrentPDB` gives another one.
   - `GlobalFreeAll` of an ended task's handle frees the blocks that were
     given to its database.
   - A block given to a selector goes with the task whose PDB has that
     selector later, and with a module that has it. TOOLHELP gives that
     task as the owner while it runs, for `given6` too, and `given6` stays
     after the end.
-  - `GlobalFreeAll(GetCurrentTask())` isn't in the probe: Windows 98 SE
-    showed a fatal exception in the program that called it.
-- **What a child leaves is the same when its end unloads `WING.DLL`, and
-  for a child marked for Windows 4.0,** with one exception: Windows deletes
-  the 4.0 child's `CreateCompatibleBitmap` bitmap (`TPSEC40 compatible:
-  getobj=0`), and one of the next allocations gets its selector.
-  WinG's own bitmaps stay for both. `GlobalFree` refuses their selector.
+- **What a child leaves is the same when it was `WING.DLL`'s last user and
+  unloaded it, and for a child marked for Windows 4.0,** with one
+  exception: Windows deletes the 4.0 child's `CreateCompatibleBitmap`
+  bitmap (`TPSEC40 compatible: getobj=0`), and one of the next allocations
+  gets its selector. WinG's own bitmaps stay for both.
+- **A WinG bitmap's selector is no block's, as one from `AllocSelector`:**
+  `GlobalFree` refuses it, `GlobalSize`, `GlobalHandle`, `GlobalWire`,
+  `GlobalFlags`, `LockSegment` and `GlobalPageLock` give 0, and
+  `GlobalLock` gives the selector with offset 0. After
+  `FreeSelector` the bitmap still has the same pointer, and
+  `DeleteObject` frees the selector again, also when `AllocSelector` gave
+  it out since.
 - **Parent negative controls all survived:** `neg_par_norm` (7168 B),
   `neg_par_pdb_fix` (7680 B), `neg_par_hbm` (`getobj=14`),
   `neg_par_hbm_nodc` (`getobj=14`).
@@ -160,10 +169,14 @@ remaining task-exit case mentioned in #5263 (closed by #5261).
    a choice of its own (`fixtures/probe-win16-wing-palette`).
 2. `pad3_alloc_postdel`: rust-dos gives the freed selector to one of the
    next 16 allocations (`hit_wsel2=1`), where Windows 98 SE doesn't.
-
 3. `TPSEC40 compatible`: rust-dos keeps the GDI objects of a 16-bit
    program marked for Windows 4.0 (#5414).
+4. After `GlobalFreeAll(0)` or of its PDB a task keeps its PDB here, and
+   its environment, which is a block of the heap here and not on Windows.
+   A choice of its own, so that DOS calls go on working.
 
-The probes don't cover a task that ends after INT 21h AH=50h switched it
-to another PDB, or the end of a Win32 process that called 16-bit code
-(#5415).
+`GlobalFreeAll(GetCurrentTask())` isn't in the probes, since a program
+that called it didn't come back from it in a trial on Windows 98 SE.
+rust-dos keeps the task's database. What the probes don't cover either: a
+task that switched its PDB with INT 21h AH=50h, one that ends by a fault,
+and the end of a Win32 process that called 16-bit code (#5415).
