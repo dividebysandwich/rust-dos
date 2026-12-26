@@ -1,0 +1,132 @@
+screen=00000000
+device=00000000
+viewport=00000000
+the first Tick, and nothing was cleared before: (0,0)-(640,480) row 0 640 column 0 480
+again: (224,160)-(448,320) row 224 448 column 160 320
+  a new mesh: (224,160)-(448,320) row 224 448 column 160 320
+half a side of 0.05: (288,224)-(384,256) row 288 384 column 224 256
+  Clear: (288,224)-(384,256) row 288 384 column 224 256
+  a new mesh: (288,224)-(384,256) row 288 384 column 224 256
+half a side of 0.20: (288,224)-(384,256) row 288 384 column 224 256
+  Clear: (288,224)-(384,256) row 288 384 column 224 256
+  a new mesh: (288,208)-(384,272) row 288 384 column 208 272
+half a side of 0.50: (256,192)-(416,288) row 256 416 column 192 288
+  Clear: (256,192)-(416,288) row 256 416 column 192 288
+  a new mesh: (256,189)-(416,292) row 256 416 column 189 292
+half a side of 0.80: (256,160)-(416,320) row 256 416 column 160 320
+  Clear: (256,160)-(416,320) row 256 416 column 160 320
+  a new mesh: (256,160)-(416,320) row 256 416 column 160 320
+half a side of 1.00: (224,160)-(448,320) row 224 448 column 160 320
+  Clear: (224,160)-(448,320) row 224 448 column 160 320
+  a new mesh: (224,160)-(448,320) row 224 448 column 160 320
+half a side of 1.05: (224,160)-(448,320) row 224 448 column 160 320
+  Clear: (224,160)-(448,320) row 224 448 column 160 320
+  a new mesh: (224,160)-(448,320) row 224 448 column 160 320
+half a side of 1.10: (224,160)-(448,320) row 224 448 column 160 320
+  Clear: (224,160)-(448,320) row 224 448 column 160 320
+  a new mesh: (224,160)-(448,320) row 224 448 column 160 320
+half a side of 1.20: (224,160)-(448,320) row 224 448 column 160 320
+  Clear: (224,160)-(448,320) row 224 448 column 160 320
+  a new mesh: (224,144)-(448,336) row 224 448 column 144 336
+half a side of 1.50: (192,128)-(480,352) row 192 480 column 128 352
+  Clear: (192,128)-(480,352) row 192 480 column 128 352
+  a new mesh: (192,112)-(480,368) row 192 480 column 112 368
+half a side of 2.00: (160,96)-(512,384) row 160 512 column 96 384
+  Clear: (160,96)-(512,384) row 160 512 column 96 384
+  a new mesh: (128,48)-(512,432) row 128 512 column 48 432
+half a side of 3.00: (96,32)-(576,448) row 96 576 column 32 448
+  Clear: (96,32)-(576,448) row 96 576 column 32 448
+smaller: (96,32)-(576,448) row 96 576 column 32 448
+moves to 0.00 0.00: (256,192)-(416,288) row 256 416 column 192 288
+  stays: (256,192)-(416,288) row 256 416 column 192 288
+moves to 0.05 0.00: (256,192)-(416,288) row 256 416 column 192 288
+  stays: (288,192)-(416,288) row 288 416 column 192 288
+moves to 0.10 0.00: (288,192)-(416,288) row 288 416 column 192 288
+  stays: (288,192)-(416,288) row 288 416 column 192 288
+moves to 0.15 0.00: (288,192)-(416,288) row 288 416 column 192 288
+  stays: (288,192)-(416,288) row 288 416 column 192 288
+moves to 0.25 0.00: (288,192)-(416,288) row 288 416 column 192 288
+  stays: (288,192)-(416,288) row 288 416 column 192 288
+moves to 0.40 0.00: (288,192)-(416,288) row 288 416 column 192 288
+  stays: (288,192)-(416,288) row 288 416 column 192 288
+moves to 0.00 0.05: (288,192)-(416,288) row 288 416 column 192 288
+  stays: (256,192)-(416,288) row 256 416 column 192 288
+moves to 0.00 0.10: (256,192)-(416,288) row 256 416 column 192 288
+  stays: (256,192)-(416,288) row 256 416 column 192 288
+moves to 0.00 0.15: (256,192)-(416,288) row 256 416 column 192 288
+  stays: (256,192)-(416,288) row 256 416 column 192 288
+moves to 0.00 0.25: (256,192)-(416,288) row 256 416 column 192 288
+  stays: (256,160)-(416,288) row 256 416 column 160 288
+moves to 0.00 0.40: (256,160)-(416,288) row 256 416 column 160 288
+  stays: (256,160)-(416,256) row 256 416 column 160 256
+moves to -2.00 -1.00: (160,160)-(416,336) row 256 416 column 160 256
+  stays: (128,256)-(288,352) row 128 288 column 256 352
+moves to 4.50 0.00: (128,208)-(640,352) row 128 288 column
+  stays: (544,192)-(640,288) row 544 640 column 192 288
+moves to 0.00 3.50: (288,0)-(640,288) row column
+  stays: (256,0)-(416,64) row 256 416 column 0 64
+moves to 20.00 0.00: (256,0)-(416,64) row 256 416 column 0 64
+  stays: nothing
+moves to 0.00 0.00: (288,208)-(352,272) row 288 352 column 208 272
+  stays: (256,192)-(416,288) row 256 416 column 192 288
+left: (96,192)-(416,288) row 96 160 256 416 column 192 288
+left again: (64,192)-(224,288) row 64 224 column 192 288
+Tick on the right after a Render in the middle: (64,192)-(544,288) row 64 224 256 416 480 544 column 192 288
+  again: (448,192)-(608,288) row 448 608 column 192 288
+Tick on the left after Clear and Render in the middle: (96,192)-(416,288) row 96 160 256 416 column 192 288
+  again: (64,192)-(224,288) row 64 224 column 192 288
+SetBufferCount=00000000
+1 buffers, at -3: (0,0)-(640,480) row 0 640 column 0 480
+1 buffers, at -2: (64,192)-(224,288) row 64 224 column 192 288
+1 buffers, at -1: (128,192)-(288,288) row 128 288 column 192 288
+1 buffers, at 0: (192,192)-(352,288) row 192 352 column 192 288
+1 buffers, at 1: (256,192)-(416,288) row 256 416 column 192 288
+1 buffers, at 2: (320,192)-(480,288) row 320 480 column 192 288
+1 buffers, at 3: (384,192)-(544,288) row 384 544 column 192 288
+SetBufferCount=00000000
+2 buffers, at -3: (0,0)-(640,480) row 0 640 column 0 480
+2 buffers, at -2: (0,0)-(640,480) row 0 640 column 0 480
+2 buffers, at -1: (64,192)-(288,288) row 64 288 column 192 288
+2 buffers, at 0: (128,192)-(352,288) row 128 352 column 192 288
+2 buffers, at 1: (192,192)-(416,288) row 192 416 column 192 288
+2 buffers, at 2: (256,192)-(480,288) row 256 480 column 192 288
+2 buffers, at 3: (320,192)-(544,288) row 320 544 column 192 288
+SetBufferCount=00000000
+3 buffers, at -3: (0,0)-(640,480) row 0 640 column 0 480
+3 buffers, at -2: (160,192)-(544,288) row 160 224 384 544 column
+3 buffers, at -1: (0,0)-(640,480) row 0 640 column 0 480
+3 buffers, at 0: (64,192)-(352,288) row 64 224 288 352 column 192 288
+3 buffers, at 1: (128,192)-(416,288) row 128 288 352 416 column 192 288
+3 buffers, at 2: (192,192)-(480,288) row 192 352 416 480 column 192 288
+3 buffers, at 3: (256,192)-(544,288) row 256 416 480 544 column 192 288
+SetBufferCount=00000000
+in the middle: (0,0)-(640,480) row 0 640 column 0 480
+again: (256,192)-(416,288) row 256 416 column 192 288
+ForceUpdate=00000000
+after ForceUpdate of a part: (0,0)-(416,288) row column
+again: (256,192)-(416,288) row 256 416 column 192 288
+ForceUpdate=00000000
+after ForceUpdate of all: (0,0)-(640,480) row 0 640 column 0 480
+again: (256,192)-(416,288) row 256 416 column 192 288
+a larger mesh: (192,112)-(448,368) row 192 448 column 112 368
+Configure=00000000
+after Configure: (200,150)-(400,300) row 200 400 column 150 300
+again: (256,160)-(384,288) row 256 384 column 160 288
+Configure=00000000
+after Configure back: (0,0)-(640,480) row 0 640 column 0 480
+again: (160,96)-(512,384) row 160 512 column 96 384
+the mesh is gone: (160,96)-(512,384) row 160 512 column 96 384
+again: nothing
+  in the function current=88760307 0
+  set=00000000
+Render=00000000
+  after it current=00000000
+  in the function current=00000000 1
+Render=00000000
+  after it current=00000000
+  in the function current=00000000 1
+Render=00000000
+  after it current=00000000
+release the viewport=0
+  00000000
+done

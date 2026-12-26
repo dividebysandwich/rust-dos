@@ -135,9 +135,20 @@ pub fn take_from_device(cpu: &mut Cpu, id: u32) {
     let Some(d) = super::device::get(cpu, device) else {
         return;
     };
-    if let Some(i) = d.viewports.iter().position(|v| v.0 == id) {
-        let (_, held) = d.viewports.remove(i);
-        super::super::release(cpu, held);
+    let current = std::mem::take(&mut d.current);
+    let current = match current.0 == id {
+        true => current.1,
+        false => {
+            d.current = current;
+            0
+        }
+    };
+    let on = d.viewports.iter().position(|v| v.0 == id);
+    let held = on.map_or(0, |i| d.viewports.remove(i).1);
+    for held in [current, held] {
+        if held != 0 {
+            super::super::release(cpu, held);
+        }
     }
 }
 

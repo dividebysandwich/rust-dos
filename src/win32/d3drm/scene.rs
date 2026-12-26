@@ -71,12 +71,15 @@ pub(in crate::win32) struct State {
     /// name.
     pub(super) loaded: Since<USERS_SAVED, BTreeMap<u32, (u32, Vec<u8>)>>,
     /// The renders that call one of the program's functions, by the number
-    /// that their tasks have (`render::free_id`).
+    /// that their tasks have (`render::give_up`).
     pub(super) drawing: Since<USERS_SAVED, BTreeMap<u32, render::Drawing>>,
-    /// The immediate mode viewports' ids (`viewport::immediate`).
+    /// The immediate mode viewports' ids (`viewport::immediate`), each with
+    /// a reference.
     pub(super) immediate: Since<USERS_SAVED, BTreeMap<u32, u32>>,
-    /// Where the last Tick drew in a viewport.
-    pub(super) drawn: Since<USERS_SAVED, BTreeMap<u32, [i32; 4]>>,
+    /// Where the meshes were drawn since each of a viewport's last Ticks
+    /// or Clears, the oldest first, as many as the device has buffers
+    /// (`render::cells`). It has none until its first Tick.
+    pub(super) drawn: Since<USERS_SAVED, BTreeMap<u32, Vec<Vec<[i32; 4]>>>>,
 }
 
 #[derive(Clone, Debug)]
@@ -241,6 +244,11 @@ pub(super) fn set_place(cpu: &mut Cpu, base: u32, place: Matrix) {
 
 pub(super) fn place(cpu: &mut Cpu, base: u32) -> Option<Matrix> {
     with(cpu, base, |f| f.place)
+}
+
+/// Whether a frame has no visuals.
+pub(super) fn shows_nothing(cpu: &mut Cpu, base: u32) -> bool {
+    with(cpu, base, |f| f.visuals.is_empty())
 }
 
 /// What a frame draws: frames, meshes and textures. One that the program

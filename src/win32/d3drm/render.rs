@@ -6,7 +6,9 @@
 
 use super::material::Material;
 use super::visual::{Group, Texture};
-use super::{BAD_VALUE, Cpu, D3DRMERR_BADVALUE, builder, frame, light, scene, viewport, visual};
+use super::{
+    BAD_VALUE, Cpu, D3DRMERR_BADVALUE, builder, com, device, frame, light, scene, viewport, visual,
+};
 use crate::win32::ddraw;
 use crate::win32::ddraw::d3d::device as d3d;
 use crate::win32::ddraw::d3d::pipeline::{self, Vertex};
@@ -135,7 +137,56 @@ pub(super) fn clear(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     d3d::lend(cpu, view.device, |cpu, d| {
         hal::clear(cpu, d, &[[x, y, x + w, y + h]], fill);
     });
+    if scene::state(cpu, |s| s.drawn.contains_key(&at)) {
+        next_buffer(cpu, at);
+    }
     Some(0)
+}
+
+/// The next Clear or Tick of the viewport `at` clears all of it: its place
+/// changed, or ForceUpdate asked for that.
+pub(super) fn clear_all(cpu: &mut Cpu, at: u32) {
+    scene::state(cpu, |s| s.drawn.remove(&at));
+}
+
+/// Count `rect` as drawn in the viewport `at`, for the next Tick.
+pub(super) fn touch(cpu: &mut Cpu, at: u32, rect: [i32; 4]) {
+    scene::state(cpu, |s| {
+        if let Some(last) = s.drawn.get_mut(&at).and_then(|all| all.last_mut()) {
+            last.push(cells(rect));
+        }
+    });
+}
+
+/// What was drawn in the buffer that the viewport `at` draws in next: by as
+/// many Ticks before as the device has buffers. None if that isn't known,
+/// and all of it has to be cleared.
+fn next_buffer(cpu: &mut Cpu, at: u32) -> Option<Vec<[i32; 4]>> {
+    let device = viewport::device_of(cpu, at);
+    scene::state(cpu, |s| {
+        let buffers = s.buffers.get(&device).copied().unwrap_or(1) as usize;
+        let all = s.drawn.entry(at).or_default();
+        let old = all.len().checked_sub(buffers).map(|i| {
+            let mut gone = all.drain(..=i);
+            gone.next_back().unwrap_or_default()
+        });
+        all.push(Vec::new());
+        old
+    })
+}
+
+/// The part that Windows clears for something drawn in `rect`: squares of
+/// 32 pixels of the target. It takes one pixel more on the left and at the
+/// top, and one square more on the right (ticks-win98se.txt in
+/// fixtures/probe-d3drm-user).
+fn cells([left, top, right, bottom]: [i32; 4]) -> [i32; 4] {
+    let down = |v: i32| v.div_euclid(32) * 32;
+    [
+        down(left - 1),
+        down(top - 1),
+        down(right) + 64,
+        down(bottom) + 32,
+    ]
 }
 
 /// A light of the scene, at its place in it.
@@ -226,9 +277,9 @@ pub(super) fn render(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if user.is_some() {
         return start(cpu, false, vec![(at, top)]);
     }
-    free_id(cpu);
+    give_up(cpu, 0);
     let saved = begin(cpu, at, &scene.view);
-    scene.draw(cpu, &shown);
+    scene.draw(cpu, at, &shown);
     if let Some(saved) = saved {
         end(cpu, &scene.view, saved);
     }
@@ -261,13 +312,25 @@ pub(super) fn tick(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             scene.all(cpu);
         }
     }
+    let mut tops: Vec<u32> = views.iter().map(|&(_, top)| top).collect();
+    tops.sort_unstable();
+    tops.dedup();
+    let mut room = true;
+    for &top in &tops {
+        for (node, _) in tree::<false>(cpu, top) {
+            room &= frame::prepare(cpu, node);
+        }
+    }
     task::reach(cpu, 0, CALLBACK_ARGUMENTS);
     if cpu.bus.guest_faulted() {
         return None;
     }
-    let mut tops: Vec<u32> = views.iter().map(|&(_, top)| top).collect();
-    tops.sort_unstable();
-    tops.dedup();
+    if !room {
+        return Some(com::E_OUTOFMEMORY);
+    }
+    if views.is_empty() {
+        return Some(0);
+    }
     for top in tops {
         frame::place::step(cpu, &[top, args[1]])?;
     }
@@ -289,8 +352,9 @@ const DRAWN: u16 = 2;
 
 /// The task's variables: its `Drawing`, the user visual it called, by the
 /// place of its frame and its own place there, its block, function and
-/// argument, whether it clears (Tick), and each viewport with the frame
-/// that it still has to draw.
+/// argument, whether it clears (Tick), which viewport it is at, and each
+/// viewport with its device and the frame that it draws. The task holds
+/// the viewports and the devices.
 const V_DRAWING: usize = 0;
 const V_NODE: usize = 1;
 const V_AT: usize = 2;
@@ -298,7 +362,8 @@ const V_VISUAL: usize = 3;
 const V_TARGET: usize = 4;
 const V_CONTEXT: usize = 5;
 const V_CLEARS: usize = 6;
-const V_VIEWS: usize = 7;
+const V_NEXT: usize = 7;
+const V_VIEWS: usize = 8;
 
 fn start(cpu: &mut Cpu, clears: bool, views: Vec<(u32, u32)>) -> Option<u32> {
     task::reach(cpu, 0, CALLBACK_ARGUMENTS);
@@ -307,7 +372,12 @@ fn start(cpu: &mut Cpu, clears: bool, views: Vec<(u32, u32)>) -> Option<u32> {
     }
     let mut vars = vec![0; V_VIEWS];
     vars[V_CLEARS] = clears as u32;
-    vars.extend(views.into_iter().flat_map(|(at, top)| [at, top]));
+    for (at, top) in views {
+        let device = viewport::device_of(cpu, at);
+        viewport::add(cpu, &[at]);
+        device::add(cpu, &[device]);
+        vars.extend([at, device, top]);
+    }
     task::start(cpu, task::RETAINED_RENDER, vars, 0)
 }
 
@@ -320,6 +390,12 @@ pub(super) struct Drawing {
 
 crate::state_fields!(Drawing { scene, saved });
 
+/// The viewport that the task is at, its device and the frame it draws.
+fn target(task: &Task) -> [u32; 3] {
+    let from = V_VIEWS + 3 * task.var(V_NEXT) as usize;
+    std::array::from_fn(|i| task.var(from + i))
+}
+
 /// The task: it draws a scene up to a user visual, calls the program's
 /// function for that and goes on after it. Windows takes the frames and
 /// their places as they were at the start, but goes through each frame's
@@ -330,13 +406,18 @@ pub(in crate::win32) fn step(cpu: &mut Cpu, task: &mut Task, answer: u32) -> Nex
         return begin_view(cpu, task);
     }
     let id = task.var(V_DRAWING);
+    // Renders in the function that never came to their end.
+    give_up(cpu, id);
     let Some(mut drawing) = scene::state(cpu, |s| s.drawing.remove(&id)) else {
         return next_view(cpu, task);
     };
-    take_current(cpu, &mut drawing);
+    if let Some(d) = d3d::get(cpu, drawing.scene.view.device) {
+        drawing.saved.current = std::mem::take(&mut d.current);
+    }
     if task.step == ASKED && answer != 0 {
+        lend_current(cpu, &mut drawing);
         scene::state(cpu, |s| s.drawing.insert(id, drawing));
-        return call(cpu, task, RENDER, DRAWN);
+        return call(task, RENDER, DRAWN);
     }
     visual::drop_ref(cpu, task.var(V_VISUAL));
     // An error ends the Render and leaves the device in its scene.
@@ -352,17 +433,17 @@ pub(in crate::win32) fn step(cpu: &mut Cpu, task: &mut Task, answer: u32) -> Nex
 
 /// Start with the first viewport that the task still has.
 fn begin_view(cpu: &mut Cpu, task: &mut Task) -> Next {
-    let (at, top) = (task.var(V_VIEWS), task.var(V_VIEWS + 1));
-    let there = viewport::block(cpu, at).is_some() && frame::object(cpu, top).is_some();
+    let [at, _, top] = target(task);
+    let there = frame::object(cpu, top).is_some();
     let Some(scene) = there.then(|| Scene::of(cpu, at, top)).flatten() else {
-        // The function for the viewport before took it away.
+        // The function for the viewport before took the frame away.
         cpu.bus.take_access_violation();
         return next_view(cpu, task);
     };
     if task.var(V_CLEARS) != 0 {
         scene.clear(cpu, at);
     }
-    let id = free_id(cpu);
+    let id = give_up(cpu, 0);
     let Some(saved) = begin(cpu, at, &scene.view) else {
         return next_view(cpu, task);
     };
@@ -372,11 +453,12 @@ fn begin_view(cpu: &mut Cpu, task: &mut Task) -> Next {
 
 /// Draw from the visual at `from` up to the next user visual, and ask that
 /// one's function.
-fn go_on(cpu: &mut Cpu, task: &mut Task, drawing: Drawing, from: (usize, usize)) -> Next {
+fn go_on(cpu: &mut Cpu, task: &mut Task, mut drawing: Drawing, from: (usize, usize)) -> Next {
     let (shown, user) = drawing.scene.next(cpu, from);
     // `render` and `tick` raise the ones that were there at the start.
     cpu.bus.take_access_violation();
-    drawing.scene.draw(cpu, &shown);
+    let [at, ..] = target(task);
+    drawing.scene.draw(cpu, at, &shown);
     let user = user.and_then(|(node, at, visual)| {
         let function = scene::state(cpu, |s| s.users.get(&visual).copied())?;
         Some((node, at, visual, function))
@@ -400,42 +482,48 @@ fn go_on(cpu: &mut Cpu, task: &mut Task, drawing: Drawing, from: (usize, usize))
         d.transforms[1] = drawing.scene.nodes[node].place;
         d.transforms[3] = view.for_program();
     }
+    lend_current(cpu, &mut drawing);
     let id = task.var(V_DRAWING);
     scene::state(cpu, |s| s.drawing.insert(id, drawing));
-    call(cpu, task, CAN_SEE, ASKED)
+    call(task, CAN_SEE, ASKED)
 }
 
 /// Call the function of the task's user visual for `reason`, and go on at
 /// `step` after it.
-fn call(cpu: &mut Cpu, task: &Task, reason: u32, step: u16) -> Next {
-    let at = task.var(V_VIEWS);
-    let device = viewport::device_of(cpu, at);
+fn call(task: &Task, reason: u32, step: u16) -> Next {
+    let [at, device, _] = target(task);
     let args = [task.var(V_VISUAL), task.var(V_CONTEXT), reason, device, at];
     Next::call(task.var(V_TARGET), &args, step)
 }
 
 /// Go on with the task's next viewport, or end it.
 fn next_view(cpu: &mut Cpu, task: &mut Task) -> Next {
-    task.vars.drain(V_VIEWS..V_VIEWS + 2);
-    if task.vars.len() > V_VIEWS {
+    let next = task.var(V_NEXT) + 1;
+    if V_VIEWS + 3 * (next as usize) < task.vars.len() {
+        task.set(V_NEXT, next);
         return Next::call(0, &[], BEGIN);
     }
-    // The last reference of a visual can have gone during its function.
-    let leaving = visual::take_leaving(cpu);
-    if leaving.is_empty() {
-        return Next::Done(0);
+    let held = task.vars.split_off(V_VIEWS);
+    for view in held.chunks_exact(3) {
+        device::release(cpu, &[view[1]]);
     }
-    task.kind = task::RETAINED_DESTROY;
-    task.vars = std::iter::once(0).chain(leaving).collect();
+    // This task gives the viewports up, and ends the visuals whose last
+    // reference went during their function.
+    task.kind = task::VIEWPORT_DESTROY;
+    task.vars = held.chunks_exact(3).map(|view| view[0]).collect();
     Next::call(0, &[], 0)
 }
 
-/// Give up the renders whose tasks are gone, as after an exception in the
-/// program's function, so that the program can begin a scene again. A
-/// number for the next one's `Drawing`.
-fn free_id(cpu: &mut Cpu) -> u32 {
-    let ids: Vec<u32> = scene::state(cpu, |s| s.drawing.keys().copied().collect());
-    let mut free = 1;
+/// Give up the renders after number `above` whose tasks are gone, as after
+/// an exception in the program's function, so that the program can begin a
+/// scene again. The last one goes first, since each has the device as it
+/// was before it. A number for the next one's `Drawing`.
+fn give_up(cpu: &mut Cpu, above: u32) -> u32 {
+    let ids = scene::state(cpu, |s| {
+        let ids = s.drawing.range(above + 1..).rev();
+        ids.map(|(&id, _)| id).collect::<Vec<_>>()
+    });
+    let mut free = above + 1;
     for id in ids {
         let runs = task::any_running(cpu, task::RETAINED_RENDER, |vars| {
             vars.get(V_DRAWING) == Some(&id)
@@ -457,18 +545,12 @@ fn free_id(cpu: &mut Cpu) -> u32 {
     free
 }
 
-/// A viewport that the function made current stays so after the render,
-/// which draws without one.
-fn take_current(cpu: &mut Cpu, drawing: &mut Drawing) {
-    let Some(d) = d3d::get(cpu, drawing.scene.view.device) else {
-        return;
-    };
-    let now = std::mem::take(&mut d.current);
-    if now.1 != 0 {
-        let (_, old) = std::mem::replace(&mut drawing.saved.current, now);
-        if old != 0 {
-            ddraw::release(cpu, old);
-        }
+/// Give the device the viewport that the program made current, while its
+/// function runs: a render draws without one. What the function makes
+/// current stays so (ticks-win98se.txt in fixtures/probe-d3drm-user).
+fn lend_current(cpu: &mut Cpu, drawing: &mut Drawing) {
+    if let Some(d) = d3d::get(cpu, drawing.scene.view.device) {
+        d.current = std::mem::take(&mut drawing.saved.current);
     }
 }
 
@@ -542,7 +624,7 @@ impl Scene {
         let mut nodes = Vec::new();
         for i in sorted(cpu, &order, &places, &view.view) {
             let ((frame, above), place) = (order[i], places[i]);
-            if !users && scene::visuals(cpu, frame).is_empty() {
+            if !users && scene::shows_nothing(cpu, frame) {
                 continue;
             }
             let own = material(cpu, &order, frame, above);
@@ -642,10 +724,13 @@ impl Scene {
         }
     }
 
-    fn draw(&self, cpu: &mut Cpu, shown: &[Shown]) {
+    fn draw(&self, cpu: &mut Cpu, at: u32, shown: &[Shown]) {
         let view = &self.view;
         if shown.is_empty() {
             return;
+        }
+        if scene::state(cpu, |s| s.drawn.contains_key(&at)) {
+            self.note(cpu, at, shown);
         }
         for (state, value) in STATES {
             set_state(cpu, view.device, state, value);
@@ -684,14 +769,11 @@ impl Scene {
         set_state(cpu, view.device, d3d::RS_ZENABLE, 1);
     }
 
-    /// Clear for a Tick: where the last one drew and where this one will.
-    /// Windows doesn't clear where a user visual drew.
-    fn clear(&self, cpu: &mut Cpu, at: u32) {
+    /// Keep where the meshes are for the next Tick, which clears there.
+    fn note(&self, cpu: &mut Cpu, at: u32, shown: &[Shown]) {
         let clip = pipeline::multiply(&self.view.view, &self.view.projection);
-        let [x, y, w, h] = self.view.area.map(|v| v as i32);
-        let whole = [x, y, x + w, y + h];
-        let mut now: Option<[i32; 4]> = None;
-        for shown in self.all(cpu) {
+        let whole = self.whole();
+        for shown in shown {
             let around = scene::state(cpu, |s| {
                 let mesh = s.meshes.get_mut(&shown.mesh)?;
                 Some(mesh.groups.get_mut(shown.group)?.bounds())
@@ -701,39 +783,52 @@ impl Scene {
                 Some(around) => around.on_screen(&clip, &shown.place, whole),
                 None => Some(whole),
             };
-            now = union(now, part);
+            if let Some(part) = part {
+                touch(cpu, at, part);
+            }
         }
-        let last = match now {
-            Some(now) => scene::state(cpu, |s| s.drawn.insert(at, now)),
-            None => scene::state(cpu, |s| s.drawn.remove(&at)),
+    }
+
+    /// The viewport's part of the target.
+    fn whole(&self) -> [i32; 4] {
+        let [x, y, w, h] = self.view.area.map(|v| v as i32);
+        [x, y, x + w, y + h]
+    }
+
+    /// Clear for a Tick where the meshes were that this buffer still shows
+    /// (fixtures/probe-d3drm-user, ticks-win98se.txt). Windows doesn't clear
+    /// where a user visual drew.
+    fn clear(&self, cpu: &mut Cpu, at: u32) {
+        let whole = self.whole();
+        let rects: Vec<[i32; 4]> = match next_buffer(cpu, at) {
+            Some(old) => old.into_iter().filter_map(|r| cut(r, whole)).collect(),
+            None => vec![whole],
         };
-        if let Some(rect) = union(now, last) {
-            let camera = viewport::camera_of(cpu, at);
-            let root = frame::top(cpu, camera);
-            let color = scene::with(cpu, root, |f| f.background);
-            let fill = hal::Fill {
-                target: Some(0xff00_0000 | color),
-                depth: Some(1.0),
-                stencil: None,
-            };
+        let camera = viewport::camera_of(cpu, at);
+        let root = frame::top(cpu, camera);
+        let color = scene::with(cpu, root, |f| f.background);
+        let fill = hal::Fill {
+            target: Some(0xff00_0000 | color),
+            depth: Some(1.0),
+            stencil: None,
+        };
+        if !rects.is_empty() {
             d3d::lend(cpu, self.view.device, |cpu, d| {
-                hal::clear(cpu, d, &[rect], fill);
+                hal::clear(cpu, d, &rects, fill);
             });
         }
     }
 }
 
-/// The rectangle around both.
-fn union(a: Option<[i32; 4]>, b: Option<[i32; 4]>) -> Option<[i32; 4]> {
-    let (Some(a), Some(b)) = (a, b) else {
-        return a.or(b);
-    };
-    Some([
-        a[0].min(b[0]),
-        a[1].min(b[1]),
-        a[2].max(b[2]),
-        a[3].max(b[3]),
-    ])
+/// The part of a rectangle in `whole`.
+fn cut(rect: [i32; 4], whole: [i32; 4]) -> Option<[i32; 4]> {
+    let part = [
+        rect[0].max(whole[0]),
+        rect[1].max(whole[1]),
+        rect[2].min(whole[2]),
+        rect[3].min(whole[3]),
+    ];
+    (part[0] < part[2] && part[1] < part[3]).then_some(part)
 }
 
 /// A frame and all it shows: with `VISUALS`, the frames among its visuals,
@@ -956,7 +1051,7 @@ fn set_up(cpu: &mut Cpu, view: &View) {
         min_z: 0.0,
         max_z: 1.0,
     };
-    // Without a Direct3D viewport the one above counts.
+    // Without a Direct3D viewport the one above counts. `Saved` has it.
     d.current = (0, 0);
     d.transforms[2] = view.view;
     d.transforms[3] = view.projection;
@@ -1194,8 +1289,8 @@ impl Bounds {
         }
     }
 
-    /// The part of `whole` on the target that the box can cover, a pixel
-    /// more on each side. None if it is outside.
+    /// The part of `whole` on the target that the box can cover. None if it
+    /// is outside.
     fn on_screen(&self, clip: &Matrix, place: &Matrix, whole: [i32; 4]) -> Option<[i32; 4]> {
         if !self.finite {
             return Some(whole);
@@ -1222,10 +1317,10 @@ impl Bounds {
             part = [part[0].min(x), part[1].min(y), part[2].max(x), part[3].max(y)];
         }
         Some([
-            (part[0].floor() as i32 - 1).max(whole[0]),
-            (part[1].floor() as i32 - 1).max(whole[1]),
-            (part[2].ceil() as i32 + 1).min(whole[2]),
-            (part[3].ceil() as i32 + 1).min(whole[3]),
+            part[0].clamp(left, right).ceil() as i32,
+            part[1].clamp(top, bottom).ceil() as i32,
+            part[2].clamp(left, right).floor() as i32,
+            part[3].clamp(top, bottom).floor() as i32,
         ])
     }
 
@@ -2061,6 +2156,39 @@ mod tests {
             let lit = channel(255.0 * cosine * cone(cosine, angles));
             assert_eq!(lit & !3, green, "{half} {angles:?}");
         }
+    }
+
+    /// Squares of half a side `h` at a depth of 10 around `x` and `y`, as the
+    /// probe moves them, and what the next Tick cleared (ticks-win98se.txt).
+    #[test]
+    fn a_tick_clears_the_cells_of_the_log() {
+        let mut clip = IDENTITY;
+        clip[0] = 2.0;
+        clip[5] = 8.0 / 3.0;
+        clip[11] = 1.0;
+        clip[15] = 0.0;
+        let whole = [0, 0, 640, 480];
+        let cleared = |h: f32, x, y| {
+            let corners = [-h, h].map(|c| [c.to_bits(), c.to_bits(), 0, 0, 0, 0, 0, 0, 0]);
+            let part = Bounds::of(&corners).on_screen(&clip, &at(x, y, 10.0), whole)?;
+            super::cut(super::cells(part), whole)
+        };
+        for (h, x, y, to) in [
+            (0.05, 0.0, 0.0, [288, 224, 384, 256]),
+            (0.5, 0.0, 0.0, [256, 192, 416, 288]),
+            (0.8, 0.0, 0.0, [256, 160, 416, 320]),
+            (1.0, 0.0, 0.0, [224, 160, 448, 320]),
+            (3.0, 0.0, 0.0, [96, 32, 576, 448]),
+            (0.5, 0.05, 0.0, [288, 192, 416, 288]),
+            (0.5, 0.0, 0.25, [256, 160, 416, 288]),
+            (0.5, 0.0, 0.4, [256, 160, 416, 256]),
+            (0.5, -2.0, -1.0, [128, 256, 288, 352]),
+            (0.5, 4.5, 0.0, [544, 192, 640, 288]),
+            (0.5, 0.0, 3.5, [256, 0, 416, 64]),
+        ] {
+            assert_eq!(cleared(h, x, y), Some(to), "{h} at {x} {y}");
+        }
+        assert_eq!(cleared(0.5, 20.0, 0.0), None);
     }
 
     /// user-win98se.txt has 2.0 for both on a target of 640x480, where a

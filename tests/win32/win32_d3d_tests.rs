@@ -8137,6 +8137,64 @@ fn retained_user_visuals_are_called_in_turn_like_windows() {
     assert_eq!(area, expected, "{area:X?}");
 }
 
+/// Windows 98 SE, user-win98se.txt in fixtures/probe-d3drm-user: Render
+/// holds the device and the viewport while a user visual's function runs.
+/// One that gives the program's own references up gets a count of 1, the
+/// mesh after it is drawn, and the device is out of its scene afterwards. A
+/// Tick without a viewport gives 0 (ticks-win98se.txt).
+#[test]
+fn retained_user_visuals_can_give_up_the_viewport_like_windows() {
+    const VISUAL: u32 = 0x70;
+    const SEEN: u32 = 0x74;
+    const FUNCTION: u32 = 0x78;
+    const LEFT: u32 = 0x80;
+    let mut count = 0;
+    let (exe, base) = retained_program(|a, l, c| {
+        // int function(visual, arg, reason, device, viewport), in cdecl.
+        let mut function = a.create_label();
+        let mut after = a.create_label();
+        let mut yes = a.create_label();
+        a.jmp(after)?;
+        a.set_label(&mut function)?;
+        a.cmp(dword_ptr(esp + 12), 0)?;
+        a.je(yes)?;
+        for (i, argument) in [20, 16].into_iter().enumerate() {
+            a.mov(eax, dword_ptr(esp + argument))?;
+            a.push(eax)?;
+            a.mov(eax, dword_ptr(eax))?;
+            a.call(dword_ptr(eax + 4 * 2))?;
+            a.mov(dword_ptr(l.at(LEFT + 4 * i as u32)), eax)?;
+        }
+        a.set_label(&mut yes)?;
+        a.mov(eax, 1)?;
+        a.ret()?;
+        a.set_label(&mut after)?;
+        a.lea(esi, dword_ptr(function))?;
+        a.mov(dword_ptr(l.at(FUNCTION)), esi)?;
+
+        retained_scene(a, l, c)?;
+        c.com(a, l, RM_SCENE, 41, &[Arg::Val(RM_MESH)])?;
+        let args = [Arg::Val(FUNCTION), Arg::I(1), Arg::At(VISUAL)];
+        c.com(a, l, ROOT2, 22, &args)?;
+        for visual in [VISUAL, RM_MESH] {
+            c.com(a, l, RM_SCENE, 18, &[Arg::Val(visual)])?;
+        }
+        retained_lamp(a, l, c, 0)?;
+        retained_look(a, l, c, SEEN)?;
+        c.com(a, l, DEVICE, DEV2_BEGIN_SCENE, &[])?;
+        c.com(a, l, DEVICE, DEV2_END_SCENE, &[])?;
+        c.com(a, l, ROOT2, 34, &[Arg::I(1f32.to_bits())])?;
+        count = c.next;
+        Ok(())
+    });
+    let mut cpu = machine("retained_user_releases", exe);
+    run_until_done(&mut cpu, base);
+    let r = &results(&cpu, base, count)[10..];
+    assert!(r.iter().all(|&r| r == 0), "{r:X?}");
+    assert_eq!([0, 4].map(|i| peek(&cpu, base + LEFT + i)), [1, 1]);
+    assert_eq!(peek(&cpu, base + SEEN), 0xffff);
+}
+
 /// Windows 98 SE, changes-win98se.txt in fixtures/probe-d3drm-user: Render
 /// goes through a frame's visuals by their number, so the mesh after one
 /// that takes itself away isn't drawn in this Render, but it is in the next

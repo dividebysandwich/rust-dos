@@ -456,14 +456,11 @@ pub(in crate::win32) fn destroy(cpu: &mut Cpu, task: &mut Task, _: u32) -> Next 
     if let Some(block) = block {
         crate::win32::with_process(cpu, |p, bus| p.heap.free(&p.memory, bus, block));
     }
-    let made = super::scene::state(cpu, |s| {
+    super::scene::state(cpu, |s| {
         s.views.remove(&at);
         s.drawn.remove(&at);
-        s.immediate.remove(&at)
     });
-    if let Some(made) = made {
-        d3d::viewport::take_from_device(cpu, made);
-    }
+    drop_immediate(cpu, at);
     for i in 1..VIEWS {
         cpu.bus.guest_write_32(at + i * com::HEADER, 0);
     }
@@ -626,10 +623,11 @@ pub(super) fn configure(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     for (field, value) in [(X, x), (Y, y), (WIDTH, width), (HEIGHT, height)] {
         cpu.bus.guest_write_32(at + field, value);
     }
+    super::render::clear_all(cpu, at);
     Some(0)
 }
 
-/// ForceUpdate(x1, y1, x2, y2).
+/// ForceUpdate(x1, y1, x2, y2): the next Tick clears that part too.
 pub(super) fn force_update(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some((_, at)) = object(cpu, args[0]) else {
         return Some(D3DRMERR_BADVALUE);
@@ -643,6 +641,7 @@ pub(super) fn force_update(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if x1 > x2 || y1 > y2 || x2 > w || y2 > h {
         return Some(BAD_VALUE);
     }
+    super::render::touch(cpu, at, [x1, y1, x2, y2].map(|v| v as i32));
     Some(0)
 }
 
@@ -729,13 +728,30 @@ pub(super) fn immediate(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let made = match old.filter(|&old| d3d::viewport::is_on(cpu, old, view.device)) {
         Some(old) => old,
         None => {
+            // The call runs again after a missing page.
+            if cpu.bus.guest_faulted() {
+                return None;
+            }
+            drop_immediate(cpu, at);
             let made = d3d::viewport::add_to(cpu, view.device);
             d3d::viewport::set_area(cpu, made, view.area, view.most());
+            // The reference keeps its id from another object.
+            let held = ddraw::iface(cpu, made, ddraw::V_VIEWPORT1);
+            ddraw::add_ref(cpu, held);
             super::scene::state(cpu, |s| s.immediate.insert(at, made));
             made
         }
     };
     Some(ddraw::give(cpu, made, ddraw::V_VIEWPORT1, args[1]))
+}
+
+/// Take the immediate mode viewport of `at` from its device and give it up.
+fn drop_immediate(cpu: &mut Cpu, at: u32) {
+    if let Some(made) = super::scene::state(cpu, |s| s.immediate.remove(&at)) {
+        d3d::viewport::take_from_device(cpu, made);
+        let held = ddraw::iface(cpu, made, ddraw::V_VIEWPORT1);
+        ddraw::release(cpu, held);
+    }
 }
 
 /// A Render of the viewport `at` brings its immediate mode viewport up to
