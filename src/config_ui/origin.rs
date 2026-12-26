@@ -300,8 +300,13 @@ impl ConfigUi {
             .as_ref()
             .ok_or("No game's profile is running")?;
         let keys = item.keys();
-        if keys.iter().any(|key| layer.implied.contains(key)) {
-            return Err("windows=builtin in the game's profile sets this");
+        if let Some(key) = keys.iter().find(|key| layer.implied.contains(key)) {
+            return Err(match *key {
+                ("emulator", "builtin_windows") => {
+                    "windows=builtin in the game's profile sets this"
+                }
+                _ => "With the almanac's settings this is the default or the game's own",
+            });
         }
         let home = self.home.as_deref();
         let settings = config::with_keys_of(&self.settings, &layer.base, &keys, home);

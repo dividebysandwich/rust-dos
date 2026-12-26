@@ -23,6 +23,9 @@ pub trait Host {
     /// plays with the almanac's settings, saving leaves those out, but for
     /// what the player chose (`almanac::Run`).
     fn settings_chosen(&mut self, _keys: &[SettingKey]) {}
+    /// While a game plays, the next save names the settings `keys` in its
+    /// profile, with `default` where they are at it.
+    fn name_in_profile(&mut self, _keys: &[SettingKey]) {}
     /// Center the VR headset's view where the head is now, as
     /// Ctrl+Shift+Home does. Returns what to tell the user.
     fn center_vr(&mut self) -> Result<String, String> {

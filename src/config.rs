@@ -47,7 +47,7 @@ pub use rename::{rename_in_file, text_with_current_names, with_current_names};
 mod settings;
 mod types;
 
-pub use chosen::{Chosen, DEFAULT};
+pub use chosen::{Chosen, DEFAULT, chosen_values};
 pub(crate) use confine::{
     confine_but, drive_of_line, game_values, is_boot, resolved, with_whole_paths,
     without_game_keys, without_mounts,
@@ -59,9 +59,10 @@ pub use confine::{
 pub(crate) use edit::keep_package_almanac;
 pub use edit::{
     DriveChange, Saving, SettingKey, autoexec_lines, changed_keys, changed_values, complete_text,
-    load_autoexec,
-    on_its_line, replace_file, save, save_autoexec, save_gamepad, set_keys, update_profile,
+    load_autoexec, name_defaults, on_its_line, replace_file, save, save_autoexec, save_gamepad,
+    set_keys, update_profile,
     update_text, values_text, with_autoexec, with_entries, with_gamepad, with_keys_of,
+    with_named_defaults,
 };
 pub use own::{HostCode, host_access, host_code, host_code_notes, set_host_code};
 pub use parse::{MAX_MEMSIZE, MIN_MEMSIZE, parse, parse_memsize};

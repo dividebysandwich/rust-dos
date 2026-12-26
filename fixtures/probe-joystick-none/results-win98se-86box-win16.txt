@@ -1,0 +1,90 @@
+joyGetNumDevs: 16
+id 0: joyGetDevCaps 165, joyGetPos 165, joyGetThreshold 0, joySetThreshold 0, joySetCapture 165, joyReleaseCapture 0
+  JOYCAPS: as it was
+  JOYINFO: 7 bytes changed
+  threshold: 0=00 1=00
+id 1: joyGetDevCaps 165, joyGetPos 165, joyGetThreshold 0, joySetThreshold 0, joySetCapture 165, joyReleaseCapture 0
+  JOYCAPS: as it was
+  JOYINFO: 7 bytes changed
+  threshold: 0=00 1=00
+id 2: joyGetDevCaps 165, joyGetPos 165, joyGetThreshold 0, joySetThreshold 0, joySetCapture 165, joyReleaseCapture 0
+  JOYCAPS: as it was
+  JOYINFO: 7 bytes changed
+  threshold: 0=00 1=00
+id 3: joyGetDevCaps 165, joyGetPos 165, joyGetThreshold 0, joySetThreshold 0, joySetCapture 165, joyReleaseCapture 0
+  JOYCAPS: as it was
+  JOYINFO: 7 bytes changed
+  threshold: 0=00 1=00
+id 4: joyGetDevCaps 165, joyGetPos 165, joyGetThreshold 0, joySetThreshold 0, joySetCapture 165, joyReleaseCapture 0
+  JOYCAPS: as it was
+  JOYINFO: 7 bytes changed
+  threshold: 0=00 1=00
+id 5: joyGetDevCaps 165, joyGetPos 165, joyGetThreshold 0, joySetThreshold 0, joySetCapture 165, joyReleaseCapture 0
+  JOYCAPS: as it was
+  JOYINFO: 7 bytes changed
+  threshold: 0=00 1=00
+id 6: joyGetDevCaps 165, joyGetPos 165, joyGetThreshold 0, joySetThreshold 0, joySetCapture 165, joyReleaseCapture 0
+  JOYCAPS: as it was
+  JOYINFO: 7 bytes changed
+  threshold: 0=00 1=00
+id 7: joyGetDevCaps 165, joyGetPos 165, joyGetThreshold 0, joySetThreshold 0, joySetCapture 165, joyReleaseCapture 0
+  JOYCAPS: as it was
+  JOYINFO: 7 bytes changed
+  threshold: 0=00 1=00
+id 8: joyGetDevCaps 165, joyGetPos 165, joyGetThreshold 0, joySetThreshold 0, joySetCapture 165, joyReleaseCapture 0
+  JOYCAPS: as it was
+  JOYINFO: 7 bytes changed
+  threshold: 0=00 1=00
+id 9: joyGetDevCaps 165, joyGetPos 165, joyGetThreshold 0, joySetThreshold 0, joySetCapture 165, joyReleaseCapture 0
+  JOYCAPS: as it was
+  JOYINFO: 7 bytes changed
+  threshold: 0=00 1=00
+id 10: joyGetDevCaps 165, joyGetPos 165, joyGetThreshold 0, joySetThreshold 0, joySetCapture 165, joyReleaseCapture 0
+  JOYCAPS: as it was
+  JOYINFO: 7 bytes changed
+  threshold: 0=00 1=00
+id 11: joyGetDevCaps 165, joyGetPos 165, joyGetThreshold 0, joySetThreshold 0, joySetCapture 165, joyReleaseCapture 0
+  JOYCAPS: as it was
+  JOYINFO: 7 bytes changed
+  threshold: 0=00 1=00
+id 12: joyGetDevCaps 165, joyGetPos 165, joyGetThreshold 0, joySetThreshold 0, joySetCapture 165, joyReleaseCapture 0
+  JOYCAPS: as it was
+  JOYINFO: 7 bytes changed
+  threshold: 0=00 1=00
+id 13: joyGetDevCaps 165, joyGetPos 165, joyGetThreshold 0, joySetThreshold 0, joySetCapture 165, joyReleaseCapture 0
+  JOYCAPS: as it was
+  JOYINFO: 7 bytes changed
+  threshold: 0=00 1=00
+id 14: joyGetDevCaps 165, joyGetPos 165, joyGetThreshold 0, joySetThreshold 0, joySetCapture 165, joyReleaseCapture 0
+  JOYCAPS: as it was
+  JOYINFO: 7 bytes changed
+  threshold: 0=00 1=00
+id 15: joyGetDevCaps 165, joyGetPos 165, joyGetThreshold 0, joySetThreshold 0, joySetCapture 165, joyReleaseCapture 0
+  JOYCAPS: as it was
+  JOYINFO: 7 bytes changed
+  threshold: 0=00 1=00
+id 16: joyGetDevCaps 6, joyGetPos 6, joyGetThreshold 11, joySetThreshold 11, joySetCapture 11, joyReleaseCapture 11
+  JOYCAPS: as it was
+  JOYINFO: 0 bytes changed
+  threshold:
+id 17: joyGetDevCaps 6, joyGetPos 6, joyGetThreshold 11, joySetThreshold 11, joySetCapture 11, joyReleaseCapture 11
+  JOYCAPS: as it was
+  JOYINFO: 0 bytes changed
+  threshold:
+id 65534: joyGetDevCaps 6, joyGetPos 6, joyGetThreshold 11, joySetThreshold 11, joySetCapture 11, joyReleaseCapture 11
+  JOYCAPS: as it was
+  JOYINFO: 0 bytes changed
+  threshold:
+id 65535: joyGetDevCaps 0, joyGetPos 6, joyGetThreshold 11, joySetThreshold 11, joySetCapture 11, joyReleaseCapture 11
+  JOYCAPS: wMid 1, wPid 12, szPname "Microsoft PC-joystick driver", 54 bytes changed in all
+  JOYINFO: 0 bytes changed
+  threshold:
+id 0: null joyGetDevCaps 11, joyGetPos 11, joyGetThreshold 11, joySetCapture without a window 11, with a bad one 11
+  joyGetDevCaps with size 0 0 and 4 165, null with size 0 0
+id 15: null joyGetDevCaps 11, joyGetPos 11, joyGetThreshold 11, joySetCapture without a window 11, with a bad one 11
+  joyGetDevCaps with size 0 0 and 4 165, null with size 0 0
+id 16: null joyGetDevCaps 11, joyGetPos 11, joyGetThreshold 11, joySetCapture without a window 11, with a bad one 11
+  joyGetDevCaps with size 0 0 and 4 6, null with size 0 0
+id 65535: null joyGetDevCaps 11, joyGetPos 11, joyGetThreshold 11, joySetCapture without a window 11, with a bad one 11
+  joyGetDevCaps with size 0 0 and 4 0, null with size 0 0
+done

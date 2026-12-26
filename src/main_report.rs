@@ -122,7 +122,7 @@ fn send(args: &Args, report: ReportArgs) -> Result<(), String> {
     }
     // A CD drive's `-pregap unreadable` goes as `cd_pregap`.
     let settings = almanac::with_drives_pregap(&settings, drives.iter().map(|d| &d.opts));
-    let settings = almanac::report_settings(&settings, settings.memory_mb(), home.as_deref());
+    let settings = almanac::report_settings(&settings, home.as_deref());
     if report.dry_run {
         match &subject {
             Subject::Game { slug, version } => {
