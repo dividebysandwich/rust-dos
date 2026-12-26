@@ -218,7 +218,11 @@ fn program() -> Result<Vec<u8>, IcedError> {
     a.call(f("ExitProcess"))?;
 
     code.extend(a.assemble((BASE + entry) as u64)?);
-    b.section(".text", &code, pe::SCN_CODE | pe::SCN_EXECUTE | pe::SCN_READ);
+    b.section(
+        ".text",
+        &code,
+        pe::SCN_CODE | pe::SCN_EXECUTE | pe::SCN_READ,
+    );
     b.entry(entry);
     Ok(b.build())
 }
@@ -238,6 +242,14 @@ fn machine(test: &str, core: CoreMode) -> (Box<Cpu>, std::path::PathBuf) {
     (cpu, path)
 }
 
+/// Both machines charged each thread the same time and instructions, which
+/// `lockstep` doesn't compare: a switch in a call from a block counts the
+/// block's instructions before it (`dynrec::helpers::win32_call`).
+fn assert_same_thread_times(a: &mut Cpu, b: &mut Cpu) {
+    let times = [a, b].map(rust_dos::win32::thread_times);
+    assert_eq!(times[0], times[1], "the threads' times");
+}
+
 /// Batches of a length that isn't a round one end at every place of the
 /// calls sooner or later.
 #[test]
@@ -249,16 +261,20 @@ fn calls_from_translated_code_do_what_they_do_from_the_interpreter() {
     let mut ended = false;
     for _ in 0..400 {
         dyndiff::lockstep(&mut a, &mut b, 1, 1_237, |_, _| {}).unwrap_or_else(|e| panic!("{e}"));
+        assert_same_thread_times(&mut a, &mut b);
         ended = a.at_shell_prompt();
         if ended {
             break;
         }
     }
     while !ended {
-        dyndiff::lockstep(&mut a, &mut b, 10, 50_021, |_, _| {})
-            .unwrap_or_else(|e| panic!("{e}"));
+        dyndiff::lockstep(&mut a, &mut b, 10, 50_021, |_, _| {}).unwrap_or_else(|e| panic!("{e}"));
+        assert_same_thread_times(&mut a, &mut b);
         ended = a.at_shell_prompt();
-        assert!(a.bus.clock.now_ns() < 60_000_000_000, "the program doesn't end");
+        assert!(
+            a.bus.clock.now_ns() < 60_000_000_000,
+            "the program doesn't end"
+        );
     }
     crate::assert_ended_by_itself(&a);
     assert_eq!((a.errorlevel, b.errorlevel), (0x2A, 0x2A));
@@ -268,7 +284,12 @@ fn calls_from_translated_code_do_what_they_do_from_the_interpreter() {
     let all = b.bus.win32.calls;
     assert!(calls.win32 * 10 > all * 8, "{} of {all}", calls.win32);
     assert!(calls.win32_left > ROUNDS as u64, "{}", calls.win32_left);
-    assert!(calls.win32_left * 4 < calls.win32 * 3, "{} of {}", calls.win32_left, calls.win32);
+    assert!(
+        calls.win32_left * 4 < calls.win32 * 3,
+        "{} of {}",
+        calls.win32_left,
+        calls.win32
+    );
     drop((a, b));
     fs::remove_dir_all(a_path).unwrap();
     fs::remove_dir_all(b_path).unwrap();
