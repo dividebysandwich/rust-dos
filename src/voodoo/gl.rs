@@ -45,6 +45,7 @@ const LOAD_FRAG: &str = include_str!("gl/load.frag");
 
 mod reads;
 mod uniforms;
+mod variants;
 use reads::Reads;
 use uniforms::{Banshee, Blit2d, CopyQuad, FillQuad, LoadQuad, Quad, Triangle};
 
@@ -84,6 +85,20 @@ impl Limits {
         }
     }
 }
+
+/// The triangle program's attributes and their places.
+const TRIANGLE_ATTRIBUTES: [(u32, &str); 10] = [
+    (0, "a_pos"),
+    (1, "a_color"),
+    (2, "a_zw"),
+    (3, "a_tex0"),
+    (4, "a_tex1"),
+    (5, "a_lod"),
+    (6, "a_dx0"),
+    (7, "a_dy0"),
+    (8, "a_dx1"),
+    (9, "a_dy1"),
+];
 
 /// The card's depth functions as OpenGL's.
 const DEPTH_FUNCS: [u32; 8] =
@@ -745,6 +760,7 @@ pub struct VoodooGl {
     /// the pass, which a GPU that draws in tiles then stores and loads
     /// again.
     fetch: Option<Program<Triangle>>,
+    variants: Option<variants::Variants>,
     pixels: Program<Quad>,
     depth_program: Program<Quad>,
     clut_program: Program<Quad>,
@@ -838,18 +854,7 @@ impl VoodooGl {
         anisotropy: u32,
         limits: Limits,
     ) -> Result<Self, String> {
-        let attributes = [
-            (0, "a_pos"),
-            (1, "a_color"),
-            (2, "a_zw"),
-            (3, "a_tex0"),
-            (4, "a_tex1"),
-            (5, "a_lod"),
-            (6, "a_dx0"),
-            (7, "a_dy0"),
-            (8, "a_dx1"),
-            (9, "a_dy1"),
-        ];
+        let attributes = TRIANGLE_ATTRIBUTES;
         let triangle: Program<Triangle> =
             compile(gl, glsl, "3dfx", TRIANGLE_VERT, TRIANGLE_FRAG, &attributes)?;
         let fill_program: Program<FillQuad> = compile(gl, glsl, "3dfx", QUAD_VERT, FILL_FRAG, &[])?;
@@ -896,7 +901,8 @@ impl VoodooGl {
         } else {
             None
         };
-        let fetch = match fetch(gl, glsl).filter(|_| samples == 1 && !limits.no_fetch) {
+        let fetch_lines = fetch(gl, glsl).filter(|_| samples == 1 && !limits.no_fetch);
+        let fetch = match fetch_lines {
             Some((extension, define)) => {
                 let fragment = format!("{define}{TRIANGLE_FRAG}");
                 let extensions = ("", extension);
@@ -1006,6 +1012,7 @@ impl VoodooGl {
                 triangle,
                 per_sample,
                 fetch,
+                variants: variants::Variants::new(glsl, fetch_lines),
                 pixels,
                 depth_program,
                 clut_program,
@@ -1093,6 +1100,9 @@ impl VoodooGl {
             }
             gl.delete_texture(self.staging_texture);
             gl.delete_texture(self.lut);
+            if let Some(v) = &mut self.variants {
+                v.delete(gl);
+            }
             for p in [self.per_sample.take(), self.fetch.take()]
                 .into_iter()
                 .flatten()
@@ -1933,6 +1943,36 @@ impl VoodooGl {
             (Some(p), None) if per_sample => p,
             _ => &self.triangle,
         };
+        let mut p = p;
+        if !per_sample && !constant_depth && let Some(variants) = &mut self.variants {
+            let mut units = 0;
+            let mut tmode = [0; 2];
+            for (unit, t) in s.tmu.iter().enumerate() {
+                if let Some(t) = t.as_ref().filter(|t| self.textures.contains_key(&t.texture)) {
+                    units |= 1 << unit;
+                    tmode[unit] = t.mode;
+                }
+            }
+            if s.send_config.is_some() && units & 1 != 0 {
+                units |= 4;
+            }
+            let key = variants::key(
+                s.fbz_color_path,
+                s.fbz_mode,
+                s.alpha_mode,
+                s.fog_mode,
+                tmode,
+                units,
+                self.texture_anisotropy.is_some(),
+                self.dither,
+                if card_blend { 1 + has_alpha as u32 } else { 0 },
+            );
+            variants.make(gl, key, fetch.is_some(), &TRIANGLE_ATTRIBUTES);
+            if let Some(v) = self.variants.as_ref().and_then(|v| v.program(&key)) {
+                p = v;
+            }
+        }
+        let p = p;
         // SAFETY: see `VoodooGl`.
         unsafe {
             gl.bind_framebuffer(glow::FRAMEBUFFER, Some(target.draw_fbo()));
@@ -1977,6 +2017,7 @@ impl VoodooGl {
                 (&p.uniforms.u_fbzcp, s.fbz_color_path),
                 (&p.uniforms.u_fbz, s.fbz_mode),
                 (&p.uniforms.u_alpha, s.alpha_mode),
+                (&p.uniforms.u_alpha_ref, s.alpha_mode >> 24),
                 (&p.uniforms.u_fog, s.fog_mode),
                 (&p.uniforms.u_color0, s.color0),
                 (&p.uniforms.u_color1, s.color1),
