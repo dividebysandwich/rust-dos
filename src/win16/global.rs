@@ -56,19 +56,16 @@ pub struct Arena {
     /// Which resource this block holds and how many loads still refer
     /// to it. Ordinary global blocks have no record.
     pub resource: Since<{ resource::REFS_SAVED }, Option<resource::Block>>,
-    /// Whether FarSetOwner gave it to a task's database (what
-    /// GetCurrentTask gives) rather than its PDB. `owner` is the task's
-    /// handle for the blocks the task allocates too, which are its PDB's
-    /// on Windows. Such a block isn't GF_PDB_OWNER and stays when the
-    /// task ends (`free_task_owned`), with the handle as its owner. The
-    /// LDT gives that selector out again soon, so a later task's PDB or a
-    /// module can have it: the block isn't theirs.
-    pub database_owned: Since<{ DATABASE_OWNED_SAVED }, bool>,
+    /// Whether `owner` is a word that FarSetOwner was given, the owner as
+    /// Windows has it. For a block that a task allocated `owner` is the
+    /// task's handle, where Windows has its PDB (`owner_word`).
+    pub owner_given: Since<{ OWNER_GIVEN_SAVED }, bool>,
 }
 
-/// The W32 version that saves `Arena::database_owned`. The bits of WinG's
-/// bitmaps belong to nothing from it on (`mend_wing_owners`).
-pub const DATABASE_OWNED_SAVED: u16 = 252;
+/// The W32 version that saves `Arena::owner_given`. The selectors of
+/// WinG's bitmaps aren't blocks of the heap from it on
+/// (`mend_wing_blocks`).
+pub const OWNER_GIVEN_SAVED: u16 = 252;
 
 /// The selector of a handle: a moveable block's handle is its selector
 /// less one.
@@ -170,7 +167,7 @@ pub fn create_block(
             selectors: count,
             fixed_memory,
             resource: Default::default(),
-            database_owned: Default::default(),
+            owner_given: Default::default(),
         },
     );
     super::thhook::note(cpu, ldt::index(sel));
@@ -254,8 +251,6 @@ pub fn free(cpu: &mut Cpu, handle: u16) -> bool {
     state.arena.remove(&ldt::index(sel));
     super::shapes::freed(state, sel);
     state.ldt.free(sel, a.selectors);
-    // Drop any WinG bitmap mapping whose selector is being freed.
-    state.wing_bitmaps.retain(|b| (b.1 >> 16) as u16 != sel);
     if let Some(block) = a.resource.0 {
         resource::rebind(state, block.origin().0, a.handle, None);
     }
@@ -529,21 +524,32 @@ pub fn handle_of(cpu: &Cpu, sel: u16) -> u16 {
     arena(&cpu.bus.win32.win16, sel).map_or(0, |a| a.handle)
 }
 
-/// Free the blocks `owner` owns, as a module's end and GlobalFreeAll do:
-/// those given to a task's database only while a task has that handle
-/// (`Arena::database_owned`).
-pub fn free_owned(cpu: &mut Cpu, owner: u16) {
-    if owner == 0 {
-        return;
+/// The word that Windows has as the owner of `a`: a live task's PDB for
+/// the blocks the task allocated, whose `Arena::owner` is its handle.
+fn owner_word(state: &State, a: &Arena) -> u16 {
+    if *a.owner_given {
+        return a.owner;
     }
-    let database = super::live_task(&cpu.bus.win32.win16, owner).is_some();
-    let handles: Vec<u16> = cpu
-        .bus
-        .win32
-        .win16
+    super::live_task(state, a.owner).map_or(a.owner, |t| state.tasks[t].psp)
+}
+
+/// Free the blocks whose owner is the word `owner`, as a module's end and
+/// GlobalFreeAll do. Whatever has that selector now, it is only the word
+/// that counts: a block given to the database of a task that has ended
+/// goes too (fixtures/probe-win16-task-psp).
+pub fn free_owned(cpu: &mut Cpu, owner: u16) {
+    if owner != 0 {
+        free_where(cpu, |state, a| owner_word(state, a) == owner);
+    }
+}
+
+/// Free the blocks that `which` picks.
+fn free_where(cpu: &mut Cpu, which: impl Fn(&State, &Arena) -> bool) {
+    let state = &cpu.bus.win32.win16;
+    let handles: Vec<u16> = state
         .arena
         .values()
-        .filter(|a| a.size != 0 && a.owner == owner && (database || !*a.database_owned))
+        .filter(|a| a.size != 0 && which(state, a))
         .map(|a| a.handle)
         .collect();
     for h in handles {
@@ -553,42 +559,26 @@ pub fn free_owned(cpu: &mut Cpu, owner: u16) {
 
 /// FarSetOwner(handle, owner).
 pub fn give(cpu: &mut Cpu, handle: u16, owner: u16) {
-    let database = super::live_task(&cpu.bus.win32.win16, owner).is_some();
     if let Some(a) = arena_mut(&mut cpu.bus.win32.win16, handle) {
         a.owner = owner;
-        *a.database_owned = database;
+        *a.owner_given = true;
     }
 }
 
 /// Free the blocks of the ending task whose database is `tdb` and whose
 /// PDB is `psp`: those it allocated and those FarSetOwner gave its PDB.
 /// One that FarSetOwner gave its database stays allocated, as on Windows
-/// 98 SE (`h_task` in fixtures/probe-win16-task-psp), and so does an
-/// ended task's whose database had a selector that this task has now.
+/// 98 SE (fixtures/probe-win16-task-psp).
 pub fn free_task_owned(cpu: &mut Cpu, tdb: u16, psp: u16) {
-    let handles: Vec<u16> = cpu
-        .bus
-        .win32
-        .win16
-        .arena
-        .values()
-        .filter(|a| a.size != 0 && !*a.database_owned && (a.owner == tdb || a.owner == psp))
-        .map(|a| a.handle)
-        .collect();
-    for h in handles {
-        free(cpu, h);
-    }
+    free_where(cpu, |_, a| a.owner == psp || a.owner == tdb && !*a.owner_given);
 }
 
-/// The bits of WinG's bitmaps had the task's PDB as their owner in the
-/// states saved before version `DATABASE_OWNED_SAVED`. The end of a task
-/// frees what its PDB owns, and these stay until DeleteObject.
-pub(crate) fn mend_wing_owners(state: &mut State) {
-    for i in 0..state.wing_bitmaps.len() {
-        let sel = (state.wing_bitmaps[i].1 >> 16) as u16;
-        if let Some(a) = arena_mut(state, sel) {
-            a.owner = 0;
-        }
+/// The selectors of WinG's bitmaps were blocks of the heap, the task's
+/// PDB's, in the states saved before version `OWNER_GIVEN_SAVED`. They
+/// aren't in the heap now (`misc::wing_bits`).
+pub(crate) fn mend_wing_blocks(state: &mut State) {
+    for &(_, bits) in &state.wing_bitmaps {
+        state.arena.remove(&ldt::index((bits >> 16) as u16));
     }
 }
 
@@ -709,13 +699,13 @@ pub fn heap_places(cpu: &Cpu) -> Vec<HeapPlace> {
 fn describe(cpu: &Cpu, a: &Arena) -> HeapItem {
     let state = &cpu.bus.win32.win16;
     let sel = handle_to_sel(a.handle);
-    // A task's block may have its PSP as the owner (those FarSetOwner gave
-    // to GetCurrentPDB's answer); TOOLHELP gives the task for both. An
-    // ended task's were freed and may be another's now. A task database's
-    // block has the database as its owner, also after the task ended.
-    let task = state.tasks.iter().find(|t| {
-        !*a.database_owned && t.exit_code.is_none() && (t.handle == a.owner || t.psp == a.owner)
-    });
+    // TOOLHELP gives the task for the blocks its PDB owns, whatever the
+    // low bits of the word are (fixtures/probe-win16-task-psp).
+    let word = owner_word(state, a);
+    let task = state
+        .tasks
+        .iter()
+        .find(|t| t.exit_code.is_none() && word != 0 && t.psp | 3 == word | 3);
     let (kind, data) = kind_of(cpu, a);
     HeapItem {
         address: a.base,
@@ -723,7 +713,7 @@ fn describe(cpu: &Cpu, a: &Arena) -> HeapItem {
         handle: a.handle,
         lock: a.lock as u16,
         page_lock: a.page_lock as u16,
-        owner: task.map_or(a.owner, |t| t.handle),
+        owner: task.map_or(word, |t| t.handle),
         pdb_owner: task.is_some(),
         flags: a.flags,
         heap_present: state.local_heaps.iter().any(|h| h.sel | 3 == sel | 3),
@@ -801,7 +791,7 @@ crate::state_fields!(Arena {
     selectors,
     fixed_memory,
     resource,
-    database_owned
+    owner_given
 });
 
 #[cfg(test)]
@@ -810,13 +800,13 @@ mod tests {
     use crate::win16::Task16;
     use crate::win16::flat::tests::alias_machine;
 
-    /// A block FarSetOwner gave to a task's database stays once the task
-    /// has ended, also when something else has the database's selector: as
-    /// a later task whose PDB has it ends, and as a module whose database
-    /// has it is unloaded. TOOLHELP keeps giving the ended task as the
-    /// block's owner.
+    /// The owner of a block is the word FarSetOwner was given, or the PDB
+    /// of the task that allocated it, whatever has that selector later:
+    /// a block given to a task's database outlives the task, and goes with
+    /// GlobalFreeAll of that word, a later task whose PDB has it, or a
+    /// module whose database has it (fixtures/probe-win16-task-psp).
     #[test]
-    fn a_task_databases_block_isnt_the_next_owners_of_its_selector() {
+    fn a_blocks_owner_is_the_word_it_was_given() {
         // Selectors past those the blocks below get.
         const DATABASE: u16 = 0x1007;
         const PDB: u16 = 0x100F;
@@ -827,40 +817,46 @@ mod tests {
             create_block(cpu, GMEM_FIXED, 0x1_0000, 1024, owner, false, true).unwrap()
         };
         let shown = |cpu: &Cpu, h| heap_item(cpu, h).map(|i| (i.owner, i.pdb_owner));
-        cpu.bus.win32.win16.tasks = vec![Task16 {
-            handle: DATABASE,
-            psp: PDB,
-            ..Task16::default()
-        }];
+        let task = |handle, psp| Task16 { handle, psp, ..Task16::default() };
+
+        cpu.bus.win32.win16.tasks = vec![task(DATABASE, PDB)];
+        let plain = block(cpu, DATABASE);
+        let to_pdb = block(cpu, DATABASE);
+        give(cpu, to_pdb, PDB);
         let given = block(cpu, DATABASE);
         give(cpu, given, DATABASE);
+        for h in [plain, to_pdb] {
+            assert_eq!(shown(cpu, h), Some((DATABASE, true)));
+        }
         assert_eq!(shown(cpu, given), Some((DATABASE, false)));
+        // GlobalFreeAll of the PDB: what the task allocated goes too.
+        free_owned(cpu, PDB);
+        assert_eq!([plain, to_pdb].map(|h| shown(cpu, h)), [None, None]);
+        assert_eq!(shown(cpu, given), Some((DATABASE, false)));
+
         cpu.bus.win32.win16.tasks[0].exit_code = Some(0);
         free_task_owned(cpu, DATABASE, PDB);
         assert_eq!(shown(cpu, given), Some((DATABASE, false)));
 
-        // A later task, whose PDB has the selector.
-        cpu.bus.win32.win16.tasks.push(Task16 {
-            handle: LATER,
-            psp: DATABASE,
-            ..Task16::default()
-        });
-        let own = block(cpu, LATER);
-        let to_pdb = block(cpu, LATER);
-        give(cpu, to_pdb, DATABASE);
-        assert_eq!(shown(cpu, own), Some((LATER, true)));
-        assert_eq!(shown(cpu, to_pdb), Some((LATER, true)));
-        assert_eq!(shown(cpu, given), Some((DATABASE, false)));
+        // A later task with the database's selector for its own database.
+        cpu.bus.win32.win16.tasks.push(task(DATABASE, LATER));
+        let own = block(cpu, DATABASE);
         cpu.bus.win32.win16.tasks[1].exit_code = Some(0);
-        free_task_owned(cpu, LATER, DATABASE);
+        free_task_owned(cpu, DATABASE, LATER);
         assert_eq!(shown(cpu, own), None);
-        assert_eq!(shown(cpu, to_pdb), None);
         assert_eq!(shown(cpu, given), Some((DATABASE, false)));
 
-        // A module, whose database has it.
-        let segment = block(cpu, DATABASE);
+        // One whose PDB has it.
+        cpu.bus.win32.win16.tasks.push(task(LATER, DATABASE));
+        assert_eq!(shown(cpu, given), Some((LATER, true)));
+        cpu.bus.win32.win16.tasks[2].exit_code = Some(0);
+        free_task_owned(cpu, LATER, DATABASE);
+        assert_eq!(shown(cpu, given), None);
+
+        // GlobalFreeAll of the word, or a module's end, when no task has it.
+        let given = block(cpu, LATER);
+        give(cpu, given, DATABASE);
         free_owned(cpu, DATABASE);
-        assert_eq!(shown(cpu, segment), None);
-        assert_eq!(shown(cpu, given), Some((DATABASE, false)));
+        assert_eq!(shown(cpu, given), None);
     }
 }

@@ -342,12 +342,11 @@ fn wing_get_dib_pointer_writes_the_header() {
     assert_eq!(exit, 1, "{log}");
 }
 
-/// On Windows 98 SE (fixtures/probe-win16-task-psp), an undeleted WinG
-/// bitmap and its bits selector stay alive across non-last child task exit
-/// (surviving 16 dummy GlobalAlloc claims with intact pixels). DeleteObject
-/// then returns 1 and makes GetObject return 0; freeing the selector on
-/// DeleteObject and returning 0 from WinGGetDIBPointer follow #5261's safe
-/// behaviour in rust-dos.
+/// On Windows 98 SE (fixtures/probe-win16-task-psp), a WinG bitmap that a
+/// task didn't delete keeps its selector and its pixels after the task
+/// ends, and 16 GlobalAllocs don't get the selector. It isn't a block of
+/// the global heap. DeleteObject frees it. That WinGGetDIBPointer then
+/// gives 0 is rust-dos's own choice (`wing_bits`).
 #[test]
 fn a_task_s_end_keeps_an_undeleted_wing_bitmap_selector_until_delete() {
     const GLOBAL_SIZE: u16 = 20;
@@ -483,11 +482,7 @@ fn a_task_s_end_keeps_an_undeleted_wing_bitmap_selector_until_delete() {
     code.emit(&[0x8E, 0xC2]) // mov es,dx
         .emit(&[0x26, 0x81, 0x3E, 0x00, 0x00, 0xA5, 0x5A]); // cmp word es:[0],5AA5h
     or_fail(&mut code, 12);
-    // 4. DeleteObject frees the selector and invalidates WinGGetDIBPointer.
-    code.emit(&[0xFF, 0x36, lo(HBM), hi(HBM)]); // push word [HBM]
-    code.call("GDI", DELETE_OBJECT);
-    code.emit(&[0x0B, 0xC0, 0x75, 0x06]) // or ax,ax; jne over fail 13
-        .emit(&[0xB0, 13, 0xB4, 0x4C, 0xCD, 0x21]);
+    // 4. The selector isn't a block of the global heap.
     code.emit(&[0xFF, 0x36, lo(SEL), hi(SEL)]); // push word [SEL]
     code.call("KERNEL", GLOBAL_SIZE);
     code.emit(&[0x0B, 0xC2]); // or ax,dx
@@ -496,6 +491,14 @@ fn a_task_s_end_keeps_an_undeleted_wing_bitmap_selector_until_delete() {
     code.call("KERNEL", GLOBAL_HANDLE);
     code.emit(&[0x0B, 0xC2]); // or ax,dx
     or_fail(&mut code, 15);
+    // 5. DeleteObject frees the selector and invalidates WinGGetDIBPointer.
+    code.emit(&[0xFF, 0x36, lo(HBM), hi(HBM)]); // push word [HBM]
+    code.call("GDI", DELETE_OBJECT);
+    code.emit(&[0x0B, 0xC0, 0x75, 0x06]) // or ax,ax; jne over fail 13
+        .emit(&[0xB0, 13, 0xB4, 0x4C, 0xCD, 0x21]);
+    code.emit(&[0x0F, 0x00, 0x26, lo(SEL), hi(SEL)]) // verr [SEL]
+        .emit(&[0x75, 0x06]) // jne over fail 17
+        .emit(&[0xB0, 17, 0xB4, 0x4C, 0xCD, 0x21]);
     code.emit(&[0xFF, 0x36, lo(HBM), hi(HBM)]).push(0).push(0);
     code.call("WING", WING_GET_DIB_POINTER);
     code.emit(&[0x0B, 0xC2]); // or ax,dx
@@ -519,11 +522,11 @@ fn a_task_s_end_keeps_an_undeleted_wing_bitmap_selector_until_delete() {
     );
 }
 
-/// On Windows 98 SE (fixtures/probe-win16-task-psp), when the child exits
-/// and WING.DLL unloads (parent does not import WING), an undeleted WinG
-/// bitmap's selector stays valid and readable (surviving 16 dummy
-/// GlobalAlloc claims with intact DE AD BE EF pixels) until DeleteObject
-/// frees it (#5261).
+/// A WinG bitmap that a task didn't delete keeps its selector and its
+/// pixels until DeleteObject, when the task's end unloads WING.DLL too:
+/// here nothing else has it loaded. On Windows 98 SE
+/// (fixtures/probe-win16-task-psp) they stay after the task ended and the
+/// parent then unloaded WING.DLL.
 #[test]
 fn wing_unload_keeps_an_undeleted_wing_bitmap_selector_until_delete() {
     const GLOBAL_SIZE: u16 = 20;
@@ -670,10 +673,7 @@ fn wing_unload_keeps_an_undeleted_wing_bitmap_selector_until_delete() {
     or_fail(&mut code, 11);
     code.emit(&[0x26, 0x81, 0x3E, 0x02, 0x00, 0xBE, 0xEF]);
     or_fail(&mut code, 12);
-    // DeleteObject frees the selector.
-    code.emit(&[0xFF, 0x36, lo(HBM), hi(HBM)])
-        .call("GDI", DELETE_OBJECT);
-    code.emit(&[0x0B, 0xC0, 0x75, 0x06, 0xB0, 13, 0xB4, 0x4C, 0xCD, 0x21]);
+    // The selector isn't a block of the global heap.
     code.emit(&[0xFF, 0x36, lo(SEL), hi(SEL)])
         .call("KERNEL", GLOBAL_SIZE);
     code.emit(&[0x0B, 0xC2]);
@@ -682,6 +682,13 @@ fn wing_unload_keeps_an_undeleted_wing_bitmap_selector_until_delete() {
         .call("KERNEL", GLOBAL_HANDLE);
     code.emit(&[0x0B, 0xC2]);
     or_fail(&mut code, 15);
+    // DeleteObject frees the selector.
+    code.emit(&[0xFF, 0x36, lo(HBM), hi(HBM)])
+        .call("GDI", DELETE_OBJECT);
+    code.emit(&[0x0B, 0xC0, 0x75, 0x06, 0xB0, 13, 0xB4, 0x4C, 0xCD, 0x21]);
+    code.emit(&[0x0F, 0x00, 0x26, lo(SEL), hi(SEL)]) // verr [SEL]
+        .emit(&[0x75, 0x06]) // jne over fail 17
+        .emit(&[0xB0, 17, 0xB4, 0x4C, 0xCD, 0x21]);
     code.emit(&[0xB0, 0x01]).exit_al();
     let child_path = code.here();
     code.emit(b"C:\\CHILD.EXE\0");

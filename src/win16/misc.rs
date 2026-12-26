@@ -7,6 +7,7 @@
 
 use super::builtin::{Def, register, rust, win32};
 use super::global::{HeapItem, HeapPlace};
+use super::ldt;
 use super::lz;
 use super::mcidrv;
 use super::notify;
@@ -3052,17 +3053,16 @@ pub(super) fn wing_bits(cpu: &mut Cpu, bitmap: u32) -> u32 {
         // none, but a state saved before it did can hold one.
         cpu.bus.win32.win16.wing_bitmaps.retain(|x| *x != b);
     }
-    // On Windows 98 SE (fixtures/probe-win16-task-psp), an undeleted
-    // WinG DIB section and its bits selector stay alive outside the
-    // KERNEL global arena across child task exit and after
-    // FreeLibrary(wing) (pad2_alloc_postwing: hit_wsel2=0, GetObject,
-    // GetDIBits, and direct DE AD BE EF readback all matched). Give the
-    // block owner 0 rather than task.psp or WING's module handle;
-    // DeleteObject (`bitmap_freed`, #5261) frees it.
-    let Some(block) = super::global::create_block(cpu, 0, bits, size, 0, false, true) else {
+    // The selectors aren't a block of the global heap: GlobalSize and
+    // TOOLHELP don't find them on Windows 98 SE, and neither the end of
+    // the task nor WING.DLL's unloading frees them
+    // (fixtures/probe-win16-task-psp).
+    let Some(sel) = cpu.bus.win32.win16.ldt.alloc(ldt::tiles(size)) else {
         return 0;
     };
-    let segptr = u32::from(super::global::handle_to_sel(block)) << 16;
+    let system = super::win16(cpu).system;
+    ldt::set_block(cpu, system, sel, bits, size, ldt::ACCESS_DATA, false);
+    let segptr = u32::from(sel) << 16;
     cpu.bus.win32.win16.wing_bitmaps.push((bitmap, segptr));
     segptr
 }
@@ -3078,7 +3078,7 @@ pub(crate) fn bitmap_freed(cpu: &mut Cpu, handle: u32) {
     };
     let (_, bits) = made.remove(i);
     if super::win16_ref(cpu).is_some() {
-        super::global::free(cpu, (bits >> 16) as u16);
+        super::dpmi::free_run(cpu, (bits >> 16) as u16);
     }
 }
 

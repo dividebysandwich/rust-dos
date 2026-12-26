@@ -780,7 +780,7 @@ pub(super) fn set_owner(cpu: &mut Cpu, handle: u16, owner: u16) {
     let sel = global::handle_to_sel(handle);
     if let Some(a) = cpu.bus.win32.win16.arena.get_mut(&ldt::index(sel)) {
         a.owner = owner;
-        *a.database_owned = false;
+        *a.owner_given = false;
     }
 }
 

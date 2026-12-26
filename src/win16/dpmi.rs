@@ -153,7 +153,11 @@ pub fn free_selector(cpu: &mut Cpu, sel: u16) -> bool {
     super::flat::unbase(cpu, sel);
     let system = system(cpu);
     ldt::write(cpu, system, sel, 0);
-    cpu.bus.win32.win16.ldt.free(sel, 1);
+    let state = &mut cpu.bus.win32.win16;
+    state.ldt.free(sel, 1);
+    // A WinG bitmap whose selector the program freed: DeleteObject mustn't
+    // free it again, when it can be another's.
+    state.wing_bitmaps.retain(|b| (b.1 >> 16) as u16 | 3 != sel | 3);
     true
 }
 

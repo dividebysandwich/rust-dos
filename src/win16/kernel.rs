@@ -813,9 +813,11 @@ fn get_free_space(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(free_space(cpu))
 }
 
+/// GlobalFreeAll(owner): the blocks with that owner go, the running task's
+/// PDB's with 0 (fixtures/probe-win16-task-psp).
 fn global_free_all(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let owner = if args[0] == 0 {
-        current_handle(cpu)
+        super::current_task(cpu).map_or(0, |t| cpu.bus.win32.win16.tasks[t].psp)
     } else {
         args[0] as u16
     };
@@ -1613,9 +1615,9 @@ fn switch_stack_back(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 
 // Modules.
 
-/// FarSetOwner(block, owner): the block is the owner's, a PDB's, a task
-/// database's or a module's. It goes with a PDB's task or a module, and
-/// stays when a task ends whose database it was given to
+/// FarSetOwner(block, owner): the block's owner is the word `owner`, a
+/// PDB, a task's database or a module. It goes with a PDB's task or a
+/// module, and stays when a task ends whose database it was given to
 /// (fixtures/probe-win16-task-psp).
 fn far_set_owner(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     global::give(cpu, args[0] as u16, args[1] as u16);

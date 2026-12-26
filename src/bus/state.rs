@@ -186,8 +186,8 @@ const WIN32_VERSION: u16 = 252;
 /// (`user32::input::FRONTS_SAVED`).
 /// The memory of the cursors that Win16 programs locked is missing through
 /// 250 (`win16::shapes::SHAPES_SAVED`).
-/// Which blocks FarSetOwner gave to a task's database is missing through
-/// 251 (`win16::global::DATABASE_OWNED_SAVED`).
+/// Which blocks have an owner that FarSetOwner gave them is missing
+/// through 251 (`win16::global::OWNER_GIVEN_SAVED`).
 /// A state saved before 136 holds the built-in Windows' stubs in RAM
 /// with traps of 16-bit ids (`FE 3E lo hi`), which this one reads as
 /// 24-bit ones (`win32::trap`): the program would call other functions
@@ -1425,8 +1425,8 @@ impl Bus {
         if w32_version.is_some_and(|version| version < crate::win16::resource::REFS_SAVED) {
             crate::win16::resource::restore_legacy(&mut self.win32.win16);
         }
-        if w32_version.is_some_and(|v| v < crate::win16::global::DATABASE_OWNED_SAVED) {
-            crate::win16::global::mend_wing_owners(&mut self.win32.win16);
+        if w32_version.is_some_and(|v| v < crate::win16::global::OWNER_GIVEN_SAVED) {
+            crate::win16::global::mend_wing_blocks(&mut self.win32.win16);
         }
         crate::win32::user32::input::mend_cursor_count(&mut self.win32);
         crate::win32::user32::controls::button::mend_extra_state(&mut self.win32);
@@ -1796,7 +1796,7 @@ mod tests {
         (249, 0xA8FA_8E9A_1395_1740), // when a window timer's seen message is new again
         (250, 0xF7C2_B0ED_08EA_9A2E), // the window that was active before
         (251, 0x8E1F_5527_20A8_8031), // the memory of Win16's cursors
-        (252, 0xAF1C_C086_9922_70EA), // blocks FarSetOwner gave a task's database
+        (252, 0xA77B_FE17_478D_034E), // the owners FarSetOwner gave blocks
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.
