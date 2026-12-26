@@ -42,7 +42,7 @@ Recognition" on. The disc's readme names no later patch.
 
 ### Results
 
-A quick build of 190e4a18a. With #5404 and without #5407 only the last
+A quick build of c4485b223. With #5404 and without #5407 only the last
 picture differs: `23338788d9c41d0f022008d89a5f6964`, the Manager.
 
 | Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers | Audio peak |
@@ -55,7 +55,7 @@ picture differs: `23338788d9c41d0f022008d89a5f6964`, the Manager.
 | menu+1000 | 22150000003 | 2321278571 | `db0a4455d2f98ee8b68c027ac071bb5d` | `c036f0aa782bf0692ae8ea89f2d05184` | 9479 |
 | menu+2000 | 23150000003 | 2471114783 | `2bdbdd53158aebb55c0ab7b45984fee7` | `f9a5a12470caa32140ae0ac5d55afad4` | 19247 |
 | menu+7000 | 28150000003 | 3220554758 | `cd0411daa7d5da0c1f5dea849da8c752` | `620ef5263775b9b2b3595090b9c068de` | 2568 |
-| menu+12000 | 33150000003 | 3968950199 | `2bdbdd53158aebb55c0ab7b45984fee7` | `0ac590a6ff6eeca391b7802d5c907070` | 22306 |
+| menu+12000 | 33150000003 | 3968950202 | `2bdbdd53158aebb55c0ab7b45984fee7` | `0ac590a6ff6eeca391b7802d5c907070` | 22306 |
 
 | Wait | Event | Emulated time (ns) | Instructions | Waited (ms) |
 |---|---|---|---|---|
