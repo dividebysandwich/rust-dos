@@ -4015,9 +4015,9 @@ fn a_bias_by_the_slope_agrees() {
 /// distances and the sizes are those of a game's (Giants: Citizen Kabuto):
 /// the near plane is 1 from the eye, the far one 12,000, and the ground 10
 /// below it, thousands from the world's origin. There the corners' rounding
-/// to a part of a pixel is worth many steps of depth. Some of the ground's
-/// triangles go past the near plane, for which a host without a depth clamp
-/// has a shader that writes the depth.
+/// to a part of a pixel is worth many steps of depth. The marks nearest the
+/// eye go past the near plane, for which a host without a depth clamp has a
+/// shader that writes the depth.
 #[test]
 #[ignore = "requires a desktop OpenGL context"]
 fn marks_on_the_ground_are_seen_whole() {
@@ -4097,7 +4097,8 @@ fn marks_on_the_ground_are_seen_whole() {
         if host {
             let counts = &rig.card.describe(Rig::live())["host"]["counts"];
             assert_eq!(counts["transformed_runs"], 2, "{counts}");
-            if counts["gles"]["clamp_and_clip"] == false {
+            // The ground has no bias, and the whole depth range.
+            if bias != 0 && counts["gles"]["clamp_and_clip"] == false {
                 assert_ne!(counts["gles"]["edge_runs"], 0, "{counts}");
             }
         }
