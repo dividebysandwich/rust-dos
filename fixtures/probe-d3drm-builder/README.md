@@ -225,7 +225,8 @@ Faces (`faces.c`):
 ## What rust-dos does differently
 
 On the built-in Windows `builder.exe`, `unlit.exe`, `again.exe`, `odd.exe`,
-`modes.exe`, `keeps.exe` and `flags.exe` give the same logs but for these:
+`modes.exe`, `keeps.exe`, `flags.exe` and `faces.exe` give the same logs but
+for these:
 
 - The texture function finds 0 in its output, where Windows leaves what
   was on its stack, 1 here. Both ignore it when the function fails.
@@ -251,6 +252,9 @@ On the built-in Windows `builder.exe`, `unlit.exe`, `again.exe`, `odd.exe`,
   its lower corner is 1e30 and its upper one -1e30.
 - GetVertexIndex and GetTextureCoordinateIndex give the number of the corner
   in a face without a builder.
+- A face whose builder is gone gives the direction of its first three
+  corners. On Windows it keeps the one it had in the builder ("after the
+  builder" in `faces.c`'s log).
 - Windows holds a reference of a texture or a material for each face, and
   rust-dos one for all faces that look alike.
 - With the render modes 2 and 1 together, see-through groups are drawn at

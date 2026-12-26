@@ -1412,12 +1412,15 @@ fn on_screen(
         let [l, t, r, b] = part.unwrap_or([x, y, x, y]);
         part = Some([l.min(x), t.min(y), r.max(x), b.max(y)]);
     }
+    // An edge right on a pixel has that pixel, whatever the rounding made
+    // of it on the way ("depth" in rest-win98se.txt).
+    const NEAR: f32 = 1.0 / 128.0;
     part.map(|[l, t, r, b]| {
         [
-            l.clamp(left, right).ceil() as i32,
-            t.clamp(top, bottom).ceil() as i32,
-            r.clamp(left, right).floor() as i32,
-            b.clamp(top, bottom).floor() as i32,
+            (l - NEAR).clamp(left, right).ceil() as i32,
+            (t - NEAR).clamp(top, bottom).ceil() as i32,
+            (r + NEAR).clamp(left, right).floor() as i32,
+            (b + NEAR).clamp(top, bottom).floor() as i32,
         ]
     })
 }
@@ -2322,6 +2325,8 @@ mod tests {
             (0.5, -2.0, -1.0, [128, 256, 288, 352]),
             (0.5, 4.5, 0.0, [544, 192, 640, 288]),
             (0.5, 0.0, 3.5, [256, 0, 416, 64]),
+            // The left edge is at 32, or next to it by the rounding.
+            (0.5, -4.0, 0.0, [0, 192, 160, 288]),
         ] {
             assert_eq!(cleared(h, x, y), Some(to), "{h} at {x} {y}");
         }

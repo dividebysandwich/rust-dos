@@ -169,6 +169,15 @@ It does the same, with these differences:
   from the size and the scales.
 - Clear clears the whole viewport.
 - GetDirect3DViewport's viewport has a reference fewer.
+- Before a device draws its first mesh, state 4 is 1, 29 and 42 are 0 and
+  the light state 3 is 2. On Windows they are 0, 1, ffffffff and 0. What a
+  decal leaves in the states 4 and 9 differs as in
+  `fixtures/probe-d3drm-builder`.
+- After a function that sets state 18 to 2, Windows with the Voodoo3 smooths
+  the texture of the mesh after it, as with 2 in state 17. In rust-dos only
+  17 does that for a texture that is drawn larger.
+- What fills up the lines of a texture of 4 bits, behind the image, are
+  other bytes.
 - Of two texels that meet exactly at a pixel, the other one is drawn there
   (`upright-win98se.txt`, the first, sixth and seventh point of a line).
 - Windows draws the upper right quarter of the first version's 2 by 2
