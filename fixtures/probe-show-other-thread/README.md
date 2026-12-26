@@ -71,4 +71,16 @@ It leaves a minimized window's size as it is (21 and 22).
 
 ## What rust-dos does
 
-LOGTEXT
+`results-rust-dos.txt` is the log of a quick build of 190e4a18a, on the
+built-in Windows 98 SE with a Voodoo3. After each call it has the same
+window in front, and the same active window, focus and capture, as Windows,
+apart from two cases (#5413):
+
+- 26: SetWindowPos has another thread's window activated by its thread. On
+  Windows only DefWindowProc's SetFocus does that, so a window that answers
+  WM_ACTIVATE itself isn't activated, and none is in front.
+- 40: there is no shell, so no window is in front.
+
+SetWindowPos gives a minimized window the size it is called with (21 and
+22, #3336). Some messages come in another order or with other flags; #5413
+lists these.

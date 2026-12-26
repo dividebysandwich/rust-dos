@@ -1,0 +1,955 @@
+process 1: minimized, brought to the front, SW_SHOWNORMAL
+   before: front main
+   its thread: active none, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+   |SetForegroundWindow main:NCACTIVATE(0) main:ACTIVATE(0,0,none) main:ACTIVATEAPP(0) main:KILLFOCUS(none) |returns 1
+   |ShowWindow !win:QUERYOPEN win:CHANGING(0013) win:CHANGED(1813) win:ACTIVATEAPP(1) win:NCACTIVATE(1) win:ACTIVATE(1,1,none) !win:CHANGING(8030) !win:CHANGED(8034) !win:SIZE(0) !win:ACTIVATE(1,0,none) !win:SETFOCUS(none) |returns 1
+   after: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+process 2: the same, only WS_VISIBLE
+   before: front main
+   its thread: active none, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+   |SetForegroundWindow main:NCACTIVATE(0) main:ACTIVATE(0,0,none) main:ACTIVATEAPP(0) main:KILLFOCUS(none) |returns 1
+   |ShowWindow !win:QUERYOPEN win:CHANGING(0013) win:CHANGED(1813) win:ACTIVATEAPP(1) win:NCACTIVATE(1) win:ACTIVATE(1,1,none) !win:CHANGING(8030) !win:CHANGED(8034) !win:SIZE(0) !win:ACTIVATE(1,0,none) !win:SETFOCUS(none) |returns 1
+   after: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+process 3: the same, its child had the focus
+   before: front main
+   its thread: active none, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+   |SetForegroundWindow main:NCACTIVATE(0) main:ACTIVATE(0,0,none) main:ACTIVATEAPP(0) main:KILLFOCUS(none) |returns 1
+   |ShowWindow !win:QUERYOPEN win:CHANGING(0013) win:CHANGED(1813) win:ACTIVATEAPP(1) win:NCACTIVATE(1) win:ACTIVATE(1,1,none) !win:CHANGING(8030) !win:CHANGED(8034) !win:SIZE(0) !win:ACTIVATE(1,0,none) !win:SETFOCUS(none) |returns 1
+   after: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+process 4: minimized, brought to the front, SW_RESTORE
+   before: front main
+   its thread: active none, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+   |SetForegroundWindow main:NCACTIVATE(0) main:ACTIVATE(0,0,none) main:ACTIVATEAPP(0) main:KILLFOCUS(none) |returns 1
+   |ShowWindow !win:QUERYOPEN win:CHANGING(0013) win:CHANGED(1813) win:ACTIVATEAPP(1) win:NCACTIVATE(1) win:ACTIVATE(1,1,none) !win:CHANGING(8030) !win:CHANGED(8034) !win:SIZE(0) !win:ACTIVATE(1,0,none) !win:SETFOCUS(none) |returns 1
+   after: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+process 5: minimized, brought to the front, SW_SHOWNOACTIVATE
+   before: front main
+   its thread: active none, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+   |SetForegroundWindow main:NCACTIVATE(0) main:ACTIVATE(0,0,none) main:ACTIVATEAPP(0) main:KILLFOCUS(none) |returns 1
+   |ShowWindow !win:QUERYOPEN win:CHANGING(0013) win:CHANGED(1813) win:ACTIVATEAPP(1) win:NCACTIVATE(1) win:ACTIVATE(1,1,none) !win:CHANGING(8034) !win:CHANGED(8034) !win:SIZE(0) !win:ACTIVATE(1,0,none) !win:SETFOCUS(none) |returns 1
+   after: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+process 6: minimized, brought to the front, SW_SHOWMAXIMIZED
+   before: front main
+   its thread: active none, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+   |SetForegroundWindow main:NCACTIVATE(0) main:ACTIVATE(0,0,none) main:ACTIVATEAPP(0) main:KILLFOCUS(none) |returns 1
+   |ShowWindow win:CHANGING(0013) win:CHANGED(1813) win:ACTIVATEAPP(1) win:NCACTIVATE(1) win:ACTIVATE(1,1,none) !win:QUERYOPEN !win:CHANGING(8030) !win:CHANGED(8034) !win:SIZE(2) !win:ACTIVATE(1,0,none) !win:SETFOCUS(none) |returns 1
+   after: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 1, visible 1; 648x488, normal 40,60-340,260
+process 7: minimized, behind, SW_SHOWNORMAL
+   before: front main
+   its thread: active none, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+   |ShowWindow !win:QUERYOPEN !win:CHANGING(8020) main:NCACTIVATE(0) main:ACTIVATE(0,0,none) main:ACTIVATEAPP(0) main:KILLFOCUS(none) win:ACTIVATEAPP(1) win:NCACTIVATE(1) win:ACTIVATE(1,0,none) win:SETFOCUS(none) !win:CHANGED(8020) !win:SIZE(0) !win:ACTIVATE(1,0,none) |returns 1
+   after: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+process 8: minimized, behind, SW_RESTORE
+   before: front main
+   its thread: active none, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+   |ShowWindow !win:QUERYOPEN !win:CHANGING(8020) main:NCACTIVATE(0) main:ACTIVATE(0,0,none) main:ACTIVATEAPP(0) main:KILLFOCUS(none) win:ACTIVATEAPP(1) win:NCACTIVATE(1) win:ACTIVATE(1,0,none) win:SETFOCUS(none) !win:CHANGED(8020) !win:SIZE(0) !win:ACTIVATE(1,0,none) |returns 1
+   after: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+process 9: minimized, behind, SW_SHOWNOACTIVATE
+   before: front main
+   its thread: active none, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+   |ShowWindow !win:QUERYOPEN !win:CHANGING(8034) !win:CHANGED(8034) !win:SIZE(0) !win:ACTIVATE(1,0,none) !win:ACTIVATEAPP(1) !win:NCACTIVATE(0) !win:ACTIVATE(1,0,none) !win:SETFOCUS(none) |returns 1
+   after: front main
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+process 10: minimized, behind, SW_SHOWMAXIMIZED
+   before: front main
+   its thread: active none, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+   |ShowWindow !win:QUERYOPEN !win:CHANGING(8020) main:NCACTIVATE(0) main:ACTIVATE(0,0,none) main:ACTIVATEAPP(0) main:KILLFOCUS(none) win:ACTIVATEAPP(1) win:NCACTIVATE(1) win:ACTIVATE(1,0,none) win:SETFOCUS(none) !win:CHANGED(8020) !win:SIZE(2) !win:ACTIVATE(1,0,none) |returns 1
+   after: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 1, visible 1; 648x488, normal 40,60-340,260
+process 11: minimized and still active, SW_RESTORE
+   before: front win
+   its thread: active win, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+   |ShowWindow !win:QUERYOPEN !win:CHANGING(8030) !win:CHANGED(8034) !win:SIZE(0) !win:ACTIVATE(1,0,none) !win:SETFOCUS(none) |returns 1
+   after: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+process 12: in front, SW_MINIMIZE
+   before: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+   |ShowWindow !win:CHANGING(8034) !win:CHANGED(8034) !win:SIZE(1) main:CHANGING(0013) main:CHANGED(1813) main:ACTIVATEAPP(1) main:NCACTIVATE(1) main:ACTIVATE(1,0,none) main:SETFOCUS(none) |returns 1 win:NCACTIVATE(0) win:ACTIVATE(0,1,main) win:ACTIVATEAPP(0) win:KILLFOCUS(none)
+   after: front main
+   its thread: active none, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+process 13: in front, its child has the focus, SW_MINIMIZE
+   before: front win
+   its thread: active win, focus kid, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+   |ShowWindow !win:CHANGING(8034) !win:CHANGED(8034) !win:SIZE(1) main:CHANGING(0013) main:CHANGED(1813) main:ACTIVATEAPP(1) main:NCACTIVATE(1) main:ACTIVATE(1,0,none) main:SETFOCUS(none) |returns 1 win:NCACTIVATE(0) win:ACTIVATE(0,1,main) win:ACTIVATEAPP(0) kid:KILLFOCUS(none)
+   after: front main
+   its thread: active none, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+process 14: in front, SW_SHOWMINIMIZED
+   before: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+   |ShowWindow !win:CHANGING(8030) !win:CHANGED(8034) !win:SIZE(1) |returns 1
+   after: front win
+   its thread: active win, focus win, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+process 15: in front, SW_SHOWMINNOACTIVE
+   before: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+   |ShowWindow !win:CHANGING(8034) !win:CHANGED(8034) !win:SIZE(1) |returns 1
+   after: front win
+   its thread: active win, focus win, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+process 16: in front, its child has the focus, SW_SHOWMINNOACTIVE
+   before: front win
+   its thread: active win, focus kid, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+   |ShowWindow !win:CHANGING(8034) !win:CHANGED(8034) !win:SIZE(1) |returns 1
+   after: front win
+   its thread: active win, focus kid, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+process 17: in front, SW_HIDE
+   before: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+   |ShowWindow !win:SHOWWINDOW(0,0) !win:CHANGING(0097) !win:CHANGED(1897) |returns 1
+   after: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 0; 300x200, normal 40,60-340,260
+process 18: in front, its child has the focus, SW_HIDE
+   before: front win
+   its thread: active win, focus kid, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+   |ShowWindow !win:SHOWWINDOW(0,0) !win:CHANGING(0097) !win:CHANGED(1897) |returns 1
+   after: front win
+   its thread: active win, focus kid, capture none; iconic 0, zoomed 0, visible 0; 300x200, normal 40,60-340,260
+process 19: behind, SW_MINIMIZE
+   before: front main
+   its thread: active none, focus none, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+   |ShowWindow !win:CHANGING(8034) !win:CHANGED(8034) !win:SIZE(1) |returns 1
+   after: front main
+   its thread: active none, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+process 20: behind, SW_HIDE
+   before: front main
+   its thread: active none, focus none, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+   |ShowWindow !win:SHOWWINDOW(0,0) !win:CHANGING(0097) !win:CHANGED(1897) |returns 1
+   after: front main
+   its thread: active none, focus none, capture none; iconic 0, zoomed 0, visible 0; 300x200, normal 40,60-340,260
+process 21: minimized, brought to the front, SetWindowPos of 500x400
+   before: front main
+   its thread: active none, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+   |SetForegroundWindow main:NCACTIVATE(0) main:ACTIVATE(0,0,none) main:ACTIVATEAPP(0) main:KILLFOCUS(none) |returns 1
+   |SetWindowPos !win:CHANGING(0016) win:CHANGING(0013) win:CHANGED(1813) win:ACTIVATEAPP(1) win:NCACTIVATE(1) win:ACTIVATE(1,1,none) !win:CHANGED(1816) |returns 1
+   after: front win
+   its thread: active win, focus none, capture none; iconic 1, zoomed 0, visible 1; 500x400, normal 40,60-340,260
+process 22: minimized, behind, SetWindowPos of 500x400
+   before: front main
+   its thread: active none, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+   |SetWindowPos !win:CHANGING(0016) !win:CHANGED(1816) |returns 1
+   after: front main
+   its thread: active none, focus none, capture none; iconic 1, zoomed 0, visible 1; 500x400, normal 40,60-340,260
+process 23: hidden, SW_SHOW
+   before: front main
+   its thread: active none, focus none, capture none; iconic 0, zoomed 0, visible 0; 300x200, normal 40,60-340,260
+   |ShowWindow !win:SHOWWINDOW(1,0) !win:CHANGING(0043) main:NCACTIVATE(0) main:ACTIVATE(0,0,none) main:ACTIVATEAPP(0) main:KILLFOCUS(none) win:ACTIVATEAPP(1) win:NCACTIVATE(1) win:ACTIVATE(1,0,none) win:SETFOCUS(none) !win:CHANGED(1843) |returns 0
+   after: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+process 24: hidden, SW_SHOWNORMAL
+   before: front main
+   its thread: active none, focus none, capture none; iconic 0, zoomed 0, visible 0; 300x200, normal 40,60-340,260
+   |ShowWindow !win:SHOWWINDOW(1,0) !win:CHANGING(0043) main:NCACTIVATE(0) main:ACTIVATE(0,0,none) main:ACTIVATEAPP(0) main:KILLFOCUS(none) win:ACTIVATEAPP(1) win:NCACTIVATE(1) win:ACTIVATE(1,0,none) win:SETFOCUS(none) !win:CHANGED(1843) |returns 0
+   after: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+process 25: minimized, brought to the front, SW_SHOWNORMAL, WM_ACTIVATE eaten
+   before: front main
+   its thread: active none, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+   |SetForegroundWindow main:NCACTIVATE(0) main:ACTIVATE(0,0,none) main:ACTIVATEAPP(0) main:KILLFOCUS(none) |returns 1
+   |ShowWindow !win:QUERYOPEN win:CHANGING(0013) win:CHANGED(1813) win:ACTIVATEAPP(1) win:NCACTIVATE(1) win:ACTIVATE(1,1,none) !win:CHANGING(8030) !win:CHANGED(8034) !win:SIZE(0) !win:ACTIVATE(1,0,none) |returns 1
+   after: front win
+   its thread: active win, focus none, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+process 26: minimized, behind, SW_SHOWNORMAL, WM_ACTIVATE eaten
+   before: front main
+   its thread: active none, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+   |ShowWindow !win:QUERYOPEN !win:CHANGING(8020) main:NCACTIVATE(0) main:ACTIVATE(0,0,none) main:ACTIVATEAPP(0) main:KILLFOCUS(none) win:ACTIVATEAPP(1) win:NCACTIVATE(1) win:ACTIVATE(1,0,none) win:SETFOCUS(none) !win:CHANGED(8020) !win:SIZE(0) !win:ACTIVATE(1,0,none) |returns 1
+   after: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+process 27: minimized, behind, SW_SHOWNOACTIVATE, WM_ACTIVATE eaten
+   before: front main
+   its thread: active none, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+   |ShowWindow !win:QUERYOPEN !win:CHANGING(8034) !win:CHANGED(8034) !win:SIZE(0) !win:ACTIVATE(1,0,none) |returns 1
+   after: front main
+   its thread: active none, focus none, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+process 28: minimized and still active, SW_RESTORE, WM_ACTIVATE eaten
+   before: front win
+   its thread: active win, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+   |ShowWindow !win:QUERYOPEN !win:CHANGING(8030) !win:CHANGED(8034) !win:SIZE(0) !win:ACTIVATE(1,0,none) |returns 1
+   after: front win
+   its thread: active win, focus none, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+process 29: minimized, brought to the front, SW_SHOWNORMAL, focus to the child
+   before: front main
+   its thread: active none, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+   |SetForegroundWindow main:NCACTIVATE(0) main:ACTIVATE(0,0,none) main:ACTIVATEAPP(0) main:KILLFOCUS(none) |returns 1
+   |ShowWindow !win:QUERYOPEN win:CHANGING(0013) win:CHANGED(1813) win:ACTIVATEAPP(1) win:NCACTIVATE(1) win:ACTIVATE(1,1,none) !win:CHANGING(8030) !win:CHANGED(8034) !win:SIZE(0) !win:ACTIVATE(1,0,none) !kid:SETFOCUS(none) |returns 1
+   after: front win
+   its thread: active win, focus kid, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+process 30: minimized, behind, SW_SHOWNOACTIVATE, focus to the child
+   before: front main
+   its thread: active none, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+   |ShowWindow !win:QUERYOPEN !win:CHANGING(8034) !win:CHANGED(8034) !win:SIZE(0) !win:ACTIVATE(1,0,none) !win:ACTIVATEAPP(1) !win:NCACTIVATE(0) !win:ACTIVATE(1,0,none) !kid:SETFOCUS(none) |returns 1
+   after: front main
+   its thread: active win, focus kid, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+process 31: minimized and still active, SW_RESTORE, focus to the child
+   before: front win
+   its thread: active win, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+   |ShowWindow !win:QUERYOPEN !win:CHANGING(8030) !win:CHANGED(8034) !win:SIZE(0) !win:ACTIVATE(1,0,none) !kid:SETFOCUS(none) |returns 1
+   after: front win
+   its thread: active win, focus kid, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+process 32: minimized, its thread's second window in front, SW_SHOWNOACTIVATE
+   before: front two
+   its thread: active two, focus two, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+   |ShowWindow !win:QUERYOPEN !win:CHANGING(8034) !win:CHANGED(8034) !win:SIZE(0) !win:ACTIVATE(1,0,none) !two:NCACTIVATE(0) !two:ACTIVATE(0,0,win) !win:CHANGING(0013) !win:CHANGED(1813) !win:NCACTIVATE(1) !win:ACTIVATE(1,0,two) !two:KILLFOCUS(win) !win:SETFOCUS(two) |returns 1
+   after: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+process 33: minimized, its thread's second window in front, SW_RESTORE
+   before: front two
+   its thread: active two, focus two, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+   |ShowWindow !win:QUERYOPEN !win:CHANGING(8020) two:NCACTIVATE(0) two:ACTIVATE(0,0,win) win:NCACTIVATE(1) win:ACTIVATE(1,0,two) two:KILLFOCUS(win) win:SETFOCUS(two) !win:CHANGED(8020) !win:SIZE(0) !win:ACTIVATE(1,0,none) |returns 1
+   after: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+process 34: minimized by the caller with SW_SHOWMINNOACTIVE, SW_RESTORE
+   before: front win
+   its thread: active win, focus kid, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+   |ShowWindow !win:QUERYOPEN !win:CHANGING(8030) !win:CHANGED(8034) !win:SIZE(0) !win:ACTIVATE(1,0,none) !kid:KILLFOCUS(win) !win:SETFOCUS(kid) |returns 1
+   after: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+process 35: minimized by the caller with SW_SHOWMINIMIZED, SW_SHOWNOACTIVATE
+   before: front win
+   its thread: active win, focus kid, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+   |ShowWindow !win:QUERYOPEN !win:CHANGING(8034) !win:CHANGED(8034) !win:SIZE(0) !win:ACTIVATE(1,0,none) !kid:KILLFOCUS(win) !win:SETFOCUS(kid) |returns 1
+   after: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+process 36: minimized, behind, disabled, SW_SHOWNOACTIVATE
+   before: front main
+   its thread: active none, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260 !win:CANCELMODE
+   |ShowWindow !win:QUERYOPEN !win:CHANGING(8034) !win:CHANGED(8034) !win:SIZE(0) !win:ACTIVATE(1,0,none) |returns 1
+   after: front main
+   its thread: active none, focus none, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+process 37: minimized and still active, disabled, SW_RESTORE
+   before: front win
+   its thread: active win, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260 !win:CANCELMODE
+   |ShowWindow !win:QUERYOPEN !win:CHANGING(8030) !win:CHANGED(8034) !win:SIZE(0) !win:ACTIVATE(1,0,none) |returns 1
+   after: front win
+   its thread: active win, focus none, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+process 38: in front, its thread's second window active before, SW_MINIMIZE
+   before: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+   |ShowWindow !win:CHANGING(8034) !win:CHANGED(8034) !win:SIZE(1) main:CHANGING(0013) main:CHANGED(1813) main:ACTIVATEAPP(1) main:NCACTIVATE(1) main:ACTIVATE(1,0,none) main:SETFOCUS(none) |returns 1 win:NCACTIVATE(0) win:ACTIVATE(0,1,main) win:ACTIVATEAPP(0) two:ACTIVATEAPP(0) win:KILLFOCUS(none)
+   after: front main
+   its thread: active none, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+process 39: in front, a third thread's window active before, SW_MINIMIZE
+   before: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+   |ShowWindow !win:CHANGING(8034) !win:CHANGED(8034) !win:SIZE(1) main:CHANGING(0013) main:CHANGED(1813) main:ACTIVATEAPP(1) main:NCACTIVATE(1) main:ACTIVATE(1,0,none) main:SETFOCUS(none) |returns 1 win:NCACTIVATE(0) win:ACTIVATE(0,1,main) win:ACTIVATEAPP(0) win:KILLFOCUS(none)
+   after: front main
+   its thread: active none, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+process 40: in front, no other window, SW_MINIMIZE
+   before: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+   |ShowWindow !win:CHANGING(8034) !win:CHANGED(8034) !win:SIZE(1) |returns 1 win:NCACTIVATE(0) win:ACTIVATE(0,1,none) win:ACTIVATEAPP(0) win:KILLFOCUS(none)
+   after: front none
+   its thread: active none, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+process 41: in front, with the capture, SW_MINIMIZE
+   before: front win
+   its thread: active win, focus win, capture win; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+   |ShowWindow !win:CHANGING(8034) !win:CHANGED(8034) !win:SIZE(1) main:CHANGING(0013) main:CHANGED(1813) main:ACTIVATEAPP(1) main:NCACTIVATE(1) main:ACTIVATE(1,0,none) main:SETFOCUS(none) |returns 1 !win:CANCELMODE !win:CAPTURECHANGED(none) win:NCACTIVATE(0) win:ACTIVATE(0,1,main) win:ACTIVATEAPP(0) win:KILLFOCUS(none)
+   after: front main
+   its thread: active none, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+process 42: in front, with the capture, SW_HIDE
+   before: front win
+   its thread: active win, focus win, capture win; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+   |ShowWindow !win:SHOWWINDOW(0,0) !win:CHANGING(0097) !win:CHANGED(1897) |returns 1
+   after: front win
+   its thread: active win, focus win, capture win; iconic 0, zoomed 0, visible 0; 300x200, normal 40,60-340,260
+process 43: in front, ShowWindowAsync(SW_HIDE)
+   before: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+   |ShowWindowAsync |returns 1 win:SHOWWINDOW(0,0) win:CHANGING(0083) win:CHANGED(1887) win:NCACTIVATE(0) win:ACTIVATE(0,0,none) win:ACTIVATEAPP(0) win:KILLFOCUS(none) main:CHANGING(0013) main:CHANGED(1813) main:ACTIVATEAPP(1) main:NCACTIVATE(1) main:ACTIVATE(1,0,none) main:SETFOCUS(none)
+   after: front main
+   its thread: active none, focus none, capture none; iconic 0, zoomed 0, visible 0; 300x200, normal 40,60-340,260
+process 44: in front, with the capture, ShowWindowAsync(SW_HIDE)
+   before: front win
+   its thread: active win, focus win, capture win; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+   |ShowWindowAsync |returns 1 win:SHOWWINDOW(0,0) win:CHANGING(0083) win:CHANGED(1887) win:NCACTIVATE(0) win:ACTIVATE(0,0,none) win:ACTIVATEAPP(0) win:KILLFOCUS(none) win:CANCELMODE win:CAPTURECHANGED(none) main:CHANGING(0013) main:CHANGED(1813) main:ACTIVATEAPP(1) main:NCACTIVATE(1) main:ACTIVATE(1,0,none) main:SETFOCUS(none)
+   after: front main
+   its thread: active none, focus none, capture none; iconic 0, zoomed 0, visible 0; 300x200, normal 40,60-340,260
+process 45: in front, its child has the focus, ShowWindowAsync(SW_SHOWMINNOACTIVE)
+   before: front win
+   its thread: active win, focus kid, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+   |ShowWindowAsync |returns 1 win:CHANGING(8034) win:CHANGED(8034) win:SIZE(1) kid:KILLFOCUS(none)
+   after: front win
+   its thread: active win, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+process 46: in front, ShowWindowAsync(SW_MINIMIZE)
+   before: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+   |ShowWindowAsync |returns 1 win:KILLFOCUS(none) win:CHANGING(8034) win:CHANGED(8034) win:SIZE(1) win:NCACTIVATE(0) win:ACTIVATE(0,1,none) win:ACTIVATEAPP(0) main:CHANGING(0013) main:CHANGED(1813) main:ACTIVATEAPP(1) main:NCACTIVATE(1) main:ACTIVATE(1,0,none) main:SETFOCUS(none)
+   after: front main
+   its thread: active none, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+process 47: minimized, brought to the front, ShowWindowAsync(SW_SHOWNORMAL)
+   before: front main
+   its thread: active none, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+   |SetForegroundWindow main:NCACTIVATE(0) main:ACTIVATE(0,0,none) main:ACTIVATEAPP(0) main:KILLFOCUS(none) |returns 1
+   |ShowWindowAsync |returns 1 win:CHANGING(0013) win:CHANGED(1813) win:ACTIVATEAPP(1) win:NCACTIVATE(1) win:ACTIVATE(1,1,none) win:QUERYOPEN win:CHANGING(8030) win:CHANGED(8034) win:SIZE(0) win:SETFOCUS(none) win:ACTIVATE(1,0,none)
+   after: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+process 48: minimized, behind, ShowWindowAsync(SW_SHOWNOACTIVATE)
+   before: front main
+   its thread: active none, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+   |ShowWindowAsync |returns 1 win:QUERYOPEN win:CHANGING(8034) win:CHANGED(8034) win:SIZE(0) win:ACTIVATEAPP(1) win:NCACTIVATE(0) win:ACTIVATE(1,0,none) win:SETFOCUS(none) win:ACTIVATE(1,0,none)
+   after: front main
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+process 49: hidden, ShowWindowAsync(SW_SHOW)
+   before: front main
+   its thread: active none, focus none, capture none; iconic 0, zoomed 0, visible 0; 300x200, normal 40,60-340,260
+   |ShowWindowAsync |returns 1 win:SHOWWINDOW(1,0) win:CHANGING(0043) win:ACTIVATEAPP(1) win:NCACTIVATE(1) win:ACTIVATE(1,0,none) win:SETFOCUS(none) win:CHANGED(1843) main:NCACTIVATE(0) main:ACTIVATE(0,0,win) main:ACTIVATEAPP(0) main:KILLFOCUS(none)
+   after: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+process 50: in front, its thread asleep, ShowWindowAsync(SW_HIDE)
+   before: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+   |ShowWindowAsync |returns 1
+   in its sleep: visible 1; win:SHOWWINDOW(0,0) win:CHANGING(0083) win:CHANGED(1887) win:NCACTIVATE(0) win:ACTIVATE(0,0,none) win:ACTIVATEAPP(0) win:KILLFOCUS(none) main:CHANGING(0013) main:CHANGED(1813) main:ACTIVATEAPP(1) main:NCACTIVATE(1) main:ACTIVATE(1,0,none) main:SETFOCUS(none)
+   after: front main
+   its thread: active none, focus none, capture none; iconic 0, zoomed 0, visible 0; 300x200, normal 40,60-340,260
+process 51: hidden, its thread asleep, ShowWindowAsync(SW_SHOW)
+   before: front main
+   its thread: active none, focus none, capture none; iconic 0, zoomed 0, visible 0; 300x200, normal 40,60-340,260
+   |ShowWindowAsync |returns 1
+   in its sleep: visible 0; win:SHOWWINDOW(1,0) win:CHANGING(0043) win:ACTIVATEAPP(1) win:NCACTIVATE(1) win:ACTIVATE(1,0,none) win:SETFOCUS(none) win:CHANGED(1843) main:NCACTIVATE(0) main:ACTIVATE(0,0,win) main:ACTIVATEAPP(0) main:KILLFOCUS(none)
+   after: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+thread 1: minimized, brought to the front, SW_SHOWNORMAL
+   before: front main
+   its thread: active none, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+   |SetForegroundWindow main:NCACTIVATE(0) main:ACTIVATE(0,0,none) main:ACTIVATEAPP(0) main:KILLFOCUS(none) |returns 1
+   |ShowWindow !win:QUERYOPEN win:CHANGING(0013) win:CHANGED(1813) win:ACTIVATEAPP(1) win:NCACTIVATE(1) win:ACTIVATE(1,1,none) !win:CHANGING(8030) !win:CHANGED(8034) !win:SIZE(0) !win:ACTIVATE(1,0,none) !win:SETFOCUS(none) |returns 1
+   after: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+thread 2: the same, only WS_VISIBLE
+   before: front main
+   its thread: active none, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+   |SetForegroundWindow main:NCACTIVATE(0) main:ACTIVATE(0,0,none) main:ACTIVATEAPP(0) main:KILLFOCUS(none) |returns 1
+   |ShowWindow !win:QUERYOPEN win:CHANGING(0013) win:CHANGED(1813) win:ACTIVATEAPP(1) win:NCACTIVATE(1) win:ACTIVATE(1,1,none) !win:CHANGING(8030) !win:CHANGED(8034) !win:SIZE(0) !win:ACTIVATE(1,0,none) !win:SETFOCUS(none) |returns 1
+   after: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+thread 3: the same, its child had the focus
+   before: front main
+   its thread: active none, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+   |SetForegroundWindow main:NCACTIVATE(0) main:ACTIVATE(0,0,none) main:ACTIVATEAPP(0) main:KILLFOCUS(none) |returns 1
+   |ShowWindow !win:QUERYOPEN win:CHANGING(0013) win:CHANGED(1813) win:ACTIVATEAPP(1) win:NCACTIVATE(1) win:ACTIVATE(1,1,none) !win:CHANGING(8030) !win:CHANGED(8034) !win:SIZE(0) !win:ACTIVATE(1,0,none) !win:SETFOCUS(none) |returns 1
+   after: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+thread 4: minimized, brought to the front, SW_RESTORE
+   before: front main
+   its thread: active none, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+   |SetForegroundWindow main:NCACTIVATE(0) main:ACTIVATE(0,0,none) main:ACTIVATEAPP(0) main:KILLFOCUS(none) |returns 1
+   |ShowWindow !win:QUERYOPEN win:CHANGING(0013) win:CHANGED(1813) win:ACTIVATEAPP(1) win:NCACTIVATE(1) win:ACTIVATE(1,1,none) !win:CHANGING(8030) !win:CHANGED(8034) !win:SIZE(0) !win:ACTIVATE(1,0,none) !win:SETFOCUS(none) |returns 1
+   after: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+thread 5: minimized, brought to the front, SW_SHOWNOACTIVATE
+   before: front main
+   its thread: active none, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+   |SetForegroundWindow main:NCACTIVATE(0) main:ACTIVATE(0,0,none) main:ACTIVATEAPP(0) main:KILLFOCUS(none) |returns 1
+   |ShowWindow !win:QUERYOPEN win:CHANGING(0013) win:CHANGED(1813) win:ACTIVATEAPP(1) win:NCACTIVATE(1) win:ACTIVATE(1,1,none) !win:CHANGING(8034) !win:CHANGED(8034) !win:SIZE(0) !win:ACTIVATE(1,0,none) !win:SETFOCUS(none) |returns 1
+   after: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+thread 6: minimized, brought to the front, SW_SHOWMAXIMIZED
+   before: front main
+   its thread: active none, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+   |SetForegroundWindow main:NCACTIVATE(0) main:ACTIVATE(0,0,none) main:ACTIVATEAPP(0) main:KILLFOCUS(none) |returns 1
+   |ShowWindow win:CHANGING(0013) win:CHANGED(1813) win:ACTIVATEAPP(1) win:NCACTIVATE(1) win:ACTIVATE(1,1,none) !win:QUERYOPEN !win:CHANGING(8030) !win:CHANGED(8034) !win:SIZE(2) !win:ACTIVATE(1,0,none) !win:SETFOCUS(none) |returns 1
+   after: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 1, visible 1; 648x488, normal 40,60-340,260
+thread 7: minimized, behind, SW_SHOWNORMAL
+   before: front main
+   its thread: active none, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+   |ShowWindow !win:QUERYOPEN !win:CHANGING(8020) main:NCACTIVATE(0) main:ACTIVATE(0,0,none) main:ACTIVATEAPP(0) main:KILLFOCUS(none) win:ACTIVATEAPP(1) win:NCACTIVATE(1) win:ACTIVATE(1,0,none) win:SETFOCUS(none) !win:CHANGED(8020) !win:SIZE(0) !win:ACTIVATE(1,0,none) |returns 1
+   after: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+thread 8: minimized, behind, SW_RESTORE
+   before: front main
+   its thread: active none, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+   |ShowWindow !win:QUERYOPEN !win:CHANGING(8020) main:NCACTIVATE(0) main:ACTIVATE(0,0,none) main:ACTIVATEAPP(0) main:KILLFOCUS(none) win:ACTIVATEAPP(1) win:NCACTIVATE(1) win:ACTIVATE(1,0,none) win:SETFOCUS(none) !win:CHANGED(8020) !win:SIZE(0) !win:ACTIVATE(1,0,none) |returns 1
+   after: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+thread 9: minimized, behind, SW_SHOWNOACTIVATE
+   before: front main
+   its thread: active none, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+   |ShowWindow !win:QUERYOPEN !win:CHANGING(8034) !win:CHANGED(8034) !win:SIZE(0) !win:ACTIVATE(1,0,none) !win:ACTIVATEAPP(1) !win:NCACTIVATE(0) !win:ACTIVATE(1,0,none) !win:SETFOCUS(none) |returns 1
+   after: front main
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+thread 10: minimized, behind, SW_SHOWMAXIMIZED
+   before: front main
+   its thread: active none, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+   |ShowWindow !win:QUERYOPEN !win:CHANGING(8020) main:NCACTIVATE(0) main:ACTIVATE(0,0,none) main:ACTIVATEAPP(0) main:KILLFOCUS(none) win:ACTIVATEAPP(1) win:NCACTIVATE(1) win:ACTIVATE(1,0,none) win:SETFOCUS(none) !win:CHANGED(8020) !win:SIZE(2) !win:ACTIVATE(1,0,none) |returns 1
+   after: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 1, visible 1; 648x488, normal 40,60-340,260
+thread 11: minimized and still active, SW_RESTORE
+   before: front win
+   its thread: active win, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+   |ShowWindow !win:QUERYOPEN !win:CHANGING(8030) !win:CHANGED(8034) !win:SIZE(0) !win:ACTIVATE(1,0,none) !win:SETFOCUS(none) |returns 1
+   after: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+thread 12: in front, SW_MINIMIZE
+   before: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+   |ShowWindow !win:CHANGING(8034) !win:CHANGED(8034) !win:SIZE(1) main:CHANGING(0013) main:CHANGED(1813) main:ACTIVATEAPP(1) main:NCACTIVATE(1) main:ACTIVATE(1,0,none) main:SETFOCUS(none) |returns 1 win:NCACTIVATE(0) win:ACTIVATE(0,1,main) win:ACTIVATEAPP(0) win:KILLFOCUS(none)
+   after: front main
+   its thread: active none, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+thread 13: in front, its child has the focus, SW_MINIMIZE
+   before: front win
+   its thread: active win, focus kid, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+   |ShowWindow !win:CHANGING(8034) !win:CHANGED(8034) !win:SIZE(1) main:CHANGING(0013) main:CHANGED(1813) main:ACTIVATEAPP(1) main:NCACTIVATE(1) main:ACTIVATE(1,0,none) main:SETFOCUS(none) |returns 1 win:NCACTIVATE(0) win:ACTIVATE(0,1,main) win:ACTIVATEAPP(0) kid:KILLFOCUS(none)
+   after: front main
+   its thread: active none, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+thread 14: in front, SW_SHOWMINIMIZED
+   before: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+   |ShowWindow !win:CHANGING(8030) !win:CHANGED(8034) !win:SIZE(1) |returns 1
+   after: front win
+   its thread: active win, focus win, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+thread 15: in front, SW_SHOWMINNOACTIVE
+   before: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+   |ShowWindow !win:CHANGING(8034) !win:CHANGED(8034) !win:SIZE(1) |returns 1
+   after: front win
+   its thread: active win, focus win, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+thread 16: in front, its child has the focus, SW_SHOWMINNOACTIVE
+   before: front win
+   its thread: active win, focus kid, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+   |ShowWindow !win:CHANGING(8034) !win:CHANGED(8034) !win:SIZE(1) |returns 1
+   after: front win
+   its thread: active win, focus kid, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+thread 17: in front, SW_HIDE
+   before: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+   |ShowWindow !win:SHOWWINDOW(0,0) !win:CHANGING(0097) !win:CHANGED(1897) |returns 1
+   after: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 0; 300x200, normal 40,60-340,260
+thread 18: in front, its child has the focus, SW_HIDE
+   before: front win
+   its thread: active win, focus kid, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+   |ShowWindow !win:SHOWWINDOW(0,0) !win:CHANGING(0097) !win:CHANGED(1897) |returns 1
+   after: front win
+   its thread: active win, focus kid, capture none; iconic 0, zoomed 0, visible 0; 300x200, normal 40,60-340,260
+thread 19: behind, SW_MINIMIZE
+   before: front main
+   its thread: active none, focus none, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+   |ShowWindow !win:CHANGING(8034) !win:CHANGED(8034) !win:SIZE(1) |returns 1
+   after: front main
+   its thread: active none, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+thread 20: behind, SW_HIDE
+   before: front main
+   its thread: active none, focus none, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+   |ShowWindow !win:SHOWWINDOW(0,0) !win:CHANGING(0097) !win:CHANGED(1897) |returns 1
+   after: front main
+   its thread: active none, focus none, capture none; iconic 0, zoomed 0, visible 0; 300x200, normal 40,60-340,260
+thread 21: minimized, brought to the front, SetWindowPos of 500x400
+   before: front main
+   its thread: active none, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+   |SetForegroundWindow main:NCACTIVATE(0) main:ACTIVATE(0,0,none) main:ACTIVATEAPP(0) main:KILLFOCUS(none) |returns 1
+   |SetWindowPos !win:CHANGING(0016) win:CHANGING(0013) win:CHANGED(1813) win:ACTIVATEAPP(1) win:NCACTIVATE(1) win:ACTIVATE(1,1,none) !win:CHANGED(1816) |returns 1
+   after: front win
+   its thread: active win, focus none, capture none; iconic 1, zoomed 0, visible 1; 500x400, normal 40,60-340,260
+thread 22: minimized, behind, SetWindowPos of 500x400
+   before: front main
+   its thread: active none, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+   |SetWindowPos !win:CHANGING(0016) !win:CHANGED(1816) |returns 1
+   after: front main
+   its thread: active none, focus none, capture none; iconic 1, zoomed 0, visible 1; 500x400, normal 40,60-340,260
+thread 23: hidden, SW_SHOW
+   before: front main
+   its thread: active none, focus none, capture none; iconic 0, zoomed 0, visible 0; 300x200, normal 40,60-340,260
+   |ShowWindow !win:SHOWWINDOW(1,0) !win:CHANGING(0043) main:NCACTIVATE(0) main:ACTIVATE(0,0,none) main:ACTIVATEAPP(0) main:KILLFOCUS(none) win:ACTIVATEAPP(1) win:NCACTIVATE(1) win:ACTIVATE(1,0,none) win:SETFOCUS(none) !win:CHANGED(1843) |returns 0
+   after: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+thread 24: hidden, SW_SHOWNORMAL
+   before: front main
+   its thread: active none, focus none, capture none; iconic 0, zoomed 0, visible 0; 300x200, normal 40,60-340,260
+   |ShowWindow !win:SHOWWINDOW(1,0) !win:CHANGING(0043) main:NCACTIVATE(0) main:ACTIVATE(0,0,none) main:ACTIVATEAPP(0) main:KILLFOCUS(none) win:ACTIVATEAPP(1) win:NCACTIVATE(1) win:ACTIVATE(1,0,none) win:SETFOCUS(none) !win:CHANGED(1843) |returns 0
+   after: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+thread 25: minimized, brought to the front, SW_SHOWNORMAL, WM_ACTIVATE eaten
+   before: front main
+   its thread: active none, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+   |SetForegroundWindow main:NCACTIVATE(0) main:ACTIVATE(0,0,none) main:ACTIVATEAPP(0) main:KILLFOCUS(none) |returns 1
+   |ShowWindow !win:QUERYOPEN win:CHANGING(0013) win:CHANGED(1813) win:ACTIVATEAPP(1) win:NCACTIVATE(1) win:ACTIVATE(1,1,none) !win:CHANGING(8030) !win:CHANGED(8034) !win:SIZE(0) !win:ACTIVATE(1,0,none) |returns 1
+   after: front win
+   its thread: active win, focus none, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+thread 26: minimized, behind, SW_SHOWNORMAL, WM_ACTIVATE eaten
+   before: front main
+   its thread: active none, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+   |ShowWindow !win:QUERYOPEN !win:CHANGING(8020) main:NCACTIVATE(0) main:ACTIVATE(0,0,none) main:ACTIVATEAPP(0) main:KILLFOCUS(none) win:ACTIVATEAPP(1) win:NCACTIVATE(1) win:ACTIVATE(1,0,none) win:SETFOCUS(none) !win:CHANGED(8020) !win:SIZE(0) !win:ACTIVATE(1,0,none) |returns 1
+   after: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+thread 27: minimized, behind, SW_SHOWNOACTIVATE, WM_ACTIVATE eaten
+   before: front main
+   its thread: active none, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+   |ShowWindow !win:QUERYOPEN !win:CHANGING(8034) !win:CHANGED(8034) !win:SIZE(0) !win:ACTIVATE(1,0,none) |returns 1
+   after: front main
+   its thread: active none, focus none, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+thread 28: minimized and still active, SW_RESTORE, WM_ACTIVATE eaten
+   before: front win
+   its thread: active win, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+   |ShowWindow !win:QUERYOPEN !win:CHANGING(8030) !win:CHANGED(8034) !win:SIZE(0) !win:ACTIVATE(1,0,none) |returns 1
+   after: front win
+   its thread: active win, focus none, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+thread 29: minimized, brought to the front, SW_SHOWNORMAL, focus to the child
+   before: front main
+   its thread: active none, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+   |SetForegroundWindow main:NCACTIVATE(0) main:ACTIVATE(0,0,none) main:ACTIVATEAPP(0) main:KILLFOCUS(none) |returns 1
+   |ShowWindow !win:QUERYOPEN win:CHANGING(0013) win:CHANGED(1813) win:ACTIVATEAPP(1) win:NCACTIVATE(1) win:ACTIVATE(1,1,none) !win:CHANGING(8030) !win:CHANGED(8034) !win:SIZE(0) !win:ACTIVATE(1,0,none) !kid:SETFOCUS(none) |returns 1
+   after: front win
+   its thread: active win, focus kid, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+thread 30: minimized, behind, SW_SHOWNOACTIVATE, focus to the child
+   before: front main
+   its thread: active none, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+   |ShowWindow !win:QUERYOPEN !win:CHANGING(8034) !win:CHANGED(8034) !win:SIZE(0) !win:ACTIVATE(1,0,none) !win:ACTIVATEAPP(1) !win:NCACTIVATE(0) !win:ACTIVATE(1,0,none) !kid:SETFOCUS(none) |returns 1
+   after: front main
+   its thread: active win, focus kid, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+thread 31: minimized and still active, SW_RESTORE, focus to the child
+   before: front win
+   its thread: active win, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+   |ShowWindow !win:QUERYOPEN !win:CHANGING(8030) !win:CHANGED(8034) !win:SIZE(0) !win:ACTIVATE(1,0,none) !kid:SETFOCUS(none) |returns 1
+   after: front win
+   its thread: active win, focus kid, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+thread 32: minimized, its thread's second window in front, SW_SHOWNOACTIVATE
+   before: front two
+   its thread: active two, focus two, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+   |ShowWindow !win:QUERYOPEN !win:CHANGING(8034) !win:CHANGED(8034) !win:SIZE(0) !win:ACTIVATE(1,0,none) !two:NCACTIVATE(0) !two:ACTIVATE(0,0,win) !win:CHANGING(0013) !win:CHANGED(1813) !win:NCACTIVATE(1) !win:ACTIVATE(1,0,two) !two:KILLFOCUS(win) !win:SETFOCUS(two) |returns 1
+   after: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+thread 33: minimized, its thread's second window in front, SW_RESTORE
+   before: front two
+   its thread: active two, focus two, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+   |ShowWindow !win:QUERYOPEN !win:CHANGING(8020) two:NCACTIVATE(0) two:ACTIVATE(0,0,win) win:NCACTIVATE(1) win:ACTIVATE(1,0,two) two:KILLFOCUS(win) win:SETFOCUS(two) !win:CHANGED(8020) !win:SIZE(0) !win:ACTIVATE(1,0,none) |returns 1
+   after: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+thread 34: minimized by the caller with SW_SHOWMINNOACTIVE, SW_RESTORE
+   before: front win
+   its thread: active win, focus kid, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+   |ShowWindow !win:QUERYOPEN !win:CHANGING(8030) !win:CHANGED(8034) !win:SIZE(0) !win:ACTIVATE(1,0,none) !kid:KILLFOCUS(win) !win:SETFOCUS(kid) |returns 1
+   after: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+thread 35: minimized by the caller with SW_SHOWMINIMIZED, SW_SHOWNOACTIVATE
+   before: front win
+   its thread: active win, focus kid, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+   |ShowWindow !win:QUERYOPEN !win:CHANGING(8034) !win:CHANGED(8034) !win:SIZE(0) !win:ACTIVATE(1,0,none) !kid:KILLFOCUS(win) !win:SETFOCUS(kid) |returns 1
+   after: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+thread 36: minimized, behind, disabled, SW_SHOWNOACTIVATE
+   before: front main
+   its thread: active none, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260 !win:CANCELMODE
+   |ShowWindow !win:QUERYOPEN !win:CHANGING(8034) !win:CHANGED(8034) !win:SIZE(0) !win:ACTIVATE(1,0,none) |returns 1
+   after: front main
+   its thread: active none, focus none, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+thread 37: minimized and still active, disabled, SW_RESTORE
+   before: front win
+   its thread: active win, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260 !win:CANCELMODE
+   |ShowWindow !win:QUERYOPEN !win:CHANGING(8030) !win:CHANGED(8034) !win:SIZE(0) !win:ACTIVATE(1,0,none) |returns 1
+   after: front win
+   its thread: active win, focus none, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+thread 38: in front, its thread's second window active before, SW_MINIMIZE
+   before: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+   |ShowWindow !win:CHANGING(8034) !win:CHANGED(8034) !win:SIZE(1) main:CHANGING(0013) main:CHANGED(1813) main:ACTIVATEAPP(1) main:NCACTIVATE(1) main:ACTIVATE(1,0,none) main:SETFOCUS(none) |returns 1 win:NCACTIVATE(0) win:ACTIVATE(0,1,main) win:ACTIVATEAPP(0) two:ACTIVATEAPP(0) win:KILLFOCUS(none)
+   after: front main
+   its thread: active none, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+thread 39: in front, a third thread's window active before, SW_MINIMIZE
+   before: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+   |ShowWindow !win:CHANGING(8034) !win:CHANGED(8034) !win:SIZE(1) main:CHANGING(0013) main:CHANGED(1813) main:ACTIVATEAPP(1) main:NCACTIVATE(1) main:ACTIVATE(1,0,none) main:SETFOCUS(none) |returns 1 win:NCACTIVATE(0) win:ACTIVATE(0,1,main) win:ACTIVATEAPP(0) win:KILLFOCUS(none)
+   after: front main
+   its thread: active none, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+thread 40: in front, no other window, SW_MINIMIZE
+   before: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+   |ShowWindow !win:CHANGING(8034) !win:CHANGED(8034) !win:SIZE(1) |returns 1 win:NCACTIVATE(0) win:ACTIVATE(0,1,none) win:ACTIVATEAPP(0) win:KILLFOCUS(none)
+   after: front none
+   its thread: active none, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+thread 41: in front, with the capture, SW_MINIMIZE
+   before: front win
+   its thread: active win, focus win, capture win; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+   |ShowWindow !win:CHANGING(8034) !win:CHANGED(8034) !win:SIZE(1) main:CHANGING(0013) main:CHANGED(1813) main:ACTIVATEAPP(1) main:NCACTIVATE(1) main:ACTIVATE(1,0,none) main:SETFOCUS(none) |returns 1 !win:CANCELMODE !win:CAPTURECHANGED(none) win:NCACTIVATE(0) win:ACTIVATE(0,1,main) win:ACTIVATEAPP(0) win:KILLFOCUS(none)
+   after: front main
+   its thread: active none, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+thread 42: in front, with the capture, SW_HIDE
+   before: front win
+   its thread: active win, focus win, capture win; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+   |ShowWindow !win:SHOWWINDOW(0,0) !win:CHANGING(0097) !win:CHANGED(1897) |returns 1
+   after: front win
+   its thread: active win, focus win, capture win; iconic 0, zoomed 0, visible 0; 300x200, normal 40,60-340,260
+thread 43: in front, ShowWindowAsync(SW_HIDE)
+   before: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+   |ShowWindowAsync |returns 1 win:SHOWWINDOW(0,0) win:CHANGING(0083) win:CHANGED(1887) win:NCACTIVATE(0) win:ACTIVATE(0,0,none) win:ACTIVATEAPP(0) win:KILLFOCUS(none) main:CHANGING(0013) main:CHANGED(1813) main:ACTIVATEAPP(1) main:NCACTIVATE(1) main:ACTIVATE(1,0,none) main:SETFOCUS(none)
+   after: front main
+   its thread: active none, focus none, capture none; iconic 0, zoomed 0, visible 0; 300x200, normal 40,60-340,260
+thread 44: in front, with the capture, ShowWindowAsync(SW_HIDE)
+   before: front win
+   its thread: active win, focus win, capture win; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+   |ShowWindowAsync |returns 1 win:SHOWWINDOW(0,0) win:CHANGING(0083) win:CHANGED(1887) win:NCACTIVATE(0) win:ACTIVATE(0,0,none) win:ACTIVATEAPP(0) win:KILLFOCUS(none) win:CANCELMODE win:CAPTURECHANGED(none) main:CHANGING(0013) main:CHANGED(1813) main:ACTIVATEAPP(1) main:NCACTIVATE(1) main:ACTIVATE(1,0,none) main:SETFOCUS(none)
+   after: front main
+   its thread: active none, focus none, capture none; iconic 0, zoomed 0, visible 0; 300x200, normal 40,60-340,260
+thread 45: in front, its child has the focus, ShowWindowAsync(SW_SHOWMINNOACTIVE)
+   before: front win
+   its thread: active win, focus kid, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+   |ShowWindowAsync |returns 1 win:CHANGING(8034) win:CHANGED(8034) win:SIZE(1) kid:KILLFOCUS(none)
+   after: front win
+   its thread: active win, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+thread 46: in front, ShowWindowAsync(SW_MINIMIZE)
+   before: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+   |ShowWindowAsync |returns 1 win:KILLFOCUS(none) win:CHANGING(8034) win:CHANGED(8034) win:SIZE(1) win:NCACTIVATE(0) win:ACTIVATE(0,1,none) win:ACTIVATEAPP(0) main:CHANGING(0013) main:CHANGED(1813) main:ACTIVATEAPP(1) main:NCACTIVATE(1) main:ACTIVATE(1,0,none) main:SETFOCUS(none)
+   after: front main
+   its thread: active none, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+thread 47: minimized, brought to the front, ShowWindowAsync(SW_SHOWNORMAL)
+   before: front main
+   its thread: active none, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+   |SetForegroundWindow main:NCACTIVATE(0) main:ACTIVATE(0,0,none) main:ACTIVATEAPP(0) main:KILLFOCUS(none) |returns 1
+   |ShowWindowAsync |returns 1 win:CHANGING(0013) win:CHANGED(1813) win:ACTIVATEAPP(1) win:NCACTIVATE(1) win:ACTIVATE(1,1,none) win:QUERYOPEN win:CHANGING(8030) win:CHANGED(8034) win:SIZE(0) win:SETFOCUS(none) win:ACTIVATE(1,0,none)
+   after: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+thread 48: minimized, behind, ShowWindowAsync(SW_SHOWNOACTIVATE)
+   before: front main
+   its thread: active none, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+   |ShowWindowAsync |returns 1 win:QUERYOPEN win:CHANGING(8034) win:CHANGED(8034) win:SIZE(0) win:ACTIVATEAPP(1) win:NCACTIVATE(0) win:ACTIVATE(1,0,none) win:SETFOCUS(none) win:ACTIVATE(1,0,none)
+   after: front main
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+thread 49: hidden, ShowWindowAsync(SW_SHOW)
+   before: front main
+   its thread: active none, focus none, capture none; iconic 0, zoomed 0, visible 0; 300x200, normal 40,60-340,260
+   |ShowWindowAsync |returns 1 win:SHOWWINDOW(1,0) win:CHANGING(0043) win:ACTIVATEAPP(1) win:NCACTIVATE(1) win:ACTIVATE(1,0,none) win:SETFOCUS(none) win:CHANGED(1843) main:NCACTIVATE(0) main:ACTIVATE(0,0,win) main:ACTIVATEAPP(0) main:KILLFOCUS(none)
+   after: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+thread 50: in front, its thread asleep, ShowWindowAsync(SW_HIDE)
+   before: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+   |ShowWindowAsync |returns 1
+   in its sleep: visible 1; win:SHOWWINDOW(0,0) win:CHANGING(0083) win:CHANGED(1887) win:NCACTIVATE(0) win:ACTIVATE(0,0,none) win:ACTIVATEAPP(0) win:KILLFOCUS(none) main:CHANGING(0013) main:CHANGED(1813) main:ACTIVATEAPP(1) main:NCACTIVATE(1) main:ACTIVATE(1,0,none) main:SETFOCUS(none)
+   after: front main
+   its thread: active none, focus none, capture none; iconic 0, zoomed 0, visible 0; 300x200, normal 40,60-340,260
+thread 51: hidden, its thread asleep, ShowWindowAsync(SW_SHOW)
+   before: front main
+   its thread: active none, focus none, capture none; iconic 0, zoomed 0, visible 0; 300x200, normal 40,60-340,260
+   |ShowWindowAsync |returns 1
+   in its sleep: visible 0; win:SHOWWINDOW(1,0) win:CHANGING(0043) win:ACTIVATEAPP(1) win:NCACTIVATE(1) win:ACTIVATE(1,0,none) win:SETFOCUS(none) win:CHANGED(1843) main:NCACTIVATE(0) main:ACTIVATE(0,0,win) main:ACTIVATEAPP(0) main:KILLFOCUS(none)
+   after: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+own 1: minimized, brought to the front, SW_SHOWNORMAL
+   before: front main
+   its thread: active none, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+   |SetForegroundWindow main:NCACTIVATE(0) main:ACTIVATE(0,0,none) main:ACTIVATEAPP(0) main:KILLFOCUS(none) |returns 1 win:CHANGING(0013) win:CHANGED(1813) win:ACTIVATEAPP(1) win:NCACTIVATE(1) win:ACTIVATE(1,1,none)
+   |ShowWindow win:QUERYOPEN win:CHANGING(8030) win:CHANGED(8034) win:SIZE(0) win:SETFOCUS(none) win:ACTIVATE(1,0,none) |returns 1
+   after: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+own 2: the same, only WS_VISIBLE
+   before: front main
+   its thread: active none, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+   |SetForegroundWindow main:NCACTIVATE(0) main:ACTIVATE(0,0,none) main:ACTIVATEAPP(0) main:KILLFOCUS(none) |returns 1 win:CHANGING(0013) win:CHANGED(1813) win:ACTIVATEAPP(1) win:NCACTIVATE(1) win:ACTIVATE(1,1,none)
+   |ShowWindow win:QUERYOPEN win:CHANGING(8030) win:CHANGED(8034) win:SIZE(0) win:SETFOCUS(none) win:ACTIVATE(1,0,none) |returns 1
+   after: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+own 3: the same, its child had the focus
+   before: front main
+   its thread: active none, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+   |SetForegroundWindow main:NCACTIVATE(0) main:ACTIVATE(0,0,none) main:ACTIVATEAPP(0) main:KILLFOCUS(none) |returns 1 win:CHANGING(0013) win:CHANGED(1813) win:ACTIVATEAPP(1) win:NCACTIVATE(1) win:ACTIVATE(1,1,none)
+   |ShowWindow win:QUERYOPEN win:CHANGING(8030) win:CHANGED(8034) win:SIZE(0) win:SETFOCUS(none) win:ACTIVATE(1,0,none) |returns 1
+   after: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+own 4: minimized, brought to the front, SW_RESTORE
+   before: front main
+   its thread: active none, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+   |SetForegroundWindow main:NCACTIVATE(0) main:ACTIVATE(0,0,none) main:ACTIVATEAPP(0) main:KILLFOCUS(none) |returns 1 win:CHANGING(0013) win:CHANGED(1813) win:ACTIVATEAPP(1) win:NCACTIVATE(1) win:ACTIVATE(1,1,none)
+   |ShowWindow win:QUERYOPEN win:CHANGING(8030) win:CHANGED(8034) win:SIZE(0) win:SETFOCUS(none) win:ACTIVATE(1,0,none) |returns 1
+   after: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+own 5: minimized, brought to the front, SW_SHOWNOACTIVATE
+   before: front main
+   its thread: active none, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+   |SetForegroundWindow main:NCACTIVATE(0) main:ACTIVATE(0,0,none) main:ACTIVATEAPP(0) main:KILLFOCUS(none) |returns 1 win:CHANGING(0013) win:CHANGED(1813) win:ACTIVATEAPP(1) win:NCACTIVATE(1) win:ACTIVATE(1,1,none)
+   |ShowWindow win:QUERYOPEN win:CHANGING(8034) win:CHANGED(8034) win:SIZE(0) win:SETFOCUS(none) win:ACTIVATE(1,0,none) |returns 1
+   after: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+own 6: minimized, brought to the front, SW_SHOWMAXIMIZED
+   before: front main
+   its thread: active none, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+   |SetForegroundWindow main:NCACTIVATE(0) main:ACTIVATE(0,0,none) main:ACTIVATEAPP(0) main:KILLFOCUS(none) |returns 1 win:CHANGING(0013) win:CHANGED(1813) win:ACTIVATEAPP(1) win:NCACTIVATE(1) win:ACTIVATE(1,1,none)
+   |ShowWindow win:QUERYOPEN win:CHANGING(8030) win:CHANGED(8034) win:SIZE(2) win:SETFOCUS(none) win:ACTIVATE(1,0,none) |returns 1
+   after: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 1, visible 1; 648x488, normal 40,60-340,260
+own 7: minimized, behind, SW_SHOWNORMAL
+   before: front main
+   its thread: active none, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+   |ShowWindow win:QUERYOPEN win:CHANGING(8020) win:ACTIVATEAPP(1) win:NCACTIVATE(1) win:ACTIVATE(1,0,none) win:SETFOCUS(none) win:CHANGED(8020) win:SIZE(0) win:ACTIVATE(1,0,none) |returns 1 main:NCACTIVATE(0) main:ACTIVATE(0,0,win) main:ACTIVATEAPP(0) main:KILLFOCUS(none)
+   after: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+own 8: minimized, behind, SW_RESTORE
+   before: front main
+   its thread: active none, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+   |ShowWindow win:QUERYOPEN win:CHANGING(8020) win:ACTIVATEAPP(1) win:NCACTIVATE(1) win:ACTIVATE(1,0,none) win:SETFOCUS(none) win:CHANGED(8020) win:SIZE(0) win:ACTIVATE(1,0,none) |returns 1 main:NCACTIVATE(0) main:ACTIVATE(0,0,win) main:ACTIVATEAPP(0) main:KILLFOCUS(none)
+   after: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+own 9: minimized, behind, SW_SHOWNOACTIVATE
+   before: front main
+   its thread: active none, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+   |ShowWindow win:QUERYOPEN win:CHANGING(8034) win:CHANGED(8034) win:SIZE(0) win:ACTIVATEAPP(1) win:NCACTIVATE(0) win:ACTIVATE(1,0,none) win:SETFOCUS(none) win:ACTIVATE(1,0,none) |returns 1
+   after: front main
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+own 10: minimized, behind, SW_SHOWMAXIMIZED
+   before: front main
+   its thread: active none, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+   |ShowWindow win:QUERYOPEN win:CHANGING(8020) win:ACTIVATEAPP(1) win:NCACTIVATE(1) win:ACTIVATE(1,0,none) win:SETFOCUS(none) win:CHANGED(8020) win:SIZE(2) win:ACTIVATE(1,0,none) |returns 1 main:NCACTIVATE(0) main:ACTIVATE(0,0,win) main:ACTIVATEAPP(0) main:KILLFOCUS(none)
+   after: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 1, visible 1; 648x488, normal 40,60-340,260
+own 11: minimized and still active, SW_RESTORE
+   before: front win
+   its thread: active win, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+   |ShowWindow win:QUERYOPEN win:CHANGING(8030) win:CHANGED(8034) win:SIZE(0) win:SETFOCUS(none) win:ACTIVATE(1,0,none) |returns 1
+   after: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+own 12: in front, SW_MINIMIZE
+   before: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+   |ShowWindow win:KILLFOCUS(none) win:CHANGING(8034) win:CHANGED(8034) win:SIZE(1) win:NCACTIVATE(0) win:ACTIVATE(0,1,none) win:ACTIVATEAPP(0) |returns 1 main:CHANGING(0013) main:CHANGED(1813) main:ACTIVATEAPP(1) main:NCACTIVATE(1) main:ACTIVATE(1,0,none) main:SETFOCUS(none)
+   after: front main
+   its thread: active none, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+own 13: in front, its child has the focus, SW_MINIMIZE
+   before: front win
+   its thread: active win, focus kid, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+   |ShowWindow kid:KILLFOCUS(none) win:CHANGING(8034) win:CHANGED(8034) win:SIZE(1) win:NCACTIVATE(0) win:ACTIVATE(0,1,none) win:ACTIVATEAPP(0) |returns 1 main:CHANGING(0013) main:CHANGED(1813) main:ACTIVATEAPP(1) main:NCACTIVATE(1) main:ACTIVATE(1,0,none) main:SETFOCUS(none)
+   after: front main
+   its thread: active none, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+own 14: in front, SW_SHOWMINIMIZED
+   before: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+   |ShowWindow win:CHANGING(8030) win:CHANGED(8034) win:SIZE(1) win:KILLFOCUS(none) |returns 1
+   after: front win
+   its thread: active win, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+own 15: in front, SW_SHOWMINNOACTIVE
+   before: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+   |ShowWindow win:CHANGING(8034) win:CHANGED(8034) win:SIZE(1) win:KILLFOCUS(none) |returns 1
+   after: front win
+   its thread: active win, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+own 16: in front, its child has the focus, SW_SHOWMINNOACTIVE
+   before: front win
+   its thread: active win, focus kid, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+   |ShowWindow win:CHANGING(8034) win:CHANGED(8034) win:SIZE(1) kid:KILLFOCUS(none) |returns 1
+   after: front win
+   its thread: active win, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+own 17: in front, SW_HIDE
+   before: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+   |ShowWindow win:SHOWWINDOW(0,0) win:CHANGING(0083) win:CHANGED(1887) win:NCACTIVATE(0) win:ACTIVATE(0,0,none) win:ACTIVATEAPP(0) win:KILLFOCUS(none) |returns 1 main:CHANGING(0013) main:CHANGED(1813) main:ACTIVATEAPP(1) main:NCACTIVATE(1) main:ACTIVATE(1,0,none) main:SETFOCUS(none)
+   after: front main
+   its thread: active none, focus none, capture none; iconic 0, zoomed 0, visible 0; 300x200, normal 40,60-340,260
+own 18: in front, its child has the focus, SW_HIDE
+   before: front win
+   its thread: active win, focus kid, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+   |ShowWindow win:SHOWWINDOW(0,0) win:CHANGING(0083) win:CHANGED(1887) win:NCACTIVATE(0) win:ACTIVATE(0,0,none) win:ACTIVATEAPP(0) kid:KILLFOCUS(none) |returns 1 main:CHANGING(0013) main:CHANGED(1813) main:ACTIVATEAPP(1) main:NCACTIVATE(1) main:ACTIVATE(1,0,none) main:SETFOCUS(none)
+   after: front main
+   its thread: active none, focus none, capture none; iconic 0, zoomed 0, visible 0; 300x200, normal 40,60-340,260
+own 19: behind, SW_MINIMIZE
+   before: front main
+   its thread: active none, focus none, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+   |ShowWindow win:CHANGING(8034) win:CHANGED(8034) win:SIZE(1) |returns 1
+   after: front main
+   its thread: active none, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+own 20: behind, SW_HIDE
+   before: front main
+   its thread: active none, focus none, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+   |ShowWindow win:SHOWWINDOW(0,0) win:CHANGING(0097) win:CHANGED(1897) |returns 1
+   after: front main
+   its thread: active none, focus none, capture none; iconic 0, zoomed 0, visible 0; 300x200, normal 40,60-340,260
+own 21: minimized, brought to the front, SetWindowPos of 500x400
+   before: front main
+   its thread: active none, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+   |SetForegroundWindow main:NCACTIVATE(0) main:ACTIVATE(0,0,none) main:ACTIVATEAPP(0) main:KILLFOCUS(none) |returns 1 win:CHANGING(0013) win:CHANGED(1813) win:ACTIVATEAPP(1) win:NCACTIVATE(1) win:ACTIVATE(1,1,none)
+   |SetWindowPos win:CHANGING(0016) win:CHANGED(1816) |returns 1
+   after: front win
+   its thread: active win, focus none, capture none; iconic 1, zoomed 0, visible 1; 500x400, normal 40,60-340,260
+own 22: minimized, behind, SetWindowPos of 500x400
+   before: front main
+   its thread: active none, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+   |SetWindowPos win:CHANGING(0016) win:CHANGED(1816) |returns 1
+   after: front main
+   its thread: active none, focus none, capture none; iconic 1, zoomed 0, visible 1; 500x400, normal 40,60-340,260
+own 23: hidden, SW_SHOW
+   before: front main
+   its thread: active none, focus none, capture none; iconic 0, zoomed 0, visible 0; 300x200, normal 40,60-340,260
+   |ShowWindow win:SHOWWINDOW(1,0) win:CHANGING(0043) win:ACTIVATEAPP(1) win:NCACTIVATE(1) win:ACTIVATE(1,0,none) win:SETFOCUS(none) win:CHANGED(1843) |returns 0 main:NCACTIVATE(0) main:ACTIVATE(0,0,win) main:ACTIVATEAPP(0) main:KILLFOCUS(none)
+   after: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+own 24: hidden, SW_SHOWNORMAL
+   before: front main
+   its thread: active none, focus none, capture none; iconic 0, zoomed 0, visible 0; 300x200, normal 40,60-340,260
+   |ShowWindow win:SHOWWINDOW(1,0) win:CHANGING(0043) win:ACTIVATEAPP(1) win:NCACTIVATE(1) win:ACTIVATE(1,0,none) win:SETFOCUS(none) win:CHANGED(1843) |returns 0 main:NCACTIVATE(0) main:ACTIVATE(0,0,win) main:ACTIVATEAPP(0) main:KILLFOCUS(none)
+   after: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+own 25: minimized, brought to the front, SW_SHOWNORMAL, WM_ACTIVATE eaten
+   before: front main
+   its thread: active none, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+   |SetForegroundWindow main:NCACTIVATE(0) main:ACTIVATE(0,0,none) main:ACTIVATEAPP(0) main:KILLFOCUS(none) |returns 1 win:CHANGING(0013) win:CHANGED(1813) win:ACTIVATEAPP(1) win:NCACTIVATE(1) win:ACTIVATE(1,1,none)
+   |ShowWindow win:QUERYOPEN win:CHANGING(8030) win:CHANGED(8034) win:SIZE(0) win:SETFOCUS(none) win:ACTIVATE(1,0,none) |returns 1
+   after: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+own 26: minimized, behind, SW_SHOWNORMAL, WM_ACTIVATE eaten
+   before: front main
+   its thread: active none, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+   |ShowWindow win:QUERYOPEN win:CHANGING(8020) win:ACTIVATEAPP(1) win:NCACTIVATE(1) win:ACTIVATE(1,0,none) win:SETFOCUS(none) win:CHANGED(8020) win:SIZE(0) win:ACTIVATE(1,0,none) |returns 1 main:NCACTIVATE(0) main:ACTIVATE(0,0,win) main:ACTIVATEAPP(0) main:KILLFOCUS(none)
+   after: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+own 27: minimized, behind, SW_SHOWNOACTIVATE, WM_ACTIVATE eaten
+   before: front main
+   its thread: active none, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+   |ShowWindow win:QUERYOPEN win:CHANGING(8034) win:CHANGED(8034) win:SIZE(0) win:ACTIVATEAPP(1) win:NCACTIVATE(0) win:ACTIVATE(1,0,none) win:SETFOCUS(none) win:ACTIVATE(1,0,none) |returns 1
+   after: front main
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+own 28: minimized and still active, SW_RESTORE, WM_ACTIVATE eaten
+   before: front win
+   its thread: active win, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+   |ShowWindow win:QUERYOPEN win:CHANGING(8030) win:CHANGED(8034) win:SIZE(0) win:SETFOCUS(none) win:ACTIVATE(1,0,none) |returns 1
+   after: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+own 29: minimized, brought to the front, SW_SHOWNORMAL, focus to the child
+   before: front main
+   its thread: active none, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+   |SetForegroundWindow main:NCACTIVATE(0) main:ACTIVATE(0,0,none) main:ACTIVATEAPP(0) main:KILLFOCUS(none) |returns 1 win:CHANGING(0013) win:CHANGED(1813) win:ACTIVATEAPP(1) win:NCACTIVATE(1) win:ACTIVATE(1,1,none)
+   |ShowWindow win:QUERYOPEN win:CHANGING(8030) win:CHANGED(8034) win:SIZE(0) win:SETFOCUS(none) win:ACTIVATE(1,0,none) win:KILLFOCUS(kid) kid:SETFOCUS(win) |returns 1
+   after: front win
+   its thread: active win, focus kid, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+own 30: minimized, behind, SW_SHOWNOACTIVATE, focus to the child
+   before: front main
+   its thread: active none, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+   |ShowWindow win:QUERYOPEN win:CHANGING(8034) win:CHANGED(8034) win:SIZE(0) win:ACTIVATEAPP(1) win:NCACTIVATE(0) win:ACTIVATE(1,0,none) kid:SETFOCUS(none) kid:KILLFOCUS(win) win:SETFOCUS(kid) win:ACTIVATE(1,0,none) win:KILLFOCUS(kid) kid:SETFOCUS(win) |returns 1
+   after: front main
+   its thread: active win, focus kid, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+own 31: minimized and still active, SW_RESTORE, focus to the child
+   before: front win
+   its thread: active win, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+   |ShowWindow win:QUERYOPEN win:CHANGING(8030) win:CHANGED(8034) win:SIZE(0) win:SETFOCUS(none) win:ACTIVATE(1,0,none) win:KILLFOCUS(kid) kid:SETFOCUS(win) |returns 1
+   after: front win
+   its thread: active win, focus kid, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+own 32: minimized, its thread's second window in front, SW_SHOWNOACTIVATE
+   before: front two
+   its thread: active two, focus two, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+   |ShowWindow win:QUERYOPEN win:CHANGING(8034) win:CHANGED(8034) win:SIZE(0) two:NCACTIVATE(0) two:ACTIVATE(0,0,win) win:CHANGING(0013) win:CHANGED(1813) win:NCACTIVATE(1) win:ACTIVATE(1,0,two) two:KILLFOCUS(win) win:SETFOCUS(two) win:ACTIVATE(1,0,none) |returns 1
+   after: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+own 33: minimized, its thread's second window in front, SW_RESTORE
+   before: front two
+   its thread: active two, focus two, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+   |ShowWindow win:QUERYOPEN win:CHANGING(8020) two:NCACTIVATE(0) two:ACTIVATE(0,0,win) win:NCACTIVATE(1) win:ACTIVATE(1,0,two) two:KILLFOCUS(win) win:SETFOCUS(two) win:CHANGED(8020) win:SIZE(0) win:ACTIVATE(1,0,none) |returns 1
+   after: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+own 34: minimized by the caller with SW_SHOWMINNOACTIVE, SW_RESTORE
+   before: front win
+   its thread: active win, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+   |ShowWindow win:QUERYOPEN win:CHANGING(8030) win:CHANGED(8034) win:SIZE(0) win:SETFOCUS(none) win:ACTIVATE(1,0,none) |returns 1
+   after: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+own 35: minimized by the caller with SW_SHOWMINIMIZED, SW_SHOWNOACTIVATE
+   before: front win
+   its thread: active win, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+   |ShowWindow win:QUERYOPEN win:CHANGING(8034) win:CHANGED(8034) win:SIZE(0) win:SETFOCUS(none) win:ACTIVATE(1,0,none) |returns 1
+   after: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+own 36: minimized, behind, disabled, SW_SHOWNOACTIVATE
+   before: front main
+   its thread: active none, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260 !win:CANCELMODE
+   |ShowWindow win:QUERYOPEN win:CHANGING(8034) win:CHANGED(8034) win:SIZE(0) win:ACTIVATE(1,0,none) |returns 1
+   after: front main
+   its thread: active none, focus none, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+own 37: minimized and still active, disabled, SW_RESTORE
+   before: front win
+   its thread: active win, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260 !win:CANCELMODE
+   |ShowWindow win:QUERYOPEN win:CHANGING(8030) win:CHANGED(8034) win:SIZE(0) win:ACTIVATE(1,0,none) |returns 1
+   after: front win
+   its thread: active win, focus none, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+own 38: in front, its thread's second window active before, SW_MINIMIZE
+   before: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+   |ShowWindow win:KILLFOCUS(none) win:CHANGING(8034) win:CHANGED(8034) win:SIZE(1) win:NCACTIVATE(0) win:ACTIVATE(0,1,two) two:CHANGING(0013) two:CHANGED(1813) two:NCACTIVATE(1) two:ACTIVATE(1,0,win) two:SETFOCUS(none) |returns 1
+   after: front two
+   its thread: active two, focus two, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+own 39: in front, a third thread's window active before, SW_MINIMIZE
+   before: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+   |ShowWindow win:KILLFOCUS(none) win:CHANGING(8034) win:CHANGED(8034) win:SIZE(1) win:NCACTIVATE(0) win:ACTIVATE(0,1,none) win:ACTIVATEAPP(0) |returns 1 third:CHANGING(0013) third:CHANGED(1813) third:ACTIVATEAPP(1) third:NCACTIVATE(1) third:ACTIVATE(1,0,none) third:SETFOCUS(none)
+   after: front third
+   its thread: active none, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+own 40: in front, no other window, SW_MINIMIZE
+   before: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+   |ShowWindow win:KILLFOCUS(none) win:CHANGING(8034) win:CHANGED(8034) win:SIZE(1) win:NCACTIVATE(0) win:ACTIVATE(0,1,none) win:ACTIVATEAPP(0) |returns 1
+   after: front none
+   its thread: active none, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+own 41: in front, with the capture, SW_MINIMIZE
+   before: front win
+   its thread: active win, focus win, capture win; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+   |ShowWindow win:KILLFOCUS(none) win:CHANGING(8034) win:CHANGED(8034) win:SIZE(1) win:NCACTIVATE(0) win:ACTIVATE(0,1,none) win:ACTIVATEAPP(0) win:CANCELMODE win:CAPTURECHANGED(none) |returns 1 main:CHANGING(0013) main:CHANGED(1813) main:ACTIVATEAPP(1) main:NCACTIVATE(1) main:ACTIVATE(1,0,none) main:SETFOCUS(none)
+   after: front main
+   its thread: active none, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+own 42: in front, with the capture, SW_HIDE
+   before: front win
+   its thread: active win, focus win, capture win; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+   |ShowWindow win:SHOWWINDOW(0,0) win:CHANGING(0083) win:CHANGED(1887) win:NCACTIVATE(0) win:ACTIVATE(0,0,none) win:ACTIVATEAPP(0) win:KILLFOCUS(none) win:CANCELMODE win:CAPTURECHANGED(none) |returns 1 main:CHANGING(0013) main:CHANGED(1813) main:ACTIVATEAPP(1) main:NCACTIVATE(1) main:ACTIVATE(1,0,none) main:SETFOCUS(none)
+   after: front main
+   its thread: active none, focus none, capture none; iconic 0, zoomed 0, visible 0; 300x200, normal 40,60-340,260
+own 43: in front, ShowWindowAsync(SW_HIDE)
+   before: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+   |ShowWindowAsync |returns 1 win:SHOWWINDOW(0,0) win:CHANGING(0083) win:CHANGED(1887) win:NCACTIVATE(0) win:ACTIVATE(0,0,none) win:ACTIVATEAPP(0) win:KILLFOCUS(none) main:CHANGING(0013) main:CHANGED(1813) main:ACTIVATEAPP(1) main:NCACTIVATE(1) main:ACTIVATE(1,0,none) main:SETFOCUS(none)
+   after: front main
+   its thread: active none, focus none, capture none; iconic 0, zoomed 0, visible 0; 300x200, normal 40,60-340,260
+own 44: in front, with the capture, ShowWindowAsync(SW_HIDE)
+   before: front win
+   its thread: active win, focus win, capture win; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+   |ShowWindowAsync |returns 1 win:SHOWWINDOW(0,0) win:CHANGING(0083) win:CHANGED(1887) win:NCACTIVATE(0) win:ACTIVATE(0,0,none) win:ACTIVATEAPP(0) win:KILLFOCUS(none) win:CANCELMODE win:CAPTURECHANGED(none) main:CHANGING(0013) main:CHANGED(1813) main:ACTIVATEAPP(1) main:NCACTIVATE(1) main:ACTIVATE(1,0,none) main:SETFOCUS(none)
+   after: front main
+   its thread: active none, focus none, capture none; iconic 0, zoomed 0, visible 0; 300x200, normal 40,60-340,260
+own 45: in front, its child has the focus, ShowWindowAsync(SW_SHOWMINNOACTIVE)
+   before: front win
+   its thread: active win, focus kid, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+   |ShowWindowAsync |returns 1 win:CHANGING(8034) win:CHANGED(8034) win:SIZE(1) kid:KILLFOCUS(none)
+   after: front win
+   its thread: active win, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+own 46: in front, ShowWindowAsync(SW_MINIMIZE)
+   before: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+   |ShowWindowAsync |returns 1 win:KILLFOCUS(none) win:CHANGING(8034) win:CHANGED(8034) win:SIZE(1) win:NCACTIVATE(0) win:ACTIVATE(0,1,none) win:ACTIVATEAPP(0) main:CHANGING(0013) main:CHANGED(1813) main:ACTIVATEAPP(1) main:NCACTIVATE(1) main:ACTIVATE(1,0,none) main:SETFOCUS(none)
+   after: front main
+   its thread: active none, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+own 47: minimized, brought to the front, ShowWindowAsync(SW_SHOWNORMAL)
+   before: front main
+   its thread: active none, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+   |SetForegroundWindow main:NCACTIVATE(0) main:ACTIVATE(0,0,none) main:ACTIVATEAPP(0) main:KILLFOCUS(none) |returns 1 win:CHANGING(0013) win:CHANGED(1813) win:ACTIVATEAPP(1) win:NCACTIVATE(1) win:ACTIVATE(1,1,none)
+   |ShowWindowAsync |returns 1 win:QUERYOPEN win:CHANGING(8030) win:CHANGED(8034) win:SIZE(0) win:SETFOCUS(none) win:ACTIVATE(1,0,none)
+   after: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+own 48: minimized, behind, ShowWindowAsync(SW_SHOWNOACTIVATE)
+   before: front main
+   its thread: active none, focus none, capture none; iconic 1, zoomed 0, visible 1; 160x24, normal 40,60-340,260
+   |ShowWindowAsync |returns 1 win:QUERYOPEN win:CHANGING(8034) win:CHANGED(8034) win:SIZE(0) win:ACTIVATEAPP(1) win:NCACTIVATE(0) win:ACTIVATE(1,0,none) win:SETFOCUS(none) win:ACTIVATE(1,0,none)
+   after: front main
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+own 49: hidden, ShowWindowAsync(SW_SHOW)
+   before: front main
+   its thread: active none, focus none, capture none; iconic 0, zoomed 0, visible 0; 300x200, normal 40,60-340,260
+   |ShowWindowAsync |returns 1 win:SHOWWINDOW(1,0) win:CHANGING(0043) win:ACTIVATEAPP(1) win:NCACTIVATE(1) win:ACTIVATE(1,0,none) win:SETFOCUS(none) win:CHANGED(1843) main:NCACTIVATE(0) main:ACTIVATE(0,0,win) main:ACTIVATEAPP(0) main:KILLFOCUS(none)
+   after: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+own 50: in front, its thread asleep, ShowWindowAsync(SW_HIDE)
+   before: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+   |ShowWindowAsync |returns 1 win:SHOWWINDOW(0,0) win:CHANGING(0083) win:CHANGED(1887) win:NCACTIVATE(0) win:ACTIVATE(0,0,none) win:ACTIVATEAPP(0) win:KILLFOCUS(none) main:CHANGING(0013) main:CHANGED(1813) main:ACTIVATEAPP(1) main:NCACTIVATE(1) main:ACTIVATE(1,0,none) main:SETFOCUS(none)
+   in its sleep: visible 0;
+   after: front main
+   its thread: active none, focus none, capture none; iconic 0, zoomed 0, visible 0; 300x200, normal 40,60-340,260
+own 51: hidden, its thread asleep, ShowWindowAsync(SW_SHOW)
+   before: front main
+   its thread: active none, focus none, capture none; iconic 0, zoomed 0, visible 0; 300x200, normal 40,60-340,260
+   |ShowWindowAsync |returns 1 win:SHOWWINDOW(1,0) win:CHANGING(0043) win:ACTIVATEAPP(1) win:NCACTIVATE(1) win:ACTIVATE(1,0,none) win:SETFOCUS(none) win:CHANGED(1843) main:NCACTIVATE(0) main:ACTIVATE(0,0,win) main:ACTIVATEAPP(0) main:KILLFOCUS(none)
+   in its sleep: visible 1;
+   after: front win
+   its thread: active win, focus win, capture none; iconic 0, zoomed 0, visible 1; 300x200, normal 40,60-340,260
+done
