@@ -21,9 +21,9 @@ const LAST: u8 = 14;
 pub struct Values {
     /// Per ST(i), its host register, or 0.
     st: [u8; 8],
-    /// Per `X`, its host register: XMM`n` for `X(n)` until an FPU operation
-    /// of the instruction gives it a value.
-    x: [u8; 8],
+    /// Per `X`, its host register, or 0 until an operation of the
+    /// instruction gives it a value.
+    x: [u8; 2],
     /// The ST(i) and the `X`s (bit i) whose value is a single.
     st_single: u8,
     x_single: u8,
@@ -33,7 +33,7 @@ impl Default for Values {
     fn default() -> Self {
         Values {
             st: [0; 8],
-            x: std::array::from_fn(|n| n as u8),
+            x: [0; 2],
             st_single: 0,
             x_single: 0,
         }
@@ -47,9 +47,11 @@ impl Values {
         (host != 0).then_some(host)
     }
 
-    /// The host register of `x`.
+    /// The host register of `x`, which an operation gave a value.
     pub fn x(&self, x: X) -> X {
-        X(self.x[x.0 as usize])
+        let host = self.x[x.0 as usize];
+        debug_assert_ne!(host, 0, "{x:?} has no value");
+        X(host)
     }
 
     /// Whether `x` holds a single's value.
@@ -59,7 +61,7 @@ impl Values {
 
     /// A new instruction: the `X`s hold nothing.
     pub fn next_instruction(&mut self) {
-        self.x = Values::default().x;
+        self.x = [0; 2];
         self.x_single = 0;
     }
 
