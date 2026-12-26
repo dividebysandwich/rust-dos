@@ -13,7 +13,7 @@
 //! the usual way, with the same result.
 
 use super::imm::{self, Spec};
-use super::{DLL, State, draw, exports, state};
+use super::{Context, DLL, State, draw, exports, state};
 use crate::cpu::{Cpu, Seg};
 use crate::win32::{stubs, trace, trace3d};
 use std::sync::OnceLock;
@@ -80,10 +80,9 @@ pub fn call(cpu: &mut Cpu, id: u32, phys: usize) -> bool {
     let Some(&Some(direct)) = functions.get(place) else {
         return false;
     };
-    // A list being compiled takes the call; a trace wants to see it, and a
-    // proof what it reads.
+    // A list being compiled takes the call; the 3D trace wants to see it,
+    // and a proof what it reads.
     if cpu.bus.win32.opengl32.lists.compiling != 0
-        || trace::on(cpu)
         || trace3d::on(cpu)
         || *cpu.bus.observe.on
     {
@@ -111,6 +110,7 @@ pub fn call(cpu: &mut Cpu, id: u32, phys: usize) -> bool {
     let Some(stack) = read(cpu, esp, 4 * (words + 1)) else {
         return false;
     };
+    let caller = u32::from_le_bytes(stack.as_chunks::<4>().0[0]);
     for (arg, word) in args.iter_mut().zip(&stack.as_chunks::<4>().0[1..]) {
         *arg = u32::from_le_bytes(*word);
     }
@@ -132,13 +132,23 @@ pub fn call(cpu: &mut Cpu, id: u32, phys: usize) -> bool {
             }
         }
     };
-    let Some(c) = state(cpu).contexts[index].as_mut() else {
+    // An error between glBegin and glEnd, or for a kind there isn't.
+    let fails = |c: &Context| c.begin.is_some() || !draw::valid_kind(args[0]);
+    if given.is_none() && context_at(cpu, index).is_none_or(|c| fails(c)) {
+        return false;
+    }
+    // The log counts the call, or takes a line of it.
+    if trace::on(cpu) {
+        if !trace::count(cpu, caller, id) {
+            return false;
+        }
+        cpu.bus.win32.call_counts.traced += 1;
+    }
+    let Some(c) = context_at(cpu, index) else {
         return false;
     };
     match given {
         Some(given) => imm::take(c, given),
-        // An error between glBegin and glEnd, or for a kind there isn't.
-        None if c.begin.is_some() || !draw::valid_kind(args[0]) => return false,
         None => draw::start(c, args[0]),
     }
     cpu.bus.win32.calls = cpu.bus.win32.calls.wrapping_add(1);
@@ -148,6 +158,11 @@ pub fn call(cpu: &mut Cpu, id: u32, phys: usize) -> bool {
     cpu.set_eax(0);
     cpu.set_eip(cpu.eip().wrapping_add(crate::win32::TRAP_LEN));
     true
+}
+
+#[inline(always)]
+fn context_at(cpu: &mut Cpu, index: usize) -> Option<&mut Context> {
+    state(cpu).contexts.get_mut(index)?.as_mut()
 }
 
 /// The place of the context the thread `tid` has current (`current`).
