@@ -227,7 +227,7 @@ fn paged_routine(ops: &mut Asm) {
         ; ubfx w4, w3, MEMREF_SIZE_SHIFT, 5
         ; and w1, w0, 0xFFF
         ; add w1, w1, w4
-        ; cmp w1, 0x1000
+        ; cmp w1, 1, lsl 12
         ; b.hi >slow
     );
     field(ops, Access::Ldr8, 5, layout::CPL);
