@@ -1,4 +1,4 @@
-/* GLMIN.EXE: 3dfx's Glide 2 on a Voodoo3 closes while its window is
+/* GLMIN.EXE: 3dfx's Glide 2 and 3 on a Voodoo3 close while their window is
    minimized, hidden or maximized. What the window gets, its place and
    the place it is restored to, then the window shown again. Also
    grSstWinOpen on a minimized window. glscreen.c and glmore.c have the
@@ -13,8 +13,9 @@ static HANDLE log;
 static HWND win, back, child;
 static int quiet = 1;
 static V0 init, shut, finish;
-static I1 pick;
+static I1 pick, shut3;
 static OPEN open2;
+static DWORD opened;
 
 static void put(const char *fmt, ...)
 {
@@ -103,7 +104,7 @@ static void windows(DWORD style, int x, int y, int w, int h, HWND front)
     quiet = 0;
 }
 
-enum { AT_ONCE = 1, SHUTDOWN = 2, PLAIN = 4, FIRST = 8, AGAIN = 16, OTHER = 32 };
+enum { AT_ONCE = 1, SHUTDOWN = 2, PLAIN = 4, FIRST = 8, AGAIN = 16, OTHER = 32, REOPEN = 64 };
 
 /* Opens Glide at resolution `res`, shows the window with `cmd`, closes
    Glide and shows the window with `then`. */
@@ -120,7 +121,8 @@ static void session(const char *what, DWORD style, int res, int cmd, int then, i
     }
     state("before");
     pick(0);
-    put("  grSstWinOpen %d\r\n", open2((DWORD)win, res, 0, 0, 0, 2, 0) != 0);
+    opened = open2((DWORD)win, res, 0, 0, 0, 2, shut3 ? 1 : 0);
+    put("  grSstWinOpen %d\r\n", opened != 0);
     pump(300);
     state("open");
     if (cmd >= 0 && !(more & FIRST)) {
@@ -128,6 +130,12 @@ static void session(const char *what, DWORD style, int res, int cmd, int then, i
         if (!(more & AT_ONCE))
             pump(300);
         state("shown so");
+    }
+    /* Glide 2 only: 800x600 while 640x480 is open. */
+    if (more & REOPEN) {
+        put("  grSstWinOpen 8 %d\r\n", open2((DWORD)win, 8, 0, 0, 0, 2, 0) != 0);
+        pump(300);
+        state("opened again");
     }
     if (more & OTHER) {
         put("  SetForegroundWindow back: %d\r\n", SetForegroundWindow(back) != 0);
@@ -142,6 +150,8 @@ static void session(const char *what, DWORD style, int res, int cmd, int then, i
     put(more & SHUTDOWN ? "  grGlideShutdown\r\n" : "  grSstWinClose\r\n");
     if (more & SHUTDOWN)
         finish();
+    else if (shut3)
+        shut3(opened);
     else
         shut();
     state("closed");
@@ -207,6 +217,28 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     session("17 opened on a minimized framed window", framed, 7, SW_SHOWMINNOACTIVE, -1, FIRST);
     session("18 another window in front, 1024x768", popup, 12, -1, SW_RESTORE, OTHER);
     session("19 minimized with SW_MINIMIZE, 1024x768", popup, 12, SW_MINIMIZE, SW_RESTORE, 0);
+    session("20 a popup, 1024x768", popup, 12, -1, -1, 0);
+    session("21 minimized, opened again", popup, 7, SW_SHOWMINNOACTIVE, SW_RESTORE, REOPEN);
+    finish();
+    FreeLibrary(g);
+    g = LoadLibraryA("glide3x.dll");
+    init = (V0)GetProcAddress(g, "_grGlideInit@0");
+    pick = (I1)GetProcAddress(g, "_grSstSelect@4");
+    open2 = (OPEN)GetProcAddress(g, "_grSstWinOpen@28");
+    shut3 = (I1)GetProcAddress(g, "_grSstWinClose@4");
+    finish = (V0)GetProcAddress(g, "_grGlideShutdown@0");
+    if (init && pick && open2 && shut3 && finish) {
+        init();
+        session("22 Glide 3, a popup, 640x480", popup, 7, -1, -1, 0);
+        session("23 Glide 3, minimized", popup, 7, SW_SHOWMINNOACTIVE, SW_RESTORE, 0);
+        session("24 Glide 3, minimized, 1024x768", popup, 12, SW_SHOWMINNOACTIVE, SW_RESTORE, 0);
+        session("25 Glide 3, a popup, 1024x768", popup, 12, -1, -1, 0);
+        session("26 Glide 3, hidden, 1024x768", popup, 12, SW_HIDE, SW_SHOW, 0);
+        session("27 Glide 3, another window in front, 1024x768", popup, 12, -1, SW_RESTORE, OTHER);
+        session("28 Glide 3, maximized", framed, 7, SW_SHOWMAXIMIZED, SW_RESTORE, 0);
+        session("29 Glide 3, minimized, grGlideShutdown", popup, 7, SW_SHOWMINNOACTIVE, SW_RESTORE, SHUTDOWN);
+    } else
+        put("no Glide 3\r\n");
     ChangeDisplaySettingsA(0, 0);
     put("done\r\n");
     CloseHandle(log);

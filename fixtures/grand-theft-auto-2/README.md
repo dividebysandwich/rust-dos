@@ -36,7 +36,7 @@ Recognition" on. The disc's readme names no later patch.
 
 ### Results
 
-A quick build of 356b40e41. On main (d41add52a) only the last picture
+A quick build of bee73262f. On main (d41add52a) only the last picture
 differs, with the grey box:
 `e4a3eefdba017e81134f3527ad425e23`.
 

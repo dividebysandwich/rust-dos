@@ -435,22 +435,21 @@ ChangeDisplaySettings 800x600x16: 0
   ShowWindow 0: 1
   shown so: screen 1024x768, window 0,0-1024,768 style 84000000/00000008, placement 1 normal 0,0-1024,768, front back, focus back
   grSstWinClose
-    window 0046 after -2, 0,0 800x600, flags 0010
-    window 0047 after -2, 0,0 800x600, flags 101A
-    window 0005 00000000 02580320, screen 800x600
+    window 0046 after -2, 0,0 0x0, flags 0013
+    window 0047 after -2, 0,0 1024x768, flags 181B
     window 007E 00000010 02580320, screen 800x600
     back 007E 00000010 02580320, screen 800x600
-  closed: screen 800x600, window 0,0-800,600 style 84000000/00000000, placement 1 normal 0,0-800,600, front back, focus back
-  later: screen 800x600, window 0,0-800,600 style 84000000/00000000, placement 1 normal 0,0-800,600, front back, focus back
+  closed: screen 800x600, window 0,0-1024,768 style 84000000/00000000, placement 1 normal 0,0-1024,768, front back, focus back
+  later: screen 800x600, window 0,0-1024,768 style 84000000/00000000, placement 1 normal 0,0-1024,768, front back, focus back
     window 0018 00000001 00000000, screen 800x600
-    window 0046 after 0, 0,0 800x600, flags 0043
+    window 0046 after 0, 0,0 1024x768, flags 0043
     back 0006 00000000 00000468, screen 800x600
     window 0006 00000001 00000404, screen 800x600
     back 0008 00000468 00000000, screen 800x600
     window 0007 00000404 00000000, screen 800x600
-    window 0047 after 0, 0,0 800x600, flags 1847
+    window 0047 after 0, 0,0 1024x768, flags 1847
   ShowWindow 5: 0
-  shown again: screen 800x600, window 0,0-800,600 style 94000000/00000000, placement 1 normal 0,0-800,600, front window, focus window
+  shown again: screen 800x600, window 0,0-1024,768 style 94000000/00000000, placement 1 normal 0,0-1024,768, front window, focus window
 14 maximized
   before: screen 800x600, window 10,20-310,220 style 14CF0000/00000100, placement 1 normal 10,20-310,220, front window, focus window
     window 0046 after -1, 0,0 800x600, flags 0010
@@ -577,4 +576,379 @@ ChangeDisplaySettings 800x600x16: 0
     back 007E 00000010 02580320, screen 800x600
   closed: screen 800x600, window 0,0-800,600 style 14CF0000/00000100, placement 1 normal 0,0-800,600, front window, focus window
   later: screen 800x600, window 0,0-800,600 style 14CF0000/00000100, placement 1 normal 0,0-800,600, front window, focus window
+18 another window in front, 1024x768
+  before: screen 800x600, window 10,20-310,220 style 94000000/00000000, placement 1 normal 10,20-310,220, front window, focus window
+    window 0046 after -1, 0,0 800x600, flags 0010
+    window 0047 after -1, 0,0 800x600, flags 0010
+    window 0003 00000000 00000000, screen 800x600
+    window 0005 00000000 02580320, screen 800x600
+    window 0046 after -1, 0,0 1024x768, flags 0010
+    window 0047 after -1, 0,0 1024x768, flags 1016
+    window 0005 00000000 03000400, screen 1024x768
+    window 007E 00000010 03000400, screen 1024x768
+    back 007E 00000010 03000400, screen 1024x768
+  grSstWinOpen 1
+  open: screen 1024x768, window 0,0-1024,768 style 94000000/00000008, placement 1 normal 0,0-1024,768, front window, focus window
+    window 0006 00000000 00000404, screen 1024x768
+    back 0006 00000001 00000490, screen 1024x768
+    window 0008 00000404 00000000, screen 1024x768
+    back 0007 00000490 00000000, screen 1024x768
+  SetForegroundWindow back: 1
+  behind: screen 1024x768, window 0,0-1024,768 style 94000000/00000008, placement 1 normal 0,0-1024,768, front back, focus back
+  grSstWinClose
+    window 0046 after -2, 0,0 0x0, flags 0013
+    window 0047 after -2, 0,0 1024x768, flags 1813
+    window 007E 00000010 02580320, screen 800x600
+    back 007E 00000010 02580320, screen 800x600
+  closed: screen 800x600, window 0,0-1024,768 style 94000000/00000000, placement 1 normal 0,0-1024,768, front back, focus back
+  later: screen 800x600, window 0,0-1024,768 style 94000000/00000000, placement 1 normal 0,0-1024,768, front back, focus back
+  ShowWindow 9: 1
+  shown again: screen 800x600, window 0,0-1024,768 style 94000000/00000000, placement 1 normal 0,0-1024,768, front back, focus back
+19 minimized with SW_MINIMIZE, 1024x768
+  before: screen 800x600, window 10,20-310,220 style 94000000/00000000, placement 1 normal 10,20-310,220, front window, focus window
+    window 0046 after -1, 0,0 800x600, flags 0010
+    window 0047 after -1, 0,0 800x600, flags 0010
+    window 0003 00000000 00000000, screen 800x600
+    window 0005 00000000 02580320, screen 800x600
+    window 0046 after -1, 0,0 1024x768, flags 0010
+    window 0047 after -1, 0,0 1024x768, flags 1016
+    window 0005 00000000 03000400, screen 1024x768
+    window 007E 00000010 03000400, screen 1024x768
+    back 007E 00000010 03000400, screen 1024x768
+  grSstWinOpen 1
+  open: screen 1024x768, window 0,0-1024,768 style 94000000/00000008, placement 1 normal 0,0-1024,768, front window, focus window
+    window 0008 00000000 00000000, screen 1024x768
+    window 0046 after 0, 0,744 160x24, flags 8034
+    window 0047 after 0, 0,744 160x24, flags 8034
+    window 0003 00000000 02E80000, screen 1024x768
+    window 0005 00000001 00000000, screen 1024x768
+    window 0006 00200000 00000404, screen 1024x768
+    back 0006 00000001 00000498, screen 1024x768
+    back 0007 00000000 00000000, screen 1024x768
+  ShowWindow 6: 1
+  shown so: screen 1024x768, window 0,744-160,768 style B4000000/00000008, placement 2 normal 0,0-1024,768, front back, focus back
+  grSstWinClose
+    window 0046 after -2, 0,0 0x0, flags 0013
+    window 0047 after -2, 0,576 160x24, flags 1813
+    window 007E 00000010 02580320, screen 800x600
+    back 007E 00000010 02580320, screen 800x600
+  closed: screen 800x600, window 0,576-160,600 style B4000000/00000000, placement 2 normal 0,0-1024,768, front back, focus back
+  later: screen 800x600, window 0,576-160,600 style B4000000/00000000, placement 2 normal 0,0-1024,768, front back, focus back
+    window 0013 00000000 00000000, screen 800x600
+    window 0046 after 0, 0,0 1024x768, flags 8020
+    back 0006 00000000 00000498, screen 800x600
+    window 0006 00000001 00000404, screen 800x600
+    back 0008 00000498 00000000, screen 800x600
+    window 0007 00000404 00000000, screen 800x600
+    window 0047 after 0, 0,0 1024x768, flags 8024
+    window 0003 00000000 00000000, screen 800x600
+    window 0005 00000000 03000400, screen 800x600
+  ShowWindow 9: 1
+  shown again: screen 800x600, window 0,0-1024,768 style 94000000/00000000, placement 1 normal 0,0-1024,768, front window, focus window
+20 a popup, 1024x768
+  before: screen 800x600, window 10,20-310,220 style 94000000/00000000, placement 1 normal 10,20-310,220, front window, focus window
+    window 0046 after -1, 0,0 800x600, flags 0010
+    window 0047 after -1, 0,0 800x600, flags 0010
+    window 0003 00000000 00000000, screen 800x600
+    window 0005 00000000 02580320, screen 800x600
+    window 0046 after -1, 0,0 1024x768, flags 0010
+    window 0047 after -1, 0,0 1024x768, flags 1016
+    window 0005 00000000 03000400, screen 1024x768
+    window 007E 00000010 03000400, screen 1024x768
+    back 007E 00000010 03000400, screen 1024x768
+  grSstWinOpen 1
+  open: screen 1024x768, window 0,0-1024,768 style 94000000/00000008, placement 1 normal 0,0-1024,768, front window, focus window
+  grSstWinClose
+    window 0046 after -2, 0,0 0x0, flags 0013
+    window 0047 after -2, 0,0 1024x768, flags 1813
+    window 007E 00000010 02580320, screen 800x600
+    back 007E 00000010 02580320, screen 800x600
+  closed: screen 800x600, window 0,0-1024,768 style 94000000/00000000, placement 1 normal 0,0-1024,768, front window, focus window
+  later: screen 800x600, window 0,0-1024,768 style 94000000/00000000, placement 1 normal 0,0-1024,768, front window, focus window
+21 minimized, opened again
+  before: screen 800x600, window 10,20-310,220 style 94000000/00000000, placement 1 normal 10,20-310,220, front window, focus window
+    window 0046 after -1, 0,0 800x600, flags 0010
+    window 0047 after -1, 0,0 800x600, flags 0010
+    window 0003 00000000 00000000, screen 800x600
+    window 0005 00000000 02580320, screen 800x600
+    window 0046 after -1, 0,0 640x480, flags 0010
+    window 0047 after -1, 0,0 640x480, flags 1016
+    window 0005 00000000 01E00280, screen 640x480
+    window 007E 00000010 01E00280, screen 640x480
+    back 007E 00000010 01E00280, screen 640x480
+  grSstWinOpen 1
+  open: screen 640x480, window 0,0-640,480 style 94000000/00000008, placement 1 normal 0,0-640,480, front window, focus window
+    window 0046 after 0, 0,456 160x24, flags 8034
+    window 0047 after 0, 0,456 160x24, flags 8034
+    window 0003 00000000 01C80000, screen 640x480
+    window 0005 00000001 00000000, screen 640x480
+    window 0008 00000000 00000000, screen 640x480
+  ShowWindow 7: 1
+  shown so: screen 640x480, window 0,456-160,480 style B4000000/00000008, placement 2 normal 0,0-640,480, front window, focus none
+    window 0046 after -1, 0,0 800x600, flags 0013
+    window 007E 00000010 02580320, screen 800x600
+    back 007E 00000010 02580320, screen 800x600
+  grSstWinOpen 8 1
+  opened again: screen 800x600, window 0,456-160,480 style B4000000/00000008, placement 2 normal 0,0-640,480, front window, focus none
+  grSstWinClose
+    window 0046 after -2, 0,0 0x0, flags 0013
+    window 0047 after -2, 0,456 160x24, flags 1813
+    window 007E 00000010 02580320, screen 800x600
+    back 007E 00000010 02580320, screen 800x600
+  closed: screen 800x600, window 0,456-160,480 style B4000000/00000000, placement 2 normal 0,0-640,480, front window, focus none
+  later: screen 800x600, window 0,456-160,480 style B4000000/00000000, placement 2 normal 0,0-640,480, front window, focus none
+    window 0013 00000000 00000000, screen 800x600
+    window 0046 after 0, 0,0 640x480, flags 8030
+    window 0047 after 0, 0,0 640x480, flags 8034
+    window 0003 00000000 00000000, screen 800x600
+    window 0005 00000000 01E00280, screen 800x600
+    window 0007 00000000 00000000, screen 800x600
+  ShowWindow 9: 1
+  shown again: screen 800x600, window 0,0-640,480 style 94000000/00000000, placement 1 normal 0,0-640,480, front window, focus window
+22 Glide 3, a popup, 640x480
+  before: screen 800x600, window 10,20-310,220 style 94000000/00000000, placement 1 normal 10,20-310,220, front window, focus window
+    window 0046 after -1, 0,0 800x600, flags 0010
+    window 0047 after -1, 0,0 800x600, flags 0010
+    window 0003 00000000 00000000, screen 800x600
+    window 0005 00000000 02580320, screen 800x600
+    window 0046 after -1, 0,0 640x480, flags 0010
+    window 0047 after -1, 0,0 640x480, flags 1016
+    window 0005 00000000 01E00280, screen 640x480
+    window 007E 00000010 01E00280, screen 640x480
+    back 007E 00000010 01E00280, screen 640x480
+  grSstWinOpen 1
+  open: screen 640x480, window 0,0-640,480 style 94000000/00000008, placement 1 normal 0,0-640,480, front window, focus window
+  grSstWinClose
+    window 0046 after -2, 0,0 800x600, flags 0010
+    window 0047 after -2, 0,0 800x600, flags 1012
+    window 0005 00000000 02580320, screen 800x600
+    window 007E 00000010 02580320, screen 800x600
+    back 007E 00000010 02580320, screen 800x600
+  closed: screen 800x600, window 0,0-800,600 style 94000000/00000000, placement 1 normal 0,0-800,600, front window, focus window
+  later: screen 800x600, window 0,0-800,600 style 94000000/00000000, placement 1 normal 0,0-800,600, front window, focus window
+23 Glide 3, minimized
+  before: screen 800x600, window 10,20-310,220 style 94000000/00000000, placement 1 normal 10,20-310,220, front window, focus window
+    window 0046 after -1, 0,0 800x600, flags 0010
+    window 0047 after -1, 0,0 800x600, flags 0010
+    window 0003 00000000 00000000, screen 800x600
+    window 0005 00000000 02580320, screen 800x600
+    window 0046 after -1, 0,0 640x480, flags 0010
+    window 0047 after -1, 0,0 640x480, flags 1016
+    window 0005 00000000 01E00280, screen 640x480
+    window 007E 00000010 01E00280, screen 640x480
+    back 007E 00000010 01E00280, screen 640x480
+  grSstWinOpen 1
+  open: screen 640x480, window 0,0-640,480 style 94000000/00000008, placement 1 normal 0,0-640,480, front window, focus window
+    window 0046 after 0, 0,456 160x24, flags 8034
+    window 0047 after 0, 0,456 160x24, flags 8034
+    window 0003 00000000 01C80000, screen 640x480
+    window 0005 00000001 00000000, screen 640x480
+    window 0008 00000000 00000000, screen 640x480
+  ShowWindow 7: 1
+  shown so: screen 640x480, window 0,456-160,480 style B4000000/00000008, placement 2 normal 0,0-640,480, front window, focus none
+  grSstWinClose
+    window 0046 after -2, 0,0 800x600, flags 0013
+    window 0047 after -2, 0,456 160x24, flags 1813
+    window 007E 00000010 02580320, screen 800x600
+    back 007E 00000010 02580320, screen 800x600
+  closed: screen 800x600, window 0,456-160,480 style B4000000/00000000, placement 2 normal 0,0-640,480, front window, focus none
+  later: screen 800x600, window 0,456-160,480 style B4000000/00000000, placement 2 normal 0,0-640,480, front window, focus none
+    window 0013 00000000 00000000, screen 800x600
+    window 0046 after 0, 0,0 640x480, flags 8030
+    window 0047 after 0, 0,0 640x480, flags 8034
+    window 0003 00000000 00000000, screen 800x600
+    window 0005 00000000 01E00280, screen 800x600
+    window 0007 00000000 00000000, screen 800x600
+  ShowWindow 9: 1
+  shown again: screen 800x600, window 0,0-640,480 style 94000000/00000000, placement 1 normal 0,0-640,480, front window, focus window
+24 Glide 3, minimized, 1024x768
+  before: screen 800x600, window 10,20-310,220 style 94000000/00000000, placement 1 normal 10,20-310,220, front window, focus window
+    window 0046 after -1, 0,0 800x600, flags 0010
+    window 0047 after -1, 0,0 800x600, flags 0010
+    window 0003 00000000 00000000, screen 800x600
+    window 0005 00000000 02580320, screen 800x600
+    window 0046 after -1, 0,0 1024x768, flags 0010
+    window 0047 after -1, 0,0 1024x768, flags 1016
+    window 0005 00000000 03000400, screen 1024x768
+    window 007E 00000010 03000400, screen 1024x768
+    back 007E 00000010 03000400, screen 1024x768
+  grSstWinOpen 1
+  open: screen 1024x768, window 0,0-1024,768 style 94000000/00000008, placement 1 normal 0,0-1024,768, front window, focus window
+    window 0046 after 0, 0,744 160x24, flags 8034
+    window 0047 after 0, 0,744 160x24, flags 8034
+    window 0003 00000000 02E80000, screen 1024x768
+    window 0005 00000001 00000000, screen 1024x768
+    window 0008 00000000 00000000, screen 1024x768
+  ShowWindow 7: 1
+  shown so: screen 1024x768, window 0,744-160,768 style B4000000/00000008, placement 2 normal 0,0-1024,768, front window, focus none
+  grSstWinClose
+    window 0046 after -2, 0,0 0x0, flags 0013
+    window 0047 after -2, 0,576 160x24, flags 1813
+    window 007E 00000010 02580320, screen 800x600
+    back 007E 00000010 02580320, screen 800x600
+  closed: screen 800x600, window 0,576-160,600 style B4000000/00000000, placement 2 normal 0,0-1024,768, front window, focus none
+  later: screen 800x600, window 0,576-160,600 style B4000000/00000000, placement 2 normal 0,0-1024,768, front window, focus none
+    window 0013 00000000 00000000, screen 800x600
+    window 0046 after 0, 0,0 1024x768, flags 8030
+    window 0047 after 0, 0,0 1024x768, flags 8034
+    window 0003 00000000 00000000, screen 800x600
+    window 0005 00000000 03000400, screen 800x600
+    window 0007 00000000 00000000, screen 800x600
+  ShowWindow 9: 1
+  shown again: screen 800x600, window 0,0-1024,768 style 94000000/00000000, placement 1 normal 0,0-1024,768, front window, focus window
+25 Glide 3, a popup, 1024x768
+  before: screen 800x600, window 10,20-310,220 style 94000000/00000000, placement 1 normal 10,20-310,220, front window, focus window
+    window 0046 after -1, 0,0 800x600, flags 0010
+    window 0047 after -1, 0,0 800x600, flags 0010
+    window 0003 00000000 00000000, screen 800x600
+    window 0005 00000000 02580320, screen 800x600
+    window 0046 after -1, 0,0 1024x768, flags 0010
+    window 0047 after -1, 0,0 1024x768, flags 1016
+    window 0005 00000000 03000400, screen 1024x768
+    window 007E 00000010 03000400, screen 1024x768
+    back 007E 00000010 03000400, screen 1024x768
+  grSstWinOpen 1
+  open: screen 1024x768, window 0,0-1024,768 style 94000000/00000008, placement 1 normal 0,0-1024,768, front window, focus window
+  grSstWinClose
+    window 0046 after -2, 0,0 0x0, flags 0013
+    window 0047 after -2, 0,0 1024x768, flags 1813
+    window 007E 00000010 02580320, screen 800x600
+    back 007E 00000010 02580320, screen 800x600
+  closed: screen 800x600, window 0,0-1024,768 style 94000000/00000000, placement 1 normal 0,0-1024,768, front window, focus window
+  later: screen 800x600, window 0,0-1024,768 style 94000000/00000000, placement 1 normal 0,0-1024,768, front window, focus window
+26 Glide 3, hidden, 1024x768
+  before: screen 800x600, window 10,20-310,220 style 94000000/00000000, placement 1 normal 10,20-310,220, front window, focus window
+    window 0046 after -1, 0,0 800x600, flags 0010
+    window 0047 after -1, 0,0 800x600, flags 0010
+    window 0003 00000000 00000000, screen 800x600
+    window 0005 00000000 02580320, screen 800x600
+    window 0046 after -1, 0,0 1024x768, flags 0010
+    window 0047 after -1, 0,0 1024x768, flags 1016
+    window 0005 00000000 03000400, screen 1024x768
+    window 007E 00000010 03000400, screen 1024x768
+    back 007E 00000010 03000400, screen 1024x768
+  grSstWinOpen 1
+  open: screen 1024x768, window 0,0-1024,768 style 94000000/00000008, placement 1 normal 0,0-1024,768, front window, focus window
+    window 0018 00000000 00000000, screen 1024x768
+    window 0046 after 0, 0,0 1024x768, flags 0083
+    window 0047 after 0, 0,0 1024x768, flags 1887
+    window 0006 00000000 00000404, screen 1024x768
+    back 0006 00000001 000004D0, screen 1024x768
+    window 0008 00000404 00000000, screen 1024x768
+    back 0007 000004D0 00000000, screen 1024x768
+  ShowWindow 0: 1
+  shown so: screen 1024x768, window 0,0-1024,768 style 84000000/00000008, placement 1 normal 0,0-1024,768, front back, focus back
+  grSstWinClose
+    window 0046 after -2, 0,0 0x0, flags 0013
+    window 0047 after -2, 0,0 1024x768, flags 181B
+    window 007E 00000010 02580320, screen 800x600
+    back 007E 00000010 02580320, screen 800x600
+  closed: screen 800x600, window 0,0-1024,768 style 84000000/00000000, placement 1 normal 0,0-1024,768, front back, focus back
+  later: screen 800x600, window 0,0-1024,768 style 84000000/00000000, placement 1 normal 0,0-1024,768, front back, focus back
+    window 0018 00000001 00000000, screen 800x600
+    window 0046 after 0, 0,0 1024x768, flags 0043
+    back 0006 00000000 000004D0, screen 800x600
+    window 0006 00000001 00000404, screen 800x600
+    back 0008 000004D0 00000000, screen 800x600
+    window 0007 00000404 00000000, screen 800x600
+    window 0047 after 0, 0,0 1024x768, flags 1847
+  ShowWindow 5: 0
+  shown again: screen 800x600, window 0,0-1024,768 style 94000000/00000000, placement 1 normal 0,0-1024,768, front window, focus window
+27 Glide 3, another window in front, 1024x768
+  before: screen 800x600, window 10,20-310,220 style 94000000/00000000, placement 1 normal 10,20-310,220, front window, focus window
+    window 0046 after -1, 0,0 800x600, flags 0010
+    window 0047 after -1, 0,0 800x600, flags 0010
+    window 0003 00000000 00000000, screen 800x600
+    window 0005 00000000 02580320, screen 800x600
+    window 0046 after -1, 0,0 1024x768, flags 0010
+    window 0047 after -1, 0,0 1024x768, flags 1016
+    window 0005 00000000 03000400, screen 1024x768
+    window 007E 00000010 03000400, screen 1024x768
+    back 007E 00000010 03000400, screen 1024x768
+  grSstWinOpen 1
+  open: screen 1024x768, window 0,0-1024,768 style 94000000/00000008, placement 1 normal 0,0-1024,768, front window, focus window
+    window 0006 00000000 00000404, screen 1024x768
+    back 0006 00000001 000004D8, screen 1024x768
+    window 0008 00000404 00000000, screen 1024x768
+    back 0007 000004D8 00000000, screen 1024x768
+  SetForegroundWindow back: 1
+  behind: screen 1024x768, window 0,0-1024,768 style 94000000/00000008, placement 1 normal 0,0-1024,768, front back, focus back
+  grSstWinClose
+    window 0046 after -2, 0,0 0x0, flags 0013
+    window 0047 after -2, 0,0 1024x768, flags 1813
+    window 007E 00000010 02580320, screen 800x600
+    back 007E 00000010 02580320, screen 800x600
+  closed: screen 800x600, window 0,0-1024,768 style 94000000/00000000, placement 1 normal 0,0-1024,768, front back, focus back
+  later: screen 800x600, window 0,0-1024,768 style 94000000/00000000, placement 1 normal 0,0-1024,768, front back, focus back
+  ShowWindow 9: 1
+  shown again: screen 800x600, window 0,0-1024,768 style 94000000/00000000, placement 1 normal 0,0-1024,768, front back, focus back
+28 Glide 3, maximized
+  before: screen 800x600, window 10,20-310,220 style 14CF0000/00000100, placement 1 normal 10,20-310,220, front window, focus window
+    window 0046 after -1, 0,0 800x600, flags 0010
+    window 0047 after -1, 0,0 800x600, flags 0010
+    window 0003 00000000 00170004, screen 800x600
+    window 0005 00000000 023D0318, screen 800x600
+    window 0046 after -1, 0,0 640x480, flags 0010
+    window 0047 after -1, 0,0 640x480, flags 1016
+    window 0005 00000000 01C50278, screen 640x480
+    window 007E 00000010 01E00280, screen 640x480
+    back 007E 00000010 01E00280, screen 640x480
+  grSstWinOpen 1
+  open: screen 640x480, window 0,0-640,480 style 14CF0000/00000108, placement 1 normal 0,0-640,480, front window, focus window
+    window 0046 after 0, -4,-4 648x488, flags 8030
+    window 0047 after 0, -4,-4 648x488, flags 8034
+    window 0003 00000000 00130000, screen 640x480
+    window 0005 00000002 01CD0280, screen 640x480
+  ShowWindow 3: 1
+  shown so: screen 640x480, window -4,-4-644,484 style 15CF0000/00000108, placement 3 normal 0,0-640,480, front window, focus window
+  grSstWinClose
+    window 0046 after -2, 0,0 800x600, flags 0010
+    window 0047 after -2, 0,0 800x600, flags 0010
+    window 0003 00000000 00170004, screen 800x600
+    window 0005 00000002 023D0318, screen 800x600
+    window 007E 00000010 02580320, screen 800x600
+    back 007E 00000010 02580320, screen 800x600
+  closed: screen 800x600, window 0,0-800,600 style 15CF0000/00000100, placement 3 normal 0,0-640,480, front window, focus window
+  later: screen 800x600, window 0,0-800,600 style 15CF0000/00000100, placement 3 normal 0,0-640,480, front window, focus window
+    window 0046 after 0, 0,0 640x480, flags 8030
+    window 0047 after 0, 0,0 640x480, flags 9036
+    window 0005 00000000 01C50278, screen 800x600
+  ShowWindow 9: 1
+  shown again: screen 800x600, window 0,0-640,480 style 14CF0000/00000100, placement 1 normal 0,0-640,480, front window, focus window
+29 Glide 3, minimized, grGlideShutdown
+  before: screen 800x600, window 10,20-310,220 style 94000000/00000000, placement 1 normal 10,20-310,220, front window, focus window
+    window 0046 after -1, 0,0 800x600, flags 0010
+    window 0047 after -1, 0,0 800x600, flags 0010
+    window 0003 00000000 00000000, screen 800x600
+    window 0005 00000000 02580320, screen 800x600
+    window 0046 after -1, 0,0 640x480, flags 0010
+    window 0047 after -1, 0,0 640x480, flags 1016
+    window 0005 00000000 01E00280, screen 640x480
+    window 007E 00000010 01E00280, screen 640x480
+    back 007E 00000010 01E00280, screen 640x480
+  grSstWinOpen 1
+  open: screen 640x480, window 0,0-640,480 style 94000000/00000008, placement 1 normal 0,0-640,480, front window, focus window
+    window 0046 after 0, 0,456 160x24, flags 8034
+    window 0047 after 0, 0,456 160x24, flags 8034
+    window 0003 00000000 01C80000, screen 640x480
+    window 0005 00000001 00000000, screen 640x480
+    window 0008 00000000 00000000, screen 640x480
+  ShowWindow 7: 1
+  shown so: screen 640x480, window 0,456-160,480 style B4000000/00000008, placement 2 normal 0,0-640,480, front window, focus none
+  grGlideShutdown
+    window 0046 after -2, 0,0 800x600, flags 0013
+    window 0047 after -2, 0,456 160x24, flags 1813
+    window 007E 00000010 02580320, screen 800x600
+    back 007E 00000010 02580320, screen 800x600
+  closed: screen 800x600, window 0,456-160,480 style B4000000/00000000, placement 2 normal 0,0-640,480, front window, focus none
+  later: screen 800x600, window 0,456-160,480 style B4000000/00000000, placement 2 normal 0,0-640,480, front window, focus none
+    window 0013 00000000 00000000, screen 800x600
+    window 0046 after 0, 0,0 640x480, flags 8030
+    window 0047 after 0, 0,0 640x480, flags 8034
+    window 0003 00000000 00000000, screen 800x600
+    window 0005 00000000 01E00280, screen 800x600
+    window 0007 00000000 00000000, screen 800x600
+  ShowWindow 9: 1
+  shown again: screen 800x600, window 0,0-640,480 style 94000000/00000000, placement 1 normal 0,0-640,480, front window, focus window
+ChangeDisplaySettings 800x600x16: 0
 done

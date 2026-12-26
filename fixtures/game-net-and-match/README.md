@@ -33,7 +33,7 @@ setup on the built-in Windows 98 SE, in the default folder,
 
 ### Results
 
-A quick build of 356b40e41. Main (d41add52a) gives the same.
+A quick build of bee73262f. Main (d41add52a) gives the same.
 
 | Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers | Audio peak |
 |---|---|---|---|---|---|
