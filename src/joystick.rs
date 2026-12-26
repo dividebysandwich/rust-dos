@@ -18,8 +18,8 @@ use crate::mouse::{BUTTON_LEFT, BUTTON_RIGHT, MouseState};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum JoystickType {
     /// The controllers there are: one is both joysticks and all four
-    /// buttons, two are a joystick each, and without any the mouse is
-    /// joystick A.
+    /// buttons, two are a joystick each, and without any nothing is
+    /// plugged in.
     Auto,
     /// One controller: its left stick is joystick A, its right stick
     /// joystick B, and its A, B, X and Y buttons buttons 1 to 4.
@@ -217,6 +217,10 @@ pub struct GamePort {
     settings: JoystickSettings,
     /// The first two of the host's controllers.
     pads: [Option<PadState>; 2],
+    /// There was a controller since the built-in Windows started
+    /// (`windows_starts`). A save state doesn't hold it: like `pads`, it is
+    /// about the host's controllers.
+    had_pad: bool,
     /// Emulated time when the one-shots last fired. `None` means they have
     /// not been charged, so connected axes are already discharged.
     armed_at_ns: Option<u64>,
@@ -238,6 +242,24 @@ impl GamePort {
     pub fn set_pad(&mut self, slot: usize, pad: Option<PadState>) {
         if let Some(entry) = self.pads.get_mut(slot) {
             *entry = pad;
+            self.had_pad |= pad.is_some();
+        }
+    }
+
+    /// The built-in Windows starts: with `Auto`, the controllers there
+    /// are now are the joysticks it has set up.
+    pub fn windows_starts(&mut self) {
+        self.had_pad = self.pads.iter().any(Option::is_some);
+    }
+
+    /// Whether Windows has a joystick set up, plugged in or not. With
+    /// `Auto` that is once there was a controller, which may be
+    /// unplugged since.
+    pub fn set_up(&self) -> bool {
+        match self.settings.kind {
+            JoystickType::Auto => self.had_pad,
+            JoystickType::None => false,
+            JoystickType::FourAxis | JoystickType::TwoAxis | JoystickType::Mouse => true,
         }
     }
 
@@ -395,7 +417,7 @@ impl GamePort {
 }
 
 // The game port's own state; the settings and the host's controllers stay.
-crate::state_fields!(GamePort { armed_at_ns, read_count } skip { settings, pads });
+crate::state_fields!(GamePort { armed_at_ns, read_count } skip { settings, pads, had_pad });
 
 #[cfg(test)]
 mod tests {

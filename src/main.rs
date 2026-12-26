@@ -2560,7 +2560,11 @@ fn main() -> Result<ExitCode, String> {
                     }
                     _ => mapper.release(&mut cpu.bus),
                 }
-                cpu.bus.joystick.set_pad(0, mapper.joystick());
+                // Without a controller the mapping moves no joystick, and
+                // the machine has none.
+                let there = first_pad.is_some() || remote_pad.is_some();
+                let pad = there.then(|| mapper.joystick()).flatten();
+                cpu.bus.joystick.set_pad(0, pad);
                 continue;
             }
             // The debug client's pad plays as a host's does, a VR headset's

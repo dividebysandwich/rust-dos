@@ -327,9 +327,11 @@ server hands it games, and its size limits.
   There are no host directories to mount.
 * Save states, screenshots (*Screenshot*) and video recordings (*Record*,
   WebM or MP4) work as in the program; rewind doesn't.
-* Gamepads work as joysticks once a button is pressed on them. On phones
-  and tablets, *Touch* shows a D-pad and buttons, a finger moves the mouse
-  like a trackpad, and *Keyboard* shows a PC keyboard.
+* Gamepads work as joysticks once a button is pressed on them. Press one
+  before you start a Windows game, since many look for a joystick only
+  when they start. On phones and tablets, *Touch* shows a D-pad and
+  buttons, a finger moves the mouse like a trackpad, and *Keyboard* shows
+  a PC keyboard.
 * Clicking the page's name, *Rust-DOS* in the bar, opens *Theme*: the
   default look, or Turbo Vision, the look of DOS programs in text mode,
   for everything around the DOS screen. The browser remembers it.
