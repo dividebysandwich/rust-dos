@@ -202,7 +202,7 @@ impl ConfigUi {
                 self.info(match drive {
                     DRIVE_C => {
                         let lasts = Self::lasts(host);
-                        format!("C: is empty. Enter picks its folder or image; {lasts}")
+                        format!("C: is empty. Enter picks what C: is; {lasts}")
                     }
                     _ => format!("{} has been unmounted", dialog::drive_title(drive)),
                 });

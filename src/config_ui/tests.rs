@@ -1201,7 +1201,7 @@ fn c_moves_to_another_letter_and_gets_another_folder() {
     assert_eq!((ui.row, ui.drives[0].kind, ui.drives[1].drive), (0, DriveKind::Virtual, 3));
     let (text, error) = status(&ui);
     assert!(!error && text.starts_with("C: is now D:. Enter"), "{text}");
-    assert!(text.contains("F2 keeps it") && text.len() <= 76, "{text}");
+    assert!(text.contains("F2 keeps it") && text.len() <= 72, "{text}");
 
     let mut g = draw::Grid::new(80, 23);
     ui.draw_drives(&mut g, 3..19);
@@ -1235,7 +1235,7 @@ fn c_is_unmounted_by_del_and_in_its_dialog() {
         assert_eq!(host.unmounts, [2]);
         assert!(ui.dialog.is_none() && dialog::is_empty_c(&ui.drives[0]));
         let (text, error) = status(&ui);
-        assert!(!error && text.starts_with("C: is empty.") && text.len() <= 76, "{text}");
+        assert!(!error && text.starts_with("C: is empty.") && text.len() <= 72, "{text}");
         // It stays in the list, with nothing more to unmount.
         ui.key(Delete, &mut host);
         assert_eq!(host.unmounts, [2]);
