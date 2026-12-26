@@ -10084,6 +10084,100 @@ fn video_memory_is_written_and_read_through_the_tlb() {
     assert_ne!(b.cpu.ebx(), 0);
 }
 
+/// Paged operands of every size at random places around the ends of eight
+/// pages, on both cores, at ring 0 and ring 3: two pages of RAM that aren't
+/// neighbours, the first one again, one that may not be written until the
+/// page fault's handler lets it, the video memory, the upper memory between
+/// the ROMs, a ROM and an address nothing answers at. Each has its own TLB
+/// entry, which the code checks inline (`TlbEntry::jit_read`), and an
+/// operand in two pages has to take both.
+#[test]
+fn paged_operands_around_the_ends_of_all_kinds_of_pages_are_the_interpreters() {
+    const LINEAR: u32 = 0x30_0000;
+    const PLACES: u32 = 512;
+    let (dir, table) = (0x80000u32, 0x81000u32);
+    let pages = [0x90u32, 0x92, 0x90, 0x94, 0xB8, 0xD0, 0xF0, 0xC_0000];
+    const READ_ONLY: u32 = 3;
+    let mut rng = SplitMix(0x7AB1E);
+    let places: Vec<u8> = (0..PLACES)
+        .flat_map(|_| {
+            let end = LINEAR + 0x1000 * rng.below(8) as u32;
+            let at = if rng.below(4) == 0 { rng.below(0x1000) as u32 } else { rng.below(16) as u32 };
+            // (The page before the first and after the last are RAM.)
+            (end + at).wrapping_sub(8).to_le_bytes()
+        })
+        .collect();
+    for ring in [0, 3] {
+        let program = |a: &mut CodeAssembler| {
+            let mut again = a.create_label();
+            a.mov(ax, if ring == 3 { DATA32_R3 } else { DATA32 } as u32)?;
+            a.mov(ds, ax)?;
+            a.mov(es, ax)?;
+            a.mov(esi, DATA)?;
+            a.xor(ebx, ebx)?;
+            a.mov(ebp, 0x1234_5678u32)?;
+            a.set_label(&mut again)?;
+            a.mov(edi, dword_ptr(esi))?;
+            a.add(ebx, dword_ptr(edi))?;
+            a.mov(eax, dword_ptr(esi + 4))?;
+            a.movzx(ecx, word_ptr(eax))?;
+            a.add(ebx, ecx)?;
+            a.movzx(ecx, byte_ptr(eax + 1))?;
+            a.rol(ebx, 5)?;
+            a.add(ebx, ecx)?;
+            a.mov(dword_ptr(eax), ebx)?;
+            a.mov(word_ptr(edi + 2), bx)?;
+            a.mov(byte_ptr(edi), bl)?;
+            a.add(dword_ptr(edi + 1), ebp)?;
+            a.fld(qword_ptr(eax))?;
+            a.fstp(qword_ptr(edi))?;
+            a.imul_3(ebp, ebp, 69069)?;
+            a.inc(ebp)?;
+            a.add(esi, 4)?;
+            a.cmp(esi, DATA + 4 * (PLACES - 1))?;
+            a.jb(again)?;
+            a.hlt()
+        };
+        let (mut a, mut b) = twins(|rig| {
+            rig.write32(dir, table | 7);
+            for i in 0..1024u32 {
+                let page = match i.checked_sub(LINEAR >> 12) {
+                    Some(k) if k < 8 => pages[k as usize],
+                    _ => i,
+                };
+                let writable = if i == (LINEAR >> 12) + READ_ONLY { 0 } else { 2 };
+                rig.write32(table + 4 * i, (page << 12) | 5 | writable);
+            }
+            rig.handler(PF, 0, |a| {
+                let entry = table + 4 * ((LINEAR >> 12) + READ_ONLY);
+                a.add(esp, 4)?;
+                a.or(dword_ptr(entry), 2)?;
+                a.invlpg(byte_ptr(LINEAR + 0x1000 * READ_ONLY))?;
+                a.iretd()
+            });
+            rig.load(DATA, &places);
+            rig.load(CODE, &asm32(CODE, |a| {
+                a.mov(eax, dir)?;
+                a.mov(cr3, eax)?;
+                a.mov(eax, cr0)?;
+                // PG and WP: ring 0 can't write a read-only page either.
+                a.or(eax, 0x8001_0000u32)?;
+                a.mov(cr0, eax)?;
+                if ring == 3 { to_ring3(a) } else { a.jmp(RING3 as u64) }
+            }));
+            rig.ring3(program);
+        });
+        let stats = run_both(&mut a, &mut b);
+        assert_eq!(b.cpu.esi(), DATA + 4 * (PLACES - 1), "ring {ring}: it ran to its end");
+        for page in [0x90usize, 0x92, 0x94, 0xD0] {
+            let at = page << 12..(page + 1) << 12;
+            assert_eq!(a.cpu.bus.ram()[at.clone()], b.cpu.bus.ram()[at], "ring {ring}, page {page:X}");
+        }
+        assert_eq!(b.read32(table + 4 * ((LINEAR >> 12) + READ_ONLY)) & 2, 2, "ring {ring}: the page fault came");
+        assert!(!AVAILABLE || stats.native * 4 > stats.instructions * 3, "handlers ran them: {stats:?}");
+    }
+}
+
 /// The host code bytes one copy of `instr` adds to a block: eight copies
 /// in a loop against the empty loop, with paging on or off.
 fn host_bytes(paging: bool, instr: impl Fn(&mut CodeAssembler) -> Result<(), IcedError> + Copy) -> u64 {
