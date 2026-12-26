@@ -583,13 +583,6 @@ mod engine {
             let returns = vec![Return::NONE; 1 << RETURN_BITS].into_boxed_slice();
             let mut ctx = Box::new(JitCtx::new(base + tramp.exit));
             ctx.fpu[4] = base + tramp.addsub;
-            // Upper memory read and written without the helpers' calls.
-            #[cfg(target_arch = "aarch64")]
-            {
-                ctx.dev[0] = base + tramp.dev_read;
-                ctx.dev[1] = base + tramp.dev_write;
-            }
-            #[cfg(target_arch = "x86_64")]
             for (thunk, at) in ctx.thunks.iter_mut().zip(tramp.thunks) {
                 *thunk = base + at;
             }
@@ -1096,7 +1089,11 @@ mod engine {
             let profiling = cpu.bus.profile.is_some();
             self.ctx.ram = cpu.bus.ram().as_ptr();
             self.ctx.ram_len = cpu.bus.ram().len() as u64;
-            self.ctx.tlb = cpu.tlb.entries_ptr() as *const u8;
+            let tlb = cpu.tlb.entries_ptr() as *const u8;
+            self.ctx.tlb = [
+                tlb,
+                tlb.wrapping_add(crate::cpu::layout::TLB_SET * crate::cpu::layout::TLB_ENTRY_SIZE),
+            ];
             self.ctx.page_gen = cpu.bus.page_gen.as_ptr();
             self.ctx.code_blocks = cpu.bus.code_blocks.as_ptr();
             // (A chain goes on through the execution loop only as the
