@@ -641,6 +641,61 @@ pub(super) mod tests {
         }
     }
 
+    /// A motion vector whose step is 16 times the picture's scale, which
+    /// ISO/IEC 11172-2 2.4.4.2 tells encoders not to write and the
+    /// encoder of adidas Power Soccer 98's films does. It wraps as any
+    /// other does. The decoder used to refuse the whole picture, and the
+    /// pictures predicted from it fell apart.
+    #[test]
+    fn a_vector_step_of_16_wraps() {
+        // A key picture with a red left and a blue right macroblock.
+        let mut f = flat(32, 16, RED);
+        for row in 0..16 {
+            for col in 16..32 {
+                f.y.put_sample(col, row, BLUE.0);
+            }
+        }
+        let seq = Mpeg1SequenceParams {
+            horizontal_size: 32,
+            vertical_size: 16,
+            picture_rate_code: 3,
+            ..Default::default()
+        };
+        let mut v = encode_mpeg1_display_order_sequence(&[f], 2, 2, &seq, 4, 1, 1).unwrap();
+        // A P picture of the scale 1: the left macroblock stays, and the
+        // right one's vector is code +16 across, and 0 down. 0 + 16 is
+        // past the range's 15, so it is -16: 8 pixels to the left.
+        let bits = concat!(
+            "00000000000000000000000100000000", // picture_start_code
+            "0000000001",                       // temporal_reference 1
+            "010",                              // a P picture
+            "1111111111111111",                 // vbv_delay
+            "0001",                             // half pixels, f_code 1
+            "0000000",                          // no extra, stuffing
+            "00000000000000000000000100000001", // the first slice
+            "000010",                           // quantizer_scale 1
+            "1001",                             // a vector and no blocks
+            "11",                               // 0 across, 0 down
+            "1001",                             // the next, the same
+            "000000110001",                     // +16 across, 0 down
+            "0000",                             // stuffing
+        );
+        let end = v.windows(4).rposition(|w| w == [0, 0, 1, SEQUENCE_END]);
+        let end = end.unwrap_or(v.len());
+        let picture = bits.as_bytes().chunks(8);
+        let picture = picture.map(|b| b.iter().fold(0, |n, d| n << 1 | (d - b'0')));
+        v.splice(end..end, picture.collect::<Vec<u8>>());
+        let m = parse(&v).unwrap();
+        assert_eq!(m.frames, 2);
+        let mut p = Pictures::default();
+        let f = p.frame(stream(&m), 1).unwrap();
+        let row = [4, 20, 28].map(|x| f.y.get(x, 8).unwrap());
+        for (got, want) in row.into_iter().zip([RED.0, RED.0, BLUE.0]) {
+            assert!(got.abs_diff(want) <= 3, "{row:?}");
+        }
+        assert_eq!(p.shown.map(|s| s.0), Some(1));
+    }
+
     #[test]
     fn other_files_and_mpeg_2_are_refused() {
         assert_eq!(parse(b"RIFF....AVI ").unwrap_err(), Invalid);

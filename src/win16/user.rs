@@ -1015,6 +1015,14 @@ fn proc32_of(cpu: &mut Cpu, proc: u32, kind: u8, instance: u16) -> u32 {
     thunk::proc32(cpu, proc, kind, instance as u32)
 }
 
+/// The 32-bit procedure for `hook`, the running task's 16-bit hook of a
+/// common dialog, which gets messages as a dialog procedure does.
+pub fn dialog_hook32(cpu: &mut Cpu, hook: u32) -> u32 {
+    let task = super::current_task(cpu);
+    let instance = task.map_or(0, |t| cpu.bus.win32.win16.tasks[t].instance);
+    proc32_of(cpu, hook, KIND_DLGPROC, instance)
+}
+
 fn r16(cpu: &Cpu, at: u32) -> u32 {
     super::read_16(cpu, at) as u32
 }

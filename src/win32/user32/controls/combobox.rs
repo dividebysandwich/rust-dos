@@ -269,6 +269,28 @@ pub fn state_of(cpu: &mut Cpu, hwnd: u32) -> (u32, bool, bool) {
     (c.list, c.state & CBF_EUI != 0, c.state & CBF_DROPPED != 0)
 }
 
+/// The item selected in the list of the combo box `hwnd`, its text and its
+/// data.
+pub fn selected(cpu: &mut Cpu, hwnd: u32) -> Option<(Vec<u8>, u32)> {
+    let list = state(cpu, hwnd).list;
+    let index = listbox::cur_sel(cpu, list);
+    listbox::item(cpu, list, index)
+}
+
+/// The text and the data of the item `index` in the list of the combo box
+/// `hwnd`.
+pub fn item(cpu: &mut Cpu, hwnd: u32, index: i32) -> Option<(Vec<u8>, u32)> {
+    let list = state(cpu, hwnd).list;
+    listbox::item(cpu, list, index)
+}
+
+/// The text in the edit of the combo box `hwnd`, which has one but for
+/// CBS_DROPDOWNLIST.
+pub fn edit_text(cpu: &mut Cpu, hwnd: u32) -> Vec<u8> {
+    let edit = state(cpu, hwnd).edit;
+    edit::text_of(cpu, edit)
+}
+
 pub fn set_extended_ui(cpu: &mut Cpu, hwnd: u32, on: bool) {
     set_state(cpu, hwnd, CBF_EUI, on);
 }

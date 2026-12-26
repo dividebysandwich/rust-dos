@@ -134,6 +134,7 @@ const IMPORTS: &[(&str, &[&str])] = &[
             "GetFileTitleA",
             "CommDlgExtendedError",
             "PrintDlgA",
+            "ChooseFontA",
         ],
     ),
     (
@@ -305,6 +306,11 @@ enum Arg {
     /// each time after: a file dialog that shows an error ends with
     /// Cancel once the box is closed.
     Once,
+    /// The program's timer procedure that sends the Font dialog its
+    /// messages (`timer_font`), then presses OK.
+    Font,
+    /// As `Font`, with IDABORT in place of OK.
+    FontAbort,
     /// The program's window procedure that counts the WM_COMMAND messages
     /// it gets and keeps the last one's wParam and lParam at RECORD, and
     /// passes every message on to DefWindowProcA.
@@ -541,6 +547,47 @@ fn timer_once(l: &Layout, at: u32) -> Vec<u8> {
     a.assemble(at as u64).unwrap()
 }
 
+/// The timer procedure of `Arg::Font`, or of `Arg::FontAbort`, whose button
+/// is `button`, at `at`: it stores a value of its
+/// own in DWL_USER of the Font dialog, gives the LOGFONTA the dialog was
+/// started with another character set, sends the dialog
+/// WM_CHOOSEFONT_SETLOGFONT with the LOGFONTA at FONT_SET and
+/// WM_CHOOSEFONT_SETFLAGS with FONT_FLAGS, whose answer it keeps at
+/// FONT_ANSWER, then presses the button.
+fn timer_font(l: &Layout, at: u32, button: i32) -> Vec<u8> {
+    const DWL_USER: i32 = 8;
+    let mut a = CodeAssembler::new(32).unwrap();
+    a.push(ebx).unwrap();
+    a.call(import(l, "GetActiveWindow")).unwrap();
+    a.mov(ebx, eax).unwrap();
+    a.push(1).unwrap();
+    a.push(DWL_USER).unwrap();
+    a.push(ebx).unwrap();
+    a.call(import(l, "SetWindowLongA")).unwrap();
+    // lfItalic to lfCharSet, which becomes HEBREW_CHARSET.
+    a.mov(dword_ptr(l.at(FONT + LF_ITALIC)), 0xB100_0001u32)
+        .unwrap();
+    for (msg, lp) in [
+        (WM_CHOOSEFONT_SETLOGFONT, l.at(FONT_SET)),
+        (WM_CHOOSEFONT_SETFLAGS, FONT_FLAGS as u64),
+    ] {
+        a.push(lp as i32).unwrap();
+        a.push(0).unwrap();
+        a.push(msg as i32).unwrap();
+        a.push(ebx).unwrap();
+        a.call(import(l, "SendMessageA")).unwrap();
+    }
+    a.mov(dword_ptr(l.at(FONT_ANSWER)), eax).unwrap();
+    a.push(0).unwrap();
+    a.push(button).unwrap();
+    a.push(WM_COMMAND as i32).unwrap();
+    a.push(ebx).unwrap();
+    a.call(import(l, "PostMessageA")).unwrap();
+    a.pop(ebx).unwrap();
+    a.ret_1(16).unwrap();
+    a.assemble(at as u64).unwrap()
+}
+
 /// A program making `calls`, with `data` (DATA_SIZE bytes) and where its
 /// data is.
 fn program(data: &[u8], calls: &[Call]) -> (Vec<u8>, u32) {
@@ -651,6 +698,10 @@ fn program_with(
     code.extend(timer_pick(&l, look, LST2, 4, None, false, false));
     let once = ok + code.len() as u32;
     code.extend(timer_once(&l, once));
+    let font = ok + code.len() as u32;
+    code.extend(timer_font(&l, font, 1));
+    let font_abort = ok + code.len() as u32;
+    code.extend(timer_font(&l, font_abort, 3));
     let main_rva = code_rva + code.len() as u32;
     let mut a = CodeAssembler::new(32).unwrap();
     for (i, Call(name, args)) in calls.iter().enumerate() {
@@ -671,6 +722,8 @@ fn program_with(
                 Arg::Arrow => a.push(arrow as i32).unwrap(),
                 Arg::Look => a.push(look as i32).unwrap(),
                 Arg::Once => a.push(once as i32).unwrap(),
+                Arg::Font => a.push(font as i32).unwrap(),
+                Arg::FontAbort => a.push(font_abort as i32).unwrap(),
                 Arg::Mem(o) => a.push(dword_ptr(l.at(o))).unwrap(),
             }
         }
@@ -1196,6 +1249,7 @@ fn a_program_without_comctl32_makes_a_progress_bar() {
             &[
                 "CreateWindowExA",
                 "SendMessageA",
+                "SetWindowLongA",
                 "GetActiveWindow",
                 "PostMessageA",
                 "SendDlgItemMessageA",
@@ -2417,6 +2471,157 @@ fn print_dlg_cancel_gives_nothing() {
     let (cpu, pd, r) = print_dialog("print_cancel", PD_RETURNDC, Arg::Cancel);
     assert_eq!((r[0], r[1]), (0, 0));
     assert_eq!(peek(&cpu, pd + PD_DC), 0);
+}
+
+// CHOOSEFONTA's fields and flags (CF_*), and LOGFONTA's.
+const CF_SCREENFONTS: u32 = 0x0001;
+const CF_INITTOLOGFONTSTRUCT: u32 = 0x0040;
+const CF_USESTYLE: u32 = 0x0080;
+const CF_LIMITSIZE: u32 = 0x2000;
+const CF_EFFECTS: u32 = 0x0100;
+const CF_SELECTSCRIPT: u32 = 0x0040_0000;
+const CF_LOGFONT: u32 = 12;
+const CF_POINTS: u32 = 16;
+const CF_FLAGS: u32 = 20;
+const CF_COLOR: u32 = 24;
+const CF_STYLE: u32 = 44;
+const CF_TYPE: u32 = 48;
+const CF_SIZE_MIN: u32 = 52;
+const CF_SIZE_MAX: u32 = 56;
+const LF_WEIGHT: u32 = 16;
+const LF_ITALIC: u32 = 20;
+const LF_CHARSET: u32 = 23;
+const LF_OUT_PRECISION: u32 = 24;
+const LF_FACE: u32 = 28;
+const CFERR_MAXLESSTHANMIN: u32 = 0x2002;
+const CDERR_DIALOGFAILURE: u32 = 0xFFFF;
+const WM_CHOOSEFONT_SETLOGFONT: u32 = 0x0465;
+const WM_CHOOSEFONT_SETFLAGS: u32 = 0x0466;
+/// Where `font_dialog` has its LOGFONTA, and the one `Arg::Font` sends: of
+/// a regular style, where the first is bold and italic.
+const FONT: u32 = FREE + 0x40;
+const FONT_SET: u32 = FREE + 0xC0;
+/// The flags `Arg::Font` sends, and where it keeps the answer.
+const FONT_FLAGS: u32 = CF_SCREENFONTS | CF_EFFECTS;
+const FONT_ANSWER: u32 = FREE + 0x100;
+
+/// The Font dialog of a CHOOSEFONTA with `flags` and limits of 14 to 10
+/// points, whose LOGFONTA has Arial 16 pixels high, bold and italic, and
+/// whose style is named Bold, closed by the timer procedure `press`: the
+/// machine, the addresses of the CHOOSEFONTA, the LOGFONTA and the style's
+/// name, and the results of ChooseFontA and CommDlgExtendedError.
+fn font_dialog(test: &str, flags: u32, press: Arg) -> (Box<Cpu>, [u32; 3], Vec<u32>) {
+    use Arg::*;
+    let (cf, lf, style) = (FREE, FONT, FREE + 0x80);
+    let mut d = data();
+    put32(&mut d, cf, 60);
+    put32(&mut d, cf + CF_FLAGS, flags);
+    put32(&mut d, cf + CF_SIZE_MIN, 14);
+    put32(&mut d, cf + CF_SIZE_MAX, 10);
+    put32(&mut d, lf, -16i32 as u32);
+    put32(&mut d, lf + LF_WEIGHT, 700);
+    put(&mut d, lf + LF_ITALIC, &[1]);
+    put(&mut d, lf + LF_FACE, b"Arial\0");
+    put(&mut d, style, b"Bold\0");
+    put32(&mut d, FONT_SET, -16i32 as u32);
+    put32(&mut d, FONT_SET + LF_WEIGHT, 400);
+    put(&mut d, FONT_SET + LF_FACE, b"Courier New\0");
+    let calls = [
+        call("SetTimer", &[I(0), I(0), I(100), press]),
+        call("InterlockedExchange", &[At(cf + CF_LOGFONT), At(lf)]),
+        call("InterlockedExchange", &[At(cf + CF_STYLE), At(style)]),
+        call("ChooseFontA", &[At(cf)]),
+        call("CommDlgExtendedError", &[]),
+    ];
+    let (cpu, at) = run(test, &d, &calls);
+    let r = results(&cpu, at, calls.len())[3..].to_vec();
+    (cpu, [at + cf, at + lf, at + style], r)
+}
+
+/// OK in the Font dialog gives the font it was started with, as Windows
+/// 98 SE writes it ("effects" in fixtures/probe-font-dialog): 12 points,
+/// SCREEN, TRUETYPE, BOLD and ITALIC_FONTTYPE, and in the LOGFONTA FFh for
+/// an italic font of its own and OUT_STROKE_PRECIS.
+#[test]
+fn choose_font_ok_gives_the_font() {
+    let flags = CF_SCREENFONTS | CF_INITTOLOGFONTSTRUCT;
+    let (cpu, [cf, lf, style], r) = font_dialog("font_ok", flags, Arg::Press);
+    assert_eq!((r[0], r[1]), (1, 0));
+    assert_eq!(peek(&cpu, cf + CF_POINTS), 120);
+    assert_eq!(peek(&cpu, cf + CF_FLAGS), flags, "everything is chosen");
+    assert_eq!(peek16(&cpu, cf + CF_TYPE), 0x2304);
+    assert_eq!(peek(&cpu, lf) as i32, -16);
+    assert_eq!(peek(&cpu, lf + LF_WEIGHT), 700);
+    assert_eq!(peek(&cpu, lf + LF_ITALIC), 0xFF);
+    assert_eq!(peek(&cpu, lf + LF_CHARSET) & 0xFF, 0, "ANSI_CHARSET");
+    let precision = peek(&cpu, lf + LF_OUT_PRECISION);
+    assert_eq!(precision.to_le_bytes(), [3, 2, 1, 34]);
+    assert_eq!(peek_str(&cpu, lf + LF_FACE), "Arial");
+    assert_eq!(peek_str(&cpu, style), "Bold", "not without CF_USESTYLE");
+}
+
+/// Cancel leaves a LOGFONTA the dialog started from as it was, and one it
+/// didn't with what it showed first: 10 points, no face, and the weight of
+/// the style CF_USESTYLE names ("style by name, no font given" there).
+#[test]
+fn choose_font_cancel_gives_no_font() {
+    let flags = CF_SCREENFONTS | CF_INITTOLOGFONTSTRUCT;
+    let (cpu, [cf, lf, _], r) = font_dialog("font_cancel", flags, Arg::Cancel);
+    assert_eq!((r[0], r[1]), (0, 0));
+    assert_eq!(peek(&cpu, cf + CF_POINTS), 0);
+    assert_eq!(peek(&cpu, lf + LF_ITALIC), 1);
+    assert_eq!(peek(&cpu, lf + LF_OUT_PRECISION), 0);
+
+    let flags = CF_SCREENFONTS | CF_USESTYLE;
+    let (cpu, [_, lf, _], r) = font_dialog("font_cancel_style", flags, Arg::Cancel);
+    assert_eq!((r[0], r[1]), (0, 0));
+    assert_eq!(peek(&cpu, lf) as i32, -13);
+    assert_eq!(peek(&cpu, lf + LF_WEIGHT), 700);
+    assert_eq!(peek(&cpu, lf + LF_ITALIC), 0);
+    assert_eq!(peek_str(&cpu, lf + LF_FACE), "");
+}
+
+/// The dialog's messages, as Windows 98 SE takes them ("LOGFONT set" and
+/// "flags set, effects" in fixtures/probe-font-dialog): SETLOGFONT gives
+/// the style and leaves the font, and SETFLAGS takes the flags in lParam,
+/// writes them and answers with the old ones, with no color chosen for the
+/// CF_EFFECTS set then. The dialog works on when the program stores a value
+/// in DWL_USER ("DWL_USER used" there), and keeps the script it was opened
+/// for when the program's LOGFONTA changes.
+#[test]
+fn choose_font_takes_its_messages() {
+    let flags = CF_SCREENFONTS | CF_INITTOLOGFONTSTRUCT | CF_SELECTSCRIPT;
+    let (cpu, [cf, lf, _], r) = font_dialog("font_messages", flags, Arg::Font);
+    assert_eq!((r[0], r[1]), (1, 0));
+    assert_eq!(peek(&cpu, cf - FREE + FONT_ANSWER), flags);
+    assert_eq!(peek(&cpu, cf + CF_FLAGS), FONT_FLAGS, "a font is chosen");
+    assert_eq!(peek(&cpu, cf + CF_COLOR), u32::MAX);
+    assert_eq!(peek(&cpu, lf + LF_WEIGHT), 400);
+    assert_eq!(peek(&cpu, lf + LF_ITALIC), 0, "nor another character set");
+    assert_eq!(peek_str(&cpu, lf + LF_FACE), "Arial");
+}
+
+/// IDABORT ends the dialog with an error, as on Windows 98 SE ("IDABORT" in
+/// fixtures/probe-font-dialog). The style that WM_CHOOSEFONT_SETLOGFONT gave
+/// is in the program's LOGFONTA already ("LOGFONT set, asked at once"), and
+/// nothing else is.
+#[test]
+fn choose_font_fails_with_idabort_and_keeps_the_style() {
+    let flags = CF_SCREENFONTS | CF_INITTOLOGFONTSTRUCT;
+    let (cpu, [cf, lf, _], r) = font_dialog("font_abort", flags, Arg::FontAbort);
+    assert_eq!((r[0], r[1]), (0, CDERR_DIALOGFAILURE));
+    assert_eq!(peek(&cpu, cf + CF_POINTS), 0);
+    assert_eq!(peek(&cpu, lf) as i32, -16);
+    assert_eq!(peek(&cpu, lf + LF_WEIGHT), 400);
+    assert_eq!(peek(&cpu, lf + LF_ITALIC) & 0xFF, 0);
+    assert_eq!(peek(&cpu, lf + LF_OUT_PRECISION), 0);
+}
+
+/// Limits the wrong way round give an error and no dialog.
+#[test]
+fn choose_font_refuses_limits_the_wrong_way_round() {
+    let (_, _, r) = font_dialog("font_limits", CF_SCREENFONTS | CF_LIMITSIZE, Arg::Cancel);
+    assert_eq!((r[0], r[1]), (0, CFERR_MAXLESSTHANMIN));
 }
 
 /// OK in the Print Setup dialog gives the printer's DEVMODE, and an

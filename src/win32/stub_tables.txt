@@ -3706,6 +3706,8 @@ GetOpenFileName16
 GetSaveFileName16
 PrintDlgProc
 PrintDlg16
+FontDlgProc
+ChooseFont16
 
 DLL WSOCK32.DLL
 accept
