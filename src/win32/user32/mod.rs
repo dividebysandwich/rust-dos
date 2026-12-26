@@ -826,7 +826,7 @@ static APIS: &[Api] = &[
     stdcall("ArrangeIconicWindows", 9, 1, nothing),
     stdcall("GetWindowContextHelpId", 331, 1, nothing),
     stdcall("SetWindowContextHelpId", 564, 2, succeed),
-    stdcall("ShowWindowAsync", 583, 2, window::show_window),
+    stdcall("ShowWindowAsync", 583, 2, window::show_window_async),
     stdcall("FlashWindow", 215, 2, nothing),
     stdcall("GetAncestor", 221, 2, window::get_ancestor),
     stdcall(

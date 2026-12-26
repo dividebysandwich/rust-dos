@@ -4645,14 +4645,17 @@ fn second_thread_windows(name: &str, cover: bool, hidden: Option<&str>) {
 /// which minimized it itself first. As on Windows 98 SE
 /// (fixtures/probe-show-other-thread), the window has the focus once it is
 /// restored, also when it stays behind; SW_MINIMIZE brings the main window
-/// in front; and SW_HIDE activates nothing. GTA 2's Manager restores the
-/// game's window so, and the game waits for the focus before it goes on
-/// (#4237).
+/// in front; and SW_HIDE activates nothing. With the main window hidden,
+/// SW_MINIMIZE still takes the focus from the other one. ShowWindowAsync
+/// hides it as its own thread would, so the main window comes in front.
+/// GTA 2's Manager restores the game's window with ShowWindow, and the game
+/// waits for the focus before it goes on (#4237).
 #[test]
 fn a_window_another_thread_restores_gets_the_focus() {
     let names: &[&str] = &[
         "CreateWindowExA",
         "ShowWindow",
+        "ShowWindowAsync",
         "SetForegroundWindow",
         "GetForegroundWindow",
         "GetActiveWindow",
@@ -4662,7 +4665,7 @@ fn a_window_another_thread_restores_gets_the_focus() {
         "Sleep",
         "ExitProcess",
     ];
-    let imports: &[(&str, &[&str])] = &[("USER32.DLL", &names[..7]), ("KERNEL32.DLL", &names[7..])];
+    let imports: &[(&str, &[&str])] = &[("USER32.DLL", &names[..8]), ("KERNEL32.DLL", &names[8..])];
     const MSG: u32 = 0x00;
     const MAIN: u32 = 0x20;
     const THEIRS: u32 = 0x24;
@@ -4674,6 +4677,7 @@ fn a_window_another_thread_restores_gets_the_focus() {
     const SW_HIDE: i32 = 0;
     const SW_SHOWNORMAL: i32 = 1;
     const SW_SHOWNOACTIVATE: i32 = 4;
+    const SW_SHOW: i32 = 5;
     const SW_MINIMIZE: i32 = 6;
     const SW_SHOWMINNOACTIVE: i32 = 7;
     let mut data = vec![0u8; 0x40];
@@ -4772,14 +4776,39 @@ fn a_window_another_thread_restores_gets_the_focus() {
         settle(a)?;
         a.call(f("GetActiveWindow"))?;
         check(a, NONE, 0x20)?;
+        // Shown again, and minimized with no window to take its place.
+        a.push(SW_HIDE)?;
+        a.push(dword_ptr(l.at(MAIN)))?;
+        a.call(f("ShowWindow"))?;
+        show(a, SW_SHOW)?;
+        show(a, SW_MINIMIZE)?;
+        settle(a)?;
+        a.mov(eax, dword_ptr(l.at(FOCUS)))?;
+        check(a, NONE, 0x40)?;
+        // Both shown again, and the one in front hidden with
+        // ShowWindowAsync.
+        a.push(SW_SHOW)?;
+        a.push(dword_ptr(l.at(MAIN)))?;
+        a.call(f("ShowWindow"))?;
+        to_front(a, THEIRS)?;
+        show(a, SW_SHOWNORMAL)?;
+        settle(a)?;
+        a.push(SW_HIDE)?;
+        a.push(dword_ptr(l.at(THEIRS)))?;
+        a.call(f("ShowWindowAsync"))?;
+        settle(a)?;
+        a.call(f("GetForegroundWindow"))?;
+        check(a, MAIN, 0x80)?;
         a.push(ebx)?;
         a.call(f("ExitProcess"))
     });
-    let (code, _) = run("restored_by_another_thread", image);
+    let mut cpu = machine("restored_by_another_thread", image);
+    assert!(run_to_exit(&mut cpu, 400), "{}", printed(&cpu));
     assert_eq!(
-        code, 0x3F,
+        cpu.errorlevel, 0xFF,
         "bits: focus once restored, main window in front and no focus once minimized, \
-         focus and main window still in front once shown behind, nothing activated by SW_HIDE"
+         focus and main window still in front once shown behind, nothing activated by \
+         SW_HIDE, no focus once minimized alone, main window in front after ShowWindowAsync"
     );
 }
 

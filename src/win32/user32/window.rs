@@ -1979,12 +1979,27 @@ const S_UNFOCUSED: usize = 13;
 /// 4), or 0, which RestoreDefaultPalette is given.
 const S_ACTIVATED: usize = 14;
 /// Whether the active window that hides was the first one active
-/// (`input::first_active`), for step 8.
+/// (`input::first_active`), or another thread's window that SW_MINIMIZE
+/// minimizes leaves its queue without an active one, for step 8.
 const S_CANCEL: usize = 15;
+/// Whether ShowWindowAsync shows the window.
+const S_ASYNC: usize = 16;
 const SHOW_SCRATCH: u32 = 40;
 
 /// ShowWindow(hwnd, command): whether it was visible.
 pub fn show_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    show(cpu, args, false)
+}
+
+/// ShowWindowAsync(hwnd, command). The Platform SDK says that it posts the
+/// command to the queue of the window's own thread. It runs at once here,
+/// but hiding a window in front brings the next one in front, as when the
+/// window's own thread hides it (fixtures/probe-show-other-thread, `own 17`).
+pub fn show_window_async(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    show(cpu, args, true)
+}
+
+fn show(cpu: &mut Cpu, args: &[u32], posted: bool) -> Option<u32> {
     let (hwnd, cmd) = (args[0], args[1]);
     let Some(w) = user(cpu).window(hwnd) else {
         set_error(cpu, ERROR_INVALID_WINDOW_HANDLE);
@@ -2003,8 +2018,21 @@ pub fn show_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         c if c > SW_SHOWDEFAULT => return Some(was as u32),
         c => c,
     };
-    let vars = vec![hwnd, cmd, was as u32, 0, 0, 0, 0, 0, 0];
+    let mut vars = vec![0; S_ASYNC + 1];
+    vars[S_HWND] = hwnd;
+    vars[S_CMD] = cmd;
+    vars[S_WAS] = was as u32;
+    vars[S_ASYNC] = posted as u32;
     task::start(cpu, TASK_SHOW, vars, SHOW_SCRATCH)
+}
+
+/// Whether the window that SW_HIDE hides gives the activation to another
+/// one: the caller's active window does, and with ShowWindowAsync another
+/// thread's.
+fn hides_active(cpu: &Cpu, t: &Task) -> bool {
+    let hwnd = t.var(S_HWND);
+    super::input::active(cpu) == hwnd
+        || t.var(S_ASYNC) != 0 && cpu.bus.win32.user.is_active(hwnd)
 }
 
 /// ShowWindow's steps.
@@ -2125,7 +2153,6 @@ pub fn show_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 };
                 let (style, rect) = (w.style, w.rect);
                 let child = is_child_style(style);
-                let active = state.is_active(hwnd);
                 let mut swp = 0;
                 let mut new = rect;
                 let mut show = true;
@@ -2139,7 +2166,10 @@ pub fn show_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                         }
                         show = false;
                         swp |= SWP_HIDEWINDOW | SWP_NOSIZE | SWP_NOMOVE;
-                        if !active {
+                        // Only the caller's own active window hides as an
+                        // active one. Another thread's isn't raised either
+                        // (fixtures/probe-show-other-thread, 17 and 18).
+                        if !hides_active(cpu, t) {
                             swp |= SWP_NOACTIVATE | SWP_NOZORDER;
                         }
                     }
@@ -2322,8 +2352,7 @@ pub fn show_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 // WM_WINDOWPOSCHANGED, as in Wine's WmHideOverlappedSeq.
                 // Another thread's window stays the active one, hidden
                 // (fixtures/probe-show-other-thread).
-                let own = super::input::shares_queue(cpu, hwnd);
-                if cmd == SW_HIDE && own && user(cpu).is_active(hwnd) {
+                if cmd == SW_HIDE && hides_active(cpu, t) {
                     t.step = 8;
                     let how = super::input::HIDDEN;
                     let first = super::input::first_active(user(cpu), hwnd, how);
@@ -2339,7 +2368,8 @@ pub fn show_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 // DefWindowProc answer releases it. A window hidden
                 // otherwise keeps it (fixtures/probe-capture-hidden).
                 // A queue that lost the foreground has no active window
-                // by now (DeactivateQueue).
+                // by now (DeactivateQueue), except another thread's, which
+                // hears of it as that next looks for messages (S_CANCEL).
                 t.step = if cmd == SW_HIDE { 6 } else { 4 };
                 let state = user(cpu);
                 let queue = state.window_queue(hwnd);
@@ -2425,6 +2455,11 @@ pub fn show_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                         // later, so the foreground window isn't it yet.
                         let next = super::input::other_window(cpu, hwnd, super::input::MINIMIZED);
                         t.set(S_ACTIVATED, next);
+                        let state = user(cpu);
+                        let leaves = state.foreground_window() == hwnd
+                            && state.window_queue(next) != state.window_queue(hwnd);
+                        let theirs = super::input::active(cpu) != hwnd;
+                        t.set(S_CANCEL, (leaves && theirs) as u32);
                         let args = [hwnd, super::input::MINIMIZED];
                         return Next::call(address_of(cpu, "ActivateOtherWindow"), &args, 8);
                     }
