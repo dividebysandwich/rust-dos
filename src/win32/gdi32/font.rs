@@ -5571,6 +5571,114 @@ fn added_face_has(files: &[AddedFile], name: &str, charset: Option<u8>) -> bool 
     })
 }
 
+/// A font GDI has, as a list of them to choose from needs it
+/// (`listed_fonts`).
+#[derive(Clone, Debug)]
+pub struct ListedFont {
+    pub name: String,
+    pub truetype: bool,
+    pub pitch_family: u8,
+    /// Its styles that are fonts of their own: the name, the weight and
+    /// whether it is italic.
+    pub styles: Vec<(String, i32, bool)>,
+    pub charsets: Vec<u8>,
+    /// A raster font's sizes in points, lowest first; none for a TrueType
+    /// font, which has every size.
+    pub points: Vec<i32>,
+}
+
+/// The fonts GDI has, those of the files added included, each face once,
+/// in no particular order. A face that a file added has is that file's
+/// (`added_face_has`).
+pub fn listed_fonts(cpu: &mut Cpu) -> Vec<ListedFont> {
+    // A raster font's size: its characters' height at 96 pixels an inch.
+    let points = |height: i32, internal: i32| ((height - internal) * 72 + 48) / 96;
+    let sys = System::of(cpu);
+    let mut list: Vec<ListedFont> = Vec::new();
+    let files = &gdi(cpu).font_files;
+    for i in faces_named(&sys, None) {
+        let face = &FACES[i];
+        if added_face_has(files, face.name, None) {
+            continue;
+        }
+        let charsets = sys.sets(i);
+        let truetype = face.truetype.is_some() || matches!(face.charset, Sets::Japanese(_));
+        let mut sizes: Vec<i32> = Vec::new();
+        if !truetype {
+            let page = sys.code_page(charsets[0]);
+            let of_face = (0..RASTERS.len()).filter(|&r| RASTERS[r].face == i);
+            sizes.extend(of_face.map(|r| raster(r, page)).map(|r| points(r.height, r.internal)));
+        }
+        let style = |&s: &usize| match s {
+            0 if face.weight >= 600 => ("Bold".into(), face.weight, false),
+            0 => ("Regular".into(), face.weight, false),
+            1 => ("Bold".into(), 700, false),
+            2 => ("Italic".into(), face.weight, true),
+            _ => ("Bold Italic".into(), 700, true),
+        };
+        list.push(ListedFont {
+            name: face.name.into(),
+            truetype,
+            pitch_family: face.pitch_family,
+            styles: enum_styles(i, true).iter().map(style).collect(),
+            charsets,
+            points: sizes,
+        });
+    }
+    for t in added_fonts_truetype(files) {
+        let style = (t.style.clone(), t.weight, t.italic);
+        match list.iter_mut().find(|l| l.name.eq_ignore_ascii_case(&t.face)) {
+            Some(l) => l.styles.push(style),
+            None => list.push(ListedFont {
+                name: t.face.clone(),
+                truetype: true,
+                pitch_family: t.pitch_family,
+                styles: vec![style],
+                charsets: truetype_charsets(t),
+                points: Vec::new(),
+            }),
+        }
+    }
+    for f in added_fonts(files) {
+        let size = points(f.height, f.internal);
+        let found = list.iter().position(|l| l.name.eq_ignore_ascii_case(&f.face));
+        let at = found.unwrap_or_else(|| {
+            list.push(ListedFont {
+                name: f.face.clone(),
+                truetype: false,
+                pitch_family: f.pitch_family,
+                styles: Vec::new(),
+                charsets: Vec::new(),
+                points: Vec::new(),
+            });
+            list.len() - 1
+        });
+        let l = &mut list[at];
+        // A TrueType font of the same name is the one used.
+        if l.truetype {
+            continue;
+        }
+        l.points.push(size);
+        if !l.charsets.contains(&f.charset) {
+            l.charsets.push(f.charset);
+        }
+        if !l.styles.iter().any(|&(_, w, i)| (w >= 600, i) == (f.weight >= 600, f.italic)) {
+            let name = match (f.weight >= 600, f.italic) {
+                (false, false) => "Regular",
+                (true, false) => "Bold",
+                (false, true) => "Italic",
+                (true, true) => "Bold Italic",
+            };
+            l.styles.push((name.into(), f.weight, f.italic));
+        }
+    }
+    for l in &mut list {
+        l.points.sort_unstable();
+        l.points.dedup();
+    }
+    list
+}
+
 /// The faces in the order Windows 98 SE lists them in
 /// (fixtures/probe-rasterizer-caps): MS Serif comes before MS Sans Serif,
 /// the Japanese faces before Arial, and Courier New before Times New

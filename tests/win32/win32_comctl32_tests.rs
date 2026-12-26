@@ -134,6 +134,7 @@ const IMPORTS: &[(&str, &[&str])] = &[
             "GetFileTitleA",
             "CommDlgExtendedError",
             "PrintDlgA",
+            "ChooseFontA",
         ],
     ),
     (
@@ -2417,6 +2418,105 @@ fn print_dlg_cancel_gives_nothing() {
     let (cpu, pd, r) = print_dialog("print_cancel", PD_RETURNDC, Arg::Cancel);
     assert_eq!((r[0], r[1]), (0, 0));
     assert_eq!(peek(&cpu, pd + PD_DC), 0);
+}
+
+// CHOOSEFONTA's fields and flags (CF_*), and LOGFONTA's.
+const CF_SCREENFONTS: u32 = 0x0001;
+const CF_INITTOLOGFONTSTRUCT: u32 = 0x0040;
+const CF_USESTYLE: u32 = 0x0080;
+const CF_LIMITSIZE: u32 = 0x2000;
+const CF_LOGFONT: u32 = 12;
+const CF_POINTS: u32 = 16;
+const CF_FLAGS: u32 = 20;
+const CF_STYLE: u32 = 44;
+const CF_TYPE: u32 = 48;
+const CF_SIZE_MIN: u32 = 52;
+const CF_SIZE_MAX: u32 = 56;
+const LF_WEIGHT: u32 = 16;
+const LF_ITALIC: u32 = 20;
+const LF_CHARSET: u32 = 23;
+const LF_OUT_PRECISION: u32 = 24;
+const LF_FACE: u32 = 28;
+const CFERR_MAXLESSTHANMIN: u32 = 0x2002;
+
+/// The Font dialog of a CHOOSEFONTA with `flags` and limits of 14 to 10
+/// points, whose LOGFONTA has Arial 16 pixels high, bold and italic, and
+/// whose style is named Bold, closed by the timer procedure `press`: the
+/// machine, the addresses of the CHOOSEFONTA, the LOGFONTA and the style's
+/// name, and the results of ChooseFontA and CommDlgExtendedError.
+fn font_dialog(test: &str, flags: u32, press: Arg) -> (Box<Cpu>, [u32; 3], Vec<u32>) {
+    use Arg::*;
+    let (cf, lf, style) = (FREE, FREE + 0x40, FREE + 0x80);
+    let mut d = data();
+    put32(&mut d, cf, 60);
+    put32(&mut d, cf + CF_FLAGS, flags);
+    put32(&mut d, cf + CF_SIZE_MIN, 14);
+    put32(&mut d, cf + CF_SIZE_MAX, 10);
+    put32(&mut d, lf, -16i32 as u32);
+    put32(&mut d, lf + LF_WEIGHT, 700);
+    put(&mut d, lf + LF_ITALIC, &[1]);
+    put(&mut d, lf + LF_FACE, b"Arial\0");
+    put(&mut d, style, b"Bold\0");
+    let calls = [
+        call("SetTimer", &[I(0), I(0), I(100), press]),
+        call("InterlockedExchange", &[At(cf + CF_LOGFONT), At(lf)]),
+        call("InterlockedExchange", &[At(cf + CF_STYLE), At(style)]),
+        call("ChooseFontA", &[At(cf)]),
+        call("CommDlgExtendedError", &[]),
+    ];
+    let (cpu, at) = run(test, &d, &calls);
+    let r = results(&cpu, at, calls.len())[3..].to_vec();
+    (cpu, [at + cf, at + lf, at + style], r)
+}
+
+/// OK in the Font dialog gives the font it was started with, as Windows
+/// 98 SE writes it ("effects" in fixtures/probe-font-dialog): 12 points,
+/// SCREEN, TRUETYPE, BOLD and ITALIC_FONTTYPE, and in the LOGFONTA FFh for
+/// an italic font of its own and OUT_STROKE_PRECIS.
+#[test]
+fn choose_font_ok_gives_the_font() {
+    let flags = CF_SCREENFONTS | CF_INITTOLOGFONTSTRUCT;
+    let (cpu, [cf, lf, style], r) = font_dialog("font_ok", flags, Arg::Press);
+    assert_eq!((r[0], r[1]), (1, 0));
+    assert_eq!(peek(&cpu, cf + CF_POINTS), 120);
+    assert_eq!(peek(&cpu, cf + CF_FLAGS), flags, "everything is chosen");
+    assert_eq!(peek16(&cpu, cf + CF_TYPE), 0x2304);
+    assert_eq!(peek(&cpu, lf) as i32, -16);
+    assert_eq!(peek(&cpu, lf + LF_WEIGHT), 700);
+    assert_eq!(peek(&cpu, lf + LF_ITALIC), 0xFF);
+    assert_eq!(peek(&cpu, lf + LF_CHARSET) & 0xFF, 0, "ANSI_CHARSET");
+    let precision = peek(&cpu, lf + LF_OUT_PRECISION);
+    assert_eq!(precision.to_le_bytes(), [3, 2, 1, 34]);
+    assert_eq!(peek_str(&cpu, lf + LF_FACE), "Arial");
+    assert_eq!(peek_str(&cpu, style), "Bold", "not without CF_USESTYLE");
+}
+
+/// Cancel leaves a LOGFONTA the dialog started from as it was, and one it
+/// didn't with what it showed first: 10 points, in the style CF_USESTYLE
+/// names, and no face ("style by name" there).
+#[test]
+fn choose_font_cancel_gives_no_font() {
+    let flags = CF_SCREENFONTS | CF_INITTOLOGFONTSTRUCT;
+    let (cpu, [cf, lf, _], r) = font_dialog("font_cancel", flags, Arg::Cancel);
+    assert_eq!((r[0], r[1]), (0, 0));
+    assert_eq!(peek(&cpu, cf + CF_POINTS), 0);
+    assert_eq!(peek(&cpu, lf + LF_ITALIC), 1);
+    assert_eq!(peek(&cpu, lf + LF_OUT_PRECISION), 0);
+
+    let flags = CF_SCREENFONTS | CF_USESTYLE;
+    let (cpu, [_, lf, _], r) = font_dialog("font_cancel_style", flags, Arg::Cancel);
+    assert_eq!((r[0], r[1]), (0, 0));
+    assert_eq!(peek(&cpu, lf) as i32, -13);
+    assert_eq!(peek(&cpu, lf + LF_WEIGHT), 700);
+    assert_eq!(peek(&cpu, lf + LF_ITALIC), 0);
+    assert_eq!(peek_str(&cpu, lf + LF_FACE), "");
+}
+
+/// Limits the wrong way round give an error and no dialog.
+#[test]
+fn choose_font_refuses_limits_the_wrong_way_round() {
+    let (_, _, r) = font_dialog("font_limits", CF_SCREENFONTS | CF_LIMITSIZE, Arg::Cancel);
+    assert_eq!((r[0], r[1]), (0, CFERR_MAXLESSTHANMIN));
 }
 
 /// OK in the Print Setup dialog gives the printer's DEVMODE, and an

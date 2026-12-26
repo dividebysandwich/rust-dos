@@ -172,7 +172,7 @@ pub static COMMDLG: Def = Def {
         rust("ChooseColor", 5, "p", choose_color),
         rust("FindText", 11, "p", no_dialog),
         rust("ReplaceText", 12, "p", no_dialog),
-        rust("ChooseFont", 15, "p", no_dialog),
+        win32("ChooseFont", 15, "l", CD, "ChooseFont16", b'b'),
         win32("PrintDlg", 20, "p", CD, "PrintDlg16", b'b'),
         win32(
             "CommDlgExtendedError",

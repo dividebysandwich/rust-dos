@@ -97,6 +97,7 @@ pub const EM_SETSEL: u32 = 0x00B1;
 pub const BM_GETCHECK: u32 = 0x00F0;
 pub const BM_SETCHECK: u32 = 0x00F1;
 pub const CB_ADDSTRING: u32 = 0x0143;
+pub const CB_INSERTSTRING: u32 = 0x014A;
 pub const CB_GETCURSEL: u32 = 0x0147;
 pub const CB_RESETCONTENT: u32 = 0x014B;
 pub const CB_SETCURSEL: u32 = 0x014E;
@@ -852,15 +853,19 @@ fn get_file_name_as(cpu: &mut Cpu, ofn: u32, save: bool, win16: bool) -> Option<
 }
 
 // The continuations: this file's, the Explorer-style dialog's, the
-// old dialog's and the Print dialog's, whose scripts run as this
-// module's.
+// old dialog's, the Print dialog's and the Font dialog's, whose scripts
+// run as this module's.
 const T_END: u16 = 1;
 pub const EXPLORER_FIRST: u16 = 100;
 pub const OLD_FIRST: u16 = 200;
 pub const PRINT_FIRST: u16 = 300;
+pub const FONT_FIRST: u16 = 400;
 
 /// The continuations of the common dialogs' scripts.
 pub fn then(cpu: &mut Cpu, id: u16, c: &mut Ctx) -> Vec<Op> {
+    if id >= FONT_FIRST {
+        return super::fontdlg::then(cpu, id, c);
+    }
     if id >= PRINT_FIRST {
         return super::printdlg::then(cpu, id, c);
     }
