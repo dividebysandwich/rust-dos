@@ -2,13 +2,14 @@
 //! clock, and timeSetEvent's timers, which call a function of the
 //! program's or set an event once or every so many milliseconds.
 //!
-//! A timer's times are by the emulated clock, in microseconds. A
-//! periodic timer's next time is its last one and a period, whenever
-//! the call was made, so it keeps its period without drift; one that
-//! fell behind catches up a call at a time. Timers of a process are
-//! looked at on its multimedia thread (`poll`), which makes the calls
-//! one after another as Windows 95's timer thread did: a callback slower
-//! than the period delays the next one, and doesn't run twice at once.
+//! A timer's times are by the emulated clock, in microseconds. The first
+//! comes at a fixed place in a millisecond (`first_due`). A periodic
+//! timer's next time is its last one and a period, whenever the call was
+//! made, so it keeps its period without drift; one that fell behind
+//! catches up a call at a time. Timers of a process are looked at on its
+//! multimedia thread (`poll`), which makes the calls one after another as
+//! Windows 95's timer thread did: a callback slower than the period delays
+//! the next one, and doesn't run twice at once.
 //!
 //! A Windows 3.1 program's timers (MMSYSTEM's timeSetEvent) are the same
 //! timers, whose function its task calls (`Action::Call16`). Their ids
@@ -250,6 +251,37 @@ pub fn time_set_event16(cpu: &mut Cpu, args: &[u32], tid: u32) -> Option<u32> {
 /// The highest id a timer has: ids are 1 to FFFFh.
 const ID_MAX: u32 = 0xFFFF;
 
+/// How long before timeGetTime's next step Windows 98 SE makes a timer's
+/// call, in microseconds: 120 to 130 on the probe's machine.
+const BEFORE_STEP: u64 = 130;
+
+/// When a timer of `delay` milliseconds set at `now` (microseconds of the
+/// machine's clock) is first due. In its call timeGetTime has moved on by
+/// `delay`, wherever in its own millisecond the timer was set. After
+/// timeBeginPeriod(1) (fixtures/probe-timer-phase) the call comes
+///
+/// - on Windows 98 SE at the end of that millisecond, just before
+///   timeGetTime's next step;
+/// - on Windows for Workgroups 3.11 (`win31`, a task with the shim
+///   `Win31Ticks`) as that millisecond starts, so up to 1 ms before the
+///   delay is over.
+///
+/// Without timeBeginPeriod(1), and with a coarse resolution on 3.11, the
+/// calls come later there. Here every timer goes by single milliseconds.
+///
+/// rust-dos counts 3.1's ticks from a whole millisecond
+/// (`idle::win31_tick_start`), so such a task's window timers and these
+/// are due at once now and then. Bad Mojo needs that: its films end when
+/// QuickTime's work, which such a timer starts, finds a WM_TIMER waiting.
+fn first_due(now: u64, delay: u32, win31: bool) -> u64 {
+    let start = (now / 1000 + u64::from(delay)) * 1000;
+    if win31 {
+        start
+    } else {
+        start + 1000 - BEFORE_STEP
+    }
+}
+
 /// A timer of the running process due in `delay` milliseconds that does
 /// `action`: its id, or 0 when the process's multimedia thread can't be
 /// made or every id is in use. Ids go up to FFFFh and then start again,
@@ -260,7 +292,7 @@ fn add(cpu: &mut Cpu, delay: u32, periodic: bool, action: Action) -> u32 {
         return 0;
     }
     let pid = crate::win32::user32::current_pid(cpu);
-    let now = cpu.bus.clock.now_micros();
+    let next = first_due(cpu.bus.clock.now_micros(), delay, win31_ticks(cpu));
     let t = timers(cpu);
     // The ids after the last one given, round to it, the first free.
     let last = t.last_id.min(ID_MAX);
@@ -278,7 +310,7 @@ fn add(cpu: &mut Cpu, delay: u32, periodic: bool, action: Action) -> u32 {
         id,
         pid,
         period,
-        next: now + period,
+        next,
         periodic,
         action,
     });
