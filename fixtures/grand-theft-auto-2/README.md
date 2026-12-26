@@ -42,7 +42,7 @@ Recognition" on. The disc's readme names no later patch.
 
 ### Results
 
-A quick build of c4485b223. With #5404 and without #5407 only the last
+A quick build of f09a61e3a. With #5404 and without #5407 only the last
 picture differs: `23338788d9c41d0f022008d89a5f6964`, the Manager.
 
 | Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers | Audio peak |

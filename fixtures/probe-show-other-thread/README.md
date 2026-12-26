@@ -83,7 +83,7 @@ It leaves a minimized window's size as it is (21 and 22).
 
 ## What rust-dos does
 
-`results-rust-dos.txt` is the log of a quick build of c4485b223, on the
+`results-rust-dos.txt` is the log of a quick build of f09a61e3a, on the
 built-in Windows 98 SE with a Voodoo3. After each case it has the same
 window in front, and the same active window, focus and capture, as Windows,
 apart from four (#5413):
