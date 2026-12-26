@@ -488,13 +488,13 @@ first instruction in a block that changes them:
 
 - **Where they go back.** The flags go back into the `Cpu` wherever
   anything else may read them: where the block returns to the execution
-  loop and before a handler runs. On x86-64 hosts, blocks start with
-  them in the register (the trampoline loads it), so a block leaving
-  through a link keeps them there. An exit that may come with them only
-  there (an instruction that stops the block, a fault, a store into its
-  later bytes, and the ways out of a prologue or through a link's stub)
-  sets `EXIT_FLAGS` in its exit code instead: the trampoline leaves the
-  register in the `JitCtx`, and the execution loop puts it back.
+  loop and before a handler runs. Blocks start with them in the register
+  (the trampoline loads it), so a block leaving through a link keeps them
+  there. An exit that may come with them only there (an instruction that
+  stops the block, a fault, a store into its later bytes, and the ways out
+  of a prologue or through a link's stub) sets `EXIT_FLAGS` in its exit
+  code instead: the trampoline leaves the register in the `JitCtx`, and
+  the execution loop puts it back.
 - **Only the live ones.** `flags.rs` finds, for each operation, which of
   the flags it sets are read before another operation sets them again:
   by a condition, a carry in, or anything outside the block, which sees
