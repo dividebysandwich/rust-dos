@@ -639,9 +639,16 @@ fn same_viewport(a: &inner_device::Viewport7, b: &inner_device::Viewport7) -> bo
 /// third of each triangle of a strip or fan, and the first of a
 /// polygon. Direct3D takes the first vertex of a line or triangle and
 /// the second of a fan's triangle.
+#[cfg(test)]
 pub(super) fn primitives(kind: u32, order: &[u32]) -> Vec<Prim> {
-    let n = order.len();
     let mut out = Vec::new();
+    add_primitives(kind, order, &mut out);
+    out
+}
+
+/// Add the primitives of `kind` that the vertices `order` make to `out`.
+fn add_primitives(kind: u32, order: &[u32], out: &mut Vec<Prim>) {
+    let n = order.len();
     match kind {
         GL_POINTS => out.extend(order.iter().map(|&i| Prim::Point(i))),
         GL_LINES => out.extend(
@@ -715,7 +722,6 @@ pub(super) fn primitives(kind: u32, order: &[u32]) -> Vec<Prim> {
         }
         _ => {}
     }
-    out
 }
 
 /// How many of the triangles `primitives` makes of `kind` make one
@@ -1190,6 +1196,41 @@ impl Source<'_> {
 /// `ImmVertex`es: no texture coordinates generated, and the card
 /// transforming them.
 fn draw(cpu: &mut Cpu, kind: u32, source: Source<'_>, order: Option<&[u32]>) {
+    let mut scratch = std::mem::take(&mut state(cpu).scratch);
+    draw_in(cpu, kind, source, order, &mut scratch);
+    scratch.prims.clear();
+    state(cpu).scratch = scratch;
+}
+
+/// Memory for a draw's work, kept from one to the next: a program that
+/// draws a triangle or a quad at a time makes thousands of draws a frame.
+#[derive(Clone, Debug, Default)]
+pub struct Scratch {
+    /// 0, 1, 2 and so on: the order of a draw that gives none.
+    counting: Vec<u32>,
+    /// The draw's primitives.
+    prims: Vec<Prim>,
+}
+
+impl Scratch {
+    /// 0 to `count` - 1, and the primitives' memory.
+    fn split(&mut self, count: usize) -> (&[u32], &mut Vec<Prim>) {
+        if self.counting.len() < count {
+            self.counting
+                .extend(self.counting.len() as u32..count as u32);
+        }
+        (&self.counting[..count], &mut self.prims)
+    }
+}
+
+/// `draw`, working in `scratch`, whose primitives are empty.
+fn draw_in(
+    cpu: &mut Cpu,
+    kind: u32,
+    source: Source<'_>,
+    order: Option<&[u32]>,
+    scratch: &mut Scratch,
+) {
     let count = source.len();
     if count == 0 {
         return;
@@ -1214,14 +1255,8 @@ fn draw(cpu: &mut Cpu, kind: u32, source: Source<'_>, order: Option<&[u32]>) {
     // The order a glDrawElements gives, whose vertices are the only
     // ones the processor lights.
     let named = order;
-    let all: Vec<u32>;
-    let order = match order {
-        Some(o) => o,
-        None => {
-            all = (0..count as u32).collect();
-            &all
-        }
-    };
+    let (all, prims) = scratch.split(count);
+    let order = order.unwrap_or(all);
     let triangles = matches!(
         kind,
         GL_TRIANGLES | GL_TRIANGLE_STRIP | GL_TRIANGLE_FAN | GL_QUADS | GL_QUAD_STRIP | GL_POLYGON
@@ -1229,7 +1264,7 @@ fn draw(cpu: &mut Cpu, kind: u32, source: Source<'_>, order: Option<&[u32]>) {
     if triangles && !faces {
         return;
     }
-    let mut prims = primitives(kind, order);
+    add_primitives(kind, order, prims);
     // Nothing is drawn with a viewport off the buffers.
     if prims.is_empty() || applied_of(c, &st.lists).is_none() {
         return;
@@ -1286,7 +1321,7 @@ fn draw(cpu: &mut Cpu, kind: u32, source: Source<'_>, order: Option<&[u32]>) {
             let (vertices, backs) = shaded(c, raw, used.as_deref());
             // Points and lines take the front colors.
             let vertices = match backs {
-                Some(backs) if triangles => back_faces(c, &vertices, &backs, &mut prims, per),
+                Some(backs) if triangles => back_faces(c, &vertices, &backs, prims, per),
                 _ => vertices,
             };
             (vertices, false, tnl::count_of(why))
@@ -1355,7 +1390,7 @@ fn draw(cpu: &mut Cpu, kind: u32, source: Source<'_>, order: Option<&[u32]>) {
             card,
             vertices,
             packed,
-            prims,
+            prims: std::mem::take(prims),
         };
         flush_waiting(cpu);
         state(cpu).waiting = Some(waiting);
@@ -1564,9 +1599,14 @@ pub fn end(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
         error(cpu, GL_INVALID_OPERATION);
         return Some(0);
     };
-    let gathered = std::mem::take(&mut c.vertices);
+    let mut gathered = std::mem::take(&mut c.vertices);
     drop(profile);
     draw(cpu, kind, Source::Vertices(&gathered), None);
+    // The next glBegin's vertices go in the same memory.
+    if let Some(c) = ctx(cpu) {
+        gathered.clear();
+        c.vertices = gathered;
+    }
     Some(0)
 }
 
