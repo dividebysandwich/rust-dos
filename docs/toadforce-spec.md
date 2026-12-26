@@ -1785,6 +1785,8 @@ has the state. 256 to 261 are the card's own.
 | 166 | `POINTSIZE_MAX` | a number | 64.0 |
 | 168 | `COLORWRITEENABLE` | bits of Fh | 15 |
 | 171 | `BLENDOP` | 1 to 5 | 1 |
+| 175 | `SLOPESCALEDEPTHBIAS` | a number | 0.0 |
+| 195 | `DEPTHBIAS` | a number | 0.0 |
 | 256 | `PIXEL_CENTRE` | 0 or 1 | 0 |
 | 257 | `FLAT_VERTEX` | 0 or 1 | 0 |
 | 258 | `TWO_SIDED_LIGHTING` | 0 to 2 | 0 |
@@ -1825,7 +1827,15 @@ has the state. 256 to 261 are the card's own.
   Direct3D 9 documents for the states that replaced this one, which gives
   them no fixed numbers. Direct3D 7 leaves the scale to the driver, and its
   software rasteriser ignores the state (measured, with 16 and with 24 bits
-  of depth). What a GeForce4's driver did in its time isn't known here.
+  of depth).
+- `SLOPESCALEDEPTHBIAS` and `DEPTHBIAS`, Direct3D 9's, take a triangle
+  farther from the eye, by a count of its slopes and by a part of the
+  buffer's range: `slope * SLOPESCALEDEPTHBIAS + DEPTHBIAS`. Either can be
+  below 0, which brings it nearer. They move what `ZBIAS` moves, in the same
+  place, and add up with it. The result is kept to the buffer's range. A
+  pixel is dropped for a depth outside 0 to 1 by the depth it has without
+  them. OpenGL's polygon offset is the factor as the first, and its units,
+  each a step of the buffer, as the second.
 - `WRAP0` to `WRAP7` have bit 0 for a set's first coordinate to bit 3
   for its fourth ("Wrapping").
 - `PIXEL_CENTRE`: 0 puts pixel centres at whole coordinates (Direct3D

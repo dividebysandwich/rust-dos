@@ -3973,13 +3973,38 @@ fn a_bias_by_the_slope_agrees() {
             depth: if depth == Format::D16 { 1 } else { 40 },
             ..CLOSE
         };
-        for (bias, fill) in [(1, 3), (2, 3), (16, 3), (0, 3), (2, 2), (16, 2), (16, 1)] {
-            let name = format!("slopes {depth:?}, bias {bias}, fill {fill}");
+        // `ZBIAS`, the fill mode, and Direct3D 9's slope scale and steps.
+        for (bias, fill, slopes, steps) in [
+            (1, 3, 0.0f32, 0.0f32),
+            (2, 3, 0.0, 0.0),
+            (16, 3, 0.0, 0.0),
+            (0, 3, 0.0, 0.0),
+            (2, 2, 0.0, 0.0),
+            (16, 2, 0.0, 0.0),
+            (16, 1, 0.0, 0.0),
+            (0, 3, -1.0, 2.0),
+            (0, 3, 1.0, -2.0),
+            (0, 3, 2.0, 4.0),
+            (0, 3, 0.0, -300.0),
+            (0, 2, 2.0, 4.0),
+            (0, 1, -2.0, -4.0),
+        ] {
+            let most = if depth == Format::D16 {
+                65535.0
+            } else {
+                16777215.0
+            };
+            let offset = [
+                (RS_SLOPESCALEDEPTHBIAS, slopes.to_bits()),
+                (RS_DEPTHBIAS, (steps / most).to_bits()),
+            ];
+            let name = format!("slopes {depth:?}, bias {bias} {slopes} {steps}, fill {fill}");
             let scene = |rig: &mut Rig| {
                 rig.clear(3, 0xFF20_2020, 1.0, 0, &[]);
                 rig.states(&[(RS_ZENABLE, 1), (RS_ZFUNC, 4), (RS_CULLMODE, 1)]);
                 rig.draw(&quad_z(-1.0, -1.0, 66.0, 0xFF40_4040, 0.5));
                 rig.states(&[(RS_ZBIAS, bias), (RS_FILLMODE, fill)]);
+                rig.states(&offset);
                 rig.states(&[(RS_POINTSIZE, 5.0f32.to_bits())]);
                 // From the middle of the surface to in front of it and
                 // behind it, each steeper than the one before.
@@ -4003,6 +4028,7 @@ fn a_bias_by_the_slope_agrees() {
                     rig.draw(&fan);
                 }
                 rig.states(&[(RS_ZBIAS, 0), (RS_FILLMODE, 3)]);
+                rig.states(&offset.map(|(state, _)| (state, 0)));
             };
             let declined = bench.compare(&name, Format::X8R8G8B8, Some(depth), bound, scene);
             assert_eq!(declined, 0, "{name}");

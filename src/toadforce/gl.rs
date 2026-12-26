@@ -627,10 +627,9 @@ struct Piece {
 }
 
 /// What the shader takes from a depth of `state`, as a part of the
-/// buffer's range: the bias in steps of the depth buffer.
+/// buffer's range: the bias without the part of a slope.
 fn depth_bias(state: &DrawState) -> f32 {
-    let (bias, most) = state.bias_steps();
-    bias as f32 / most as f32
+    state.values.bias.range as f32
 }
 
 /// How much of a triangle's slope a run with `state` takes from its depth
@@ -641,7 +640,7 @@ fn depth_bias(state: &DrawState) -> f32 {
 fn slope_bias(state: &DrawState, scale: u32) -> f32 {
     match state.shape.fill {
         1 | 2 => 0.0,
-        _ => state.bias_factor() * scale as f32,
+        _ => state.values.bias.slopes * scale as f32,
     }
 }
 

@@ -60,7 +60,7 @@ use super::gpu::{self, Decline, Gpu};
 use super::level1::{Draw, Indices, Level1, Target, Vertices};
 use super::regs::Error;
 use mem::Mem;
-use pipeline::{DrawState, Lowered};
+use pipeline::{Bias, DrawState, Lowered};
 use pool::Pool;
 use setup::Prim;
 use std::ops::Range;
@@ -392,7 +392,7 @@ fn polygon<V: std::borrow::Borrow<ScreenVertex>>(
             }
         },
     }
-    if state.values.z_bias == 0 {
+    if state.values.bias.none() {
         return;
     }
     // The bias is the triangle's own, also for its edges and corners. A
@@ -405,12 +405,22 @@ fn polygon<V: std::borrow::Borrow<ScreenVertex>>(
         // The host takes the part of the slope from what it fills by
         // itself, and would take that of a line's squares here.
         Queue::Host(vertices, _) if matches!(shape.fill, 1 | 2) && vertices.len() > queued => {
-            let share = (state.bias_factor() as f64 * Prim::slope(corners)) as f32;
+            let share = (state.values.bias.slopes as f64 * Prim::slope(corners)) as f32;
             for v in &mut vertices[queued..] {
-                v.place[2] = v.place[2].min((v.place[2] - share).max(0.0));
+                v.place[2] = nearer(v.place[2], share);
             }
         }
         _ => {}
+    }
+}
+
+/// The depth `z` brought nearer by `by`, or taken away by what is below
+/// 0, and not over an end of the range it wasn't over before.
+pub fn nearer(z: f32, by: f32) -> f32 {
+    if by < 0.0 {
+        z.max((z - by).min(1.0))
+    } else {
+        z.min((z - by).max(0.0))
     }
 }
 
@@ -558,10 +568,10 @@ impl Renderer {
             return Err(Error::BadRange);
         }
         let mut state = Lowered::of(l)?;
-        // `ZBIAS` moves triangles, however they are filled, and no lines
-        // or points.
-        if draw.primitive < 4 && state.values.z_bias != 0 {
-            Arc::make_mut(&mut state).values.z_bias = 0;
+        // A depth bias moves triangles, however they are filled, and no
+        // lines or points.
+        if draw.primitive < 4 && !state.values.bias.none() {
+            Arc::make_mut(&mut state).values.bias = Bias::default();
         }
 
         // A vertex in screen space goes to the rasteriser as it is,

@@ -205,11 +205,13 @@ pub struct Drawn {
     pub handles: Vec<Handle>,
     /// What OpenGL (`win32::opengl32`) draws with that Direct3D 7
     /// hasn't: the scissor box (left, top, right, bottom on the
-    /// target), the depth bias in steps of the 16-bit depth buffer (above
-    /// 0 away from the eye, where RS_ZBIAS goes towards it), and whether
-    /// the color buffer is left as it is (glColorMask), for a card that
-    /// writes all of a color or none of it. A card that masks each channel
-    /// takes OpenGL's mask from RS_COLORWRITEENABLE.
+    /// target), the depth bias in steps of the 16-bit depth buffer for a
+    /// 3dfx card (above 0 away from the eye, where RS_ZBIAS goes towards
+    /// it), and whether the color buffer is left as it is (glColorMask),
+    /// for a card that writes all of a color or none of it. A card that
+    /// masks each channel takes OpenGL's mask from RS_COLORWRITEENABLE, and
+    /// a ToadForce its polygon offset from the numbers of Direct3D 9's
+    /// depth biases.
     pub scissor: Option<[u32; 4]>,
     pub depth_bias: i16,
     pub color_off: bool,
@@ -477,6 +479,9 @@ pub const RS_CLIPPLANEENABLE: u32 = 152;
 // Direct3D 8's, which a device of version 8 has.
 pub const RS_COLORWRITEENABLE: u32 = 168;
 pub const RS_BLENDOP: u32 = 171;
+// Direct3D 9's.
+pub const RS_SLOPESCALEDEPTHBIAS: u32 = 175;
+pub const RS_DEPTHBIAS: u32 = 195;
 pub const RENDER_STATES: usize = 256;
 
 // Texture stage states.

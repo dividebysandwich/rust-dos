@@ -166,6 +166,39 @@ pub enum Step {
     },
 }
 
+/// How much nearer a depth bias brings a triangle: a part of the depth
+/// buffer's range, and a count of the triangle's slopes. Below 0 it is
+/// farther away.
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
+pub struct Bias {
+    pub range: f64,
+    pub slopes: f32,
+}
+
+impl Bias {
+    /// The bias of `ZBIAS`, `SLOPESCALEDEPTHBIAS` and `DEPTHBIAS` in a
+    /// buffer of `depth`. A step of the first is one of the buffer's and a
+    /// quarter of the slope. The others count away from the eye.
+    pub fn new(z_bias: u32, slopes: f32, range: f32, depth: Option<Format>) -> Bias {
+        Bias {
+            range: z_bias as f64 / depth_steps(depth) - range as f64,
+            slopes: z_bias as f32 / 4.0 - slopes,
+        }
+    }
+
+    pub fn none(&self) -> bool {
+        self.range == 0.0 && self.slopes == 0.0
+    }
+}
+
+/// How many steps the range of a depth buffer of `format` has.
+pub fn depth_steps(format: Option<Format>) -> f64 {
+    match format {
+        Some(Format::D16) => 65535.0,
+        _ => 16777215.0,
+    }
+}
+
 /// The numbers of a draw that the steps use.
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub struct Values {
@@ -175,9 +208,7 @@ pub struct Values {
     pub fog_start: f32,
     pub fog_end: f32,
     pub fog_density: f32,
-    /// `ZBIAS`, as steps of the depth value where a pixel has it. How
-    /// far it takes a triangle: `DrawState::bias`.
-    pub z_bias: u32,
+    pub bias: Bias,
     pub stencil_ref: u32,
     pub stencil_mask: u32,
     pub stencil_write: u32,
@@ -257,29 +288,14 @@ pub struct DrawState {
 }
 
 impl DrawState {
-    /// `ZBIAS` in steps of the depth buffer, and how many steps its
-    /// range has.
-    pub fn bias_steps(&self) -> (u32, u32) {
-        match self.target.depth.map(|d| d.format) {
-            Some(Format::D16) => (self.values.z_bias, 0xFFFF),
-            _ => (self.values.z_bias >> 8, 0xFF_FFFF),
-        }
-    }
-
-    /// The part of its slope a triangle goes towards the eye, besides
-    /// `ZBIAS`'s steps: a quarter of it for each.
-    pub fn bias_factor(&self) -> f32 {
-        self.bias_steps().0 as f32 / 4.0
-    }
-
     /// What a triangle's pixels have taken from their depths, in steps
     /// of the depth buffer, where the triangle's depth changes by `slope`
     /// of the buffer's range from a pixel to the next
     /// (`setup::Prim::slope`). It needn't be whole: a pixel's depth is
     /// rounded after it (`fixtures/probe-d3d7-zbias`, with 16 bits).
     pub fn bias(&self, slope: f64) -> f64 {
-        let (steps, most) = self.bias_steps();
-        steps as f64 + self.bias_factor() as f64 * slope * most as f64
+        let Bias { range, slopes } = self.values.bias;
+        (range + slopes as f64 * slope) * depth_steps(self.target.depth.map(|d| d.format))
     }
 }
 
@@ -740,12 +756,12 @@ pub fn lower(l: &Level1) -> Result<DrawState, Error> {
         fog_start: l.state_f(RS_FOGSTART),
         fog_end: l.state_f(RS_FOGEND),
         fog_density: l.state_f(RS_FOGDENSITY),
-        z_bias: l.state(RS_ZBIAS)
-            << if depth_format == Some(Format::D16) {
-                0
-            } else {
-                8
-            },
+        bias: Bias::new(
+            l.state(RS_ZBIAS),
+            l.state_f(RS_SLOPESCALEDEPTHBIAS),
+            l.state_f(RS_DEPTHBIAS),
+            depth_format,
+        ),
         stencil_ref: l.state(RS_STENCILREF) & 0xFF,
         stencil_mask: l.state(RS_STENCILMASK) & 0xFF,
         stencil_write: l.state(RS_STENCILWRITEMASK) & 0xFF,

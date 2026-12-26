@@ -77,6 +77,7 @@ use crate::toadforce::level1::{
     self, CLIP_PLANES, Depth, LIGHTS, Light, Material, TRANSFORMS, Target, Texture, Viewport,
     encode,
 };
+use crate::toadforce::raster::pipeline::{Bias, depth_steps};
 use crate::toadforce::{caps, regs};
 use crate::win32::screen;
 use std::collections::HashMap;
@@ -581,7 +582,7 @@ fn render_states() -> impl Iterator<Item = u32> {
 }
 
 /// The rasteriser's render states the HAL sets.
-const RASTER: [u32; 39] = [
+const RASTER: [u32; 41] = [
     states::RS_ZENABLE,
     states::RS_FILLMODE,
     states::RS_SHADEMODE,
@@ -619,6 +620,8 @@ const RASTER: [u32; 39] = [
     states::RS_POINTSIZE_MAX,
     states::RS_COLORWRITEENABLE,
     states::RS_BLENDOP,
+    states::RS_SLOPESCALEDEPTHBIAS,
+    states::RS_DEPTHBIAS,
     states::RS_PIXEL_CENTRE,
     states::RS_FOG_BY_W,
 ];
@@ -947,14 +950,29 @@ fn in_card(cpu: &mut Cpu, id: u32) -> Option<(u32, u32)> {
 /// of the buffer and the share of the slope that the card takes from a
 /// filled triangle (`DrawState::bias`).
 pub fn edge_bias(cpu: &mut Cpu, d: &Device) -> (f32, f32) {
-    let bias = d.state(states::RS_ZBIAS).min(16) as f32;
+    let bias = d.state(states::RS_ZBIAS).min(16);
     let depth = super::super::device::depth_buffer(cpu, d)
         .and_then(|z| depth_format(&state(cpu).surface(z)?.format));
-    match depth {
-        Some(Format::D16) => (bias / 65535.0, bias / 4.0),
-        Some(_) => (bias / 16777215.0, bias / 4.0),
-        None => (0.0, 0.0),
+    if depth.is_none() {
+        return (0.0, 0.0);
     }
+    let [slopes, range] = polygon_offset(d, depth);
+    let bias = Bias::new(bias, slopes, range, depth);
+    (bias.range as f32, bias.slopes)
+}
+
+/// OpenGL's polygon offset for the device `d` with a depth buffer of
+/// `depth`, as the card has it: the slopes and the part of the range that
+/// a triangle is farther away. OpenGL counts the second in the smallest
+/// difference the buffer keeps apart. Direct3D 7 has neither, and what a
+/// program writes to the two states' numbers there does nothing.
+fn polygon_offset(d: &Device, depth: Option<Format>) -> [f32; 2] {
+    if !d.opengl {
+        return [0.0; 2];
+    }
+    let [factor, units] =
+        [states::RS_SLOPESCALEDEPTHBIAS, states::RS_DEPTHBIAS].map(|s| f32::from_bits(d.state(s)));
+    [factor, (units as f64 / depth_steps(depth)) as f32]
 }
 
 /// The device's render target as the card takes it, with the depth
@@ -1108,9 +1126,9 @@ fn render_value(
         RS_ZENABLE => (d.state(RS_ZENABLE) != 0 && depth.is_some()) as u32,
         RS_STENCILENABLE => (d.state(def.id) != 0 && depth == Some(Format::D24S8)) as u32,
         RS_ALPHAREF | RS_STENCILREF => d.state(def.id) & 0xFF,
-        // OpenGL's depth bias counts away from the eye, and this one
-        // towards it: what OpenGL moves back stays where it is.
-        RS_ZBIAS => (d.state(def.id) as i64 - d.depth_bias as i64).clamp(0, 16) as u32,
+        RS_ZBIAS => d.state(def.id).min(16),
+        RS_SLOPESCALEDEPTHBIAS => polygon_offset(d, depth)[0].to_bits(),
+        RS_DEPTHBIAS => polygon_offset(d, depth)[1].to_bits(),
         // Direct3D 7 has neither state. A device of version 8 has both:
         // Direct3D 8 sets them, and OpenGL puts its color mask, a
         // channel at a time, and the blend operation it always has
@@ -3109,26 +3127,42 @@ mod tests {
         assert_eq!(checked(src_blend, u32::MAX), src_blend.reset);
     }
 
-    /// OpenGL's polygon offset is above 0 away from the eye, and `ZBIAS`
-    /// towards it: an offset below 0 brings a decal nearer, and one above 0
-    /// brings nothing nearer.
+    /// The card gets the factor and the units of OpenGL's polygon offset
+    /// as they are, with their signs, and what Direct3D 7 has no state for
+    /// stays off the card.
     #[test]
-    fn a_polygon_offset_below_0_is_a_zbias_and_one_above_0_is_none() {
-        let zbias = states::render(states::RS_ZBIAS).unwrap();
-        for (state, offset, card) in [
-            (0, -3, 3),
-            (0, 3, 0),
-            (0, -4000, 16),
-            (0, i16::MIN, 16),
-            (0, i16::MAX, 0),
-            (2, 0, 2),
-            (u32::MAX, 0, 16),
+    fn a_polygon_offset_keeps_its_factor_and_units_apart() {
+        let numbers = [
+            states::RS_ZBIAS,
+            states::RS_SLOPESCALEDEPTHBIAS,
+            states::RS_DEPTHBIAS,
+        ];
+        let card = |d: &Device, depth| {
+            numbers.map(|s| {
+                let def = states::render(s).unwrap();
+                render_value(d, def, &Setup::default(), Some(depth), false, None)
+            })
+        };
+        for (factor, units) in [
+            (-1.0f32, 2.0f32),
+            (1.0, -2.0),
+            (0.0, -16.0),
+            (-1.5, -4000.0),
         ] {
             let mut d = Device::new(7, 0, 0, 0, 2);
+            d.set_state(states::RS_SLOPESCALEDEPTHBIAS, factor.to_bits());
+            d.set_state(states::RS_DEPTHBIAS, units.to_bits());
+            assert_eq!(card(&d, Format::D16), [0; 3]);
+            d.opengl = true;
+            for (depth, steps) in [(Format::D16, 65535.0f32), (Format::D24S8, 16777215.0)] {
+                let want = [0, factor.to_bits(), (units / steps).to_bits()];
+                assert_eq!(card(&d, depth), want, "{factor} {units} {depth:?}");
+            }
+        }
+        let mut d = Device::new(7, 0, 0, 0, 2);
+        for (state, want) in [(2, 2), (u32::MAX, 16)] {
             d.set_state(states::RS_ZBIAS, state);
-            d.depth_bias = offset;
-            let value = render_value(&d, zbias, &Setup::default(), None, false, None);
-            assert_eq!(value, card, "ZBIAS {state}, offset {offset}");
+            assert_eq!(card(&d, Format::D16), [want, 0, 0]);
         }
     }
 

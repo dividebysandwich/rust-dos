@@ -2301,7 +2301,7 @@ fn screened(
             let (depth, factor) = setup.edge_bias;
             let by = depth + factor * slope(screens);
             let moved = |v: &ScreenVertex| ScreenVertex {
-                z: v.z.min((v.z - by).max(0.0)),
+                z: crate::toadforce::raster::nearer(v.z, by),
                 ..*v
             };
             nearer = screens.iter().map(moved).collect();

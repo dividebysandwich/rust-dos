@@ -358,15 +358,15 @@ fn the_depth_test_keeps_the_nearer_fragment() {
 
 /// `nearer_at` a depth of half the range.
 fn nearer_by(depth: Format, bias: u32, slope: (f32, f32), kind: u32) -> i64 {
-    nearer_at(0.0, depth, bias, slope, kind)
+    nearer_at(0.0, depth, &[(RS_ZBIAS, bias)], slope, kind)
 }
 
-/// How many steps nearer a depth bias of `bias` draws the pixel at (8, 8)
+/// How many steps nearer the states `bias` draw the pixel at (8, 8)
 /// in a buffer of `depth`, where the depth is half the range and `past`,
 /// and changes by `slope` across and down, all in 1 / 2^24 of the range.
 /// `kind` is a triangle (0), a line (1), a point (2), and a triangle's
 /// edge (3) and corner (4).
-fn nearer_at(past: f32, depth: Format, bias: u32, slope: (f32, f32), kind: u32) -> i64 {
+fn nearer_at(past: f32, depth: Format, bias: &[(u32, u32)], slope: (f32, f32), kind: u32) -> i64 {
     let at = |x: f32, y: f32| {
         let z = 0.5 + (past + (x - 8.0) * slope.0 + (y - 8.0) * slope.1) / 16777216.0;
         vertex_z(x, y, z, 0xFF00_00AA, 0.0, 0.0)
@@ -378,11 +378,12 @@ fn nearer_at(past: f32, depth: Format, bias: u32, slope: (f32, f32), kind: u32) 
         3 => (4, 2, vec![at(0.0, 8.0), at(63.0, 8.0), at(20.0, 60.0)]),
         _ => (4, 1, vec![at(8.0, 8.0), at(63.0, 8.0), at(20.0, 60.0)]),
     };
-    let [without, with] = [0, bias].map(|bias| {
+    let [without, with] = [&[][..], bias].map(|bias| {
         let mut rig = Rig::new(Format::X8R8G8B8, Some(depth));
         rig.clear(CLEAR_COLOUR | CLEAR_DEPTH, 0, 1.0, 0);
         rig.states(&[(RS_ZENABLE, 1), (RS_ZFUNC, 8), (RS_ZWRITEENABLE, 1)]);
-        rig.states(&[(RS_CULLMODE, 1), (RS_FILLMODE, fill), (RS_ZBIAS, bias)]);
+        rig.states(&[(RS_CULLMODE, 1), (RS_FILLMODE, fill)]);
+        rig.states(bias);
         assert_eq!(rig.draw(primitive, &vertices.concat()), 0);
         assert_eq!(rig.px(8, 8), 0xAA, "kind {kind}");
         let value = rig.depth(8, 8);
@@ -447,9 +448,57 @@ fn a_depth_bias_goes_by_the_triangles_slope() {
 #[test]
 fn a_depth_bias_keeps_its_part_of_a_step() {
     let steps: Vec<i64> = (0..16)
-        .map(|k| nearer_at(16.0 * k as f32 + 8.0, Format::D16, 4, (64.0, 0.0), 0))
+        .map(|k| {
+            let past = 16.0 * k as f32 + 8.0;
+            nearer_at(past, Format::D16, &[(RS_ZBIAS, 4)], (64.0, 0.0), 0)
+        })
         .collect();
     assert_eq!(steps, [[5; 4], [4; 4], [4; 4], [4; 4]].concat());
+}
+
+/// Direct3D 9's two biases, which OpenGL's polygon offset comes as, take
+/// a triangle away from the eye by a count of its slopes and a part of the
+/// range, each with its own sign. Lines and points don't move, and no
+/// depth goes past the range.
+#[test]
+fn a_slope_scaled_bias_goes_by_the_signs_of_its_two_numbers() {
+    let offset = |factor: f32, units: f32| {
+        let range = units / 16777215.0;
+        [
+            (RS_SLOPESCALEDEPTHBIAS, factor.to_bits()),
+            (RS_DEPTHBIAS, range.to_bits()),
+        ]
+    };
+    for (factor, units, slope, steps) in [
+        (-1.0, -1.0, 1024.0, 1025),
+        (1.0, 1.0, 1024.0, -1025),
+        (-1.0, 2.0, 1024.0, 1022),
+        (1.0, -2.0, 1024.0, -1022),
+        (0.0, -16.0, 1024.0, 16),
+        (0.0, 4000.0, 1024.0, -4000),
+        (-0.5, -4000.0, 1024.0, 4512),
+        (-1.0, 0.0, 0.0, 0),
+    ] {
+        for kind in 0..5 {
+            let slopes = (slope, slope / 4.0);
+            let got = nearer_at(0.0, Format::D24S8, &offset(factor, units), slopes, kind);
+            let want = if matches!(kind, 1 | 2) { 0 } else { steps };
+            assert!(
+                (got - want).abs() <= 1,
+                "{factor} {units}, kind {kind}: {got}"
+            );
+        }
+    }
+    // With `ZBIAS` they add up: 4 steps and a slope nearer.
+    let mut both = offset(1.0, 2.0).to_vec();
+    both.push((RS_ZBIAS, 4));
+    let got = nearer_at(0.0, Format::D24S8, &both, (1024.0, 0.0), 0);
+    assert!((got - 2).abs() <= 1, "{got}");
+    // Half the range is 7FFFFFh or 800000h steps from each end.
+    for (units, steps) in [(-1e8, 0x80_0000), (1e8, -0x7F_FFFF)] {
+        let got = nearer_at(0.0, Format::D24S8, &offset(0.0, units), (0.0, 0.0), 0);
+        assert!((got - steps).abs() <= 1, "{units}: {got}");
+    }
 }
 
 /// A screen vertex's depth is the program's own, and nothing cuts a

@@ -177,6 +177,10 @@ pub const RS_POINTSCALE_C: u32 = 160;
 pub const RS_POINTSIZE_MAX: u32 = 166;
 pub const RS_COLORWRITEENABLE: u32 = 168;
 pub const RS_BLENDOP: u32 = 171;
+/// Direct3D 9's two: how many times its slope a triangle is farther away,
+/// and how much of the depth buffer's range.
+pub const RS_SLOPESCALEDEPTHBIAS: u32 = 175;
+pub const RS_DEPTHBIAS: u32 = 195;
 /// The card's own: 0 puts pixel centres at whole coordinates
 /// (Direct3D 7 and 8), 1 at half ones (OpenGL).
 pub const RS_PIXEL_CENTRE: u32 = 256;
@@ -287,6 +291,8 @@ pub const RENDER: &[Def] = &[
         0xF,
     ),
     def(RS_BLENDOP, "BLENDOP", Kind::Range(1, 5), 1),
+    float(RS_SLOPESCALEDEPTHBIAS, "SLOPESCALEDEPTHBIAS", 0.0),
+    float(RS_DEPTHBIAS, "DEPTHBIAS", 0.0),
     def(RS_PIXEL_CENTRE, "PIXEL_CENTRE", Kind::Bool, 0),
     def(RS_FLAT_VERTEX, "FLAT_VERTEX", Kind::Bool, 0),
     def(
