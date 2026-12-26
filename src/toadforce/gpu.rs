@@ -794,10 +794,12 @@ pub enum Decline {
     SrcAlphaSatDestination,
     /// The state's shader didn't compile.
     ProgramFailed,
+    /// A cube map with a border colour, on a host without one.
+    CubeBorder,
 }
 
 impl Decline {
-    pub const NAMES: [&str; 14] = [
+    pub const NAMES: [&str; 15] = [
         "serial state",
         "no host",
         "host broken",
@@ -812,6 +814,7 @@ impl Decline {
         "texture with two samplings",
         "SRCALPHASAT destination",
         "program failed",
+        "cube map with a border",
     ];
 
     /// The name the status counts it under.

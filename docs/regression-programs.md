@@ -126,8 +126,7 @@ runs on the same ToadForce renderer, and with OpenGL, on the same GPU
 and driver. For a draw that the host's GPU transforms, the OpenGL
 renderer counts every triangle. The software renderer counts what is
 left after clipping and culling. Which draws the GPU transforms depends
-on the host too: none with OpenGL ES, and none whose shader the driver
-can't compile.
+on the host too: none whose shader the driver can't compile.
 
 ## The heavy programs
 

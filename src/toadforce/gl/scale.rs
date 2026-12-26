@@ -634,6 +634,11 @@ impl ToadForceGl {
         // The host's own copy picks no certain pixel where it makes a
         // picture smaller, or larger by a part.
         if from.1 == to.1 || from.1 == 1 {
+            if self.caps.es && from.0 == to.0 {
+                // SAFETY: the caller's.
+                unsafe { self.copy_within(surface.format, from, src, dst, size) };
+                return;
+            }
             // SAFETY: the caller's.
             unsafe {
                 self.blit(surface.format, (from.0, to.0), &[[src, dst, size]], (from.1, to.1));
@@ -714,7 +719,7 @@ impl ToadForceGl {
     /// # Safety
     ///
     /// The context is current, in the state `enter` leaves.
-    unsafe fn staging(&mut self, format: Format, size: (u32, u32)) -> glow::Texture {
+    pub(super) unsafe fn staging(&mut self, format: Format, size: (u32, u32)) -> glow::Texture {
         let internal = self.formats(format).0;
         let had = self.scaling.staging.get(&internal).copied();
         // SAFETY: the caller's.
@@ -808,9 +813,16 @@ impl ToadForceGl {
                 // comes back, and the processor picks.
                 let bytes = surface.format.bytes();
                 let mut all = vec![0; (w * h * scale * scale * bytes) as usize];
-                self.attach_depth(texture, surface.format);
-                let [x, y, w, h] = [0, rows.0, w, h].map(|v| (v * scale) as i32);
-                readback::read_rows(&self.gl, (x, y, w, h), format, kind, &mut all);
+                if self.caps.es {
+                    let area = ((w * scale) as i32, (rows.0 * scale, rows.1 * scale));
+                    if !self.read_depth(texture, surface.format, area, &mut all) {
+                        return false;
+                    }
+                } else {
+                    self.attach_depth(texture, surface.format);
+                    let [x, y, w, h] = [0, rows.0, w, h].map(|v| (v * scale) as i32);
+                    readback::read_rows(&self.gl, (x, y, w, h), format, kind, &mut all);
+                }
                 let pick = pick(self.scaling.half_centre, scale);
                 *pixels = picked_of_blocks(&all, surface.width, scale, pick, bytes);
                 return true;
@@ -833,7 +845,8 @@ impl ToadForceGl {
             gl.bind_framebuffer(glow::FRAMEBUFFER, Some(buffer));
             gl.read_buffer(glow::COLOR_ATTACHMENT0);
             let rect = (0, 0, size.0, size.1);
-            readback::read_rows(&gl, rect, glow::BGRA, glow::UNSIGNED_BYTE, pixels);
+            let order = if self.caps.es { glow::RGBA } else { glow::BGRA };
+            readback::read_rows(&gl, rect, order, glow::UNSIGNED_BYTE, pixels);
             true
         }
     }

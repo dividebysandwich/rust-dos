@@ -7,7 +7,11 @@
 //!
 //! They need a desktop OpenGL context:
 //! `cargo test --lib toadforce::gl -- --ignored --test-threads=1`.
+//! With `TOADFORCE_TEST_GLES=1` in the environment they run on an OpenGL
+//! ES context (`test_context_es`), and with `TOADFORCE_TEST_GLES=3.0` on
+//! one of whose extensions the renderer uses none.
 
+use super::shader::Caps;
 use super::{ToadForceGl, pack_565, span};
 use crate::toadforce::format::{Format, Rect, Surface};
 use crate::toadforce::gpu::Cause;
@@ -18,7 +22,7 @@ use crate::toadforce::regs;
 use crate::toadforce::{Live, ToadForce};
 use crate::video::crt::CrtTiming;
 use crate::video::shader::Glsl;
-use crate::voodoo::gl::tests::test_context;
+use crate::voodoo::gl::tests::{test_context, test_context_es};
 use glow::HasContext;
 use std::rc::Rc;
 
@@ -324,6 +328,8 @@ const CLOSE: Bound = Bound {
 /// What a scene is drawn on.
 pub(super) struct Bench {
     gl: Rc<glow::Context>,
+    /// `TOADFORCE_TEST_GLES`.
+    gles: Option<String>,
     /// Keep 5-6-5 targets in 8 bits a channel.
     wide: std::cell::Cell<bool>,
     /// Make hosts as on a GPU without anisotropic filtering, so the
@@ -338,9 +344,14 @@ pub(super) struct Bench {
 /// the hosts made on it.
 macro_rules! bench {
     ($bench:ident, $title:literal) => {
-        let context = test_context($title);
+        let gles = std::env::var("TOADFORCE_TEST_GLES").ok();
+        let context = match gles {
+            Some(_) => test_context_es($title),
+            None => test_context($title),
+        };
         let $bench = Bench {
             gl: Rc::new(context.gl),
+            gles,
             wide: std::cell::Cell::new(false),
             flat: std::cell::Cell::new(false),
             scale: std::cell::Cell::new(1),
@@ -350,7 +361,23 @@ macro_rules! bench {
 
 impl Bench {
     pub(super) fn host(&self) -> Box<ToadForceGl> {
-        let mut host = ToadForceGl::new(Rc::clone(&self.gl), Glsl::Gl150).unwrap();
+        let gl = Rc::clone(&self.gl);
+        let host = match self.gles.as_deref() {
+            None => ToadForceGl::new(gl, Glsl::Gl150),
+            Some("3.0") => {
+                let least = Caps {
+                    es: true,
+                    clamp: false,
+                    border: false,
+                };
+                ToadForceGl::with_caps(gl, Glsl::Es300, least)
+            }
+            Some(_) => ToadForceGl::new(gl, Glsl::Es300),
+        };
+        let mut host = host.unwrap();
+        if self.gles.as_deref() == Some("3.0") {
+            host.anisotropy = 0.0;
+        }
         if self.wide.get() {
             host.keep_wide();
         }
@@ -3840,6 +3867,77 @@ fn the_host_lights_and_fogs_by_the_cards_rules_at_the_ends() {
 /// each other, at two to four times the card's resolution: what is
 /// read back is within the bounds it has at 1, since one pixel of each
 /// block samples where the card does and only it is read.
+/// Triangles through the near and the far plane, with a part of the depth
+/// range in the viewport, a bias and no clipping, are cut and clamped as
+/// the card has them, whatever the host has for it.
+#[test]
+#[ignore = "requires a desktop OpenGL context"]
+fn the_ends_of_the_depth_range_agree() {
+    bench!(bench, "toadforce depth range");
+    let bound = Bound {
+        outliers: 4,
+        depth: 4,
+        ..CLOSE
+    };
+    for (min_z, max_z) in [(0.0, 1.0), (0.2, 0.6), (0.0, 0.1), (0.9, 1.0)] {
+        for (bias, clipping) in [(0, 1), (1, 1), (16, 1), (0, 0), (16, 0)] {
+            let name = format!("depths {min_z} to {max_z}, bias {bias}, clipping {clipping}");
+            bench.compare(&name, Format::A8R8G8B8, Some(Format::D24S8), bound, |rig| {
+                rig.clear(7, 0xFF10_2030, 1.0, 0, &[]);
+                let viewport = Viewport {
+                    x: 0,
+                    y: 0,
+                    width: SIZE,
+                    height: SIZE,
+                    min_z,
+                    max_z,
+                };
+                rig.run(|w| encode::viewport(w, &viewport));
+                rig.states(&[
+                    (RS_ZENABLE, 1),
+                    (RS_ZWRITEENABLE, 1),
+                    (RS_ZFUNC, 4),
+                    (RS_ZBIAS, bias),
+                    (RS_CLIPPING, clipping),
+                    (RS_LIGHTING, 0),
+                ]);
+                perspective(rig, 0.5, 0.4, 3.0);
+                in_space(rig);
+            });
+        }
+    }
+}
+
+/// Coordinates and depths from vertices with 1 / w far from 1, and from a
+/// picture drawn over the target with 1 / w of 1, a texel to a pixel.
+#[test]
+#[ignore = "requires a desktop OpenGL context"]
+fn any_w_gives_the_cards_coordinates() {
+    bench!(bench, "toadforce w");
+    let pairs = [
+        (1.0, 1.0),
+        (1.0e-5, 1.0e-5),
+        (1.0e4, 1.0e4),
+        (1.0e-3, 1.0),
+        (0.01, 100.0),
+    ];
+    for (left, right) in pairs {
+        for z in [-0.25, 0.375, 1.25] {
+            bench.close(&format!("1 / w {left} and {right}, depth {z}"), |rig| {
+                rig.clear(1, 0xFF10_2030, 1.0, 0, &[]);
+                let t = rig.texels(TEXTURE, Format::A8R8G8B8, SIZE, 1, false, pattern);
+                rig.texture(0, 1, &t);
+                let mut quad = quad(0.0, 0.0, SIZE as f32, 0xFFFF_FFFF, 1.0);
+                for v in &mut quad {
+                    v.rhw = if v.x < 1.0 { left } else { right };
+                    v.z = z;
+                }
+                rig.draw(&quad);
+            });
+        }
+    }
+}
+
 #[test]
 #[ignore = "requires a desktop OpenGL context"]
 fn a_scaled_target_reads_back_as_the_cards() {
