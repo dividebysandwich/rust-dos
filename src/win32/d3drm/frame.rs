@@ -46,6 +46,12 @@ const FRAME3: Guid = Guid::new(
 );
 const VISUAL: Guid = original(0xeb16cb04);
 
+/// Bring in or make what a new matrix of the frame needs. False if there
+/// is no memory for it.
+pub(super) fn prepare(cpu: &mut Cpu, base: u32) -> bool {
+    transform::prepare(cpu, base)
+}
+
 // Every frame holds its creating root's first interface. The first
 // live frame also takes one shared reference that lasts until the
 // last frame goes, even across distinct Direct3DRMCreate calls.
