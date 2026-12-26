@@ -392,21 +392,6 @@ mod tests {
         assert_eq!(error(runtime.block_on(connect([debug], true))), refused);
     }
 
-    /// A TCP and a UDP socket on one port of 127.0.0.1. The port that TCP
-    /// gets can be taken or reserved for UDP, so it tries others then.
-    fn tcp_and_udp() -> (TcpListener, UdpSocket) {
-        let mut tried = Vec::new();
-        loop {
-            let tcp = TcpListener::bind("127.0.0.1:0").unwrap();
-            match UdpSocket::bind(tcp.local_addr().unwrap()) {
-                Ok(udp) => return (tcp, udp),
-                Err(e) => assert!(tried.len() < 50, "no port for both: {e}"),
-            }
-            // Held until the end, so that no try gets the same port again.
-            tried.push(tcp);
-        }
-    }
-
     /// The router's connections and packets and the modem's calls come here.
     #[test]
     #[cfg_attr(
@@ -419,18 +404,22 @@ mod tests {
             .build()
             .unwrap();
         runtime.block_on(async {
-            let (server, listener) = tcp_and_udp();
+            let server = TcpListener::bind("127.0.0.1:0").unwrap();
             server.set_nonblocking(true).unwrap();
-            listener.set_nonblocking(true).unwrap();
             let to = server.local_addr().unwrap();
+            // Its own port: the one TCP got can be taken or reserved for UDP.
+            let listener = UdpSocket::bind("127.0.0.1:0").unwrap();
+            listener.set_nonblocking(true).unwrap();
+            let udp = listener.local_addr().unwrap();
             let (tx, mut events) = tokio::sync::mpsc::unbounded_channel();
             let mut next = async || events.recv().await.unwrap();
-            let told =
-                |command| matches!(command, Command::Refused(Refused::Host(p)) if p == to.port());
+            let told = |command, at: SocketAddr| {
+                matches!(command, Command::Refused(Refused::Host(p)) if p == at.port())
+            };
 
             let mut router = NatHost::new(tx.downgrade());
             router.run(Action::Connect { flow: 1, to });
-            assert!(told(next().await), "the player is told");
+            assert!(told(next().await, to), "the player is told");
             assert!(matches!(
                 next().await,
                 Command::Nat(Event::ConnectFailed { flow: 1 })
@@ -438,18 +427,18 @@ mod tests {
             router.run(Action::UdpOpen { id: 2 });
             router.run(Action::UdpSend {
                 id: 2,
-                to,
+                to: udp,
                 data: vec![1],
                 head: vec![0; 28],
             });
-            assert!(told(next().await), "the player is told");
+            assert!(told(next().await, udp), "the player is told");
             assert!(matches!(
                 next().await,
                 Command::Nat(Event::UdpRefused { .. })
             ));
             for name in ["localhost", "127.0.0.1"] {
                 let _call = dial(3, format!("{name}:{}", to.port()), false, tx.downgrade());
-                assert!(told(next().await), "{name}: the player is told");
+                assert!(told(next().await, to), "{name}: the player is told");
                 let failed = next().await;
                 let Command::Serial(SerialCommand::Tcp(TcpEvent::Failed { id: 3, .. })) = failed
                 else {
