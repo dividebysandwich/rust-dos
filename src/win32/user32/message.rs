@@ -259,6 +259,10 @@ pub struct Sent {
 /// calls a 16-bit window procedure with it as it is (`handle_sent`).
 pub const SENT_WIN16: u32 = 3;
 
+/// The `kind` of a ShowWindowAsync: `wparam` is the command. The window's
+/// thread calls ShowWindow with it as it takes it (`handle_sent`).
+const SENT_SHOW: u32 = 4;
+
 impl Sent {
     /// Whether its sender waits for the reply.
     fn awaited(&self) -> bool {
@@ -335,6 +339,11 @@ pub struct Queue {
 }
 
 impl Queue {
+    /// Whether a ShowWindowAsync comes next (`SENT_SHOW`).
+    pub(super) fn shows(&self) -> bool {
+        self.sent.front().is_some_and(|s| s.kind == SENT_SHOW)
+    }
+
     // A normal removal clears the input status bits together when the
     // last message goes. Until then even the removed class still shows
     // up in the high word (fixtures/probe-input-state/edge.c).
@@ -1142,11 +1151,16 @@ fn handle_sent(cpu: &mut Cpu, step: u16) -> Option<Next> {
     } else {
         address_of(cpu, "SendMessageA")
     };
+    let show_window = address_of(cpu, "ShowWindow");
     let state = user(cpu);
     let q = state.queue_mut(me);
     let (call, args) = if let Some(cb) = q.callbacks.pop_front() {
         q.in_send.push(None);
         (cb.proc, [cb.hwnd, cb.message, cb.data, cb.result])
+    } else if let Some(show) = q.sent.pop_front_if(|s| s.kind == SENT_SHOW) {
+        // No window procedure handles it: InSendMessage is FALSE.
+        q.in_send.push(None);
+        (show_window, [show.hwnd, show.wparam, 0, 0])
     } else {
         let mut sent = q.sent.pop_front()?;
         let mut args = [sent.hwnd, sent.message, sent.wparam, sent.lparam];
@@ -1282,6 +1296,37 @@ pub fn send_message_timeout(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(0);
     }
     send(cpu, hwnd, msg, wp, lp, Some((timeout, out)))
+}
+
+/// ShowWindowAsync(hwnd, command): the window's own thread shows it when it
+/// next looks for messages, also where that is the caller. TRUE, whether
+/// the window was visible or not (Windows 98 SE,
+/// fixtures/probe-show-other-thread, 43 to 51).
+pub fn show_window_async(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let (hwnd, cmd) = (args[0], args[1]);
+    let Some(tid) = user(cpu).window(hwnd).map(|w| w.tid) else {
+        set_error(cpu, ERROR_INVALID_WINDOW_HANDLE);
+        return Some(FALSE);
+    };
+    if tid == 0 {
+        return super::window::show_window(cpu, args).map(|_| TRUE);
+    }
+    let from = current_tid(cpu);
+    let state = user(cpu);
+    state.last_sent += 1;
+    let show = Sent {
+        id: state.last_sent,
+        from,
+        hwnd,
+        wparam: cmd,
+        kind: SENT_SHOW,
+        ..Sent::default()
+    };
+    let q = state.queue_mut(tid);
+    q.sent.push_back(show);
+    q.changed |= QS_SENDMESSAGE;
+    thread::wake(cpu);
+    Some(TRUE)
 }
 
 /// SendNotifyMessageA: within the thread a send; to another thread's
@@ -2206,7 +2251,10 @@ pub fn get_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 }
                 // A window that was active before its queue was joined with
                 // another hears so before what the other thread sends it.
-                if user(cpu).has_left(tid)
+                // So does one that came in front, before a ShowWindowAsync
+                // (fixtures/probe-show-other-thread, 47).
+                let state = user(cpu);
+                if (state.has_left(tid) || state.shows_next(tid))
                     && let Some(next) = super::input::take_activation(cpu, 4)
                 {
                     return next;
