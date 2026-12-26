@@ -5,16 +5,17 @@
 //! Every value is still stored in the `Cpu` where it is made: nothing has
 //! to be written back at a fault, a handler's call or an exit. What a host
 //! register holds here is always the double the `Cpu` has for the same
-//! ST(i) (`f80::FpuRegs`), whether or not its 80 bits hold more. A call
-//! into Rust doesn't keep the host registers: after one, they are loaded
-//! again or forgotten.
+//! ST(i) (`f80::FpuRegs`), whether or not its 80 bits hold more. On
+//! x86-64, a call into Rust doesn't keep the host registers: after one,
+//! they are loaded again or forgotten. ARM64's calls keep them.
 
 use super::uop::{Uop, Vr, X};
 
-/// The host registers for it, XMM6 to XMM14: the code generator and the
-/// trampoline's routines use XMM0 to XMM5 and XMM15 for themselves.
-const FIRST: u8 = 6;
-const LAST: u8 = 14;
+/// The host registers for it: XMM6 to XMM14, since the code generator and
+/// the trampoline's routines use XMM0 to XMM5 and XMM15 for themselves; on
+/// ARM64 D8 to D15, which calls keep.
+const FIRST: u8 = if cfg!(target_arch = "aarch64") { 8 } else { 6 };
+const LAST: u8 = if cfg!(target_arch = "aarch64") { 15 } else { 14 };
 
 /// The host registers that hold ST(i)'s doubles and the operations' `X`s.
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
@@ -79,7 +80,7 @@ impl Values {
             let i = (0..8)
                 .rev()
                 .find(|&i| self.st[i] != 0 && !self.x.contains(&self.st[i]));
-            // (Two `X`s and eight ST(i) in nine registers.)
+            // (The two `X`s take at most two of the registers.)
             let host = self.st[i.expect("an ST(i) of its own")];
             for i in 0..8 {
                 if self.st[i] == host {
@@ -340,8 +341,8 @@ mod tests {
         assert_eq!((v.st(0), v.st(1), v.st(7)), (Some(b), None, None));
     }
 
-    /// All nine registers in use: the deepest ST(i) goes, with a copy of it,
-    /// and never one an operand is in.
+    /// All registers in use: the deepest ST(i) goes, and never one an
+    /// operand is in.
     #[test]
     fn a_full_set_forgets_the_deepest() {
         let mut v = Values::default();
@@ -350,8 +351,11 @@ mod tests {
             v.set_st(i, h, true);
         }
         v.x_from_st(X0, 7);
-        let h = v.free();
-        v.set_x(X1, h, false);
+        // x86-64 has one more.
+        if LAST - FIRST == 8 {
+            let h = v.free();
+            v.set_x(X1, h, false);
+        }
         let six = v.st(6).unwrap();
         assert_eq!(v.free(), six);
         assert_eq!(v.st(6), None);
