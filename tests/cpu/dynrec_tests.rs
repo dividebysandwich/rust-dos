@@ -1963,6 +1963,41 @@ fn far_calls_into_16_bit_code_that_loads_es_go_on_in_the_blocks_for_them() {
     }
 }
 
+#[test]
+fn a_return_after_a_segment_load_goes_on_in_the_block_for_its_mode() {
+    // A function entered with an ES that isn't flat loads it, flat and not
+    // flat in turn, and returns to one place, whose code stores through
+    // ES. The return's links for the two lead to different blocks: the
+    // one for a flat ES leaves out the segment's base.
+    const FUNC: u32 = CODE + 0x3000;
+    let (mut a, mut b) = twins(|rig| {
+        rig.set_gdt(FREE + 8, seg_desc(0x40000, 0xFFFF, DATA_R0, 0x4));
+        with_timer(rig, |a| {
+            let mut keep = a.create_label();
+            a.mov(edx, FREE as u32 + 8)?;
+            a.mov(es, dx)?;
+            a.test(ecx, 1)?;
+            a.jnz(keep)?;
+            a.mov(edx, DATA32 as u32)?;
+            a.set_label(&mut keep)?;
+            a.call(FUNC as u64)?;
+            // ES: ADD [100h], ECX and ES: ADD ESI, [100h]
+            a.db(&[0x26])?;
+            a.add(dword_ptr(0x100), ecx)?;
+            a.db(&[0x26])?;
+            a.add(esi, dword_ptr(0x100))
+        });
+        rig.load(
+            FUNC,
+            &asm32(FUNC, |a| {
+                a.mov(es, dx)?;
+                a.ret()
+            }),
+        );
+    });
+    run_both(&mut a, &mut b);
+}
+
 /// A loop with twelve indirect calls of one function, each from a block
 /// of its own.
 const CALLERS: usize = 12;

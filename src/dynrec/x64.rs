@@ -5922,6 +5922,13 @@ impl Gen<'_> {
                     ; cmp ecx, DWORD [rdx + g + GUARD_MODE]
                     ; jne =>next
                 );
+            } else if self.loaded_segs != 0 {
+                // `check_flat` has links made to blocks of other modes.
+                dynasm!(self.ops
+                    ; .arch x64
+                    ; cmp DWORD [rdx + g + GUARD_MODE], self.env.bits as i32
+                    ; jne =>next
+                );
             }
             self.guarded(slot);
             dynasm!(self.ops ; .arch x64 ; =>next);

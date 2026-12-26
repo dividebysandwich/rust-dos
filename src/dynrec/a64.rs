@@ -4582,6 +4582,17 @@ impl Gen<'_> {
                     ; cmp w2, w3
                     ; b.ne =>next
                 );
+            } else if self.loaded_segs != 0 {
+                // `check_flat` has links made to blocks of other modes.
+                let g_mode =
+                    DATA_GUARDS as u32 + slot as u32 * GUARD_SIZE as u32 + GUARD_MODE as u32;
+                self.mov32(3, self.env.bits);
+                dynasm!(self.ops
+                    ; .arch aarch64
+                    ; ldr w2, [x1, g_mode]
+                    ; cmp w2, w3
+                    ; b.ne =>next
+                );
             }
             self.guarded(slot);
             dynasm!(self.ops ; .arch aarch64 ; =>next);
