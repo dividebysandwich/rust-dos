@@ -1520,12 +1520,30 @@ mod tests {
             };
             mirror.resync(snapshot, key);
             let first = key.color[0].at / 2;
+            // The row is kept from the first word to its end.
+            mirror.row_at(first);
+            assert_eq!(mirror.row.words, first..first + if tiled { 64 } else { 96 });
             for at in (first - 3..first + 220).chain((first - 3..first + 220).rev()) {
                 assert_eq!(mirror.row_at(at), key.locate_run(at), "{tiled} {at}");
             }
         }
+        let first = key(true).color[0].at / 2;
+        mirror.row_at(first);
+        // Too many commands drop the layout, and the row with it.
+        mirror.commands = (0..MAX_COMMANDS)
+            .map(|id| Command::FreeTexture(id as u32))
+            .collect();
+        mirror.push(Command::FreeTexture(0));
+        assert_eq!(mirror.row_at(first), None);
+        let snapshot = Snapshot {
+            layout: key(true).layout(),
+            color: Vec::new(),
+            aux: None,
+        };
+        mirror.resync(snapshot, key(true));
+        assert!(mirror.row_at(first).is_some());
         mirror.invalidate();
-        assert_eq!(mirror.row_at(key(true).color[0].at / 2), None);
+        assert_eq!(mirror.row_at(first), None);
     }
 
     #[test]
