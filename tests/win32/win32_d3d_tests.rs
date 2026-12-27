@@ -3410,6 +3410,93 @@ fn a_srccolor_source_factor_multiplies_by_the_target_on_the_voodoo3() {
     assert_rgb(&p, 48, 30, [0, 0, 255], 0);
 }
 
+/// fbzMode's bits for dithering, the 2x2 matrix and the alpha blending
+/// dither subtraction.
+const FBZ_DITHER: u32 = 1 << 8;
+const FBZ_DITHER_2X2: u32 = 1 << 11;
+const FBZ_DITHER_SUBTRACT: u32 = 1 << 19;
+
+/// 3dfx's Direct3D driver for the Voodoo3 (4.11.01.1151 and
+/// 4.12.01.0666) dithers with the 2x2 matrix and leaves the alpha
+/// blending dither subtraction off, for each blend and with none, as
+/// the card's fbzMode reads on Windows 98 SE (fixtures/probe-d3d-dither).
+/// With the 4x4 matrix and the subtraction, layers of faint smoke drove
+/// green up and left blue as it was, a rainbow (Team Apache, #2090).
+#[test]
+fn direct3d_on_a_voodoo3_dithers_2x2_without_the_subtraction() {
+    const RS_DITHERENABLE: u32 = 26;
+    let dithered = FBZ_DITHER | FBZ_DITHER_2X2;
+    let bits = dithered | FBZ_DITHER_SUBTRACT;
+    for (name, state, blend, src, dest, want) in [
+        ("opaque", 1, 0, 2, 1, dithered),
+        ("mixed", 1, 1, 5, 6, dithered),
+        ("added", 1, 1, 5, 2, dithered),
+        ("off", 0, 1, 5, 2, 0),
+    ] {
+        let scene = Scene {
+            api: Api::D3D7,
+            card: None,
+            clear: BLUE,
+            zbuffer: None,
+            texture: None,
+            texture_alpha: false,
+            texture_system: false,
+            steps: vec![
+                Step::State(RS_DITHERENABLE, state),
+                Step::State(RS_ALPHABLENDENABLE, blend),
+                Step::State(RS_SRCBLEND, src),
+                Step::State(RS_DESTBLEND, dest),
+                Step::Draw(quad(0.0, 0.0, 64.0, 64.0, 0.5, 0x5511_1111)),
+            ],
+        };
+        let (exe, data) = scene_program(&scene);
+        let mut cpu = machine_with(&format!("dither_{name}"), scene.card, exe);
+        run_until_done(&mut cpu, data);
+        let fbz = cpu.bus.voodoo.as_ref().expect("a Voodoo3").reg[0x110 / 4];
+        // With DITHERENABLE off the driver leaves the matrix's bit on,
+        // which means nothing then (section 8.24).
+        let bits = if state == 0 { bits & !FBZ_DITHER_2X2 } else { bits };
+        assert_eq!(fbz & bits, want, "{name}: {fbz:08X}");
+    }
+}
+
+/// Layers that add nothing leave a dithered sky blue as it is on our
+/// Voodoo3, whose driver sets no dither subtraction. What a real one's
+/// blend puts into the low bits a 5-6-5 pixel lacks isn't known (#5444).
+/// With zeros, each layer darkened the sky, and the clear corners of Team
+/// Apache's smoke showed as squares. Some greens still drift at one step
+/// of the matrix in four (`Row::output` in src/voodoo/raster.rs says
+/// which); this blue's 40 of 63 isn't one.
+#[test]
+fn a_layer_that_adds_nothing_darkens_nothing_on_the_voodoo3() {
+    const RS_DITHERENABLE: u32 = 26;
+    let mut steps = vec![
+        Step::State(RS_DITHERENABLE, 1),
+        Step::State(RS_ALPHABLENDENABLE, 1),
+        Step::State(RS_SRCBLEND, 5),
+        Step::State(RS_DESTBLEND, 2),
+    ];
+    // A scene's data has room for eight quads. With zeros, one already
+    // darkens three pixels in four.
+    for _ in 0..6 {
+        steps.push(Step::Draw(quad(0.0, 0.0, 32.0, 64.0, 0.5, 0x5500_0000)));
+    }
+    let scene = Scene {
+        api: Api::D3D7,
+        card: None,
+        clear: 0xFF88_A0D0,
+        zbuffer: None,
+        texture: None,
+        texture_alpha: false,
+        texture_system: false,
+        steps,
+    };
+    let p = draw_scene("nothing_added", &scene);
+    for (y, x) in (28..32).flat_map(|y| (12..16).map(move |x| (y, x))) {
+        assert_eq!(rgb(&p, x, y), rgb(&p, x + 32, y), "({x}, {y})");
+    }
+}
+
 #[test]
 fn vertex_fog_and_table_fog_mix_in_the_fog_color() {
     let fogged = |alpha: u32, x0: f32, x1: f32| {

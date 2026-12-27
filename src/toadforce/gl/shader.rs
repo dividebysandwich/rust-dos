@@ -1159,8 +1159,8 @@ uniform ivec4 u_tb{stage};"
             }
             // A colour that goes to a 5-6-5 target as it is, without a
             // blend, is rounded here to the nearest the target holds
-            // (`span::pack`), so it doesn't hang on how the host
-            // rounds. The host rounds what it blends.
+            // (`span::pack`). What the host blends keeps the 8 bits a
+            // channel of its copy until it is read back.
             Step::Write { .. } => body.push_str(
                 "    if (u_pack != 0) {
         ivec2 five = (cur.rb * 31 + 127) / 255;

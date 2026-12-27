@@ -178,11 +178,11 @@ why.
   and a stop, a picture, a frame hash or a saved state can change which
   rows those are. So give both runs the same stops, with the same
   requests at each, and leave `rewind` off, since it saves states by the
-  host's clock. On a host that draws a ToadForce's 16-bit targets in 8
-  bits a channel (`packed_565` is false), a picture read back can change
-  what is blended after it. The settings window, the performance overlay
-  and a recording have a Banshee's or Voodoo3's 3D drawn in software for
-  as long as they are there, as in play.
+  host's clock. OpenGL keeps a ToadForce's 16-bit targets in 8 bits a
+  channel, so a picture read back can change what is blended after it.
+  The settings window, the performance overlay and a recording have a
+  Banshee's or Voodoo3's 3D drawn in software for as long as they are
+  there, as in play.
 - **Runs from a state:** a loaded state has the card's pixels at the
   card's resolution, and no rows count as read. Such a run can differ
   from the one that saved the state, so start both runs from a state, or
