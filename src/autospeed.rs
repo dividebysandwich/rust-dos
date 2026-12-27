@@ -2161,6 +2161,9 @@ pub struct AutoSpeed {
     /// The frames on time in a row since it began, up to `STALL_RUN`, which
     /// show the host keeps up with it (`TRY_BEHIND_NS`).
     trying: Option<u32>,
+    /// The speed it holds, where the machine runs under it to catch up
+    /// (`Pacer::ease` in `timer.rs`).
+    pub(crate) eased_from: Option<u32>,
     try_behind: u32,
     try_drops: u32,
     try_lost_ns: u64,
@@ -2361,6 +2364,7 @@ impl AutoSpeed {
             limit_fails: 0,
             slipped: None,
             trying: None,
+            eased_from: None,
             try_behind: 0,
             try_drops: 0,
             try_lost_ns: 0,
@@ -2796,6 +2800,19 @@ impl AutoSpeed {
         self.held.map_or(fps, |r| r.fps.max(fps))
     }
 
+    /// The speed it holds: what `bus` runs at, unless that is eased.
+    fn speed(&self, bus: &Bus) -> u32 {
+        self.eased_from.unwrap_or(bus.clock.cycles_per_ms())
+    }
+
+    /// Whether a host that is behind may run under the speed held
+    /// (`Pacer::ease` in `timer.rs`): not where the speed is the host's
+    /// estimate already, nor while a step up is watched, which ends when
+    /// the host falls behind.
+    pub(crate) fn follows_the_host(&self) -> bool {
+        !self.flat_out && self.trying.is_none()
+    }
+
     /// After a frame: once a measurement is complete, the speed it asks
     /// for, if that isn't the one `bus` runs at. `protected` says whether
     /// the program switched to protected mode, `host_max` is as fast as
@@ -2833,7 +2850,7 @@ impl AutoSpeed {
         // A real-mode program's work is on its drives only (see `decide`).
         let worked = if protected { self.output.1 } else { self.io.1 };
         let done = now.ns.saturating_sub(worked) >= WORK_DONE_NS;
-        let current = bus.clock.cycles_per_ms();
+        let current = self.speed(bus);
         if let Some(before) = self.work_return().filter(|_| done) {
             return self.work_done(before, now.ns, current);
         }
@@ -3029,7 +3046,7 @@ impl AutoSpeed {
         // Only well under what the host has (`STALLED`): Omikron's dialogue,
         // at a speed the host keeps up with only just, has a frame of 80 ms
         // among frames on time in one measurement in eight, which is lag.
-        let far_under = bus.clock.cycles_per_ms() as f64 * STALLED < host_max as f64;
+        let far_under = current as f64 * STALLED < host_max as f64;
         // An early end's lag is that since its first frame, and so are the
         // stalls it leaves out: a stall at the end of a load before that
         // frame would otherwise hide the lag after it.
@@ -3273,7 +3290,7 @@ impl AutoSpeed {
             self.try_behind = frames;
             return None;
         }
-        let current = bus.clock.cycles_per_ms();
+        let current = self.speed(bus);
         self.far_more = 0;
         self.fell_behind_at(current);
         // A step up while a trial is under judgement is the trial's own, or
@@ -3354,7 +3371,7 @@ impl AutoSpeed {
     /// real-mode program written for a 386 (`runs_386`) has a
     /// protected-mode program's, within what its CPU model ran
     /// (`real_most`): 16,000 on a 386.
-    fn least(&self, protected: bool, host_max: u32) -> u32 {
+    pub(crate) fn least(&self, protected: bool, host_max: u32) -> u32 {
         let least = if protected || self.runs_386() {
             let least = self
                 .base
