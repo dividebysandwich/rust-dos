@@ -3463,7 +3463,13 @@ impl AutoSpeed {
     /// The speed of a game that a frontend shows late at the least speed
     /// (`LowSpeed`), or None where the search decides: it has the loads, and
     /// a range's minimum is the player's.
-    fn low_speed(&mut self, current: u32, m: &Measurement, protected: bool) -> Option<u32> {
+    fn low_speed(
+        &mut self,
+        current: u32,
+        m: &Measurement,
+        protected: bool,
+        host_max: u32,
+    ) -> Option<u32> {
         let shows = m.fps.is_some() || self.drawing;
         let plays = m.io < LOADS && shows;
         // A game that reads now and then as it plays stays at its speed.
@@ -3487,6 +3493,7 @@ impl AutoSpeed {
             current,
             least: self.real_top(m, protected).map_or(least, |most| most.min(least)),
             lowest: self.base,
+            estimate: host_max,
             pace: m.pace,
             windows: self.windows,
         });
@@ -3804,7 +3811,7 @@ impl AutoSpeed {
     /// boost lasts, still get all the host has (#1820), but for an old
     /// program (`old_top`).
     pub fn decide(&mut self, current: u32, m: &Measurement, protected: bool, host_max: u32) -> u32 {
-        let next = match self.low_speed(current, m, protected) {
+        let next = match self.low_speed(current, m, protected, host_max) {
             Some(next) => next,
             None => {
                 let next = self.search(current, m, protected, host_max);
@@ -5389,8 +5396,9 @@ mod tests {
     }
 
     /// Realms of Chaos on an RG35XX Pro: a frame takes 21.2 ms at a
-    /// protected-mode program's 20,000. In RetroArch the speed goes under
-    /// that, whatever the estimate reads, and a load in between still gets
+    /// protected-mode program's 20,000. Were it a game whose work follows the
+    /// speed, 11,900 would fit. In RetroArch the speed goes near that, also
+    /// where the estimate is off by a third, and a load in between still gets
     /// all the host has. The program keeps to the least speed.
     #[test]
     fn a_late_game_goes_under_the_least_speed_in_a_frontend() {
@@ -5403,7 +5411,7 @@ mod tests {
             }
             ran
         };
-        for host_max in [3_500, 15_000, 22_000] {
+        for host_max in [8_300, 11_900, 15_500] {
             let mut auto = AutoSpeed::new(3000, None);
             auto.set_in_frontend();
             let ran = play(&mut auto, PROTECTED_LEAST, host_max);
