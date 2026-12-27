@@ -5,7 +5,7 @@ use std::any::Any;
 use std::mem::offset_of;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-use super::block::{BlockData, Guard, Return};
+use super::block::{BlockData, Guard, LINKS, RETURN_BITS, RETURN_LINK, RETURN_MISS, Return};
 use crate::cpu::{Access, Cpu, Fault, MemRef, Seg};
 use crate::bus::lfb::{LfbDirect, NOTES};
 use crate::voodoo::banshee::direct::Direct;
@@ -103,7 +103,7 @@ pub struct JitCtx {
     pub code_blocks: *const u8,
     /// The stack's width the running blocks were translated for.
     pub stack32: bool,
-    /// The `ENV_FLAT` and `ENV_PLAIN` bits now: the running blocks were translated for
+    /// The `ENV_FLAT_ALL` bits now: the running blocks were translated for
     /// them, and a segment load in a block changes them (see
     /// `block::loaded_segment`).
     pub flat: u32,
@@ -123,6 +123,10 @@ pub struct JitCtx {
     pub mxcsr: [u32; 2],
     /// The block the code returned from.
     pub exit_data: *mut BlockData,
+    /// `Cpu::executed` less the counts that weren't charged for bus time
+    /// (`counted`): translated code only keeps the instruction count, and
+    /// the two differ by as much until a handler runs (`JitCtx::executed`).
+    pub uncounted: u64,
     /// `jit_direct`, and what it knows of the machine.
     pub direct: usize,
     pub ready: crate::win32::opengl32::direct::Ready,
@@ -148,8 +152,9 @@ pub struct JitCtx {
     pub ram_len: u64,
     /// The TLB's entries: the supervisor's set and the user's.
     pub tlb: [*const u8; 2],
-    /// The engine's places returns went to (`Return`).
-    pub returns: *const Return,
+    /// The engine's places returns went to (`Return`), which `jit_return`
+    /// writes too.
+    pub returns: *mut Return,
     /// The bytes of the running block after the instruction that stores,
     /// as physical addresses `lo..hi`, for `jit_write`.
     pub smc_lo: u32,
@@ -178,6 +183,8 @@ pub struct JitCtx {
     pub dev: [usize; 3],
     /// `jit_fetch`.
     pub fetch: usize,
+    /// `jit_return`, for ARM64 code.
+    pub returned: usize,
     /// `jit_smc_check`.
     pub smc_check: usize,
     /// `jit_lazy_flags`, and the operation it works the flags out from (see
@@ -681,6 +688,8 @@ pub const CTX_FPU: i32 = offset_of!(JitCtx, fpu) as i32;
 #[cfg_attr(not(target_arch = "x86_64"), allow(dead_code))]
 pub const CTX_DEV: i32 = offset_of!(JitCtx, dev) as i32;
 pub const CTX_FETCH: i32 = offset_of!(JitCtx, fetch) as i32;
+#[cfg_attr(target_arch = "x86_64", allow(dead_code))]
+pub const CTX_RETURN: i32 = offset_of!(JitCtx, returned) as i32;
 pub const CTX_SMC_CHECK: i32 = offset_of!(JitCtx, smc_check) as i32;
 /// On x86-64, a memory operand handle with this bit set is the physical
 /// address (its low dword) of an operand within one page that isn't plain
@@ -698,6 +707,7 @@ pub const GUARD_EIP: i32 = offset_of!(Guard, eip) as i32;
 pub const GUARD_CS_BASE: i32 = offset_of!(Guard, cs_base) as i32;
 pub const GUARD_PAGE: i32 = offset_of!(Guard, page) as i32;
 pub const GUARD_PHYS: i32 = offset_of!(Guard, phys) as i32;
+#[cfg(target_arch = "x86_64")]
 pub const GUARD_MODE: i32 = offset_of!(Guard, mode) as i32;
 pub const CTX_MODE: i32 = offset_of!(JitCtx, mode) as i32;
 pub const CTX_RETURNS: i32 = offset_of!(JitCtx, returns) as i32;
@@ -728,6 +738,7 @@ impl JitCtx {
             mxcsr: [0, crate::instructions::sse::float::MXCSR_DEFAULT],
             stack32: false,
             exit_data: std::ptr::null_mut(),
+            uncounted: 0,
             memref: jit_memref as *const () as usize,
             read: jit_read as *const () as usize,
             write: jit_write as *const () as usize,
@@ -740,7 +751,7 @@ impl JitCtx {
             after: 0,
             ram_len: 0,
             tlb: [std::ptr::null(); 2],
-            returns: std::ptr::null(),
+            returns: std::ptr::null_mut(),
             smc_lo: 0,
             smc_hi: 0,
             fault: Fault::UD,
@@ -769,6 +780,7 @@ impl JitCtx {
                 jit_dev_write_run as *const () as usize,
             ],
             fetch: jit_fetch as *const () as usize,
+            returned: jit_return as *const () as usize,
             smc_check: jit_smc_check as *const () as usize,
             lazy_fn: jit_lazy_flags as *const () as usize,
             lazy: [0; 3],
@@ -796,6 +808,28 @@ impl JitCtx {
             card_key: None,
             banshee_epoch: None,
         }
+    }
+}
+
+/// The instruction counts that weren't charged for bus time: translated
+/// code adds one for each instruction, but for the charges of video memory
+/// and ports, which `Clock::stalled` has too.
+fn counted(cpu: &Cpu) -> u64 {
+    cpu.bus.clock.icount.wrapping_sub(cpu.bus.clock.stalled)
+}
+
+impl JitCtx {
+    /// Translated code runs from here on, with `Cpu::executed` right but
+    /// for the `ahead` instructions that the instruction count has already
+    /// (those before the one that runs, in its block).
+    pub fn count_from(&mut self, cpu: &Cpu, ahead: usize) {
+        self.uncounted = cpu.executed.wrapping_add(ahead as u64).wrapping_sub(counted(cpu));
+    }
+
+    /// The instructions executed (`Cpu::executed`), as many as the
+    /// instruction count has.
+    pub fn executed(&self, cpu: &Cpu) -> u64 {
+        self.uncounted.wrapping_add(counted(cpu))
     }
 }
 
@@ -849,7 +883,12 @@ jit_fn! {
         let before = if writes { data.gens_now(&cpu.bus.page_gen) } else { 0 };
         let time = (cpu.bus.clock.deadline, cpu.bus.a20_mask());
         let stalled = cpu.bus.clock.stalled;
-        match catch_unwind(AssertUnwindSafe(|| handler(cpu, instr))) {
+        // The handler may let time pass, or look how many instructions ran:
+        // those before the block, as its code always had them.
+        cpu.executed = ctx.executed(cpu).wrapping_sub(ix as u64);
+        let result = catch_unwind(AssertUnwindSafe(|| handler(cpu, instr)));
+        ctx.count_from(cpu, ix);
+        match result {
             Ok(Ok(())) => {
                 // Only port writes change the VGA's registers, and writes
                 // to memory (where a card mirrors them).
@@ -978,13 +1017,13 @@ fn win32_call(cpu: &mut Cpu, ctx: &mut JitCtx, data: &mut BlockData, ix: usize) 
     let time = (cpu.bus.clock.deadline, cpu.bus.a20_mask());
     let (epoch, cs_base) = (cpu.tlb.epoch, cpu.seg_cache(Seg::CS).base);
     // The interpreter counts an instruction as executed before it runs,
-    // which a switch of threads reads (`win32::thread::charge`). The block
-    // counts its instructions as it is left.
-    let ran = ix as u64 + 1;
-    cpu.executed = cpu.executed.wrapping_add(ran);
+    // which a switch of threads reads (`win32::thread::charge`): the
+    // block's up to this one here (the instruction count has all but it).
+    cpu.executed = ctx.executed(cpu).wrapping_add(1);
     let run = || crate::exec::win32_trap(cpu, phys, id);
     let result = catch_unwind(AssertUnwindSafe(run));
-    cpu.executed = cpu.executed.wrapping_sub(ran);
+    cpu.executed = cpu.executed.wrapping_sub(1);
+    ctx.count_from(cpu, 0);
     match result {
         Ok(true) => {}
         Ok(false) => {
@@ -1196,6 +1235,7 @@ jit_fn! {
         // A device may write RAM (by DMA).
         let before = data.gens_now(&cpu.bus.page_gen);
         let time = (cpu.bus.clock.deadline, cpu.bus.a20_mask());
+        let count = counted(cpu);
         let access = || -> Result<u32, Fault> {
             cpu.check_io(port, size)?;
             Ok(match (out, size) {
@@ -1211,7 +1251,10 @@ jit_fn! {
                 (false, _) => cpu.bus.io_read_wide(port, size),
             })
         };
-        match catch_unwind(AssertUnwindSafe(access)) {
+        let result = catch_unwind(AssertUnwindSafe(access));
+        // (Time a device lets pass isn't instructions.)
+        ctx.uncounted = ctx.uncounted.wrapping_sub(counted(cpu).wrapping_sub(count));
+        match result {
             Ok(Ok(read)) => {
                 if out {
                     vga_state(cpu, ctx);
@@ -1352,6 +1395,54 @@ jit_fn! {
                 FETCH_STOP
             }
         }
+    }
+}
+
+jit_fn! {
+    /// Where the code goes on from the block for `eip`, a return's, where
+    /// the engine's table of such places (`Return`) doesn't lead there: the
+    /// address of the block one of the block's own links to such places
+    /// leads to, if its guard holds (as `x64::Gen::returned` checks it),
+    /// else the exit code to leave with. The table leads to that block
+    /// from then on: a place with the same low bits had taken its entry,
+    /// and may never be returned to again.
+    fn jit_return(cpu: *mut Cpu, ctx: *mut JitCtx, data: *const BlockData, eip: u32) -> u64 {
+        let exit = |slot: usize| (EXIT_UNLINKED | (slot as u32) << 8) as u64;
+        let found = |guard: Guard, code: usize| {
+            let at = eip as usize & ((1 << RETURN_BITS) - 1);
+            // SAFETY: the engine's table, with an entry for every value of
+            // the low bits. Nothing else uses it while code runs.
+            unsafe { *(*ctx).returns.add(at) = Return { guard, mode: guard.mode, code } };
+            code as u64
+        };
+        for slot in RETURN_LINK..LINKS {
+            loop {
+                // SAFETY: as in `jit_fallback`; not kept over `jit_fetch`.
+                let (now, mode, block) = unsafe { (&*cpu, (*ctx).mode, &*data) };
+                let guard = block.guards[slot];
+                if (guard.eip, guard.mode) != (eip, mode) {
+                    break;
+                }
+                let code = block.links[slot];
+                if code == block.stubs[slot] || guard.cs_base != now.seg_cache(Seg::CS).base {
+                    return exit(slot);
+                }
+                if guard.paging == 0 {
+                    return found(guard, code);
+                }
+                match now.tlb.lookup(guard.page, now.cpl == 3) {
+                    Some(phys) if phys == guard.phys => return found(guard, code),
+                    Some(_) => return exit(slot),
+                    None => {}
+                }
+                match jit_fetch(cpu, ctx, data, slot as u32) {
+                    FETCH_CHECK => {}
+                    FETCH_GO => return found(guard, code),
+                    _ => return exit(slot),
+                }
+            }
+        }
+        exit(RETURN_MISS)
     }
 }
 

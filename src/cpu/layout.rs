@@ -38,7 +38,6 @@ pub const XMM: usize = offset_of!(Cpu, sse.xmm);
 #[cfg_attr(not(target_arch = "x86_64"), allow(dead_code))]
 pub const MXCSR: usize = offset_of!(Cpu, sse.mxcsr);
 pub const CPL: usize = offset_of!(Cpu, cpl);
-pub const EXECUTED: usize = offset_of!(Cpu, executed);
 /// Where the bus starts. Its fields that translated code reaches lead it
 /// (`Bus` is `repr(C)`): the clock's count and deadline at the start of a
 /// cache line, then the A20 mask, `irq_ready` and the video write counts.
@@ -139,5 +138,5 @@ const _: () = {
 // The fields translated code uses most lie within reach of a 12-bit offset
 // from the CPU (`Cpu` is `repr(C)` for it, see `dynrec::a64`), on every
 // target, so a field moved out of reach shows here too.
-const _: () = assert!(fpu::X80 + 128 < 4096 && fpu::TAGS < 4096 && EXECUTED < 4096 && CPL < 4096 && FLAGS < 4096);
+const _: () = assert!(fpu::X80 + 128 < 4096 && fpu::TAGS < 4096 && CPL < 4096 && FLAGS < 4096);
 

@@ -173,11 +173,11 @@ that code with `if`s runs in fewer, longer blocks:
 - A jump to an instruction later in the block (`BlockData::target`) goes
   there in the code. Where taken, the code brings the counts to where they
   are at the target but for the instructions it skipped (the instruction
-  count and `executed` are counted per position in the block, so it takes
-  the skipped ones off), and the cached registers and flags to where the
-  code at the target has them; that code knows only what holds both ways
-  (an FPU guard's checks). The flags plan computes the flags at the
-  target (`flags::plan`).
+  count is counted per position in the block, so it takes the skipped
+  ones off), and the cached registers and flags to where the code at the
+  target has them; that code knows only what holds both ways (an FPU
+  guard's checks). The flags plan computes the flags at the target
+  (`flags::plan`).
 - A jump out of the block leaves through a link of its own where taken
   (`SIDE_LINK`, up to `SIDE_EXITS` of them), with the counts of the
   instructions up to it. The block ends at the one after them.
@@ -215,7 +215,8 @@ Each block's prologue checks three things:
 1. **The deadline:** it fits before the next timer event,
    `icount + n <= deadline`.
 2. **The CS limit:** it is at least what the block needs to be fetched
-   through the code window.
+   through the code window. Code for a CS with a 4 GB limit has no check
+   of it (see [Environments](#environments)).
 3. **The code:** its bytes are unchanged. The sum of the code generations
    (`Bus::page_gen`, one per 64-byte chunk, see [Code chunks](#code-chunks))
    of its chunks is the one it was translated with. If the sum differs,
@@ -236,8 +237,11 @@ Other exactness rules:
 
 - **Counters.** The instruction count is brought up to date before every
   call into Rust that could read it (devices read the time from it at port
-  access), and at every exit. The count of executed instructions is only
-  brought up to date at exits.
+  access), and at every exit. The code keeps no count of the executed
+  instructions: the instruction count goes up by as many, but for what
+  `Clock::stalled` has too and what a handler lets pass. The execution
+  loop, `jit_fallback` and `win32_call` work it out from that
+  (`JitCtx::executed`).
 - **Faults.** An instruction that faults is undone as the interpreter
   undoes it: every instruction checks what can fault before it changes
   anything, and ESP is restored. It leaves the block with its index. The
@@ -730,7 +734,10 @@ along with the code and stack sizes:
   for the end of RAM catches;
 - which are plain: expand-up, readable and writable, with any base and
   limit, as a texture's segment is. An access through one checks only
-  the end of the limit (and a wraparound), and adds the base.
+  the end of the limit (and a wraparound), and adds the base;
+- whether CS has a 4 GB limit, as Windows' and most DOS extenders' code
+  has. Neither the block's start nor its jumps, calls and returns then
+  compare an EIP with the limit.
 
 The execution loop finds the block for the environment it runs in, and
 none of it changes within a block or a chain of linked blocks: paging
@@ -796,6 +803,10 @@ A link is a direct jump in the code (JMP rel32, B), which the engine
 points where `links` says (`BlockData::sites`, `patch_link`):
 
 - A link starts at a stub that returns to the execution loop.
+- On ARM64 a link to a known EIP leaves the CPU's EIP as it is, which a
+  store and up to two instructions for the constant would set. A handler's
+  call sets it, so does the link's stub, and the execution loop where the
+  next block stops before its first instruction.
 - The execution loop then finds or translates the block at the target and
   sets the link.
 - When a block is thrown away, the links to it are set back to their stubs
@@ -838,6 +849,11 @@ takes more care:
     its places in the table with it. So a function called from more
     places in turn than its return has links goes back to each without
     the execution loop.
+    On ARM64 the table comes first, through a routine the blocks share
+    (`a64::return_routine`): the check of four links in each block that
+    returns took 440 bytes. The block's own links, for places that take
+    each other's entry in the table, are looked at in Rust (`jit_return`),
+    which gives the place it finds there its entry back.
   - A return after a segment load in its block may have links to blocks of
     more than one mode at the same EIP, as the load leaves the segments
     flat or not: it takes only the one made in the mode it is in
