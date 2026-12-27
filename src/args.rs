@@ -498,8 +498,13 @@ pub(crate) struct ReportArgs {
     #[arg(long, value_name = "UUID")]
     pub(crate) key: Option<String>,
 
-    /// Print the game the report would go to and its settings, and send
-    /// nothing
+    /// Leave out the gamepad mapping of --game's profile, which is sent
+    /// if you made it: one of a profile that came with its game never is
+    #[arg(long)]
+    pub(crate) no_gamepad: bool,
+
+    /// Print the game the report would go to, its settings and its gamepad
+    /// mapping, and send nothing
     #[arg(long)]
     pub(crate) dry_run: bool,
 }

@@ -2139,7 +2139,16 @@ order.
   * `auto 10000` does the same with 10000 in place of 3000, the speed of a
     real-mode program with no frames to go by, which is also the least
     `auto` goes down to.
+  * `auto 10000-60000` is for a game whose speeds you know: the least at
+    which it is worth playing, and the one at which it runs as it should.
+    It runs at the higher one, or at the most your computer holds under
+    it (see "A range" below).
   * `max` runs everything as fast as the host keeps up with in real time.
+    With `core=auto`, real-mode programs get no more than 200000: from
+    about 330000, programs that time a delay loop, as those written in
+    Turbo Pascal do, end with "Runtime error 200". `core=dynamic` has no
+    such limit, and neither have programs that address memory above 1 MB
+    straight from real mode, as Ultima VII does.
   * A number such as `3000` is a fixed speed. If your computer can't
     keep it up, the program runs slower than real time. The desktop
     version still shows most of the frames it makes, but not with `vrr`.
@@ -2186,14 +2195,17 @@ order.
   frames get no more than its `cpu` ran: 52800 on a 486 (a 486DX2-66) and
   16000 on a 386. At more, a game that counts the timer ticks each pass of
   its main loop takes can count none, and Ultimate Domain then divides by
-  zero. The Pentium and later models run more than hosts do, and have no
-  such limit. A fixed speed or `max` runs at what it says, past that too,
-  and the log says once when it does in real mode.
+  zero. The Pentium and later models ran far more and have no such limit.
+  The recompiler never gives a real-mode program more than 200000 at `auto`,
+  with `core=dynamic` too (see `max` above for the reason). A fixed speed or
+  `max` runs at what it says, past that too, and the log says once when it
+  does in real mode.
 
   A real-mode program with no frames to go by (most games of the 1980s,
   which update the screen piecemeal) runs at 3000, about a 286, as in
-  DOSBox's `cycles=auto`, and at max while it reads or writes its drives
-  (loading), unless it would sit halted for 30% of the time or more at the
+  DOSBox's `cycles=auto`. While it reads or writes its drives (loading) it
+  runs at max, with the recompiler up to 200000 as at `max`. It stays at
+  3000 where it would sit halted for 30% of the time or more at the
   real-mode speed, as a game playing speech from its CD does. A
   protected-mode one runs at max while it reads and writes (loading,
   computing), and otherwise goes down to 20000, a 486's speed, or a quarter
@@ -2207,6 +2219,30 @@ order.
   short, the program runs at the speed the host manages for the rest of
   the frame, so that its sound goes on. It goes no lower than 20000, or
   the number after `auto` if that is higher.
+
+  A range (`auto 10000-60000`) needs no search. The game runs at the
+  higher speed. If the host falls behind there for half a second or more,
+  it goes down, and up again in steps once the host has kept up for two
+  seconds or more. The speed stays in the range also where plain `auto`
+  would use less, as in a menu, and where it would use more: `auto_fps`,
+  `auto_busy_os` and the `cpu` model's limits don't change it. The
+  recompiler's limit for real-mode programs does: they get no more than
+  200000, or the lower speed if that is higher (see `max` above for the
+  reason). Only a protected-mode program that reads 256 KB a second or more
+  from its drives and draws no frames gets all the host has, until the
+  reading ends or its next picture comes.
+
+  A host that can't hold the lower speed runs the game slower than real
+  time, as with `auto 10000`, and Rust-DOS says so once in each start of
+  the game.
+
+  For a game with a profile, Rust-DOS remembers the speed that the heavier
+  scenes ran at, and starts from it the next time. It is in the file
+  `held-speeds` in your Rust-DOS folder, and is measured again with another
+  version of Rust-DOS, `renderer`, graphics card, `cpu`, `core` or range.
+  It isn't a setting: a configuration with
+  [known-good settings](#known-good-settings) records and compares the
+  range alone. The RetroArch core and the browser version remember nothing.
 * `auto_fps` is the frame rate `cycles=auto` aims for: `auto`, the
   default, is the display's refresh rate (the 3dfx card's while it
   shows), and a number from 10 to 240 takes its place. A lower one, such
@@ -2293,18 +2329,16 @@ order.
   `cpu` line, or press Delete on the processor in the settings window, to
   have the card's default. A save state keeps the processor it was saved
   with, so one saved with a ToadForce by an earlier rust-dos loads as a 486.
-* `core` is what runs the programs' instructions: `auto` (the default)
-  runs the interpreter, and the dynamic recompiler for a program from the
-  moment it switches to protected mode until it ends, as DOSBox's
-  `core=auto` does, and for one that runs in real mode with segment
-  limits above 64 KB ("big real mode", which Ultima VII runs in);
-  `dynamic` always runs the recompiler, and `normal` the interpreter.
-  The recompiler translates blocks of the program's code into the host's
-  own and runs CPU-bound code several times faster. Both run programs
-  exactly the same way, instruction for instruction, so there is no need
-  to switch back for a game that misbehaves. The recompiler needs an
+* `core` is what runs the programs' instructions: `auto` (the default) and
+  `dynamic` the dynamic recompiler, and `normal` the interpreter. The
+  recompiler translates blocks of the program's code into the host's own
+  and runs CPU-bound code several times faster. Both run programs exactly
+  the same way, instruction for instruction, so there is no need to switch
+  to the interpreter for a game that misbehaves. The recompiler needs an
   x86-64 or ARM64 host; on others and in the browser the interpreter runs
-  everything. `--core` overrides it. See [docs/dynrec.md](docs/dynrec.md).
+  everything, as `auto` has it do on a device that doesn't let programs
+  make code of their own (iOS). `--core` overrides it. See
+  [docs/dynrec.md](docs/dynrec.md).
 * `fpu` is how the FPU adds and subtracts: `exact` (the default) as a real
   387 does, or `fast` on the host's 64-bit doubles, as it multiplies and
   divides anyway. `exact` rounds every sum once to the precision the control
@@ -3055,7 +3089,10 @@ writes uses the new names. The `rust-dos run` option `--win32` is now
   default, unless the game's own profile sets it. Your files keep what they
   have. *Fetch settings from Almanac* while a game plays writes such a
   setting into its profile as `default` when you save. Without a game it
-  leaves your own in use, and says so. The values:
+  leaves your own in use, and says so. A player's [gamepad
+  mapping](#gamepad-mappings) for the game can come with the settings: the
+  question names it, and while a gamepad is connected, Rust-DOS asks about
+  it where the settings are the same too. The values:
   * `ask` (the default) asks before the settings are used.
   * `apply` uses them for programs from the prompt without asking, which
     counts as your yes if you choose `ask` later. Games with a profile keep
@@ -3075,12 +3112,13 @@ writes uses the new names. The `rust-dos run` option `--win32` is now
   (for a program from the prompt, your own `machine`, `cpu` and `memsize`
   count too), or a week after the almanac didn't know it. A game with
   [known-good settings](#known-good-settings) that it still has isn't looked
-  up, nor is a program from the prompt while your configuration file has its
-  own. A game whose profile has no `[launch]` section is looked up from its
-  second start on, by the program it ran last. One whose profile only runs
-  its installer so far isn't looked up. Of a packaged game's ways to start,
-  only the default one is looked up, and none if the package's
-  `rust-dos.conf` has `almanac=off` or the older `almanac_auto=false`.
+  up, not for a gamepad mapping either, nor is a program from the prompt
+  while your configuration file has its own. A game whose profile has no
+  `[launch]` section is looked up from its second start on, by the program
+  it ran last. One whose profile only runs its installer so far isn't looked
+  up. Of a packaged game's ways to start, only the default one is looked up,
+  and none if the package's `rust-dos.conf` has `almanac=off` or the older
+  `almanac_auto=false`.
 
   Answers are kept in the `[almanac]` section of the game's profile, and for
   programs from the prompt in the file `almanac-answers` in your
@@ -4697,9 +4735,23 @@ too, so a handheld with no keyboard can map a game; **W** types the words,
 **Del** clears a row, **R** goes back to what the profile has, and a
 button pressed on the pad finds its row. **F2** writes the section into
 the profile, changing only the `[gamepad]` lines that changed, and the
-game playing takes the new mapping at once. In the libretro core,
-RetroArch's own **Controls** menu remaps the pad's buttons to the
-RetroPad's first; the mapping then maps the RetroPad to the PC.
+game playing takes the new mapping at once.
+
+The [almanac](#emulator) can have a mapping for the game, one that a player
+made and reported. Rust-DOS plays with it once you have said yes to it as
+the game starts, or have picked the game in *Fetch settings from Almanac*
+while it plays from its profile. It goes in the profile's `[almanac]`
+section, as lines such as `gamepad.x=space Jump`, and counts while the
+profile has no line in `[gamepad]`: your own mapping is never mixed with it
+or replaced. It can only press the emulated machine's keys, mouse and
+joystick, and one with a line that Rust-DOS doesn't know is left out whole.
+The editor above opens on it. **F2** there makes it yours, with your
+changes, and with every row cleared takes it away. A program started from
+the prompt plays with it for that run.
+
+In the libretro core, RetroArch's own **Controls** menu remaps the pad's
+buttons to the RetroPad's first; the mapping then maps the RetroPad to the
+PC.
 
 ### Manuals and extras
 
@@ -6912,27 +6964,29 @@ there is no Inno overwrite option.
 ### Reporting a game to the almanac
 
 `rust-dos report PROGRAM` tells
-[almanac.rust-dos.com](docs/compatibility.md#the-almanac-first) how a
-game plays, as *Report settings to Almanac* in the settings window does,
-without starting the emulator. `PROGRAM` is the file that players start:
-the almanac knows the game and its version by its name, size and
-checksums. It is a file on the host, or, where the host has no file of
-that path, a full DOS path on a drive the game starts with, such as
-`D:\GAME.EXE` on a CD image: the profile's drives, and the others as
-the machine has them, C: from `-d`, else the configuration, else the
-current folder. Rust-DOS reads that one from the drive as the game
-would, from an ISO, CUE, CHD or disk image too, with the changes the
-game made in its saves folder, and writes nothing to the drive. Without
-`PROGRAM`, the report is of the program that `[launch]`'s `game`
-starts. The settings sent are the ones Rust-DOS would start the game
-with: the configuration file's (or `--config`'s), the options given
-before `report` (`--cycles`, `--core`, `--fps-cap`), and with
-`--game NAME` the game profile's over them. As from the settings window,
-only the machine's settings go: no drives, paths or commands. Of these,
-the report has the ones that you, the profile or the almanac chose, and
-says that the game ran with the defaults besides ([a setting's value, its
-default, or nothing](#a-settings-value-its-default-or-nothing)). A CD
-drive's `-pregap unreadable` goes as `cd_pregap=unreadable`.
+[almanac.rust-dos.com](docs/compatibility.md#the-almanac-first) how a game
+plays, as *Report settings to Almanac* in the settings window does, without
+starting the emulator. `PROGRAM` is the file that players start: the almanac
+knows the game and its version by its name, size and checksums. It is a file
+on the host, or, where the host has no file of that path, a full DOS path on
+a drive the game starts with, such as `D:\GAME.EXE` on a CD image: the
+profile's drives, and the others as the machine has them, C: from `-d`, else
+the configuration, else the current folder. Rust-DOS reads that one from the
+drive as the game would, from an ISO, CUE, CHD or disk image too, with the
+changes the game made in its saves folder, and writes nothing to the drive.
+Without `PROGRAM`, the report is of the program that `[launch]`'s `game`
+starts. The settings sent are the ones Rust-DOS would start the game with:
+the configuration file's (or `--config`'s), the options given before
+`report` (`--cycles`, `--core`, `--fps-cap`), and with `--game NAME` the
+game profile's over them. As from the settings window, only the machine's
+settings and the profile's own [gamepad mapping](#gamepad-mappings) go: no
+drives, paths or commands. `report` prints the mapping that it sends. One in
+a profile that came with its game isn't sent, nor one that the almanac would
+refuse, which `report` tells you. Of the settings, the report has the ones
+that you, the profile or the almanac chose, and says that the game ran with
+the defaults besides ([a setting's value, its default, or
+nothing](#a-settings-value-its-default-or-nothing)). A CD drive's `-pregap
+unreadable` goes as `cd_pregap=unreadable`.
 
 ```sh
 rust-dos --game "Lands of Lore 2" report /games/lol2/LOLG.EXE
@@ -6953,7 +7007,8 @@ game of that name. A file the almanac doesn't know needs `--name`.
 | `--year YEAR`, `--publisher TEXT` | For a game the almanac has no year or publisher of (default: the profile's) |
 | `--notes TEXT` | What players should know: what the game needs, a problem left (default: the profile's) |
 | `--key UUID` | The report's key: a later report with the same key on the same game replaces it |
-| `--dry-run` | Print the game the report would go to and its settings, and send nothing |
+| `--no-gamepad` | Leave the profile's gamepad mapping out |
+| `--dry-run` | Print the game the report would go to, its settings and its gamepad mapping, and send nothing |
 
 A report from a game profile is sent with the profile's `uuid`, which
 the profile gets if it has none, and keeps the year, publisher and notes

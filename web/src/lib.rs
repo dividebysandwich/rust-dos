@@ -798,6 +798,7 @@ impl Machine {
             CpuSpeed::Fixed(n) => format!("CPU speed {} cycles", n),
             CpuSpeed::Auto(n) if n == CpuSpeed::default().initial_cycles() => "CPU speed auto".to_string(),
             CpuSpeed::Auto(n) => format!("CPU speed auto, at least {} cycles", n),
+            CpuSpeed::Range(r) => format!("CPU speed auto, {} to {} cycles", r.minimum(), r.ideal()),
         });
     }
 
