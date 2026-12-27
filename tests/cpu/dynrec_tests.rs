@@ -8095,8 +8095,9 @@ fn fpu_sums_translated_inline_match_the_handlers_on_millions_of_operands() {
 /// changes ST(0) in the middle of it. Among them the whole state is saved
 /// and loaded again (FNSAVE and FXSAVE), MMX instructions take the
 /// registers over, a register is emptied, more values are pushed than
-/// there are registers, and the tag word is stored. Every pass of a
-/// sequence's loop has other operands and saves the whole state.
+/// there are registers, and the tag word is stored. In some sequences the
+/// emulator's state is saved and loaded between instructions. Every pass of
+/// a sequence's loop has other operands and saves the whole FPU state.
 /// `FPU_SEQUENCES` sets how many sequences run, 150 by default.
 #[test]
 fn fpu_values_kept_through_random_sequences_are_the_handlers() {
@@ -8172,8 +8173,11 @@ fn fpu_values_kept_through_random_sequences_are_the_handlers() {
                 // The registers that aren't empty.
                 let mut depth = 2;
                 for (k, &[op, of, m, more]) in choices.iter().enumerate() {
-                    if k == fault_at {
+                    if k == fault_at && sequence % 4 < 2 {
                         a.mov(eax, dword_ptr(0x1000).fs())?;
+                    } else if k == fault_at {
+                        // The fault of an FPU instruction itself.
+                        a.fcom(dword_ptr(0x1000).fs())?;
                     }
                     let i = (of % depth) as usize;
                     let sti = [st0, st1, st2, st3, st4, st5, st6, st7][i];
@@ -8290,11 +8294,13 @@ fn fpu_values_kept_through_random_sequences_are_the_handlers() {
                             a.fnstsw(ax)?;
                             a.add(ebx, eax)?;
                         }
-                        30 => match m % 4 {
+                        30 => match m % 8 {
                             0 => a.fsqrt()?,
                             1 => a.frndint()?,
-                            2 => a.fabs()?,
-                            _ => a.fchs()?,
+                            2 | 3 => a.fabs()?,
+                            4 | 5 => a.fchs()?,
+                            6 => a.fsin()?,
+                            _ => a.fscale()?,
                         },
                         31 => {
                             // Two ways to the next instruction.
@@ -8351,14 +8357,19 @@ fn fpu_values_kept_through_random_sequences_are_the_handlers() {
                 a.hlt()
             }));
         });
-        let stats = run_both(&mut a, &mut b);
-        let end = (output + OUT * PASSES) as usize;
-        let written = |rig: &Rig| rig.cpu.bus.ram()[output as usize..end].to_vec();
-        let (p, q) = (written(&a), written(&b));
-        if let Some(at) = (0..p.len()).find(|&at| p[at] != q[at]) {
-            let (pass, byte) = (at as u32 / OUT, at as u32 % OUT);
-            panic!("sequence {sequence}, control {control:04X}: pass {pass}, byte {byte}");
+        // Batches end anywhere in the loop, so a state saved after one has
+        // the registers of a sequence that isn't done.
+        let reload = |batch: usize, cpu: &mut Cpu| {
+            if sequence % 5 == 0 && batch % 4 == 1 {
+                let state = rust_dos::savestate::machine::save(cpu);
+                rust_dos::savestate::machine::load(cpu, &state).unwrap();
+            }
+        };
+        if let Err(e) = lockstep_with(&mut a.cpu, &mut b.cpu, 2000, 997, true, reload) {
+            panic!("sequence {sequence}, control {control:04X}, fast {fast}: {e}");
         }
+        assert!(halted(&a.cpu), "sequence {sequence}: no HLT");
+        let stats = b.cpu.dynrec.stats();
         let native = stats.native * 2 > stats.instructions;
         assert!(!AVAILABLE || native, "handlers ran them: {stats:?}");
     }
@@ -8372,10 +8383,17 @@ fn eight_fpu_values_in_use_and_operands_in_video_memory_are_the_handlers() {
     // being read from the `Cpu`. After it, products and exchanges use
     // several registers behind operands of 8 bytes in the video memory,
     // whose handlers run on a slow path that comes back into the block.
+    // Its handler makes FNINIT's block forget the stack top; with a jump
+    // after it, the code is a block that is translated for one.
     const TEXT: u32 = 0xB_8000;
-    for fast in [false, true] {
+    for (fast, own_block) in [(false, false), (false, true), (true, false), (true, true)] {
         let (_, b, stats) = fpu_loop_in(fast, |a| {
             a.fninit()?;
+            if own_block {
+                let mut next = a.create_label();
+                a.jmp(next)?;
+                a.set_label(&mut next)?;
+            }
             a.fldcw(word_ptr(esi + 12))?;
             for k in 0..8i32 {
                 a.fld(dword_ptr(esi + 16 * k))?;
@@ -8411,8 +8429,9 @@ fn eight_fpu_values_in_use_and_operands_in_video_memory_are_the_handlers() {
         });
         assert_ne!(b.cpu.ebx(), 0);
         if AVAILABLE {
-            use iced_x86::Mnemonic::Fxch;
+            use iced_x86::Mnemonic::{Fild, Fxch};
             assert_eq!(handled(&b, Fxch), 0, "an exchange ran as its handler: {stats:?}");
+            assert_ne!(handled(&b, Fild), 0, "no slow path ran: {stats:?}");
         }
     }
 }
