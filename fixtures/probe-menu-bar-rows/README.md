@@ -30,11 +30,9 @@ to HBMMENU_POPUP_MINIMIZE, 11) on a bar. It writes to `C:\PRB\BARWRAP.TXT`.
   is drawn for the second.
 - A bitmap starts one pixel below the top of its row.
 - A maximized MDI child's icon is 20 pixels wide and its three buttons 18
-  each, as wide as SM_CXMENUSIZE. Only the first of these has MF_HELP. The
-  log doesn't show which button that is. They go when the child is
-  restored.
-- A program's own item with one of Windows' numbered bitmaps is 33 pixels
-  wide, whichever it is.
+  each, which is SM_CXMENUSIZE, SM_CYMENUSIZE and SM_CXSIZE here. Only the
+  first of these has MF_HELP. The log doesn't show which button that is.
+  They go when the child is restored.
 - A row is SM_CYMENU less one pixel high, and one line follows the last.
   Only a tall bitmap at the end of the bar makes its row higher. The client
   area starts below that, also in a window with no height left for it.
@@ -59,7 +57,11 @@ nothing here.
   SE.
 - A tall bitmap with an item after it is drawn at least one line further
   down than here (the case with a bitmap 50 pixels wide, at 150 wide).
-- A program's own item with a numbered bitmap is 18 pixels wide here.
+- A bar of "One", an item with one of Windows' numbered bitmaps that
+  InsertMenuItem puts at place 1, and "Two", which AppendMenu adds after it:
+  the item at place 1 is 18 pixels wide here, and looks like the bitmap. On
+  Windows 98 SE it is 33 wide and has the pixels of the text "Two". The log
+  has no item's type or text, so it doesn't show where the bitmap went.
 - The system menu of a maximized MDI child has 7 items here and 9 on
   Windows 98 SE, as the high byte of the icon's state says.
 - The sizing corners of the window reach at least 20 pixels along its top and

@@ -907,8 +907,9 @@ const P_CLASS_MENU: u32 = 15;
 const P_EX_STYLE: u32 = 16;
 const P_WAIT_MESSAGE: u32 = 17;
 
-/// The extended style USER32 gives captioned windows, which Windows 95
-/// doesn't show programs for Windows 3.1.
+/// The extended style USER32 gives captioned windows. GetWindowLong never
+/// shows it to a 16-bit program here, where Windows 98 SE shows it for some
+/// windows (#5519).
 pub(super) const WS_EX_WINDOWEDGE: u32 = 0x0100;
 const GWL_EXSTYLE: u32 = (-20i32) as u32;
 /// The kinds from here on are GDI's (gdi.rs).
@@ -1410,18 +1411,19 @@ fn get_window_word(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
 }
 
-/// The menu of `hwnd`, which a window that isn't a child has in place of an
-/// ID. None for a child, and for no window.
+/// The menu of `hwnd`, which a window without WS_CHILD has in place of an
+/// ID. None for another, a child that is a popup too among them (for a
+/// 32-bit program its GWL_ID isn't its menu on Windows 98 SE,
+/// fixtures/probe-child-popup), and for no window.
 fn menu_as_id(cpu: &Cpu, hwnd: u32) -> Option<u32> {
     let w = cpu.bus.win32.user.window(hwnd)?;
-    let child = hwnd == DESKTOP || crate::win32::user32::window::is_child_style(w.style);
+    let child = hwnd == DESKTOP || w.style & crate::win32::user32::window::WS_CHILD != 0;
     (!child).then(|| super::handles::menu16(w.id) as u32)
 }
 
 /// SetWindowWord and SetWindowLong of the ID of such a window: its menu is
 /// `value` from now on, or none when that is no menu, and the old one isn't
-/// destroyed. The window gets no message (Windows 98 SE,
-/// fixtures/probe-window-word).
+/// destroyed (Windows 98 SE, fixtures/probe-window-word).
 fn set_menu_as_id(cpu: &mut Cpu, hwnd: u32, value: u32) -> Option<u32> {
     let old = menu_as_id(cpu, hwnd)?;
     let menu = super::handles::menu32(value as u16);
@@ -1449,7 +1451,8 @@ fn user_instance(cpu: &Cpu) -> u16 {
 /// (fixtures/probe-window-word), for a program for Windows 3.x the word of
 /// the style is its low half, changed without a message, so a child stays
 /// one, and the one of the extended style is the plain style's too. One
-/// for 4.0 replaces the whole style. The procedure stays.
+/// for 4.0 replaces the whole style, but for bits that Windows keeps (the
+/// probe's README). The procedure stays.
 fn set_window_word(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (hwnd, index, value) = (args[0], args[1], args[2]);
     let tid = crate::win32::user32::current_tid(cpu);

@@ -1462,8 +1462,8 @@ fn a_font_file_is_added_by_its_modules_handle() {
 /// The module of one of Windows' own font files gives 1, and GDI holds it
 /// once for each time, as on Windows 98 SE (fixtures/probe-font-module).
 /// Taken away as often as it was added, it gives 0: a program that calls
-/// RemoveFontResource until it fails never ended here. Exit code 1 when
-/// all is as there.
+/// RemoveFontResource until it fails never ended here. Windows 98 SE gives
+/// 1 once more and loses the font. Exit code 1 when all is as described.
 #[test]
 fn a_font_file_of_windows_is_counted_by_its_modules_handle() {
     let mut code = Code::new();

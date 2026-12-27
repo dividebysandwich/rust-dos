@@ -11,9 +11,10 @@ game then asks for the list's parent.
 overlapped window it writes the word of each index from -2 to -24, and
 then sets each word of a new window. It writes the messages the call sent,
 the old and the new word, and the window's styles, ID, parent, procedure
-and instance after it. It sets the ID of a window with a menu, by its word
-and its long, to a number and to another menu. Then it makes windows of each kind and frame, with
-five extended styles, and writes what GWL_EXSTYLE gives. It writes to
+and instance after it. It sets the ID of an overlapped window, with and
+without a menu, by its word and its long, to a number and to a menu. Then it
+makes windows of each kind and frame, with five extended styles, and writes
+what GWL_EXSTYLE gives. It writes to
 `C:\PRB\WINWORD.TXT`. `build.sh` builds it with Open Watcom 2.0 beta (the
 build of 2026-10-01), marked for Windows 3.0. The results with `-40` in
 their names are from the same program with 0400h as the expected version in
@@ -36,29 +37,36 @@ its header (the word at 3Eh of the NE header).
   it replaces the whole style, with both messages.
 - `GWL_EXSTYLE` (-20) reads the low half of the extended style. In a program
   marked for 3.0, setting it changes the low half of the plain style and
-  gives that half's old value. In one marked for 4.0 it replaces the
-  extended style, with both messages.
+  gives that half's old value. In one marked for 4.0 it sets the extended
+  style, with both messages. No window here had a bit in the high half of
+  it, so the log doesn't show what becomes of that half.
 - `GWL_EXSTYLE` has `WS_EX_WINDOWEDGE` (0x100) for a window with a thick
   frame, a dialog's frame (`WS_DLGFRAME` without `WS_BORDER`) or
   `WS_EX_DLGMODALFRAME`, whatever the program asked for. A program marked
   for Windows 4.0 also sees it with a caption alone. With
   `WS_EX_STATICEDGE` one marked for 3.0 doesn't see it, and one for 4.0
   only on an overlapped window. GetWindowLong gives the same.
-- `GWW_ID` (-12) is a child's ID, and another window's menu, for
-  GetWindowLong and SetWindowLong too. Setting it to a menu gives the window
-  that one, and to anything else takes its menu away. It gives the old menu,
-  which isn't destroyed with the window then.
+- `GWW_ID` (-12) is a child's ID, and a popup's or an overlapped window's
+  menu. Setting it to a menu gives the window that one, and to anything else
+  takes its menu away. It gives the old menu, which isn't destroyed with the
+  window then. GetWindowLong and SetWindowLong do the same for an overlapped
+  window. A child's ID by SetWindowLong and a value above FFFFh aren't
+  measured.
 - The word at -4 reads as the offset of the window procedure. Setting it,
   or the words at -2, -10, -14 and -18, gives 0 and changes nothing.
 - `GWW_HWNDPARENT` (-8) changes the parent or owner.
+
+The two markings are 3.00 and 4.00. rust-dos takes a program marked for 3.10
+as one for 3.0, and goes by the program that calls, not by the one that made
+the window. Neither is measured.
 
 ## What rust-dos still does differently
 
 - Changing a child's parent sends other messages than on Windows 98 SE.
 - `WS_EX_WINDOWEDGE` in GWL_EXSTYLE: a program marked for 3.0 sees it in
   GetWindowWord whenever the window has a caption or a thick frame, and
-  never in GetWindowLong. It doesn't come with a later WS_THICKFRAME
-  (#5519).
+  never in GetWindowLong. One marked for 4.0 never sees it in GetWindowLong
+  either. It doesn't come with a later WS_THICKFRAME (#5519).
 - In a program marked for 4.0, setting `GWL_STYLE` or `GWL_EXSTYLE` keeps
   WS_CLIPSIBLINGS of a top-level window and WS_EX_TOPMOST on Windows 98 SE.
   Here both go.

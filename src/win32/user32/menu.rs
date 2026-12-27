@@ -1785,10 +1785,9 @@ fn measure(cpu: &mut Cpu, hdc: u32, it: &Item, bar: bool) -> (i32, i32, i32) {
     if it.bitmap != 0 {
         let (bw, bh) = bitmap_size(cpu, it.bitmap);
         return if bar {
-            // 51 for a bitmap 50 wide, and SM_CXMENUSIZE for a button of a
-            // maximized MDI child (fixtures/probe-menu-bar-rows). A
-            // program's own item with such a bitmap is 33 wide on Windows
-            // 98 SE (#5497).
+            // 51 for a bitmap 50 wide, and 18 for a button of a maximized
+            // MDI child, which is SM_CXMENUSIZE there
+            // (fixtures/probe-menu-bar-rows).
             let special = is_special_bitmap(it.bitmap);
             (if special { metric(54) } else { bw + 1 }, 0, 0)
         } else {

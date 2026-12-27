@@ -2988,7 +2988,7 @@ fn set_window_word_changes_the_styles_low_half() {
 }
 
 /// In a program for Windows 4.0 SetWindowWord(GWL_STYLE) replaces the whole
-/// style (fixtures/probe-window-word): the high word is 0 then.
+/// style (fixtures/probe-window-word): the high word, WS_POPUP here, goes.
 #[test]
 fn set_window_word_replaces_the_style_for_a_program_for_windows_4() {
     const SET_WINDOW_WORD: u16 = 134;

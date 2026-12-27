@@ -97,6 +97,9 @@ message at the end.
   opens at the window's corner. On Windows 98 SE no menu opens in the log of
   `barmenu.c`, which does the same.
 - It doesn't send WM_NEXTMENU.
+- It asks the owner to draw some titles more often: twice each before
+  WM_INITMENU for a new bar drawn by the window, and twice more after an item
+  changed and was drawn.
 - It draws an owner-drawn title selected or unselected once the next menu
   is open, and Windows before the WM_MENUSELECT.
 - WM_MENUSELECT for the system menu's first item has flags 2081h, and
