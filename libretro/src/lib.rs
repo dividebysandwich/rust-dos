@@ -348,6 +348,9 @@ pub extern "C" fn retro_init() {
 pub extern "C" fn retro_deinit() {
     CORE.with(|cell| cell.borrow_mut().take());
     KEYS.with(|keys| keys.borrow_mut().clear());
+    // The core can stay in memory (almanac.rs), and the next content's
+    // ports aren't this one's.
+    PORTS.with(|ports| ports.set([DEVICE_DEFAULT; 2]));
     rust_dos::hostfs::set_backend(None);
 }
 
@@ -418,14 +421,16 @@ pub extern "C" fn retro_reset() {
 
 /// Set the machine up again for the content it has.
 fn start_again(cb: &Callbacks) {
-    let Some((content, held)) = with_core(|core| (core.content.clone(), core.held_buttons()))
-    else {
+    let Some((content, held)) = with_core(|core| {
+        core.make_way();
+        (core.content.clone(), core.held())
+    }) else {
         return;
     };
     match Core::new(content, cb, options::read(cb.env), None, false) {
         Ok(mut core) => {
             core.ports = ports();
-            core.keep_buttons(held);
+            core.keep_held(held);
             CORE.with(|cell| *cell.borrow_mut() = Some(core));
         }
         Err(e) => cb.message(&format!("rust-dos can't start again: {}", e)),
@@ -452,6 +457,17 @@ pub extern "C" fn retro_serialize_size() -> usize {
     .unwrap_or(0)
 }
 
+/// Whether the state that the frontend asks for is for run-ahead or
+/// netplay, which play on from it, and not for the player's slots or for
+/// rewinding.
+fn is_to_play_on_from(cb: &Callbacks) -> bool {
+    let mut context = RETRO_SAVESTATE_CONTEXT_NORMAL;
+    let data = &mut context as *mut i32 as *mut c_void;
+    // SAFETY: GET_SAVESTATE_CONTEXT takes an int to put the context in.
+    let known = unsafe { cb.env(RETRO_ENVIRONMENT_GET_SAVESTATE_CONTEXT, data) };
+    known && context != RETRO_SAVESTATE_CONTEXT_NORMAL
+}
+
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn retro_serialize(data: *mut c_void, size: usize) -> bool {
     if data.is_null() {
@@ -459,7 +475,14 @@ pub unsafe extern "C" fn retro_serialize(data: *mut c_void, size: usize) -> bool
     }
     // SAFETY: the frontend hands over `size` bytes to fill.
     let buf = unsafe { std::slice::from_raw_parts_mut(data as *mut u8, size) };
+    let cb = callbacks();
     with_core(|core| {
+        // The player couldn't answer a question. Run-ahead's second
+        // instance hides it behind its own picture, and preemptive frames
+        // put this machine back to the state at each button pressed.
+        if core.lookup.is_some() && is_to_play_on_from(&cb) {
+            core.drop_lookup();
+        }
         let saved = state::save(&core.m, buf);
         if !saved {
             // The next size asked for has room for it.

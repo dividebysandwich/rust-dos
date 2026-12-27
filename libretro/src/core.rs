@@ -59,6 +59,51 @@ pub const DEVICE_DEFAULT: u32 = RETRO_DEVICE_JOYPAD;
 pub const DEVICE_KEYS: u32 = retro_device_subclass(RETRO_DEVICE_JOYPAD, 0);
 pub const DEVICE_GAMEPORT: u32 = retro_device_subclass(RETRO_DEVICE_JOYPAD, 1);
 
+/// The buttons down on the gamepads and the mouse, and the finger on the
+/// screen, as the frontend has them.
+#[derive(Clone, Copy, Debug)]
+pub struct Held {
+    pads: [u16; 2],
+    mouse: u8,
+    touched: bool,
+    fingers: i16,
+}
+
+impl Held {
+    fn now(cb: &Callbacks) -> Held {
+        let pad = |port| {
+            let down = |id: &u32| cb.input(port, RETRO_DEVICE_JOYPAD, 0, *id) != 0;
+            (0..16).filter(down).fold(0u16, |b, id| b | 1 << id)
+        };
+        let pointer = |id| cb.input(0, RETRO_DEVICE_POINTER, 0, id);
+        Held {
+            pads: [pad(0), pad(1)],
+            mouse: mouse_buttons(cb),
+            touched: pointer(RETRO_DEVICE_ID_POINTER_PRESSED) != 0,
+            fingers: pointer(RETRO_DEVICE_ID_POINTER_COUNT),
+        }
+    }
+
+    /// Whether something is down that wasn't `before`.
+    fn pressed_since(self, before: Held) -> bool {
+        let pads = [0, 1].map(|port| self.pads[port] & !before.pads[port]);
+        pads != [0, 0] || self.mouse & !before.mouse != 0 || self.touched && !before.touched
+    }
+}
+
+/// The frontend's mouse buttons that are down, a bit for each.
+fn mouse_buttons(cb: &Callbacks) -> u8 {
+    [
+        RETRO_DEVICE_ID_MOUSE_LEFT,
+        RETRO_DEVICE_ID_MOUSE_RIGHT,
+        RETRO_DEVICE_ID_MOUSE_MIDDLE,
+    ]
+    .iter()
+    .enumerate()
+    .filter(|&(_, &id)| cb.input(0, RETRO_DEVICE_MOUSE, 0, id) != 0)
+    .fold(0u8, |b, (i, _)| b | 1 << i)
+}
+
 /// What a port's gamepad does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum PadPlay {
@@ -499,6 +544,10 @@ impl Core {
             let values = options::read(cb.env);
             if values != self.m.options {
                 self.m.options_changed(values);
+                // The player can turn lookups off there while a game waits.
+                if !self.m.settings.almanac.is_on() {
+                    self.drop_lookup();
+                }
             }
         }
         self.poll_input(cb);
@@ -977,6 +1026,8 @@ impl Core {
             self.toggle_settings();
         }
         self.asked_at = self.frames;
+        // A click or a touch that began before the question is no answer.
+        self.pointer_down = true;
     }
 
     /// Show the running game's manuals (Ctrl+Shift+M), or hide them.
@@ -1024,26 +1075,44 @@ impl Core {
         self.mouse(cb);
     }
 
-    /// The buttons down, for the machine that takes this one's place: the
-    /// one that answered a question isn't one for the game, until it is let
-    /// go (`keep_buttons`).
-    pub fn held_buttons(&self) -> [u16; 2] {
-        self.pads
+    /// What is down, for the machine that takes this one's place: what
+    /// answered a question isn't for the game, until it is let go
+    /// (`keep_held`).
+    pub fn held(&self) -> Held {
+        Held {
+            pads: self.pads,
+            mouse: self.mouse_buttons,
+            touched: self.touched,
+            fingers: self.fingers,
+        }
     }
 
-    pub fn keep_buttons(&mut self, held: [u16; 2]) {
-        self.pads = held;
-        self.window_buttons = held[0];
+    pub fn keep_held(&mut self, held: Held) {
+        self.pads = held.pads;
+        self.window_buttons = held.pads[0];
+        self.mouse_buttons = held.mouse;
+        self.touched = held.touched;
+        self.fingers = held.fingers;
     }
 
-    /// Any key or button ends the wait for the almanac. The game sees none
-    /// of them, nor a button until it is let go.
+    /// Another machine takes this one's place, and is set up while this one
+    /// is still there. It needs what one machine at a time has: the saves
+    /// of the game (`games::SavesLock`), and the network's ports, where the
+    /// game hosts a LAN or the modem takes calls. The network's thread has
+    /// let go of them once it is dropped.
+    pub fn make_way(&mut self) {
+        drop(std::mem::take(&mut self.m.cpu.bus.net));
+        if let Some(game) = &mut self.m.game {
+            game.saves_lock = None;
+        }
+    }
+
+    /// Any key or button, a click or a touch ends the wait for the almanac.
+    /// The game sees none of them, nor a button until it is let go.
     fn skip_lookup(&mut self, cb: &Callbacks, events: &[KeyEvent]) {
-        let down = |id: &u32| cb.input(0, RETRO_DEVICE_JOYPAD, 0, *id) != 0;
-        let buttons = (0..16).filter(down).fold(0u16, |b, id| b | 1 << id);
-        let before = std::mem::replace(&mut self.pads[0], buttons);
-        self.window_buttons = buttons;
-        let pressed = self.frames > 0 && buttons & !before != 0;
+        let (before, now) = (self.held(), Held::now(cb));
+        self.keep_held(now);
+        let pressed = self.frames > 0 && now.pressed_since(before);
         let typed = self.frames >= HELD_FRAMES && events.iter().any(|e| e.down);
         if (pressed || typed)
             && let Some(lookup) = &mut self.lookup
@@ -1424,11 +1493,7 @@ impl Core {
         let mouse = |id| cb.input(0, RETRO_DEVICE_MOUSE, 0, id);
         let mut dx = mouse(RETRO_DEVICE_ID_MOUSE_X) as f64 * speed;
         let mut dy = mouse(RETRO_DEVICE_ID_MOUSE_Y) as f64 * speed;
-        let mut buttons = [RETRO_DEVICE_ID_MOUSE_LEFT, RETRO_DEVICE_ID_MOUSE_RIGHT, RETRO_DEVICE_ID_MOUSE_MIDDLE]
-            .iter()
-            .enumerate()
-            .filter(|&(_, &id)| mouse(id) != 0)
-            .fold(0u8, |b, (i, _)| b | 1 << i);
+        let mut buttons = mouse_buttons(cb);
         // Unless the first port's mapping moves it by the right stick
         // itself, while the settings window is closed.
         let stick_mapped = !self.ui.is_open()

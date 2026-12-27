@@ -229,7 +229,8 @@ once whether it may: the first game that would be looked up waits with a
 window, which has what is sent. Nothing is sent before you go on from it.
 Your answer goes into `rust-dos.conf` as `almanac`, or without that file
 into the file `asked` in the core's folder in the save directory. The core
-option *Almanac lookups* changes it, and goes before the file.
+option *Almanac lookups* changes it, and goes before the file. With Esc (B
+on the gamepad) you are asked again after the frontend was restarted.
 
 When the almanac has something for a game, a window shows what would
 change:
@@ -241,11 +242,11 @@ change:
   Your own gamepad mapping always goes before the almanac's.
 * **Not now** asks again after the frontend was restarted.
 * **Never for this game** is kept for this game, and **Turn off Almanac
-  lookups** for all of them.
+  lookups** for all of them, in the core option too if you had set it.
 
-The game waits at most three seconds for the almanac, and any button ends
-the wait. Without a connection it starts with your settings, and no other
-game waits until the frontend is restarted.
+The game waits at most three seconds for the almanac, and any key, button,
+click or touch ends the wait. Without a connection it starts with your
+settings, and no other game waits until the frontend is restarted.
 
 Not looked up are:
 
@@ -259,14 +260,18 @@ Not looked up are:
   the core notes in the profile which program ran.
 
 Loading a save state while a game waits ends the wait, and the question
-comes with the next start. The frontend's run-ahead loads one at every
-frame, so with it on you aren't asked, and no new settings are used: start
-a game once without it. Settings that a game has from the almanac already
-stay.
+comes with the next start. The frontend's run-ahead, preemptive frames and
+netplay use states from the start on, so with any of them on you aren't
+asked, and no new settings are used: start a game once without them.
+Settings that a game has from the almanac already stay.
+
+The frontend sizes its rewind buffer as a game is loaded. When **Apply**
+gives the game more memory, its states no longer fit there, and rewinding
+works again from the next start.
 
 The core asks the frontend for OpenGL when it looks a game up, as the
-settings can bring a 3D card. Once it has sent a request, it stays in
-memory until the frontend is closed.
+settings can bring a 3D card. Once it has sent a request, or you want to be
+asked another time, it stays in memory until the frontend is closed.
 
 ### The same configuration on Windows and Android
 

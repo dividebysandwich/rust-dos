@@ -20,7 +20,8 @@ use rust_dos_libretro::*;
 // The almanac
 // ----------------------------------------------------------------------
 
-/// The lookups the stand-in got, as the core sent them.
+/// The lookups the stand-in got, as the core sent them, in upper case: the
+/// files' names are in lower case there.
 static LOOKUPS: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
 /// Start the stand-in, once. It knows the programs named KNOWN*.COM: their
@@ -61,11 +62,12 @@ fn answer(mut stream: TcpStream) {
         }
     }
     let body = if request.contains("POST /games/lookup") {
-        LOOKUPS.lock().unwrap().push(request.clone());
-        if request.contains("SLOW") {
+        let asked = request.to_ascii_uppercase();
+        LOOKUPS.lock().unwrap().push(asked.clone());
+        if asked.contains("SLOW") {
             std::thread::sleep(std::time::Duration::from_secs(20));
         }
-        match request.contains("KNOWN") {
+        match asked.contains("KNOWN") {
             true => {
                 r#"[{"game":"known","name":"Known Game","version_id":7,
                      "version_label":"1.0","hash_matches":1,"name_matches":0}]"#
@@ -101,9 +103,14 @@ struct Frontend {
     variables: HashMap<String, CString>,
     keyboard: Option<retro_keyboard_event_t>,
     messages: Vec<String>,
-    /// The first port's buttons.
+    /// The first port's buttons, and the left mouse button.
     buttons: u16,
+    clicks: bool,
     hw_render_requests: usize,
+    /// An option changed since the core last asked.
+    options_changed: bool,
+    /// What the state being saved is for (GET_SAVESTATE_CONTEXT).
+    state_context: i32,
 }
 
 thread_local! {
@@ -129,6 +136,17 @@ unsafe extern "C" fn environment(cmd: u32, data: *mut c_void) -> bool {
                 let value = with(|fe| fe.variables.get(&key).map(|v| v.as_ptr()));
                 var.value = value.unwrap_or(ptr::null());
                 return value.is_some();
+            }
+            RETRO_ENVIRONMENT_SET_VARIABLE => {
+                let var = &*(data as *const retro_variable);
+                let key = CStr::from_ptr(var.key).to_string_lossy().into_owned();
+                set_option(&key, &CStr::from_ptr(var.value).to_string_lossy());
+            }
+            RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE => {
+                *(data as *mut bool) = with(|fe| std::mem::take(&mut fe.options_changed));
+            }
+            RETRO_ENVIRONMENT_GET_SAVESTATE_CONTEXT => {
+                *(data as *mut i32) = with(|fe| fe.state_context);
             }
             RETRO_ENVIRONMENT_GET_CORE_OPTIONS_VERSION => *(data as *mut u32) = 2,
             RETRO_ENVIRONMENT_SET_KEYBOARD_CALLBACK => {
@@ -164,7 +182,17 @@ unsafe extern "C" fn input_poll() {}
 
 unsafe extern "C" fn input_state(port: u32, device: u32, _index: u32, id: u32) -> i16 {
     let pad = port == 0 && device == RETRO_DEVICE_JOYPAD && id < 16;
-    (pad && with(|fe| fe.buttons >> id & 1 != 0)) as i16
+    let click = port == 0 && device == RETRO_DEVICE_MOUSE && id == RETRO_DEVICE_ID_MOUSE_LEFT;
+    (pad && with(|fe| fe.buttons >> id & 1 != 0) || click && with(|fe| fe.clicks)) as i16
+}
+
+/// The player, or the core, sets the core option `key`.
+fn set_option(key: &str, value: &str) {
+    with(|fe| {
+        let value = CString::new(value).unwrap();
+        fe.variables.insert(key.to_string(), value);
+        fe.options_changed = true;
+    });
 }
 
 /// A folder for a test, with a program `name` that runs for ever: its
@@ -243,6 +271,18 @@ fn ticks() -> u32 {
     let ram = retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM) as *const u8;
     let at = unsafe { std::slice::from_raw_parts(ram.add(0x46C), 4) };
     u32::from_le_bytes(at.try_into().unwrap())
+}
+
+/// The machine's state, saved for `context`.
+fn saved_state(context: i32) -> Vec<u8> {
+    with(|fe| fe.state_context = context);
+    let mut state = vec![0u8; retro_serialize_size()];
+    assert!(unsafe { retro_serialize(state.as_mut_ptr().cast(), state.len()) });
+    state
+}
+
+fn load_state(state: &[u8]) {
+    assert!(unsafe { retro_unserialize(state.as_ptr().cast(), state.len()) });
 }
 
 /// Whether emulated time goes on.
@@ -393,6 +433,87 @@ fn a_profile_gets_the_almanac_s_settings() {
     stop();
 }
 
+/// A game whose changes go to its saves folder, as those of every package
+/// do, starts again with the settings, and after a reset: one machine at a
+/// time holds the folder.
+#[test]
+fn a_game_with_saves_starts_with_the_settings() {
+    let (dir, _) = scratch("KNOWN7");
+    let profile = dir.join("game/Saves.conf");
+    let text = "[game]\nname=Saves\noverlay=true\n\n[drives]\nC=\".\"\n\n\
+                [launch]\ngame=C:\\KNOWN7.COM\n\n[autoexec]\nC:\nKNOWN7\n";
+    fs::write(&profile, text).unwrap();
+    load(&dir, &profile, Some("almanac=ask"));
+    question_shows("KNOWN7");
+    press(YES);
+    assert!(runs());
+    assert!(dir.join("saves/rust-dos/saves").is_dir());
+    assert!(!told("played already"), "after the question");
+    retro_reset();
+    assert!(runs());
+    assert!(!told("played already"), "after a reset");
+    stop();
+}
+
+/// Two games' profiles can have the same name in different folders: "Not
+/// now" for one says nothing of the other.
+#[test]
+fn not_now_is_for_one_game() {
+    let starts = |name: &str| {
+        let (dir, _) = scratch(name);
+        let profile = dir.join("game/Game.conf");
+        let text = format!(
+            "[game]\nname=Game\n\n[drives]\nC=\".\"\n\n\
+             [launch]\ngame=C:\\{name}.COM\n\n[autoexec]\nC:\n{name}\n"
+        );
+        fs::write(&profile, text).unwrap();
+        load(&dir, &profile, Some("almanac=ask"));
+        question_shows(name);
+        press(BACK);
+        assert!(runs());
+        stop();
+    };
+    starts("KNOWN8");
+    starts("KNOWN9");
+}
+
+/// "Turn off Almanac lookups" holds where the player had switched them on
+/// with the core option, which goes before rust-dos.conf.
+#[test]
+fn lookups_are_turned_off_in_the_core_option_too() {
+    let (dir, file) = scratch("KNOWNA");
+    set_option("rust_dos_almanac", "ask");
+    load(&dir, &file, Some("scale=2"));
+    question_shows("KNOWNA");
+    for _ in 0..3 {
+        press(DOWN);
+    }
+    press(YES);
+    assert!(runs());
+    stop();
+    let option = with(|fe| fe.variables["rust_dos_almanac"].clone());
+    assert_eq!(option.as_c_str(), c"off");
+    load(&dir, &file, None);
+    assert!(runs());
+    assert_eq!(lookups("KNOWNA"), 1);
+    stop();
+}
+
+/// The core option that turns lookups off ends the question whether they
+/// are allowed.
+#[test]
+fn the_core_option_ends_the_question() {
+    let (dir, file) = scratch("KNOWNB");
+    load(&dir, &file, None);
+    run(30);
+    assert!(!runs());
+    set_option("rust_dos_almanac", "off");
+    assert!(runs());
+    agree();
+    assert_eq!(lookups("KNOWNB"), 0);
+    stop();
+}
+
 /// "Never for this game" is kept, and "Not now" holds for the session.
 #[test]
 fn the_player_turns_the_settings_down() {
@@ -458,6 +579,20 @@ fn a_button_ends_the_wait() {
     stop();
 }
 
+/// So does a click.
+#[test]
+fn a_click_ends_the_wait() {
+    let (dir, file) = scratch("SLOW3");
+    load(&dir, &file, Some("almanac=ask"));
+    run(5);
+    assert!(!runs());
+    with(|fe| fe.clicks = true);
+    run(2);
+    with(|fe| fe.clicks = false);
+    assert!(runs());
+    stop();
+}
+
 /// Without an answer the game starts after three seconds, and the next one
 /// doesn't wait again.
 #[test]
@@ -478,12 +613,45 @@ fn a_loaded_state_ends_the_wait() {
     let (dir, file) = scratch("KNOWN5");
     load(&dir, &file, None);
     run(5);
-    let mut state = vec![0u8; retro_serialize_size()];
-    assert!(unsafe { retro_serialize(state.as_mut_ptr().cast(), state.len()) });
+    let state = saved_state(RETRO_SAVESTATE_CONTEXT_NORMAL);
     assert!(!runs());
-    assert!(unsafe { retro_unserialize(state.as_ptr().cast(), state.len()) });
+    load_state(&state);
     assert!(runs());
     assert_eq!(lookups("KNOWN5"), 0);
+    stop();
+}
+
+/// Run-ahead with a second instance shows that one's picture and saves the
+/// first one's state for it: the player can't see the first one's question.
+/// The second one gets the state before its first frame, and sends nothing.
+#[test]
+fn run_ahead_s_second_instance_ends_the_wait() {
+    let (dir, file) = scratch("KNOWNC");
+    load(&dir, &file, None);
+    run(1);
+    assert!(!runs());
+    let state = saved_state(RETRO_SAVESTATE_CONTEXT_RUNAHEAD_SAME_BINARY);
+    assert!(runs());
+    stop();
+    load(&dir, &file, Some("almanac=ask"));
+    load_state(&state);
+    assert!(runs());
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    assert_eq!(lookups("KNOWNC"), 0);
+    stop();
+}
+
+/// Preemptive frames save a state before each frame, and put the machine
+/// back to one at each button pressed: no answer would get through.
+#[test]
+fn preemptive_frames_end_the_wait() {
+    let (dir, file) = scratch("KNOWND");
+    load(&dir, &file, None);
+    run(1);
+    assert!(!runs());
+    saved_state(RETRO_SAVESTATE_CONTEXT_RUNAHEAD_SAME_INSTANCE);
+    assert!(runs());
+    assert_eq!(lookups("KNOWND"), 0);
     stop();
 }
 

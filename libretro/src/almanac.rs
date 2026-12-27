@@ -29,7 +29,8 @@ use rust_dos::{games, hostfs};
 
 use crate::content::{self, Base, Dirs, Plan, Profile};
 use crate::core::Core;
-use crate::options::Values;
+use crate::ffi::RETRO_DEVICE_NONE;
+use crate::options::{self, Values};
 
 /// What isn't asked again while the frontend runs.
 #[derive(Default)]
@@ -59,9 +60,6 @@ struct Game {
     own: Settings,
     note: Note,
     file: FileInfo,
-    /// Whether there is a gamepad to map: the frontend always has one,
-    /// unless the player set the port to none.
-    pad: bool,
 }
 
 impl Game {
@@ -69,6 +67,7 @@ impl Game {
     fn of_profile(
         profile: &Profile,
         plan: &Plan,
+        base: &Base,
         settings: &Settings,
         dirs: &Dirs,
         pad: bool,
@@ -94,13 +93,24 @@ impl Game {
         let program = launch.map(|l| l.game).or_else(|| note.program.clone())?;
         games::set_saves_overlays(&mut prepared, id, &dirs.saves());
         let mut drives = prepared.drives;
-        if !drives.iter().any(|d| d.drive == DRIVE_C) {
-            drives.push(MountSpec {
-                drive: DRIVE_C,
-                path: plan.c_root.clone(),
-                opts: MountOptions::default(),
-            });
+        let mut add = |spec: MountSpec| {
+            if !drives.iter().any(|d| d.drive == spec.drive) {
+                drives.push(spec);
+            }
+        };
+        // Below its own drives are rust-dos.conf's, as `Core::new` mounts
+        // them: a C: of the content's goes before the one there.
+        let content_c = plan.c_root != dirs.drive_c();
+        for spec in base.config().drives {
+            if spec.drive != DRIVE_C || !content_c {
+                add(spec);
+            }
         }
+        add(MountSpec {
+            drive: DRIVE_C,
+            path: plan.c_root.clone(),
+            opts: MountOptions::default(),
+        });
         // It came with its game, as `Machine::start_game` has it. Its file
         // is read here: a frontend's own files (vfs.rs) may be for this
         // thread alone.
@@ -111,14 +121,14 @@ impl Game {
             own: prepared.settings,
             note,
             file: almanac::file_info(&program, &bytes),
-            pad,
         })
     }
 
-    /// What the player's answers are kept under.
+    /// What the player's answers are kept under. A profile's id is its
+    /// file's name, which those of games in other folders can have too.
     fn key(&self) -> String {
         match &self.profile {
-            Some(profile) => profile.id.clone(),
+            Some(profile) => profile.file.display().to_string(),
             None => self.file.md5.clone().unwrap_or_default(),
         }
     }
@@ -141,6 +151,8 @@ enum Stage {
     /// The window is to ask whether games may be looked up, or does
     /// (`true`).
     Consent(bool),
+    /// The almanac is asked once the machine runs its first frame.
+    Asks,
     Waits {
         answer: Option<Receiver<Answer>>,
         since: Instant,
@@ -177,6 +189,14 @@ pub struct Start {
     pub possible: bool,
 }
 
+/// Whether the player set the core option, which goes before what the
+/// files say.
+fn is_option_set(options: &Values) -> bool {
+    options
+        .get("almanac")
+        .is_some_and(|value| value != "default")
+}
+
 impl Start {
     /// For the content of `plan`, which plays with `settings`. Without
     /// `asks`, nothing is looked up.
@@ -197,9 +217,7 @@ impl Start {
             return start;
         };
         // The core option is the player's word too.
-        let chosen = options
-            .get("almanac")
-            .is_some_and(|value| value != "default");
+        let chosen = is_option_set(options);
         let own = own_base.then(|| base.file.clone());
         let apart = Some(dirs.data.join("asked"));
         let mut consent = Consent::new(&mut below, own, own_base || chosen, apart, true);
@@ -211,9 +229,9 @@ impl Start {
             return start;
         }
         start.possible = true;
-        let pad = crate::ports()[0] != crate::ffi::RETRO_DEVICE_NONE;
+        let pad = crate::ports()[0] != RETRO_DEVICE_NONE;
         let game = match (&plan.profile, &plan.program, content) {
-            (Some(profile), ..) => Game::of_profile(profile, plan, settings, dirs, pad),
+            (Some(profile), ..) => Game::of_profile(profile, plan, base, settings, dirs, pad),
             (None, Some(_), Some(file)) => {
                 let conf = plan.overlay.as_ref().map_or(&base.file, |own| &own.file);
                 start.program(file, conf, settings, dirs, pad)
@@ -227,7 +245,7 @@ impl Start {
             return start;
         }
         let stage = match given {
-            true => asked(&game),
+            true => Stage::Asks,
             false => Stage::Consent(false),
         };
         start.lookup = Some(Lookup {
@@ -284,7 +302,6 @@ impl Start {
             own: settings.clone(),
             note,
             file: info,
-            pad,
         })
     }
 }
@@ -303,7 +320,8 @@ fn asked(game: &Game) -> Stage {
 /// a core with its content, and a thread of the core's that still ran would
 /// then run code that is gone. Waiting for it isn't enough: to look up the
 /// almanac's address, ureq starts a thread that goes on after its timeout,
-/// for as long as the system takes, and that nobody can wait for.
+/// for as long as the system takes, and that nobody can wait for. What the
+/// player said for this run of the frontend (`Session`) stays with it.
 fn stay_loaded() {
     static ONCE: std::sync::Once = std::sync::Once::new();
     ONCE.call_once(|| {
@@ -332,7 +350,7 @@ fn stay_loaded() {
 impl Lookup {
     /// Whether the player can skip the wait with any key or button now.
     pub fn is_skippable(&self) -> bool {
-        matches!(self.stage, Stage::Waits { .. })
+        matches!(self.stage, Stage::Asks | Stage::Waits { .. })
     }
 
     pub fn skip(&mut self) {
@@ -353,6 +371,7 @@ impl Lookup {
             Stage::Consent(true) if core.ui.asks_consent() => Step::Waits,
             Stage::Consent(true) => {
                 let Some(answer) = core.m.consent_said.take().flatten() else {
+                    stay_loaded();
                     session(|s| s.later = true);
                     return Step::Runs;
                 };
@@ -362,6 +381,14 @@ impl Lookup {
                 }
                 self.stage = asked(&self.game);
                 core.m.notices.push(WAITS.to_string());
+                Step::Waits
+            }
+            // Not as the content is loaded: run-ahead's second instance is
+            // a copy of the core that loads it too, and gets a state before
+            // its first frame. That ends the lookup here, so that the copy
+            // sends nothing and can be unloaded.
+            Stage::Asks => {
+                self.stage = asked(&self.game);
                 Step::Waits
             }
             Stage::Waits { .. } if self.skipped => {
@@ -419,7 +446,11 @@ impl Lookup {
             log(core, trouble);
         }
         let apply = game.own.almanac == Setting::Apply;
-        if !found.is_new(game.pad || apply) {
+        // Whether there is a gamepad to map: the frontend always has one,
+        // unless the player set the port to none. RetroArch says so only
+        // after it has loaded the content.
+        let pad = core.ports[0] != RETRO_DEVICE_NONE;
+        if !found.is_new(pad || apply) {
             // The game has them already.
             if text.is_none() && !game.note.pad.is_empty() {
                 found.offer.pad = None;
@@ -474,6 +505,11 @@ impl Lookup {
     /// The game plays with the almanac's settings from now on, unless they
     /// can't be kept: the machine reads them from there.
     fn play(&mut self, core: &mut Core, offer: Offer) -> Step {
+        if self.game.profile.is_none() {
+            // The note holds for the settings below the almanac's, and a
+            // core option can have changed them while the game waited.
+            self.game.own = core.m.settings.clone();
+        }
         let about = offer.about();
         let with = offer.with.clone();
         offer.accept(&mut self.game.note, &self.game.own);
@@ -497,6 +533,12 @@ impl Lookup {
         if let Err(e) = core.m.keep_consent(answer, &mut self.consent) {
             let told = "Your answer can't be kept, and is asked for again next time";
             core.m.notices.push(format!("{told}: {e}"));
+        }
+        // The core option goes before what was kept.
+        let off = answer.lookups == Some(false) && is_option_set(&core.m.options);
+        if off && !options::set(crate::callbacks().env, "almanac", "off") {
+            let told = "Turn off the core option Almanac lookups too: it goes before your answer";
+            core.m.notices.push(told.to_string());
         }
     }
 }
@@ -525,7 +567,9 @@ impl Core {
         }
     }
 
-    /// The machine goes on from a state: what waited is over.
+    /// What waited is over: the machine goes on from a state, run-ahead or
+    /// netplay is to go on from this one's, or the player turned lookups
+    /// off.
     pub(crate) fn drop_lookup(&mut self) {
         let waited = self.lookup.take().is_some();
         if waited && (self.ui.asks_consent() || self.ui.asks_almanac_settings()) {
