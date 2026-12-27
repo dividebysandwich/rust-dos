@@ -1,0 +1,312 @@
+//! `cycles=auto 10000-60000`: `auto` between two speeds that somebody
+//! played the game at. At the higher one, the ideal, it runs as it should
+//! and more brings nothing; below the lower one, the minimum, it isn't
+//! worth playing. With both known there is nothing to find out from the
+//! frames a game draws, as plain `auto` does: it runs at the ideal, or at
+//! the most the host holds under it (`AutoSpeed::in_range`).
+//!
+//! What the host held is remembered for each game on this computer
+//! (`HeldSpeeds`), and the next start goes on from it. That is only a
+//! start: one that is wrong by now is left like any other speed.
+
+use crate::timer::{MAX_CYCLES, MIN_CYCLES};
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+/// The two speeds, in instructions per emulated millisecond.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SpeedRange {
+    minimum: u32,
+    ideal: u32,
+}
+
+impl SpeedRange {
+    /// None where one isn't a speed `cycles` takes, or the ideal is less
+    /// than the minimum.
+    pub fn new(minimum: u32, ideal: u32) -> Option<Self> {
+        let speeds = MIN_CYCLES..=MAX_CYCLES;
+        (speeds.contains(&minimum) && speeds.contains(&ideal) && minimum <= ideal)
+            .then_some(Self { minimum, ideal })
+    }
+
+    /// Parse `10000-60000`.
+    pub fn parse(text: &str) -> Option<Self> {
+        let (minimum, ideal) = text.split_once('-')?;
+        Self::new(minimum.trim().parse().ok()?, ideal.trim().parse().ok()?)
+    }
+
+    pub fn minimum(self) -> u32 {
+        self.minimum
+    }
+
+    pub fn ideal(self) -> u32 {
+        self.ideal
+    }
+
+    pub fn clamp(self, speed: u32) -> u32 {
+        speed.clamp(self.minimum, self.ideal)
+    }
+}
+
+impl std::fmt::Display for SpeedRange {
+    /// As `parse` reads it.
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(f, "{}-{}", self.minimum, self.ideal)
+    }
+}
+
+/// The windows of play (half a second each) before a speed is worth
+/// remembering: a start that was over sooner says nothing.
+const ENOUGH: u32 = 60;
+/// The windows after which the older play counts half: an hour's.
+const MANY: u32 = 7200;
+
+/// How long a game ran at each speed that the host kept up with.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Played {
+    windows: BTreeMap<u32, u32>,
+}
+
+impl Played {
+    /// The host kept up at `speed` for `windows`.
+    pub fn add(&mut self, speed: u32, windows: u32) {
+        *self.windows.entry(speed).or_default() += windows;
+        if self.windows.values().sum::<u32>() > MANY {
+            self.windows.retain(|_, n| {
+                *n /= 2;
+                *n > 0
+            });
+        }
+    }
+
+    /// The speed to start from the next time: a quarter of the play ran at
+    /// this speed or a lower one. The highest speed would be a menu's or a
+    /// quiet scene's, and the lowest a moment's in which the host had
+    /// something else to do.
+    pub fn held(&self) -> Option<u32> {
+        let all: u32 = self.windows.values().sum();
+        if all < ENOUGH {
+            return None;
+        }
+        let mut seen = 0;
+        let at = self.windows.iter().find(|&(_, n)| {
+            seen += n;
+            seen * 4 >= all
+        });
+        at.map(|(&speed, _)| speed)
+    }
+}
+
+/// The file in Rust-DOS's own folder with the speeds held.
+const FILE: &str = "held-speeds";
+/// The most games it keeps.
+const MOST: usize = 1000;
+
+/// What a remembered speed depends on. With another of these the entry
+/// doesn't count, and the next one takes its place. The power supply and
+/// the heat aren't here: they change while a game plays, too.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Setup {
+    /// This Rust-DOS's version.
+    pub version: String,
+    pub renderer: String,
+    /// The display adapter and the 3D card.
+    pub card: String,
+    /// The emulated processor.
+    pub cpu: String,
+    pub core: String,
+    pub range: SpeedRange,
+}
+
+impl Setup {
+    /// The setup of a machine with `settings` and the `range`.
+    pub fn of(settings: &crate::config::Settings, range: SpeedRange) -> Self {
+        let entries = crate::config::setting_entries(settings, None);
+        let value = |key: &str| {
+            let of = entries.iter().find(|e| e.0 == "emulator" && e.1 == key);
+            of.and_then(|e| e.2.clone()).unwrap_or_default()
+        };
+        let cards = ["machine", "voodoo", "voodoo_model", "powervr"].map(value);
+        Self {
+            version: env!("CARGO_PKG_VERSION").to_string(),
+            renderer: value("renderer"),
+            card: cards.join(" "),
+            cpu: settings.cpu_model().describe().to_string(),
+            core: value("core"),
+            range,
+        }
+    }
+
+    /// The setup in one line of the file.
+    fn line(&self) -> String {
+        let parts = [
+            &self.version,
+            &self.renderer,
+            &self.card,
+            &self.cpu,
+            &self.core,
+            &self.range.to_string(),
+        ];
+        let clean = |part: &&String| part.replace(['|', '\n', '\r'], " ").trim().to_string();
+        parts.iter().map(clean).collect::<Vec<_>>().join("|")
+    }
+}
+
+/// The speeds that this computer held, by game. In the file, a line for
+/// each game, the newest last: `<game>=<speed> <setup>`.
+#[derive(Debug, Default)]
+pub struct HeldSpeeds {
+    file: Option<PathBuf>,
+    games: Vec<(String, String)>,
+}
+
+impl HeldSpeeds {
+    /// Those kept in the folder `dir`. Without one, they last for the run.
+    pub fn open(dir: Option<&Path>) -> Self {
+        let file = dir.map(|dir| dir.join(FILE));
+        let games = file.as_deref().map(read).unwrap_or_default();
+        Self { file, games }
+    }
+
+    /// The speed held for `game`, if that was on this `setup`.
+    pub fn of(&self, game: &str, setup: &Setup) -> Option<u32> {
+        let (_, value) = self.games.iter().find(|(name, _)| name == game)?;
+        let (speed, on) = value.split_once(' ')?;
+        let speed: u32 = speed.parse().ok()?;
+        (on == setup.line()).then(|| setup.range.clamp(speed))
+    }
+
+    /// Keep `speed` for `game`.
+    pub fn keep(&mut self, game: &str, setup: &Setup, speed: u32) -> Result<(), String> {
+        // Another Rust-DOS may have kept some since this one read them.
+        if let Some(file) = &self.file
+            && file.exists()
+        {
+            self.games = read(file);
+        }
+        self.games.retain(|(name, _)| name != game);
+        let value = format!("{speed} {}", setup.line());
+        self.games.push((game.to_string(), value));
+        self.games.drain(..self.games.len().saturating_sub(MOST));
+        let Some(file) = &self.file else {
+            return Ok(());
+        };
+        let mut text = String::from("# The speeds this computer held in your games.\n");
+        for (game, value) in &self.games {
+            text.push_str(&format!("{game}={value}\n"));
+        }
+        if let Some(dir) = file.parent() {
+            std::fs::create_dir_all(dir).map_err(|e| format!("{}: {}", dir.display(), e))?;
+        }
+        crate::config::replace_file(file, text.as_bytes())
+    }
+}
+
+/// The games in `file`: none if it can't be read, which costs a start from
+/// the minimum.
+fn read(file: &Path) -> Vec<(String, String)> {
+    let text = std::fs::read_to_string(file).unwrap_or_default();
+    text.lines()
+        .filter(|line| !line.starts_with('#'))
+        .filter_map(|line| line.split_once('='))
+        .map(|(game, value)| (game.to_string(), value.to_string()))
+        .collect()
+}
+
+/// What is told once when the host can't hold the minimum: it held `held`
+/// of the `minimum`.
+pub fn too_slow(held: u32, minimum: u32) -> String {
+    format!(
+        "This computer is too slow for this game: it holds {held} of the {minimum} it needs.\n\
+         Lower details in the game may help."
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn range() -> SpeedRange {
+        SpeedRange::parse("10000-60000").unwrap()
+    }
+
+    fn setup() -> Setup {
+        Setup {
+            version: "1.2.3".to_string(),
+            renderer: "opengl".to_string(),
+            card: "svga true voodoo1 off".to_string(),
+            cpu: "Pentium".to_string(),
+            core: "auto".to_string(),
+            range: range(),
+        }
+    }
+
+    #[test]
+    fn a_range_has_its_minimum_first() {
+        assert_eq!(range().to_string(), "10000-60000");
+        assert_eq!(SpeedRange::parse("500 - 500"), SpeedRange::new(500, 500));
+        for bad in ["60000-10000", "50-1000", "1000-9000000", "1000", "1000-", "-5", "1-2-3"] {
+            assert_eq!(SpeedRange::parse(bad), None, "{bad}");
+        }
+    }
+
+    /// A quiet menu's speed, or a moment's low one, isn't what the next
+    /// start goes on from.
+    #[test]
+    fn the_heavier_scenes_speed_is_remembered() {
+        let mut played = Played::default();
+        played.add(60_000, 59);
+        assert_eq!(played.held(), None, "too short");
+        played.add(60_000, 141);
+        played.add(26_000, 100);
+        played.add(12_000, 5);
+        assert_eq!(played.held(), Some(26_000));
+        // Hours at the ideal later, the old scenes don't hold it back.
+        for _ in 0..4 {
+            played.add(60_000, 5000);
+        }
+        assert_eq!(played.held(), Some(60_000));
+    }
+
+    #[test]
+    fn a_speed_is_kept_for_its_game_and_setup() {
+        let dir = crate::test_dir::path("held-speeds");
+        let _ = std::fs::remove_file(dir.join(FILE));
+        let mut kept = HeldSpeeds::open(Some(&dir));
+        kept.keep("one", &setup(), 26_000).unwrap();
+        // A second Rust-DOS keeps its own beside it.
+        let mut other = HeldSpeeds::default();
+        other.file = kept.file.clone();
+        other.keep("two", &setup(), 31_000).unwrap();
+        kept.keep("one", &setup(), 27_000).unwrap();
+        let kept = HeldSpeeds::open(Some(&dir));
+        assert_eq!(kept.of("one", &setup()), Some(27_000));
+        assert_eq!(kept.of("two", &setup()), Some(31_000));
+        assert_eq!(kept.of("three", &setup()), None);
+        let changes: [fn(&mut Setup); 6] = [
+            |s| s.version = "1.2.4".to_string(),
+            |s| s.renderer = "software".to_string(),
+            |s| s.card = "svga_s3 false voodoo1 off".to_string(),
+            |s| s.cpu = "Pentium II".to_string(),
+            |s| s.core = "normal".to_string(),
+            |s| s.range = SpeedRange::new(10_000, 50_000).unwrap(),
+        ];
+        for change in changes {
+            let mut setup = setup();
+            change(&mut setup);
+            assert_eq!(kept.of("one", &setup), None, "{setup:?}");
+        }
+    }
+
+    /// Somebody's edit of the file can't take a game out of its range.
+    #[test]
+    fn a_speed_out_of_the_range_is_brought_into_it() {
+        let games = |speed: &str| HeldSpeeds {
+            file: None,
+            games: vec![("one".to_string(), format!("{speed} {}", setup().line()))],
+        };
+        assert_eq!(games("5").of("one", &setup()), Some(10_000));
+        assert_eq!(games("999999").of("one", &setup()), Some(60_000));
+        assert_eq!(games("fast").of("one", &setup()), None);
+    }
+}

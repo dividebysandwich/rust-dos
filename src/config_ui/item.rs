@@ -990,6 +990,7 @@ impl Item {
                 CpuSpeed::Fixed(n) => format!("{} per ms", n),
                 CpuSpeed::Auto(n) if n == CpuSpeed::default().initial_cycles() => "auto".to_string(),
                 CpuSpeed::Auto(n) => format!("auto (at least {})", n),
+                CpuSpeed::Range(r) => format!("auto ({} to {})", r.minimum(), r.ideal()),
             },
             AutoFps => match s.auto_fps {
                 None => "auto (display refresh)".to_string(),

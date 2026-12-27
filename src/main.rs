@@ -44,6 +44,7 @@ mod main_almanac;
 mod main_host;
 mod main_make_config;
 mod main_report;
+mod main_speed;
 mod monitor_power;
 mod parent_watch;
 mod path_errors;
@@ -513,6 +514,8 @@ fn main() -> Result<ExitCode, String> {
     // Paces emulated time against the wall clock, one frame at a time.
     cpu.bus.set_cycles_per_ms(settings.cycles.initial_cycles());
     let mut pacer = timer::Pacer::for_settings(&settings, std::time::Instant::now());
+    // What the host holds in the game that plays, kept for its next start.
+    let mut game_speed = main_speed::GameSpeed::new();
     if det.is_none() {
         pacer.show_each_frame();
     }
@@ -3609,6 +3612,11 @@ fn main() -> Result<ExitCode, String> {
             exec_time + cards_drew,
             overhead.saturating_sub(cards_drew),
         );
+        let plays = game.as_ref().map(|game| game.id.as_str());
+        let now = std::time::Instant::now();
+        if let Some(text) = game_speed.frame(plays, &settings, &mut pacer, &mut cpu.bus, now) {
+            osd.remark(text);
+        }
         if let Some(cycles) = pacer.end_cpu_frame(&mut cpu, executed, exec_time, overhead) {
             cpu.bus.set_cycles_per_ms(cycles);
         }
@@ -3634,6 +3642,7 @@ fn main() -> Result<ExitCode, String> {
         pacer.wait_for_next_frame(waiting, |frame| dbg.wait_for_request(frame));
         cpu.bus.host_frames.lap(Phase::Wait);
     }
+    game_speed.write(&mut cpu.bus);
     // A game that still plays ends with the window.
     lookups.game_left(&mut host!());
     shut_down(
@@ -3692,6 +3701,7 @@ fn speed_message(speed: CpuSpeed) -> String {
         CpuSpeed::Fixed(n) => format!("CPU speed {} cycles", n),
         CpuSpeed::Auto(n) if n == CpuSpeed::default().initial_cycles() => "CPU speed auto".to_string(),
         CpuSpeed::Auto(n) => format!("CPU speed auto, at least {} cycles", n),
+        CpuSpeed::Range(r) => format!("CPU speed auto, {} to {} cycles", r.minimum(), r.ideal()),
     }
 }
 

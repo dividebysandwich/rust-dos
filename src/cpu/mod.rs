@@ -1551,7 +1551,9 @@ impl Cpu {
     pub fn set_tsc_speed(&mut self, speed: crate::timer::CpuSpeed) {
         let hz = match speed {
             crate::timer::CpuSpeed::Fixed(_) => None,
-            crate::timer::CpuSpeed::Max | crate::timer::CpuSpeed::Auto(_) => self.model.tsc_hz(),
+            crate::timer::CpuSpeed::Max
+            | crate::timer::CpuSpeed::Auto(_)
+            | crate::timer::CpuSpeed::Range(_) => self.model.tsc_hz(),
         };
         self.bus.clock.set_tsc_hz(hz);
     }
