@@ -4797,6 +4797,10 @@ that the core asks once the profile is used on a device that has one. After
 your yes, they are there as lines such as `touch.direct_touch=on`. Each
 counts while `[touch]` doesn't have the same setting.
 
+A report to the almanac has the settings of the profile's `[touch]` section.
+A choice that you made only in RetroArch's core options isn't reported:
+write it into the section to share it.
+
 ### Manuals and extras
 
 A game's manual, code wheel, maps and reference cards can go with its
