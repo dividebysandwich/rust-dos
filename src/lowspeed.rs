@@ -114,6 +114,9 @@ pub struct LowSpeed {
     /// Whether it went by the estimate, and the windows before one does.
     hinted: bool,
     hint_wait: u32,
+    /// What the host seemed to run as the speed went to its estimate, or a
+    /// step up since that failed: the steps go halfway there first.
+    seemed: u32,
     /// The highest speed that held for `HOLDS`: after a heavy scene, the
     /// speed goes back to that in one step. Before this takes over, whether
     /// the least speed did, or more.
@@ -151,6 +154,7 @@ impl Default for LowSpeed {
             climb: CLIMB_STEP,
             hinted: false,
             hint_wait: HINT_WAIT,
+            seemed: 0,
             proven: 0,
             held: false,
             hands_back: HOLDS,
@@ -288,6 +292,7 @@ impl LowSpeed {
                 &mut self.retry
             };
             *wait = (*wait * 2).min(LONGEST_WAIT);
+            self.seemed = self.seemed.min(at);
             self.due = self.retry;
             return self.go(before);
         }
@@ -305,6 +310,8 @@ impl LowSpeed {
         let gained = last.is_none_or(|(_, before)| before - took >= (before - 1.0) * GAINS);
         let ran = at as f64 * KEEPS / took;
         let estimate = seen.estimate as f64;
+        let jumps = gained && estimate < ran * FAR_LESS;
+        self.seemed = if jumps { ran as u32 } else { 0 };
         let next = if estimate < ran * FAR_LESS || (!gained && estimate < ran) {
             estimate
         } else if gained {
@@ -377,8 +384,11 @@ impl LowSpeed {
             return self.at;
         }
         (self.tried, self.hinted) = (Some(at), hinted);
+        let halfway = (at + self.seemed) as f64 / 2.0;
         let next = if self.hinted {
             hint
+        } else if halfway >= at as f64 * CLIMB_STEP {
+            halfway
         } else {
             at as f64 * self.climb
         };
