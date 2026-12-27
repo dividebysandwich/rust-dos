@@ -2225,7 +2225,9 @@ order.
   scenes ran at, and starts from it the next time. It is in the file
   `held-speeds` in your Rust-DOS folder, and is measured again with another
   version of Rust-DOS, `renderer`, graphics card, `cpu`, `core` or range.
-  The RetroArch core and the browser version remember nothing.
+  It isn't a setting: a configuration with
+  [known-good settings](#known-good-settings) records and compares the
+  range alone. The RetroArch core and the browser version remember nothing.
 * `auto_fps` is the frame rate `cycles=auto` aims for: `auto`, the
   default, is the display's refresh rate (the 3dfx card's while it
   shows), and a number from 10 to 240 takes its place. A lower one, such
