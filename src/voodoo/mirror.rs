@@ -799,6 +799,16 @@ fn alpha_read(fbz: u32, am: u32, aux: bool) -> AlphaRead {
     }
 }
 
+/// Words of the frame buffer that are pixels beside each other in one
+/// row of a buffer (`LayoutKey::locate_run`); none by default.
+#[derive(Default)]
+struct Row {
+    words: std::ops::Range<u32>,
+    dest: Option<u32>,
+    x: u32,
+    y: u32,
+}
+
 /// The recording.
 pub struct Mirror {
     /// Commands were dropped since the card last asked (`take_dropped`),
@@ -810,6 +820,8 @@ pub struct Mirror {
     frame: u64,
     /// The layout of the last snapshot; None to take one.
     layout: Option<LayoutKey>,
+    /// The part of a row that `row_at` found last, in that layout.
+    row: Row,
     /// The row of pixels each buffer's frame buffer writes go on adding
     /// to, one a buffer, and the one written last: commands once the
     /// writes go elsewhere or something draws.
@@ -844,6 +856,7 @@ impl Mirror {
             next_id: 1,
             frame: 0,
             layout: None,
+            row: Row::default(),
             open: Vec::new(),
             last_open: 0,
             last_texture: [None; 2],
@@ -879,6 +892,19 @@ impl Mirror {
         self.layout.as_ref()
     }
 
+    /// `LayoutKey::locate_run` in the recording's layout. Programs write
+    /// pictures a word or two at a time, so the row found last answers for
+    /// the words after it.
+    pub(crate) fn row_at(&mut self, at: u32) -> Option<(Option<u32>, u32, u32, u32)> {
+        if !self.row.words.contains(&at) {
+            let (dest, x, y, run) = self.layout.as_ref()?.locate_run(at)?;
+            let words = at..at + run;
+            self.row = Row { words, dest, x, y };
+        }
+        let Row { words, dest, x, y } = &self.row;
+        Some((*dest, x + (at - words.start), *y, words.end - at))
+    }
+
     pub(crate) fn resync(&mut self, snapshot: Snapshot, key: LayoutKey) {
         // What was recorded before is drawn over, but for what isn't in
         // the buffers.
@@ -887,6 +913,7 @@ impl Mirror {
         });
         self.open.clear();
         self.layout = Some(key);
+        self.row = Row::default();
         let command = Command::Resync(Box::new(snapshot));
         self.alpha.command(&command);
         self.commands.push(command);
@@ -896,6 +923,7 @@ impl Mirror {
     /// the recording (a state loaded).
     pub(crate) fn invalidate(&mut self) {
         self.layout = None;
+        self.row = Row::default();
     }
 
     /// Forget the decoded textures: the TMUs start over.
@@ -931,6 +959,7 @@ impl Mirror {
             self.open.clear();
             self.forget_textures();
             self.layout = None;
+            self.row = Row::default();
             self.dropped = true;
         }
         self.alpha_lost |= self.alpha.command(&command);
@@ -1476,6 +1505,27 @@ mod tests {
         // The buffer is 96 pixels wide.
         assert_eq!([run(false, 0), run(false, 7)], [Some(96), Some(89)]);
         assert_eq!([run(true, 5), run(true, 63)], [Some(59), Some(1)]);
+    }
+
+    #[test]
+    fn the_row_found_last_goes_with_its_layout() {
+        let mut mirror = Mirror::new();
+        // The same words are other pixels in the second layout.
+        for tiled in [false, true] {
+            let key = key(tiled);
+            let snapshot = Snapshot {
+                layout: key.layout(),
+                color: Vec::new(),
+                aux: None,
+            };
+            mirror.resync(snapshot, key);
+            let first = key.color[0].at / 2;
+            for at in (first - 3..first + 220).chain((first - 3..first + 220).rev()) {
+                assert_eq!(mirror.row_at(at), key.locate_run(at), "{tiled} {at}");
+            }
+        }
+        mirror.invalidate();
+        assert_eq!(mirror.row_at(key(true).color[0].at / 2), None);
     }
 
     #[test]

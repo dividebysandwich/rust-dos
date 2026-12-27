@@ -2696,7 +2696,7 @@ impl Voodoo {
             tmu.note_written(start, end);
         }
         // With no layout yet, the next snapshot reads the memory.
-        let Some(key) = mirror.layout().copied() else {
+        let Some(pixels_wide) = mirror.layout().map(|key| key.width) else {
             return;
         };
         let ram = &self.fbi.ram;
@@ -2704,20 +2704,23 @@ impl Voodoo {
         let by_word = |mirror: &mut mirror::Mirror| {
             let (mut at, end) = (start / 2, end.div_ceil(2));
             while at < end {
-                let Some((dest, x, y, run)) = key.locate_run(at) else {
+                let Some((dest, x, y, run)) = mirror.row_at(at) else {
                     at += 1;
                     continue;
                 };
                 let words = at..(at + run).min(end);
                 at = words.end;
                 let values = words.map(|at| word(at as usize));
-                mirror.pixel_run(dest, (x, y), values, key.width);
+                mirror.pixel_run(dest, (x, y), values, pixels_wide);
             }
         };
         if end.saturating_sub(start) <= 16 {
             by_word(mirror);
             return;
         }
+        let Some(key) = mirror.layout().copied() else {
+            return;
+        };
         // The rows the bytes may touch, or the words themselves if they
         // are fewer: a tiled buffer's rows come in bands of 32, which a
         // burst into one tile would push whole.
