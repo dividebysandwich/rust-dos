@@ -254,6 +254,13 @@ impl BlockData {
         Some(code.block(at, ram, page_gen, next, watch, n))
     }
 
+    /// The id of the trap into the built-in Windows that instruction `ix`
+    /// is (`win32_trap`).
+    pub fn trap_id(&self, ix: usize) -> u32 {
+        let at = self.offset(ix);
+        crate::win32::trap_id([self.bytes[at + 2], self.bytes[at + 3], self.bytes[at + 4]])
+    }
+
     /// Whether instruction `ix` starts in the page's last 15 bytes, where the
     /// interpreter's fetch looks at the next page too (with paging, its
     /// translation), in case the instruction runs on into it.

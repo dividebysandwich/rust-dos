@@ -123,6 +123,9 @@ pub struct JitCtx {
     pub mxcsr: [u32; 2],
     /// The block the code returned from.
     pub exit_data: *mut BlockData,
+    /// `jit_direct`, and what it knows of the machine.
+    pub direct: usize,
+    pub ready: crate::win32::opengl32::direct::Ready,
     /// `jit_memref`, `jit_read` and `jit_write`.
     pub memref: usize,
     pub read: usize,
@@ -587,6 +590,19 @@ pub fn vga_state(cpu: &mut Cpu, ctx: &mut JitCtx) {
 }
 
 pub const CTX_FALLBACK: i32 = offset_of!(JitCtx, fallback) as i32;
+pub const CTX_DIRECT: i32 = offset_of!(JitCtx, direct) as i32;
+
+/// Where the context has the function that runs instruction `ix` of the
+/// block `data`, which isn't translated, and what it takes for it.
+pub fn fallback_of(data: &BlockData, ix: usize) -> (i32, u32) {
+    if super::block::win32_trap(&data.instrs[ix]) {
+        let id = data.trap_id(ix);
+        if crate::win32::opengl32::direct::does(id) {
+            return (CTX_DIRECT, id << 8 | ix as u32);
+        }
+    }
+    (CTX_FALLBACK, ix as u32)
+}
 pub const CTX_VGA_OK: i32 = offset_of!(JitCtx, vga_ok) as i32;
 pub const CTX_FAR_BLOCK: i32 = offset_of!(JitCtx, far_block) as i32;
 pub const CTX_FAR_BASE: i32 = offset_of!(JitCtx, far_base) as i32;
@@ -691,6 +707,8 @@ impl JitCtx {
     pub fn new(exit: usize) -> Self {
         JitCtx {
             fallback: jit_fallback as *const () as usize,
+            direct: jit_direct as *const () as usize,
+            ready: Default::default(),
             revalidate: jit_revalidate as *const () as usize,
             exit,
             thunks: [0; THUNKS],
@@ -906,6 +924,29 @@ jit_fn! {
     }
 }
 
+jit_fn! {
+    /// `jit_fallback` for the trap of a function that
+    /// `opengl32::direct::call` does: `what` is its id in the upper 24
+    /// bits, and the instruction's place in the block below.
+    fn jit_direct(cpu: *mut Cpu, ctx: *mut JitCtx, data: *mut BlockData, what: u32) -> u32 {
+        // SAFETY: as in `jit_fallback`.
+        let (cpu, ctx, data) = unsafe { (&mut *cpu, &mut *ctx, &mut *data) };
+        let ix = (what & 0xFF) as usize;
+        // (A stub's block starts with its trap.)
+        let (phys, eip) = if ix == 0 {
+            (data.phys, data.eip)
+        } else {
+            (data.phys_of(ix) as u32, data.eips[ix])
+        };
+        if crate::win32::opengl32::direct::call(cpu, &mut ctx.ready, what >> 8, phys, eip) {
+            ctx.calls.win32_direct += 1;
+            return 0;
+        }
+        ctx.calls.win32_declined += 1;
+        win32_call(cpu, ctx, data, ix)
+    }
+}
+
 /// Instruction `ix` of a block, a trap into the built-in Windows: run the
 /// function as the interpreter does (`exec::win32_trap`). Returns 0 where
 /// the block goes on with the stub's return, or an exit code as
@@ -920,11 +961,12 @@ jit_fn! {
 /// The block itself stays: the engine drops blocks only between two
 /// entries of translated code, whatever the function writes, and nothing
 /// a function reaches has the engine (`exec::Fetch` holds it).
+#[inline(never)]
 fn win32_call(cpu: &mut Cpu, ctx: &mut JitCtx, data: &mut BlockData, ix: usize) -> u32 {
     ctx.calls.win32 += 1;
+    ctx.ready = Default::default();
     let phys = data.phys_of(ix);
-    let at = data.offset(ix);
-    let id = crate::win32::trap_id([data.bytes[at + 2], data.bytes[at + 3], data.bytes[at + 4]]);
+    let id = data.trap_id(ix);
     cpu.set_eip(data.eips[ix]);
     let next = data.eips[ix].wrapping_add(crate::win32::TRAP_LEN);
     let gens = data.gens_now(&cpu.bus.page_gen);

@@ -99,6 +99,11 @@ pub struct Calls {
     /// of them after which the block stopped.
     pub win32: u64,
     pub win32_left: u64,
+    /// OpenGL's calls done without that (`helpers::jit_direct`), and
+    /// those of the same functions that it left to `win32_call`, which
+    /// `win32` counts too.
+    pub win32_direct: u64,
+    pub win32_declined: u64,
     /// Changes of the sum in blocks' code (`BlockData::sum_at`), and blocks
     /// whose code loads it since the last one (`block::SUM_PATCHES`).
     pub sum_patches: u64,
@@ -1163,6 +1168,7 @@ mod engine {
             card_state(cpu, &mut self.ctx);
             loop {
                 stats.runs += 1;
+                self.ctx.ready = Default::default();
                 // SAFETY: the code was generated for this trampoline, and
                 // gets the CPU and context it expects.
                 let ret = unsafe { (self.enter)(cpu, &mut *self.ctx, code) };
