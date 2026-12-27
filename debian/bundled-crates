@@ -3,9 +3,10 @@ dynasmrt 5.1.0
 iced-x86 1.21.0
 managed 0.8.0
 midir 0.11.2
-oxideav-core 0.1.42
+oxideav-core 0.1.43
+oxideav-indeo 0.0.7
 oxideav-mp2 0.0.10
-oxideav-mpeg12video 0.0.13
+oxideav-mpeg12video 0.0.14
 oxisynth-chorus 0.1.0
 oxisynth-reverb 0.1.0
 sdl3 0.22.0

@@ -44,9 +44,9 @@ build dependencies installed:
 Crates in upstream's vendor folder
 ----------------------------------
 
-vendor/oxideav-indeo, vendor/oxisynth and vendor/soundfont are changed
-copies of crates. vendor/README.md there says what was changed, with the
-pull requests that send the changes to the crates' authors.
+vendor/oxisynth and vendor/soundfont are changed copies of crates.
+vendor/README.md there says what was changed, with the pull requests that
+send the changes to the crates' authors.
 
 
 Fonts

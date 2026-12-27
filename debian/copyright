@@ -100,6 +100,16 @@ Copyright:
  1991-2026 Unicode, Inc.
 License: GPL-2+ and Unicode-3.0
 
+Files: web/www/fonts/vga-8x16.woff
+Copyright:
+ 2002-2021 The DOSBox Team
+ 2020-2026 The DOSBox Staging Team
+ Henrique Peron
+ 1991-2026 Unicode, Inc.
+License: GPL-2+ and Unicode-3.0
+Comment:
+ Made from the fonts in src/video/assets by tools/gen_web_vga_font.py.
+
 Files: crates/inno/*
 Copyright:
  TiGa
@@ -233,10 +243,6 @@ Comment:
 Files: packaging/flatpak/*.metainfo.xml
 Copyright: 2026 the Rust-DOS authors
 License: CC0-1.0
-
-Files: vendor/oxideav-indeo/*
-Copyright: 2026 Karpelès Lab Inc.
-License: Expat
 
 Files: vendor/oxisynth/*
 Copyright:
