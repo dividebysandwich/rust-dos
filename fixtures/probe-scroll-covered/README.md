@@ -28,7 +28,7 @@ Built with EDGE defined it is a second program, which logs to
 `SCREDG32.TXT` or `SCREDG16.TXT`: 51 cases of a window with a child, where
 nothing can be copied, the clip misses the child, or the child is minimized
 or under the pointer, and of ScrollDC with another origin and with 3 pixels
-to 2 units. 57 more (55 in the Win16 program) have a caret in the window or
+to 2 units. 69 more (66 in the Win16 program) have a caret in the window or
 its child, a window with a DC of its own or its class's, a rectangle that
 misses the child or starts outside the client area, several children, a
 child that waits to be painted, SW_ERASE alone, and ScrollWindowEx without a
@@ -49,7 +49,7 @@ depends on it.
   3.0). `edge-win98se-86box-32.txt` and `edge-win98se-86box-16-300.txt` are
   the second program's logs. The one of the Win16 program marked for 3.10
   had the same answers as the Win32 one, but for ScrollWindow's and the last
-  two cases, and isn't kept.
+  three cases, which it doesn't have, and isn't kept.
 - **rust-dos** with the fix, at 32 bits a pixel:
   `results-rust-dos-branch-32.txt`, `-16-310.txt` and `-16-300.txt`, and
   `edge-rust-dos-branch-32.txt` and `-16-300.txt`.
@@ -86,15 +86,22 @@ depends on it.
   touches move and get no message of the move. Hidden children move and get
   WM_MOVE as well, in the children's order, and children of children don't
   get it. A child that waits to be painted takes that along.
-- The rectangle may start outside the client area: a child that is there
-  moves, and where the rectangle gets to in the client area is uncovered.
+- The rectangle may start outside the client area or the clip rectangle: a
+  child that is there moves, and where the rectangle gets to inside is
+  uncovered. ScrollDC does the same.
+- A rectangle with its left side right of its right one, or its top below
+  its bottom, is empty: nothing scrolls, and no child moves.
 - The caret isn't copied. It moves by as much as the children when they do:
   with ScrollWindow without a rectangle, and with SW_SCROLLCHILDREN if there
-  is no rectangle or the caret is in it. A caret in a child stays where it is
-  in the child.
+  is no rectangle or the caret is at least partly in it. A caret in a child
+  stays where it is in the child.
 - ScrollWindow of a window whose class has CS_OWNDC or CS_CLASSDC scrolls in
   that DC: the distance and the rectangles are in its units, from its origin,
-  and its clip region holds. The children move by the pixels that makes.
+  and its clip region holds. The children move by the pixels that makes, as
+  many to the left as to the right: at 3 pixels to 2 units, 1 unit is 2
+  pixels. Where the y axis points up, as in MM_LOENGLISH, a rectangle's top
+  is the greater number, and one with the lesser number on top is empty. A
+  class's DC that another window had is this window's afterwards.
   ScrollWindowEx goes by pixels and heeds none of that.
 - SW_ERASE without SW_INVALIDATE leaves nothing to paint.
 - ScrollWindowEx without a region, a rectangle and SW_INVALIDATE answers
@@ -123,5 +130,5 @@ these places:
   and show the desktop behind it: the first of a case's maps has other
   letters in those cells.
 - ScrollDC to the left at 3 pixels to 2 units, without a rectangle: Windows
-  rounds the right edge of the uncovered strip to 159 to 161 of 160 pixels,
-  and rust-dos to 158 to 160.
+  gives a region from 159 to 161, though the client area is 160 pixels wide,
+  and rust-dos one from 159 to 160.

@@ -2513,10 +2513,12 @@ fn scroll_bits(
     let copied = if dst.is_empty() {
         Region::new()
     } else {
-        shown
-            .and_rect(&on(&src))
-            .offset_by(by.0, by.1)
-            .and(&shown.and_rect(&on(&dst)))
+        // All of the place it goes to but what had no picture to give. A
+        // scale can round the two to different widths, and the source to
+        // a pixel past the window.
+        let missing = Region::from_rect(on(&src).intersect(&b)).diff(&shown);
+        let place = shown.and_rect(&on(&dst));
+        place.diff(&missing.offset_by(by.0, by.1))
     };
     if !copied.is_empty() {
         let args = [
@@ -2545,6 +2547,20 @@ fn scroll_bits(
     touched(&src).or(&touched(&reached)).diff(&copied)
 }
 
+/// A rectangle for `scroll_bits`, in the DC's units with left before right
+/// and top before bottom in them. The program's is in order if it is so on
+/// the screen: where the y axis points up its top is the greater number.
+/// Any other is empty (fixtures/probe-scroll-covered on Windows 98 SE).
+fn scroll_rect(dc: &gdi32::dc::Dc, r: &Rect) -> Rect {
+    let (left, top) = dc.to_device(r.left, r.top);
+    let (right, bottom) = dc.to_device(r.right, r.bottom);
+    if left < right && top < bottom {
+        r.ordered()
+    } else {
+        Rect::default()
+    }
+}
+
 /// ScrollDC(hdc, dx, dy, scroll, clip, update region, update rect): the
 /// region is in the client area's pixels, and the rectangle in the DC's
 /// units (fixtures/probe-scroll-covered on Windows 98 SE).
@@ -2552,11 +2568,11 @@ pub fn scroll_dc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[hdc, dx, dy, scroll, clip, rgn, prc] = args else {
         unreachable!()
     };
-    if gdi32::gdi(cpu).dc(hdc).is_none() {
+    let Some(dc) = gdi32::gdi(cpu).dc(hdc).cloned() else {
         return Some(FALSE);
-    }
-    let rect = (scroll != 0).then(|| Rect::read(cpu, scroll));
-    let clip = (clip != 0).then(|| Rect::read(cpu, clip));
+    };
+    let rect = (scroll != 0).then(|| scroll_rect(&dc, &Rect::read(cpu, scroll)));
+    let clip = (clip != 0).then(|| scroll_rect(&dc, &Rect::read(cpu, clip)));
     let none = Region::new();
     let uncovered = scroll_bits(cpu, hdc, dx as i32, dy as i32, rect, clip, &none);
     if rgn != 0 {
@@ -2675,13 +2691,17 @@ fn scroll(cpu: &mut Cpu, args: &[u32], plain: bool) -> Option<u32> {
             rc = Rect::new(left, top, right, bottom).ordered();
             cliprc = rc;
             if clip != 0 {
-                cliprc = cliprc.intersect(&Rect::read(cpu, clip));
+                let given = scroll_rect(&dc, &Rect::read(cpu, clip));
+                cliprc = cliprc.intersect(&given);
             }
             if rect != 0 {
-                rc = Rect::read(cpu, rect);
+                rc = scroll_rect(&dc, &Rect::read(cpu, rect));
             }
-            let (zero, there) = (dc.to_device(0, 0), dc.to_device(dx, dy));
-            by = (there.0 - zero.0, there.1 - zero.1);
+            // As many pixels to the left as to the right, and up as down.
+            let zero = dc.to_device(0, 0);
+            let there = dc.to_device(dx.saturating_abs(), dy.saturating_abs());
+            by.0 = (there.0 - zero.0) * dx.signum();
+            by.1 = (there.1 - zero.1) * dy.signum();
             rc_on = dc.rect_to_device(&rc);
             clip_on = dc.rect_to_device(&cliprc).intersect(&whole);
             simple = gdi32::dc::effective_clip(cpu, &dc).0.kind() == gdi32::region::SIMPLEREGION;
@@ -4845,6 +4865,12 @@ mod tests {
             let strip = Rect::new(30, 10, 40, 40);
             let expected = if moved { strip } else { Rect::default() };
             assert_eq!(update, expected, "{expected_version:#x}");
+            // An empty clip rectangle keeps nothing from moving either.
+            let waiting = Region::from_rect(Rect::new(60, 50, 120, 100));
+            user(&mut cpu).window_mut(hwnd).unwrap().update = waiting;
+            scroll_window(&mut cpu, &[hwnd, 20, 0, rect, 0x1020]);
+            let right = user(&mut cpu).window(hwnd).unwrap().update.bounds().right;
+            assert_eq!(right, if moved { 140 } else { 120 }, "{expected_version:#x}");
         }
     }
 

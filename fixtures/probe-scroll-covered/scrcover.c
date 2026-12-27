@@ -539,11 +539,12 @@ static void end(void)
 
 static void caret(int n)
 {
-    static const char *const names[8] = { "caret: ScrollWindow", "caret: ScrollWindow, rectangle and clip",
+    static const char *const names[10] = { "caret: ScrollWindow", "caret: ScrollWindow, rectangle and clip",
         "caret: ScrollWindowEx SW_INVALIDATE", "caret: ScrollWindowEx SW_INVALIDATE | SW_SCROLLCHILDREN",
         "caret: ScrollWindow, rectangle 100 0 160 120",
         "caret: ScrollWindowEx with children, rectangle 20 20 130 100", "caret in a child: ScrollWindow",
-        "hidden caret: ScrollWindow" };
+        "hidden caret: ScrollWindow", "caret: ScrollWindowEx with children, rectangle 100 0 160 120",
+        "caret: ScrollWindowEx with children, rectangle 61 0 160 120" };
     RECT part, clip;
     POINT p;
     HDC dc;
@@ -559,14 +560,14 @@ static void caret(int n)
     if (n != 7)
         ShowCaret(n == 6 ? child : target);
     ValidateRect(target, NULL);
-    if (n == 4)
-        SetRect(&part, 100, 0, 160, 120);
+    if (n == 4 || n >= 8)
+        SetRect(&part, n == 9 ? 61 : 100, 0, 160, 120);
     if (n == 0) a = SCROLL(target, 20, 0, NULL, NULL);
     if (n == 1) a = SCROLL(target, 20, 0, &part, &clip);
     if (n == 2) a = EX(20, 0, NULL, NULL, SW_INVALIDATE);
     if (n == 3) a = EX(20, 0, NULL, NULL, SW_INVALIDATE | SW_SCROLLCHILDREN);
     if (n == 4) a = SCROLL(target, 20, 0, &part, NULL);
-    if (n == 5) a = EX(20, 0, &part, NULL, SW_INVALIDATE | SW_SCROLLCHILDREN);
+    if (n == 5 || n >= 8) a = EX(20, 0, &part, NULL, SW_INVALIDATE | SW_SCROLLCHILDREN);
     if (n == 6 || n == 7) a = SCROLL(target, 20, 0, NULL, NULL);
     GetCaretPos(&p);
     DestroyCaret();
@@ -581,7 +582,7 @@ static void caret(int n)
 
 static void own(int n)
 {
-    static const char *const names[12] = { "own DC, 3 pixels to 2 units: ScrollWindow by 20, 0",
+    static const char *const names[17] = { "own DC, 3 pixels to 2 units: ScrollWindow by 20, 0",
         "own DC, 3 to 2: ScrollWindow by 20, 0, rectangle 20 20 60 60",
         "own DC, 3 to 2: ScrollWindowEx by 20, 0", "own DC, 3 to 2: ScrollWindowEx, rectangle 20 20 60 60",
         "own DC, origin 10 5: ScrollWindow by 20, 0, rectangle 20 20 60 60",
@@ -590,7 +591,11 @@ static void own(int n)
         "own DC, clip region 0 0 80 60: ScrollWindowEx by 20, 0",
         "own DC, 3 to 2: ScrollWindow, rectangle 20 20 60 60, clip 30 10 90 50",
         "own DC, 3 to 2: ScrollWindow by 20, 0 with a child", "class DC, 3 to 2: ScrollWindow, rectangle 20 20 60 60",
-        "own DC, 3 to 2, 60 50 120 100 invalid: ScrollWindow by 20, 0" };
+        "own DC, 3 to 2, 60 50 120 100 invalid: ScrollWindow by 20, 0",
+        "own DC, 3 to 2: ScrollWindow by -1, 0 with a child", "own DC, 3 to 2: ScrollWindow by -3, 0 with a child",
+        "own DC, MM_LOENGLISH: ScrollWindow by 0, -20 with a child",
+        "own DC, MM_LOENGLISH: ScrollWindow by 0, -20, rectangle 20 -20 60 -60",
+        "own DC, MM_LOENGLISH: ScrollWindow by 0, -20, rectangle 20 -60 60 -20" };
     RECT part, c;
     HDC dc;
     int a = 0;
@@ -598,7 +603,7 @@ static void own(int n)
     top = target = maker(n == 10 ? "SCRCLASS" : "SCROWN", WS_POPUP | WS_VISIBLE, 100, 100, WIDE, HIGH, 0);
     settle();
     pattern(target);
-    if (n == 9) {
+    if (n == 9 || (n >= 12 && n <= 14)) {
         child = make(WS_CHILD, 50, 40, 40, 40, target, 1);
         settle();
         ValidateRect(child, NULL);
@@ -608,7 +613,9 @@ static void own(int n)
     if (n == 11)
         InvalidateRect(target, &c, FALSE);
     dc = GetDC(target);
-    if (n < 4 || n >= 8) {
+    if (n >= 14)
+        SetMapMode(dc, MM_LOENGLISH);
+    else if (n < 4 || n >= 8) {
         SetMapMode(dc, MM_ANISOTROPIC);
         SetWindowExt(dc, 2, 2);
         SetViewportExt(dc, 3, 3);
@@ -625,6 +632,20 @@ static void own(int n)
     logging = wide = 1;
     if (n == 0 || n == 5 || n == 9 || n == 11) a = SCROLL(target, 20, 0, NULL, NULL);
     logging = 0;
+    if (n >= 14) {
+        POINT to[2];
+        to[0].x = to[0].y = 0;
+        to[1].x = to[1].y = 20;
+        LPtoDP(dc, to, 2);
+        wsprintf(line, "20 units are %d %d pixels", (int)(to[1].x - to[0].x), (int)(to[1].y - to[0].y));
+        put(line);
+        SetRect(&part, 20, n == 15 ? -20 : -60, 60, n == 15 ? -60 : -20);
+    }
+    logging = 1;
+    if (n == 12 || n == 13) a = SCROLL(target, n == 12 ? -1 : -3, 0, NULL, NULL);
+    if (n == 14) a = SCROLL(target, 0, -20, NULL, NULL);
+    logging = 0;
+    if (n >= 15) a = SCROLL(target, 0, -20, &part, NULL);
     if (n == 1 || n == 4 || n == 10) a = SCROLL(target, 20, 0, &part, NULL);
     if (n == 2) a = EX(20, 0, NULL, NULL, SW_INVALIDATE);
     if (n == 3) a = EX(20, 0, &part, NULL, SW_INVALIDATE);
@@ -637,7 +658,7 @@ static void own(int n)
 
 static void children(int kind, int n)
 {
-    static const char *const names[21] = { "rectangle 0 0 40 120 that misses the child, SW_SCROLLCHILDREN",
+    static const char *const names[23] = { "rectangle 0 0 40 120 that misses the child, SW_SCROLLCHILDREN",
         "rectangle -60 0 -10 120, a child at -50, SW_SCROLLCHILDREN",
         "ScrollWindow, the child's 10 10 30 30 invalid", "ScrollWindowEx with children, the child's 10 10 30 30 invalid",
         "ScrollWindowEx, the child's 10 10 30 30 invalid", "SW_ERASE alone", "SW_ERASE | SW_SCROLLCHILDREN",
@@ -647,7 +668,9 @@ static void children(int kind, int n)
         "flags 0, no region or rectangle, by 0, 0", "ScrollWindowEx, rectangle -30 0 60 120",
         "flags 0, no region or rectangle, by 20, 10, clip 10 10 100 100",
         "flags 0, no region or rectangle, by 20, 10, 60 50 120 100 invalid", "flags 0, a rectangle, by 20, 10",
-        "ScrollWindowEx, rectangle -30 0 60 120, clip 10 10 150 110" };
+        "ScrollWindowEx, rectangle -30 0 60 120, clip 10 10 150 110",
+        "ScrollWindowEx, rectangle 0 0 20 120, clip 30 0 160 120",
+        "ScrollWindowEx with children, rectangle 60 0 20 120" };
     RECT part, c;
     int a = 0, dx = 20, dy = 0;
     build(kind);
@@ -702,6 +725,11 @@ static void children(int kind, int n)
     if (n == 19) a = ScrollWindowEx(target, dx, dy = 10, NULL, NULL, NULL, &c, 0);
     if (n == 20) SetRect(&c, 10, 10, 150, 110);
     if (n == 20) a = EX(dx, dy, &part, &c, SW_INVALIDATE);
+    if (n == 21) SetRect(&part, 0, 0, 20, 120);
+    if (n == 21) SetRect(&c, 30, 0, 160, 120);
+    if (n == 21) a = EX(dx, dy, &part, &c, SW_INVALIDATE);
+    if (n == 22) SetRect(&part, 60, 0, 20, 120);
+    if (n == 22) a = EX(dx, dy, &part, NULL, SW_INVALIDATE | SW_SCROLLCHILDREN);
     if (n >= 10 && n <= 12)
         settle();
     logging = 0;
@@ -712,18 +740,25 @@ static void children(int kind, int n)
 
 static void units(int n)
 {
-    static const char *const names[5] = { "ScrollDC, 3 to 1, no rectangle, by 1", "ScrollDC, 3 to 1, no rectangle, by -1",
+    static const char *const names[7] = { "ScrollDC, 3 to 1, no rectangle, by 1", "ScrollDC, 3 to 1, no rectangle, by -1",
         "ScrollDC, 3 to 2, no rectangle, by 1", "ScrollDC, 3 to 2, no rectangle, by -1",
-        "ScrollDC, 3 to 2, no rectangle, by 2, off the screen" };
-    RECT gave, b;
+        "ScrollDC, 3 to 2, no rectangle, by 2, off the screen",
+        "ScrollDC by 20, rectangle -60 0 -10 120", "ScrollDC by 20, rectangle 0 0 20 120, clip 30 0 160 120" };
+    RECT gave, b, part, clip;
     HDC dc;
     int a;
     build(n == 4 ? OFF_SCREEN : NONE);
     dc = GetDC(target);
-    SetMapMode(dc, MM_ANISOTROPIC);
+    SetRect(&part, n == 5 ? -60 : 0, 0, n == 5 ? -10 : 20, 120);
+    SetRect(&clip, 30, 0, 160, 120);
+    if (n < 5)
+        SetMapMode(dc, MM_ANISOTROPIC);
     SetWindowExt(dc, n < 2 ? 1 : 2, n < 2 ? 1 : 2);
     SetViewportExt(dc, 3, 3);
-    a = ScrollDC(dc, n == 4 ? 2 : n & 1 ? -1 : 1, 0, NULL, NULL, given, &gave) != 0;
+    if (n >= 5)
+        a = ScrollDC(dc, 20, 0, &part, n == 6 ? &clip : NULL, given, &gave) != 0;
+    else
+        a = ScrollDC(dc, n == 4 ? 2 : n & 1 ? -1 : 1, 0, NULL, NULL, given, &gave) != 0;
     ReleaseDC(target, dc);
     GetRgnBox(given, &b);
     wsprintf(line, "== %s: %d", names[n], a);
@@ -732,6 +767,36 @@ static void units(int n)
     put(line);
     end();
 }
+
+#ifdef _WIN32
+static void shared(void)
+{
+    HWND other;
+    HDC dc;
+    RECT b;
+    cover = child = 0;
+    top = target = maker("SCRCLASS", WS_POPUP | WS_VISIBLE, 100, 100, WIDE, HIGH, 0);
+    other = maker("SCRCLASS", WS_POPUP | WS_VISIBLE, 300, 100, WIDE, HIGH, 0);
+    settle();
+    ValidateRect(target, NULL);
+    ValidateRect(other, NULL);
+    dc = GetDC(other);
+    SetMapMode(dc, MM_ANISOTROPIC);
+    SetWindowExt(dc, 2, 2);
+    SetViewportExt(dc, 3, 3);
+    ScrollWindow(target, 20, 0, NULL, NULL);
+    GetUpdateRgn(target, update, FALSE);
+    GetRgnBox(update, &b);
+    wsprintf(line, "== class DC of another window, 3 to 2: ScrollWindow by 20, 0; %s",
+        WindowFromDC(dc) == other ? (LPSTR)"the DC stays the other's" :
+        WindowFromDC(dc) == target ? (LPSTR)"the DC is this one's" : (LPSTR)"the DC is of no window");
+    box(line + lstrlen(line), "to paint", &b);
+    put(line);
+    SetMapMode(dc, MM_TEXT);
+    DestroyWindow(other);
+    end();
+}
+#endif
 
 static void all(void)
 {
@@ -742,17 +807,18 @@ static void all(void)
         if (n < 13)
             edge(CHILD_NC, n, 0, -20);
     }
-    for (n = 0; n < 8; n++) caret(n);
-    for (n = 0; n < 12; n++) own(n);
-    for (n = 0; n < 21; n++) {
+    for (n = 0; n < 10; n++) caret(n);
+    for (n = 0; n < 17; n++) own(n);
+    for (n = 0; n < 23; n++) {
         children(CHILD_NC, n);
         if (n < 7)
             children(CHILD, n);
     }
     children(POPUP, 13);
     children(POPUP, 14);
-    for (n = 0; n < 5; n++) units(n);
+    for (n = 0; n < 7; n++) units(n);
 #ifdef _WIN32
+    shared();
     SetLastError(0x1234);
     n = ScrollWindow((HWND)0x7770, 20, 0, NULL, NULL);
     wsprintf(line, "== no window: ScrollWindow %d, error %lu", n, GetLastError());

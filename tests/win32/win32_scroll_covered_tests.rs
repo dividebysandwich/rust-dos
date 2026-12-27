@@ -182,9 +182,9 @@ impl Guest {
 
     /// ScrollWindowEx by `by` with the rectangle at RECT, or without one.
     fn scroll_ex(&mut self, by: [i32; 2], rect: Arg, flags: i32) {
-        let [dx, dy] = by.map(N);
+        let [across, down] = by.map(N);
         let (top, none) = (Var(TOP), N(0));
-        let args = [top, dx, dy, rect, none, none, none, N(flags)];
+        let args = [top, across, down, rect, none, none, none, N(flags)];
         self.call("ScrollWindowEx", &args);
     }
 
@@ -395,7 +395,8 @@ fn the_caret_moves_with_the_children_and_is_not_copied() {
 
 /// ScrollWindow of a window with a DC of its own scrolls in that DC's
 /// units: by 20 at 3 pixels to 2 units is 30 pixels, for the child too.
-/// ScrollWindowEx scrolls it by pixels.
+/// ScrollWindowEx scrolls it by pixels. By -1 it is 2 pixels to the left.
+/// With the y axis up, a rectangle's top is the greater number.
 #[test]
 fn scroll_window_uses_the_windows_own_dc() {
     const CS_OWNDC: u32 = 0x20;
@@ -417,12 +418,24 @@ fn scroll_window_uses_the_windows_own_dc() {
         left(g, 2, 80);
         g.scroll_ex([20, 0], N(0), SW_SCROLLCHILDREN);
         left(g, 3, 100);
+        g.scroll(-1);
+        left(g, 4, 98);
+        g.call("ValidateRect", &[Var(TOP), N(0)]);
+        g.call("SetViewportExtEx", &[Var(TOP_DC), N(3), N(-3), N(0)]);
+        for (bit, y) in [(5, [-60, -20]), (6, [-20, -60])] {
+            g.rect([20, y[0], 60, y[1]]);
+            let args = [Var(TOP), N(20), N(0), At(RECT), N(0)];
+            g.call("ScrollWindow", &args);
+            g.call("GetUpdateRect", &[Var(TOP), N(0), N(0)]);
+            g.check(bit, (bit == 6) as u32);
+        }
+        g.call("SetViewportExtEx", &[Var(TOP_DC), N(3), N(3), N(0)]);
         // Its units are still those the program gave it.
         g.call("SetPixel", &[Var(TOP_DC), N(10), N(10), N(RED as i32)]);
         g.call("SetMapMode", &[Var(TOP_DC), N(1)]);
-        g.pixel(4, 15, 15, RED);
+        g.pixel(7, 15, 15, RED);
     });
-    assert_eq!(bits, 0b1_1111, "{bits:#07b}");
+    assert_eq!(bits, 0xFF, "{bits:#010b}");
 }
 
 /// A rectangle that starts outside the client area moves the child there
@@ -444,12 +457,19 @@ fn a_rectangle_outside_the_client_area_scrolls_into_it() {
         g.call("GetWindowRect", &[Var(OTHER), At(RECT)]);
         g.a.mov(eax, g.var(RECT)).unwrap();
         g.check(2, -30_i32 as u32);
+        // One with its sides the wrong way round is empty.
+        g.rect([10, 0, -40, 100]);
+        g.scroll_ex([20, 0], At(RECT), SW_SCROLLCHILDREN);
+        g.check(5, 1);
+        g.call("GetWindowRect", &[Var(OTHER), At(RECT)]);
+        g.a.mov(eax, g.var(RECT)).unwrap();
+        g.check(6, -30_i32 as u32);
         g.scroll_ex([20, 10], N(0), 0);
         g.check(3, 2);
         g.scroll_ex([20, 10], N(0), SW_INVALIDATE);
         g.check(4, 3);
     });
-    assert_eq!(bits, 0b1_1111, "{bits:#07b}");
+    assert_eq!(bits, 0x7F, "{bits:#09b}");
 }
 
 /// What waits to be painted, 50 to 100 across, isn't copied, and where it
