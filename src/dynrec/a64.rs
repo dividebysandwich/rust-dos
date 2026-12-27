@@ -4690,13 +4690,13 @@ impl Gen<'_> {
     /// X6 = the TLB's entry for the page of the linear address in W`addr`,
     /// in the set of the privilege level. W3 is changed.
     fn tlb_entry(&mut self, addr: u8) {
+        const BITS: u32 = layout::TLB_SET.trailing_zeros();
         let set = self.tlb_set();
         dynasm!(self.ops
             ; .arch aarch64
-            ; lsr w3, W(addr), 12 - TLB_ENTRY_SHIFT
+            ; ubfx w3, W(addr), 12, BITS
             ; ldr x6, [x20, set]
-            ; and w3, w3, TLB_INDEX
-            ; add x6, x6, x3
+            ; add x6, x6, x3, lsl TLB_ENTRY_SHIFT
         );
     }
 
