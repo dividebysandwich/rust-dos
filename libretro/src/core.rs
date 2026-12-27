@@ -1137,8 +1137,8 @@ impl Core {
         let plays = [0, 1].map(|port| self.pad_play(port));
         let game = self.m.game.as_ref().and_then(|g| g.pad.as_ref());
         let analog_mouse = self.m.options.analog_mouse() && !self.m.options.direct_touch();
-        for port in 0..2 {
-            let wanted = match (plays[port], port, game) {
+        for (port, &play) in plays.iter().enumerate() {
+            let wanted = match (play, port, game) {
                 (PadPlay::None | PadPlay::Joystick, _, _) => None,
                 (PadPlay::Mapping, 0, Some(mapping)) => Some(mapping),
                 _ => Some(&self.keyboard_pads[(port == 0 && analog_mouse) as usize]),
@@ -1152,8 +1152,7 @@ impl Core {
         }
         self.wheel_view = None;
         let mut osk_kept = false;
-        for port in 0..2 {
-            let play = plays[port];
+        for (port, &play) in plays.iter().enumerate() {
             let has_joystick = matches!(play, PadPlay::Joystick | PadPlay::Either);
             let buttons = (0..16).filter(|&id| cb.input(port as u32, RETRO_DEVICE_JOYPAD, 0, id) != 0).fold(0u16, |b, id| b | 1 << id);
             let before = std::mem::replace(&mut self.pads[port], buttons);
