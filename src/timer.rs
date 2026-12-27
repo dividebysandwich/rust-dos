@@ -889,9 +889,9 @@ pub struct Pacer {
     /// Of `lost_ns`, what was lag rather than a stall, which `Auto` goes by.
     backlog: Backlog,
     /// The time the last frame spent blocked in the host's file reads that
-    /// `Auto` left out of it (`leave_out_blocked`), until the next batch
-    /// catches it up or drops it: part of how far behind the wall clock
-    /// the frame left the machine, but neither lag nor time lost.
+    /// `Auto` or `max` left out of it (`leave_out_blocked`), until the next
+    /// batch catches it up or drops it: part of how far behind the wall
+    /// clock the frame left the machine, but neither lag nor time lost.
     blocked: Duration,
     /// The emulated time the program lost to `SoundGuard`, less the time
     /// the host has had to spare since (`unwatch_sound`).
@@ -1369,6 +1369,7 @@ impl Pacer {
         self.auto.set_programs(cpu.programs.started + cpu.programs.ended);
         self.auto.set_code386(if cpu.bus.boot.is_none() { cpu.code386 } else { 0 });
         let left = self.leave_out_blocked(cpu, exec);
+        let left_out = exec - left;
         // What the idle skip's watching cost (`Observe::take_watched`) is
         // work of the frame's own, as the rest of `overhead` is: counted
         // per instruction, the proofs that come with each timer event would
@@ -1462,9 +1463,12 @@ impl Pacer {
         // between them, and Escape freed the surface in the middle of one.
         // A busy program's loop of calls (#1052's) still counts per
         // instruction. Only `max` has the functions timed, from the frame
-        // after it is set.
+        // after it is set. What they were blocked in the host's file reads
+        // is out of `exec` already (`leave_out_blocked`), but for calls made
+        // while watching, which aren't in their time.
         let timing = matches!(self.speed, CpuSpeed::Max).then_some(Duration::ZERO);
         let service = std::mem::replace(&mut cpu.bus.service_time, timing).unwrap_or_default();
+        let service = service.saturating_sub(left_out.saturating_sub(blocked_watching));
         let (exec, overhead) = match self.speed {
             CpuSpeed::Max => {
                 let own = service.min(exec).mul_f64(1.0 - share);
@@ -1486,17 +1490,19 @@ impl Pacer {
         next
     }
 
-    /// At `Auto`, the frame's instruction time `exec` without the host's
-    /// time blocked in its own file reads and opens (`hostio`), where that
-    /// was `HOST_BLOCKED_LEAST` or more. A read of a file the host doesn't
-    /// have in its cache can take seconds, inside the frame of the
-    /// instruction that called for it. Counted in, it says the host ran
+    /// At `Auto` and `max`, the frame's instruction time `exec` without the
+    /// host's time blocked in its own file reads and opens (`hostio`),
+    /// where that was `HOST_BLOCKED_LEAST` or more. A read of a file the
+    /// host doesn't have in its cache can take seconds, inside the frame of
+    /// the instruction that called for it. Counted in, it says the host ran
     /// the instructions that much slower: with The Sims 2's files not in
     /// the host's cache (a spinning disk), the frames of its lot's load,
     /// which reads them through `ReadFile`, took the estimate from 352,000
     /// to 8,316 and the speed to 20,000, where most of the load stayed
-    /// (#3292). The time is the disk's, as it is on a real PC, whose
-    /// processor is no slower while the program waits for its data.
+    /// (#3292). At `max`, two such frames in a row would take the speed
+    /// straight down (`Follow`). The time is the disk's, as it is on a real
+    /// PC, whose processor is no slower while the program waits for its
+    /// data.
     ///
     /// The time isn't lag either (`blocked`): the frame's lag leaves it
     /// out, and a backlog past `MAX_LAG` that the next batch drops doesn't
@@ -1511,7 +1517,7 @@ impl Pacer {
     /// are counted in `Bus::host_blocked`.
     fn leave_out_blocked(&mut self, cpu: &mut crate::cpu::Cpu, exec: Duration) -> Duration {
         let blocked = crate::hostio::take();
-        if !self.speed.is_auto() || blocked < HOST_BLOCKED_LEAST {
+        if matches!(self.speed, CpuSpeed::Fixed(_)) || blocked < HOST_BLOCKED_LEAST {
             return exec;
         }
         let kept = blocked.min(exec);
@@ -2195,11 +2201,11 @@ impl HostEstimate {
 }
 
 /// The least time blocked in the host's file reads in a frame that `Auto`
-/// leaves out of the host's speed (`Pacer::leave_out_blocked`). Chosen: a
-/// quarter of a frame at 60 Hz. Reads from the host's cache don't count
-/// at all (`hostio::timed`), however many a frame makes, so a game that
-/// reads its data as it plays, from files the host has, never comes near
-/// it; a read from a spinning disk that has to seek takes about 10 ms.
+/// and `max` leave out of the host's speed (`Pacer::leave_out_blocked`).
+/// Chosen: a quarter of a frame at 60 Hz. Reads from the host's cache don't
+/// count at all (`hostio::timed`), however many a frame makes, so a game
+/// that reads its data as it plays, from files the host has, never comes
+/// near it; a read from a spinning disk that has to seek takes about 10 ms.
 const HOST_BLOCKED_LEAST: Duration = Duration::from_millis(4);
 
 /// The share of the way to a sample of the host's speed that `Auto`'s
@@ -4294,25 +4300,39 @@ mod tests {
 
     /// The speeds after each frame at `max`, from 800,000, of a program
     /// that keeps the processor busy on a host that has room for `host(n)`
-    /// instructions a ms in frame n.
-    fn speeds_at_max(frames: u32, host: impl Fn(u32) -> f64) -> Vec<u32> {
+    /// instructions a ms in frame n, and stalls for `stall(n)` in it.
+    fn speeds_at_max(
+        frames: u32,
+        host: impl Fn(u32) -> f64,
+        stall: impl Fn(u32) -> Duration,
+    ) -> Vec<u32> {
         let mut cpu = crate::cpu::Cpu::new(std::path::PathBuf::from("."));
         cpu.pm_latched = true;
         let mut pacer = Pacer::new(CpuSpeed::Max, None, Instant::now());
         cpu.bus.clock.set_cycles_per_ms(800_000);
+        crate::hostio::take();
         (0..frames)
             .map(|frame| {
                 let speed = cpu.bus.clock.cycles_per_ms();
                 let ran = (speed as f64 * FRAME.as_secs_f64() * 1000.0) as u64;
                 let ns = ran as f64 * 1e6 * MAX_BUSY_SHARE / host(frame);
                 cpu.bus.clock.icount += ran;
-                let exec = Duration::from_nanos(ns as u64);
+                let exec = Duration::from_nanos(ns as u64) + stall(frame);
                 if let Some(next) = pacer.end_cpu_frame(&mut cpu, ran, exec, Duration::ZERO) {
                     cpu.bus.clock.set_cycles_per_ms(next);
                 }
                 cpu.bus.clock.cycles_per_ms()
             })
             .collect()
+    }
+
+    /// Stalls of 100 ms for `speeds_at_max`, in the frames from 10 to 19.
+    fn ten_stalls(frame: u32) -> Duration {
+        if (10..20).contains(&frame) {
+            Duration::from_millis(100)
+        } else {
+            Duration::ZERO
+        }
     }
 
     /// World Hockey '95's sound broke up while `max` came down by a tenth a
@@ -4328,7 +4348,7 @@ mod tests {
                 800_000.0
             }
         };
-        let speeds = speeds_at_max(120, scene);
+        let speeds = speeds_at_max(120, scene, |_| Duration::ZERO);
         assert!(near(speeds[9], 800_000.0), "{speeds:?}");
         assert!(near(speeds[11], 100_000.0), "{speeds:?}");
         assert!(near(speeds[99], 100_000.0), "{speeds:?}");
@@ -4342,10 +4362,48 @@ mod tests {
     #[test]
     fn one_slow_frame_does_not_take_max_far_down() {
         let host = |frame| if frame == 10 { 80_000.0 } else { 800_000.0 };
-        let speeds = speeds_at_max(30, host);
+        let speeds = speeds_at_max(30, host, |_| Duration::ZERO);
         let least = *speeds.iter().min().unwrap();
         assert!(least >= 719_000, "{speeds:?}");
         assert!(speeds[11..].iter().all(|&s| s > 780_000), "{speeds:?}");
+    }
+
+    /// Time blocked in the host's file reads, as when a program loads from
+    /// files the host doesn't have in its cache, says nothing of the host's
+    /// speed at the program's instructions, and leaves `max` where it is.
+    #[test]
+    fn frames_blocked_in_the_hosts_file_reads_leave_max() {
+        let read = |frame| {
+            let blocked = ten_stalls(frame);
+            crate::hostio::add(blocked);
+            blocked
+        };
+        let speeds = speeds_at_max(30, |_| 800_000.0, read);
+        assert!(speeds.iter().all(|&s| s > 780_000), "{speeds:?}");
+    }
+
+    /// A waiting program's read in a function of the built-in Windows is
+    /// left out of the function's time as well: taken off the instructions'
+    /// time again, it left none, and nothing measured the host.
+    #[test]
+    fn a_functions_blocked_read_is_left_out_once() {
+        let ms = Duration::from_millis;
+        let (mut cpu, mut pacer) = at_max();
+        crate::hostio::take();
+        for _ in 0..100 {
+            cpu.bus.clock.icount += 400_000;
+            cpu.bus.clock.idle += 300_000;
+            if let Some(total) = &mut cpu.bus.service_time {
+                *total += ms(20);
+            }
+            crate::hostio::add(ms(20));
+            if let Some(next) = pacer.end_cpu_frame(&mut cpu, 100_000, ms(25), ms(1)) {
+                cpu.bus.clock.set_cycles_per_ms(next);
+            }
+        }
+        // 100,000 instructions in 5 ms, in 13.17 ms of each 16.67.
+        let speed = cpu.bus.clock.cycles_per_ms() as f64;
+        assert!((speed / 15_800.0 - 1.0).abs() < 0.02, "{speed}");
     }
 
     #[test]

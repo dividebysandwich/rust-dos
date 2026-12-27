@@ -683,7 +683,7 @@ impl DebugHub {
             "emulated_mips": (st.emulated_mips * 100.0).round() / 100.0,
             "decode_cache_hit_rate": (st.cache_hit_rate * 10000.0).round() / 10000.0,
             // Frames whose time blocked in the host's file reads and opens
-            // `cycles=auto` left out of its estimate of the host, and that
+            // `cycles=auto` or `max` left out of the host's speed, and that
             // time in ms, since start (`Pacer::leave_out_blocked`).
             "host_blocked": {
                 "frames": cpu.bus.host_blocked.frames,

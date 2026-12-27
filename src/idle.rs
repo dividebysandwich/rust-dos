@@ -647,8 +647,8 @@ impl Observe {
     /// rather than with the instructions a frame runs: the host speed
     /// estimate counts it as a frame's fixed work (`Pacer::end_cpu_frame`).
     /// The third is what of that time the host spent blocked in its file
-    /// reads (`hostio`), which `Auto` may have left out of the frame's time
-    /// already (`Pacer::leave_out_blocked`).
+    /// reads (`hostio`), which `Auto` or `max` may have left out of the
+    /// frame's time already (`Pacer::leave_out_blocked`).
     pub fn take_watched(&mut self) -> (std::time::Duration, u64, std::time::Duration) {
         std::mem::take(&mut self.watched)
     }
