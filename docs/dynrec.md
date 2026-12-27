@@ -240,7 +240,8 @@ Other exactness rules:
   access), and at every exit. The code keeps no count of the executed
   instructions: the instruction count goes up by as many, but for what
   `Clock::stalled` has too and what a handler lets pass. The execution
-  loop and `jit_fallback` work it out from that (`JitCtx::executed`).
+  loop, `jit_fallback` and `win32_call` work it out from that
+  (`JitCtx::executed`).
 - **Faults.** An instruction that faults is undone as the interpreter
   undoes it: every instruction checks what can fault before it changes
   anything, and ESP is restored. It leaves the block with its index. The
