@@ -537,7 +537,7 @@ fn a_mouse_plays_a_game_that_is_tapped() {
     let seen = || {
         let ram = retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM) as *const u8;
         // SAFETY: the machine's memory is a megabyte and more.
-        let at = |i| unsafe { *ram.add(0x4F0 + i) };
+        let at = |i: usize| unsafe { *ram.add(0x4F0 + i) };
         (at(0), u16::from_le_bytes([at(2), at(3)]))
     };
     let moves = || {
