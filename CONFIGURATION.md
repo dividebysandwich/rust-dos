@@ -2187,11 +2187,12 @@ order.
   A speed the host falls behind at is left for a lower one, and the limit
   that sets rises again while the host keeps up. A real-mode program's
   frames get no more than its `cpu` ran: 52800 on a 486 (a 486DX2-66) and
-  16000 on a 386, and 320000 on a Pentium. At more, a game that counts the
-  timer ticks each pass of its main loop takes can count none, and Ultimate
-  Domain then divides by zero. The later models run more than hosts do, and
-  have no such limit. A fixed speed or `max` runs at what it says, past that
-  too, and the log says once when it does in real mode.
+  16000 on a 386. At more, a game that counts the timer ticks each pass of
+  its main loop takes can count none, and Ultimate Domain then divides by
+  zero. The Pentium and later models ran far more and have no such limit,
+  but one that wasn't written for a 386 gets no more than 200000 there. A
+  fixed speed or `max` runs at what it says, past that too, and the log says
+  once when it does in real mode.
 
   A real-mode program with no frames to go by (most games of the 1980s,
   which update the screen piecemeal) runs at 3000, about a 286, as in

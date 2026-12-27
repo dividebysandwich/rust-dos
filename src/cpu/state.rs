@@ -113,5 +113,7 @@ impl Cpu {
         self.decode_cache = crate::instr_cache::InstrCache::new(16);
         self.seg_loads = [super::seg::SegLoad::NONE; super::seg::SEG_LOADS];
         self.dynrec.flush();
+        // Counted again as the program's code is decoded.
+        self.code386 = 0;
     }
 }

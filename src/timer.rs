@@ -1279,8 +1279,9 @@ impl Pacer {
         self.auto.set_protected_least(cpu.model.auto_least());
         self.auto.set_real_most(cpu.model.auto_real_most());
         self.auto.set_recompiled(cpu.dynamic_active());
+        let code386 = if cpu.bus.boot.is_none() { cpu.code386 } else { 0 };
         // With `core=dynamic` the user has asked for the recompiler's speed.
-        let old = !cpu.pm_latched && cpu.code386 < CODE386;
+        let old = !cpu.pm_latched && code386 < CODE386;
         self.max_most = if old && cpu.core == CoreMode::Auto && cpu.dynamic_active() {
             REAL_HOST_MOST
         } else {
@@ -1289,7 +1290,7 @@ impl Pacer {
         self.auto.set_idles(cpu.os_idles || cpu.bus.win32.active());
         self.auto.set_dpmi_client(cpu.bus.dpmi.active() && !cpu.bus.win32.active());
         self.auto.set_programs(cpu.programs.started + cpu.programs.ended);
-        self.auto.set_code386(if cpu.bus.boot.is_none() { cpu.code386 } else { 0 });
+        self.auto.set_code386(code386);
         let left = self.leave_out_blocked(cpu, exec);
         // What the idle skip's watching cost (`Observe::take_watched`) is
         // work of the frame's own, as the rest of `overhead` is: counted
@@ -3504,9 +3505,10 @@ mod tests {
     /// has.
     #[test]
     fn max_keeps_old_programs_to_what_the_interpreter_ran() {
-        let settled = |core, protected, code386| {
+        let settled = |core, protected, code386, booted: bool| {
             let mut cpu = crate::cpu::Cpu::new(std::path::PathBuf::from("."));
             (cpu.core, cpu.pm_latched, cpu.code386) = (core, protected, code386);
+            cpu.bus.boot = booted.then(Default::default);
             let mut pacer = Pacer::new(CpuSpeed::Max, None, Instant::now());
             cpu.bus.clock.set_cycles_per_ms(20_000);
             for _ in 0..1000 {
@@ -3521,12 +3523,14 @@ mod tests {
             cpu.bus.clock.cycles_per_ms()
         };
         if crate::dynrec::usable() {
-            assert_eq!(settled(CoreMode::Auto, false, 0), REAL_HOST_MOST);
+            assert_eq!(settled(CoreMode::Auto, false, 0, false), REAL_HOST_MOST);
+            // A booted DOS's count is of every program since the boot.
+            assert_eq!(settled(CoreMode::Auto, false, CODE386, true), REAL_HOST_MOST);
         }
-        assert!(settled(CoreMode::Auto, true, 0) > 800_000);
-        assert!(settled(CoreMode::Auto, false, CODE386) > 800_000);
-        assert!(settled(CoreMode::Dynamic, false, 0) > 800_000);
-        assert!(settled(CoreMode::Normal, false, 0) > 800_000);
+        assert!(settled(CoreMode::Auto, true, 0, false) > 800_000);
+        assert!(settled(CoreMode::Auto, false, CODE386, false) > 800_000);
+        assert!(settled(CoreMode::Dynamic, false, 0, false) > 800_000);
+        assert!(settled(CoreMode::Normal, false, 0, false) > 800_000);
     }
 
     /// A program that waits for most of each frame and spends the time it

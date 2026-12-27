@@ -2,7 +2,7 @@
 //! the recompiler side by side (tests/dyndiff), which must agree after
 //! every batch: code that rewrites the block it is in, faults in the
 //! middle of a block, interrupt shadows, the timer deadline, a full code
-//! memory, and `core=auto`'s switching.
+//! memory, and `core=auto` in real mode.
 
 use crate::dyndiff;
 use crate::pmrig;
@@ -2749,6 +2749,16 @@ fn a_full_code_memory_starts_over() {
     if AVAILABLE {
         assert!(stats.flushes > 0, "{:?}", stats);
     }
+}
+
+#[test]
+fn the_shell_starts_over_in_real_mode_after_a_protected_mode_program() {
+    let mut rig = Rig::new();
+    rig.load(CODE, &asm32(CODE, |a| a.hlt()));
+    rig.enter_pm();
+    assert!(rig.cpu.pm_latched);
+    rig.cpu.load_shell();
+    assert!(!rig.cpu.pm_latched, "`cycles` treats what runs next as a real-mode program");
 }
 
 #[test]
