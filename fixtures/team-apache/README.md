@@ -76,3 +76,94 @@ The branch of #5439 at 9aadc8376, setup `voodoo3-sw`.
 | Wait | Event | Emulated time (ns) | Instructions | Waited (ms) |
 |---|---|---|---|---|
 | film | wait_mode | 8410000000 | 2111013 | 229 |
+
+## Scene: mission
+
+    python fixtures/run.py fixtures/team-apache/mission.plan.json \
+        --setup voodoo3-gl --exe RUST-DOS --work WORK --name NAME \
+        --arg game=DIR --arg disc=FILE
+
+`DIR` is the same C: drive after two steps in the game: 800x600 picked in
+its options, and a campaign started and saved as `save1`. Its list is
+`mission.files.json`.
+
+- **What it runs:** the start of `crash`, up to the main menu. Clicks load
+  the saved campaign, skip to its next mission with the clock in the
+  commander's quarters, and drag two helicopters and their crews into the
+  duty roster in the operations room. The clock then goes to the mission's
+  start, and the runway in the camp flies it. The mission loads from
+  `film`+113 s to about `film`+146 s. The last two stops are in the
+  cockpit on the ground.
+- **What it reaches:** at 800x600, the game's shapes end at 799.75 and
+  599.75. While the mission loads, the game writes its whole loading
+  picture through Glide's frame buffer locks about 30 times a second.
+- **What to look at:** the last column and row of the last two shots.
+  They go on from the picture beside them. Main at cf7102832 mixes them
+  with the loading picture (#5463).
+- **Limits:** the clicks come at fixed times, and nothing is flown.
+
+### Results
+
+The branches of #5463 and #5464 together, setup `voodoo3-gl` at the
+default `voodoo_scale=2`, on an NVIDIA GPU. The pictures in the cockpit
+depend on the GPU.
+
+| Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers |
+|---|---|---|---|---|
+| 8000 | 8000000005 | 72076 | `260240905b40d2154de93839d5c073ce` | `e5346651d162c5c40f33f2495f9e6d08` |
+| film+8000 | 16210000000 | 1600122206 | `b5f8cd431df1df8e221a7d1aeadd8f59` | `e5346651d162c5c40f33f2495f9e6d08` |
+| film+11000 | 19210000000 | 2199087349 | `8f1879a0bee6fa6d97ab93110394eb3e` | `e5346651d162c5c40f33f2495f9e6d08` |
+| film+14000 | 22210000000 | 2797949768 | `06fbe4f190545cae45fc4ea357582dc3` | `e5346651d162c5c40f33f2495f9e6d08` |
+| film+24000 | 32210000000 | 4796947249 | `d610849541f1ad21b5ffd6521073aae9` | `e5346651d162c5c40f33f2495f9e6d08` |
+| film+28000 | 36210000000 | 5596883699 | `cec15223f2e2042eaada1bccdef42e60` | `e5346651d162c5c40f33f2495f9e6d08` |
+| film+33000 | 41210000000 | 6596330978 | `d64631636e5d31123c8a416d3886a403` | `e5346651d162c5c40f33f2495f9e6d08` |
+| film+41000 | 49210000000 | 8193464114 | `03abf5cd1f4c335de4aebd75ab5f7117` | `e5346651d162c5c40f33f2495f9e6d08` |
+| film+47000 | 55210000000 | 9391746778 | `f26d9b6959dacbb8f3fac1ab8605f4e0` | `e5346651d162c5c40f33f2495f9e6d08` |
+| film+51000 | 59210000000 | 10189981149 | `242afca5612f81c7f142b05488918afa` | `e5346651d162c5c40f33f2495f9e6d08` |
+| film+59000 | 67210000000 | 11788153619 | `10b37ccc7fbad5d9861ba64b60105996` | `e5346651d162c5c40f33f2495f9e6d08` |
+| film+62000 | 70210000000 | 12387338678 | none | `e5346651d162c5c40f33f2495f9e6d08` |
+| film+67000 | 75210000000 | 13385779713 | none | `e5346651d162c5c40f33f2495f9e6d08` |
+| film+73000 | 81210000000 | 14583738909 | `db4dd92fd4470d019019e0fa46912863` | `e5346651d162c5c40f33f2495f9e6d08` |
+| film+78000 | 86210000000 | 15582098147 | none | `e5346651d162c5c40f33f2495f9e6d08` |
+| film+78400 | 86610000000 | 15662010097 | none | `e5346651d162c5c40f33f2495f9e6d08` |
+| film+78800 | 87010000000 | 15741917354 | none | `e5346651d162c5c40f33f2495f9e6d08` |
+| film+79200 | 87410000000 | 15821825202 | none | `e5346651d162c5c40f33f2495f9e6d08` |
+| film+79600 | 87810000000 | 15901733050 | none | `e5346651d162c5c40f33f2495f9e6d08` |
+| film+80000 | 88210000000 | 15981638847 | none | `e5346651d162c5c40f33f2495f9e6d08` |
+| film+80400 | 88610000000 | 16061547418 | none | `e5346651d162c5c40f33f2495f9e6d08` |
+| film+80800 | 89010000000 | 16141456580 | none | `e5346651d162c5c40f33f2495f9e6d08` |
+| film+81200 | 89410000000 | 16221365742 | none | `e5346651d162c5c40f33f2495f9e6d08` |
+| film+81600 | 89810000000 | 16301273074 | none | `e5346651d162c5c40f33f2495f9e6d08` |
+| film+82000 | 90210000000 | 16381181807 | none | `e5346651d162c5c40f33f2495f9e6d08` |
+| film+82400 | 90610000000 | 16461090969 | none | `e5346651d162c5c40f33f2495f9e6d08` |
+| film+82800 | 91010000000 | 16541000131 | none | `e5346651d162c5c40f33f2495f9e6d08` |
+| film+83200 | 91410000000 | 16620907463 | none | `e5346651d162c5c40f33f2495f9e6d08` |
+| film+83600 | 91810000000 | 16700814882 | none | `e5346651d162c5c40f33f2495f9e6d08` |
+| film+84000 | 92210000000 | 16780722730 | none | `e5346651d162c5c40f33f2495f9e6d08` |
+| film+84400 | 92610000000 | 16860630428 | none | `e5346651d162c5c40f33f2495f9e6d08` |
+| film+84800 | 93010000000 | 16940536225 | none | `e5346651d162c5c40f33f2495f9e6d08` |
+| film+85200 | 93410000000 | 17020444958 | none | `e5346651d162c5c40f33f2495f9e6d08` |
+| film+85600 | 93810000000 | 17100354120 | none | `e5346651d162c5c40f33f2495f9e6d08` |
+| film+86000 | 94210000000 | 17180263132 | none | `e5346651d162c5c40f33f2495f9e6d08` |
+| film+86400 | 94610000000 | 17260170614 | none | `e5346651d162c5c40f33f2495f9e6d08` |
+| film+86800 | 95010000000 | 17340079347 | none | `e5346651d162c5c40f33f2495f9e6d08` |
+| film+87200 | 95410000000 | 17419988359 | none | `e5346651d162c5c40f33f2495f9e6d08` |
+| film+87600 | 95810000000 | 17499897521 | none | `e5346651d162c5c40f33f2495f9e6d08` |
+| film+88600 | 96810000000 | 17699672853 | `1962bbf591a60c59b2715e86c801a0d7` | `e5346651d162c5c40f33f2495f9e6d08` |
+| film+92600 | 100810000000 | 18498081392 | none | `e5346651d162c5c40f33f2495f9e6d08` |
+| film+96600 | 104810000000 | 19296297360 | none | `e5346651d162c5c40f33f2495f9e6d08` |
+| film+104600 | 112810000000 | 20894473734 | `871c149d1115bd5d2403faf3fc729027` | `e5346651d162c5c40f33f2495f9e6d08` |
+| film+107600 | 115810000000 | 21493660837 | none | `e5346651d162c5c40f33f2495f9e6d08` |
+| film+112600 | 120810000000 | 22492082904 | `3d921f4948030b60b6075c48d39cdd06` | `e5346651d162c5c40f33f2495f9e6d08` |
+| film+117600 | 125810000000 | 23489186784 | `a7cdef2986701a81945d22533a120b26` | `e5346651d162c5c40f33f2495f9e6d08` |
+| film+122600 | 130810000000 | 24488980000 | `3ae47d660d4905c53df06849701f2567` | `e5346651d162c5c40f33f2495f9e6d08` |
+| film+127600 | 135810000000 | 25488813181 | `1b482ef441280a7c65f57b3ee7cd9e65` | `e5346651d162c5c40f33f2495f9e6d08` |
+| film+132600 | 140810000000 | 26488757064 | `132c0902deabadd0e538c9eca4be467a` | `e5346651d162c5c40f33f2495f9e6d08` |
+| film+137600 | 145810000000 | 27488712955 | `ee331723d7eeb09a76039a24c0d57239` | `e5346651d162c5c40f33f2495f9e6d08` |
+| film+142600 | 150810000000 | 28485230781 | `1cc6354c98d6697b008ed6dfbd74d0fc` | `e5346651d162c5c40f33f2495f9e6d08` |
+| film+147600 | 155810609700 | 29352134231 | `3f242ab5d70a309c331043ac4108c849` | `f88042196e71d7fddb0bb512671e647e` |
+| film+152600 | 160810000000 | 30065811705 | `ee962309a803fc299a64b6fe604a52a6` | `9c1437066f0d9a19b045466439ba77ab` |
+
+| Wait | Event | Emulated time (ns) | Instructions | Waited (ms) |
+|---|---|---|---|---|
+| film | wait_mode | 8210000000 | 2298240 | 29 |
