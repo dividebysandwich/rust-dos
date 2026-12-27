@@ -232,7 +232,8 @@ fn a_handler_runs_translated(test: &str, apart: bool, passes: u32, ticks: u32) -
     let skipped = stats.skipped as f64 / a.executed as f64;
     if rust_dos::dynrec::AVAILABLE && passes > 1000 {
         let interpreted = b.executed - b.dynrec.stats().executed;
-        assert!(interpreted < b.executed / 4, "{interpreted} of {} interpreted: {stats:?}", b.executed);
+        let of = b.executed;
+        assert!(interpreted < of / 4, "{interpreted} of {of} interpreted: {stats:?}");
     }
     skipped
 }
