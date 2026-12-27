@@ -507,8 +507,7 @@ fn function(cpu: &mut Cpu, ctx: &mut Context) -> Result<(), u16> {
             let blocks = &mut cpu.bus.win32.win16.dpmi_blocks;
             let i = blocks.iter().position(|&b| b == handle).ok_or(ax)?;
             blocks.remove(i);
-            let pid = cpu.bus.win32.win16.pid;
-            super::with_win16(cpu, pid, |p, bus| p.memory.release_region(bus, handle));
+            release_block(cpu, handle);
         }
         0x0503 => {
             let (size, handle) = (pair(ctx, EBX, ECX), pair(ctx, ESI, EDI));
@@ -564,6 +563,14 @@ fn alloc_block(cpu: &mut Cpu, size: u32) -> Option<u32> {
     .flatten()
 }
 
+/// Give the memory of the block at `base` back. The processor forgets where
+/// its pages were: the next block can be at the same address, in others.
+fn release_block(cpu: &mut Cpu, base: u32) {
+    let pid = cpu.bus.win32.win16.pid;
+    super::with_win16(cpu, pid, |p, bus| p.memory.release_region(bus, base));
+    cpu.tlb.flush();
+}
+
 /// Function 0503h: the memory block `handle` gets room for `size` bytes.
 /// As on Windows 98 SE (fixtures/probe-dpmi-resize), a block stays where it
 /// is while its pages are enough, and one made smaller keeps them all. One
@@ -596,8 +603,9 @@ fn resize_block(cpu: &mut Cpu, handle: u32, size: u32) -> Option<u32> {
             p.memory.read(bus, handle + at, &mut page)?;
             p.memory.write(bus, base + at, &page)?;
         }
-        p.memory.release_region(bus, handle)
+        Some(())
     });
+    release_block(cpu, handle);
     cpu.bus.win32.win16.dpmi_blocks[i] = base;
     Some(base)
 }

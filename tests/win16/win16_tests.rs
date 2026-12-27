@@ -656,7 +656,9 @@ fn block_holds(a: &mut CodeAssembler, bad: CodeLabel) -> Result<(), IcedError> {
 /// block that needs more pages moves with what it holds, and one that
 /// doesn't stays. A resize to nothing, and one of the handle from before
 /// the move, fail with AX as it was. The 32-bit engine of Chessmaster 4000
-/// Turbo ran out of memory at once, as every resize failed.
+/// Turbo ran out of memory at once, as every resize failed. The block is
+/// where one was freed before it, whose pages the processor mustn't find
+/// there any more: what is written then goes to the block's own.
 #[test]
 fn dpmi_0503h_resizes_a_block() {
     const OLD: u32 = 0x20;
@@ -666,9 +668,31 @@ fn dpmi_0503h_resizes_a_block() {
         a.mov(cx, 1)?;
         a.int(0x31)?;
         a.mov(word_ptr(RM_SEG), ax)?;
+        a.mov(bx, ax)?;
+        a.mov(ax, 0x0008)?; // its limit
+        a.xor(cx, cx)?;
+        a.mov(dx, 0xFFFF)?;
+        a.int(0x31)?;
+        a.jc(bad)?;
         a.mov(ax, 0x0501)?;
         a.xor(bx, bx)?;
-        a.mov(cx, 0x1000)?;
+        a.mov(cx, 0x2000)?;
+        a.int(0x31)?;
+        a.jc(bad)?;
+        a.mov(dx, cx)?;
+        a.mov(cx, bx)?;
+        a.mov(bx, word_ptr(RM_SEG))?;
+        a.mov(ax, 0x0007)?;
+        a.int(0x31)?;
+        a.mov(es, bx)?;
+        a.mov(byte_ptr(0).es(), 1)?;
+        a.mov(byte_ptr(0x1000).es(), 2)?;
+        a.mov(ax, 0x0502)?;
+        a.int(0x31)?;
+        a.jc(bad)?;
+        a.mov(ax, 0x0501)?;
+        a.xor(bx, bx)?;
+        a.mov(cx, 0x2000)?;
         a.int(0x31)?;
         a.jc(bad)?;
         a.mov(word_ptr(OLD), si)?;

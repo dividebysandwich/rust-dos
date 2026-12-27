@@ -1361,6 +1361,7 @@ fn unload(cpu: &mut Cpu, index: usize) {
             p.memory.release_region(bus, m.resources32);
             p.modules.retain(|x| x.base != m.resources32);
         });
+        cpu.tlb.flush();
     }
 }
 
