@@ -81,6 +81,11 @@ pub fn may_ask(settings: &Settings, watched: bool) -> bool {
     watched && !shipped(settings)
 }
 
+/// Whether the window's lines start switched on, as both settings are by
+/// default. The window shows them, and nothing goes out before the player
+/// goes on from it.
+pub const STARTS_ON: bool = true;
+
 /// The lines of the window that asks.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Question {

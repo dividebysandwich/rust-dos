@@ -27,10 +27,11 @@ fn server() -> (String, Receiver<()>) {
     (address, rx)
 }
 
-/// Run a program from the prompt with the `[emulator]` lines `conf`, in a
-/// home without any file of rust-dos's: whether the check for a newer
-/// version and the lookup went out.
-fn sent(name: &str, conf: &str) -> (bool, bool) {
+/// Run a program with the `[emulator]` lines `conf`, in a home without any
+/// file of rust-dos's: whether the check for a newer version and the lookup
+/// went out. It starts from the prompt, or from a game's profile with the
+/// lines `profile`.
+fn sent(name: &str, conf: &str, profile: Option<&str>) -> (bool, bool) {
     let dir = std::path::absolute(PathBuf::from("target/test_consent").join(name)).unwrap();
     let _ = std::fs::remove_dir_all(&dir);
     let (c, home) = (dir.join("c"), dir.join("home"));
@@ -38,13 +39,25 @@ fn sent(name: &str, conf: &str) -> (bool, bool) {
     std::fs::create_dir_all(&home).unwrap();
     // INT 20h.
     std::fs::write(c.join("GAME.COM"), [0xCD, 0x20]).unwrap();
-    let conf = format!("[emulator]\n{conf}\n[drives]\nC=c\n[autoexec]\nC:\nGAME\nEXIT\n");
+    let start = "[autoexec]\nC:\nGAME\nEXIT\n";
+    let conf = format!(
+        "[emulator]\n{conf}\n[drives]\nC=c\n{}",
+        profile.map_or(start, |_| "")
+    );
+    if let Some(lines) = profile {
+        let game = dir.join("games/game");
+        std::fs::create_dir_all(&game).unwrap();
+        std::fs::copy(c.join("GAME.COM"), game.join("GAME.COM")).unwrap();
+        let text = format!("[game]\nname=Game\n[emulator]\n{lines}\n[drives]\nC=game\n{start}");
+        std::fs::write(dir.join("games/game.conf"), text).unwrap();
+    }
     std::fs::write(dir.join("game.conf"), conf).unwrap();
     let ((versions, checked), (almanac, asked)) = (server(), server());
     let run = |home: &Path| {
         Command::new(env!("CARGO_BIN_EXE_rust-dos"))
             .args(["--hidden", "--mute", "--config"])
             .arg(dir.join("game.conf"))
+            .args(profile.map(|_| ["--game", "game"]).into_iter().flatten())
             .envs(["HOME", "XDG_CONFIG_HOME", "APPDATA"].map(|name| (name, home)))
             .env("RUST_DOS_VERSION_URL", &versions)
             .env("RUST_DOS_ALMANAC_API", &almanac)
@@ -63,7 +76,7 @@ fn sent(name: &str, conf: &str) -> (bool, bool) {
 /// would pass with no request ever.
 #[test]
 fn what_the_player_agreed_to_is_sent() {
-    let sent = sent("agreed", "version_check=true\nalmanac=ask");
+    let sent = sent("agreed", "version_check=true\nalmanac=ask", None);
     assert_eq!(sent, (true, true));
 }
 
@@ -76,7 +89,11 @@ fn a_shipped_copy_sends_nothing() {
         ("version", "version_check=never"),
         ("almanac", "almanac=never"),
     ] {
-        assert_eq!(sent(name, conf), (false, false), "{name}");
+        assert_eq!(sent(name, conf, None), (false, false), "{name}");
+        // Whatever a player's own profile of the game says.
+        let profile = Some("version_check=true\nalmanac=ask");
+        let name = format!("{name}-profile");
+        assert_eq!(sent(&name, conf, profile), (false, false), "{name}");
     }
-    assert!(!sent("unanswered", "").0);
+    assert!(!sent("unanswered", "", None).0);
 }

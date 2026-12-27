@@ -6,7 +6,7 @@ use super::draw;
 use super::glide_box::QuestionLine;
 use super::rooms::wrap;
 use super::{ConfigUi, Host, Target, UiKey};
-use crate::consent::{Answer, Question};
+use crate::consent::{Answer, Question, STARTS_ON};
 use crate::video::Frame;
 
 /// A line of the box that the player selects.
@@ -40,8 +40,8 @@ impl ConfigUi {
         self.help = None;
         self.status = None;
         let answer = Answer {
-            versions: question.versions.then_some(true),
-            lookups: question.lookups.then_some(true),
+            versions: question.versions.then_some(STARTS_ON),
+            lookups: question.lookups.then_some(STARTS_ON),
         };
         self.consent_box = Some(ConsentBox { answer, row: 0 });
     }

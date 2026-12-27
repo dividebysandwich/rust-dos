@@ -3027,7 +3027,7 @@ writes uses the new names. The `rust-dos run` option `--win32` is now
   on.
 * `version_check` asks rust-dos.com at startup whether a newer version
   is out (`https://rust-dos.com/version.json`), once you have
-  [agreed](#before-rust-dos-goes-online). The request has Rust-DOS's name
+  [agreed](#what-rust-dos-sends). The request has Rust-DOS's name
   and version and the time. A newer version shows in a notification over
   the picture and in a line under the box above the first DOS prompt. When
   the answer is slow to come, the line names the version the last check
@@ -3042,7 +3042,7 @@ writes uses the new names. The `rust-dos run` option `--win32` is now
   game](#shipping-rust-dos-with-a-game).
 * `almanac` (*Almanac lookups* on the settings window's Emulator page)
   looks a game up in almanac.rust-dos.com as it starts, once you have
-  [agreed](#before-rust-dos-goes-online). It sends the program file's name,
+  [agreed](#what-rust-dos-sends). It sends the program file's name,
   size and checksums, and then reads the game's settings there. If the
   almanac has settings for it that differ from yours, Rust-DOS asks whether
   to use them. For a game with a [game profile](#game-profiles) they go into the
@@ -3104,27 +3104,8 @@ writes uses the new names. The `rust-dos run` option `--win32` is now
   saved: to turn the lookup off, set `almanac=off`. Only in a package's own
   configuration does it still turn the lookup off.
 
-  This and `version_check` are what Rust-DOS itself asks for on the
-  internet as it or a game starts. Besides them, a RetroAchievements login
-  that is kept logs in again, and a [LAN room](#playing-over-a-lan) or a
-  network that your configuration names is joined.
-
-  <a id="before-rust-dos-goes-online"></a>Neither goes out before you have
-  agreed once. A window asks at the first start, with a line for each that
-  you can switch off, and Esc asks another time. Your answer is written
-  into your configuration file as `version_check` and `almanac`, where you
-  can change it, as on the settings window's Emulator page. A line that
-  you wrote yourself is an answer too. Without a configuration file of your
-  own, or with one that came with a game, the answer is in the file `asked`
-  in your configuration folder.
-
-  You are only asked about what would be sent. A setting that is off has no
-  line, nor has the almanac while a game starts, or your configuration has,
-  [known-good settings](#known-good-settings) that still match. You are
-  asked about it with the first game that would be looked up. Deterministic
-  mode, `--hidden`, `--input-script`, `--record-input` and the debug server
-  don't ask, and send nothing that you haven't agreed to. A copy [shipped
-  with a game](#shipping-rust-dos-with-a-game) never asks.
+  [What Rust-DOS sends](#what-rust-dos-sends) lists this and everything
+  else that goes online.
 * `guest_mounts` says what batch files and programs can mount: `inside`
   (the default), only what is in the folders you mounted, or `anywhere`.
   It is read from your own file only. See [What programs can
@@ -7167,6 +7148,47 @@ rust-dos make-config exo-layout --all --dry-run "D:\Collection\DOS\!dos"
 rust-dos make-config exo-layout --all --force "D:\Collection\Win9x\!win9x"
 ```
 
+## What Rust-DOS sends
+
+Nothing that Rust-DOS does online is needed to run a game. Each request
+runs on a thread of its own with a time limit, so without a connection it
+goes on as it would with one.
+
+| What | To | When | What is sent |
+|---|---|---|---|
+| The check for a newer version (`version_check`) | rust-dos.com | At each start, once you have agreed | The name and version of Rust-DOS, and the time |
+| Almanac lookups (`almanac`) | almanac.rust-dos.com | As a game starts, once you have agreed | The program file's name, size and checksums, then a request for the game's settings |
+| [RetroAchievements](#retroachievements) | retroachievements.org | After you have logged in, and with a login that is kept at each start | Your login, the game's checksum, and what you unlock |
+| A [LAN room](#playing-over-a-lan) or a network that your configuration names | Your network, or the relay you named | As Rust-DOS or the game starts | The game's network traffic, and your player's name |
+| The phone book's list of boards, and the list of 3D scenes | rust-dos.com | When you ask for the list in the settings window | Nothing more |
+| Downloads: 3D scenes, the AWE32's and Sound Canvas's ROMs, 3dfx's GLIDE2X.OVL | The address that the window shows, or GitHub or archive.org | When you start the download in the settings window | Nothing more |
+| *Fetch settings from Almanac* and *Report settings to Almanac* | almanac.rust-dos.com | When you use them | As for lookups, or the report that the window shows |
+
+Like any request, these show the server your internet address, and most
+have the version of Rust-DOS with them. What a program in the emulated
+machine sends over its modem or network card is the program's own.
+
+Rust-DOS starts the first two by itself, so it asks you first. A window
+asks at the first start, with a line for each that you can switch off, and
+Esc asks another time. Your answer is written into your configuration file
+as `version_check` and `almanac`, where you can change it, as on the
+settings window's Emulator page. A line that you wrote yourself is an
+answer too. Without a configuration file of your own, or with one that came
+with a game, the answer is in the file `asked` in your configuration
+folder.
+
+You are only asked about what would be sent. A setting that is off has no
+line, nor has the almanac while a game starts, or your configuration has,
+[known-good settings](#known-good-settings) that still match. You are asked
+about it with the first game that would be looked up. Deterministic mode,
+`--hidden`, `--input-script`, `--record-input` and the debug server don't
+ask, and send nothing that you haven't agreed to. A copy [shipped with a
+game](#shipping-rust-dos-with-a-game) never asks.
+
+The version check waits at most a second at startup, and a failure only
+goes to the console. A lookup waits at most three seconds as the game
+starts, and a failure only goes to the log.
+
 ## Shipping Rust-DOS with a game
 
 A store or an installer that ships Rust-DOS with a game, and keeps it at
@@ -7197,16 +7219,5 @@ the version it tested, sets it up like this:
   relative to the `games` folder on the same volume. Otherwise check
   for absolute paths and make them relative before shipping it.
 
-Rust-DOS needs no internet connection. Nothing it does online is needed
-to run a game, and each request runs on a thread of its own with a time
-limit, so without a connection it goes on as it would with one:
-
-* The version check (off with `never`) waits at most a second at
-  startup, and a failure only goes to the console.
-* The sound ROM, Glide overlay and VR scene downloads, and the modem
-  phonebook's list of boards, are asked for only from the settings
-  window, and say there when they fail.
-* RetroAchievements asks the site only for a player who has logged in
-  (a saved login logs in again at startup), on its own thread.
-* Looking a game up in the almanac (off with `almanac=never`) waits at most
-  three seconds as the game starts, and a failure only goes to the log.
+Rust-DOS needs no internet connection: see [What Rust-DOS
+sends](#what-rust-dos-sends).
