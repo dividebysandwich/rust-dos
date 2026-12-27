@@ -892,12 +892,8 @@ almanac doesn't know of the game, and the notes show with your report.
 If you mapped the gamepad's buttons for the game, the *Gamepad* row says
 whether the mapping is sent. **Left** and **Right** change that, and
 **Enter** shows its lines. The almanac shows them, with your words, to
-everybody. A mapping that may have come with the game isn't sent unless you
-turn it on.
-
-If the game's profile has a `[touch]` section, the *Touch* row says whether
-its settings are sent. **Left** and **Right** change that. Those that may
-have come with the game aren't sent unless you turn them on.
+everybody. The *Touch* row sends the profile's `[touch]` settings or not.
+What may have come with the game isn't sent unless you turn it on.
 
 If you set a speed range (**auto 10000-60000**), the *Speeds* row can send
 it. Turn it on only if you played the game at both speeds.
