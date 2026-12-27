@@ -89,6 +89,7 @@ pub static POSTS: &[Post] = &[
     super::misc::post_mmio_open,
     super::misc::post_mmio_close,
     super::kernel::post_win_exec,
+    super::freed::post,
 ];
 
 pub const POST_PLAIN: u16 = 0;
@@ -103,6 +104,7 @@ pub const POST_YIELD: u16 = 8;
 pub const POST_MMIO_OPEN: u16 = 9;
 pub const POST_MMIO_CLOSE: u16 = 10;
 pub const POST_WIN_EXEC: u16 = 11;
+pub const POST_FREED: u16 = 12;
 
 /// The thens, by their place. Append only.
 pub static THENS: &[Then] = &[

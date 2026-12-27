@@ -1305,9 +1305,10 @@ pub(crate) fn recount_users(modules: &mut [Module16]) {
     }
 }
 
-/// Take the module at `index` away: its window classes, its blocks, and
-/// its entry.
+/// Take the module at `index` away: its windows and their classes, its
+/// blocks, and its entry.
 fn unload(cpu: &mut Cpu, index: usize) {
+    super::freed::detach(cpu, index);
     free_classes(cpu, index);
     let m = cpu.bus.win32.win16.modules.remove(index);
     let loaders = &mut cpu.bus.win32.win16.loaders;
@@ -1323,12 +1324,7 @@ fn unload(cpu: &mut Cpu, index: usize) {
             t.instance = 0;
         }
     }
-    let code: Vec<u16> = m
-        .segments
-        .iter()
-        .filter(|s| s.flags & ne::SEG_DATA == 0)
-        .map(|s| s.selector | 3)
-        .collect();
+    let code = code_selectors(&m);
     super::hook::module_unloaded(cpu, &code);
     for s in &m.segments {
         global::free(cpu, s.handle);
@@ -1364,13 +1360,19 @@ fn unload(cpu: &mut Cpu, index: usize) {
     }
 }
 
-/// Unregister the window classes the module at `index` registered, as
-/// Windows 3.1's and Windows 95's USER does when KERNEL frees a module:
-/// a later program may register the same names with the same handles.
-/// A class is the module's when it was registered with the module's
-/// 32-bit image or with one of its 16-bit handles (the module's, an
-/// instance's, a segment's).
-fn free_classes(cpu: &mut Cpu, index: usize) {
+/// The selectors of the module's code segments.
+pub(super) fn code_selectors(m: &Module16) -> Vec<u16> {
+    m.segments
+        .iter()
+        .filter(|s| s.flags & ne::SEG_DATA == 0)
+        .map(|s| s.selector | 3)
+        .collect()
+}
+
+/// The instances that window classes of the module at `index` were
+/// registered with: its 32-bit image, or its 16-bit handles (the
+/// module's, an instance's, a segment's).
+pub(super) fn class_instances(cpu: &mut Cpu, index: usize) -> Vec<u32> {
     let pid = cpu.bus.win32.win16.pid;
     let image = cpu.bus.win32.win16.modules[index].resources32;
     let mut instances: Vec<u32> = crate::win32::user32::user(cpu)
@@ -1386,9 +1388,20 @@ fn free_classes(cpu: &mut Cpu, index: usize) {
         (image != 0 && i == image)
             || (i != 0 && i < 0x1_0000 && super::module_index(cpu, i as u16) == Some(index))
     });
+    instances
+}
+
+/// Unregister the window classes the module at `index` registered, as
+/// Windows 3.1's and Windows 95's USER does when KERNEL frees a module:
+/// a later program may register the same names with the same handles.
+/// Windows of theirs that are left go first, without messages.
+fn free_classes(cpu: &mut Cpu, index: usize) {
+    let pid = cpu.bus.win32.win16.pid;
+    let instances = class_instances(cpu, index);
     if instances.is_empty() {
         return;
     }
+    crate::win32::user32::destroy_class_windows(cpu, pid, &instances);
     let user = crate::win32::user32::user(cpu);
     let mut gone = crate::win32::user32::class::module_freed(user, pid, &instances);
     // GetClassInfo's menu names of those classes, which pointed into the

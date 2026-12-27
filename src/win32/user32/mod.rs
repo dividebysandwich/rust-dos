@@ -594,6 +594,51 @@ pub fn destroy_thread_windows(cpu: &mut Cpu, tid: u32) {
     redraw_after(cpu, &shown);
 }
 
+/// The windows there are.
+pub(crate) fn all_windows(cpu: &Cpu) -> Vec<u32> {
+    let windows = &cpu.bus.win32.user.windows;
+    (1..windows.len())
+        .filter(|&i| windows[i].is_some())
+        .map(handle)
+        .collect()
+}
+
+/// Whether the class at `class` is one the process `pid` registered with
+/// one of the instances `instances`.
+fn class_of(state: &State, class: u32, pid: u32, instances: &[u32]) -> bool {
+    state
+        .classes
+        .get(class as usize)
+        .and_then(|c| c.as_ref())
+        .is_some_and(|c| !c.system && c.pid == pid && instances.contains(&c.instance))
+}
+
+/// The windows of the classes the process `pid` registered with one of
+/// the instances `instances`.
+pub(crate) fn class_windows(cpu: &Cpu, pid: u32, instances: &[u32]) -> Vec<u32> {
+    let state = &cpu.bus.win32.user;
+    let mut windows = all_windows(cpu);
+    windows.retain(|&hwnd| {
+        state
+            .window(hwnd)
+            .is_some_and(|w| class_of(state, w.class, pid, instances))
+    });
+    windows
+}
+
+/// Those windows go with their children, and get no messages.
+pub(crate) fn destroy_class_windows(cpu: &mut Cpu, pid: u32, instances: &[u32]) {
+    if class_windows(cpu, pid, instances).is_empty() {
+        return;
+    }
+    let state = user(cpu);
+    let classes: Vec<u32> = (0..state.classes.len() as u32)
+        .filter(|&class| class_of(state, class, pid, instances))
+        .collect();
+    let shown = forget_windows(cpu, |w| classes.contains(&w.class), &[]);
+    redraw_after(cpu, &shown);
+}
+
 /// Drop the windows `gone` says and their children, without the messages
 /// DestroyWindow sends, and the timers and queues of the threads `tids`.
 /// The senders that wait for those threads get their replies. The

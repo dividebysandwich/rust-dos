@@ -1726,8 +1726,7 @@ fn free_library(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if super::icm::closes_on_release(cpu, handle) {
         return super::icm::free_library(cpu, handle, crate::dpmi::Context::of(cpu));
     }
-    module::release(cpu, handle);
-    Some(1)
+    super::freed::free_library(cpu, handle)
 }
 
 /// GetModuleHandle(name): a module name's module, else the module loaded

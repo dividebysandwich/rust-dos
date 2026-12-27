@@ -22,6 +22,7 @@ mod dispdib;
 pub mod dos;
 pub(crate) mod dpmi;
 pub(crate) mod flat;
+mod freed;
 mod gdi;
 pub(crate) mod global;
 mod handles;
