@@ -890,6 +890,9 @@ whether the mapping is sent. **Left** and **Right** change that, and
 everybody. A mapping that may have come with the game isn't sent unless you
 turn it on.
 
+If you set a speed range (**auto 10000-60000**), the *Speeds* row can send
+it. Turn it on only if you played the game at both speeds.
+
 While a game launched from its profile plays, the year, publisher and
 notes come from the profile and are kept in it, and the profile's UUID
 goes with the report: reporting the game again replaces your report

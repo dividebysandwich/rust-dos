@@ -337,6 +337,54 @@ fn a_report_from_a_profile_has_the_players_gamepad_mapping() {
     }
 }
 
+/// The speeds a player tried go with the report only with `--speed-range`,
+/// and never the almanac's own.
+#[test]
+fn a_report_has_the_speed_range_the_player_says_they_tried() {
+    let range = "[emulator]\ncycles=auto 10000-60000\n";
+    let taken = format!("{range}[almanac]\nentry=test\nemulator.cycles=auto 10000-60000\n");
+    let sent = serde_json::json!({"minimum": 10000, "ideal": 60000});
+    for (name, profile, flag, sent) in [
+        ("said", range, true, Some(sent)),
+        ("unsaid", range, false, Some(serde_json::Value::Null)),
+        ("almanacs", taken.as_str(), true, None),
+        ("fixed", "[emulator]\ncycles=8000\n", true, None),
+    ] {
+        let dir = scratch(&format!("speeds_{name}"));
+        std::fs::create_dir_all(dir.join("games")).unwrap();
+        let text = format!("[game]\nname=Test Game\n{profile}[autoexec]\nGAME\n");
+        let conf = dir.join("games").join("test.conf");
+        std::fs::write(&conf, &text).unwrap();
+        let (api, requests) = almanac();
+        let mut command = Command::new(env!("CARGO_BIN_EXE_rust-dos"));
+        command
+            .arg("-c")
+            .arg(dir.join("game.conf"))
+            .args(["--game", "Test Game", "report"])
+            .arg(dir.join("GAME.EXE"))
+            .env("RUST_DOS_ALMANAC_API", &api)
+            .env_remove("RUST_DOS_ALMANAC_TOKEN");
+        if flag {
+            command.arg("--speed-range");
+        }
+        let out = command.output().unwrap();
+        let errors = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(out.status.success(), sent.is_some(), "{name}: {errors}");
+        let requests: Vec<Request> = requests.try_iter().collect();
+        if sent.is_none() {
+            assert!(requests.is_empty(), "{name}: it asked the almanac");
+            assert_eq!(std::fs::read_to_string(&conf).unwrap(), text, "{name}");
+        }
+        let report = requests.iter().find(|r| r.path.ends_with("/reports"));
+        assert_eq!(report.is_some(), sent.is_some(), "{name}");
+        if let (Some(report), Some(sent)) = (report, sent) {
+            let body: serde_json::Value = serde_json::from_str(&report.body).unwrap();
+            assert_eq!(body["speed_range"], sent, "{name}");
+            assert_eq!(body["settings"]["emulator"]["cycles"], "auto", "{name}");
+        }
+    }
+}
+
 #[test]
 fn a_program_on_a_cd_image_is_reported_as_a_file_on_the_host_is() {
     let dir = scratch("cd_image");

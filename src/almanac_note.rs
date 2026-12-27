@@ -26,6 +26,7 @@
 
 use crate::almanac;
 use crate::config::{self, Settings};
+use crate::speedrange::SpeedRange;
 use chrono::NaiveDate;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -373,6 +374,17 @@ impl Note {
         config::replace_file(path, note.into_profile(&text).as_bytes())
     }
 
+    /// Say in the profile at `path`, which has the speed range `range` now,
+    /// that the almanac gave it (`almanac::taken_range`).
+    pub fn keep_range(path: &Path, range: SpeedRange) -> Result<(), String> {
+        config::change_text(path, |text| {
+            let mut note = Note::of_profile(text);
+            let line = almanac::range_note(range);
+            note.set.insert(line.key, line.value);
+            note.into_profile(text)
+        })
+    }
+
     /// The profile `text` with this as its `[almanac]` section, or without
     /// one if there is nothing to keep. The section goes before
     /// `[autoexec]`, as every section that is added does (config/edit.rs):
@@ -709,6 +721,31 @@ mod tests {
         assert_eq!(Note::of_profile(&left), note);
         assert!(Note::drop_pad(Path::new("mem://gone.conf")).is_err());
         crate::hostfs::set_backend(None);
+    }
+
+    /// A speed range that was fetched in the settings window and saved is
+    /// the almanac's, in a profile in code page 437 too.
+    #[test]
+    fn a_fetched_speed_range_is_noted_in_the_profile() {
+        let range = SpeedRange::parse("10000-60000").unwrap();
+        let text = "[game]\nname=Prob\u{e9}\n[emulator]\ncycles=auto 10000-60000\n";
+        assert!(almanac::has_own_speed(text));
+        let path = crate::test_dir::path("almanac-note-range").join("probe.conf");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        for bytes in [text.as_bytes().to_vec(), crate::dosstr::encode_cp437(text)] {
+            let utf8 = std::str::from_utf8(&bytes).is_ok();
+            std::fs::write(&path, &bytes).unwrap();
+            Note::keep_range(&path, range).unwrap();
+            let kept = std::fs::read(&path).unwrap();
+            assert_eq!(std::str::from_utf8(&kept).is_ok(), utf8);
+            let kept = match utf8 {
+                true => String::from_utf8(kept).unwrap(),
+                false => crate::dosstr::decode_cp437(&kept),
+            };
+            assert!(kept.starts_with(text), "{kept}");
+            assert_eq!(almanac::taken_range(&kept), Some(range));
+            assert!(!almanac::has_own_speed(&kept));
+        }
     }
 
     /// Writing the almanac's settings into a profile allows none of the

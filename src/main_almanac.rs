@@ -506,7 +506,10 @@ impl AutoApply {
             return self.start(host, asking);
         };
         let home = rust_dos::hostdirs::home_dir();
-        let usable = found.usable();
+        let usable = match &asking.waiting {
+            Waiting::Program(_) => found.usable(),
+            Waiting::Game(launch) => found.usable_over(&launch.text),
+        };
         let with = almanac::layer(&asking.own, &usable, home.as_deref());
         // The machine it runs on, which the question shows too. A game's
         // profile doesn't get that: it says so itself at each start
@@ -634,7 +637,14 @@ impl AutoApply {
                     .cpu
                     .bus
                     .log_string(&format!("[ALMANAC] games/{}.conf has {}", launch.id, about)),
-                Err(e) => config_warning(host.cpu, &e),
+                Err(e) => {
+                    config_warning(host.cpu, &e);
+                    // The game plays with them all the same, and the file
+                    // can't say that its speed range is the almanac's.
+                    if let Some(range) = almanac::taken_range(&launch.text) {
+                        host.saved.fetched_range = Some((Some(launch.id.clone()), range));
+                    }
+                }
             }
             return self.start(host, asking);
         }

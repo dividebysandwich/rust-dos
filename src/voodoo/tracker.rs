@@ -132,9 +132,9 @@ pub struct Tracker {
     gpu: Ranges,
     /// Bytes newer in the renderer's 3D buffers.
     buffers: Ranges,
-    /// Bytes of the 3D buffers that changed in the card's memory since a
-    /// Banshee's texture units last looked (`take_changed`): read back
-    /// from the renderer, or drawn into in software.
+    /// Bytes that changed in the card's memory since a Banshee's texture
+    /// units last looked (`take_changed`): read back from the renderer,
+    /// or drawn into in software in a 3D buffer.
     changed: Ranges,
     /// Bytes read back for the program since the last `cool`, and those
     /// hot before it that the program read again in the period before.
@@ -313,8 +313,9 @@ impl Tracker {
         }
         let (start, end) = self.pages(start, end);
         let runs = self.gpu.take(start, end);
-        if hot {
-            for &(a, b) in &runs {
+        for &(a, b) in &runs {
+            self.changed.add(a, b);
+            if hot {
                 self.hot.add(a, b);
                 self.revoke(a, b);
             }
@@ -375,11 +376,16 @@ impl Tracker {
         self.changed.add(start, end.min(self.size));
     }
 
-    /// Whether any of bytes `start..end` of the 3D buffers changed in the
-    /// card's memory (`changed`) since the last call for them: the
-    /// textures decoded from there are out of date.
+    /// Whether any of bytes `start..end` changed in the card's memory
+    /// (`changed`) since the last call for them: the textures decoded
+    /// from there are out of date.
     pub fn take_changed(&mut self, start: u32, end: u32) -> bool {
         !self.changed.is_empty() && !self.changed.take(start, end).is_empty()
+    }
+
+    /// `take_changed`, leaving the bytes for the next call.
+    pub fn changed_in(&self, start: u32, end: u32) -> bool {
+        self.changed.any_in(start, end)
     }
 
     /// The bytes newer in the renderer's 3D buffers are lost, or can't be
@@ -529,6 +535,15 @@ impl Tracker {
             *d &= !DIRECT_WRITE;
         }
         self.generation += lost as u64;
+    }
+
+    /// Whether the program may have written any page of bytes `start..end`
+    /// without the texture units hearing of it (`take_unstamped`).
+    pub fn unstamped_in(&self, start: u32, end: u32) -> bool {
+        let pages = self.span(start, end);
+        self.unstamped
+            .iter()
+            .any(|&p| pages.contains(&(p as usize)))
     }
 
     /// The pages given `DIRECT_WRITE` since the last call, as byte ranges
