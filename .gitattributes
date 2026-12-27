@@ -11,6 +11,12 @@
 # Windows, where git would give them CRLF line endings that sh refuses.
 /packaging/linux/musl/*.sh text eol=lf
 
+# git writes the commit's hash into this file in what `git archive` makes,
+# GitHub's source downloads included, and build.rs reads it there. Only
+# the full hash: git shortens one to more digits as a repository grows,
+# which would change the checksums of old downloads.
+/src/source_commit.txt export-subst
+
 # Probes' logs, kept as Windows wrote them.
 /tests/win32/data/win98se-vfw-version.txt -text
 /tests/win32/data/win98se-sb16-mixer.txt -text

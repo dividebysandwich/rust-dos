@@ -457,6 +457,11 @@ impl Setup {
         }
     }
 
+    /// Whether the card lights the vertices.
+    pub fn lit(&self) -> bool {
+        self.lighting.is_some()
+    }
+
     /// Whether a triangle's back has colours of its own.
     pub fn two_sided(&self) -> bool {
         self.two_sided != 0
