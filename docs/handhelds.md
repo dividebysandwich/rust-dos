@@ -38,7 +38,8 @@ take the one that ends in `-compat`.
   RetroArch choose *Load Core → Install or Restore a Core*.
 
 The Linux files need a 64-bit RetroArch. The RG35XX Pro's own system needs a
-start file for that, as follows.
+start file for that, and on the RG Vita Pro one gives a game the device's
+full speed.
 
 ### The RG35XX Pro's own system
 
@@ -82,14 +83,47 @@ another name, change `game=`, and restart the device. These games have
 RetroArch settings of their own, in `rust-dos/retroarch.cfg`. If they are
 too quiet, look at the line `audio_volume` there.
 
+### The RG Vita Pro's own system
+
+RetroArch from the tools menu can play your games, but the device then
+doesn't switch to full speed. Its launcher does that for each game it
+starts, and a start file puts a game into the launcher's *Ports* list:
+
+1. In the `ports` folder of your games (`/storage/roms/ports` on the
+   device), make the folder `rust-dos`. Copy `rust_dos_libretro.so` and your
+   game's zip into it.
+2. Save these lines as a text file in `ports`, with the game's name and the
+   ending `.sh`, such as `Doom.sh`. What the steps above say about `game=`
+   and the lines' ends holds here too.
+
+   ```sh
+   #!/bin/bash
+   # Plays a game with Rust-DOS in RetroArch.
+   game="Doom.zip"
+
+   source /etc/profile
+   # The device's buttons to end a game end RetroArch.
+   set_kill set "retroarch"
+   folder="$(cd "$(dirname "$0")" && pwd)/rust-dos"
+   /usr/bin/retroarch --appendconfig /usr/config/retroarch/retroarch64bit-append.cfg \
+     -L "$folder/rust_dos_libretro.so" "$folder/$game"
+   ```
+
+3. Restart the device, so that the launcher reads its list again.
+
+Leave the launcher's *CPU SCALING GOVERNOR* for the game unset or on
+`performance`: `ondemand` slows the processor and the memory down. Such a
+game uses the settings of the device's RetroArch, which put its saves beside
+the zip.
+
 ## Add your games
 
 Put each game in a zip of its own. The first start makes a profile for it,
-which keeps the game's settings. What the game saves goes to RetroArch's
-saves folder, and the zip stays as it is. Leave the zip in its place and
-with its name: a zip that was moved or renamed starts without its saves and
-settings. You can also load a game's `.exe` from a folder. It then saves
-into that folder, and has no settings of its own.
+which keeps the game's settings. What the game saves goes to [a folder of
+its own](#saving-and-switching-off), and the zip stays as it is. Leave the
+zip in its place and with its name: a zip that was moved or renamed starts
+without its saves and settings. You can also load a game's `.exe` from a
+folder. It then saves into that folder, and has no settings of its own.
 
 * **To try a game,** choose the core with *Load Core*, then the zip with
   *Load Content*.
@@ -310,8 +344,9 @@ the core options, then turn it on.
 
 The games' saves and profiles are in the folder `rust-dos` in RetroArch's
 saves folder, or in the core's own folder if RetroArch sorts saves by core.
-Back up that folder and the states. For a game that you load as an `.exe`,
-back up its own folder too.
+The RG Vita Pro's own settings put it beside the zip instead. Back up that
+folder and the states. For a game that you load as an `.exe`, back up its
+own folder too.
 
 ## Without a connection
 
