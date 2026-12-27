@@ -89,6 +89,35 @@ static void set(int kind, int index, WORD v, LPCSTR what) {
     DestroyWindow(w);
 }
 
+static HMENU before, given;
+
+static LPCSTR menu_name(HMENU m) {
+    return m == NULL ? "0" : m == before ? "its menu" : m == given ? "the other menu" : (WORD)m == 0x77 ? "77" : "another";
+}
+
+/* GWW_ID and GWL_ID of a window with a menu, a child's too. */
+static void menu_ids(LPCSTR what, int kind, int wide, int value) {
+    HWND w = make(kind);
+    LONG old;
+    with_menu = NULL;
+    before = GetMenu(w);
+    given = CreateMenu();
+    AppendMenu(given, MF_STRING, 2, "Two");
+    if (value == 1) value = (int)given;
+    wsprintf(line, "  %s: GetMenu %s, word %s, long %s;", what, (LPSTR)menu_name(before),
+             (LPSTR)menu_name((HMENU)GetWindowWord(w, GWW_ID)), (LPSTR)menu_name((HMENU)LOWORD(GetWindowLong(w, GWL_ID))));
+    if (wide) old = SetWindowLong(w, GWL_ID, (LONG)(WORD)value);
+    else old = SetWindowWord(w, GWW_ID, (WORD)value);
+    wsprintf(END, " set to %s gave %s, high word %X;", (LPSTR)menu_name((HMENU)value), (LPSTR)menu_name((HMENU)LOWORD(old)), HIWORD(old));
+    wsprintf(END, " now GetMenu %s, word %s, long %s; its menu is one %d", (LPSTR)menu_name(GetMenu(w)),
+             (LPSTR)menu_name((HMENU)GetWindowWord(w, GWW_ID)), (LPSTR)menu_name((HMENU)LOWORD(GetWindowLong(w, GWL_ID))),
+             IsMenu(before) != 0);
+    put();
+    DestroyWindow(w);
+    wsprintf(line, "    destroyed: its menu is one %d, the other %d", IsMenu(before) != 0, IsMenu(given) != 0);
+    put();
+}
+
 /* The low word of the extended style, by kind and frame. */
 static void edges(void) {
     static LONG kinds[] = {WS_CHILD, WS_POPUP, WS_POPUP | WS_CHILD, WS_OVERLAPPED};
@@ -163,6 +192,15 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE prev, LPSTR cmd, int show) {
         set(kind, GWL_WNDPROC + 2, HIWORD((LONG)GetProcAddress(GetModuleHandle("USER"), "DefWindowProc")), "USER's selector");
         set(kind, 0, 0x99, "99");
         set(kind, 4, 0x99, "99, past the extra words");
+    }
+    for (i = 0; i < 2; i++) {
+        lstrcpy(line, i ? "SetWindowLong(GWL_ID) of a window with a menu" : "SetWindowWord(GWW_ID) of a window with a menu");
+        put();
+        menu_ids("77", 3, i, 0x77);
+        menu_ids("0", 3, i, 0);
+        menu_ids("another menu", 3, i, 1);
+        menu_ids("another menu, of a window without one", 2, i, 1);
+        menu_ids("77, of a window without one", 2, i, 0x77);
     }
     edges();
     lstrcpy(line, "done");

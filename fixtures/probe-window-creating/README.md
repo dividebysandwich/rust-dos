@@ -16,10 +16,11 @@ window's style, its place in the list of windows and its clip region. It
 writes to `C:\PRB\CREATING.TXT`. `build.sh` builds it with Open Watcom 2.0
 beta (the build of 2026-10-01).
 
-It leaves out ShowWindow and SWP_SHOWWINDOW in WM_NCCREATE: Windows 98 SE
-hangs after them. `hang.exe`, the same source built with `HANG` defined,
-does only that. Its log, `results-win98se-86box-hang.txt`, ends once the
-window is made: the system no longer answered, and the run was stopped.
+It leaves out ShowWindow and SWP_SHOWWINDOW in WM_NCCREATE. Windows 98 SE
+hangs after ShowWindow there: `hang.exe`, the same source built with `HANG`
+defined, does only that. Its log, `results-win98se-86box-hang.txt`, ends
+once the window is made: the system no longer answered, and the run was
+stopped. SWP_SHOWWINDOW wasn't run.
 
 ## Where it ran
 
@@ -35,8 +36,9 @@ window is made: the system no longer answered, and the run was stopped.
   exception: made visible, then changed with SetWindowPos or
   SetScrollRange, it has its clip region and gets WM_ERASEBKGND.)
 - A window that SetWindowLong made visible there keeps the empty clip region
-  once it is made, until it is moved, sized or shown. So does a child it
-  makes meanwhile. In rust-dos they are drawn from then on.
+  once it is made, until it is moved (the probe tried no other call before
+  that). So does a child it makes meanwhile. In rust-dos they are drawn from
+  then on.
 - SetMenu and SetWindowPos send it WM_WINDOWPOSCHANGING, WM_NCCALCSIZE and
   WM_WINDOWPOSCHANGED, with WM_SIZE and WM_MOVE, but no WM_NCPAINT and no
   WM_ERASEBKGND.

@@ -2854,9 +2854,9 @@ fn zorder_unchanged(state: &State, hwnd: u32, after: u32, flags: u32) -> bool {
 /// Whether SetWindowPos with `flags` puts the window `w` on the screen
 /// though its WM_NCCREATE hasn't returned (`CREATING`). On Windows 98 SE a
 /// visible child gets its clip region then, and is painted later
-/// (fixtures/probe-window-creating). A window that the call itself shows
-/// hangs that Windows. Here it is drawn from then on, as nothing would
-/// paint it once it is made.
+/// (fixtures/probe-window-creating). A window that ShowWindow shows there
+/// hangs that Windows, and SWP_SHOWWINDOW isn't measured. Here such a
+/// window is drawn from then on, as nothing would paint it once it is made.
 fn shown_while_created(w: &Window, flags: u32) -> bool {
     w.flags & CREATING != 0
         && (flags & SWP_SHOWWINDOW != 0 || is_child_style(w.style) && w.style & WS_VISIBLE != 0)

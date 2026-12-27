@@ -2918,18 +2918,19 @@ fn a_bad_selector_for_load_menu_indirect_ends_the_program() {
 /// SetWindowWord(GWL_STYLE) changes the style's low half alone, as on
 /// Windows 98 (fixtures/probe-window-word): the window stays a child.
 /// Chessmaster 4000 Turbo's lists do this as they are created, and the
-/// game then asks for their parent. The ID is a child's alone, and the
-/// window procedure stays.
+/// game then asks for their parent. Another window has its menu in place of
+/// an ID, and the window procedure stays.
 #[test]
 fn set_window_word_changes_the_styles_low_half() {
     const GET_PARENT: u16 = 46;
     const GET_WINDOW_WORD: u16 = 133;
     const SET_WINDOW_WORD: u16 = 134;
+    const CREATE_MENU: u16 = 151;
+    const GET_MENU: u16 = 157;
+    const SET_MENU: u16 = 158;
     const GWL_WNDPROC: u16 = 0xFFFC;
     const GWL_ID: u16 = 0xFFF4;
     const GWL_STYLE: u16 = 0xFFF0;
-    const GWL_EXSTYLE: u16 = 0xFFEC;
-    const PUSH_AX: u8 = 0x50;
     const PUSH_SI: u8 = 0x56;
     const PUSH_DI: u8 = 0x57;
     fn get(p: &mut Program, window: u8, index: u16) {
@@ -2959,6 +2960,20 @@ fn set_window_word_changes_the_styles_low_half() {
     set(&mut p, PUSH_SI, GWL_ID, 0x0077);
     get(&mut p, PUSH_SI, GWL_ID);
     expect_ax(&mut p.code, 0, 7);
+    // With a menu from SetMenu, the word is that menu. A number that is
+    // none takes it away.
+    p.code
+        .call("USER", CREATE_MENU)
+        .emit(&[0x50, PUSH_SI, 0x50]) // push ax: kept, then the arguments
+        .call("USER", SET_MENU);
+    get(&mut p, PUSH_SI, GWL_ID);
+    p.code.emit(&[0x59, 0x51, 0x2B, 0xC1]); // pop cx; push cx; sub ax,cx
+    expect_ax(&mut p.code, 0, 10);
+    set(&mut p, PUSH_SI, GWL_ID, 0x0077);
+    p.code.emit(&[0x59, 0x2B, 0xC1]); // pop cx; sub ax,cx
+    expect_ax(&mut p.code, 0, 11);
+    p.code.emit(&[PUSH_SI]).call("USER", GET_MENU);
+    expect_ax(&mut p.code, 0, 12);
     // Its offset is the same before and after.
     get(&mut p, PUSH_DI, GWL_WNDPROC);
     p.code.emit(&[0x50]); // push ax
@@ -2967,18 +2982,43 @@ fn set_window_word_changes_the_styles_low_half() {
     get(&mut p, PUSH_DI, GWL_WNDPROC);
     p.code.emit(&[0x59, 0x2B, 0xC1]); // pop cx; sub ax,cx
     expect_ax(&mut p.code, 0, 9);
-    // WS_EX_WINDOWEDGE is there with a thick frame or a dialog's, and not
-    // with a caption alone, for this program for Windows 3.1.
-    for (frame, ex, code) in [
-        (0x00C0_0000, 0, 10),
-        (0x0040_0000, 0x0100, 11),
-        (0x00C4_0000, 0x0100, 12),
-    ] {
-        p.create_window(b"STATIC\0", CHILD | frame, [0, 0, 50, 20], true, 1);
-        get(&mut p, PUSH_AX, GWL_EXSTYLE);
-        expect_ax(&mut p.code, ex, code);
-    }
     p.code.emit(&[0xB0, 0x01]).exit_al();
     let (exit, log) = run("user_window_word", p.build());
+    assert_eq!(exit, 1, "{log}");
+}
+
+/// In a program for Windows 4.0 SetWindowWord(GWL_STYLE) replaces the whole
+/// style (fixtures/probe-window-word): the high word is 0 then.
+#[test]
+fn set_window_word_replaces_the_style_for_a_program_for_windows_4() {
+    const SET_WINDOW_WORD: u16 = 134;
+    const GET_WINDOW_LONG: u16 = 135;
+    const GWL_STYLE: u16 = 0xFFF0;
+    const PUSH_DI: u8 = 0x57;
+    let mut p = Program::default();
+    p.create_window(b"STATIC\0", POPUP | 0x0002, [0, 0, 50, 20], false, 0);
+    p.code
+        .emit(&[0x8B, 0xF8, PUSH_DI]) // mov di,ax
+        .push(GWL_STYLE)
+        .push(0x0001)
+        .call("USER", SET_WINDOW_WORD);
+    expect_ax(&mut p.code, 0x0002, 2);
+    p.code
+        .emit(&[PUSH_DI])
+        .push(GWL_STYLE)
+        .call("USER", GET_WINDOW_LONG);
+    expect_ax(&mut p.code, 0x0001, 3);
+    p.code
+        .emit(&[PUSH_DI])
+        .push(GWL_STYLE)
+        .call("USER", GET_WINDOW_LONG)
+        // The high half, without what USER adds to a top-level window.
+        .emit(&[0x8B, 0xC2, 0x25, 0x00, 0x80]); // mov ax,dx; and ax,8000h
+    expect_ax(&mut p.code, 0, 4);
+    p.code.emit(&[0xB0, 0x01]).exit_al();
+    let mut exe = p.build();
+    let ne = u32::from_le_bytes(exe[0x3C..0x40].try_into().unwrap()) as usize;
+    exe[ne + 0x3E..ne + 0x40].copy_from_slice(&0x0400u16.to_le_bytes());
+    let (exit, log) = run("user_window_word_40", exe);
     assert_eq!(exit, 1, "{log}");
 }

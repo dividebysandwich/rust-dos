@@ -30,6 +30,10 @@ python tools/guest_probe.py --kind windows --image w98se.img \
     --work WORK --out results-win98se-86box.txt
 ```
 
+The logs of rust-dos are `results-rust-dos-branch.txt` and
+`results-barmore-rust-dos-branch.txt`, from the branch of #5488, and the
+same with `main` in their names, from main before it.
+
 In WM_MENUSELECT's flags (the log is in hexadecimal), 90 is an item of the
 bar with a menu, 8000 is added when the mouse selected it, and FFFF is the
 message at the end.

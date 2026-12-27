@@ -174,6 +174,73 @@ static HWND client;
 
 LRESULT CALLBACK frame(HWND w, UINT message, WPARAM wp, LPARAM lp) { return DefFrameProcA(w, client, message, wp, lp); }
 
+/* What an item's bitmap is, and its ID. */
+static void bitmap_of(HMENU m, int i) {
+    MENUITEMINFOA info;
+    info.cbSize = sizeof info;
+    info.fMask = MIIM_BITMAP | MIIM_ID | MIIM_FTYPE;
+    info.hbmpItem = NULL;
+    info.fType = info.wID = 0;
+    wsprintfA(line, "  item %d: read %d, type %X, id %X, bitmap %d", i, GetMenuItemInfoA(m, i, TRUE, &info) != 0, info.fType,
+              i ? info.wID : 0, (UINT_PTR)info.hbmpItem < 16 ? (int)(UINT_PTR)info.hbmpItem : -1);
+    put();
+}
+
+/* Where the colours change from left to right, from x to end, in the row y. */
+static void across(HWND w, int x, int end, int y) {
+    HDC dc;
+    COLORREF last = CLR_INVALID, now;
+    UpdateWindow(w);
+    dc = GetWindowDC(w);
+    wsprintfA(line, "  colours across y=%d:", y);
+    for (; x < end; x++) {
+        now = GetPixel(dc, x, y);
+        if (now != last) wsprintfA(END, " %d:%X", x, now);
+        last = now;
+    }
+    ReleaseDC(w, dc);
+    put();
+}
+
+/* Windows' own bitmaps on a bar, by their numbers. */
+static void own_bitmaps(void) {
+    int n;
+    wsprintfA(line, "Windows' own bitmaps, SM_CXMENUSIZE %d, SM_CYMENUSIZE %d, SM_CXSIZE %d", GetSystemMetrics(SM_CXMENUSIZE),
+              GetSystemMetrics(SM_CYMENUSIZE), GetSystemMetrics(SM_CXSIZE));
+    put();
+    for (n = 1; n <= 11; n++) {
+        HMENU m = CreateMenu();
+        HWND w;
+        RECT a, b;
+        MENUITEMINFOA info;
+        int appended, inserted;
+        if (n == 4) {
+            DestroyMenu(m);
+            continue;
+        }
+        info.cbSize = sizeof info;
+        info.fMask = MIIM_TYPE | MIIM_ID;
+        info.fType = MFT_BITMAP;
+        info.wID = 2;
+        info.dwTypeData = (LPSTR)(UINT_PTR)n;
+        info.cch = 0;
+        AppendMenuA(m, MF_STRING, 1, "One");
+        appended = AppendMenuA(m, MF_BITMAP, 2, (LPCSTR)(UINT_PTR)n);
+        if (appended) DeleteMenu(m, 1, MF_BYPOSITION);
+        inserted = InsertMenuItemA(m, 1, TRUE, &info);
+        AppendMenuA(m, MF_STRING, 3, "Two");
+        w = CreateWindowA("BarWrap", "Bar", WS_OVERLAPPEDWINDOW, 20, 20, 400, 200, NULL, m, inst, NULL);
+        ShowWindow(w, SW_SHOW);
+        GetMenuItemRect(w, m, 1, &a);
+        GetMenuItemRect(w, m, 2, &b);
+        wsprintfA(line, "  %d: AppendMenu %d, InsertMenuItem %d, %d items; %d wide, %d high, the next one starts %d after it", n, appended != 0,
+                  inserted != 0, GetMenuItemCount(m), a.right - a.left, a.bottom - a.top, b.left - a.right);
+        put();
+        across(w, a.left - 20, a.right - 20, 32);
+        DestroyWindow(w);
+    }
+}
+
 /* A frame with a maximized MDI child, whose icon and buttons are on the bar. */
 static void mdi(void) {
     HMENU m = texts(8);
@@ -210,6 +277,9 @@ static void mdi(void) {
     for (i = 0; i < GetMenuItemCount(m); i++) wsprintfA(END, " %X", GetMenuState(m, i, MF_BYPOSITION) & 0xFFFF);
     wsprintfA(END, " are the items' states");
     put();
+    for (i = 0; i < GetMenuItemCount(m); i++)
+        if (i == 0 || i > 8) bitmap_of(m, i);
+    across(w, 4, 24, 32);
     widths(w, m, 200);
     SendMessageA(client, WM_MDIRESTORE, (WPARAM)child, 0);
     state(w, m, "the child restored");
@@ -378,6 +448,7 @@ static void run(void) {
     DestroyWindow(w);
     bitmaps();
     mdi();
+    own_bitmaps();
 }
 
 void start(void) {

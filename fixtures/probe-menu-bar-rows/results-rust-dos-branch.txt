@@ -179,6 +179,11 @@ a frame with a maximized MDI child
   the child isn't maximized: window 400 by 200, client at 4,42 392 by 154; 0(4,23 28x18) 1(32,23 30x18) 2(62,23 46x18) 3(108,23 51x18) 4(159,23 64x18) 5(223,23 34x18) 6(257,23 48x18) 7(305,23 17x18)
   maximized: window 400 by 200, client at 4,60 392 by 136; 0(4,23 20x18) 1(24,23 28x18) 2(52,23 30x18) 3(82,23 46x18) 4(128,23 51x18) 5(179,23 64x18) 6(243,23 34x18) 7(277,23 48x18) 8(325,23 17x18) 9(342,23 18x18) 10(360,23 18x18) 11(378,41 18x18)
  714 210 210 210 210 210 210 210 210 4004 4 4 are the items' states
+  item 0: read 1, type 0, id 0, bitmap 0
+  item 9: read 1, type 0, id 0, bitmap 0
+  item 10: read 1, type 0, id 0, bitmap 0
+  item 11: read 1, type 0, id 0, bitmap 0
+  colours across y=32: 4:C0C0C0 6:FFFFFF 19:0 20:C0C0C0
   400 wide: window 400 by 200, client at 4,60 392 by 136; 0(4,23 20x18) 1(24,23 28x18) 2(52,23 30x18) 3(82,23 46x18) 4(128,23 51x18) 5(179,23 64x18) 6(243,23 34x18) 7(277,23 48x18) 8(325,23 17x18) 9(342,23 18x18) 10(360,23 18x18) 11(378,41 18x18)
   330 wide: window 330 by 200, client at 4,60 322 by 136; 0(4,23 20x18) 1(24,23 28x18) 2(52,23 30x18) 3(82,23 46x18) 4(128,23 51x18) 5(179,23 64x18) 6(243,23 34x18) 7(4,41 48x18) 8(52,41 17x18) 9(272,41 18x18) 10(290,41 18x18) 11(308,41 18x18)
   280 wide: window 280 by 200, client at 4,60 272 by 136; 0(4,23 20x18) 1(24,23 28x18) 2(52,23 30x18) 3(82,23 46x18) 4(128,23 51x18) 5(179,23 64x18) 6(4,41 34x18) 7(38,41 48x18) 8(86,41 17x18) 9(222,41 18x18) 10(240,41 18x18) 11(258,41 18x18)
@@ -191,4 +196,25 @@ a frame with a maximized MDI child
   60 wide: window 112 by 200, client at 4,132 104 by 64; 0(4,23 20x18) 1(24,23 28x18) 2(52,23 30x18) 3(4,41 46x18) 4(4,59 51x18) 5(4,77 64x18) 6(4,95 34x18) 7(38,95 48x18) 8(4,113 17x18) 9(54,113 18x18) 10(72,113 18x18) 11(90,113 18x18)
   400 wide: window 400 by 200, client at 4,60 392 by 136; 0(4,23 20x18) 1(24,23 28x18) 2(52,23 30x18) 3(82,23 46x18) 4(128,23 51x18) 5(179,23 64x18) 6(243,23 34x18) 7(277,23 48x18) 8(325,23 17x18) 9(342,23 18x18) 10(360,23 18x18) 11(378,41 18x18)
   the child restored: window 400 by 200, client at 4,42 392 by 154; 0(4,23 28x18) 1(32,23 30x18) 2(62,23 46x18) 3(108,23 51x18) 4(159,23 64x18) 5(223,23 34x18) 6(257,23 48x18) 7(305,23 17x18)
+Windows' own bitmaps, SM_CXMENUSIZE 18, SM_CYMENUSIZE 18, SM_CXSIZE 18
+  1: AppendMenu 1, InsertMenuItem 1, 3 items; 18 wide, 18 high, the next one starts 0 after it
+  colours across y=32: 36:C0C0C0
+  2: AppendMenu 1, InsertMenuItem 1, 3 items; 18 wide, 18 high, the next one starts 0 after it
+  colours across y=32: 36:C0C0C0
+  3: AppendMenu 1, InsertMenuItem 1, 3 items; 18 wide, 18 high, the next one starts 0 after it
+  colours across y=32: 36:C0C0C0
+  5: AppendMenu 1, InsertMenuItem 1, 3 items; 18 wide, 18 high, the next one starts 0 after it
+  colours across y=32: 36:C0C0C0
+  6: AppendMenu 1, InsertMenuItem 1, 3 items; 18 wide, 18 high, the next one starts 0 after it
+  colours across y=32: 36:C0C0C0
+  7: AppendMenu 1, InsertMenuItem 1, 3 items; 18 wide, 18 high, the next one starts 0 after it
+  colours across y=32: 36:C0C0C0
+  8: AppendMenu 1, InsertMenuItem 1, 3 items; 18 wide, 18 high, the next one starts 0 after it
+  colours across y=32: 36:C0C0C0
+  9: AppendMenu 1, InsertMenuItem 1, 3 items; 18 wide, 18 high, the next one starts 0 after it
+  colours across y=32: 36:C0C0C0
+  10: AppendMenu 1, InsertMenuItem 1, 3 items; 18 wide, 18 high, the next one starts 0 after it
+  colours across y=32: 36:C0C0C0
+  11: AppendMenu 1, InsertMenuItem 1, 3 items; 18 wide, 18 high, the next one starts 0 after it
+  colours across y=32: 36:C0C0C0
 done

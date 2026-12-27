@@ -5513,9 +5513,10 @@ pub fn add_module_fonts(cpu: &mut Cpu, path: &str) -> u32 {
 
 /// RemoveFontResource of a 16-bit program for the file at `path`, a
 /// module's whose handle it gave. A .FOT's module doesn't take its font
-/// away on Windows 98 SE, and the module of one of Windows' own files gives
-/// 0 once it was taken away as often as it was added
-/// (fixtures/probe-font-module): a program can call this until it fails.
+/// away on Windows 98 SE (fixtures/probe-font-module). The module of one of
+/// Windows' own files gives 0 once it was taken away as often as it was
+/// added, so that a program can call this until it fails. Windows 98 SE
+/// succeeds once more, and has lost its own font then. Here that stays.
 pub fn remove_module_fonts(cpu: &mut Cpu, path: &str) -> bool {
     let mut files = gdi(cpu).font_files.iter();
     if files.any(|f| f.name.eq_ignore_ascii_case(path) && !f.truetype.is_empty()) {

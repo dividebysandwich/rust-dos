@@ -43,8 +43,8 @@ Watcom 2.0 beta (the build of 2026-10-01).
   held in the same way. RemoveFontResource takes the system's own use away
   too, and gives 0 from then on.
 
-rust-dos doesn't load the module of a file added by its name, and never
+rust-dos doesn't load the module of a file added by its name. It never
 takes the system's own use of a file away: there RemoveFontResource gives 0
-one call earlier. The Windows
-3.1 `COURE.FON` of these runs isn't one of its own fonts, so its module gives
-the 3 it holds.
+one call earlier. And it doesn't count one of Windows' own files added by
+its name, though it does by its module. The Windows 3.1 `COURE.FON` of these
+runs isn't one of its own fonts, so its module gives the 3 it holds.

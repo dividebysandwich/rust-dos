@@ -11,9 +11,10 @@ couldn't be reached with the mouse.
 gives each a number of widths, and writes the client area and the place
 GetMenuItemRect gives each item. For some it also writes what WM_NCHITTEST
 gives and which colours are drawn down a column of the window, and presses
-keys in the bar and writes WM_MENUSELECT and where the popups open. It
-writes to `C:\PRB\BARWRAP.TXT`. `build.cmd` builds it with the Visual
-Studio 2019 Build Tools.
+keys in the bar and writes WM_MENUSELECT and where the popups open. Last it
+puts each of the bitmaps that Windows has numbers for (HBMMENU_SYSTEM, 1,
+to HBMMENU_POPUP_MINIMIZE, 11) on a bar. It writes to `C:\PRB\BARWRAP.TXT`.
+`build.cmd` builds it with the Visual Studio 2019 Build Tools.
 
 ## Where it ran
 
@@ -29,11 +30,14 @@ Studio 2019 Build Tools.
   is drawn for the second.
 - A bitmap starts one pixel below the top of its row.
 - A maximized MDI child's icon is 20 pixels wide and its three buttons 18
-  each. Only the first of these, the minimize button, has MF_HELP. They go
-  when the child is restored.
-- A row is SM_CYMENU less one pixel high, whatever its items ask for, and
-  one line follows the last. The client area starts below that, also in a
-  window with no height left for it.
+  each, as wide as SM_CXMENUSIZE. Only the first of these has MF_HELP. The
+  log doesn't show which button that is. They go when the child is
+  restored.
+- A program's own item with one of Windows' numbered bitmaps is 33 pixels
+  wide, whichever it is.
+- A row is SM_CYMENU less one pixel high, and one line follows the last.
+  Only a tall bitmap at the end of the bar makes its row higher. The client
+  area starts below that, also in a window with no height left for it.
 - The items from the first with MF_RIGHTJUSTIFY on are placed from the
   right end backwards, each up to the next one, also when that one is in
   another row. An item that would move to the left stays where it was.
@@ -53,6 +57,11 @@ nothing here.
   more. Here it is cut off where the row ends.
 - A title that starts with a backspace is 3 pixels wider than on Windows 98
   SE.
+- A tall bitmap with an item after it is drawn at least one line further
+  down than here (the case with a bitmap 50 pixels wide, at 150 wide).
+- A program's own item with a numbered bitmap is 18 pixels wide here.
+- The system menu of a maximized MDI child has 7 items here and 9 on
+  Windows 98 SE, as the high byte of the icon's state says.
 - The sizing corners of the window reach at least 20 pixels along its top and
   bottom edges on Windows 98 SE (HTTOPLEFT and HTBOTTOMLEFT). Here HTTOP
   and HTBOTTOM start before that.

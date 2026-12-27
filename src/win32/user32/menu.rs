@@ -1786,7 +1786,9 @@ fn measure(cpu: &mut Cpu, hdc: u32, it: &Item, bar: bool) -> (i32, i32, i32) {
         let (bw, bh) = bitmap_size(cpu, it.bitmap);
         return if bar {
             // 51 for a bitmap 50 wide, and SM_CXMENUSIZE for a button of a
-            // maximized MDI child (fixtures/probe-menu-bar-rows).
+            // maximized MDI child (fixtures/probe-menu-bar-rows). A
+            // program's own item with such a bitmap is 33 wide on Windows
+            // 98 SE (#5497).
             let special = is_special_bitmap(it.bitmap);
             (if special { metric(54) } else { bw + 1 }, 0, 0)
         } else {
@@ -2058,7 +2060,8 @@ fn draw_item(cpu: &mut Cpu, hdc: u32, it: &Item, bar: bool) {
             };
             // On a bar it starts a pixel below the top of its row, whatever
             // its height (Windows 98 SE, fixtures/probe-menu-bar-rows). A
-            // tall one ends with the row.
+            // tall one is cut at the row's end here. That Windows draws at
+            // least a line more, and makes the last row higher (#5497).
             let (y, bh) = if bar {
                 (r.top + 1, bh.min(r.height() - 1))
             } else {

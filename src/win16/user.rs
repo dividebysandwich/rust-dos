@@ -14,9 +14,6 @@ use crate::win32::gdi32::Rect;
 use crate::win32::user32::DESKTOP;
 use crate::win32::user32::message::{HWND_BROADCAST, WM_SYSCOLORCHANGE};
 use crate::win32::user32::text::{ansi_case, ansi_case_text};
-use crate::win32::user32::window::{
-    WS_CAPTION, WS_EX_DLGMODALFRAME, WS_EX_STATICEDGE, WS_THICKFRAME,
-};
 use rust_dos_ne::ResId;
 
 pub static MODULE: Def = Def {
@@ -907,12 +904,11 @@ const P_SCROLL_RANGE: u32 = 12;
 const P_MODULE: u32 = 13;
 // 14 was GetDlgItemInt's, which `then_dlg_int` took over.
 const P_CLASS_MENU: u32 = 15;
-// GetWindowLong's extended style, without the bits d(1).
 const P_EX_STYLE: u32 = 16;
 const P_WAIT_MESSAGE: u32 = 17;
 
-/// The extended style USER32 gives captioned windows, which a 16-bit
-/// CREATESTRUCT leaves out.
+/// The extended style USER32 gives captioned windows, which Windows 95
+/// doesn't show programs for Windows 3.1.
 pub(super) const WS_EX_WINDOWEDGE: u32 = 0x0100;
 const GWL_EXSTYLE: u32 = (-20i32) as u32;
 /// The kinds from here on are GDI's (gdi.rs).
@@ -986,7 +982,7 @@ pub fn post(cpu: &mut Cpu, value: u32, data: &[u32], ctx: &mut Context) -> Optio
                 class16(cpu, d(1), d(2), d(3), d(4));
             }
         }
-        P_EX_STYLE => return Some(value & !d(1)),
+        P_EX_STYLE => return Some(value & !WS_EX_WINDOWEDGE),
         // The sent messages were handled: WaitMessage waits on.
         P_WAIT_MESSAGE => {
             wait_on(cpu, *ctx);
@@ -1324,7 +1320,6 @@ fn create_window_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 const GWL_WNDPROC: u32 = (-4i32) as u32;
 const GWL_ID: u32 = (-12i32) as u32;
 const GWL_STYLE: u32 = (-16i32) as u32;
-const WS_CHILD: u32 = 0x4000_0000;
 const GWL_HINSTANCE: u32 = (-6i32) as u32;
 const DWL_DLGPROC: u32 = 4;
 const GCL_WNDPROC: u32 = (-24i32) as u32;
@@ -1339,6 +1334,11 @@ fn is_dialog(cpu: &Cpu, hwnd: u32) -> bool {
 
 fn get_window_long(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (hwnd, index) = (args[0], args[1]);
+    if index == GWL_ID
+        && let Some(menu) = menu_as_id(cpu, hwnd)
+    {
+        return Some(menu);
+    }
     if index == GWL_HINSTANCE && hwnd == DESKTOP {
         return Some(user_instance(cpu) as u32);
     }
@@ -1346,7 +1346,7 @@ fn get_window_long(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         GWL_WNDPROC => vec![P_PROC16, KIND_WNDPROC as u32],
         DWL_DLGPROC if is_dialog(cpu, hwnd) => vec![P_PROC16, KIND_DLGPROC as u32],
         GWL_HINSTANCE => vec![P_INSTANCE, hwnd],
-        GWL_EXSTYLE => vec![P_EX_STYLE, hidden_ex_style(cpu, hwnd)],
+        GWL_EXSTYLE => vec![P_EX_STYLE],
         _ => Vec::new(),
     };
     go_post(cpu, "GetWindowLongA", &[hwnd, index], data)
@@ -1354,6 +1354,9 @@ fn get_window_long(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 fn set_window_long(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (hwnd, index, value) = (args[0], args[1], args[2]);
+    if index == GWL_ID && menu_as_id(cpu, hwnd).is_some() {
+        return set_menu_as_id(cpu, hwnd, value);
+    }
     let instance = window_instance(cpu, hwnd);
     let (value, data) = match index {
         GWL_WNDPROC => (
@@ -1400,47 +1403,34 @@ fn get_window_word(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             vec![P_INSTANCE, hwnd],
         ),
         i if i as i32 >= 0 => go(cpu, "GetWindowWord", &[hwnd, index]),
-        // The offset of the 16-bit procedure, and the extended style as
-        // GetWindowLong gives it.
-        GWL_WNDPROC | GWL_EXSTYLE => get_window_long(cpu, args),
-        // The menu of a window that has one, in place of an ID.
-        GWL_ID if top_menu(cpu, hwnd) != 0 => {
-            Some(super::handles::menu16(top_menu(cpu, hwnd)) as u32)
-        }
+        // The offset of the 16-bit procedure.
+        GWL_WNDPROC => get_window_long(cpu, args),
+        GWL_ID if let Some(menu) = menu_as_id(cpu, hwnd) => Some(menu),
         _ => go(cpu, "GetWindowLongA", &[hwnd, index]),
     }
 }
 
-/// The bits of the extended style of `hwnd` that a program for Windows 3.x
-/// doesn't see (`win3_hides`).
-fn hidden_ex_style(cpu: &Cpu, hwnd: u32) -> u32 {
-    let tid = crate::win32::user32::current_tid(cpu);
-    if super::task_expects_win3(cpu, tid) != Some(true) {
-        return 0;
-    }
-    let window = cpu.bus.win32.user.window(hwnd);
-    window.map_or(0, |w| win3_hides(w.style, w.ex_style))
+/// The menu of `hwnd`, which a window that isn't a child has in place of an
+/// ID. None for a child, and for no window.
+fn menu_as_id(cpu: &Cpu, hwnd: u32) -> Option<u32> {
+    let w = cpu.bus.win32.user.window(hwnd)?;
+    let child = hwnd == DESKTOP || crate::win32::user32::window::is_child_style(w.style);
+    (!child).then(|| super::handles::menu16(w.id) as u32)
 }
 
-/// WS_EX_WINDOWEDGE, where Windows 98 SE gives it to the windows of a
-/// program for Windows 4.0 but not to those of one for Windows 3.x: with a
-/// caption and no thick frame, and with WS_EX_STATICEDGE
-/// (fixtures/probe-window-word).
-fn win3_hides(style: u32, ex: u32) -> u32 {
-    let caption_only = style & (WS_CAPTION | WS_THICKFRAME) == WS_CAPTION;
-    if ex & WS_EX_DLGMODALFRAME == 0 && (caption_only || ex & WS_EX_STATICEDGE != 0) {
-        WS_EX_WINDOWEDGE
-    } else {
-        0
+/// SetWindowWord and SetWindowLong of the ID of such a window: its menu is
+/// `value` from now on, or none when that is no menu, and the old one isn't
+/// destroyed. The window gets no message (Windows 98 SE,
+/// fixtures/probe-window-word).
+fn set_menu_as_id(cpu: &mut Cpu, hwnd: u32, value: u32) -> Option<u32> {
+    let old = menu_as_id(cpu, hwnd)?;
+    let menu = super::handles::menu32(value as u16);
+    let user = &mut cpu.bus.win32.user;
+    let known = crate::win32::user32::menu::exists(user, menu);
+    if let Some(w) = user.window_mut(hwnd) {
+        w.id = if known { menu } else { 0 };
     }
-}
-
-/// The menu bar of `hwnd`, a window that isn't a child, or 0.
-fn top_menu(cpu: &Cpu, hwnd: u32) -> u32 {
-    let window = cpu.bus.win32.user.window(hwnd);
-    window
-        .filter(|w| w.style & WS_CHILD == 0)
-        .map_or(0, |w| w.menu)
+    Some(old)
 }
 
 /// USER's instance, its DGROUP (`builtin::USER_DGROUP`): the desktop
@@ -1455,15 +1445,17 @@ fn user_instance(cpu: &Cpu) -> u16 {
         .map_or(0, |m| m.dgroup)
 }
 
-/// SetWindowWord(hwnd, index, value): the old word. As on Windows 98
-/// (fixtures/probe-window-word), the word of the style is its low half,
-/// changed without a message, so a child stays one; the one of the
-/// extended style is the plain style's too. The ID is a child's alone,
-/// and the procedure stays.
+/// SetWindowWord(hwnd, index, value): the old word. As on Windows 98 SE
+/// (fixtures/probe-window-word), for a program for Windows 3.x the word of
+/// the style is its low half, changed without a message, so a child stays
+/// one, and the one of the extended style is the plain style's too. One
+/// for 4.0 replaces the whole style. The procedure stays.
 fn set_window_word(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (hwnd, index, value) = (args[0], args[1], args[2]);
+    let tid = crate::win32::user32::current_tid(cpu);
+    let win3 = super::task_expects_win3(cpu, tid) == Some(true);
     match index {
-        GWL_STYLE | GWL_EXSTYLE => {
+        GWL_STYLE | GWL_EXSTYLE if win3 => {
             if hwnd == DESKTOP {
                 return Some(0);
             }
@@ -1474,13 +1466,8 @@ fn set_window_word(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             w.style = (w.style & 0xFFFF_0000) | (value & 0xFFFF);
             Some(old)
         }
-        GWL_ID => {
-            let window = cpu.bus.win32.user.window(hwnd);
-            if window.is_none_or(|w| w.style & WS_CHILD == 0) {
-                return Some(0);
-            }
-            go(cpu, "SetWindowWord", &[hwnd, index, value])
-        }
+        GWL_ID if menu_as_id(cpu, hwnd).is_some() => set_menu_as_id(cpu, hwnd, value),
+        GWL_ID => go(cpu, "SetWindowWord", &[hwnd, index, value]),
         // The procedure, and the high halves of it, the ID and the styles.
         i if matches!(i as i32, -2 | -4 | -10 | -14 | -18) => Some(0),
         GWL_HINSTANCE => {

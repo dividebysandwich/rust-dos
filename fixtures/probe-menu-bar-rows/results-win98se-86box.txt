@@ -115,7 +115,7 @@ owner-drawn 60 by 10 and 40, a separator, a bitmap of 50 by 30
   60 wide: window 112 by 200, client at 4,96 104 by 100; 0(4,23 72x18) 1(4,41 72x18) 2(76,41 0x18) 3(4,59 33x18) 4(37,59 51x18) 5(4,77 34x18)
   400 wide: window 400 by 200, client at 4,42 392 by 154; 0(4,23 72x18) 1(76,23 72x18) 2(148,23 0x18) 3(148,23 33x18) 4(181,23 51x18) 5(232,23 34x18)
   150 wide, hit tests down x=8: 0:13 4:3 23:5 78:1 196:16
-  150 wide, colours down x=8: 0:C0C0C0 1:FFFFFF 2:C0C0C0 4:800000 9:0 11:800000 12:FF 14:800000 15:FF0000 17:800000 18:0 20:800000 22:C0C0C0 60:0 62:C0C0C0 64:0 66:C0C0C0 67:0 68:C0C0C0 69:0 70:C0C0C0 72:0 74:C0C0C0 75:0 78:FFFFFF
+  150 wide, colours down x=8: 0:C0C0C0 1:FFFFFF 2:C0C0C0 4:800000 9:0 11:800000 12:FF 14:800000 15:FF0000 17:800000 18:0 20:800000 22:C0C0C0 60:0 67:C0C0C0 68:0 78:FFFFFF
 a popup window with WS_BORDER
   400 wide: window 400 by 200, client at 1,20 398 by 179; 0(1,1 28x18) 1(29,1 30x18) 2(59,1 46x18) 3(105,1 51x18) 4(156,1 64x18) 5(220,1 34x18) 6(254,1 48x18) 7(302,1 17x18)
   330 wide: window 330 by 200, client at 1,20 328 by 179; 0(1,1 28x18) 1(29,1 30x18) 2(59,1 46x18) 3(105,1 51x18) 4(156,1 64x18) 5(220,1 34x18) 6(254,1 48x18) 7(302,1 17x18)
@@ -171,6 +171,11 @@ a frame with a maximized MDI child
   the child isn't maximized: window 400 by 200, client at 4,42 392 by 154; 0(4,23 28x18) 1(32,23 30x18) 2(62,23 46x18) 3(108,23 51x18) 4(159,23 64x18) 5(223,23 34x18) 6(257,23 48x18) 7(305,23 17x18)
   maximized: window 400 by 200, client at 4,60 392 by 136; 0(4,23 20x18) 1(24,23 28x18) 2(52,23 30x18) 3(82,23 46x18) 4(128,23 51x18) 5(179,23 64x18) 6(243,23 34x18) 7(277,23 48x18) 8(325,23 17x18) 9(342,23 18x18) 10(360,23 18x18) 11(378,41 18x18)
  914 210 210 210 210 210 210 210 210 4004 4 4 are the items' states
+  item 0: read 1, type 0, id 0, bitmap 0
+  item 9: read 1, type 0, id 0, bitmap 0
+  item 10: read 1, type 0, id 0, bitmap 0
+  item 11: read 1, type 0, id 0, bitmap 0
+  colours across y=32: 4:C0C0C0 10:FF 14:0 17:FF0000 18:0 20:FFFF 21:0
   400 wide: window 400 by 200, client at 4,60 392 by 136; 0(4,23 20x18) 1(24,23 28x18) 2(52,23 30x18) 3(82,23 46x18) 4(128,23 51x18) 5(179,23 64x18) 6(243,23 34x18) 7(277,23 48x18) 8(325,23 17x18) 9(342,23 18x18) 10(360,23 18x18) 11(378,41 18x18)
   330 wide: window 330 by 200, client at 4,60 322 by 136; 0(4,23 20x18) 1(24,23 28x18) 2(52,23 30x18) 3(82,23 46x18) 4(128,23 51x18) 5(179,23 64x18) 6(243,23 34x18) 7(4,41 48x18) 8(52,41 17x18) 9(272,41 18x18) 10(290,41 18x18) 11(308,41 18x18)
   280 wide: window 280 by 200, client at 4,60 272 by 136; 0(4,23 20x18) 1(24,23 28x18) 2(52,23 30x18) 3(82,23 46x18) 4(128,23 51x18) 5(179,23 64x18) 6(4,41 34x18) 7(38,41 48x18) 8(86,41 17x18) 9(222,41 18x18) 10(240,41 18x18) 11(258,41 18x18)
@@ -183,4 +188,25 @@ a frame with a maximized MDI child
   60 wide: window 112 by 200, client at 4,132 104 by 64; 0(4,23 20x18) 1(24,23 28x18) 2(52,23 30x18) 3(4,41 46x18) 4(4,59 51x18) 5(4,77 64x18) 6(4,95 34x18) 7(38,95 48x18) 8(4,113 17x18) 9(54,113 18x18) 10(72,113 18x18) 11(90,113 18x18)
   400 wide: window 400 by 200, client at 4,60 392 by 136; 0(4,23 20x18) 1(24,23 28x18) 2(52,23 30x18) 3(82,23 46x18) 4(128,23 51x18) 5(179,23 64x18) 6(243,23 34x18) 7(277,23 48x18) 8(325,23 17x18) 9(342,23 18x18) 10(360,23 18x18) 11(378,41 18x18)
   the child restored: window 400 by 200, client at 4,42 392 by 154; 0(4,23 28x18) 1(32,23 30x18) 2(62,23 46x18) 3(108,23 51x18) 4(159,23 64x18) 5(223,23 34x18) 6(257,23 48x18) 7(305,23 17x18)
+Windows' own bitmaps, SM_CXMENUSIZE 18, SM_CYMENUSIZE 18, SM_CXSIZE 18
+  1: AppendMenu 1, InsertMenuItem 1, 3 items; 33 wide, 18 high, the next one starts 0 after it
+  colours across y=32: 36:C0C0C0 45:0 46:C0C0C0 50:0 51:C0C0C0 52:0 53:C0C0C0 54:0 55:C0C0C0 56:0 57:C0C0C0 58:0 59:C0C0C0 62:0 63:C0C0C0
+  2: AppendMenu 1, InsertMenuItem 1, 3 items; 33 wide, 18 high, the next one starts 0 after it
+  colours across y=32: 36:C0C0C0 45:0 46:C0C0C0 50:0 51:C0C0C0 52:0 53:C0C0C0 54:0 55:C0C0C0 56:0 57:C0C0C0 58:0 59:C0C0C0 62:0 63:C0C0C0
+  3: AppendMenu 1, InsertMenuItem 1, 3 items; 33 wide, 18 high, the next one starts 0 after it
+  colours across y=32: 36:C0C0C0 45:0 46:C0C0C0 50:0 51:C0C0C0 52:0 53:C0C0C0 54:0 55:C0C0C0 56:0 57:C0C0C0 58:0 59:C0C0C0 62:0 63:C0C0C0
+  5: AppendMenu 1, InsertMenuItem 1, 3 items; 33 wide, 18 high, the next one starts 0 after it
+  colours across y=32: 36:C0C0C0 45:0 46:C0C0C0 50:0 51:C0C0C0 52:0 53:C0C0C0 54:0 55:C0C0C0 56:0 57:C0C0C0 58:0 59:C0C0C0 62:0 63:C0C0C0
+  6: AppendMenu 1, InsertMenuItem 1, 3 items; 33 wide, 18 high, the next one starts 0 after it
+  colours across y=32: 36:C0C0C0 45:0 46:C0C0C0 50:0 51:C0C0C0 52:0 53:C0C0C0 54:0 55:C0C0C0 56:0 57:C0C0C0 58:0 59:C0C0C0 62:0 63:C0C0C0
+  7: AppendMenu 1, InsertMenuItem 1, 3 items; 33 wide, 18 high, the next one starts 0 after it
+  colours across y=32: 36:C0C0C0 45:0 46:C0C0C0 50:0 51:C0C0C0 52:0 53:C0C0C0 54:0 55:C0C0C0 56:0 57:C0C0C0 58:0 59:C0C0C0 62:0 63:C0C0C0
+  8: AppendMenu 1, InsertMenuItem 1, 3 items; 33 wide, 18 high, the next one starts 0 after it
+  colours across y=32: 36:C0C0C0 45:0 46:C0C0C0 50:0 51:C0C0C0 52:0 53:C0C0C0 54:0 55:C0C0C0 56:0 57:C0C0C0 58:0 59:C0C0C0 62:0 63:C0C0C0
+  9: AppendMenu 1, InsertMenuItem 1, 3 items; 33 wide, 18 high, the next one starts 0 after it
+  colours across y=32: 36:C0C0C0 45:0 46:C0C0C0 50:0 51:C0C0C0 52:0 53:C0C0C0 54:0 55:C0C0C0 56:0 57:C0C0C0 58:0 59:C0C0C0 62:0 63:C0C0C0
+  10: AppendMenu 1, InsertMenuItem 1, 3 items; 33 wide, 18 high, the next one starts 0 after it
+  colours across y=32: 36:C0C0C0 45:0 46:C0C0C0 50:0 51:C0C0C0 52:0 53:C0C0C0 54:0 55:C0C0C0 56:0 57:C0C0C0 58:0 59:C0C0C0 62:0 63:C0C0C0
+  11: AppendMenu 1, InsertMenuItem 1, 3 items; 33 wide, 18 high, the next one starts 0 after it
+  colours across y=32: 36:C0C0C0 45:0 46:C0C0C0 50:0 51:C0C0C0 52:0 53:C0C0C0 54:0 55:C0C0C0 56:0 57:C0C0C0 58:0 59:C0C0C0 62:0 63:C0C0C0
 done

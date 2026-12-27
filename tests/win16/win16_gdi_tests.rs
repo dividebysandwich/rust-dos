@@ -1458,3 +1458,42 @@ fn a_font_file_is_added_by_its_modules_handle() {
     });
     assert_eq!(exit, 1, "{log}");
 }
+
+/// The module of one of Windows' own font files gives 1, and GDI holds it
+/// once for each time, as on Windows 98 SE (fixtures/probe-font-module).
+/// Taken away as often as it was added, it gives 0: a program that calls
+/// RemoveFontResource until it fails never ended here. Exit code 1 when
+/// all is as there.
+#[test]
+fn a_font_file_of_windows_is_counted_by_its_modules_handle() {
+    let mut code = Code::new();
+    let at = code.here() + 2;
+    code.push_far(0)
+        .call("KERNEL", LOAD_LIBRARY)
+        .emit(&[0x8B, 0xF8]); // mov di,ax
+    // The module's usage after each call, counted from the one before.
+    code.emit(&[0x57]).call("KERNEL", GET_MODULE_USAGE);
+    code.emit(&[0x8B, 0xF0]); // mov si,ax
+    let steps = [
+        (ADD_FONT_RESOURCE, 1, 1),
+        (ADD_FONT_RESOURCE, 1, 2),
+        (REMOVE_FONT_RESOURCE, 1, 1),
+        (REMOVE_FONT_RESOURCE, 1, 0),
+        (REMOVE_FONT_RESOURCE, 0, 0),
+    ];
+    for (i, (ordinal, value, usage)) in steps.into_iter().enumerate() {
+        let fail = 2 + 2 * i as u8;
+        code.push(0).emit(&[0x57]).call("GDI", ordinal);
+        expect_ax(&mut code, value, fail);
+        code.emit(&[0x57])
+            .call("KERNEL", GET_MODULE_USAGE)
+            .emit(&[0x2B, 0xC6]); // sub ax,si
+        expect_ax(&mut code, usage, fail + 1);
+    }
+    code.emit(&[0xB0, 0x01]).exit_al(); // mov al,1
+    let name = code.here();
+    code.emit(b"C:\\WINDOWS\\FONTS\\COURE.FON\0");
+    code.patch(at, name);
+    let (exit, log) = run_with("own_font_module", program(&code, CODE), |_, _| {});
+    assert_eq!(exit, 1, "{log}");
+}
