@@ -657,6 +657,9 @@ const RESUMED: u32 = 8;
 /// may go under it: 2.5 s, over which Quake II at 45,000 on a handheld that
 /// has 35,000 loses about five stretches of sound.
 const LIFTED_AFTER: u32 = 5;
+/// How much of what the host ran as it fell behind its search goes up to
+/// again with the minimum lifted, also past a lower estimate.
+const LIFTED_KEEPS: f64 = 0.97;
 /// The windows in time at the minimum or over it after which it holds
 /// again: 10 s. Quake II's quiet scenes last 2 s on that handheld. Each
 /// time it is lifted again after that takes twice as long.
@@ -3895,7 +3898,9 @@ impl AutoSpeed {
         self.load_over();
         let limit = self.lagged.map_or(u32::MAX, |limit| limit.most);
         if !kept_up {
-            self.start_ran = 0;
+            // Under a minimum lifted, what it ran just now, a little less.
+            let ran = current as f64 * m.pace * LIFTED_KEEPS;
+            self.start_ran = self.minimum.lifted.map_or(0, |_| ran as u32);
         }
         let most = range.clamp(have.max(self.start_ran).min(limit));
         let here = range.clamp(current.min(limit));
@@ -5276,6 +5281,18 @@ mod tests {
         assert!(speeds.iter().all(|&s| s >= PROTECTED_LEAST), "{speeds:?}");
         assert!(auto.runs_badly.is_none(), "{:?}", auto.runs_badly);
         assert!(auto.played.held().unwrap() < 45_000);
+    }
+
+    /// Carmageddon II's race on an RG Vita Pro runs at 73,000, and the
+    /// estimate reads 62,000 there. Under the minimum, the range still goes
+    /// by what the device holds, and the estimate doesn't lower the speed.
+    #[test]
+    fn a_lifted_minimum_goes_on_past_an_estimate_too_low() {
+        let mut auto = ranged(100_000, 200_000);
+        let speeds = play_estimated(&mut auto, 100_000, 73_000, 62_000, 160);
+        assert!(speeds[80..].iter().all(|&s| (64_000..80_000).contains(&s)), "{speeds:?}");
+        let late = speeds[80..].iter().filter(|&&s| s as f64 * KEPT_UP > 73_000.0).count();
+        assert!(late <= 4, "{late}: {speeds:?}");
     }
 
     /// The next start begins with the speed under the minimum, and a host
