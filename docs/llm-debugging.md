@@ -2169,9 +2169,10 @@ costs and misses:
   images, levels and cube faces, decoded for those),
   `texture_converts` (images of textures filled from a surface the
   GPU has, with nothing read back), `clears` and `blits` done on the
-  GPU, `presents` (frames the window showed from the GPU's surface),
-  `overlay_rows` (the rows of those frames given to compare with the
-  machine's picture for what is drawn over it, of which the
+  GPU, `presents` (frames the window drew from the GPU's surface; one
+  that shows the picture and what is over it as they were isn't
+  drawn), `overlay_rows` (the rows of those frames given to compare
+  with the machine's picture for what is drawn over it, of which the
   comparison stops at the first and last that differ), the shader
   `programs` compiled and `failed_programs`,
   `program_lookups` (program keys made and looked up: one for each

@@ -112,10 +112,15 @@ pub struct VoodooRun {
 
 /// A ToadForce's picture that the renderer shows from its own copy of
 /// the surface on the screen (`cards::CardsGl::toadforce_picture`), and
-/// the card's gamma ramp.
+/// the card's gamma ramp. Two that are equal are the same picture, for
+/// the renderer of one context.
+#[derive(PartialEq)]
 pub struct ToadForcePicture {
     pub surface: Surface,
     pub ramp: Option<[u32; 256]>,
+    /// The state of the pixels the renderer has for `surface`
+    /// (`ToadForceGl::version`): the same number, the same picture.
+    pub version: u64,
 }
 
 #[cfg(test)]

@@ -343,7 +343,11 @@ impl CardsGl {
             return None;
         }
         let surface = bus.toadforce_host_picture()?;
-        Some(ToadForcePicture { surface, ramp: bus.toadforce_gamma() })
+        Some(ToadForcePicture {
+            surface,
+            ramp: bus.toadforce_gamma(),
+            version: self.toadforce.version(&surface)?,
+        })
     }
 
     /// The card's picture as a texture, its size and the card's scale:
