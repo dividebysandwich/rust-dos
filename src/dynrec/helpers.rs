@@ -687,6 +687,7 @@ pub const GUARD_EIP: i32 = offset_of!(Guard, eip) as i32;
 pub const GUARD_CS_BASE: i32 = offset_of!(Guard, cs_base) as i32;
 pub const GUARD_PAGE: i32 = offset_of!(Guard, page) as i32;
 pub const GUARD_PHYS: i32 = offset_of!(Guard, phys) as i32;
+#[cfg(target_arch = "x86_64")]
 pub const GUARD_MODE: i32 = offset_of!(Guard, mode) as i32;
 pub const CTX_MODE: i32 = offset_of!(JitCtx, mode) as i32;
 pub const CTX_RETURNS: i32 = offset_of!(JitCtx, returns) as i32;
