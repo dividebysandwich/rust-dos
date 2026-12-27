@@ -640,7 +640,7 @@ pub fn load_menu(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
     };
     let h = parse_template(cpu, at)?;
-    crate::win16::user::menu_loaded(cpu, args[0], args[1], h);
+    crate::win16::menu_loaded(cpu, args[0], args[1], h);
     Some(h)
 }
 
