@@ -1466,9 +1466,9 @@ struct Gen<'a> {
     fpu_top: Option<u8>,
     /// The host registers that hold FPU registers' doubles, and per
     /// instruction where it ends; the FPU registers read after each
-    /// operation, and after the one being translated (see `x64::Gen`).
-    /// Calls keep D8 to D15, so only what changes the FPU registers
-    /// without an operation of its own makes the block forget them.
+    /// operation, and after the one being translated (`values`). Calls
+    /// keep D8 to D15, so only what changes the FPU registers without an
+    /// operation of its own makes the block forget them.
     values: Values,
     values_end: Vec<Values>,
     values_live: Vec<Vec<u8>>,
@@ -2195,12 +2195,12 @@ impl Gen<'_> {
     }
 
     /// `Uop::FAddSt` (`value` None) and `Uop::FAddValue` (the double's host
-    /// register and the kind): ST(dst) = ST(a) + ST(b), or - with `sub`, 8 for the
-    /// value. The common case of `x64::Gen::fpu_sum` inline, under the same
-    /// control words: both operands registers that aren't empty and whose
-    /// doubles are their values, or the value, and a sum that is 0 or a
-    /// normal double. The routine (`fpu_sum_call`, after the block's code)
-    /// does the rest, before anything has changed.
+    /// register and the kind): ST(dst) = ST(a) + ST(b), or - with `sub`, 8
+    /// for the value. The common case of `x64::Gen::fpu_sum` inline, under
+    /// the same control words: both operands registers that aren't empty
+    /// and whose doubles are their values, or the value, and a sum that is
+    /// 0 or a normal double. The routine (`fpu_sum_call`, after the block's
+    /// code) does the rest, before anything has changed.
     fn fpu_sum(&mut self, regs: [u8; 3], sub: bool, value: Option<(u8, u32)>) {
         // Precision 24 (0) or 53 (2) bits, rounding to nearest (0) or
         // toward zero (0xC).
@@ -3217,18 +3217,20 @@ impl Gen<'_> {
                     dynasm!(self.ops ; .arch aarch64 ; cbnz w8, >stop);
                     if leave {
                         // The instruction is done: the execution loop goes on.
-                        dynasm!(self.ops ; .arch aarch64 ; movz w8, EXIT_AFTER ; b >stop);
-                    }
-                    if self.end_dirty[ix] {
-                        self.field(Access::Ldr32, 28, layout::FLAGS);
-                    }
-                    // The handler may have changed the FPU registers.
-                    let values = self.values_end[ix];
-                    for (i, host) in values.reloads() {
-                        self.fpu_load(host, i);
+                        dynasm!(self.ops ; .arch aarch64 ; movz w8, EXIT_AFTER);
+                    } else {
+                        if self.end_dirty[ix] {
+                            self.field(Access::Ldr32, 28, layout::FLAGS);
+                        }
+                        // The handler may have changed the FPU registers.
+                        let values = self.values_end[ix];
+                        for (i, host) in values.reloads() {
+                            self.fpu_load(host, i);
+                        }
+                        dynasm!(self.ops ; .arch aarch64 ; b =>end);
                     }
                     let fail_tail = self.fail_tail;
-                    dynasm!(self.ops ; .arch aarch64 ; b =>end ; stop:);
+                    dynasm!(self.ops ; .arch aarch64 ; stop:);
                     self.mov32(9, (ix as u32) << 8);
                     dynasm!(self.ops ; .arch aarch64 ; orr w0, w8, w9 ; b =>fail_tail);
                 }
@@ -4187,7 +4189,8 @@ impl Gen<'_> {
                 dynasm!(self.ops ; .arch aarch64 ; mov W(r(t)), w0 ; x80_done:);
             }
             Uop::FToSingle { t, x } if self.values.single(x) => {
-                // As x86-64's: the conversion back is exact.
+                // A single that was loaded, unchanged: the way back is exact
+                // under every rounding.
                 let x = self.values.x(x).0;
                 dynasm!(self.ops ; .arch aarch64 ; fcvt s16, D(x) ; fmov W(r(t)), s16);
             }
@@ -4363,17 +4366,17 @@ impl Gen<'_> {
                 dynasm!(self.ops ; .arch aarch64 ; fdiv_done:);
             }
             Uop::FAddSt { dst, a, b, sub } => self.fpu_sum([a, b, dst], sub, None),
+            // These three change ST(0) alone.
             Uop::FChs => {
-                self.values.forget();
+                self.values.set_st(0, 0, false);
                 self.fpu_op(1 << 13, None);
             }
             Uop::FRndint => {
-                // It changes ST(0) alone.
                 self.values.set_st(0, 0, false);
                 self.fpu_op(6 << 13, None);
             }
             Uop::FAbs => {
-                self.values.forget();
+                self.values.set_st(0, 0, false);
                 self.fpu_op(7 << 13, None);
             }
             Uop::FTrig { op } => {

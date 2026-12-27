@@ -8089,8 +8089,8 @@ fn fpu_sums_translated_inline_match_the_handlers_on_millions_of_operands() {
 /// the registers' doubles in host registers within a block
 /// (`dynrec::values`), and has to take each instruction's operands from the
 /// right one after pushes, pops, exchanges and copies, after the calls that
-/// lose them (operands in the video memory, a store beside the block's
-/// code, an instruction its handler runs, sums the inline code doesn't
+/// lose them (operands of 8 bytes in the video memory, a store beside the
+/// block's code, an instruction its handler runs, sums the inline code doesn't
 /// have), after a jump within the block and after a #GP whose handler
 /// changes ST(0) in the middle of it. Among them the whole state is saved
 /// and loaded again (FNSAVE and FXSAVE), MMX instructions take the
@@ -8132,9 +8132,13 @@ fn fpu_values_kept_through_random_sequences_are_the_handlers() {
             .collect();
         let choices: Vec<[u64; 4]> = (0..60).map(|_| std::array::from_fn(|_| rng.next())).collect();
         let fault_at = rng.below(60) as usize;
+        // Half of the sequences keep their registers for longer.
+        let calm = sequence % 2 == 1;
+        let fast = sequence % 8 >= 6;
         let (mut a, mut b) = twins(|rig| {
             // (With MMX and FXSAVE.)
             rig.cpu.model = rust_dos::cpu::CpuModel::PentiumIII;
+            rig.cpu.set_fpu_fast(fast);
             rig.set_gdt(FREE, seg_desc(input, 0xFF, DATA_R0, 0x4));
             rig.handler(GP, 0, |a| {
                 a.add(esp, 4)?;
@@ -8174,13 +8178,25 @@ fn fpu_values_kept_through_random_sequences_are_the_handlers() {
                     let i = (of % depth) as usize;
                     let sti = [st0, st1, st2, st3, st4, st5, st6, st7][i];
                     let single = dword_ptr(esi + if m & 1 == 0 { 28 } else { 36 });
-                    let double = qword_ptr(esi + 8 * (m % 2) as i32);
+                    // (Operands of 8 bytes in the video memory go through the
+                    // instruction's handler, on a slow path.)
+                    let double = if more >> 40 & 3 == 0 {
+                        qword_ptr(TEXT + 0x100 + 8 * (m % 4) as u32)
+                    } else {
+                        qword_ptr(esi + 8 * (m % 2) as i32)
+                    };
                     let int = dword_ptr(esi + 32);
                     let to = edi + 112 + 8 * (m % 16) as i32;
-                    let stores = [dword_ptr(to), dword_ptr(TEXT + 8 * (m % 16) as u32), dword_ptr(beside)];
+                    let text = dword_ptr(TEXT + 8 * (m % 16) as u32);
+                    let stores = [dword_ptr(to), text, dword_ptr(beside)];
+                    let store64 = if more >> 40 & 3 == 0 {
+                        qword_ptr(TEXT + 0x100 + 8 * (m % 4) as u32)
+                    } else {
+                        qword_ptr(to)
+                    };
                     let store = stores[if more % 4 == 0 { 1 + (more / 4 % 2) as usize } else { 0 }];
                     // Now and then, what changes or stores all registers.
-                    match more >> 32 & 63 {
+                    match if calm { 63 } else { more >> 32 & 63 } {
                         0 | 1 => {
                             a.fnsave(ptr(image))?;
                             a.frstor(ptr(image))?;
@@ -8211,14 +8227,19 @@ fn fpu_values_kept_through_random_sequences_are_the_handlers() {
                         }
                         8 | 9 => a.ffree(sti)?,
                         10 => {
-                            // The last ones find no empty register.
-                            for _ in 0..9 {
-                                a.fld(single)?;
+                            // The last ones find no empty register, and
+                            // the last pops no value.
+                            for n in 0..9 {
+                                a.fld(dword_ptr(esi + if n % 3 == 0 { 28 } else { 36 }))?;
+                                a.fmul_2(st0, st0)?;
                             }
                             a.fmul_2(st0, sti)?;
-                            for _ in 0..9 {
-                                a.fstp(dword_ptr(to))?;
+                            for n in 0..9 {
+                                a.fstp(dword_ptr(edi + 112 + 4 * n))?;
                             }
+                            a.fld(single)?;
+                            a.fld(double)?;
+                            depth = 2;
                         }
                         11 | 12 => a.fnstenv(ptr(image + 0x400))?,
                         13 => a.fnclex()?,
@@ -8263,7 +8284,7 @@ fn fpu_values_kept_through_random_sequences_are_the_handlers() {
                         24 | 25 => a.fxch(st0, sti)?,
                         26 => a.fst(sti)?,
                         27 => a.fst(store)?,
-                        28 => a.fst(qword_ptr(to))?,
+                        28 => a.fst(store64)?,
                         29 => {
                             a.fcom_2(st0, sti)?;
                             a.fnstsw(ax)?;
@@ -8300,7 +8321,7 @@ fn fpu_values_kept_through_random_sequences_are_the_handlers() {
                         }
                         // Pops.
                         34 | 35 => a.fstp(store)?,
-                        36 => a.fstp(qword_ptr(to))?,
+                        36 => a.fstp(store64)?,
                         37 => a.fstp(tword_ptr(to))?,
                         38 => a.fistp(dword_ptr(to))?,
                         39 => a.fistp(qword_ptr(to))?,
@@ -8332,11 +8353,67 @@ fn fpu_values_kept_through_random_sequences_are_the_handlers() {
         });
         let stats = run_both(&mut a, &mut b);
         let end = (output + OUT * PASSES) as usize;
-        let (p, q) = (&a.cpu.bus.ram()[output as usize..end], &b.cpu.bus.ram()[output as usize..end]);
+        let written = |rig: &Rig| rig.cpu.bus.ram()[output as usize..end].to_vec();
+        let (p, q) = (written(&a), written(&b));
         if let Some(at) = (0..p.len()).find(|&at| p[at] != q[at]) {
-            panic!("sequence {sequence}, control {control:04X}: pass {}, byte {}", at as u32 / OUT, at as u32 % OUT);
+            let (pass, byte) = (at as u32 / OUT, at as u32 % OUT);
+            panic!("sequence {sequence}, control {control:04X}: pass {pass}, byte {byte}");
         }
-        assert!(!AVAILABLE || stats.native * 2 > stats.instructions, "handlers ran them: {stats:?}");
+        let native = stats.native * 2 > stats.instructions;
+        assert!(!AVAILABLE || native, "handlers ran them: {stats:?}");
+    }
+}
+
+#[test]
+fn eight_fpu_values_in_use_and_operands_in_video_memory_are_the_handlers() {
+    // Eight different values fill the FPU's registers, and the host's that
+    // the recompiler keeps them in. A product and a quotient with an
+    // operand in memory then need one or two more, so values go back to
+    // being read from the `Cpu`. After it, products and exchanges use
+    // several registers behind operands of 8 bytes in the video memory,
+    // whose handlers run on a slow path that comes back into the block.
+    const TEXT: u32 = 0xB_8000;
+    for fast in [false, true] {
+        let (_, b, stats) = fpu_loop_in(fast, |a| {
+            a.fninit()?;
+            a.fldcw(word_ptr(esi + 12))?;
+            for k in 0..8i32 {
+                a.fld(dword_ptr(esi + 16 * k))?;
+            }
+            a.fmul(dword_ptr(esi + 4))?;
+            a.fxch(st0, st7)?;
+            a.fdiv(dword_ptr(esi + 20))?;
+            a.fxch(st0, st3)?;
+            for k in 0..8i32 {
+                a.fstp(dword_ptr(edi + 4 * k))?;
+            }
+            a.fld(dword_ptr(esi))?;
+            a.fld(dword_ptr(esi + 16))?;
+            a.fld(dword_ptr(esi + 4))?;
+            a.fst(qword_ptr(TEXT + 8))?;
+            a.fmul_2(st0, st1)?;
+            a.fld(qword_ptr(TEXT + 8))?;
+            a.fxch(st0, st2)?;
+            a.fmul_2(st0, st1)?;
+            a.fmul(qword_ptr(TEXT + 8))?;
+            a.fmul_2(st1, st0)?;
+            a.fdiv(qword_ptr(TEXT + 8))?;
+            a.fxch(st0, st3)?;
+            a.fild(qword_ptr(TEXT + 8))?;
+            a.fmul_2(st1, st0)?;
+            a.fstp(qword_ptr(TEXT + 16))?;
+            a.fmul_2(st0, st2)?;
+            for k in 0..4i32 {
+                a.fstp(dword_ptr(edi + 32 + 4 * k))?;
+            }
+            a.fnstsw(ax)?;
+            a.add(ebx, eax)
+        });
+        assert_ne!(b.cpu.ebx(), 0);
+        if AVAILABLE {
+            use iced_x86::Mnemonic::Fxch;
+            assert_eq!(handled(&b, Fxch), 0, "an exchange ran as its handler: {stats:?}");
+        }
     }
 }
 

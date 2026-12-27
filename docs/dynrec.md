@@ -447,6 +447,7 @@ written (`values::live_after`), and only those are kept.
 - Calls into Rust keep the host registers. After an instruction that ran
   through its handler on a slow path, they are loaded from the `Cpu` again,
   and after a handler's call in the block's own path they are forgotten.
+  FCHS, FABS and FRNDINT change ST(0) alone, and only that is forgotten.
 - They are also forgotten where a jump of the block comes in, and by
   whatever changes the registers without an operation of its own: FNINIT,
   FRSTOR, FFREE and FINCSTP, which run in handlers.

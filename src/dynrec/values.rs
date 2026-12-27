@@ -174,12 +174,10 @@ pub fn live_before(after: u8, uop: &Uop) -> u8 {
         }
         Uop::FAddSt { dst, a, b, .. } => after & !(1 << dst) | 1 << a | 1 << b,
         Uop::FAddValue { .. } | Uop::FSqrt => after | 1,
-        Uop::FRndint => after & !1,
+        Uop::FRndint | Uop::FChs | Uop::FAbs => after & !1,
         // The handler's code runs for each of these.
         Uop::FLoad80 { .. }
         | Uop::FLoadConst { .. }
-        | Uop::FChs
-        | Uop::FAbs
         | Uop::FTrig { .. }
         | Uop::FYl2x
         | Uop::FHandler { .. }
