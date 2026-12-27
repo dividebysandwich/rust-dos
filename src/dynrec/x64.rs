@@ -4261,7 +4261,8 @@ impl Gen<'_> {
 
     /// `Uop::FBailPrecise`: the handler runs the instruction where `when`
     /// holds and one of the registers in `regs` isn't stale and has
-    /// significand bits below a double's 53.
+    /// significand bits below a double's 53, or for `Precise::Directed` is
+    /// a number below a double's normal range.
     fn fpu_bail_precise(&mut self, regs: u8, when: Precise) {
         if regs & !self.fpu_doubles == 0 {
             return;

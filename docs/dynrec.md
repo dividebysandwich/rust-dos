@@ -395,7 +395,7 @@ compute what the handlers' own doubles do there), as their handlers do:
 - FLD, FST and FSTP of a single and of ST(i), FLD1, FLDZ, FXCH;
 - FILD, FIST and FISTP of a word and a dword (converted inline where the
   control word rounds to nearest or chops and the result fits, else by
-  the handler's own `fpu::data::to_int`);
+  `fpu::data::st0_int_bits`, which takes all 80 bits);
 - FILD and FISTP of a qword, so the 8-byte copies MSVC makes with the
   pair stay in translated code: FILD pushes the qword's exact 80 bits
   and the double they round to, as its handler does; FISTP stores the

@@ -144,12 +144,12 @@ fn int_of_80_bits(value: F80, control: u16) -> Option<i128> {
     Some(if exact_min { i64::MIN as i128 } else if value.get_sign() { i128::MIN } else { i128::MAX })
 }
 
-/// What FIST or FISTP of `size` bytes (2, 4 or 8) stores of ST(0), the register's
+/// What FISTP of `size` bytes (2, 4 or 8) stores of ST(0), the register's
 /// value whatever its tag: from its 80 bits where they hold more than its
 /// double (`FpuRegs::beyond_double`), else from the double, rounded as the
 /// control word says, and the integer indefinite (IE set) for what doesn't
-/// fit. The recompiler's code calls it for what its own conversion of a
-/// qword doesn't cover (`Uop::FToInt64`).
+/// fit. The recompiler's code calls it for what its own conversions don't
+/// cover (`Uop::FToInt`, for FIST too, and `Uop::FToInt64`).
 pub fn st0_int_bits(cpu: &mut Cpu, size: u8) -> u64 {
     let top = cpu.fpu_top;
     let precise = cpu.fpu_reg_beyond_double(top).then(|| cpu.fpu_reg(top));
