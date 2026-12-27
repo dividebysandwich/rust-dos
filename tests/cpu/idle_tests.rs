@@ -2208,8 +2208,8 @@ fn a_windows_3_1_peek_message_loop_is_skipped() {
 #[test]
 fn a_win16_loop_that_asks_after_a_port_it_has_not_opened_is_skipped() {
     // As Battle Chess waits for a move: PeekMessage that finds nothing and
-    // GetCommError of port -1, which it hasn't opened. It answers -1 and
-    // changes nothing. Until 300 ms passed, then the exit code 1.
+    // GetCommError of a port that isn't open. It answers -1 and changes
+    // nothing. Until 300 ms passed, then the exit code 1.
     use win16::{CODE, Code, program};
     let mut code = Code::new();
     code.call("USER", 15).emit(&[0x8B, 0xF0]); // GetCurrentTime; mov si,ax
@@ -2221,7 +2221,7 @@ fn a_win16_loop_that_asks_after_a_port_it_has_not_opened_is_skipped() {
         .push(0)
         .push(0) // PM_NOREMOVE
         .call("USER", 109) // PeekMessage
-        .push(-1)
+        .push(u16::MAX)
         .push(0)
         .push(0)
         .call("USER", 203) // GetCommError
