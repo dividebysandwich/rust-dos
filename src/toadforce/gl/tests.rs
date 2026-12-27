@@ -2044,6 +2044,59 @@ fn what_the_program_writes_into_a_target_goes_to_the_hosts_copy() {
     }
 }
 
+/// A draw, then depths the program writes into the depth buffer, and a
+/// draw against them on the same target. NVIDIA's OpenGL ES driver tests
+/// the second draw against the depths from before the write where both
+/// draws are in one framebuffer.
+#[test]
+#[ignore = "requires a desktop OpenGL context"]
+fn a_draw_meets_the_depths_written_since_the_last_one() {
+    const RED: u32 = 0xFFFF_0000;
+    const GREEN: u32 = 0xFF00_FF00;
+    bench!(bench, "toadforce written depths");
+    let block = rect(8, 8, 32, 16);
+    for depth in [Format::D16, Format::D24S8, Format::D24X8] {
+        let name = format!("written depths {depth:?}");
+        let bytes = depth.bytes();
+        // The first draw's depths are in front of the second's. The block
+        // has nearer ones in its left half and farther ones in its right.
+        let scene = |rig: &mut Rig| {
+            rig.clear(CLEAR_COLOUR | CLEAR_DEPTH, 0xFF20_2020, 1.0, 0, &[]);
+            rig.states(&[(RS_ZENABLE, 1)]);
+            rig.draw(&quad_z(0.0, 0.0, 64.0, RED, 0.25));
+            for y in block.top..block.top + block.height {
+                let row: Vec<u8> = (0..block.width)
+                    .flat_map(|x| {
+                        let z = if x < block.width / 2 { 0x1000u32 } else { 0xF000 };
+                        let z = if bytes == 2 { z } else { z << 16 };
+                        z.to_le_bytes()[..bytes as usize].to_vec()
+                    })
+                    .collect();
+                poke(rig, DEPTH + (y * SIZE + block.left) * bytes, &row);
+            }
+            rig.draw(&quad_z(0.0, 0.0, 64.0, GREEN, 0.5));
+        };
+        let declined = bench.compare(&name, Format::X8R8G8B8, Some(depth), CLOSE, scene);
+        assert_eq!(declined, 0, "{name}");
+        // The second draw is seen where the farther depths are.
+        let mut rig = Rig::new(Format::X8R8G8B8, Some(depth));
+        rig.card.set_host(Some(bench.host()), &mut rig.memory);
+        scene(&mut rig);
+        let status = rig.card.describe(Rig::live());
+        assert_eq!(status["host"]["read_backs"], 0, "{name}: {status}");
+        rig.card.settle(&mut rig.memory, None);
+        let surface = rig.surface(COLOUR);
+        let places = (8..24).flat_map(|y| (8..40).map(move |x| (x, y)));
+        for (x, y) in places {
+            let far = x >= 24;
+            let at = surface.at(x, y);
+            let pixel = u32::from_le_bytes(rig.memory[at..at + 4].try_into().unwrap());
+            let want = if far { GREEN } else { RED };
+            assert_eq!(pixel & 0xFF_FFFF, want & 0xFF_FFFF, "{name} at ({x}, {y})");
+        }
+    }
+}
+
 /// The bytes of rows `first` to before `end` of `s`, from its first
 /// pixel's to its last's.
 fn band(s: &Surface, first: u32, end: u32) -> (u32, u32) {
