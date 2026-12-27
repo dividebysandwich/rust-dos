@@ -7250,6 +7250,10 @@ switches one on is no answer: Rust-DOS asks you once, and your answer holds
 whichever file you start with. So if you always start with `--config` and a
 file of your own, you are asked once too, even if that file has both lines.
 
+The libretro core looks games up too, but doesn't check for a newer
+version. It asks with the first game that would be looked up, as its
+[README](libretro/README.md#settings-from-the-almanac) says.
+
 You are only asked about what would be sent. A setting that is off has no
 line, nor has the almanac while a game starts, or your configuration has,
 [known-good settings](#known-good-settings) that still match. You are asked

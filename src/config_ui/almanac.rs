@@ -21,7 +21,7 @@ use crate::almanac::{self, About, Candidate, Program, Rating, Reported, Subject}
 use std::sync::mpsc::{Receiver, TryRecvError};
 
 /// Whether this rust-dos asks the almanac.
-pub(super) const ASKS: bool = cfg!(all(feature = "sdl", not(target_arch = "wasm32")));
+pub(super) const ASKS: bool = cfg!(all(feature = "almanac", not(target_arch = "wasm32")));
 
 /// What a question to the almanac answered.
 enum Answer {
