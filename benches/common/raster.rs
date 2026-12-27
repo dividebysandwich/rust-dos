@@ -4,6 +4,7 @@
 //! pipeline.
 
 use rust_dos::voodoo::mem::Vram;
+use rust_dos::voodoo::mirror;
 use rust_dos::voodoo::raster::{self, RasterState, Stats, Stride, TmuParams, TmuRaster, TriParams};
 use std::hint::black_box;
 use std::sync::Arc;
@@ -127,4 +128,18 @@ pub fn draw((st, p): &(RasterState, TriParams), units: usize) -> Stats {
         );
     }
     stats
+}
+
+/// The texture of `triangle` with texels of `format`, the number a card's
+/// textureMode has for it.
+pub fn texture(format: u32) -> TmuRaster {
+    let regs = [0, 0, 0, 0, format << 8];
+    let [texture, _] = triangle(regs).0.tmu;
+    texture.expect("the triangle has a texture")
+}
+
+/// The bytes that OpenGL uploads for each level of `texture`.
+pub fn texture_bytes(texture: &TmuRaster) -> Vec<Vec<u8>> {
+    let levels = mirror::decode(black_box(texture), 0, 8);
+    levels.into_iter().map(|level| level.rgba).collect()
 }

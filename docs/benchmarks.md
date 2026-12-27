@@ -91,6 +91,9 @@ takes. It covers:
 - `voodoo/voodoo_scanlines`: the scanlines of one triangle, about 38,000
   pixels, through the pipeline the Voodoo software rasterizer picks for
   Hardcore 4x4's registers, as a raster worker draws them;
+- `voodoo/voodoo_texture`: the levels of a 256x256 texture made into the
+  bytes OpenGL uploads, with texels of 8 bits and a palette (`palette`)
+  and of 16 bits (`rgb565`);
 - `render`: a 640x480 frame's rows handed out to three raster threads
   and waited for, all 480 at once and in 64 bands of 7 (448 rows), on
   the 3dfx cards' pool and on the ToadForce's. Only the calling thread
