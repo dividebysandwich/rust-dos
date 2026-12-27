@@ -2391,9 +2391,10 @@ fn mci_setvideo_gives_an_avi_device_the_programs_palette() {
     // The Magic School Bus Explores the Solar System draws its scenes
     // and its movies through one identity palette: it sends
     // `setvideo <alias> palette handle to <hpal> wait`, made with
-    // wsprintf, and `setaudio <alias> off wait`. MCIAVI then draws with
-    // that palette, so `status palette handle` gives it, and closing the
-    // device leaves it to the program. The built-in Windows didn't know
+    // wsprintf, and `setaudio <alias> off wait`. MCIAVI draws the next play
+    // with that palette (fixtures/probe-mciwnd-palette), so `status palette
+    // handle` gives it then, and closing the device leaves it to the
+    // program. The built-in Windows didn't know
     // the commands (MCIERR_UNRECOGNIZED_COMMAND) and realized a palette
     // of its own in the program's window, which sent the program's to
     // the background. Exit code 1, or the check that failed.
@@ -2425,6 +2426,7 @@ fn mci_setvideo_gives_an_avi_device_the_programs_palette() {
     code.emit(&[0x1E]).push(BUFFER).push(32).push(0); // push ds
     code.call("MMSYSTEM", MCI_SEND_STRING);
     expect_ax(&mut code, 0, 5);
+    mci(&mut code, MCI_PLAY, 0, 0, 0, 5);
     // MCI_STATUS of MCI_DGV_STATUS_HPAL gives the program's palette.
     set(&mut code, STATUS, 0);
     set(&mut code, STATUS + 2, 0);
@@ -2451,6 +2453,7 @@ fn mci_setvideo_gives_an_avi_device_the_programs_palette() {
         }
         let flags = MCI_DGV_SETVIDEO_ITEM | MCI_DGV_SETVIDEO_VALUE;
         mci(&mut code, MCI_SETVIDEO, flags, SETVIDEO, 0, fail);
+        mci(&mut code, MCI_PLAY, 0, 0, 0, fail);
         mci(&mut code, MCI_STATUS, MCI_STATUS_ITEM, STATUS, 0, fail + 1);
         // mov ax,[HPAL]; cmp ax,[STATUS+4]
         code.emit(&[0xA1, lo(HPAL), hi(HPAL)]);

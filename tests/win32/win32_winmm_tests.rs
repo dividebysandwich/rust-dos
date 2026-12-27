@@ -4811,6 +4811,145 @@ fn mciwnd_plays_an_avi_file_in_a_child_window() {
     }
 }
 
+/// MCIWnd's palette messages on a desktop of 256 colours, with a movie
+/// that has a palette, as Windows 98 SE answers them
+/// (fixtures/probe-mciwnd-palette). The program has its own palette in
+/// front first. It exits with a bit for each check: MCIWNDM_REALIZE of 1
+/// leaves the system palette to the program (bit 0) and MCIWNDM_REALIZE of
+/// 0 takes it for the movie (bit 1), which leaves the window to paint (bit
+/// 2). MCIWNDM_SETPALETTE returns 0 (bit 3), and MCIWNDM_GETPALETTE gives
+/// another palette (bit 4) until MCI_PLAY, and then the program's (bit 5).
+/// A number that is no handle gives MCIAVI's error 620 with the device's id
+/// in the high word (bit 6).
+#[test]
+fn mciwnd_gives_and_realizes_a_palette() {
+    const WS_POPUP_VISIBLE: i32 = 0x9000_0000_u32 as i32;
+    const STYLE: i32 = 0xC00A;
+    const MCI_PLAY: i32 = 0x806;
+    const MCIWNDM_REALIZE: i32 = 0x476;
+    const MCIWNDM_GETPALETTE: i32 = 0x47E;
+    const MCIWNDM_SETPALETTE: i32 = 0x47F;
+    const ENTRY: u32 = 0x30;
+    const LOGPALETTE: u32 = 0x40;
+    let own = [[50, 100, 200], [90, 160, 30]];
+    let movie = 200 | 100 << 8 | 50 << 16;
+    let mut data = vec![0u8; LOGPALETTE as usize + 4 + 236 * 4];
+    put(&mut data, MCIWND_CLIP as usize, b"C:\\CLIP.AVI\0");
+    put(&mut data, MCIWND_STATIC as usize, b"Static\0");
+    put(&mut data, LOGPALETTE as usize, &[0, 3, 236, 0]);
+    for i in 0..236 {
+        let at = LOGPALETTE as usize + 4 + i * 4;
+        put(&mut data, at, &[1, 2, i as u8, 0]);
+    }
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.dll", &["ExitProcess"]),
+        ("MSVFW32.dll", &["MCIWndCreateA"]),
+        (
+            "USER32.dll",
+            &[
+                "CreateWindowExA",
+                "GetDC",
+                "SendMessageA",
+                "GetUpdateRect",
+                "ValidateRect",
+            ],
+        ),
+        (
+            "GDI32.dll",
+            &[
+                "CreatePalette",
+                "SelectPalette",
+                "RealizePalette",
+                "GetSystemPaletteEntries",
+            ],
+        ),
+    ];
+    let exe = program(imports, &data, |a, l| {
+        a.xor(ebx, ebx)?;
+        let name = l.at(MCIWND_STATIC) as i32;
+        let args = [0, name, 0, WS_POPUP_VISIBLE, 0, 0, 100, 100, 0, 0, 0, 0];
+        call(a, l.import(2), &args)?;
+        a.mov(esi, eax)?;
+        a.push(l.at(MCIWND_CLIP) as i32)?;
+        a.push(STYLE)?;
+        a.push(0)?;
+        a.push(esi)?;
+        a.call(l.import(1))?;
+        a.add(esp, 16)?;
+        a.mov(edi, eax)?;
+        // The program's palette in front, in its own window.
+        call(a, l.import(7), &[l.at(LOGPALETTE) as i32])?;
+        a.mov(ebp, eax)?;
+        a.push(esi)?;
+        a.call(l.import(3))?;
+        a.mov(esi, eax)?;
+        a.push(0)?;
+        a.push(ebp)?;
+        a.push(esi)?;
+        a.call(l.import(8))?;
+        a.push(esi)?;
+        a.call(l.import(9))?;
+        a.push(0)?;
+        a.push(edi)?;
+        a.call(l.import(6))?;
+        let send = |a: &mut CodeAssembler, msg: i32, wparam: Option<i32>| {
+            a.push(0)?;
+            match wparam {
+                Some(v) => a.push(v)?,
+                None => a.push(ebp)?,
+            }
+            a.push(msg)?;
+            a.push(edi)?;
+            a.call(l.import(4))
+        };
+        for (background, entry, bit) in [(1, 0x0201, 0), (0, movie, 1)] {
+            send(a, MCIWNDM_REALIZE, Some(background))?;
+            a.push(l.at(ENTRY) as i32)?;
+            a.push(1)?;
+            a.push(10)?;
+            a.push(esi)?;
+            a.call(l.import(10))?;
+            a.mov(eax, dword_ptr(l.at(ENTRY)))?;
+            check_eax(a, entry, bit)?;
+        }
+        a.push(0)?;
+        a.push(0)?;
+        a.push(edi)?;
+        a.call(l.import(5))?;
+        check_eax(a, 1, 2)?;
+        send(a, MCIWNDM_SETPALETTE, None)?;
+        check_eax(a, 0, 3)?;
+        // Whether the device's palette is the program's: 0 or 1.
+        let is_own = |a: &mut CodeAssembler| {
+            send(a, MCIWNDM_GETPALETTE, Some(0))?;
+            a.xor(ecx, ecx)?;
+            a.cmp(eax, ebp)?;
+            a.sete(cl)?;
+            a.mov(eax, ecx)
+        };
+        is_own(a)?;
+        check_eax(a, 0, 4)?;
+        send(a, MCI_PLAY, Some(0))?;
+        is_own(a)?;
+        check_eax(a, 1, 5)?;
+        send(a, MCIWNDM_SETPALETTE, Some(0x1234))?;
+        a.and(eax, 0xFFFF)?;
+        check_eax(a, 620, 6)?;
+        a.push(ebx)?;
+        a.call(l.import(0))?;
+        a.int3()
+    });
+    let files = [
+        ("T.EXE", exe),
+        ("CLIP.AVI", avi_clip_of(&[[0; 3]; 2], &own)),
+    ];
+    let mut cpu = machine("mciwnd_palette", CoreMode::Normal, &files, |cpu| {
+        cpu.bus.win32.depth = rust_dos::config::DesktopDepth::Palette;
+    });
+    run_to_exit(&mut cpu, 20_000, |_| {});
+    assert_eq!(cpu.errorlevel, 0x7F, "{:?}", printed(&cpu));
+}
+
 /// Direct CreateWindowExA("MCIWndClass", ..., lpParam = filename) opens the
 /// file on WM_CREATE (keeping the window when a file is missing), and the
 /// window answers MCIWNDM_GET_SOURCE/PUT_SOURCE, GET_DEST/PUT_DEST, and

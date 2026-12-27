@@ -20,6 +20,9 @@
 //! MCIWNDM_SETVOLUME and MCIWNDM_GETVOLUME go to the device as
 //! MCI_SETAUDIO and MCI_STATUS of its volume, which the built-in devices
 //! don't have yet: they return the device's error and 0.
+//! MCIWNDM_SETPALETTE, MCIWNDM_GETPALETTE and MCIWNDM_REALIZE go to it as
+//! MCI_SETVIDEO, MCI_STATUS and MCI_REALIZE of its palette, which
+//! WM_QUERYNEWPALETTE realizes too (fixtures/probe-mciwnd-palette).
 //!
 //! What the window keeps is in its extra bytes: the device's id and the
 //! zoom, so a save state keeps it with the window. Calls into USER32
@@ -30,7 +33,7 @@
 
 use super::msvfw32::DLL;
 use crate::cpu::Cpu;
-use crate::win32::gdi32::Rect;
+use crate::win32::gdi32::{Rect, palette};
 use crate::win32::user32::{self, class, defwnd, message, window};
 use crate::win32::winmm::mci::{self, Parms, video};
 use crate::win32::winmm::{read_string, write_text};
@@ -72,6 +75,9 @@ const MCIWNDM_SETZOOM: u32 = message::WM_USER + 108;
 const MCIWNDM_GETZOOM: u32 = message::WM_USER + 109;
 const MCIWNDM_SETVOLUME: u32 = message::WM_USER + 110;
 const MCIWNDM_GETVOLUME: u32 = message::WM_USER + 111;
+const MCIWNDM_REALIZE: u32 = message::WM_USER + 118;
+const MCIWNDM_GETPALETTE: u32 = message::WM_USER + 126;
+const MCIWNDM_SETPALETTE: u32 = message::WM_USER + 127;
 const MCIWNDM_SETTIMERS: u32 = message::WM_USER + 129;
 const MCIWNDM_SETACTIVETIMER: u32 = message::WM_USER + 130;
 const MCIWNDM_SETINACTIVETIMER: u32 = message::WM_USER + 131;
@@ -605,7 +611,27 @@ pub fn window_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         | MCIWNDM_GETEND
         | MCIWNDM_GETMODEA
         | MCIWNDM_GETZOOM
-        | MCIWNDM_GETVOLUME => command(cpu, args),
+        | MCIWNDM_GETVOLUME
+        | MCIWNDM_GETPALETTE => command(cpu, args),
+        // Only the program that gives its window the palette's messages
+        // sends these to a child. Each returns 0.
+        message::WM_QUERYNEWPALETTE => {
+            if let Some(i) = device(cpu, hwnd) {
+                realize(cpu, i, false);
+            }
+            Some(0)
+        }
+        message::WM_PALETTECHANGED => {
+            if wparam != hwnd
+                && device(cpu, hwnd).is_some_and(|i| is_video(cpu, i))
+                && palette::palette_device(cpu)
+            {
+                let client = user32::user(cpu).screen_client(hwnd);
+                let all = Rect::new(0, 0, client.width(), client.height());
+                user32::paint::invalidate_area(cpu, hwnd, all);
+            }
+            Some(0)
+        }
         MCIWNDM_SETTIMERS => {
             set_timers(
                 cpu,
@@ -651,7 +677,8 @@ fn command(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             // empty MCIWnd returns 0 for device id, start, length, end,
             // close, and Win32 MCI_OPEN; empty string for position/mode.
             MCIWNDM_GETDEVICEID | MCIWNDM_GETSTART | MCIWNDM_GETLENGTH | MCIWNDM_GETEND
-            | mci::MCI_CLOSE | mci::MCI_OPEN => 0,
+            | mci::MCI_CLOSE | mci::MCI_OPEN | MCIWNDM_GETPALETTE | MCIWNDM_SETPALETTE
+            | MCIWNDM_REALIZE => 0,
             MCIWNDM_GETPOSITIONA => {
                 give_text(cpu, lparam, wparam, "")?;
                 0
@@ -736,6 +763,17 @@ fn command(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             mci::device_command(cpu, i, video::MCI_SETAUDIO, flags, &mut p)
         }
         MCIWNDM_GETVOLUME => status(cpu, hwnd, 0, MCI_DGV_STATUS_VOLUME).unwrap_or(0),
+        MCIWNDM_GETPALETTE => status(cpu, hwnd, 0, video::MCI_DGV_STATUS_HPAL).unwrap_or(0),
+        MCIWNDM_SETPALETTE => {
+            p.item = video::MCI_DGV_SETVIDEO_PALHANDLE;
+            p.value = wparam;
+            let flags = video::MCI_DGV_SETVIDEO_ITEM | video::MCI_DGV_SETVIDEO_VALUE;
+            mci::device_command(cpu, i, video::MCI_SETVIDEO, flags, &mut p)
+        }
+        MCIWNDM_REALIZE => {
+            realize(cpu, i, wparam != 0);
+            0
+        }
         MCI_FIRST..=MCI_LAST => {
             log_unhandled(cpu, msg);
             mci::MCIERR_UNSUPPORTED_FUNCTION
@@ -745,6 +783,17 @@ fn command(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             0
         }
     })
+}
+
+/// Realize the device's palette in the window, in the background or not.
+/// The device's error, a sound's for example, isn't told.
+fn realize(cpu: &mut Cpu, i: usize, background: bool) {
+    let flags = if background {
+        video::MCI_DGV_REALIZE_BKGD
+    } else {
+        video::MCI_DGV_REALIZE_NORM
+    };
+    mci::device_command(cpu, i, video::MCI_REALIZE, flags, &mut Parms::default());
 }
 
 /// MCIWNDM_OPENA: open the file named at `at`. MCIWndOpenDialog's -1
