@@ -74,8 +74,9 @@ pub struct Replay {
     /// failure took.
     rest: u32,
     back: u32,
-    /// The program's reads in this frame.
+    /// The program's reads in this frame, and those of them served.
     reads: u32,
+    here: u32,
     /// A frame ended, and the next one's first fill hasn't come.
     ended: bool,
     /// The list has all that was drawn since a frame's first fill, which
@@ -146,7 +147,13 @@ impl Replay {
 
     /// The card shows the next frame.
     pub fn shown(&mut self) {
-        self.reads = 0;
+        // Only a frame whose reads were all served ends a row of
+        // failures: a program that reads whole frames has its first reads
+        // served in each.
+        if self.here > 0 && self.here == self.reads {
+            self.back = 0;
+        }
+        (self.reads, self.here) = (0, 0);
         self.ended = true;
         self.check.last = None;
         self.rest = self.rest.saturating_sub(1);
@@ -217,7 +224,10 @@ impl Replay {
         // no matter where the same comes out from black and from white.
         let black = draw_over(&over, spot, row, 0)?;
         let filled = match over.first().map(|k| &k.job) {
-            Some(Job::Fastfill { st, .. }) => st.fbz_mode & (1 << 9) != 0,
+            Some(Job::Fastfill { st, x0, x1, .. }) => {
+                let all = *x0 <= spot.x as i32 && (spot.x + spot.n) as i32 <= *x1;
+                all && st.fbz_mode & (1 << 9) != 0
+            }
             _ => false,
         };
         if !filled && draw_over(&over, spot, row, 0xFFFF)? != black {
@@ -240,6 +250,12 @@ impl Replay {
         self.listen();
         // A list that has no frame's start yet isn't one that failed.
         self.begun
+    }
+
+    /// The list gave the read's pixels.
+    fn serve(&mut self) {
+        self.served += 1;
+        self.here += 1;
     }
 
     fn fail(&mut self, why: &'static str) {
@@ -420,6 +436,13 @@ impl Voodoo {
         self.replaying.set(replay.keeps());
     }
 
+    /// For tests of the reads that no list serves (`gpu_wait`): none is
+    /// kept, until a state is loaded in a deterministic run.
+    #[cfg(test)]
+    pub(crate) fn replay_off(&mut self) {
+        self.replay.get_mut().rest = u32::MAX;
+    }
+
     /// `replay_read` for the dword at byte `at`, if only the renderer has
     /// any of it.
     pub(crate) fn replay_dword(&self, at: u32) -> bool {
@@ -451,8 +474,11 @@ impl Voodoo {
         let mut replay = self.replay.borrow_mut();
         let drawn = if others == replay.others {
             let gpu = self.gpu.borrow();
+            // Only a Banshee's units read the memory the tracker tracks.
+            let shared = self.banshee.is_some();
             replay.draw(spot, &self.tmu, |start, end| {
-                gpu.tracker.unstamped_in(start, end)
+                let t = &gpu.tracker;
+                shared && (t.unstamped_in(start, end) || t.changed_in(start, end))
             })
         } else {
             Err("other")
@@ -465,9 +491,13 @@ impl Voodoo {
                 return false;
             }
         };
-        replay.served += 1;
-        replay.back = 0;
+        replay.serve();
         drop(replay);
+        // The software jobs still queued came before the list's: they go
+        // into the memory first, not over these pixels.
+        if self.workers_queue() {
+            self.catch_up_workers();
+        }
         let first = start as usize / 2;
         if Check::on() {
             self.gpu_catch_up_in(Some((start, end)));
@@ -481,6 +511,10 @@ impl Voodoo {
         }
         for (at, value) in (first..).zip(drawn) {
             self.fbi.ram.set(at, value);
+        }
+        if self.banshee.is_some() {
+            // A triangle of the list may have texels there.
+            self.gpu.borrow_mut().tracker.drawn_in_memory(start, end);
         }
         true
     }
@@ -686,6 +720,92 @@ mod tests {
         assert_eq!(served(&v), 1);
         frame(&mut v, true);
         assert_eq!(served(&v), 1);
+    }
+
+    #[test]
+    fn a_frame_the_blitter_filled_too_is_read_back() {
+        // SGRAM fills drawn at once: a page of the back buffer, part of
+        // its rows, which the recording takes as a snapshot, and the last
+        // rows of the depth buffer with pages past it, which it takes as a
+        // fill. `page` is the buffer's first one filled, `y` a row there.
+        let cases = [(false, 0, 0x1FF, 1), (true, 140, 19 << 16 | 0x1FF, 449)];
+        for (aux, page, size, y) in cases {
+            let mut v = card(true);
+            let frame = |v: &mut Voodoo, fill: bool| {
+                write(v, SWAPBUFFER_CMD, 0);
+                clear(v, 0x40_8020);
+                if fill {
+                    let back = v.fbi.rgboffs[v.fbi.backbuf as usize];
+                    let buffer = if aux { v.fbi.auxoffs } else { back };
+                    write(v, BLT_COLOR, 0xF800);
+                    write(v, BLT_DST_XY, (buffer / 0x1000 + page) << 16);
+                    write(v, BLT_SIZE, size);
+                    write(v, BLT_COMMAND, 1 << 31 | 3);
+                }
+                // A depth test that nothing passes: no pixel changes, and
+                // the rows are the renderer's again.
+                write(v, FBZ_MODE, 1 | 1 << 4 | 1 << 9 | 1 << 14);
+                let corners = [(0, y - 1), (64, y - 1), (0, y + 16)];
+                for (i, (x, y)) in corners.into_iter().enumerate() {
+                    write(v, VERTEX_AX + 2 * i, x << 4);
+                    write(v, VERTEX_AX + 2 * i + 1, y << 4);
+                }
+                write(v, TRIANGLE_CMD, 0);
+                v.lfb_read(y << 9 | 1);
+            };
+            frame(&mut v, false);
+            frame(&mut v, false);
+            assert_eq!(served(&v), 1, "row {y}");
+            frame(&mut v, true);
+            assert_eq!(served(&v), 1, "row {y}");
+            assert_eq!(v.replay.borrow().failed["other"], 1, "row {y}");
+        }
+    }
+
+    #[test]
+    fn a_fill_of_one_of_two_pixels_read_leaves_the_other_unknown() {
+        let mut v = card(true);
+        let frame = |v: &mut Voodoo, left: u32| {
+            write(v, SWAPBUFFER_CMD, 0);
+            write(v, CLIP_LEFT_RIGHT, left << 16 | 640);
+            clear(v, 0x40_8020);
+            v.lfb_read(1 << 9 | 1);
+        };
+        frame(&mut v, 0);
+        frame(&mut v, 0);
+        assert_eq!(served(&v), 1);
+        // Pixels 2 and 3 are read, and the clear starts at pixel 3.
+        frame(&mut v, 3);
+        assert_eq!(served(&v), 1);
+        assert_eq!(v.replay.borrow().failed["colour"], 1);
+    }
+
+    #[test]
+    fn a_program_that_reads_whole_frames_rests_longer_each_time() {
+        let mut r = super::Replay::default();
+        let frame = |reads: u32| {
+            while r.rest > 0 {
+                r.shown();
+            }
+            // The read that starts a list, and the frame that has one.
+            assert!(!r.asked());
+            r.shown();
+            r.begun = true;
+            for _ in 0..reads.min(super::READS) {
+                assert!(r.asked());
+                r.serve();
+            }
+            if reads > super::READS {
+                assert!(!r.asked());
+            }
+            let rest = r.rest;
+            r.shown();
+            r.begun = false;
+            rest
+        };
+        let many = super::READS + 1;
+        let rests = [many, many, many, 2, many].map(frame);
+        assert_eq!(rests, [1, 3, 7, 0, 1]);
     }
 
     #[test]

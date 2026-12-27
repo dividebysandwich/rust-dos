@@ -811,7 +811,7 @@ pub struct Mirror {
     /// (`alpha_lost`).
     alpha_lost: bool,
     /// How often pixels came into the buffers other than from a triangle
-    /// or a fill (`others`).
+    /// or a fastfill (`others`).
     others: u64,
 }
 
@@ -851,8 +851,9 @@ impl Mirror {
     }
 
     /// A count that goes up whenever pixels come into the buffers other
-    /// than from a triangle or a fill: frame buffer writes, copies, loads
-    /// and the buffers' pixels taken anew.
+    /// than from a triangle or a fastfill: frame buffer writes, the
+    /// blitter's and the 2D engine's fills, copies, loads and the buffers'
+    /// pixels taken anew.
     pub(crate) fn others(&self) -> u64 {
         self.others
     }
@@ -881,6 +882,7 @@ impl Mirror {
         });
         self.open.clear();
         self.layout = Some(key);
+        self.others += 1;
         let command = Command::Resync(Box::new(snapshot));
         self.alpha.command(&command);
         self.commands.push(command);
@@ -928,10 +930,6 @@ impl Mirror {
             self.dropped = true;
         }
         self.alpha_lost |= self.alpha.command(&command);
-        self.others += matches!(
-            command,
-            Command::Resync(_) | Command::Copy(_) | Command::Load(_)
-        ) as u64;
         self.commands.push(command);
     }
 
@@ -956,11 +954,13 @@ impl Mirror {
 
     /// A copy between colour buffers for the renderer to do.
     pub(crate) fn copy(&mut self, copy: BufferCopy) {
+        self.others += 1;
         self.push(Command::Copy(copy));
     }
 
     /// A load of a colour buffer from a surface for the renderer to do.
     pub(crate) fn load(&mut self, load: BufferLoad) {
+        self.others += 1;
         self.push(Command::Load(load));
     }
 
@@ -1109,6 +1109,7 @@ impl Mirror {
     /// A rectangle of a buffer filled with one value, as a Voodoo2's
     /// blitter fills whole pages.
     pub(crate) fn fill(&mut self, fill: Fill) {
+        self.others += 1;
         self.push(Command::Fill(fill));
     }
 

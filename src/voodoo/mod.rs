@@ -2518,6 +2518,8 @@ impl Voodoo {
                 self.set_gpu_link(None);
             }
             *self.mirror.get_mut() = on.then(|| Box::new(mirror::Mirror::new()));
+            // `Mirror::others`, which the list goes by, starts over.
+            self.replay_lose();
             self.release_backlog();
             self.update_tiles();
             // A renderer starting over has none of the picture.
