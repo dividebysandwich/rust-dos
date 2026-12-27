@@ -3441,6 +3441,8 @@ pub fn blit_with(
     // The source pixels each column of a clip rectangle shows.
     let mut columns: Vec<((i32, i32), bool)> = Vec::new();
     let mut dst_values = Vec::new();
+    // The part of a source's row that a stretched copy shows.
+    let mut line = Vec::new();
     for clip in &rects {
         let area = clip.intersect(&dst_rect);
         if let (Some((src, _)), Some((dx, dy)), Some(t)) = (&source, shift, &mut xlat) {
@@ -3638,9 +3640,46 @@ pub fn blit_with(
         }));
         let down = (loaded.top - src.origin.1, loaded.bottom - src.origin.1);
         let rare = xlat.as_ref().is_some_and(Translate::is_rare);
+        // A stretched copy whose columns each show one pixel of the source,
+        // such as a film's picture, goes a row at a time: the source's row
+        // is translated once, for all the rows that show it.
+        let by_rows = rop3 == 0xCC
+            && !rare
+            && src.drawn.is_none()
+            && !columns.is_empty()
+            && columns.iter().all(|&((l, r), past)| l == r && l != SKIP.0 && !past);
+        let shown = columns.iter().fold((i32::MAX, i32::MIN), |(lo, hi), &((l, _), _)| {
+            (lo.min(l), hi.max(l))
+        });
+        let mut row_of = None;
         for y in area.top..area.bottom {
             let ((top, bottom), past_y) = pick(y - oy, (y0, y1), (*sy0, *sy1), true, down);
             let (top, bottom) = (top + src.origin.1, bottom + src.origin.1);
+            if by_rows
+                && top == bottom
+                && !past_y
+                && let Some(t) = &mut xlat
+            {
+                if row_of != Some(top) {
+                    row_of = Some(top);
+                    line.resize((shown.1 - shown.0 + 1) as usize, 0);
+                    src.surface.get_row(shown.0 + src.origin.0, top, &mut line);
+                    // Of a row that shrinks, only the pixels shown are
+                    // translated.
+                    let grows = line.len() <= columns.len();
+                    if grows {
+                        t.row(&src.surface, &mut line, &c.surface);
+                    }
+                    values.clear();
+                    values.extend(columns.iter().map(|&((l, _), _)| line[(l - shown.0) as usize]));
+                    if !grows {
+                        t.row(&src.surface, &mut values, &c.surface);
+                    }
+                    values.iter_mut().for_each(|v| *v &= mask);
+                }
+                c.surface.put_row(area.left, y, &values);
+                continue;
+            }
             for (x, &((left, right), past_x)) in (area.left..area.right).zip(&columns) {
                 if (left, right) == SKIP {
                     continue;
