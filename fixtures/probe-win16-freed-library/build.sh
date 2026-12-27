@@ -27,6 +27,9 @@ wlib -q -n -b imports.lib +libw.dll '++VIDEOFORWINDOWSVERSION.MSVIDEO.2'
 dll libx -dIMPORTS libw.c imports.lib
 dll libv -dVIDEO libw.c imports.lib
 dll libf -dFAILS libw.c
+wlib -q -n -b video.lib +libv.dll
+dll liby -dIMPORTS -dBOTH libw.c imports.lib video.lib
+rm -f video.lib
 wcl -q -bt=windows -l=windows -mm -zu -zWs -wx -k8192 -fe=libst.exe libst.c \
     imports.lib
 rm -f imports.lib

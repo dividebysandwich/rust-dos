@@ -1392,7 +1392,11 @@ fn throw(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
         let frames = &mut cpu.bus.win32.win16.tasks[t].frames;
         let inner = frames.iter().position(|f| match f {
             Frame::To32 { ctx, .. } => (ctx.gpr[ESP] as u16) < target,
-            _ => false,
+            // A call of 16-bit code for 16-bit code, as a WEP's.
+            Frame::To16 { ctx, .. } => {
+                ctx.seg[Seg::CS as usize] != crate::win32::system::CODE3
+                    && (ctx.gpr[ESP] as u16) < target
+            }
         });
         if let Some(i) = inner {
             frames.truncate(i);

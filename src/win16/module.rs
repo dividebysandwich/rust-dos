@@ -613,7 +613,7 @@ fn load_file(
         resources32: 0,
         image32: None,
         deps: Vec::new(),
-        flags: parsed.flags,
+        flags: parsed.flags & !EXITING,
         expected_version: parsed.expected_version,
         loaded: Vec::new(),
         unbooted: self_loading,
@@ -1258,22 +1258,45 @@ pub fn going(cpu: &Cpu, handle: u16) -> Vec<u16> {
     users_of(cpu, handle)
         .into_iter()
         .map(|index| &modules[index])
-        .filter(|m| !is_system(m) && m.refs <= 1)
+        .filter(|m| !is_system(m) && m.refs == 1)
         .map(|m| m.handle)
         .collect()
 }
 
+/// The mark in a module's flags that its exit has begun
+/// (`freed::next_module`). It is ours: `install` clears the bit of the
+/// file's header, which nothing here reads.
+const EXITING: u16 = 0x4000;
+
+/// Mark the module `handle`. Whether it had no mark yet.
+pub(super) fn begin_exit(cpu: &mut Cpu, handle: u16) -> bool {
+    let Some(index) = super::module_index(cpu, handle) else {
+        return false;
+    };
+    let flags = &mut cpu.bus.win32.win16.modules[index].flags;
+    let first = *flags & EXITING == 0;
+    *flags |= EXITING;
+    first
+}
+
+pub(super) fn exiting(cpu: &Cpu, index: usize) -> bool {
+    cpu.bus.win32.win16.modules[index].flags & EXITING != 0
+}
+
 /// `release` for a FreeLibrary whose modules go one after the other
 /// (`freed::free_library`): the handles of those whose count is 0 now, each
-/// after the ones it imports from, as Windows 98 SE frees them
-/// (fixtures/probe-win16-freed-library).
+/// after the ones it imports from, the last import first, as Windows 98 SE
+/// frees them (fixtures/probe-win16-freed-library). A module whose count is
+/// 0 already is on its way or stays for good, and the ones it imports from
+/// were let go of with it.
 pub(super) fn let_go(cpu: &mut Cpu, handle: u16) -> Vec<u16> {
     fn visit(modules: &[Module16], index: usize, seen: &mut Vec<usize>, order: &mut Vec<usize>) {
-        if seen.contains(&index) {
+        if seen.contains(&index) || modules[index].refs == 0 {
             return;
         }
         seen.push(index);
-        for d in &modules[index].deps {
+        let exiting = modules[index].flags & EXITING != 0;
+        for d in modules[index].deps.iter().rev().filter(|_| !exiting) {
             if let Some(i) = modules.iter().position(|m| m.handle == *d) {
                 visit(modules, i, seen, order);
             }

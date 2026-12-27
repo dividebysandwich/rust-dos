@@ -1,17 +1,22 @@
 //! What KERNEL's FreeLibrary does with a library whose last use it is, as
 //! on Windows 98 SE (fixtures/probe-win16-freed-library). The library's
-//! WEP runs first. Then its windows are destroyed without a call of their
-//! procedure, a window of the program's whose procedure is in its code gets
+//! WEP runs first. Then its windows are destroyed without a call of the
+//! library's procedure, a window of the program's whose procedure is in its code gets
 //! DefWindowProc, one of Windows' own classes gets its class's procedure
 //! back, and a dialog whose dialog procedure is there has none from then
 //! on. A library that it imports from goes before it, in the same way.
 //!
-//! Macromedia's MACROMIX.DLL has no WEP and never destroys its hidden
-//! window: a Director film ended in a fault in the freed code (American
-//! Civil War's introduction).
+//! A library whose exit has begun isn't let go of twice: a FreeLibrary of
+//! it in its WEP does nothing, and when the WEP leaves through Throw or
+//! ends the task, the library stays loaded for good. When a message of its
+//! windows does that, the next last FreeLibrary goes on without the WEP.
+//!
+//! Macromedia's MACROMIX.DLL has no WEP, and its hidden window is still
+//! there at its last FreeLibrary: a Director film ended in a fault in the
+//! freed code (American Civil War's introduction).
 
 use super::thunk::{self, KIND_WNDPROC};
-use super::{Frame, icm, module};
+use super::{icm, module};
 use crate::cpu::Cpu;
 use crate::dpmi::Context;
 use crate::win32::user32;
@@ -36,40 +41,16 @@ fn parts(data: &[u32]) -> Option<(Vec<u16>, &[u32])> {
     Some((going.iter().map(|&handle| handle as u16).collect(), windows))
 }
 
-/// FreeLibrary of the module `handle`. One that is on its way out already
-/// is let be: its WEP or a message of its windows asked again.
+/// FreeLibrary of the module `handle`.
 pub(super) fn free_library(cpu: &mut Cpu, handle: u16) -> Option<u32> {
-    if on_its_way(cpu, handle) {
-        return Some(1);
-    }
     let going = module::let_go(cpu, handle);
     let ctx = Context::of(cpu);
     next_module(cpu, &going, ctx)
 }
 
-fn on_its_way(cpu: &Cpu, handle: u16) -> bool {
-    let tasks = &cpu.bus.win32.win16.tasks;
-    tasks.iter().flat_map(|t| &t.frames).any(|f| {
-        let data = match f {
-            Frame::To16 {
-                then: thunk::THEN_WEP,
-                data,
-                ..
-            } => data,
-            Frame::To32 {
-                post: thunk::POST_FREED,
-                data,
-                ..
-            } => data,
-            _ => return false,
-        };
-        parts(data).is_some_and(|(going, _)| going.contains(&handle))
-    })
-}
-
 /// The first of the modules `going` goes, then the others. MSVIDEO closes
 /// the codecs that are still open, and a library's WEP runs, with 0
-/// (WEP_FREE_DLL), before anything of it is gone.
+/// (WEP_FREE_DLL), before anything of it is gone, unless it ran before.
 pub(super) fn next_module(cpu: &mut Cpu, going: &[u16], ctx: Context) -> Option<u32> {
     let Some(&handle) = going.first() else {
         return Some(1);
@@ -79,7 +60,8 @@ pub(super) fn next_module(cpu: &mut Cpu, going: &[u16], ctx: Context) -> Option<
     {
         return None;
     }
-    let Some((wep, ds)) = exit_routine(cpu, handle) else {
+    let first = module::begin_exit(cpu, handle);
+    let Some((wep, ds)) = exit_routine(cpu, handle).filter(|_| first) else {
         return windows_go(cpu, going, ctx);
     };
     cpu.bus.log_string(&format!(
@@ -123,7 +105,8 @@ fn windows_go(cpu: &mut Cpu, going: &[u16], ctx: Context) -> Option<u32> {
     destroy_next(cpu, going, &left, ctx)
 }
 
-/// The windows of the classes that the module `handle` registered.
+/// The windows of the classes that the module `handle` registered, in the
+/// order they go.
 fn class_windows(cpu: &mut Cpu, handle: u16) -> Vec<u32> {
     let Some(index) = super::module_index(cpu, handle) else {
         return Vec::new();
@@ -148,7 +131,10 @@ fn destroy_next(cpu: &mut Cpu, going: &[u16], left: &[u32], ctx: Context) -> Opt
     };
     let Some(i) = left.iter().position(|&hwnd| mine(hwnd)) else {
         // A load of the library by one of the messages doesn't keep it.
-        if let Some(index) = super::module_index(cpu, handle) {
+        // After a FreeLibrary there it is gone already.
+        if let Some(index) = super::module_index(cpu, handle)
+            && module::exiting(cpu, index)
+        {
             module::unload(cpu, index);
         }
         return next_module(cpu, others, ctx);

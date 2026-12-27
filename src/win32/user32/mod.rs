@@ -614,7 +614,10 @@ fn class_of(state: &State, class: u32, pid: u32, instances: &[u32]) -> bool {
 }
 
 /// The windows of the classes the process `pid` registered with one of
-/// the instances `instances`.
+/// the instances `instances`: those of the class registered last first,
+/// and of one class the topmost first, which is the last one made unless
+/// their order changed. That's the order in which Windows 98 SE destroys
+/// them (fixtures/probe-win16-freed-library, case 45).
 pub(crate) fn class_windows(cpu: &Cpu, pid: u32, instances: &[u32]) -> Vec<u32> {
     let state = &cpu.bus.win32.user;
     let mut windows = all_windows(cpu);
@@ -622,6 +625,12 @@ pub(crate) fn class_windows(cpu: &Cpu, pid: u32, instances: &[u32]) -> Vec<u32> 
         state
             .window(hwnd)
             .is_some_and(|w| class_of(state, w.class, pid, instances))
+    });
+    let tops = window::pre_order(state, DESKTOP);
+    let place = |hwnd: u32| tops.iter().position(|&h| h == hwnd);
+    windows.sort_by_key(|&hwnd| {
+        let class = state.window(hwnd).map_or(0, |w| w.class);
+        (std::cmp::Reverse(class), place(hwnd))
     });
     windows
 }

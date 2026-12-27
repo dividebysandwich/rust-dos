@@ -2432,6 +2432,46 @@ fn the_last_free_library_calls_the_librarys_wep() {
     assert_eq!(exit, 40, "{log}");
 }
 
+/// A WEP that calls FreeLibrary for its own library and then faults runs
+/// once for each load, and the program goes on
+/// (fixtures/probe-win16-freed-library, cases 35 and 42). The WEP adds 1 to
+/// [HWND]: 2 after two loads. The library has a data segment, so that its
+/// instance isn't its module's handle.
+#[test]
+fn a_wep_that_frees_its_library_and_faults_ends_alone() {
+    let [a, b] = HWND.to_le_bytes();
+    let [low, high] = LIB.to_le_bytes();
+    let mut lib = Code::new();
+    lib.emit(&[0xB8, 0x01, 0x00, 0xCB]); // mov ax,1; retf
+    let wep = lib.here();
+    lib.emit(&[0x36, 0xFF, 0x06, a, b]); // inc word ss:[HWND]
+    lib.emit(&[0x36, 0xFF, 0x36, low, high]); // push word ss:[LIB]
+    lib.call("KERNEL", FREE_LIBRARY);
+    lib.emit(&[0xB8, 0xF8, 0xFF, 0x8E, 0xC0]); // mov ax,FFF8h; mov es,ax
+    lib.emit(&[0xCA, 0x02, 0x00]); // retf 2
+
+    let mut code = Code::new();
+    code.emit(&[0xC7, 0x06, a, b, 0, 0]); // mov word [HWND],0
+    let mut paths = Vec::new();
+    for _ in 0..2 {
+        paths.push(code.here() + 2);
+        code.push_far(0).call("KERNEL", LOAD_LIBRARY);
+        keep_ax(&mut code, LIB);
+        push_word(&mut code, LIB);
+        code.call("KERNEL", FREE_LIBRARY);
+    }
+    code.emit(&[0xA0, a, b]).exit_al(); // mov al,[HWND]
+    let path = code.here();
+    code.emit(b"C:\\LIB.DLL\0");
+    for at in paths {
+        code.patch(at, path);
+    }
+    let (exit, log) = run_with("freed_wep_faults", program(&code, CODE), |_, base| {
+        fs::write(base.join("LIB.DLL"), win16::library("LIB", &lib, &[("WEP", wep)])).unwrap();
+    });
+    assert_eq!(exit, 2, "{log}");
+}
+
 /// LIB.DLL, whose WEP ends the program with its argument and the word at
 /// HWND in the program's data, which is its stack's segment too.
 fn library_with_wep() -> Vec<u8> {

@@ -144,7 +144,7 @@
     instance 0, class instance another, parent 0, visible 0
   library registers "LibA": 0
 9 ended: 1, library loaded 1
-  freed by the next program
+  LIBW, usage 1, freed by the next program
   loaded, module 055E
 10 a child of the library's window, of the program's class
   library registers "LibA": 1
@@ -207,7 +207,7 @@
     program's procedure: 0003 0000
   the case's end
 12 ended: 1, library loaded 1
-  freed by the next program
+  LIBW, usage 1, freed by the next program
   loaded, module 0556
 13 the program ends after FreeLibrary, with the library's window left
   library registers "LibA": 1
@@ -584,7 +584,7 @@
   MSVIDEO loaded 0
   the case's end
 32 ended: 1, library loaded 1
-  freed by the next program
+  LIBW, usage 1, freed by the next program
   loaded, module 056E
 33 a library whose LibMain fails, and a program that imports the library
     LIBF's LibMain fails
@@ -600,4 +600,293 @@
   LIBST running 0, library loaded 0
   the case's end
 33 ended: 1, library loaded 0
+  loaded, module 055E
+35 the WEP calls FreeLibrary for its library
+  library registers "LibA": 1
+    library's procedure: 0081 0000
+    library's procedure: 0083 0000
+    library's procedure: 0001 0000
+    library's procedure: 0005 0000
+    library's procedure: 0003 0000
+    program's procedure: 0081 0000
+    program's procedure: 0083 0000
+    program's procedure: 0001 0000
+    program's procedure: 0005 0000
+    program's procedure: 0003 0000
+    library's procedure: 0210 0001
+  FreeLibrary
+  freed: library loaded 0
+    then: library loaded 0, usage 0, its window 1, class LibA 0
+  the case's end
+35 ended: 1, library loaded 0
+  loaded, module 0586
+36 FreeLibrary again in the child's WM_DESTROY
+  library registers "LibA": 1
+    library's procedure: 0081 0000
+    library's procedure: 0083 0000
+    library's procedure: 0001 0000
+    library's procedure: 0005 0000
+    library's procedure: 0003 0000
+    program's procedure: 0081 0000
+    program's procedure: 0083 0000
+    program's procedure: 0001 0000
+    program's procedure: 0005 0000
+    program's procedure: 0003 0000
+    library's procedure: 0210 0001
+  FreeLibrary
+  freed: library loaded 0
+    then: library loaded 0, usage 0, its window 1, class LibA 0
+  the case's end
+36 ended: 1, library loaded 0
+  loaded, module 055E
+37 the WEP destroys the library's window
+  library registers "LibA": 1
+    library's procedure: 0081 0000
+    library's procedure: 0083 0000
+    library's procedure: 0001 0000
+    library's procedure: 0005 0000
+    library's procedure: 0003 0000
+    program's procedure: 0081 0000
+    program's procedure: 0083 0000
+    program's procedure: 0001 0000
+    program's procedure: 0005 0000
+    program's procedure: 0003 0000
+    library's procedure: 0210 0001
+  FreeLibrary
+  freed: library loaded 0
+    then: library loaded 0, usage 0, its window 1, class LibA 0
+  the case's end
+37 ended: 1, library loaded 0
+  loaded, module 0586
+40 the WEP loads the library again
+  library registers "LibA": 1
+    library's procedure: 0081 0000
+    library's procedure: 0083 0000
+    library's procedure: 0001 0000
+    library's procedure: 0005 0000
+    library's procedure: 0003 0000
+    program's procedure: 0081 0000
+    program's procedure: 0083 0000
+    program's procedure: 0001 0000
+    program's procedure: 0005 0000
+    program's procedure: 0003 0000
+    library's procedure: 0210 0001
+  FreeLibrary
+  freed: library loaded 0
+    then: library loaded 0, usage 0, its window 1, class LibA 0
+  the case's end
+40 ended: 1, library loaded 0
+  loaded, module 055E
+41 the WEP sends messages to its window and to a parent that it subclassed
+    program's procedure: 0081 0000
+    program's procedure: 0083 0000
+    program's procedure: 0001 0000
+    program's procedure: 0005 0000
+    program's procedure: 0003 0000
+  library registers "LibA": 1
+    library's procedure: 0081 0000
+    library's procedure: 0083 0000
+    library's procedure: 0001 0000
+    library's procedure: 0005 0000
+    library's procedure: 0003 0000
+    library's subclass: 0210 0001
+  FreeLibrary
+  freed: library loaded 0
+  the case's end
+41 ended: 1, library loaded 0
+  loaded, module 0586
+42 a library that imports this one, and what each WEP sees
+  library registers "LibA": 1
+    library's procedure: 0081 0000
+    library's procedure: 0083 0000
+    library's procedure: 0001 0000
+    library's procedure: 0005 0000
+    library's procedure: 0003 0000
+    program's procedure: 0081 0000
+    program's procedure: 0083 0000
+    program's procedure: 0001 0000
+    program's procedure: 0005 0000
+    program's procedure: 0003 0000
+    library's procedure: 0210 0001
+  FreeLibrary of the first
+    then: library loaded 0, usage 0, its window 1, class LibA 0
+  LIBX loaded 0, usage 0
+  the case's end
+42 ended: 1, library loaded 0
+  loaded, module 058E
+43 a parent, an owner and a child that the library subclassed, in a child's WM_DESTROY
+    program's procedure: 0081 0000
+    program's procedure: 0083 0000
+    program's procedure: 0001 0000
+    program's procedure: 0005 0000
+    program's procedure: 0003 0000
+    program's procedure: 0081 0000
+    program's procedure: 0083 0000
+    program's procedure: 0001 0000
+    program's procedure: 0005 0000
+    program's procedure: 0003 0000
+  library registers "LibA": 1
+    library's procedure: 0081 0000
+    library's procedure: 0083 0000
+    library's procedure: 0001 0000
+    library's procedure: 0005 0000
+    library's procedure: 0003 0000
+    library's subclass: 0210 0001
+    library's procedure: 0081 0000
+    library's procedure: 0083 0000
+    library's procedure: 0001 0000
+    library's procedure: 0005 0000
+    library's procedure: 0003 0000
+    program's procedure: 0081 0000
+    program's procedure: 0083 0000
+    program's procedure: 0001 0000
+    program's procedure: 0005 0000
+    program's procedure: 0003 0000
+    library's procedure: 0210 0001
+    library's subclass: 0210 0001
+    program's procedure: 0081 0000
+    program's procedure: 0083 0000
+    program's procedure: 0001 0000
+    program's procedure: 0005 0000
+    program's procedure: 0003 0000
+    library's procedure: 0210 0001
+    library's subclass: 0210 0001
+  FreeLibrary
+  freed: library loaded 0
+    then: library loaded 0, usage 0, its window 1, class LibA 0
+    then: the parent's procedure is the library's subclass
+    then: the owner's procedure is the library's subclass
+    then: the child's procedure is the library's subclass
+  the case's end
+43 ended: 1, library loaded 0
+  loaded, module 056E
+44 the same, and Throw there
+    program's procedure: 0081 0000
+    program's procedure: 0083 0000
+    program's procedure: 0001 0000
+    program's procedure: 0005 0000
+    program's procedure: 0003 0000
+    program's procedure: 0081 0000
+    program's procedure: 0083 0000
+    program's procedure: 0001 0000
+    program's procedure: 0005 0000
+    program's procedure: 0003 0000
+  library registers "LibA": 1
+    library's procedure: 0081 0000
+    library's procedure: 0083 0000
+    library's procedure: 0001 0000
+    library's procedure: 0005 0000
+    library's procedure: 0003 0000
+    library's subclass: 0210 0001
+    library's procedure: 0081 0000
+    library's procedure: 0083 0000
+    library's procedure: 0001 0000
+    library's procedure: 0005 0000
+    library's procedure: 0003 0000
+    program's procedure: 0081 0000
+    program's procedure: 0083 0000
+    program's procedure: 0001 0000
+    program's procedure: 0005 0000
+    program's procedure: 0003 0000
+    library's procedure: 0210 0001
+    library's subclass: 0210 0001
+    program's procedure: 0081 0000
+    program's procedure: 0083 0000
+    program's procedure: 0001 0000
+    program's procedure: 0005 0000
+    program's procedure: 0003 0000
+    library's procedure: 0210 0001
+    library's subclass: 0210 0001
+  FreeLibrary
+  freed: library loaded 0
+    then: library loaded 0, usage 0, its window 1, class LibA 0
+    then: the parent's procedure is the library's subclass
+    then: the owner's procedure is the library's subclass
+    then: the child's procedure is the library's subclass
+  the case's end
+44 ended: 1, library loaded 0
+  loaded, module 058E
+45 three windows of two classes, each with a child
+  library registers "LibB": 1
+  library registers "LibA": 1
+    library's procedure: 0081 0000
+    library's procedure: 0083 0000
+    library's procedure: 0001 0000
+    library's procedure: 0005 0000
+    library's procedure: 0003 0000
+    program's procedure: 0081 0000
+    program's procedure: 0083 0000
+    program's procedure: 0001 0000
+    program's procedure: 0005 0000
+    program's procedure: 0003 0000
+    library's procedure: 0210 0001
+    library's procedure: 0081 0000
+    library's procedure: 0083 0000
+    library's procedure: 0001 0000
+    library's procedure: 0005 0000
+    library's procedure: 0003 0000
+    program's procedure: 0081 0000
+    program's procedure: 0083 0000
+    program's procedure: 0001 0000
+    program's procedure: 0005 0000
+    program's procedure: 0003 0000
+    library's procedure: 0210 0001
+    library's procedure: 0081 0000
+    library's procedure: 0083 0000
+    library's procedure: 0001 0000
+    library's procedure: 0005 0000
+    library's procedure: 0003 0000
+    program's procedure: 0081 0000
+    program's procedure: 0083 0000
+    program's procedure: 0001 0000
+    program's procedure: 0005 0000
+    program's procedure: 0003 0000
+    library's procedure: 0210 0001
+  FreeLibrary
+  freed: library loaded 0
+  the case's end
+45 ended: 1, library loaded 0
+  loaded, module 056E
+46 a library that imports two
+  loaded 1
+  FreeLibrary
+  the case's end
+46 ended: 1, library loaded 0
+  loaded, module 05DE
+48 more classes, subclassed by the library
+  FreeLibrary
+  freed: library loaded 0
+  freed: a window of class "MDIClient", procedure the library's subclass (bad 1), class procedure another
+    instance the program, class instance another, parent 1, visible 0
+48 ended: 1, library loaded 0
+  loaded, module 05E6
+49 MSVIDEO goes with two codecs open
+    codec 0: 5002
+    codec 0: 0003
+    codec 0: 5002
+    codec 0: 0003
+  open 1
+  FreeLibrary
+    codec 1: 0004
+    codec 2: 0004
+  MSVIDEO loaded 0
+  the case's end
+49 ended: 1, library loaded 1
+  LIBW, usage 1, freed by the next program
+  loaded, module 0556
+50 the same, and a codec's DRV_CLOSE frees it again
+    codec 0: 5002
+    codec 0: 0003
+    codec 0: 5002
+    codec 0: 0003
+  open 1
+  FreeLibrary
+    codec 1: 0004
+    FreeLibrary again
+    codec 2: 0004
+    back in the codec
+  MSVIDEO loaded 0
+  the case's end
+50 ended: 1, library loaded 1
+  LIBW, usage 1, freed by the next program
 done

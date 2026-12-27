@@ -489,6 +489,24 @@ pub fn call16_regs(
     crate::win32::system::load_context(cpu, &ctx16);
 }
 
+/// A fault in 16-bit code. In a library's WEP, or 16-bit code it calls, it
+/// ends the WEP alone, as on Windows 98 SE
+/// (fixtures/probe-win16-freed-library, case 42): FreeLibrary goes on, and
+/// this gives true.
+pub fn leave_wep(cpu: &mut Cpu) -> bool {
+    let wep = matches!(
+        frames(cpu).last(),
+        Some(Frame::To16 {
+            then: THEN_WEP,
+            ..
+        })
+    );
+    if wep {
+        call_return16(cpu);
+    }
+    wep
+}
+
 /// KERNEL's `CallReturn16`: 16-bit code 32-bit code (or the system)
 /// called returned.
 pub fn call_return16(cpu: &mut Cpu) {

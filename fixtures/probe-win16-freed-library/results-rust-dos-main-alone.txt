@@ -1,0 +1,64 @@
+  loaded, module 0586
+38 the WEP throws
+  library registers "LibA": 1
+    library's procedure: 0081 0000
+    library's procedure: 0083 0000
+    library's procedure: 0001 0000
+    library's procedure: 0005 0000
+    library's procedure: 0003 0000
+    program's procedure: 0081 0000
+    program's procedure: 0083 0000
+    program's procedure: 0001 0000
+    program's procedure: 0005 0000
+    program's procedure: 0003 0000
+    library's procedure: 0210 0001
+  FreeLibrary
+  freed: library loaded 0
+    then: library loaded 0, usage 0, its window 1, class LibA 0
+    window a 1
+  FreeLibrary
+  freed: library loaded 0
+    after another FreeLibrary: library loaded 0, usage 0, its window 1, class LibA 0
+  the case's end
+38 ended: 1, library loaded 0
+done
+  loaded, module 0586
+39 the WEP ends the task
+  library registers "LibA": 1
+    library's procedure: 0081 0000
+    library's procedure: 0083 0000
+    library's procedure: 0001 0000
+    library's procedure: 0005 0000
+    library's procedure: 0003 0000
+    program's procedure: 0081 0000
+    program's procedure: 0083 0000
+    program's procedure: 0001 0000
+    program's procedure: 0005 0000
+    program's procedure: 0003 0000
+    library's procedure: 0210 0001
+  FreeLibrary
+  freed: library loaded 0
+    then: library loaded 0, usage 0, its window 1, class LibA 0
+  the case's end
+39 ended: 1, library loaded 0
+done
+  loaded, module 0586
+47 the same, and Throw in a message of the imported one's window
+  library registers "LibA": 1
+    library's procedure: 0081 0000
+    library's procedure: 0083 0000
+    library's procedure: 0001 0000
+    library's procedure: 0005 0000
+    library's procedure: 0003 0000
+    program's procedure: 0081 0000
+    program's procedure: 0083 0000
+    program's procedure: 0001 0000
+    program's procedure: 0005 0000
+    program's procedure: 0003 0000
+    library's procedure: 0210 0001
+  FreeLibrary of the first
+    then: library loaded 0, usage 0, its window 1, class LibA 0
+  LIBX loaded 0, usage 0
+  the case's end
+47 ended: 1, library loaded 0
+done

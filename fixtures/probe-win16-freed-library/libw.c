@@ -1,12 +1,15 @@
 /* LIBW.DLL of LIBWIN.EXE: classes, windows and procedures that are left
    behind when the library is freed. The same source is LIBX.DLL, which
-   imports LIBW.DLL (IMPORTS), LIBV.DLL, which imports MSVIDEO (VIDEO), and
+   imports LIBW.DLL (IMPORTS), LIBV.DLL, which imports MSVIDEO (VIDEO),
+   LIBY.DLL, which imports LIBW.DLL and LIBV.DLL (IMPORTS and BOTH), and
    LIBF.DLL, whose LibMain fails (FAILS). README.md says how to run it. */
 #include <windows.h>
 
 #define LOG "C:\\PRB\\LIBWIN.TXT"
 
-#if defined(IMPORTS)
+#if defined(BOTH)
+#define NAME "LIBY"
+#elif defined(IMPORTS)
 #define NAME "LIBX"
 #elif defined(VIDEO)
 #define NAME "LIBV"
@@ -18,10 +21,22 @@
 
 HINSTANCE lib;
 static HWND watched;
+/* What the WEP does after its line in the log. The program has the same
+   list. */
+enum { ONLY_LOGS, SEES, FREES, DESTROYS, THROWS, ENDS, LOADS, SENDS };
+static int mode;
+static LPCATCHBUF thrown;
 
 #ifdef IMPORTS
 LRESULT FAR PASCAL SubProc(HWND, UINT, WPARAM, LPARAM);
+int FAR PASCAL LibPing(void);
 #define OTHER SubProc
+#ifdef BOTH
+int FAR PASCAL VideoPing(void);
+int FAR PASCAL _export LibBoth(void) {
+    return VideoPing();
+}
+#endif
 #elif defined(VIDEO)
 DWORD FAR PASCAL VideoForWindowsVersion(void);
 #define OTHER VideoForWindowsVersion
@@ -56,6 +71,28 @@ LRESULT FAR PASCAL _export LibProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     if (m == WM_USER + 5)
         return 1234;
     return DefWindowProc(h, m, w, l);
+}
+
+static void end_task(void);
+#pragma aux end_task = "mov ax, 4C00h" "int 21h" modify[ax];
+
+#ifndef IMPORTS
+/* What a library that imports this one calls in its WEP. */
+int FAR PASCAL _export LibPing(void) {
+    put("    " NAME " is called");
+    return 77;
+}
+#endif
+#ifdef VIDEO
+int FAR PASCAL _export VideoPing(void) {
+    return 78;
+}
+#endif
+
+/* What the WEP does. */
+void FAR PASCAL _export LibMode(int what, LPCATCHBUF buffer) {
+    mode = what;
+    thrown = buffer;
 }
 
 /* The window that the WEP looks at. */
@@ -112,5 +149,55 @@ int FAR PASCAL _export WEP(int how) {
     wsprintf(line, "    " NAME "'s WEP: %04X, loaded %d, usage %d, window %d", how, h != 0, h ? GetModuleUsage(h) : 0,
              watched ? IsWindow(watched) : -1);
     put(line);
+    how = mode;
+    mode = ONLY_LOGS;
+    switch (how) {
+    case SEES: {
+        static const LPCSTR names[] = {"LIBW", "LIBX"};
+        int i;
+        for (i = 0; i < 2; i++) {
+            h = GetModuleHandle(names[i]);
+            wsprintf(line, "      it sees %s loaded %d, usage %d", names[i], h != 0, h ? GetModuleUsage(h) : 0);
+            put(line);
+        }
+#ifdef IMPORTS
+        wsprintf(line, "      LIBW answers %d", LibPing());
+        put(line);
+#endif
+        break;
+    }
+    case FREES:
+        put("      it calls FreeLibrary for itself");
+        FreeLibrary(lib);
+        h = GetModuleHandle(NAME);
+        wsprintf(line, "      back in the WEP, loaded %d, usage %d", h != 0, h ? GetModuleUsage(h) : 0);
+        put(line);
+        break;
+    case DESTROYS: {
+        BOOL gone;
+        put("      it destroys its window");
+        gone = DestroyWindow(watched);
+        wsprintf(line, "      DestroyWindow gave %d, UnregisterClass %d", gone, UnregisterClass("LibA", lib));
+        put(line);
+        break;
+    }
+    case THROWS:
+        put("      it throws");
+        Throw(thrown, 1);
+    case ENDS:
+        put("      it ends the task");
+        end_task();
+    case LOADS:
+        h = LoadLibrary("C:\\PRB\\LIBW.DLL");
+        wsprintf(line, "      LoadLibrary: the same %d, usage %d", h == lib, h >= HINSTANCE_ERROR ? GetModuleUsage(h) : 0);
+        put(line);
+        break;
+    case SENDS:
+        wsprintf(line, "      its window answers %ld", SendMessage(watched, WM_USER + 5, 0, 0));
+        put(line);
+        wsprintf(line, "      the subclassed parent answers %ld", SendMessage(GetParent(watched), WM_USER + 5, 0, 0));
+        put(line);
+        break;
+    }
     return 1;
 }

@@ -3,13 +3,16 @@
 #include <windows.h>
 
 #define LOG "C:\\PRB\\LIBWIN.TXT"
-#define CASES 33
-/* Windows 98 may not come back from this one: it runs, alone,
-   when the file C:\PRB\HANG.ON is there. */
+#define CASES 50
+/* The cases that Windows 98 SE doesn't come back from, or that leave the
+   library broken for the others. Each runs alone, when the file
+   C:\PRB\ONLY.TXT has its number. */
 #define HANGS 34
+#define WRECKS(n) ((n) == HANGS || (n) == 38 || (n) == 39 || (n) == 47)
 
 typedef ATOM(FAR PASCAL *REGISTER)(LPCSTR, UINT);
 typedef void(FAR PASCAL *WATCH)(HWND, UINT);
+typedef void(FAR PASCAL *MODE)(int, LPCATCHBUF);
 typedef BOOL(FAR PASCAL *INSTALL)(DWORD, DWORD, LPARAM, LPSTR, UINT);
 typedef WORD(FAR PASCAL *OPEN)(DWORD, DWORD, UINT);
 
@@ -20,10 +23,17 @@ static FARPROC lib_proc, sub_proc, dialog_proc, timer_proc;
 /* What the program's procedure and its hook do and log in some cases. */
 static BOOL log_main, log_hook, refuse;
 static HWND window_a, window_b, lib_window;
-static enum { NOTHING, LOOK, THROW, END, FREE, LOAD } in_destroy;
+static HWND parent_w, owner_w, child_w;
+static enum { NOTHING, LOOK, THROW, END, FREE, LOAD, AGAIN, PROCS, PROCS_THROW } in_destroy;
+/* What the library's WEP does (libw.c). */
+enum { ONLY_LOGS, SEES, FREES, DESTROYS, THROWS, ENDS, LOADS, SENDS };
+/* The library that a codec's DRV_CLOSE frees, and the next codec's id. */
+static HINSTANCE codec_frees;
+static int codec_id;
 static CATCHBUF back;
 static HHOOK hook;
 static void release(void);
+static void procs(LPCSTR when);
 
 /* What was written reaches the disk even if the next call never returns. */
 static void flush(void);
@@ -64,9 +74,21 @@ LRESULT FAR PASCAL _export HookProc(int code, WPARAM w, LPARAM l) {
 
 /* A codec that the program installs in MSVIDEO. */
 LRESULT FAR PASCAL _export Codec(DWORD id, HDRVR d, UINT m, LPARAM a, LPARAM b) {
-    wsprintf(line, "    codec: %04X", m);
+    HINSTANCE h = codec_frees;
+    if (!codec_id) {
+        wsprintf(line, "    codec: %04X", m);
+        put(line);
+        return 1;
+    }
+    wsprintf(line, "    codec %ld: %04X", id, m);
     put(line);
-    return 1;
+    if (m == DRV_CLOSE && h) {
+        codec_frees = 0;
+        put("    FreeLibrary again");
+        FreeLibrary(h);
+        put("    back in the codec");
+    }
+    return m == DRV_OPEN ? codec_id++ : 1;
 }
 
 LRESULT FAR PASCAL _export AppProc(HWND h, UINT m, WPARAM w, LPARAM l) {
@@ -82,7 +104,14 @@ LRESULT FAR PASCAL _export AppProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     if (m == WM_DESTROY && what != NOTHING && (h == main_window) == (what == FREE)) {
         in_destroy = NOTHING;
         look("in WM_DESTROY");
-        if (what == THROW)
+        if (what == PROCS || what == PROCS_THROW)
+            procs("in WM_DESTROY");
+        if (what == AGAIN) {
+            put("    FreeLibrary again");
+            FreeLibrary(lib);
+            look("after it");
+        }
+        if (what == THROW || what == PROCS_THROW)
             Throw(back, 1);
         if (what == END)
             end_task();
@@ -125,6 +154,19 @@ static LPCSTR proc_name(FARPROC p) {
     if (p == GetProcAddress(user, "DefDlgProc"))
         return "DefDlgProc";
     return "another";
+}
+
+/* The procedures of the program's windows that the library subclassed. */
+static void procs(LPCSTR when) {
+    static HWND *const all[] = {&parent_w, &owner_w, &child_w};
+    static const LPCSTR names[] = {"parent", "owner", "child"};
+    int i;
+    for (i = 0; i < 3; i++) {
+        BOOL there = IsWindow(*all[i]);
+        wsprintf(line, "    %s: the %s's procedure is %s", when, names[i],
+                 there ? proc_name((FARPROC)GetWindowLong(*all[i], GWL_WNDPROC)) : (LPCSTR)"gone with it");
+        put(line);
+    }
 }
 
 static LPCSTR instance_name(HINSTANCE h) {
@@ -241,14 +283,26 @@ static HWND lib_made(DWORD style, HWND parent) {
     return lib_window;
 }
 
+static void mode_of(HINSTANCE of, int what) {
+    ((MODE)GetProcAddress(of, "LibMode"))(what, back);
+}
+
 /* A control that the library subclassed, before and after. */
 static void control(LPCSTR name) {
+    CLIENTCREATESTRUCT client;
     char text[20];
     HWND h;
     FARPROC own, now;
     if (!GetModuleHandle("LIBW"))
         load();
-    h = make(name, WS_CHILD, main_window, app);
+    client.hWindowMenu = 0;
+    client.idFirstChild = 100;
+    h = CreateWindow(name, "w", WS_CHILD, 10, 10, 60, 40, main_window, 0, app, (LPVOID)&client);
+    if (!h) {
+        wsprintf(line, "  no window of class \"%s\"", name);
+        put(line);
+        return;
+    }
     own = (FARPROC)GetWindowLong(h, GWL_WNDPROC);
     SetWindowLong(h, GWL_WNDPROC, (LONG)sub_proc);
     release();
@@ -621,13 +675,174 @@ static void run(int n) {
             put(line);
         }
         break;
+    case 35:
+    case 37:
+    case 38:
+    case 39:
+    case 40:
+        put(n == 35   ? "35 the WEP calls FreeLibrary for its library"
+            : n == 37 ? "37 the WEP destroys the library's window"
+            : n == 38 ? "38 the WEP throws"
+            : n == 39 ? "39 the WEP ends the task"
+                      : "40 the WEP loads the library again");
+        h = lib_made(WS_POPUP, 0);
+        window_a = make("AppA", WS_CHILD, h, app);
+        mode_of(lib, n == 35 ? FREES : n == 37 ? DESTROYS : n == 38 ? THROWS : n == 39 ? ENDS : LOADS);
+        if (Catch(back) == 0)
+            release();
+        else
+            put("  thrown");
+        look("then");
+        if (n == 38) {
+            wsprintf(line, "    window a %d", IsWindow(window_a));
+            put(line);
+            release();
+            look("after another FreeLibrary");
+        }
+        break;
+    case 36:
+        put("36 FreeLibrary again in the child's WM_DESTROY");
+        h = lib_made(WS_POPUP, 0);
+        window_a = make("AppA", WS_CHILD, h, app);
+        in_destroy = AGAIN;
+        release();
+        look("then");
+        break;
+    case 41:
+        put("41 the WEP sends messages to its window and to a parent that it subclassed");
+        parent_w = make("AppA", WS_POPUP, 0, app);
+        SetWindowLong(parent_w, GWL_WNDPROC, (LONG)sub_proc);
+        lib_made(WS_CHILD, parent_w);
+        mode_of(lib, SENDS);
+        release();
+        break;
+    case 42:
+    case 47:
+        put(n == 42 ? "42 a library that imports this one, and what each WEP sees"
+                    : "47 the same, and Throw in a message of the imported one's window");
+        FreeLibrary(lib);
+        {
+            HINSTANCE other = LoadLibrary("C:\\PRB\\LIBX.DLL");
+            lib = GetModuleHandle("LIBW");
+            h = lib_made(WS_POPUP, 0);
+            window_a = make("AppA", WS_CHILD, h, app);
+            mode_of(other, SEES);
+            mode_of(lib, SEES);
+            if (n == 47)
+                in_destroy = THROW;
+            put("  FreeLibrary of the first");
+            if (Catch(back) == 0)
+                FreeLibrary(other);
+            else
+                put("  thrown");
+            look("then");
+            other = GetModuleHandle("LIBX");
+            wsprintf(line, "  LIBX loaded %d, usage %d", other != 0, other ? GetModuleUsage(other) : 0);
+            put(line);
+            if (other) {
+                put("  FreeLibrary of the first");
+                FreeLibrary(other);
+                look("then");
+                wsprintf(line, "  LIBX loaded %d", GetModuleHandle("LIBX") != 0);
+                put(line);
+            }
+        }
+        break;
+    case 43:
+    case 44:
+        put(n == 43 ? "43 a parent, an owner and a child that the library subclassed, in a child's WM_DESTROY"
+                    : "44 the same, and Throw there");
+        parent_w = make("AppA", WS_POPUP, 0, app);
+        owner_w = make("AppA", WS_POPUP, 0, app);
+        SetWindowLong(parent_w, GWL_WNDPROC, (LONG)sub_proc);
+        SetWindowLong(owner_w, GWL_WNDPROC, (LONG)sub_proc);
+        h = lib_made(WS_CHILD, parent_w);
+        make("LibA", WS_POPUP, owner_w, lib);
+        child_w = make("AppA", WS_CHILD, h, app);
+        SetWindowLong(child_w, GWL_WNDPROC, (LONG)sub_proc);
+        window_a = make("AppA", WS_CHILD, h, app);
+        in_destroy = n == 43 ? PROCS : PROCS_THROW;
+        if (Catch(back) == 0)
+            release();
+        else
+            put("  thrown");
+        look("then");
+        procs("then");
+        break;
+    case 45:
+        put("45 three windows of two classes, each with a child");
+        lib_class("LibB", 0);
+        lib_class("LibA", 0);
+        h = make("LibB", WS_POPUP, 0, lib);
+        window_a = make("AppA", WS_CHILD, h, app);
+        h = make("LibA", WS_POPUP, 0, lib);
+        window_b = make("AppA", WS_CHILD, h, app);
+        h = make("LibB", WS_POPUP, 0, lib);
+        make("AppA", WS_CHILD, h, app);
+        release();
+        break;
+    case 46:
+        put("46 a library that imports two");
+        FreeLibrary(lib);
+        {
+            HINSTANCE other = LoadLibrary("C:\\PRB\\LIBY.DLL");
+            wsprintf(line, "  loaded %d", other >= HINSTANCE_ERROR);
+            put(line);
+            put("  FreeLibrary");
+            FreeLibrary(other);
+        }
+        break;
+    case 48:
+        put("48 more classes, subclassed by the library");
+        control("MDICLIENT");
+        control("ComboLBox");
+        {
+            HINSTANCE common = LoadLibrary("COMMCTRL.DLL");
+            FARPROC init = common >= HINSTANCE_ERROR ? GetProcAddress(common, "InitCommonControls") : NULL;
+            if (init)
+                (*(void(FAR PASCAL *)(void))init)();
+            control("msctls_statusbar");
+            control("msctls_trackbar");
+        }
+        break;
+    case 49:
+    case 50:
+        put(n == 49 ? "49 MSVIDEO goes with two codecs open" : "50 the same, and a codec's DRV_CLOSE frees it again");
+        {
+            HINSTANCE other = LoadLibrary("C:\\PRB\\LIBV.DLL"), video = GetModuleHandle("MSVIDEO");
+            INSTALL install = (INSTALL)GetProcAddress(video, MAKEINTRESOURCE(201));
+            OPEN open = (OPEN)GetProcAddress(video, MAKEINTRESOURCE(203));
+            codec_id = 1;
+            install(0x63646976, 0x62727067, (LPARAM)Codec, NULL, 1);
+            open(0x63646976, 0x62727067, 1);
+            wsprintf(line, "  open %d", open(0x63646976, 0x62727067, 1) != 0);
+            put(line);
+            if (n == 50)
+                codec_frees = other;
+            put("  FreeLibrary");
+            FreeLibrary(other);
+            wsprintf(line, "  MSVIDEO loaded %d", GetModuleHandle("MSVIDEO") != 0);
+            put(line);
+        }
+        break;
     }
     log_main = log_hook = FALSE;
     put("  the case's end");
 }
 
+/* Free the library that a case left. */
+static void clean(LPCSTR name) {
+    HINSTANCE h;
+    int tries;
+    for (tries = 0; tries < 3 && (h = GetModuleHandle(name)) != 0; tries++) {
+        wsprintf(line, "  %s, usage %d, freed by the next program", name, GetModuleUsage(h));
+        put(line);
+        FreeLibrary(h);
+    }
+}
+
 int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show) {
-    int n = 0;
+    int n = 0, only = 0;
     HFILE marker;
     app = inst;
     while (*cmd >= '0' && *cmd <= '9')
@@ -645,13 +860,19 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show) {
         return 0;
     }
     _lclose(_lcreat(LOG, 0));
-    marker = _lopen("C:\\PRB\\HANG.ON", OF_READ);
-    if (marker != HFILE_ERROR)
+    marker = _lopen("C:\\PRB\\ONLY.TXT", OF_READ);
+    if (marker != HFILE_ERROR) {
+        char digits[2];
+        _lread(marker, digits, 2);
         _lclose(marker);
-    for (n = marker != HFILE_ERROR ? HANGS : 1; n <= CASES || n == HANGS && marker != HFILE_ERROR; n++) {
+        only = (digits[0] - '0') * 10 + digits[1] - '0';
+    }
+    for (n = 1; n <= CASES; n++) {
         HINSTANCE h;
         DWORD end;
         char c[60];
+        if (only ? n != only : WRECKS(n))
+            continue;
         wsprintf(c, "C:\\PRB\\LIBWIN.EXE %d", n);
         h = WinExec(c, SW_SHOWNOACTIVATE);
         if (h < HINSTANCE_ERROR) {
@@ -666,10 +887,8 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show) {
         wsprintf(line, "%d ended: %d, library loaded %d", n, GetModuleUsage(app) == 1, GetModuleHandle("LIBW") != 0);
         put(line);
         /* What a case that faulted has left. */
-        while ((h = GetModuleHandle("LIBW")) != 0) {
-            put("  freed by the next program");
-            FreeLibrary(h);
-        }
+        clean("LIBX");
+        clean("LIBW");
     }
     put("done");
     return 0;
