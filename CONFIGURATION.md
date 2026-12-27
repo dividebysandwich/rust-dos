@@ -2257,10 +2257,11 @@ order.
   it counts only with the core option at its default, and the speed held
   isn't remembered.
 
-  The core knows that it is late from RetroArch's sound buffer. With the
-  sound off, it goes by its estimate of the computer alone, and doesn't
-  tell you if that is too slow for the range. The one step down in the first
-  30 seconds of play comes at plain `auto` too in the core.
+  The core knows that it is late from the time between RetroArch's frames,
+  while the sound is on. With the sound off, it goes by its estimate of the
+  computer alone, and doesn't tell you if that is too slow for the range.
+  The one step down in the first 30 seconds of play comes at plain `auto`
+  too in the core.
 * `auto_fps` is the frame rate `cycles=auto` aims for: `auto`, the
   default, is the display's refresh rate (the 3dfx card's while it
   shows), and a number from 10 to 240 takes its place. A lower one, such
