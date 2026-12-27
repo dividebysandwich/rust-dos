@@ -3300,6 +3300,10 @@ fn main() -> Result<ExitCode, String> {
         // host's memory bandwidth every frame for nothing. The action
         // wheel and the on-screen keyboard are in it, so that the frame
         // after one closes erases it from a picture that stands still.
+        // The machine's picture isn't drawn while a ToadForce's shows
+        // from the renderer's copy, and stays marked for the frame that
+        // is: the display says whether the card's changed
+        // (`show_toadforce`).
         let screen_key = (
             video::overlay::cursors_key(&cpu.bus, cursor_visible),
             settings.monochrome,
@@ -3322,11 +3326,10 @@ fn main() -> Result<ExitCode, String> {
         let power_now = std::time::Instant::now();
         let power_look = power.active(power_now).then(|| power.look(power_now)).flatten();
 
-        let still = !rendered
+        let still = (!rendered || toadforce_gl)
             && power_look.is_none()
             && last_screen_key == Some(screen_key)
             && !voodoo_gl
-            && !toadforce_gl
             && !ui.is_open()
             && !ui.overlay_shown()
             && !ui.sound_viz_shown()
@@ -3573,7 +3576,9 @@ fn main() -> Result<ExitCode, String> {
                 composed_rows,
                 (settings.upscaler != video::shader::Upscaler::None).then_some(&cached_frame),
             )?;
-            last_screen_key = Some(screen_key);
+            // The frame after a power effect's last one is drawn too, which
+            // erases that look from a picture that stands still.
+            last_screen_key = power_look.is_none().then_some(screen_key);
             if voodoo_gl {
                 // The frame counts for the debugger's fps whether or not
                 // anything wants its picture.

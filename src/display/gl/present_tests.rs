@@ -1236,6 +1236,7 @@ fn a_toadforce_surface_is_shown_from_the_hosts_copy() {
         let picture = |ramp: Option<[u32; 256]>| ToadForcePicture {
             surface: colour,
             ramp,
+            version: 0,
         };
         let composed = screen
             .cards
