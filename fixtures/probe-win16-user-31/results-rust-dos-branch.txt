@@ -177,7 +177,7 @@ ScrollWindowEx of no window: 0
 ScrollWindowEx, flags 0: 3, the child at 50 60
   invalidated 0
 ScrollWindowEx, flags 1: 3, the child at 60 80
-  invalidated 1
+  invalidated 0
 ScrollWindowEx, flags 7: 3, the child at 60 80
   invalidated 1
 GetMessageExtraInfo 00000000

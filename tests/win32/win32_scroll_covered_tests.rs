@@ -262,6 +262,7 @@ fn a_child_moves_with_its_picture() {
     let bits = run("child", |g| {
         let place = [50, 20, 40, 40];
         g.window(WS_CHILD, place, Var(TOP), [OTHER, OTHER_DC], BLACKNESS);
+        g.call("ValidateRect", &[Var(TOP), N(0)]);
         for count in [MOVES, PLACINGS] {
             g.a.mov(g.var(count), 0).unwrap();
         }
