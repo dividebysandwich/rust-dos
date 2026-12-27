@@ -7608,13 +7608,13 @@ fn numbers_below_a_doubles_range_round_and_compare_as_on_an_x87_on_both_cores() 
             a.fnstsw(word_ptr(edi + 64))?;
             a.fcom_2(st0, st1)?;
             a.fnstsw(word_ptr(edi + 72))?;
-            a.fucom_2(st0, st1)?;
+            a.fucom(st0, st1)?;
             a.fnstsw(word_ptr(edi + 80))?;
             a.fist(word_ptr(edi + 88))?;
             a.fist(dword_ptr(edi + 96))?;
             a.fst(dword_ptr(edi + 104))?;
             a.fst(qword_ptr(edi + 112))?;
-            a.fcomi_2(st0, st1)?;
+            a.fcomi(st0, st1)?;
             a.lahf()?;
             a.mov(byte_ptr(edi + 120), ah)?;
             a.fcompp()?;
