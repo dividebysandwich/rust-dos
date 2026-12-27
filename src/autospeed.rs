@@ -4143,6 +4143,12 @@ impl AutoSpeed {
             let limit = past_fall.map_or(limit, |most| most.min(limit));
             let here = current.min(limit).min(self.protected_least);
             let next = base.max(here).max(self.least(protected, 0));
+            if next > current {
+                // Judged as a step up if the host falls behind there: from
+                // the first measurement, down to what it ran.
+                self.step = Step::Raised { from: current, fps, below: (current, fps) };
+                return next;
+            }
             let fps = if next == current { fps } else { f64::NAN };
             return hold_drawing(self, fps, next, HOLD_WINDOWS, false);
         }
