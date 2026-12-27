@@ -84,6 +84,10 @@ pub struct Hand {
     moves: u8,
     still: u8,
     down: bool,
+    /// The gamepad's stick or trigger was used in the last frame, and has
+    /// been since no finger was down.
+    stick: bool,
+    pushed: bool,
     /// Where the frontend's pointer was.
     at: (i32, i32),
 }
@@ -96,6 +100,8 @@ pub struct HandInput {
     pub clicks: bool,
     /// The gamepad plays the mouse: its right stick or a trigger is used.
     pub stick: bool,
+    /// A finger's tap is still played, which can be after it is lifted.
+    pub taps: bool,
     /// A finger or a click is down, and where the pointer is.
     pub down: bool,
     pub at: (i32, i32),
@@ -126,9 +132,12 @@ impl Hand {
             if !self.down && (!now.clicks || jumped) {
                 self.mouse = false;
             }
-            (self.lifted, self.moves) = (0, 0);
+            (self.lifted, self.moves, self.pushed) = (0, 0, false);
         } else {
-            self.mouse |= now.stick;
+            // A thumb that rests on the stick, or a stick that is worn,
+            // takes no tap away.
+            self.pushed = now.stick && (self.pushed || !self.stick);
+            self.mouse |= self.pushed && !now.taps;
             self.lifted = self.lifted.saturating_add(1);
             if now.moves && self.lifted > Self::AFTER_FINGER {
                 self.moves = self.moves.saturating_add(1);
@@ -136,6 +145,7 @@ impl Hand {
             }
         }
         (self.still, self.down, self.at) = (still, now.down, now.at);
+        self.stick = now.stick;
     }
 
     pub fn is_mouse(&self) -> bool {
@@ -213,20 +223,32 @@ mod tests {
         assert!(hand.is_mouse());
         step(&mut hand, 1, finger);
         assert!(!hand.is_mouse());
-        // The right stick, which no finger moves, at once.
+        // The right stick, which no finger moves, as it is pushed, and not
+        // one that a thumb rests on through a tap.
         let stick = HandInput {
             stick: true,
             ..none
         };
         step(
             &mut hand,
-            1,
+            5,
             HandInput {
                 down: true,
                 ..stick
             },
         );
-        assert!(!hand.is_mouse(), "under a finger");
+        step(&mut hand, 40, stick);
+        assert!(!hand.is_mouse());
+        step(&mut hand, 1, none);
+        step(
+            &mut hand,
+            3,
+            HandInput {
+                taps: true,
+                ..stick
+            },
+        );
+        assert!(!hand.is_mouse(), "while a tap is played");
         step(&mut hand, 1, stick);
         assert!(hand.is_mouse());
     }

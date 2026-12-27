@@ -130,6 +130,8 @@ struct Frontend {
     /// core last asked: some frontends' drivers forget it then.
     right_click: bool,
     motion: i16,
+    /// The gamepad's right stick, to the right.
+    stick: i16,
     /// A finger is on the middle of the picture.
     finger: bool,
     hw_render_requests: usize,
@@ -215,6 +217,10 @@ unsafe extern "C" fn input_state(port: u32, device: u32, index: u32, id: u32) ->
             RETRO_DEVICE_ID_MOUSE_RIGHT => return with(|fe| fe.right_click) as i16,
             _ => {}
         }
+    }
+    let right = (RETRO_DEVICE_INDEX_ANALOG_RIGHT, RETRO_DEVICE_ID_ANALOG_X);
+    if port == 0 && device == RETRO_DEVICE_ANALOG && (index, id) == right {
+        return with(|fe| fe.stick);
     }
     // On Linux, RetroArch gives a right click as two fingers.
     let down = [
@@ -364,7 +370,14 @@ fn agree() {
 /// Wait until the almanac's answer has shown as a question, which has no
 /// message: the machine still stands still a while after the answer.
 fn question_shows(name: &str) {
-    wait_for("the lookup", || lookups(name) > 0);
+    // How many lookups of each program had their question before.
+    static ANSWERED: Mutex<Vec<String>> = Mutex::new(Vec::new());
+    let before = {
+        let mut answered = ANSWERED.lock().unwrap();
+        answered.push(name.to_string());
+        answered.iter().filter(|n| *n == name).count() - 1
+    };
+    wait_for("the lookup", || lookups(name) > before);
     for _ in 0..50 {
         run(1);
         std::thread::sleep(std::time::Duration::from_millis(10));
@@ -504,18 +517,24 @@ fn never_keeps_the_settings_taken_before() {
     press(YES);
     assert!(runs());
     stop();
-    load(&dir, &file, None);
-    assert!(runs());
-    assert!(told("With Both Game's settings"));
+    let kept = fs::read_to_string(dir.join("saves/rust-dos/almanac-answers")).unwrap();
+    assert!(kept.contains("ask=never"), "{kept}");
+    // The frontend was started again.
+    std::thread::spawn(move || {
+        load(&dir, &file, None);
+        assert!(runs());
+        assert!(told("With Both Game's settings"));
+        stop();
+    })
+    .join()
+    .unwrap();
     assert_eq!(lookups("BOTH2"), 2);
-    stop();
 }
 
-/// A computer with a touchscreen has a mouse too. It plays a game that is
-/// tapped by its profile, with either button, until a finger comes down.
-#[test]
-fn a_mouse_plays_a_game_that_is_tapped() {
-    let (dir, file) = scratch("MOUSE1");
+/// Load the profile of a game `name` that is tapped, and start it. It is a
+/// program that keeps what the mouse driver says (`mouse_seen`).
+fn play_a_tapped_game(name: &str) {
+    let (dir, file) = scratch(name);
     // It keeps the mouse driver's buttons at 4F0h while one is down, and
     // where the pointer is at 4F2h.
     #[rustfmt::skip]
@@ -531,15 +550,48 @@ fn a_mouse_plays_a_game_that_is_tapped() {
     ];
     fs::write(&file, reader).unwrap();
     let profile = dir.join("game/Mouse.conf");
-    let text = "[game]\nname=Mouse\n\n[touch]\ndirect_touch=on\n\n[drives]\nC=\".\"\n\n\
-                [autoexec]\nC:\nMOUSE1\n";
+    let text = format!(
+        "[game]\nname=Mouse\n\n[touch]\ndirect_touch=on\n\n[drives]\nC=\".\"\n\n\
+         [autoexec]\nC:\n{name}\n"
+    );
     fs::write(&profile, text).unwrap();
-    let seen = || {
-        let ram = retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM) as *const u8;
-        // SAFETY: the machine's memory is a megabyte and more.
-        let at = |i: usize| unsafe { *ram.add(0x4F0 + i) };
-        (at(0), u16::from_le_bytes([at(2), at(3)]))
-    };
+    load(&dir, &profile, Some("almanac=off"));
+    run(180);
+}
+
+/// The mouse's buttons that the game has seen, and where its pointer is.
+fn mouse_seen() -> (u8, u16) {
+    let ram = retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM) as *const u8;
+    // SAFETY: the machine's memory is a megabyte and more.
+    let at = |i: usize| unsafe { *ram.add(0x4F0 + i) };
+    (at(0), u16::from_le_bytes([at(2), at(3)]))
+}
+
+/// A tap in the middle of the picture.
+fn tap() {
+    with(|fe| fe.finger = true);
+    run(3);
+    with(|fe| fe.finger = false);
+    run(20);
+}
+
+/// The right stick that the player made the mouse switches as it is pushed.
+/// One that a thumb rests on takes no tap away.
+#[test]
+fn a_stick_that_rests_off_centre_takes_no_tap() {
+    set_option("rust_dos_analog_mouse", "true");
+    play_a_tapped_game("STICK1");
+    with(|fe| fe.stick = 6553);
+    run(30);
+    tap();
+    assert_eq!(mouse_seen().0, 1);
+    stop();
+}
+
+/// A computer with a touchscreen has a mouse too. It plays a game that is
+/// tapped by its profile, with either button, until a finger comes down.
+#[test]
+fn a_mouse_plays_a_game_that_is_tapped() {
     let moves = || {
         for _ in 0..10 {
             with(|fe| fe.motion = 10);
@@ -547,25 +599,21 @@ fn a_mouse_plays_a_game_that_is_tapped() {
         }
         run(10);
     };
-    load(&dir, &profile, Some("almanac=off"));
-    run(180);
-    let (_, start) = seen();
+    play_a_tapped_game("MOUSE1");
+    let (_, start) = mouse_seen();
     moves();
-    let (buttons, moved) = seen();
+    let (buttons, moved) = mouse_seen();
     assert!(buttons == 0 && moved > start, "{start} {moved}");
     with(|fe| fe.right_click = true);
     run(5);
     with(|fe| fe.right_click = false);
     run(5);
-    assert_eq!(seen(), (2, moved), "where the mouse is");
+    assert_eq!(mouse_seen(), (2, moved), "where the mouse is");
     moves();
-    let (_, further) = seen();
+    let (_, further) = mouse_seen();
     assert!(further > moved, "{moved} {further}");
-    with(|fe| fe.finger = true);
-    run(3);
-    with(|fe| fe.finger = false);
-    run(20);
-    let (buttons, tapped) = seen();
+    tap();
+    let (buttons, tapped) = mouse_seen();
     assert_eq!(buttons, 3);
     assert!(tapped < further, "in the middle: {tapped} {further}");
     stop();

@@ -1578,6 +1578,7 @@ impl Core {
             moves: moved != (0, 0),
             clicks: clicked != 0,
             stick: stick_used,
+            taps: !self.touch.taps.is_empty(),
             down: touched || fingers > 0,
             at: (pointer(RETRO_DEVICE_ID_POINTER_X), pointer(RETRO_DEVICE_ID_POINTER_Y)),
         });
