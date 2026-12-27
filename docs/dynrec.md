@@ -181,6 +181,13 @@ Each block's prologue checks three things:
    `jit_revalidate` compares the bytes, and the block goes on if only
    something else in its chunks was written, or only its watched bytes
    (see [Poked code](#poked-code)).
+   On ARM64 hosts that let code be written in place, the block's code has
+   the sum it compares with as a constant in two instructions, which
+   `BlockData::note_gens` changes whenever `gen_sum` changes. The 8th time
+   (`block::SUM_PATCHES`) it makes them load `gen_sum` from the block's
+   data, as the code does on the other hosts, and they stay so: a program
+   that keeps writing beside its code doesn't make the host fetch changed
+   code each time.
 
 If any check fails, the block stops before its first instruction.
 
@@ -514,17 +521,16 @@ first instruction in a block that changes them:
   through `jit_memref`, which runs the real `Cpu::mem_ref`. It returns
   the physical address when the operand turns out to be plain RAM, so the
   loads and stores after it are direct as well.
-- An operand within one page that isn't plain RAM (video memory, a
-  frame buffer, a card's registers, the ROMs, nothing at all) is its
-  physical address too, marked as one the bus must access
-  (`helpers::DEV_BIT`): the code finds it without a call with paging off
-  (and on x86-64 hosts, looking up a page the TLB holds as
-  `Cpu::lin_to_phys` does, with paging on), and its loads and stores
-  each call `jit_dev_read` or `jit_dev_write`, which read and write it as
-  `Cpu::mem_read` and `mem_write` do. Where writes to the VGA's
-  graphics window are plain ones into its planes, as mode X programs
-  write every pixel (Doom's columns and spans), the code writes them
-  itself: the context has the planes the map mask selects
+- An operand within one page that isn't plain RAM (video memory, a frame
+  buffer, a card's registers, the ROMs, nothing at all) is its physical
+  address too, marked as one the bus must access (`helpers::DEV_BIT`):
+  the code finds it without a call with paging off (and, looking up a
+  page the TLB holds as `Cpu::lin_to_phys` does, with paging on), and
+  its loads and stores each call `jit_dev_read` or `jit_dev_write`,
+  which read and write it as `Cpu::mem_read` and `mem_write` do. Where
+  writes to the VGA's graphics window are plain ones into its planes, as
+  mode X programs write every pixel (Doom's columns and spans), the code
+  writes them itself: the context has the planes the map mask selects
   (`helpers::vga_state`, `Bus::plain_planes`), found where the code is
   entered and again after each port access, handler and device write in
   it, and the code counts the write in the bus's `Activity` as
@@ -581,6 +587,26 @@ which they are loaded again, and those loaded where an instruction stops
 the block (it changes none before it may fault). The slow paths keep them
 around their calls into Rust.
 
+A block's slow paths for its memory operands are short: they put the
+operand in a few registers and call a routine of the trampoline (`Thunk`
+in both generators), which finds a page in the TLB, writes the VGA's
+planes, or calls into Rust. The routines are there once, on neighbouring
+cache lines, so the blocks take less of the processor's instruction
+cache. ARM64's blocks have two of these steps in their own code: the call
+of `jit_memref` where a segment's check fails, or with paging off or the
+A20 gate closed, and with those the handle of an operand that isn't in
+plain RAM.
+
+On ARM64, a block's code has two parts: the hot one, from the prologue to
+the links' jumps, with the address of the block's data, which each run
+reads, behind them, and the cold one, with the slow paths, the links'
+stubs and the other ways out that seldom run. The code memory
+(`codemem.rs`) is divided into pieces of 1 MB, which the hot parts fill
+from the start and the cold ones from the end. The hot code of many blocks
+then shares the processor's cache lines and pages, and a conditional
+branch still reaches from one part to the other. `a64::Code::place`
+adjusts those branches once both have their places.
+
 Registers while translated code runs:
 
 | Holds | x86-64 | ARM64 |
@@ -591,7 +617,7 @@ Registers while translated code runs:
 | the code generations | | X22 |
 | which chunks hold code (`Bus::code_blocks`) | R14 | in the `JitCtx`, from X20 |
 | set when a store hit the block's later bytes | `JitCtx::smc` | W23 |
-| the TLB's entries | in the `Cpu`, from RBX | |
+| the TLB's entries | in the `Cpu`, from RBX | in the `JitCtx`, from X20 |
 | the guest's arithmetic flags | EBP | W28 |
 | the operations' temporaries | R8–R10 (saved around calls) | W24–W26 (kept by calls) |
 | an FPU instruction's doubles | XMM0, XMM1 | D8, D9 (kept by calls) |
@@ -681,21 +707,25 @@ translated code.
 The code generators leave out what the environment makes unnecessary:
 the limit checks and base of flat segments, the TLB lookup with paging
 off, the A20 mask with the gate open, and then the check for an operand
-in two pages, whose RAM is contiguous. With paging on, the x86-64 one
-looks the page up in the TLB's set for the CPL, whose 32-byte entries (in
-the `Cpu`) it indexes with the linear address shifted and masked. It
-compares the entry's tag for its code with the page of the operand's last
-byte, which an entry of the first byte's page never holds for an operand
-in two pages, nor one of a page that isn't plain RAM (`TlbEntry::jit_read`
-and `jit_write`), and adds the entry's difference between the physical
-and linear page to the address. A link to another page checks the TLB's
-translation of its target, but not the A20 gate and paging, which are as
-when the link was made. The ARM64 one looks the page up in the TLB with
-its tag for the page + 1, and checks links' guards at run time.
-Last, both check that the operand is in plain RAM with two range checks,
-extended memory first in 32-bit code and conventional memory first in
-16-bit code, and make the handle of one that isn't (`DEV_BIT`) out of
-line.
+in two pages, whose RAM is contiguous.
+
+With paging on and the A20 gate open, they look the page up in the TLB's
+set for the CPL, whose 32-byte entries (in the `Cpu`) they index with the
+linear address shifted and masked. They compare the entry's tag for their
+code with the page of the operand's last byte, which an entry of the first
+byte's page never holds for an operand in two pages, nor one of a page
+that isn't plain RAM (`TlbEntry::jit_read` and `jit_write`), and add the
+entry's difference between the physical and linear page to the address.
+
+With paging off or the gate closed, they check that the operand is in
+plain RAM with two range checks of its physical address, extended memory
+first in 32-bit code and conventional memory first in 16-bit code. (With
+paging on, that address comes from the entry's `read_tag` or `write_tag`
+and `phys`.) In each case they make the handle of an operand that isn't in
+plain RAM (`DEV_BIT`) out of line.
+
+A link to another page checks the TLB's translation of its target, but not
+the A20 gate and paging, which are as when the link was made.
 
 ### Linking
 
@@ -801,14 +831,18 @@ the next timer event.
 - otherwise executable, with the pages made writable for each copy;
 - MAP_JIT and `pthread_jit_write_protect_np` on Apple Silicon.
 
-Blocks are assembled with dynasm-rs into a buffer and copied in, into
-the smallest space a thrown-away block left that they fit, else after
-everything; links are patched in place (`CodeMemory::patch`), which the
-128 MB keeps within an ARM64 B's reach. A block whose bytes changed gives its space back: code that
-is rewritten with new code over and over would otherwise fill the memory.
-When nothing fits, everything is thrown away (with the counts of poked
-bytes) and translation starts over. So it is at the shell prompt
-(`load_shell`), and when the CPU model changes.
+Blocks are assembled with dynasm-rs into a buffer and copied in. On
+x86-64 the memory is one piece, and a block goes into the smallest space a
+thrown-away block left that it fits, else after everything. On ARM64 it
+goes into the first piece with room for both of its parts (above), each
+part into the smallest space left by one of its kind, else next to the
+others of its kind. Links are patched in place (`CodeMemory::patch`),
+which the 128 MB keeps within an ARM64 B's reach. A block whose bytes
+changed gives its space back: code that is rewritten with new code over
+and over would otherwise fill the memory. When nothing fits, everything
+is thrown away (with the counts of poked bytes) and translation starts
+over. So it is at the shell prompt (`load_shell`), and when the CPU model
+changes.
 
 ## Statistics
 
@@ -832,9 +866,11 @@ recompiled or interpreted.
 
 For profiling, `RUST_DOS_PERF_MAP=1` writes where each block's code is to
 `/tmp/perf-PID.map`, which Linux `perf report` reads, naming blocks
-`block_PHYS_EIP_COUNT`; with `RUST_DOS_JIT_DUMP=DIR` as well, each block's
-guest bytes and host code go to `DIR/block_PHYS_EIP.guest` and `.host`,
-for `objdump -D -b binary -m i386` (or `i386:x86-64`, `aarch64`).
+`block_PHYS_EIP_COUNT`, and ARM64's cold parts of them
+`cold_PHYS_EIP_COUNT`; with `RUST_DOS_JIT_DUMP=DIR` as well, each block's
+guest bytes and host code go to `DIR/block_PHYS_EIP.guest`, `.host` and
+`.cold`, for `objdump -D -b binary -m i386` (or `i386:x86-64`,
+`aarch64`).
 
 ## Testing
 

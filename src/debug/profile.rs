@@ -550,6 +550,8 @@ fn dynrec_json(a: &Totals, b: &Totals, c: &rust_dos::profile::Counters, top: usi
                 "load_seg": d(p.load_seg, q.load_seg),
                 "lar": d(p.lar, q.lar),
                 "fetch": d(p.fetch, q.fetch),
+                "sum_patches": d(p.sum_patches, q.sum_patches),
+                "sums_left": d(p.sums_left, q.sums_left),
                 "smc_check": d(p.smc_check, q.smc_check),
                 "fpu": d(p.fpu, q.fpu),
             })
