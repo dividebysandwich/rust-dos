@@ -432,24 +432,24 @@ no program runs.
   R2 and L2 are its buttons.
 * **Direct touch** (off by default): for a touchscreen and games in which
   you point at things, such as adventures, strategy and management games.
-  Tap to left-click instead of using the frontend's relative mouse. Move
-  the finger to drag, for a selection box, a slider or an item: the left
-  button goes down where the finger first touched, and comes up where it
-  lifts. A finger that moves less than a fortieth of the picture still
-  taps. Put a second finger down within 100 ms to right-click at the first
-  finger's position. The right button stays down until both fingers lift.
-  Otherwise a long press holds the left button, or right-clicks after half
-  a second with *Direct touch: long press* on *Right click*. A second tap
-  close to the first and within 300 ms of it clicks in the same place, for
-  a double-click. While Direct touch is on, *Right stick moves the mouse*
-  does nothing. To have it in one game only, choose *Manage Core Options →
-  Save Game Options* in RetroArch's core options before you turn it on.
-  Choose *On, hide pointer* to hide the pointer the core draws, not a
-  game's own pointer. It is for programs that ask the mouse driver or the
-  built-in Windows where the pointer is. Leave it off for a system started
-  from a disk image, such as Windows 98, and for games that steer by the
-  mouse's motion: they only see how far the mouse moved, so their pointer
-  doesn't land under the finger.
+  Tap to left-click instead of using the frontend's relative mouse. Move the
+  finger to drag, for a selection box, a slider or an item: the left button
+  goes down where the finger first touched, and comes up where it lifts. A
+  drag that leaves the picture goes on at its edge. A finger that moves less
+  than a fortieth of the picture still taps. Put a second finger down within
+  100 ms to right-click at the first finger's position. The right button
+  stays down until both fingers lift. Otherwise a long press holds the left
+  button, or right-clicks after half a second with *Direct touch: long
+  press* on *Right click*. A second tap close to the first and within 300 ms
+  of it clicks in the same place, for a double-click. While Direct touch is
+  on, *Right stick moves the mouse* does nothing. To have it in one game
+  only, choose *Manage Core Options → Save Game Options* in RetroArch's core
+  options before you turn it on. Choose *On, hide pointer* to hide the
+  pointer the core draws, not a game's own pointer. It is for programs that
+  ask the mouse driver or the built-in Windows where the pointer is. Leave
+  it off for a system started from a disk image, such as Windows 98, and for
+  games that steer by the mouse's motion: they only see how far the mouse
+  moved, so their pointer doesn't land under the finger.
 * **Gamepads**: the gamepad in port 1 is what *Quick Menu → Controls →
   Port 1 Controls → Device Type* says:
   * *Automatic* (the default) plays with the game's [gamepad
