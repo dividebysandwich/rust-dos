@@ -559,7 +559,9 @@ impl Core {
         // the estimate holds the speed.
         let jumped = std::mem::take(&mut self.jumped);
         let waits = self.ui.pauses_machine() || self.autoinput.is_some();
-        let runs = !jumped && !waits && !crate::slowed_down(cb);
+        let pace = crate::pace(cb);
+        let runs = !jumped && !waits && !pace.holds;
+        self.lag.shown_at(pace.display);
         let fill = crate::sound_fill().filter(|_| runs);
         // Nor does it run any slower while it waits for the host's disk.
         let blocked = self.m.pacer.take_blocked();
