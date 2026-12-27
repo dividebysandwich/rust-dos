@@ -86,6 +86,10 @@ pub struct Replay {
     dest: Option<usize>,
     aux: Option<usize>,
     jobs: Vec<Kept>,
+    /// The first of the last fills in a row in the list, and whether a
+    /// colour was drawn since: another frame may begin there.
+    fills: usize,
+    drawn: bool,
     /// Why the list lost some of the frame, if it did.
     lost: &'static str,
     /// `Mirror::others` when the list began.
@@ -212,7 +216,7 @@ impl Replay {
                     (self.ended, self.whole, self.others) = (false, true, others);
                     (self.dest, self.aux) = (None, st.aux);
                     self.begun = true;
-                    self.lost = "";
+                    (self.lost, self.fills, self.drawn) = ("", 0, false);
                 }
                 // A fill of the depth alone has no colour buffer
                 // (`fastfill`).
@@ -220,10 +224,23 @@ impl Replay {
             }
             _ => return self.lose("other"),
         };
+        if matches!(job, Job::Fastfill { .. })
+            && !matches!(self.jobs.last(), Some(k) if matches!(k.job, Job::Fastfill { .. }))
+        {
+            (self.fills, self.drawn) = (self.jobs.len(), false);
+        }
         let same = dest.is_none() || self.dest.is_none() || dest == self.dest;
-        if !same || st.aux != self.aux {
+        if !same && !self.drawn {
+            // The next frame goes into another buffer before the card
+            // shows this one. The list goes on with it: what was there
+            // before counts as unknown.
+            self.jobs.drain(..self.fills);
+            self.fills = 0;
+            self.dest = dest;
+        } else if !same || st.aux != self.aux {
             return self.lose("buffers");
         }
+        self.drawn |= dest.is_some();
         if self.jobs.len() >= JOBS {
             return self.lose("long");
         }

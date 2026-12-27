@@ -2347,10 +2347,18 @@ pub(crate) mod tests {
             }
         }
         assert!(reads(&log).is_empty(), "{:?}", reads(&log));
+        // The next picture begins before the card shows the last one.
+        for card in [&mut v, &mut sw] {
+            draw_picture(card, A);
+            draw_picture(card, B);
+        }
+        assert_eq!(v.banshee_linear_load(B, 2), sw.banshee_linear_load(B, 2));
+        assert!(reads(&log).is_empty(), "{:?}", reads(&log));
         // Pixels the processor writes end the list.
+        draw_frame(&mut v, B);
         draw_picture(&mut v, A);
         let served = v.describe(Now::default())["pixel_reads"]["served"].clone();
-        assert_eq!(served, 12);
+        assert_eq!(served, 13);
         v.write_buffer_pixels(&[(A, 0x4321)]);
         assert_eq!(v.banshee_linear_load(A, 2), 0x1234, "read back");
     }
