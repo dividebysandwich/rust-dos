@@ -36,6 +36,22 @@ pub unsafe fn read_rows(
     }
 }
 
+/// Drop the errors that `gl` has of the commands before, so that the next
+/// one it gives is of the next command. A context that is lost has one each
+/// time it is asked, so this stops after a few.
+///
+/// # Safety
+///
+/// The context is current.
+pub unsafe fn drop_errors(gl: &glow::Context) {
+    for _ in 0..8 {
+        // SAFETY: the caller's.
+        if unsafe { gl.get_error() } == glow::NO_ERROR {
+            break;
+        }
+    }
+}
+
 /// A framebuffer with one texture attached, kept from one read to the
 /// next: where a read resolves samples or picks one of each block
 /// before it reads. It grows to the largest size asked for, so reads of
@@ -109,6 +125,12 @@ impl Scratch {
         Some(fbo)
     }
 
+    /// The texture `bind` last attached, for a shader to read. None while
+    /// there is none.
+    pub fn texture(&self) -> Option<glow::Texture> {
+        Some(self.made.as_ref()?.texture)
+    }
+
     /// Give the framebuffer and its texture back to OpenGL.
     ///
     /// # Safety
@@ -176,6 +198,23 @@ impl Scratch {
                 Some(texture),
                 0,
             );
+            // Without memory for the texture a draw into it does nothing,
+            // and a read would leave the caller with whatever bytes it
+            // had. OpenGL before 4.1 misses a colour buffer beside the
+            // depth, which a driver may copy depths without.
+            let no_colour = [
+                glow::FRAMEBUFFER_INCOMPLETE_DRAW_BUFFER,
+                glow::FRAMEBUFFER_INCOMPLETE_READ_BUFFER,
+            ];
+            let status = gl.check_framebuffer_status(glow::DRAW_FRAMEBUFFER);
+            let usable = status == glow::FRAMEBUFFER_COMPLETE
+                || matches!(self.kind, Kind::Depth) && no_colour.contains(&status);
+            if !usable {
+                gl.delete_framebuffer(fbo);
+                gl.delete_texture(texture);
+                drop_errors(gl);
+                return None;
+            }
             // Unbound, as a texture made and deleted for each read left
             // its unit: later uploads to the unit can't reach it.
             gl.bind_texture(glow::TEXTURE_2D, None);

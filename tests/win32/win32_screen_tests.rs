@@ -4196,9 +4196,9 @@ fn background_palette_program() -> (Vec<u8>, u32) {
 /// as they are: Windows 95 OSR2.5 at 256 colours does, and a DDB or a
 /// pixel drawn through it then shows the palette's colors once it is
 /// realized in the foreground. Memphis Math makes its pictures so. A
-/// DIB's color drawn on the screen then takes the system palette's entry
-/// of the nearest color, not B's entry nearest to it: Memphis Math's
-/// toolbar draws so.
+/// DIB's color drawn on the screen takes the nearest of B's own colors,
+/// and the entry that one got on the screen, as on Windows 98 SE
+/// (fixtures/probe-background-palette, "diboff").
 #[test]
 fn a_background_palette_maps_to_its_foreground_entries() {
     let (program, data) = background_palette_program();
@@ -4214,7 +4214,9 @@ fn a_background_palette_maps_to_its_foreground_entries() {
     let system = peek(&cpu, data + SYSTEM_10) & 0xFF_FFFF;
     assert_eq!(system, a_color(0), "entry 10 keeps A's color");
     assert_eq!(r[12], 1, "SetDIBitsToDevice's lines");
-    assert_eq!(pixel(102, 100), 110, "A's color 100 is entry 110");
+    // A's color 100 is nearest to B's color 112, (133, 37, 122), which the
+    // screen shows as the static (128, 0, 128).
+    assert_eq!(pixel(102, 100), 5, "A's color 100 through B");
 }
 
 const USER32_DITHER: (&str, &[&str]) = ("USER32.DLL", &["CreateWindowExA", "GetDC", "FillRect"]);
