@@ -94,6 +94,99 @@ fn an_append_goes_after_what_the_file_has() {
     assert_eq!(fs::read(base.join("A.TXT")).unwrap().len(), 100_003);
 }
 
+/// A frontend that keeps what it is given, as a C stream does, and finds
+/// the disk full only when it is asked to write it out.
+struct Late;
+
+struct LateFile(std::io::Cursor<Vec<u8>>);
+
+impl Read for LateFile {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        self.0.read(buf)
+    }
+}
+
+impl Write for LateFile {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.0.write(buf)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Err(std::io::ErrorKind::StorageFull.into())
+    }
+}
+
+impl Seek for LateFile {
+    fn seek(&mut self, to: SeekFrom) -> std::io::Result<u64> {
+        self.0.seek(to)
+    }
+}
+
+impl hostfs::Handle for LateFile {
+    fn len(&mut self) -> std::io::Result<u64> {
+        Ok(self.0.get_ref().len() as u64)
+    }
+
+    fn set_len(&mut self, len: u64) -> std::io::Result<()> {
+        self.0.get_mut().resize(len as usize, 0);
+        Ok(())
+    }
+}
+
+/// Its one file is `A.TXT`.
+impl hostfs::Backend for Late {
+    fn open(&self, _path: &Path, _mode: hostfs::Mode) -> std::io::Result<Box<dyn hostfs::Handle>> {
+        Ok(Box::new(LateFile(std::io::Cursor::new(b"old".to_vec()))))
+    }
+
+    fn metadata(&self, path: &Path) -> std::io::Result<hostfs::Meta> {
+        let (is_dir, len) = match hostfs::layer_path(path).as_str() {
+            "" => (true, 0),
+            "A.TXT" => (false, 3),
+            _ => return Err(std::io::ErrorKind::NotFound.into()),
+        };
+        Ok(hostfs::Meta {
+            is_dir,
+            len,
+            modified: None,
+            readonly: false,
+        })
+    }
+
+    fn read_dir(&self, _path: &Path) -> std::io::Result<Vec<hostfs::Listed>> {
+        Ok(vec![hostfs::Listed {
+            name: "A.TXT".into(),
+            is_dir: false,
+            len: None,
+        }])
+    }
+
+    fn create_dir(&self, _path: &Path) -> std::io::Result<()> {
+        Err(std::io::ErrorKind::PermissionDenied.into())
+    }
+
+    fn remove_file(&self, _path: &Path) -> std::io::Result<()> {
+        Err(std::io::ErrorKind::PermissionDenied.into())
+    }
+
+    fn remove_dir(&self, _path: &Path) -> std::io::Result<()> {
+        Err(std::io::ErrorKind::PermissionDenied.into())
+    }
+
+    fn rename(&self, _from: &Path, _to: &Path) -> std::io::Result<()> {
+        Err(std::io::ErrorKind::PermissionDenied.into())
+    }
+}
+
+/// An append that never reaches the disk fails: the shell says so, where
+/// the text would be gone without a word.
+#[test]
+fn an_append_that_isnt_written_out_fails() {
+    let layer = hostfs::add_layer(std::sync::Arc::new(Late));
+    let mut disk = DiskController::new(layer.root().to_path_buf());
+    assert_eq!(disk.append_to_file(r"C:\A.TXT", b"x"), Err(0x05));
+}
+
 /// A file that is replaced (`replace_whole_file`) is whole at any time,
 /// but one that a program has open changes for its handle too.
 #[test]

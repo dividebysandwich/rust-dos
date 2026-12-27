@@ -593,7 +593,12 @@ impl DiskController {
                 return Err(0x05);
             }
         }
-        Ok(())
+        // A libretro frontend keeps its files as C streams, which can take
+        // the text and fail to write it only now.
+        match self.open_files.get_mut(&file).map(|open| &mut open.data) {
+            Some(OpenData::Host(host, _)) => host.flush().map_err(|_| 0x05),
+            _ => Ok(()),
+        }
     }
 
     /// INT 21h, AH=41h: delete a file.

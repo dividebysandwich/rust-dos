@@ -13,7 +13,7 @@
 //! to it whatever backend the thread has.
 
 use std::cell::RefCell;
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Component, Path, PathBuf, Prefix};
@@ -780,9 +780,28 @@ pub fn write(path: impl AsRef<Path>, data: impl AsRef<[u8]>) -> io::Result<()> {
     file.flush()
 }
 
-/// The name of a file on its way to its own (`replace`). One that a kill
-/// left there is written over by the next.
-pub const PARTIAL: &str = ".rust-dos-partial";
+/// How the name of a file on its way to its own ends (`partial`): as that
+/// of a file copied back from a shared disk, which programs never see
+/// (`disk::host_private`).
+pub const PARTIAL: &str = crate::shared_disk::PARTIAL;
+
+/// Where in `folder` the new contents of the file `path` are put together
+/// (`replace_by`): `.NAME.rust-dos-partial`. Each file has its own, as two
+/// rust-dos on one folder, for a LAN game, could give a file the contents
+/// of another by a name they share. One that a kill left there is written
+/// over when the same file is next written.
+pub fn partial(folder: &Path, path: &Path) -> PathBuf {
+    let mut name = OsString::from(".");
+    name.push(path.file_name().unwrap_or_default());
+    name.push(PARTIAL);
+    folder.join(name)
+}
+
+/// Whether `name` is one that `partial` gives.
+pub fn is_partial(name: &OsStr) -> bool {
+    let name = name.to_string_lossy();
+    name.starts_with('.') && name.ends_with(PARTIAL)
+}
 
 /// Make the file `path`, or replace it, in one step: `write` fills a file
 /// beside it, which then gets its name. A kill or a full disk in between
@@ -791,14 +810,17 @@ pub const PARTIAL: &str = ".rust-dos-partial";
 pub fn replace(path: &Path, write: &mut Fill) -> Option<io::Result<()>> {
     match backend(path) {
         Some(backend) => backend.replace(path, write),
-        None => replace_by(path, &path.with_file_name(PARTIAL), write),
+        None => replace_by(path, &partial(path.parent()?, path), write),
     }
 }
 
 /// `replace` for the host's own file `path`, by way of `partial`. None for
 /// a frontend's files, which can't always be renamed; for a link, which
-/// would go; for a hidden or system file on Windows, which the new one
-/// wouldn't be; and where no file can be made or renamed there.
+/// would go, and a file with a second name (a hard link), which would keep
+/// the old contents; for a hidden or system file on Windows, which the new
+/// one wouldn't be; where the new one can't have the old one's owner and
+/// permissions (`keep_rights`); and where no file can be made or renamed
+/// there.
 pub fn replace_by(path: &Path, partial: &Path, write: &mut Fill) -> Option<io::Result<()>> {
     if is_foreign(path) || is_foreign(partial) || is_link(path) {
         return None;
@@ -812,22 +834,61 @@ pub fn replace_by(path: &Path, partial: &Path, write: &mut Fill) -> Option<io::R
             return None;
         }
     }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if old.as_ref().is_some_and(|m| m.nlink() > 1) {
+            return None;
+        }
+    }
+    // The rename gives the file the name in `path`. A drive passes letters
+    // beyond ASCII on as a program spelled them, so on a host that folds
+    // their case that can be the file's own name in another case.
+    let folds = cfg!(any(windows, target_vendor = "apple"));
+    let own = old.as_ref().filter(|_| folds).and_then(|_| {
+        let own = fs::canonicalize(path).ok()?;
+        Some(path.with_file_name(own.file_name()?))
+    });
+    let path = own.as_deref().unwrap_or(path);
     clear(partial).ok()?;
     let file = OpenOptions::new().write(true).create(true).truncate(true).open(partial).ok()?;
+    // Before it has anything that the old one keeps from other users.
+    if old.is_some_and(|m| keep_rights(partial, &m).is_err()) {
+        drop(file);
+        let _ = fs::remove_file(partial);
+        return None;
+    }
     let filled = write(&file);
     drop(file);
     if let Err(e) = filled {
         let _ = fs::remove_file(partial);
         return Some(Err(e));
     }
-    let renamed = old
-        .map_or(Ok(()), |m| fs::set_permissions(partial, m.permissions()))
-        .and_then(|()| fs::rename(partial, path));
-    if renamed.is_err() {
+    if fs::rename(partial, path).is_err() {
         let _ = fs::remove_file(partial);
         return None;
     }
     Some(Ok(()))
+}
+
+/// Give the file `new` the owner and the permissions of the one it is to
+/// replace, `old`. An error where the host refuses, as for the file of
+/// another user, which rust-dos may have no right to write: the folder
+/// alone would let it be replaced.
+fn keep_rights(new: &Path, old: &fs::Metadata) -> io::Result<()> {
+    let made = fs::metadata(new)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{MetadataExt, chown};
+        if (made.uid(), made.gid()) != (old.uid(), old.gid()) {
+            chown(new, Some(old.uid()), Some(old.gid()))?;
+        }
+    }
+    // Asked for only where they differ: some file systems refuse any.
+    if made.permissions() != old.permissions() {
+        fs::set_permissions(new, old.permissions())?;
+    }
+    Ok(())
 }
 
 pub fn create_dir(path: impl AsRef<Path>) -> io::Result<()> {
@@ -1153,6 +1214,65 @@ pub mod tests {
         fs::create_dir_all(&dir).unwrap();
         set_backend(Some(Arc::new(Mapped(dir.clone()))));
         dir
+    }
+
+    /// A new, empty folder of the host's own.
+    fn plain(name: &str) -> PathBuf {
+        let dir = crate::test_dir::path("hostfs").join(name);
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    /// Two rust-dos on one folder can each replace a file of it at the same
+    /// time. By a name that both used, `A.INI` got what was meant for
+    /// `B.INI`, or its new contents were gone.
+    #[test]
+    fn two_files_replaced_at_once_keep_their_own_contents() {
+        let dir = plain("replace-two");
+        let (a, b) = (dir.join("A.INI"), dir.join("B.INI"));
+        fs::write(&a, b"old").unwrap();
+        let done = replace(&a, &mut |mut out| {
+            out.write_all(b"a")?;
+            let other = replace(&b, &mut |mut out| out.write_all(b"b"));
+            assert!(matches!(other, Some(Ok(()))));
+            assert_eq!(fs::read(&a)?, b"old");
+            out.write_all(b"a")
+        });
+        assert!(matches!(done, Some(Ok(()))));
+        assert_eq!(fs::read_to_string(&a).unwrap(), "aa");
+        assert_eq!(fs::read_to_string(&b).unwrap(), "b");
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 2);
+    }
+
+    /// A rename gives a file the name it is asked for: a path that spells
+    /// the file's name in another case must not change it.
+    #[cfg(windows)]
+    #[test]
+    fn a_replaced_file_keeps_the_case_of_its_name() {
+        let dir = plain("replace-case");
+        fs::write(dir.join("Mixed.ini"), b"old").unwrap();
+        let done = replace(&dir.join("MIXED.INI"), &mut |mut out| out.write_all(b"new"));
+        assert!(matches!(done, Some(Ok(()))));
+        let names: Vec<_> = fs::read_dir(&dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
+        assert_eq!(names, ["Mixed.ini"]);
+        assert_eq!(fs::read_to_string(dir.join("Mixed.ini")).unwrap(), "new");
+    }
+
+    /// A file with two names on the host isn't replaced by one of them: the
+    /// other would keep the old contents.
+    #[cfg(unix)]
+    #[test]
+    fn a_file_with_a_second_name_isnt_replaced() {
+        let dir = plain("replace-hard-link");
+        fs::write(dir.join("A.INI"), b"old").unwrap();
+        fs::hard_link(dir.join("A.INI"), dir.join("B.INI")).unwrap();
+        assert!(replace(&dir.join("A.INI"), &mut |mut out| out.write_all(b"new")).is_none());
+        assert_eq!(fs::read_to_string(dir.join("B.INI")).unwrap(), "old");
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 2);
     }
 
     #[test]

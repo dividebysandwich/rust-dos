@@ -304,6 +304,15 @@ impl Overlay {
         Ok(upper)
     }
 
+    /// Where the new contents of `upper`, a file above, are put together
+    /// (`hostfs::partial`): in the upper folder itself, so that one a kill
+    /// left keeps no folder from being removed. What has the name goes
+    /// before the new file is made (`hostfs::replace_by`), so a link there,
+    /// which can come with a game, leads nowhere and isn't refused.
+    fn partial(&self, upper: &Path) -> Option<PathBuf> {
+        Some(hostfs::partial(&self.upper.as_ref()?.dir, upper))
+    }
+
     /// Whether `path` below is hidden: it, or a folder it's in, was
     /// deleted, in any case.
     fn hidden(&self, path: &str) -> bool {
@@ -432,7 +441,7 @@ impl Overlay {
     fn copy_up(&self, path: &str, target: &Path) -> io::Result<()> {
         let mut source = self.lower.open(path)?;
         let modified = self.lower.metadata(path).ok().and_then(|m| m.modified);
-        let partial = self.writable(hostfs::PARTIAL)?;
+        let partial = self.partial(target).ok_or_else(not_found)?;
         copy_file(source.as_mut(), target, &partial, modified, u64::MAX)?;
         self.copied_up(path, target);
         Ok(())
@@ -510,9 +519,9 @@ impl Overlay {
     /// says. Without an upper folder nothing copies it up.
     fn below_handle(&self, path: &str, meta: Meta, mode: Mode) -> io::Result<Box<dyn Handle>> {
         let file = self.lower.open(path)?;
-        let (Some(upper), Some(partial)) =
-            (self.upper_path(path), self.upper_path(hostfs::PARTIAL))
-        else {
+        let upper = self.upper_path(path);
+        let partial = upper.as_ref().and_then(|upper| self.partial(upper));
+        let (Some(upper), Some(partial)) = (upper, partial) else {
             return Ok(file);
         };
         Ok(Box::new(Below {
@@ -561,7 +570,7 @@ impl Overlay {
             .filter(|_| above.is_some_and(|m| m.is_dir))
         {
             for entry in folder.read_dir(path)? {
-                if path.is_empty() && (entry.name == DELETED || entry.name == hostfs::PARTIAL) {
+                if path.is_empty() && (entry.name == DELETED || hostfs::is_partial(&entry.name)) {
                     continue;
                 }
                 let upper = entry.name.to_string_lossy().to_lowercase();
@@ -806,7 +815,7 @@ impl Backend for Overlay {
             return None;
         }
         let upper = self.writable(&path).ok()?;
-        let partial = self.writable(hostfs::PARTIAL).ok()?;
+        let partial = self.partial(&upper)?;
         self.upper_dir(parent(&path)).ok()?;
         let replaced = hostfs::replace_by(&upper, &partial, write)?;
         Some(replaced.and_then(|()| {
@@ -982,6 +991,7 @@ impl Handle for Below {
 #[allow(clippy::arc_with_non_send_sync)]
 mod tests {
     use super::*;
+    use crate::host_guard::Access;
     use std::sync::Arc;
 
     fn scratch(name: &str) -> PathBuf {
@@ -1111,9 +1121,10 @@ mod tests {
         assert!(seen.len() >= 2 && !seen.contains(&true), "{seen:?}");
         let copy = std::fs::read(upper.join("GAME.EXE")).unwrap();
         assert_eq!((copy.len(), &copy[..4]), (100_000, &b"new\x07"[..]));
-        assert!(!upper.join(hostfs::PARTIAL).exists());
+        let partial = hostfs::partial(&upper, Path::new("GAME.EXE"));
+        assert!(!partial.exists());
         // One that a kill left isn't in the drive's listing.
-        std::fs::write(upper.join(hostfs::PARTIAL), b"part").unwrap();
+        std::fs::write(&partial, b"part").unwrap();
         assert_eq!(names(layer.root().to_path_buf()), ["GAME.EXE"]);
     }
 
@@ -1123,7 +1134,7 @@ mod tests {
         let file = layer.root().join("GAME.EXE");
         let mut open = OpenOptions::new().read(true).write(true).open(&file).unwrap();
         assert!(open.write_all(b"new").is_err());
-        assert!(!upper.join("GAME.EXE").exists() && !upper.join(hostfs::PARTIAL).exists());
+        assert_eq!(std::fs::read_dir(&upper).unwrap().count(), 0);
         assert_eq!(hostfs::metadata(&file).unwrap().len, 100_000);
     }
 
@@ -1150,7 +1161,41 @@ mod tests {
         assert!(matches!(failed, Some(Err(_))));
         assert_eq!(hostfs::read_to_string(&file).unwrap(), "three");
         assert_eq!(std::fs::read(dir.join("lower/SAVES/SLOT1.SAV")).unwrap(), b"one");
-        assert!(!dir.join("upper").join(hostfs::PARTIAL).exists());
+        assert_eq!(names(dir.join("upper")), ["SAVES"]);
+    }
+
+    /// An overlay's folder can come with a game, and hold a link by the
+    /// name that a copy up has until it is whole. The link goes: it neither
+    /// leads the copy out of the folder nor stops the game's writes.
+    #[test]
+    fn a_link_by_the_name_of_a_copy_up_stops_no_write() {
+        let dir = scratch("partial-link");
+        let (upper, outside) = (dir.join("upper"), dir.join("outside"));
+        std::fs::create_dir_all(&upper).unwrap();
+        std::fs::write(&outside, b"out").unwrap();
+        let partial = hostfs::partial(&upper, Path::new("GAME.EXE"));
+        if !hostfs::tests::link_file(&outside, &partial) {
+            return;
+        }
+        let guard = HostGuard::default();
+        guard.give(&dir.join("lower"), Access::Write);
+        guard.give(&upper, Access::Write);
+        let below = Box::new(Folder::new(dir.join("lower"), guard.clone()));
+        let overlay = Overlay::guarded(below, Some(upper.clone()), guard).unwrap();
+        let layer = hostfs::add_layer(Arc::new(overlay));
+        // The listing is what finds the links that aren't followed.
+        assert_eq!(names(layer.root().to_path_buf()), ["GAME.EXE", "SAVES"]);
+        let file = layer.root().join("GAME.EXE");
+        let mut open = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(&file)
+            .unwrap();
+        open.write_all(b"new!").unwrap();
+        drop(open);
+        assert_eq!(std::fs::read(upper.join("GAME.EXE")).unwrap(), b"new!");
+        assert_eq!(std::fs::read(&outside).unwrap(), b"out");
+        assert!(std::fs::symlink_metadata(&partial).is_err());
     }
 
     /// `ECHO x >> file` whose old contents can't be read says so and leaves

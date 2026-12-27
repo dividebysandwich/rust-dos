@@ -5914,20 +5914,20 @@ disk images (C: stays 80h; D: is 81h) and is an ATA disk on the IDE
 channels like them. When the system shuts down (Windows' **Shut Down**),
 what it created, changed and deleted on the disk goes into the folder;
 S on the Drives page (or `POST /api/drive/sync` of the debug server)
-copies its new and changed files while it runs, without deleting anything,
-as its caches may not have written everything yet, and so does quitting
-Rust-DOS while it runs, or closing or restarting the content in RetroArch.
-What the host changes in the folder while the system runs reaches the disk
-at its next boot. A file both changed keeps the host's version, and the
-system's goes beside it as `name (from guest).ext`; a file the host changed
-is never deleted. Windows' Recycle Bin stays on the disk. The folder may
-hold up to 1536 MB, which the disk holds in memory; files whose names FAT
-can't have are left off it (the log says which). `-noshare` keeps a folder
-for the built-in DOS alone, and `-share` shares C: too; a folder mounted
-`-ro` is shared, but nothing goes back into it. A shared drive can't be
-unmounted while the system runs. Save states and rewind keep the disk and
-what was copied back with the system: loading an older state takes the disk
-back, and files copied into the folder since stay there.
+copies its new and changed files while it runs, without deleting or
+emptying any, as its caches may not have written everything yet, and so
+does quitting Rust-DOS while it runs, or closing or restarting the content
+in RetroArch. What the host changes in the folder while the system runs
+reaches the disk at its next boot. A file both changed keeps the host's
+version, and the system's goes beside it as `name (from guest).ext`; a file
+the host changed is never deleted. Windows' Recycle Bin stays on the disk.
+The folder may hold up to 1536 MB, which the disk holds in memory; files
+whose names FAT can't have are left off it (the log says which). `-noshare`
+keeps a folder for the built-in DOS alone, and `-share` shares C: too; a
+folder mounted `-ro` is shared, but nothing goes back into it. A shared
+drive can't be unmounted while the system runs. Save states and rewind keep
+the disk and what was copied back with the system: loading an older state
+takes the disk back, and files copied into the folder since stay there.
 
 ```
 MOUNT D ~/share          Windows 95 has it as a hard disk
