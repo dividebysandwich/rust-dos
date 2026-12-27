@@ -35,6 +35,18 @@ into a profile's [`[launch]`](../CONFIGURATION.md#launch), and *Fetch
 settings from Almanac* into the profile of the game playing when it doesn't
 say how the game starts.
 
+A game can have a [gamepad
+mapping](../CONFIGURATION.md#gamepad-mappings) in the almanac too, which one
+of its players made. It comes with the settings, as a game starts or from
+*Fetch settings from Almanac*, and never replaces one of your own.
+
+A game can also have a [speed
+range](../CONFIGURATION.md#processor-and-speed) there: the lowest speed at
+which it is worth playing and the one at which it runs as it should, from
+players who tried both. The game then runs at the second, or at the most
+your computer holds under it. As a game starts, the range doesn't replace a
+speed that you set in its profile, other than `auto`.
+
 A version a report adds is filed under its program's platform: DOS, Windows
 3.1 (an NE file) or Windows 95/98 (a PE file). An installer (`SETUP.EXE`,
 `INSTALL.EXE`) leaves the platform open, as a Windows 95 game often comes
@@ -64,7 +76,10 @@ ways:
   with the arrow keys, add notes if you like, and press **Enter** on the
   game. It sends the settings as they are now, so report before you quit a
   game started from its profile or with the almanac's settings: once it
-  ends, your own settings are back.
+  ends, your own settings are back. If you mapped the gamepad's buttons for
+  the game, the *Gamepad* row says whether the mapping goes too: Left and
+  Right change that, and Enter shows its lines. If you set a speed range,
+  the *Speeds* row sends it once you say that you played at both speeds.
 * **On the website**, from a configuration file: find the game on
   [almanac.rust-dos.com](https://almanac.rust-dos.com), choose *Report how
   it runs*, and give the form the game's `.conf` file or paste all of its
@@ -92,21 +107,24 @@ ways:
   ```
 
   It reports that the game runs great unless `--rating yellow` or
-  `--rating red` says otherwise. `--dry-run` prints the game and the
-  settings it would report, and sends no report. [Reporting a game to the
+  `--rating red` says otherwise. `--speed-range` sends the two speeds of a
+  range too, if you played at both. `--dry-run` prints the game, the
+  settings, the gamepad mapping and the speeds it would report, and sends no
+  report. [Reporting a game to the
   almanac](../CONFIGURATION.md#reporting-a-game-to-the-almanac) has all its
   options.
 
-A report carries the chosen settings, your rating and notes, and the game's
-name, year and publisher. The first and last ways also send Rust-DOS's
-version, whether the program is a DOS or a Windows one, and its file name,
-size and checksums, by which Rust-DOS recognises the game for the next
-player. A report from the settings window also names the [game
-fixes](../CONFIGURATION.md#game-fixes) that were in use. Your drives, paths
-and commands are never sent. A game profile's `uuid` goes along, and
-reporting the same game from it again replaces your earlier report. The
-first and last ways give a profile without a `uuid` one; on the website,
-each report from such a profile is a new one.
+A report carries the chosen settings, your rating and notes, the gamepad
+mapping you made for the game with its words, the speed range if you say
+that you played at both speeds, and the game's name, year and publisher. The
+first and last ways also send Rust-DOS's version, whether the program is a
+DOS or a Windows one, and its file name, size and checksums, by which
+Rust-DOS recognises the game for the next player. A report from the settings
+window also names the [game fixes](../CONFIGURATION.md#game-fixes) that were
+in use. Your drives, paths and commands are never sent. A game profile's
+`uuid` goes along, and reporting the same game from it again replaces your
+earlier report. The first and last ways give a profile without a `uuid` one;
+on the website, each report from such a profile is a new one.
 
 ## What this page adds
 

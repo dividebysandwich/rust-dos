@@ -267,6 +267,11 @@ impl ConfigUi {
         (placed, rows + 1)
     }
 
+    /// Whether the picture has room for a box of all `lines`.
+    pub(super) fn question_fits(frame: &Frame, lines: &[QuestionLine]) -> bool {
+        Self::question_places(lines).1 <= Self::question_rows(frame)
+    }
+
     /// The rows that the picture has left with a box of `lines`.
     pub(super) fn question_spare(frame: &Frame, lines: &[QuestionLine]) -> usize {
         Self::question_rows(frame).saturating_sub(Self::question_places(lines).1)

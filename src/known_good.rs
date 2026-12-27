@@ -397,6 +397,12 @@ pub fn check_file(conf: &Path) -> Option<(Metadata, Check)> {
     Some((meta, check))
 }
 
+/// Whether somebody validated the configuration file `conf`, and it still
+/// has the settings it had then.
+pub fn validated(conf: &Path) -> bool {
+    check_file(conf).is_some_and(|(meta, check)| meta.known_good && check == Check::Matches)
+}
+
 fn read_text(path: &Path) -> Result<String, String> {
     crate::hostfs::read(path)
         .map(|data| crate::dosstr::decode_cp437(&data))

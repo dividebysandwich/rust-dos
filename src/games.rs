@@ -547,8 +547,7 @@ pub fn prepare_with_launcher(
         warnings.push(warning.to_string());
     }
     let boot_images = boots_of(&own);
-    let imported = own.game_source.is_some() || own.game_checked.is_some();
-    let came_with = imported || kept_profiles(dir).is_some();
+    let came_with = came_with(&own, dir);
     let boots = own.autoexec.iter().any(|line| starts_with_word(line, "BOOT"));
     match own.game_windows.as_deref() {
         // Its .exe runs in the built-in Windows, unless the profile's own
@@ -574,6 +573,15 @@ pub fn prepare_with_launcher(
     }
     let own_win32_depth =
         own.win32_depth.is_some() || own.says_default("emulator", "windows_color_depth");
+    // The player's own mapping, with one line even, goes before the
+    // almanac's, which they said yes to.
+    let mut pad = own.game_pad;
+    if pad.is_empty() {
+        match crate::almanac_note::Note::pad_of(text) {
+            Ok(almanac) => pad = almanac,
+            Err(problem) => warnings.push(problem),
+        }
+    }
     let (install, install_warnings) = crate::install::parse(&own.game_install);
     warnings.extend(install_warnings);
     let reg = dir.join(format!("{}.reg", id));
@@ -591,7 +599,7 @@ pub fn prepare_with_launcher(
         achievements: own.game_achievements,
         overlay: own.game_overlay,
         input: own.game_input,
-        pad: own.game_pad,
+        pad,
         variants: own.game_variants,
         install,
         registry,
@@ -710,6 +718,13 @@ fn kept_profiles(dir: &Path) -> Option<(PathBuf, Vec<MountSpec>)> {
     let kept = KEPT.lock().unwrap_or_else(|e| e.into_inner());
     let kept = kept.as_ref().filter(|kept| kept.are_in(dir))?;
     Some((kept.root.clone(), kept.allowed.clone()))
+}
+
+/// Whether the profile read as `own`, in the folder `dir`, came with a
+/// game: it was made from a package or another configuration, or is beside
+/// a configuration that isn't the user's own (`keep_profiles_to`).
+pub(crate) fn came_with(own: &config::Config, dir: &Path) -> bool {
+    own.game_source.is_some() || own.game_checked.is_some() || kept_profiles(dir).is_some()
 }
 
 /// The drives of the profile `text`, and the images it boots.
@@ -1948,6 +1963,11 @@ fn package_profile(package: &Path, source: &str, variant: Option<&str>, os: Opti
         text.push_str(&format!("input={}\n", input));
     }
     for value in &conf.game_manuals {
+        // Its folder's name stays: that folder can move.
+        if crate::frontend_dirs::named(value) {
+            text.push_str(&format!("manual={value}\n"));
+            continue;
+        }
         let manual = crate::manuals::Manual::parse(value, &package, None);
         text.push_str(&format!("manual={}|{}\n", manual.path.display(), manual.title));
     }
@@ -2699,8 +2719,15 @@ mod tests {
                     [autoexec]\nC:\nA\n";
         let whole = text.replace("C=../DOS", "C=../../outside");
         assert_eq!(start(text).unwrap().drives.len(), 2, "the user's own");
+        // Whose gamepad mapping goes with a report, unlike a download's.
+        let imported = || {
+            let pad = crate::almanac::OwnPad::of_profile("[gamepad]\nx=space\n", &games);
+            pad.unwrap().imported
+        };
+        assert!(!imported());
 
         keep_profiles_to(Some((root.clone(), games.clone())));
+        assert!(imported());
         let kept = start(text).unwrap();
         assert_eq!(kept.drives.len(), 1, "{:?}", kept.drives);
         let told = |w: &String| w.contains("drive E") && w.contains("--config rust-dos.conf");
@@ -3700,6 +3727,28 @@ mod tests {
         assert_eq!(machine(&unreported), (Tandy, Some(I386), Some(8), false));
         let tandy = format!("{own}machine=tandy\nmemsize=8\n{note}");
         assert_eq!(machine(&tandy), (Tandy, None, Some(8), false));
+    }
+
+    /// The gamepad plays what the profile's own `[gamepad]` says, else the
+    /// almanac's mapping that the player took, never a mix of the two.
+    #[test]
+    fn a_game_s_own_gamepad_mapping_goes_before_the_almanacs() {
+        let pad = |sections: &str| {
+            let text = format!("[game]\nname=Doom\n{sections}[autoexec]\nDOOM\n");
+            let base = Settings::default();
+            let made = prepare("doom", &base, &text, Path::new("/cfg/games"), None).unwrap();
+            (made.pad, made.warnings.len())
+        };
+        let line = |key: &str, value: &str| vec![(key.to_string(), value.to_string())];
+        let note = "[almanac]\nentry=doom\ngamepad.b=ctrl Fire\n";
+        assert_eq!(pad(note), (line("b", "ctrl Fire"), 0));
+        assert_eq!(
+            pad(&format!("[gamepad]\nx=space\n{note}")),
+            (line("x", "space"), 0)
+        );
+        // Somebody edited it into something the almanac never sends.
+        let (lines, warnings) = pad(&note.replace("ctrl", "quit"));
+        assert_eq!((lines.len(), warnings), (0, 1));
     }
 
     /// The upscaler is a setting of its own, however the configuration

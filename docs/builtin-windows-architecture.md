@@ -157,25 +157,28 @@ that know the trap kinds each know this one: `is_service_trap`,
 service checks, the profiler's `Win32` zone and the debugger's trap
 names.
 
-A trap leaves translated code for the interpreter on every call. A
-function that programs call many times a frame and that Windows has as
-a few instructions can instead be that x86 code (`Conv::Code`): it goes
-in the code section after the stubs and vtables, its export points at
-it, and its stub jumps to it, so the recompiler translates it with the
-program's code. MSVCRT's `_ftol` is Windows 98 SE's: it sets the
-control word to chop, stores the integer with `FISTP` and puts the
-control word back. Its Rust function stays for states saved when it was
-a trap, whose memory still has that stub. `_EH_prolog`, which Visual
-C++ 6 code calls at the start of a function to make its C++ exception
-frame, is code too: Wine's nine instructions, which push the frame on
-the caller's stack and return with ESP and EBP moved, leaving the
-registers and stack as Windows' ten do. It has been code since the DLL
-had it, so no state holds a trap for it, and its Rust function is
-`stubs::never_a_trap`, which ends the program as a call of an unknown
-function does. `_chkesp`, which code built with `/GZ` calls with the
-flags of a check of ESP, is code for the same reason as `_ftol`, and
-because it raises its breakpoint in the program's own context, with
-the frame Windows 98 SE's builds.
+The recompiler has a 32-bit program's trap in its blocks, and goes on
+after it where the function changed nothing that the code depends on
+("What a block holds" in [dynrec.md](dynrec.md)). Each call still runs
+Rust code that reads the arguments and checks what changed. A function
+that programs call many times a frame and that Windows has as a few
+instructions can instead be that x86 code (`Conv::Code`): it goes in the
+code section after the stubs and vtables, its export points at it, and
+its stub jumps to it, so the recompiler translates it with the program's
+code. MSVCRT's `_ftol` is Windows 98 SE's: it sets the control word to
+chop, stores the integer with `FISTP` and puts the control word back.
+Its Rust function stays for states saved when it was a trap, whose
+memory still has that stub. `_EH_prolog`, which Visual C++ 6 code calls
+at the start of a function to make its C++ exception frame, is code too:
+Wine's nine instructions, which push the frame on the caller's stack and
+return with ESP and EBP moved, leaving the registers and stack as
+Windows' ten do. It has been code since the DLL had it, so no state
+holds a trap for it, and its Rust function is `stubs::never_a_trap`,
+which ends the program as a call of an unknown function does.
+`_chkesp`, which code built with `/GZ` calls with the flags of a check
+of ESP, is code for the same reason as `_ftol`, and because it raises
+its breakpoint in the program's own context, with the frame Windows 98
+SE's builds.
 
 Code that needs the DLL's variables is `Conv::CodeVars`: its `Fixup`s
 name the places in the code that hold a variable's address, which the
@@ -217,6 +220,12 @@ a viewport's projection are in the process's host state,
 `d3drm/scene.rs`, by the object's address. A viewport looks from the
 last place worked out for its camera, which a later change of the
 matrix doesn't move by itself. See `fixtures/probe-d3drm-scene`.
+
+A Render of a scene with the program's own visuals is a task
+(`d3drm/render.rs`), since it calls the program between the meshes. The
+frames' places, the lights and what the device had before are kept
+beside the task, so that a function can change the scene or Render
+itself. See `fixtures/probe-d3drm-user`.
 
 The frame views share a local transform. Frame3 can read the world
 transform or specify a reference frame. A child that outlives its

@@ -17,6 +17,8 @@ use rust_dos_libretro::*;
 struct Frontend {
     system: CString,
     save: CString,
+    /// The folder its file browser starts in, if it has one.
+    roms: Option<CString>,
     /// The core options, and a value handed out, kept alive.
     variables: HashMap<String, CString>,
     options_changed: bool,
@@ -58,6 +60,11 @@ unsafe extern "C" fn environment(cmd: u32, data: *mut c_void) -> bool {
             }
             RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY => {
                 *(data as *mut *const c_char) = with(|fe| fe.save.as_ptr());
+                true
+            }
+            RETRO_ENVIRONMENT_GET_FILE_BROWSER_START_DIRECTORY => {
+                let roms = with(|fe| fe.roms.as_ref().map(|dir| dir.as_ptr()));
+                *(data as *mut *const c_char) = roms.unwrap_or(ptr::null());
                 true
             }
             RETRO_ENVIRONMENT_GET_VARIABLE => {
@@ -346,7 +353,13 @@ fn start(dir: &Path, options: &[(&str, &str)]) {
         fe.save = CString::new(dir.join("saves").to_string_lossy().as_bytes()).unwrap();
         // A fixed speed and the interpreter, for runs that come out the
         // same every time.
-        let fixed = [("rust_dos_cycles", "3000"), ("rust_dos_core", "normal")];
+        // Nothing is looked up in the almanac, or asked about it
+        // (almanac.rs beside this).
+        let fixed = [
+            ("rust_dos_cycles", "3000"),
+            ("rust_dos_core", "normal"),
+            ("rust_dos_almanac", "off"),
+        ];
         for (key, value) in fixed.iter().chain(options) {
             fe.variables.insert(key.to_string(), CString::new(*value).unwrap());
         }
@@ -483,7 +496,16 @@ fn without_the_frontend_s_opengl_the_3dfx_card_is_drawn_in_software() {
         assert_eq!((fe.width, fe.height), (640, 400));
         assert!(fe.pixels.iter().any(|&p| p != 0), "something on the screen");
     });
+    // The setting asks for OpenGL, so the screen says once why it isn't
+    // drawn with that.
+    assert_eq!(told_of_the_cpu(), 1, "{:?}", with(|fe| fe.messages.clone()));
     stop();
+}
+
+/// How many messages say that the CPU draws the 3dfx card.
+fn told_of_the_cpu() -> usize {
+    let told = |m: &&String| m.starts_with("The CPU draws the 3dfx card's 3D");
+    with(|fe| fe.messages.iter().filter(told).count())
 }
 
 #[test]
@@ -493,6 +515,9 @@ fn the_default_3dfx_renderer_asks_for_the_frontend_s_opengl() {
     assert!(load(None));
     let asked = [RETRO_HW_CONTEXT_OPENGL_CORE, RETRO_HW_CONTEXT_OPENGL, RETRO_HW_CONTEXT_OPENGLES3];
     assert_eq!(with(|fe| fe.hw_render_requests.clone()), asked);
+    // It settles for the CPU, which only the log says.
+    run(2);
+    assert_eq!(told_of_the_cpu(), 0, "{:?}", with(|fe| fe.messages.clone()));
     stop();
 }
 
@@ -667,6 +692,40 @@ fn an_archive_is_a_game_made_once_and_launched() {
     assert_eq!(games, ["marker-game.conf"], "its profile, and no folder");
 }
 
+/// Paths can start with the frontend's folders by name: in rust-dos.conf,
+/// and in a game's own configuration, whose profile keeps the names for the
+/// same game on another computer.
+#[test]
+fn a_configuration_names_the_frontend_s_folders() {
+    let dir = scratch("frontend-folders");
+    fs::create_dir_all(dir.join("system/rust-dos")).unwrap();
+    fs::create_dir_all(dir.join("roms/tools")).unwrap();
+    fs::write(dir.join("roms/tools/MARKER.COM"), MARKER).unwrap();
+    let base = dir.join("system/rust-dos/rust-dos.conf");
+    fs::write(&base, "[drives]\nE=${RETROARCH_ROMS}/tools\n").unwrap();
+    let game = "[game]\nmanual=${RETROARCH_ROMS}/Manuals/game.pdf|Rules\n\
+                [sound]\nsoundfont=${RETROARCH_SYSTEM}/General.sf2\n\
+                [autoexec]\nE:\nMARKER\n";
+    let files: [(&str, &[u8]); 2] = [("README.TXT", b"x"), ("rust-dos.conf", game.as_bytes())];
+    fs::write(dir.join("Game.zip"), zip(&files)).unwrap();
+    with(|fe| {
+        let roms = dir.join("roms");
+        fe.roms = Some(CString::new(roms.to_string_lossy().as_bytes()).unwrap());
+    });
+    start(&dir, &[]);
+    assert!(load(Some(&dir.join("Game.zip"))));
+    run(180);
+    assert_eq!(map_word(0x320), Some(0xBEEF), "the program in the file browser's folder runs");
+    stop();
+    let profile = fs::read_to_string(dir.join("saves/rust-dos/games/game.conf")).unwrap();
+    for line in [
+        "manual=${RETROARCH_ROMS}/Manuals/game.pdf|Rules",
+        "soundfont=${RETROARCH_SYSTEM}/General.sf2",
+    ] {
+        assert!(profile.lines().any(|l| l == line), "{line}: {profile}");
+    }
+}
+
 /// GAME.conf beside GAME.dosz, which has the archive as C:
 /// before its commands, and moves it to D:.
 #[test]
@@ -703,18 +762,516 @@ fn set_input(port: u32, device: u32, index: u32, id: u32, value: i16) {
     with(|fe| fe.input.insert((port, device, index, id), value));
 }
 
+/// A program that reads the mouse driver's state (INT 33h AX=0003h) once
+/// a tick of the BIOS's timer, and keeps what it saw with a button down in
+/// the BIOS's area for programs: the buttons at 4F0h, the position at
+/// 4F2h and 4F4h.
+#[rustfmt::skip]
+const MOUSE_READER: &[u8] = &[
+    0x31, 0xC0,             // xor ax, ax
+    0x8E, 0xD8,             // mov ds, ax
+    0xCD, 0x33,             // int 33h
+    0xA0, 0x6C, 0x04,       // tick: mov al, [046Ch]
+    0x3A, 0x06, 0x6C, 0x04, // wait: cmp al, [046Ch]
+    0x74, 0xFA,             // je wait
+    0xB8, 0x03, 0x00,       // mov ax, 3
+    0xCD, 0x33,             // int 33h
+    0x84, 0xDB,             // test bl, bl
+    0x74, 0xEE,             // jz tick
+    0x88, 0x1E, 0xF0, 0x04, // mov [04F0h], bl
+    0x89, 0x0E, 0xF2, 0x04, // mov [04F2h], cx
+    0x89, 0x16, 0xF4, 0x04, // mov [04F4h], dx
+    0xEB, 0xE0,             // jmp tick
+];
+
+/// What `MOUSE_READER` saw last: the buttons and the position.
+fn mouse_seen() -> (u8, i32, i32) {
+    let word = |ram: &[u8], at: usize| u16::from_le_bytes([ram[at], ram[at + 1]]) as i32;
+    with_ram(|ram| (ram[0x4F0], word(ram, 0x4F2), word(ram, 0x4F4)))
+}
+
+/// A program that looks at the buttons 18 times a second missed taps
+/// whose press lasted a frame.
+#[test]
+fn a_program_that_reads_the_mouse_once_a_tick_sees_every_tap() {
+    let dir = scratch("direct-touch");
+    fs::create_dir_all(dir.join("game")).unwrap();
+    fs::write(dir.join("game/MOUSE.COM"), MOUSE_READER).unwrap();
+    start(&dir, &[("rust_dos_direct_touch", "on")]);
+    assert!(load(Some(&dir.join("game/MOUSE.COM"))));
+    run(180);
+    let finger = |index, down| {
+        set_input(0, RETRO_DEVICE_POINTER, index, RETRO_DEVICE_ID_POINTER_PRESSED, down);
+    };
+    // Each tap is somewhere else, and at another point of the tick.
+    for tap in 0..24i32 {
+        let (x, y) = ((-30000 + tap * 2500) as i16, (28000 - tap * 2300) as i16);
+        let button = if tap % 3 == 2 { 2 } else { 1 };
+        set_input(0, RETRO_DEVICE_POINTER, 0, RETRO_DEVICE_ID_POINTER_X, x);
+        set_input(0, RETRO_DEVICE_POINTER, 0, RETRO_DEVICE_ID_POINTER_Y, y);
+        finger(0, 1);
+        run(1);
+        if button == 2 {
+            finger(1, 1);
+            run(1);
+        }
+        finger(0, 0);
+        finger(1, 0);
+        run(12 + tap as usize % 4);
+        // The text screen is 640x200 to the driver.
+        let on = |v: i16, size: i32| (v as i32 + 32767) * size / 65534;
+        let (buttons, seen_x, seen_y) = mouse_seen();
+        assert_eq!(buttons, button, "tap {tap}");
+        assert!((seen_x - on(x, 640)).abs() <= 8, "tap {tap}: x {seen_x}");
+        assert!((seen_y - on(y, 200)).abs() <= 8, "tap {tap}: y {seen_y}");
+    }
+    stop();
+}
+
+/// A drag, as a selection box needs it: the program sees the button go
+/// down where the finger did, and the pointer where the finger went.
+/// Without it, the pointer stayed where the finger came down.
+#[test]
+fn a_program_sees_a_finger_drag() {
+    let dir = scratch("direct-touch-drag");
+    fs::write(dir.join("MOUSE.COM"), MOUSE_READER).unwrap();
+    start(&dir, &[("rust_dos_direct_touch", "on")]);
+    assert!(load(Some(&dir.join("MOUSE.COM"))));
+    run(180);
+    let finger = |x: i16, down: i16| {
+        set_input(0, RETRO_DEVICE_POINTER, 0, RETRO_DEVICE_ID_POINTER_X, x);
+        set_input(0, RETRO_DEVICE_POINTER, 0, RETRO_DEVICE_ID_POINTER_PRESSED, down);
+    };
+    // The places that the program sees with the button down.
+    let mut seen = Vec::new();
+    for x in (-20000..=19000).step_by(1000) {
+        finger(x, 1);
+        run(1);
+        let (buttons, x, _) = mouse_seen();
+        if buttons != 0 && seen.last() != Some(&x) {
+            seen.push(x);
+        }
+    }
+    finger(0, 0);
+    run(15);
+    let on = |v: i32| (v + 32767) * 640 / 65534;
+    assert!((seen[0] - on(-20000)).abs() <= 8, "{seen:?}");
+    assert!(seen.len() > 5 && seen.is_sorted(), "{seen:?}");
+    let (buttons, x, _) = mouse_seen();
+    assert_eq!(buttons, 1);
+    assert!((x - on(19000)).abs() <= 8, "ended at {x}");
+    stop();
+}
+
+/// RetroArch on Android reports no press for a finger on the black border,
+/// but counts it, and gives its place as the picture's edge. The drag ended
+/// where the finger left the picture, short of the edge.
+#[test]
+fn a_drag_off_the_picture_goes_on_at_its_edge() {
+    let dir = scratch("direct-touch-drag-border");
+    fs::write(dir.join("MOUSE.COM"), MOUSE_READER).unwrap();
+    start(&dir, &[("rust_dos_direct_touch", "on")]);
+    assert!(load(Some(&dir.join("MOUSE.COM"))));
+    run(180);
+    let finger = |x: i16, pressed: i16, count: i16| {
+        set_input(0, RETRO_DEVICE_POINTER, 0, RETRO_DEVICE_ID_POINTER_X, x);
+        set_input(0, RETRO_DEVICE_POINTER, 0, RETRO_DEVICE_ID_POINTER_PRESSED, pressed);
+        set_input(0, RETRO_DEVICE_POINTER, 0, RETRO_DEVICE_ID_POINTER_COUNT, count);
+    };
+    for x in [0, 20000] {
+        finger(x, 1, 1);
+        run(15);
+    }
+    finger(32767, 0, 1);
+    run(15);
+    let (buttons, x, _) = mouse_seen();
+    assert_eq!(buttons, 1);
+    assert!(x >= 639 - 8, "the pointer is at {x}");
+    // Once it lifts, the next tap is a tap of its own.
+    finger(32767, 0, 0);
+    run(15);
+    finger(-20000, 1, 1);
+    run(2);
+    finger(-20000, 0, 0);
+    run(15);
+    let on = (-20000 + 32767) * 640 / 65534;
+    let (_, x, _) = mouse_seen();
+    assert!((x - on).abs() <= 8, "the tap is at {x}");
+    stop();
+}
+
+/// RetroArch on Android reports a finger that slides in from the black
+/// border as pressed once it is in the picture, and that clicked at the
+/// picture's edge.
+#[test]
+fn a_finger_that_slides_into_the_picture_does_not_click() {
+    let dir = scratch("direct-touch-border");
+    fs::write(dir.join("MOUSE.COM"), MOUSE_READER).unwrap();
+    start(&dir, &[("rust_dos_direct_touch", "on")]);
+    assert!(load(Some(&dir.join("MOUSE.COM"))));
+    run(180);
+    let pointer = |id, value| set_input(0, RETRO_DEVICE_POINTER, 0, id, value);
+    // On the border for a few frames first, then straight down inside.
+    for (border, clicked) in [(5, 0), (0, 1)] {
+        pointer(RETRO_DEVICE_ID_POINTER_COUNT, 1);
+        run(border);
+        pointer(RETRO_DEVICE_ID_POINTER_PRESSED, 1);
+        run(15);
+        pointer(RETRO_DEVICE_ID_POINTER_PRESSED, 0);
+        pointer(RETRO_DEVICE_ID_POINTER_COUNT, 0);
+        run(15);
+        assert_eq!(mouse_seen().0, clicked, "{border} frames on the border");
+    }
+    stop();
+}
+
+/// Direct touch replaces the right stick's mouse on a port played as
+/// keyboard too: R2, that mouse's left button, still clicked there.
+#[test]
+fn direct_touch_replaces_the_right_stick_s_mouse_on_a_port_as_keyboard() {
+    let dir = scratch("direct-touch-stick");
+    fs::write(dir.join("MOUSE.COM"), MOUSE_READER).unwrap();
+    for (direct_touch, clicked) in [("off", 1), ("on", 0)] {
+        let options = [
+            ("rust_dos_direct_touch", direct_touch),
+            ("rust_dos_analog_mouse", "true"),
+        ];
+        start(&dir, &options);
+        assert!(load(Some(&dir.join("MOUSE.COM"))));
+        let keys = retro_device_subclass(RETRO_DEVICE_JOYPAD, 0);
+        retro_set_controller_port_device(0, keys);
+        run(180);
+        set_input(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_R2, 1);
+        run(12);
+        set_input(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_R2, 0);
+        run(12);
+        assert_eq!(mouse_seen().0, clicked, "direct touch {direct_touch}");
+        stop();
+    }
+}
+
+fn button(id: u32, down: bool) {
+    set_input(0, RETRO_DEVICE_JOYPAD, 0, id, down as i16);
+}
+
+const GAMEPAD_AS_KEYBOARD: u32 = retro_device_subclass(RETRO_DEVICE_JOYPAD, 0);
+const GAME_PORT_JOYSTICK: u32 = retro_device_subclass(RETRO_DEVICE_JOYPAD, 1);
+
+/// Doom's menu couldn't be opened with the gamepad of a port that the
+/// player hadn't set, for which a frontend says `RETRO_DEVICE_JOYPAD`. A
+/// device the player chose wins over the configuration's `pad`.
+#[test]
+fn the_first_port_presses_keys_where_the_game_reads_no_joystick() {
+    let dir = scratch("port-auto-keys");
+    fs::create_dir_all(dir.join("system/rust-dos")).unwrap();
+    fs::write(dir.join("KEYS.COM"), KEY_READER).unwrap();
+    for (pad, device, keys) in [
+        ("auto", RETRO_DEVICE_JOYPAD, true),
+        ("keys", RETRO_DEVICE_JOYPAD, true),
+        ("joystick", RETRO_DEVICE_JOYPAD, false),
+        ("joystick", GAMEPAD_AS_KEYBOARD, true),
+        ("keys", GAME_PORT_JOYSTICK, false),
+    ] {
+        let conf = format!("[joystick]\npad={pad}\n");
+        fs::write(dir.join("system/rust-dos/rust-dos.conf"), conf).unwrap();
+        start(&dir, &[]);
+        assert!(load(Some(&dir.join("KEYS.COM"))));
+        retro_set_controller_port_device(0, device);
+        run(180);
+        for (id, key) in [
+            (RETRO_DEVICE_ID_JOYPAD_SELECT, 0x011B),
+            (RETRO_DEVICE_ID_JOYPAD_START, 0x1C0D),
+            (RETRO_DEVICE_ID_JOYPAD_DOWN, 0x5000),
+        ] {
+            button(id, true);
+            run(10);
+            button(id, false);
+            run(10);
+            let read = map_word(0x320) == Some(key);
+            assert_eq!(read, keys, "pad={pad}, device {device}, button {id}");
+        }
+        stop();
+    }
+}
+
+/// A program that reads joystick A once a tick of the BIOS's timer, as a
+/// game does, with the port's byte once X has dropped at 4F0h and the reads
+/// X took at 4F2h, and keeps the last key pressed at 4F4h. It leaves the
+/// port alone while the byte at 4F6h isn't 0, as a game may in its menu.
+#[rustfmt::skip]
+const JOYSTICK_READER: &[u8] = &[
+    0x31, 0xC0,             // xor ax, ax
+    0x8E, 0xD8,             // mov ds, ax
+    0xB4, 0x01,             // tick: mov ah, 1
+    0xCD, 0x16,             // int 16h
+    0x74, 0x07,             // jz stick
+    0xB4, 0x00,             // mov ah, 0
+    0xCD, 0x16,             // int 16h
+    0xA3, 0xF4, 0x04,       // mov [04F4h], ax
+    0x80, 0x3E, 0xF6, 0x04, 0x00, // stick: cmp byte [04F6h], 0
+    0x75, 0x13,             // jne time
+    0xBA, 0x01, 0x02,       // mov dx, 201h
+    0xEE,                   // out dx, al
+    0x31, 0xC9,             // xor cx, cx
+    0x41,                   // read: inc cx
+    0xEC,                   // in al, dx
+    0xA8, 0x01,             // test al, 1
+    0x75, 0xFA,             // jnz read
+    0x89, 0x0E, 0xF2, 0x04, // mov [04F2h], cx
+    0xA2, 0xF0, 0x04,       // mov [04F0h], al
+    0xA0, 0x6C, 0x04,       // time: mov al, [046Ch]
+    0x3A, 0x06, 0x6C, 0x04, // wait: cmp al, [046Ch]
+    0x74, 0xFA,             // je wait
+    0xEB, 0xCE,             // jmp tick
+];
+
+/// A game that plays with the joystick still has it on a port the player
+/// hadn't set, and the buttons no joystick has press their keys: Esc opens
+/// its menu.
+#[test]
+fn the_first_port_is_the_joystick_of_a_game_that_reads_it() {
+    let dir = scratch("port-auto-joystick");
+    fs::write(dir.join("JOY.COM"), JOYSTICK_READER).unwrap();
+    start(&dir, &[]);
+    assert!(load(Some(&dir.join("JOY.COM"))));
+    retro_set_controller_port_device(0, RETRO_DEVICE_JOYPAD);
+    run(180);
+    let seen = || {
+        with_ram(|ram| {
+            let word = |at: usize| u16::from_le_bytes([ram[at], ram[at + 1]]);
+            (ram[0x4F0] & 0x10 == 0, word(0x4F2), word(0x4F4))
+        })
+    };
+    let (fire, centre, _) = seen();
+    assert!(!fire && centre > 100, "at rest: {centre} reads");
+    button(RETRO_DEVICE_ID_JOYPAD_LEFT, true);
+    button(RETRO_DEVICE_ID_JOYPAD_B, true);
+    run(20);
+    let (fire, left, key) = seen();
+    assert!(fire && left < centre / 4, "pushed left: {left} reads, {centre} at rest");
+    assert_ne!(key, 0x4B00, "the joystick presses no cursor key");
+    assert_eq!(shift_flags() & 0x04, 0, "nor Ctrl");
+    button(RETRO_DEVICE_ID_JOYPAD_LEFT, false);
+    button(RETRO_DEVICE_ID_JOYPAD_B, false);
+    button(RETRO_DEVICE_ID_JOYPAD_SELECT, true);
+    run(20);
+    assert_eq!(seen().2, 0x011B, "Select is Esc");
+    button(RETRO_DEVICE_ID_JOYPAD_SELECT, false);
+    // Port 2 is a joystick too, and each of two has two buttons: X keeps its
+    // key. The first alone has four, X the last.
+    const SHIFT: u8 = 0x02;
+    let top = || {
+        let fourth = with_ram(|ram| ram[0x4F0] & 0x80 == 0);
+        (fourth, shift_flags() & SHIFT)
+    };
+    button(RETRO_DEVICE_ID_JOYPAD_X, true);
+    run(20);
+    assert_eq!(top(), (false, SHIFT), "beside another joystick");
+    retro_set_controller_port_device(1, RETRO_DEVICE_NONE);
+    run(20);
+    assert_eq!(top(), (true, 0), "alone");
+    stop();
+}
+
+/// Whether the game that `JOYSTICK_READER` is leaves the port alone.
+fn leave_the_port(alone: bool) {
+    let ram = retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM) as *mut u8;
+    // SAFETY: the machine's RAM, which nothing else uses between frames.
+    unsafe { *ram.add(0x4F6) = alone as u8 };
+}
+
+/// A button held while the game turns to the joystick or away from it is
+/// let go on the side it leaves, and a state loaded then leaves no key
+/// down.
+#[test]
+fn a_button_held_moves_between_the_keys_and_the_joystick() {
+    let dir = scratch("port-auto-switch");
+    fs::write(dir.join("JOY.COM"), JOYSTICK_READER).unwrap();
+    start(&dir, &[]);
+    assert!(load(Some(&dir.join("JOY.COM"))));
+    retro_set_controller_port_device(0, RETRO_DEVICE_JOYPAD);
+    run(180);
+    const CTRL: u8 = 0x04;
+    let fire = || with_ram(|ram| ram[0x4F0] & 0x10 == 0);
+    button(RETRO_DEVICE_ID_JOYPAD_B, true);
+    run(20);
+    assert_eq!((fire(), shift_flags() & CTRL), (true, 0), "the joystick's button");
+    leave_the_port(true);
+    run(100);
+    assert_eq!(shift_flags() & CTRL, CTRL, "Ctrl in the menu");
+    leave_the_port(false);
+    run(60);
+    assert_eq!((fire(), shift_flags() & CTRL), (true, 0), "the joystick's again");
+    leave_the_port(true);
+    run(100);
+    assert_eq!(shift_flags() & CTRL, CTRL);
+    let size = retro_serialize_size();
+    let mut state = vec![0u8; size];
+    assert!(unsafe { retro_serialize(state.as_mut_ptr() as *mut c_void, size) });
+    button(RETRO_DEVICE_ID_JOYPAD_B, false);
+    run(5);
+    assert_eq!(shift_flags() & CTRL, 0, "let go");
+    assert!(unsafe { retro_unserialize(state.as_ptr() as *const c_void, size) });
+    run(5);
+    assert_eq!(shift_flags() & CTRL, 0, "the state's Ctrl goes up");
+    stop();
+}
+
+/// Many games look for a joystick once, as they start, and play without one
+/// for good if there is none. The pad presses keys then, and still has to be
+/// found: X's reads, kept at 4F2h, are a centred stick's. Then the program
+/// reads keys as `KEY_READER` does.
+#[rustfmt::skip]
+const JOYSTICK_LOOK: &[u8] = &[
+    0xBA, 0x01, 0x02,       // mov dx, 201h
+    0xEE,                   // out dx, al
+    0x31, 0xC9,             // xor cx, cx
+    0x41,                   // read: inc cx
+    0xEC,                   // in al, dx
+    0xA8, 0x01,             // test al, 1
+    0x75, 0xFA,             // jnz read
+    0x1E,                   // push ds
+    0x31, 0xC0,             // xor ax, ax
+    0x8E, 0xD8,             // mov ds, ax
+    0x89, 0x0E, 0xF2, 0x04, // mov [04F2h], cx
+    0x1F,                   // pop ds
+    0xB4, 0x00,             // key: mov ah, 0
+    0xCD, 0x16,             // int 16h
+    0xA3, 0x00, 0x02,       // mov [0200h], ax
+    0xEB, 0xF7,             // jmp key
+];
+
+#[test]
+fn a_game_that_looks_for_a_joystick_once_finds_a_centred_one() {
+    let dir = scratch("port-auto-look");
+    fs::write(dir.join("LOOK.COM"), JOYSTICK_LOOK).unwrap();
+    start(&dir, &[]);
+    assert!(load(Some(&dir.join("LOOK.COM"))));
+    retro_set_controller_port_device(0, RETRO_DEVICE_JOYPAD);
+    run(180);
+    let reads = with_ram(|ram| u16::from_le_bytes([ram[0x4F2], ram[0x4F3]]));
+    // 10 at one end of its travel and 450 at the other (joystick.rs).
+    assert!((150..310).contains(&reads), "{reads} reads");
+    button(RETRO_DEVICE_ID_JOYPAD_DOWN, true);
+    assert!(read_key(0x5000), "one look doesn't make the pad the joystick");
+    stop();
+}
+
+/// A frontend that plays the RetroPad's A with the PC's X, and hands the
+/// core the key as well: typing an x must not hold Alt. (RetroArch hands
+/// over the button alone, or the key alone while Game Focus is on.)
+#[test]
+fn a_key_that_moves_the_first_port_presses_no_other() {
+    let dir = scratch("port-auto-keyboard");
+    fs::write(dir.join("KEYS.COM"), KEY_READER).unwrap();
+    start(&dir, &[]);
+    assert!(load(Some(&dir.join("KEYS.COM"))));
+    retro_set_controller_port_device(0, RETRO_DEVICE_JOYPAD);
+    run(180);
+    let keyboard = with(|fe| fe.keyboard).expect("the core takes the keyboard");
+    const ALT: u8 = 0x08;
+    unsafe { keyboard(true, b'x' as u32, b'x' as u32, 0) };
+    button(RETRO_DEVICE_ID_JOYPAD_A, true);
+    for frame in 0..20 {
+        run(1);
+        assert_eq!(shift_flags() & ALT, 0, "frame {frame}");
+    }
+    assert_eq!(map_word(0x320), Some(0x2D78), "an x is typed");
+    unsafe { keyboard(false, b'x' as u32, 0, 0) };
+    button(RETRO_DEVICE_ID_JOYPAD_A, false);
+    run(5);
+    // A gamepad's A is Alt, also when a key goes down with it later.
+    button(RETRO_DEVICE_ID_JOYPAD_A, true);
+    run(5);
+    assert_eq!(shift_flags() & ALT, ALT);
+    button(RETRO_DEVICE_ID_JOYPAD_A, false);
+    run(5);
+    assert_eq!(shift_flags() & ALT, 0);
+    unsafe { keyboard(true, b'y' as u32, b'y' as u32, 0) };
+    button(RETRO_DEVICE_ID_JOYPAD_A, true);
+    run(5);
+    assert_eq!(shift_flags() & ALT, ALT, "with a y");
+    stop();
+}
+
+/// A key that closes the settings window, from a frontend that hands the
+/// core its button as well: Start was Enter in the game then.
+#[test]
+fn a_key_that_closes_the_settings_window_presses_no_button_s_key() {
+    let dir = scratch("port-auto-window-key");
+    fs::write(dir.join("KEYS.COM"), KEY_READER).unwrap();
+    start(&dir, &[]);
+    assert!(load(Some(&dir.join("KEYS.COM"))));
+    retro_set_controller_port_device(0, RETRO_DEVICE_JOYPAD);
+    run(180);
+    let keyboard = with(|fe| fe.keyboard).expect("the core takes the keyboard");
+    for down in [true, false] {
+        button(RETRO_DEVICE_ID_JOYPAD_L3, down);
+        button(RETRO_DEVICE_ID_JOYPAD_R3, down);
+        run(3);
+    }
+    unsafe { keyboard(true, key::ESCAPE, 0, 0) };
+    button(RETRO_DEVICE_ID_JOYPAD_START, true);
+    run(20);
+    assert_ne!(map_word(0x320), Some(0x1C0D), "the key's Start");
+    unsafe { keyboard(false, key::ESCAPE, 0, 0) };
+    button(RETRO_DEVICE_ID_JOYPAD_START, false);
+    run(5);
+    // The window is closed: the gamepad's Start is Enter.
+    button(RETRO_DEVICE_ID_JOYPAD_START, true);
+    assert!(read_key(0x1C0D));
+    stop();
+}
+
+/// B closes the settings window, and was Ctrl, a shot in many games, while
+/// it was still held.
+#[test]
+fn the_button_that_closes_the_settings_window_stays_out_of_the_game() {
+    let dir = scratch("port-auto-window");
+    fs::write(dir.join("KEYS.COM"), KEY_READER).unwrap();
+    const CTRL: u8 = 0x04;
+    for device in [RETRO_DEVICE_JOYPAD, GAMEPAD_AS_KEYBOARD] {
+        start(&dir, &[]);
+        assert!(load(Some(&dir.join("KEYS.COM"))));
+        retro_set_controller_port_device(0, device);
+        run(180);
+        for down in [true, false] {
+            button(RETRO_DEVICE_ID_JOYPAD_L3, down);
+            button(RETRO_DEVICE_ID_JOYPAD_R3, down);
+            run(3);
+        }
+        button(RETRO_DEVICE_ID_JOYPAD_B, true);
+        run(10);
+        assert_eq!(shift_flags() & CTRL, 0, "device {device}: B closes the window");
+        button(RETRO_DEVICE_ID_JOYPAD_B, false);
+        run(3);
+        button(RETRO_DEVICE_ID_JOYPAD_B, true);
+        run(5);
+        assert_eq!(shift_flags() & CTRL, CTRL, "device {device}: B is Ctrl again");
+        button(RETRO_DEVICE_ID_JOYPAD_B, false);
+        run(3);
+        stop();
+    }
+}
+
 /// A .dosz's DOS.YML: keys typed as it starts, and a gamepad mapping with
-/// an action wheel, on the port played as keyboard.
+/// an action wheel, on the first port as the player left it and as
+/// keyboard.
 #[test]
 fn a_package_s_keys_and_gamepad_mapping_play() {
-    let dir = scratch("dos-yml-input");
+    for device in [RETRO_DEVICE_JOYPAD, GAMEPAD_AS_KEYBOARD] {
+        package_with_a_mapping(device);
+    }
+}
+
+fn package_with_a_mapping(device: u32) {
+    let dir = scratch(&format!("dos-yml-input-{device}"));
     let yml = b"run_path: C:\\KEYS.COM\r\nrun_input: (WAIT:100)b\r\ninput_pad_x: space Jump\r\ninput_pad_l: wheel\r\ninput_wheel_1: a Ay\r\ninput_wheel_2: c Cee\r\n";
     fs::write(dir.join("Keys.dosz"), zip(&[("KEYS.COM", KEY_READER), ("DOS.YML", yml)])).unwrap();
     start(&dir, &[]);
     assert!(load(Some(&dir.join("Keys.dosz"))));
     assert!(read_key(0x3062), "the package's b is typed");
-    let keys = retro_device_subclass(RETRO_DEVICE_JOYPAD, 0);
-    retro_set_controller_port_device(0, keys);
+    retro_set_controller_port_device(0, device);
     set_input(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_X, 1);
     assert!(read_key(0x3920), "X is the space bar");
     set_input(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_X, 0);

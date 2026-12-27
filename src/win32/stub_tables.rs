@@ -653,11 +653,14 @@ fn mend_extra_tables(bus: &mut Bus, process: &mut Process, d: usize) {
         return;
     };
     if dll.name == "D3DRM.DLL" {
-        // Viewport images already have a fourth section. Only fill
-        // its unused suffix at a known layout boundary. No exports
-        // were added there, so leave the export lookup alone.
-        if let Some((tail, limit)) = viewport_tail(bus, process, dll.base) {
-            fill_extra_tables(bus, process, d, tail, limit);
+        // Images with viewports or mesh builders already have those
+        // sections. Only fill their unused suffix at a known layout
+        // boundary. No exports were added there, so leave the export
+        // lookup alone.
+        for (i, name, rva) in [(3, ".text2", stubs::RM_TEXT2), (4, ".text3", stubs::RM_TEXT3)] {
+            if let Some((tail, limit)) = section_tail(bus, process, dll.base, i, name, rva) {
+                fill_extra_tables(bus, process, d, tail, limit);
+            }
         }
     }
     if fill_extra_tables(bus, process, d, free, end) {
@@ -665,19 +668,28 @@ fn mend_extra_tables(bus: &mut Bus, process: &mut Process, d: usize) {
     }
 }
 
-fn viewport_tail(bus: &Bus, process: &Process, base: u32) -> Option<(u32, u32)> {
+/// The unused rest of the page of a D3DRM image's section `i` of code, which
+/// is `name` at `rva`.
+fn section_tail(
+    bus: &Bus,
+    process: &Process,
+    base: u32,
+    i: usize,
+    name: &str,
+    rva: u32,
+) -> Option<(u32, u32)> {
     let bytes = loader::peek(bus, &process.memory, base, 0x1000)?;
     let headers = rust_dos_pe::Headers::parse(&bytes).ok()?;
-    let section = headers.sections.get(3)?;
-    if section.name != ".text2"
-        || section.rva != stubs::RM_TEXT2
+    let section = headers.sections.get(i)?;
+    if section.name != name
+        || section.rva != rva
         || section.mapped_size() > 0x1000
         || section.writable()
         || section.characteristics & rust_dos_pe::SCN_EXECUTE == 0
     {
         return None;
     }
-    let at = base + stubs::RM_TEXT2;
+    let at = base + rva;
     let used = section.mapped_size().next_multiple_of(stubs::STUB);
     (used != 0 && used < 0x1000).then_some((at + used, at + 0x1000))
 }
@@ -924,6 +936,38 @@ mod tests {
             let light = stubs::vtable_address(d, 18);
             assert_eq!(loader::peek_32(&cpu.bus, memory, light), Some(tail));
         }
+    }
+
+    /// The mesh builders of a state saved before user visuals point at the
+    /// vtables behind the 459th stub.
+    #[test]
+    fn mapped_builder_page_gains_user_visuals_and_keeps_its_tables() {
+        let d = stubs::find_dll("D3DRM.DLL").unwrap();
+        let base = stubs::DLLS[d].base;
+        let (mut cpu, mut process) = check_appended_image(d, 0x1000 + 3788, 0x1000 + 3788, false);
+        let image = stubs::image(d, cpu.bus.win32.os);
+        let pe = image.u32_at(0x3c).unwrap();
+        let table = pe + 24 + u32::from(image.u16_at(pe + 20).unwrap());
+        let page = base + stubs::RM_TEXT3;
+        // 74 methods, and then the first vtable.
+        assert_eq!(stubs::vtable_address(d, 39), page + 74 * stubs::STUB);
+        let tail = stubs::stub_address(d, 459);
+        assert!(tail > stubs::vtable_address(d, 43));
+        let rest = (page + 0x1000 - tail) as usize;
+        let expected = loader::peek(&cpu.bus, &process.memory, tail, rest).unwrap();
+        let memory = &process.memory;
+        memory
+            .write_32(&mut cpu.bus, base + table + 4 * 40 + 8, tail - page)
+            .unwrap();
+        memory.write(&mut cpu.bus, tail, &vec![0; rest]).unwrap();
+        let used = (tail - page) as usize;
+        let before = loader::peek(&cpu.bus, memory, page, used).unwrap();
+        mend_process(&mut cpu.bus, &mut process, None).unwrap();
+        let memory = &process.memory;
+        assert_eq!(loader::peek(&cpu.bus, memory, page, used).unwrap(), before);
+        assert_eq!(loader::peek(&cpu.bus, memory, tail, rest).unwrap(), expected);
+        let user = stubs::vtable_address(d, 44);
+        assert_eq!(loader::peek_32(&cpu.bus, memory, user), Some(tail));
     }
 
     #[test]

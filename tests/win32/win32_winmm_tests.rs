@@ -291,6 +291,78 @@ fn a_periodic_timer_fires_once_a_period_of_emulated_time() {
     }
 }
 
+const PLACE_START: u32 = 0x00;
+const PLACE_CALLED: u32 = 0x08;
+const PLACE_NOW: u32 = 0x10;
+
+/// A one-shot timer of 10 ms set half a millisecond after timeGetTime
+/// moved on. The exit code is the time from there to its call, in units
+/// of 119 counts of QueryPerformanceCounter's 1193180 a second, 0.1 ms.
+fn timer_place_program() -> Vec<u8> {
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.dll", &["QueryPerformanceCounter", "Sleep", "ExitProcess"]),
+        ("WINMM.dll", &["timeSetEvent", "timeGetTime"]),
+    ];
+    program(imports, &[0; 0x20], |a, l| {
+        // The callback's address in EBP, which the CALL over it pushes.
+        let mut start = a.create_label();
+        a.call(start)?;
+        a.push(l.at(PLACE_CALLED) as i32)?;
+        a.call(l.import(0))?;
+        a.ret_1(20)?;
+        a.set_label(&mut start)?;
+        a.pop(ebp)?;
+        a.call(l.import(4))?;
+        a.mov(esi, eax)?;
+        let mut same = a.create_label();
+        a.set_label(&mut same)?;
+        a.call(l.import(4))?;
+        a.cmp(eax, esi)?;
+        a.je(same)?;
+        a.push(l.at(PLACE_START) as i32)?;
+        a.call(l.import(0))?;
+        let mut early = a.create_label();
+        a.set_label(&mut early)?;
+        a.push(l.at(PLACE_NOW) as i32)?;
+        a.call(l.import(0))?;
+        a.mov(eax, dword_ptr(l.at(PLACE_NOW)))?;
+        a.sub(eax, dword_ptr(l.at(PLACE_START)))?;
+        a.cmp(eax, 597)?;
+        a.jb(early)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(ebp)?;
+        a.push(1)?;
+        a.push(10)?;
+        a.call(l.import(3))?;
+        call(a, l.import(1), &[50])?;
+        a.mov(eax, dword_ptr(l.at(PLACE_CALLED)))?;
+        a.sub(eax, dword_ptr(l.at(PLACE_START)))?;
+        a.xor(edx, edx)?;
+        a.mov(ecx, 119)?;
+        a.div(ecx)?;
+        a.push(eax)?;
+        a.call(l.import(2))?;
+        a.int3()
+    })
+}
+
+/// timeSetEvent's first call comes just before timeGetTime's step that
+/// ends the delay, as on Windows 98 SE after timeBeginPeriod(1)
+/// (fixtures/probe-timer-phase), and not the delay after the moment the
+/// timer was set, which is 10.5 ms here.
+#[test]
+fn a_multimedia_timer_comes_as_a_millisecond_ends() {
+    for core in CORES {
+        let mut cpu = machine("timer_place", core, &[("T.EXE", timer_place_program())], |_| {});
+        run_to_exit(&mut cpu, 20_000, |_| {});
+        // The spin that sees the first millisecond start and the switch to
+        // the timer's thread take some of the time: 0.2 ms at most.
+        let code = cpu.errorlevel;
+        assert!((107..=110).contains(&code), "{core:?}: {code} tenths of a millisecond");
+    }
+}
+
 const SPIN_FLAG: u32 = 0x00;
 const SPIN_START: u32 = 0x04;
 const SPIN_TICKS: u32 = 0x08;
@@ -876,6 +948,87 @@ fn calls_return_after_the_function_got_their_messages() {
             let got = cpu.errorlevel & count;
             assert_eq!(got, bits, "{core:?} {function:?} {critical}: {log:?}");
         }
+    }
+}
+
+/// A block written after waveOutPause and waveOutReset plays (bit 0), and
+/// one written after waveOutReset and waveOutPause doesn't (bit 1), by
+/// waveOutGetPosition 100 ms later.
+fn reset_paused_program() -> Vec<u8> {
+    const HANDLE: u32 = 0x00;
+    const TIME: u32 = 0x04;
+    const FORMAT: u32 = 0x10;
+    const HEADER: u32 = 0x40;
+    const SAMPLES: u32 = 0x100;
+    let mut data = vec![0u8; SAMPLES as usize + 44100];
+    for (i, w) in PCM.iter().enumerate() {
+        put(&mut data, FORMAT as usize + 4 * i, &w.to_le_bytes());
+    }
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.dll", &["Sleep", "ExitProcess"]),
+        (
+            "WINMM.dll",
+            &[
+                "waveOutOpen",
+                "waveOutPrepareHeader",
+                "waveOutWrite",
+                "waveOutPause",
+                "waveOutReset",
+                "waveOutGetPosition",
+            ],
+        ),
+    ];
+    program(imports, &data, |a, l| {
+        let handle = dword_ptr(l.at(HANDLE));
+        a.xor(ebx, ebx)?;
+        let open = [l.at(HANDLE) as i32, -1, l.at(FORMAT) as i32, 0, 0, 0];
+        call(a, l.import(2), &open)?;
+        a.mov(dword_ptr(l.at(HEADER)), l.at(SAMPLES) as i32)?;
+        a.mov(dword_ptr(l.at(HEADER + 4)), 44100)?;
+        a.push(32)?;
+        a.push(l.at(HEADER) as i32)?;
+        a.push(handle)?;
+        a.call(l.import(3))?;
+        for (bit, calls) in [[5, 6], [6, 5]].into_iter().enumerate() {
+            for import in calls {
+                a.push(handle)?;
+                a.call(l.import(import))?;
+            }
+            a.push(32)?;
+            a.push(l.at(HEADER) as i32)?;
+            a.push(handle)?;
+            a.call(l.import(4))?;
+            a.mov(esi, eax)?;
+            call(a, l.import(0), &[100])?;
+            // An MMTIME in bytes.
+            a.mov(dword_ptr(l.at(TIME)), 4)?;
+            a.push(12)?;
+            a.push(l.at(TIME) as i32)?;
+            a.push(handle)?;
+            a.call(l.import(7))?;
+            // Whether it is past the start. A failed write is neither.
+            a.xor(eax, eax)?;
+            a.cmp(dword_ptr(l.at(TIME + 4)), 0)?;
+            a.setne(al)?;
+            a.or(eax, esi)?;
+            check_eax(a, 1 - bit as i32, bit as u32)?;
+        }
+        a.push(ebx)?;
+        a.call(l.import(1))?;
+        a.int3()
+    })
+}
+
+/// waveOutReset ends a pause, as on Windows 98 SE
+/// (fixtures/probe-waveout-reset). Betrayal in Antara pauses its device,
+/// resets it and writes; its films stood still when the pause went on.
+#[test]
+fn a_wave_device_plays_after_a_reset_while_paused() {
+    for core in CORES {
+        let files = [("T.EXE", reset_paused_program())];
+        let mut cpu = machine("resetpaused", core, &files, |_| {});
+        run_to_exit(&mut cpu, 20_000, |_| {});
+        assert_eq!(cpu.errorlevel, 0b11, "{core:?}: {:?}", printed(&cpu));
     }
 }
 

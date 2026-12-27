@@ -4,12 +4,14 @@
 pub const DOWNLOADS: bool = cfg!(all(feature = "downloads", not(target_arch = "wasm32")));
 
 pub mod almanac;
+pub mod almanac_lookup;
 pub mod almanac_note;
 pub mod achievements;
 pub mod apm;
 pub mod archive;
 pub mod asm16;
 pub mod audio;
+pub mod auto_pad;
 pub mod autoinput;
 pub mod automount;
 pub mod autospeed;
@@ -33,6 +35,7 @@ pub mod command_com;
 pub mod config;
 pub mod config_command;
 pub mod config_ui;
+pub mod consent;
 pub mod cpu;
 pub mod d86f;
 pub mod deterministic;
@@ -62,6 +65,7 @@ pub mod file_trouble;
 pub mod filter_commands;
 pub mod fixed_vec;
 pub mod frame_cap;
+pub mod frontend_dirs;
 pub mod games;
 pub mod hardware;
 pub use rust_dos_hostdirs as hostdirs;
@@ -150,6 +154,7 @@ pub use rust_dos_gameblaster as gameblaster;
 pub mod sound;
 pub mod soundguard;
 pub mod soundwatch;
+pub mod speedrange;
 pub mod stats;
 #[cfg(test)]
 mod test_dir;

@@ -26,13 +26,18 @@ pub trait Host {
     /// settings to the profile of the game playing, whose lines for
     /// `inherit` go: the configuration's values hold for them again.
     fn save(&mut self, settings: &Settings, inherit: &[SettingKey]) -> Result<(), String>;
-    /// The player set the settings `keys` in the window. While a program
-    /// plays with the almanac's settings, saving leaves those out, but for
-    /// what the player chose (`almanac::Run`).
-    fn settings_chosen(&mut self, _keys: &[SettingKey]) {}
+    /// The player set the settings `keys` in the window, which has them as
+    /// in `settings`. While a program plays with the almanac's settings,
+    /// saving leaves those out, but for what the player chose
+    /// (`almanac::Run`).
+    fn settings_chosen(&mut self, _keys: &[SettingKey], _settings: &Settings) {}
     /// While a game plays, the next save names the settings `keys` in its
     /// profile, with `default` where they are at it.
     fn name_in_profile(&mut self, _keys: &[SettingKey]) {}
+    /// The player fetched the speed range `range` from the almanac, so it
+    /// isn't theirs to report (`almanac::Program::taken_ranges`). The
+    /// profile of the game playing says so once it is saved there.
+    fn range_fetched(&mut self, _range: crate::speedrange::SpeedRange) {}
     /// Center the VR headset's view where the head is now, as
     /// Ctrl+Shift+Home does. Returns what to tell the user.
     fn center_vr(&mut self) -> Result<String, String> {
@@ -66,6 +71,9 @@ pub trait Host {
     /// The player's answer about the almanac's settings for the game that
     /// waits to start (almanac_box.rs).
     fn almanac_answer(&mut self, _answer: super::AlmanacAnswer) {}
+    /// The player's answer about what Rust-DOS may send by itself, or None
+    /// to be asked another time (consent_box.rs).
+    fn consent_answer(&mut self, _answer: Option<crate::consent::Answer>) {}
     /// Put `text` on the host's clipboard.
     fn copy_text(&mut self, _text: &str) -> Result<(), String> {
         Err("there is no clipboard".to_string())
@@ -160,15 +168,17 @@ pub trait Host {
         let _ = (variant, tool);
         self.launch_game(id)
     }
-    /// The `[gamepad]` lines of the game `id`'s profile, as
-    /// `config::parse` reads them: each key in lower case, and its value.
-    fn game_pad(&self, id: &str) -> Result<Vec<(String, String)>, String> {
+    /// The gamepad mapping of the game `id`: the `[gamepad]` lines of its
+    /// profile, as `config::parse` reads them (each key in lower case, and
+    /// its value), else the almanac's.
+    fn game_pad(&self, id: &str) -> Result<crate::almanac_note::GamePad, String> {
         let _ = id;
         Err("There are no game profiles here".to_string())
     }
     /// Make `lines` the `[gamepad]` lines of the game `id`'s profile
     /// (`config::save_gamepad`), and the mapping the first pad plays with
-    /// if that game plays. Returns the profile's path.
+    /// if that game plays. The almanac's goes from the profile, also for no
+    /// lines. Returns the profile's path.
     fn save_game_pad(&mut self, id: &str, lines: &[(String, String)]) -> Result<PathBuf, String> {
         let _ = (id, lines);
         Err("There are no game profiles here".to_string())
@@ -363,6 +373,13 @@ pub trait Host {
         launch: &crate::launch::Launch,
     ) -> Result<Option<String>, String> {
         let _ = launch;
+        Ok(None)
+    }
+    /// Keep `lines`, the almanac's gamepad mapping, in the profile of the
+    /// game playing, which plays with it at once unless it has one of its
+    /// own. What to tell the user, or None while no game plays.
+    fn almanac_save_pad(&mut self, lines: &[(String, String)]) -> Result<Option<String>, String> {
+        let _ = lines;
         Ok(None)
     }
     /// Tell RetroAchievements which version the game playing is: the zip
