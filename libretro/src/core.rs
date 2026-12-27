@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use rust_dos::audio;
+use rust_dos::auto_pad::AutoPad;
 use rust_dos::boot::{Startup, StartupItem};
 use rust_dos::config_ui::osk::{self, Osk};
 use rust_dos::config_ui::{ConfigUi, Frontend, UiKey};
@@ -16,7 +17,7 @@ use rust_dos::disk::{DRIVE_C, DriveKind, MountOptions};
 use rust_dos::exec::{self, NoHook};
 use rust_dos::frontend_dirs;
 use rust_dos::hardware::{self, Hardware};
-use rust_dos::joystick::{PAD_A, PAD_B, PAD_DOWN, PAD_LEFT, PAD_RIGHT, PAD_UP, PAD_X, PAD_Y, PadState};
+use rust_dos::joystick::{PadMode, PadState};
 use rust_dos::keyboard;
 use rust_dos::keylayout::Layout;
 use rust_dos::mount::MountSpec;
@@ -45,12 +46,30 @@ const LIBRETRO: Frontend = Frontend { window: false, host_files: true, osk: true
 /// Frames the text cursor shows, then doesn't.
 const BLINK_FRAMES: u64 = 30;
 
-/// The devices the gamepad ports can have.
 /// How many frames' time a frame runs through the waits of a game's keys.
 const AUTOINPUT_FAST_FRAMES: u64 = 8;
 
-pub const DEVICE_GAMEPORT: u32 = RETRO_DEVICE_JOYPAD;
+/// The devices the gamepad ports can have. A frontend gives a port that
+/// the player never set `RETRO_DEVICE_JOYPAD`: the first port then finds
+/// out what the game plays with (`AutoPad`), the second is a joystick.
+pub const DEVICE_DEFAULT: u32 = RETRO_DEVICE_JOYPAD;
 pub const DEVICE_KEYS: u32 = retro_device_subclass(RETRO_DEVICE_JOYPAD, 0);
+pub const DEVICE_GAMEPORT: u32 = retro_device_subclass(RETRO_DEVICE_JOYPAD, 1);
+
+/// What a port's gamepad does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum PadPlay {
+    /// Nothing is in the port.
+    None,
+    /// The game port's joystick.
+    Joystick,
+    /// Its mapping: the game's own, or the keyboard layout.
+    Mapping,
+    /// The keyboard layout while the game doesn't read the game port, and
+    /// the joystick while it does, with the layout's keys on the buttons
+    /// that a joystick doesn't have.
+    Either,
+}
 
 /// The frontend's buttons in the order of `padmap::INPUTS`.
 const PAD_ORDER: [u32; 16] = [
@@ -149,6 +168,10 @@ pub struct Core {
     /// The devices in the gamepad ports, and their buttons last frame.
     pub ports: [u32; 2],
     pads: [u16; 2],
+    auto_pad: AutoPad,
+    /// The first pad's buttons held since it moved the settings window or
+    /// the on-screen keyboard: the B that closed it isn't one for the game.
+    window_buttons: u16,
     mouse_buttons: u8,
     touch: Touch,
     /// The fingers on the touchscreen in the last frame, those outside
@@ -348,8 +371,10 @@ impl Core {
             frames: 0,
             cursor_visible: true,
             held: HashMap::new(),
-            ports: [DEVICE_GAMEPORT; 2],
+            ports: [DEVICE_DEFAULT; 2],
             pads: [0; 2],
+            auto_pad: AutoPad::default(),
+            window_buttons: 0,
             mouse_buttons: 0,
             touch: Touch::default(),
             fingers: 0,
@@ -949,6 +974,13 @@ impl Core {
 
     /// A key went down or up on the frontend's keyboard.
     pub fn key(&mut self, e: KeyEvent) {
+        // Whoever takes the key, a button that comes with it isn't the
+        // gamepad's: the Enter that starts a game in the settings window
+        // would be one more in the game. (A key held repeats: only the first
+        // is a press.)
+        if e.down && !self.held.contains_key(&e.keycode) && keys::pc_scan(e.keycode).is_some() {
+            self.auto_pad.key_down();
+        }
         // The gamepad mapping's editor takes the PC's keys a button
         // presses as they are pressed, Enter and Esc ending it, before
         // the core's own keys: Ctrl+F4 is a key a button can press, not
@@ -1079,23 +1111,41 @@ impl Core {
         self.wheel_view = None;
     }
 
+    /// What the gamepad in `port` does. The player's choice of a device
+    /// wins, then a game's mapping, then `pad` of the configuration.
+    fn pad_play(&self, port: usize) -> PadPlay {
+        match (self.ports[port], port) {
+            (DEVICE_KEYS, _) => PadPlay::Mapping,
+            (DEVICE_GAMEPORT, _) | (DEVICE_DEFAULT, 1) => PadPlay::Joystick,
+            (DEVICE_DEFAULT, _) => {
+                let mapped = self.m.game.as_ref().is_some_and(|g| g.pad.is_some());
+                match self.m.settings.joystick.pad {
+                    _ if mapped => PadPlay::Mapping,
+                    PadMode::Joystick => PadPlay::Joystick,
+                    PadMode::Keys => PadPlay::Mapping,
+                    PadMode::Auto => PadPlay::Either,
+                }
+            }
+            _ => PadPlay::None,
+        }
+    }
+
     /// The gamepads: the game port's joysticks, or keys, and the settings
     /// window's keys while it is open.
     fn pads(&mut self, cb: &Callbacks) {
         const L3_R3: u16 = 1 << RETRO_DEVICE_ID_JOYPAD_L3 | 1 << RETRO_DEVICE_ID_JOYPAD_R3;
-        // A port as keyboard plays with the game's gamepad mapping on the
-        // first port, and with the keyboard layout otherwise: the first
-        // port's with the right stick as the mouse if `analog_mouse` says
-        // so, unless direct touch replaces that mouse, as in `mouse`.
+        // A port that presses keys plays with the game's gamepad mapping
+        // on the first port, and with the keyboard layout otherwise: the
+        // first port's with the right stick as the mouse if `analog_mouse`
+        // says so, unless direct touch replaces that mouse, as in `mouse`.
+        let plays = [0, 1].map(|port| self.pad_play(port));
         let game = self.m.game.as_ref().and_then(|g| g.pad.as_ref());
         let analog_mouse = self.m.options.analog_mouse() && !self.m.options.direct_touch();
-        for port in 0..2 {
-            let wanted = match (self.ports[port], port, game) {
-                (DEVICE_KEYS, 0, Some(mapping)) => Some(mapping),
-                (DEVICE_KEYS, _, _) => {
-                    Some(&self.keyboard_pads[(port == 0 && analog_mouse) as usize])
-                }
-                _ => None,
+        for (port, &play) in plays.iter().enumerate() {
+            let wanted = match (play, port, game) {
+                (PadPlay::None | PadPlay::Joystick, _, _) => None,
+                (PadPlay::Mapping, 0, Some(mapping)) => Some(mapping),
+                _ => Some(&self.keyboard_pads[(port == 0 && analog_mouse) as usize]),
             };
             if wanted != self.padmaps[port].as_ref().map(|m| m.mapping()) {
                 if let Some(mut old) = self.padmaps[port].take() {
@@ -1106,11 +1156,17 @@ impl Core {
         }
         self.wheel_view = None;
         let mut osk_kept = false;
-        for port in 0..2 {
-            let device = self.ports[port];
+        for (port, &play) in plays.iter().enumerate() {
+            let has_joystick = matches!(play, PadPlay::Joystick | PadPlay::Either);
             let buttons = (0..16).filter(|&id| cb.input(port as u32, RETRO_DEVICE_JOYPAD, 0, id) != 0).fold(0u16, |b, id| b | 1 << id);
             let before = std::mem::replace(&mut self.pads[port], buttons);
             let pressed = buttons & !before;
+            // Those that may press keys. `AutoPad` sees them at every frame,
+            // also while the pad isn't the game's.
+            let own = match (port, self.ports[port]) {
+                (0, DEVICE_DEFAULT) => self.auto_pad.press(buttons.into()) as u16,
+                _ => buttons,
+            };
             let analog = |index, id| cb.input(port as u32, RETRO_DEVICE_ANALOG, index, id) as f32 / 32768.0;
             let axes = [
                 analog(RETRO_DEVICE_INDEX_ANALOG_LEFT, RETRO_DEVICE_ID_ANALOG_X),
@@ -1127,50 +1183,64 @@ impl Core {
                 osk_kept = self.osk_pad(buttons, axes);
             }
             if osk_kept {
+                if port == 0 {
+                    self.window_buttons = buttons;
+                }
                 if let Some(mapper) = &mut self.padmaps[port] {
                     mapper.release(&mut self.m.cpu.bus);
                 }
-                if device == DEVICE_GAMEPORT {
+                if has_joystick {
                     self.m.cpu.bus.joystick.set_pad(port, Some(PadState::default()));
                 }
                 continue;
             }
             if port == 0 && buttons & L3_R3 == L3_R3 && pressed & L3_R3 != 0 {
                 self.toggle_settings();
+                self.window_buttons = buttons;
                 continue;
             }
             // The gamepad mapping's editor, finding a button's row, has the
             // first pad's presses: they move nothing else in the window.
             let found = port == 0 && self.ui.pad_inputs(pad_snapshot(buttons, axes).inputs());
             if self.ui.is_open() {
+                if port == 0 {
+                    self.window_buttons = buttons;
+                }
                 // Select is half of the hold that opens the on-screen
                 // keyboard: the other buttons do nothing in the window
                 // while it is down.
                 if port == 0 && !found && buttons & (1 << RETRO_DEVICE_ID_JOYPAD_SELECT) == 0 {
                     self.pad_ui(pressed);
                 }
-                if device == DEVICE_GAMEPORT {
+                if has_joystick {
                     self.m.cpu.bus.joystick.set_pad(port, Some(PadState::default()));
                 }
                 continue;
             }
-            match device {
-                DEVICE_GAMEPORT => {
-                    let map = [
-                        (RETRO_DEVICE_ID_JOYPAD_B, PAD_A),
-                        (RETRO_DEVICE_ID_JOYPAD_A, PAD_B),
-                        (RETRO_DEVICE_ID_JOYPAD_Y, PAD_X),
-                        (RETRO_DEVICE_ID_JOYPAD_X, PAD_Y),
-                        (RETRO_DEVICE_ID_JOYPAD_UP, PAD_UP),
-                        (RETRO_DEVICE_ID_JOYPAD_DOWN, PAD_DOWN),
-                        (RETRO_DEVICE_ID_JOYPAD_LEFT, PAD_LEFT),
-                        (RETRO_DEVICE_ID_JOYPAD_RIGHT, PAD_RIGHT),
-                    ];
-                    let pad_buttons = map.iter().filter(|(id, _)| buttons & (1 << id) != 0).fold(0, |b, (_, bit)| b | bit);
-                    self.m.cpu.bus.joystick.set_pad(port, Some(PadState { axes, buttons: pad_buttons }));
+            // The game gets none that were held for the settings window or
+            // the on-screen keyboard until they are let go, nor one let go
+            // at this frame, which can still be in `own`.
+            let mut kept = 0;
+            if port == 0 {
+                kept = self.window_buttons;
+                self.window_buttons &= buttons;
+            }
+            let mut snapshot = pad_snapshot(own & !kept, axes);
+            let mut joystick = pad_snapshot(buttons & !kept, axes).joystick();
+            if play == PadPlay::Either {
+                let read = self.m.cpu.bus.joystick.take_read();
+                if self.auto_pad.plays_joystick(read) {
+                    snapshot = snapshot.without_joystick(self.m.cpu.bus.joystick.shape(0).1);
+                } else {
+                    // Plugged in, so that a game finds it, and at rest.
+                    joystick = PadState::default();
                 }
-                DEVICE_KEYS => {
-                    let snapshot = pad_snapshot(buttons, axes);
+            }
+            match play {
+                PadPlay::Joystick => {
+                    self.m.cpu.bus.joystick.set_pad(port, Some(joystick));
+                }
+                PadPlay::Mapping | PadPlay::Either => {
                     if snapshot.inputs() != 0
                         && let Some(mut input) = self.autoinput.take()
                     {
@@ -1187,15 +1257,19 @@ impl Core {
                     );
                     let scale = self.m.settings.mouse_motion(sx, sy);
                     let mapper =
-                        self.padmaps[port].as_mut().expect("a mapping for a port as keyboard");
+                        self.padmaps[port].as_mut().expect("a mapping for a port that presses keys");
                     mapper.set_stick_mouse_scale(scale);
                     let wheel = mapper.update(&mut self.m.cpu.bus, &snapshot);
                     if port == 0 {
                         self.wheel_view = wheel;
                     }
-                    self.m.cpu.bus.joystick.set_pad(port, mapper.joystick());
+                    let joystick = match play {
+                        PadPlay::Either => Some(joystick),
+                        _ => mapper.joystick(),
+                    };
+                    self.m.cpu.bus.joystick.set_pad(port, joystick);
                 }
-                _ => self.m.cpu.bus.joystick.set_pad(port, None),
+                PadPlay::None => self.m.cpu.bus.joystick.set_pad(port, None),
             }
         }
     }

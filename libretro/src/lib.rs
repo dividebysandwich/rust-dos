@@ -31,7 +31,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
 use std::ptr;
 
-use crate::core::{Core, DEVICE_GAMEPORT, DEVICE_KEYS, FPS, MAX_SIZE};
+use crate::core::{Core, DEVICE_DEFAULT, DEVICE_GAMEPORT, DEVICE_KEYS, FPS, MAX_SIZE};
 use crate::ffi::*;
 
 /// The frontend's functions, as it handed them over.
@@ -170,7 +170,7 @@ thread_local! {
     static KEYS: RefCell<Vec<KeyEvent>> = const { RefCell::new(Vec::new()) };
     /// What the frontend set before the content was loaded: the devices
     /// in the ports and the disk to start with.
-    static PORTS: Cell<[u32; 2]> = const { Cell::new([DEVICE_GAMEPORT; 2]) };
+    static PORTS: Cell<[u32; 2]> = const { Cell::new([DEVICE_DEFAULT; 2]) };
     pub(crate) static INITIAL_IMAGE: RefCell<Option<(usize, PathBuf)>> = const { RefCell::new(None) };
 }
 
@@ -248,19 +248,30 @@ pub extern "C" fn retro_set_environment(env: retro_environment_t) {
     }
     options::declare(env);
 
-    struct Types([retro_controller_description; 3]);
+    struct Types<const N: usize>([retro_controller_description; N]);
     struct Info([retro_controller_info; 3]);
     // SAFETY: the pointers are to statics, and nothing writes them.
-    unsafe impl Sync for Types {}
+    unsafe impl<const N: usize> Sync for Types<N> {}
     unsafe impl Sync for Info {}
-    static TYPES: Types = Types([
-        retro_controller_description { desc: c"Gamepad (game port joystick)".as_ptr(), id: DEVICE_GAMEPORT },
-        retro_controller_description { desc: c"Gamepad as keyboard".as_ptr(), id: DEVICE_KEYS },
-        retro_controller_description { desc: c"None".as_ptr(), id: RETRO_DEVICE_NONE },
+    const fn device(desc: &'static CStr, id: u32) -> retro_controller_description {
+        retro_controller_description { desc: desc.as_ptr(), id }
+    }
+    const JOYSTICK: &CStr = c"Gamepad (game port joystick)";
+    const KEYS: &CStr = c"Gamepad as keyboard";
+    static FIRST: Types<4> = Types([
+        device(c"Automatic", DEVICE_DEFAULT),
+        device(JOYSTICK, DEVICE_GAMEPORT),
+        device(KEYS, DEVICE_KEYS),
+        device(c"None", RETRO_DEVICE_NONE),
+    ]);
+    static SECOND: Types<3> = Types([
+        device(JOYSTICK, DEVICE_DEFAULT),
+        device(KEYS, DEVICE_KEYS),
+        device(c"None", RETRO_DEVICE_NONE),
     ]);
     static PORT_TYPES: Info = Info([
-        retro_controller_info { types: TYPES.0.as_ptr(), num_types: 3 },
-        retro_controller_info { types: TYPES.0.as_ptr(), num_types: 3 },
+        retro_controller_info { types: FIRST.0.as_ptr(), num_types: 4 },
+        retro_controller_info { types: SECOND.0.as_ptr(), num_types: 3 },
         retro_controller_info { types: ptr::null(), num_types: 0 },
     ]);
     // SAFETY: SET_CONTROLLER_INFO takes an array of retro_controller_info
@@ -386,7 +397,7 @@ pub extern "C" fn retro_set_controller_port_device(port: u32, device: u32) {
     });
     with_core(|core| {
         core.ports[port as usize] = device;
-        if device != DEVICE_GAMEPORT {
+        if matches!(device, DEVICE_KEYS | RETRO_DEVICE_NONE) {
             core.m.cpu.bus.joystick.set_pad(port as usize, None);
         }
     });
