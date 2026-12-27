@@ -220,6 +220,52 @@ profile while one plays. Hardware changes wait for the program running to end,
 as in the program; the memory size (`memsize`) changes when the content starts
 again.
 
+### Settings from the Almanac
+
+The core can look a game up in the [Rust-DOS
+Almanac](https://almanac.rust-dos.com), as the program does, and offer the
+settings and the gamepad mapping that players reported for it. It asks
+once whether it may: the first game that would be looked up waits with a
+window, which has what is sent. Nothing is sent before you go on from it.
+Your answer goes into `rust-dos.conf` as `almanac`, or without that file
+into the file `asked` in the core's folder in the save directory. The core
+option *Almanac lookups* changes it, and goes before the file.
+
+When the almanac has something for a game, a window shows what would
+change:
+
+* **Apply** keeps the settings and starts the game with them. For a game
+  with a profile they go into the profile, and for a program loaded by
+  itself (`.exe` or `.com`) into the file `almanac-answers` in the core's
+  folder in the save directory. The next start has them and sends nothing.
+  Your own gamepad mapping always goes before the almanac's.
+* **Not now** asks again after the frontend was restarted.
+* **Never for this game** is kept for this game, and **Turn off Almanac
+  lookups** for all of them.
+
+The game waits at most three seconds for the almanac, and any button ends
+the wait. Without a connection it starts with your settings, and no other
+game waits until the frontend is restarted.
+
+Not looked up are:
+
+* a game whose configuration has [known-good
+  settings](../CONFIGURATION.md#known-good-settings) that still match;
+* a copy [sold with
+  Rust-DOS](../CONFIGURATION.md#shipping-rust-dos-with-a-game), whose
+  configuration says `version_check=never` or `almanac=never`;
+* disk images and batch files (`.bat`);
+* a game whose commands don't name its program, at its first start only:
+  the core notes in the profile which program ran.
+
+Loading a save state while a game waits ends the wait, and the question
+comes with the next start. The frontend's run-ahead loads one at every
+frame, so with it on you aren't asked.
+
+The core asks the frontend for OpenGL when it looks a game up, as the
+settings can bring a 3D card. Once it has sent a request, it stays in
+memory until the frontend is closed.
+
 ### The same configuration on Windows and Android
 
 RetroArch's folders are in different places on a PC and on a phone. A path
@@ -447,3 +493,5 @@ the core.
 * The program's CRT shaders (the frontend has shaders of its own).
 * MIDI out of the host's MIDI ports (`midisynth=host`).
 * The debug server.
+* The check for a newer version of Rust-DOS, *Fetch settings from Almanac*
+  and *Report settings to Almanac*.

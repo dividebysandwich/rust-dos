@@ -257,6 +257,11 @@ impl Start {
             return None;
         }
         let name = file.file_name()?.to_string_lossy();
+        // A batch file isn't the game, as at the prompt
+        // (`almanac::ask_first`).
+        if name.to_ascii_lowercase().ends_with(".bat") {
+            return None;
+        }
         let info = almanac::file_info(&name, &hostfs::read(file).ok()?);
         let note = Answers::open(Some(&dirs.data)).of(info.md5.as_deref()?);
         let later = note.pad_waits(pad);

@@ -7200,7 +7200,9 @@ as `version_check` and `almanac`, where you can change it, as on the
 settings window's Emulator page. A line that you wrote yourself is an
 answer too. Without a configuration file of your own, or with one that came
 with a game, the answer is in the file `asked` in your configuration
-folder.
+folder. The libretro core looks games up too, but doesn't check for a newer
+version. It asks with the first game that would be looked up, as its
+[README](libretro/README.md#settings-from-the-almanac) says.
 
 You are only asked about what would be sent. A setting that is off has no
 line, nor has the almanac while a game starts, or your configuration has,

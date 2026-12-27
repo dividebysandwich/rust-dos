@@ -365,13 +365,20 @@ fn without_a_yes_nothing_is_sent() {
 }
 
 /// A game's profile gets the settings and the mapping, and plays with them.
+/// Its commands don't say which program is the game: the first start finds
+/// out, and the next one looks that up.
 #[test]
 fn a_profile_gets_the_almanac_s_settings() {
     let (dir, _) = scratch("KNOWN3");
     let profile = dir.join("game/Known.conf");
-    let text = "[game]\nname=Known\n\n[drives]\nC=\".\"\n\n[launch]\ngame=C:\\KNOWN3.COM\n";
-    fs::write(&profile, format!("{text}\n[autoexec]\nC:\nKNOWN3\n")).unwrap();
+    let text = "[game]\nname=Known\n\n[drives]\nC=\".\"\n\n[autoexec]\nC:\nKNOWN3\n";
+    fs::write(&profile, text).unwrap();
     load(&dir, &profile, Some("almanac=ask"));
+    run(120);
+    assert!(runs());
+    stop();
+    assert_eq!(lookups("KNOWN3"), 0);
+    load(&dir, &profile, None);
     question_shows("KNOWN3");
     press(YES);
     assert!(runs());
