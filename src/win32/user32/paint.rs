@@ -2469,9 +2469,9 @@ pub fn pending_erase(cpu: &mut Cpu, hwnd: u32, step: u16) -> Option<Next> {
 
 // Scrolling.
 
-/// Copy `rect` (or the DC's clip box) of the DC by (`dx`, `dy`) within
-/// `clip`, all logical, and return the part it uncovered, in device
-/// coordinates. A pixel whose place before was covered or out of the
+/// Copy `rect` (or the DC's clip box) of the DC by (`dx`, `dy`) units
+/// within `clip`, and return the part it uncovered. The rectangles and the
+/// answer are in device coordinates. A pixel whose place before was covered or out of the
 /// window has no picture to copy: it keeps what it shows and is uncovered
 /// too, or what covered it would show twice. So is one in `waiting`, what
 /// is still to be painted, or one that comes from there
@@ -2494,41 +2494,35 @@ fn scroll_bits(
         vis = vis.and_rect(&screen.offset(-origin.0, -origin.1));
     }
     let b = vis.bounds();
-    let (l, t) = dc.to_logical(b.left, b.top);
-    let (r, bt) = dc.to_logical(b.right, b.bottom);
-    let whole = Rect::new(l, t, r, bt).ordered();
+    let whole = scroll_box(&dc, &b);
     let clip = clip.map_or(whole, |c| c.intersect(&whole));
-    let src = rect.unwrap_or(whole).intersect(&clip);
-    // Where the rectangle gets to, also from places the clip leaves out.
-    // The bits come from there less the distance, in the DC's units. What
-    // counts as copied goes by the distance in pixels, which a scale can
-    // round to another number.
-    let dst = rect.unwrap_or(whole).offset(dx, dy).intersect(&clip);
-    let from = dst.offset(-dx, -dy);
-    let on = |r: &Rect| dc.rect_to_device(r);
+    let rect = rect.unwrap_or(whole);
     let by = scroll_pixels(&dc, dx, dy);
+    let src = rect.intersect(&clip);
+    // Where the rectangle gets to, also from places the clip leaves out.
+    let reached = rect.offset(by.0, by.1).intersect(&clip);
+    let dst = src.offset(by.0, by.1).intersect(&clip);
+    // All of the place it goes to but what had no picture to give.
     let shown = vis.diff(waiting);
-    let copied = if dst.is_empty() {
-        Region::new()
-    } else {
-        // All of the place it goes to but what had no picture to give. A
-        // scale can round the source to a pixel past the window.
-        let missing = Region::from_rect(on(&src).intersect(&b)).diff(&shown);
-        let place = shown.and_rect(&on(&dst));
-        place
-            .and_rect(&on(&src).offset(by.0, by.1))
-            .diff(&missing.offset_by(by.0, by.1))
-    };
+    // A scale can round the source to a pixel past the window.
+    let missing = Region::from_rect(src.intersect(&b)).diff(&shown);
+    let copied = shown
+        .and_rect(&dst)
+        .diff(&missing.offset_by(by.0, by.1));
     if !copied.is_empty() {
+        // The copy itself is in units, which a scale can round to another
+        // number of pixels.
+        let (left, top) = dc.to_logical(dst.left, dst.top);
+        let (right, bottom) = dc.to_logical(dst.right, dst.bottom);
         let args = [
             hdc,
-            dst.left as u32,
-            dst.top as u32,
-            dst.width() as u32,
-            dst.height() as u32,
+            left as u32,
+            top as u32,
+            right.wrapping_sub(left) as u32,
+            bottom.wrapping_sub(top) as u32,
             hdc,
-            from.left as u32,
-            from.top as u32,
+            left.wrapping_sub(dx) as u32,
+            top.wrapping_sub(dy) as u32,
             0x00CC_0020,
         ];
         let kept = dc.attrs.clip.clone();
@@ -2536,14 +2530,9 @@ fn scroll_bits(
         draw::bit_blt(cpu, &args);
         gdi32::dc::with(cpu, hdc, |d| d.attrs.clip = kept);
     }
-    let touched = |r: &Rect| {
-        if r.is_empty() {
-            Region::new()
-        } else {
-            vis.and_rect(&on(r))
-        }
-    };
-    touched(&src).or(&touched(&dst)).diff(&copied)
+    vis.and_rect(&src)
+        .or(&vis.and_rect(&reached))
+        .diff(&copied)
 }
 
 /// The furthest a scroll goes and a rectangle for it reaches, in units:
@@ -2560,17 +2549,26 @@ fn scroll_pixels(dc: &gdi32::dc::Dc, dx: i32, dy: i32) -> (i32, i32) {
     (on(zero.0, there.0, dx), on(zero.1, there.1, dy))
 }
 
-/// A rectangle for `scroll_bits`, in the DC's units with left before right
-/// and top before bottom in them. The program's is in order if it is so on
-/// the screen: where the y axis points up its top is the greater number.
-/// Any other is empty (fixtures/probe-scroll-covered on Windows 98 SE).
+/// The box `r` as a scroll takes it that is given no rectangle: put in the
+/// DC's units, and back in pixels. At 3 pixels to 2 units 160 pixels are
+/// 107 units, which are 161 (fixtures/probe-scroll-covered on Windows
+/// 98 SE).
+fn scroll_box(dc: &gdi32::dc::Dc, r: &Rect) -> Rect {
+    let (left, top) = dc.to_logical(r.left, r.top);
+    let (right, bottom) = dc.to_logical(r.right, r.bottom);
+    dc.rect_to_device(&Rect::new(left, top, right, bottom))
+}
+
+/// A program's rectangle in the DC's units, for `scroll_bits`. One with its
+/// right side left of its left one on the screen, or its bottom above its
+/// top, is empty: where the y axis points up its top is the greater number
+/// (fixtures/probe-scroll-covered on Windows 98 SE).
 fn scroll_rect(dc: &gdi32::dc::Dc, r: &Rect) -> Rect {
     let near = |v: i32| v.clamp(-SCROLL_REACH, SCROLL_REACH);
-    let r = Rect::new(near(r.left), near(r.top), near(r.right), near(r.bottom));
-    let (left, top) = dc.to_device(r.left, r.top);
-    let (right, bottom) = dc.to_device(r.right, r.bottom);
+    let (left, top) = dc.to_device(near(r.left), near(r.top));
+    let (right, bottom) = dc.to_device(near(r.right), near(r.bottom));
     if left < right && top < bottom {
-        r.ordered()
+        Rect::new(left, top, right, bottom)
     } else {
         Rect::default()
     }
@@ -2663,15 +2661,14 @@ fn scroll(cpu: &mut Cpu, args: &[u32], plain: bool) -> Option<u32> {
     let visible = state.is_visible(hwnd);
     let client = state.screen_client(hwnd);
     let whole = Rect::new(0, 0, client.width(), client.height());
+    // The rectangles and the distance in pixels.
     let mut rc = whole;
     let mut cliprc = whole;
+    let mut by = (dx, dy);
     let mut uncovered = Region::new();
     let mut simple = false;
     let mut moves = Vec::new();
     let scrolls = dx != 0 || dy != 0;
-    // The pixels it scrolls by, and the rectangles in pixels.
-    let mut by = (dx, dy);
-    let (mut rc_on, mut clip_on) = (whole, whole);
     let caret = user(cpu).caret.hwnd;
     let caret = scrolls && caret != 0 && {
         let state = user(cpu);
@@ -2702,9 +2699,7 @@ fn scroll(cpu: &mut Cpu, args: &[u32], plain: bool) -> Option<u32> {
         }
         let hdc = window_dc(cpu, hwnd, dcx, None);
         if let Some(dc) = gdi32::gdi(cpu).dc(hdc).cloned() {
-            let (left, top) = dc.to_logical(0, 0);
-            let (right, bottom) = dc.to_logical(whole.right, whole.bottom);
-            rc = Rect::new(left, top, right, bottom).ordered();
+            rc = scroll_box(&dc, &whole);
             cliprc = rc;
             if clip != 0 {
                 let given = scroll_rect(&dc, &Rect::read(cpu, clip));
@@ -2714,8 +2709,6 @@ fn scroll(cpu: &mut Cpu, args: &[u32], plain: bool) -> Option<u32> {
                 rc = scroll_rect(&dc, &Rect::read(cpu, rect));
             }
             by = scroll_pixels(&dc, dx, dy);
-            rc_on = dc.rect_to_device(&rc);
-            clip_on = dc.rect_to_device(&cliprc).intersect(&whole);
             simple = gdi32::dc::effective_clip(cpu, &dc).0.kind() == gdi32::region::SIMPLEREGION;
         }
         let none = Region::new();
@@ -2731,14 +2724,15 @@ fn scroll(cpu: &mut Cpu, args: &[u32], plain: bool) -> Option<u32> {
         if copies_waiting && visible {
             // It reaches the children too, where they are before they
             // move, and moves also where the clip lets nothing be copied.
-            let along = waiting.and_rect(&rc_on).offset_by(by.0, by.1);
+            let along = waiting.and_rect(&rc).offset_by(by.0, by.1);
             let area = along.offset_by(client.left, client.top);
             let rdw = RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN;
             redraw_tree(user(cpu), hwnd, &area, rdw);
         }
         // What it scrolled under a window above it doesn't show there.
-        if visible && !clip_on.is_empty() {
-            let scrolled = clip_on.offset(client.left, client.top);
+        let cliprc = cliprc.intersect(&whole);
+        if visible && !cliprc.is_empty() {
+            let scrolled = cliprc.offset(client.left, client.top);
             stale_bits_under(user(cpu), hwnd, &Region::from_rect(scrolled));
         }
     }
@@ -2758,7 +2752,7 @@ fn scroll(cpu: &mut Cpu, args: &[u32], plain: bool) -> Option<u32> {
                 let Some(c) = state.window_mut(child) else {
                     continue;
                 };
-                if rect == 0 || !c.rect.intersect(&rc_on).is_empty() {
+                if rect == 0 || !c.rect.intersect(&rc).is_empty() {
                     c.rect = c.rect.offset(by.0, by.1);
                     c.client = c.client.offset(by.0, by.1);
                     if c.style & (WS_MINIMIZE | WS_MAXIMIZE) == 0 {
@@ -2775,7 +2769,7 @@ fn scroll(cpu: &mut Cpu, args: &[u32], plain: bool) -> Option<u32> {
             // It goes along where the children do.
             let c = &mut user(cpu).caret;
             let at = Rect::new(c.pos.0, c.pos.1, c.pos.0 + c.width, c.pos.1 + c.height);
-            let touched = rect == 0 || !at.intersect(&rc_on).is_empty();
+            let touched = rect == 0 || !at.intersect(&rc).is_empty();
             if c.hwnd == hwnd && flags & SW_SCROLLCHILDREN != 0 && touched {
                 c.pos = (c.pos.0 + by.0, c.pos.1 + by.1);
             }

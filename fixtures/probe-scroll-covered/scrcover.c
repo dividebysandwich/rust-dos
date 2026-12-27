@@ -539,13 +539,14 @@ static void end(void)
 
 static void caret(int n)
 {
-    static const char *const names[11] = { "caret: ScrollWindow", "caret: ScrollWindow, rectangle and clip",
+    static const char *const names[12] = { "caret: ScrollWindow", "caret: ScrollWindow, rectangle and clip",
         "caret: ScrollWindowEx SW_INVALIDATE", "caret: ScrollWindowEx SW_INVALIDATE | SW_SCROLLCHILDREN",
         "caret: ScrollWindow, rectangle 100 0 160 120",
         "caret: ScrollWindowEx with children, rectangle 20 20 130 100", "caret in a child: ScrollWindow",
         "hidden caret: ScrollWindow", "caret: ScrollWindowEx with children, rectangle 100 0 160 120",
         "caret: ScrollWindowEx with children, rectangle 61 0 160 120",
-        "caret: ScrollWindowEx with children, rectangle 160 0 0 120" };
+        "caret: ScrollWindowEx with children, rectangle 160 0 0 120",
+        "caret: ScrollWindowEx with children, clip 150 110 10 10" };
     RECT part, clip;
     POINT p;
     HDC dc;
@@ -568,7 +569,9 @@ static void caret(int n)
     if (n == 2) a = EX(20, 0, NULL, NULL, SW_INVALIDATE);
     if (n == 3) a = EX(20, 0, NULL, NULL, SW_INVALIDATE | SW_SCROLLCHILDREN);
     if (n == 4) a = SCROLL(target, 20, 0, &part, NULL);
-    if (n == 5 || n >= 8) a = EX(20, 0, &part, NULL, SW_INVALIDATE | SW_SCROLLCHILDREN);
+    if (n == 11) SetRect(&clip, 150, 110, 10, 10);
+    if (n == 11) a = EX(20, 0, NULL, &clip, SW_INVALIDATE | SW_SCROLLCHILDREN);
+    if (n == 5 || (n >= 8 && n < 11)) a = EX(20, 0, &part, NULL, SW_INVALIDATE | SW_SCROLLCHILDREN);
     if (n == 6 || n == 7) a = SCROLL(target, 20, 0, NULL, NULL);
     GetCaretPos(&p);
     DestroyCaret();
@@ -795,6 +798,60 @@ static void exact(int n)
     end();
 }
 
+/* A part that waits to be painted, where the bits move by another number of
+ * pixels than the distance is: which rows of the update region column 30 has,
+ * and where the colours change along it. */
+static void band(int n)
+{
+    RECT c;
+    POINT to[2];
+    COLORREF was, now;
+    HDC dc;
+    int a, y, in, before = 0;
+    cover = child = 0;
+    top = target = maker("SCROWN", WS_POPUP | WS_VISIBLE, 100, 100, WIDE, HIGH, 0);
+    settle();
+    pattern(target);
+    ValidateRect(target, NULL);
+    SetRect(&c, 0, 20, WIDE, 30);
+    if (n)
+        InvalidateRect(target, &c, FALSE);
+    dc = GetDC(target);
+    SetMapMode(dc, MM_LOENGLISH);
+    to[0].x = to[0].y = to[1].x = 0;
+    to[0].y = -17;
+    to[1].y = -42;
+    LPtoDP(dc, to, 2);
+    SetRect(&c, 20, -17, 60, -42);
+    a = SCROLL(target, 0, -20, &c, NULL);
+    SetMapMode(dc, MM_TEXT);
+    ReleaseDC(target, dc);
+    GetUpdateRgn(target, update, FALSE);
+    wsprintf(line, "== own DC, MM_LOENGLISH: ScrollWindow by 0, -20, rectangle 20 -17 60 -42, rows %d to %d%s: %d", (int)to[0].y,
+        (int)to[1].y, n ? (LPSTR)", 20 to 30 invalid" : (LPSTR)"", a);
+    put(line);
+    lstrcpy(line, "to paint from or to");
+    for (y = 0; y <= HIGH; y++) {
+        in = y < HIGH && PtInRegion(update, 30, y);
+        if (in != before)
+            wsprintf(line + lstrlen(line), " %d", y);
+        before = in;
+    }
+    put(line);
+    dc = GetDC(0);
+    was = GetPixel(dc, 130, 100);
+    lstrcpy(line, "colours change at");
+    for (y = 1; y < HIGH; y++) {
+        now = GetPixel(dc, 130, 100 + y);
+        if (now != was)
+            wsprintf(line + lstrlen(line), " %d", y);
+        was = now;
+    }
+    ReleaseDC(0, dc);
+    put(line);
+    end();
+}
+
 static void units(int n)
 {
     static const char *const names[13] = { "ScrollDC, 3 to 1, no rectangle, by 1", "ScrollDC, 3 to 1, no rectangle, by -1",
@@ -875,9 +932,11 @@ static void all(void)
         if (n < 13)
             edge(CHILD_NC, n, 0, -20);
     }
-    for (n = 0; n < 11; n++) caret(n);
+    for (n = 0; n < 12; n++) caret(n);
     for (n = 0; n < 17; n++) own(n);
     for (n = 0; n < 7; n++) exact(n);
+    band(0);
+    band(1);
     for (n = 0; n < 25; n++) {
         children(CHILD_NC, n);
         if (n < 7)

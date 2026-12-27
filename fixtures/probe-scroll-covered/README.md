@@ -28,7 +28,7 @@ Built with EDGE defined it is a second program, which logs to
 `SCREDG32.TXT` or `SCREDG16.TXT`: 51 cases of a window with a child, where
 nothing can be copied, the clip misses the child, or the child is minimized
 or under the pointer, and of ScrollDC with another origin and with 3 pixels
-to 2 units. 85 more (82 in the Win16 program) have a caret in the window or
+to 2 units. 88 more (85 in the Win16 program) have a caret in the window or
 its child, a window with a DC of its own or its class's, a rectangle that
 misses the child or starts outside the client area, several children, a
 child that waits to be painted, SW_ERASE alone, and ScrollWindowEx without a
@@ -67,8 +67,8 @@ depends on it.
   ScrollDC give it. ScrollWindow answers with its kind, as ScrollWindowEx
   does. ScrollDC gives the region in the client area's pixels and the
   rectangle in the DC's units, its top the greater number where the y axis
-  points up. For a window with its left 40 pixels off the
-  screen that scrolls right by 20, it is 40 to 60 and not 0 to 20.
+  points up. For a window with its left 40 pixels off the screen that
+  scrolls right by 20, it is 40 to 60 and not 0 to 20.
 - ScrollWindow and ScrollWindowEx don't copy what is in the update region,
   or to there, and what is to paint after is the old update region with
   the uncovered part. ScrollDC copies it and leaves the update region as
@@ -102,22 +102,26 @@ depends on it.
   that DC: the distance and the rectangles are in its units, from its
   origin, and its clip region holds. The children move by the pixels that
   makes, as many to the left as to the right: at 3 pixels to 2 units, 1 unit
-  is 2 pixels. What is uncovered goes by the same pixels. The bits
-  themselves come from the place they get to less the distance in units,
-  which can be another number of pixels: by -1 with a clip rectangle from
-  unit 11 they move by 1, and the child by 2. Where the y axis points up, as
-  in MM_LOENGLISH, a rectangle's top is the greater number, and one with the
+  is 2 pixels. What counts as copied goes by the same pixels, and so does
+  what waits to be painted or is covered. The bits themselves are copied in
+  units, to the nearest unit of the place they go to, which can be another
+  number of pixels: by -1 with a clip rectangle from unit 11 they move by 1,
+  and the child by 2, and by 3 the column at pixel 22 keeps its old colour,
+  though it counts as copied. Where the y axis points up, as in
+  MM_LOENGLISH, a rectangle's top is the greater number, and one with the
   lesser number on top is empty. A class's DC that another window had is
   this window's afterwards. ScrollWindowEx goes by pixels and heeds none of
-  that. - SW_ERASE without SW_INVALIDATE leaves nothing to paint. -
-  ScrollWindowEx without a region, a rectangle and SW_INVALIDATE answers
+  that.
+- SW_ERASE without SW_INVALIDATE leaves nothing to paint.
+- ScrollWindowEx without a region, a rectangle and SW_INVALIDATE answers
   with SIMPLEREGION for what would be a region of several rectangles, if the
-  window's visible part is one rectangle. - The children move also in a
-  hidden window, in one whose client area has no height, and with an empty
-  clip rectangle. With a clip rectangle that misses a child, the child
-  moves, its picture stays where it was, and nothing is left to paint for
-  it. - Without that, a child stays. Under WS_CLIPCHILDREN it is cut out as
-  a sibling is, otherwise its picture scrolls with the rest.
+  window's visible part is one rectangle.
+- The children move also in a hidden window, in one whose client area has
+  no height, and with an empty clip rectangle. With a clip rectangle that
+  misses a child, the child moves, its picture stays where it was, and
+  nothing is left to paint for it.
+- Without that, a child stays. Under WS_CLIPCHILDREN it is cut out as a
+  sibling is, otherwise its picture scrolls with the rest.
 
 Two things are not as Microsoft's pages say: ScrollWindow with a NULL
 rectangle doesn't move the area that waits to be painted, except for a
@@ -137,6 +141,3 @@ these places:
 - ScrollDC to the left at 3 pixels to 2 units, without a rectangle: Windows
   gives a region from 159 to 161, though the client area is 160 pixels wide,
   and rust-dos one from 159 to 160.
-- ScrollWindow by 3 units at that scale, with a clip rectangle from unit 11:
-  on Windows the column at pixel 22 keeps its old colour, though it isn't in
-  the update region. rust-dos copies it.

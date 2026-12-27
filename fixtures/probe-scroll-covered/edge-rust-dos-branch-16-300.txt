@@ -667,6 +667,10 @@ the caret at 80 50; its old place clean 1, its new one 1
 answer 1, update region 1, its box 0 0 0 0
 messages none
 the caret at 60 50; its old place clean 1, its new one 1
+== caret: ScrollWindowEx with children, clip 150 110 10 10
+answer 1, update region 1, its box 0 0 0 0
+messages none
+the caret at 80 50; its old place clean 1, its new one 1
 == own DC, 3 pixels to 2 units: ScrollWindow by 20, 0
 answer 0, update region 2, its box 0 0 30 120
 messages none
@@ -938,11 +942,17 @@ colours change at 10 22 32 42 52 92 102 112 122 132 142 150
 == own DC, 3 to 2: ScrollWindow by -1, clip 11 0 100 80: 0, the child at 48, to paint 148 0 150 120
 colours change at 10 19 29 39 49 89 99 109 119 129 139 150
 == own DC, 3 to 2: ScrollWindow by 3, clip 11 0 100 80: 0, the child at 55, to paint 17 0 22 120
-colours change at 10 20 22 25 35 45 55 95 105 115 125 135 145 150
+colours change at 10 20 23 25 35 45 55 95 105 115 125 135 145 150
 == own DC, 3 to 2: ScrollWindow by -3, clip 11 0 100 80: 0, the child at 45, to paint 145 0 150 120
 colours change at 10 17 26 36 46 86 96 106 116 126 136 150
 == own DC, 3 to 2: ScrollWindow by -1, the left pixel off the screen: 0, the child at 48, to paint 159 0 160 120
 colours change at 9 19 29 39 49 89 99 109 119 129 139 149
+== own DC, MM_LOENGLISH: ScrollWindow by 0, -20, rectangle 20 -17 60 -42, rows 16 to 40: 0
+to paint from or to 16 35
+colours change at 10 20 30 35 40 50 59 60 70 80 90 100 110
+== own DC, MM_LOENGLISH: ScrollWindow by 0, -20, rectangle 20 -17 60 -42, rows 16 to 40, 20 to 30 invalid: 0
+to paint from or to 16 35 39 49
+colours change at 10 20 30 35 40 50 59 60 70 80 90 100 110
 == rectangle 0 0 40 120 that misses the child, SW_SCROLLCHILDREN
 answer 2, update region 2, its box 0 0 20 120
 the child, at 50 40 90 80, its update region 1, its box 0 0 0 0

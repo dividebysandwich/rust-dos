@@ -475,6 +475,33 @@ fn a_scaled_scroll_uncovers_the_pixels_of_its_distance() {
     assert_eq!(bits, 0b1111, "{bits:#06b}");
 }
 
+/// ScrollWindow by 20 units down where 100 units are 96 pixels, in a
+/// rectangle of rows 16 to 40, and rows 20 to 30 wait to be painted. The
+/// distance is 19 pixels, so rows 16 to 35 are uncovered, and 39 to 49 wait
+/// too.
+#[test]
+fn what_waits_scrolls_by_the_pixels_of_the_distance() {
+    const CS_OWNDC: u32 = 0x20;
+    let bits = run_class("band", CS_OWNDC, |g| {
+        g.call("ValidateRect", &[Var(TOP), N(0)]);
+        g.rect([0, 20, 200, 30]);
+        g.call("InvalidateRect", &[Var(TOP), At(RECT), N(0)]);
+        g.call("SetMapMode", &[Var(TOP_DC), N(8)]);
+        g.call("SetWindowExtEx", &[Var(TOP_DC), N(100), N(100), N(0)]);
+        g.call("SetViewportExtEx", &[Var(TOP_DC), N(96), N(-96), N(0)]);
+        g.rect([20, -17, 60, -42]);
+        let args = [Var(TOP), N(0), N(-20), At(RECT), N(0)];
+        g.call("ScrollWindow", &args);
+        g.call("CreateRectRgn", &[N(0), N(0), N(0), N(0)]);
+        g.keep(REGION);
+        g.call("GetUpdateRgn", &[Var(TOP), Var(REGION), N(0)]);
+        for (bit, y) in (0..).zip([34, 35, 38, 39, 48, 49, 59]) {
+            g.waits(bit, 30, y, matches!(y, 34 | 39 | 48));
+        }
+    });
+    assert_eq!(bits, 0x7F, "{bits:#09b}");
+}
+
 /// A rectangle that starts outside the client area moves the child there
 /// and uncovers where it gets to. Without a region or a rectangle to give,
 /// ScrollWindowEx answers with SIMPLEREGION for the two strips of a
