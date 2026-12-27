@@ -38,13 +38,7 @@ pub(super) fn free_library(cpu: &mut Cpu, handle: u16) -> Option<u32> {
 /// window goes with the module (`module::release`).
 fn destroy_next(cpu: &mut Cpu, handle: u16, left: &[u32], ctx: Context) -> Option<u32> {
     let me = user32::current_tid(cpu);
-    let mine = |hwnd: u32| {
-        cpu.bus
-            .win32
-            .user
-            .window(hwnd)
-            .is_some_and(|w| w.tid == me)
-    };
+    let mine = |hwnd: u32| cpu.bus.win32.user.window(hwnd).is_some_and(|w| w.tid == me);
     let Some(i) = left.iter().position(|&hwnd| mine(hwnd)) else {
         module::release(cpu, handle);
         return Some(1);
