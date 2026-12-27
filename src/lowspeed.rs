@@ -1,13 +1,10 @@
-//! The speed of a game that is late at the least speed of `auto`'s search:
-//! in a speed range, or where a frontend such as RetroArch asks for the
-//! frames.
+//! The speed of a game that is late at the minimum of its speed range.
 //!
-//! The search never goes under a least speed: 20,000 for a protected-mode
-//! program, and a range's minimum. On a slow device that can be too much:
-//! Realms of Chaos ran at 0.8 of real time at it on an RG35XX Pro. Where a
-//! game stays late there, this takes over from the search. It goes down to
-//! what the device holds, tries more once that keeps up, and hands back to the
-//! search once the least speed holds.
+//! The range's search never goes under it, and on a slow device that can be
+//! too much: Realms of Chaos ran at 0.8 of real time at 20,000 on an RG35XX
+//! Pro. Where a game stays late there, this takes over from the search. It
+//! goes down to what the device holds, tries more once that keeps up, and
+//! hands back to the search once the minimum holds.
 //!
 //! Only lateness says that it is too fast. How far down is what the host just
 //! ran, or its estimate where that is far less: Realms ran at 0.8 of real time

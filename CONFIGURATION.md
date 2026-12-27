@@ -2223,13 +2223,6 @@ order.
   the frame, so that its sound goes on. It goes no lower than 20000, or
   the number after `auto` if that is higher.
 
-  In RetroArch with the sound on, a protected-mode game that stays late at
-  its least speed for 2.5 seconds or more goes on below it, down to 3000 at
-  the lowest: fewer pictures in real time instead of slow motion. It tries
-  more after 2 seconds in time if the estimate of the computer allows that,
-  and otherwise after 10. If the lowest speed doesn't help either, the game
-  goes back up, and less is tried again ever more rarely.
-
   A range (`auto 10000-60000`) needs no search. The game runs at the
   higher speed. If the host falls behind there for half a second or more,
   it goes down, and up again in steps once the host has kept up for two
@@ -2245,10 +2238,11 @@ order.
 
   The lower speed is the least that the game plays comfortably at. Where the
   host can't hold it for 2.5 seconds of play, the speed goes below it, to
-  what the host holds, but no lower than plain `auto` goes. If the game is
-  as late at the lowest speed, it goes back up. From below it tries more in
-  steps, and the lower speed counts again once the host has held it for 10
-  seconds, or longer if that went wrong before. A game that runs badly even
+  what the host holds. The least is 20000 for a protected-mode game and 3000
+  for a real-mode one, and 3000 for both in RetroArch. If the game is as late
+  at the lowest speed, it goes back up. From below it tries more in steps,
+  and the lower speed counts again once the host has held it for 10 seconds,
+  or longer if that went wrong before. A game that runs badly even
   so gets a warning, once in a start: it draws under 15 pictures a second,
   and fewer than at the lower speed of the range, or stays more than a tenth
   behind real time. A start that begins below the lower speed, as the one
@@ -2279,11 +2273,11 @@ order.
   it counts only with the core option at its default, and the speed held
   isn't remembered.
 
-  The core knows that it is late from the time between RetroArch's frames,
-  while the sound is on. With the sound off, it goes by its estimate of the
-  computer alone, only goes below the lower speed if it did so in the start
-  before, and doesn't warn you. The one step down in the first 30 seconds of
-  play comes at plain `auto` too in the core.
+  In a range, the core knows that it is late from the time between
+  RetroArch's frames, while the sound is on. With the sound off, it goes by
+  its estimate of the computer alone, as plain `auto` always does there. It
+  then only goes below the lower speed if it did so in the start before, and
+  doesn't warn you.
 * `auto_fps` is the frame rate `cycles=auto` aims for: `auto`, the
   default, is the display's refresh rate (the 3dfx card's while it
   shows), and a number from 10 to 240 takes its place. A lower one, such
