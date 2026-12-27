@@ -1159,6 +1159,14 @@ impl VoodooGl {
                     self.limits.no_variants = true;
                     return false;
                 };
+                let pauses = matches!(place, Where::Between) && !variants::has_threads(gl);
+                if pauses && !saved.binaries() && self.glsl == Glsl::Gl150 {
+                    // Each run would wait for its programs again (macOS).
+                    // Graphics chips slow enough to gain from them mostly
+                    // have OpenGL ES.
+                    self.limits.no_variants = true;
+                    return true;
+                }
                 Some(saved)
             }
             None => None,

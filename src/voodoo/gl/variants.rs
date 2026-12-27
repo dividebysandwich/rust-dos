@@ -158,6 +158,16 @@ pub(super) fn text(glsl: Glsl, fetch: Fetch) -> String {
     format!("{preamble}{extension}{define}{TRIANGLE_VERT}{source}{TRIANGLE_ATTRIBUTES:?}")
 }
 
+/// Whether the driver compiles on threads of its own.
+pub(super) fn has_threads(gl: &glow::Context) -> bool {
+    let names = [
+        "GL_KHR_parallel_shader_compile",
+        "GL_ARB_parallel_shader_compile",
+    ];
+    let has = |name: &&str| gl.supported_extensions().contains(*name);
+    names.iter().any(has)
+}
+
 /// Have the driver compile the program for `key`.
 fn start(gl: &glow::Context, glsl: Glsl, key: &Key, fetch: Fetch) -> Result<Linking, String> {
     let (extension, define) = fetch.unwrap_or(("", ""));
@@ -311,11 +321,6 @@ impl Variants {
         place: Where,
         saved: Option<Saved>,
     ) -> Self {
-        let threads = [
-            "GL_KHR_parallel_shader_compile",
-            "GL_ARB_parallel_shader_compile",
-        ];
-        let has = |name: &&str| gl.supported_extensions().contains(*name);
         Self {
             glsl,
             fetch,
@@ -331,7 +336,7 @@ impl Variants {
             modes: Vec::new(),
             // A deterministic run doesn't depend on how long the driver
             // takes.
-            threads: threads.iter().any(has) && !crate::deterministic::active(),
+            threads: has_threads(gl) && !crate::deterministic::active(),
             linking: Vec::new(),
             had_one: false,
             waited: Duration::ZERO,
