@@ -591,7 +591,7 @@ fn main() -> Result<ExitCode, String> {
     // window and let go where the program's cursor leaves the screen.
     let mut auto_capture = rust_dos::mouse_capture::AutoCapture::default();
     let mut focused = true;
-    let mut priority = rust_dos::priority::HostPriority::new();
+    let mut priority = rust_dos::priority::HostPriority::default();
     // The button whose click captured the mouse, whose release the program
     // doesn't see either.
     let mut capturing_click: Option<MouseButton> = None;
@@ -3643,6 +3643,9 @@ fn main() -> Result<ExitCode, String> {
         pacer.wait_for_next_frame(waiting, |frame| dbg.wait_for_request(frame));
         cpu.bus.host_frames.lap(Phase::Wait);
     }
+    // Nobody plays any more, and finishing a recording or a print job can
+    // take long enough for the player to be in another program.
+    priority.set(false);
     // A game that still plays ends with the window.
     lookups.game_left(&mut host!());
     shut_down(

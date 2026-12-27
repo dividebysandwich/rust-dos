@@ -3032,9 +3032,11 @@ writes uses the new names. The `rust-dos run` option `--win32` is now
   its sound break up. Paused, in the background or minimised, with
   `--deterministic` and with a debug server, it runs at normal priority.
   `normal` always does, and `above` raises it whenever a program runs, in
-  the background too. A rust-dos that was started at another priority, as
-  with `start /low`, keeps that one. Other systems don't let a player's
-  program raise its priority, so there the setting does nothing.
+  the background too. The window on the desktop decides with a VR headset
+  as well, so `above` can be the better choice there. A priority that
+  rust-dos gets from outside, as with `start /low` or in the Task Manager,
+  stays. Other systems don't let a player's program raise its priority, so
+  there the setting does nothing.
 * `version_check` asks rust-dos.com at startup whether a newer version
   is out (`https://rust-dos.com/version.json`); one that is shows in a
   notification over the picture and in a line under the box above the

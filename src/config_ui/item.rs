@@ -540,7 +540,7 @@ impl Item {
             PadMenuHold => "Hold Select+Start for settings",
             PadKeyboardHold => "Hold Select+R for keyboard",
             PauseInSettings => "Pause in settings window",
-            Priority => "Priority over other programs",
+            Priority => "Priority on a busy PC",
             ShellSuggestions => "Shell suggestions",
             ShellColors => "Shell colors",
             SaveShellHistory => "Save shell history",

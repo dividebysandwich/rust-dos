@@ -87,32 +87,19 @@ impl Run {
 }
 
 /// The process's priority class, changed only when it has to be.
+#[derive(Debug, Default)]
 pub struct HostPriority {
-    /// Whether the process started at normal priority. One that a player
-    /// or a launcher started at another keeps that.
-    normal: bool,
+    /// Whether the last class set here is the one above normal.
     above: bool,
 }
 
-impl Default for HostPriority {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
 impl HostPriority {
-    pub fn new() -> Self {
-        Self {
-            normal: host::is_normal(),
-            above: false,
-        }
-    }
-
-    /// Run above normal priority, or at normal priority again. Programs
-    /// started from here run at normal priority either way: Windows hands
-    /// down only a class below that.
+    /// Run above normal priority, or at normal priority again. A class
+    /// that the process got from outside, from what started it or in the
+    /// Task Manager, stays. Programs started from here run at normal
+    /// priority either way: Windows hands down only a class below that.
     pub fn set(&mut self, above: bool) {
-        if self.normal && above != self.above && host::set(above) {
+        if above != self.above && host::change(self.above, above) {
             self.above = above;
         }
     }
@@ -125,29 +112,27 @@ mod host {
         SetPriorityClass,
     };
 
-    pub(super) fn is_normal() -> bool {
-        // SAFETY: the pseudo handle of this process is always valid.
-        unsafe { GetPriorityClass(GetCurrentProcess()) == NORMAL_PRIORITY_CLASS }
-    }
-
-    pub(super) fn set(above: bool) -> bool {
-        let class = if above {
+    fn class(above: bool) -> u32 {
+        if above {
             ABOVE_NORMAL_PRIORITY_CLASS
         } else {
             NORMAL_PRIORITY_CLASS
-        };
-        // SAFETY: as above.
-        unsafe { SetPriorityClass(GetCurrentProcess(), class) != 0 }
+        }
+    }
+
+    /// Change the class, if the process still has the one of `from`.
+    pub(super) fn change(from: bool, to: bool) -> bool {
+        // SAFETY: the pseudo handle of this process is always valid.
+        unsafe {
+            let process = GetCurrentProcess();
+            GetPriorityClass(process) == class(from) && SetPriorityClass(process, class(to)) != 0
+        }
     }
 }
 
 #[cfg(not(windows))]
 mod host {
-    pub(super) fn is_normal() -> bool {
-        false
-    }
-
-    pub(super) fn set(_above: bool) -> bool {
+    pub(super) fn change(_from: bool, _to: bool) -> bool {
         false
     }
 }
@@ -206,22 +191,26 @@ mod tests {
         assert!(!Priority::Normal.above(PLAYED));
     }
 
-    /// The class goes up and back down, and a program started meanwhile
-    /// has normal priority.
+    /// The class goes up and back down, a program started meanwhile has
+    /// normal priority, and a class set from outside stays. (One test, as
+    /// the class is the whole test process's.)
     #[cfg(windows)]
     #[test]
     fn the_process_goes_up_and_down_and_its_children_stay_normal() {
         use std::os::windows::io::AsRawHandle;
         use windows_sys::Win32::System::Threading::{
-            ABOVE_NORMAL_PRIORITY_CLASS, GetCurrentProcess, GetPriorityClass, NORMAL_PRIORITY_CLASS,
+            ABOVE_NORMAL_PRIORITY_CLASS, BELOW_NORMAL_PRIORITY_CLASS, GetCurrentProcess,
+            GetPriorityClass, NORMAL_PRIORITY_CLASS, SetPriorityClass,
         };
         // SAFETY: the handles are this process's and a live child's.
         let class = |handle| unsafe { GetPriorityClass(handle) };
         let own = || class(unsafe { GetCurrentProcess() });
-        let mut host = HostPriority::new();
-        if !host.normal {
+        // SAFETY: as above.
+        let give = |class| unsafe { SetPriorityClass(GetCurrentProcess(), class) };
+        if own() != NORMAL_PRIORITY_CLASS {
             return;
         }
+        let mut host = HostPriority::default();
         host.set(true);
         let raised = own();
         let mut child = std::process::Command::new("cmd")
@@ -234,8 +223,14 @@ mod tests {
         child.kill().unwrap();
         child.wait().unwrap();
         host.set(false);
+        let lowered = own();
+        give(BELOW_NORMAL_PRIORITY_CLASS);
+        host.set(true);
+        let given = own();
+        give(NORMAL_PRIORITY_CLASS);
         assert_eq!(raised, ABOVE_NORMAL_PRIORITY_CLASS);
         assert_eq!(handed_down, NORMAL_PRIORITY_CLASS);
-        assert_eq!(own(), NORMAL_PRIORITY_CLASS);
+        assert_eq!(lowered, NORMAL_PRIORITY_CLASS);
+        assert_eq!(given, BELOW_NORMAL_PRIORITY_CLASS);
     }
 }
