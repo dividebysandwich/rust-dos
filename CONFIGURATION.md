@@ -2226,14 +2226,15 @@ order.
   A range (`auto 10000-60000`) needs no search. The game runs at the
   higher speed. If the host falls behind there for half a second or more,
   it goes down, and up again in steps once the host has kept up for two
-  seconds or more. The speed stays in the range where plain `auto` would
-  use less, as in a menu, and where it would use more: `auto_fps`,
-  `auto_busy_os` and the `cpu` model's limits don't change it. The
-  recompiler's limit for real-mode programs does: they get no more than
-  200000, or the lower speed if that is higher (see `max` above for the
-  reason). Only a protected-mode program that reads 256 KB a second or more
-  from its drives and draws no frames gets all the host has, until the
-  reading ends or its next picture comes.
+  seconds or more. In the first 30 seconds of play, it goes down as soon as
+  the host is 50 ms behind, in one step to what the host seems to hold. The
+  speed stays in the range also where plain `auto` would use less, as in a
+  menu, and where it would use more: `auto_fps`, `auto_busy_os` and the
+  `cpu` model's limits don't change it. The recompiler's limit for real-mode
+  programs does: they get no more than 200000, or the lower speed if that is
+  higher (see `max` above for the reason). Only a protected-mode program
+  that reads 256 KB a second or more from its drives and draws no frames
+  gets all the host has, until the reading ends or its next picture comes.
 
   The lower speed is the least that the game plays comfortably at. Where the
   host can't hold it for 2.5 seconds of play, the speed goes below it, to

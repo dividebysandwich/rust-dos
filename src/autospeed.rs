@@ -669,6 +669,17 @@ const BADLY_AFTER: u32 = 20;
 const FEW_PICTURES: f64 = 15.0;
 /// So is a game that still runs slower than this in real time.
 const BEHIND: f64 = 0.9;
+/// The windows of play that count as the start of a game in a range: 30 s.
+/// Its menu is lighter than its play, and the range starts at its ideal, or
+/// at a remembered speed that the menu then lifts (`start_too_fast`).
+const STARTS: u32 = 60;
+/// The windows without play after which a program that shows none counts as
+/// started, too: two minutes.
+const NO_PLAY: u32 = 240;
+/// What a start that falls behind keeps of the host's estimate. Doom's on
+/// an RG35XX Pro read 56,000 to 57,000 as its first demo began, which the
+/// device then ran at 45,000 to 50,000.
+const START_KEEPS: f64 = 0.85;
 
 /// Instructions with no write to video memory that end a burst of them:
 /// more than an interrupt handler that runs in the middle of a copy takes.
@@ -2435,6 +2446,13 @@ pub struct AutoSpeed {
     pub(crate) played: Played,
     /// Whether the host holds the range's minimum.
     minimum: Minimum,
+    /// The windows of play since the game began in the range, up to
+    /// `STARTS`, and those without, up to `NO_PLAY`.
+    begun: (u32, u32),
+    /// When the last step of a start too fast ended, and the time lost by
+    /// the last frame.
+    start_cut: u64,
+    start_lost: u64,
     /// The pictures that the last frame left counted, of every kind.
     pictures: u64,
     /// When the last of them came, and whether that was within
@@ -2552,6 +2570,9 @@ impl AutoSpeed {
             play_limits: None,
             played: Played::default(),
             minimum: Minimum::default(),
+            begun: (0, 0),
+            start_cut: 0,
+            start_lost: 0,
             pictures: 0,
             drew_at: None,
             drawing: false,
@@ -3463,6 +3484,61 @@ impl AutoSpeed {
         self.fell_at = Some(self.fell_at.map_or(speed, |at| at.min(speed)));
     }
 
+    /// Whether a game in a range is at its start: `STARTS` of play haven't
+    /// gone by, nor the time after which there won't be any.
+    fn starts(&self) -> bool {
+        self.range.is_some() && self.begun.0 < STARTS && self.begun.1 < NO_PLAY
+    }
+
+    /// After a frame that ran, before `update`: at the start of a game in a
+    /// range, a host that is `MAX_LAG` behind goes down at once, to what
+    /// its estimate says less a margin. By steps, each after a measurement
+    /// behind, Doom's first scene lost up to 0.6 s on a handheld. The
+    /// estimate reads too low right after a load, so it goes no lower than
+    /// half, and from there up again as after any fall.
+    pub fn start_too_fast(&mut self, bus: &Bus, lag: Lag, host_max: u32) -> Option<u32> {
+        let dropped = lag.lost_ns > std::mem::replace(&mut self.start_lost, lag.lost_ns);
+        let range = self.range().filter(|_| self.starts() && self.working.is_none())?;
+        let now = bus.clock.now_ns();
+        let behind = lag.late > 0 && lag.behind_ns >= MAX_LAG_NS;
+        // The frames right after a step still catch up. A state loaded can
+        // take the clock back to before it.
+        let settles = now.checked_sub(self.start_cut).is_some_and(|since| since < SETTLE_NS);
+        if !(behind || dropped) || (settles && self.start_cut > 0) {
+            return None;
+        }
+        let current = bus.clock.cycles_per_ms();
+        let holds = (host_max as f64 * START_KEEPS) as u32;
+        let next = range.clamp(holds.max(current / 2));
+        if next as f64 > current as f64 / 1.01 {
+            return None;
+        }
+        self.start_over();
+        self.limits += u64::from(self.lagged.is_none());
+        let above = (next as f64 * FINE_STEP) as u32;
+        self.fell_at = Some(host_max.max(above).min(current));
+        self.lag_wait = self.lag_wait.max(RESUMED);
+        self.lagged = Some(Limit {
+            most: next,
+            left: self.lag_wait,
+            back: None,
+        });
+        self.tried = None;
+        self.calm = 0;
+        self.far_more = 0;
+        self.slow_host = Some(host_max);
+        (self.pace, self.behind, self.slipped) = (1.0, false, None);
+        self.start_cut = now;
+        self.settle_until = now + SETTLE_NS;
+        if trace() {
+            eprintln!(
+                "[auto] {current} -> {next}: the start is {:.1}ms behind (host {host_max})",
+                lag.behind_ns as f64 / 1e6
+            );
+        }
+        Some(next)
+    }
+
     /// After a frame that ran, before `update`, with what it showed of lag
     /// (`Backlog::frame`): a step up that the frames show the host doesn't
     /// keep up with (`TRY_BEHIND_NS`) ends, and this is the speed it asks
@@ -3972,6 +4048,17 @@ impl AutoSpeed {
             self.far_more = 0;
             self.slow_host = Some(slow.map_or(host_max, |h| h.min(host_max)));
         }
+        // At a game's start, a load or a silent screen says nothing of what
+        // the host holds in play: a remembered speed ended in them, and
+        // Quake II came to its demo at 92,000 on a handheld that holds
+        // 30,000.
+        let plays = m.io < LOADS && (m.fps.is_some() || self.drawing);
+        let tells = plays || !self.starts();
+        if plays {
+            self.begun.0 = (self.begun.0 + self.windows).min(STARTS);
+        } else {
+            self.begun.1 = (self.begun.1 + self.windows).min(NO_PLAY);
+        }
         // The limits end once the host has shown far more (`far_more`),
         // before a trial would: that ends them with `fell_at`.
         if let Some(Limit { most, .. }) = self.lagged {
@@ -3979,7 +4066,7 @@ impl AutoSpeed {
                 && self
                     .slow_host
                     .is_none_or(|h| host_max as f64 >= h as f64 * STALLED);
-            let more = !lagged && m.pace >= KEPT_UP && far;
+            let more = !lagged && m.pace >= KEPT_UP && far && tells;
             self.far_more = if more { self.far_more + 1 } else { 0 };
             if self.far_more >= JUDGED {
                 self.lagged = None;
@@ -4009,7 +4096,7 @@ impl AutoSpeed {
         let at_limit = self
             .lagged
             .is_some_and(|limit| c * 1.01 >= limit.most as f64);
-        if let (false, Some(limit), true) = (lagged, self.lagged, at_limit) {
+        if let (false, Some(limit), true) = (lagged, self.lagged, at_limit && tells) {
             let left = limit.left.saturating_sub(self.windows);
             if left > 0 {
                 self.lagged = Some(Limit { left, ..limit });
@@ -5161,6 +5248,98 @@ mod tests {
         assert!(run(&mut ranged(45_000, 200_000), 30_000, &|_| Some(38.0)).is_none());
         let badly = run(&mut ranged(45_000, 200_000), 14_000, &|_| Some(38.0)).unwrap();
         assert!(badly.pictures.is_none() && (0.6..0.8).contains(&badly.pace), "{badly:?}");
+    }
+
+    /// A game's first heavy scene on a host that is `behind_ms` more behind
+    /// with each frame at `speed`, with the `estimate`: the frames until it
+    /// goes down, and the speed it goes to.
+    fn first_scene(
+        auto: &mut AutoSpeed,
+        speed: u32,
+        estimate: u32,
+        behind_ms: u64,
+    ) -> Option<(u64, u32)> {
+        let mut cpu = crate::cpu::Cpu::new(std::path::PathBuf::from("."));
+        let bus = &mut cpu.bus;
+        bus.set_cycles_per_ms(speed);
+        (1..60).find_map(|frame| {
+            bus.clock.icount += 1000 * speed as u64 / 60;
+            let lag = unsorted((12 + frame * behind_ms) * 1_000_000, 0);
+            Some((frame, auto.start_too_fast(bus, lag, estimate)?))
+        })
+    }
+
+    /// Doom on the RG35XX Pro: 80,000 in its menu, and a scene of which the
+    /// device runs 48,000. One step takes it there, within 0.2 s.
+    #[test]
+    fn a_start_that_falls_behind_goes_down_in_one_step() {
+        let mut auto = ranged(20_000, 80_000);
+        let (frames, speed) = first_scene(&mut auto, 80_000, 56_500, 4).unwrap();
+        assert!(frames <= 12 && (45_000..=50_000).contains(&speed), "{frames} {speed}");
+        // It holds, though the next scene's estimate reads more.
+        let speeds = play(&mut auto, speed, plays, |_| 66_000, 7);
+        assert!(speeds.iter().all(|&s| s == speed), "{speeds:?}");
+        // On time, nothing happens.
+        assert_eq!(first_scene(&mut ranged(20_000, 80_000), 80_000, 56_500, 0), None);
+        // The range's minimum is the least here.
+        let start = first_scene(&mut ranged(45_000, 250_000), 60_000, 30_000, 4);
+        assert_eq!(start.unwrap().1, 45_000);
+        assert_eq!(first_scene(&mut ranged(45_000, 250_000), 45_000, 30_000, 4), None);
+    }
+
+    /// A fast computer that something holds up for a moment has an estimate
+    /// far over the range: it stays at the ideal.
+    #[test]
+    fn a_fast_computers_start_keeps_the_ideal() {
+        assert_eq!(first_scene(&mut ranged(20_000, 80_000), 80_000, 400_000, 20), None);
+        assert_eq!(first_scene(&mut ranged(20_000, 80_000), 80_000, 95_000, 20), None);
+    }
+
+    /// The estimate reads 14,000 right after a load, on a host that runs
+    /// 70,000: half the speed is the least, and it comes back up.
+    #[test]
+    fn an_estimate_far_too_low_costs_a_start_half_its_speed_at_most() {
+        let mut auto = ranged(20_000, 80_000);
+        let (_, speed) = first_scene(&mut auto, 80_000, 14_000, 4).unwrap();
+        assert_eq!(speed, 40_000);
+        let speeds = play(&mut auto, speed, plays, |_| 70_000, 60);
+        assert!(speeds[40..].iter().all(|&s| s >= 55_000), "{speeds:?}");
+    }
+
+    /// Only a start in a range, and not its loads.
+    #[test]
+    fn a_step_down_from_a_start_ends_with_it() {
+        let mut auto = AutoSpeed::new(3000, None);
+        assert_eq!(first_scene(&mut auto, 80_000, 40_000, 4), None);
+        let mut auto = ranged(20_000, 80_000);
+        auto.working = Some(80_000);
+        assert_eq!(first_scene(&mut auto, 80_000, 40_000, 4), None);
+        let mut auto = ranged(20_000, 80_000);
+        play(&mut auto, 80_000, plays, |_| 200_000, STARTS as usize);
+        assert_eq!(first_scene(&mut auto, 80_000, 40_000, 4), None);
+    }
+
+    /// Quake II's second start on an RG Vita Pro, which holds 30,000 of its
+    /// demo: menus and loads that the host runs far more of come first, and
+    /// the remembered speed is still there after them.
+    #[test]
+    fn a_remembered_speed_outlasts_the_loads_before_the_play() {
+        let mut auto = ranged(20_000, 250_000);
+        auto.start_from(30_000);
+        let load = |fps| Measurement { io: 4.0 * LOADS, ..plays(0).with_fps(fps) };
+        let silent = plays(0).with_fps(None);
+        let mut speed = 30_000;
+        for m in [silent, load(Some(12.0)), silent, load(None)] {
+            for _ in 0..8 {
+                speed = auto.decide(speed, &m, true, 125_000);
+            }
+        }
+        // The load's boost is over with its first picture.
+        speed = auto.work_return().unwrap_or(speed);
+        assert_eq!(auto.decide(speed, &plays(0), true, 60_000), 30_000);
+        // And it rises once the game plays.
+        let speeds = play(&mut auto, 30_000, plays, |_| 125_000, 30);
+        assert!(speeds[25..].iter().all(|&s| s > 60_000), "{speeds:?}");
     }
 
     /// A load has all the host has. The game after it doesn't, nor one
