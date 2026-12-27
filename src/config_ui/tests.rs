@@ -452,7 +452,7 @@ impl Host for FakeHost {
         self.to_name.extend_from_slice(keys);
     }
 
-    fn settings_chosen(&mut self, keys: &[crate::config::SettingKey]) {
+    fn settings_chosen(&mut self, keys: &[crate::config::SettingKey], _settings: &Settings) {
         self.chosen.extend_from_slice(keys);
     }
 

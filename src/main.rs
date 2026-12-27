@@ -297,11 +297,13 @@ fn main() -> Result<ExitCode, String> {
     // What the player lets Rust-DOS send by itself. A test's own almanac
     // is asked without a question that nobody would answer.
     let watched = main_almanac::watched(&args);
-    let own_file = config.source.is_some() && config.kept_to.is_none();
-    let folder = rust_dos::config::user_dir();
-    let mut consent = Consent::new(&mut settings, own_file, folder.as_deref(), watched);
-    if main_almanac::own_almanac() && !watched && !rust_dos::consent::shipped(&settings) {
-        settings.choose(&[("emulator", "almanac")]);
+    let uses_own = config.source.is_some() && !config.foreign;
+    let own_file = config::own_file(config::exe_dir().as_deref(), config::default_path())
+        .filter(|_| !args.no_config);
+    let asked = consent::asked_file();
+    let mut consent = Consent::new(&mut settings, own_file, uses_own, asked, watched);
+    if main_almanac::own_almanac() && !watched && !consent::shipped(&settings) {
+        consent.allow_lookups();
     }
     // Drive C: is checked before the window opens: one that isn't there
     // stops the start, told in a message box too where there is no
@@ -328,13 +330,22 @@ fn main() -> Result<ExitCode, String> {
     // Ask rust-dos.com whether there is a newer version while the window
     // opens, if the player agreed to that; not in runs whose screens must
     // come out the same, and never in a copy that a game's installer keeps
-    // at one version. The game's own profile can turn the check off too.
+    // at one version. The game's own profile can turn the check off too,
+    // also that of a game that waits for its drives to be allowed.
+    let turned_off = |(_, text, dir): &(games::GameEntry, String, PathBuf)| {
+        let _off = rust_dos::hostfs::keep_off_shares(&[dir]);
+        let own = config::parse(text, dir, None).version_check;
+        own.is_some_and(|setting| !setting.is_on())
+    };
+    let waiting_game = outside
+        .as_deref()
+        .and_then(|id| crate::config_file::find_game(config.source.as_deref(), id).ok());
     let checks = !args.deterministic
         && args.debug_server.is_none()
-        && !startup_game.as_ref().is_some_and(|(_, text, dir)| {
-            let own = config::parse(text, dir, None).version_check;
-            own.is_some_and(|setting| !setting.is_on())
-        });
+        && !startup_game
+            .as_ref()
+            .or(waiting_game.as_ref())
+            .is_some_and(turned_off);
     let mut update_check = (checks && consent.given(&settings, consent::Request::Versions))
         .then(rust_dos::version_check::Check::start);
     // Whether that is still to be asked.
@@ -581,7 +592,6 @@ fn main() -> Result<ExitCode, String> {
     let mut lookups = main_almanac::AutoApply::new();
     let mut look_up: Option<main_almanac::Launch> = None;
     let mut almanac_said: Option<config_ui::AlmanacAnswer> = None;
-    let mut consent_shown = false;
     // A game whose ways to start are to be offered (launch.rs).
     let mut choose: Option<String> = None;
     let mut disc_notices = rust_dos::disc_sets::Notices::default();
@@ -2952,8 +2962,8 @@ fn main() -> Result<ExitCode, String> {
         }
         // The player's answer to what Rust-DOS may send by itself, or the
         // window closed over the question.
-        if consent_shown && !ui.asks_consent() {
-            consent_shown = false;
+        if consent.asking && !ui.asks_consent() {
+            consent.asking = false;
             match consent.said.take().flatten() {
                 Some(answer) => {
                     if let Err(e) = host!().keep_consent(answer) {
@@ -2970,21 +2980,19 @@ fn main() -> Result<ExitCode, String> {
         // a game is to be looked up.
         let waits = lookups.waits_for_consent();
         if (ask_at_start || waits) && !ui.is_open() {
-            let plays = startup_game.is_some();
+            let plays = startup_game.is_some() || outside.is_some();
             let due = host!().consent_due(ask_at_start, plays, waits);
             ask_at_start = false;
             if let Some(question) = due {
                 toggle_ui!();
                 ui.show_consent(question);
-                consent_shown = true;
+                consent.asking = true;
             }
         }
         // A program or a game waiting for the almanac's settings, and a
         // program that played with them and has ended.
         let (window_open, asks) = (ui.is_open(), ui.asks_almanac_settings());
-        if !ui.asks_consent()
-            && let Some(notice) = lookups.step(&mut host!(), window_open, asks)
-        {
+        if let Some(notice) = lookups.step(&mut host!(), window_open, asks) {
             osd.show(notice);
         }
         if let Some(question) = lookups.question() {

@@ -29,7 +29,7 @@ pub(crate) struct Saved {
     pub(crate) known_good: Option<Option<(String, String)>>,
     /// The `[autoexec]` lines, whose MOUNTs aren't copied to `[drives]`.
     pub(crate) autoexec: Vec<String>,
-    /// They came with a game (`Config::foreign`).
+    /// They came with a game (`Config::kept_to`).
     pub(crate) foreign: bool,
     pub(crate) settings: Settings,
     pub(crate) drives: BTreeMap<u8, MountSpec>,
@@ -371,9 +371,10 @@ pub(crate) fn protect_own_files(used: Option<&std::path::Path>) {
 /// Keep the machine from changing the program, the user's own
 /// configuration files, the one used (`used`), and what beside them names
 /// folders or other computers: the game profiles, the installed games that
-/// are remembered, the save states, the fetched phone book and the prompt's
-/// history (own_files.rs). The per-user file is among them where one beside
-/// the program goes before it: another copy of rust-dos reads it.
+/// are remembered, the save states, the fetched phone book, the prompt's
+/// history and what the player lets go online (own_files.rs). The per-user
+/// file is among them where one beside the program goes before it: another
+/// copy of rust-dos reads it.
 pub(crate) fn keep_from_machine(used: Option<&std::path::Path>) {
     let own = config::own_file(config::exe_dir().as_deref(), config::default_path());
     let users = own.into_iter().chain(config::default_path());
@@ -397,6 +398,7 @@ pub(crate) fn keep_from_machine(used: Option<&std::path::Path>) {
     let states: Vec<PathBuf> = states.chain(downloads).collect();
     files.extend(rust_dos::serial::phonebook::cache_path());
     files.extend(rust_dos::cmdline::default_history_file());
+    files.extend(rust_dos::consent::asked_file());
     rust_dos::own_files::protect(&files, &records, &states);
 }
 
