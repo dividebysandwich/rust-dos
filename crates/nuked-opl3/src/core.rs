@@ -235,7 +235,8 @@ impl Slot {
                 } else if self.key != 0 && self.eg_rate_hi[0] != 0x0f {
                     let shift = self.eg_shift(ENV_ATTACK, clock);
                     if shift != 0 {
-                        self.eg_rout = (rout as i32 + (!(rout as i32) >> (4 - shift))) as u16 & 0x1ff;
+                        self.eg_rout =
+                            (rout as i32 + (!(rout as i32) >> (4 - shift))) as u16 & 0x1ff;
                     }
                 }
             }
@@ -378,7 +379,11 @@ struct MixList {
 
 impl Default for MixList {
     fn default() -> Self {
-        Self { outs: [[0; 72]; 4], len: [0; 4], still: None }
+        Self {
+            outs: [[0; 72]; 4],
+            len: [0; 4],
+            still: None,
+        }
     }
 }
 
@@ -608,6 +613,12 @@ impl Chip {
             buf2[idx] = samples[2];
             buf2[idx + 1] = samples[3];
         }
+    }
+
+    /// rust-dos: the slots left out until a register is written.
+    #[cfg(test)]
+    pub(crate) fn still(&self) -> u64 {
+        self.still
     }
 
     /// rust-dos: leave the channels whose bits are set out of the mix.
@@ -853,14 +864,18 @@ impl Chip {
     fn slot_still(&self, i: usize) -> bool {
         let s = &self.slots[i];
         let out = self.outputs[i * 2];
-        if s.pg_inc != 0 || s.reg_vib != 0 && s.pg_inc_vib != [0; 8] || s.prout != out {
+        // (Vibrato moves no phase that has no step: it depends on the
+        // frequency's upper bits.)
+        if s.pg_inc != 0 || s.prout != out {
             return false;
         }
-        let next_fb = if s.fb != 0 { out.wrapping_add(out) >> (0x09 - s.fb) } else { 0 };
+        let next_fb = if s.fb != 0 {
+            out.wrapping_add(out) >> (0x09 - s.fb)
+        } else {
+            0
+        };
         next_fb == self.outputs[i * 2 + 1]
-            && (s.mod_idx == 72
-                || s.mod_idx == i * 2 + 1
-                || self.still >> (s.mod_idx / 2) & 1 != 0)
+            && (s.mod_idx == 72 || s.mod_idx == i * 2 + 1 || self.still >> (s.mod_idx / 2) & 1 != 0)
     }
 
     /// One sample of slot `slot`: its feedback, envelope, phase and
@@ -872,8 +887,11 @@ impl Chip {
     fn process_slot(&mut self, slot: usize, clock: SlotClock) {
         let s = &mut self.slots[slot];
         let last = self.outputs[slot * 2];
-        self.outputs[slot * 2 + 1] =
-            if s.fb != 0 { s.prout.wrapping_add(last) >> (0x09 - s.fb) } else { 0 };
+        self.outputs[slot * 2 + 1] = if s.fb != 0 {
+            s.prout.wrapping_add(last) >> (0x09 - s.fb)
+        } else {
+            0
+        };
         s.prout = last;
 
         // Keyed off and at full attenuation: the slot stays so until it is
@@ -895,7 +913,11 @@ impl Chip {
         if reset {
             s.pg_phase = 0;
         }
-        let inc = if s.reg_vib != 0 { s.pg_inc_vib[clock.vibpos] } else { s.pg_inc };
+        let inc = if s.reg_vib != 0 {
+            s.pg_inc_vib[clock.vibpos]
+        } else {
+            s.pg_inc
+        };
         s.pg_phase = s.pg_phase.wrapping_add(inc);
         let (wf, mod_idx) = (s.reg_wf, s.mod_idx);
         let drum = self.rhy & 0x20 != 0 && matches!(slot, 13 | 16 | 17);
@@ -959,7 +981,9 @@ impl Chip {
     #[inline(always)]
     fn mix_side(&self, side: usize) -> i32 {
         let list = &self.mix_list.outs[side][..self.mix_list.len[side] as usize];
-        list.iter().map(|&out| self.outputs[out as usize] as i32).sum()
+        list.iter()
+            .map(|&out| self.outputs[out as usize] as i32)
+            .sum()
     }
 
     /// rust-dos: list the outputs each side of the mix adds up: those of the
@@ -1001,7 +1025,11 @@ impl Chip {
                 + self.outputs[channel.out[2]] as i32
                 + self.outputs[channel.out[3]] as i32;
             let accm = sum as i16;
-            let pan = if right { channel.rightpan } else { channel.leftpan };
+            let pan = if right {
+                channel.rightpan
+            } else {
+                channel.leftpan
+            };
             let main = ((accm as i32).wrapping_mul(pan) >> 16) as i16;
             let rear_mask = if right { channel.chd } else { channel.chc };
             mix[0] += main as i32;
