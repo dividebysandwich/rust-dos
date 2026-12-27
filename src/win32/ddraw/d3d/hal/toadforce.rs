@@ -272,20 +272,22 @@ mod told {
     /// longer has. Neither is saved: after a load there is none.
     #[derive(Clone, Debug, Default)]
     pub struct Told {
-        sent: Option<Sent>,
+        /// In a box, since each bind takes it out and puts it back, and
+        /// it has over 3 KB.
+        sent: Option<Box<Sent>>,
         kept: Option<Kept>,
     }
 
     impl Told {
         /// The card's state, to change and `put` back. None before the
         /// first draw and after a load.
-        pub(super) fn take(&mut self) -> Option<Sent> {
+        pub(super) fn take(&mut self) -> Option<Box<Sent>> {
             self.kept = None;
             self.sent.take()
         }
 
         /// The card has the state `sent`, as a bind left it if `kept`.
-        pub(super) fn put(&mut self, sent: Sent, kept: Option<Kept>) {
+        pub(super) fn put(&mut self, sent: Box<Sent>, kept: Option<Kept>) {
             self.sent = Some(sent);
             self.kept = kept;
         }
@@ -938,13 +940,13 @@ fn submit(cpu: &mut Cpu, words: &[u32]) {
 /// What the HAL knows the card to have, with the card at level 1: a
 /// card at another level, or one the HAL knows nothing of, starts from
 /// the level's defaults.
-fn sent(cpu: &mut Cpu) -> Sent {
+fn sent(cpu: &mut Cpu) -> Box<Sent> {
     let level = cpu.bus.toadforce.as_ref().map_or(0, |card| card.level());
     match hal(cpu).told.take() {
         Some(sent) if level == 1 => sent,
         _ => {
             cpu.bus.toadforce_register_write(regs::LEVEL, 1);
-            Sent::reset()
+            Box::new(Sent::reset())
         }
     }
 }
@@ -3061,7 +3063,7 @@ mod tests {
             palettes,
             card: Card::default(),
         };
-        h.told.put(Sent::reset(), Some(kept));
+        h.told.put(Box::new(Sent::reset()), Some(kept));
         used_again(&mut cpu);
         let used: Vec<(u32, u32)> = hal(&mut cpu)
             .textures

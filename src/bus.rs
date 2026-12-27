@@ -608,6 +608,18 @@ pub struct Bus {
     pub audio_hook: Option<AudioHook>,
 }
 
+/// Copy `from` to the slice `to` of the same length, where most copies are
+/// of a word or a dword: those have a length known to the compiler, so that
+/// they aren't calls of the C library's memcpy.
+#[inline(always)]
+fn copy_small(to: &mut [u8], from: &[u8]) {
+    match to.len() {
+        4 => to[..4].copy_from_slice(&from[..4]),
+        2 => to[..2].copy_from_slice(&from[..2]),
+        _ => to.copy_from_slice(from),
+    }
+}
+
 impl Bus {
     /// Whether the Tandy's and PCjr's sound chip is there: on those
     /// machines, or on any with `tandy=on`.
@@ -769,12 +781,7 @@ impl Bus {
     pub(crate) fn read_into(&self, addr: usize, data: &mut [u8]) {
         if self.is_plain_run(addr, data.len()) {
             let from = &self.ram[addr..addr + data.len()];
-            // Most reads are of one dword. With the length known, the
-            // copy isn't a call of the C library's memcpy.
-            match data.len() {
-                4 => data[..4].copy_from_slice(&from[..4]),
-                _ => data.copy_from_slice(from),
-            }
+            copy_small(data, from);
         } else {
             self.read_mapped(addr, data);
         }
@@ -1679,7 +1686,7 @@ impl Bus {
         // Where its host renderer has newer pixels, the card notes
         // these bytes as card memory's.
         self.toadforce_writing(offset, bytes.len());
-        self.vbe.vram[offset..offset + bytes.len()].copy_from_slice(bytes);
+        copy_small(&mut self.vbe.vram[offset..offset + bytes.len()], bytes);
         self.vram_written(offset, bytes.len());
     }
 
