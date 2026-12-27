@@ -210,6 +210,9 @@ pub struct Config {
     /// user's own, has to keep to, and with it the game profiles beside it
     /// (`games::keep_profiles_to`).
     pub kept_to: Option<PathBuf>,
+    /// `source` isn't the user's own file (`own_file`): one that `--config`
+    /// names, or that was found in the current folder.
+    pub foreign: bool,
     /// True if `source` was just created from the template.
     pub created: bool,
     /// The registry keys in the `.reg` file beside `source`, with the
@@ -924,6 +927,7 @@ pub fn load(
     config.warnings.extend(left_out.iter().map(|note| format!("{}: {note}", path.display())));
     config.left_out = left_out;
     config.kept_to = kept_to;
+    config.foreign = foreign;
     if foreign && own::given_host_access(&text) == Some(true) {
         let place = own.map_or("your own configuration file".to_string(), |own| own.display().to_string());
         config.warnings.push(format!("{}: hostaccess is read only from {place}", path.display()));

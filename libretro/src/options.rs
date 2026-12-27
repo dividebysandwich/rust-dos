@@ -3,10 +3,11 @@
 //! setting to rust-dos.conf (and its default), and the others go over it
 //! as lines of configuration text. The rest are the core's own.
 
-use std::cell::OnceCell;
+use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::ffi::{CString, c_char, c_void};
 use std::ptr;
+use std::rc::Rc;
 
 use crate::ffi::*;
 use rust_dos::config::Win32Locale;
@@ -253,6 +254,14 @@ fn definitions() -> Vec<Definition> {
             category: "advanced",
             target: config("emulator", "toadforce_identity"),
             values: toadforce_identities,
+        },
+        Definition {
+            key: "almanac",
+            desc: "Almanac lookups",
+            info: "Whether starting a game sends its program's name, size and checksums to almanac.rust-dos.com, to find settings and a gamepad mapping that players reported. Rust-DOS asks before it uses them. Left to rust-dos.conf, and with nothing there, the first game asks you.",
+            category: "system",
+            target: config("emulator", "almanac"),
+            values: configured(&[("ask", "On, asks before it changes settings"), ("off", "Off")]),
         },
         Definition {
             key: "cycles",
@@ -714,7 +723,23 @@ struct Declared {
 }
 
 thread_local! {
-    static DECLARED: OnceCell<Declared> = const { OnceCell::new() };
+    /// The options as they were handed over, by the OS images in them. The
+    /// core can stay in memory from one content to the next (almanac.rs),
+    /// and a frontend may still look at those it got before.
+    static DECLARED: RefCell<Vec<(Vec<String>, Rc<Declared>)>> = const { RefCell::new(Vec::new()) };
+}
+
+/// The options with the OS images that there are now.
+fn declared_now() -> Rc<Declared> {
+    let images = OS_IMAGES.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    DECLARED.with_borrow_mut(|all| {
+        if let Some((_, before)) = all.iter().find(|(with, _)| *with == images) {
+            return Rc::clone(before);
+        }
+        let new = Rc::new(declared());
+        all.push((images, Rc::clone(&new)));
+        new
+    })
 }
 
 fn declared() -> Declared {
@@ -802,32 +827,31 @@ pub fn declare(env: retro_environment_t) {
         }
         *OS_IMAGES.lock().unwrap_or_else(|e| e.into_inner()) = names;
     }
-    DECLARED.with(|cell| {
-        let declared = cell.get_or_init(declared);
-        let mut version = 0u32;
-        // SAFETY: the calls' data is what libretro.h says they take, and
-        // lives in `DECLARED` for as long as the thread does.
-        unsafe {
-            if !env(RETRO_ENVIRONMENT_GET_CORE_OPTIONS_VERSION, &mut version as *mut u32 as *mut c_void) {
-                version = 0;
-            }
-            if version >= 2 {
-                let options = retro_core_options_v2 {
-                    categories: declared.categories.as_ptr(),
-                    definitions: declared.definitions.as_ptr(),
-                };
-                // A frontend of version 2 takes the options whatever the
-                // call returns, which only says whether it shows the
-                // categories (libretro.h). The plain variables after them
-                // would replace them, and with them the old keys.
-                env(RETRO_ENVIRONMENT_SET_CORE_OPTIONS_V2, &options as *const _ as *mut c_void);
-                hide_old_keys(env);
-                declare_display(env);
-                return;
-            }
-            env(RETRO_ENVIRONMENT_SET_VARIABLES, declared.variables.as_ptr() as *mut c_void);
+    let declared = declared_now();
+    let mut version = 0u32;
+    let asked = &mut version as *mut u32 as *mut c_void;
+    // SAFETY: the calls' data is what libretro.h says they take, and lives
+    // in `DECLARED` for as long as the thread does.
+    unsafe {
+        if !env(RETRO_ENVIRONMENT_GET_CORE_OPTIONS_VERSION, asked) {
+            version = 0;
         }
-    });
+        if version >= 2 {
+            let options = retro_core_options_v2 {
+                categories: declared.categories.as_ptr(),
+                definitions: declared.definitions.as_ptr(),
+            };
+            // A frontend of version 2 takes the options whatever the call
+            // returns, which only says whether it shows the categories
+            // (libretro.h). The plain variables after them would replace
+            // them, and with them the old keys.
+            env(RETRO_ENVIRONMENT_SET_CORE_OPTIONS_V2, &options as *const _ as *mut c_void);
+            hide_old_keys(env);
+            declare_display(env);
+            return;
+        }
+        env(RETRO_ENVIRONMENT_SET_VARIABLES, declared.variables.as_ptr() as *mut c_void);
+    }
 }
 
 thread_local! {
@@ -1057,7 +1081,7 @@ fn get(env: retro_environment_t, key: &str) -> Option<String> {
 
 /// Set the option `key` (without the prefix) to `value` in the frontend,
 /// which saves it. False if the frontend can't (SET_VARIABLE).
-fn set(env: retro_environment_t, key: &str, value: &str) -> bool {
+pub fn set(env: retro_environment_t, key: &str, value: &str) -> bool {
     let key = CString::new(format!("{}{}", PREFIX, key)).unwrap();
     let value = CString::new(value).unwrap();
     let var = retro_variable { key: key.as_ptr(), value: value.as_ptr() };
@@ -1438,6 +1462,23 @@ mod tests {
         assert_eq!(frontend.values["rust_dos_windows_version"], "95");
         assert_eq!(frontend.values["rust_dos_win32_version"], "default");
         assert!(frontend.hidden.contains(&"rust_dos_win32_version".to_string()));
+    }
+
+    /// The core can stay in memory from one content to the next: Boot OS
+    /// has the images that are there as each is loaded.
+    #[test]
+    fn a_new_os_image_is_among_the_options_declared_next() {
+        let boot_os = |images: &[&str]| {
+            *OS_IMAGES.lock().unwrap() = images.iter().map(|i| i.to_string()).collect();
+            let declared = declared_now();
+            let text = |p| unsafe { std::ffi::CStr::from_ptr(p) }.to_string_lossy();
+            let mut options = declared.variables.iter().filter(|v| !v.key.is_null());
+            let option = options.find(|v| text(v.key) == "rust_dos_boot_os").unwrap();
+            text(option.value).into_owned()
+        };
+        assert!(!boot_os(&[]).contains("win98"));
+        assert!(boot_os(&["win98"]).ends_with("none|win98"));
+        assert!(!boot_os(&[]).contains("win98"));
     }
 
     #[test]

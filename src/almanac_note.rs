@@ -578,7 +578,7 @@ pub struct Answers {
 
 /// The answers in the file `file`, if it can be read.
 fn read_answers(file: &Path) -> Option<Vec<(String, Note)>> {
-    let text = std::fs::read_to_string(file).ok()?;
+    let text = crate::hostfs::read_to_string(file).ok()?;
     let notes = sections(&text).into_iter();
     let notes = notes.map(|(md5, lines)| (md5, Note::read(&lines)));
     Some(notes.collect())
@@ -634,7 +634,7 @@ impl Answers {
             }
         }
         if let Some(dir) = file.parent() {
-            std::fs::create_dir_all(dir).map_err(|e| format!("{}: {}", dir.display(), e))?;
+            crate::hostfs::create_dir_all(dir).map_err(|e| format!("{}: {}", dir.display(), e))?;
         }
         config::replace_file(file, text.as_bytes())
     }
@@ -746,6 +746,19 @@ mod tests {
             assert_eq!(almanac::taken_range(&kept), Some(range));
             assert!(!almanac::has_own_speed(&kept));
         }
+    }
+
+    /// The libretro core's folder can be the frontend's, which `std::fs`
+    /// can't open.
+    #[test]
+    fn answers_are_kept_in_the_frontends_folder() {
+        crate::hostfs::tests::mapped("almanac-answers");
+        let dir = Path::new("mem://rust-dos");
+        let (note, _, _) = noted();
+        let md5 = "0123456789abcdef0123456789abcdef";
+        Answers::open(Some(dir)).keep(md5, note.clone()).unwrap();
+        assert_eq!(Answers::open(Some(dir)).of(md5), note);
+        crate::hostfs::set_backend(None);
     }
 
     /// Writing the almanac's settings into a profile allows none of the

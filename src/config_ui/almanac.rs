@@ -21,7 +21,7 @@ use crate::almanac::{self, About, Candidate, Program, Rating, Reported, Subject}
 use std::sync::mpsc::{Receiver, TryRecvError};
 
 /// Whether this rust-dos asks the almanac.
-pub(super) const ASKS: bool = cfg!(all(feature = "sdl", not(target_arch = "wasm32")));
+pub(super) const ASKS: bool = cfg!(all(feature = "almanac", not(target_arch = "wasm32")));
 
 /// What a question to the almanac answered.
 enum Answer {
@@ -392,7 +392,7 @@ impl ConfigUi {
         self.settings = almanac::layer(&self.settings, &usable, self.home.as_deref());
         // For F2 to save them, also those the program started with.
         let named = almanac::keys_of(&usable);
-        host.settings_chosen(&named);
+        host.settings_chosen(&named, &self.settings);
         // One that was set already stays whose it was.
         let had = almanac::range_of(before.cycles);
         if let Some(range) = recommendation.range().filter(|&range| had != Some(range)) {

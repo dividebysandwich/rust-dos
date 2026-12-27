@@ -290,6 +290,19 @@ fn dlg_long(state: &State, hwnd: u32, at: i32) -> u32 {
     }
 }
 
+/// The dialog procedure of `hwnd`, 0 without one or for no dialog.
+pub(crate) fn procedure(state: &State, hwnd: u32) -> u32 {
+    if is_dialog(state, hwnd) {
+        dlg_long(state, hwnd, DWL_DLGPROC)
+    } else {
+        0
+    }
+}
+
+pub(crate) fn set_procedure(state: &mut State, hwnd: u32, proc: u32) {
+    set_dlg_long(state, hwnd, DWL_DLGPROC, proc);
+}
+
 fn set_dlg_long(state: &mut State, hwnd: u32, at: i32, value: u32) {
     let at = at as usize;
     if let Some(w) = state.window_mut(hwnd)

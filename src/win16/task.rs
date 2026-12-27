@@ -2018,6 +2018,15 @@ pub fn fault(cpu: &mut Cpu, vector: u8, error: Option<u32>, mut ctx: Context) {
         crate::win32::system::load_context(cpu, &ctx);
         return;
     }
+    if thunk::leave_wep(cpu) {
+        cpu.bus.log_string(&format!(
+            "[W16] A WEP ended: exception {:02X}h at {:04X}:{:04X}",
+            vector,
+            ctx.seg[Seg::CS as usize],
+            ctx.eip
+        ));
+        return;
+    }
     let name = super::current_task(cpu)
         .map(|t| cpu.bus.win32.win16.tasks[t].module)
         .and_then(|m| super::module_index(cpu, m))

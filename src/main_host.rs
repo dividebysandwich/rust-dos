@@ -18,6 +18,7 @@ use crate::mount::MountSpec;
 use crate::timer::{self, CpuSpeed};
 use crate::{capture, config, config_ui, disk, games, keyboard, video};
 use rust_dos::achievements::Achievements;
+use rust_dos::consent::{Answer, Consent, Question, Request};
 use rust_dos::games::{ActiveGame, GameEntry, NewGame};
 use rust_dos::hardware::Hardware;
 use rust_dos::savestate::{self, slots};
@@ -42,6 +43,8 @@ pub(crate) struct MainHost<'m, 'd> {
     /// answer about its settings (main_almanac.rs).
     pub(crate) look_up: &'m mut Option<Launch>,
     pub(crate) almanac_said: &'m mut Option<config_ui::AlmanacAnswer>,
+    /// What the player lets Rust-DOS send by itself.
+    pub(crate) consent: &'m mut Consent,
     pub(crate) autoinput: &'m mut Option<rust_dos::autoinput::AutoInput>,
     pub(crate) autoinput_fast: &'m mut bool,
     pub(crate) padmap: &'m mut Option<rust_dos::padmap::PadMapper>,
@@ -67,13 +70,6 @@ pub(crate) struct MainHost<'m, 'd> {
     /// (`hardware::restart_settings`).
     pub(crate) started: &'m Settings,
     pub(crate) disc_notices: &'m mut rust_dos::disc_sets::Notices,
-}
-
-/// Whether the configuration file `conf` has the settings that somebody
-/// validated (known_good.rs).
-fn is_known_good(conf: &std::path::Path) -> bool {
-    use rust_dos::known_good::{Check, check_file};
-    check_file(conf).is_some_and(|(meta, check)| meta.known_good && check == Check::Matches)
 }
 
 impl MainHost<'_, '_> {
@@ -165,14 +161,15 @@ impl MainHost<'_, '_> {
     /// Whether the game's settings are the ones somebody validated.
     pub(crate) fn has_known_good(&self, launch: &Launch) -> bool {
         let conf = launch.dir.join(format!("{}.conf", launch.id));
-        is_known_good(&conf)
+        rust_dos::known_good::validated(&conf)
     }
 
     /// Whether the settings in use are the configuration file's, which
     /// somebody validated.
     pub(crate) fn own_known_good(&self) -> bool {
         let changes = rust_dos::almanac_note::changes(&self.saved.settings, self.settings);
-        changes.is_empty() && self.saved.file.as_deref().is_some_and(is_known_good)
+        let file = self.saved.file.as_deref();
+        changes.is_empty() && file.is_some_and(rust_dos::known_good::validated)
     }
 
     /// Write what `with` changes over `own`, and the note of the almanac,
@@ -188,7 +185,6 @@ impl MainHost<'_, '_> {
         with: &Settings,
         note: &rust_dos::almanac_note::Note,
     ) -> Result<(), String> {
-        let home = rust_dos::hostdirs::home_dir();
         let path = launch.dir.join(format!("{}.conf", launch.id));
         let file = match std::fs::read_to_string(&path) {
             Ok(text) => {
@@ -197,8 +193,7 @@ impl MainHost<'_, '_> {
             }
             Err(e) => Err(format!("cannot read {}: {}", path.display(), e)),
         };
-        let text = config::update_profile(&launch.text, own, with, &[], home.as_deref());
-        launch.text = note.into_profile(&text);
+        launch.text = rust_dos::almanac_lookup::noted_profile(&launch.text, own, with, note);
         // A profile that is gone isn't made again.
         file?;
         config::replace_file(&path, launch.text.as_bytes())
@@ -208,33 +203,65 @@ impl MainHost<'_, '_> {
     /// one and doesn't only run its installer.
     pub(crate) fn name_program(&self, id: &str, program: &str) -> Result<(), String> {
         let (text, dir) = self.game_profile(id)?;
-        let mut note = rust_dos::almanac_note::Note::of_profile(&text);
-        let _off = rust_dos::hostfs::keep_off_shares(&[&dir]);
-        let named = config::parse(&text, &dir, None).launch.is_some()
-            || rust_dos::make_config::installer_only(&text).is_some();
-        if named || note.never || note.entry.is_some() || note.program.as_deref() == Some(program) {
+        let Some(text) = rust_dos::almanac_lookup::with_program(&text, &dir, program) else {
             return Ok(());
-        }
-        note.program = Some(program.to_string());
+        };
         let path = dir.join(format!("{}.conf", id));
-        config::replace_file(&path, note.into_profile(&text).as_bytes())
+        config::replace_file(&path, text.as_bytes())
     }
 
-    /// The player wants no game looked up any more: `almanac=off`, kept in
-    /// the configuration file.
-    pub(crate) fn turn_almanac_off(&mut self) -> Result<(), String> {
-        let off = |s: &mut Settings| {
-            s.almanac = rust_dos::almanac_note::Setting::Off;
-            // Off is the default in a distribution's build, and the
-            // player's own choice from here on.
-            s.choose(&[("emulator", "almanac")]);
+    /// Whether a game can be looked up in this run, if only after a
+    /// question. A game's profile can switch the lookup off, not on: that
+    /// the player agreed is in none of the settings (`Consent`).
+    pub(crate) fn may_look_up(&self) -> bool {
+        self.consent.given(self.settings, Request::Lookups) || self.lookup_open()
+    }
+
+    /// Whether the player has to be asked before a game is looked up.
+    pub(crate) fn lookup_open(&self) -> bool {
+        self.consent.open(&self.saved.settings, Request::Lookups)
+    }
+
+    /// What to ask the player before anything goes out: about the check
+    /// for a newer version as Rust-DOS starts (`versions`), and about
+    /// lookups with it, or once a game `waits` to be looked up. Not for a
+    /// game whose configuration somebody validated, which needs none.
+    pub(crate) fn consent_due(&self, versions: bool, plays: bool, waits: bool) -> Option<Question> {
+        let start = versions && self.consent.open(&self.saved.settings, Request::Versions);
+        if !start && !waits {
+            return None;
+        }
+        // The game that starts is in `look_up` if it is to be looked up.
+        let starts = match plays {
+            true => self.look_up.is_some(),
+            false => !self.own_known_good(),
         };
-        off(self.settings);
-        let before = self.saved.settings.clone();
-        off(&mut self.saved.settings);
-        let Some(path) = self.saved.file.clone() else { return Ok(()) };
-        let home = rust_dos::hostdirs::home_dir();
-        config::save(&path, &before, &self.saved.settings, &[], home.as_deref(), config::Saving::Changes)
+        let wanted = Question { versions: start, lookups: waits || starts };
+        let question = self.consent.question(&self.saved.settings, wanted);
+        (!question.is_empty()).then_some(question)
+    }
+
+    /// The player's `answer`, for this run and the later ones
+    /// (`Consent::keep`). The settings below a game that plays get it too:
+    /// they come back as it ends, and the next save would write them over
+    /// it, or the answer into the game's profile.
+    pub(crate) fn keep_consent(&mut self, answer: Answer) -> Result<(), String> {
+        answer.apply(self.settings);
+        answer.apply(&mut self.saved.settings);
+        if let Some(game) = self.game.as_mut() {
+            for settings in [&mut game.base, &mut game.below, &mut game.saved] {
+                answer.apply(settings);
+            }
+        }
+        self.consent.keep(answer)
+    }
+
+    /// The player wants no game looked up any more.
+    pub(crate) fn turn_almanac_off(&mut self) -> Result<(), String> {
+        self.keep_consent(Answer {
+            versions: None,
+            lookups: Some(false),
+        })
     }
 
     /// Launch the game `id` from its profile `text` in the folder `dir`:
@@ -1167,11 +1194,16 @@ impl Host for MainHost<'_, '_> {
             }
             return Ok(());
         }
-        save_config(self.cpu, self.saved, settings)
+        save_config(self.cpu, self.saved, settings)?;
+        self.consent.saved()
     }
 
     fn almanac_answer(&mut self, answer: config_ui::AlmanacAnswer) {
         *self.almanac_said = Some(answer);
+    }
+
+    fn consent_answer(&mut self, answer: Option<Answer>) {
+        self.consent.said = Some(answer);
     }
 
     fn name_in_profile(&mut self, keys: &[config::SettingKey]) {
@@ -1185,9 +1217,13 @@ impl Host for MainHost<'_, '_> {
         self.saved.fetched_range = Some((game, range));
     }
 
-    fn settings_chosen(&mut self, keys: &[config::SettingKey]) {
+    fn settings_chosen(&mut self, keys: &[config::SettingKey], settings: &Settings) {
         if let Some(run) = &mut self.saved.almanac {
             run.choose(keys);
+        }
+        // While a game plays, they are for its profile.
+        if self.game.is_none() {
+            self.consent.picked(keys, settings);
         }
     }
 
