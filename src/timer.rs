@@ -1197,7 +1197,7 @@ impl Pacer {
     }
 
     /// Change the speed, as from the settings window. The caller sets the
-    /// clock's rate (`CpuSpeed::initial_cycles`).
+    /// clock's rate (`CpuSpeed::switched_from`).
     pub fn set_speed(&mut self, speed: CpuSpeed) {
         if speed.is_auto() {
             let base = speed.initial_cycles();
