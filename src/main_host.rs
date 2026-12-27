@@ -852,7 +852,7 @@ impl MainHost<'_, '_> {
             match self.settings.cycles {
                 CpuSpeed::Fixed(n) => self.cpu.bus.set_cycles_per_ms(n),
                 CpuSpeed::Max => self.cpu.bus.set_cycles_per_ms(rate),
-                CpuSpeed::Auto(_) => {}
+                CpuSpeed::Auto(_) | CpuSpeed::Range(_) => {}
             }
         }
         // The state's time stamp counter goes on at this machine's speed.
@@ -943,7 +943,7 @@ impl Host for MainHost<'_, '_> {
         // game's profile, the window) ask for auto or max.
         let pinned;
         let new = match new.cycles {
-            CpuSpeed::Auto(_) | CpuSpeed::Max if self.deterministic.is_some() => {
+            CpuSpeed::Auto(_) | CpuSpeed::Range(_) | CpuSpeed::Max if self.deterministic.is_some() => {
                 pinned = Settings { cycles: CpuSpeed::Fixed(self.cpu.bus.clock.cycles_per_ms()), ..new.clone() };
                 &pinned
             }

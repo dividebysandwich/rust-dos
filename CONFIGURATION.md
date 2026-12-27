@@ -2139,6 +2139,10 @@ order.
   * `auto 10000` does the same with 10000 in place of 3000, the speed of a
     real-mode program with no frames to go by, which is also the least
     `auto` goes down to.
+  * `auto 10000-60000` is for a game whose speeds you know: the least at
+    which it is worth playing, and the one at which it runs as it should.
+    It runs at the higher one, or at the most your computer holds under
+    it (see "A range" below).
   * `max` runs everything as fast as the host keeps up with in real time.
     With `core=auto`, real-mode programs get no more than 200000: from
     about 330000, programs that time a delay loop, as those written in
@@ -2215,6 +2219,30 @@ order.
   short, the program runs at the speed the host manages for the rest of
   the frame, so that its sound goes on. It goes no lower than 20000, or
   the number after `auto` if that is higher.
+
+  A range (`auto 10000-60000`) needs no search. The game runs at the
+  higher speed. If the host falls behind there for half a second or more,
+  it goes down, and up again in steps once the host has kept up for two
+  seconds or more. The speed stays in the range also where plain `auto`
+  would use less, as in a menu, and where it would use more: `auto_fps`,
+  `auto_busy_os` and the `cpu` model's limits don't change it. The
+  recompiler's limit for real-mode programs does: they get no more than
+  200000, or the lower speed if that is higher (see `max` above for the
+  reason). Only a protected-mode program that reads 256 KB a second or more
+  from its drives and draws no frames gets all the host has, until the
+  reading ends or its next picture comes.
+
+  A host that can't hold the lower speed runs the game slower than real
+  time, as with `auto 10000`, and Rust-DOS says so once in each start of
+  the game.
+
+  For a game with a profile, Rust-DOS remembers the speed that the heavier
+  scenes ran at, and starts from it the next time. It is in the file
+  `held-speeds` in your Rust-DOS folder, and is measured again with another
+  version of Rust-DOS, `renderer`, graphics card, `cpu`, `core` or range.
+  It isn't a setting: a configuration with
+  [known-good settings](#known-good-settings) records and compares the
+  range alone. The RetroArch core and the browser version remember nothing.
 * `auto_fps` is the frame rate `cycles=auto` aims for: `auto`, the
   default, is the display's refresh rate (the 3dfx card's while it
   shows), and a number from 10 to 240 takes its place. A lower one, such

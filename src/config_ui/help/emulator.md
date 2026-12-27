@@ -13,6 +13,10 @@ How fast the emulated processor runs, in instructions per millisecond.
   to 200000 for DOS games that need no DOS extender.
   Games for DOS extenders (DOS/4GW) get all the speed there is. 
   Finding the speed takes a few seconds when a game starts.
+- **auto 10000-60000**, typed: a range, for a game whose speeds you
+  know. It runs at the higher speed, or at the most your computer holds
+  under it, and never below the lower one. DOS games that need no DOS
+  extender get no more than 200000 of it.
 - **max**: as fast as your computer allows. DOS games that need no DOS
   extender get no more than 200000, unless **CPU core** is **dynamic**:
   faster, some of them stop with "Runtime error 200".
