@@ -22,6 +22,7 @@ Take the file for your device from the
 | Device | File |
 |---|---|
 | Android | `-libretro-android-arm64-v8a.zip` |
+| Android, 32-bit | `-libretro-android-armeabi-v7a.zip` |
 | Linux with glibc 2.39 or newer, such as the RG Vita Pro's own system | `-libretro-linux-aarch64.zip` |
 | Linux with glibc 2.35 to 2.38, such as the RG35XX Pro's own system | `-libretro-linux-aarch64-compat.zip` |
 
@@ -50,8 +51,8 @@ menu's *PORTS* list starts a game with it:
    it.
 2. Save these lines as a text file in `Roms/PORTS`, with the game's name and
    the ending `.sh`, such as `Doom.sh`. Put the name of your zip after
-   `game=`. The lines must end as on Linux (LF), which Notepad++ and VS Code
-   can set.
+   `game=`: one without `$` or quotation marks. The lines must end as on
+   Linux (LF), which Notepad++ and VS Code can set.
 
    ```sh
    #!/bin/sh
@@ -59,7 +60,8 @@ menu's *PORTS* list starts a game with it:
    game="Doom.zip"
 
    folder="$(cd "$(dirname "$0")" && pwd)/rust-dos"
-   # That RetroArch needs the newer of the system's two SDL2 libraries.
+   # That RetroArch needs the newer of the system's two SDL2 libraries,
+   # the last one here.
    mkdir -p /tmp/rust-dos-lib
    for sdl in /usr/lib/aarch64-linux-gnu/libSDL2-2.0.so.0.*; do
      ln -sf "$sdl" /tmp/rust-dos-lib/libSDL2-2.0.so.0
@@ -75,16 +77,19 @@ menu's *PORTS* list starts a game with it:
 3. Restart the device: the menu reads its list only when it starts. The game
    is under *RA Game → PORTS*.
 
-For another game, copy the file under another name and change `game=`. These
-games have RetroArch settings of their own, in `rust-dos/retroarch.cfg`. If
-they are too quiet, look at the line `audio_volume` there.
+For another game, put its zip into `rust-dos` too, copy the start file under
+another name, change `game=`, and restart the device. These games have
+RetroArch settings of their own, in `rust-dos/retroarch.cfg`. If they are
+too quiet, look at the line `audio_volume` there.
 
 ## Add your games
 
 Put each game in a zip of its own. The first start makes a profile for it,
 which keeps the game's settings. What the game saves goes to RetroArch's
-saves folder, and the zip stays as it is. You can also load a game's `.exe`
-from a folder, but it has no settings of its own then.
+saves folder, and the zip stays as it is. Leave the zip in its place and
+with its name: a zip that was moved or renamed starts without its saves and
+settings. You can also load a game's `.exe` from a folder. It then saves
+into that folder, and has no settings of its own.
 
 * **To try a game,** choose the core with *Load Core*, then the zip with
   *Load Content*.
@@ -92,19 +97,30 @@ from a folder, but it has no settings of its own then.
   the folder with your zips and Rust-DOS as the core.
 
 The first game waits at a question: whether Rust-DOS may look games up in
-the [Almanac](#without-a-connection). Pick with the D-pad and A. B asks
-again another time, and the game starts.
+the [Almanac](#without-a-connection). The line is ticked, which means yes.
+For no, press A on it to take the tick away. Then go down to *Go on* and
+press A. With B the game starts, and you are asked again after RetroArch was
+restarted.
 
 If a zip has more than one program and Rust-DOS doesn't know which to start,
-you get the DOS prompt. Type the program's name with the
-[on-screen keyboard](#playing-with-the-buttons), or put a `rust-dos.conf`
-with the start command into the zip. [Game packages](../GAME-PACKAGES.md)
-shows how, also for games with a CD.
+you get the DOS prompt. Type the program's name with the [on-screen
+keyboard](#playing-with-the-buttons), or put a `rust-dos.conf` with the
+start command into the zip. [Game packages](../GAME-PACKAGES.md) shows how,
+also for games with a CD. Do it before you change the game's settings or
+buttons: with a new `rust-dos.conf`, the profile is made anew.
 
 Windows 95 and 98 games need no Windows: Rust-DOS has its own. Install the
-game with Rust-DOS on a PC, where a mouse and a keyboard are at hand, and
-make the zip from the finished folder.
-[builtin-windows.md](builtin-windows.md) has the steps.
+game with Rust-DOS on a PC, where a mouse and a keyboard are at hand, as
+[the
+tutorial](../TUTORIALS.md#a-windows-95-or-98-game-installed-from-its-cd-image)
+shows, but without the line `overlay=true`. For the handheld, zip what is in
+the folder that is the game's drive C:. That zip needs:
+
+* `REGISTRY.REG`, which Windows games keep their settings in. It is in that
+  folder.
+* A [`rust-dos.conf`](../GAME-PACKAGES.md) with the `[emulator]` lines of
+  the game's profile and, in `[autoexec]`, the commands that start the game.
+  Without it you get the DOS prompt.
 
 ## Which games fit your device
 
@@ -122,20 +138,25 @@ Carmageddon II draws about 6.
 
 ## Settings that matter
 
-Open RetroArch's *Quick Menu → Core Options*. Leave everything as it is until
-a game gives you a reason. A change counts for all games, unless you choose
-*Manage Core Options → Save Game Options* first.
+Open RetroArch's *Quick Menu → Core Options*. Leave everything as it is
+until a game gives you a reason. A change counts for all games, unless you
+choose *Manage Core Options → Save Game Options* first. If it does nothing
+in a game, that game has a setting of its own, from the Almanac or from the
+settings window. Change it there: press L3 and R3 together, and X to save.
 
 ### Speed
 
 **CPU speed** (*System*) decides how fast the emulated PC is.
 
-* **Auto** is the right start. It finds the speed that the game needs.
+* **Auto** is the right start. You have it until you change something: the
+  menu shows it as *rust-dos.conf's*. It finds the speed that the game
+  needs.
 * **A fixed number** helps if sound breaks up because the game asks for more
-  than the device has. Try 10000, then 5000. The game draws fewer pictures,
-  but it runs in time and sounds right. On the RG35XX Pro, Realms of Chaos
-  goes from about 90% of its speed to 99% at 6000. Too low a number makes a
-  3D game jerky: at 20000, Doom draws 12 pictures a second there.
+  than the device has. Try 10000, then 8000, then 5000. The game draws fewer
+  pictures, but it runs in time and sounds right. The settings window takes
+  any number: on the RG35XX Pro, Realms of Chaos goes from about 90% of its
+  speed to 99% at 6000. Too low a number makes a 3D game jerky: at 20000,
+  Doom draws 12 pictures a second there.
 
 If a game stays slow or its sound keeps breaking up, whatever you set, the
 device is too slow for it. Lower the details and the resolution in the
@@ -145,6 +166,10 @@ it](https://github.com/dividebysandwich/rust-dos/issues).
 
 ### Picture
 
+* **A 3D card:** a 3D game needs one in the emulated PC, which has none at
+  first. Turn on *3dfx Voodoo* for a DOS game with a 3dfx version, or choose
+  a card as *Display adapter* for a Windows game. [3dfx cards](3dfx.md) says
+  which. The options for a card show only while the PC has it.
 * **Video driver:** nothing to change, `vulkan` included. The graphics chip
   draws 3D games through OpenGL ES 3, and RetroArch switches to a driver
   that has it when such a game starts. If 3D games are much slower than you
@@ -163,8 +188,8 @@ it](https://github.com/dividebysandwich/rust-dos/issues).
   faster than 800x600. Text and small buttons are also easier to see and to
   hit.
 
-The first time that a 3D game shows something new, it can pause for a moment.
-The next start doesn't.
+The first time that a 3D game shows something new, it can pause for a
+moment. With a 3dfx card, the next start doesn't.
 
 ### Sound
 
@@ -199,8 +224,10 @@ buttons press keys:
 | L2, R2 | Tab, Backspace |
 
 When a game reads the joystick, the pad becomes the joystick, and Start and
-Select still are Enter and Esc. If the D-pad does nothing, choose *Quick Menu
-→ Controls → Port 1 Controls → Device Type → Gamepad as keyboard*.
+Select still are Enter and Esc. If the D-pad does nothing, choose *Quick
+Menu → Controls → Port 1 Controls → Device Type → Gamepad as keyboard*.
+RetroArch keeps that choice only if you save it: *Controls → Manage Remap
+Files → Save Game Remap File*.
 
 **A mapping of its own** suits a game that needs other keys. Press L3 and R3
 together to open the settings window, go to *Emulator → Map the gamepad's
@@ -209,14 +236,14 @@ mapping for this game. Some games come with one, or the
 [Almanac](#without-a-connection) offers it.
 
 **The action wheel** puts more keys on one button, such as a shooter's
-weapons. Give a button the action `wheel` and fill in the wheel's rows below.
-In the game, hold the button, point with the left stick, and let go.
-[Gamepad mappings](../CONFIGURATION.md#gamepad-mappings) has an example.
+weapons. Give a button the action *Action wheel* and fill in the wheel's
+rows below. In the game, hold the button, point with the left stick, and let
+go. [Gamepad mappings](../CONFIGURATION.md#gamepad-mappings) has an example.
 
-**The on-screen keyboard** types a name, a command or a rare key. Hold Select
-and R for a second to open it, and again to close it. The D-pad moves, A
-presses the key, Y is Space, X Backspace and Start Enter. R turns to the
-F keys.
+**The on-screen keyboard** types a name, a command or a rare key. Hold
+Select and R for a second to open it. B closes it. The D-pad moves, A
+presses the key, Y is Space, X Backspace and Start Enter. R turns to the F
+keys.
 
 **The mouse:** turn on the core option *Right stick moves the mouse*. R2 is
 then the left button and L2 the right one. *Mouse speed* makes it faster or
@@ -262,15 +289,18 @@ the core options, then turn it on.
 3. In the game, choose 640x480, so that units are large enough to hit.
 4. Select one unit with a tap, and several by dragging a box around them.
 5. Move the view with the D-pad, if the game scrolls with the arrow keys, or
-   drag on the small map. In games that scroll at the screen's edge, tap the
-   edge: the pointer stays there until you tap somewhere else.
+   drag on the small map. In games that scroll at the screen's edge, tap
+   just inside the edge of the picture: the pointer stays there until you
+   tap somewhere else. The tap clicks too, so deselect your units first if
+   the left button gives orders.
 6. For a hotkey, open the on-screen keyboard and tap the key, or put it on a
    button with a mapping.
 
 ## Saving and switching off
 
-* **The game's own saves** are written while the game saves. Once the game
-  goes on, you can switch the device off.
+* **The game's own saves** are written while the game saves. Then close the
+  game, or shut the device down from its menu. Cutting the power right after
+  a save can lose it.
 * **A system started from a disk image,** such as Windows 98, has to be shut
   down first, as on a real PC.
 * **Save states** (*Quick Menu → Save States*) keep the whole PC at that
@@ -280,7 +310,8 @@ the core options, then turn it on.
 
 The games' saves and profiles are in the folder `rust-dos` in RetroArch's
 saves folder, or in the core's own folder if RetroArch sorts saves by core.
-Back up that folder and the states.
+Back up that folder and the states. For a game that you load as an `.exe`,
+back up its own folder too.
 
 ## Without a connection
 
@@ -289,6 +320,7 @@ Everything works offline. The core sends nothing before it has asked you.
 The first game that it could look up brings a question: may Rust-DOS ask the
 [Almanac](https://almanac.rust-dos.com) for settings that other players
 reported? The window shows what would be sent. If you say yes, a game waits
-at most three seconds for the answer, and any button ends the wait. Without a
-connection it starts with your settings. The core option *Almanac lookups*
-changes your answer later.
+at most three seconds for the answer, and any button ends the wait. When the
+Almanac has something for the game, a second window shows it, and *Apply*
+keeps it for this game. Without a connection the game starts with your
+settings. The core option *Almanac lookups* changes your answer later.
