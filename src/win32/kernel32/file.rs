@@ -245,10 +245,10 @@ fn open_through_dos(
 
 /// Whether opening the file `name` with `access` and `disposition` fails
 /// with access denied whoever has it open: it would write to a read-only
-/// file or empty one. On a drive that can't be written every file counts
-/// as read-only (`DiskController::get_file_attribute`), but an open to
-/// read and write opens to read alone there (`open_or_create`), so only
-/// the sharing can refuse that one.
+/// file or empty one. On a host folder mounted read-only every file counts
+/// as read-only (`DiskController::get_file_attribute`), but an open to read
+/// and write opens to read alone there (`open_or_create`), so only the
+/// sharing can refuse that one.
 pub(super) fn write_refused(cpu: &Cpu, name: &str, access: u32, disposition: u32) -> bool {
     let empties = matches!(disposition, CREATE_ALWAYS | TRUNCATE_EXISTING);
     if access & GENERIC_WRITE == 0 && !empties {
@@ -1142,7 +1142,13 @@ pub(super) fn lopen(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// writing; attribute 1 makes it read-only.
 pub(super) fn lcreat(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let name = string_at(cpu, args[0])?;
+    let path = path::win32_path(cpu, &name);
+    let existed = cpu.bus.disk.is_file(&path);
     let handle = open_hfile(cpu, &name, 2, CREATE_ALWAYS);
+    if handle != HFILE_ERROR && existed {
+        // As CreateFileA does (fixtures/probe-temp-file-name).
+        set_error(cpu, ERROR_ALREADY_EXISTS);
+    }
     if handle != HFILE_ERROR && args[1] & 1 != 0 {
         let name = path::win32_path(cpu, &name);
         let _ = cpu.bus.disk.set_file_attribute(&name, 0x01);

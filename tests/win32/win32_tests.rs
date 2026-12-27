@@ -16336,11 +16336,12 @@ fn a_new_file_isnt_made_over_one_that_is_open() {
         "GetLastError",
         "SetFileAttributesA",
         "CopyFileA",
+        "CloseHandle",
     ];
     let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
-    // The directory, the prefix and the program's own file; at 40h the
-    // name GetTempFileNameA gives.
-    let (dir, prefix, own, temp) = (0, 8, 0x10, 0x40);
+    // The directory, the prefix and the program's own file; at 30h the
+    // last handle and at 40h the name GetTempFileNameA gives.
+    let (dir, prefix, own, last, temp) = (0, 8, 0x10, 0x30, 0x40);
     let mut data = vec![0; 0x200];
     put(&mut data, dir, b".\0");
     put(&mut data, prefix, b"pfx\0");
@@ -16381,6 +16382,7 @@ fn a_new_file_isnt_made_over_one_that_is_open() {
             open(a, temp, GENERIC_WRITE, 0, OPEN_EXISTING)?;
             a.cmp(eax, -1)?;
             a.je(failed)?;
+            a.mov(dword_ptr(l.at(last)), eax)?;
             a.inc(edi)?;
             a.set_label(&mut failed)?;
             a.dec(esi)?;
@@ -16393,10 +16395,13 @@ fn a_new_file_isnt_made_over_one_that_is_open() {
             // The running program's.
             fails(a, own, GENERIC_WRITE, CREATE_NEW, ERROR_FILE_EXISTS, 3)?;
             fails(a, own, GENERIC_READ, OPEN_EXISTING, ERROR_SHARING_VIOLATION, 4)?;
-            // An open file made read-only: no open can write to it,
+            // Read-only, and open for reading: no open can write to it,
             // whatever its sharing, and that comes first.
+            a.mov(esi, dword_ptr(l.at(last)))?;
+            call_with(a, f("CloseHandle"), &[Arg::Esi])?;
             let args = [at(temp), I(FILE_ATTRIBUTE_READONLY)];
             call_with(a, f("SetFileAttributesA"), &args)?;
+            open(a, temp, GENERIC_READ, 0, OPEN_EXISTING)?;
             fails(a, temp, GENERIC_WRITE, OPEN_EXISTING, ERROR_ACCESS_DENIED, 5)?;
             fails(a, temp, GENERIC_READ, OPEN_EXISTING, ERROR_SHARING_VIOLATION, 6)?;
             // Nor does CopyFileA copy onto it.
