@@ -51,17 +51,28 @@ pub fn screen_size(cpu: &Cpu) -> (i32, i32) {
     (w as i32, h as i32)
 }
 
-/// The modes EnumDisplaySettings lists and ChangeDisplaySettings sets,
-/// as width, height and bits a pixel. Like DirectDraw, they use the
-/// display driver's list. The desktop's own mode is one of these.
+/// The modes EnumDisplaySettings lists, as width, height and bits a
+/// pixel. Like DirectDraw, they use the display driver's list. The
+/// desktop's own mode is one of these. On a Voodoo3 they are DirectDraw's
+/// from 640x480 up without the 720 wide ones, as Windows 98 SE lists them
+/// (fixtures/probe-display-modes). It also lists 640x480 in 16 colours,
+/// which isn't here.
 pub fn display_modes(cpu: &Cpu) -> Vec<(u32, u32, u32)> {
+    if screen::is_voodoo3(cpu) {
+        let mut modes = screen::voodoo3_modes();
+        modes.retain(|&(w, h, _)| h >= 480 && w != 720);
+        return modes;
+    }
     screen::modes_at_sizes(cpu, &screen::DESKTOP_SIZES)
 }
 
 /// Whether ChangeDisplaySettings sets the mode `w` x `h` x `bpp`: one of
-/// `display_modes`.
+/// `display_modes`, or on a Voodoo3 any that its DirectDraw offers. On
+/// Windows 98 SE it set 320x240, 400x300 and 512x384 at 16 bits there,
+/// which EnumDisplaySettings doesn't list (fixtures/probe-display-modes).
 fn settable(cpu: &Cpu, mode: (u32, u32, u32)) -> bool {
     display_modes(cpu).contains(&mode)
+        || screen::is_voodoo3(cpu) && screen::voodoo3_modes().contains(&mode)
 }
 
 /// Set the desktop's display mode, as ChangeDisplaySettings does, for
@@ -978,6 +989,54 @@ mod tests {
         assert_eq!(ddraw::set_mode(&mut cpu, 1, mode.0, mode.1, mode.2), DD_OK);
         let scanout = screen::mode(&cpu).expect("a Voodoo3 mode");
         assert_eq!((scanout.width, scanout.height, scanout.bpp), mode);
+    }
+
+    /// A Voodoo3's DirectDraw lists and sets the driver's small modes.
+    /// Gunman Chronicles sets 400x300 at 16 bits for its software
+    /// renderer; refused, it drew in the corner of a 640x480 screen. The
+    /// driver has those sizes at 8 and 16 bits only. EnumDisplaySettings
+    /// doesn't list them, and ChangeDisplaySettings sets them.
+    #[test]
+    fn a_voodoo3_sets_its_drivers_small_modes() {
+        use crate::video::adapter::Adapter;
+        use crate::win32::ddraw::{DD_OK, DDERR_INVALIDMODE, display as ddraw};
+
+        let mut cpu = desktop_on(Adapter::Voodoo3);
+        for (w, h) in [(320, 240), (400, 300), (512, 384)] {
+            for bpp in [8, 16] {
+                let mode = (w, h, bpp);
+                assert!(ddraw::modes(&cpu).contains(&mode), "{mode:?} listed");
+                assert!(!display_modes(&cpu).contains(&mode), "{mode:?}");
+                assert_eq!(ddraw::set_mode(&mut cpu, 1, w, h, bpp), DD_OK);
+                let shown = screen::mode(&cpu).expect("a Voodoo3 mode");
+                assert_eq!((shown.width, shown.height, shown.bpp), mode);
+                assert_eq!(screen_size(&cpu), (w as i32, h as i32));
+            }
+            let refused = ddraw::set_mode(&mut cpu, 1, w, h, 32);
+            assert_eq!(refused, DDERR_INVALIDMODE, "{w}x{h}");
+        }
+
+        let mut cpu = desktop_on(Adapter::Voodoo3);
+        let changed = set_display_mode(&mut cpu, Some((400, 300, 16)));
+        assert_eq!(changed, DISP_CHANGE_SUCCESSFUL);
+        assert_eq!(screen_size(&cpu), (400, 300));
+        assert_eq!(set_display_mode(&mut cpu, None), DISP_CHANGE_SUCCESSFUL);
+    }
+
+    /// Every mode a Voodoo3 lists can be set: a program may take any.
+    #[test]
+    fn a_voodoo3_sets_every_mode_it_lists() {
+        use crate::video::adapter::Adapter;
+        use crate::win32::ddraw::{DD_OK, display as ddraw};
+
+        let mut cpu = desktop_on(Adapter::Voodoo3);
+        let modes = ddraw::modes(&cpu);
+        assert_eq!(modes.len(), 42);
+        for (w, h, bpp) in modes {
+            assert_eq!(ddraw::set_mode(&mut cpu, 1, w, h, bpp), DD_OK);
+            let shown = screen::mode(&cpu).expect("a Voodoo3 mode");
+            assert_eq!((shown.width, shown.height, shown.bpp), (w, h, bpp));
+        }
     }
 
     #[test]
