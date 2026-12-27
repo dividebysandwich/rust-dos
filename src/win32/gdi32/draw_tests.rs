@@ -3,6 +3,8 @@
 //! and how long one takes. And blits onto a DIB section in a Voodoo3's
 //! memory, as Adrenix draws its HUD through its back buffer's DC.
 
+use super::draw::{Source, Stretch};
+use super::surface::{Surface, default_masks};
 use super::*;
 use crate::config::DesktopDepth;
 use crate::video::adapter::Adapter;
@@ -2256,5 +2258,74 @@ fn failed_uploads_take_the_time_windows_took_to_refuse_them() {
             ns.abs_diff(measured) * 100 <= measured * 8,
             "{bpp} bits, compression {compression}, {bitmap_width} wide, from {start}, {lines} lines: {ns} ns, measured {measured}"
         );
+    }
+}
+
+/// A stretched SRCCOPY goes a row at a time where it can, and leaves the
+/// pixels that the loop for single pixels does. MERGECOPY with a white
+/// brush goes through that one, and gives the source's pixels too.
+#[test]
+fn a_stretched_copy_by_rows_leaves_the_same_pixels() {
+    const MERGECOPY: u32 = 0x00C0_00CA;
+    let (w, h) = (37, 23);
+    let source = |bpp: u32| {
+        let mut s = Surface::memory(w, h, bpp, Vec::new(), default_masks(bpp));
+        if bpp == 8 {
+            s.colors = game_colors();
+        }
+        // Without a 32-bit pixel's top byte, which the brush hasn't.
+        let mask = s.value_mask() & 0xFF_FFFF;
+        for y in 0..h {
+            for x in 0..w {
+                let v = ((x + y * w) as u32).wrapping_mul(0x9E37_79B1) >> 7;
+                s.put(x, y, v & mask);
+            }
+        }
+        Source {
+            surface: s,
+            bk_color: 0xFF_FFFF,
+            bk_through: None,
+            origin: (0, 0),
+            drawn: None,
+        }
+    };
+    // Larger, as a film full screen, smaller, one way each, mirrored, part
+    // of the source, past its edges and past the screen's.
+    let all = (0, 0, w, h);
+    let rects = [
+        ((0, 0, 640, 480), all),
+        ((10, 20, 10 + 2 * w, 20 + 2 * h), all),
+        ((100, 50, 115, 60), all),
+        ((200, 30, 300, 41), all),
+        ((300, 200, 311, 390), all),
+        ((420, 300, 320, 210), all),
+        ((500, 100, 400, 200), all),
+        ((450, 300, 550, 350), (5, 3, 20, 15)),
+        ((30, 300, 130, 360), (-6, -4, w + 9, h + 7)),
+        ((600, 440, 700, 520), all),
+        ((-50, -40, 60, 70), all),
+    ];
+    for depth in [
+        DesktopDepth::Palette,
+        DesktopDepth::HighColor,
+        DesktopDepth::TrueColor32,
+    ] {
+        for bpp in [8, 16, 24, 32] {
+            for how in [Stretch::Plain, Stretch::Gdi, Stretch::DrawDib] {
+                let pixels = [SRCCOPY, MERGECOPY].map(|rop| {
+                    let (mut cpu, screen) = machine(depth, &game_colors());
+                    // COLORONCOLOR, which merges no pixels.
+                    dc::set_stretch_blt_mode(&mut cpu, &[screen, 3]);
+                    dc::exclude_clip_rect(&mut cpu, &[screen, 220, 220, 240, 240]);
+                    for (to, from) in rects {
+                        let from = Some((source(bpp), from));
+                        assert!(draw::blit_with(&mut cpu, screen, to, from, rop, how));
+                    }
+                    screen_pixels(&mut cpu)
+                });
+                assert!(pixels[0].iter().any(|&b| b != pixels[0][0]));
+                assert!(pixels[0] == pixels[1], "{depth:?}, {bpp} bits");
+            }
+        }
     }
 }
