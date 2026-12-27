@@ -323,6 +323,28 @@ fn pieces(primitive: u32, n: usize, mut f: impl FnMut(Piece)) {
     }
 }
 
+/// Whether each triangle of `draw`, whose vertices are in `order`, has
+/// one colour at its corners in the program's own colours, which `word`
+/// reads: flat shading then looks as smooth shading does. A game that
+/// draws its walls flat gives them one colour. The specular colour's
+/// alpha is the fog, which is never flat (`gpu::Vertex::flat`).
+fn even(draw: &Draw, order: &[u32], word: impl Fn(usize, usize) -> u32) -> bool {
+    let of = |at: Option<u8>, i: u32| at.map_or(0, |at| word(i as usize, at as usize));
+    let same = |a: u32, b: u32| {
+        of(draw.fvf.diffuse, a) == of(draw.fvf.diffuse, b)
+            && (of(draw.fvf.specular, a) ^ of(draw.fvf.specular, b)) & 0xFF_FFFF == 0
+    };
+    match draw.primitive {
+        4 => order
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .all(|&[a, b, c]| same(a, b) && same(a, c)),
+        // The triangles of a strip or a fan share corners.
+        _ => order.iter().all(|&i| same(order[0], i)),
+    }
+}
+
 /// Queue the convex polygon of `corners`: a triangle, or what the
 /// planes left of one. `provoking` gives it its colours where it is
 /// flat-shaded. The corners are taken by reference or by value, so a
@@ -551,26 +573,14 @@ impl Renderer {
         } else {
             gpu.declines(&state)
         };
-        let hosted = attached && declined.is_none();
-        // A host that transforms takes the vertices of filled,
-        // smooth triangles as the program gave them: the card neither
-        // transforms them nor puts the triangles together, so it keeps
-        // those whose coordinates wrap towards a triangle's base
-        // vertex. The host is asked last, since it compiles a program
-        // for a state it hasn't seen.
+        // A host that transforms takes the vertices of filled triangles as
+        // the program gave them, smooth ones and flat ones whose corners
+        // have one colour (`even`): the card neither transforms them nor
+        // puts the triangles together, so it keeps those whose coordinates
+        // wrap towards a triangle's base vertex. The host is asked last,
+        // since it compiles a program for a state it hasn't seen.
         let shape = &state.shape;
         let plain = (4..=6).contains(&draw.primitive) && !matches!(shape.fill, 1 | 2);
-        if let Some(setup) = &geometry
-            && hosted
-            && plain
-            && !shape.flat
-            && state.wrap == [0; pipeline::SLOTS]
-            && setup.hostable()
-            && gpu.transforms(&state)
-            && let Some(transform) = setup.hosted()
-        {
-            return Ok(self.host_geometry(draw, state, transform, memory, gpu));
-        }
         // Word `i` of vertex `n`.
         let word = |n: usize, i: usize| match draw.vertices {
             Vertices::Inline(words) => words[n * draw.fvf.words + i],
@@ -579,6 +589,25 @@ impl Renderer {
                 u32::from_le_bytes(memory[at..at + 4].try_into().unwrap())
             }
         };
+        if let Some(setup) = &geometry
+            && attached
+            && declined.is_none()
+            && plain
+            && state.wrap == [0; pipeline::SLOTS]
+            && setup.hostable()
+            && (!shape.flat || !setup.lit() && even(draw, &self.order, word))
+            && gpu.transforms(&state)
+            && let Some(transform) = setup.hosted()
+        {
+            return Ok(self.host_geometry(draw, state, transform, memory, gpu));
+        }
+        // The host's program for vertices on the screen, which takes long
+        // to compile on some, isn't asked for by a state it transforms.
+        let declined = match declined {
+            None if attached && !gpu.draws(&state) => Some(Decline::ProgramFailed),
+            declined => declined,
+        };
+        let hosted = attached && declined.is_none();
         self.vertices.clear();
         self.lit.clear();
         match &geometry {

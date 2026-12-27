@@ -687,9 +687,10 @@ section covers names that section.
   lights, clips and culls every vertex on the emulator's thread, and so does
   the OpenGL renderer for the draws its vertex shader doesn't take ("The
   OpenGL renderer"): blended vertices, a back lit by itself, point sizes,
-  wrapped texture coordinates, clip planes of the program's, flat shading,
-  lines and points. A draw's setup (matrix products, lights in camera
-  space) is worked out again for every draw.
+  wrapped texture coordinates, clip planes of the program's, flat shading
+  with lighting or with several colours in a triangle, lines and points. A
+  draw's setup (matrix products, lights in camera space) is worked out
+  again for every draw.
 - **The software renderer** is several times slower than the OpenGL
   renderer in most games (Unreal's Direct3D intro: 20.7 frames a second
   against 53), and too slow for some at their usual resolutions ("The
@@ -973,10 +974,13 @@ draw them (see "Between the card and the host renderer").
   blend weights, with a back lit by itself (`TWO_SIDED_LIGHTING`), with
   point sizes or with clip planes of the program's
   (`geometry::Setup::hosted`), and wrapped coordinates (`WRAP0` to `WRAP7`),
-  flat shading, lines and points: for those the host gets screen vertices
-  after the card's transform, lighting, clipping and culling. It keeps no
-  copies of the vertex buffers in card memory. Where the software
-  renderer draws, the card transforms everything.
+  lines and points: for those the host gets screen vertices after the
+  card's transform, lighting, clipping and culling. It keeps flat triangles
+  too, unless they are unlit and each has one colour at its corners, where
+  flat shading looks as smooth shading does (`even` in
+  `src/toadforce/raster/mod.rs`). It keeps no copies of the vertex buffers
+  in card memory. Where the software renderer draws, the card transforms
+  everything.
 - **Textures** are host textures decoded once and kept by their
   description (format, size, levels and the offset of each image), with
   the write counters of the pages each image covers. A write to a page

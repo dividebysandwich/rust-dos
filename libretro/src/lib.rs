@@ -413,6 +413,13 @@ pub extern "C" fn retro_set_controller_port_device(port: u32, device: u32) {
     });
 }
 
+/// What a booted system still running wrote on the host folders it has as
+/// disks goes into them, but for deletions, which its caches may not have
+/// finished: the core lets go of those disks.
+fn keep_shared() {
+    with_core(|core| core.m.cpu.bus.sync_shared(None));
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn retro_reset() {
     // A power cycle: the machine as the content started it.
@@ -421,6 +428,7 @@ pub extern "C" fn retro_reset() {
 
 /// Set the machine up again for the content it has.
 fn start_again(cb: &Callbacks) {
+    keep_shared();
     let Some((content, held)) = with_core(|core| {
         core.make_way();
         (core.content.clone(), core.held())
@@ -644,6 +652,7 @@ pub extern "C" fn retro_load_game_special(_type: u32, _info: *const retro_game_i
 
 #[unsafe(no_mangle)]
 pub extern "C" fn retro_unload_game() {
+    keep_shared();
     with_core(|core| {
         if let Some(game) = &core.m.game {
             core.m.name_program(&game.id);

@@ -1528,7 +1528,8 @@ impl Core {
         // RetroArch on Android and iOS reports no press for a finger on the
         // border around the picture, but counts it.
         let fingers = cb.input(0, RETRO_DEVICE_POINTER, 0, RETRO_DEVICE_ID_POINTER_COUNT);
-        let slid_in = std::mem::replace(&mut self.fingers, fingers) > 0;
+        let fingers_before = std::mem::replace(&mut self.fingers, fingers);
+        let slid_in = fingers_before > 0;
         let mut on_osk = false;
         if self.osk.is_open() || self.osk_click {
             let (w, h) = (self.screen.width as i32, self.screen.height as i32);
@@ -1561,8 +1562,22 @@ impl Core {
                 )
             });
             let second = cb.input(0, RETRO_DEVICE_POINTER, 1, RETRO_DEVICE_ID_POINTER_PRESSED);
-            let fingers = (touched && !self.osk_click, second != 0);
-            buttons = self.touch.poll(&mut self.m.cpu.bus, &self.screen, began, fingers);
+            let second = second != 0;
+            let pressed = (touched && !self.osk_click, second);
+            let place = |index| {
+                let at = |id| cb.input(0, RETRO_DEVICE_POINTER, index, id) as i32;
+                (at(RETRO_DEVICE_ID_POINTER_X), at(RETRO_DEVICE_ID_POINTER_Y))
+            };
+            // A finger that is counted but not pressed is on the border: a
+            // drag that leaves the picture hasn't ended.
+            let first = touched || fingers > second as i16;
+            self.touch.places = [
+                (first && !self.osk_click).then(|| place(0)),
+                (second || fingers > 1).then(|| place(1)),
+            ];
+            self.touch.fewer = fingers < fingers_before;
+            self.touch.hold_right = self.m.options.touch_hold_right();
+            buttons = self.touch.poll(&mut self.m.cpu.bus, &self.screen, began, pressed);
         } else {
             self.touch = Touch::default();
         }
@@ -1674,10 +1689,20 @@ const MAX_TAPS: usize = 4;
 /// for a double-click only within 2 pixels, closer than a finger lands.
 const DOUBLE_TAP_FRAMES: u8 = 18;
 const DOUBLE_TAP_DISTANCE: i32 = 65534 / 40;
+/// A finger drags once it is further than this from where it came down,
+/// across or down. The core can't tell how large the screen is, only where
+/// in the picture the finger is. On a 5.5-inch screen, a fortieth of a 4:3
+/// picture is 2.3 mm across and 1.7 mm down: more than the 1.3 mm (8 dp)
+/// that Android lets a tap slip, and little for a selection box.
+const DRAG_DISTANCE: i32 = 65534 / 40;
+/// The frames (500 ms) after which a finger that stays where it is clicks
+/// right, where the player chose that for a long press.
+const LONG_PRESS_FRAMES: u8 = 30;
 
 /// Direct touch: the pointer goes where a finger comes down, and the
 /// button is pressed in a later frame, as programs that act on a button
-/// only after they have seen the pointer over it need.
+/// only after they have seen the pointer over it need. A finger that moves
+/// takes the pointer along with the left button down.
 ///
 /// What the fingers do (`follow`) is kept apart from what the mouse does
 /// for it (`play`): a tap can be over before its button goes down, or
@@ -1689,12 +1714,28 @@ struct Touch {
     taps: VecDeque<Tap>,
     /// Where the last tap began, and how many frames ago.
     last: Option<((i32, i32), u8)>,
+    /// Where the first and the second finger are in this frame, if they are
+    /// on the screen: in the picture or on the border around it.
+    places: [Option<(i32, i32)>; 2],
+    /// `places` in the last frame.
+    before: [Option<(i32, i32)>; 2],
+    /// The frontend counts fewer fingers than in the last frame.
+    fewer: bool,
+    /// A long press clicks right. Otherwise it holds the left button.
+    hold_right: bool,
 }
 
 #[derive(Default)]
 struct Tap {
-    /// Where the first finger came down, as the frontend gives it.
+    /// Where it clicks, as the frontend gives it: where the first finger
+    /// came down, or the place of the tap before for a double tap.
     at: (i32, i32),
+    /// Where the first finger came down.
+    down: (i32, i32),
+    /// Where it has dragged to, once it has moved far enough.
+    to: Option<(i32, i32)>,
+    /// The place of a drag that the pointer is at, and for how many frames.
+    dragged: Option<((i32, i32), u8)>,
     /// The frames since then, counted until `button` is known.
     age: u8,
     /// The button it presses, once the fingers have shown which.
@@ -1710,7 +1751,7 @@ struct Tap {
 impl Touch {
     /// The buttons to hold this frame. `began` is where the first finger
     /// came down in this frame, if it did, and `fingers` whether the
-    /// first and the second are down.
+    /// first and the second are down in the picture.
     fn poll(
         &mut self,
         bus: &mut rust_dos::bus::Bus,
@@ -1725,6 +1766,17 @@ impl Touch {
     /// The fingers: a new tap, or how the last one goes on. A finger that
     /// starts no tap is ignored until it lifts.
     fn follow(&mut self, began: Option<(i32, i32)>, (first, second): (bool, bool)) {
+        // Once the first of several fingers lifts, the frontend can give the
+        // second as the first: it is where the second was.
+        let before = std::mem::replace(&mut self.before, self.places);
+        let replaced = match (before, self.places) {
+            ([Some(one), Some(other)], [Some(finger), next]) if next.is_none() || self.fewer => {
+                apart(finger, other) < apart(finger, one)
+            }
+            _ => false,
+        };
+        // Whether the finger that began the last tap is on the screen.
+        let stays = (first || self.places[0].is_some()) && !replaced;
         if let Some((_, age)) = &mut self.last {
             *age = age.saturating_add(1);
         }
@@ -1732,6 +1784,7 @@ impl Touch {
             && self.taps.back().is_none_or(|tap| tap.lifted)
             && self.taps.len() < MAX_TAPS
         {
+            let down = at;
             let at = match self.last {
                 Some((last, age)) if age <= DOUBLE_TAP_FRAMES && is_double_tap(last, at) => last,
                 _ => at,
@@ -1739,28 +1792,44 @@ impl Touch {
             self.last = Some((at, 0));
             self.taps.push_back(Tap {
                 at,
+                down,
                 ..Tap::default()
             });
         }
         let Some(tap) = self.taps.back_mut().filter(|tap| !tap.lifted) else {
             return;
         };
+        if stays && let Some(finger) = self.places[0] {
+            tap.drag(finger);
+        }
         if tap.button.is_none() {
             // The second finger first: a quick tap's can come down in the
             // frame the first one lifts in.
             if second {
                 tap.button = Some(BUTTON_RIGHT);
-            } else if !first || tap.age > SECOND_FINGER_FRAMES {
+            } else if !stays {
+                tap.button = Some(BUTTON_LEFT);
+            } else if self.hold_right && tap.to.is_none() {
+                if tap.age > LONG_PRESS_FRAMES {
+                    tap.button = Some(BUTTON_RIGHT);
+                }
+            } else if tap.age > SECOND_FINGER_FRAMES {
                 tap.button = Some(BUTTON_LEFT);
             }
             tap.age += 1;
         }
-        tap.lifted = !(first || second);
+        tap.lifted = match tap.button {
+            Some(BUTTON_RIGHT) => !(first || second),
+            // The left button is the first finger's alone.
+            _ => !stays,
+        };
     }
 
     /// The mouse for the first tap: the pointer goes there, in a later
     /// frame the button goes down, and up again for a frame before the
-    /// next tap.
+    /// next tap. A drag leaves the pointer where the button went down for
+    /// `PRESS_FRAMES`, then follows the finger, and holds the button for as
+    /// long at its end: a program that looks once a tick sees both places.
     fn play(&mut self, bus: &mut rust_dos::bus::Bus, frame: &Frame) -> u8 {
         let Some(tap) = self.taps.front_mut() else {
             return 0;
@@ -1775,13 +1844,53 @@ impl Touch {
         let Some(button) = tap.button else {
             return 0;
         };
-        if tap.lifted && tap.held >= PRESS_FRAMES {
+        let to = tap.to.filter(|_| button == BUTTON_LEFT);
+        let shown = match (to, tap.dragged) {
+            (None, _) => true,
+            (Some(to), Some((place, frames))) => place == to && frames >= PRESS_FRAMES,
+            (Some(_), None) => false,
+        };
+        if tap.lifted && tap.held >= PRESS_FRAMES && shown {
             self.taps.pop_front();
             return 0;
+        }
+        if let Some(to) = to
+            && tap.held >= PRESS_FRAMES
+        {
+            if let Some((_, frames)) = tap.dragged.filter(|&(place, _)| place == to) {
+                tap.dragged = Some((to, frames.saturating_add(1)));
+            } else if drag_pointer(bus, frame, to) || tap.lifted {
+                // Where another button keeps the pointer from moving, it
+                // catches up once that is up, unless the finger has lifted.
+                tap.dragged = Some((to, 1));
+            }
         }
         tap.held = tap.held.saturating_add(1);
         button
     }
+}
+
+impl Tap {
+    /// The first finger is at `finger`. Off the picture, it is at the edge
+    /// that it was nearest to.
+    fn drag(&mut self, finger: (i32, i32)) {
+        let last = self.to.unwrap_or(self.down);
+        let inside = |v: i32, last: i32| match v {
+            POINTER_OUTSIDE if last < 0 => -32767,
+            POINTER_OUTSIDE => 32767,
+            v => v,
+        };
+        let finger = (inside(finger.0, last.0), inside(finger.1, last.1));
+        let far = |a: i32, b: i32| (a - b).abs() > DRAG_DISTANCE;
+        if self.to.is_some() || far(finger.0, self.down.0) || far(finger.1, self.down.1) {
+            self.to = Some(finger);
+        }
+    }
+}
+
+/// How far `a` is from `b`, across or down, whichever is more.
+fn apart(a: (i32, i32), b: (i32, i32)) -> i32 {
+    (a.0 - b.0).abs().max((a.1 - b.1).abs())
 }
 
 /// Whether a tap at `at` is near enough to one at `last`, both inside the
@@ -1795,7 +1904,17 @@ fn is_double_tap(last: (i32, i32), at: (i32, i32)) -> bool {
 /// outside the picture or something else, such as a gamepad's mapping,
 /// holds a mouse button, which would then drag.
 fn move_pointer(bus: &mut rust_dos::bus::Bus, frame: &Frame, at: (i32, i32)) -> bool {
-    let Some(pixel) = touch_position(frame, at).filter(|_| bus.mouse.buttons == 0) else {
+    bus.mouse.buttons == 0 && put_pointer(bus, frame, at)
+}
+
+/// Put the pointer where the frontend says a finger that drags is, unless
+/// something else holds a button besides the finger's left one.
+fn drag_pointer(bus: &mut rust_dos::bus::Bus, frame: &Frame, at: (i32, i32)) -> bool {
+    bus.mouse.buttons & !BUTTON_LEFT == 0 && put_pointer(bus, frame, at)
+}
+
+fn put_pointer(bus: &mut rust_dos::bus::Bus, frame: &Frame, at: (i32, i32)) -> bool {
+    let Some(pixel) = touch_position(frame, at) else {
         return false;
     };
     let size = (frame.width, frame.height);
@@ -1847,7 +1966,7 @@ mod tests {
     }
 
     #[test]
-    fn touch_does_not_drag_or_pick_up_a_contact_from_outside() {
+    fn a_long_press_holds_left_and_a_contact_from_outside_does_nothing() {
         let (mut cpu, frame) = machine();
         let bus = &mut cpu.bus;
         let mut touch = Touch::default();
@@ -1930,6 +2049,170 @@ mod tests {
             }
             assert_eq!(touch.poll(bus, &frame, None, UP), 0);
         }
+    }
+
+    /// The frames of `path`, a finger's place in each, then of a finger
+    /// that is up: the buttons and the pointer of every frame.
+    fn drag(touch: &mut Touch, path: &[(i32, i32)], after: usize) -> Vec<(u8, i32, i32)> {
+        let (mut cpu, frame) = machine();
+        let bus = &mut cpu.bus;
+        let places = path.iter().map(|&at| Some(at)).chain(vec![None; after]);
+        let mut seen = Vec::new();
+        for (i, at) in places.enumerate() {
+            touch.places = [at, None];
+            let began = at.filter(|_| i == 0);
+            let buttons = touch.poll(bus, &frame, began, (at.is_some(), false));
+            seen.push((buttons, bus.mouse.x, bus.mouse.y));
+        }
+        seen
+    }
+
+    /// The button goes down where the finger did, stays there long enough
+    /// to be seen, follows it, and comes up where it lifted. A finger too
+    /// quick for that is played to its end all the same.
+    #[test]
+    fn a_finger_that_moves_drags_from_where_it_came_down() {
+        let slow: Vec<_> = (0..40).map(|i| ((i * 800).min(24000), 0)).collect();
+        let quick = [(0, 0), (12000, 0), (24000, 0)];
+        for path in [&slow[..], &quick[..]] {
+            let seen = drag(&mut Touch::default(), path, 20);
+            let pressed: Vec<_> = seen.iter().filter(|s| s.0 != 0).collect();
+            assert!(pressed.iter().all(|s| s.0 == BUTTON_LEFT));
+            assert!(pressed[..4].iter().all(|s| (s.1, s.2) == (320, 240)), "{seen:?}");
+            let end = &pressed[pressed.len() - 4..];
+            assert!(end.iter().all(|s| (s.1, s.2) == (554, 240)), "{seen:?}");
+            assert_eq!(seen.last(), Some(&(0, 554, 240)));
+            // One press, not several.
+            let downs = seen.windows(2).filter(|w| w[0].0 == 0 && w[1].0 != 0);
+            assert_eq!(downs.count(), 1);
+        }
+    }
+
+    #[test]
+    fn a_tap_or_a_long_press_that_slips_stays_in_its_place() {
+        for frames in [4, 40] {
+            let path: Vec<_> = (0..frames)
+                .map(|i| (i * 1600 / frames, -i * 1600 / frames))
+                .collect();
+            let seen = drag(&mut Touch::default(), &path, 20);
+            assert!(seen.iter().any(|s| s.0 == BUTTON_LEFT));
+            assert!(seen.iter().all(|s| (s.1, s.2) == (320, 240)), "{seen:?}");
+        }
+    }
+
+    /// The frontend gives -32768 on the side a finger has left the picture
+    /// by. A game that scrolls at the screen's edge needs the edge.
+    #[test]
+    fn a_drag_off_the_picture_goes_to_its_edge() {
+        let mut path = vec![(0, 0), (20000, 3000)];
+        path.extend([(POINTER_OUTSIDE, 3000); 20]);
+        let seen = drag(&mut Touch::default(), &path, 10);
+        assert_eq!(seen.last(), Some(&(0, 639, 261)));
+    }
+
+    /// When one of two fingers lifts, the frontend gives the one that stays
+    /// as the first, whichever it was: the pointer jumped to the second's
+    /// place. The drag goes on only where the first stays.
+    #[test]
+    fn a_second_finger_does_not_take_over_a_drag() {
+        let (second, third) = ((-30000, 0), Some((-20000, 20000)));
+        for (stays, next, held) in [
+            ((10400, 0), None, BUTTON_LEFT),
+            (second, None, 0),
+            // With a third finger down, one is second before and after.
+            ((10400, 0), third, BUTTON_LEFT),
+            (second, third, 0),
+        ] {
+            let (mut cpu, frame) = machine();
+            let bus = &mut cpu.bus;
+            let mut touch = Touch::default();
+            let mut poll = |began: bool, places: [Option<(i32, i32)>; 2], fewer| {
+                (touch.places, touch.fewer) = (places, fewer);
+                let fingers = (places[0].is_some(), places[1].is_some());
+                let buttons = touch.poll(bus, &frame, places[0].filter(|_| began), fingers);
+                (buttons, bus.mouse.x)
+            };
+            poll(true, [Some((0, 0)), None], false);
+            for _ in 0..20 {
+                poll(false, [Some((10000, 0)), None], false);
+            }
+            let dragged = poll(false, [Some((10000, 0)), Some(second)], false);
+            assert_eq!(dragged.0, BUTTON_LEFT);
+            for i in 0..10 {
+                let (buttons, x) = poll(false, [Some(stays), next], i == 0);
+                assert_eq!(buttons, held, "{stays:?}, {next:?}");
+                assert!((x - dragged.1).abs() <= 4, "{stays:?}, {next:?}: {x}");
+            }
+        }
+    }
+
+    /// RetroArch on Android reports no press for a finger on the border
+    /// around the picture, but counts it: the drag ended there. A second
+    /// finger that rests on the border doesn't keep the button down.
+    #[test]
+    fn a_drag_onto_the_border_lasts_until_the_finger_lifts() {
+        for rests in [None, Some((-32767, 9000))] {
+            let (mut cpu, frame) = machine();
+            let bus = &mut cpu.bus;
+            let mut touch = Touch::default();
+            let mut poll = |began, first, places| {
+                touch.places = places;
+                let buttons = touch.poll(bus, &frame, began, (first, false));
+                (buttons, bus.mouse.x)
+            };
+            poll(Some((0, 0)), true, [Some((0, 0)), None]);
+            for _ in 0..20 {
+                poll(None, true, [Some((20000, 0)), None]);
+            }
+            for _ in 0..10 {
+                let seen = poll(None, false, [Some((32767, 0)), rests]);
+                assert_eq!(seen, (BUTTON_LEFT, 639), "{rests:?}");
+            }
+            for _ in 0..10 {
+                assert_eq!(poll(None, false, [rests, None]), (0, 639), "{rests:?}");
+            }
+        }
+    }
+
+    /// A button that a gamepad's mapping holds keeps the pointer in its
+    /// place. Once it was up, the pointer stayed there until the finger
+    /// moved again.
+    #[test]
+    fn a_drag_catches_up_once_another_button_is_up() {
+        let (mut cpu, frame) = machine();
+        let bus = &mut cpu.bus;
+        let mut touch = Touch {
+            places: [Some((0, 0)), None],
+            ..Touch::default()
+        };
+        touch.poll(bus, &frame, Some((0, 0)), ONE);
+        for _ in 0..20 {
+            touch.poll(bus, &frame, None, ONE);
+        }
+        bus.mouse.button_down(1);
+        touch.places = [Some((20000, 0)), None];
+        for _ in 0..10 {
+            assert_eq!(touch.poll(bus, &frame, None, ONE), BUTTON_LEFT);
+            assert_eq!(bus.mouse.x, 320);
+        }
+        bus.mouse.button_up(1);
+        assert_eq!(touch.poll(bus, &frame, None, ONE), BUTTON_LEFT);
+        assert_eq!(bus.mouse.x, 515);
+    }
+
+    #[test]
+    fn a_long_press_clicks_right_where_the_player_chose_that() {
+        let presses = |path: &[(i32, i32)]| {
+            let mut touch = Touch { hold_right: true, ..Touch::default() };
+            let seen = drag(&mut touch, path, 20);
+            let mut buttons: Vec<_> = seen.iter().map(|s| s.0).filter(|&b| b != 0).collect();
+            buttons.dedup();
+            buttons
+        };
+        assert_eq!(presses(&[(0, 0); 60]), [BUTTON_RIGHT]);
+        assert_eq!(presses(&[(0, 0); 20]), [BUTTON_LEFT]);
+        let moves: Vec<_> = (0..60).map(|i| (i * 400, 0)).collect();
+        assert_eq!(presses(&moves), [BUTTON_LEFT]);
     }
 
     /// Taps that come faster than they are played keep their places and

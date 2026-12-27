@@ -1,0 +1,103 @@
+{
+ "cycles": 20000,
+ "start_time": "1995-04-11 12:34:56",
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  }
+ },
+ "setups": {
+  "win16": {
+   "window": "none",
+   "answers": {
+    "/api/status": [
+     "activity.flips"
+    ],
+    "/api/stats": [
+     "instructions"
+    ]
+   },
+   "renderer": [
+    "video.adapter",
+    "svga_s3"
+   ]
+  }
+ },
+ "click_settle_ms": 50,
+ "stops": [
+  {
+   "ms": 12000,
+   "shot": "s12000",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "ms": 15000,
+   "shot": "s15000",
+   "input": [
+    {
+     "type": "key",
+     "key": "f",
+     "mods": [
+      "alt"
+     ]
+    }
+   ]
+  },
+  {
+   "ms": 16000,
+   "shot": "s16000",
+   "input": [
+    {
+     "type": "key",
+     "key": "n"
+    }
+   ]
+  },
+  {
+   "ms": 22000,
+   "shot": "s22000"
+  },
+  {
+   "ms": 32000,
+   "shot": "s32000",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 170,
+     "y": 195
+    }
+   ]
+  },
+  {
+   "ms": 34000,
+   "shot": "s34000",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 170,
+     "y": 160
+    }
+   ]
+  },
+  {
+   "ms": 40000,
+   "shot": "s40000"
+  },
+  {
+   "ms": 46000,
+   "shot": "s46000"
+  },
+  {
+   "ms": 58000,
+   "shot": "s58000"
+  }
+ ]
+}
