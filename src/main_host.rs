@@ -998,10 +998,8 @@ impl Host for MainHost<'_, '_> {
             self.cpu.set_tsc_speed(new.cycles);
             // A speed `auto` found to go back to isn't the new setting's.
             self.cpu.bus.activity.work_return = None;
-            // At max, the pacer tunes the speed from the current one, and
-            // at auto, it picks the speed at the end of the frame.
-            if let CpuSpeed::Fixed(n) = new.cycles {
-                self.cpu.bus.set_cycles_per_ms(n);
+            if let Some(rate) = new.cycles.switched_from(self.cpu.bus.clock.cycles_per_ms()) {
+                self.cpu.bus.set_cycles_per_ms(rate);
             }
         }
         if new.auto_fps != old.auto_fps {
