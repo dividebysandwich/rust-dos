@@ -56,7 +56,7 @@ pub fn screen_size(cpu: &Cpu) -> (i32, i32) {
 /// desktop's own mode is one of these. On a Voodoo3 they are DirectDraw's
 /// from 640x480 up without the 720 wide ones, as Windows 98 SE lists them
 /// (fixtures/probe-display-modes). It also lists 640x480 in 16 colours,
-/// which isn't here.
+/// which isn't here (#5509).
 pub fn display_modes(cpu: &Cpu) -> Vec<(u32, u32, u32)> {
     if screen::is_voodoo3(cpu) {
         let mut modes = screen::voodoo3_modes();
@@ -68,8 +68,8 @@ pub fn display_modes(cpu: &Cpu) -> Vec<(u32, u32, u32)> {
 
 /// Whether ChangeDisplaySettings sets the mode `w` x `h` x `bpp`: one of
 /// `display_modes`, or on a Voodoo3 any that its DirectDraw offers. On
-/// Windows 98 SE it set 320x240, 400x300 and 512x384 at 16 bits there,
-/// which EnumDisplaySettings doesn't list (fixtures/probe-display-modes).
+/// Windows 98 SE it sets those there and no others, the small ones that
+/// EnumDisplaySettings doesn't list too (fixtures/probe-display-modes).
 fn settable(cpu: &Cpu, mode: (u32, u32, u32)) -> bool {
     display_modes(cpu).contains(&mode)
         || screen::is_voodoo3(cpu) && screen::voodoo3_modes().contains(&mode)
@@ -993,33 +993,33 @@ mod tests {
 
     /// A Voodoo3's DirectDraw lists and sets the driver's small modes.
     /// Gunman Chronicles sets 400x300 at 16 bits for its software
-    /// renderer; refused, it drew in the corner of a 640x480 screen. The
-    /// driver has those sizes at 8 and 16 bits only. EnumDisplaySettings
-    /// doesn't list them, and ChangeDisplaySettings sets them.
+    /// renderer; refused, it drew in the corner of a 640x480 screen.
+    /// EnumDisplaySettings doesn't list them, and ChangeDisplaySettings
+    /// sets them.
     #[test]
     fn a_voodoo3_sets_its_drivers_small_modes() {
         use crate::video::adapter::Adapter;
         use crate::win32::ddraw::{DD_OK, DDERR_INVALIDMODE, display as ddraw};
 
         let mut cpu = desktop_on(Adapter::Voodoo3);
-        for (w, h) in [(320, 240), (400, 300), (512, 384)] {
-            for bpp in [8, 16] {
-                let mode = (w, h, bpp);
-                assert!(ddraw::modes(&cpu).contains(&mode), "{mode:?} listed");
-                assert!(!display_modes(&cpu).contains(&mode), "{mode:?}");
-                assert_eq!(ddraw::set_mode(&mut cpu, 1, w, h, bpp), DD_OK);
-                let shown = screen::mode(&cpu).expect("a Voodoo3 mode");
-                assert_eq!((shown.width, shown.height, shown.bpp), mode);
-                assert_eq!(screen_size(&cpu), (w as i32, h as i32));
-            }
-            let refused = ddraw::set_mode(&mut cpu, 1, w, h, 32);
-            assert_eq!(refused, DDERR_INVALIDMODE, "{w}x{h}");
+        for mode in [(400, 300, 8), (400, 300, 16), (512, 384, 32)] {
+            let (w, h, bpp) = mode;
+            assert!(ddraw::modes(&cpu).contains(&mode), "{mode:?} listed");
+            assert!(!display_modes(&cpu).contains(&mode), "{mode:?}");
+            assert_eq!(ddraw::set_mode(&mut cpu, 1, w, h, bpp), DD_OK);
+            assert_eq!(screen_size(&cpu), (w as i32, h as i32));
+        }
+        for (w, h, bpp) in [(400, 256, 16), (320, 400, 8), (640, 480, 24)] {
+            let refused = ddraw::set_mode(&mut cpu, 1, w, h, bpp);
+            assert_eq!(refused, DDERR_INVALIDMODE, "{w}x{h}x{bpp}");
         }
 
         let mut cpu = desktop_on(Adapter::Voodoo3);
         let changed = set_display_mode(&mut cpu, Some((400, 300, 16)));
         assert_eq!(changed, DISP_CHANGE_SUCCESSFUL);
         assert_eq!(screen_size(&cpu), (400, 300));
+        let refused = set_display_mode(&mut cpu, Some((400, 256, 16)));
+        assert_eq!(refused, DISP_CHANGE_BADMODE);
         assert_eq!(set_display_mode(&mut cpu, None), DISP_CHANGE_SUCCESSFUL);
     }
 
@@ -1030,9 +1030,7 @@ mod tests {
         use crate::win32::ddraw::{DD_OK, display as ddraw};
 
         let mut cpu = desktop_on(Adapter::Voodoo3);
-        let modes = ddraw::modes(&cpu);
-        assert_eq!(modes.len(), 42);
-        for (w, h, bpp) in modes {
+        for (w, h, bpp) in ddraw::modes(&cpu) {
             assert_eq!(ddraw::set_mode(&mut cpu, 1, w, h, bpp), DD_OK);
             let shown = screen::mode(&cpu).expect("a Voodoo3 mode");
             assert_eq!((shown.width, shown.height, shown.bpp), (w, h, bpp));

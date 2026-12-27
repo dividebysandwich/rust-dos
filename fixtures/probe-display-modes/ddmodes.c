@@ -3,7 +3,11 @@
    DirectDraw's SetDisplayMode and ChangeDisplaySettings make of a few
    sizes. For each mode set: DirectDraw's own mode, the screen's size as
    GetSystemMetrics has it, and the pitch of the primary surface and of
-   its back buffer. Writes C:\PRB\PRB.TXT, `done` at the end. */
+   its back buffer, and the vertical blanks in a second. The list and
+   three modes through IDirectDraw7 too, where DDRAW.DLL has it. Writes
+   C:\PRB\PRB.TXT, `done` at the end. */
+#define DIRECTDRAW_VERSION 0x0700
+#define INITGUID
 #include <windows.h>
 #include <ddraw.h>
 
@@ -77,6 +81,22 @@ static void screen(const char *what, IDirectDraw *dd)
         dm.dmPelsHeight, dm.dmBitsPerPel);
 }
 
+/* How many times WaitForVerticalBlank comes back in about a second. */
+static void timing(IDirectDraw *dd)
+{
+    DWORD blanks = 0, freq = 0, start, now;
+    HRESULT f = IDirectDraw_GetMonitorFrequency(dd, &freq);
+    HRESULT v = IDirectDraw_WaitForVerticalBlank(dd, DDWAITVB_BLOCKBEGIN, NULL);
+    start = GetTickCount();
+    do {
+        IDirectDraw_WaitForVerticalBlank(dd, DDWAITVB_BLOCKBEGIN, NULL);
+        blanks++;
+        now = GetTickCount();
+    } while (now - start < 1000);
+    put("  frequency %08lx %lu; WaitForVerticalBlank %08lx, %lu in %lu ms", f, freq, v, blanks,
+        now - start);
+}
+
 static void set(IDirectDraw *dd, DWORD w, DWORD h, DWORD bpp)
 {
     DDSURFACEDESC sd;
@@ -86,8 +106,9 @@ static void set(IDirectDraw *dd, DWORD w, DWORD h, DWORD bpp)
     put("SetDisplayMode %lux%lux%lu = %08lx", w, h, bpp, r);
     if (r != DD_OK)
         return;
-    pump(1000);
+    pump(300);
     screen("after", dd);
+    timing(dd);
     ZeroMemory(&sd, sizeof(sd));
     sd.dwSize = sizeof(sd);
     sd.dwFlags = DDSD_CAPS | DDSD_BACKBUFFERCOUNT;
@@ -130,20 +151,57 @@ static void change(DWORD w, DWORD h, DWORD bpp, IDirectDraw *dd)
     put("ChangeDisplaySettings %lux%lux%lu test = %ld", w, h, bpp, r);
     r = ChangeDisplaySettingsA(&dm, CDS_FULLSCREEN);
     put("ChangeDisplaySettings %lux%lux%lu full screen = %ld", w, h, bpp, r);
-    pump(1000);
+    pump(300);
     if (r == 0) {
         screen("after", dd);
         ChangeDisplaySettingsA(NULL, 0);
-        pump(1000);
+        pump(300);
     }
+}
+
+static HRESULT CALLBACK mode7(DDSURFACEDESC2 *d, void *ctx)
+{
+    put("DirectDraw 7 %d: %lux%lu %lu bits pitch %ld refresh %lu", count++, d->dwWidth, d->dwHeight,
+        d->ddpfPixelFormat.dwRGBBitCount, d->lPitch, d->dwRefreshRate);
+    return DDENUMRET_OK;
+}
+
+static void seven(HMODULE lib, HWND w)
+{
+    typedef HRESULT (WINAPI *create_fn)(GUID *, void **, REFIID, IUnknown *);
+    create_fn create = (create_fn)GetProcAddress(lib, "DirectDrawCreateEx");
+    IDirectDraw7 *dd = NULL;
+    HRESULT r;
+    if (!create) {
+        put("DirectDraw 7: none");
+        return;
+    }
+    r = create(NULL, (void **)&dd, &IID_IDirectDraw7, NULL);
+    put("DirectDrawCreateEx = %08lx", r);
+    if (r != DD_OK)
+        return;
+    r = IDirectDraw7_SetCooperativeLevel(dd, w,
+                                         DDSCL_EXCLUSIVE | DDSCL_FULLSCREEN | DDSCL_ALLOWREBOOT);
+    count = 0;
+    r = IDirectDraw7_EnumDisplayModes(dd, 0, NULL, NULL, mode7);
+    put("DirectDraw 7 EnumDisplayModes = %08lx, %d", r, count);
+    put("DirectDraw 7 400x300x16 = %08lx", IDirectDraw7_SetDisplayMode(dd, 400, 300, 16, 0, 0));
+    put("DirectDraw 7 640x480x24 = %08lx", IDirectDraw7_SetDisplayMode(dd, 640, 480, 24, 0, 0));
+    put("DirectDraw 7 320x240x32 = %08lx", IDirectDraw7_SetDisplayMode(dd, 320, 240, 32, 0, 0));
+    IDirectDraw7_RestoreDisplayMode(dd);
+    IDirectDraw7_SetCooperativeLevel(dd, w, DDSCL_NORMAL);
+    IDirectDraw7_Release(dd);
+    pump(500);
 }
 
 void start(void)
 {
     typedef HRESULT (WINAPI *create_fn)(GUID *, LPDIRECTDRAW *, IUnknown *);
     static const DWORD sizes[][2] = {
-        {320, 200}, {320, 240}, {400, 300}, {512, 384}, {640, 400}, {640, 480}, {720, 480},
-        {960, 720}, {400, 256}, {320, 400},
+        {320, 200},   {320, 240},   {400, 300},   {512, 384},   {640, 400},   {640, 480},
+        {720, 480},   {720, 576},   {800, 600},   {960, 720},   {1024, 768},  {1152, 864},
+        {1280, 960},  {1280, 1024}, {1600, 1024}, {1600, 1200}, {1792, 1344}, {1856, 1392},
+        {1920, 1080}, {1920, 1200}, {1920, 1440}, {2046, 1536}, {400, 256},   {320, 400},
     };
     static const DWORD depths[] = {8, 16, 24, 32};
     WNDCLASSA c;
@@ -202,10 +260,11 @@ void start(void)
         IDirectDraw_RestoreDisplayMode(dd);
         IDirectDraw_SetCooperativeLevel(dd, w, DDSCL_NORMAL);
         pump(1000);
-        change(400, 300, 16, dd);
-        change(512, 384, 16, dd);
-        change(320, 240, 16, dd);
+        for (i = 0; i < sizeof(sizes) / sizeof(sizes[0]); i++)
+            for (j = 0; j < 4; j++)
+                change(sizes[i][0], sizes[i][1], depths[j], dd);
         IDirectDraw_Release(dd);
+        seven(lib, w);
     }
     put("done");
     CloseHandle(out);

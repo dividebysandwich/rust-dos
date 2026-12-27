@@ -88,28 +88,27 @@ pub const SIZES: [(u32, u32); 6] = [
 /// The sizes DirectDraw offers on a ToadForce beyond `SIZES`.
 pub const TOADFORCE_SIZES: [(u32, u32); 3] = [(1152, 864), (1280, 1024), (1600, 1200)];
 
-/// The sizes of the modes that 3dfx's Windows 98 driver for a Voodoo3
-/// (4.11.01.1151) gives DirectDraw, and whether the size has True Color
-/// beside 8 and 16 bits a pixel (fixtures/probe-display-modes). The
-/// driver's sizes above 1600x1200 and its 24-bit modes are left out:
-/// `card_set_mode` doesn't set them.
-const VOODOO3_SIZES: [(u32, u32, bool); 16] = [
-    (320, 200, true),
-    (320, 240, false),
-    (400, 300, false),
-    (512, 384, false),
-    (640, 400, false),
-    (640, 480, true),
-    (720, 480, true),
-    (720, 576, true),
-    (800, 600, true),
-    (960, 720, false),
-    (1024, 768, true),
-    (1152, 864, true),
-    (1280, 960, false),
-    (1280, 1024, true),
-    (1600, 1024, true),
-    (1600, 1200, true),
+/// The sizes of the modes that 3dfx's last Windows 98 driver for a Voodoo3
+/// (4.12.01.0666) gives DirectDraw, each at 8, 16 and 32 bits a pixel
+/// (fixtures/probe-display-modes), up to the largest that the card's
+/// monitor takes (`voodoo::banshee::ddc`).
+const VOODOO3_SIZES: [(u32, u32); 16] = [
+    (320, 200),
+    (320, 240),
+    (400, 300),
+    (512, 384),
+    (640, 400),
+    (640, 480),
+    (720, 480),
+    (720, 576),
+    (800, 600),
+    (960, 720),
+    (1024, 768),
+    (1152, 864),
+    (1280, 960),
+    (1280, 1024),
+    (1600, 1024),
+    (1600, 1200),
 ];
 
 /// Whether the display adapter is a Voodoo3, whose driver has a list of
@@ -121,16 +120,11 @@ pub(super) fn is_voodoo3(cpu: &Cpu) -> bool {
 }
 
 /// The modes DirectDraw offers on a Voodoo3, in the driver's order: all
-/// sizes at 8 bits a pixel, then at 16, then those with True Color.
+/// sizes at 8 bits a pixel, then at 16, then at 32.
 pub(super) fn voodoo3_modes() -> Vec<(u32, u32, u32)> {
     [8, 16, 32]
         .into_iter()
-        .flat_map(|bpp| {
-            VOODOO3_SIZES
-                .into_iter()
-                .filter(move |&(_, _, true_color)| bpp < 32 || true_color)
-                .map(move |(w, h, _)| (w, h, bpp))
-        })
+        .flat_map(|bpp| VOODOO3_SIZES.map(|(w, h)| (w, h, bpp)))
         .collect()
 }
 
