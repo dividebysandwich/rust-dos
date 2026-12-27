@@ -217,8 +217,9 @@ it](https://github.com/dividebysandwich/rust-dos/issues).
   Core*) is on: without it, the processor draws them. After you turn it on,
   load the game again. *Restart* isn't enough.
 * **3D renderer:** leave it on its default. *Software* makes the processor
-  draw. With *OpenGL*, a message tells you when the processor draws all the
-  same.
+  draw. Where the processor has to draw all the same, a message says so and
+  names the setting above if that is why: once with the default, and at each
+  start with *OpenGL*.
 * **3dfx OpenGL scale:** set it to 1x. The default of 2x draws four times as
   many pixels, and a 640x480 screen can't show them. On a sharper screen, go
   back to 2x for a game that has speed to spare.

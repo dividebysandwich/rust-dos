@@ -53,12 +53,19 @@ pub fn draws_in_software(
     problem: &str,
     shown: bool,
 ) {
-    let detail = format!("OpenGL can't draw it: {}", in_short(problem));
-    tell(bus, card, renderer, problem, &detail, shown);
+    tell(bus, card, renderer, problem, None, shown);
 }
 
-/// `draws_in_software` with `detail` for the end of what the screen says.
-fn tell(bus: &mut Bus, card: Card, renderer: Renderer, problem: &str, detail: &str, shown: bool) {
+/// `draws_in_software`, whose screen message ends with `way_out` in place
+/// of the problem if there is one.
+fn tell(
+    bus: &mut Bus,
+    card: Card,
+    renderer: Renderer,
+    problem: &str,
+    way_out: Option<&str>,
+    shown: bool,
+) {
     let told = &mut bus.cpu_draws_told[card as usize];
     if *told == Some(true) || *told == Some(shown) {
         return;
@@ -73,6 +80,10 @@ fn tell(bus: &mut Bus, card: Card, renderer: Renderer, problem: &str, detail: &s
         renderer.name()
     ));
     if shown {
+        let detail = match way_out {
+            Some(way_out) => way_out.to_string(),
+            None => format!("OpenGL can't draw it: {}", in_short(problem)),
+        };
         bus.notices.push((
             format!("The CPU draws the {name}'s 3D"),
             format!("Games run slower that way. {detail}"),
@@ -108,11 +119,7 @@ pub fn no_opengl(
     };
     if wanted {
         let shown = renderer == Renderer::OpenGl || shown_at_auto;
-        let problem = "there is no OpenGL 3 here";
-        match way_out {
-            Some(way_out) => tell(bus, card, renderer, problem, way_out, shown),
-            None => draws_in_software(bus, card, renderer, problem, shown),
-        }
+        tell(bus, card, renderer, "there is no OpenGL 3 here", way_out, shown);
     }
 }
 

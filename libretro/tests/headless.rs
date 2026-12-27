@@ -548,14 +548,21 @@ fn a_refused_opengl_names_the_setting_that_kept_it() {
 /// software renderer, and reset with the OpenGL one, was refused nothing.
 #[test]
 fn a_reset_with_another_renderer_says_to_load_the_game_again() {
-    let dir = scratch("voodoo_reset");
+    for renderer in ["opengl", "auto"] {
+        reset_from_software_to(renderer);
+    }
+}
+
+fn reset_from_software_to(renderer: &str) {
+    let dir = scratch(&format!("voodoo_reset_{renderer}"));
+    with(|fe| fe.messages.clear());
     start(&dir, &[("rust_dos_voodoo", "true"), ("rust_dos_voodoo_renderer", "software")]);
     with(|fe| fe.preferred_hw_render = Some((RETRO_HW_CONTEXT_VULKAN, false)));
     assert!(load(None));
     run(2);
     assert_eq!(told_of_the_cpu(), 0, "{:?}", with(|fe| fe.messages.clone()));
-    let opengl = CString::new("opengl").unwrap();
-    with(|fe| fe.variables.insert("rust_dos_voodoo_renderer".into(), opengl));
+    let renderer = CString::new(renderer).unwrap();
+    with(|fe| fe.variables.insert("rust_dos_voodoo_renderer".into(), renderer));
     retro_reset();
     run(2);
     assert!(with(|fe| fe.hw_render_requests.is_empty()));
@@ -564,6 +571,26 @@ fn a_reset_with_another_renderer_says_to_load_the_game_again() {
     assert!(messages.iter().any(|m| m.contains("Load the game again")), "{messages:?}");
     assert!(!messages.iter().any(|m| m.contains("Switch the Video Driver")), "{messages:?}");
     stop();
+}
+
+/// The note that the player was told is also kept in a save folder that
+/// only the frontend can open, as on Android.
+#[test]
+fn a_refused_opengl_is_noted_in_a_folder_the_frontend_keeps() {
+    let dir = scratch("voodoo_vfs_told");
+    let root = with_vfs(&dir);
+    let note = root.join("saves/rust-dos/opengl-refused");
+    fs::create_dir_all(note.parent().unwrap()).unwrap();
+    for told in [1, 0] {
+        with(|fe| fe.messages.clear());
+        start(&dir, &[("rust_dos_voodoo", "true")]);
+        with(|fe| fe.save = CString::new("test://saves").unwrap());
+        assert!(load(None));
+        run(3);
+        assert_eq!(told_of_the_cpu(), told, "{:?}", with(|fe| fe.messages.clone()));
+        stop();
+        assert!(note.exists());
+    }
 }
 
 /// How many messages say that the CPU draws the 3dfx card.

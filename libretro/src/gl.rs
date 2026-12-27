@@ -12,12 +12,12 @@
 
 use std::cell::{Cell, RefCell};
 use std::ffi::{CString, c_void};
-use std::fs;
 use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use glow::HasContext;
+use rust_dos::hostfs as fs;
 use rust_dos::render::cards::CardsGl;
 use rust_dos::render::host::ToadForcePicture;
 use rust_dos::video::Frame;
@@ -133,7 +133,7 @@ impl RefusalNote {
 
     pub fn open(folder: &Path) -> RefusalNote {
         let file = Self::file(folder);
-        let told = file.exists();
+        let told = fs::is_file(&file);
         RefusalNote { file, told }
     }
 
@@ -142,7 +142,7 @@ impl RefusalNote {
     }
 
     /// A note that can't be written or deleted is as asked until the core
-    /// starts again.
+    /// starts again, which a reset does too.
     pub fn set_told(&mut self, told: bool) {
         self.told = told;
         let _ = match told {
@@ -389,5 +389,25 @@ fn compile(gl: &glow::Context, glsl: Glsl) -> Result<glow::Program, String> {
         gl.uniform_1_i32(frame.as_ref(), 0);
         gl.use_program(None);
         Ok(program)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The next start finds the note, and once OpenGL drew, finds none.
+    #[test]
+    fn the_note_of_a_refusal_goes_again() {
+        let dir = std::env::temp_dir().join(format!("rust-dos-refusal-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        assert!(!RefusalNote::open(&dir).is_told());
+        RefusalNote::open(&dir).set_told(true);
+        let mut note = RefusalNote::open(&dir);
+        assert!(note.is_told());
+        note.set_told(false);
+        assert!(!note.is_told());
+        assert!(!RefusalNote::open(&dir).is_told());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

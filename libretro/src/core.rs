@@ -826,17 +826,20 @@ impl Core {
             v.set_software_picture(voodoo_picture);
         }
         // The frontend refused its OpenGL as the content was loaded, or
-        // wasn't asked for it then, and the core was reset since.
-        if self.opengl && !crate::gl::granted() {
+        // wasn't asked for it then, and the player chose a card or a
+        // renderer since.
+        if !crate::gl::granted() {
             let way_out = crate::gl::way_out();
             // `renderer=auto` tells the player of a refusal once, and not
-            // again before OpenGL has drawn.
-            let at_auto = crate::gl::refused() && !self.refusal.is_told();
+            // again before OpenGL has drawn. That the content has to be
+            // loaded again comes whenever it does.
+            let refused = crate::gl::refused();
+            let at_auto = !refused || !self.refusal.is_told();
             let (toadforce, voodoo) =
                 (self.m.settings.toadforce_renderer(), self.m.settings.voodoo_renderer());
             no_opengl(bus, Card::ToadForce, toadforce, way_out, at_auto);
             no_opengl(bus, Card::Voodoo, voodoo, way_out, at_auto);
-            if at_auto && bus.cpu_draws_told.contains(&Some(true)) {
+            if refused && at_auto && bus.cpu_draws_told.contains(&Some(true)) {
                 self.refusal.set_told(true);
             }
         } else if self.refusal.is_told() && crate::gl::with_screen(|_| ()).is_some() {
