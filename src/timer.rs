@@ -1779,17 +1779,21 @@ impl Pacer {
                     if self.ran {
                         let lag = self.backlog.frame(behind_ns, self.lost_ns, current);
                         let cut = self.auto.falling_behind(bus, lag);
-                        // A frontend tells of the frames before this one.
-                        let (behind, late) = match self.told {
-                            Some(_) => {
-                                let owes = self.owes.as_nanos() as u64;
-                                (owes + self.took.as_nanos() as u64, owes)
-                            }
-                            None => (behind_ns, behind_ns),
+                        // A frontend tells of the frames before this one,
+                        // and the program's backlog has this one in it.
+                        let took = self.took.as_nanos() as u64;
+                        let owes = match self.told {
+                            Some(_) => self.owes.as_nanos() as u64,
+                            None => behind_ns.saturating_sub(took),
                         };
-                        let late = late + self.lost_ns;
-                        let start =
-                            self.auto.start_too_fast(bus, protected, behind, late, host_max);
+                        let start = self.auto.start_too_fast(
+                            bus,
+                            protected,
+                            owes + took,
+                            owes + self.lost_ns,
+                            took,
+                            host_max,
+                        );
                         if let Some(cut) = start.or(cut) {
                             return Some(cut);
                         }

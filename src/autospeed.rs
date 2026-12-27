@@ -676,7 +676,8 @@ const STARTS: u32 = 60;
 /// The windows without play after which a program that shows none counts as
 /// started, too: two minutes.
 const NO_PLAY: u32 = 240;
-/// What a start that falls behind keeps of the host's estimate. Doom's on
+/// What a start that falls behind keeps of what the host just ran, and the
+/// share of the estimate up to which its speed isn't the reason: Doom's on
 /// an RG35XX Pro read 56,000 to 57,000 as its first demo began, which the
 /// device then ran at 45,000 to 50,000.
 const START_KEEPS: f64 = 0.85;
@@ -689,6 +690,9 @@ const START_FRAMES: usize = 12;
 const START_ADDS: i64 = 8_000_000;
 const START_STALL: f64 = 1.1;
 const START_CAUGHT_UP: i64 = 1_500_000;
+/// What a frame takes beside the machine's work, in nanoseconds: RetroArch
+/// on that device takes 4.7 ms.
+const START_OTHERS: i64 = 5_000_000;
 
 /// Instructions with no write to video memory that end a burst of them:
 /// more than an interrupt handler that runs in the middle of a copy takes.
@@ -2462,11 +2466,11 @@ pub struct AutoSpeed {
     in_frontend: bool,
     /// When the last step of a start too fast was, how late the last frame
     /// left the host and when that was, and what each of the last ones added
-    /// to how much emulated time.
+    /// to how much emulated time, with how much work.
     start_cut: u64,
     start_late: u64,
     start_clock: u64,
-    start_adds: VecDeque<(i64, i64)>,
+    start_adds: VecDeque<(i64, i64, i64)>,
     /// The pictures that the last frame left counted, of every kind.
     pictures: u64,
     /// When the last of them came, and whether that was within
@@ -3519,13 +3523,15 @@ impl AutoSpeed {
     /// after a measurement behind, Doom's first scene lost up to 0.6 s on a
     /// handheld. The estimate reads too low right after a load, so it goes
     /// no lower than half, and from there up again as after any fall.
-    /// `late_ns` is `behind_ns` with all that was lost before.
+    /// `late_ns` is what `behind_ns` was before this frame's own work, with
+    /// all that was lost before, and that work took `worked_ns`.
     pub fn start_too_fast(
         &mut self,
         bus: &Bus,
         protected: bool,
         behind_ns: u64,
         late_ns: u64,
+        worked_ns: u64,
         host_max: u32,
     ) -> Option<u32> {
         let applies = self.range.is_some() || self.in_frontend;
@@ -3535,27 +3541,32 @@ impl AutoSpeed {
         }
         // What each frame adds to the time that the game ran.
         let now = bus.clock.now_ns();
-        let ran = now.saturating_sub(std::mem::replace(&mut self.start_clock, now));
+        let last = std::mem::replace(&mut self.start_clock, now);
+        let ran = now.saturating_sub(last);
         let added = late_ns as i64 - std::mem::replace(&mut self.start_late, late_ns) as i64;
-        // A state loaded can take the clock anywhere.
-        if ran == 0 || ran > SETTLE_NS || added < -START_CAUGHT_UP {
+        // The first frame has none before it, and a state loaded can take
+        // the clock anywhere.
+        if last == 0 || ran == 0 || ran > SETTLE_NS || added < -START_CAUGHT_UP {
             self.start_adds.clear();
             return None;
         }
-        self.start_adds.push_back((added, ran as i64));
+        self.start_adds.push_back((added, ran as i64, worked_ns as i64));
         if self.start_adds.len() > START_FRAMES {
             self.start_adds.pop_front();
         }
         // A few frames that take far longer are a load's or a stall's, which
         // no speed changes. Half of them are a host far too slow.
-        let stalls = |&&(added, ran): &&(i64, i64)| added as f64 > ran as f64 * START_STALL;
+        let stalls = |&&(added, ran, _): &&(i64, i64, i64)| added as f64 > ran as f64 * START_STALL;
         let count = self.start_adds.len();
         let stalled = self.start_adds.iter().filter(stalls).count();
         let all = stalled >= 4 && stalled * 2 >= count;
         let counted = self.start_adds.iter().filter(|frame| all || !stalls(frame));
-        let (frames, sum, ran) =
-            counted.fold((0, 0, 0), |(n, sum, time), &(added, ran)| (n + 1, sum + added, time + ran));
-        let row: i64 = self.start_adds.iter().map(|&(added, _)| added).sum();
+        let (mut frames, mut sum, mut ran, mut worked) = (0, 0, 0, 0);
+        for (adds, runs, works) in counted {
+            (frames, sum) = (frames + 1, sum + adds);
+            (ran, worked) = (ran + runs, worked + works);
+        }
+        let row: i64 = self.start_adds.iter().map(|&(added, ..)| added).sum();
         // The frames right after a step still catch up.
         let settles = self.start_cut > 0
             && now.checked_sub(self.start_cut).is_some_and(|since| since < SETTLE_NS);
@@ -3564,31 +3575,34 @@ impl AutoSpeed {
             return None;
         }
         let current = bus.clock.cycles_per_ms();
-        let holds = (host_max as f64 * START_KEEPS) as u32;
-        if holds >= current {
+        if host_max as f64 * START_KEEPS >= current as f64 {
             return None;
         }
         // The estimate takes a while to follow a scene that gets heavier,
-        // so no more than what the host ran just now either.
-        let slower = sum as f64 / ran as f64;
-        let ran = (current as f64 / (1.0 + slower) * START_KEEPS) as u32;
-        let holds = holds.min(ran);
+        // so no more than what the host ran just now either. Where a picture
+        // just missed costs a whole one, that reads as half, and its work
+        // says more, with room for the frontend's.
+        let ran = ran as f64;
+        let by_time = ran / (ran + sum as f64) * START_KEEPS;
+        let by_work = (ran - (frames * START_OTHERS) as f64) / worked.max(1) as f64;
+        let holds = host_max.min((current as f64 * by_time.max(by_work)) as u32);
         let least = self.least(protected, holds);
         let next = holds.max(current / 2).max(least);
         if next as f64 > current as f64 / 1.01 {
             return None;
         }
         self.start_over();
-        self.limits += u64::from(self.lagged.is_none());
         let above = (next as f64 * FINE_STEP) as u32;
         self.fell_at = Some(host_max.max(above).min(current));
         self.lag_wait = self.lag_wait.max(RESUMED);
         // As in `search`, the least speed is no limit: a load has more.
+        let unlimited = self.lagged.is_none();
         self.lagged = (next > least || self.range.is_some()).then_some(Limit {
             most: next,
             left: self.lag_wait,
             back: None,
         });
+        self.limits += u64::from(unlimited && self.lagged.is_some());
         self.tried = None;
         self.calm = 0;
         self.far_more = 0;
@@ -5337,30 +5351,31 @@ mod tests {
         estimate: u32,
         behind_ms: u64,
     ) -> Option<(u64, u32)> {
-        scene(auto, speed, estimate, |_| (1000 / 60, behind_ms))
+        scene(auto, speed, estimate, |_| (16, behind_ms, 16 + behind_ms))
     }
 
-    /// The same with the milliseconds that each frame runs and adds. As the
-    /// program does, it drops a backlog over `MAX_LAG`.
+    /// The same with the milliseconds that each frame runs, adds and works.
+    /// As the program does, it drops a backlog over `MAX_LAG`.
     fn scene(
         auto: &mut AutoSpeed,
         speed: u32,
         estimate: u32,
-        frames: impl Fn(u64) -> (u64, u64),
+        frames: impl Fn(u64) -> (u64, u64, u64),
     ) -> Option<(u64, u32)> {
         let mut cpu = crate::cpu::Cpu::new(std::path::PathBuf::from("."));
         let bus = &mut cpu.bus;
         bus.set_cycles_per_ms(speed);
         let (mut behind, mut late) = (12_000_000, 12_000_000);
         (1..60).find_map(|frame| {
-            let (runs, adds) = frames(frame);
+            let (runs, adds, works) = frames(frame);
             bus.clock.icount += runs * speed as u64;
             behind += adds * 1_000_000;
             late += adds * 1_000_000;
             if behind > MAX_LAG_NS + 12_000_000 {
                 behind = 12_000_000;
             }
-            Some((frame, auto.start_too_fast(bus, true, behind, late, estimate)?))
+            let works = works * 1_000_000;
+            Some((frame, auto.start_too_fast(bus, true, behind, late, works, estimate)?))
         })
     }
 
@@ -5369,8 +5384,8 @@ mod tests {
     #[test]
     fn a_start_that_falls_behind_goes_down_in_one_step() {
         let mut auto = ranged(20_000, 80_000);
-        let (frames, speed) = first_scene(&mut auto, 80_000, 56_500, 4).unwrap();
-        assert!(frames <= 12 && (45_000..=50_000).contains(&speed), "{frames} {speed}");
+        let (frames, speed) = first_scene(&mut auto, 80_000, 56_500, 11).unwrap();
+        assert!(frames <= 12 && (40_000..=48_000).contains(&speed), "{frames} {speed}");
         // It holds, though the next scene's estimate reads more.
         let speeds = play(&mut auto, speed, plays, |_| 66_000, 7);
         assert!(speeds.iter().all(|&s| s == speed), "{speeds:?}");
@@ -5381,7 +5396,7 @@ mod tests {
         let late = first_scene(&mut ranged(20_000, 80_000), 80_000, 82_000, 4);
         assert!((52_000..=56_000).contains(&late.unwrap().1), "{late:?}");
         // Frames of 60 ms between others as it loads: no speed changes those.
-        let loads = |frame| (16, if frame % 3 == 0 { 43 } else { 0 });
+        let loads = |frame| if frame % 3 == 0 { (16, 43, 59) } else { (16, 0, 14) };
         let load = scene(&mut ranged(20_000, 80_000), 80_000, 56_500, loads);
         assert_eq!(load, None);
         // The range's minimum is the least here.
@@ -5395,18 +5410,36 @@ mod tests {
     /// second or third picture adds one or two whole ones.
     #[test]
     fn a_start_far_too_fast_goes_down_at_once() {
-        let step = |frames: fn(u64) -> (u64, u64)| {
+        let step = |frames: fn(u64) -> (u64, u64, u64)| {
             scene(&mut ranged(20_000, 80_000), 80_000, 82_000, frames).unwrap()
         };
-        let batches = step(|frame| [(16, 8), (24, 12), (36, 18), (54, 27)][frame as usize % 4]);
+        let batches = step(|frame| {
+            [(16, 8, 24), (24, 12, 36), (36, 18, 54), (54, 27, 81)][frame as usize % 4]
+        });
         assert!(batches.0 <= 6 && (43_000..=47_000).contains(&batches.1), "{batches:?}");
-        for (adds, name) in [(17, "second"), (34, "third")] {
-            let every = if adds == 17 { step(|_| (16, 17)) } else { step(|_| (16, 34)) };
+        for (every, name) in [(step(|_| (16, 17, 32)), "second"), (step(|_| (16, 34, 48)), "third")]
+        {
             assert!(every.0 <= 6 && every.1 == 40_000, "{name}: {every:?}");
         }
+        // Each frame just misses its picture, which leaves the host waiting
+        // for the next: it isn't twice too slow.
+        let misses = step(|_| (16, 17, 17));
+        assert!((50_000..=53_000).contains(&misses.1), "{misses:?}");
         // Every third picture takes twice as long.
-        let some = step(|frame| (16, if frame % 3 == 0 { 17 } else { 0 }));
+        let some = step(|frame| (16, if frame % 3 == 0 { 17 } else { 0 }, 17));
         assert!(some.0 <= 13 && (48_000..=56_000).contains(&some.1), "{some:?}");
+    }
+
+    /// A menu's frames work for 3 ms and the play's for 14, on time. The
+    /// first of those and a hitch after them don't make the host too slow.
+    #[test]
+    fn a_scene_that_gets_heavier_on_time_and_a_hitch_are_no_start_too_fast() {
+        let frames = |frame| match frame {
+            0..10 => (16, 0, 3),
+            14 => (16, 43, 59),
+            _ => (16, 0, 14),
+        };
+        assert_eq!(scene(&mut ranged(20_000, 80_000), 80_000, 82_000, frames), None);
     }
 
     /// A fast computer that something holds up for a moment has an estimate
@@ -5445,7 +5478,7 @@ mod tests {
         assert_eq!(first_scene(&mut auto, 80_000, 40_000, 4), None);
         auto.set_in_frontend();
         let (_, speed) = first_scene(&mut auto, 80_000, 56_500, 4).unwrap();
-        assert!((45_000..=50_000).contains(&speed), "{speed}");
+        assert!((52_000..=56_000).contains(&speed), "{speed}");
         let mut auto = ranged(20_000, 80_000);
         auto.working = Some(80_000);
         assert_eq!(first_scene(&mut auto, 80_000, 40_000, 4), None);
