@@ -3526,7 +3526,7 @@ impl AutoSpeed {
 
     /// After a frame that ran, before `update`: at the start of a game in a
     /// range, or of any in a frontend, a host that is `MAX_LAG` behind goes
-    /// down at once, to what its estimate says less a margin. By steps, each
+    /// down at once, to what it just ran less a margin. By steps, each
     /// after a measurement behind, Doom's first scene lost up to 0.6 s on a
     /// handheld. The estimate reads too low right after a load, so it goes
     /// no lower than half, and from there up again as after any fall.
@@ -3687,6 +3687,7 @@ impl AutoSpeed {
         }
         let current = bus.clock.cycles_per_ms();
         self.far_more = 0;
+        self.start_ran = 0;
         self.fell_behind_at(current);
         // A step up while a trial is under judgement is the trial's own, or
         // one under it: it failed (see `KEPT_UP`).
