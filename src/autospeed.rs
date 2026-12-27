@@ -57,18 +57,18 @@
 //! real-mode speed (3000, about a 286, DOSBox's for `cycles=auto`): the
 //! speed-sensitive games of the 1980s draw without full frames. While it
 //! moves data on its drives, it loads, and gets all the host has, up to
-//! 100,000 (`REAL_LOAD_MOST`): Wolf's loading screens unpack its data for
-//! 25 seconds at 3000 and for 6 at a 486's speed. It does from the second
-//! measurement that finds it doing so, as the first may have found DOS
-//! loading the program itself, which times its delay loops right after, and
-//! not while it waits for the timer most of the time, as a game playing
-//! speech from its CD does. Its writes to video memory don't count for
-//! that, as those games draw piecemeal all the time. A protected-mode
-//! program gets all the host has while it reads and writes (loading,
-//! compiling, Windows), and otherwise goes down to a 486's speed, or a
-//! quarter of a faster CPU model's clock: it spins in a loop, as game menus
-//! do. (It was written for a 386 or better, and paces itself.) Under an
-//! operating system that halts the processor when it has nothing to run
+//! 120,000 on the recompiler (`REAL_HOST_MOST`): Wolf's loading screens
+//! unpack its data for 25 seconds at 3000 and for 6 at a 486's speed. It
+//! does from the second measurement that finds it doing so, as the first
+//! may have found DOS loading the program itself, which times its delay
+//! loops right after, and not while it waits for the timer most of the
+//! time, as a game playing speech from its CD does. Its writes to video
+//! memory don't count for that, as those games draw piecemeal all the time.
+//! A protected-mode program gets all the host has while it reads and writes
+//! (loading, compiling, Windows), and otherwise goes down to a 486's speed,
+//! or a quarter of a faster CPU model's clock: it spins in a loop, as game
+//! menus do. (It was written for a 386 or better, and paces itself.) Under
+//! an operating system that halts the processor when it has nothing to run
 //! (Windows, OS/2, Linux, and the built-in Windows, which is known to from
 //! the start), a program that keeps it from halting is at work and gets all
 //! the host has as well. A DOS program that the emulator's own DPMI host
@@ -562,16 +562,17 @@ const POLLS_PER_SECOND: f64 = 300.0;
 /// menus take seconds to draw.
 const PROTECTED_LEAST: u32 = 20_000;
 
-/// The most a real-mode program that loads (`AutoSpeed::loading`) gets, in
-/// instructions per ms. A program can time its delay loops in the middle
-/// of a load or right after it, before the speed goes back, and the loops
-/// were written for the PCs of their day: at some 330,000 the count of
-/// Turbo Pascal's CRT unit no longer fits its division by 55, and the
-/// program ends with "Runtime error 200". The recompiler runs twice that.
-/// This is about what the interpreter runs on a desktop PC, and a level of
-/// Wolf's loads in a few seconds. A program written for a 386
-/// (`AutoSpeed::runs_386`) gets all the host has.
-const REAL_LOAD_MOST: u32 = 100_000;
+/// The most a real-mode program gets on the recompiler, in instructions
+/// per ms, where the host's speed sets its own: while it loads
+/// (`AutoSpeed::loading`), and at `cycles=max` with `core=auto`
+/// (`Pacer::end_cpu_frame`). It is what the interpreter runs on a desktop
+/// PC of 2026. A program can time its delay loops in the middle of a load
+/// or right after it, before the speed goes back, and the loops were
+/// written for the PCs of their day: from about 330,000 the count of Turbo
+/// Pascal's CRT unit no longer fits its division by 55, and the program
+/// ends with "Runtime error 200". The recompiler runs 600,000 and more. A
+/// program written for a 386 (`CODE386`) gets all the host has.
+pub(crate) const REAL_HOST_MOST: u32 = 120_000;
 /// A real-mode program that has run this many instructions with 32-bit
 /// operands or addresses (`Cpu::code386`, counted as they are decoded)
 /// was written for a 386. A 1980s or 286-era game that checks for a 486
@@ -580,7 +581,7 @@ const REAL_LOAD_MOST: u32 = 100_000;
 /// a 386 has hundreds or thousands, decoded again as its code changes:
 /// Bugfixed (#2836) has 50 in its loader, 231 a few seconds in and 7
 /// million by its morph part.
-const CODE386: u32 = 64;
+pub(crate) const CODE386: u32 = 64;
 /// A protected-mode program halted this share of a measurement: an
 /// operating system's idle loop, which halts while nothing runs.
 const IDLES: f64 = 0.5;
@@ -2301,6 +2302,8 @@ pub struct AutoSpeed {
     /// The most a real-mode program gets for its frames on the CPU model
     /// (`CpuModel::auto_real_most`), if it has one.
     real_most: Option<u32>,
+    /// The dynamic recompiler runs the program (`REAL_HOST_MOST`).
+    recompiled: bool,
     /// How many instructions of 32-bit code the real-mode program has
     /// run (`Cpu::code386`). With `CODE386` or more (`runs_386`) it was
     /// written for a 386 or better, as a protected-mode program was, and
@@ -2401,6 +2404,7 @@ impl AutoSpeed {
             loading: false,
             protected_least: PROTECTED_LEAST,
             real_most: None,
+            recompiled: false,
             code386: 0,
             idles: false,
             busy_os: true,
@@ -2416,6 +2420,7 @@ impl AutoSpeed {
         Self {
             protected_least: self.protected_least,
             real_most: self.real_most,
+            recompiled: self.recompiled,
             code386: self.code386,
             idles: self.idles,
             busy_os: self.busy_os,
@@ -2493,6 +2498,12 @@ impl AutoSpeed {
     /// or `None` for all the host has.
     pub fn set_real_most(&mut self, most: Option<u32>) {
         self.real_most = most;
+    }
+
+    /// Whether the dynamic recompiler runs the program, whose loads in real
+    /// mode then get no more than `REAL_HOST_MOST`.
+    pub fn set_recompiled(&mut self, on: bool) {
+        self.recompiled = on;
     }
 
     /// How many instructions of 32-bit code the real-mode program has run
@@ -3775,10 +3786,10 @@ impl AutoSpeed {
             return if works {
                 self.working = Some(clamp(judged));
                 self.flat_out = true;
-                if protected || self.runs_386() {
-                    top
+                if self.recompiled && !protected && !self.runs_386() {
+                    top.min(REAL_HOST_MOST.max(base))
                 } else {
-                    top.min(REAL_LOAD_MOST.max(base))
+                    top
                 }
             } else if !protected && !self.runs_386() {
                 base
@@ -6235,6 +6246,7 @@ mod tests {
         };
         let pair = |a: Measurement, b: Measurement| {
             let mut auto = AutoSpeed::new(3000, None);
+            auto.set_recompiled(true);
             let first = auto.decide(3000, &a, false, HOST);
             (first, auto.decide(3000, &b, false, HOST), auto.working)
         };
@@ -6245,27 +6257,34 @@ mod tests {
         // Wolf loading a level, and a scene load in Day of the Tentacle,
         // which halts a little between its reads.
         let wolf = pair(doing(363_698.0, 0.0), doing(77_304.0, 0.0));
-        assert_eq!(wolf, (3000, REAL_LOAD_MOST, Some(3000)));
+        assert_eq!(wolf, (3000, REAL_HOST_MOST, Some(3000)));
         let scene = pair(doing(68_573.0, 0.2), doing(110_309.0, 0.22));
-        assert_eq!(scene, (3000, REAL_LOAD_MOST, Some(3000)));
+        assert_eq!(scene, (3000, REAL_HOST_MOST, Some(3000)));
         // At all the host has, the share halted is of that speed: the
         // speech halts for nearly all of a measurement, and a scene load
         // that waits for a tick between its reads for most of one, while
         // it runs far more than it would at 3000.
         let boosted = |halted| {
             let mut auto = AutoSpeed::new(3000, None);
+            auto.set_recompiled(true);
             auto.decide(3000, &doing(363_698.0, 0.0), false, HOST);
             auto.decide(3000, &doing(77_304.0, 0.0), false, HOST);
-            auto.decide(REAL_LOAD_MOST, &doing(72_178.0, halted), false, HOST)
+            auto.decide(REAL_HOST_MOST, &doing(72_178.0, halted), false, HOST)
         };
         assert_eq!(boosted(0.998), 3000);
-        assert_eq!(boosted(0.9), REAL_LOAD_MOST);
+        // The interpreter gives it all it runs.
+        let mut interpreted = AutoSpeed::new(3000, None);
+        interpreted.decide(3000, &doing(363_698.0, 0.0), false, HOST);
+        assert_eq!(interpreted.decide(3000, &doing(77_304.0, 0.0), false, HOST), HOST);
+        assert_eq!(boosted(0.9), REAL_HOST_MOST);
         // On a host that runs less, all it has.
         let mut slow = AutoSpeed::new(3000, None);
+        slow.set_recompiled(true);
         slow.decide(3000, &doing(363_698.0, 0.0), false, 20_000);
         assert_eq!(slow.decide(3000, &doing(77_304.0, 0.0), false, 20_000), 20_000);
         // A program written for a 386 gets all of a fast one.
         let mut later = AutoSpeed::new(3000, None);
+        later.set_recompiled(true);
         later.set_code386(CODE386);
         later.decide(3000, &doing(363_698.0, 0.0), false, HOST);
         assert_eq!(later.decide(3000, &doing(77_304.0, 0.0), false, HOST), HOST);
@@ -6930,9 +6949,10 @@ mod tests {
         let doing = |io| Measurement { io, ..STILL };
         let mut auto = AutoSpeed::new(3000, None);
         auto.set_real_most(most);
+        auto.set_recompiled(true);
         auto.decide(3000, &doing(363_698.0), false, HOST);
-        assert_eq!(auto.decide(3000, &doing(77_304.0), false, HOST), REAL_LOAD_MOST);
-        assert!(auto.decide(REAL_LOAD_MOST, &map(REAL_LOAD_MOST), false, HOST) <= 52_800);
+        assert_eq!(auto.decide(3000, &doing(77_304.0), false, HOST), REAL_HOST_MOST);
+        assert!(auto.decide(REAL_HOST_MOST, &map(REAL_HOST_MOST), false, HOST) <= 52_800);
         // A least speed for evenness (`even_at`) found on a faster model
         // doesn't raise the most either. The settings window changes the
         // model while the program runs, and a hold (`Step::Hold`) keeps
